@@ -26,6 +26,8 @@ const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", 
 /** Pointer travel (px) below which a press-and-release counts as a click. */
 const CLICK_SLOP = 3;
 const NEW_NOTE_VELOCITY = 100;
+/** Grid-step lines closer together than this (px) are left out. */
+const MIN_GRID_LINE_GAP = 6;
 
 const refOf = (n: NoteView): NoteRef => ({ clipId: n.clipId, noteId: n.noteId });
 
@@ -69,7 +71,9 @@ function dragPreview(drag: Drag, vp: Viewport, grid: number): { move?: MoveDelta
   const from = pointToCell(drag.origin, vp);
   const to = pointToCell(drag.current, vp);
   if (drag.kind === "move") return { move: moveDelta(drag.notes, from, to, grid, boundsOf(vp)) };
-  if (drag.kind === "resize") return { resize: resizeDelta(drag.notes, from.tick, to.tick, grid) };
+  if (drag.kind === "resize" && drag.grabbed) {
+    return { resize: resizeDelta(drag.notes, drag.grabbed, from.tick, to.tick, grid) };
+  }
   return {};
 }
 
@@ -111,15 +115,22 @@ function draw(
   ctx.fillStyle = c.loopRegion;
   ctx.fillRect(loopX, 0, tickToX(project.loopRange.endTick, vp) - loopX, vp.height);
 
-  // Beat and bar lines.
-  for (let tick = vp.startTick; tick <= vp.endTick; tick += project.ticksPerBeat) {
+  // Bar, beat and grid-step lines, each fainter than the last. Steps between
+  // beats are left out when they would crowd together.
+  const stepGap = tickToX(vp.startTick + grid, vp);
+  const lineStep = grid < project.ticksPerBeat && stepGap >= MIN_GRID_LINE_GAP ? grid : project.ticksPerBeat;
+  for (let tick = vp.startTick; tick <= vp.endTick; tick += lineStep) {
     const x = Math.round(tickToX(tick, vp)) + 0.5;
-    ctx.strokeStyle = tick % project.ticksPerBar === 0 ? c.gridBarLine : c.gridLine;
+    const onBar = tick % project.ticksPerBar === 0;
+    const onBeat = tick % project.ticksPerBeat === 0;
+    ctx.strokeStyle = onBeat ? c.gridBarLine : c.gridLine;
+    ctx.globalAlpha = onBar || !onBeat ? 1 : 0.6;
     ctx.beginPath();
     ctx.moveTo(x, 0);
     ctx.lineTo(x, vp.height);
     ctx.stroke();
   }
+  ctx.globalAlpha = 1;
 
   // Notes; a note being dragged shows where it will land, its original as a ghost.
   const preview = drag ? dragPreview(drag, vp, grid) : {};
@@ -294,8 +305,8 @@ export function PianoRoll({ project, playheadTick, selection, grid, onEdit, onSe
     } else if (done.kind === "move") {
       const { deltaTicks, deltaPitch } = moveDelta(done.notes, from, to, grid, boundsOf(view));
       if (deltaTicks !== 0 || deltaPitch !== 0) onEdit({ type: "moveNotes", notes: refs, deltaTicks, deltaPitch });
-    } else if (done.kind === "resize") {
-      const deltaTicks = resizeDelta(done.notes, from.tick, to.tick, grid);
+    } else if (done.kind === "resize" && done.grabbed) {
+      const deltaTicks = resizeDelta(done.notes, done.grabbed, from.tick, to.tick, grid);
       if (deltaTicks !== 0) onEdit({ type: "resizeNotes", notes: refs, deltaTicks });
     } else if (clicked) {
       // A plain click on empty grid adds a note; shift-click leaves things be.

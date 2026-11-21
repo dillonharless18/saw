@@ -43,13 +43,27 @@ export function moveDelta(selected: readonly NoteLike[], from: Cell, to: Cell, g
 }
 
 /**
- * How much a drag of a note's end from `fromTick` to `toTick` changes every
- * selected length: whole grid steps, never shrinking a note below one step
- * (or below its own length, if it is already shorter).
+ * How much a drag of the `grabbed` note's end from `fromTick` to `toTick`
+ * changes every selected length. The grabbed end lands on the grid line
+ * nearest the pointer, so a note that ends off the grid can be brought onto
+ * it. No note ends up shorter than one grid step (or than its own length, if
+ * it is already shorter), and a drag never changes length against its direction.
  */
-export function resizeDelta(selected: readonly NoteLike[], fromTick: number, toTick: number, grid: number): number {
+export function resizeDelta(
+  selected: readonly NoteLike[],
+  grabbed: NoteLike,
+  fromTick: number,
+  toTick: number,
+  grid: number,
+): number {
+  const end = grabbed.startTick + grabbed.durationTicks;
+  const travel = toTick - fromTick;
+  let delta = Math.round((end + travel) / grid) * grid - end;
+
   const shortest = Math.min(...selected.map((n) => n.durationTicks));
-  const mostShrink = Math.ceil((Math.min(grid, shortest) - shortest) / grid) * grid;
-  const delta = Math.max(Math.round((toTick - fromTick) / grid) * grid, mostShrink);
-  return delta || 0; // no -0
+  const shortfall = Math.min(grid, shortest) - (shortest + delta);
+  if (shortfall > 0) delta += Math.ceil(shortfall / grid) * grid;
+
+  const againstTheDrag = Math.sign(delta) !== Math.sign(travel);
+  return againstTheDrag ? 0 : delta;
 }

@@ -49,25 +49,47 @@ describe("dragging notes to move them", () => {
 });
 
 describe("dragging a note's end to resize", () => {
-  const selected = [
-    { pitch: 60, startTick: 0, durationTicks: 480 },
-    { pitch: 64, startTick: 960, durationTicks: 960 },
-  ];
+  const eighth = { pitch: 60, startTick: 0, durationTicks: 480 };
+  const quarter = { pitch: 64, startTick: 960, durationTicks: 960 };
+  // Like the demo's arpeggio notes: just short of an eighth, ending off the grid at 900.
+  const offGrid = { pitch: 60, startTick: 480, durationTicks: 420 };
 
-  it("changes every selected length by the same whole grid steps", () => {
+  it("changes every selected length by the same whole grid steps when the grabbed end is on the grid", () => {
     // 500 ticks right rounds to 2 steps; 100 left rounds to none.
-    expect(resizeDelta(selected, 480, 980, SIXTEENTH)).toBe(480);
-    expect(resizeDelta(selected, 480, 380, SIXTEENTH)).toBe(0);
+    expect(resizeDelta([eighth, quarter], eighth, 480, 980, SIXTEENTH)).toBe(480);
+    expect(resizeDelta([eighth, quarter], eighth, 480, 380, SIXTEENTH)).toBe(0);
+  });
+
+  it("snaps the grabbed note's end to the grid line nearest the pointer", () => {
+    // Dragged from its end at 900 to 700: the nearest 1/16 line is 720, leaving a 1/16 note.
+    expect(resizeDelta([offGrid], offGrid, 900, 700, SIXTEENTH)).toBe(-180);
+    // Dragged right to 1_100: the nearest line is 1_200.
+    expect(resizeDelta([offGrid], offGrid, 900, 1_100, SIXTEENTH)).toBe(300);
+    // The press can be anywhere in the handle: only the pointer's travel counts.
+    expect(resizeDelta([offGrid], offGrid, 890, 690, SIXTEENTH)).toBe(-180);
   });
 
   it("stops shrinking when the shortest note is one grid step long", () => {
     // The 480-tick note can lose one 240 step and no more.
-    expect(resizeDelta(selected, 480, -2_000, SIXTEENTH)).toBe(-240);
+    expect(resizeDelta([eighth, quarter], quarter, 1_920, -2_000, SIXTEENTH)).toBe(-240);
+    // Its end can reach the line at 720 (240 long) but not the one at 480.
+    expect(resizeDelta([offGrid], offGrid, 900, -2_000, SIXTEENTH)).toBe(-180);
   });
 
-  it("never grows a note already shorter than a grid step when shrinking", () => {
-    const short = [{ pitch: 60, startTick: 0, durationTicks: 100 }];
+  it("stops at the last grid line that leaves a note starting off the grid a full step", () => {
+    // Starts at 230 and ends at 650: the line at 480 leaves 250, the one at 240 only 10.
+    const lateStart = { pitch: 60, startTick: 230, durationTicks: 420 };
 
-    expect(resizeDelta(short, 100, -500, SIXTEENTH)).toBe(0);
+    expect(resizeDelta([lateStart], lateStart, 650, -2_000, SIXTEENTH)).toBe(-170);
+  });
+
+  it("never changes a length against the drag's direction", () => {
+    // Already shorter than a step: dragging left must not snap it up to the line at 240.
+    const short = { pitch: 60, startTick: 0, durationTicks: 100 };
+    expect(resizeDelta([short], short, 100, -500, SIXTEENTH)).toBe(0);
+    // 50 left of 900 is still nearest the line at 960, which would lengthen the note.
+    expect(resizeDelta([offGrid], offGrid, 900, 850, SIXTEENTH)).toBe(0);
+    // 20 right of 900 is nearest 960.
+    expect(resizeDelta([offGrid], offGrid, 900, 920, SIXTEENTH)).toBe(60);
   });
 });

@@ -31,6 +31,12 @@ export interface Point {
   y: number;
 }
 
+/** A tick and pitch under the pointer (see `pointToCell`). */
+export interface Cell {
+  tick: number;
+  pitch: number;
+}
+
 export function tickToX(tick: number, vp: Viewport): number {
   return ((tick - vp.startTick) / (vp.endTick - vp.startTick)) * vp.width;
 }
@@ -45,7 +51,7 @@ export function pitchToY(pitch: number, vp: Viewport): number {
 }
 
 /** The tick (rounded down) and pitch row under a point. */
-export function pointToCell(point: Point, vp: Viewport): { tick: number; pitch: number } {
+export function pointToCell(point: Point, vp: Viewport): Cell {
   const tick = vp.startTick + (point.x / vp.width) * (vp.endTick - vp.startTick);
   return {
     tick: Math.floor(tick),

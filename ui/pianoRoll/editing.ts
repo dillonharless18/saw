@@ -1,17 +1,11 @@
 // Piano-roll editing rules: snapping and how far a drag may go. Pure functions;
 // the gestures in PianoRoll.tsx turn their results into core commands.
 
-import type { NoteLike } from "./geometry";
+import type { Cell, NoteLike } from "./geometry";
 
 /** The start of the grid step `tick` falls in. */
 export function snapDown(tick: number, grid: number): number {
   return Math.floor(tick / grid) * grid;
-}
-
-/** A tick and pitch under the pointer (see `pointToCell`). */
-export interface Cell {
-  tick: number;
-  pitch: number;
 }
 
 /** The visible area notes must stay inside while being dragged. */

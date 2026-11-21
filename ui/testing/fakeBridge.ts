@@ -1,7 +1,7 @@
 // The one fake in the UI tests: the bridge, faked at the IPC boundary.
 // Everything inside the UI runs for real.
 
-import type { AcceptResult, Bridge, EditCommand, Hearing, EditResult, NoteRef, ProjectView, ProposalView, WriteResult } from "../bridge";
+import type { AcceptResult, Bridge, EditCommand, Hearing, NotesWrite, EditResult, NoteRef, ProjectView, ProposalView, WriteResult } from "../bridge";
 
 export const emptyProject: ProjectView = {
   tempoBpm: 120,
@@ -13,12 +13,7 @@ export const emptyProject: ProjectView = {
   proposal: null,
 };
 
-export interface WriteCall {
-  track: string;
-  startBar: number;
-  endBar: number;
-  notes: string;
-}
+
 
 /**
  * A bridge that records calls instead of calling Rust. `respond` plays the
@@ -61,7 +56,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     regionCalls: [] as { startBar: number; endBar: number }[],
     /** Plays the core's part for `readRegion`; throw to refuse a range. */
     region: (startBar: number, endBar: number): string => `notes in bars ${startBar} to ${endBar}`,
-    writeCalls: [] as WriteCall[],
+    writeCalls: [] as NotesWrite[],
     /** The proposal the next `writeNotes` opens; ids count up from 1. Throw from `refuseWrite` to refuse instead. */
     nextProposal: { range: { startTick: 0, endTick: 3_840 }, removed: [], added: [] } as Omit<
       ProposalView,
@@ -78,8 +73,8 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     rejectCalls: 0,
     /** Plays the core's part for accepting: by default the project comes back unchanged, proposal gone. */
     respondAccept: (): AcceptResult => ({ project, notes: [], accepted: true }),
-    async writeNotes(track: string, startBar: number, endBar: number, notes: string): Promise<WriteResult> {
-      fake.writeCalls.push({ track, startBar, endBar, notes });
+    async writeNotes(write: NotesWrite): Promise<WriteResult> {
+      fake.writeCalls.push(write);
       // Tauri rejects with the command's error string.
       if (fake.refuseWrite !== null) throw fake.refuseWrite;
       fake.proposalsOpened += 1;

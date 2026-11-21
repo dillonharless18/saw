@@ -42,6 +42,17 @@ impl Proposal {
     }
 }
 
+/// A request to write notes: replace the notes on the track named `track`
+/// that start in bars `start_bar..=end_bar` with those in `notes` (text, one
+/// per line, as `read_region` lists them).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotesWrite<'a> {
+    pub track: &'a str,
+    pub start_bar: u32,
+    pub end_bar: u32,
+    pub notes: &'a str,
+}
+
 /// Which side of an open proposal is being heard: the A/B of auditioning.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hearing {
@@ -193,18 +204,16 @@ impl Session {
         self.history.redo(&mut self.project)
     }
 
-    /// Propose replacing the notes on the track named `track` that start in
-    /// bars `start_bar..=end_bar` with the notes in `text` (one per line, as
-    /// `read_region` lists them). The project is not changed. The new
+    /// Propose what `write` asks for. The project is not changed. The new
     /// proposal takes the place of an open one and is the side heard; a write that fails leaves
     /// everything, an open proposal included, as it was.
-    pub fn write_notes(
-        &mut self,
-        track: &str,
-        start_bar: u32,
-        end_bar: u32,
-        text: &str,
-    ) -> Result<&Proposal, WriteError> {
+    pub fn write_notes(&mut self, write: NotesWrite) -> Result<&Proposal, WriteError> {
+        let NotesWrite {
+            track,
+            start_bar,
+            end_bar,
+            notes: text,
+        } = write;
         let tracks = self.project.tracks();
         let track = tracks
             .iter()

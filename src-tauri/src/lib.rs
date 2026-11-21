@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
-use saw_core::{ClipId, Command, CommandError, Hearing, NoteId, NoteRef, Project, Proposal, Session, TrackId};
+use saw_core::{ClipId, Command, CommandError, Hearing, NoteId, NotesWrite, NoteRef, Project, Proposal, Session, TrackId};
 use saw_engine::output::start_default_output;
 use saw_engine::{EngineHandle, Sequence};
 use security_framework::passwords::{get_generic_password, set_generic_password};
@@ -321,21 +321,30 @@ struct WriteResult {
     project: ProjectView,
 }
 
-/// Propose replacing the notes on `track` that start in bars
-/// `start_bar..=end_bar` with `notes` (text, one note per line). The project
-/// is not changed, but the proposal is what plays until the user flips back
-/// to the original. Errors are worded for the model.
-#[tauri::command]
-fn write_notes(
-    state: tauri::State<'_, AppState>,
+/// A write from the model's `write_notes` tool (see `NotesWrite` in the core).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NotesWriteDto {
     track: String,
     start_bar: u32,
     end_bar: u32,
     notes: String,
-) -> Result<WriteResult, String> {
+}
+
+/// Propose replacing the notes on `write.track` that start in bars
+/// `start_bar..=end_bar` with `notes` (text, one note per line). The project
+/// is not changed, but the proposal is what plays until the user flips back
+/// to the original. Errors are worded for the model.
+#[tauri::command]
+fn write_notes(state: tauri::State<'_, AppState>, write: NotesWriteDto) -> Result<WriteResult, String> {
     let mut session = lock(&state.session, "session")?;
     let proposal = session
-        .write_notes(&track, start_bar, end_bar, &notes)
+        .write_notes(NotesWrite {
+            track: &write.track,
+            start_bar: write.start_bar,
+            end_bar: write.end_bar,
+            notes: &write.notes,
+        })
         .map_err(|e| e.to_string())?;
     let summary = format!(
         "Proposed: {} note(s) in place of the {} that start there now. The user sees the proposal over \

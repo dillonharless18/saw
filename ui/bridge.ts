@@ -39,6 +39,17 @@ export interface AcceptResult extends EditResult {
   accepted: boolean;
 }
 
+/**
+ * A request to write notes: replace the notes on `track` that start in bars
+ * `startBar` to `endBar` with `notes` (text, one per line).
+ */
+export interface NotesWrite {
+  track: string;
+  startBar: number;
+  endBar: number;
+  notes: string;
+}
+
 /** What `writeNotes` resolves to: a summary for the model, and the project now carrying the proposal. */
 export interface WriteResult {
   summary: string;
@@ -92,11 +103,10 @@ export interface Bridge {
   /** The project facts and the selected notes as text, sent with each chat question. */
   chatContext(selection: NoteRef[]): Promise<string>;
   /**
-   * Propose replacing the notes on `track` that start in bars `startBar` to
-   * `endBar` with `notes` (text, one per line). Nothing changes until the
-   * proposal is accepted. Rejects with a message the model can act on.
+   * Propose what `write` asks for. Nothing changes until the proposal is
+   * accepted. Rejects with a message the model can act on.
    */
-  writeNotes(track: string, startBar: number, endBar: number, notes: string): Promise<WriteResult>;
+  writeNotes(write: NotesWrite): Promise<WriteResult>;
   /**
    * Apply the open proposal as one undo step, if it is still proposal `id`;
    * `notes` are the ones it added. `accepted` is false, and nothing changed,
@@ -123,8 +133,7 @@ export const tauriBridge: Bridge = {
   redo: () => invoke<EditResult>("redo"),
   readRegion: (startBar, endBar) => invoke<string>("read_region", { startBar, endBar }),
   chatContext: (selection) => invoke<string>("chat_context", { selection }),
-  writeNotes: (track, startBar, endBar, notes) =>
-    invoke<WriteResult>("write_notes", { track, startBar, endBar, notes }),
+  writeNotes: (write) => invoke<WriteResult>("write_notes", { write }),
   acceptProposal: (id) => invoke<AcceptResult>("accept_proposal", { id }),
   rejectProposal: () => invoke<ProjectView>("reject_proposal"),
   hear: (side) => invoke<ProjectView>("set_hearing", { hearing: side }),

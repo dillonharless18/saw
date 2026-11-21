@@ -4,7 +4,7 @@
 mod common;
 
 use common::{BAR, C4, E4, project_with, refs, summary};
-use saw_core::{Command, Hearing, Note, Session, WriteError};
+use saw_core::{Command, Hearing, Note, NotesWrite, Proposal, Session, WriteError};
 
 const G4: u8 = 67;
 const QUARTER: u64 = 960;
@@ -21,6 +21,17 @@ fn session() -> Session {
     Session::new(p)
 }
 
+/// Write `notes` over bars `start_bar..=end_bar` of `track`.
+fn write<'a>(
+    s: &'a mut Session,
+    track: &str,
+    start_bar: u32,
+    end_bar: u32,
+    notes: &str,
+) -> Result<&'a Proposal, WriteError> {
+    s.write_notes(NotesWrite { track, start_bar, end_bar, notes })
+}
+
 const BAR_3_REWRITE: &str = "3.1.000 C4 1/8 v100\n3.1.480 D4 1/8 v90\n3.2.000 E4 1/4 v100";
 
 #[test]
@@ -28,7 +39,7 @@ fn writing_notes_opens_a_proposal_and_leaves_the_project_alone() {
     let mut s = session();
     let before = summary(s.project());
 
-    let proposal = s.write_notes("Synth", 3, 3, BAR_3_REWRITE).unwrap().clone();
+    let proposal = write(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap().clone();
 
     assert_eq!(summary(s.project()), before);
     // It would replace the two notes that start in bar 3, and nothing in bar 4.
@@ -49,7 +60,7 @@ fn writing_notes_opens_a_proposal_and_leaves_the_project_alone() {
 fn accepting_applies_the_proposal_as_one_undo_step() {
     let mut s = session();
     let before = summary(s.project());
-    let id = s.write_notes("Synth", 3, 3, BAR_3_REWRITE).unwrap().id;
+    let id = write(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap().id;
 
     let added = s.accept(id).unwrap().expect("a proposal was open");
 
@@ -78,7 +89,7 @@ fn rejecting_leaves_the_project_and_the_undo_history_as_they_were() {
     s.edit(vec![Command::MoveNotes { notes: vec![first], delta_ticks: 0, delta_pitch: 1 }])
         .unwrap();
     let before = summary(s.project());
-    s.write_notes("Synth", 3, 3, BAR_3_REWRITE).unwrap();
+    write(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap();
 
     assert!(s.reject());
 
@@ -106,16 +117,16 @@ fn a_hand_edit_undo_or_redo_rejects_an_open_proposal_first() {
     let first = refs(s.project())[0];
     let nudge = || Command::MoveNotes { notes: vec![first], delta_ticks: 0, delta_pitch: 1 };
 
-    s.write_notes("Synth", 3, 3, BAR_3_REWRITE).unwrap();
+    write(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap();
     s.edit(vec![nudge()]).unwrap();
     assert_eq!(s.proposal(), None);
     assert_eq!(summary(s.project())[0].0, C4 + 1); // the edit itself went through
 
-    s.write_notes("Synth", 3, 3, BAR_3_REWRITE).unwrap();
+    write(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap();
     s.undo().unwrap();
     assert_eq!(s.proposal(), None);
 
-    let overtaken = s.write_notes("Synth", 3, 3, BAR_3_REWRITE).unwrap().id;
+    let overtaken = write(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap().id;
     s.redo().unwrap();
     assert_eq!(s.proposal(), None);
     assert_eq!(s.accept(overtaken).unwrap(), None);
@@ -124,8 +135,8 @@ fn a_hand_edit_undo_or_redo_rejects_an_open_proposal_first() {
 #[test]
 fn a_new_proposal_replaces_the_open_one_under_a_new_id() {
     let mut s = session();
-    let first = s.write_notes("Synth", 3, 3, BAR_3_REWRITE).unwrap().id;
-    let second = s.write_notes("Synth", 4, 4, "4.1.000 A4 1/2 v100").unwrap().clone();
+    let first = write(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap().id;
+    let second = write(&mut s, "Synth", 4, 4, "4.1.000 A4 1/2 v100").unwrap().clone();
 
     assert_ne!(first, second.id);
     assert_eq!(s.proposal(), Some(&second));
@@ -147,14 +158,14 @@ fn a_new_proposal_replaces_the_open_one_under_a_new_id() {
 #[test]
 fn writing_no_notes_proposes_clearing_the_bars() {
     let mut s = session();
-    let proposal = s.write_notes("Synth", 3, 4, "").unwrap().clone();
+    let proposal = write(&mut s, "Synth", 3, 4, "").unwrap().clone();
     assert_eq!(proposal.removed.len(), 3);
     assert_eq!(proposal.added, []);
     s.accept(proposal.id).unwrap();
     assert_eq!(summary(s.project()), []);
 
     // With the bars now empty, clearing them again would change nothing.
-    let nothing = s.write_notes("Synth", 3, 4, "\n").unwrap_err();
+    let nothing = write(&mut s, "Synth", 3, 4, "\n").unwrap_err();
     assert!(matches!(nothing, WriteError::NothingToChange { .. }));
     assert_eq!(s.proposal(), None);
 }
@@ -162,28 +173,28 @@ fn writing_no_notes_proposes_clearing_the_bars() {
 #[test]
 fn a_write_that_cannot_be_used_explains_itself_and_changes_nothing() {
     let mut s = session();
-    let open = s.write_notes("Synth", 3, 3, BAR_3_REWRITE).unwrap().clone();
+    let open = write(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap().clone();
     let before = summary(s.project());
 
-    let unknown_track = s.write_notes("Bass", 3, 3, BAR_3_REWRITE).unwrap_err();
+    let unknown_track = write(&mut s, "Bass", 3, 3, BAR_3_REWRITE).unwrap_err();
     assert!(matches!(unknown_track, WriteError::UnknownTrack { .. }));
     let message = unknown_track.to_string();
     assert!(message.contains("Bass") && message.contains("Synth"), "{message}");
 
-    assert!(matches!(s.write_notes("Synth", 3, 2, ""), Err(WriteError::Region(_))));
+    assert!(matches!(write(&mut s, "Synth", 3, 2, ""), Err(WriteError::Region(_))));
 
-    let unreadable = s.write_notes("Synth", 3, 3, "3.1.000 C4 1/4").unwrap_err();
+    let unreadable = write(&mut s, "Synth", 3, 3, "3.1.000 C4 1/4").unwrap_err();
     assert!(matches!(unreadable, WriteError::Notes(_)));
     assert!(unreadable.to_string().contains("line 1"));
 
     // A note that starts outside the bars being replaced.
-    let outside = s.write_notes("Synth", 3, 3, "3.1.000 C4 1/4 v100\n4.1.000 C4 1/4 v100").unwrap_err();
+    let outside = write(&mut s, "Synth", 3, 3, "3.1.000 C4 1/4 v100\n4.1.000 C4 1/4 v100").unwrap_err();
     assert!(matches!(outside, WriteError::OutsideBars { .. }));
     let message = outside.to_string();
     assert!(message.contains("4.1.000") && message.contains("bar 3"), "{message}");
 
     // Bars where the track has no clip to hold notes.
-    let no_clip = s.write_notes("Synth", 1, 1, "1.1.000 C4 1/4 v100").unwrap_err();
+    let no_clip = write(&mut s, "Synth", 1, 1, "1.1.000 C4 1/4 v100").unwrap_err();
     assert!(matches!(no_clip, WriteError::Refused { .. }));
     assert!(no_clip.to_string().contains("1.1.000"), "{no_clip}");
 
@@ -199,7 +210,7 @@ fn a_proposal_only_replaces_notes_on_the_track_it_names() {
     p.place_clip(bass, bass_clip, BAR_3);
     let mut s = Session::new(p);
 
-    let id = s.write_notes("Bass", 3, 3, "3.1.000 E1 1/2 v100").unwrap().id;
+    let id = write(&mut s, "Bass", 3, 3, "3.1.000 E1 1/2 v100").unwrap().id;
     s.accept(id).unwrap();
 
     // The synth's C4 in the same bar is untouched; the new note went to the bass clip.
@@ -237,7 +248,7 @@ fn a_new_proposal_is_heard_straight_away_while_the_project_stays_as_it_was() {
     let mut s = session();
     let original = summary(s.project());
 
-    s.write_notes("Synth", 3, 3, BAR_3_REWRITE).unwrap();
+    write(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap();
 
     assert_eq!(s.hearing(), Hearing::Proposal);
     assert_eq!(summary(&s.audible()), rewritten());
@@ -248,7 +259,7 @@ fn a_new_proposal_is_heard_straight_away_while_the_project_stays_as_it_was() {
 fn flipping_goes_between_the_original_and_the_proposal() {
     let mut s = session();
     let original = summary(s.project());
-    s.write_notes("Synth", 3, 3, BAR_3_REWRITE).unwrap();
+    write(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap();
 
     assert_eq!(s.toggle_hearing(), Hearing::Original);
     assert_eq!(summary(&s.audible()), original);
@@ -268,7 +279,7 @@ fn flipping_goes_between_the_original_and_the_proposal() {
 fn flipping_never_changes_the_project_the_proposal_or_the_undo_history() {
     let mut s = session();
     let original = summary(s.project());
-    let proposal = s.write_notes("Synth", 3, 3, BAR_3_REWRITE).unwrap().clone();
+    let proposal = write(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap().clone();
 
     for _ in 0..5 {
         s.toggle_hearing();
@@ -284,13 +295,13 @@ fn the_audition_ends_when_the_proposal_does() {
     // Rejected: back to the original.
     let mut s = session();
     let original = summary(s.project());
-    s.write_notes("Synth", 3, 3, BAR_3_REWRITE).unwrap();
+    write(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap();
     s.reject();
     assert_eq!(s.hearing(), Hearing::Original);
     assert_eq!(summary(&s.audible()), original);
 
     // Accepted while listening to the original: the project is now the proposal, and that is heard.
-    let id = s.write_notes("Synth", 3, 3, BAR_3_REWRITE).unwrap().id;
+    let id = write(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap().id;
     s.toggle_hearing();
     s.accept(id).unwrap();
     assert_eq!(s.hearing(), Hearing::Original);
@@ -299,7 +310,7 @@ fn the_audition_ends_when_the_proposal_does() {
     // Overtaken by a hand edit.
     let mut s = session();
     let first = refs(s.project())[0];
-    s.write_notes("Synth", 3, 3, BAR_3_REWRITE).unwrap();
+    write(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap();
     s.edit(vec![Command::MoveNotes { notes: vec![first], delta_ticks: 0, delta_pitch: 1 }])
         .unwrap();
     assert_eq!(s.hearing(), Hearing::Original);
@@ -309,15 +320,15 @@ fn the_audition_ends_when_the_proposal_does() {
 #[test]
 fn each_new_proposal_starts_on_the_proposal_side() {
     let mut s = session();
-    s.write_notes("Synth", 3, 3, BAR_3_REWRITE).unwrap();
+    write(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap();
     s.toggle_hearing();
     assert_eq!(s.hearing(), Hearing::Original);
 
-    s.write_notes("Synth", 4, 4, "4.1.000 A4 1/2 v100").unwrap();
+    write(&mut s, "Synth", 4, 4, "4.1.000 A4 1/2 v100").unwrap();
     assert_eq!(s.hearing(), Hearing::Proposal);
 
     // A write that fails leaves the side being heard alone.
     s.toggle_hearing();
-    s.write_notes("Nope", 4, 4, "").unwrap_err();
+    write(&mut s, "Nope", 4, 4, "").unwrap_err();
     assert_eq!(s.hearing(), Hearing::Original);
 }

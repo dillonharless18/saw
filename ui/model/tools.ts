@@ -88,7 +88,7 @@ export function writeNotesTool(bridge: Pick<Bridge, "writeNotes">, onProposed: (
       }
       let result;
       try {
-        result = await bridge.writeNotes(track, start_bar, end_bar, notes);
+        result = await bridge.writeNotes({ track, startBar: start_bar, endBar: end_bar, notes });
       } catch (error) {
         // The core explains what is wrong with the notes in words the model can act on.
         throw new Error(messageOf(error));

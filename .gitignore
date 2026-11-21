@@ -1,0 +1,11 @@
+local_documentation/
+
+# Rust
+target/
+
+# Node
+node_modules/
+dist/
+
+# macOS
+.DS_Store

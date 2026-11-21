@@ -81,7 +81,10 @@ describe("the write_notes tool", () => {
   it("sends a labelled variation into the proposal already written for this question", async () => {
     const bridge = createFakeBridge();
     let answering: number | null = null;
-    const tool = writeNotesTool(bridge, (project) => (answering = project.proposal?.id ?? null), () => answering);
+    const tool = writeNotesTool(bridge, (project) => (answering = project.proposal?.id ?? null), {
+      answering: () => answering,
+      open: () => null,
+    });
 
     await tool.run({ ...INPUT, variation: "busy" });
     await tool.run({ ...INPUT, variation: " sparse " });
@@ -93,9 +96,44 @@ describe("the write_notes tool", () => {
     expect(bridge.openProposal?.variations.map((v) => v.label)).toEqual(["busy", "sparse"]);
   });
 
+  it("adds a variation to the set already open when asked to extend it", async () => {
+    const bridge = createFakeBridge();
+    const openBefore = 7; // a set from an earlier question
+    const tool = writeNotesTool(bridge, () => {}, { answering: () => null, open: () => openBefore });
+
+    await tool.run({ ...INPUT, variation: "4", extend: true });
+    await tool.run({ ...INPUT, variation: "5", extend: false });
+
+    expect(bridge.writeCalls.map((w) => [w.variation, w.into])).toEqual([
+      ["4", openBefore],
+      ["5", null],
+    ]);
+  });
+
+  it("ignores extend for a write with no label, and when nothing is open", async () => {
+    const bridge = createFakeBridge();
+    const open = writeNotesTool(bridge, () => {}, { answering: () => null, open: () => 7 });
+    const nothingOpen = writeNotesTool(bridge, () => {}, { answering: () => null, open: () => null });
+
+    await open.run({ ...INPUT, variation: null, extend: true });
+    await nothingOpen.run({ ...INPUT, variation: "4", extend: true });
+
+    expect(bridge.writeCalls.map((w) => [w.variation, w.into])).toEqual([
+      [null, null],
+      ["4", null],
+    ]);
+  });
+
+  it("refuses an extend that is not true or false", async () => {
+    const bridge = createFakeBridge();
+    const tool = writeNotesTool(bridge, () => {});
+    await expect(tool.run({ ...INPUT, variation: "4", extend: "yes" })).rejects.toThrow("INVALID_INPUT");
+    expect(bridge.writeCalls).toEqual([]);
+  });
+
   it("starts a new proposal for an unlabelled write, even while answering with one open", async () => {
     const bridge = createFakeBridge();
-    const tool = writeNotesTool(bridge, () => {}, () => 1);
+    const tool = writeNotesTool(bridge, () => {}, { answering: () => 1, open: () => 1 });
 
     await tool.run({ ...INPUT, variation: null });
 

@@ -210,6 +210,10 @@ export function ChatPanel({
   const written = useRef<ProposalLink | null>(null);
   const reportProposed = useRef(onProposed);
   reportProposed.current = onProposed;
+  const openProposal = useRef(proposal);
+  openProposal.current = proposal;
+  // Proposals that already have a card, so one that is added to later keeps its one card.
+  const carded = useRef(new Set<number>());
   const tools = useMemo(
     () => [
       readRegionTool(bridge),
@@ -218,8 +222,7 @@ export function ChatPanel({
         if (opened) written.current = { id: opened.id };
         reportProposed.current(project);
       },
-      // A labelled variation joins the proposal already written for this question.
-      () => written.current?.id ?? null),
+      { answering: () => written.current?.id ?? null, open: () => openProposal.current?.id ?? null }),
     ],
     [bridge],
   );
@@ -233,8 +236,13 @@ export function ChatPanel({
   /** Add a message. The first one added after Claude wrote notes carries the proposal card. */
   function add(from: Entry["from"], text: string) {
     const id = nextId.current++;
-    const produced = from === "user" ? undefined : (written.current ?? undefined);
-    if (produced) written.current = null;
+    let produced = from === "user" ? undefined : (written.current ?? undefined);
+    if (produced) {
+      written.current = null;
+      // A proposal that was only added to already has its card, under an earlier message.
+      if (carded.current.has(produced.id)) produced = undefined;
+      else carded.current.add(produced.id);
+    }
     setEntries((all) => [...all, { id, from, text, proposal: produced }]);
   }
 
@@ -331,9 +339,20 @@ export function ChatPanel({
           </div>
         ))}
         {pending && (
-          <p className="chat-entry from-claude" aria-live="polite">
+          <div data-entry className="chat-entry from-claude" aria-live="polite">
             {pending.text || <span className="muted">{pending.activity ?? "Thinking…"}</span>}
-          </p>
+            {/* Claude has written notes but not finished talking: the proposal can be acted on already. */}
+            {proposal && written.current?.id === proposal.id && !carded.current.has(proposal.id) && (
+              <ProposalCard
+                open={proposal}
+                accepted={undefined}
+                onAccept={onAccept}
+                onReject={onReject}
+                onHear={onHear}
+                onSelect={onSelectVariation}
+              />
+            )}
+          </div>
         )}
       </div>
 

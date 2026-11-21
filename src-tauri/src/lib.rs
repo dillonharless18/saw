@@ -484,12 +484,10 @@ fn read_region(state: tauri::State<'_, AppState>, start_bar: u32, end_bar: u32) 
         .map_err(|e| e.to_string())
 }
 
-/// The project facts and the selected notes as text, sent along with each chat question.
+/// The project facts, the selected notes and any open proposal as text, sent along with each chat question.
 #[tauri::command]
 fn chat_context(state: tauri::State<'_, AppState>, selection: Vec<NoteRefDto>) -> Result<String, String> {
-    Ok(lock(&state.session, "session")?
-        .project()
-        .describe_selection(&refs(selection)))
+    Ok(lock(&state.session, "session")?.chat_context(&refs(selection)))
 }
 
 /// Where the Anthropic API key lives in the macOS Keychain.

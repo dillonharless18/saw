@@ -575,3 +575,38 @@ fn labels_are_trimmed_so_the_same_name_is_the_same_variation() {
     write_variation(&mut s, " sparse ", Some(id), HIGH).unwrap();
     assert_eq!(labels(&s), ["busy", "sparse", "high"]);
 }
+
+// --- What the model is told about an open proposal, with each question. ---
+
+#[test]
+fn the_chat_context_says_nothing_about_proposals_when_none_is_open() {
+    let s = session();
+    let context = s.chat_context(&[]);
+    assert!(context.contains("Nothing is selected."), "{context}");
+    assert!(!context.to_lowercase().contains("proposal"), "{context}");
+}
+
+#[test]
+fn the_chat_context_names_the_open_variations_and_the_one_selected() {
+    let (mut s, id) = with_three_variations();
+    s.select_variation(id, 1);
+    let selection = [refs(s.project())[0]];
+
+    let context = s.chat_context(&selection);
+
+    assert!(context.contains("Selected: 1 note"), "{context}");
+    assert!(
+        context.contains(r#"variations "busy", "sparse", "high""#) && context.contains(r#"selected "sparse""#),
+        "{context}"
+    );
+    assert!(context.contains("not been accepted"), "{context}");
+}
+
+#[test]
+fn the_chat_context_mentions_an_open_plain_proposal_without_inventing_variations() {
+    let mut s = session();
+    write(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap();
+    let context = s.chat_context(&[]);
+    assert!(context.contains("not been accepted"), "{context}");
+    assert!(!context.contains("variations"), "{context}");
+}

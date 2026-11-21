@@ -46,17 +46,29 @@ export function readRegionTool(bridge: Pick<Bridge, "readRegion">): Tool {
   };
 }
 
+/** The proposals a labelled variation could join, by id. */
+export interface Proposals {
+  /** The one already written while answering the current question, if any. */
+  answering(): number | null;
+  /** The one open right now, whichever question produced it, if any. */
+  open(): number | null;
+}
+
+const NO_PROPOSALS: Proposals = { answering: () => null, open: () => null };
+
 /**
  * `write_notes`: the model's only way to change the music, and it only
  * proposes. `onProposed` receives the project carrying the proposal.
- * `answering` is the proposal already written while answering the current
- * question, if any: a labelled variation joins it, so the alternatives the
- * model offers for one request end up in one proposal.
+ *
+ * A labelled variation joins the proposal already written for the current
+ * question, so the alternatives offered for one request end up together.
+ * With `extend`, the first of them joins the proposal that is already open
+ * from an earlier question instead of starting a new one.
  */
 export function writeNotesTool(
   bridge: Pick<Bridge, "writeNotes">,
   onProposed: (project: ProjectView) => void,
-  answering: () => number | null = () => null,
+  proposals: Proposals = NO_PROPOSALS,
 ): Tool {
   return {
     spec: {
@@ -87,14 +99,24 @@ export function writeNotesTool(
               "null for a single proposal. When offering several alternatives, a short distinct label for this " +
               'one, such as "1", "2", "3" or a word or two ("sparser"). Reusing a label replaces that variation.',
           },
+          extend: {
+            type: "boolean",
+            description:
+              "Only matters with a variation label. true adds this variation to the set that is already open " +
+              "(the user's message says when one is), keeping the others; use it when the user asks for one " +
+              "more, or to redo one of them. false starts a new set, discarding an open one.",
+          },
         },
-        required: ["track", "start_bar", "end_bar", "notes", "variation"],
+        required: ["track", "start_bar", "end_bar", "notes", "variation", "extend"],
         additionalProperties: false,
       },
     },
     async run(input) {
       // Model output: check it before it reaches the core.
-      const { track, start_bar, end_bar, notes, variation = null } = (input ?? {}) as Record<string, unknown>;
+      const { track, start_bar, end_bar, notes, variation = null, extend = false } = (input ?? {}) as Record<
+        string,
+        unknown
+      >;
       // An empty label means none, as null does.
       const blank = variation === null || (typeof variation === "string" && variation.trim() === "");
       const labelled = typeof variation === "string" && !blank;
@@ -103,13 +125,18 @@ export function writeNotesTool(
         typeof notes !== "string" ||
         !isBarNumber(start_bar) ||
         !isBarNumber(end_bar) ||
-        !(blank || labelled)
+        !(blank || labelled) ||
+        typeof extend !== "boolean"
       ) {
         throw new Error(
           "INVALID_INPUT: write_notes needs track (text), start_bar and end_bar (whole numbers from 1), " +
-            `notes (text, one note per line) and variation (a short label, or null). Got ${JSON.stringify(input)}`,
+            "notes (text, one note per line), variation (a short label, or null) and extend (true or false). " +
+            `Got ${JSON.stringify(input)}`,
         );
       }
+      // The set this variation belongs to: the one this answer has started,
+      // else (when extending) the one already open.
+      const joining = proposals.answering() ?? (extend ? proposals.open() : null);
       let result;
       try {
         result = await bridge.writeNotes({
@@ -118,7 +145,7 @@ export function writeNotesTool(
           endBar: end_bar,
           notes,
           variation: labelled ? (variation as string).trim() : null,
-          into: labelled ? answering() : null,
+          into: labelled ? joining : null,
         });
       } catch (error) {
         // The core explains what is wrong with the notes in words the model can act on.

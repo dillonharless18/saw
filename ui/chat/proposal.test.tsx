@@ -9,10 +9,10 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
-import type { ToolCall } from "../model/provider";
+import type { ModelEvent, ModelProvider, ToolCall } from "../model/provider";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { click, GUTTER, low, onLow, project, ref, useFixedRollSize } from "../testing/rollFixture";
-import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
+import { asks, createScriptedProvider, says, turn, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -26,7 +26,7 @@ const writeCall: ToolCall = {
 /** Claude writes notes, then says what it did. */
 const proposes: Script[] = [asks(writeCall), says("I doubled the rhythm in bar 1.")];
 
-async function renderApp(scripts: Script[] = proposes) {
+async function renderApp(scripts: Script[] = proposes, scripted?: ModelProvider) {
   const bridge = createFakeBridge(project);
   // What the core would make of BUSIER: `low` goes, two eighths come in.
   bridge.nextProposal = {
@@ -38,7 +38,7 @@ async function renderApp(scripts: Script[] = proposes) {
     ],
   };
   const provider = createScriptedProvider(...scripts);
-  render(<App bridge={bridge} createProvider={() => provider} />);
+  render(<App bridge={bridge} createProvider={() => scripted ?? provider} />);
   const canvas = await screen.findByLabelText("Piano roll");
   await act(async () => {});
   return { bridge, provider, canvas, user: userEvent.setup() };
@@ -443,6 +443,83 @@ describe("variations", () => {
     expect(cards).toHaveLength(2);
     expect(within(firstCard).getByText(/Discarded/)).toBeTruthy();
     expect(tabs(cards[1]).map((tab) => tab.textContent)).toEqual(["1 busy", "2 calm"]);
+  });
+});
+
+describe("adding to a set of variations later", () => {
+  const labelled = (id: string, label: string, extend: boolean): ToolCall => ({
+    id,
+    name: "write_notes",
+    input: { track: "Synth", start_bar: 1, end_bar: 1, notes: BUSIER, variation: label, extend },
+  });
+
+  it("puts a fourth variation in the same proposal and on the same card", async () => {
+    const { bridge, user } = await renderApp([
+      asks(labelled("v1", "busy", false), labelled("v2", "sparse", false), labelled("v3", "high", false)),
+      says("Here are three takes."),
+      asks(labelled("v4", "low", true)),
+      says("Added a fourth."),
+    ]);
+    await user.click(await chatBox());
+    await user.keyboard("give me 3 variations{Enter}");
+    await screen.findByText("Here are three takes.");
+
+    await user.keyboard("add a fourth, lower{Enter}");
+    await screen.findByText("Added a fourth.");
+
+    expect(bridge.writeCalls.map((w) => [w.variation, w.into])).toEqual([
+      ["busy", null],
+      ["sparse", 1],
+      ["high", 1],
+      ["low", 1],
+    ]);
+    // Still one proposal, so still one card: under the message that first produced it.
+    const cards = screen.getAllByRole("group", { name: "Proposed change" });
+    expect(cards).toHaveLength(1);
+    expect(cards[0].closest("[data-entry]")?.textContent).toContain("Here are three takes.");
+    expect(within(cards[0]).getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "1 busy",
+      "2 sparse",
+      "3 high",
+      "4 low",
+    ]);
+  });
+});
+
+describe("while Claude is still replying", () => {
+  it("shows the proposal card as soon as the notes are written", async () => {
+    let finish = () => {};
+    const finished = new Promise<void>((resolve) => (finish = resolve));
+    let turns = 0;
+    const slow: ModelProvider = {
+      async *streamTurn(): AsyncIterable<ModelEvent> {
+        turns += 1;
+        if (turns === 1) {
+          yield { type: "turn", turn: turn("", "tools", [writeCall]) };
+          return;
+        }
+        yield { type: "text", delta: "I doubled " };
+        await finished;
+        yield { type: "text", delta: "the rhythm." };
+        yield { type: "turn", turn: turn("I doubled the rhythm.") };
+      },
+    };
+    const { bridge, user } = await renderApp([], slow);
+    await user.click(await chatBox());
+    await user.keyboard("make this busier{Enter}");
+
+    // The reply is not finished, but the proposal is already there to act on.
+    await screen.findByText("I doubled");
+    const card = await screen.findByRole("group", { name: "Proposed change" });
+    expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(bridge.writeCalls).toHaveLength(1);
+
+    await act(async () => finish());
+    await screen.findByText("I doubled the rhythm.");
+    // One card, now with the finished reply.
+    const cards = screen.getAllByRole("group", { name: "Proposed change" });
+    expect(cards).toHaveLength(1);
+    expect(cards[0].closest("[data-entry]")?.textContent).toContain("I doubled the rhythm.");
   });
 });
 

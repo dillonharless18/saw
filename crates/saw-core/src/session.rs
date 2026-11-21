@@ -188,6 +188,27 @@ impl Session {
         self.proposal.as_ref()
     }
 
+    /// What the model is told alongside each question: the project facts,
+    /// the selected notes, and any proposal of its own that is still open, so
+    /// it can add to it or replace it knowingly.
+    pub fn chat_context(&self, selection: &[NoteRef]) -> String {
+        let mut text = self.project.describe_selection(selection);
+        let Some(proposal) = &self.proposal else {
+            return text;
+        };
+        text.push_str("A change you proposed is still open: it has not been accepted or rejected, and the music is unchanged.");
+        if proposal.variations.iter().all(|v| !v.label.is_empty()) {
+            let labels: Vec<String> = proposal.variations.iter().map(|v| format!("\"{}\"", v.label)).collect();
+            text.push_str(&format!(
+                " It offers variations {}; the user has selected \"{}\".",
+                labels.join(", "),
+                proposal.chosen().label
+            ));
+        }
+        text.push('\n');
+        text
+    }
+
     /// Which side is being heard. Always the original with no proposal open.
     pub fn hearing(&self) -> Hearing {
         self.hearing

@@ -207,6 +207,27 @@ describe("the API key", () => {
   });
 });
 
+describe("going back to the piano roll", () => {
+  it("hands the keyboard back when the roll is clicked, so Delete removes notes again", async () => {
+    const { user, bridge } = await renderApp();
+    const box = await chatBox();
+    await user.click(box);
+    await user.keyboard("hello");
+
+    // The roll's press handler cancels the browser's default, which is what would move focus.
+    const canvas = screen.getByLabelText("Piano roll");
+    await act(async () => {
+      fireEvent.mouseDown(canvas, { button: 0, ...onNote });
+      fireEvent.mouseUp(window, onNote);
+    });
+    await user.keyboard("{Backspace}");
+
+    expect(document.activeElement).not.toBe(box);
+    expect(box.value).toBe("hello");
+    expect(bridge.commands).toEqual([{ type: "deleteNotes", notes: [{ clipId: 1, noteId: 1 }] }]);
+  });
+});
+
 describe("changing the key", () => {
   it("can be backed out of, keeping the key in use", async () => {
     const { user, bridge, keysUsed } = await renderApp([says("Still here.")]);

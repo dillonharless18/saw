@@ -331,6 +331,9 @@ export function PianoRoll({ project, playheadTick, selection, grid, onEdit, onSe
     const point = gridPoint(event);
     if (point.x < 0) return; // the key gutter
     event.preventDefault();
+    // Cancelling the default also stops the press taking focus from a text
+    // field (the chat box), which would keep swallowing Delete and Space.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     const base = { origin: point, current: point, additive: event.shiftKey };
 
     const hit = hitTest(project.notes, point, vp);

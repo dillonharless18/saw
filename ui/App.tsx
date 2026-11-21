@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ChatPanel } from "./chat/ChatPanel";
+import { ChatPanel, type AcceptedProposal } from "./chat/ChatPanel";
 import { createClaudeProvider } from "./model/claudeProvider";
 import type { ModelProvider } from "./model/provider";
 import { PianoRoll } from "./pianoRoll/PianoRoll";
@@ -56,8 +56,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   // (chat scoping) can read it.
   const [selection, setSelection] = useState<NoteRef[]>([]);
   const [grid, setGrid] = useState(DEFAULT_GRID);
-  // Ids of the proposals that were accepted, so their chat cards can say so.
-  const [acceptedProposals, setAcceptedProposals] = useState<number[]>([]);
+  // The proposals that were accepted, so their chat cards can say so.
+  const [acceptedProposals, setAcceptedProposals] = useState<AcceptedProposal[]>([]);
   const proposal = project?.proposal ?? null;
 
   useEffect(() => {
@@ -95,8 +95,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     if (!proposal) return;
     const { id } = proposal;
     const result = bridge.acceptProposal(id);
-    // Only a proposal the core really applied is marked accepted.
-    result.then(({ accepted }) => accepted && setAcceptedProposals((ids) => [...ids, id])).catch(() => {});
+    // Only a proposal the core really applied is marked accepted, as the
+    // variation the core says it applied.
+    result
+      .then(({ accepted, variation, notes }) => {
+        if (accepted) setAcceptedProposals((all) => [...all, { id, variation, added: notes.length }]);
+      })
+      .catch(() => {});
     show(result);
   }, [bridge, proposal, show]);
 
@@ -117,6 +122,20 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         .hear(side)
         .then(setProject)
         .catch((error) => console.error("could not switch what is playing:", error));
+    },
+    [bridge, proposal],
+  );
+
+  /** Show, play and line up for accepting another variation of the open proposal. */
+  const selectVariation = useCallback(
+    (index: number) => {
+      if (!proposal || index >= proposal.variations.length) return;
+      // Picking the one already shown still matters while the original plays: it switches back to the proposal.
+      if (index === proposal.selected && proposal.hearing === "proposal") return;
+      bridge
+        .selectVariation(proposal.id, index)
+        .then(setProject)
+        .catch((error) => console.error("could not switch variation:", error));
     },
     [bridge, proposal],
   );
@@ -145,8 +164,18 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         rejectProposal();
         return;
       }
+      // Letters and digits typed at a menu (the Grid choice) are for the menu.
+      const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !(event.target instanceof HTMLSelectElement);
+      // 1 to 9 pick a variation, when the proposal offers a choice and has that many.
+      const variation = /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : -1;
+      const choices = proposal && proposal.variations.length > 1 ? proposal.variations.length : 0;
+      if (plain && variation >= 0 && variation < choices) {
+        event.preventDefault();
+        if (!event.repeat) selectVariation(variation);
+        return;
+      }
       // A flips what is playing between the original and the proposal.
-      const plainA = event.key.toLowerCase() === "a" && !event.metaKey && !event.ctrlKey && !event.altKey;
+      const plainA = plain && event.key.toLowerCase() === "a";
       if (proposal && plainA) {
         event.preventDefault();
         if (!event.repeat) hear(proposal.hearing === "proposal" ? "original" : "proposal");
@@ -176,7 +205,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [bridge, toggle, edit, show, selection, proposal, acceptProposal, rejectProposal, hear]);
+  }, [bridge, toggle, edit, show, selection, proposal, acceptProposal, rejectProposal, hear, selectVariation]);
 
   return (
     <main style={{ display: "flex", flexDirection: "column", height: "100%" }}>
@@ -247,6 +276,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           onAccept={acceptProposal}
           onReject={rejectProposal}
           onHear={hear}
+          onSelectVariation={selectVariation}
         />
       </div>
     </main>

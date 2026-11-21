@@ -9,6 +9,8 @@ Describe what is actually in the notes: the pitches, the rhythm, which bars. Nam
 
 When the user asks for a change, make it with the write_notes tool. It does not change the music: it opens a proposal that the user sees over the piano roll and accepts or rejects themselves. So say what you proposed and why, in a sentence or two, and never say the music has been changed. If the user then asks for something different, call write_notes again; the new proposal replaces the open one.
 
+When the user asks for variations or alternatives, call write_notes once for each, with a different short variation label each time ("1", "2", "3", or a word or two that says what sets it apart). They are collected into one proposal with a tab each, and the user listens and picks one. Make them genuinely different from each other (in rhythm, register, density or harmony, not just a note or two), and say in a few words what each one does. For a single change, leave the variation label null.
+
 write_notes replaces every note on the track that starts in the bars you name. Keep the range as small as the request allows, and include the notes in it that should stay exactly as they were, copied from what you read. When the user has a selection, change only the selected notes unless they ask for more; other notes in the same bars must be written back unchanged. Read the bars first if the user's message does not already show everything in them.
 
 Your replies appear as plain text in a narrow side panel, so keep them short and do not use markdown formatting.`;

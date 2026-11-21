@@ -57,11 +57,13 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     /** Plays the core's part for `readRegion`; throw to refuse a range. */
     region: (startBar: number, endBar: number): string => `notes in bars ${startBar} to ${endBar}`,
     writeCalls: [] as NotesWrite[],
-    /** The proposal the next `writeNotes` opens; ids count up from 1. Throw from `refuseWrite` to refuse instead. */
-    nextProposal: { range: { startTick: 0, endTick: 3_840 }, removed: [], added: [] } as Omit<
+    /** The notes of whatever the next `writeNotes` proposes; proposal ids count up from 1. Set `refuseWrite` to refuse instead. */
+    nextProposal: { range: { startTick: 0, endTick: 3_840 }, removed: [], added: [] } as Pick<
       ProposalView,
-      "id" | "hearing"
+      "range" | "removed" | "added"
     >,
+    /** The variation indexes `selectVariation` was asked for. */
+    selectCalls: [] as number[],
     /** The proposal the fake core holds open, as the real one would. */
     openProposal: null as ProposalView | null,
     /** The sides `hear` was asked for. */
@@ -72,26 +74,58 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     acceptCalls: [] as number[],
     rejectCalls: 0,
     /** Plays the core's part for accepting: by default the project comes back unchanged, proposal gone. */
-    respondAccept: (): AcceptResult => ({ project, notes: [], accepted: true }),
+    respondAccept: (): AcceptResult => {
+      const open = fake.openProposal;
+      const variation = open && open.variations.length > 1 ? open.variations[open.selected].label : null;
+      return { project, notes: [], accepted: true, variation };
+    },
     async writeNotes(write: NotesWrite): Promise<WriteResult> {
       fake.writeCalls.push(write);
       // Tauri rejects with the command's error string.
       if (fake.refuseWrite !== null) throw fake.refuseWrite;
-      fake.proposalsOpened += 1;
-      // A new proposal is heard straight away, as in the core.
-      const proposal: ProposalView = { id: fake.proposalsOpened, ...fake.nextProposal, hearing: "proposal" };
-      fake.openProposal = proposal;
-      return { summary: `Proposed ${proposal.added.length} notes.`, project: { ...project, proposal } };
+      const { added, removed } = fake.nextProposal;
+      const variation = { label: write.variation ?? "", added: added.length, removed: removed.length };
+      const open = fake.openProposal;
+      const joins = open && write.variation && write.into === open.id && open.variations.every((v) => v.label !== "");
+      if (open && joins) {
+        // As in the core: a labelled write into the open proposal joins it,
+        // taking the place of a variation with the same label.
+        const replaced = open.variations.some((v) => v.label === variation.label);
+        const variations = replaced
+          ? open.variations.map((v) => (v.label === variation.label ? variation : v))
+          : [...open.variations, variation];
+        fake.openProposal = { ...open, variations };
+      } else {
+        fake.proposalsOpened += 1;
+        // A new proposal is heard straight away, as in the core.
+        fake.openProposal = {
+          id: fake.proposalsOpened,
+          variations: [variation],
+          selected: 0,
+          ...fake.nextProposal,
+          hearing: "proposal",
+        };
+      }
+      return { summary: `Proposed ${added.length} notes.`, project: { ...project, proposal: fake.openProposal } };
     },
     async acceptProposal(id: number): Promise<AcceptResult> {
       fake.acceptCalls.push(id);
+      const result = fake.respondAccept();
       fake.openProposal = null;
-      return fake.respondAccept();
+      return result;
     },
     async rejectProposal(): Promise<ProjectView> {
       fake.rejectCalls += 1;
       fake.openProposal = null;
       return project;
+    },
+    async selectVariation(id: number, index: number): Promise<ProjectView> {
+      fake.selectCalls.push(index);
+      const open = fake.openProposal;
+      if (open && open.id === id && index < open.variations.length) {
+        fake.openProposal = { ...open, selected: index, hearing: "proposal" };
+      }
+      return { ...project, proposal: fake.openProposal };
     },
     async hear(side: Hearing): Promise<ProjectView> {
       fake.hearCalls.push(side);

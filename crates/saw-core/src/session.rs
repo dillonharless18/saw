@@ -7,12 +7,16 @@ use std::fmt;
 use crate::notation::bars;
 use crate::{Command, CommandError, History, Note, NoteRef, NotesError, Project, RegionError, TrackId};
 
-/// An edit an AI has proposed and nobody has accepted yet: replace the notes
-/// on `track` that start in `[start_tick, end_tick)` with `added`.
+/// The most variations one proposal holds: one for each of the keys 1 to 9.
+pub const MAX_VARIATIONS: usize = 9;
+
+/// One way a proposal could go: replace the notes on `track` that start in
+/// `[start_tick, end_tick)` with `added`. Nothing here says who or what
+/// produced it.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Proposal {
-    /// Distinct for every proposal in a session.
-    pub id: u32,
+pub struct Variation {
+    /// A short name to tell the variations apart.
+    pub label: String,
     pub track: TrackId,
     pub start_tick: u64,
     pub end_tick: u64,
@@ -22,7 +26,7 @@ pub struct Proposal {
     pub added: Vec<Note>,
 }
 
-impl Proposal {
+impl Variation {
     /// The edit as commands: one batch, so one undo step.
     fn commands(&self) -> Vec<Command> {
         let mut commands = Vec::new();
@@ -42,6 +46,26 @@ impl Proposal {
     }
 }
 
+/// An edit an AI has proposed and nobody has accepted yet: one or more
+/// variations, of which one is selected. The selected one is what is shown,
+/// heard and applied on accept.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Proposal {
+    /// Distinct for every proposal in a session.
+    pub id: u32,
+    /// Never empty.
+    pub variations: Vec<Variation>,
+    /// Index into `variations`.
+    pub selected: usize,
+}
+
+impl Proposal {
+    /// The selected variation.
+    pub fn chosen(&self) -> &Variation {
+        &self.variations[self.selected]
+    }
+}
+
 /// A request to write notes: replace the notes on the track named `track`
 /// that start in bars `start_bar..=end_bar` with those in `notes` (text, one
 /// per line, as `read_region` lists them).
@@ -51,6 +75,25 @@ pub struct NotesWrite<'a> {
     pub start_bar: u32,
     pub end_bar: u32,
     pub notes: &'a str,
+    /// A label, when this is one of several alternatives. Without one (or
+    /// with a blank one) the write is a proposal on its own.
+    pub variation: Option<&'a str>,
+    /// The proposal a labelled write should join, if it is still open.
+    pub into: Option<u32>,
+}
+
+impl<'a> NotesWrite<'a> {
+    /// A plain write: a proposal on its own, with no alternatives.
+    pub fn new(track: &'a str, start_bar: u32, end_bar: u32, notes: &'a str) -> Self {
+        Self {
+            track,
+            start_bar,
+            end_bar,
+            notes,
+            variation: None,
+            into: None,
+        }
+    }
 }
 
 /// Which side of an open proposal is being heard: the A/B of auditioning.
@@ -75,6 +118,8 @@ pub enum WriteError {
     Refused { position: String, reason: CommandError },
     /// No notes were given and none start in those bars: there is nothing to propose.
     NothingToChange { bars: String },
+    /// The proposal already holds as many variations as it can.
+    TooManyVariations { max: usize },
 }
 
 impl fmt::Display for WriteError {
@@ -97,6 +142,11 @@ impl fmt::Display for WriteError {
                 f,
                 "nothing was written: the note at {position} cannot be placed ({reason}). \
                  Notes can only go where the track has a clip."
+            ),
+            WriteError::TooManyVariations { max } => write!(
+                f,
+                "nothing was written: the proposal already has {max} variations, the most it can hold. \
+                 Reuse an existing label to replace one of them."
             ),
             WriteError::NothingToChange { bars } => write!(
                 f,
@@ -168,8 +218,8 @@ impl Session {
     pub fn audible(&self) -> Project {
         let mut audible = self.project.clone();
         if let (Hearing::Proposal, Some(proposal)) = (self.hearing, &self.proposal) {
-            for command in proposal.commands() {
-                // Checked when the proposal was written; if the project has
+            for command in proposal.chosen().commands() {
+                // Checked when the variation was written; if the project has
                 // somehow moved on, the original is the honest thing to play.
                 if audible.apply(command).is_err() {
                     return self.project.clone();
@@ -204,16 +254,60 @@ impl Session {
         self.history.redo(&mut self.project)
     }
 
-    /// Propose what `write` asks for. The project is not changed. The new
-    /// proposal takes the place of an open one and is the side heard; a write that fails leaves
-    /// everything, an open proposal included, as it was.
+    /// Propose what `write` asks for. The project is not changed.
+    ///
+    /// A write with a `variation` label and an `into` naming the open
+    /// proposal joins that proposal: it becomes another variation, or takes
+    /// the place of the one with the same label. Any other write starts a new
+    /// proposal, in place of an open one, and that is the side then heard.
+    /// A write that fails leaves everything, an open proposal included, as it
+    /// was.
     pub fn write_notes(&mut self, write: NotesWrite) -> Result<&Proposal, WriteError> {
+        // A blank label is no label.
+        let write = NotesWrite {
+            variation: write.variation.map(str::trim).filter(|label| !label.is_empty()),
+            ..write
+        };
+        let variation = self.variation_for(&write)?;
+        // Only a proposal made of labelled variations can be joined: one that
+        // came from a plain write is a single change, not a set of alternatives.
+        let joins = write.variation.is_some()
+            && self
+                .proposal
+                .as_ref()
+                .is_some_and(|open| Some(open.id) == write.into && open.variations.iter().all(|v| !v.label.is_empty()));
+
+        if let (true, Some(open)) = (joins, self.proposal.as_mut()) {
+            match open.variations.iter().position(|v| v.label == variation.label) {
+                Some(same_label) => open.variations[same_label] = variation,
+                None if open.variations.len() >= MAX_VARIATIONS => {
+                    return Err(WriteError::TooManyVariations { max: MAX_VARIATIONS });
+                }
+                None => open.variations.push(variation),
+            }
+        } else {
+            let id = self.next_proposal_id;
+            self.next_proposal_id += 1;
+            // A new proposal is heard straight away: it is what was asked for.
+            self.hearing = Hearing::Proposal;
+            self.proposal = Some(Proposal {
+                id,
+                variations: vec![variation],
+                selected: 0,
+            });
+        }
+        Ok(self.proposal.as_ref().expect("a proposal is open after a write"))
+    }
+
+    /// Check `write` against the project and turn it into a variation.
+    fn variation_for(&self, write: &NotesWrite) -> Result<Variation, WriteError> {
         let NotesWrite {
             track,
             start_bar,
             end_bar,
             notes: text,
-        } = write;
+            ..
+        } = *write;
         let tracks = self.project.tracks();
         let track = tracks
             .iter()
@@ -247,8 +341,9 @@ impl Session {
         if removed.is_empty() && added.is_empty() {
             return Err(WriteError::NothingToChange { bars });
         }
-        let proposal = Proposal {
-            id: self.next_proposal_id,
+        let variation = Variation {
+            // A plain write has no label: it stands alone and nothing can join it.
+            label: write.variation.unwrap_or("").to_string(),
             track,
             start_tick,
             end_tick,
@@ -258,7 +353,7 @@ impl Session {
 
         // Try it on a copy, so accepting can't fail on a note the project refuses.
         let mut trial = self.project.clone();
-        for command in proposal.commands() {
+        for command in variation.commands() {
             let position = match &command {
                 Command::AddNote { start_tick, .. } => self.project.position_at(*start_tick).to_string(),
                 _ => String::new(),
@@ -267,15 +362,26 @@ impl Session {
                 .apply(command)
                 .map_err(|reason| WriteError::Refused { position, reason })?;
         }
-
-        self.next_proposal_id += 1;
-        // A new proposal is heard straight away: it is what was asked for.
-        self.hearing = Hearing::Proposal;
-        Ok(self.proposal.insert(proposal))
+        Ok(variation)
     }
 
-    /// Apply the open proposal as one undo step and return the notes it
-    /// added. `None`, and nothing changes, unless the open proposal is the
+    /// Choose which variation of proposal `id` is shown, heard and applied on
+    /// accept; picking one also switches to hearing the proposal. Returns
+    /// false, and changes nothing, unless that proposal is the open one and
+    /// has a variation at `index`.
+    pub fn select_variation(&mut self, id: u32, index: usize) -> bool {
+        match &mut self.proposal {
+            Some(proposal) if proposal.id == id && index < proposal.variations.len() => {
+                proposal.selected = index;
+                self.hearing = Hearing::Proposal;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Apply the open proposal's selected variation as one undo step and
+    /// return the notes it added. `None`, and nothing changes, unless the open proposal is the
     /// one with this `id`: the caller accepts what it was shown, not whatever
     /// has replaced it since.
     pub fn accept(&mut self, id: u32) -> Result<Option<Vec<NoteRef>>, CommandError> {
@@ -285,7 +391,7 @@ impl Session {
         let Some(proposal) = self.close_proposal() else {
             return Ok(None);
         };
-        self.history.apply(&mut self.project, proposal.commands()).map(Some)
+        self.history.apply(&mut self.project, proposal.chosen().commands()).map(Some)
     }
 
     /// Drop the open proposal. Returns whether there was one.

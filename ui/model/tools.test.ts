@@ -51,7 +51,9 @@ describe("the write_notes tool", () => {
 
     const result = await tool.run(INPUT);
 
-    expect(bridge.writeCalls).toEqual([{ track: "Synth", startBar: 1, endBar: 2, notes: "1.1.000 C4 1/4 v100" }]);
+    expect(bridge.writeCalls).toEqual([
+      { track: "Synth", startBar: 1, endBar: 2, notes: "1.1.000 C4 1/4 v100", variation: null, into: null },
+    ]);
     expect(result).toBe("Proposed 0 notes.");
     expect(proposed).toEqual([1]);
   });
@@ -74,6 +76,41 @@ describe("the write_notes tool", () => {
 
     await expect(tool.run(INPUT)).rejects.toThrow("pitch `H4` is not a note name");
     expect(proposed).toEqual([]);
+  });
+
+  it("sends a labelled variation into the proposal already written for this question", async () => {
+    const bridge = createFakeBridge();
+    let answering: number | null = null;
+    const tool = writeNotesTool(bridge, (project) => (answering = project.proposal?.id ?? null), () => answering);
+
+    await tool.run({ ...INPUT, variation: "busy" });
+    await tool.run({ ...INPUT, variation: " sparse " });
+
+    expect(bridge.writeCalls.map((w) => [w.variation, w.into])).toEqual([
+      ["busy", null],
+      ["sparse", 1],
+    ]);
+    expect(bridge.openProposal?.variations.map((v) => v.label)).toEqual(["busy", "sparse"]);
+  });
+
+  it("starts a new proposal for an unlabelled write, even while answering with one open", async () => {
+    const bridge = createFakeBridge();
+    const tool = writeNotesTool(bridge, () => {}, () => 1);
+
+    await tool.run({ ...INPUT, variation: null });
+
+    expect(bridge.writeCalls[0]).toMatchObject({ variation: null, into: null });
+  });
+
+  it("refuses a label that is not text", async () => {
+    const bridge = createFakeBridge();
+    const tool = writeNotesTool(bridge, () => {});
+    await expect(tool.run({ ...INPUT, variation: 2 })).rejects.toThrow("INVALID_INPUT");
+    expect(bridge.writeCalls).toEqual([]);
+
+    // An empty label is how a model often says "none": a plain write.
+    await tool.run({ ...INPUT, variation: "  " });
+    expect(bridge.writeCalls[0]).toMatchObject({ variation: null, into: null });
   });
 
   it("accepts an empty string, which clears the bars", async () => {

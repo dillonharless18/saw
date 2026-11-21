@@ -22,10 +22,23 @@ export interface ProposedNote {
   velocity: number;
 }
 
-/** A pending proposal: replace `removed` with `added` (mirrors the Rust `ProposalView`). */
+/** A variation as its tab shows it: its label and how many notes it changes. */
+export interface VariationView {
+  label: string;
+  added: number;
+  removed: number;
+}
+
+/**
+ * A pending proposal (mirrors the Rust `ProposalView`). It holds one or more
+ * variations; `range`, `removed` and `added` are those of the selected one.
+ */
 export interface ProposalView {
   /** Distinct for every proposal in a session. */
   id: number;
+  variations: VariationView[];
+  /** Index into `variations`: the one shown, heard and applied on accept. */
+  selected: number;
   range: { startTick: number; endTick: number };
   removed: NoteRef[];
   added: ProposedNote[];
@@ -37,6 +50,8 @@ export type Hearing = "original" | "proposal";
 
 export interface AcceptResult extends EditResult {
   accepted: boolean;
+  /** The label of the variation that was applied, when the proposal offered a choice. */
+  variation: string | null;
 }
 
 /**
@@ -48,6 +63,10 @@ export interface NotesWrite {
   startBar: number;
   endBar: number;
   notes: string;
+  /** A label, when this is one of several alternatives; otherwise the write is a proposal on its own. */
+  variation?: string | null;
+  /** The proposal a labelled write should join, if it is still open. */
+  into?: number | null;
 }
 
 /** What `writeNotes` resolves to: a summary for the model, and the project now carrying the proposal. */
@@ -115,6 +134,11 @@ export interface Bridge {
   acceptProposal(id: number): Promise<AcceptResult>;
   /** Drop the open proposal; the project is untouched. */
   rejectProposal(): Promise<ProjectView>;
+  /**
+   * Choose which variation of proposal `id` is shown, heard and applied on
+   * accept (from 0). Changes nothing if that proposal is no longer open.
+   */
+  selectVariation(id: number, index: number): Promise<ProjectView>;
   /** Choose which side of the open proposal plays. Changes nothing else. */
   hear(side: Hearing): Promise<ProjectView>;
   /** The API key stored in the macOS Keychain, or null if none is saved. */
@@ -136,6 +160,7 @@ export const tauriBridge: Bridge = {
   writeNotes: (write) => invoke<WriteResult>("write_notes", { write }),
   acceptProposal: (id) => invoke<AcceptResult>("accept_proposal", { id }),
   rejectProposal: () => invoke<ProjectView>("reject_proposal"),
+  selectVariation: (id, index) => invoke<ProjectView>("select_variation", { id, index }),
   hear: (side) => invoke<ProjectView>("set_hearing", { hearing: side }),
   getApiKey: () => invoke<string | null>("get_api_key"),
   setApiKey: (key) => invoke<void>("set_api_key", { key }),

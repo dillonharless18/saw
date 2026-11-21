@@ -29,7 +29,7 @@ fn write<'a>(
     end_bar: u32,
     notes: &str,
 ) -> Result<&'a Proposal, WriteError> {
-    s.write_notes(NotesWrite { track, start_bar, end_bar, notes })
+    s.write_notes(NotesWrite::new(track, start_bar, end_bar, notes))
 }
 
 const BAR_3_REWRITE: &str = "3.1.000 C4 1/8 v100\n3.1.480 D4 1/8 v90\n3.2.000 E4 1/4 v100";
@@ -43,16 +43,16 @@ fn writing_notes_opens_a_proposal_and_leaves_the_project_alone() {
 
     assert_eq!(summary(s.project()), before);
     // It would replace the two notes that start in bar 3, and nothing in bar 4.
-    assert_eq!(proposal.removed, refs(s.project())[..2]);
+    assert_eq!(proposal.chosen().removed, refs(s.project())[..2]);
     assert_eq!(
-        proposal.added,
+        proposal.chosen().added,
         [
             Note::new(C4, BAR_3, 480, 100),
             Note::new(62, BAR_3 + 480, 480, 90),
             Note::new(E4, BAR_3 + QUARTER, QUARTER, 100),
         ]
     );
-    assert_eq!((proposal.start_tick, proposal.end_tick), (BAR_3, BAR_3 + BAR));
+    assert_eq!((proposal.chosen().start_tick, proposal.chosen().end_tick), (BAR_3, BAR_3 + BAR));
     assert_eq!(s.proposal(), Some(&proposal));
 }
 
@@ -159,8 +159,8 @@ fn a_new_proposal_replaces_the_open_one_under_a_new_id() {
 fn writing_no_notes_proposes_clearing_the_bars() {
     let mut s = session();
     let proposal = write(&mut s, "Synth", 3, 4, "").unwrap().clone();
-    assert_eq!(proposal.removed.len(), 3);
-    assert_eq!(proposal.added, []);
+    assert_eq!(proposal.chosen().removed.len(), 3);
+    assert_eq!(proposal.chosen().added, []);
     s.accept(proposal.id).unwrap();
     assert_eq!(summary(s.project()), []);
 
@@ -331,4 +331,247 @@ fn each_new_proposal_starts_on_the_proposal_side() {
     s.toggle_hearing();
     write(&mut s, "Nope", 4, 4, "").unwrap_err();
     assert_eq!(s.hearing(), Hearing::Original);
+}
+
+// --- Variations: one proposal can hold several alternatives; one is selected. ---
+
+const BUSY: &str = "3.1.000 C4 1/8 v100\n3.1.480 D4 1/8 v90";
+const SPARSE: &str = "3.1.000 C4 1/2 v100";
+const HIGH: &str = "3.1.000 C5 1/4 v100";
+
+/// Write `notes` over bar 3 of "Synth" as the variation `label`, into proposal `into` if it is open.
+fn write_variation<'a>(
+    s: &'a mut Session,
+    label: &str,
+    into: Option<u32>,
+    notes: &str,
+) -> Result<&'a Proposal, WriteError> {
+    s.write_notes(NotesWrite {
+        variation: Some(label),
+        into,
+        ..NotesWrite::new("Synth", 3, 3, notes)
+    })
+}
+
+/// A session with three variations of bar 3 in one open proposal; returns its id.
+fn with_three_variations() -> (Session, u32) {
+    // (Each test below picks variations of this proposal by its id.)
+    let mut s = session();
+    let id = write_variation(&mut s, "busy", None, BUSY).unwrap().id;
+    write_variation(&mut s, "sparse", Some(id), SPARSE).unwrap();
+    write_variation(&mut s, "high", Some(id), HIGH).unwrap();
+    (s, id)
+}
+
+fn labels(s: &Session) -> Vec<&str> {
+    s.proposal().unwrap().variations.iter().map(|v| v.label.as_str()).collect()
+}
+
+/// The fixture with bar 3 replaced by `bar_3` (G4 in bar 4 stays).
+fn with_bar_3(bar_3: Vec<(u8, u64, u64, u8)>) -> Vec<(u8, u64, u64, u8)> {
+    let mut notes = bar_3;
+    notes.push((G4, BAR_3 + BAR, QUARTER, 100));
+    notes
+}
+
+#[test]
+fn an_unlabelled_write_is_a_proposal_with_one_variation() {
+    let mut s = session();
+    let proposal = write(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap();
+    assert_eq!(proposal.variations.len(), 1);
+    assert_eq!(proposal.selected, 0);
+}
+
+#[test]
+fn labelled_writes_into_the_open_proposal_collect_as_its_variations() {
+    let (s, id) = with_three_variations();
+    let proposal = s.proposal().unwrap();
+
+    assert_eq!(proposal.id, id);
+    assert_eq!(labels(&s), ["busy", "sparse", "high"]);
+    // The first stays selected, and it is what is heard, while the others arrive.
+    assert_eq!(proposal.selected, 0);
+    assert_eq!(s.hearing(), Hearing::Proposal);
+    assert_eq!(
+        summary(&s.audible()),
+        with_bar_3(vec![(C4, BAR_3, 480, 100), (62, BAR_3 + 480, 480, 90)])
+    );
+    // Each variation removes the same two notes of bar 3 and brings its own.
+    assert!(proposal.variations.iter().all(|v| v.removed.len() == 2));
+    assert_eq!(proposal.variations[2].added, [Note::new(72, BAR_3, QUARTER, 100)]);
+}
+
+#[test]
+fn selecting_a_variation_changes_what_is_shown_and_heard_but_not_the_project() {
+    let (mut s, id) = with_three_variations();
+    let original = summary(s.project());
+
+    assert!(s.select_variation(id, 1));
+    assert_eq!(s.proposal().unwrap().selected, 1);
+    assert_eq!(summary(&s.audible()), with_bar_3(vec![(C4, BAR_3, 2 * QUARTER, 100)]));
+
+    // Picking one while listening to the original switches to the proposal.
+    s.hear(Hearing::Original);
+    assert!(s.select_variation(id, 2));
+    assert_eq!(s.hearing(), Hearing::Proposal);
+    assert_eq!(summary(&s.audible()), with_bar_3(vec![(72, BAR_3, QUARTER, 100)]));
+
+    assert_eq!(summary(s.project()), original);
+    assert_eq!(s.undo().unwrap(), None);
+}
+
+#[test]
+fn selecting_a_variation_that_is_not_there_changes_nothing() {
+    let (mut s, id) = with_three_variations();
+    s.hear(Hearing::Original);
+
+    assert!(!s.select_variation(id, 3));
+    // A pick meant for a proposal that is no longer the open one.
+    assert!(!s.select_variation(id + 1, 1));
+    assert_eq!(s.proposal().unwrap().selected, 0);
+    assert_eq!(s.hearing(), Hearing::Original);
+
+    let mut none = session();
+    assert!(!none.select_variation(1, 0));
+}
+
+#[test]
+fn accepting_applies_only_the_selected_variation_as_one_undo_step() {
+    let (mut s, id) = with_three_variations();
+    let original = summary(s.project());
+    s.select_variation(id, 1);
+
+    s.accept(id).unwrap().expect("the proposal was open");
+
+    assert_eq!(summary(s.project()), with_bar_3(vec![(C4, BAR_3, 2 * QUARTER, 100)]));
+    assert_eq!(s.proposal(), None);
+    s.undo().unwrap();
+    assert_eq!(summary(s.project()), original);
+    assert_eq!(s.undo().unwrap(), None);
+}
+
+#[test]
+fn writing_a_label_again_replaces_that_variation_in_place() {
+    let (mut s, id) = with_three_variations();
+    s.select_variation(id, 1);
+
+    write_variation(&mut s, "sparse", Some(id), "3.1.000 E4 1/1 v100").unwrap();
+
+    assert_eq!(labels(&s), ["busy", "sparse", "high"]);
+    assert_eq!(s.proposal().unwrap().selected, 1);
+    assert_eq!(s.proposal().unwrap().variations[1].added, [Note::new(E4, BAR_3, 4 * QUARTER, 100)]);
+}
+
+#[test]
+fn a_variation_for_a_proposal_that_is_not_open_starts_a_new_one() {
+    // No target at all, or a target that has since gone: a fresh proposal either way.
+    let (mut s, old) = with_three_variations();
+    s.select_variation(old, 2);
+    s.hear(Hearing::Original);
+
+    let fresh = write_variation(&mut s, "again", None, SPARSE).unwrap().clone();
+    assert_ne!(fresh.id, old);
+    assert_eq!(labels(&s), ["again"]);
+    assert_eq!(fresh.selected, 0);
+    assert_eq!(s.hearing(), Hearing::Proposal);
+
+    let newer = write_variation(&mut s, "b", Some(old), BUSY).unwrap().id;
+    assert_ne!(newer, fresh.id);
+    assert_eq!(labels(&s), ["b"]);
+}
+
+#[test]
+fn an_unlabelled_write_starts_a_new_proposal_even_when_given_a_target() {
+    let (mut s, id) = with_three_variations();
+    let proposal = s
+        .write_notes(NotesWrite { into: Some(id), ..NotesWrite::new("Synth", 3, 3, SPARSE) })
+        .unwrap();
+    assert_ne!(proposal.id, id);
+    assert_eq!(proposal.variations.len(), 1);
+}
+
+#[test]
+fn a_variation_that_cannot_be_used_leaves_the_others_as_they_were() {
+    let (mut s, id) = with_three_variations();
+    s.select_variation(id, 1);
+    let before = s.proposal().unwrap().clone();
+
+    write_variation(&mut s, "broken", Some(id), "3.1.000 H4 1/4 v100").unwrap_err();
+
+    assert_eq!(s.proposal(), Some(&before));
+}
+
+#[test]
+fn a_proposal_holds_at_most_nine_variations() {
+    let mut s = session();
+    let id = write_variation(&mut s, "1", None, BUSY).unwrap().id;
+    for n in 2..=9 {
+        write_variation(&mut s, &n.to_string(), Some(id), BUSY).unwrap();
+    }
+
+    let tenth = write_variation(&mut s, "10", Some(id), BUSY).unwrap_err();
+
+    assert!(matches!(tenth, WriteError::TooManyVariations { .. }));
+    assert!(tenth.to_string().contains('9'), "{tenth}");
+    assert_eq!(s.proposal().unwrap().variations.len(), 9);
+    // Correcting an existing one is still allowed.
+    write_variation(&mut s, "9", Some(id), SPARSE).unwrap();
+}
+
+#[test]
+fn variations_can_cover_different_bars() {
+    let mut s = session();
+    let id = write_variation(&mut s, "bar 3", None, SPARSE).unwrap().id;
+    s.write_notes(NotesWrite {
+        variation: Some("bar 4"),
+        into: Some(id),
+        ..NotesWrite::new("Synth", 4, 4, "4.1.000 A4 1/2 v100")
+    })
+    .unwrap();
+
+    s.select_variation(id, 1);
+    s.accept(id).unwrap();
+
+    // Only bar 4 changed.
+    assert_eq!(
+        summary(s.project()),
+        [
+            (C4, BAR_3, QUARTER, 100),
+            (E4, BAR_3 + QUARTER, QUARTER, 100),
+            (69, BAR_3 + BAR, 2 * QUARTER, 100),
+        ]
+    );
+}
+
+#[test]
+fn a_labelled_write_does_not_join_a_plain_proposal() {
+    // A plain write is one change, not the first of a set: a labelled write
+    // after it starts the set afresh instead of sitting beside it.
+    let mut s = session();
+    let plain = write(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap().id;
+
+    let set = write_variation(&mut s, "1", Some(plain), BUSY).unwrap().id;
+
+    assert_ne!(set, plain);
+    assert_eq!(labels(&s), ["1"]);
+    write_variation(&mut s, "2", Some(set), SPARSE).unwrap();
+    assert_eq!(labels(&s), ["1", "2"]);
+}
+
+#[test]
+fn a_blank_label_is_no_label() {
+    let (mut s, id) = with_three_variations();
+
+    let proposal = write_variation(&mut s, "  ", Some(id), SPARSE).unwrap();
+
+    // Not a fourth tab with an empty name: a plain proposal of its own.
+    assert_ne!(proposal.id, id);
+    assert_eq!(proposal.variations.len(), 1);
+}
+
+#[test]
+fn labels_are_trimmed_so_the_same_name_is_the_same_variation() {
+    let (mut s, id) = with_three_variations();
+    write_variation(&mut s, " sparse ", Some(id), HIGH).unwrap();
+    assert_eq!(labels(&s), ["busy", "sparse", "high"]);
 }

@@ -18,14 +18,20 @@ interface Entry {
   from: "user" | "claude" | "notice";
   text: string;
   /** The proposal this message produced, if it wrote notes. */
-  proposal?: ProposalSummary;
+  proposal?: ProposalLink;
 }
 
-/** What a proposal card says about its proposal; the notes themselves live in the core. */
-interface ProposalSummary {
+/** Ties a message to the proposal it produced; the proposal itself lives in the core. */
+interface ProposalLink {
   id: number;
+}
+
+/** A proposal the user accepted, and which of its variations if it had several. */
+export interface AcceptedProposal {
+  id: number;
+  variation: string | null;
+  /** How many notes it added. */
   added: number;
-  removed: number;
 }
 
 /** The reply being written, and what Claude is doing if it is not writing. */
@@ -45,14 +51,16 @@ export interface ChatPanelProps {
   inputRef: RefObject<HTMLTextAreaElement | HTMLInputElement | null>;
   /** The proposal open in the core, if any. */
   proposal: ProposalView | null;
-  /** Ids of the proposals the user accepted. */
-  accepted: readonly number[];
+  /** The proposals the user accepted. */
+  accepted: readonly AcceptedProposal[];
   /** Claude proposed an edit: the project now carries the proposal. */
   onProposed(project: ProjectView): void;
   onAccept(): void;
   onReject(): void;
   /** Play the original or the open proposal. */
   onHear(side: Hearing): void;
+  /** Pick a variation of the open proposal, counted from 0. */
+  onSelectVariation(index: number): void;
 }
 
 function describeToolCall(call: ToolCall): string {
@@ -65,13 +73,14 @@ function describeToolCall(call: ToolCall): string {
 const plural = (count: number) => `${count} ${count === 1 ? "note" : "notes"}`;
 
 interface ProposalCardProps {
-  summary: ProposalSummary;
-  state: "open" | "accepted" | "discarded";
-  /** Which side is playing, while the proposal is open. */
-  hearing: Hearing | null;
+  /** The proposal itself while it is the open one; null once it is decided or overtaken. */
+  open: ProposalView | null;
+  /** How it was accepted, if it was. */
+  accepted: AcceptedProposal | undefined;
   onAccept(): void;
   onReject(): void;
   onHear(side: Hearing): void;
+  onSelect(index: number): void;
 }
 
 const SIDES: { side: Hearing; label: string }[] = [
@@ -79,22 +88,51 @@ const SIDES: { side: Hearing; label: string }[] = [
   { side: "proposal", label: "Proposal" },
 ];
 
-function ProposalCard({ summary, state, hearing, onAccept, onReject, onHear }: ProposalCardProps) {
+/** A tab's text: its number (the key that picks it) and its label, unless the label is just that number. */
+function tabText(index: number, label: string): string {
+  const key = String(index + 1);
+  return label === key ? key : `${key} ${label}`;
+}
+
+function ProposalCard({ open, accepted, onAccept, onReject, onHear, onSelect }: ProposalCardProps) {
+  const state = open ? "open" : accepted ? "accepted" : "discarded";
   return (
     <div role="group" aria-label="Proposed change" className={`proposal-card is-${state}`}>
-      <p>
-        <strong>Proposed change:</strong> {plural(summary.added)} in place of {summary.removed}.
-      </p>
-      {state === "open" && (
+      {open ? (
+        <p>
+          <strong>Proposed change:</strong> {plural(open.added.length)} in place of {open.removed.length}.
+        </p>
+      ) : (
+        <p>
+          <strong>Proposed change</strong>
+        </p>
+      )}
+      {open && (
         <>
+          {open.variations.length > 1 && (
+            <div className="proposal-tabs" role="tablist" aria-label="Variations">
+              {open.variations.map((variation, index) => (
+                <button
+                  key={variation.label}
+                  type="button"
+                  role="tab"
+                  aria-selected={index === open.selected}
+                  className={index === open.selected ? "is-chosen" : undefined}
+                  onClick={() => onSelect(index)}
+                >
+                  {tabText(index, variation.label)}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="proposal-hearing" role="group" aria-label="Hear">
             <span className="muted small">Hear</span>
             {SIDES.map(({ side, label }) => (
               <button
                 key={side}
                 type="button"
-                className={side === hearing ? "is-chosen" : undefined}
-                aria-pressed={side === hearing}
+                className={side === open.hearing ? "is-chosen" : undefined}
+                aria-pressed={side === open.hearing}
                 onClick={() => onHear(side)}
               >
                 {label}
@@ -109,10 +147,19 @@ function ProposalCard({ summary, state, hearing, onAccept, onReject, onHear }: P
               Reject
             </button>
           </div>
-          <p className="muted small">Enter accepts · Esc rejects · A switches what plays (outside this chat box)</p>
+          <p className="muted small">
+            Enter accepts · Esc rejects · A switches what plays
+            {open.variations.length > 1 && ` · 1–${open.variations.length} pick a variation`} (keys work outside this
+            chat box)
+          </p>
         </>
       )}
-      {state === "accepted" && <p className="muted small">Accepted · ⌘Z undoes it</p>}
+      {accepted && (
+        <p className="muted small">
+          Accepted{accepted.variation !== null && ` variation “${accepted.variation}”`}: {plural(accepted.added)}{" "}
+          written · ⌘Z undoes it
+        </p>
+      )}
       {state === "discarded" && <p className="muted small">Discarded</p>}
     </div>
   );
@@ -129,6 +176,7 @@ export function ChatPanel({
   onAccept,
   onReject,
   onHear,
+  onSelectVariation,
 }: ChatPanelProps) {
   const [key, setKey] = useState<ApiKey>({ status: "loading" });
   const [keyDraft, setKeyDraft] = useState("");
@@ -159,7 +207,7 @@ export function ChatPanel({
   const apiKey = key.status === "ready" ? key.value : null;
   const provider = useMemo(() => (apiKey ? createProvider(apiKey) : null), [apiKey, createProvider]);
   // The proposal Claude wrote while answering the current question, to hang on its reply.
-  const written = useRef<ProposalSummary | null>(null);
+  const written = useRef<ProposalLink | null>(null);
   const reportProposed = useRef(onProposed);
   reportProposed.current = onProposed;
   const tools = useMemo(
@@ -167,9 +215,11 @@ export function ChatPanel({
       readRegionTool(bridge),
       writeNotesTool(bridge, (project) => {
         const opened = project.proposal;
-        if (opened) written.current = { id: opened.id, added: opened.added.length, removed: opened.removed.length };
+        if (opened) written.current = { id: opened.id };
         reportProposed.current(project);
-      }),
+      },
+      // A labelled variation joins the proposal already written for this question.
+      () => written.current?.id ?? null),
     ],
     [bridge],
   );
@@ -270,18 +320,12 @@ export function ChatPanel({
             {entry.text}
             {entry.proposal && (
               <ProposalCard
-                summary={entry.proposal}
-                state={
-                  proposal?.id === entry.proposal.id
-                    ? "open"
-                    : accepted.includes(entry.proposal.id)
-                      ? "accepted"
-                      : "discarded"
-                }
-                hearing={proposal?.id === entry.proposal.id ? proposal.hearing : null}
+                open={proposal?.id === entry.proposal.id ? proposal : null}
+                accepted={accepted.find((a) => a.id === entry.proposal?.id)}
                 onAccept={onAccept}
                 onReject={onReject}
                 onHear={onHear}
+                onSelect={onSelectVariation}
               />
             )}
           </div>

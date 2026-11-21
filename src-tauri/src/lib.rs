@@ -37,11 +37,15 @@ struct ProjectView {
     proposal: Option<ProposalView>,
 }
 
-/// A pending proposal, for drawing its ghost notes (see `Proposal` in the core).
+/// A pending proposal (see `Proposal` in the core). `range`, `removed` and
+/// `added` are those of the selected variation: what the roll draws.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ProposalView {
     id: u32,
+    /// Every variation, in order; `selected` indexes into it.
+    variations: Vec<VariationView>,
+    selected: usize,
     range: TickRange,
     removed: Vec<NoteRefDto>,
     added: Vec<ProposedNote>,
@@ -74,6 +78,15 @@ impl From<HearingDto> for Hearing {
     }
 }
 
+/// A variation as its tab shows it: its label and how many notes it changes.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct VariationView {
+    label: String,
+    added: usize,
+    removed: usize,
+}
+
 /// A note a proposal would add; it has no identity until accepted.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -86,15 +99,26 @@ struct ProposedNote {
 
 impl ProposalView {
     fn of(proposal: &Proposal, hearing: Hearing) -> Self {
+        let chosen = proposal.chosen();
         Self {
             hearing: hearing.into(),
             id: proposal.id,
+            variations: proposal
+                .variations
+                .iter()
+                .map(|v| VariationView {
+                    label: v.label.clone(),
+                    added: v.added.len(),
+                    removed: v.removed.len(),
+                })
+                .collect(),
+            selected: proposal.selected,
             range: TickRange {
-                start_tick: proposal.start_tick,
-                end_tick: proposal.end_tick,
+                start_tick: chosen.start_tick,
+                end_tick: chosen.end_tick,
             },
-            removed: proposal.removed.iter().copied().map(Into::into).collect(),
-            added: proposal
+            removed: chosen.removed.iter().copied().map(Into::into).collect(),
+            added: chosen
                 .added
                 .iter()
                 .map(|n| ProposedNote {
@@ -329,6 +353,10 @@ struct NotesWriteDto {
     start_bar: u32,
     end_bar: u32,
     notes: String,
+    /// A label, when this is one of several alternatives.
+    variation: Option<String>,
+    /// The proposal a labelled write should join, if it is still open.
+    into: Option<u32>,
 }
 
 /// Propose replacing the notes on `write.track` that start in bars
@@ -344,13 +372,32 @@ fn write_notes(state: tauri::State<'_, AppState>, write: NotesWriteDto) -> Resul
             start_bar: write.start_bar,
             end_bar: write.end_bar,
             notes: &write.notes,
+            variation: write.variation.as_deref(),
+            into: write.into,
         })
         .map_err(|e| e.to_string())?;
+    // The variation just written: found by its label (a rewritten one keeps
+    // its place), or the proposal's only one for a plain write.
+    let label = write.variation.as_deref().map(str::trim).unwrap_or("");
+    let written = proposal
+        .variations
+        .iter()
+        .find(|v| v.label == label)
+        .unwrap_or(proposal.chosen());
+    let count = proposal.variations.len();
+    let what_the_user_has = if written.label.is_empty() {
+        "The user sees the proposal over the piano roll, can hear it, and decides whether to accept it.".to_string()
+    } else {
+        format!(
+            "It is variation \"{}\" of {count} in the proposal so far; the user switches between the variations, \
+             hears each, and decides whether to accept one.",
+            written.label
+        )
+    };
     let summary = format!(
-        "Proposed: {} note(s) in place of the {} that start there now. The user sees the proposal over \
-         the piano roll, can hear it, and decides whether to accept it. The music has not changed.",
-        proposal.added.len(),
-        proposal.removed.len()
+        "Proposed: {} note(s) in place of the {} that start there now. {what_the_user_has} The music has not changed.",
+        written.added.len(),
+        written.removed.len()
     );
     play_session(&state, &session)?;
     Ok(WriteResult {
@@ -359,12 +406,14 @@ fn write_notes(state: tauri::State<'_, AppState>, write: NotesWriteDto) -> Resul
     })
 }
 
-/// The project after an accept, the notes it added, and whether anything was accepted.
+/// The project after an accept, the notes it added, whether anything was
+/// accepted, and which variation if the proposal offered a choice.
 #[derive(Serialize)]
 struct AcceptResult {
     #[serde(flatten)]
     edit: EditResult,
     accepted: bool,
+    variation: Option<String>,
 }
 
 /// Apply the open proposal as one undo step, if it is still the one with
@@ -373,12 +422,23 @@ struct AcceptResult {
 #[tauri::command]
 fn accept_proposal(state: tauri::State<'_, AppState>, id: u32) -> Result<AcceptResult, String> {
     let mut accepted = false;
+    let mut variation = None;
     let edit = change(&state, |session| {
+        // Read off which variation is about to be applied: the core knows, the UI may be a step behind.
+        let chosen = session
+            .proposal()
+            .filter(|p| p.id == id && p.variations.len() > 1)
+            .map(|p| p.chosen().label.clone());
         let added = session.accept(id)?;
         accepted = added.is_some();
+        variation = chosen.filter(|_| accepted);
         Ok(added.unwrap_or_default())
     })?;
-    Ok(AcceptResult { edit, accepted })
+    Ok(AcceptResult {
+        edit,
+        accepted,
+        variation,
+    })
 }
 
 /// Drop the open proposal, if any. The project is untouched.
@@ -386,6 +446,18 @@ fn accept_proposal(state: tauri::State<'_, AppState>, id: u32) -> Result<AcceptR
 fn reject_proposal(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
     session.reject();
+    play_session(&state, &session)?;
+    Ok(ProjectView::of(&session))
+}
+
+/// Choose which variation of proposal `id` is shown, heard and applied on
+/// accept (counted from 0). The project and the undo history are untouched;
+/// if that proposal is no longer open, or has no such variation, nothing
+/// changes.
+#[tauri::command]
+fn select_variation(state: tauri::State<'_, AppState>, id: u32, index: usize) -> Result<ProjectView, String> {
+    let mut session = lock(&state.session, "session")?;
+    session.select_variation(id, index);
     play_session(&state, &session)?;
     Ok(ProjectView::of(&session))
 }
@@ -510,6 +582,7 @@ pub fn run() {
             accept_proposal,
             reject_proposal,
             set_hearing,
+            select_variation,
             get_api_key,
             set_api_key
         ])

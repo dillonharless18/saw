@@ -48,9 +48,16 @@ export function readRegionTool(bridge: Pick<Bridge, "readRegion">): Tool {
 
 /**
  * `write_notes`: the model's only way to change the music, and it only
- * proposes. `onProposed` receives the project carrying the new proposal.
+ * proposes. `onProposed` receives the project carrying the proposal.
+ * `answering` is the proposal already written while answering the current
+ * question, if any: a labelled variation joins it, so the alternatives the
+ * model offers for one request end up in one proposal.
  */
-export function writeNotesTool(bridge: Pick<Bridge, "writeNotes">, onProposed: (project: ProjectView) => void): Tool {
+export function writeNotesTool(
+  bridge: Pick<Bridge, "writeNotes">,
+  onProposed: (project: ProjectView) => void,
+  answering: () => number | null = () => null,
+): Tool {
   return {
     spec: {
       name: "write_notes",
@@ -58,8 +65,10 @@ export function writeNotesTool(bridge: Pick<Bridge, "writeNotes">, onProposed: (
         "Propose new notes for a range of bars on one track. Every note on that track that starts in those bars " +
         "is replaced by the notes you give, so include the notes that should stay as well as the ones you change " +
         "or add. Nothing changes until the user accepts: the proposal is shown to them over the piano roll, and " +
-        "a new call replaces a proposal that is still open. Read the bars first (the user's message or " +
-        "read_region) so you know what is there. Notes use the same line format read_region returns.",
+        "a new call replaces a proposal that is still open. To offer alternatives, call it once for each with " +
+        "a different `variation` label: they are collected into one proposal and the user picks one. Read the " +
+        "bars first (the user's message or read_region) so you know what is there. Notes use the same line " +
+        "format read_region returns.",
       inputSchema: {
         type: "object",
         properties: {
@@ -72,23 +81,45 @@ export function writeNotesTool(bridge: Pick<Bridge, "writeNotes">, onProposed: (
               "The notes for those bars, one per line: bar.beat.tick pitch length velocity, for example " +
               "`5.1.000 C3 1/8 v96`. Each must start inside the bar range. An empty string clears the bars.",
           },
+          variation: {
+            type: ["string", "null"],
+            description:
+              "null for a single proposal. When offering several alternatives, a short distinct label for this " +
+              'one, such as "1", "2", "3" or a word or two ("sparser"). Reusing a label replaces that variation.',
+          },
         },
-        required: ["track", "start_bar", "end_bar", "notes"],
+        required: ["track", "start_bar", "end_bar", "notes", "variation"],
         additionalProperties: false,
       },
     },
     async run(input) {
       // Model output: check it before it reaches the core.
-      const { track, start_bar, end_bar, notes } = (input ?? {}) as Record<string, unknown>;
-      if (typeof track !== "string" || typeof notes !== "string" || !isBarNumber(start_bar) || !isBarNumber(end_bar)) {
+      const { track, start_bar, end_bar, notes, variation = null } = (input ?? {}) as Record<string, unknown>;
+      // An empty label means none, as null does.
+      const blank = variation === null || (typeof variation === "string" && variation.trim() === "");
+      const labelled = typeof variation === "string" && !blank;
+      if (
+        typeof track !== "string" ||
+        typeof notes !== "string" ||
+        !isBarNumber(start_bar) ||
+        !isBarNumber(end_bar) ||
+        !(blank || labelled)
+      ) {
         throw new Error(
-          "INVALID_INPUT: write_notes needs track (text), start_bar and end_bar (whole numbers from 1) and " +
-            `notes (text, one note per line). Got ${JSON.stringify(input)}`,
+          "INVALID_INPUT: write_notes needs track (text), start_bar and end_bar (whole numbers from 1), " +
+            `notes (text, one note per line) and variation (a short label, or null). Got ${JSON.stringify(input)}`,
         );
       }
       let result;
       try {
-        result = await bridge.writeNotes({ track, startBar: start_bar, endBar: end_bar, notes });
+        result = await bridge.writeNotes({
+          track,
+          startBar: start_bar,
+          endBar: end_bar,
+          notes,
+          variation: labelled ? (variation as string).trim() : null,
+          into: labelled ? answering() : null,
+        });
       } catch (error) {
         // The core explains what is wrong with the notes in words the model can act on.
         throw new Error(messageOf(error));

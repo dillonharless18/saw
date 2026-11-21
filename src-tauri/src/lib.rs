@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
-use saw_core::{ClipId, Command, CommandError, History, NoteId, NoteRef, Project, TrackId};
+use saw_core::{ClipId, Command, CommandError, NoteId, NoteRef, Project, Proposal, Session, TrackId};
 use saw_engine::output::start_default_output;
 use saw_engine::{EngineHandle, Sequence};
 use security_framework::passwords::{get_generic_password, set_generic_password};
@@ -16,9 +16,8 @@ const PLAYHEAD_INTERVAL: Duration = Duration::from_millis(33);
 /// receives everything through the engine's lock-free queue.
 struct AppState {
     engine: Arc<Mutex<EngineHandle>>,
-    project: Arc<Mutex<Project>>,
-    /// Undo/redo for `project`. Locked after it, always in that order.
-    history: Mutex<History>,
+    /// The project, its undo history and any pending proposal. Locked before the engine.
+    session: Arc<Mutex<Session>>,
     /// The output device's rate, for building sequences after each edit.
     sample_rate: u32,
 }
@@ -34,6 +33,51 @@ struct ProjectView {
     /// The track the piano roll edits (the first one), if any.
     track_id: Option<u32>,
     notes: Vec<NoteView>,
+    /// The AI edit waiting to be accepted or rejected, if any.
+    proposal: Option<ProposalView>,
+}
+
+/// A pending proposal, for drawing its ghost notes (see `Proposal` in the core).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProposalView {
+    id: u32,
+    range: TickRange,
+    removed: Vec<NoteRefDto>,
+    added: Vec<ProposedNote>,
+}
+
+/// A note a proposal would add; it has no identity until accepted.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProposedNote {
+    pitch: u8,
+    start_tick: u64,
+    duration_ticks: u64,
+    velocity: u8,
+}
+
+impl ProposalView {
+    fn of(proposal: &Proposal) -> Self {
+        Self {
+            id: proposal.id,
+            range: TickRange {
+                start_tick: proposal.start_tick,
+                end_tick: proposal.end_tick,
+            },
+            removed: proposal.removed.iter().copied().map(Into::into).collect(),
+            added: proposal
+                .added
+                .iter()
+                .map(|n| ProposedNote {
+                    pitch: n.pitch,
+                    start_tick: n.start_tick,
+                    duration_ticks: n.duration_ticks,
+                    velocity: n.velocity,
+                })
+                .collect(),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -55,7 +99,8 @@ struct NoteView {
 }
 
 impl ProjectView {
-    fn of(project: &Project) -> Self {
+    fn of(session: &Session) -> Self {
+        let project = session.project();
         let ts = project.time_signature();
         let (start_tick, end_tick) = project.loop_range();
         Self {
@@ -79,6 +124,7 @@ impl ProjectView {
                     velocity: n.velocity,
                 })
                 .collect(),
+            proposal: session.proposal().map(ProposalView::of),
         }
     }
 }
@@ -192,42 +238,106 @@ fn toggle_playback(state: tauri::State<'_, AppState>) -> Result<bool, String> {
 
 #[tauri::command]
 fn get_project(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
-    Ok(ProjectView::of(&*lock(&state.project, "project")?))
+    Ok(ProjectView::of(&*lock(&state.session, "session")?))
 }
 
-/// Change the project through its undo history, hand the engine the new
-/// sequence (it takes effect from the next audio block, lock-free), and
-/// return the new state with the notes the change created or changed.
+/// Change the project through the session, hand the engine the new sequence
+/// (it takes effect from the next audio block, lock-free), and return the new
+/// state with the notes the change created or changed.
 fn change(
     state: &AppState,
-    change: impl FnOnce(&mut History, &mut Project) -> Result<Vec<NoteRef>, CommandError>,
+    change: impl FnOnce(&mut Session) -> Result<Vec<NoteRef>, CommandError>,
 ) -> Result<EditResult, String> {
-    let mut project = lock(&state.project, "project")?;
-    let mut history = lock(&state.history, "history")?;
-    let touched = change(&mut history, &mut project).map_err(|e| e.to_string())?;
-    lock(&state.engine, "engine")?.load(Sequence::from_project(&project, state.sample_rate));
+    let mut session = lock(&state.session, "session")?;
+    let touched = change(&mut session).map_err(|e| e.to_string())?;
+    lock(&state.engine, "engine")?.load(Sequence::from_project(session.project(), state.sample_rate));
     Ok(EditResult {
-        project: ProjectView::of(&project),
+        project: ProjectView::of(&session),
         notes: touched.into_iter().map(Into::into).collect(),
     })
 }
 
-/// Apply one edit as one undo step.
+/// Apply one hand edit as one undo step. An open proposal is rejected first.
 #[tauri::command]
 fn apply_command(state: tauri::State<'_, AppState>, command: CommandDto) -> Result<EditResult, String> {
-    change(&state, |history, project| history.apply(project, vec![command.into()]))
+    change(&state, |session| session.edit(vec![command.into()]))
 }
 
 /// Undo the latest edit. With nothing to undo, the project comes back unchanged.
 #[tauri::command]
 fn undo(state: tauri::State<'_, AppState>) -> Result<EditResult, String> {
-    change(&state, |history, project| Ok(history.undo(project)?.unwrap_or_default()))
+    change(&state, |session| Ok(session.undo()?.unwrap_or_default()))
 }
 
 /// Redo the edit undone last. With nothing to redo, the project comes back unchanged.
 #[tauri::command]
 fn redo(state: tauri::State<'_, AppState>) -> Result<EditResult, String> {
-    change(&state, |history, project| Ok(history.redo(project)?.unwrap_or_default()))
+    change(&state, |session| Ok(session.redo()?.unwrap_or_default()))
+}
+
+/// What the model's `write_notes` tool gets back: a summary for the model
+/// and the project, now carrying the proposal.
+#[derive(Serialize)]
+struct WriteResult {
+    summary: String,
+    project: ProjectView,
+}
+
+/// Propose replacing the notes on `track` that start in bars
+/// `start_bar..=end_bar` with `notes` (text, one note per line). The project
+/// and the sound are not changed. Errors are worded for the model.
+#[tauri::command]
+fn write_notes(
+    state: tauri::State<'_, AppState>,
+    track: String,
+    start_bar: u32,
+    end_bar: u32,
+    notes: String,
+) -> Result<WriteResult, String> {
+    let mut session = lock(&state.session, "session")?;
+    let proposal = session
+        .write_notes(&track, start_bar, end_bar, &notes)
+        .map_err(|e| e.to_string())?;
+    let summary = format!(
+        "Proposed: {} note(s) in place of the {} that start there now. The user sees the proposal over \
+         the piano roll and decides whether to accept it. The music has not changed.",
+        proposal.added.len(),
+        proposal.removed.len()
+    );
+    Ok(WriteResult {
+        summary,
+        project: ProjectView::of(&session),
+    })
+}
+
+/// The project after an accept, the notes it added, and whether anything was accepted.
+#[derive(Serialize)]
+struct AcceptResult {
+    #[serde(flatten)]
+    edit: EditResult,
+    accepted: bool,
+}
+
+/// Apply the open proposal as one undo step, if it is still the one with
+/// this `id`. Otherwise (it was rejected, or replaced by a newer one)
+/// nothing changes and `accepted` is false.
+#[tauri::command]
+fn accept_proposal(state: tauri::State<'_, AppState>, id: u32) -> Result<AcceptResult, String> {
+    let mut accepted = false;
+    let edit = change(&state, |session| {
+        let added = session.accept(id)?;
+        accepted = added.is_some();
+        Ok(added.unwrap_or_default())
+    })?;
+    Ok(AcceptResult { edit, accepted })
+}
+
+/// Drop the open proposal, if any. The project is untouched.
+#[tauri::command]
+fn reject_proposal(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
+    let mut session = lock(&state.session, "session")?;
+    session.reject();
+    Ok(ProjectView::of(&session))
 }
 
 /// The notes that start in bars `start_bar..=end_bar` as text: what the
@@ -235,7 +345,8 @@ fn redo(state: tauri::State<'_, AppState>) -> Result<EditResult, String> {
 /// model can read.
 #[tauri::command]
 fn read_region(state: tauri::State<'_, AppState>, start_bar: u32, end_bar: u32) -> Result<String, String> {
-    lock(&state.project, "project")?
+    lock(&state.session, "session")?
+        .project()
         .read_region(start_bar, end_bar)
         .map_err(|e| e.to_string())
 }
@@ -243,7 +354,9 @@ fn read_region(state: tauri::State<'_, AppState>, start_bar: u32, end_bar: u32) 
 /// The project facts and the selected notes as text, sent along with each chat question.
 #[tauri::command]
 fn chat_context(state: tauri::State<'_, AppState>, selection: Vec<NoteRefDto>) -> Result<String, String> {
-    Ok(lock(&state.project, "project")?.describe_selection(&refs(selection)))
+    Ok(lock(&state.session, "session")?
+        .project()
+        .describe_selection(&refs(selection)))
 }
 
 /// Where the Anthropic API key lives in the macOS Keychain.
@@ -279,7 +392,7 @@ fn set_api_key(key: String) -> Result<(), String> {
 fn spawn_playhead_emitter(
     app: AppHandle,
     engine: Arc<Mutex<EngineHandle>>,
-    project: Arc<Mutex<Project>>,
+    session: Arc<Mutex<Session>>,
     sample_rate: u32,
 ) {
     thread::spawn(move || {
@@ -289,7 +402,7 @@ fn spawn_playhead_emitter(
             let Ok(frame) = engine.lock().map(|e| e.playhead_frame()) else {
                 return;
             };
-            let Ok(tick) = project.lock().map(|p| p.tick_at_frame(frame, sample_rate)) else {
+            let Ok(tick) = session.lock().map(|s| s.project().tick_at_frame(frame, sample_rate)) else {
                 return;
             };
             if last != Some(tick) {
@@ -313,16 +426,15 @@ pub fn run() {
 
     let state = AppState {
         engine: Arc::new(Mutex::new(handle)),
-        project: Arc::new(Mutex::new(project)),
-        history: Mutex::new(History::new()),
+        session: Arc::new(Mutex::new(Session::new(project))),
         sample_rate: info.sample_rate,
     };
-    let (engine, project) = (Arc::clone(&state.engine), Arc::clone(&state.project));
+    let (engine, session) = (Arc::clone(&state.engine), Arc::clone(&state.session));
 
     tauri::Builder::default()
         .manage(state)
         .setup(move |app| {
-            spawn_playhead_emitter(app.handle().clone(), engine, project, info.sample_rate);
+            spawn_playhead_emitter(app.handle().clone(), engine, session, info.sample_rate);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -333,6 +445,9 @@ pub fn run() {
             redo,
             read_region,
             chat_context,
+            write_notes,
+            accept_proposal,
+            reject_proposal,
             get_api_key,
             set_api_key
         ])

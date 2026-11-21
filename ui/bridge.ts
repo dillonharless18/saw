@@ -10,6 +10,35 @@ export interface ProjectView {
   /** The track the piano roll edits, or null if the project has none. */
   trackId: number | null;
   notes: NoteView[];
+  /** The AI edit waiting to be accepted or rejected, if any. */
+  proposal: ProposalView | null;
+}
+
+/** A note a proposal would add; it has no identity until accepted. */
+export interface ProposedNote {
+  pitch: number;
+  startTick: number;
+  durationTicks: number;
+  velocity: number;
+}
+
+/** A pending proposal: replace `removed` with `added` (mirrors the Rust `ProposalView`). */
+export interface ProposalView {
+  /** Distinct for every proposal in a session. */
+  id: number;
+  range: { startTick: number; endTick: number };
+  removed: NoteRef[];
+  added: ProposedNote[];
+}
+
+export interface AcceptResult extends EditResult {
+  accepted: boolean;
+}
+
+/** What `writeNotes` resolves to: a summary for the model, and the project now carrying the proposal. */
+export interface WriteResult {
+  summary: string;
+  project: ProjectView;
 }
 
 /** Addresses one note in the project (mirrors the Rust `NoteRef`). */
@@ -58,6 +87,20 @@ export interface Bridge {
   readRegion(startBar: number, endBar: number): Promise<string>;
   /** The project facts and the selected notes as text, sent with each chat question. */
   chatContext(selection: NoteRef[]): Promise<string>;
+  /**
+   * Propose replacing the notes on `track` that start in bars `startBar` to
+   * `endBar` with `notes` (text, one per line). Nothing changes until the
+   * proposal is accepted. Rejects with a message the model can act on.
+   */
+  writeNotes(track: string, startBar: number, endBar: number, notes: string): Promise<WriteResult>;
+  /**
+   * Apply the open proposal as one undo step, if it is still proposal `id`;
+   * `notes` are the ones it added. `accepted` is false, and nothing changed,
+   * if that proposal is no longer the open one.
+   */
+  acceptProposal(id: number): Promise<AcceptResult>;
+  /** Drop the open proposal; the project is untouched. */
+  rejectProposal(): Promise<ProjectView>;
   /** The API key stored in the macOS Keychain, or null if none is saved. */
   getApiKey(): Promise<string | null>;
   setApiKey(key: string): Promise<void>;
@@ -74,6 +117,10 @@ export const tauriBridge: Bridge = {
   redo: () => invoke<EditResult>("redo"),
   readRegion: (startBar, endBar) => invoke<string>("read_region", { startBar, endBar }),
   chatContext: (selection) => invoke<string>("chat_context", { selection }),
+  writeNotes: (track, startBar, endBar, notes) =>
+    invoke<WriteResult>("write_notes", { track, startBar, endBar, notes }),
+  acceptProposal: (id) => invoke<AcceptResult>("accept_proposal", { id }),
+  rejectProposal: () => invoke<ProjectView>("reject_proposal"),
   getApiKey: () => invoke<string | null>("get_api_key"),
   setApiKey: (key) => invoke<void>("set_api_key", { key }),
   onPlayhead(callback) {

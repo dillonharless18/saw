@@ -295,7 +295,9 @@ mod commands;
 mod demo;
 mod history;
 mod notation;
+mod session;
 
 pub use commands::{Command, CommandError};
 pub use history::History;
-pub use notation::RegionError;
+pub use notation::{BadLine, NotesError, RegionError};
+pub use session::{Proposal, Session, WriteError};

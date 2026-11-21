@@ -1,14 +1,15 @@
 // The chat panel beside the piano roll: ask Claude about the music.
-// Read-only for now; Claude sees notes through the selection context and the
-// read_region tool, and changes nothing.
+// Claude sees notes through the selection context and the read_region tool.
+// Its edits (write_notes) arrive as a proposal: a card here and ghost notes
+// on the roll, and nothing changes until the user accepts.
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 
-import type { Bridge, NoteRef } from "../bridge";
+import type { Bridge, NoteRef, ProjectView, ProposalView } from "../bridge";
 import { messageOf } from "../errors";
 import { ask, type ChatEvent } from "../model/chat";
 import { ModelError, type ModelMessage, type ModelProvider, type ToolCall } from "../model/provider";
-import { readRegionTool } from "../model/tools";
+import { readRegionTool, writeNotesTool } from "../model/tools";
 import { SYSTEM_PROMPT, withContext } from "./systemPrompt";
 
 interface Entry {
@@ -16,6 +17,15 @@ interface Entry {
   /** A notice is the app speaking: an error, a refusal, a cut-off reply. */
   from: "user" | "claude" | "notice";
   text: string;
+  /** The proposal this message produced, if it wrote notes. */
+  proposal?: ProposalSummary;
+}
+
+/** What a proposal card says about its proposal; the notes themselves live in the core. */
+interface ProposalSummary {
+  id: number;
+  added: number;
+  removed: number;
 }
 
 /** The reply being written, and what Claude is doing if it is not writing. */
@@ -33,15 +43,68 @@ export interface ChatPanelProps {
   createProvider(apiKey: string): ModelProvider;
   /** The question box (or the key field while a key is being entered), so the app can focus it from the keyboard. */
   inputRef: RefObject<HTMLTextAreaElement | HTMLInputElement | null>;
+  /** The proposal open in the core, if any. */
+  proposal: ProposalView | null;
+  /** Ids of the proposals the user accepted. */
+  accepted: readonly number[];
+  /** Claude proposed an edit: the project now carries the proposal. */
+  onProposed(project: ProjectView): void;
+  onAccept(): void;
+  onReject(): void;
 }
 
 function describeToolCall(call: ToolCall): string {
   const input = (call.input ?? {}) as Record<string, unknown>;
   if (call.name === "read_region") return `Reading bars ${input.start_bar} to ${input.end_bar}…`;
+  if (call.name === "write_notes") return `Writing notes for bars ${input.start_bar} to ${input.end_bar}…`;
   return `Using ${call.name}…`;
 }
 
-export function ChatPanel({ bridge, selection, createProvider, inputRef }: ChatPanelProps) {
+const plural = (count: number) => `${count} ${count === 1 ? "note" : "notes"}`;
+
+interface ProposalCardProps {
+  summary: ProposalSummary;
+  state: "open" | "accepted" | "discarded";
+  onAccept(): void;
+  onReject(): void;
+}
+
+function ProposalCard({ summary, state, onAccept, onReject }: ProposalCardProps) {
+  return (
+    <div role="group" aria-label="Proposed change" className={`proposal-card is-${state}`}>
+      <p>
+        <strong>Proposed change:</strong> {plural(summary.added)} in place of {summary.removed}.
+      </p>
+      {state === "open" && (
+        <>
+          <div className="proposal-actions">
+            <button type="button" className="primary" onClick={onAccept}>
+              Accept
+            </button>
+            <button type="button" onClick={onReject}>
+              Reject
+            </button>
+          </div>
+          <p className="muted small">Shown over the piano roll · Enter accepts · Esc rejects</p>
+        </>
+      )}
+      {state === "accepted" && <p className="muted small">Accepted · ⌘Z undoes it</p>}
+      {state === "discarded" && <p className="muted small">Discarded</p>}
+    </div>
+  );
+}
+
+export function ChatPanel({
+  bridge,
+  selection,
+  createProvider,
+  inputRef,
+  proposal,
+  accepted,
+  onProposed,
+  onAccept,
+  onReject,
+}: ChatPanelProps) {
   const [key, setKey] = useState<ApiKey>({ status: "loading" });
   const [keyDraft, setKeyDraft] = useState("");
   const [keyError, setKeyError] = useState<string | null>(null);
@@ -70,7 +133,21 @@ export function ChatPanel({ bridge, selection, createProvider, inputRef }: ChatP
 
   const apiKey = key.status === "ready" ? key.value : null;
   const provider = useMemo(() => (apiKey ? createProvider(apiKey) : null), [apiKey, createProvider]);
-  const tools = useMemo(() => [readRegionTool(bridge)], [bridge]);
+  // The proposal Claude wrote while answering the current question, to hang on its reply.
+  const written = useRef<ProposalSummary | null>(null);
+  const reportProposed = useRef(onProposed);
+  reportProposed.current = onProposed;
+  const tools = useMemo(
+    () => [
+      readRegionTool(bridge),
+      writeNotesTool(bridge, (project) => {
+        const opened = project.proposal;
+        if (opened) written.current = { id: opened.id, added: opened.added.length, removed: opened.removed.length };
+        reportProposed.current(project);
+      }),
+    ],
+    [bridge],
+  );
 
   // Keep the newest message in view.
   useEffect(() => {
@@ -78,9 +155,12 @@ export function ChatPanel({ bridge, selection, createProvider, inputRef }: ChatP
     if (list) list.scrollTop = list.scrollHeight;
   }, [entries, pending]);
 
+  /** Add a message. The first one added after Claude wrote notes carries the proposal card. */
   function add(from: Entry["from"], text: string) {
     const id = nextId.current++;
-    setEntries((all) => [...all, { id, from, text }]);
+    const produced = from === "user" ? undefined : (written.current ?? undefined);
+    if (produced) written.current = null;
+    setEntries((all) => [...all, { id, from, text, proposal: produced }]);
   }
 
   function onEvent(event: ChatEvent) {
@@ -96,6 +176,7 @@ export function ChatPanel({ bridge, selection, createProvider, inputRef }: ChatP
     const question = draft.trim();
     if (!question || pending || !provider) return;
     setDraft("");
+    written.current = null;
     add("user", question);
     setPending({ text: "", activity: null });
     try {
@@ -155,14 +236,28 @@ export function ChatPanel({ bridge, selection, createProvider, inputRef }: ChatP
       <div className="chat-messages" ref={listRef}>
         {entries.length === 0 && !pending && key.status === "ready" && (
           <p className="muted">
-            Select some notes and ask about them, or ask about the whole clip. Claude can read the music but not change
-            it yet.
+            Select some notes and ask about them, or ask for a change. Claude's edits arrive as a proposal you accept
+            or reject.
           </p>
         )}
         {entries.map((entry) => (
-          <p key={entry.id} className={`chat-entry from-${entry.from}`}>
+          <div key={entry.id} data-entry className={`chat-entry from-${entry.from}`}>
             {entry.text}
-          </p>
+            {entry.proposal && (
+              <ProposalCard
+                summary={entry.proposal}
+                state={
+                  proposal?.id === entry.proposal.id
+                    ? "open"
+                    : accepted.includes(entry.proposal.id)
+                      ? "accepted"
+                      : "discarded"
+                }
+                onAccept={onAccept}
+                onReject={onReject}
+              />
+            )}
+          </div>
         ))}
         {pending && (
           <p className="chat-entry from-claude" aria-live="polite">
@@ -217,16 +312,22 @@ export function ChatPanel({ bridge, selection, createProvider, inputRef }: ChatP
             placeholder={
               selection.length > 0
                 ? `Ask about the ${selection.length === 1 ? "selected note" : `${selection.length} selected notes`}`
-                : "Ask about the clip"
+                : "Ask about the clip, or ask for a change"
             }
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
-                send();
-              } else if (event.key === "Escape") {
-                event.currentTarget.blur();
+                // With nothing typed, Enter answers the open proposal instead. Not on
+                // a held key, and not mid-reply: the card is not on screen yet.
+                if (draft.trim()) send();
+                else if (proposal && !pending && !event.repeat) onAccept();
+              } else if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+                // Rejects the open proposal only from an empty box; with a draft
+                // typed, Escape just leaves the box, as it does without a proposal.
+                if (proposal && !draft.trim()) onReject();
+                else event.currentTarget.blur();
               }
             }}
           />

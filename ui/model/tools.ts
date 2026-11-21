@@ -1,6 +1,6 @@
-// The tools the model can call. This ticket has one: reading notes.
+// The tools the model can call: reading notes, and proposing new ones.
 
-import type { Bridge } from "../bridge";
+import type { Bridge, ProjectView } from "../bridge";
 import { messageOf } from "../errors";
 import type { Tool } from "./chat";
 
@@ -42,6 +42,59 @@ export function readRegionTool(bridge: Pick<Bridge, "readRegion">): Tool {
         // The core explains a bad range in words the model can act on.
         throw new Error(messageOf(error));
       }
+    },
+  };
+}
+
+/**
+ * `write_notes`: the model's only way to change the music, and it only
+ * proposes. `onProposed` receives the project carrying the new proposal.
+ */
+export function writeNotesTool(bridge: Pick<Bridge, "writeNotes">, onProposed: (project: ProjectView) => void): Tool {
+  return {
+    spec: {
+      name: "write_notes",
+      description:
+        "Propose new notes for a range of bars on one track. Every note on that track that starts in those bars " +
+        "is replaced by the notes you give, so include the notes that should stay as well as the ones you change " +
+        "or add. Nothing changes until the user accepts: the proposal is shown to them over the piano roll, and " +
+        "a new call replaces a proposal that is still open. Read the bars first (the user's message or " +
+        "read_region) so you know what is there. Notes use the same line format read_region returns.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          track: { type: "string", description: 'The track\'s name as read_region shows it, for example "Synth".' },
+          start_bar: { type: "integer", description: "First bar to replace, counted from 1." },
+          end_bar: { type: "integer", description: "Last bar to replace, inclusive." },
+          notes: {
+            type: "string",
+            description:
+              "The notes for those bars, one per line: bar.beat.tick pitch length velocity, for example " +
+              "`5.1.000 C3 1/8 v96`. Each must start inside the bar range. An empty string clears the bars.",
+          },
+        },
+        required: ["track", "start_bar", "end_bar", "notes"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      // Model output: check it before it reaches the core.
+      const { track, start_bar, end_bar, notes } = (input ?? {}) as Record<string, unknown>;
+      if (typeof track !== "string" || typeof notes !== "string" || !isBarNumber(start_bar) || !isBarNumber(end_bar)) {
+        throw new Error(
+          "INVALID_INPUT: write_notes needs track (text), start_bar and end_bar (whole numbers from 1) and " +
+            `notes (text, one note per line). Got ${JSON.stringify(input)}`,
+        );
+      }
+      let result;
+      try {
+        result = await bridge.writeNotes(track, start_bar, end_bar, notes);
+      } catch (error) {
+        // The core explains what is wrong with the notes in words the model can act on.
+        throw new Error(messageOf(error));
+      }
+      onProposed(result.project);
+      return result.summary;
     },
   };
 }

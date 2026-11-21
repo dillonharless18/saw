@@ -167,3 +167,107 @@ fn notes_on_two_tracks_are_listed_under_their_tracks() {
     let bass = text.find("Track \"Bass\", bar 3: 1 note\n3.1.000 C2 1/4 v110").expect(&text);
     assert!(synth < bass);
 }
+
+// --- Reading notes back: `Project::parse_notes`, the formatter's inverse. ---
+
+/// (pitch, absolute start, duration, velocity) of parsed notes.
+fn parsed(p: &Project, text: &str) -> Vec<(u8, u64, u64, u8)> {
+    p.parse_notes(text)
+        .unwrap()
+        .iter()
+        .map(|n| (n.pitch, n.start_tick, n.duration_ticks, n.velocity))
+        .collect()
+}
+
+/// What is wrong with each bad line of `text`, as (line number, problem).
+fn problems(p: &Project, text: &str) -> Vec<(usize, String)> {
+    let error = p.parse_notes(text).unwrap_err();
+    error.lines.iter().map(|l| (l.line, l.problem.clone())).collect()
+}
+
+#[test]
+fn what_the_formatter_writes_parses_back_to_the_same_notes() {
+    let (p, _) = project_with(vec![
+        Note::new(C4, 0, QUARTER, 100),
+        Note::new(61, EIGHTH + 7, 420, 96),   // off the grid, odd length
+        Note::new(0, QUARTER, 720, 0),        // lowest pitch and velocity, dotted eighth
+        Note::new(127, 2 * QUARTER, 320, 127), // highest pitch, eighth triplet
+        Note::new(G4, BAR + 959, 3_840, 64),
+        Note::new(E4, BAR + QUARTER, 60, 80),
+        Note::new(E4, BAR + 2 * QUARTER, 7_680, 80),
+    ]);
+    let text = p.read_region(1, 9).unwrap();
+    let listed = note_lines(&text).join("\n");
+    assert_eq!(parsed(&p, &listed), common::summary(&p));
+}
+
+#[test]
+fn the_demo_project_survives_the_round_trip() {
+    let p = Project::demo();
+    let listed = note_lines(&p.read_region(1, 2).unwrap()).join("\n");
+    assert_eq!(parsed(&p, &listed), common::summary(&p));
+}
+
+#[test]
+fn positions_follow_the_time_signature_when_parsing() {
+    let p = Project::new(120.0, TimeSignature::new(6, 8));
+    assert_eq!(parsed(&p, "2.6.010 C4 1/8 v100"), [(C4, 6 * EIGHTH + 5 * EIGHTH + 10, EIGHTH, 100)]);
+}
+
+#[test]
+fn parsing_is_forgiving_about_spacing_flats_and_tick_padding() {
+    let (p, _) = project_with(vec![]);
+    let text = "\n  3.1.0   Bb3  1/4   v90  \n\n3.2.5 Db4 1/8. v80\r\n3.3.000 c4 1/8T V70\n";
+    assert_eq!(
+        parsed(&p, text),
+        [
+            (58, 2 * BAR, QUARTER, 90),
+            (61, 2 * BAR + QUARTER + 5, 720, 80),
+            (C4, 2 * BAR + 2 * QUARTER, 320, 70),
+        ]
+    );
+    assert_eq!(parsed(&p, ""), []);
+}
+
+#[test]
+fn each_bad_line_is_reported_with_its_number_and_what_is_wrong() {
+    let (p, _) = project_with(vec![]);
+    let text = "3.1.000 C4 1/4 v100\n3.1.000 C4 1/4\n\n3.5.000 C4 1/4 v100\n3.1.960 C4 1/4 v100\n0.1.000 C4 1/4 v100";
+    let found = problems(&p, text);
+    assert_eq!(found.iter().map(|(line, _)| *line).collect::<Vec<_>>(), [2, 4, 5, 6]);
+    assert!(found[0].1.contains("4 parts"), "{found:?}");
+    assert!(found[1].1.contains("beat") && found[1].1.contains('4'), "{found:?}");
+    assert!(found[2].1.contains("tick") && found[2].1.contains("959"), "{found:?}");
+    assert!(found[3].1.contains("bar"), "{found:?}");
+
+    // The message Claude gets names every bad line and quotes it.
+    let message = p.parse_notes(text).unwrap_err().to_string();
+    assert!(message.contains("line 2") && message.contains("3.1.000 C4 1/4"), "{message}");
+    assert!(message.contains("line 6"), "{message}");
+}
+
+#[test]
+fn bad_pitches_lengths_and_velocities_are_explained() {
+    let (p, _) = project_with(vec![]);
+    let cases = [
+        ("3.1.000 H4 1/4 v100", "pitch"),
+        ("3.1.000 C10 1/4 v100", "pitch"),
+        ("3.1.000 C200000000 1/4 v100", "pitch"),
+        ("3.1.000 Cb-1 1/4 v100", "pitch"),
+        ("3.1.000 G#9 1/4 v100", "pitch"),
+        ("3.1.000 60 1/4 v100", "pitch"),
+        ("3.1.000 C4 1/5 v100", "length"),
+        ("3.1.000 C4 1/128 v100", "length"),
+        ("3.1.000 C4 0tk v100", "length"),
+        ("3.1.000 C4 quarter v100", "length"),
+        ("3.1.000 C4 1/4 100", "velocity"),
+        ("3.1.000 C4 1/4 v128", "velocity"),
+        ("3.1 C4 1/4 v100", "position"),
+        ("three.1.000 C4 1/4 v100", "position"),
+    ];
+    for (line, about) in cases {
+        let found = problems(&p, line);
+        assert_eq!(found.len(), 1, "{line}");
+        assert!(found[0].1.contains(about), "{line}: {found:?}");
+    }
+}

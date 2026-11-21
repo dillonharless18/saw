@@ -87,7 +87,7 @@ describe("asking about the music", () => {
 
     expect(await screen.findByText("Bars 1 and 2 hold one D.")).toBeTruthy();
     expect(provider.requests[0].messages[0]).toHaveProperty("text", expect.stringContaining("Nothing is selected."));
-    expect(provider.requests[0].tools.map((t) => t.name)).toEqual(["read_region"]);
+    expect(provider.requests[0].tools.map((t) => t.name)).toContain("read_region");
     expect(bridge.regionCalls).toEqual([{ startBar: 1, endBar: 2 }]);
     expect(provider.requests[1].messages.at(-1)).toEqual({
       role: "toolResults",

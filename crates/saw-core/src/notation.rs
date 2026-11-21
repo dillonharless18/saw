@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use crate::{NoteRef, PPQ, Position, Project, TimelineNote};
+use crate::{Note, NoteRef, PPQ, Position, Project, TimelineNote};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -62,7 +62,7 @@ fn length_name(ticks: u64) -> String {
     format!("{ticks}tk")
 }
 
-fn bars(first: u32, last: u32) -> String {
+pub(crate) fn bars(first: u32, last: u32) -> String {
     if first == last {
         format!("bar {first}")
     } else {
@@ -86,16 +86,23 @@ impl Project {
         }
     }
 
-    /// The notes that start in bars `start_bar..=end_bar` (counted from 1),
-    /// as text, under the project facts.
-    pub fn read_region(&self, start_bar: u32, end_bar: u32) -> Result<String, RegionError> {
+    /// Bars `start_bar..=end_bar` (counted from 1) as `[start, end)` ticks.
+    pub(crate) fn bar_range(&self, start_bar: u32, end_bar: u32) -> Result<(u64, u64), RegionError> {
         if start_bar < 1 || end_bar < start_bar {
             return Err(RegionError::BadBarRange { start_bar, end_bar });
         }
+        let bar = self.time_signature.ticks_per_bar();
+        Ok(((start_bar as u64 - 1) * bar, end_bar as u64 * bar))
+    }
+
+    /// The notes that start in bars `start_bar..=end_bar` (counted from 1),
+    /// as text, under the project facts.
+    pub fn read_region(&self, start_bar: u32, end_bar: u32) -> Result<String, RegionError> {
+        let (start_tick, end_tick) = self.bar_range(start_bar, end_bar)?;
         let notes: Vec<TimelineNote> = self
             .timeline_notes()
             .into_iter()
-            .filter(|n| (start_bar..=end_bar).contains(&self.position_at(n.start_tick).bar))
+            .filter(|n| (start_tick..end_tick).contains(&n.start_tick))
             .collect();
         let range = bars(start_bar, end_bar);
         let mut text = self.facts();
@@ -170,5 +177,171 @@ impl Project {
             length_name(note.duration_ticks),
             note.velocity
         )
+    }
+}
+
+/// One line of note text that could not be read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BadLine {
+    /// Counted from 1, blank lines included.
+    pub line: usize,
+    pub text: String,
+    pub problem: String,
+}
+
+/// Why note text could not be read: every bad line, so all of them can be
+/// fixed in one go. The message is written for the model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotesError {
+    pub lines: Vec<BadLine>,
+}
+
+impl fmt::Display for NotesError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(
+            f,
+            "Could not read {} of the note lines; nothing was written. Each line must be: bar.beat.tick pitch length velocity, \
+             for example `5.1.000 C3 1/8 v96`.",
+            self.lines.len()
+        )?;
+        for bad in &self.lines {
+            writeln!(f, "line {} `{}`: {}", bad.line, bad.text, bad.problem)?;
+        }
+        Ok(())
+    }
+}
+
+impl std::error::Error for NotesError {}
+
+/// Semitones above C of each note letter.
+fn letter_semitones(letter: char) -> Option<i32> {
+    Some(match letter.to_ascii_uppercase() {
+        'C' => 0,
+        'D' => 2,
+        'E' => 4,
+        'F' => 5,
+        'G' => 7,
+        'A' => 9,
+        'B' => 11,
+        _ => return None,
+    })
+}
+
+fn parse_pitch(text: &str) -> Result<u8, String> {
+    let problem = || {
+        format!("pitch `{text}` is not a note name from C-1 to G9, such as C3, F#4 or Bb2")
+    };
+    let mut chars = text.chars();
+    let mut semitones = chars.next().and_then(letter_semitones).ok_or_else(problem)?;
+    let mut octave = chars.as_str();
+    if let Some(rest) = octave.strip_prefix('#') {
+        semitones += 1;
+        octave = rest;
+    } else if let Some(rest) = octave.strip_prefix('b') {
+        semitones -= 1;
+        octave = rest;
+    }
+    // Model text: an absurd octave must be an error, not an overflow.
+    let octave: i32 = octave.parse().ok().filter(|o| (-1..=9).contains(o)).ok_or_else(problem)?;
+    u8::try_from((octave + 1) * 12 + semitones)
+        .ok()
+        .filter(|pitch| *pitch <= 127)
+        .ok_or_else(problem)
+}
+
+fn parse_length(text: &str) -> Result<u64, String> {
+    let problem = || {
+        format!(
+            "length `{text}` is not a note value from 1/1 to 1/64 (optionally dotted `1/8.` or triplet `1/8t`) \
+             or a tick count of at least 1 such as `420tk`"
+        )
+    };
+    let lower = text.to_ascii_lowercase();
+    if let Some(ticks) = lower.strip_suffix("tk") {
+        return ticks.parse().ok().filter(|t| *t >= 1).ok_or_else(problem);
+    }
+    let value = lower.strip_prefix("1/").ok_or_else(problem)?;
+    let (value, numerator, denominator) = if let Some(v) = value.strip_suffix('.') {
+        (v, 3, 2)
+    } else if let Some(v) = value.strip_suffix('t') {
+        (v, 2, 3)
+    } else {
+        (value, 1, 1)
+    };
+    let value: u64 = value.parse().map_err(|_| problem())?;
+    if !NOTE_VALUES.contains(&value) {
+        return Err(problem());
+    }
+    Ok(PPQ * 4 / value * numerator / denominator)
+}
+
+fn parse_velocity(text: &str) -> Result<u8, String> {
+    text.strip_prefix(['v', 'V'])
+        .and_then(|v| v.parse().ok())
+        .filter(|v| *v <= 127)
+        .ok_or_else(|| format!("velocity `{text}` must be v0 to v127, such as v96"))
+}
+
+impl Project {
+    /// Read note lines as the formatter writes them (`5.1.000 C3 1/8 v96`)
+    /// into notes with absolute start ticks. Blank lines are skipped.
+    pub fn parse_notes(&self, text: &str) -> Result<Vec<Note>, NotesError> {
+        let mut notes = Vec::new();
+        let mut bad = Vec::new();
+        for (index, line) in text.lines().enumerate() {
+            let line = line.trim();
+            if line.is_empty() {
+                continue;
+            }
+            match self.parse_note(line) {
+                Ok(note) => notes.push(note),
+                Err(problem) => bad.push(BadLine {
+                    line: index + 1,
+                    text: line.to_string(),
+                    problem,
+                }),
+            }
+        }
+        if bad.is_empty() { Ok(notes) } else { Err(NotesError { lines: bad }) }
+    }
+
+    fn parse_note(&self, line: &str) -> Result<Note, String> {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        let [position, pitch, length, velocity] = parts[..] else {
+            return Err(format!(
+                "expected 4 parts (position pitch length velocity), found {}",
+                parts.len()
+            ));
+        };
+        Ok(Note {
+            start_tick: self.parse_position(position)?,
+            pitch: parse_pitch(pitch)?,
+            duration_ticks: parse_length(length)?,
+            velocity: parse_velocity(velocity)?,
+        })
+    }
+
+    fn parse_position(&self, text: &str) -> Result<u64, String> {
+        let ts = self.time_signature;
+        let numbers: Vec<Option<u64>> = text.split('.').map(|n| n.parse().ok()).collect();
+        let [Some(bar), Some(beat), Some(tick)] = numbers[..] else {
+            return Err(format!("position `{text}` must be bar.beat.tick in numbers, such as 5.1.000"));
+        };
+        if bar < 1 || bar > u32::MAX as u64 {
+            return Err(format!("position `{text}`: bars count from 1"));
+        }
+        if beat < 1 || beat > ts.numerator as u64 {
+            return Err(format!(
+                "position `{text}`: beat must be 1 to {} in {}/{}",
+                ts.numerator, ts.numerator, ts.denominator
+            ));
+        }
+        if tick >= ts.ticks_per_beat() {
+            return Err(format!(
+                "position `{text}`: tick must be 0 to {} (ticks into the beat)",
+                ts.ticks_per_beat() - 1
+            ));
+        }
+        Ok(self.tick_at(Position::new(bar as u32, beat as u32, tick)))
     }
 }

@@ -33,6 +33,11 @@ function isTextEntry(target: EventTarget | null): boolean {
   return false;
 }
 
+/** Elements that act on Enter themselves. */
+function isControl(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest("button, select, a, input, summary") !== null;
+}
+
 export interface AppProps {
   bridge: Bridge;
   /** The model behind the chat panel; Claude unless a test says otherwise. */
@@ -50,6 +55,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   // (chat scoping) can read it.
   const [selection, setSelection] = useState<NoteRef[]>([]);
   const [grid, setGrid] = useState(DEFAULT_GRID);
+  // Ids of the proposals that were accepted, so their chat cards can say so.
+  const [acceptedProposals, setAcceptedProposals] = useState<number[]>([]);
+  const proposal = project?.proposal ?? null;
 
   useEffect(() => {
     bridge.getProject().then(setProject);
@@ -70,11 +78,35 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           notes.length > 0 ? notes : current.filter((s) => project.notes.some((n) => sameNote(n, s))),
         );
       })
-      .catch((error) => console.error("edit rejected:", error));
-  }, []);
+      .catch((error) => {
+        console.error("edit rejected:", error);
+        // A refused edit can still have changed things in the core (it rejects
+        // an open proposal first), so look again rather than assume nothing did.
+        bridge.getProject().then(setProject);
+      });
+  }, [bridge]);
 
   /** Send an edit to the core. */
   const edit = useCallback((command: EditCommand) => show(bridge.applyCommand(command)), [bridge, show]);
+
+  /** Apply the open proposal: one undo step, and its notes come back selected. */
+  const acceptProposal = useCallback(() => {
+    if (!proposal) return;
+    const { id } = proposal;
+    const result = bridge.acceptProposal(id);
+    // Only a proposal the core really applied is marked accepted.
+    result.then(({ accepted }) => accepted && setAcceptedProposals((ids) => [...ids, id])).catch(() => {});
+    show(result);
+  }, [bridge, proposal, show]);
+
+  /** Drop the open proposal; the music is untouched. */
+  const rejectProposal = useCallback(() => {
+    if (!proposal) return;
+    bridge
+      .rejectProposal()
+      .then(setProject)
+      .catch((error) => console.error("reject failed:", error));
+  }, [bridge, proposal]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -88,6 +120,18 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         return;
       }
       if (isTextEntry(event.target)) return;
+      // An open proposal is answered first: Enter accepts it, Escape rejects it.
+      // Enter on a focused control (a button, the grid menu) keeps its own meaning.
+      if (proposal && event.key === "Enter" && !event.repeat && !isControl(event.target)) {
+        event.preventDefault();
+        acceptProposal();
+        return;
+      }
+      if (proposal && event.key === "Escape") {
+        event.preventDefault();
+        rejectProposal();
+        return;
+      }
       // The Mac delete key reports itself as Backspace.
       if (event.key === "Delete" || event.key === "Backspace") {
         if (selection.length === 0) return;
@@ -112,7 +156,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [bridge, toggle, edit, show, selection]);
+  }, [bridge, toggle, edit, show, selection, proposal, acceptProposal, rejectProposal]);
 
   return (
     <main style={{ display: "flex", flexDirection: "column", height: "100%" }}>
@@ -166,7 +210,17 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
             />
           )}
         </div>
-        <ChatPanel bridge={bridge} selection={selection} createProvider={createProvider} inputRef={chatInput} />
+        <ChatPanel
+          bridge={bridge}
+          selection={selection}
+          createProvider={createProvider}
+          inputRef={chatInput}
+          proposal={proposal}
+          accepted={acceptedProposals}
+          onProposed={setProject}
+          onAccept={acceptProposal}
+          onReject={rejectProposal}
+        />
       </div>
     </main>
   );

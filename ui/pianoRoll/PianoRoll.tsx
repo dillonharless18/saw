@@ -57,6 +57,7 @@ function themeColours() {
     note: token("--note"),
     noteSelected: token("--note-selected"),
     noteGhost: token("--note-ghost"),
+    noteProposed: token("--note-proposed"),
     playhead: token("--playhead"),
     loopRegion: token("--loop-region"),
   };
@@ -135,7 +136,16 @@ function draw(
   // Notes; a note being dragged shows where it will land, its original as a ghost.
   const preview = drag ? dragPreview(drag, vp, grid) : {};
   const dragged = (n: NoteView) => drag?.notes.some((d) => sameNote(d, n)) ?? false;
+  const proposal = project.proposal;
   for (const note of project.notes) {
+    // A note the open proposal would remove is drawn as a ghost of itself.
+    if (proposal?.removed.some((r) => sameNote(r, note))) {
+      const r = noteRect(note, vp);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = c.noteGhost;
+      ctx.fillRect(r.x + 0.5, r.y + 1, Math.max(r.width - 1, 1), r.height - 2);
+      continue;
+    }
     const selected = selection.some((s) => sameNote(s, note));
     let shown = note;
     if (dragged(note) && (preview.move || preview.resize)) {
@@ -156,6 +166,19 @@ function draw(
     ctx.fillRect(r.x + 0.5, r.y + 1, Math.max(r.width - 1, 1), r.height - 2);
   }
   ctx.globalAlpha = 1;
+
+  // The notes the open proposal would add, in their own colour with an outline.
+  for (const note of proposal?.added ?? []) {
+    const r = noteRect(note, vp);
+    const width = Math.max(r.width - 1, 1);
+    ctx.fillStyle = c.noteProposed;
+    ctx.globalAlpha = 0.45 + 0.35 * (note.velocity / 127);
+    ctx.fillRect(r.x + 0.5, r.y + 1, width, r.height - 2);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = c.noteProposed;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(r.x + 1, r.y + 1.5, Math.max(width - 1, 1), r.height - 3);
+  }
 
   // Box selection.
   if (drag?.kind === "box") {

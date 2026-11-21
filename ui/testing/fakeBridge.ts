@@ -1,7 +1,7 @@
 // The one fake in the UI tests: the bridge, faked at the IPC boundary.
 // Everything inside the UI runs for real.
 
-import type { Bridge, EditCommand, EditResult, NoteRef, ProjectView } from "../bridge";
+import type { AcceptResult, Bridge, EditCommand, EditResult, NoteRef, ProjectView, ProposalView, WriteResult } from "../bridge";
 
 export const emptyProject: ProjectView = {
   tempoBpm: 120,
@@ -10,7 +10,15 @@ export const emptyProject: ProjectView = {
   loopRange: { startTick: 0, endTick: 7_680 },
   trackId: 1,
   notes: [],
+  proposal: null,
 };
+
+export interface WriteCall {
+  track: string;
+  startBar: number;
+  endBar: number;
+  notes: string;
+}
 
 /**
  * A bridge that records calls instead of calling Rust. `respond` plays the
@@ -23,6 +31,8 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     toggleCalls: 0,
     commands: [] as EditCommand[],
     respond: (_command: EditCommand): EditResult => ({ project, notes: [] }),
+    /** How many times the project was fetched. */
+    projectCalls: 0,
     undoCalls: 0,
     redoCalls: 0,
     /** Plays the core's part for undo and redo alike. */
@@ -33,6 +43,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       return playing;
     },
     async getProject() {
+      fake.projectCalls += 1;
       return project;
     },
     async applyCommand(command: EditCommand): Promise<EditResult> {
@@ -50,6 +61,32 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     regionCalls: [] as { startBar: number; endBar: number }[],
     /** Plays the core's part for `readRegion`; throw to refuse a range. */
     region: (startBar: number, endBar: number): string => `notes in bars ${startBar} to ${endBar}`,
+    writeCalls: [] as WriteCall[],
+    /** The proposal the next `writeNotes` opens; ids count up from 1. Throw from `refuseWrite` to refuse instead. */
+    nextProposal: { range: { startTick: 0, endTick: 3_840 }, removed: [], added: [] } as Omit<ProposalView, "id">,
+    proposalsOpened: 0,
+    refuseWrite: null as string | null,
+    /** The proposal ids `acceptProposal` was called with. */
+    acceptCalls: [] as number[],
+    rejectCalls: 0,
+    /** Plays the core's part for accepting: by default the project comes back unchanged, proposal gone. */
+    respondAccept: (): AcceptResult => ({ project, notes: [], accepted: true }),
+    async writeNotes(track: string, startBar: number, endBar: number, notes: string): Promise<WriteResult> {
+      fake.writeCalls.push({ track, startBar, endBar, notes });
+      // Tauri rejects with the command's error string.
+      if (fake.refuseWrite !== null) throw fake.refuseWrite;
+      fake.proposalsOpened += 1;
+      const proposal = { id: fake.proposalsOpened, ...fake.nextProposal };
+      return { summary: `Proposed ${proposal.added.length} notes.`, project: { ...project, proposal } };
+    },
+    async acceptProposal(id: number): Promise<AcceptResult> {
+      fake.acceptCalls.push(id);
+      return fake.respondAccept();
+    },
+    async rejectProposal(): Promise<ProjectView> {
+      fake.rejectCalls += 1;
+      return project;
+    },
     contextCalls: [] as NoteRef[][],
     /** The stored API key; null means none saved yet. */
     apiKey: "test-key" as string | null,

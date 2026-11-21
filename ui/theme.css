@@ -29,6 +29,7 @@
   --note: #4fc3d9;
   --note-selected: #ff5c8a;
   --note-ghost: rgb(79 195 217 / 0.35);
+  --note-proposed: #8fe388;
   --playhead: #ffd166;
   --loop-region: rgb(255 92 138 / 0.12);
 }
@@ -53,6 +54,7 @@
     --note: #1e8aa3;
     --note-selected: #d6336c;
     --note-ghost: rgb(30 138 163 / 0.35);
+    --note-proposed: #2f9e44;
     --playhead: #c98a00;
     --loop-region: rgb(214 51 108 / 0.1);
   }
@@ -208,4 +210,25 @@ button:disabled {
 .chat-form input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+
+.proposal-card {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--note-proposed);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.proposal-card.is-accepted,
+.proposal-card.is-discarded {
+  border-color: var(--border);
+}
+
+.proposal-actions {
+  display: flex;
+  gap: 8px;
 }

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { sameNote, type EditCommand, type NoteRef, type NoteView, type ProjectView } from "../bridge";
 import { moveDelta, resizeDelta, snapDown, type MoveDelta } from "./editing";
+import { pitchName } from "./noteText";
 import {
   hitTest,
   notesInBox,
@@ -22,7 +23,6 @@ import {
 
 const KEY_GUTTER = 44;
 const BLACK_KEYS = new Set([1, 3, 6, 8, 10]);
-const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 /** Pointer travel (px) below which a press-and-release counts as a click. */
 const CLICK_SLOP = 3;
 const NEW_NOTE_VELOCITY = 100;
@@ -104,7 +104,7 @@ function draw(
       ctx.fillStyle = c.textMuted;
       ctx.font = "10px system-ui";
       ctx.textBaseline = "middle";
-      ctx.fillText(`${NOTE_NAMES[0]}${Math.floor(pitch / 12) - 1}`, 6, y + row / 2);
+      ctx.fillText(pitchName(pitch), 6, y + row / 2);
     }
   }
 

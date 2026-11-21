@@ -1,45 +1,29 @@
 // Seam: hand-editing gestures in the piano roll, end to end through the UI.
 //
 // The bridge is faked at the IPC boundary; `respond` plays the Rust core.
-// jsdom has no layout, so the canvas is given a fixed size and sits at the
-// page origin: clientX/clientY are canvas pixels. The 44 px key gutter comes
-// first, so grid x = clientX − 44.
-//
-// The project below fits the view to pitches 48–71 over 2 bars:
-// 768 px wide (0.1 px per tick) and 24 rows of 20 px.
+// The roll is laid out and clicked through `testing/rollFixture.ts`.
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
-import { createFakeBridge, emptyProject } from "../testing/fakeBridge";
-import type { NoteView, ProjectView } from "../bridge";
+import type { NoteView } from "../bridge";
+import { createFakeBridge } from "../testing/fakeBridge";
+import {
+  click,
+  drag,
+  GUTTER,
+  high,
+  highEnd,
+  low,
+  onHigh,
+  onLow,
+  project,
+  ref,
+  useFixedRollSize,
+} from "../testing/rollFixture";
 
-const GUTTER = 44;
-const low: NoteView = { clipId: 1, noteId: 1, pitch: 50, startTick: 0, durationTicks: 960, velocity: 100 };
-const high: NoteView = { clipId: 1, noteId: 2, pitch: 69, startTick: 3_840, durationTicks: 480, velocity: 100 };
-const project: ProjectView = { ...emptyProject, notes: [low, high] };
-
-// Centres and right edges on screen: `low` spans x 44–140, y 420–440;
-// `high` spans x 428–476, y 40–60.
-const onLow = { clientX: 90, clientY: 430 };
-const onHigh = { clientX: 450, clientY: 50 };
-const highEnd = { clientX: 474, clientY: 50 };
-
-const ref = (n: NoteView) => ({ clipId: n.clipId, noteId: n.noteId });
-
-/** jsdom has no ResizeObserver; report a fixed canvas size instead. */
-class FixedSizeObserver {
-  constructor(private callback: (entries: { contentRect: { width: number; height: number } }[]) => void) {}
-  observe() {
-    this.callback([{ contentRect: { width: GUTTER + 768, height: 480 } }]);
-  }
-  disconnect() {}
-}
-
-beforeEach(() => {
-  globalThis.ResizeObserver = FixedSizeObserver as unknown as typeof ResizeObserver;
-});
+beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
 async function renderApp(bridge = createFakeBridge(project)) {
@@ -50,17 +34,6 @@ async function renderApp(bridge = createFakeBridge(project)) {
   await act(async () => {});
   return { bridge, canvas };
 }
-
-/** Press at `from`, move to `to`, release there — all with the left button. */
-async function drag(canvas: HTMLElement, from: object, to: object, init: object = {}) {
-  await act(async () => {
-    fireEvent.mouseDown(canvas, { button: 0, ...from, ...init });
-    fireEvent.mouseMove(window, { ...to, ...init });
-    fireEvent.mouseUp(window, { ...to, ...init });
-  });
-}
-
-const click = (canvas: HTMLElement, at: object, init: object = {}) => drag(canvas, at, at, init);
 
 describe("adding notes", () => {
   it("adds a one-step note on the grid cell clicked and selects it", async () => {

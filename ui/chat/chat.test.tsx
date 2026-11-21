@@ -9,31 +9,12 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
-import type { NoteView, ProjectView } from "../bridge";
 import { ModelError, type ModelEvent, type ModelProvider } from "../model/provider";
-import { createFakeBridge, emptyProject } from "../testing/fakeBridge";
+import { createFakeBridge } from "../testing/fakeBridge";
+import { click, onLow, project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, turn, type Script } from "../testing/scriptedProvider";
 
-const GUTTER = 44;
-const note: NoteView = { clipId: 1, noteId: 1, pitch: 50, startTick: 0, durationTicks: 960, velocity: 100 };
-// A second, high note fits the view to pitches 48–71, as in editingGestures.test.tsx.
-const high: NoteView = { clipId: 1, noteId: 2, pitch: 69, startTick: 3_840, durationTicks: 480, velocity: 100 };
-const project: ProjectView = { ...emptyProject, notes: [note, high] };
-/** `note` spans x 44–140, y 420–440 on screen (see editingGestures.test.tsx). */
-const onNote = { clientX: 90, clientY: 430 };
-
-/** jsdom has no ResizeObserver; report a fixed canvas size instead. */
-class FixedSizeObserver {
-  constructor(private callback: (entries: { contentRect: { width: number; height: number } }[]) => void) {}
-  observe() {
-    this.callback([{ contentRect: { width: GUTTER + 768, height: 480 } }]);
-  }
-  disconnect() {}
-}
-
-beforeEach(() => {
-  globalThis.ResizeObserver = FixedSizeObserver as unknown as typeof ResizeObserver;
-});
+beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
 interface Setup {
@@ -81,10 +62,7 @@ describe("asking about the music", () => {
   it("sends the selected notes as context with the question", async () => {
     const { user, bridge, provider } = await renderApp([says("One note.")]);
     const canvas = screen.getByLabelText("Piano roll");
-    await act(async () => {
-      fireEvent.mouseDown(canvas, { button: 0, ...onNote });
-      fireEvent.mouseUp(window, onNote);
-    });
+    await click(canvas, onLow);
 
     await send(user, "what is this?");
     await screen.findByText("One note.");
@@ -216,10 +194,7 @@ describe("going back to the piano roll", () => {
 
     // The roll's press handler cancels the browser's default, which is what would move focus.
     const canvas = screen.getByLabelText("Piano roll");
-    await act(async () => {
-      fireEvent.mouseDown(canvas, { button: 0, ...onNote });
-      fireEvent.mouseUp(window, onNote);
-    });
+    await click(canvas, onLow);
     await user.keyboard("{Backspace}");
 
     expect(document.activeElement).not.toBe(box);
@@ -279,10 +254,7 @@ describe("reaching the chat box from the keyboard", () => {
     const { user, bridge } = await renderApp();
     const box = await chatBox();
     const canvas = screen.getByLabelText("Piano roll");
-    await act(async () => {
-      fireEvent.mouseDown(canvas, { button: 0, ...onNote });
-      fireEvent.mouseUp(window, onNote);
-    });
+    await click(canvas, onLow);
 
     await user.click(box);
     await user.keyboard("a / b{Backspace}");

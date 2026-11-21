@@ -73,6 +73,11 @@ impl Sequence {
             .map(|n| n.end_frame)
     }
 
+    /// `frame`, or the nearest frame inside the loop if it lies outside.
+    fn within_loop(&self, frame: u64) -> u64 {
+        frame.clamp(self.loop_start, self.loop_end.saturating_sub(1).max(self.loop_start))
+    }
+
     /// Index of the first note starting at or after `frame`.
     fn first_note_at_or_after(&self, frame: u64) -> usize {
         self.notes.partition_point(|n| n.start_frame < frame)
@@ -84,6 +89,8 @@ enum Command {
     Play,
     Stop,
     Load(Box<Sequence>),
+    /// Move the playhead to this frame.
+    Seek(u64),
 }
 
 /// Held by the UI side; sends commands to the audio thread.
@@ -104,6 +111,9 @@ pub struct AudioProcessor {
     sequence: Box<Sequence>,
     next_note: usize,
     position: u64,
+    /// Where the playhead was last put: playback starts here and returns
+    /// here when stopped. `None` means the loop start.
+    cue: Option<u64>,
     synth: PolySynth,
     playing: bool,
     /// Current fade gain in 0..=1, ramping toward 1 while playing and 0 when stopped.
@@ -130,6 +140,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             sequence: Box::new(Sequence::empty()),
             next_note: 0,
             position: 0,
+            cue: None,
             synth: PolySynth::new(sample_rate),
             playing: false,
             gain: 0.0,
@@ -166,6 +177,14 @@ impl EngineHandle {
         self.send(Command::Load(Box::new(sequence)));
     }
 
+    /// Move the playhead to `frame` (pulled inside the loop if it lies
+    /// outside). While playing, playback carries on from there; while
+    /// stopped, that is where it will start. Either way it is also where the
+    /// playhead returns on stop.
+    pub fn seek(&mut self, frame: u64) {
+        self.send(Command::Seek(frame));
+    }
+
     /// The frame the engine has rendered up to, within the loop.
     pub fn playhead_frame(&self) -> u64 {
         self.playhead.load(Ordering::Relaxed)
@@ -200,7 +219,13 @@ impl AudioProcessor {
     fn apply_pending_commands(&mut self) {
         while let Ok(command) = self.commands.pop() {
             match command {
-                Command::Play => self.playing = true,
+                Command::Play => {
+                    if !self.playing {
+                        self.playing = true;
+                        // Starting part-way through a note (after a seek) should sound it.
+                        self.sound_the_new_sequence_now();
+                    }
+                }
                 Command::Stop => self.playing = false,
                 Command::Load(sequence) => {
                     let old = std::mem::replace(&mut self.sequence, sequence);
@@ -210,6 +235,14 @@ impl AudioProcessor {
                     }
                     self.next_note = self.sequence.first_note_at_or_after(self.position);
                     self.sound_the_new_sequence_now();
+                }
+                Command::Seek(frame) => {
+                    let frame = self.sequence.within_loop(frame);
+                    self.cue = Some(frame);
+                    self.move_to(frame);
+                    if self.playing {
+                        self.sound_the_new_sequence_now();
+                    }
                 }
             }
         }
@@ -229,6 +262,23 @@ impl AudioProcessor {
                 self.synth.note_on(note.pitch, note.velocity, note.start_frame, note.end_frame);
             }
         }
+    }
+
+    /// Put the playhead at `frame`. What was sounding belongs to where it
+    /// was, so it is released (not cut: no click).
+    fn move_to(&mut self, frame: u64) {
+        self.position = frame;
+        self.next_note = self.sequence.first_note_at_or_after(frame);
+        self.synth.release_all();
+    }
+
+    /// Where playback starts from and returns to: the cue if one was set
+    /// and still lies in the loop, otherwise the loop start.
+    fn home(&self) -> u64 {
+        let seq = &self.sequence;
+        self.cue
+            .filter(|cue| (seq.loop_start..seq.loop_end).contains(cue))
+            .unwrap_or(seq.loop_start)
     }
 
     /// Move the fade gain one sample toward 1 (playing) or 0 (stopped).
@@ -266,11 +316,12 @@ impl AudioProcessor {
         sample
     }
 
-    /// Once fully stopped, return to the loop start so the next play begins there.
+    /// Once fully stopped, return home so the next play begins there.
     fn rewind_when_silent(&mut self) {
-        if !self.playing && self.position != self.sequence.loop_start {
-            self.position = self.sequence.loop_start;
-            self.next_note = self.sequence.first_note_at_or_after(self.position);
+        let home = self.home();
+        if !self.playing && self.position != home {
+            self.position = home;
+            self.next_note = self.sequence.first_note_at_or_after(home);
             self.synth.reset();
         }
     }

@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatPanel, type AcceptedProposal } from "./chat/ChatPanel";
 import { createClaudeProvider } from "./model/claudeProvider";
 import type { ModelProvider } from "./model/provider";
-import { PianoRoll } from "./pianoRoll/PianoRoll";
+import { noteText, spanText } from "./pianoRoll/noteText";
+import { PianoRoll, type DragEffect } from "./pianoRoll/PianoRoll";
 import {
   sameNote,
   type EditCommand,
@@ -56,9 +57,21 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   // (chat scoping) can read it.
   const [selection, setSelection] = useState<NoteRef[]>([]);
   const [grid, setGrid] = useState(DEFAULT_GRID);
+  // What a move or resize being dragged would do, so the readout can show it before release.
+  const [dragEffect, setDragEffect] = useState<DragEffect | null>(null);
   // The proposals that were accepted, so their chat cards can say so.
   const [acceptedProposals, setAcceptedProposals] = useState<AcceptedProposal[]>([]);
   const proposal = project?.proposal ?? null;
+
+  /** Move the playhead: playback carries on, or will start, from there. */
+  const seek = useCallback(
+    (tick: number) => {
+      // Show it at once; the engine's own reports follow.
+      setPlayheadTick(tick);
+      bridge.seek(tick).catch((error) => console.error("could not move the playhead:", error));
+    },
+    [bridge],
+  );
 
   useEffect(() => {
     bridge.getProject().then(setProject);
@@ -207,6 +220,20 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [bridge, toggle, edit, show, selection, proposal, acceptProposal, rejectProposal, hear, selectVariation]);
 
+  // The selected notes as the readout shows them: where a drag in progress would put them.
+  const selectedNotes = (project?.notes ?? [])
+    .filter((note) => selection.some((s) => sameNote(s, note)))
+    .map((note) =>
+      dragEffect?.notes.some((d) => sameNote(d, note))
+        ? {
+            ...note,
+            startTick: note.startTick + (dragEffect.move?.deltaTicks ?? 0),
+            pitch: note.pitch + (dragEffect.move?.deltaPitch ?? 0),
+            durationTicks: note.durationTicks + (dragEffect.resize ?? 0),
+          }
+        : note,
+    );
+
   return (
     <main style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <header
@@ -228,6 +255,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         {selection.length > 0 && (
           <p className="muted" style={{ margin: 0 }}>
             {selection.length} {selection.length === 1 ? "note" : "notes"} selected
+          </p>
+        )}
+        {project && selectedNotes.length > 0 && (
+          <p role="status" aria-label="Selected notes" className="readout">
+            {selectedNotes.length === 1 ? noteText(selectedNotes[0], project) : spanText(selectedNotes, project)}
           </p>
         )}
         {proposal && (
@@ -262,6 +294,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               grid={grid}
               onEdit={edit}
               onSelect={setSelection}
+              onSeek={seek}
+              onPreview={setDragEffect}
             />
           )}
         </div>

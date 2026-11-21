@@ -288,6 +288,17 @@ fn toggle_playback(state: tauri::State<'_, AppState>) -> Result<bool, String> {
     Ok(lock(&state.engine, "engine")?.toggle())
 }
 
+/// Move the playhead to `tick`. Playback carries on from there, or starts
+/// there when next played; it is also where the playhead returns on stop.
+#[tauri::command]
+fn seek(state: tauri::State<'_, AppState>, tick: u64) -> Result<(), String> {
+    let frame = lock(&state.session, "session")?
+        .project()
+        .frame_at_tick(tick, state.sample_rate);
+    lock(&state.engine, "engine")?.seek(frame);
+    Ok(())
+}
+
 #[tauri::command]
 fn get_project(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
     Ok(ProjectView::of(&*lock(&state.session, "session")?))
@@ -570,6 +581,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             toggle_playback,
+            seek,
             get_project,
             apply_command,
             undo,

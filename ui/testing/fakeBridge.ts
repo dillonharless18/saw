@@ -37,6 +37,11 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       playing = !playing;
       return playing;
     },
+    /** The ticks the playhead was moved to. */
+    seekCalls: [] as number[],
+    async seek(tick: number) {
+      fake.seekCalls.push(tick);
+    },
     async getProject() {
       fake.projectCalls += 1;
       return project;

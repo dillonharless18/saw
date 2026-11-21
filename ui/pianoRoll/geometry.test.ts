@@ -11,6 +11,8 @@ import {
   pointToCell,
   stablePitchRange,
   type Viewport,
+  rulerMarks,
+  rulerTick,
 } from "./geometry";
 
 // 2 bars of 4/4 (7_680 ticks) across 768 px = 0.1 px per tick.
@@ -151,5 +153,59 @@ describe("keeping the rows still while editing", () => {
     ];
 
     expect(stablePitchRange(null, notes)).toEqual({ lowPitch: 39, highPitch: 71 });
+  });
+});
+
+describe("ruler marks", () => {
+  const meter = { ticksPerBeat: 960, ticksPerBar: 3_840 };
+  // 2 bars across 768 px: a bar is 384 px, a beat 96 px.
+  const twoBars: Viewport = { startTick: 0, endTick: 7_680, lowPitch: 48, highPitch: 71, width: 768, height: 480 };
+
+  it("numbers each bar at its line and ticks the beats between", () => {
+    const marks = rulerMarks(twoBars, meter);
+    expect(marks.filter((m) => m.bar !== null)).toEqual([
+      { x: 0, bar: 1 },
+      { x: 384, bar: 2 },
+      { x: 768, bar: 3 },
+    ]);
+    expect(marks.filter((m) => m.bar === null).map((m) => m.x)).toEqual([96, 192, 288, 480, 576, 672]);
+  });
+
+  it("starts counting from the bar the view starts in", () => {
+    const later = { ...twoBars, startTick: 7_680, endTick: 15_360 };
+    expect(rulerMarks(later, meter).filter((m) => m.bar !== null).map((m) => m.bar)).toEqual([3, 4, 5]);
+  });
+
+  it("drops beat ticks, then thins the bar numbers, as bars get narrow", () => {
+    // 64 bars in 768 px: 12 px a bar, 3 px a beat.
+    const wide = { ...twoBars, endTick: 64 * 3_840 };
+    const marks = rulerMarks(wide, meter);
+    expect(marks.every((m) => m.bar !== null)).toBe(true);
+    const numbered = marks.map((m) => m.bar);
+    // Every fourth bar: numbers at least 28 px apart.
+    expect(numbered.slice(0, 4)).toEqual([1, 5, 9, 13]);
+  });
+
+  it("follows the meter", () => {
+    const sixEight = { ticksPerBeat: 480, ticksPerBar: 2_880 };
+    const oneBar = { ...twoBars, endTick: 2_880 };
+    expect(rulerMarks(oneBar, sixEight).filter((m) => m.bar === null)).toHaveLength(5);
+  });
+});
+
+describe("ruler clicks", () => {
+  const twoBars: Viewport = { startTick: 0, endTick: 7_680, lowPitch: 48, highPitch: 71, width: 768, height: 480 };
+
+  it("lands on the nearest grid step", () => {
+    expect(rulerTick(250, twoBars, 240)).toBe(2_400); // tick 2_500
+    expect(rulerTick(255, twoBars, 240)).toBe(2_640); // tick 2_550
+    expect(rulerTick(0, twoBars, 240)).toBe(0);
+  });
+
+  it("stays inside the view: the last step, never the end itself", () => {
+    expect(rulerTick(767, twoBars, 240)).toBe(7_440);
+    expect(rulerTick(-20, twoBars, 240)).toBe(0);
+    // A view with no grid step in it: the view's start, not a step to its left.
+    expect(rulerTick(100, { ...twoBars, startTick: 480, endTick: 960 }, 1_920)).toBe(480);
   });
 });

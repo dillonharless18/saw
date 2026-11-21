@@ -152,3 +152,52 @@ export function notesInBox<T extends NoteLike>(notes: readonly T[], a: Point, b:
     return r.x <= right && r.x + r.width >= left && r.y <= bottom && r.y + r.height >= top;
   });
 }
+
+/** How a project counts time (from `ProjectView`). */
+export interface Meter {
+  ticksPerBeat: number;
+  ticksPerBar: number;
+}
+
+/** A line on the ruler: a numbered bar line, or (with `bar` null) a beat tick. */
+export interface RulerMark {
+  x: number;
+  bar: number | null;
+}
+
+/** Bar numbers closer together than this (px) are thinned out. */
+const MIN_BAR_LABEL_GAP = 28;
+/** Beat ticks closer together than this (px) are left out. */
+const MIN_BEAT_TICK_GAP = 6;
+
+/**
+ * What the ruler shows across the view: a number at bar lines (every bar, or
+ * every 2nd, 4th, 8th… when bars are narrow) and a tick at the beats between
+ * (when there is room).
+ */
+export function rulerMarks(vp: Viewport, meter: Meter): RulerMark[] {
+  const pxPerTick = vp.width / (vp.endTick - vp.startTick);
+  let barsPerLabel = 1;
+  while (barsPerLabel * meter.ticksPerBar * pxPerTick < MIN_BAR_LABEL_GAP) barsPerLabel *= 2;
+  const showBeats = barsPerLabel === 1 && meter.ticksPerBeat * pxPerTick >= MIN_BEAT_TICK_GAP;
+
+  const marks: RulerMark[] = [];
+  const step = showBeats ? meter.ticksPerBeat : meter.ticksPerBar;
+  const first = Math.ceil(vp.startTick / step) * step;
+  for (let tick = first; tick <= vp.endTick; tick += step) {
+    const onBar = tick % meter.ticksPerBar === 0;
+    const barIndex = tick / meter.ticksPerBar;
+    if (onBar && barIndex % barsPerLabel !== 0) continue;
+    marks.push({ x: tickToX(tick, vp), bar: onBar ? barIndex + 1 : null });
+  }
+  return marks;
+}
+
+/** The tick a click on the ruler means: the grid step nearest `x`, kept inside the view. */
+export function rulerTick(x: number, vp: Viewport, grid: number): number {
+  const tick = vp.startTick + (x / vp.width) * (vp.endTick - vp.startTick);
+  const snapped = Math.round(tick / grid) * grid;
+  const last = Math.ceil(vp.endTick / grid) * grid - grid;
+  // The start of the view wins if no grid step lies inside it.
+  return Math.max(Math.min(snapped, last), vp.startTick);
+}

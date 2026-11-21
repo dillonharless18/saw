@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { sameNote, type EditCommand, type NoteRef, type NoteView, type ProjectView } from "../bridge";
 import { moveDelta, resizeDelta, snapDown, type MoveDelta } from "./editing";
 import { pitchName } from "./noteText";
+import { Ruler } from "./Ruler";
 import {
   hitTest,
   notesInBox,
@@ -230,9 +231,29 @@ export interface PianoRollProps {
   grid: number;
   onEdit(command: EditCommand): void;
   onSelect(selection: NoteRef[]): void;
+  /** Move the playhead to a tick (a click on the ruler). */
+  onSeek(tick: number): void;
+  /** What a drag in progress would do to which notes, or null when none is. */
+  onPreview?(preview: DragEffect | null): void;
 }
 
-export function PianoRoll({ project, playheadTick, selection, grid, onEdit, onSelect }: PianoRollProps) {
+/** The effect so far of a move or resize being dragged. */
+export interface DragEffect {
+  notes: NoteRef[];
+  move?: MoveDelta;
+  resize?: number;
+}
+
+export function PianoRoll({
+  project,
+  playheadTick,
+  selection,
+  grid,
+  onEdit,
+  onSelect,
+  onSeek,
+  onPreview,
+}: PianoRollProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -294,6 +315,25 @@ export function PianoRoll({ project, playheadTick, selection, grid, onEdit, onSe
     draw(ctx, project, vp, playheadTick, selection, drag, grid);
     // vp is derived from size, pitchRange and project.
   }, [project, playheadTick, size, pitchRange, themeVersion, selection, drag, grid]);
+
+  // Tell the app what a drag would do, as it happens, so it can say where a note would land.
+  const previewListener = useRef(onPreview);
+  previewListener.current = onPreview;
+  // What was last reported, as text, so a pointer move that changes nothing reports nothing.
+  const reported = useRef("null");
+  function reportPreview(effect: DragEffect | null) {
+    const text = JSON.stringify(effect);
+    if (text === reported.current) return;
+    reported.current = text;
+    previewListener.current?.(effect);
+  }
+  useEffect(() => {
+    const view = latest.current.vp;
+    if (!drag || drag.kind === "box" || !view) reportPreview(null);
+    else reportPreview({ notes: drag.notes.map(refOf), ...dragPreview(drag, view, latest.current.grid) });
+  }, [drag]);
+  // A roll that goes away mid-drag must not leave its preview behind.
+  useEffect(() => () => reportPreview(null), []);
 
   /** A pointer position in grid pixels (left of 0 is the key gutter). */
   function gridPoint(event: { clientX: number; clientY: number }): Point {
@@ -401,14 +441,25 @@ export function PianoRoll({ project, playheadTick, selection, grid, onEdit, onSe
   }
 
   return (
-    <div ref={containerRef} style={{ flex: 1, minHeight: 0, position: "relative" }}>
-      <canvas
-        ref={canvasRef}
-        aria-label="Piano roll"
-        onMouseDown={onMouseDown}
-        onMouseMove={onHover}
-        style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+    <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column" }}>
+      <Ruler
+        viewport={vp}
+        gutter={KEY_GUTTER}
+        meter={project}
+        playheadTick={playheadTick}
+        grid={grid}
+        themeVersion={themeVersion}
+        onSeek={onSeek}
       />
+      <div ref={containerRef} style={{ flex: 1, minHeight: 0, position: "relative" }}>
+        <canvas
+          ref={canvasRef}
+          aria-label="Piano roll"
+          onMouseDown={onMouseDown}
+          onMouseMove={onHover}
+          style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+        />
+      </div>
     </div>
   );
 }

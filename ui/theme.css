@@ -277,3 +277,11 @@ button:disabled {
   color: var(--text);
   font-weight: 600;
 }
+
+/* The selected note: pitch, position and length, named as Claude reads them. */
+.readout {
+  margin: 0;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

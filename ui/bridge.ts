@@ -107,6 +107,8 @@ export interface EditResult {
 export interface Bridge {
   /** Toggle playback; resolves to whether the engine is now playing. */
   toggle(): Promise<boolean>;
+  /** Move the playhead to `tick`: playback carries on, or will start, from there. */
+  seek(tick: number): Promise<void>;
   getProject(): Promise<ProjectView>;
   /** Apply an edit in the core; the engine hears it from its next audio block. */
   applyCommand(command: EditCommand): Promise<EditResult>;
@@ -151,6 +153,7 @@ export interface Bridge {
 /** The real bridge: it talks to the Rust engine over Tauri IPC. */
 export const tauriBridge: Bridge = {
   toggle: () => invoke<boolean>("toggle_playback"),
+  seek: (tick) => invoke<void>("seek", { tick }),
   getProject: () => invoke<ProjectView>("get_project"),
   applyCommand: (command) => invoke<EditResult>("apply_command", { command }),
   undo: () => invoke<EditResult>("undo"),

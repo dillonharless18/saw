@@ -426,3 +426,141 @@ fn flipping_back_and_forth_leaves_each_version_sounding_as_itself() {
     let heard = peak(&channel(&render(&mut processor, 4_800), 0));
     assert!(heard > single * 0.9 && heard < single * 1.1, "expected one held note ({single}), heard {heard}");
 }
+
+// Real project, ticket 01: the playhead can be moved to a chosen frame.
+
+/// Short A4s on beats 1 and 3 of bar 1 and beat 1 of bar 2 (frames 0, 48_000 and 96_000).
+fn three_notes() -> Project {
+    project_with(vec![
+        Note::new(A4, 0, 240, 100),
+        Note::new(A4, 1_920, 240, 100),
+        Note::new(A4, 3_840, 240, 100),
+    ])
+}
+
+#[test]
+fn seeking_while_playing_carries_on_from_the_new_position() {
+    let (mut handle, mut processor) = engine_with(&three_notes());
+    handle.play();
+    render_blocks(&mut processor, 10_000, 512);
+
+    // Jump to just before bar 2: its note is the next thing heard.
+    handle.seek(95_000);
+    let after = render_blocks(&mut processor, 4_000, 512);
+
+    assert_eq!(handle.playhead_frame(), 99_000);
+    let found = onsets(&after, 500);
+    assert_eq!(found.len(), 1, "onsets after the seek: {found:?}");
+    assert!(found[0].abs_diff(1_000) <= 1, "bar 2's note should sound 1_000 frames after the seek, got {found:?}");
+}
+
+#[test]
+fn seeking_while_stopped_is_where_playback_then_starts() {
+    let (mut handle, mut processor) = engine_with(&three_notes());
+
+    handle.seek(47_000);
+    render(&mut processor, 512);
+    // Parked there, silent, until play.
+    assert_eq!(handle.playhead_frame(), 47_000);
+
+    handle.play();
+    let played = render_blocks(&mut processor, 4_000, 512);
+    let found = onsets(&played, 500);
+    assert!(found.first().is_some_and(|f| f.abs_diff(1_000) <= 1), "beat 3's note should come first, got {found:?}");
+}
+
+#[test]
+fn stopping_returns_to_where_the_playhead_was_last_put() {
+    let (mut handle, mut processor) = engine_with(&three_notes());
+    handle.seek(47_000);
+    handle.play();
+    render_blocks(&mut processor, 20_000, 512);
+
+    handle.stop();
+    render(&mut processor, SETTLE_FRAMES);
+
+    assert_eq!(handle.playhead_frame(), 47_000);
+}
+
+#[test]
+fn with_no_seek_playback_still_starts_and_stops_at_the_loop_start() {
+    let (mut handle, mut processor) = engine_with(&three_notes());
+    handle.play();
+    render_blocks(&mut processor, 20_000, 512);
+    handle.stop();
+    render(&mut processor, SETTLE_FRAMES);
+    assert_eq!(handle.playhead_frame(), 0);
+}
+
+#[test]
+fn seeking_into_a_sounding_note_stops_the_old_note_and_starts_the_new_without_a_click() {
+    // An A4 held through bar 1, another through bar 2.
+    let project = project_with(vec![Note::new(A4, 0, 3_600, 100), Note::new(A4 + 12, 3_840, 3_600, 100)]);
+    let (mut handle, mut processor) = engine_with(&project);
+    handle.play();
+    render(&mut processor, HALF_SECOND);
+    let steady = channel(&render(&mut processor, 4_827), 0);
+
+    // Into the middle of bar 2's note, an octave up.
+    handle.seek(120_000);
+    let after = channel(&render(&mut processor, HALF_SECOND), 0);
+
+    // No jump at the moment of the seek. (Only the first samples are compared:
+    // a few milliseconds on, the new, higher note's own attack is steeper than
+    // the old note's steady state, which is not a click.)
+    let mut at_the_seek = vec![*steady.last().unwrap()];
+    at_the_seek.extend(&after[..16]);
+    let (reference, step) = (max_step(&steady), max_step(&at_the_seek));
+    assert!(step <= reference * 1.05, "click: step {step} exceeds the steady note's {reference}");
+    // Once the old note has died away, what sounds is the A5: 880 Hz, about 176 crossings in a tenth of a second.
+    let crossings = zero_crossings(&after[HALF_SECOND - 4_800..]);
+    assert!((172..=180).contains(&crossings), "expected about 176 zero crossings, got {crossings}");
+}
+
+#[test]
+fn a_seek_outside_the_loop_lands_inside_it() {
+    let mut project = three_notes();
+    project.set_loop(3_840, 7_680); // bar 2 only: frames 96_000 to 192_000
+    let (mut handle, mut processor) = engine_with(&project);
+
+    handle.seek(10);
+    render(&mut processor, 512);
+    assert_eq!(handle.playhead_frame(), 96_000);
+
+    handle.seek(500_000);
+    render(&mut processor, 512);
+    assert_eq!(handle.playhead_frame(), 191_999);
+}
+
+#[test]
+fn playing_from_a_point_inside_a_held_note_sounds_that_note() {
+    let (mut handle, mut processor) = engine_with(&sustained_a4());
+
+    // Park one bar in, in the middle of the held note, then play.
+    handle.seek(96_000);
+    render(&mut processor, 512);
+    handle.play();
+    let played = channel(&render(&mut processor, HALF_SECOND), 0);
+
+    assert!(peak(&played[..2_400]) > 0.0, "the held note was not heard within 50 ms of pressing play");
+    let crossings = zero_crossings(&played[HALF_SECOND - 4_800..]);
+    assert!((86..=90).contains(&crossings), "expected about 88 zero crossings, got {crossings}");
+}
+
+#[test]
+fn a_cue_left_outside_a_new_loop_gives_way_to_the_loop_start() {
+    let (mut handle, mut processor) = engine_with(&three_notes());
+    handle.seek(150_000); // in bar 2
+    render(&mut processor, 512);
+
+    // The loop becomes bar 1 only: the cue no longer lies in it.
+    let mut shorter = three_notes();
+    shorter.set_loop(0, 3_840);
+    load_edit(&mut handle, &shorter);
+    handle.play();
+    render_blocks(&mut processor, 10_000, 512);
+    handle.stop();
+    render(&mut processor, SETTLE_FRAMES);
+
+    assert_eq!(handle.playhead_frame(), 0);
+}

@@ -379,6 +379,8 @@ describe("variations", () => {
 
     fireEvent.keyDown(window, { key: "a" });
     await waitFor(() => expect(hearing()).toMatch(/original/));
+    // Let the app re-register its key handler with the new state before the next key.
+    await act(async () => {});
     fireEvent.keyDown(window, { key: "1" });
     await waitFor(() => expect(hearing()).toMatch(/proposal/));
     expect(bridge.selectCalls).toEqual([0]);

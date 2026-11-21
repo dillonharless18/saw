@@ -3,29 +3,10 @@
 //! Every test drives `Project::apply` and observes the result through
 //! `timeline_notes()`, the same view the engine and the UI read.
 
-use saw_core::{Clip, Command, CommandError, Note, NoteRef, Project, TimeSignature, TrackId};
+mod common;
 
-const C4: u8 = 60;
-const E4: u8 = 64;
-const BAR: u64 = 3_840;
-
-/// 4/4 project with one track holding a 2-bar clip placed at bar 3 (tick 7_680),
-/// so clip-relative and absolute ticks differ.
-fn project_with(notes: Vec<Note>) -> (Project, TrackId) {
-    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
-    let clip = p.add_clip(Clip::midi(2 * BAR, notes));
-    let track = p.add_track("Synth");
-    p.place_clip(track, clip, 2 * BAR);
-    (p, track)
-}
-
-/// (pitch, absolute start, duration, velocity) of every note on the timeline.
-fn summary(p: &Project) -> Vec<(u8, u64, u64, u8)> {
-    p.timeline_notes()
-        .iter()
-        .map(|n| (n.pitch, n.start_tick, n.duration_ticks, n.velocity))
-        .collect()
-}
+use common::{project_with, refs, summary, BAR, C4, E4};
+use saw_core::{Command, CommandError, Note, NoteRef};
 
 #[test]
 fn adding_a_note_puts_it_in_the_clip_under_that_tick() {
@@ -66,11 +47,6 @@ fn adding_a_note_where_no_clip_is_placed_is_rejected() {
         );
     }
     assert!(summary(&p).is_empty());
-}
-
-/// References of the timeline notes, in timeline order.
-fn refs(p: &Project) -> Vec<NoteRef> {
-    p.timeline_notes().iter().map(|n| n.id).collect()
 }
 
 #[test]

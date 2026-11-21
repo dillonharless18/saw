@@ -1,0 +1,33 @@
+//! Fixtures shared by the core's integration tests.
+
+// Each test binary uses its own subset.
+#![allow(dead_code)]
+
+use saw_core::{Clip, Note, NoteRef, Project, TimeSignature, TrackId};
+
+pub const C4: u8 = 60;
+pub const E4: u8 = 64;
+pub const BAR: u64 = 3_840;
+
+/// 4/4 project with one track holding a 2-bar clip placed at bar 3 (tick 7_680),
+/// so clip-relative and absolute ticks differ.
+pub fn project_with(notes: Vec<Note>) -> (Project, TrackId) {
+    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    let clip = p.add_clip(Clip::midi(2 * BAR, notes));
+    let track = p.add_track("Synth");
+    p.place_clip(track, clip, 2 * BAR);
+    (p, track)
+}
+
+/// (pitch, absolute start, duration, velocity) of every note on the timeline.
+pub fn summary(p: &Project) -> Vec<(u8, u64, u64, u8)> {
+    p.timeline_notes()
+        .iter()
+        .map(|n| (n.pitch, n.start_tick, n.duration_ticks, n.velocity))
+        .collect()
+}
+
+/// References of the timeline notes, in timeline order.
+pub fn refs(p: &Project) -> Vec<NoteRef> {
+    p.timeline_notes().iter().map(|n| n.id).collect()
+}

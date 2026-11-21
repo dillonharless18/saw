@@ -4,6 +4,9 @@
 /// Ticks per quarter note.
 pub const PPQ: u64 = 960;
 
+/// How many bars a new project spans.
+pub const DEFAULT_BARS: u64 = 4;
+
 /// A time signature, e.g. 4/4 or 6/8. A beat is one `denominator` note.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TimeSignature {
@@ -177,7 +180,7 @@ impl Project {
             time_signature,
             clips: Vec::new(),
             tracks: Vec::new(),
-            loop_range: (0, time_signature.ticks_per_bar() * 4),
+            loop_range: (0, time_signature.ticks_per_bar() * DEFAULT_BARS),
             next_id: 1,
         }
     }

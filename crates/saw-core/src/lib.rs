@@ -294,6 +294,8 @@ impl Project {
 mod commands;
 mod demo;
 mod history;
+mod notation;
 
 pub use commands::{Command, CommandError};
 pub use history::History;
+pub use notation::RegionError;

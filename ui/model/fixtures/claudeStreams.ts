@@ -1,0 +1,111 @@
+// Server-sent event streams in the Messages API's wire format, replayed
+// through the SDK's `fetch` option so tests never call the API.
+//
+// HAND-WRITTEN from the documented wire format, not recorded from the API.
+// Replace with real recordings once the app has been run against the API.
+
+type Json = Record<string, unknown>;
+
+function sse(events: Json[]): string {
+  return events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join("");
+}
+
+function messageStart(model: string): Json {
+  return {
+    type: "message_start",
+    message: {
+      id: "msg_fixture",
+      type: "message",
+      role: "assistant",
+      model,
+      content: [],
+      stop_reason: null,
+      stop_sequence: null,
+      usage: { input_tokens: 100, output_tokens: 1 },
+    },
+  };
+}
+
+function messageEnd(stopReason: string): Json[] {
+  return [
+    { type: "message_delta", delta: { stop_reason: stopReason, stop_sequence: null }, usage: { output_tokens: 20 } },
+    { type: "message_stop" },
+  ];
+}
+
+function textBlock(index: number, ...pieces: string[]): Json[] {
+  return [
+    { type: "content_block_start", index, content_block: { type: "text", text: "" } },
+    ...pieces.map((text) => ({ type: "content_block_delta", index, delta: { type: "text_delta", text } })),
+    { type: "content_block_stop", index },
+  ];
+}
+
+const thinkingBlock: Json[] = [
+  { type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "", signature: "" } },
+  { type: "content_block_delta", index: 0, delta: { type: "signature_delta", signature: "sig-fixture" } },
+  { type: "content_block_stop", index: 0 },
+];
+
+/** Thinks, then answers in three pieces. */
+export const TEXT_REPLY = sse([
+  messageStart("claude-opus-5-5"),
+  ...thinkingBlock,
+  ...textBlock(1, "Bar 1 holds ", "a C major ", "arpeggio."),
+  ...messageEnd("end_turn"),
+]);
+
+/** Thinks, says a word, then calls `read_region` with its input split across deltas. */
+export const TOOL_CALL = sse([
+  messageStart("claude-opus-5-5"),
+  ...thinkingBlock,
+  ...textBlock(1, "Let me look."),
+  {
+    type: "content_block_start",
+    index: 2,
+    content_block: { type: "tool_use", id: "toolu_fixture", name: "read_region", input: {} },
+  },
+  { type: "content_block_delta", index: 2, delta: { type: "input_json_delta", partial_json: '{"start_bar": 1, "end' } },
+  { type: "content_block_delta", index: 2, delta: { type: "input_json_delta", partial_json: '_bar": 2}' } },
+  { type: "content_block_stop", index: 2 },
+  ...messageEnd("tool_use"),
+]);
+
+/** Declines before writing anything. */
+export const REFUSAL = sse([messageStart("claude-opus-5-5"), ...messageEnd("refusal")]);
+
+/** Starts answering, declines, and a fallback model answers instead. */
+export const FALLBACK_REPLY = sse([
+  messageStart("claude-opus-5-5"),
+  ...textBlock(0, "Abandoned start"),
+  {
+    type: "content_block_start",
+    index: 1,
+    content_block: {
+      type: "fallback",
+      from: { model: "claude-opus-5-5" },
+      to: { model: "claude-opus-5" },
+      trigger: { type: "refusal", category: null },
+    },
+  },
+  { type: "content_block_stop", index: 1 },
+  ...textBlock(2, "The fallback's ", "answer."),
+  ...messageEnd("end_turn"),
+]);
+
+/** Runs out of output partway through an answer. */
+export const CUT_OFF = sse([messageStart("claude-opus-5-5"), ...textBlock(0, "This goes on"), ...messageEnd("max_tokens")]);
+
+/** A tool call whose input is not JSON at all. */
+export const GARBLED_TOOL_INPUT = sse([
+  messageStart("claude-opus-5-5"),
+  ...textBlock(0, "Looking."),
+  {
+    type: "content_block_start",
+    index: 1,
+    content_block: { type: "tool_use", id: "toolu_garbled", name: "read_region", input: {} },
+  },
+  { type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json: '{"start_bar": ]]' } },
+  { type: "content_block_stop", index: 1 },
+  ...messageEnd("tool_use"),
+]);

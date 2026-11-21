@@ -1,0 +1,196 @@
+import { describe, expect, it } from "vitest";
+
+import { createClaudeProvider } from "./claudeProvider";
+import { CUT_OFF, FALLBACK_REPLY, GARBLED_TOOL_INPUT, REFUSAL, TEXT_REPLY, TOOL_CALL } from "./fixtures/claudeStreams";
+import { ModelError, type ModelEvent, type ModelRequest, type ModelTurn, type ToolSpec } from "./provider";
+
+const READ_REGION: ToolSpec = {
+  name: "read_region",
+  description: "Read notes",
+  inputSchema: {
+    type: "object",
+    properties: { start_bar: { type: "integer" }, end_bar: { type: "integer" } },
+    required: ["start_bar", "end_bar"],
+    additionalProperties: false,
+  },
+};
+
+interface Sent {
+  url: string;
+  headers: Headers;
+  body: Record<string, any>;
+}
+
+/** A provider whose HTTP calls are answered from `replies` in turn, and recorded. */
+function replaying(...replies: (string | Response)[]) {
+  const sent: Sent[] = [];
+  const provider = createClaudeProvider({
+    apiKey: "sk-test",
+    fetch: async (url, init) => {
+      sent.push({
+        url: String(url),
+        headers: new Headers(Object.fromEntries(init?.headers as Iterable<[string, string]>)),
+        body: JSON.parse(String(init?.body)),
+      });
+      const reply = replies.shift();
+      if (reply === undefined) throw new Error("no reply left to replay");
+      if (reply instanceof Response) return reply;
+      return new Response(reply, { status: 200, headers: { "content-type": "text/event-stream" } });
+    },
+  });
+  return { provider, sent };
+}
+
+const request = (messages: ModelRequest["messages"]): ModelRequest => ({
+  system: "You read music.",
+  messages,
+  tools: [READ_REGION],
+});
+
+async function run(events: AsyncIterable<ModelEvent>) {
+  const seen: ModelEvent[] = [];
+  for await (const event of events) seen.push(event);
+  const last = seen.at(-1);
+  if (last?.type !== "turn") throw new Error("the stream did not end with a turn");
+  return { events: seen, turn: last.turn, streamed: seen.slice(0, -1) };
+}
+
+const QUESTION = [{ role: "user" as const, text: "what is in bar 1?" }];
+
+describe("what the Claude adapter sends", () => {
+  it("asks the current model with adaptive thinking, streaming, strict tools and refusal fallbacks", async () => {
+    const { provider, sent } = replaying(TEXT_REPLY);
+    await run(provider.streamTurn(request(QUESTION)));
+
+    const { url, headers, body } = sent[0];
+    expect(url).toContain("/v1/messages");
+    // The SDK chooses the header the key travels in.
+    expect([headers.get("x-api-key"), headers.get("authorization")]).toContainEqual(expect.stringContaining("sk-test"));
+    expect(headers.get("anthropic-beta")).toContain("server-side-fallback-2026-07-01");
+    expect(body).toMatchObject({
+      model: "claude-opus-5-5",
+      stream: true,
+      thinking: { type: "adaptive" },
+      output_config: { effort: "medium" },
+      fallbacks: "default",
+      cache_control: { type: "ephemeral" },
+      system: "You read music.",
+      messages: [{ role: "user", content: "what is in bar 1?" }],
+    });
+    expect(body.max_tokens).toBeGreaterThan(0);
+    // Tool choice is left at the default (auto): forcing a tool is rejected by this model.
+    expect(body).not.toHaveProperty("tool_choice");
+    expect(body.tools).toEqual([
+      {
+        name: "read_region",
+        description: "Read notes",
+        input_schema: READ_REGION.inputSchema,
+        strict: true,
+        eager_input_streaming: true,
+      },
+    ]);
+  });
+
+  it("replays a model turn exactly as it arrived, then the tool results", async () => {
+    const first = replaying(TOOL_CALL);
+    const { turn } = await run(first.provider.streamTurn(request(QUESTION)));
+
+    const { provider, sent } = replaying(TEXT_REPLY);
+    await run(
+      provider.streamTurn(
+        request([
+          ...QUESTION,
+          { role: "assistant", turn },
+          { role: "toolResults", results: [{ callId: "toolu_fixture", content: "1.1.000 C4 1/4 v100", isError: false }] },
+        ]),
+      ),
+    );
+
+    const [, replayed, results] = sent[0].body.messages;
+    expect(replayed).toEqual({
+      role: "assistant",
+      content: [
+        { type: "thinking", thinking: "", signature: "sig-fixture" },
+        { type: "text", text: "Let me look." },
+        { type: "tool_use", id: "toolu_fixture", name: "read_region", input: { start_bar: 1, end_bar: 2 } },
+      ],
+    });
+    expect(results).toEqual({
+      role: "user",
+      content: [{ type: "tool_result", tool_use_id: "toolu_fixture", content: "1.1.000 C4 1/4 v100", is_error: false }],
+    });
+  });
+});
+
+describe("what the Claude adapter reports", () => {
+  it("streams the text, then the finished turn", async () => {
+    const { provider } = replaying(TEXT_REPLY);
+    const { streamed, turn } = await run(provider.streamTurn(request(QUESTION)));
+
+    expect(streamed).toEqual([
+      { type: "text", delta: "Bar 1 holds " },
+      { type: "text", delta: "a C major " },
+      { type: "text", delta: "arpeggio." },
+    ]);
+    expect(turn).toMatchObject({ text: "Bar 1 holds a C major arpeggio.", toolCalls: [], stop: "end" });
+  });
+
+  it("reports a tool call with its input put back together", async () => {
+    const { provider } = replaying(TOOL_CALL);
+    const { turn } = await run(provider.streamTurn(request(QUESTION)));
+
+    expect(turn).toMatchObject<Partial<ModelTurn>>({
+      text: "Let me look.",
+      stop: "tools",
+      toolCalls: [{ id: "toolu_fixture", name: "read_region", input: { start_bar: 1, end_bar: 2 } }],
+    });
+  });
+
+  it("reports a refusal and a cut-off reply as such", async () => {
+    const refused = await run(replaying(REFUSAL).provider.streamTurn(request(QUESTION)));
+    expect(refused.turn).toMatchObject({ stop: "refused", text: "" });
+
+    const cutOff = await run(replaying(CUT_OFF).provider.streamTurn(request(QUESTION)));
+    expect(cutOff.turn).toMatchObject({ stop: "truncated", text: "This goes on" });
+  });
+
+  it("keeps only the fallback model's text when the first model declined partway", async () => {
+    const { provider } = replaying(FALLBACK_REPLY);
+    const { streamed, turn } = await run(provider.streamTurn(request(QUESTION)));
+
+    expect(streamed).toEqual([
+      { type: "text", delta: "Abandoned start" },
+      { type: "restart" },
+      { type: "text", delta: "The fallback's " },
+      { type: "text", delta: "answer." },
+    ]);
+    expect(turn).toMatchObject({ text: "The fallback's answer.", stop: "end" });
+  });
+
+  it("asks again when a tool call's input arrives as broken JSON", async () => {
+    const { provider, sent } = replaying(GARBLED_TOOL_INPUT, TEXT_REPLY);
+    const { streamed, turn } = await run(provider.streamTurn(request(QUESTION)));
+
+    expect(sent).toHaveLength(2);
+    expect(streamed).toContainEqual({ type: "restart" });
+    expect(turn).toMatchObject({ text: "Bar 1 holds a C major arpeggio.", stop: "end" });
+  });
+
+  it("gives up after broken tool input three times running", async () => {
+    const { provider, sent } = replaying(GARBLED_TOOL_INPUT, GARBLED_TOOL_INPUT, GARBLED_TOOL_INPUT, TEXT_REPLY);
+    await expect(run(provider.streamTurn(request(QUESTION)))).rejects.toBeInstanceOf(ModelError);
+    expect(sent).toHaveLength(3);
+  });
+
+  it("turns a rejected API key into an error the UI can explain", async () => {
+    const unauthorised = new Response(
+      JSON.stringify({ type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } }),
+      { status: 401, headers: { "content-type": "application/json" } },
+    );
+    const { provider } = replaying(unauthorised);
+
+    const failure = await run(provider.streamTurn(request(QUESTION))).catch((e) => e);
+    expect(failure).toBeInstanceOf(ModelError);
+    expect(failure.kind).toBe("auth");
+  });
+});

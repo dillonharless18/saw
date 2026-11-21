@@ -5,6 +5,7 @@ use std::time::Duration;
 use saw_core::{ClipId, Command, CommandError, History, NoteId, NoteRef, Project, TrackId};
 use saw_engine::output::start_default_output;
 use saw_engine::{EngineHandle, Sequence};
+use security_framework::passwords::{get_generic_password, set_generic_password};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
@@ -229,6 +230,51 @@ fn redo(state: tauri::State<'_, AppState>) -> Result<EditResult, String> {
     change(&state, |history, project| Ok(history.redo(project)?.unwrap_or_default()))
 }
 
+/// The notes that start in bars `start_bar..=end_bar` as text: what the
+/// model's `read_region` tool returns. A bad range comes back as an error the
+/// model can read.
+#[tauri::command]
+fn read_region(state: tauri::State<'_, AppState>, start_bar: u32, end_bar: u32) -> Result<String, String> {
+    lock(&state.project, "project")?
+        .read_region(start_bar, end_bar)
+        .map_err(|e| e.to_string())
+}
+
+/// The project facts and the selected notes as text, sent along with each chat question.
+#[tauri::command]
+fn chat_context(state: tauri::State<'_, AppState>, selection: Vec<NoteRefDto>) -> Result<String, String> {
+    Ok(lock(&state.project, "project")?.describe_selection(&refs(selection)))
+}
+
+/// Where the Anthropic API key lives in the macOS Keychain.
+const KEYCHAIN_SERVICE: &str = "com.saw.app";
+const KEYCHAIN_ACCOUNT: &str = "anthropic-api-key";
+/// `errSecItemNotFound`: the Keychain has no such item.
+const KEYCHAIN_ITEM_NOT_FOUND: i32 = -25300;
+
+/// The stored API key, or `None` if none has been saved yet.
+#[tauri::command]
+fn get_api_key() -> Result<Option<String>, String> {
+    match get_generic_password(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT) {
+        Ok(bytes) => String::from_utf8(bytes)
+            .map(Some)
+            .map_err(|_| "the stored API key is not text".to_string()),
+        Err(e) if e.code() == KEYCHAIN_ITEM_NOT_FOUND => Ok(None),
+        Err(e) => Err(format!("could not read the API key from the Keychain: {e}")),
+    }
+}
+
+/// Save the API key in the Keychain, replacing any earlier one.
+#[tauri::command]
+fn set_api_key(key: String) -> Result<(), String> {
+    let key = key.trim();
+    if key.is_empty() {
+        return Err("the API key is empty".to_string());
+    }
+    set_generic_password(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT, key.as_bytes())
+        .map_err(|e| format!("could not save the API key to the Keychain: {e}"))
+}
+
 /// Push the playhead (in ticks) to the UI whenever it moves.
 fn spawn_playhead_emitter(
     app: AppHandle,
@@ -279,7 +325,17 @@ pub fn run() {
             spawn_playhead_emitter(app.handle().clone(), engine, project, info.sample_rate);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![toggle_playback, get_project, apply_command, undo, redo])
+        .invoke_handler(tauri::generate_handler![
+            toggle_playback,
+            get_project,
+            apply_command,
+            undo,
+            redo,
+            read_region,
+            chat_context,
+            get_api_key,
+            set_api_key
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

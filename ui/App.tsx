@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
+import { ChatPanel } from "./chat/ChatPanel";
+import { createClaudeProvider } from "./model/claudeProvider";
+import type { ModelProvider } from "./model/provider";
 import { PianoRoll } from "./pianoRoll/PianoRoll";
 import {
   sameNote,
@@ -30,7 +33,16 @@ function isTextEntry(target: EventTarget | null): boolean {
   return false;
 }
 
-export default function App({ bridge }: { bridge: Bridge }) {
+export interface AppProps {
+  bridge: Bridge;
+  /** The model behind the chat panel; Claude unless a test says otherwise. */
+  createProvider?: (apiKey: string) => ModelProvider;
+}
+
+const claudeProvider = (apiKey: string) => createClaudeProvider({ apiKey });
+
+export default function App({ bridge, createProvider = claudeProvider }: AppProps) {
+  const chatInput = useRef<HTMLTextAreaElement | HTMLInputElement>(null);
   const [playing, setPlaying] = useState(false);
   const [project, setProject] = useState<ProjectView | null>(null);
   const [playheadTick, setPlayheadTick] = useState(0);
@@ -66,6 +78,15 @@ export default function App({ bridge }: { bridge: Bridge }) {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      // ⌘K reaches the chat box from anywhere; / only when not typing.
+      const toChat =
+        (event.metaKey && event.key.toLowerCase() === "k") ||
+        (event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey && !isTextEntry(event.target));
+      if (toChat) {
+        event.preventDefault();
+        chatInput.current?.focus();
+        return;
+      }
       if (isTextEntry(event.target)) return;
       // The Mac delete key reports itself as Backspace.
       if (event.key === "Delete" || event.key === "Backspace") {
@@ -132,16 +153,21 @@ export default function App({ bridge }: { bridge: Bridge }) {
           </p>
         )}
       </header>
-      {project && (
-        <PianoRoll
-          project={project}
-          playheadTick={playheadTick}
-          selection={selection}
-          grid={grid}
-          onEdit={edit}
-          onSelect={setSelection}
-        />
-      )}
+      <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
+        <div style={{ display: "flex", flex: 1, minWidth: 0 }}>
+          {project && (
+            <PianoRoll
+              project={project}
+              playheadTick={playheadTick}
+              selection={selection}
+              grid={grid}
+              onEdit={edit}
+              onSelect={setSelection}
+            />
+          )}
+        </div>
+        <ChatPanel bridge={bridge} selection={selection} createProvider={createProvider} inputRef={chatInput} />
+      </div>
     </main>
   );
 }

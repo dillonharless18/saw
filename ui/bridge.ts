@@ -51,6 +51,16 @@ export interface Bridge {
   undo(): Promise<EditResult>;
   /** Redo the edit undone last. A no-op with nothing to redo. */
   redo(): Promise<EditResult>;
+  /**
+   * The notes that start in bars `startBar` to `endBar` (counted from 1), as
+   * the text a model reads. Rejects with a readable message on a bad range.
+   */
+  readRegion(startBar: number, endBar: number): Promise<string>;
+  /** The project facts and the selected notes as text, sent with each chat question. */
+  chatContext(selection: NoteRef[]): Promise<string>;
+  /** The API key stored in the macOS Keychain, or null if none is saved. */
+  getApiKey(): Promise<string | null>;
+  setApiKey(key: string): Promise<void>;
   /** Subscribe to playhead positions in ticks; returns an unsubscribe function. */
   onPlayhead(callback: (tick: number) => void): () => void;
 }
@@ -62,6 +72,10 @@ export const tauriBridge: Bridge = {
   applyCommand: (command) => invoke<EditResult>("apply_command", { command }),
   undo: () => invoke<EditResult>("undo"),
   redo: () => invoke<EditResult>("redo"),
+  readRegion: (startBar, endBar) => invoke<string>("read_region", { startBar, endBar }),
+  chatContext: (selection) => invoke<string>("chat_context", { selection }),
+  getApiKey: () => invoke<string | null>("get_api_key"),
+  setApiKey: (key) => invoke<void>("set_api_key", { key }),
   onPlayhead(callback) {
     const unlisten = listen<number>("playhead", (event) => callback(event.payload));
     return () => {

@@ -1,7 +1,7 @@
-// The one fake in the UI tests: the transport, faked at the IPC boundary.
+// The one fake in the UI tests: the bridge, faked at the IPC boundary.
 // Everything inside the UI runs for real.
 
-import type { EditCommand, EditResult, ProjectView, Transport } from "../transport";
+import type { EditCommand, EditResult, ProjectView, Bridge } from "../bridge";
 
 export const emptyProject: ProjectView = {
   tempoBpm: 120,
@@ -13,11 +13,11 @@ export const emptyProject: ProjectView = {
 };
 
 /**
- * A transport that records calls instead of calling Rust. `respond` plays the
+ * A bridge that records calls instead of calling Rust. `respond` plays the
  * core's part for edits and `respondHistory` for undo/redo; by default the
  * project comes back unchanged.
  */
-export function createFakeTransport(project: ProjectView = emptyProject) {
+export function createFakeBridge(project: ProjectView = emptyProject) {
   let playing = false;
   const fake = {
     toggleCalls: 0,
@@ -50,6 +50,6 @@ export function createFakeTransport(project: ProjectView = emptyProject) {
     onPlayhead() {
       return () => {};
     },
-  } satisfies Transport & Record<string, unknown>;
+  } satisfies Bridge & Record<string, unknown>;
   return fake;
 }

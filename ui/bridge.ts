@@ -41,7 +41,7 @@ export interface EditResult {
 }
 
 /** The UI's view of the engine. Audio itself never passes through here. */
-export interface Transport {
+export interface Bridge {
   /** Toggle playback; resolves to whether the engine is now playing. */
   toggle(): Promise<boolean>;
   getProject(): Promise<ProjectView>;
@@ -55,8 +55,8 @@ export interface Transport {
   onPlayhead(callback: (tick: number) => void): () => void;
 }
 
-/** The real transport: talks to the Rust engine over Tauri IPC. */
-export const tauriTransport: Transport = {
+/** The real bridge: it talks to the Rust engine over Tauri IPC. */
+export const tauriBridge: Bridge = {
   toggle: () => invoke<boolean>("toggle_playback"),
   getProject: () => invoke<ProjectView>("get_project"),
   applyCommand: (command) => invoke<EditResult>("apply_command", { command }),

@@ -3,10 +3,10 @@ import ReactDOM from "react-dom/client";
 
 import "./theme.css";
 import App from "./App";
-import { tauriTransport } from "./transport";
+import { tauriBridge } from "./bridge";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    <App transport={tauriTransport} />
+    <App bridge={tauriBridge} />
   </React.StrictMode>,
 );

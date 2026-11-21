@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { sameNote, type EditCommand, type NoteRef, type NoteView, type ProjectView } from "../transport";
+import { sameNote, type EditCommand, type NoteRef, type NoteView, type ProjectView } from "../bridge";
 import { moveDelta, resizeDelta, snapDown, type MoveDelta } from "./editing";
 import {
   hitTest,

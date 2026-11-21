@@ -7,8 +7,8 @@ import {
   type EditResult,
   type NoteRef,
   type ProjectView,
-  type Transport,
-} from "./transport";
+  type Bridge,
+} from "./bridge";
 
 /** Grid steps in ticks (PPQ 960). */
 const GRID_OPTIONS = [
@@ -30,7 +30,7 @@ function isTextEntry(target: EventTarget | null): boolean {
   return false;
 }
 
-export default function App({ transport }: { transport: Transport }) {
+export default function App({ bridge }: { bridge: Bridge }) {
   const [playing, setPlaying] = useState(false);
   const [project, setProject] = useState<ProjectView | null>(null);
   const [playheadTick, setPlayheadTick] = useState(0);
@@ -40,13 +40,13 @@ export default function App({ transport }: { transport: Transport }) {
   const [grid, setGrid] = useState(DEFAULT_GRID);
 
   useEffect(() => {
-    transport.getProject().then(setProject);
-    return transport.onPlayhead(setPlayheadTick);
-  }, [transport]);
+    bridge.getProject().then(setProject);
+    return bridge.onPlayhead(setPlayheadTick);
+  }, [bridge]);
 
   const toggle = useCallback(() => {
-    transport.toggle().then(setPlaying);
-  }, [transport]);
+    bridge.toggle().then(setPlaying);
+  }, [bridge]);
 
   /** Redraw from the project the core returns after an edit, an undo or a redo. */
   const show = useCallback((result: Promise<EditResult>) => {
@@ -62,7 +62,7 @@ export default function App({ transport }: { transport: Transport }) {
   }, []);
 
   /** Send an edit to the core. */
-  const edit = useCallback((command: EditCommand) => show(transport.applyCommand(command)), [transport, show]);
+  const edit = useCallback((command: EditCommand) => show(bridge.applyCommand(command)), [bridge, show]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -76,7 +76,7 @@ export default function App({ transport }: { transport: Transport }) {
       }
       if (event.metaKey && event.key.toLowerCase() === "z") {
         event.preventDefault();
-        show(event.shiftKey ? transport.redo() : transport.undo());
+        show(event.shiftKey ? bridge.redo() : bridge.undo());
         return;
       }
       if (event.key === "Escape") {
@@ -91,7 +91,7 @@ export default function App({ transport }: { transport: Transport }) {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [transport, toggle, edit, show, selection]);
+  }, [bridge, toggle, edit, show, selection]);
 
   return (
     <main style={{ display: "flex", flexDirection: "column", height: "100%" }}>

@@ -108,7 +108,7 @@ impl From<NoteRef> for NoteRefDto {
     }
 }
 
-/// An edit from the UI, mirroring `saw_core::Command` (see `EditCommand` in `ui/transport.ts`).
+/// An edit from the UI, mirroring `saw_core::Command` (see `EditCommand` in `ui/bridge.ts`).
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 enum CommandDto {
@@ -183,7 +183,7 @@ fn lock<'a, T>(mutex: &'a Mutex<T>, name: &str) -> Result<MutexGuard<'a, T>, Str
     mutex.lock().map_err(|_| format!("{name} lock poisoned"))
 }
 
-/// Toggle the transport; returns whether the engine is now playing.
+/// Toggle playback; returns whether the engine is now playing.
 #[tauri::command]
 fn toggle_playback(state: tauri::State<'_, AppState>) -> Result<bool, String> {
     Ok(lock(&state.engine, "engine")?.toggle())

@@ -1,6 +1,6 @@
 // Seam 2: the UI's keyboard-to-transport behaviour.
 //
-// The transport is faked at the IPC boundary — the only fake in these tests.
+// The bridge is faked at the IPC boundary — the only fake in these tests.
 // Everything inside the UI runs for real.
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -8,25 +8,25 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
 import App from "./App";
-import { createFakeTransport } from "./testing/fakeTransport";
+import { createFakeBridge } from "./testing/fakeBridge";
 
 afterEach(cleanup);
 
 describe("transport keyboard control", () => {
   it("starts playback when Space is pressed", async () => {
-    const transport = createFakeTransport();
+    const bridge = createFakeBridge();
     const user = userEvent.setup();
-    render(<App transport={transport} />);
+    render(<App bridge={bridge} />);
 
     await user.keyboard(" ");
 
-    expect(transport.toggleCalls).toBe(1);
+    expect(bridge.toggleCalls).toBe(1);
     expect(await screen.findByText("Playing")).toBeTruthy();
   });
 
   it("toggles once when Space is held down and auto-repeats", async () => {
-    const transport = createFakeTransport();
-    render(<App transport={transport} />);
+    const bridge = createFakeBridge();
+    render(<App bridge={bridge} />);
 
     // The OS sends one keydown, then repeated keydowns flagged `repeat`.
     fireEvent.keyDown(window, { code: "Space", key: " " });
@@ -35,14 +35,14 @@ describe("transport keyboard control", () => {
     }
     fireEvent.keyUp(window, { code: "Space", key: " " });
 
-    expect(transport.toggleCalls).toBe(1);
+    expect(bridge.toggleCalls).toBe(1);
     expect(await screen.findByText("Playing")).toBeTruthy();
   });
 
   it("toggles once per Space press even while the play button has focus", async () => {
-    const transport = createFakeTransport();
+    const bridge = createFakeBridge();
     const user = userEvent.setup();
-    render(<App transport={transport} />);
+    render(<App bridge={bridge} />);
 
     await user.click(screen.getByRole("button", { name: "Play" }));
     expect(await screen.findByRole("button", { name: "Stop" })).toBeTruthy();
@@ -51,23 +51,23 @@ describe("transport keyboard control", () => {
     // button on Space, which must not cause a second toggle.
     await user.keyboard(" ");
 
-    expect(transport.toggleCalls).toBe(2);
+    expect(bridge.toggleCalls).toBe(2);
     expect(await screen.findByText("Stopped")).toBeTruthy();
   });
 
   it("lets Space type normally in a text field instead of toggling", async () => {
-    const transport = createFakeTransport();
+    const bridge = createFakeBridge();
     const user = userEvent.setup();
     render(
       <>
-        <App transport={transport} />
+        <App bridge={bridge} />
         <input aria-label="chat" />
       </>,
     );
 
     await user.type(screen.getByLabelText("chat"), "a b");
 
-    expect(transport.toggleCalls).toBe(0);
+    expect(bridge.toggleCalls).toBe(0);
     expect((screen.getByLabelText("chat") as HTMLInputElement).value).toBe("a b");
   });
 });

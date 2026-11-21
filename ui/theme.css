@@ -285,3 +285,22 @@ button:disabled {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* Small number fields in the header (bars, later tempo). */
+.number-field {
+  font: inherit;
+  width: 4ch;
+  box-sizing: content-box;
+  text-align: right;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.number-field:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

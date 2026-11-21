@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { BarsField } from "./BarsField";
 import { ChatPanel, type AcceptedProposal } from "./chat/ChatPanel";
 import { createClaudeProvider } from "./model/claudeProvider";
 import type { ModelProvider } from "./model/provider";
@@ -57,6 +58,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   // (chat scoping) can read it.
   const [selection, setSelection] = useState<NoteRef[]>([]);
   const [grid, setGrid] = useState(DEFAULT_GRID);
+  // Counts the core's answers to edits, accepted or refused, so fields showing
+  // a value the core owns know to show the real one again.
+  const [answers, setAnswers] = useState(0);
   // What a move or resize being dragged would do, so the readout can show it before release.
   const [dragEffect, setDragEffect] = useState<DragEffect | null>(null);
   // The proposals that were accepted, so their chat cards can say so.
@@ -85,6 +89,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   /** Redraw from the project the core returns after an edit, an undo or a redo. */
   const show = useCallback((result: Promise<EditResult>) => {
     result
+      .finally(() => setAnswers((count) => count + 1))
       .then(({ project, notes }) => {
         setProject(project);
         // Select what the change created, brought back or changed; otherwise keep whatever survived it.
@@ -278,6 +283,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
             ))}
           </select>
         </label>
+        {project && (
+          <BarsField
+            bars={project.lengthBars}
+            revision={answers}
+            onChange={(bars) => edit({ type: "setLength", bars })}
+          />
+        )}
         {project && (
           <p className="muted" style={{ margin: 0 }}>
             {project.tempoBpm} bpm

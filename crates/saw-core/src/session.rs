@@ -116,6 +116,8 @@ pub enum WriteError {
     OutsideBars { positions: Vec<String>, bars: String },
     /// The project would refuse the note at `position`.
     Refused { position: String, reason: CommandError },
+    /// The bars reach beyond the end of the project.
+    BeyondProject { bars: String, length_bars: u32 },
     /// No notes were given and none start in those bars: there is nothing to propose.
     NothingToChange { bars: String },
     /// The proposal already holds as many variations as it can.
@@ -142,6 +144,12 @@ impl fmt::Display for WriteError {
                 f,
                 "nothing was written: the note at {position} cannot be placed ({reason}). \
                  Notes can only go where the track has a clip."
+            ),
+            WriteError::BeyondProject { bars, length_bars } => write!(
+                f,
+                "nothing was written: {bars} reaches beyond the end of the project, which is {length_bars} bar{} long. \
+                 Write within it; only the user can make the project longer.",
+                if *length_bars == 1 { "" } else { "s" }
             ),
             WriteError::TooManyVariations { max } => write!(
                 f,
@@ -339,6 +347,12 @@ impl Session {
                 known: tracks.iter().map(|t| t.name.clone()).collect(),
             })?;
         let (start_tick, end_tick) = self.project.bar_range(start_bar, end_bar).map_err(WriteError::Region)?;
+        if end_bar > self.project.length_bars() {
+            return Err(WriteError::BeyondProject {
+                bars: bars(start_bar, end_bar),
+                length_bars: self.project.length_bars(),
+            });
+        }
         let added = self.project.parse_notes(text).map_err(WriteError::Notes)?;
 
         let in_bars = |tick: u64| (start_tick..end_tick).contains(&tick);

@@ -114,7 +114,8 @@ impl Project {
     }
 
     /// The notes `selection` names, as text, under the project facts.
-    /// References to notes that no longer exist are left out.
+    /// References to notes that no longer exist, or that lie hidden beyond
+    /// the project's end, are left out.
     pub fn describe_selection(&self, selection: &[NoteRef]) -> String {
         let notes: Vec<TimelineNote> = self
             .timeline_notes()
@@ -153,14 +154,22 @@ impl Project {
         let ts = self.time_signature;
         let notes = self.timeline_notes();
         let extent = match (notes.first(), notes.iter().map(|n| n.start_tick + n.duration_ticks).max()) {
-            (Some(first), Some(end)) => format!(
-                "Notes sound in {}.",
-                bars(self.position_at(first.start_tick).bar, self.position_at(end.saturating_sub(1)).bar)
-            ),
+            (Some(first), Some(end)) => {
+                // A note ringing past the end of the project stops sounding there.
+                let last_tick = end.min(self.length_ticks()).saturating_sub(1);
+                format!(
+                    "Notes sound in {}.",
+                    bars(self.position_at(first.start_tick).bar, self.position_at(last_tick).bar)
+                )
+            }
             _ => "The project has no notes.".to_string(),
         };
+        let length = match self.length_bars {
+            1 => "1 bar".to_string(),
+            bars => format!("{bars} bars"),
+        };
         format!(
-            "{LEGEND}\nTempo {} bpm, time signature {}/{}. Loop: {} up to {}. {extent}\n",
+            "{LEGEND}\nTempo {} bpm, time signature {}/{}. Loop: {} up to {}. {extent} The project is {length} long.\n",
             self.tempo_bpm,
             ts.numerator,
             ts.denominator,

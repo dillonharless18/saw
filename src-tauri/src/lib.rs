@@ -29,6 +29,9 @@ struct ProjectView {
     tempo_bpm: f64,
     ticks_per_beat: u64,
     ticks_per_bar: u64,
+    /// The project's length, in bars and as the tick it ends at.
+    length_bars: u32,
+    length_ticks: u64,
     loop_range: TickRange,
     /// The track the piano roll edits (the first one), if any.
     track_id: Option<u32>,
@@ -159,6 +162,8 @@ impl ProjectView {
             tempo_bpm: project.tempo_bpm(),
             ticks_per_beat: ts.ticks_per_beat(),
             ticks_per_bar: ts.ticks_per_bar(),
+            length_bars: project.length_bars(),
+            length_ticks: project.length_ticks(),
             loop_range: TickRange {
                 start_tick,
                 end_tick,
@@ -230,6 +235,9 @@ enum CommandDto {
     DeleteNotes {
         notes: Vec<NoteRefDto>,
     },
+    SetLength {
+        bars: u32,
+    },
 }
 
 fn refs(notes: Vec<NoteRefDto>) -> Vec<NoteRef> {
@@ -266,6 +274,7 @@ impl From<CommandDto> for Command {
                 delta_ticks,
             },
             CommandDto::DeleteNotes { notes } => Command::DeleteNotes { notes: refs(notes) },
+            CommandDto::SetLength { bars } => Command::SetLength { bars },
         }
     }
 }

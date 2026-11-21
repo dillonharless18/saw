@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use crate::{ClipContent, ClipPlacement, Note, NoteRef, Project, TrackId};
+use crate::{ClipContent, ClipId, ClipPlacement, MAX_BARS, Note, NoteRef, Project, TrackId};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
@@ -29,6 +29,19 @@ pub enum Command {
     DeleteNotes {
         notes: Vec<NoteRef>,
     },
+    /// Make the project `bars` long. Notes beyond a nearer end are hidden,
+    /// not deleted, and the loop is kept inside the project. Each track's
+    /// last clip grows to reach a further end, so there is room to write.
+    SetLength {
+        bars: u32,
+    },
+    /// Put the length, the loop and the lengths of the clips that were
+    /// grown back exactly: the inverse of `SetLength`.
+    RestoreExtent {
+        bars: u32,
+        loop_range: (u64, u64),
+        clip_lengths: Vec<(ClipId, u64)>,
+    },
     /// Put deleted notes back under their original references: the inverse
     /// of `DeleteNotes`, which is how undo keeps a note's identity.
     RestoreNotes {
@@ -49,6 +62,8 @@ pub enum CommandError {
     OutOfRange(Option<NoteRef>),
     /// The note would be shorter than one tick. `None` is a note being added.
     TooShort(Option<NoteRef>),
+    /// A project can't be that many bars long.
+    BadLength { bars: u32 },
 }
 
 impl fmt::Display for CommandError {
@@ -65,11 +80,14 @@ impl fmt::Display for CommandError {
             }
             CommandError::OutOfRange(r) => write!(
                 f,
-                "{} would start outside its clip or leave MIDI's 0–127 pitch/velocity range",
+                "{} would start outside its clip or the project, or leave MIDI's 0–127 pitch/velocity range",
                 describe(r)
             ),
             CommandError::TooShort(r) => {
                 write!(f, "{} would be shorter than one tick", describe(r))
+            }
+            CommandError::BadLength { bars } => {
+                write!(f, "a project must be 1 to {MAX_BARS} bars long (got {bars})")
             }
         }
     }
@@ -121,6 +139,9 @@ impl Project {
                     track,
                     tick: start_tick,
                 })?;
+                if start_tick >= self.length_ticks() {
+                    return Err(CommandError::OutOfRange(None));
+                }
                 let clip = self.clip_mut(placement.clip).expect("placement found its clip");
                 let note = Note::new(pitch, start_tick - placement.start_tick, duration_ticks, velocity);
                 let id = clip.insert_note(check(note, clip.length_ticks, None)?);
@@ -168,6 +189,19 @@ impl Project {
                 })?;
                 Ok((resized, inverse))
             }
+            Command::SetLength { bars } => {
+                if !(1..=MAX_BARS).contains(&bars) {
+                    return Err(CommandError::BadLength { bars });
+                }
+                let loop_range = self.loop_for_length(bars);
+                let grow = self.clips_to_grow(bars);
+                Ok((Vec::new(), self.set_extent(bars, loop_range, grow)))
+            }
+            Command::RestoreExtent {
+                bars,
+                loop_range,
+                clip_lengths,
+            } => Ok((Vec::new(), self.set_extent(bars, loop_range, clip_lengths))),
             Command::DeleteNotes { notes } => {
                 let mut deleted: Vec<(NoteRef, Note)> = Vec::with_capacity(notes.len());
                 for r in notes {
@@ -199,6 +233,76 @@ impl Project {
         }
     }
 
+    /// Where on the timeline `clip` first starts (0 if it is not placed).
+    fn clip_offset(&self, clip: ClipId) -> u64 {
+        self.placements_of(clip).map(|p| p.start_tick).min().unwrap_or(0)
+    }
+
+    fn placements_of(&self, clip: ClipId) -> impl Iterator<Item = &ClipPlacement> {
+        self.tracks.iter().flat_map(|t| &t.placements).filter(move |p| p.clip == clip)
+    }
+
+    /// The clips that would have to grow for a project `bars` long to be
+    /// writable up to its end, with the length each would need: on each
+    /// track, the clip placed last in time, if it is placed only once
+    /// (growing a clip that plays in several places would make them overlap).
+    fn clips_to_grow(&self, bars: u32) -> Vec<(ClipId, u64)> {
+        let end = bars as u64 * self.time_signature.ticks_per_bar();
+        self.tracks
+            .iter()
+            .filter_map(|t| t.placements.iter().max_by_key(|p| p.start_tick))
+            .filter(|last| self.placements_of(last.clip).count() == 1)
+            .filter_map(|last| {
+                let needed = end.saturating_sub(last.start_tick);
+                let clip = self.clip(last.clip)?;
+                (clip.length_ticks < needed).then_some((last.clip, needed))
+            })
+            .collect()
+    }
+
+    /// Set the length, the loop and the listed clips' lengths. Returns the
+    /// command that puts all three back exactly.
+    fn set_extent(&mut self, bars: u32, loop_range: (u64, u64), clip_lengths: Vec<(ClipId, u64)>) -> Command {
+        let previous_lengths = clip_lengths
+            .iter()
+            .filter_map(|(id, _)| Some((*id, self.clip(*id)?.length_ticks)))
+            .collect();
+        let inverse = Command::RestoreExtent {
+            bars: self.length_bars,
+            loop_range: self.loop_range,
+            clip_lengths: previous_lengths,
+        };
+        self.length_bars = bars;
+        self.loop_range = loop_range;
+        for (id, length_ticks) in clip_lengths {
+            if let Some(clip) = self.clip_mut(id) {
+                clip.length_ticks = length_ticks;
+            }
+        }
+        inverse
+    }
+
+    /// The loop a project `bars` long should have, given the one it has now.
+    fn loop_for_length(&self, bars: u32) -> (u64, u64) {
+        let end = bars as u64 * self.time_signature.ticks_per_bar();
+        let (start, loop_end) = self.loop_range;
+        let whole_project = self.loop_range == (0, self.length_ticks());
+        if whole_project || start >= end {
+            (0, end)
+        } else {
+            (start, loop_end.min(end))
+        }
+    }
+
+    /// Whether applying `command` would leave the project exactly as it is.
+    /// The undo history uses this so that a step that does nothing is not a step.
+    pub(crate) fn changes_nothing(&self, command: &Command) -> bool {
+        match command {
+            Command::SetLength { bars } => *bars == self.length_bars && self.clips_to_grow(*bars).is_empty(),
+            _ => false,
+        }
+    }
+
     /// The clip placement on `track` that covers absolute `tick`, if any.
     fn placement_at(&self, track: TrackId, tick: u64) -> Option<ClipPlacement> {
         let track = self.tracks.iter().find(|t| t.id == track)?;
@@ -224,7 +328,14 @@ impl Project {
         for r in &refs {
             let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
             let clip_length = self.clip(r.clip).expect("the note's clip exists").length_ticks;
-            edited.push((*r, check(edit(*r, note)?, clip_length, Some(*r))?));
+            let edited_note = check(edit(*r, note)?, clip_length, Some(*r))?;
+            // An edit may not carry a note out of the project (one already hidden beyond the end may stay there).
+            let offset = self.clip_offset(r.clip);
+            let end = self.length_ticks();
+            if offset + edited_note.start_tick >= end && offset + note.start_tick < end {
+                return Err(CommandError::OutOfRange(Some(*r)));
+            }
+            edited.push((*r, edited_note));
         }
         for (r, note) in edited {
             *self.note_mut(r).expect("checked above") = note;

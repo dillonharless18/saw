@@ -6,6 +6,9 @@ export interface ProjectView {
   tempoBpm: number;
   ticksPerBeat: number;
   ticksPerBar: number;
+  /** The project's length, in bars and as the tick it ends at. */
+  lengthBars: number;
+  lengthTicks: number;
   loopRange: { startTick: number; endTick: number };
   /** The track the piano roll edits, or null if the project has none. */
   trackId: number | null;
@@ -95,7 +98,8 @@ export type EditCommand =
   | { type: "addNote"; trackId: number; pitch: number; startTick: number; durationTicks: number; velocity: number }
   | { type: "moveNotes"; notes: NoteRef[]; deltaTicks: number; deltaPitch: number }
   | { type: "resizeNotes"; notes: NoteRef[]; deltaTicks: number }
-  | { type: "deleteNotes"; notes: NoteRef[] };
+  | { type: "deleteNotes"; notes: NoteRef[] }
+  | { type: "setLength"; bars: number };
 
 /** The project after an edit, and the notes the edit created or changed. */
 export interface EditResult {

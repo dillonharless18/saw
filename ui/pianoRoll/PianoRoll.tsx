@@ -270,8 +270,9 @@ export function PianoRoll({
   const vp: Viewport | null =
     size.width > KEY_GUTTER && size.height > 0
       ? {
-          startTick: project.loopRange.startTick,
-          endTick: project.loopRange.endTick,
+          // The roll spans the whole project; the loop is shaded inside it.
+          startTick: 0,
+          endTick: project.lengthTicks,
           ...pitchRange,
           width: size.width - KEY_GUTTER,
           height: size.height,

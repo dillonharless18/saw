@@ -84,7 +84,11 @@ fn a_region_opens_with_the_project_facts() {
     p.set_loop(2 * BAR, 4 * BAR);
     let text = p.read_region(3, 3).unwrap();
     assert!(
-        text.contains("Tempo 120 bpm, time signature 4/4. Loop: 3.1.000 up to 5.1.000. Notes sound in bars 3 to 5."),
+        // The G4 rings on past the end of the 4-bar project, where it stops sounding.
+        text.contains(
+            "Tempo 120 bpm, time signature 4/4. Loop: 3.1.000 up to 5.1.000. Notes sound in bars 3 to 4. \
+             The project is 4 bars long."
+        ),
         "{text}"
     );
 

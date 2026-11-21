@@ -7,6 +7,9 @@ pub const PPQ: u64 = 960;
 /// How many bars a new project spans.
 pub const DEFAULT_BARS: u64 = 4;
 
+/// The longest a project can be, in bars.
+pub const MAX_BARS: u32 = 999;
+
 /// A time signature, e.g. 4/4 or 6/8. A beat is one `denominator` note.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TimeSignature {
@@ -168,6 +171,9 @@ pub struct Project {
     time_signature: TimeSignature,
     clips: Vec<(ClipId, Clip)>,
     tracks: Vec<Track>,
+    /// How long the project is. Notes that start at or beyond the end are
+    /// kept in their clips but take no part: not shown, played or listed.
+    length_bars: u32,
     /// Loop (cycle) region as [start, end) ticks.
     loop_range: (u64, u64),
     next_id: u32,
@@ -180,6 +186,7 @@ impl Project {
             time_signature,
             clips: Vec::new(),
             tracks: Vec::new(),
+            length_bars: DEFAULT_BARS as u32,
             loop_range: (0, time_signature.ticks_per_bar() * DEFAULT_BARS),
             next_id: 1,
         }
@@ -197,13 +204,26 @@ impl Project {
         &self.tracks
     }
 
+    /// The project's length in bars.
+    pub fn length_bars(&self) -> u32 {
+        self.length_bars
+    }
+
+    /// The tick at which the project ends.
+    pub fn length_ticks(&self) -> u64 {
+        self.length_bars as u64 * self.time_signature.ticks_per_bar()
+    }
+
     /// The loop region as [start, end) ticks.
     pub fn loop_range(&self) -> (u64, u64) {
         self.loop_range
     }
 
-    /// Set the loop region to [start, end) ticks. Empty or reversed ranges are ignored.
+    /// Set the loop region to [start, end) ticks, its end pulled back to
+    /// the project's end. Ranges that are empty, reversed or wholly beyond
+    /// the project are ignored.
     pub fn set_loop(&mut self, start_tick: u64, end_tick: u64) {
+        let end_tick = end_tick.min(self.length_ticks());
         if end_tick > start_tick {
             self.loop_range = (start_tick, end_tick);
         }
@@ -247,8 +267,10 @@ impl Project {
         }
     }
 
-    /// Every note on the timeline at its absolute position, ordered by start.
+    /// Every note on the timeline at its absolute position, ordered by
+    /// start. Notes that start at or beyond the project's end are left out.
     pub fn timeline_notes(&self) -> Vec<TimelineNote> {
+        let end = self.length_ticks();
         let mut notes = Vec::new();
         for track in &self.tracks {
             for placement in &track.placements {
@@ -269,6 +291,7 @@ impl Project {
                 }));
             }
         }
+        notes.retain(|n| n.start_tick < end);
         notes.sort_by_key(|n| (n.start_tick, n.pitch));
         notes
     }

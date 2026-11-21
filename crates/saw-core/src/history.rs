@@ -29,6 +29,10 @@ impl History {
         if commands.is_empty() {
             return Ok(Vec::new());
         }
+        // A batch in which every command would change nothing is not a step.
+        if commands.iter().all(|c| project.changes_nothing(c)) {
+            return Ok(Vec::new());
+        }
         let (touched, inverse) = run(project, commands)?;
         self.undo.push(inverse);
         self.redo.clear();

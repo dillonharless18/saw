@@ -1,6 +1,6 @@
 //! The hardcoded demo project used until projects can be created and saved.
 
-use crate::{Clip, Note, Position, Project, TimeSignature};
+use crate::{Clip, Command, Note, Project, TimeSignature};
 
 const EIGHTH: u64 = 480;
 
@@ -30,7 +30,8 @@ impl Project {
         let clip = p.add_clip(Clip::midi(2 * bar, notes));
         let track = p.add_track("Synth");
         p.place_clip(track, clip, 0);
-        p.set_loop(0, p.tick_at(Position::new(3, 1, 0)));
+        // Two bars, looping whole (the loop follows the length).
+        p.apply(Command::SetLength { bars: 2 }).expect("two bars is a valid length");
         p
     }
 }

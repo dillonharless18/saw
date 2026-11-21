@@ -3,7 +3,7 @@
 //! Expected values are worked by hand from the musical definitions:
 //! PPQ = 960 ticks per quarter note; a beat is one denominator note.
 
-use saw_core::{Clip, Note, Position, Project, TimeSignature};
+use saw_core::{Clip, Command, Note, Position, Project, TimeSignature};
 
 fn project(bpm: f64, numerator: u8, denominator: u8) -> Project {
     Project::new(bpm, TimeSignature::new(numerator, denominator))
@@ -40,6 +40,8 @@ fn ticks_convert_to_sample_frames_at_the_project_tempo() {
 #[test]
 fn a_clip_placed_twice_plays_its_notes_at_both_timeline_positions() {
     let mut p = project(120.0, 4, 4);
+    // Long enough to hold a clip at bar 5 (a new project is 4 bars).
+    p.apply(Command::SetLength { bars: 8 }).unwrap();
     let a3 = 57;
     let clip = p.add_clip(Clip::midi(3_840, vec![Note::new(a3, 480, 240, 100)]));
     let track = p.add_track("Lead");

@@ -7,6 +7,8 @@ export const emptyProject: ProjectView = {
   tempoBpm: 120,
   ticksPerBeat: 960,
   ticksPerBar: 3_840,
+  lengthBars: 2,
+  lengthTicks: 7_680,
   loopRange: { startTick: 0, endTick: 7_680 },
   trackId: 1,
   notes: [],

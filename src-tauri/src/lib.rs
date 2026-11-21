@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
@@ -71,17 +71,20 @@ impl ProjectView {
     }
 }
 
+/// Lock shared state for an IPC command, turning a poisoned lock into an error for the UI.
+fn lock<'a, T>(mutex: &'a Mutex<T>, name: &str) -> Result<MutexGuard<'a, T>, String> {
+    mutex.lock().map_err(|_| format!("{name} lock poisoned"))
+}
+
 /// Toggle the transport; returns whether the engine is now playing.
 #[tauri::command]
 fn toggle_playback(state: tauri::State<'_, AppState>) -> Result<bool, String> {
-    let mut engine = state.engine.lock().map_err(|_| "engine lock poisoned")?;
-    Ok(engine.toggle())
+    Ok(lock(&state.engine, "engine")?.toggle())
 }
 
 #[tauri::command]
 fn get_project(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
-    let project = state.project.lock().map_err(|_| "project lock poisoned")?;
-    Ok(ProjectView::of(&project))
+    Ok(ProjectView::of(&*lock(&state.project, "project")?))
 }
 
 /// Push the playhead (in ticks) to the UI whenever it moves.

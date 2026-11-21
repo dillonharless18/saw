@@ -1,0 +1,8 @@
+# Dev builds of the app are signed with a stable local identity before they
+# run, so the macOS Keychain stops asking for permission after every rebuild.
+# See scripts/dev-signing/. Harmless when the identity has not been set up.
+[target.aarch64-apple-darwin]
+runner = "scripts/dev-signing/run-signed.sh"
+
+[target.x86_64-apple-darwin]
+runner = "scripts/dev-signing/run-signed.sh"

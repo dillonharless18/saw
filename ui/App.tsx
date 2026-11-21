@@ -8,6 +8,7 @@ import {
   sameNote,
   type EditCommand,
   type EditResult,
+  type Hearing,
   type NoteRef,
   type ProjectView,
   type Bridge,
@@ -108,6 +109,18 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       .catch((error) => console.error("reject failed:", error));
   }, [bridge, proposal]);
 
+  /** Play the original or the open proposal (A/B). Changes nothing else. */
+  const hear = useCallback(
+    (side: Hearing) => {
+      if (!proposal || proposal.hearing === side) return;
+      bridge
+        .hear(side)
+        .then(setProject)
+        .catch((error) => console.error("could not switch what is playing:", error));
+    },
+    [bridge, proposal],
+  );
+
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       // ⌘K reaches the chat box from anywhere; / only when not typing.
@@ -130,6 +143,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       if (proposal && event.key === "Escape") {
         event.preventDefault();
         rejectProposal();
+        return;
+      }
+      // A flips what is playing between the original and the proposal.
+      const plainA = event.key.toLowerCase() === "a" && !event.metaKey && !event.ctrlKey && !event.altKey;
+      if (proposal && plainA) {
+        event.preventDefault();
+        if (!event.repeat) hear(proposal.hearing === "proposal" ? "original" : "proposal");
         return;
       }
       // The Mac delete key reports itself as Backspace.
@@ -156,7 +176,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [bridge, toggle, edit, show, selection, proposal, acceptProposal, rejectProposal]);
+  }, [bridge, toggle, edit, show, selection, proposal, acceptProposal, rejectProposal, hear]);
 
   return (
     <main style={{ display: "flex", flexDirection: "column", height: "100%" }}>
@@ -179,6 +199,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         {selection.length > 0 && (
           <p className="muted" style={{ margin: 0 }}>
             {selection.length} {selection.length === 1 ? "note" : "notes"} selected
+          </p>
+        )}
+        {proposal && (
+          <p role="status" aria-label="Now hearing" className={`hearing is-${proposal.hearing}`}>
+            {playing ? "Hearing" : "Stopped on"} the <strong>{proposal.hearing}</strong>
+            <span className="muted"> · A switches{playing ? "" : " · Space plays"}</span>
           </p>
         )}
         <label className="muted" style={{ marginLeft: "auto" }}>
@@ -220,6 +246,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           onProposed={setProject}
           onAccept={acceptProposal}
           onReject={rejectProposal}
+          onHear={hear}
         />
       </div>
     </main>

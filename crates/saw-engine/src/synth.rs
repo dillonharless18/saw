@@ -23,6 +23,9 @@ enum Stage {
 #[derive(Clone, Copy)]
 struct Voice {
     stage: Stage,
+    /// The note this voice plays, named by its pitch and start frame.
+    pitch: u8,
+    start_frame: u64,
     /// Frame at which the note's gate closes (it then releases).
     end_frame: u64,
     /// Oscillator phase in 0..1 and per-sample increment.
@@ -34,8 +37,14 @@ struct Voice {
 }
 
 impl Voice {
+    fn is_held(&self) -> bool {
+        !matches!(self.stage, Stage::Idle | Stage::Release)
+    }
+
     const IDLE: Voice = Voice {
         stage: Stage::Idle,
+        pitch: 0,
+        start_frame: 0,
         end_frame: 0,
         phase: 0.0,
         phase_step: 0.0,
@@ -67,8 +76,9 @@ impl PolySynth {
         }
     }
 
-    /// Start a note that releases once the frame counter reaches `end_frame`.
-    pub fn note_on(&mut self, pitch: u8, velocity: u8, end_frame: u64) {
+    /// Start the note that begins at `start_frame`; it releases once the
+    /// frame counter reaches `end_frame`.
+    pub fn note_on(&mut self, pitch: u8, velocity: u8, start_frame: u64, end_frame: u64) {
         let slot = self
             .voices
             .iter()
@@ -82,6 +92,8 @@ impl PolySynth {
         let freq = 440.0 * 2f32.powf((pitch as f32 - 69.0) / 12.0);
         self.voices[slot] = Voice {
             stage: Stage::Attack,
+            pitch,
+            start_frame,
             end_frame,
             phase: 0.0,
             phase_step: freq / self.sample_rate,
@@ -89,6 +101,25 @@ impl PolySynth {
             env: 0.0,
             lowpass: 0.0,
         };
+    }
+
+    /// Whether the note with this pitch and start is held (sounding and not yet releasing).
+    pub fn holds(&self, pitch: u8, start_frame: u64) -> bool {
+        self.voices
+            .iter()
+            .any(|v| v.is_held() && v.pitch == pitch && v.start_frame == start_frame)
+    }
+
+    /// Bring the held voices into line with new music: `end_of(pitch, start)`
+    /// is where that note now ends, or `None` if it is no longer there. A
+    /// note that is gone is released; one that stays takes its new end.
+    pub fn retain(&mut self, end_of: impl Fn(u8, u64) -> Option<u64>) {
+        for v in self.voices.iter_mut().filter(|v| v.is_held()) {
+            match end_of(v.pitch, v.start_frame) {
+                Some(end_frame) => v.end_frame = end_frame,
+                None => v.stage = Stage::Release,
+            }
+        }
     }
 
     /// Release every sounding voice (e.g. at a loop wrap).

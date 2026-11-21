@@ -173,6 +173,98 @@ describe("accepting and rejecting from the keyboard", () => {
   });
 });
 
+describe("hearing the original or the proposal", () => {
+  const hearing = () => screen.getByRole("status", { name: "Now hearing" }).textContent;
+
+  it("says the proposal is playing when one arrives", async () => {
+    const { user } = await renderApp();
+    expect(screen.queryByRole("status", { name: "Now hearing" })).toBeNull();
+
+    const card = await askForEdit(user);
+
+    expect(hearing()).toMatch(/proposal/i);
+    expect(within(card).getByRole("button", { name: "Proposal" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(card).getByRole("button", { name: "Original" }).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("flips on the A key from the piano roll, and back again", async () => {
+    const { bridge, user } = await renderApp();
+    const card = await askForEdit(user);
+    (document.activeElement as HTMLElement).blur();
+
+    fireEvent.keyDown(window, { key: "a" });
+    await waitFor(() => expect(hearing()).toMatch(/original/i));
+    expect(within(card).getByRole("button", { name: "Original" }).getAttribute("aria-pressed")).toBe("true");
+
+    fireEvent.keyDown(window, { key: "A" });
+    await waitFor(() => expect(hearing()).toMatch(/proposal/i));
+
+    expect(bridge.hearCalls).toEqual(["original", "proposal"]);
+    // Listening is not deciding, and it edits nothing.
+    expect(bridge.acceptCalls).toEqual([]);
+    expect(bridge.rejectCalls).toBe(0);
+    expect(bridge.commands).toEqual([]);
+    expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
+  });
+
+  it("flips from the card, and only when picking the side not already playing", async () => {
+    const { bridge, user } = await renderApp();
+    const card = await askForEdit(user);
+
+    await user.click(within(card).getByRole("button", { name: "Proposal" })); // already playing
+    expect(bridge.hearCalls).toEqual([]);
+
+    // Each button names its side, so a double click cannot flip back.
+    await user.dblClick(within(card).getByRole("button", { name: "Original" }));
+    await waitFor(() => expect(hearing()).toMatch(/original/i));
+    expect(new Set(bridge.hearCalls)).toEqual(new Set(["original"]));
+  });
+
+  it("types an a in the chat box instead of flipping", async () => {
+    const { bridge, user } = await renderApp();
+    await askForEdit(user);
+
+    await user.keyboard("a bit calmer");
+
+    expect((await chatBox()).value).toBe("a bit calmer");
+    expect(bridge.hearCalls).toEqual([]);
+  });
+
+  it("leaves A alone with a modifier, on a held key, and when no proposal is open", async () => {
+    const { bridge, user } = await renderApp();
+    fireEvent.keyDown(window, { key: "a" });
+    await askForEdit(user);
+    (document.activeElement as HTMLElement).blur();
+
+    fireEvent.keyDown(window, { key: "a", metaKey: true });
+    fireEvent.keyDown(window, { key: "a", repeat: true });
+    await act(async () => {});
+
+    expect(bridge.hearCalls).toEqual([]);
+  });
+
+  it("says when playback is stopped, since a flip is then silent", async () => {
+    const { user } = await renderApp();
+    await askForEdit(user);
+    expect(hearing()).toMatch(/Stopped on the proposal.*Space plays/);
+
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(window, { code: "Space", key: " " });
+
+    await waitFor(() => expect(hearing()).toMatch(/^Hearing the proposal/));
+  });
+
+  it("stops saying what is playing once the proposal is accepted or rejected", async () => {
+    const { user } = await renderApp();
+    const card = await askForEdit(user);
+
+    await user.click(within(card).getByRole("button", { name: "Reject" }));
+
+    await waitFor(() => expect(screen.queryByRole("status", { name: "Now hearing" })).toBeNull());
+    expect(within(card).queryByRole("button", { name: "Original" })).toBeNull();
+  });
+});
+
 describe("keys that must not accept by accident", () => {
   it("leaves Enter to a focused button", async () => {
     const { bridge, user } = await renderApp();

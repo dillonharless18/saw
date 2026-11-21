@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
-use saw_core::{ClipId, Command, CommandError, NoteId, NoteRef, Project, Proposal, Session, TrackId};
+use saw_core::{ClipId, Command, CommandError, Hearing, NoteId, NoteRef, Project, Proposal, Session, TrackId};
 use saw_engine::output::start_default_output;
 use saw_engine::{EngineHandle, Sequence};
 use security_framework::passwords::{get_generic_password, set_generic_password};
@@ -45,6 +45,33 @@ struct ProposalView {
     range: TickRange,
     removed: Vec<NoteRefDto>,
     added: Vec<ProposedNote>,
+    /// Which side is playing: the A/B of auditioning.
+    hearing: HearingDto,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+enum HearingDto {
+    Original,
+    Proposal,
+}
+
+impl From<Hearing> for HearingDto {
+    fn from(hearing: Hearing) -> Self {
+        match hearing {
+            Hearing::Original => HearingDto::Original,
+            Hearing::Proposal => HearingDto::Proposal,
+        }
+    }
+}
+
+impl From<HearingDto> for Hearing {
+    fn from(hearing: HearingDto) -> Self {
+        match hearing {
+            HearingDto::Original => Hearing::Original,
+            HearingDto::Proposal => Hearing::Proposal,
+        }
+    }
 }
 
 /// A note a proposal would add; it has no identity until accepted.
@@ -58,8 +85,9 @@ struct ProposedNote {
 }
 
 impl ProposalView {
-    fn of(proposal: &Proposal) -> Self {
+    fn of(proposal: &Proposal, hearing: Hearing) -> Self {
         Self {
+            hearing: hearing.into(),
             id: proposal.id,
             range: TickRange {
                 start_tick: proposal.start_tick,
@@ -124,7 +152,7 @@ impl ProjectView {
                     velocity: n.velocity,
                 })
                 .collect(),
-            proposal: session.proposal().map(ProposalView::of),
+            proposal: session.proposal().map(|p| ProposalView::of(p, session.hearing())),
         }
     }
 }
@@ -241,10 +269,11 @@ fn get_project(state: tauri::State<'_, AppState>) -> Result<ProjectView, String>
     Ok(ProjectView::of(&*lock(&state.session, "session")?))
 }
 
-/// Hand the engine what the session should sound like. It takes effect from
-/// the next audio block, lock-free.
+/// Hand the engine what the session should sound like: the project, or the
+/// proposal being auditioned over it. It takes effect from the next audio
+/// block, lock-free.
 fn play_session(state: &AppState, session: &Session) -> Result<(), String> {
-    lock(&state.engine, "engine")?.load(Sequence::from_project(session.project(), state.sample_rate));
+    lock(&state.engine, "engine")?.load(Sequence::from_project(&session.audible(), state.sample_rate));
     Ok(())
 }
 
@@ -255,8 +284,11 @@ fn change(
     change: impl FnOnce(&mut Session) -> Result<Vec<NoteRef>, CommandError>,
 ) -> Result<EditResult, String> {
     let mut session = lock(&state.session, "session")?;
-    let touched = change(&mut session).map_err(|e| e.to_string())?;
+    let outcome = change(&mut session);
+    // Even a refused change can alter what should sound: it closes an open
+    // proposal, which may have been the side playing.
     play_session(state, &session)?;
+    let touched = outcome.map_err(|e| e.to_string())?;
     Ok(EditResult {
         project: ProjectView::of(&session),
         notes: touched.into_iter().map(Into::into).collect(),
@@ -291,7 +323,8 @@ struct WriteResult {
 
 /// Propose replacing the notes on `track` that start in bars
 /// `start_bar..=end_bar` with `notes` (text, one note per line). The project
-/// and the sound are not changed. Errors are worded for the model.
+/// is not changed, but the proposal is what plays until the user flips back
+/// to the original. Errors are worded for the model.
 #[tauri::command]
 fn write_notes(
     state: tauri::State<'_, AppState>,
@@ -306,10 +339,11 @@ fn write_notes(
         .map_err(|e| e.to_string())?;
     let summary = format!(
         "Proposed: {} note(s) in place of the {} that start there now. The user sees the proposal over \
-         the piano roll and decides whether to accept it. The music has not changed.",
+         the piano roll, can hear it, and decides whether to accept it. The music has not changed.",
         proposal.added.len(),
         proposal.removed.len()
     );
+    play_session(&state, &session)?;
     Ok(WriteResult {
         summary,
         project: ProjectView::of(&session),
@@ -343,6 +377,18 @@ fn accept_proposal(state: tauri::State<'_, AppState>, id: u32) -> Result<AcceptR
 fn reject_proposal(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
     session.reject();
+    play_session(&state, &session)?;
+    Ok(ProjectView::of(&session))
+}
+
+/// Choose which side of the open proposal plays: the original (A) or the
+/// proposal (B). The project and the undo history are untouched; with no
+/// proposal open nothing changes.
+#[tauri::command]
+fn set_hearing(state: tauri::State<'_, AppState>, hearing: HearingDto) -> Result<ProjectView, String> {
+    let mut session = lock(&state.session, "session")?;
+    session.hear(hearing.into());
+    play_session(&state, &session)?;
     Ok(ProjectView::of(&session))
 }
 
@@ -454,6 +500,7 @@ pub fn run() {
             write_notes,
             accept_proposal,
             reject_proposal,
+            set_hearing,
             get_api_key,
             set_api_key
         ])

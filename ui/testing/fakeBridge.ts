@@ -1,7 +1,7 @@
 // The one fake in the UI tests: the bridge, faked at the IPC boundary.
 // Everything inside the UI runs for real.
 
-import type { AcceptResult, Bridge, EditCommand, EditResult, NoteRef, ProjectView, ProposalView, WriteResult } from "../bridge";
+import type { AcceptResult, Bridge, EditCommand, Hearing, EditResult, NoteRef, ProjectView, ProposalView, WriteResult } from "../bridge";
 
 export const emptyProject: ProjectView = {
   tempoBpm: 120,
@@ -63,7 +63,14 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     region: (startBar: number, endBar: number): string => `notes in bars ${startBar} to ${endBar}`,
     writeCalls: [] as WriteCall[],
     /** The proposal the next `writeNotes` opens; ids count up from 1. Throw from `refuseWrite` to refuse instead. */
-    nextProposal: { range: { startTick: 0, endTick: 3_840 }, removed: [], added: [] } as Omit<ProposalView, "id">,
+    nextProposal: { range: { startTick: 0, endTick: 3_840 }, removed: [], added: [] } as Omit<
+      ProposalView,
+      "id" | "hearing"
+    >,
+    /** The proposal the fake core holds open, as the real one would. */
+    openProposal: null as ProposalView | null,
+    /** The sides `hear` was asked for. */
+    hearCalls: [] as Hearing[],
     proposalsOpened: 0,
     refuseWrite: null as string | null,
     /** The proposal ids `acceptProposal` was called with. */
@@ -76,16 +83,25 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       // Tauri rejects with the command's error string.
       if (fake.refuseWrite !== null) throw fake.refuseWrite;
       fake.proposalsOpened += 1;
-      const proposal = { id: fake.proposalsOpened, ...fake.nextProposal };
+      // A new proposal is heard straight away, as in the core.
+      const proposal: ProposalView = { id: fake.proposalsOpened, ...fake.nextProposal, hearing: "proposal" };
+      fake.openProposal = proposal;
       return { summary: `Proposed ${proposal.added.length} notes.`, project: { ...project, proposal } };
     },
     async acceptProposal(id: number): Promise<AcceptResult> {
       fake.acceptCalls.push(id);
+      fake.openProposal = null;
       return fake.respondAccept();
     },
     async rejectProposal(): Promise<ProjectView> {
       fake.rejectCalls += 1;
+      fake.openProposal = null;
       return project;
+    },
+    async hear(side: Hearing): Promise<ProjectView> {
+      fake.hearCalls.push(side);
+      if (fake.openProposal) fake.openProposal = { ...fake.openProposal, hearing: side };
+      return { ...project, proposal: fake.openProposal };
     },
     contextCalls: [] as NoteRef[][],
     /** The stored API key; null means none saved yet. */

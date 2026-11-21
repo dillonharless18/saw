@@ -29,7 +29,11 @@ export interface ProposalView {
   range: { startTick: number; endTick: number };
   removed: NoteRef[];
   added: ProposedNote[];
+  /** Which side is playing: the original notes (A) or the proposal (B). */
+  hearing: Hearing;
 }
+
+export type Hearing = "original" | "proposal";
 
 export interface AcceptResult extends EditResult {
   accepted: boolean;
@@ -101,6 +105,8 @@ export interface Bridge {
   acceptProposal(id: number): Promise<AcceptResult>;
   /** Drop the open proposal; the project is untouched. */
   rejectProposal(): Promise<ProjectView>;
+  /** Choose which side of the open proposal plays. Changes nothing else. */
+  hear(side: Hearing): Promise<ProjectView>;
   /** The API key stored in the macOS Keychain, or null if none is saved. */
   getApiKey(): Promise<string | null>;
   setApiKey(key: string): Promise<void>;
@@ -121,6 +127,7 @@ export const tauriBridge: Bridge = {
     invoke<WriteResult>("write_notes", { track, startBar, endBar, notes }),
   acceptProposal: (id) => invoke<AcceptResult>("accept_proposal", { id }),
   rejectProposal: () => invoke<ProjectView>("reject_proposal"),
+  hear: (side) => invoke<ProjectView>("set_hearing", { hearing: side }),
   getApiKey: () => invoke<string | null>("get_api_key"),
   setApiKey: (key) => invoke<void>("set_api_key", { key }),
   onPlayhead(callback) {

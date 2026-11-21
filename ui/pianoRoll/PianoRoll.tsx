@@ -136,10 +136,14 @@ function draw(
   // Notes; a note being dragged shows where it will land, its original as a ghost.
   const preview = drag ? dragPreview(drag, vp, grid) : {};
   const dragged = (n: NoteView) => drag?.notes.some((d) => sameNote(d, n)) ?? false;
+  // With a proposal open, the side being heard is drawn solid and the other
+  // side faintly, so the roll shows what is playing: notes the proposal would
+  // remove fade while it plays, and are ringed while the original does.
   const proposal = project.proposal;
+  const hearingProposal = proposal?.hearing === "proposal";
   for (const note of project.notes) {
-    // A note the open proposal would remove is drawn as a ghost of itself.
-    if (proposal?.removed.some((r) => sameNote(r, note))) {
+    // While the proposal plays, a note it would remove is a ghost of itself.
+    if (hearingProposal && proposal?.removed.some((r) => sameNote(r, note))) {
       const r = noteRect(note, vp);
       ctx.globalAlpha = 1;
       ctx.fillStyle = c.noteGhost;
@@ -164,21 +168,34 @@ function draw(
     ctx.fillStyle = selected ? c.noteSelected : c.note;
     ctx.globalAlpha = 0.55 + 0.45 * (note.velocity / 127);
     ctx.fillRect(r.x + 0.5, r.y + 1, Math.max(r.width - 1, 1), r.height - 2);
+    if (proposal?.removed.some((removed) => sameNote(removed, note))) {
+      // Playing now, but the proposal would take it away.
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = c.noteProposed;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 2]);
+      ctx.strokeRect(r.x + 1, r.y + 1.5, Math.max(r.width - 2, 1), r.height - 3);
+      ctx.setLineDash([]);
+    }
   }
   ctx.globalAlpha = 1;
 
-  // The notes the open proposal would add, in their own colour with an outline.
+  // The notes the open proposal would add, in their own colour: filled while
+  // the proposal plays, an outline only while the original does.
   for (const note of proposal?.added ?? []) {
     const r = noteRect(note, vp);
     const width = Math.max(r.width - 1, 1);
-    ctx.fillStyle = c.noteProposed;
-    ctx.globalAlpha = 0.45 + 0.35 * (note.velocity / 127);
-    ctx.fillRect(r.x + 0.5, r.y + 1, width, r.height - 2);
-    ctx.globalAlpha = 1;
+    if (hearingProposal) {
+      ctx.fillStyle = c.noteProposed;
+      ctx.globalAlpha = 0.45 + 0.35 * (note.velocity / 127);
+      ctx.fillRect(r.x + 0.5, r.y + 1, width, r.height - 2);
+    }
+    ctx.globalAlpha = hearingProposal ? 1 : 0.7;
     ctx.strokeStyle = c.noteProposed;
     ctx.lineWidth = 1;
     ctx.strokeRect(r.x + 1, r.y + 1.5, Math.max(width - 1, 1), r.height - 3);
   }
+  ctx.globalAlpha = 1;
 
   // Box selection.
   if (drag?.kind === "box") {

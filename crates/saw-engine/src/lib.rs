@@ -64,6 +64,15 @@ impl Sequence {
         }
     }
 
+    /// Where the note with this pitch and start ends, if the sequence has it.
+    fn end_of(&self, pitch: u8, start_frame: u64) -> Option<u64> {
+        self.notes[self.first_note_at_or_after(start_frame)..]
+            .iter()
+            .take_while(|n| n.start_frame == start_frame)
+            .find(|n| n.pitch == pitch)
+            .map(|n| n.end_frame)
+    }
+
     /// Index of the first note starting at or after `frame`.
     fn first_note_at_or_after(&self, frame: u64) -> usize {
         self.notes.partition_point(|n| n.start_frame < frame)
@@ -150,7 +159,9 @@ impl EngineHandle {
         self.playing
     }
 
-    /// Replace what the engine plays. Takes effect at the next audio block.
+    /// Replace what the engine plays. Takes effect at the next audio block,
+    /// and is heard from there: notes no longer present fade out, and notes
+    /// already under way in the new sequence fade in.
     pub fn load(&mut self, sequence: Sequence) {
         self.send(Command::Load(Box::new(sequence)));
     }
@@ -198,7 +209,24 @@ impl AudioProcessor {
                         std::mem::forget(old);
                     }
                     self.next_note = self.sequence.first_note_at_or_after(self.position);
+                    self.sound_the_new_sequence_now();
                 }
+            }
+        }
+    }
+
+    /// Make a freshly loaded sequence audible from this very frame, so a
+    /// change (an edit, or flipping between an original and a proposal) is
+    /// heard at once: notes that are no longer there are released, and notes
+    /// that began earlier and are still running are started. A note in both
+    /// the old and the new sequence plays on untouched. No allocation.
+    fn sound_the_new_sequence_now(&mut self) {
+        let (seq, position) = (&self.sequence, self.position);
+        self.synth.retain(|pitch, start_frame| seq.end_of(pitch, start_frame));
+        for note in &seq.notes[..self.next_note] {
+            let running = note.start_frame < position && position < note.end_frame;
+            if running && !self.synth.holds(note.pitch, note.start_frame) {
+                self.synth.note_on(note.pitch, note.velocity, note.start_frame, note.end_frame);
             }
         }
     }
@@ -222,7 +250,7 @@ impl AudioProcessor {
                 break;
             }
             if note.start_frame == self.position {
-                self.synth.note_on(note.pitch, note.velocity, note.end_frame);
+                self.synth.note_on(note.pitch, note.velocity, note.start_frame, note.end_frame);
             }
             self.next_note += 1;
         }

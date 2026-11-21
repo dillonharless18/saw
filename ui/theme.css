@@ -232,3 +232,31 @@ button:disabled {
   display: flex;
   gap: 8px;
 }
+
+.proposal-hearing {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.proposal-hearing button {
+  padding: 2px 10px;
+  font-size: 12px;
+}
+
+.proposal-hearing button.is-chosen {
+  border-color: var(--note-proposed);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.hearing {
+  margin: 0;
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.hearing.is-proposal {
+  border-color: var(--note-proposed);
+}

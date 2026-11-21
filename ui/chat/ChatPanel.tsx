@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 
-import type { Bridge, NoteRef, ProjectView, ProposalView } from "../bridge";
+import type { Bridge, Hearing, NoteRef, ProjectView, ProposalView } from "../bridge";
 import { messageOf } from "../errors";
 import { ask, type ChatEvent } from "../model/chat";
 import { ModelError, type ModelMessage, type ModelProvider, type ToolCall } from "../model/provider";
@@ -51,6 +51,8 @@ export interface ChatPanelProps {
   onProposed(project: ProjectView): void;
   onAccept(): void;
   onReject(): void;
+  /** Play the original or the open proposal. */
+  onHear(side: Hearing): void;
 }
 
 function describeToolCall(call: ToolCall): string {
@@ -65,11 +67,19 @@ const plural = (count: number) => `${count} ${count === 1 ? "note" : "notes"}`;
 interface ProposalCardProps {
   summary: ProposalSummary;
   state: "open" | "accepted" | "discarded";
+  /** Which side is playing, while the proposal is open. */
+  hearing: Hearing | null;
   onAccept(): void;
   onReject(): void;
+  onHear(side: Hearing): void;
 }
 
-function ProposalCard({ summary, state, onAccept, onReject }: ProposalCardProps) {
+const SIDES: { side: Hearing; label: string }[] = [
+  { side: "original", label: "Original" },
+  { side: "proposal", label: "Proposal" },
+];
+
+function ProposalCard({ summary, state, hearing, onAccept, onReject, onHear }: ProposalCardProps) {
   return (
     <div role="group" aria-label="Proposed change" className={`proposal-card is-${state}`}>
       <p>
@@ -77,6 +87,20 @@ function ProposalCard({ summary, state, onAccept, onReject }: ProposalCardProps)
       </p>
       {state === "open" && (
         <>
+          <div className="proposal-hearing" role="group" aria-label="Hear">
+            <span className="muted small">Hear</span>
+            {SIDES.map(({ side, label }) => (
+              <button
+                key={side}
+                type="button"
+                className={side === hearing ? "is-chosen" : undefined}
+                aria-pressed={side === hearing}
+                onClick={() => onHear(side)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <div className="proposal-actions">
             <button type="button" className="primary" onClick={onAccept}>
               Accept
@@ -85,7 +109,7 @@ function ProposalCard({ summary, state, onAccept, onReject }: ProposalCardProps)
               Reject
             </button>
           </div>
-          <p className="muted small">Shown over the piano roll · Enter accepts · Esc rejects</p>
+          <p className="muted small">Enter accepts · Esc rejects · A switches what plays (outside this chat box)</p>
         </>
       )}
       {state === "accepted" && <p className="muted small">Accepted · ⌘Z undoes it</p>}
@@ -104,6 +128,7 @@ export function ChatPanel({
   onProposed,
   onAccept,
   onReject,
+  onHear,
 }: ChatPanelProps) {
   const [key, setKey] = useState<ApiKey>({ status: "loading" });
   const [keyDraft, setKeyDraft] = useState("");
@@ -253,8 +278,10 @@ export function ChatPanel({
                       ? "accepted"
                       : "discarded"
                 }
+                hearing={proposal?.id === entry.proposal.id ? proposal.hearing : null}
                 onAccept={onAccept}
                 onReject={onReject}
+                onHear={onHear}
               />
             )}
           </div>

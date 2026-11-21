@@ -300,4 +300,4 @@ mod session;
 pub use commands::{Command, CommandError};
 pub use history::History;
 pub use notation::{BadLine, NotesError, RegionError};
-pub use session::{Proposal, Session, WriteError};
+pub use session::{Hearing, Proposal, Session, WriteError};

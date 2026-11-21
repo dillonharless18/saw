@@ -4,7 +4,7 @@
 mod common;
 
 use common::{BAR, C4, E4, project_with, refs, summary};
-use saw_core::{Command, Note, Session, WriteError};
+use saw_core::{Command, Hearing, Note, Session, WriteError};
 
 const G4: u8 = 67;
 const QUARTER: u64 = 960;
@@ -205,4 +205,119 @@ fn a_proposal_only_replaces_notes_on_the_track_it_names() {
     // The synth's C4 in the same bar is untouched; the new note went to the bass clip.
     assert_eq!(summary(s.project()), [(28, BAR_3, 2 * QUARTER, 100), (C4, BAR_3, QUARTER, 100)]);
     assert_eq!(s.project().timeline_notes()[0].track, bass);
+}
+
+// --- Auditioning: hearing the original (A) or the proposal (B) before deciding. ---
+
+/// The fixture after `BAR_3_REWRITE` is applied.
+fn rewritten() -> Vec<(u8, u64, u64, u8)> {
+    vec![
+        (C4, BAR_3, 480, 100),
+        (62, BAR_3 + 480, 480, 90),
+        (E4, BAR_3 + QUARTER, QUARTER, 100),
+        (G4, BAR_3 + BAR, QUARTER, 100),
+    ]
+}
+
+#[test]
+fn with_no_proposal_the_original_is_what_is_heard() {
+    let mut s = session();
+    let original = summary(s.project());
+    assert_eq!(s.hearing(), Hearing::Original);
+    assert_eq!(summary(&s.audible()), original);
+
+    // There is nothing to flip to, or to choose.
+    assert_eq!(s.toggle_hearing(), Hearing::Original);
+    assert_eq!(s.hear(Hearing::Proposal), Hearing::Original);
+    assert_eq!(summary(&s.audible()), original);
+}
+
+#[test]
+fn a_new_proposal_is_heard_straight_away_while_the_project_stays_as_it_was() {
+    let mut s = session();
+    let original = summary(s.project());
+
+    s.write_notes("Synth", 3, 3, BAR_3_REWRITE).unwrap();
+
+    assert_eq!(s.hearing(), Hearing::Proposal);
+    assert_eq!(summary(&s.audible()), rewritten());
+    assert_eq!(summary(s.project()), original);
+}
+
+#[test]
+fn flipping_goes_between_the_original_and_the_proposal() {
+    let mut s = session();
+    let original = summary(s.project());
+    s.write_notes("Synth", 3, 3, BAR_3_REWRITE).unwrap();
+
+    assert_eq!(s.toggle_hearing(), Hearing::Original);
+    assert_eq!(summary(&s.audible()), original);
+
+    assert_eq!(s.toggle_hearing(), Hearing::Proposal);
+    assert_eq!(summary(&s.audible()), rewritten());
+
+    // Choosing a side by name: asking twice for the same side stays there.
+    assert_eq!(s.hear(Hearing::Original), Hearing::Original);
+    assert_eq!(s.hear(Hearing::Original), Hearing::Original);
+    assert_eq!(summary(&s.audible()), original);
+    assert_eq!(s.hear(Hearing::Proposal), Hearing::Proposal);
+    assert_eq!(summary(&s.audible()), rewritten());
+}
+
+#[test]
+fn flipping_never_changes_the_project_the_proposal_or_the_undo_history() {
+    let mut s = session();
+    let original = summary(s.project());
+    let proposal = s.write_notes("Synth", 3, 3, BAR_3_REWRITE).unwrap().clone();
+
+    for _ in 0..5 {
+        s.toggle_hearing();
+    }
+
+    assert_eq!(summary(s.project()), original);
+    assert_eq!(s.proposal(), Some(&proposal));
+    assert_eq!(s.undo().unwrap(), None); // nothing was ever recorded
+}
+
+#[test]
+fn the_audition_ends_when_the_proposal_does() {
+    // Rejected: back to the original.
+    let mut s = session();
+    let original = summary(s.project());
+    s.write_notes("Synth", 3, 3, BAR_3_REWRITE).unwrap();
+    s.reject();
+    assert_eq!(s.hearing(), Hearing::Original);
+    assert_eq!(summary(&s.audible()), original);
+
+    // Accepted while listening to the original: the project is now the proposal, and that is heard.
+    let id = s.write_notes("Synth", 3, 3, BAR_3_REWRITE).unwrap().id;
+    s.toggle_hearing();
+    s.accept(id).unwrap();
+    assert_eq!(s.hearing(), Hearing::Original);
+    assert_eq!(summary(&s.audible()), rewritten());
+
+    // Overtaken by a hand edit.
+    let mut s = session();
+    let first = refs(s.project())[0];
+    s.write_notes("Synth", 3, 3, BAR_3_REWRITE).unwrap();
+    s.edit(vec![Command::MoveNotes { notes: vec![first], delta_ticks: 0, delta_pitch: 1 }])
+        .unwrap();
+    assert_eq!(s.hearing(), Hearing::Original);
+    assert_eq!(summary(&s.audible()), summary(s.project()));
+}
+
+#[test]
+fn each_new_proposal_starts_on_the_proposal_side() {
+    let mut s = session();
+    s.write_notes("Synth", 3, 3, BAR_3_REWRITE).unwrap();
+    s.toggle_hearing();
+    assert_eq!(s.hearing(), Hearing::Original);
+
+    s.write_notes("Synth", 4, 4, "4.1.000 A4 1/2 v100").unwrap();
+    assert_eq!(s.hearing(), Hearing::Proposal);
+
+    // A write that fails leaves the side being heard alone.
+    s.toggle_hearing();
+    s.write_notes("Nope", 4, 4, "").unwrap_err();
+    assert_eq!(s.hearing(), Hearing::Original);
 }

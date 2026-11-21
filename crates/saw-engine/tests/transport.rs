@@ -301,3 +301,128 @@ fn loading_an_edit_while_a_note_sounds_does_not_click() {
     let step = max_step(&across_load);
     assert!(step <= reference * 1.05, "click: step {step} exceeds the steady note's {reference}");
 }
+
+// Ticket 07: auditioning flips the engine between two versions of the music
+// (the original and a proposal) while it loops. A flip is a load, and it has
+// to be heard at once: what the new version does not hold stops, and what it
+// holds under the playhead starts, without waiting for the next note or pass.
+
+const HALF_SECOND: usize = SAMPLE_RATE as usize / 2;
+/// Comfortably longer than the synth's release.
+const RELEASE_FRAMES: usize = SAMPLE_RATE as usize / 5;
+
+fn peak(samples: &[f32]) -> f32 {
+    samples.iter().fold(0.0f32, |m, s| m.max(s.abs()))
+}
+
+/// Largest sample-to-sample step across a load, given the audio before and after it.
+fn step_across(before: &[f32], after: &[f32]) -> f32 {
+    let mut across = vec![*before.last().unwrap()];
+    across.extend(&after[..480]);
+    max_step(&across)
+}
+
+#[test]
+fn flipping_to_a_version_without_the_sounding_note_fades_it_out_at_once() {
+    // Original: an A4 held through the loop. Proposal: nothing until bar 2, beat 3.
+    let proposal = project_with(vec![Note::new(A4, 5_760, 240, 100)]);
+    let (mut handle, mut processor) = engine_with(&sustained_a4());
+    handle.play();
+    render(&mut processor, HALF_SECOND);
+    let steady = channel(&render(&mut processor, 4_827), 0);
+
+    load_edit(&mut handle, &proposal);
+    let after = channel(&render(&mut processor, RELEASE_FRAMES), 0);
+
+    // The held note does not ring on under the proposal: it has gone quiet
+    // long before its written end, and without a click.
+    assert_eq!(peak(&after[RELEASE_FRAMES - 1_000..]), 0.0);
+    assert!(peak(&after[..480]) > 0.0, "the note was cut dead instead of released");
+    let (reference, step) = (max_step(&steady), step_across(&steady, &after));
+    assert!(step <= reference * 1.05, "click: step {step} exceeds the steady note's {reference}");
+}
+
+#[test]
+fn flipping_to_a_version_with_a_note_under_the_playhead_starts_it_at_once() {
+    let empty_here = project_with(vec![Note::new(A4, 5_760, 240, 100)]);
+    let (mut handle, mut processor) = engine_with(&empty_here);
+    handle.play();
+    let silence = channel(&render(&mut processor, HALF_SECOND + 4_827), 0);
+    assert_eq!(peak(&silence[HALF_SECOND..]), 0.0);
+
+    // The held A4 began half a second ago in this version. It is heard now,
+    // not at the next pass of the loop, and it fades in rather than clicking.
+    load_edit(&mut handle, &sustained_a4());
+    let after = channel(&render(&mut processor, HALF_SECOND), 0);
+
+    assert!(peak(&after[..2_400]) > 0.0, "the held note was not heard within 50 ms of the flip");
+    // No steeper than the same note starting the ordinary way, mid-playback.
+    let (mut control_handle, mut control) = engine_with(&project_with(vec![Note::new(A4, 960, 6_720, 100)]));
+    control_handle.play();
+    render(&mut control, 24_000); // up to beat 2, where the control's note starts
+    let ordinary = max_step(&channel(&render(&mut control, 4_800), 0));
+    let flipped_in = max_step(&after[..4_800]);
+    assert!(flipped_in <= ordinary * 1.05, "the note clicked in: step {flipped_in}, an ordinary start is {ordinary}");
+    // And it sounds as a held A4: 440 Hz over the last tenth of a second.
+    let crossings = zero_crossings(&after[HALF_SECOND - 4_800..]);
+    assert!((86..=90).contains(&crossings), "expected about 88 zero crossings, got {crossings}");
+}
+
+#[test]
+fn a_note_that_is_in_both_versions_plays_on_undisturbed_through_a_flip() {
+    // Both hold the same A4; the proposal only adds a note later in the loop.
+    let with_extra = project_with(vec![Note::new(A4, 0, 7_680, 100), Note::new(A4 + 7, 5_760, 240, 100)]);
+    let (mut handle, mut processor) = engine_with(&sustained_a4());
+    let (mut control_handle, mut control) = engine_with(&sustained_a4());
+    handle.play();
+    control_handle.play();
+    render(&mut processor, HALF_SECOND + 123);
+    render(&mut control, HALF_SECOND + 123);
+
+    load_edit(&mut handle, &with_extra);
+
+    // Sample for sample the same as an engine that was never touched.
+    assert_eq!(render(&mut processor, HALF_SECOND), render(&mut control, HALF_SECOND));
+}
+
+#[test]
+fn shortening_a_sounding_note_to_before_the_playhead_releases_it() {
+    let (mut handle, mut processor) = engine_with(&sustained_a4());
+    handle.play();
+    render(&mut processor, HALF_SECOND);
+
+    // The same note, now a quarter note: it ended a little while ago.
+    load_edit(&mut handle, &project_with(vec![Note::new(A4, 0, 480, 100)]));
+    let after = channel(&render(&mut processor, RELEASE_FRAMES), 0);
+
+    assert_eq!(peak(&after[RELEASE_FRAMES - 1_000..]), 0.0);
+}
+
+#[test]
+fn flipping_back_and_forth_leaves_each_version_sounding_as_itself() {
+    // Flip away from the held note and back several times within one beat.
+    let proposal = project_with(vec![Note::new(A4, 5_760, 240, 100)]);
+    let original = sustained_a4();
+    let (mut handle, mut processor) = engine_with(&original);
+    handle.play();
+    render(&mut processor, HALF_SECOND);
+
+    for _ in 0..3 {
+        load_edit(&mut handle, &proposal);
+        render(&mut processor, 2_011);
+        load_edit(&mut handle, &original);
+        render(&mut processor, 3_517);
+    }
+
+    // Ended on the original: one held A4, not a pile of restarted copies.
+    let (_, mut control) = {
+        let (mut h, p) = engine_with(&original);
+        h.play();
+        (h, p)
+    };
+    render(&mut control, HALF_SECOND * 2);
+    let single = peak(&channel(&render(&mut control, 4_800), 0));
+    render(&mut processor, HALF_SECOND);
+    let heard = peak(&channel(&render(&mut processor, 4_800), 0));
+    assert!(heard > single * 0.9 && heard < single * 1.1, "expected one held note ({single}), heard {heard}");
+}

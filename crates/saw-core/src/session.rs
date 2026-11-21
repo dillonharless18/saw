@@ -42,6 +42,15 @@ impl Proposal {
     }
 }
 
+/// Which side of an open proposal is being heard: the A/B of auditioning.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hearing {
+    /// A: the project as it is.
+    Original,
+    /// B: the project as it would be if the proposal were accepted.
+    Proposal,
+}
+
 /// Why notes could not be written as a proposal. Messages are written for
 /// the model, so it can correct the call and try again.
 #[derive(Debug, Clone, PartialEq)]
@@ -93,6 +102,8 @@ pub struct Session {
     project: Project,
     history: History,
     proposal: Option<Proposal>,
+    /// The side being heard while `proposal` is open; `Original` otherwise.
+    hearing: Hearing,
     next_proposal_id: u32,
 }
 
@@ -102,6 +113,7 @@ impl Session {
             project,
             history: History::new(),
             proposal: None,
+            hearing: Hearing::Original,
             next_proposal_id: 1,
         }
     }
@@ -115,29 +127,76 @@ impl Session {
         self.proposal.as_ref()
     }
 
+    /// Which side is being heard. Always the original with no proposal open.
+    pub fn hearing(&self) -> Hearing {
+        self.hearing
+    }
+
+    /// Choose which side to hear, and return the side now heard. Changes
+    /// neither the project nor the undo history. With no proposal open there
+    /// is only the original, whatever is asked for.
+    pub fn hear(&mut self, side: Hearing) -> Hearing {
+        if self.proposal.is_some() {
+            self.hearing = side;
+        }
+        self.hearing
+    }
+
+    /// Flip between hearing the original and the proposal, and return the
+    /// side now heard. Like `hear`, it changes nothing else.
+    pub fn toggle_hearing(&mut self) -> Hearing {
+        self.hear(match self.hearing {
+            Hearing::Original => Hearing::Proposal,
+            Hearing::Proposal => Hearing::Original,
+        })
+    }
+
+    /// What should sound: the project, or, while the proposal is being
+    /// heard, the project as the proposal would leave it. The engine plays
+    /// this, so an audition goes through the same path as everything else.
+    pub fn audible(&self) -> Project {
+        let mut audible = self.project.clone();
+        if let (Hearing::Proposal, Some(proposal)) = (self.hearing, &self.proposal) {
+            for command in proposal.commands() {
+                // Checked when the proposal was written; if the project has
+                // somehow moved on, the original is the honest thing to play.
+                if audible.apply(command).is_err() {
+                    return self.project.clone();
+                }
+            }
+        }
+        audible
+    }
+
+    /// Drop the open proposal, and with it the audition.
+    fn close_proposal(&mut self) -> Option<Proposal> {
+        self.hearing = Hearing::Original;
+        self.proposal.take()
+    }
+
     /// Apply a hand edit as one undo step. An open proposal is rejected
     /// first: it was written against the music as it was.
     pub fn edit(&mut self, commands: Vec<Command>) -> Result<Vec<NoteRef>, CommandError> {
-        self.proposal = None;
+        self.close_proposal();
         self.history.apply(&mut self.project, commands)
     }
 
     /// Undo the latest step, rejecting an open proposal first.
     pub fn undo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {
-        self.proposal = None;
+        self.close_proposal();
         self.history.undo(&mut self.project)
     }
 
     /// Redo the step undone last, rejecting an open proposal first.
     pub fn redo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {
-        self.proposal = None;
+        self.close_proposal();
         self.history.redo(&mut self.project)
     }
 
     /// Propose replacing the notes on the track named `track` that start in
     /// bars `start_bar..=end_bar` with the notes in `text` (one per line, as
     /// `read_region` lists them). The project is not changed. The new
-    /// proposal takes the place of an open one; a write that fails leaves
+    /// proposal takes the place of an open one and is the side heard; a write that fails leaves
     /// everything, an open proposal included, as it was.
     pub fn write_notes(
         &mut self,
@@ -201,6 +260,8 @@ impl Session {
         }
 
         self.next_proposal_id += 1;
+        // A new proposal is heard straight away: it is what was asked for.
+        self.hearing = Hearing::Proposal;
         Ok(self.proposal.insert(proposal))
     }
 
@@ -212,7 +273,7 @@ impl Session {
         if self.proposal.as_ref().map(|p| p.id) != Some(id) {
             return Ok(None);
         }
-        let Some(proposal) = self.proposal.take() else {
+        let Some(proposal) = self.close_proposal() else {
             return Ok(None);
         };
         self.history.apply(&mut self.project, proposal.commands()).map(Some)
@@ -220,6 +281,6 @@ impl Session {
 
     /// Drop the open proposal. Returns whether there was one.
     pub fn reject(&mut self) -> bool {
-        self.proposal.take().is_some()
+        self.close_proposal().is_some()
     }
 }

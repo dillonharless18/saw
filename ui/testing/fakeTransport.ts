@@ -14,7 +14,8 @@ export const emptyProject: ProjectView = {
 
 /**
  * A transport that records calls instead of calling Rust. `respond` plays the
- * core's part for edits; by default the project comes back unchanged.
+ * core's part for edits and `respondHistory` for undo/redo; by default the
+ * project comes back unchanged.
  */
 export function createFakeTransport(project: ProjectView = emptyProject) {
   let playing = false;
@@ -22,6 +23,10 @@ export function createFakeTransport(project: ProjectView = emptyProject) {
     toggleCalls: 0,
     commands: [] as EditCommand[],
     respond: (_command: EditCommand): EditResult => ({ project, notes: [] }),
+    undoCalls: 0,
+    redoCalls: 0,
+    /** Plays the core's part for undo and redo alike. */
+    respondHistory: (): EditResult => ({ project, notes: [] }),
     async toggle() {
       fake.toggleCalls += 1;
       playing = !playing;
@@ -33,6 +38,14 @@ export function createFakeTransport(project: ProjectView = emptyProject) {
     async applyCommand(command: EditCommand): Promise<EditResult> {
       fake.commands.push(command);
       return fake.respond(command);
+    },
+    async undo(): Promise<EditResult> {
+      fake.undoCalls += 1;
+      return fake.respondHistory();
+    },
+    async redo(): Promise<EditResult> {
+      fake.redoCalls += 1;
+      return fake.respondHistory();
     },
     onPlayhead() {
       return () => {};

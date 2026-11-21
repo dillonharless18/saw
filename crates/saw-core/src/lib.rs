@@ -110,6 +110,20 @@ impl Clip {
         notes.push((id, note));
         id
     }
+
+    fn remove_note(&mut self, id: NoteId) {
+        let ClipContent::Midi { notes } = &mut self.content;
+        notes.retain(|(other, _)| *other != id);
+    }
+
+    /// Put a removed note back under its old id. Notes stay in id order, so
+    /// the clip ends up exactly as it was before the note was removed.
+    fn restore_note(&mut self, id: NoteId, note: Note) {
+        self.next_note_id = self.next_note_id.max(id.0 + 1);
+        let ClipContent::Midi { notes } = &mut self.content;
+        let at = notes.partition_point(|(other, _)| *other < id);
+        notes.insert(at, (id, note));
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -279,5 +293,7 @@ impl Project {
 
 mod commands;
 mod demo;
+mod history;
 
 pub use commands::{Command, CommandError};
+pub use history::History;

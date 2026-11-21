@@ -197,3 +197,63 @@ describe("moving, resizing and deleting", () => {
     ]);
   });
 });
+
+describe("undo and redo", () => {
+  const pressZ = (init: object = {}) =>
+    act(async () => {
+      fireEvent.keyDown(window, { key: "z", code: "KeyZ", metaKey: true, ...init });
+    });
+
+  it("undoes with ⌘Z, redraws from what the core returns and selects the notes that came back", async () => {
+    const { transport } = await renderApp(createFakeTransport({ ...project, notes: [high] }));
+    // The core undoes a delete: `low` is back.
+    transport.respondHistory = () => ({ project, notes: [ref(low)] });
+
+    await pressZ();
+
+    expect(transport.undoCalls).toBe(1);
+    expect(transport.redoCalls).toBe(0);
+    expect(screen.getByText("1 note selected")).toBeTruthy();
+  });
+
+  it("redoes with ⇧⌘Z", async () => {
+    const { transport } = await renderApp();
+
+    // With Shift held the key reports itself as an upper-case Z.
+    await pressZ({ key: "Z", shiftKey: true });
+
+    expect(transport.redoCalls).toBe(1);
+    expect(transport.undoCalls).toBe(0);
+  });
+
+  it("drops notes an undo removed from the selection", async () => {
+    const { transport, canvas } = await renderApp();
+    await click(canvas, onLow);
+    await click(canvas, onHigh, { shiftKey: true });
+    // The core undoes the add of `high`.
+    transport.respondHistory = () => ({ project: { ...project, notes: [low] }, notes: [] });
+
+    await pressZ();
+
+    expect(screen.getByText("1 note selected")).toBeTruthy();
+  });
+
+  it("leaves Z without ⌘, and ⌘Z in a text field, alone", async () => {
+    const transport = createFakeTransport(project);
+    render(
+      <>
+        <App transport={transport} />
+        <input aria-label="chat" />
+      </>,
+    );
+    await screen.findByLabelText("Piano roll");
+
+    await pressZ({ metaKey: false });
+    await act(async () => {
+      fireEvent.keyDown(screen.getByLabelText("chat"), { key: "z", code: "KeyZ", metaKey: true });
+    });
+
+    expect(transport.undoCalls).toBe(0);
+    expect(transport.redoCalls).toBe(0);
+  });
+});

@@ -1,0 +1,361 @@
+//! Seam: the undo history — every hand edit (and later every accepted AI
+//! proposal) goes through `History`, one step per batch of commands.
+//!
+//! Every test drives `History::apply`/`undo`/`redo` and observes the project
+//! through `timeline_notes()`, the same view the engine and the UI read.
+
+mod common;
+
+use common::{project_with, refs, BAR, C4, E4};
+use saw_core::{Command, CommandError, History, Note, Project, TimelineNote, TrackId};
+
+/// A 1/16 note at absolute `start_tick`.
+fn add(track: TrackId, pitch: u8, start_tick: u64) -> Command {
+    Command::AddNote {
+        track,
+        pitch,
+        start_tick,
+        duration_ticks: 240,
+        velocity: 100,
+    }
+}
+
+/// The whole observable state of the notes: identity, position and order.
+fn timeline(p: &Project) -> Vec<TimelineNote> {
+    p.timeline_notes()
+}
+
+#[test]
+fn undoing_a_move_puts_the_notes_back_and_redo_moves_them_again() {
+    let (mut p, _) = project_with(vec![
+        Note::new(C4, 0, 240, 100),
+        Note::new(E4, 480, 240, 90),
+    ]);
+    let mut history = History::new();
+    let before = timeline(&p);
+    let both = refs(&p);
+
+    history
+        .apply(
+            &mut p,
+            vec![Command::MoveNotes {
+                notes: both.clone(),
+                delta_ticks: 240,
+                delta_pitch: -2,
+            }],
+        )
+        .expect("move should succeed");
+    let after = timeline(&p);
+    assert_ne!(after, before);
+
+    assert_eq!(history.undo(&mut p), Ok(Some(both.clone())));
+    assert_eq!(timeline(&p), before);
+
+    assert_eq!(history.redo(&mut p), Ok(Some(both)));
+    assert_eq!(timeline(&p), after);
+}
+
+#[test]
+fn undoing_a_resize_restores_each_length() {
+    let (mut p, _) = project_with(vec![
+        Note::new(C4, 0, 240, 100),
+        Note::new(E4, 480, 480, 90),
+    ]);
+    let mut history = History::new();
+    let before = timeline(&p);
+    let both = refs(&p);
+
+    history
+        .apply(
+            &mut p,
+            vec![Command::ResizeNotes {
+                notes: both.clone(),
+                delta_ticks: 120,
+            }],
+        )
+        .expect("resize should succeed");
+    let after = timeline(&p);
+    assert_ne!(after, before);
+
+    assert_eq!(history.undo(&mut p), Ok(Some(both.clone())));
+    assert_eq!(timeline(&p), before);
+    assert_eq!(history.redo(&mut p), Ok(Some(both)));
+    assert_eq!(timeline(&p), after);
+}
+
+#[test]
+fn undoing_an_add_removes_the_note_and_redo_brings_the_same_note_back() {
+    let (mut p, track) = project_with(vec![Note::new(C4, 0, 240, 100)]);
+    let mut history = History::new();
+    let before = timeline(&p);
+
+    let added = history
+        .apply(&mut p, vec![add(track, E4, 2 * BAR + 960)])
+        .expect("add should succeed");
+    let after = timeline(&p);
+    assert_eq!(after.len(), 2);
+
+    assert_eq!(
+        history.undo(&mut p),
+        Ok(Some(vec![])),
+        "nothing is left to select"
+    );
+    assert_eq!(timeline(&p), before);
+
+    // Same reference as before the undo, so later steps that name it still apply.
+    assert_eq!(history.redo(&mut p), Ok(Some(added)));
+    assert_eq!(timeline(&p), after);
+}
+
+#[test]
+fn undoing_a_delete_restores_the_notes_with_their_identity_and_order() {
+    // The first two notes are twins (same start and pitch): only their order
+    // in the clip tells them apart on the timeline.
+    let (mut p, _) = project_with(vec![
+        Note::new(C4, 0, 240, 100),
+        Note::new(C4, 0, 240, 100),
+        Note::new(E4, 480, 240, 90),
+    ]);
+    let mut history = History::new();
+    let before = timeline(&p);
+    let [first_twin, _, last] = refs(&p)[..] else {
+        panic!()
+    };
+
+    history
+        .apply(
+            &mut p,
+            vec![Command::DeleteNotes {
+                notes: vec![last, first_twin],
+            }],
+        )
+        .expect("delete should succeed");
+    let after = timeline(&p);
+    assert_eq!(after.len(), 1);
+
+    let restored = history
+        .undo(&mut p)
+        .expect("undo should succeed")
+        .expect("there is a step");
+    assert_eq!(timeline(&p), before);
+    assert_eq!(
+        restored,
+        vec![last, first_twin],
+        "the restored notes come back to be selected"
+    );
+
+    assert_eq!(history.redo(&mut p), Ok(Some(vec![])));
+    assert_eq!(timeline(&p), after);
+}
+
+#[test]
+fn a_batch_of_commands_is_one_undo_step() {
+    let (mut p, track) = project_with(vec![
+        Note::new(C4, 0, 240, 100),
+        Note::new(E4, 480, 240, 90),
+    ]);
+    let mut history = History::new();
+    let before = timeline(&p);
+    let [c, e] = refs(&p)[..] else { panic!() };
+
+    let touched = history
+        .apply(
+            &mut p,
+            vec![
+                Command::MoveNotes {
+                    notes: vec![c],
+                    delta_ticks: 240,
+                    delta_pitch: 0,
+                },
+                Command::ResizeNotes {
+                    notes: vec![c, e],
+                    delta_ticks: 240,
+                },
+                Command::DeleteNotes { notes: vec![e] },
+                add(track, 72, 2 * BAR + 1_920),
+            ],
+        )
+        .expect("batch should succeed");
+    let after = timeline(&p);
+    // C4 moved to 7_920 and grew to 480; E4 is gone; the new note is there.
+    assert_eq!(
+        common::summary(&p),
+        vec![(C4, 7_920, 480, 100), (72, 2 * BAR + 1_920, 240, 100)]
+    );
+    assert_eq!(
+        touched,
+        refs(&p),
+        "touched notes that still exist, each once"
+    );
+
+    assert!(history.undo(&mut p).unwrap().is_some());
+    assert_eq!(timeline(&p), before, "one undo reverses the whole batch");
+    assert_eq!(
+        history.undo(&mut p),
+        Ok(None),
+        "the batch was a single step"
+    );
+
+    assert!(history.redo(&mut p).unwrap().is_some());
+    assert_eq!(timeline(&p), after, "one redo reapplies the whole batch");
+}
+
+#[test]
+fn a_batch_with_a_failing_command_changes_nothing_and_is_not_a_step() {
+    let (mut p, track) = project_with(vec![Note::new(C4, 0, 240, 100)]);
+    let mut history = History::new();
+    let before = timeline(&p);
+    let note = refs(&p);
+
+    let result = history.apply(
+        &mut p,
+        vec![
+            Command::MoveNotes {
+                notes: note.clone(),
+                delta_ticks: 480,
+                delta_pitch: 3,
+            },
+            add(track, E4, 2 * BAR),
+            Command::DeleteNotes {
+                notes: note.clone(),
+            },
+            Command::ResizeNotes {
+                notes: note.clone(),
+                delta_ticks: 240,
+            },
+        ],
+    );
+
+    // The first three succeed; the delete leaves the resize without its note.
+    assert_eq!(result, Err(CommandError::UnknownNote(note[0])));
+    assert_eq!(timeline(&p), before);
+    assert_eq!(history.undo(&mut p), Ok(None));
+}
+
+#[test]
+fn a_new_edit_after_an_undo_clears_the_redo_stack() {
+    let (mut p, track) = project_with(vec![Note::new(C4, 0, 240, 100)]);
+    let mut history = History::new();
+    let note = refs(&p);
+
+    history
+        .apply(
+            &mut p,
+            vec![Command::MoveNotes {
+                notes: note.clone(),
+                delta_ticks: 480,
+                delta_pitch: 0,
+            }],
+        )
+        .unwrap();
+    history.undo(&mut p).unwrap();
+    history
+        .apply(&mut p, vec![add(track, E4, 2 * BAR + 960)])
+        .unwrap();
+    let after_new_edit = timeline(&p);
+
+    assert_eq!(
+        history.redo(&mut p),
+        Ok(None),
+        "the undone move can no longer be redone"
+    );
+    assert_eq!(timeline(&p), after_new_edit);
+}
+
+#[test]
+fn undo_and_redo_with_nothing_to_do_leave_the_project_alone() {
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, 240, 100)]);
+    let mut history = History::new();
+    let before = timeline(&p);
+
+    assert_eq!(history.undo(&mut p), Ok(None));
+    assert_eq!(history.redo(&mut p), Ok(None));
+    assert_eq!(history.apply(&mut p, vec![]), Ok(vec![]));
+    assert_eq!(
+        history.undo(&mut p),
+        Ok(None),
+        "an empty batch is not a step"
+    );
+    assert_eq!(timeline(&p), before);
+}
+
+#[test]
+fn a_mixed_sequence_undoes_and_redoes_step_by_step() {
+    let (mut p, track) = project_with(vec![
+        Note::new(C4, 0, 240, 100),
+        Note::new(E4, 480, 240, 90),
+    ]);
+    let mut history = History::new();
+    let [c, e] = refs(&p)[..] else { panic!() };
+    // The project after 0, 1, 2… steps.
+    let mut states = vec![timeline(&p)];
+    let mut step = |p: &mut Project, history: &mut History, command: Command| {
+        let touched = history
+            .apply(p, vec![command])
+            .expect("step should succeed");
+        states.push(timeline(p));
+        touched
+    };
+
+    let added = step(&mut p, &mut history, add(track, 67, 2 * BAR + 960));
+    step(
+        &mut p,
+        &mut history,
+        Command::MoveNotes {
+            notes: vec![c, added[0]],
+            delta_ticks: 240,
+            delta_pitch: 12,
+        },
+    );
+    step(
+        &mut p,
+        &mut history,
+        Command::ResizeNotes {
+            notes: vec![added[0], e],
+            delta_ticks: 480,
+        },
+    );
+    step(
+        &mut p,
+        &mut history,
+        Command::DeleteNotes {
+            notes: vec![c, added[0]],
+        },
+    );
+    step(
+        &mut p,
+        &mut history,
+        Command::MoveNotes {
+            notes: vec![e],
+            delta_ticks: -480,
+            delta_pitch: -4,
+        },
+    );
+
+    // Worked by hand: only E4 is left; it grew to 720 and moved to the clip start as C4.
+    assert_eq!(common::summary(&p), vec![(C4, 2 * BAR, 720, 90)]);
+
+    for expected in states.iter().rev().skip(1) {
+        assert!(history.undo(&mut p).expect("undo should succeed").is_some());
+        assert_eq!(&timeline(&p), expected);
+    }
+    assert_eq!(history.undo(&mut p), Ok(None));
+
+    for expected in states.iter().skip(1) {
+        assert!(history.redo(&mut p).expect("redo should succeed").is_some());
+        assert_eq!(&timeline(&p), expected);
+    }
+    assert_eq!(history.redo(&mut p), Ok(None));
+
+    // Back in the middle: undo twice, then check the hand-worked state after step 3.
+    history.undo(&mut p).unwrap();
+    history.undo(&mut p).unwrap();
+    assert_eq!(
+        common::summary(&p),
+        vec![
+            (72, 2 * BAR + 240, 240, 100),
+            (E4, 2 * BAR + 480, 720, 90),
+            (79, 2 * BAR + 1_200, 720, 100)
+        ]
+    );
+}

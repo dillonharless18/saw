@@ -273,3 +273,24 @@ fn deleting_a_note_that_does_not_exist_deletes_nothing() {
     assert_eq!(result, Err(CommandError::UnknownNote(missing)));
     assert_eq!(refs(&p), vec![real], "the real note must survive");
 }
+
+#[test]
+fn restoring_a_note_that_is_still_there_or_breaks_the_note_rules_restores_nothing() {
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, 240, 100), Note::new(E4, 480, 240, 100)]);
+    let [kept, deleted] = refs(&p)[..] else { panic!() };
+    p.apply(Command::DeleteNotes { notes: vec![deleted] }).unwrap();
+    let before = summary(&p);
+    let restore = |notes| Command::RestoreNotes { notes };
+    let e4 = Note::new(E4, 480, 240, 100);
+
+    // `kept` was never deleted; the second batch names `deleted` twice.
+    assert_eq!(p.apply(restore(vec![(deleted, e4), (kept, e4)])), Err(CommandError::NoteExists(kept)));
+    assert_eq!(p.apply(restore(vec![(deleted, e4), (deleted, e4)])), Err(CommandError::NoteExists(deleted)));
+    // The 2-bar clip ends at clip tick 7_680.
+    let past_the_clip = Note::new(E4, 2 * BAR, 240, 100);
+    assert_eq!(p.apply(restore(vec![(deleted, past_the_clip)])), Err(CommandError::OutOfRange(Some(deleted))));
+    assert_eq!(summary(&p), before);
+
+    assert_eq!(p.apply(restore(vec![(deleted, e4)])), Ok(vec![deleted]));
+    assert_eq!(refs(&p), vec![kept, deleted]);
+}

@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { PianoRoll } from "./pianoRoll/PianoRoll";
-import { sameNote, type EditCommand, type NoteRef, type ProjectView, type Transport } from "./transport";
+import {
+  sameNote,
+  type EditCommand,
+  type EditResult,
+  type NoteRef,
+  type ProjectView,
+  type Transport,
+} from "./transport";
 
 /** Grid steps in ticks (PPQ 960). */
 const GRID_OPTIONS = [
@@ -41,22 +48,21 @@ export default function App({ transport }: { transport: Transport }) {
     transport.toggle().then(setPlaying);
   }, [transport]);
 
-  /** Send an edit to the core and redraw from the project it returns. */
-  const edit = useCallback(
-    (command: EditCommand) => {
-      transport
-        .applyCommand(command)
-        .then(({ project, notes }) => {
-          setProject(project);
-          // Select what the edit created or changed; otherwise keep whatever survived it.
-          setSelection((current) =>
-            notes.length > 0 ? notes : current.filter((s) => project.notes.some((n) => sameNote(n, s))),
-          );
-        })
-        .catch((error) => console.error("edit rejected:", error));
-    },
-    [transport],
-  );
+  /** Redraw from the project the core returns after an edit, an undo or a redo. */
+  const show = useCallback((result: Promise<EditResult>) => {
+    result
+      .then(({ project, notes }) => {
+        setProject(project);
+        // Select what the change created, brought back or changed; otherwise keep whatever survived it.
+        setSelection((current) =>
+          notes.length > 0 ? notes : current.filter((s) => project.notes.some((n) => sameNote(n, s))),
+        );
+      })
+      .catch((error) => console.error("edit rejected:", error));
+  }, []);
+
+  /** Send an edit to the core. */
+  const edit = useCallback((command: EditCommand) => show(transport.applyCommand(command)), [transport, show]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -66,6 +72,11 @@ export default function App({ transport }: { transport: Transport }) {
         if (selection.length === 0) return;
         event.preventDefault();
         edit({ type: "deleteNotes", notes: selection });
+        return;
+      }
+      if (event.metaKey && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        show(event.shiftKey ? transport.redo() : transport.undo());
         return;
       }
       if (event.key === "Escape") {
@@ -80,7 +91,7 @@ export default function App({ transport }: { transport: Transport }) {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [toggle, edit, selection]);
+  }, [transport, toggle, edit, show, selection]);
 
   return (
     <main style={{ display: "flex", flexDirection: "column", height: "100%" }}>

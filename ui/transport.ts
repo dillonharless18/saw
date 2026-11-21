@@ -47,6 +47,10 @@ export interface Transport {
   getProject(): Promise<ProjectView>;
   /** Apply an edit in the core; the engine hears it from its next audio block. */
   applyCommand(command: EditCommand): Promise<EditResult>;
+  /** Undo the latest edit; `notes` are the ones it brought back or changed. A no-op with nothing to undo. */
+  undo(): Promise<EditResult>;
+  /** Redo the edit undone last. A no-op with nothing to redo. */
+  redo(): Promise<EditResult>;
   /** Subscribe to playhead positions in ticks; returns an unsubscribe function. */
   onPlayhead(callback: (tick: number) => void): () => void;
 }
@@ -56,6 +60,8 @@ export const tauriTransport: Transport = {
   toggle: () => invoke<boolean>("toggle_playback"),
   getProject: () => invoke<ProjectView>("get_project"),
   applyCommand: (command) => invoke<EditResult>("apply_command", { command }),
+  undo: () => invoke<EditResult>("undo"),
+  redo: () => invoke<EditResult>("redo"),
   onPlayhead(callback) {
     const unlisten = listen<number>("playhead", (event) => callback(event.payload));
     return () => {

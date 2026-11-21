@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
-use saw_core::{ClipId, Command, NoteId, NoteRef, Project, TrackId};
+use saw_core::{ClipId, Command, CommandError, History, NoteId, NoteRef, Project, TrackId};
 use saw_engine::output::start_default_output;
 use saw_engine::{EngineHandle, Sequence};
 use serde::{Deserialize, Serialize};
@@ -16,6 +16,8 @@ const PLAYHEAD_INTERVAL: Duration = Duration::from_millis(33);
 struct AppState {
     engine: Arc<Mutex<EngineHandle>>,
     project: Arc<Mutex<Project>>,
+    /// Undo/redo for `project`. Locked after it, always in that order.
+    history: Mutex<History>,
     /// The output device's rate, for building sequences after each edit.
     sample_rate: u32,
 }
@@ -192,17 +194,39 @@ fn get_project(state: tauri::State<'_, AppState>) -> Result<ProjectView, String>
     Ok(ProjectView::of(&*lock(&state.project, "project")?))
 }
 
-/// Apply one edit in the core, hand the engine the new sequence (it takes
-/// effect from the next audio block, lock-free), and return the new state.
-#[tauri::command]
-fn apply_command(state: tauri::State<'_, AppState>, command: CommandDto) -> Result<EditResult, String> {
+/// Change the project through its undo history, hand the engine the new
+/// sequence (it takes effect from the next audio block, lock-free), and
+/// return the new state with the notes the change created or changed.
+fn change(
+    state: &AppState,
+    change: impl FnOnce(&mut History, &mut Project) -> Result<Vec<NoteRef>, CommandError>,
+) -> Result<EditResult, String> {
     let mut project = lock(&state.project, "project")?;
-    let touched = project.apply(command.into()).map_err(|e| e.to_string())?;
+    let mut history = lock(&state.history, "history")?;
+    let touched = change(&mut history, &mut project).map_err(|e| e.to_string())?;
     lock(&state.engine, "engine")?.load(Sequence::from_project(&project, state.sample_rate));
     Ok(EditResult {
         project: ProjectView::of(&project),
         notes: touched.into_iter().map(Into::into).collect(),
     })
+}
+
+/// Apply one edit as one undo step.
+#[tauri::command]
+fn apply_command(state: tauri::State<'_, AppState>, command: CommandDto) -> Result<EditResult, String> {
+    change(&state, |history, project| history.apply(project, vec![command.into()]))
+}
+
+/// Undo the latest edit. With nothing to undo, the project comes back unchanged.
+#[tauri::command]
+fn undo(state: tauri::State<'_, AppState>) -> Result<EditResult, String> {
+    change(&state, |history, project| Ok(history.undo(project)?.unwrap_or_default()))
+}
+
+/// Redo the edit undone last. With nothing to redo, the project comes back unchanged.
+#[tauri::command]
+fn redo(state: tauri::State<'_, AppState>) -> Result<EditResult, String> {
+    change(&state, |history, project| Ok(history.redo(project)?.unwrap_or_default()))
 }
 
 /// Push the playhead (in ticks) to the UI whenever it moves.
@@ -244,6 +268,7 @@ pub fn run() {
     let state = AppState {
         engine: Arc::new(Mutex::new(handle)),
         project: Arc::new(Mutex::new(project)),
+        history: Mutex::new(History::new()),
         sample_rate: info.sample_rate,
     };
     let (engine, project) = (Arc::clone(&state.engine), Arc::clone(&state.project));
@@ -254,7 +279,7 @@ pub fn run() {
             spawn_playhead_emitter(app.handle().clone(), engine, project, info.sample_rate);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![toggle_playback, get_project, apply_command])
+        .invoke_handler(tauri::generate_handler![toggle_playback, get_project, apply_command, undo, redo])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

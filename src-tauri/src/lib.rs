@@ -241,16 +241,22 @@ fn get_project(state: tauri::State<'_, AppState>) -> Result<ProjectView, String>
     Ok(ProjectView::of(&*lock(&state.session, "session")?))
 }
 
-/// Change the project through the session, hand the engine the new sequence
-/// (it takes effect from the next audio block, lock-free), and return the new
-/// state with the notes the change created or changed.
+/// Hand the engine what the session should sound like. It takes effect from
+/// the next audio block, lock-free.
+fn play_session(state: &AppState, session: &Session) -> Result<(), String> {
+    lock(&state.engine, "engine")?.load(Sequence::from_project(session.project(), state.sample_rate));
+    Ok(())
+}
+
+/// Change the project through the session, let the engine hear it, and return
+/// the new state with the notes the change created or changed.
 fn change(
     state: &AppState,
     change: impl FnOnce(&mut Session) -> Result<Vec<NoteRef>, CommandError>,
 ) -> Result<EditResult, String> {
     let mut session = lock(&state.session, "session")?;
     let touched = change(&mut session).map_err(|e| e.to_string())?;
-    lock(&state.engine, "engine")?.load(Sequence::from_project(session.project(), state.sample_rate));
+    play_session(state, &session)?;
     Ok(EditResult {
         project: ProjectView::of(&session),
         notes: touched.into_iter().map(Into::into).collect(),

@@ -85,31 +85,44 @@ impl EngineHandle {
 impl AudioProcessor {
     /// Fill `out` (interleaved, `channels` per frame) with the next block.
     pub fn process(&mut self, out: &mut [f32], channels: usize) {
+        self.apply_pending_commands();
+
+        for frame in out.chunks_mut(channels) {
+            self.advance_fade();
+            let sample = if self.gain > 0.0 {
+                self.next_tone_sample() * self.gain
+            } else {
+                0.0
+            };
+            frame.fill(sample);
+        }
+    }
+
+    fn apply_pending_commands(&mut self) {
         while let Ok(command) = self.commands.pop() {
             match command {
                 Command::Play => self.playing = true,
                 Command::Stop => self.playing = false,
             }
         }
+    }
 
-        let phase_step = TAU * TEST_TONE_HZ / self.sample_rate;
-        for frame in out.chunks_mut(channels) {
-            let target = if self.playing { 1.0 } else { 0.0 };
-            if self.gain < target {
-                self.gain = (self.gain + self.gain_step).min(target);
-            } else if self.gain > target {
-                self.gain = (self.gain - self.gain_step).max(target);
-            }
-
-            let sample = if self.gain > 0.0 {
-                let s = self.phase.sin() * TEST_TONE_GAIN * self.gain;
-                self.phase = (self.phase + phase_step) % TAU;
-                s
-            } else {
-                0.0
-            };
-            frame.fill(sample);
+    /// Move the fade gain one sample toward 1 (playing) or 0 (stopped).
+    fn advance_fade(&mut self) {
+        let target = if self.playing { 1.0 } else { 0.0 };
+        if self.gain < target {
+            self.gain = (self.gain + self.gain_step).min(target);
+        } else if self.gain > target {
+            self.gain = (self.gain - self.gain_step).max(target);
         }
+    }
+
+    /// The sound source: one sample of the test tone, before the fade.
+    fn next_tone_sample(&mut self) -> f32 {
+        let phase_step = TAU * TEST_TONE_HZ / self.sample_rate;
+        let sample = self.phase.sin() * TEST_TONE_GAIN;
+        self.phase = (self.phase + phase_step) % TAU;
+        sample
     }
 }
 

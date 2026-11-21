@@ -1,13 +1,45 @@
-// Canvas piano roll. Drawing is checked by eye; the maths lives in geometry.ts.
+// Canvas piano roll. Drawing is checked by eye; the maths lives in geometry.ts
+// and editing.ts. Edits never touch the project here: each gesture becomes one
+// command for the Rust core, and the roll redraws from the project it returns.
 
 import { useEffect, useRef, useState } from "react";
 
-import type { ProjectView } from "../transport";
-import { fitViewport, noteRect, pitchToY, rowHeight, tickToX, type Viewport } from "./geometry";
+import { sameNote, type EditCommand, type NoteRef, type NoteView, type ProjectView } from "../transport";
+import { moveDelta, resizeDelta, snapDown, type MoveDelta } from "./editing";
+import {
+  hitTest,
+  notesInBox,
+  noteRect,
+  pitchToY,
+  pointToCell,
+  rowHeight,
+  stablePitchRange,
+  tickToX,
+  type PitchRange,
+  type Point,
+  type Viewport,
+} from "./geometry";
 
 const KEY_GUTTER = 44;
 const BLACK_KEYS = new Set([1, 3, 6, 8, 10]);
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+/** Pointer travel (px) below which a press-and-release counts as a click. */
+const CLICK_SLOP = 3;
+const NEW_NOTE_VELOCITY = 100;
+
+const refOf = (n: NoteView): NoteRef => ({ clipId: n.clipId, noteId: n.noteId });
+
+/** A gesture in progress, in grid pixels. */
+interface Drag {
+  kind: "move" | "resize" | "box";
+  origin: Point;
+  current: Point;
+  /** The notes a move or resize applies to. */
+  notes: NoteView[];
+  /** The note under the press, for a move or resize. */
+  grabbed?: NoteView;
+  additive: boolean;
+}
 
 /** Read the current theme's colour tokens (they change with the macOS appearance). */
 function themeColours() {
@@ -21,12 +53,35 @@ function themeColours() {
     gridBarLine: token("--grid-bar-line"),
     textMuted: token("--text-muted"),
     note: token("--note"),
+    noteSelected: token("--note-selected"),
+    noteGhost: token("--note-ghost"),
     playhead: token("--playhead"),
     loopRegion: token("--loop-region"),
   };
 }
 
-function draw(ctx: CanvasRenderingContext2D, project: ProjectView, vp: Viewport, playheadTick: number) {
+function boundsOf(vp: Viewport) {
+  return { startTick: vp.startTick, endTick: vp.endTick, lowPitch: vp.lowPitch, highPitch: vp.highPitch };
+}
+
+/** The drag's effect so far, for drawing a preview. */
+function dragPreview(drag: Drag, vp: Viewport, grid: number): { move?: MoveDelta; resize?: number } {
+  const from = pointToCell(drag.origin, vp);
+  const to = pointToCell(drag.current, vp);
+  if (drag.kind === "move") return { move: moveDelta(drag.notes, from, to, grid, boundsOf(vp)) };
+  if (drag.kind === "resize") return { resize: resizeDelta(drag.notes, from.tick, to.tick, grid) };
+  return {};
+}
+
+function draw(
+  ctx: CanvasRenderingContext2D,
+  project: ProjectView,
+  vp: Viewport,
+  playheadTick: number,
+  selection: readonly NoteRef[],
+  drag: Drag | null,
+  grid: number,
+) {
   const c = themeColours();
   const row = rowHeight(vp);
 
@@ -66,14 +121,43 @@ function draw(ctx: CanvasRenderingContext2D, project: ProjectView, vp: Viewport,
     ctx.stroke();
   }
 
-  // Notes.
-  ctx.fillStyle = c.note;
+  // Notes; a note being dragged shows where it will land, its original as a ghost.
+  const preview = drag ? dragPreview(drag, vp, grid) : {};
+  const dragged = (n: NoteView) => drag?.notes.some((d) => sameNote(d, n)) ?? false;
   for (const note of project.notes) {
-    const r = noteRect(note, vp);
+    const selected = selection.some((s) => sameNote(s, note));
+    let shown = note;
+    if (dragged(note) && (preview.move || preview.resize)) {
+      const r = noteRect(note, vp);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = c.noteGhost;
+      ctx.fillRect(r.x + 0.5, r.y + 1, Math.max(r.width - 1, 1), r.height - 2);
+      shown = {
+        ...note,
+        startTick: note.startTick + (preview.move?.deltaTicks ?? 0),
+        pitch: note.pitch + (preview.move?.deltaPitch ?? 0),
+        durationTicks: note.durationTicks + (preview.resize ?? 0),
+      };
+    }
+    const r = noteRect(shown, vp);
+    ctx.fillStyle = selected ? c.noteSelected : c.note;
     ctx.globalAlpha = 0.55 + 0.45 * (note.velocity / 127);
     ctx.fillRect(r.x + 0.5, r.y + 1, Math.max(r.width - 1, 1), r.height - 2);
   }
   ctx.globalAlpha = 1;
+
+  // Box selection.
+  if (drag?.kind === "box") {
+    const x = Math.min(drag.origin.x, drag.current.x);
+    const y = Math.min(drag.origin.y, drag.current.y);
+    const w = Math.abs(drag.current.x - drag.origin.x);
+    const h = Math.abs(drag.current.y - drag.origin.y);
+    ctx.fillStyle = c.noteGhost;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = c.noteSelected;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, w, h);
+  }
 
   // Playhead.
   const px = Math.round(tickToX(playheadTick, vp)) + 0.5;
@@ -87,11 +171,44 @@ function draw(ctx: CanvasRenderingContext2D, project: ProjectView, vp: Viewport,
   ctx.restore();
 }
 
-export function PianoRoll({ project, playheadTick }: { project: ProjectView; playheadTick: number }) {
+export interface PianoRollProps {
+  project: ProjectView;
+  playheadTick: number;
+  selection: readonly NoteRef[];
+  /** Grid step in ticks: where clicks land and how far drags move. */
+  grid: number;
+  onEdit(command: EditCommand): void;
+  onSelect(selection: NoteRef[]): void;
+}
+
+export function PianoRoll({ project, playheadTick, selection, grid, onEdit, onSelect }: PianoRollProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [themeVersion, setThemeVersion] = useState(0);
+  const [drag, setDrag] = useState<Drag | null>(null);
+
+  // Keep the rows still while editing; widen only if a note lands outside them.
+  const [pitchRange, setPitchRange] = useState<PitchRange>(() => stablePitchRange(null, project.notes));
+  const nextRange = stablePitchRange(pitchRange, project.notes);
+  if (nextRange.lowPitch !== pitchRange.lowPitch || nextRange.highPitch !== pitchRange.highPitch) {
+    setPitchRange(nextRange);
+  }
+
+  const vp: Viewport | null =
+    size.width > KEY_GUTTER && size.height > 0
+      ? {
+          startTick: project.loopRange.startTick,
+          endTick: project.loopRange.endTick,
+          ...pitchRange,
+          width: size.width - KEY_GUTTER,
+          height: size.height,
+        }
+      : null;
+
+  // Window listeners outlive a render, so they read the latest values from here.
+  const latest = useRef({ vp, project, selection, grid, onEdit, onSelect });
+  latest.current = { vp, project, selection, grid, onEdit, onSelect };
 
   // Track the container size.
   useEffect(() => {
@@ -117,25 +234,125 @@ export function PianoRoll({ project, playheadTick }: { project: ProjectView; pla
   useEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx || size.width <= KEY_GUTTER || size.height === 0) return;
+    if (!canvas || !ctx || !vp) return;
 
     const dpr = window.devicePixelRatio || 1;
     canvas.width = size.width * dpr;
     canvas.height = size.height * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    draw(ctx, project, vp, playheadTick, selection, drag, grid);
+    // vp is derived from size, pitchRange and project.
+  }, [project, playheadTick, size, pitchRange, themeVersion, selection, drag, grid]);
 
-    const vp = fitViewport(project.notes, project.loopRange, {
-      width: size.width - KEY_GUTTER,
-      height: size.height,
-    });
-    draw(ctx, project, vp, playheadTick);
-  }, [project, playheadTick, size, themeVersion]);
+  /** A pointer position in grid pixels (left of 0 is the key gutter). */
+  function gridPoint(event: { clientX: number; clientY: number }): Point {
+    const rect = canvasRef.current?.getBoundingClientRect() ?? { left: 0, top: 0 };
+    return { x: event.clientX - rect.left - KEY_GUTTER, y: event.clientY - rect.top };
+  }
+
+  // A gesture in progress follows the pointer anywhere in the window until release.
+  const dragRef = useRef<Drag | null>(null);
+  const stopGesture = useRef<() => void>(() => {});
+  useEffect(() => () => stopGesture.current(), []);
+
+  function startGesture(start: Drag) {
+    dragRef.current = start;
+    setDrag(start);
+    function onMove(event: MouseEvent) {
+      if (!dragRef.current) return;
+      dragRef.current = { ...dragRef.current, current: gridPoint(event) };
+      setDrag(dragRef.current);
+    }
+    function onUp(event: MouseEvent) {
+      stopGesture.current();
+      const done = dragRef.current && { ...dragRef.current, current: gridPoint(event) };
+      dragRef.current = null;
+      setDrag(null);
+      const view = latest.current.vp;
+      if (done && view) finish(done, view);
+    }
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    stopGesture.current = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+  }
+
+  /** Turn a finished gesture into a selection change or one core command. */
+  function finish(done: Drag, view: Viewport) {
+    const { project, selection, grid, onEdit, onSelect } = latest.current;
+    const travel = Math.hypot(done.current.x - done.origin.x, done.current.y - done.origin.y);
+    const from = pointToCell(done.origin, view);
+    const to = pointToCell(done.current, view);
+    const refs = done.notes.map(refOf);
+    const clicked = travel < CLICK_SLOP;
+
+    if (clicked && done.grabbed) {
+      // A plain click on a note picks it alone, even out of a larger selection.
+      onSelect([refOf(done.grabbed)]);
+    } else if (done.kind === "move") {
+      const { deltaTicks, deltaPitch } = moveDelta(done.notes, from, to, grid, boundsOf(view));
+      if (deltaTicks !== 0 || deltaPitch !== 0) onEdit({ type: "moveNotes", notes: refs, deltaTicks, deltaPitch });
+    } else if (done.kind === "resize") {
+      const deltaTicks = resizeDelta(done.notes, from.tick, to.tick, grid);
+      if (deltaTicks !== 0) onEdit({ type: "resizeNotes", notes: refs, deltaTicks });
+    } else if (clicked) {
+      // A plain click on empty grid adds a note; shift-click leaves things be.
+      if (done.additive || project.trackId === null) return;
+      onEdit({
+        type: "addNote",
+        trackId: project.trackId,
+        pitch: from.pitch,
+        startTick: snapDown(from.tick, grid),
+        durationTicks: grid,
+        velocity: NEW_NOTE_VELOCITY,
+      });
+    } else {
+      const boxed = notesInBox(project.notes, done.origin, done.current, view).map(refOf);
+      const kept = done.additive ? selection.filter((s) => !boxed.some((b) => sameNote(b, s))) : [];
+      onSelect([...kept, ...boxed]);
+    }
+  }
+
+  function onMouseDown(event: React.MouseEvent<HTMLCanvasElement>) {
+    if (event.button !== 0 || !vp) return;
+    const point = gridPoint(event);
+    if (point.x < 0) return; // the key gutter
+    event.preventDefault();
+    const base = { origin: point, current: point, additive: event.shiftKey };
+
+    const hit = hitTest(project.notes, point, vp);
+    if (!hit) {
+      startGesture({ ...base, kind: "box", notes: [] });
+      return;
+    }
+    const isSelected = selection.some((s) => sameNote(s, hit.note));
+    if (event.shiftKey) {
+      // Shift-click toggles a note in or out of the selection.
+      onSelect(isSelected ? selection.filter((s) => !sameNote(s, hit.note)) : [...selection, refOf(hit.note)]);
+      return;
+    }
+    const dragged = isSelected ? project.notes.filter((n) => selection.some((s) => sameNote(s, n))) : [hit.note];
+    if (!isSelected) onSelect([refOf(hit.note)]);
+    startGesture({ ...base, kind: hit.part === "end" ? "resize" : "move", notes: dragged, grabbed: hit.note });
+  }
+
+  /** Show what a press would do: resize at a note's end, move on its body, add on empty grid. */
+  function onHover(event: React.MouseEvent<HTMLCanvasElement>) {
+    if (drag || !vp || !canvasRef.current) return;
+    const point = gridPoint(event);
+    const hit = point.x < 0 ? null : hitTest(project.notes, point, vp);
+    canvasRef.current.style.cursor = point.x < 0 ? "default" : !hit ? "crosshair" : hit.part === "end" ? "ew-resize" : "grab";
+  }
 
   return (
     <div ref={containerRef} style={{ flex: 1, minHeight: 0, position: "relative" }}>
       <canvas
         ref={canvasRef}
         aria-label="Piano roll"
+        onMouseDown={onMouseDown}
+        onMouseMove={onHover}
         style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
       />
     </div>

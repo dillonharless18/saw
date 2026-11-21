@@ -62,10 +62,22 @@ impl Note {
     }
 }
 
+/// Identifies a note within its clip. Never reused, so a reference held by
+/// the UI (a selection) can't silently come to mean a different note.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct NoteId(pub u32);
+
+/// Addresses one note anywhere in the project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct NoteRef {
+    pub clip: ClipId,
+    pub note: NoteId,
+}
+
 /// What a clip holds. Audio clips will be another variant.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ClipContent {
-    Midi { notes: Vec<Note> },
+    Midi { notes: Vec<(NoteId, Note)> },
 }
 
 /// A clip exists independently of where (or whether) it sits on the timeline,
@@ -74,18 +86,33 @@ pub enum ClipContent {
 pub struct Clip {
     pub length_ticks: u64,
     pub content: ClipContent,
+    next_note_id: u32,
 }
 
 impl Clip {
     pub fn midi(length_ticks: u64, notes: Vec<Note>) -> Self {
+        let notes: Vec<(NoteId, Note)> = notes
+            .into_iter()
+            .enumerate()
+            .map(|(i, n)| (NoteId(i as u32 + 1), n))
+            .collect();
         Self {
             length_ticks,
+            next_note_id: notes.len() as u32 + 1,
             content: ClipContent::Midi { notes },
         }
     }
+
+    fn insert_note(&mut self, note: Note) -> NoteId {
+        let id = NoteId(self.next_note_id);
+        self.next_note_id += 1;
+        let ClipContent::Midi { notes } = &mut self.content;
+        notes.push((id, note));
+        id
+    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ClipId(pub u32);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -108,6 +135,7 @@ pub struct Track {
 /// A note resolved to its absolute position on the timeline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TimelineNote {
+    pub id: NoteRef,
     pub track: TrackId,
     pub pitch: u8,
     pub start_tick: u64,
@@ -190,6 +218,10 @@ impl Project {
         self.clips.iter().find(|(cid, _)| *cid == id).map(|(_, c)| c)
     }
 
+    fn clip_mut(&mut self, id: ClipId) -> Option<&mut Clip> {
+        self.clips.iter_mut().find(|(cid, _)| *cid == id).map(|(_, c)| c)
+    }
+
     /// Place `clip` on `track` starting at absolute `start_tick`.
     /// Unknown track ids are ignored.
     pub fn place_clip(&mut self, track: TrackId, clip: ClipId, start_tick: u64) {
@@ -207,7 +239,11 @@ impl Project {
                     continue;
                 };
                 let ClipContent::Midi { notes: clip_notes } = &clip.content;
-                notes.extend(clip_notes.iter().map(|n| TimelineNote {
+                notes.extend(clip_notes.iter().map(|(id, n)| TimelineNote {
+                    id: NoteRef {
+                        clip: placement.clip,
+                        note: *id,
+                    },
                     track: track.id,
                     pitch: n.pitch,
                     start_tick: placement.start_tick + n.start_tick,
@@ -241,4 +277,7 @@ impl Project {
     }
 }
 
+mod commands;
 mod demo;
+
+pub use commands::{Command, CommandError};

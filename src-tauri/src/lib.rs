@@ -2,10 +2,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
-use saw_core::Project;
+use saw_core::{ClipId, Command, NoteId, NoteRef, Project, TrackId};
 use saw_engine::output::start_default_output;
 use saw_engine::{EngineHandle, Sequence};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
 /// How often the playhead position is pushed to the UI.
@@ -16,6 +16,8 @@ const PLAYHEAD_INTERVAL: Duration = Duration::from_millis(33);
 struct AppState {
     engine: Arc<Mutex<EngineHandle>>,
     project: Arc<Mutex<Project>>,
+    /// The output device's rate, for building sequences after each edit.
+    sample_rate: u32,
 }
 
 /// What the UI needs to draw the piano roll.
@@ -26,6 +28,8 @@ struct ProjectView {
     ticks_per_beat: u64,
     ticks_per_bar: u64,
     loop_range: TickRange,
+    /// The track the piano roll edits (the first one), if any.
+    track_id: Option<u32>,
     notes: Vec<NoteView>,
 }
 
@@ -39,6 +43,8 @@ struct TickRange {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct NoteView {
+    clip_id: u32,
+    note_id: u32,
     pitch: u8,
     start_tick: u64,
     duration_ticks: u64,
@@ -57,10 +63,13 @@ impl ProjectView {
                 start_tick,
                 end_tick,
             },
+            track_id: project.tracks().first().map(|t| t.id.0),
             notes: project
                 .timeline_notes()
                 .iter()
                 .map(|n| NoteView {
+                    clip_id: n.id.clip.0,
+                    note_id: n.id.note.0,
                     pitch: n.pitch,
                     start_tick: n.start_tick,
                     duration_ticks: n.duration_ticks,
@@ -69,6 +78,102 @@ impl ProjectView {
                 .collect(),
         }
     }
+}
+
+/// A note reference as the UI sends and receives it.
+#[derive(Serialize, Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+struct NoteRefDto {
+    clip_id: u32,
+    note_id: u32,
+}
+
+impl From<NoteRefDto> for NoteRef {
+    fn from(r: NoteRefDto) -> Self {
+        NoteRef {
+            clip: ClipId(r.clip_id),
+            note: NoteId(r.note_id),
+        }
+    }
+}
+
+impl From<NoteRef> for NoteRefDto {
+    fn from(r: NoteRef) -> Self {
+        NoteRefDto {
+            clip_id: r.clip.0,
+            note_id: r.note.0,
+        }
+    }
+}
+
+/// An edit from the UI, mirroring `saw_core::Command` (see `EditCommand` in `ui/transport.ts`).
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+enum CommandDto {
+    AddNote {
+        track_id: u32,
+        pitch: u8,
+        start_tick: u64,
+        duration_ticks: u64,
+        velocity: u8,
+    },
+    MoveNotes {
+        notes: Vec<NoteRefDto>,
+        delta_ticks: i64,
+        delta_pitch: i32,
+    },
+    ResizeNotes {
+        notes: Vec<NoteRefDto>,
+        delta_ticks: i64,
+    },
+    DeleteNotes {
+        notes: Vec<NoteRefDto>,
+    },
+}
+
+fn refs(notes: Vec<NoteRefDto>) -> Vec<NoteRef> {
+    notes.into_iter().map(Into::into).collect()
+}
+
+impl From<CommandDto> for Command {
+    fn from(dto: CommandDto) -> Self {
+        match dto {
+            CommandDto::AddNote {
+                track_id,
+                pitch,
+                start_tick,
+                duration_ticks,
+                velocity,
+            } => Command::AddNote {
+                track: TrackId(track_id),
+                pitch,
+                start_tick,
+                duration_ticks,
+                velocity,
+            },
+            CommandDto::MoveNotes {
+                notes,
+                delta_ticks,
+                delta_pitch,
+            } => Command::MoveNotes {
+                notes: refs(notes),
+                delta_ticks,
+                delta_pitch,
+            },
+            CommandDto::ResizeNotes { notes, delta_ticks } => Command::ResizeNotes {
+                notes: refs(notes),
+                delta_ticks,
+            },
+            CommandDto::DeleteNotes { notes } => Command::DeleteNotes { notes: refs(notes) },
+        }
+    }
+}
+
+/// The project after an edit, plus the notes the edit created or changed.
+#[derive(Serialize)]
+struct EditResult {
+    project: ProjectView,
+    notes: Vec<NoteRefDto>,
 }
 
 /// Lock shared state for an IPC command, turning a poisoned lock into an error for the UI.
@@ -85,6 +190,19 @@ fn toggle_playback(state: tauri::State<'_, AppState>) -> Result<bool, String> {
 #[tauri::command]
 fn get_project(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
     Ok(ProjectView::of(&*lock(&state.project, "project")?))
+}
+
+/// Apply one edit in the core, hand the engine the new sequence (it takes
+/// effect from the next audio block, lock-free), and return the new state.
+#[tauri::command]
+fn apply_command(state: tauri::State<'_, AppState>, command: CommandDto) -> Result<EditResult, String> {
+    let mut project = lock(&state.project, "project")?;
+    let touched = project.apply(command.into()).map_err(|e| e.to_string())?;
+    lock(&state.engine, "engine")?.load(Sequence::from_project(&project, state.sample_rate));
+    Ok(EditResult {
+        project: ProjectView::of(&project),
+        notes: touched.into_iter().map(Into::into).collect(),
+    })
 }
 
 /// Push the playhead (in ticks) to the UI whenever it moves.
@@ -126,6 +244,7 @@ pub fn run() {
     let state = AppState {
         engine: Arc::new(Mutex::new(handle)),
         project: Arc::new(Mutex::new(project)),
+        sample_rate: info.sample_rate,
     };
     let (engine, project) = (Arc::clone(&state.engine), Arc::clone(&state.project));
 
@@ -135,7 +254,7 @@ pub fn run() {
             spawn_playhead_emitter(app.handle().clone(), engine, project, info.sample_rate);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![toggle_playback, get_project])
+        .invoke_handler(tauri::generate_handler![toggle_playback, get_project, apply_command])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

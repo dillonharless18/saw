@@ -1,0 +1,299 @@
+//! Seam: the core command API — the only way the UI (and later the AI) edits notes.
+//!
+//! Every test drives `Project::apply` and observes the result through
+//! `timeline_notes()`, the same view the engine and the UI read.
+
+use saw_core::{Clip, Command, CommandError, Note, NoteRef, Project, TimeSignature, TrackId};
+
+const C4: u8 = 60;
+const E4: u8 = 64;
+const BAR: u64 = 3_840;
+
+/// 4/4 project with one track holding a 2-bar clip placed at bar 3 (tick 7_680),
+/// so clip-relative and absolute ticks differ.
+fn project_with(notes: Vec<Note>) -> (Project, TrackId) {
+    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    let clip = p.add_clip(Clip::midi(2 * BAR, notes));
+    let track = p.add_track("Synth");
+    p.place_clip(track, clip, 2 * BAR);
+    (p, track)
+}
+
+/// (pitch, absolute start, duration, velocity) of every note on the timeline.
+fn summary(p: &Project) -> Vec<(u8, u64, u64, u8)> {
+    p.timeline_notes()
+        .iter()
+        .map(|n| (n.pitch, n.start_tick, n.duration_ticks, n.velocity))
+        .collect()
+}
+
+#[test]
+fn adding_a_note_puts_it_in_the_clip_under_that_tick() {
+    let (mut p, track) = project_with(vec![]);
+
+    // Bar 3 beat 2 is absolute tick 7_680 + 960.
+    let added = p
+        .apply(Command::AddNote {
+            track,
+            pitch: C4,
+            start_tick: 2 * BAR + 960,
+            duration_ticks: 240,
+            velocity: 100,
+        })
+        .expect("add should succeed");
+
+    assert_eq!(summary(&p), vec![(C4, 2 * BAR + 960, 240, 100)]);
+    let on_timeline: Vec<NoteRef> = p.timeline_notes().iter().map(|n| n.id).collect();
+    assert_eq!(added, on_timeline, "apply returns the new note's reference");
+}
+
+#[test]
+fn adding_a_note_where_no_clip_is_placed_is_rejected() {
+    let (mut p, track) = project_with(vec![]);
+
+    // Bar 1 is before the clip; tick 4 × BAR is the clip's exclusive end.
+    for start_tick in [0, 4 * BAR] {
+        let result = p.apply(Command::AddNote {
+            track,
+            pitch: C4,
+            start_tick,
+            duration_ticks: 240,
+            velocity: 100,
+        });
+        assert!(
+            matches!(result, Err(CommandError::NoClipAt { .. })),
+            "add at {start_tick} should find no clip, got {result:?}"
+        );
+    }
+    assert!(summary(&p).is_empty());
+}
+
+/// References of the timeline notes, in timeline order.
+fn refs(p: &Project) -> Vec<NoteRef> {
+    p.timeline_notes().iter().map(|n| n.id).collect()
+}
+
+#[test]
+fn moving_notes_shifts_each_by_the_same_time_and_pitch() {
+    // Clip-relative ticks 0, 480 and 960 → absolute 7_680, 8_160, 8_640.
+    let (mut p, _) = project_with(vec![
+        Note::new(C4, 0, 240, 100),
+        Note::new(E4, 480, 240, 90),
+        Note::new(C4, 960, 240, 80),
+    ]);
+    let [first, second, third] = refs(&p)[..] else {
+        panic!()
+    };
+
+    let moved = p
+        .apply(Command::MoveNotes {
+            notes: vec![first, second],
+            delta_ticks: 240,
+            delta_pitch: 2,
+        })
+        .expect("move should succeed");
+
+    assert_eq!(
+        summary(&p),
+        vec![
+            (62, 7_920, 240, 100),
+            (66, 8_400, 240, 90),
+            (C4, 8_640, 240, 80)
+        ]
+    );
+    assert_eq!(moved, vec![first, second]);
+    assert_eq!(
+        refs(&p),
+        vec![first, second, third],
+        "moving keeps identity"
+    );
+}
+
+#[test]
+fn a_move_that_would_leave_the_clip_or_midi_range_moves_nothing() {
+    // One note at the clip start, one at the top of the MIDI range.
+    let (mut p, _) = project_with(vec![
+        Note::new(C4, 480, 240, 100),
+        Note::new(127, 960, 240, 100),
+    ]);
+    let both = refs(&p);
+    let before = summary(&p);
+
+    let too_early = Command::MoveNotes {
+        notes: both.clone(),
+        delta_ticks: -481,
+        delta_pitch: 0,
+    };
+    let too_high = Command::MoveNotes {
+        notes: both.clone(),
+        delta_ticks: 0,
+        delta_pitch: 1,
+    };
+    let too_low = Command::MoveNotes {
+        notes: both.clone(),
+        delta_ticks: 0,
+        delta_pitch: -61,
+    };
+
+    for command in [too_early, too_high, too_low] {
+        let result = p.apply(command.clone());
+        assert!(matches!(result, Err(CommandError::OutOfRange(_))), "{command:?} gave {result:?}");
+        assert_eq!(
+            summary(&p),
+            before,
+            "{command:?} must leave every note in place"
+        );
+    }
+}
+
+#[test]
+fn editing_a_note_that_does_not_exist_is_rejected() {
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, 240, 100)]);
+    let real = refs(&p)[0];
+    let missing = NoteRef {
+        note: saw_core::NoteId(99),
+        ..real
+    };
+
+    let result = p.apply(Command::MoveNotes {
+        notes: vec![real, missing],
+        delta_ticks: 240,
+        delta_pitch: 0,
+    });
+
+    assert_eq!(result, Err(CommandError::UnknownNote(missing)));
+    assert_eq!(
+        summary(&p),
+        vec![(C4, 2 * BAR, 240, 100)],
+        "the real note must not move either"
+    );
+}
+
+#[test]
+fn resizing_notes_changes_each_length_by_the_same_amount() {
+    let (mut p, _) = project_with(vec![
+        Note::new(C4, 0, 240, 100),
+        Note::new(E4, 480, 480, 100),
+    ]);
+    let both = refs(&p);
+
+    let resized = p
+        .apply(Command::ResizeNotes {
+            notes: both.clone(),
+            delta_ticks: 240,
+        })
+        .expect("resize should succeed");
+
+    assert_eq!(
+        summary(&p),
+        vec![(C4, 2 * BAR, 480, 100), (E4, 2 * BAR + 480, 720, 100)]
+    );
+    assert_eq!(resized, both);
+}
+
+#[test]
+fn a_resize_that_would_leave_a_note_with_no_length_resizes_nothing() {
+    let (mut p, _) = project_with(vec![
+        Note::new(C4, 0, 240, 100),
+        Note::new(E4, 480, 480, 100),
+    ]);
+    let before = summary(&p);
+
+    // Shrinking by 240 empties the shorter note.
+    let result = p.apply(Command::ResizeNotes {
+        notes: refs(&p),
+        delta_ticks: -240,
+    });
+
+    assert!(matches!(result, Err(CommandError::TooShort(_))), "got {result:?}");
+    assert_eq!(summary(&p), before);
+}
+
+#[test]
+fn deleting_notes_removes_only_those_notes() {
+    let (mut p, _) = project_with(vec![
+        Note::new(C4, 0, 240, 100),
+        Note::new(E4, 480, 240, 100),
+        Note::new(C4, 960, 240, 100),
+    ]);
+    let [first, second, third] = refs(&p)[..] else {
+        panic!()
+    };
+
+    let result = p
+        .apply(Command::DeleteNotes {
+            notes: vec![first, third],
+        })
+        .expect("delete should succeed");
+
+    assert_eq!(summary(&p), vec![(E4, 2 * BAR + 480, 240, 100)]);
+    assert_eq!(refs(&p), vec![second]);
+    assert!(result.is_empty(), "a delete leaves no notes to select");
+}
+
+#[test]
+fn a_note_added_after_a_delete_gets_a_fresh_reference() {
+    let (mut p, track) = project_with(vec![
+        Note::new(C4, 0, 240, 100),
+        Note::new(E4, 480, 240, 100),
+    ]);
+    let deleted = refs(&p)[1];
+    p.apply(Command::DeleteNotes {
+        notes: vec![deleted],
+    })
+    .unwrap();
+
+    let added = p
+        .apply(Command::AddNote {
+            track,
+            pitch: E4,
+            start_tick: 2 * BAR,
+            duration_ticks: 240,
+            velocity: 100,
+        })
+        .unwrap();
+
+    // A stale selection holding `deleted` must not pick up the new note.
+    assert_ne!(added, vec![deleted]);
+}
+
+#[test]
+fn adding_a_note_outside_midi_range_or_with_no_length_is_rejected() {
+    let (mut p, track) = project_with(vec![]);
+    let add = |pitch, duration_ticks, velocity| Command::AddNote {
+        track,
+        pitch,
+        start_tick: 2 * BAR,
+        duration_ticks,
+        velocity,
+    };
+
+    assert!(matches!(p.apply(add(128, 240, 100)), Err(CommandError::OutOfRange(_))));
+    assert!(matches!(p.apply(add(C4, 240, 128)), Err(CommandError::OutOfRange(_))));
+    assert!(matches!(p.apply(add(C4, 0, 100)), Err(CommandError::TooShort(_))));
+    assert!(summary(&p).is_empty());
+}
+
+#[test]
+fn a_move_past_the_end_of_the_clip_moves_nothing() {
+    // The 2-bar clip is 7_680 ticks long; this note starts 240 before its end.
+    let (mut p, _) = project_with(vec![Note::new(C4, 7_440, 240, 100)]);
+    let before = summary(&p);
+
+    let result = p.apply(Command::MoveNotes { notes: refs(&p), delta_ticks: 240, delta_pitch: 0 });
+
+    assert!(matches!(result, Err(CommandError::OutOfRange(_))));
+    assert_eq!(summary(&p), before);
+}
+
+#[test]
+fn deleting_a_note_that_does_not_exist_deletes_nothing() {
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, 240, 100)]);
+    let real = refs(&p)[0];
+    let missing = NoteRef { note: saw_core::NoteId(99), ..real };
+
+    let result = p.apply(Command::DeleteNotes { notes: vec![real, missing] });
+
+    assert_eq!(result, Err(CommandError::UnknownNote(missing)));
+    assert_eq!(refs(&p), vec![real], "the real note must survive");
+}

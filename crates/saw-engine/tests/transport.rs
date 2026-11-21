@@ -248,3 +248,56 @@ fn the_playhead_reports_the_rendered_position_within_the_loop() {
     render_blocks(&mut processor, LOOP_FRAMES, 512);
     assert_eq!(handle.playhead_frame(), 10_000, "should wrap back into the loop");
 }
+
+// Ticket 03: hand edits reach the engine as a fresh `Sequence` while it plays.
+
+/// Load `project` into a running engine, as the IPC layer does after each edit.
+fn load_edit(handle: &mut saw_engine::EngineHandle, project: &Project) {
+    handle.load(Sequence::from_project(project, SAMPLE_RATE));
+}
+
+#[test]
+fn an_edit_made_mid_loop_sounds_from_where_the_loop_has_got_to() {
+    let sixteenth = 240;
+    let (mut handle, mut processor) = engine_with(&project_with(vec![Note::new(A4, 0, sixteenth, 100)]));
+    handle.play();
+    // Halfway through the first pass (off a block boundary), add one note that
+    // has already gone by (beat 2) and one still ahead (bar 2, beat 3).
+    let mut left = render_blocks(&mut processor, 96_123, 512);
+    load_edit(
+        &mut handle,
+        &project_with(vec![
+            Note::new(A4, 0, sixteenth, 100),
+            Note::new(A4, 960, sixteenth, 100),
+            Note::new(A4, 5_760, sixteenth, 100),
+        ]),
+    );
+    left.extend(render_blocks(&mut processor, LOOP_FRAMES * 2 - 96_123, 512));
+
+    // Beat 2 = 24_000 frames, bar 2 beat 3 = 144_000. The passed note waits
+    // for the next pass; the one ahead plays in this one.
+    let found = onsets(&left, 1_000);
+    let expected = [0, 144_000, LOOP_FRAMES, LOOP_FRAMES + 24_000, LOOP_FRAMES + 144_000];
+    assert_eq!(found.len(), expected.len(), "onsets found: {found:?}");
+    for (got, want) in found.iter().zip(expected) {
+        assert!(got.abs_diff(want) <= 1, "onset at {got}, expected {want}");
+    }
+}
+
+#[test]
+fn loading_an_edit_while_a_note_sounds_does_not_click() {
+    let (mut handle, mut processor) = engine_with(&sustained_a4());
+    handle.play();
+    render(&mut processor, SAMPLE_RATE as usize / 2);
+    let steady = channel(&render(&mut processor, 4_827), 0); // load off-cycle
+
+    // Delete the sounding note: the edit must not cut it off mid-waveform.
+    load_edit(&mut handle, &project_with(vec![]));
+    let after = channel(&render(&mut processor, 480), 0);
+
+    let mut across_load = vec![*steady.last().unwrap()];
+    across_load.extend(&after);
+    let reference = max_step(&steady);
+    let step = max_step(&across_load);
+    assert!(step <= reference * 1.05, "click: step {step} exceeds the steady note's {reference}");
+}

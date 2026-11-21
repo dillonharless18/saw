@@ -34,11 +34,13 @@ export default function App({ transport }: { transport: Transport }) {
   }, [toggle]);
 
   return (
-    <main>
-      <button type="button" onClick={toggle}>
+    <main style={{ display: "flex", alignItems: "center", gap: 12, padding: 16 }}>
+      <button type="button" className="primary" onClick={toggle}>
         {playing ? "Stop" : "Play"}
       </button>
-      <p>{playing ? "Playing" : "Stopped"}</p>
+      <p className="muted" style={{ margin: 0 }}>
+        {playing ? "Playing" : "Stopped"}
+      </p>
     </main>
   );
 }

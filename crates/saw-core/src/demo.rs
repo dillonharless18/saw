@@ -1,0 +1,36 @@
+//! The hardcoded demo project used until projects can be created and saved.
+
+use crate::{Clip, Note, Position, Project, TimeSignature};
+
+const EIGHTH: u64 = 480;
+
+impl Project {
+    /// A 2-bar synthwave-style loop at 110 bpm: an eighth-note arpeggio over
+    /// held roots, A minor then F major, looping bars 1–2.
+    pub fn demo() -> Project {
+        let mut p = Project::new(110.0, TimeSignature::new(4, 4));
+        let bar = p.time_signature().ticks_per_bar();
+
+        // (root, arpeggio) per bar, MIDI note numbers.
+        let bars: [(u8, [u8; 4]); 2] = [
+            (45, [57, 60, 64, 69]), // A2 | A3 C4 E4 A4
+            (41, [53, 57, 60, 65]), // F2 | F3 A3 C4 F4
+        ];
+        let mut notes = Vec::new();
+        for (i, (root, arp)) in bars.iter().enumerate() {
+            let bar_start = i as u64 * bar;
+            notes.push(Note::new(*root, bar_start, bar - EIGHTH / 2, 90));
+            for step in 0..8u64 {
+                let pitch = arp[[0, 1, 2, 3, 2, 1, 2, 3][step as usize]];
+                let velocity = if step % 2 == 0 { 100 } else { 76 };
+                notes.push(Note::new(pitch, bar_start + step * EIGHTH, EIGHTH - 60, velocity));
+            }
+        }
+
+        let clip = p.add_clip(Clip::midi(2 * bar, notes));
+        let track = p.add_track("Synth");
+        p.place_clip(track, clip, 0);
+        p.set_loop(0, p.tick_at(Position::new(3, 1, 0)));
+        p
+    }
+}

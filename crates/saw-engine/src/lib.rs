@@ -1,25 +1,88 @@
 //! SAW audio engine: transport, scheduling, instruments and rendering.
-//! The audio thread never locks, allocates or touches the project model.
+//! The audio thread never locks, allocates, frees or touches the project model.
 
-use std::f32::consts::TAU;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use rtrb::{Consumer, Producer, RingBuffer};
+use saw_core::Project;
+
+pub mod output;
+mod synth;
+
+use synth::PolySynth;
 
 const COMMAND_QUEUE_CAPACITY: usize = 256;
-const TEST_TONE_HZ: f32 = 440.0;
-const TEST_TONE_GAIN: f32 = 0.2;
+const GARBAGE_QUEUE_CAPACITY: usize = 16;
 /// Start/stop fade length; long enough to avoid clicks, short enough to feel instant.
 const FADE_SECONDS: f32 = 0.02;
+
+/// A note in sample frames, ready for the audio thread.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct SequenceNote {
+    start_frame: u64,
+    end_frame: u64,
+    pitch: u8,
+    velocity: u8,
+}
+
+/// A render-ready snapshot of the project: notes in frames, sorted by start,
+/// plus the loop region. Built on the UI side, never on the audio thread.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sequence {
+    notes: Vec<SequenceNote>,
+    loop_start: u64,
+    loop_end: u64,
+}
+
+impl Sequence {
+    pub fn from_project(project: &Project, sample_rate: u32) -> Self {
+        let frame = |tick| project.frame_at_tick(tick, sample_rate);
+        let notes = project
+            .timeline_notes()
+            .iter()
+            .map(|n| SequenceNote {
+                start_frame: frame(n.start_tick),
+                end_frame: frame(n.start_tick + n.duration_ticks),
+                pitch: n.pitch,
+                velocity: n.velocity,
+            })
+            .collect();
+        let (loop_start, loop_end) = project.loop_range();
+        Self {
+            notes,
+            loop_start: frame(loop_start),
+            loop_end: frame(loop_end),
+        }
+    }
+
+    fn empty() -> Self {
+        Self {
+            notes: Vec::new(),
+            loop_start: 0,
+            loop_end: u64::MAX,
+        }
+    }
+
+    /// Index of the first note starting at or after `frame`.
+    fn first_note_at_or_after(&self, frame: u64) -> usize {
+        self.notes.partition_point(|n| n.start_frame < frame)
+    }
+}
 
 /// Commands sent from the UI side to the audio thread.
 enum Command {
     Play,
     Stop,
+    Load(Box<Sequence>),
 }
 
 /// Held by the UI side; sends commands to the audio thread.
 pub struct EngineHandle {
     commands: Producer<Command>,
+    /// Sequences the audio thread has finished with, freed here instead.
+    garbage: Consumer<Box<Sequence>>,
+    playhead: Arc<AtomicU64>,
     /// The transport state this handle last requested.
     playing: bool,
 }
@@ -27,9 +90,13 @@ pub struct EngineHandle {
 /// Owned by the audio thread; renders one block per driver callback.
 pub struct AudioProcessor {
     commands: Consumer<Command>,
-    sample_rate: f32,
+    garbage: Producer<Box<Sequence>>,
+    playhead: Arc<AtomicU64>,
+    sequence: Box<Sequence>,
+    next_note: usize,
+    position: u64,
+    synth: PolySynth,
     playing: bool,
-    phase: f32,
     /// Current fade gain in 0..=1, ramping toward 1 while playing and 0 when stopped.
     gain: f32,
     gain_step: f32,
@@ -37,17 +104,25 @@ pub struct AudioProcessor {
 
 /// Create a connected handle/processor pair for the given sample rate.
 pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
-    let (producer, consumer) = RingBuffer::new(COMMAND_QUEUE_CAPACITY);
+    let (command_tx, command_rx) = RingBuffer::new(COMMAND_QUEUE_CAPACITY);
+    let (garbage_tx, garbage_rx) = RingBuffer::new(GARBAGE_QUEUE_CAPACITY);
+    let playhead = Arc::new(AtomicU64::new(0));
     (
         EngineHandle {
-            commands: producer,
+            commands: command_tx,
+            garbage: garbage_rx,
+            playhead: Arc::clone(&playhead),
             playing: false,
         },
         AudioProcessor {
-            commands: consumer,
-            sample_rate: sample_rate as f32,
+            commands: command_rx,
+            garbage: garbage_tx,
+            playhead,
+            sequence: Box::new(Sequence::empty()),
+            next_note: 0,
+            position: 0,
+            synth: PolySynth::new(sample_rate),
             playing: false,
-            phase: 0.0,
             gain: 0.0,
             gain_step: 1.0 / (FADE_SECONDS * sample_rate as f32),
         },
@@ -75,9 +150,20 @@ impl EngineHandle {
         self.playing
     }
 
+    /// Replace what the engine plays. Takes effect at the next audio block.
+    pub fn load(&mut self, sequence: Sequence) {
+        self.send(Command::Load(Box::new(sequence)));
+    }
+
+    /// The frame the engine has rendered up to, within the loop.
+    pub fn playhead_frame(&self) -> u64 {
+        self.playhead.load(Ordering::Relaxed)
+    }
+
     fn send(&mut self, command: Command) {
+        while self.garbage.pop().is_ok() {}
         // A full queue means the audio thread has stalled; dropping a
-        // transport command is preferable to blocking the UI.
+        // command is preferable to blocking the UI.
         let _ = self.commands.push(command);
     }
 }
@@ -90,12 +176,14 @@ impl AudioProcessor {
         for frame in out.chunks_mut(channels) {
             self.advance_fade();
             let sample = if self.gain > 0.0 {
-                self.next_tone_sample() * self.gain
+                self.next_sequence_sample() * self.gain
             } else {
+                self.rewind_when_silent();
                 0.0
             };
             frame.fill(sample);
         }
+        self.playhead.store(self.position, Ordering::Relaxed);
     }
 
     fn apply_pending_commands(&mut self) {
@@ -103,6 +191,14 @@ impl AudioProcessor {
             match command {
                 Command::Play => self.playing = true,
                 Command::Stop => self.playing = false,
+                Command::Load(sequence) => {
+                    let old = std::mem::replace(&mut self.sequence, sequence);
+                    if let Err(rtrb::PushError::Full(old)) = self.garbage.push(old) {
+                        // Never free on the audio thread; leaking is the lesser evil.
+                        std::mem::forget(old);
+                    }
+                    self.next_note = self.sequence.first_note_at_or_after(self.position);
+                }
             }
         }
     }
@@ -117,13 +213,37 @@ impl AudioProcessor {
         }
     }
 
-    /// The sound source: one sample of the test tone, before the fade.
-    fn next_tone_sample(&mut self) -> f32 {
-        let phase_step = TAU * TEST_TONE_HZ / self.sample_rate;
-        let sample = self.phase.sin() * TEST_TONE_GAIN;
-        self.phase = (self.phase + phase_step) % TAU;
+    /// The sound source: trigger due notes, render the synth, advance the
+    /// transport and wrap at the loop end.
+    fn next_sequence_sample(&mut self) -> f32 {
+        let seq = &self.sequence;
+        while let Some(note) = seq.notes.get(self.next_note) {
+            if note.start_frame > self.position {
+                break;
+            }
+            if note.start_frame == self.position {
+                self.synth.note_on(note.pitch, note.velocity, note.end_frame);
+            }
+            self.next_note += 1;
+        }
+
+        let sample = self.synth.next_sample(self.position);
+
+        self.position += 1;
+        if self.position >= seq.loop_end {
+            self.position = seq.loop_start;
+            self.next_note = seq.first_note_at_or_after(seq.loop_start);
+            self.synth.release_all();
+        }
         sample
     }
-}
 
-pub mod output;
+    /// Once fully stopped, return to the loop start so the next play begins there.
+    fn rewind_when_silent(&mut self) {
+        if !self.playing && self.position != self.sequence.loop_start {
+            self.position = self.sequence.loop_start;
+            self.next_note = self.sequence.first_note_at_or_after(self.position);
+            self.synth.reset();
+        }
+    }
+}

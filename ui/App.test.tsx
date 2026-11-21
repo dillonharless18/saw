@@ -3,13 +3,20 @@
 // The transport is faked at the IPC boundary — the only fake in these tests.
 // Everything inside the UI runs for real.
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup } from "@testing-library/react";
 
 import App from "./App";
-import type { Transport } from "./transport";
+import type { ProjectView, Transport } from "./transport";
+
+const emptyProject: ProjectView = {
+  tempoBpm: 120,
+  ticksPerBeat: 960,
+  ticksPerBar: 3_840,
+  loopRange: { startTick: 0, endTick: 7_680 },
+  notes: [],
+};
 
 /** A transport that records toggles instead of calling Rust. */
 function createFakeTransport() {
@@ -20,6 +27,12 @@ function createFakeTransport() {
       fake.toggleCalls += 1;
       playing = !playing;
       return playing;
+    },
+    async getProject() {
+      return emptyProject;
+    },
+    onPlayhead() {
+      return () => {};
     },
   } satisfies Transport & { toggleCalls: number };
   return fake;

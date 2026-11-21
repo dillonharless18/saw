@@ -2875,6 +2875,7 @@ dependencies = [
 name = "saw"
 version = "0.1.0"
 dependencies = [
+ "saw-core",
  "saw-engine",
  "serde",
  "serde_json",
@@ -2892,6 +2893,7 @@ version = "0.1.0"
 dependencies = [
  "cpal",
  "rtrb",
+ "saw-core",
 ]
 
 [[package]]

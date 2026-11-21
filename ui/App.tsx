@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
-import type { Transport } from "./transport";
+import { PianoRoll } from "./pianoRoll/PianoRoll";
+import type { ProjectView, Transport } from "./transport";
 
 /** Elements where Space must keep its normal typing meaning. */
 function isTextEntry(target: EventTarget | null): boolean {
@@ -15,6 +16,13 @@ function isTextEntry(target: EventTarget | null): boolean {
 
 export default function App({ transport }: { transport: Transport }) {
   const [playing, setPlaying] = useState(false);
+  const [project, setProject] = useState<ProjectView | null>(null);
+  const [playheadTick, setPlayheadTick] = useState(0);
+
+  useEffect(() => {
+    transport.getProject().then(setProject);
+    return transport.onPlayhead(setPlayheadTick);
+  }, [transport]);
 
   const toggle = useCallback(() => {
     transport.toggle().then(setPlaying);
@@ -34,13 +42,30 @@ export default function App({ transport }: { transport: Transport }) {
   }, [toggle]);
 
   return (
-    <main style={{ display: "flex", alignItems: "center", gap: 12, padding: 16 }}>
-      <button type="button" className="primary" onClick={toggle}>
-        {playing ? "Stop" : "Play"}
-      </button>
-      <p className="muted" style={{ margin: 0 }}>
-        {playing ? "Playing" : "Stopped"}
-      </p>
+    <main style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+      <header
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 12,
+          padding: "10px 16px",
+          background: "var(--surface)",
+          borderBottom: "1px solid var(--border)",
+        }}
+      >
+        <button type="button" className="primary" onClick={toggle}>
+          {playing ? "Stop" : "Play"}
+        </button>
+        <p className="muted" style={{ margin: 0 }}>
+          {playing ? "Playing" : "Stopped"}
+        </p>
+        {project && (
+          <p className="muted" style={{ margin: 0, marginLeft: "auto" }}>
+            {project.tempoBpm} bpm
+          </p>
+        )}
+      </header>
+      {project && <PianoRoll project={project} playheadTick={playheadTick} />}
     </main>
   );
 }

@@ -1,0 +1,3 @@
+// jsdom has no canvas; return no context so drawing is skipped in tests
+// instead of jsdom logging "not implemented" errors. Drawing is checked by eye.
+HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;

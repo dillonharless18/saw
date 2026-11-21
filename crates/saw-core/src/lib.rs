@@ -1,2 +1,244 @@
 //! SAW core: the authoritative project model, command API, undo history and
 //! proposals. Pure Rust — no audio, no Tauri — so it stays fast to test-drive.
+
+/// Ticks per quarter note.
+pub const PPQ: u64 = 960;
+
+/// A time signature, e.g. 4/4 or 6/8. A beat is one `denominator` note.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TimeSignature {
+    pub numerator: u8,
+    pub denominator: u8,
+}
+
+impl TimeSignature {
+    pub fn new(numerator: u8, denominator: u8) -> Self {
+        Self {
+            numerator,
+            denominator,
+        }
+    }
+
+    pub fn ticks_per_beat(&self) -> u64 {
+        PPQ * 4 / self.denominator as u64
+    }
+
+    pub fn ticks_per_bar(&self) -> u64 {
+        self.ticks_per_beat() * self.numerator as u64
+    }
+}
+
+/// A musical position: 1-based bar and beat, plus ticks into the beat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Position {
+    pub bar: u32,
+    pub beat: u32,
+    pub tick: u64,
+}
+
+impl Position {
+    pub fn new(bar: u32, beat: u32, tick: u64) -> Self {
+        Self { bar, beat, tick }
+    }
+}
+
+/// A MIDI note inside a clip; `start_tick` is relative to the clip start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Note {
+    pub pitch: u8,
+    pub start_tick: u64,
+    pub duration_ticks: u64,
+    pub velocity: u8,
+}
+
+impl Note {
+    pub fn new(pitch: u8, start_tick: u64, duration_ticks: u64, velocity: u8) -> Self {
+        Self {
+            pitch,
+            start_tick,
+            duration_ticks,
+            velocity,
+        }
+    }
+}
+
+/// What a clip holds. Audio clips will be another variant.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ClipContent {
+    Midi { notes: Vec<Note> },
+}
+
+/// A clip exists independently of where (or whether) it sits on the timeline,
+/// so a future clip launcher can reference it too.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Clip {
+    pub length_ticks: u64,
+    pub content: ClipContent,
+}
+
+impl Clip {
+    pub fn midi(length_ticks: u64, notes: Vec<Note>) -> Self {
+        Self {
+            length_ticks,
+            content: ClipContent::Midi { notes },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ClipId(pub u32);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TrackId(pub u32);
+
+/// A clip placed on a track's timeline at an absolute tick.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClipPlacement {
+    pub clip: ClipId,
+    pub start_tick: u64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Track {
+    pub id: TrackId,
+    pub name: String,
+    pub placements: Vec<ClipPlacement>,
+}
+
+/// A note resolved to its absolute position on the timeline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TimelineNote {
+    pub track: TrackId,
+    pub pitch: u8,
+    pub start_tick: u64,
+    pub duration_ticks: u64,
+    pub velocity: u8,
+}
+
+/// The whole project. Owns tempo and meter; all musical-time conversions
+/// go through it so a tempo map can replace the single tempo later.
+#[derive(Debug, Clone)]
+pub struct Project {
+    tempo_bpm: f64,
+    time_signature: TimeSignature,
+    clips: Vec<(ClipId, Clip)>,
+    tracks: Vec<Track>,
+    /// Loop (cycle) region as [start, end) ticks.
+    loop_range: (u64, u64),
+    next_id: u32,
+}
+
+impl Project {
+    pub fn new(tempo_bpm: f64, time_signature: TimeSignature) -> Self {
+        Self {
+            tempo_bpm,
+            time_signature,
+            clips: Vec::new(),
+            tracks: Vec::new(),
+            loop_range: (0, time_signature.ticks_per_bar() * 4),
+            next_id: 1,
+        }
+    }
+
+    pub fn tempo_bpm(&self) -> f64 {
+        self.tempo_bpm
+    }
+
+    pub fn time_signature(&self) -> TimeSignature {
+        self.time_signature
+    }
+
+    pub fn tracks(&self) -> &[Track] {
+        &self.tracks
+    }
+
+    /// The loop region as [start, end) ticks.
+    pub fn loop_range(&self) -> (u64, u64) {
+        self.loop_range
+    }
+
+    /// Set the loop region to [start, end) ticks. Empty or reversed ranges are ignored.
+    pub fn set_loop(&mut self, start_tick: u64, end_tick: u64) {
+        if end_tick > start_tick {
+            self.loop_range = (start_tick, end_tick);
+        }
+    }
+
+    fn fresh_id(&mut self) -> u32 {
+        let id = self.next_id;
+        self.next_id += 1;
+        id
+    }
+
+    pub fn add_clip(&mut self, clip: Clip) -> ClipId {
+        let id = ClipId(self.fresh_id());
+        self.clips.push((id, clip));
+        id
+    }
+
+    pub fn add_track(&mut self, name: &str) -> TrackId {
+        let id = TrackId(self.fresh_id());
+        self.tracks.push(Track {
+            id,
+            name: name.to_string(),
+            placements: Vec::new(),
+        });
+        id
+    }
+
+    pub fn clip(&self, id: ClipId) -> Option<&Clip> {
+        self.clips.iter().find(|(cid, _)| *cid == id).map(|(_, c)| c)
+    }
+
+    /// Place `clip` on `track` starting at absolute `start_tick`.
+    /// Unknown track ids are ignored.
+    pub fn place_clip(&mut self, track: TrackId, clip: ClipId, start_tick: u64) {
+        if let Some(t) = self.tracks.iter_mut().find(|t| t.id == track) {
+            t.placements.push(ClipPlacement { clip, start_tick });
+        }
+    }
+
+    /// Every note on the timeline at its absolute position, ordered by start.
+    pub fn timeline_notes(&self) -> Vec<TimelineNote> {
+        let mut notes = Vec::new();
+        for track in &self.tracks {
+            for placement in &track.placements {
+                let Some(clip) = self.clip(placement.clip) else {
+                    continue;
+                };
+                let ClipContent::Midi { notes: clip_notes } = &clip.content;
+                notes.extend(clip_notes.iter().map(|n| TimelineNote {
+                    track: track.id,
+                    pitch: n.pitch,
+                    start_tick: placement.start_tick + n.start_tick,
+                    duration_ticks: n.duration_ticks,
+                    velocity: n.velocity,
+                }));
+            }
+        }
+        notes.sort_by_key(|n| (n.start_tick, n.pitch));
+        notes
+    }
+
+    /// Absolute tick of a bar/beat position.
+    pub fn tick_at(&self, position: Position) -> u64 {
+        let ts = self.time_signature;
+        (position.bar as u64 - 1) * ts.ticks_per_bar()
+            + (position.beat as u64 - 1) * ts.ticks_per_beat()
+            + position.tick
+    }
+
+    /// Sample frame at which `tick` falls, at `sample_rate` frames per second.
+    pub fn frame_at_tick(&self, tick: u64, sample_rate: u32) -> u64 {
+        let seconds = tick as f64 / PPQ as f64 * 60.0 / self.tempo_bpm;
+        (seconds * sample_rate as f64).round() as u64
+    }
+
+    /// Tick at sample `frame`, rounding partial ticks down.
+    pub fn tick_at_frame(&self, frame: u64, sample_rate: u32) -> u64 {
+        let seconds = frame as f64 / sample_rate as f64;
+        (seconds * self.tempo_bpm / 60.0 * PPQ as f64).floor() as u64
+    }
+}
+
+mod demo;

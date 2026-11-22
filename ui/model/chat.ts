@@ -29,10 +29,23 @@ export type Outcome =
   | { status: "truncated"; text: string }
   | { status: "refused" }
   /** The model was still asking for tools after `MAX_TURNS` turns. */
-  | { status: "gaveUp" };
+  | { status: "gaveUp" }
+  /** The user stopped the reply; `text` is what had arrived of the turn under way. */
+  | { status: "stopped"; text: string };
 
 /** Model turns allowed for one question. */
 export const MAX_TURNS = 8;
+
+/** The result given for a tool call that was never started because the reply was stopped. */
+export const NOT_RUN = "Not run: the user stopped the reply.";
+
+/** What the model is told in place of a turn the user stopped: `seen` is the text of it they saw. */
+export function stoppedNote(seen: string): string {
+  const shown = seen.trim();
+  return shown
+    ? `(The user stopped your reply before it finished. What they saw of it: "${shown}")`
+    : "(The user stopped your reply before you had written anything.)";
+}
 
 async function runTool(tools: Tool[], call: ToolCall): Promise<ToolResult> {
   const tool = tools.find((t) => t.spec.name === call.name);
@@ -49,23 +62,48 @@ async function runTool(tools: Tool[], call: ToolCall): Promise<ToolResult> {
  * conversation to continue from: `history` plus this exchange when it was
  * answered, `history` as it was otherwise (a refused or cut-off exchange is
  * not replayed). Provider failures reject.
+ *
+ * `signal` stops the reply: the request under way is dropped, a tool already
+ * running finishes and no other is started. The conversation then keeps the
+ * question and every finished tool round, since their effects stand, and
+ * ends with a note to the model in place of the turn that was cut.
  */
 export async function ask(
   setup: ChatSetup,
   history: readonly ModelMessage[],
   question: string,
   onEvent: (event: ChatEvent) => void,
+  signal?: AbortSignal,
 ): Promise<{ outcome: Outcome; history: ModelMessage[] }> {
   const messages: ModelMessage[] = [...history, { role: "user", text: question }];
   const abandoned = (outcome: Outcome) => ({ outcome, history: [...history] });
+  const stopped = (text: string) => ({
+    outcome: { status: "stopped", text } satisfies Outcome,
+    history: [...messages, { role: "user", text: stoppedNote(text) } satisfies ModelMessage],
+  });
 
   for (let turns = 0; turns < MAX_TURNS; turns++) {
+    if (signal?.aborted) return stopped("");
     let turn: ModelTurn | null = null;
-    const request = { system: setup.system, messages, tools: setup.tools.map((t) => t.spec) };
-    for await (const event of setup.provider.streamTurn(request)) {
-      if (event.type === "turn") turn = event.turn;
-      else onEvent(event);
+    // The text of this turn so far, in case it is stopped.
+    let text = "";
+    const request = { system: setup.system, messages: [...messages], tools: setup.tools.map((t) => t.spec) };
+    try {
+      for await (const event of setup.provider.streamTurn(request, signal)) {
+        if (event.type === "turn") turn = event.turn;
+        else {
+          text = event.type === "text" ? text + event.delta : "";
+          onEvent(event);
+        }
+        // Checked here too: a provider need not notice the signal itself.
+        if (signal?.aborted) break;
+      }
+    } catch (error) {
+      // Whatever a dropped request throws, it was the stop.
+      if (!signal?.aborted) throw error;
     }
+    // A turn that had just finished is cut too: acting on it would start what the user stopped.
+    if (signal?.aborted) return stopped(text);
     if (!turn) throw new Error("the model provider ended a turn without a result");
 
     // A refused or cut-off turn may hold half-written tool calls: never run them.
@@ -79,10 +117,15 @@ export async function ask(
 
     const results: ToolResult[] = [];
     for (const call of turn.toolCalls) {
+      if (signal?.aborted) {
+        results.push({ callId: call.id, content: NOT_RUN, isError: true });
+        continue;
+      }
       onEvent({ type: "tool", call });
       results.push(await runTool(setup.tools, call));
     }
     messages.push({ role: "toolResults", results });
   }
+  if (signal?.aborted) return stopped("");
   return abandoned({ status: "gaveUp" });
 }

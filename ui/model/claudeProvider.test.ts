@@ -193,4 +193,26 @@ describe("what the Claude adapter reports", () => {
     expect(failure).toBeInstanceOf(ModelError);
     expect(failure.kind).toBe("auth");
   });
+
+  it("drops the request when the reply is stopped, and does not ask again", async () => {
+    let requests = 0;
+    const provider = createClaudeProvider({
+      apiKey: "sk-test",
+      // A reply that never comes: it ends only when the request is dropped.
+      fetch: (_url, init) => {
+        requests += 1;
+        return new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+        });
+      },
+    });
+    const stop = new AbortController();
+
+    const outcome = run(provider.streamTurn(request(QUESTION), stop.signal)).catch((e) => e);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    stop.abort();
+
+    expect(await outcome).toBeInstanceOf(ModelError);
+    expect(requests).toBe(1);
+  });
 });

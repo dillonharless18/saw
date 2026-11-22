@@ -56,8 +56,12 @@ export type ModelEvent =
   | { type: "turn"; turn: ModelTurn };
 
 export interface ModelProvider {
-  /** Run one model turn: text as it arrives, then the finished turn. Throws `ModelError`. */
-  streamTurn(request: ModelRequest): AsyncIterable<ModelEvent>;
+  /**
+   * Run one model turn: text as it arrives, then the finished turn. Throws
+   * `ModelError`. When `signal` fires the request is dropped and the stream
+   * throws.
+   */
+  streamTurn(request: ModelRequest, signal?: AbortSignal): AsyncIterable<ModelEvent>;
 }
 
 export type ModelErrorKind = "auth" | "rateLimit" | "network" | "other";

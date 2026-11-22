@@ -111,9 +111,6 @@ describe("asking about the music", () => {
     await send(user, "go");
 
     expect(await screen.findByText("Still wri")).toBeTruthy();
-    // No second question while the first is being answered: it stays in the box.
-    await user.keyboard("again{Enter}");
-    expect((await chatBox()).value).toBe("again");
 
     await act(async () => finish());
     expect(await screen.findByText("Still writing.")).toBeTruthy();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { asks, createScriptedProvider, says, turn } from "../testing/scriptedProvider";
-import { ask, MAX_TURNS, type ChatEvent, type Tool } from "./chat";
+import { asks, createScriptedProvider, says, stalls, turn } from "../testing/scriptedProvider";
+import { ask, MAX_TURNS, NOT_RUN, stoppedNote, type ChatEvent, type Tool } from "./chat";
 import type { ModelMessage, ToolCall } from "./provider";
 
 const SYSTEM = "You are a test.";
@@ -160,5 +160,77 @@ describe("turns that must not be acted on", () => {
   it("lets a provider failure through to the caller", async () => {
     const provider = createScriptedProvider(new Error("network down"));
     await expect(ask({ provider, tools: [], system: SYSTEM }, [], "go", () => {})).rejects.toThrow("network down");
+  });
+});
+
+describe("a reply the user stops", () => {
+  it("ends as stopped with the text that had arrived, and keeps the question for the model", async () => {
+    const provider = createScriptedProvider(stalls("Two notes, ", "a fif"));
+    const stop = new AbortController();
+    const seen: string[] = [];
+    const onEvent = (event: ChatEvent) => {
+      if (event.type !== "text") return;
+      seen.push(event.delta);
+      if (seen.length === 2) stop.abort();
+    };
+
+    const result = await ask({ provider, tools: [], system: SYSTEM }, [], "what is here?", onEvent, stop.signal);
+
+    expect(result.outcome).toEqual({ status: "stopped", text: "Two notes, a fif" });
+    expect(result.history).toEqual([
+      { role: "user", text: "what is here?" },
+      { role: "user", text: stoppedNote("Two notes, a fif") },
+    ]);
+    expect(stoppedNote("Two notes, a fif")).toContain("Two notes, a fif");
+  });
+
+  it("starts no further tool once stopped, and tells the model which were not run", async () => {
+    const ran: unknown[] = [];
+    const stop = new AbortController();
+    const tool = echoTool(ran);
+    const stopping: Tool = {
+      spec: tool.spec,
+      async run(input) {
+        stop.abort();
+        return tool.run(input);
+      },
+    };
+    const calls = asks(call("a", { n: 1 }), call("b", { n: 2 }));
+    const provider = createScriptedProvider(calls, says("Never asked for."));
+
+    const result = await ask({ provider, tools: [stopping], system: SYSTEM }, [], "go", () => {}, stop.signal);
+
+    // The call under way finished; the next was not started, and no further turn was asked for.
+    expect(ran).toEqual([{ n: 1 }]);
+    expect(provider.requests).toHaveLength(1);
+    expect(result.outcome).toEqual({ status: "stopped", text: "" });
+    expect(result.history.map((m) => m.role)).toEqual(["user", "assistant", "toolResults", "user"]);
+    expect(result.history[2]).toEqual({
+      role: "toolResults",
+      results: [
+        { callId: "a", content: 'echoed {"n":1}', isError: false },
+        { callId: "b", content: NOT_RUN, isError: true },
+      ],
+    });
+    expect(result.history[3]).toEqual({ role: "user", text: stoppedNote("") });
+  });
+
+  it("asks the model nothing when it was stopped before it began", async () => {
+    const provider = createScriptedProvider(says("Never sent."));
+    const stop = new AbortController();
+    stop.abort();
+
+    const result = await ask({ provider, tools: [], system: SYSTEM }, [], "go", () => {}, stop.signal);
+
+    expect(provider.requests).toHaveLength(0);
+    expect(result.outcome).toEqual({ status: "stopped", text: "" });
+  });
+
+  it("still reports a failure that was not the stop", async () => {
+    const provider = createScriptedProvider(new Error("network down"));
+    const stop = new AbortController();
+    await expect(ask({ provider, tools: [], system: SYSTEM }, [], "go", () => {}, stop.signal)).rejects.toThrow(
+      "network down",
+    );
   });
 });

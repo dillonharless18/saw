@@ -405,3 +405,9 @@ button:disabled {
 .chat-confirm p {
   margin: 0 0 8px;
 }
+
+.chat-answering {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

@@ -110,7 +110,7 @@ export function createClaudeProvider(options: ClaudeProviderOptions): ModelProvi
     dangerouslyAllowBrowser: true,
   });
 
-  async function* streamTurn(request: ModelRequest): AsyncIterable<ModelEvent> {
+  async function* streamTurn(request: ModelRequest, signal?: AbortSignal): AsyncIterable<ModelEvent> {
     for (let brokenInputs = 0; ; ) {
       const stream = client.beta.messages.stream({
         model: MODEL,
@@ -133,7 +133,9 @@ export function createClaudeProvider(options: ClaudeProviderOptions): ModelProvi
           eager_input_streaming: true,
         })),
         messages: request.messages.map(toParam),
-      });
+      },
+      // Dropping the request stops the model writing (and the user paying for) the rest.
+      { signal });
 
       let message: BetaMessage;
       try {

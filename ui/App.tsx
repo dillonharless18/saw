@@ -391,6 +391,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         if (!event.repeat) open();
         return;
       }
+      // ⌘. stops Claude's reply from anywhere, as it cancels things elsewhere on a Mac.
+      if (event.metaKey && event.key === ".") {
+        event.preventDefault();
+        chat.current?.stop();
+        return;
+      }
       // ⌘K reaches the chat box from anywhere; / only when not typing.
       const toChat =
         (event.metaKey && event.key.toLowerCase() === "k") ||

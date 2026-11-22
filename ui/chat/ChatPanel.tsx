@@ -65,6 +65,8 @@ export interface ChatHandle {
    * rejects; a failure is shown in the panel.
    */
   save(): Promise<void>;
+  /** Stop the reply Claude is writing, if there is one. */
+  stop(): void;
 }
 
 export interface ChatPanelProps {
@@ -239,6 +241,9 @@ function SettingsCard({ change, standing, onUndo }: SettingsCardProps) {
 
 const nothing = () => {};
 
+/** Said under a reply the user stopped. */
+const STOPPED_NOTICE = "You stopped this reply.";
+
 /** An entry from an earlier session: what was said, and its cards as they ended. */
 function EarlierEntry({ entry }: { entry: SavedChatEntry }) {
   const { proposal } = entry;
@@ -390,7 +395,12 @@ export function ChatPanel({
   }
   const latestWrite = useRef(write);
   latestWrite.current = write;
-  useImperativeHandle(ref, () => ({ save: () => latestWrite.current() }), []);
+  // The reply in flight: how to stop it, and when it has settled (it never rejects).
+  const inFlight = useRef<{ stop(): void; over: Promise<void> } | null>(null);
+  const stop = () => inFlight.current?.stop();
+  useImperativeHandle(ref, () => ({ save: () => latestWrite.current(), stop }), []);
+  // A reply is not left running for a panel that has gone.
+  useEffect(() => () => inFlight.current?.stop(), []);
 
   // Keep the saved conversation up to date, once the earlier one has been read.
   useEffect(() => {
@@ -481,12 +491,31 @@ export function ChatPanel({
     });
   }
 
-  async function send() {
+  /**
+   * Send what is typed. It does not wait for a reply still being written:
+   * that one is stopped and this message takes its place.
+   */
+  function send() {
     const question = draft.trim();
-    if (!question || pending || !provider) return;
+    if (!question || !provider) return;
     setDraft("");
     // A question asked with "Clear chat?" still up answers it: no.
     setConfirmingClear(false);
+    const before = inFlight.current;
+    before?.stop();
+    const stopper = new AbortController();
+    const reply: { stop(): void; over: Promise<void> } = {
+      stop: () => stopper.abort(),
+      // Once the stopped reply has settled: its entries and what Claude remembers of it come first.
+      over: (before?.over ?? Promise.resolve()).then(() =>
+        answer(question, provider, stopper.signal, () => inFlight.current === reply),
+      ),
+    };
+    inFlight.current = reply;
+  }
+
+  /** Ask Claude one question and show how it went. Never rejects. `latest` says whether no message has been sent since. */
+  async function answer(question: string, provider: ModelProvider, signal: AbortSignal, latest: () => boolean) {
     written.current = null;
     applied.current = [];
     add("user", question);
@@ -495,10 +524,14 @@ export function ChatPanel({
       const facts = await bridge.chatContext([...selection]);
       const context = earlier && earlier.length > 0 ? `${facts}\n${EARLIER_CONVERSATION_NOTE}` : facts;
       const setup = { provider, tools, system: SYSTEM_PROMPT };
-      const result = await ask(setup, history.current, withContext(context, question), onEvent);
+      const result = await ask(setup, history.current, withContext(context, question), onEvent, signal);
       history.current = result.history;
       const { outcome } = result;
-      if (outcome.status === "answered") {
+      if (outcome.status === "stopped") {
+        // What Claude had already proposed or changed stands; the first entry added carries its cards.
+        if (outcome.text) add("claude", outcome.text);
+        add("notice", STOPPED_NOTICE);
+      } else if (outcome.status === "answered") {
         add("claude", outcome.text || "(Claude sent an empty reply.)");
       } else if (outcome.status === "truncated") {
         if (outcome.text) add("claude", outcome.text);
@@ -513,7 +546,11 @@ export function ChatPanel({
       // A rejected key can't be fixed by asking again: ask for another one.
       if (error instanceof ModelError && error.kind === "auth") setKey({ status: "entering", saved: null });
     } finally {
-      setPending(null);
+      // A message sent since has the panel now: it is still waiting on Claude.
+      if (latest()) {
+        inFlight.current = null;
+        setPending(null);
+      }
     }
   }
 
@@ -714,6 +751,9 @@ export function ChatPanel({
                 // a held key, and not mid-reply: the card is not on screen yet.
                 if (draft.trim()) send();
                 else if (proposal && !pending && !event.repeat) onAccept();
+              } else if (event.key === "Escape" && !event.nativeEvent.isComposing && pending) {
+                // While Claude is answering, Escape stops it (and leaves any draft).
+                stop();
               } else if (event.key === "Escape" && !event.nativeEvent.isComposing) {
                 // Rejects the open proposal only from an empty box; with a draft
                 // typed, Escape just leaves the box, as it does without a proposal.
@@ -722,7 +762,16 @@ export function ChatPanel({
               }
             }}
           />
-          <p className="muted small">Enter to send · Shift+Enter for a new line · ⌘K or / to come here</p>
+          {pending ? (
+            <div className="chat-answering">
+              <button type="button" onClick={stop}>
+                Stop
+              </button>
+              <p className="muted small">Esc or ⌘. stops Claude · Enter stops it and sends this instead</p>
+            </div>
+          ) : (
+            <p className="muted small">Enter to send · Shift+Enter for a new line · ⌘K or / to come here</p>
+          )}
         </div>
       )}
     </aside>

@@ -21,6 +21,7 @@ import {
   tickToX,
   type PitchRange,
   type Point,
+  type TickRange,
   type Viewport,
 } from "./geometry";
 
@@ -100,6 +101,7 @@ function draw(
   selection: readonly NoteRef[],
   drag: Drag | null,
   grid: number,
+  loop: TickRange,
 ) {
   const c = themeColours();
   const row = rowHeight(vp);
@@ -130,9 +132,9 @@ function draw(
   ctx.clip();
 
   // Loop region.
-  const loopX = tickToX(project.loopRange.startTick, vp);
+  const loopX = tickToX(loop.startTick, vp);
   ctx.fillStyle = c.loopRegion;
-  ctx.fillRect(loopX, 0, tickToX(project.loopRange.endTick, vp) - loopX, vp.height);
+  ctx.fillRect(loopX, 0, tickToX(loop.endTick, vp) - loopX, vp.height);
 
   // Bar, beat and grid-step lines, each fainter than the last. Steps between
   // beats are left out when they would crowd together.
@@ -283,6 +285,12 @@ export function PianoRoll({
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [themeVersion, setThemeVersion] = useState(0);
   const [drag, setDrag] = useState<Drag | null>(null);
+  // The loop being dragged out on the ruler, shown in place of the project's until it is set.
+  const [loopDrag, setLoopDrag] = useState<TickRange | null>(null);
+  const loop = loopDrag ?? project.loopRange;
+  // A dragged loop stays on show after release until the core has answered
+  // (with any project, changed or not), so the old loop does not flash back.
+  useEffect(() => setLoopDrag(null), [project]);
 
   // Keep the rows still while editing; widen only if a note lands outside them.
   const [pitchRange, setPitchRange] = useState<PitchRange>(() => stablePitchRange(null, project.notes));
@@ -349,9 +357,9 @@ export function PianoRoll({
     canvas.width = size.width * dpr;
     canvas.height = size.height * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    draw(ctx, project, vp, playheadTick, selection, drag, grid);
+    draw(ctx, project, vp, playheadTick, selection, drag, grid, loop);
     // vp is derived from size, pitchRange and the view.
-  }, [project, playheadTick, size, pitchRange, view, themeVersion, selection, drag, grid]);
+  }, [project, playheadTick, size, pitchRange, view, themeVersion, selection, drag, grid, loop.startTick, loop.endTick]);
 
   // Pinch or ⌘-scroll zooms around the pointer; a swipe or the wheel slides
   // along the timeline. Registered by hand because the page must be stopped
@@ -540,6 +548,23 @@ export function PianoRoll({
     canvasRef.current.style.cursor = point.x < 0 ? "default" : !hit ? "crosshair" : hit.part === "end" ? "ew-resize" : "grab";
   }
 
+  /**
+   * Move the playhead to a clicked tick. From at or past the loop's end
+   * playback could only wrap at once, so the engine goes to the loop's start
+   * instead (`Sequence::reachable`); ask for that, so the playhead shows it.
+   */
+  function seekWithinReach(tick: number) {
+    const { startTick, endTick } = project.loopRange;
+    onSeek(tick < endTick ? tick : startTick);
+  }
+
+  /** Set the loop as one edit, unless it is the loop there already is. */
+  function setLoop({ startTick, endTick }: TickRange) {
+    const now = project.loopRange;
+    if (startTick !== now.startTick || endTick !== now.endTick) onEdit({ type: "setLoop", startTick, endTick });
+    else setLoopDrag(null);
+  }
+
   return (
     <div ref={wheelArea} style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column" }}>
       <Ruler
@@ -547,9 +572,13 @@ export function PianoRoll({
         gutter={KEY_GUTTER}
         meter={project}
         playheadTick={playheadTick}
+        loop={loop}
+        lengthTicks={project.lengthTicks}
         grid={grid}
         themeVersion={themeVersion}
-        onSeek={onSeek}
+        onSeek={seekWithinReach}
+        onLoopDrag={setLoopDrag}
+        onLoop={setLoop}
       />
       <div ref={containerRef} style={{ flex: 1, minHeight: 0, position: "relative" }}>
         <canvas

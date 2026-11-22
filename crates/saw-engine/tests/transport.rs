@@ -518,18 +518,41 @@ fn seeking_into_a_sounding_note_stops_the_old_note_and_starts_the_new_without_a_
 }
 
 #[test]
-fn a_seek_outside_the_loop_lands_inside_it() {
+fn a_seek_past_the_end_of_the_loop_lands_on_its_start() {
     let mut project = three_notes();
     project.set_loop(3_840, 7_680); // bar 2 only: frames 96_000 to 192_000
     let (mut handle, mut processor) = engine_with(&project);
 
-    handle.seek(10);
-    render(&mut processor, 512);
-    assert_eq!(handle.playhead_frame(), 96_000);
+    for beyond in [192_000, 500_000] {
+        handle.seek(10);
+        handle.seek(beyond);
+        render(&mut processor, 512);
+        assert_eq!(handle.playhead_frame(), 96_000);
+    }
+}
 
-    handle.seek(500_000);
+#[test]
+fn a_seek_to_before_the_loop_stays_there_and_plays_on_into_it() {
+    let (mut handle, mut processor) = engine_with(&three_notes_looping(3_840, 7_680)); // bar 2
+    handle.seek(47_000); // just before beat 3 of bar 1
     render(&mut processor, 512);
-    assert_eq!(handle.playhead_frame(), 191_999);
+    assert_eq!(handle.playhead_frame(), 47_000);
+
+    handle.play();
+    let heard = render_blocks(&mut processor, 250_000, 512);
+
+    // Beat 3's note, then bar 2's on every pass of the loop.
+    let found = onsets(&heard, 1_000);
+    let expected = [1_000, 49_000, 145_000, 241_000];
+    assert_eq!(found.len(), expected.len(), "onsets found: {found:?}");
+    for (got, want) in found.iter().zip(expected) {
+        assert!(got.abs_diff(want) <= 1, "onset at {got}, expected {want}");
+    }
+
+    // Stopping returns to where the playhead was put, before the loop.
+    handle.stop();
+    render(&mut processor, SETTLE_FRAMES);
+    assert_eq!(handle.playhead_frame(), 47_000);
 }
 
 #[test]
@@ -563,4 +586,59 @@ fn a_cue_left_outside_a_new_loop_gives_way_to_the_loop_start() {
     render(&mut processor, SETTLE_FRAMES);
 
     assert_eq!(handle.playhead_frame(), 0);
+}
+
+// Real project, ticket 04: the loop can change while the engine plays. Like
+// any edit it arrives as a load.
+
+/// `three_notes`, looping the ticks given.
+fn three_notes_looping(start_tick: u64, end_tick: u64) -> Project {
+    let mut project = three_notes();
+    project.set_loop(start_tick, end_tick);
+    project
+}
+
+#[test]
+fn a_loop_set_ahead_of_the_playhead_is_played_into_and_then_repeats() {
+    let (mut handle, mut processor) = engine_with(&three_notes());
+    handle.play();
+    let mut heard = render_blocks(&mut processor, 10_000, 512);
+
+    // The loop becomes bar 2 (frames 96_000 to 192_000) while bar 1 plays.
+    load_edit(&mut handle, &three_notes_looping(3_840, 7_680));
+    heard.extend(render_blocks(&mut processor, 300_000, 512));
+
+    // Bar 1 plays out (beat 3 at 48_000), then bar 2's note every 96_000 frames.
+    let found = onsets(&heard, 1_000);
+    let expected = [0, 48_000, 96_000, 192_000, 288_000];
+    assert_eq!(found.len(), expected.len(), "onsets found: {found:?}");
+    for (got, want) in found.iter().zip(expected) {
+        assert!(got.abs_diff(want) <= 1, "onset at {got}, expected {want}");
+    }
+}
+
+#[test]
+fn a_loop_set_behind_the_playhead_is_joined_at_its_start_without_a_click() {
+    let (mut handle, mut processor) = engine_with(&sustained_a4());
+    handle.play();
+    render_blocks(&mut processor, 150_000, 512); // well into bar 2
+    let steady = channel(&render(&mut processor, 4_827), 0);
+
+    // The loop becomes bar 1 only, which the playhead has already left.
+    let mut bar_one = sustained_a4();
+    bar_one.set_loop(0, 3_840);
+    load_edit(&mut handle, &bar_one);
+    let after = channel(&render(&mut processor, 1_000), 0);
+
+    // Playback carries on from the loop's start...
+    assert_eq!(handle.playhead_frame(), 999);
+    // ...and the held note is released and restarted, not cut mid-waveform.
+    // A click is a jump at the wrap itself, so check its first millisecond
+    // (the release and the new attack overlap later: louder, but smooth).
+    let mut across = vec![*steady.last().unwrap()];
+    across.extend(&after[..48]);
+    let (step, reference) = (max_step(&across), max_step(&steady));
+    assert!(step <= reference * 1.05, "click: step {step} exceeds the steady note's {reference}");
+    let later = channel(&render(&mut processor, HALF_SECOND), 0);
+    assert!(peak(&later[HALF_SECOND - 4_800..]) > 0.0, "the note held through bar 1 should sound again");
 }

@@ -39,6 +39,16 @@ impl History {
         Ok(touched)
     }
 
+    /// The commands the next undo would apply, if there is a step to undo.
+    pub(crate) fn next_undo(&self) -> Option<&[Command]> {
+        self.undo.last().map(Vec::as_slice)
+    }
+
+    /// The commands the next redo would apply, if there is a step to redo.
+    pub(crate) fn next_redo(&self) -> Option<&[Command]> {
+        self.redo.last().map(Vec::as_slice)
+    }
+
     /// Undo the latest step. Returns the notes that came back or changed, or
     /// `None` if there is nothing to undo.
     pub fn undo(&mut self, project: &mut Project) -> Result<Option<Vec<NoteRef>>, CommandError> {

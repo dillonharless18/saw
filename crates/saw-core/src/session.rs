@@ -264,22 +264,37 @@ impl Session {
         self.proposal.take()
     }
 
-    /// Apply a hand edit as one undo step. An open proposal is rejected
-    /// first: it was written against the music as it was.
+    /// Reject the open proposal ahead of a step made of `commands`: it was
+    /// written against the music as it was. A step that only moves the loop
+    /// leaves the music alone, so the proposal stays (looping a few bars is
+    /// how a proposal is auditioned).
+    fn close_proposal_unless_only_the_loop_moves(&mut self, commands: Option<&[Command]>) {
+        let only_the_loop = commands.is_some_and(|c| !c.is_empty() && c.iter().all(Command::only_moves_the_loop));
+        if !only_the_loop {
+            self.close_proposal();
+        }
+    }
+
+    /// Apply a hand edit as one undo step, rejecting an open proposal first
+    /// unless the edit only moves the loop.
     pub fn edit(&mut self, commands: Vec<Command>) -> Result<Vec<NoteRef>, CommandError> {
-        self.close_proposal();
+        self.close_proposal_unless_only_the_loop_moves(Some(&commands));
         self.history.apply(&mut self.project, commands)
     }
 
-    /// Undo the latest step, rejecting an open proposal first.
+    /// Undo the latest step, rejecting an open proposal first unless the
+    /// step only moves the loop.
     pub fn undo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {
-        self.close_proposal();
+        let step = self.history.next_undo().map(<[Command]>::to_vec);
+        self.close_proposal_unless_only_the_loop_moves(step.as_deref());
         self.history.undo(&mut self.project)
     }
 
-    /// Redo the step undone last, rejecting an open proposal first.
+    /// Redo the step undone last, rejecting an open proposal first unless
+    /// the step only moves the loop.
     pub fn redo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {
-        self.close_proposal();
+        let step = self.history.next_redo().map(<[Command]>::to_vec);
+        self.close_proposal_unless_only_the_loop_moves(step.as_deref());
         self.history.redo(&mut self.project)
     }
 

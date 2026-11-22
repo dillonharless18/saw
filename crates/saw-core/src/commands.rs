@@ -35,6 +35,12 @@ pub enum Command {
     SetLength {
         bars: u32,
     },
+    /// Loop [start_tick, end_tick). The range must not be empty and must lie
+    /// inside the project.
+    SetLoop {
+        start_tick: u64,
+        end_tick: u64,
+    },
     /// Put the length, the loop and the lengths of the clips that were
     /// grown back exactly: the inverse of `SetLength`.
     RestoreExtent {
@@ -47,6 +53,14 @@ pub enum Command {
     RestoreNotes {
         notes: Vec<(NoteRef, Note)>,
     },
+}
+
+impl Command {
+    /// Whether this command changes only where playback loops: not the
+    /// notes, nor the room there is to put them in.
+    pub(crate) fn only_moves_the_loop(&self) -> bool {
+        matches!(self, Command::SetLoop { .. })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,6 +78,13 @@ pub enum CommandError {
     TooShort(Option<NoteRef>),
     /// A project can't be that many bars long.
     BadLength { bars: u32 },
+    /// The loop would be empty, backwards or reach outside the project,
+    /// which is `length_ticks` long.
+    BadLoop {
+        start_tick: u64,
+        end_tick: u64,
+        length_ticks: u64,
+    },
 }
 
 impl fmt::Display for CommandError {
@@ -89,6 +110,15 @@ impl fmt::Display for CommandError {
             CommandError::BadLength { bars } => {
                 write!(f, "a project must be 1 to {MAX_BARS} bars long (got {bars})")
             }
+            CommandError::BadLoop {
+                start_tick,
+                end_tick,
+                length_ticks,
+            } => write!(
+                f,
+                "a loop must have its end after its start and lie inside the project \
+                 (ticks 0 to {length_ticks}); got {start_tick} to {end_tick}"
+            ),
         }
     }
 }
@@ -197,6 +227,22 @@ impl Project {
                 let grow = self.clips_to_grow(bars);
                 Ok((Vec::new(), self.set_extent(bars, loop_range, grow)))
             }
+            Command::SetLoop { start_tick, end_tick } => {
+                let length_ticks = self.length_ticks();
+                if start_tick >= end_tick || end_tick > length_ticks {
+                    return Err(CommandError::BadLoop {
+                        start_tick,
+                        end_tick,
+                        length_ticks,
+                    });
+                }
+                let (was_start, was_end) = std::mem::replace(&mut self.loop_range, (start_tick, end_tick));
+                let inverse = Command::SetLoop {
+                    start_tick: was_start,
+                    end_tick: was_end,
+                };
+                Ok((Vec::new(), inverse))
+            }
             Command::RestoreExtent {
                 bars,
                 loop_range,
@@ -299,6 +345,7 @@ impl Project {
     pub(crate) fn changes_nothing(&self, command: &Command) -> bool {
         match command {
             Command::SetLength { bars } => *bars == self.length_bars && self.clips_to_grow(*bars).is_empty(),
+            Command::SetLoop { start_tick, end_tick } => (*start_tick, *end_tick) == self.loop_range,
             _ => false,
         }
     }

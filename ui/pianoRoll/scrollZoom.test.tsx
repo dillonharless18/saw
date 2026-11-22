@@ -96,7 +96,7 @@ describe("zooming", () => {
     const { bridge, canvas, ruler } = await renderApp();
     await zoom(canvas, 0.5, 384);
 
-    fireEvent.click(ruler, { clientX: GUTTER + 100 }); // tick 1_920 + 500
+    await click(ruler, { clientX: GUTTER + 100 }); // tick 1_920 + 500
 
     expect(bridge.seekCalls).toEqual([2_400]);
   });

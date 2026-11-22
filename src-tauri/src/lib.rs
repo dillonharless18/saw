@@ -238,6 +238,10 @@ enum CommandDto {
     SetLength {
         bars: u32,
     },
+    SetLoop {
+        start_tick: u64,
+        end_tick: u64,
+    },
 }
 
 fn refs(notes: Vec<NoteRefDto>) -> Vec<NoteRef> {
@@ -275,6 +279,7 @@ impl From<CommandDto> for Command {
             },
             CommandDto::DeleteNotes { notes } => Command::DeleteNotes { notes: refs(notes) },
             CommandDto::SetLength { bars } => Command::SetLength { bars },
+            CommandDto::SetLoop { start_tick, end_tick } => Command::SetLoop { start_tick, end_tick },
         }
     }
 }
@@ -297,7 +302,8 @@ fn toggle_playback(state: tauri::State<'_, AppState>) -> Result<bool, String> {
     Ok(lock(&state.engine, "engine")?.toggle())
 }
 
-/// Move the playhead to `tick`. Playback carries on from there, or starts
+/// Move the playhead to `tick` (or to the loop's start, if `tick` is at or
+/// past the loop's end). Playback carries on from there, or starts
 /// there when next played; it is also where the playhead returns on stop.
 #[tauri::command]
 fn seek(state: tauri::State<'_, AppState>, tick: u64) -> Result<(), String> {
@@ -339,7 +345,8 @@ fn change(
     })
 }
 
-/// Apply one hand edit as one undo step. An open proposal is rejected first.
+/// Apply one hand edit as one undo step. An open proposal is rejected first,
+/// unless the edit only moves the loop.
 #[tauri::command]
 fn apply_command(state: tauri::State<'_, AppState>, command: CommandDto) -> Result<EditResult, String> {
     change(&state, |session| session.edit(vec![command.into()]))

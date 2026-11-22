@@ -99,7 +99,9 @@ export type EditCommand =
   | { type: "moveNotes"; notes: NoteRef[]; deltaTicks: number; deltaPitch: number }
   | { type: "resizeNotes"; notes: NoteRef[]; deltaTicks: number }
   | { type: "deleteNotes"; notes: NoteRef[] }
-  | { type: "setLength"; bars: number };
+  | { type: "setLength"; bars: number }
+  /** Loop the ticks from `startTick` up to `endTick`; refused if empty or outside the project. */
+  | { type: "setLoop"; startTick: number; endTick: number };
 
 /** The project after an edit, and the notes the edit created or changed. */
 export interface EditResult {

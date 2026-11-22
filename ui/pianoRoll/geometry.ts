@@ -54,6 +54,11 @@ export function tickToX(tick: number, vp: Viewport): number {
   return ((tick - vp.startTick) / (vp.endTick - vp.startTick)) * vp.width;
 }
 
+/** The tick at a grid x (not rounded; may lie outside the view). */
+export function xToTick(x: number, vp: Viewport): number {
+  return vp.startTick + (x / vp.width) * (vp.endTick - vp.startTick);
+}
+
 export function rowHeight(vp: Viewport): number {
   return vp.height / (vp.highPitch - vp.lowPitch + 1);
 }
@@ -65,9 +70,8 @@ export function pitchToY(pitch: number, vp: Viewport): number {
 
 /** The tick (rounded down) and pitch row under a point. */
 export function pointToCell(point: Point, vp: Viewport): Cell {
-  const tick = vp.startTick + (point.x / vp.width) * (vp.endTick - vp.startTick);
   return {
-    tick: Math.floor(tick),
+    tick: Math.floor(xToTick(point.x, vp)),
     pitch: vp.highPitch - Math.floor(point.y / rowHeight(vp)),
   };
 }
@@ -208,12 +212,30 @@ export function rulerMarks(vp: Viewport, meter: Meter): RulerMark[] {
 
 /** The tick a click on the ruler means: the grid step nearest `x`, kept inside the view. */
 export function rulerTick(x: number, vp: Viewport, grid: number): number {
-  const tick = vp.startTick + (x / vp.width) * (vp.endTick - vp.startTick);
-  const snapped = Math.round(tick / grid) * grid;
+  const snapped = Math.round(xToTick(x, vp) / grid) * grid;
   // The first and last grid steps in view (a scrolled view need not start on one).
   const first = Math.ceil(vp.startTick / grid) * grid;
   const last = Math.ceil(vp.endTick / grid) * grid - grid;
   // With no grid step in view at all, the view's start is the best there is.
   if (first > last) return vp.startTick;
   return Math.min(Math.max(snapped, first), last);
+}
+
+export interface TickRange {
+  startTick: number;
+  endTick: number;
+}
+
+/**
+ * The loop a drag along the ruler means: every `unit` (a bar, or a beat) the
+ * drag touched between the ticks it began and ended at, in either order.
+ * Always at least one unit, and always inside a project `lengthTicks` long.
+ */
+export function loopFromDrag(fromTick: number, toTick: number, unit: number, lengthTicks: number): TickRange {
+  const lastUnitStart = Math.ceil(lengthTicks / unit) * unit - unit;
+  const low = Math.min(fromTick, toTick);
+  const high = Math.max(fromTick, toTick);
+  const startTick = Math.min(Math.max(Math.floor(low / unit) * unit, 0), lastUnitStart);
+  const endTick = Math.max(Math.ceil(high / unit) * unit, startTick + unit);
+  return { startTick, endTick: Math.min(endTick, lengthTicks) };
 }

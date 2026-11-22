@@ -73,9 +73,12 @@ impl Sequence {
             .map(|n| n.end_frame)
     }
 
-    /// `frame`, or the nearest frame inside the loop if it lies outside.
-    fn within_loop(&self, frame: u64) -> u64 {
-        frame.clamp(self.loop_start, self.loop_end.saturating_sub(1).max(self.loop_start))
+    /// Where the playhead goes when asked for `frame`: there, unless that is
+    /// at or past the loop's end, where playback could only wrap at once, so
+    /// it goes to the loop's start instead. Before the loop is fine: playback
+    /// runs on into it.
+    fn reachable(&self, frame: u64) -> u64 {
+        if frame < self.loop_end { frame } else { self.loop_start }
     }
 
     /// Index of the first note starting at or after `frame`.
@@ -177,8 +180,8 @@ impl EngineHandle {
         self.send(Command::Load(Box::new(sequence)));
     }
 
-    /// Move the playhead to `frame` (pulled inside the loop if it lies
-    /// outside). While playing, playback carries on from there; while
+    /// Move the playhead to `frame` (or to the loop's start, if `frame` is
+    /// at or past the loop's end). While playing, playback carries on from there; while
     /// stopped, that is where it will start. Either way it is also where the
     /// playhead returns on stop.
     pub fn seek(&mut self, frame: u64) {
@@ -237,7 +240,7 @@ impl AudioProcessor {
                     self.sound_the_new_sequence_now();
                 }
                 Command::Seek(frame) => {
-                    let frame = self.sequence.within_loop(frame);
+                    let frame = self.sequence.reachable(frame);
                     self.cue = Some(frame);
                     self.move_to(frame);
                     if self.playing {
@@ -273,12 +276,10 @@ impl AudioProcessor {
     }
 
     /// Where playback starts from and returns to: the cue if one was set
-    /// and still lies in the loop, otherwise the loop start.
+    /// and playback from it still reaches the loop, otherwise the loop start.
     fn home(&self) -> u64 {
         let seq = &self.sequence;
-        self.cue
-            .filter(|cue| (seq.loop_start..seq.loop_end).contains(cue))
-            .unwrap_or(seq.loop_start)
+        self.cue.map_or(seq.loop_start, |cue| seq.reachable(cue))
     }
 
     /// Move the fade gain one sample toward 1 (playing) or 0 (stopped).

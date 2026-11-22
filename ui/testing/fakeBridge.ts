@@ -156,8 +156,13 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async setApiKey(key: string) {
       fake.apiKey = key;
     },
-    onPlayhead() {
-      return () => {};
+    /** Plays the engine's part: report the playhead at `tick` to whoever is listening. */
+    emitPlayhead: (_tick: number) => {},
+    onPlayhead(callback: (tick: number) => void) {
+      fake.emitPlayhead = callback;
+      return () => {
+        fake.emitPlayhead = () => {};
+      };
     },
   } satisfies Bridge & Record<string, unknown>;
   return fake;

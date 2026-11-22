@@ -1,0 +1,122 @@
+import { describe, expect, it } from "vitest";
+
+import { fitted, follow, keepInside, scrollBy, zoomAt, type ViewLimits } from "./view";
+
+const BAR = 3_840;
+/** An 8-bar project; the view may not be narrower than one beat. */
+const limits: ViewLimits = { lengthTicks: 8 * BAR, minSpanTicks: 960 };
+const whole = { startTick: 0, endTick: 8 * BAR };
+
+describe("fitting", () => {
+  it("shows the whole project", () => {
+    expect(fitted(limits)).toEqual(whole);
+  });
+});
+
+describe("zooming", () => {
+  it("halves the span around the tick under the pointer, which stays where it was", () => {
+    // Pointer over the middle of the project: bars 3–6 remain.
+    expect(zoomAt(whole, 4 * BAR, 0.5, limits)).toEqual({ startTick: 2 * BAR, endTick: 6 * BAR });
+    // Pointer a quarter of the way along: it is still a quarter of the way along.
+    expect(zoomAt(whole, 2 * BAR, 0.5, limits)).toEqual({ startTick: BAR, endTick: 5 * BAR });
+  });
+
+  it("zooms out again around the pointer, stopping at the whole project", () => {
+    const middle = { startTick: 2 * BAR, endTick: 6 * BAR };
+    expect(zoomAt(middle, 4 * BAR, 2, limits)).toEqual(whole);
+    expect(zoomAt(middle, 4 * BAR, 50, limits)).toEqual(whole);
+  });
+
+  it("stays inside the project when zooming out near an end", () => {
+    const start = { startTick: 0, endTick: 2 * BAR };
+    // Anchored at the right edge, doubling would reach back before tick 0.
+    expect(zoomAt(start, 2 * BAR, 2, limits)).toEqual({ startTick: 0, endTick: 4 * BAR });
+    const end = { startTick: 6 * BAR, endTick: 8 * BAR };
+    expect(zoomAt(end, 6 * BAR, 2, limits)).toEqual({ startTick: 4 * BAR, endTick: 8 * BAR });
+  });
+
+  it("stops zooming in at one beat", () => {
+    const zoomed = zoomAt(whole, 4 * BAR, 0.000_1, limits);
+    expect(zoomed.endTick - zoomed.startTick).toBe(960);
+    expect(zoomed.startTick).toBeLessThanOrEqual(4 * BAR);
+    expect(zoomed.endTick).toBeGreaterThanOrEqual(4 * BAR);
+  });
+
+  it("keeps whole ticks", () => {
+    const zoomed = zoomAt(whole, 1_234, 0.37, limits);
+    expect(Number.isInteger(zoomed.startTick) && Number.isInteger(zoomed.endTick)).toBe(true);
+  });
+});
+
+describe("scrolling", () => {
+  const bars3to4 = { startTick: 2 * BAR, endTick: 4 * BAR };
+
+  it("slides the view along the timeline without changing its span", () => {
+    expect(scrollBy(bars3to4, BAR, limits)).toEqual({ startTick: 3 * BAR, endTick: 5 * BAR });
+    expect(scrollBy(bars3to4, -BAR / 2, limits)).toEqual({ startTick: 2 * BAR - BAR / 2, endTick: 4 * BAR - BAR / 2 });
+  });
+
+  it("stops at the ends of the project", () => {
+    expect(scrollBy(bars3to4, -100 * BAR, limits)).toEqual({ startTick: 0, endTick: 2 * BAR });
+    expect(scrollBy(bars3to4, 100 * BAR, limits)).toEqual({ startTick: 6 * BAR, endTick: 8 * BAR });
+  });
+});
+
+describe("a view with nothing in it", () => {
+  it("is replaced by the whole project instead of dividing by zero", () => {
+    expect(zoomAt({ startTick: 5, endTick: 5 }, 5, 0.5, limits)).toEqual(whole);
+  });
+});
+
+describe("following the playhead", () => {
+  const bars1to2 = { startTick: 0, endTick: 2 * BAR };
+
+  it("leaves the view alone while the playhead is in it", () => {
+    expect(follow(bars1to2, BAR, limits)).toBe(bars1to2);
+    expect(follow(bars1to2, 0, limits)).toBe(bars1to2);
+  });
+
+  it("pages forward so the playhead is at the left edge once it leaves on the right", () => {
+    expect(follow(bars1to2, 2 * BAR, limits)).toEqual({ startTick: 2 * BAR, endTick: 4 * BAR });
+  });
+
+  it("pages back when the playhead jumps to before the view (a loop wrapping round)", () => {
+    const later = { startTick: 4 * BAR, endTick: 6 * BAR };
+    expect(follow(later, 0, limits)).toEqual({ startTick: 0, endTick: 2 * BAR });
+  });
+
+  it("does not page past the end of the project", () => {
+    expect(follow(bars1to2, 7 * BAR, limits)).toEqual({ startTick: 6 * BAR, endTick: 8 * BAR });
+  });
+});
+
+describe("a change of project length", () => {
+  it("keeps a fitted view fitted", () => {
+    const longer: ViewLimits = { ...limits, lengthTicks: 16 * BAR };
+    expect(keepInside(whole, true, longer)).toEqual({ startTick: 0, endTick: 16 * BAR });
+    const shorter: ViewLimits = { ...limits, lengthTicks: 2 * BAR };
+    expect(keepInside(whole, true, shorter)).toEqual({ startTick: 0, endTick: 2 * BAR });
+  });
+
+  it("leaves a zoomed view where it is while it still fits", () => {
+    const zoomed = { startTick: BAR, endTick: 2 * BAR };
+    const longer: ViewLimits = { ...limits, lengthTicks: 16 * BAR };
+    expect(keepInside(zoomed, false, longer)).toEqual(zoomed);
+  });
+
+  it("does not mistake a zoomed view that happens to match the project for a fitted one", () => {
+    // Zoomed to bars 1–2, the project is then cut to 2 bars and put back to 8: still bars 1–2.
+    const zoomed = { startTick: 0, endTick: 2 * BAR };
+    const cut: ViewLimits = { ...limits, lengthTicks: 2 * BAR };
+    const stillZoomed = keepInside(zoomed, false, cut);
+    expect(keepInside(stillZoomed, false, limits)).toEqual(zoomed);
+  });
+
+  it("pulls a zoomed view back inside a shorter project", () => {
+    const late = { startTick: 6 * BAR, endTick: 8 * BAR };
+    const shorter: ViewLimits = { ...limits, lengthTicks: 4 * BAR };
+    expect(keepInside(late, false, shorter)).toEqual({ startTick: 2 * BAR, endTick: 4 * BAR });
+    const tiny: ViewLimits = { ...limits, lengthTicks: BAR };
+    expect(keepInside(late, false, tiny)).toEqual({ startTick: 0, endTick: BAR });
+  });
+});

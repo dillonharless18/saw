@@ -61,6 +61,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   // Counts the core's answers to edits, accepted or refused, so fields showing
   // a value the core owns know to show the real one again.
   const [answers, setAnswers] = useState(0);
+  // Counts presses of Fit; the piano roll shows the whole project again when it changes.
+  const [fitRequests, setFitRequests] = useState(0);
+  const fit = useCallback(() => setFitRequests((count) => count + 1), []);
   // What a move or resize being dragged would do, so the readout can show it before release.
   const [dragEffect, setDragEffect] = useState<DragEffect | null>(null);
   // The proposals that were accepted, so their chat cards can say so.
@@ -192,6 +195,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         if (!event.repeat) selectVariation(variation);
         return;
       }
+      // F shows the whole project again.
+      if (plain && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        if (!event.repeat) fit();
+        return;
+      }
       // A flips what is playing between the original and the proposal.
       const plainA = plain && event.key.toLowerCase() === "a";
       if (proposal && plainA) {
@@ -223,7 +232,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [bridge, toggle, edit, show, selection, proposal, acceptProposal, rejectProposal, hear, selectVariation]);
+  }, [bridge, toggle, edit, show, selection, proposal, acceptProposal, rejectProposal, hear, selectVariation, fit]);
 
   // The selected notes as the readout shows them: where a drag in progress would put them.
   const selectedNotes = (project?.notes ?? [])
@@ -273,7 +282,10 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
             <span className="muted"> · A switches{playing ? "" : " · Space plays"}</span>
           </p>
         )}
-        <label className="muted" style={{ marginLeft: "auto" }}>
+        <button type="button" className="quiet" style={{ marginLeft: "auto" }} title="Show the whole project (F)" onClick={fit}>
+          Fit
+        </button>
+        <label className="muted">
           Grid{" "}
           <select aria-label="Grid" value={grid} onChange={(e) => setGrid(Number(e.target.value))}>
             {GRID_OPTIONS.map((o) => (
@@ -307,6 +319,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               onEdit={edit}
               onSelect={setSelection}
               onSeek={seek}
+              playing={playing}
+              fitRequest={fitRequests}
               onPreview={setDragEffect}
             />
           )}

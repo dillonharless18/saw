@@ -197,7 +197,10 @@ export function rulerMarks(vp: Viewport, meter: Meter): RulerMark[] {
 export function rulerTick(x: number, vp: Viewport, grid: number): number {
   const tick = vp.startTick + (x / vp.width) * (vp.endTick - vp.startTick);
   const snapped = Math.round(tick / grid) * grid;
+  // The first and last grid steps in view (a scrolled view need not start on one).
+  const first = Math.ceil(vp.startTick / grid) * grid;
   const last = Math.ceil(vp.endTick / grid) * grid - grid;
-  // The start of the view wins if no grid step lies inside it.
-  return Math.max(Math.min(snapped, last), vp.startTick);
+  // With no grid step in view at all, the view's start is the best there is.
+  if (first > last) return vp.startTick;
+  return Math.min(Math.max(snapped, first), last);
 }

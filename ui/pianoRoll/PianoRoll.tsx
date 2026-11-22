@@ -8,6 +8,7 @@ import { sameNote, type EditCommand, type NoteRef, type NoteView, type ProjectVi
 import { moveDelta, resizeDelta, snapDown, type MoveDelta } from "./editing";
 import { pitchName } from "./noteText";
 import { Ruler } from "./Ruler";
+import { fitted, follow, isFitted, keepInside, scrollBy, zoomAt, type View, type ViewLimits } from "./view";
 import {
   hitTest,
   notesInBox,
@@ -29,6 +30,16 @@ const CLICK_SLOP = 3;
 const NEW_NOTE_VELOCITY = 100;
 /** Grid-step lines closer together than this (px) are left out. */
 const MIN_GRID_LINE_GAP = 6;
+
+/**
+ * How fast the wheel zooms: the view's span is multiplied by
+ * e^(wheel movement × this), so equal movements zoom by equal ratios.
+ */
+export const WHEEL_ZOOM_RATE = 0.01;
+/** The most one wheel event may zoom by (a mouse wheel's notch is far bigger than a pinch's steps). */
+const MAX_WHEEL_ZOOM_STEP = 70;
+/** Pixels to a line, for wheels that report lines. */
+const WHEEL_LINE_PX = 16;
 
 const refOf = (n: NoteView): NoteRef => ({ clipId: n.clipId, noteId: n.noteId });
 
@@ -112,6 +123,10 @@ function draw(
 
   ctx.save();
   ctx.translate(KEY_GUTTER, 0);
+  // A scrolled view has things to the left of the grid: keep them off the key gutter.
+  ctx.beginPath();
+  ctx.rect(0, 0, vp.width, vp.height);
+  ctx.clip();
 
   // Loop region.
   const loopX = tickToX(project.loopRange.startTick, vp);
@@ -122,7 +137,8 @@ function draw(
   // beats are left out when they would crowd together.
   const stepGap = tickToX(vp.startTick + grid, vp);
   const lineStep = grid < project.ticksPerBeat && stepGap >= MIN_GRID_LINE_GAP ? grid : project.ticksPerBeat;
-  for (let tick = vp.startTick; tick <= vp.endTick; tick += lineStep) {
+  const firstLine = Math.ceil(vp.startTick / lineStep) * lineStep;
+  for (let tick = firstLine; tick <= vp.endTick; tick += lineStep) {
     const x = Math.round(tickToX(tick, vp)) + 0.5;
     const onBar = tick % project.ticksPerBar === 0;
     const onBeat = tick % project.ticksPerBeat === 0;
@@ -234,6 +250,10 @@ export interface PianoRollProps {
   onSelect(selection: NoteRef[]): void;
   /** Move the playhead to a tick (a click on the ruler). */
   onSeek(tick: number): void;
+  /** Whether the transport is playing: the view follows the playhead only then. */
+  playing: boolean;
+  /** Bump this to show the whole project again (the Fit command). */
+  fitRequest: number;
   /** What a drag in progress would do to which notes, or null when none is. */
   onPreview?(preview: DragEffect | null): void;
 }
@@ -253,6 +273,8 @@ export function PianoRoll({
   onEdit,
   onSelect,
   onSeek,
+  playing,
+  fitRequest,
   onPreview,
 }: PianoRollProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -268,12 +290,24 @@ export function PianoRoll({
     setPitchRange(nextRange);
   }
 
+  // The stretch of the project on screen: all of it until you zoom or scroll.
+  const limits: ViewLimits = { lengthTicks: project.lengthTicks, minSpanTicks: project.ticksPerBeat };
+  const [view, setView] = useState<View>(() => fitted(limits));
+  // Whether the view is showing the whole project because that is what was
+  // asked for (not because a zoomed view happens to match a shortened project).
+  const leftFitted = useRef(true);
+  const [limitsSeen, setLimitsSeen] = useState(limits);
+  if (limitsSeen.lengthTicks !== limits.lengthTicks || limitsSeen.minSpanTicks !== limits.minSpanTicks) {
+    // The project's length changed: a fitted view stays fitted, any other stays inside.
+    setView(keepInside(view, leftFitted.current, limits));
+    setLimitsSeen(limits);
+  }
+
   const vp: Viewport | null =
     size.width > KEY_GUTTER && size.height > 0
       ? {
-          // The roll spans the whole project; the loop is shaded inside it.
-          startTick: 0,
-          endTick: project.lengthTicks,
+          startTick: view.startTick,
+          endTick: view.endTick,
           ...pitchRange,
           width: size.width - KEY_GUTTER,
           height: size.height,
@@ -281,8 +315,8 @@ export function PianoRoll({
       : null;
 
   // Window listeners outlive a render, so they read the latest values from here.
-  const latest = useRef({ vp, project, selection, grid, onEdit, onSelect });
-  latest.current = { vp, project, selection, grid, onEdit, onSelect };
+  const latest = useRef({ vp, project, selection, grid, limits, playheadTick, onEdit, onSelect });
+  latest.current = { vp, project, selection, grid, limits, playheadTick, onEdit, onSelect };
 
   // Track the container size.
   useEffect(() => {
@@ -315,8 +349,72 @@ export function PianoRoll({
     canvas.height = size.height * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     draw(ctx, project, vp, playheadTick, selection, drag, grid);
-    // vp is derived from size, pitchRange and project.
-  }, [project, playheadTick, size, pitchRange, themeVersion, selection, drag, grid]);
+    // vp is derived from size, pitchRange and the view.
+  }, [project, playheadTick, size, pitchRange, view, themeVersion, selection, drag, grid]);
+
+  // Pinch or ⌘-scroll zooms around the pointer; a swipe or the wheel slides
+  // along the timeline. Registered by hand because the page must be stopped
+  // from scrolling or zooming, which React's own wheel handler cannot do.
+  const wheelArea = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const area = wheelArea.current;
+    if (!area) return;
+    function onWheel(event: WheelEvent) {
+      const { vp: shown, limits: bounds } = latest.current;
+      if (!shown) return;
+      event.preventDefault();
+      // A drag reads its start through the view; moving the view under it would shift the note.
+      if (dragRef.current) return;
+      const lines = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? WHEEL_LINE_PX : 1;
+      const x = Math.min(Math.max(gridPoint(event).x, 0), shown.width);
+      const zooming = event.ctrlKey || event.metaKey;
+      // Whichever way the fingers mostly moved: the roll only scrolls sideways.
+      const moved = (Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY) * lines;
+      const step = Math.min(Math.max(event.deltaY * lines, -MAX_WHEEL_ZOOM_STEP), MAX_WHEEL_ZOOM_STEP);
+      setView((now) => {
+        // Worked out from the view as it is now, so several events before a redraw add up exactly.
+        const ticksPerPx = (now.endTick - now.startTick) / shown.width;
+        const next = zooming
+          ? zoomAt(now, now.startTick + x * ticksPerPx, Math.exp(step * WHEEL_ZOOM_RATE), bounds)
+          : scrollBy(now, moved * ticksPerPx, bounds);
+        leftFitted.current = isFitted(next, bounds);
+        return next;
+      });
+    }
+    area.addEventListener("wheel", onWheel, { passive: false });
+    return () => area.removeEventListener("wheel", onWheel);
+  }, []);
+
+  // The Fit command: show the whole project again.
+  useEffect(() => {
+    if (fitRequest === 0) return;
+    leftFitted.current = true;
+    setView(fitted(latest.current.limits));
+  }, [fitRequest]);
+
+  // During playback, page the view when the playhead runs off it (or wraps
+  // round to before it). Only when it was in view a moment ago: if you have
+  // scrolled away to look at something else, the view stays where you put it.
+  // And not while a note is being dragged, which would move the grid under the pointer.
+  const lastPlayheadTick = useRef(playheadTick);
+  const viewNow = useRef(view);
+  viewNow.current = view;
+  useEffect(() => {
+    const shown = viewNow.current;
+    const inView = (tick: number) => tick >= shown.startTick && tick < shown.endTick;
+    // "Was in view" is judged against the view as it is now, so scrolling away counts as leaving it yourself.
+    const ranOff = inView(lastPlayheadTick.current) && !inView(playheadTick);
+    lastPlayheadTick.current = playheadTick;
+    if (playing && ranOff && !dragRef.current) {
+      leftFitted.current = false;
+      setView((now) => follow(now, playheadTick, latest.current.limits));
+    }
+  }, [playheadTick, playing]);
+  // Starting playback brings the playhead into view, wherever you had scrolled to.
+  useEffect(() => {
+    if (!playing) return;
+    setView((now) => follow(now, latest.current.playheadTick, latest.current.limits));
+  }, [playing]);
 
   // Tell the app what a drag would do, as it happens, so it can say where a note would land.
   const previewListener = useRef(onPreview);
@@ -443,7 +541,7 @@ export function PianoRoll({
   }
 
   return (
-    <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column" }}>
+    <div ref={wheelArea} style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column" }}>
       <Ruler
         viewport={vp}
         gutter={KEY_GUTTER}

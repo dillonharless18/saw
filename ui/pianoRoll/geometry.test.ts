@@ -205,6 +205,8 @@ describe("ruler clicks", () => {
   it("stays inside the view: the last step, never the end itself", () => {
     expect(rulerTick(767, twoBars, 240)).toBe(7_440);
     expect(rulerTick(-20, twoBars, 240)).toBe(0);
+    // A view that starts between grid steps: the first step in view, never an off-grid tick.
+    expect(rulerTick(0, { ...twoBars, startTick: 100, endTick: 3_940 }, 240)).toBe(240);
     // A view with no grid step in it: the view's start, not a step to its left.
     expect(rulerTick(100, { ...twoBars, startTick: 480, endTick: 960 }, 1_920)).toBe(480);
   });

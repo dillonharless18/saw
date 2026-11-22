@@ -41,6 +41,10 @@ export function Ruler({ viewport, gutter, meter, playheadTick, grid, themeVersio
     ctx.fillRect(0, 0, width, RULER_HEIGHT);
     ctx.save();
     ctx.translate(gutter, 0);
+    // A scrolled view has marks to the left of the grid: keep them off the gutter.
+    ctx.beginPath();
+    ctx.rect(0, 0, viewport.width, RULER_HEIGHT);
+    ctx.clip();
     ctx.font = "11px system-ui";
     ctx.textBaseline = "top";
     for (const mark of rulerMarks(viewport, meter)) {

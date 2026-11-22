@@ -70,6 +70,17 @@ pub(crate) fn bars(first: u32, last: u32) -> String {
     }
 }
 
+/// The note a time signature's lower number names, with its article.
+pub(crate) fn beat_name(denominator: u8) -> String {
+    match denominator {
+        2 => "a half note".to_string(),
+        4 => "a quarter note".to_string(),
+        8 => "an eighth note".to_string(),
+        16 => "a sixteenth note".to_string(),
+        other => format!("a 1/{other} note"),
+    }
+}
+
 fn count(notes: usize) -> String {
     if notes == 1 { "1 note".to_string() } else { format!("{notes} notes") }
 }
@@ -215,12 +226,21 @@ impl Project {
             }
             _ => "The project has no notes.".to_string(),
         };
+        // The legend counts ticks per quarter note; say so when the beat is not a quarter.
+        let beat = match ts.denominator {
+            4 => String::new(),
+            other => format!(
+                " (a beat is {}, {} ticks; the tempo still counts quarter notes a minute)",
+                beat_name(other),
+                ts.ticks_per_beat()
+            ),
+        };
         let length = match self.length_bars {
             1 => "1 bar".to_string(),
             bars => format!("{bars} bars"),
         };
         format!(
-            "{LEGEND}\nTempo {} bpm, time signature {}/{}. Loop: {} up to {}. {extent} The project is {length} long.\n",
+            "{LEGEND}\nTempo {} bpm, time signature {}/{}{beat}. Loop: {} up to {}. {extent} The project is {length} long.\n",
             self.tempo_bpm,
             ts.numerator,
             ts.denominator,

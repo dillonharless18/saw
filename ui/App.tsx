@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { BarsField } from "./BarsField";
+import { messageOf } from "./errors";
+import { NewProjectDialog } from "./NewProjectDialog";
 import { TempoField } from "./TempoField";
 import { ChatPanel, type AcceptedProposal } from "./chat/ChatPanel";
 import { createClaudeProvider } from "./model/claudeProvider";
@@ -72,6 +74,54 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const [dragEffect, setDragEffect] = useState<DragEffect | null>(null);
   // The proposals that were accepted, so their chat cards can say so.
   const [acceptedProposals, setAcceptedProposals] = useState<AcceptedProposal[]>([]);
+  // Whether the New project dialog is up, and why its last attempt failed.
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  // Counts the projects opened. The roll and the chat belong to one project
+  // (the view, the conversation, its cards), so they start again with each.
+  const [projectNumber, setProjectNumber] = useState(0);
+  // New is not offered while Claude is answering: its tool calls would land on the new project.
+  const [claudeBusy, setClaudeBusy] = useState(false);
+  const openNewDialog = useCallback(() => {
+    if (claudeBusy) return;
+    setCreateError(null);
+    setCreating(true);
+  }, [claudeBusy]);
+
+  // Whether the core has been asked for a new project and has not answered yet.
+  const [opening, setOpening] = useState(false);
+  const blocked = opening
+    ? "Opening…"
+    : claudeBusy
+      ? "Claude is still answering. Wait for it to finish before starting a new project."
+      : null;
+
+  /** Ask the core for a project to put in place of the open one, with nothing carried over. */
+  const asked = useRef(false);
+  const replaceProject = useCallback((open: () => Promise<ProjectView>) => {
+    // Two presses can arrive before the first has shown as "opening".
+    if (asked.current) return;
+    asked.current = true;
+    setCreateError(null);
+    setOpening(true);
+    open()
+      .then((opened) => {
+        setProject(opened);
+        setSelection([]);
+        setPlayheadTick(0);
+        setPlaying(false);
+        setAcceptedProposals([]);
+        setDragEffect(null);
+        setAnswers((count) => count + 1);
+        setProjectNumber((count) => count + 1);
+        setCreating(false);
+      })
+      .catch((error) => setCreateError(messageOf(error)))
+      .finally(() => {
+        asked.current = false;
+        setOpening(false);
+      });
+  }, []);
   const proposal = project?.proposal ?? null;
 
   /** Move the playhead: playback carries on, or will start, from there. */
@@ -170,6 +220,17 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      // The New project dialog has the keyboard while it is up; Escape closes it.
+      if (creating) {
+        // Not while the core is opening one: the project is about to change whatever the dialog does.
+        if (event.key === "Escape" && !opening) setCreating(false);
+        return;
+      }
+      if (event.metaKey && !event.shiftKey && event.key.toLowerCase() === "n") {
+        event.preventDefault();
+        if (!event.repeat) openNewDialog();
+        return;
+      }
       // ⌘K reaches the chat box from anywhere; / only when not typing.
       const toChat =
         (event.metaKey && event.key.toLowerCase() === "k") ||
@@ -239,7 +300,22 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [bridge, toggle, edit, show, selection, proposal, acceptProposal, rejectProposal, hear, selectVariation, fit]);
+  }, [
+    bridge,
+    toggle,
+    edit,
+    show,
+    selection,
+    proposal,
+    acceptProposal,
+    rejectProposal,
+    hear,
+    selectVariation,
+    fit,
+    creating,
+    opening,
+    openNewDialog,
+  ]);
 
   // The selected notes as the readout shows them: where a drag in progress would put them.
   const selectedNotes = (project?.notes ?? [])
@@ -258,6 +334,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   return (
     <main style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <header
+        // While the New project dialog is up, nothing behind it takes the pointer or the keyboard.
+        inert={creating}
         style={{
           display: "flex",
           alignItems: "center",
@@ -267,6 +345,14 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           borderBottom: "1px solid var(--border)",
         }}
       >
+        <button
+          type="button"
+          disabled={claudeBusy}
+          title={claudeBusy ? "Wait for Claude to finish answering" : "Start a new project (⌘N)"}
+          onClick={openNewDialog}
+        >
+          New
+        </button>
         <button type="button" className="primary" onClick={toggle}>
           {playing ? "Stop" : "Play"}
         </button>
@@ -303,6 +389,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           </select>
         </label>
         {project && (
+          <p className="muted" style={{ margin: 0 }} aria-label="Time signature" title="The meter is fixed for the project">
+            {project.timeSignature.numerator}/{project.timeSignature.denominator}
+          </p>
+        )}
+        {project && (
           <BarsField
             bars={project.lengthBars}
             revision={answers}
@@ -313,10 +404,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           <TempoField bpm={project.tempoBpm} revision={answers} onChange={(bpm) => edit({ type: "setTempo", bpm })} />
         )}
       </header>
-      <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
+      <div inert={creating} style={{ display: "flex", flex: 1, minHeight: 0 }}>
         <div style={{ display: "flex", flex: 1, minWidth: 0 }}>
           {project && (
             <PianoRoll
+              key={projectNumber}
               project={project}
               playheadTick={playheadTick}
               selection={selection}
@@ -331,6 +423,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           )}
         </div>
         <ChatPanel
+          key={projectNumber}
+          onBusy={setClaudeBusy}
           bridge={bridge}
           selection={selection}
           createProvider={createProvider}
@@ -347,6 +441,15 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           onSelectVariation={selectVariation}
         />
       </div>
+      {creating && (
+        <NewProjectDialog
+          error={createError}
+          blocked={blocked}
+          onCreate={(meter) => blocked || replaceProject(() => bridge.newProject(meter))}
+          onDemo={() => blocked || replaceProject(() => bridge.newFromDemo())}
+          onCancel={() => opening || setCreating(false)}
+        />
+      )}
     </main>
   );
 }

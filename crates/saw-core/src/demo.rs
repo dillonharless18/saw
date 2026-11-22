@@ -1,6 +1,6 @@
-//! The hardcoded demo project used until projects can be created and saved.
+//! The projects the app can start from: an empty one, and the demo loop.
 
-use crate::{Clip, Command, Note, Project, TimeSignature};
+use crate::{Clip, Command, DEFAULT_TEMPO, Note, Project, TimeSignature};
 
 const EIGHTH: u64 = 480;
 
@@ -10,6 +10,15 @@ impl Project {
         let clip = self.add_clip(clip);
         let track = self.add_track("Synth");
         self.place_clip(track, clip, 0);
+    }
+
+    /// A new project with nothing in it: the default length and tempo, in
+    /// `time_signature`, with one synth track that can be written into
+    /// anywhere up to the project's end.
+    pub fn empty(time_signature: TimeSignature) -> Project {
+        let mut p = Project::new(DEFAULT_TEMPO, time_signature);
+        p.add_synth_track_with(Clip::midi(p.length_ticks(), Vec::new()));
+        p
     }
 
     /// A 2-bar synthwave-style loop at 110 bpm: an eighth-note arpeggio over

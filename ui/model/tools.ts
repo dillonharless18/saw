@@ -201,7 +201,9 @@ export function setProjectTool(bridge: Pick<Bridge, "setProject">, onApplied: (r
           },
           tempo_bpm: {
             type: ["number", "null"],
-            description: "The new tempo in beats a minute, or null to leave it. Fractions are allowed.",
+            description:
+              "The new tempo in quarter notes a minute (whatever the time signature), or null to leave it. " +
+              "Fractions are allowed.",
           },
         },
         required: ["length_bars", "loop_start_bar", "loop_end_bar", "tempo_bpm"],

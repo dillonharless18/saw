@@ -9,6 +9,8 @@ pub const DEFAULT_BARS: u64 = 4;
 
 /// The longest a project can be, in bars.
 pub const MAX_BARS: u32 = 999;
+/// The tempo a new project starts at, in beats a minute.
+pub const DEFAULT_TEMPO: f64 = 120.0;
 /// The slowest and fastest a project can play, in beats a minute.
 pub const MIN_TEMPO: f64 = 20.0;
 pub const MAX_TEMPO: f64 = 300.0;
@@ -20,11 +22,50 @@ pub struct TimeSignature {
     pub denominator: u8,
 }
 
+/// A time signature the app cannot count in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BadTimeSignature {
+    pub numerator: u8,
+    pub denominator: u8,
+}
+
+impl std::fmt::Display for BadTimeSignature {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}/{} is not a time signature SAW can use: 1 to {MAX_BEATS_IN_A_BAR} beats of a half, quarter, eighth or sixteenth note",
+            self.numerator, self.denominator
+        )
+    }
+}
+
+impl std::error::Error for BadTimeSignature {}
+
+/// The most beats a bar can have.
+const MAX_BEATS_IN_A_BAR: u8 = 32;
+/// The note values a beat can be: half, quarter, eighth, sixteenth.
+const BEAT_VALUES: [u8; 4] = [2, 4, 8, 16];
+
 impl TimeSignature {
+    /// A time signature known to be one the app can count in (see `try_new`
+    /// for one that came from outside).
     pub fn new(numerator: u8, denominator: u8) -> Self {
         Self {
             numerator,
             denominator,
+        }
+    }
+
+    /// A time signature chosen by someone: refused unless a bar has 1 to
+    /// `MAX_BEATS_IN_A_BAR` beats and the beat is one of `BEAT_VALUES`.
+    pub fn try_new(numerator: u8, denominator: u8) -> Result<Self, BadTimeSignature> {
+        if (1..=MAX_BEATS_IN_A_BAR).contains(&numerator) && BEAT_VALUES.contains(&denominator) {
+            Ok(Self::new(numerator, denominator))
+        } else {
+            Err(BadTimeSignature {
+                numerator,
+                denominator,
+            })
         }
     }
 

@@ -13,12 +13,14 @@ import type {
   ProjectView,
   ProposalView,
   SettingsResult,
+  TimeSignature,
   StepUndoResult,
   WriteResult,
 } from "../bridge";
 
 export const emptyProject: ProjectView = {
   tempoBpm: 120,
+  timeSignature: { numerator: 4, denominator: 4 },
   ticksPerBeat: 960,
   ticksPerBar: 3_840,
   lengthBars: 2,
@@ -66,6 +68,38 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async getProject() {
       fake.projectCalls += 1;
       return project;
+    },
+    /** The meters `newProject` was asked for. */
+    newProjectCalls: [] as TimeSignature[],
+    /** As the core: 4 empty bars at 120 bpm in that meter, nothing done or open. */
+    async newProject(meter: TimeSignature): Promise<ProjectView> {
+      fake.newProjectCalls.push(meter);
+      playing = false;
+      fake.openProposal = null;
+      const ticksPerBeat = (960 * 4) / meter.denominator;
+      const ticksPerBar = ticksPerBeat * meter.numerator;
+      return {
+        ...emptyProject,
+        timeSignature: meter,
+        ticksPerBeat,
+        ticksPerBar,
+        lengthBars: 4,
+        lengthTicks: 4 * ticksPerBar,
+        loopRange: { startTick: 0, endTick: 4 * ticksPerBar },
+      };
+    },
+    demoCalls: 0,
+    /** What `newFromDemo` opens: a stand-in for the demo loop (110 bpm, one note). */
+    demo: {
+      ...emptyProject,
+      tempoBpm: 110,
+      notes: [{ clipId: 1, noteId: 1, pitch: 57, startTick: 0, durationTicks: 420, velocity: 100 }],
+    } as ProjectView,
+    async newFromDemo(): Promise<ProjectView> {
+      fake.demoCalls += 1;
+      playing = false;
+      fake.openProposal = null;
+      return fake.demo;
     },
     async applyCommand(command: EditCommand): Promise<EditResult> {
       fake.commands.push(command);

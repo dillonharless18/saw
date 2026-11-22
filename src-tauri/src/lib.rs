@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use saw_core::{
     ClipId, Command, CommandError, Hearing, NoteId, NoteRef, NotesWrite, Project, ProjectSettings, Proposal, Session,
-    TrackId,
+    TimeSignature, TrackId,
 };
 use saw_engine::output::start_default_output;
 use saw_engine::{EngineHandle, Sequence};
@@ -30,6 +30,8 @@ struct AppState {
 #[serde(rename_all = "camelCase")]
 struct ProjectView {
     tempo_bpm: f64,
+    /// The meter, chosen when the project was made.
+    time_signature: TimeSignatureDto,
     ticks_per_beat: u64,
     ticks_per_bar: u64,
     /// The project's length, in bars and as the tick it ends at.
@@ -162,6 +164,13 @@ struct NoteView {
     velocity: u8,
 }
 
+/// A time signature as the UI sends and receives it.
+#[derive(Serialize, Deserialize, Clone, Copy)]
+struct TimeSignatureDto {
+    numerator: u8,
+    denominator: u8,
+}
+
 impl ProjectView {
     fn of(session: &Session) -> Self {
         let project = session.project();
@@ -169,6 +178,10 @@ impl ProjectView {
         let (start_tick, end_tick) = project.loop_range();
         Self {
             tempo_bpm: project.tempo_bpm(),
+            time_signature: TimeSignatureDto {
+                numerator: ts.numerator,
+                denominator: ts.denominator,
+            },
             ticks_per_beat: ts.ticks_per_beat(),
             ticks_per_bar: ts.ticks_per_bar(),
             length_bars: project.length_bars(),
@@ -332,6 +345,33 @@ fn seek(state: tauri::State<'_, AppState>, tick: u64) -> Result<(), String> {
 #[tauri::command]
 fn get_project(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
     Ok(ProjectView::of(&*lock(&state.session, "session")?))
+}
+
+/// Replace the open project with `project`: a fresh session (no undo
+/// history, no proposal), playback stopped, the playhead at the start.
+fn open_project(state: &AppState, project: Project) -> Result<ProjectView, String> {
+    // Both locks first (session, then engine, as everywhere), so the project is not half replaced if one fails.
+    let mut session = lock(&state.session, "session")?;
+    let mut engine = lock(&state.engine, "engine")?;
+    *session = Session::new(project);
+    engine.stop();
+    engine.load(Sequence::from_project(&session.audible(), state.sample_rate));
+    engine.seek(0);
+    Ok(ProjectView::of(&session))
+}
+
+/// Start a new, empty project in the given meter, in place of the open one.
+#[tauri::command]
+fn new_project(state: tauri::State<'_, AppState>, time_signature: TimeSignatureDto) -> Result<ProjectView, String> {
+    let TimeSignatureDto { numerator, denominator } = time_signature;
+    let time_signature = TimeSignature::try_new(numerator, denominator).map_err(|e| e.to_string())?;
+    open_project(&state, Project::empty(time_signature))
+}
+
+/// Start from the demo loop, in place of the open project.
+#[tauri::command]
+fn new_from_demo(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
+    open_project(&state, Project::demo())
 }
 
 /// Hand the engine what the session should sound like: the project, or the
@@ -662,7 +702,8 @@ pub fn run() {
         info.device_name, info.sample_rate, info.channels, info.buffer_size
     );
 
-    let project = Project::demo();
+    // An empty project in common time, until the last one is reopened (ticket 09).
+    let project = Project::empty(TimeSignature::new(4, 4));
     handle.load(Sequence::from_project(&project, info.sample_rate));
 
     let state = AppState {
@@ -682,6 +723,8 @@ pub fn run() {
             toggle_playback,
             seek,
             get_project,
+            new_project,
+            new_from_demo,
             apply_command,
             undo,
             redo,

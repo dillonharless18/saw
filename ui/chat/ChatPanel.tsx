@@ -68,6 +68,8 @@ export interface ChatPanelProps {
   redoStep: number | null;
   /** Undo exactly this step, if it is still the latest. */
   onUndoStep(step: number): void;
+  /** Whether Claude is answering (and may yet call tools on the open project). */
+  onBusy?(busy: boolean): void;
   /** Claude did something in the core: this is the project now (carrying a proposal, if it proposed one). */
   onProject(project: ProjectView): void;
   onAccept(): void;
@@ -228,6 +230,7 @@ export function ChatPanel({
   doneSteps,
   redoStep,
   onUndoStep,
+  onBusy,
   onProject,
   onAccept,
   onReject,
@@ -288,6 +291,15 @@ export function ChatPanel({
     ],
     [bridge],
   );
+
+  // Tell the app while a reply is under way, and that it is over if the panel goes away.
+  const busy = pending !== null;
+  const reportBusy = useRef(onBusy);
+  reportBusy.current = onBusy;
+  useEffect(() => {
+    reportBusy.current?.(busy);
+    return () => reportBusy.current?.(false);
+  }, [busy]);
 
   // Keep the newest message in view.
   useEffect(() => {

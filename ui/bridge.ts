@@ -4,6 +4,8 @@ import { listen } from "@tauri-apps/api/event";
 /** What the UI needs to draw the piano roll (mirrors the Rust `ProjectView`). */
 export interface ProjectView {
   tempoBpm: number;
+  /** The meter, chosen when the project was made. */
+  timeSignature: TimeSignature;
   ticksPerBeat: number;
   ticksPerBar: number;
   /** The project's length, in bars and as the tick it ends at. */
@@ -47,6 +49,11 @@ export interface SettingsResult {
 export interface StepUndoResult extends EditResult {
   /** False, and nothing changed, if that step was no longer the latest. */
   undone: boolean;
+}
+
+export interface TimeSignature {
+  numerator: number;
+  denominator: number;
 }
 
 /** A note a proposal would add; it has no identity until accepted. */
@@ -150,6 +157,13 @@ export interface Bridge {
   /** Move the playhead to `tick`: playback carries on, or will start, from there. */
   seek(tick: number): Promise<void>;
   getProject(): Promise<ProjectView>;
+  /**
+   * Replace the open project with a new, empty one in `meter`. The undo
+   * history and any proposal go with the old project; playback stops.
+   */
+  newProject(meter: TimeSignature): Promise<ProjectView>;
+  /** Replace the open project with the demo loop, likewise. */
+  newFromDemo(): Promise<ProjectView>;
   /** Apply an edit in the core; the engine hears it from its next audio block. */
   applyCommand(command: EditCommand): Promise<EditResult>;
   /** Undo the latest edit; `notes` are the ones it brought back or changed. A no-op with nothing to undo. */
@@ -202,6 +216,8 @@ export const tauriBridge: Bridge = {
   toggle: () => invoke<boolean>("toggle_playback"),
   seek: (tick) => invoke<void>("seek", { tick }),
   getProject: () => invoke<ProjectView>("get_project"),
+  newProject: (meter) => invoke<ProjectView>("new_project", { timeSignature: meter }),
+  newFromDemo: () => invoke<ProjectView>("new_from_demo"),
   applyCommand: (command) => invoke<EditResult>("apply_command", { command }),
   undo: () => invoke<EditResult>("undo"),
   redo: () => invoke<EditResult>("redo"),

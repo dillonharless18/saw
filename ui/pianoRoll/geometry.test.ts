@@ -241,3 +241,17 @@ describe("the loop a drag on the ruler means", () => {
     expect(loopFromDrag(9 * BAR, 10 * BAR, BAR, EIGHT_BARS)).toEqual({ startTick: 7 * BAR, endTick: EIGHT_BARS });
   });
 });
+
+describe("the ruler in other meters", () => {
+  it("numbers the bars and ticks the six eighth-note beats of 6/8", () => {
+    // Two bars of 6/8 (5_760 ticks) across 768 px: a bar is 384 px, a beat 64 px.
+    const twoBars: Viewport = { startTick: 0, endTick: 5_760, lowPitch: 48, highPitch: 71, width: 768, height: 480 };
+    const marks = rulerMarks(twoBars, { ticksPerBeat: 480, ticksPerBar: 2_880 });
+    expect(marks.filter((m) => m.bar !== null)).toEqual([
+      { x: 0, bar: 1 },
+      { x: 384, bar: 2 },
+      { x: 768, bar: 3 },
+    ]);
+    expect(marks.filter((m) => m.bar === null).map((m) => m.x)).toEqual([64, 128, 192, 256, 320, 448, 512, 576, 640, 704]);
+  });
+});

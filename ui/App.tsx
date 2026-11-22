@@ -124,11 +124,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   useEffect(() => setFileNotice((notice) => (notice?.failed ? notice : null)), [project]);
 
   /** Ask the core, from the New dialog, for a project to put in place of the open one. */
-  const asked = useRef(false);
+  const projectWorkUnderWay = useRef(false);
   const replaceProject = useCallback((open: () => Promise<ProjectView>) => {
     // Two presses can arrive before the first has shown as "opening".
-    if (asked.current) return;
-    asked.current = true;
+    if (projectWorkUnderWay.current) return;
+    projectWorkUnderWay.current = true;
     setCreateError(null);
     setOpening(true);
     open()
@@ -140,7 +140,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       })
       .catch((error) => setCreateError(messageOf(error)))
       .finally(() => {
-        asked.current = false;
+        projectWorkUnderWay.current = false;
         setOpening(false);
       });
   }, [startOn]);
@@ -150,12 +150,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
    * any failure is said under the header.
    */
   const withFile = useCallback((work: () => Promise<void>) => {
-    if (asked.current) return;
-    asked.current = true;
+    if (projectWorkUnderWay.current) return;
+    projectWorkUnderWay.current = true;
     work()
       .catch((error) => setFileNotice({ failed: true, text: messageOf(error) }))
       .finally(() => {
-        asked.current = false;
+        projectWorkUnderWay.current = false;
       });
   }, []);
 

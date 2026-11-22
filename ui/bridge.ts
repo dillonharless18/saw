@@ -25,6 +25,8 @@ export interface ProjectView {
   doneSteps: number[];
   /** The id of the step the next redo would bring back, or null. */
   redoStep: number | null;
+  /** Whether the project differs from what was last saved (or opened, or made). It follows undo and redo. */
+  unsaved: boolean;
 }
 
 /** Settings for `setProject`; null leaves one as it is. The loop is whole bars from 1, both ends or neither. */
@@ -51,8 +53,8 @@ export interface StepUndoResult extends EditResult {
   undone: boolean;
 }
 
-/** A saved project that was just opened, and its name. */
-export interface OpenedProject {
+/** A project that was just saved or opened, and its name. */
+export interface NamedProject {
   project: ProjectView;
   name: string;
 }
@@ -175,17 +177,30 @@ export interface Bridge {
   /**
    * Save the open project: where it already lives, or, if it has no place
    * yet or `saveAs` is set, where the user says in a save panel. Resolves to
-   * the project's name, or null if the user cancelled. Rejects with a
-   * message for the user if the save failed.
+   * the project (with nothing unsaved, unless it was edited meanwhile) and
+   * its name, or null if the user cancelled. Rejects with a message for the
+   * user if the save failed.
    */
-  saveProject(saveAs: boolean): Promise<string | null>;
+  saveProject(saveAs: boolean): Promise<NamedProject | null>;
   /**
    * Ask the user for a saved project and open it in place of the open one,
    * as `newProject` replaces it. Resolves to null if the user cancelled.
    * Rejects with a message for the user if it could not be opened, and then
    * the open project is untouched.
    */
-  openProject(): Promise<OpenedProject | null>;
+  openProject(): Promise<NamedProject | null>;
+  /** Why the project that was open last was not reopened at launch, if it was not. Given once. */
+  launchNotice(): Promise<string | null>;
+  /** Show `title` in the window's title bar. */
+  setWindowTitle(title: string): Promise<void>;
+  /** Quit the app at once, whatever is unsaved. */
+  quit(): Promise<void>;
+  /**
+   * Subscribe to the app being asked to quit (window closed, Quit chosen)
+   * while the core has unsaved changes: the app stays open, and it is for
+   * the listener to ask the user and call `quit`. Returns an unsubscribe function.
+   */
+  onQuitRequested(callback: () => void): () => void;
   /** Apply an edit in the core; the engine hears it from its next audio block. */
   applyCommand(command: EditCommand): Promise<EditResult>;
   /** Undo the latest edit; `notes` are the ones it brought back or changed. A no-op with nothing to undo. */
@@ -241,8 +256,17 @@ export const tauriBridge: Bridge = {
   newProject: (meter) => invoke<ProjectView>("new_project", { timeSignature: meter }),
   newFromDemo: () => invoke<ProjectView>("new_from_demo"),
   projectName: () => invoke<string | null>("project_name"),
-  saveProject: (saveAs) => invoke<string | null>("save_project", { saveAs }),
-  openProject: () => invoke<OpenedProject | null>("open_saved_project"),
+  saveProject: (saveAs) => invoke<NamedProject | null>("save_project", { saveAs }),
+  openProject: () => invoke<NamedProject | null>("open_saved_project"),
+  launchNotice: () => invoke<string | null>("launch_notice"),
+  setWindowTitle: (title) => invoke<void>("set_window_title", { title }),
+  quit: () => invoke<void>("quit"),
+  onQuitRequested(callback) {
+    const unlisten = listen("quit-requested", () => callback());
+    return () => {
+      unlisten.then((stop) => stop());
+    };
+  },
   applyCommand: (command) => invoke<EditResult>("apply_command", { command }),
   undo: () => invoke<EditResult>("undo"),
   redo: () => invoke<EditResult>("redo"),

@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
@@ -12,7 +12,8 @@ use saw_engine::output::start_default_output;
 use saw_engine::{EngineHandle, Sequence};
 use security_framework::passwords::{get_generic_password, set_generic_password};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::menu::{Menu, MenuItem, MenuItemKind};
+use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 
 /// How often the playhead position is pushed to the UI.
@@ -26,6 +27,8 @@ struct AppState {
     session: Arc<Mutex<Session>>,
     /// The folder the open project was saved in or opened from, if any. Locked after the session.
     folder: Mutex<Option<PathBuf>>,
+    /// Something to tell the user once the window is up: why the last project was not reopened.
+    launch_notice: Mutex<Option<String>>,
     /// The output device's rate, for building sequences after each edit.
     sample_rate: u32,
 }
@@ -54,6 +57,8 @@ struct ProjectView {
     done_steps: Vec<u64>,
     /// The id of the step the next redo would bring back, if any.
     redo_step: Option<u64>,
+    /// Whether the project differs from what was last saved (or opened, or made).
+    unsaved: bool,
 }
 
 /// A pending proposal (see `Proposal` in the core). `range`, `removed` and
@@ -211,6 +216,7 @@ impl ProjectView {
             proposal: session.proposal().map(|p| ProposalView::of(p, session.hearing())),
             done_steps: session.done_step_ids(),
             redo_step: session.redo_step_id(),
+            unsaved: session.has_unsaved_changes(),
         }
     }
 }
@@ -392,6 +398,18 @@ fn projects_folder(app: &AppHandle) -> Option<PathBuf> {
     app.path().audio_dir().ok().map(|music| music.join(PROJECTS_FOLDER))
 }
 
+/// The file that notes which project to reopen at the next launch.
+fn last_project_marker(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|config| config.join("last-project.txt"))
+}
+
+/// Note `folder` as the project to reopen at the next launch.
+fn remember_as_last(app: &AppHandle, folder: &Path) {
+    if let Some(marker) = last_project_marker(app) {
+        storage::remember_last(&marker, folder);
+    }
+}
+
 /// The open project's name (its folder's, without `.saw`), or `None` if it has never been saved.
 #[tauri::command]
 fn project_name(state: tauri::State<'_, AppState>) -> Result<Option<String>, String> {
@@ -435,15 +453,15 @@ fn ask_where_to_save(app: &AppHandle, window: &tauri::WebviewWindow, name: &str)
 
 /// Save the open project: where it was last saved or opened from, or, if it
 /// has no such place or `save_as` is set, where the user says. Returns the
-/// project's name, or `None` if the user cancelled. The undo history and an
-/// open proposal are not saved.
+/// project (now with nothing unsaved) and its name, or `None` if the user
+/// cancelled. The undo history and an open proposal are not saved.
 #[tauri::command(async)]
 fn save_project(
     app: AppHandle,
     window: tauri::WebviewWindow,
     state: tauri::State<'_, AppState>,
     save_as: bool,
-) -> Result<Option<String>, String> {
+) -> Result<Option<NamedProject>, String> {
     let known = lock(&state.folder, "folder")?.clone();
     let folder = match known {
         Some(folder) if !save_as => folder,
@@ -458,15 +476,25 @@ fn save_project(
     let name = storage::project_name(&folder);
     // The project as it is now, which is what the user sees. Copied, so the
     // session is not held (and every other command kept waiting) while the disk is written.
-    let project = lock(&state.session, "session")?.project().clone();
+    let (project, point) = {
+        let session = lock(&state.session, "session")?;
+        (session.project().clone(), session.save_point())
+    };
     storage::save(&folder, &project).map_err(|e| format!("Could not save “{name}”: {e}"))?;
+    remember_as_last(&app, &folder);
+    let mut session = lock(&state.session, "session")?;
+    // What was written is the project as it stood at `point`; an edit made since stays unsaved.
+    session.mark_saved(point);
     *lock(&state.folder, "folder")? = Some(folder);
-    Ok(Some(name))
+    Ok(Some(NamedProject {
+        project: ProjectView::of(&session),
+        name,
+    }))
 }
 
-/// A project that was just opened, and its name.
+/// A project that was just saved or opened, and its name.
 #[derive(Serialize)]
-struct OpenedProject {
+struct NamedProject {
     project: ProjectView,
     name: String,
 }
@@ -479,7 +507,7 @@ fn open_saved_project(
     app: AppHandle,
     window: tauri::WebviewWindow,
     state: tauri::State<'_, AppState>,
-) -> Result<Option<OpenedProject>, String> {
+) -> Result<Option<NamedProject>, String> {
     let mut panel = app.dialog().file().set_parent(&window).set_title("Open project");
     if let Some(folder) = projects_folder(&app).filter(|folder| folder.is_dir()) {
         panel = panel.set_directory(folder);
@@ -498,8 +526,101 @@ fn open_saved_project(
         };
         format!("Could not open “{name}”: {e}{hint}")
     })?;
+    remember_as_last(&app, &folder);
     let project = replace_project(&state, project, Some(folder))?;
-    Ok(Some(OpenedProject { project, name }))
+    Ok(Some(NamedProject { project, name }))
+}
+
+/// Open the project that was open last, if one is noted. If it cannot be
+/// opened the app stays on its new project, forgets the note, and keeps the
+/// reason for the UI to show.
+fn reopen_last_project(app: &AppHandle, state: &AppState) {
+    let Some(marker) = last_project_marker(app) else {
+        return;
+    };
+    let Some(folder) = storage::last_project(&marker) else {
+        return;
+    };
+    let name = storage::project_name(&folder);
+    let reopened = storage::open(&folder)
+        .map_err(|e| match e {
+            StorageError::NotAProject if !folder.exists() => format!("it is no longer at {}", folder.display()),
+            e => e.to_string(),
+        })
+        .and_then(|project| replace_project(state, project, Some(folder.clone())));
+    if let Err(why) = reopened {
+        storage::forget_last(&marker);
+        if let Ok(mut notice) = state.launch_notice.lock() {
+            *notice = Some(format!("Could not reopen “{name}”: {why}. A new project was started instead."));
+        }
+    }
+}
+
+/// Why the last project was not reopened at launch, if it was not. Given once.
+#[tauri::command]
+fn launch_notice(state: tauri::State<'_, AppState>) -> Result<Option<String>, String> {
+    Ok(lock(&state.launch_notice, "launch notice")?.take())
+}
+
+/// Show `title` in the window's title bar: the project's name and whether it has unsaved changes.
+#[tauri::command]
+fn set_window_title(window: tauri::WebviewWindow, title: String) -> Result<(), String> {
+    window.set_title(&title).map_err(|e| e.to_string())
+}
+
+/// The event that asks the UI to prompt about unsaved changes before the app quits.
+const QUIT_REQUESTED: &str = "quit-requested";
+/// The id of the app menu's own Quit item.
+const QUIT_MENU_ID: &str = "quit";
+
+/// Whether quitting now would lose work. If the session cannot be read, nothing can be saved anyway.
+fn has_unsaved_changes(app: &AppHandle) -> bool {
+    app.state::<AppState>()
+        .session
+        .lock()
+        .is_ok_and(|session| session.has_unsaved_changes())
+}
+
+/// If quitting now would lose work, ask the UI to prompt about it (it calls
+/// `quit` itself if the user goes ahead) and return true: the app must stay
+/// open. False means there is nothing to lose, or no one to ask.
+fn asked_before_quitting(app: &AppHandle) -> bool {
+    has_unsaved_changes(app) && app.emit(QUIT_REQUESTED, ()).is_ok()
+}
+
+/// Quit, unless there are unsaved changes to ask about first.
+fn quit_or_ask(app: &AppHandle) {
+    if !asked_before_quitting(app) {
+        app.exit(0);
+    }
+}
+
+/// Quit the app at once. The UI calls this after its prompt, or when there was nothing to lose.
+#[tauri::command]
+fn quit(app: AppHandle) {
+    app.exit(0);
+}
+
+/// The stock menu, with the app menu's Quit replaced by one of our own.
+/// The stock item calls macOS's `terminate:` directly, which nothing can
+/// stop, so it would quit past the unsaved-changes prompt.
+fn menu_with_our_quit(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let menu = Menu::default(app)?;
+    // The app menu is the first, and Quit its last item.
+    let mut replaced = false;
+    if let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.into_iter().next() {
+        if let Some(MenuItemKind::Predefined(stock_quit)) = app_menu.items()?.into_iter().last() {
+            app_menu.remove(&stock_quit)?;
+            let quit = MenuItem::with_id(app, QUIT_MENU_ID, "Quit SAW", true, Some("CmdOrCtrl+Q"))?;
+            app_menu.append(&quit)?;
+            replaced = true;
+        }
+    }
+    if !replaced {
+        // A Tauri upgrade changed the stock menu's shape: say so, since it only shows as lost work.
+        eprintln!("warning: the Quit menu item was not replaced; ⌘Q will not ask about unsaved changes");
+    }
+    Ok(menu)
 }
 
 /// Hand the engine what the session should sound like: the project, or the
@@ -830,7 +951,7 @@ pub fn run() {
         info.device_name, info.sample_rate, info.channels, info.buffer_size
     );
 
-    // An empty project in common time, until the last one is reopened (ticket 09).
+    // An empty project in common time; `reopen_last_project` replaces it if there is one to reopen.
     let project = Project::empty(TimeSignature::new(4, 4));
     handle.load(Sequence::from_project(&project, info.sample_rate));
 
@@ -838,6 +959,7 @@ pub fn run() {
         engine: Arc::new(Mutex::new(handle)),
         session: Arc::new(Mutex::new(Session::new(project))),
         folder: Mutex::new(None),
+        launch_notice: Mutex::new(None),
         sample_rate: info.sample_rate,
     };
     let engine = Arc::clone(&state.engine);
@@ -846,7 +968,22 @@ pub fn run() {
         // File panels, opened from Rust only: the web side is granted none of the plugin's commands.
         .plugin(tauri_plugin_dialog::init())
         .manage(state)
+        .menu(menu_with_our_quit)
+        .on_menu_event(|app, event| {
+            if event.id() == QUIT_MENU_ID {
+                quit_or_ask(app);
+            }
+        })
+        .on_window_event(|window, event| {
+            // Closing the only window quits the app, so it asks first too.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if asked_before_quitting(window.app_handle()) {
+                    api.prevent_close();
+                }
+            }
+        })
         .setup(move |app| {
+            reopen_last_project(app.handle(), &app.state::<AppState>());
             spawn_playhead_emitter(app.handle().clone(), engine);
             Ok(())
         })
@@ -859,6 +996,9 @@ pub fn run() {
             project_name,
             save_project,
             open_saved_project,
+            launch_notice,
+            set_window_title,
+            quit,
             apply_command,
             undo,
             redo,

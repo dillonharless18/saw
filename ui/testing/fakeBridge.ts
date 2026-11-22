@@ -9,7 +9,7 @@ import type {
   Hearing,
   NoteRef,
   NotesWrite,
-  OpenedProject,
+  NamedProject,
   ProjectSettings,
   ProjectView,
   ProposalView,
@@ -32,6 +32,7 @@ export const emptyProject: ProjectView = {
   proposal: null,
   doneSteps: [],
   redoStep: null,
+  unsaved: false,
 };
 
 
@@ -115,22 +116,51 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     nameInSavePanel: "My Song" as string | null,
     /** Set to make saving fail with this message. */
     refuseSave: null as string | null,
-    async saveProject(saveAs: boolean): Promise<string | null> {
+    /** The project a save answers with: as it began, with nothing unsaved. */
+    afterSave: { ...project, unsaved: false } as ProjectView,
+    /** Set to hold every save until it resolves, as a slow disk would. */
+    saveGate: null as Promise<void> | null,
+    async saveProject(saveAs: boolean): Promise<NamedProject | null> {
       fake.saveCalls.push(saveAs);
+      if (fake.saveGate) await fake.saveGate;
       if (saveAs || fake.savedAs === null) {
         // The panel comes first: cancelling it saves nothing.
         if (fake.nameInSavePanel === null) return null;
         if (fake.refuseSave !== null) throw fake.refuseSave;
         fake.savedAs = fake.nameInSavePanel;
       } else if (fake.refuseSave !== null) throw fake.refuseSave;
-      return fake.savedAs;
+      return { name: fake.savedAs, project: fake.afterSave };
+    },
+    /** Why the last project was not reopened at launch, if it was not. */
+    notReopened: null as string | null,
+    async launchNotice(): Promise<string | null> {
+      const notice = fake.notReopened;
+      fake.notReopened = null;
+      return notice;
+    },
+    /** Every title the window was given, in order. */
+    titles: [] as string[],
+    async setWindowTitle(title: string) {
+      fake.titles.push(title);
+    },
+    quitCalls: 0,
+    async quit() {
+      fake.quitCalls += 1;
+    },
+    /** Plays the user closing the window or choosing Quit while the core has unsaved changes. */
+    requestQuit: () => {},
+    onQuitRequested(callback: () => void) {
+      fake.requestQuit = callback;
+      return () => {
+        fake.requestQuit = () => {};
+      };
     },
     openCalls: 0,
     /** What the user picks in the open panel; null cancels it. */
-    pickedInOpenPanel: null as OpenedProject | null,
+    pickedInOpenPanel: null as NamedProject | null,
     /** Set to make the picked project unreadable, with this message. */
     refuseOpen: null as string | null,
-    async openProject(): Promise<OpenedProject | null> {
+    async openProject(): Promise<NamedProject | null> {
       fake.openCalls += 1;
       if (fake.pickedInOpenPanel === null) return null;
       if (fake.refuseOpen !== null) throw fake.refuseOpen;

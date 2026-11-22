@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
-import type { OpenedProject, ProjectView } from "./bridge";
+import type { NamedProject, ProjectView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
 import { click, onLow, project, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider, says, type Script } from "./testing/scriptedProvider";
@@ -26,7 +26,7 @@ async function renderApp(scripts: Script[] = [], setUp: (bridge: ReturnType<type
 }
 
 /** A saved project to open: 3 bars at 95 bpm with one note, called "Waltz". */
-const waltz: OpenedProject = {
+const waltz: NamedProject = {
   name: "Waltz",
   project: {
     ...project,
@@ -51,14 +51,13 @@ describe("saving the project", () => {
     expect(name()).toBe("Untitled");
   });
 
-  it("asks where the first time ⌘S is pressed, then takes the name given and says it is saved", async () => {
+  it("asks where the first time ⌘S is pressed, then takes the name given", async () => {
     const { bridge, user } = await renderApp();
     bridge.nameInSavePanel = "First Song";
     await user.keyboard(SAVE);
 
     expect(bridge.saveCalls).toEqual([false]);
     await waitFor(() => expect(name()).toBe("First Song"));
-    expect(screen.getByRole("status", { name: "Project file" }).textContent).toBe("Saved “First Song”");
   });
 
   it("saves in place from then on", async () => {
@@ -92,8 +91,17 @@ describe("saving the project", () => {
     await act(async () => {});
 
     expect(name()).toBe("Untitled");
-    expect(screen.queryByRole("status", { name: "Project file" })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("clears an earlier failure once a save works", async () => {
+    const { bridge, user } = await renderApp();
+    bridge.refuseSave = "Could not save “My Song”: it could not be written: the disk is full";
+    await user.keyboard(SAVE);
+    await screen.findByRole("alert");
+    bridge.refuseSave = null;
+    await user.keyboard(SAVE);
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
 
   it("says why when a save fails, until dismissed", async () => {
@@ -115,17 +123,6 @@ describe("saving the project", () => {
     expect(bridge.saveCalls).toEqual([false]);
   });
 
-  it("stops saying Saved once the project changes", async () => {
-    const { bridge, user } = await renderApp();
-    await user.keyboard(SAVE);
-    await screen.findByRole("status", { name: "Project file" });
-
-    bridge.respond = () => ({ project: { ...project, tempoBpm: 90 }, notes: [] });
-    await click(screen.getByLabelText("Piano roll"), onLow);
-    await user.keyboard("{Backspace}");
-    await waitFor(() => expect(screen.queryByRole("status", { name: "Project file" })).toBeNull());
-  });
-
   it("shows the name of a project that was already saved when the window loads", async () => {
     await renderApp([], (bridge) => (bridge.savedAs = "Earlier"));
     await waitFor(() => expect(name()).toBe("Earlier"));
@@ -138,7 +135,6 @@ describe("saving the project", () => {
     await user.click(button("New"));
     await user.click(button("Create"));
     await waitFor(() => expect(name()).toBe("Untitled"));
-    expect(screen.queryByRole("status", { name: "Project file" })).toBeNull();
   });
 });
 
@@ -160,7 +156,9 @@ describe("opening a saved project", () => {
     await waitFor(() => expect(name()).toBe("Waltz"));
     bridge.nameInSavePanel = "Never Asked";
     await user.keyboard(SAVE);
-    await screen.findByText("Saved “Waltz”");
+    await waitFor(() => expect(bridge.saveCalls).toEqual([false]));
+    expect(bridge.savedAs).toBe("Waltz");
+    expect(name()).toBe("Waltz");
   });
 
   it("changes nothing if the open panel is cancelled", async () => {

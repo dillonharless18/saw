@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -406,4 +406,29 @@ pub fn project_name(folder: &Path) -> String {
         folder.file_name()
     };
     named.unwrap_or(folder.as_os_str()).to_string_lossy().into_owned()
+}
+
+/// Note in the file `marker` that `folder` is the project last saved or
+/// opened, for the next launch to reopen. A failure is not worth stopping
+/// for: the app then simply starts on a new project next time.
+pub fn remember_last(marker: &Path, folder: &Path) {
+    let Some(folder) = folder.to_str() else {
+        return;
+    };
+    if let Some(parent) = marker.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::write(marker, folder);
+}
+
+/// The project folder `remember_last` noted in `marker`, if any.
+pub fn last_project(marker: &Path) -> Option<PathBuf> {
+    let noted = fs::read_to_string(marker).ok()?;
+    let noted = noted.trim();
+    (!noted.is_empty()).then(|| PathBuf::from(noted))
+}
+
+/// Forget the project noted in `marker`.
+pub fn forget_last(marker: &Path) {
+    let _ = fs::remove_file(marker);
 }

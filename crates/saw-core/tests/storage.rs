@@ -256,3 +256,31 @@ fn a_save_that_cannot_be_written_says_so() {
     );
     assert_eq!(fs::read_to_string(&taken).unwrap(), "a file, not a folder");
 }
+
+#[test]
+fn the_last_project_is_remembered_until_forgotten() {
+    // The marker's own folder need not exist yet.
+    let marker = scratch("last-project").join("config").join("last-project.txt");
+    assert_eq!(storage::last_project(&marker), None);
+
+    let folder = PathBuf::from("/Users/someone/Music/SAW/My Song.saw");
+    storage::remember_last(&marker, &folder);
+    assert_eq!(storage::last_project(&marker), Some(folder));
+
+    let another = PathBuf::from("/Volumes/Work/Other.saw");
+    storage::remember_last(&marker, &another);
+    assert_eq!(storage::last_project(&marker), Some(another));
+
+    storage::forget_last(&marker);
+    assert_eq!(storage::last_project(&marker), None);
+    // Forgetting twice is harmless.
+    storage::forget_last(&marker);
+}
+
+#[test]
+fn an_empty_marker_names_no_project() {
+    let marker = scratch("empty-marker").join("last-project.txt");
+    fs::create_dir_all(marker.parent().unwrap()).unwrap();
+    fs::write(&marker, "  \n").unwrap();
+    assert_eq!(storage::last_project(&marker), None);
+}

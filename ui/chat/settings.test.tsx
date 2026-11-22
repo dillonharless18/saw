@@ -5,7 +5,7 @@
 // model provider is scripted. The tool loop, the set_project tool, the chat
 // panel and the header fields run for real.
 
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -78,7 +78,8 @@ describe("a settings change Claude makes", () => {
     await user.click(within(await card()).getByRole("button", { name: "Undo" }));
 
     expect(bridge.stepUndoCalls).toEqual([1]);
-    expect([field("Bars"), field("Tempo")]).toEqual(["2", "120"]);
+    // The header fields follow the core's answer a moment later.
+    await waitFor(() => expect([field("Bars"), field("Tempo")]).toEqual(["2", "120"]));
     const shown = await card();
     expect(within(shown).queryByRole("button", { name: "Undo" })).toBeNull();
     expect(within(shown).getByText(/Undone/)).toBeTruthy();

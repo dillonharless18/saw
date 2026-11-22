@@ -226,7 +226,15 @@ pub struct Session {
     /// The side being heard while `proposal` is open; `Original` otherwise.
     hearing: Hearing,
     next_proposal_id: u32,
+    /// Where the undo history stood when the project was last saved, opened or made.
+    saved_at: SavePoint,
 }
+
+/// A place in a session's undo history: the step that was the latest one
+/// (none, before the first). Step ids are never reused, so a session is
+/// back at a point exactly when its latest step is that one again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SavePoint(Option<u64>);
 
 impl Session {
     pub fn new(project: Project) -> Self {
@@ -236,7 +244,29 @@ impl Session {
             proposal: None,
             hearing: Hearing::Original,
             next_proposal_id: 1,
+            saved_at: SavePoint(None),
         }
+    }
+
+    /// Where the undo history stands now. Taken together with the copy of
+    /// the project that is about to be written to disk.
+    pub fn save_point(&self) -> SavePoint {
+        SavePoint(self.history.undo_step_id())
+    }
+
+    /// Record that the project as it stood at `point` is what is on disk.
+    /// The point is taken before the write and marked after it, so an edit
+    /// made in between stays unsaved.
+    pub fn mark_saved(&mut self, point: SavePoint) {
+        self.saved_at = point;
+    }
+
+    /// Whether the project differs from what was last saved (or, if it never
+    /// was, from how it was opened or made). It follows the undo history:
+    /// undoing or redoing back to the saved step is being saved again. An
+    /// open proposal is not part of the project and does not count.
+    pub fn has_unsaved_changes(&self) -> bool {
+        self.save_point() != self.saved_at
     }
 
     pub fn project(&self) -> &Project {

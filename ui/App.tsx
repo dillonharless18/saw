@@ -4,6 +4,7 @@ import { BarsField } from "./BarsField";
 import { messageOf } from "./errors";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { TempoField } from "./TempoField";
+import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { ChatPanel, type AcceptedProposal } from "./chat/ChatPanel";
 import { createClaudeProvider } from "./model/claudeProvider";
 import type { ModelProvider } from "./model/provider";
@@ -53,12 +54,6 @@ export interface AppProps {
 /** What a project is called until it has been saved. */
 const UNTITLED = "Untitled";
 
-/** The last thing that happened to the project's file: a save, or a save or open that failed. */
-interface FileNotice {
-  failed: boolean;
-  text: string;
-}
-
 /** No steps in effect: before the project has loaded. */
 const NO_STEPS: readonly number[] = [];
 
@@ -91,12 +86,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const [projectNumber, setProjectNumber] = useState(0);
   // New is not offered while Claude is answering: its tool calls would land on the new project.
   const [claudeBusy, setClaudeBusy] = useState(false);
-  const openNewDialog = useCallback(() => {
-    if (claudeBusy) return;
-    setCreateError(null);
-    setCreating(true);
-  }, [claudeBusy]);
-
   // Whether the core has been asked for a new project and has not answered yet.
   const [opening, setOpening] = useState(false);
   const blocked = opening
@@ -119,9 +108,31 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   // The name the project is saved under, or null if it never was.
   const [savedAs, setSavedAs] = useState<string | null>(null);
-  const [fileNotice, setFileNotice] = useState<FileNotice | null>(null);
-  // "Saved" is true of the project as it was then: it goes once the project changes.
-  useEffect(() => setFileNotice((notice) => (notice?.failed ? notice : null)), [project]);
+  const projectName = savedAs ?? UNTITLED;
+  // Why the last save or open failed, or why the last project was not reopened; shown under the header.
+  const [fileNotice, setFileNotice] = useState<string | null>(null);
+  const unsaved = project?.unsaved ?? false;
+  // The window's title: the project's name, marked the way macOS marks unsaved documents.
+  useEffect(() => {
+    bridge.setWindowTitle(unsaved ? `${projectName} — Edited` : projectName).catch(() => {});
+  }, [bridge, projectName, unsaved]);
+
+  // What was asked for that would leave the open project, while the user is
+  // asked about its unsaved changes; and why saving from that prompt failed.
+  const [leaving, setLeaving] = useState<{ then: () => void } | null>(null);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
+  // Whether the prompt's Save is being carried out: until it is, the prompt cannot be answered again.
+  const [savingToLeave, setSavingToLeave] = useState(false);
+  /** Do `then`, which leaves the open project: at once, or after asking if it has unsaved changes. */
+  const leave = useCallback(
+    (then: () => void) => {
+      if (!unsaved) return then();
+      setLeaveError(null);
+      // Asked once: a second request while the prompt is up changes nothing.
+      setLeaving((already) => already ?? { then });
+    },
+    [unsaved],
+  );
 
   /** Ask the core, from the New dialog, for a project to put in place of the open one. */
   const projectWorkUnderWay = useRef(false);
@@ -153,7 +164,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     if (projectWorkUnderWay.current) return;
     projectWorkUnderWay.current = true;
     work()
-      .catch((error) => setFileNotice({ failed: true, text: messageOf(error) }))
+      .catch((error) => setFileNotice(messageOf(error)))
       .finally(() => {
         projectWorkUnderWay.current = false;
       });
@@ -163,11 +174,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const save = useCallback(
     (saveAs: boolean) =>
       withFile(async () => {
-        const name = await bridge.saveProject(saveAs);
+        const saved = await bridge.saveProject(saveAs);
         // Null: the user cancelled the panel.
-        if (name === null) return;
-        setSavedAs(name);
-        setFileNotice({ failed: false, text: `Saved “${name}”` });
+        if (saved === null) return;
+        setSavedAs(saved.name);
+        setProject(saved.project);
+        setFileNotice(null);
       }),
     [bridge, withFile],
   );
@@ -175,14 +187,75 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   /** Open a saved project the user picks, in place of the open one. Not while Claude is answering (as New). */
   const open = useCallback(() => {
     if (claudeBusy) return;
-    withFile(async () => {
-      const opened = await bridge.openProject();
-      if (opened === null) return;
-      startOn(opened.project);
-      setSavedAs(opened.name);
-      setFileNotice(null);
+    leave(() =>
+      withFile(async () => {
+        const opened = await bridge.openProject();
+        if (opened === null) return;
+        startOn(opened.project);
+        setSavedAs(opened.name);
+        setFileNotice(null);
+      }),
+    );
+  }, [bridge, claudeBusy, leave, startOn, withFile]);
+
+  /** Put up the New project dialog. Not while Claude is answering: its tool calls would land on the new project. */
+  const openNewDialog = useCallback(() => {
+    if (claudeBusy) return;
+    leave(() => {
+      setCreateError(null);
+      setCreating(true);
     });
-  }, [bridge, claudeBusy, startOn, withFile]);
+  }, [claudeBusy, leave]);
+
+  // The app was asked to quit (window closed, Quit chosen) and the core has
+  // unsaved changes. Always asked, whatever this side believes: the core
+  // knows, and an edit's answer may not have been drawn yet. It takes the
+  // place of a prompt already up for something lesser (New, Open).
+  useEffect(
+    () =>
+      bridge.onQuitRequested(() => {
+        setLeaveError(null);
+        setLeaving({ then: () => void bridge.quit() });
+      }),
+    [bridge],
+  );
+
+  /** The prompt's Save: save, and only if that leaves nothing unsaved, go ahead. */
+  const saveThenLeave = useCallback(async () => {
+    if (!leaving) return;
+    if (projectWorkUnderWay.current) {
+      setLeaveError("Another save or open has not finished yet. Try again in a moment.");
+      return;
+    }
+    projectWorkUnderWay.current = true;
+    setLeaveError(null);
+    setSavingToLeave(true);
+    let saved;
+    try {
+      saved = await bridge.saveProject(false);
+    } catch (error) {
+      setLeaveError(messageOf(error));
+      return;
+    } finally {
+      projectWorkUnderWay.current = false;
+      setSavingToLeave(false);
+    }
+    // The save panel was cancelled: still here, still asking.
+    if (saved === null) return;
+    setSavedAs(saved.name);
+    setProject(saved.project);
+    setFileNotice(null);
+    // Edited while the save was being written: there is something to lose again.
+    if (saved.project.unsaved) return;
+    setLeaving(null);
+    leaving.then();
+  }, [bridge, leaving]);
+
+  const leaveWithoutSaving = useCallback(() => {
+    if (!leaving) return;
+    setLeaving(null);
+    leaving.then();
+  }, [leaving]);
 
   const proposal = project?.proposal ?? null;
 
@@ -199,6 +272,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   useEffect(() => {
     bridge.getProject().then(setProject);
     bridge.projectName().then(setSavedAs);
+    bridge.launchNotice().then((notice) => notice && setFileNotice(notice));
     return bridge.onPlayhead(setPlayheadTick);
   }, [bridge]);
 
@@ -283,6 +357,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      // The unsaved-changes prompt has the keyboard while it is up; Escape cancels it.
+      if (leaving) {
+        if (event.key === "Escape" && !savingToLeave) setLeaving(null);
+        return;
+      }
       // The New project dialog has the keyboard while it is up; Escape closes it.
       if (creating) {
         // Not while the core is opening one: the project is about to change whatever the dialog does.
@@ -387,6 +466,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     selectVariation,
     fit,
     creating,
+    leaving,
+    savingToLeave,
     opening,
     openNewDialog,
     save,
@@ -407,11 +488,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         : note,
     );
 
+  // While a dialog is up, nothing behind it takes the pointer or the keyboard.
+  const modal = creating || leaving !== null;
+
   return (
     <main style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <header
-        // While the New project dialog is up, nothing behind it takes the pointer or the keyboard.
-        inert={creating}
+        inert={modal}
         style={{
           display: "flex",
           alignItems: "center",
@@ -444,8 +527,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           Save As
         </button>
         <strong aria-label="Project name" title={savedAs === null ? "Not saved yet" : undefined}>
-          {savedAs ?? UNTITLED}
+          {projectName}
         </strong>
+        {unsaved && (
+          <span className="muted" aria-label="Unsaved changes marker" title="There are unsaved changes (⌘S saves)">
+            Edited
+          </span>
+        )}
         <button type="button" className="primary" onClick={toggle}>
           {playing ? "Stop" : "Play"}
         </button>
@@ -498,20 +586,14 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         )}
       </header>
       {fileNotice && (
-        <div className={`file-notice${fileNotice.failed ? " is-failure" : ""}`} inert={creating}>
-          {fileNotice.failed ? (
-            <p role="alert">{fileNotice.text}</p>
-          ) : (
-            <p role="status" aria-label="Project file">
-              {fileNotice.text}
-            </p>
-          )}
+        <div className="file-notice" inert={modal}>
+          <p role="alert">{fileNotice}</p>
           <button type="button" className="quiet" onClick={() => setFileNotice(null)}>
             Dismiss
           </button>
         </div>
       )}
-      <div inert={creating} style={{ display: "flex", flex: 1, minHeight: 0 }}>
+      <div inert={modal} style={{ display: "flex", flex: 1, minHeight: 0 }}>
         <div style={{ display: "flex", flex: 1, minWidth: 0 }}>
           {project && (
             <PianoRoll
@@ -548,13 +630,23 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           onSelectVariation={selectVariation}
         />
       </div>
-      {creating && (
+      {creating && !leaving && (
         <NewProjectDialog
           error={createError}
           blocked={blocked}
           onCreate={(meter) => blocked || replaceProject(() => bridge.newProject(meter))}
           onDemo={() => blocked || replaceProject(() => bridge.newFromDemo())}
           onCancel={() => opening || setCreating(false)}
+        />
+      )}
+      {leaving && (
+        <UnsavedChangesDialog
+          name={projectName}
+          error={leaveError}
+          saving={savingToLeave}
+          onSave={saveThenLeave}
+          onDiscard={leaveWithoutSaving}
+          onCancel={() => setLeaving(null)}
         />
       )}
     </main>

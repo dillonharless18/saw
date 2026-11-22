@@ -363,10 +363,17 @@ impl ClipFile {
 }
 
 /// Save `project` in the project folder `folder`, making the folder if it
-/// is not there. The file is written under another name, flushed to disk and
-/// moved into place, so a save that fails leaves the last one whole. Anything
+/// is not there. A save that fails leaves the last one whole, and anything
 /// else in the folder is left alone.
 pub fn save(folder: &Path, project: &Project) -> Result<(), StorageError> {
+    write_whole(folder, PROJECT_FILE, &project.to_file_text())
+}
+
+/// Write `text` as the file `file_name` in the project folder `folder`,
+/// making the folder if it is not there. The text is written under another
+/// name, flushed to disk and moved into place, so a write that fails leaves
+/// the file as it was.
+fn write_whole(folder: &Path, file_name: &str, text: &str) -> Result<(), StorageError> {
     let not_written = |e: std::io::Error| StorageError::NotWritten(e.to_string());
     if folder.exists() && !folder.is_dir() {
         return Err(StorageError::NotWritten(
@@ -374,13 +381,13 @@ pub fn save(folder: &Path, project: &Project) -> Result<(), StorageError> {
         ));
     }
     fs::create_dir_all(folder).map_err(not_written)?;
-    let unfinished = folder.join(format!("{PROJECT_FILE}.saving"));
+    let unfinished = folder.join(format!("{file_name}.saving"));
     let written = File::create(&unfinished)
         .and_then(|mut file| {
-            file.write_all(project.to_file_text().as_bytes())?;
+            file.write_all(text.as_bytes())?;
             file.sync_all()
         })
-        .and_then(|()| fs::rename(&unfinished, folder.join(PROJECT_FILE)));
+        .and_then(|()| fs::rename(&unfinished, folder.join(file_name)));
     written.map_err(|e| {
         let _ = fs::remove_file(&unfinished);
         not_written(e)

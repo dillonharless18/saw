@@ -64,15 +64,16 @@ function themeColours() {
   };
 }
 
-function boundsOf(vp: Viewport) {
-  return { startTick: vp.startTick, endTick: vp.endTick, lowPitch: vp.lowPitch, highPitch: vp.highPitch };
+/** How far notes may be moved: anywhere in the project, within the pitch rows shown. */
+function moveBounds(project: ProjectView, vp: Viewport) {
+  return { startTick: 0, endTick: project.lengthTicks, lowPitch: vp.lowPitch, highPitch: vp.highPitch };
 }
 
 /** The drag's effect so far, for drawing a preview. */
-function dragPreview(drag: Drag, vp: Viewport, grid: number): { move?: MoveDelta; resize?: number } {
+function dragPreview(drag: Drag, project: ProjectView, vp: Viewport, grid: number): { move?: MoveDelta; resize?: number } {
   const from = pointToCell(drag.origin, vp);
   const to = pointToCell(drag.current, vp);
-  if (drag.kind === "move") return { move: moveDelta(drag.notes, from, to, grid, boundsOf(vp)) };
+  if (drag.kind === "move") return { move: moveDelta(drag.notes, from, to, grid, moveBounds(project, vp)) };
   if (drag.kind === "resize" && drag.grabbed) {
     return { resize: resizeDelta(drag.notes, drag.grabbed, from.tick, to.tick, grid) };
   }
@@ -135,7 +136,7 @@ function draw(
   ctx.globalAlpha = 1;
 
   // Notes; a note being dragged shows where it will land, its original as a ghost.
-  const preview = drag ? dragPreview(drag, vp, grid) : {};
+  const preview = drag ? dragPreview(drag, project, vp, grid) : {};
   const dragged = (n: NoteView) => drag?.notes.some((d) => sameNote(d, n)) ?? false;
   // With a proposal open, the side being heard is drawn solid and the other
   // side faintly, so the roll shows what is playing: notes the proposal would
@@ -331,7 +332,7 @@ export function PianoRoll({
   useEffect(() => {
     const view = latest.current.vp;
     if (!drag || drag.kind === "box" || !view) reportPreview(null);
-    else reportPreview({ notes: drag.notes.map(refOf), ...dragPreview(drag, view, latest.current.grid) });
+    else reportPreview({ notes: drag.notes.map(refOf), ...dragPreview(drag, latest.current.project, view, latest.current.grid) });
   }, [drag]);
   // A roll that goes away mid-drag must not leave its preview behind.
   useEffect(() => () => reportPreview(null), []);
@@ -384,7 +385,7 @@ export function PianoRoll({
       // A plain click on a note picks it alone, even out of a larger selection.
       onSelect([refOf(done.grabbed)]);
     } else if (done.kind === "move") {
-      const { deltaTicks, deltaPitch } = moveDelta(done.notes, from, to, grid, boundsOf(view));
+      const { deltaTicks, deltaPitch } = moveDelta(done.notes, from, to, grid, moveBounds(project, view));
       if (deltaTicks !== 0 || deltaPitch !== 0) onEdit({ type: "moveNotes", notes: refs, deltaTicks, deltaPitch });
     } else if (done.kind === "resize" && done.grabbed) {
       const deltaTicks = resizeDelta(done.notes, done.grabbed, from.tick, to.tick, grid);

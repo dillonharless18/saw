@@ -5,6 +5,13 @@ use crate::{Clip, Command, Note, Project, TimeSignature};
 const EIGHTH: u64 = 480;
 
 impl Project {
+    /// Add a track called "Synth" holding `clip` from the start of bar 1.
+    pub(crate) fn add_synth_track_with(&mut self, clip: Clip) {
+        let clip = self.add_clip(clip);
+        let track = self.add_track("Synth");
+        self.place_clip(track, clip, 0);
+    }
+
     /// A 2-bar synthwave-style loop at 110 bpm: an eighth-note arpeggio over
     /// held roots, A minor then F major, looping bars 1–2.
     pub fn demo() -> Project {
@@ -27,9 +34,7 @@ impl Project {
             }
         }
 
-        let clip = p.add_clip(Clip::midi(2 * bar, notes));
-        let track = p.add_track("Synth");
-        p.place_clip(track, clip, 0);
+        p.add_synth_track_with(Clip::midi(2 * bar, notes));
         // Two bars, looping whole (the loop follows the length).
         p.apply(Command::SetLength { bars: 2 }).expect("two bars is a valid length");
         p

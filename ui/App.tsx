@@ -96,7 +96,19 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       ? "Claude is still answering. Wait for it to finish before starting a new project."
       : null;
 
-  /** Ask the core for a project to put in place of the open one, with nothing carried over. */
+  /** Show `opened` in place of the open project, with nothing carried over from the old one. */
+  const startOn = useCallback((opened: ProjectView) => {
+    setProject(opened);
+    setSelection([]);
+    setPlayheadTick(0);
+    setPlaying(false);
+    setAcceptedProposals([]);
+    setDragEffect(null);
+    setAnswers((count) => count + 1);
+    setProjectNumber((count) => count + 1);
+  }, []);
+
+  /** Ask the core, from the New dialog, for a project to put in place of the open one. */
   const asked = useRef(false);
   const replaceProject = useCallback((open: () => Promise<ProjectView>) => {
     // Two presses can arrive before the first has shown as "opening".
@@ -106,14 +118,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     setOpening(true);
     open()
       .then((opened) => {
-        setProject(opened);
-        setSelection([]);
-        setPlayheadTick(0);
-        setPlaying(false);
-        setAcceptedProposals([]);
-        setDragEffect(null);
-        setAnswers((count) => count + 1);
-        setProjectNumber((count) => count + 1);
+        startOn(opened);
         setCreating(false);
       })
       .catch((error) => setCreateError(messageOf(error)))
@@ -121,7 +126,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         asked.current = false;
         setOpening(false);
       });
-  }, []);
+  }, [startOn]);
   const proposal = project?.proposal ?? null;
 
   /** Move the playhead: playback carries on, or will start, from there. */

@@ -51,6 +51,12 @@ export interface StepUndoResult extends EditResult {
   undone: boolean;
 }
 
+/** A saved project that was just opened, and its name. */
+export interface OpenedProject {
+  project: ProjectView;
+  name: string;
+}
+
 export interface TimeSignature {
   numerator: number;
   denominator: number;
@@ -164,6 +170,22 @@ export interface Bridge {
   newProject(meter: TimeSignature): Promise<ProjectView>;
   /** Replace the open project with the demo loop, likewise. */
   newFromDemo(): Promise<ProjectView>;
+  /** The open project's name (its folder's, without ".saw"), or null if it has never been saved. */
+  projectName(): Promise<string | null>;
+  /**
+   * Save the open project: where it already lives, or, if it has no place
+   * yet or `saveAs` is set, where the user says in a save panel. Resolves to
+   * the project's name, or null if the user cancelled. Rejects with a
+   * message for the user if the save failed.
+   */
+  saveProject(saveAs: boolean): Promise<string | null>;
+  /**
+   * Ask the user for a saved project and open it in place of the open one,
+   * as `newProject` replaces it. Resolves to null if the user cancelled.
+   * Rejects with a message for the user if it could not be opened, and then
+   * the open project is untouched.
+   */
+  openProject(): Promise<OpenedProject | null>;
   /** Apply an edit in the core; the engine hears it from its next audio block. */
   applyCommand(command: EditCommand): Promise<EditResult>;
   /** Undo the latest edit; `notes` are the ones it brought back or changed. A no-op with nothing to undo. */
@@ -218,6 +240,9 @@ export const tauriBridge: Bridge = {
   getProject: () => invoke<ProjectView>("get_project"),
   newProject: (meter) => invoke<ProjectView>("new_project", { timeSignature: meter }),
   newFromDemo: () => invoke<ProjectView>("new_from_demo"),
+  projectName: () => invoke<string | null>("project_name"),
+  saveProject: (saveAs) => invoke<string | null>("save_project", { saveAs }),
+  openProject: () => invoke<OpenedProject | null>("open_saved_project"),
   applyCommand: (command) => invoke<EditResult>("apply_command", { command }),
   undo: () => invoke<EditResult>("undo"),
   redo: () => invoke<EditResult>("redo"),

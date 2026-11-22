@@ -50,6 +50,15 @@ export interface AppProps {
   createProvider?: (apiKey: string) => ModelProvider;
 }
 
+/** What a project is called until it has been saved. */
+const UNTITLED = "Untitled";
+
+/** The last thing that happened to the project's file: a save, or a save or open that failed. */
+interface FileNotice {
+  failed: boolean;
+  text: string;
+}
+
 /** No steps in effect: before the project has loaded. */
 const NO_STEPS: readonly number[] = [];
 
@@ -108,6 +117,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     setProjectNumber((count) => count + 1);
   }, []);
 
+  // The name the project is saved under, or null if it never was.
+  const [savedAs, setSavedAs] = useState<string | null>(null);
+  const [fileNotice, setFileNotice] = useState<FileNotice | null>(null);
+  // "Saved" is true of the project as it was then: it goes once the project changes.
+  useEffect(() => setFileNotice((notice) => (notice?.failed ? notice : null)), [project]);
+
   /** Ask the core, from the New dialog, for a project to put in place of the open one. */
   const asked = useRef(false);
   const replaceProject = useCallback((open: () => Promise<ProjectView>) => {
@@ -119,6 +134,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     open()
       .then((opened) => {
         startOn(opened);
+        setSavedAs(null);
+        setFileNotice(null);
         setCreating(false);
       })
       .catch((error) => setCreateError(messageOf(error)))
@@ -127,6 +144,46 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         setOpening(false);
       });
   }, [startOn]);
+
+  /**
+   * Run a save or an open: one at a time, since each may put up a panel, and
+   * any failure is said under the header.
+   */
+  const withFile = useCallback((work: () => Promise<void>) => {
+    if (asked.current) return;
+    asked.current = true;
+    work()
+      .catch((error) => setFileNotice({ failed: true, text: messageOf(error) }))
+      .finally(() => {
+        asked.current = false;
+      });
+  }, []);
+
+  /** Save the project where it lives; the first time, or with `saveAs`, where the user says. */
+  const save = useCallback(
+    (saveAs: boolean) =>
+      withFile(async () => {
+        const name = await bridge.saveProject(saveAs);
+        // Null: the user cancelled the panel.
+        if (name === null) return;
+        setSavedAs(name);
+        setFileNotice({ failed: false, text: `Saved “${name}”` });
+      }),
+    [bridge, withFile],
+  );
+
+  /** Open a saved project the user picks, in place of the open one. Not while Claude is answering (as New). */
+  const open = useCallback(() => {
+    if (claudeBusy) return;
+    withFile(async () => {
+      const opened = await bridge.openProject();
+      if (opened === null) return;
+      startOn(opened.project);
+      setSavedAs(opened.name);
+      setFileNotice(null);
+    });
+  }, [bridge, claudeBusy, startOn, withFile]);
+
   const proposal = project?.proposal ?? null;
 
   /** Move the playhead: playback carries on, or will start, from there. */
@@ -141,6 +198,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   useEffect(() => {
     bridge.getProject().then(setProject);
+    bridge.projectName().then(setSavedAs);
     return bridge.onPlayhead(setPlayheadTick);
   }, [bridge]);
 
@@ -236,6 +294,17 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         if (!event.repeat) openNewDialog();
         return;
       }
+      // ⌘S saves, ⇧⌘S saves under a new name and ⌘O opens, from anywhere.
+      if (event.metaKey && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        if (!event.repeat) save(event.shiftKey);
+        return;
+      }
+      if (event.metaKey && !event.shiftKey && event.key.toLowerCase() === "o") {
+        event.preventDefault();
+        if (!event.repeat) open();
+        return;
+      }
       // ⌘K reaches the chat box from anywhere; / only when not typing.
       const toChat =
         (event.metaKey && event.key.toLowerCase() === "k") ||
@@ -320,6 +389,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     creating,
     opening,
     openNewDialog,
+    save,
+    open,
   ]);
 
   // The selected notes as the readout shows them: where a drag in progress would put them.
@@ -358,6 +429,23 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         >
           New
         </button>
+        <button
+          type="button"
+          disabled={claudeBusy}
+          title={claudeBusy ? "Wait for Claude to finish answering" : "Open a saved project (⌘O)"}
+          onClick={open}
+        >
+          Open
+        </button>
+        <button type="button" title="Save the project (⌘S)" onClick={() => save(false)}>
+          Save
+        </button>
+        <button type="button" title="Save the project under a new name (⇧⌘S)" onClick={() => save(true)}>
+          Save As
+        </button>
+        <strong aria-label="Project name" title={savedAs === null ? "Not saved yet" : undefined}>
+          {savedAs ?? UNTITLED}
+        </strong>
         <button type="button" className="primary" onClick={toggle}>
           {playing ? "Stop" : "Play"}
         </button>
@@ -409,6 +497,20 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           <TempoField bpm={project.tempoBpm} revision={answers} onChange={(bpm) => edit({ type: "setTempo", bpm })} />
         )}
       </header>
+      {fileNotice && (
+        <div className={`file-notice${fileNotice.failed ? " is-failure" : ""}`} inert={creating}>
+          {fileNotice.failed ? (
+            <p role="alert">{fileNotice.text}</p>
+          ) : (
+            <p role="status" aria-label="Project file">
+              {fileNotice.text}
+            </p>
+          )}
+          <button type="button" className="quiet" onClick={() => setFileNotice(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
       <div inert={creating} style={{ display: "flex", flex: 1, minHeight: 0 }}>
         <div style={{ display: "flex", flex: 1, minWidth: 0 }}>
           {project && (

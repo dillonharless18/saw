@@ -46,7 +46,7 @@ export function NewProjectDialog({ error, blocked, onCreate, onDemo, onCancel }:
       >
         <strong>New project</strong>
         <p className="muted small">
-          This replaces the open project, which cannot be saved yet. The chat and the undo history start afresh.
+          This replaces the open project without saving it: save first (⌘S) to keep it. The chat and the undo history start afresh.
         </p>
         <label>
           Meter{" "}

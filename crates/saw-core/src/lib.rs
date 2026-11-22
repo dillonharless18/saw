@@ -209,7 +209,7 @@ pub struct TimelineNote {
 
 /// The whole project. Owns tempo and meter; all musical-time conversions
 /// go through it so a tempo map can replace the single tempo later.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Project {
     tempo_bpm: f64,
     time_signature: TimeSignature,
@@ -367,11 +367,15 @@ impl Project {
     }
 }
 
+/// The highest MIDI pitch and velocity.
+pub(crate) const MIDI_MAX: u8 = 127;
+
 mod commands;
 mod demo;
 mod history;
 mod notation;
 mod session;
+pub mod storage;
 
 pub use commands::{Command, CommandError};
 pub use history::History;

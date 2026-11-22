@@ -9,6 +9,7 @@ import type {
   Hearing,
   NoteRef,
   NotesWrite,
+  OpenedProject,
   ProjectSettings,
   ProjectView,
   ProposalView,
@@ -74,6 +75,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     /** As the core: 4 empty bars at 120 bpm in that meter, nothing done or open. */
     async newProject(meter: TimeSignature): Promise<ProjectView> {
       fake.newProjectCalls.push(meter);
+      fake.savedAs = null;
       playing = false;
       fake.openProposal = null;
       const ticksPerBeat = (960 * 4) / meter.denominator;
@@ -97,9 +99,45 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     } as ProjectView,
     async newFromDemo(): Promise<ProjectView> {
       fake.demoCalls += 1;
+      fake.savedAs = null;
       playing = false;
       fake.openProposal = null;
       return fake.demo;
+    },
+    /** The name the open project is saved under, or null if it never was. */
+    savedAs: null as string | null,
+    async projectName(): Promise<string | null> {
+      return fake.savedAs;
+    },
+    /** Each call to `saveProject`: whether it was a Save As. */
+    saveCalls: [] as boolean[],
+    /** The name the user gives in the save panel; null cancels it. */
+    nameInSavePanel: "My Song" as string | null,
+    /** Set to make saving fail with this message. */
+    refuseSave: null as string | null,
+    async saveProject(saveAs: boolean): Promise<string | null> {
+      fake.saveCalls.push(saveAs);
+      if (saveAs || fake.savedAs === null) {
+        // The panel comes first: cancelling it saves nothing.
+        if (fake.nameInSavePanel === null) return null;
+        if (fake.refuseSave !== null) throw fake.refuseSave;
+        fake.savedAs = fake.nameInSavePanel;
+      } else if (fake.refuseSave !== null) throw fake.refuseSave;
+      return fake.savedAs;
+    },
+    openCalls: 0,
+    /** What the user picks in the open panel; null cancels it. */
+    pickedInOpenPanel: null as OpenedProject | null,
+    /** Set to make the picked project unreadable, with this message. */
+    refuseOpen: null as string | null,
+    async openProject(): Promise<OpenedProject | null> {
+      fake.openCalls += 1;
+      if (fake.pickedInOpenPanel === null) return null;
+      if (fake.refuseOpen !== null) throw fake.refuseOpen;
+      fake.savedAs = fake.pickedInOpenPanel.name;
+      playing = false;
+      fake.openProposal = null;
+      return fake.pickedInOpenPanel;
     },
     async applyCommand(command: EditCommand): Promise<EditResult> {
       fake.commands.push(command);

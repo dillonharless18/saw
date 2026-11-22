@@ -1,0 +1,258 @@
+//! Saving a project and opening it again: the readable project file, the
+//! `.saw` folder it lives in, and the files that cannot be opened.
+
+mod common;
+
+use std::fs;
+use std::path::PathBuf;
+
+use common::{BAR, C4, E4};
+use saw_core::storage::{self, StorageError};
+use saw_core::{Clip, Command, Note, NotesWrite, Project, Session, TimeSignature};
+use serde_json::{Value, json};
+
+const EIGHTH: u64 = 480;
+
+/// A project that uses everything a save must keep: an odd meter, a
+/// fractional tempo, a loop inside the project, a second track, a deleted
+/// note (so ids have a gap) and a note hidden beyond a shortened end.
+fn busy_project() -> Project {
+    let mut p = Project::empty(TimeSignature::new(6, 8));
+    let synth = p.tracks()[0].id;
+    let bar = p.time_signature().ticks_per_bar();
+    let note = |pitch, start_tick| Command::AddNote { track: synth, pitch, start_tick, duration_ticks: EIGHTH, velocity: 96 };
+    p.apply(note(C4, 0)).unwrap();
+    let doomed = p.apply(note(E4, EIGHTH)).unwrap();
+    p.apply(note(E4, 3 * bar + EIGHTH)).unwrap();
+    p.apply(Command::DeleteNotes { notes: doomed }).unwrap();
+    let bass = p.add_track("Bass");
+    let clip = p.add_clip(Clip::midi(bar, vec![Note::new(36, 0, bar, 110)]));
+    p.place_clip(bass, clip, bar);
+    p.apply(Command::SetLength { bars: 3 }).unwrap();
+    p.apply(Command::SetLoop { start_tick: bar, end_tick: 2 * bar }).unwrap();
+    p.apply(Command::SetTempo { bpm: 97.3 }).unwrap();
+    p
+}
+
+/// The saved text of `busy_project`, as JSON to damage.
+fn saved() -> Value {
+    serde_json::from_str(&busy_project().to_file_text()).unwrap()
+}
+
+/// What opening `file` fails with, in words.
+fn refusal(file: &Value) -> String {
+    Project::from_file_text(&file.to_string()).unwrap_err().to_string()
+}
+
+/// A folder of this test's own, empty and not yet there.
+fn scratch(name: &str) -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("saw-storage-{}-{name}", std::process::id()));
+    let _ = fs::remove_dir_all(&folder);
+    folder
+}
+
+#[test]
+fn what_is_saved_is_exactly_what_comes_back() {
+    let p = busy_project();
+    // The note beyond the shortened end is hidden, and must survive too.
+    assert_eq!(p.timeline_notes().len(), 2);
+    let back = Project::from_file_text(&p.to_file_text()).unwrap();
+    assert_eq!(back, p);
+
+    let demo = Project::demo();
+    assert_eq!(Project::from_file_text(&demo.to_file_text()).unwrap(), demo);
+}
+
+#[test]
+fn a_reopened_project_carries_on_as_the_original_would() {
+    let mut original = busy_project();
+    let mut reopened = Project::from_file_text(&original.to_file_text()).unwrap();
+    let track = original.tracks()[0].id;
+    // The hidden note comes back with the length; a new note gets a fresh id, not the deleted one's.
+    for p in [&mut original, &mut reopened] {
+        p.apply(Command::SetLength { bars: 4 }).unwrap();
+        p.apply(Command::AddNote { track, pitch: C4, start_tick: BAR, duration_ticks: EIGHTH, velocity: 80 }).unwrap();
+    }
+    assert_eq!(reopened.timeline_notes().len(), 4);
+    assert_eq!(reopened, original);
+}
+
+#[test]
+fn the_file_is_readable_text_that_names_its_format_and_version() {
+    let text = busy_project().to_file_text();
+    assert!(text.starts_with("{\n  \"format\": \"saw-project\",\n  \"version\": 1,\n"), "{text}");
+    assert!(text.contains("\"tempo_bpm\": 97.3"), "{text}");
+    assert!(text.contains("\"name\": \"Bass\""), "{text}");
+    assert!(text.contains("\"pitch\": 36"), "{text}");
+}
+
+#[test]
+fn the_undo_history_and_an_open_proposal_are_not_saved() {
+    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let track = s.project().tracks()[0].id;
+    s.edit(vec![Command::AddNote { track, pitch: C4, start_tick: 0, duration_ticks: EIGHTH, velocity: 100 }]).unwrap();
+    s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 E4 1/4 v100\n1.2.000 E4 1/4 v100")).unwrap();
+
+    let mut reopened = Session::new(Project::from_file_text(&s.project().to_file_text()).unwrap());
+    assert!(reopened.proposal().is_none());
+    // The project as it stood, not as the proposal would have made it.
+    assert_eq!(common::summary(reopened.project()), [(C4, 0, EIGHTH, 100)]);
+    assert_eq!(reopened.undo().unwrap(), None);
+    assert!(reopened.done_step_ids().is_empty());
+}
+
+#[test]
+fn a_file_from_a_newer_version_is_refused_as_such() {
+    let mut file = saved();
+    file["version"] = json!(2);
+    // A newer format may differ in any way, so nothing else in it is looked at.
+    file["tempo_bpm"] = json!("fast");
+    assert_eq!(
+        refusal(&file),
+        "it was made by a newer version of SAW (file format 2; this version reads up to 1)"
+    );
+}
+
+#[test]
+fn text_that_is_not_a_saw_project_is_refused() {
+    for text in ["[1, 2, 3]", "{}", "\"a string\"", r#"{"format": "something-else", "version": 1}"#] {
+        let error = Project::from_file_text(text).unwrap_err();
+        assert_eq!(error, StorageError::NotAProject, "{text}");
+    }
+    assert_eq!(StorageError::NotAProject.to_string(), "it is not a SAW project");
+}
+
+#[test]
+fn a_file_cut_short_or_mistyped_is_damaged_not_something_else() {
+    let whole = busy_project().to_file_text();
+    let cut_short = &whole[..whole.len() / 2];
+    let said = Project::from_file_text(cut_short).unwrap_err().to_string();
+    assert!(said.starts_with("it is damaged: the project file stops making sense at line "), "{said}");
+
+    let said = Project::from_file_text("  \n").unwrap_err().to_string();
+    assert_eq!(said, "it is damaged: the project file is empty");
+
+    let mut file = saved();
+    file["tempo_bpm"] = json!("fast");
+    let said = refusal(&file);
+    assert!(said.starts_with("it is damaged: the project file is not laid out as expected ("), "{said}");
+}
+
+#[test]
+fn a_damaged_file_is_refused_saying_what_is_wrong() {
+    let cases: Vec<(&str, Box<dyn Fn(&mut Value)>, &str)> = vec![
+        ("version", Box::new(|f| f["version"] = json!(0)), "the file format version is not a whole number from 1"),
+        ("missing", Box::new(|f| { f.as_object_mut().unwrap().remove("tracks"); }), "the project file is not laid out as expected (missing field `tracks`)"),
+        ("ppq", Box::new(|f| f["ppq"] = json!(480)), "it counts 480 ticks to a quarter note, and SAW counts 960"),
+        ("meter", Box::new(|f| f["time_signature"]["denominator"] = json!(3)), "6/3 is not a time signature SAW can use"),
+        ("tempo", Box::new(|f| f["tempo_bpm"] = json!(900.0)), "the tempo is 900 bpm; it must be 20 to 300"),
+        ("length", Box::new(|f| f["length_bars"] = json!(0)), "the length is 0 bars; it must be 1 to 999"),
+        ("loop", Box::new(|f| f["loop"]["end_tick"] = json!(1_000_000)), "the loop does not lie inside the project"),
+        ("empty loop", Box::new(|f| f["loop"]["end_tick"] = json!(0)), "the loop does not lie inside the project"),
+        ("same id", Box::new(|f| f["tracks"][1]["id"] = f["tracks"][0]["id"].clone()), "two tracks or clips share the id"),
+        ("next id", Box::new(|f| f["next_id"] = json!(1)), "its id counter would give out an id already in use"),
+        ("lost clip", Box::new(|f| f["tracks"][0]["placements"][0]["clip"] = json!(99)), "track \"Synth\" places clip 99, which is not in the file"),
+        ("pitch", Box::new(|f| f["clips"][0]["notes"][0]["pitch"] = json!(128)), "a note in clip 1 has pitch 128"),
+        ("velocity", Box::new(|f| f["clips"][0]["notes"][0]["velocity"] = json!(200)), "a note in clip 1 has velocity 200"),
+        ("no length", Box::new(|f| f["clips"][0]["notes"][0]["duration_ticks"] = json!(0)), "a note in clip 1 has no length"),
+        ("outside", Box::new(|f| f["clips"][0]["notes"][0]["start_tick"] = json!(99_999_999)), "a note in clip 1 starts outside the clip"),
+        ("note order", Box::new(|f| f["clips"][0]["notes"][1]["id"] = json!(1)), "the notes of clip 1 are not in order of their ids"),
+        ("late clip", Box::new(|f| f["tracks"][0]["placements"][0]["start_tick"] = json!(u64::MAX)), "a clip is placed too late or is too long"),
+        ("long clip", Box::new(|f| f["clips"][0]["length_ticks"] = json!(u64::MAX)), "a clip is placed too late or is too long"),
+        ("long note", Box::new(|f| f["clips"][0]["notes"][0]["duration_ticks"] = json!(u64::MAX)), "a note in clip 1 has a length that is too long"),
+        ("big counter", Box::new(|f| f["next_id"] = json!(u32::MAX)), "its id counter is too large"),
+        ("big note counter", Box::new(|f| f["clips"][0]["next_note_id"] = json!(u32::MAX)), "the note counter of clip 1 is too large"),
+        ("note counter", Box::new(|f| f["clips"][0]["next_note_id"] = json!(1)), "the note counter of clip 1 would give out an id already in use"),
+    ];
+    for (name, damage, expected) in cases {
+        let mut file = saved();
+        damage(&mut file);
+        let said = refusal(&file);
+        assert!(said.starts_with("it is damaged: "), "{name}: {said}");
+        assert!(said.contains(expected), "{name}: {said}");
+    }
+}
+
+#[test]
+fn a_project_is_saved_as_a_folder_and_opened_from_it() {
+    let folder = scratch("round-trip").join("My Song.saw");
+    let p = busy_project();
+    storage::save(&folder, &p).unwrap();
+
+    assert_eq!(fs::read_to_string(folder.join("project.json")).unwrap(), p.to_file_text());
+    assert_eq!(storage::open(&folder).unwrap(), p);
+    assert_eq!(storage::project_name(&folder), "My Song");
+}
+
+#[test]
+fn saving_again_replaces_the_file_and_leaves_nothing_else_behind() {
+    let folder = scratch("in-place").join("Song.saw");
+    storage::save(&folder, &busy_project()).unwrap();
+    // Something else kept in the folder (the chat, later) is not touched.
+    fs::write(folder.join("chat.json"), "kept").unwrap();
+    let demo = Project::demo();
+    storage::save(&folder, &demo).unwrap();
+
+    assert_eq!(storage::open(&folder).unwrap(), demo);
+    let mut names: Vec<String> =
+        fs::read_dir(&folder).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    assert_eq!(names, ["chat.json", "project.json"]);
+}
+
+#[test]
+fn a_folder_that_holds_no_project_cannot_be_opened() {
+    let root = scratch("not-projects");
+    assert_eq!(storage::open(&root.join("Nowhere.saw")).unwrap_err(), StorageError::NotAProject);
+
+    let empty = root.join("Empty.saw");
+    fs::create_dir_all(&empty).unwrap();
+    assert_eq!(storage::open(&empty).unwrap_err(), StorageError::NotAProject);
+
+    // A file, where a project folder was expected.
+    let file = root.join("File.saw");
+    fs::write(&file, "text").unwrap();
+    assert_eq!(storage::open(&file).unwrap_err(), StorageError::NotAProject);
+}
+
+#[test]
+fn a_project_folder_whose_file_is_bad_says_what_is_wrong_with_it() {
+    let root = scratch("bad-files");
+    let with_file = |name: &str, contents: &[u8]| {
+        let folder = root.join(name);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("project.json"), contents).unwrap();
+        storage::open(&folder).unwrap_err()
+    };
+
+    assert_eq!(
+        with_file("Garbled.saw", &[0xff, 0xfe, 0x00]).to_string(),
+        "it is damaged: the project file is not text"
+    );
+    let mut newer = saved();
+    newer["version"] = json!(7);
+    assert_eq!(with_file("Newer.saw", newer.to_string().as_bytes()), StorageError::NewerVersion { found: 7 });
+
+    // Something that cannot be read as a file at all: a folder by that name.
+    let odd = root.join("Odd.saw");
+    fs::create_dir_all(odd.join("project.json")).unwrap();
+    let error = storage::open(&odd).unwrap_err();
+    assert!(matches!(error, StorageError::NotRead(_)), "{error:?}");
+    assert!(error.to_string().starts_with("it could not be read: "), "{error}");
+}
+
+#[test]
+fn a_save_that_cannot_be_written_says_so() {
+    let root = scratch("unwritable");
+    fs::create_dir_all(&root).unwrap();
+    // A plain file sits where the project folder should go.
+    let taken = root.join("Taken.saw");
+    fs::write(&taken, "a file, not a folder").unwrap();
+    let error = storage::save(&taken, &busy_project()).unwrap_err();
+    assert!(matches!(error, StorageError::NotWritten(_)), "{error:?}");
+    assert_eq!(
+        error.to_string(),
+        "it could not be written: there is a file of that name, which is not a project folder"
+    );
+    assert_eq!(fs::read_to_string(&taken).unwrap(), "a file, not a folder");
+}

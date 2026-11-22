@@ -1,7 +1,9 @@
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
+use saw_core::storage::{self, StorageError};
 use saw_core::{
     ClipId, Command, CommandError, Hearing, NoteId, NoteRef, NotesWrite, Project, ProjectSettings, Proposal, Session,
     TimeSignature, TrackId,
@@ -10,7 +12,8 @@ use saw_engine::output::start_default_output;
 use saw_engine::{EngineHandle, Sequence};
 use security_framework::passwords::{get_generic_password, set_generic_password};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_dialog::DialogExt;
 
 /// How often the playhead position is pushed to the UI.
 const PLAYHEAD_INTERVAL: Duration = Duration::from_millis(33);
@@ -21,6 +24,8 @@ struct AppState {
     engine: Arc<Mutex<EngineHandle>>,
     /// The project, its undo history and any pending proposal. Locked before the engine.
     session: Arc<Mutex<Session>>,
+    /// The folder the open project was saved in or opened from, if any. Locked after the session.
+    folder: Mutex<Option<PathBuf>>,
     /// The output device's rate, for building sequences after each edit.
     sample_rate: u32,
 }
@@ -347,13 +352,16 @@ fn get_project(state: tauri::State<'_, AppState>) -> Result<ProjectView, String>
     Ok(ProjectView::of(&*lock(&state.session, "session")?))
 }
 
-/// Replace the open project with `project`: a fresh session (no undo
-/// history, no proposal), playback stopped, the playhead at the start.
-fn open_project(state: &AppState, project: Project) -> Result<ProjectView, String> {
-    // Both locks first (session, then engine, as everywhere), so the project is not half replaced if one fails.
+/// Replace the open project with `project`, kept in `folder` if it has been
+/// saved: a fresh session (no undo history, no proposal), playback stopped,
+/// the playhead at the start.
+fn replace_project(state: &AppState, project: Project, folder: Option<PathBuf>) -> Result<ProjectView, String> {
+    // Every lock first (session, folder, engine, as everywhere), so the project is not half replaced if one fails.
     let mut session = lock(&state.session, "session")?;
+    let mut saved_in = lock(&state.folder, "folder")?;
     let mut engine = lock(&state.engine, "engine")?;
     *session = Session::new(project);
+    *saved_in = folder;
     engine.stop();
     engine.load(Sequence::from_project(&session.audible(), state.sample_rate));
     engine.seek(0);
@@ -365,13 +373,133 @@ fn open_project(state: &AppState, project: Project) -> Result<ProjectView, Strin
 fn new_project(state: tauri::State<'_, AppState>, time_signature: TimeSignatureDto) -> Result<ProjectView, String> {
     let TimeSignatureDto { numerator, denominator } = time_signature;
     let time_signature = TimeSignature::try_new(numerator, denominator).map_err(|e| e.to_string())?;
-    open_project(&state, Project::empty(time_signature))
+    replace_project(&state, Project::empty(time_signature), None)
 }
 
 /// Start from the demo loop, in place of the open project.
 #[tauri::command]
 fn new_from_demo(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
-    open_project(&state, Project::demo())
+    replace_project(&state, Project::demo(), None)
+}
+
+/// The folder inside the user's Music folder where projects are kept by default.
+const PROJECTS_FOLDER: &str = "SAW";
+/// What a project that has never been saved is offered as a name.
+const UNTITLED: &str = "Untitled";
+
+/// Where the save and open panels start: `~/Music/SAW`.
+fn projects_folder(app: &AppHandle) -> Option<PathBuf> {
+    app.path().audio_dir().ok().map(|music| music.join(PROJECTS_FOLDER))
+}
+
+/// The open project's name (its folder's, without `.saw`), or `None` if it has never been saved.
+#[tauri::command]
+fn project_name(state: tauri::State<'_, AppState>) -> Result<Option<String>, String> {
+    Ok(lock(&state.folder, "folder")?.as_deref().map(storage::project_name))
+}
+
+/// Ask where to save a project called `name`. `None` if the user cancels.
+/// Blocks until answered, so it must not run on the main thread or with a lock held.
+fn ask_where_to_save(app: &AppHandle, window: &tauri::WebviewWindow, name: &str) -> Result<Option<PathBuf>, String> {
+    let mut panel = app
+        .dialog()
+        .file()
+        .set_parent(window)
+        .set_title("Save project")
+        .add_filter("SAW project", &[storage::FOLDER_EXTENSION])
+        .set_file_name(format!("{name}.{}", storage::FOLDER_EXTENSION));
+    if let Some(folder) = projects_folder(app) {
+        // Made on the first save. If it cannot be, the panel starts wherever macOS puts it.
+        if std::fs::create_dir_all(&folder).is_ok() {
+            panel = panel.set_directory(folder);
+        }
+    }
+    let Some(mut folder) = panel.blocking_save_file().and_then(|chosen| chosen.into_path().ok()) else {
+        return Ok(None);
+    };
+    // The panel adds the ending itself; this is for when it has not.
+    if folder.extension().is_none_or(|e| e != storage::FOLDER_EXTENSION) {
+        let mut name = folder.file_name().unwrap_or_default().to_os_string();
+        name.push(format!(".{}", storage::FOLDER_EXTENSION));
+        folder.set_file_name(name);
+        // The panel asked about replacing the name as typed, not this one.
+        if folder.exists() {
+            return Err(format!(
+                "Could not save: “{}” is already there. Save again and choose it by its full name, or another name.",
+                folder.file_name().unwrap_or_default().to_string_lossy()
+            ));
+        }
+    }
+    Ok(Some(folder))
+}
+
+/// Save the open project: where it was last saved or opened from, or, if it
+/// has no such place or `save_as` is set, where the user says. Returns the
+/// project's name, or `None` if the user cancelled. The undo history and an
+/// open proposal are not saved.
+#[tauri::command(async)]
+fn save_project(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, AppState>,
+    save_as: bool,
+) -> Result<Option<String>, String> {
+    let known = lock(&state.folder, "folder")?.clone();
+    let folder = match known {
+        Some(folder) if !save_as => folder,
+        known => {
+            let name = known.as_deref().map(storage::project_name);
+            let Some(folder) = ask_where_to_save(&app, &window, name.as_deref().unwrap_or(UNTITLED))? else {
+                return Ok(None);
+            };
+            folder
+        }
+    };
+    let name = storage::project_name(&folder);
+    // The project as it is now, which is what the user sees. Copied, so the
+    // session is not held (and every other command kept waiting) while the disk is written.
+    let project = lock(&state.session, "session")?.project().clone();
+    storage::save(&folder, &project).map_err(|e| format!("Could not save “{name}”: {e}"))?;
+    *lock(&state.folder, "folder")? = Some(folder);
+    Ok(Some(name))
+}
+
+/// A project that was just opened, and its name.
+#[derive(Serialize)]
+struct OpenedProject {
+    project: ProjectView,
+    name: String,
+}
+
+/// Ask for a saved project and open it in place of the open one. `None` if
+/// the user cancelled. If it cannot be read, the error says why and the
+/// open project is untouched.
+#[tauri::command(async)]
+fn open_saved_project(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, AppState>,
+) -> Result<Option<OpenedProject>, String> {
+    let mut panel = app.dialog().file().set_parent(&window).set_title("Open project");
+    if let Some(folder) = projects_folder(&app).filter(|folder| folder.is_dir()) {
+        panel = panel.set_directory(folder);
+    }
+    let Some(folder) = panel.blocking_pick_folder().and_then(|chosen| chosen.into_path().ok()) else {
+        return Ok(None);
+    };
+    let name = storage::project_name(&folder);
+    let project = storage::open(&folder).map_err(|e| {
+        let hint = match e {
+            StorageError::NotAProject => format!(
+                ". Choose a project's own folder: its name ends in .{}",
+                storage::FOLDER_EXTENSION
+            ),
+            _ => String::new(),
+        };
+        format!("Could not open “{name}”: {e}{hint}")
+    })?;
+    let project = replace_project(&state, project, Some(folder))?;
+    Ok(Some(OpenedProject { project, name }))
 }
 
 /// Hand the engine what the session should sound like: the project, or the
@@ -709,11 +837,14 @@ pub fn run() {
     let state = AppState {
         engine: Arc::new(Mutex::new(handle)),
         session: Arc::new(Mutex::new(Session::new(project))),
+        folder: Mutex::new(None),
         sample_rate: info.sample_rate,
     };
     let engine = Arc::clone(&state.engine);
 
     tauri::Builder::default()
+        // File panels, opened from Rust only: the web side is granted none of the plugin's commands.
+        .plugin(tauri_plugin_dialog::init())
         .manage(state)
         .setup(move |app| {
             spawn_playhead_emitter(app.handle().clone(), engine);
@@ -725,6 +856,9 @@ pub fn run() {
             get_project,
             new_project,
             new_from_demo,
+            project_name,
+            save_project,
+            open_saved_project,
             apply_command,
             undo,
             redo,

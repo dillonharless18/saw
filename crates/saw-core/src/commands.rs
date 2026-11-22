@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use crate::{ClipContent, ClipId, ClipPlacement, MAX_BARS, MAX_TEMPO, MIN_TEMPO, Note, NoteRef, Project, TrackId};
+use crate::{ClipContent, ClipId, ClipPlacement, MAX_BARS, MAX_TEMPO, MIDI_MAX, MIN_TEMPO, Note, NoteRef, Project, TrackId};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
@@ -143,9 +143,6 @@ fn describe(r: &Option<NoteRef>) -> String {
         None => "the new note".to_string(),
     }
 }
-
-/// The highest MIDI pitch and velocity.
-const MIDI_MAX: u8 = 127;
 
 /// The rules every note in a clip `clip_length` ticks long must keep. Every
 /// command that creates or changes a note goes through here. `r` names the

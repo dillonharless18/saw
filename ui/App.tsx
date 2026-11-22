@@ -48,6 +48,9 @@ export interface AppProps {
   createProvider?: (apiKey: string) => ModelProvider;
 }
 
+/** No steps in effect: before the project has loaded. */
+const NO_STEPS: readonly number[] = [];
+
 const claudeProvider = (apiKey: string) => createClaudeProvider({ apiKey });
 
 export default function App({ bridge, createProvider = claudeProvider }: AppProps) {
@@ -108,6 +111,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         bridge.getProject().then(setProject);
       });
   }, [bridge]);
+
+  /** Undo exactly one step (a settings change Claude made), if nothing has been done since. */
+  const undoStep = useCallback((step: number) => show(bridge.undoStep(step)), [bridge, show]);
 
   /** Send an edit to the core. */
   const edit = useCallback((command: EditCommand) => show(bridge.applyCommand(command)), [bridge, show]);
@@ -331,6 +337,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           inputRef={chatInput}
           proposal={proposal}
           accepted={acceptedProposals}
+          doneSteps={project?.doneSteps ?? NO_STEPS}
+          redoStep={project?.redoStep ?? null}
+          onUndoStep={undoStep}
           onProject={setProject}
           onAccept={acceptProposal}
           onReject={rejectProposal}

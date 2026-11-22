@@ -4,13 +4,21 @@
 
 use crate::{Command, CommandError, NoteRef, Project};
 
-/// The commands that reverse one step, in the order to apply them.
-type Step = Vec<Command>;
+/// One step: the commands that reverse it, in the order to apply them, and
+/// a name it keeps as it moves between the undo and redo lists, so a caller
+/// can ask for exactly this step to be undone.
+#[derive(Debug)]
+struct Step {
+    id: u64,
+    commands: Vec<Command>,
+}
 
 #[derive(Debug, Default)]
 pub struct History {
     undo: Vec<Step>,
     redo: Vec<Step>,
+    /// How many steps have been made, which is also the latest step's id.
+    steps_made: u64,
 }
 
 impl History {
@@ -34,19 +42,39 @@ impl History {
             return Ok(Vec::new());
         }
         let (touched, inverse) = run(project, commands)?;
-        self.undo.push(inverse);
+        self.steps_made += 1;
+        self.undo.push(Step {
+            id: self.steps_made,
+            commands: inverse,
+        });
         self.redo.clear();
         Ok(touched)
     }
 
     /// The commands the next undo would apply, if there is a step to undo.
     pub(crate) fn next_undo(&self) -> Option<&[Command]> {
-        self.undo.last().map(Vec::as_slice)
+        self.undo.last().map(|step| step.commands.as_slice())
+    }
+
+    /// The id of the step the next undo would undo, if there is one. Ids are
+    /// never reused, and a step keeps its id when it is undone and redone.
+    pub fn undo_step_id(&self) -> Option<u64> {
+        self.undo.last().map(|step| step.id)
+    }
+
+    /// The ids of the steps in effect (made and not undone), oldest first.
+    pub fn done_step_ids(&self) -> Vec<u64> {
+        self.undo.iter().map(|step| step.id).collect()
+    }
+
+    /// The id of the step the next redo would bring back, if there is one.
+    pub fn redo_step_id(&self) -> Option<u64> {
+        self.redo.last().map(|step| step.id)
     }
 
     /// The commands the next redo would apply, if there is a step to redo.
     pub(crate) fn next_redo(&self) -> Option<&[Command]> {
-        self.redo.last().map(Vec::as_slice)
+        self.redo.last().map(|step| step.commands.as_slice())
     }
 
     /// Undo the latest step. Returns the notes that came back or changed, or
@@ -73,9 +101,12 @@ fn reverse(
     let Some(step) = from.pop() else {
         return Ok(None);
     };
-    match run(project, step.clone()) {
+    match run(project, step.commands.clone()) {
         Ok((touched, inverse)) => {
-            onto.push(inverse);
+            onto.push(Step {
+                id: step.id,
+                commands: inverse,
+            });
             Ok(Some(touched))
         }
         Err(error) => {
@@ -86,13 +117,13 @@ fn reverse(
 }
 
 /// Apply `commands` in order, all or nothing. Returns the notes they created
-/// or changed that still exist, and the step that reverses them.
+/// or changed that still exist, and the commands that reverse them.
 fn run(
     project: &mut Project,
     commands: Vec<Command>,
-) -> Result<(Vec<NoteRef>, Step), CommandError> {
+) -> Result<(Vec<NoteRef>, Vec<Command>), CommandError> {
     let mut touched: Vec<NoteRef> = Vec::new();
-    let mut inverse = Step::with_capacity(commands.len());
+    let mut inverse = Vec::with_capacity(commands.len());
     for command in commands {
         match project.apply_invertibly(command) {
             Ok((notes, undo)) => {

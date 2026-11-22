@@ -5,7 +5,7 @@
 use std::fmt;
 
 use crate::notation::bars;
-use crate::{Command, CommandError, History, Note, NoteRef, NotesError, Project, RegionError, TrackId};
+use crate::{Command, CommandError, History, MAX_BARS, Note, NoteRef, NotesError, Project, RegionError, TrackId};
 
 /// The most variations one proposal holds: one for each of the keys 1 to 9.
 pub const MAX_VARIATIONS: usize = 9;
@@ -148,7 +148,7 @@ impl fmt::Display for WriteError {
             WriteError::BeyondProject { bars, length_bars } => write!(
                 f,
                 "nothing was written: {bars} reaches beyond the end of the project, which is {length_bars} bar{} long. \
-                 Write within it; only the user can make the project longer.",
+                 Write within it, or make the project longer first.",
                 if *length_bars == 1 { "" } else { "s" }
             ),
             WriteError::TooManyVariations { max } => write!(
@@ -165,6 +165,58 @@ impl fmt::Display for WriteError {
 }
 
 impl std::error::Error for WriteError {}
+
+/// Project settings to change in one go (the AI's `set_project` tool).
+/// `None` leaves a setting as it is.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct ProjectSettings {
+    pub length_bars: Option<u32>,
+    /// The first and last bar to loop, counted from 1, the last included.
+    pub loop_bars: Option<(u32, u32)>,
+    pub tempo_bpm: Option<f64>,
+}
+
+/// What a settings change did.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SettingsChange {
+    /// The undo step it made (see `Session::undo_step`).
+    pub step: u64,
+    /// Each setting that is different now, as "before → after", for people to read.
+    pub changes: Vec<String>,
+    /// Whether an open proposal had to go because it reached past the new end.
+    pub proposal_discarded: bool,
+}
+
+/// Why settings were not changed. Worded for the model that asked.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SettingsError {
+    /// No setting was given at all.
+    NothingAsked,
+    /// The loop is not a run of bars inside a project `length_bars` long.
+    BadLoopBars { first: u32, last: u32, length_bars: u32 },
+    /// A value is outside what the project allows.
+    Refused(CommandError),
+    /// The project already has every setting asked for.
+    AlreadySo,
+}
+
+impl fmt::Display for SettingsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "nothing was changed: ")?;
+        match self {
+            SettingsError::NothingAsked => write!(f, "give at least one of the length, the loop and the tempo"),
+            SettingsError::BadLoopBars { first, last, length_bars } => write!(
+                f,
+                "the loop must run from one bar to the same or a later bar, within bars 1 to {length_bars} \
+                 (got {first} to {last}). Make the project longer in the same call if the loop should reach further."
+            ),
+            SettingsError::Refused(reason) => write!(f, "{reason}"),
+            SettingsError::AlreadySo => write!(f, "the project already has those settings"),
+        }
+    }
+}
+
+impl std::error::Error for SettingsError {}
 
 #[derive(Debug)]
 pub struct Session {
@@ -265,9 +317,10 @@ impl Session {
     }
 
     /// Reject the open proposal ahead of a step made of `commands`: it was
-    /// written against the notes as they were. A step that only changes how
-    /// they are played back (the loop, the tempo) leaves them alone, so the
+    /// written against the notes as they were. A step that only changes the
+    /// project's settings (loop, tempo, length) leaves them alone, so the
     /// proposal stays: looping a few bars is how a proposal is auditioned.
+    /// (A new length may still cut it off: `close_proposal_if_cut_off`.)
     fn close_proposal_unless_the_notes_are_left_alone(&mut self, commands: Option<&[Command]>) {
         let notes_left_alone = commands.is_some_and(|c| !c.is_empty() && c.iter().all(Command::leaves_the_notes_alone));
         if !notes_left_alone {
@@ -275,27 +328,140 @@ impl Session {
         }
     }
 
-    /// Apply a hand edit as one undo step, rejecting an open proposal first
-    /// unless the edit only changes the loop or the tempo.
-    pub fn edit(&mut self, commands: Vec<Command>) -> Result<Vec<NoteRef>, CommandError> {
-        self.close_proposal_unless_the_notes_are_left_alone(Some(&commands));
-        self.history.apply(&mut self.project, commands)
+    /// Reject the open proposal if the project no longer reaches the end of
+    /// the bars it was written for (the project was shortened under it).
+    /// Returns whether it did.
+    fn close_proposal_if_cut_off(&mut self) -> bool {
+        let end = self.project.length_ticks();
+        let cut_off = self
+            .proposal
+            .as_ref()
+            .is_some_and(|p| p.variations.iter().any(|v| v.end_tick > end));
+        if cut_off {
+            self.close_proposal();
+        }
+        cut_off
     }
 
-    /// Undo the latest step, rejecting an open proposal first unless the
-    /// step only changes the loop or the tempo.
+    /// Apply a hand edit as one undo step. An open proposal is rejected
+    /// first, unless the edit only changes settings and the proposal still
+    /// fits in the project afterwards.
+    pub fn edit(&mut self, commands: Vec<Command>) -> Result<Vec<NoteRef>, CommandError> {
+        self.close_proposal_unless_the_notes_are_left_alone(Some(&commands));
+        let touched = self.history.apply(&mut self.project, commands)?;
+        self.close_proposal_if_cut_off();
+        Ok(touched)
+    }
+
+    /// Undo the latest step. An open proposal is treated as `edit` treats it.
     pub fn undo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {
         let step = self.history.next_undo().map(<[Command]>::to_vec);
         self.close_proposal_unless_the_notes_are_left_alone(step.as_deref());
-        self.history.undo(&mut self.project)
+        let undone = self.history.undo(&mut self.project)?;
+        self.close_proposal_if_cut_off();
+        Ok(undone)
     }
 
-    /// Redo the step undone last, rejecting an open proposal first unless
-    /// the step only changes the loop or the tempo.
+    /// Redo the step undone last. An open proposal is treated as `edit` treats it.
     pub fn redo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {
         let step = self.history.next_redo().map(<[Command]>::to_vec);
         self.close_proposal_unless_the_notes_are_left_alone(step.as_deref());
-        self.history.redo(&mut self.project)
+        let redone = self.history.redo(&mut self.project)?;
+        self.close_proposal_if_cut_off();
+        Ok(redone)
+    }
+
+    /// The ids of the steps in effect (made and not undone), oldest first.
+    /// The last is the one the next undo would undo.
+    pub fn done_step_ids(&self) -> Vec<u64> {
+        self.history.done_step_ids()
+    }
+
+    /// The id of the step the next redo would bring back, if there is one.
+    pub fn redo_step_id(&self) -> Option<u64> {
+        self.history.redo_step_id()
+    }
+
+    /// Undo step `id`, if it is the latest step. Returns whether it was:
+    /// when something else has been done since (or it is already undone),
+    /// nothing happens, so the caller never undoes someone else's work.
+    pub fn undo_step(&mut self, id: u64) -> Result<bool, CommandError> {
+        if self.history.undo_step_id() != Some(id) {
+            return Ok(false);
+        }
+        self.undo().map(|undone| undone.is_some())
+    }
+
+    /// Change the length, the loop and the tempo together, as one undo step,
+    /// all or nothing. They are applied in that order, so a loop may name
+    /// bars that only exist at the new length.
+    ///
+    /// An open proposal stays unless the new length cuts it off, as for a
+    /// change of settings made by hand.
+    pub fn set_project(&mut self, settings: ProjectSettings) -> Result<SettingsChange, SettingsError> {
+        let ProjectSettings {
+            length_bars,
+            loop_bars,
+            tempo_bpm,
+        } = settings;
+        if length_bars.is_none() && loop_bars.is_none() && tempo_bpm.is_none() {
+            return Err(SettingsError::NothingAsked);
+        }
+        let mut commands = Vec::new();
+        if let Some(bars) = length_bars {
+            // Checked here too, so that a loop is judged against a length that will stand.
+            if !(1..=MAX_BARS).contains(&bars) {
+                return Err(SettingsError::Refused(CommandError::BadLength { bars }));
+            }
+            commands.push(Command::SetLength { bars });
+        }
+        let length_after = length_bars.unwrap_or(self.project.length_bars());
+        if let Some((first, last)) = loop_bars {
+            if first < 1 || last < first || last > length_after {
+                return Err(SettingsError::BadLoopBars {
+                    first,
+                    last,
+                    length_bars: length_after,
+                });
+            }
+            let bar = self.project.time_signature().ticks_per_bar();
+            commands.push(Command::SetLoop {
+                start_tick: (first as u64 - 1) * bar,
+                end_tick: last as u64 * bar,
+            });
+        }
+        if let Some(bpm) = tempo_bpm {
+            commands.push(Command::SetTempo { bpm });
+        }
+
+        let before = self.project.settings_in_words();
+        let step_before = self.history.undo_step_id();
+
+        self.history
+            .apply(&mut self.project, commands)
+            .map_err(SettingsError::Refused)?;
+
+        let step = match self.history.undo_step_id() {
+            Some(step) if Some(step) != step_before => step,
+            _ => return Err(SettingsError::AlreadySo),
+        };
+        let proposal_discarded = self.close_proposal_if_cut_off();
+        let mut changes: Vec<String> = before
+            .into_iter()
+            .zip(self.project.settings_in_words())
+            .filter(|(was, is)| was != is)
+            .map(|(was, is)| was.changed_to(&is))
+            .collect();
+        if changes.is_empty() {
+            // The one step that changes no setting: the same length, but a
+            // track's clip had to grow to reach the project's end.
+            changes.push("Room made to write up to the end of the project".to_string());
+        }
+        Ok(SettingsChange {
+            step,
+            changes,
+            proposal_discarded,
+        })
     }
 
     /// Propose what `write` asks for. The project is not changed.

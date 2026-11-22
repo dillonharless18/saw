@@ -15,6 +15,38 @@ export interface ProjectView {
   notes: NoteView[];
   /** The AI edit waiting to be accepted or rejected, if any. */
   proposal: ProposalView | null;
+  /**
+   * The ids of the steps in effect (made and not undone), oldest first; the
+   * last is what the next undo would undo. A step keeps its id, so a card
+   * that showed a change can tell whether that change still stands.
+   */
+  doneSteps: number[];
+  /** The id of the step the next redo would bring back, or null. */
+  redoStep: number | null;
+}
+
+/** Settings for `setProject`; null leaves one as it is. The loop is whole bars from 1, both ends or neither. */
+export interface ProjectSettings {
+  lengthBars: number | null;
+  loopStartBar: number | null;
+  loopEndBar: number | null;
+  tempoBpm: number | null;
+}
+
+/** What `setProject` resolves to. */
+export interface SettingsResult {
+  /** For the model: what changed. */
+  summary: string;
+  /** For the user: each setting that changed, as "before → after". */
+  changes: string[];
+  /** The undo step the change made (see `undoStep`). */
+  step: number;
+  project: ProjectView;
+}
+
+export interface StepUndoResult extends EditResult {
+  /** False, and nothing changed, if that step was no longer the latest. */
+  undone: boolean;
 }
 
 /** A note a proposal would add; it has no identity until accepted. */
@@ -124,6 +156,13 @@ export interface Bridge {
   undo(): Promise<EditResult>;
   /** Redo the edit undone last. A no-op with nothing to redo. */
   redo(): Promise<EditResult>;
+  /** Undo step `step`, if it is still the latest one. */
+  undoStep(step: number): Promise<StepUndoResult>;
+  /**
+   * Change the length, loop and tempo together, at once, as one undo step.
+   * Rejects with a message the model can act on, and then nothing changed.
+   */
+  setProject(settings: ProjectSettings): Promise<SettingsResult>;
   /**
    * The notes that start in bars `startBar` to `endBar` (counted from 1), as
    * the text a model reads. Rejects with a readable message on a bad range.
@@ -166,6 +205,8 @@ export const tauriBridge: Bridge = {
   applyCommand: (command) => invoke<EditResult>("apply_command", { command }),
   undo: () => invoke<EditResult>("undo"),
   redo: () => invoke<EditResult>("redo"),
+  undoStep: (step) => invoke<StepUndoResult>("undo_step", { step }),
+  setProject: (settings) => invoke<SettingsResult>("set_project", { settings }),
   readRegion: (startBar, endBar) => invoke<string>("read_region", { startBar, endBar }),
   chatContext: (selection) => invoke<string>("chat_context", { selection }),
   writeNotes: (write) => invoke<WriteResult>("write_notes", { write }),

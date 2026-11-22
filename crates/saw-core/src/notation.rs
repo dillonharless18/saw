@@ -74,7 +74,58 @@ fn count(notes: usize) -> String {
     if notes == 1 { "1 note".to_string() } else { format!("{notes} notes") }
 }
 
+/// One project setting in words: what it is called, its value, and the
+/// value's unit when the unit is worth saying once ("4 → 8 bars").
+#[derive(Debug, PartialEq)]
+pub(crate) struct SettingInWords {
+    name: &'static str,
+    value: String,
+    unit: &'static str,
+}
+
+impl SettingInWords {
+    /// "Length 4 → 8 bars": this setting before, `after` now.
+    pub(crate) fn changed_to(&self, after: &SettingInWords) -> String {
+        let with_unit = |s: &SettingInWords| format!("{} {}", s.value, s.unit).trim_end().to_string();
+        if self.unit == after.unit {
+            format!("{} {} → {}", self.name, self.value, with_unit(after))
+        } else {
+            format!("{} {} → {}", self.name, with_unit(self), with_unit(after))
+        }
+    }
+}
+
 impl Project {
+    /// The length, the loop and the tempo in words, in that order, for
+    /// saying what a change of settings did.
+    pub(crate) fn settings_in_words(&self) -> [SettingInWords; 3] {
+        let bar = self.time_signature.ticks_per_bar();
+        let (start, end) = self.loop_range;
+        let on_bar_lines = start % bar == 0 && end % bar == 0;
+        let looped = if on_bar_lines {
+            bars((start / bar) as u32 + 1, (end / bar) as u32)
+        } else {
+            format!("{} up to {}", self.position_at(start), self.position_at(end))
+        };
+        [
+            SettingInWords {
+                name: "Length",
+                value: self.length_bars.to_string(),
+                unit: if self.length_bars == 1 { "bar" } else { "bars" },
+            },
+            SettingInWords {
+                name: "Loop",
+                value: looped,
+                unit: "",
+            },
+            SettingInWords {
+                name: "Tempo",
+                value: self.tempo_bpm.to_string(),
+                unit: "bpm",
+            },
+        ]
+    }
+
     /// The bar/beat position of an absolute tick: the inverse of `tick_at`.
     pub fn position_at(&self, tick: u64) -> Position {
         let ts = self.time_signature;

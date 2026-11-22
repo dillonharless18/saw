@@ -183,12 +183,14 @@ fn claude_cannot_write_beyond_the_end_and_is_told_how_long_the_project_is() {
 }
 
 #[test]
-fn changing_the_length_by_hand_discards_an_open_proposal() {
+fn changing_the_length_by_hand_discards_an_open_proposal_only_if_it_cuts_it_off() {
+    // (Until real-project ticket 06 any change of length discarded it.)
     let mut s = Session::new(two_notes());
     s.write_notes(NotesWrite::new("Synth", 3, 3, "3.1.000 G4 1/4 v100")).unwrap();
     s.edit(vec![set_length(8)]).unwrap();
+    assert!(s.proposal().is_some(), "bar 3 is still there");
+    s.edit(vec![set_length(2)]).unwrap();
     assert_eq!(s.proposal(), None);
-    assert_eq!(s.project().length_bars(), 8);
 }
 
 // --- Exactness: undoing a change of length leaves nothing behind. ---

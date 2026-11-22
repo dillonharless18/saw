@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createFakeBridge } from "../testing/fakeBridge";
-import { readRegionTool, writeNotesTool } from "./tools";
+import { readRegionTool, setProjectTool, writeNotesTool } from "./tools";
 
 describe("the read_region tool", () => {
   it("reads the bars the model names", async () => {
@@ -155,5 +155,72 @@ describe("the write_notes tool", () => {
     const bridge = createFakeBridge();
     await writeNotesTool(bridge, () => {}).run({ ...INPUT, notes: "" });
     expect(bridge.writeCalls[0].notes).toBe("");
+  });
+});
+
+describe("the set_project tool", () => {
+  /** A call that leaves everything alone, to spread a change over. */
+  const NOTHING = { length_bars: null, loop_start_bar: null, loop_end_bar: null, tempo_bpm: null };
+
+  it("changes the settings the model names and reports what the core did", async () => {
+    const bridge = createFakeBridge();
+    const applied: { step: number; changes: string[] }[] = [];
+    const tool = setProjectTool(bridge, (result) => applied.push({ step: result.step, changes: result.changes }));
+
+    const result = await tool.run({ length_bars: 8, loop_start_bar: 7, loop_end_bar: 8, tempo_bpm: 97.5 });
+
+    expect(bridge.settingsCalls).toEqual([{ lengthBars: 8, loopStartBar: 7, loopEndBar: 8, tempoBpm: 97.5 }]);
+    // The fake core starts from 2 bars at 120 bpm.
+    const changes = ["Length 2 → 8 bars", "Loop → bars 7 to 8", "Tempo 120 → 97.5 bpm"];
+    expect(result).toBe(`Done: ${changes.join("; ")}.`);
+    expect(applied).toEqual([{ step: 1, changes }]);
+  });
+
+  it("leaves alone what is null or left out", async () => {
+    const bridge = createFakeBridge();
+    const tool = setProjectTool(bridge, () => {});
+    await tool.run({ ...NOTHING, tempo_bpm: 100 });
+    await tool.run({ length_bars: 4 });
+    expect(bridge.settingsCalls).toEqual([
+      { lengthBars: null, loopStartBar: null, loopEndBar: null, tempoBpm: 100 },
+      { lengthBars: 4, loopStartBar: null, loopEndBar: null, tempoBpm: null },
+    ]);
+  });
+
+  it("refuses malformed input without calling the core", async () => {
+    const bridge = createFakeBridge();
+    const tool = setProjectTool(bridge, () => {});
+    const bad = [
+      null,
+      NOTHING, // nothing to change
+      { ...NOTHING, length_bars: 2.5 },
+      { ...NOTHING, length_bars: "8" },
+      { ...NOTHING, length_bars: -1 },
+      { ...NOTHING, tempo_bpm: "fast" },
+      { ...NOTHING, tempo_bpm: Number.NaN },
+      { ...NOTHING, loop_start_bar: 3 }, // half a loop
+      { ...NOTHING, loop_end_bar: 4 },
+      { ...NOTHING, loop_start_bar: 0, loop_end_bar: 2 },
+    ];
+    for (const input of bad) await expect(tool.run(input)).rejects.toThrow("INVALID_INPUT");
+    expect(bridge.settingsCalls).toEqual([]);
+  });
+
+  it("passes on the core's refusal, and reports no change", async () => {
+    const bridge = createFakeBridge();
+    bridge.refuseSettings = "nothing was changed: the tempo must be 20 to 300 bpm";
+    const applied: unknown[] = [];
+    const tool = setProjectTool(bridge, (result) => applied.push(result));
+
+    await expect(tool.run({ ...NOTHING, tempo_bpm: 900 })).rejects.toThrow("the tempo must be 20 to 300 bpm");
+    expect(applied).toEqual([]);
+  });
+
+  it("has a schema strict tool use accepts", () => {
+    const { inputSchema } = setProjectTool(createFakeBridge(), () => {}).spec;
+    expect(inputSchema).toMatchObject({
+      required: ["length_bars", "loop_start_bar", "loop_end_bar", "tempo_bpm"],
+      additionalProperties: false,
+    });
   });
 });

@@ -2,7 +2,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
-use saw_core::{ClipId, Command, CommandError, Hearing, NoteId, NotesWrite, NoteRef, Project, Proposal, Session, TrackId};
+use saw_core::{
+    ClipId, Command, CommandError, Hearing, NoteId, NoteRef, NotesWrite, Project, ProjectSettings, Proposal, Session,
+    TrackId,
+};
 use saw_engine::output::start_default_output;
 use saw_engine::{EngineHandle, Sequence};
 use security_framework::passwords::{get_generic_password, set_generic_password};
@@ -38,6 +41,12 @@ struct ProjectView {
     notes: Vec<NoteView>,
     /// The AI edit waiting to be accepted or rejected, if any.
     proposal: Option<ProposalView>,
+    /// The ids of the steps in effect (made and not undone), oldest first;
+    /// the last is what the next undo would undo. A step keeps its id, so
+    /// the UI can tell whether a change it showed still stands.
+    done_steps: Vec<u64>,
+    /// The id of the step the next redo would bring back, if any.
+    redo_step: Option<u64>,
 }
 
 /// A pending proposal (see `Proposal` in the core). `range`, `removed` and
@@ -182,6 +191,8 @@ impl ProjectView {
                 })
                 .collect(),
             proposal: session.proposal().map(|p| ProposalView::of(p, session.hearing())),
+            done_steps: session.done_step_ids(),
+            redo_step: session.redo_step_id(),
         }
     }
 }
@@ -350,7 +361,7 @@ fn change(
 }
 
 /// Apply one hand edit as one undo step. An open proposal is rejected first,
-/// unless the edit only changes the loop or the tempo.
+/// unless the edit only changes settings and the proposal still fits.
 #[tauri::command]
 fn apply_command(state: tauri::State<'_, AppState>, command: CommandDto) -> Result<EditResult, String> {
     change(&state, |session| session.edit(vec![command.into()]))
@@ -366,6 +377,81 @@ fn undo(state: tauri::State<'_, AppState>) -> Result<EditResult, String> {
 #[tauri::command]
 fn redo(state: tauri::State<'_, AppState>) -> Result<EditResult, String> {
     change(&state, |session| Ok(session.redo()?.unwrap_or_default()))
+}
+
+/// Undo step `step`, if it is still the latest one; `undone` says whether it
+/// was. Otherwise nothing changes: something else has been done since.
+#[tauri::command]
+fn undo_step(state: tauri::State<'_, AppState>, step: u64) -> Result<StepUndoResult, String> {
+    let mut undone = false;
+    let edit = change(&state, |session| {
+        undone = session.undo_step(step)?;
+        Ok(Vec::new())
+    })?;
+    Ok(StepUndoResult { edit, undone })
+}
+
+#[derive(Serialize)]
+struct StepUndoResult {
+    #[serde(flatten)]
+    edit: EditResult,
+    undone: bool,
+}
+
+/// Settings from the model's `set_project` tool (see `ProjectSettings` in the core).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProjectSettingsDto {
+    length_bars: Option<u32>,
+    loop_start_bar: Option<u32>,
+    loop_end_bar: Option<u32>,
+    tempo_bpm: Option<f64>,
+}
+
+/// What the model's `set_project` tool gets back: a summary for the model,
+/// what changed (for the chat card), the undo step it made, and the project.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SettingsResult {
+    summary: String,
+    changes: Vec<String>,
+    step: u64,
+    project: ProjectView,
+}
+
+/// Change the project's length, loop and tempo together, at once, as one
+/// undo step. Errors are worded for the model.
+#[tauri::command]
+fn set_project(state: tauri::State<'_, AppState>, settings: ProjectSettingsDto) -> Result<SettingsResult, String> {
+    let loop_bars = match (settings.loop_start_bar, settings.loop_end_bar) {
+        (Some(first), Some(last)) => Some((first, last)),
+        (None, None) => None,
+        _ => return Err("nothing was changed: give both loop_start_bar and loop_end_bar, or neither".to_string()),
+    };
+    let mut session = lock(&state.session, "session")?;
+    let change = session
+        .set_project(ProjectSettings {
+            length_bars: settings.length_bars,
+            loop_bars,
+            tempo_bpm: settings.tempo_bpm,
+        })
+        .map_err(|e| e.to_string())?;
+    play_session(&state, &session)?;
+    let mut summary = format!(
+        "Done: {}. It took effect at once; the user sees it in the chat and can undo it.",
+        change.changes.join("; ")
+    );
+    if change.proposal_discarded {
+        summary.push_str(
+            " The change you had proposed was discarded, because it reached beyond the project's new end; tell the user.",
+        );
+    }
+    Ok(SettingsResult {
+        summary,
+        changes: change.changes,
+        step: change.step,
+        project: ProjectView::of(&session),
+    })
 }
 
 /// What the model's `write_notes` tool gets back: a summary for the model
@@ -599,6 +685,8 @@ pub fn run() {
             apply_command,
             undo,
             redo,
+            undo_step,
+            set_project,
             read_region,
             chat_context,
             write_notes,

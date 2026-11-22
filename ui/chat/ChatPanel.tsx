@@ -1,7 +1,9 @@
 // The chat panel beside the piano roll: ask Claude about the music.
 // Claude sees notes through the selection context and the read_region tool.
 // Its edits (write_notes) arrive as a proposal: a card here and ghost notes
-// on the roll, and nothing changes until the user accepts.
+// on the roll, and nothing changes until the user accepts. Its changes to
+// the project's settings (set_project) take effect at once: a card here says
+// what changed and offers to undo it.
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 
@@ -9,7 +11,7 @@ import type { Bridge, Hearing, NoteRef, ProjectView, ProposalView } from "../bri
 import { messageOf } from "../errors";
 import { ask, type ChatEvent } from "../model/chat";
 import { ModelError, type ModelMessage, type ModelProvider, type ToolCall } from "../model/provider";
-import { readRegionTool, writeNotesTool } from "../model/tools";
+import { readRegionTool, setProjectTool, writeNotesTool } from "../model/tools";
 import { SYSTEM_PROMPT, withContext } from "./systemPrompt";
 
 interface Entry {
@@ -19,6 +21,14 @@ interface Entry {
   text: string;
   /** The proposal this message produced, if it wrote notes. */
   proposal?: ProposalLink;
+  /** The settings changes this message made, in order. */
+  settings?: SettingsChange[];
+}
+
+/** A change Claude made to the project's settings: what changed, and the undo step it made. */
+interface SettingsChange {
+  step: number;
+  changes: string[];
 }
 
 /** Ties a message to the proposal it produced; the proposal itself lives in the core. */
@@ -53,6 +63,11 @@ export interface ChatPanelProps {
   proposal: ProposalView | null;
   /** The proposals the user accepted. */
   accepted: readonly AcceptedProposal[];
+  /** The steps in effect and the step a redo would bring back (from the project): what a settings card can say and offer. */
+  doneSteps: readonly number[];
+  redoStep: number | null;
+  /** Undo exactly this step, if it is still the latest. */
+  onUndoStep(step: number): void;
   /** Claude did something in the core: this is the project now (carrying a proposal, if it proposed one). */
   onProject(project: ProjectView): void;
   onAccept(): void;
@@ -67,6 +82,7 @@ function describeToolCall(call: ToolCall): string {
   const input = (call.input ?? {}) as Record<string, unknown>;
   if (call.name === "read_region") return `Reading bars ${input.start_bar} to ${input.end_bar}…`;
   if (call.name === "write_notes") return `Writing notes for bars ${input.start_bar} to ${input.end_bar}…`;
+  if (call.name === "set_project") return "Changing the project…";
   return `Using ${call.name}…`;
 }
 
@@ -165,6 +181,43 @@ function ProposalCard({ open, accepted, onAccept, onReject, onHear, onSelect }: 
   );
 }
 
+interface SettingsCardProps {
+  change: SettingsChange;
+  /**
+   * Where its step stands: "latest" is in effect with nothing done since (it
+   * can be undone from here); "buried" is in effect under later steps;
+   * "undone" can still be redone; "gone" was undone and can no longer be.
+   */
+  standing: "latest" | "buried" | "undone" | "gone";
+  onUndo(): void;
+}
+
+/** What Claude changed in the project's settings. It has already happened; the card can take it back. */
+function SettingsCard({ change, standing, onUndo }: SettingsCardProps) {
+  const inEffect = standing === "latest" || standing === "buried";
+  return (
+    <div role="group" aria-label="Project changed" className={`settings-card${inEffect ? "" : " is-undone"}`}>
+      <p>
+        <strong>Project changed</strong>
+      </p>
+      <ul>
+        {change.changes.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+      {standing === "latest" && (
+        <div className="proposal-actions">
+          <button type="button" onClick={onUndo}>
+            Undo
+          </button>
+        </div>
+      )}
+      {standing === "undone" && <p className="muted small">Undone · ⇧⌘Z brings it back</p>}
+      {standing === "gone" && <p className="muted small">Undone</p>}
+    </div>
+  );
+}
+
 export function ChatPanel({
   bridge,
   selection,
@@ -172,6 +225,9 @@ export function ChatPanel({
   inputRef,
   proposal,
   accepted,
+  doneSteps,
+  redoStep,
+  onUndoStep,
   onProject,
   onAccept,
   onReject,
@@ -212,6 +268,8 @@ export function ChatPanel({
   reportProject.current = onProject;
   const openProposal = useRef(proposal);
   openProposal.current = proposal;
+  // The settings changes Claude made while answering the current question, to hang on its reply.
+  const applied = useRef<SettingsChange[]>([]);
   // Proposals that already have a card, so one that is added to later keeps its one card.
   const carded = useRef(new Set<number>());
   const tools = useMemo(
@@ -223,6 +281,10 @@ export function ChatPanel({
         reportProject.current(project);
       },
       { answering: () => written.current?.id ?? null, open: () => openProposal.current?.id ?? null }),
+      setProjectTool(bridge, ({ step, changes, project }) => {
+        applied.current = [...applied.current, { step, changes }];
+        reportProject.current(project);
+      }),
     ],
     [bridge],
   );
@@ -243,7 +305,10 @@ export function ChatPanel({
       if (carded.current.has(produced.id)) produced = undefined;
       else carded.current.add(produced.id);
     }
-    setEntries((all) => [...all, { id, from, text, proposal: produced }]);
+    // Likewise the first one added after Claude changed settings carries those cards.
+    const settings = from === "user" || applied.current.length === 0 ? undefined : applied.current;
+    if (settings) applied.current = [];
+    setEntries((all) => [...all, { id, from, text, proposal: produced, settings }]);
   }
 
   function onEvent(event: ChatEvent) {
@@ -260,6 +325,7 @@ export function ChatPanel({
     if (!question || pending || !provider) return;
     setDraft("");
     written.current = null;
+    applied.current = [];
     add("user", question);
     setPending({ text: "", activity: null });
     try {
@@ -300,6 +366,23 @@ export function ChatPanel({
     }
   }
 
+  const settingsCard = (change: SettingsChange) => (
+    <SettingsCard
+      key={change.step}
+      change={change}
+      standing={
+        doneSteps.at(-1) === change.step
+          ? "latest"
+          : doneSteps.includes(change.step)
+            ? "buried"
+            : redoStep === change.step
+              ? "undone"
+              : "gone"
+      }
+      onUndo={() => onUndoStep(change.step)}
+    />
+  );
+
   return (
     <aside className="chat" aria-label="Chat">
       <header className="chat-header">
@@ -319,8 +402,8 @@ export function ChatPanel({
       <div className="chat-messages" ref={listRef}>
         {entries.length === 0 && !pending && key.status === "ready" && (
           <p className="muted">
-            Select some notes and ask about them, or ask for a change. Claude's edits arrive as a proposal you accept
-            or reject.
+            Select some notes and ask about them, or ask for a change. Claude's changes to the notes arrive as a
+            proposal you accept or reject.
           </p>
         )}
         {entries.map((entry) => (
@@ -336,6 +419,7 @@ export function ChatPanel({
                 onSelect={onSelectVariation}
               />
             )}
+            {entry.settings?.map(settingsCard)}
           </div>
         ))}
         {pending && (
@@ -352,6 +436,8 @@ export function ChatPanel({
                 onSelect={onSelectVariation}
               />
             )}
+            {/* Settings Claude has already changed, before it has finished talking. */}
+            {applied.current.map(settingsCard)}
           </div>
         )}
       </div>

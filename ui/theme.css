@@ -303,3 +303,26 @@ button:disabled {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+
+/* A settings change Claude made: already applied, unlike a proposal. */
+.settings-card {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-raised);
+}
+
+.settings-card p {
+  margin: 0;
+}
+
+.settings-card ul {
+  margin: 4px 0 6px;
+  padding-left: 18px;
+}
+
+.settings-card.is-undone ul {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}

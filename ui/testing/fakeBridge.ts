@@ -1,7 +1,21 @@
 // The one fake in the UI tests: the bridge, faked at the IPC boundary.
 // Everything inside the UI runs for real.
 
-import type { AcceptResult, Bridge, EditCommand, Hearing, NotesWrite, EditResult, NoteRef, ProjectView, ProposalView, WriteResult } from "../bridge";
+import type {
+  AcceptResult,
+  Bridge,
+  EditCommand,
+  EditResult,
+  Hearing,
+  NoteRef,
+  NotesWrite,
+  ProjectSettings,
+  ProjectView,
+  ProposalView,
+  SettingsResult,
+  StepUndoResult,
+  WriteResult,
+} from "../bridge";
 
 export const emptyProject: ProjectView = {
   tempoBpm: 120,
@@ -13,6 +27,8 @@ export const emptyProject: ProjectView = {
   trackId: 1,
   notes: [],
   proposal: null,
+  doneSteps: [],
+  redoStep: null,
 };
 
 
@@ -24,6 +40,9 @@ export const emptyProject: ProjectView = {
  */
 export function createFakeBridge(project: ProjectView = emptyProject) {
   let playing = false;
+  // The project as `setProject` has left it, and how many steps it has made.
+  let settled = project;
+  let steps = 0;
   const fake = {
     toggleCalls: 0,
     commands: [] as EditCommand[],
@@ -59,6 +78,55 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async redo(): Promise<EditResult> {
       fake.redoCalls += 1;
       return fake.respondHistory();
+    },
+    /** The settings `setProject` was asked for. */
+    settingsCalls: [] as ProjectSettings[],
+    /** Set to make `setProject` refuse with this message. */
+    refuseSettings: null as string | null,
+    /**
+     * Plays the core's part for `setProject`: the settings take effect on top
+     * of earlier ones, as step 1, 2, 3… Throw (a string, as Tauri does) to refuse.
+     */
+    respondSettings: (settings: ProjectSettings): SettingsResult => {
+      const changes: string[] = [];
+      let after = settled;
+      if (settings.lengthBars !== null) {
+        changes.push(`Length ${after.lengthBars} → ${settings.lengthBars} bars`);
+        after = { ...after, lengthBars: settings.lengthBars, lengthTicks: settings.lengthBars * after.ticksPerBar };
+      }
+      if (settings.loopStartBar !== null && settings.loopEndBar !== null) {
+        changes.push(`Loop → bars ${settings.loopStartBar} to ${settings.loopEndBar}`);
+        const loopRange = {
+          startTick: (settings.loopStartBar - 1) * after.ticksPerBar,
+          endTick: settings.loopEndBar * after.ticksPerBar,
+        };
+        after = { ...after, loopRange };
+      }
+      if (settings.tempoBpm !== null) {
+        changes.push(`Tempo ${after.tempoBpm} → ${settings.tempoBpm} bpm`);
+        after = { ...after, tempoBpm: settings.tempoBpm };
+      }
+      steps += 1;
+      settled = { ...after, doneSteps: [...settled.doneSteps, steps], redoStep: null };
+      return { summary: `Done: ${changes.join("; ")}.`, changes, step: steps, project: settled };
+    },
+    async setProject(settings: ProjectSettings): Promise<SettingsResult> {
+      fake.settingsCalls.push(settings);
+      if (fake.refuseSettings !== null) throw fake.refuseSettings;
+      return fake.respondSettings(settings);
+    },
+    /** The steps `undoStep` was asked to undo. */
+    stepUndoCalls: [] as number[],
+    /** Plays the core's part for `undoStep`: by default the project is as it began, with that step ready to redo. */
+    respondStepUndo: (step: number): StepUndoResult => ({
+      project: { ...project, doneSteps: [], redoStep: step },
+      notes: [],
+      undone: true,
+    }),
+    async undoStep(step: number): Promise<StepUndoResult> {
+      fake.stepUndoCalls.push(step);
+      settled = project;
+      return fake.respondStepUndo(step);
     },
     regionCalls: [] as { startBar: number; endBar: number }[],
     /** Plays the core's part for `readRegion`; throw to refuse a range. */

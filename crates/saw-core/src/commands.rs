@@ -61,10 +61,14 @@ pub enum Command {
 }
 
 impl Command {
-    /// Whether this command changes only how the music is played back (the
-    /// loop, the tempo): not the notes, nor the room there is to put them in.
+    /// Whether this command changes only the project's settings (its loop,
+    /// tempo or length) and not a single note. A change of length can still
+    /// hide the bars a proposal was written for; see `Session`.
     pub(crate) fn leaves_the_notes_alone(&self) -> bool {
-        matches!(self, Command::SetLoop { .. } | Command::SetTempo { .. })
+        matches!(
+            self,
+            Command::SetLoop { .. } | Command::SetTempo { .. } | Command::SetLength { .. } | Command::RestoreExtent { .. }
+        )
     }
 }
 

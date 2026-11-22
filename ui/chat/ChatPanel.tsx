@@ -53,8 +53,8 @@ export interface ChatPanelProps {
   proposal: ProposalView | null;
   /** The proposals the user accepted. */
   accepted: readonly AcceptedProposal[];
-  /** Claude proposed an edit: the project now carries the proposal. */
-  onProposed(project: ProjectView): void;
+  /** Claude did something in the core: this is the project now (carrying a proposal, if it proposed one). */
+  onProject(project: ProjectView): void;
   onAccept(): void;
   onReject(): void;
   /** Play the original or the open proposal. */
@@ -172,7 +172,7 @@ export function ChatPanel({
   inputRef,
   proposal,
   accepted,
-  onProposed,
+  onProject,
   onAccept,
   onReject,
   onHear,
@@ -208,8 +208,8 @@ export function ChatPanel({
   const provider = useMemo(() => (apiKey ? createProvider(apiKey) : null), [apiKey, createProvider]);
   // The proposal Claude wrote while answering the current question, to hang on its reply.
   const written = useRef<ProposalLink | null>(null);
-  const reportProposed = useRef(onProposed);
-  reportProposed.current = onProposed;
+  const reportProject = useRef(onProject);
+  reportProject.current = onProject;
   const openProposal = useRef(proposal);
   openProposal.current = proposal;
   // Proposals that already have a card, so one that is added to later keeps its one card.
@@ -220,7 +220,7 @@ export function ChatPanel({
       writeNotesTool(bridge, (project) => {
         const opened = project.proposal;
         if (opened) written.current = { id: opened.id };
-        reportProposed.current(project);
+        reportProject.current(project);
       },
       { answering: () => written.current?.id ?? null, open: () => openProposal.current?.id ?? null }),
     ],

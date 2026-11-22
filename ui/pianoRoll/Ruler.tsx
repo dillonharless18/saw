@@ -3,7 +3,7 @@
 
 import { useEffect, useRef } from "react";
 
-import { rulerMarks, rulerTick, tickToX, type Meter, type Viewport } from "./geometry";
+import { gridPoint, rulerMarks, rulerTick, tickToX, type Meter, type Viewport } from "./geometry";
 
 export const RULER_HEIGHT = 22;
 
@@ -84,8 +84,7 @@ export function Ruler({ viewport, gutter, meter, playheadTick, grid, themeVersio
 
   function onClick(event: React.MouseEvent<HTMLCanvasElement>) {
     if (!viewport) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    const x = event.clientX - rect.left - gutter;
+    const { x } = gridPoint(event, event.currentTarget, gutter);
     if (x < 0) return; // over the key gutter
     onSeek(rulerTick(x, viewport, grid));
   }

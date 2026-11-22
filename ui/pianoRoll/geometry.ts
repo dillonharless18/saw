@@ -31,6 +31,19 @@ export interface Point {
   y: number;
 }
 
+/**
+ * Where a pointer event is on a canvas, in grid pixels: `gutter` is the width
+ * of the key gutter to the left of the grid, so left of 0 is over the gutter.
+ */
+export function gridPoint(
+  event: { clientX: number; clientY: number },
+  canvas: Element | null,
+  gutter: number,
+): Point {
+  const rect = canvas?.getBoundingClientRect() ?? { left: 0, top: 0 };
+  return { x: event.clientX - rect.left - gutter, y: event.clientY - rect.top };
+}
+
 /** A tick and pitch under the pointer (see `pointToCell`). */
 export interface Cell {
   tick: number;

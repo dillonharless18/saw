@@ -10,6 +10,7 @@ import { pitchName } from "./noteText";
 import { Ruler } from "./Ruler";
 import { fitted, follow, isFitted, keepInside, scrollBy, zoomAt, type View, type ViewLimits } from "./view";
 import {
+  gridPoint as pointOnGrid,
   hitTest,
   notesInBox,
   noteRect,
@@ -437,8 +438,7 @@ export function PianoRoll({
 
   /** A pointer position in grid pixels (left of 0 is the key gutter). */
   function gridPoint(event: { clientX: number; clientY: number }): Point {
-    const rect = canvasRef.current?.getBoundingClientRect() ?? { left: 0, top: 0 };
-    return { x: event.clientX - rect.left - KEY_GUTTER, y: event.clientY - rect.top };
+    return pointOnGrid(event, canvasRef.current, KEY_GUTTER);
   }
 
   // A gesture in progress follows the pointer anywhere in the window until release.

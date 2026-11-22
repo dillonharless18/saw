@@ -5,7 +5,7 @@ import { messageOf } from "./errors";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { TempoField } from "./TempoField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
-import { ChatPanel, type AcceptedProposal } from "./chat/ChatPanel";
+import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
 import { createClaudeProvider } from "./model/claudeProvider";
 import type { ModelProvider } from "./model/provider";
 import { noteText, spanText } from "./pianoRoll/noteText";
@@ -15,6 +15,7 @@ import {
   type EditCommand,
   type EditResult,
   type Hearing,
+  type NamedProject,
   type NoteRef,
   type ProjectView,
   type Bridge,
@@ -61,6 +62,7 @@ const claudeProvider = (apiKey: string) => createClaudeProvider({ apiKey });
 
 export default function App({ bridge, createProvider = claudeProvider }: AppProps) {
   const chatInput = useRef<HTMLTextAreaElement | HTMLInputElement>(null);
+  const chat = useRef<ChatHandle>(null);
   const [playing, setPlaying] = useState(false);
   const [project, setProject] = useState<ProjectView | null>(null);
   const [playheadTick, setPlayheadTick] = useState(0);
@@ -170,6 +172,14 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       });
   }, []);
 
+  /** The project was saved: show that, and write the conversation where the project went. */
+  const showSaved = useCallback(async (saved: NamedProject) => {
+    setSavedAs(saved.name);
+    setProject(saved.project);
+    setFileNotice(null);
+    await chat.current?.save();
+  }, []);
+
   /** Save the project where it lives; the first time, or with `saveAs`, where the user says. */
   const save = useCallback(
     (saveAs: boolean) =>
@@ -177,11 +187,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         const saved = await bridge.saveProject(saveAs);
         // Null: the user cancelled the panel.
         if (saved === null) return;
-        setSavedAs(saved.name);
-        setProject(saved.project);
-        setFileNotice(null);
+        await showSaved(saved);
       }),
-    [bridge, withFile],
+    [bridge, showSaved, withFile],
   );
 
   /** Open a saved project the user picks, in place of the open one. Not while Claude is answering (as New). */
@@ -242,14 +250,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     }
     // The save panel was cancelled: still here, still asking.
     if (saved === null) return;
-    setSavedAs(saved.name);
-    setProject(saved.project);
-    setFileNotice(null);
+    // The conversation is written too before this project is left.
+    await showSaved(saved);
     // Edited while the save was being written: there is something to lose again.
     if (saved.project.unsaved) return;
     setLeaving(null);
     leaving.then();
-  }, [bridge, leaving]);
+  }, [bridge, leaving, showSaved]);
 
   const leaveWithoutSaving = useCallback(() => {
     if (!leaving) return;
@@ -612,6 +619,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           )}
         </div>
         <ChatPanel
+          ref={chat}
           key={projectNumber}
           onBusy={setClaudeBusy}
           bridge={bridge}

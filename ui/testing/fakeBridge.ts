@@ -13,6 +13,7 @@ import type {
   ProjectSettings,
   ProjectView,
   ProposalView,
+  SavedChatEntry,
   SettingsResult,
   TimeSignature,
   StepUndoResult,
@@ -130,6 +131,22 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         fake.savedAs = fake.nameInSavePanel;
       } else if (fake.refuseSave !== null) throw fake.refuseSave;
       return { name: fake.savedAs, project: fake.afterSave };
+    },
+    /** The conversation saved in each fake project folder, by the project's name. */
+    chats: {} as Record<string, SavedChatEntry[]>,
+    /** Every conversation `saveChat` was asked to save, in order, whether or not there was a folder for it. */
+    chatSaves: [] as SavedChatEntry[][],
+    /** Set to make the saved conversation unreadable, with this message. */
+    refuseChat: null as string | null,
+    async loadChat(): Promise<SavedChatEntry[]> {
+      if (fake.refuseChat !== null) throw fake.refuseChat;
+      return fake.savedAs === null ? [] : (fake.chats[fake.savedAs] ?? []);
+    },
+    async saveChat(entries: SavedChatEntry[]): Promise<boolean> {
+      fake.chatSaves.push(entries);
+      if (fake.savedAs === null) return false;
+      fake.chats[fake.savedAs] = entries;
+      return true;
     },
     /** Why the last project was not reopened at launch, if it was not. */
     notReopened: null as string | null,

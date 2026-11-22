@@ -231,7 +231,7 @@ fn a_project_folder_whose_file_is_bad_says_what_is_wrong_with_it() {
     );
     let mut newer = saved();
     newer["version"] = json!(7);
-    assert_eq!(with_file("Newer.saw", newer.to_string().as_bytes()), StorageError::NewerVersion { found: 7 });
+    assert_eq!(with_file("Newer.saw", newer.to_string().as_bytes()), StorageError::NewerVersion { found: 7, supported: 1 });
 
     // Something that cannot be read as a file at all: a folder by that name.
     let odd = root.join("Odd.saw");
@@ -283,4 +283,95 @@ fn an_empty_marker_names_no_project() {
     fs::create_dir_all(marker.parent().unwrap()).unwrap();
     fs::write(&marker, "  \n").unwrap();
     assert_eq!(storage::last_project(&marker), None);
+}
+
+mod chat {
+    use super::*;
+    use saw_core::storage::{ChatEntry, PastProposal, PastSettingsChange, Speaker};
+
+    fn says(from: Speaker, text: &str) -> ChatEntry {
+        ChatEntry { from, text: text.to_string(), proposal: None, settings: Vec::new() }
+    }
+
+    /// A conversation with every kind of entry and card.
+    fn conversation() -> Vec<ChatEntry> {
+        vec![
+            says(Speaker::User, "make it busier\nand a bit faster"),
+            ChatEntry {
+                proposal: Some(PastProposal::Accepted { variation: Some("Busy".to_string()), added: 12 }),
+                settings: vec![
+                    PastSettingsChange { changes: vec!["Tempo 120 → 126 bpm".to_string()], undone: false },
+                    PastSettingsChange { changes: vec!["Length 4 → 8 bars".to_string()], undone: true },
+                ],
+                ..says(Speaker::Claude, "Here are two takes; “quoted” text survives.")
+            },
+            ChatEntry { proposal: Some(PastProposal::Discarded), ..says(Speaker::Claude, "Another go.") },
+            ChatEntry {
+                proposal: Some(PastProposal::Accepted { variation: None, added: 1 }),
+                ..says(Speaker::Claude, "One note.")
+            },
+            says(Speaker::Notice, "The reply was cut off before it finished."),
+        ]
+    }
+
+    #[test]
+    fn a_conversation_is_saved_beside_the_project_and_comes_back_exactly() {
+        let folder = scratch("chat-round-trip").join("Song.saw");
+        storage::save(&folder, &busy_project()).unwrap();
+        storage::save_chat(&folder, &conversation()).unwrap();
+
+        assert_eq!(storage::open_chat(&folder).unwrap(), conversation());
+        // The project is its own file, untouched by the chat.
+        assert_eq!(storage::open(&folder).unwrap(), busy_project());
+    }
+
+    #[test]
+    fn the_chat_file_is_readable_text_that_names_its_format_and_version() {
+        let folder = scratch("chat-text").join("Song.saw");
+        storage::save_chat(&folder, &conversation()).unwrap();
+        let text = fs::read_to_string(folder.join("chat.json")).unwrap();
+        assert!(text.starts_with("{\n  \"format\": \"saw-chat\",\n  \"version\": 1,\n"), "{text}");
+        assert!(text.contains("\"from\": \"user\""), "{text}");
+        assert!(text.contains("\"outcome\": \"accepted\""), "{text}");
+        assert!(text.contains("\"outcome\": \"discarded\""), "{text}");
+        assert!(text.contains("Tempo 120 → 126 bpm"), "{text}");
+    }
+
+    #[test]
+    fn a_project_with_no_chat_file_has_an_empty_conversation() {
+        let folder = scratch("chat-none").join("Song.saw");
+        storage::save(&folder, &busy_project()).unwrap();
+        assert_eq!(storage::open_chat(&folder).unwrap(), Vec::new());
+    }
+
+    #[test]
+    fn saving_an_empty_conversation_empties_the_saved_one() {
+        let folder = scratch("chat-cleared").join("Song.saw");
+        storage::save_chat(&folder, &conversation()).unwrap();
+        storage::save_chat(&folder, &[]).unwrap();
+        assert_eq!(storage::open_chat(&folder).unwrap(), Vec::new());
+    }
+
+    #[test]
+    fn a_chat_file_that_cannot_be_understood_is_refused_saying_why() {
+        let folder = scratch("chat-bad").join("Song.saw");
+        fs::create_dir_all(&folder).unwrap();
+        let with_file = |contents: &str| {
+            fs::write(folder.join("chat.json"), contents).unwrap();
+            storage::open_chat(&folder).unwrap_err()
+        };
+
+        let cut_short = with_file("{\n  \"format\": \"saw-chat\",\n  \"vers");
+        assert!(cut_short.to_string().starts_with("it is damaged: the chat file stops making sense at line "), "{cut_short}");
+        assert_eq!(
+            with_file(r#"{"format": "saw-project", "version": 1}"#).to_string(),
+            "it is damaged: the chat file is not a SAW chat file"
+        );
+        assert_eq!(
+            with_file(r#"{"format": "saw-chat", "version": 3, "entries": "whatever"}"#),
+            StorageError::NewerVersion { found: 3, supported: 1 }
+        );
+        let odd = with_file(r#"{"format": "saw-chat", "version": 1, "entries": [{"from": "nobody", "text": "hi"}]}"#);
+        assert!(odd.to_string().starts_with("it is damaged: the chat file is not laid out as expected ("), "{odd}");
+    }
 }

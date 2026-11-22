@@ -41,7 +41,11 @@ pub enum StorageError {
     /// The project file is there but could not be read.
     NotRead(String),
     /// The file was written by a later version of the app.
-    NewerVersion { found: u64 },
+    NewerVersion {
+        found: u64,
+        /// The newest version of that kind of file this app reads.
+        supported: u64,
+    },
     /// It is a project file, but what it holds cannot be a project.
     Damaged(String),
     /// The save did not happen; whatever was there before is untouched.
@@ -53,9 +57,9 @@ impl std::fmt::Display for StorageError {
         match self {
             StorageError::NotAProject => write!(f, "it is not a SAW project"),
             StorageError::NotRead(why) => write!(f, "it could not be read: {why}"),
-            StorageError::NewerVersion { found } => write!(
+            StorageError::NewerVersion { found, supported } => write!(
                 f,
-                "it was made by a newer version of SAW (file format {found}; this version reads up to {VERSION})"
+                "it was made by a newer version of SAW (file format {found}; this version reads up to {supported})"
             ),
             StorageError::Damaged(what) => write!(f, "it is damaged: {what}"),
             StorageError::NotWritten(why) => write!(f, "it could not be written: {why}"),
@@ -197,31 +201,59 @@ impl Project {
     /// checked, since the file may have been edited or cut short: what comes
     /// back keeps every rule a project made in the app keeps.
     pub fn from_file_text(text: &str) -> Result<Project, StorageError> {
-        // Text that is JSON but not ours is something else's file; text that
-        // is not JSON at all is most likely ours, cut short or mistyped.
-        if text.trim().is_empty() {
-            return Err(damaged("the project file is empty"));
-        }
-        let value: Value = serde_json::from_str(text).map_err(|e| {
-            damaged(format!(
-                "the project file stops making sense at line {}, column {}",
-                e.line(),
-                e.column()
-            ))
-        })?;
-        if value.get("format").and_then(Value::as_str) != Some(FORMAT) {
-            return Err(StorageError::NotAProject);
-        }
-        // The version first: a newer file may differ in any other way.
-        match value.get("version").and_then(Value::as_u64) {
-            Some(found) if found > VERSION => return Err(StorageError::NewerVersion { found }),
-            Some(1..) => {}
-            _ => return Err(damaged("the file format version is not a whole number from 1")),
-        }
-        let file: ProjectFile = serde_json::from_value(value)
-            .map_err(|e| damaged(format!("the project file is not laid out as expected ({e})")))?;
+        let file: ProjectFile = parse_file(text, &PROJECT_KIND)?;
         file.into_project()
     }
+}
+
+/// One of the kinds of file in a project folder: what it is called in
+/// messages, what its `format` says, and the newest version this app reads.
+struct FileKind {
+    called: &'static str,
+    format: &'static str,
+    version: u64,
+    /// What JSON that does not name this format is refused as.
+    not_one: fn() -> StorageError,
+}
+
+const PROJECT_KIND: FileKind = FileKind {
+    called: "project file",
+    format: FORMAT,
+    version: VERSION,
+    not_one: || StorageError::NotAProject,
+};
+
+/// Read `text` as a file of `kind`: JSON that names that format and a
+/// version this app reads, laid out as `T`.
+fn parse_file<T: serde::de::DeserializeOwned>(text: &str, kind: &FileKind) -> Result<T, StorageError> {
+    let called = kind.called;
+    // Text that is JSON but not ours is something else's file; text that
+    // is not JSON at all is most likely ours, cut short or mistyped.
+    if text.trim().is_empty() {
+        return Err(damaged(format!("the {called} is empty")));
+    }
+    let value: Value = serde_json::from_str(text).map_err(|e| {
+        damaged(format!(
+            "the {called} stops making sense at line {}, column {}",
+            e.line(),
+            e.column()
+        ))
+    })?;
+    if value.get("format").and_then(Value::as_str) != Some(kind.format) {
+        return Err((kind.not_one)());
+    }
+    // The version first: a newer file may differ in any other way.
+    match value.get("version").and_then(Value::as_u64) {
+        Some(found) if found > kind.version => {
+            return Err(StorageError::NewerVersion {
+                found,
+                supported: kind.version,
+            });
+        }
+        Some(1..) => {}
+        _ => return Err(damaged("the file format version is not a whole number from 1")),
+    }
+    serde_json::from_value(value).map_err(|e| damaged(format!("the {called} is not laid out as expected ({e})")))
 }
 
 impl ProjectFile {
@@ -438,4 +470,92 @@ pub fn last_project(marker: &Path) -> Option<PathBuf> {
 /// Forget the project noted in `marker`.
 pub fn forget_last(marker: &Path) {
     let _ = fs::remove_file(marker);
+}
+
+/// The file inside a project folder that holds the conversation with Claude.
+pub const CHAT_FILE: &str = "chat.json";
+
+const CHAT_KIND: FileKind = FileKind {
+    called: "chat file",
+    format: "saw-chat",
+    version: 1,
+    not_one: || damaged("the chat file is not a SAW chat file"),
+};
+
+/// Who an entry in the conversation is from. A notice is the app speaking.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Speaker {
+    User,
+    Claude,
+    Notice,
+}
+
+/// One entry of a saved conversation: what was said, and the cards it
+/// carried as they stood when it was saved. Only what the user saw is kept;
+/// what the model saw (tool calls, context) is not.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatEntry {
+    pub from: Speaker,
+    pub text: String,
+    /// The proposal this entry produced, if it wrote notes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposal: Option<PastProposal>,
+    /// The changes to the project's settings this entry made, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings: Vec<PastSettingsChange>,
+}
+
+/// How a proposal ended. One still open when the chat was saved counts as
+/// discarded: an open proposal is not saved with the project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "outcome", rename_all = "lowercase")]
+pub enum PastProposal {
+    /// Applied: which variation, if it offered several, and how many notes it added.
+    Accepted { variation: Option<String>, added: u32 },
+    Discarded,
+}
+
+/// A change Claude made to the project's settings: what changed, in words,
+/// and whether it had been undone when the chat was saved.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PastSettingsChange {
+    pub changes: Vec<String>,
+    pub undone: bool,
+}
+
+#[derive(Serialize)]
+struct ChatFileOut<'a> {
+    format: &'static str,
+    version: u64,
+    entries: &'a [ChatEntry],
+}
+
+#[derive(Deserialize)]
+struct ChatFileIn {
+    entries: Vec<ChatEntry>,
+}
+
+/// Save the conversation in the project folder `folder`, in place of any saved there before.
+pub fn save_chat(folder: &Path, entries: &[ChatEntry]) -> Result<(), StorageError> {
+    let file = ChatFileOut {
+        format: CHAT_KIND.format,
+        version: CHAT_KIND.version,
+        entries,
+    };
+    let mut text = serde_json::to_string_pretty(&file).expect("a chat file is plain data");
+    text.push('\n');
+    write_whole(folder, CHAT_FILE, &text)
+}
+
+/// The conversation saved in the project folder `folder`: empty if none was.
+pub fn open_chat(folder: &Path) -> Result<Vec<ChatEntry>, StorageError> {
+    let bytes = match fs::read(folder.join(CHAT_FILE)) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(StorageError::NotRead(e.to_string())),
+    };
+    let text = String::from_utf8(bytes).map_err(|_| damaged("the chat file is not text"))?;
+    let file: ChatFileIn = parse_file(&text, &CHAT_KIND)?;
+    Ok(file.entries)
 }

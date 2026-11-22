@@ -21,6 +21,14 @@ You cannot save, open or create projects, and you cannot change the time signatu
 
 Your replies appear as plain text in a narrow side panel, so keep them short and do not use markdown formatting.`;
 
+/**
+ * Added to the context of each question in a session that began with a
+ * saved conversation on screen: Claude was not given it, and should know
+ * the user may refer to it.
+ */
+export const EARLIER_CONVERSATION_NOTE =
+  "The user can see an earlier conversation with you about this project, from a previous session. You were not given it. If they refer to something from it that you cannot work out from the notes, say that you no longer have that conversation and ask what they mean.";
+
 /** A question as Claude receives it: the app's context, then the user's words. */
 export function withContext(context: string, question: string): string {
   return `<project_context>\n${context.trim()}\n</project_context>\n\n${question}`;

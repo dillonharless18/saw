@@ -4,15 +4,19 @@
 // on the roll, and nothing changes until the user accepts. Its changes to
 // the project's settings (set_project) take effect at once: a card here says
 // what changed and offers to undo it.
+//
+// The conversation is saved with the project (what was said and how each
+// card ended, not what the model saw) and shown again when the project is
+// reopened, above a divider. Claude does not get it back: it starts fresh.
 
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref, type RefObject } from "react";
 
-import type { Bridge, Hearing, NoteRef, ProjectView, ProposalView } from "../bridge";
+import type { Bridge, Hearing, NoteRef, ProjectView, ProposalView, SavedChatEntry } from "../bridge";
 import { messageOf } from "../errors";
 import { ask, type ChatEvent } from "../model/chat";
 import { ModelError, type ModelMessage, type ModelProvider, type ToolCall } from "../model/provider";
 import { readRegionTool, setProjectTool, writeNotesTool } from "../model/tools";
-import { SYSTEM_PROMPT, withContext } from "./systemPrompt";
+import { EARLIER_CONVERSATION_NOTE, SYSTEM_PROMPT, withContext } from "./systemPrompt";
 
 interface Entry {
   id: number;
@@ -53,7 +57,18 @@ interface Pending {
 /** The API key: not read yet, being entered (`saved` is the key to fall back to on cancel), or in use. */
 type ApiKey = { status: "loading" } | { status: "entering"; saved: string | null } | { status: "ready"; value: string };
 
+/** What the app can ask of the chat panel. */
+export interface ChatHandle {
+  /**
+   * Write the conversation into the project's folder now, whether or not it
+   * has changed: the project was just saved, perhaps somewhere new. Never
+   * rejects; a failure is shown in the panel.
+   */
+  save(): Promise<void>;
+}
+
 export interface ChatPanelProps {
+  ref?: Ref<ChatHandle>;
   bridge: Bridge;
   selection: readonly NoteRef[];
   createProvider(apiKey: string): ModelProvider;
@@ -94,7 +109,9 @@ interface ProposalCardProps {
   /** The proposal itself while it is the open one; null once it is decided or overtaken. */
   open: ProposalView | null;
   /** How it was accepted, if it was. */
-  accepted: AcceptedProposal | undefined;
+  accepted: Omit<AcceptedProposal, "id"> | undefined;
+  /** From an earlier session: it says how it ended and offers nothing. */
+  past?: boolean;
   onAccept(): void;
   onReject(): void;
   onHear(side: Hearing): void;
@@ -112,7 +129,7 @@ function tabText(index: number, label: string): string {
   return label === key ? key : `${key} ${label}`;
 }
 
-function ProposalCard({ open, accepted, onAccept, onReject, onHear, onSelect }: ProposalCardProps) {
+function ProposalCard({ open, accepted, past = false, onAccept, onReject, onHear, onSelect }: ProposalCardProps) {
   const state = open ? "open" : accepted ? "accepted" : "discarded";
   return (
     <div role="group" aria-label="Proposed change" className={`proposal-card is-${state}`}>
@@ -175,7 +192,7 @@ function ProposalCard({ open, accepted, onAccept, onReject, onHear, onSelect }: 
       {accepted && (
         <p className="muted small">
           Accepted{accepted.variation !== null && ` variation “${accepted.variation}”`}: {plural(accepted.added)}{" "}
-          written · ⌘Z undoes it
+          written{!past && " · ⌘Z undoes it"}
         </p>
       )}
       {state === "discarded" && <p className="muted small">Discarded</p>}
@@ -184,7 +201,7 @@ function ProposalCard({ open, accepted, onAccept, onReject, onHear, onSelect }: 
 }
 
 interface SettingsCardProps {
-  change: SettingsChange;
+  change: Pick<SettingsChange, "changes">;
   /**
    * Where its step stands: "latest" is in effect with nothing done since (it
    * can be undone from here); "buried" is in effect under later steps;
@@ -220,7 +237,35 @@ function SettingsCard({ change, standing, onUndo }: SettingsCardProps) {
   );
 }
 
+const nothing = () => {};
+
+/** An entry from an earlier session: what was said, and its cards as they ended. */
+function EarlierEntry({ entry }: { entry: SavedChatEntry }) {
+  const { proposal } = entry;
+  return (
+    <div data-entry className={`chat-entry from-${entry.from} is-earlier`}>
+      {entry.text}
+      {proposal && (
+        <ProposalCard
+          past
+          open={null}
+          accepted={proposal.outcome === "accepted" ? proposal : undefined}
+          onAccept={nothing}
+          onReject={nothing}
+          onHear={nothing}
+          onSelect={nothing}
+        />
+      )}
+      {entry.settings?.map((change, index) => (
+        // In effect, as far as anyone knows, or undone for good: either way there is no step left to undo.
+        <SettingsCard key={index} change={change} standing={change.undone ? "gone" : "buried"} onUndo={nothing} />
+      ))}
+    </div>
+  );
+}
+
 export function ChatPanel({
+  ref,
   bridge,
   selection,
   createProvider,
@@ -241,6 +286,11 @@ export function ChatPanel({
   const [keyDraft, setKeyDraft] = useState("");
   const [keyError, setKeyError] = useState<string | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
+  // The conversation saved with the project in earlier sessions, or null until it has been read.
+  const [earlier, setEarlier] = useState<SavedChatEntry[] | null>(null);
+  // Why the conversation could not be read or saved, if it could not.
+  const [storageError, setStorageError] = useState<string | null>(null);
+  const [confirmingClear, setConfirmingClear] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [draft, setDraft] = useState("");
   // The conversation as the model sees it (context, tool calls and all).
@@ -262,6 +312,105 @@ export function ChatPanel({
       current = false;
     };
   }, [bridge]);
+
+  useEffect(() => {
+    let current = true;
+    bridge
+      .loadChat()
+      .then((saved) => {
+        if (!current) return;
+        // What is on disk is what was just read: nothing to write until it changes.
+        onDisk.current = JSON.stringify(saved);
+        setEarlier(saved);
+      })
+      .catch((error) => {
+        if (!current) return;
+        setStorageError(`${messageOf(error)}. It will be replaced when this conversation is next saved.`);
+        // Not written over just for being unreadable: only once there is something new to save.
+        unreadable.current = true;
+        onDisk.current = JSON.stringify([]);
+        setEarlier([]);
+      });
+    return () => {
+      current = false;
+    };
+  }, [bridge]);
+
+  // The whole conversation as it is saved: the earlier sessions, then this
+  // one, each card as it stands now.
+  const conversation = useMemo(
+    (): SavedChatEntry[] => [
+      ...(earlier ?? []),
+      ...entries.map((entry): SavedChatEntry => {
+        const saved: SavedChatEntry = { from: entry.from, text: entry.text };
+        if (entry.proposal) {
+          const accepting = accepted.find((a) => a.id === entry.proposal?.id);
+          // One still open is not saved with the project, so it will be gone: discarded.
+          saved.proposal = accepting
+            ? { outcome: "accepted", variation: accepting.variation, added: accepting.added }
+            : { outcome: "discarded" };
+        }
+        if (entry.settings) {
+          saved.settings = entry.settings.map(({ step, changes }) => ({ changes, undone: !doneSteps.includes(step) }));
+        }
+        return saved;
+      }),
+    ],
+    [earlier, entries, accepted, doneSteps],
+  );
+  const conversationText = useMemo(() => JSON.stringify(conversation), [conversation]);
+  // The conversation as it was last read from or written to the project's folder; null if it never was.
+  const onDisk = useRef<string | null>(null);
+  // Whether the saved conversation could not be read: it is then left alone until there is something to put in its place.
+  const unreadable = useRef(false);
+  // Whether the app asked for a write before the saved conversation had been read.
+  const writeOnceLoaded = useRef(false);
+  const loaded = earlier !== null;
+
+  /** Write the conversation into the project's folder, if it has one. */
+  async function write() {
+    // Never over a saved conversation that has not been read yet, or that could not be and has nothing to replace it.
+    if (!loaded) {
+      writeOnceLoaded.current = true;
+      return;
+    }
+    if (unreadable.current && conversation.length === 0) return;
+    try {
+      // False: the project has no folder yet, and the conversation waits here for its first save.
+      if (await bridge.saveChat(conversation)) {
+        onDisk.current = conversationText;
+        unreadable.current = false;
+      }
+      setStorageError(null);
+    } catch (error) {
+      // Not tried again until the conversation changes, so one failure is said once.
+      onDisk.current = conversationText;
+      setStorageError(messageOf(error));
+    }
+  }
+  const latestWrite = useRef(write);
+  latestWrite.current = write;
+  useImperativeHandle(ref, () => ({ save: () => latestWrite.current() }), []);
+
+  // Keep the saved conversation up to date, once the earlier one has been read.
+  useEffect(() => {
+    if (!loaded) return;
+    if (conversationText !== onDisk.current || writeOnceLoaded.current) {
+      writeOnceLoaded.current = false;
+      latestWrite.current();
+    }
+  }, [loaded, conversationText]);
+
+  /** Wipe the conversation: here, for Claude, and (through the effect above) in the project's folder. */
+  function clear() {
+    setEarlier([]);
+    setEntries([]);
+    history.current = [];
+    written.current = null;
+    applied.current = [];
+    setStorageError(null);
+    setConfirmingClear(false);
+  }
 
   const apiKey = key.status === "ready" ? key.value : null;
   const provider = useMemo(() => (apiKey ? createProvider(apiKey) : null), [apiKey, createProvider]);
@@ -305,7 +454,7 @@ export function ChatPanel({
   useEffect(() => {
     const list = listRef.current;
     if (list) list.scrollTop = list.scrollHeight;
-  }, [entries, pending]);
+  }, [entries, pending, earlier]);
 
   /** Add a message. The first one added after Claude wrote notes carries the proposal card. */
   function add(from: Entry["from"], text: string) {
@@ -336,12 +485,15 @@ export function ChatPanel({
     const question = draft.trim();
     if (!question || pending || !provider) return;
     setDraft("");
+    // A question asked with "Clear chat?" still up answers it: no.
+    setConfirmingClear(false);
     written.current = null;
     applied.current = [];
     add("user", question);
     setPending({ text: "", activity: null });
     try {
-      const context = await bridge.chatContext([...selection]);
+      const facts = await bridge.chatContext([...selection]);
+      const context = earlier && earlier.length > 0 ? `${facts}\n${EARLIER_CONVERSATION_NOTE}` : facts;
       const setup = { provider, tools, system: SYSTEM_PROMPT };
       const result = await ask(setup, history.current, withContext(context, question), onEvent);
       history.current = result.history;
@@ -399,6 +551,15 @@ export function ChatPanel({
     <aside className="chat" aria-label="Chat">
       <header className="chat-header">
         <strong>Claude</strong>
+        <button
+          type="button"
+          className="quiet"
+          title="Remove the whole conversation. The music is not touched."
+          disabled={pending !== null || confirmingClear || conversation.length === 0}
+          onClick={() => setConfirmingClear(true)}
+        >
+          Clear chat
+        </button>
         {key.status === "ready" && (
           <button
             type="button"
@@ -411,8 +572,36 @@ export function ChatPanel({
         )}
       </header>
 
+      {confirmingClear && (
+        <div role="alertdialog" aria-label="Clear chat" className="chat-confirm">
+          <p>
+            Clear the whole conversation? It is removed from the saved project too and cannot be brought back. The
+            music and the undo history are not touched.
+          </p>
+          <div className="proposal-actions">
+            <button type="button" className="primary" autoFocus disabled={pending !== null} onClick={clear}>
+              Clear
+            </button>
+            <button type="button" onClick={() => setConfirmingClear(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="chat-messages" ref={listRef}>
-        {entries.length === 0 && !pending && key.status === "ready" && (
+        {storageError && (
+          <p role="alert" className="chat-entry from-notice">
+            {storageError}
+          </p>
+        )}
+        {earlier?.map((entry, index) => <EarlierEntry key={index} entry={entry} />)}
+        {earlier !== null && earlier.length > 0 && (
+          <div role="separator" aria-label="Earlier session" className="chat-divider">
+            Earlier session · Claude starts fresh from here
+          </div>
+        )}
+        {conversation.length === 0 && !pending && key.status === "ready" && (
           <p className="muted">
             Select some notes and ask about them, or ask for a change. Claude's changes to the notes arrive as a
             proposal you accept or reject.
@@ -434,6 +623,20 @@ export function ChatPanel({
             {entry.settings?.map(settingsCard)}
           </div>
         ))}
+        {/* An open proposal whose card went with a cleared conversation still needs somewhere to be answered. */}
+        {proposal && !pending && !entries.some((entry) => entry.proposal?.id === proposal.id) && (
+          <div data-entry className="chat-entry from-notice">
+            This proposal is still open.
+            <ProposalCard
+              open={proposal}
+              accepted={undefined}
+              onAccept={onAccept}
+              onReject={onReject}
+              onHear={onHear}
+              onSelect={onSelectVariation}
+            />
+          </div>
+        )}
         {pending && (
           <div data-entry className="chat-entry from-claude" aria-live="polite">
             {pending.text || <span className="muted">{pending.activity ?? "Thinking…"}</span>}

@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
-use saw_core::storage::{self, StorageError};
+use saw_core::storage::{self, ChatEntry, StorageError};
 use saw_core::{
     ClipId, Command, CommandError, Hearing, NoteId, NoteRef, NotesWrite, Project, ProjectSettings, Proposal, Session,
     TimeSignature, TrackId,
@@ -531,6 +531,33 @@ fn open_saved_project(
     Ok(Some(NamedProject { project, name }))
 }
 
+/// The conversation saved with the open project, oldest first: empty if the
+/// project has never been saved or has no saved conversation. A chat file
+/// that cannot be read is an error; the project itself is unaffected.
+///
+/// Like `save_chat`, this is not an async command: it runs on the main
+/// thread in the order asked, so it reads or writes the folder of the
+/// project that was open when the UI asked, never one opened since.
+#[tauri::command]
+fn load_chat(state: tauri::State<'_, AppState>) -> Result<Vec<ChatEntry>, String> {
+    let Some(folder) = lock(&state.folder, "folder")?.clone() else {
+        return Ok(Vec::new());
+    };
+    storage::open_chat(&folder).map_err(|e| format!("The saved conversation could not be shown: {e}"))
+}
+
+/// Save the conversation with the open project, in place of the one saved
+/// before. Returns false, having written nothing, if the project has no
+/// folder yet: the UI keeps the conversation and saves it with the project.
+#[tauri::command]
+fn save_chat(state: tauri::State<'_, AppState>, entries: Vec<ChatEntry>) -> Result<bool, String> {
+    let Some(folder) = lock(&state.folder, "folder")?.clone() else {
+        return Ok(false);
+    };
+    storage::save_chat(&folder, &entries).map_err(|e| format!("The conversation could not be saved: {e}"))?;
+    Ok(true)
+}
+
 /// Open the project that was open last, if one is noted. If it cannot be
 /// opened the app stays on its new project, forgets the note, and keeps the
 /// reason for the UI to show.
@@ -996,6 +1023,8 @@ pub fn run() {
             project_name,
             save_project,
             open_saved_project,
+            load_chat,
+            save_chat,
             launch_notice,
             set_window_title,
             quit,

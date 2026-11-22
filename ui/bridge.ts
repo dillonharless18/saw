@@ -59,6 +59,31 @@ export interface NamedProject {
   name: string;
 }
 
+/**
+ * One entry of a conversation as it is saved with the project (mirrors the
+ * Rust `ChatEntry`): what was said and the cards it carried, as they stood.
+ */
+export interface SavedChatEntry {
+  /** A notice is the app speaking. */
+  from: "user" | "claude" | "notice";
+  text: string;
+  /** How the proposal this entry produced ended, if it produced one. */
+  proposal?: PastProposal;
+  /** The changes to the project's settings this entry made. */
+  settings?: PastSettingsChange[];
+}
+
+/** A proposal still open when the chat was saved counts as discarded: it is not saved with the project. */
+export type PastProposal =
+  | { outcome: "accepted"; variation: string | null; added: number }
+  | { outcome: "discarded" };
+
+export interface PastSettingsChange {
+  /** Each setting that changed, as "before → after". */
+  changes: string[];
+  undone: boolean;
+}
+
 export interface TimeSignature {
   numerator: number;
   denominator: number;
@@ -189,6 +214,17 @@ export interface Bridge {
    * the open project is untouched.
    */
   openProject(): Promise<NamedProject | null>;
+  /**
+   * The conversation saved with the open project, oldest first; empty if
+   * there is none. Rejects with a message for the user if it cannot be read.
+   */
+  loadChat(): Promise<SavedChatEntry[]>;
+  /**
+   * Save the conversation with the open project, replacing the one saved
+   * before. Resolves to false, having saved nothing, if the project has no
+   * folder yet.
+   */
+  saveChat(entries: SavedChatEntry[]): Promise<boolean>;
   /** Why the project that was open last was not reopened at launch, if it was not. Given once. */
   launchNotice(): Promise<string | null>;
   /** Show `title` in the window's title bar. */
@@ -258,6 +294,8 @@ export const tauriBridge: Bridge = {
   projectName: () => invoke<string | null>("project_name"),
   saveProject: (saveAs) => invoke<NamedProject | null>("save_project", { saveAs }),
   openProject: () => invoke<NamedProject | null>("open_saved_project"),
+  loadChat: () => invoke<SavedChatEntry[]>("load_chat"),
+  saveChat: (entries) => invoke<boolean>("save_chat", { entries }),
   launchNotice: () => invoke<string | null>("launch_notice"),
   setWindowTitle: (title) => invoke<void>("set_window_title", { title }),
   quit: () => invoke<void>("quit"),

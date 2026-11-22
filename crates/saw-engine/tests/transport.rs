@@ -642,3 +642,113 @@ fn a_loop_set_behind_the_playhead_is_joined_at_its_start_without_a_click() {
     let later = channel(&render(&mut processor, HALF_SECOND), 0);
     assert!(peak(&later[HALF_SECOND - 4_800..]) > 0.0, "the note held through bar 1 should sound again");
 }
+
+// Real project, ticket 05: the tempo can change while the engine plays. It
+// arrives as a load of the same music at the new tempo, and playback must
+// stay at the same bar and beat.
+
+/// `project` played at `bpm`.
+fn at_tempo(mut project: Project, bpm: f64) -> Project {
+    project.apply(saw_core::Command::SetTempo { bpm }).unwrap();
+    project
+}
+
+#[test]
+fn a_tempo_change_keeps_the_playhead_at_the_same_bar_and_beat() {
+    let (mut handle, mut processor) = engine_with(&sustained_a4());
+    handle.play();
+    render_blocks(&mut processor, 100_000, 512); // just past bar 2 at 120 bpm
+
+    // Half the tempo: the same musical place is twice as many frames in.
+    load_edit(&mut handle, &at_tempo(sustained_a4(), 60.0));
+    render(&mut processor, 512);
+
+    assert_eq!(handle.playhead_frame(), 200_000 + 512);
+}
+
+#[test]
+fn a_note_sounding_through_a_tempo_change_plays_on_without_a_click_or_a_restart() {
+    // A long note that starts off the bar line, so its start is a different frame at each tempo.
+    let held_from_the_second_eighth = || project_with(vec![Note::new(A4, 480, 7_000, 100)]);
+    let (mut handle, mut processor) = engine_with(&held_from_the_second_eighth());
+    handle.play();
+    render(&mut processor, HALF_SECOND);
+    let steady = channel(&render(&mut processor, 4_827), 0);
+
+    load_edit(&mut handle, &at_tempo(held_from_the_second_eighth(), 90.0));
+    let after = channel(&render(&mut processor, 9_600), 0);
+
+    let step = step_across(&steady, &after);
+    let reference = max_step(&steady);
+    assert!(step <= reference * 1.05, "click: step {step} exceeds the steady note's {reference}");
+    // Neither a dip (the note released) nor a swell (it started again on top of itself).
+    let level = peak(&steady);
+    for window in after.chunks(2_400) {
+        let ratio = peak(window) / level;
+        assert!((0.97..=1.03).contains(&ratio), "the held note's level changed by a factor of {ratio}");
+    }
+}
+
+#[test]
+fn after_a_tempo_change_notes_come_at_the_new_tempo() {
+    let (mut handle, mut processor) = engine_with(&three_notes());
+    handle.play();
+    let mut heard = render_blocks(&mut processor, 10_000, 512);
+
+    // Twice as fast: frame 10_000 becomes 5_000; the notes sit at 0, 24_000
+    // and 48_000 and the two bars are 96_000 frames long.
+    load_edit(&mut handle, &at_tempo(three_notes(), 240.0));
+    heard.extend(render_blocks(&mut processor, 120_000, 512));
+
+    let found = onsets(&heard, 1_000);
+    let expected = [0, 10_000 + 19_000, 10_000 + 43_000, 10_000 + 91_000, 10_000 + 115_000];
+    assert_eq!(found.len(), expected.len(), "onsets found: {found:?}");
+    for (got, want) in found.iter().zip(expected) {
+        assert!(got.abs_diff(want) <= 1, "onset at {got}, expected {want}");
+    }
+}
+
+#[test]
+fn where_the_playhead_was_put_follows_a_tempo_change() {
+    let (mut handle, mut processor) = engine_with(&three_notes());
+    handle.seek(48_000); // beat 3 of bar 1 at 120 bpm
+    render(&mut processor, 512);
+
+    load_edit(&mut handle, &at_tempo(three_notes(), 60.0));
+    render(&mut processor, 512);
+    assert_eq!(handle.playhead_frame(), 96_000, "parked at beat 3 still");
+
+    handle.play();
+    render_blocks(&mut processor, 10_000, 512);
+    handle.stop();
+    render(&mut processor, SETTLE_FRAMES);
+    assert_eq!(handle.playhead_frame(), 96_000, "and stopping returns there");
+}
+
+#[test]
+fn an_edit_at_the_same_tempo_leaves_the_playhead_where_it_is() {
+    let (mut handle, mut processor) = engine_with(&three_notes());
+    handle.play();
+    render_blocks(&mut processor, 33_333, 512);
+    load_edit(&mut handle, &sustained_a4());
+    render(&mut processor, 512);
+    assert_eq!(handle.playhead_frame(), 33_333 + 512);
+}
+
+#[test]
+fn the_playhead_is_reported_in_ticks_that_do_not_jump_at_a_tempo_change() {
+    // The UI is told the playhead in ticks. The engine must say them itself:
+    // only it knows which tempo its frames are counted in at any moment.
+    let (mut handle, mut processor) = engine_with(&sustained_a4());
+    handle.play();
+    render_blocks(&mut processor, 100_000, 512); // 25 frames a tick at 120 bpm
+    assert_eq!(handle.playhead_tick(), 4_000);
+
+    // Loaded but not yet taken up by the audio thread: still the same place.
+    load_edit(&mut handle, &at_tempo(sustained_a4(), 60.0));
+    assert_eq!(handle.playhead_tick(), 4_000);
+
+    // Taken up: one block further on, at 50 frames a tick.
+    render(&mut processor, 500);
+    assert_eq!(handle.playhead_tick(), 4_010);
+}

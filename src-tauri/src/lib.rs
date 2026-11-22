@@ -242,6 +242,9 @@ enum CommandDto {
         start_tick: u64,
         end_tick: u64,
     },
+    SetTempo {
+        bpm: f64,
+    },
 }
 
 fn refs(notes: Vec<NoteRefDto>) -> Vec<NoteRef> {
@@ -280,6 +283,7 @@ impl From<CommandDto> for Command {
             CommandDto::DeleteNotes { notes } => Command::DeleteNotes { notes: refs(notes) },
             CommandDto::SetLength { bars } => Command::SetLength { bars },
             CommandDto::SetLoop { start_tick, end_tick } => Command::SetLoop { start_tick, end_tick },
+            CommandDto::SetTempo { bpm } => Command::SetTempo { bpm },
         }
     }
 }
@@ -346,7 +350,7 @@ fn change(
 }
 
 /// Apply one hand edit as one undo step. An open proposal is rejected first,
-/// unless the edit only moves the loop.
+/// unless the edit only changes the loop or the tempo.
 #[tauri::command]
 fn apply_command(state: tauri::State<'_, AppState>, command: CommandDto) -> Result<EditResult, String> {
     change(&state, |session| session.edit(vec![command.into()]))
@@ -547,20 +551,13 @@ fn set_api_key(key: String) -> Result<(), String> {
 }
 
 /// Push the playhead (in ticks) to the UI whenever it moves.
-fn spawn_playhead_emitter(
-    app: AppHandle,
-    engine: Arc<Mutex<EngineHandle>>,
-    session: Arc<Mutex<Session>>,
-    sample_rate: u32,
-) {
+fn spawn_playhead_emitter(app: AppHandle, engine: Arc<Mutex<EngineHandle>>) {
     thread::spawn(move || {
         let mut last = None;
         loop {
             thread::sleep(PLAYHEAD_INTERVAL);
-            let Ok(frame) = engine.lock().map(|e| e.playhead_frame()) else {
-                return;
-            };
-            let Ok(tick) = session.lock().map(|s| s.project().tick_at_frame(frame, sample_rate)) else {
+            // The engine's own count of ticks: its frames may still be in an older tempo than the session's.
+            let Ok(tick) = engine.lock().map(|e| e.playhead_tick()) else {
                 return;
             };
             if last != Some(tick) {
@@ -587,12 +584,12 @@ pub fn run() {
         session: Arc::new(Mutex::new(Session::new(project))),
         sample_rate: info.sample_rate,
     };
-    let (engine, session) = (Arc::clone(&state.engine), Arc::clone(&state.session));
+    let engine = Arc::clone(&state.engine);
 
     tauri::Builder::default()
         .manage(state)
         .setup(move |app| {
-            spawn_playhead_emitter(app.handle().clone(), engine, session, info.sample_rate);
+            spawn_playhead_emitter(app.handle().clone(), engine);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

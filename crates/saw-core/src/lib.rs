@@ -9,6 +9,9 @@ pub const DEFAULT_BARS: u64 = 4;
 
 /// The longest a project can be, in bars.
 pub const MAX_BARS: u32 = 999;
+/// The slowest and fastest a project can play, in beats a minute.
+pub const MIN_TEMPO: f64 = 20.0;
+pub const MAX_TEMPO: f64 = 300.0;
 
 /// A time signature, e.g. 4/4 or 6/8. A beat is one `denominator` note.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -305,6 +308,12 @@ impl Project {
     }
 
     /// Sample frame at which `tick` falls, at `sample_rate` frames per second.
+    /// How many sample frames one tick lasts. With a single tempo this is
+    /// the same everywhere; a tempo map will make it depend on where.
+    pub fn frames_per_tick(&self, sample_rate: u32) -> f64 {
+        sample_rate as f64 * 60.0 / (self.tempo_bpm * PPQ as f64)
+    }
+
     pub fn frame_at_tick(&self, tick: u64, sample_rate: u32) -> u64 {
         let seconds = tick as f64 / PPQ as f64 * 60.0 / self.tempo_bpm;
         (seconds * sample_rate as f64).round() as u64

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { BarsField } from "./BarsField";
+import { TempoField } from "./TempoField";
 import { ChatPanel, type AcceptedProposal } from "./chat/ChatPanel";
 import { createClaudeProvider } from "./model/claudeProvider";
 import type { ModelProvider } from "./model/provider";
@@ -303,9 +304,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           />
         )}
         {project && (
-          <p className="muted" style={{ margin: 0 }}>
-            {project.tempoBpm} bpm
-          </p>
+          <TempoField bpm={project.tempoBpm} revision={answers} onChange={(bpm) => edit({ type: "setTempo", bpm })} />
         )}
       </header>
       <div style={{ display: "flex", flex: 1, minHeight: 0 }}>

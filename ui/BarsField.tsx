@@ -24,7 +24,7 @@ export function BarsField({ bars, revision, onChange }: BarsFieldProps) {
       max={MAX_BARS}
       pattern={WHOLE_NUMBER}
       range={`1 to ${MAX_BARS} bars`}
-      size={3}
+      size={4}
       onChange={onChange}
     />
   );

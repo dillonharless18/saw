@@ -101,7 +101,9 @@ export type EditCommand =
   | { type: "deleteNotes"; notes: NoteRef[] }
   | { type: "setLength"; bars: number }
   /** Loop the ticks from `startTick` up to `endTick`; refused if empty or outside the project. */
-  | { type: "setLoop"; startTick: number; endTick: number };
+  | { type: "setLoop"; startTick: number; endTick: number }
+  /** Play at `bpm` beats a minute (20 to 300); notes keep their bars and beats. */
+  | { type: "setTempo"; bpm: number };
 
 /** The project after an edit, and the notes the edit created or changed. */
 export interface EditResult {

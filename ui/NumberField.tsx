@@ -19,10 +19,12 @@ export interface NumberFieldProps {
   range: string;
   /** Width of the box, in characters. */
   size: number;
+  /** The unit, shown after the box. */
+  unit?: string;
   onChange(value: number): void;
 }
 
-export function NumberField({ label, value, revision, min, max, pattern, range, size, onChange }: NumberFieldProps) {
+export function NumberField({ label, value, revision, min, max, pattern, range, size, unit, onChange }: NumberFieldProps) {
   const [draft, setDraft] = useState(String(value));
   // Whether the last thing typed was refused, so the allowed range is shown.
   const [refused, setRefused] = useState(false);
@@ -49,7 +51,7 @@ export function NumberField({ label, value, revision, min, max, pattern, range, 
         className="number-field"
         type="text"
         inputMode="numeric"
-        size={size}
+        style={{ width: `${size}ch` }}
         value={draft}
         onChange={(event) => {
           setDraft(event.target.value);
@@ -71,6 +73,7 @@ export function NumberField({ label, value, revision, min, max, pattern, range, 
           }
         }}
       />
+      {unit && ` ${unit}`}
       {refused && (
         <span role="alert" className="small">
           {" "}

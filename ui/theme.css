@@ -289,7 +289,6 @@ button:disabled {
 /* Small number fields in the header (bars, later tempo). */
 .number-field {
   font: inherit;
-  width: 4ch;
   box-sizing: content-box;
   text-align: right;
   color: var(--text);

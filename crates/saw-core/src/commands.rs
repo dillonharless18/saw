@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use crate::{ClipContent, ClipId, ClipPlacement, MAX_BARS, Note, NoteRef, Project, TrackId};
+use crate::{ClipContent, ClipId, ClipPlacement, MAX_BARS, MAX_TEMPO, MIN_TEMPO, Note, NoteRef, Project, TrackId};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
@@ -35,6 +35,11 @@ pub enum Command {
     SetLength {
         bars: u32,
     },
+    /// Play at `bpm` beats a minute (`MIN_TEMPO` to `MAX_TEMPO`). Notes
+    /// keep their places in bars and beats.
+    SetTempo {
+        bpm: f64,
+    },
     /// Loop [start_tick, end_tick). The range must not be empty and must lie
     /// inside the project.
     SetLoop {
@@ -56,10 +61,10 @@ pub enum Command {
 }
 
 impl Command {
-    /// Whether this command changes only where playback loops: not the
-    /// notes, nor the room there is to put them in.
-    pub(crate) fn only_moves_the_loop(&self) -> bool {
-        matches!(self, Command::SetLoop { .. })
+    /// Whether this command changes only how the music is played back (the
+    /// loop, the tempo): not the notes, nor the room there is to put them in.
+    pub(crate) fn leaves_the_notes_alone(&self) -> bool {
+        matches!(self, Command::SetLoop { .. } | Command::SetTempo { .. })
     }
 }
 
@@ -78,6 +83,8 @@ pub enum CommandError {
     TooShort(Option<NoteRef>),
     /// A project can't be that many bars long.
     BadLength { bars: u32 },
+    /// The tempo is outside `MIN_TEMPO` to `MAX_TEMPO`, or not a number.
+    BadTempo,
     /// The loop would be empty, backwards or reach outside the project,
     /// which is `length_ticks` long.
     BadLoop {
@@ -110,6 +117,7 @@ impl fmt::Display for CommandError {
             CommandError::BadLength { bars } => {
                 write!(f, "a project must be 1 to {MAX_BARS} bars long (got {bars})")
             }
+            CommandError::BadTempo => write!(f, "the tempo must be {MIN_TEMPO} to {MAX_TEMPO} bpm"),
             CommandError::BadLoop {
                 start_tick,
                 end_tick,
@@ -226,6 +234,14 @@ impl Project {
                 let loop_range = self.loop_for_length(bars);
                 let grow = self.clips_to_grow(bars);
                 Ok((Vec::new(), self.set_extent(bars, loop_range, grow)))
+            }
+            Command::SetTempo { bpm } => {
+                // A NaN is in no range, so it is refused here too.
+                if !(MIN_TEMPO..=MAX_TEMPO).contains(&bpm) {
+                    return Err(CommandError::BadTempo);
+                }
+                let was = std::mem::replace(&mut self.tempo_bpm, bpm);
+                Ok((Vec::new(), Command::SetTempo { bpm: was }))
             }
             Command::SetLoop { start_tick, end_tick } => {
                 let length_ticks = self.length_ticks();
@@ -346,6 +362,7 @@ impl Project {
         match command {
             Command::SetLength { bars } => *bars == self.length_bars && self.clips_to_grow(*bars).is_empty(),
             Command::SetLoop { start_tick, end_tick } => (*start_tick, *end_tick) == self.loop_range,
+            Command::SetTempo { bpm } => *bpm == self.tempo_bpm,
             _ => false,
         }
     }

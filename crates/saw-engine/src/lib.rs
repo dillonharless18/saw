@@ -20,6 +20,9 @@ const FADE_SECONDS: f32 = 0.02;
 /// A note in sample frames, ready for the audio thread.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct SequenceNote {
+    /// Where the note starts in musical time. With its pitch this names the
+    /// note, whatever the tempo: a sounding voice is matched to it by these.
+    start_tick: u64,
     start_frame: u64,
     end_frame: u64,
     pitch: u8,
@@ -33,6 +36,9 @@ pub struct Sequence {
     notes: Vec<SequenceNote>,
     loop_start: u64,
     loop_end: u64,
+    /// How many frames one tick lasts at this sequence's tempo, so that a
+    /// position can be carried over to a sequence at another tempo.
+    frames_per_tick: f64,
 }
 
 impl Sequence {
@@ -42,6 +48,7 @@ impl Sequence {
             .timeline_notes()
             .iter()
             .map(|n| SequenceNote {
+                start_tick: n.start_tick,
                 start_frame: frame(n.start_tick),
                 end_frame: frame(n.start_tick + n.duration_ticks),
                 pitch: n.pitch,
@@ -53,6 +60,7 @@ impl Sequence {
             notes,
             loop_start: frame(loop_start),
             loop_end: frame(loop_end),
+            frames_per_tick: project.frames_per_tick(sample_rate),
         }
     }
 
@@ -61,16 +69,31 @@ impl Sequence {
             notes: Vec::new(),
             loop_start: 0,
             loop_end: u64::MAX,
+            // Nothing has a place in an empty sequence; see `carried_from`.
+            frames_per_tick: 0.0,
         }
     }
 
-    /// Where the note with this pitch and start ends, if the sequence has it.
-    fn end_of(&self, pitch: u8, start_frame: u64) -> Option<u64> {
-        self.notes[self.first_note_at_or_after(start_frame)..]
+    /// The frame at which the note with this pitch and start tick ends, if
+    /// the sequence has it.
+    fn end_of(&self, pitch: u8, start_tick: u64) -> Option<u64> {
+        // Notes are sorted by start frame, and so by start tick.
+        let from = self.notes.partition_point(|n| n.start_tick < start_tick);
+        self.notes[from..]
             .iter()
-            .take_while(|n| n.start_frame == start_frame)
+            .take_while(|n| n.start_tick == start_tick)
             .find(|n| n.pitch == pitch)
             .map(|n| n.end_frame)
+    }
+
+    /// The frame in this sequence at the same musical position as `frame`
+    /// was in `old`: the same frame unless the tempo differs.
+    fn carried_from(&self, old: &Sequence, frame: u64) -> u64 {
+        let same_tempo = old.frames_per_tick == self.frames_per_tick;
+        if same_tempo || old.frames_per_tick <= 0.0 {
+            return frame;
+        }
+        (frame as f64 / old.frames_per_tick * self.frames_per_tick).round() as u64
     }
 
     /// Where the playhead goes when asked for `frame`: there, unless that is
@@ -79,6 +102,14 @@ impl Sequence {
     /// runs on into it.
     fn reachable(&self, frame: u64) -> u64 {
         if frame < self.loop_end { frame } else { self.loop_start }
+    }
+
+    /// The tick `frame` falls in (0 in an empty sequence, where nothing has a place).
+    fn tick_at(&self, frame: u64) -> u64 {
+        if self.frames_per_tick <= 0.0 {
+            return 0;
+        }
+        (frame as f64 / self.frames_per_tick).floor() as u64
     }
 
     /// Index of the first note starting at or after `frame`.
@@ -102,6 +133,7 @@ pub struct EngineHandle {
     /// Sequences the audio thread has finished with, freed here instead.
     garbage: Consumer<Box<Sequence>>,
     playhead: Arc<AtomicU64>,
+    playhead_tick: Arc<AtomicU64>,
     /// The transport state this handle last requested.
     playing: bool,
 }
@@ -111,6 +143,8 @@ pub struct AudioProcessor {
     commands: Consumer<Command>,
     garbage: Producer<Box<Sequence>>,
     playhead: Arc<AtomicU64>,
+    /// The playhead in ticks, by the tempo of the sequence being played.
+    playhead_tick: Arc<AtomicU64>,
     sequence: Box<Sequence>,
     next_note: usize,
     position: u64,
@@ -129,17 +163,20 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
     let (command_tx, command_rx) = RingBuffer::new(COMMAND_QUEUE_CAPACITY);
     let (garbage_tx, garbage_rx) = RingBuffer::new(GARBAGE_QUEUE_CAPACITY);
     let playhead = Arc::new(AtomicU64::new(0));
+    let playhead_tick = Arc::new(AtomicU64::new(0));
     (
         EngineHandle {
             commands: command_tx,
             garbage: garbage_rx,
             playhead: Arc::clone(&playhead),
+            playhead_tick: Arc::clone(&playhead_tick),
             playing: false,
         },
         AudioProcessor {
             commands: command_rx,
             garbage: garbage_tx,
             playhead,
+            playhead_tick,
             sequence: Box::new(Sequence::empty()),
             next_note: 0,
             position: 0,
@@ -193,6 +230,14 @@ impl EngineHandle {
         self.playhead.load(Ordering::Relaxed)
     }
 
+    /// The tick the engine has rendered up to. Read this, not a conversion
+    /// of `playhead_frame`, to say where the playhead is in the music: the
+    /// engine takes up a new tempo a moment after it is loaded, and until
+    /// then its frames are still counted in the old one.
+    pub fn playhead_tick(&self) -> u64 {
+        self.playhead_tick.load(Ordering::Relaxed)
+    }
+
     fn send(&mut self, command: Command) {
         while self.garbage.pop().is_ok() {}
         // A full queue means the audio thread has stalled; dropping a
@@ -217,6 +262,7 @@ impl AudioProcessor {
             frame.fill(sample);
         }
         self.playhead.store(self.position, Ordering::Relaxed);
+        self.playhead_tick.store(self.sequence.tick_at(self.position), Ordering::Relaxed);
     }
 
     fn apply_pending_commands(&mut self) {
@@ -232,6 +278,9 @@ impl AudioProcessor {
                 Command::Stop => self.playing = false,
                 Command::Load(sequence) => {
                     let old = std::mem::replace(&mut self.sequence, sequence);
+                    // A new tempo moves every frame: stay at the same bar and beat.
+                    self.position = self.sequence.carried_from(&old, self.position);
+                    self.cue = self.cue.map(|cue| self.sequence.carried_from(&old, cue));
                     if let Err(rtrb::PushError::Full(old)) = self.garbage.push(old) {
                         // Never free on the audio thread; leaking is the lesser evil.
                         std::mem::forget(old);
@@ -258,11 +307,11 @@ impl AudioProcessor {
     /// the old and the new sequence plays on untouched. No allocation.
     fn sound_the_new_sequence_now(&mut self) {
         let (seq, position) = (&self.sequence, self.position);
-        self.synth.retain(|pitch, start_frame| seq.end_of(pitch, start_frame));
+        self.synth.retain(|pitch, start_tick| seq.end_of(pitch, start_tick));
         for note in &seq.notes[..self.next_note] {
             let running = note.start_frame < position && position < note.end_frame;
-            if running && !self.synth.holds(note.pitch, note.start_frame) {
-                self.synth.note_on(note.pitch, note.velocity, note.start_frame, note.end_frame);
+            if running && !self.synth.holds(note.pitch, note.start_tick) {
+                self.synth.note_on(note.pitch, note.velocity, note.start_tick, note.end_frame);
             }
         }
     }
@@ -300,8 +349,10 @@ impl AudioProcessor {
             if note.start_frame > self.position {
                 break;
             }
-            if note.start_frame == self.position {
-                self.synth.note_on(note.pitch, note.velocity, note.start_frame, note.end_frame);
+            // A note already held was carried over a tempo change that
+            // landed the playhead exactly on its start: it is not struck again.
+            if note.start_frame == self.position && !self.synth.holds(note.pitch, note.start_tick) {
+                self.synth.note_on(note.pitch, note.velocity, note.start_tick, note.end_frame);
             }
             self.next_note += 1;
         }

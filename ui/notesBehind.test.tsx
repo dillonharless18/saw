@@ -106,6 +106,32 @@ describe("a track that is not to see the others", () => {
   });
 });
 
+describe("a track in the list", () => {
+  it("is an item of a list, with its name first and its two switches under it as a group of their own", async () => {
+    await renderApp();
+
+    const items = within(trackList()).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    const bass = items[1];
+    // The name has the block's first line to itself, so a long one can be read.
+    expect(bass.firstElementChild?.textContent).toBe("Bass");
+    expect(bass.firstElementChild?.className).toContain("track");
+    const switches = within(bass).getByRole("group", { name: "Bass: other tracks\u2019 notes" });
+    expect(within(switches).getAllByRole("button").map((each) => each.textContent)).toEqual(["On others", "Others here"]);
+    // The switches are not on the name's own line.
+    expect(bass.firstElementChild?.contains(switches)).toBe(false);
+    expect(switches.previousElementSibling).toBe(bass.firstElementChild);
+  });
+
+  it("has only its name in a project with one track", async () => {
+    await renderApp(project);
+
+    const [only] = within(trackList()).getAllByRole("listitem");
+    expect(only.children).toHaveLength(1);
+    expect(only.textContent).toBe("Synth");
+  });
+});
+
 describe("the switches", () => {
   it("say what they do in their own words, which are also their names", async () => {
     await renderApp();

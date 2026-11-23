@@ -423,8 +423,8 @@ button:disabled {
 .track-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  width: 248px;
+  gap: 8px;
+  width: 224px;
   flex: none;
   padding: 8px;
   overflow-y: auto;
@@ -432,13 +432,19 @@ button:disabled {
   border-right: 1px solid var(--border);
 }
 
+.track-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* A track's name has a line to itself, across the list; a name too long even for that wraps. */
 .track-list .track {
-  flex: 1;
-  min-width: 0;
+  width: 100%;
   text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .track-list .track.is-shown {
@@ -447,10 +453,23 @@ button:disabled {
   font-weight: 600;
 }
 
+/* One track: its name, then its switches under it. A line sets it off from the next. */
 .track-row {
   display: flex;
+  flex-direction: column;
   gap: 4px;
-  align-items: center;
+  padding: 10px 0;
+  /* Heavier than the outline of the buttons it separates, so it reads as a divider. */
+  border-bottom: 2px solid var(--border);
+}
+
+.track-row:first-child {
+  padding-top: 0;
+}
+
+.track-switches {
+  display: flex;
+  gap: 4px;
 }
 
 /* A switch that is on looks lit; one that is off looks set aside. */
@@ -458,6 +477,11 @@ button:disabled {
   flex: none;
   font-size: 11px;
   padding: 3px 6px;
+}
+
+/* A track's two switches share its second line, half each. */
+.track-switches .track-switch {
+  flex: 1;
 }
 
 .track-switch[aria-pressed="true"] {

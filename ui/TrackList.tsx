@@ -20,7 +20,8 @@ export interface TrackListProps {
 }
 
 /** `ids` with `id` in it if it was not, and without it if it was. */
-const toggled = (ids: readonly number[], id: number) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]);
+const toggled = (ids: readonly number[], id: number) =>
+  ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id];
 
 /**
  * Do `action` on a click. A click with the pointer gives the keyboard back
@@ -87,51 +88,66 @@ export function TrackList({ tracks, shown, notesBehind, onShow, onAdd, onNotesBe
           onFlip={() => onNotesBehind({ ...notesBehind, all: !all })}
         />
       )}
-      {tracks.map((track) => {
-        const seen = !unseen.includes(track.id);
-        const sees = !unseeing.includes(track.id);
-        return (
-          <div key={track.id} className="track-row">
-            <button
-              type="button"
-              className={track.id === shown ? "track is-shown" : "track"}
-              aria-current={track.id === shown ? "true" : undefined}
-              title={track.id === shown ? `${track.name} is showing in the editor` : `Show ${track.name} in the editor`}
-              onClick={onClick(() => onShow(track.id))}
-            >
-              {track.name}
-            </button>
-            {several && (
-              <>
-                <Switch
-                  label="On others"
-                  owner={track.name}
-                  on={seen}
-                  overruled={!all}
-                  title={
-                    seen
-                      ? `${track.name}\u2019s notes are drawn behind the other tracks. Click to keep them to this track.`
-                      : `${track.name}\u2019s notes are drawn nowhere but on this track. Click to show them behind the others.`
-                  }
-                  onFlip={() => onNotesBehind({ ...notesBehind, unseen: toggled(unseen, track.id) })}
-                />
-                <Switch
-                  label="Others here"
-                  owner={track.name}
-                  on={sees}
-                  overruled={!all}
-                  title={
-                    sees
-                      ? `The other tracks\u2019 notes are drawn behind ${track.name}. Click to edit it on its own.`
-                      : `No other track\u2019s notes are drawn behind ${track.name}. Click to show them.`
-                  }
-                  onFlip={() => onNotesBehind({ ...notesBehind, unseeing: toggled(unseeing, track.id) })}
-                />
-              </>
-            )}
-          </div>
-        );
-      })}
+      <ul className="track-rows">
+        {tracks.map((track) => {
+          const seen = !unseen.includes(track.id);
+          const sees = !unseeing.includes(track.id);
+          return (
+            // A block for each track: its name on a line of its own, its switches under it.
+            <li key={track.id} className="track-row">
+              <button
+                type="button"
+                className={track.id === shown ? "track is-shown" : "track"}
+                aria-current={track.id === shown ? "true" : undefined}
+                title={
+                  track.id === shown ? `${track.name} is showing in the editor` : `Show ${track.name} in the editor`
+                }
+                onClick={onClick(() => onShow(track.id))}
+              >
+                {track.name}
+              </button>
+              {several && (
+                <div className="track-switches" role="group" aria-label={`${track.name}: other tracks\u2019 notes`}>
+                  <Switch
+                    label="On others"
+                    owner={track.name}
+                    on={seen}
+                    overruled={!all}
+                    title={
+                      seen
+                        ? `${track.name}\u2019s notes are drawn behind the other tracks. Click to keep them to this track.`
+                        : `${track.name}\u2019s notes are drawn nowhere but on this track. Click to show them behind the others.`
+                    }
+                    onFlip={() =>
+                      onNotesBehind({
+                        ...notesBehind,
+                        unseen: toggled(unseen, track.id),
+                      })
+                    }
+                  />
+                  <Switch
+                    label="Others here"
+                    owner={track.name}
+                    on={sees}
+                    overruled={!all}
+                    title={
+                      sees
+                        ? `The other tracks\u2019 notes are drawn behind ${track.name}. Click to edit it on its own.`
+                        : `No other track\u2019s notes are drawn behind ${track.name}. Click to show them.`
+                    }
+                    onFlip={() =>
+                      onNotesBehind({
+                        ...notesBehind,
+                        unseeing: toggled(unseeing, track.id),
+                      })
+                    }
+                  />
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
       <button type="button" className="quiet" title="Add a synth track" onClick={onClick(onAdd)}>
         Add track
       </button>

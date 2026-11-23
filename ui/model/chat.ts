@@ -39,12 +39,12 @@ export const MAX_TURNS = 8;
 /** The result given for a tool call that was never started because the reply was stopped. */
 export const NOT_RUN = "Not run: the user stopped the reply.";
 
-/** What the model is told in place of a turn the user stopped: `seen` is the text of it they saw. */
+/** What the model is told in place of a turn the user stopped: `seen` is the text of that turn they saw. */
 export function stoppedNote(seen: string): string {
   const shown = seen.trim();
   return shown
     ? `(The user stopped your reply before it finished. What they saw of it: "${shown}")`
-    : "(The user stopped your reply before you had written anything.)";
+    : "(The user stopped your reply here.)";
 }
 
 async function runTool(tools: Tool[], call: ToolCall): Promise<ToolResult> {
@@ -126,6 +126,7 @@ export async function ask(
     }
     messages.push({ role: "toolResults", results });
   }
+  // Stopped while the last turn allowed was running its tools.
   if (signal?.aborted) return stopped("");
   return abandoned({ status: "gaveUp" });
 }

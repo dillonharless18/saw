@@ -226,6 +226,17 @@ describe("a reply the user stops", () => {
     expect(result.outcome).toEqual({ status: "stopped", text: "" });
   });
 
+  it("takes whatever the dropped request throws as the stop", async () => {
+    const provider = createScriptedProvider(async function* (signal) {
+      await new Promise<never>((_, reject) => signal?.addEventListener("abort", () => reject(new Error("closed"))));
+    });
+    const stop = new AbortController();
+    const asked = ask({ provider, tools: [], system: SYSTEM }, [], "go", () => {}, stop.signal);
+    await Promise.resolve();
+    stop.abort();
+    expect((await asked).outcome).toEqual({ status: "stopped", text: "" });
+  });
+
   it("still reports a failure that was not the stop", async () => {
     const provider = createScriptedProvider(new Error("network down"));
     const stop = new AbortController();

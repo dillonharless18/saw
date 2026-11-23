@@ -364,6 +364,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      // ⌘. stops Claude's reply from anywhere (a dialog being up included), as it cancels things elsewhere on a Mac.
+      if (event.metaKey && event.key === ".") {
+        event.preventDefault();
+        chat.current?.stop();
+        return;
+      }
       // The unsaved-changes prompt has the keyboard while it is up; Escape cancels it.
       if (leaving) {
         if (event.key === "Escape" && !savingToLeave) setLeaving(null);
@@ -389,12 +395,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       if (event.metaKey && !event.shiftKey && event.key.toLowerCase() === "o") {
         event.preventDefault();
         if (!event.repeat) open();
-        return;
-      }
-      // ⌘. stops Claude's reply from anywhere, as it cancels things elsewhere on a Mac.
-      if (event.metaKey && event.key === ".") {
-        event.preventDefault();
-        chat.current?.stop();
         return;
       }
       // ⌘K reaches the chat box from anywhere; / only when not typing.
@@ -520,7 +520,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         <button
           type="button"
           disabled={claudeBusy}
-          title={claudeBusy ? "Wait for Claude to finish answering" : "Start a new project (⌘N)"}
+          title={claudeBusy ? "Claude is answering: wait, or stop it first (⌘.)" : "Start a new project (⌘N)"}
           onClick={openNewDialog}
         >
           New
@@ -528,7 +528,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         <button
           type="button"
           disabled={claudeBusy}
-          title={claudeBusy ? "Wait for Claude to finish answering" : "Open a saved project (⌘O)"}
+          title={claudeBusy ? "Claude is answering: wait, or stop it first (⌘.)" : "Open a saved project (⌘O)"}
           onClick={open}
         >
           Open

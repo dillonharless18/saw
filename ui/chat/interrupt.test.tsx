@@ -1,15 +1,15 @@
 // Seam: the chat panel through the app, with the bridge and the model
 // provider faked. Stopping a reply in flight, and sending over one.
 
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import { stoppedNote } from "../model/chat";
 import { createFakeBridge } from "../testing/fakeBridge";
-import { project, useFixedRollSize } from "../testing/rollFixture";
-import { asks, createScriptedProvider, says, stalls, type Script } from "../testing/scriptedProvider";
+import { low, project, ref, useFixedRollSize } from "../testing/rollFixture";
+import { asks, createScriptedProvider, says, stalls, turn, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -127,6 +127,76 @@ describe("stopping a reply", () => {
     expect(bridge.settingsCalls).toHaveLength(1);
     expect(screen.getByRole("group", { name: "Project changed" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
+  });
+});
+
+describe("stopping a reply that had already done something", () => {
+  const slowDown = { id: "t1", name: "set_project", input: { length_bars: null, loop_start_bar: null, loop_end_bar: null, tempo_bpm: 90 } };
+  const writeNotes = {
+    id: "w1",
+    name: "write_notes",
+    input: { track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 D3 1/8 v100", variation: null, extend: false },
+  };
+
+  it("keeps everything that was on screen, not only the last part", async () => {
+    const { user } = await renderApp(
+      [
+        { type: "text", delta: "I'll slow it down. " },
+        { type: "turn", turn: turn("I'll slow it down. ", "tools", [slowDown]) },
+      ],
+      stalls("Done, it"),
+    );
+    await send(user, "slow it down");
+    await screen.findByText("I'll slow it down. Done, it");
+
+    await user.click(stopButton() as HTMLElement);
+    await screen.findByText(STOPPED);
+
+    expect(said()[1]).toContain("I'll slow it down. Done, it");
+  });
+
+  it("leaves a proposal Claude had written open, with its card", async () => {
+    const { user, bridge } = await renderApp(asks(writeNotes), stalls("I doubled"));
+    bridge.nextProposal = {
+      range: { startTick: 0, endTick: 3_840 },
+      removed: [ref(low)],
+      added: [{ pitch: 50, startTick: 0, durationTicks: 480, velocity: 100 }],
+    };
+    await send(user, "make this busier");
+    await screen.findByText("I doubled");
+
+    // Escape in the empty box stops the reply; it does not reject the proposal.
+    await user.keyboard("{Escape}");
+    await screen.findByText(STOPPED);
+
+    expect(bridge.rejectCalls).toBe(0);
+    const cards = screen.getAllByRole("group", { name: "Proposed change" });
+    expect(cards).toHaveLength(1);
+    expect(within(cards[0]).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(cards[0].closest("[data-entry]")?.textContent).toContain("I doubled");
+  });
+
+  it("puts the keyboard back in the question box after Stop", async () => {
+    const { user } = await renderApp(stalls("Thinking it thr"));
+    await send(user, "what is here?");
+    await screen.findByText("Thinking it thr");
+
+    await user.click(stopButton() as HTMLElement);
+    await screen.findByText(STOPPED);
+
+    expect(document.activeElement).toBe(await chatBox());
+  });
+
+  it("stops with ⌘. even while the unsaved-changes prompt is up", async () => {
+    const { user, bridge } = await renderApp(stalls("Thinking it thr"));
+    await send(user, "what is here?");
+    await screen.findByText("Thinking it thr");
+    act(() => bridge.requestQuit());
+    await screen.findByRole("alertdialog", { name: "Unsaved changes" });
+
+    await user.keyboard("{Meta>}.{/Meta}");
+
+    await screen.findByText(STOPPED);
   });
 });
 

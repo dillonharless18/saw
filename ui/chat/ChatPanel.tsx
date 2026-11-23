@@ -54,6 +54,12 @@ interface Pending {
   activity: string | null;
 }
 
+/** A reply in flight: how to stop it, and when it has settled (`over` never rejects). */
+interface Reply {
+  stop(): void;
+  over: Promise<void>;
+}
+
 /** The API key: not read yet, being entered (`saved` is the key to fall back to on cancel), or in use. */
 type ApiKey = { status: "loading" } | { status: "entering"; saved: string | null } | { status: "ready"; value: string };
 
@@ -395,8 +401,9 @@ export function ChatPanel({
   }
   const latestWrite = useRef(write);
   latestWrite.current = write;
-  // The reply in flight: how to stop it, and when it has settled (it never rejects).
-  const inFlight = useRef<{ stop(): void; over: Promise<void> } | null>(null);
+  const inFlight = useRef<Reply | null>(null);
+  // What is on screen of the reply being written, for when it is stopped.
+  const shown = useRef("");
   const stop = () => inFlight.current?.stop();
   useImperativeHandle(ref, () => ({ save: () => latestWrite.current(), stop }), []);
   // A reply is not left running for a panel that has gone.
@@ -483,6 +490,8 @@ export function ChatPanel({
   }
 
   function onEvent(event: ChatEvent) {
+    if (event.type === "text") shown.current += event.delta;
+    else if (event.type === "restart") shown.current = "";
     setPending((now) => {
       if (!now) return now;
       if (event.type === "text") return { text: now.text + event.delta, activity: null };
@@ -504,7 +513,7 @@ export function ChatPanel({
     const before = inFlight.current;
     before?.stop();
     const stopper = new AbortController();
-    const reply: { stop(): void; over: Promise<void> } = {
+    const reply: Reply = {
       stop: () => stopper.abort(),
       // Once the stopped reply has settled: its entries and what Claude remembers of it come first.
       over: (before?.over ?? Promise.resolve()).then(() =>
@@ -519,6 +528,7 @@ export function ChatPanel({
     written.current = null;
     applied.current = [];
     add("user", question);
+    shown.current = "";
     setPending({ text: "", activity: null });
     try {
       const facts = await bridge.chatContext([...selection]);
@@ -528,8 +538,9 @@ export function ChatPanel({
       history.current = result.history;
       const { outcome } = result;
       if (outcome.status === "stopped") {
-        // What Claude had already proposed or changed stands; the first entry added carries its cards.
-        if (outcome.text) add("claude", outcome.text);
+        // Everything that was on screen stays, text from before a tool call included. What Claude
+        // had already proposed or changed stands; the first entry added carries its cards.
+        if (shown.current) add("claude", shown.current);
         add("notice", STOPPED_NOTICE);
       } else if (outcome.status === "answered") {
         add("claude", outcome.text || "(Claude sent an empty reply.)");
@@ -764,10 +775,17 @@ export function ChatPanel({
           />
           {pending ? (
             <div className="chat-answering">
-              <button type="button" onClick={stop}>
+              <button
+                type="button"
+                onClick={() => {
+                  stop();
+                  // The button is about to go: the keyboard returns to the box.
+                  inputRef.current?.focus();
+                }}
+              >
                 Stop
               </button>
-              <p className="muted small">Esc or ⌘. stops Claude · Enter stops it and sends this instead</p>
+              <p className="muted small">Esc here or ⌘. anywhere stops Claude · Enter stops it and sends this instead</p>
             </div>
           ) : (
             <p className="muted small">Enter to send · Shift+Enter for a new line · ⌘K or / to come here</p>

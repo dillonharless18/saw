@@ -8,7 +8,6 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
-import type { ProposalView } from "../bridge";
 import { createFakeBridge } from "../testing/fakeBridge";
 import {
   click,
@@ -17,6 +16,7 @@ import {
   low,
   onHigh,
   onLow,
+  openProposal,
   pressKey,
   project,
   ref,
@@ -211,16 +211,7 @@ describe("arrow keys that are not for the notes", () => {
   });
 
   it("do nothing while a proposal is open, so a stray arrow cannot discard it", async () => {
-    const open: ProposalView = {
-      id: 1,
-      variations: [{ label: "", added: 0, removed: 0 }],
-      selected: 0,
-      range: { startTick: 0, endTick: 3_840 },
-      removed: [],
-      added: [],
-      hearing: "proposal",
-    };
-    const { bridge, canvas } = await renderApp(createFakeBridge({ ...project, proposal: open }));
+    const { bridge, canvas } = await renderApp(createFakeBridge({ ...project, proposal: openProposal }));
     await click(canvas, onLow);
     expect(screen.getByText("1 note selected")).toBeTruthy();
 

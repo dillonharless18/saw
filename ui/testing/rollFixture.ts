@@ -7,7 +7,7 @@
 
 import { act, fireEvent } from "@testing-library/react";
 
-import type { NoteRef, NoteView, ProjectView } from "../bridge";
+import type { NoteRef, NoteView, ProjectView, ProposalView } from "../bridge";
 import { emptyProject } from "./fakeBridge";
 
 export const GUTTER = 44;
@@ -22,6 +22,17 @@ export const project: ProjectView = { ...emptyProject, notes: [low, high] };
 export const onLow = { clientX: 90, clientY: 430 };
 export const onHigh = { clientX: 450, clientY: 50 };
 export const highEnd = { clientX: 474, clientY: 50 };
+
+/** A proposal that is open over bar 1 and changes nothing: enough for the app to know one is open. */
+export const openProposal: ProposalView = {
+  id: 1,
+  variations: [{ label: "", added: 0, removed: 0 }],
+  selected: 0,
+  range: { startTick: 0, endTick: 3_840 },
+  removed: [],
+  added: [],
+  hearing: "proposal",
+};
 
 export const ref = (n: NoteView): NoteRef => ({ clipId: n.clipId, noteId: n.noteId });
 

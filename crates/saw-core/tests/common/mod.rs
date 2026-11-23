@@ -8,6 +8,8 @@ use saw_core::{Clip, Note, NoteRef, Project, TimeSignature, TrackId};
 pub const C4: u8 = 60;
 pub const E4: u8 = 64;
 pub const BAR: u64 = 3_840;
+/// A 1/16 note, the length most fixture notes have (and the usual grid step).
+pub const SIXTEENTH: u64 = 240;
 
 /// 4/4 project with one track holding a 2-bar clip placed at bar 3 (tick 7_680),
 /// so clip-relative and absolute ticks differ.

@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::{project_with, refs, summary, BAR, C4, E4};
+use common::{project_with, refs, summary, BAR, C4, E4, SIXTEENTH};
 use saw_core::{Command, CommandError, Note, NoteRef};
 
 #[test]
@@ -18,7 +18,7 @@ fn adding_a_note_puts_it_in_the_clip_under_that_tick() {
             track,
             pitch: C4,
             start_tick: 2 * BAR + 960,
-            duration_ticks: 240,
+            duration_ticks: SIXTEENTH,
             velocity: 100,
         })
         .expect("add should succeed");
@@ -38,7 +38,7 @@ fn adding_a_note_where_no_clip_is_placed_is_rejected() {
             track,
             pitch: C4,
             start_tick,
-            duration_ticks: 240,
+            duration_ticks: SIXTEENTH,
             velocity: 100,
         });
         assert!(
@@ -53,9 +53,9 @@ fn adding_a_note_where_no_clip_is_placed_is_rejected() {
 fn moving_notes_shifts_each_by_the_same_time_and_pitch() {
     // Clip-relative ticks 0, 480 and 960 → absolute 7_680, 8_160, 8_640.
     let (mut p, _) = project_with(vec![
-        Note::new(C4, 0, 240, 100),
-        Note::new(E4, 480, 240, 90),
-        Note::new(C4, 960, 240, 80),
+        Note::new(C4, 0, SIXTEENTH, 100),
+        Note::new(E4, 480, SIXTEENTH, 90),
+        Note::new(C4, 960, SIXTEENTH, 80),
     ]);
     let [first, second, third] = refs(&p)[..] else {
         panic!()
@@ -89,8 +89,8 @@ fn moving_notes_shifts_each_by_the_same_time_and_pitch() {
 fn a_move_that_would_leave_the_clip_or_midi_range_moves_nothing() {
     // One note at the clip start, one at the top of the MIDI range.
     let (mut p, _) = project_with(vec![
-        Note::new(C4, 480, 240, 100),
-        Note::new(127, 960, 240, 100),
+        Note::new(C4, 480, SIXTEENTH, 100),
+        Note::new(127, 960, SIXTEENTH, 100),
     ]);
     let both = refs(&p);
     let before = summary(&p);
@@ -124,7 +124,7 @@ fn a_move_that_would_leave_the_clip_or_midi_range_moves_nothing() {
 
 #[test]
 fn editing_a_note_that_does_not_exist_is_rejected() {
-    let (mut p, _) = project_with(vec![Note::new(C4, 0, 240, 100)]);
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100)]);
     let real = refs(&p)[0];
     let missing = NoteRef {
         note: saw_core::NoteId(99),
@@ -148,7 +148,7 @@ fn editing_a_note_that_does_not_exist_is_rejected() {
 #[test]
 fn resizing_notes_changes_each_length_by_the_same_amount() {
     let (mut p, _) = project_with(vec![
-        Note::new(C4, 0, 240, 100),
+        Note::new(C4, 0, SIXTEENTH, 100),
         Note::new(E4, 480, 480, 100),
     ]);
     let both = refs(&p);
@@ -170,7 +170,7 @@ fn resizing_notes_changes_each_length_by_the_same_amount() {
 #[test]
 fn a_resize_that_would_leave_a_note_with_no_length_resizes_nothing() {
     let (mut p, _) = project_with(vec![
-        Note::new(C4, 0, 240, 100),
+        Note::new(C4, 0, SIXTEENTH, 100),
         Note::new(E4, 480, 480, 100),
     ]);
     let before = summary(&p);
@@ -188,9 +188,9 @@ fn a_resize_that_would_leave_a_note_with_no_length_resizes_nothing() {
 #[test]
 fn deleting_notes_removes_only_those_notes() {
     let (mut p, _) = project_with(vec![
-        Note::new(C4, 0, 240, 100),
-        Note::new(E4, 480, 240, 100),
-        Note::new(C4, 960, 240, 100),
+        Note::new(C4, 0, SIXTEENTH, 100),
+        Note::new(E4, 480, SIXTEENTH, 100),
+        Note::new(C4, 960, SIXTEENTH, 100),
     ]);
     let [first, second, third] = refs(&p)[..] else {
         panic!()
@@ -210,8 +210,8 @@ fn deleting_notes_removes_only_those_notes() {
 #[test]
 fn a_note_added_after_a_delete_gets_a_fresh_reference() {
     let (mut p, track) = project_with(vec![
-        Note::new(C4, 0, 240, 100),
-        Note::new(E4, 480, 240, 100),
+        Note::new(C4, 0, SIXTEENTH, 100),
+        Note::new(E4, 480, SIXTEENTH, 100),
     ]);
     let deleted = refs(&p)[1];
     p.apply(Command::DeleteNotes {
@@ -224,7 +224,7 @@ fn a_note_added_after_a_delete_gets_a_fresh_reference() {
             track,
             pitch: E4,
             start_tick: 2 * BAR,
-            duration_ticks: 240,
+            duration_ticks: SIXTEENTH,
             velocity: 100,
         })
         .unwrap();
@@ -253,7 +253,7 @@ fn adding_a_note_outside_midi_range_or_with_no_length_is_rejected() {
 #[test]
 fn a_move_past_the_end_of_the_clip_moves_nothing() {
     // The 2-bar clip is 7_680 ticks long; this note starts 240 before its end.
-    let (mut p, _) = project_with(vec![Note::new(C4, 7_440, 240, 100)]);
+    let (mut p, _) = project_with(vec![Note::new(C4, 7_440, SIXTEENTH, 100)]);
     let before = summary(&p);
 
     let result = p.apply(Command::MoveNotes { notes: refs(&p), delta_ticks: 240, delta_pitch: 0 });
@@ -264,7 +264,7 @@ fn a_move_past_the_end_of_the_clip_moves_nothing() {
 
 #[test]
 fn deleting_a_note_that_does_not_exist_deletes_nothing() {
-    let (mut p, _) = project_with(vec![Note::new(C4, 0, 240, 100)]);
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100)]);
     let real = refs(&p)[0];
     let missing = NoteRef { note: saw_core::NoteId(99), ..real };
 
@@ -276,18 +276,18 @@ fn deleting_a_note_that_does_not_exist_deletes_nothing() {
 
 #[test]
 fn restoring_a_note_that_is_still_there_or_breaks_the_note_rules_restores_nothing() {
-    let (mut p, _) = project_with(vec![Note::new(C4, 0, 240, 100), Note::new(E4, 480, 240, 100)]);
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100), Note::new(E4, 480, SIXTEENTH, 100)]);
     let [kept, deleted] = refs(&p)[..] else { panic!() };
     p.apply(Command::DeleteNotes { notes: vec![deleted] }).unwrap();
     let before = summary(&p);
     let restore = |notes| Command::RestoreNotes { notes };
-    let e4 = Note::new(E4, 480, 240, 100);
+    let e4 = Note::new(E4, 480, SIXTEENTH, 100);
 
     // `kept` was never deleted; the second batch names `deleted` twice.
     assert_eq!(p.apply(restore(vec![(deleted, e4), (kept, e4)])), Err(CommandError::NoteExists(kept)));
     assert_eq!(p.apply(restore(vec![(deleted, e4), (deleted, e4)])), Err(CommandError::NoteExists(deleted)));
     // The 2-bar clip ends at clip tick 7_680.
-    let past_the_clip = Note::new(E4, 2 * BAR, 240, 100);
+    let past_the_clip = Note::new(E4, 2 * BAR, SIXTEENTH, 100);
     assert_eq!(p.apply(restore(vec![(deleted, past_the_clip)])), Err(CommandError::OutOfRange(Some(deleted))));
     assert_eq!(summary(&p), before);
 
@@ -301,7 +301,7 @@ const HARD: u8 = 120;
 
 #[test]
 fn setting_velocities_gives_each_note_its_own_and_leaves_the_rest_of_it_alone() {
-    let (mut p, _) = project_with(vec![Note::new(C4, 0, 240, 100), Note::new(E4, 480, 240, 100)]);
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100), Note::new(E4, 480, SIXTEENTH, 100)]);
     let notes = refs(&p);
 
     let touched = p
@@ -316,7 +316,7 @@ fn setting_velocities_gives_each_note_its_own_and_leaves_the_rest_of_it_alone() 
 
 #[test]
 fn a_velocity_above_127_changes_nothing() {
-    let (mut p, _) = project_with(vec![Note::new(C4, 0, 240, 100), Note::new(E4, 480, 240, 100)]);
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100), Note::new(E4, 480, SIXTEENTH, 100)]);
     let notes = refs(&p);
     let before = summary(&p);
 
@@ -331,7 +331,7 @@ fn a_velocity_above_127_changes_nothing() {
 
 #[test]
 fn a_note_listed_twice_ends_with_the_velocity_given_last() {
-    let (mut p, _) = project_with(vec![Note::new(C4, 0, 240, 100)]);
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100)]);
     let note = refs(&p)[0];
 
     let touched = p.apply(Command::SetVelocities {
@@ -344,7 +344,7 @@ fn a_note_listed_twice_ends_with_the_velocity_given_last() {
 
 #[test]
 fn setting_the_velocity_of_a_note_that_does_not_exist_changes_nothing() {
-    let (mut p, _) = project_with(vec![Note::new(C4, 0, 240, 100)]);
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100)]);
     let note = refs(&p)[0];
     let gone = NoteRef { note: saw_core::NoteId(99), ..note };
     let before = summary(&p);

@@ -6,7 +6,7 @@
 
 mod common;
 
-use common::{project_with, refs, BAR, C4, E4};
+use common::{project_with, refs, BAR, C4, E4, SIXTEENTH};
 use saw_core::{Command, CommandError, History, Note, Project, TimelineNote, TrackId};
 
 /// A 1/16 note at absolute `start_tick`.
@@ -15,7 +15,7 @@ fn add(track: TrackId, pitch: u8, start_tick: u64) -> Command {
         track,
         pitch,
         start_tick,
-        duration_ticks: 240,
+        duration_ticks: SIXTEENTH,
         velocity: 100,
     }
 }
@@ -28,8 +28,8 @@ fn timeline(p: &Project) -> Vec<TimelineNote> {
 #[test]
 fn undoing_a_move_puts_the_notes_back_and_redo_moves_them_again() {
     let (mut p, _) = project_with(vec![
-        Note::new(C4, 0, 240, 100),
-        Note::new(E4, 480, 240, 90),
+        Note::new(C4, 0, SIXTEENTH, 100),
+        Note::new(E4, 480, SIXTEENTH, 90),
     ]);
     let mut history = History::new();
     let before = timeline(&p);
@@ -58,7 +58,7 @@ fn undoing_a_move_puts_the_notes_back_and_redo_moves_them_again() {
 #[test]
 fn undoing_a_resize_restores_each_length() {
     let (mut p, _) = project_with(vec![
-        Note::new(C4, 0, 240, 100),
+        Note::new(C4, 0, SIXTEENTH, 100),
         Note::new(E4, 480, 480, 90),
     ]);
     let mut history = History::new();
@@ -85,7 +85,7 @@ fn undoing_a_resize_restores_each_length() {
 
 #[test]
 fn undoing_an_add_removes_the_note_and_redo_brings_the_same_note_back() {
-    let (mut p, track) = project_with(vec![Note::new(C4, 0, 240, 100)]);
+    let (mut p, track) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100)]);
     let mut history = History::new();
     let before = timeline(&p);
 
@@ -112,9 +112,9 @@ fn undoing_a_delete_restores_the_notes_with_their_identity_and_order() {
     // The first two notes are twins (same start and pitch): only their order
     // in the clip tells them apart on the timeline.
     let (mut p, _) = project_with(vec![
-        Note::new(C4, 0, 240, 100),
-        Note::new(C4, 0, 240, 100),
-        Note::new(E4, 480, 240, 90),
+        Note::new(C4, 0, SIXTEENTH, 100),
+        Note::new(C4, 0, SIXTEENTH, 100),
+        Note::new(E4, 480, SIXTEENTH, 90),
     ]);
     let mut history = History::new();
     let before = timeline(&p);
@@ -151,8 +151,8 @@ fn undoing_a_delete_restores_the_notes_with_their_identity_and_order() {
 #[test]
 fn a_batch_of_commands_is_one_undo_step() {
     let (mut p, track) = project_with(vec![
-        Note::new(C4, 0, 240, 100),
-        Note::new(E4, 480, 240, 90),
+        Note::new(C4, 0, SIXTEENTH, 100),
+        Note::new(E4, 480, SIXTEENTH, 90),
     ]);
     let mut history = History::new();
     let before = timeline(&p);
@@ -234,7 +234,7 @@ fn a_batch_of_notes_with_one_that_does_not_fit_adds_none() {
 
 #[test]
 fn a_batch_with_a_failing_command_changes_nothing_and_is_not_a_step() {
-    let (mut p, track) = project_with(vec![Note::new(C4, 0, 240, 100)]);
+    let (mut p, track) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100)]);
     let mut history = History::new();
     let before = timeline(&p);
     let note = refs(&p);
@@ -266,7 +266,7 @@ fn a_batch_with_a_failing_command_changes_nothing_and_is_not_a_step() {
 
 #[test]
 fn a_new_edit_after_an_undo_clears_the_redo_stack() {
-    let (mut p, track) = project_with(vec![Note::new(C4, 0, 240, 100)]);
+    let (mut p, track) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100)]);
     let mut history = History::new();
     let note = refs(&p);
 
@@ -296,7 +296,7 @@ fn a_new_edit_after_an_undo_clears_the_redo_stack() {
 
 #[test]
 fn undo_and_redo_with_nothing_to_do_leave_the_project_alone() {
-    let (mut p, _) = project_with(vec![Note::new(C4, 0, 240, 100)]);
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100)]);
     let mut history = History::new();
     let before = timeline(&p);
 
@@ -314,8 +314,8 @@ fn undo_and_redo_with_nothing_to_do_leave_the_project_alone() {
 #[test]
 fn a_mixed_sequence_undoes_and_redoes_step_by_step() {
     let (mut p, track) = project_with(vec![
-        Note::new(C4, 0, 240, 100),
-        Note::new(E4, 480, 240, 90),
+        Note::new(C4, 0, SIXTEENTH, 100),
+        Note::new(E4, 480, SIXTEENTH, 90),
     ]);
     let mut history = History::new();
     let [c, e] = refs(&p)[..] else { panic!() };
@@ -395,7 +395,7 @@ fn a_mixed_sequence_undoes_and_redoes_step_by_step() {
 #[test]
 fn undoing_a_change_of_velocity_gives_every_note_back_its_own() {
     // Two notes hit differently, both set to the same velocity.
-    let (mut p, _) = project_with(vec![Note::new(C4, 0, 240, 30), Note::new(E4, 480, 240, 90)]);
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 30), Note::new(E4, 480, SIXTEENTH, 90)]);
     let mut history = History::new();
     let notes = refs(&p);
     let before = timeline(&p);
@@ -419,7 +419,7 @@ fn undoing_a_change_of_velocity_gives_every_note_back_its_own() {
 
 #[test]
 fn setting_velocities_to_what_they_already_are_is_not_a_step() {
-    let (mut p, _) = project_with(vec![Note::new(C4, 0, 240, 100)]);
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100)]);
     let mut history = History::new();
     let notes = refs(&p);
 
@@ -437,7 +437,7 @@ fn setting_velocities_to_what_they_already_are_is_not_a_step() {
 #[test]
 fn a_silent_note_made_to_sound_can_be_made_silent_again_by_undo() {
     // A file, or an AI, may hold a note with velocity 0. Whatever a note had, undo gives it back.
-    let (mut p, _) = project_with(vec![Note::new(C4, 0, 240, 0)]);
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 0)]);
     let mut history = History::new();
     let notes = refs(&p);
     let before = timeline(&p);

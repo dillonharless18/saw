@@ -433,6 +433,8 @@ button:disabled {
 }
 
 .track-list .track {
+  flex: 1;
+  min-width: 0;
   text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -449,11 +451,6 @@ button:disabled {
   display: flex;
   gap: 4px;
   align-items: center;
-}
-
-.track-row .track {
-  flex: 1;
-  min-width: 0;
 }
 
 /* A switch that is on looks lit; one that is off looks set aside. */

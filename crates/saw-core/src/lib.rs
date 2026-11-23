@@ -189,6 +189,10 @@ pub struct ClipPlacement {
     pub start_tick: u64,
 }
 
+/// What a synth track is called until the user says otherwise: the one a
+/// project starts with, and each one added ("Synth 2").
+pub const SYNTH_TRACK_NAME: &str = "Synth";
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Track {
     pub id: TrackId,

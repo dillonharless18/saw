@@ -6,7 +6,7 @@ use std::time::Duration;
 use saw_core::storage::{self, ChatEntry, StorageError};
 use saw_core::{
     ClipId, Command, CommandError, Hearing, Key, KeyChange, NoteId, NoteRef, NotesWrite, Project, ProjectSettings,
-    Proposal, REST_VOLUME, SCALES, Session, TimeSignature, TrackId, TrackSetting, Transform, TransformTarget,
+    Proposal, REST_VOLUME, SCALES, SYNTH_TRACK_NAME, Session, TimeSignature, TrackId, TrackSetting, Transform, TransformTarget,
 };
 use saw_engine::output::start_default_output;
 use saw_engine::{EngineHandle, Sequence};
@@ -873,15 +873,12 @@ fn apply_command(state: tauri::State<'_, AppState>, command: CommandDto) -> Resu
     change(&state, |session| session.edit(vec![command]))
 }
 
-/// What a new track is called until the user says otherwise.
-const NEW_TRACK: &str = "Synth";
-
 /// Add a synth track, named after the ones there are ("Synth 2"), as one
 /// undo step. An open proposal is rejected first, as for any edit.
 #[tauri::command]
 fn add_track(state: tauri::State<'_, AppState>) -> Result<EditResult, String> {
     change(&state, |session| {
-        let name = session.project().next_track_name(NEW_TRACK);
+        let name = session.project().next_track_name(SYNTH_TRACK_NAME);
         session.edit(vec![Command::AddTrack { name }])
     })
 }

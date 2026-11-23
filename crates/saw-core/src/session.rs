@@ -540,17 +540,22 @@ impl Session {
                 None => open.variations.push(variation),
             }
         } else {
-            let id = self.next_proposal_id;
-            self.next_proposal_id += 1;
-            // A new proposal is heard straight away: it is what was asked for.
-            self.hearing = Hearing::Proposal;
-            self.proposal = Some(Proposal {
-                id,
-                variations: vec![variation],
-                selected: 0,
-            });
+            self.open_proposal(variation);
         }
         Ok(self.proposal.as_ref().expect("a proposal is open after a write"))
+    }
+
+    /// Open a new proposal holding just `variation`, in place of any that is
+    /// open. It is heard straight away: it is what was asked for.
+    fn open_proposal(&mut self, variation: Variation) -> &Proposal {
+        let id = self.next_proposal_id;
+        self.next_proposal_id += 1;
+        self.hearing = Hearing::Proposal;
+        self.proposal.insert(Proposal {
+            id,
+            variations: vec![variation],
+            selected: 0,
+        })
     }
 
     /// Check `write` against the project and turn it into a variation.
@@ -611,7 +616,12 @@ impl Session {
             added,
         };
 
-        // Try it on a copy, so accepting can't fail on a note the project refuses.
+        self.tried(variation)
+    }
+
+    /// `variation`, once it has been tried on a copy of the project, so that
+    /// accepting it can't fail on a note the project refuses.
+    fn tried(&self, variation: Variation) -> Result<Variation, WriteError> {
         let mut trial = self.project.clone();
         for command in variation.commands() {
             let position = match &command {

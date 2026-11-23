@@ -512,6 +512,8 @@ export function ChatPanel({
     setConfirmingClear(false);
     const before = inFlight.current;
     before?.stop();
+    // Claude is answering from this moment, not from when the reply starts a tick later.
+    if (!before) setPending({ text: "", activity: null });
     const stopper = new AbortController();
     const reply: Reply = {
       stop: () => stopper.abort(),

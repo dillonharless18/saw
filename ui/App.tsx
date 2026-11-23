@@ -441,18 +441,33 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     setSelection([]);
   }, []);
 
+  /**
+   * Show an edit's result, and say so if the core refused it: the notice
+   * then begins with `refused` ("Could not …") and gives the core's reason.
+   * Once the edit works, an earlier refusal that began with any of `settles`
+   * (just `refused`, unless said otherwise) no longer stands; a notice about
+   * anything else does. `then` runs with the result when it worked.
+   */
+  const showOrSay = useCallback(
+    (result: Promise<EditResult>, refused: string, then: (made: EditResult) => void, settles: string[] = [refused]) => {
+      show(result);
+      result
+        .then((made) => {
+          then(made);
+          setNotice((now) => (now && settles.some((refusal) => now.startsWith(refusal)) ? null : now));
+        })
+        .catch((error) => setNotice(`${refused}: ${messageOf(error)}`));
+    },
+    [show],
+  );
+
   /** Add a track, as one undo step, and show it. */
   const addTrack = useCallback(() => {
-    const result = bridge.addTrack();
-    show(result);
-    result
-      .then((added) => {
-        const track = added.project.tracks.at(-1);
-        if (track) chooseTrack(track.id);
-        setNotice((now) => (now?.startsWith(TRACK_NOT_ADDED) ? null : now));
-      })
-      .catch((error) => setNotice(`${TRACK_NOT_ADDED}: ${messageOf(error)}`));
-  }, [bridge, show, chooseTrack]);
+    showOrSay(bridge.addTrack(), TRACK_NOT_ADDED, (added) => {
+      const track = added.project.tracks.at(-1);
+      if (track) chooseTrack(track.id);
+    });
+  }, [bridge, showOrSay, chooseTrack]);
 
   // A proposal for a track that is not showing brings it into view: it is there to be looked at.
   const proposedTrack = whole?.proposal?.trackId;
@@ -480,17 +495,14 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         return;
       }
       const result = bridge.applyCommands(notes.map((note) => ({ type: "addNote", trackId, ...note })));
-      show(result);
-      result
-        .then((made) => {
-          const step = made.project.doneSteps.at(-1);
-          if (step !== undefined) selectedBefore.current.set(step, selection);
-          // An earlier refusal of this kind no longer stands; a notice about anything else does.
-          setNotice((now) => (now && ADD_REFUSALS.some((refusal) => now.startsWith(refusal)) ? null : now));
-        })
-        .catch((error) => setNotice(`${refused}: ${messageOf(error)}`));
+      const remember = (made: EditResult) => {
+        const step = made.project.doneSteps.at(-1);
+        if (step !== undefined) selectedBefore.current.set(step, selection);
+      };
+      // A duplicate that works settles a refused paste too, and the other way round.
+      showOrSay(result, refused, remember, ADD_REFUSALS);
     },
-    [bridge, project, selection, show],
+    [bridge, project, selection, showOrSay],
   );
 
   /**

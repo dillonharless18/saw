@@ -6,7 +6,7 @@ import { NewProjectDialog } from "./NewProjectDialog";
 import { KeyPicker } from "./KeyPicker";
 import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
-import { changedTracks, showTrack } from "./tracks";
+import { ALL_SHOWN, changedTracks, showTrack, type NotesBehind } from "./tracks";
 import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
@@ -117,7 +117,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const [whole, setWhole] = useState<ProjectView | null>(null);
   // The track the user (or a change that had to be seen) asked to show; the first, until then.
   const [wantedTrack, setWantedTrack] = useState<number | null>(null);
-  const shown = useMemo(() => (whole ? showTrack(whole, wantedTrack) : null), [whole, wantedTrack]);
+  // Which of the other tracks' notes are drawn behind the one showing. A setting of the view:
+  // kept while the project is open, not saved with it, not an undo step.
+  const [notesBehind, setNotesBehind] = useState<NotesBehind>(ALL_SHOWN);
+  const shown = useMemo(
+    () => (whole ? showTrack(whole, wantedTrack, notesBehind) : null),
+    [whole, wantedTrack, notesBehind],
+  );
   // The project as everything that edits sees it: the showing track's notes only, so none of it
   // need know there are other tracks.
   const project = shown?.project ?? null;
@@ -178,6 +184,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const startOn = useCallback((opened: ProjectView) => {
     setWhole(opened);
     setWantedTrack(null);
+    // Its tracks are other tracks, numbered afresh.
+    setNotesBehind(ALL_SHOWN);
     setSelection([]);
     setPlayheadTick(0);
     setPlaying(false);
@@ -888,7 +896,14 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       <div inert={modal} style={{ display: "flex", flex: 1, minHeight: 0 }}>
         <div style={{ display: "flex", flex: 1, minWidth: 0 }}>
           {shown && whole && (
-            <TrackList tracks={whole.tracks} shown={shown.trackId} onShow={chooseTrack} onAdd={addTrack} />
+            <TrackList
+              tracks={whole.tracks}
+              shown={shown.trackId}
+              notesBehind={notesBehind}
+              onShow={chooseTrack}
+              onAdd={addTrack}
+              onNotesBehind={setNotesBehind}
+            />
           )}
           {shown && (
             <PianoRoll

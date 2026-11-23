@@ -23,17 +23,37 @@ export interface ShownProject {
 }
 
 /**
+ * Which of the other tracks' notes are drawn behind the track being edited.
+ * A note of one track is drawn behind another when all three allow it.
+ */
+export interface NotesBehind {
+  /** The switch for all tracks: off, no track's notes are drawn behind any other. */
+  all: boolean;
+  /** The tracks (by id) whose notes are drawn nowhere but on themselves. */
+  unseen: readonly number[];
+  /** The tracks (by id) that have no other track's notes drawn behind them. */
+  unseeing: readonly number[];
+}
+
+/** Every track's notes drawn behind every other: how a project starts. */
+export const ALL_SHOWN: NotesBehind = { all: true, unseen: [], unseeing: [] };
+
+/**
  * `whole` with the track `wanted` showing. If there is no such track (it
  * was never chosen, or an undo took it away), the first track shows.
+ * `notesBehind` says which of the other tracks' notes are drawn behind it.
  */
-export function showTrack(whole: ProjectView, wanted: number | null): ShownProject {
+export function showTrack(whole: ProjectView, wanted: number | null, notesBehind: NotesBehind = ALL_SHOWN): ShownProject {
   const trackId = whole.tracks.some((track) => track.id === wanted) ? wanted : whole.trackId;
   const project = { ...whole, trackId, notes: whole.notes.filter((note) => note.trackId === trackId) };
+  const seesOthers = notesBehind.all && (trackId === null || !notesBehind.unseeing.includes(trackId));
   return {
     trackId,
     project,
     onRoll: whole.proposal?.trackId === trackId ? project : { ...project, proposal: null },
-    behind: whole.notes.filter((note) => note.trackId !== trackId),
+    behind: seesOthers
+      ? whole.notes.filter((note) => note.trackId !== trackId && !notesBehind.unseen.includes(note.trackId))
+      : [],
   };
 }
 

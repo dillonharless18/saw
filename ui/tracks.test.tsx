@@ -14,7 +14,7 @@ import type { NoteView, ProjectView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
 import { click, GUTTER, high, low, onLow, openProposal, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
 import { asks, createScriptedProvider, says } from "./testing/scriptedProvider";
-import { changedTracks, showTrack } from "./tracks";
+import { ALL_SHOWN, changedTracks, showTrack, type NotesBehind } from "./tracks";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -45,6 +45,8 @@ async function renderApp(open: ProjectView = twoTracks) {
 
 const trackList = () => screen.getByRole("navigation", { name: "Tracks" });
 const row = (name: string) => within(trackList()).getByRole("button", { name });
+/** The names in the list, in order: each track's own button, not the switches beside it. */
+const trackNames = () => [...trackList().querySelectorAll("button.track")].map((button) => button.textContent);
 const showing = () => within(trackList()).getByRole("button", { current: true }).textContent;
 const selected = () => screen.queryByText(/selected$/)?.textContent ?? null;
 
@@ -52,8 +54,8 @@ describe("the track list", () => {
   it("lists the tracks in order and marks the one showing: the first, to begin with", async () => {
     await renderApp();
 
-    const names = within(trackList()).getAllByRole("button").map((button) => button.textContent);
-    expect(names).toEqual(["Synth", "Bass", "Add track"]);
+    expect(trackNames()).toEqual(["Synth", "Bass"]);
+    expect(row("Add track")).toBeTruthy();
     expect(showing()).toBe("Synth");
   });
 
@@ -86,7 +88,7 @@ describe("adding a track", () => {
 
     expect(bridge.addTrackCalls).toBe(1);
     expect(showing()).toBe("Synth 2");
-    expect(within(trackList()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Synth", "Synth 2", "Add track"]);
+    expect(trackNames()).toEqual(["Synth", "Synth 2"]);
   });
 
   it("goes back to the first track when the add is undone", async () => {
@@ -299,5 +301,54 @@ describe("which notes the editor works on", () => {
     expect(changedTracks(twoTracks, bassMoved)).toEqual([BASS]);
     // A track that came or went is not a change to another's notes.
     expect(changedTracks(project, twoTracks)).toEqual([BASS]);
+  });
+});
+
+describe("which other tracks' notes are drawn behind", () => {
+  const LEAD = 3;
+  const leadNote: NoteView = { clipId: 3, noteId: 1, trackId: LEAD, pitch: 72, startTick: 0, durationTicks: 480, velocity: 100 };
+  const threeTracks: ProjectView = {
+    ...twoTracks,
+    tracks: [...twoTracks.tracks, { id: LEAD, name: "Lead" }],
+    notes: [...twoTracks.notes, leadNote],
+  };
+  /** The notes drawn behind track `showing` with these settings. */
+  const behind = (showing: number, settings: Partial<NotesBehind>) =>
+    showTrack(threeTracks, showing, { ...ALL_SHOWN, ...settings }).behind;
+
+  it("is every other track's, with everything switched on", () => {
+    expect(showTrack(threeTracks, SYNTH).behind).toEqual([bassNote, leadNote]);
+    expect(behind(BASS, {})).toEqual([low, high, leadNote]);
+  });
+
+  it("is none at all with the switch for all tracks off", () => {
+    expect(behind(SYNTH, { all: false })).toEqual([]);
+    expect(behind(BASS, { all: false })).toEqual([]);
+  });
+
+  it("leaves out a track that is not to be seen from the others, and still shows that track its own notes and theirs", () => {
+    const bassUnseen = { unseen: [BASS] };
+
+    expect(behind(SYNTH, bassUnseen)).toEqual([leadNote]);
+    expect(behind(LEAD, bassUnseen)).toEqual([low, high]);
+    expect(behind(BASS, bassUnseen)).toEqual([low, high, leadNote]);
+    expect(showTrack(threeTracks, BASS, { ...ALL_SHOWN, ...bassUnseen }).project.notes).toEqual([bassNote]);
+  });
+
+  it("is none for a track that is not to see the others, and that track is still seen from them", () => {
+    const bassAlone = { unseeing: [BASS] };
+
+    expect(behind(BASS, bassAlone)).toEqual([]);
+    expect(behind(SYNTH, bassAlone)).toEqual([bassNote, leadNote]);
+  });
+
+  it("needs all three to allow it", () => {
+    // The synth is not seen from elsewhere and the lead sees nothing.
+    const settings = { unseen: [SYNTH], unseeing: [LEAD] };
+
+    expect(behind(BASS, settings)).toEqual([leadNote]);
+    expect(behind(LEAD, settings)).toEqual([]);
+    expect(behind(SYNTH, settings)).toEqual([bassNote, leadNote]);
+    expect(behind(BASS, { ...settings, all: false })).toEqual([]);
   });
 });

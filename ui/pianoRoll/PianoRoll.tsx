@@ -627,6 +627,8 @@ export function PianoRoll({
         <canvas
           ref={canvasRef}
           aria-label="Piano roll"
+          // How many notes of other tracks are drawn behind: a canvas cannot be read, so tests read this.
+          data-notes-behind={behind.length}
           onMouseDown={onMouseDown}
           onMouseMove={onHover}
           style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}

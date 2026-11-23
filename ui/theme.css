@@ -424,7 +424,7 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  width: 132px;
+  width: 248px;
   flex: none;
   padding: 8px;
   overflow-y: auto;
@@ -443,4 +443,39 @@ button:disabled {
   border-color: var(--accent);
   color: var(--text);
   font-weight: 600;
+}
+
+.track-row {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.track-row .track {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A switch that is on looks lit; one that is off looks set aside. */
+.track-switch {
+  flex: none;
+  font-size: 11px;
+  padding: 3px 6px;
+}
+
+.track-switch[aria-pressed="true"] {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+/* Off: struck through, at full strength so it can still be read. */
+.track-switch[aria-pressed="false"] {
+  text-decoration: line-through;
+}
+
+/* On, but with no effect while the switch for all tracks is off: not lit. */
+.track-switch.is-overruled[aria-pressed="true"] {
+  color: var(--text-muted);
+  border-color: var(--border);
+  border-style: dashed;
 }

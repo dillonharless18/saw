@@ -30,6 +30,23 @@ const GRID_OPTIONS = [
 ];
 const DEFAULT_GRID = 240;
 
+const OCTAVE = 12;
+
+/**
+ * How far an arrow key moves the selected notes: Up and Down a semitone (an
+ * octave with Shift), Left and Right one grid step. Null for any other key.
+ */
+function arrowMove(key: string, shift: boolean, gridTicks: number): { deltaTicks: number; deltaPitch: number } | null {
+  const pitchStep = shift ? OCTAVE : 1;
+  if (key === "ArrowUp") return { deltaTicks: 0, deltaPitch: pitchStep };
+  if (key === "ArrowDown") return { deltaTicks: 0, deltaPitch: -pitchStep };
+  // Shift sideways is not a move.
+  if (shift) return null;
+  if (key === "ArrowRight") return { deltaTicks: gridTicks, deltaPitch: 0 };
+  if (key === "ArrowLeft") return { deltaTicks: -gridTicks, deltaPitch: 0 };
+  return null;
+}
+
 /** Elements where Space must keep its normal typing meaning. */
 function isTextEntry(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -421,6 +438,16 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       }
       // Letters and digits typed at a menu (the Grid choice) are for the menu.
       const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !(event.target instanceof HTMLSelectElement);
+      // Arrows move the selected notes, once for every repeat of a held key. The core
+      // refuses a move that would take any of them out of range, and then none move.
+      // Not while a proposal is open: any edit discards it, and a stray arrow should not.
+      const movable = plain && selection.length > 0 && !proposal;
+      const move = movable ? arrowMove(event.key, event.shiftKey, grid) : null;
+      if (move) {
+        event.preventDefault();
+        edit({ type: "moveNotes", notes: selection, ...move });
+        return;
+      }
       // 1 to 9 pick a variation, when the proposal offers a choice and has that many.
       const variation = /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : -1;
       const choices = proposal && proposal.variations.length > 1 ? proposal.variations.length : 0;
@@ -472,6 +499,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     edit,
     show,
     selection,
+    grid,
     proposal,
     acceptProposal,
     rejectProposal,

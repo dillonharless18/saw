@@ -21,6 +21,8 @@
 
   /* Accent */
   --accent: #ff5c8a;
+  /* Behind a control that is lit (a switch that is on): the accent, thinned. */
+  --lit-fill: color-mix(in srgb, var(--accent) 22%, transparent);
   --accent-text: #16171b;
 
   /* Piano roll */
@@ -491,7 +493,7 @@ button:disabled {
 .track-switch[aria-pressed="true"] {
   color: var(--text);
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  background: var(--lit-fill);
 }
 
 .track-switch[aria-pressed="false"] {

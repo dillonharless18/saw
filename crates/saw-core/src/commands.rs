@@ -29,6 +29,19 @@ pub enum Command {
     DeleteNotes {
         notes: Vec<NoteRef>,
     },
+    /// Move each note's start to the nearest multiple of `step_ticks` on the
+    /// project's timeline (halfway goes to the later one). Lengths are kept.
+    /// A note that would land outside its clip, or beyond the end of the
+    /// project, goes to the step before instead.
+    QuantiseNotes {
+        notes: Vec<NoteRef>,
+        step_ticks: u64,
+    },
+    /// Put each listed note's start (in its clip) back exactly: the inverse
+    /// of `QuantiseNotes`, which moves every note by its own amount.
+    RestoreStarts {
+        notes: Vec<(NoteRef, u64)>,
+    },
     /// Give each listed note the velocity beside it, 0 to 127 as anywhere
     /// else a note is checked. A value for every note: whatever asks
     /// decides the values (and may be stricter) and this only sets them.
@@ -95,6 +108,8 @@ pub enum CommandError {
     BadLength { bars: u32 },
     /// The tempo is outside `MIN_TEMPO` to `MAX_TEMPO`, or not a number.
     BadTempo,
+    /// Notes were to be quantised to a step of no length.
+    NoStep,
     /// The loop would be empty, backwards or reach outside the project,
     /// which is `length_ticks` long.
     BadLoop {
@@ -127,6 +142,7 @@ impl fmt::Display for CommandError {
             CommandError::BadLength { bars } => {
                 write!(f, "a project must be 1 to {MAX_BARS} bars long (got {bars})")
             }
+            CommandError::NoStep => write!(f, "notes cannot be quantised to a step of no length"),
             CommandError::BadTempo => write!(f, "the tempo must be {MIN_TEMPO} to {MAX_TEMPO} bpm"),
             CommandError::BadLoop {
                 start_tick,
@@ -234,6 +250,31 @@ impl Project {
                 })?;
                 Ok((resized, inverse))
             }
+            Command::QuantiseNotes { notes, step_ticks } => {
+                if step_ticks == 0 {
+                    return Err(CommandError::NoStep);
+                }
+                let mut quantised = Vec::with_capacity(notes.len());
+                for r in &notes {
+                    let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
+                    let start_tick = self.quantised_start(*r, note.start_tick, step_ticks);
+                    let clip_length = self.clip(r.clip).expect("the note's clip exists").length_ticks;
+                    check(Note { start_tick, ..note }, clip_length, Some(*r))?;
+                    quantised.push((*r, start_tick));
+                }
+                let previous = self.set_starts(quantised);
+                Ok((notes, Command::RestoreStarts { notes: previous }))
+            }
+            Command::RestoreStarts { notes } => {
+                for (r, start_tick) in &notes {
+                    let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
+                    let clip_length = self.clip(r.clip).expect("the note's clip exists").length_ticks;
+                    check(Note { start_tick: *start_tick, ..note }, clip_length, Some(*r))?;
+                }
+                let restored = notes.iter().map(|(r, _)| *r).collect();
+                let previous = self.set_starts(notes);
+                Ok((restored, Command::RestoreStarts { notes: previous }))
+            }
             Command::SetVelocities { notes } => {
                 // What each note had, once per note, to put back exactly.
                 let mut previous: Vec<(NoteRef, u8)> = Vec::with_capacity(notes.len());
@@ -320,6 +361,47 @@ impl Project {
         }
     }
 
+    /// Where `QuantiseNotes` puts a note of `clip_start` (its start in its
+    /// clip): the nearest multiple of `step` on the timeline, the later of
+    /// two equally near. If that is outside the clip, or carries a note that
+    /// is inside the project beyond its end, the multiple on the other side
+    /// is taken; if that will not do either, the note stays where it is.
+    fn quantised_start(&self, r: NoteRef, clip_start: u64, step: u64) -> u64 {
+        let offset = self.clip_offset(r.clip);
+        let clip_end = offset + self.clip(r.clip).expect("the note's clip exists").length_ticks;
+        let start = offset + clip_start;
+        // A note already hidden beyond the end of the project may stay beyond it.
+        let project_end = self.length_ticks();
+        let end = if start < project_end { clip_end.min(project_end) } else { clip_end };
+        let fits = |tick: u64| (offset..end).contains(&tick);
+
+        let before = start - start % step;
+        let after = before + step;
+        let (nearest, other) = if start - before < after - start { (before, after) } else { (after, before) };
+        let target = if fits(nearest) {
+            nearest
+        } else if fits(other) {
+            other
+        } else {
+            start
+        };
+        target - offset
+    }
+
+    /// Give each listed note the start beside it (in its clip), which the
+    /// caller has checked. Returns what each had, once per note, to put back.
+    fn set_starts(&mut self, notes: Vec<(NoteRef, u64)>) -> Vec<(NoteRef, u64)> {
+        let mut previous: Vec<(NoteRef, u64)> = Vec::with_capacity(notes.len());
+        for (r, start_tick) in notes {
+            let note = self.note_mut(r).expect("the caller checked the note exists");
+            if !previous.iter().any(|(seen, _)| *seen == r) {
+                previous.push((r, note.start_tick));
+            }
+            note.start_tick = start_tick;
+        }
+        previous
+    }
+
     /// Where on the timeline `clip` first starts (0 if it is not placed).
     fn clip_offset(&self, clip: ClipId) -> u64 {
         self.placements_of(clip).map(|p| p.start_tick).min().unwrap_or(0)
@@ -388,6 +470,13 @@ impl Project {
             Command::SetLength { bars } => *bars == self.length_bars && self.clips_to_grow(*bars).is_empty(),
             Command::SetLoop { start_tick, end_tick } => (*start_tick, *end_tick) == self.loop_range,
             Command::SetTempo { bpm } => *bpm == self.tempo_bpm,
+            Command::QuantiseNotes { notes, step_ticks } => {
+                *step_ticks != 0
+                    && notes.iter().all(|r| {
+                        self.note(*r)
+                            .is_some_and(|n| self.quantised_start(*r, n.start_tick, *step_ticks) == n.start_tick)
+                    })
+            }
             Command::SetVelocities { notes } => notes
                 .iter()
                 .all(|(r, velocity)| self.note(*r).is_some_and(|n| n.velocity == *velocity)),

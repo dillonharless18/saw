@@ -270,6 +270,10 @@ enum CommandDto {
     DeleteNotes {
         notes: Vec<NoteRefDto>,
     },
+    QuantiseNotes {
+        notes: Vec<NoteRefDto>,
+        step_ticks: u64,
+    },
     SetVelocities {
         notes: Vec<NoteVelocityDto>,
     },
@@ -328,6 +332,10 @@ impl From<CommandDto> for Command {
                 delta_ticks,
             },
             CommandDto::DeleteNotes { notes } => Command::DeleteNotes { notes: refs(notes) },
+            CommandDto::QuantiseNotes { notes, step_ticks } => Command::QuantiseNotes {
+                notes: refs(notes),
+                step_ticks,
+            },
             CommandDto::SetVelocities { notes } => Command::SetVelocities {
                 notes: notes.into_iter().map(|n| (n.note.into(), n.velocity)).collect(),
             },

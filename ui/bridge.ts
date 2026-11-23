@@ -174,6 +174,8 @@ export type EditCommand =
   | { type: "moveNotes"; notes: NoteRef[]; deltaTicks: number; deltaPitch: number }
   | { type: "resizeNotes"; notes: NoteRef[]; deltaTicks: number }
   | { type: "deleteNotes"; notes: NoteRef[] }
+  /** Move each note's start to the nearest multiple of `stepTicks`; lengths are kept. */
+  | { type: "quantiseNotes"; notes: NoteRef[]; stepTicks: number }
   /** Give each listed note the velocity beside it (1 to 127), as one step. */
   | { type: "setVelocities"; notes: (NoteRef & { velocity: number })[] }
   | { type: "setLength"; bars: number }

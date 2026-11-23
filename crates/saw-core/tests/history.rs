@@ -449,3 +449,45 @@ fn a_silent_note_made_to_sound_can_be_made_silent_again_by_undo() {
     assert_eq!(history.undo(&mut p), Ok(Some(notes)));
     assert_eq!(timeline(&p), before);
 }
+
+#[test]
+fn undoing_a_quantise_puts_every_note_back_where_it_was() {
+    // Each off the grid by a different amount, so no single shift undoes it.
+    let (mut p, _) = project_with(vec![
+        Note::new(C4, 10, SIXTEENTH, 100),
+        Note::new(E4, 230, SIXTEENTH, 100),
+        Note::new(C4, 600, SIXTEENTH, 100),
+    ]);
+    let mut history = History::new();
+    let notes = refs(&p);
+    let before = timeline(&p);
+
+    history
+        .apply(
+            &mut p,
+            vec![Command::QuantiseNotes {
+                notes: notes.clone(),
+                step_ticks: SIXTEENTH,
+            }],
+        )
+        .expect("quantising should succeed");
+    let after = timeline(&p);
+    assert_ne!(after, before);
+
+    assert_eq!(history.undo(&mut p), Ok(Some(notes)), "the notes come back to be selected");
+    assert_eq!(timeline(&p), before);
+    history.redo(&mut p).expect("redo should succeed");
+    assert_eq!(timeline(&p), after);
+}
+
+#[test]
+fn quantising_notes_that_are_all_on_the_grid_is_not_a_step() {
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100), Note::new(E4, 480, SIXTEENTH, 100)]);
+    let mut history = History::new();
+    let notes = refs(&p);
+
+    let touched = history.apply(&mut p, vec![Command::QuantiseNotes { notes, step_ticks: SIXTEENTH }]);
+
+    assert_eq!(touched, Ok(vec![]));
+    assert_eq!(history.undo(&mut p), Ok(None), "there is nothing to undo");
+}

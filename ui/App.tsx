@@ -641,6 +641,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         if (!event.repeat) selectVariation(variation);
         return;
       }
+      // Q quantises the selected notes: their starts go to the grid. Inert, as the
+      // arrows are, while a proposal is open.
+      if (plain && event.key.toLowerCase() === "q" && selection.length > 0 && !proposal) {
+        event.preventDefault();
+        if (!event.repeat) edit({ type: "quantiseNotes", notes: selection, stepTicks: grid });
+        return;
+      }
       // F shows the whole project again.
       if (plain && event.key.toLowerCase() === "f") {
         event.preventDefault();

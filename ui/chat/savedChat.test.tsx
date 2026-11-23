@@ -13,6 +13,7 @@ import App from "../App";
 import type { ProjectView, SavedChatEntry } from "../bridge";
 import type { ToolCall } from "../model/provider";
 import { createFakeBridge } from "../testing/fakeBridge";
+import { shownAsEdited, shownName } from "../testing/projectTitle";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
 
@@ -110,7 +111,7 @@ describe("saving the conversation", () => {
   it("does not make the project unsaved", async () => {
     const { user } = await renderApp([says("Two notes.")], inSong);
     await ask(user, "what is here?", "Two notes.");
-    expect(screen.queryByLabelText("Unsaved changes marker")).toBeNull();
+    expect(shownAsEdited()).toBe(false);
   });
 
   it("saves a proposal as discarded while it is open and as accepted once it is", async () => {
@@ -263,7 +264,7 @@ describe("reopening a project with a saved conversation", () => {
       b.refuseChat = "The saved conversation could not be shown: it is damaged: the chat file is empty";
     });
     expect(await screen.findByText(/The saved conversation could not be shown: it is damaged/)).toBeTruthy();
-    expect(screen.getByLabelText("Project name").textContent).toBe(SONG);
+    expect(shownName()).toBe(SONG);
     expect(screen.getByLabelText("Ask Claude")).toBeTruthy();
   });
 
@@ -328,7 +329,7 @@ describe("clearing the chat", () => {
     expect([bridge.undoCalls, bridge.redoCalls, bridge.stepUndoCalls.length]).toEqual([0, 0, 0]);
     expect([bridge.rejectCalls, bridge.acceptCalls.length]).toEqual([0, 0]);
     expect(bridge.openProposal).not.toBeNull();
-    expect(screen.queryByLabelText("Unsaved changes marker")).toBeNull();
+    expect(shownAsEdited()).toBe(false);
   });
 
   it("leaves an open proposal somewhere to be answered, outside the saved conversation", async () => {

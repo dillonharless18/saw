@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
 import type { NamedProject, ProjectView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
+import { shownName } from "./testing/projectTitle";
 import { click, onLow, project, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider, says, type Script } from "./testing/scriptedProvider";
 
@@ -38,7 +39,7 @@ const waltz: NamedProject = {
   } satisfies ProjectView,
 };
 
-const name = () => screen.getByLabelText("Project name").textContent;
+const name = shownName;
 const field = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
 const button = (label: string) => screen.getByRole("button", { name: label }) as HTMLButtonElement;
 const SAVE = "{Meta>}s{/Meta}";

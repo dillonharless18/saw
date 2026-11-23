@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
 import type { NamedProject, ProjectView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
+import { shownAsEdited, shownName } from "./testing/projectTitle";
 import { click, onLow, project, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider } from "./testing/scriptedProvider";
 
@@ -32,8 +33,7 @@ const waltz: NamedProject = { name: "Waltz", project: { ...project, tempoBpm: 95
 
 const prompt = () => screen.queryByRole("alertdialog", { name: "Unsaved changes" });
 const newDialog = () => screen.queryByRole("dialog", { name: "New project" });
-const name = () => screen.getByLabelText("Project name").textContent;
-const marker = () => screen.queryByLabelText("Unsaved changes marker");
+const name = shownName;
 const tempo = () => (screen.getByLabelText("Tempo") as HTMLInputElement).value;
 const answer = (user: ReturnType<typeof userEvent.setup>, label: string) =>
   user.click(within(prompt()!).getByRole("button", { name: label }));
@@ -44,20 +44,20 @@ const SAVE = "{Meta>}s{/Meta}";
 describe("the unsaved marker", () => {
   it("shows in the header and the window title while there are unsaved changes", async () => {
     const { bridge } = await renderApp(edited);
-    expect(marker()?.textContent).toBe("Edited");
+    expect(shownAsEdited()).toBe(true);
     expect(bridge.titles.at(-1)).toBe("Untitled — Edited");
   });
 
   it("is absent when nothing has changed", async () => {
     const { bridge } = await renderApp(project);
-    expect(marker()).toBeNull();
+    expect(shownAsEdited()).toBe(false);
     expect(bridge.titles.at(-1)).toBe("Untitled");
   });
 
   it("goes when the project is saved, and the title takes the project's name", async () => {
     const { bridge, user } = await renderApp(edited);
     await user.keyboard(SAVE);
-    await waitFor(() => expect(marker()).toBeNull());
+    await waitFor(() => expect(shownAsEdited()).toBe(false));
     expect(bridge.titles.at(-1)).toBe("My Song");
   });
 
@@ -67,9 +67,9 @@ describe("the unsaved marker", () => {
     bridge.respondHistory = () => ({ project, notes: [] });
     await click(screen.getByLabelText("Piano roll"), onLow);
     await user.keyboard("{Backspace}");
-    await waitFor(() => expect(marker()).not.toBeNull());
+    await waitFor(() => expect(shownAsEdited()).toBe(true));
     await user.keyboard("{Meta>}z{/Meta}");
-    await waitFor(() => expect(marker()).toBeNull());
+    await waitFor(() => expect(shownAsEdited()).toBe(false));
     expect(bridge.titles.slice(-2)).toEqual(["Untitled — Edited", "Untitled"]);
   });
 
@@ -78,7 +78,7 @@ describe("the unsaved marker", () => {
     bridge.afterSave = edited;
     await user.keyboard(SAVE);
     await waitFor(() => expect(name()).toBe("My Song"));
-    expect(marker()).not.toBeNull();
+    expect(shownAsEdited()).toBe(true);
   });
 });
 
@@ -93,7 +93,7 @@ describe("leaving a project with unsaved changes", () => {
     expect(prompt()).toBeNull();
     expect(newDialog()).toBeNull();
     expect(bridge.saveCalls).toEqual([]);
-    expect(marker()).not.toBeNull();
+    expect(shownAsEdited()).toBe(true);
   });
 
   it("goes on to the New dialog after Don't Save, saving nothing", async () => {
@@ -105,7 +105,7 @@ describe("leaving a project with unsaved changes", () => {
     expect(newDialog()).not.toBeNull();
     expect(bridge.saveCalls).toEqual([]);
     await user.click(within(newDialog()!).getByRole("button", { name: "Create" }));
-    await waitFor(() => expect(marker()).toBeNull());
+    await waitFor(() => expect(shownAsEdited()).toBe(false));
   });
 
   it("saves and then goes on to the New dialog after Save", async () => {

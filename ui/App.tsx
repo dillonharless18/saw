@@ -18,6 +18,7 @@ import {
   type Hearing,
   type NamedProject,
   type NoteRef,
+  type NoteView,
   type ProjectView,
   type Bridge,
 } from "./bridge";
@@ -32,6 +33,9 @@ const GRID_OPTIONS = [
 const DEFAULT_GRID = 240;
 
 const OCTAVE = 12;
+/** A note to be added, at an absolute tick. */
+type NewNote = Pick<NoteView, "pitch" | "startTick" | "durationTicks" | "velocity">;
+
 /** How the notice begins when a duplicate could not be made. */
 const NOT_DUPLICATED = "Could not duplicate";
 
@@ -116,8 +120,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       ? "Claude is still answering. Wait for it to finish before starting a new project."
       : null;
 
-  // The notes each duplicate copied, by the undo step it made, to select again if that step is undone.
-  const copiedBy = useRef(new Map<number, NoteRef[]>());
+  // What was selected before each step that added copies, by the step's id, to select again if it is undone.
+  const selectedBefore = useRef(new Map<number, NoteRef[]>());
   // The step an undo would undo, as of the project on screen.
   const latestStep = useRef<number | undefined>(undefined);
   latestStep.current = project?.doneSteps.at(-1);
@@ -133,7 +137,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     setAnswers((count) => count + 1);
     setProjectNumber((count) => count + 1);
     // Its undo steps are numbered afresh.
-    copiedBy.current.clear();
+    selectedBefore.current.clear();
   }, []);
 
   // The name the project is saved under, or null if it never was.
@@ -322,9 +326,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       .then(({ project, notes }) => {
         setProject(project);
         const exists = (s: NoteRef) => project.notes.some((n) => sameNote(n, s));
-        // A duplicate just undone: its copies are gone, so the notes it copied are selected again.
+        // Copies just undone are gone, so what was selected before they were made is selected again.
         const undone = latestStep.current !== undefined && !project.doneSteps.includes(latestStep.current);
-        const copied = undone ? copiedBy.current.get(latestStep.current as number) : undefined;
+        const copied = undone ? selectedBefore.current.get(latestStep.current as number) : undefined;
         if (copied) {
           setSelection(copied.filter(exists));
           return;
@@ -344,40 +348,52 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const undoStep = useCallback((step: number) => show(bridge.undoStep(step)), [bridge, show]);
 
   /**
+   * Add `notes` as one undo step, or none of them: one that would start
+   * beyond the end of the project stops them all, and `refused` ("Could not
+   * …") then begins the notice saying why. They come back selected; undoing
+   * the step selects what is selected now.
+   */
+  const addAsOneEdit = useCallback(
+    (notes: NewNote[], refused: string) => {
+      if (!project || project.trackId === null) return;
+      const { trackId, lengthTicks } = project;
+      // All or none: a phrase is not half made.
+      if (notes.some((note) => note.startTick >= lengthTicks)) {
+        setNotice(`${refused}: the copy would start beyond the end of the project. Make the project longer first.`);
+        return;
+      }
+      const result = bridge.applyCommands(notes.map((note) => ({ type: "addNote", trackId, ...note })));
+      show(result);
+      result
+        .then((made) => {
+          const step = made.project.doneSteps.at(-1);
+          if (step !== undefined) selectedBefore.current.set(step, selection);
+          // An earlier refusal no longer stands; a notice about anything else does.
+          setNotice((now) => (now?.startsWith(refused) ? null : now));
+        })
+        .catch((error) => setNotice(`${refused}: ${messageOf(error)}`));
+    },
+    [bridge, project, selection, show],
+  );
+
+  /**
    * Copy the selected notes straight after themselves, as one undo step; the
    * copies come back selected, so doing it again repeats the phrase.
    */
   const duplicate = useCallback(() => {
-    if (!project || project.trackId === null) return;
-    const { trackId, lengthTicks } = project;
-    const originals = project.notes.filter((note) => selection.some((s) => sameNote(s, note)));
+    const originals = (project?.notes ?? []).filter((note) => selection.some((s) => sameNote(s, note)));
     if (originals.length === 0) return;
     const shift = duplicateShift(originals, grid);
-    // All or none: a phrase is not half repeated.
-    if (originals.some((note) => note.startTick + shift >= lengthTicks)) {
-      setNotice(`${NOT_DUPLICATED}: the copy would start beyond the end of the project. Make the project longer first.`);
-      return;
-    }
-    const result = bridge.applyCommands(
+    addAsOneEdit(
       originals.map(({ pitch, startTick, durationTicks, velocity }) => ({
-        type: "addNote",
-        trackId,
         pitch,
         startTick: startTick + shift,
         durationTicks,
         velocity,
       })),
+      NOT_DUPLICATED,
     );
-    show(result);
-    result
-      .then((made) => {
-        const step = made.project.doneSteps.at(-1);
-        if (step !== undefined) copiedBy.current.set(step, selection);
-        // An earlier refusal no longer stands; a notice about anything else does.
-        setNotice((now) => (now?.startsWith(NOT_DUPLICATED) ? null : now));
-      })
-      .catch((error) => setNotice(`${NOT_DUPLICATED}: ${messageOf(error)}`));
-  }, [bridge, project, selection, grid, show]);
+  }, [project, selection, grid, addAsOneEdit]);
 
   /** Send an edit to the core. */
   const edit = useCallback((command: EditCommand) => show(bridge.applyCommand(command)), [bridge, show]);

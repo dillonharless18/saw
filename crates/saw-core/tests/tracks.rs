@@ -197,3 +197,99 @@ fn a_file_whose_tracks_share_a_name_or_have_none_is_damaged() {
         assert!(refusal.contains("track"), "\"{bad}\": {refusal}");
     }
 }
+
+// Renaming a track.
+
+fn rename(track: saw_core::TrackId, name: &str) -> Command {
+    Command::RenameTrack { track, name: name.to_string() }
+}
+
+#[test]
+fn renaming_a_track_changes_its_name_and_nothing_else() {
+    let mut p = Project::demo();
+    let synth = p.tracks()[0].id;
+    let notes = p.timeline_notes();
+
+    p.apply(rename(synth, "  Lead ")).unwrap();
+
+    assert_eq!(names(&p), ["Lead"], "kept without the space around it");
+    assert_eq!(p.tracks()[0].id, synth);
+    assert_eq!(p.timeline_notes(), notes);
+}
+
+#[test]
+fn a_track_cannot_be_renamed_to_nothing_or_to_another_tracks_name() {
+    let mut p = empty();
+    p.apply(add("Bass")).unwrap();
+    let bass = p.tracks()[1].id;
+
+    assert_eq!(p.apply(rename(bass, " ")), Err(CommandError::BadTrackName { name: " ".to_string() }));
+    assert_eq!(p.apply(rename(bass, "Synth")), Err(CommandError::BadTrackName { name: "Synth".to_string() }));
+    assert_eq!(
+        p.apply(rename(saw_core::TrackId(99), "Lead")),
+        Err(CommandError::UnknownTrack(saw_core::TrackId(99)))
+    );
+    assert_eq!(names(&p), ["Synth", "Bass"]);
+}
+
+#[test]
+fn renaming_is_undone_and_redone_and_a_name_it_already_has_is_not_a_step() {
+    let mut p = empty();
+    let mut history = History::new();
+    let synth = p.tracks()[0].id;
+
+    history.apply(&mut p, vec![rename(synth, "Lead")]).unwrap();
+    // The same name again, and the same with space around it.
+    history.apply(&mut p, vec![rename(synth, "Lead")]).unwrap();
+    history.apply(&mut p, vec![rename(synth, " Lead ")]).unwrap();
+
+    history.undo(&mut p).unwrap();
+    assert_eq!(names(&p), ["Synth"], "one undo is back to the first name");
+    assert_eq!(history.undo(&mut p), Ok(None));
+    history.redo(&mut p).unwrap();
+    assert_eq!(names(&p), ["Lead"]);
+}
+
+#[test]
+fn a_new_name_is_saved_with_the_project() {
+    let mut p = Project::demo();
+    let synth = p.tracks()[0].id;
+    p.apply(rename(synth, "Lead")).unwrap();
+
+    let back = Project::from_file_text(&p.to_file_text()).unwrap();
+
+    assert_eq!(names(&back), ["Lead"]);
+}
+
+#[test]
+fn renaming_a_track_keeps_an_open_proposal_for_it_and_counts_as_a_change_to_save() {
+    let mut s = Session::new(empty());
+    let synth = s.project().tracks()[0].id;
+    let id = s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 C4 1/4 v100")).unwrap().id;
+
+    s.edit(vec![rename(synth, "Lead")]).unwrap();
+
+    assert_eq!(s.proposal().map(|p| p.id), Some(id));
+    assert!(s.has_unsaved_changes());
+    assert!(s.accept(id).unwrap().is_some(), "and it can still be accepted, onto the renamed track");
+    assert_eq!(s.project().timeline_notes().len(), 1);
+}
+
+// Deleting a track, through the session.
+
+#[test]
+fn deleting_a_track_discards_an_open_proposal_and_undo_brings_the_track_back_with_its_notes() {
+    let mut s = Session::new(empty());
+    s.edit(vec![add("Bass")]).unwrap();
+    let bass = s.project().tracks()[1].id;
+    s.edit(vec![note_on(bass, C4)]).unwrap();
+    s.write_notes(NotesWrite::new("Bass", 1, 1, "1.1.000 C2 1/4 v100")).unwrap();
+
+    s.edit(vec![Command::RemoveTrack { track: bass }]).unwrap();
+    assert!(s.proposal().is_none());
+    assert_eq!(names(s.project()), ["Synth"]);
+
+    let back = s.undo().unwrap().expect("there was a step to undo");
+    assert_eq!(names(s.project()), ["Synth", "Bass"]);
+    assert_eq!(back.len(), 1, "its note is handed back to be selected");
+}

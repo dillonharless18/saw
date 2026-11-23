@@ -114,21 +114,24 @@ describe("a track in the list", () => {
     expect(items).toHaveLength(2);
     const bass = items[1];
     // The name has the block's first line to itself, so a long one can be read.
-    expect(bass.firstElementChild?.textContent).toBe("Bass");
-    expect(bass.firstElementChild?.className).toContain("track");
+    const nameLine = bass.firstElementChild;
+    expect(nameLine?.textContent).toBe("Bass");
+    expect(nameLine?.className).toContain("track");
     const switches = within(bass).getByRole("group", { name: "Bass: other tracks\u2019 notes" });
     expect(within(switches).getAllByRole("button").map((each) => each.textContent)).toEqual(["On others", "Others here"]);
-    // The switches are not on the name's own line.
-    expect(bass.firstElementChild?.contains(switches)).toBe(false);
-    expect(switches.previousElementSibling).toBe(bass.firstElementChild);
+    // The switches, and the track's small tools, are on the line under the name.
+    expect(nameLine?.contains(switches)).toBe(false);
+    expect(switches.parentElement?.previousElementSibling).toBe(nameLine);
+    expect(within(switches.parentElement as HTMLElement).getByRole("button", { name: "Rename Bass" })).toBeTruthy();
   });
 
-  it("has only its name in a project with one track", async () => {
+  it("has its name and its tools, and no switches, in a project with one track", async () => {
     await renderApp(project);
 
     const [only] = within(trackList()).getAllByRole("listitem");
-    expect(only.children).toHaveLength(1);
-    expect(only.textContent).toBe("Synth");
+    expect(only.firstElementChild?.textContent).toBe("Synth");
+    expect(within(only).queryByRole("group")).toBeNull();
+    expect(within(only).getByRole("button", { name: "Rename Synth" })).toBeTruthy();
   });
 });
 

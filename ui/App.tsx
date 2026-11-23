@@ -6,7 +6,7 @@ import { NewProjectDialog } from "./NewProjectDialog";
 import { KeyPicker } from "./KeyPicker";
 import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
-import { ALL_SHOWN, changedTracks, showTrack, type NotesBehind } from "./tracks";
+import { ALL_SHOWN, appearedTrack, changedTracks, neighbourOf, showTrack, type NotesBehind } from "./tracks";
 import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
@@ -53,6 +53,11 @@ const NOT_PASTED = "Could not paste";
 const NO_NOTES: NoteRef[] = [];
 /** How the notice begins when a track could not be added. */
 const TRACK_NOT_ADDED = "Could not add a track";
+/** How the notice begins when a track could not be renamed, or deleted. */
+const TRACK_NOT_RENAMED = "Could not rename the track";
+const TRACK_NOT_DELETED = "Could not delete the track";
+/** How the notice begins once a track has been deleted. */
+const TRACK_DELETED = "Deleted ";
 /** Said when New or Open is asked for while Claude is answering: its tool calls would land on the other project. */
 const CLAUDE_IS_ANSWERING =
   "Claude is answering. Stop it (⌘.) or wait for it to finish before starting or opening a project.";
@@ -405,27 +410,41 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     bridge.toggle().then(setPlaying);
   }, [bridge]);
 
-  /** Redraw from the project the core returns after an edit, an undo or a redo. */
-  const show = useCallback((result: Promise<EditResult>) => {
+  /**
+   * Redraw from the project the core returns after an edit, an undo or a
+   * redo. `after` then runs with what came back, if the change worked.
+   */
+  const show = useCallback((result: Promise<EditResult>, after?: (made: EditResult) => void) => {
     result
       .finally(() => setAnswers((count) => count + 1))
-      .then(({ project, notes }) => {
+      .then((made) => {
+        const { project, notes } = made;
         setWhole(project);
         const exists = (s: NoteRef) => project.notes.some((n) => sameNote(n, s));
         // A change that left the showing track's notes alone and touched another's (an undo, most
         // often) is shown, not made out of sight.
         const { whole: was, shownTrack } = latest.current;
-        const touched = was ? changedTracks(was, project) : [];
-        if (touched.length > 0 && (shownTrack === null || !touched.includes(shownTrack))) setWantedTrack(touched[0]);
+        if (was) {
+          // Among the tracks there are now: one that was deleted has nothing left to show.
+          const touched = changedTracks(was, project).filter((id) => project.tracks.some((t) => t.id === id));
+          if (touched.length > 0 && (shownTrack === null || !touched.includes(shownTrack))) setWantedTrack(touched[0]);
+          // The showing track has gone (deleted, or its delete redone): the one beside it is shown.
+          const beside = neighbourOf(was, project, shownTrack);
+          if (beside !== null) setWantedTrack(beside);
+          // A track that was not there before (a delete undone, an add redone) is shown: it is what changed.
+          const appeared = appearedTrack(was, project);
+          if (appeared !== null) setWantedTrack(appeared);
+        }
+        // What was said of a deleted track holds until the next change.
+        setNotice((now) => (now?.startsWith(TRACK_DELETED) ? null : now));
         // Copies just undone are gone, so what was selected before they were made is selected again.
         const undone = latestStep.current !== undefined && !project.doneSteps.includes(latestStep.current);
         const before = undone ? selectedBefore.current.get(latestStep.current as number) : undefined;
-        if (before) {
-          setSelection(before.filter(exists));
-          return;
-        }
+        if (before) setSelection(before.filter(exists));
         // Select what the change created, brought back or changed; otherwise keep whatever survived it.
-        setSelection((current) => (notes.length > 0 ? notes : current.filter(exists)));
+        else setSelection((current) => (notes.length > 0 ? notes : current.filter(exists)));
+        // Last, what the caller does with a change that worked: it has the final say on what shows.
+        after?.(made);
       })
       .catch((error) => {
         console.error("edit rejected:", error);
@@ -437,6 +456,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   /** Show this track in the editor. What was selected was the other track's, so it is let go. */
   const chooseTrack = useCallback((trackId: number) => {
+    // The track already showing keeps its selection: nothing is being left.
+    if (trackId === latest.current.shownTrack) return;
     setWantedTrack(trackId);
     setSelection([]);
   }, []);
@@ -450,13 +471,18 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
    */
   const showOrSay = useCallback(
     (result: Promise<EditResult>, refused: string, then: (made: EditResult) => void, settles: string[] = [refused]) => {
-      show(result);
-      result
-        .then((made) => {
-          then(made);
-          setNotice((now) => (now && settles.some((refusal) => now.startsWith(refusal)) ? null : now));
-        })
-        .catch((error) => setNotice(`${refused}: ${messageOf(error)}`));
+      show(result, (made) => {
+        setNotice((now) => (now && settles.some((refusal) => now.startsWith(refusal)) ? null : now));
+        then(made);
+      });
+      // Whether it worked, for a caller that has something to put right if it did not.
+      return result.then(
+        () => true,
+        (error) => {
+          setNotice(`${refused}: ${messageOf(error)}`);
+          return false;
+        },
+      );
     },
     [show],
   );
@@ -468,6 +494,28 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       if (track) chooseTrack(track.id);
     });
   }, [bridge, showOrSay, chooseTrack]);
+
+  /** Call a track `name`, as one undo step. The core says if it cannot be called that; resolves to whether it could. */
+  const renameTrack = useCallback(
+    (trackId: number, name: string) =>
+      showOrSay(bridge.applyCommand({ type: "renameTrack", trackId, name }), TRACK_NOT_RENAMED, () => {}),
+    [bridge, showOrSay],
+  );
+
+  /**
+   * Take a track away with its notes, as one undo step, and say that it can
+   * be brought back: there was no asking first. (Which track shows in its
+   * place is settled wherever a track goes, a redo included: see `show`.)
+   */
+  const deleteTrack = useCallback(
+    (trackId: number) => {
+      const name = latest.current.whole?.tracks.find((track) => track.id === trackId)?.name ?? "the track";
+      showOrSay(bridge.applyCommand({ type: "removeTrack", trackId }), TRACK_NOT_DELETED, () =>
+        setNotice(`${TRACK_DELETED}\u201c${name}\u201d. \u2318Z brings it back.`),
+      );
+    },
+    [bridge, showOrSay],
+  );
 
   // A proposal for a track that is not showing brings it into view: it is there to be looked at.
   const proposedTrack = whole?.proposal?.trackId;
@@ -914,6 +962,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               notesBehind={notesBehind}
               onShow={chooseTrack}
               onAdd={addTrack}
+              onRename={renameTrack}
+              onDelete={deleteTrack}
               onNotesBehind={setNotesBehind}
             />
           )}

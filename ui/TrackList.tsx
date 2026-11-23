@@ -2,6 +2,8 @@
 // one is showing, a way to add one, and which tracks' notes are drawn behind
 // the one being edited.
 
+import { useRef, useState } from "react";
+
 import type { TrackView } from "./bridge";
 import type { NotesBehind } from "./tracks";
 
@@ -15,6 +17,10 @@ export interface TrackListProps {
   onShow(trackId: number): void;
   /** Add a track. */
   onAdd(): void;
+  /** Call this track `name`. The core decides whether it can be: resolves to whether it could. */
+  onRename(trackId: number, name: string): Promise<boolean>;
+  /** Take this track away, with its notes. */
+  onDelete(trackId: number): void;
   /** Change which of the other tracks' notes are drawn behind. */
   onNotesBehind(notesBehind: NotesBehind): void;
 }
@@ -70,8 +76,68 @@ function Switch({ label, owner, on, title, overruled = false, onFlip }: SwitchPr
   );
 }
 
-export function TrackList({ tracks, shown, notesBehind, onShow, onAdd, onNotesBehind }: TrackListProps) {
+interface NameBoxProps {
+  /** The name the track has. */
+  name: string;
+  /**
+   * The typing is over: `name` is what to call the track, or null to leave
+   * it as it was. Resolves to whether the box is finished with: false if the
+   * name was refused, and the box stays open to put it right.
+   */
+  onDone(name: string | null): Promise<boolean>;
+}
+
+/** A track's name, open for typing. Enter or leaving the box keeps what was typed; Escape leaves the name as it was. */
+function NameBox({ name, onDone }: NameBoxProps) {
+  const [draft, setDraft] = useState(name);
+  const box = useRef<HTMLInputElement>(null);
+  // The typing is over once: Enter or Escape may be followed by the box losing the keyboard as it goes.
+  const over = useRef(false);
+  const finish = async (kept: string | null) => {
+    if (over.current) return;
+    over.current = true;
+    if (await onDone(kept)) return;
+    // Refused: what was typed is still here, with the keyboard, to be put right or given up with Escape.
+    over.current = false;
+    box.current?.focus();
+  };
+  return (
+    <input
+      ref={box}
+      className="track-name-box"
+      aria-label="Track name"
+      autoFocus
+      onFocus={(event) => event.currentTarget.select()}
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      // Leaving the box keeps the name, as Enter does.
+      onBlur={() => finish(draft)}
+      onKeyDown={(event) => {
+        // Enter that only settles on a character being composed (Japanese, Chinese, Korean) is not the end of the name.
+        if (event.nativeEvent.isComposing || event.keyCode === COMPOSING) return;
+        if (event.key === "Enter") finish(draft);
+        else if (event.key === "Escape") finish(null);
+      }}
+    />
+  );
+}
+
+/** The key code a key press carries while a character is being composed. */
+const COMPOSING = 229;
+
+export function TrackList({
+  tracks,
+  shown,
+  notesBehind,
+  onShow,
+  onAdd,
+  onRename,
+  onDelete,
+  onNotesBehind,
+}: TrackListProps) {
   const { all, unseen, unseeing } = notesBehind;
+  // The track whose name is open for typing, if one is.
+  const [renaming, setRenaming] = useState<number | null>(null);
   // With one track there are no other tracks' notes to show or hide.
   const several = tracks.length > 1;
   return (
@@ -95,55 +161,102 @@ export function TrackList({ tracks, shown, notesBehind, onShow, onAdd, onNotesBe
           return (
             // A block for each track: its name on a line of its own, its switches under it.
             <li key={track.id} className="track-row">
-              <button
-                type="button"
-                className={track.id === shown ? "track is-shown" : "track"}
-                aria-current={track.id === shown ? "true" : undefined}
-                title={
-                  track.id === shown ? `${track.name} is showing in the editor` : `Show ${track.name} in the editor`
-                }
-                onClick={onClick(() => onShow(track.id))}
-              >
-                {track.name}
-              </button>
-              {several && (
-                <div className="track-switches" role="group" aria-label={`${track.name}: other tracks\u2019 notes`}>
-                  <Switch
-                    label="On others"
-                    owner={track.name}
-                    on={seen}
-                    overruled={!all}
-                    title={
-                      seen
-                        ? `${track.name}\u2019s notes are drawn behind the other tracks. Click to keep them to this track.`
-                        : `${track.name}\u2019s notes are drawn nowhere but on this track. Click to show them behind the others.`
-                    }
-                    onFlip={() =>
-                      onNotesBehind({
-                        ...notesBehind,
-                        unseen: toggled(unseen, track.id),
-                      })
-                    }
-                  />
-                  <Switch
-                    label="Others here"
-                    owner={track.name}
-                    on={sees}
-                    overruled={!all}
-                    title={
-                      sees
-                        ? `The other tracks\u2019 notes are drawn behind ${track.name}. Click to edit it on its own.`
-                        : `No other track\u2019s notes are drawn behind ${track.name}. Click to show them.`
-                    }
-                    onFlip={() =>
-                      onNotesBehind({
-                        ...notesBehind,
-                        unseeing: toggled(unseeing, track.id),
-                      })
-                    }
-                  />
-                </div>
+              {renaming === track.id ? (
+                <NameBox
+                  name={track.name}
+                  onDone={async (name) => {
+                    // A name that is no different is not asked for; the rest is for the core to judge.
+                    const kept = name === null || name.trim() === track.name || (await onRename(track.id, name));
+                    if (kept) setRenaming(null);
+                    return kept;
+                  }}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className={track.id === shown ? "track is-shown" : "track"}
+                  aria-current={track.id === shown ? "true" : undefined}
+                  title={`${
+                    track.id === shown ? `${track.name} is showing in the editor` : `Show ${track.name} in the editor`
+                  }. Double-click to rename it.`}
+                  onClick={onClick(() => onShow(track.id))}
+                  onDoubleClick={() => setRenaming(track.id)}
+                >
+                  {track.name}
+                </button>
               )}
+              <div className="track-tools">
+                {several && (
+                  <div className="track-switches" role="group" aria-label={`${track.name}: other tracks\u2019 notes`}>
+                    <Switch
+                      label="On others"
+                      owner={track.name}
+                      on={seen}
+                      overruled={!all}
+                      title={
+                        seen
+                          ? `${track.name}\u2019s notes are drawn behind the other tracks. Click to keep them to this track.`
+                          : `${track.name}\u2019s notes are drawn nowhere but on this track. Click to show them behind the others.`
+                      }
+                      onFlip={() =>
+                        onNotesBehind({
+                          ...notesBehind,
+                          unseen: toggled(unseen, track.id),
+                        })
+                      }
+                    />
+                    <Switch
+                      label="Others here"
+                      owner={track.name}
+                      on={sees}
+                      overruled={!all}
+                      title={
+                        sees
+                          ? `The other tracks\u2019 notes are drawn behind ${track.name}. Click to edit it on its own.`
+                          : `No other track\u2019s notes are drawn behind ${track.name}. Click to show them.`
+                      }
+                      onFlip={() =>
+                        onNotesBehind({
+                          ...notesBehind,
+                          unseeing: toggled(unseeing, track.id),
+                        })
+                      }
+                    />
+                  </div>
+                )}
+                {/* Put away while the name is open: neither should cut across the typing. */}
+                {renaming !== track.id && (
+                  <>
+                    <button
+                      type="button"
+                      className="quiet track-tool"
+                      aria-label={`Rename ${track.name}`}
+                      title={`Rename ${track.name}`}
+                      onClick={() => setRenaming(track.id)}
+                    >
+                      ✎
+                    </button>
+                    <button
+                      type="button"
+                      className="quiet track-tool"
+                      aria-label={`Delete ${track.name}`}
+                      title={
+                        several
+                          ? `Delete ${track.name} and its notes. \u2318Z brings it back.`
+                          : "A project keeps at least one track, so this one cannot be deleted."
+                      }
+                      disabled={!several}
+                      onClick={(event) => {
+                        // The second click of a double-click would land on the track that moved up into this one's place.
+                        if (event.detail > 1) return;
+                        onClick(() => onDelete(track.id))(event);
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </>
+                )}
+              </div>
             </li>
           );
         })}

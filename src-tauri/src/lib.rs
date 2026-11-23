@@ -346,6 +346,13 @@ enum CommandDto {
     SetKey {
         key: Option<KeyDto>,
     },
+    RenameTrack {
+        track_id: u32,
+        name: String,
+    },
+    RemoveTrack {
+        track_id: u32,
+    },
     SetLoop {
         start_tick: u64,
         end_tick: u64,
@@ -411,6 +418,13 @@ impl TryFrom<CommandDto> for Command {
             CommandDto::SetLength { bars } => Command::SetLength { bars },
             CommandDto::SetLoop { start_tick, end_tick } => Command::SetLoop { start_tick, end_tick },
             CommandDto::SetTempo { bpm } => Command::SetTempo { bpm },
+            CommandDto::RenameTrack { track_id, name } => Command::RenameTrack {
+                track: TrackId(track_id),
+                name,
+            },
+            CommandDto::RemoveTrack { track_id } => Command::RemoveTrack {
+                track: TrackId(track_id),
+            },
             CommandDto::SetKey { key: None } => Command::SetKey { key: None },
             CommandDto::SetKey {
                 key: Some(KeyDto { root, scale }),
@@ -811,7 +825,7 @@ fn change(
 }
 
 /// Apply one hand edit as one undo step. An open proposal is rejected first,
-/// unless the edit only changes settings and the proposal still fits.
+/// unless the edit only changes settings (a track's name among them) and the proposal still fits.
 #[tauri::command]
 fn apply_command(state: tauri::State<'_, AppState>, command: CommandDto) -> Result<EditResult, String> {
     let command = Command::try_from(command)?;

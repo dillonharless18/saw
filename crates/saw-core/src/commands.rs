@@ -67,6 +67,12 @@ pub enum Command {
     AddTrack {
         name: String,
     },
+    /// Call a track `name` (kept without the space around it). The rule is
+    /// a new track's: something, and not another track's name.
+    RenameTrack {
+        track: TrackId,
+        name: String,
+    },
     /// Take a track away, with its clips and their notes. Not the last one.
     RemoveTrack {
         track: TrackId,
@@ -105,7 +111,7 @@ pub enum Command {
 
 impl Command {
     /// Whether this command changes only the project's settings (its loop,
-    /// tempo, length or key) and not a single note. A change of length can still
+    /// tempo, length or key, or a track's name) and not a single note. A change of length can still
     /// hide the bars a proposal was written for; see `Session`.
     pub(crate) fn leaves_the_notes_alone(&self) -> bool {
         matches!(
@@ -115,6 +121,8 @@ impl Command {
                 | Command::SetLength { .. }
                 | Command::RestoreExtent { .. }
                 | Command::SetKey { .. }
+                // A proposal names its track by id, so the track's name is nothing to it.
+                | Command::RenameTrack { .. }
         )
     }
 }
@@ -361,6 +369,19 @@ impl Project {
                 let track = self.add_track_holding(wanted, room);
                 Ok((Vec::new(), Command::RemoveTrack { track }))
             }
+            Command::RenameTrack { track, name } => {
+                let wanted = name.trim();
+                let index = self
+                    .tracks
+                    .iter()
+                    .position(|t| t.id == track)
+                    .ok_or(CommandError::UnknownTrack(track))?;
+                if wanted.is_empty() || self.tracks.iter().any(|t| t.id != track && t.name == wanted) {
+                    return Err(CommandError::BadTrackName { name });
+                }
+                let was = std::mem::replace(&mut self.tracks[index].name, wanted.to_string());
+                Ok((Vec::new(), Command::RenameTrack { track, name: was }))
+            }
             Command::RemoveTrack { track } => {
                 let index = self
                     .tracks
@@ -587,6 +608,9 @@ impl Project {
             Command::SetLoop { start_tick, end_tick } => (*start_tick, *end_tick) == self.loop_range,
             Command::SetTempo { bpm } => *bpm == self.tempo_bpm,
             Command::SetKey { key } => *key == self.key,
+            Command::RenameTrack { track, name } => {
+                self.tracks.iter().any(|t| t.id == *track && t.name == name.trim())
+            }
             Command::QuantiseNotes { notes, step_ticks } => {
                 *step_ticks != 0
                     && notes.iter().all(|r| {

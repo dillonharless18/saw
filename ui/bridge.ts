@@ -240,6 +240,10 @@ export type EditCommand =
   | { type: "setLoop"; startTick: number; endTick: number }
   /** Put the project in a key (a root, 0 for C to 11 for B, and a scale's id), or with null in none. No note changes. */
   | { type: "setKey"; key: { root: number; scale: string } | null }
+  /** Call a track `name`: something, and not another track's name. */
+  | { type: "renameTrack"; trackId: number; name: string }
+  /** Take a track away, with its notes. Not the last one. Undo brings it back as it was. */
+  | { type: "removeTrack"; trackId: number }
   /** Play at `bpm` beats a minute (20 to 300); notes keep their bars and beats. */
   | { type: "setTempo"; bpm: number };
 

@@ -64,3 +64,22 @@ export function changedTracks(before: ProjectView, after: ProjectView): number[]
   const ids = [...after.tracks, ...before.tracks].map((track) => track.id);
   return [...new Set(ids)].filter((id) => notesOf(before, id) !== notesOf(after, id));
 }
+
+/** A track that `after` has and `before` had not (a delete undone, an add redone), or null. */
+export function appearedTrack(before: ProjectView, after: ProjectView): number | null {
+  return after.tracks.find((track) => !before.tracks.some((earlier) => earlier.id === track.id))?.id ?? null;
+}
+
+/**
+ * The track to show in place of `trackId`, which `before` had and `after`
+ * has not: the one that came after it, or the one before if it was last.
+ * Null if it has not gone, or there is nothing to show in its place.
+ */
+export function neighbourOf(before: ProjectView, after: ProjectView, trackId: number | null): number | null {
+  const place = before.tracks.findIndex((track) => track.id === trackId);
+  const still = (track: { id: number }) => after.tracks.some((kept) => kept.id === track.id);
+  if (place < 0 || still(before.tracks[place])) return null;
+  const later = before.tracks.slice(place + 1).find(still);
+  const earlier = before.tracks.slice(0, place).reverse().find(still);
+  return (later ?? earlier)?.id ?? null;
+}

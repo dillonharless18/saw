@@ -500,3 +500,33 @@ button:disabled {
   border-color: var(--border);
   border-style: dashed;
 }
+
+/* A track's second line: its two switches, then its small tools at the end. */
+.track-tools {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.track-tools .track-switches {
+  flex: 1;
+  min-width: 0;
+}
+
+.track-name-box {
+  width: 100%;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+
+.track-tool {
+  flex: none;
+  font-size: 12px;
+  line-height: 1;
+  padding: 6px;
+}

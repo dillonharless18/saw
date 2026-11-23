@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ToolCall } from "../model/provider";
-import { createFakeBridge } from "../testing/fakeBridge";
+import { createFakeBridge, settingsAsked } from "../testing/fakeBridge";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
 import { SYSTEM_PROMPT } from "./systemPrompt";
@@ -54,7 +54,7 @@ describe("a settings change Claude makes", () => {
 
     await ask(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
 
-    expect(bridge.settingsCalls).toEqual([{ lengthBars: 8, loopStartBar: null, loopEndBar: null, tempoBpm: 126 }]);
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ lengthBars: 8, tempoBpm: 126 })]);
     // Claude is told what happened.
     expect(provider.requests[1].messages.at(-1)).toEqual({
       role: "toolResults",

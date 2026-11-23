@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createFakeBridge } from "../testing/fakeBridge";
+import { createFakeBridge, settingsAsked } from "../testing/fakeBridge";
 import { readRegionTool, setProjectTool, writeNotesTool } from "./tools";
 
 describe("the read_region tool", () => {
@@ -169,7 +169,7 @@ describe("the set_project tool", () => {
 
     const result = await tool.run({ length_bars: 8, loop_start_bar: 7, loop_end_bar: 8, tempo_bpm: 97.5 });
 
-    expect(bridge.settingsCalls).toEqual([{ lengthBars: 8, loopStartBar: 7, loopEndBar: 8, tempoBpm: 97.5 }]);
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ lengthBars: 8, loopStartBar: 7, loopEndBar: 8, tempoBpm: 97.5 })]);
     // The fake core starts from 2 bars at 120 bpm.
     const changes = ["Length 2 → 8 bars", "Loop → bars 7 to 8", "Tempo 120 → 97.5 bpm"];
     expect(result).toBe(`Done: ${changes.join("; ")}.`);
@@ -182,8 +182,8 @@ describe("the set_project tool", () => {
     await tool.run({ ...NOTHING, tempo_bpm: 100 });
     await tool.run({ length_bars: 4 });
     expect(bridge.settingsCalls).toEqual([
-      { lengthBars: null, loopStartBar: null, loopEndBar: null, tempoBpm: 100 },
-      { lengthBars: 4, loopStartBar: null, loopEndBar: null, tempoBpm: null },
+      settingsAsked({ tempoBpm: 100 }),
+      settingsAsked({ lengthBars: 4 }),
     ]);
   });
 

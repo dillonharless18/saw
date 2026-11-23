@@ -40,6 +40,15 @@ export const emptyProject: ProjectView = {
 
 
 
+/** What `setProject` is asked for when only `changed` is to change: every other setting left alone. */
+export const settingsAsked = (changed: Partial<ProjectSettings>): ProjectSettings => ({
+  lengthBars: null,
+  loopStartBar: null,
+  loopEndBar: null,
+  tempoBpm: null,
+  ...changed,
+});
+
 /**
  * A bridge that records calls instead of calling Rust. `respond` plays the
  * core's part for edits and `respondHistory` for undo/redo; by default the

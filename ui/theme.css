@@ -29,6 +29,8 @@
   --note: #4fc3d9;
   --note-selected: #ff5c8a;
   --note-ghost: rgb(79 195 217 / 0.35);
+  /* The outline of notes on tracks that are not being edited, behind the one that is. */
+  --note-behind: rgb(255 255 255 / 0.32);
   --note-proposed: #8fe388;
   --playhead: #ffd166;
   --loop-region: rgb(255 92 138 / 0.12);
@@ -57,6 +59,7 @@
     --note: #1e8aa3;
     --note-selected: #d6336c;
     --note-ghost: rgb(30 138 163 / 0.35);
+    --note-behind: rgb(0 0 0 / 0.38);
     --note-proposed: #2f9e44;
     --playhead: #c98a00;
     --loop-region: rgb(214 51 108 / 0.1);
@@ -415,4 +418,29 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.track-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 132px;
+  flex: none;
+  padding: 8px;
+  overflow-y: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.track-list .track {
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.track-list .track.is-shown {
+  border-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
 }

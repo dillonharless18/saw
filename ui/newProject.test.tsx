@@ -195,8 +195,8 @@ describe("a project in 3/4", () => {
     // A quarter note on the first beat of bar 2 in the fixture's low row, and
     // one in its high row so the roll shows the same pitches as the fixture.
     notes: [
-      { clipId: 1, noteId: 2, pitch: 69, startTick: 0, durationTicks: 960, velocity: 100 },
-      { clipId: 1, noteId: 1, pitch: 50, startTick: 2_880, durationTicks: 960, velocity: 100 },
+      { clipId: 1, noteId: 2, trackId: 1, pitch: 69, startTick: 0, durationTicks: 960, velocity: 100 },
+      { clipId: 1, noteId: 1, trackId: 1, pitch: 50, startTick: 2_880, durationTicks: 960, velocity: 100 },
     ],
   };
 

@@ -304,6 +304,20 @@ impl Project {
         id
     }
 
+    /// A name for a new track of the kind `kind` ("Synth"): the kind itself
+    /// if no track has it, or else the kind with the first number from 2
+    /// that no track has ("Synth 2").
+    pub fn next_track_name(&self, kind: &str) -> String {
+        let taken = |name: &str| self.tracks.iter().any(|t| t.name == name);
+        if !taken(kind) {
+            return kind.to_string();
+        }
+        (2u32..)
+            .map(|n| format!("{kind} {n}"))
+            .find(|name| !taken(name))
+            .expect("there are more numbers than tracks")
+    }
+
     pub fn clip(&self, id: ClipId) -> Option<&Clip> {
         self.clips.iter().find(|(cid, _)| *cid == id).map(|(_, c)| c)
     }

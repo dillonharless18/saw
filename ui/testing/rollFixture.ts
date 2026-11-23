@@ -13,8 +13,8 @@ import { emptyProject } from "./fakeBridge";
 export const GUTTER = 44;
 /** One step of the grid the app starts on (1/16), in ticks. */
 export const GRID_STEP = 240;
-export const low: NoteView = { clipId: 1, noteId: 1, pitch: 50, startTick: 0, durationTicks: 960, velocity: 100 };
-export const high: NoteView = { clipId: 1, noteId: 2, pitch: 69, startTick: 3_840, durationTicks: 480, velocity: 100 };
+export const low: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch: 50, startTick: 0, durationTicks: 960, velocity: 100 };
+export const high: NoteView = { clipId: 1, noteId: 2, trackId: 1, pitch: 69, startTick: 3_840, durationTicks: 480, velocity: 100 };
 export const project: ProjectView = { ...emptyProject, notes: [low, high] };
 
 // Centres and right edges on screen: `low` spans x 44–140, y 420–440;
@@ -28,6 +28,7 @@ export const openProposal: ProposalView = {
   id: 1,
   variations: [{ label: "", added: 0, removed: 0 }],
   selected: 0,
+  trackId: 1,
   range: { startTick: 0, endTick: 3_840 },
   removed: [],
   added: [],

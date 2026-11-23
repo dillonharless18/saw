@@ -48,8 +48,11 @@ struct ProjectView {
     loop_range: TickRange,
     /// The key the project is in, if any.
     key: Option<KeyView>,
-    /// The track the piano roll edits (the first one), if any.
+    /// Every track, in order.
+    tracks: Vec<TrackView>,
+    /// The first track: the one the app shows until another is chosen.
     track_id: Option<u32>,
+    /// Every track's notes, each with its track.
     notes: Vec<NoteView>,
     /// The AI edit waiting to be accepted or rejected, if any.
     proposal: Option<ProposalView>,
@@ -109,6 +112,8 @@ struct ProposalView {
     /// Every variation, in order; `selected` indexes into it.
     variations: Vec<VariationView>,
     selected: usize,
+    /// The track the selected variation changes.
+    track_id: u32,
     range: TickRange,
     removed: Vec<NoteRefDto>,
     added: Vec<ProposedNote>,
@@ -176,6 +181,7 @@ impl ProposalView {
                 })
                 .collect(),
             selected: proposal.selected,
+            track_id: chosen.track.0,
             range: TickRange {
                 start_tick: chosen.start_tick,
                 end_tick: chosen.end_tick,
@@ -202,11 +208,19 @@ struct TickRange {
     end_tick: u64,
 }
 
+/// A track as the UI lists it.
+#[derive(Serialize)]
+struct TrackView {
+    id: u32,
+    name: String,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct NoteView {
     clip_id: u32,
     note_id: u32,
+    track_id: u32,
     pitch: u8,
     start_tick: u64,
     duration_ticks: u64,
@@ -240,6 +254,14 @@ impl ProjectView {
                 end_tick,
             },
             key: project.key().map(Into::into),
+            tracks: project
+                .tracks()
+                .iter()
+                .map(|t| TrackView {
+                    id: t.id.0,
+                    name: t.name.clone(),
+                })
+                .collect(),
             track_id: project.tracks().first().map(|t| t.id.0),
             notes: project
                 .timeline_notes()
@@ -247,6 +269,7 @@ impl ProjectView {
                 .map(|n| NoteView {
                     clip_id: n.id.clip.0,
                     note_id: n.id.note.0,
+                    track_id: n.track.0,
                     pitch: n.pitch,
                     start_tick: n.start_tick,
                     duration_ticks: n.duration_ticks,
@@ -795,6 +818,19 @@ fn apply_command(state: tauri::State<'_, AppState>, command: CommandDto) -> Resu
     change(&state, |session| session.edit(vec![command]))
 }
 
+/// What a new track is called until the user says otherwise.
+const NEW_TRACK: &str = "Synth";
+
+/// Add a synth track, named after the ones there are ("Synth 2"), as one
+/// undo step. An open proposal is rejected first, as for any edit.
+#[tauri::command]
+fn add_track(state: tauri::State<'_, AppState>) -> Result<EditResult, String> {
+    change(&state, |session| {
+        let name = session.project().next_track_name(NEW_TRACK);
+        session.edit(vec![Command::AddTrack { name }])
+    })
+}
+
 /// Every scale a project can be in, in the order to offer them.
 #[tauri::command]
 fn scales() -> Vec<ScaleView> {
@@ -1262,6 +1298,7 @@ pub fn run() {
             set_window_title,
             quit,
             scales,
+            add_track,
             apply_command,
             apply_commands,
             undo,

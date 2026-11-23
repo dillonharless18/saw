@@ -5,6 +5,8 @@ import { messageOf } from "./errors";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { KeyPicker } from "./KeyPicker";
 import { TempoField } from "./TempoField";
+import { TrackList } from "./TrackList";
+import { changedTracks, showTrack } from "./tracks";
 import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
@@ -47,6 +49,10 @@ const OCTAVE = 12;
 /** How the notice begins when a duplicate, or a paste, could not be made. */
 const NOT_DUPLICATED = "Could not duplicate";
 const NOT_PASTED = "Could not paste";
+/** No notes selected. */
+const NO_NOTES: NoteRef[] = [];
+/** How the notice begins when a track could not be added. */
+const TRACK_NOT_ADDED = "Could not add a track";
 /** Said when New or Open is asked for while Claude is answering: its tool calls would land on the other project. */
 const CLAUDE_IS_ANSWERING =
   "Claude is answering. Stop it (⌘.) or wait for it to finish before starting or opening a project.";
@@ -107,11 +113,27 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const chatInput = useRef<HTMLTextAreaElement | HTMLInputElement>(null);
   const chat = useRef<ChatHandle>(null);
   const [playing, setPlaying] = useState(false);
-  const [project, setProject] = useState<ProjectView | null>(null);
+  // The project as the core holds it: every track.
+  const [whole, setWhole] = useState<ProjectView | null>(null);
+  // The track the user (or a change that had to be seen) asked to show; the first, until then.
+  const [wantedTrack, setWantedTrack] = useState<number | null>(null);
+  const shown = useMemo(() => (whole ? showTrack(whole, wantedTrack) : null), [whole, wantedTrack]);
+  // The project as everything that edits sees it: the showing track's notes only, so none of it
+  // need know there are other tracks.
+  const project = shown?.project ?? null;
+  // The whole project and the showing track as they stand, for work that finishes later.
+  const latest = useRef({ whole, shownTrack: shown?.trackId ?? null });
+  latest.current = { whole, shownTrack: shown?.trackId ?? null };
   const [playheadTick, setPlayheadTick] = useState(0);
   // The selected notes. Lives here, not in the piano roll, so other features
   // (chat scoping) can read it.
-  const [selection, setSelection] = useState<NoteRef[]>([]);
+  // What was picked may have been another track's: only notes of the track showing count as
+  // selected, so nothing can be done to notes that are out of sight.
+  const [picked, setSelection] = useState<NoteRef[]>([]);
+  const selection = useMemo(
+    () => (project ? picked.filter((s) => project.notes.some((note) => sameNote(note, s))) : NO_NOTES),
+    [picked, project],
+  );
   // The selected notes themselves, as the project holds them.
   const chosenNotes = useMemo(
     () => (project?.notes ?? []).filter((note) => selection.some((s) => sameNote(s, note))),
@@ -154,7 +176,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   /** Show `opened` in place of the open project, with nothing carried over from the old one. */
   const startOn = useCallback((opened: ProjectView) => {
-    setProject(opened);
+    setWhole(opened);
+    setWantedTrack(null);
     setSelection([]);
     setPlayheadTick(0);
     setPlaying(false);
@@ -239,7 +262,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   /** The project was saved: show that, and write the conversation where the project went. */
   const showSaved = useCallback(async (saved: NamedProject) => {
     setSavedAs(saved.name);
-    setProject(saved.project);
+    setWhole(saved.project);
     setNotice(null);
     await chat.current?.save();
   }, []);
@@ -360,7 +383,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   );
 
   useEffect(() => {
-    bridge.getProject().then(setProject);
+    bridge.getProject().then(setWhole);
     bridge.projectName().then(setSavedAs);
     bridge.launchNotice().then((notice) => notice && setNotice(notice));
     bridge
@@ -379,8 +402,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     result
       .finally(() => setAnswers((count) => count + 1))
       .then(({ project, notes }) => {
-        setProject(project);
+        setWhole(project);
         const exists = (s: NoteRef) => project.notes.some((n) => sameNote(n, s));
+        // A change that left the showing track's notes alone and touched another's (an undo, most
+        // often) is shown, not made out of sight.
+        const { whole: was, shownTrack } = latest.current;
+        const touched = was ? changedTracks(was, project) : [];
+        if (touched.length > 0 && (shownTrack === null || !touched.includes(shownTrack))) setWantedTrack(touched[0]);
         // Copies just undone are gone, so what was selected before they were made is selected again.
         const undone = latestStep.current !== undefined && !project.doneSteps.includes(latestStep.current);
         const before = undone ? selectedBefore.current.get(latestStep.current as number) : undefined;
@@ -395,9 +423,35 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         console.error("edit rejected:", error);
         // A refused edit can still have changed things in the core (it rejects
         // an open proposal first), so look again rather than assume nothing did.
-        bridge.getProject().then(setProject);
+        bridge.getProject().then(setWhole);
       });
   }, [bridge]);
+
+  /** Show this track in the editor. What was selected was the other track's, so it is let go. */
+  const chooseTrack = useCallback((trackId: number) => {
+    setWantedTrack(trackId);
+    setSelection([]);
+  }, []);
+
+  /** Add a track, as one undo step, and show it. */
+  const addTrack = useCallback(() => {
+    const result = bridge.addTrack();
+    show(result);
+    result
+      .then((added) => {
+        const track = added.project.tracks.at(-1);
+        if (track) chooseTrack(track.id);
+        setNotice((now) => (now?.startsWith(TRACK_NOT_ADDED) ? null : now));
+      })
+      .catch((error) => setNotice(`${TRACK_NOT_ADDED}: ${messageOf(error)}`));
+  }, [bridge, show, chooseTrack]);
+
+  // A proposal for a track that is not showing brings it into view: it is there to be looked at.
+  const proposedTrack = whole?.proposal?.trackId;
+  const proposalId = whole?.proposal?.id;
+  useEffect(() => {
+    if (proposedTrack !== undefined) setWantedTrack(proposedTrack);
+  }, [proposalId, proposedTrack]);
 
   /** Undo exactly one step (a settings change Claude made), if nothing has been done since. */
   const undoStep = useCallback((step: number) => show(bridge.undoStep(step)), [bridge, show]);
@@ -504,7 +558,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     if (!proposal) return;
     bridge
       .rejectProposal()
-      .then(setProject)
+      .then(setWhole)
       .catch((error) => console.error("reject failed:", error));
   }, [bridge, proposal]);
 
@@ -514,7 +568,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       if (!proposal || proposal.hearing === side) return;
       bridge
         .hear(side)
-        .then(setProject)
+        .then(setWhole)
         .catch((error) => console.error("could not switch what is playing:", error));
     },
     [bridge, proposal],
@@ -528,7 +582,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       if (index === proposal.selected && proposal.hearing === "proposal") return;
       bridge
         .selectVariation(proposal.id, index)
-        .then(setProject)
+        .then(setWhole)
         .catch((error) => console.error("could not switch variation:", error));
     },
     [bridge, proposal],
@@ -833,10 +887,14 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       )}
       <div inert={modal} style={{ display: "flex", flex: 1, minHeight: 0 }}>
         <div style={{ display: "flex", flex: 1, minWidth: 0 }}>
-          {project && (
+          {shown && whole && (
+            <TrackList tracks={whole.tracks} shown={shown.trackId} onShow={chooseTrack} onAdd={addTrack} />
+          )}
+          {shown && (
             <PianoRoll
               key={projectNumber}
-              project={project}
+              project={shown.onRoll}
+              behind={shown.behind}
               playheadTick={playheadTick}
               selection={selection}
               grid={grid}
@@ -863,7 +921,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           doneSteps={project?.doneSteps ?? NO_STEPS}
           redoStep={project?.redoStep ?? null}
           onUndoStep={undoStep}
-          onProject={setProject}
+          onProject={setWhole}
           onAccept={acceptProposal}
           onReject={rejectProposal}
           onHear={hear}

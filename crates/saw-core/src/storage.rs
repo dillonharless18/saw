@@ -324,8 +324,15 @@ impl ProjectFile {
         for clip in self.clips {
             clips.push((ClipId(clip.id), clip.into_clip()?));
         }
-        let mut tracks = Vec::with_capacity(self.tracks.len());
+        let mut tracks: Vec<Track> = Vec::with_capacity(self.tracks.len());
         for track in self.tracks {
+            // As when a track is added: tracks are told apart, and written to, by name.
+            if track.name.trim().is_empty() {
+                return Err(damaged(format!("track {} has no name", track.id)));
+            }
+            if tracks.iter().any(|earlier| earlier.name == track.name) {
+                return Err(damaged(format!("two tracks are called \"{}\"", track.name)));
+            }
             for placement in &track.placements {
                 if !clips.iter().any(|(id, _)| id.0 == placement.clip) {
                     return Err(damaged(format!(

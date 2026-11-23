@@ -4,7 +4,7 @@
 use std::fmt;
 
 use crate::{
-    ClipContent, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MIDI_MAX, MIN_TEMPO, Note, NoteRef, Project, TrackId,
+    Clip, ClipContent, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MIDI_MAX, MIN_TEMPO, Note, NoteRef, Project, Track, TrackId,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -60,6 +60,24 @@ pub enum Command {
     /// keep their places in bars and beats.
     SetTempo {
         bpm: f64,
+    },
+    /// Add a track called `name` (kept without the space around it), last
+    /// in the list, holding one empty clip from bar 1 as long as the
+    /// project: somewhere to write, anywhere in it.
+    AddTrack {
+        name: String,
+    },
+    /// Take a track away, with its clips and their notes. Not the last one.
+    RemoveTrack {
+        track: TrackId,
+    },
+    /// Put a removed track back exactly: itself at `index` in the list, and
+    /// each of its clips at the place it had among the clips. The inverse of
+    /// `RemoveTrack`, which is how undo keeps a track's identity.
+    RestoreTrack {
+        index: usize,
+        track: Track,
+        clips: Vec<(usize, ClipId, Clip)>,
     },
     /// Put the project in `key`, or with `None` in no key. No note changes.
     SetKey {
@@ -120,6 +138,14 @@ pub enum CommandError {
     BadTempo,
     /// Notes were to be quantised to a step of no length.
     NoStep,
+    /// A track cannot be called that: it is no name at all, or another track has it.
+    BadTrackName { name: String },
+    /// There is no such track (any more).
+    UnknownTrack(TrackId),
+    /// A track to restore, or one of its clips, is already there.
+    TrackExists(TrackId),
+    /// A project keeps at least one track.
+    LastTrack,
     /// The loop would be empty, backwards or reach outside the project,
     /// which is `length_ticks` long.
     BadLoop {
@@ -153,6 +179,13 @@ impl fmt::Display for CommandError {
                 write!(f, "a project must be 1 to {MAX_BARS} bars long (got {bars})")
             }
             CommandError::NoStep => write!(f, "notes cannot be quantised to a step of no length"),
+            CommandError::BadTrackName { name } if name.trim().is_empty() => write!(f, "a track needs a name"),
+            CommandError::BadTrackName { name } => {
+                write!(f, "there is already a track called \"{}\"", name.trim())
+            }
+            CommandError::UnknownTrack(track) => write!(f, "there is no track {}", track.0),
+            CommandError::TrackExists(track) => write!(f, "track {} is already there", track.0),
+            CommandError::LastTrack => write!(f, "a project keeps at least one track"),
             CommandError::BadTempo => write!(f, "the tempo must be {MIN_TEMPO} to {MAX_TEMPO} bpm"),
             CommandError::BadLoop {
                 start_tick,
@@ -318,6 +351,66 @@ impl Project {
                 }
                 let was = std::mem::replace(&mut self.tempo_bpm, bpm);
                 Ok((Vec::new(), Command::SetTempo { bpm: was }))
+            }
+            Command::AddTrack { name } => {
+                let wanted = name.trim();
+                if wanted.is_empty() || self.tracks.iter().any(|t| t.name == wanted) {
+                    return Err(CommandError::BadTrackName { name });
+                }
+                let room = Clip::midi(self.length_ticks(), Vec::new());
+                let track = self.add_track_holding(wanted, room);
+                Ok((Vec::new(), Command::RemoveTrack { track }))
+            }
+            Command::RemoveTrack { track } => {
+                let index = self
+                    .tracks
+                    .iter()
+                    .position(|t| t.id == track)
+                    .ok_or(CommandError::UnknownTrack(track))?;
+                if self.tracks.len() == 1 {
+                    return Err(CommandError::LastTrack);
+                }
+                let removed = self.tracks.remove(index);
+                // Its clips go with it, unless another track plays them too.
+                let its_own = |clip: ClipId| {
+                    removed.placements.iter().any(|p| p.clip == clip) && self.placements_of(clip).next().is_none()
+                };
+                let gone: Vec<usize> = (0..self.clips.len()).filter(|i| its_own(self.clips[*i].0)).collect();
+                // Taken out last to first, so each place is still right; kept first to last, to put back in order.
+                let mut clips: Vec<(usize, ClipId, Clip)> = gone
+                    .iter()
+                    .rev()
+                    .map(|i| {
+                        let (id, clip) = self.clips.remove(*i);
+                        (*i, id, clip)
+                    })
+                    .collect();
+                clips.reverse();
+                Ok((
+                    Vec::new(),
+                    Command::RestoreTrack {
+                        index,
+                        track: removed,
+                        clips,
+                    },
+                ))
+            }
+            Command::RestoreTrack { index, track, clips } => {
+                if self.tracks.iter().any(|t| t.id == track.id || t.name == track.name)
+                    || clips.iter().any(|(_, id, _)| self.clip(*id).is_some())
+                    || index > self.tracks.len()
+                    || clips.iter().enumerate().any(|(n, (place, _, _))| *place > self.clips.len() + n)
+                {
+                    return Err(CommandError::TrackExists(track.id));
+                }
+                let id = track.id;
+                self.tracks.insert(index, track);
+                for (place, clip_id, clip) in clips {
+                    self.clips.insert(place, (clip_id, clip));
+                }
+                // The notes that are back, to be selected, as when deleted notes are restored.
+                let back = self.timeline_notes().iter().filter(|n| n.track == id).map(|n| n.id).collect();
+                Ok((back, Command::RemoveTrack { track: id }))
             }
             Command::SetKey { key } => {
                 let was = std::mem::replace(&mut self.key, key);

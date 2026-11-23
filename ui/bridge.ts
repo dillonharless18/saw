@@ -14,8 +14,11 @@ export interface ProjectView {
   loopRange: { startTick: number; endTick: number };
   /** The key the project is in, or null for none. */
   key: KeyView | null;
-  /** The track the piano roll edits, or null if the project has none. */
+  /** Every track, in order. */
+  tracks: TrackView[];
+  /** The first track (the one shown until another is chosen), or null if the project has none. */
   trackId: number | null;
+  /** Every track's notes. */
   notes: NoteView[];
   /** The AI edit waiting to be accepted or rejected, if any. */
   proposal: ProposalView | null;
@@ -29,6 +32,12 @@ export interface ProjectView {
   redoStep: number | null;
   /** Whether the project differs from what was last saved (or opened, or made). It follows undo and redo. */
   unsaved: boolean;
+}
+
+/** A track as it is listed. */
+export interface TrackView {
+  id: number;
+  name: string;
 }
 
 /** A key as the core describes it. */
@@ -136,6 +145,8 @@ export interface ProposalView {
   variations: VariationView[];
   /** Index into `variations`: the one shown, heard and applied on accept. */
   selected: number;
+  /** The track it changes. */
+  trackId: number;
   range: { startTick: number; endTick: number };
   removed: NoteRef[];
   added: ProposedNote[];
@@ -203,6 +214,8 @@ export interface NoteRef {
 export const sameNote = (a: NoteRef, b: NoteRef) => a.clipId === b.clipId && a.noteId === b.noteId;
 
 export interface NoteView extends NoteRef {
+  /** The track the note is on. */
+  trackId: number;
   pitch: number;
   startTick: number;
   durationTicks: number;
@@ -297,6 +310,8 @@ export interface Bridge {
   onFileMenu(callback: (item: FileMenuItem) => void): () => void;
   /** Every scale a project can be in, in the order to offer them. The core's table: the UI keeps none of its own. */
   scales(): Promise<ScaleInfo[]>;
+  /** Add a synth track, named after the ones there are ("Synth 2"), as one undo step. It is last in `project.tracks`. */
+  addTrack(): Promise<EditResult>;
   /** Apply an edit in the core; the engine hears it from its next audio block. */
   applyCommand(command: EditCommand): Promise<EditResult>;
   /** Apply several edits as one: one undo step, and if any is refused none is made. */
@@ -380,6 +395,7 @@ export const tauriBridge: Bridge = {
     };
   },
   scales: () => invoke<ScaleInfo[]>("scales"),
+  addTrack: () => invoke<EditResult>("add_track"),
   applyCommand: (command) => invoke<EditResult>("apply_command", { command }),
   applyCommands: (commands) => invoke<EditResult>("apply_commands", { commands }),
   undo: () => invoke<EditResult>("undo"),

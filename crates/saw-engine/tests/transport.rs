@@ -752,3 +752,37 @@ fn the_playhead_is_reported_in_ticks_that_do_not_jump_at_a_tempo_change() {
     render(&mut processor, 500);
     assert_eq!(handle.playhead_tick(), 4_010);
 }
+
+#[test]
+fn notes_on_every_track_are_heard() {
+    const QUARTER: u64 = 960;
+    /// One beat at 120 bpm.
+    const BEAT_FRAMES: usize = SAMPLE_RATE as usize / 2;
+    // A lead that plays in beat 1 only. With `bass`, a second track that plays in beat 3 only.
+    let lead_and = |bass: bool| {
+        let mut p = project_with(vec![Note::new(A4, 0, QUARTER, 100)]);
+        if bass {
+            let clip = p.add_clip(Clip::midi(7_680, vec![Note::new(A4 - 24, 2 * QUARTER, QUARTER, 100)]));
+            let track = p.add_track("Bass");
+            p.place_clip(track, clip, 0);
+        }
+        p
+    };
+    /// How loud beats 1 and 3 are.
+    fn beats_1_and_3(project: &Project) -> (f32, f32) {
+        let (mut handle, mut processor) = engine_with(project);
+        handle.play();
+        let first = render(&mut processor, BEAT_FRAMES);
+        render(&mut processor, BEAT_FRAMES);
+        let third = render(&mut processor, BEAT_FRAMES);
+        (peak(&first), peak(&third))
+    }
+
+    let (lead, nothing) = beats_1_and_3(&lead_and(false));
+    assert!(lead > 0.05, "the lead sounds in beat 1 ({lead})");
+    assert!(nothing < 0.01, "and nothing does in beat 3 ({nothing})");
+
+    let (lead, bass) = beats_1_and_3(&lead_and(true));
+    assert!(lead > 0.05, "the lead still sounds ({lead})");
+    assert!(bass > 0.05, "and the second track's note sounds in beat 3 ({bass})");
+}

@@ -28,6 +28,8 @@ import {
 } from "./geometry";
 
 const KEY_GUTTER = 44;
+/** No other track's notes to draw. */
+const NONE_BEHIND: readonly NoteView[] = [];
 /** Width (px) of the marker, at the gutter's inner edge, beside each piano key that is in the project's scale; wider for its root. */
 const SCALE_MARKER_WIDTH = 4;
 const ROOT_MARKER_WIDTH = 10;
@@ -77,6 +79,7 @@ function themeColours() {
     note: token("--note"),
     noteSelected: token("--note-selected"),
     noteGhost: token("--note-ghost"),
+    noteBehind: token("--note-behind"),
     noteProposed: token("--note-proposed"),
     playhead: token("--playhead"),
     loopRegion: token("--loop-region"),
@@ -104,6 +107,7 @@ function dragPreview(drag: Drag, project: ProjectView, vp: Viewport, grid: numbe
 function draw(
   ctx: CanvasRenderingContext2D,
   project: ProjectView,
+  behind: readonly NoteView[],
   vp: Viewport,
   playheadTick: number,
   selection: readonly NoteRef[],
@@ -180,6 +184,16 @@ function draw(
   // Notes; a note being dragged shows where it will land, its original as a ghost.
   const preview = drag ? dragPreview(drag, project, vp, grid) : {};
   const dragged = (n: NoteView) => drag?.notes.some((d) => sameNote(d, n)) ?? false;
+  // The other tracks' notes first, so the track being edited is drawn over them. Outlines, not
+  // fills: a filled faint note on a white-key row is the shade of a black-key band.
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = c.noteBehind;
+  ctx.lineWidth = 1;
+  for (const note of behind) {
+    const r = noteRect(note, vp);
+    ctx.strokeRect(r.x + 1, r.y + 1.5, Math.max(r.width - 2, 1), Math.max(r.height - 3, 1));
+  }
+
   // With a proposal open, the side being heard is drawn solid and the other
   // side faintly, so the roll shows what is playing: notes the proposal would
   // remove fade while it plays, and are ringed while the original does.
@@ -267,7 +281,10 @@ function draw(
 }
 
 export interface PianoRollProps {
+  /** The project with the track being edited: its notes are the ones drawn in full and worked on. */
   project: ProjectView;
+  /** The other tracks' notes, drawn faintly behind and never selected or edited. */
+  behind?: readonly NoteView[];
   playheadTick: number;
   selection: readonly NoteRef[];
   /** Grid step in ticks: where clicks land and how far drags move. */
@@ -293,6 +310,7 @@ export interface DragEffect {
 
 export function PianoRoll({
   project,
+  behind = NONE_BEHIND,
   playheadTick,
   selection,
   grid,
@@ -380,9 +398,9 @@ export function PianoRoll({
     canvas.width = size.width * dpr;
     canvas.height = size.height * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    draw(ctx, project, vp, playheadTick, selection, drag, grid, loop);
+    draw(ctx, project, behind, vp, playheadTick, selection, drag, grid, loop);
     // vp is derived from size, pitchRange and the view.
-  }, [project, playheadTick, size, pitchRange, view, themeVersion, selection, drag, grid, loop.startTick, loop.endTick]);
+  }, [project, behind, playheadTick, size, pitchRange, view, themeVersion, selection, drag, grid, loop.startTick, loop.endTick]);
 
   // Pinch or ⌘-scroll zooms around the pointer; a swipe or the wheel slides
   // along the timeline. Registered by hand because the page must be stopped

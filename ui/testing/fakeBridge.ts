@@ -31,6 +31,7 @@ export const emptyProject: ProjectView = {
   lengthTicks: 7_680,
   loopRange: { startTick: 0, endTick: 7_680 },
   key: null,
+  tracks: [{ id: 1, name: "Synth" }],
   trackId: 1,
   notes: [],
   proposal: null,
@@ -111,7 +112,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     demo: {
       ...emptyProject,
       tempoBpm: 110,
-      notes: [{ clipId: 1, noteId: 1, pitch: 57, startTick: 0, durationTicks: 420, velocity: 100 }],
+      notes: [{ clipId: 1, noteId: 1, trackId: 1, pitch: 57, startTick: 0, durationTicks: 420, velocity: 100 }],
     } as ProjectView,
     async newFromDemo(): Promise<ProjectView> {
       fake.demoCalls += 1;
@@ -216,6 +217,16 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         { id: "dorian", name: "Dorian" },
       ];
     },
+    addTrackCalls: 0,
+    /** Plays the core's part for `addTrack`: by default the project gains a track "Synth 2" with id 2. */
+    respondAddTrack: (): EditResult => ({
+      project: { ...project, tracks: [...project.tracks, { id: 2, name: "Synth 2" }], doneSteps: [1] },
+      notes: [],
+    }),
+    async addTrack(): Promise<EditResult> {
+      fake.addTrackCalls += 1;
+      return fake.respondAddTrack();
+    },
     async applyCommand(command: EditCommand): Promise<EditResult> {
       fake.commands.push(command);
       return fake.respond(command);
@@ -303,6 +314,8 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       ProposalView,
       "range" | "removed" | "added"
     >,
+    /** The track the next proposal is for. */
+    proposalTrack: 1,
     /** The variation indexes `selectVariation` was asked for. */
     selectCalls: [] as number[],
     /** The proposal the fake core holds open, as the real one would. */
@@ -344,6 +357,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
           variations: [variation],
           selected: 0,
           ...fake.nextProposal,
+          trackId: fake.proposalTrack,
           hearing: "proposal",
         };
       }
@@ -364,6 +378,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         variations: [{ label: "", added: added.length, removed: removed.length }],
         selected: 0,
         ...fake.nextProposal,
+        trackId: fake.proposalTrack,
         hearing: "proposal",
       };
       return { summary: "Proposed a transform.", project: { ...project, proposal: fake.openProposal } };

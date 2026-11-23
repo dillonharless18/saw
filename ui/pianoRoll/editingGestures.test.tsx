@@ -39,7 +39,7 @@ async function renderApp(bridge = createFakeBridge(project)) {
 describe("adding notes", () => {
   it("adds a one-step note on the grid cell clicked and selects it", async () => {
     const { bridge, canvas } = await renderApp();
-    const added: NoteView = { clipId: 1, noteId: 3, pitch: 60, startTick: 2_400, durationTicks: GRID_STEP, velocity: 100 };
+    const added: NoteView = { clipId: 1, noteId: 3, trackId: 1, pitch: 60, startTick: 2_400, durationTicks: GRID_STEP, velocity: 100 };
     bridge.respond = () => ({ project: { ...project, notes: [low, high, added] }, notes: [ref(added)] });
 
     // Grid x 250 = tick 2_500, snapped down to the 1/16 step at 2_400;

@@ -12,6 +12,7 @@ import { createFakeBridge } from "../testing/fakeBridge";
 import {
   click,
   drag,
+  GRID_STEP,
   GUTTER,
   high,
   highEnd,
@@ -38,7 +39,7 @@ async function renderApp(bridge = createFakeBridge(project)) {
 describe("adding notes", () => {
   it("adds a one-step note on the grid cell clicked and selects it", async () => {
     const { bridge, canvas } = await renderApp();
-    const added: NoteView = { clipId: 1, noteId: 3, pitch: 60, startTick: 2_400, durationTicks: 240, velocity: 100 };
+    const added: NoteView = { clipId: 1, noteId: 3, pitch: 60, startTick: 2_400, durationTicks: GRID_STEP, velocity: 100 };
     bridge.respond = () => ({ project: { ...project, notes: [low, high, added] }, notes: [ref(added)] });
 
     // Grid x 250 = tick 2_500, snapped down to the 1/16 step at 2_400;
@@ -46,7 +47,7 @@ describe("adding notes", () => {
     await click(canvas, { clientX: GUTTER + 250, clientY: 230 });
 
     expect(bridge.commands).toEqual([
-      { type: "addNote", trackId: 1, pitch: 60, startTick: 2_400, durationTicks: 240, velocity: 100 },
+      { type: "addNote", trackId: 1, pitch: 60, startTick: 2_400, durationTicks: GRID_STEP, velocity: 100 },
     ]);
     expect(await screen.findByText("1 note selected")).toBeTruthy();
   });
@@ -115,7 +116,7 @@ describe("moving, resizing and deleting", () => {
     await drag(canvas, onHigh, { clientX: onHigh.clientX + 30, clientY: onHigh.clientY - 40 });
 
     expect(bridge.commands).toEqual([
-      { type: "moveNotes", notes: [ref(low), ref(high)], deltaTicks: 240, deltaPitch: 2 },
+      { type: "moveNotes", notes: [ref(low), ref(high)], deltaTicks: GRID_STEP, deltaPitch: 2 },
     ]);
   });
 
@@ -125,7 +126,7 @@ describe("moving, resizing and deleting", () => {
 
     await drag(canvas, onHigh, { clientX: onHigh.clientX + 30, clientY: onHigh.clientY });
 
-    expect(bridge.commands).toEqual([{ type: "moveNotes", notes: [ref(high)], deltaTicks: 240, deltaPitch: 0 }]);
+    expect(bridge.commands).toEqual([{ type: "moveNotes", notes: [ref(high)], deltaTicks: GRID_STEP, deltaPitch: 0 }]);
   });
 
   it("drags a note's right edge to resize it", async () => {

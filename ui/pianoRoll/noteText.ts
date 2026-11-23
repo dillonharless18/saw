@@ -42,9 +42,17 @@ export function positionText(tick: number, meter: Meter): string {
   return `${barOf(tick, meter)}.${beat}.${String(inBeat).padStart(3, "0")}`;
 }
 
-/** One note for the header: `C4 · 3.1.000 · 1/16`. */
-export function noteText(note: NoteLike, meter: Meter): string {
-  return `${pitchName(note.pitch)} · ${positionText(note.startTick, meter)} · ${lengthName(note.durationTicks)}`;
+/**
+ * One note for the header: `C4 · 3.1.000 · 1/16`. On a drum track (with its
+ * `pads`) the note is a hit, named by its pad: `kick · 3.1.000 · 1/16`.
+ */
+export function noteText(
+  note: NoteLike,
+  meter: Meter,
+  pads: readonly { pitch: number; name: string }[] | null = null,
+): string {
+  const name = pads?.find((pad) => pad.pitch === note.pitch)?.name ?? pitchName(note.pitch);
+  return `${name} · ${positionText(note.startTick, meter)} · ${lengthName(note.durationTicks)}`;
 }
 
 /** Several notes for the header: the bars they start in, `bar 3` or `bars 2 to 4`. */

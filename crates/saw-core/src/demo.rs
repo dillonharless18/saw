@@ -1,14 +1,14 @@
 //! The projects the app can start from: an empty one, and the demo loop.
 
-use crate::{Clip, Command, DEFAULT_TEMPO, Note, Project, SYNTH_TRACK_NAME, TimeSignature, TrackId};
+use crate::{Clip, Command, DEFAULT_TEMPO, Note, Project, SYNTH_TRACK_NAME, Sound, TimeSignature, TrackId};
 
 const EIGHTH: u64 = 480;
 
 impl Project {
-    /// Add a track called `name` holding `clip` from the start of bar 1.
-    pub(crate) fn add_track_holding(&mut self, name: &str, clip: Clip) -> TrackId {
+    /// Add a track called `name`, playing `sound`, holding `clip` from the start of bar 1.
+    pub(crate) fn add_track_holding(&mut self, name: &str, sound: Sound, clip: Clip) -> TrackId {
         let clip = self.add_clip(clip);
-        let track = self.add_track(name);
+        let track = self.add_track_playing(name, sound);
         self.place_clip(track, clip, 0);
         track
     }
@@ -18,7 +18,7 @@ impl Project {
     /// anywhere up to the project's end.
     pub fn empty(time_signature: TimeSignature) -> Project {
         let mut p = Project::new(DEFAULT_TEMPO, time_signature);
-        p.add_track_holding(SYNTH_TRACK_NAME, Clip::midi(p.length_ticks(), Vec::new()));
+        p.add_track_holding(SYNTH_TRACK_NAME, Sound::Synth, Clip::midi(p.length_ticks(), Vec::new()));
         p
     }
 
@@ -44,7 +44,7 @@ impl Project {
             }
         }
 
-        p.add_track_holding(SYNTH_TRACK_NAME, Clip::midi(2 * bar, notes));
+        p.add_track_holding(SYNTH_TRACK_NAME, Sound::Synth, Clip::midi(2 * bar, notes));
         // Two bars, looping whole (the loop follows the length).
         p.apply(Command::SetLength { bars: 2 }).expect("two bars is a valid length");
         p

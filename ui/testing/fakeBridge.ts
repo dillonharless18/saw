@@ -18,6 +18,8 @@ import type {
   SavedChatEntry,
   SettingsResult,
   TimeSignature,
+  PadView,
+  Sound,
   TrackSetting,
   TrackView,
   StepUndoResult,
@@ -27,9 +29,24 @@ import type {
 /** Where a track's volume rests, as in the core: the top of the fader. */
 export const REST_VOLUME = 1;
 
-/** A track as the core lists a new one: heard, at rest, and showing both ways, unless `settings` say otherwise. */
+/** The drum kit's pads, as the core lists them: eight pitches in a row from the kick up. */
+export const PADS: PadView[] = ["kick", "snare", "clap", "low tom", "mid tom", "high tom", "closed hat", "open hat"].map(
+  (name, place) => ({ pitch: 36 + place, name }),
+);
+
+/** A track as the core lists a new one: a synth, heard, at rest, and showing both ways, unless `settings` say otherwise. */
 export function track(id: number, name: string, settings: Partial<TrackView> = {}): TrackView {
-  return { id, name, muted: false, soloed: false, volume: REST_VOLUME, shownOnOthers: true, showsOthers: true, ...settings };
+  return {
+    id,
+    name,
+    sound: "synth",
+    muted: false,
+    soloed: false,
+    volume: REST_VOLUME,
+    shownOnOthers: true,
+    showsOthers: true,
+    ...settings,
+  };
 }
 
 export const emptyProject: ProjectView = {
@@ -44,6 +61,7 @@ export const emptyProject: ProjectView = {
   tracks: [track(1, "Synth")],
   othersShown: true,
   restVolume: REST_VOLUME,
+  pads: PADS,
   trackId: 1,
   notes: [],
   proposal: null,
@@ -257,14 +275,24 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       return mixed;
     },
     addTrackCalls: 0,
-    /** Plays the core's part for `addTrack`: by default the project gains a track "Synth 2" with id 2. */
-    respondAddTrack: (): EditResult => ({
-      project: { ...project, tracks: [...project.tracks, track(2, "Synth 2")], doneSteps: [1] },
+    /** The sound asked for by each call of `addTrack`. */
+    addTrackSounds: [] as Sound[],
+    /**
+     * Plays the core's part for `addTrack`: by default the project gains a
+     * track with id 2, a synth called "Synth 2" or a kit called "Drums".
+     */
+    respondAddTrack: (sound: Sound): EditResult => ({
+      project: {
+        ...project,
+        tracks: [...project.tracks, track(2, sound === "drums" ? "Drums" : "Synth 2", { sound })],
+        doneSteps: [1],
+      },
       notes: [],
     }),
-    async addTrack(): Promise<EditResult> {
+    async addTrack(sound: Sound): Promise<EditResult> {
       fake.addTrackCalls += 1;
-      return fake.respondAddTrack();
+      fake.addTrackSounds.push(sound);
+      return fake.respondAddTrack(sound);
     },
     async applyCommand(command: EditCommand): Promise<EditResult> {
       fake.commands.push(command);

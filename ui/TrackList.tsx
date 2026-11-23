@@ -4,7 +4,7 @@
 
 import { useRef, useState } from "react";
 
-import type { TrackSetting, TrackView } from "./bridge";
+import type { Sound, TrackSetting, TrackView } from "./bridge";
 import { Fader } from "./Fader";
 
 export interface TrackListProps {
@@ -17,8 +17,8 @@ export interface TrackListProps {
   restVolume: number;
   /** Show this track in the editor. */
   onShow(trackId: number): void;
-  /** Add a track. */
-  onAdd(): void;
+  /** Add a track that plays `sound`. */
+  onAdd(sound: Sound): void;
   /** Call this track `name`. The core decides whether it can be: resolves to whether it could. */
   onRename(trackId: number, name: string): Promise<boolean>;
   /** Take this track away, with its notes. */
@@ -281,9 +281,14 @@ export function TrackList({
           );
         })}
       </ul>
-      <button type="button" className="quiet" title="Add a synth track" onClick={onClick(onAdd)}>
-        Add track
-      </button>
+      <div className="track-adds">
+        <button type="button" className="quiet" title="Add a synth track" onClick={onClick(() => onAdd("synth"))}>
+          Add track
+        </button>
+        <button type="button" className="quiet" title="Add a drum track" onClick={onClick(() => onAdd("drums"))}>
+          Add drums
+        </button>
+      </div>
     </nav>
   );
 }

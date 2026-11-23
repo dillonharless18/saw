@@ -6,7 +6,7 @@ mod common;
 
 use common::{C4, SIXTEENTH};
 use saw_core::{
-    Command, CommandError, NotesWrite, Project, REST_VOLUME, Session, TimeSignature, TrackId, TrackSetting,
+    Command, CommandError, NotesWrite, Project, REST_VOLUME, Session, Sound, TimeSignature, TrackId, TrackSetting,
 };
 use serde_json::{Value, json};
 
@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 fn session() -> (Session, [TrackId; 3]) {
     let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
     for name in ["Bass", "Lead"] {
-        s.edit(vec![Command::AddTrack { name: name.to_string() }]).unwrap();
+        s.edit(vec![Command::AddTrack { name: name.to_string(), sound: Sound::Synth }]).unwrap();
     }
     let ids = [0, 1, 2].map(|i| s.project().tracks()[i].id);
     (s, ids)

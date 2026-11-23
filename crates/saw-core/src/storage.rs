@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use crate::{
     Clip, ClipContent, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
-    Project, REST_VOLUME, TimeSignature, Track, TrackId,
+    Project, REST_VOLUME, Sound, TimeSignature, Track, TrackId,
 };
 
 /// The file inside a project folder that holds the project.
@@ -122,6 +122,9 @@ struct KeyFile {
 struct TrackFile {
     id: u32,
     name: String,
+    /// What its notes are played with. Absent from files saved before tracks had sounds: they were all synths.
+    #[serde(default = "synth")]
+    sound: String,
     // How it is heard and shown. Absent from files saved before tracks had such settings.
     #[serde(default)]
     muted: bool,
@@ -139,6 +142,10 @@ struct TrackFile {
 /// What a file that does not say gets for a setting that is on unless turned off.
 fn yes() -> bool {
     true
+}
+
+fn synth() -> String {
+    Sound::Synth.id().to_string()
 }
 
 fn rest_volume() -> f32 {
@@ -197,6 +204,7 @@ impl Project {
                 .map(|track| TrackFile {
                     id: track.id.0,
                     name: track.name.clone(),
+                    sound: track.sound.id().to_string(),
                     muted: track.muted,
                     soloed: track.soloed,
                     volume: track.volume,
@@ -377,9 +385,26 @@ impl ProjectFile {
                     track.name, track.volume
                 )));
             }
+            let sound = Sound::with_id(&track.sound).ok_or_else(|| {
+                damaged(format!(
+                    "track \"{}\" has the sound \"{}\", which this version of SAW does not have",
+                    track.name, track.sound
+                ))
+            })?;
+            for placement in &track.placements {
+                let clip = clips.iter().find(|(id, _)| id.0 == placement.clip);
+                let ClipContent::Midi { notes } = &clip.expect("checked above").1.content;
+                if let Some((_, note)) = notes.iter().find(|(_, note)| !sound.plays(note.pitch)) {
+                    return Err(damaged(format!(
+                        "drum track \"{}\" has a note of pitch {}, which is none of the kit's pads",
+                        track.name, note.pitch
+                    )));
+                }
+            }
             tracks.push(Track {
                 id: TrackId(track.id),
                 name: track.name,
+                sound,
                 muted: track.muted,
                 soloed: track.soloed,
                 volume: track.volume,

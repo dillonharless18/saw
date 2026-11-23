@@ -4,13 +4,11 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { sameNote, type EditCommand, type NoteRef, type NoteView, type ProjectView } from "../bridge";
+import { sameNote, type EditCommand, type NoteRef, type NoteView, type PadView, type ProjectView } from "../bridge";
 import { moveDelta, resizeDelta, snapDown, type MoveDelta } from "./editing";
-import { pitchName } from "./noteText";
 import { Ruler } from "./Ruler";
 import { fitted, follow, isFitted, keepInside, scrollBy, zoomAt, type View, type ViewLimits } from "./view";
 import {
-  BLACK_KEYS,
   gridPoint as pointOnGrid,
   hitTest,
   notesInBox,
@@ -18,7 +16,8 @@ import {
   pitchToY,
   pointToCell,
   rowHeight,
-  rowInKey,
+  padRange,
+  rollRows,
   stablePitchRange,
   tickToX,
   type PitchRange,
@@ -28,6 +27,8 @@ import {
 } from "./geometry";
 
 const KEY_GUTTER = 44;
+/** Width (px) of the gutter on a drum track, where it holds the pads' names. */
+export const PAD_GUTTER = 76;
 /** No other track's notes to draw. */
 const NONE_BEHIND: readonly NoteView[] = [];
 /** Width (px) of the marker, at the gutter's inner edge, beside each piano key that is in the project's scale; wider for its root. */
@@ -114,45 +115,50 @@ function draw(
   drag: Drag | null,
   grid: number,
   loop: TickRange,
+  pads: readonly PadView[] | null,
+  gutter: number,
 ) {
   const c = themeColours();
   const row = rowHeight(vp);
 
-  ctx.clearRect(0, 0, vp.width + KEY_GUTTER, vp.height);
+  ctx.clearRect(0, 0, vp.width + gutter, vp.height);
 
-  // Pitch rows and the key gutter.
-  for (let pitch = vp.lowPitch; pitch <= vp.highPitch; pitch++) {
+  // The rows and the gutter: piano keys, or on a drum track the kit's pads.
+  for (const { pitch, label, band, mark } of rollRows(vp, project.key, pads)) {
     const y = pitchToY(pitch, vp);
-    const black = BLACK_KEYS.has(pitch % 12);
-    // The bands always mean the piano's white and black keys.
-    ctx.fillStyle = black ? c.keyBlack : c.keyWhite;
-    ctx.fillRect(KEY_GUTTER, y, vp.width, row);
-    ctx.fillStyle = black ? c.keyBlack : c.surface;
-    ctx.fillRect(0, y, KEY_GUTTER, row);
+    // The bands always mean the piano's white and black keys; a pad's row is plain.
+    ctx.fillStyle = band === "black" ? c.keyBlack : c.keyWhite;
+    ctx.fillRect(gutter, y, vp.width, row);
+    ctx.fillStyle = band === "black" ? c.keyBlack : c.surface;
+    ctx.fillRect(0, y, gutter, row);
+    if (band === "pad") {
+      // A line under each pad's row, gutter and all: there are no bands to tell the rows apart by.
+      ctx.fillStyle = c.gridBarLine;
+      ctx.fillRect(0, y + row - 1, gutter + vp.width, 1);
+    }
     // The project's key is marked beside the piano keys: a marker for each of its notes,
     // a wider one for its root, and a line along the foot of the root's row to find it by
     // far from the gutter. Nothing fills a row, so its band still says white key or black.
-    const mark = rowInKey(pitch, project.key);
     if (mark !== "none") {
       const width = mark === "root" ? ROOT_MARKER_WIDTH : SCALE_MARKER_WIDTH;
       ctx.fillStyle = c.scaleMarker;
       // Inset from the rows either side, but never to nothing on a very short row.
-      ctx.fillRect(KEY_GUTTER - width, y + 1, width, Math.max(row - 2, 1));
+      ctx.fillRect(gutter - width, y + 1, width, Math.max(row - 2, 1));
     }
     if (mark === "root") {
       ctx.fillStyle = c.scaleRootLine;
-      ctx.fillRect(KEY_GUTTER, y + row - ROOT_LINE, vp.width, ROOT_LINE);
+      ctx.fillRect(gutter, y + row - ROOT_LINE, vp.width, ROOT_LINE);
     }
-    if (pitch % 12 === 0) {
+    if (label !== null) {
       ctx.fillStyle = c.textMuted;
-      ctx.font = "10px system-ui";
+      ctx.font = band === "pad" ? "11px system-ui" : "10px system-ui";
       ctx.textBaseline = "middle";
-      ctx.fillText(pitchName(pitch), 6, y + row / 2);
+      ctx.fillText(label, 6, y + row / 2);
     }
   }
 
   ctx.save();
-  ctx.translate(KEY_GUTTER, 0);
+  ctx.translate(gutter, 0);
   // A scrolled view has things to the left of the grid: keep them off the key gutter.
   ctx.beginPath();
   ctx.rect(0, 0, vp.width, vp.height);
@@ -285,6 +291,11 @@ export interface PianoRollProps {
   project: ProjectView;
   /** The other tracks' notes, drawn faintly behind and never selected or edited. */
   behind?: readonly NoteView[];
+  /**
+   * The kit's pads, if the track being edited is a drum track: its rows are
+   * then the pads, each named, in place of piano keys.
+   */
+  pads?: readonly PadView[] | null;
   playheadTick: number;
   selection: readonly NoteRef[];
   /** Grid step in ticks: where clicks land and how far drags move. */
@@ -311,6 +322,7 @@ export interface DragEffect {
 export function PianoRoll({
   project,
   behind = NONE_BEHIND,
+  pads = null,
   playheadTick,
   selection,
   grid,
@@ -334,11 +346,14 @@ export function PianoRoll({
   useEffect(() => setLoopDrag(null), [project]);
 
   // Keep the rows still while editing; widen only if a note lands outside them.
-  const [pitchRange, setPitchRange] = useState<PitchRange>(() => stablePitchRange(null, project.notes));
-  const nextRange = stablePitchRange(pitchRange, project.notes);
-  if (nextRange.lowPitch !== pitchRange.lowPitch || nextRange.highPitch !== pitchRange.highPitch) {
-    setPitchRange(nextRange);
+  const [pianoRange, setPianoRange] = useState<PitchRange>(() => stablePitchRange(null, pads ? [] : project.notes));
+  const nextRange = pads ? pianoRange : stablePitchRange(pianoRange, project.notes);
+  if (nextRange.lowPitch !== pianoRange.lowPitch || nextRange.highPitch !== pianoRange.highPitch) {
+    setPianoRange(nextRange);
   }
+  // A drum track's rows are its pads, whatever notes it holds; its gutter is wide enough for their names.
+  const pitchRange = pads ? padRange(pads) : pianoRange;
+  const gutter = pads ? PAD_GUTTER : KEY_GUTTER;
 
   // The stretch of the project on screen: all of it until you zoom or scroll.
   const limits: ViewLimits = { lengthTicks: project.lengthTicks, minSpanTicks: project.ticksPerBeat };
@@ -354,12 +369,12 @@ export function PianoRoll({
   }
 
   const vp: Viewport | null =
-    size.width > KEY_GUTTER && size.height > 0
+    size.width > gutter && size.height > 0
       ? {
           startTick: view.startTick,
           endTick: view.endTick,
           ...pitchRange,
-          width: size.width - KEY_GUTTER,
+          width: size.width - gutter,
           height: size.height,
         }
       : null;
@@ -398,9 +413,9 @@ export function PianoRoll({
     canvas.width = size.width * dpr;
     canvas.height = size.height * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    draw(ctx, project, behind, vp, playheadTick, selection, drag, grid, loop);
-    // vp is derived from size, pitchRange and the view.
-  }, [project, behind, playheadTick, size, pitchRange, view, themeVersion, selection, drag, grid, loop.startTick, loop.endTick]);
+    draw(ctx, project, behind, vp, playheadTick, selection, drag, grid, loop, pads, gutter);
+    // vp is derived from size, the gutter, the pitch range and the view.
+  }, [project, behind, pads, playheadTick, size, pitchRange.lowPitch, pitchRange.highPitch, view, themeVersion, selection, drag, grid, loop.startTick, loop.endTick]);
 
   // Pinch or ⌘-scroll zooms around the pointer; a swipe or the wheel slides
   // along the timeline. Registered by hand because the page must be stopped
@@ -487,7 +502,7 @@ export function PianoRoll({
 
   /** A pointer position in grid pixels (left of 0 is the key gutter). */
   function gridPoint(event: { clientX: number; clientY: number }): Point {
-    return pointOnGrid(event, canvasRef.current, KEY_GUTTER);
+    return pointOnGrid(event, canvasRef.current, gutter);
   }
 
   // A gesture in progress follows the pointer anywhere in the window until release.
@@ -612,7 +627,7 @@ export function PianoRoll({
     <div ref={wheelArea} style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column" }}>
       <Ruler
         viewport={vp}
-        gutter={KEY_GUTTER}
+        gutter={gutter}
         meter={project}
         playheadTick={playheadTick}
         loop={loop}

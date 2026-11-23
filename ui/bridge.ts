@@ -20,6 +20,8 @@ export interface ProjectView {
   othersShown: boolean;
   /** Where a track's volume rests: the position at which it plays as written. */
   restVolume: number;
+  /** The drum kit's pads, lowest pitch first: the rows of a drum track, from the bottom. */
+  pads: PadView[];
   /** The first track (the one shown until another is chosen), or null if the project has none. */
   trackId: number | null;
   /** Every track's notes. */
@@ -38,10 +40,21 @@ export interface ProjectView {
   unsaved: boolean;
 }
 
-/** A track as it is listed: its name, and how it is heard and shown. */
+/** What a track plays its notes with. */
+export type Sound = "synth" | "drums";
+
+/** A pad of the drum kit: the pitch its hits are written as, and what it is called. */
+export interface PadView {
+  pitch: number;
+  name: string;
+}
+
+/** A track as it is listed: its name, its sound, and how it is heard and shown. */
 export interface TrackView {
   id: number;
   name: string;
+  /** What its notes are played with. On a drum track a note is a hit on the pad its pitch stands for. */
+  sound: Sound;
   /** Silent, whatever else. */
   muted: boolean;
   /** Heard alone: while any track is soloed, those that are not are silent. */
@@ -343,8 +356,8 @@ export interface Bridge {
   setTrackSetting(trackId: number, setting: TrackSetting): Promise<ProjectView>;
   /** Set whether any track's notes are drawn behind another's. Saved; not an undo step. */
   setOthersShown(shown: boolean): Promise<ProjectView>;
-  /** Add a synth track, named after the ones there are ("Synth 2"), as one undo step. It is last in `project.tracks`. */
-  addTrack(): Promise<EditResult>;
+  /** Add a track that plays `sound`, named after the ones there are ("Synth 2", "Drums"), as one undo step. It is last in `project.tracks`. */
+  addTrack(sound: Sound): Promise<EditResult>;
   /** Apply an edit in the core; the engine hears it from its next audio block. */
   applyCommand(command: EditCommand): Promise<EditResult>;
   /** Apply several edits as one: one undo step, and if any is refused none is made. */
@@ -430,7 +443,7 @@ export const tauriBridge: Bridge = {
   scales: () => invoke<ScaleInfo[]>("scales"),
   setTrackSetting: (trackId, setting) => invoke<ProjectView>("set_track_setting", { trackId, setting }),
   setOthersShown: (shown) => invoke<ProjectView>("set_others_shown", { shown }),
-  addTrack: () => invoke<EditResult>("add_track"),
+  addTrack: (sound) => invoke<EditResult>("add_track", { sound }),
   applyCommand: (command) => invoke<EditResult>("apply_command", { command }),
   applyCommands: (commands) => invoke<EditResult>("apply_commands", { commands }),
   undo: () => invoke<EditResult>("undo"),

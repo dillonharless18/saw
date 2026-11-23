@@ -1,6 +1,8 @@
 // Piano-roll geometry: maps musical time and pitch to pixels.
 // Pure functions, shared by drawing and hit-testing.
 
+import { pitchName } from "./noteText";
+
 /** The visible window of the piano roll and its size in pixels. */
 export interface Viewport {
   startTick: number;
@@ -31,6 +33,49 @@ export function rowInKey(pitch: number, key: { root: number; pitchClasses: reado
 
 /** The black keys of a piano, as notes of the octave counted from C. */
 export const BLACK_KEYS: ReadonlySet<number> = new Set([1, 3, 6, 8, 10]);
+
+/** One row of the roll, as it is drawn. */
+export interface RollRow {
+  pitch: number;
+  /** What is written in the gutter beside it, if anything. */
+  label: string | null;
+  /** How the row is shaded: as a white or a black piano key, or as a drum pad. */
+  band: "white" | "black" | "pad";
+  /** How the project's key marks it. */
+  mark: RowMark;
+}
+
+/**
+ * The rows of the roll, from the top. With `pads` (a drum track) they are
+ * the pads, each named, and the project's key marks none of them: a pad is
+ * no pitch. Otherwise they are the piano's keys over `range`, named at each
+ * C and marked by `key`.
+ */
+export function rollRows(
+  range: PitchRange,
+  key: { root: number; pitchClasses: readonly number[] } | null,
+  pads: readonly { pitch: number; name: string }[] | null,
+): RollRow[] {
+  if (pads) {
+    return [...pads].reverse().map((pad) => ({ pitch: pad.pitch, label: pad.name, band: "pad", mark: "none" }));
+  }
+  const rows: RollRow[] = [];
+  for (let pitch = range.highPitch; pitch >= range.lowPitch; pitch--) {
+    rows.push({
+      pitch,
+      label: pitch % 12 === 0 ? pitchName(pitch) : null,
+      band: BLACK_KEYS.has(pitch % 12) ? "black" : "white",
+      mark: rowInKey(pitch, key),
+    });
+  }
+  return rows;
+}
+
+/** The pitches a drum track's rows span: its pads', lowest to highest. */
+export function padRange(pads: readonly { pitch: number }[]): PitchRange {
+  const pitches = pads.map((pad) => pad.pitch);
+  return { lowPitch: Math.min(...pitches), highPitch: Math.max(...pitches) };
+}
 
 export interface Rect {
   x: number;

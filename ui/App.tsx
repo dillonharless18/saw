@@ -28,6 +28,7 @@ import {
   type EditCommand,
   type FileMenuItem,
   type ScaleInfo,
+  type Sound,
   type TrackSetting,
   type EditResult,
   type Hearing,
@@ -126,6 +127,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   // The track the user (or a change that had to be seen) asked to show; the first, until then.
   const [wantedTrack, setWantedTrack] = useState<number | null>(null);
   const shown = useMemo(() => (whole ? showTrack(whole, wantedTrack) : null), [whole, wantedTrack]);
+  // Whether the showing track is a drum track: its notes are hits on pads, not pitches.
+  const onDrumTrack = shown?.pads != null;
   // The project as everything that edits sees it: the showing track's notes only, so none of it
   // need know there are other tracks.
   const project = shown?.project ?? null;
@@ -483,12 +486,15 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   );
 
   /** Add a track, as one undo step, and show it. */
-  const addTrack = useCallback(() => {
-    showOrSay(bridge.addTrack(), TRACK_NOT_ADDED, (added) => {
-      const track = added.project.tracks.at(-1);
-      if (track) chooseTrack(track.id);
-    });
-  }, [bridge, showOrSay, chooseTrack]);
+  const addTrack = useCallback(
+    (sound: Sound) => {
+      showOrSay(bridge.addTrack(sound), TRACK_NOT_ADDED, (added) => {
+        const track = added.project.tracks.at(-1);
+        if (track) chooseTrack(track.id);
+      });
+    },
+    [bridge, showOrSay, chooseTrack],
+  );
 
   /** Call a track `name`, as one undo step. The core says if it cannot be called that; resolves to whether it could. */
   const renameTrack = useCallback(
@@ -811,7 +817,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       const move = movable ? arrowMove(event.key, event.shiftKey, grid) : null;
       if (move) {
         event.preventDefault();
-        edit({ type: "moveNotes", notes: selection, ...move });
+        // On a drum track Up and Down do nothing: a hit does not become another pad by a stray key.
+        const toAnotherPad = onDrumTrack && move.deltaPitch !== 0;
+        if (!toAnotherPad) edit({ type: "moveNotes", notes: selection, ...move });
         return;
       }
       // Option-Up and Option-Down make the selected notes louder and quieter, a step for
@@ -894,6 +902,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     chosenNotes,
     setVelocities,
     proposal,
+    onDrumTrack,
     acceptProposal,
     rejectProposal,
     hear,
@@ -951,7 +960,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         )}
         {project && selectedNotes.length > 0 && (
           <p role="status" aria-label="Selected notes" className="readout">
-            {selectedNotes.length === 1 ? noteText(selectedNotes[0], project) : spanText(selectedNotes, project)}
+            {selectedNotes.length === 1 ? noteText(selectedNotes[0], project, shown?.pads ?? null) : spanText(selectedNotes, project)}
           </p>
         )}
         {chosenNotes.length > 0 && (
@@ -1030,6 +1039,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               key={projectNumber}
               project={shown.onRoll}
               behind={shown.behind}
+              pads={shown.pads}
               playheadTick={playheadTick}
               selection={selection}
               grid={grid}

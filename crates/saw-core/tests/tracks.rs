@@ -4,14 +4,14 @@
 mod common;
 
 use common::{BAR, C4, E4, SIXTEENTH, summary};
-use saw_core::{Command, CommandError, History, NotesWrite, Project, Session, TimeSignature};
+use saw_core::{Command, CommandError, History, NotesWrite, Project, Session, Sound, TimeSignature};
 
 fn empty() -> Project {
     Project::empty(TimeSignature::new(4, 4))
 }
 
 fn add(name: &str) -> Command {
-    Command::AddTrack { name: name.to_string() }
+    Command::AddTrack { name: name.to_string(), sound: Sound::Synth }
 }
 
 fn names(p: &Project) -> Vec<&str> {

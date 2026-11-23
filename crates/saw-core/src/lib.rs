@@ -197,6 +197,8 @@ pub const SYNTH_TRACK_NAME: &str = "Synth";
 pub struct Track {
     pub id: TrackId,
     pub name: String,
+    /// What its notes are played with.
+    pub sound: Sound,
     pub placements: Vec<ClipPlacement>,
     // How it is heard and shown: saved with the project, not undo steps (see `mix`).
     /// Silent, whatever else.
@@ -213,10 +215,11 @@ pub struct Track {
 
 impl Track {
     /// A track with no clips on it, heard and shown as a new track is.
-    pub(crate) fn new(id: TrackId, name: &str) -> Track {
+    pub(crate) fn new(id: TrackId, name: &str, sound: Sound) -> Track {
         Track {
             id,
             name: name.to_string(),
+            sound,
             placements: Vec::new(),
             muted: false,
             soloed: false,
@@ -232,6 +235,8 @@ impl Track {
 pub struct TimelineNote {
     pub id: NoteRef,
     pub track: TrackId,
+    /// What the note is played with: its track's sound.
+    pub sound: Sound,
     pub pitch: u8,
     pub start_tick: u64,
     pub duration_ticks: u64,
@@ -329,9 +334,15 @@ impl Project {
         id
     }
 
+    /// Add a synth track.
     pub fn add_track(&mut self, name: &str) -> TrackId {
+        self.add_track_playing(name, Sound::Synth)
+    }
+
+    /// Add a track that plays its notes with `sound`.
+    pub fn add_track_playing(&mut self, name: &str, sound: Sound) -> TrackId {
         let id = TrackId(self.fresh_id());
-        self.tracks.push(Track::new(id, name));
+        self.tracks.push(Track::new(id, name, sound));
         id
     }
 
@@ -382,6 +393,7 @@ impl Project {
                         note: *id,
                     },
                     track: track.id,
+                    sound: track.sound,
                     pitch: n.pitch,
                     start_tick: placement.start_tick + n.start_tick,
                     duration_ticks: n.duration_ticks,
@@ -428,6 +440,7 @@ mod commands;
 mod demo;
 mod history;
 mod mix;
+mod sound;
 mod notation;
 mod scale;
 mod session;
@@ -437,6 +450,7 @@ mod transform;
 pub use commands::{Command, CommandError};
 pub use history::History;
 pub use mix::{REST_VOLUME, TrackSetting};
+pub use sound::{PADS, Pad, SOUNDS, Sound};
 pub use notation::{BadLine, NotesError, RegionError};
 pub use scale::{Key, NoSuchKey, SCALES, Scale};
 pub use transform::{Transform, TransformError, TransformTarget};

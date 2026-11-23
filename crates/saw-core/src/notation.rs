@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use crate::{Key, Note, NoteRef, PPQ, Position, Project, TimelineNote};
+use crate::{Key, Note, NoteRef, PADS, PPQ, Position, Project, Sound, TimelineNote};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -39,6 +39,12 @@ impl fmt::Display for Position {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}.{}.{:03}", self.bar, self.beat, self.tick)
     }
+}
+
+/// The kit's pads, each with the pitch its hits are written as: `kick C2, snare C#2, …`.
+pub(crate) fn pads_with_pitches() -> String {
+    let named = PADS.map(|pad| format!("{} {}", pad.name(), pitch_name(pad.pitch())));
+    named.join(", ")
 }
 
 pub(crate) fn pitch_name(pitch: u8) -> String {
@@ -221,7 +227,12 @@ impl Project {
             if on_track.is_empty() {
                 continue;
             }
-            text.push_str(&format!("Track \"{}\"{scope}: {}\n", track.name, count(on_track.len())));
+            // A kit's hits are written as pitches until they are written by pad name: say which is which.
+            let kit = match track.sound {
+                Sound::Synth => String::new(),
+                Sound::DrumKit => format!(" (a drum kit: {})", pads_with_pitches()),
+            };
+            text.push_str(&format!("Track \"{}\"{kit}{scope}: {}\n", track.name, count(on_track.len())));
             for note in on_track {
                 text.push_str(&self.note_line(note));
             }

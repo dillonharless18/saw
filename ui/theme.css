@@ -604,3 +604,9 @@ button:disabled {
   outline-offset: 2px;
   border-radius: 4px;
 }
+
+/* The buttons that add a track, side by side under the list. */
+.track-adds {
+  display: flex;
+  gap: 4px;
+}

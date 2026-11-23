@@ -1,7 +1,7 @@
 // Which track of the project is showing, and the project as the editor
 // sees it: that track's notes to work on, the rest to draw behind.
 
-import type { NoteView, ProjectView } from "./bridge";
+import type { NoteView, PadView, ProjectView } from "./bridge";
 
 /** The project with one track showing. */
 export interface ShownProject {
@@ -20,6 +20,12 @@ export interface ShownProject {
   onRoll: ProjectView;
   /** The other tracks' notes: drawn faintly behind, never selected or edited. */
   behind: NoteView[];
+  /**
+   * The kit's pads if the showing track is a drum track: its rows are
+   * these, and its notes are hits on them. Null for a synth, whose rows are
+   * the piano's.
+   */
+  pads: PadView[] | null;
 }
 
 /**
@@ -29,6 +35,8 @@ export interface ShownProject {
  * A note of another track is drawn behind the showing one when three of
  * the project's settings all allow it: other tracks are shown at all, the
  * note's track is shown on others, and the showing track shows others.
+ * And only if that track plays the same kind of sound: a synth's notes mean
+ * nothing on a kit's pad rows, nor a kit's hits on the piano's.
  */
 export function showTrack(whole: ProjectView, wanted: number | null): ShownProject {
   const showing =
@@ -36,12 +44,16 @@ export function showTrack(whole: ProjectView, wanted: number | null): ShownProje
   const trackId = showing?.id ?? whole.trackId;
   const project = { ...whole, trackId, notes: whole.notes.filter((note) => note.trackId === trackId) };
   const seesOthers = whole.othersShown && (showing?.showsOthers ?? true);
-  const shownOnOthers = (id: number) => whole.tracks.find((track) => track.id === id)?.shownOnOthers ?? true;
+  const drawnBehind = (id: number) => {
+    const other = whole.tracks.find((track) => track.id === id);
+    return (other?.shownOnOthers ?? true) && other?.sound === showing?.sound;
+  };
   return {
     trackId,
     project,
     onRoll: whole.proposal?.trackId === trackId ? project : { ...project, proposal: null },
-    behind: seesOthers ? whole.notes.filter((note) => note.trackId !== trackId && shownOnOthers(note.trackId)) : [],
+    behind: seesOthers ? whole.notes.filter((note) => note.trackId !== trackId && drawnBehind(note.trackId)) : [],
+    pads: showing?.sound === "drums" ? whole.pads : null,
   };
 }
 

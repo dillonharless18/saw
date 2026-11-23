@@ -5,7 +5,7 @@
 use std::fmt;
 
 use crate::notation::{bars, pitch_name};
-use crate::{CommandError, MIDI_MAX, Note, NoteRef, Project, RegionError, TimelineNote, TrackId, Variation};
+use crate::{CommandError, MIDI_MAX, Note, NoteRef, Project, RegionError, Sound, TimelineNote, TrackId, Variation};
 
 /// The notes a transform is to act on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,6 +62,8 @@ pub enum TransformError {
     BeyondProject { bars: String, length_bars: u32 },
     /// Transposing would take the note `note` at `position` off the top (`above`) or the bottom.
     OutOfRange { note: String, position: String, above: bool },
+    /// The notes are a drum track's: a hit is a pad, not a pitch, and is not transposed.
+    DrumTrack,
     /// Notes were to be quantised to a step of no length.
     NoStep,
     BadVelocity { velocity: u8 },
@@ -98,6 +100,11 @@ impl fmt::Display for TransformError {
                 "that would take {note} at {position} {} there is ({}). Transpose by less, or leave that note out.",
                 if *above { "above the highest note" } else { "below the lowest note" },
                 if *above { pitch_name(MIDI_MAX) } else { pitch_name(0) },
+            ),
+            TransformError::DrumTrack => write!(
+                f,
+                "those are hits on a drum track, and a hit is not transposed: each is a pad, not a pitch. \
+                 To change which pads are hit, write the bars again."
             ),
             TransformError::NoStep => write!(f, "the step to quantise to has no length"),
             TransformError::BadVelocity { velocity } => {
@@ -210,6 +217,7 @@ impl Project {
     fn transform_one(&self, note: &TimelineNote, transform: Transform) -> Result<(u8, u64, u8), TransformError> {
         let unchanged = (note.pitch, note.start_tick, note.velocity);
         Ok(match transform {
+            Transform::Transpose { .. } if note.sound == Sound::DrumKit => return Err(TransformError::DrumTrack),
             Transform::Transpose { semitones } => {
                 let pitch = i64::from(note.pitch) + i64::from(semitones);
                 let pitch = u8::try_from(pitch).ok().filter(|p| *p <= MIDI_MAX).ok_or_else(|| TransformError::OutOfRange {

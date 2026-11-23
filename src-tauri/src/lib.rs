@@ -6,7 +6,7 @@ use std::time::Duration;
 use saw_core::storage::{self, ChatEntry, StorageError};
 use saw_core::{
     ClipId, Command, CommandError, Hearing, Key, KeyChange, NoteId, NoteRef, NotesWrite, Project, ProjectSettings,
-    Proposal, REST_VOLUME, SCALES, SYNTH_TRACK_NAME, Session, TimeSignature, TrackId, TrackSetting, Transform, TransformTarget,
+    PADS, Proposal, REST_VOLUME, SCALES, Session, Sound, TimeSignature, TrackId, TrackSetting, Transform, TransformTarget,
 };
 use saw_engine::output::start_default_output;
 use saw_engine::{EngineHandle, Sequence};
@@ -54,6 +54,8 @@ struct ProjectView {
     others_shown: bool,
     /// Where a track's volume rests: the position at which it plays as written.
     rest_volume: f32,
+    /// The drum kit's pads, lowest pitch first: the rows of a drum track, from the bottom.
+    pads: Vec<PadView>,
     /// The first track: the one the app shows until another is chosen.
     track_id: Option<u32>,
     /// Every track's notes, each with its track.
@@ -218,12 +220,21 @@ struct TickRange {
 struct TrackView {
     id: u32,
     name: String,
+    /// What its notes are played with: "synth" or "drums".
+    sound: &'static str,
     muted: bool,
     soloed: bool,
     /// The fader's position, 0 to 1.
     volume: f32,
     shown_on_others: bool,
     shows_others: bool,
+}
+
+/// A pad of the drum kit: the pitch its hits are written as, and what it is called.
+#[derive(Serialize)]
+struct PadView {
+    pitch: u8,
+    name: &'static str,
 }
 
 /// A setting of a track that is saved but is not an undo step (see `TrackSetting` in the core).
@@ -294,6 +305,7 @@ impl ProjectView {
                 .map(|t| TrackView {
                     id: t.id.0,
                     name: t.name.clone(),
+                    sound: t.sound.id(),
                     muted: t.muted,
                     soloed: t.soloed,
                     volume: t.volume,
@@ -303,6 +315,13 @@ impl ProjectView {
                 .collect(),
             others_shown: project.others_shown(),
             rest_volume: REST_VOLUME,
+            pads: PADS
+                .iter()
+                .map(|pad| PadView {
+                    pitch: pad.pitch(),
+                    name: pad.name(),
+                })
+                .collect(),
             track_id: project.tracks().first().map(|t| t.id.0),
             notes: project
                 .timeline_notes()
@@ -873,13 +892,15 @@ fn apply_command(state: tauri::State<'_, AppState>, command: CommandDto) -> Resu
     change(&state, |session| session.edit(vec![command]))
 }
 
-/// Add a synth track, named after the ones there are ("Synth 2"), as one
-/// undo step. An open proposal is rejected first, as for any edit.
+/// Add a track that plays `sound` ("synth" or "drums"), named after the
+/// ones there are ("Synth 2", "Drums"), as one undo step. An open proposal
+/// is rejected first, as for any edit.
 #[tauri::command]
-fn add_track(state: tauri::State<'_, AppState>) -> Result<EditResult, String> {
+fn add_track(state: tauri::State<'_, AppState>, sound: String) -> Result<EditResult, String> {
+    let sound = Sound::with_id(&sound).ok_or_else(|| format!("there is no sound called \"{sound}\""))?;
     change(&state, |session| {
-        let name = session.project().next_track_name(SYNTH_TRACK_NAME);
-        session.edit(vec![Command::AddTrack { name }])
+        let name = session.project().next_track_name(sound.track_name());
+        session.edit(vec![Command::AddTrack { name, sound }])
     })
 }
 

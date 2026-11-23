@@ -4,8 +4,9 @@
 use std::fmt;
 
 use crate::{
-    Clip, ClipContent, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MIDI_MAX, MIN_TEMPO, Note, NoteRef, Project, Track, TrackId,
+    Clip, ClipContent, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MIDI_MAX, MIN_TEMPO, Note, NoteRef, Project, Sound, Track, TrackId,
 };
+use crate::notation::pads_with_pitches;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
@@ -66,6 +67,8 @@ pub enum Command {
     /// project: somewhere to write, anywhere in it.
     AddTrack {
         name: String,
+        /// What the track plays its notes with.
+        sound: Sound,
     },
     /// Call a track `name` (kept without the space around it). The rule is
     /// a new track's: something, and not another track's name.
@@ -156,6 +159,9 @@ pub enum CommandError {
     LastTrack,
     /// A track's volume is a fader position from 0 to 1.
     BadVolume,
+    /// The note is on a drum track and its pitch is none of the kit's pads.
+    /// `None` is a note being added.
+    NotAPad(Option<NoteRef>),
     /// The loop would be empty, backwards or reach outside the project,
     /// which is `length_ticks` long.
     BadLoop {
@@ -197,6 +203,12 @@ impl fmt::Display for CommandError {
             CommandError::TrackExists(track) => write!(f, "track {} is already there", track.0),
             CommandError::LastTrack => write!(f, "a project keeps at least one track"),
             CommandError::BadVolume => write!(f, "a track's volume is from 0 (silent) to 1"),
+            CommandError::NotAPad(r) => write!(
+                f,
+                "{} would be on a drum track, which takes only hits on its pads: {}",
+                describe(r),
+                pads_with_pitches()
+            ),
             CommandError::BadTempo => write!(f, "the tempo must be {MIN_TEMPO} to {MAX_TEMPO} bpm"),
             CommandError::BadLoop {
                 start_tick,
@@ -223,9 +235,12 @@ fn describe(r: &Option<NoteRef>) -> String {
 /// The rules every note in a clip `clip_length` ticks long must keep. Every
 /// command that creates or changes a note goes through here. `r` names the
 /// note in the error (`None` for a note being added).
-fn check(note: Note, clip_length: u64, r: Option<NoteRef>) -> Result<Note, CommandError> {
+fn check(note: Note, clip_length: u64, sound: Sound, r: Option<NoteRef>) -> Result<Note, CommandError> {
     if note.start_tick >= clip_length || note.pitch > MIDI_MAX || note.velocity > MIDI_MAX {
         return Err(CommandError::OutOfRange(r));
+    }
+    if !sound.plays(note.pitch) {
+        return Err(CommandError::NotAPad(r));
     }
     if note.duration_ticks < 1 {
         return Err(CommandError::TooShort(r));
@@ -257,9 +272,10 @@ impl Project {
                 if start_tick >= self.length_ticks() {
                     return Err(CommandError::OutOfRange(None));
                 }
+                let sound = self.sound_of_clip(placement.clip);
                 let clip = self.clip_mut(placement.clip).expect("placement found its clip");
                 let note = Note::new(pitch, start_tick - placement.start_tick, duration_ticks, velocity);
-                let id = clip.insert_note(check(note, clip.length_ticks, None)?);
+                let id = clip.insert_note(check(note, clip.length_ticks, sound, None)?);
                 let added = vec![NoteRef {
                     clip: placement.clip,
                     note: id,
@@ -313,7 +329,7 @@ impl Project {
                     let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
                     let start_tick = self.quantised_start(*r, note.start_tick, step_ticks);
                     let clip_length = self.clip(r.clip).expect("the note's clip exists").length_ticks;
-                    check(Note { start_tick, ..note }, clip_length, Some(*r))?;
+                    check(Note { start_tick, ..note }, clip_length, self.sound_of_clip(r.clip), Some(*r))?;
                     quantised.push((*r, start_tick));
                 }
                 let previous = self.set_starts(quantised);
@@ -323,7 +339,8 @@ impl Project {
                 for (r, start_tick) in &notes {
                     let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
                     let clip_length = self.clip(r.clip).expect("the note's clip exists").length_ticks;
-                    check(Note { start_tick: *start_tick, ..note }, clip_length, Some(*r))?;
+                    let moved = Note { start_tick: *start_tick, ..note };
+                    check(moved, clip_length, self.sound_of_clip(r.clip), Some(*r))?;
                 }
                 let restored = notes.iter().map(|(r, _)| *r).collect();
                 let previous = self.set_starts(notes);
@@ -363,13 +380,13 @@ impl Project {
                 let was = std::mem::replace(&mut self.tempo_bpm, bpm);
                 Ok((Vec::new(), Command::SetTempo { bpm: was }))
             }
-            Command::AddTrack { name } => {
+            Command::AddTrack { name, sound } => {
                 let wanted = name.trim();
                 if wanted.is_empty() || self.tracks.iter().any(|t| t.name == wanted) {
                     return Err(CommandError::BadTrackName { name });
                 }
                 let room = Clip::midi(self.length_ticks(), Vec::new());
-                let track = self.add_track_holding(wanted, room);
+                let track = self.add_track_holding(wanted, sound, room);
                 Ok((Vec::new(), Command::RemoveTrack { track }))
             }
             Command::RenameTrack { track, name } => {
@@ -481,7 +498,7 @@ impl Project {
                     if repeated || self.note(*r).is_some() {
                         return Err(CommandError::NoteExists(*r));
                     }
-                    check(*note, clip.length_ticks, Some(*r))?;
+                    check(*note, clip.length_ticks, self.sound_of_clip(r.clip), Some(*r))?;
                 }
                 let restored: Vec<NoteRef> = notes.iter().map(|(r, _)| *r).collect();
                 for (r, note) in notes {
@@ -653,7 +670,7 @@ impl Project {
         for r in &refs {
             let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
             let clip_length = self.clip(r.clip).expect("the note's clip exists").length_ticks;
-            let edited_note = check(edit(*r, note)?, clip_length, Some(*r))?;
+            let edited_note = check(edit(*r, note)?, clip_length, self.sound_of_clip(r.clip), Some(*r))?;
             // An edit may not carry a note out of the project (one already hidden beyond the end may stay there).
             let offset = self.clip_offset(r.clip);
             let end = self.length_ticks();

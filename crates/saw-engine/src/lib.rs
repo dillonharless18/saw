@@ -5,11 +5,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use rtrb::{Consumer, Producer, RingBuffer};
-use saw_core::Project;
+use saw_core::{Pad, Project, Sound};
 
+mod drums;
 pub mod output;
 mod synth;
 
+use drums::DrumKit;
 use synth::{NoteKey, PolySynth};
 
 const COMMAND_QUEUE_CAPACITY: usize = 256;
@@ -30,6 +32,8 @@ struct SequenceNote {
     key: NoteKey,
     /// Which of the sequence's track levels is its track's.
     level_slot: usize,
+    /// The pad it is a hit on, if its track is a drum kit; a synth's note otherwise.
+    pad: Option<Pad>,
     start_frame: u64,
     end_frame: u64,
     velocity: u8,
@@ -59,6 +63,8 @@ impl Sequence {
         let notes = project
             .timeline_notes()
             .iter()
+            // A drum track holds only its pads' notes; one on no pad (from a file made by hand) is left out.
+            .filter(|n| n.sound.plays(n.pitch))
             .map(|n| SequenceNote {
                 key: NoteKey {
                     track: n.track.0,
@@ -66,6 +72,10 @@ impl Sequence {
                     start_tick: n.start_tick,
                 },
                 level_slot: slot_of(n.track.0),
+                pad: match n.sound {
+                    Sound::Synth => None,
+                    Sound::DrumKit => Pad::at_pitch(n.pitch),
+                },
                 start_frame: frame(n.start_tick),
                 end_frame: frame(n.start_tick + n.duration_ticks),
                 velocity: n.velocity,
@@ -187,6 +197,7 @@ pub struct AudioProcessor {
     /// here when stopped. `None` means the loop start.
     cue: Option<u64>,
     synth: PolySynth,
+    drums: DrumKit,
     /// How loud each track is being played right now, by level slot: on
     /// its way to the level the sequence asks for.
     levels: [f32; LEVEL_SLOTS],
@@ -226,6 +237,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             position: 0,
             cue: None,
             synth: PolySynth::new(sample_rate),
+            drums: DrumKit::new(sample_rate),
             levels: [0.0; LEVEL_SLOTS],
             levels_before: [0.0; LEVEL_SLOTS],
             level_glide: 1.0 - (-1.0 / (LEVEL_GLIDE_SECONDS * sample_rate as f32)).exp(),
@@ -356,7 +368,9 @@ impl AudioProcessor {
     /// change (an edit, or flipping between an original and a proposal) is
     /// heard at once: notes that are no longer there are released, and notes
     /// that began earlier and are still running are started. A note in both
-    /// the old and the new sequence plays on untouched. No allocation.
+    /// the old and the new sequence plays on untouched. A drum hit is
+    /// neither: one that is ringing rings on, and one already past is past.
+    /// No allocation.
     fn sound_the_new_sequence_now(&mut self) {
         let (seq, position) = (&self.sequence, self.position);
         self.synth.retain(
@@ -364,7 +378,9 @@ impl AudioProcessor {
             |track| slot_among(&seq.track_levels, track),
             &self.levels_before,
         );
-        for note in &seq.notes[..self.next_note] {
+        self.drums
+            .retain(|track| slot_among(&seq.track_levels, track), &self.levels_before);
+        for note in seq.notes[..self.next_note].iter().filter(|note| note.pad.is_none()) {
             let running = note.start_frame < position && position < note.end_frame;
             if running && !self.synth.holds(note.key) {
                 self.synth.note_on(note.key, note.level_slot, note.velocity, note.end_frame);
@@ -399,7 +415,7 @@ impl AudioProcessor {
     }
 
     /// Put the playhead at `frame`. What was sounding belongs to where it
-    /// was, so it is released (not cut: no click).
+    /// was, so it is released (not cut: no click). Drum hits ring out.
     fn move_to(&mut self, frame: u64) {
         self.position = frame;
         self.next_note = self.sequence.first_note_at_or_after(frame);
@@ -431,10 +447,16 @@ impl AudioProcessor {
             if note.start_frame > self.position {
                 break;
             }
-            // A note already held was carried over a tempo change that
-            // landed the playhead exactly on its start: it is not struck again.
-            if note.start_frame == self.position && !self.synth.holds(note.key) {
-                self.synth.note_on(note.key, note.level_slot, note.velocity, note.end_frame);
+            if note.start_frame == self.position {
+                match note.pad {
+                    // A silent track's hits are not struck: they would take the places of hits that are heard.
+                    Some(_) if seq.level_for(note.level_slot) == 0.0 => {}
+                    Some(pad) => self.drums.strike(pad, note.key, note.level_slot, note.velocity),
+                    // A note already held was carried over a tempo change that
+                    // landed the playhead exactly on its start: it is not struck again.
+                    None if self.synth.holds(note.key) => {}
+                    None => self.synth.note_on(note.key, note.level_slot, note.velocity, note.end_frame),
+                }
             }
             self.next_note += 1;
         }
@@ -446,12 +468,13 @@ impl AudioProcessor {
             let apart = target - *level;
             *level = if apart.abs() < LEVEL_ARRIVED { target } else { *level + apart * self.level_glide };
         }
-        let sample = self.synth.next_sample(self.position, &self.levels);
+        let sample = self.synth.next_sample(self.position, &self.levels) + self.drums.next_sample(&self.levels);
 
         self.position += 1;
         if self.position >= seq.loop_end {
             self.position = seq.loop_start;
             self.next_note = seq.first_note_at_or_after(seq.loop_start);
+            // The synth's notes end with the loop; the kit's hits ring out over its start.
             self.synth.release_all();
         }
         sample
@@ -464,6 +487,7 @@ impl AudioProcessor {
             self.position = home;
             self.next_note = self.sequence.first_note_at_or_after(home);
             self.synth.reset();
+            self.drums.reset();
         }
     }
 }

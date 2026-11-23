@@ -32,21 +32,6 @@ export function rowInKey(pitch: number, key: { root: number; pitchClasses: reado
 /** The black keys of a piano, as notes of the octave counted from C. */
 export const BLACK_KEYS: ReadonlySet<number> = new Set([1, 3, 6, 8, 10]);
 
-/** How a row of the roll's grid is filled: one of two bands, or as the root of the project's key. */
-export type RowShade = "light" | "dark" | "root";
-
-/**
- * How the row of `pitch` is shaded. With no key the bands follow the
- * piano's white and black keys. With one they follow the key instead: its
- * notes light and the rest dark, so the two never have to be told apart
- * through each other, and its root marked.
- */
-export function rowShade(pitch: number, key: Parameters<typeof rowInKey>[1]): RowShade {
-  if (!key) return BLACK_KEYS.has(pitch % 12) ? "dark" : "light";
-  const mark = rowInKey(pitch, key);
-  return mark === "root" ? "root" : mark === "scale" ? "light" : "dark";
-}
-
 export interface Rect {
   x: number;
   y: number;

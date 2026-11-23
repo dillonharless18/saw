@@ -18,7 +18,7 @@ import {
   pitchToY,
   pointToCell,
   rowHeight,
-  rowShade,
+  rowInKey,
   stablePitchRange,
   tickToX,
   type PitchRange,
@@ -28,6 +28,11 @@ import {
 } from "./geometry";
 
 const KEY_GUTTER = 44;
+/** Width (px) of the marker, at the gutter's inner edge, beside each piano key that is in the project's scale; wider for its root. */
+const SCALE_MARKER_WIDTH = 4;
+const ROOT_MARKER_WIDTH = 10;
+/** Thickness (px) of the line drawn along the foot of the root's rows, across the grid. */
+const ROOT_LINE = 2;
 /** Pointer travel (px) below which a press-and-release counts as a click. */
 const CLICK_SLOP = 3;
 const NEW_NOTE_VELOCITY = 100;
@@ -75,7 +80,8 @@ function themeColours() {
     noteProposed: token("--note-proposed"),
     playhead: token("--playhead"),
     loopRegion: token("--loop-region"),
-    rowRoot: token("--row-root"),
+    scaleMarker: token("--scale-marker"),
+    scaleRootLine: token("--scale-root-line"),
   };
 }
 
@@ -114,16 +120,25 @@ function draw(
   for (let pitch = vp.lowPitch; pitch <= vp.highPitch; pitch++) {
     const y = pitchToY(pitch, vp);
     const black = BLACK_KEYS.has(pitch % 12);
-    // The grid's bands follow the project's key if it has one, the piano's keys if not. A guide, not a rule.
-    const shade = rowShade(pitch, project.key);
-    ctx.fillStyle = shade === "dark" ? c.keyBlack : c.keyWhite;
+    // The bands always mean the piano's white and black keys.
+    ctx.fillStyle = black ? c.keyBlack : c.keyWhite;
     ctx.fillRect(KEY_GUTTER, y, vp.width, row);
-    if (shade === "root") {
-      ctx.fillStyle = c.rowRoot;
-      ctx.fillRect(KEY_GUTTER, y, vp.width, row);
-    }
     ctx.fillStyle = black ? c.keyBlack : c.surface;
     ctx.fillRect(0, y, KEY_GUTTER, row);
+    // The project's key is marked beside the piano keys: a marker for each of its notes,
+    // a wider one for its root, and a line along the foot of the root's row to find it by
+    // far from the gutter. Nothing fills a row, so its band still says white key or black.
+    const mark = rowInKey(pitch, project.key);
+    if (mark !== "none") {
+      const width = mark === "root" ? ROOT_MARKER_WIDTH : SCALE_MARKER_WIDTH;
+      ctx.fillStyle = c.scaleMarker;
+      // Inset from the rows either side, but never to nothing on a very short row.
+      ctx.fillRect(KEY_GUTTER - width, y + 1, width, Math.max(row - 2, 1));
+    }
+    if (mark === "root") {
+      ctx.fillStyle = c.scaleRootLine;
+      ctx.fillRect(KEY_GUTTER, y + row - ROOT_LINE, vp.width, ROOT_LINE);
+    }
     if (pitch % 12 === 0) {
       ctx.fillStyle = c.textMuted;
       ctx.font = "10px system-ui";

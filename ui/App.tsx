@@ -1,14 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { BarsField } from "./BarsField";
 import { messageOf } from "./errors";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { TempoField } from "./TempoField";
+import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
 import { createClaudeProvider } from "./model/claudeProvider";
 import type { ModelProvider } from "./model/provider";
-import { copyOf, duplicateShift, pasteAt, type CopiedNote, type PlacedNote } from "./pianoRoll/editing";
+import {
+  copyOf,
+  duplicateShift,
+  louder,
+  pasteAt,
+  VELOCITY_STEP,
+  type CopiedNote,
+  type PlacedNote,
+} from "./pianoRoll/editing";
 import { noteText, spanText } from "./pianoRoll/noteText";
 import { PianoRoll, type DragEffect } from "./pianoRoll/PianoRoll";
 import {
@@ -97,6 +106,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   // The selected notes. Lives here, not in the piano roll, so other features
   // (chat scoping) can read it.
   const [selection, setSelection] = useState<NoteRef[]>([]);
+  // The selected notes themselves, as the project holds them.
+  const chosenNotes = useMemo(
+    () => (project?.notes ?? []).filter((note) => selection.some((s) => sameNote(s, note))),
+    [project, selection],
+  );
   const [grid, setGrid] = useState(DEFAULT_GRID);
   // Counts the core's answers to edits, accepted or refused, so fields showing
   // a value the core owns know to show the real one again.
@@ -385,7 +399,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
    * copies come back selected, so doing it again repeats the phrase.
    */
   const duplicate = useCallback(() => {
-    const originals = (project?.notes ?? []).filter((note) => selection.some((s) => sameNote(s, note)));
+    const originals = chosenNotes;
     if (originals.length === 0) return;
     const shift = duplicateShift(originals, grid);
     addAsOneEdit(
@@ -397,7 +411,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       })),
       NOT_DUPLICATED,
     );
-  }, [project, selection, grid, addAsOneEdit]);
+  }, [chosenNotes, grid, addAsOneEdit]);
 
   // The notes last copied or cut. Held here, not on the system clipboard, and
   // not reset with the project: they can be carried into another one.
@@ -408,11 +422,10 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   /** Keep the selected notes for pasting. Returns whether there were any. */
   const copy = useCallback(() => {
-    const chosen = (project?.notes ?? []).filter((note) => selection.some((s) => sameNote(s, note)));
-    if (chosen.length === 0) return false;
-    copied.current = copyOf(chosen, grid);
+    if (chosenNotes.length === 0) return false;
+    copied.current = copyOf(chosenNotes, grid);
     return true;
-  }, [project, selection, grid]);
+  }, [chosenNotes, grid]);
 
   /** Put the copied notes at the grid step the playhead is in, as one undo step; they come back selected. */
   const paste = useCallback(
@@ -422,6 +435,17 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   /** Send an edit to the core. */
   const edit = useCallback((command: EditCommand) => show(bridge.applyCommand(command)), [bridge, show]);
+
+  /**
+   * Give each of these notes the velocity beside it, as one undo step. The
+   * one way a velocity changes, whichever notes are meant and whatever asked
+   * (the field and the keys, for the selected notes).
+   */
+  const setVelocities = useCallback(
+    (notes: readonly (NoteRef & { velocity: number })[]) =>
+      edit({ type: "setVelocities", notes: notes.map(({ clipId, noteId, velocity }) => ({ clipId, noteId, velocity })) }),
+    [edit],
+  );
 
   /** Apply the open proposal: one undo step, and its notes come back selected. */
   const acceptProposal = useCallback(() => {
@@ -554,7 +578,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         return;
       }
       // Letters and digits typed at a menu (the Grid choice) are for the menu.
-      const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !(event.target instanceof HTMLSelectElement);
+      const onMenu = event.target instanceof HTMLSelectElement;
+      const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !onMenu;
       // Arrows move the selected notes, once for every repeat of a held key. The core
       // refuses a move that would take any of them out of range, and then none move.
       // Not while a proposal is open: any edit discards it, and a stray arrow should not.
@@ -563,6 +588,20 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       if (move) {
         event.preventDefault();
         edit({ type: "moveNotes", notes: selection, ...move });
+        return;
+      }
+      // Option-Up and Option-Down make the selected notes louder and quieter, a step for
+      // every repeat of a held key, each note stopping at its limit. Inert, as the
+      // arrows are, while a proposal is open.
+      const optionOnly = event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey;
+      const step = event.key === "ArrowUp" ? VELOCITY_STEP : event.key === "ArrowDown" ? -VELOCITY_STEP : 0;
+      if (optionOnly && step !== 0 && !onMenu && chosenNotes.length > 0 && !proposal) {
+        event.preventDefault();
+        const velocities = louder(chosenNotes, step);
+        // With every note already at its limit there is nothing to ask for.
+        if (velocities.some((velocity, index) => velocity !== chosenNotes[index].velocity)) {
+          setVelocities(chosenNotes.map((note, index) => ({ ...note, velocity: velocities[index] })));
+        }
         return;
       }
       // 1 to 9 pick a variation, when the proposal offers a choice and has that many.
@@ -620,6 +659,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     duplicate,
     copy,
     paste,
+    chosenNotes,
+    setVelocities,
     proposal,
     acceptProposal,
     rejectProposal,
@@ -636,18 +677,16 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   ]);
 
   // The selected notes as the readout shows them: where a drag in progress would put them.
-  const selectedNotes = (project?.notes ?? [])
-    .filter((note) => selection.some((s) => sameNote(s, note)))
-    .map((note) =>
-      dragEffect?.notes.some((d) => sameNote(d, note))
-        ? {
-            ...note,
-            startTick: note.startTick + (dragEffect.move?.deltaTicks ?? 0),
-            pitch: note.pitch + (dragEffect.move?.deltaPitch ?? 0),
-            durationTicks: note.durationTicks + (dragEffect.resize ?? 0),
-          }
-        : note,
-    );
+  const selectedNotes = chosenNotes.map((note) =>
+    dragEffect?.notes.some((d) => sameNote(d, note))
+      ? {
+          ...note,
+          startTick: note.startTick + (dragEffect.move?.deltaTicks ?? 0),
+          pitch: note.pitch + (dragEffect.move?.deltaPitch ?? 0),
+          durationTicks: note.durationTicks + (dragEffect.resize ?? 0),
+        }
+      : note,
+  );
 
   // While a dialog is up, nothing behind it takes the pointer or the keyboard.
   const modal = creating || leaving !== null;
@@ -710,6 +749,15 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           <p role="status" aria-label="Selected notes" className="readout">
             {selectedNotes.length === 1 ? noteText(selectedNotes[0], project) : spanText(selectedNotes, project)}
           </p>
+        )}
+        {chosenNotes.length > 0 && (
+          <VelocityField
+            // A field of its own for each selection: what was typed or refused for other notes does not carry over.
+            key={chosenNotes.map((note) => `${note.clipId}:${note.noteId}`).join(" ")}
+            velocity={chosenNotes.every((note) => note.velocity === chosenNotes[0].velocity) ? chosenNotes[0].velocity : null}
+            revision={answers}
+            onChange={(velocity) => setVelocities(chosenNotes.map((note) => ({ ...note, velocity })))}
+          />
         )}
         {proposal && (
           <p role="status" aria-label="Now hearing" className={`hearing is-${proposal.hearing}`}>

@@ -122,3 +122,20 @@ export function pasteAt(copied: readonly CopiedNote[], tick: number, grid: numbe
     velocity,
   }));
 }
+
+/** The quietest and loudest a note can be set to by hand. (0, which the core allows, would be a note that does not sound.) */
+export const MIN_VELOCITY = 1;
+export const MAX_VELOCITY = 127;
+/** How much louder or quieter one press of the velocity keys makes a note. */
+export const VELOCITY_STEP = 10;
+
+/**
+ * The velocity each of `notes` has once made `delta` louder (quieter if
+ * negative), each stopping at its limit. A note already beyond a limit (a
+ * silent one from a file) is not pulled back to it by a step the other way.
+ */
+export function louder(notes: readonly { velocity: number }[], delta: number): number[] {
+  return notes.map(({ velocity }) =>
+    clamp(velocity + delta, Math.min(velocity, MIN_VELOCITY), Math.max(velocity, MAX_VELOCITY)),
+  );
+}

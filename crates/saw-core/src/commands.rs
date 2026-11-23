@@ -29,6 +29,12 @@ pub enum Command {
     DeleteNotes {
         notes: Vec<NoteRef>,
     },
+    /// Give each listed note the velocity beside it, 0 to 127 as anywhere
+    /// else a note is checked. A value for every note: whatever asks
+    /// decides the values (and may be stricter) and this only sets them.
+    SetVelocities {
+        notes: Vec<(NoteRef, u8)>,
+    },
     /// Make the project `bars` long. Notes beyond a nearer end are hidden,
     /// not deleted, and the loop is kept inside the project. Each track's
     /// last clip grows to reach a further end, so there is room to write.
@@ -228,6 +234,24 @@ impl Project {
                 })?;
                 Ok((resized, inverse))
             }
+            Command::SetVelocities { notes } => {
+                // What each note had, once per note, to put back exactly.
+                let mut previous: Vec<(NoteRef, u8)> = Vec::with_capacity(notes.len());
+                for (r, velocity) in &notes {
+                    let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
+                    if *velocity > MIDI_MAX {
+                        return Err(CommandError::OutOfRange(Some(*r)));
+                    }
+                    if !previous.iter().any(|(seen, _)| seen == r) {
+                        previous.push((*r, note.velocity));
+                    }
+                }
+                for (r, velocity) in notes {
+                    self.note_mut(r).expect("checked above").velocity = velocity;
+                }
+                let changed = previous.iter().map(|(r, _)| *r).collect();
+                Ok((changed, Command::SetVelocities { notes: previous }))
+            }
             Command::SetLength { bars } => {
                 if !(1..=MAX_BARS).contains(&bars) {
                     return Err(CommandError::BadLength { bars });
@@ -364,6 +388,9 @@ impl Project {
             Command::SetLength { bars } => *bars == self.length_bars && self.clips_to_grow(*bars).is_empty(),
             Command::SetLoop { start_tick, end_tick } => (*start_tick, *end_tick) == self.loop_range,
             Command::SetTempo { bpm } => *bpm == self.tempo_bpm,
+            Command::SetVelocities { notes } => notes
+                .iter()
+                .all(|(r, velocity)| self.note(*r).is_some_and(|n| n.velocity == *velocity)),
             _ => false,
         }
     }

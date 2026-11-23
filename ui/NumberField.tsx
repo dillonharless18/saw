@@ -7,8 +7,10 @@ import { useEffect, useRef, useState } from "react";
 export interface NumberFieldProps {
   /** Names the field, on screen and to assistive technology. */
   label: string;
-  /** The real value, from the project. */
-  value: number;
+  /** The real value, from the project. Null when there is no one value to show (notes that differ): the box is then empty. */
+  value: number | null;
+  /** What an empty box says, for a null value. */
+  placeholder?: string;
   /** Changes whenever the core has answered, so the field shows the real value again even if it did not change. */
   revision: unknown;
   min: number;
@@ -24,23 +26,46 @@ export interface NumberFieldProps {
   onChange(value: number): void;
 }
 
-export function NumberField({ label, value, revision, min, max, pattern, range, size, unit, onChange }: NumberFieldProps) {
-  const [draft, setDraft] = useState(String(value));
+const shown = (value: number | null) => (value === null ? "" : String(value));
+
+export function NumberField({
+  label,
+  value,
+  placeholder,
+  revision,
+  min,
+  max,
+  pattern,
+  range,
+  size,
+  unit,
+  onChange,
+}: NumberFieldProps) {
+  const [draft, setDraft] = useState(shown(value));
   // Whether the last thing typed was refused, so the allowed range is shown.
   const [refused, setRefused] = useState(false);
   // Follow the project: an undo can change the value, and the core can refuse one.
-  useEffect(() => setDraft(String(value)), [value, revision]);
+  useEffect(() => {
+    setDraft(shown(value));
+    // What was refused was about the value before.
+    setRefused(false);
+  }, [value, revision]);
 
   // Set while Escape is leaving the field, so that leaving does not apply what was typed.
   const abandoning = useRef(false);
 
   /** Apply what was typed if it is a number in range; otherwise put the real value back. */
   function commit() {
+    // An empty box left empty asks for nothing.
+    if (value === null && draft.trim() === "") {
+      setRefused(false);
+      return;
+    }
     const wanted = pattern.test(draft.trim()) ? Number(draft) : NaN;
     const allowed = wanted >= min && wanted <= max;
     setRefused(!allowed);
     if (allowed && wanted !== value) onChange(wanted);
-    else setDraft(String(value));
+    else setDraft(shown(value));
   }
 
   return (
@@ -53,6 +78,7 @@ export function NumberField({ label, value, revision, min, max, pattern, range, 
         inputMode="numeric"
         style={{ width: `${size}ch` }}
         value={draft}
+        placeholder={placeholder}
         onChange={(event) => {
           setDraft(event.target.value);
           setRefused(false);
@@ -67,7 +93,7 @@ export function NumberField({ label, value, revision, min, max, pattern, range, 
             event.currentTarget.blur();
           } else if (event.key === "Escape") {
             abandoning.current = true;
-            setDraft(String(value));
+            setDraft(shown(value));
             setRefused(false);
             event.currentTarget.blur();
           }

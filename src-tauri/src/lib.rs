@@ -270,6 +270,9 @@ enum CommandDto {
     DeleteNotes {
         notes: Vec<NoteRefDto>,
     },
+    SetVelocities {
+        notes: Vec<NoteVelocityDto>,
+    },
     SetLength {
         bars: u32,
     },
@@ -280,6 +283,15 @@ enum CommandDto {
     SetTempo {
         bpm: f64,
     },
+}
+
+/// A note and the velocity it is to have.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NoteVelocityDto {
+    #[serde(flatten)]
+    note: NoteRefDto,
+    velocity: u8,
 }
 
 fn refs(notes: Vec<NoteRefDto>) -> Vec<NoteRef> {
@@ -316,6 +328,9 @@ impl From<CommandDto> for Command {
                 delta_ticks,
             },
             CommandDto::DeleteNotes { notes } => Command::DeleteNotes { notes: refs(notes) },
+            CommandDto::SetVelocities { notes } => Command::SetVelocities {
+                notes: notes.into_iter().map(|n| (n.note.into(), n.velocity)).collect(),
+            },
             CommandDto::SetLength { bars } => Command::SetLength { bars },
             CommandDto::SetLoop { start_tick, end_tick } => Command::SetLoop { start_tick, end_tick },
             CommandDto::SetTempo { bpm } => Command::SetTempo { bpm },

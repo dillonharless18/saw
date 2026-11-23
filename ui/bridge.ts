@@ -171,6 +171,8 @@ export type EditCommand =
   | { type: "moveNotes"; notes: NoteRef[]; deltaTicks: number; deltaPitch: number }
   | { type: "resizeNotes"; notes: NoteRef[]; deltaTicks: number }
   | { type: "deleteNotes"; notes: NoteRef[] }
+  /** Give each listed note the velocity beside it (1 to 127), as one step. */
+  | { type: "setVelocities"; notes: (NoteRef & { velocity: number })[] }
   | { type: "setLength"; bars: number }
   /** Loop the ticks from `startTick` up to `endTick`; refused if empty or outside the project. */
   | { type: "setLoop"; startTick: number; endTick: number }

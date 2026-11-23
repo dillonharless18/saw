@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { copyOf, duplicateShift, moveDelta, pasteAt, resizeDelta, snapDown } from "./editing";
+import { copyOf, duplicateShift, louder, moveDelta, pasteAt, resizeDelta, snapDown } from "./editing";
 
 const SIXTEENTH = 240;
 
@@ -145,5 +145,25 @@ describe("copying notes and pasting them", () => {
     expect(pasteAt(copied, 1_070, SIXTEENTH)[0].startTick).toBe(960);
     expect(pasteAt(copied, 1_199, SIXTEENTH)[0].startTick).toBe(960);
     expect(pasteAt(copied, 1_200, SIXTEENTH)[0].startTick).toBe(1_200);
+  });
+});
+
+describe("making notes louder or quieter by a step", () => {
+  it("changes every note by the same amount", () => {
+    expect(louder([{ velocity: 100 }, { velocity: 60 }], 10)).toEqual([110, 70]);
+    expect(louder([{ velocity: 100 }, { velocity: 60 }], -10)).toEqual([90, 50]);
+  });
+
+  it("stops each note at the loudest and the quietest it can be", () => {
+    expect(louder([{ velocity: 120 }, { velocity: 60 }], 10)).toEqual([127, 70]);
+    expect(louder([{ velocity: 5 }, { velocity: 60 }], -10)).toEqual([1, 50]);
+  });
+});
+
+describe("a note that is already beyond what the keys can reach", () => {
+  it("is not made louder by asking for quieter", () => {
+    // Velocity 0 can come from a file; the keys stop at 1.
+    expect(louder([{ velocity: 0 }], -10)).toEqual([0]);
+    expect(louder([{ velocity: 0 }], 10)).toEqual([10]);
   });
 });

@@ -391,3 +391,61 @@ fn a_mixed_sequence_undoes_and_redoes_step_by_step() {
         ]
     );
 }
+
+#[test]
+fn undoing_a_change_of_velocity_gives_every_note_back_its_own() {
+    // Two notes hit differently, both set to the same velocity.
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, 240, 30), Note::new(E4, 480, 240, 90)]);
+    let mut history = History::new();
+    let notes = refs(&p);
+    let before = timeline(&p);
+
+    history
+        .apply(
+            &mut p,
+            vec![Command::SetVelocities {
+                notes: vec![(notes[0], 64), (notes[1], 64)],
+            }],
+        )
+        .expect("64 is in range");
+    let after = timeline(&p);
+    assert!(after.iter().all(|n| n.velocity == 64));
+
+    assert_eq!(history.undo(&mut p), Ok(Some(notes.clone())), "the notes come back to be selected");
+    assert_eq!(timeline(&p), before);
+    history.redo(&mut p).expect("redo should succeed");
+    assert_eq!(timeline(&p), after);
+}
+
+#[test]
+fn setting_velocities_to_what_they_already_are_is_not_a_step() {
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, 240, 100)]);
+    let mut history = History::new();
+    let notes = refs(&p);
+
+    let touched = history.apply(
+        &mut p,
+        vec![Command::SetVelocities {
+            notes: vec![(notes[0], 100)],
+        }],
+    );
+
+    assert_eq!(touched, Ok(vec![]));
+    assert_eq!(history.undo(&mut p), Ok(None), "there is nothing to undo");
+}
+
+#[test]
+fn a_silent_note_made_to_sound_can_be_made_silent_again_by_undo() {
+    // A file, or an AI, may hold a note with velocity 0. Whatever a note had, undo gives it back.
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, 240, 0)]);
+    let mut history = History::new();
+    let notes = refs(&p);
+    let before = timeline(&p);
+
+    history
+        .apply(&mut p, vec![Command::SetVelocities { notes: vec![(notes[0], 64)] }])
+        .expect("64 is in range");
+
+    assert_eq!(history.undo(&mut p), Ok(Some(notes)));
+    assert_eq!(timeline(&p), before);
+}

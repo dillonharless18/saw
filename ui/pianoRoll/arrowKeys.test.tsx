@@ -148,7 +148,18 @@ describe("arrow keys that are not for the notes", () => {
     expect(event.defaultPrevented).toBe(false);
   });
 
-  it.each([{ metaKey: true }, { ctrlKey: true }, { altKey: true }])("do nothing with %o held", async (init) => {
+  // (Option-Up and Option-Down change velocity: see velocity.test.tsx.)
+  it("do nothing sideways with Option held", async () => {
+    const { bridge, canvas } = await renderApp();
+    await click(canvas, onLow);
+
+    const right = await pressKey("ArrowRight", { altKey: true });
+
+    expect(bridge.commands).toEqual([]);
+    expect(right.defaultPrevented).toBe(false);
+  });
+
+  it.each([{ metaKey: true }, { ctrlKey: true }])("do nothing with %o held", async (init) => {
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
 

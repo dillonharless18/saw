@@ -294,3 +294,65 @@ fn restoring_a_note_that_is_still_there_or_breaks_the_note_rules_restores_nothin
     assert_eq!(p.apply(restore(vec![(deleted, e4)])), Ok(vec![deleted]));
     assert_eq!(refs(&p), vec![kept, deleted]);
 }
+
+/// Velocities used by the velocity tests: how hard the fixture's notes are hit, and what they are changed to.
+const SOFT: u8 = 40;
+const HARD: u8 = 120;
+
+#[test]
+fn setting_velocities_gives_each_note_its_own_and_leaves_the_rest_of_it_alone() {
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, 240, 100), Note::new(E4, 480, 240, 100)]);
+    let notes = refs(&p);
+
+    let touched = p
+        .apply(Command::SetVelocities {
+            notes: vec![(notes[0], SOFT), (notes[1], HARD)],
+        })
+        .expect("both velocities are in range");
+
+    assert_eq!(summary(&p), vec![(C4, 2 * BAR, 240, SOFT), (E4, 2 * BAR + 480, 240, HARD)]);
+    assert_eq!(touched, notes, "the notes it was given are returned, changed or not");
+}
+
+#[test]
+fn a_velocity_above_127_changes_nothing() {
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, 240, 100), Note::new(E4, 480, 240, 100)]);
+    let notes = refs(&p);
+    let before = summary(&p);
+
+    // The first note's velocity is fine; the second's is not.
+    let result = p.apply(Command::SetVelocities {
+        notes: vec![(notes[0], SOFT), (notes[1], 128)],
+    });
+
+    assert_eq!(result, Err(CommandError::OutOfRange(Some(notes[1]))));
+    assert_eq!(summary(&p), before);
+}
+
+#[test]
+fn a_note_listed_twice_ends_with_the_velocity_given_last() {
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, 240, 100)]);
+    let note = refs(&p)[0];
+
+    let touched = p.apply(Command::SetVelocities {
+        notes: vec![(note, SOFT), (note, HARD)],
+    });
+
+    assert_eq!(touched, Ok(vec![note]), "it is returned once");
+    assert_eq!(summary(&p), vec![(C4, 2 * BAR, 240, HARD)]);
+}
+
+#[test]
+fn setting_the_velocity_of_a_note_that_does_not_exist_changes_nothing() {
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, 240, 100)]);
+    let note = refs(&p)[0];
+    let gone = NoteRef { note: saw_core::NoteId(99), ..note };
+    let before = summary(&p);
+
+    let result = p.apply(Command::SetVelocities {
+        notes: vec![(note, SOFT), (gone, SOFT)],
+    });
+
+    assert_eq!(result, Err(CommandError::UnknownNote(gone)));
+    assert_eq!(summary(&p), before);
+}

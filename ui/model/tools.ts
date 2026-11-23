@@ -169,6 +169,12 @@ const isNumber = (value: unknown): value is number => typeof value === "number" 
 
 /** What `key_root` says to take the project out of its key. */
 const NO_KEY = "none";
+/**
+ * What `key_root` and `key_scale` say to leave the key as it is. A word,
+ * where the other settings use null, because Anthropic's API refused a list
+ * of choices (`enum`) on a field declared as text-or-null.
+ */
+const UNCHANGED = "unchanged";
 
 /**
  * `set_project`: the model changes the project's length, loop, tempo and
@@ -189,7 +195,7 @@ export function setProjectTool(
       name: "set_project",
       description:
         "Change the project's settings: its length in bars, the bars that loop, the tempo, and the key. Give the ones " +
-        "to change and null for the rest; any combination in one call is one step for the user to undo. " +
+        `to change and null for the rest ("${UNCHANGED}" for the key); any combination in one call is one step for the user to undo. ` +
         "It takes effect at once (it is not a proposal): the user hears it, sees what changed in the chat, " +
         "and can undo it there. Length, then loop, then tempo are applied in that order, so the loop may " +
         "name bars that only exist at the new length. Shortening the project hides the notes beyond the new " +
@@ -218,18 +224,18 @@ export function setProjectTool(
               "Fractions are allowed.",
           },
           key_root: {
-            type: ["string", "null"],
-            enum: [...NOTE_NAMES, NO_KEY, null],
+            type: "string",
+            enum: [...NOTE_NAMES, NO_KEY, UNCHANGED],
             description:
-              `The root of the key to put the project in, written with sharps (A# for B flat), "${NO_KEY}" to take ` +
-              "it out of its key, or null to leave the key as it is. A note needs key_scale with it.",
+              `The root of the key to put the project in, written with sharps (A# for B flat); "${NO_KEY}" to take ` +
+              `it out of its key; or "${UNCHANGED}" to leave the key as it is. A note needs key_scale with it.`,
           },
           key_scale: {
-            type: ["string", "null"],
+            type: "string",
             // Listed once the core has said what they are.
-            ...(scaleIds.length > 0 ? { enum: [...scaleIds, null] } : {}),
+            ...(scaleIds.length > 0 ? { enum: [...scaleIds, UNCHANGED] } : {}),
             description:
-              `The scale of the key, with a key_root note; null with "${NO_KEY}" or to leave the key as it is.` +
+              `The scale of the key, with a key_root note; "${UNCHANGED}" with "${NO_KEY}" or to leave the key as it is.` +
               (scales.length > 0 ? ` One of: ${scales.map((scale) => `${scale.id} (${scale.name})`).join(", ")}.` : ""),
           },
         },
@@ -244,14 +250,15 @@ export function setProjectTool(
         loop_start_bar = null,
         loop_end_bar = null,
         tempo_bpm = null,
-        key_root = null,
-        key_scale = null,
+        key_root = UNCHANGED,
+        key_scale = UNCHANGED,
       } = (input ?? {}) as Record<string, unknown>;
-      // The key: left alone (both null), cleared ("none" and no scale), or a note with a scale.
+      // The key: left alone, cleared ("none" and no scale), or a note with a scale. Null says unchanged too.
+      const unchanged = (value: unknown) => value === UNCHANGED || value === null;
       const root = typeof key_root === "string" ? NOTE_NAMES.indexOf(key_root) : -1;
-      const keyLeft = key_root === null && key_scale === null;
-      const keyCleared = key_root === NO_KEY && key_scale === null;
-      const keySet = root >= 0 && typeof key_scale === "string";
+      const keyLeft = unchanged(key_root) && unchanged(key_scale);
+      const keyCleared = key_root === NO_KEY && unchanged(key_scale);
+      const keySet = root >= 0 && typeof key_scale === "string" && key_scale !== UNCHANGED;
       const barOrNull = (value: unknown) => value === null || isBarNumber(value);
       const wellFormed =
         barOrNull(length_bars) &&
@@ -267,7 +274,8 @@ export function setProjectTool(
           "INVALID_INPUT: set_project needs at least one of length_bars (a whole number from 1), " +
             "loop_start_bar with loop_end_bar (whole numbers from 1, both or neither), tempo_bpm (a number) and " +
             `the key (key_root, one of ${NOTE_NAMES.join(" ")}, with key_scale; or key_root "${NO_KEY}" with ` +
-            `key_scale null); null leaves a setting alone. Got ${JSON.stringify(input)}`,
+            `key_scale "${UNCHANGED}"); null leaves a setting alone, and "${UNCHANGED}" leaves the key alone. ` +
+            `Got ${JSON.stringify(input)}`,
         );
       }
       if (keySet && scaleIds.length > 0 && !scaleIds.includes(key_scale as string)) {

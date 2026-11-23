@@ -64,13 +64,13 @@ describe("a change of key Claude makes", () => {
     const offered = provider.requests[0].tools.find((t) => t.name === "set_project")?.inputSchema as {
       properties: { key_scale: { enum: unknown[] } };
     };
-    expect(offered.properties.key_scale.enum).toEqual(["major", "minor", "dorian", null]);
+    expect(offered.properties.key_scale.enum).toEqual(["major", "minor", "dorian", "unchanged"]);
   });
 });
 
 describe("Claude taking the project out of its key", () => {
   it("clears it at once, with a card, and the Scale menu goes", async () => {
-    const outOfKey: Script[] = [asks(settingsCall("k2", { key_root: "none", key_scale: null })), says("No key now.")];
+    const outOfKey: Script[] = [asks(settingsCall("k2", { key_root: "none", key_scale: "unchanged" })), says("No key now.")];
     const bridge = createFakeBridge({ ...project, key: { root: 9, scale: "minor", pitchClasses: [] } });
     const { user } = await renderApp(outOfKey, bridge);
     expect(screen.queryByLabelText("Scale")).not.toBeNull();

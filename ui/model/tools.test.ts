@@ -226,7 +226,14 @@ describe("the set_project tool", () => {
 });
 
 describe("the set_project tool and the key", () => {
-  const NOTHING = { length_bars: null, loop_start_bar: null, loop_end_bar: null, tempo_bpm: null, key_root: null, key_scale: null };
+  const NOTHING = {
+    length_bars: null,
+    loop_start_bar: null,
+    loop_end_bar: null,
+    tempo_bpm: null,
+    key_root: "unchanged",
+    key_scale: "unchanged",
+  };
   /** The scales the core is said to have, for these tests. */
   const SCALES = [
     { id: "major", name: "Major" },
@@ -251,22 +258,38 @@ describe("the set_project tool and the key", () => {
     const { bridge, tool: setProject } = tool();
 
     await setProject.run({ ...NOTHING, key_root: "none" });
+    // Leaving the scale out, or null, is taken as unchanged too.
+    await setProject.run({ length_bars: null, key_root: "none", key_scale: null });
 
-    expect(bridge.settingsCalls).toEqual([settingsAsked({ clearKey: true })]);
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ clearKey: true }), settingsAsked({ clearKey: true })]);
   });
 
-  it("leaves the key alone when both are null", async () => {
+  it("leaves the key alone when both say unchanged, or are null or left out", async () => {
     const { bridge, tool: setProject } = tool();
 
     await setProject.run({ ...NOTHING, tempo_bpm: 100 });
+    await setProject.run({ ...NOTHING, key_root: null, key_scale: null, tempo_bpm: 101 });
+    await setProject.run({ tempo_bpm: 102 });
 
-    expect(bridge.settingsCalls).toEqual([settingsAsked({ tempoBpm: 100 })]);
+    expect(bridge.settingsCalls).toEqual([
+      settingsAsked({ tempoBpm: 100 }),
+      settingsAsked({ tempoBpm: 101 }),
+      settingsAsked({ tempoBpm: 102 }),
+    ]);
+  });
+
+  it("refuses a call that changes nothing at all", async () => {
+    const { bridge, tool: setProject } = tool();
+
+    await expect(setProject.run(NOTHING)).rejects.toThrow("INVALID_INPUT");
+    expect(bridge.settingsCalls).toEqual([]);
   });
 
   it("refuses a key it cannot make sense of, without calling the core", async () => {
     const { bridge, tool: setProject } = tool();
     const bad = [
       { ...NOTHING, key_root: "A" }, // a note with no scale
+      { ...NOTHING, key_root: "A", key_scale: null },
       { ...NOTHING, key_scale: "minor" }, // a scale with no note
       { ...NOTHING, key_root: "none", key_scale: "minor" },
       { ...NOTHING, key_root: "H", key_scale: "minor" },
@@ -286,13 +309,20 @@ describe("the set_project tool and the key", () => {
     expect(bridge.settingsCalls).toEqual([]);
   });
 
-  it("offers the model exactly the notes and the scales there are", () => {
+  it("offers the model exactly the notes and the scales there are, as plain text choices", () => {
     const { properties } = setProjectTool(createFakeBridge(), () => {}, SCALES).spec.inputSchema as {
-      properties: Record<string, { enum?: unknown[] }>;
+      properties: Record<string, { type: unknown; enum?: unknown[] }>;
     };
 
-    expect(properties.key_root.enum).toEqual(["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B", "none", null]);
-    expect(properties.key_scale.enum).toEqual(["major", "minor", "minor-pentatonic", null]);
+    const notes = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    expect(properties.key_root.enum).toEqual([...notes, "none", "unchanged"]);
+    expect(properties.key_scale.enum).toEqual(["major", "minor", "minor-pentatonic", "unchanged"]);
+    // Anthropic's API refuses a list of choices on a field that may also be null
+    // (400: "Enum value 'C' does not match declared type '['string', 'null']'").
+    for (const field of [properties.key_root, properties.key_scale]) {
+      expect(field.type).toBe("string");
+      expect(field.enum).not.toContain(null);
+    }
   });
 
   it("still takes a scale by name before the scales are known, leaving the core to judge it", async () => {
@@ -305,4 +335,28 @@ describe("the set_project tool and the key", () => {
     const { properties } = setProject.spec.inputSchema as { properties: Record<string, { enum?: unknown[] }> };
     expect(properties.key_scale.enum).toBeUndefined();
   });
+});
+
+describe("every tool the model is offered", () => {
+  // Anthropic's API, with strict tool use, answered 400 to a field declared
+  // `type: ["string", "null"]` with an `enum`: "Enum value 'C' does not match
+  // declared type '['string', 'null']'". Tests cannot ask the API, so this
+  // holds every schema to the rule it gave: a list of choices only on a field
+  // of one plain type, every choice of that type.
+  const bridge = createFakeBridge();
+  const scales = [{ id: "major", name: "Major" }];
+  const tools = [readRegionTool(bridge), writeNotesTool(bridge, () => {}), setProjectTool(bridge, () => {}, scales)];
+
+  it.each(tools.map((tool) => [tool.spec.name, tool.spec.inputSchema] as const))(
+    "%s lists choices only for fields of one plain type",
+    (_name, schema) => {
+      const { properties } = schema as { properties: Record<string, { type: unknown; enum?: unknown[] }> };
+      for (const [field, declared] of Object.entries(properties)) {
+        if (!declared.enum) continue;
+        expect(typeof declared.type, `${field}: its type`).toBe("string");
+        for (const choice of declared.enum) expect(typeof choice, `${field}: choice ${String(choice)}`).toBe(declared.type);
+        expect(new Set(declared.enum).size, `${field}: no choice twice`).toBe(declared.enum.length);
+      }
+    },
+  );
 });

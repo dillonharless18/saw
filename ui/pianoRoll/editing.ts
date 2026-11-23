@@ -79,3 +79,46 @@ export function duplicateShift(selected: readonly NoteLike[], grid: number): num
   const end = Math.max(...selected.map((n) => n.startTick + n.durationTicks));
   return Math.max(1, Math.ceil((end - start) / grid)) * grid;
 }
+
+/** A note as it is added: where it starts, and how it sounds. */
+export interface PlacedNote extends NoteLike {
+  velocity: number;
+}
+
+/** A copied note: how it sounds, and how far it starts after the anchor of what was copied with it. */
+export interface CopiedNote {
+  pitch: number;
+  offsetTicks: number;
+  durationTicks: number;
+  velocity: number;
+}
+
+/**
+ * `selected` as it is kept for pasting. The anchor is the grid step the
+ * earliest note starts in, so a phrase that starts off the grid is pasted as
+ * far off it.
+ */
+export function copyOf(selected: readonly PlacedNote[], grid: number): CopiedNote[] {
+  const anchor = snapDown(Math.min(...selected.map((n) => n.startTick)), grid);
+  return selected.map(({ pitch, startTick, durationTicks, velocity }) => ({
+    pitch,
+    offsetTicks: startTick - anchor,
+    durationTicks,
+    velocity,
+  }));
+}
+
+/**
+ * The notes a paste of `copied` adds: its anchor goes to the grid step `tick`
+ * falls in (never later than `tick`, so a paste at a playhead that is inside
+ * the project starts inside it).
+ */
+export function pasteAt(copied: readonly CopiedNote[], tick: number, grid: number): PlacedNote[] {
+  const anchor = snapDown(tick, grid);
+  return copied.map(({ pitch, offsetTicks, durationTicks, velocity }) => ({
+    pitch,
+    startTick: anchor + offsetTicks,
+    durationTicks,
+    velocity,
+  }));
+}

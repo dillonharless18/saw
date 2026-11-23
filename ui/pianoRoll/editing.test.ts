@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { duplicateShift, moveDelta, resizeDelta, snapDown } from "./editing";
+import { copyOf, duplicateShift, moveDelta, pasteAt, resizeDelta, snapDown } from "./editing";
 
 const SIXTEENTH = 240;
 
@@ -115,5 +115,35 @@ describe("where a duplicate goes", () => {
 
   it("is measured to the end of a long note that started early", () => {
     expect(duplicateShift([note(0, 1_920), note(480, 240)], SIXTEENTH)).toBe(1_920);
+  });
+});
+
+describe("copying notes and pasting them", () => {
+  const note = (pitch: number, startTick: number, durationTicks = 240, velocity = 100) => ({
+    pitch,
+    startTick,
+    durationTicks,
+    velocity,
+  });
+
+  it("puts the first copied note at the tick pasted to, the rest as far after it as they were", () => {
+    const copied = copyOf([note(64, 4_320, 480, 70), note(60, 3_840)], SIXTEENTH);
+
+    expect(pasteAt(copied, 960, SIXTEENTH)).toEqual([note(64, 1_440, 480, 70), note(60, 960)]);
+  });
+
+  it("keeps a phrase that starts off the grid as far off it", () => {
+    // 100 ticks after the step at 3_840.
+    const copied = copyOf([note(60, 3_940)], SIXTEENTH);
+
+    expect(pasteAt(copied, 960, SIXTEENTH)).toEqual([note(60, 1_060)]);
+  });
+
+  it("pastes at the grid step the tick falls in, never after the tick", () => {
+    const copied = copyOf([note(60, 0)], SIXTEENTH);
+
+    expect(pasteAt(copied, 1_070, SIXTEENTH)[0].startTick).toBe(960);
+    expect(pasteAt(copied, 1_199, SIXTEENTH)[0].startTick).toBe(960);
+    expect(pasteAt(copied, 1_200, SIXTEENTH)[0].startTick).toBe(1_200);
   });
 });

@@ -522,6 +522,8 @@ export function PianoRoll({
     // Cancelling the default also stops the press taking focus from a text
     // field (the chat box), which would keep swallowing Delete and Space.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    // Likewise it would leave text selected elsewhere on the page selected, and ⌘C would go on copying that.
+    window.getSelection()?.removeAllRanges();
     const base = { origin: point, current: point, additive: event.shiftKey };
 
     const hit = hitTest(project.notes, point, vp);

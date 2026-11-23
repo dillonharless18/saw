@@ -8,7 +8,7 @@ import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
 import { createClaudeProvider } from "./model/claudeProvider";
 import type { ModelProvider } from "./model/provider";
-import { duplicateShift } from "./pianoRoll/editing";
+import { copyOf, duplicateShift, pasteAt, type CopiedNote, type PlacedNote } from "./pianoRoll/editing";
 import { noteText, spanText } from "./pianoRoll/noteText";
 import { PianoRoll, type DragEffect } from "./pianoRoll/PianoRoll";
 import {
@@ -18,7 +18,6 @@ import {
   type Hearing,
   type NamedProject,
   type NoteRef,
-  type NoteView,
   type ProjectView,
   type Bridge,
 } from "./bridge";
@@ -33,11 +32,16 @@ const GRID_OPTIONS = [
 const DEFAULT_GRID = 240;
 
 const OCTAVE = 12;
-/** A note to be added, at an absolute tick. */
-type NewNote = Pick<NoteView, "pitch" | "startTick" | "durationTicks" | "velocity">;
-
-/** How the notice begins when a duplicate could not be made. */
+/** How the notice begins when a duplicate, or a paste, could not be made. */
 const NOT_DUPLICATED = "Could not duplicate";
+const NOT_PASTED = "Could not paste";
+const ADD_REFUSALS = [NOT_DUPLICATED, NOT_PASTED];
+
+/** Whether text is selected on the page (part of a chat message, say), which ⌘C should then copy. */
+function textIsSelected(): boolean {
+  const selected = window.getSelection();
+  return selected !== null && !selected.isCollapsed;
+}
 
 /**
  * How far an arrow key moves the selected notes: Up and Down a semitone (an
@@ -328,9 +332,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         const exists = (s: NoteRef) => project.notes.some((n) => sameNote(n, s));
         // Copies just undone are gone, so what was selected before they were made is selected again.
         const undone = latestStep.current !== undefined && !project.doneSteps.includes(latestStep.current);
-        const copied = undone ? selectedBefore.current.get(latestStep.current as number) : undefined;
-        if (copied) {
-          setSelection(copied.filter(exists));
+        const before = undone ? selectedBefore.current.get(latestStep.current as number) : undefined;
+        if (before) {
+          setSelection(before.filter(exists));
           return;
         }
         // Select what the change created, brought back or changed; otherwise keep whatever survived it.
@@ -354,12 +358,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
    * the step selects what is selected now.
    */
   const addAsOneEdit = useCallback(
-    (notes: NewNote[], refused: string) => {
+    (notes: PlacedNote[], refused: string) => {
       if (!project || project.trackId === null) return;
       const { trackId, lengthTicks } = project;
       // All or none: a phrase is not half made.
       if (notes.some((note) => note.startTick >= lengthTicks)) {
-        setNotice(`${refused}: the copy would start beyond the end of the project. Make the project longer first.`);
+        setNotice(`${refused}: a note would start beyond the end of the project. Make the project longer first.`);
         return;
       }
       const result = bridge.applyCommands(notes.map((note) => ({ type: "addNote", trackId, ...note })));
@@ -368,8 +372,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         .then((made) => {
           const step = made.project.doneSteps.at(-1);
           if (step !== undefined) selectedBefore.current.set(step, selection);
-          // An earlier refusal no longer stands; a notice about anything else does.
-          setNotice((now) => (now?.startsWith(refused) ? null : now));
+          // An earlier refusal of this kind no longer stands; a notice about anything else does.
+          setNotice((now) => (now && ADD_REFUSALS.some((refusal) => now.startsWith(refusal)) ? null : now));
         })
         .catch((error) => setNotice(`${refused}: ${messageOf(error)}`));
     },
@@ -394,6 +398,27 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       NOT_DUPLICATED,
     );
   }, [project, selection, grid, addAsOneEdit]);
+
+  // The notes last copied or cut. Held here, not on the system clipboard, and
+  // not reset with the project: they can be carried into another one.
+  const copied = useRef<CopiedNote[]>([]);
+  // Where the playhead is, for the key handler, which must not be set up again on every tick of it.
+  const playhead = useRef(playheadTick);
+  playhead.current = playheadTick;
+
+  /** Keep the selected notes for pasting. Returns whether there were any. */
+  const copy = useCallback(() => {
+    const chosen = (project?.notes ?? []).filter((note) => selection.some((s) => sameNote(s, note)));
+    if (chosen.length === 0) return false;
+    copied.current = copyOf(chosen, grid);
+    return true;
+  }, [project, selection, grid]);
+
+  /** Put the copied notes at the grid step the playhead is in, as one undo step; they come back selected. */
+  const paste = useCallback(
+    () => addAsOneEdit(pasteAt(copied.current, playhead.current, grid), NOT_PASTED),
+    [addAsOneEdit, grid],
+  );
 
   /** Send an edit to the core. */
   const edit = useCallback((command: EditCommand) => show(bridge.applyCommand(command)), [bridge, show]);
@@ -500,6 +525,22 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         if (!event.repeat) duplicate();
         return;
       }
+      // ⌘C copies the selected notes, ⌘X cuts them and ⌘V pastes at the playhead.
+      const command = event.metaKey && !event.shiftKey && !event.altKey && !event.ctrlKey ? event.key.toLowerCase() : "";
+      if (command === "c" || command === "x") {
+        // With no notes selected, or with text selected on the page, the key is the browser's.
+        if (selection.length === 0 || textIsSelected()) return;
+        event.preventDefault();
+        if (event.repeat || !copy()) return;
+        if (command === "x") edit({ type: "deleteNotes", notes: selection });
+        return;
+      }
+      if (command === "v") {
+        if (copied.current.length === 0) return;
+        event.preventDefault();
+        if (!event.repeat) paste();
+        return;
+      }
       // An open proposal is answered first: Enter accepts it, Escape rejects it.
       // Enter on a focused control (a button, the grid menu) keeps its own meaning.
       if (proposal && event.key === "Enter" && !event.repeat && !isControl(event.target)) {
@@ -577,6 +618,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     selection,
     grid,
     duplicate,
+    copy,
+    paste,
     proposal,
     acceptProposal,
     rejectProposal,

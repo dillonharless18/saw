@@ -6,7 +6,8 @@ import type { Meter, NoteLike } from "./geometry";
 
 export type { Meter };
 
-const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+/** The 12 notes from C, as they are written everywhere in the app. */
+export const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
 /** A MIDI pitch as a note name with sharps; middle C (60) is C4. */
 export function pitchName(pitch: number): string {

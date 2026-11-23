@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use saw_core::storage::{self, ChatEntry, StorageError};
 use saw_core::{
-    ClipId, Command, CommandError, Hearing, NoteId, NoteRef, NotesWrite, Project, ProjectSettings, Proposal, Session,
-    TimeSignature, TrackId,
+    ClipId, Command, CommandError, Hearing, Key, NoteId, NoteRef, NotesWrite, Project, ProjectSettings, Proposal,
+    SCALES, Session, TimeSignature, TrackId,
 };
 use saw_engine::output::start_default_output;
 use saw_engine::{EngineHandle, Sequence};
@@ -46,6 +46,8 @@ struct ProjectView {
     length_bars: u32,
     length_ticks: u64,
     loop_range: TickRange,
+    /// The key the project is in, if any.
+    key: Option<KeyView>,
     /// The track the piano roll edits (the first one), if any.
     track_id: Option<u32>,
     notes: Vec<NoteView>,
@@ -59,6 +61,43 @@ struct ProjectView {
     redo_step: Option<u64>,
     /// Whether the project differs from what was last saved (or opened, or made).
     unsaved: bool,
+}
+
+/// A key as the UI shows it: what it is, and the notes it holds, so the UI
+/// needs no table of scales of its own.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct KeyView {
+    /// 0 is C, 11 is B.
+    root: u8,
+    /// The scale's id.
+    scale: &'static str,
+    /// The notes in the key whatever their octave, 0 (C) to 11 (B).
+    pitch_classes: Vec<u8>,
+}
+
+impl From<Key> for KeyView {
+    fn from(key: Key) -> Self {
+        KeyView {
+            root: key.root(),
+            scale: key.scale().id,
+            pitch_classes: key.pitch_classes(),
+        }
+    }
+}
+
+/// A scale as the UI offers it.
+#[derive(Serialize)]
+struct ScaleView {
+    id: &'static str,
+    name: &'static str,
+}
+
+/// A key as the UI asks for it: a root (0 for C to 11 for B) and a scale's id.
+#[derive(Deserialize)]
+struct KeyDto {
+    root: u8,
+    scale: String,
 }
 
 /// A pending proposal (see `Proposal` in the core). `range`, `removed` and
@@ -200,6 +239,7 @@ impl ProjectView {
                 start_tick,
                 end_tick,
             },
+            key: project.key().map(Into::into),
             track_id: project.tracks().first().map(|t| t.id.0),
             notes: project
                 .timeline_notes()
@@ -280,6 +320,9 @@ enum CommandDto {
     SetLength {
         bars: u32,
     },
+    SetKey {
+        key: Option<KeyDto>,
+    },
     SetLoop {
         start_tick: u64,
         end_tick: u64,
@@ -302,9 +345,12 @@ fn refs(notes: Vec<NoteRefDto>) -> Vec<NoteRef> {
     notes.into_iter().map(Into::into).collect()
 }
 
-impl From<CommandDto> for Command {
-    fn from(dto: CommandDto) -> Self {
-        match dto {
+impl TryFrom<CommandDto> for Command {
+    /// Why what the UI asked for is no command, in words for the UI.
+    type Error = String;
+
+    fn try_from(dto: CommandDto) -> Result<Self, String> {
+        Ok(match dto {
             CommandDto::AddNote {
                 track_id,
                 pitch,
@@ -342,7 +388,14 @@ impl From<CommandDto> for Command {
             CommandDto::SetLength { bars } => Command::SetLength { bars },
             CommandDto::SetLoop { start_tick, end_tick } => Command::SetLoop { start_tick, end_tick },
             CommandDto::SetTempo { bpm } => Command::SetTempo { bpm },
-        }
+            CommandDto::SetKey { key: None } => Command::SetKey { key: None },
+            CommandDto::SetKey {
+                key: Some(KeyDto { root, scale }),
+            } => {
+                let key = Key::new(root, &scale).ok_or(format!("there is no key with root {root} and scale \"{scale}\""))?;
+                Command::SetKey { key: Some(key) }
+            }
+        })
     }
 }
 
@@ -738,14 +791,22 @@ fn change(
 /// unless the edit only changes settings and the proposal still fits.
 #[tauri::command]
 fn apply_command(state: tauri::State<'_, AppState>, command: CommandDto) -> Result<EditResult, String> {
-    change(&state, |session| session.edit(vec![command.into()]))
+    let command = Command::try_from(command)?;
+    change(&state, |session| session.edit(vec![command]))
+}
+
+/// Every scale a project can be in, in the order to offer them.
+#[tauri::command]
+fn scales() -> Vec<ScaleView> {
+    SCALES.iter().map(|scale| ScaleView { id: scale.id, name: scale.name }).collect()
 }
 
 /// Apply several hand edits as one undo step: if any is refused, none is
 /// made. An open proposal is treated as `apply_command` treats it.
 #[tauri::command]
 fn apply_commands(state: tauri::State<'_, AppState>, commands: Vec<CommandDto>) -> Result<EditResult, String> {
-    change(&state, |session| session.edit(commands.into_iter().map(Into::into).collect()))
+    let commands = commands.into_iter().map(Command::try_from).collect::<Result<Vec<_>, _>>()?;
+    change(&state, |session| session.edit(commands))
 }
 
 /// Undo the latest edit. With nothing to undo, the project comes back unchanged.
@@ -1098,6 +1159,7 @@ pub fn run() {
             launch_notice,
             set_window_title,
             quit,
+            scales,
             apply_command,
             apply_commands,
             undo,

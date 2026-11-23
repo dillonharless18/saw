@@ -10,6 +10,7 @@ import { pitchName } from "./noteText";
 import { Ruler } from "./Ruler";
 import { fitted, follow, isFitted, keepInside, scrollBy, zoomAt, type View, type ViewLimits } from "./view";
 import {
+  BLACK_KEYS,
   gridPoint as pointOnGrid,
   hitTest,
   notesInBox,
@@ -17,6 +18,7 @@ import {
   pitchToY,
   pointToCell,
   rowHeight,
+  rowShade,
   stablePitchRange,
   tickToX,
   type PitchRange,
@@ -26,7 +28,6 @@ import {
 } from "./geometry";
 
 const KEY_GUTTER = 44;
-const BLACK_KEYS = new Set([1, 3, 6, 8, 10]);
 /** Pointer travel (px) below which a press-and-release counts as a click. */
 const CLICK_SLOP = 3;
 const NEW_NOTE_VELOCITY = 100;
@@ -74,6 +75,7 @@ function themeColours() {
     noteProposed: token("--note-proposed"),
     playhead: token("--playhead"),
     loopRegion: token("--loop-region"),
+    rowRoot: token("--row-root"),
   };
 }
 
@@ -112,8 +114,14 @@ function draw(
   for (let pitch = vp.lowPitch; pitch <= vp.highPitch; pitch++) {
     const y = pitchToY(pitch, vp);
     const black = BLACK_KEYS.has(pitch % 12);
-    ctx.fillStyle = black ? c.keyBlack : c.keyWhite;
+    // The grid's bands follow the project's key if it has one, the piano's keys if not. A guide, not a rule.
+    const shade = rowShade(pitch, project.key);
+    ctx.fillStyle = shade === "dark" ? c.keyBlack : c.keyWhite;
     ctx.fillRect(KEY_GUTTER, y, vp.width, row);
+    if (shade === "root") {
+      ctx.fillStyle = c.rowRoot;
+      ctx.fillRect(KEY_GUTTER, y, vp.width, row);
+    }
     ctx.fillStyle = black ? c.keyBlack : c.surface;
     ctx.fillRect(0, y, KEY_GUTTER, row);
     if (pitch % 12 === 0) {

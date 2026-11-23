@@ -14,6 +14,8 @@ import {
   rulerMarks,
   rulerTick,
   loopFromDrag,
+  rowInKey,
+  rowShade,
 } from "./geometry";
 
 // 2 bars of 4/4 (7_680 ticks) across 768 px = 0.1 px per tick.
@@ -253,5 +255,38 @@ describe("the ruler in other meters", () => {
       { x: 768, bar: 3 },
     ]);
     expect(marks.filter((m) => m.bar === null).map((m) => m.x)).toEqual([64, 128, 192, 256, 320, 448, 512, 576, 640, 704]);
+  });
+});
+
+describe("which rows a key marks", () => {
+  // D major as the core describes it: root D (2), with F# (6) and C# (1).
+  const dMajor = { root: 2, pitchClasses: [1, 2, 4, 6, 7, 9, 11] };
+
+  it("marks no row when the project has no key", () => {
+    expect(rowInKey(62, null)).toBe("none");
+  });
+
+  it("marks the root in every octave", () => {
+    expect([rowInKey(62, dMajor), rowInKey(50, dMajor), rowInKey(2, dMajor)]).toEqual(["root", "root", "root"]);
+  });
+
+  it("marks the other notes of the scale, and not the rest", () => {
+    // F#4 and C#5 are in D major; C4 and F4 are not.
+    expect([rowInKey(66, dMajor), rowInKey(73, dMajor)]).toEqual(["scale", "scale"]);
+    expect([rowInKey(60, dMajor), rowInKey(65, dMajor)]).toEqual(["none", "none"]);
+  });
+});
+
+describe("how a row of the roll is shaded", () => {
+  const dMajor = { root: 2, pitchClasses: [1, 2, 4, 6, 7, 9, 11] };
+
+  it("follows the piano's black and white keys when the project has no key", () => {
+    // C4 and D4 are white keys, C#4 a black one.
+    expect([rowShade(60, null), rowShade(61, null), rowShade(62, null)]).toEqual(["light", "dark", "light"]);
+  });
+
+  it("follows the key when there is one: its notes light, the rest dark, the root marked", () => {
+    // In D major C#4 (a black key) is in, C4 (a white key) is out, and D4 is the root.
+    expect([rowShade(60, dMajor), rowShade(61, dMajor), rowShade(62, dMajor)]).toEqual(["dark", "light", "root"]);
   });
 });

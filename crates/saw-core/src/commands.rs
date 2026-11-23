@@ -3,7 +3,9 @@
 
 use std::fmt;
 
-use crate::{ClipContent, ClipId, ClipPlacement, MAX_BARS, MAX_TEMPO, MIDI_MAX, MIN_TEMPO, Note, NoteRef, Project, TrackId};
+use crate::{
+    ClipContent, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MIDI_MAX, MIN_TEMPO, Note, NoteRef, Project, TrackId,
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
@@ -59,6 +61,10 @@ pub enum Command {
     SetTempo {
         bpm: f64,
     },
+    /// Put the project in `key`, or with `None` in no key. No note changes.
+    SetKey {
+        key: Option<Key>,
+    },
     /// Loop [start_tick, end_tick). The range must not be empty and must lie
     /// inside the project.
     SetLoop {
@@ -81,12 +87,16 @@ pub enum Command {
 
 impl Command {
     /// Whether this command changes only the project's settings (its loop,
-    /// tempo or length) and not a single note. A change of length can still
+    /// tempo, length or key) and not a single note. A change of length can still
     /// hide the bars a proposal was written for; see `Session`.
     pub(crate) fn leaves_the_notes_alone(&self) -> bool {
         matches!(
             self,
-            Command::SetLoop { .. } | Command::SetTempo { .. } | Command::SetLength { .. } | Command::RestoreExtent { .. }
+            Command::SetLoop { .. }
+                | Command::SetTempo { .. }
+                | Command::SetLength { .. }
+                | Command::RestoreExtent { .. }
+                | Command::SetKey { .. }
         )
     }
 }
@@ -309,6 +319,10 @@ impl Project {
                 let was = std::mem::replace(&mut self.tempo_bpm, bpm);
                 Ok((Vec::new(), Command::SetTempo { bpm: was }))
             }
+            Command::SetKey { key } => {
+                let was = std::mem::replace(&mut self.key, key);
+                Ok((Vec::new(), Command::SetKey { key: was }))
+            }
             Command::SetLoop { start_tick, end_tick } => {
                 let length_ticks = self.length_ticks();
                 if start_tick >= end_tick || end_tick > length_ticks {
@@ -470,6 +484,7 @@ impl Project {
             Command::SetLength { bars } => *bars == self.length_bars && self.clips_to_grow(*bars).is_empty(),
             Command::SetLoop { start_tick, end_tick } => (*start_tick, *end_tick) == self.loop_range,
             Command::SetTempo { bpm } => *bpm == self.tempo_bpm,
+            Command::SetKey { key } => *key == self.key,
             Command::QuantiseNotes { notes, step_ticks } => {
                 *step_ticks != 0
                     && notes.iter().all(|r| {

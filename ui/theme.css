@@ -32,6 +32,8 @@
   --note-proposed: #8fe388;
   --playhead: #ffd166;
   --loop-region: rgb(255 92 138 / 0.12);
+  /* Laid over the rows of the piano roll that are the root of the project's key. */
+  --row-root: rgb(110 168 255 / 0.22);
 }
 
 @media (prefers-color-scheme: light) {
@@ -57,6 +59,7 @@
     --note-proposed: #2f9e44;
     --playhead: #c98a00;
     --loop-region: rgb(214 51 108 / 0.1);
+    --row-root: rgb(36 99 235 / 0.18);
   }
 }
 

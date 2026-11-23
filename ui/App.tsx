@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BarsField } from "./BarsField";
 import { messageOf } from "./errors";
 import { NewProjectDialog } from "./NewProjectDialog";
+import { KeyPicker } from "./KeyPicker";
 import { TempoField } from "./TempoField";
 import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
@@ -24,6 +25,7 @@ import {
   sameNote,
   type EditCommand,
   type FileMenuItem,
+  type ScaleInfo,
   type EditResult,
   type Hearing,
   type NamedProject,
@@ -116,6 +118,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [project, selection],
   );
   const [grid, setGrid] = useState(DEFAULT_GRID);
+  // The scales a project can be in, from the core, for the Scale menu.
+  const [scales, setScales] = useState<ScaleInfo[]>([]);
   // Counts the core's answers to edits, accepted or refused, so fields showing
   // a value the core owns know to show the real one again.
   const [answers, setAnswers] = useState(0);
@@ -359,6 +363,10 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     bridge.getProject().then(setProject);
     bridge.projectName().then(setSavedAs);
     bridge.launchNotice().then((notice) => notice && setNotice(notice));
+    bridge
+      .scales()
+      .then(setScales)
+      .catch((error) => setNotice(`Could not list the scales, so the key cannot be changed: ${messageOf(error)}`));
     return bridge.onPlayhead(setPlayheadTick);
   }, [bridge]);
 
@@ -578,14 +586,17 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         if (!event.repeat) duplicate();
         return;
       }
-      // ⌘C copies the selected notes, ⌘X cuts them and ⌘V pastes at the playhead.
+      // The letter pressed with ⌘ alone, if one was.
       const command = event.metaKey && !event.shiftKey && !event.altKey && !event.ctrlKey ? event.key.toLowerCase() : "";
-      // ⌘A selects every note. Kept from the page even with none, where it would select all the text in the window.
+      // ⌘A selects every note. Kept from the page even with none, where it would select all the
+      // text in the window; and text already selected there is let go, so ⌘C then copies the notes.
       if (command === "a") {
         event.preventDefault();
+        window.getSelection()?.removeAllRanges();
         setSelection((project?.notes ?? []).map(({ clipId, noteId }) => ({ clipId, noteId })));
         return;
       }
+      // ⌘C copies the selected notes, ⌘X cuts them and ⌘V pastes at the playhead.
       if (command === "c" || command === "x") {
         // With no notes selected, or with text selected on the page, the key is the browser's.
         if (selection.length === 0 || textIsSelected()) return;
@@ -740,6 +751,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         inert={modal}
         style={{
           display: "flex",
+          // In a narrow window the controls go onto a second line, not out of sight.
+          flexWrap: "wrap",
           alignItems: "center",
           gap: 12,
           padding: "10px 16px",
@@ -791,6 +804,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
             ))}
           </select>
         </label>
+        {project && (
+          <KeyPicker projectKey={project.key} scales={scales} onChange={(key) => edit({ type: "setKey", key })} />
+        )}
         {project && (
           <p className="muted" style={{ margin: 0 }} aria-label="Time signature" title="The meter is fixed for the project">
             {project.timeSignature.numerator}/{project.timeSignature.denominator}

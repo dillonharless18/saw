@@ -348,7 +348,7 @@ impl Session {
 
     /// Reject the open proposal ahead of a step made of `commands`: it was
     /// written against the notes as they were. A step that only changes the
-    /// project's settings (loop, tempo, length) leaves them alone, so the
+    /// project's settings (loop, tempo, length, key) leaves them alone, so the
     /// proposal stays: looping a few bars is how a proposal is auditioned.
     /// (A new length may still cut it off: `close_proposal_if_cut_off`.)
     fn close_proposal_unless_the_notes_are_left_alone(&mut self, commands: Option<&[Command]>) {

@@ -29,6 +29,7 @@ export const emptyProject: ProjectView = {
   lengthBars: 2,
   lengthTicks: 7_680,
   loopRange: { startTick: 0, endTick: 7_680 },
+  key: null,
   trackId: 1,
   notes: [],
   proposal: null,
@@ -194,6 +195,14 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       playing = false;
       fake.openProposal = null;
       return fake.pickedInOpenPanel;
+    },
+    /** Three of the core's scales: enough to choose between. */
+    async scales() {
+      return [
+        { id: "major", name: "Major" },
+        { id: "minor", name: "Minor" },
+        { id: "dorian", name: "Dorian" },
+      ];
     },
     async applyCommand(command: EditCommand): Promise<EditResult> {
       fake.commands.push(command);

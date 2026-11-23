@@ -1,0 +1,182 @@
+//! The project's key and scale: the table of scales, setting and clearing
+//! the key as an undoable edit, and saving it with the project.
+
+mod common;
+
+use common::{C4, project_with};
+use saw_core::{Command, History, Key, Note, NotesWrite, Project, SCALES, Session, TimeSignature};
+use serde_json::{Value, json};
+
+/// The 12 notes by number, as far as the tests name them.
+const C: u8 = 0;
+const D: u8 = 2;
+const E: u8 = 4;
+const F: u8 = 5;
+const G: u8 = 7;
+const A: u8 = 9;
+const B: u8 = 11;
+/// The white keys of a piano: what C major and each of its modes contain.
+const WHITE_KEYS: [u8; 7] = [C, D, E, F, G, A, B];
+
+fn key(root: u8, scale: &str) -> Key {
+    Key::new(root, scale).unwrap_or_else(|| panic!("there is no key {root} {scale}"))
+}
+
+fn set(root: u8, scale: &str) -> Command {
+    Command::SetKey { key: Some(key(root, scale)) }
+}
+
+#[test]
+fn the_seven_modes_from_the_white_keys_are_each_the_white_keys() {
+    let modes = [
+        (C, "major"),
+        (D, "dorian"),
+        (E, "phrygian"),
+        (F, "lydian"),
+        (G, "mixolydian"),
+        (A, "minor"),
+        (B, "locrian"),
+    ];
+    for (root, scale) in modes {
+        assert_eq!(key(root, scale).pitch_classes(), WHITE_KEYS, "{scale} from note {root}");
+    }
+}
+
+#[test]
+fn the_pentatonics_leave_out_the_two_notes_a_semitone_from_another() {
+    // C major pentatonic and A minor pentatonic are the same five notes: no F, no B.
+    assert_eq!(key(C, "major-pentatonic").pitch_classes(), [C, D, E, G, A]);
+    assert_eq!(key(A, "minor-pentatonic").pitch_classes(), [C, D, E, G, A]);
+}
+
+#[test]
+fn a_key_from_another_root_is_the_same_shape_moved() {
+    // D major: two sharps, F# (6) and C# (1).
+    assert_eq!(key(D, "major").pitch_classes(), [1, D, E, 6, G, A, B]);
+    assert!(key(D, "major").contains(66), "F#4 is in D major");
+    assert!(!key(D, "major").contains(C4), "C4 is not");
+    assert!(key(D, "major").contains(D), "the lowest D is");
+}
+
+#[test]
+fn the_table_holds_the_nine_scales_each_with_its_own_id_and_name() {
+    let ids: Vec<&str> = SCALES.iter().map(|s| s.id).collect();
+    assert_eq!(
+        ids,
+        ["major", "minor", "dorian", "phrygian", "lydian", "mixolydian", "locrian", "major-pentatonic", "minor-pentatonic"]
+    );
+    for scale in SCALES {
+        assert!(!scale.name.is_empty());
+        // Every scale starts on its root and climbs within the octave.
+        assert_eq!(scale.steps[0], 0, "{}", scale.id);
+        assert!(scale.steps.windows(2).all(|pair| pair[0] < pair[1]), "{}", scale.id);
+        assert!(scale.steps.iter().all(|step| *step < 12), "{}", scale.id);
+    }
+    let mut names: Vec<&str> = SCALES.iter().map(|s| s.name).collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), SCALES.len());
+}
+
+#[test]
+fn there_is_no_key_on_a_note_or_a_scale_that_does_not_exist() {
+    assert!(Key::new(12, "major").is_none());
+    assert!(Key::new(C, "whole-tone").is_none());
+}
+
+#[test]
+fn a_project_starts_with_no_key_and_takes_and_drops_one() {
+    for mut p in [Project::empty(TimeSignature::new(4, 4)), Project::demo()] {
+        assert_eq!(p.key(), None);
+
+        p.apply(set(A, "minor")).unwrap();
+        assert_eq!(p.key(), Some(key(A, "minor")));
+
+        p.apply(Command::SetKey { key: None }).unwrap();
+        assert_eq!(p.key(), None);
+    }
+}
+
+#[test]
+fn setting_the_key_changes_no_note_and_is_undone_and_redone() {
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, 240, 100)]);
+    let mut history = History::new();
+    let notes = p.timeline_notes();
+
+    history.apply(&mut p, vec![set(D, "dorian")]).unwrap();
+    history.apply(&mut p, vec![set(E, "phrygian")]).unwrap();
+    assert_eq!(p.timeline_notes(), notes);
+
+    history.undo(&mut p).unwrap();
+    assert_eq!(p.key(), Some(key(D, "dorian")));
+    history.undo(&mut p).unwrap();
+    assert_eq!(p.key(), None);
+    history.redo(&mut p).unwrap();
+    assert_eq!(p.key(), Some(key(D, "dorian")));
+}
+
+#[test]
+fn setting_the_key_it_already_has_is_not_a_step() {
+    let (mut p, _) = project_with(vec![]);
+    let mut history = History::new();
+    history.apply(&mut p, vec![set(G, "mixolydian")]).unwrap();
+
+    history.apply(&mut p, vec![set(G, "mixolydian")]).unwrap();
+
+    history.undo(&mut p).unwrap();
+    assert_eq!(p.key(), None, "one undo is back to no key");
+    assert_eq!(history.undo(&mut p), Ok(None));
+}
+
+#[test]
+fn a_change_of_key_keeps_an_open_proposal() {
+    let mut s = Session::new(project_with(vec![Note::new(C4, 0, 960, 100)]).0);
+    let id = s.write_notes(NotesWrite::new("Synth", 3, 3, "3.1.000 C3 1/4 v100")).unwrap().id;
+
+    s.edit(vec![set(C, "minor")]).unwrap();
+
+    assert_eq!(s.proposal().map(|p| p.id), Some(id));
+    assert!(s.has_unsaved_changes(), "and it is a change to save");
+}
+
+/// The saved text of `p`, as JSON.
+fn saved(p: &Project) -> Value {
+    serde_json::from_str(&p.to_file_text()).unwrap()
+}
+
+#[test]
+fn the_key_is_saved_with_the_project_and_comes_back() {
+    let mut p = Project::demo();
+    assert_eq!(saved(&p)["key"], Value::Null);
+
+    p.apply(set(F, "lydian")).unwrap();
+
+    assert_eq!(saved(&p)["key"], json!({ "root": F, "scale": "lydian" }));
+    let back = Project::from_file_text(&p.to_file_text()).unwrap();
+    assert_eq!(back.key(), Some(key(F, "lydian")));
+    assert_eq!(back, p);
+}
+
+#[test]
+fn a_project_saved_before_there_were_keys_opens_with_none() {
+    let mut file = saved(&Project::demo());
+    file.as_object_mut().unwrap().remove("key");
+
+    let opened = Project::from_file_text(&file.to_string()).unwrap();
+
+    assert_eq!(opened.key(), None);
+    assert_eq!(opened, Project::demo());
+}
+
+#[test]
+fn a_file_with_a_key_that_does_not_exist_is_damaged() {
+    for bad in [json!({ "root": 12, "scale": "major" }), json!({ "root": 0, "scale": "blues" })] {
+        let mut file = saved(&Project::demo());
+        file["key"] = bad.clone();
+
+        let refusal = Project::from_file_text(&file.to_string()).unwrap_err().to_string();
+
+        assert!(refusal.starts_with("it is damaged"), "{bad}: {refusal}");
+        assert!(refusal.contains("key"), "{bad}: {refusal}");
+    }
+}

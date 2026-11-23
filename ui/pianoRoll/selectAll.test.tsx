@@ -51,6 +51,19 @@ describe("⌘A", () => {
     expect(bridge.commands).toEqual([{ type: "deleteNotes", notes: [ref(low), ref(high)] }]);
   });
 
+  it("takes over from text selected on the page, so the next copy is of the notes", async () => {
+    const { bridge } = await renderApp();
+    await selectAll();
+    window.getSelection()?.selectAllChildren(screen.getByText("2 notes selected"));
+
+    await selectAll();
+    await pressKey("c", { metaKey: true });
+    await pressKey("v", { metaKey: true });
+
+    expect(bridge.batches).toHaveLength(1);
+    expect(bridge.batches[0]).toHaveLength(2);
+  });
+
   it("selects nothing in an empty project, and still keeps the key from the page", async () => {
     await renderApp(createFakeBridge({ ...project, notes: [] }));
 

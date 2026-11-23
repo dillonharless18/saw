@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    Clip, ClipContent, ClipId, ClipPlacement, MAX_BARS, MAX_TEMPO, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ, Project,
-    TimeSignature, Track, TrackId,
+    Clip, ClipContent, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
+    Project, TimeSignature, Track, TrackId,
 };
 
 /// The file inside a project folder that holds the project.
@@ -86,6 +86,9 @@ struct ProjectFile {
     length_bars: u32,
     #[serde(rename = "loop")]
     loop_range: LoopFile,
+    /// The key, or null for none. Absent from files saved before projects had one.
+    #[serde(default)]
+    key: Option<KeyFile>,
     tracks: Vec<TrackFile>,
     clips: Vec<ClipFile>,
     /// The next id a new track or clip gets, so ids are never reused.
@@ -102,6 +105,14 @@ struct TimeSignatureFile {
 struct LoopFile {
     start_tick: u64,
     end_tick: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+struct KeyFile {
+    /// 0 is C, 11 is B.
+    root: u8,
+    /// A scale's id, from the table of scales.
+    scale: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -152,6 +163,10 @@ impl Project {
             },
             length_bars: self.length_bars,
             loop_range: LoopFile { start_tick, end_tick },
+            key: self.key.map(|key| KeyFile {
+                root: key.root(),
+                scale: key.scale().id.to_string(),
+            }),
             tracks: self
                 .tracks
                 .iter()
@@ -333,6 +348,14 @@ impl ProjectFile {
             });
         }
 
+        let key = match self.key {
+            None => None,
+            Some(KeyFile { root, scale }) => Some(
+                Key::new(root, &scale)
+                    .ok_or_else(|| damaged(format!("there is no key with root {root} and scale \"{scale}\"")))?,
+            ),
+        };
+
         Ok(Project {
             tempo_bpm: self.tempo_bpm,
             time_signature,
@@ -340,6 +363,7 @@ impl ProjectFile {
             tracks,
             length_bars: self.length_bars,
             loop_range,
+            key,
             next_id: self.next_id,
         })
     }

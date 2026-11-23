@@ -12,6 +12,8 @@ export interface ProjectView {
   lengthBars: number;
   lengthTicks: number;
   loopRange: { startTick: number; endTick: number };
+  /** The key the project is in, or null for none. */
+  key: KeyView | null;
   /** The track the piano roll edits, or null if the project has none. */
   trackId: number | null;
   notes: NoteView[];
@@ -27,6 +29,22 @@ export interface ProjectView {
   redoStep: number | null;
   /** Whether the project differs from what was last saved (or opened, or made). It follows undo and redo. */
   unsaved: boolean;
+}
+
+/** A key as the core describes it. */
+export interface KeyView {
+  /** Its root: 0 is C, 11 is B. */
+  root: number;
+  /** Its scale's id, one of those `scales` lists. */
+  scale: string;
+  /** The notes in the key whatever their octave, 0 (C) to 11 (B): what the roll marks. Worked out by the core. */
+  pitchClasses: number[];
+}
+
+/** A scale a project can be in: its id for commands, its name for people. */
+export interface ScaleInfo {
+  id: string;
+  name: string;
 }
 
 /** Settings for `setProject`; null leaves one as it is. The loop is whole bars from 1, both ends or neither. */
@@ -181,6 +199,8 @@ export type EditCommand =
   | { type: "setLength"; bars: number }
   /** Loop the ticks from `startTick` up to `endTick`; refused if empty or outside the project. */
   | { type: "setLoop"; startTick: number; endTick: number }
+  /** Put the project in a key (a root, 0 for C to 11 for B, and a scale's id), or with null in none. No note changes. */
+  | { type: "setKey"; key: { root: number; scale: string } | null }
   /** Play at `bpm` beats a minute (20 to 300); notes keep their bars and beats. */
   | { type: "setTempo"; bpm: number };
 
@@ -249,6 +269,8 @@ export interface Bridge {
    * does the work, exactly as for the item's shortcut. Returns an unsubscribe function.
    */
   onFileMenu(callback: (item: FileMenuItem) => void): () => void;
+  /** Every scale a project can be in, in the order to offer them. The core's table: the UI keeps none of its own. */
+  scales(): Promise<ScaleInfo[]>;
   /** Apply an edit in the core; the engine hears it from its next audio block. */
   applyCommand(command: EditCommand): Promise<EditResult>;
   /** Apply several edits as one: one undo step, and if any is refused none is made. */
@@ -325,6 +347,7 @@ export const tauriBridge: Bridge = {
       unlisten.then((stop) => stop());
     };
   },
+  scales: () => invoke<ScaleInfo[]>("scales"),
   applyCommand: (command) => invoke<EditResult>("apply_command", { command }),
   applyCommands: (commands) => invoke<EditResult>("apply_commands", { commands }),
   undo: () => invoke<EditResult>("undo"),

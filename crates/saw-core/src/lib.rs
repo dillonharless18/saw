@@ -220,6 +220,9 @@ pub struct Project {
     length_bars: u32,
     /// Loop (cycle) region as [start, end) ticks.
     loop_range: (u64, u64),
+    /// The key the piece is in, if it has been given one. A guide: no note
+    /// is refused for being outside it.
+    key: Option<Key>,
     next_id: u32,
 }
 
@@ -232,6 +235,7 @@ impl Project {
             tracks: Vec::new(),
             length_bars: DEFAULT_BARS as u32,
             loop_range: (0, time_signature.ticks_per_bar() * DEFAULT_BARS),
+            key: None,
             next_id: 1,
         }
     }
@@ -242,6 +246,11 @@ impl Project {
 
     pub fn time_signature(&self) -> TimeSignature {
         self.time_signature
+    }
+
+    /// The key the project is in, if it has one.
+    pub fn key(&self) -> Option<Key> {
+        self.key
     }
 
     pub fn tracks(&self) -> &[Track] {
@@ -374,12 +383,14 @@ mod commands;
 mod demo;
 mod history;
 mod notation;
+mod scale;
 mod session;
 pub mod storage;
 
 pub use commands::{Command, CommandError};
 pub use history::History;
 pub use notation::{BadLine, NotesError, RegionError};
+pub use scale::{Key, SCALES, Scale};
 pub use session::{
     Hearing, MAX_VARIATIONS, NotesWrite, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
     Variation,

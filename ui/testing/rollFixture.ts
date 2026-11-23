@@ -49,3 +49,17 @@ export async function drag(canvas: HTMLElement, from: object, to: object, init: 
 }
 
 export const click = (canvas: HTMLElement, at: object, init: object = {}) => drag(canvas, at, at, init);
+
+/**
+ * Press a key with focus on `target` (the window unless said otherwise) and
+ * hand back the event, so a test can see whether the page was kept from
+ * handling it too.
+ */
+export async function pressKey(key: string, init: KeyboardEventInit = {}, target: Window | Element = window) {
+  let event!: KeyboardEvent;
+  await act(async () => {
+    event = new KeyboardEvent("keydown", { key, code: key, bubbles: true, cancelable: true, ...init });
+    target.dispatchEvent(event);
+  });
+  return event;
+}

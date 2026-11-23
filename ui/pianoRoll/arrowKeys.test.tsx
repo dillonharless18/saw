@@ -10,7 +10,18 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { ProposalView } from "../bridge";
 import { createFakeBridge } from "../testing/fakeBridge";
-import { click, GRID_STEP, high, low, onHigh, onLow, project, ref, useFixedRollSize } from "../testing/rollFixture";
+import {
+  click,
+  GRID_STEP,
+  high,
+  low,
+  onHigh,
+  onLow,
+  pressKey,
+  project,
+  ref,
+  useFixedRollSize,
+} from "../testing/rollFixture";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -25,16 +36,6 @@ async function renderApp(bridge = createFakeBridge(project)) {
   // Let the roll render at its measured size, so presses hit a laid-out grid.
   await act(async () => {});
   return { bridge, canvas };
-}
-
-/** Press a key with focus on `target` (the window unless said otherwise). */
-async function press(key: string, init: KeyboardEventInit = {}, target: Window | Element = window) {
-  let event!: KeyboardEvent;
-  await act(async () => {
-    event = new KeyboardEvent("keydown", { key, code: key, bubbles: true, cancelable: true, ...init });
-    target.dispatchEvent(event);
-  });
-  return event;
 }
 
 const moved = (deltaTicks: number, deltaPitch: number, notes = [ref(low)]) => ({
@@ -56,7 +57,7 @@ describe("moving the selection with the arrow keys", () => {
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
 
-    const event = await press(key, init);
+    const event = await pressKey(key, init);
 
     expect(bridge.commands).toEqual([command]);
     // The page does not scroll as well.
@@ -68,7 +69,7 @@ describe("moving the selection with the arrow keys", () => {
     await click(canvas, onLow);
     await click(canvas, onHigh, { shiftKey: true });
 
-    await press("ArrowUp");
+    await pressKey("ArrowUp");
 
     expect(bridge.commands).toEqual([moved(0, SEMITONE, [ref(low), ref(high)])]);
   });
@@ -78,7 +79,7 @@ describe("moving the selection with the arrow keys", () => {
     await click(canvas, onLow);
     fireEvent.change(screen.getByLabelText("Grid"), { target: { value: "480" } });
 
-    await press("ArrowRight");
+    await pressKey("ArrowRight");
 
     expect(bridge.commands).toEqual([moved(480, 0)]);
   });
@@ -89,7 +90,7 @@ describe("moving the selection with the arrow keys", () => {
     expect(screen.getByLabelText("Selected notes").textContent).toMatch(/^D3 · /);
     bridge.respond = () => ({ project: { ...project, notes: [{ ...low, pitch: low.pitch + SEMITONE }, high] }, notes: [ref(low)] });
 
-    await press("ArrowUp");
+    await pressKey("ArrowUp");
 
     expect(screen.getByText("1 note selected")).toBeTruthy();
     expect(screen.getByLabelText("Selected notes").textContent).toMatch(/^D#3 · /);
@@ -98,9 +99,9 @@ describe("moving the selection with the arrow keys", () => {
   it("is undone like any other edit, one press at a time", async () => {
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
-    await press("ArrowUp");
+    await pressKey("ArrowUp");
 
-    await press("z", { metaKey: true });
+    await pressKey("z", { metaKey: true });
 
     expect(bridge.commands).toHaveLength(1);
     expect(bridge.undoCalls).toBe(1);
@@ -110,8 +111,8 @@ describe("moving the selection with the arrow keys", () => {
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
 
-    await press("ArrowUp");
-    await press("ArrowUp", { repeat: true });
+    await pressKey("ArrowUp");
+    await pressKey("ArrowUp", { repeat: true });
 
     expect(bridge.commands).toHaveLength(2);
   });
@@ -128,7 +129,7 @@ describe("moving the selection with the arrow keys", () => {
       throw "note 1 would be out of range";
     };
 
-    await press("ArrowDown", { shiftKey: true });
+    await pressKey("ArrowDown", { shiftKey: true });
 
     expect(screen.getByText("2 notes selected")).toBeTruthy();
     expect(screen.getByLabelText("Selected notes").textContent).toBe(before);
@@ -141,7 +142,7 @@ describe("arrow keys that are not for the notes", () => {
   it("do nothing with no selection, and leave the key to the page", async () => {
     const { bridge } = await renderApp();
 
-    const event = await press("ArrowUp");
+    const event = await pressKey("ArrowUp");
 
     expect(bridge.commands).toEqual([]);
     expect(event.defaultPrevented).toBe(false);
@@ -151,8 +152,8 @@ describe("arrow keys that are not for the notes", () => {
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
 
-    const up = await press("ArrowUp", init);
-    const right = await press("ArrowRight", init);
+    const up = await pressKey("ArrowUp", init);
+    const right = await pressKey("ArrowRight", init);
 
     expect(bridge.commands).toEqual([]);
     expect(up.defaultPrevented || right.defaultPrevented).toBe(false);
@@ -162,7 +163,7 @@ describe("arrow keys that are not for the notes", () => {
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
 
-    await press("ArrowRight", { shiftKey: true });
+    await pressKey("ArrowRight", { shiftKey: true });
 
     expect(bridge.commands).toEqual([]);
   });
@@ -182,7 +183,7 @@ describe("arrow keys that are not for the notes", () => {
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
 
-    const event = await press("ArrowDown", {}, screen.getByLabelText("Grid"));
+    const event = await pressKey("ArrowDown", {}, screen.getByLabelText("Grid"));
 
     expect(bridge.commands).toEqual([]);
     expect(event.defaultPrevented).toBe(false);
@@ -192,7 +193,7 @@ describe("arrow keys that are not for the notes", () => {
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
 
-    const event = await press("ArrowUp", {}, screen.getByLabelText("Tempo"));
+    const event = await pressKey("ArrowUp", {}, screen.getByLabelText("Tempo"));
 
     expect(bridge.commands).toEqual([]);
     expect(event.defaultPrevented).toBe(false);
@@ -212,7 +213,7 @@ describe("arrow keys that are not for the notes", () => {
     await click(canvas, onLow);
     expect(screen.getByText("1 note selected")).toBeTruthy();
 
-    await press("ArrowUp");
+    await pressKey("ArrowUp");
 
     expect(bridge.commands).toEqual([]);
   });

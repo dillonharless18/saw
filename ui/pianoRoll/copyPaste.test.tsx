@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { NoteView, ProjectView } from "../bridge";
 import { createFakeBridge } from "../testing/fakeBridge";
-import { click, high, low, onHigh, onLow, project, ref, useFixedRollSize } from "../testing/rollFixture";
+import { click, high, low, onHigh, onLow, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
 
 beforeEach(useFixedRollSize);
 afterEach(() => {
@@ -42,14 +42,7 @@ async function renderApp(bridge = createFakeBridge(project)) {
 }
 
 /** Press a key with ⌘ held and focus on the window. */
-async function pressCommand(key: string, init: KeyboardEventInit = {}) {
-  let event!: KeyboardEvent;
-  await act(async () => {
-    event = new KeyboardEvent("keydown", { key, code: key, metaKey: true, bubbles: true, cancelable: true, ...init });
-    window.dispatchEvent(event);
-  });
-  return event;
-}
+const pressCommand = (key: string, init: KeyboardEventInit = {}) => pressKey(key, { metaKey: true, ...init });
 
 const movePlayhead = (bridge: ReturnType<typeof createFakeBridge>, tick: number) => act(() => bridge.emitPlayhead(tick));
 const readout = () => screen.queryByLabelText("Selected notes")?.textContent ?? null;

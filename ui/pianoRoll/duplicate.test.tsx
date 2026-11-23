@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { NoteView, ProjectView } from "../bridge";
 import { createFakeBridge } from "../testing/fakeBridge";
-import { click, high, low, onHigh, onLow, project, ref, useFixedRollSize } from "../testing/rollFixture";
+import { click, high, low, onHigh, onLow, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -29,16 +29,7 @@ async function renderApp(bridge = createFakeBridge(project)) {
   return { bridge, canvas };
 }
 
-/** Press a key with focus on the window. */
-async function press(key: string, init: KeyboardEventInit = {}) {
-  let event!: KeyboardEvent;
-  await act(async () => {
-    event = new KeyboardEvent("keydown", { key, code: key, bubbles: true, cancelable: true, ...init });
-    window.dispatchEvent(event);
-  });
-  return event;
-}
-const pressDuplicate = (init: KeyboardEventInit = {}) => press("d", { metaKey: true, ...init });
+const pressDuplicate = (init: KeyboardEventInit = {}) => pressKey("d", { metaKey: true, ...init });
 
 const readout = () => screen.getByLabelText("Selected notes").textContent;
 const alert = () => screen.queryByRole("alert")?.textContent ?? null;
@@ -97,7 +88,7 @@ describe("duplicating the selection", () => {
     // The core undoes step 1: the copy is gone, and the step can be redone.
     bridge.respondHistory = () => ({ project: { ...project, doneSteps: [], redoStep: 1 }, notes: [] });
 
-    await press("z", { metaKey: true });
+    await pressKey("z", { metaKey: true });
 
     expect(screen.getByText("1 note selected")).toBeTruthy();
     expect(readout()).toMatch(/^D3 · 1\.1/);
@@ -115,12 +106,12 @@ describe("duplicating the selection", () => {
 
     // Undo step 2: the second copy goes, the first copy (what it was made from) is selected.
     bridge.respondHistory = () => ({ project: { ...withCopy, redoStep: 2 }, notes: [] });
-    await press("z", { metaKey: true });
+    await pressKey("z", { metaKey: true });
     expect(readout()).toMatch(/^D3 · 1\.2/);
 
     // Undo step 1: the first copy goes, the original is selected.
     bridge.respondHistory = () => ({ project: { ...project, doneSteps: [], redoStep: 1 }, notes: [] });
-    await press("z", { metaKey: true });
+    await pressKey("z", { metaKey: true });
     expect(readout()).toMatch(/^D3 · 1\.1/);
   });
 
@@ -131,12 +122,12 @@ describe("duplicating the selection", () => {
     await pressDuplicate();
     const undone = { ...project, doneSteps: [], redoStep: 1 };
     bridge.respondHistory = () => ({ project: undone, notes: [] });
-    await press("z", { metaKey: true });
+    await pressKey("z", { metaKey: true });
     await click(canvas, onHigh);
     expect(readout()).toMatch(/^A4 · /);
 
     // Nothing left to undo: the core hands the same project back.
-    await press("z", { metaKey: true });
+    await pressKey("z", { metaKey: true });
 
     expect(readout()).toMatch(/^A4 · /);
   });
@@ -148,14 +139,14 @@ describe("duplicating the selection", () => {
     await pressDuplicate();
     // Another project is opened: same note ids, and its steps count from 1 again.
     bridge.pickedInOpenPanel = { project: { ...project, doneSteps: [1] }, name: "Other" };
-    await press("o", { metaKey: true });
+    await pressKey("o", { metaKey: true });
     await screen.findByText("Other");
     // The roll is a new one for the new project.
     await act(async () => {});
     await click(screen.getByLabelText("Piano roll"), onHigh);
 
     bridge.respondHistory = () => ({ project: { ...project, doneSteps: [], redoStep: 1 }, notes: [] });
-    await press("z", { metaKey: true });
+    await pressKey("z", { metaKey: true });
 
     expect(readout()).toMatch(/^A4 · /);
   });

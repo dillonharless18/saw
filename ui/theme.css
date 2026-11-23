@@ -461,11 +461,12 @@ button:disabled {
   font-weight: 600;
 }
 
-/* One track: its name, then its switches under it. A line sets it off from the next. */
+/* One track: its name, then its mix, then its switches and tools. A line sets it off from the next. */
 .track-row {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  /* Between a track's lines: room to tell them apart, and less than there is around the divider. */
+  gap: 8px;
   padding: 10px 0;
   /* Heavier than the outline of the buttons it separates, so it reads as a divider. */
   border-bottom: 2px solid var(--border);
@@ -488,7 +489,7 @@ button:disabled {
   padding: 3px 6px;
 }
 
-/* A track's two switches share its second line, half each. */
+/* A track's two switches share its last line, half each. */
 .track-switches .track-switch {
   flex: 1;
 }
@@ -513,7 +514,7 @@ button:disabled {
   background: transparent;
 }
 
-/* A track's second line: its two switches, then its small tools at the end. */
+/* A track's last line: its two switches, then its small tools at the end. */
 .track-tools {
   display: flex;
   gap: 4px;

@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { moveDelta, resizeDelta, snapDown } from "./editing";
+import { duplicateShift, moveDelta, resizeDelta, snapDown } from "./editing";
 
 const SIXTEENTH = 240;
 
@@ -91,5 +91,29 @@ describe("dragging a note's end to resize", () => {
     expect(resizeDelta([offGrid], offGrid, 900, 850, SIXTEENTH)).toBe(0);
     // 20 right of 900 is nearest 960.
     expect(resizeDelta([offGrid], offGrid, 900, 920, SIXTEENTH)).toBe(60);
+  });
+});
+
+describe("where a duplicate goes", () => {
+  const note = (startTick: number, durationTicks: number) => ({ pitch: 60, startTick, durationTicks });
+
+  it("starts where the selection ends when that is on the grid", () => {
+    // A quarter then an eighth: 0 to 1_440.
+    expect(duplicateShift([note(0, 960), note(960, 480)], SIXTEENTH)).toBe(1_440);
+  });
+
+  it("measures from the first start to the last end, whatever the order", () => {
+    expect(duplicateShift([note(1_920, 240), note(960, 240)], SIXTEENTH)).toBe(1_200);
+  });
+
+  it("rounds the distance up to whole grid steps, so notes off the grid keep their feel", () => {
+    // 100 to 960 is 860 ticks: four steps, 960.
+    expect(duplicateShift([note(100, 860)], SIXTEENTH)).toBe(960);
+    // A note shorter than a step still moves a whole step.
+    expect(duplicateShift([note(0, 100)], SIXTEENTH)).toBe(SIXTEENTH);
+  });
+
+  it("is measured to the end of a long note that started early", () => {
+    expect(duplicateShift([note(0, 1_920), note(480, 240)], SIXTEENTH)).toBe(1_920);
   });
 });

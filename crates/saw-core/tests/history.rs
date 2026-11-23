@@ -201,6 +201,38 @@ fn a_batch_of_commands_is_one_undo_step() {
 }
 
 #[test]
+fn several_notes_added_in_one_batch_are_one_undo_step() {
+    let (mut p, track) = project_with(vec![]);
+    let mut history = History::new();
+
+    let added = history
+        .apply(&mut p, vec![add(track, C4, 2 * BAR), add(track, E4, 2 * BAR + 240)])
+        .expect("both notes fit");
+
+    let on_timeline: Vec<_> = timeline(&p).iter().map(|n| n.id).collect();
+    assert_eq!(added, on_timeline, "every note made is returned, in order");
+    history.undo(&mut p).expect("undo should succeed");
+    assert!(timeline(&p).is_empty(), "one undo removes them all");
+    assert_eq!(history.undo(&mut p), Ok(None));
+}
+
+#[test]
+fn a_batch_of_notes_with_one_that_does_not_fit_adds_none() {
+    let (mut p, track) = project_with(vec![]);
+    let mut history = History::new();
+
+    // The clip ends at 4 × BAR, so the last of the three has nowhere to go.
+    let result = history.apply(
+        &mut p,
+        vec![add(track, C4, 2 * BAR), add(track, E4, 3 * BAR), add(track, C4, 4 * BAR)],
+    );
+
+    assert!(matches!(result, Err(CommandError::NoClipAt { .. })), "got {result:?}");
+    assert!(timeline(&p).is_empty());
+    assert_eq!(history.undo(&mut p), Ok(None));
+}
+
+#[test]
 fn a_batch_with_a_failing_command_changes_nothing_and_is_not_a_step() {
     let (mut p, track) = project_with(vec![Note::new(C4, 0, 240, 100)]);
     let mut history = History::new();

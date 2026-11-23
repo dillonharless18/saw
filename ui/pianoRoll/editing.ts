@@ -67,3 +67,15 @@ export function resizeDelta(
   const againstTheDrag = Math.sign(delta) !== Math.sign(travel);
   return againstTheDrag ? 0 : delta;
 }
+
+/**
+ * How much later a duplicate of `selected` goes: the length of the selection
+ * (its first start to its last end), rounded up to whole grid steps and at
+ * least one. Every copy moves by this, so notes off the grid keep their feel
+ * and duplicating again repeats the phrase evenly.
+ */
+export function duplicateShift(selected: readonly NoteLike[], grid: number): number {
+  const start = Math.min(...selected.map((n) => n.startTick));
+  const end = Math.max(...selected.map((n) => n.startTick + n.durationTicks));
+  return Math.max(1, Math.ceil((end - start) / grid)) * grid;
+}

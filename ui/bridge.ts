@@ -239,6 +239,8 @@ export interface Bridge {
   onQuitRequested(callback: () => void): () => void;
   /** Apply an edit in the core; the engine hears it from its next audio block. */
   applyCommand(command: EditCommand): Promise<EditResult>;
+  /** Apply several edits as one: one undo step, and if any is refused none is made. */
+  applyCommands(commands: EditCommand[]): Promise<EditResult>;
   /** Undo the latest edit; `notes` are the ones it brought back or changed. A no-op with nothing to undo. */
   undo(): Promise<EditResult>;
   /** Redo the edit undone last. A no-op with nothing to redo. */
@@ -306,6 +308,7 @@ export const tauriBridge: Bridge = {
     };
   },
   applyCommand: (command) => invoke<EditResult>("apply_command", { command }),
+  applyCommands: (commands) => invoke<EditResult>("apply_commands", { commands }),
   undo: () => invoke<EditResult>("undo"),
   redo: () => invoke<EditResult>("redo"),
   undoStep: (step) => invoke<StepUndoResult>("undo_step", { step }),

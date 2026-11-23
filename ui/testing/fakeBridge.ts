@@ -190,6 +190,14 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.commands.push(command);
       return fake.respond(command);
     },
+    /** Each list of commands sent as one edit. */
+    batches: [] as EditCommand[][],
+    /** Plays the core's part for an edit of several commands. Throw (a string, as Tauri does) to refuse. */
+    respondBatch: (_commands: EditCommand[]): EditResult => ({ project, notes: [] }),
+    async applyCommands(commands: EditCommand[]): Promise<EditResult> {
+      fake.batches.push(commands);
+      return fake.respondBatch(commands);
+    },
     async undo(): Promise<EditResult> {
       fake.undoCalls += 1;
       return fake.respondHistory();

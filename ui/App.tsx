@@ -8,6 +8,7 @@ import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
 import { createClaudeProvider } from "./model/claudeProvider";
 import type { ModelProvider } from "./model/provider";
+import { duplicateShift } from "./pianoRoll/editing";
 import { noteText, spanText } from "./pianoRoll/noteText";
 import { PianoRoll, type DragEffect } from "./pianoRoll/PianoRoll";
 import {
@@ -31,6 +32,8 @@ const GRID_OPTIONS = [
 const DEFAULT_GRID = 240;
 
 const OCTAVE = 12;
+/** How the notice begins when a duplicate could not be made. */
+const NOT_DUPLICATED = "Could not duplicate";
 
 /**
  * How far an arrow key moves the selected notes: Up and Down a semitone (an
@@ -113,6 +116,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       ? "Claude is still answering. Wait for it to finish before starting a new project."
       : null;
 
+  // The notes each duplicate copied, by the undo step it made, to select again if that step is undone.
+  const copiedBy = useRef(new Map<number, NoteRef[]>());
+  // The step an undo would undo, as of the project on screen.
+  const latestStep = useRef<number | undefined>(undefined);
+  latestStep.current = project?.doneSteps.at(-1);
+
   /** Show `opened` in place of the open project, with nothing carried over from the old one. */
   const startOn = useCallback((opened: ProjectView) => {
     setProject(opened);
@@ -123,6 +132,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     setDragEffect(null);
     setAnswers((count) => count + 1);
     setProjectNumber((count) => count + 1);
+    // Its undo steps are numbered afresh.
+    copiedBy.current.clear();
   }, []);
 
   // The name the project is saved under, or null if it never was.
@@ -310,10 +321,16 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       .finally(() => setAnswers((count) => count + 1))
       .then(({ project, notes }) => {
         setProject(project);
+        const exists = (s: NoteRef) => project.notes.some((n) => sameNote(n, s));
+        // A duplicate just undone: its copies are gone, so the notes it copied are selected again.
+        const undone = latestStep.current !== undefined && !project.doneSteps.includes(latestStep.current);
+        const copied = undone ? copiedBy.current.get(latestStep.current as number) : undefined;
+        if (copied) {
+          setSelection(copied.filter(exists));
+          return;
+        }
         // Select what the change created, brought back or changed; otherwise keep whatever survived it.
-        setSelection((current) =>
-          notes.length > 0 ? notes : current.filter((s) => project.notes.some((n) => sameNote(n, s))),
-        );
+        setSelection((current) => (notes.length > 0 ? notes : current.filter(exists)));
       })
       .catch((error) => {
         console.error("edit rejected:", error);
@@ -325,6 +342,42 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   /** Undo exactly one step (a settings change Claude made), if nothing has been done since. */
   const undoStep = useCallback((step: number) => show(bridge.undoStep(step)), [bridge, show]);
+
+  /**
+   * Copy the selected notes straight after themselves, as one undo step; the
+   * copies come back selected, so doing it again repeats the phrase.
+   */
+  const duplicate = useCallback(() => {
+    if (!project || project.trackId === null) return;
+    const { trackId, lengthTicks } = project;
+    const originals = project.notes.filter((note) => selection.some((s) => sameNote(s, note)));
+    if (originals.length === 0) return;
+    const shift = duplicateShift(originals, grid);
+    // All or none: a phrase is not half repeated.
+    if (originals.some((note) => note.startTick + shift >= lengthTicks)) {
+      setNotice(`${NOT_DUPLICATED}: the copy would start beyond the end of the project. Make the project longer first.`);
+      return;
+    }
+    const result = bridge.applyCommands(
+      originals.map(({ pitch, startTick, durationTicks, velocity }) => ({
+        type: "addNote",
+        trackId,
+        pitch,
+        startTick: startTick + shift,
+        durationTicks,
+        velocity,
+      })),
+    );
+    show(result);
+    result
+      .then((made) => {
+        const step = made.project.doneSteps.at(-1);
+        if (step !== undefined) copiedBy.current.set(step, selection);
+        // An earlier refusal no longer stands; a notice about anything else does.
+        setNotice((now) => (now?.startsWith(NOT_DUPLICATED) ? null : now));
+      })
+      .catch((error) => setNotice(`${NOT_DUPLICATED}: ${messageOf(error)}`));
+  }, [bridge, project, selection, grid, show]);
 
   /** Send an edit to the core. */
   const edit = useCallback((command: EditCommand) => show(bridge.applyCommand(command)), [bridge, show]);
@@ -424,6 +477,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         return;
       }
       if (isTextEntry(event.target)) return;
+      // ⌘D duplicates the selection. Outside a text field the key is kept from
+      // the browser even when there is nothing to copy.
+      if (event.metaKey && !event.shiftKey && !event.altKey && !event.ctrlKey && event.key.toLowerCase() === "d") {
+        event.preventDefault();
+        if (!event.repeat) duplicate();
+        return;
+      }
       // An open proposal is answered first: Enter accepts it, Escape rejects it.
       // Enter on a focused control (a button, the grid menu) keeps its own meaning.
       if (proposal && event.key === "Enter" && !event.repeat && !isControl(event.target)) {
@@ -500,6 +560,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     show,
     selection,
     grid,
+    duplicate,
     proposal,
     acceptProposal,
     rejectProposal,

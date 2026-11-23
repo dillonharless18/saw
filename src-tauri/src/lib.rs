@@ -683,6 +683,13 @@ fn apply_command(state: tauri::State<'_, AppState>, command: CommandDto) -> Resu
     change(&state, |session| session.edit(vec![command.into()]))
 }
 
+/// Apply several hand edits as one undo step: if any is refused, none is
+/// made. An open proposal is treated as `apply_command` treats it.
+#[tauri::command]
+fn apply_commands(state: tauri::State<'_, AppState>, commands: Vec<CommandDto>) -> Result<EditResult, String> {
+    change(&state, |session| session.edit(commands.into_iter().map(Into::into).collect()))
+}
+
 /// Undo the latest edit. With nothing to undo, the project comes back unchanged.
 #[tauri::command]
 fn undo(state: tauri::State<'_, AppState>) -> Result<EditResult, String> {
@@ -1029,6 +1036,7 @@ pub fn run() {
             set_window_title,
             quit,
             apply_command,
+            apply_commands,
             undo,
             redo,
             undo_step,

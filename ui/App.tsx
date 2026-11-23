@@ -580,6 +580,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       }
       // ⌘C copies the selected notes, ⌘X cuts them and ⌘V pastes at the playhead.
       const command = event.metaKey && !event.shiftKey && !event.altKey && !event.ctrlKey ? event.key.toLowerCase() : "";
+      // ⌘A selects every note. Kept from the page even with none, where it would select all the text in the window.
+      if (command === "a") {
+        event.preventDefault();
+        setSelection((project?.notes ?? []).map(({ clipId, noteId }) => ({ clipId, noteId })));
+        return;
+      }
       if (command === "c" || command === "x") {
         // With no notes selected, or with text selected on the page, the key is the browser's.
         if (selection.length === 0 || textIsSelected()) return;
@@ -691,6 +697,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     edit,
     show,
     selection,
+    project,
     grid,
     duplicate,
     copy,

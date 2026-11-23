@@ -1,0 +1,274 @@
+//! A track's mute, solo and volume, and the switches for other tracks'
+//! notes: settings that are saved with the project but are not undo steps.
+//! Observed through `Session` and `Project`.
+
+mod common;
+
+use common::{C4, SIXTEENTH};
+use saw_core::{
+    Command, CommandError, NotesWrite, Project, REST_VOLUME, Session, TimeSignature, TrackId, TrackSetting,
+};
+use serde_json::{Value, json};
+
+/// A session over a project with three tracks: Synth, Bass and Lead.
+fn session() -> (Session, [TrackId; 3]) {
+    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    for name in ["Bass", "Lead"] {
+        s.edit(vec![Command::AddTrack { name: name.to_string() }]).unwrap();
+    }
+    let ids = [0, 1, 2].map(|i| s.project().tracks()[i].id);
+    (s, ids)
+}
+
+/// How loud each track plays, in the order of the list: 1 is as loud as a track plays at rest.
+fn levels(s: &Session) -> Vec<f32> {
+    s.project().track_levels().iter().map(|(_, level)| *level).collect()
+}
+
+fn set(s: &mut Session, track: TrackId, setting: TrackSetting) -> bool {
+    s.set_track_setting(track, setting).expect("the setting is one a track can have")
+}
+
+#[test]
+fn a_track_starts_unmuted_unsoloed_at_rest_and_showing_both_ways() {
+    let (s, _) = session();
+
+    for track in s.project().tracks() {
+        assert!(!track.muted && !track.soloed);
+        assert_eq!(track.volume, REST_VOLUME);
+        assert!(track.shown_on_others && track.shows_others);
+    }
+    assert!(s.project().others_shown());
+    assert_eq!(levels(&s), [1.0, 1.0, 1.0], "every track plays as it always has");
+}
+
+#[test]
+fn a_muted_track_is_silent_and_the_others_are_not() {
+    let (mut s, [_, bass, _]) = session();
+
+    assert!(set(&mut s, bass, TrackSetting::Muted(true)));
+
+    assert_eq!(levels(&s), [1.0, 0.0, 1.0]);
+}
+
+#[test]
+fn soloing_silences_every_track_that_is_not_soloed() {
+    let (mut s, [synth, bass, _]) = session();
+
+    set(&mut s, bass, TrackSetting::Soloed(true));
+    assert_eq!(levels(&s), [0.0, 1.0, 0.0]);
+
+    // Several tracks can be soloed together.
+    set(&mut s, synth, TrackSetting::Soloed(true));
+    assert_eq!(levels(&s), [1.0, 1.0, 0.0]);
+
+    set(&mut s, synth, TrackSetting::Soloed(false));
+    set(&mut s, bass, TrackSetting::Soloed(false));
+    assert_eq!(levels(&s), [1.0, 1.0, 1.0]);
+}
+
+#[test]
+fn a_track_that_is_both_muted_and_soloed_is_silent() {
+    let (mut s, [_, bass, _]) = session();
+
+    set(&mut s, bass, TrackSetting::Soloed(true));
+    set(&mut s, bass, TrackSetting::Muted(true));
+
+    assert_eq!(levels(&s), [0.0, 0.0, 0.0]);
+}
+
+#[test]
+fn volume_only_turns_a_track_down_from_silent_up_to_as_written_at_the_top_of_the_fader() {
+    let (mut s, [synth, bass, lead]) = session();
+    assert_eq!(REST_VOLUME, 1.0, "a fader rests at its top");
+
+    set(&mut s, synth, TrackSetting::Volume(0.0));
+    set(&mut s, bass, TrackSetting::Volume(0.5));
+    set(&mut s, lead, TrackSetting::Volume(0.9));
+    set(&mut s, lead, TrackSetting::Volume(1.0));
+
+    let [silent, half_way, full] = levels(&s)[..] else { panic!("three tracks") };
+    assert_eq!(silent, 0.0);
+    // Half the fader's travel is a quarter of the level: the lower part of the fader is not all near-silence.
+    assert!((half_way - 0.25).abs() < 1e-6, "{half_way}");
+    // No louder than the notes were written: nothing a fader does can make the sum distort.
+    assert_eq!(full, 1.0);
+}
+
+#[test]
+fn a_volume_outside_the_fader_or_a_track_that_is_not_there_is_refused() {
+    let (mut s, [synth, _, _]) = session();
+    let before = s.save_point();
+
+    for bad in [-0.1, 1.1, f32::NAN, f32::INFINITY] {
+        assert_eq!(s.set_track_setting(synth, TrackSetting::Volume(bad)), Err(CommandError::BadVolume));
+    }
+    assert_eq!(
+        s.set_track_setting(TrackId(99), TrackSetting::Muted(true)),
+        Err(CommandError::UnknownTrack(TrackId(99)))
+    );
+    assert_eq!(levels(&s), [1.0, 1.0, 1.0]);
+    // A refusal is not a change to save: the save point is where it was.
+    assert_eq!(s.save_point(), before);
+}
+
+#[test]
+fn a_setting_is_not_an_undo_step_and_undo_does_not_touch_it() {
+    let (mut s, [synth, bass, _]) = session();
+    let steps = s.done_step_ids();
+    s.edit(vec![Command::AddNote { track: synth, pitch: C4, start_tick: 0, duration_ticks: SIXTEENTH, velocity: 100 }])
+        .unwrap();
+
+    set(&mut s, bass, TrackSetting::Muted(true));
+    set(&mut s, bass, TrackSetting::Volume(0.5));
+    s.set_others_shown(false);
+    assert_eq!(s.done_step_ids().len(), steps.len() + 1, "only the note is a step");
+
+    // Undo takes the note back, not the mute.
+    s.undo().unwrap();
+    assert!(s.project().timeline_notes().is_empty());
+    assert!(s.project().tracks()[1].muted);
+    assert_eq!(s.project().tracks()[1].volume, 0.5);
+    assert!(!s.project().others_shown());
+}
+
+#[test]
+fn a_setting_marks_the_project_unsaved_until_it_is_saved_and_undo_cannot_clear_it() {
+    let (mut s, [_, bass, _]) = session();
+    let saved = s.save_point();
+    s.mark_saved(saved);
+    assert!(!s.has_unsaved_changes());
+
+    assert!(set(&mut s, bass, TrackSetting::Soloed(true)));
+    assert!(s.has_unsaved_changes());
+    // Undoing something else and redoing it comes back to the saved step, but the solo is still not on disk.
+    s.undo().unwrap();
+    s.redo().unwrap();
+    assert!(s.has_unsaved_changes());
+
+    let saved = s.save_point();
+    s.mark_saved(saved);
+    assert!(!s.has_unsaved_changes());
+}
+
+#[test]
+fn a_setting_that_changes_nothing_is_not_a_change_to_save() {
+    let (mut s, [_, bass, _]) = session();
+    let saved = s.save_point();
+    s.mark_saved(saved);
+
+    assert!(!set(&mut s, bass, TrackSetting::Muted(false)));
+    assert!(!set(&mut s, bass, TrackSetting::Volume(REST_VOLUME)));
+    assert!(!s.set_others_shown(true));
+
+    assert!(!s.has_unsaved_changes());
+}
+
+#[test]
+fn a_change_made_while_a_save_is_being_written_is_still_to_be_saved() {
+    let (mut s, [_, bass, _]) = session();
+    // The point is taken, the file is written, and meanwhile the user mutes a track.
+    let point = s.save_point();
+    set(&mut s, bass, TrackSetting::Muted(true));
+    s.mark_saved(point);
+
+    assert!(s.has_unsaved_changes());
+}
+
+#[test]
+fn a_setting_leaves_an_open_proposal_alone() {
+    let (mut s, [_, bass, _]) = session();
+    let id = s.write_notes(NotesWrite::new("Bass", 1, 1, "1.1.000 C2 1/4 v100")).unwrap().id;
+
+    set(&mut s, bass, TrackSetting::Muted(true));
+    set(&mut s, bass, TrackSetting::ShownOnOthers(false));
+    s.set_others_shown(false);
+
+    assert_eq!(s.proposal().map(|p| p.id), Some(id));
+}
+
+#[test]
+fn a_proposal_is_heard_through_the_same_mute_solo_and_volume() {
+    let (mut s, [_, bass, _]) = session();
+    set(&mut s, bass, TrackSetting::Volume(0.4));
+    s.write_notes(NotesWrite::new("Bass", 1, 1, "1.1.000 C2 1/4 v100")).unwrap();
+
+    // What is heard while the proposal plays is the project with it applied: its tracks' levels are the same.
+    assert_eq!(s.audible().track_levels(), s.project().track_levels());
+}
+
+#[test]
+fn a_deleted_track_comes_back_with_its_settings() {
+    let (mut s, [_, bass, _]) = session();
+    set(&mut s, bass, TrackSetting::Muted(true));
+    set(&mut s, bass, TrackSetting::Volume(0.3));
+    set(&mut s, bass, TrackSetting::ShowsOthers(false));
+
+    s.edit(vec![Command::RemoveTrack { track: bass }]).unwrap();
+    s.undo().unwrap();
+
+    let back = &s.project().tracks()[1];
+    assert_eq!((back.muted, back.volume, back.shows_others), (true, 0.3, false));
+}
+
+#[test]
+fn the_switches_for_other_tracks_notes_are_kept_for_each_track_and_for_the_project() {
+    let (mut s, [synth, bass, _]) = session();
+
+    assert!(set(&mut s, bass, TrackSetting::ShownOnOthers(false)));
+    assert!(set(&mut s, synth, TrackSetting::ShowsOthers(false)));
+    assert!(s.set_others_shown(false));
+
+    let tracks = s.project().tracks();
+    assert_eq!((tracks[0].shown_on_others, tracks[0].shows_others), (true, false));
+    assert_eq!((tracks[1].shown_on_others, tracks[1].shows_others), (false, true));
+    assert!(!s.project().others_shown());
+}
+
+/// The saved text of `p`, as JSON.
+fn saved(p: &Project) -> Value {
+    serde_json::from_str(&p.to_file_text()).unwrap()
+}
+
+#[test]
+fn every_setting_is_saved_with_the_project_and_comes_back() {
+    let (mut s, [synth, bass, lead]) = session();
+    set(&mut s, synth, TrackSetting::Muted(true));
+    set(&mut s, bass, TrackSetting::Soloed(true));
+    set(&mut s, bass, TrackSetting::Volume(0.35));
+    set(&mut s, lead, TrackSetting::ShownOnOthers(false));
+    set(&mut s, lead, TrackSetting::ShowsOthers(false));
+    s.set_others_shown(false);
+
+    let back = Project::from_file_text(&s.project().to_file_text()).unwrap();
+
+    assert_eq!(&back, s.project());
+    assert_eq!(saved(s.project())["tracks"][1]["volume"], json!(0.35));
+}
+
+#[test]
+fn a_project_saved_before_there_were_such_settings_opens_with_all_of_them_at_rest() {
+    let demo = Project::demo();
+    let mut file = saved(&demo);
+    file.as_object_mut().unwrap().remove("others_shown");
+    let track = file["tracks"][0].as_object_mut().unwrap();
+    for setting in ["muted", "soloed", "volume", "shown_on_others", "shows_others"] {
+        assert!(track.remove(setting).is_some(), "{setting} is written to the file");
+    }
+
+    let opened = Project::from_file_text(&file.to_string()).unwrap();
+
+    assert_eq!(opened, demo);
+}
+
+#[test]
+fn a_file_with_a_volume_that_is_no_volume_is_damaged() {
+    for bad in [json!(1.5), json!(-0.2), json!("loud")] {
+        let mut file = saved(&Project::demo());
+        file["tracks"][0]["volume"] = bad.clone();
+
+        let refusal = Project::from_file_text(&file.to_string()).unwrap_err().to_string();
+
+        assert!(refusal.starts_with("it is damaged"), "{bad}: {refusal}");
+    }
+}

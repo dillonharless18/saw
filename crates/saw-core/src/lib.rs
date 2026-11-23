@@ -194,6 +194,33 @@ pub struct Track {
     pub id: TrackId,
     pub name: String,
     pub placements: Vec<ClipPlacement>,
+    // How it is heard and shown: saved with the project, not undo steps (see `mix`).
+    /// Silent, whatever else.
+    pub muted: bool,
+    /// Heard alone: while any track is soloed, those that are not are silent.
+    pub soloed: bool,
+    /// The fader's position, 0 (silent) to `REST_VOLUME` at its top.
+    pub volume: f32,
+    /// Whether its notes are drawn behind the other tracks.
+    pub shown_on_others: bool,
+    /// Whether the other tracks' notes are drawn behind it.
+    pub shows_others: bool,
+}
+
+impl Track {
+    /// A track with no clips on it, heard and shown as a new track is.
+    pub(crate) fn new(id: TrackId, name: &str) -> Track {
+        Track {
+            id,
+            name: name.to_string(),
+            placements: Vec::new(),
+            muted: false,
+            soloed: false,
+            volume: REST_VOLUME,
+            shown_on_others: true,
+            shows_others: true,
+        }
+    }
 }
 
 /// A note resolved to its absolute position on the timeline.
@@ -223,6 +250,9 @@ pub struct Project {
     /// The key the piece is in, if it has been given one. A guide: no note
     /// is refused for being outside it.
     key: Option<Key>,
+    /// Whether any track's notes are drawn behind another's at all. Saved
+    /// with the project, not an undo step (see `mix`).
+    others_shown: bool,
     next_id: u32,
 }
 
@@ -236,6 +266,7 @@ impl Project {
             length_bars: DEFAULT_BARS as u32,
             loop_range: (0, time_signature.ticks_per_bar() * DEFAULT_BARS),
             key: None,
+            others_shown: true,
             next_id: 1,
         }
     }
@@ -296,11 +327,7 @@ impl Project {
 
     pub fn add_track(&mut self, name: &str) -> TrackId {
         let id = TrackId(self.fresh_id());
-        self.tracks.push(Track {
-            id,
-            name: name.to_string(),
-            placements: Vec::new(),
-        });
+        self.tracks.push(Track::new(id, name));
         id
     }
 
@@ -396,6 +423,7 @@ pub(crate) const MIDI_MAX: u8 = 127;
 mod commands;
 mod demo;
 mod history;
+mod mix;
 mod notation;
 mod scale;
 mod session;
@@ -404,6 +432,7 @@ mod transform;
 
 pub use commands::{Command, CommandError};
 pub use history::History;
+pub use mix::{REST_VOLUME, TrackSetting};
 pub use notation::{BadLine, NotesError, RegionError};
 pub use scale::{Key, NoSuchKey, SCALES, Scale};
 pub use transform::{Transform, TransformError, TransformTarget};

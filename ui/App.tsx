@@ -6,7 +6,7 @@ import { NewProjectDialog } from "./NewProjectDialog";
 import { KeyPicker } from "./KeyPicker";
 import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
-import { ALL_SHOWN, appearedTrack, changedTracks, neighbourOf, showTrack, type NotesBehind } from "./tracks";
+import { appearedTrack, changedTracks, neighbourOf, showTrack } from "./tracks";
 import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
@@ -28,6 +28,7 @@ import {
   type EditCommand,
   type FileMenuItem,
   type ScaleInfo,
+  type TrackSetting,
   type EditResult,
   type Hearing,
   type NamedProject,
@@ -56,6 +57,8 @@ const TRACK_NOT_ADDED = "Could not add a track";
 /** How the notice begins when a track could not be renamed, or deleted. */
 const TRACK_NOT_RENAMED = "Could not rename the track";
 const TRACK_NOT_DELETED = "Could not delete the track";
+/** How the notice begins when a track's mute, solo, volume or one of its switches could not be changed. */
+const TRACK_NOT_CHANGED = "Could not change the track";
 /** How the notice begins once a track has been deleted. */
 const TRACK_DELETED = "Deleted ";
 /** Said when New or Open is asked for while Claude is answering: its tool calls would land on the other project. */
@@ -122,13 +125,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const [whole, setWhole] = useState<ProjectView | null>(null);
   // The track the user (or a change that had to be seen) asked to show; the first, until then.
   const [wantedTrack, setWantedTrack] = useState<number | null>(null);
-  // Which of the other tracks' notes are drawn behind the one showing. A setting of the view:
-  // kept while the project is open, not saved with it, not an undo step.
-  const [notesBehind, setNotesBehind] = useState<NotesBehind>(ALL_SHOWN);
-  const shown = useMemo(
-    () => (whole ? showTrack(whole, wantedTrack, notesBehind) : null),
-    [whole, wantedTrack, notesBehind],
-  );
+  const shown = useMemo(() => (whole ? showTrack(whole, wantedTrack) : null), [whole, wantedTrack]);
   // The project as everything that edits sees it: the showing track's notes only, so none of it
   // need know there are other tracks.
   const project = shown?.project ?? null;
@@ -189,8 +186,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const startOn = useCallback((opened: ProjectView) => {
     setWhole(opened);
     setWantedTrack(null);
-    // Its tracks are other tracks, numbered afresh.
-    setNotesBehind(ALL_SHOWN);
     setSelection([]);
     setPlayheadTick(0);
     setPlaying(false);
@@ -517,6 +512,30 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge, showOrSay],
   );
 
+  /**
+   * Show the project a setting left: one of those that are saved with the
+   * project but are not undo steps (a track's mute, solo and volume, and the
+   * switches for other tracks' notes), so nothing is selected or followed.
+   */
+  const showSetting = useCallback((result: Promise<ProjectView>) => {
+    result
+      .then((project) => {
+        setWhole(project);
+        setNotice((now) => (now?.startsWith(TRACK_NOT_CHANGED) ? null : now));
+      })
+      .catch((error) => setNotice(`${TRACK_NOT_CHANGED}: ${messageOf(error)}`));
+  }, []);
+
+  const setTrackSetting = useCallback(
+    (trackId: number, setting: TrackSetting) => showSetting(bridge.setTrackSetting(trackId, setting)),
+    [bridge, showSetting],
+  );
+
+  const setOthersShown = useCallback(
+    (othersShown: boolean) => showSetting(bridge.setOthersShown(othersShown)),
+    [bridge, showSetting],
+  );
+
   // A proposal for a track that is not showing brings it into view: it is there to be looked at.
   const proposedTrack = whole?.proposal?.trackId;
   const proposalId = whole?.proposal?.id;
@@ -746,8 +765,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         return;
       }
       // Letters and digits typed at a menu (the Grid choice) are for the menu.
-      const onMenu = event.target instanceof HTMLSelectElement;
-      const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !onMenu;
+      // A menu, or a slider: a control that takes letters or the arrow keys for itself.
+      const onKeyedControl =
+        event.target instanceof HTMLSelectElement ||
+        (event.target instanceof HTMLInputElement && event.target.type === "range");
+      const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !onKeyedControl;
       // Arrows move the selected notes, once for every repeat of a held key. The core
       // refuses a move that would take any of them out of range, and then none move.
       // Not while a proposal is open: any edit discards it, and a stray arrow should not.
@@ -763,7 +785,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       // arrows are, while a proposal is open.
       const optionOnly = event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey;
       const step = event.key === "ArrowUp" ? VELOCITY_STEP : event.key === "ArrowDown" ? -VELOCITY_STEP : 0;
-      if (optionOnly && step !== 0 && !onMenu && chosenNotes.length > 0 && !proposal) {
+      if (optionOnly && step !== 0 && !onKeyedControl && chosenNotes.length > 0 && !proposal) {
         event.preventDefault();
         const velocities = louder(chosenNotes, step);
         // With every note already at its limit there is nothing to ask for.
@@ -959,12 +981,14 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
             <TrackList
               tracks={whole.tracks}
               shown={shown.trackId}
-              notesBehind={notesBehind}
+              othersShown={whole.othersShown}
+              restVolume={whole.restVolume}
               onShow={chooseTrack}
               onAdd={addTrack}
               onRename={renameTrack}
               onDelete={deleteTrack}
-              onNotesBehind={setNotesBehind}
+              onTrackSetting={setTrackSetting}
+              onOthersShown={setOthersShown}
             />
           )}
           {shown && (

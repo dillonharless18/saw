@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import type { NoteView, ProjectView } from "./bridge";
-import { createFakeBridge } from "./testing/fakeBridge";
+import { createFakeBridge, track } from "./testing/fakeBridge";
 import { high, low, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider } from "./testing/scriptedProvider";
 
@@ -25,8 +25,8 @@ const bassNote: NoteView = { clipId: 2, noteId: 1, trackId: BASS, pitch: 60, sta
 const twoTracks: ProjectView = {
   ...project,
   tracks: [
-    { id: SYNTH, name: "Synth" },
-    { id: BASS, name: "Bass" },
+    track(SYNTH, "Synth"),
+    track(BASS, "Bass"),
   ],
   notes: [low, high, bassNote],
 };
@@ -119,9 +119,11 @@ describe("a track in the list", () => {
     expect(nameLine?.className).toContain("track");
     const switches = within(bass).getByRole("group", { name: "Bass: other tracks\u2019 notes" });
     expect(within(switches).getAllByRole("button").map((each) => each.textContent)).toEqual(["On others", "Others here"]);
-    // The switches, and the track's small tools, are on the line under the name.
+    // Under the name: the track's mix (mute, solo, volume), then the switches with its small tools.
     expect(nameLine?.contains(switches)).toBe(false);
-    expect(switches.parentElement?.previousElementSibling).toBe(nameLine);
+    const mix = within(bass).getByRole("group", { name: "Bass: mix" });
+    expect(mix.previousElementSibling).toBe(nameLine);
+    expect(switches.parentElement?.previousElementSibling).toBe(mix);
     expect(within(switches.parentElement as HTMLElement).getByRole("button", { name: "Rename Bass" })).toBeTruthy();
   });
 
@@ -130,7 +132,7 @@ describe("a track in the list", () => {
 
     const [only] = within(trackList()).getAllByRole("listitem");
     expect(only.firstElementChild?.textContent).toBe("Synth");
-    expect(within(only).queryByRole("group")).toBeNull();
+    expect(within(only).queryByRole("group", { name: /other tracks/ })).toBeNull();
     expect(within(only).getByRole("button", { name: "Rename Synth" })).toBeTruthy();
   });
 });
@@ -207,19 +209,5 @@ describe("the switches", () => {
     await pressKey("Delete", {}, document.activeElement ?? undefined);
 
     expect(bridge.commands).toEqual([{ type: "deleteNotes", notes: [ref(low), ref(high)] }]);
-  });
-
-  it("start again, all on, when another project is opened", async () => {
-    const { bridge, user } = await renderApp();
-    await user.click(allSwitch());
-    await user.click(seenSwitch("Bass"));
-    bridge.pickedInOpenPanel = { project: twoTracks, name: "Other" };
-
-    await pressKey("o", { metaKey: true });
-    await act(async () => {});
-
-    expect(isOn(allSwitch())).toBe(true);
-    expect(isOn(seenSwitch("Bass"))).toBe(true);
-    expect(drawnBehind()).toBe(1);
   });
 });

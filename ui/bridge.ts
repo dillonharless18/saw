@@ -16,6 +16,10 @@ export interface ProjectView {
   key: KeyView | null;
   /** Every track, in order. */
   tracks: TrackView[];
+  /** Whether any track's notes are drawn behind another's at all. */
+  othersShown: boolean;
+  /** Where a track's volume rests: the position at which it plays as written. */
+  restVolume: number;
   /** The first track (the one shown until another is chosen), or null if the project has none. */
   trackId: number | null;
   /** Every track's notes. */
@@ -34,11 +38,29 @@ export interface ProjectView {
   unsaved: boolean;
 }
 
-/** A track as it is listed. */
+/** A track as it is listed: its name, and how it is heard and shown. */
 export interface TrackView {
   id: number;
   name: string;
+  /** Silent, whatever else. */
+  muted: boolean;
+  /** Heard alone: while any track is soloed, those that are not are silent. */
+  soloed: boolean;
+  /** The fader's position, 0 (silent) to 1; it rests at the project's `restVolume`. */
+  volume: number;
+  /** Whether its notes are drawn behind the other tracks. */
+  shownOnOthers: boolean;
+  /** Whether the other tracks' notes are drawn behind it. */
+  showsOthers: boolean;
 }
+
+/** A setting of a track that is saved with the project but is not an undo step. */
+export type TrackSetting =
+  | { type: "muted"; on: boolean }
+  | { type: "soloed"; on: boolean }
+  | { type: "volume"; volume: number }
+  | { type: "shownOnOthers"; on: boolean }
+  | { type: "showsOthers"; on: boolean };
 
 /** A key as the core describes it. */
 export interface KeyView {
@@ -314,6 +336,13 @@ export interface Bridge {
   onFileMenu(callback: (item: FileMenuItem) => void): () => void;
   /** Every scale a project can be in, in the order to offer them. The core's table: the UI keeps none of its own. */
   scales(): Promise<ScaleInfo[]>;
+  /**
+   * Give a track a setting of how it is heard or shown. It takes effect at
+   * once and is saved with the project, but it is not an undo step.
+   */
+  setTrackSetting(trackId: number, setting: TrackSetting): Promise<ProjectView>;
+  /** Set whether any track's notes are drawn behind another's. Saved; not an undo step. */
+  setOthersShown(shown: boolean): Promise<ProjectView>;
   /** Add a synth track, named after the ones there are ("Synth 2"), as one undo step. It is last in `project.tracks`. */
   addTrack(): Promise<EditResult>;
   /** Apply an edit in the core; the engine hears it from its next audio block. */
@@ -399,6 +428,8 @@ export const tauriBridge: Bridge = {
     };
   },
   scales: () => invoke<ScaleInfo[]>("scales"),
+  setTrackSetting: (trackId, setting) => invoke<ProjectView>("set_track_setting", { trackId, setting }),
+  setOthersShown: (shown) => invoke<ProjectView>("set_others_shown", { shown }),
   addTrack: () => invoke<EditResult>("add_track"),
   applyCommand: (command) => invoke<EditResult>("apply_command", { command }),
   applyCommands: (commands) => invoke<EditResult>("apply_commands", { commands }),

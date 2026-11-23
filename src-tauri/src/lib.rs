@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use saw_core::storage::{self, ChatEntry, StorageError};
 use saw_core::{
-    ClipId, Command, CommandError, Hearing, Key, KeyChange, NoteId, NoteRef, NotesWrite, Project, ProjectSettings, Proposal,
-    SCALES, Session, TimeSignature, TrackId, Transform, TransformTarget,
+    ClipId, Command, CommandError, Hearing, Key, KeyChange, NoteId, NoteRef, NotesWrite, Project, ProjectSettings,
+    Proposal, REST_VOLUME, SCALES, Session, TimeSignature, TrackId, TrackSetting, Transform, TransformTarget,
 };
 use saw_engine::output::start_default_output;
 use saw_engine::{EngineHandle, Sequence};
@@ -50,6 +50,10 @@ struct ProjectView {
     key: Option<KeyView>,
     /// Every track, in order.
     tracks: Vec<TrackView>,
+    /// Whether any track's notes are drawn behind another's at all.
+    others_shown: bool,
+    /// Where a track's volume rests: the position at which it plays as written.
+    rest_volume: f32,
     /// The first track: the one the app shows until another is chosen.
     track_id: Option<u32>,
     /// Every track's notes, each with its track.
@@ -208,11 +212,41 @@ struct TickRange {
     end_tick: u64,
 }
 
-/// A track as the UI lists it.
+/// A track as the UI lists it: its name, and how it is heard and shown.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct TrackView {
     id: u32,
     name: String,
+    muted: bool,
+    soloed: bool,
+    /// The fader's position, 0 to 1.
+    volume: f32,
+    shown_on_others: bool,
+    shows_others: bool,
+}
+
+/// A setting of a track that is saved but is not an undo step (see `TrackSetting` in the core).
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+enum TrackSettingDto {
+    Muted { on: bool },
+    Soloed { on: bool },
+    Volume { volume: f32 },
+    ShownOnOthers { on: bool },
+    ShowsOthers { on: bool },
+}
+
+impl From<TrackSettingDto> for TrackSetting {
+    fn from(dto: TrackSettingDto) -> Self {
+        match dto {
+            TrackSettingDto::Muted { on } => TrackSetting::Muted(on),
+            TrackSettingDto::Soloed { on } => TrackSetting::Soloed(on),
+            TrackSettingDto::Volume { volume } => TrackSetting::Volume(volume),
+            TrackSettingDto::ShownOnOthers { on } => TrackSetting::ShownOnOthers(on),
+            TrackSettingDto::ShowsOthers { on } => TrackSetting::ShowsOthers(on),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -260,8 +294,15 @@ impl ProjectView {
                 .map(|t| TrackView {
                     id: t.id.0,
                     name: t.name.clone(),
+                    muted: t.muted,
+                    soloed: t.soloed,
+                    volume: t.volume,
+                    shown_on_others: t.shown_on_others,
+                    shows_others: t.shows_others,
                 })
                 .collect(),
+            others_shown: project.others_shown(),
+            rest_volume: REST_VOLUME,
             track_id: project.tracks().first().map(|t| t.id.0),
             notes: project
                 .timeline_notes()
@@ -845,6 +886,33 @@ fn add_track(state: tauri::State<'_, AppState>) -> Result<EditResult, String> {
     })
 }
 
+/// Give a track a setting of how it is heard or shown: mute, solo, volume,
+/// or one of its switches for other tracks' notes. It takes effect at once,
+/// is saved with the project, and is not an undo step.
+#[tauri::command]
+fn set_track_setting(
+    state: tauri::State<'_, AppState>,
+    track_id: u32,
+    setting: TrackSettingDto,
+) -> Result<ProjectView, String> {
+    let mut session = lock(&state.session, "session")?;
+    session
+        .set_track_setting(TrackId(track_id), setting.into())
+        .map_err(|e| e.to_string())?;
+    // The engine plays each track at its level.
+    play_session(&state, &session)?;
+    Ok(ProjectView::of(&session))
+}
+
+/// Set whether any track's notes are drawn behind another's. Saved with the
+/// project; not an undo step.
+#[tauri::command]
+fn set_others_shown(state: tauri::State<'_, AppState>, shown: bool) -> Result<ProjectView, String> {
+    let mut session = lock(&state.session, "session")?;
+    session.set_others_shown(shown);
+    Ok(ProjectView::of(&session))
+}
+
 /// Every scale a project can be in, in the order to offer them.
 #[tauri::command]
 fn scales() -> Vec<ScaleView> {
@@ -1312,6 +1380,8 @@ pub fn run() {
             set_window_title,
             quit,
             scales,
+            set_track_setting,
+            set_others_shown,
             add_track,
             apply_command,
             apply_commands,

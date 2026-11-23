@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import type { NoteView, ProjectView } from "./bridge";
-import { createFakeBridge } from "./testing/fakeBridge";
+import { createFakeBridge, track } from "./testing/fakeBridge";
 import { click, high, low, onLow, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
 import { neighbourOf } from "./tracks";
 import { createScriptedProvider } from "./testing/scriptedProvider";
@@ -25,9 +25,9 @@ const bassNote: NoteView = { clipId: 2, noteId: 1, trackId: BASS, pitch: 60, sta
 const threeTracks: ProjectView = {
   ...project,
   tracks: [
-    { id: SYNTH, name: "Synth" },
-    { id: BASS, name: "Bass" },
-    { id: LEAD, name: "Lead" },
+    track(SYNTH, "Synth"),
+    track(BASS, "Bass"),
+    track(LEAD, "Lead"),
   ],
   notes: [low, high, bassNote],
 };

@@ -16,6 +16,9 @@ const CUTOFF_HZ: f32 = 2_500.0;
 /// change of tempo.)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NoteKey {
+    /// The track the note is on (its id in the project), so that two tracks
+    /// playing the same note at the same moment are two notes.
+    pub track: u32,
     pub pitch: u8,
     /// Where the note starts in musical time.
     pub start_tick: u64,
@@ -35,6 +38,11 @@ struct Voice {
     stage: Stage,
     /// The note this voice plays.
     key: NoteKey,
+    /// Which of the levels handed to `next_sample` is its track's.
+    level_slot: usize,
+    /// The level it dies away at, once its track is gone and has no slot:
+    /// the one its track was playing at when it went.
+    last_level: Option<f32>,
     /// Frame at which the note's gate closes (it then releases).
     end_frame: u64,
     /// Oscillator phase in 0..1 and per-sample increment.
@@ -52,7 +60,13 @@ impl Voice {
 
     const IDLE: Voice = Voice {
         stage: Stage::Idle,
-        key: NoteKey { pitch: 0, start_tick: 0 },
+        key: NoteKey {
+            track: 0,
+            pitch: 0,
+            start_tick: 0,
+        },
+        level_slot: 0,
+        last_level: None,
         end_frame: 0,
         phase: 0.0,
         phase_step: 0.0,
@@ -84,9 +98,9 @@ impl PolySynth {
         }
     }
 
-    /// Start the note `key`; it releases once the frame counter reaches
-    /// `end_frame`.
-    pub fn note_on(&mut self, key: NoteKey, velocity: u8, end_frame: u64) {
+    /// Start the note `key`, heard at its track's level (the one at
+    /// `level_slot`); it releases once the frame counter reaches `end_frame`.
+    pub fn note_on(&mut self, key: NoteKey, level_slot: usize, velocity: u8, end_frame: u64) {
         let slot = self
             .voices
             .iter()
@@ -101,6 +115,8 @@ impl PolySynth {
         self.voices[slot] = Voice {
             stage: Stage::Attack,
             key,
+            level_slot,
+            last_level: None,
             end_frame,
             phase: 0.0,
             phase_step: freq / self.sample_rate,
@@ -115,14 +131,36 @@ impl PolySynth {
         self.voices.iter().any(|v| v.is_held() && v.key == key)
     }
 
-    /// Bring the held voices into line with new music: `end_of(key)` is
-    /// where that note now ends, or `None` if it is no longer there. A note
-    /// that is gone is released; one that stays takes its new end.
-    pub fn retain(&mut self, end_of: impl Fn(NoteKey) -> Option<u64>) {
-        for v in self.voices.iter_mut().filter(|v| v.is_held()) {
-            match end_of(v.key) {
-                Some(end_frame) => v.end_frame = end_frame,
-                None => v.stage = Stage::Release,
+    /// Bring the voices into line with new music. `place_of(key)` is where
+    /// that note now ends and which level slot its track now has, or `None`
+    /// if it is no longer there. A held note that is gone is released; one
+    /// that stays takes its new end.
+    ///
+    /// A note that is dying away keeps to its own track's level:
+    /// `slot_of(track)` is that track's slot now, or `None` if the track is
+    /// gone too, in which case the note dies away at the level its track had
+    /// (`levels_before`, by the slots as they were), not at whatever track
+    /// has taken its slot.
+    pub fn retain(
+        &mut self,
+        place_of: impl Fn(NoteKey) -> Option<(u64, usize)>,
+        slot_of: impl Fn(u32) -> Option<usize>,
+        levels_before: &[f32],
+    ) {
+        for v in self.voices.iter_mut().filter(|v| v.stage != Stage::Idle) {
+            match place_of(v.key).filter(|_| v.is_held()) {
+                Some((end_frame, level_slot)) => {
+                    v.end_frame = end_frame;
+                    v.level_slot = level_slot;
+                }
+                None => {
+                    v.stage = Stage::Release;
+                    match slot_of(v.key.track) {
+                        Some(level_slot) => v.level_slot = level_slot,
+                        // Once it has a level of its own, it keeps that one.
+                        None => v.last_level = v.last_level.or(Some(levels_before[v.level_slot])),
+                    }
+                }
             }
         }
     }
@@ -139,8 +177,9 @@ impl PolySynth {
         self.voices = [Voice::IDLE; VOICES];
     }
 
-    /// One mono sample; `frame` drives note-off timing.
-    pub fn next_sample(&mut self, frame: u64) -> f32 {
+    /// One mono sample; `frame` drives note-off timing, and each voice is
+    /// heard at its track's level in `levels`.
+    pub fn next_sample(&mut self, frame: u64, levels: &[f32]) -> f32 {
         let mut mix = 0.0;
         for v in self.voices.iter_mut() {
             if v.stage == Stage::Idle {
@@ -181,7 +220,7 @@ impl PolySynth {
                 v.phase -= 1.0;
             }
             v.lowpass += self.lowpass_coeff * (raw - v.lowpass);
-            mix += v.lowpass * v.env * v.velocity_gain;
+            mix += v.lowpass * v.env * v.velocity_gain * v.last_level.unwrap_or(levels[v.level_slot]);
         }
         mix * OUTPUT_GAIN
     }

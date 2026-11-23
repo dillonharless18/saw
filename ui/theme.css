@@ -530,3 +530,16 @@ button:disabled {
   line-height: 1;
   padding: 6px;
 }
+
+/* A track's mix: mute, solo, and a fader that takes the rest of the line. */
+.track-mix {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.track-fader {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}

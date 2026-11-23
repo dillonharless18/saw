@@ -16,12 +16,20 @@ const COMMAND_QUEUE_CAPACITY: usize = 256;
 const GARBAGE_QUEUE_CAPACITY: usize = 16;
 /// Start/stop fade length; long enough to avoid clicks, short enough to feel instant.
 const FADE_SECONDS: f32 = 0.02;
+/// How long a track's level takes to get most of the way to a new one: a
+/// mute or a move of a fader is eased in, not switched.
+const LEVEL_GLIDE_SECONDS: f32 = 0.01;
+/// The most tracks that each have a level of their own. Any beyond share
+/// the last one: fixed, so that the audio thread never allocates.
+const LEVEL_SLOTS: usize = 64;
 
 /// A note in sample frames, ready for the audio thread.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct SequenceNote {
     /// What names the note, whatever the tempo: a sounding voice is matched to it by this.
     key: NoteKey,
+    /// Which of the sequence's track levels is its track's.
+    level_slot: usize,
     start_frame: u64,
     end_frame: u64,
     velocity: u8,
@@ -32,6 +40,9 @@ struct SequenceNote {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sequence {
     notes: Vec<SequenceNote>,
+    /// Each track (by its id) with how loud it is to play: 1 as written, 0
+    /// silent. A track's place here is its level slot.
+    track_levels: Vec<(u32, f32)>,
     loop_start: u64,
     loop_end: u64,
     /// How many frames one tick lasts at this sequence's tempo, so that a
@@ -42,14 +53,19 @@ pub struct Sequence {
 impl Sequence {
     pub fn from_project(project: &Project, sample_rate: u32) -> Self {
         let frame = |tick| project.frame_at_tick(tick, sample_rate);
+        let track_levels: Vec<(u32, f32)> = project.track_levels().iter().map(|(id, level)| (id.0, *level)).collect();
+        // Every note's track is in the list: the levels are of the same project.
+        let slot_of = |track: u32| slot_among(&track_levels, track).unwrap_or(0);
         let notes = project
             .timeline_notes()
             .iter()
             .map(|n| SequenceNote {
                 key: NoteKey {
+                    track: n.track.0,
                     pitch: n.pitch,
                     start_tick: n.start_tick,
                 },
+                level_slot: slot_of(n.track.0),
                 start_frame: frame(n.start_tick),
                 end_frame: frame(n.start_tick + n.duration_ticks),
                 velocity: n.velocity,
@@ -58,6 +74,7 @@ impl Sequence {
         let (loop_start, loop_end) = project.loop_range();
         Self {
             notes,
+            track_levels,
             loop_start: frame(loop_start),
             loop_end: frame(loop_end),
             frames_per_tick: project.frames_per_tick(sample_rate),
@@ -67,6 +84,7 @@ impl Sequence {
     fn empty() -> Self {
         Self {
             notes: Vec::new(),
+            track_levels: Vec::new(),
             loop_start: 0,
             loop_end: u64::MAX,
             // Nothing has a place in an empty sequence; see `carried_from`.
@@ -74,15 +92,20 @@ impl Sequence {
         }
     }
 
-    /// The frame at which the note `key` ends, if the sequence has it.
-    fn end_of(&self, key: NoteKey) -> Option<u64> {
+    /// The frame at which the note `key` ends and its track's level slot, if the sequence has it.
+    fn place_of(&self, key: NoteKey) -> Option<(u64, usize)> {
         // Notes are sorted by start frame, and so by start tick.
         let from = self.notes.partition_point(|n| n.key.start_tick < key.start_tick);
         self.notes[from..]
             .iter()
             .take_while(|n| n.key.start_tick == key.start_tick)
             .find(|n| n.key == key)
-            .map(|n| n.end_frame)
+            .map(|n| (n.end_frame, n.level_slot))
+    }
+
+    /// The level each slot is to reach: its track's, or silence for a slot no track has.
+    fn level_for(&self, slot: usize) -> f32 {
+        self.track_levels.get(slot).map_or(0.0, |(_, level)| *level)
     }
 
     /// The frame in this sequence at the same musical position as `frame`
@@ -116,6 +139,19 @@ impl Sequence {
         self.notes.partition_point(|n| n.start_frame < frame)
     }
 }
+
+/// The level slot of `track` among `track_levels`: its place in the list,
+/// or the last slot for any track beyond the slots there are. `None` for a
+/// track that is not in the list.
+fn slot_among(track_levels: &[(u32, f32)], track: u32) -> Option<usize> {
+    let place = track_levels.iter().position(|(id, _)| *id == track)?;
+    Some(place.min(LEVEL_SLOTS - 1))
+}
+
+/// Nearer than this to the level it is going to, a level is put there: so
+/// that a muted track arrives at silence, and is not left a hair above it
+/// being multiplied in for ever.
+const LEVEL_ARRIVED: f32 = 1e-5;
 
 /// Commands sent from the UI side to the audio thread.
 enum Command {
@@ -151,6 +187,15 @@ pub struct AudioProcessor {
     /// here when stopped. `None` means the loop start.
     cue: Option<u64>,
     synth: PolySynth,
+    /// How loud each track is being played right now, by level slot: on
+    /// its way to the level the sequence asks for.
+    levels: [f32; LEVEL_SLOTS],
+    /// The levels as they stood before the sequence last changed, by the
+    /// slots of the sequence before: what a note dies away at if its track
+    /// went with that change.
+    levels_before: [f32; LEVEL_SLOTS],
+    /// How much of the way to its target a level goes each sample.
+    level_glide: f32,
     playing: bool,
     /// Current fade gain in 0..=1, ramping toward 1 while playing and 0 when stopped.
     gain: f32,
@@ -181,6 +226,9 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             position: 0,
             cue: None,
             synth: PolySynth::new(sample_rate),
+            levels: [0.0; LEVEL_SLOTS],
+            levels_before: [0.0; LEVEL_SLOTS],
+            level_glide: 1.0 - (-1.0 / (LEVEL_GLIDE_SECONDS * sample_rate as f32)).exp(),
             playing: false,
             gain: 0.0,
             gain_step: 1.0 / (FADE_SECONDS * sample_rate as f32),
@@ -270,6 +318,10 @@ impl AudioProcessor {
                 Command::Play => {
                     if !self.playing {
                         self.playing = true;
+                        // From silence there is nothing to ease: every track starts at its level.
+                        if self.gain == 0.0 {
+                            self.settle_levels();
+                        }
                         // Starting part-way through a note (after a seek) should sound it.
                         self.sound_the_new_sequence_now();
                     }
@@ -277,6 +329,7 @@ impl AudioProcessor {
                 Command::Stop => self.playing = false,
                 Command::Load(sequence) => {
                     let old = std::mem::replace(&mut self.sequence, sequence);
+                    self.carry_levels_over_from(&old);
                     // A new tempo moves every frame: stay at the same bar and beat.
                     self.position = self.sequence.carried_from(&old, self.position);
                     self.cue = self.cue.map(|cue| self.sequence.carried_from(&old, cue));
@@ -306,12 +359,42 @@ impl AudioProcessor {
     /// the old and the new sequence plays on untouched. No allocation.
     fn sound_the_new_sequence_now(&mut self) {
         let (seq, position) = (&self.sequence, self.position);
-        self.synth.retain(|key| seq.end_of(key));
+        self.synth.retain(
+            |key| seq.place_of(key),
+            |track| slot_among(&seq.track_levels, track),
+            &self.levels_before,
+        );
         for note in &seq.notes[..self.next_note] {
             let running = note.start_frame < position && position < note.end_frame;
             if running && !self.synth.holds(note.key) {
-                self.synth.note_on(note.key, note.velocity, note.end_frame);
+                self.synth.note_on(note.key, note.level_slot, note.velocity, note.end_frame);
             }
+        }
+    }
+
+    /// A new sequence has just replaced `old`: give each of its tracks the
+    /// level that track was playing at, in the slot it now has, so that the
+    /// level glides on from there. A track that is new starts at its own
+    /// level; and with nothing sounding, every track does (there is nothing
+    /// to ease). No allocation.
+    fn carry_levels_over_from(&mut self, old: &Sequence) {
+        let was = self.levels;
+        self.levels_before = was;
+        let silent = self.gain == 0.0;
+        for slot in 0..LEVEL_SLOTS {
+            let target = self.sequence.level_for(slot);
+            let before = self.sequence.track_levels.get(slot).and_then(|(track, _)| {
+                let old_slot = old.track_levels.iter().position(|(id, _)| id == track)?;
+                (old_slot < LEVEL_SLOTS).then(|| was[old_slot])
+            });
+            self.levels[slot] = if silent { target } else { before.unwrap_or(target) };
+        }
+    }
+
+    /// Put every track at the level the sequence asks for, at once.
+    fn settle_levels(&mut self) {
+        for slot in 0..LEVEL_SLOTS {
+            self.levels[slot] = self.sequence.level_for(slot);
         }
     }
 
@@ -351,12 +434,19 @@ impl AudioProcessor {
             // A note already held was carried over a tempo change that
             // landed the playhead exactly on its start: it is not struck again.
             if note.start_frame == self.position && !self.synth.holds(note.key) {
-                self.synth.note_on(note.key, note.velocity, note.end_frame);
+                self.synth.note_on(note.key, note.level_slot, note.velocity, note.end_frame);
             }
             self.next_note += 1;
         }
 
-        let sample = self.synth.next_sample(self.position);
+        // Each track's level a little nearer where it is going.
+        let slots = seq.track_levels.len().min(LEVEL_SLOTS);
+        for (slot, level) in self.levels[..slots].iter_mut().enumerate() {
+            let target = seq.level_for(slot);
+            let apart = target - *level;
+            *level = if apart.abs() < LEVEL_ARRIVED { target } else { *level + apart * self.level_glide };
+        }
+        let sample = self.synth.next_sample(self.position, &self.levels);
 
         self.position += 1;
         if self.position >= seq.loop_end {

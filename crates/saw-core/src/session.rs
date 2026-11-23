@@ -6,8 +6,8 @@ use std::fmt;
 
 use crate::notation::bars;
 use crate::{
-    Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Project, RegionError, TrackId, Transform,
-    TransformError, TransformTarget,
+    Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Project, RegionError, TrackId,
+    TrackSetting, Transform, TransformError, TransformTarget,
 };
 
 /// The most variations one proposal holds: one for each of the keys 1 to 9.
@@ -240,13 +240,21 @@ pub struct Session {
     next_proposal_id: u32,
     /// Where the undo history stood when the project was last saved, opened or made.
     saved_at: SavePoint,
+    /// How many times a setting that is not an undo step has been changed.
+    settings_changes: u64,
 }
 
-/// A place in a session's undo history: the step that was the latest one
-/// (none, before the first). Step ids are never reused, so a session is
-/// back at a point exactly when its latest step is that one again.
+/// How a session's project stood at some moment, as far as saving goes: the
+/// undo step that was the latest one (none, before the first), and how many
+/// times a setting that is not an undo step had been changed. Step ids are
+/// never reused and that count only grows, so a session is back at a point
+/// exactly when its latest step is that one again and no such setting has
+/// changed since.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SavePoint(Option<u64>);
+pub struct SavePoint {
+    step: Option<u64>,
+    settings_changes: u64,
+}
 
 impl Session {
     pub fn new(project: Project) -> Self {
@@ -256,14 +264,39 @@ impl Session {
             proposal: None,
             hearing: Hearing::Original,
             next_proposal_id: 1,
-            saved_at: SavePoint(None),
+            saved_at: SavePoint {
+                step: None,
+                settings_changes: 0,
+            },
+            settings_changes: 0,
         }
     }
 
     /// Where the undo history stands now. Taken together with the copy of
     /// the project that is about to be written to disk.
     pub fn save_point(&self) -> SavePoint {
-        SavePoint(self.history.undo_step_id())
+        SavePoint {
+            step: self.history.undo_step_id(),
+            settings_changes: self.settings_changes,
+        }
+    }
+
+    /// Give `track` a setting of how it is heard or shown (see `mix`): at
+    /// once, round the undo history, and without touching an open proposal.
+    /// Returns whether it changed anything; if it did, the project has a
+    /// change to save that undo cannot take back.
+    pub fn set_track_setting(&mut self, track: TrackId, setting: TrackSetting) -> Result<bool, CommandError> {
+        let changed = self.project.set_track_setting(track, setting)?;
+        self.settings_changes += u64::from(changed);
+        Ok(changed)
+    }
+
+    /// Set whether any track's notes are drawn behind another's, as
+    /// `set_track_setting` sets a track's. Returns whether it changed anything.
+    pub fn set_others_shown(&mut self, shown: bool) -> bool {
+        let changed = self.project.set_others_shown(shown);
+        self.settings_changes += u64::from(changed);
+        changed
     }
 
     /// Record that the project as it stood at `point` is what is on disk.
@@ -275,8 +308,9 @@ impl Session {
 
     /// Whether the project differs from what was last saved (or, if it never
     /// was, from how it was opened or made). It follows the undo history:
-    /// undoing or redoing back to the saved step is being saved again. An
-    /// open proposal is not part of the project and does not count.
+    /// undoing or redoing back to the saved step is being saved again,
+    /// unless a setting that is not an undo step has changed since. An open
+    /// proposal is not part of the project and does not count.
     pub fn has_unsaved_changes(&self) -> bool {
         self.save_point() != self.saved_at
     }

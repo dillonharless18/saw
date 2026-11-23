@@ -4,7 +4,7 @@
 //! exact call the audio driver makes each block. Tests drive both without any
 //! audio device. Expected timings come from the tempo maths, not the engine.
 
-use saw_core::{Clip, Note, Position, Project, TimeSignature};
+use saw_core::{Clip, Note, Position, Project, TimeSignature, TrackSetting};
 use saw_engine::{AudioProcessor, Sequence, create_engine};
 
 const SAMPLE_RATE: u32 = 48_000;
@@ -785,4 +785,242 @@ fn notes_on_every_track_are_heard() {
     let (lead, bass) = beats_1_and_3(&lead_and(true));
     assert!(lead > 0.05, "the lead still sounds ({lead})");
     assert!(bass > 0.05, "and the second track's note sounds in beat 3 ({bass})");
+}
+
+// Each track's level: mute, solo and volume.
+
+/// The sustained A4 on a track of its own ("Synth"), with a second track
+/// ("Bass") holding the same note an octave down. Returns their ids too.
+fn two_sustained_tracks() -> (Project, saw_core::TrackId, saw_core::TrackId) {
+    let mut p = sustained_a4();
+    let synth = p.tracks()[0].id;
+    let clip = p.add_clip(Clip::midi(7_680, vec![Note::new(A4 - 12, 0, 7_680, 100)]));
+    let bass = p.add_track("Bass");
+    p.place_clip(bass, clip, 0);
+    (p, synth, bass)
+}
+
+/// How loud `project` plays once it has settled, over a tenth of a second.
+fn steady_peak(project: &Project) -> f32 {
+    let (mut handle, mut processor) = engine_with(project);
+    handle.play();
+    render(&mut processor, HALF_SECOND);
+    peak(&render(&mut processor, SETTLE_FRAMES))
+}
+
+#[test]
+fn a_muted_track_is_not_heard_and_the_other_still_is() {
+    let (mut p, synth, bass) = two_sustained_tracks();
+    let alone = steady_peak(&sustained_a4());
+
+    p.set_track_setting(bass, TrackSetting::Muted(true)).unwrap();
+    let synth_only = steady_peak(&p);
+    p.set_track_setting(synth, TrackSetting::Muted(true)).unwrap();
+    let neither = steady_peak(&p);
+
+    assert!((synth_only - alone).abs() < alone * 0.01, "{synth_only} against the synth alone at {alone}");
+    assert!(neither < 1e-6, "both muted leaves {neither}");
+}
+
+#[test]
+fn a_soloed_track_is_the_only_one_heard() {
+    let (mut p, _, bass) = two_sustained_tracks();
+    let mut bass_alone = p.clone();
+    bass_alone.set_track_setting(p.tracks()[0].id, TrackSetting::Muted(true)).unwrap();
+
+    p.set_track_setting(bass, TrackSetting::Soloed(true)).unwrap();
+
+    let (soloed, muted_other) = (steady_peak(&p), steady_peak(&bass_alone));
+    assert!((soloed - muted_other).abs() < muted_other * 0.01, "solo {soloed} against {muted_other}");
+}
+
+#[test]
+fn volume_makes_a_track_as_loud_as_its_level_says() {
+    let mut p = sustained_a4();
+    let synth = p.tracks()[0].id;
+    let at_rest = steady_peak(&p);
+
+    // Half the way to rest is a quarter of the level.
+    p.set_track_setting(synth, TrackSetting::Volume(saw_core::REST_VOLUME / 2.0)).unwrap();
+    let quieter = steady_peak(&p);
+    p.set_track_setting(synth, TrackSetting::Volume(0.0)).unwrap();
+    let silent = steady_peak(&p);
+
+    assert!((quieter / at_rest - 0.25).abs() < 0.01, "{quieter} is {} of {at_rest}", quieter / at_rest);
+    assert!(silent < 1e-6);
+}
+
+#[test]
+fn the_same_note_on_two_tracks_is_two_notes() {
+    // Both tracks hold the same A4 for the whole loop.
+    let mut p = sustained_a4();
+    let clip = p.add_clip(Clip::midi(7_680, vec![Note::new(A4, 0, 7_680, 100)]));
+    let second = p.add_track("Synth 2");
+    p.place_clip(second, clip, 0);
+
+    let one = steady_peak(&sustained_a4());
+    let both = steady_peak(&p);
+
+    // The two play in step, so together they are twice as loud.
+    assert!((both / one - 2.0).abs() < 0.02, "{both} is {} times {one}", both / one);
+}
+
+#[test]
+fn a_change_of_level_while_a_note_sounds_neither_clicks_nor_strikes_the_note_again() {
+    let (mut p, synth, _) = two_sustained_tracks();
+    let (mut handle, mut processor) = engine_with(&p);
+    handle.play();
+    render(&mut processor, HALF_SECOND);
+    let steady = channel(&render(&mut processor, 4_827), 0); // change off-cycle
+
+    p.set_track_setting(synth, TrackSetting::Muted(true)).unwrap();
+    load_edit(&mut handle, &p);
+    let after = channel(&render(&mut processor, HALF_SECOND), 0);
+
+    // No step steeper than the steady sound before it.
+    let mut across = vec![*steady.last().unwrap()];
+    across.extend(&after);
+    assert!(max_step(&across) <= max_step(&steady) * 1.05, "click: {} against {}", max_step(&across), max_step(&steady));
+    // It fades over about a hundredth of a second: still sounding straight after, and settled well within a tenth.
+    assert!(peak(&after[..48]) > peak(&after[after.len() - SETTLE_FRAMES..]) * 1.2, "the mute is eased in");
+    // What is left is the bass alone, carrying on: no fresh attack on it (an attack starts from silence).
+    let (mut bass_handle, mut bass_only) = engine_with(&p);
+    bass_handle.play();
+    render(&mut bass_only, HALF_SECOND + 4_827);
+    let reference = channel(&render(&mut bass_only, HALF_SECOND), 0);
+    let tail = after.len() - SETTLE_FRAMES;
+    let difference = after[tail..].iter().zip(&reference[tail..]).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+    assert!(difference < 1e-3, "the bass plays on exactly as if the synth had always been muted ({difference})");
+}
+
+#[test]
+fn unmuting_brings_a_sounding_track_back_without_striking_it_again() {
+    let mut p = sustained_a4();
+    let synth = p.tracks()[0].id;
+    p.set_track_setting(synth, TrackSetting::Muted(true)).unwrap();
+    let (mut handle, mut processor) = engine_with(&p);
+    handle.play();
+    assert!(peak(&render(&mut processor, HALF_SECOND + 123)) < 1e-6);
+
+    p.set_track_setting(synth, TrackSetting::Muted(false)).unwrap();
+    load_edit(&mut handle, &p);
+    let back = channel(&render(&mut processor, HALF_SECOND), 0);
+
+    // It is the note that was sounding all along, heard again: the same as an engine where it was never muted.
+    let (mut control_handle, mut control) = engine_with(&sustained_a4());
+    control_handle.play();
+    render(&mut control, HALF_SECOND + 123);
+    let reference = channel(&render(&mut control, HALF_SECOND), 0);
+    let tail = back.len() - SETTLE_FRAMES;
+    let difference = back[tail..].iter().zip(&reference[tail..]).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+    assert!(difference < 1e-3, "{difference}");
+}
+
+/// The steepest step in `after`, counted from the last sample of `before`, against the steepest in `before`.
+fn steepness_across(before: &[f32], after: &[f32]) -> (f32, f32) {
+    let mut across = vec![*before.last().unwrap()];
+    across.extend(after);
+    (max_step(&across), max_step(before))
+}
+
+#[test]
+fn moving_a_fader_or_soloing_while_notes_sound_does_not_click() {
+    let changes: [(&str, fn(&mut Project, saw_core::TrackId, saw_core::TrackId)); 3] = [
+        ("volume down", |p, synth, _| drop(p.set_track_setting(synth, TrackSetting::Volume(0.2)))),
+        ("solo", |p, _, bass| drop(p.set_track_setting(bass, TrackSetting::Soloed(true)))),
+        ("unmute", |p, synth, _| drop(p.set_track_setting(synth, TrackSetting::Muted(false)))),
+    ];
+    for (what, change) in changes {
+        let (mut p, synth, bass) = two_sustained_tracks();
+        if what == "unmute" {
+            p.set_track_setting(synth, TrackSetting::Muted(true)).unwrap();
+        }
+        let (mut handle, mut processor) = engine_with(&p);
+        handle.play();
+        render(&mut processor, HALF_SECOND);
+        let steady = channel(&render(&mut processor, 4_827), 0); // change off-cycle
+
+        change(&mut p, synth, bass);
+        load_edit(&mut handle, &p);
+        let after = channel(&render(&mut processor, SETTLE_FRAMES), 0);
+
+        // Both tracks sounding together is the steepest this music gets; a change must not be steeper.
+        let (_, both) = steepness_across(&steady, &steady);
+        let loudest = both.max(max_step(&channel(&render(&mut processor, SETTLE_FRAMES), 0)));
+        let (step, _) = steepness_across(&steady, &after);
+        assert!(step <= loudest * 1.05 + 1e-4, "{what} clicks: a step of {step} against {loudest}");
+    }
+}
+
+#[test]
+fn a_muted_track_goes_all_the_way_to_silence() {
+    let mut p = sustained_a4();
+    let synth = p.tracks()[0].id;
+    let (mut handle, mut processor) = engine_with(&p);
+    handle.play();
+    render(&mut processor, HALF_SECOND);
+
+    p.set_track_setting(synth, TrackSetting::Muted(true)).unwrap();
+    load_edit(&mut handle, &p);
+    render(&mut processor, 2 * SAMPLE_RATE as usize);
+
+    // Not a level too small to hear but still being multiplied in: nothing at all.
+    assert_eq!(peak(&render(&mut processor, SETTLE_FRAMES)), 0.0);
+}
+
+#[test]
+fn deleting_a_sounding_track_lets_its_note_die_away_even_with_the_first_track_muted() {
+    let (mut p, synth, bass) = two_sustained_tracks();
+    p.set_track_setting(synth, TrackSetting::Muted(true)).unwrap();
+    let (mut handle, mut processor) = engine_with(&p);
+    handle.play();
+    render(&mut processor, HALF_SECOND);
+    let steady = channel(&render(&mut processor, 4_827), 0);
+
+    p.apply(saw_core::Command::RemoveTrack { track: bass }).unwrap();
+    load_edit(&mut handle, &p);
+    let after = channel(&render(&mut processor, SETTLE_FRAMES), 0);
+
+    // The bass was at full level: it releases from there, and is not cut to the muted track's silence.
+    let (step, reference) = steepness_across(&steady, &after);
+    assert!(step <= reference * 1.05, "click: a step of {step} against the steady note's {reference}");
+    assert!(peak(&after[..48]) > peak(&steady) * 0.5, "it is still dying away a millisecond later");
+}
+
+#[test]
+fn a_track_muted_while_stopping_is_silent_from_the_first_sample_when_played_again() {
+    let mut p = sustained_a4();
+    let synth = p.tracks()[0].id;
+    let (mut handle, mut processor) = engine_with(&p);
+    handle.play();
+    render(&mut processor, HALF_SECOND);
+
+    // Stop, and mute partway through the fade-out.
+    handle.stop();
+    render(&mut processor, 700);
+    p.set_track_setting(synth, TrackSetting::Muted(true)).unwrap();
+    load_edit(&mut handle, &p);
+    render(&mut processor, HALF_SECOND);
+
+    handle.play();
+    assert_eq!(peak(&render(&mut processor, HALF_SECOND)), 0.0);
+}
+
+#[test]
+fn several_soloed_tracks_are_heard_together_and_the_rest_are_not() {
+    let (mut p, synth, bass) = two_sustained_tracks();
+    let clip = p.add_clip(Clip::midi(7_680, vec![Note::new(A4 + 7, 0, 7_680, 100)]));
+    let lead = p.add_track("Lead");
+    p.place_clip(lead, clip, 0);
+    let mut without_lead = p.clone();
+    without_lead.set_track_setting(lead, TrackSetting::Muted(true)).unwrap();
+
+    p.set_track_setting(synth, TrackSetting::Soloed(true)).unwrap();
+    p.set_track_setting(bass, TrackSetting::Soloed(true)).unwrap();
+
+    let (mut soloed_handle, mut soloed) = engine_with(&p);
+    let (mut muted_handle, mut muted) = engine_with(&without_lead);
+    soloed_handle.play();
+    muted_handle.play();
+    assert_eq!(render(&mut soloed, HALF_SECOND), render(&mut muted, HALF_SECOND));
 }

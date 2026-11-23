@@ -154,6 +154,8 @@ pub enum CommandError {
     TrackExists(TrackId),
     /// A project keeps at least one track.
     LastTrack,
+    /// A track's volume is a fader position from 0 to 1.
+    BadVolume,
     /// The loop would be empty, backwards or reach outside the project,
     /// which is `length_ticks` long.
     BadLoop {
@@ -194,6 +196,7 @@ impl fmt::Display for CommandError {
             CommandError::UnknownTrack(track) => write!(f, "there is no track {}", track.0),
             CommandError::TrackExists(track) => write!(f, "track {} is already there", track.0),
             CommandError::LastTrack => write!(f, "a project keeps at least one track"),
+            CommandError::BadVolume => write!(f, "a track's volume is from 0 (silent) to 1"),
             CommandError::BadTempo => write!(f, "the tempo must be {MIN_TEMPO} to {MAX_TEMPO} bpm"),
             CommandError::BadLoop {
                 start_tick,

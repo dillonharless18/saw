@@ -18,9 +18,19 @@ import type {
   SavedChatEntry,
   SettingsResult,
   TimeSignature,
+  TrackSetting,
+  TrackView,
   StepUndoResult,
   WriteResult,
 } from "../bridge";
+
+/** Where a track's volume rests, as in the core: the top of the fader. */
+export const REST_VOLUME = 1;
+
+/** A track as the core lists a new one: heard, at rest, and showing both ways, unless `settings` say otherwise. */
+export function track(id: number, name: string, settings: Partial<TrackView> = {}): TrackView {
+  return { id, name, muted: false, soloed: false, volume: REST_VOLUME, shownOnOthers: true, showsOthers: true, ...settings };
+}
 
 export const emptyProject: ProjectView = {
   tempoBpm: 120,
@@ -31,7 +41,9 @@ export const emptyProject: ProjectView = {
   lengthTicks: 7_680,
   loopRange: { startTick: 0, endTick: 7_680 },
   key: null,
-  tracks: [{ id: 1, name: "Synth" }],
+  tracks: [track(1, "Synth")],
+  othersShown: true,
+  restVolume: REST_VOLUME,
   trackId: 1,
   notes: [],
   proposal: null,
@@ -62,17 +74,19 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
   let playing = false;
   // The project as `setProject` has left it, and how many steps it has made.
   let settled = project;
+  // The project as `setTrackSetting` and `setOthersShown` have left it.
+  let mixed = project;
   let steps = 0;
   const fake = {
     toggleCalls: 0,
     commands: [] as EditCommand[],
-    respond: (_command: EditCommand): EditResult => ({ project, notes: [] }),
+    respond: (_command: EditCommand): EditResult => ({ project: mixed, notes: [] }),
     /** How many times the project was fetched. */
     projectCalls: 0,
     undoCalls: 0,
     redoCalls: 0,
     /** Plays the core's part for undo and redo alike. */
-    respondHistory: (): EditResult => ({ project, notes: [] }),
+    respondHistory: (): EditResult => ({ project: mixed, notes: [] }),
     async toggle() {
       fake.toggleCalls += 1;
       playing = !playing;
@@ -217,10 +231,35 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         { id: "dorian", name: "Dorian" },
       ];
     },
+    /** The track settings `setTrackSetting` was asked for, with their track. */
+    trackSettingCalls: [] as { trackId: number; setting: TrackSetting }[],
+    /** Set to make `setTrackSetting` refuse with this message. */
+    refuseTrackSetting: null as string | null,
+    /**
+     * The setting takes effect on the project as earlier settings left it,
+     * and is not a step. An edit answered by the fake's own default keeps
+     * the settings; one a test answers with a project of its own does not,
+     * unless that project has them.
+     */
+    async setTrackSetting(trackId: number, setting: TrackSetting): Promise<ProjectView> {
+      fake.trackSettingCalls.push({ trackId, setting });
+      if (fake.refuseTrackSetting !== null) throw fake.refuseTrackSetting;
+      const changed: Partial<TrackView> =
+        setting.type === "volume" ? { volume: setting.volume } : { [setting.type]: setting.on };
+      mixed = { ...mixed, unsaved: true, tracks: mixed.tracks.map((t) => (t.id === trackId ? { ...t, ...changed } : t)) };
+      return mixed;
+    },
+    /** What `setOthersShown` was asked for. */
+    othersShownCalls: [] as boolean[],
+    async setOthersShown(shown: boolean): Promise<ProjectView> {
+      fake.othersShownCalls.push(shown);
+      mixed = { ...mixed, unsaved: true, othersShown: shown };
+      return mixed;
+    },
     addTrackCalls: 0,
     /** Plays the core's part for `addTrack`: by default the project gains a track "Synth 2" with id 2. */
     respondAddTrack: (): EditResult => ({
-      project: { ...project, tracks: [...project.tracks, { id: 2, name: "Synth 2" }], doneSteps: [1] },
+      project: { ...project, tracks: [...project.tracks, track(2, "Synth 2")], doneSteps: [1] },
       notes: [],
     }),
     async addTrack(): Promise<EditResult> {
@@ -234,7 +273,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     /** Each list of commands sent as one edit. */
     batches: [] as EditCommand[][],
     /** Plays the core's part for an edit of several commands. Throw (a string, as Tauri does) to refuse. */
-    respondBatch: (_commands: EditCommand[]): EditResult => ({ project, notes: [] }),
+    respondBatch: (_commands: EditCommand[]): EditResult => ({ project: mixed, notes: [] }),
     async applyCommands(commands: EditCommand[]): Promise<EditResult> {
       fake.batches.push(commands);
       return fake.respondBatch(commands);

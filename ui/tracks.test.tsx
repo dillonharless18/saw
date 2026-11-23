@@ -10,11 +10,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
-import type { NoteView, ProjectView } from "./bridge";
-import { createFakeBridge } from "./testing/fakeBridge";
+import type { NoteView, ProjectView, TrackView } from "./bridge";
+import { createFakeBridge, track } from "./testing/fakeBridge";
 import { click, GUTTER, high, low, onLow, openProposal, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
 import { asks, createScriptedProvider, says } from "./testing/scriptedProvider";
-import { ALL_SHOWN, changedTracks, showTrack, type NotesBehind } from "./tracks";
+import { changedTracks, showTrack } from "./tracks";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -28,8 +28,8 @@ const onBassNote = { clientX: GUTTER + 240, clientY: 230 };
 const twoTracks: ProjectView = {
   ...project,
   tracks: [
-    { id: SYNTH, name: "Synth" },
-    { id: BASS, name: "Bass" },
+    track(SYNTH, "Synth"),
+    track(BASS, "Bass"),
   ],
   notes: [low, high, bassNote],
 };
@@ -309,46 +309,52 @@ describe("which other tracks' notes are drawn behind", () => {
   const leadNote: NoteView = { clipId: 3, noteId: 1, trackId: LEAD, pitch: 72, startTick: 0, durationTicks: 480, velocity: 100 };
   const threeTracks: ProjectView = {
     ...twoTracks,
-    tracks: [...twoTracks.tracks, { id: LEAD, name: "Lead" }],
+    tracks: [...twoTracks.tracks, track(LEAD, "Lead")],
     notes: [...twoTracks.notes, leadNote],
   };
-  /** The notes drawn behind track `showing` with these settings. */
-  const behind = (showing: number, settings: Partial<NotesBehind>) =>
-    showTrack(threeTracks, showing, { ...ALL_SHOWN, ...settings }).behind;
+  /** `threeTracks` with these settings on the track `id`. */
+  const withTrack = (base: ProjectView, id: number, settings: Partial<TrackView>): ProjectView => ({
+    ...base,
+    tracks: base.tracks.map((each) => (each.id === id ? { ...each, ...settings } : each)),
+  });
+  /** The notes drawn behind track `showing` in `open`. */
+  const behind = (open: ProjectView, showing: number) => showTrack(open, showing).behind;
 
   it("is every other track's, with everything switched on", () => {
-    expect(showTrack(threeTracks, SYNTH).behind).toEqual([bassNote, leadNote]);
-    expect(behind(BASS, {})).toEqual([low, high, leadNote]);
+    expect(behind(threeTracks, SYNTH)).toEqual([bassNote, leadNote]);
+    expect(behind(threeTracks, BASS)).toEqual([low, high, leadNote]);
   });
 
-  it("is none at all with the switch for all tracks off", () => {
-    expect(behind(SYNTH, { all: false })).toEqual([]);
-    expect(behind(BASS, { all: false })).toEqual([]);
+  it("is none at all when the project does not show other tracks", () => {
+    const hidden = { ...threeTracks, othersShown: false };
+
+    expect(behind(hidden, SYNTH)).toEqual([]);
+    expect(behind(hidden, BASS)).toEqual([]);
   });
 
-  it("leaves out a track that is not to be seen from the others, and still shows that track its own notes and theirs", () => {
-    const bassUnseen = { unseen: [BASS] };
+  it("leaves out a track that is not shown on others, and still shows that track its own notes and theirs", () => {
+    const bassUnseen = withTrack(threeTracks, BASS, { shownOnOthers: false });
 
-    expect(behind(SYNTH, bassUnseen)).toEqual([leadNote]);
-    expect(behind(LEAD, bassUnseen)).toEqual([low, high]);
-    expect(behind(BASS, bassUnseen)).toEqual([low, high, leadNote]);
-    expect(showTrack(threeTracks, BASS, { ...ALL_SHOWN, ...bassUnseen }).project.notes).toEqual([bassNote]);
+    expect(behind(bassUnseen, SYNTH)).toEqual([leadNote]);
+    expect(behind(bassUnseen, LEAD)).toEqual([low, high]);
+    expect(behind(bassUnseen, BASS)).toEqual([low, high, leadNote]);
+    expect(showTrack(bassUnseen, BASS).project.notes).toEqual([bassNote]);
   });
 
-  it("is none for a track that is not to see the others, and that track is still seen from them", () => {
-    const bassAlone = { unseeing: [BASS] };
+  it("is none for a track that does not show others, and that track is still shown on them", () => {
+    const bassAlone = withTrack(threeTracks, BASS, { showsOthers: false });
 
-    expect(behind(BASS, bassAlone)).toEqual([]);
-    expect(behind(SYNTH, bassAlone)).toEqual([bassNote, leadNote]);
+    expect(behind(bassAlone, BASS)).toEqual([]);
+    expect(behind(bassAlone, SYNTH)).toEqual([bassNote, leadNote]);
   });
 
   it("needs all three to allow it", () => {
-    // The synth is not seen from elsewhere and the lead sees nothing.
-    const settings = { unseen: [SYNTH], unseeing: [LEAD] };
+    // The synth is not shown on others and the lead shows none.
+    const settings = withTrack(withTrack(threeTracks, SYNTH, { shownOnOthers: false }), LEAD, { showsOthers: false });
 
-    expect(behind(BASS, settings)).toEqual([leadNote]);
-    expect(behind(LEAD, settings)).toEqual([]);
-    expect(behind(SYNTH, settings)).toEqual([bassNote, leadNote]);
-    expect(behind(BASS, { ...settings, all: false })).toEqual([]);
+    expect(behind(settings, BASS)).toEqual([leadNote]);
+    expect(behind(settings, LEAD)).toEqual([]);
+    expect(behind(settings, SYNTH)).toEqual([bassNote, leadNote]);
+    expect(behind({ ...settings, othersShown: false }, BASS)).toEqual([]);
   });
 });

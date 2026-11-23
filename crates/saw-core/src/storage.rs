@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use crate::{
     Clip, ClipContent, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
-    Project, TimeSignature, Track, TrackId,
+    Project, REST_VOLUME, TimeSignature, Track, TrackId,
 };
 
 /// The file inside a project folder that holds the project.
@@ -89,6 +89,9 @@ struct ProjectFile {
     /// The key, or null for none. Absent from files saved before projects had one.
     #[serde(default)]
     key: Option<KeyFile>,
+    /// Whether any track's notes are drawn behind another's. Absent from files saved before this could be turned off.
+    #[serde(default = "yes")]
+    others_shown: bool,
     tracks: Vec<TrackFile>,
     clips: Vec<ClipFile>,
     /// The next id a new track or clip gets, so ids are never reused.
@@ -119,7 +122,27 @@ struct KeyFile {
 struct TrackFile {
     id: u32,
     name: String,
+    // How it is heard and shown. Absent from files saved before tracks had such settings.
+    #[serde(default)]
+    muted: bool,
+    #[serde(default)]
+    soloed: bool,
+    #[serde(default = "rest_volume")]
+    volume: f32,
+    #[serde(default = "yes")]
+    shown_on_others: bool,
+    #[serde(default = "yes")]
+    shows_others: bool,
     placements: Vec<PlacementFile>,
+}
+
+/// What a file that does not say gets for a setting that is on unless turned off.
+fn yes() -> bool {
+    true
+}
+
+fn rest_volume() -> f32 {
+    REST_VOLUME
 }
 
 #[derive(Serialize, Deserialize)]
@@ -167,12 +190,18 @@ impl Project {
                 root: key.root(),
                 scale: key.scale().id.to_string(),
             }),
+            others_shown: self.others_shown,
             tracks: self
                 .tracks
                 .iter()
                 .map(|track| TrackFile {
                     id: track.id.0,
                     name: track.name.clone(),
+                    muted: track.muted,
+                    soloed: track.soloed,
+                    volume: track.volume,
+                    shown_on_others: track.shown_on_others,
+                    shows_others: track.shows_others,
                     placements: track
                         .placements
                         .iter()
@@ -341,9 +370,21 @@ impl ProjectFile {
                     )));
                 }
             }
+            // A NaN is in no range, so it is refused here too.
+            if !(0.0..=REST_VOLUME).contains(&track.volume) {
+                return Err(damaged(format!(
+                    "track \"{}\" has a volume of {}, which is not from 0 to 1",
+                    track.name, track.volume
+                )));
+            }
             tracks.push(Track {
                 id: TrackId(track.id),
                 name: track.name,
+                muted: track.muted,
+                soloed: track.soloed,
+                volume: track.volume,
+                shown_on_others: track.shown_on_others,
+                shows_others: track.shows_others,
                 placements: track
                     .placements
                     .iter()
@@ -368,6 +409,7 @@ impl ProjectFile {
             length_bars: self.length_bars,
             loop_range,
             key,
+            others_shown: self.others_shown,
             next_id: self.next_id,
         })
     }

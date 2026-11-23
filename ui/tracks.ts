@@ -23,37 +23,25 @@ export interface ShownProject {
 }
 
 /**
- * Which of the other tracks' notes are drawn behind the track being edited.
- * A note of one track is drawn behind another when all three allow it.
- */
-export interface NotesBehind {
-  /** The switch for all tracks: off, no track's notes are drawn behind any other. */
-  all: boolean;
-  /** The tracks (by id) whose notes are drawn nowhere but on themselves. */
-  unseen: readonly number[];
-  /** The tracks (by id) that have no other track's notes drawn behind them. */
-  unseeing: readonly number[];
-}
-
-/** Every track's notes drawn behind every other: how a project starts. */
-export const ALL_SHOWN: NotesBehind = { all: true, unseen: [], unseeing: [] };
-
-/**
  * `whole` with the track `wanted` showing. If there is no such track (it
  * was never chosen, or an undo took it away), the first track shows.
- * `notesBehind` says which of the other tracks' notes are drawn behind it.
+ *
+ * A note of another track is drawn behind the showing one when three of
+ * the project's settings all allow it: other tracks are shown at all, the
+ * note's track is shown on others, and the showing track shows others.
  */
-export function showTrack(whole: ProjectView, wanted: number | null, notesBehind: NotesBehind = ALL_SHOWN): ShownProject {
-  const trackId = whole.tracks.some((track) => track.id === wanted) ? wanted : whole.trackId;
+export function showTrack(whole: ProjectView, wanted: number | null): ShownProject {
+  const showing =
+    whole.tracks.find((track) => track.id === wanted) ?? whole.tracks.find((track) => track.id === whole.trackId);
+  const trackId = showing?.id ?? whole.trackId;
   const project = { ...whole, trackId, notes: whole.notes.filter((note) => note.trackId === trackId) };
-  const seesOthers = notesBehind.all && (trackId === null || !notesBehind.unseeing.includes(trackId));
+  const seesOthers = whole.othersShown && (showing?.showsOthers ?? true);
+  const shownOnOthers = (id: number) => whole.tracks.find((track) => track.id === id)?.shownOnOthers ?? true;
   return {
     trackId,
     project,
     onRoll: whole.proposal?.trackId === trackId ? project : { ...project, proposal: null },
-    behind: seesOthers
-      ? whole.notes.filter((note) => note.trackId !== trackId && !notesBehind.unseen.includes(note.trackId))
-      : [],
+    behind: seesOthers ? whole.notes.filter((note) => note.trackId !== trackId && shownOnOthers(note.trackId)) : [],
   };
 }
 

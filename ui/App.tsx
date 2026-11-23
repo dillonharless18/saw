@@ -517,8 +517,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
    * project but are not undo steps (a track's mute, solo and volume, and the
    * switches for other tracks' notes), so nothing is selected or followed.
    */
-  const showSetting = useCallback((result: Promise<ProjectView>) => {
-    result
+  const showSetting = useCallback((result: Promise<ProjectView>): Promise<void> => {
+    return result
       .then((project) => {
         setWhole(project);
         setNotice((now) => (now?.startsWith(TRACK_NOT_CHANGED) ? null : now));
@@ -526,9 +526,43 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       .catch((error) => setNotice(`${TRACK_NOT_CHANGED}: ${messageOf(error)}`));
   }, []);
 
-  const setTrackSetting = useCallback(
-    (trackId: number, setting: TrackSetting) => showSetting(bridge.setTrackSetting(trackId, setting)),
+  // The volumes being sent to the core, by track: the latest one asked for, and when the core will have it.
+  const volumesOnTheirWay = useRef(new Map<number, { latest: number; caughtUp: Promise<void> }>());
+
+  /**
+   * Give a track a volume, one call to the core at a time: a fader being
+   * dragged asks far faster than the core answers, so while one volume is
+   * with the core only the latest of those asked for since is kept, and it
+   * is sent when the answer comes. Settles once the core has the latest.
+   */
+  const setTrackVolume = useCallback(
+    (trackId: number, volume: number): Promise<void> => {
+      const onItsWay = volumesOnTheirWay.current.get(trackId);
+      if (onItsWay) {
+        onItsWay.latest = volume;
+        return onItsWay.caughtUp;
+      }
+      const sending = { latest: volume, caughtUp: Promise.resolve() };
+      volumesOnTheirWay.current.set(trackId, sending);
+      sending.caughtUp = (async () => {
+        let sent: number;
+        do {
+          sent = sending.latest;
+          await showSetting(bridge.setTrackSetting(trackId, { type: "volume", volume: sent }));
+        } while (sending.latest !== sent);
+        volumesOnTheirWay.current.delete(trackId);
+      })();
+      return sending.caughtUp;
+    },
     [bridge, showSetting],
+  );
+
+  const setTrackSetting = useCallback(
+    (trackId: number, setting: TrackSetting): Promise<void> =>
+      setting.type === "volume"
+        ? setTrackVolume(trackId, setting.volume)
+        : showSetting(bridge.setTrackSetting(trackId, setting)),
+    [bridge, showSetting, setTrackVolume],
   );
 
   const setOthersShown = useCallback(
@@ -768,7 +802,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       // A menu, or a slider: a control that takes letters or the arrow keys for itself.
       const onKeyedControl =
         event.target instanceof HTMLSelectElement ||
-        (event.target instanceof HTMLInputElement && event.target.type === "range");
+        (event.target instanceof HTMLElement && event.target.getAttribute("role") === "slider");
       const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !onKeyedControl;
       // Arrows move the selected notes, once for every repeat of a held key. The core
       // refuses a move that would take any of them out of range, and then none move.

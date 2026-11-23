@@ -24,7 +24,7 @@ export interface TrackListProps {
   /** Take this track away, with its notes. */
   onDelete(trackId: number): void;
   /** Give this track a setting of how it is heard or shown. Saved with the project; not an undo step. */
-  onTrackSetting(trackId: number, setting: TrackSetting): void;
+  onTrackSetting(trackId: number, setting: TrackSetting): Promise<void>;
   /** Set whether any track's notes are drawn behind another's. */
   onOthersShown(othersShown: boolean): void;
 }
@@ -209,7 +209,7 @@ export function TrackList({
                 />
                 <Fader
                   name={`${track.name}: volume`}
-                  title={`${track.name}\u2019s volume: all the way up is as written. Double-click to put it back there.`}
+                  title={`${track.name}\u2019s volume: all the way up is as written. Option-click to put it back there.`}
                   volume={track.volume}
                   restVolume={restVolume}
                   onVolume={(volume) => onTrackSetting(track.id, { type: "volume", volume })}

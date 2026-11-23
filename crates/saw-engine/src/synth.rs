@@ -11,6 +11,16 @@ const SUSTAIN: f32 = 0.7;
 const RELEASE_S: f32 = 0.08;
 const CUTOFF_HZ: f32 = 2_500.0;
 
+/// What names a note to the engine, whatever the tempo: a sounding voice is
+/// matched to the music by this. (Ticks, not frames, so the name survives a
+/// change of tempo.)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NoteKey {
+    pub pitch: u8,
+    /// Where the note starts in musical time.
+    pub start_tick: u64,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Stage {
     Idle,
@@ -23,10 +33,8 @@ enum Stage {
 #[derive(Clone, Copy)]
 struct Voice {
     stage: Stage,
-    /// The note this voice plays, named by its pitch and the tick it starts
-    /// at (ticks, not frames, so the name survives a change of tempo).
-    pitch: u8,
-    start_tick: u64,
+    /// The note this voice plays.
+    key: NoteKey,
     /// Frame at which the note's gate closes (it then releases).
     end_frame: u64,
     /// Oscillator phase in 0..1 and per-sample increment.
@@ -44,8 +52,7 @@ impl Voice {
 
     const IDLE: Voice = Voice {
         stage: Stage::Idle,
-        pitch: 0,
-        start_tick: 0,
+        key: NoteKey { pitch: 0, start_tick: 0 },
         end_frame: 0,
         phase: 0.0,
         phase_step: 0.0,
@@ -77,9 +84,9 @@ impl PolySynth {
         }
     }
 
-    /// Start the note that begins at `start_tick`; it releases once the
-    /// frame counter reaches `end_frame`.
-    pub fn note_on(&mut self, pitch: u8, velocity: u8, start_tick: u64, end_frame: u64) {
+    /// Start the note `key`; it releases once the frame counter reaches
+    /// `end_frame`.
+    pub fn note_on(&mut self, key: NoteKey, velocity: u8, end_frame: u64) {
         let slot = self
             .voices
             .iter()
@@ -90,11 +97,10 @@ impl PolySynth {
                     .min_by(|&a, &b| self.voices[a].env.total_cmp(&self.voices[b].env))
                     .unwrap_or(0)
             });
-        let freq = 440.0 * 2f32.powf((pitch as f32 - 69.0) / 12.0);
+        let freq = 440.0 * 2f32.powf((key.pitch as f32 - 69.0) / 12.0);
         self.voices[slot] = Voice {
             stage: Stage::Attack,
-            pitch,
-            start_tick,
+            key,
             end_frame,
             phase: 0.0,
             phase_step: freq / self.sample_rate,
@@ -104,19 +110,17 @@ impl PolySynth {
         };
     }
 
-    /// Whether the note with this pitch and start is held (sounding and not yet releasing).
-    pub fn holds(&self, pitch: u8, start_tick: u64) -> bool {
-        self.voices
-            .iter()
-            .any(|v| v.is_held() && v.pitch == pitch && v.start_tick == start_tick)
+    /// Whether the note `key` is held (sounding and not yet releasing).
+    pub fn holds(&self, key: NoteKey) -> bool {
+        self.voices.iter().any(|v| v.is_held() && v.key == key)
     }
 
-    /// Bring the held voices into line with new music: `end_of(pitch, start)`
-    /// is where that note now ends, or `None` if it is no longer there. A
-    /// note that is gone is released; one that stays takes its new end.
-    pub fn retain(&mut self, end_of: impl Fn(u8, u64) -> Option<u64>) {
+    /// Bring the held voices into line with new music: `end_of(key)` is
+    /// where that note now ends, or `None` if it is no longer there. A note
+    /// that is gone is released; one that stays takes its new end.
+    pub fn retain(&mut self, end_of: impl Fn(NoteKey) -> Option<u64>) {
         for v in self.voices.iter_mut().filter(|v| v.is_held()) {
-            match end_of(v.pitch, v.start_tick) {
+            match end_of(v.key) {
                 Some(end_frame) => v.end_frame = end_frame,
                 None => v.stage = Stage::Release,
             }

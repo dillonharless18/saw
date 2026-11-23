@@ -10,7 +10,7 @@ use saw_core::Project;
 pub mod output;
 mod synth;
 
-use synth::PolySynth;
+use synth::{NoteKey, PolySynth};
 
 const COMMAND_QUEUE_CAPACITY: usize = 256;
 const GARBAGE_QUEUE_CAPACITY: usize = 16;
@@ -20,12 +20,10 @@ const FADE_SECONDS: f32 = 0.02;
 /// A note in sample frames, ready for the audio thread.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct SequenceNote {
-    /// Where the note starts in musical time. With its pitch this names the
-    /// note, whatever the tempo: a sounding voice is matched to it by these.
-    start_tick: u64,
+    /// What names the note, whatever the tempo: a sounding voice is matched to it by this.
+    key: NoteKey,
     start_frame: u64,
     end_frame: u64,
-    pitch: u8,
     velocity: u8,
 }
 
@@ -48,10 +46,12 @@ impl Sequence {
             .timeline_notes()
             .iter()
             .map(|n| SequenceNote {
-                start_tick: n.start_tick,
+                key: NoteKey {
+                    pitch: n.pitch,
+                    start_tick: n.start_tick,
+                },
                 start_frame: frame(n.start_tick),
                 end_frame: frame(n.start_tick + n.duration_ticks),
-                pitch: n.pitch,
                 velocity: n.velocity,
             })
             .collect();
@@ -74,15 +74,14 @@ impl Sequence {
         }
     }
 
-    /// The frame at which the note with this pitch and start tick ends, if
-    /// the sequence has it.
-    fn end_of(&self, pitch: u8, start_tick: u64) -> Option<u64> {
+    /// The frame at which the note `key` ends, if the sequence has it.
+    fn end_of(&self, key: NoteKey) -> Option<u64> {
         // Notes are sorted by start frame, and so by start tick.
-        let from = self.notes.partition_point(|n| n.start_tick < start_tick);
+        let from = self.notes.partition_point(|n| n.key.start_tick < key.start_tick);
         self.notes[from..]
             .iter()
-            .take_while(|n| n.start_tick == start_tick)
-            .find(|n| n.pitch == pitch)
+            .take_while(|n| n.key.start_tick == key.start_tick)
+            .find(|n| n.key == key)
             .map(|n| n.end_frame)
     }
 
@@ -307,11 +306,11 @@ impl AudioProcessor {
     /// the old and the new sequence plays on untouched. No allocation.
     fn sound_the_new_sequence_now(&mut self) {
         let (seq, position) = (&self.sequence, self.position);
-        self.synth.retain(|pitch, start_tick| seq.end_of(pitch, start_tick));
+        self.synth.retain(|key| seq.end_of(key));
         for note in &seq.notes[..self.next_note] {
             let running = note.start_frame < position && position < note.end_frame;
-            if running && !self.synth.holds(note.pitch, note.start_tick) {
-                self.synth.note_on(note.pitch, note.velocity, note.start_tick, note.end_frame);
+            if running && !self.synth.holds(note.key) {
+                self.synth.note_on(note.key, note.velocity, note.end_frame);
             }
         }
     }
@@ -351,8 +350,8 @@ impl AudioProcessor {
             }
             // A note already held was carried over a tempo change that
             // landed the playhead exactly on its start: it is not struck again.
-            if note.start_frame == self.position && !self.synth.holds(note.pitch, note.start_tick) {
-                self.synth.note_on(note.pitch, note.velocity, note.start_tick, note.end_frame);
+            if note.start_frame == self.position && !self.synth.holds(note.key) {
+                self.synth.note_on(note.key, note.velocity, note.end_frame);
             }
             self.next_note += 1;
         }

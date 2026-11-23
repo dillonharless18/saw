@@ -14,8 +14,8 @@ export interface TrackListProps {
 }
 
 export function TrackList({ tracks, shown, onShow, onAdd }: TrackListProps) {
-  /** Do it, and give the keyboard back: left on a button, Space would press it again in place of playing. */
-  const then = (action: () => void) => (event: React.MouseEvent<HTMLButtonElement>) => {
+  /** Do `action`, and give the keyboard back to the app: left on a button, its keys would go to the button. */
+  const andGiveBackKeyboard = (action: () => void) => (event: React.MouseEvent<HTMLButtonElement>) => {
     event.currentTarget.blur();
     action();
   };
@@ -28,12 +28,12 @@ export function TrackList({ tracks, shown, onShow, onAdd }: TrackListProps) {
           className={track.id === shown ? "track is-shown" : "track"}
           aria-current={track.id === shown ? "true" : undefined}
           title={track.id === shown ? "This track is showing in the editor" : "Show this track in the editor"}
-          onClick={then(() => onShow(track.id))}
+          onClick={andGiveBackKeyboard(() => onShow(track.id))}
         >
           {track.name}
         </button>
       ))}
-      <button type="button" className="quiet" title="Add a synth track" onClick={then(onAdd)}>
+      <button type="button" className="quiet" title="Add a synth track" onClick={andGiveBackKeyboard(onAdd)}>
         Add track
       </button>
     </nav>

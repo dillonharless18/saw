@@ -9,6 +9,7 @@ import type {
   FileMenuItem,
   Hearing,
   NoteRef,
+  NotesTransform,
   NotesWrite,
   NamedProject,
   ProjectSettings,
@@ -347,6 +348,25 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         };
       }
       return { summary: `Proposed ${added.length} notes.`, project: { ...project, proposal: fake.openProposal } };
+    },
+    /** The transforms `transformNotes` was asked for. */
+    transformCalls: [] as NotesTransform[],
+    /** Set to make `transformNotes` refuse with this message. */
+    refuseTransform: null as string | null,
+    /** As the core: a transform opens a proposal of its own (what `nextProposal` holds), in place of one that is open. */
+    async transformNotes(request: NotesTransform): Promise<WriteResult> {
+      fake.transformCalls.push(request);
+      if (fake.refuseTransform !== null) throw fake.refuseTransform;
+      const { added, removed } = fake.nextProposal;
+      fake.proposalsOpened += 1;
+      fake.openProposal = {
+        id: fake.proposalsOpened,
+        variations: [{ label: "", added: added.length, removed: removed.length }],
+        selected: 0,
+        ...fake.nextProposal,
+        hearing: "proposal",
+      };
+      return { summary: "Proposed a transform.", project: { ...project, proposal: fake.openProposal } };
     },
     async acceptProposal(id: number): Promise<AcceptResult> {
       fake.acceptCalls.push(id);

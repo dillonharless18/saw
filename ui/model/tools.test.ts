@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createFakeBridge, settingsAsked } from "../testing/fakeBridge";
-import { readRegionTool, setProjectTool, writeNotesTool } from "./tools";
+import { readRegionTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
 
 describe("the read_region tool", () => {
   it("reads the bars the model names", async () => {
@@ -337,6 +337,121 @@ describe("the set_project tool and the key", () => {
   });
 });
 
+describe("the transform_notes tool", () => {
+  /** A call with every field an operation does not use left empty, to spread one over. */
+  const NOTHING = {
+    target: "bars",
+    track: "Synth",
+    start_bar: 1,
+    end_bar: 2,
+    semitones: null,
+    step: "none",
+    velocity: null,
+    percent: null,
+  };
+  /** The notes selected when the question was asked. */
+  const SELECTED = [
+    { clipId: 1, noteId: 4 },
+    { clipId: 1, noteId: 7 },
+  ];
+  const tool = (selected = SELECTED) => {
+    const bridge = createFakeBridge();
+    const proposed: (number | undefined)[] = [];
+    const transform = transformNotesTool(bridge, (project) => proposed.push(project.proposal?.id), () => selected);
+    return { bridge, proposed, transform };
+  };
+  const inBars = { notes: null, track: "Synth", startBar: 1, endBar: 2 };
+
+  it("proposes each kind of change over a range of bars, in the core's terms", async () => {
+    const { bridge, transform } = tool();
+
+    await transform.run({ ...NOTHING, operation: "transpose", semitones: 7 });
+    await transform.run({ ...NOTHING, operation: "quantise", step: "1/8" });
+    await transform.run({ ...NOTHING, operation: "set_velocity", velocity: 64 });
+    await transform.run({ ...NOTHING, operation: "scale_velocity", percent: 80 });
+
+    expect(bridge.transformCalls).toEqual([
+      { ...inBars, transform: { type: "transpose", semitones: 7 } },
+      // An eighth note is 480 ticks.
+      { ...inBars, transform: { type: "quantise", stepTicks: 480 } },
+      { ...inBars, transform: { type: "setVelocity", velocity: 64 } },
+      { ...inBars, transform: { type: "scaleVelocity", percent: 80 } },
+    ]);
+  });
+
+  it("acts on the notes that were selected when asked to", async () => {
+    const { bridge, transform } = tool();
+
+    await transform.run({ ...NOTHING, target: "selection", track: null, start_bar: null, end_bar: null, operation: "transpose", semitones: -12 });
+
+    expect(bridge.transformCalls).toEqual([
+      { notes: SELECTED, track: null, startBar: null, endBar: null, transform: { type: "transpose", semitones: -12 } },
+    ]);
+  });
+
+  it("reports the proposal to the app and the core's summary to the model", async () => {
+    const { proposed, transform } = tool();
+
+    const result = await transform.run({ ...NOTHING, operation: "transpose", semitones: 7 });
+
+    expect(result).toBe("Proposed a transform.");
+    expect(proposed).toEqual([1]);
+  });
+
+  it("refuses the selection when nothing was selected, saying to name bars", async () => {
+    const { bridge, transform } = tool([]);
+
+    const refusal = transform.run({ ...NOTHING, target: "selection", operation: "transpose", semitones: 2 });
+
+    await expect(refusal).rejects.toThrow(/nothing is selected.*bars/i);
+    expect(bridge.transformCalls).toEqual([]);
+  });
+
+  it("refuses malformed input without calling the core", async () => {
+    const { bridge, transform } = tool();
+    const bad = [
+      null,
+      { ...NOTHING, operation: "reverse" },
+      { ...NOTHING, operation: "transpose" }, // no semitones
+      { ...NOTHING, operation: "transpose", semitones: 1.5 },
+      { ...NOTHING, operation: "transpose", semitones: 0 },
+      { ...NOTHING, operation: "quantise" }, // step "none"
+      { ...NOTHING, operation: "quantise", step: "1/3" },
+      { ...NOTHING, operation: "quantise", step: "toString" }, // a name every object has
+      { ...NOTHING, operation: "transpose", semitones: 128 }, // further than there are notes
+      { ...NOTHING, operation: "transpose", semitones: -1e10 },
+      { ...NOTHING, operation: "scale_velocity", percent: 1e10 },
+      { ...NOTHING, operation: "set_velocity" },
+      { ...NOTHING, operation: "set_velocity", velocity: 0 },
+      { ...NOTHING, operation: "set_velocity", velocity: 128 },
+      { ...NOTHING, operation: "scale_velocity" },
+      { ...NOTHING, operation: "scale_velocity", percent: 0 },
+      { ...NOTHING, operation: "transpose", semitones: 2, target: "everything" },
+      { ...NOTHING, operation: "transpose", semitones: 2, track: null }, // bars with no track
+      { ...NOTHING, operation: "transpose", semitones: 2, start_bar: 0 },
+      { ...NOTHING, operation: "transpose", semitones: 2, end_bar: null },
+    ];
+    for (const input of bad) await expect(transform.run(input)).rejects.toThrow("INVALID_INPUT");
+    expect(bridge.transformCalls).toEqual([]);
+  });
+
+  it("passes on the core's refusal, and reports no proposal", async () => {
+    const { bridge, proposed, transform } = tool();
+    bridge.refuseTransform = "nothing was proposed: there are no notes there to change";
+
+    await expect(transform.run({ ...NOTHING, operation: "transpose", semitones: 2 })).rejects.toThrow("no notes there");
+    expect(proposed).toEqual([]);
+  });
+
+  it("has a schema strict tool use accepts", () => {
+    const { inputSchema } = tool().transform.spec;
+    expect(inputSchema).toMatchObject({
+      required: ["target", "track", "start_bar", "end_bar", "operation", "semitones", "step", "velocity", "percent"],
+      additionalProperties: false,
+    });
+  });
+});
+
 describe("every tool the model is offered", () => {
   // Anthropic's API, with strict tool use, answered 400 to a field declared
   // `type: ["string", "null"]` with an `enum`: "Enum value 'C' does not match
@@ -345,7 +460,12 @@ describe("every tool the model is offered", () => {
   // of one plain type, every choice of that type.
   const bridge = createFakeBridge();
   const scales = [{ id: "major", name: "Major" }];
-  const tools = [readRegionTool(bridge), writeNotesTool(bridge, () => {}), setProjectTool(bridge, () => {}, scales)];
+  const tools = [
+    readRegionTool(bridge),
+    writeNotesTool(bridge, () => {}),
+    transformNotesTool(bridge, () => {}, () => []),
+    setProjectTool(bridge, () => {}, scales),
+  ];
 
   it.each(tools.map((tool) => [tool.spec.name, tool.spec.inputSchema] as const))(
     "%s lists choices only for fields of one plain type",

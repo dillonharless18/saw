@@ -166,7 +166,29 @@ export interface NotesWrite {
   into?: number | null;
 }
 
-/** What `writeNotes` resolves to: a summary for the model, and the project now carrying the proposal. */
+/** One change made to each of a set of notes (mirrors the core's `Transform`). */
+export type NoteTransform =
+  | { type: "transpose"; semitones: number }
+  /** Starts go to the nearest multiple of `stepTicks`. */
+  | { type: "quantise"; stepTicks: number }
+  | { type: "setVelocity"; velocity: number }
+  /** Each note `percent` per cent as hard as it is now. */
+  | { type: "scaleVelocity"; percent: number };
+
+/**
+ * A request to transform notes that exist: either `notes` (a selection), or
+ * the notes on `track` that start in bars `startBar` to `endBar`; the other
+ * is null.
+ */
+export interface NotesTransform {
+  notes: NoteRef[] | null;
+  track: string | null;
+  startBar: number | null;
+  endBar: number | null;
+  transform: NoteTransform;
+}
+
+/** What `writeNotes` and `transformNotes` resolve to: a summary for the model, and the project now carrying the proposal. */
 export interface WriteResult {
   summary: string;
   project: ProjectView;
@@ -303,6 +325,12 @@ export interface Bridge {
    */
   writeNotes(write: NotesWrite): Promise<WriteResult>;
   /**
+   * Propose a transform of notes that exist. Like `writeNotes` it changes
+   * nothing: it opens a proposal, in place of one that is open. Rejects with
+   * a message for the model when it cannot be made.
+   */
+  transformNotes(request: NotesTransform): Promise<WriteResult>;
+  /**
    * Apply the open proposal as one undo step, if it is still proposal `id`;
    * `notes` are the ones it added. `accepted` is false, and nothing changed,
    * if that proposal is no longer the open one.
@@ -361,6 +389,7 @@ export const tauriBridge: Bridge = {
   readRegion: (startBar, endBar) => invoke<string>("read_region", { startBar, endBar }),
   chatContext: (selection) => invoke<string>("chat_context", { selection }),
   writeNotes: (write) => invoke<WriteResult>("write_notes", { write }),
+  transformNotes: (request) => invoke<WriteResult>("transform_notes", { request }),
   acceptProposal: (id) => invoke<AcceptResult>("accept_proposal", { id }),
   rejectProposal: () => invoke<ProjectView>("reject_proposal"),
   selectVariation: (id, index) => invoke<ProjectView>("select_variation", { id, index }),

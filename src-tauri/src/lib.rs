@@ -6,7 +6,7 @@ use std::time::Duration;
 use saw_core::storage::{self, ChatEntry, StorageError};
 use saw_core::{
     ClipId, Command, CommandError, Hearing, Key, KeyChange, NoteId, NoteRef, NotesWrite, Project, ProjectSettings, Proposal,
-    SCALES, Session, TimeSignature, TrackId,
+    SCALES, Session, TimeSignature, TrackId, Transform, TransformTarget,
 };
 use saw_engine::output::start_default_output;
 use saw_engine::{EngineHandle, Sequence};
@@ -921,6 +921,91 @@ struct WriteResult {
     project: ProjectView,
 }
 
+/// A transform from the model's `transform_notes` tool: the notes (given
+/// outright, or as a track and bars) and what to do to each.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NotesTransformDto {
+    notes: Option<Vec<NoteRefDto>>,
+    track: Option<String>,
+    start_bar: Option<u32>,
+    end_bar: Option<u32>,
+    transform: TransformDto,
+}
+
+/// See `Transform` in the core.
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+enum TransformDto {
+    Transpose { semitones: i32 },
+    Quantise { step_ticks: u64 },
+    SetVelocity { velocity: u8 },
+    ScaleVelocity { percent: u32 },
+}
+
+impl TransformDto {
+    /// The transform, and what it does in a few words for the summary.
+    fn into_transform(self) -> (Transform, String) {
+        match self {
+            TransformDto::Transpose { semitones } => (
+                Transform::Transpose { semitones },
+                format!(
+                    "transposed {} by {} semitone(s)",
+                    if semitones < 0 { "down" } else { "up" },
+                    semitones.unsigned_abs()
+                ),
+            ),
+            TransformDto::Quantise { step_ticks } => (
+                Transform::Quantise { step_ticks },
+                "moved to the nearest step".to_string(),
+            ),
+            TransformDto::SetVelocity { velocity } => (
+                Transform::SetVelocity { velocity },
+                format!("set to velocity {velocity}"),
+            ),
+            TransformDto::ScaleVelocity { percent } => (
+                Transform::ScaleVelocity { percent },
+                format!("played {percent}% as hard"),
+            ),
+        }
+    }
+}
+
+/// Propose a transform of notes that exist: transpose, quantise or velocity,
+/// over the notes given or those of a track's bars. The project is not
+/// changed, but the proposal is what plays until the user flips back to the
+/// original. Errors are worded for the model.
+#[tauri::command]
+fn transform_notes(state: tauri::State<'_, AppState>, request: NotesTransformDto) -> Result<WriteResult, String> {
+    let notes: Vec<NoteRef>;
+    let target = match (request.notes, &request.track, request.start_bar, request.end_bar) {
+        (Some(given), None, None, None) => {
+            notes = refs(given);
+            TransformTarget::Notes(&notes)
+        }
+        (None, Some(track), Some(start_bar), Some(end_bar)) => TransformTarget::Bars {
+            track,
+            start_bar,
+            end_bar,
+        },
+        _ => return Err("nothing was proposed: give the notes, or a track with a first and a last bar, not both".to_string()),
+    };
+    let (transform, done) = request.transform.into_transform();
+    let mut session = lock(&state.session, "session")?;
+    let proposal = session.transform_notes(target, transform).map_err(|e| e.to_string())?;
+    let summary = format!(
+        "Proposed: {} note(s) {done}; every other note is untouched. The user sees the proposal over the piano \
+         roll, can hear it, and decides whether to accept it. The music has not changed, so another \
+         transform_notes call would start again from the music as it is and replace this proposal.",
+        proposal.chosen().added.len(),
+    );
+    play_session(&state, &session)?;
+    Ok(WriteResult {
+        summary,
+        project: ProjectView::of(&session),
+    })
+}
+
 /// A write from the model's `write_notes` tool (see `NotesWrite` in the core).
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1186,6 +1271,7 @@ pub fn run() {
             read_region,
             chat_context,
             write_notes,
+            transform_notes,
             accept_proposal,
             reject_proposal,
             set_hearing,

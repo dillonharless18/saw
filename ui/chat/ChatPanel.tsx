@@ -15,7 +15,7 @@ import type { Bridge, Hearing, NoteRef, ProjectView, ProposalView, SavedChatEntr
 import { messageOf } from "../errors";
 import { ask, type ChatEvent } from "../model/chat";
 import { ModelError, type ModelMessage, type ModelProvider, type ToolCall } from "../model/provider";
-import { readRegionTool, setProjectTool, writeNotesTool } from "../model/tools";
+import { readRegionTool, setProjectTool, transformNotesTool, writeNotesTool } from "../model/tools";
 import { EARLIER_CONVERSATION_NOTE, SYSTEM_PROMPT, withContext } from "./systemPrompt";
 
 interface Entry {
@@ -109,6 +109,11 @@ function describeToolCall(call: ToolCall): string {
   const input = (call.input ?? {}) as Record<string, unknown>;
   if (call.name === "read_region") return `Reading bars ${input.start_bar} to ${input.end_bar}…`;
   if (call.name === "write_notes") return `Writing notes for bars ${input.start_bar} to ${input.end_bar}…`;
+  if (call.name === "transform_notes") {
+    return input.target === "selection"
+      ? "Changing the selected notes…"
+      : `Changing the notes in bars ${input.start_bar} to ${input.end_bar}…`;
+  }
   if (call.name === "set_project") return "Changing the project…";
   return `Using ${call.name}…`;
 }
@@ -444,15 +449,23 @@ export function ChatPanel({
   const applied = useRef<SettingsChange[]>([]);
   // Proposals that already have a card, so one that is added to later keeps its one card.
   const carded = useRef(new Set<number>());
-  const tools = useMemo(
-    () => [
+  // The notes that were selected when the current question was asked: what its context described,
+  // and so what "the selection" means to Claude until it has answered.
+  const asked = useRef<readonly NoteRef[]>([]);
+  const tools = useMemo(() => {
+    /** Claude proposed a change to the notes: note it for the reply's card, and show it. */
+    const onProposed = (project: ProjectView) => {
+      const opened = project.proposal;
+      if (opened) written.current = { id: opened.id };
+      reportProject.current(project);
+    };
+    return [
       readRegionTool(bridge),
-      writeNotesTool(bridge, (project) => {
-        const opened = project.proposal;
-        if (opened) written.current = { id: opened.id };
-        reportProject.current(project);
-      },
-      { answering: () => written.current?.id ?? null, open: () => openProposal.current?.id ?? null }),
+      writeNotesTool(bridge, onProposed, {
+        answering: () => written.current?.id ?? null,
+        open: () => openProposal.current?.id ?? null,
+      }),
+      transformNotesTool(bridge, onProposed, () => asked.current),
       setProjectTool(
         bridge,
         ({ step, changes, project }) => {
@@ -461,9 +474,8 @@ export function ChatPanel({
         },
         scales,
       ),
-    ],
-    [bridge, scales],
-  );
+    ];
+  }, [bridge, scales]);
 
   // Tell the app while a reply is under way, and that it is over if the panel goes away.
   const busy = pending !== null;
@@ -536,11 +548,12 @@ export function ChatPanel({
   async function answer(question: string, provider: ModelProvider, signal: AbortSignal, latest: () => boolean) {
     written.current = null;
     applied.current = [];
+    asked.current = [...selection];
     add("user", question);
     shown.current = "";
     setPending({ text: "", activity: null });
     try {
-      const facts = await bridge.chatContext([...selection]);
+      const facts = await bridge.chatContext([...asked.current]);
       const context = earlier && earlier.length > 0 ? `${facts}\n${EARLIER_CONVERSATION_NOTE}` : facts;
       const setup = { provider, tools, system: SYSTEM_PROMPT };
       const result = await ask(setup, history.current, withContext(context, question), onEvent, signal);

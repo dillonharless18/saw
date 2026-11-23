@@ -1,0 +1,265 @@
+//! Transforms an AI asks for: transpose, quantise and velocity over notes
+//! that exist, proposed like any other AI edit. Observed through `Session`.
+
+mod common;
+
+use common::{BAR, C4, E4, SIXTEENTH, project_with, refs, summary};
+use saw_core::{Clip, Command, Note, NoteRef, Session, Transform, TransformError, TransformTarget};
+
+const G4: u8 = 67;
+const QUARTER: u64 = 960;
+/// The fixture's clip sits at bar 3.
+const BAR_3: u64 = 2 * BAR;
+/// A fifth up, in semitones.
+const FIFTH: i32 = 7;
+
+/// A session over the fixture: C4 and E4 in bar 3, G4 in bar 4, on track "Synth".
+fn session() -> Session {
+    session_with(vec![
+        Note::new(C4, 0, QUARTER, 100),
+        Note::new(E4, QUARTER, QUARTER, 80),
+        Note::new(G4, BAR, QUARTER, 60),
+    ])
+}
+
+fn session_with(notes: Vec<Note>) -> Session {
+    Session::new(project_with(notes).0)
+}
+
+fn bar(n: u32) -> TransformTarget<'static> {
+    TransformTarget::Bars { track: "Synth", start_bar: n, end_bar: n }
+}
+
+/// The notes as they would be if the open proposal were accepted.
+fn proposed(s: &Session) -> Vec<(u8, u64, u64, u8)> {
+    summary(&s.audible())
+}
+
+#[test]
+fn transposing_the_notes_of_a_bar_proposes_them_moved_and_changes_nothing_yet() {
+    let mut s = session();
+    let before = summary(s.project());
+
+    let proposal = s.transform_notes(bar(3), Transform::Transpose { semitones: FIFTH }).unwrap();
+
+    let variation = proposal.chosen();
+    assert_eq!((variation.removed.len(), variation.added.len()), (2, 2), "the two notes of bar 3");
+    assert_eq!(summary(s.project()), before, "the project is as it was");
+    assert_eq!(
+        proposed(&s),
+        vec![(G4, BAR_3, QUARTER, 100), (E4 + 7, BAR_3 + QUARTER, QUARTER, 80), (G4, BAR_3 + BAR, QUARTER, 60)],
+        "bar 3 is a fifth up; bar 4 is untouched"
+    );
+}
+
+#[test]
+fn accepting_a_transform_is_one_undo_step() {
+    let mut s = session();
+    let before = summary(s.project());
+    let id = s.transform_notes(bar(3), Transform::Transpose { semitones: -12 }).unwrap().id;
+
+    s.accept(id).unwrap().expect("the proposal was the open one");
+    assert_eq!(summary(s.project())[0], (C4 - 12, BAR_3, QUARTER, 100));
+
+    s.undo().unwrap();
+    assert_eq!(summary(s.project()), before);
+}
+
+#[test]
+fn the_notes_given_are_the_only_ones_transformed_and_the_rest_keep_their_identity() {
+    let mut s = session();
+    let all = refs(s.project());
+    let just_e4 = [all[1]];
+
+    let id = s.transform_notes(TransformTarget::Notes(&just_e4), Transform::Transpose { semitones: 1 }).unwrap().id;
+    s.accept(id).unwrap();
+
+    let after = refs(s.project());
+    assert!(after.contains(&all[0]) && after.contains(&all[2]), "C4 and G4 are the same notes as before");
+    assert_eq!(summary(s.project())[1].0, E4 + 1);
+}
+
+#[test]
+fn quantising_moves_the_notes_that_are_off_the_grid_by_the_rule_of_the_q_key() {
+    // On the grid; a little late; exactly halfway (goes later); and in the last half step of the clip (goes back).
+    let mut s = session_with(vec![
+        Note::new(C4, 0, SIXTEENTH, 100),
+        Note::new(E4, 250, SIXTEENTH, 100),
+        Note::new(G4, 600, SIXTEENTH, 100),
+        Note::new(C4, 2 * BAR - 10, SIXTEENTH, 100),
+    ]);
+
+    s.transform_notes(TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 4 }, Transform::Quantise { step_ticks: SIXTEENTH })
+        .unwrap();
+
+    let starts: Vec<u64> = proposed(&s).iter().map(|n| n.1 - BAR_3).collect();
+    assert_eq!(starts, [0, 240, 720, 2 * BAR - SIXTEENTH]);
+}
+
+#[test]
+fn every_note_asked_for_is_in_the_proposal_so_accepting_hands_them_all_back() {
+    // Of three notes asked for, only one is off the grid.
+    let mut s = session_with(vec![
+        Note::new(C4, 0, SIXTEENTH, 100),
+        Note::new(E4, 250, SIXTEENTH, 100),
+        Note::new(G4, 480, SIXTEENTH, 100),
+    ]);
+
+    let proposal = s.transform_notes(bar(3), Transform::Quantise { step_ticks: SIXTEENTH }).unwrap();
+    assert_eq!((proposal.chosen().removed.len(), proposal.chosen().added.len()), (3, 3));
+    let id = proposal.id;
+
+    // The app selects what accepting returns: all three, so "now down an octave" still means all three.
+    let accepted = s.accept(id).unwrap().expect("the proposal was the open one");
+    assert_eq!(accepted.len(), 3);
+    assert_eq!(accepted, refs(s.project()));
+}
+
+#[test]
+fn a_note_that_plays_in_two_places_is_transformed_once() {
+    // One clip of one note, placed at bar 1 and again at bar 2: the note is heard twice.
+    let mut p = saw_core::Project::new(120.0, saw_core::TimeSignature::new(4, 4));
+    let clip = p.add_clip(Clip::midi(BAR, vec![Note::new(C4, 0, QUARTER, 100)]));
+    let track = p.add_track("Synth");
+    p.place_clip(track, clip, 0);
+    p.place_clip(track, clip, BAR);
+    let mut s = Session::new(p);
+    assert_eq!(summary(s.project()).len(), 2);
+
+    let target = TransformTarget::Bars { track: "Synth", start_bar: 1, end_bar: 2 };
+    let id = s.transform_notes(target, Transform::Transpose { semitones: 2 }).unwrap().id;
+    s.accept(id).unwrap();
+
+    assert_eq!(
+        summary(s.project()),
+        vec![(C4 + 2, 0, QUARTER, 100), (C4 + 2, BAR, QUARTER, 100)],
+        "still one note, heard twice, a tone up"
+    );
+}
+
+#[test]
+fn a_silent_note_stays_silent_when_velocities_are_scaled() {
+    let mut s = session_with(vec![Note::new(C4, 0, QUARTER, 0), Note::new(E4, QUARTER, QUARTER, 80)]);
+
+    s.transform_notes(bar(3), Transform::ScaleVelocity { percent: 200 }).unwrap();
+
+    let velocities: Vec<u8> = proposed(&s).iter().map(|n| n.3).collect();
+    assert_eq!(velocities, [0, 127]);
+}
+
+#[test]
+fn a_bad_value_is_what_is_reported_even_where_there_are_no_notes() {
+    let mut s = session();
+    // Bar 1 is empty, and the velocity is not one a note can have.
+    let refusal = s.transform_notes(bar(1), Transform::SetVelocity { velocity: 200 }).unwrap_err();
+    assert_eq!(refusal, TransformError::BadVelocity { velocity: 200 });
+}
+
+#[test]
+fn setting_the_velocity_gives_every_note_that_number() {
+    let mut s = session();
+
+    s.transform_notes(bar(3), Transform::SetVelocity { velocity: 64 }).unwrap();
+
+    let velocities: Vec<u8> = proposed(&s).iter().map(|n| n.3).collect();
+    assert_eq!(velocities, [64, 64, 60], "bar 3 at 64; bar 4 as it was");
+}
+
+#[test]
+fn scaling_the_velocity_keeps_the_notes_in_proportion_and_within_what_a_note_can_have() {
+    // Loud, middling and nearly silent.
+    let mut s = session_with(vec![
+        Note::new(C4, 0, QUARTER, 120),
+        Note::new(E4, QUARTER, QUARTER, 80),
+        Note::new(G4, 2 * QUARTER, QUARTER, 1),
+    ]);
+
+    s.transform_notes(bar(3), Transform::ScaleVelocity { percent: 50 }).unwrap();
+    let halved: Vec<u8> = proposed(&s).iter().map(|n| n.3).collect();
+    assert_eq!(halved, [60, 40, 1], "half as loud, and never silent");
+
+    s.transform_notes(bar(3), Transform::ScaleVelocity { percent: 150 }).unwrap();
+    let louder: Vec<u8> = proposed(&s).iter().map(|n| n.3).collect();
+    assert_eq!(louder, [127, 120, 2], "half as loud again, and never past the loudest (1 and a half rounds to 2)");
+}
+
+#[test]
+fn a_transform_replaces_an_open_proposal_with_one_of_its_own() {
+    let mut s = session();
+    let first = s.transform_notes(bar(3), Transform::Transpose { semitones: 2 }).unwrap().id;
+
+    let second = s.transform_notes(bar(4), Transform::SetVelocity { velocity: 90 }).unwrap();
+
+    assert_ne!(second.id, first);
+    assert_eq!(second.variations.len(), 1);
+    assert_eq!(proposed(&s)[0].0, C4, "the first proposal's transpose is gone");
+}
+
+#[test]
+fn a_transform_that_cannot_be_made_explains_itself_and_changes_nothing() {
+    let mut s = session();
+    let open = s.transform_notes(bar(3), Transform::Transpose { semitones: 2 }).unwrap().id;
+    let state = (summary(s.project()), proposed(&s));
+    let e4 = [refs(s.project())[1]];
+    let gone = [NoteRef { note: saw_core::NoteId(99), ..e4[0] }];
+
+    let refusals: Vec<(TransformTarget, Transform, &str)> = vec![
+        (bar(3), Transform::Transpose { semitones: 80 }, "above the highest note"),
+        (bar(3), Transform::Transpose { semitones: -80 }, "below the lowest note"),
+        (bar(3), Transform::Transpose { semitones: 0 }, "nothing would change"),
+        (bar(3), Transform::Quantise { step_ticks: 0 }, "step"),
+        (bar(3), Transform::Quantise { step_ticks: QUARTER }, "nothing would change"),
+        (bar(3), Transform::SetVelocity { velocity: 0 }, "1 to 127"),
+        (bar(3), Transform::SetVelocity { velocity: 128 }, "1 to 127"),
+        (bar(3), Transform::ScaleVelocity { percent: 0 }, "percent"),
+        (bar(1), Transform::Transpose { semitones: 2 }, "no notes"),
+        (TransformTarget::Notes(&[]), Transform::Transpose { semitones: 2 }, "no notes"),
+        (TransformTarget::Notes(&gone), Transform::Transpose { semitones: 2 }, "no longer"),
+        (TransformTarget::Bars { track: "Bass", start_bar: 3, end_bar: 3 }, Transform::Transpose { semitones: 2 }, "\"Synth\""),
+        (TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 9 }, Transform::Transpose { semitones: 2 }, "4 bars"),
+        (TransformTarget::Bars { track: "Synth", start_bar: 4, end_bar: 3 }, Transform::Transpose { semitones: 2 }, "bar"),
+    ];
+    for (target, transform, says) in refusals {
+        let refusal = s.transform_notes(target, transform).unwrap_err().to_string();
+        assert!(refusal.contains(says), "{transform:?}: \"{refusal}\" should say \"{says}\"");
+        assert_eq!((summary(s.project()), proposed(&s)), state, "{transform:?} changed something");
+        assert_eq!(s.proposal().map(|p| p.id), Some(open), "{transform:?} closed the open proposal");
+    }
+}
+
+#[test]
+fn a_transpose_off_the_top_names_the_note_that_would_not_fit() {
+    let mut s = session_with(vec![Note::new(C4, 0, QUARTER, 100), Note::new(120, QUARTER, QUARTER, 100)]);
+
+    let refusal = s.transform_notes(bar(3), Transform::Transpose { semitones: 12 }).unwrap_err();
+
+    assert!(matches!(refusal, TransformError::OutOfRange { .. }), "{refusal:?}");
+    // The note is C9, at beat 2 of bar 3.
+    let said = refusal.to_string();
+    assert!(said.contains("C9") && said.contains("3.2.000"), "{said}");
+}
+
+#[test]
+fn notes_on_two_tracks_cannot_be_transformed_together() {
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, QUARTER, 100)]);
+    let bass = p.add_track("Bass");
+    let clip = p.add_clip(Clip::midi(BAR, vec![Note::new(36, 0, QUARTER, 100)]));
+    p.place_clip(bass, clip, 0);
+    let both = refs(&p);
+    let mut s = Session::new(p);
+
+    let refusal = s.transform_notes(TransformTarget::Notes(&both), Transform::Transpose { semitones: 2 }).unwrap_err();
+
+    assert_eq!(refusal, TransformError::SeveralTracks);
+}
+
+#[test]
+fn a_hand_edit_discards_a_proposed_transform_like_any_other_proposal() {
+    let mut s = session();
+    s.transform_notes(bar(3), Transform::Transpose { semitones: 2 }).unwrap();
+    let c4 = refs(s.project())[0];
+
+    s.edit(vec![Command::DeleteNotes { notes: vec![c4] }]).unwrap();
+
+    assert!(s.proposal().is_none());
+}

@@ -386,11 +386,13 @@ mod notation;
 mod scale;
 mod session;
 pub mod storage;
+mod transform;
 
 pub use commands::{Command, CommandError};
 pub use history::History;
 pub use notation::{BadLine, NotesError, RegionError};
 pub use scale::{Key, NoSuchKey, SCALES, Scale};
+pub use transform::{Transform, TransformError, TransformTarget};
 pub use session::{
     Hearing, KeyChange, MAX_VARIATIONS, NotesWrite, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
     Variation,

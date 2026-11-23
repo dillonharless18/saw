@@ -2,7 +2,7 @@
 // changing the project's settings. There is none for saving, opening or
 // creating a project: those stay with the user.
 
-import type { Bridge, ProjectView, ScaleInfo, SettingsResult } from "../bridge";
+import type { Bridge, NoteRef, NoteTransform, ProjectView, ScaleInfo, SettingsResult } from "../bridge";
 import { messageOf } from "../errors";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import type { Tool } from "./chat";
@@ -60,8 +60,8 @@ export interface Proposals {
 const NO_PROPOSALS: Proposals = { answering: () => null, open: () => null };
 
 /**
- * `write_notes`: the model's only way to change the notes, and it only
- * proposes. `onProposed` receives the project carrying the proposal.
+ * `write_notes`: the model's way to write notes out (it can also transform
+ * ones that exist, with `transform_notes`), and it only proposes. `onProposed` receives the project carrying the proposal.
  *
  * A labelled variation joins the proposal already written for the current
  * question, so the alternatives offered for one request end up together.
@@ -152,6 +152,156 @@ export function writeNotesTool(
         });
       } catch (error) {
         // The core explains what is wrong with the notes in words the model can act on.
+        throw new Error(messageOf(error));
+      }
+      onProposed(result.project);
+      return result.summary;
+    },
+  };
+}
+
+/** The steps notes can be quantised to, by name, in ticks (960 to a quarter note): the Grid menu's. */
+const STEPS: Record<string, number> = { "1/4": 960, "1/8": 480, "1/16": 240, "1/32": 120 };
+/** What `step` says when the operation is not a quantise. A word, not null: see `UNCHANGED`. */
+const NO_STEP = "none";
+/** The quietest and loudest a note can be made. */
+const MIN_VELOCITY = 1;
+const MAX_VELOCITY = 127;
+
+/** The furthest a transpose can go: from the lowest note there is to the highest. */
+const MAX_SEMITONES = 127;
+/** The most velocities can be scaled by: enough to take the softest note to the hardest. */
+const MAX_PERCENT = 12_700;
+
+const OPERATIONS = ["transpose", "quantise", "set_velocity", "scale_velocity"] as const;
+
+/**
+ * `transform_notes`: the model changes notes that exist (transpose, quantise,
+ * velocity) without writing them out again. Like `write_notes` it only
+ * proposes, and `onProposed` receives the project carrying the proposal.
+ * `selected` gives the notes that were selected when the question was asked.
+ */
+export function transformNotesTool(
+  bridge: Pick<Bridge, "transformNotes">,
+  onProposed: (project: ProjectView) => void,
+  selected: () => readonly NoteRef[],
+): Tool {
+  return {
+    spec: {
+      name: "transform_notes",
+      description:
+        "Change notes that are already there, all in the same way, without writing them out: transpose them, " +
+        "quantise their starts to the grid, or change how hard they are played. Use it in place of write_notes " +
+        "whenever the request is to move, tighten or re-weight existing notes and not to change which notes " +
+        "there are: it is exact, and it leaves every other note untouched. Like write_notes it changes nothing: " +
+        "it opens a proposal the user hears and accepts or rejects, in place of one that is still open, and it " +
+        "cannot be one of several variations. Act on the user's selection, or on every note of a track that " +
+        "starts in a range of bars. One operation per call, and calls do not add up: each is worked out from " +
+        "the music as it is and replaces the proposal before it. For two kinds of change at once (up a fifth " +
+        "and quieter), write the result out with write_notes instead.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          target: {
+            type: "string",
+            enum: ["selection", "bars"],
+            description:
+              'Which notes: "selection" for the notes the user had selected when they asked (their message lists ' +
+              'them), or "bars" for the notes that start in start_bar to end_bar on track.',
+          },
+          track: {
+            type: ["string", "null"],
+            description: 'With "bars": the track\'s name as read_region shows it, for example "Synth". Otherwise null.',
+          },
+          start_bar: { type: ["integer", "null"], description: 'With "bars": the first bar, counted from 1. Otherwise null.' },
+          end_bar: { type: ["integer", "null"], description: 'With "bars": the last bar, inclusive. Otherwise null.' },
+          operation: {
+            type: "string",
+            enum: [...OPERATIONS],
+            description:
+              "transpose: move every pitch by semitones. quantise: move every start to the nearest step (lengths " +
+              "are kept). set_velocity: play every note at velocity. scale_velocity: play every note percent " +
+              "per cent as hard as now, keeping their differences.",
+          },
+          semitones: {
+            type: ["integer", "null"],
+            description:
+              "For transpose: how many semitones up (12 is an octave, 7 a fifth) or, negative, down. Otherwise null. " +
+              "It moves every note the same distance, so it can take notes out of the project's key.",
+          },
+          step: {
+            type: "string",
+            enum: [...Object.keys(STEPS), NO_STEP],
+            description: `For quantise: the step to snap to, as a note value. Otherwise "${NO_STEP}".`,
+          },
+          velocity: {
+            type: ["integer", "null"],
+            description: `For set_velocity: ${MIN_VELOCITY} (softest) to ${MAX_VELOCITY} (hardest). Otherwise null.`,
+          },
+          percent: {
+            type: ["integer", "null"],
+            description:
+              "For scale_velocity: 100 leaves the notes as they are, 80 makes them a little softer, 120 a little " +
+              `harder; each stays within ${MIN_VELOCITY} to ${MAX_VELOCITY}. Otherwise null.`,
+          },
+        },
+        required: ["target", "track", "start_bar", "end_bar", "operation", "semitones", "step", "velocity", "percent"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      // Model output: check it before it reaches the core.
+      const {
+        target,
+        track = null,
+        start_bar = null,
+        end_bar = null,
+        operation,
+        semitones = null,
+        step = NO_STEP,
+        velocity = null,
+        percent = null,
+      } = (input ?? {}) as Record<string, unknown>;
+      const isWhole = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value);
+
+      let transform: NoteTransform | null = null;
+      if (operation === "transpose" && isWhole(semitones) && semitones !== 0 && Math.abs(semitones) <= MAX_SEMITONES) {
+        transform = { type: "transpose", semitones };
+      } else if (operation === "quantise" && typeof step === "string" && Object.hasOwn(STEPS, step)) {
+        transform = { type: "quantise", stepTicks: STEPS[step] };
+      } else if (operation === "set_velocity" && isWhole(velocity) && velocity >= MIN_VELOCITY && velocity <= MAX_VELOCITY) {
+        transform = { type: "setVelocity", velocity };
+      } else if (operation === "scale_velocity" && isWhole(percent) && percent > 0 && percent <= MAX_PERCENT) {
+        transform = { type: "scaleVelocity", percent };
+      }
+      const inBars = target === "bars" && typeof track === "string" && isBarNumber(start_bar) && isBarNumber(end_bar);
+      if (!transform || !(target === "selection" || inBars)) {
+        throw new Error(
+          'INVALID_INPUT: transform_notes needs target ("selection", or "bars" with track, start_bar and end_bar), ' +
+            `and operation with its own value: transpose with semitones (a whole number, not 0, at most ` +
+            `${MAX_SEMITONES} either way), quantise with step ` +
+            `(${Object.keys(STEPS).join(", ")}), set_velocity with velocity (${MIN_VELOCITY} to ${MAX_VELOCITY}), or ` +
+            `scale_velocity with percent (a whole number above 0). Got ${JSON.stringify(input)}`,
+        );
+      }
+      const notes = target === "selection" ? [...selected()] : null;
+      if (notes !== null && notes.length === 0) {
+        throw new Error(
+          'INVALID_INPUT: nothing is selected, so there is no selection to transform. Use target "bars" with a ' +
+            "track and a range of bars.",
+        );
+      }
+      let result;
+      try {
+        result = await bridge.transformNotes({
+          notes,
+          track: inBars ? (track as string) : null,
+          startBar: inBars ? (start_bar as number) : null,
+          endBar: inBars ? (end_bar as number) : null,
+          transform,
+        });
+      } catch (error) {
+        // The core says why in words the model can act on.
         throw new Error(messageOf(error));
       }
       onProposed(result.project);

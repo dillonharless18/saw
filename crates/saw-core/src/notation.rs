@@ -41,7 +41,7 @@ impl fmt::Display for Position {
     }
 }
 
-fn pitch_name(pitch: u8) -> String {
+pub(crate) fn pitch_name(pitch: u8) -> String {
     format!("{}{}", NOTE_NAMES[pitch as usize % 12], pitch as i32 / 12 - 1)
 }
 

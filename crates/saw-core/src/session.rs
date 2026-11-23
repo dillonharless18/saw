@@ -5,14 +5,18 @@
 use std::fmt;
 
 use crate::notation::bars;
-use crate::{Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Project, RegionError, TrackId};
+use crate::{
+    Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Project, RegionError, TrackId, Transform,
+    TransformError, TransformTarget,
+};
 
 /// The most variations one proposal holds: one for each of the keys 1 to 9.
 pub const MAX_VARIATIONS: usize = 9;
 
-/// One way a proposal could go: replace the notes on `track` that start in
-/// `[start_tick, end_tick)` with `added`. Nothing here says who or what
-/// produced it.
+/// One way a proposal could go: on `track`, the notes `removed` go and
+/// `added` come, all within `[start_tick, end_tick)`. (A write replaces
+/// every note that starts there; a transform, only the notes it was given.)
+/// Nothing here says who or what produced it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Variation {
     /// A short name to tell the variations apart.
@@ -558,6 +562,18 @@ impl Session {
         })
     }
 
+    /// Propose `transform` over the notes `target` names: a proposal of its
+    /// own, in place of one that is open, made of the notes it would change.
+    /// The project is not changed. A transform that cannot be made leaves
+    /// everything, an open proposal included, as it was.
+    pub fn transform_notes(&mut self, target: TransformTarget, transform: Transform) -> Result<&Proposal, TransformError> {
+        let variation = self.project.transformed(target, transform)?;
+        let variation = self
+            .tried(variation)
+            .map_err(|(position, reason)| TransformError::Refused { position, reason })?;
+        Ok(self.open_proposal(variation))
+    }
+
     /// Check `write` against the project and turn it into a variation.
     fn variation_for(&self, write: &NotesWrite) -> Result<Variation, WriteError> {
         let NotesWrite {
@@ -617,20 +633,20 @@ impl Session {
         };
 
         self.tried(variation)
+            .map_err(|(position, reason)| WriteError::Refused { position, reason })
     }
 
     /// `variation`, once it has been tried on a copy of the project, so that
-    /// accepting it can't fail on a note the project refuses.
-    fn tried(&self, variation: Variation) -> Result<Variation, WriteError> {
+    /// accepting it can't fail on a note the project refuses. A refusal is
+    /// the position of the note refused (if it was one being added) and why.
+    fn tried(&self, variation: Variation) -> Result<Variation, (String, CommandError)> {
         let mut trial = self.project.clone();
         for command in variation.commands() {
             let position = match &command {
                 Command::AddNote { start_tick, .. } => self.project.position_at(*start_tick).to_string(),
                 _ => String::new(),
             };
-            trial
-                .apply(command)
-                .map_err(|reason| WriteError::Refused { position, reason })?;
+            trial.apply(command).map_err(|reason| (position, reason))?;
         }
         Ok(variation)
     }

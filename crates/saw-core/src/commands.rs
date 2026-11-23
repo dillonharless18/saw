@@ -402,6 +402,15 @@ impl Project {
         target - offset
     }
 
+    /// How far `QuantiseNotes` would move note `r` (see `quantised_start`):
+    /// later if positive, earlier if negative. `None` if there is no such note.
+    pub(crate) fn quantise_shift(&self, r: NoteRef, step: u64) -> Option<i64> {
+        let note = self.note(r)?;
+        let quantised = self.quantised_start(r, note.start_tick, step);
+        // Both are starts inside one clip, far below what an i64 holds.
+        Some(quantised as i64 - note.start_tick as i64)
+    }
+
     /// Give each listed note the start beside it (in its clip), which the
     /// caller has checked. Returns what each had, once per note, to put back.
     fn set_starts(&mut self, notes: Vec<(NoteRef, u64)>) -> Vec<(NoteRef, u64)> {

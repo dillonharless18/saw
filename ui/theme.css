@@ -21,9 +21,10 @@
 
   /* Accent */
   --accent: #ff5c8a;
-  /* Behind a control that is lit (a switch that is on): the accent, thinned. */
-  --lit-fill: color-mix(in srgb, var(--accent) 22%, transparent);
   --accent-text: #16171b;
+  /* Behind a control that is lit (a switch that is on, the track that is showing): the accent, thinned.
+     It follows the light theme's accent by itself, so it has no entry there. */
+  --lit-fill: color-mix(in srgb, var(--accent) 22%, transparent);
 
   /* Piano roll */
   --grid-line: #23252b;
@@ -452,8 +453,10 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
+/* The track that is showing: lit as a switch that is on is, and heavier so it is told apart by more than colour. */
 .track-list .track.is-shown {
   border-color: var(--accent);
+  background: var(--lit-fill);
   color: var(--text);
   font-weight: 600;
 }

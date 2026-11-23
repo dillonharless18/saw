@@ -129,7 +129,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const [savedAs, setSavedAs] = useState<string | null>(null);
   const projectName = savedAs ?? UNTITLED;
   // Why the last save or open failed, or why the last project was not reopened; shown under the header.
-  const [fileNotice, setFileNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const unsaved = project?.unsaved ?? false;
   // The window's title: the project's name, marked the way macOS marks unsaved documents.
   useEffect(() => {
@@ -165,7 +165,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       .then((opened) => {
         startOn(opened);
         setSavedAs(null);
-        setFileNotice(null);
+        setNotice(null);
         setCreating(false);
       })
       .catch((error) => setCreateError(messageOf(error)))
@@ -183,7 +183,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     if (projectWorkUnderWay.current) return;
     projectWorkUnderWay.current = true;
     work()
-      .catch((error) => setFileNotice(messageOf(error)))
+      .catch((error) => setNotice(messageOf(error)))
       .finally(() => {
         projectWorkUnderWay.current = false;
       });
@@ -193,7 +193,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const showSaved = useCallback(async (saved: NamedProject) => {
     setSavedAs(saved.name);
     setProject(saved.project);
-    setFileNotice(null);
+    setNotice(null);
     await chat.current?.save();
   }, []);
 
@@ -218,7 +218,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         if (opened === null) return;
         startOn(opened.project);
         setSavedAs(opened.name);
-        setFileNotice(null);
+        setNotice(null);
       }),
     );
   }, [bridge, claudeBusy, leave, startOn, withFile]);
@@ -296,7 +296,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   useEffect(() => {
     bridge.getProject().then(setProject);
     bridge.projectName().then(setSavedAs);
-    bridge.launchNotice().then((notice) => notice && setFileNotice(notice));
+    bridge.launchNotice().then((notice) => notice && setNotice(notice));
     return bridge.onPlayhead(setPlayheadTick);
   }, [bridge]);
 
@@ -626,10 +626,10 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           <TempoField bpm={project.tempoBpm} revision={answers} onChange={(bpm) => edit({ type: "setTempo", bpm })} />
         )}
       </header>
-      {fileNotice && (
-        <div className="file-notice" inert={modal}>
-          <p role="alert">{fileNotice}</p>
-          <button type="button" className="quiet" onClick={() => setFileNotice(null)}>
+      {notice && (
+        <div className="app-notice" inert={modal}>
+          <p role="alert">{notice}</p>
+          <button type="button" className="quiet" onClick={() => setNotice(null)}>
             Dismiss
           </button>
         </div>

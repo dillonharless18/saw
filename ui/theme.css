@@ -360,7 +360,7 @@ button:disabled {
 }
 
 /* What last happened to the project's file: saved, or why a save or open failed. */
-.file-notice {
+.app-notice {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -370,7 +370,7 @@ button:disabled {
   border-left: 3px solid var(--accent);
 }
 
-.file-notice p {
+.app-notice p {
   margin: 0;
   flex: 1;
 }

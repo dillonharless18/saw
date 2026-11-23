@@ -95,7 +95,7 @@ fn settings_and_accepted_proposals_count_but_an_open_proposal_does_not() {
     assert!(s.has_unsaved_changes());
     save(&mut s);
 
-    s.set_project(ProjectSettings { length_bars: Some(8), loop_bars: None, tempo_bpm: None }).unwrap();
+    s.set_project(ProjectSettings { length_bars: Some(8), loop_bars: None, tempo_bpm: None, key: None }).unwrap();
     assert!(s.has_unsaved_changes());
 }
 

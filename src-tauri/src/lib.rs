@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use saw_core::storage::{self, ChatEntry, StorageError};
 use saw_core::{
-    ClipId, Command, CommandError, Hearing, Key, NoteId, NoteRef, NotesWrite, Project, ProjectSettings, Proposal,
+    ClipId, Command, CommandError, Hearing, Key, KeyChange, NoteId, NoteRef, NotesWrite, Project, ProjectSettings, Proposal,
     SCALES, Session, TimeSignature, TrackId,
 };
 use saw_engine::output::start_default_output;
@@ -392,7 +392,7 @@ impl TryFrom<CommandDto> for Command {
             CommandDto::SetKey {
                 key: Some(KeyDto { root, scale }),
             } => {
-                let key = Key::new(root, &scale).ok_or(format!("there is no key with root {root} and scale \"{scale}\""))?;
+                let key = Key::named(root, &scale).map_err(|e| e.to_string())?;
                 Command::SetKey { key: Some(key) }
             }
         })
@@ -848,6 +848,10 @@ struct ProjectSettingsDto {
     loop_start_bar: Option<u32>,
     loop_end_bar: Option<u32>,
     tempo_bpm: Option<f64>,
+    /// The key to put the project in, if it is to change to one.
+    key: Option<KeyDto>,
+    /// Whether to put the project in no key. Not together with `key`.
+    clear_key: bool,
 }
 
 /// What the model's `set_project` tool gets back: a summary for the model,
@@ -861,8 +865,8 @@ struct SettingsResult {
     project: ProjectView,
 }
 
-/// Change the project's length, loop and tempo together, at once, as one
-/// undo step. Errors are worded for the model.
+/// Change the project's length, loop, tempo and key together, at once, as
+/// one undo step. Errors are worded for the model.
 #[tauri::command]
 fn set_project(state: tauri::State<'_, AppState>, settings: ProjectSettingsDto) -> Result<SettingsResult, String> {
     let loop_bars = match (settings.loop_start_bar, settings.loop_end_bar) {
@@ -870,12 +874,21 @@ fn set_project(state: tauri::State<'_, AppState>, settings: ProjectSettingsDto) 
         (None, None) => None,
         _ => return Err("nothing was changed: give both loop_start_bar and loop_end_bar, or neither".to_string()),
     };
+    let key = match (settings.key, settings.clear_key) {
+        (Some(_), true) => return Err("nothing was changed: give a key or ask for none, not both".to_string()),
+        (Some(KeyDto { root, scale }), false) => {
+            Some(KeyChange::Set(Key::named(root, &scale).map_err(|e| format!("nothing was changed: {e}"))?))
+        }
+        (None, true) => Some(KeyChange::Clear),
+        (None, false) => None,
+    };
     let mut session = lock(&state.session, "session")?;
     let change = session
         .set_project(ProjectSettings {
             length_bars: settings.length_bars,
             loop_bars,
             tempo_bpm: settings.tempo_bpm,
+            key,
         })
         .map_err(|e| e.to_string())?;
     play_session(&state, &session)?;
@@ -883,6 +896,10 @@ fn set_project(state: tauri::State<'_, AppState>, settings: ProjectSettingsDto) 
         "Done: {}. It took effect at once; the user sees it in the chat and can undo it.",
         change.changes.join("; ")
     );
+    // A key just set is spelt out, so notes written next are written from it and not from memory.
+    if let Some(KeyChange::Set(key)) = key {
+        summary.push_str(&format!(" The project is in {}.", key.described()));
+    }
     if change.proposal_discarded {
         summary.push_str(
             " The change you had proposed was discarded, because it reached beyond the project's new end; tell the user.",

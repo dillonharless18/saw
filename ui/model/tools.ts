@@ -2,8 +2,9 @@
 // changing the project's settings. There is none for saving, opening or
 // creating a project: those stay with the user.
 
-import type { Bridge, ProjectView, SettingsResult } from "../bridge";
+import type { Bridge, ProjectView, ScaleInfo, SettingsResult } from "../bridge";
 import { messageOf } from "../errors";
+import { NOTE_NAMES } from "../pianoRoll/noteText";
 import type { Tool } from "./chat";
 
 /** Highest bar number the core's 32-bit bar count can take. */
@@ -166,24 +167,35 @@ const MAX_TEMPO = 300;
 
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
+/** What `key_root` says to take the project out of its key. */
+const NO_KEY = "none";
+
 /**
- * `set_project`: the model changes the project's length, loop and tempo.
- * Unlike a note edit it is not proposed: it takes effect at once, as one
- * undo step, and `onApplied` receives what changed so the chat can show it
- * with an Undo.
+ * `set_project`: the model changes the project's length, loop, tempo and
+ * key. Unlike a note edit it is not proposed: it takes effect at once, as
+ * one undo step, and `onApplied` receives what changed so the chat can show
+ * it with an Undo. `scales` are the scales the core has, for the model to
+ * choose from; before they are known a scale is taken by name and the core
+ * judges it.
  */
-export function setProjectTool(bridge: Pick<Bridge, "setProject">, onApplied: (result: SettingsResult) => void): Tool {
+export function setProjectTool(
+  bridge: Pick<Bridge, "setProject">,
+  onApplied: (result: SettingsResult) => void,
+  scales: readonly ScaleInfo[] = [],
+): Tool {
+  const scaleIds = scales.map((scale) => scale.id);
   return {
     spec: {
       name: "set_project",
       description:
-        "Change the project's settings: its length in bars, the bars that loop, and the tempo. Give the ones " +
+        "Change the project's settings: its length in bars, the bars that loop, the tempo, and the key. Give the ones " +
         "to change and null for the rest; any combination in one call is one step for the user to undo. " +
         "It takes effect at once (it is not a proposal): the user hears it, sees what changed in the chat, " +
         "and can undo it there. Length, then loop, then tempo are applied in that order, so the loop may " +
         "name bars that only exist at the new length. Shortening the project hides the notes beyond the new " +
         "end without deleting them; lengthening brings them back. The current values are in the user's " +
-        `message. Limits: 1 to ${MAX_BARS} bars; ${MIN_TEMPO} to ${MAX_TEMPO} bpm.`,
+        `message. Limits: 1 to ${MAX_BARS} bars; ${MIN_TEMPO} to ${MAX_TEMPO} bpm. The key is a guide for the user ` +
+        "and for you (its notes are marked on the piano roll); setting it changes no notes.",
       inputSchema: {
         type: "object",
         properties: {
@@ -205,8 +217,23 @@ export function setProjectTool(bridge: Pick<Bridge, "setProject">, onApplied: (r
               "The new tempo in quarter notes a minute (whatever the time signature), or null to leave it. " +
               "Fractions are allowed.",
           },
+          key_root: {
+            type: ["string", "null"],
+            enum: [...NOTE_NAMES, NO_KEY, null],
+            description:
+              `The root of the key to put the project in, written with sharps (A# for B flat), "${NO_KEY}" to take ` +
+              "it out of its key, or null to leave the key as it is. A note needs key_scale with it.",
+          },
+          key_scale: {
+            type: ["string", "null"],
+            // Listed once the core has said what they are.
+            ...(scaleIds.length > 0 ? { enum: [...scaleIds, null] } : {}),
+            description:
+              `The scale of the key, with a key_root note; null with "${NO_KEY}" or to leave the key as it is.` +
+              (scales.length > 0 ? ` One of: ${scales.map((scale) => `${scale.id} (${scale.name})`).join(", ")}.` : ""),
+          },
         },
-        required: ["length_bars", "loop_start_bar", "loop_end_bar", "tempo_bpm"],
+        required: ["length_bars", "loop_start_bar", "loop_end_bar", "tempo_bpm", "key_root", "key_scale"],
         additionalProperties: false,
       },
     },
@@ -217,7 +244,14 @@ export function setProjectTool(bridge: Pick<Bridge, "setProject">, onApplied: (r
         loop_start_bar = null,
         loop_end_bar = null,
         tempo_bpm = null,
+        key_root = null,
+        key_scale = null,
       } = (input ?? {}) as Record<string, unknown>;
+      // The key: left alone (both null), cleared ("none" and no scale), or a note with a scale.
+      const root = typeof key_root === "string" ? NOTE_NAMES.indexOf(key_root) : -1;
+      const keyLeft = key_root === null && key_scale === null;
+      const keyCleared = key_root === NO_KEY && key_scale === null;
+      const keySet = root >= 0 && typeof key_scale === "string";
       const barOrNull = (value: unknown) => value === null || isBarNumber(value);
       const wellFormed =
         barOrNull(length_bars) &&
@@ -225,13 +259,20 @@ export function setProjectTool(bridge: Pick<Bridge, "setProject">, onApplied: (r
         barOrNull(loop_end_bar) &&
         (tempo_bpm === null || isNumber(tempo_bpm)) &&
         // Both ends of the loop, or neither.
-        (loop_start_bar === null) === (loop_end_bar === null);
-      const asksForSomething = length_bars !== null || loop_start_bar !== null || tempo_bpm !== null;
+        (loop_start_bar === null) === (loop_end_bar === null) &&
+        (keyLeft || keyCleared || keySet);
+      const asksForSomething = length_bars !== null || loop_start_bar !== null || tempo_bpm !== null || !keyLeft;
       if (!wellFormed || !asksForSomething) {
         throw new Error(
           "INVALID_INPUT: set_project needs at least one of length_bars (a whole number from 1), " +
-            "loop_start_bar with loop_end_bar (whole numbers from 1, both or neither) and tempo_bpm (a number); " +
-            `null leaves a setting alone. Got ${JSON.stringify(input)}`,
+            "loop_start_bar with loop_end_bar (whole numbers from 1, both or neither), tempo_bpm (a number) and " +
+            `the key (key_root, one of ${NOTE_NAMES.join(" ")}, with key_scale; or key_root "${NO_KEY}" with ` +
+            `key_scale null); null leaves a setting alone. Got ${JSON.stringify(input)}`,
+        );
+      }
+      if (keySet && scaleIds.length > 0 && !scaleIds.includes(key_scale as string)) {
+        throw new Error(
+          `INVALID_INPUT: there is no scale "${key_scale}". The scales are ${scaleIds.join(", ")}.`,
         );
       }
       let result;
@@ -241,6 +282,8 @@ export function setProjectTool(bridge: Pick<Bridge, "setProject">, onApplied: (r
           loopStartBar: loop_start_bar as number | null,
           loopEndBar: loop_end_bar as number | null,
           tempoBpm: tempo_bpm as number | null,
+          key: keySet ? { root, scale: key_scale as string } : null,
+          clearKey: keyCleared,
         });
       } catch (error) {
         // The core says what is allowed in words the model can act on.

@@ -219,8 +219,90 @@ describe("the set_project tool", () => {
   it("has a schema strict tool use accepts", () => {
     const { inputSchema } = setProjectTool(createFakeBridge(), () => {}).spec;
     expect(inputSchema).toMatchObject({
-      required: ["length_bars", "loop_start_bar", "loop_end_bar", "tempo_bpm"],
+      required: ["length_bars", "loop_start_bar", "loop_end_bar", "tempo_bpm", "key_root", "key_scale"],
       additionalProperties: false,
     });
+  });
+});
+
+describe("the set_project tool and the key", () => {
+  const NOTHING = { length_bars: null, loop_start_bar: null, loop_end_bar: null, tempo_bpm: null, key_root: null, key_scale: null };
+  /** The scales the core is said to have, for these tests. */
+  const SCALES = [
+    { id: "major", name: "Major" },
+    { id: "minor", name: "Minor" },
+    { id: "minor-pentatonic", name: "Minor pentatonic" },
+  ];
+  const tool = (bridge = createFakeBridge()) => ({ bridge, tool: setProjectTool(bridge, () => {}, SCALES) });
+
+  it("puts the project in the key the model names, the root as a number from C", async () => {
+    const { bridge, tool: setProject } = tool();
+
+    await setProject.run({ ...NOTHING, key_root: "A", key_scale: "minor" });
+    await setProject.run({ ...NOTHING, key_root: "F#", key_scale: "minor-pentatonic", tempo_bpm: 90 });
+
+    expect(bridge.settingsCalls).toEqual([
+      settingsAsked({ key: { root: 9, scale: "minor" } }),
+      settingsAsked({ key: { root: 6, scale: "minor-pentatonic" }, tempoBpm: 90 }),
+    ]);
+  });
+
+  it("takes the project out of its key when the root is \"none\"", async () => {
+    const { bridge, tool: setProject } = tool();
+
+    await setProject.run({ ...NOTHING, key_root: "none" });
+
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ clearKey: true })]);
+  });
+
+  it("leaves the key alone when both are null", async () => {
+    const { bridge, tool: setProject } = tool();
+
+    await setProject.run({ ...NOTHING, tempo_bpm: 100 });
+
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ tempoBpm: 100 })]);
+  });
+
+  it("refuses a key it cannot make sense of, without calling the core", async () => {
+    const { bridge, tool: setProject } = tool();
+    const bad = [
+      { ...NOTHING, key_root: "A" }, // a note with no scale
+      { ...NOTHING, key_scale: "minor" }, // a scale with no note
+      { ...NOTHING, key_root: "none", key_scale: "minor" },
+      { ...NOTHING, key_root: "H", key_scale: "minor" },
+      { ...NOTHING, key_root: "Bb", key_scale: "minor" }, // flats are written as sharps
+      { ...NOTHING, key_root: 9, key_scale: "minor" },
+    ];
+    for (const input of bad) await expect(setProject.run(input)).rejects.toThrow("INVALID_INPUT");
+    expect(bridge.settingsCalls).toEqual([]);
+  });
+
+  it("refuses a scale there is not, naming the ones there are", async () => {
+    const { bridge, tool: setProject } = tool();
+
+    const refusal = setProject.run({ ...NOTHING, key_root: "C", key_scale: "blues" });
+
+    await expect(refusal).rejects.toThrow(/"blues".*major, minor, minor-pentatonic/);
+    expect(bridge.settingsCalls).toEqual([]);
+  });
+
+  it("offers the model exactly the notes and the scales there are", () => {
+    const { properties } = setProjectTool(createFakeBridge(), () => {}, SCALES).spec.inputSchema as {
+      properties: Record<string, { enum?: unknown[] }>;
+    };
+
+    expect(properties.key_root.enum).toEqual(["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B", "none", null]);
+    expect(properties.key_scale.enum).toEqual(["major", "minor", "minor-pentatonic", null]);
+  });
+
+  it("still takes a scale by name before the scales are known, leaving the core to judge it", async () => {
+    const bridge = createFakeBridge();
+    const setProject = setProjectTool(bridge, () => {});
+
+    await setProject.run({ ...NOTHING, key_root: "D", key_scale: "dorian" });
+
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ key: { root: 2, scale: "dorian" } })]);
+    const { properties } = setProject.spec.inputSchema as { properties: Record<string, { enum?: unknown[] }> };
+    expect(properties.key_scale.enum).toBeUndefined();
   });
 });

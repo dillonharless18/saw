@@ -46,6 +46,8 @@ export const settingsAsked = (changed: Partial<ProjectSettings>): ProjectSetting
   loopStartBar: null,
   loopEndBar: null,
   tempoBpm: null,
+  key: null,
+  clearKey: false,
   ...changed,
 });
 
@@ -259,6 +261,15 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (settings.tempoBpm !== null) {
         changes.push(`Tempo ${after.tempoBpm} → ${settings.tempoBpm} bpm`);
         after = { ...after, tempoBpm: settings.tempoBpm };
+      }
+      // The key in the core's words is the core's business: the fake names it by its numbers.
+      if (settings.key !== null) {
+        changes.push(`Key → root ${settings.key.root}, ${settings.key.scale}`);
+        after = { ...after, key: { ...settings.key, pitchClasses: [] } };
+      }
+      if (settings.clearKey) {
+        changes.push("Key → none");
+        after = { ...after, key: null };
       }
       steps += 1;
       settled = { ...after, doneSteps: [...settled.doneSteps, steps], redoStep: null };

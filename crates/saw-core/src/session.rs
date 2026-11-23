@@ -5,7 +5,7 @@
 use std::fmt;
 
 use crate::notation::bars;
-use crate::{Command, CommandError, History, MAX_BARS, Note, NoteRef, NotesError, Project, RegionError, TrackId};
+use crate::{Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Project, RegionError, TrackId};
 
 /// The most variations one proposal holds: one for each of the keys 1 to 9.
 pub const MAX_VARIATIONS: usize = 9;
@@ -174,6 +174,14 @@ pub struct ProjectSettings {
     /// The first and last bar to loop, counted from 1, the last included.
     pub loop_bars: Option<(u32, u32)>,
     pub tempo_bpm: Option<f64>,
+    pub key: Option<KeyChange>,
+}
+
+/// What to do about the project's key: put it in one, or in none.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum KeyChange {
+    Set(Key),
+    Clear,
 }
 
 /// What a settings change did.
@@ -204,7 +212,7 @@ impl fmt::Display for SettingsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "nothing was changed: ")?;
         match self {
-            SettingsError::NothingAsked => write!(f, "give at least one of the length, the loop and the tempo"),
+            SettingsError::NothingAsked => write!(f, "give at least one of the length, the loop, the tempo and the key"),
             SettingsError::BadLoopBars { first, last, length_bars } => write!(
                 f,
                 "the loop must run from one bar to the same or a later bar, within bars 1 to {length_bars} \
@@ -422,9 +430,9 @@ impl Session {
         self.undo().map(|undone| undone.is_some())
     }
 
-    /// Change the length, the loop and the tempo together, as one undo step,
-    /// all or nothing. They are applied in that order, so a loop may name
-    /// bars that only exist at the new length.
+    /// Change the length, the loop, the tempo and the key together, as one
+    /// undo step, all or nothing. They are applied in that order, so a loop
+    /// may name bars that only exist at the new length.
     ///
     /// An open proposal stays unless the new length cuts it off, as for a
     /// change of settings made by hand.
@@ -433,8 +441,9 @@ impl Session {
             length_bars,
             loop_bars,
             tempo_bpm,
+            key,
         } = settings;
-        if length_bars.is_none() && loop_bars.is_none() && tempo_bpm.is_none() {
+        if length_bars.is_none() && loop_bars.is_none() && tempo_bpm.is_none() && key.is_none() {
             return Err(SettingsError::NothingAsked);
         }
         let mut commands = Vec::new();
@@ -462,6 +471,11 @@ impl Session {
         }
         if let Some(bpm) = tempo_bpm {
             commands.push(Command::SetTempo { bpm });
+        }
+        match key {
+            Some(KeyChange::Set(key)) => commands.push(Command::SetKey { key: Some(key) }),
+            Some(KeyChange::Clear) => commands.push(Command::SetKey { key: None }),
+            None => {}
         }
 
         let before = self.project.settings_in_words();

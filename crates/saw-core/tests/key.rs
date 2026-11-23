@@ -4,7 +4,9 @@
 mod common;
 
 use common::{C4, project_with};
-use saw_core::{Command, History, Key, Note, NotesWrite, Project, SCALES, Session, TimeSignature};
+use saw_core::{
+    Command, History, Key, KeyChange, Note, NotesWrite, Project, ProjectSettings, SCALES, Session, TimeSignature,
+};
 use serde_json::{Value, json};
 
 /// The 12 notes by number, as far as the tests name them.
@@ -179,4 +181,89 @@ fn a_file_with_a_key_that_does_not_exist_is_damaged() {
         assert!(refusal.starts_with("it is damaged"), "{bad}: {refusal}");
         assert!(refusal.contains("key"), "{bad}: {refusal}");
     }
+}
+
+// What an AI is told, and how it changes the key.
+
+/// A session over the fixture: 4 bars at 120 bpm, one note.
+fn session() -> Session {
+    Session::new(project_with(vec![Note::new(C4, 0, 960, 100)]).0)
+}
+
+fn in_key(root: u8, scale: &str) -> ProjectSettings {
+    ProjectSettings { key: Some(KeyChange::Set(key(root, scale))), ..ProjectSettings::default() }
+}
+
+#[test]
+fn the_text_an_ai_reads_says_the_key_and_its_notes_or_that_there_is_none() {
+    let mut s = session();
+    assert!(s.chat_context(&[]).contains("No key is set."), "{}", s.chat_context(&[]));
+    assert!(s.project().read_region(1, 1).unwrap().contains("No key is set."));
+
+    s.edit(vec![set(C, "minor")]).unwrap();
+
+    let told = "Key: C minor (C D D# F G G# A#).";
+    assert!(s.chat_context(&[]).contains(told), "{}", s.chat_context(&[]));
+    assert!(s.project().read_region(1, 1).unwrap().contains(told));
+}
+
+#[test]
+fn a_key_describes_itself_with_its_notes_for_whoever_just_set_it() {
+    assert_eq!(key(A, "minor").described(), "A minor (C D E F G A B)");
+}
+
+#[test]
+fn a_key_is_named_by_its_root_and_scale_in_small_letters() {
+    let mut s = session();
+    s.edit(vec![set(6, "major-pentatonic")]).unwrap();
+    assert!(s.chat_context(&[]).contains("Key: F# major pentatonic (C# D# F# G# A#)."), "{}", s.chat_context(&[]));
+}
+
+#[test]
+fn set_project_sets_changes_and_clears_the_key_saying_what_changed() {
+    let mut s = session();
+
+    assert_eq!(s.set_project(in_key(A, "minor")).unwrap().changes, ["Key none → A minor"]);
+    assert_eq!(s.project().key(), Some(key(A, "minor")));
+
+    assert_eq!(s.set_project(in_key(A, "dorian")).unwrap().changes, ["Key A minor → A dorian"]);
+
+    let clear = ProjectSettings { key: Some(KeyChange::Clear), ..ProjectSettings::default() };
+    assert_eq!(s.set_project(clear).unwrap().changes, ["Key A dorian → none"]);
+    assert_eq!(s.project().key(), None);
+}
+
+#[test]
+fn the_key_and_other_settings_asked_for_together_are_one_undo_step() {
+    let mut s = session();
+    let settings = ProjectSettings { tempo_bpm: Some(90.0), ..in_key(D, "major") };
+
+    let change = s.set_project(settings).unwrap();
+
+    assert_eq!(change.changes, ["Tempo 120 → 90 bpm", "Key none → D major"]);
+    s.undo().unwrap();
+    assert_eq!((s.project().tempo_bpm(), s.project().key()), (120.0, None));
+}
+
+#[test]
+fn asking_for_the_key_it_already_has_changes_nothing_and_says_so() {
+    let mut s = session();
+    s.set_project(in_key(E, "phrygian")).unwrap();
+
+    let again = s.set_project(in_key(E, "phrygian")).unwrap_err();
+
+    assert_eq!(again.to_string(), "nothing was changed: the project already has those settings");
+}
+
+#[test]
+fn a_key_that_does_not_exist_is_refused_with_the_scales_there_are() {
+    let no_scale = Key::named(C, "blues").unwrap_err().to_string();
+    assert!(no_scale.starts_with("there is no scale \"blues\""), "{no_scale}");
+    for scale in SCALES {
+        assert!(no_scale.contains(scale.id), "{no_scale} should list {}", scale.id);
+    }
+    // Said in the terms it was asked in: a scale, not a root number nobody gave.
+    assert!(!no_scale.contains("root"), "{no_scale}");
+    assert!(Key::named(12, "major").unwrap_err().to_string().contains("12"));
+    assert_eq!(Key::named(C, "major"), Ok(key(C, "major")));
 }

@@ -30,8 +30,7 @@ const longerAndFaster: Script[] = [
   says("It's 8 bars now, and a little faster."),
 ];
 
-async function renderApp(scripts: Script[] = longerAndFaster) {
-  const bridge = createFakeBridge(project); // 2 bars at 120 bpm
+async function renderApp(scripts: Script[] = longerAndFaster, bridge = createFakeBridge(project) /* 2 bars at 120 bpm */) {
   const provider = createScriptedProvider(...scripts);
   render(<App bridge={bridge} createProvider={() => provider} />);
   await screen.findByLabelText("Piano roll");
@@ -47,6 +46,43 @@ async function ask(user: ReturnType<typeof userEvent.setup>, question: string, r
 
 const card = () => screen.findByRole("group", { name: "Project changed" });
 const field = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
+
+describe("a change of key Claude makes", () => {
+  const intoAMinor: Script[] = [asks(settingsCall("k1", { key_root: "A", key_scale: "minor" })), says("It's in A minor now.")];
+
+  it("takes effect at once: the header shows it, and a card says so", async () => {
+    const { bridge, provider, user } = await renderApp(intoAMinor);
+
+    await ask(user, "put it in A minor", "It's in A minor now.");
+
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ key: { root: 9, scale: "minor" } })]);
+    expect((screen.getByLabelText("Key") as HTMLSelectElement).selectedOptions[0].textContent).toBe("A");
+    expect((screen.getByLabelText("Scale") as HTMLSelectElement).selectedOptions[0].textContent).toBe("Minor");
+    // The fake core's words for the change (the real ones, "Key none → A minor", are the core's and tested there).
+    expect(within(await card()).getByText("Key → root 9, minor")).toBeTruthy();
+    // The tool Claude was offered names the scales the core has (the fake's three).
+    const offered = provider.requests[0].tools.find((t) => t.name === "set_project")?.inputSchema as {
+      properties: { key_scale: { enum: unknown[] } };
+    };
+    expect(offered.properties.key_scale.enum).toEqual(["major", "minor", "dorian", null]);
+  });
+});
+
+describe("Claude taking the project out of its key", () => {
+  it("clears it at once, with a card, and the Scale menu goes", async () => {
+    const outOfKey: Script[] = [asks(settingsCall("k2", { key_root: "none", key_scale: null })), says("No key now.")];
+    const bridge = createFakeBridge({ ...project, key: { root: 9, scale: "minor", pitchClasses: [] } });
+    const { user } = await renderApp(outOfKey, bridge);
+    expect(screen.queryByLabelText("Scale")).not.toBeNull();
+
+    await ask(user, "take the key off", "No key now.");
+
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ clearKey: true })]);
+    expect((screen.getByLabelText("Key") as HTMLSelectElement).selectedOptions[0].textContent).toBe("None");
+    expect(screen.queryByLabelText("Scale")).toBeNull();
+    expect(within(await card()).getByText("Key → none")).toBeTruthy();
+  });
+});
 
 describe("a settings change Claude makes", () => {
   it("takes effect at once and shows as a card under the reply", async () => {
@@ -183,6 +219,13 @@ describe("what Claude can do to the project", () => {
     const { provider, user } = await renderApp();
     await ask(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
     expect(provider.requests[0].tools.map((t) => t.name)).toEqual(["read_region", "write_notes", "set_project"]);
+  });
+
+  it("is told about the key: to stay in it, and that it can set it", () => {
+    expect(SYSTEM_PROMPT).toContain("Keep the notes you write in the key unless the user asks for something outside it");
+    expect(SYSTEM_PROMPT).toMatch(/project_context> block that the app adds: [^.]*\bkey\b/);
+    // With no key set, Claude is asked for nothing new.
+    expect(SYSTEM_PROMPT).not.toMatch(/work out what key/i);
   });
 
   it("is told what set_project does and what it cannot do", () => {

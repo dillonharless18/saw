@@ -350,10 +350,7 @@ impl ProjectFile {
 
         let key = match self.key {
             None => None,
-            Some(KeyFile { root, scale }) => Some(
-                Key::new(root, &scale)
-                    .ok_or_else(|| damaged(format!("there is no key with root {root} and scale \"{scale}\"")))?,
-            ),
+            Some(KeyFile { root, scale }) => Some(Key::named(root, &scale).map_err(|e| damaged(format!("its key is not one there is ({e})")))?),
         };
 
         Ok(Project {

@@ -53,6 +53,10 @@ export interface ProjectSettings {
   loopStartBar: number | null;
   loopEndBar: number | null;
   tempoBpm: number | null;
+  /** The key to put the project in (a root, 0 for C to 11 for B, and a scale's id), or null to leave it. */
+  key: { root: number; scale: string } | null;
+  /** True to put the project in no key. Not together with `key`. */
+  clearKey: boolean;
 }
 
 /** What `setProject` resolves to. */

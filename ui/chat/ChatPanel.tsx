@@ -11,7 +11,7 @@
 
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref, type RefObject } from "react";
 
-import type { Bridge, Hearing, NoteRef, ProjectView, ProposalView, SavedChatEntry } from "../bridge";
+import type { Bridge, Hearing, NoteRef, ProjectView, ProposalView, SavedChatEntry, ScaleInfo } from "../bridge";
 import { messageOf } from "../errors";
 import { ask, type ChatEvent } from "../model/chat";
 import { ModelError, type ModelMessage, type ModelProvider, type ToolCall } from "../model/provider";
@@ -80,6 +80,8 @@ export interface ChatPanelProps {
   bridge: Bridge;
   selection: readonly NoteRef[];
   createProvider(apiKey: string): ModelProvider;
+  /** The scales a project can be in, for Claude to choose from when it sets the key. Empty until they are known. */
+  scales: readonly ScaleInfo[];
   /** The question box (or the key field while a key is being entered), so the app can focus it from the keyboard. */
   inputRef: RefObject<HTMLTextAreaElement | HTMLInputElement | null>;
   /** The proposal open in the core, if any. */
@@ -280,6 +282,7 @@ export function ChatPanel({
   bridge,
   selection,
   createProvider,
+  scales,
   inputRef,
   proposal,
   accepted,
@@ -450,12 +453,16 @@ export function ChatPanel({
         reportProject.current(project);
       },
       { answering: () => written.current?.id ?? null, open: () => openProposal.current?.id ?? null }),
-      setProjectTool(bridge, ({ step, changes, project }) => {
-        applied.current = [...applied.current, { step, changes }];
-        reportProject.current(project);
-      }),
+      setProjectTool(
+        bridge,
+        ({ step, changes, project }) => {
+          applied.current = [...applied.current, { step, changes }];
+          reportProject.current(project);
+        },
+        scales,
+      ),
     ],
-    [bridge],
+    [bridge, scales],
   );
 
   // Tell the app while a reply is under way, and that it is over if the panel goes away.

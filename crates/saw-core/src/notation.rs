@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use crate::{Note, NoteRef, PPQ, Position, Project, TimelineNote};
+use crate::{Key, Note, NoteRef, PPQ, Position, Project, TimelineNote};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -94,6 +94,19 @@ pub(crate) struct SettingInWords {
     unit: &'static str,
 }
 
+impl Key {
+    /// "C minor", "F# major pentatonic": the root as the notes are written here, then the scale.
+    pub(crate) fn in_words(&self) -> String {
+        format!("{} {}", NOTE_NAMES[self.root() as usize], self.scale().name.to_lowercase())
+    }
+
+    /// The key with its notes, lowest first from C: "A minor (C D E F G A B)".
+    pub fn described(&self) -> String {
+        let notes: Vec<&str> = self.pitch_classes().iter().map(|class| NOTE_NAMES[*class as usize]).collect();
+        format!("{} ({})", self.in_words(), notes.join(" "))
+    }
+}
+
 impl SettingInWords {
     /// "Length 4 → 8 bars": this setting before, `after` now.
     pub(crate) fn changed_to(&self, after: &SettingInWords) -> String {
@@ -107,9 +120,9 @@ impl SettingInWords {
 }
 
 impl Project {
-    /// The length, the loop and the tempo in words, in that order, for
-    /// saying what a change of settings did.
-    pub(crate) fn settings_in_words(&self) -> [SettingInWords; 3] {
+    /// The length, the loop, the tempo and the key in words, in that order,
+    /// for saying what a change of settings did.
+    pub(crate) fn settings_in_words(&self) -> [SettingInWords; 4] {
         let bar = self.time_signature.ticks_per_bar();
         let (start, end) = self.loop_range;
         let on_bar_lines = start % bar == 0 && end % bar == 0;
@@ -133,6 +146,11 @@ impl Project {
                 name: "Tempo",
                 value: self.tempo_bpm.to_string(),
                 unit: "bpm",
+            },
+            SettingInWords {
+                name: "Key",
+                value: self.key.map_or("none".to_string(), |key| key.in_words()),
+                unit: "",
             },
         ]
     }
@@ -239,8 +257,12 @@ impl Project {
             1 => "1 bar".to_string(),
             bars => format!("{bars} bars"),
         };
+        let key = match self.key {
+            Some(key) => format!("Key: {}.", key.described()),
+            None => "No key is set.".to_string(),
+        };
         format!(
-            "{LEGEND}\nTempo {} bpm, time signature {}/{}{beat}. Loop: {} up to {}. {extent} The project is {length} long.\n",
+            "{LEGEND}\nTempo {} bpm, time signature {}/{}{beat}. Loop: {} up to {}. {extent} The project is {length} long. {key}\n",
             self.tempo_bpm,
             ts.numerator,
             ts.denominator,

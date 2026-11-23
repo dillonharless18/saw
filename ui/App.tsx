@@ -856,6 +856,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           bridge={bridge}
           selection={selection}
           createProvider={createProvider}
+          scales={scales}
           inputRef={chatInput}
           proposal={proposal}
           accepted={acceptedProposals}

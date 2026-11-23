@@ -1,6 +1,8 @@
 //! Keys and scales. Everything that knows which notes a scale holds reads
 //! `SCALES`; to add a scale, add a row.
 
+use std::fmt;
+
 /// A scale: the notes of a key, as steps above its root.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Scale {
@@ -28,6 +30,27 @@ pub const SCALES: &[Scale] = &[
 /// Notes to the octave: a root is one of these, counted from C as 0.
 const NOTES: u8 = 12;
 
+/// Why there is no such key, in words that say what there is instead (an
+/// AI, or a person mending a file, can act on them).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoSuchKey {
+    root: u8,
+    scale_id: String,
+}
+
+impl fmt::Display for NoSuchKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // Whichever half is wrong, said in its own terms; the root first, since without one there is no key at all.
+        if self.root >= NOTES {
+            return write!(f, "there is no note number {}: a key's root is 0 (C) to {} (B)", self.root, NOTES - 1);
+        }
+        let scales: Vec<&str> = SCALES.iter().map(|scale| scale.id).collect();
+        write!(f, "there is no scale \"{}\": the scales are {}", self.scale_id, scales.join(", "))
+    }
+}
+
+impl std::error::Error for NoSuchKey {}
+
 /// A key: a root note and a scale built on it. Only made from a root and a
 /// scale that exist, so one in hand is always valid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,6 +64,14 @@ impl Key {
     pub fn new(root: u8, scale_id: &str) -> Option<Key> {
         let scale = SCALES.iter().find(|scale| scale.id == scale_id)?;
         (root < NOTES).then_some(Key { root, scale })
+    }
+
+    /// As `new`, saying why not when there is no such key.
+    pub fn named(root: u8, scale_id: &str) -> Result<Key, NoSuchKey> {
+        Key::new(root, scale_id).ok_or_else(|| NoSuchKey {
+            root,
+            scale_id: scale_id.to_string(),
+        })
     }
 
     /// Its root: 0 is C, 11 is B.

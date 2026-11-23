@@ -390,9 +390,9 @@ pub mod storage;
 pub use commands::{Command, CommandError};
 pub use history::History;
 pub use notation::{BadLine, NotesError, RegionError};
-pub use scale::{Key, SCALES, Scale};
+pub use scale::{Key, NoSuchKey, SCALES, Scale};
 pub use session::{
-    Hearing, MAX_VARIATIONS, NotesWrite, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
+    Hearing, KeyChange, MAX_VARIATIONS, NotesWrite, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
     Variation,
     WriteError,
 };

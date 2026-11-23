@@ -50,7 +50,7 @@ fn a_loop_that_follows_a_change_of_length_is_reported_too() {
 #[test]
 fn several_settings_in_one_call_are_one_undo_step() {
     let mut s = session();
-    let settings = ProjectSettings { length_bars: Some(8), loop_bars: Some((7, 8)), tempo_bpm: Some(90.0) };
+    let settings = ProjectSettings { length_bars: Some(8), loop_bars: Some((7, 8)), tempo_bpm: Some(90.0), key: None };
 
     let change = s.set_project(settings).unwrap();
 
@@ -80,7 +80,7 @@ fn a_bad_value_changes_nothing_at_all_and_says_what_is_allowed() {
         (looping(0, 2), "nothing was changed: the loop must run from one bar to the same or a later bar, within bars 1 to 4 (got 0 to 2). Make the project longer in the same call if the loop should reach further."),
         (
             ProjectSettings::default(),
-            "nothing was changed: give at least one of the length, the loop and the tempo",
+            "nothing was changed: give at least one of the length, the loop, the tempo and the key",
         ),
     ];
     for (settings, message) in cases {
@@ -95,7 +95,7 @@ fn a_bad_value_changes_nothing_at_all_and_says_what_is_allowed() {
 #[test]
 fn settings_the_project_already_has_are_not_a_change() {
     let mut s = session();
-    let same = ProjectSettings { length_bars: Some(4), loop_bars: Some((1, 4)), tempo_bpm: Some(120.0) };
+    let same = ProjectSettings { length_bars: Some(4), loop_bars: Some((1, 4)), tempo_bpm: Some(120.0), key: None };
     assert_eq!(s.set_project(same).unwrap_err(), SettingsError::AlreadySo);
     assert_eq!(
         SettingsError::AlreadySo.to_string(),

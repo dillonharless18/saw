@@ -2,7 +2,7 @@
 // Quit) while it has unsaved changes: save them, drop them, or stay.
 
 export interface UnsavedChangesDialogProps {
-  /** The project's name, as the header shows it. */
+  /** The project's name, as the window's title shows it. */
   name: string;
   /** Why saving from here failed, if it did. The dialog stays up. */
   error: string | null;

@@ -3,13 +3,14 @@
 // The bridge is faked at the IPC boundary; `respondBatch` plays the Rust
 // core, which makes the copies as one undo step or none at all.
 
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { NoteView, ProjectView } from "../bridge";
 import { createFakeBridge } from "../testing/fakeBridge";
+import { shownName } from "../testing/projectTitle";
 import { click, high, low, onHigh, onLow, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
 
 beforeEach(useFixedRollSize);
@@ -140,7 +141,7 @@ describe("duplicating the selection", () => {
     // Another project is opened: same note ids, and its steps count from 1 again.
     bridge.pickedInOpenPanel = { project: { ...project, doneSteps: [1] }, name: "Other" };
     await pressKey("o", { metaKey: true });
-    await screen.findByText("Other");
+    await waitFor(() => expect(shownName()).toBe("Other"));
     // The roll is a new one for the new project.
     await act(async () => {});
     await click(screen.getByLabelText("Piano roll"), onHigh);

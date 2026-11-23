@@ -6,6 +6,7 @@ import type {
   Bridge,
   EditCommand,
   EditResult,
+  FileMenuItem,
   Hearing,
   NoteRef,
   NotesWrite,
@@ -170,6 +171,14 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.requestQuit = callback;
       return () => {
         fake.requestQuit = () => {};
+      };
+    },
+    /** Plays the user choosing an item from the File menu in the menu bar. */
+    chooseFromFileMenu: (_item: FileMenuItem) => {},
+    onFileMenu(callback: (item: FileMenuItem) => void) {
+      fake.chooseFromFileMenu = callback;
+      return () => {
+        fake.chooseFromFileMenu = () => {};
       };
     },
     openCalls: 0,

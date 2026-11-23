@@ -37,7 +37,7 @@ describe("starting a new project", () => {
   it("offers a meter, 4/4 unless you choose another, and replaces the open project", async () => {
     const { bridge, user } = await renderApp();
 
-    await user.click(screen.getByRole("button", { name: "New" }));
+    await user.keyboard("{Meta>}n{/Meta}");
     const shown = dialog()!;
     const choice = within(shown).getByLabelText("Meter") as HTMLSelectElement;
     expect(choice.value).toBe("4/4");
@@ -68,13 +68,13 @@ describe("starting a new project", () => {
 
   it("says that the open project will be replaced", async () => {
     const { user } = await renderApp();
-    await user.click(screen.getByRole("button", { name: "New" }));
+    await user.keyboard("{Meta>}n{/Meta}");
     expect(dialog()!.textContent).toMatch(/replaces the open project/);
   });
 
   it("can start from the demo instead", async () => {
     const { bridge, user } = await renderApp();
-    await user.click(screen.getByRole("button", { name: "New" }));
+    await user.keyboard("{Meta>}n{/Meta}");
     await user.click(within(dialog()!).getByRole("button", { name: "New from demo" }));
 
     expect(bridge.demoCalls).toBe(1);
@@ -85,7 +85,7 @@ describe("starting a new project", () => {
   it("leaves the app's own keys alone while the dialog is open", async () => {
     const { bridge, user } = await renderApp();
     await click(screen.getByLabelText("Piano roll"), onLow); // a note is selected
-    await user.click(screen.getByRole("button", { name: "New" }));
+    await user.keyboard("{Meta>}n{/Meta}");
 
     await user.keyboard("{Meta>}z{/Meta}");
     await user.keyboard("{Backspace}");
@@ -106,7 +106,7 @@ describe("starting a new project", () => {
     await user.click(screen.getByRole("button", { name: "Play" }));
     expect(screen.getByText("Playing")).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: "New" }));
+    await user.keyboard("{Meta>}n{/Meta}");
     await user.click(within(dialog()!).getByRole("button", { name: "Create" }));
 
     expect(screen.queryByRole("status", { name: "Selected notes" })).toBeNull();
@@ -124,7 +124,7 @@ describe("starting a new project", () => {
 
   it("says that the chat and the undo history go with the old project", async () => {
     const { user } = await renderApp();
-    await user.click(screen.getByRole("button", { name: "New" }));
+    await user.keyboard("{Meta>}n{/Meta}");
     expect(dialog()!.textContent).toMatch(/chat and the undo history start afresh/);
   });
 
@@ -138,7 +138,7 @@ describe("starting a new project", () => {
 
   it("asks the core once however many times Create is pressed", async () => {
     const { bridge, user } = await renderApp();
-    await user.click(screen.getByRole("button", { name: "New" }));
+    await user.keyboard("{Meta>}n{/Meta}");
     const create = within(dialog()!).getByRole("button", { name: "Create" });
     await act(async () => {
       create.click();
@@ -151,7 +151,7 @@ describe("starting a new project", () => {
     const { bridge, provider, user } = await renderApp(project, [says("Done thinking.")]);
     let release = () => {};
     provider.gate = new Promise<void>((resolve) => (release = resolve));
-    await user.click(screen.getByRole("button", { name: "New" }));
+    await user.keyboard("{Meta>}n{/Meta}");
     // (A real window keeps the keyboard inside the dialog; this is the second line of defence.)
     await user.type(screen.getByLabelText("Ask Claude"), "hello{Enter}");
 
@@ -171,13 +171,14 @@ describe("starting a new project", () => {
     await user.click(screen.getByLabelText("Ask Claude"));
     await user.keyboard("hello{Enter}");
 
-    expect((screen.getByRole("button", { name: "New" }) as HTMLButtonElement).disabled).toBe(true);
     await user.keyboard("{Meta>}n{/Meta}");
     expect(dialog()).toBeNull();
+    expect(screen.getByRole("alert").textContent).toMatch(/Claude is answering/);
 
     await act(async () => release());
     await screen.findByText("Done thinking.");
-    expect((screen.getByRole("button", { name: "New" }) as HTMLButtonElement).disabled).toBe(false);
+    await user.keyboard("{Meta>}n{/Meta}");
+    expect(dialog()).not.toBeNull();
   });
 });
 

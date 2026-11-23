@@ -12,7 +12,7 @@ use saw_engine::output::start_default_output;
 use saw_engine::{EngineHandle, Sequence};
 use security_framework::passwords::{get_generic_password, set_generic_password};
 use serde::{Deserialize, Serialize};
-use tauri::menu::{Menu, MenuItem, MenuItemKind};
+use tauri::menu::{IsMenuItem, Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 
@@ -643,11 +643,46 @@ fn quit(app: AppHandle) {
     app.exit(0);
 }
 
-/// The stock menu, with the app menu's Quit replaced by one of our own.
-/// The stock item calls macOS's `terminate:` directly, which nothing can
-/// stop, so it would quit past the unsaved-changes prompt.
-fn menu_with_our_quit(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+/// The event that tells the UI an item of the File menu was chosen; its
+/// payload is which (`FileMenuItem` in `ui/bridge.ts`). The UI does the
+/// work, as it does for the same shortcuts, because it is the UI that knows
+/// whether a dialog is up or Claude is answering.
+const FILE_MENU_CHOSEN: &str = "file-menu";
+/// The File menu's own items: id (also the event's payload), text, shortcut.
+const FILE_MENU_ITEMS: [(&str, &str, &str); 4] = [
+    ("new", "New…", "CmdOrCtrl+N"),
+    ("open", "Open…", "CmdOrCtrl+O"),
+    ("save", "Save", "CmdOrCtrl+S"),
+    ("saveAs", "Save As…", "CmdOrCtrl+Shift+S"),
+];
+
+/// Put New, Open, Save and Save As at the top of the File menu (making the
+/// menu if the stock one has none).
+fn add_file_items(app: &AppHandle, menu: &Menu<tauri::Wry>) -> tauri::Result<()> {
+    let [new, open, save, save_as] = FILE_MENU_ITEMS
+        .map(|(id, text, shortcut)| MenuItem::with_id(app, id, text, true, Some(shortcut)));
+    let (new, open, save, save_as) = (new?, open?, save?, save_as?);
+    let (after_open, after_save) = (PredefinedMenuItem::separator(app)?, PredefinedMenuItem::separator(app)?);
+    let items: [&dyn IsMenuItem<tauri::Wry>; 6] = [&new, &open, &after_open, &save, &save_as, &after_save];
+
+    let stock_file_menu = menu.items()?.into_iter().find_map(|item| match item {
+        MenuItemKind::Submenu(submenu) if submenu.text().is_ok_and(|text| text == "File") => Some(submenu),
+        _ => None,
+    });
+    match stock_file_menu {
+        Some(file) => file.prepend_items(&items),
+        // Straight after the app menu, where macOS puts it. No separator at the foot of a menu.
+        None => menu.insert(&Submenu::with_items(app, "File", true, &items[..5])?, 1),
+    }
+}
+
+/// The stock menu, with the app menu's Quit replaced by one of our own and
+/// the file commands added. The stock Quit calls macOS's `terminate:`
+/// directly, which nothing can stop, so it would quit past the
+/// unsaved-changes prompt.
+fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
+    add_file_items(app, &menu)?;
     // The app menu is the first, and Quit its last item.
     let mut replaced = false;
     if let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.into_iter().next() {
@@ -1017,10 +1052,15 @@ pub fn run() {
         // File panels, opened from Rust only: the web side is granted none of the plugin's commands.
         .plugin(tauri_plugin_dialog::init())
         .manage(state)
-        .menu(menu_with_our_quit)
+        .menu(app_menu)
         .on_menu_event(|app, event| {
-            if event.id() == QUIT_MENU_ID {
+            let id = event.id().as_ref();
+            if id == QUIT_MENU_ID {
                 quit_or_ask(app);
+            } else if FILE_MENU_ITEMS.iter().any(|(item, _, _)| *item == id) {
+                if let Err(error) = app.emit(FILE_MENU_CHOSEN, id) {
+                    eprintln!("warning: the File menu's {id} did not reach the window: {error}");
+                }
             }
         })
         .on_window_event(|window, event| {

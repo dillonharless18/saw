@@ -4,13 +4,14 @@
 // The bridge is faked at the IPC boundary; `respond` and `respondBatch` play
 // the Rust core. What was copied is held by the app, not the system clipboard.
 
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { NoteView, ProjectView } from "../bridge";
 import { createFakeBridge } from "../testing/fakeBridge";
+import { shownName } from "../testing/projectTitle";
 import { click, high, low, onHigh, onLow, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
 
 beforeEach(useFixedRollSize);
@@ -142,7 +143,7 @@ describe("copy and paste", () => {
     await pressCommand("c");
     bridge.pickedInOpenPanel = { project: { ...project, notes: [] }, name: "Other" };
     await pressCommand("o");
-    await screen.findByText("Other");
+    await waitFor(() => expect(shownName()).toBe("Other"));
 
     await pressCommand("v");
 
@@ -154,7 +155,7 @@ describe("copy and paste", () => {
     await click(canvas, onLow);
     await pressCommand("c");
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "New" }));
+    await user.keyboard("{Meta>}n{/Meta}");
     await user.click(screen.getByRole("button", { name: "Create" }));
     await act(async () => {});
     expect(bridge.newProjectCalls).toHaveLength(1);

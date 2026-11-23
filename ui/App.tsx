@@ -23,6 +23,7 @@ import { PianoRoll, type DragEffect } from "./pianoRoll/PianoRoll";
 import {
   sameNote,
   type EditCommand,
+  type FileMenuItem,
   type EditResult,
   type Hearing,
   type NamedProject,
@@ -44,6 +45,9 @@ const OCTAVE = 12;
 /** How the notice begins when a duplicate, or a paste, could not be made. */
 const NOT_DUPLICATED = "Could not duplicate";
 const NOT_PASTED = "Could not paste";
+/** Said when New or Open is asked for while Claude is answering: its tool calls would land on the other project. */
+const CLAUDE_IS_ANSWERING =
+  "Claude is answering. Stop it (⌘.) or wait for it to finish before starting or opening a project.";
 const ADD_REFUSALS = [NOT_DUPLICATED, NOT_PASTED];
 
 /** Whether text is selected on the page (part of a chat message, say), which ⌘C should then copy. */
@@ -128,7 +132,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   // Counts the projects opened. The roll and the chat belong to one project
   // (the view, the conversation, its cards), so they start again with each.
   const [projectNumber, setProjectNumber] = useState(0);
-  // New is not offered while Claude is answering: its tool calls would land on the new project.
+  // New and Open do not happen while Claude is answering: its tool calls would land on the other project.
   const [claudeBusy, setClaudeBusy] = useState(false);
   // Whether the core has been asked for a new project and has not answered yet.
   const [opening, setOpening] = useState(false);
@@ -165,8 +169,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const [notice, setNotice] = useState<string | null>(null);
   const unsaved = project?.unsaved ?? false;
   // The window's title: the project's name, marked the way macOS marks unsaved documents.
+  // It is the only place the name and the unsaved state are shown; the page's own title follows it.
   useEffect(() => {
-    bridge.setWindowTitle(unsaved ? `${projectName} — Edited` : projectName).catch(() => {});
+    const title = unsaved ? `${projectName} — Edited` : projectName;
+    document.title = title;
+    bridge.setWindowTitle(title).catch(() => {});
   }, [bridge, projectName, unsaved]);
 
   // What was asked for that would leave the open project, while the user is
@@ -210,7 +217,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   /**
    * Run a save or an open: one at a time, since each may put up a panel, and
-   * any failure is said under the header.
+   * any failure is said in the notice line under the header.
    */
   const withFile = useCallback((work: () => Promise<void>) => {
     if (projectWorkUnderWay.current) return;
@@ -221,6 +228,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         projectWorkUnderWay.current = false;
       });
   }, []);
+
+  /** Say why New or Open did not happen, unless something else is being said: that was there first and matters more. */
+  const sayClaudeIsAnswering = useCallback(() => setNotice((now) => now ?? CLAUDE_IS_ANSWERING), []);
 
   /** The project was saved: show that, and write the conversation where the project went. */
   const showSaved = useCallback(async (saved: NamedProject) => {
@@ -244,7 +254,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   /** Open a saved project the user picks, in place of the open one. Not while Claude is answering (as New). */
   const open = useCallback(() => {
-    if (claudeBusy) return;
+    if (claudeBusy) return sayClaudeIsAnswering();
     leave(() =>
       withFile(async () => {
         const opened = await bridge.openProject();
@@ -258,12 +268,31 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   /** Put up the New project dialog. Not while Claude is answering: its tool calls would land on the new project. */
   const openNewDialog = useCallback(() => {
-    if (claudeBusy) return;
+    // Not over a save or an open under way: its file panel may still be up.
+    if (projectWorkUnderWay.current) return;
+    if (claudeBusy) return sayClaudeIsAnswering();
     leave(() => {
       setCreateError(null);
       setCreating(true);
     });
   }, [claudeBusy, leave]);
+
+  // Once Claude has finished, being told to wait for it no longer holds.
+  useEffect(() => {
+    if (!claudeBusy) setNotice((now) => (now === CLAUDE_IS_ANSWERING ? null : now));
+  }, [claudeBusy]);
+
+  // The File menu in the menu bar: each item does what its shortcut does, and
+  // like the shortcuts nothing while a dialog has the app.
+  const chooseFromFileMenu = useRef((_item: FileMenuItem) => {});
+  chooseFromFileMenu.current = (item) => {
+    if (leaving || creating) return;
+    if (item === "new") openNewDialog();
+    else if (item === "open") open();
+    else if (item === "save") save(false);
+    else if (item === "saveAs") save(true);
+  };
+  useEffect(() => bridge.onFileMenu((item) => chooseFromFileMenu.current(item)), [bridge]);
 
   // The app was asked to quit (window closed, Quit chosen) and the core has
   // unsaved changes. Always asked, whatever this side believes: the core
@@ -704,36 +733,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           borderBottom: "1px solid var(--border)",
         }}
       >
-        <button
-          type="button"
-          disabled={claudeBusy}
-          title={claudeBusy ? "Claude is answering: wait, or stop it first (⌘.)" : "Start a new project (⌘N)"}
-          onClick={openNewDialog}
-        >
-          New
-        </button>
-        <button
-          type="button"
-          disabled={claudeBusy}
-          title={claudeBusy ? "Claude is answering: wait, or stop it first (⌘.)" : "Open a saved project (⌘O)"}
-          onClick={open}
-        >
-          Open
-        </button>
-        <button type="button" title="Save the project (⌘S)" onClick={() => save(false)}>
-          Save
-        </button>
-        <button type="button" title="Save the project under a new name (⇧⌘S)" onClick={() => save(true)}>
-          Save As
-        </button>
-        <strong aria-label="Project name" title={savedAs === null ? "Not saved yet" : undefined}>
-          {projectName}
-        </strong>
-        {unsaved && (
-          <span className="muted" aria-label="Unsaved changes marker" title="There are unsaved changes (⌘S saves)">
-            Edited
-          </span>
-        )}
         <button type="button" className="primary" onClick={toggle}>
           {playing ? "Stop" : "Play"}
         </button>

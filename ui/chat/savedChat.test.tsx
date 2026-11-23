@@ -237,7 +237,7 @@ describe("reopening a project with a saved conversation", () => {
   it("starts a new project with an empty conversation", async () => {
     const { bridge, user } = await renderApp([], withEarlier);
     await screen.findByText("Two takes for you.");
-    await user.click(screen.getByRole("button", { name: "New" }));
+    await user.keyboard("{Meta>}n{/Meta}");
     await user.click(screen.getByRole("button", { name: "Create" }));
 
     await waitFor(() => expect(screen.queryByText("Two takes for you.")).toBeNull());

@@ -1,0 +1,179 @@
+// Seam: New, Open, Save and Save As, chosen from the File menu in the Mac
+// menu bar, through the UI.
+//
+// The bridge is faked at the IPC boundary: `chooseFromFileMenu` plays the
+// native menu, which is built in Rust and only says which item was chosen.
+
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import App from "./App";
+import type { FileMenuItem, ProjectView } from "./bridge";
+import { createFakeBridge } from "./testing/fakeBridge";
+import { shownAsEdited, shownName } from "./testing/projectTitle";
+import { project, useFixedRollSize } from "./testing/rollFixture";
+import { createScriptedProvider, says, type Script } from "./testing/scriptedProvider";
+
+beforeEach(useFixedRollSize);
+afterEach(cleanup);
+
+async function renderApp(open: ProjectView = project, scripts: Script[] = []) {
+  const bridge = createFakeBridge(open);
+  const provider = createScriptedProvider(...scripts);
+  render(<App bridge={bridge} createProvider={() => provider} />);
+  await screen.findByLabelText("Piano roll");
+  await act(async () => {});
+  const choose = (item: FileMenuItem) => act(async () => bridge.chooseFromFileMenu(item));
+  return { bridge, provider, choose, user: userEvent.setup() };
+}
+
+const newDialog = () => screen.queryByRole("dialog", { name: "New project" });
+const unsavedPrompt = () => screen.queryByRole("alertdialog", { name: "Unsaved changes" });
+const notice = () => screen.queryByRole("alert")?.textContent ?? null;
+
+describe("the header", () => {
+  it("no longer holds the file buttons, the project's name or an unsaved marker", async () => {
+    await renderApp({ ...project, unsaved: true });
+
+    for (const name of ["New", "Open", "Save", "Save As"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    // The app's header comes first; the chat panel has one of its own.
+    const header = screen.getAllByRole("banner")[0];
+    expect(header.textContent).not.toContain("Untitled");
+    expect(header.textContent).not.toContain("Edited");
+  });
+
+  it("leaves the name and the unsaved state to the title", async () => {
+    const { bridge } = await renderApp({ ...project, unsaved: true });
+
+    expect(bridge.titles.at(-1)).toBe("Untitled — Edited");
+    expect([shownName(), shownAsEdited()]).toEqual(["Untitled", true]);
+  });
+});
+
+describe("choosing from the File menu", () => {
+  it("New opens the New project dialog", async () => {
+    const { choose } = await renderApp();
+
+    await choose("new");
+
+    expect(newDialog()).not.toBeNull();
+  });
+
+  it("Open asks which project and shows the one picked", async () => {
+    const { bridge, choose } = await renderApp();
+    bridge.pickedInOpenPanel = { name: "Waltz", project: { ...project, tempoBpm: 95 } };
+
+    await choose("open");
+
+    expect(bridge.openCalls).toBe(1);
+    await waitFor(() => expect(shownName()).toBe("Waltz"));
+  });
+
+  it("Save saves, asking where the first time; Save As always asks", async () => {
+    const { bridge, choose } = await renderApp();
+
+    await choose("save");
+    await choose("saveAs");
+
+    // The argument is whether to ask where even though the project has a place.
+    expect(bridge.saveCalls).toEqual([false, true]);
+    await waitFor(() => expect(shownName()).toBe("My Song"));
+  });
+
+  it("New and Open ask about unsaved changes first, as the shortcuts do", async () => {
+    const { bridge, choose, user } = await renderApp({ ...project, unsaved: true });
+
+    await choose("open");
+
+    expect(unsavedPrompt()).not.toBeNull();
+    expect(bridge.openCalls).toBe(0);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await choose("new");
+    expect(unsavedPrompt()).not.toBeNull();
+    expect(newDialog()).toBeNull();
+  });
+});
+
+describe("a File menu choice that cannot go ahead", () => {
+  it("New and Open say why while Claude is answering; Save still saves", async () => {
+    const { bridge, provider, choose, user } = await renderApp(project, [says("Done thinking.")]);
+    let release = () => {};
+    provider.gate = new Promise<void>((resolve) => (release = resolve));
+    await user.type(screen.getByLabelText("Ask Claude"), "hello{Enter}");
+
+    await choose("new");
+    expect(newDialog()).toBeNull();
+    expect(notice()).toMatch(/Claude is answering/);
+    await choose("open");
+    expect(bridge.openCalls).toBe(0);
+    await choose("save");
+    expect(bridge.saveCalls).toEqual([false]);
+
+    await act(async () => release());
+    await screen.findByText("Done thinking.");
+    await choose("new");
+    expect(newDialog()).not.toBeNull();
+    // What it said no longer holds.
+    expect(notice()).toBeNull();
+  });
+
+  it("leaves a message that is already showing, such as a failed save, where it is", async () => {
+    const { bridge, provider, choose, user } = await renderApp(project, [says("Done thinking.")]);
+    bridge.refuseSave = "the disk is full";
+    await choose("save");
+    await waitFor(() => expect(notice()).toMatch(/the disk is full/));
+    let release = () => {};
+    provider.gate = new Promise<void>((resolve) => (release = resolve));
+    await user.type(screen.getByLabelText("Ask Claude"), "hello{Enter}");
+
+    await choose("new");
+    expect(newDialog()).toBeNull();
+    expect(notice()).toMatch(/the disk is full/);
+
+    await act(async () => release());
+    await screen.findByText("Done thinking.");
+    expect(notice()).toMatch(/the disk is full/);
+  });
+
+  it("New does nothing while a save or open is under way, a file panel being up", async () => {
+    const { bridge, choose } = await renderApp();
+    let finish = () => {};
+    bridge.saveGate = new Promise<void>((resolve) => (finish = resolve));
+    await choose("save");
+
+    await choose("new");
+    expect(newDialog()).toBeNull();
+
+    await act(async () => finish());
+    await choose("new");
+    expect(newDialog()).not.toBeNull();
+  });
+
+  it("does nothing while the unsaved-changes prompt is up", async () => {
+    const { bridge, choose } = await renderApp({ ...project, unsaved: true });
+    await choose("new");
+    expect(unsavedPrompt()).not.toBeNull();
+
+    await choose("save");
+    await choose("open");
+
+    expect(bridge.saveCalls).toEqual([]);
+    expect(bridge.openCalls).toBe(0);
+    expect(unsavedPrompt()).not.toBeNull();
+  });
+
+  it("does nothing while the New project dialog is up", async () => {
+    const { bridge, choose } = await renderApp();
+    await choose("new");
+
+    await choose("open");
+    await choose("save");
+
+    expect(bridge.openCalls).toBe(0);
+    expect(bridge.saveCalls).toEqual([]);
+    expect(newDialog()).not.toBeNull();
+  });
+});

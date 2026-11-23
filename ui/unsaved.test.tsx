@@ -42,7 +42,7 @@ const OPEN = "{Meta>}o{/Meta}";
 const SAVE = "{Meta>}s{/Meta}";
 
 describe("the unsaved marker", () => {
-  it("shows in the header and the window title while there are unsaved changes", async () => {
+  it("shows in the window title while there are unsaved changes", async () => {
     const { bridge } = await renderApp(edited);
     expect(shownAsEdited()).toBe(true);
     expect(bridge.titles.at(-1)).toBe("Untitled — Edited");
@@ -98,7 +98,7 @@ describe("leaving a project with unsaved changes", () => {
 
   it("goes on to the New dialog after Don't Save, saving nothing", async () => {
     const { bridge, user } = await renderApp();
-    await user.click(screen.getByRole("button", { name: "New" }));
+    await user.keyboard(NEW);
     await answer(user, "Don't Save");
 
     expect(prompt()).toBeNull();
@@ -235,9 +235,9 @@ describe("leaving a project with unsaved changes", () => {
     expect(newDialog()).not.toBeNull();
   });
 
-  it("asks from the Open button as from ⌘O", async () => {
+  it("asks before opening another project", async () => {
     const { bridge, user } = await renderApp();
-    await user.click(screen.getByRole("button", { name: "Open" }));
+    await user.keyboard(OPEN);
     expect(prompt()).not.toBeNull();
     expect(bridge.openCalls).toBe(0);
     await answer(user, "Cancel");

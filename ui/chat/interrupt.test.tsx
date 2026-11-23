@@ -33,7 +33,16 @@ async function send(user: ReturnType<typeof userEvent.setup>, text: string) {
 }
 
 const stopButton = () => screen.queryByRole("button", { name: "Stop" });
-const newButton = () => screen.getByRole("button", { name: "New" }) as HTMLButtonElement;
+/**
+ * Whether the app is holding New back because Claude is answering: asks for
+ * a new project the way the user would, and puts the dialog away if it came.
+ */
+async function newIsHeldBack(user: ReturnType<typeof userEvent.setup>) {
+  await user.keyboard("{Meta>}n{/Meta}");
+  const offered = screen.queryByRole("dialog", { name: "New project" }) !== null;
+  if (offered) await user.keyboard("{Escape}");
+  return !offered;
+}
 
 /** The text of every message in the chat, in order. */
 const said = () => [...document.querySelectorAll("[data-entry]")].map((entry) => entry.textContent);
@@ -60,7 +69,7 @@ describe("stopping a reply", () => {
     expect(said()).toEqual(["what is here?", "Two notes, a fif", STOPPED]);
     expect(stopButton()).toBeNull();
     // The app is no longer waiting on Claude.
-    expect(newButton().disabled).toBe(false);
+    expect(await newIsHeldBack(user)).toBe(false);
   });
 
   it("stops with Escape in the question box, keeping a draft", async () => {
@@ -223,10 +232,11 @@ describe("sending while Claude is answering", () => {
     await send(user, "second");
     await screen.findByText("Two");
 
-    expect(newButton().disabled).toBe(true);
+    expect(await newIsHeldBack(user)).toBe(true);
     expect(stopButton()).toBeTruthy();
     await user.click(stopButton() as HTMLElement);
-    await waitFor(() => expect(newButton().disabled).toBe(false));
+    await waitFor(() => expect(stopButton()).toBeNull());
+    expect(await newIsHeldBack(user)).toBe(false);
     expect(said()).toEqual(["first", "One", STOPPED, "second", "Two", STOPPED]);
   });
 
@@ -242,6 +252,6 @@ describe("sending while Claude is answering", () => {
     await screen.findByText("Third answered.");
     expect(said()).toEqual(["first", "One", STOPPED, "second", "Two", STOPPED, "third", "Third answered."]);
     expect(provider.requests).toHaveLength(3);
-    expect(newButton().disabled).toBe(false);
+    expect(await newIsHeldBack(user)).toBe(false);
   });
 });

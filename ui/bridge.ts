@@ -165,6 +165,9 @@ export interface NoteView extends NoteRef {
   velocity: number;
 }
 
+/** An item of the File menu in the menu bar. */
+export type FileMenuItem = "new" | "open" | "save" | "saveAs";
+
 /** An edit, applied by the Rust core (mirrors `saw_core::Command`). Times are in ticks. */
 export type EditCommand =
   | { type: "addNote"; trackId: number; pitch: number; startTick: number; durationTicks: number; velocity: number }
@@ -239,6 +242,11 @@ export interface Bridge {
    * the listener to ask the user and call `quit`. Returns an unsubscribe function.
    */
   onQuitRequested(callback: () => void): () => void;
+  /**
+   * Hear which item of the File menu (in the menu bar) was chosen. The app
+   * does the work, exactly as for the item's shortcut. Returns an unsubscribe function.
+   */
+  onFileMenu(callback: (item: FileMenuItem) => void): () => void;
   /** Apply an edit in the core; the engine hears it from its next audio block. */
   applyCommand(command: EditCommand): Promise<EditResult>;
   /** Apply several edits as one: one undo step, and if any is refused none is made. */
@@ -305,6 +313,12 @@ export const tauriBridge: Bridge = {
   quit: () => invoke<void>("quit"),
   onQuitRequested(callback) {
     const unlisten = listen("quit-requested", () => callback());
+    return () => {
+      unlisten.then((stop) => stop());
+    };
+  },
+  onFileMenu(callback) {
+    const unlisten = listen<FileMenuItem>("file-menu", (event) => callback(event.payload));
     return () => {
       unlisten.then((stop) => stop());
     };

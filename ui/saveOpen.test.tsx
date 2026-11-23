@@ -65,7 +65,7 @@ describe("saving the project", () => {
     const { bridge, user } = await renderApp();
     await user.keyboard(SAVE);
     bridge.nameInSavePanel = "Never Asked";
-    await user.click(button("Save"));
+    await user.keyboard(SAVE);
 
     expect(bridge.saveCalls).toEqual([false, false]);
     await waitFor(() => expect(bridge.savedAs).toBe("My Song"));
@@ -80,7 +80,7 @@ describe("saving the project", () => {
     await waitFor(() => expect(name()).toBe("Second Take"));
 
     bridge.nameInSavePanel = "Third Take";
-    await user.click(button("Save As"));
+    await user.keyboard(SAVE_AS);
     await waitFor(() => expect(name()).toBe("Third Take"));
     expect(bridge.saveCalls).toEqual([false, true, true]);
   });
@@ -133,20 +133,20 @@ describe("saving the project", () => {
     const { user } = await renderApp();
     await user.keyboard(SAVE);
     await waitFor(() => expect(name()).toBe("My Song"));
-    await user.click(button("New"));
+    await user.keyboard("{Meta>}n{/Meta}");
     await user.click(button("Create"));
     await waitFor(() => expect(name()).toBe("Untitled"));
   });
 });
 
 describe("opening a saved project", () => {
-  it("shows the chosen project and its name, from ⌘O or the Open button", async () => {
+  it("shows the chosen project and its name", async () => {
     const { bridge, user } = await renderApp();
     bridge.pickedInOpenPanel = waltz;
     await user.keyboard(OPEN);
 
     await waitFor(() => expect([name(), field("Bars"), field("Tempo")]).toEqual(["Waltz", "3", "95"]));
-    await user.click(button("Open"));
+    await user.keyboard(OPEN);
     expect(bridge.openCalls).toBe(2);
   });
 
@@ -231,15 +231,16 @@ describe("opening a saved project", () => {
     bridge.pickedInOpenPanel = waltz;
     await user.type(screen.getByLabelText("Ask Claude"), "hello{Enter}");
 
-    expect(button("Open").disabled).toBe(true);
     await user.keyboard(OPEN);
     expect(bridge.openCalls).toBe(0);
+    expect(screen.getByRole("alert").textContent).toMatch(/Claude is answering/);
     await user.keyboard(SAVE);
     expect(bridge.saveCalls).toEqual([false]);
 
     await act(async () => release());
     await screen.findByText("Done thinking.");
-    expect(button("Open").disabled).toBe(false);
+    await user.keyboard(OPEN);
+    expect(bridge.openCalls).toBe(1);
   });
 
   it("asks the core once however fast ⌘O or ⌘S is pressed twice", async () => {

@@ -197,6 +197,8 @@ describe("hearing the original or the proposal", () => {
     fireEvent.keyDown(window, { key: "a" });
     await waitFor(() => expect(hearing()).toMatch(/original/i));
     expect(within(card).getByRole("button", { name: "Original" }).getAttribute("aria-pressed")).toBe("true");
+    // Let the app take in which side is playing before the key is pressed again.
+    await act(async () => {});
 
     fireEvent.keyDown(window, { key: "A" });
     await waitFor(() => expect(hearing()).toMatch(/proposal/i));

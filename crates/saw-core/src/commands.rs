@@ -76,6 +76,12 @@ pub enum Command {
         track: TrackId,
         name: String,
     },
+    /// Play a track's notes with `sound`. Not to or from the drum kit while
+    /// the track has notes: a pitch would become a hit, or a hit a pitch.
+    SetTrackSound {
+        track: TrackId,
+        sound: Sound,
+    },
     /// Take a track away, with its clips and their notes. Not the last one.
     RemoveTrack {
         track: TrackId,
@@ -157,6 +163,9 @@ pub enum CommandError {
     TrackExists(TrackId),
     /// A project keeps at least one track.
     LastTrack,
+    /// The track has notes, and the change of sound asked for is to or from
+    /// the drum kit: its notes would mean something else.
+    SoundChangeNeedsNoNotes { track: TrackId },
     /// A track's volume is a fader position from 0 to 1.
     BadVolume,
     /// The note is on a drum track and its pitch is none of the kit's pads.
@@ -202,6 +211,11 @@ impl fmt::Display for CommandError {
             CommandError::UnknownTrack(track) => write!(f, "there is no track {}", track.0),
             CommandError::TrackExists(track) => write!(f, "track {} is already there", track.0),
             CommandError::LastTrack => write!(f, "a project keeps at least one track"),
+            CommandError::SoundChangeNeedsNoNotes { .. } => write!(
+                f,
+                "a track's sound can only be changed to or from the drum kit while the track has no notes: \
+                 its notes would mean something else. Delete its notes first, or add a new track"
+            ),
             CommandError::BadVolume => write!(f, "a track's volume is from 0 (silent) to 1"),
             CommandError::NotAPad(r) => write!(
                 f,
@@ -401,6 +415,26 @@ impl Project {
                 }
                 let was = std::mem::replace(&mut self.tracks[index].name, wanted.to_string());
                 Ok((Vec::new(), Command::RenameTrack { track, name: was }))
+            }
+            Command::SetTrackSound { track, sound } => {
+                let index = self
+                    .tracks
+                    .iter()
+                    .position(|t| t.id == track)
+                    .ok_or(CommandError::UnknownTrack(track))?;
+                let was = self.tracks[index].sound;
+                // Notes hidden beyond the project's end count: a longer project shows them again.
+                let has_notes = self.tracks[index].placements.iter().any(|placed| {
+                    self.clip(placed.clip).is_some_and(|clip| {
+                        let ClipContent::Midi { notes } = &clip.content;
+                        !notes.is_empty()
+                    })
+                });
+                if was.is_kit() != sound.is_kit() && has_notes {
+                    return Err(CommandError::SoundChangeNeedsNoNotes { track });
+                }
+                self.tracks[index].sound = sound;
+                Ok((Vec::new(), Command::SetTrackSound { track, sound: was }))
             }
             Command::RemoveTrack { track } => {
                 let index = self
@@ -631,6 +665,7 @@ impl Project {
             Command::RenameTrack { track, name } => {
                 self.tracks.iter().any(|t| t.id == *track && t.name == name.trim())
             }
+            Command::SetTrackSound { track, sound } => self.tracks.iter().any(|t| t.id == *track && t.sound == *sound),
             Command::QuantiseNotes { notes, step_ticks } => {
                 *step_ticks != 0
                     && notes.iter().all(|r| {

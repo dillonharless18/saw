@@ -47,6 +47,9 @@ const trackList = () => screen.getByRole("navigation", { name: "Tracks" });
 const row = (name: string) => within(trackList()).getByRole("button", { name });
 /** The names in the list, in order: each track's own button, not the switches beside it. */
 const trackNames = () => [...trackList().querySelectorAll("button.track")].map((button) => button.textContent);
+/** Choose a synth from the menu that adds a track. */
+const addSynth = (user: ReturnType<typeof userEvent.setup>) =>
+  user.selectOptions(within(trackList()).getByRole("combobox", { name: "Add track" }), "synth");
 const showing = () => within(trackList()).getByRole("button", { current: true }).textContent;
 const selected = () => screen.queryByText(/selected$/)?.textContent ?? null;
 
@@ -55,7 +58,7 @@ describe("the track list", () => {
     await renderApp();
 
     expect(trackNames()).toEqual(["Synth", "Bass"]);
-    expect(row("Add track")).toBeTruthy();
+    expect(within(trackList()).getByRole("combobox", { name: "Add track" })).toBeTruthy();
     expect(showing()).toBe("Synth");
   });
 
@@ -84,7 +87,7 @@ describe("adding a track", () => {
   it("asks the core for one and shows it", async () => {
     const { bridge, user } = await renderApp(project);
 
-    await user.click(row("Add track"));
+    await addSynth(user);
 
     expect(bridge.addTrackCalls).toBe(1);
     expect(showing()).toBe("Synth 2");
@@ -93,7 +96,7 @@ describe("adding a track", () => {
 
   it("goes back to the first track when the add is undone", async () => {
     const { bridge, user } = await renderApp(project);
-    await user.click(row("Add track"));
+    await addSynth(user);
     bridge.respondHistory = () => ({ project: { ...project, redoStep: 1 }, notes: [] });
 
     await pressKey("z", { metaKey: true });
@@ -107,7 +110,7 @@ describe("adding a track", () => {
       throw "the project is full";
     };
 
-    await user.click(row("Add track"));
+    await addSynth(user);
 
     expect(screen.getByRole("alert").textContent).toBe("Could not add a track: the project is full");
     expect(showing()).toBe("Synth");

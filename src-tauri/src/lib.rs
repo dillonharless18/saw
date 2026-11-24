@@ -6,7 +6,7 @@ use std::time::Duration;
 use saw_core::storage::{self, ChatEntry, StorageError};
 use saw_core::{
     ClipId, Command, CommandError, Hearing, Key, KeyChange, NoteId, NoteRef, NotesWrite, Project, ProjectSettings,
-    PADS, Pad, Proposal, REST_VOLUME, SCALES, Session, Sound, TimeSignature, TrackId, TrackSetting, Transform, TransformTarget,
+    PADS, Pad, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, Sound, TimeSignature, TrackId, TrackSetting, Transform, TransformTarget,
 };
 use saw_engine::output::start_default_output;
 use saw_engine::{EngineHandle, Sequence};
@@ -54,6 +54,8 @@ struct ProjectView {
     others_shown: bool,
     /// Where a track's volume rests: the position at which it plays as written.
     rest_volume: f32,
+    /// Every sound a track can have, in the order to offer them.
+    sounds: Vec<SoundView>,
     /// The drum kit's pads, lowest pitch first: the rows of a drum track, from the bottom.
     pads: Vec<PadView>,
     /// The first track: the one the app shows until another is chosen.
@@ -220,7 +222,7 @@ struct TickRange {
 struct TrackView {
     id: u32,
     name: String,
-    /// What its notes are played with: "synth" or "drums".
+    /// What its notes are played with: the word for one of the core's sounds ("synth", "bass", "drums").
     sound: &'static str,
     muted: bool,
     soloed: bool,
@@ -228,6 +230,19 @@ struct TrackView {
     volume: f32,
     shown_on_others: bool,
     shows_others: bool,
+}
+
+/// A sound a track can have: its word, what it is called, and whether its
+/// notes are hits on the kit's pads, not pitches.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SoundView {
+    id: &'static str,
+    name: &'static str,
+    kit: bool,
+    /// The rows an empty track with this sound shows: where the sound sits.
+    low_pitch: u8,
+    high_pitch: u8,
 }
 
 /// A pad of the drum kit: the pitch its hits are written as, and what it is called.
@@ -315,6 +330,19 @@ impl ProjectView {
                 .collect(),
             others_shown: project.others_shown(),
             rest_volume: REST_VOLUME,
+            sounds: SOUNDS
+                .iter()
+                .map(|sound| {
+                    let (low_pitch, high_pitch) = sound.home_range();
+                    SoundView {
+                        id: sound.id(),
+                        name: sound.track_name(),
+                        kit: sound.is_kit(),
+                        low_pitch,
+                        high_pitch,
+                    }
+                })
+                .collect(),
             pads: PADS
                 .iter()
                 .map(|pad| PadView {
@@ -413,6 +441,11 @@ enum CommandDto {
     RemoveTrack {
         track_id: u32,
     },
+    /// Play a track's notes with the sound whose word is `sound` ("bass").
+    SetTrackSound {
+        track_id: u32,
+        sound: String,
+    },
     SetLoop {
         start_tick: u64,
         end_tick: u64,
@@ -484,6 +517,10 @@ impl TryFrom<CommandDto> for Command {
             },
             CommandDto::RemoveTrack { track_id } => Command::RemoveTrack {
                 track: TrackId(track_id),
+            },
+            CommandDto::SetTrackSound { track_id, sound } => Command::SetTrackSound {
+                track: TrackId(track_id),
+                sound: sound_called(&sound)?,
             },
             CommandDto::SetKey { key: None } => Command::SetKey { key: None },
             CommandDto::SetKey {
@@ -892,12 +929,17 @@ fn apply_command(state: tauri::State<'_, AppState>, command: CommandDto) -> Resu
     change(&state, |session| session.edit(vec![command]))
 }
 
-/// Add a track that plays `sound` ("synth" or "drums"), named after the
+/// The sound whose word is `id` ("synth", "bass", "drums").
+fn sound_called(id: &str) -> Result<Sound, String> {
+    Sound::with_id(id).ok_or_else(|| format!("there is no sound called \"{id}\""))
+}
+
+/// Add a track that plays `sound` (its word: "synth", "bass", "drums"), named after the
 /// ones there are ("Synth 2", "Drums"), as one undo step. An open proposal
 /// is rejected first, as for any edit.
 #[tauri::command]
 fn add_track(state: tauri::State<'_, AppState>, sound: String) -> Result<EditResult, String> {
-    let sound = Sound::with_id(&sound).ok_or_else(|| format!("there is no sound called \"{sound}\""))?;
+    let sound = sound_called(&sound)?;
     change(&state, |session| {
         let name = session.project().next_track_name(sound.track_name());
         session.edit(vec![Command::AddTrack { name, sound }])

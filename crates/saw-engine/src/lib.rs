@@ -12,7 +12,7 @@ pub mod output;
 mod synth;
 
 use drums::DrumKit;
-use synth::{NoteKey, PolySynth};
+use synth::{BASS, NoteKey, Patch, PolySynth, SYNTH};
 
 const COMMAND_QUEUE_CAPACITY: usize = 256;
 const GARBAGE_QUEUE_CAPACITY: usize = 16;
@@ -32,11 +32,34 @@ struct SequenceNote {
     key: NoteKey,
     /// Which of the sequence's track levels is its track's.
     level_slot: usize,
-    /// The pad it is a hit on, if its track is a drum kit; a synth's note otherwise.
-    pad: Option<Pad>,
+    /// What it is played with: its track's sound.
+    played: Played,
     start_frame: u64,
     end_frame: u64,
     velocity: u8,
+}
+
+/// What a note is played with.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Played {
+    /// A voice in this sound, held for the note's length.
+    Held(Patch),
+    /// The drum kit: a hit on this pad.
+    Hit(Pad),
+}
+
+impl Played {
+    /// What a note of `pitch` on a track playing `sound` is played with:
+    /// `None` for a note on a drum track that is on no pad (from a file
+    /// made by hand), which is left out. Every sound the core lists has its
+    /// voice here.
+    fn of(sound: Sound, pitch: u8) -> Option<Played> {
+        match sound {
+            Sound::Synth => Some(Played::Held(SYNTH)),
+            Sound::Bass => Some(Played::Held(BASS)),
+            Sound::DrumKit => Pad::at_pitch(pitch).map(Played::Hit),
+        }
+    }
 }
 
 /// A render-ready snapshot of the project: notes in frames, sorted by start,
@@ -63,19 +86,15 @@ impl Sequence {
         let notes = project
             .timeline_notes()
             .iter()
-            // A drum track holds only its pads' notes; one on no pad (from a file made by hand) is left out.
-            .filter(|n| n.sound.plays(n.pitch))
-            .map(|n| SequenceNote {
+            .filter_map(|n| Some((n, Played::of(n.sound, n.pitch)?)))
+            .map(|(n, played)| SequenceNote {
                 key: NoteKey {
                     track: n.track.0,
                     pitch: n.pitch,
                     start_tick: n.start_tick,
                 },
                 level_slot: slot_of(n.track.0),
-                pad: match n.sound {
-                    Sound::Synth => None,
-                    Sound::DrumKit => Pad::at_pitch(n.pitch),
-                },
+                played,
                 start_frame: frame(n.start_tick),
                 end_frame: frame(n.start_tick + n.duration_ticks),
                 velocity: n.velocity,
@@ -102,15 +121,18 @@ impl Sequence {
         }
     }
 
-    /// The frame at which the note `key` ends and its track's level slot, if the sequence has it.
-    fn place_of(&self, key: NoteKey) -> Option<(u64, usize)> {
+    /// The frame at which the held note `key` ends, its track's level slot and its sound, if the sequence has it.
+    fn place_of(&self, key: NoteKey) -> Option<(u64, usize, Patch)> {
         // Notes are sorted by start frame, and so by start tick.
         let from = self.notes.partition_point(|n| n.key.start_tick < key.start_tick);
         self.notes[from..]
             .iter()
             .take_while(|n| n.key.start_tick == key.start_tick)
-            .find(|n| n.key == key)
-            .map(|n| (n.end_frame, n.level_slot))
+            .filter(|n| n.key == key)
+            .find_map(|n| match n.played {
+                Played::Held(patch) => Some((n.end_frame, n.level_slot, patch)),
+                Played::Hit(_) => None,
+            })
     }
 
     /// The level each slot is to reach: its track's, or silence for a slot no track has.
@@ -404,10 +426,11 @@ impl AudioProcessor {
         );
         self.drums
             .retain(|track| slot_among(&seq.track_levels, track), &self.levels_before);
-        for note in seq.notes[..self.next_note].iter().filter(|note| note.pad.is_none()) {
+        for note in &seq.notes[..self.next_note] {
+            let Played::Held(patch) = note.played else { continue };
             let running = note.start_frame < position && position < note.end_frame;
-            if running && !self.synth.holds(note.key) {
-                self.synth.note_on(note.key, note.level_slot, note.velocity, note.end_frame);
+            if running && !self.synth.holds(note.key, patch) {
+                self.synth.note_on(note.key, patch, note.level_slot, note.velocity, note.end_frame);
             }
         }
     }
@@ -472,14 +495,16 @@ impl AudioProcessor {
                 break;
             }
             if note.start_frame == self.position {
-                match note.pad {
+                match note.played {
                     // A silent track's hits are not struck: they would take the places of hits that are heard.
-                    Some(_) if seq.level_for(note.level_slot) == 0.0 => {}
-                    Some(pad) => self.drums.strike(pad, note.key, note.level_slot, note.velocity),
+                    Played::Hit(_) if seq.level_for(note.level_slot) == 0.0 => {}
+                    Played::Hit(pad) => self.drums.strike(pad, note.key, note.level_slot, note.velocity),
                     // A note already held was carried over a tempo change that
                     // landed the playhead exactly on its start: it is not struck again.
-                    None if self.synth.holds(note.key) => {}
-                    None => self.synth.note_on(note.key, note.level_slot, note.velocity, note.end_frame),
+                    Played::Held(patch) if self.synth.holds(note.key, patch) => {}
+                    Played::Held(patch) => {
+                        self.synth.note_on(note.key, patch, note.level_slot, note.velocity, note.end_frame)
+                    }
                 }
             }
             self.next_note += 1;

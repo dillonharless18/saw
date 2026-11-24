@@ -5,7 +5,7 @@
 use std::fmt;
 
 use crate::notation::{bars, pitch_name};
-use crate::{CommandError, MIDI_MAX, Note, NoteRef, Project, RegionError, Sound, TimelineNote, TrackId, Variation};
+use crate::{CommandError, MIDI_MAX, Note, NoteRef, Project, RegionError, TimelineNote, TrackId, Variation};
 
 /// The notes a transform is to act on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -217,7 +217,7 @@ impl Project {
     fn transform_one(&self, note: &TimelineNote, transform: Transform) -> Result<(u8, u64, u8), TransformError> {
         let unchanged = (note.pitch, note.start_tick, note.velocity);
         Ok(match transform {
-            Transform::Transpose { .. } if note.sound == Sound::DrumKit => return Err(TransformError::DrumTrack),
+            Transform::Transpose { .. } if note.sound.is_kit() => return Err(TransformError::DrumTrack),
             Transform::Transpose { semitones } => {
                 let pitch = i64::from(note.pitch) + i64::from(semitones);
                 let pitch = u8::try_from(pitch).ok().filter(|p| *p <= MIDI_MAX).ok_or_else(|| TransformError::OutOfRange {

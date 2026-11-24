@@ -5,8 +5,11 @@ use std::f32::consts::TAU;
 
 const VOICES: usize = 16;
 
-/// What makes one of the synth's sounds that sound: its envelope, its
-/// filter and how loud it is.
+/// Nearer than this to where it settles, a low-pass that opened is put there.
+const LOWPASS_CLOSED: f32 = 1e-6;
+
+/// What makes one of the sounds a voice can have that sound: its envelope,
+/// its filter and how loud it is.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Patch {
     /// How loud a voice at full level is.
@@ -16,8 +19,16 @@ pub struct Patch {
     /// The level a held note settles at, 0 to 1.
     sustain: f32,
     release_s: f32,
-    /// Where the low-pass starts to take the top off.
+    /// Where the low-pass takes the top off once a note has settled.
     cutoff_hz: f32,
+    /// Where the low-pass is as a note starts: above `cutoff_hz` for a
+    /// pluck, which opens bright and closes; the same for none.
+    opening_hz: f32,
+    /// How long the low-pass takes to get most of the way down to `cutoff_hz`.
+    closing_s: f32,
+    /// How much of a sine at the note's pitch is added under the saw: the
+    /// weight of a low note, which the filter cannot give.
+    sine: f32,
 }
 
 /// The synth: a bright saw, held.
@@ -28,6 +39,23 @@ pub const SYNTH: Patch = Patch {
     sustain: 0.7,
     release_s: 0.08,
     cutoff_hz: 2_500.0,
+    opening_hz: 2_500.0,
+    closing_s: 1.0,
+    sine: 0.0,
+};
+
+/// The bass: a saw that opens with a pluck and settles round, over a sine
+/// at the note's pitch, so that it is as strong on its lowest notes.
+pub const BASS: Patch = Patch {
+    gain: 0.24,
+    attack_s: 0.004,
+    decay_s: 0.25,
+    sustain: 0.8,
+    release_s: 0.06,
+    cutoff_hz: 220.0,
+    opening_hz: 1_600.0,
+    closing_s: 0.09,
+    sine: 0.9,
 };
 
 /// What names a note to the engine, whatever the tempo: a sounding voice is
@@ -70,6 +98,16 @@ struct Voice {
     velocity_gain: f32,
     env: f32,
     lowpass: f32,
+    /// The sound it plays, and that sound's numbers at this sample rate.
+    patch: Patch,
+    attack_step: f32,
+    decay_step: f32,
+    release_step: f32,
+    /// The low-pass's coefficient once settled, and how far above that it
+    /// still is (falling to nothing by `closing` each sample).
+    lowpass_coeff: f32,
+    lowpass_opened: f32,
+    closing: f32,
 }
 
 impl Voice {
@@ -92,48 +130,53 @@ impl Voice {
         velocity_gain: 0.0,
         env: 0.0,
         lowpass: 0.0,
+        patch: SYNTH,
+        attack_step: 0.0,
+        decay_step: 0.0,
+        release_step: 0.0,
+        lowpass_coeff: 0.0,
+        lowpass_opened: 0.0,
+        closing: 0.0,
     };
 }
 
 pub struct PolySynth {
     voices: [Voice; VOICES],
-    patch: Patch,
-    attack_step: f32,
-    decay_step: f32,
-    release_step: f32,
-    lowpass_coeff: f32,
     sample_rate: f32,
 }
 
 impl PolySynth {
     pub fn new(sample_rate: u32) -> Self {
-        let sr = sample_rate as f32;
-        let patch = SYNTH;
         Self {
             voices: [Voice::IDLE; VOICES],
-            patch,
-            attack_step: 1.0 / (patch.attack_s * sr),
-            decay_step: (1.0 - patch.sustain) / (patch.decay_s * sr),
-            release_step: 1.0 / (patch.release_s * sr),
-            lowpass_coeff: 1.0 - (-TAU * patch.cutoff_hz / sr).exp(),
-            sample_rate: sr,
+            sample_rate: sample_rate as f32,
         }
     }
 
-    /// Start the note `key`, heard at its track's level (the one at
-    /// `level_slot`); it releases once the frame counter reaches `end_frame`.
-    pub fn note_on(&mut self, key: NoteKey, level_slot: usize, velocity: u8, end_frame: u64) {
+    /// Start the note `key` in the sound `patch`, heard at its track's level
+    /// (the one at `level_slot`); it releases once the frame counter reaches
+    /// `end_frame`.
+    pub fn note_on(&mut self, key: NoteKey, patch: Patch, level_slot: usize, velocity: u8, end_frame: u64) {
         let slot = self
             .voices
             .iter()
             .position(|v| v.stage == Stage::Idle)
-            // Steal the quietest voice when all are busy.
+            // When all are busy, steal the quietest of those dying away; only
+            // with none dying away, the quietest of all. (A note just started
+            // is the quietest there is, and is not the one to lose.)
             .unwrap_or_else(|| {
+                let held_then_loud = |v: &Voice| (v.is_held(), v.env);
                 (0..VOICES)
-                    .min_by(|&a, &b| self.voices[a].env.total_cmp(&self.voices[b].env))
+                    .min_by(|&a, &b| {
+                        let (a, b) = (held_then_loud(&self.voices[a]), held_then_loud(&self.voices[b]));
+                        a.0.cmp(&b.0).then(a.1.total_cmp(&b.1))
+                    })
                     .unwrap_or(0)
             });
         let freq = 440.0 * 2f32.powf((key.pitch as f32 - 69.0) / 12.0);
+        let sr = self.sample_rate;
+        let coeff_at = |hz: f32| 1.0 - (-TAU * hz / sr).exp();
+        let lowpass_coeff = coeff_at(patch.cutoff_hz);
         self.voices[slot] = Voice {
             stage: Stage::Attack,
             key,
@@ -145,18 +188,26 @@ impl PolySynth {
             velocity_gain: velocity as f32 / 127.0,
             env: 0.0,
             lowpass: 0.0,
+            patch,
+            attack_step: 1.0 / (patch.attack_s * sr),
+            decay_step: (1.0 - patch.sustain) / (patch.decay_s * sr),
+            release_step: 1.0 / (patch.release_s * sr),
+            lowpass_coeff,
+            lowpass_opened: coeff_at(patch.opening_hz) - lowpass_coeff,
+            closing: (-1.0 / (patch.closing_s * sr)).exp(),
         };
     }
 
-    /// Whether the note `key` is held (sounding and not yet releasing).
-    pub fn holds(&self, key: NoteKey) -> bool {
-        self.voices.iter().any(|v| v.is_held() && v.key == key)
+    /// Whether the note `key` is held (sounding and not yet releasing) in the sound `patch`.
+    pub fn holds(&self, key: NoteKey, patch: Patch) -> bool {
+        self.voices.iter().any(|v| v.is_held() && v.key == key && v.patch == patch)
     }
 
     /// Bring the voices into line with new music. `place_of(key)` is where
-    /// that note now ends and which level slot its track now has, or `None`
-    /// if it is no longer there. A held note that is gone is released; one
-    /// that stays takes its new end.
+    /// that note now ends, which level slot its track now has and the sound
+    /// it is now played in, or `None` if it is no longer there. A held note
+    /// that is gone, or is now in another sound, is released; one that
+    /// stays takes its new end.
     ///
     /// A note that is dying away keeps to its own track's level:
     /// `slot_of(track)` is that track's slot now, or `None` if the track is
@@ -165,13 +216,13 @@ impl PolySynth {
     /// has taken its slot.
     pub fn retain(
         &mut self,
-        place_of: impl Fn(NoteKey) -> Option<(u64, usize)>,
+        place_of: impl Fn(NoteKey) -> Option<(u64, usize, Patch)>,
         slot_of: impl Fn(u32) -> Option<usize>,
         levels_before: &[f32],
     ) {
         for v in self.voices.iter_mut().filter(|v| v.stage != Stage::Idle) {
-            match place_of(v.key).filter(|_| v.is_held()) {
-                Some((end_frame, level_slot)) => {
+            match place_of(v.key).filter(|(_, _, patch)| v.is_held() && *patch == v.patch) {
+                Some((end_frame, level_slot, _)) => {
                     v.end_frame = end_frame;
                     v.level_slot = level_slot;
                 }
@@ -212,22 +263,22 @@ impl PolySynth {
             }
             match v.stage {
                 Stage::Attack => {
-                    v.env += self.attack_step;
+                    v.env += v.attack_step;
                     if v.env >= 1.0 {
                         v.env = 1.0;
                         v.stage = Stage::Decay;
                     }
                 }
                 Stage::Decay => {
-                    v.env -= self.decay_step;
-                    if v.env <= self.patch.sustain {
-                        v.env = self.patch.sustain;
+                    v.env -= v.decay_step;
+                    if v.env <= v.patch.sustain {
+                        v.env = v.patch.sustain;
                         v.stage = Stage::Sustain;
                     }
                 }
                 Stage::Sustain => {}
                 Stage::Release => {
-                    v.env -= self.release_step;
+                    v.env -= v.release_step;
                     if v.env <= 0.0 {
                         *v = Voice::IDLE;
                         continue;
@@ -237,14 +288,19 @@ impl PolySynth {
             }
 
             let raw = poly_blep_saw(v.phase, v.phase_step);
+            // The saw is at -1 at phase 0 and rises: a sine that falls from 0 there lies under it.
+            let sine = if v.patch.sine > 0.0 { -(TAU * v.phase).sin() * v.patch.sine } else { 0.0 };
             v.phase += v.phase_step;
             if v.phase >= 1.0 {
                 v.phase -= 1.0;
             }
-            v.lowpass += self.lowpass_coeff * (raw - v.lowpass);
-            mix += v.lowpass * v.env * v.velocity_gain * v.last_level.unwrap_or(levels[v.level_slot]);
+            v.lowpass += (v.lowpass_coeff + v.lowpass_opened) * (raw - v.lowpass);
+            // Closed, once it is as good as closed: left to fall for ever it would become too small a number to work with quickly.
+            v.lowpass_opened = if v.lowpass_opened > LOWPASS_CLOSED { v.lowpass_opened * v.closing } else { 0.0 };
+            let level = v.last_level.unwrap_or(levels[v.level_slot]);
+            mix += (v.lowpass + sine) * v.env * v.velocity_gain * level * v.patch.gain;
         }
-        mix * self.patch.gain
+        mix
     }
 }
 

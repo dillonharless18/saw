@@ -20,6 +20,7 @@ import type {
   TimeSignature,
   PadView,
   Sound,
+  SoundView,
   TrackSetting,
   TrackView,
   StepUndoResult,
@@ -33,6 +34,13 @@ export const REST_VOLUME = 1;
 export const PADS: PadView[] = ["kick", "snare", "clap", "low tom", "mid tom", "high tom", "closed hat", "open hat"].map(
   (name, place) => ({ pitch: 36 + place, name }),
 );
+
+/** The sounds, as the core lists them. */
+export const SOUNDS: SoundView[] = [
+  { id: "synth", name: "Synth", kit: false, lowPitch: 48, highPitch: 71 },
+  { id: "bass", name: "Bass", kit: false, lowPitch: 28, highPitch: 51 },
+  { id: "drums", name: "Drums", kit: true, lowPitch: 36, highPitch: 43 },
+];
 
 /** A track as the core lists a new one: a synth, heard, at rest, and showing both ways, unless `settings` say otherwise. */
 export function track(id: number, name: string, settings: Partial<TrackView> = {}): TrackView {
@@ -61,6 +69,7 @@ export const emptyProject: ProjectView = {
   tracks: [track(1, "Synth")],
   othersShown: true,
   restVolume: REST_VOLUME,
+  sounds: SOUNDS,
   pads: PADS,
   trackId: 1,
   notes: [],
@@ -284,12 +293,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     addTrackSounds: [] as Sound[],
     /**
      * Plays the core's part for `addTrack`: by default the project gains a
-     * track with id 2, a synth called "Synth 2" or a kit called "Drums".
+     * track with id 2, called after its sound: "Synth 2", "Bass", "Drums".
      */
     respondAddTrack: (sound: Sound): EditResult => ({
       project: {
         ...project,
-        tracks: [...project.tracks, track(2, sound === "drums" ? "Drums" : "Synth 2", { sound })],
+        tracks: [...project.tracks, track(2, sound === "synth" ? "Synth 2" : (SOUNDS.find((s) => s.id === sound)?.name ?? sound), { sound })],
         doneSteps: [1],
       },
       notes: [],

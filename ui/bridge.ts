@@ -20,6 +20,8 @@ export interface ProjectView {
   othersShown: boolean;
   /** Where a track's volume rests: the position at which it plays as written. */
   restVolume: number;
+  /** Every sound a track can have, in the order to offer them. */
+  sounds: SoundView[];
   /** The drum kit's pads, lowest pitch first: the rows of a drum track, from the bottom. */
   pads: PadView[];
   /** The first track (the one shown until another is chosen), or null if the project has none. */
@@ -40,8 +42,20 @@ export interface ProjectView {
   unsaved: boolean;
 }
 
-/** What a track plays its notes with. */
-export type Sound = "synth" | "drums";
+/** What a track plays its notes with: the word for one of the project's `sounds` ("synth", "bass", "drums"). */
+export type Sound = string;
+
+/** A sound a track can have, as the core lists it. */
+export interface SoundView {
+  id: Sound;
+  /** What it is called, which is also what a new track with it is called. */
+  name: string;
+  /** Whether its notes are hits on the kit's pads, not pitches. */
+  kit: boolean;
+  /** The rows an empty track with this sound shows: where the sound sits. */
+  lowPitch: number;
+  highPitch: number;
+}
 
 /** A pad of the drum kit: the pitch its hits are written as, and what it is called. */
 export interface PadView {
@@ -277,6 +291,8 @@ export type EditCommand =
   | { type: "setKey"; key: { root: number; scale: string } | null }
   /** Call a track `name`: something, and not another track's name. */
   | { type: "renameTrack"; trackId: number; name: string }
+  /** Play a track's notes with `sound`. Refused, to or from the drum kit, while the track has notes. */
+  | { type: "setTrackSound"; trackId: number; sound: Sound }
   /** Take a track away, with its notes. Not the last one. Undo brings it back as it was. */
   | { type: "removeTrack"; trackId: number }
   /** Play at `bpm` beats a minute (20 to 300); notes keep their bars and beats. */

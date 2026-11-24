@@ -227,12 +227,14 @@ impl Project {
             if on_track.is_empty() {
                 continue;
             }
-            // A kit's hits are written as pitches until they are written by pad name: say which is which.
-            let kit = match track.sound {
+            // What the track plays, where it is not the synth. A kit's hits are
+            // written as pitches until they are written by pad name: say which is which.
+            let sound = match track.sound {
                 Sound::Synth => String::new(),
+                Sound::Bass => " (a bass)".to_string(),
                 Sound::DrumKit => format!(" (a drum kit: {})", pads_with_pitches()),
             };
-            text.push_str(&format!("Track \"{}\"{kit}{scope}: {}\n", track.name, count(on_track.len())));
+            text.push_str(&format!("Track \"{}\"{sound}{scope}: {}\n", track.name, count(on_track.len())));
             for note in on_track {
                 text.push_str(&self.note_line(note));
             }

@@ -5,7 +5,7 @@ mod common;
 
 use common::{C4, SIXTEENTH};
 use saw_core::{
-    Command, CommandError, NoteRef, NotesWrite, PADS, Pad, Project, Session, Sound, TimeSignature, TrackId, Transform,
+    Command, CommandError, NoteRef, NotesWrite, PADS, Pad, Project, SOUNDS, Session, Sound, TimeSignature, TrackId, Transform,
     TransformTarget,
 };
 use serde_json::{Value, json};
@@ -249,4 +249,180 @@ fn claude_is_told_which_track_is_a_kit_and_which_pitch_is_which_pad() {
 
     assert!(read.contains("Track \"Drums\" (a drum kit: kick C2, snare C#2, clap D2,"), "{read}");
     assert!(!read.contains("Track \"Synth\" (a drum kit"), "{read}");
+}
+
+fn set_sound(s: &mut Session, track: TrackId, sound: Sound) -> Result<Vec<NoteRef>, CommandError> {
+    s.edit(vec![Command::SetTrackSound { track, sound }])
+}
+
+fn sound_of(s: &Session, track: TrackId) -> Sound {
+    s.project().tracks().iter().find(|t| t.id == track).unwrap().sound
+}
+
+#[test]
+fn the_sounds_are_one_list_each_with_a_word_and_a_name() {
+    let listed: Vec<(&str, &str)> = SOUNDS.iter().map(|sound| (sound.id(), sound.track_name())).collect();
+    assert_eq!(listed, [("synth", "Synth"), ("bass", "Bass"), ("drums", "Drums")]);
+
+    for sound in SOUNDS {
+        assert_eq!(Sound::with_id(sound.id()), Some(sound));
+    }
+}
+
+#[test]
+fn only_the_kit_keeps_its_notes_to_pads() {
+    let kits: Vec<Sound> = SOUNDS.into_iter().filter(|sound| sound.is_kit()).collect();
+    assert_eq!(kits, [Sound::DrumKit]);
+    assert!(Sound::Bass.plays(C4));
+}
+
+#[test]
+fn a_bass_track_can_be_added_and_holds_any_note() {
+    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    add(&mut s, "Bass", Sound::Bass).unwrap();
+    let bass = s.project().tracks()[1].id;
+
+    note_at(&mut s, bass, C4).unwrap();
+
+    assert_eq!(sound_of(&s, bass), Sound::Bass);
+    assert_eq!(s.project().timeline_notes()[0].sound, Sound::Bass);
+}
+
+#[test]
+fn a_tracks_sound_can_be_changed_as_one_undo_step() {
+    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let track = s.project().tracks()[0].id;
+    note_at(&mut s, track, C4).unwrap();
+
+    set_sound(&mut s, track, Sound::Bass).unwrap();
+    assert_eq!(sound_of(&s, track), Sound::Bass);
+    assert_eq!(s.project().timeline_notes()[0].sound, Sound::Bass);
+
+    s.undo().unwrap();
+    assert_eq!(sound_of(&s, track), Sound::Synth);
+    assert_eq!(s.project().timeline_notes().len(), 1, "the undo took back the sound and nothing else");
+
+    s.redo().unwrap();
+    assert_eq!(sound_of(&s, track), Sound::Bass);
+}
+
+#[test]
+fn choosing_the_sound_a_track_already_has_is_not_an_undo_step() {
+    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let track = s.project().tracks()[0].id;
+
+    set_sound(&mut s, track, Sound::Synth).unwrap();
+
+    assert!(s.done_step_ids().is_empty());
+}
+
+#[test]
+fn an_empty_track_can_become_a_kit_and_go_back() {
+    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let track = s.project().tracks()[0].id;
+
+    set_sound(&mut s, track, Sound::DrumKit).unwrap();
+    assert_eq!(sound_of(&s, track), Sound::DrumKit);
+    assert_eq!(note_at(&mut s, track, C4), Err(CommandError::NotAPad(None)));
+
+    set_sound(&mut s, track, Sound::Bass).unwrap();
+    assert_eq!(sound_of(&s, track), Sound::Bass);
+}
+
+#[test]
+fn a_track_with_notes_is_not_changed_to_or_from_a_kit_and_the_reason_is_given() {
+    let (mut s, drums) = with_drums();
+    let synth = s.project().tracks()[0].id;
+    // A pitch that is also a pad's: refused all the same, since it would mean something else.
+    note_at(&mut s, synth, Pad::Kick.pitch()).unwrap();
+    note_at(&mut s, drums, Pad::Kick.pitch()).unwrap();
+
+    let to_kit = set_sound(&mut s, synth, Sound::DrumKit).unwrap_err();
+    let from_kit = set_sound(&mut s, drums, Sound::Bass).unwrap_err();
+
+    assert_eq!(to_kit, CommandError::SoundChangeNeedsNoNotes { track: synth });
+    assert_eq!(from_kit, CommandError::SoundChangeNeedsNoNotes { track: drums });
+    assert_eq!(
+        to_kit.to_string(),
+        "a track's sound can only be changed to or from the drum kit while the track has no notes: \
+         its notes would mean something else. Delete its notes first, or add a new track"
+    );
+    assert_eq!(sound_of(&s, synth), Sound::Synth);
+    assert_eq!(sound_of(&s, drums), Sound::DrumKit);
+}
+
+#[test]
+fn the_sound_of_a_track_that_is_not_there_is_not_changed() {
+    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let nowhere = TrackId(99);
+
+    assert_eq!(set_sound(&mut s, nowhere, Sound::Bass), Err(CommandError::UnknownTrack(nowhere)));
+}
+
+#[test]
+fn a_changed_sound_is_saved_with_the_project_and_comes_back() {
+    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let track = s.project().tracks()[0].id;
+    set_sound(&mut s, track, Sound::Bass).unwrap();
+
+    assert_eq!(saved(s.project())["tracks"][0]["sound"], json!("bass"));
+    let reopened = Project::from_file_text(&s.project().to_file_text()).unwrap();
+    assert_eq!(reopened.tracks()[0].sound, Sound::Bass);
+}
+
+#[test]
+fn claude_is_told_which_track_is_a_bass() {
+    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    add(&mut s, "Low end", Sound::Bass).unwrap();
+    let (synth, bass) = (s.project().tracks()[0].id, s.project().tracks()[1].id);
+    note_at(&mut s, synth, C4).unwrap();
+    note_at(&mut s, bass, C4).unwrap();
+
+    let read = s.project().read_region(1, 1).unwrap();
+
+    assert!(read.contains("Track \"Low end\" (a bass)"), "{read}");
+    assert!(!read.contains("Track \"Synth\" (a"), "{read}");
+}
+
+#[test]
+fn each_sound_says_which_rows_an_empty_track_of_it_shows() {
+    const C3_TO_B4: (u8, u8) = (48, 71);
+    const E1_TO_D_SHARP_3: (u8, u8) = (28, 51);
+
+    assert_eq!(Sound::Synth.home_range(), C3_TO_B4);
+    assert_eq!(Sound::Bass.home_range(), E1_TO_D_SHARP_3, "two octaves up from the bass guitar's lowest note");
+    assert_eq!(Sound::DrumKit.home_range(), (Pad::Kick.pitch(), Pad::OpenHat.pitch()));
+}
+
+#[test]
+fn notes_hidden_beyond_the_end_of_the_project_still_keep_a_track_from_becoming_a_kit() {
+    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let track = s.project().tracks()[0].id;
+    let last_bar = s.project().length_ticks() - SIXTEENTH;
+    s.edit(vec![Command::AddNote {
+        track,
+        pitch: C4,
+        start_tick: last_bar,
+        duration_ticks: SIXTEENTH,
+        velocity: HIT_VELOCITY,
+    }])
+    .unwrap();
+    s.edit(vec![Command::SetLength { bars: 1 }]).unwrap();
+    assert!(s.project().timeline_notes().is_empty(), "the note is hidden");
+
+    let refused = set_sound(&mut s, track, Sound::DrumKit);
+
+    assert_eq!(refused, Err(CommandError::SoundChangeNeedsNoNotes { track }));
+}
+
+#[test]
+fn changing_a_tracks_sound_rejects_an_open_proposal_as_any_edit_by_hand_does() {
+    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let track = s.project().tracks()[0].id;
+    s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 C4 1/16 v100")).unwrap();
+
+    set_sound(&mut s, track, Sound::Bass).unwrap();
+
+    assert!(s.proposal().is_none());
+    assert!(s.project().timeline_notes().is_empty());
 }

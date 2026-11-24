@@ -325,6 +325,12 @@ export interface PianoRollProps {
    * then the pads, each named, in place of piano keys.
    */
   pads?: readonly PadView[] | null;
+  /**
+   * The rows the track has while it has no notes: where its sound sits
+   * (low, for a bass). When this changes (another sound is showing), the
+   * rows are fitted afresh.
+   */
+  home?: PitchRange | null;
   playheadTick: number;
   selection: readonly NoteRef[];
   /** Grid step in ticks: where clicks land and how far drags move. */
@@ -354,6 +360,7 @@ export function PianoRoll({
   project,
   behind = NONE_BEHIND,
   pads = null,
+  home = null,
   playheadTick,
   selection,
   grid,
@@ -378,8 +385,14 @@ export function PianoRoll({
   useEffect(() => setLoopDrag(null), [project]);
 
   // Keep the rows still while editing; widen only if a note lands outside them.
-  const [pianoRange, setPianoRange] = useState<PitchRange>(() => stablePitchRange(null, pads ? [] : project.notes));
-  const nextRange = pads ? pianoRange : stablePitchRange(pianoRange, project.notes);
+  const [pianoRange, setPianoRange] = useState<PitchRange>(() =>
+    stablePitchRange(null, pads ? [] : project.notes, home ?? undefined),
+  );
+  // Where the sound the rows were last fitted for sits. Another sound is another place to start from.
+  const [fittedHome, setFittedHome] = useState(home);
+  const elsewhere = fittedHome?.lowPitch !== home?.lowPitch || fittedHome?.highPitch !== home?.highPitch;
+  if (elsewhere) setFittedHome(home);
+  const nextRange = pads ? pianoRange : stablePitchRange(elsewhere ? null : pianoRange, project.notes, home ?? undefined);
   if (nextRange.lowPitch !== pianoRange.lowPitch || nextRange.highPitch !== pianoRange.highPitch) {
     setPianoRange(nextRange);
   }

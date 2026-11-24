@@ -58,6 +58,8 @@ const TRACK_NOT_ADDED = "Could not add a track";
 /** How the notice begins when a track could not be renamed, or deleted. */
 const TRACK_NOT_RENAMED = "Could not rename the track";
 const TRACK_NOT_DELETED = "Could not delete the track";
+/** How the notice begins when a track's sound could not be changed. */
+const SOUND_NOT_CHANGED = "Could not change the sound";
 /** How the notice begins when a track's mute, solo, volume or one of its switches could not be changed. */
 const TRACK_NOT_CHANGED = "Could not change the track";
 /** How the notice begins once a track has been deleted. */
@@ -500,6 +502,14 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const renameTrack = useCallback(
     (trackId: number, name: string) =>
       showOrSay(bridge.applyCommand({ type: "renameTrack", trackId, name }), TRACK_NOT_RENAMED, () => {}),
+    [bridge, showOrSay],
+  );
+
+  /** Play a track's notes with `sound`, as one undo step. The core says if it cannot be changed. */
+  const setTrackSound = useCallback(
+    (trackId: number, sound: Sound) => {
+      showOrSay(bridge.applyCommand({ type: "setTrackSound", trackId, sound }), SOUND_NOT_CHANGED, () => {});
+    },
     [bridge, showOrSay],
   );
 
@@ -1028,9 +1038,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               shown={shown.trackId}
               othersShown={whole.othersShown}
               restVolume={whole.restVolume}
+              sounds={whole.sounds}
               onShow={chooseTrack}
               onAdd={addTrack}
               onRename={renameTrack}
+              onSound={setTrackSound}
               onDelete={deleteTrack}
               onTrackSetting={setTrackSetting}
               onOthersShown={setOthersShown}
@@ -1042,6 +1054,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               project={shown.onRoll}
               behind={shown.behind}
               pads={shown.pads}
+              home={shown.home}
               playheadTick={playheadTick}
               selection={selection}
               grid={grid}

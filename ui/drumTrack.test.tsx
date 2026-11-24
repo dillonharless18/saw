@@ -52,20 +52,6 @@ async function renderApp(open: ProjectView = withDrums) {
 
 const trackList = () => screen.getByRole("navigation", { name: "Tracks" });
 const button = (name: string) => within(trackList()).getByRole("button", { name });
-const showing = () => within(trackList()).getByRole("button", { current: true }).textContent;
-
-describe("adding a track", () => {
-  it("has a button for a synth track and one for drums, and each asks the core for its sound", async () => {
-    const { bridge, user } = await renderApp(project);
-
-    await user.click(button("Add drums"));
-    expect(bridge.addTrackSounds).toEqual(["drums"]);
-    expect(showing()).toBe("Drums");
-
-    await user.click(button("Add track"));
-    expect(bridge.addTrackSounds).toEqual(["drums", "synth"]);
-  });
-});
 
 describe("a drum track in the roll", () => {
   it("has a row for each pad and no others: a click on a row adds a hit on that row's pad", async () => {

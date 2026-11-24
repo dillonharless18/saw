@@ -4,7 +4,7 @@
 
 import { useRef, useState } from "react";
 
-import type { Sound, TrackSetting, TrackView } from "./bridge";
+import type { Sound, SoundView, TrackSetting, TrackView } from "./bridge";
 import { Fader } from "./Fader";
 
 export interface TrackListProps {
@@ -15,12 +15,16 @@ export interface TrackListProps {
   othersShown: boolean;
   /** Where a track's volume rests, 0 to 1. */
   restVolume: number;
+  /** Every sound a track can have, in the order to offer them. */
+  sounds: readonly SoundView[];
   /** Show this track in the editor. */
   onShow(trackId: number): void;
   /** Add a track that plays `sound`. */
   onAdd(sound: Sound): void;
   /** Call this track `name`. The core decides whether it can be: resolves to whether it could. */
   onRename(trackId: number, name: string): Promise<boolean>;
+  /** Play this track's notes with `sound`. The core decides whether it can be. */
+  onSound(trackId: number, sound: Sound): void;
   /** Take this track away, with its notes. */
   onDelete(trackId: number): void;
   /** Give this track a setting of how it is heard or shown. Saved with the project; not an undo step. */
@@ -78,6 +82,18 @@ function Switch({ label, owner, name, on, title, overruled = false, onFlip }: Sw
   );
 }
 
+/** The Add track menu's value while nothing is being chosen: it is a list of things to do, not a setting. */
+const NOTHING_CHOSEN = "";
+
+/**
+ * Do `action` with what was chosen from a menu, and give the keyboard back:
+ * left on the menu, the app's letter keys would pick from it.
+ */
+const onChoice = (action: (chosen: string) => void) => (event: React.ChangeEvent<HTMLSelectElement>) => {
+  event.target.blur();
+  action(event.target.value);
+};
+
 interface NameBoxProps {
   /** The name the track has. */
   name: string;
@@ -132,9 +148,11 @@ export function TrackList({
   shown,
   othersShown,
   restVolume,
+  sounds,
   onShow,
   onAdd,
   onRename,
+  onSound,
   onDelete,
   onTrackSetting,
   onOthersShown,
@@ -162,32 +180,47 @@ export function TrackList({
         {tracks.map((track) => {
           const { shownOnOthers: seen, showsOthers: sees } = track;
           return (
-            // A block for each track: its name on a line of its own, its switches under it.
+            // A block for each track: its name and its sound on the first line, its mix and its switches under it.
             <li key={track.id} className="track-row">
-              {renaming === track.id ? (
-                <NameBox
-                  name={track.name}
-                  onDone={async (name) => {
-                    // A name that is no different is not asked for; the rest is for the core to judge.
-                    const kept = name === null || name.trim() === track.name || (await onRename(track.id, name));
-                    if (kept) setRenaming(null);
-                    return kept;
-                  }}
-                />
-              ) : (
-                <button
-                  type="button"
-                  className={track.id === shown ? "track is-shown" : "track"}
-                  aria-current={track.id === shown ? "true" : undefined}
-                  title={`${
-                    track.id === shown ? `${track.name} is showing in the editor` : `Show ${track.name} in the editor`
-                  }. Double-click to rename it.`}
-                  onClick={onClick(() => onShow(track.id))}
-                  onDoubleClick={() => setRenaming(track.id)}
+              <div className="track-head">
+                {renaming === track.id ? (
+                  <NameBox
+                    name={track.name}
+                    onDone={async (name) => {
+                      // A name that is no different is not asked for; the rest is for the core to judge.
+                      const kept = name === null || name.trim() === track.name || (await onRename(track.id, name));
+                      if (kept) setRenaming(null);
+                      return kept;
+                    }}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    className={track.id === shown ? "track is-shown" : "track"}
+                    aria-current={track.id === shown ? "true" : undefined}
+                    title={`${
+                      track.id === shown ? `${track.name} is showing in the editor` : `Show ${track.name} in the editor`
+                    }. Double-click to rename it.`}
+                    onClick={onClick(() => onShow(track.id))}
+                    onDoubleClick={() => setRenaming(track.id)}
+                  >
+                    {track.name}
+                  </button>
+                )}
+                <select
+                  className="track-sound"
+                  aria-label={`${track.name}: sound`}
+                  title={`What ${track.name} plays its notes with.`}
+                  value={track.sound}
+                  onChange={onChoice((sound) => onSound(track.id, sound))}
                 >
-                  {track.name}
-                </button>
-              )}
+                  {sounds.map((sound) => (
+                    <option key={sound.id} value={sound.id}>
+                      {sound.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div className="track-mix" role="group" aria-label={`${track.name}: mix`}>
                 <Switch
                   label="M"
@@ -281,14 +314,22 @@ export function TrackList({
           );
         })}
       </ul>
-      <div className="track-adds">
-        <button type="button" className="quiet" title="Add a synth track" onClick={onClick(() => onAdd("synth"))}>
-          Add track
-        </button>
-        <button type="button" className="quiet" title="Add a drum track" onClick={onClick(() => onAdd("drums"))}>
-          Add drums
-        </button>
-      </div>
+      <select
+        className="track-add"
+        aria-label="Add track"
+        title="Add a track that plays the sound you choose."
+        value={NOTHING_CHOSEN}
+        onChange={onChoice(onAdd)}
+      >
+        <option value={NOTHING_CHOSEN} disabled hidden>
+          Add track…
+        </option>
+        {sounds.map((sound) => (
+          <option key={sound.id} value={sound.id}>
+            {sound.name}
+          </option>
+        ))}
+      </select>
     </nav>
   );
 }

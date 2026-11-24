@@ -147,18 +147,18 @@ export function noteRect(note: NoteLike, vp: Viewport): Rect {
 
 const PITCH_MARGIN = 2;
 const MIN_ROWS = 24;
-/** Shown when there are no notes: C3–B4. */
-const EMPTY_RANGE = { low: 48, high: 71 };
+/** Shown when there are no notes and no sound has said where it sits (each of the core's does): C3–B4. */
+const EMPTY_RANGE: PitchRange = { lowPitch: 48, highPitch: 71 };
 
 export interface PitchRange {
   lowPitch: number;
   highPitch: number;
 }
 
-/** Every note's pitch with margin, at least two octaves tall. */
-function fitPitchRange(notes: readonly NoteLike[]): PitchRange {
-  let low = EMPTY_RANGE.low;
-  let high = EMPTY_RANGE.high;
+/** Every note's pitch with margin, at least two octaves tall; `home` when there are no notes. */
+function fitPitchRange(notes: readonly NoteLike[], home: PitchRange = EMPTY_RANGE): PitchRange {
+  let low = home.lowPitch;
+  let high = home.highPitch;
   if (notes.length > 0) {
     low = Math.min(...notes.map((n) => n.pitch)) - PITCH_MARGIN;
     high = Math.max(...notes.map((n) => n.pitch)) + PITCH_MARGIN;
@@ -183,10 +183,11 @@ export function fitViewport(
 /**
  * The pitch range to show after an edit: the one already `shown` while every
  * note fits in it, so rows don't jump under the pointer; widened with margin
- * to reach any note outside it; fitted afresh when nothing is shown yet.
+ * to reach any note outside it; fitted afresh when nothing is shown yet
+ * (to `home`, where the track's sound sits, if there are no notes).
  */
-export function stablePitchRange(shown: PitchRange | null, notes: readonly NoteLike[]): PitchRange {
-  if (!shown) return fitPitchRange(notes);
+export function stablePitchRange(shown: PitchRange | null, notes: readonly NoteLike[], home?: PitchRange): PitchRange {
+  if (!shown) return fitPitchRange(notes, home);
   const pitches = notes.map((n) => n.pitch);
   const lowest = Math.min(...pitches);
   const highest = Math.max(...pitches);

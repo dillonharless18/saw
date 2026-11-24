@@ -113,10 +113,11 @@ describe("a track in the list", () => {
     const items = within(trackList()).getAllByRole("listitem");
     expect(items).toHaveLength(2);
     const bass = items[1];
-    // The name has the block's first line to itself, so a long one can be read.
+    // The block's first line is the name, then the menu of the track's sound.
     const nameLine = bass.firstElementChild;
-    expect(nameLine?.textContent).toBe("Bass");
-    expect(nameLine?.className).toContain("track");
+    expect(nameLine?.firstElementChild?.textContent).toBe("Bass");
+    expect(nameLine?.firstElementChild?.className).toContain("track");
+    expect(within(nameLine as HTMLElement).getByRole("combobox", { name: "Bass: sound" })).toBeTruthy();
     const switches = within(bass).getByRole("group", { name: "Bass: other tracks\u2019 notes" });
     expect(within(switches).getAllByRole("button").map((each) => each.textContent)).toEqual(["On others", "Others here"]);
     // Under the name: the track's mix (mute, solo, volume), then the switches with its small tools.
@@ -131,7 +132,7 @@ describe("a track in the list", () => {
     await renderApp(project);
 
     const [only] = within(trackList()).getAllByRole("listitem");
-    expect(only.firstElementChild?.textContent).toBe("Synth");
+    expect(only.firstElementChild?.firstElementChild?.textContent).toBe("Synth");
     expect(within(only).queryByRole("group", { name: /other tracks/ })).toBeNull();
     expect(within(only).getByRole("button", { name: "Rename Synth" })).toBeTruthy();
   });

@@ -1,5 +1,5 @@
-//! What a track plays its notes with: the synth, or the drum kit, whose
-//! notes are hits on its pads.
+//! What a track plays its notes with: the synth, the bass, or the drum
+//! kit, whose notes are hits on its pads. `SOUNDS` is the one list of them.
 
 use crate::{ClipId, Project, SYNTH_TRACK_NAME};
 
@@ -9,19 +9,23 @@ pub enum Sound {
     /// The synth: a note is a pitch, held for its length.
     #[default]
     Synth,
+    /// The bass: a note is a pitch, held for its length, made for the low octaves.
+    Bass,
     /// The drum kit: a note is a hit on the pad its pitch stands for, and
     /// its length changes nothing.
     DrumKit,
 }
 
-/// Every sound a track can have.
-pub const SOUNDS: [Sound; 2] = [Sound::Synth, Sound::DrumKit];
+/// Every sound a track can have, in the order they are offered: the one
+/// list that the app's menus, the engine and Claude all go by.
+pub const SOUNDS: [Sound; 3] = [Sound::Synth, Sound::Bass, Sound::DrumKit];
 
 impl Sound {
     /// The word for it in a project file and across the app.
     pub fn id(self) -> &'static str {
         match self {
             Sound::Synth => "synth",
+            Sound::Bass => "bass",
             Sound::DrumKit => "drums",
         }
     }
@@ -31,22 +35,41 @@ impl Sound {
         SOUNDS.into_iter().find(|sound| sound.id() == id)
     }
 
-    /// What a new track with this sound is called until the user says
-    /// otherwise ("Drums", then "Drums 2").
+    /// What the sound is called, which is also what a new track with it is
+    /// called until the user says otherwise ("Drums", then "Drums 2").
     pub fn track_name(self) -> &'static str {
         match self {
             Sound::Synth => SYNTH_TRACK_NAME,
+            Sound::Bass => "Bass",
             Sound::DrumKit => "Drums",
         }
     }
 
-    /// Whether a note of `pitch` is one this sound plays: any, for the
-    /// synth; a pad's, for the kit.
-    pub fn plays(self, pitch: u8) -> bool {
+    /// Whether its notes are hits on pads, not pitches: so that a note
+    /// written for it means something else on a sound that is not.
+    pub fn is_kit(self) -> bool {
         match self {
-            Sound::Synth => true,
-            Sound::DrumKit => Pad::at_pitch(pitch).is_some(),
+            Sound::Synth | Sound::Bass => false,
+            Sound::DrumKit => true,
         }
+    }
+
+    /// The lowest and highest pitch of the rows a track with this sound
+    /// shows while it has no notes: where the sound sits. Two octaves for a
+    /// pitched sound (the bass's from the bass guitar's lowest note, E1);
+    /// the pads, for the kit.
+    pub fn home_range(self) -> (u8, u8) {
+        match self {
+            Sound::Synth => (48, 71),
+            Sound::Bass => (28, 51),
+            Sound::DrumKit => (LOWEST_PAD_PITCH, LOWEST_PAD_PITCH + PADS.len() as u8 - 1),
+        }
+    }
+
+    /// Whether a note of `pitch` is one this sound plays: a pad's, for the
+    /// kit; any, for the rest.
+    pub fn plays(self, pitch: u8) -> bool {
+        !self.is_kit() || Pad::at_pitch(pitch).is_some()
     }
 }
 
@@ -110,12 +133,15 @@ impl Pad {
 impl Project {
     /// The sound the notes of `clip` are played with: that of the track the
     /// clip is on (the synth, for a clip on none). A clip on several tracks,
-    /// one of them a kit, is held to the kit's rule, which is the stricter.
+    /// one of them a kit, is held to the kit's rule, which is the stricter;
+    /// otherwise it is the first of those tracks' sounds.
     pub(crate) fn sound_of_clip(&self, clip: ClipId) -> Sound {
-        let on_a_kit = self
+        let mut sounds = self
             .tracks()
             .iter()
-            .any(|track| track.sound == Sound::DrumKit && track.placements.iter().any(|placed| placed.clip == clip));
-        if on_a_kit { Sound::DrumKit } else { Sound::Synth }
+            .filter(|track| track.placements.iter().any(|placed| placed.clip == clip))
+            .map(|track| track.sound);
+        let first = sounds.next().unwrap_or_default();
+        if first.is_kit() { first } else { sounds.find(|sound| sound.is_kit()).unwrap_or(first) }
     }
 }

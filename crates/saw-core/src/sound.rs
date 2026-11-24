@@ -20,14 +20,54 @@ pub enum Sound {
 /// list that the app's menus, the engine and Claude all go by.
 pub const SOUNDS: [Sound; 3] = [Sound::Synth, Sound::Bass, Sound::DrumKit];
 
+/// What there is to say of a sound: its row in the table of sounds.
+struct Row {
+    /// The word for it in a project file and across the app.
+    id: &'static str,
+    /// What it is called.
+    name: &'static str,
+    /// Whether its notes are hits on pads, not pitches.
+    kit: bool,
+    /// The lowest and highest pitch of the rows an empty track of it shows.
+    home: (u8, u8),
+}
+
+/// The rows an empty track shows unless its sound sits somewhere else: C3 to B4.
+const MIDDLE_ROWS: (u8, u8) = (48, 71);
+/// The bass's rows: two octaves up from the bass guitar's lowest note, E1.
+const BASS_ROWS: (u8, u8) = (28, 51);
+/// The kit's rows: its pads.
+const PAD_ROWS: (u8, u8) = (LOWEST_PAD_PITCH, LOWEST_PAD_PITCH + PADS.len() as u8 - 1);
+
 impl Sound {
+    /// The table of sounds: each one's row. A new sound is a row here (and
+    /// a voice in the engine).
+    const fn row(self) -> Row {
+        match self {
+            Sound::Synth => Row {
+                id: "synth",
+                name: SYNTH_TRACK_NAME,
+                kit: false,
+                home: MIDDLE_ROWS,
+            },
+            Sound::Bass => Row {
+                id: "bass",
+                name: "Bass",
+                kit: false,
+                home: BASS_ROWS,
+            },
+            Sound::DrumKit => Row {
+                id: "drums",
+                name: "Drums",
+                kit: true,
+                home: PAD_ROWS,
+            },
+        }
+    }
+
     /// The word for it in a project file and across the app.
     pub fn id(self) -> &'static str {
-        match self {
-            Sound::Synth => "synth",
-            Sound::Bass => "bass",
-            Sound::DrumKit => "drums",
-        }
+        self.row().id
     }
 
     /// The sound `id` is the word for, if there is one.
@@ -38,32 +78,20 @@ impl Sound {
     /// What the sound is called, which is also what a new track with it is
     /// called until the user says otherwise ("Drums", then "Drums 2").
     pub fn track_name(self) -> &'static str {
-        match self {
-            Sound::Synth => SYNTH_TRACK_NAME,
-            Sound::Bass => "Bass",
-            Sound::DrumKit => "Drums",
-        }
+        self.row().name
     }
 
     /// Whether its notes are hits on pads, not pitches: so that a note
     /// written for it means something else on a sound that is not.
     pub fn is_kit(self) -> bool {
-        match self {
-            Sound::Synth | Sound::Bass => false,
-            Sound::DrumKit => true,
-        }
+        self.row().kit
     }
 
     /// The lowest and highest pitch of the rows a track with this sound
     /// shows while it has no notes: where the sound sits. Two octaves for a
-    /// pitched sound (the bass's from the bass guitar's lowest note, E1);
-    /// the pads, for the kit.
+    /// pitched sound; the pads, for the kit.
     pub fn home_range(self) -> (u8, u8) {
-        match self {
-            Sound::Synth => (48, 71),
-            Sound::Bass => (28, 51),
-            Sound::DrumKit => (LOWEST_PAD_PITCH, LOWEST_PAD_PITCH + PADS.len() as u8 - 1),
-        }
+        self.row().home
     }
 
     /// Whether a note of `pitch` is one this sound plays: a pad's, for the

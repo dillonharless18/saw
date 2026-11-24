@@ -406,3 +406,19 @@ fn setting_the_volume_a_track_is_told_to_have_is_no_change() {
 
     assert!(matches!(same, MixError::AlreadySo { volume_percent: 61, .. }), "{same}");
 }
+
+#[test]
+fn the_context_tells_the_model_which_tracks_notes_are_not_drawn_behind_others() {
+    let (mut s, [_, bass, lead]) = session();
+    let as_it_starts = s.chat_context(&[], None);
+    assert!(!as_it_starts.contains("drawn behind"), "nothing is said while every switch is as it starts: {as_it_starts}");
+
+    set(&mut s, bass, TrackSetting::ShownOnOthers(false));
+    set(&mut s, lead, TrackSetting::ShowsOthers(false));
+    s.set_others_shown(false);
+
+    let context = s.chat_context(&[], None);
+    assert!(context.contains("\"Bass\" (a synth; its notes are not drawn behind other tracks): no notes\n"), "{context}");
+    assert!(context.contains("\"Lead\" (a synth; other tracks' notes are not drawn behind it): no notes\n"), "{context}");
+    assert!(context.contains("No track's notes are drawn behind another's"), "{context}");
+}

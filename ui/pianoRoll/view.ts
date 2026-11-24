@@ -21,6 +21,16 @@ export function fitted(limits: ViewLimits): View {
   return { startTick: 0, endTick: limits.lengthTicks };
 }
 
+/**
+ * The stretch `asked` for, as near as the project allows: inside it, and no
+ * narrower than the view may get.
+ */
+export function showing(asked: View, limits: ViewLimits): View {
+  const narrowest = Math.min(limits.minSpanTicks, limits.lengthTicks);
+  const span = Math.min(Math.max(spanOf(asked), narrowest), limits.lengthTicks);
+  return placed(asked.startTick, span, limits);
+}
+
 /** A view `span` ticks wide starting as near `startTick` as the project allows. */
 function placed(startTick: number, span: number, limits: ViewLimits): View {
   const start = Math.round(Math.min(Math.max(startTick, 0), limits.lengthTicks - span));

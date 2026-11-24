@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { sameNote, type EditCommand, type NoteRef, type NoteView, type PadView, type ProjectView } from "../bridge";
 import { moveDelta, resizeDelta, snapDown, type MoveDelta } from "./editing";
 import { Ruler } from "./Ruler";
-import { fitted, follow, isFitted, keepInside, scrollBy, zoomAt, type View, type ViewLimits } from "./view";
+import { fitted, follow, isFitted, keepInside, scrollBy, showing, zoomAt, type View, type ViewLimits } from "./view";
 import {
   gridPoint as pointOnGrid,
   hitTest,
@@ -347,6 +347,8 @@ export interface PianoRollProps {
   playing: boolean;
   /** A stretch of the project to bring into view: each new request is acted on once. */
   viewRequest: ViewRequest;
+  /** The stretch in view, whenever it changes (and as the roll first shows). */
+  onViewChange?(view: View): void;
   /** What a drag in progress would do to which notes, or null when none is. */
   onPreview?(preview: DragEffect | null): void;
 }
@@ -358,8 +360,8 @@ export interface PianoRollProps {
  */
 export interface ViewRequest {
   serial: number;
-  /** What to show: the whole project. */
-  show: "all";
+  /** What to show: the whole project, or a stretch of it (kept inside the project). */
+  show: "all" | View;
 }
 
 /** No stretch has been asked for. */
@@ -386,6 +388,7 @@ export function PianoRoll({
   onSeek,
   playing,
   viewRequest,
+  onViewChange,
   onPreview,
 }: PianoRollProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -511,11 +514,18 @@ export function PianoRoll({
     return () => area.removeEventListener("wheel", onWheel);
   }, []);
 
-  // A request for a stretch to be shown: the whole project (the Fit command) is the only one there is yet.
+  // Whoever asked is told the stretch in view, as it first is and whenever it moves.
+  const viewListener = useRef(onViewChange);
+  viewListener.current = onViewChange;
+  useEffect(() => viewListener.current?.(view), [view.startTick, view.endTick]);
+
+  // A request for a stretch to be shown: the whole project (the Fit command), or some of its bars.
   useEffect(() => {
     if (viewRequest.serial === 0) return;
-    leftFitted.current = true;
-    setView(fitted(latest.current.limits));
+    const { limits: bounds } = latest.current;
+    const next = viewRequest.show === "all" ? fitted(bounds) : showing(viewRequest.show, bounds);
+    leftFitted.current = isFitted(next, bounds);
+    setView(next);
   }, [viewRequest]);
 
   // During playback, page the view when the playhead runs off it (or wraps

@@ -12,8 +12,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ToolCall } from "../model/provider";
-import { createFakeBridge, SOUNDS } from "../testing/fakeBridge";
-import { project, useFixedRollSize } from "../testing/rollFixture";
+import { createFakeBridge, SOUNDS, track } from "../testing/fakeBridge";
+import { click, GUTTER, project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
@@ -238,5 +238,153 @@ describe("what Claude is told about the mix", () => {
     const told = provider.requests[0].system;
     expect(told).toContain("Command-Z will not take it back");
     expect(told).toContain("Do not mute, solo or turn down a track the user did not ask about");
+  });
+});
+
+describe("the view Claude changes", () => {
+  /** A set_view call with every field, as strict tool use sends it. */
+  const viewCall = (id: string, input: object): ToolCall => ({
+    id,
+    name: "set_view",
+    input: {
+      track: null,
+      grid: "unchanged",
+      show_start_bar: null,
+      show_end_bar: null,
+      select: "unchanged",
+      select_start_bar: null,
+      select_end_bar: null,
+      ...input,
+    },
+  });
+  const showing = () => screen.getByRole("navigation", { name: "Tracks" }).querySelector("button.track.is-shown")?.textContent;
+  /** The id the bass has in a project with one beside the synth. */
+  const BASS = 2;
+  /** A bridge whose project has a bass track beside the synth. */
+  const withBass = () => createFakeBridge({ ...project, tracks: [...project.tracks, track(BASS, "Bass", { sound: "bass" })] });
+
+  it("is the track showing, the Grid and the selection, as the user sees them at once", async () => {
+    const looks: Script[] = [
+      asks(viewCall("v1", { grid: "1/8", select: "bars", select_start_bar: 1, select_end_bar: 2 })),
+      says("There."),
+    ];
+    const { provider, user } = await renderApp(looks);
+    expect((screen.getByLabelText("Grid") as HTMLSelectElement).selectedOptions[0].textContent).toBe("1/16");
+
+    await ask(user, "eighths, and select everything", "There.");
+
+    expect((screen.getByLabelText("Grid") as HTMLSelectElement).selectedOptions[0].textContent).toBe("1/8");
+    // The fixture's synth has two notes, one in each bar.
+    expect(screen.getByText("2 notes selected")).toBeTruthy();
+    expect(provider.requests[1].messages.at(-1)).toMatchObject({
+      role: "toolResults",
+      results: [{ callId: "v1", isError: false }],
+    });
+    expect(screen.queryByRole("group", { name: "Project changed" })).toBeNull();
+  });
+
+  it("shows another track when asked to, and tells Claude when there is no such track", async () => {
+    const shows: Script[] = [
+      asks(viewCall("v1", { track: "Keys" })),
+      asks(viewCall("v2", { track: "Bass" })),
+      says("Here is the bass."),
+    ];
+    const { provider, user } = await renderApp(shows, withBass());
+    expect(showing()).toBe("Synth");
+
+    await ask(user, "show me the keys", "Here is the bass.");
+
+    expect(provider.requests[1].messages.at(-1)).toEqual({
+      role: "toolResults",
+      results: [
+        { callId: "v1", content: 'nothing was changed: there is no track named "Keys". The tracks are: "Synth", "Bass".', isError: true },
+      ],
+    });
+    expect(showing()).toBe("Bass");
+  });
+
+  it("brings the bars asked for into view: a click at the left of the editor then lands in them", async () => {
+    const zooms: Script[] = [asks(viewCall("v1", { show_start_bar: 2, show_end_bar: 2 })), says("Bar 2.")];
+    const { bridge, user } = await renderApp(zooms);
+    const BAR_TICKS = 3_840;
+
+    await ask(user, "zoom in on bar 2", "Bar 2.");
+    await act(async () => {});
+    // Just inside the editor's left edge, on an empty row: with all of the two bars in view this is the start of bar 1.
+    await click(screen.getByLabelText("Piano roll"), { clientX: GUTTER + 2, clientY: 10 });
+
+    const added = bridge.commands.at(-1);
+    expect(added).toMatchObject({ type: "addNote" });
+    expect((added as { startTick: number }).startTick).toBe(BAR_TICKS);
+  });
+
+  it("selects on the track it is asked to show, in one call", async () => {
+    const bassNote = { clipId: 2, noteId: 1, trackId: BASS, pitch: 40, startTick: 0, durationTicks: 960, velocity: 100 };
+    const bridge = createFakeBridge({
+      ...project,
+      tracks: [...project.tracks, track(BASS, "Bass", { sound: "bass" })],
+      notes: [...project.notes, bassNote],
+    });
+    const { user } = await renderApp(
+      [asks(viewCall("v1", { track: "Bass", select: "bars", select_start_bar: 1, select_end_bar: 1 })), says("The bass, bar 1.")],
+      bridge,
+    );
+
+    await ask(user, "select the first bar of the bass", "The bass, bar 1.");
+
+    expect(showing()).toBe("Bass");
+    expect(screen.getByText("1 note selected")).toBeTruthy();
+  });
+
+  it("tells Claude when the core refuses a switch, and does not say it was done", async () => {
+    const bridge = withBass();
+    bridge.setOthersShown = async () => {
+      throw "the project is read-only";
+    };
+    const { provider, user } = await renderApp(
+      [asks({ id: "b1", name: "set_notes_behind", input: { all: false, track: null, on_others: null, others_here: null } }), says("I could not.")],
+      bridge,
+    );
+
+    await ask(user, "hide the other tracks", "I could not.");
+
+    expect(provider.requests[1].messages.at(-1)).toEqual({
+      role: "toolResults",
+      results: [{ callId: "b1", content: "nothing more was changed: the project is read-only", isError: true }],
+    });
+  });
+
+  it("is not told to move the user's view or selection unasked, nor that it can play or undo", async () => {
+    const { provider, user } = await renderApp();
+
+    await ask(user, "I need a bass", "I added a bass track.");
+
+    const told = provider.requests[0].system;
+    expect(told).toContain("Do not change the track showing or the selection unasked");
+    expect(told).toContain("You cannot press play or stop, move the playhead, or undo and redo");
+  });
+
+  it("is told to Claude with each question: the Grid step, beside the track showing and the selection", async () => {
+    const { provider, user } = await renderApp();
+
+    await ask(user, "I need a bass", "I added a bass track.");
+
+    const sent = provider.requests[0].messages[0];
+    expect(sent).toMatchObject({ role: "user" });
+    expect((sent as { text: string }).text).toContain("The user's Grid step is 1/16. Their editor has bars 1 to 2 in view.");
+  });
+
+  it("includes the switches for other tracks' notes, which the core is asked to set", async () => {
+    const hides: Script[] = [
+      asks({ id: "b1", name: "set_notes_behind", input: { all: false, track: "Bass", on_others: null, others_here: false } }),
+      says("Hidden."),
+    ];
+    const bridge = withBass();
+    const { user } = await renderApp(hides, bridge);
+
+    await ask(user, "hide the other tracks", "Hidden.");
+
+    expect(bridge.othersShownCalls).toEqual([false]);
+    expect(bridge.trackSettingCalls).toEqual([{ trackId: BASS, setting: { type: "showsOthers", on: false } }]);
   });
 });

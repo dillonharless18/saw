@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { createFakeBridge, settingsAsked, SOUNDS } from "../testing/fakeBridge";
-import { changeTrackTool, copyBarsTool, mixTrackTool, readRegionTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
+import { NO_VIEW_CHANGE, type ViewChange } from "../viewChange";
+import { changeTrackTool, copyBarsTool, mixTrackTool, readRegionTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
 
 describe("the read_region tool", () => {
   it("reads the bars the model names", async () => {
@@ -644,6 +645,8 @@ describe("every tool the model is offered", () => {
     changeTrackTool(bridge, () => {}, SOUNDS),
     copyBarsTool(bridge, () => {}),
     mixTrackTool(bridge, () => {}),
+    setViewTool(async () => ({ done: [], selection: null })),
+    setNotesBehindTool(async () => ({ done: [], selection: null })),
   ];
 
   it.each(tools.map((tool) => [tool.spec.name, tool.spec.inputSchema] as const))(
@@ -774,5 +777,120 @@ describe("the mix_track tool", () => {
   it("has a schema strict tool use accepts", () => {
     const { inputSchema } = mixTrackTool(createFakeBridge(), () => {}).spec;
     expect(inputSchema).toMatchObject({ required: ["track", "muted", "soloed", "volume"], additionalProperties: false });
+  });
+});
+
+describe("the set_view tool", () => {
+  /** A call with every field, as strict tool use sends it: `changed` over nothing asked. */
+  const call = (changed: object) => ({
+    track: null,
+    grid: "unchanged",
+    show_start_bar: null,
+    show_end_bar: null,
+    select: "unchanged",
+    select_start_bar: null,
+    select_end_bar: null,
+    ...changed,
+  });
+  const EIGHTH_TICKS = 480;
+  /** A view that records what it was asked and answers that it did it, with this selection set. */
+  const recording = (selection: { clipId: number; noteId: number }[] | null = null) => {
+    const asked: ViewChange[] = [];
+    const onView = async (change: ViewChange) => {
+      asked.push(change);
+      return { done: ["The editor shows the track \"Bass\""], selection };
+    };
+    return { asked, onView };
+  };
+
+  it("asks the app for what the model names and leaves the rest as it is", async () => {
+    const { asked, onView } = recording();
+    const tool = setViewTool(onView);
+
+    const result = await tool.run(call({ track: "Bass", grid: "1/8" }));
+    await tool.run(call({ show_start_bar: 5, show_end_bar: 8 }));
+    await tool.run(call({ select: "bars", select_start_bar: 1, select_end_bar: 2 }));
+    await tool.run(call({ select: "none" }));
+
+    expect(asked).toEqual([
+      { ...NO_VIEW_CHANGE, track: "Bass", gridTicks: EIGHTH_TICKS },
+      { ...NO_VIEW_CHANGE, bars: { startBar: 5, endBar: 8 } },
+      { ...NO_VIEW_CHANGE, select: { startBar: 1, endBar: 2 } },
+      { ...NO_VIEW_CHANGE, select: "none" },
+    ]);
+    expect(result).toContain('Done: The editor shows the track "Bass".');
+    expect(result).toContain("the music has not changed");
+  });
+
+  it("tells the chat the selection when it set one, and not when it did not", async () => {
+    const picked = [{ clipId: 1, noteId: 2 }];
+    const seen: unknown[] = [];
+    await setViewTool(recording(picked).onView, (selection) => seen.push(selection)).run(
+      call({ select: "bars", select_start_bar: 1, select_end_bar: 1 }),
+    );
+    await setViewTool(recording(null).onView, (selection) => seen.push(selection)).run(call({ track: "Bass" }));
+
+    expect(seen).toEqual([picked]);
+  });
+
+  it("refuses malformed input without asking the app", async () => {
+    const { asked, onView } = recording();
+    const tool = setViewTool(onView);
+    const malformed = [
+      call({ track: " " }),
+      call({ grid: "1/3" }),
+      // One end of the bars to show, or the two out of order.
+      call({ show_start_bar: 5 }),
+      call({ show_start_bar: 8, show_end_bar: 5 }),
+      // Bars to select with nothing saying to select them, and "bars" with none.
+      call({ select_start_bar: 1, select_end_bar: 2 }),
+      call({ select: "bars" }),
+      call({ select: "all" }),
+    ];
+
+    for (const input of malformed) await expect(tool.run(input), JSON.stringify(input)).rejects.toThrow("INVALID_INPUT");
+    expect(asked).toEqual([]);
+  });
+
+  it("passes on the app's refusal", async () => {
+    const refusing = async (): Promise<never> => {
+      throw new Error('nothing was changed: there is no track named "Keys". The tracks are: "Synth".');
+    };
+
+    await expect(setViewTool(refusing).run(call({ track: "Keys" }))).rejects.toThrow('there is no track named "Keys"');
+  });
+});
+
+describe("the set_notes_behind tool", () => {
+  const call = (changed: object) => ({ all: null, track: null, on_others: null, others_here: null, ...changed });
+
+  it("asks the app for the switch for all tracks, or a track's own two", async () => {
+    const asked: ViewChange[] = [];
+    const tool = setNotesBehindTool(async (change) => {
+      asked.push(change);
+      return { done: ["No track's notes are drawn behind another's"], selection: null };
+    });
+
+    const result = await tool.run(call({ all: false }));
+    await tool.run(call({ track: "Bass", on_others: true, others_here: false }));
+
+    expect(asked).toEqual([
+      { ...NO_VIEW_CHANGE, behindAll: false },
+      { ...NO_VIEW_CHANGE, behindTrack: "Bass", onOthers: true, othersHere: false },
+    ]);
+    expect(result).toContain("is not an undo step");
+  });
+
+  it("refuses a call that asks for nothing, or a track's switch with no track", async () => {
+    const asked: ViewChange[] = [];
+    const tool = setNotesBehindTool(async (change) => {
+      asked.push(change);
+      return { done: [], selection: null };
+    });
+
+    for (const input of [call({}), call({ on_others: true }), call({ all: "yes" }), call({ track: "Bass" })]) {
+      await expect(tool.run(input), JSON.stringify(input)).rejects.toThrow("INVALID_INPUT");
+    }
+    expect(asked).toEqual([]);
   });
 });

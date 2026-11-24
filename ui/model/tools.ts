@@ -4,6 +4,7 @@
 
 import type { BarsCopy, Bridge, MixChange, NoteRef, NoteTransform, ProjectView, ScaleInfo, SettingsResult, SoundView, TrackChange } from "../bridge";
 import { messageOf } from "../errors";
+import { NO_VIEW_CHANGE, type Bars, type ViewChange, type ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import type { Tool } from "./chat";
 
@@ -775,6 +776,169 @@ export function mixTrackTool(bridge: Pick<Bridge, "mixTrack">, onChanged: (proje
       const result = await fromCore(bridge.mixTrack(change));
       onChanged(result.project);
       return result.summary;
+    },
+  };
+}
+
+/** What a view tool's result says after what was done: that the music is as it was. */
+const ONLY_THE_VIEW =
+  "This is the user's view of the project: the music has not changed, and there is nothing here to undo.";
+
+/** The range of bars two inputs give, if they are two bar numbers in order; null if both are null. */
+function barsOf(startBar: unknown, endBar: unknown): Bars | null | "malformed" {
+  if (startBar === null && endBar === null) return null;
+  return isBarNumber(startBar) && isBarNumber(endBar) && startBar <= endBar ? { startBar, endBar } : "malformed";
+}
+
+/**
+ * `set_view`: the model changes what the user is looking at in the editor
+ * (which track, the Grid step, which bars, which notes are selected), as
+ * the user does by hand. None of it is saved or undone. `onView` carries it
+ * out and says what it came to, or throws in words for the model;
+ * `onSelected` is told the selection when it was set, since that is then
+ * what "the selection" means to the model's other tools.
+ */
+export function setViewTool(
+  onView: (change: ViewChange) => Promise<ViewChanged>,
+  onSelected: (selection: NoteRef[]) => void = () => {},
+): Tool {
+  return {
+    spec: {
+      name: "set_view",
+      description:
+        "Change what the user is looking at in the editor, as they do by hand: which track is showing, the Grid " +
+        "step (where their clicks land and how far the arrow keys move a note), which bars are in view (to zoom " +
+        "or scroll to a passage; every bar of the project to show it all), and which notes are selected. Give " +
+        `the ones to change and null (or "${UNCHANGED}") for the rest. It changes nothing in the music and is not ` +
+        "a proposal. Use it when the user asks (\"show me the bass\", \"zoom in on bars 5 to 8\", \"select the " +
+        "last two bars\"). Do not change the track showing or the selection unasked: the user is working there, " +
+        "showing another track lets go of what they had selected, and what is selected is what their next key " +
+        "(Delete, the arrows) acts on. Selecting notes makes them the selection for transform_notes too. A " +
+        "proposal already brings a track it changes into view, so do not use this to show what you proposed.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          track: {
+            type: ["string", "null"],
+            description: "The track to show in the editor, named exactly as the user's message lists it, or null.",
+          },
+          grid: {
+            type: "string",
+            enum: [...Object.keys(STEPS), UNCHANGED],
+            description: `The Grid step, as a note value, or "${UNCHANGED}".`,
+          },
+          show_start_bar: { type: ["integer", "null"], description: "First bar to bring into view, counted from 1, or null." },
+          show_end_bar: { type: ["integer", "null"], description: "Last bar to bring into view, inclusive, or null. Give both or neither." },
+          select: {
+            type: "string",
+            enum: [UNCHANGED, "none", "bars"],
+            description:
+              `"none" to select nothing; "bars" to select the notes that start in select_start_bar to ` +
+              `select_end_bar of the track showing (the one named in track, if you name one); or "${UNCHANGED}".`,
+          },
+          select_start_bar: { type: ["integer", "null"], description: 'With select "bars": the first bar. Otherwise null.' },
+          select_end_bar: { type: ["integer", "null"], description: 'With select "bars": the last bar, inclusive. Otherwise null.' },
+        },
+        required: ["track", "grid", "show_start_bar", "show_end_bar", "select", "select_start_bar", "select_end_bar"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      // Model output: check it before it reaches the app.
+      const {
+        track = null,
+        grid = UNCHANGED,
+        show_start_bar = null,
+        show_end_bar = null,
+        select = UNCHANGED,
+        select_start_bar = null,
+        select_end_bar = null,
+      } = (input ?? {}) as Record<string, unknown>;
+      const shown = barsOf(show_start_bar, show_end_bar);
+      const picked = barsOf(select_start_bar, select_end_bar);
+      // Null says unchanged too, as it does for the settings of `set_project`.
+      const leaves = (value: unknown) => value === UNCHANGED || value === null;
+      const aGrid = leaves(grid) || (typeof grid === "string" && Object.hasOwn(STEPS, grid));
+      // The bars to select go with "bars", and with nothing else.
+      const aSelect =
+        (select === "bars" && picked !== null && picked !== "malformed") ||
+        ((leaves(select) || select === "none") && picked === null);
+      if (!(track === null || isName(track)) || !aGrid || shown === "malformed" || !aSelect) {
+        throw new Error(
+          "INVALID_INPUT: set_view takes track (a track's name, or null), grid " +
+            `(${Object.keys(STEPS).join(", ")}, or "${UNCHANGED}"), show_start_bar with show_end_bar (whole numbers from 1 ` +
+            `in order, or both null), and select ("${UNCHANGED}", "none", or "bars" with select_start_bar and ` +
+            `select_end_bar). Got ${JSON.stringify(input)}`,
+        );
+      }
+      const change: ViewChange = {
+        ...NO_VIEW_CHANGE,
+        track: track as string | null,
+        gridTicks: leaves(grid) ? null : STEPS[grid as string],
+        bars: shown as Bars | null,
+        select: select === "none" ? "none" : select === "bars" ? (picked as Bars) : null,
+      };
+      const { done, selection } = await onView(change);
+      if (selection !== null) onSelected(selection);
+      return `Done: ${done.join("; ")}. ${ONLY_THE_VIEW}`;
+    },
+  };
+}
+
+/**
+ * `set_notes_behind`: the model sets the switches for other tracks' notes,
+ * drawn faintly behind the track being edited: the one for all tracks, and
+ * each track's own two. They are saved with the project and are not undo
+ * steps. `onView` carries it out, as for `set_view`.
+ */
+export function setNotesBehindTool(onView: (change: ViewChange) => Promise<ViewChanged>): Tool {
+  return {
+    spec: {
+      name: "set_notes_behind",
+      description:
+        "Set whether other tracks' notes are drawn faintly behind the track the user is editing: the switches in " +
+        "their track list. `all` is the switch for every track at once (\"Show other tracks\"). For one track, " +
+        "name it in `track` and give on_others (whether its notes are drawn behind the other tracks) and " +
+        "others_here (whether the other tracks' notes are drawn behind it). Give the ones to change and null " +
+        "for the rest. A track's own switches have no effect while `all` is off. Notes are only ever drawn " +
+        "behind a track of the same kind: a drum kit's hits are not drawn behind a track of pitches, nor pitches " +
+        "behind a kit. It is saved with the project and is not an undo step. Use it when the user asks (\"hide " +
+        "the other tracks\", \"show me the bass behind the chords\").",
+      inputSchema: {
+        type: "object",
+        properties: {
+          all: { type: ["boolean", "null"], description: "true to draw other tracks' notes behind the track showing at all, false for none, null to leave it." },
+          track: { type: ["string", "null"], description: "The track on_others and others_here are for, named exactly as the user's message lists it. Otherwise null." },
+          on_others: { type: ["boolean", "null"], description: "Whether that track's notes are drawn behind the other tracks, or null to leave it." },
+          others_here: { type: ["boolean", "null"], description: "Whether the other tracks' notes are drawn behind that track, or null to leave it." },
+        },
+        required: ["all", "track", "on_others", "others_here"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      // Model output: check it before it reaches the app.
+      const { all = null, track = null, on_others = null, others_here = null } = (input ?? {}) as Record<string, unknown>;
+      const onOrLeft = (value: unknown): value is boolean | null => value === null || typeof value === "boolean";
+      const forATrack = on_others !== null || others_here !== null;
+      // A track's switches need the track, and a track named needs a switch to set.
+      const wellFormed =
+        onOrLeft(all) && onOrLeft(on_others) && onOrLeft(others_here) && (forATrack ? isName(track) : track === null);
+      if (!wellFormed || (all === null && !forATrack)) {
+        throw new Error(
+          "INVALID_INPUT: set_notes_behind needs at least one of all (true or false), or track (its name) with " +
+            `on_others and others_here (true, false, or null to leave one). Got ${JSON.stringify(input)}`,
+        );
+      }
+      const change: ViewChange = {
+        ...NO_VIEW_CHANGE,
+        behindAll: all as boolean | null,
+        behindTrack: track as string | null,
+        onOthers: on_others as boolean | null,
+        othersHere: others_here as boolean | null,
+      };
+      const { done } = await onView(change);
+      return `Done: ${done.join("; ")}. It is saved with the project and is not an undo step. ${ONLY_THE_VIEW}`;
     },
   };
 }

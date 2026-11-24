@@ -11,6 +11,7 @@
 
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref, type RefObject } from "react";
 
+import type { ViewChange, ViewChanged } from "../viewChange";
 import type {
   Bridge,
   Hearing,
@@ -25,7 +26,7 @@ import type {
 import { messageOf } from "../errors";
 import { ask, type ChatEvent } from "../model/chat";
 import { ModelError, type ModelMessage, type ModelProvider, type ToolCall } from "../model/provider";
-import { changeTrackTool, copyBarsTool, mixTrackTool, readRegionTool, setProjectTool, transformNotesTool, writeNotesTool } from "../model/tools";
+import { changeTrackTool, copyBarsTool, mixTrackTool, readRegionTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "../model/tools";
 import { EARLIER_CONVERSATION_NOTE, SYSTEM_PROMPT, withContext } from "./systemPrompt";
 
 interface Entry {
@@ -91,6 +92,12 @@ export interface ChatPanelProps {
   selection: readonly NoteRef[];
   /** The id of the track showing in the editor, which Claude is told the user is looking at; null if none is. */
   showing: number | null;
+  /** The Grid step as its menu names it ("1/16"), which Claude is told with each question. */
+  grid: string;
+  /** The bars in view in the editor, in words ("bars 1 to 4"), which Claude is told too; null before the editor has said. */
+  inView: string | null;
+  /** Change the view as Claude asks (see `planView`). Rejects, in words for Claude, if it cannot be done. */
+  onView(change: ViewChange): Promise<ViewChanged>;
   createProvider(apiKey: string): ModelProvider;
   /** The scales a project can be in, for Claude to choose from when it sets the key. Empty until they are known. */
   scales: readonly ScaleInfo[];
@@ -136,6 +143,7 @@ function describeToolCall(call: ToolCall): string {
   if (call.name === "set_project") return "Changing the project…";
   if (call.name === "change_track") return "Changing the tracks…";
   if (call.name === "mix_track") return `Setting how ${input.track} is heard…`;
+  if (call.name === "set_view" || call.name === "set_notes_behind") return "Changing the view…";
   return `Using ${call.name}…`;
 }
 
@@ -311,6 +319,9 @@ export function ChatPanel({
   bridge,
   selection,
   showing,
+  grid,
+  inView,
+  onView,
   createProvider,
   scales,
   sounds,
@@ -469,6 +480,9 @@ export function ChatPanel({
   const written = useRef<ProposalLink | null>(null);
   const reportProject = useRef(onProject);
   reportProject.current = onProject;
+  // The app's way of changing the view as it now stands: the tools are made once and call the latest.
+  const changeView = useRef(onView);
+  changeView.current = onView;
   const openProposal = useRef(proposal);
   openProposal.current = proposal;
   // The settings changes Claude made while answering the current question, to hang on its reply.
@@ -504,6 +518,12 @@ export function ChatPanel({
       changeTrackTool(bridge, onApplied, sounds),
       // Not an undo step, so no card: the track list shows what was set.
       mixTrackTool(bridge, (project) => reportProject.current(project)),
+      // The view: what Claude selects is then the selection its other tools act on.
+      setViewTool(
+        (change) => changeView.current(change),
+        (selected) => (asked.current = selected),
+      ),
+      setNotesBehindTool((change) => changeView.current(change)),
     ];
   }, [bridge, scales, sounds]);
 
@@ -583,7 +603,10 @@ export function ChatPanel({
     shown.current = "";
     setPending({ text: "", activity: null });
     try {
-      const facts = await bridge.chatContext([...asked.current], showing);
+      const told = await bridge.chatContext([...asked.current], showing);
+      // The Grid and the bars in view are the app's to know, not the core's.
+      const looking = inView === null ? "" : ` Their editor has ${inView} in view.`;
+      const facts = `${told.trimEnd()}\nThe user's Grid step is ${grid}.${looking}`;
       const context = earlier && earlier.length > 0 ? `${facts}\n${EARLIER_CONVERSATION_NOTE}` : facts;
       const setup = { provider, tools, system: SYSTEM_PROMPT };
       const result = await ask(setup, history.current, withContext(context, question), onEvent, signal);

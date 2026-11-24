@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fitted, follow, keepInside, scrollBy, zoomAt, type ViewLimits } from "./view";
+import { fitted, follow, keepInside, scrollBy, showing, zoomAt, type ViewLimits } from "./view";
 
 const BAR = 3_840;
 /** An 8-bar project; the view may not be narrower than one beat. */
@@ -118,5 +118,17 @@ describe("a change of project length", () => {
     expect(keepInside(late, false, shorter)).toEqual({ startTick: 2 * BAR, endTick: 4 * BAR });
     const tiny: ViewLimits = { ...limits, lengthTicks: BAR };
     expect(keepInside(late, false, tiny)).toEqual({ startTick: 0, endTick: BAR });
+  });
+});
+
+describe("a stretch asked for", () => {
+  it("is shown as asked when it is inside the project", () => {
+    expect(showing({ startTick: BAR, endTick: 2 * BAR }, limits)).toEqual({ startTick: BAR, endTick: 2 * BAR });
+  });
+
+  it("is kept inside the project and no narrower than the view may get", () => {
+    // Longer than the project: all of it. Narrower than a beat: a beat, from where it was asked to start.
+    expect(showing({ startTick: 3 * BAR, endTick: 20 * BAR }, limits)).toEqual(whole);
+    expect(showing({ startTick: 100, endTick: 200 }, limits)).toEqual({ startTick: 100, endTick: 100 + limits.minSpanTicks });
   });
 });

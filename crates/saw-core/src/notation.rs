@@ -362,6 +362,9 @@ impl Project {
                 (track.soloed && !track.muted).then(|| "soloed".to_string()),
                 silenced_by_a_solo.then(|| "silent while another track is soloed".to_string()),
                 (percent != 100).then(|| format!("volume {percent}%")),
+                // And how it is shown beside the others, where that is not as a track starts.
+                (!track.shown_on_others).then(|| "its notes are not drawn behind other tracks".to_string()),
+                (!track.shows_others).then(|| "other tracks' notes are not drawn behind it".to_string()),
             ]
             .into_iter()
             .flatten()
@@ -371,6 +374,9 @@ impl Project {
         }
         if any_soloed {
             text.push_str("While a track is soloed, only soloed tracks are heard.\n");
+        }
+        if !self.others_shown() {
+            text.push_str("No track's notes are drawn behind another's: the user has that turned off for all tracks.\n");
         }
         if let Some(track) = self.tracks.iter().find(|t| Some(t.id) == showing) {
             text.push_str(&format!("The user is looking at \"{}\".\n", track.name));

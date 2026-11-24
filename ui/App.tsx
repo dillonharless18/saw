@@ -7,6 +7,7 @@ import { KeyPicker } from "./KeyPicker";
 import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
 import { appearedTrack, changedTracks, neighbourOf, showTrack } from "./tracks";
+import { planView, type ViewChange, type ViewChanged } from "./viewChange";
 import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
@@ -23,6 +24,7 @@ import {
 } from "./pianoRoll/editing";
 import { noteText, spanText } from "./pianoRoll/noteText";
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
+import type { View } from "./pianoRoll/view";
 import {
   sameNote,
   type EditCommand,
@@ -47,6 +49,8 @@ const GRID_OPTIONS = [
   { label: "1/32", ticks: 120 },
 ];
 const DEFAULT_GRID = 240;
+/** What a Grid step is called: its entry in the menu, or its ticks for one the menu has not got. */
+const gridLabel = (ticks: number) => GRID_OPTIONS.find((option) => option.ticks === ticks)?.label ?? `${ticks} ticks`;
 
 const OCTAVE = 12;
 /** How the notice begins when a duplicate, or a paste, could not be made. */
@@ -165,6 +169,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const [answers, setAnswers] = useState(0);
   // Counts presses of Fit; the piano roll shows the whole project again when it changes.
   const [viewRequest, setViewRequest] = useState<ViewRequest>(NO_VIEW_REQUEST);
+  // The bars the roll has in view, as it last said: what Claude is told the user is looking at.
+  const [inView, setInView] = useState<View | null>(null);
   const fit = useCallback(() => setViewRequest((last) => ({ serial: last.serial + 1, show: "all" })), []);
   // What a move or resize being dragged would do, so the readout can show it before release.
   const [dragEffect, setDragEffect] = useState<DragEffect | null>(null);
@@ -203,6 +209,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     setDragEffect(null);
     setAnswers((count) => count + 1);
     setProjectNumber((count) => count + 1);
+    // A stretch that was asked for was of the project before: this one opens showing all of itself.
+    setViewRequest(NO_VIEW_REQUEST);
+    setInView(null);
     // Its undo steps are numbered afresh.
     selectedBefore.current.clear();
   }, []);
@@ -601,6 +610,49 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     if (proposedTracks.length > 0 && (showing === null || !proposedTracks.includes(showing))) setWantedTrack(proposedTracks[0]);
     // The tracks are those the proposal had as it arrived: read here, and deliberately not followed after.
   }, [proposalId]);
+
+  /**
+   * Change the view as Claude asks (see `planView`): which track shows, the
+   * Grid, the bars in view, the selection, and the switches for other
+   * tracks' notes. What cannot be done is refused before anything is
+   * changed, in words for Claude; the switches, which the core could still
+   * refuse, are set first, so that a refusal there leaves the rest alone.
+   */
+  const changeView = useCallback(
+    async (change: ViewChange): Promise<ViewChanged> => {
+      const { whole: now, shownTrack } = latest.current;
+      if (!now) throw new Error("nothing was changed: no project is open");
+      const plan = planView(change, now, shownTrack, gridLabel);
+      // Straight to the core, not by way of the notice the user's own switches use: a refusal is for Claude to hear.
+      const settings = [
+        ...(plan.othersShown === null ? [] : [() => bridge.setOthersShown(plan.othersShown as boolean)]),
+        ...plan.settings.map(({ trackId, setting }) => () => bridge.setTrackSetting(trackId, setting)),
+      ];
+      for (const set of settings) {
+        try {
+          setWhole(await set());
+        } catch (error) {
+          throw new Error(`nothing more was changed: ${messageOf(error)}`);
+        }
+      }
+      // The track before the selection: showing another lets the selection go, and what is to be selected is the new track's.
+      if (plan.showTrack !== null) chooseTrack(plan.showTrack);
+      if (plan.gridTicks !== null) setGrid(plan.gridTicks);
+      const range = plan.range;
+      if (range !== null) setViewRequest((last) => ({ serial: last.serial + 1, show: range }));
+      if (plan.selection !== null) setSelection(plan.selection);
+      return { done: plan.done, selection: plan.selection };
+    },
+    [bridge, chooseTrack],
+  );
+
+  // The same in bars, as Claude is told it.
+  const barsInView = useMemo(() => {
+    if (!inView || !whole) return null;
+    const first = Math.floor(inView.startTick / whole.ticksPerBar) + 1;
+    const last = Math.max(first, Math.ceil(inView.endTick / whole.ticksPerBar));
+    return first === last ? `bar ${first}` : `bars ${first} to ${last}`;
+  }, [inView, whole]);
 
   /** Undo exactly one step (a settings change Claude made), if nothing has been done since. */
   const undoStep = useCallback((step: number) => show(bridge.undoStep(step)), [bridge, show]);
@@ -1074,6 +1126,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               onSeek={seek}
               playing={playing}
               viewRequest={viewRequest}
+              onViewChange={setInView}
               onPreview={setDragEffect}
             />
           )}
@@ -1085,6 +1138,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           bridge={bridge}
           selection={selection}
           showing={shown?.trackId ?? null}
+          grid={gridLabel(grid)}
+          inView={barsInView}
+          onView={changeView}
           sounds={whole?.sounds ?? NO_SOUNDS}
           createProvider={createProvider}
           scales={scales}

@@ -99,7 +99,11 @@ describe("asking about the music", () => {
     const sent = provider.requests[0].messages[0];
     expect(sent).toEqual({
       role: "user",
-      text: "<project_context>\nSelected: 1 notes\n</project_context>\n\nwhat is this?",
+      // What the core says of the project, then what only the app knows: the Grid step (1/16 as the app
+      // starts) and the bars in view (the whole of the fixture's two).
+      text:
+        "<project_context>\nSelected: 1 notes\nThe user's Grid step is 1/16. Their editor has bars 1 to 2 in view.\n" +
+        "</project_context>\n\nwhat is this?",
     });
     // The context is for Claude; the panel shows only what the user typed.
     expect(screen.queryByText(/project_context/)).toBeNull();

@@ -22,7 +22,7 @@ import {
   type PlacedNote,
 } from "./pianoRoll/editing";
 import { noteText, spanText } from "./pianoRoll/noteText";
-import { PianoRoll, type DragEffect } from "./pianoRoll/PianoRoll";
+import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
 import {
   sameNote,
   type EditCommand,
@@ -164,8 +164,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   // a value the core owns know to show the real one again.
   const [answers, setAnswers] = useState(0);
   // Counts presses of Fit; the piano roll shows the whole project again when it changes.
-  const [fitRequests, setFitRequests] = useState(0);
-  const fit = useCallback(() => setFitRequests((count) => count + 1), []);
+  const [viewRequest, setViewRequest] = useState<ViewRequest>(NO_VIEW_REQUEST);
+  const fit = useCallback(() => setViewRequest((last) => ({ serial: last.serial + 1, show: "all" })), []);
   // What a move or resize being dragged would do, so the readout can show it before release.
   const [dragEffect, setDragEffect] = useState<DragEffect | null>(null);
   // The proposals that were accepted, so their chat cards can say so.
@@ -1073,7 +1073,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               onSelect={setSelection}
               onSeek={seek}
               playing={playing}
-              fitRequest={fitRequests}
+              viewRequest={viewRequest}
               onPreview={setDragEffect}
             />
           )}

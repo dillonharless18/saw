@@ -345,11 +345,25 @@ export interface PianoRollProps {
   onSeek(tick: number): void;
   /** Whether the transport is playing: the view follows the playhead only then. */
   playing: boolean;
-  /** Bump this to show the whole project again (the Fit command). */
-  fitRequest: number;
+  /** A stretch of the project to bring into view: each new request is acted on once. */
+  viewRequest: ViewRequest;
   /** What a drag in progress would do to which notes, or null when none is. */
   onPreview?(preview: DragEffect | null): void;
 }
+
+/**
+ * A request to bring a stretch of the project into view. `serial` counts
+ * the requests from 1, so that asking for the same stretch twice is two
+ * requests; 0 is none yet.
+ */
+export interface ViewRequest {
+  serial: number;
+  /** What to show: the whole project. */
+  show: "all";
+}
+
+/** No stretch has been asked for. */
+export const NO_VIEW_REQUEST: ViewRequest = { serial: 0, show: "all" };
 
 /** The effect so far of a move or resize being dragged. */
 export interface DragEffect {
@@ -371,7 +385,7 @@ export function PianoRoll({
   onSelect,
   onSeek,
   playing,
-  fitRequest,
+  viewRequest,
   onPreview,
 }: PianoRollProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -497,12 +511,12 @@ export function PianoRoll({
     return () => area.removeEventListener("wheel", onWheel);
   }, []);
 
-  // The Fit command: show the whole project again.
+  // A request for a stretch to be shown: the whole project (the Fit command) is the only one there is yet.
   useEffect(() => {
-    if (fitRequest === 0) return;
+    if (viewRequest.serial === 0) return;
     leftFitted.current = true;
     setView(fitted(latest.current.limits));
-  }, [fitRequest]);
+  }, [viewRequest]);
 
   // During playback, page the view when the playhead runs off it (or wraps
   // round to before it). Only when it was in view a moment ago: if you have

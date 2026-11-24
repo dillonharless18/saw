@@ -57,7 +57,7 @@ export function readRegionTool(bridge: Pick<Bridge, "readRegion">): Tool {
   };
 }
 
-/** The proposals a labelled variation could join, by id. */
+/** The proposals a write could join, by id. */
 export interface Proposals {
   /** The one already written while answering the current question, if any. */
   answering(): number | null;
@@ -87,9 +87,15 @@ export function writeNotesTool(
       description:
         "Propose new notes for a range of bars on one track. Every note on that track that starts in those bars " +
         "is replaced by the notes you give, so include the notes that should stay as well as the ones you change " +
-        "or add. Nothing changes until the user accepts: the proposal is shown to them over the piano roll, and " +
-        "a new call replaces a proposal that is still open. To offer alternatives, call it once for each with " +
-        "a different `variation` label: they are collected into one proposal and the user picks one. Read the " +
+        "or add. Nothing changes until the user accepts: the proposal is shown to them over their editor. To " +
+        "change several tracks for one request, call it once for each track: the calls you make while answering " +
+        "one message are collected into one proposal, which the user hears, accepts or rejects as a whole. A " +
+        "further call for a track already in it adds to that track's part: the bars you name are rewritten, and " +
+        "what you proposed for its other bars stays, so a long part can be written a stretch at a time. The " +
+        "first call of an answer replaces a proposal left open by an earlier message, unless extend is true. To " +
+        "offer alternatives, give each a different `variation` label, on every call that belongs to it: each " +
+        "variation can itself change several tracks, and the user picks one. Calls with a label and calls " +
+        "without are never mixed in one proposal: mixing them is refused. Read the " +
         "bars first (the user's message or read_region) so you know what is there. Notes use the same line " +
         "format read_region returns.",
       inputSchema: {
@@ -118,9 +124,10 @@ export function writeNotesTool(
           extend: {
             type: "boolean",
             description:
-              "Only matters with a variation label. true adds this variation to the set that is already open " +
-              "(the user's message says when one is), keeping the others; use it when the user asks for one " +
-              "more, or to redo one of them. false starts a new set, discarding an open one.",
+              "Whether to add to the proposal that is already open from an earlier message (the user's message " +
+              "says when one is). true keeps it and adds this to it: another track's notes, one more variation, " +
+              "or a variation redone; use it when the user asks for that. false starts a new proposal, discarding " +
+              "an open one. Within one answer your calls are collected whatever this says.",
           },
         },
         required: ["track", "start_bar", "end_bar", "notes", "variation", "extend"],
@@ -150,8 +157,9 @@ export function writeNotesTool(
             `Got ${JSON.stringify(input)}`,
         );
       }
-      // The set this variation belongs to: the one this answer has started,
-      // else (when extending) the one already open.
+      // The proposal this write belongs to: the one this answer has started,
+      // else (when extending) the one already open. The core joins it if it is
+      // of the same kind: a plain write a plain proposal, a labelled one a set.
       const joining = proposals.answering() ?? (extend ? proposals.open() : null);
       const result = await fromCore(
   bridge.writeNotes({
@@ -160,7 +168,7 @@ export function writeNotesTool(
             endBar: end_bar,
             notes,
             variation: labelled ? (variation as string).trim() : null,
-            into: labelled ? joining : null,
+            into: joining,
           }),
       );
       onProposed(result.project);

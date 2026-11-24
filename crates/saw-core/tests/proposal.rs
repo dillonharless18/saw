@@ -4,7 +4,7 @@
 mod common;
 
 use common::{BAR, C4, E4, project_with, refs, summary};
-use saw_core::{Command, Hearing, Note, NotesWrite, Proposal, Session, WriteError};
+use saw_core::{Command, Hearing, Note, NotesWrite, Proposal, Session, Sound, TrackId, WriteError};
 
 const G4: u8 = 67;
 const QUARTER: u64 = 960;
@@ -481,13 +481,21 @@ fn a_variation_for_a_proposal_that_is_not_open_starts_a_new_one() {
 }
 
 #[test]
-fn an_unlabelled_write_starts_a_new_proposal_even_when_given_a_target() {
+fn a_write_with_no_label_is_not_put_among_variations_and_the_model_is_told_their_labels() {
     let (mut s, id) = with_three_variations();
-    let proposal = s
+    let before = s.proposal().unwrap().clone();
+
+    let refused = s
         .write_notes(NotesWrite { into: Some(id), ..NotesWrite::new("Synth", 3, 3, SPARSE) })
-        .unwrap();
-    assert_ne!(proposal.id, id);
-    assert_eq!(proposal.variations.len(), 1);
+        .unwrap_err();
+
+    assert!(matches!(refused, WriteError::PlainAmongVariations { .. }), "{refused}");
+    assert!(refused.to_string().contains(r#"offers variations ("busy", "sparse", "high")"#), "{refused}");
+    assert_eq!(s.proposal(), Some(&before), "the variations are all still there");
+    // Naming no proposal, the same write starts a new one in their place.
+    let fresh = write(&mut s, "Synth", 3, 3, SPARSE).unwrap();
+    assert_ne!(fresh.id, id);
+    assert_eq!(fresh.variations.len(), 1);
 }
 
 #[test]
@@ -544,16 +552,20 @@ fn variations_can_cover_different_bars() {
 }
 
 #[test]
-fn a_labelled_write_does_not_join_a_plain_proposal() {
-    // A plain write is one change, not the first of a set: a labelled write
-    // after it starts the set afresh instead of sitting beside it.
+fn a_labelled_write_is_not_put_beside_a_plain_proposal_and_the_model_is_told_what_to_do() {
+    // A plain write is one change, not the first of a set.
     let mut s = session();
     let plain = write(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap().id;
+    let before = s.proposal().unwrap().clone();
 
-    let set = write_variation(&mut s, "1", Some(plain), BUSY).unwrap().id;
+    let refused = write_variation(&mut s, "1", Some(plain), BUSY).unwrap_err();
 
+    assert_eq!(refused, WriteError::VariationBesidePlain);
+    assert!(refused.to_string().contains("To add to it, write with variation null"), "{refused}");
+    assert_eq!(s.proposal(), Some(&before), "the open proposal is as it was");
+    // Naming no proposal, the same write starts the set afresh.
+    let set = write_variation(&mut s, "1", None, BUSY).unwrap().id;
     assert_ne!(set, plain);
-    assert_eq!(labels(&s), ["1"]);
     write_variation(&mut s, "2", Some(set), SPARSE).unwrap();
     assert_eq!(labels(&s), ["1", "2"]);
 }
@@ -562,9 +574,12 @@ fn a_labelled_write_does_not_join_a_plain_proposal() {
 fn a_blank_label_is_no_label() {
     let (mut s, id) = with_three_variations();
 
-    let proposal = write_variation(&mut s, "  ", Some(id), SPARSE).unwrap();
+    // Not a fourth tab with an empty name: it is a plain write, which is not put among variations...
+    let among = write_variation(&mut s, "  ", Some(id), SPARSE).unwrap_err();
+    assert!(matches!(among, WriteError::PlainAmongVariations { .. }), "{among}");
 
-    // Not a fourth tab with an empty name: a plain proposal of its own.
+    // ...and naming no proposal, a plain proposal of its own.
+    let proposal = write_variation(&mut s, "  ", None, SPARSE).unwrap();
     assert_ne!(proposal.id, id);
     assert_eq!(proposal.variations.len(), 1);
 }
@@ -609,4 +624,296 @@ fn the_chat_context_mentions_an_open_plain_proposal_without_inventing_variations
     let context = s.chat_context(&[], None);
     assert!(context.contains("not been accepted"), "{context}");
     assert!(!context.contains("variations"), "{context}");
+}
+
+// --- One proposal over several tracks. ---
+
+const BASS_LINE: &str = "3.1.000 C2 1/4 v100\n3.2.000 G2 1/4 v100";
+const BEAT: &str = "3.1.000 kick 1/16 v110\n3.2.000 snare 1/16 v100\n3.3.000 kick 1/16 v110";
+const C2: u8 = 36;
+
+/// The fixture's session with a bass track ("Bass") and a drum track ("Drums") added, both empty.
+fn with_bass_and_drums() -> (Session, TrackId, TrackId) {
+    let mut s = session();
+    for (name, sound) in [("Bass", Sound::Bass), ("Drums", Sound::DrumKit)] {
+        s.edit(vec![Command::AddTrack {
+            name: name.to_string(),
+            sound,
+        }])
+        .unwrap();
+    }
+    let (bass, drums) = (s.project().tracks()[1].id, s.project().tracks()[2].id);
+    (s, bass, drums)
+}
+
+/// Write `notes` over bar 3 of `track`, into proposal `into` if it is open: with a label, as that variation.
+fn write_on<'a>(s: &'a mut Session, track: &str, label: Option<&str>, into: Option<u32>, notes: &str) -> Result<&'a Proposal, WriteError> {
+    s.write_notes(NotesWrite {
+        variation: label,
+        into,
+        ..NotesWrite::new(track, 3, 3, notes)
+    })
+}
+
+/// How many notes each of the bass and the drums has.
+fn notes_on(s: &Session, bass: TrackId, drums: TrackId) -> (usize, usize) {
+    let notes = s.project().timeline_notes();
+    let on = |track| notes.iter().filter(|n| n.track == track).count();
+    (on(bass), on(drums))
+}
+
+/// The tracks the selected variation of the open proposal changes, in order.
+fn tracks_changed(s: &Session) -> Vec<TrackId> {
+    s.proposal().unwrap().chosen().parts.iter().map(|part| part.track).collect()
+}
+
+#[test]
+fn a_write_for_another_track_joins_the_proposal_it_names_as_one_proposal_over_both() {
+    let (mut s, bass, drums) = with_bass_and_drums();
+
+    let id = write_on(&mut s, "Drums", None, None, BEAT).unwrap().id;
+    let joined = write_on(&mut s, "Bass", None, Some(id), BASS_LINE).unwrap();
+
+    assert_eq!(joined.id, id, "the same proposal");
+    assert_eq!(joined.variations.len(), 1);
+    assert_eq!(tracks_changed(&s), [drums, bass]);
+    assert_eq!(notes_on(&s, bass, drums), (0, 0), "and the music is unchanged");
+}
+
+#[test]
+fn a_plain_write_that_names_no_proposal_still_starts_a_new_one() {
+    let (mut s, bass, _) = with_bass_and_drums();
+    let first = write_on(&mut s, "Drums", None, None, BEAT).unwrap().id;
+
+    let second = write_on(&mut s, "Bass", None, None, BASS_LINE).unwrap().id;
+
+    assert_ne!(second, first);
+    assert_eq!(tracks_changed(&s), [bass]);
+}
+
+#[test]
+fn a_proposal_over_two_tracks_is_heard_as_a_whole_on_either_side() {
+    let (mut s, bass, drums) = with_bass_and_drums();
+    let id = write_on(&mut s, "Drums", None, None, BEAT).unwrap().id;
+    write_on(&mut s, "Bass", None, Some(id), BASS_LINE).unwrap();
+    let heard = |s: &Session| {
+        let notes = s.audible().timeline_notes();
+        let on = |track| notes.iter().filter(|n| n.track == track).count();
+        (on(bass), on(drums))
+    };
+
+    assert_eq!(heard(&s), (2, 3), "the proposal: both tracks' notes");
+    s.hear(Hearing::Original);
+    assert_eq!(heard(&s), (0, 0), "the original: neither's");
+}
+
+#[test]
+fn accepting_a_proposal_over_two_tracks_is_one_undo_step_and_undo_takes_all_of_it_back() {
+    let (mut s, bass, drums) = with_bass_and_drums();
+    let steps_before = s.done_step_ids().len();
+    let id = write_on(&mut s, "Drums", None, None, BEAT).unwrap().id;
+    write_on(&mut s, "Bass", None, Some(id), BASS_LINE).unwrap();
+
+    let added = s.accept(id).unwrap().unwrap();
+
+    assert_eq!(added.len(), 5, "every note it added, on both tracks");
+    assert_eq!(notes_on(&s, bass, drums), (2, 3));
+    assert_eq!(s.done_step_ids().len(), steps_before + 1, "one step");
+    s.undo().unwrap();
+    assert_eq!(notes_on(&s, bass, drums), (0, 0));
+    s.redo().unwrap();
+    assert_eq!(notes_on(&s, bass, drums), (2, 3));
+}
+
+#[test]
+fn rejecting_a_proposal_over_two_tracks_leaves_both_as_they_were() {
+    let (mut s, bass, drums) = with_bass_and_drums();
+    let id = write_on(&mut s, "Drums", None, None, BEAT).unwrap().id;
+    write_on(&mut s, "Bass", None, Some(id), BASS_LINE).unwrap();
+
+    assert!(s.reject());
+
+    assert!(s.proposal().is_none());
+    assert_eq!(notes_on(&s, bass, drums), (0, 0));
+}
+
+#[test]
+fn a_hand_edit_on_a_track_the_proposal_does_not_change_still_discards_all_of_it() {
+    let (mut s, _, _) = with_bass_and_drums();
+    let synth = s.project().tracks()[0].id;
+    let id = write_on(&mut s, "Drums", None, None, BEAT).unwrap().id;
+    write_on(&mut s, "Bass", None, Some(id), BASS_LINE).unwrap();
+
+    s.edit(vec![Command::AddNote {
+        track: synth,
+        pitch: C4,
+        // Where the fixture's synth has room: its clip sits at bar 3.
+        start_tick: BAR_3 + 2 * QUARTER,
+        duration_ticks: QUARTER,
+        velocity: 100,
+    }])
+    .unwrap();
+
+    assert!(s.proposal().is_none());
+}
+
+#[test]
+fn a_second_write_for_the_same_bars_of_a_track_takes_the_place_of_the_first() {
+    let (mut s, bass, drums) = with_bass_and_drums();
+    let id = write_on(&mut s, "Drums", None, None, BEAT).unwrap().id;
+    write_on(&mut s, "Bass", None, Some(id), BASS_LINE).unwrap();
+
+    let again = write_on(&mut s, "Bass", None, Some(id), "3.1.000 C2 1/1 v100").unwrap();
+
+    assert_eq!(again.id, id);
+    assert_eq!(tracks_changed(&s), [drums, bass], "each track once, in the order they came");
+    let bass_part = &s.proposal().unwrap().chosen().parts[1];
+    assert_eq!(bass_part.added, [Note::new(C2, BAR_3, 4 * QUARTER, 100)]);
+}
+
+#[test]
+fn a_part_written_a_stretch_at_a_time_keeps_every_stretch() {
+    let (mut s, bass, _) = with_bass_and_drums();
+    let id = write_on(&mut s, "Bass", None, None, BASS_LINE).unwrap().id;
+
+    // Bar 4, after bar 3: the first stretch stays.
+    s.write_notes(NotesWrite {
+        into: Some(id),
+        ..NotesWrite::new("Bass", 4, 4, "4.1.000 C2 1/2 v100")
+    })
+    .unwrap();
+
+    let part = &s.proposal().unwrap().chosen().parts[0];
+    assert_eq!((part.start_tick, part.end_tick), (BAR_3, BAR_3 + 2 * BAR), "it covers both bars");
+    assert_eq!(part.added.len(), 3, "the two notes of bar 3 and the one of bar 4");
+    s.accept(id).unwrap();
+    assert_eq!(s.project().timeline_notes().iter().filter(|n| n.track == bass).count(), 3);
+}
+
+#[test]
+fn rewriting_some_bars_of_a_part_keeps_what_it_would_take_away_elsewhere() {
+    // The synth has C4 and E4 in bar 3 and G4 in bar 4. First both bars are cleared, then bar 4 is written again.
+    let mut s = session();
+    let id = write(&mut s, "Synth", 3, 4, "").unwrap().id;
+
+    s.write_notes(NotesWrite {
+        into: Some(id),
+        ..NotesWrite::new("Synth", 4, 4, "4.1.000 A4 1/2 v100")
+    })
+    .unwrap();
+
+    s.accept(id).unwrap();
+    // Bar 3 is still cleared, as the first write asked; bar 4 holds only the new note.
+    assert_eq!(summary(s.project()), [(69, BAR_3 + BAR, 2 * QUARTER, 100)]);
+}
+
+#[test]
+fn a_write_for_another_track_joins_a_transforms_proposal() {
+    let (mut s, bass, _) = with_bass_and_drums();
+    let target = saw_core::TransformTarget::Bars {
+        track: "Synth",
+        start_bar: 3,
+        end_bar: 3,
+    };
+    let id = s.transform_notes(target, saw_core::Transform::Transpose { semitones: 12 }).unwrap().id;
+
+    let joined = write_on(&mut s, "Bass", None, Some(id), BASS_LINE).unwrap();
+
+    assert_eq!(joined.id, id);
+    assert_eq!(tracks_changed(&s).len(), 2);
+    assert_eq!(tracks_changed(&s)[1], bass);
+}
+
+#[test]
+fn adding_a_track_to_a_variation_is_not_one_variation_too_many() {
+    let (mut s, _, _) = with_bass_and_drums();
+    let id = write_on(&mut s, "Drums", Some("1"), None, BEAT).unwrap().id;
+    for n in 2..=9 {
+        write_on(&mut s, "Drums", Some(&n.to_string()), Some(id), BEAT).unwrap();
+    }
+
+    write_on(&mut s, "Bass", Some("9"), Some(id), BASS_LINE).unwrap();
+
+    assert_eq!(s.proposal().unwrap().variations[8].parts.len(), 2);
+}
+
+#[test]
+fn a_write_that_joins_leaves_the_side_being_heard_as_it_was() {
+    let (mut s, _, _) = with_bass_and_drums();
+    let id = write_on(&mut s, "Drums", None, None, BEAT).unwrap().id;
+    s.hear(Hearing::Original);
+
+    write_on(&mut s, "Bass", None, Some(id), BASS_LINE).unwrap();
+
+    assert_eq!(s.hearing(), Hearing::Original);
+}
+
+#[test]
+fn each_variation_can_span_tracks_and_the_one_selected_is_the_one_applied() {
+    let (mut s, bass, drums) = with_bass_and_drums();
+    let id = write_on(&mut s, "Drums", Some("busy"), None, BEAT).unwrap().id;
+    write_on(&mut s, "Bass", Some("busy"), Some(id), BASS_LINE).unwrap();
+    write_on(&mut s, "Drums", Some("sparse"), Some(id), "3.1.000 kick 1/16 v110").unwrap();
+    write_on(&mut s, "Bass", Some("sparse"), Some(id), "3.1.000 C2 1/1 v100").unwrap();
+
+    assert_eq!(labels(&s), ["busy", "sparse"]);
+    let parts: Vec<usize> = s.proposal().unwrap().variations.iter().map(|v| v.parts.len()).collect();
+    assert_eq!(parts, [2, 2]);
+
+    assert!(s.select_variation(id, 1));
+    assert_eq!(tracks_changed(&s), [drums, bass]);
+    s.accept(id).unwrap();
+    assert_eq!(notes_on(&s, bass, drums), (1, 1), "the sparse one, on both tracks");
+}
+
+#[test]
+fn rewriting_one_track_of_a_variation_keeps_its_other_tracks() {
+    let (mut s, bass, drums) = with_bass_and_drums();
+    let id = write_on(&mut s, "Drums", Some("busy"), None, BEAT).unwrap().id;
+    write_on(&mut s, "Bass", Some("busy"), Some(id), BASS_LINE).unwrap();
+
+    write_on(&mut s, "Drums", Some("busy"), Some(id), "3.1.000 kick 1/16 v110").unwrap();
+
+    assert_eq!(labels(&s), ["busy"]);
+    assert_eq!(tracks_changed(&s), [drums, bass]);
+    let added: Vec<usize> = s.proposal().unwrap().chosen().parts.iter().map(|part| part.added.len()).collect();
+    assert_eq!(added, [1, 2]);
+}
+
+#[test]
+fn a_write_that_cannot_be_used_leaves_a_proposal_over_several_tracks_as_it_was() {
+    let (mut s, _, _) = with_bass_and_drums();
+    let id = write_on(&mut s, "Drums", None, None, BEAT).unwrap().id;
+    let before = s.proposal().unwrap().clone();
+
+    write_on(&mut s, "Bass", None, Some(id), "3.1.000 kick 1/4 v100").unwrap_err();
+
+    assert_eq!(s.proposal(), Some(&before));
+}
+
+#[test]
+fn the_chat_context_names_every_track_an_open_proposal_changes() {
+    let (mut s, _, _) = with_bass_and_drums();
+    let id = write_on(&mut s, "Drums", None, None, BEAT).unwrap().id;
+    write_on(&mut s, "Bass", None, Some(id), BASS_LINE).unwrap();
+
+    let context = s.chat_context(&[], None);
+
+    assert!(context.contains("It changes the tracks \"Drums\" and \"Bass\"."), "{context}");
+}
+
+#[test]
+fn shortening_the_project_under_any_part_of_a_proposal_discards_all_of_it() {
+    let (mut s, _, _) = with_bass_and_drums();
+    let id = write_on(&mut s, "Drums", None, None, BEAT).unwrap().id;
+    // The bass's part is further on, in bar 4.
+    s.write_notes(NotesWrite {
+        into: Some(id),
+        ..NotesWrite::new("Bass", 4, 4, "4.1.000 C2 1/4 v100")
+    })
+    .unwrap();
+
+    s.edit(vec![Command::SetLength { bars: 3 }]).unwrap();
+
+    assert!(s.proposal().is_none());
 }

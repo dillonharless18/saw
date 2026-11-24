@@ -146,9 +146,12 @@ pub enum WriteError {
     NothingToChange { bars: String },
     /// The proposal already holds as many variations as it can.
     TooManyVariations { max: usize },
-    /// The variation is for another track than the open variations are
-    /// for (`open_on`): they are alternatives for one track.
-    VariationOnAnotherTrack { open_on: String },
+    /// A write with no label was to join an open set of variations, which
+    /// have these `labels`.
+    PlainAmongVariations { labels: Vec<String> },
+    /// A write with a label was to join an open proposal that is a single
+    /// change, with no variations.
+    VariationBesidePlain,
 }
 
 impl fmt::Display for WriteError {
@@ -178,11 +181,19 @@ impl fmt::Display for WriteError {
                  Write within it, or make the project longer first.",
                 if *length_bars == 1 { "" } else { "s" }
             ),
-            WriteError::VariationOnAnotherTrack { open_on } => write!(
+            WriteError::PlainAmongVariations { labels } => write!(
                 f,
-                "nothing was written: the open variations are for the track \"{open_on}\", and a variation is an \
-                 alternative for that same track. A change to another track is a proposal of its own: write it with \
-                 variation null once the user has accepted or rejected the open one (writing it now would discard the open one)."
+                "nothing was written: the open proposal offers variations ({}), and this write has no variation \
+                 label. To add to them, give it the label of the variation it belongs to (write it once for each \
+                 variation that should have it), or a new label for one more variation. To replace them all with a \
+                 single change, call again with extend false as the first write of your answer.",
+                quoted(labels)
+            ),
+            WriteError::VariationBesidePlain => write!(
+                f,
+                "nothing was written: the open proposal is a single change with no variations, and this write has a \
+                 variation label. To add to it, write with variation null. To offer variations in its place, start \
+                 again: label every write, the first of them with extend false as the first write of your answer."
             ),
             WriteError::TooManyVariations { max } => write!(
                 f,
@@ -440,8 +451,17 @@ impl Session {
             return text;
         };
         text.push_str("A change you proposed is still open: it has not been accepted or rejected, and the music is unchanged.");
-        if let Some(track) = self.project.tracks().iter().find(|t| t.id == proposal.chosen().parts[0].track) {
-            text.push_str(&format!(" It is on the track \"{}\".", track.name));
+        let changed: Vec<String> = proposal
+            .chosen()
+            .parts
+            .iter()
+            .filter_map(|part| self.project.tracks().iter().find(|t| t.id == part.track))
+            .map(|track| format!("\"{}\"", track.name))
+            .collect();
+        match changed.as_slice() {
+            [] => {}
+            [only] => text.push_str(&format!(" It changes the track {only}.")),
+            [first @ .., last] => text.push_str(&format!(" It changes the tracks {} and {last}.", first.join(", "))),
         }
         if proposal.variations.iter().all(|v| !v.label.is_empty()) {
             let labels: Vec<String> = proposal.variations.iter().map(|v| format!("\"{}\"", v.label)).collect();
@@ -743,12 +763,20 @@ impl Session {
 
     /// Propose what `write` asks for. The project is not changed.
     ///
-    /// A write with a `variation` label and an `into` naming the open
-    /// proposal joins that proposal: it becomes another variation, or takes
-    /// the place of the one with the same label. Any other write starts a new
-    /// proposal, in place of an open one, and that is the side then heard.
-    /// A write that fails leaves everything, an open proposal included, as it
-    /// was.
+    /// A write whose `into` names the open proposal joins it. A plain write
+    /// joins a plain proposal (a transform's is one) as its part for the
+    /// write's track, so that one proposal can change several tracks. A
+    /// write with a `variation` label joins a set of labelled variations
+    /// the same way within the variation of that label, or as a further
+    /// variation if the label is new. Where the variation already has a
+    /// part for that track the two become one: the new write has its bars,
+    /// and what was proposed for other bars stays (so a long part can be
+    /// written a stretch at a time). A plain write is not put among
+    /// labelled variations, nor a labelled one beside a plain change: that
+    /// is refused, with what to do. A write that names no open proposal
+    /// starts a new one, in place of an open one, and that is the side
+    /// then heard. A write that fails leaves everything, an open proposal
+    /// included, as it was.
     pub fn write_notes(&mut self, write: NotesWrite) -> Result<&Proposal, WriteError> {
         // A blank label is no label.
         let write = NotesWrite {
@@ -756,29 +784,42 @@ impl Session {
             ..write
         };
         let variation = self.variation_for(&write)?;
-        // Only a proposal made of labelled variations can be joined: one that
-        // came from a plain write is a single change, not a set of alternatives.
-        let joins = write.variation.is_some()
-            && self
-                .proposal
-                .as_ref()
-                .is_some_and(|open| Some(open.id) == write.into && open.variations.iter().all(|v| !v.label.is_empty()));
-
-        if let (true, Some(open)) = (joins, self.proposal.as_mut()) {
-            let open_on = open.chosen().parts[0].track;
-            if open_on != variation.parts[0].track {
-                let name = |id| self.project.tracks().iter().find(|t| t.id == id).map_or(String::new(), |t| t.name.clone());
-                return Err(WriteError::VariationOnAnotherTrack { open_on: name(open_on) });
-            }
-            match open.variations.iter().position(|v| v.label == variation.label) {
-                Some(same_label) => open.variations[same_label] = variation,
-                None if open.variations.len() >= MAX_VARIATIONS => {
-                    return Err(WriteError::TooManyVariations { max: MAX_VARIATIONS });
-                }
-                None => open.variations.push(variation),
-            }
-        } else {
+        let Some(open) = self.proposal.as_ref().filter(|open| Some(open.id) == write.into) else {
             self.open_proposal(variation);
+            return Ok(self.proposal.as_ref().expect("a proposal is open after a write"));
+        };
+        // A set of alternatives is joined by a labelled write, a single change by a plain one: never across.
+        let labels: Vec<String> = open.variations.iter().map(|v| v.label.clone()).filter(|label| !label.is_empty()).collect();
+        match (write.variation.is_some(), labels.is_empty()) {
+            (false, false) => return Err(WriteError::PlainAmongVariations { labels }),
+            (true, true) => return Err(WriteError::VariationBesidePlain),
+            _ => {}
+        }
+
+        // The variation as it would be with this write in it, tried as a whole before anything is changed.
+        let place = open.variations.iter().position(|v| v.label == variation.label);
+        let merged = match place {
+            Some(same_label) => {
+                let part = variation.parts.into_iter().next().expect("a write is one part");
+                let mut merged = open.variations[same_label].clone();
+                match merged.parts.iter().position(|p| p.track == part.track) {
+                    Some(same_track) => {
+                        let earlier = merged.parts[same_track].clone();
+                        merged.parts[same_track] = self.project.with_bars_rewritten(earlier, part);
+                    }
+                    None => merged.parts.push(part),
+                }
+                self.tried(merged).map_err(|(position, reason)| WriteError::Refused { position, reason })?
+            }
+            None if open.variations.len() >= MAX_VARIATIONS => {
+                return Err(WriteError::TooManyVariations { max: MAX_VARIATIONS });
+            }
+            None => variation,
+        };
+        let open = self.proposal.as_mut().expect("the proposal joined is open");
+        match place {
+            Some(same_label) => open.variations[same_label] = merged,
+            None => open.variations.push(merged),
         }
         Ok(self.proposal.as_ref().expect("a proposal is open after a write"))
     }
@@ -862,7 +903,7 @@ impl Session {
             removed,
             added,
         };
-        // A plain write has no label: it stands alone and nothing can join it.
+        // A plain write has no label: it is one change, which further plain writes can add to.
         let variation = Variation::of(write.variation.unwrap_or("").to_string(), part);
 
         self.tried(variation)

@@ -1,7 +1,7 @@
 // Which track of the project is showing, and the project as the editor
 // sees it: that track's notes to work on, the rest to draw behind.
 
-import type { NoteView, PadView, ProjectView } from "./bridge";
+import type { NoteView, PadView, ProjectView, ProposalView } from "./bridge";
 import type { PitchRange } from "./pianoRoll/geometry";
 
 /** The project with one track showing. */
@@ -15,8 +15,9 @@ export interface ShownProject {
    */
   project: ProjectView;
   /**
-   * `project` as the roll draws it: without a proposal that is for another
-   * track, whose ghost notes are not this track's to show.
+   * `project` as the roll draws it: its proposal holding only its part for
+   * this track, or no proposal if it changes other tracks only, whose ghost
+   * notes are not this track's to show.
    */
   onRoll: ProjectView;
   /** The other tracks' notes: drawn faintly behind, never selected or edited. */
@@ -60,11 +61,17 @@ export function showTrack(whole: ProjectView, wanted: number | null): ShownProje
   return {
     trackId,
     project,
-    onRoll: whole.proposal?.trackId === trackId ? project : { ...project, proposal: null },
+    onRoll: { ...project, proposal: onTrack(whole.proposal, trackId) },
     behind: seesOthers ? whole.notes.filter((note) => note.trackId !== trackId && drawnBehind(note.trackId)) : [],
     pads: sound?.kit ? whole.pads : null,
     home: sound ? { lowPitch: sound.lowPitch, highPitch: sound.highPitch } : null,
   };
+}
+
+/** `proposal` with only its part for the track `trackId`, or null if it has none (or there is no proposal). */
+function onTrack(proposal: ProposalView | null, trackId: number | null): ProposalView | null {
+  const parts = proposal?.parts.filter((part) => part.trackId === trackId) ?? [];
+  return proposal && parts.length > 0 ? { ...proposal, parts } : null;
 }
 
 /** The ids of the tracks whose notes differ between `before` and `after`, in the order `after` lists its tracks (then any that are gone). */

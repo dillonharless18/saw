@@ -5,7 +5,7 @@ mod common;
 
 use common::{C4, SIXTEENTH};
 use saw_core::{
-    Command, CommandError, NoteRef, NotesWrite, PADS, Pad, Project, SOUNDS, Session, Sound, WriteError, TimeSignature, TrackId, Transform,
+    Command, CommandError, NoteRef, NotesWrite, PADS, Pad, Project, SOUNDS, Session, Sound, TimeSignature, TrackId, Transform,
     TransformTarget,
 };
 use serde_json::{Value, json};
@@ -433,7 +433,7 @@ fn the_context_says_which_track_an_open_proposal_is_on() {
     let context = s.chat_context(&[], None);
 
     assert!(context.contains("not been accepted"), "{context}");
-    assert!(context.contains("It is on the track \"Low end\"."), "{context}");
+    assert!(context.contains("It changes the track \"Low end\"."), "{context}");
 }
 
 fn set_sound(s: &mut Session, track: TrackId, sound: Sound) -> Result<Vec<NoteRef>, CommandError> {
@@ -765,28 +765,6 @@ fn a_pad_written_as_two_words_is_refused_as_a_pad_wherever_it_cannot_be_one() {
 }
 
 #[test]
-fn a_variation_for_another_track_does_not_join_the_open_ones_and_claude_is_told_why() {
-    let (mut s, _) = three_tracks();
-    let labelled = |track, notes, into| NotesWrite {
-        variation: Some("one"),
-        into,
-        ..NotesWrite::new(track, 1, 1, notes)
-    };
-    let open = s.write_notes(labelled("Drums", "1.1.000 kick 1/16 v100", None)).unwrap().id;
-
-    let other_track = NotesWrite {
-        variation: Some("two"),
-        ..labelled("Low end", "1.1.000 C2 1/4 v100", Some(open))
-    };
-    let refused = s.write_notes(other_track).unwrap_err();
-
-    assert_eq!(refused, WriteError::VariationOnAnotherTrack { open_on: "Drums".to_string() });
-    assert!(refused.to_string().contains("the open variations are for the track \"Drums\""), "{refused}");
-    let still_open = s.proposal().unwrap();
-    assert_eq!((still_open.id, still_open.variations.len()), (open, 1));
-}
-
-#[test]
 fn the_context_names_an_open_proposals_track_by_the_name_it_has_now() {
     let (mut s, [_, _, bass]) = three_tracks();
     s.write_notes(NotesWrite::new("Low end", 1, 1, "1.1.000 C2 1/4 v100")).unwrap();
@@ -798,5 +776,5 @@ fn the_context_names_an_open_proposals_track_by_the_name_it_has_now() {
 
     let context = s.chat_context(&[], None);
 
-    assert!(context.contains("It is on the track \"Sub\"."), "{context}");
+    assert!(context.contains("It changes the track \"Sub\"."), "{context}");
 }

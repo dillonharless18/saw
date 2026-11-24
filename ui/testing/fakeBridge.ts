@@ -14,6 +14,7 @@ import type {
   NamedProject,
   ProjectSettings,
   ProjectView,
+  ProposalPart,
   ProposalView,
   SavedChatEntry,
   SettingsResult,
@@ -445,12 +446,11 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     region: (startBar: number, endBar: number): string => `notes in bars ${startBar} to ${endBar}`,
     writeCalls: [] as NotesWrite[],
     /** The notes of whatever the next `writeNotes` proposes; proposal ids count up from 1. Set `refuseWrite` to refuse instead. */
-    nextProposal: { range: { startTick: 0, endTick: 3_840 }, removed: [], added: [] } as Pick<
-      ProposalView,
-      "range" | "removed" | "added"
-    >,
-    /** The track the next proposal is for. */
+    nextProposal: { range: { startTick: 0, endTick: 3_840 }, removed: [], added: [] } as Omit<ProposalPart, "trackId">,
+    /** The track the next proposal is for, when the write names a track the project has not got. */
     proposalTrack: 1,
+    /** The parts of each variation of the open proposal, by its label. */
+    partsOf: new Map<string, ProposalPart[]>(),
     /** The variation indexes `selectVariation` was asked for. */
     selectCalls: [] as number[],
     /** The proposal the fake core holds open, as the real one would. */
@@ -473,26 +473,40 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       // Tauri rejects with the command's error string.
       if (fake.refuseWrite !== null) throw fake.refuseWrite;
       const { added, removed } = fake.nextProposal;
-      const variation = { label: write.variation ?? "", added: added.length, removed: removed.length };
+      const label = write.variation ?? "";
+      // The track the write names, if the project has it; else the one a test set.
+      const trackId = project.tracks.find((t) => t.name === write.track)?.id ?? fake.proposalTrack;
+      const part: ProposalPart = { ...fake.nextProposal, trackId };
       const open = fake.openProposal;
-      const joins = open && write.variation && write.into === open.id && open.variations.every((v) => v.label !== "");
+      const joins = open && write.into === open.id;
+      // As in the core: a plain write is not put among variations, nor a labelled one beside a plain change.
+      if (open && joins && open.variations.some((v) => (v.label === "") !== (label === ""))) {
+        throw label === ""
+          ? "nothing was written: the open proposal offers variations, and this write has no variation label."
+          : "nothing was written: the open proposal is a single change with no variations, and this write has a variation label.";
+      }
       if (open && joins) {
-        // As in the core: a labelled write into the open proposal joins it,
-        // taking the place of a variation with the same label.
-        const replaced = open.variations.some((v) => v.label === variation.label);
-        const variations = replaced
-          ? open.variations.map((v) => (v.label === variation.label ? variation : v))
-          : [...open.variations, variation];
-        fake.openProposal = { ...open, variations };
+        // Its part for the track goes into the variation of its label, in place of one already there for that
+        // track. (The core keeps what the earlier one proposed for other bars; the fake has no bars to tell.)
+        const parts = [...(fake.partsOf.get(label) ?? []).filter((each) => each.trackId !== trackId), part];
+        fake.partsOf.set(label, parts);
+        const variation = {
+          label,
+          added: parts.reduce((sum, each) => sum + each.added.length, 0),
+          removed: parts.reduce((sum, each) => sum + each.removed.length, 0),
+        };
+        const replaced = open.variations.some((v) => v.label === label);
+        const variations = replaced ? open.variations.map((v) => (v.label === label ? variation : v)) : [...open.variations, variation];
+        fake.openProposal = { ...open, variations, parts: fake.partsOf.get(open.variations[open.selected].label) ?? parts };
       } else {
         fake.proposalsOpened += 1;
+        fake.partsOf = new Map([[label, [part]]]);
         // A new proposal is heard straight away, as in the core.
         fake.openProposal = {
           id: fake.proposalsOpened,
-          variations: [variation],
+          variations: [{ label, added: added.length, removed: removed.length }],
           selected: 0,
-          ...fake.nextProposal,
-          trackId: fake.proposalTrack,
+          parts: [part],
           hearing: "proposal",
         };
       }
@@ -512,10 +526,11 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         id: fake.proposalsOpened,
         variations: [{ label: "", added: added.length, removed: removed.length }],
         selected: 0,
-        ...fake.nextProposal,
-        trackId: fake.proposalTrack,
+        parts: [{ ...fake.nextProposal, trackId: fake.proposalTrack }],
         hearing: "proposal",
       };
+      // A plain proposal, which a plain write can join.
+      fake.partsOf = new Map([["", fake.openProposal.parts]]);
       return { summary: "Proposed a transform.", project: { ...project, proposal: fake.openProposal } };
     },
     async acceptProposal(id: number): Promise<AcceptResult> {
@@ -533,7 +548,8 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.selectCalls.push(index);
       const open = fake.openProposal;
       if (open && open.id === id && index < open.variations.length) {
-        fake.openProposal = { ...open, selected: index, hearing: "proposal" };
+        const parts = fake.partsOf.get(open.variations[index].label) ?? open.parts;
+        fake.openProposal = { ...open, selected: index, parts, hearing: "proposal" };
       }
       return { ...project, proposal: fake.openProposal };
     },

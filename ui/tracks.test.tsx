@@ -269,8 +269,123 @@ describe("a proposal for a track that is not showing", () => {
   });
 });
 
+describe("a proposal that changes several tracks", () => {
+  const DRUMS = 3;
+  const three = { ...twoTracks, tracks: [...twoTracks.tracks, track(DRUMS, "Drums", { sound: "drums" })] };
+  const writes = (track: string, id: string) => ({
+    id,
+    name: "write_notes",
+    input: { track, start_bar: 1, end_bar: 1, notes: "", variation: null, extend: false },
+  });
+  /** The marks in the track list: the names of the tracks the open proposal changes. */
+  const marked = () =>
+    within(trackList())
+      .queryAllByRole("img", { name: /the open proposal changes this track/ })
+      .map((mark) => mark.getAttribute("aria-label")?.split(":")[0]);
+
+  async function askFor(...tracks: string[]) {
+    const bridge = createFakeBridge(three);
+    const provider = createScriptedProvider(...tracks.map((name, n) => asks(writes(name, `w${n}`))), says("A groove."));
+    render(<App bridge={bridge} createProvider={() => provider} />);
+    await screen.findByLabelText("Piano roll");
+    await act(async () => {});
+    const user = userEvent.setup();
+    return { bridge, user };
+  }
+  async function ask(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByLabelText("Ask Claude"));
+    await user.keyboard("a groove{Enter}");
+    await screen.findByText("A groove.");
+    await act(async () => {});
+  }
+
+  it("is one proposal, with every track it changes marked in the track list and the others not", async () => {
+    const { bridge, user } = await askFor("Drums", "Bass");
+    expect(marked()).toEqual([]);
+
+    await ask(user);
+
+    expect(bridge.proposalsOpened).toBe(1);
+    expect(marked()).toEqual(["Bass", "Drums"]);
+    expect(screen.getByRole("group", { name: "Proposed change" }).textContent).toContain("on 2 tracks");
+  });
+
+  it("brings one of its tracks into view when the one showing is not among them", async () => {
+    const { user } = await askFor("Drums", "Bass");
+    expect(showing()).toBe("Synth");
+
+    await ask(user);
+
+    expect(showing()).toBe("Drums");
+  });
+
+  it("leaves the editor on the track showing when that is one it changes", async () => {
+    const { user } = await askFor("Synth", "Bass");
+
+    await ask(user);
+
+    expect(showing()).toBe("Synth");
+    expect(marked()).toEqual(["Synth", "Bass"]);
+  });
+
+  it("does not move the editor when another of its variations, changing other tracks, is chosen", async () => {
+    // Variation "1" changes the drums and the bass; "2" only the drums.
+    const labelled = (track: string, label: string, id: string) => ({
+      id,
+      name: "write_notes",
+      input: { track, start_bar: 1, end_bar: 1, notes: "", variation: label, extend: false },
+    });
+    const bridge = createFakeBridge(three);
+    const provider = createScriptedProvider(
+      asks(labelled("Drums", "1", "a")),
+      asks(labelled("Bass", "1", "b")),
+      asks(labelled("Drums", "2", "c")),
+      says("A groove."),
+    );
+    render(<App bridge={bridge} createProvider={() => provider} />);
+    await screen.findByLabelText("Piano roll");
+    await act(async () => {});
+    const user = userEvent.setup();
+    await ask(user);
+    expect(marked()).toEqual(["Bass", "Drums"]);
+    await user.click(within(trackList()).getByRole("button", { name: "Bass" }));
+
+    await user.click(screen.getByRole("tab", { name: /2/ }));
+    await act(async () => {});
+
+    // The second variation leaves the bass alone: its mark goes, and the user stays where they were.
+    expect(marked()).toEqual(["Drums"]);
+    expect(showing()).toBe("Bass");
+  });
+
+  it("loses its marks when it is rejected", async () => {
+    const { user } = await askFor("Drums", "Bass");
+    await ask(user);
+
+    await user.click(within(screen.getByRole("group", { name: "Proposed change" })).getByRole("button", { name: /Reject/ }));
+
+    expect(marked()).toEqual([]);
+  });
+
+  it("gives each track's roll its own part of the proposal, and a track it does not change none", () => {
+    const part = (trackId: number, pitch: number) => ({
+      trackId,
+      range: { startTick: 0, endTick: 3_840 },
+      removed: [],
+      added: [{ pitch, startTick: 0, durationTicks: 960, velocity: 100 }],
+    });
+    const overTwo = { ...three, proposal: { ...openProposal, parts: [part(BASS, 40), part(DRUMS, 36)] } };
+
+    expect(showTrack(overTwo, BASS).onRoll.proposal?.parts).toEqual([part(BASS, 40)]);
+    expect(showTrack(overTwo, DRUMS).onRoll.proposal?.parts).toEqual([part(DRUMS, 36)]);
+    expect(showTrack(overTwo, SYNTH).onRoll.proposal).toBeNull();
+    // Still open to be answered, whichever track is showing.
+    expect(showTrack(overTwo, SYNTH).project.proposal?.parts).toHaveLength(2);
+  });
+});
+
 describe("which notes the editor works on", () => {
-  const withProposal = { ...twoTracks, proposal: { ...openProposal, trackId: BASS } };
+  const withProposal = { ...twoTracks, proposal: { ...openProposal, parts: [{ ...openProposal.parts[0], trackId: BASS }] } };
 
   it("gives it the showing track's notes, and the others to draw behind", () => {
     const shown = showTrack(twoTracks, BASS);

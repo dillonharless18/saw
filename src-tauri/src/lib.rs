@@ -111,8 +111,8 @@ struct KeyDto {
     scale: String,
 }
 
-/// A pending proposal (see `Proposal` in the core). `range`, `removed` and
-/// `added` are those of the selected variation: what the roll draws.
+/// A pending proposal (see `Proposal` in the core). `parts` are those of
+/// the selected variation: what the roll draws, track by track.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ProposalView {
@@ -120,13 +120,20 @@ struct ProposalView {
     /// Every variation, in order; `selected` indexes into it.
     variations: Vec<VariationView>,
     selected: usize,
-    /// The track the selected variation changes.
+    /// What the selected variation would do to each track it changes. Never empty.
+    parts: Vec<PartView>,
+    /// Which side is playing: the A/B of auditioning.
+    hearing: HearingDto,
+}
+
+/// What a variation would do to one track (see `Part` in the core).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PartView {
     track_id: u32,
     range: TickRange,
     removed: Vec<NoteRefDto>,
     added: Vec<ProposedNote>,
-    /// Which side is playing: the A/B of auditioning.
-    hearing: HearingDto,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy)]
@@ -175,8 +182,6 @@ struct ProposedNote {
 
 impl ProposalView {
     fn of(proposal: &Proposal, hearing: Hearing) -> Self {
-        // One part to a variation, until a proposal can change several tracks.
-        let chosen = &proposal.chosen().parts[0];
         Self {
             hearing: hearing.into(),
             id: proposal.id,
@@ -185,25 +190,32 @@ impl ProposalView {
                 .iter()
                 .map(|v| VariationView {
                     label: v.label.clone(),
-                    added: v.parts[0].added.len(),
-                    removed: v.parts[0].removed.len(),
+                    added: v.parts.iter().map(|part| part.added.len()).sum(),
+                    removed: v.parts.iter().map(|part| part.removed.len()).sum(),
                 })
                 .collect(),
             selected: proposal.selected,
-            track_id: chosen.track.0,
-            range: TickRange {
-                start_tick: chosen.start_tick,
-                end_tick: chosen.end_tick,
-            },
-            removed: chosen.removed.iter().copied().map(Into::into).collect(),
-            added: chosen
-                .added
+            parts: proposal
+                .chosen()
+                .parts
                 .iter()
-                .map(|n| ProposedNote {
-                    pitch: n.pitch,
-                    start_tick: n.start_tick,
-                    duration_ticks: n.duration_ticks,
-                    velocity: n.velocity,
+                .map(|part| PartView {
+                    track_id: part.track.0,
+                    range: TickRange {
+                        start_tick: part.start_tick,
+                        end_tick: part.end_tick,
+                    },
+                    removed: part.removed.iter().copied().map(Into::into).collect(),
+                    added: part
+                        .added
+                        .iter()
+                        .map(|n| ProposedNote {
+                            pitch: n.pitch,
+                            start_tick: n.start_tick,
+                            duration_ticks: n.duration_ticks,
+                            velocity: n.velocity,
+                        })
+                        .collect(),
                 })
                 .collect(),
         }
@@ -1183,13 +1195,20 @@ fn transform_notes(state: tauri::State<'_, AppState>, request: NotesTransformDto
     };
     let (transform, done) = request.transform.into_transform();
     let mut session = lock(&state.session, "session")?;
+    let replaced = session.proposal().is_some();
     let proposal = session.transform_notes(target, transform).map_err(|e| e.to_string())?;
-    let summary = format!(
-        "Proposed: {} note(s) {done}; every other note is untouched. The user sees the proposal over the piano \
-         roll, can hear it, and decides whether to accept it. The music has not changed, so another \
+    let mut summary = format!(
+        "Proposed: {} note(s) {done}; every other note is untouched. The user sees the proposal in their editor, \
+         can hear it, and decides whether to accept it. The music has not changed, so another \
          transform_notes call would start again from the music as it is and replace this proposal.",
-        proposal.chosen().parts[0].added.len(),
+        proposal.chosen().parts.iter().map(|part| part.added.len()).sum::<usize>(),
     );
+    if replaced {
+        summary.push_str(
+            " It took the place of the proposal that was open, whatever that held: write again anything of it that \
+             is still wanted (write_notes calls made after this one join it).",
+        );
+    }
     play_session(&state, &session)?;
     Ok(WriteResult {
         summary,
@@ -1269,7 +1288,7 @@ struct NotesWriteDto {
 #[tauri::command]
 fn write_notes(state: tauri::State<'_, AppState>, write: NotesWriteDto) -> Result<WriteResult, String> {
     let mut session = lock(&state.session, "session")?;
-    let proposal = session
+    session
         .write_notes(NotesWrite {
             track: &write.track,
             start_bar: write.start_bar,
@@ -1279,6 +1298,7 @@ fn write_notes(state: tauri::State<'_, AppState>, write: NotesWriteDto) -> Resul
             into: write.into,
         })
         .map_err(|e| e.to_string())?;
+    let proposal = session.proposal().ok_or("the write left no proposal open")?;
     // The variation just written: found by its label (a rewritten one keeps
     // its place), or the proposal's only one for a plain write.
     let label = write.variation.as_deref().map(str::trim).unwrap_or("");
@@ -1289,7 +1309,7 @@ fn write_notes(state: tauri::State<'_, AppState>, write: NotesWriteDto) -> Resul
         .unwrap_or(proposal.chosen());
     let count = proposal.variations.len();
     let what_the_user_has = if written.label.is_empty() {
-        "The user sees the proposal over the piano roll, can hear it, and decides whether to accept it.".to_string()
+        "The user sees the proposal in their editor, can hear it, and decides whether to accept it.".to_string()
     } else {
         format!(
             "It is variation \"{}\" of {count} in the proposal so far; the user switches between the variations, \
@@ -1297,12 +1317,27 @@ fn write_notes(state: tauri::State<'_, AppState>, write: NotesWriteDto) -> Resul
             written.label
         )
     };
+    // What was just written is the part for its track; the rest of the variation is what earlier writes put there.
+    let tracks = session.project().tracks();
+    let name_of = |id| tracks.iter().find(|t| t.id == id).map_or("", |t| t.name.as_str());
+    let part = written
+        .parts
+        .iter()
+        .find(|part| name_of(part.track) == write.track)
+        .ok_or("the write left no part for its track")?;
+    let with_others = match written.parts.len() {
+        1 => String::new(),
+        _ => {
+            let names: Vec<String> = written.parts.iter().map(|part| format!("\"{}\"", name_of(part.track))).collect();
+            format!(" It is one with what is already proposed for other tracks: together they change {}.", names.join(", "))
+        }
+    };
     let summary = format!(
-        "Proposed on the track \"{}\": {} note(s) in place of the {} that start there now. {what_the_user_has} The \
-         music has not changed.",
+        "Proposed on the track \"{}\": {} note(s) in place of the {} that start there now.{with_others} \
+         {what_the_user_has} The music has not changed.",
         write.track,
-        written.parts[0].added.len(),
-        written.parts[0].removed.len()
+        part.added.len(),
+        part.removed.len()
     );
     play_session(&state, &session)?;
     Ok(WriteResult {

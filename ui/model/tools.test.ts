@@ -43,6 +43,8 @@ describe("the read_region tool", () => {
 
 describe("the write_notes tool", () => {
   const INPUT = { track: "Synth", start_bar: 1, end_bar: 2, notes: "1.1.000 C4 1/4 v100" };
+  /** The id of a proposal left open by an earlier question. */
+  const OPEN_FROM_BEFORE = 7;
 
   it("proposes the notes, reports the proposal to the app and the summary to the model", async () => {
     const bridge = createFakeBridge();
@@ -110,15 +112,17 @@ describe("the write_notes tool", () => {
     ]);
   });
 
-  it("ignores extend for a write with no label, and when nothing is open", async () => {
+  it("adds a write with no label to the proposal already open when asked to extend it, and to nothing when none is", async () => {
     const bridge = createFakeBridge();
-    const open = writeNotesTool(bridge, () => {}, { answering: () => null, open: () => 7 });
+    const open = writeNotesTool(bridge, () => {}, { answering: () => null, open: () => OPEN_FROM_BEFORE });
     const nothingOpen = writeNotesTool(bridge, () => {}, { answering: () => null, open: () => null });
 
     await open.run({ ...INPUT, variation: null, extend: true });
+    await open.run({ ...INPUT, variation: null, extend: false });
     await nothingOpen.run({ ...INPUT, variation: "4", extend: true });
 
     expect(bridge.writeCalls.map((w) => [w.variation, w.into])).toEqual([
+      [null, OPEN_FROM_BEFORE],
       [null, null],
       ["4", null],
     ]);
@@ -131,13 +135,23 @@ describe("the write_notes tool", () => {
     expect(bridge.writeCalls).toEqual([]);
   });
 
-  it("starts a new proposal for an unlabelled write, even while answering with one open", async () => {
+  it("sends a write with no label into the proposal already written for this question, so several tracks are one proposal", async () => {
     const bridge = createFakeBridge();
-    const tool = writeNotesTool(bridge, () => {}, { answering: () => 1, open: () => 1 });
+    let answering: number | null = null;
+    const tool = writeNotesTool(bridge, (project) => (answering = project.proposal?.id ?? null), {
+      answering: () => answering,
+      open: () => OPEN_FROM_BEFORE,
+    });
 
-    await tool.run({ ...INPUT, variation: null });
+    await tool.run({ ...INPUT, track: "Drums", variation: null, extend: false });
+    await tool.run({ ...INPUT, track: "Bass", variation: null, extend: false });
 
-    expect(bridge.writeCalls[0]).toMatchObject({ variation: null, into: null });
+    // The first starts a proposal, in place of the one left open; the second joins the first.
+    expect(bridge.writeCalls.map((w) => [w.track, w.into])).toEqual([
+      ["Drums", null],
+      ["Bass", 1],
+    ]);
+    expect(bridge.proposalsOpened).toBe(1);
   });
 
   it("refuses a label that is not text", async () => {

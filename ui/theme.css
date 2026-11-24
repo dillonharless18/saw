@@ -461,6 +461,14 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
+/* The mark on a track the open proposal would change: the colour of proposed notes. */
+.track-proposed {
+  flex: none;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--note-proposed);
+}
+
 .track-sound,
 .track-add {
   font: inherit;

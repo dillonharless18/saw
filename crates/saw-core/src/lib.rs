@@ -346,6 +346,29 @@ impl Project {
         id
     }
 
+    /// One track's part of a proposal after a further write for the same
+    /// track: `later` has its bars, and what `earlier` proposed for other
+    /// bars stays. So the notes `earlier` would take away or put in that
+    /// start within `later`'s bars give way to `later`'s.
+    pub(crate) fn with_bars_rewritten(&self, earlier: Part, later: Part) -> Part {
+        let rewritten = later.start_tick..later.end_tick;
+        // Where each note there is starts, to tell which of the notes `earlier` takes away are in those bars.
+        let on_timeline = self.timeline_notes();
+        let starts_there = |r: &NoteRef| on_timeline.iter().any(|n| n.id == *r && rewritten.contains(&n.start_tick));
+        let mut removed: Vec<NoteRef> = earlier.removed.into_iter().filter(|r| !starts_there(r)).collect();
+        removed.extend(later.removed);
+        let mut added: Vec<Note> = earlier.added.into_iter().filter(|n| !rewritten.contains(&n.start_tick)).collect();
+        added.extend(later.added);
+        added.sort_by_key(|n| (n.start_tick, n.pitch));
+        Part {
+            track: later.track,
+            start_tick: earlier.start_tick.min(later.start_tick),
+            end_tick: earlier.end_tick.max(later.end_tick),
+            removed,
+            added,
+        }
+    }
+
     /// The track called `name`, as the model names one; or, if there is
     /// none, the names of the tracks there are, to say so with.
     pub(crate) fn track_called(&self, name: &str) -> Result<&Track, Vec<String>> {

@@ -165,7 +165,10 @@ function ProposalCard({ open, accepted, past = false, onAccept, onReject, onHear
     <div role="group" aria-label="Proposed change" className={`proposal-card is-${state}`}>
       {open ? (
         <p>
-          <strong>Proposed change:</strong> {plural(open.added.length)} in place of {open.removed.length}.
+          <strong>Proposed change:</strong> {plural(open.variations[open.selected].added)} in place of{" "}
+          {open.variations[open.selected].removed}
+          {/* Which tracks is for the track list to say; here, that it is more than one. */}
+          {open.parts.length > 1 ? `, on ${open.parts.length} tracks` : ""}.
         </p>
       ) : (
         <p>

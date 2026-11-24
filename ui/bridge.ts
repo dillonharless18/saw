@@ -187,16 +187,24 @@ export interface ProposedNote {
   velocity: number;
 }
 
-/** A variation as its tab shows it: its label and how many notes it changes. */
+/** A variation as its tab shows it: its label and how many notes it changes, over every track it changes. */
 export interface VariationView {
   label: string;
   added: number;
   removed: number;
 }
 
+/** What a proposal would do to one track: within `range`, the notes `removed` go and `added` come. */
+export interface ProposalPart {
+  trackId: number;
+  range: { startTick: number; endTick: number };
+  removed: NoteRef[];
+  added: ProposedNote[];
+}
+
 /**
  * A pending proposal (mirrors the Rust `ProposalView`). It holds one or more
- * variations; `range`, `removed` and `added` are those of the selected one.
+ * variations; `parts` are those of the selected one.
  */
 export interface ProposalView {
   /** Distinct for every proposal in a session. */
@@ -204,11 +212,8 @@ export interface ProposalView {
   variations: VariationView[];
   /** Index into `variations`: the one shown, heard and applied on accept. */
   selected: number;
-  /** The track it changes. */
-  trackId: number;
-  range: { startTick: number; endTick: number };
-  removed: NoteRef[];
-  added: ProposedNote[];
+  /** What it would do to each track it changes. Never empty, and no track twice. */
+  parts: ProposalPart[];
   /** Which side is playing: the original notes (A) or the proposal (B). */
   hearing: Hearing;
 }
@@ -232,7 +237,11 @@ export interface NotesWrite {
   notes: string;
   /** A label, when this is one of several alternatives; otherwise the write is a proposal on its own. */
   variation?: string | null;
-  /** The proposal a labelled write should join, if it is still open. */
+  /**
+   * The proposal the write should join, if it is still open and of the same
+   * kind (a plain write joins a plain proposal as its part for the track; a
+   * labelled one joins a set of variations).
+   */
   into?: number | null;
 }
 

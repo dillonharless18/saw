@@ -54,6 +54,8 @@ const NOT_DUPLICATED = "Could not duplicate";
 const NOT_PASTED = "Could not paste";
 /** No notes selected. */
 const NO_NOTES: NoteRef[] = [];
+/** The tracks an open proposal changes, when none is open. */
+const NO_TRACKS: number[] = [];
 /** The sounds, before the project has said what they are. */
 const NO_SOUNDS: SoundView[] = [];
 /** How the notice begins when a track could not be added. */
@@ -589,12 +591,16 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge, showSetting],
   );
 
-  // A proposal for a track that is not showing brings it into view: it is there to be looked at.
-  const proposedTrack = whole?.proposal?.trackId;
+  // A new proposal that changes none of the track showing brings one it does change into view: it is there
+  // to be looked at. (One over several tracks leaves the editor where it is if that is one of them.) Only
+  // when it is new: a track it gains later, or another of its variations chosen, does not move the editor.
+  const proposedTracks = whole?.proposal?.parts.map((part) => part.trackId) ?? NO_TRACKS;
   const proposalId = whole?.proposal?.id;
   useEffect(() => {
-    if (proposedTrack !== undefined) setWantedTrack(proposedTrack);
-  }, [proposalId, proposedTrack]);
+    const showing = latest.current.shownTrack;
+    if (proposedTracks.length > 0 && (showing === null || !proposedTracks.includes(showing))) setWantedTrack(proposedTracks[0]);
+    // The tracks are those the proposal had as it arrived: read here, and deliberately not followed after.
+  }, [proposalId]);
 
   /** Undo exactly one step (a settings change Claude made), if nothing has been done since. */
   const undoStep = useCallback((step: number) => show(bridge.undoStep(step)), [bridge, show]);
@@ -1042,6 +1048,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               othersShown={whole.othersShown}
               restVolume={whole.restVolume}
               sounds={whole.sounds}
+              proposed={proposedTracks}
               onShow={chooseTrack}
               onAdd={addTrack}
               onRename={renameTrack}

@@ -15,6 +15,8 @@ export interface TrackListProps {
   othersShown: boolean;
   /** Where a track's volume rests, 0 to 1. */
   restVolume: number;
+  /** The ids of the tracks the open proposal would change: each is marked. Empty when none is open. */
+  proposed: readonly number[];
   /** Every sound a track can have, in the order to offer them. */
   sounds: readonly SoundView[];
   /** Show this track in the editor. */
@@ -148,6 +150,7 @@ export function TrackList({
   shown,
   othersShown,
   restVolume,
+  proposed,
   sounds,
   onShow,
   onAdd,
@@ -206,6 +209,16 @@ export function TrackList({
                   >
                     {track.name}
                   </button>
+                )}
+                {proposed.includes(track.id) && (
+                  <span
+                    className="track-proposed"
+                    role="img"
+                    aria-label={`${track.name}: the open proposal changes this track`}
+                    title="The open proposal changes this track."
+                  >
+                    ●
+                  </span>
                 )}
                 <select
                   className="track-sound"

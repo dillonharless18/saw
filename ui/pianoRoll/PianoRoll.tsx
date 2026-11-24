@@ -234,9 +234,11 @@ function draw(
   // remove fade while it plays, and are ringed while the original does.
   const proposal = project.proposal;
   const hearingProposal = proposal?.hearing === "proposal";
+  // The roll is given the proposal with its part for this track alone (see `showTrack`).
+  const proposed = proposal?.parts[0];
   for (const note of project.notes) {
     // While the proposal plays, a note it would remove is a ghost of itself.
-    if (hearingProposal && proposal?.removed.some((r) => sameNote(r, note))) {
+    if (hearingProposal && proposed?.removed.some((r) => sameNote(r, note))) {
       const r = noteRect(note, vp);
       ctx.globalAlpha = 1;
       ctx.fillStyle = c.noteGhost;
@@ -261,7 +263,7 @@ function draw(
     ctx.fillStyle = selected ? c.noteSelected : c.note;
     ctx.globalAlpha = 0.55 + 0.45 * (note.velocity / 127);
     fillNote(ctx, r);
-    if (proposal?.removed.some((removed) => sameNote(removed, note))) {
+    if (proposed?.removed.some((removed) => sameNote(removed, note))) {
       // Playing now, but the proposal would take it away.
       ctx.globalAlpha = 1;
       ctx.strokeStyle = c.noteProposed;
@@ -275,7 +277,7 @@ function draw(
 
   // The notes the open proposal would add, in their own colour: filled while
   // the proposal plays, an outline only while the original does.
-  for (const note of proposal?.added ?? []) {
+  for (const note of proposed?.added ?? []) {
     const r = noteRect(note, vp);
     const width = Math.max(r.width - 1, 1);
     if (hearingProposal) {

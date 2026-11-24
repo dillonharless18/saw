@@ -158,7 +158,7 @@ fn a_drum_tracks_hits_can_still_be_made_louder_or_quantised_by_a_transform() {
         end_bar: 1,
     };
     let louder = s.transform_notes(target, Transform::SetVelocity { velocity: 60 }).unwrap();
-    assert_eq!(louder.chosen().added[0].velocity, 60);
+    assert_eq!(louder.chosen().parts[0].added[0].velocity, 60);
 
     // A hit a little late, pulled back onto the sixteenth.
     let late = s.project().time_signature().ticks_per_bar() + SIXTEENTH + 7;
@@ -176,8 +176,8 @@ fn a_drum_tracks_hits_can_still_be_made_louder_or_quantised_by_a_transform() {
         end_bar: 2,
     };
     let tightened = s.transform_notes(in_bar_2, Transform::Quantise { step_ticks: SIXTEENTH }).unwrap();
-    assert_eq!(tightened.chosen().added[0].start_tick, late - 7);
-    assert_eq!(tightened.chosen().added[0].pitch, Pad::Snare.pitch());
+    assert_eq!(tightened.chosen().parts[0].added[0].start_tick, late - 7);
+    assert_eq!(tightened.chosen().parts[0].added[0].pitch, Pad::Snare.pitch());
 }
 
 #[test]
@@ -294,7 +294,7 @@ fn claude_writes_a_drum_tracks_hits_by_pad_name() {
         .write_notes(NotesWrite::new("Drums", 1, 1, "1.1.000 kick 1/16 v110\n1.2.000 closed-hat 1/16 v80\n1.3.000 snare 1/16 v100"))
         .unwrap();
 
-    let written: Vec<(u8, u8)> = proposal.chosen().added.iter().map(|n| (n.pitch, n.velocity)).collect();
+    let written: Vec<(u8, u8)> = proposal.chosen().parts[0].added.iter().map(|n| (n.pitch, n.velocity)).collect();
     assert_eq!(written, [(Pad::Kick.pitch(), 110), (Pad::ClosedHat.pitch(), 80), (Pad::Snare.pitch(), 100)]);
     let id = proposal.id;
     s.accept(id).unwrap();
@@ -314,7 +314,7 @@ fn a_pads_name_is_read_however_its_two_words_are_joined_and_in_any_case() {
         ))
         .unwrap();
 
-    let pitches: Vec<u8> = proposal.chosen().added.iter().map(|n| n.pitch).collect();
+    let pitches: Vec<u8> = proposal.chosen().parts[0].added.iter().map(|n| n.pitch).collect();
     let hat = Pad::ClosedHat.pitch();
     assert_eq!(pitches, [hat, hat, hat, Pad::Kick.pitch()]);
 }
@@ -332,7 +332,7 @@ fn what_claude_reads_of_a_drum_track_can_be_written_back_as_it_is() {
 
     let proposal = s.write_notes(NotesWrite::new("Drums", 2, 2, &in_bar_2.join("\n"))).unwrap();
 
-    assert_eq!(proposal.chosen().added.len(), PADS.len());
+    assert_eq!(proposal.chosen().parts[0].added.len(), PADS.len());
 }
 
 #[test]

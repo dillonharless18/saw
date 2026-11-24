@@ -43,16 +43,16 @@ fn writing_notes_opens_a_proposal_and_leaves_the_project_alone() {
 
     assert_eq!(summary(s.project()), before);
     // It would replace the two notes that start in bar 3, and nothing in bar 4.
-    assert_eq!(proposal.chosen().removed, refs(s.project())[..2]);
+    assert_eq!(proposal.chosen().parts[0].removed, refs(s.project())[..2]);
     assert_eq!(
-        proposal.chosen().added,
+        proposal.chosen().parts[0].added,
         [
             Note::new(C4, BAR_3, 480, 100),
             Note::new(62, BAR_3 + 480, 480, 90),
             Note::new(E4, BAR_3 + QUARTER, QUARTER, 100),
         ]
     );
-    assert_eq!((proposal.chosen().start_tick, proposal.chosen().end_tick), (BAR_3, BAR_3 + BAR));
+    assert_eq!((proposal.chosen().parts[0].start_tick, proposal.chosen().parts[0].end_tick), (BAR_3, BAR_3 + BAR));
     assert_eq!(s.proposal(), Some(&proposal));
 }
 
@@ -159,8 +159,8 @@ fn a_new_proposal_replaces_the_open_one_under_a_new_id() {
 fn writing_no_notes_proposes_clearing_the_bars() {
     let mut s = session();
     let proposal = write(&mut s, "Synth", 3, 4, "").unwrap().clone();
-    assert_eq!(proposal.chosen().removed.len(), 3);
-    assert_eq!(proposal.chosen().added, []);
+    assert_eq!(proposal.chosen().parts[0].removed.len(), 3);
+    assert_eq!(proposal.chosen().parts[0].added, []);
     s.accept(proposal.id).unwrap();
     assert_eq!(summary(s.project()), []);
 
@@ -397,8 +397,8 @@ fn labelled_writes_into_the_open_proposal_collect_as_its_variations() {
         with_bar_3(vec![(C4, BAR_3, 480, 100), (62, BAR_3 + 480, 480, 90)])
     );
     // Each variation removes the same two notes of bar 3 and brings its own.
-    assert!(proposal.variations.iter().all(|v| v.removed.len() == 2));
-    assert_eq!(proposal.variations[2].added, [Note::new(72, BAR_3, QUARTER, 100)]);
+    assert!(proposal.variations.iter().all(|v| v.parts[0].removed.len() == 2));
+    assert_eq!(proposal.variations[2].parts[0].added, [Note::new(72, BAR_3, QUARTER, 100)]);
 }
 
 #[test]
@@ -459,7 +459,7 @@ fn writing_a_label_again_replaces_that_variation_in_place() {
 
     assert_eq!(labels(&s), ["busy", "sparse", "high"]);
     assert_eq!(s.proposal().unwrap().selected, 1);
-    assert_eq!(s.proposal().unwrap().variations[1].added, [Note::new(E4, BAR_3, 4 * QUARTER, 100)]);
+    assert_eq!(s.proposal().unwrap().variations[1].parts[0].added, [Note::new(E4, BAR_3, 4 * QUARTER, 100)]);
 }
 
 #[test]

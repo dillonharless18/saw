@@ -43,7 +43,7 @@ fn transposing_the_notes_of_a_bar_proposes_them_moved_and_changes_nothing_yet() 
     let proposal = s.transform_notes(bar(3), Transform::Transpose { semitones: FIFTH }).unwrap();
 
     let variation = proposal.chosen();
-    assert_eq!((variation.removed.len(), variation.added.len()), (2, 2), "the two notes of bar 3");
+    assert_eq!((variation.parts[0].removed.len(), variation.parts[0].added.len()), (2, 2), "the two notes of bar 3");
     assert_eq!(summary(s.project()), before, "the project is as it was");
     assert_eq!(
         proposed(&s),
@@ -106,7 +106,7 @@ fn every_note_asked_for_is_in_the_proposal_so_accepting_hands_them_all_back() {
     ]);
 
     let proposal = s.transform_notes(bar(3), Transform::Quantise { step_ticks: SIXTEENTH }).unwrap();
-    assert_eq!((proposal.chosen().removed.len(), proposal.chosen().added.len()), (3, 3));
+    assert_eq!((proposal.chosen().parts[0].removed.len(), proposal.chosen().parts[0].added.len()), (3, 3));
     let id = proposal.id;
 
     // The app selects what accepting returns: all three, so "now down an octave" still means all three.

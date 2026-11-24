@@ -5,7 +5,7 @@
 use std::fmt;
 
 use crate::notation::{bars, pitch_name};
-use crate::{CommandError, MIDI_MAX, Note, NoteRef, Project, RegionError, TimelineNote, TrackId, Variation};
+use crate::{CommandError, MIDI_MAX, Note, NoteRef, Part, Project, RegionError, TimelineNote, TrackId, Variation};
 
 /// The notes a transform is to act on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -152,15 +152,15 @@ impl Project {
         let starts = || notes.iter().map(|n| n.start_tick).chain(added.iter().map(|n| n.start_tick));
         let first = starts().min().expect("there is at least one note");
         let last = starts().max().expect("there is at least one note");
-        Ok(Variation {
-            // A transform stands alone: nothing joins it.
-            label: String::new(),
+        let part = Part {
             track,
             start_tick: first - first % bar,
             end_tick: last - last % bar + bar,
             removed,
             added,
-        })
+        };
+        // A transform stands alone: nothing joins it.
+        Ok(Variation::of(String::new(), part))
     }
 
     /// The notes `target` names, as they are on the timeline. Never empty,

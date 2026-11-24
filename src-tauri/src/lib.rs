@@ -175,7 +175,8 @@ struct ProposedNote {
 
 impl ProposalView {
     fn of(proposal: &Proposal, hearing: Hearing) -> Self {
-        let chosen = proposal.chosen();
+        // One part to a variation, until a proposal can change several tracks.
+        let chosen = &proposal.chosen().parts[0];
         Self {
             hearing: hearing.into(),
             id: proposal.id,
@@ -184,8 +185,8 @@ impl ProposalView {
                 .iter()
                 .map(|v| VariationView {
                     label: v.label.clone(),
-                    added: v.added.len(),
-                    removed: v.removed.len(),
+                    added: v.parts[0].added.len(),
+                    removed: v.parts[0].removed.len(),
                 })
                 .collect(),
             selected: proposal.selected,
@@ -1187,7 +1188,7 @@ fn transform_notes(state: tauri::State<'_, AppState>, request: NotesTransformDto
         "Proposed: {} note(s) {done}; every other note is untouched. The user sees the proposal over the piano \
          roll, can hear it, and decides whether to accept it. The music has not changed, so another \
          transform_notes call would start again from the music as it is and replace this proposal.",
-        proposal.chosen().added.len(),
+        proposal.chosen().parts[0].added.len(),
     );
     play_session(&state, &session)?;
     Ok(WriteResult {
@@ -1300,8 +1301,8 @@ fn write_notes(state: tauri::State<'_, AppState>, write: NotesWriteDto) -> Resul
         "Proposed on the track \"{}\": {} note(s) in place of the {} that start there now. {what_the_user_has} The \
          music has not changed.",
         write.track,
-        written.added.len(),
-        written.removed.len()
+        written.parts[0].added.len(),
+        written.parts[0].removed.len()
     );
     play_session(&state, &session)?;
     Ok(WriteResult {

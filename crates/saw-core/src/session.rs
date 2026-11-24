@@ -13,14 +13,12 @@ use crate::{
 /// The most variations one proposal holds: one for each of the keys 1 to 9.
 pub const MAX_VARIATIONS: usize = 9;
 
-/// One way a proposal could go: on `track`, the notes `removed` go and
-/// `added` come, all within `[start_tick, end_tick)`. (A write replaces
-/// every note that starts there; a transform, only the notes it was given.)
-/// Nothing here says who or what produced it.
+/// What a variation would do to one track: on `track`, the notes `removed`
+/// go and `added` come, all within `[start_tick, end_tick)`. (A write
+/// replaces every note that starts there; a transform, only the notes it
+/// was given.)
 #[derive(Debug, Clone, PartialEq)]
-pub struct Variation {
-    /// A short name to tell the variations apart.
-    pub label: String,
+pub struct Part {
     pub track: TrackId,
     pub start_tick: u64,
     pub end_tick: u64,
@@ -30,8 +28,8 @@ pub struct Variation {
     pub added: Vec<Note>,
 }
 
-impl Variation {
-    /// The edit as commands: one batch, so one undo step.
+impl Part {
+    /// This track's share of the edit, as commands.
     fn commands(&self) -> Vec<Command> {
         let mut commands = Vec::new();
         if !self.removed.is_empty() {
@@ -47,6 +45,28 @@ impl Variation {
             velocity: n.velocity,
         }));
         commands
+    }
+}
+
+/// One way a proposal could go: what it would do to each track it changes.
+/// Nothing here says who or what produced it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Variation {
+    /// A short name to tell the variations apart.
+    pub label: String,
+    /// What it would do, track by track: never empty, and no track twice.
+    pub parts: Vec<Part>,
+}
+
+impl Variation {
+    /// A variation that changes one track.
+    pub(crate) fn of(label: String, part: Part) -> Variation {
+        Variation { label, parts: vec![part] }
+    }
+
+    /// The edit as commands: one batch, so one undo step.
+    fn commands(&self) -> Vec<Command> {
+        self.parts.iter().flat_map(Part::commands).collect()
     }
 }
 
@@ -420,7 +440,7 @@ impl Session {
             return text;
         };
         text.push_str("A change you proposed is still open: it has not been accepted or rejected, and the music is unchanged.");
-        if let Some(track) = self.project.tracks().iter().find(|t| t.id == proposal.chosen().track) {
+        if let Some(track) = self.project.tracks().iter().find(|t| t.id == proposal.chosen().parts[0].track) {
             text.push_str(&format!(" It is on the track \"{}\".", track.name));
         }
         if proposal.variations.iter().all(|v| !v.label.is_empty()) {
@@ -502,7 +522,7 @@ impl Session {
         let cut_off = self
             .proposal
             .as_ref()
-            .is_some_and(|p| p.variations.iter().any(|v| v.end_tick > end));
+            .is_some_and(|p| p.variations.iter().flat_map(|v| &v.parts).any(|part| part.end_tick > end));
         if cut_off {
             self.close_proposal();
         }
@@ -745,8 +765,8 @@ impl Session {
                 .is_some_and(|open| Some(open.id) == write.into && open.variations.iter().all(|v| !v.label.is_empty()));
 
         if let (true, Some(open)) = (joins, self.proposal.as_mut()) {
-            let open_on = open.chosen().track;
-            if open_on != variation.track {
+            let open_on = open.chosen().parts[0].track;
+            if open_on != variation.parts[0].track {
                 let name = |id| self.project.tracks().iter().find(|t| t.id == id).map_or(String::new(), |t| t.name.clone());
                 return Err(WriteError::VariationOnAnotherTrack { open_on: name(open_on) });
             }
@@ -835,15 +855,15 @@ impl Session {
         if removed.is_empty() && added.is_empty() {
             return Err(WriteError::NothingToChange { bars });
         }
-        let variation = Variation {
-            // A plain write has no label: it stands alone and nothing can join it.
-            label: write.variation.unwrap_or("").to_string(),
+        let part = Part {
             track,
             start_tick,
             end_tick,
             removed,
             added,
         };
+        // A plain write has no label: it stands alone and nothing can join it.
+        let variation = Variation::of(write.variation.unwrap_or("").to_string(), part);
 
         self.tried(variation)
             .map_err(|(position, reason)| WriteError::Refused { position, reason })

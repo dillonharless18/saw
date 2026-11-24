@@ -281,7 +281,15 @@ export type NoteTransform =
   | { type: "quantise"; stepTicks: number }
   | { type: "setVelocity"; velocity: number }
   /** Each note `percent` per cent as hard as it is now. */
-  | { type: "scaleVelocity"; percent: number };
+  | { type: "scaleVelocity"; percent: number }
+  /** Every start `ticks` later, or with a negative number earlier. Lengths are kept. */
+  | { type: "move"; ticks: number }
+  /** Every note `ticks` long. */
+  | { type: "setLength"; ticks: number }
+  /** Each note `percent` per cent as long as it is now, never shorter than one tick. */
+  | { type: "scaleLength"; percent: number }
+  /** Every note `ticks` longer, or with a negative number shorter. */
+  | { type: "changeLength"; ticks: number };
 
 /**
  * A request to transform notes that exist: either `notes` (a selection), or

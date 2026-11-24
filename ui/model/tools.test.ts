@@ -460,7 +460,7 @@ describe("the transform_notes tool", () => {
   it("has a schema strict tool use accepts", () => {
     const { inputSchema } = tool().transform.spec;
     expect(inputSchema).toMatchObject({
-      required: ["target", "track", "start_bar", "end_bar", "operation", "semitones", "step", "velocity", "percent"],
+      required: ["target", "track", "start_bar", "end_bar", "operation", "semitones", "step", "count", "velocity", "percent"],
       additionalProperties: false,
     });
   });
@@ -567,6 +567,64 @@ describe("the change_track tool", () => {
 
     expect(bridge.trackChanges).toEqual([{ type: "add", name: null, sound: "theremin" }]);
     expect((early.spec.inputSchema as { properties: { sound: object } }).properties.sound).not.toHaveProperty("enum");
+  });
+});
+
+describe("the transform_notes tool moving notes and changing their length", () => {
+  /** A call over bar 1 of "Synth" with every other field as strict tool use sends it when unused. */
+  const call = (changed: object) => ({
+    target: "bars",
+    track: "Synth",
+    start_bar: 1,
+    end_bar: 1,
+    semitones: null,
+    step: "none",
+    count: null,
+    velocity: null,
+    percent: null,
+    ...changed,
+  });
+  const SIXTEENTH_TICKS = 240;
+  const QUARTER_TICKS = 960;
+  const run = async (changed: object) => {
+    const bridge = createFakeBridge();
+    await transformNotesTool(bridge, () => {}, () => []).run(call(changed));
+    return bridge.transformCalls.map((asked) => asked.transform);
+  };
+
+  it("moves notes by a count of steps of a note value, later or earlier, in the core's ticks", async () => {
+    expect(await run({ operation: "move", step: "1/16", count: 2 })).toEqual([{ type: "move", ticks: 2 * SIXTEENTH_TICKS }]);
+    expect(await run({ operation: "move", step: "1/4", count: -1 })).toEqual([{ type: "move", ticks: -QUARTER_TICKS }]);
+  });
+
+  it("gives notes a length that is a count of steps, or a share of their own", async () => {
+    expect(await run({ operation: "set_length", step: "1/4", count: 4 })).toEqual([{ type: "setLength", ticks: 4 * QUARTER_TICKS }]);
+    expect(await run({ operation: "scale_length", percent: 50 })).toEqual([{ type: "scaleLength", percent: 50 }]);
+    // By an amount, each from its own length: what dragging a note's end does.
+    expect(await run({ operation: "change_length", step: "1/16", count: -1 })).toEqual([
+      { type: "changeLength", ticks: -SIXTEENTH_TICKS },
+    ]);
+  });
+
+  it("refuses a move or a length it cannot make sense of, without calling the core", async () => {
+    const bridge = createFakeBridge();
+    const tool = transformNotesTool(bridge, () => {}, () => []);
+    const malformed = [
+      // A move with no step, no count, or of nothing; a length of nothing or less; a share of nothing.
+      call({ operation: "move", count: 2 }),
+      call({ operation: "move", step: "1/16" }),
+      call({ operation: "move", step: "1/16", count: 0 }),
+      call({ operation: "move", step: "1/16", count: 1.5 }),
+      call({ operation: "set_length", step: "1/4", count: 0 }),
+      call({ operation: "set_length", step: "1/4", count: -2 }),
+      call({ operation: "scale_length", percent: 0 }),
+      call({ operation: "change_length", step: "1/16", count: 0 }),
+      // More steps than any project has.
+      call({ operation: "move", step: "1/32", count: 32_001 }),
+    ];
+
+    for (const input of malformed) await expect(tool.run(input), JSON.stringify(input)).rejects.toThrow("INVALID_INPUT");
+    expect(bridge.transformCalls).toEqual([]);
   });
 });
 

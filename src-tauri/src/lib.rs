@@ -1145,6 +1145,10 @@ enum TransformDto {
     Quantise { step_ticks: u64 },
     SetVelocity { velocity: u8 },
     ScaleVelocity { percent: u32 },
+    Move { ticks: i64 },
+    SetLength { ticks: u64 },
+    ScaleLength { percent: u32 },
+    ChangeLength { ticks: i64 },
 }
 
 impl TransformDto {
@@ -1170,6 +1174,27 @@ impl TransformDto {
             TransformDto::ScaleVelocity { percent } => (
                 Transform::ScaleVelocity { percent },
                 format!("played {percent}% as hard"),
+            ),
+            TransformDto::Move { ticks } => (
+                Transform::Move { ticks },
+                format!(
+                    "moved {} tick(s) {} (960 ticks to a quarter note)",
+                    ticks.unsigned_abs(),
+                    if ticks < 0 { "earlier" } else { "later" }
+                ),
+            ),
+            TransformDto::SetLength { ticks } => (Transform::SetLength { ticks }, format!("made {ticks} tick(s) long")),
+            TransformDto::ScaleLength { percent } => (
+                Transform::ScaleLength { percent },
+                format!("made {percent}% as long"),
+            ),
+            TransformDto::ChangeLength { ticks } => (
+                Transform::ChangeLength { ticks },
+                format!(
+                    "made {} tick(s) {} (960 ticks to a quarter note)",
+                    ticks.unsigned_abs(),
+                    if ticks < 0 { "shorter" } else { "longer" }
+                ),
             ),
         }
     }
@@ -1665,4 +1690,39 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A transform as the page sends it, read as the core's.
+    fn transform(json: &str) -> Transform {
+        serde_json::from_str::<TransformDto>(json).expect("the page's words for a transform").into_transform().0
+    }
+
+    #[test]
+    fn the_pages_words_for_each_transform_are_the_ones_read_here() {
+        assert_eq!(transform(r#"{"type":"transpose","semitones":-12}"#), Transform::Transpose { semitones: -12 });
+        assert_eq!(transform(r#"{"type":"quantise","stepTicks":240}"#), Transform::Quantise { step_ticks: 240 });
+        assert_eq!(transform(r#"{"type":"setVelocity","velocity":90}"#), Transform::SetVelocity { velocity: 90 });
+        assert_eq!(transform(r#"{"type":"scaleVelocity","percent":80}"#), Transform::ScaleVelocity { percent: 80 });
+        assert_eq!(transform(r#"{"type":"move","ticks":-480}"#), Transform::Move { ticks: -480 });
+        assert_eq!(transform(r#"{"type":"setLength","ticks":960}"#), Transform::SetLength { ticks: 960 });
+        assert_eq!(transform(r#"{"type":"scaleLength","percent":50}"#), Transform::ScaleLength { percent: 50 });
+        assert_eq!(transform(r#"{"type":"changeLength","ticks":240}"#), Transform::ChangeLength { ticks: 240 });
+    }
+
+    #[test]
+    fn the_pages_words_for_a_change_to_the_tracks_a_copy_and_a_mix_are_the_ones_read_here() {
+        let set_sound: TrackChangeDto = serde_json::from_str(r#"{"type":"setSound","track":"Synth","sound":"bass"}"#).unwrap();
+        assert!(matches!(set_sound, TrackChangeDto::SetSound { .. }));
+        let copy: BarsCopyDto = serde_json::from_str(
+            r#"{"track":null,"fromStartBar":1,"fromEndBar":4,"toStartBar":5,"times":3,"variation":null,"into":2}"#,
+        )
+        .unwrap();
+        assert_eq!((copy.from_start_bar, copy.from_end_bar, copy.to_start_bar, copy.times, copy.into), (1, 4, 5, 3, Some(2)));
+        let mix: MixChangeDto = serde_json::from_str(r#"{"track":"Bass","muted":true,"soloed":null,"volumePercent":60}"#).unwrap();
+        assert_eq!((mix.muted, mix.soloed, mix.volume_percent), (Some(true), None, Some(60)));
+    }
 }

@@ -1,4 +1,4 @@
-//! Transforms an AI asks for: transpose, quantise and velocity over notes
+//! Transforms an AI asks for: transpose, quantise, moves, lengths and velocity over notes
 //! that exist, proposed like any other AI edit. Observed through `Session`.
 
 mod common;
@@ -262,4 +262,159 @@ fn a_hand_edit_discards_a_proposed_transform_like_any_other_proposal() {
     s.edit(vec![Command::DeleteNotes { notes: vec![c4] }]).unwrap();
 
     assert!(s.proposal().is_none());
+}
+
+// --- Moving notes in time and changing their length: what dragging a note, and its end, are to the user. ---
+
+const EIGHTH: i64 = 480;
+
+#[test]
+fn notes_are_moved_later_or_earlier_together_and_keep_everything_else() {
+    let mut s = session();
+
+    s.transform_notes(bar(3), Transform::Move { ticks: EIGHTH }).unwrap();
+    assert_eq!(
+        proposed(&s),
+        vec![
+            (C4, BAR_3 + 480, QUARTER, 100),
+            (E4, BAR_3 + QUARTER + 480, QUARTER, 80),
+            (G4, BAR_3 + BAR, QUARTER, 60)
+        ],
+        "bar 3's two notes an eighth later; bar 4's is untouched"
+    );
+
+    s.transform_notes(bar(4), Transform::Move { ticks: -EIGHTH }).unwrap();
+    assert_eq!(proposed(&s)[2], (G4, BAR_3 + BAR - 480, QUARTER, 60), "and a move earlier can cross into the bar before");
+}
+
+#[test]
+fn a_move_that_would_take_a_note_out_of_the_project_is_refused_with_where_and_what_to_do() {
+    let mut s = session();
+
+    let too_early = s.transform_notes(bar(3), Transform::Move { ticks: -(BAR_3 as i64) - 1 }).unwrap_err();
+    assert_eq!(too_early, TransformError::BeforeTheStart { position: "3.1.000".to_string() });
+    assert!(too_early.to_string().contains("before the start of the project"), "{too_early}");
+
+    let too_late = s.transform_notes(bar(4), Transform::Move { ticks: 100 * BAR as i64 }).unwrap_err();
+    assert!(matches!(too_late, TransformError::PastTheEnd { .. }), "{too_late}");
+    assert!(too_late.to_string().contains("Move by less, or make the project longer with set_project first"), "{too_late}");
+    assert!(s.proposal().is_none());
+}
+
+#[test]
+fn a_move_of_nothing_is_nothing_to_change() {
+    let mut s = session();
+    assert_eq!(s.transform_notes(bar(3), Transform::Move { ticks: 0 }), Err(TransformError::NothingToChange));
+}
+
+#[test]
+fn notes_are_all_given_one_length_or_made_a_share_of_their_own() {
+    let mut s = session();
+
+    s.transform_notes(bar(3), Transform::SetLength { ticks: SIXTEENTH }).unwrap();
+    assert_eq!(proposed(&s)[..2], [(C4, BAR_3, SIXTEENTH, 100), (E4, BAR_3 + QUARTER, SIXTEENTH, 80)]);
+
+    s.transform_notes(bar(3), Transform::ScaleLength { percent: 50 }).unwrap();
+    assert_eq!(proposed(&s)[..2], [(C4, BAR_3, QUARTER / 2, 100), (E4, BAR_3 + QUARTER, QUARTER / 2, 80)]);
+    assert_eq!(proposed(&s)[2], (G4, BAR_3 + BAR, QUARTER, 60), "bar 4 is untouched");
+}
+
+#[test]
+fn a_note_is_never_scaled_to_nothing_and_a_length_of_nothing_is_refused() {
+    let mut s = session_with(vec![Note::new(C4, 0, 1, 100)]);
+
+    s.transform_notes(bar(3), Transform::ScaleLength { percent: 200 }).unwrap();
+    assert_eq!(proposed(&s), vec![(C4, BAR_3, 2, 100)]);
+    // Half of one tick is still one tick: nothing to change.
+    assert_eq!(s.transform_notes(bar(3), Transform::ScaleLength { percent: 50 }), Err(TransformError::NothingToChange));
+
+    let no_length = s.transform_notes(bar(3), Transform::SetLength { ticks: 0 }).unwrap_err();
+    assert_eq!(no_length, TransformError::NoLength);
+    let no_percent = s.transform_notes(bar(3), Transform::ScaleLength { percent: 0 }).unwrap_err();
+    assert!(no_percent.to_string().contains("must be above 0"), "{no_percent}");
+}
+
+#[test]
+fn a_move_or_a_change_of_length_is_one_undo_step_once_accepted() {
+    let mut s = session();
+    let before = summary(s.project());
+    let id = s.transform_notes(bar(3), Transform::Move { ticks: EIGHTH }).unwrap().id;
+
+    s.accept(id).unwrap();
+    assert_ne!(summary(s.project()), before);
+    s.undo().unwrap();
+
+    assert_eq!(summary(s.project()), before);
+}
+
+#[test]
+fn a_move_that_would_take_a_note_out_of_its_clip_is_refused_in_words_the_model_can_act_on() {
+    // The fixture's clip starts at bar 3: a quarter earlier is still in the project, and out of the clip.
+    let mut s = session();
+
+    let refused = s.transform_notes(bar(3), Transform::Move { ticks: -(QUARTER as i64) }).unwrap_err();
+
+    assert_eq!(refused, TransformError::OutOfItsClip { position: "3.1.000".to_string() });
+    assert!(refused.to_string().contains("out of the clip it is in. Move by less"), "{refused}");
+}
+
+#[test]
+fn the_selected_notes_are_moved_as_the_notes_of_a_bar_are() {
+    let mut s = session();
+    let selected = [refs(s.project())[1]];
+
+    s.transform_notes(TransformTarget::Notes(&selected), Transform::Move { ticks: EIGHTH }).unwrap();
+
+    assert_eq!(proposed(&s)[..2], [(C4, BAR_3, QUARTER, 100), (E4, BAR_3 + QUARTER + 480, QUARTER, 80)]);
+}
+
+#[test]
+fn notes_are_made_longer_or_shorter_by_an_amount_each_from_its_own_length() {
+    let mut s = session_with(vec![Note::new(C4, 0, QUARTER, 100), Note::new(E4, QUARTER, 2 * QUARTER, 100)]);
+
+    s.transform_notes(bar(3), Transform::ChangeLength { ticks: SIXTEENTH as i64 }).unwrap();
+    assert_eq!(
+        proposed(&s),
+        vec![(C4, BAR_3, QUARTER + SIXTEENTH, 100), (E4, BAR_3 + QUARTER, 2 * QUARTER + SIXTEENTH, 100)]
+    );
+
+    s.transform_notes(bar(3), Transform::ChangeLength { ticks: -(SIXTEENTH as i64) }).unwrap();
+    assert_eq!(proposed(&s)[0], (C4, BAR_3, QUARTER - SIXTEENTH, 100));
+
+    let too_short = s.transform_notes(bar(3), Transform::ChangeLength { ticks: -(QUARTER as i64) }).unwrap_err();
+    assert_eq!(too_short, TransformError::TooShort { position: "3.1.000".to_string() });
+    assert!(too_short.to_string().contains("Shorten by less"), "{too_short}");
+}
+
+#[test]
+fn a_change_of_length_is_refused_on_a_drum_track_where_it_would_change_nothing() {
+    let mut s = Session::new(saw_core::Project::empty(saw_core::TimeSignature::new(4, 4)));
+    s.edit(vec![Command::AddTrack { name: "Drums".to_string(), sound: saw_core::Sound::DrumKit }]).unwrap();
+    let drums = s.project().tracks()[1].id;
+    let kick = saw_core::Pad::Kick.pitch();
+    s.edit(vec![Command::AddNote { track: drums, pitch: kick, start_tick: 0, duration_ticks: SIXTEENTH, velocity: 100 }]).unwrap();
+    let hits = TransformTarget::Bars { track: "Drums", start_bar: 1, end_bar: 1 };
+
+    for of_length in [
+        Transform::SetLength { ticks: QUARTER },
+        Transform::ScaleLength { percent: 50 },
+        Transform::ChangeLength { ticks: SIXTEENTH as i64 },
+    ] {
+        let refused = s.transform_notes(hits, of_length).unwrap_err();
+        assert_eq!(refused, TransformError::LengthOnDrums, "{of_length:?}");
+    }
+    // A move is still a move.
+    s.transform_notes(hits, Transform::Move { ticks: SIXTEENTH as i64 }).unwrap();
+}
+
+#[test]
+fn a_change_of_length_is_one_undo_step_once_accepted() {
+    let mut s = session();
+    let before = summary(s.project());
+    let id = s.transform_notes(bar(3), Transform::ScaleLength { percent: 50 }).unwrap().id;
+
+    s.accept(id).unwrap();
+    s.undo().unwrap();
+
+    assert_eq!(summary(s.project()), before);
 }

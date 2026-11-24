@@ -1,5 +1,5 @@
-//! Transforms: changing notes that exist (their pitch, their place on the
-//! grid, how hard they are played) without writing them out again. Worked
+//! Transforms: changing notes that exist (their pitch, their place in
+//! time, their length, how hard they are played) without writing them out again. Worked
 //! out here as a variation, which the session proposes like any other.
 
 use std::fmt;
@@ -27,6 +27,21 @@ pub enum Transform {
     SetVelocity { velocity: u8 },
     /// Play every note this many percent as hard as now, each kept within `MIN_VELOCITY` to 127.
     ScaleVelocity { percent: u32 },
+    /// Move every start later (or, negative, earlier) by this many ticks. Lengths are kept.
+    Move { ticks: i64 },
+    /// Make every note this many ticks long, at least 1.
+    SetLength { ticks: u64 },
+    /// Make every note this many percent as long as now, to the nearest tick and never shorter than one.
+    ScaleLength { percent: u32 },
+    /// Make every note this many ticks longer (or, negative, shorter): what dragging a note's end does.
+    ChangeLength { ticks: i64 },
+}
+
+impl Transform {
+    /// Whether this changes only how long notes are.
+    fn is_of_length(self) -> bool {
+        matches!(self, Transform::SetLength { .. } | Transform::ScaleLength { .. } | Transform::ChangeLength { .. })
+    }
 }
 
 /// The quietest a transform makes a note: one at 0 would not sound.
@@ -41,6 +56,8 @@ impl Transform {
                 Err(TransformError::BadVelocity { velocity })
             }
             Transform::ScaleVelocity { percent: 0 } => Err(TransformError::BadPercent),
+            Transform::SetLength { ticks: 0 } => Err(TransformError::NoLength),
+            Transform::ScaleLength { percent: 0 } => Err(TransformError::BadLengthPercent),
             _ => Ok(()),
         }
     }
@@ -68,6 +85,20 @@ pub enum TransformError {
     NoStep,
     BadVelocity { velocity: u8 },
     BadPercent,
+    /// Notes were to be given a length of no ticks.
+    NoLength,
+    /// Notes were to be made 0 percent as long.
+    BadLengthPercent,
+    /// A move would take the note at `position` to before the start of the project.
+    BeforeTheStart { position: String },
+    /// A move would take the note at `position` to or past the end of the project, which is `length_bars` long.
+    PastTheEnd { position: String, length_bars: u32 },
+    /// A move would take the note at `position` out of the clip it is in.
+    OutOfItsClip { position: String },
+    /// Shortening would leave the note at `position` no length at all.
+    TooShort { position: String },
+    /// The notes are a drum track's, and the change is of their length, which is nothing to a hit.
+    LengthOnDrums,
     /// Every note is already as the transform would leave it.
     NothingToChange,
     /// The project would refuse the note at `position`.
@@ -111,6 +142,35 @@ impl fmt::Display for TransformError {
                 write!(f, "a velocity is {MIN_VELOCITY} to {MIDI_MAX} (got {velocity})")
             }
             TransformError::BadPercent => write!(f, "the percent to scale velocities by must be above 0 (100 leaves them as they are)"),
+            TransformError::NoLength => write!(f, "a note is at least one tick long"),
+            TransformError::BadLengthPercent => {
+                write!(f, "the percent to scale lengths by must be above 0 (100 leaves them as they are)")
+            }
+            TransformError::BeforeTheStart { position } => write!(
+                f,
+                "that would move the note at {position} to before the start of the project. Move by less, or leave \
+                 that note out."
+            ),
+            TransformError::PastTheEnd { position, length_bars } => write!(
+                f,
+                "that would move the note at {position} past the end of the project, which is {length_bars} bar{} \
+                 long. Move by less, or make the project longer with set_project first.",
+                if *length_bars == 1 { "" } else { "s" }
+            ),
+            TransformError::OutOfItsClip { position } => write!(
+                f,
+                "that would move the note at {position} out of the clip it is in. Move by less, or write the notes \
+                 where they should go with write_notes."
+            ),
+            TransformError::TooShort { position } => write!(
+                f,
+                "that would leave the note at {position} no length at all. Shorten by less, or leave that note out."
+            ),
+            TransformError::LengthOnDrums => write!(
+                f,
+                "those are hits on a drum track, and a hit's length changes nothing: the pad sounds the same however \
+                 long the note. To make a beat tighter or looser, change which hits there are or how hard they are hit."
+            ),
             TransformError::NothingToChange => {
                 write!(f, "nothing would change: the notes are already as that would leave them")
             }
@@ -237,6 +297,51 @@ impl Project {
                 let scaled = (u64::from(note.velocity) * u64::from(percent) + 50) / 100;
                 let velocity = scaled.clamp(u64::from(MIN_VELOCITY), u64::from(MIDI_MAX)) as u8;
                 Note { velocity, ..unchanged }
+            }
+            Transform::Move { ticks } => {
+                let position = || self.position_at(note.start_tick).to_string();
+                let start_tick = note
+                    .start_tick
+                    .checked_add_signed(ticks)
+                    .ok_or_else(|| TransformError::BeforeTheStart { position: position() })?;
+                if start_tick >= self.length_ticks() {
+                    return Err(TransformError::PastTheEnd {
+                        position: position(),
+                        length_bars: self.length_bars(),
+                    });
+                }
+                // And inside its own clip, as a note moved by hand must stay: where it starts in the clip
+                // moves by as much, and a clip that plays in several places is moved in all of them.
+                let in_clip = self.note(note.id).ok_or(TransformError::NotThere)?.start_tick;
+                let clip_length = self.clip(note.id.clip).ok_or(TransformError::NotThere)?.length_ticks;
+                if !in_clip.checked_add_signed(ticks).is_some_and(|moved| moved < clip_length) {
+                    return Err(TransformError::OutOfItsClip { position: position() });
+                }
+                Note { start_tick, ..unchanged }
+            }
+            // A hit's length is nothing to hear, so a change of it would be a proposal of nothing.
+            _ if transform.is_of_length() && note.sound.is_kit() => return Err(TransformError::LengthOnDrums),
+            Transform::ChangeLength { ticks } => {
+                let duration_ticks = note
+                    .duration_ticks
+                    .checked_add_signed(ticks)
+                    .filter(|length| *length >= 1)
+                    .ok_or_else(|| TransformError::TooShort {
+                        position: self.position_at(note.start_tick).to_string(),
+                    })?;
+                Note { duration_ticks, ..unchanged }
+            }
+            Transform::SetLength { ticks } => Note {
+                duration_ticks: ticks,
+                ..unchanged
+            },
+            Transform::ScaleLength { percent } => {
+                // Rounded to the nearest tick, halves upward; a note is never made no length at all.
+                let scaled = (note.duration_ticks.saturating_mul(u64::from(percent)).saturating_add(50)) / 100;
+                Note {
+                    duration_ticks: scaled.max(1),
+                    ..unchanged
+                }
             }
         })
     }

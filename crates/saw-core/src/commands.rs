@@ -724,7 +724,7 @@ impl Project {
         self.note(r).is_some()
     }
 
-    fn note(&self, r: NoteRef) -> Option<Note> {
+    pub(crate) fn note(&self, r: NoteRef) -> Option<Note> {
         let ClipContent::Midi { notes } = &self.clip(r.clip)?.content;
         notes.iter().find(|(id, _)| *id == r.note).map(|(_, n)| *n)
     }

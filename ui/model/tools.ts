@@ -187,14 +187,25 @@ const MAX_VELOCITY = 127;
 
 /** The furthest a transpose can go: from the lowest note there is to the highest. */
 const MAX_SEMITONES = 127;
-/** The most velocities can be scaled by: enough to take the softest note to the hardest. */
+/** The most velocities, and lengths, can be scaled by: enough to take the softest note to the hardest. */
 const MAX_PERCENT = 12_700;
 
-const OPERATIONS = ["transpose", "quantise", "set_velocity", "scale_velocity"] as const;
+const OPERATIONS = [
+  "transpose",
+  "quantise",
+  "set_velocity",
+  "scale_velocity",
+  "move",
+  "set_length",
+  "change_length",
+  "scale_length",
+] as const;
+/** The most steps notes can be moved, or be long, in one call: about a 999-bar project of 4/4 in 1/32s. */
+const MAX_STEPS = 32_000;
 
 /**
  * `transform_notes`: the model changes notes that exist (transpose, quantise,
- * velocity) without writing them out again. Like `write_notes` it only
+ * move, length, velocity) without writing them out again. Like `write_notes` it only
  * proposes, and `onProposed` receives the project carrying the proposal.
  * `selected` gives the notes that were selected when the question was asked.
  */
@@ -208,7 +219,8 @@ export function transformNotesTool(
       name: "transform_notes",
       description:
         "Change notes that are already there, all in the same way, without writing them out: transpose them, " +
-        "quantise their starts to the grid, or change how hard they are played. Use it in place of write_notes " +
+        "quantise their starts to the grid, move them earlier or later, change their length, or change how hard " +
+        "they are played. Use it in place of write_notes " +
         "whenever the request is to move, tighten or re-weight existing notes and not to change which notes " +
         "there are: it is exact, and it leaves every other note untouched. Like write_notes it changes nothing: " +
         "it opens a proposal the user hears and accepts or rejects, in place of one that is still open, and it " +
@@ -239,7 +251,13 @@ export function transformNotesTool(
             enum: [...OPERATIONS],
             description:
               "transpose: move every pitch by semitones (refused on a drum kit's track, whose hits are pads, not " +
-              "pitches). quantise: move every start to the nearest step (lengths " +
+              "pitches). move: shift every start by count steps of step, later or (negative count) earlier; " +
+              "lengths are kept, and a note must stay inside the project. For whole bars work the count out from " +
+              "the time signature (in 4/4 a bar is 4 of 1/4; in 6/8 it is 6 of 1/8). set_length: make every note " +
+              "count steps of step long. change_length: make every note count steps of step longer or (negative " +
+              "count) shorter, each from its own length. scale_length: make every note percent per cent as long " +
+              "as now (50 for staccato, 200 for twice as long). The three length operations are refused on a drum " +
+              "kit's track, where a hit's length changes nothing. quantise: move every start to the nearest step (lengths " +
               "are kept). set_velocity: play every note at velocity. scale_velocity: play every note percent " +
               "per cent as hard as now, keeping their differences.",
           },
@@ -252,7 +270,16 @@ export function transformNotesTool(
           step: {
             type: "string",
             enum: [...Object.keys(STEPS), NO_STEP],
-            description: `For quantise: the step to snap to, as a note value. Otherwise "${NO_STEP}".`,
+            description:
+              "For quantise: the step to snap to, as a note value. For move, set_length and change_length: the " +
+              `note value that count is in. Otherwise "${NO_STEP}".`,
+          },
+          count: {
+            type: ["integer", "null"],
+            description:
+              "For move: how many steps later (2 with step 1/16 is an eighth later) or, negative, earlier. For " +
+              "set_length: how many steps long, from 1 (4 with step 1/4 is a whole note). For change_length: how " +
+              `many steps longer or, negative, shorter. At most ${MAX_STEPS} either way. Otherwise null.`,
           },
           velocity: {
             type: ["integer", "null"],
@@ -262,10 +289,11 @@ export function transformNotesTool(
             type: ["integer", "null"],
             description:
               "For scale_velocity: 100 leaves the notes as they are, 80 makes them a little softer, 120 a little " +
-              `harder; each stays within ${MIN_VELOCITY} to ${MAX_VELOCITY}. Otherwise null.`,
+              `harder; each stays within ${MIN_VELOCITY} to ${MAX_VELOCITY}. For scale_length: 100 leaves the ` +
+              "lengths as they are, 50 halves them. Otherwise null.",
           },
         },
-        required: ["target", "track", "start_bar", "end_bar", "operation", "semitones", "step", "velocity", "percent"],
+        required: ["target", "track", "start_bar", "end_bar", "operation", "semitones", "step", "count", "velocity", "percent"],
         additionalProperties: false,
       },
     },
@@ -279,11 +307,13 @@ export function transformNotesTool(
         operation,
         semitones = null,
         step = NO_STEP,
+        count = null,
         velocity = null,
         percent = null,
       } = (input ?? {}) as Record<string, unknown>;
       const isWhole = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value);
 
+      const aStep = typeof step === "string" && Object.hasOwn(STEPS, step);
       let transform: NoteTransform | null = null;
       if (operation === "transpose" && isWhole(semitones) && semitones !== 0 && Math.abs(semitones) <= MAX_SEMITONES) {
         transform = { type: "transpose", semitones };
@@ -293,6 +323,14 @@ export function transformNotesTool(
         transform = { type: "setVelocity", velocity };
       } else if (operation === "scale_velocity" && isWhole(percent) && percent > 0 && percent <= MAX_PERCENT) {
         transform = { type: "scaleVelocity", percent };
+      } else if (operation === "move" && aStep && isWhole(count) && count !== 0 && Math.abs(count) <= MAX_STEPS) {
+        transform = { type: "move", ticks: count * STEPS[step as string] };
+      } else if (operation === "set_length" && aStep && isWhole(count) && count >= 1 && count <= MAX_STEPS) {
+        transform = { type: "setLength", ticks: count * STEPS[step as string] };
+      } else if (operation === "change_length" && aStep && isWhole(count) && count !== 0 && Math.abs(count) <= MAX_STEPS) {
+        transform = { type: "changeLength", ticks: count * STEPS[step as string] };
+      } else if (operation === "scale_length" && isWhole(percent) && percent > 0 && percent <= MAX_PERCENT) {
+        transform = { type: "scaleLength", percent };
       }
       const inBars = target === "bars" && typeof track === "string" && isBarNumber(start_bar) && isBarNumber(end_bar);
       if (!transform || !(target === "selection" || inBars)) {
@@ -300,8 +338,11 @@ export function transformNotesTool(
           'INVALID_INPUT: transform_notes needs target ("selection", or "bars" with track, start_bar and end_bar), ' +
             `and operation with its own value: transpose with semitones (a whole number, not 0, at most ` +
             `${MAX_SEMITONES} either way), quantise with step ` +
-            `(${Object.keys(STEPS).join(", ")}), set_velocity with velocity (${MIN_VELOCITY} to ${MAX_VELOCITY}), or ` +
-            `scale_velocity with percent (a whole number above 0). Got ${JSON.stringify(input)}`,
+            `(${Object.keys(STEPS).join(", ")}), set_velocity with velocity (${MIN_VELOCITY} to ${MAX_VELOCITY}), ` +
+            "scale_velocity with percent (a whole number above 0), move with step and count (a whole number, not " +
+            "0, negative for earlier), set_length with step and count (a whole number from 1), change_length " +
+            "with step and count (a whole number, not 0, negative for shorter), or scale_length with percent (a " +
+            `whole number above 0); count is at most ${MAX_STEPS} either way. Got ${JSON.stringify(input)}`,
         );
       }
       const notes = target === "selection" ? [...selected()] : null;

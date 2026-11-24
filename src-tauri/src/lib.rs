@@ -6,7 +6,7 @@ use std::time::Duration;
 use saw_core::storage::{self, ChatEntry, StorageError};
 use saw_core::{
     ClipId, Command, CommandError, Hearing, Key, KeyChange, NoteId, NoteRef, NotesWrite, Project, ProjectSettings,
-    PADS, Proposal, REST_VOLUME, SCALES, Session, Sound, TimeSignature, TrackId, TrackSetting, Transform, TransformTarget,
+    PADS, Pad, Proposal, REST_VOLUME, SCALES, Session, Sound, TimeSignature, TrackId, TrackSetting, Transform, TransformTarget,
 };
 use saw_engine::output::start_default_output;
 use saw_engine::{EngineHandle, Sequence};
@@ -904,6 +904,18 @@ fn add_track(state: tauri::State<'_, AppState>, sound: String) -> Result<EditRes
     })
 }
 
+/// How hard a pad is struck when it is played by itself: as a new hit is.
+const AUDITION_VELOCITY: u8 = 100;
+
+/// Play the drum kit's pad whose hits are written as `pitch`, by itself and
+/// at once: to hear what it is. The project and the transport are left alone.
+#[tauri::command]
+fn audition_pad(state: tauri::State<'_, AppState>, pitch: u8) -> Result<(), String> {
+    let pad = Pad::at_pitch(pitch).ok_or_else(|| format!("no pad of the drum kit is written as pitch {pitch}"))?;
+    lock(&state.engine, "engine")?.audition(pad, AUDITION_VELOCITY);
+    Ok(())
+}
+
 /// Give a track a setting of how it is heard or shown: mute, solo, volume,
 /// or one of its switches for other tracks' notes. It takes effect at once,
 /// is saved with the project, and is not an undo step.
@@ -1401,6 +1413,7 @@ pub fn run() {
             set_track_setting,
             set_others_shown,
             add_track,
+            audition_pad,
             apply_command,
             apply_commands,
             undo,

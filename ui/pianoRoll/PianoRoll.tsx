@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { sameNote, type EditCommand, type NoteRef, type NoteView, type PadView, type ProjectView } from "../bridge";
 import { moveDelta, resizeDelta, snapDown, type MoveDelta } from "./editing";
 import { Ruler } from "./Ruler";
+import { asStep, hitsToClear, stepsBetween, stepsToFill } from "./steps";
 import { fitted, follow, isFitted, keepInside, scrollBy, zoomAt, type View, type ViewLimits } from "./view";
 import {
   gridPoint as pointOnGrid,
@@ -20,6 +21,7 @@ import {
   rollRows,
   stablePitchRange,
   tickToX,
+  type NoteLike,
   type PitchRange,
   type Point,
   type Rect,
@@ -42,6 +44,8 @@ const CLICK_SLOP = 3;
 const NEW_NOTE_VELOCITY = 100;
 /** Grid-step lines closer together than this (px) are left out. */
 const MIN_GRID_LINE_GAP = 6;
+/** The step grid's cells are drawn while a step is at least this wide (px); narrower, there is nothing to see of one. */
+const MIN_CELL_WIDTH = 5;
 
 /**
  * How fast the wheel zooms: the view's span is multiplied by
@@ -55,9 +59,13 @@ const WHEEL_LINE_PX = 16;
 
 const refOf = (n: NoteView): NoteRef => ({ clipId: n.clipId, noteId: n.noteId });
 
-/** A gesture in progress, in grid pixels. */
+/**
+ * A gesture in progress, in grid pixels. On the step grid a press that is
+ * not a selecting one is "paint" (it began on an empty cell, and puts hits)
+ * or "clear" (it began on a hit, and takes hits away).
+ */
 interface Drag {
-  kind: "move" | "resize" | "box";
+  kind: "move" | "resize" | "box" | "paint" | "clear";
   origin: Point;
   current: Point;
   /** The notes a move or resize applies to. */
@@ -95,6 +103,27 @@ function moveBounds(project: ProjectView, vp: Viewport) {
   return { startTick: 0, endTick: project.lengthTicks, lowPitch: vp.lowPitch, highPitch: vp.highPitch };
 }
 
+/** What a paint or a clear on the step grid comes to: hits to put at these steps of this pad, or these hits to take away. */
+type StepEffect = { kind: "fill"; pitch: number; steps: number[] } | { kind: "clear"; hits: NoteView[] };
+
+/**
+ * What the step grid's drag does, so far or in the end. It keeps to the pad
+ * it began on. A press that goes nowhere on a hit takes away that hit alone;
+ * a drag takes away every hit in the steps it passes over, and the one it
+ * began on wherever that one starts.
+ */
+function stepEffect(drag: Drag, project: ProjectView, vp: Viewport, grid: number): StepEffect | null {
+  if (drag.kind !== "paint" && drag.kind !== "clear") return null;
+  const from = pointToCell(drag.origin, vp);
+  const steps = stepsBetween(from.tick, pointToCell(drag.current, vp).tick, grid, project.lengthTicks);
+  if (drag.kind === "paint") return { kind: "fill", pitch: from.pitch, steps: stepsToFill(project.notes, from.pitch, steps, grid) };
+  const travel = Math.hypot(drag.current.x - drag.origin.x, drag.current.y - drag.origin.y);
+  const passedOver = travel < CLICK_SLOP ? [] : hitsToClear(project.notes, from.pitch, steps, grid);
+  const pressed = drag.grabbed;
+  const going = (note: NoteView) => (pressed !== undefined && sameNote(note, pressed)) || passedOver.includes(note);
+  return { kind: "clear", hits: project.notes.filter(going) };
+}
+
 /** The drag's effect so far, for drawing a preview. */
 function dragPreview(drag: Drag, project: ProjectView, vp: Viewport, grid: number): { move?: MoveDelta; resize?: number } {
   const from = pointToCell(drag.origin, vp);
@@ -104,6 +133,11 @@ function dragPreview(drag: Drag, project: ProjectView, vp: Viewport, grid: numbe
     return { resize: resizeDelta(drag.notes, drag.grabbed, from.tick, to.tick, grid) };
   }
   return {};
+}
+
+/** The command for a new note, or a new hit: one grid step long, at the velocity every new one has. */
+function newNote(trackId: number, pitch: number, startTick: number, grid: number): EditCommand {
+  return { type: "addNote", trackId, pitch, startTick, durationTicks: grid, velocity: NEW_NOTE_VELOCITY };
 }
 
 /** Fill a note's place on the grid: just inside its row and its start, and never thinner than a pixel. */
@@ -178,7 +212,23 @@ function draw(
   // Bar, beat and grid-step lines, each fainter than the last. Steps between
   // beats are left out when they would crowd together.
   const stepGap = tickToX(vp.startTick + grid, vp);
-  const lineStep = grid < project.ticksPerBeat && stepGap >= MIN_GRID_LINE_GAP ? grid : project.ticksPerBeat;
+  // The step grid: a cell for every step of every pad, so that an empty step is seen as a place
+  // for a hit. Shaded beat by beat, the first beat of each pair the stronger, to count along by.
+  const cells = pads !== null && stepGap >= MIN_CELL_WIDTH;
+  if (cells) {
+    ctx.fillStyle = c.keyBlack;
+    const end = Math.min(vp.endTick, project.lengthTicks);
+    for (let step = snapDown(vp.startTick, grid); step < end; step += grid) {
+      const x = tickToX(step, vp);
+      ctx.globalAlpha = Math.floor(step / project.ticksPerBeat) % 2 === 0 ? 1 : 0.55;
+      for (const pad of pads) {
+        ctx.fillRect(x + 1.5, pitchToY(pad.pitch, vp) + 2, stepGap - 3, row - 5);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+  // On the step grid the lines are the columns: every step, however the steps fall against the beats.
+  const lineStep = cells || (grid < project.ticksPerBeat && stepGap >= MIN_GRID_LINE_GAP) ? grid : project.ticksPerBeat;
   const firstLine = Math.ceil(vp.startTick / lineStep) * lineStep;
   for (let tick = firstLine; tick <= vp.endTick; tick += lineStep) {
     const x = Math.round(tickToX(tick, vp)) + 0.5;
@@ -193,6 +243,10 @@ function draw(
   }
   ctx.globalAlpha = 1;
 
+  // On the step grid a hit is drawn a step wide from where it starts, whatever its note's length.
+  const placeOf = (note: NoteLike) => noteRect(pads ? asStep(note, grid) : note, vp);
+  const stepping = drag ? stepEffect(drag, project, vp, grid) : null;
+
   // Notes; a note being dragged shows where it will land, its original as a ghost.
   const preview = drag ? dragPreview(drag, project, vp, grid) : {};
   const dragged = (n: NoteView) => drag?.notes.some((d) => sameNote(d, n)) ?? false;
@@ -202,7 +256,7 @@ function draw(
   ctx.strokeStyle = c.noteBehind;
   ctx.lineWidth = 1;
   for (const note of behind) {
-    const r = noteRect(note, vp);
+    const r = placeOf(note);
     ctx.strokeRect(r.x + 1, r.y + 1.5, Math.max(r.width - 2, 1), Math.max(r.height - 3, 1));
   }
 
@@ -212,9 +266,10 @@ function draw(
   const proposal = project.proposal;
   const hearingProposal = proposal?.hearing === "proposal";
   for (const note of project.notes) {
-    // While the proposal plays, a note it would remove is a ghost of itself.
-    if (hearingProposal && proposal?.removed.some((r) => sameNote(r, note))) {
-      const r = noteRect(note, vp);
+    // While the proposal plays, a note it would remove is a ghost of itself; so is a hit a drag is taking away.
+    const beingCleared = stepping?.kind === "clear" && stepping.hits.some((cleared) => sameNote(cleared, note));
+    if (beingCleared || (hearingProposal && proposal?.removed.some((r) => sameNote(r, note)))) {
+      const r = placeOf(note);
       ctx.globalAlpha = 1;
       ctx.fillStyle = c.noteGhost;
       fillNote(ctx, r);
@@ -223,7 +278,7 @@ function draw(
     const selected = selection.some((s) => sameNote(s, note));
     let shown = note;
     if (dragged(note) && (preview.move || preview.resize)) {
-      const r = noteRect(note, vp);
+      const r = placeOf(note);
       ctx.globalAlpha = 1;
       ctx.fillStyle = c.noteGhost;
       fillNote(ctx, r);
@@ -234,7 +289,7 @@ function draw(
         durationTicks: note.durationTicks + (preview.resize ?? 0),
       };
     }
-    const r = noteRect(shown, vp);
+    const r = placeOf(shown);
     ctx.fillStyle = selected ? c.noteSelected : c.note;
     ctx.globalAlpha = 0.55 + 0.45 * (note.velocity / 127);
     fillNote(ctx, r);
@@ -253,7 +308,7 @@ function draw(
   // The notes the open proposal would add, in their own colour: filled while
   // the proposal plays, an outline only while the original does.
   for (const note of proposal?.added ?? []) {
-    const r = noteRect(note, vp);
+    const r = placeOf(note);
     const width = Math.max(r.width - 1, 1);
     if (hearingProposal) {
       ctx.fillStyle = c.noteProposed;
@@ -266,6 +321,16 @@ function draw(
     ctx.strokeRect(r.x + 1, r.y + 1.5, Math.max(width - 1, 1), r.height - 3);
   }
   ctx.globalAlpha = 1;
+
+  // The hits a drag across the step grid is putting down.
+  if (stepping?.kind === "fill") {
+    ctx.fillStyle = c.note;
+    ctx.globalAlpha = 0.6;
+    for (const step of stepping.steps) {
+      fillNote(ctx, noteRect({ pitch: stepping.pitch, startTick: step, durationTicks: grid }, vp));
+    }
+    ctx.globalAlpha = 1;
+  }
 
   // Box selection.
   if (drag?.kind === "box") {
@@ -307,6 +372,13 @@ export interface PianoRollProps {
   /** Grid step in ticks: where clicks land and how far drags move. */
   grid: number;
   onEdit(command: EditCommand): void;
+  /**
+   * What a click or a drag on the step grid asks for: these commands as one
+   * edit, one undo step. The hits it puts down are not to be left selected.
+   */
+  onSteps(commands: EditCommand[]): void;
+  /** Play the pad whose hits are written as this pitch: its name was clicked. */
+  onAudition?(pitch: number): void;
   onSelect(selection: NoteRef[]): void;
   /** Move the playhead to a tick (a click on the ruler). */
   onSeek(tick: number): void;
@@ -333,6 +405,8 @@ export function PianoRoll({
   selection,
   grid,
   onEdit,
+  onSteps,
+  onAudition,
   onSelect,
   onSeek,
   playing,
@@ -386,8 +460,8 @@ export function PianoRoll({
       : null;
 
   // Window listeners outlive a render, so they read the latest values from here.
-  const latest = useRef({ vp, project, selection, grid, limits, playheadTick, onEdit, onSelect });
-  latest.current = { vp, project, selection, grid, limits, playheadTick, onEdit, onSelect };
+  const latest = useRef({ vp, project, selection, grid, limits, playheadTick, pads, onEdit, onSteps, onSelect });
+  latest.current = { vp, project, selection, grid, limits, playheadTick, pads, onEdit, onSteps, onSelect };
 
   // Track the container size.
   useEffect(() => {
@@ -500,7 +574,7 @@ export function PianoRoll({
   }
   useEffect(() => {
     const view = latest.current.vp;
-    if (!drag || drag.kind === "box" || !view) reportPreview(null);
+    if (!drag || (drag.kind !== "move" && drag.kind !== "resize") || !view) reportPreview(null);
     else reportPreview({ notes: drag.notes.map(refOf), ...dragPreview(drag, latest.current.project, view, latest.current.grid) });
   }, [drag]);
   // A roll that goes away mid-drag must not leave its preview behind.
@@ -542,14 +616,30 @@ export function PianoRoll({
 
   /** Turn a finished gesture into a selection change or one core command. */
   function finish(done: Drag, view: Viewport) {
-    const { project, selection, grid, onEdit, onSelect } = latest.current;
+    const { project, selection, grid, pads, onEdit, onSteps, onSelect } = latest.current;
+    const stepped = stepEffect(done, project, view, grid);
+    if (stepped?.kind === "clear") {
+      if (stepped.hits.length > 0) onSteps([{ type: "deleteNotes", notes: stepped.hits.map(refOf) }]);
+      return;
+    }
+    if (stepped?.kind === "fill") {
+      const trackId = project.trackId;
+      if (trackId === null || stepped.steps.length === 0) return;
+      onSteps(stepped.steps.map((startTick) => newNote(trackId, stepped.pitch, startTick, grid)));
+      return;
+    }
     const travel = Math.hypot(done.current.x - done.origin.x, done.current.y - done.origin.y);
     const from = pointToCell(done.origin, view);
     const to = pointToCell(done.current, view);
     const refs = done.notes.map(refOf);
     const clicked = travel < CLICK_SLOP;
 
-    if (clicked && done.grabbed) {
+    if (clicked && done.grabbed && done.additive) {
+      // A Shift-click on a hit of the step grid puts it in the selection, or takes it out.
+      const hit = done.grabbed;
+      const isSelected = selection.some((s) => sameNote(s, hit));
+      onSelect(isSelected ? selection.filter((s) => !sameNote(s, hit)) : [...selection, refOf(hit)]);
+    } else if (clicked && done.grabbed) {
       // A plain click on a note picks it alone, even out of a larger selection.
       onSelect([refOf(done.grabbed)]);
     } else if (done.kind === "move") {
@@ -561,34 +651,54 @@ export function PianoRoll({
     } else if (clicked) {
       // A plain click on empty grid adds a note; shift-click leaves things be.
       if (done.additive || project.trackId === null) return;
-      onEdit({
-        type: "addNote",
-        trackId: project.trackId,
-        pitch: from.pitch,
-        startTick: snapDown(from.tick, grid),
-        durationTicks: grid,
-        velocity: NEW_NOTE_VELOCITY,
-      });
+      onEdit(newNote(project.trackId, from.pitch, snapDown(from.tick, grid), grid));
     } else {
-      const boxed = notesInBox(project.notes, done.origin, done.current, view).map(refOf);
+      // On the step grid the box takes the hits as they are drawn: a step wide.
+      const drawn = pads ? project.notes.map((note) => asStep(note, grid)) : project.notes;
+      const boxed = notesInBox(drawn, done.origin, done.current, view).map(refOf);
       const kept = done.additive ? selection.filter((s) => !boxed.some((b) => sameNote(b, s))) : [];
       onSelect([...kept, ...boxed]);
     }
   }
 
-  function onMouseDown(event: React.MouseEvent<HTMLCanvasElement>) {
-    if (event.button !== 0 || !vp) return;
-    const point = gridPoint(event);
-    if (point.x < 0) return; // the key gutter
+  /** Keep a press for the roll, and the keyboard with it. */
+  function takeThePress(event: React.MouseEvent<HTMLCanvasElement>) {
     event.preventDefault();
     // Cancelling the default also stops the press taking focus from a text
     // field (the chat box), which would keep swallowing Delete and Space.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     // Likewise it would leave text selected elsewhere on the page selected, and ⌘C would go on copying that.
     window.getSelection()?.removeAllRanges();
+  }
+
+  function onMouseDown(event: React.MouseEvent<HTMLCanvasElement>) {
+    if (event.button !== 0 || !vp) return;
+    const point = gridPoint(event);
+    if (point.x < 0) {
+      // The gutter. On the step grid it holds the pads' names, and a click on one plays it.
+      const pad = pads?.find((each) => each.pitch === pointToCell(point, vp).pitch);
+      if (pad) {
+        takeThePress(event);
+        onAudition?.(pad.pitch);
+      }
+      return;
+    }
+    takeThePress(event);
     const base = { origin: point, current: point, additive: event.shiftKey };
 
-    const hit = hitTest(project.notes, point, vp);
+    // On the step grid a hit is where it is drawn: a step wide. The hit pressed is the note itself, not that drawing of it.
+    const pressed = hitTest(pads ? project.notes.map((note) => asStep(note, grid)) : project.notes, point, vp);
+    const hit = pressed && { ...pressed, note: project.notes.find((note) => sameNote(note, pressed.note)) ?? pressed.note };
+    if (pads && !event.shiftKey) {
+      // A plain press on the step grid puts hits down from an empty cell, or takes them away from a hit.
+      startGesture({ ...base, kind: hit ? "clear" : "paint", notes: [], grabbed: hit?.note });
+      return;
+    }
+    if (pads) {
+      // With Shift, the step grid selects: a click on a hit, or a box from anywhere, a hit included.
+      startGesture({ ...base, kind: "box", notes: [], grabbed: hit?.note });
+      return;
+    }
     if (!hit) {
       startGesture({ ...base, kind: "box", notes: [] });
       return;
@@ -608,6 +718,11 @@ export function PianoRoll({
   function onHover(event: React.MouseEvent<HTMLCanvasElement>) {
     if (drag || !vp || !canvasRef.current) return;
     const point = gridPoint(event);
+    if (pads) {
+      // The step grid: a pad's name is pressed to hear it, a cell to fill or empty it.
+      canvasRef.current.style.cursor = point.x < 0 ? "pointer" : "cell";
+      return;
+    }
     const hit = point.x < 0 ? null : hitTest(project.notes, point, vp);
     canvasRef.current.style.cursor = point.x < 0 ? "default" : !hit ? "crosshair" : hit.part === "end" ? "ew-resize" : "grab";
   }
@@ -647,7 +762,7 @@ export function PianoRoll({
       <div ref={containerRef} style={{ flex: 1, minHeight: 0, position: "relative" }}>
         <canvas
           ref={canvasRef}
-          aria-label="Piano roll"
+          aria-label={pads ? "Step grid" : "Piano roll"}
           // How many notes of other tracks are drawn behind: a canvas cannot be read, so tests read this.
           data-notes-behind={behind.length}
           onMouseDown={onMouseDown}

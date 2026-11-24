@@ -376,3 +376,50 @@ fn a_synth_track_beside_the_drums_plays_as_it_always_did() {
 
     assert_eq!(played(&synth_alone, SECOND / 2), played(&with_silent_drums, SECOND / 2));
 }
+
+#[test]
+fn a_pad_can_be_heard_by_itself_while_stopped() {
+    let (p, _) = drums(&[]);
+    let (mut handle, mut processor) = engine_with(&p);
+
+    handle.audition(Pad::Snare, FULL);
+    let heard = render(&mut processor, SECOND / 4);
+
+    // As loud as the pad is in the music, with no fade-in: nothing is starting but the pad.
+    let in_the_music = one(Pad::Snare);
+    assert!(peak(&heard) > 0.9 * peak(&in_the_music), "{} against {}", peak(&heard), peak(&in_the_music));
+    // And the transport has not moved.
+    assert_eq!(handle.playhead_frame(), 0);
+}
+
+#[test]
+fn a_pad_heard_by_itself_is_added_to_the_music_and_leaves_it_as_it_was() {
+    let (p, _) = drums(&[hit(Pad::Kick, 0)]);
+    let music = played(&p, SECOND / 2);
+
+    let (mut handle, mut processor) = engine_with(&p);
+    handle.play();
+    let before = render(&mut processor, SECOND / 4);
+    handle.audition(Pad::OpenHat, FULL);
+    let with_the_pad = render(&mut processor, SECOND / 4);
+
+    assert_eq!(before, music[..SECOND / 4]);
+    assert_ne!(with_the_pad, music[SECOND / 4..]);
+    // Stopping the music does not cut the pad short, and it dies away.
+    handle.stop();
+    render(&mut processor, SETTLE_FRAMES);
+    assert!(peak(&render(&mut processor, SECOND / 20)) > INAUDIBLE);
+    render(&mut processor, 2 * SECOND);
+    assert_eq!(peak(&render(&mut processor, SECOND / 10)), 0.0);
+}
+
+#[test]
+fn a_muted_drum_tracks_pad_is_still_heard_by_itself() {
+    let (mut p, track) = drums(&[]);
+    p.set_track_setting(track, TrackSetting::Muted(true)).unwrap();
+    let (mut handle, mut processor) = engine_with(&p);
+
+    handle.audition(Pad::Kick, FULL);
+
+    assert!(peak(&render(&mut processor, SECOND / 4)) > 0.1);
+}

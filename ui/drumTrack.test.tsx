@@ -32,6 +32,8 @@ const PAD_ROW = 60;
 const kick: NoteView = { clipId: 2, noteId: 1, trackId: DRUMS, pitch: KICK, startTick: 0, durationTicks: GRID_STEP, velocity: 100 };
 /** Where `kick` is on screen when the drum track is showing: at the start of the bottom row. */
 const onKick = { clientX: PAD_GUTTER + 5, clientY: 7.5 * PAD_ROW };
+/** Select the hit at `at`: on a drum track a plain click would take it away, so it is with Shift. */
+const select = (canvas: HTMLElement, at: object) => click(canvas, at, { shiftKey: true });
 /** An empty place a little way along the row of the pad `fromTop` rows down. */
 const onRow = (fromTop: number) => ({ clientX: PAD_GUTTER + 200, clientY: (fromTop + 0.5) * PAD_ROW });
 
@@ -106,7 +108,7 @@ describe("a drum track in the roll", () => {
   it("moves a hit to the next pad with Up and Down, as a synth's note moves a semitone", async () => {
     const { bridge, canvas, user } = await renderApp();
     await user.click(button("Drums"));
-    await click(canvas, onKick);
+    await select(canvas, onKick);
     expect(screen.getByText("1 note selected")).toBeTruthy();
 
     await pressKey("ArrowUp");
@@ -121,7 +123,7 @@ describe("a drum track in the roll", () => {
   it("keeps the hit selected, and says nothing, when the core refuses a move off the top pad", async () => {
     const { bridge, canvas, user } = await renderApp();
     await user.click(button("Drums"));
-    await click(canvas, onKick);
+    await select(canvas, onKick);
     bridge.respond = () => {
       throw "the note would be on a drum track, which takes only hits on its pads";
     };
@@ -135,7 +137,7 @@ describe("a drum track in the roll", () => {
   it("still makes a hit louder with Option and Up", async () => {
     const { bridge, canvas, user } = await renderApp();
     await user.click(button("Drums"));
-    await click(canvas, onKick);
+    await select(canvas, onKick);
 
     await pressKey("ArrowUp", { altKey: true });
 
@@ -145,7 +147,7 @@ describe("a drum track in the roll", () => {
   it("does nothing with Shift and Up or Down: an octave away is never a pad", async () => {
     const { bridge, canvas, user } = await renderApp();
     await user.click(button("Drums"));
-    await click(canvas, onKick);
+    await select(canvas, onKick);
 
     const up = await pressKey("ArrowUp", { shiftKey: true });
     await pressKey("ArrowDown", { shiftKey: true });
@@ -158,7 +160,7 @@ describe("a drum track in the roll", () => {
   it("still moves a hit in time with Left and Right", async () => {
     const { bridge, canvas, user } = await renderApp();
     await user.click(button("Drums"));
-    await click(canvas, onKick);
+    await select(canvas, onKick);
 
     await pressKey("ArrowRight");
 
@@ -178,7 +180,7 @@ describe("a drum track in the roll", () => {
     const { canvas, user } = await renderApp();
     await user.click(button("Drums"));
 
-    await click(canvas, onKick);
+    await select(canvas, onKick);
 
     expect(screen.getByRole("status", { name: "Selected notes" }).textContent).toBe("kick · 1.1.000 · 1/16");
   });

@@ -163,6 +163,15 @@ fn slot_among(track_levels: &[(u32, f32)], track: u32) -> Option<usize> {
 /// being multiplied in for ever.
 const LEVEL_ARRIVED: f32 = 1e-5;
 
+/// The levels a pad struck by itself is heard at: every one as written.
+const AS_WRITTEN: [f32; LEVEL_SLOTS] = [1.0; LEVEL_SLOTS];
+/// What a pad struck by itself is struck for: no note of the music's.
+const AUDITION: NoteKey = NoteKey {
+    track: 0,
+    pitch: 0,
+    start_tick: 0,
+};
+
 /// Commands sent from the UI side to the audio thread.
 enum Command {
     Play,
@@ -170,6 +179,8 @@ enum Command {
     Load(Box<Sequence>),
     /// Move the playhead to this frame.
     Seek(u64),
+    /// Strike this pad by itself, this hard: to hear what it is.
+    Audition(Pad, u8),
 }
 
 /// Held by the UI side; sends commands to the audio thread.
@@ -198,6 +209,9 @@ pub struct AudioProcessor {
     cue: Option<u64>,
     synth: PolySynth,
     drums: DrumKit,
+    /// A kit apart from the music's, for pads struck by themselves to be
+    /// heard: it sounds whether or not the transport is playing.
+    auditioned: DrumKit,
     /// How loud each track is being played right now, by level slot: on
     /// its way to the level the sequence asks for.
     levels: [f32; LEVEL_SLOTS],
@@ -238,6 +252,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             cue: None,
             synth: PolySynth::new(sample_rate),
             drums: DrumKit::new(sample_rate),
+            auditioned: DrumKit::new(sample_rate),
             levels: [0.0; LEVEL_SLOTS],
             levels_before: [0.0; LEVEL_SLOTS],
             level_glide: 1.0 - (-1.0 / (LEVEL_GLIDE_SECONDS * sample_rate as f32)).exp(),
@@ -284,6 +299,13 @@ impl EngineHandle {
         self.send(Command::Seek(frame));
     }
 
+    /// Strike `pad` by itself, to hear what it is: at once, whether or not
+    /// the transport is playing, and at full level whatever any track's
+    /// fader or mute. The music is left as it is.
+    pub fn audition(&mut self, pad: Pad, velocity: u8) {
+        self.send(Command::Audition(pad, velocity));
+    }
+
     /// The frame the engine has rendered up to, within the loop.
     pub fn playhead_frame(&self) -> u64 {
         self.playhead.load(Ordering::Relaxed)
@@ -312,13 +334,14 @@ impl AudioProcessor {
 
         for frame in out.chunks_mut(channels) {
             self.advance_fade();
-            let sample = if self.gain > 0.0 {
+            let music = if self.gain > 0.0 {
                 self.next_sequence_sample() * self.gain
             } else {
                 self.rewind_when_silent();
                 0.0
             };
-            frame.fill(sample);
+            // A pad struck by itself is heard over the music, or over silence.
+            frame.fill(music + self.auditioned.next_sample(&AS_WRITTEN));
         }
         self.playhead.store(self.position, Ordering::Relaxed);
         self.playhead_tick.store(self.sequence.tick_at(self.position), Ordering::Relaxed);
@@ -352,6 +375,7 @@ impl AudioProcessor {
                     self.next_note = self.sequence.first_note_at_or_after(self.position);
                     self.sound_the_new_sequence_now();
                 }
+                Command::Audition(pad, velocity) => self.auditioned.strike(pad, AUDITION, 0, velocity),
                 Command::Seek(frame) => {
                     let frame = self.sequence.reachable(frame);
                     self.cue = Some(frame);

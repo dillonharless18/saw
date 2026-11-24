@@ -115,6 +115,11 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async seek(tick: number) {
       fake.seekCalls.push(tick);
     },
+    /** The pitch of each pad that was played by itself. */
+    auditions: [] as number[],
+    async auditionPad(pitch: number) {
+      fake.auditions.push(pitch);
+    },
     async getProject() {
       fake.projectCalls += 1;
       return project;

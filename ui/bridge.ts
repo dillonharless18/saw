@@ -294,6 +294,8 @@ export interface Bridge {
   toggle(): Promise<boolean>;
   /** Move the playhead to `tick`: playback carries on, or will start, from there. */
   seek(tick: number): Promise<void>;
+  /** Play the drum kit's pad whose hits are written as `pitch`, by itself and at once. Changes nothing. */
+  auditionPad(pitch: number): Promise<void>;
   getProject(): Promise<ProjectView>;
   /**
    * Replace the open project with a new, empty one in `meter`. The undo
@@ -417,6 +419,7 @@ export interface Bridge {
 export const tauriBridge: Bridge = {
   toggle: () => invoke<boolean>("toggle_playback"),
   seek: (tick) => invoke<void>("seek", { tick }),
+  auditionPad: (pitch) => invoke<void>("audition_pad", { pitch }),
   getProject: () => invoke<ProjectView>("get_project"),
   newProject: (meter) => invoke<ProjectView>("new_project", { timeSignature: meter }),
   newFromDemo: () => invoke<ProjectView>("new_from_demo"),

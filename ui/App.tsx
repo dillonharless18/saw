@@ -653,6 +653,21 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   /** Send an edit to the core. */
   const edit = useCallback((command: EditCommand) => show(bridge.applyCommand(command)), [bridge, show]);
+  /**
+   * What a click or a drag on the step grid asked for, as one edit: one undo
+   * step, all of it or none. The hits it put down are not left selected, as
+   * a note drawn on the piano roll is: the next key would act on hits that
+   * were only just put there. What was selected stays so.
+   */
+  const editSteps = useCallback(
+    (commands: EditCommand[]) => {
+      const result = commands.length === 1 ? bridge.applyCommand(commands[0]) : bridge.applyCommands(commands);
+      show(result, ({ project }) => setSelection(selection.filter((s) => project.notes.some((n) => sameNote(n, s)))));
+    },
+    [bridge, show, selection],
+  );
+  /** Play a pad of the kit by itself. Nothing rides on it, so a failure is only logged. */
+  const auditionPad = useCallback((pitch: number) => void bridge.auditionPad(pitch).catch(console.error), [bridge]);
 
   /**
    * Give each of these notes the velocity beside it, as one undo step. The
@@ -953,6 +968,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         <p className="muted" style={{ margin: 0 }}>
           {playing ? "Playing" : "Stopped"}
         </p>
+        {onDrumTrack && selection.length === 0 && (
+          <p className="muted" style={{ margin: 0 }}>
+            Click a cell to put a hit there or take it away. Shift-click a hit to select it.
+          </p>
+        )}
         {selection.length > 0 && (
           <p className="muted" style={{ margin: 0 }}>
             {selection.length} {selection.length === 1 ? "note" : "notes"} selected
@@ -1044,6 +1064,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               selection={selection}
               grid={grid}
               onEdit={edit}
+              onSteps={editSteps}
+              onAudition={auditionPad}
               onSelect={setSelection}
               onSeek={seek}
               playing={playing}

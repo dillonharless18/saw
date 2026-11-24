@@ -15,7 +15,7 @@ import { rollRows } from "./pianoRoll/geometry";
 import { noteText } from "./pianoRoll/noteText";
 import { PAD_GUTTER } from "./pianoRoll/PianoRoll";
 import { createFakeBridge, PADS, track } from "./testing/fakeBridge";
-import { click, GRID_STEP, low, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
+import { click, GRID_STEP, low, onLow, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider } from "./testing/scriptedProvider";
 import { showTrack } from "./tracks";
 
@@ -129,7 +129,7 @@ describe("a drum track in the roll", () => {
 
   it("still transposes on a synth track", async () => {
     const { bridge, canvas } = await renderApp();
-    await click(canvas, { clientX: 90, clientY: 430 });
+    await click(canvas, onLow);
 
     await pressKey("ArrowUp");
 

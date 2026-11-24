@@ -75,6 +75,36 @@ fn sound_in_words(sound: Sound) -> String {
     }
 }
 
+/// How many notes there are and how many in each bar, from the bar (from 1)
+/// each starts in, in order: `3 notes, by bar 1:2 3:1`, or `no notes`. Bars
+/// in a row with the same count are said once (`1-8:4`), so that a long,
+/// even track is a short line.
+fn bar_counts(bars_in_order: impl Iterator<Item = u64>) -> String {
+    let mut by_bar: Vec<(u64, usize)> = Vec::new();
+    for in_bar in bars_in_order {
+        match by_bar.last_mut() {
+            Some((last, count)) if *last == in_bar => *count += 1,
+            _ => by_bar.push((in_bar, 1)),
+        }
+    }
+    let total: usize = by_bar.iter().map(|(_, count)| count).sum();
+    let mut runs: Vec<(u64, u64, usize)> = Vec::new();
+    for (bar, count) in &by_bar {
+        match runs.last_mut() {
+            Some((_, last, same)) if *last + 1 == *bar && same == count => *last = *bar,
+            _ => runs.push((*bar, *bar, *count)),
+        }
+    }
+    if runs.is_empty() {
+        return "no notes".to_string();
+    }
+    let each: Vec<String> = runs
+        .iter()
+        .map(|(first, last, count)| if first == last { format!("{first}:{count}") } else { format!("{first}-{last}:{count}") })
+        .collect();
+    format!("{}, by bar {}", count(total), each.join(" "))
+}
+
 pub(crate) fn pitch_name(pitch: u8) -> String {
     format!("{}{}", NOTE_NAMES[pitch as usize % 12], pitch as i32 / 12 - 1)
 }
@@ -321,35 +351,7 @@ impl Project {
                         for bars in a row that each have that many; a bar not listed has none):\n"
             .to_string();
         for track in &self.tracks {
-            // The notes are in order of start, so the bars are too.
-            let mut by_bar: Vec<(u64, usize)> = Vec::new();
-            for note in notes.iter().filter(|n| n.track == track.id) {
-                let in_bar = note.start_tick / bar + 1;
-                match by_bar.last_mut() {
-                    Some((last, count)) if *last == in_bar => *count += 1,
-                    _ => by_bar.push((in_bar, 1)),
-                }
-            }
-            let total: usize = by_bar.iter().map(|(_, count)| count).sum();
-            // Bars in a row with the same count are said once, so that a long, even track is a short line.
-            let mut runs: Vec<(u64, u64, usize)> = Vec::new();
-            for (bar, count) in &by_bar {
-                match runs.last_mut() {
-                    Some((_, last, same)) if *last + 1 == *bar && same == count => *last = *bar,
-                    _ => runs.push((*bar, *bar, *count)),
-                }
-            }
-            let counts = if runs.is_empty() {
-                "no notes".to_string()
-            } else {
-                let each: Vec<String> = runs
-                    .iter()
-                    .map(|(first, last, count)| {
-                        if first == last { format!("{first}:{count}") } else { format!("{first}-{last}:{count}") }
-                    })
-                    .collect();
-                format!("{}, by bar {}", count(total), each.join(" "))
-            };
+            let counts = bar_counts(notes.iter().filter(|n| n.track == track.id).map(|n| n.start_tick / bar + 1));
             text.push_str(&format!("\"{}\" ({}): {counts}\n", track.name, sound_in_words(track.sound)));
         }
         if let Some(track) = self.tracks.iter().find(|t| Some(t.id) == showing) {

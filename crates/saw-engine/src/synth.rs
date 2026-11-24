@@ -4,12 +4,31 @@
 use std::f32::consts::TAU;
 
 const VOICES: usize = 16;
-const OUTPUT_GAIN: f32 = 0.2;
-const ATTACK_S: f32 = 0.005;
-const DECAY_S: f32 = 0.12;
-const SUSTAIN: f32 = 0.7;
-const RELEASE_S: f32 = 0.08;
-const CUTOFF_HZ: f32 = 2_500.0;
+
+/// What makes one of the synth's sounds that sound: its envelope, its
+/// filter and how loud it is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Patch {
+    /// How loud a voice at full level is.
+    gain: f32,
+    attack_s: f32,
+    decay_s: f32,
+    /// The level a held note settles at, 0 to 1.
+    sustain: f32,
+    release_s: f32,
+    /// Where the low-pass starts to take the top off.
+    cutoff_hz: f32,
+}
+
+/// The synth: a bright saw, held.
+pub const SYNTH: Patch = Patch {
+    gain: 0.2,
+    attack_s: 0.005,
+    decay_s: 0.12,
+    sustain: 0.7,
+    release_s: 0.08,
+    cutoff_hz: 2_500.0,
+};
 
 /// What names a note to the engine, whatever the tempo: a sounding voice is
 /// matched to the music by this. (Ticks, not frames, so the name survives a
@@ -78,6 +97,7 @@ impl Voice {
 
 pub struct PolySynth {
     voices: [Voice; VOICES],
+    patch: Patch,
     attack_step: f32,
     decay_step: f32,
     release_step: f32,
@@ -88,12 +108,14 @@ pub struct PolySynth {
 impl PolySynth {
     pub fn new(sample_rate: u32) -> Self {
         let sr = sample_rate as f32;
+        let patch = SYNTH;
         Self {
             voices: [Voice::IDLE; VOICES],
-            attack_step: 1.0 / (ATTACK_S * sr),
-            decay_step: (1.0 - SUSTAIN) / (DECAY_S * sr),
-            release_step: 1.0 / (RELEASE_S * sr),
-            lowpass_coeff: 1.0 - (-TAU * CUTOFF_HZ / sr).exp(),
+            patch,
+            attack_step: 1.0 / (patch.attack_s * sr),
+            decay_step: (1.0 - patch.sustain) / (patch.decay_s * sr),
+            release_step: 1.0 / (patch.release_s * sr),
+            lowpass_coeff: 1.0 - (-TAU * patch.cutoff_hz / sr).exp(),
             sample_rate: sr,
         }
     }
@@ -198,8 +220,8 @@ impl PolySynth {
                 }
                 Stage::Decay => {
                     v.env -= self.decay_step;
-                    if v.env <= SUSTAIN {
-                        v.env = SUSTAIN;
+                    if v.env <= self.patch.sustain {
+                        v.env = self.patch.sustain;
                         v.stage = Stage::Sustain;
                     }
                 }
@@ -222,7 +244,7 @@ impl PolySynth {
             v.lowpass += self.lowpass_coeff * (raw - v.lowpass);
             mix += v.lowpass * v.env * v.velocity_gain * v.last_level.unwrap_or(levels[v.level_slot]);
         }
-        mix * OUTPUT_GAIN
+        mix * self.patch.gain
     }
 }
 

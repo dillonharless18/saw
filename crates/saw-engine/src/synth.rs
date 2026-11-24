@@ -399,10 +399,7 @@ impl PolySynth {
                 Wave::Saw => poly_blep_saw(v.phase, v.phase_step),
                 Wave::TwoSaws { .. } => {
                     let second = poly_blep_saw(v.second_phase, v.second_step);
-                    v.second_phase += v.second_step;
-                    if v.second_phase >= 1.0 {
-                        v.second_phase -= 1.0;
-                    }
+                    advance(&mut v.second_phase, v.second_step);
                     0.5 * (poly_blep_saw(v.phase, v.phase_step) + second)
                 }
                 // A saw less the same saw half a cycle on is a square.
@@ -418,10 +415,7 @@ impl PolySynth {
             };
             // The saw is at -1 at phase 0 and rises: a sine that falls from 0 there lies under it.
             let sine = if v.patch.sine > 0.0 { -(TAU * v.phase).sin() * v.patch.sine } else { 0.0 };
-            v.phase += v.phase_step;
-            if v.phase >= 1.0 {
-                v.phase -= 1.0;
-            }
+            advance(&mut v.phase, v.phase_step);
             v.lowpass += (v.lowpass_coeff + v.lowpass_opening * v.opened) * (raw - v.lowpass);
             // Settled, once it is as good as settled: left to fall for ever it would become too small a number to work with quickly.
             v.opened = if v.opened > SETTLED { v.opened * v.closing } else { 0.0 };
@@ -429,6 +423,14 @@ impl PolySynth {
             mix += (v.lowpass + sine) * v.env * v.velocity_gain * level * v.patch.gain;
         }
         mix
+    }
+}
+
+/// Move an oscillator's `phase` (0 to 1) on by `step`, round to 0 again past 1.
+fn advance(phase: &mut f32, step: f32) {
+    *phase += step;
+    if *phase >= 1.0 {
+        *phase -= 1.0;
     }
 }
 

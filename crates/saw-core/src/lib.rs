@@ -392,6 +392,18 @@ impl Project {
             .expect("there are more numbers than tracks")
     }
 
+    /// A name for a copy of the track called `of`: "Bass copy", or with a
+    /// number from 2 if that is taken ("Bass copy 2"). A copy of a copy is
+    /// named as a further copy of the first ("Bass copy 2", not "Bass copy
+    /// copy").
+    pub fn next_copy_name(&self, of: &str) -> String {
+        const COPY: &str = " copy";
+        // "Bass copy" and "Bass copy 3" are both copies of "Bass".
+        let numbered = of.rsplit_once(' ').filter(|(_, number)| number.parse::<u32>().is_ok()).map_or(of, |(rest, _)| rest);
+        let original = numbered.strip_suffix(COPY).filter(|rest| !rest.is_empty()).unwrap_or(of);
+        self.next_track_name(&format!("{original}{COPY}"))
+    }
+
     pub fn clip(&self, id: ClipId) -> Option<&Clip> {
         self.clips.iter().find(|(cid, _)| *cid == id).map(|(_, c)| c)
     }

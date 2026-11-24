@@ -269,6 +269,111 @@ describe("a proposal for a track that is not showing", () => {
   });
 });
 
+describe("duplicating a track", () => {
+  const LEAD = 3;
+  /** Synth, Bass and a third track, so that the bass has a track after it. */
+  const three = { ...twoTracks, tracks: [...twoTracks.tracks, track(LEAD, "Lead")] };
+
+  async function renderThree() {
+    const bridge = createFakeBridge(three);
+    const provider = createScriptedProvider();
+    render(<App bridge={bridge} createProvider={() => provider} />);
+    await screen.findByLabelText("Piano roll");
+    await act(async () => {});
+    return { bridge, user: userEvent.setup() };
+  }
+
+  it("has a button on each track's row that asks the core for a copy of that track", async () => {
+    const { bridge, user } = await renderThree();
+
+    await user.click(row("Duplicate Bass"));
+
+    expect(bridge.duplicateCalls).toEqual([BASS]);
+  });
+
+  it("puts the copy straight after the original and shows it", async () => {
+    const { user } = await renderThree();
+
+    await user.click(row("Duplicate Bass"));
+
+    expect(trackNames()).toEqual(["Synth", "Bass", "Bass copy", "Lead"]);
+    expect(showing()).toBe("Bass copy");
+  });
+
+  it("goes back to the original, not to the track after it, when the duplicate is undone", async () => {
+    const { bridge, user } = await renderThree();
+    await user.click(row("Duplicate Bass"));
+    expect(showing()).toBe("Bass copy");
+    bridge.respondHistory = () => ({ project: { ...three, redoStep: 1 }, notes: [] });
+
+    await pressKey("z", { metaKey: true });
+
+    expect(trackNames()).toEqual(["Synth", "Bass", "Lead"]);
+    expect(showing()).toBe("Bass");
+  });
+
+  it("gives the keyboard back: Enter straight after does not duplicate again", async () => {
+    const { bridge, user } = await renderThree();
+    const button = row("Duplicate Bass");
+
+    await user.click(button);
+    expect(document.activeElement).not.toBe(button);
+    await user.keyboard("{Enter}");
+
+    expect(bridge.duplicateCalls).toEqual([BASS]);
+  });
+
+  it("shows the copy's own notes: what is then selected and deleted is the copy's, not the original's", async () => {
+    const { bridge, user } = await renderThree();
+
+    await user.click(row("Duplicate Bass"));
+    await user.keyboard("{Meta>}a{/Meta}{Delete}");
+
+    const deleted = bridge.commands.at(-1) as { type: string; notes: { clipId: number; noteId: number }[] };
+    expect(deleted.type).toBe("deleteNotes");
+    expect(deleted.notes).toHaveLength(1);
+    expect(deleted.notes[0].clipId).not.toBe(bassNote.clipId);
+  });
+
+  it("shows the copy again when the duplicate is redone", async () => {
+    const { bridge, user } = await renderThree();
+    await user.click(row("Duplicate Bass"));
+    const duplicated = bridge.respondDuplicate(BASS).project;
+    bridge.respondHistory = () => ({ project: { ...three, redoStep: 1 }, notes: [] });
+    await pressKey("z", { metaKey: true });
+    expect(showing()).toBe("Bass");
+    bridge.respondHistory = () => ({ project: duplicated, notes: [] });
+
+    await pressKey("z", { metaKey: true, shiftKey: true });
+
+    expect(showing()).toBe("Bass copy");
+  });
+
+  it("shows the track after a copy that is deleted by hand, as for any track deleted", async () => {
+    const { bridge, user } = await renderThree();
+    await user.click(row("Duplicate Bass"));
+    expect(showing()).toBe("Bass copy");
+    // The core takes the copy away as a new step: nothing was undone.
+    bridge.respond = () => ({ project: { ...three, doneSteps: [1, 2] }, notes: [] });
+
+    await user.click(row("Delete Bass copy"));
+
+    expect(showing()).toBe("Lead");
+  });
+
+  it("says why if the core refuses", async () => {
+    const { bridge, user } = await renderThree();
+    bridge.respondDuplicate = () => {
+      throw "the project is full";
+    };
+
+    await user.click(row("Duplicate Bass"));
+
+    expect(screen.getByRole("alert").textContent).toBe("Could not duplicate the track: the project is full");
+    expect(showing()).toBe("Synth");
+  });
+});
+
 describe("a proposal that changes several tracks", () => {
   const DRUMS = 3;
   const three = { ...twoTracks, tracks: [...twoTracks.tracks, track(DRUMS, "Drums", { sound: "drums" })] };

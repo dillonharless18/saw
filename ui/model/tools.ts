@@ -551,7 +551,7 @@ export function setProjectTool(
 }
 
 /** What `change_track` can do to the tracks, one at a call. */
-const TRACK_OPERATIONS = ["add", "rename", "delete", "set_sound"] as const;
+const TRACK_OPERATIONS = ["add", "duplicate", "rename", "delete", "set_sound"] as const;
 /** What `sound` says when the operation is not one that names a sound. A word: see `UNCHANGED`. */
 const NO_SOUND = "none";
 
@@ -559,8 +559,8 @@ const NO_SOUND = "none";
 const isName = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
 /**
- * `change_track`: the model adds, renames or deletes a track, or changes
- * what one plays. Like `set_project` it is not proposed: it takes effect at
+ * `change_track`: the model adds, duplicates, renames or deletes a track,
+ * or changes what one plays. Like `set_project` it is not proposed: it takes effect at
  * once, as one undo step, and `onApplied` receives what changed so the chat
  * can show it with an Undo. `sounds` are the sounds the core has, for the
  * model to choose from; before they are known a sound is taken by its word
@@ -576,9 +576,11 @@ export function changeTrackTool(
     spec: {
       name: "change_track",
       description:
-        "Change the project's tracks: add one, rename one, delete one, or change what one plays. One change per " +
+        "Change the project's tracks: add one, duplicate one, rename one, delete one, or change what one plays. One change per " +
         "call. It takes effect at once (it is not a proposal): the user sees what changed in the chat and can undo " +
-        "it there. A new track is empty: propose its notes with write_notes afterwards, by its name. Deleting a " +
+        "it there. An added track is empty: propose its notes with write_notes afterwards, by its name. A " +
+        "duplicate plays the same notes at the same level as the track it copies, so the two together are that " +
+        "part twice as loud until one is changed. The editor is left on the track the user was looking at. Deleting a " +
         "track deletes its notes with it, so delete only when the user has asked, in so many words, for that track " +
         "to be deleted: never to tidy up, to make room, or because it is empty. A " +
         "track that has notes cannot be changed to or from the drum kit (its notes would mean something else): add " +
@@ -591,19 +593,21 @@ export function changeTrackTool(
             type: "string",
             enum: [...TRACK_OPERATIONS],
             description:
-              'add: a new track playing sound, called name (or named for its sound if name is ""). rename: call ' +
+              'add: a new track playing sound, called name (or named for its sound if name is ""). duplicate: a ' +
+              'copy of track straight after it, with its notes, sound and settings, called name (or "<track> copy" ' +
+              'if name is ""): for doubling a part, or for trying a change on a copy. rename: call ' +
               "track name. delete: take track away with its notes. set_sound: have track play sound.",
           },
           track: {
             type: "string",
             description:
-              "For rename, delete and set_sound: the track's name exactly as the user's message lists it, or as this " +
-              'tool\'s result gave it if you have just added or renamed it. For add: "".',
+              "For duplicate, rename, delete and set_sound: the track's name exactly as the user's message lists it, or as this " +
+              'tool\'s result gave it if you have just added, duplicated or renamed it. For add: "".',
           },
           name: {
             type: "string",
             description:
-              'For rename: the new name. For add: the name to give the track, or "" to have it named for its sound ' +
+              'For rename: the new name. For duplicate: the copy\'s name, or "" for "<track> copy". For add: the name to give the track, or "" to have it named for its sound ' +
               '("Bass", then "Bass 2"). No two tracks have the same name. Otherwise "".',
           },
           sound: {
@@ -626,6 +630,8 @@ export function changeTrackTool(
       let change: TrackChange | null = null;
       if (operation === "add" && aSound && (name === null || isName(name))) {
         change = { type: "add", name: name === null ? null : name.trim(), sound };
+      } else if (operation === "duplicate" && isName(track) && (name === null || isName(name))) {
+        change = { type: "duplicate", track, name: name === null ? null : name.trim() };
       } else if (operation === "rename" && isName(track) && isName(name)) {
         change = { type: "rename", track, name: name.trim() };
       } else if (operation === "delete" && isName(track)) {
@@ -636,6 +642,7 @@ export function changeTrackTool(
       if (!change) {
         throw new Error(
           "INVALID_INPUT: change_track needs operation with what it acts on: add with sound (and name, or empty to have it named for its sound), " +
+            "duplicate with track (and name, or empty to have it named after the original), " +
             "rename with track and name, delete with track, or set_sound with track and sound. " +
             `Got ${JSON.stringify(input)}`,
         );

@@ -123,6 +123,8 @@ export interface ProjectSettings {
  */
 export type TrackChange =
   | { type: "add"; name: string | null; sound: Sound }
+  /** A copy of `track`, notes and all, straight after it; with no name it is named after the original. */
+  | { type: "duplicate"; track: string; name: string | null }
   | { type: "rename"; track: string; name: string }
   | { type: "delete"; track: string }
   | { type: "setSound"; track: string; sound: Sound };
@@ -436,6 +438,11 @@ export interface Bridge {
   setOthersShown(shown: boolean): Promise<ProjectView>;
   /** Add a track that plays `sound`, named after the ones there are ("Synth 2", "Drums"), as one undo step. It is last in `project.tracks`. */
   addTrack(sound: Sound): Promise<EditResult>;
+  /**
+   * Copy a track, notes and all, as a new track straight after it in
+   * `project.tracks`, named after the original ("Bass copy"), as one undo step.
+   */
+  duplicateTrack(trackId: number): Promise<EditResult>;
   /** Apply an edit in the core; the engine hears it from its next audio block. */
   applyCommand(command: EditCommand): Promise<EditResult>;
   /** Apply several edits as one: one undo step, and if any is refused none is made. */
@@ -544,6 +551,7 @@ export const tauriBridge: Bridge = {
   setTrackSetting: (trackId, setting) => invoke<ProjectView>("set_track_setting", { trackId, setting }),
   setOthersShown: (shown) => invoke<ProjectView>("set_others_shown", { shown }),
   addTrack: (sound) => invoke<EditResult>("add_track", { sound }),
+  duplicateTrack: (trackId) => invoke<EditResult>("duplicate_track", { trackId }),
   applyCommand: (command) => invoke<EditResult>("apply_command", { command }),
   applyCommands: (commands) => invoke<EditResult>("apply_commands", { commands }),
   undo: () => invoke<EditResult>("undo"),

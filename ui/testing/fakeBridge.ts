@@ -325,6 +325,35 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.addTrackSounds.push(sound);
       return fake.respondAddTrack(sound);
     },
+    /** The id of each track `duplicateTrack` was asked to copy. */
+    duplicateCalls: [] as number[],
+    /**
+     * Plays the core's part for `duplicateTrack`: by default the project gains
+     * a copy straight after the original, with the next id, called
+     * "<name> copy", holding copies of its notes in a clip of its own.
+     */
+    respondDuplicate: (trackId: number): EditResult => {
+      const place = project.tracks.findIndex((t) => t.id === trackId);
+      if (place < 0) throw `there is no track ${trackId}`;
+      const original = project.tracks[place];
+      const id = Math.max(...project.tracks.map((t) => t.id)) + 1;
+      const clipId = Math.max(0, ...project.notes.map((note) => note.clipId)) + 1;
+      const copy = { ...original, id, name: `${original.name} copy` };
+      const copied = project.notes.filter((note) => note.trackId === trackId).map((note) => ({ ...note, trackId: id, clipId }));
+      return {
+        project: {
+          ...project,
+          tracks: [...project.tracks.slice(0, place + 1), copy, ...project.tracks.slice(place + 1)],
+          notes: [...project.notes, ...copied],
+          doneSteps: [1],
+        },
+        notes: [],
+      };
+    },
+    async duplicateTrack(trackId: number): Promise<EditResult> {
+      fake.duplicateCalls.push(trackId);
+      return fake.respondDuplicate(trackId);
+    },
     async applyCommand(command: EditCommand): Promise<EditResult> {
       fake.commands.push(command);
       return fake.respond(command);
@@ -401,12 +430,26 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     respondTrackChange: (change: TrackChange): SettingsResult => {
       const named = (id: Sound) => SOUNDS.find((sound) => sound.id === id)?.name ?? id;
       let tracks = settled.tracks;
+      let notes = settled.notes;
       let line: string;
       if (change.type === "add") {
         const name = change.name ?? named(change.sound);
         const id = Math.max(0, ...tracks.map((t) => t.id)) + 1;
         tracks = [...tracks, track(id, name, { sound: change.sound })];
         line = `Added the track "${name}" (${named(change.sound)})`;
+      } else if (change.type === "duplicate") {
+        const place = tracks.findIndex((t) => t.name === change.track);
+        // As the core: a track that is not there is refused.
+        if (place < 0) throw `nothing was changed: there is no track named "${change.track}".`;
+        const name = change.name ?? `${change.track} copy`;
+        const id = Math.max(0, ...tracks.map((t) => t.id)) + 1;
+        const copied = settled.notes.filter((note) => note.trackId === tracks[place].id);
+        const clipId = Math.max(0, ...settled.notes.map((note) => note.clipId)) + 1;
+        notes = [...settled.notes, ...copied.map((note) => ({ ...note, trackId: id, clipId }))];
+        tracks = [...tracks.slice(0, place + 1), { ...tracks[place], id, name }, ...tracks.slice(place + 1)];
+        // The core's words for it.
+        const withIts = copied.length === 0 ? "it has no notes" : `with its ${copied.length} ${copied.length === 1 ? "note" : "notes"}`;
+        line = `Duplicated the track "${change.track}" as "${name}" (${withIts})`;
       } else if (change.type === "rename") {
         tracks = tracks.map((t) => (t.name === change.track ? { ...t, name: change.name } : t));
         line = `Renamed the track "${change.track}" to "${change.name}"`;
@@ -422,7 +465,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         line = `The track "${change.track}" plays ${named(change.sound)}`;
       }
       steps += 1;
-      settled = { ...settled, tracks, doneSteps: [...settled.doneSteps, steps], redoStep: null };
+      settled = { ...settled, tracks, notes, doneSteps: [...settled.doneSteps, steps], redoStep: null };
       return { summary: `Done: ${line}.`, changes: [line], step: steps, project: settled };
     },
     async changeTrack(change: TrackChange): Promise<SettingsResult> {

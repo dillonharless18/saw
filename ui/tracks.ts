@@ -90,13 +90,21 @@ export function appearedTrack(before: ProjectView, after: ProjectView): number |
 /**
  * The track to show in place of `trackId`, which `before` had and `after`
  * has not: the one that came after it, or the one before if it was last.
- * Null if it has not gone, or there is nothing to show in its place.
+ * With `prefer` "before" it is the other way about: the one before it, as
+ * when a track goes because the step that made it was undone (a copy gives
+ * way to the track it was copied from). Null if it has not gone, or there
+ * is nothing to show in its place.
  */
-export function neighbourOf(before: ProjectView, after: ProjectView, trackId: number | null): number | null {
+export function neighbourOf(
+  before: ProjectView,
+  after: ProjectView,
+  trackId: number | null,
+  prefer: "after" | "before" = "after",
+): number | null {
   const place = before.tracks.findIndex((track) => track.id === trackId);
   const still = (track: { id: number }) => after.tracks.some((kept) => kept.id === track.id);
   if (place < 0 || still(before.tracks[place])) return null;
   const later = before.tracks.slice(place + 1).find(still);
   const earlier = before.tracks.slice(0, place).reverse().find(still);
-  return (later ?? earlier)?.id ?? null;
+  return (prefer === "after" ? (later ?? earlier) : (earlier ?? later))?.id ?? null;
 }

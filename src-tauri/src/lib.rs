@@ -959,6 +959,20 @@ fn add_track(state: tauri::State<'_, AppState>, sound: String) -> Result<EditRes
     })
 }
 
+/// Copy a track, notes and all, as a new track straight after it, named
+/// after the original ("Bass copy", then "Bass copy 2"), as one undo step.
+/// An open proposal is rejected first, as for any edit.
+#[tauri::command]
+fn duplicate_track(state: tauri::State<'_, AppState>, track_id: u32) -> Result<EditResult, String> {
+    change(&state, |session| {
+        let track = TrackId(track_id);
+        let original = session.project().tracks().iter().find(|t| t.id == track);
+        // A track that is not there has no name to go by: the core says so.
+        let name = original.map_or(String::new(), |t| session.project().next_copy_name(&t.name));
+        session.edit(vec![Command::DuplicateTrack { track, name }])
+    })
+}
+
 /// How hard a pad is struck when it is played by itself: as a new hit is.
 const AUDITION_VELOCITY: u8 = 100;
 
@@ -1248,6 +1262,8 @@ fn transform_notes(state: tauri::State<'_, AppState>, request: NotesTransformDto
 enum TrackChangeDto {
     /// A new track playing the sound whose word is `sound`, called `name` or named for its sound.
     Add { name: Option<String>, sound: String },
+    /// A copy of the track called `track`, called `name` or named after the original.
+    Duplicate { track: String, name: Option<String> },
     /// The track called `track` is to be called `name`.
     Rename { track: String, name: String },
     /// The track called `track` goes, with its notes.
@@ -1264,6 +1280,10 @@ fn change_track(state: tauri::State<'_, AppState>, change: TrackChangeDto) -> Re
         TrackChangeDto::Add { name, sound } => TrackChange::Add {
             name: name.as_deref(),
             sound,
+        },
+        TrackChangeDto::Duplicate { track, name } => TrackChange::Duplicate {
+            track,
+            name: name.as_deref(),
         },
         TrackChangeDto::Rename { track, name } => TrackChange::Rename { track, name },
         TrackChangeDto::Delete { track } => TrackChange::Delete { track },
@@ -1667,6 +1687,7 @@ pub fn run() {
             set_track_setting,
             set_others_shown,
             add_track,
+            duplicate_track,
             audition_pad,
             apply_command,
             apply_commands,
@@ -1717,6 +1738,8 @@ mod tests {
     fn the_pages_words_for_a_change_to_the_tracks_a_copy_and_a_mix_are_the_ones_read_here() {
         let set_sound: TrackChangeDto = serde_json::from_str(r#"{"type":"setSound","track":"Synth","sound":"bass"}"#).unwrap();
         assert!(matches!(set_sound, TrackChangeDto::SetSound { .. }));
+        let duplicate: TrackChangeDto = serde_json::from_str(r#"{"type":"duplicate","track":"Bass","name":null}"#).unwrap();
+        assert!(matches!(duplicate, TrackChangeDto::Duplicate { name: None, .. }));
         let copy: BarsCopyDto = serde_json::from_str(
             r#"{"track":null,"fromStartBar":1,"fromEndBar":4,"toStartBar":5,"times":3,"variation":null,"into":2}"#,
         )

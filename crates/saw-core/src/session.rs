@@ -7,7 +7,7 @@ use std::fmt;
 use crate::notation::bars;
 use crate::{
     ClipContent, Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Project, RegionError, SOUNDS, Sound,
-    REST_VOLUME, TimelineNote, TrackId,
+    REST_VOLUME, TimelineNote, Track, TrackId,
     TrackSetting, Transform, TransformError, TransformTarget,
 };
 
@@ -444,6 +444,10 @@ pub enum TrackChange<'a> {
     /// Add a track that plays `sound`, called `name`, or with none given
     /// named for its sound as a track added by hand is ("Bass", "Bass 2").
     Add { name: Option<&'a str>, sound: &'a str },
+    /// Copy the track `track`, notes and all, as a track straight after
+    /// it called `name`, or with none given named after the original
+    /// ("Bass copy", "Bass copy 2").
+    Duplicate { track: &'a str, name: Option<&'a str> },
     /// Call the track `track` `name`.
     Rename { track: &'a str, name: &'a str },
     /// Take the track `track` away, with its notes.
@@ -910,6 +914,18 @@ impl Session {
                 let done = format!("Added the track \"{name}\" ({})", sound.track_name());
                 (Command::AddTrack { name, sound }, done)
             }
+            TrackChange::Duplicate { track: of, name } => {
+                let original = track(of)?;
+                let name = name.map_or_else(|| project.next_copy_name(of), |name| name.trim().to_string());
+                let notes = Self::notes_on(project, original);
+                let with = match notes {
+                    0 => "it has no notes".to_string(),
+                    1 => "with its 1 note".to_string(),
+                    many => format!("with its {many} notes"),
+                };
+                let done = format!("Duplicated the track \"{of}\" as \"{name}\" ({with})");
+                (Command::DuplicateTrack { track: original.id, name }, done)
+            }
             TrackChange::Rename { track: old, name } => {
                 let done = format!("Renamed the track \"{old}\" to \"{}\"", name.trim());
                 let renamed = Command::RenameTrack {
@@ -923,16 +939,7 @@ impl Session {
                 if project.tracks().len() == 1 {
                     return Err(TrackChangeError::LastTrack { name: name.to_string() });
                 }
-                // Every note that goes with it, those hidden beyond the project's end among them.
-                let notes: usize = track(name)?
-                    .placements
-                    .iter()
-                    .filter_map(|placed| project.clip(placed.clip))
-                    .map(|clip| {
-                        let ClipContent::Midi { notes } = &clip.content;
-                        notes.len()
-                    })
-                    .sum();
+                let notes = Self::notes_on(project, track(name)?);
                 let done = match notes {
                     0 => format!("Deleted the track \"{name}\", which had no notes"),
                     1 => format!("Deleted the track \"{name}\" and its 1 note"),
@@ -973,6 +980,19 @@ impl Session {
             changes: vec![done],
             proposal_discarded: had_proposal && self.proposal.is_none(),
         })
+    }
+
+    /// How many notes `track` holds in `project`: every one, those hidden beyond the project's end among them.
+    fn notes_on(project: &Project, track: &Track) -> usize {
+        track
+            .placements
+            .iter()
+            .filter_map(|placed| project.clip(placed.clip))
+            .map(|clip| {
+                let ClipContent::Midi { notes } = &clip.content;
+                notes.len()
+            })
+            .sum()
     }
 
     /// Propose what `write` asks for. The project is not changed.

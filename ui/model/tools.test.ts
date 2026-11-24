@@ -484,6 +484,21 @@ describe("the change_track tool", () => {
     ]);
   });
 
+  it("duplicates a track, with the copy named or left to be named after the original", async () => {
+    const { bridge, run } = tool();
+
+    // The fake's project has one track, "Synth".
+    await run(call({ operation: "duplicate", track: "Synth" }));
+    await run(call({ operation: "duplicate", track: "Synth", name: " Synth, an octave up " }));
+    // A copy needs a track to be a copy of.
+    await expect(run(call({ operation: "duplicate" }))).rejects.toThrow("INVALID_INPUT");
+
+    expect(bridge.trackChanges).toEqual([
+      { type: "duplicate", track: "Synth", name: null },
+      { type: "duplicate", track: "Synth", name: "Synth, an octave up" },
+    ]);
+  });
+
   it("renames a track, deletes one, and changes what one plays", async () => {
     const { bridge, run } = tool();
 
@@ -554,7 +569,7 @@ describe("the change_track tool", () => {
     const { properties, required } = inputSchema as { properties: Record<string, { type: unknown; enum?: string[] }>; required: string[] };
 
     expect(properties.sound).toMatchObject({ type: "string", enum: [...SOUNDS.map((sound) => sound.id), "none"] });
-    expect(properties.operation.enum).toEqual(["add", "rename", "delete", "set_sound"]);
+    expect(properties.operation.enum).toEqual(["add", "duplicate", "rename", "delete", "set_sound"]);
     expect(required).toEqual(["operation", "track", "name", "sound"]);
     expect(inputSchema).toMatchObject({ additionalProperties: false });
   });

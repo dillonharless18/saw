@@ -356,6 +356,9 @@ describe("the track shown after one has gone", () => {
 
   it("is none when the track is still there, or was never there", () => {
     expect(neighbourOf(threeTracks, threeTracks, BASS)).toBeNull();
+    // Asked for the one before (the track went because what made it was undone): the one before, or after if it was first.
+    expect(neighbourOf(threeTracks, without(BASS), BASS, "before")).toBe(threeTracks.tracks[0].id);
+    expect(neighbourOf(threeTracks, without(threeTracks.tracks[0].id), threeTracks.tracks[0].id, "before")).toBe(BASS);
     expect(neighbourOf(threeTracks, without(BASS), 99)).toBeNull();
   });
 });

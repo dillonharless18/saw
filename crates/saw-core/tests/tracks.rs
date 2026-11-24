@@ -512,3 +512,191 @@ fn a_track_that_is_not_there_is_said_before_a_sound_that_is_not() {
 
     assert!(matches!(refused, TrackChangeError::UnknownTrack { .. }), "{refused}");
 }
+
+// --- Duplicating a track. ---
+
+/// A session with "Synth", "Bass" (holding C4 and E4 at its start, at half volume, muted) and "Lead", in that order.
+fn three_with_a_bass() -> (Session, saw_core::TrackId) {
+    let mut s = session();
+    s.change_track(TrackChange::Add { name: Some("Bass"), sound: "bass" }).unwrap();
+    s.change_track(TrackChange::Add { name: Some("Lead"), sound: "lead" }).unwrap();
+    let bass = s.project().tracks()[1].id;
+    s.edit(vec![note_on(bass, C4), note_on(bass, E4)]).unwrap();
+    s.set_track_setting(bass, saw_core::TrackSetting::Volume(0.5)).unwrap();
+    s.set_track_setting(bass, saw_core::TrackSetting::Muted(true)).unwrap();
+    (s, bass)
+}
+
+fn duplicate(track: saw_core::TrackId, name: &str) -> Command {
+    Command::DuplicateTrack { track, name: name.to_string() }
+}
+
+/// The pitches of the notes on `track`, in order.
+fn pitches_on(s: &Session, track: saw_core::TrackId) -> Vec<u8> {
+    s.project().timeline_notes().iter().filter(|n| n.track == track).map(|n| n.pitch).collect()
+}
+
+#[test]
+fn a_duplicated_track_sits_straight_after_the_original_with_its_notes_sound_and_settings() {
+    let (mut s, bass) = three_with_a_bass();
+
+    s.edit(vec![duplicate(bass, "Bass copy")]).unwrap();
+
+    assert_eq!(names(s.project()), ["Synth", "Bass", "Bass copy", "Lead"]);
+    let (original, copy) = (&s.project().tracks()[1], &s.project().tracks()[2]);
+    assert_ne!(copy.id, original.id);
+    assert_eq!(pitches_on(&s, copy.id), [C4, E4]);
+    assert_eq!((copy.sound, copy.volume, copy.muted), (Sound::Bass, 0.5, true));
+    assert_eq!(
+        (copy.soloed, copy.shown_on_others, copy.shows_others),
+        (original.soloed, original.shown_on_others, original.shows_others),
+        "its solo and its view switches are the original's too"
+    );
+    assert_eq!(pitches_on(&s, bass), [C4, E4], "the original is as it was");
+}
+
+#[test]
+fn a_copys_notes_are_its_own() {
+    let (mut s, bass) = three_with_a_bass();
+    s.edit(vec![duplicate(bass, "Bass copy")]).unwrap();
+    let copy = s.project().tracks()[2].id;
+    let a_copied_note = s.project().timeline_notes().iter().find(|n| n.track == copy).unwrap().id;
+
+    s.edit(vec![Command::DeleteNotes { notes: vec![a_copied_note] }]).unwrap();
+    s.edit(vec![note_on(bass, C4 + 12)]).unwrap();
+
+    assert_eq!(pitches_on(&s, copy).len(), 1, "the copy lost a note");
+    assert_eq!(pitches_on(&s, bass), [C4, E4, C4 + 12], "and the original gained one: neither touched the other");
+}
+
+#[test]
+fn notes_hidden_beyond_the_end_of_the_project_are_copied_too() {
+    let (mut s, bass) = three_with_a_bass();
+    let in_the_last_bar = s.project().length_ticks() - SIXTEENTH;
+    s.edit(vec![Command::AddNote { track: bass, pitch: C4, start_tick: in_the_last_bar, duration_ticks: SIXTEENTH, velocity: 100 }])
+        .unwrap();
+    s.edit(vec![Command::SetLength { bars: 1 }]).unwrap();
+
+    s.edit(vec![duplicate(bass, "Bass copy")]).unwrap();
+    s.undo().unwrap();
+    s.redo().unwrap();
+    s.edit(vec![Command::SetLength { bars: 4 }]).unwrap();
+
+    let copy = s.project().tracks()[2].id;
+    assert_eq!(pitches_on(&s, copy).len(), 3, "the hidden note came with the copy, and shows once the project is long again");
+}
+
+#[test]
+fn duplicating_is_one_undo_step_and_redo_brings_back_the_same_track() {
+    let (mut s, bass) = three_with_a_bass();
+    let steps = s.done_step_ids().len();
+
+    s.edit(vec![duplicate(bass, "Bass copy")]).unwrap();
+    let copy = s.project().tracks()[2].clone();
+    assert_eq!(s.done_step_ids().len(), steps + 1);
+
+    s.undo().unwrap();
+    assert_eq!(names(s.project()), ["Synth", "Bass", "Lead"]);
+    assert_eq!(s.project().timeline_notes().len(), 2, "the copy's notes went with it");
+
+    s.redo().unwrap();
+    assert_eq!(s.project().tracks()[2], copy, "the same track, in the same place");
+    assert_eq!(pitches_on(&s, copy.id), [C4, E4]);
+}
+
+#[test]
+fn a_copy_needs_a_name_no_other_track_has_and_a_track_to_copy() {
+    let (mut s, bass) = three_with_a_bass();
+    let nowhere = saw_core::TrackId(99);
+
+    assert_eq!(s.edit(vec![duplicate(bass, "Lead")]), Err(CommandError::BadTrackName { name: "Lead".to_string() }));
+    assert_eq!(s.edit(vec![duplicate(bass, "  ")]), Err(CommandError::BadTrackName { name: "  ".to_string() }));
+    assert_eq!(s.edit(vec![duplicate(nowhere, "Copy")]), Err(CommandError::UnknownTrack(nowhere)));
+    assert_eq!(names(s.project()), ["Synth", "Bass", "Lead"]);
+}
+
+#[test]
+fn duplicating_a_track_rejects_an_open_proposal_as_adding_one_does() {
+    let (mut s, bass) = three_with_a_bass();
+    s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 C4 1/4 v100")).unwrap();
+
+    s.edit(vec![duplicate(bass, "Bass copy")]).unwrap();
+
+    assert!(s.proposal().is_none());
+}
+
+#[test]
+fn the_model_duplicates_a_track_naming_the_copy_or_leaving_it_to_be_named_after_the_original() {
+    let (mut s, _) = three_with_a_bass();
+
+    let first = s.change_track(TrackChange::Duplicate { track: "Bass", name: None }).unwrap();
+    let second = s.change_track(TrackChange::Duplicate { track: "Bass", name: None }).unwrap();
+    let named = s.change_track(TrackChange::Duplicate { track: "Lead", name: Some("Lead, an octave up") }).unwrap();
+
+    assert_eq!(names(s.project()), ["Synth", "Bass", "Bass copy 2", "Bass copy", "Lead", "Lead, an octave up"]);
+    assert_eq!(first.changes, ["Duplicated the track \"Bass\" as \"Bass copy\" (with its 2 notes)"]);
+    assert_eq!(second.changes, ["Duplicated the track \"Bass\" as \"Bass copy 2\" (with its 2 notes)"]);
+    assert_eq!(named.changes, ["Duplicated the track \"Lead\" as \"Lead, an octave up\" (it has no notes)"]);
+    assert!(s.undo_step(named.step).unwrap());
+    assert_eq!(s.project().tracks().len(), 5);
+}
+
+#[test]
+fn the_model_is_told_when_there_is_no_such_track_to_duplicate_or_the_name_is_taken() {
+    let (mut s, _) = three_with_a_bass();
+
+    let no_track = s.change_track(TrackChange::Duplicate { track: "Keys", name: None }).unwrap_err();
+    assert!(matches!(no_track, TrackChangeError::UnknownTrack { .. }), "{no_track}");
+    let taken = s.change_track(TrackChange::Duplicate { track: "Bass", name: Some("Lead") }).unwrap_err();
+    assert!(taken.to_string().contains("there is already a track called \"Lead\""), "{taken}");
+}
+
+#[test]
+fn a_copy_is_named_after_its_original_and_a_copy_of_a_copy_as_a_further_copy_of_the_first() {
+    let (mut s, bass) = three_with_a_bass();
+    assert_eq!(s.project().next_copy_name("Bass"), "Bass copy");
+
+    s.edit(vec![duplicate(bass, "Bass copy")]).unwrap();
+    assert_eq!(s.project().next_copy_name("Bass"), "Bass copy 2");
+    assert_eq!(s.project().next_copy_name("Bass copy"), "Bass copy 2", "not \"Bass copy copy\"");
+
+    s.edit(vec![duplicate(bass, "Bass copy 2")]).unwrap();
+    assert_eq!(s.project().next_copy_name("Bass copy 2"), "Bass copy 3");
+    // A track whose name only ends in a number is not a copy of anything.
+    assert_eq!(s.project().next_copy_name("Take 2"), "Take 2 copy");
+    assert_eq!(s.project().next_copy_name("copy"), "copy copy");
+}
+
+#[test]
+fn a_track_that_is_not_there_is_said_before_a_copys_name_is_looked_at() {
+    // The app has no name to give a copy of a track that is not there, and sends none.
+    let (mut s, _) = three_with_a_bass();
+    let nowhere = saw_core::TrackId(77);
+
+    assert_eq!(s.edit(vec![duplicate(nowhere, "")]), Err(CommandError::UnknownTrack(nowhere)));
+}
+
+#[test]
+fn a_project_with_a_duplicated_track_is_saved_and_opened_as_it_is() {
+    let (mut s, bass) = three_with_a_bass();
+    s.edit(vec![duplicate(bass, "Bass copy")]).unwrap();
+
+    let reopened = Project::from_file_text(&s.project().to_file_text()).unwrap();
+
+    assert_eq!(&reopened, s.project());
+}
+
+#[test]
+fn a_place_that_names_a_clip_there_is_not_is_left_out_of_a_copy_and_nothing_is_left_behind() {
+    let mut p = empty();
+    let synth = p.tracks()[0].id;
+    p.place_clip(synth, saw_core::ClipId(999), 0);
+    let before = p.clone();
+
+    p.apply(duplicate(synth, "Synth copy")).unwrap();
+    let copy = p.tracks()[1].clone();
+    assert_eq!(copy.placements.len(), 1, "the one clip it has, and not the one it has not");
+
+    p.apply(Command::RemoveTrack { track: copy.id }).unwrap();
+    assert_eq!(p.tracks(), before.tracks());
+}

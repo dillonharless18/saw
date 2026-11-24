@@ -119,6 +119,19 @@ describe("the other changes Claude makes to the tracks", () => {
     expect(cards.map((each) => within(each).queryByRole("button", { name: "Undo" }) !== null)).toEqual([false, false, true]);
   });
 
+  it("gives a track a copy straight after it when Claude duplicates it, with a card", async () => {
+    const { bridge, user } = await renderApp([asks(trackCall("t1", { operation: "duplicate", track: "Synth" })), says("Doubled.")]);
+
+    await ask(user, "double the synth", "Doubled.");
+
+    expect(bridge.trackChanges).toEqual([{ type: "duplicate", track: "Synth", name: null }]);
+    expect(trackNames()).toEqual(["Synth", "Synth copy"]);
+    // The fixture's synth has two notes; the card says so, in the core's words, and offers its Undo.
+    const shown = await card();
+    expect(within(shown).getByText('Duplicated the track "Synth" as "Synth copy" (with its 2 notes)')).toBeTruthy();
+    expect(within(shown).getByRole("button", { name: "Undo" })).toBeTruthy();
+  });
+
   it("takes a track away when Claude deletes it", async () => {
     const twoTracks = createFakeBridge(project);
     twoTracks.respondTrackChange({ type: "add", name: "Spare", sound: "synth" });

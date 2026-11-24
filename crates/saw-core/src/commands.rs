@@ -70,6 +70,13 @@ pub enum Command {
         /// What the track plays its notes with.
         sound: Sound,
     },
+    /// Copy a track: a new track straight after it in the list, called
+    /// `name` (by a new track's rule), with a copy of each of its clips, so
+    /// that its notes are its own, and the same sound and settings.
+    DuplicateTrack {
+        track: TrackId,
+        name: String,
+    },
     /// Call a track `name` (kept without the space around it). The rule is
     /// a new track's: something, and not another track's name.
     RenameTrack {
@@ -402,6 +409,45 @@ impl Project {
                 let room = Clip::midi(self.length_ticks(), Vec::new());
                 let track = self.add_track_holding(wanted, sound, room);
                 Ok((Vec::new(), Command::RemoveTrack { track }))
+            }
+            Command::DuplicateTrack { track, name } => {
+                let index = self.track_index(track)?;
+                let wanted = name.trim();
+                if wanted.is_empty() || self.tracks.iter().any(|t| t.name == wanted) {
+                    return Err(CommandError::BadTrackName { name });
+                }
+                let original = self.tracks[index].clone();
+                // A copy of each clip the track plays, once however often it plays it: the copy shares none.
+                // (A place that names a clip there is not, which no saved project can hold, is left out, as
+                // it is wherever notes are read.)
+                let mut copies: Vec<(ClipId, ClipId)> = Vec::new();
+                let mut placements = Vec::with_capacity(original.placements.len());
+                for placed in &original.placements {
+                    let copy = match copies.iter().find(|(of, _)| *of == placed.clip) {
+                        Some((_, copy)) => *copy,
+                        None => {
+                            let Some(clip) = self.clip(placed.clip).cloned() else {
+                                continue;
+                            };
+                            let copy = self.add_clip(clip);
+                            copies.push((placed.clip, copy));
+                            copy
+                        }
+                    };
+                    placements.push(ClipPlacement {
+                        clip: copy,
+                        start_tick: placed.start_tick,
+                    });
+                }
+                let id = TrackId(self.fresh_id());
+                let copy = Track {
+                    id,
+                    name: wanted.to_string(),
+                    placements,
+                    ..original
+                };
+                self.tracks.insert(index + 1, copy);
+                Ok((Vec::new(), Command::RemoveTrack { track: id }))
             }
             Command::RenameTrack { track, name } => {
                 let wanted = name.trim();

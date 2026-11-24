@@ -25,6 +25,8 @@ export interface TrackListProps {
   onAdd(sound: Sound): void;
   /** Call this track `name`. The core decides whether it can be: resolves to whether it could. */
   onRename(trackId: number, name: string): Promise<boolean>;
+  /** Copy this track, notes and all, as a new track straight after it. */
+  onDuplicate(trackId: number): void;
   /** Play this track's notes with `sound`. The core decides whether it can be. */
   onSound(trackId: number, sound: Sound): void;
   /** Take this track away, with its notes. */
@@ -155,6 +157,7 @@ export function TrackList({
   onShow,
   onAdd,
   onRename,
+  onDuplicate,
   onSound,
   onDelete,
   onTrackSetting,
@@ -293,6 +296,19 @@ export function TrackList({
                 {/* Put away while the name is open: neither should cut across the typing. */}
                 {renaming !== track.id && (
                   <>
+                    <button
+                      type="button"
+                      className="quiet track-tool"
+                      aria-label={`Duplicate ${track.name}`}
+                      title={`Duplicate ${track.name}: a copy with the same notes, straight after it. \u2318Z takes it away.`}
+                      onClick={(event) => {
+                        // The second click of a double-click would land on a row that has moved.
+                        if (event.detail > 1) return;
+                        onClick(() => onDuplicate(track.id))(event);
+                      }}
+                    >
+                      ⧉
+                    </button>
                     <button
                       type="button"
                       className="quiet track-tool"

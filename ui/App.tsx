@@ -67,6 +67,7 @@ const TRACK_NOT_ADDED = "Could not add a track";
 /** How the notice begins when a track could not be renamed, or deleted. */
 const TRACK_NOT_RENAMED = "Could not rename the track";
 const TRACK_NOT_DELETED = "Could not delete the track";
+const TRACK_NOT_DUPLICATED = "Could not duplicate the track";
 /** How the notice begins when a track's sound could not be changed. */
 const SOUND_NOT_CHANGED = "Could not change the sound";
 /** How the notice begins when a track's mute, solo, volume or one of its switches could not be changed. */
@@ -438,12 +439,16 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         // A change that left the showing track's notes alone and touched another's (an undo, most
         // often) is shown, not made out of sight.
         const { whole: was, shownTrack } = latest.current;
+        // Whether this change took back the latest step: an undo, by the keyboard or from a card in the chat.
+        const undone = latestStep.current !== undefined && !project.doneSteps.includes(latestStep.current);
         if (was) {
           // Among the tracks there are now: one that was deleted has nothing left to show.
           const touched = changedTracks(was, project).filter((id) => project.tracks.some((t) => t.id === id));
           if (touched.length > 0 && (shownTrack === null || !touched.includes(shownTrack))) setWantedTrack(touched[0]);
-          // The showing track has gone (deleted, or its delete redone): the one beside it is shown.
-          const beside = neighbourOf(was, project, shownTrack);
+          // The showing track has gone: the one beside it is shown. The one after it if it was deleted (or
+          // its delete redone); the one before it if the step that made it was undone, so that a copy
+          // gives way to the track it was copied from, and a new track to the one that was last.
+          const beside = neighbourOf(was, project, shownTrack, undone ? "before" : "after");
           if (beside !== null) setWantedTrack(beside);
           // A track that was not there before (a delete undone, an add redone) is shown: it is what changed.
           const appeared = appearedTrack(was, project);
@@ -452,7 +457,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         // What was said of a deleted track holds until the next change.
         setNotice((now) => (now?.startsWith(TRACK_DELETED) ? null : now));
         // Copies just undone are gone, so what was selected before they were made is selected again.
-        const undone = latestStep.current !== undefined && !project.doneSteps.includes(latestStep.current);
         const before = undone ? selectedBefore.current.get(latestStep.current as number) : undefined;
         if (before) setSelection(before.filter(exists));
         // Select what the change created, brought back or changed; otherwise keep whatever survived it.
@@ -523,6 +527,18 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const setTrackSound = useCallback(
     (trackId: number, sound: Sound) => {
       showOrSay(bridge.applyCommand({ type: "setTrackSound", trackId, sound }), SOUND_NOT_CHANGED, () => {});
+    },
+    [bridge, showOrSay],
+  );
+
+  /**
+   * Copy a track, notes and all, as one undo step. The copy sits straight
+   * after it and is the one shown, and undoing shows the original again:
+   * both are settled where any track comes or goes (see `show`).
+   */
+  const duplicateTrack = useCallback(
+    (trackId: number) => {
+      showOrSay(bridge.duplicateTrack(trackId), TRACK_NOT_DUPLICATED, () => {});
     },
     [bridge, showOrSay],
   );
@@ -1104,6 +1120,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               onShow={chooseTrack}
               onAdd={addTrack}
               onRename={renameTrack}
+              onDuplicate={duplicateTrack}
               onSound={setTrackSound}
               onDelete={deleteTrack}
               onTrackSetting={setTrackSetting}

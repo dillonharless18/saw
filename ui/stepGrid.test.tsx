@@ -1,5 +1,5 @@
 // Seam: the step grid, through the UI: a drum track's pads against the
-// Grid setting's steps, where a click puts a hit or takes one away.
+// Grid setting's steps, worked on with the same clicks and drags as a synth's notes.
 //
 // The bridge is faked at the IPC boundary. jsdom lays nothing out, so the
 // grid is given a fixed size: after the 76 px gutter of pad names, 736 px
@@ -103,118 +103,77 @@ describe("a click on the step grid", () => {
     await click(canvas, cell(2, SNARE));
 
     expect(bridge.commands).toEqual([addHit(2, SNARE)]);
-    expect(bridge.batches).toEqual([]);
   });
 
-  it("takes away the hit it lands on, and only that one", async () => {
+  it("leaves the hit it put down selected, as a note drawn on a synth track is", async () => {
+    const { bridge, canvas } = await renderDrums();
+    // As the core answers: with the project and the note the edit made.
+    const made = hitAt(2, SNARE);
+    bridge.respond = () => ({ project: { ...beat, notes: [...beat.notes, made] }, notes: [ref(made)] });
+
+    await click(canvas, cell(2, SNARE));
+
+    expect(selected()).toBe("1 note selected");
+  });
+
+  it("selects the hit it lands on, as on a synth track, and changes nothing", async () => {
     const { bridge, canvas } = await renderDrums();
 
     await click(canvas, cell(4, KICK));
 
-    expect(bridge.commands).toEqual([{ type: "deleteNotes", notes: [ref(kick4)] }]);
-    expect(selected()).toBeNull();
-  });
-
-  it("leaves the hit it put down unselected, though the core hands it back as the note it made", async () => {
-    const { bridge, canvas } = await renderDrums();
-    const made = hitAt(2, SNARE);
-    bridge.respond = () => ({ project: { ...beat, notes: [...beat.notes, made] }, notes: [ref(made)] });
-
-    await click(canvas, cell(2, SNARE));
-
-    // Or the next Delete or arrow key would act on a hit that was only just put there.
-    expect(selected()).toBeNull();
-  });
-
-  it("leaves what was selected before selected", async () => {
-    const { bridge, canvas } = await renderDrums();
-    const made = hitAt(2, SNARE);
-    bridge.respond = () => ({ project: { ...beat, notes: [...beat.notes, made] }, notes: [ref(made)] });
-    await click(canvas, cell(4, KICK), { shiftKey: true });
-
-    await click(canvas, cell(2, SNARE));
-    await pressKey("Delete");
-
-    expect(bridge.commands.at(-1)).toEqual({ type: "deleteNotes", notes: [ref(kick4)] });
-  });
-
-  it("is undone by one Command-Z", async () => {
-    const { bridge, canvas } = await renderDrums();
-    await click(canvas, cell(2, SNARE));
-
-    await pressKey("z", { metaKey: true });
-
-    expect(bridge.undoCalls).toBe(1);
-  });
-});
-
-describe("a drag across the step grid", () => {
-  it("from an empty cell puts a hit in every empty step it passes over on that pad, as one edit", async () => {
-    const { bridge, canvas } = await renderDrums();
-
-    await drag(canvas, cell(1, KICK), cell(5, KICK));
-
-    // Step 4 has a kick already.
-    expect(bridge.batches).toEqual([[addHit(1, KICK), addHit(2, KICK), addHit(3, KICK), addHit(5, KICK)]]);
+    expect(selected()).toBe("1 note selected");
     expect(bridge.commands).toEqual([]);
   });
 
-  it("works from right to left too", async () => {
+  it("adds to the selection with Shift, and lets go of a hit already in it", async () => {
+    const { canvas } = await renderDrums();
+
+    await click(canvas, cell(4, KICK));
+    await click(canvas, cell(4, SNARE), { shiftKey: true });
+    expect(selected()).toBe("2 notes selected");
+
+    await click(canvas, cell(4, KICK), { shiftKey: true });
+    expect(selected()).toBe("1 note selected");
+  });
+});
+
+describe("a drag on the step grid", () => {
+  it("moves the hit it begins on to another step and another pad, as a note is moved", async () => {
     const { bridge, canvas } = await renderDrums();
 
-    await drag(canvas, cell(3, SNARE), cell(1, SNARE));
+    await drag(canvas, cell(4, KICK), cell(6, SNARE));
 
-    expect(bridge.batches).toEqual([[addHit(1, SNARE), addHit(2, SNARE), addHit(3, SNARE)]]);
+    expect(bridge.commands).toEqual([
+      { type: "moveNotes", notes: [ref(kick4)], deltaTicks: 2 * GRID_STEP, deltaPitch: SNARE - KICK },
+    ]);
   });
 
-  it("keeps to the pad it began on, wherever the pointer wanders", async () => {
+  it("does not take a hit off the pads, however far up it is dragged", async () => {
+    const hat = hitAt(2, OPEN_HAT);
+    const { bridge, canvas } = await renderDrums({ ...beat, notes: [...beat.notes, hat] });
+
+    // The open hat is the top row: there is no pad above it to go to.
+    await drag(canvas, cell(2, OPEN_HAT), { ...cell(2, OPEN_HAT), clientY: -200 });
+
+    expect(bridge.commands).toEqual([]);
+  });
+
+  it("on the end of a hit changes its length, as a note's is changed", async () => {
     const { bridge, canvas } = await renderDrums();
 
-    await drag(canvas, cell(1, SNARE), cell(2, OPEN_HAT));
+    // The last pixels of the kick on step 4, dragged a step to the right.
+    const end = { ...cell(4, KICK), clientX: PAD_GUTTER + 5 * STEP_PX - 2 };
+    await drag(canvas, end, { ...end, clientX: end.clientX + STEP_PX });
 
-    expect(bridge.batches).toEqual([[addHit(1, SNARE), addHit(2, SNARE)]]);
+    expect(bridge.commands).toEqual([{ type: "resizeNotes", notes: [ref(kick4)], deltaTicks: GRID_STEP }]);
   });
 
-  it("from a hit takes away every hit on that pad in the steps it passes over, as one edit", async () => {
+  it("over empty cells boxes the hits it crosses, and puts none down", async () => {
     const { bridge, canvas } = await renderDrums();
 
-    await drag(canvas, cell(4, KICK), cell(0, KICK));
+    await drag(canvas, cell(3, SNARE), cell(5, KICK));
 
-    expect(bridge.commands).toEqual([{ type: "deleteNotes", notes: [ref(kick0), ref(kick4)] }]);
-    expect(bridge.batches).toEqual([]);
-  });
-
-  it("leaves the hits it put down unselected, and is undone by one Command-Z", async () => {
-    const { bridge, canvas } = await renderDrums();
-    const made = [hitAt(1, SNARE), hitAt(2, SNARE)];
-    bridge.respondBatch = () => ({ project: { ...beat, notes: [...beat.notes, ...made] }, notes: made.map(ref) });
-
-    await drag(canvas, cell(1, SNARE), cell(2, SNARE));
-    expect(selected()).toBeNull();
-    await pressKey("z", { metaKey: true });
-
-    expect(bridge.batches).toHaveLength(1);
-    expect(bridge.undoCalls).toBe(1);
-  });
-
-  it("from the part of a hit that reaches past its own step takes that hit away too", async () => {
-    // A hit a third of the way into step 1: it is drawn on into step 2.
-    const late = hitAt(1, SNARE, GRID_STEP + 80);
-    const further = hitAt(3, SNARE);
-    const { bridge, canvas } = await renderDrums({ ...beat, notes: [...project.notes, late, further] });
-
-    await drag(canvas, { ...cell(2, SNARE), clientX: PAD_GUTTER + 2.1 * STEP_PX }, cell(3, SNARE));
-
-    expect(bridge.commands).toEqual([{ type: "deleteNotes", notes: [ref(late), ref(further)] }]);
-  });
-
-  it("asks for nothing when every step it passes over already has its hit", async () => {
-    const full = { ...beat, notes: [...project.notes, hitAt(1, SNARE, GRID_STEP + 80), hitAt(2, SNARE)] };
-    const { bridge, canvas } = await renderDrums(full);
-
-    // From the empty start of step 1 (its hit is drawn from a third of the way in) over step 2.
-    await drag(canvas, { ...cell(1, SNARE), clientX: PAD_GUTTER + 1.1 * STEP_PX }, cell(2, SNARE));
-
+    expect(selected()).toBe("2 notes selected");
     expect(bridge.commands).toEqual([]);
     expect(bridge.batches).toEqual([]);
   });
@@ -236,97 +195,43 @@ describe("the Grid setting", () => {
     expect(bridge.commands).toEqual([{ ...addHit(2, SNARE), durationTicks: EIGHTH }]);
   });
 
-  it("still shows a hit that falls between the new columns, and a click on it takes it away", async () => {
+  it("leaves the hits there as they are: a sixteenth is still a sixteenth wide on a grid of eighths", async () => {
+    const { bridge, canvas } = await renderDrums();
+    await setGrid(EIGHTH);
+
+    // The kick on step 4 still ends where step 5 begins, so a click there is on empty grid, not on
+    // the kick. As on a synth track it adds at the start of the eighth it is in, which is where
+    // the kick is: two hits on one moment. (Whether a drum track should refuse that is the user's to say.)
+    await click(canvas, cell(5, KICK));
+
+    expect(bridge.commands).toEqual([{ ...addHit(4, KICK), durationTicks: EIGHTH }]);
+  });
+
+  it("still shows a hit that falls between the new columns, where it can be selected", async () => {
     const between = hitAt(1, SNARE);
     const { bridge, canvas } = await renderDrums({ ...beat, notes: [...beat.notes, between] });
     await setGrid(EIGHTH);
 
     await click(canvas, cell(1, SNARE));
+    await pressKey("Delete");
 
     expect(bridge.commands).toEqual([{ type: "deleteNotes", notes: [ref(between)] }]);
   });
-
-  it("takes away only the hit clicked where two share one of the wider steps", async () => {
-    const first = hitAt(2, SNARE);
-    const second = hitAt(3, SNARE);
-    const { bridge, canvas } = await renderDrums({ ...beat, notes: [...beat.notes, first, second] });
-    await setGrid(EIGHTH);
-
-    // Where only the first is drawn: it reaches from step 2 to step 4, the second from 3 to 5.
-    await click(canvas, { ...cell(2, SNARE), clientX: PAD_GUTTER + 2.2 * STEP_PX });
-
-    expect(bridge.commands).toEqual([{ type: "deleteNotes", notes: [ref(first)] }]);
-  });
 });
 
-describe("selecting hits", () => {
-  it("is with Shift: a Shift-click selects a hit and leaves it there", async () => {
+describe("the selected hits", () => {
+  it("are duplicated as notes are: a copy a step after", async () => {
     const { bridge, canvas } = await renderDrums();
-
-    await click(canvas, cell(4, KICK), { shiftKey: true });
-
-    expect(selected()).toBe("1 note selected");
-    expect(bridge.commands).toEqual([]);
-  });
-
-  it("a Shift-drag boxes hits, across pads", async () => {
-    const { bridge, canvas } = await renderDrums();
-
-    await drag(canvas, cell(3, SNARE), cell(5, KICK), { shiftKey: true });
-
-    expect(selected()).toBe("2 notes selected");
-    expect(bridge.commands).toEqual([]);
-    expect(bridge.batches).toEqual([]);
-  });
-
-  it("a Shift-drag that begins on a hit boxes too, and takes nothing away", async () => {
-    const { bridge, canvas } = await renderDrums();
-
-    await drag(canvas, cell(4, KICK), cell(4, SNARE), { shiftKey: true });
-
-    expect(selected()).toBe("2 notes selected");
-    expect(bridge.commands).toEqual([]);
-  });
-
-  it("a second Shift-click on a selected hit lets it go", async () => {
-    const { canvas } = await renderDrums();
-    await click(canvas, cell(4, KICK), { shiftKey: true });
-    await click(canvas, cell(4, SNARE), { shiftKey: true });
-
-    await click(canvas, cell(4, KICK), { shiftKey: true });
-
-    expect(selected()).toBe("1 note selected");
-  });
-
-  it("is said beside the grid, since a plain click does something else there", async () => {
-    const { user } = await renderDrums();
-
-    expect(screen.getByText(/Shift-click a hit to select it/)).toBeTruthy();
-
-    await user.click(screen.getByRole("button", { name: "Synth" }));
-    expect(screen.queryByText(/Shift-click a hit to select it/)).toBeNull();
-  });
-
-  it("a Shift-click on an empty cell puts no hit there", async () => {
-    const { bridge, canvas } = await renderDrums();
-
-    await click(canvas, cell(2, SNARE), { shiftKey: true });
-
-    expect(bridge.commands).toEqual([]);
-  });
-
-  it("lets a selected hit be duplicated, as a note is: a copy a step after it", async () => {
-    const { bridge, canvas } = await renderDrums();
-    await click(canvas, cell(4, KICK), { shiftKey: true });
+    await click(canvas, cell(4, KICK));
 
     await pressKey("d", { metaKey: true });
 
     expect(bridge.batches).toEqual([[addHit(5, KICK)]]);
   });
 
-  it("lets a selected hit be copied and pasted at the playhead, as a note is", async () => {
+  it("are copied and pasted at the playhead as notes are", async () => {
     const { bridge, canvas } = await renderDrums();
-    await click(canvas, cell(4, SNARE), { shiftKey: true });
+    await click(canvas, cell(4, SNARE));
 
     await pressKey("c", { metaKey: true });
     await pressKey("v", { metaKey: true });
@@ -335,7 +240,7 @@ describe("selecting hits", () => {
     expect(bridge.batches).toEqual([[addHit(0, SNARE)]]);
   });
 
-  it("selects every hit with Command-A, and Delete takes them away", async () => {
+  it("are all of them with Command-A, and Delete takes them away", async () => {
     const { bridge } = await renderDrums();
 
     await pressKey("a", { metaKey: true });
@@ -344,6 +249,7 @@ describe("selecting hits", () => {
 
     expect(bridge.commands).toEqual([{ type: "deleteNotes", notes: [ref(kick0), ref(kick4), ref(snare4)] }]);
   });
+
 });
 
 describe("a pad's name", () => {

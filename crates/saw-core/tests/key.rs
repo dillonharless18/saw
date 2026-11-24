@@ -197,13 +197,13 @@ fn in_key(root: u8, scale: &str) -> ProjectSettings {
 #[test]
 fn the_text_an_ai_reads_says_the_key_and_its_notes_or_that_there_is_none() {
     let mut s = session();
-    assert!(s.chat_context(&[]).contains("No key is set."), "{}", s.chat_context(&[]));
+    assert!(s.chat_context(&[], None).contains("No key is set."), "{}", s.chat_context(&[], None));
     assert!(s.project().read_region(1, 1).unwrap().contains("No key is set."));
 
     s.edit(vec![set(C, "minor")]).unwrap();
 
     let told = "Key: C minor (C D D# F G G# A#).";
-    assert!(s.chat_context(&[]).contains(told), "{}", s.chat_context(&[]));
+    assert!(s.chat_context(&[], None).contains(told), "{}", s.chat_context(&[], None));
     assert!(s.project().read_region(1, 1).unwrap().contains(told));
 }
 
@@ -216,7 +216,7 @@ fn a_key_describes_itself_with_its_notes_for_whoever_just_set_it() {
 fn a_key_is_named_by_its_root_and_scale_in_small_letters() {
     let mut s = session();
     s.edit(vec![set(6, "major-pentatonic")]).unwrap();
-    assert!(s.chat_context(&[]).contains("Key: F# major pentatonic (C# D# F# G# A#)."), "{}", s.chat_context(&[]));
+    assert!(s.chat_context(&[], None).contains("Key: F# major pentatonic (C# D# F# G# A#)."), "{}", s.chat_context(&[], None));
 }
 
 #[test]

@@ -19,8 +19,9 @@ export function readRegionTool(bridge: Pick<Bridge, "readRegion">): Tool {
     spec: {
       name: "read_region",
       description:
-        "Read the notes that start in a range of bars, as text: one note per line with its position " +
-        "(bar.beat.tick), pitch, length and velocity, under the tempo, time signature and loop. " +
+        "Read the notes that start in a range of bars, on every track, as text: under each track's name, one " +
+        "note per line with its position (bar.beat.tick), pitch, length and velocity (on a drum kit's track " +
+        "the pad that is hit stands in place of the pitch), all under the tempo, time signature and loop. " +
         "Bars count from 1 and the range includes both ends. Use it to look at any part of the music " +
         "the user's message did not already include.",
       inputSchema: {
@@ -87,14 +88,19 @@ export function writeNotesTool(
       inputSchema: {
         type: "object",
         properties: {
-          track: { type: "string", description: 'The track\'s name as read_region shows it, for example "Synth".' },
+          track: {
+            type: "string",
+            description: 'The track\'s name exactly as the user\'s message and read_region list it, for example "Synth".',
+          },
           start_bar: { type: "integer", description: "First bar to replace, counted from 1." },
           end_bar: { type: "integer", description: "Last bar to replace, inclusive." },
           notes: {
             type: "string",
             description:
               "The notes for those bars, one per line: bar.beat.tick pitch length velocity, for example " +
-              "`5.1.000 C3 1/8 v96`. Each must start inside the bar range. An empty string clears the bars.",
+              "`5.1.000 C3 1/8 v96`. On a drum kit's track the pad that is hit goes in place of the pitch, for " +
+              "example `5.1.000 kick 1/16 v100` (the pads are listed with the track; a pitch is refused there). " +
+              "Each must start inside the bar range. An empty string clears the bars.",
           },
           variation: {
             type: ["string", "null"],
@@ -211,7 +217,9 @@ export function transformNotesTool(
           },
           track: {
             type: ["string", "null"],
-            description: 'With "bars": the track\'s name as read_region shows it, for example "Synth". Otherwise null.',
+            description:
+              'With "bars": the track\'s name exactly as the user\'s message and read_region list it, for example ' +
+              '"Synth". Otherwise null.',
           },
           start_bar: { type: ["integer", "null"], description: 'With "bars": the first bar, counted from 1. Otherwise null.' },
           end_bar: { type: ["integer", "null"], description: 'With "bars": the last bar, inclusive. Otherwise null.' },
@@ -219,7 +227,8 @@ export function transformNotesTool(
             type: "string",
             enum: [...OPERATIONS],
             description:
-              "transpose: move every pitch by semitones. quantise: move every start to the nearest step (lengths " +
+              "transpose: move every pitch by semitones (refused on a drum kit's track, whose hits are pads, not " +
+              "pitches). quantise: move every start to the nearest step (lengths " +
               "are kept). set_velocity: play every note at velocity. scale_velocity: play every note percent " +
               "per cent as hard as now, keeping their differences.",
           },

@@ -1074,6 +1074,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           onBusy={setClaudeBusy}
           bridge={bridge}
           selection={selection}
+          showing={shown?.trackId ?? null}
           createProvider={createProvider}
           scales={scales}
           inputRef={chatInput}

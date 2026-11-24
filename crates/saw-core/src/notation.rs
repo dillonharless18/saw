@@ -3,11 +3,12 @@
 
 use std::fmt;
 
-use crate::{Key, Note, NoteRef, PADS, PPQ, Position, Project, TimelineNote};
+use crate::{Key, Note, NoteRef, PADS, PPQ, Pad, Position, Project, Sound, TimelineNote, TrackId};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
-C4 is MIDI note 60. Length is a note value (1/8, dotted 1/8., triplet 1/8t) or exact ticks (420tk).";
+C4 is MIDI note 60. Length is a note value (1/8, dotted 1/8., triplet 1/8t) or exact ticks (420tk). \
+On a drum kit's track the pad that is hit stands in place of the pitch (kick, closed-hat), and the length changes nothing.";
 
 const NOTE_NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 /// Note values a length can be named as: 1/1 down to 1/64.
@@ -41,10 +42,37 @@ impl fmt::Display for Position {
     }
 }
 
-/// The kit's pads, each with the pitch its hits are written as: `kick C2, snare C#2, …`.
+/// The kit's pads, each with the pitch its row is at, for the user (who
+/// sees pitches) and not the model (which writes `pad_words`): `kick C2, snare C#2, …`.
 pub(crate) fn pads_with_pitches() -> String {
     let named = PADS.map(|pad| format!("{} {}", pad.name(), pitch_name(pad.pitch())));
     named.join(", ")
+}
+
+/// A pad as the model reads and writes it: its name as one word (`closed-hat`).
+fn pad_word(pad: Pad) -> String {
+    pad.name().replace(' ', "-")
+}
+
+/// The kit's pads as the model writes them, lowest first: `kick, snare, …`.
+pub(crate) fn pad_words() -> String {
+    PADS.map(pad_word).join(", ")
+}
+
+/// The pad `word` names, however its words are joined and in any case: `closed-hat`, `Closed_Hat`.
+fn pad_called(word: &str) -> Option<Pad> {
+    let wanted = word.to_ascii_lowercase().replace('_', "-");
+    PADS.into_iter().find(|pad| pad_word(*pad) == wanted)
+}
+
+/// What a track is to the model: `a bass`, or for a kit `a drum kit: kick, snare, …` (the words it is written
+/// with). `a synth` for the synth, which is what a track is taken to be where nothing is said.
+fn sound_in_words(sound: Sound) -> String {
+    match sound.told_as() {
+        None => "a synth".to_string(),
+        Some(what) if sound.is_kit() => format!("{what}: {}", pad_words()),
+        Some(what) => what.to_string(),
+    }
 }
 
 pub(crate) fn pitch_name(pitch: u8) -> String {
@@ -227,12 +255,10 @@ impl Project {
             if on_track.is_empty() {
                 continue;
             }
-            // What the track plays, where it is not the synth. A kit's hits are
-            // written as pitches until they are written by pad name: say which is which.
+            // What the track plays, where it is not the synth: a kit with the words its hits are written with.
             let sound = match track.sound.told_as() {
                 None => String::new(),
-                Some(what) if track.sound.is_kit() => format!(" ({what}: {})", pads_with_pitches()),
-                Some(what) => format!(" ({what})"),
+                Some(_) => format!(" ({})", sound_in_words(track.sound)),
             };
             text.push_str(&format!("Track \"{}\"{sound}{scope}: {}\n", track.name, count(on_track.len())));
             for note in on_track {
@@ -284,11 +310,61 @@ impl Project {
         )
     }
 
+    /// The tracks in order, what each plays and how many notes it has in
+    /// each bar, with the one `showing` in the app named (if it is one of
+    /// them): what the model is told so that it can find its way without
+    /// reading every bar.
+    pub(crate) fn tracks_in_words(&self, showing: Option<TrackId>) -> String {
+        let bar = self.time_signature.ticks_per_bar();
+        let notes = self.timeline_notes();
+        let mut text = "Tracks, in order, each with how many notes start in each bar (as bar:notes, or first-last:notes \
+                        for bars in a row that each have that many; a bar not listed has none):\n"
+            .to_string();
+        for track in &self.tracks {
+            // The notes are in order of start, so the bars are too.
+            let mut by_bar: Vec<(u64, usize)> = Vec::new();
+            for note in notes.iter().filter(|n| n.track == track.id) {
+                let in_bar = note.start_tick / bar + 1;
+                match by_bar.last_mut() {
+                    Some((last, count)) if *last == in_bar => *count += 1,
+                    _ => by_bar.push((in_bar, 1)),
+                }
+            }
+            let total: usize = by_bar.iter().map(|(_, count)| count).sum();
+            // Bars in a row with the same count are said once, so that a long, even track is a short line.
+            let mut runs: Vec<(u64, u64, usize)> = Vec::new();
+            for (bar, count) in &by_bar {
+                match runs.last_mut() {
+                    Some((_, last, same)) if *last + 1 == *bar && same == count => *last = *bar,
+                    _ => runs.push((*bar, *bar, *count)),
+                }
+            }
+            let counts = if runs.is_empty() {
+                "no notes".to_string()
+            } else {
+                let each: Vec<String> = runs
+                    .iter()
+                    .map(|(first, last, count)| {
+                        if first == last { format!("{first}:{count}") } else { format!("{first}-{last}:{count}") }
+                    })
+                    .collect();
+                format!("{}, by bar {}", count(total), each.join(" "))
+            };
+            text.push_str(&format!("\"{}\" ({}): {counts}\n", track.name, sound_in_words(track.sound)));
+        }
+        if let Some(track) = self.tracks.iter().find(|t| Some(t.id) == showing) {
+            text.push_str(&format!("The user is looking at \"{}\".\n", track.name));
+        }
+        text
+    }
+
     fn note_line(&self, note: &TimelineNote) -> String {
+        // A kit's hit is the pad it is on. (One on no pad, which only a file made by hand could hold, is its pitch.)
+        let pad = Pad::at_pitch(note.pitch).filter(|_| note.sound.is_kit());
         format!(
             "{} {} {} v{}\n",
             self.position_at(note.start_tick),
-            pitch_name(note.pitch),
+            pad.map_or_else(|| pitch_name(note.pitch), pad_word),
             length_name(note.duration_ticks),
             note.velocity
         )
@@ -342,8 +418,22 @@ fn letter_semitones(letter: char) -> Option<i32> {
     })
 }
 
+/// The pitch a hit on the pad `text` names is written as.
+fn parse_pad(text: &str) -> Result<u8, String> {
+    pad_called(text).map(Pad::pitch).ok_or_else(|| {
+        format!(
+            "`{text}` is not a pad of the drum kit. On a drum track, write the pad that is hit in place of a pitch: {}",
+            pad_words()
+        )
+    })
+}
+
+/// The pitch `text` names (`C3`, `F#4`, `Bb2`), or what is wrong with it, in words for the model.
 fn parse_pitch(text: &str) -> Result<u8, String> {
     let problem = || {
+        if pad_called(text).is_some() {
+            return format!("`{text}` is a pad of the drum kit, and this is not a drum track: write a note name such as C3");
+        }
         format!("pitch `{text}` is not a note name from C-1 to G9, such as C3, F#4 or Bb2")
     };
     let mut chars = text.chars();
@@ -401,6 +491,12 @@ impl Project {
     /// Read note lines as the formatter writes them (`5.1.000 C3 1/8 v96`)
     /// into notes with absolute start ticks. Blank lines are skipped.
     pub fn parse_notes(&self, text: &str) -> Result<Vec<Note>, NotesError> {
+        self.parse_notes_for(text, Sound::Synth)
+    }
+
+    /// As `parse_notes`, for a track that plays `sound`: on a drum kit's
+    /// the lines name pads (`5.1.000 kick 1/16 v96`), not pitches.
+    pub fn parse_notes_for(&self, text: &str, sound: Sound) -> Result<Vec<Note>, NotesError> {
         let mut notes = Vec::new();
         let mut bad = Vec::new();
         for (index, line) in text.lines().enumerate() {
@@ -408,7 +504,7 @@ impl Project {
             if line.is_empty() {
                 continue;
             }
-            match self.parse_note(line) {
+            match self.parse_note(line, sound) {
                 Ok(note) => notes.push(note),
                 Err(problem) => bad.push(BadLine {
                     line: index + 1,
@@ -420,8 +516,15 @@ impl Project {
         if bad.is_empty() { Ok(notes) } else { Err(NotesError { lines: bad }) }
     }
 
-    fn parse_note(&self, line: &str) -> Result<Note, String> {
-        let parts: Vec<&str> = line.split_whitespace().collect();
+    /// One line as a note of a track that plays `sound`, or what is wrong with it, in words for the model.
+    fn parse_note(&self, line: &str, sound: Sound) -> Result<Note, String> {
+        let mut parts: Vec<&str> = line.split_whitespace().collect();
+        // Two words where the pitch goes ("closed hat") are a pad's name written apart, or meant as one:
+        // taken as one part, so that it is read as a pad, or refused as one and not as a line with a part too many.
+        let two_words = if parts.len() == 5 { format!("{}-{}", parts[1], parts[2]) } else { String::new() };
+        if parts.len() == 5 && (sound.is_kit() || pad_called(&two_words).is_some()) {
+            parts.splice(1..3, [two_words.as_str()]);
+        }
         let [position, pitch, length, velocity] = parts[..] else {
             return Err(format!(
                 "expected 4 parts (position pitch length velocity), found {}",
@@ -430,7 +533,7 @@ impl Project {
         };
         Ok(Note {
             start_tick: self.parse_position(position)?,
-            pitch: parse_pitch(pitch)?,
+            pitch: if sound.is_kit() { parse_pad(pitch)? } else { parse_pitch(pitch)? },
             duration_ticks: parse_length(length)?,
             velocity: parse_velocity(velocity)?,
         })

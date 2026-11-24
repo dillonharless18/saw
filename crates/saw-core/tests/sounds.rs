@@ -5,7 +5,7 @@ mod common;
 
 use common::{C4, SIXTEENTH};
 use saw_core::{
-    Command, CommandError, NoteRef, NotesWrite, PADS, Pad, Project, SOUNDS, Session, Sound, TimeSignature, TrackId, Transform,
+    Command, CommandError, NoteRef, NotesWrite, PADS, Pad, Project, SOUNDS, Session, Sound, WriteError, TimeSignature, TrackId, Transform,
     TransformTarget,
 };
 use serde_json::{Value, json};
@@ -157,9 +157,27 @@ fn a_drum_tracks_hits_can_still_be_made_louder_or_quantised_by_a_transform() {
         start_bar: 1,
         end_bar: 1,
     };
-    s.transform_notes(target, Transform::SetVelocity { velocity: 60 }).unwrap();
+    let louder = s.transform_notes(target, Transform::SetVelocity { velocity: 60 }).unwrap();
+    assert_eq!(louder.chosen().added[0].velocity, 60);
 
-    assert!(s.proposal().is_some());
+    // A hit a little late, pulled back onto the sixteenth.
+    let late = s.project().time_signature().ticks_per_bar() + SIXTEENTH + 7;
+    s.edit(vec![Command::AddNote {
+        track: drums,
+        pitch: Pad::Snare.pitch(),
+        start_tick: late,
+        duration_ticks: SIXTEENTH,
+        velocity: HIT_VELOCITY,
+    }])
+    .unwrap();
+    let in_bar_2 = TransformTarget::Bars {
+        track: "Drums",
+        start_bar: 2,
+        end_bar: 2,
+    };
+    let tightened = s.transform_notes(in_bar_2, Transform::Quantise { step_ticks: SIXTEENTH }).unwrap();
+    assert_eq!(tightened.chosen().added[0].start_tick, late - 7);
+    assert_eq!(tightened.chosen().added[0].pitch, Pad::Snare.pitch());
 }
 
 #[test]
@@ -168,7 +186,7 @@ fn notes_written_for_a_drum_track_off_its_pads_are_refused_with_the_reason() {
 
     let refused = s.write_notes(NotesWrite::new("Drums", 1, 1, "1.1.000 C4 1/16 v100")).unwrap_err();
 
-    assert!(refused.to_string().contains("pads"), "{refused}");
+    assert!(refused.to_string().contains("is not a pad of the drum kit"), "{refused}");
     assert!(s.proposal().is_none());
 }
 
@@ -240,15 +258,182 @@ fn a_file_with_a_sound_this_build_does_not_know_or_a_hit_on_no_pad_is_not_opened
     assert!(refused.to_string().contains("pad"), "{refused}");
 }
 
+/// The kit's pads as Claude reads and writes them: each one word.
+const PAD_WORDS: &str = "kick, snare, clap, low-tom, mid-tom, high-tom, closed-hat, open-hat";
+
 #[test]
-fn claude_is_told_which_track_is_a_kit_and_which_pitch_is_which_pad() {
+fn claude_reads_a_drum_tracks_hits_by_the_names_of_their_pads() {
     let (mut s, drums) = with_drums();
     note_at(&mut s, drums, Pad::Snare.pitch()).unwrap();
+    note_at(&mut s, drums, Pad::ClosedHat.pitch()).unwrap();
 
     let read = s.project().read_region(1, 1).unwrap();
 
-    assert!(read.contains("Track \"Drums\" (a drum kit: kick C2, snare C#2, clap D2,"), "{read}");
+    assert!(read.contains(&format!("Track \"Drums\" (a drum kit: {PAD_WORDS}), bar 1: 2 notes\n")), "{read}");
+    assert!(read.contains("\n1.1.000 snare 1/16 v100\n"), "{read}");
+    assert!(read.contains("\n1.1.000 closed-hat 1/16 v100\n"), "a pad's name is one word: {read}");
     assert!(!read.contains("Track \"Synth\" (a drum kit"), "{read}");
+    assert!(read.contains("On a drum kit's track the pad that is hit stands in place of the pitch"), "{read}");
+}
+
+#[test]
+fn the_selection_claude_is_shown_names_a_drum_tracks_hits_by_pad_too() {
+    let (mut s, drums) = with_drums();
+    let hit = note_at(&mut s, drums, Pad::OpenHat.pitch()).unwrap();
+
+    let told = s.project().describe_selection(&hit);
+
+    assert!(told.contains("1.1.000 open-hat 1/16 v100"), "{told}");
+}
+
+#[test]
+fn claude_writes_a_drum_tracks_hits_by_pad_name() {
+    let (mut s, _) = with_drums();
+
+    let proposal = s
+        .write_notes(NotesWrite::new("Drums", 1, 1, "1.1.000 kick 1/16 v110\n1.2.000 closed-hat 1/16 v80\n1.3.000 snare 1/16 v100"))
+        .unwrap();
+
+    let written: Vec<(u8, u8)> = proposal.chosen().added.iter().map(|n| (n.pitch, n.velocity)).collect();
+    assert_eq!(written, [(Pad::Kick.pitch(), 110), (Pad::ClosedHat.pitch(), 80), (Pad::Snare.pitch(), 100)]);
+    let id = proposal.id;
+    s.accept(id).unwrap();
+    assert_eq!(s.project().timeline_notes().len(), 3);
+}
+
+#[test]
+fn a_pads_name_is_read_however_its_two_words_are_joined_and_in_any_case() {
+    let (mut s, _) = with_drums();
+
+    let proposal = s
+        .write_notes(NotesWrite::new(
+            "Drums",
+            1,
+            1,
+            "1.1.000 closed_hat 1/16 v100\n1.2.000 Closed-Hat 1/16 v100\n1.3.000 closed hat 1/16 v100\n1.4.000 KICK 1/16 v100",
+        ))
+        .unwrap();
+
+    let pitches: Vec<u8> = proposal.chosen().added.iter().map(|n| n.pitch).collect();
+    let hat = Pad::ClosedHat.pitch();
+    assert_eq!(pitches, [hat, hat, hat, Pad::Kick.pitch()]);
+}
+
+#[test]
+fn what_claude_reads_of_a_drum_track_can_be_written_back_as_it_is() {
+    let (mut s, drums) = with_drums();
+    for pad in PADS {
+        note_at(&mut s, drums, pad.pitch()).unwrap();
+    }
+    let read = s.project().read_region(1, 1).unwrap();
+    let lines: Vec<&str> = read.lines().filter(|line| line.starts_with("1.")).collect();
+    // Bar 2 is empty, so the same hits written there are a change.
+    let in_bar_2: Vec<String> = lines.iter().map(|line| line.replacen("1.", "2.", 1)).collect();
+
+    let proposal = s.write_notes(NotesWrite::new("Drums", 2, 2, &in_bar_2.join("\n"))).unwrap();
+
+    assert_eq!(proposal.chosen().added.len(), PADS.len());
+}
+
+#[test]
+fn a_pitch_or_a_word_that_is_no_pad_is_refused_on_a_drum_track_and_the_pads_are_listed() {
+    let (mut s, _) = with_drums();
+
+    for no_pad in ["C2", "cowbell"] {
+        let line = format!("1.1.000 {no_pad} 1/16 v100");
+        let refused = s.write_notes(NotesWrite::new("Drums", 1, 1, &line)).unwrap_err().to_string();
+
+        assert!(refused.contains(&format!("`{no_pad}` is not a pad of the drum kit")), "{refused}");
+        assert!(refused.contains(PAD_WORDS), "{refused}");
+        assert!(s.proposal().is_none());
+    }
+}
+
+#[test]
+fn a_pads_name_is_refused_on_a_track_of_pitches_and_claude_is_told_why() {
+    let (mut s, _) = with_drums();
+
+    let refused = s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 kick 1/16 v100")).unwrap_err().to_string();
+
+    assert!(refused.contains("`kick` is a pad of the drum kit, and this is not a drum track"), "{refused}");
+    assert!(s.proposal().is_none());
+}
+
+// --- The tracks, as Claude is told of them with each question. ---
+
+/// A synth with two notes in bar 1 and one in bar 3, an empty bass, and drums with a hit in bar 2.
+fn three_tracks() -> (Session, [TrackId; 3]) {
+    let (mut s, drums) = with_drums();
+    add(&mut s, "Low end", Sound::Bass).unwrap();
+    let synth = s.project().tracks()[0].id;
+    let bass = s.project().tracks()[2].id;
+    let bar = s.project().time_signature().ticks_per_bar();
+    for (track, pitch, start_tick) in [(synth, C4, 0), (synth, C4 + 4, SIXTEENTH), (synth, C4, 2 * bar), (drums, Pad::Kick.pitch(), bar)] {
+        s.edit(vec![Command::AddNote {
+            track,
+            pitch,
+            start_tick,
+            duration_ticks: SIXTEENTH,
+            velocity: HIT_VELOCITY,
+        }])
+        .unwrap();
+    }
+    (s, [synth, drums, bass])
+}
+
+#[test]
+fn the_context_lists_the_tracks_in_order_with_what_each_plays() {
+    let (s, _) = three_tracks();
+
+    let context = s.chat_context(&[], None);
+
+    let synth = context.find("\"Synth\" (a synth)").expect(&context);
+    let drums = context.find(&format!("\"Drums\" (a drum kit: {PAD_WORDS})")).expect(&context);
+    let bass = context.find("\"Low end\" (a bass)").expect(&context);
+    assert!(synth < drums && drums < bass, "{context}");
+}
+
+#[test]
+fn the_context_says_which_track_the_user_is_looking_at() {
+    let (s, [_, _, bass]) = three_tracks();
+
+    let context = s.chat_context(&[], Some(bass));
+
+    assert!(context.contains("The user is looking at \"Low end\"."), "{context}");
+}
+
+#[test]
+fn the_context_does_not_guess_at_the_track_showing_when_it_is_not_told_or_the_track_is_gone() {
+    let (s, _) = three_tracks();
+
+    for showing in [None, Some(TrackId(99))] {
+        let context = s.chat_context(&[], showing);
+        assert!(!context.contains("is looking at"), "{context}");
+    }
+}
+
+#[test]
+fn the_context_counts_the_notes_in_each_bar_of_each_track_leaving_out_empty_bars() {
+    let (s, _) = three_tracks();
+
+    let context = s.chat_context(&[], None);
+
+    assert!(context.contains("\"Synth\" (a synth): 3 notes, by bar 1:2 3:1\n"), "{context}");
+    assert!(context.contains("): 1 note, by bar 2:1\n"), "{context}");
+    assert!(context.contains("\"Low end\" (a bass): no notes\n"), "{context}");
+    assert!(context.contains("by bar"), "{context}");
+    assert!(context.contains("bar:notes"), "the counts are explained: {context}");
+}
+
+#[test]
+fn the_context_says_which_track_an_open_proposal_is_on() {
+    let (mut s, _) = three_tracks();
+    s.write_notes(NotesWrite::new("Low end", 1, 1, "1.1.000 C2 1/4 v100")).unwrap();
+
+    let context = s.chat_context(&[], None);
+
+    assert!(context.contains("not been accepted"), "{context}");
+    assert!(context.contains("It is on the track \"Low end\"."), "{context}");
 }
 
 fn set_sound(s: &mut Session, track: TrackId, sound: Sound) -> Result<Vec<NoteRef>, CommandError> {
@@ -542,4 +727,76 @@ fn the_low_instruments_open_low_and_each_sax_lower_than_the_one_before() {
         let (low, high) = sound.home_range();
         assert_eq!(high - low + 1, 24, "{sound:?} opens on two octaves of rows");
     }
+}
+
+#[test]
+fn bars_in_a_row_with_as_many_notes_each_are_counted_once_in_the_context() {
+    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let track = s.project().tracks()[0].id;
+    let bar = s.project().time_signature().ticks_per_bar();
+    // One note in each of bars 1 to 3, then two in bar 4.
+    for start_tick in [0, bar, 2 * bar, 3 * bar, 3 * bar + SIXTEENTH] {
+        s.edit(vec![Command::AddNote {
+            track,
+            pitch: C4,
+            start_tick,
+            duration_ticks: SIXTEENTH,
+            velocity: HIT_VELOCITY,
+        }])
+        .unwrap();
+    }
+
+    let context = s.chat_context(&[], None);
+
+    assert!(context.contains("\"Synth\" (a synth): 5 notes, by bar 1-3:1 4:2\n"), "{context}");
+    assert!(context.contains("first-last:notes"), "the form is explained: {context}");
+}
+
+#[test]
+fn a_pad_written_as_two_words_is_refused_as_a_pad_wherever_it_cannot_be_one() {
+    let (mut s, _) = with_drums();
+
+    let on_synth = s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 closed hat 1/16 v100")).unwrap_err().to_string();
+    assert!(on_synth.contains("`closed-hat` is a pad of the drum kit, and this is not a drum track"), "{on_synth}");
+
+    let no_such_pad = s.write_notes(NotesWrite::new("Drums", 1, 1, "1.1.000 hi hat 1/16 v100")).unwrap_err().to_string();
+    assert!(no_such_pad.contains("`hi-hat` is not a pad of the drum kit"), "{no_such_pad}");
+    assert!(no_such_pad.contains(PAD_WORDS), "{no_such_pad}");
+}
+
+#[test]
+fn a_variation_for_another_track_does_not_join_the_open_ones_and_claude_is_told_why() {
+    let (mut s, _) = three_tracks();
+    let labelled = |track, notes, into| NotesWrite {
+        variation: Some("one"),
+        into,
+        ..NotesWrite::new(track, 1, 1, notes)
+    };
+    let open = s.write_notes(labelled("Drums", "1.1.000 kick 1/16 v100", None)).unwrap().id;
+
+    let other_track = NotesWrite {
+        variation: Some("two"),
+        ..labelled("Low end", "1.1.000 C2 1/4 v100", Some(open))
+    };
+    let refused = s.write_notes(other_track).unwrap_err();
+
+    assert_eq!(refused, WriteError::VariationOnAnotherTrack { open_on: "Drums".to_string() });
+    assert!(refused.to_string().contains("the open variations are for the track \"Drums\""), "{refused}");
+    let still_open = s.proposal().unwrap();
+    assert_eq!((still_open.id, still_open.variations.len()), (open, 1));
+}
+
+#[test]
+fn the_context_names_an_open_proposals_track_by_the_name_it_has_now() {
+    let (mut s, [_, _, bass]) = three_tracks();
+    s.write_notes(NotesWrite::new("Low end", 1, 1, "1.1.000 C2 1/4 v100")).unwrap();
+    s.edit(vec![Command::RenameTrack {
+        track: bass,
+        name: "Sub".to_string(),
+    }])
+    .unwrap();
+
+    let context = s.chat_context(&[], None);
+
+    assert!(context.contains("It is on the track \"Sub\"."), "{context}");
 }

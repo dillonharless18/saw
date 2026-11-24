@@ -396,8 +396,12 @@ export interface Bridge {
    * the text a model reads. Rejects with a readable message on a bad range.
    */
   readRegion(startBar: number, endBar: number): Promise<string>;
-  /** The project facts and the selected notes as text, sent with each chat question. */
-  chatContext(selection: NoteRef[]): Promise<string>;
+  /**
+   * The project facts, the selected notes and the tracks as text, sent with
+   * each chat question. `showing` is the id of the track in the editor, so
+   * that Claude is told which one the user is looking at; null if none is.
+   */
+  chatContext(selection: NoteRef[], showing: number | null): Promise<string>;
   /**
    * Propose what `write` asks for. Nothing changes until the proposal is
    * accepted. Rejects with a message the model can act on.
@@ -470,7 +474,7 @@ export const tauriBridge: Bridge = {
   undoStep: (step) => invoke<StepUndoResult>("undo_step", { step }),
   setProject: (settings) => invoke<SettingsResult>("set_project", { settings }),
   readRegion: (startBar, endBar) => invoke<string>("read_region", { startBar, endBar }),
-  chatContext: (selection) => invoke<string>("chat_context", { selection }),
+  chatContext: (selection, showing) => invoke<string>("chat_context", { selection, showing }),
   writeNotes: (write) => invoke<WriteResult>("write_notes", { write }),
   transformNotes: (request) => invoke<WriteResult>("transform_notes", { request }),
   acceptProposal: (id) => invoke<AcceptResult>("accept_proposal", { id }),

@@ -98,5 +98,5 @@ fn changing_the_tempo_keeps_an_open_proposal_and_is_heard_with_it() {
 fn the_text_claude_reads_gives_the_new_tempo() {
     let mut s = Session::new(one_note());
     s.edit(vec![set_tempo(97.5)]).unwrap();
-    assert!(s.chat_context(&[]).contains("Tempo 97.5 bpm"), "{}", s.chat_context(&[]));
+    assert!(s.chat_context(&[], None).contains("Tempo 97.5 bpm"), "{}", s.chat_context(&[], None));
 }

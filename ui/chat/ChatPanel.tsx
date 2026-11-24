@@ -79,6 +79,8 @@ export interface ChatPanelProps {
   ref?: Ref<ChatHandle>;
   bridge: Bridge;
   selection: readonly NoteRef[];
+  /** The id of the track showing in the editor, which Claude is told the user is looking at; null if none is. */
+  showing: number | null;
   createProvider(apiKey: string): ModelProvider;
   /** The scales a project can be in, for Claude to choose from when it sets the key. Empty until they are known. */
   scales: readonly ScaleInfo[];
@@ -286,6 +288,7 @@ export function ChatPanel({
   ref,
   bridge,
   selection,
+  showing,
   createProvider,
   scales,
   inputRef,
@@ -553,7 +556,7 @@ export function ChatPanel({
     shown.current = "";
     setPending({ text: "", activity: null });
     try {
-      const facts = await bridge.chatContext([...asked.current]);
+      const facts = await bridge.chatContext([...asked.current], showing);
       const context = earlier && earlier.length > 0 ? `${facts}\n${EARLIER_CONVERSATION_NOTE}` : facts;
       const setup = { provider, tools, system: SYSTEM_PROMPT };
       const result = await ask(setup, history.current, withContext(context, question), onEvent, signal);

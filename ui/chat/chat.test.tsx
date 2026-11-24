@@ -4,18 +4,22 @@
 // provider (scripted turns). The tool loop, the read_region tool and the
 // panel run for real.
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import { ModelError, type ModelEvent, type ModelProvider } from "../model/provider";
-import { createFakeBridge } from "../testing/fakeBridge";
+import { createFakeBridge, track } from "../testing/fakeBridge";
 import { click, onLow, project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, turn, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
+
+/** The ids of the two tracks of a project that has a bass beside its synth. */
+const SYNTH = 1;
+const BASS = 2;
 
 interface Setup {
   bridge?: ReturnType<typeof createFakeBridge>;
@@ -57,6 +61,30 @@ describe("asking about the music", () => {
     expect(screen.getByText("what is going on here?")).toBeTruthy();
     expect((await chatBox()).value).toBe("");
     expect(keysUsed).toEqual(["test-key"]);
+  });
+
+  it("tells Claude which track is showing with each question: the first, then the one the user moves to", async () => {
+    const twoTracks = { ...project, tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { sound: "bass" })] };
+    const { user, bridge } = await renderApp([says("The synth."), says("The bass.")], { bridge: createFakeBridge(twoTracks) });
+
+    await send(user, "what am I looking at?");
+    await screen.findByText("The synth.");
+    await user.click(within(screen.getByRole("navigation", { name: "Tracks" })).getByRole("button", { name: "Bass" }));
+    await send(user, "and now?");
+    await screen.findByText("The bass.");
+
+    expect(bridge.contextShowing).toEqual([SYNTH, BASS]);
+  });
+
+  it("tells Claude to choose the track by what is asked for, and how a drum track is written", async () => {
+    const { user, provider } = await renderApp([says("Done.")]);
+
+    await send(user, "write me a bassline");
+    await screen.findByText("Done.");
+
+    const told = provider.requests[0].system;
+    expect(told).toContain("Choose the track by what is asked for, not by which one is showing: a bassline goes on a bass track");
+    expect(told).toContain("names the pad that is hit where a pitch would be");
   });
 
   it("sends the selected notes as context with the question", async () => {

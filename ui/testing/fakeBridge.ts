@@ -508,8 +508,11 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.regionCalls.push({ startBar, endBar });
       return fake.region(startBar, endBar);
     },
-    async chatContext(selection: NoteRef[]) {
+    /** The track each call of `chatContext` said was showing. */
+    contextShowing: [] as (number | null)[],
+    async chatContext(selection: NoteRef[], showing: number | null) {
       fake.contextCalls.push(selection);
+      fake.contextShowing.push(showing);
       return selection.length === 0 ? "Nothing is selected." : `Selected: ${selection.length} notes`;
     },
     async getApiKey(): Promise<string | null> {

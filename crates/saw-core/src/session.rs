@@ -126,6 +126,9 @@ pub enum WriteError {
     NothingToChange { bars: String },
     /// The proposal already holds as many variations as it can.
     TooManyVariations { max: usize },
+    /// The variation is for another track than the open variations are
+    /// for (`open_on`): they are alternatives for one track.
+    VariationOnAnotherTrack { open_on: String },
 }
 
 impl fmt::Display for WriteError {
@@ -154,6 +157,12 @@ impl fmt::Display for WriteError {
                 "nothing was written: {bars} reaches beyond the end of the project, which is {length_bars} bar{} long. \
                  Write within it, or make the project longer first.",
                 if *length_bars == 1 { "" } else { "s" }
+            ),
+            WriteError::VariationOnAnotherTrack { open_on } => write!(
+                f,
+                "nothing was written: the open variations are for the track \"{open_on}\", and a variation is an \
+                 alternative for that same track. A change to another track is a proposal of its own: write it with \
+                 variation null once the user has accepted or rejected the open one (writing it now would discard the open one)."
             ),
             WriteError::TooManyVariations { max } => write!(
                 f,
@@ -325,14 +334,20 @@ impl Session {
     }
 
     /// What the model is told alongside each question: the project facts,
-    /// the selected notes, and any proposal of its own that is still open, so
-    /// it can add to it or replace it knowingly.
-    pub fn chat_context(&self, selection: &[NoteRef]) -> String {
+    /// the selected notes, the tracks, and any proposal of its own that is
+    /// still open, so it can add to it or replace it knowingly.
+    ///
+    /// `showing` is the track the user has in the editor, if the app says.
+    pub fn chat_context(&self, selection: &[NoteRef], showing: Option<TrackId>) -> String {
         let mut text = self.project.describe_selection(selection);
+        text.push_str(&self.project.tracks_in_words(showing));
         let Some(proposal) = &self.proposal else {
             return text;
         };
         text.push_str("A change you proposed is still open: it has not been accepted or rejected, and the music is unchanged.");
+        if let Some(track) = self.project.tracks().iter().find(|t| t.id == proposal.chosen().track) {
+            text.push_str(&format!(" It is on the track \"{}\".", track.name));
+        }
         if proposal.variations.iter().all(|v| !v.label.is_empty()) {
             let labels: Vec<String> = proposal.variations.iter().map(|v| format!("\"{}\"", v.label)).collect();
             text.push_str(&format!(
@@ -570,6 +585,11 @@ impl Session {
                 .is_some_and(|open| Some(open.id) == write.into && open.variations.iter().all(|v| !v.label.is_empty()));
 
         if let (true, Some(open)) = (joins, self.proposal.as_mut()) {
+            let open_on = open.chosen().track;
+            if open_on != variation.track {
+                let name = |id| self.project.tracks().iter().find(|t| t.id == id).map_or(String::new(), |t| t.name.clone());
+                return Err(WriteError::VariationOnAnotherTrack { open_on: name(open_on) });
+            }
             match open.variations.iter().position(|v| v.label == variation.label) {
                 Some(same_label) => open.variations[same_label] = variation,
                 None if open.variations.len() >= MAX_VARIATIONS => {
@@ -617,10 +637,10 @@ impl Session {
             notes: text,
             ..
         } = *write;
-        let track = self
+        let (track, sound) = self
             .project
             .track_called(track)
-            .map(|t| t.id)
+            .map(|t| (t.id, t.sound))
             .map_err(|known| WriteError::UnknownTrack {
                 name: track.to_string(),
                 known,
@@ -632,7 +652,7 @@ impl Session {
                 length_bars: self.project.length_bars(),
             });
         }
-        let added = self.project.parse_notes(text).map_err(WriteError::Notes)?;
+        let added = self.project.parse_notes_for(text, sound).map_err(WriteError::Notes)?;
 
         let in_bars = |tick: u64| (start_tick..end_tick).contains(&tick);
         let outside: Vec<String> = added

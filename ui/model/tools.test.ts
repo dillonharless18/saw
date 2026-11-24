@@ -601,6 +601,23 @@ describe("every tool the model is offered", () => {
   );
 });
 
+describe("the copy_bars tool when asked to extend", () => {
+  it("joins the proposal left open by an earlier question, or none when it is not asked to", async () => {
+    const OPEN_FROM_BEFORE = 7;
+    const bridge = createFakeBridge();
+    const tool = copyBarsTool(bridge, () => {}, { answering: () => null, open: () => OPEN_FROM_BEFORE });
+    const input = { track: "Synth", from_start_bar: 1, from_end_bar: 4, to_start_bar: 5, times: 1, variation: "busy" };
+
+    await tool.run({ ...input, extend: true });
+    await tool.run({ ...input, extend: false });
+
+    expect(bridge.copyCalls.map((copy) => [copy.variation, copy.into])).toEqual([
+      ["busy", OPEN_FROM_BEFORE],
+      ["busy", null],
+    ]);
+  });
+});
+
 describe("the copy_bars tool", () => {
   const INPUT = { track: "Synth", from_start_bar: 1, from_end_bar: 4, to_start_bar: 5, times: 3, variation: null, extend: false };
 
@@ -623,6 +640,11 @@ describe("the copy_bars tool", () => {
     for (const bad of [null, { ...INPUT, times: 0 }, { ...INPUT, times: 1.5 }, { ...INPUT, to_start_bar: 0 }, { ...INPUT, track: "" }]) {
       await expect(tool.run(bad)).rejects.toThrow("INVALID_INPUT");
     }
+    expect(bridge.copyCalls).toEqual([]);
+
+    // More copies than a project has bars, and a label that is not text.
+    await expect(tool.run({ ...INPUT, times: 1_000 })).rejects.toThrow("INVALID_INPUT");
+    await expect(tool.run({ ...INPUT, variation: 2 })).rejects.toThrow("INVALID_INPUT");
     expect(bridge.copyCalls).toEqual([]);
 
     bridge.refuseCopy = "nothing was copied: the copies would land on the bars being copied";

@@ -627,3 +627,23 @@ describe("a proposal that is overtaken", () => {
     expect(bridge.rejectCalls).toBe(0);
   });
 });
+
+describe("a section Claude writes and then lays out", () => {
+  it("is one proposal: the copy joins what was written in the same answer, and the chat says what Claude is doing", async () => {
+    const copyCall: ToolCall = {
+      id: "c1",
+      name: "copy_bars",
+      input: { track: null, from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, variation: null, extend: false },
+    };
+    const { bridge, user } = await renderApp([asks(writeCall), asks(copyCall), says("I doubled the rhythm in bar 1.")]);
+
+    const card = await askForEdit(user);
+
+    // The copy was sent into the proposal the write had opened, so there is one proposal and one card.
+    expect(bridge.copyCalls).toEqual([
+      { track: null, fromStartBar: 1, fromEndBar: 1, toStartBar: 2, times: 1, variation: null, into: 1 },
+    ]);
+    expect(bridge.proposalsOpened).toBe(1);
+    expect(screen.getAllByRole("group", { name: "Proposed change" })).toEqual([card]);
+  });
+});

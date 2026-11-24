@@ -129,7 +129,9 @@ function describeToolCall(call: ToolCall): string {
       : `Changing the notes in bars ${input.start_bar} to ${input.end_bar}…`;
   }
   if (call.name === "copy_bars") {
-    return `Copying bars ${input.from_start_bar} to ${input.from_end_bar} to bar ${input.to_start_bar}…`;
+    const copied =
+      input.from_start_bar === input.from_end_bar ? `bar ${input.from_start_bar}` : `bars ${input.from_start_bar} to ${input.from_end_bar}`;
+    return `Copying ${copied} to bar ${input.to_start_bar}${input.times === 1 ? "" : `, ${input.times} times`}…`;
   }
   if (call.name === "set_project") return "Changing the project…";
   if (call.name === "change_track") return "Changing the tracks…";

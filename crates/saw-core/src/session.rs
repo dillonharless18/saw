@@ -6,7 +6,8 @@ use std::fmt;
 
 use crate::notation::bars;
 use crate::{
-    ClipContent, Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Project, RegionError, SOUNDS, Sound, TrackId,
+    ClipContent, Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Project, RegionError, SOUNDS, Sound,
+    TimelineNote, TrackId,
     TrackSetting, Transform, TransformError, TransformTarget,
 };
 
@@ -290,6 +291,21 @@ pub struct BarsCopy<'a> {
     pub into: Option<u32>,
 }
 
+/// What a copy of bars came to, for telling the model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BarsCopied {
+    /// The proposal it is in.
+    pub id: u32,
+    /// The bars copied to, in words: "bars 5 to 16".
+    pub to: String,
+    /// Each track that had notes to copy, by name, with how many notes were put there.
+    pub filled: Vec<(String, usize)>,
+    /// The tracks, by name, with nothing to copy but notes where the copy went: those bars are cleared.
+    pub cleared: Vec<String>,
+    /// How many notes, in the music or only proposed, give way to the copy.
+    pub replaced: usize,
+}
+
 /// Why bars were not copied. Worded for the model that asked.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CopyError {
@@ -301,8 +317,15 @@ pub enum CopyError {
     OntoItself { from: String, to: String },
     /// The copies would reach beyond the end of the project.
     BeyondProject { to: String, length_bars: u32 },
-    /// No notes start in the bars to copy, and none where they would go.
-    NothingToCopy { from: String },
+    /// The bars to copy reach beyond the end of the project.
+    FromBeyondProject { from: String, length_bars: u32 },
+    /// No notes start in the bars to copy, and none where they would go, on
+    /// `track` (on any track, for none).
+    NothingToCopy { from: String, to: String, track: Option<String> },
+    /// A copy with no label was to join an open set of variations, which have these `labels`.
+    AmongVariations { labels: Vec<String> },
+    /// A copy with a label was to join an open proposal that is a single change.
+    BesidePlain,
     /// The proposal could not take it (see `WriteError`).
     Proposal(WriteError),
 }
@@ -326,10 +349,32 @@ impl fmt::Display for CopyError {
                  longer with set_project first, or copy fewer times.",
                 if *length_bars == 1 { "" } else { "s" }
             ),
-            CopyError::NothingToCopy { from } => write!(
+            CopyError::FromBeyondProject { from, length_bars } => write!(
                 f,
-                "nothing was copied: no notes start in {from} there, and none where they would go, so there is nothing \
-                 to copy or to clear. (Notes you have proposed are copied only by a call that joins that proposal.)"
+                "nothing was copied: {from} cannot be copied, because the project is {length_bars} bar{} long. Copy \
+                 bars that are in the project.",
+                if *length_bars == 1 { "" } else { "s" }
+            ),
+            CopyError::NothingToCopy { from, to, track } => {
+                let whose = track.as_ref().map_or("on any track".to_string(), |name| format!("on the track \"{name}\""));
+                write!(
+                    f,
+                    "nothing was copied: no notes start in {from} {whose}, and none in {to} where they would go, so \
+                     there is nothing to copy or to clear. (Notes that are only proposed are copied by a call that \
+                     joins their proposal: one made in the same answer, or with extend true.)"
+                )
+            }
+            CopyError::AmongVariations { labels } => write!(
+                f,
+                "nothing was copied: the open proposal offers variations ({}), and this copy has no variation label. \
+                 Give it the label of the variation whose notes it should copy (copy once for each variation that \
+                 should have it).",
+                quoted(labels)
+            ),
+            CopyError::BesidePlain => write!(
+                f,
+                "nothing was copied: the open proposal is a single change with no variations, and this copy has a \
+                 variation label. Copy with variation null to add to it."
             ),
             CopyError::Proposal(e) => write!(f, "{e}"),
         }
@@ -855,10 +900,11 @@ impl Session {
         self.propose(variation, write.into)
     }
 
-    /// Propose what `copy` asks for (see `BarsCopy`). The project is not
-    /// changed. It joins the proposal `into` names as a write does, and a
-    /// copy that cannot be made leaves everything as it was.
-    pub fn copy_bars(&mut self, copy: BarsCopy) -> Result<&Proposal, CopyError> {
+    /// Propose what `copy` asks for (see `BarsCopy`), and say what it came
+    /// to. The project is not changed. It joins the proposal `into` names as
+    /// a write does, and a copy that cannot be made leaves everything as it
+    /// was.
+    pub fn copy_bars(&mut self, copy: BarsCopy) -> Result<BarsCopied, CopyError> {
         let label = copy.variation.map(str::trim).filter(|label| !label.is_empty()).unwrap_or("");
         let tracks: Vec<TrackId> = match copy.track {
             Some(name) => vec![
@@ -875,66 +921,87 @@ impl Session {
         if copy.times == 0 {
             return Err(CopyError::NoTimes);
         }
+        let length_bars = self.project.length_bars();
         let (from_start, from_end) = self.project.bar_range(copy.from_start_bar, copy.from_end_bar).map_err(CopyError::Region)?;
-        // The bars copied to: as many as are copied, `times` over, from `to_start_bar`.
+        let from = bars(copy.from_start_bar, copy.from_end_bar);
+        if copy.from_end_bar > length_bars {
+            return Err(CopyError::FromBeyondProject { from, length_bars });
+        }
+        // The bars copied to: as many as are copied, `times` over, from `to_start_bar`. (The bars copied are in
+        // the project, so their count is small, and the sum is far from the most a bar number can be.)
         let bars_each = copy.from_end_bar - copy.from_start_bar + 1;
-        let to_end_bar = u64::from(copy.to_start_bar) + u64::from(bars_each) * u64::from(copy.times) - 1;
-        let to_end_bar = u32::try_from(to_end_bar).unwrap_or(u32::MAX);
+        let to_end_bar = copy.to_start_bar.saturating_add(bars_each.saturating_mul(copy.times)).saturating_sub(1);
         let (to_start, to_end) = self.project.bar_range(copy.to_start_bar, to_end_bar).map_err(CopyError::Region)?;
-        let (from, to) = (bars(copy.from_start_bar, copy.from_end_bar), bars(copy.to_start_bar, to_end_bar));
+        let to = bars(copy.to_start_bar, to_end_bar);
         if to_start < from_end && from_start < to_end {
             return Err(CopyError::OntoItself { from, to });
         }
-        if to_end_bar > self.project.length_bars() {
-            return Err(CopyError::BeyondProject {
-                to,
-                length_bars: self.project.length_bars(),
-            });
+        if to_end_bar > length_bars {
+            return Err(CopyError::BeyondProject { to, length_bars });
+        }
+        // Whether it can join what is open at all, before anything is said about the notes.
+        let open = self.proposal.as_ref().filter(|open| Some(open.id) == copy.into);
+        if let Some(open) = open {
+            Self::of_a_kind(open, label).map_err(|mismatch| match mismatch {
+                WriteError::PlainAmongVariations { labels } => CopyError::AmongVariations { labels },
+                _ => CopyError::BesidePlain,
+            })?;
         }
 
         // What is copied is the music as it would be with the variation joined accepted: so that what has
         // only been proposed can be laid out further in the same proposal.
-        let joined = self
-            .proposal
-            .as_ref()
-            .filter(|open| Some(open.id) == copy.into)
-            .and_then(|open| open.variations.iter().find(|v| v.label == label));
-        let mut source = self.project.clone();
+        let mut as_proposed = self.project.clone();
+        let joined = open.and_then(|open| open.variations.iter().find(|v| v.label == label));
         for command in joined.map(Variation::commands).unwrap_or_default() {
-            // Tried when it was proposed; if the project has somehow moved on, the music as it is is what there is to copy.
-            if source.apply(command).is_err() {
-                source = self.project.clone();
-                break;
-            }
+            // Tried when it was proposed, and any edit since would have closed the proposal.
+            as_proposed.apply(command).map_err(|reason| {
+                CopyError::Proposal(WriteError::Refused {
+                    position: String::new(),
+                    reason,
+                })
+            })?;
         }
-        let (copied, there_now) = (source.timeline_notes(), self.project.timeline_notes());
+        let (proposed, there_now) = (as_proposed.timeline_notes(), self.project.timeline_notes());
         let stretch = from_end - from_start;
-        let parts: Vec<Part> = tracks
-            .into_iter()
-            .map(|track| {
-                let to_copy = || copied.iter().filter(move |n| n.track == track && (from_start..from_end).contains(&n.start_tick));
-                let added = (0..u64::from(copy.times))
-                    .flat_map(|time| {
-                        to_copy().map(move |n| Note::new(n.pitch, n.start_tick - from_start + to_start + time * stretch, n.duration_ticks, n.velocity))
-                    })
-                    .collect();
-                let removed = there_now
-                    .iter()
-                    .filter(|n| n.track == track && (to_start..to_end).contains(&n.start_tick))
-                    .map(|n| n.id)
-                    .collect();
-                Part {
-                    track,
-                    start_tick: to_start,
-                    end_tick: to_end,
-                    removed,
-                    added,
-                }
-            })
-            .filter(|part| !(part.added.is_empty() && part.removed.is_empty()))
-            .collect();
+        let (mut parts, mut filled, mut cleared, mut replaced) = (Vec::new(), Vec::new(), Vec::new(), 0);
+        for track in tracks {
+            let name = self.project.tracks().iter().find(|t| t.id == track).map_or(String::new(), |t| t.name.clone());
+            let on_track_in = |notes: &[TimelineNote], start: u64, end: u64| -> Vec<TimelineNote> {
+                notes.iter().filter(|n| n.track == track && (start..end).contains(&n.start_tick)).copied().collect()
+            };
+            let to_copy = on_track_in(&proposed, from_start, from_end);
+            let added: Vec<Note> = (0..u64::from(copy.times))
+                .flat_map(|time| {
+                    let shift = to_start + time * stretch;
+                    to_copy.iter().map(move |n| Note::new(n.pitch, n.start_tick - from_start + shift, n.duration_ticks, n.velocity))
+                })
+                .collect();
+            let removed: Vec<NoteRef> = on_track_in(&there_now, to_start, to_end).iter().map(|n| n.id).collect();
+            // What gives way: the notes there in the music, and those only proposed there (which the join takes out).
+            let giving_way = on_track_in(&proposed, to_start, to_end).len();
+            if added.is_empty() && giving_way == 0 && removed.is_empty() {
+                continue;
+            }
+            replaced += giving_way.max(removed.len());
+            if added.is_empty() {
+                cleared.push(name);
+            } else {
+                filled.push((name, added.len()));
+            }
+            parts.push(Part {
+                track,
+                start_tick: to_start,
+                end_tick: to_end,
+                removed,
+                added,
+            });
+        }
         if parts.is_empty() {
-            return Err(CopyError::NothingToCopy { from });
+            return Err(CopyError::NothingToCopy {
+                from,
+                to,
+                track: copy.track.map(str::to_string),
+            });
         }
         let refused = |(position, reason)| CopyError::Proposal(WriteError::Refused { position, reason });
         let variation = self
@@ -943,7 +1010,25 @@ impl Session {
                 parts,
             })
             .map_err(refused)?;
-        self.propose(variation, copy.into).map_err(CopyError::Proposal)
+        let id = self.propose(variation, copy.into).map_err(CopyError::Proposal)?.id;
+        Ok(BarsCopied {
+            id,
+            to,
+            filled,
+            cleared,
+            replaced,
+        })
+    }
+
+    /// Whether a change with the label `label` (none, if empty) can join `open`: a set of alternatives is
+    /// joined by a labelled change, a single change by a plain one, never across.
+    fn of_a_kind(open: &Proposal, label: &str) -> Result<(), WriteError> {
+        let labels: Vec<String> = open.variations.iter().map(|v| v.label.clone()).filter(|label| !label.is_empty()).collect();
+        match (!label.is_empty(), labels.is_empty()) {
+            (false, false) => Err(WriteError::PlainAmongVariations { labels }),
+            (true, true) => Err(WriteError::VariationBesidePlain),
+            _ => Ok(()),
+        }
     }
 
     /// Put `variation` to the user: into the open proposal if `into` names
@@ -954,13 +1039,7 @@ impl Session {
             self.open_proposal(variation);
             return Ok(self.proposal.as_ref().expect("a proposal is open after a write"));
         };
-        // A set of alternatives is joined by a labelled write, a single change by a plain one: never across.
-        let labels: Vec<String> = open.variations.iter().map(|v| v.label.clone()).filter(|label| !label.is_empty()).collect();
-        match (!variation.label.is_empty(), labels.is_empty()) {
-            (false, false) => return Err(WriteError::PlainAmongVariations { labels }),
-            (true, true) => return Err(WriteError::VariationBesidePlain),
-            _ => {}
-        }
+        Self::of_a_kind(open, &variation.label)?;
 
         // The variation as it would be with this in it, tried as a whole before anything is changed.
         let place = open.variations.iter().position(|v| v.label == variation.label);

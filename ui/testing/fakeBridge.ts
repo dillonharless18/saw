@@ -521,15 +521,22 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async copyBars(copy: BarsCopy): Promise<WriteResult> {
       fake.copyCalls.push(copy);
       if (fake.refuseCopy !== null) throw fake.refuseCopy;
+      // As the core: a track that is not there is refused.
+      if (copy.track !== null && !project.tracks.some((t) => t.name === copy.track)) {
+        throw `nothing was copied: there is no track named "${copy.track}".`;
+      }
       const tracks = copy.track === null ? project.tracks.map((t) => t.name) : [copy.track];
       let result: WriteResult | null = null;
       let into = copy.into;
-      for (const track of tracks) {
-        const calls = fake.writeCalls.length;
-        result = await fake.writeNotes({ track, startBar: copy.toStartBar, endBar: copy.toStartBar, notes: "", variation: copy.variation, into });
-        // A write the copy made for itself is not one the model made.
+      const calls = fake.writeCalls.length;
+      try {
+        for (const track of tracks) {
+          result = await fake.writeNotes({ track, startBar: copy.toStartBar, endBar: copy.toStartBar, notes: "", variation: copy.variation, into });
+          into = result.project.proposal?.id ?? null;
+        }
+      } finally {
+        // The writes the copy made for itself are not ones the model made.
         fake.writeCalls.length = calls;
-        into = result.project.proposal?.id ?? null;
       }
       return { summary: "Proposed a copy.", project: result?.project ?? project };
     },

@@ -1289,7 +1289,7 @@ struct BarsCopyDto {
 #[tauri::command]
 fn copy_bars(state: tauri::State<'_, AppState>, copy: BarsCopyDto) -> Result<WriteResult, String> {
     let mut session = lock(&state.session, "session")?;
-    let proposal = session
+    let copied = session
         .copy_bars(BarsCopy {
             track: copy.track.as_deref(),
             from_start_bar: copy.from_start_bar,
@@ -1300,15 +1300,25 @@ fn copy_bars(state: tauri::State<'_, AppState>, copy: BarsCopyDto) -> Result<Wri
             into: copy.into,
         })
         .map_err(|e| e.to_string())?;
-    // The variation the copy went into: found by its label, or the proposal's only one for a plain copy.
-    let label = copy.variation.as_deref().map(str::trim).unwrap_or("");
-    let written = proposal.variations.iter().find(|v| v.label == label).unwrap_or(proposal.chosen());
-    let (tracks, notes) = (written.parts.len(), written.parts.iter().map(|part| part.added.len()).sum::<usize>());
-    let summary = format!(
-        "Proposed: the copy is in the proposal, which now changes {tracks} track(s) and holds {notes} note(s) in all. \
-         The user sees it in their editor, can hear it, and decides whether to accept it. The music has not changed. \
-         To vary a copy, write_notes the bars that should differ: it rewrites those bars and keeps the rest.",
-    );
+    // What this copy did, track by track, so that a copy of silence is not taken for a copy of notes.
+    let filled: Vec<String> = copied.filled.iter().map(|(track, notes)| format!("\"{track}\" ({notes} note(s))")).collect();
+    let cleared: Vec<String> = copied.cleared.iter().map(|track| format!("\"{track}\"")).collect();
+    let mut summary = format!("Proposed: copied to {}", copied.to);
+    if !filled.is_empty() {
+        summary.push_str(&format!(" on {}", filled.join(", ")));
+    }
+    if !cleared.is_empty() {
+        summary.push_str(&format!(
+            "; nothing to copy on {}, so those bars are cleared there",
+            cleared.join(", ")
+        ));
+    }
+    summary.push_str(&format!(
+        ". {} note(s) that start in those bars give way. Tracks with no notes in either place are left out. It is in \
+         the proposal with your other calls; the user hears the whole and decides whether to accept it. The music has \
+         not changed. To vary a copy, write_notes the bars that should differ: it rewrites those bars and keeps the rest.",
+        copied.replaced
+    ));
     play_session(&state, &session)?;
     Ok(WriteResult {
         summary,

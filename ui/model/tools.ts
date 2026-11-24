@@ -568,9 +568,6 @@ export function changeTrackTool(
   };
 }
 
-/** The most times bars can be copied in a row in one call: the most bars a project can have. */
-const MAX_TIMES = 999;
-
 /**
  * `copy_bars`: the model's Duplicate and copy and paste. It puts the notes
  * of a run of bars again somewhere else, once or several times in a row, on
@@ -653,13 +650,13 @@ export function copyBarsTool(
         typeof times === "number" &&
         Number.isInteger(times) &&
         times >= 1 &&
-        times <= MAX_TIMES &&
+        times <= MAX_BARS &&
         (blank || typeof variation === "string") &&
         typeof extend === "boolean";
       if (!wellFormed) {
         throw new Error(
           "INVALID_INPUT: copy_bars needs track (its name, or null for every track), from_start_bar, from_end_bar " +
-            `and to_start_bar (whole numbers from 1), times (a whole number from 1 to ${MAX_TIMES}), variation (a ` +
+            `and to_start_bar (whole numbers from 1), times (a whole number from 1 to ${MAX_BARS}), variation (a ` +
             `label, or null) and extend (true or false). Got ${JSON.stringify(input)}`,
         );
       }

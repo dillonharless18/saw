@@ -487,6 +487,6 @@ pub use notation::{BadLine, NotesError, RegionError};
 pub use scale::{Key, NoSuchKey, SCALES, Scale};
 pub use transform::{Transform, TransformError, TransformTarget};
 pub use session::{
-    BarsCopy, CopyError, Hearing, KeyChange, MAX_VARIATIONS, NotesWrite, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
+    BarsCopied, BarsCopy, CopyError, Hearing, KeyChange, MAX_VARIATIONS, NotesWrite, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
     Part, TrackChange, TrackChangeError, Variation, WriteError,
 };

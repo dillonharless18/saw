@@ -22,6 +22,7 @@ import {
   tickToX,
   type PitchRange,
   type Point,
+  type Rect,
   type TickRange,
   type Viewport,
 } from "./geometry";
@@ -103,6 +104,11 @@ function dragPreview(drag: Drag, project: ProjectView, vp: Viewport, grid: numbe
     return { resize: resizeDelta(drag.notes, drag.grabbed, from.tick, to.tick, grid) };
   }
   return {};
+}
+
+/** Fill a note's place on the grid: just inside its row and its start, and never thinner than a pixel. */
+function fillNote(ctx: CanvasRenderingContext2D, r: Rect) {
+  ctx.fillRect(r.x + 0.5, r.y + 1, Math.max(r.width - 1, 1), r.height - 2);
 }
 
 function draw(
@@ -211,7 +217,7 @@ function draw(
       const r = noteRect(note, vp);
       ctx.globalAlpha = 1;
       ctx.fillStyle = c.noteGhost;
-      ctx.fillRect(r.x + 0.5, r.y + 1, Math.max(r.width - 1, 1), r.height - 2);
+      fillNote(ctx, r);
       continue;
     }
     const selected = selection.some((s) => sameNote(s, note));
@@ -220,7 +226,7 @@ function draw(
       const r = noteRect(note, vp);
       ctx.globalAlpha = 1;
       ctx.fillStyle = c.noteGhost;
-      ctx.fillRect(r.x + 0.5, r.y + 1, Math.max(r.width - 1, 1), r.height - 2);
+      fillNote(ctx, r);
       shown = {
         ...note,
         startTick: note.startTick + (preview.move?.deltaTicks ?? 0),
@@ -231,7 +237,7 @@ function draw(
     const r = noteRect(shown, vp);
     ctx.fillStyle = selected ? c.noteSelected : c.note;
     ctx.globalAlpha = 0.55 + 0.45 * (note.velocity / 127);
-    ctx.fillRect(r.x + 0.5, r.y + 1, Math.max(r.width - 1, 1), r.height - 2);
+    fillNote(ctx, r);
     if (proposal?.removed.some((removed) => sameNote(removed, note))) {
       // Playing now, but the proposal would take it away.
       ctx.globalAlpha = 1;
@@ -252,7 +258,7 @@ function draw(
     if (hearingProposal) {
       ctx.fillStyle = c.noteProposed;
       ctx.globalAlpha = 0.45 + 0.35 * (note.velocity / 127);
-      ctx.fillRect(r.x + 0.5, r.y + 1, width, r.height - 2);
+      fillNote(ctx, r);
     }
     ctx.globalAlpha = hearingProposal ? 1 : 0.7;
     ctx.strokeStyle = c.noteProposed;

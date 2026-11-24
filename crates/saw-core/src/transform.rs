@@ -139,9 +139,9 @@ impl Project {
         let mut added = Vec::with_capacity(notes.len());
         let mut changes = false;
         for note in &notes {
-            let (pitch, start_tick, velocity) = self.transform_one(note, transform)?;
-            changes |= (pitch, start_tick, velocity) != (note.pitch, note.start_tick, note.velocity);
-            added.push(Note::new(pitch, start_tick, note.duration_ticks, velocity));
+            let after = self.transform_one(note, transform)?;
+            changes |= after != as_it_is(note);
+            added.push(after);
         }
         if !changes {
             return Err(TransformError::NothingToChange);
@@ -209,9 +209,9 @@ impl Project {
         })
     }
 
-    /// The pitch, start (on the timeline) and velocity `note` has after `transform`.
-    fn transform_one(&self, note: &TimelineNote, transform: Transform) -> Result<(u8, u64, u8), TransformError> {
-        let unchanged = (note.pitch, note.start_tick, note.velocity);
+    /// `note` as it is after `transform`, where it is on the timeline.
+    fn transform_one(&self, note: &TimelineNote, transform: Transform) -> Result<Note, TransformError> {
+        let unchanged = as_it_is(note);
         Ok(match transform {
             Transform::Transpose { .. } if note.sound.is_kit() => return Err(TransformError::DrumTrack),
             Transform::Transpose { semitones } => {
@@ -221,23 +221,28 @@ impl Project {
                     position: self.position_at(note.start_tick).to_string(),
                     above: semitones > 0,
                 })?;
-                (pitch, unchanged.1, unchanged.2)
+                Note { pitch, ..unchanged }
             }
             Transform::Quantise { step_ticks } => {
                 // The shift, not the place: this may be a later hearing of a note whose clip plays more than once.
                 let shift = self.quantise_shift(note.id, step_ticks).ok_or(TransformError::NotThere)?;
                 let start_tick = note.start_tick.checked_add_signed(shift).ok_or(TransformError::NotThere)?;
-                (unchanged.0, start_tick, unchanged.2)
+                Note { start_tick, ..unchanged }
             }
-            Transform::SetVelocity { velocity } => (unchanged.0, unchanged.1, velocity),
+            Transform::SetVelocity { velocity } => Note { velocity, ..unchanged },
             // A silent note (velocity 0, from a file) has nothing to scale, and is not made to sound.
             Transform::ScaleVelocity { .. } if note.velocity == 0 => unchanged,
             Transform::ScaleVelocity { percent } => {
                 // Rounded to the nearest, halves upward; held within what a sounding note can have.
                 let scaled = (u64::from(note.velocity) * u64::from(percent) + 50) / 100;
                 let velocity = scaled.clamp(u64::from(MIN_VELOCITY), u64::from(MIDI_MAX)) as u8;
-                (unchanged.0, unchanged.1, velocity)
+                Note { velocity, ..unchanged }
             }
         })
     }
+}
+
+/// `note` as a note at its place on the timeline, as it is now.
+fn as_it_is(note: &TimelineNote) -> Note {
+    Note::new(note.pitch, note.start_tick, note.duration_ticks, note.velocity)
 }

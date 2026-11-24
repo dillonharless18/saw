@@ -23,6 +23,9 @@ async function fromCore<T>(call: Promise<T>): Promise<T> {
   }
 }
 
+/** A whole number. */
+const isWhole = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value);
+
 const isBarNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_BAR;
 
@@ -312,7 +315,6 @@ export function transformNotesTool(
         velocity = null,
         percent = null,
       } = (input ?? {}) as Record<string, unknown>;
-      const isWhole = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value);
 
       const aStep = typeof step === "string" && Object.hasOwn(STEPS, step);
       let transform: NoteTransform | null = null;
@@ -689,8 +691,7 @@ export function copyBarsTool(
         isBarNumber(from_start_bar) &&
         isBarNumber(from_end_bar) &&
         isBarNumber(to_start_bar) &&
-        typeof times === "number" &&
-        Number.isInteger(times) &&
+        isWhole(times) &&
         times >= 1 &&
         times <= MAX_BARS &&
         (blank || typeof variation === "string") &&
@@ -763,7 +764,7 @@ export function mixTrackTool(bridge: Pick<Bridge, "mixTrack">, onChanged: (proje
       const { track, muted = null, soloed = null, volume = null } = (input ?? {}) as Record<string, unknown>;
       const onOrLeft = (value: unknown): value is boolean | null => value === null || typeof value === "boolean";
       // A volume past the top of the fader is the core's to refuse: it says what to do about one.
-      const aVolume = typeof volume === "number" && Number.isInteger(volume) && volume >= 0 && volume <= MOST_A_VOLUME_HOLDS;
+      const aVolume = isWhole(volume) && volume >= 0 && volume <= MOST_A_VOLUME_HOLDS;
       const asksForSomething = muted !== null || soloed !== null || volume !== null;
       if (!isName(track) || !onOrLeft(muted) || !onOrLeft(soloed) || !(volume === null || aVolume) || !asksForSomething) {
         throw new Error(

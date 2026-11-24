@@ -784,30 +784,38 @@ impl Session {
             ..write
         };
         let variation = self.variation_for(&write)?;
-        let Some(open) = self.proposal.as_ref().filter(|open| Some(open.id) == write.into) else {
+        self.propose(variation, write.into)
+    }
+
+    /// Put `variation` to the user: into the open proposal if `into` names
+    /// it (see `write_notes` for how it joins), as a new proposal otherwise.
+    /// A variation with no label is a plain change.
+    fn propose(&mut self, variation: Variation, into: Option<u32>) -> Result<&Proposal, WriteError> {
+        let Some(open) = self.proposal.as_ref().filter(|open| Some(open.id) == into) else {
             self.open_proposal(variation);
             return Ok(self.proposal.as_ref().expect("a proposal is open after a write"));
         };
         // A set of alternatives is joined by a labelled write, a single change by a plain one: never across.
         let labels: Vec<String> = open.variations.iter().map(|v| v.label.clone()).filter(|label| !label.is_empty()).collect();
-        match (write.variation.is_some(), labels.is_empty()) {
+        match (!variation.label.is_empty(), labels.is_empty()) {
             (false, false) => return Err(WriteError::PlainAmongVariations { labels }),
             (true, true) => return Err(WriteError::VariationBesidePlain),
             _ => {}
         }
 
-        // The variation as it would be with this write in it, tried as a whole before anything is changed.
+        // The variation as it would be with this in it, tried as a whole before anything is changed.
         let place = open.variations.iter().position(|v| v.label == variation.label);
         let merged = match place {
             Some(same_label) => {
-                let part = variation.parts.into_iter().next().expect("a write is one part");
                 let mut merged = open.variations[same_label].clone();
-                match merged.parts.iter().position(|p| p.track == part.track) {
-                    Some(same_track) => {
-                        let earlier = merged.parts[same_track].clone();
-                        merged.parts[same_track] = self.project.with_bars_rewritten(earlier, part);
+                for part in variation.parts {
+                    match merged.parts.iter().position(|p| p.track == part.track) {
+                        Some(same_track) => {
+                            let earlier = merged.parts[same_track].clone();
+                            merged.parts[same_track] = self.project.with_bars_rewritten(earlier, part);
+                        }
+                        None => merged.parts.push(part),
                     }
-                    None => merged.parts.push(part),
                 }
                 self.tried(merged).map_err(|(position, reason)| WriteError::Refused { position, reason })?
             }

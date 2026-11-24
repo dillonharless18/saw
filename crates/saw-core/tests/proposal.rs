@@ -4,7 +4,7 @@
 mod common;
 
 use common::{BAR, C4, E4, project_with, refs, summary};
-use saw_core::{Command, Hearing, Note, NotesWrite, Proposal, Session, Sound, TrackId, WriteError};
+use saw_core::{BarsCopy, Command, CopyError, Hearing, Note, NotesWrite, Proposal, Session, Sound, TrackId, WriteError};
 
 const G4: u8 = 67;
 const QUARTER: u64 = 960;
@@ -916,4 +916,171 @@ fn shortening_the_project_under_any_part_of_a_proposal_discards_all_of_it() {
     s.edit(vec![Command::SetLength { bars: 3 }]).unwrap();
 
     assert!(s.proposal().is_none());
+}
+
+// --- Copying bars: what Duplicate and copy and paste are to the user. ---
+
+/// The fixture made 8 bars long, with the bass and drum tracks: the synth has C4 and E4 in bar 3 and G4 in bar 4.
+fn eight_bars() -> (Session, TrackId, TrackId) {
+    let (mut s, bass, drums) = with_bass_and_drums();
+    s.edit(vec![Command::SetLength { bars: 8 }]).unwrap();
+    (s, bass, drums)
+}
+
+/// Copy bars `from` (first and last) of `track` (every track, for `None`) to start at bar `to`, `times` times in a row.
+fn copy(track: Option<&'static str>, from: (u32, u32), to: u32, times: u32) -> BarsCopy<'static> {
+    BarsCopy {
+        track,
+        from_start_bar: from.0,
+        from_end_bar: from.1,
+        to_start_bar: to,
+        times,
+        variation: None,
+        into: None,
+    }
+}
+
+/// The bar (from 1) each note of `track` starts in, as the project stands.
+fn bars_with_notes(s: &Session, track: TrackId) -> Vec<u64> {
+    s.project().timeline_notes().iter().filter(|n| n.track == track).map(|n| n.start_tick / BAR + 1).collect()
+}
+
+#[test]
+fn bars_are_copied_to_another_place_as_a_proposal() {
+    let (mut s, _, _) = eight_bars();
+    let synth = s.project().tracks()[0].id;
+    let before = summary(s.project());
+
+    let proposal = s.copy_bars(copy(Some("Synth"), (3, 4), 5, 1)).unwrap().clone();
+
+    assert_eq!(summary(s.project()), before, "nothing changes until it is accepted");
+    let part = &proposal.chosen().parts[0];
+    assert_eq!((part.track, part.start_tick, part.end_tick), (synth, 4 * BAR, 6 * BAR));
+    assert_eq!(
+        part.added,
+        [
+            Note::new(C4, 4 * BAR, QUARTER, 100),
+            Note::new(E4, 4 * BAR + QUARTER, QUARTER, 100),
+            Note::new(G4, 5 * BAR, QUARTER, 100),
+        ],
+        "the same notes, two bars on"
+    );
+    s.accept(proposal.id).unwrap();
+    assert_eq!(bars_with_notes(&s, synth), [3, 3, 4, 5, 5, 6]);
+}
+
+#[test]
+fn bars_are_copied_several_times_in_a_row() {
+    let (mut s, _, _) = eight_bars();
+    let synth = s.project().tracks()[0].id;
+
+    let id = s.copy_bars(copy(Some("Synth"), (3, 3), 5, 4)).unwrap().id;
+
+    s.accept(id).unwrap();
+    // Bar 3's two notes again in each of bars 5 to 8.
+    assert_eq!(bars_with_notes(&s, synth), [3, 3, 4, 5, 5, 6, 6, 7, 7, 8, 8]);
+}
+
+#[test]
+fn what_was_in_the_bars_copied_to_gives_way() {
+    let (mut s, _, _) = eight_bars();
+    let synth = s.project().tracks()[0].id;
+
+    // Bar 4 (one note) over bar 3 (two notes).
+    let id = s.copy_bars(copy(Some("Synth"), (4, 4), 3, 1)).unwrap().id;
+
+    assert_eq!(s.proposal().unwrap().chosen().parts[0].removed.len(), 2);
+    s.accept(id).unwrap();
+    assert_eq!(summary(s.project()), [(G4, BAR_3, QUARTER, 100), (G4, BAR_3 + BAR, QUARTER, 100)]);
+    assert_eq!(bars_with_notes(&s, synth), [3, 4]);
+}
+
+#[test]
+fn with_no_track_named_every_tracks_bars_are_copied_and_a_silent_track_stays_silent_there() {
+    let (mut s, bass, drums) = eight_bars();
+    let synth = s.project().tracks()[0].id;
+    // A bass line in bar 3 and, where the copy will land, a stray bass note in bar 6 and a drum hit in bar 5.
+    for (track, pitch, start_tick) in [(bass, C2, BAR_3), (bass, C2, 5 * BAR), (drums, C2, 4 * BAR)] {
+        s.edit(vec![Command::AddNote { track, pitch, start_tick, duration_ticks: QUARTER, velocity: 100 }]).unwrap();
+    }
+
+    let id = s.copy_bars(copy(None, (3, 4), 5, 1)).unwrap().id;
+
+    assert_eq!(tracks_changed(&s), [synth, bass, drums], "every track with notes in either place");
+    s.accept(id).unwrap();
+    assert_eq!(bars_with_notes(&s, synth), [3, 3, 4, 5, 5, 6]);
+    assert_eq!(bars_with_notes(&s, bass), [3, 5], "bars 5 and 6 are as bars 3 and 4: the stray note is gone");
+    assert_eq!(bars_with_notes(&s, drums), Vec::<u64>::new(), "silent in bars 3 and 4, so silent in 5 and 6");
+}
+
+#[test]
+fn a_section_just_proposed_can_be_laid_out_in_the_same_proposal() {
+    let (mut s, bass, _) = eight_bars();
+    let id = write_on(&mut s, "Bass", None, None, BASS_LINE).unwrap().id;
+
+    // The bass line of bar 3 is only proposed, not yet in the music: it is copied all the same.
+    let laid_out = s.copy_bars(BarsCopy { into: Some(id), ..copy(Some("Bass"), (3, 3), 4, 5) }).unwrap();
+
+    assert_eq!(laid_out.id, id, "one proposal");
+    assert_eq!(laid_out.chosen().parts.len(), 1);
+    s.accept(id).unwrap();
+    assert_eq!(bars_with_notes(&s, bass), [3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8]);
+    s.undo().unwrap();
+    assert_eq!(bars_with_notes(&s, bass), Vec::<u64>::new(), "and one undo step");
+}
+
+#[test]
+fn a_copy_within_a_variation_copies_that_variations_notes() {
+    let (mut s, bass, _) = eight_bars();
+    let id = write_on(&mut s, "Bass", Some("busy"), None, BASS_LINE).unwrap().id;
+    write_on(&mut s, "Bass", Some("sparse"), Some(id), "3.1.000 C2 1/1 v100").unwrap();
+
+    s.copy_bars(BarsCopy { variation: Some("sparse"), into: Some(id), ..copy(Some("Bass"), (3, 3), 4, 1) }).unwrap();
+
+    assert_eq!(labels(&s), ["busy", "sparse"]);
+    assert!(s.select_variation(id, 1));
+    s.accept(id).unwrap();
+    assert_eq!(bars_with_notes(&s, bass), [3, 4], "the sparse variation's one note, in both bars");
+}
+
+#[test]
+fn a_copy_that_cannot_be_made_says_what_to_do_and_leaves_an_open_proposal_alone() {
+    let (mut s, _, _) = eight_bars();
+    let open = write(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap().clone();
+    let refused = |s: &mut Session, asked: BarsCopy| s.copy_bars(asked).unwrap_err().to_string();
+
+    let onto_itself = refused(&mut s, copy(Some("Synth"), (3, 4), 4, 1));
+    assert!(onto_itself.contains("would land on the bars being copied"), "{onto_itself}");
+
+    let past_the_end = refused(&mut s, copy(Some("Synth"), (3, 4), 5, 3));
+    assert!(past_the_end.contains("the project is 8 bars long"), "{past_the_end}");
+    assert!(past_the_end.contains("set_project"), "it says how to make room: {past_the_end}");
+
+    let nothing = refused(&mut s, copy(Some("Synth"), (1, 2), 7, 1));
+    assert!(nothing.contains("no notes start in bars 1 to 2"), "{nothing}");
+
+    let no_such_track = refused(&mut s, copy(Some("Keys"), (3, 4), 5, 1));
+    assert!(no_such_track.contains("there is no track named \"Keys\""), "{no_such_track}");
+
+    let no_times = refused(&mut s, copy(Some("Synth"), (3, 4), 5, 0));
+    assert!(no_times.contains("at least once"), "{no_times}");
+
+    let backwards = refused(&mut s, copy(Some("Synth"), (4, 3), 5, 1));
+    assert!(backwards.contains("bad bar range"), "{backwards}");
+
+    assert_eq!(s.proposal(), Some(&open));
+}
+
+#[test]
+fn a_copy_that_names_no_proposal_starts_a_new_one_from_the_music_as_it_is() {
+    let (mut s, bass, _) = eight_bars();
+    let first = write_on(&mut s, "Bass", None, None, BASS_LINE).unwrap().id;
+
+    // The bass line is only proposed; a copy that does not join that proposal finds nothing on the bass to copy.
+    let refused = s.copy_bars(copy(Some("Bass"), (3, 3), 4, 1)).unwrap_err();
+    assert!(matches!(refused, CopyError::NothingToCopy { .. }), "{refused}");
+
+    let second = s.copy_bars(copy(Some("Synth"), (3, 3), 5, 1)).unwrap().id;
+    assert_ne!(second, first);
+    assert!(!tracks_changed(&s).contains(&bass));
 }

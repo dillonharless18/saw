@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createFakeBridge, settingsAsked, SOUNDS } from "../testing/fakeBridge";
-import { changeTrackTool, readRegionTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
+import { changeTrackTool, copyBarsTool, readRegionTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
 
 describe("the read_region tool", () => {
   it("reads the bars the model names", async () => {
@@ -584,6 +584,7 @@ describe("every tool the model is offered", () => {
     transformNotesTool(bridge, () => {}, () => []),
     setProjectTool(bridge, () => {}, scales),
     changeTrackTool(bridge, () => {}, SOUNDS),
+    copyBarsTool(bridge, () => {}),
   ];
 
   it.each(tools.map((tool) => [tool.spec.name, tool.spec.inputSchema] as const))(
@@ -598,4 +599,33 @@ describe("every tool the model is offered", () => {
       }
     },
   );
+});
+
+describe("the copy_bars tool", () => {
+  const INPUT = { track: "Synth", from_start_bar: 1, from_end_bar: 4, to_start_bar: 5, times: 3, variation: null, extend: false };
+
+  it("asks the core for the copy and joins the proposal this answer has started", async () => {
+    const bridge = createFakeBridge();
+    const tool = copyBarsTool(bridge, () => {}, { answering: () => 1, open: () => null });
+
+    await tool.run(INPUT);
+    await tool.run({ ...INPUT, track: null });
+
+    expect(bridge.copyCalls).toEqual([
+      { track: "Synth", fromStartBar: 1, fromEndBar: 4, toStartBar: 5, times: 3, variation: null, into: 1 },
+      { track: null, fromStartBar: 1, fromEndBar: 4, toStartBar: 5, times: 3, variation: null, into: 1 },
+    ]);
+  });
+
+  it("refuses malformed input without calling the core, and passes on the core's refusal", async () => {
+    const bridge = createFakeBridge();
+    const tool = copyBarsTool(bridge, () => {});
+    for (const bad of [null, { ...INPUT, times: 0 }, { ...INPUT, times: 1.5 }, { ...INPUT, to_start_bar: 0 }, { ...INPUT, track: "" }]) {
+      await expect(tool.run(bad)).rejects.toThrow("INVALID_INPUT");
+    }
+    expect(bridge.copyCalls).toEqual([]);
+
+    bridge.refuseCopy = "nothing was copied: the copies would land on the bars being copied";
+    await expect(tool.run(INPUT)).rejects.toThrow("would land on the bars being copied");
+  });
 });

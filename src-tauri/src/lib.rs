@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use saw_core::storage::{self, ChatEntry, StorageError};
 use saw_core::{
-    ClipId, Command, CommandError, Hearing, Key, KeyChange, NoteId, NoteRef, NotesWrite, Project, ProjectSettings,
+    BarsCopy, ClipId, Command, CommandError, Hearing, Key, KeyChange, NoteId, NoteRef, NotesWrite, Project, ProjectSettings,
     PADS, Pad, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, Sound, TimeSignature, TrackChange, TrackId, TrackSetting, Transform, TransformTarget,
 };
 use saw_engine::output::start_default_output;
@@ -1267,6 +1267,55 @@ fn change_track(state: tauri::State<'_, AppState>, change: TrackChangeDto) -> Re
     })
 }
 
+/// A copy of bars from the model's `copy_bars` tool (see `BarsCopy` in the core).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BarsCopyDto {
+    /// The track to copy on, or none for every track.
+    track: Option<String>,
+    from_start_bar: u32,
+    from_end_bar: u32,
+    to_start_bar: u32,
+    times: u32,
+    /// A label, when the copy belongs to one of several alternatives.
+    variation: Option<String>,
+    /// The proposal the copy should join, if it is still open.
+    into: Option<u32>,
+}
+
+/// Propose putting the notes of bars `from_start_bar..=from_end_bar` again
+/// from `to_start_bar` on, `times` times in a row, on one track or on all.
+/// The project is not changed. Errors are worded for the model.
+#[tauri::command]
+fn copy_bars(state: tauri::State<'_, AppState>, copy: BarsCopyDto) -> Result<WriteResult, String> {
+    let mut session = lock(&state.session, "session")?;
+    let proposal = session
+        .copy_bars(BarsCopy {
+            track: copy.track.as_deref(),
+            from_start_bar: copy.from_start_bar,
+            from_end_bar: copy.from_end_bar,
+            to_start_bar: copy.to_start_bar,
+            times: copy.times,
+            variation: copy.variation.as_deref(),
+            into: copy.into,
+        })
+        .map_err(|e| e.to_string())?;
+    // The variation the copy went into: found by its label, or the proposal's only one for a plain copy.
+    let label = copy.variation.as_deref().map(str::trim).unwrap_or("");
+    let written = proposal.variations.iter().find(|v| v.label == label).unwrap_or(proposal.chosen());
+    let (tracks, notes) = (written.parts.len(), written.parts.iter().map(|part| part.added.len()).sum::<usize>());
+    let summary = format!(
+        "Proposed: the copy is in the proposal, which now changes {tracks} track(s) and holds {notes} note(s) in all. \
+         The user sees it in their editor, can hear it, and decides whether to accept it. The music has not changed. \
+         To vary a copy, write_notes the bars that should differ: it rewrites those bars and keeps the rest.",
+    );
+    play_session(&state, &session)?;
+    Ok(WriteResult {
+        summary,
+        project: ProjectView::of(&session),
+    })
+}
+
 /// A write from the model's `write_notes` tool (see `NotesWrite` in the core).
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1277,7 +1326,7 @@ struct NotesWriteDto {
     notes: String,
     /// A label, when this is one of several alternatives.
     variation: Option<String>,
-    /// The proposal a labelled write should join, if it is still open.
+    /// The proposal the write should join, if it is still open.
     into: Option<u32>,
 }
 
@@ -1556,6 +1605,7 @@ pub fn run() {
             chat_context,
             change_track,
             write_notes,
+            copy_bars,
             transform_notes,
             accept_proposal,
             reject_proposal,

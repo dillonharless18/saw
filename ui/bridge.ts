@@ -245,6 +245,23 @@ export interface NotesWrite {
   into?: number | null;
 }
 
+/**
+ * A request to copy bars: the notes that start in bars `fromStartBar` to
+ * `fromEndBar` are put again from `toStartBar` on, `times` times in a row,
+ * in place of what starts there. On `track`, or with null on every track.
+ */
+export interface BarsCopy {
+  track: string | null;
+  fromStartBar: number;
+  fromEndBar: number;
+  toStartBar: number;
+  times: number;
+  /** A label, when the copy belongs to one of several alternatives. */
+  variation: string | null;
+  /** The proposal the copy should join, if it is still open: what it proposes can then be copied too. */
+  into: number | null;
+}
+
 /** One change made to each of a set of notes (mirrors the core's `Transform`). */
 export type NoteTransform =
   | { type: "transpose"; semitones: number }
@@ -432,6 +449,12 @@ export interface Bridge {
    */
   writeNotes(write: NotesWrite): Promise<WriteResult>;
   /**
+   * Propose copying bars to another place, for Claude: what Duplicate and
+   * copy and paste are by hand. Nothing changes until the proposal is
+   * accepted. Rejects with the core's reason, in words for Claude.
+   */
+  copyBars(copy: BarsCopy): Promise<WriteResult>;
+  /**
    * Propose a transform of notes that exist. Like `writeNotes` it changes
    * nothing: it opens a proposal, in place of one that is open. Rejects with
    * a message for the model when it cannot be made.
@@ -502,6 +525,7 @@ export const tauriBridge: Bridge = {
   chatContext: (selection, showing) => invoke<string>("chat_context", { selection, showing }),
   writeNotes: (write) => invoke<WriteResult>("write_notes", { write }),
   transformNotes: (request) => invoke<WriteResult>("transform_notes", { request }),
+  copyBars: (copy) => invoke<WriteResult>("copy_bars", { copy }),
   acceptProposal: (id) => invoke<AcceptResult>("accept_proposal", { id }),
   rejectProposal: () => invoke<ProjectView>("reject_proposal"),
   selectVariation: (id, index) => invoke<ProjectView>("select_variation", { id, index }),

@@ -25,7 +25,7 @@ import type {
 import { messageOf } from "../errors";
 import { ask, type ChatEvent } from "../model/chat";
 import { ModelError, type ModelMessage, type ModelProvider, type ToolCall } from "../model/provider";
-import { changeTrackTool, readRegionTool, setProjectTool, transformNotesTool, writeNotesTool } from "../model/tools";
+import { changeTrackTool, copyBarsTool, readRegionTool, setProjectTool, transformNotesTool, writeNotesTool } from "../model/tools";
 import { EARLIER_CONVERSATION_NOTE, SYSTEM_PROMPT, withContext } from "./systemPrompt";
 
 interface Entry {
@@ -127,6 +127,9 @@ function describeToolCall(call: ToolCall): string {
     return input.target === "selection"
       ? "Changing the selected notes…"
       : `Changing the notes in bars ${input.start_bar} to ${input.end_bar}…`;
+  }
+  if (call.name === "copy_bars") {
+    return `Copying bars ${input.from_start_bar} to ${input.from_end_bar} to bar ${input.to_start_bar}…`;
   }
   if (call.name === "set_project") return "Changing the project…";
   if (call.name === "change_track") return "Changing the tracks…";
@@ -484,12 +487,15 @@ export function ChatPanel({
       applied.current = [...applied.current, { step, changes }];
       reportProject.current(project);
     };
+    /** The proposals a write or a copy could join: this answer's, and the one open from before. */
+    const joinable = {
+      answering: () => written.current?.id ?? null,
+      open: () => openProposal.current?.id ?? null,
+    };
     return [
       readRegionTool(bridge),
-      writeNotesTool(bridge, onProposed, {
-        answering: () => written.current?.id ?? null,
-        open: () => openProposal.current?.id ?? null,
-      }),
+      writeNotesTool(bridge, onProposed, joinable),
+      copyBarsTool(bridge, onProposed, joinable),
       transformNotesTool(bridge, onProposed, () => asked.current),
       setProjectTool(bridge, onApplied, scales),
       changeTrackTool(bridge, onApplied, sounds),

@@ -2,6 +2,7 @@
 // Everything inside the UI runs for real.
 
 import type {
+  BarsCopy,
   AcceptResult,
   Bridge,
   EditCommand,
@@ -511,6 +512,26 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         };
       }
       return { summary: `Proposed ${added.length} notes.`, project: { ...project, proposal: fake.openProposal } };
+    },
+    /** The copies `copyBars` was asked for. */
+    copyCalls: [] as BarsCopy[],
+    /** Set to make `copyBars` refuse with this message. */
+    refuseCopy: null as string | null,
+    /** As the core: a copy is proposed as a write is, joining the proposal it names. The fake copies no notes. */
+    async copyBars(copy: BarsCopy): Promise<WriteResult> {
+      fake.copyCalls.push(copy);
+      if (fake.refuseCopy !== null) throw fake.refuseCopy;
+      const tracks = copy.track === null ? project.tracks.map((t) => t.name) : [copy.track];
+      let result: WriteResult | null = null;
+      let into = copy.into;
+      for (const track of tracks) {
+        const calls = fake.writeCalls.length;
+        result = await fake.writeNotes({ track, startBar: copy.toStartBar, endBar: copy.toStartBar, notes: "", variation: copy.variation, into });
+        // A write the copy made for itself is not one the model made.
+        fake.writeCalls.length = calls;
+        into = result.project.proposal?.id ?? null;
+      }
+      return { summary: "Proposed a copy.", project: result?.project ?? project };
     },
     /** The transforms `transformNotes` was asked for. */
     transformCalls: [] as NotesTransform[],

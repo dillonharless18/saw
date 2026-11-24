@@ -270,6 +270,74 @@ impl fmt::Display for SettingsError {
 
 impl std::error::Error for SettingsError {}
 
+/// A request to copy bars: the notes that start in bars
+/// `from_start_bar..=from_end_bar` are put again from `to_start_bar` on,
+/// `times` times back to back, in place of what starts there. On the track
+/// named `track`, or with none named on every track. What Duplicate and
+/// copy and paste are to the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BarsCopy<'a> {
+    pub track: Option<&'a str>,
+    pub from_start_bar: u32,
+    pub from_end_bar: u32,
+    pub to_start_bar: u32,
+    pub times: u32,
+    /// A label, when the copy belongs to one of several alternatives (see `NotesWrite`).
+    pub variation: Option<&'a str>,
+    /// The proposal the copy should join, if it is still open. Its notes
+    /// (those of the variation named) can then be copied as if they were
+    /// already in the music.
+    pub into: Option<u32>,
+}
+
+/// Why bars were not copied. Worded for the model that asked.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CopyError {
+    UnknownTrack { name: String, known: Vec<String> },
+    Region(RegionError),
+    /// `times` was 0.
+    NoTimes,
+    /// The copies would land on the bars being copied: `from` and `to` are those bars, in words.
+    OntoItself { from: String, to: String },
+    /// The copies would reach beyond the end of the project.
+    BeyondProject { to: String, length_bars: u32 },
+    /// No notes start in the bars to copy, and none where they would go.
+    NothingToCopy { from: String },
+    /// The proposal could not take it (see `WriteError`).
+    Proposal(WriteError),
+}
+
+impl fmt::Display for CopyError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            CopyError::UnknownTrack { name, known } => {
+                write!(f, "nothing was copied: there is no track named \"{name}\". The tracks are: {}.", quoted(known))
+            }
+            CopyError::Region(e) => write!(f, "nothing was copied: {e}"),
+            CopyError::NoTimes => write!(f, "nothing was copied: times must be at least 1 (copy the bars at least once)"),
+            CopyError::OntoItself { from, to } => write!(
+                f,
+                "nothing was copied: the copies would land on the bars being copied ({from} copied to {to}). Copy to \
+                 bars that start after the last bar copied, or end before the first."
+            ),
+            CopyError::BeyondProject { to, length_bars } => write!(
+                f,
+                "nothing was copied: the copies would fill {to}, but the project is {length_bars} bar{} long. Make it \
+                 longer with set_project first, or copy fewer times.",
+                if *length_bars == 1 { "" } else { "s" }
+            ),
+            CopyError::NothingToCopy { from } => write!(
+                f,
+                "nothing was copied: no notes start in {from} there, and none where they would go, so there is nothing \
+                 to copy or to clear. (Notes you have proposed are copied only by a call that joins that proposal.)"
+            ),
+            CopyError::Proposal(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl std::error::Error for CopyError {}
+
 /// A change to the tracks as the model asks for one: a track by its name,
 /// a sound by its word ("bass"), as the model is given them.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -785,6 +853,97 @@ impl Session {
         };
         let variation = self.variation_for(&write)?;
         self.propose(variation, write.into)
+    }
+
+    /// Propose what `copy` asks for (see `BarsCopy`). The project is not
+    /// changed. It joins the proposal `into` names as a write does, and a
+    /// copy that cannot be made leaves everything as it was.
+    pub fn copy_bars(&mut self, copy: BarsCopy) -> Result<&Proposal, CopyError> {
+        let label = copy.variation.map(str::trim).filter(|label| !label.is_empty()).unwrap_or("");
+        let tracks: Vec<TrackId> = match copy.track {
+            Some(name) => vec![
+                self.project
+                    .track_called(name)
+                    .map_err(|known| CopyError::UnknownTrack {
+                        name: name.to_string(),
+                        known,
+                    })?
+                    .id,
+            ],
+            None => self.project.tracks().iter().map(|t| t.id).collect(),
+        };
+        if copy.times == 0 {
+            return Err(CopyError::NoTimes);
+        }
+        let (from_start, from_end) = self.project.bar_range(copy.from_start_bar, copy.from_end_bar).map_err(CopyError::Region)?;
+        // The bars copied to: as many as are copied, `times` over, from `to_start_bar`.
+        let bars_each = copy.from_end_bar - copy.from_start_bar + 1;
+        let to_end_bar = u64::from(copy.to_start_bar) + u64::from(bars_each) * u64::from(copy.times) - 1;
+        let to_end_bar = u32::try_from(to_end_bar).unwrap_or(u32::MAX);
+        let (to_start, to_end) = self.project.bar_range(copy.to_start_bar, to_end_bar).map_err(CopyError::Region)?;
+        let (from, to) = (bars(copy.from_start_bar, copy.from_end_bar), bars(copy.to_start_bar, to_end_bar));
+        if to_start < from_end && from_start < to_end {
+            return Err(CopyError::OntoItself { from, to });
+        }
+        if to_end_bar > self.project.length_bars() {
+            return Err(CopyError::BeyondProject {
+                to,
+                length_bars: self.project.length_bars(),
+            });
+        }
+
+        // What is copied is the music as it would be with the variation joined accepted: so that what has
+        // only been proposed can be laid out further in the same proposal.
+        let joined = self
+            .proposal
+            .as_ref()
+            .filter(|open| Some(open.id) == copy.into)
+            .and_then(|open| open.variations.iter().find(|v| v.label == label));
+        let mut source = self.project.clone();
+        for command in joined.map(Variation::commands).unwrap_or_default() {
+            // Tried when it was proposed; if the project has somehow moved on, the music as it is is what there is to copy.
+            if source.apply(command).is_err() {
+                source = self.project.clone();
+                break;
+            }
+        }
+        let (copied, there_now) = (source.timeline_notes(), self.project.timeline_notes());
+        let stretch = from_end - from_start;
+        let parts: Vec<Part> = tracks
+            .into_iter()
+            .map(|track| {
+                let to_copy = || copied.iter().filter(move |n| n.track == track && (from_start..from_end).contains(&n.start_tick));
+                let added = (0..u64::from(copy.times))
+                    .flat_map(|time| {
+                        to_copy().map(move |n| Note::new(n.pitch, n.start_tick - from_start + to_start + time * stretch, n.duration_ticks, n.velocity))
+                    })
+                    .collect();
+                let removed = there_now
+                    .iter()
+                    .filter(|n| n.track == track && (to_start..to_end).contains(&n.start_tick))
+                    .map(|n| n.id)
+                    .collect();
+                Part {
+                    track,
+                    start_tick: to_start,
+                    end_tick: to_end,
+                    removed,
+                    added,
+                }
+            })
+            .filter(|part| !(part.added.is_empty() && part.removed.is_empty()))
+            .collect();
+        if parts.is_empty() {
+            return Err(CopyError::NothingToCopy { from });
+        }
+        let refused = |(position, reason)| CopyError::Proposal(WriteError::Refused { position, reason });
+        let variation = self
+            .tried(Variation {
+                label: label.to_string(),
+                parts,
+            })
+            .map_err(refused)?;
+        self.propose(variation, copy.into).map_err(CopyError::Proposal)
     }
 
     /// Put `variation` to the user: into the open proposal if `into` names

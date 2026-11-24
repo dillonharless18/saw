@@ -2,7 +2,7 @@
 // changing the project's settings, and changing its tracks. There is none for saving, opening or
 // creating a project: those stay with the user.
 
-import type { Bridge, NoteRef, NoteTransform, ProjectView, ScaleInfo, SettingsResult, SoundView, TrackChange } from "../bridge";
+import type { BarsCopy, Bridge, NoteRef, NoteTransform, ProjectView, ScaleInfo, SettingsResult, SoundView, TrackChange } from "../bridge";
 import { messageOf } from "../errors";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import type { Tool } from "./chat";
@@ -563,6 +563,117 @@ export function changeTrackTool(
       }
       const result = await fromCore(bridge.changeTrack(change));
       onApplied(result);
+      return result.summary;
+    },
+  };
+}
+
+/** The most times bars can be copied in a row in one call: the most bars a project can have. */
+const MAX_TIMES = 999;
+
+/**
+ * `copy_bars`: the model's Duplicate and copy and paste. It puts the notes
+ * of a run of bars again somewhere else, once or several times in a row, on
+ * one track or on all of them, and like `write_notes` it only proposes:
+ * `onProposed` receives the project carrying the proposal, and `proposals`
+ * says which one a call joins.
+ */
+export function copyBarsTool(
+  bridge: Pick<Bridge, "copyBars">,
+  onProposed: (project: ProjectView) => void,
+  proposals: Proposals = NO_PROPOSALS,
+): Tool {
+  return {
+    spec: {
+      name: "copy_bars",
+      description:
+        "Copy the notes of a range of bars to another place, once or several times in a row, without writing them " +
+        "out: what Duplicate and copy and paste are to the user. Use it to repeat a bar or a section, and to lay a " +
+        "section out along a long project. On one track, or with track null on every track at once (a whole " +
+        "section). The notes that start in from_start_bar to from_end_bar are put again starting at to_start_bar, " +
+        "`times` times back to back, in place of whatever starts in those bars (with every track, a track that is " +
+        "silent in the bars copied becomes silent in the bars copied to). Like write_notes it changes nothing: it " +
+        "goes into the proposal, with your other calls of this answer, and the user accepts or rejects the whole. " +
+        "It can copy notes you have proposed in this same answer (write a section with write_notes, then lay it " +
+        "out with copy_bars), and to make a copy differ, write_notes the bars that should differ afterwards. The " +
+        "copies must not land on the bars being copied, and must fit in the project: make it longer with " +
+        "set_project first if they do not.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          track: {
+            type: ["string", "null"],
+            description:
+              "The track's name exactly as the user's message lists it, or null to copy the bars of every track.",
+          },
+          from_start_bar: { type: "integer", description: "First bar to copy, counted from 1." },
+          from_end_bar: { type: "integer", description: "Last bar to copy, inclusive." },
+          to_start_bar: { type: "integer", description: "The bar the first copy starts at." },
+          times: {
+            type: "integer",
+            description:
+              "How many copies, back to back from to_start_bar: 1 for one. Copying bars 1 to 4 to bar 5 three times " +
+              "fills bars 5 to 16.",
+          },
+          variation: {
+            type: ["string", "null"],
+            description:
+              "null unless the proposal is a set of labelled variations: then the label of the variation this copy " +
+              "belongs to, whose notes it copies.",
+          },
+          extend: {
+            type: "boolean",
+            description:
+              "As for write_notes: true adds this to the proposal already open from an earlier message (and can " +
+              "copy what that proposes); false starts a new proposal if this is the first call of your answer. " +
+              "Within one answer your calls are collected whatever this says.",
+          },
+        },
+        required: ["track", "from_start_bar", "from_end_bar", "to_start_bar", "times", "variation", "extend"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      // Model output: check it before it reaches the core.
+      const {
+        track = null,
+        from_start_bar,
+        from_end_bar,
+        to_start_bar,
+        times,
+        variation = null,
+        extend = false,
+      } = (input ?? {}) as Record<string, unknown>;
+      const blank = variation === null || (typeof variation === "string" && variation.trim() === "");
+      const wellFormed =
+        (track === null || isName(track)) &&
+        isBarNumber(from_start_bar) &&
+        isBarNumber(from_end_bar) &&
+        isBarNumber(to_start_bar) &&
+        typeof times === "number" &&
+        Number.isInteger(times) &&
+        times >= 1 &&
+        times <= MAX_TIMES &&
+        (blank || typeof variation === "string") &&
+        typeof extend === "boolean";
+      if (!wellFormed) {
+        throw new Error(
+          "INVALID_INPUT: copy_bars needs track (its name, or null for every track), from_start_bar, from_end_bar " +
+            `and to_start_bar (whole numbers from 1), times (a whole number from 1 to ${MAX_TIMES}), variation (a ` +
+            `label, or null) and extend (true or false). Got ${JSON.stringify(input)}`,
+        );
+      }
+      const copy: BarsCopy = {
+        track: track as string | null,
+        fromStartBar: from_start_bar as number,
+        fromEndBar: from_end_bar as number,
+        toStartBar: to_start_bar as number,
+        times: times as number,
+        variation: blank ? null : (variation as string).trim(),
+        into: proposals.answering() ?? (extend ? proposals.open() : null),
+      };
+      const result = await fromCore(bridge.copyBars(copy));
+      onProposed(result.project);
       return result.summary;
     },
   };

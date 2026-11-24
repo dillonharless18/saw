@@ -346,6 +346,15 @@ impl Project {
         id
     }
 
+    /// The track called `name`, as the model names one; or, if there is
+    /// none, the names of the tracks there are, to say so with.
+    pub(crate) fn track_called(&self, name: &str) -> Result<&Track, Vec<String>> {
+        self.tracks
+            .iter()
+            .find(|t| t.name == name)
+            .ok_or_else(|| self.tracks.iter().map(|t| t.name.clone()).collect())
+    }
+
     /// A name for a new track of the kind `kind` ("Synth"): the kind itself
     /// if no track has it, or else the kind with the first number from 2
     /// that no track has ("Synth 2").

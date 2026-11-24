@@ -617,14 +617,13 @@ impl Session {
             notes: text,
             ..
         } = *write;
-        let tracks = self.project.tracks();
-        let track = tracks
-            .iter()
-            .find(|t| t.name == track)
+        let track = self
+            .project
+            .track_called(track)
             .map(|t| t.id)
-            .ok_or_else(|| WriteError::UnknownTrack {
+            .map_err(|known| WriteError::UnknownTrack {
                 name: track.to_string(),
-                known: tracks.iter().map(|t| t.name.clone()).collect(),
+                known,
             })?;
         let (start_tick, end_tick) = self.project.bar_range(start_bar, end_bar).map_err(WriteError::Region)?;
         if end_bar > self.project.length_bars() {

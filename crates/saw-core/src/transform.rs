@@ -203,14 +203,10 @@ impl Project {
     }
 
     fn track_named(&self, name: &str) -> Result<TrackId, TransformError> {
-        self.tracks()
-            .iter()
-            .find(|t| t.name == name)
-            .map(|t| t.id)
-            .ok_or_else(|| TransformError::UnknownTrack {
-                name: name.to_string(),
-                known: self.tracks().iter().map(|t| t.name.clone()).collect(),
-            })
+        self.track_called(name).map(|t| t.id).map_err(|known| TransformError::UnknownTrack {
+            name: name.to_string(),
+            known,
+        })
     }
 
     /// The pitch, start (on the timeline) and velocity `note` has after `transform`.

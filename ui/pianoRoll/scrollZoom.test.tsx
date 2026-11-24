@@ -11,6 +11,7 @@ import App from "../App";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { click, drag, GUTTER, onHigh, project, ref, high, useFixedRollSize } from "../testing/rollFixture";
 import { WHEEL_ZOOM_RATE } from "./PianoRoll";
+import { useCanvasStandIn } from "../testing/canvasStandIn";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -213,24 +214,13 @@ describe("following playback", () => {
 });
 
 describe("drawing", () => {
-  // The test setup gives canvases no drawing context, so nothing is drawn in
-  // other tests. Here a stand-in context counts how often the roll repaints.
-  let original: typeof HTMLCanvasElement.prototype.getContext;
+  // A stand-in drawing context counts how often the roll repaints.
   let repaints = 0;
   beforeEach(() => {
-    original = HTMLCanvasElement.prototype.getContext;
     repaints = 0;
-    const context = new Proxy(
-      {},
-      {
-        get: (_target, name) => (name === "clearRect" ? () => (repaints += 1) : () => {}),
-        set: () => true,
-      },
-    );
-    HTMLCanvasElement.prototype.getContext = (() => context) as unknown as typeof original;
   });
-  afterEach(() => {
-    HTMLCanvasElement.prototype.getContext = original;
+  useCanvasStandIn((method) => {
+    if (method === "clearRect") repaints += 1;
   });
 
   it("repaints the roll when the view changes, without waiting for anything else to", async () => {

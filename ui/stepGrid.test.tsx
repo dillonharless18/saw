@@ -15,6 +15,7 @@ import type { NoteView, ProjectView } from "./bridge";
 import { PAD_GUTTER } from "./pianoRoll/PianoRoll";
 import { createFakeBridge, PADS, track } from "./testing/fakeBridge";
 import { click, drag, GRID_STEP, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
+import { useCanvasStandIn } from "./testing/canvasStandIn";
 import { createScriptedProvider } from "./testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
@@ -391,22 +392,11 @@ describe("the piano roll", () => {
 });
 
 describe("what the step grid draws", () => {
-  // The test setup gives canvases no drawing context. Here a stand-in counts the rectangles filled.
-  let original: typeof HTMLCanvasElement.prototype.getContext;
+  // A stand-in drawing context counts the rectangles filled since the roll was last wiped.
   let filled = 0;
-  beforeEach(() => {
-    original = HTMLCanvasElement.prototype.getContext;
-    const context = new Proxy(
-      {},
-      {
-        get: (_target, name) => (name === "fillRect" ? () => (filled += 1) : name === "clearRect" ? () => (filled = 0) : () => {}),
-        set: () => true,
-      },
-    );
-    HTMLCanvasElement.prototype.getContext = (() => context) as unknown as typeof original;
-  });
-  afterEach(() => {
-    HTMLCanvasElement.prototype.getContext = original;
+  useCanvasStandIn((method) => {
+    if (method === "fillRect") filled += 1;
+    if (method === "clearRect") filled = 0;
   });
 
   it("is a cell for every step of every pad, whether or not it holds a hit", async () => {

@@ -119,6 +119,16 @@ describe("the menu that adds a track", () => {
     expect(document.activeElement).not.toBe(menu("Add track"));
   });
 
+  it("adds a track with a sound whose name is two words", async () => {
+    const { bridge, user } = await renderApp(project);
+
+    await user.selectOptions(menu("Add track"), "Electric piano");
+
+    expect(bridge.addTrackSounds).toEqual(["epiano"]);
+    expect(showing()).toBe("Electric piano");
+    expect(menu("Electric piano: sound").value).toBe("epiano");
+  });
+
   it("adds a drum track or a synth track the same way", async () => {
     const { bridge, user } = await renderApp(project);
 

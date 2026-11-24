@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use crate::{Key, Note, NoteRef, PADS, PPQ, Position, Project, Sound, TimelineNote};
+use crate::{Key, Note, NoteRef, PADS, PPQ, Position, Project, TimelineNote};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -229,10 +229,10 @@ impl Project {
             }
             // What the track plays, where it is not the synth. A kit's hits are
             // written as pitches until they are written by pad name: say which is which.
-            let sound = match track.sound {
-                Sound::Synth => String::new(),
-                Sound::Bass => " (a bass)".to_string(),
-                Sound::DrumKit => format!(" (a drum kit: {})", pads_with_pitches()),
+            let sound = match track.sound.told_as() {
+                None => String::new(),
+                Some(what) if track.sound.is_kit() => format!(" ({what}: {})", pads_with_pitches()),
+                Some(what) => format!(" ({what})"),
             };
             text.push_str(&format!("Track \"{}\"{sound}{scope}: {}\n", track.name, count(on_track.len())));
             for note in on_track {

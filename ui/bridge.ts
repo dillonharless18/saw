@@ -42,7 +42,7 @@ export interface ProjectView {
   unsaved: boolean;
 }
 
-/** What a track plays its notes with: the word for one of the project's `sounds` ("synth", "bass", "drums"). */
+/** What a track plays its notes with: the word for one of the project's `sounds` ("synth", "bass", "drums" and the rest). */
 export type Sound = string;
 
 /** A sound a track can have, as the core lists it. */

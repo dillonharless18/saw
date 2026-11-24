@@ -1,17 +1,40 @@
-//! A small polyphonic synth: band-limited saw → one-pole low-pass → ADSR.
-//! Fixed voice pool, so playing notes never allocates on the audio thread.
+//! A small polyphonic synth: an oscillator → one-pole low-pass → ADSR, in
+//! one of several sounds (patches). Fixed voice pool, so playing notes
+//! never allocates on the audio thread.
 
 use std::f32::consts::TAU;
 
 const VOICES: usize = 16;
 
-/// Nearer than this to where it settles, a low-pass that opened is put there.
-const LOWPASS_CLOSED: f32 = 1e-6;
+/// With less than this of a note's start left in it, the note has settled.
+const SETTLED: f32 = 1e-6;
 
-/// What makes one of the sounds a voice can have that sound: its envelope,
-/// its filter and how loud it is.
+/// The wave a voice starts from, before its filter.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Wave {
+    /// A saw: every harmonic, bright and full.
+    Saw,
+    /// Two saws, one this far below the note's pitch and one as far above
+    /// (as a share of it): they drift against each other, which is warmth.
+    TwoSaws { apart: f32 },
+    /// A square: odd harmonics only, hollow.
+    Square,
+    /// A sine bent by another at the same pitch (FM), by up to `depth` for
+    /// a note struck as hard as can be: the harder, the brighter. The
+    /// bend is at its most as the note starts and eases to `FM_SETTLED` of
+    /// that, by the patch's `closing_s`.
+    Fm { depth: f32 },
+}
+
+/// How much of an FM wave's bend is left once the note has settled.
+const FM_SETTLED: f32 = 0.3;
+
+/// What makes one of the sounds a voice can have that sound: its wave, its
+/// envelope, its filter and how loud it is.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Patch {
+    /// The wave it starts from.
+    wave: Wave,
     /// How loud a voice at full level is.
     gain: f32,
     attack_s: f32,
@@ -24,15 +47,17 @@ pub struct Patch {
     /// Where the low-pass is as a note starts: above `cutoff_hz` for a
     /// pluck, which opens bright and closes; the same for none.
     opening_hz: f32,
-    /// How long the low-pass takes to get most of the way down to `cutoff_hz`.
+    /// How long the low-pass takes to get most of the way down to
+    /// `cutoff_hz` (and an FM wave's bend to ease).
     closing_s: f32,
-    /// How much of a sine at the note's pitch is added under the saw: the
+    /// How much of a sine at the note's pitch is added under the wave: the
     /// weight of a low note, which the filter cannot give.
     sine: f32,
 }
 
 /// The synth: a bright saw, held.
 pub const SYNTH: Patch = Patch {
+    wave: Wave::Saw,
     gain: 0.2,
     attack_s: 0.005,
     decay_s: 0.12,
@@ -47,6 +72,7 @@ pub const SYNTH: Patch = Patch {
 /// The bass: a saw that opens with a pluck and settles round, over a sine
 /// at the note's pitch, so that it is as strong on its lowest notes.
 pub const BASS: Patch = Patch {
+    wave: Wave::Saw,
     gain: 0.24,
     attack_s: 0.004,
     decay_s: 0.25,
@@ -56,6 +82,64 @@ pub const BASS: Patch = Patch {
     opening_hz: 1_600.0,
     closing_s: 0.09,
     sine: 0.9,
+};
+
+/// The electric piano: a sine bent brighter the harder it is struck, with
+/// a bite as it starts; it rings on and fades while it is held.
+pub const ELECTRIC_PIANO: Patch = Patch {
+    wave: Wave::Fm { depth: 2.4 },
+    gain: 0.26,
+    attack_s: 0.003,
+    decay_s: 1.6,
+    sustain: 0.1,
+    release_s: 0.15,
+    cutoff_hz: 6_000.0,
+    opening_hz: 6_000.0,
+    closing_s: 0.2,
+    sine: 0.0,
+};
+
+/// The warm pad: two saws a little apart, slow to come in and slow to go.
+pub const WARM_PAD: Patch = Patch {
+    wave: Wave::TwoSaws { apart: 0.004 },
+    gain: 0.2,
+    attack_s: 0.35,
+    decay_s: 0.5,
+    sustain: 0.85,
+    release_s: 0.7,
+    cutoff_hz: 1_400.0,
+    opening_hz: 1_400.0,
+    closing_s: 1.0,
+    sine: 0.0,
+};
+
+/// The pluck: a saw that opens bright, closes fast and is gone, however
+/// long the note is held.
+pub const PLUCK: Patch = Patch {
+    wave: Wave::Saw,
+    gain: 0.3,
+    attack_s: 0.002,
+    decay_s: 0.5,
+    sustain: 0.0,
+    release_s: 0.08,
+    cutoff_hz: 500.0,
+    opening_hz: 6_000.0,
+    closing_s: 0.07,
+    sine: 0.0,
+};
+
+/// The lead: a square, bright and held.
+pub const LEAD: Patch = Patch {
+    wave: Wave::Square,
+    gain: 0.16,
+    attack_s: 0.005,
+    decay_s: 0.1,
+    sustain: 0.85,
+    release_s: 0.1,
+    cutoff_hz: 5_000.0,
+    opening_hz: 5_000.0,
+    closing_s: 1.0,
+    sine: 0.0,
 };
 
 /// What names a note to the engine, whatever the tempo: a sounding voice is
@@ -95,6 +179,9 @@ struct Voice {
     /// Oscillator phase in 0..1 and per-sample increment.
     phase: f32,
     phase_step: f32,
+    /// The same for the second of two saws.
+    second_phase: f32,
+    second_step: f32,
     velocity_gain: f32,
     env: f32,
     lowpass: f32,
@@ -104,9 +191,13 @@ struct Voice {
     decay_step: f32,
     release_step: f32,
     /// The low-pass's coefficient once settled, and how far above that it
-    /// still is (falling to nothing by `closing` each sample).
+    /// is as the note starts.
     lowpass_coeff: f32,
-    lowpass_opened: f32,
+    lowpass_opening: f32,
+    /// How much of the note's start is left in it: 1 as it starts, falling
+    /// to nothing by `closing` each sample. The low-pass and an FM wave's
+    /// bend follow it.
+    opened: f32,
     closing: f32,
 }
 
@@ -127,6 +218,8 @@ impl Voice {
         end_frame: 0,
         phase: 0.0,
         phase_step: 0.0,
+        second_phase: 0.0,
+        second_step: 0.0,
         velocity_gain: 0.0,
         env: 0.0,
         lowpass: 0.0,
@@ -135,7 +228,8 @@ impl Voice {
         decay_step: 0.0,
         release_step: 0.0,
         lowpass_coeff: 0.0,
-        lowpass_opened: 0.0,
+        lowpass_opening: 0.0,
+        opened: 0.0,
         closing: 0.0,
     };
 }
@@ -161,19 +255,30 @@ impl PolySynth {
             .voices
             .iter()
             .position(|v| v.stage == Stage::Idle)
-            // When all are busy, steal the quietest of those dying away; only
-            // with none dying away, the quietest of all. (A note just started
-            // is the quietest there is, and is not the one to lose.)
+            // When all are busy, steal one that would be missed least: first
+            // a held note that has faded to nothing (a pluck, long after its
+            // start), then the quietest of those dying away, and only then
+            // the quietest of the rest. (A note just started is the quietest
+            // there is, and is not the one to lose.)
             .unwrap_or_else(|| {
-                let held_then_loud = |v: &Voice| (v.is_held(), v.env);
+                let missed = |v: &Voice| {
+                    let faded_out = v.stage == Stage::Sustain && v.env <= 0.0;
+                    let rank = if faded_out { 0 } else if !v.is_held() { 1 } else { 2 };
+                    (rank, v.env)
+                };
                 (0..VOICES)
                     .min_by(|&a, &b| {
-                        let (a, b) = (held_then_loud(&self.voices[a]), held_then_loud(&self.voices[b]));
+                        let (a, b) = (missed(&self.voices[a]), missed(&self.voices[b]));
                         a.0.cmp(&b.0).then(a.1.total_cmp(&b.1))
                     })
                     .unwrap_or(0)
             });
         let freq = 440.0 * 2f32.powf((key.pitch as f32 - 69.0) / 12.0);
+        // Two saws sit either side of the pitch; any other wave is on it.
+        let apart = match patch.wave {
+            Wave::TwoSaws { apart } => apart,
+            Wave::Saw | Wave::Square | Wave::Fm { .. } => 0.0,
+        };
         let sr = self.sample_rate;
         let coeff_at = |hz: f32| 1.0 - (-TAU * hz / sr).exp();
         let lowpass_coeff = coeff_at(patch.cutoff_hz);
@@ -184,7 +289,9 @@ impl PolySynth {
             last_level: None,
             end_frame,
             phase: 0.0,
-            phase_step: freq / self.sample_rate,
+            phase_step: freq * (1.0 - apart) / sr,
+            second_phase: 0.0,
+            second_step: freq * (1.0 + apart) / sr,
             velocity_gain: velocity as f32 / 127.0,
             env: 0.0,
             lowpass: 0.0,
@@ -193,7 +300,8 @@ impl PolySynth {
             decay_step: (1.0 - patch.sustain) / (patch.decay_s * sr),
             release_step: 1.0 / (patch.release_s * sr),
             lowpass_coeff,
-            lowpass_opened: coeff_at(patch.opening_hz) - lowpass_coeff,
+            lowpass_opening: coeff_at(patch.opening_hz) - lowpass_coeff,
+            opened: 1.0,
             closing: (-1.0 / (patch.closing_s * sr)).exp(),
         };
     }
@@ -287,16 +395,36 @@ impl PolySynth {
                 Stage::Idle => unreachable!(),
             }
 
-            let raw = poly_blep_saw(v.phase, v.phase_step);
+            let raw = match v.patch.wave {
+                Wave::Saw => poly_blep_saw(v.phase, v.phase_step),
+                Wave::TwoSaws { .. } => {
+                    let second = poly_blep_saw(v.second_phase, v.second_step);
+                    v.second_phase += v.second_step;
+                    if v.second_phase >= 1.0 {
+                        v.second_phase -= 1.0;
+                    }
+                    0.5 * (poly_blep_saw(v.phase, v.phase_step) + second)
+                }
+                // A saw less the same saw half a cycle on is a square.
+                Wave::Square => {
+                    let half_on = if v.phase < 0.5 { v.phase + 0.5 } else { v.phase - 0.5 };
+                    poly_blep_saw(v.phase, v.phase_step) - poly_blep_saw(half_on, v.phase_step)
+                }
+                Wave::Fm { depth } => {
+                    let bend = depth * v.velocity_gain * (FM_SETTLED + (1.0 - FM_SETTLED) * v.opened);
+                    let turn = TAU * v.phase;
+                    (turn + bend * turn.sin()).sin()
+                }
+            };
             // The saw is at -1 at phase 0 and rises: a sine that falls from 0 there lies under it.
             let sine = if v.patch.sine > 0.0 { -(TAU * v.phase).sin() * v.patch.sine } else { 0.0 };
             v.phase += v.phase_step;
             if v.phase >= 1.0 {
                 v.phase -= 1.0;
             }
-            v.lowpass += (v.lowpass_coeff + v.lowpass_opened) * (raw - v.lowpass);
-            // Closed, once it is as good as closed: left to fall for ever it would become too small a number to work with quickly.
-            v.lowpass_opened = if v.lowpass_opened > LOWPASS_CLOSED { v.lowpass_opened * v.closing } else { 0.0 };
+            v.lowpass += (v.lowpass_coeff + v.lowpass_opening * v.opened) * (raw - v.lowpass);
+            // Settled, once it is as good as settled: left to fall for ever it would become too small a number to work with quickly.
+            v.opened = if v.opened > SETTLED { v.opened * v.closing } else { 0.0 };
             let level = v.last_level.unwrap_or(levels[v.level_slot]);
             mix += (v.lowpass + sine) * v.env * v.velocity_gain * level * v.patch.gain;
         }

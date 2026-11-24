@@ -12,7 +12,7 @@ pub mod output;
 mod synth;
 
 use drums::DrumKit;
-use synth::{BASS, NoteKey, Patch, PolySynth, SYNTH};
+use synth::{BASS, ELECTRIC_PIANO, LEAD, NoteKey, PLUCK, Patch, PolySynth, SYNTH, WARM_PAD};
 
 const COMMAND_QUEUE_CAPACITY: usize = 256;
 const GARBAGE_QUEUE_CAPACITY: usize = 16;
@@ -57,6 +57,10 @@ impl Played {
         match sound {
             Sound::Synth => Some(Played::Held(SYNTH)),
             Sound::Bass => Some(Played::Held(BASS)),
+            Sound::ElectricPiano => Some(Played::Held(ELECTRIC_PIANO)),
+            Sound::WarmPad => Some(Played::Held(WARM_PAD)),
+            Sound::Pluck => Some(Played::Held(PLUCK)),
+            Sound::Lead => Some(Played::Held(LEAD)),
             Sound::DrumKit => Pad::at_pitch(pitch).map(Played::Hit),
         }
     }

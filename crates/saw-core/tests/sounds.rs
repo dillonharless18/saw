@@ -262,7 +262,18 @@ fn sound_of(s: &Session, track: TrackId) -> Sound {
 #[test]
 fn the_sounds_are_one_list_each_with_a_word_and_a_name() {
     let listed: Vec<(&str, &str)> = SOUNDS.iter().map(|sound| (sound.id(), sound.track_name())).collect();
-    assert_eq!(listed, [("synth", "Synth"), ("bass", "Bass"), ("drums", "Drums")]);
+    assert_eq!(
+        listed,
+        [
+            ("synth", "Synth"),
+            ("bass", "Bass"),
+            ("epiano", "Electric piano"),
+            ("warm-pad", "Warm pad"),
+            ("pluck", "Pluck"),
+            ("lead", "Lead"),
+            ("drums", "Drums")
+        ]
+    );
 
     for sound in SOUNDS {
         assert_eq!(Sound::with_id(sound.id()), Some(sound));
@@ -425,4 +436,69 @@ fn changing_a_tracks_sound_rejects_an_open_proposal_as_any_edit_by_hand_does() {
 
     assert!(s.proposal().is_none());
     assert!(s.project().timeline_notes().is_empty());
+}
+
+#[test]
+fn every_sound_can_be_chosen_for_a_track_undone_saved_and_opened() {
+    for sound in SOUNDS {
+        let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+        let track = s.project().tracks()[0].id;
+
+        set_sound(&mut s, track, sound).unwrap();
+        assert_eq!(sound_of(&s, track), sound);
+        assert_eq!(saved(s.project())["tracks"][0]["sound"], json!(sound.id()));
+        let reopened = Project::from_file_text(&s.project().to_file_text()).unwrap();
+        assert_eq!(reopened.tracks()[0].sound, sound);
+
+        if sound != Sound::Synth {
+            s.undo().unwrap();
+            assert_eq!(sound_of(&s, track), Sound::Synth, "undoing the change to {sound:?}");
+        }
+    }
+}
+
+#[test]
+fn every_sound_has_a_word_and_a_name_of_its_own_and_a_new_track_can_be_named_for_it() {
+    for (n, sound) in SOUNDS.iter().enumerate() {
+        for other in &SOUNDS[n + 1..] {
+            assert_ne!(sound.id(), other.id());
+            assert_ne!(sound.track_name(), other.track_name());
+        }
+        let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+        let name = s.project().next_track_name(sound.track_name());
+        add(&mut s, &name, *sound).unwrap();
+        assert_eq!(s.project().tracks()[1].sound, *sound);
+    }
+}
+
+#[test]
+fn claude_is_told_what_each_track_plays_unless_it_is_the_synth() {
+    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    add(&mut s, "Keys", Sound::ElectricPiano).unwrap();
+    add(&mut s, "Wash", Sound::WarmPad).unwrap();
+    add(&mut s, "Harp", Sound::Pluck).unwrap();
+    add(&mut s, "Tune", Sound::Lead).unwrap();
+    for track in s.project().tracks().to_vec() {
+        note_at(&mut s, track.id, C4).unwrap();
+    }
+
+    let read = s.project().read_region(1, 1).unwrap();
+
+    assert!(read.contains("Track \"Keys\" (an electric piano)"), "{read}");
+    assert!(read.contains("Track \"Wash\" (a warm pad: a soft held synth sound)"), "{read}");
+    assert!(read.contains("Track \"Harp\" (a plucked synth sound)"), "{read}");
+    assert!(read.contains("Track \"Tune\" (a lead synth sound)"), "{read}");
+    assert!(!read.contains("Track \"Synth\" ("), "{read}");
+}
+
+#[test]
+fn a_track_with_notes_can_change_between_any_two_sounds_for_pitches() {
+    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let track = s.project().tracks()[0].id;
+    note_at(&mut s, track, C4).unwrap();
+
+    for sound in SOUNDS.into_iter().filter(|sound| !sound.is_kit()) {
+        set_sound(&mut s, track, sound).unwrap();
+        assert_eq!(s.project().timeline_notes()[0].sound, sound);
+    }
 }

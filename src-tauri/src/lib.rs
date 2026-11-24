@@ -222,7 +222,7 @@ struct TickRange {
 struct TrackView {
     id: u32,
     name: String,
-    /// What its notes are played with: the word for one of the core's sounds ("synth", "bass", "drums").
+    /// What its notes are played with: the word for one of the core's sounds ("synth", "bass", "drums" and the rest).
     sound: &'static str,
     muted: bool,
     soloed: bool,
@@ -929,12 +929,12 @@ fn apply_command(state: tauri::State<'_, AppState>, command: CommandDto) -> Resu
     change(&state, |session| session.edit(vec![command]))
 }
 
-/// The sound whose word is `id` ("synth", "bass", "drums").
+/// The sound whose word is `id` ("synth", "bass", "drums" and the rest).
 fn sound_called(id: &str) -> Result<Sound, String> {
     Sound::with_id(id).ok_or_else(|| format!("there is no sound called \"{id}\""))
 }
 
-/// Add a track that plays `sound` (its word: "synth", "bass", "drums"), named after the
+/// Add a track that plays `sound` (its word: "synth", "bass", "drums" and the rest), named after the
 /// ones there are ("Synth 2", "Drums"), as one undo step. An open proposal
 /// is rejected first, as for any edit.
 #[tauri::command]

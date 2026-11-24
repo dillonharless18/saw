@@ -1,5 +1,6 @@
-//! What a track plays its notes with: the synth, the bass, or the drum
-//! kit, whose notes are hits on its pads. `SOUNDS` is the one list of them.
+//! What a track plays its notes with: one of the sounds for pitches (the
+//! synth, the bass, the electric piano and the rest), or the drum kit, whose
+//! notes are hits on its pads. `SOUNDS` is the one list of them.
 
 use crate::{ClipId, Project, SYNTH_TRACK_NAME};
 
@@ -11,6 +12,15 @@ pub enum Sound {
     Synth,
     /// The bass: a note is a pitch, held for its length, made for the low octaves.
     Bass,
+    /// The electric piano: struck harder it is brighter, and it fades as it is held.
+    ElectricPiano,
+    /// The warm pad: slow to come in and slow to go. (Nothing to do with
+    /// the drum kit's pads: a pad, to a synth player, is a soft held sound.)
+    WarmPad,
+    /// The pluck: bright as it starts, then gone, however long it is held.
+    Pluck,
+    /// The lead: a hollow, bright sound, held.
+    Lead,
     /// The drum kit: a note is a hit on the pad its pitch stands for, and
     /// its length changes nothing.
     DrumKit,
@@ -18,7 +28,15 @@ pub enum Sound {
 
 /// Every sound a track can have, in the order they are offered: the one
 /// list that the app's menus, the engine and Claude all go by.
-pub const SOUNDS: [Sound; 3] = [Sound::Synth, Sound::Bass, Sound::DrumKit];
+pub const SOUNDS: [Sound; 7] = [
+    Sound::Synth,
+    Sound::Bass,
+    Sound::ElectricPiano,
+    Sound::WarmPad,
+    Sound::Pluck,
+    Sound::Lead,
+    Sound::DrumKit,
+];
 
 /// What there is to say of a sound: its row in the table of sounds.
 struct Row {
@@ -30,6 +48,9 @@ struct Row {
     kit: bool,
     /// The lowest and highest pitch of the rows an empty track of it shows.
     home: (u8, u8),
+    /// What Claude is told a track with it is ("a bass"), or nothing for
+    /// the synth, which is what a track is taken to be.
+    told_as: Option<&'static str>,
 }
 
 /// The rows an empty track shows unless its sound sits somewhere else: C3 to B4.
@@ -49,18 +70,49 @@ impl Sound {
                 name: SYNTH_TRACK_NAME,
                 kit: false,
                 home: MIDDLE_ROWS,
+                told_as: None,
             },
             Sound::Bass => Row {
                 id: "bass",
                 name: "Bass",
                 kit: false,
                 home: BASS_ROWS,
+                told_as: Some("a bass"),
+            },
+            Sound::ElectricPiano => Row {
+                id: "epiano",
+                name: "Electric piano",
+                kit: false,
+                home: MIDDLE_ROWS,
+                told_as: Some("an electric piano"),
+            },
+            Sound::WarmPad => Row {
+                id: "warm-pad",
+                name: "Warm pad",
+                kit: false,
+                home: MIDDLE_ROWS,
+                told_as: Some("a warm pad: a soft held synth sound"),
+            },
+            Sound::Pluck => Row {
+                id: "pluck",
+                name: "Pluck",
+                kit: false,
+                home: MIDDLE_ROWS,
+                told_as: Some("a plucked synth sound"),
+            },
+            Sound::Lead => Row {
+                id: "lead",
+                name: "Lead",
+                kit: false,
+                home: MIDDLE_ROWS,
+                told_as: Some("a lead synth sound"),
             },
             Sound::DrumKit => Row {
                 id: "drums",
                 name: "Drums",
                 kit: true,
                 home: PAD_ROWS,
+                told_as: Some("a drum kit"),
             },
         }
     }
@@ -92,6 +144,12 @@ impl Sound {
     /// pitched sound; the pads, for the kit.
     pub fn home_range(self) -> (u8, u8) {
         self.row().home
+    }
+
+    /// What Claude is told a track with this sound is ("a bass"); nothing
+    /// for the synth.
+    pub(crate) fn told_as(self) -> Option<&'static str> {
+        self.row().told_as
     }
 
     /// Whether a note of `pitch` is one this sound plays: a pad's, for the

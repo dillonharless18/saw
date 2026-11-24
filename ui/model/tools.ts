@@ -10,6 +10,18 @@ import type { Tool } from "./chat";
 /** Highest bar number the core's 32-bit bar count can take. */
 const MAX_BAR = 0xffff_ffff;
 
+/**
+ * What the core answers `call` with. A refusal is passed on in the core's
+ * own words, which are written for the model to act on.
+ */
+async function fromCore<T>(call: Promise<T>): Promise<T> {
+  try {
+    return await call;
+  } catch (error) {
+    throw new Error(messageOf(error));
+  }
+}
+
 const isBarNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_BAR;
 
@@ -40,12 +52,7 @@ export function readRegionTool(bridge: Pick<Bridge, "readRegion">): Tool {
       if (!isBarNumber(start_bar) || !isBarNumber(end_bar)) {
         throw new Error(`INVALID_INPUT: start_bar and end_bar must be whole numbers from 1, got ${JSON.stringify(input)}`);
       }
-      try {
-        return await bridge.readRegion(start_bar, end_bar);
-      } catch (error) {
-        // The core explains a bad range in words the model can act on.
-        throw new Error(messageOf(error));
-      }
+      return fromCore(bridge.readRegion(start_bar, end_bar));
     },
   };
 }
@@ -146,20 +153,16 @@ export function writeNotesTool(
       // The set this variation belongs to: the one this answer has started,
       // else (when extending) the one already open.
       const joining = proposals.answering() ?? (extend ? proposals.open() : null);
-      let result;
-      try {
-        result = await bridge.writeNotes({
-          track,
-          startBar: start_bar,
-          endBar: end_bar,
-          notes,
-          variation: labelled ? (variation as string).trim() : null,
-          into: labelled ? joining : null,
-        });
-      } catch (error) {
-        // The core explains what is wrong with the notes in words the model can act on.
-        throw new Error(messageOf(error));
-      }
+      const result = await fromCore(
+  bridge.writeNotes({
+            track,
+            startBar: start_bar,
+            endBar: end_bar,
+            notes,
+            variation: labelled ? (variation as string).trim() : null,
+            into: labelled ? joining : null,
+          }),
+      );
       onProposed(result.project);
       return result.summary;
     },
@@ -300,19 +303,15 @@ export function transformNotesTool(
             "track and a range of bars.",
         );
       }
-      let result;
-      try {
-        result = await bridge.transformNotes({
-          notes,
-          track: inBars ? (track as string) : null,
-          startBar: inBars ? (start_bar as number) : null,
-          endBar: inBars ? (end_bar as number) : null,
-          transform,
-        });
-      } catch (error) {
-        // The core says why in words the model can act on.
-        throw new Error(messageOf(error));
-      }
+      const result = await fromCore(
+  bridge.transformNotes({
+            notes,
+            track: inBars ? (track as string) : null,
+            startBar: inBars ? (start_bar as number) : null,
+            endBar: inBars ? (end_bar as number) : null,
+            transform,
+          }),
+      );
       onProposed(result.project);
       return result.summary;
     },
@@ -442,20 +441,16 @@ export function setProjectTool(
           `INVALID_INPUT: there is no scale "${key_scale}". The scales are ${scaleIds.join(", ")}.`,
         );
       }
-      let result;
-      try {
-        result = await bridge.setProject({
-          lengthBars: length_bars as number | null,
-          loopStartBar: loop_start_bar as number | null,
-          loopEndBar: loop_end_bar as number | null,
-          tempoBpm: tempo_bpm as number | null,
-          key: keySet ? { root, scale: key_scale as string } : null,
-          clearKey: keyCleared,
-        });
-      } catch (error) {
-        // The core says what is allowed in words the model can act on.
-        throw new Error(messageOf(error));
-      }
+      const result = await fromCore(
+  bridge.setProject({
+            lengthBars: length_bars as number | null,
+            loopStartBar: loop_start_bar as number | null,
+            loopEndBar: loop_end_bar as number | null,
+            tempoBpm: tempo_bpm as number | null,
+            key: keySet ? { root, scale: key_scale as string } : null,
+            clearKey: keyCleared,
+          }),
+      );
       onApplied(result);
       return result.summary;
     },

@@ -117,7 +117,17 @@ export interface ProjectSettings {
   clearKey: boolean;
 }
 
-/** What `setProject` resolves to. */
+/**
+ * A change to the tracks, as Claude asks for one: a track by its name, a
+ * sound by its word. Adding with no name names the track for its sound.
+ */
+export type TrackChange =
+  | { type: "add"; name: string | null; sound: Sound }
+  | { type: "rename"; track: string; name: string }
+  | { type: "delete"; track: string }
+  | { type: "setSound"; track: string; sound: Sound };
+
+/** What `setProject` and `changeTrack` resolve to. */
 export interface SettingsResult {
   /** For the model: what changed. */
   summary: string;
@@ -392,6 +402,11 @@ export interface Bridge {
    */
   setProject(settings: ProjectSettings): Promise<SettingsResult>;
   /**
+   * Add, rename or delete a track, or change what one plays, for Claude: at
+   * once, as one undo step. Rejects with the core's reason, in words for Claude.
+   */
+  changeTrack(change: TrackChange): Promise<SettingsResult>;
+  /**
    * The notes that start in bars `startBar` to `endBar` (counted from 1), as
    * the text a model reads. Rejects with a readable message on a bad range.
    */
@@ -473,6 +488,7 @@ export const tauriBridge: Bridge = {
   redo: () => invoke<EditResult>("redo"),
   undoStep: (step) => invoke<StepUndoResult>("undo_step", { step }),
   setProject: (settings) => invoke<SettingsResult>("set_project", { settings }),
+  changeTrack: (change) => invoke<SettingsResult>("change_track", { change }),
   readRegion: (startBar, endBar) => invoke<string>("read_region", { startBar, endBar }),
   chatContext: (selection, showing) => invoke<string>("chat_context", { selection, showing }),
   writeNotes: (write) => invoke<WriteResult>("write_notes", { write }),

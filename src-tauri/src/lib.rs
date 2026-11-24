@@ -6,7 +6,7 @@ use std::time::Duration;
 use saw_core::storage::{self, ChatEntry, StorageError};
 use saw_core::{
     ClipId, Command, CommandError, Hearing, Key, KeyChange, NoteId, NoteRef, NotesWrite, Project, ProjectSettings,
-    PADS, Pad, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, Sound, TimeSignature, TrackId, TrackSetting, Transform, TransformTarget,
+    PADS, Pad, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, Sound, TimeSignature, TrackChange, TrackId, TrackSetting, Transform, TransformTarget,
 };
 use saw_engine::output::start_default_output;
 use saw_engine::{EngineHandle, Sequence};
@@ -1196,6 +1196,57 @@ fn transform_notes(state: tauri::State<'_, AppState>, request: NotesTransformDto
     })
 }
 
+/// A change to the tracks from the model's `change_track` tool (see `TrackChange` in the core).
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+enum TrackChangeDto {
+    /// A new track playing the sound whose word is `sound`, called `name` or named for its sound.
+    Add { name: Option<String>, sound: String },
+    /// The track called `track` is to be called `name`.
+    Rename { track: String, name: String },
+    /// The track called `track` goes, with its notes.
+    Delete { track: String },
+    /// The track called `track` plays the sound whose word is `sound`.
+    SetSound { track: String, sound: String },
+}
+
+/// Add, rename or delete a track, or change what one plays, at once, as
+/// one undo step. Answers as `set_project` does; errors are worded for the model.
+#[tauri::command]
+fn change_track(state: tauri::State<'_, AppState>, change: TrackChangeDto) -> Result<SettingsResult, String> {
+    let asked = match &change {
+        TrackChangeDto::Add { name, sound } => TrackChange::Add {
+            name: name.as_deref(),
+            sound,
+        },
+        TrackChangeDto::Rename { track, name } => TrackChange::Rename { track, name },
+        TrackChangeDto::Delete { track } => TrackChange::Delete { track },
+        TrackChangeDto::SetSound { track, sound } => TrackChange::SetSound { track, sound },
+    };
+    let mut session = lock(&state.session, "session")?;
+    let made = session.change_track(asked).map_err(|e| e.to_string())?;
+    play_session(&state, &session)?;
+    let mut summary = format!(
+        "Done: {}. It took effect at once; the user sees it in the chat and can undo it.",
+        made.changes.join("; ")
+    );
+    if matches!(change, TrackChangeDto::Add { .. }) {
+        summary.push_str(" It has no notes yet: propose some with write_notes, naming the track as it is named here.");
+    }
+    if made.proposal_discarded {
+        summary.push_str(
+            " The change you had proposed was discarded, as it is by any change to the tracks; propose it again if it \
+             is still wanted, and tell the user.",
+        );
+    }
+    Ok(SettingsResult {
+        summary,
+        changes: made.changes,
+        step: made.step,
+        project: ProjectView::of(&session),
+    })
+}
+
 /// A write from the model's `write_notes` tool (see `NotesWrite` in the core).
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1467,6 +1518,7 @@ pub fn run() {
             set_project,
             read_region,
             chat_context,
+            change_track,
             write_notes,
             transform_notes,
             accept_proposal,

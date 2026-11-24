@@ -465,6 +465,5 @@ pub use scale::{Key, NoSuchKey, SCALES, Scale};
 pub use transform::{Transform, TransformError, TransformTarget};
 pub use session::{
     Hearing, KeyChange, MAX_VARIATIONS, NotesWrite, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
-    Variation,
-    WriteError,
+    TrackChange, TrackChangeError, Variation, WriteError,
 };

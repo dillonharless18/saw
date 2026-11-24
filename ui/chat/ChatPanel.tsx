@@ -11,11 +11,21 @@
 
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref, type RefObject } from "react";
 
-import type { Bridge, Hearing, NoteRef, ProjectView, ProposalView, SavedChatEntry, ScaleInfo } from "../bridge";
+import type {
+  Bridge,
+  Hearing,
+  NoteRef,
+  ProjectView,
+  ProposalView,
+  SavedChatEntry,
+  ScaleInfo,
+  SettingsResult,
+  SoundView,
+} from "../bridge";
 import { messageOf } from "../errors";
 import { ask, type ChatEvent } from "../model/chat";
 import { ModelError, type ModelMessage, type ModelProvider, type ToolCall } from "../model/provider";
-import { readRegionTool, setProjectTool, transformNotesTool, writeNotesTool } from "../model/tools";
+import { changeTrackTool, readRegionTool, setProjectTool, transformNotesTool, writeNotesTool } from "../model/tools";
 import { EARLIER_CONVERSATION_NOTE, SYSTEM_PROMPT, withContext } from "./systemPrompt";
 
 interface Entry {
@@ -84,6 +94,8 @@ export interface ChatPanelProps {
   createProvider(apiKey: string): ModelProvider;
   /** The scales a project can be in, for Claude to choose from when it sets the key. Empty until they are known. */
   scales: readonly ScaleInfo[];
+  /** The sounds a track can have, for Claude to choose from when it adds a track or changes what one plays. Empty until they are known. */
+  sounds: readonly SoundView[];
   /** The question box (or the key field while a key is being entered), so the app can focus it from the keyboard. */
   inputRef: RefObject<HTMLTextAreaElement | HTMLInputElement | null>;
   /** The proposal open in the core, if any. */
@@ -117,6 +129,7 @@ function describeToolCall(call: ToolCall): string {
       : `Changing the notes in bars ${input.start_bar} to ${input.end_bar}…`;
   }
   if (call.name === "set_project") return "Changing the project…";
+  if (call.name === "change_track") return "Changing the tracks…";
   return `Using ${call.name}…`;
 }
 
@@ -291,6 +304,7 @@ export function ChatPanel({
   showing,
   createProvider,
   scales,
+  sounds,
   inputRef,
   proposal,
   accepted,
@@ -462,6 +476,11 @@ export function ChatPanel({
       if (opened) written.current = { id: opened.id };
       reportProject.current(project);
     };
+    /** Claude changed the project at once (its settings, or its tracks): note it for the reply's card, and show it. */
+    const onApplied = ({ step, changes, project }: SettingsResult) => {
+      applied.current = [...applied.current, { step, changes }];
+      reportProject.current(project);
+    };
     return [
       readRegionTool(bridge),
       writeNotesTool(bridge, onProposed, {
@@ -469,16 +488,10 @@ export function ChatPanel({
         open: () => openProposal.current?.id ?? null,
       }),
       transformNotesTool(bridge, onProposed, () => asked.current),
-      setProjectTool(
-        bridge,
-        ({ step, changes, project }) => {
-          applied.current = [...applied.current, { step, changes }];
-          reportProject.current(project);
-        },
-        scales,
-      ),
+      setProjectTool(bridge, onApplied, scales),
+      changeTrackTool(bridge, onApplied, sounds),
     ];
-  }, [bridge, scales]);
+  }, [bridge, scales, sounds]);
 
   // Tell the app while a reply is under way, and that it is over if the panel goes away.
   const busy = pending !== null;

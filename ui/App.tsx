@@ -29,6 +29,7 @@ import {
   type FileMenuItem,
   type ScaleInfo,
   type Sound,
+  type SoundView,
   type TrackSetting,
   type EditResult,
   type Hearing,
@@ -53,6 +54,8 @@ const NOT_DUPLICATED = "Could not duplicate";
 const NOT_PASTED = "Could not paste";
 /** No notes selected. */
 const NO_NOTES: NoteRef[] = [];
+/** The sounds, before the project has said what they are. */
+const NO_SOUNDS: SoundView[] = [];
 /** How the notice begins when a track could not be added. */
 const TRACK_NOT_ADDED = "Could not add a track";
 /** How the notice begins when a track could not be renamed, or deleted. */
@@ -1075,6 +1078,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           bridge={bridge}
           selection={selection}
           showing={shown?.trackId ?? null}
+          sounds={whole?.sounds ?? NO_SOUNDS}
           createProvider={createProvider}
           scales={scales}
           inputRef={chatInput}

@@ -1,8 +1,8 @@
-// The tools the model can call: reading notes, proposing new ones, and
-// changing the project's settings. There is none for saving, opening or
+// The tools the model can call: reading notes, proposing new ones,
+// changing the project's settings, and changing its tracks. There is none for saving, opening or
 // creating a project: those stay with the user.
 
-import type { Bridge, NoteRef, NoteTransform, ProjectView, ScaleInfo, SettingsResult } from "../bridge";
+import type { Bridge, NoteRef, NoteTransform, ProjectView, ScaleInfo, SettingsResult, SoundView, TrackChange } from "../bridge";
 import { messageOf } from "../errors";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import type { Tool } from "./chat";
@@ -451,6 +451,109 @@ export function setProjectTool(
             clearKey: keyCleared,
           }),
       );
+      onApplied(result);
+      return result.summary;
+    },
+  };
+}
+
+/** What `change_track` can do to the tracks, one at a call. */
+const TRACK_OPERATIONS = ["add", "rename", "delete", "set_sound"] as const;
+/** What `sound` says when the operation is not one that names a sound. A word, not null: see `UNCHANGED`. */
+const NO_SOUND = "none";
+
+/** Text with something in it. */
+const isName = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
+
+/**
+ * `change_track`: the model adds, renames or deletes a track, or changes
+ * what one plays. Like `set_project` it is not proposed: it takes effect at
+ * once, as one undo step, and `onApplied` receives what changed so the chat
+ * can show it with an Undo. `sounds` are the sounds the core has, for the
+ * model to choose from; before they are known a sound is taken by its word
+ * and the core judges it.
+ */
+export function changeTrackTool(
+  bridge: Pick<Bridge, "changeTrack">,
+  onApplied: (result: SettingsResult) => void,
+  sounds: readonly SoundView[] = [],
+): Tool {
+  const soundIds = sounds.map((sound) => sound.id);
+  return {
+    spec: {
+      name: "change_track",
+      description:
+        "Change the project's tracks: add one, rename one, delete one, or change what one plays. One change per " +
+        "call. It takes effect at once (it is not a proposal): the user sees what changed in the chat and can undo " +
+        "it there. A new track is empty: propose its notes with write_notes afterwards, by its name. Deleting a " +
+        "track deletes its notes with it, so delete only when the user has asked, in so many words, for that track " +
+        "to be deleted: never to tidy up, to make room, or because it is empty. A " +
+        "track that has notes cannot be changed to or from the drum kit (its notes would mean something else): add " +
+        "a new track with the sound wanted instead. Any change here but a rename discards a proposal of yours that " +
+        "is still open.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          operation: {
+            type: "string",
+            enum: [...TRACK_OPERATIONS],
+            description:
+              "add: a new track playing sound, called name (or named for its sound if name is null). rename: call " +
+              "track name. delete: take track away with its notes. set_sound: have track play sound.",
+          },
+          track: {
+            type: ["string", "null"],
+            description:
+              "For rename, delete and set_sound: the track's name exactly as the user's message lists it, or as this " +
+              "tool's result gave it if you have just added or renamed it. For add: null.",
+          },
+          name: {
+            type: ["string", "null"],
+            description:
+              "For rename: the new name. For add: the name to give the track, or null to have it named for its sound " +
+              '("Bass", then "Bass 2"). No two tracks have the same name. Otherwise null.',
+          },
+          sound: {
+            type: "string",
+            // Listed once the core has said what they are.
+            ...(soundIds.length > 0 ? { enum: [...soundIds, NO_SOUND] } : {}),
+            description:
+              `For add and set_sound: what the track plays. Otherwise "${NO_SOUND}".` +
+              (sounds.length > 0 ? ` One of: ${sounds.map((sound) => `${sound.id} (${sound.name})`).join(", ")}.` : ""),
+          },
+        },
+        required: ["operation", "track", "name", "sound"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      // Model output: check it before it reaches the core.
+      const { operation, track = null, name = null, sound = NO_SOUND } = (input ?? {}) as Record<string, unknown>;
+      const aSound = isName(sound) && sound !== NO_SOUND;
+      let change: TrackChange | null = null;
+      if (operation === "add" && aSound && (name === null || isName(name))) {
+        change = { type: "add", name: name === null ? null : name.trim(), sound };
+      } else if (operation === "rename" && isName(track) && isName(name)) {
+        change = { type: "rename", track, name: name.trim() };
+      } else if (operation === "delete" && isName(track)) {
+        change = { type: "delete", track };
+      } else if (operation === "set_sound" && isName(track) && aSound) {
+        change = { type: "setSound", track, sound };
+      }
+      if (!change) {
+        throw new Error(
+          "INVALID_INPUT: change_track needs operation with what it acts on: add with sound (and name, or null), " +
+            "rename with track and name, delete with track, or set_sound with track and sound. " +
+            `Got ${JSON.stringify(input)}`,
+        );
+      }
+      if ("sound" in change && soundIds.length > 0 && !soundIds.includes(change.sound)) {
+        throw new Error(
+          `INVALID_INPUT: there is no sound "${change.sound}". The sounds are ` +
+            `${sounds.map((each) => `${each.id} (${each.name})`).join(", ")}.`,
+        );
+      }
+      const result = await fromCore(bridge.changeTrack(change));
       onApplied(result);
       return result.summary;
     },

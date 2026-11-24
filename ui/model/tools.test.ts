@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { createFakeBridge, settingsAsked } from "../testing/fakeBridge";
-import { readRegionTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
+import { createFakeBridge, settingsAsked, SOUNDS } from "../testing/fakeBridge";
+import { changeTrackTool, readRegionTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
 
 describe("the read_region tool", () => {
   it("reads the bars the model names", async () => {
@@ -452,6 +452,110 @@ describe("the transform_notes tool", () => {
   });
 });
 
+describe("the change_track tool", () => {
+  /** A call with every field, as strict tool use sends it: `changed` over nothing asked. */
+  const call = (changed: object) => ({ operation: "add", track: null, name: null, sound: "none", ...changed });
+  const tool = (bridge = createFakeBridge()) => ({ bridge, run: changeTrackTool(bridge, () => {}, SOUNDS).run });
+
+  it("adds a track with the sound the model names, called what it says or named for its sound", async () => {
+    const { bridge, run } = tool();
+
+    await run(call({ operation: "add", sound: "bass", name: " Low end " }));
+    await run(call({ operation: "add", sound: "drums" }));
+
+    expect(bridge.trackChanges).toEqual([
+      { type: "add", name: "Low end", sound: "bass" },
+      { type: "add", name: null, sound: "drums" },
+    ]);
+  });
+
+  it("renames a track, deletes one, and changes what one plays", async () => {
+    const { bridge, run } = tool();
+
+    await run(call({ operation: "rename", track: "Synth", name: "Lead" }));
+    await run(call({ operation: "set_sound", track: "Lead", sound: "epiano" }));
+    await run(call({ operation: "delete", track: "Lead" }));
+
+    expect(bridge.trackChanges).toEqual([
+      { type: "rename", track: "Synth", name: "Lead" },
+      { type: "setSound", track: "Lead", sound: "epiano" },
+      { type: "delete", track: "Lead" },
+    ]);
+  });
+
+  it("reports what the core did to the app, and its summary to the model", async () => {
+    const bridge = createFakeBridge();
+    const applied: string[][] = [];
+    const result = await changeTrackTool(bridge, ({ changes }) => applied.push(changes), SOUNDS).run(
+      call({ operation: "add", sound: "bass" }),
+    );
+
+    expect(applied).toEqual([['Added the track "Bass" (Bass)']]);
+    expect(result).toBe('Done: Added the track "Bass" (Bass).');
+  });
+
+  it("refuses malformed input without calling the core", async () => {
+    const { bridge, run } = tool();
+    const malformed = [
+      null,
+      call({ operation: "tidy" }),
+      // An add with no sound, or a name that is not text or is blank.
+      call({ operation: "add" }),
+      call({ operation: "add", sound: "bass", name: 3 }),
+      call({ operation: "add", sound: "bass", name: "  " }),
+      // A rename, a delete or a change of sound with nothing to act on, or nothing to change it to.
+      call({ operation: "rename", name: "Lead" }),
+      call({ operation: "rename", track: "Synth" }),
+      call({ operation: "delete" }),
+      call({ operation: "set_sound", track: "Synth" }),
+      call({ operation: "set_sound", sound: "bass" }),
+    ];
+
+    for (const input of malformed) await expect(run(input), JSON.stringify(input)).rejects.toThrow("INVALID_INPUT");
+    expect(bridge.trackChanges).toEqual([]);
+  });
+
+  it("refuses a sound there is not, naming the ones there are", async () => {
+    const { bridge, run } = tool();
+
+    await expect(run(call({ operation: "add", sound: "piano" }))).rejects.toThrow(
+      /there is no sound "piano"\. The sounds are synth \(Synth\), bass \(Bass\),/,
+    );
+    expect(bridge.trackChanges).toEqual([]);
+  });
+
+  it("passes on the core's refusal, and reports no change", async () => {
+    const bridge = createFakeBridge();
+    bridge.refuseTrackChange = 'nothing was changed: "Synth" is the only track, and a project keeps at least one.';
+    const applied: unknown[] = [];
+
+    await expect(
+      changeTrackTool(bridge, (result) => applied.push(result), SOUNDS).run(call({ operation: "delete", track: "Synth" })),
+    ).rejects.toThrow('"Synth" is the only track');
+    expect(applied).toEqual([]);
+  });
+
+  it("offers the model exactly the sounds there are, as plain text choices, with every field required", () => {
+    const { inputSchema } = changeTrackTool(createFakeBridge(), () => {}, SOUNDS).spec;
+    const { properties, required } = inputSchema as { properties: Record<string, { type: unknown; enum?: string[] }>; required: string[] };
+
+    expect(properties.sound).toMatchObject({ type: "string", enum: [...SOUNDS.map((sound) => sound.id), "none"] });
+    expect(properties.operation.enum).toEqual(["add", "rename", "delete", "set_sound"]);
+    expect(required).toEqual(["operation", "track", "name", "sound"]);
+    expect(inputSchema).toMatchObject({ additionalProperties: false });
+  });
+
+  it("still takes a sound by its word before the sounds are known, leaving the core to judge it", async () => {
+    const bridge = createFakeBridge();
+    const early = changeTrackTool(bridge, () => {});
+
+    await early.run(call({ operation: "add", sound: "theremin" }));
+
+    expect(bridge.trackChanges).toEqual([{ type: "add", name: null, sound: "theremin" }]);
+    expect((early.spec.inputSchema as { properties: { sound: object } }).properties.sound).not.toHaveProperty("enum");
+  });
+});
+
 describe("every tool the model is offered", () => {
   // Anthropic's API, with strict tool use, answered 400 to a field declared
   // `type: ["string", "null"]` with an `enum`: "Enum value 'C' does not match
@@ -465,6 +569,7 @@ describe("every tool the model is offered", () => {
     writeNotesTool(bridge, () => {}),
     transformNotesTool(bridge, () => {}, () => []),
     setProjectTool(bridge, () => {}, scales),
+    changeTrackTool(bridge, () => {}, SOUNDS),
   ];
 
   it.each(tools.map((tool) => [tool.spec.name, tool.spec.inputSchema] as const))(

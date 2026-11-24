@@ -21,6 +21,7 @@ import type {
   PadView,
   Sound,
   SoundView,
+  TrackChange,
   TrackSetting,
   TrackView,
   StepUndoResult,
@@ -385,6 +386,46 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.settingsCalls.push(settings);
       if (fake.refuseSettings !== null) throw fake.refuseSettings;
       return fake.respondSettings(settings);
+    },
+    /** The changes `changeTrack` was asked for. */
+    trackChanges: [] as TrackChange[],
+    /** Set to make `changeTrack` refuse with this message. */
+    refuseTrackChange: null as string | null,
+    /**
+     * Plays the core's part for `changeTrack`: the change takes effect on top
+     * of earlier ones, as the next step, and the card's line says what was asked.
+     */
+    respondTrackChange: (change: TrackChange): SettingsResult => {
+      const named = (id: Sound) => SOUNDS.find((sound) => sound.id === id)?.name ?? id;
+      let tracks = settled.tracks;
+      let line: string;
+      if (change.type === "add") {
+        const name = change.name ?? named(change.sound);
+        const id = Math.max(0, ...tracks.map((t) => t.id)) + 1;
+        tracks = [...tracks, track(id, name, { sound: change.sound })];
+        line = `Added the track "${name}" (${named(change.sound)})`;
+      } else if (change.type === "rename") {
+        tracks = tracks.map((t) => (t.name === change.track ? { ...t, name: change.name } : t));
+        line = `Renamed the track "${change.track}" to "${change.name}"`;
+      } else if (change.type === "delete") {
+        const gone = tracks.find((t) => t.name === change.track);
+        const notes = settled.notes.filter((note) => note.trackId === gone?.id).length;
+        tracks = tracks.filter((t) => t !== gone);
+        // The core's words for it.
+        const withIt = notes === 0 ? ", which had no notes" : ` and its ${notes} ${notes === 1 ? "note" : "notes"}`;
+        line = `Deleted the track "${change.track}"${withIt}`;
+      } else {
+        tracks = tracks.map((t) => (t.name === change.track ? { ...t, sound: change.sound } : t));
+        line = `The track "${change.track}" plays ${named(change.sound)}`;
+      }
+      steps += 1;
+      settled = { ...settled, tracks, doneSteps: [...settled.doneSteps, steps], redoStep: null };
+      return { summary: `Done: ${line}.`, changes: [line], step: steps, project: settled };
+    },
+    async changeTrack(change: TrackChange): Promise<SettingsResult> {
+      fake.trackChanges.push(change);
+      if (fake.refuseTrackChange !== null) throw fake.refuseTrackChange;
+      return fake.respondTrackChange(change);
     },
     /** The steps `undoStep` was asked to undo. */
     stepUndoCalls: [] as number[],

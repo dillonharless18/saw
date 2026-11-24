@@ -4,7 +4,7 @@
 mod common;
 
 use common::{BAR, C4, E4, SIXTEENTH, summary};
-use saw_core::{Command, CommandError, History, NotesWrite, Project, Session, Sound, TimeSignature};
+use saw_core::{Command, CommandError, History, NotesWrite, Project, Session, Sound, TimeSignature, TrackChange, TrackChangeError};
 
 fn empty() -> Project {
     Project::empty(TimeSignature::new(4, 4))
@@ -292,4 +292,223 @@ fn deleting_a_track_discards_an_open_proposal_and_undo_brings_the_track_back_wit
     let back = s.undo().unwrap().expect("there was a step to undo");
     assert_eq!(names(s.project()), ["Synth", "Bass"]);
     assert_eq!(back.len(), 1, "its note is handed back to be selected");
+}
+
+// --- Changes to the tracks as the model asks for them: by name, and a sound by its word. ---
+
+/// A session over a new project: one track, "Synth".
+fn session() -> Session {
+    Session::new(empty())
+}
+
+fn sounds(s: &Session) -> Vec<(&str, Sound)> {
+    s.project().tracks().iter().map(|t| (t.name.as_str(), t.sound)).collect()
+}
+
+#[test]
+fn the_model_adds_a_track_with_a_name_and_a_sound_as_one_undo_step() {
+    let mut s = session();
+
+    let change = s.change_track(TrackChange::Add { name: Some("Low end"), sound: "bass" }).unwrap();
+
+    assert_eq!(sounds(&s), [("Synth", Sound::Synth), ("Low end", Sound::Bass)]);
+    assert_eq!(change.changes, ["Added the track \"Low end\" (Bass)"]);
+    assert_eq!(s.done_step_ids(), [change.step]);
+    s.undo().unwrap();
+    assert_eq!(names(s.project()), ["Synth"]);
+}
+
+#[test]
+fn a_track_added_without_a_name_is_named_for_its_sound() {
+    let mut s = session();
+
+    s.change_track(TrackChange::Add { name: None, sound: "drums" }).unwrap();
+    let again = s.change_track(TrackChange::Add { name: None, sound: "drums" }).unwrap();
+
+    assert_eq!(names(s.project()), ["Synth", "Drums", "Drums 2"]);
+    assert_eq!(again.changes, ["Added the track \"Drums 2\" (Drums)"]);
+}
+
+#[test]
+fn the_model_renames_a_track() {
+    let mut s = session();
+
+    let change = s.change_track(TrackChange::Rename { track: "Synth", name: " Lead " }).unwrap();
+
+    assert_eq!(names(s.project()), ["Lead"]);
+    assert_eq!(change.changes, ["Renamed the track \"Synth\" to \"Lead\""]);
+    assert!(s.undo_step(change.step).unwrap());
+    assert_eq!(names(s.project()), ["Synth"]);
+}
+
+#[test]
+fn the_model_deletes_a_track_and_the_card_says_how_many_notes_went_with_it() {
+    let mut s = session();
+    s.change_track(TrackChange::Add { name: Some("Bass"), sound: "bass" }).unwrap();
+    let bass = s.project().tracks()[1].id;
+    s.edit(vec![note_on(bass, C4)]).unwrap();
+
+    let change = s.change_track(TrackChange::Delete { track: "Bass" }).unwrap();
+
+    assert_eq!(names(s.project()), ["Synth"]);
+    assert_eq!(change.changes, ["Deleted the track \"Bass\" and its 1 note"]);
+    s.undo().unwrap();
+    assert_eq!(s.project().timeline_notes().len(), 1, "the undo brings back the track with its note");
+
+    s.change_track(TrackChange::Add { name: Some("Spare"), sound: "synth" }).unwrap();
+    let empty = s.change_track(TrackChange::Delete { track: "Spare" }).unwrap();
+    assert_eq!(empty.changes, ["Deleted the track \"Spare\", which had no notes"]);
+}
+
+#[test]
+fn the_model_changes_what_a_track_plays() {
+    let mut s = session();
+
+    let change = s.change_track(TrackChange::SetSound { track: "Synth", sound: "epiano" }).unwrap();
+
+    assert_eq!(sounds(&s), [("Synth", Sound::ElectricPiano)]);
+    assert_eq!(change.changes, ["The track \"Synth\" plays Electric piano (it played Synth)"]);
+    s.undo().unwrap();
+    assert_eq!(sounds(&s), [("Synth", Sound::Synth)]);
+}
+
+#[test]
+fn a_track_that_is_not_there_is_refused_with_the_tracks_there_are() {
+    let mut s = session();
+    s.change_track(TrackChange::Add { name: Some("Bass"), sound: "bass" }).unwrap();
+
+    for change in [
+        TrackChange::Rename { track: "Keys", name: "Piano" },
+        TrackChange::Delete { track: "Keys" },
+        TrackChange::SetSound { track: "Keys", sound: "bass" },
+    ] {
+        let refused = s.change_track(change).unwrap_err();
+        assert_eq!(
+            refused.to_string(),
+            "nothing was changed: there is no track named \"Keys\". The tracks are: \"Synth\", \"Bass\"."
+        );
+    }
+}
+
+#[test]
+fn a_sound_there_is_not_is_refused_with_the_sounds_there_are() {
+    let mut s = session();
+
+    for change in [TrackChange::Add { name: None, sound: "piano" }, TrackChange::SetSound { track: "Synth", sound: "piano" }] {
+        let refused = s.change_track(change).unwrap_err().to_string();
+        assert!(refused.starts_with("nothing was changed: there is no sound \"piano\". The sounds are: synth (Synth), bass (Bass),"), "{refused}");
+        assert!(refused.ends_with("drums (Drums)."), "{refused}");
+    }
+    assert_eq!(names(s.project()), ["Synth"]);
+}
+
+#[test]
+fn a_name_that_is_taken_or_is_no_name_is_refused_with_the_names_in_use() {
+    let mut s = session();
+    s.change_track(TrackChange::Add { name: Some("Bass"), sound: "bass" }).unwrap();
+
+    let taken = "nothing was changed: there is already a track called \"Bass\". The tracks are: \"Synth\", \"Bass\". Choose a name none of them has.";
+    assert_eq!(s.change_track(TrackChange::Add { name: Some("Bass"), sound: "synth" }).unwrap_err().to_string(), taken);
+    assert_eq!(s.change_track(TrackChange::Rename { track: "Synth", name: "Bass" }).unwrap_err().to_string(), taken);
+    let blank = s.change_track(TrackChange::Rename { track: "Synth", name: "  " }).unwrap_err();
+    assert_eq!(blank.to_string(), "nothing was changed: a track needs a name");
+}
+
+#[test]
+fn the_only_track_is_not_deleted_and_the_model_is_told_what_it_can_do() {
+    let mut s = session();
+
+    let refused = s.change_track(TrackChange::Delete { track: "Synth" }).unwrap_err();
+
+    assert_eq!(
+        refused.to_string(),
+        "nothing was changed: \"Synth\" is the only track, and a project keeps at least one. Add the track that is wanted first, or change what this one plays."
+    );
+}
+
+#[test]
+fn a_track_with_notes_is_not_changed_to_or_from_drums_and_the_model_is_told_what_to_do() {
+    let mut s = session();
+    let synth = s.project().tracks()[0].id;
+    s.edit(vec![note_on(synth, C4)]).unwrap();
+
+    let refused = s.change_track(TrackChange::SetSound { track: "Synth", sound: "drums" }).unwrap_err().to_string();
+
+    assert_eq!(
+        refused,
+        "nothing was changed: a track that has notes cannot be changed to or from the drum kit: its notes would mean \
+         something else. Add a new track with the sound that is wanted, and leave this one as it is."
+    );
+    assert_eq!(sounds(&s), [("Synth", Sound::Synth)]);
+}
+
+#[test]
+fn a_change_that_would_change_nothing_is_refused_and_is_not_an_undo_step() {
+    let mut s = session();
+
+    let same_sound = s.change_track(TrackChange::SetSound { track: "Synth", sound: "synth" }).unwrap_err();
+    let same_name = s.change_track(TrackChange::Rename { track: "Synth", name: "Synth" }).unwrap_err();
+
+    assert_eq!(same_sound, TrackChangeError::AlreadySo);
+    assert_eq!(same_name.to_string(), "nothing was changed: the track is already as asked");
+    assert!(s.done_step_ids().is_empty());
+}
+
+#[test]
+fn a_change_to_the_tracks_says_when_it_discarded_an_open_proposal_and_a_rename_does_not() {
+    let mut s = session();
+    let proposed = |s: &mut Session| {
+        s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 C4 1/4 v100")).unwrap();
+    };
+
+    proposed(&mut s);
+    let added = s.change_track(TrackChange::Add { name: None, sound: "bass" }).unwrap();
+    assert!(added.proposal_discarded);
+    assert!(s.proposal().is_none());
+
+    proposed(&mut s);
+    let renamed = s.change_track(TrackChange::Rename { track: "Bass", name: "Low end" }).unwrap();
+    assert!(!renamed.proposal_discarded);
+    assert!(s.proposal().is_some());
+}
+
+#[test]
+fn a_change_to_the_tracks_that_is_not_made_leaves_an_open_proposal_open() {
+    let mut s = session();
+    s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 C4 1/4 v100")).unwrap();
+
+    for not_made in [
+        TrackChange::Add { name: None, sound: "piano" },
+        TrackChange::Add { name: Some("Synth"), sound: "bass" },
+        TrackChange::Delete { track: "Synth" },
+        TrackChange::SetSound { track: "Synth", sound: "synth" },
+    ] {
+        s.change_track(not_made).unwrap_err();
+        assert!(s.proposal().is_some(), "{not_made:?}");
+    }
+}
+
+#[test]
+fn the_card_for_a_deleted_track_counts_the_notes_hidden_beyond_the_end_of_the_project() {
+    let mut s = session();
+    s.change_track(TrackChange::Add { name: Some("Bass"), sound: "bass" }).unwrap();
+    let bass = s.project().tracks()[1].id;
+    let in_the_last_bar = s.project().length_ticks() - SIXTEENTH;
+    s.edit(vec![Command::AddNote { track: bass, pitch: C4, start_tick: in_the_last_bar, duration_ticks: SIXTEENTH, velocity: 100 }])
+        .unwrap();
+    s.edit(vec![Command::SetLength { bars: 1 }]).unwrap();
+    assert!(s.project().timeline_notes().is_empty(), "the note is hidden");
+
+    let change = s.change_track(TrackChange::Delete { track: "Bass" }).unwrap();
+
+    assert_eq!(change.changes, ["Deleted the track \"Bass\" and its 1 note"]);
+}
+
+#[test]
+fn a_track_that_is_not_there_is_said_before_a_sound_that_is_not() {
+    let mut s = session();
+
+    let refused = s.change_track(TrackChange::SetSound { track: "Keys", sound: "piano" }).unwrap_err();
+
+    assert!(matches!(refused, TrackChangeError::UnknownTrack { .. }), "{refused}");
 }

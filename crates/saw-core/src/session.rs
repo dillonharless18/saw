@@ -6,7 +6,7 @@ use std::fmt;
 
 use crate::notation::bars;
 use crate::{
-    Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Project, RegionError, TrackId,
+    ClipContent, Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Project, RegionError, SOUNDS, Sound, TrackId,
     TrackSetting, Transform, TransformError, TransformTarget,
 };
 
@@ -238,6 +238,81 @@ impl fmt::Display for SettingsError {
 }
 
 impl std::error::Error for SettingsError {}
+
+/// A change to the tracks as the model asks for one: a track by its name,
+/// a sound by its word ("bass"), as the model is given them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TrackChange<'a> {
+    /// Add a track that plays `sound`, called `name`, or with none given
+    /// named for its sound as a track added by hand is ("Bass", "Bass 2").
+    Add { name: Option<&'a str>, sound: &'a str },
+    /// Call the track `track` `name`.
+    Rename { track: &'a str, name: &'a str },
+    /// Take the track `track` away, with its notes.
+    Delete { track: &'a str },
+    /// Have the track `track` play `sound`.
+    SetSound { track: &'a str, sound: &'a str },
+}
+
+/// Why the tracks were not changed. Worded for the model that asked, with
+/// what there is to choose from.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TrackChangeError {
+    /// There is no track called `name`; `known` are the tracks there are.
+    UnknownTrack { name: String, known: Vec<String> },
+    /// There is no sound whose word is `word`.
+    UnknownSound { word: String },
+    /// Another track is called `name` already; `known` are the tracks there are.
+    NameTaken { name: String, known: Vec<String> },
+    /// The track to delete, `name`, is the only one.
+    LastTrack { name: String },
+    /// The track has notes, and the sound asked for is the drum kit, or
+    /// the track's own is: its notes would mean something else.
+    HasNotes,
+    /// The project refused it for another reason.
+    Refused(CommandError),
+    /// The track is already as asked.
+    AlreadySo,
+}
+
+/// `names`, each in quotes, in a row: `"Synth", "Bass"`.
+fn quoted(names: &[String]) -> String {
+    names.iter().map(|name| format!("\"{name}\"")).collect::<Vec<_>>().join(", ")
+}
+
+impl fmt::Display for TrackChangeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "nothing was changed: ")?;
+        match self {
+            TrackChangeError::UnknownTrack { name, known } => {
+                write!(f, "there is no track named \"{name}\". The tracks are: {}.", quoted(known))
+            }
+            TrackChangeError::UnknownSound { word } => {
+                let sounds: Vec<String> = SOUNDS.iter().map(|sound| format!("{} ({})", sound.id(), sound.track_name())).collect();
+                write!(f, "there is no sound \"{word}\". The sounds are: {}.", sounds.join(", "))
+            }
+            TrackChangeError::NameTaken { name, known } => write!(
+                f,
+                "there is already a track called \"{name}\". The tracks are: {}. Choose a name none of them has.",
+                quoted(known)
+            ),
+            TrackChangeError::LastTrack { name } => write!(
+                f,
+                "\"{name}\" is the only track, and a project keeps at least one. Add the track that is wanted first, \
+                 or change what this one plays."
+            ),
+            TrackChangeError::HasNotes => write!(
+                f,
+                "a track that has notes cannot be changed to or from the drum kit: its notes would mean something \
+                 else. Add a new track with the sound that is wanted, and leave this one as it is."
+            ),
+            TrackChangeError::Refused(reason) => write!(f, "{reason}"),
+            TrackChangeError::AlreadySo => write!(f, "the track is already as asked"),
+        }
+    }
+}
+
+impl std::error::Error for TrackChangeError {}
 
 #[derive(Debug)]
 pub struct Session {
@@ -558,6 +633,91 @@ impl Session {
             step,
             changes,
             proposal_discarded,
+        })
+    }
+
+    /// Change the tracks as the model asks: at once, as one undo step, as
+    /// the same change made by hand is. So an open proposal is rejected
+    /// first, unless the change is only of a track's name.
+    pub fn change_track(&mut self, change: TrackChange) -> Result<SettingsChange, TrackChangeError> {
+        let project = &self.project;
+        let track = |name: &str| {
+            project.track_called(name).map_err(|known| TrackChangeError::UnknownTrack {
+                name: name.to_string(),
+                known,
+            })
+        };
+        let sound = |word: &str| Sound::with_id(word).ok_or_else(|| TrackChangeError::UnknownSound { word: word.to_string() });
+        // What to do, and what the card says of it once it is done.
+        let (command, done) = match change {
+            TrackChange::Add { name, sound: word } => {
+                let sound = sound(word)?;
+                let name = name.map_or_else(|| project.next_track_name(sound.track_name()), |name| name.trim().to_string());
+                let done = format!("Added the track \"{name}\" ({})", sound.track_name());
+                (Command::AddTrack { name, sound }, done)
+            }
+            TrackChange::Rename { track: old, name } => {
+                let done = format!("Renamed the track \"{old}\" to \"{}\"", name.trim());
+                let renamed = Command::RenameTrack {
+                    track: track(old)?.id,
+                    name: name.to_string(),
+                };
+                (renamed, done)
+            }
+            TrackChange::Delete { track: name } => {
+                let id = track(name)?.id;
+                if project.tracks().len() == 1 {
+                    return Err(TrackChangeError::LastTrack { name: name.to_string() });
+                }
+                // Every note that goes with it, those hidden beyond the project's end among them.
+                let notes: usize = track(name)?
+                    .placements
+                    .iter()
+                    .filter_map(|placed| project.clip(placed.clip))
+                    .map(|clip| {
+                        let ClipContent::Midi { notes } = &clip.content;
+                        notes.len()
+                    })
+                    .sum();
+                let done = match notes {
+                    0 => format!("Deleted the track \"{name}\", which had no notes"),
+                    1 => format!("Deleted the track \"{name}\" and its 1 note"),
+                    many => format!("Deleted the track \"{name}\" and its {many} notes"),
+                };
+                (Command::RemoveTrack { track: id }, done)
+            }
+            TrackChange::SetSound { track: name, sound: word } => {
+                // The track first, as the other changes look for it first.
+                let was = track(name)?;
+                let now = sound(word)?;
+                let done = format!("The track \"{name}\" plays {} (it played {})", now.track_name(), was.sound.track_name());
+                (Command::SetTrackSound { track: was.id, sound: now }, done)
+            }
+        };
+        let known = || project.tracks().iter().map(|t| t.name.clone()).collect();
+        let refused = |reason: CommandError| match reason {
+            CommandError::BadTrackName { name } if !name.trim().is_empty() => TrackChangeError::NameTaken {
+                name: name.trim().to_string(),
+                known: known(),
+            },
+            CommandError::SoundChangeNeedsNoNotes { .. } => TrackChangeError::HasNotes,
+            other => TrackChangeError::Refused(other),
+        };
+        // Tried first on a copy, and looked at for whether it would change anything:
+        // a change that is not made must leave an open proposal as it was.
+        project.clone().apply(command.clone()).map_err(refused)?;
+        if project.changes_nothing(&command) {
+            return Err(TrackChangeError::AlreadySo);
+        }
+
+        // So the edit is made, and is a step: it was tried, and it changes something.
+        let had_proposal = self.proposal.is_some();
+        self.edit(vec![command]).map_err(TrackChangeError::Refused)?;
+        let step = self.history.undo_step_id().ok_or(TrackChangeError::AlreadySo)?;
+        Ok(SettingsChange {
+            step,
+            changes: vec![done],
+            proposal_discarded: had_proposal && self.proposal.is_none(),
         })
     }
 

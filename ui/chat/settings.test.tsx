@@ -215,10 +215,10 @@ describe("a settings change Claude makes", () => {
 });
 
 describe("what Claude can do to the project", () => {
-  it("is offered tools to read, to write and transform notes and to change settings, and none to save, open or create", async () => {
+  it("is offered tools to read, to write and transform notes, to change settings and to change tracks, and none to save, open or create", async () => {
     const { provider, user } = await renderApp();
     await ask(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
-    expect(provider.requests[0].tools.map((t) => t.name)).toEqual(["read_region", "write_notes", "transform_notes", "set_project"]);
+    expect(provider.requests[0].tools.map((t) => t.name)).toEqual(["read_region", "write_notes", "transform_notes", "set_project", "change_track"]);
   });
 
   it("is told about the key: to stay in it, and that it can set it", () => {

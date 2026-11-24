@@ -63,7 +63,7 @@ describe("an edit Claude makes", () => {
     expect(bridge.writeCalls).toEqual([
       { track: "Synth", startBar: 1, endBar: 1, notes: BUSIER, variation: null, into: null },
     ]);
-    expect(provider.requests[0].tools.map((t) => t.name)).toEqual(["read_region", "write_notes", "transform_notes", "set_project"]);
+    expect(provider.requests[0].tools.map((t) => t.name)).toEqual(["read_region", "write_notes", "transform_notes", "set_project", "change_track"]);
     // Claude is told it was only proposed.
     expect(provider.requests[1].messages.at(-1)).toEqual({
       role: "toolResults",

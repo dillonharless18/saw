@@ -189,3 +189,54 @@ describe("what Claude is told about changing tracks", () => {
     expect(told).toContain("Delete a track only when the user has asked, in so many words, for that track to be deleted");
   });
 });
+
+describe("a track Claude mutes", () => {
+  it("is muted at once, as the track list shows, with no card: it is not a step to undo", async () => {
+    const mutes: Script[] = [
+      asks({ id: "m1", name: "mix_track", input: { track: "Synth", muted: true, soloed: null, volume: null } }),
+      says("I muted the synth."),
+    ];
+    const { bridge, user } = await renderApp(mutes);
+    const mute = () => screen.getByRole("button", { name: "Synth: mute" });
+    expect(mute().getAttribute("aria-pressed")).toBe("false");
+
+    await ask(user, "mute the synth", "I muted the synth.");
+
+    expect(bridge.mixCalls).toEqual([{ track: "Synth", muted: true, soloed: null, volumePercent: null }]);
+    expect(mute().getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("group", { name: "Project changed" })).toBeNull();
+  });
+});
+
+describe("a track whose volume Claude sets", () => {
+  it("has its fader moved there, even after the user has moved it by hand", async () => {
+    const QUIETER = 40;
+    const turnsDown: Script[] = [
+      asks({ id: "m1", name: "mix_track", input: { track: "Synth", muted: null, soloed: null, volume: QUIETER } }),
+      says("I turned the synth down."),
+    ];
+    const { user } = await renderApp(turnsDown);
+    const fader = () => screen.getByRole("slider", { name: "Synth: volume" });
+    // The user takes it to the bottom first, so the fader has held a position of its own.
+    fader().focus();
+    await user.keyboard("{Home}");
+    await act(async () => {});
+    expect(fader().getAttribute("aria-valuenow")).toBe("0");
+
+    await ask(user, "turn the synth down a bit", "I turned the synth down.");
+
+    expect(fader().getAttribute("aria-valuenow")).toBe(String(QUIETER));
+  });
+});
+
+describe("what Claude is told about the mix", () => {
+  it("is that it is not undone with Command-Z, and not to be touched unasked", async () => {
+    const { provider, user } = await renderApp();
+
+    await ask(user, "I need a bass", "I added a bass track.");
+
+    const told = provider.requests[0].system;
+    expect(told).toContain("Command-Z will not take it back");
+    expect(told).toContain("Do not mute, solo or turn down a track the user did not ask about");
+  });
+});

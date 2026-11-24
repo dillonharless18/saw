@@ -7,7 +7,7 @@ use std::fmt;
 use crate::notation::bars;
 use crate::{
     ClipContent, Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Project, RegionError, SOUNDS, Sound,
-    TimelineNote, TrackId,
+    REST_VOLUME, TimelineNote, TrackId,
     TrackSetting, Transform, TransformError, TransformTarget,
 };
 
@@ -383,6 +383,60 @@ impl fmt::Display for CopyError {
 
 impl std::error::Error for CopyError {}
 
+/// A change to how a track is heard, as the model asks for one: the track
+/// by its name, and any of its mute, solo and volume (none for one left as
+/// it is). The volume is a percentage of the fader: 100 is its top, where
+/// the track plays as written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MixChange<'a> {
+    pub track: &'a str,
+    pub muted: Option<bool>,
+    pub soloed: Option<bool>,
+    pub volume_percent: Option<u8>,
+}
+
+/// Why a track's mix was not changed. Worded for the model that asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MixError {
+    UnknownTrack { name: String, known: Vec<String> },
+    /// None of mute, solo and volume was given.
+    NothingAsked,
+    /// The volume is more than the top of the fader.
+    BadVolume { percent: u8 },
+    /// The track is already set as asked: this is how it is set.
+    AlreadySo { muted: bool, soloed: bool, volume_percent: u8 },
+}
+
+impl fmt::Display for MixError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "nothing was changed: ")?;
+        match self {
+            MixError::UnknownTrack { name, known } => {
+                write!(f, "there is no track named \"{name}\". The tracks are: {}.", quoted(known))
+            }
+            MixError::NothingAsked => write!(f, "give at least one of muted, soloed and volume"),
+            MixError::BadVolume { percent } => write!(
+                f,
+                "a track's volume is from 0 (silent) to 100 (the top of its fader, where it plays as written), not \
+                 {percent}. A track cannot be made louder than written: turn the others down."
+            ),
+            MixError::AlreadySo {
+                muted,
+                soloed,
+                volume_percent,
+            } => write!(
+                f,
+                "the track is already set that way: it is {}, {}, at volume {volume_percent}. (If it cannot be heard \
+                 and is not muted, another track is soloed.)",
+                if *muted { "muted" } else { "not muted" },
+                if *soloed { "soloed" } else { "not soloed" }
+            ),
+        }
+    }
+}
+
+impl std::error::Error for MixError {}
+
 /// A change to the tracks as the model asks for one: a track by its name,
 /// a sound by its word ("bass"), as the model is given them.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -517,6 +571,53 @@ impl Session {
         let changed = self.project.set_track_setting(track, setting)?;
         self.settings_changes += u64::from(changed);
         Ok(changed)
+    }
+
+    /// Set a track's mute, solo and volume as the model asks (see
+    /// `MixChange`): all of what is asked, or none of it. As when the user
+    /// sets them, it takes effect at once, is saved with the project, and is
+    /// not an undo step. Returns what changed, a line for each.
+    pub fn mix_track(&mut self, change: MixChange) -> Result<Vec<String>, MixError> {
+        let MixChange {
+            track: name,
+            muted,
+            soloed,
+            volume_percent,
+        } = change;
+        let track = self.project.track_called(name).map_err(|known| MixError::UnknownTrack {
+            name: name.to_string(),
+            known,
+        })?;
+        let (id, was_percent) = (track.id, track.volume_percent());
+        let as_it_is = MixError::AlreadySo {
+            muted: track.muted,
+            soloed: track.soloed,
+            volume_percent: was_percent,
+        };
+        if muted.is_none() && soloed.is_none() && volume_percent.is_none() {
+            return Err(MixError::NothingAsked);
+        }
+        if let Some(percent) = volume_percent.filter(|percent| *percent > 100) {
+            return Err(MixError::BadVolume { percent });
+        }
+        // Each setting with what is said if it changes anything. Every one can be made: the track is there and the volume is one.
+        let settings = [
+            muted.map(|on| (TrackSetting::Muted(on), if on { "muted".to_string() } else { "unmuted".to_string() })),
+            soloed.map(|on| (TrackSetting::Soloed(on), if on { "soloed".to_string() } else { "no longer soloed".to_string() })),
+            // A volume that is the one the track is told to have already is no change, whatever lies past the point.
+            volume_percent.filter(|percent| *percent != was_percent).map(|percent| {
+                let volume = f32::from(percent) / 100.0 * REST_VOLUME;
+                (TrackSetting::Volume(volume), format!("volume {was_percent}% → {percent}%"))
+            }),
+        ];
+        let mut done = Vec::new();
+        for (setting, said) in settings.into_iter().flatten() {
+            let changed = self.set_track_setting(id, setting).expect("the track is there and the volume is one a fader has");
+            if changed {
+                done.push(format!("\"{name}\" {said}"));
+            }
+        }
+        if done.is_empty() { Err(as_it_is) } else { Ok(done) }
     }
 
     /// Set whether any track's notes are drawn behind another's, as

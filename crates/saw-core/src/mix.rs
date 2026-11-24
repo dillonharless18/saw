@@ -3,7 +3,7 @@
 //! beside other tracks'. They are set directly, round the undo history, so
 //! undo never silently unmutes a track.
 
-use crate::{CommandError, Project, TrackId};
+use crate::{CommandError, Project, Track, TrackId};
 
 /// Where a track's volume rests: the top of the fader, at which it plays
 /// as written. A fader only turns a track down, so nothing it does can make
@@ -24,6 +24,14 @@ pub enum TrackSetting {
     ShownOnOthers(bool),
     /// Whether the other tracks' notes are drawn behind it.
     ShowsOthers(bool),
+}
+
+impl Track {
+    /// The fader's position as a whole percentage of its travel, as the
+    /// model is told it and sets it: 100 is `REST_VOLUME`, the top.
+    pub(crate) fn volume_percent(&self) -> u8 {
+        (self.volume / REST_VOLUME * 100.0).round() as u8
+    }
 }
 
 impl Project {

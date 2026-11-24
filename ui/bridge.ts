@@ -262,6 +262,18 @@ export interface BarsCopy {
   into: number | null;
 }
 
+/**
+ * A change to how a track is heard, as Claude asks for one: the track by
+ * name, and any of its mute, solo and volume (null for one left as it is).
+ * The volume is a percentage of the fader: 100 is its top.
+ */
+export interface MixChange {
+  track: string;
+  muted: boolean | null;
+  soloed: boolean | null;
+  volumePercent: number | null;
+}
+
 /** One change made to each of a set of notes (mirrors the core's `Transform`). */
 export type NoteTransform =
   | { type: "transpose"; semitones: number }
@@ -284,7 +296,11 @@ export interface NotesTransform {
   transform: NoteTransform;
 }
 
-/** What `writeNotes` and `transformNotes` resolve to: a summary for the model, and the project now carrying the proposal. */
+/**
+ * What a tool of Claude's that answers with the project resolves to: a
+ * summary for the model, and the project now (carrying the proposal, for
+ * `writeNotes`, `copyBars` and `transformNotes`).
+ */
 export interface WriteResult {
   summary: string;
   project: ProjectView;
@@ -449,6 +465,12 @@ export interface Bridge {
    */
   writeNotes(write: NotesWrite): Promise<WriteResult>;
   /**
+   * Set a track's mute, solo and volume, for Claude: at once, saved with
+   * the project, not an undo step. Resolves to a summary for Claude and the
+   * project now. Rejects with the core's reason, in words for Claude.
+   */
+  mixTrack(change: MixChange): Promise<WriteResult>;
+  /**
    * Propose copying bars to another place, for Claude: what Duplicate and
    * copy and paste are by hand. Nothing changes until the proposal is
    * accepted. Rejects with the core's reason, in words for Claude.
@@ -526,6 +548,7 @@ export const tauriBridge: Bridge = {
   writeNotes: (write) => invoke<WriteResult>("write_notes", { write }),
   transformNotes: (request) => invoke<WriteResult>("transform_notes", { request }),
   copyBars: (copy) => invoke<WriteResult>("copy_bars", { copy }),
+  mixTrack: (change) => invoke<WriteResult>("mix_track", { change }),
   acceptProposal: (id) => invoke<AcceptResult>("accept_proposal", { id }),
   rejectProposal: () => invoke<ProjectView>("reject_proposal"),
   selectVariation: (id, index) => invoke<ProjectView>("select_variation", { id, index }),

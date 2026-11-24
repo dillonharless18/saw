@@ -350,9 +350,27 @@ impl Project {
         let mut text = "Tracks, in order, each with how many notes start in each bar (as bar:notes, or first-last:notes \
                         for bars in a row that each have that many; a bar not listed has none):\n"
             .to_string();
+        let any_soloed = self.tracks.iter().any(|t| t.soloed);
         for track in &self.tracks {
             let counts = bar_counts(notes.iter().filter(|n| n.track == track.id).map(|n| n.start_tick / bar + 1));
-            text.push_str(&format!("\"{}\" ({}): {counts}\n", track.name, sound_in_words(track.sound)));
+            // How it is heard, where that is not as a track is at rest: so that silence is not a puzzle.
+            // A solo silences every track that is not soloed, which is said of each of those.
+            let percent = track.volume_percent();
+            let silenced_by_a_solo = any_soloed && !track.soloed && !track.muted;
+            let heard: Vec<String> = [
+                track.muted.then(|| if track.soloed { "muted, so silent though soloed".to_string() } else { "muted".to_string() }),
+                (track.soloed && !track.muted).then(|| "soloed".to_string()),
+                silenced_by_a_solo.then(|| "silent while another track is soloed".to_string()),
+                (percent != 100).then(|| format!("volume {percent}%")),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
+            let heard = if heard.is_empty() { String::new() } else { format!("; {}", heard.join(", ")) };
+            text.push_str(&format!("\"{}\" ({}{heard}): {counts}\n", track.name, sound_in_words(track.sound)));
+        }
+        if any_soloed {
+            text.push_str("While a track is soloed, only soloed tracks are heard.\n");
         }
         if let Some(track) = self.tracks.iter().find(|t| Some(t.id) == showing) {
             text.push_str(&format!("The user is looking at \"{}\".\n", track.name));

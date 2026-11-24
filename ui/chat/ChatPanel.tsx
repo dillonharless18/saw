@@ -25,7 +25,7 @@ import type {
 import { messageOf } from "../errors";
 import { ask, type ChatEvent } from "../model/chat";
 import { ModelError, type ModelMessage, type ModelProvider, type ToolCall } from "../model/provider";
-import { changeTrackTool, copyBarsTool, readRegionTool, setProjectTool, transformNotesTool, writeNotesTool } from "../model/tools";
+import { changeTrackTool, copyBarsTool, mixTrackTool, readRegionTool, setProjectTool, transformNotesTool, writeNotesTool } from "../model/tools";
 import { EARLIER_CONVERSATION_NOTE, SYSTEM_PROMPT, withContext } from "./systemPrompt";
 
 interface Entry {
@@ -135,6 +135,7 @@ function describeToolCall(call: ToolCall): string {
   }
   if (call.name === "set_project") return "Changing the project…";
   if (call.name === "change_track") return "Changing the tracks…";
+  if (call.name === "mix_track") return `Setting how ${input.track} is heard…`;
   return `Using ${call.name}…`;
 }
 
@@ -501,6 +502,8 @@ export function ChatPanel({
       transformNotesTool(bridge, onProposed, () => asked.current),
       setProjectTool(bridge, onApplied, scales),
       changeTrackTool(bridge, onApplied, sounds),
+      // Not an undo step, so no card: the track list shows what was set.
+      mixTrackTool(bridge, (project) => reportProject.current(project)),
     ];
   }, [bridge, scales, sounds]);
 

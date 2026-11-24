@@ -2,7 +2,7 @@
 // changing the project's settings, and changing its tracks. There is none for saving, opening or
 // creating a project: those stay with the user.
 
-import type { BarsCopy, Bridge, NoteRef, NoteTransform, ProjectView, ScaleInfo, SettingsResult, SoundView, TrackChange } from "../bridge";
+import type { BarsCopy, Bridge, MixChange, NoteRef, NoteTransform, ProjectView, ScaleInfo, SettingsResult, SoundView, TrackChange } from "../bridge";
 import { messageOf } from "../errors";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import type { Tool } from "./chat";
@@ -671,6 +671,68 @@ export function copyBarsTool(
       };
       const result = await fromCore(bridge.copyBars(copy));
       onProposed(result.project);
+      return result.summary;
+    },
+  };
+}
+
+/** The top of a track's fader, as a percentage: where it plays as written. */
+const FULL_VOLUME = 100;
+/** The largest number the core's volume field can carry; anything over `FULL_VOLUME` it refuses, with a reason. */
+const MOST_A_VOLUME_HOLDS = 255;
+
+/**
+ * `mix_track`: the model's M, S and fader. It sets a track's mute, solo and
+ * volume at once. They are saved with the project and are not undo steps,
+ * so there is no card: `onChanged` receives the project, whose track list
+ * shows what was set.
+ */
+export function mixTrackTool(bridge: Pick<Bridge, "mixTrack">, onChanged: (project: ProjectView) => void): Tool {
+  return {
+    spec: {
+      name: "mix_track",
+      description:
+        "Set how a track is heard: mute it, solo it, or set its volume, as the user does with the M and S " +
+        "switches and the fader on each track. Give the ones to change and null for the rest; one track per call. " +
+        "It takes effect at once (it is not a proposal) and the user sees it in the track list. It is saved with " +
+        "the project but, unlike your other changes, it is not an undo step: to take it back, set it back. A muted " +
+        "track is silent. While any track is soloed, only soloed tracks are heard. The volume only turns a track " +
+        `down: ${FULL_VOLUME} is the top of the fader, where the track plays as written, and 0 is silent. A track ` +
+        "already at the top cannot be made louder; the others can be turned down, which is for the user to ask for. " +
+        "The user's message says how each track is set where that is not as it starts (unmuted, not soloed, " +
+        "volume 100).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          track: { type: "string", description: "The track's name exactly as the user's message lists it." },
+          muted: { type: ["boolean", "null"], description: "true to mute the track, false to unmute it, null to leave it." },
+          soloed: { type: ["boolean", "null"], description: "true to solo the track, false to end its solo, null to leave it." },
+          volume: {
+            type: ["integer", "null"],
+            description: `The fader's position, 0 (silent) to ${FULL_VOLUME} (as written), or null to leave it.`,
+          },
+        },
+        required: ["track", "muted", "soloed", "volume"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      // Model output: check it before it reaches the core.
+      const { track, muted = null, soloed = null, volume = null } = (input ?? {}) as Record<string, unknown>;
+      const onOrLeft = (value: unknown): value is boolean | null => value === null || typeof value === "boolean";
+      // A volume past the top of the fader is the core's to refuse: it says what to do about one.
+      const aVolume = typeof volume === "number" && Number.isInteger(volume) && volume >= 0 && volume <= MOST_A_VOLUME_HOLDS;
+      const asksForSomething = muted !== null || soloed !== null || volume !== null;
+      if (!isName(track) || !onOrLeft(muted) || !onOrLeft(soloed) || !(volume === null || aVolume) || !asksForSomething) {
+        throw new Error(
+          "INVALID_INPUT: mix_track needs track (its name) and at least one of muted (true or false), soloed (true " +
+            `or false) and volume (a whole number from 0 to ${FULL_VOLUME}); null leaves one as it is. ` +
+            `Got ${JSON.stringify(input)}`,
+        );
+      }
+      const change: MixChange = { track, muted, soloed, volumePercent: volume as number | null };
+      const result = await fromCore(bridge.mixTrack(change));
+      onChanged(result.project);
       return result.summary;
     },
   };

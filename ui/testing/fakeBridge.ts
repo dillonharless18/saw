@@ -3,6 +3,7 @@
 
 import type {
   BarsCopy,
+  MixChange,
   AcceptResult,
   Bridge,
   EditCommand,
@@ -512,6 +513,22 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         };
       }
       return { summary: `Proposed ${added.length} notes.`, project: { ...project, proposal: fake.openProposal } };
+    },
+    /** The mix changes `mixTrack` was asked for. */
+    mixCalls: [] as MixChange[],
+    /** Set to make `mixTrack` refuse with this message. */
+    refuseMix: null as string | null,
+    /** As the core: the track's settings change at once, on top of earlier ones, with no undo step. */
+    async mixTrack(change: MixChange): Promise<WriteResult> {
+      fake.mixCalls.push(change);
+      if (fake.refuseMix !== null) throw fake.refuseMix;
+      const set: Partial<TrackView> = {
+        ...(change.muted === null ? {} : { muted: change.muted }),
+        ...(change.soloed === null ? {} : { soloed: change.soloed }),
+        ...(change.volumePercent === null ? {} : { volume: (change.volumePercent / 100) * REST_VOLUME }),
+      };
+      mixed = { ...mixed, unsaved: true, tracks: mixed.tracks.map((t) => (t.name === change.track ? { ...t, ...set } : t)) };
+      return { summary: `Done: "${change.track}" set.`, project: mixed };
     },
     /** The copies `copyBars` was asked for. */
     copyCalls: [] as BarsCopy[],

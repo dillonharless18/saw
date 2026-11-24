@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use saw_core::storage::{self, ChatEntry, StorageError};
 use saw_core::{
-    BarsCopy, ClipId, Command, CommandError, Hearing, Key, KeyChange, NoteId, NoteRef, NotesWrite, Project, ProjectSettings,
+    BarsCopy, ClipId, Command, CommandError, Hearing, Key, KeyChange, MixChange, NoteId, NoteRef, NotesWrite, Project, ProjectSettings,
     PADS, Pad, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, Sound, TimeSignature, TrackChange, TrackId, TrackSetting, Transform, TransformTarget,
 };
 use saw_engine::output::start_default_output;
@@ -1116,8 +1116,9 @@ fn set_project(state: tauri::State<'_, AppState>, settings: ProjectSettingsDto) 
     })
 }
 
-/// What the model's `write_notes` tool gets back: a summary for the model
-/// and the project, now carrying the proposal.
+/// What a tool of the model's that answers with the project gets back: a
+/// summary for the model and the project now (carrying the proposal, for
+/// `write_notes`, `copy_bars` and `transform_notes`).
 #[derive(Serialize)]
 struct WriteResult {
     summary: String,
@@ -1263,6 +1264,43 @@ fn change_track(state: tauri::State<'_, AppState>, change: TrackChangeDto) -> Re
         summary,
         changes: made.changes,
         step: made.step,
+        project: ProjectView::of(&session),
+    })
+}
+
+/// A change to a track's mix from the model's `mix_track` tool (see `MixChange` in the core).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MixChangeDto {
+    track: String,
+    muted: Option<bool>,
+    soloed: Option<bool>,
+    /// The fader's position as a percentage: 100 is its top.
+    volume_percent: Option<u8>,
+}
+
+/// Set a track's mute, solo and volume for the model: at once, saved with
+/// the project, and not an undo step. Errors are worded for the model.
+#[tauri::command]
+fn mix_track(state: tauri::State<'_, AppState>, change: MixChangeDto) -> Result<WriteResult, String> {
+    let mut session = lock(&state.session, "session")?;
+    let done = session
+        .mix_track(MixChange {
+            track: &change.track,
+            muted: change.muted,
+            soloed: change.soloed,
+            volume_percent: change.volume_percent,
+        })
+        .map_err(|e| e.to_string())?;
+    // The engine plays each track at its level.
+    play_session(&state, &session)?;
+    let summary = format!(
+        "Done: {}. It took effect at once and the user sees it in the track list. It is saved with the project but is \
+         not an undo step: to take it back, set it back.",
+        done.join("; ")
+    );
+    Ok(WriteResult {
+        summary,
         project: ProjectView::of(&session),
     })
 }
@@ -1616,6 +1654,7 @@ pub fn run() {
             change_track,
             write_notes,
             copy_bars,
+            mix_track,
             transform_notes,
             accept_proposal,
             reject_proposal,

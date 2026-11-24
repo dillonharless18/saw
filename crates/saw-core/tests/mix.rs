@@ -6,7 +6,7 @@ mod common;
 
 use common::{C4, SIXTEENTH};
 use saw_core::{
-    Command, CommandError, NotesWrite, Project, REST_VOLUME, Session, Sound, TimeSignature, TrackId, TrackSetting,
+    Command, CommandError, MixChange, MixError, NotesWrite, Project, REST_VOLUME, Session, Sound, TimeSignature, TrackId, TrackSetting,
 };
 use serde_json::{Value, json};
 
@@ -271,4 +271,138 @@ fn a_file_with_a_volume_that_is_no_volume_is_damaged() {
 
         assert!(refusal.starts_with("it is damaged"), "{bad}: {refusal}");
     }
+}
+
+// --- The mix as the model sets it: a track by its name, the volume as a percentage of the fader. ---
+
+/// A change to the track `track` that asks for nothing yet.
+fn mix(track: &'static str) -> MixChange<'static> {
+    MixChange {
+        track,
+        muted: None,
+        soloed: None,
+        volume_percent: None,
+    }
+}
+
+#[test]
+fn the_model_mutes_solos_and_sets_the_volume_of_a_track_by_name_in_one_go() {
+    let (mut s, _) = session();
+
+    let done = s.mix_track(MixChange { muted: Some(true), volume_percent: Some(60), ..mix("Bass") }).unwrap();
+
+    let bass = &s.project().tracks()[1];
+    assert!(bass.muted && !bass.soloed);
+    assert_eq!(bass.volume, 0.6 * REST_VOLUME);
+    assert_eq!(done, ["\"Bass\" muted", "\"Bass\" volume 100% → 60%"]);
+
+    let done = s.mix_track(MixChange { muted: Some(false), soloed: Some(true), ..mix("Bass") }).unwrap();
+    assert_eq!(done, ["\"Bass\" unmuted", "\"Bass\" soloed"]);
+    assert_eq!(levels(&s), [0.0, 0.36, 0.0], "the bass alone, at its volume");
+}
+
+#[test]
+fn what_the_model_sets_is_saved_with_the_project_and_is_not_an_undo_step() {
+    let (mut s, _) = session();
+    let steps = s.done_step_ids().len();
+    s.mark_saved(s.save_point());
+
+    s.mix_track(MixChange { soloed: Some(true), ..mix("Lead") }).unwrap();
+
+    assert_eq!(s.done_step_ids().len(), steps);
+    assert!(s.has_unsaved_changes());
+}
+
+#[test]
+fn a_mix_change_that_cannot_be_made_changes_nothing_and_says_what_to_do() {
+    let (mut s, _) = session();
+    let before = s.project().clone();
+
+    let no_track = s.mix_track(MixChange { muted: Some(true), ..mix("Keys") }).unwrap_err();
+    assert_eq!(
+        no_track.to_string(),
+        "nothing was changed: there is no track named \"Keys\". The tracks are: \"Synth\", \"Bass\", \"Lead\"."
+    );
+
+    // The mute is not made either: all or nothing.
+    let too_loud = s.mix_track(MixChange { muted: Some(true), volume_percent: Some(120), ..mix("Bass") }).unwrap_err();
+    assert_eq!(too_loud, MixError::BadVolume { percent: 120 });
+    assert!(too_loud.to_string().contains("0 (silent) to 100"), "{too_loud}");
+
+    let nothing = s.mix_track(mix("Bass")).unwrap_err();
+    assert!(nothing.to_string().contains("give at least one of muted, soloed and volume"), "{nothing}");
+
+    let already = s.mix_track(MixChange { muted: Some(false), volume_percent: Some(100), ..mix("Bass") }).unwrap_err();
+    assert_eq!(
+        already.to_string(),
+        "nothing was changed: the track is already set that way: it is not muted, not soloed, at volume 100. (If it \
+         cannot be heard and is not muted, another track is soloed.)"
+    );
+
+    assert_eq!(s.project(), &before);
+}
+
+#[test]
+fn only_what_changed_is_said() {
+    let (mut s, _) = session();
+    s.mix_track(MixChange { muted: Some(true), ..mix("Bass") }).unwrap();
+
+    let done = s.mix_track(MixChange { muted: Some(true), soloed: Some(true), ..mix("Bass") }).unwrap();
+
+    assert_eq!(done, ["\"Bass\" soloed"]);
+}
+
+#[test]
+fn a_mix_change_by_the_model_leaves_an_open_proposal_alone() {
+    let (mut s, _) = session();
+    s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 C4 1/4 v100")).unwrap();
+
+    s.mix_track(MixChange { muted: Some(true), ..mix("Bass") }).unwrap();
+
+    assert!(s.proposal().is_some());
+}
+
+#[test]
+fn the_context_tells_the_model_how_each_track_is_set_where_it_is_not_at_rest() {
+    let (mut s, _) = session();
+    let at_rest = s.chat_context(&[], None);
+    assert!(at_rest.contains("\"Bass\" (a synth): no notes\n"), "nothing is said of a track at rest: {at_rest}");
+    assert!(!at_rest.contains("soloed"), "{at_rest}");
+
+    s.mix_track(MixChange { muted: Some(true), volume_percent: Some(60), ..mix("Bass") }).unwrap();
+    s.mix_track(MixChange { soloed: Some(true), ..mix("Lead") }).unwrap();
+
+    let context = s.chat_context(&[], None);
+    assert!(context.contains("\"Bass\" (a synth; muted, volume 60%): no notes\n"), "{context}");
+    assert!(context.contains("\"Lead\" (a synth; soloed): no notes\n"), "{context}");
+    // The synth is neither muted nor soloed, and is silent all the same: that is said of it.
+    assert!(context.contains("\"Synth\" (a synth; silent while another track is soloed): no notes\n"), "{context}");
+    assert!(context.contains("While a track is soloed, only soloed tracks are heard."), "{context}");
+
+    // Muted and soloed is silent, and is not told as if it were heard alone.
+    s.mix_track(MixChange { muted: Some(true), ..mix("Lead") }).unwrap();
+    let context = s.chat_context(&[], None);
+    assert!(context.contains("\"Lead\" (a synth; muted, so silent though soloed): no notes\n"), "{context}");
+}
+
+#[test]
+fn a_drum_tracks_mix_is_told_after_its_pads() {
+    let (mut s, _) = session();
+    s.edit(vec![Command::AddTrack { name: "Drums".to_string(), sound: Sound::DrumKit }]).unwrap();
+    s.mix_track(MixChange { muted: Some(true), volume_percent: Some(60), ..mix("Drums") }).unwrap();
+
+    let context = s.chat_context(&[], None);
+
+    assert!(context.contains("high-tom, closed-hat, open-hat; muted, volume 60%): no notes\n"), "{context}");
+}
+
+#[test]
+fn setting_the_volume_a_track_is_told_to_have_is_no_change() {
+    let (mut s, [_, bass, _]) = session();
+    // Between two steps of the fader, as only a file made by hand could leave it: told as 61%.
+    set(&mut s, bass, TrackSetting::Volume(0.605 * REST_VOLUME));
+
+    let same = s.mix_track(MixChange { volume_percent: Some(61), ..mix("Bass") }).unwrap_err();
+
+    assert!(matches!(same, MixError::AlreadySo { volume_percent: 61, .. }), "{same}");
 }

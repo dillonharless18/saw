@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createFakeBridge, settingsAsked, SOUNDS } from "../testing/fakeBridge";
-import { changeTrackTool, copyBarsTool, readRegionTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
+import { changeTrackTool, copyBarsTool, mixTrackTool, readRegionTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
 
 describe("the read_region tool", () => {
   it("reads the bars the model names", async () => {
@@ -585,6 +585,7 @@ describe("every tool the model is offered", () => {
     setProjectTool(bridge, () => {}, scales),
     changeTrackTool(bridge, () => {}, SOUNDS),
     copyBarsTool(bridge, () => {}),
+    mixTrackTool(bridge, () => {}),
   ];
 
   it.each(tools.map((tool) => [tool.spec.name, tool.spec.inputSchema] as const))(
@@ -649,5 +650,71 @@ describe("the copy_bars tool", () => {
 
     bridge.refuseCopy = "nothing was copied: the copies would land on the bars being copied";
     await expect(tool.run(INPUT)).rejects.toThrow("would land on the bars being copied");
+  });
+});
+
+describe("the mix_track tool", () => {
+  /** A call with every field, as strict tool use sends it: `changed` over nothing asked. */
+  const call = (changed: object) => ({ track: "Bass", muted: null, soloed: null, volume: null, ...changed });
+  const HALF = 50;
+
+  it("sets what the model names and leaves the rest, and reports the project and the core's summary", async () => {
+    const bridge = createFakeBridge();
+    const seen: boolean[] = [];
+    const tool = mixTrackTool(bridge, (project) => seen.push(project.unsaved));
+
+    const result = await tool.run(call({ muted: true, volume: HALF }));
+    await tool.run(call({ soloed: false }));
+
+    expect(bridge.mixCalls).toEqual([
+      { track: "Bass", muted: true, soloed: null, volumePercent: HALF },
+      { track: "Bass", muted: null, soloed: false, volumePercent: null },
+    ]);
+    expect(result).toBe('Done: "Bass" set.');
+    expect(seen).toEqual([true, true]);
+  });
+
+  it("refuses malformed input without calling the core", async () => {
+    const bridge = createFakeBridge();
+    const tool = mixTrackTool(bridge, () => {});
+    const malformed = [
+      null,
+      // Nothing asked for, no track, and values that are not what each field takes.
+      call({}),
+      call({ track: " ", muted: true }),
+      call({ muted: "yes" }),
+      call({ soloed: 1 }),
+      call({ volume: 300 }),
+      call({ volume: -1 }),
+      call({ volume: 49.5 }),
+    ];
+
+    for (const input of malformed) await expect(tool.run(input), JSON.stringify(input)).rejects.toThrow("INVALID_INPUT");
+    expect(bridge.mixCalls).toEqual([]);
+  });
+
+  it("passes on the core's refusal, and reports no change", async () => {
+    const bridge = createFakeBridge();
+    bridge.refuseMix = 'nothing was changed: there is no track named "Bass". The tracks are: "Synth".';
+    const seen: unknown[] = [];
+
+    await expect(mixTrackTool(bridge, (project) => seen.push(project)).run(call({ muted: true }))).rejects.toThrow(
+      'there is no track named "Bass"',
+    );
+    expect(seen).toEqual([]);
+  });
+
+  it("leaves a volume past the top of the fader to the core, which says what to do about one", async () => {
+    const bridge = createFakeBridge();
+    bridge.refuseMix = "nothing was changed: a track's volume is from 0 (silent) to 100. A track cannot be made louder than written: turn the others down.";
+    const PAST_THE_TOP = 120;
+
+    await expect(mixTrackTool(bridge, () => {}).run(call({ volume: PAST_THE_TOP }))).rejects.toThrow("turn the others down");
+    expect(bridge.mixCalls).toEqual([{ track: "Bass", muted: null, soloed: null, volumePercent: PAST_THE_TOP }]);
+  });
+
+  it("has a schema strict tool use accepts", () => {
+    const { inputSchema } = mixTrackTool(createFakeBridge(), () => {}).spec;
+    expect(inputSchema).toMatchObject({ required: ["track", "muted", "soloed", "volume"], additionalProperties: false });
   });
 });

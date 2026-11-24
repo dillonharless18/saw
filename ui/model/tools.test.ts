@@ -517,7 +517,6 @@ describe("the change_track tool", () => {
       // An add with no sound, or a name that is not text or is blank.
       call({ operation: "add" }),
       call({ operation: "add", sound: "bass", name: 3 }),
-      call({ operation: "add", sound: "bass", name: "  " }),
       // A rename, a delete or a change of sound with nothing to act on, or nothing to change it to.
       call({ operation: "rename", name: "Lead" }),
       call({ operation: "rename", track: "Synth" }),
@@ -668,7 +667,7 @@ describe("the copy_bars tool when asked to extend", () => {
     const OPEN_FROM_BEFORE = 7;
     const bridge = createFakeBridge();
     const tool = copyBarsTool(bridge, () => {}, { answering: () => null, open: () => OPEN_FROM_BEFORE });
-    const input = { track: "Synth", from_start_bar: 1, from_end_bar: 4, to_start_bar: 5, times: 1, variation: "busy" };
+    const input = { track: "Synth", every_track: false, from_start_bar: 1, from_end_bar: 4, to_start_bar: 5, times: 1, variation: "busy" };
 
     await tool.run({ ...input, extend: true });
     await tool.run({ ...input, extend: false });
@@ -681,14 +680,23 @@ describe("the copy_bars tool when asked to extend", () => {
 });
 
 describe("the copy_bars tool", () => {
-  const INPUT = { track: "Synth", from_start_bar: 1, from_end_bar: 4, to_start_bar: 5, times: 3, variation: null, extend: false };
+  const INPUT = {
+    track: "Synth",
+    every_track: false,
+    from_start_bar: 1,
+    from_end_bar: 4,
+    to_start_bar: 5,
+    times: 3,
+    variation: "",
+    extend: false,
+  };
 
   it("asks the core for the copy and joins the proposal this answer has started", async () => {
     const bridge = createFakeBridge();
     const tool = copyBarsTool(bridge, () => {}, { answering: () => 1, open: () => null });
 
     await tool.run(INPUT);
-    await tool.run({ ...INPUT, track: null });
+    await tool.run({ ...INPUT, track: "", every_track: true });
 
     expect(bridge.copyCalls).toEqual([
       { track: "Synth", fromStartBar: 1, fromEndBar: 4, toStartBar: 5, times: 3, variation: null, into: 1 },
@@ -699,7 +707,17 @@ describe("the copy_bars tool", () => {
   it("refuses malformed input without calling the core, and passes on the core's refusal", async () => {
     const bridge = createFakeBridge();
     const tool = copyBarsTool(bridge, () => {});
-    for (const bad of [null, { ...INPUT, times: 0 }, { ...INPUT, times: 1.5 }, { ...INPUT, to_start_bar: 0 }, { ...INPUT, track: "" }]) {
+    const malformed = [
+      null,
+      { ...INPUT, times: 0 },
+      { ...INPUT, times: 1.5 },
+      { ...INPUT, to_start_bar: 0 },
+      // A track left out is not every track: that is said outright, and then with no track named.
+      { ...INPUT, track: "" },
+      { ...INPUT, every_track: true },
+      { ...INPUT, every_track: "yes" },
+    ];
+    for (const bad of malformed) {
       await expect(tool.run(bad)).rejects.toThrow("INVALID_INPUT");
     }
     expect(bridge.copyCalls).toEqual([]);
@@ -837,6 +855,8 @@ describe("the set_view tool", () => {
     const { asked, onView } = recording();
     const tool = setViewTool(onView);
     const malformed = [
+      // Nothing asked for at all: an empty track is one left as it is.
+      call({}),
       call({ track: " " }),
       call({ grid: "1/3" }),
       // One end of the bars to show, or the two out of order.
@@ -892,5 +912,190 @@ describe("the set_notes_behind tool", () => {
       await expect(tool.run(input), JSON.stringify(input)).rejects.toThrow("INVALID_INPUT");
     }
     expect(asked).toEqual([]);
+  });
+});
+
+describe("a field of a tool that is not in use", () => {
+  // No field is "a type or null" (Anthropic's API refuses more than 16 such fields in a request): each says
+  // it is not in use with a plain value of its own type. A model that sends null all the same is still taken.
+  const UNUSED_NUMBER = 0;
+  const NO_TEXT = "";
+  /** What a field of words says to leave a thing as it is. */
+  const LEFT_AS_IT_IS = "unchanged";
+
+  it("is 0 for a bar, a count or a tempo, and an empty text for a track or a name", async () => {
+    const bridge = createFakeBridge();
+    await transformNotesTool(bridge, () => {}, () => [{ clipId: 1, noteId: 1 }]).run({
+      target: "selection",
+      track: NO_TEXT,
+      start_bar: UNUSED_NUMBER,
+      end_bar: UNUSED_NUMBER,
+      operation: "transpose",
+      semitones: 12,
+      step: "none",
+      count: UNUSED_NUMBER,
+      velocity: UNUSED_NUMBER,
+      percent: UNUSED_NUMBER,
+    });
+    await setProjectTool(bridge, () => {}).run({
+      length_bars: 8,
+      loop_start_bar: UNUSED_NUMBER,
+      loop_end_bar: UNUSED_NUMBER,
+      tempo_bpm: UNUSED_NUMBER,
+      key_root: "unchanged",
+      key_scale: "unchanged",
+    });
+    await changeTrackTool(bridge, () => {}, SOUNDS).run({ operation: "add", track: NO_TEXT, name: NO_TEXT, sound: "bass" });
+    await copyBarsTool(bridge, () => {}).run({
+      track: NO_TEXT,
+      every_track: true,
+      from_start_bar: 1,
+      from_end_bar: 1,
+      to_start_bar: 2,
+      times: 1,
+      variation: NO_TEXT,
+      extend: false,
+    });
+
+    expect(bridge.transformCalls).toEqual([
+      { notes: [{ clipId: 1, noteId: 1 }], track: null, startBar: null, endBar: null, transform: { type: "transpose", semitones: 12 } },
+    ]);
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ lengthBars: 8 })]);
+    expect(bridge.trackChanges).toEqual([{ type: "add", name: null, sound: "bass" }]);
+    // Every track, said outright, goes to the core as no one track.
+    expect(bridge.copyCalls).toMatchObject([{ track: null, variation: null }]);
+  });
+
+  it("leaves the view as it is: an empty track, 0 for bars, and the word for the Grid and the selection", async () => {
+    const asked: ViewChange[] = [];
+    const tool = setViewTool(async (change) => {
+      asked.push(change);
+      return { done: ["done"], selection: null };
+    });
+    const nothing = {
+      track: NO_TEXT,
+      grid: LEFT_AS_IT_IS,
+      show_start_bar: UNUSED_NUMBER,
+      show_end_bar: UNUSED_NUMBER,
+      select: LEFT_AS_IT_IS,
+      select_start_bar: UNUSED_NUMBER,
+      select_end_bar: UNUSED_NUMBER,
+    };
+
+    await tool.run({ ...nothing, grid: "1/8" });
+    await tool.run({ ...nothing, show_start_bar: 5, show_end_bar: 8 });
+    await tool.run({ ...nothing, track: "Bass", select: "bars", select_start_bar: 1, select_end_bar: 2 });
+
+    expect(asked).toEqual([
+      { ...NO_VIEW_CHANGE, gridTicks: 480 },
+      { ...NO_VIEW_CHANGE, bars: { startBar: 5, endBar: 8 } },
+      { ...NO_VIEW_CHANGE, track: "Bass", select: { startBar: 1, endBar: 2 } },
+    ]);
+    await expect(tool.run(nothing)).rejects.toThrow("INVALID_INPUT");
+  });
+
+  it("is 0 beside the one number an operation on a track's bars uses", async () => {
+    const bridge = createFakeBridge();
+    const onBars = {
+      target: "bars",
+      track: "Synth",
+      start_bar: 1,
+      end_bar: 2,
+      semitones: UNUSED_NUMBER,
+      step: "none",
+      count: UNUSED_NUMBER,
+      velocity: UNUSED_NUMBER,
+      percent: UNUSED_NUMBER,
+    };
+    const tool = transformNotesTool(bridge, () => {}, () => []);
+
+    await tool.run({ ...onBars, operation: "scale_velocity", percent: 80 });
+    await tool.run({ ...onBars, operation: "move", step: "1/16", count: -2 });
+
+    expect(bridge.transformCalls).toEqual([
+      { notes: null, track: "Synth", startBar: 1, endBar: 2, transform: { type: "scaleVelocity", percent: 80 } },
+      { notes: null, track: "Synth", startBar: 1, endBar: 2, transform: { type: "move", ticks: -480 } },
+    ]);
+  });
+
+  it("is an empty text beside the one a change to the tracks uses, and 0s beside a loop or a key", async () => {
+    const bridge = createFakeBridge();
+    const tracks = changeTrackTool(bridge, () => {}, SOUNDS);
+    await tracks.run({ operation: "rename", track: "Synth", name: "Lead", sound: "none" });
+    await tracks.run({ operation: "delete", track: "Lead", name: NO_TEXT, sound: "none" });
+    const settings = setProjectTool(bridge, () => {});
+    await settings.run({
+      length_bars: UNUSED_NUMBER,
+      loop_start_bar: 1,
+      loop_end_bar: 2,
+      tempo_bpm: UNUSED_NUMBER,
+      key_root: LEFT_AS_IT_IS,
+      key_scale: LEFT_AS_IT_IS,
+    });
+
+    expect(bridge.trackChanges).toEqual([
+      { type: "rename", track: "Synth", name: "Lead" },
+      { type: "delete", track: "Lead" },
+    ]);
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ loopStartBar: 1, loopEndBar: 2 })]);
+  });
+
+  it("is a word for a switch (on, off, unchanged) and -1 for a volume, 0 being silence", async () => {
+    const LEAVE_VOLUME = -1;
+    const bridge = createFakeBridge();
+    const mix = mixTrackTool(bridge, () => {});
+    await mix.run({ track: "Bass", muted: "on", soloed: LEFT_AS_IT_IS, volume: LEAVE_VOLUME });
+    await mix.run({ track: "Bass", muted: LEFT_AS_IT_IS, soloed: "off", volume: 0 });
+    const asked: ViewChange[] = [];
+    await setNotesBehindTool(async (change) => {
+      asked.push(change);
+      return { done: ["done"], selection: null };
+    }).run({ all: "off", track: "Bass", on_others: LEFT_AS_IT_IS, others_here: "on" });
+    await setNotesBehindTool(async (change) => {
+      asked.push(change);
+      return { done: ["done"], selection: null };
+    }).run({ all: "on", track: NO_TEXT, on_others: LEFT_AS_IT_IS, others_here: LEFT_AS_IT_IS });
+
+    expect(bridge.mixCalls).toEqual([
+      { track: "Bass", muted: true, soloed: null, volumePercent: null },
+      { track: "Bass", muted: null, soloed: false, volumePercent: 0 },
+    ]);
+    expect(asked).toEqual([
+      { ...NO_VIEW_CHANGE, behindAll: false, behindTrack: "Bass", othersHere: true },
+      { ...NO_VIEW_CHANGE, behindAll: true },
+    ]);
+  });
+
+  it("is refused when it is none of those: a switch that is some other word", async () => {
+    const bridge = createFakeBridge();
+
+    await expect(mixTrackTool(bridge, () => {}).run({ track: "Bass", muted: "yes", soloed: LEFT_AS_IT_IS, volume: -1 })).rejects.toThrow(
+      "INVALID_INPUT",
+    );
+    expect(bridge.mixCalls).toEqual([]);
+  });
+
+  it("is never declared as a type or null in any tool's schema", () => {
+    const bridge = createFakeBridge();
+    const nothing = async () => ({ done: [], selection: null });
+    const tools = [
+      readRegionTool(bridge),
+      writeNotesTool(bridge, () => {}),
+      copyBarsTool(bridge, () => {}),
+      transformNotesTool(bridge, () => {}, () => []),
+      // With the scales and the sounds known, as they are once the app has asked the core.
+      setProjectTool(bridge, () => {}, [{ id: "major", name: "Major" }]),
+      changeTrackTool(bridge, () => {}, SOUNDS),
+      mixTrackTool(bridge, () => {}),
+      setViewTool(nothing),
+      setNotesBehindTool(nothing),
+    ];
+    for (const tool of tools) {
+      const { properties } = tool.spec.inputSchema as { properties: Record<string, { type: unknown; anyOf?: unknown }> };
+      for (const [field, declared] of Object.entries(properties)) {
+        expect(typeof declared.type, `${tool.spec.name}.${field}`).toBe("string");
+        expect(declared.anyOf, `${tool.spec.name}.${field}`).toBeUndefined();
+      }
+    }
   });
 });

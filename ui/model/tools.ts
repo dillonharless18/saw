@@ -23,11 +23,58 @@ async function fromCore<T>(call: Promise<T>): Promise<T> {
   }
 }
 
+// No field of any tool is "a type or null". Anthropic's API compiles the
+// schemas of every strict tool in a request together and refuses more than
+// 16 fields that can be of more than one type (its structured-outputs page,
+// read 2026-11-23), and these tools had 28. So a field says "not in use" or
+// "leave this alone" with a plain value of its own type: `NOT_IN_USE` for a
+// number, an empty text for a name, a word for a switch (`SWITCH`). The
+// tools still take null where they did, so a model that sends one is not
+// refused.
+
+/**
+ * What a number field holds when it is not in use. No bar, velocity or
+ * tempo is 0, and where a count or a number of semitones could be, 0 of it
+ * would do nothing and is refused anyway.
+ */
+const NOT_IN_USE = 0;
+/** What a volume field holds to leave the volume as it is (0 being silence). */
+const LEAVE_VOLUME = -1;
+/**
+ * What a field of words says to leave a thing as it is: the key, the Grid,
+ * the selection, a switch. A word, since Anthropic's API refuses a list of
+ * choices (`enum`) on a field that may also be null.
+ */
+const UNCHANGED = "unchanged";
+/** What an on/off field holds: on, off, or left as it is. */
+const SWITCH = ["on", "off", UNCHANGED] as const;
+
+/**
+ * A tool's input with null wherever a field is not in use, which is how
+ * the checks below know it. `notInUse` names each such number or text
+ * field with the value that says so (blank text counts, for ""), and
+ * `switches` the on/off fields, whose words become true, false or null.
+ */
+function inUse(input: unknown, notInUse: Record<string, number | string>, switches: readonly string[] = []): Record<string, unknown> {
+  const fields = { ...((input ?? {}) as Record<string, unknown>) };
+  for (const [name, unused] of Object.entries(notInUse)) {
+    const value = fields[name];
+    const blank = unused === "" && typeof value === "string" && value.trim() === "";
+    if (value === unused || blank) fields[name] = null;
+  }
+  for (const name of switches) {
+    const value = fields[name];
+    if (value === "on") fields[name] = true;
+    else if (value === "off") fields[name] = false;
+    else if (value === UNCHANGED) fields[name] = null;
+  }
+  return fields;
+}
+
 /** A whole number. */
 const isWhole = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value);
 
-const isBarNumber = (value: unknown): value is number =>
-  typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_BAR;
+const isBarNumber = (value: unknown): value is number => isWhole(value) && value >= 1 && value <= MAX_BAR;
 
 /** `read_region`: the model's only way to see the music. */
 export function readRegionTool(bridge: Pick<Bridge, "readRegion">): Tool {
@@ -120,9 +167,9 @@ export function writeNotesTool(
               "Each must start inside the bar range. An empty string clears the bars.",
           },
           variation: {
-            type: ["string", "null"],
+            type: "string",
             description:
-              "null for a single proposal. When offering several alternatives, a short distinct label for this " +
+              'Empty ("") for a single proposal. When offering several alternatives, a short distinct label for this ' +
               'one, such as "1", "2", "3" or a word or two ("sparser"). Reusing a label replaces that variation.',
           },
           extend: {
@@ -157,7 +204,7 @@ export function writeNotesTool(
       ) {
         throw new Error(
           "INVALID_INPUT: write_notes needs track (text), start_bar and end_bar (whole numbers from 1), " +
-            "notes (text, one note per line), variation (a short label, or null) and extend (true or false). " +
+            "notes (text, one note per line), variation (a short label, or empty for none) and extend (true or false). " +
             `Got ${JSON.stringify(input)}`,
         );
       }
@@ -183,7 +230,7 @@ export function writeNotesTool(
 
 /** The steps notes can be quantised to, by name, in ticks (960 to a quarter note): the Grid menu's. */
 const STEPS: Record<string, number> = { "1/4": 960, "1/8": 480, "1/16": 240, "1/32": 120 };
-/** What `step` says when the operation is not a quantise. A word, not null: see `UNCHANGED`. */
+/** What `step` says when the operation is not a quantise. A word: see `UNCHANGED`. */
 const NO_STEP = "none";
 /** The quietest and loudest a note can be made. */
 const MIN_VELOCITY = 1;
@@ -243,13 +290,13 @@ export function transformNotesTool(
               'them), or "bars" for the notes that start in start_bar to end_bar on track.',
           },
           track: {
-            type: ["string", "null"],
+            type: "string",
             description:
               'With "bars": the track\'s name exactly as the user\'s message and read_region list it, for example ' +
-              '"Synth". Otherwise null.',
+              '"Synth". Otherwise "".',
           },
-          start_bar: { type: ["integer", "null"], description: 'With "bars": the first bar, counted from 1. Otherwise null.' },
-          end_bar: { type: ["integer", "null"], description: 'With "bars": the last bar, inclusive. Otherwise null.' },
+          start_bar: { type: "integer", description: 'With "bars": the first bar, counted from 1. Otherwise 0.' },
+          end_bar: { type: "integer", description: 'With "bars": the last bar, inclusive. Otherwise 0.' },
           operation: {
             type: "string",
             enum: [...OPERATIONS],
@@ -266,9 +313,9 @@ export function transformNotesTool(
               "per cent as hard as now, keeping their differences.",
           },
           semitones: {
-            type: ["integer", "null"],
+            type: "integer",
             description:
-              "For transpose: how many semitones up (12 is an octave, 7 a fifth) or, negative, down. Otherwise null. " +
+              "For transpose: how many semitones up (12 is an octave, 7 a fifth) or, negative, down. Otherwise 0. " +
               "It moves every note the same distance, so it can take notes out of the project's key.",
           },
           step: {
@@ -279,22 +326,22 @@ export function transformNotesTool(
               `note value that count is in. Otherwise "${NO_STEP}".`,
           },
           count: {
-            type: ["integer", "null"],
+            type: "integer",
             description:
               "For move: how many steps later (2 with step 1/16 is an eighth later) or, negative, earlier. For " +
               "set_length: how many steps long, from 1 (4 with step 1/4 is a whole note). For change_length: how " +
-              `many steps longer or, negative, shorter. At most ${MAX_STEPS} either way. Otherwise null.`,
+              `many steps longer or, negative, shorter. At most ${MAX_STEPS} either way. Otherwise 0.`,
           },
           velocity: {
-            type: ["integer", "null"],
-            description: `For set_velocity: ${MIN_VELOCITY} (softest) to ${MAX_VELOCITY} (hardest). Otherwise null.`,
+            type: "integer",
+            description: `For set_velocity: ${MIN_VELOCITY} (softest) to ${MAX_VELOCITY} (hardest). Otherwise 0.`,
           },
           percent: {
-            type: ["integer", "null"],
+            type: "integer",
             description:
               "For scale_velocity: 100 leaves the notes as they are, 80 makes them a little softer, 120 a little " +
               `harder; each stays within ${MIN_VELOCITY} to ${MAX_VELOCITY}. For scale_length: 100 leaves the ` +
-              "lengths as they are, 50 halves them. Otherwise null.",
+              "lengths as they are, 50 halves them. Otherwise 0.",
           },
         },
         required: ["target", "track", "start_bar", "end_bar", "operation", "semitones", "step", "count", "velocity", "percent"],
@@ -314,7 +361,7 @@ export function transformNotesTool(
         count = null,
         velocity = null,
         percent = null,
-      } = (input ?? {}) as Record<string, unknown>;
+      } = inUse(input, { track: "", start_bar: NOT_IN_USE, end_bar: NOT_IN_USE, semitones: NOT_IN_USE, count: NOT_IN_USE, velocity: NOT_IN_USE, percent: NOT_IN_USE });
 
       const aStep = typeof step === "string" && Object.hasOwn(STEPS, step);
       let transform: NoteTransform | null = null;
@@ -379,12 +426,6 @@ const isNumber = (value: unknown): value is number => typeof value === "number" 
 
 /** What `key_root` says to take the project out of its key. */
 const NO_KEY = "none";
-/**
- * What `key_root` and `key_scale` say to leave the key as it is. A word,
- * where the other settings use null, because Anthropic's API refused a list
- * of choices (`enum`) on a field declared as text-or-null.
- */
-const UNCHANGED = "unchanged";
 
 /**
  * `set_project`: the model changes the project's length, loop, tempo and
@@ -405,7 +446,7 @@ export function setProjectTool(
       name: "set_project",
       description:
         "Change the project's settings: its length in bars, the bars that loop, the tempo, and the key. Give the ones " +
-        `to change and null for the rest ("${UNCHANGED}" for the key); any combination in one call is one step for the user to undo. ` +
+        `to change and 0 for the rest ("${UNCHANGED}" for the key); any combination in one call is one step for the user to undo. ` +
         "It takes effect at once (it is not a proposal): the user hears it, sees what changed in the chat, " +
         "and can undo it there. Length, then loop, then tempo are applied in that order, so the loop may " +
         "name bars that only exist at the new length. Shortening the project hides the notes beyond the new " +
@@ -416,21 +457,21 @@ export function setProjectTool(
         type: "object",
         properties: {
           length_bars: {
-            type: ["integer", "null"],
-            description: "The project's new length in bars, or null to leave it.",
+            type: "integer",
+            description: "The project's new length in bars, or 0 to leave it.",
           },
           loop_start_bar: {
-            type: ["integer", "null"],
-            description: "First bar of the loop, counted from 1, or null to leave the loop. Give both loop bars or neither.",
+            type: "integer",
+            description: "First bar of the loop, counted from 1, or 0 to leave the loop. Give both loop bars or neither.",
           },
           loop_end_bar: {
-            type: ["integer", "null"],
-            description: "Last bar of the loop, inclusive (the same as loop_start_bar to loop one bar), or null.",
+            type: "integer",
+            description: "Last bar of the loop, inclusive (the same as loop_start_bar to loop one bar), or 0.",
           },
           tempo_bpm: {
-            type: ["number", "null"],
+            type: "number",
             description:
-              "The new tempo in quarter notes a minute (whatever the time signature), or null to leave it. " +
+              "The new tempo in quarter notes a minute (whatever the time signature), or 0 to leave it. " +
               "Fractions are allowed.",
           },
           key_root: {
@@ -462,7 +503,7 @@ export function setProjectTool(
         tempo_bpm = null,
         key_root = UNCHANGED,
         key_scale = UNCHANGED,
-      } = (input ?? {}) as Record<string, unknown>;
+      } = inUse(input, { length_bars: NOT_IN_USE, loop_start_bar: NOT_IN_USE, loop_end_bar: NOT_IN_USE, tempo_bpm: NOT_IN_USE });
       // The key: left alone, cleared ("none" and no scale), or a note with a scale. Null says unchanged too.
       const unchanged = (value: unknown) => value === UNCHANGED || value === null;
       const root = typeof key_root === "string" ? NOTE_NAMES.indexOf(key_root) : -1;
@@ -484,7 +525,7 @@ export function setProjectTool(
           "INVALID_INPUT: set_project needs at least one of length_bars (a whole number from 1), " +
             "loop_start_bar with loop_end_bar (whole numbers from 1, both or neither), tempo_bpm (a number) and " +
             `the key (key_root, one of ${NOTE_NAMES.join(" ")}, with key_scale; or key_root "${NO_KEY}" with ` +
-            `key_scale "${UNCHANGED}"); null leaves a setting alone, and "${UNCHANGED}" leaves the key alone. ` +
+            `key_scale "${UNCHANGED}"); 0 leaves a setting alone, and "${UNCHANGED}" leaves the key alone. ` +
             `Got ${JSON.stringify(input)}`,
         );
       }
@@ -511,7 +552,7 @@ export function setProjectTool(
 
 /** What `change_track` can do to the tracks, one at a call. */
 const TRACK_OPERATIONS = ["add", "rename", "delete", "set_sound"] as const;
-/** What `sound` says when the operation is not one that names a sound. A word, not null: see `UNCHANGED`. */
+/** What `sound` says when the operation is not one that names a sound. A word: see `UNCHANGED`. */
 const NO_SOUND = "none";
 
 /** Text with something in it. */
@@ -550,20 +591,20 @@ export function changeTrackTool(
             type: "string",
             enum: [...TRACK_OPERATIONS],
             description:
-              "add: a new track playing sound, called name (or named for its sound if name is null). rename: call " +
+              'add: a new track playing sound, called name (or named for its sound if name is ""). rename: call ' +
               "track name. delete: take track away with its notes. set_sound: have track play sound.",
           },
           track: {
-            type: ["string", "null"],
+            type: "string",
             description:
               "For rename, delete and set_sound: the track's name exactly as the user's message lists it, or as this " +
-              "tool's result gave it if you have just added or renamed it. For add: null.",
+              'tool\'s result gave it if you have just added or renamed it. For add: "".',
           },
           name: {
-            type: ["string", "null"],
+            type: "string",
             description:
-              "For rename: the new name. For add: the name to give the track, or null to have it named for its sound " +
-              '("Bass", then "Bass 2"). No two tracks have the same name. Otherwise null.',
+              'For rename: the new name. For add: the name to give the track, or "" to have it named for its sound ' +
+              '("Bass", then "Bass 2"). No two tracks have the same name. Otherwise "".',
           },
           sound: {
             type: "string",
@@ -580,7 +621,7 @@ export function changeTrackTool(
     },
     async run(input) {
       // Model output: check it before it reaches the core.
-      const { operation, track = null, name = null, sound = NO_SOUND } = (input ?? {}) as Record<string, unknown>;
+      const { operation, track = null, name = null, sound = NO_SOUND } = inUse(input, { track: "", name: "" });
       const aSound = isName(sound) && sound !== NO_SOUND;
       let change: TrackChange | null = null;
       if (operation === "add" && aSound && (name === null || isName(name))) {
@@ -594,7 +635,7 @@ export function changeTrackTool(
       }
       if (!change) {
         throw new Error(
-          "INVALID_INPUT: change_track needs operation with what it acts on: add with sound (and name, or null), " +
+          "INVALID_INPUT: change_track needs operation with what it acts on: add with sound (and name, or empty to have it named for its sound), " +
             "rename with track and name, delete with track, or set_sound with track and sound. " +
             `Got ${JSON.stringify(input)}`,
         );
@@ -630,7 +671,7 @@ export function copyBarsTool(
       description:
         "Copy the notes of a range of bars to another place, once or several times in a row, without writing them " +
         "out: what Duplicate and copy and paste are to the user. Use it to repeat a bar or a section, and to lay a " +
-        "section out along a long project. On one track, or with track null on every track at once (a whole " +
+        'section out along a long project. On one track, or with every_track true on every track at once (a whole ' +
         "section). The notes that start in from_start_bar to from_end_bar are put again starting at to_start_bar, " +
         "`times` times back to back, in place of whatever starts in those bars (with every track, a track that is " +
         "silent in the bars copied becomes silent in the bars copied to). Like write_notes it changes nothing: it " +
@@ -643,9 +684,15 @@ export function copyBarsTool(
         type: "object",
         properties: {
           track: {
-            type: ["string", "null"],
+            type: "string",
             description:
-              "The track's name exactly as the user's message lists it, or null to copy the bars of every track.",
+              'The track to copy on, named exactly as the user\'s message lists it. "" only with every_track true.',
+          },
+          every_track: {
+            type: "boolean",
+            description:
+              "true to copy the bars of every track at once (a whole section), with track empty; false to copy on " +
+              "the one track named. Said outright, so that a track left out by mistake is never a copy of all of them.",
           },
           from_start_bar: { type: "integer", description: "First bar to copy, counted from 1." },
           from_end_bar: { type: "integer", description: "Last bar to copy, inclusive." },
@@ -657,9 +704,9 @@ export function copyBarsTool(
               "fills bars 5 to 16.",
           },
           variation: {
-            type: ["string", "null"],
+            type: "string",
             description:
-              "null unless the proposal is a set of labelled variations: then the label of the variation this copy " +
+              'Empty ("") unless the proposal is a set of labelled variations: then the label of the variation this copy ' +
               "belongs to, whose notes it copies.",
           },
           extend: {
@@ -670,7 +717,7 @@ export function copyBarsTool(
               "Within one answer your calls are collected whatever this says.",
           },
         },
-        required: ["track", "from_start_bar", "from_end_bar", "to_start_bar", "times", "variation", "extend"],
+        required: ["track", "every_track", "from_start_bar", "from_end_bar", "to_start_bar", "times", "variation", "extend"],
         additionalProperties: false,
       },
     },
@@ -678,16 +725,20 @@ export function copyBarsTool(
       // Model output: check it before it reaches the core.
       const {
         track = null,
+        every_track = false,
         from_start_bar,
         from_end_bar,
         to_start_bar,
         times,
         variation = null,
         extend = false,
-      } = (input ?? {}) as Record<string, unknown>;
-      const blank = variation === null || (typeof variation === "string" && variation.trim() === "");
+      } = inUse(input, { track: "", variation: "" });
+      // No label, once blank ones are counted as none.
+      const blank = variation === null;
       const wellFormed =
-        (track === null || isName(track)) &&
+        // Every track, said outright, or one track by name: never the first by leaving the name out.
+        typeof every_track === "boolean" &&
+        (every_track ? track === null : isName(track)) &&
         isBarNumber(from_start_bar) &&
         isBarNumber(from_end_bar) &&
         isBarNumber(to_start_bar) &&
@@ -698,9 +749,9 @@ export function copyBarsTool(
         typeof extend === "boolean";
       if (!wellFormed) {
         throw new Error(
-          "INVALID_INPUT: copy_bars needs track (its name, or null for every track), from_start_bar, from_end_bar " +
+          'INVALID_INPUT: copy_bars needs track (its name) with every_track false, or track "" with every_track true; from_start_bar, from_end_bar ' +
             `and to_start_bar (whole numbers from 1), times (a whole number from 1 to ${MAX_BARS}), variation (a ` +
-            `label, or null) and extend (true or false). Got ${JSON.stringify(input)}`,
+            `label, or empty for none) and extend (true or false). Got ${JSON.stringify(input)}`,
         );
       }
       const copy: BarsCopy = {
@@ -736,7 +787,7 @@ export function mixTrackTool(bridge: Pick<Bridge, "mixTrack">, onChanged: (proje
       name: "mix_track",
       description:
         "Set how a track is heard: mute it, solo it, or set its volume, as the user does with the M and S " +
-        "switches and the fader on each track. Give the ones to change and null for the rest; one track per call. " +
+        `switches and the fader on each track. Give the ones to change, and "${UNCHANGED}" (${LEAVE_VOLUME} for the volume) for the rest; one track per call. ` +
         "It takes effect at once (it is not a proposal) and the user sees it in the track list. It is saved with " +
         "the project but, unlike your other changes, it is not an undo step: to take it back, set it back. A muted " +
         "track is silent. While any track is soloed, only soloed tracks are heard. The volume only turns a track " +
@@ -748,11 +799,11 @@ export function mixTrackTool(bridge: Pick<Bridge, "mixTrack">, onChanged: (proje
         type: "object",
         properties: {
           track: { type: "string", description: "The track's name exactly as the user's message lists it." },
-          muted: { type: ["boolean", "null"], description: "true to mute the track, false to unmute it, null to leave it." },
-          soloed: { type: ["boolean", "null"], description: "true to solo the track, false to end its solo, null to leave it." },
+          muted: { type: "string", enum: [...SWITCH], description: `"on" to mute the track, "off" to unmute it, "${UNCHANGED}" to leave it.` },
+          soloed: { type: "string", enum: [...SWITCH], description: `"on" to solo the track, "off" to end its solo, "${UNCHANGED}" to leave it.` },
           volume: {
-            type: ["integer", "null"],
-            description: `The fader's position, 0 (silent) to ${FULL_VOLUME} (as written), or null to leave it.`,
+            type: "integer",
+            description: `The fader's position, 0 (silent) to ${FULL_VOLUME} (as written), or ${LEAVE_VOLUME} to leave it.`,
           },
         },
         required: ["track", "muted", "soloed", "volume"],
@@ -761,15 +812,15 @@ export function mixTrackTool(bridge: Pick<Bridge, "mixTrack">, onChanged: (proje
     },
     async run(input) {
       // Model output: check it before it reaches the core.
-      const { track, muted = null, soloed = null, volume = null } = (input ?? {}) as Record<string, unknown>;
+      const { track, muted = null, soloed = null, volume = null } = inUse(input, { volume: LEAVE_VOLUME }, ["muted", "soloed"]);
       const onOrLeft = (value: unknown): value is boolean | null => value === null || typeof value === "boolean";
       // A volume past the top of the fader is the core's to refuse: it says what to do about one.
       const aVolume = isWhole(volume) && volume >= 0 && volume <= MOST_A_VOLUME_HOLDS;
       const asksForSomething = muted !== null || soloed !== null || volume !== null;
       if (!isName(track) || !onOrLeft(muted) || !onOrLeft(soloed) || !(volume === null || aVolume) || !asksForSomething) {
         throw new Error(
-          "INVALID_INPUT: mix_track needs track (its name) and at least one of muted (true or false), soloed (true " +
-            `or false) and volume (a whole number from 0 to ${FULL_VOLUME}); null leaves one as it is. ` +
+          'INVALID_INPUT: mix_track needs track (its name) and at least one of muted ("on" or "off"), soloed ("on" ' +
+            `or "off") and volume (a whole number from 0 to ${FULL_VOLUME}); "${UNCHANGED}" leaves a switch as it is, and ${LEAVE_VOLUME} the volume. ` +
             `Got ${JSON.stringify(input)}`,
         );
       }
@@ -810,7 +861,7 @@ export function setViewTool(
         "Change what the user is looking at in the editor, as they do by hand: which track is showing, the Grid " +
         "step (where their clicks land and how far the arrow keys move a note), which bars are in view (to zoom " +
         "or scroll to a passage; every bar of the project to show it all), and which notes are selected. Give " +
-        `the ones to change and null (or "${UNCHANGED}") for the rest. It changes nothing in the music and is not ` +
+        `the ones to change and "", 0 or "${UNCHANGED}" for the rest. It changes nothing in the music and is not ` +
         "a proposal. Use it when the user asks (\"show me the bass\", \"zoom in on bars 5 to 8\", \"select the " +
         "last two bars\"). Do not change the track showing or the selection unasked: the user is working there, " +
         "showing another track lets go of what they had selected, and what is selected is what their next key " +
@@ -820,16 +871,16 @@ export function setViewTool(
         type: "object",
         properties: {
           track: {
-            type: ["string", "null"],
-            description: "The track to show in the editor, named exactly as the user's message lists it, or null.",
+            type: "string",
+            description: 'The track to show in the editor, named exactly as the user\'s message lists it, or "" to leave it.',
           },
           grid: {
             type: "string",
             enum: [...Object.keys(STEPS), UNCHANGED],
             description: `The Grid step, as a note value, or "${UNCHANGED}".`,
           },
-          show_start_bar: { type: ["integer", "null"], description: "First bar to bring into view, counted from 1, or null." },
-          show_end_bar: { type: ["integer", "null"], description: "Last bar to bring into view, inclusive, or null. Give both or neither." },
+          show_start_bar: { type: "integer", description: "First bar to bring into view, counted from 1, or 0." },
+          show_end_bar: { type: "integer", description: "Last bar to bring into view, inclusive, or 0. Give both or neither." },
           select: {
             type: "string",
             enum: [UNCHANGED, "none", "bars"],
@@ -837,8 +888,8 @@ export function setViewTool(
               `"none" to select nothing; "bars" to select the notes that start in select_start_bar to ` +
               `select_end_bar of the track showing (the one named in track, if you name one); or "${UNCHANGED}".`,
           },
-          select_start_bar: { type: ["integer", "null"], description: 'With select "bars": the first bar. Otherwise null.' },
-          select_end_bar: { type: ["integer", "null"], description: 'With select "bars": the last bar, inclusive. Otherwise null.' },
+          select_start_bar: { type: "integer", description: 'With select "bars": the first bar. Otherwise 0.' },
+          select_end_bar: { type: "integer", description: 'With select "bars": the last bar, inclusive. Otherwise 0.' },
         },
         required: ["track", "grid", "show_start_bar", "show_end_bar", "select", "select_start_bar", "select_end_bar"],
         additionalProperties: false,
@@ -854,7 +905,7 @@ export function setViewTool(
         select = UNCHANGED,
         select_start_bar = null,
         select_end_bar = null,
-      } = (input ?? {}) as Record<string, unknown>;
+      } = inUse(input, { track: "", show_start_bar: NOT_IN_USE, show_end_bar: NOT_IN_USE, select_start_bar: NOT_IN_USE, select_end_bar: NOT_IN_USE });
       const shown = barsOf(show_start_bar, show_end_bar);
       const picked = barsOf(select_start_bar, select_end_bar);
       // Null says unchanged too, as it does for the settings of `set_project`.
@@ -864,11 +915,12 @@ export function setViewTool(
       const aSelect =
         (select === "bars" && picked !== null && picked !== "malformed") ||
         ((leaves(select) || select === "none") && picked === null);
-      if (!(track === null || isName(track)) || !aGrid || shown === "malformed" || !aSelect) {
+      const asksForNothing = track === null && leaves(grid) && shown === null && leaves(select);
+      if (!(track === null || isName(track)) || !aGrid || shown === "malformed" || !aSelect || asksForNothing) {
         throw new Error(
-          "INVALID_INPUT: set_view takes track (a track's name, or null), grid " +
+          "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid " +
             `(${Object.keys(STEPS).join(", ")}, or "${UNCHANGED}"), show_start_bar with show_end_bar (whole numbers from 1 ` +
-            `in order, or both null), and select ("${UNCHANGED}", "none", or "bars" with select_start_bar and ` +
+            `in order, or both 0), and select ("${UNCHANGED}", "none", or "bars" with select_start_bar and ` +
             `select_end_bar). Got ${JSON.stringify(input)}`,
         );
       }
@@ -900,7 +952,7 @@ export function setNotesBehindTool(onView: (change: ViewChange) => Promise<ViewC
         "Set whether other tracks' notes are drawn faintly behind the track the user is editing: the switches in " +
         "their track list. `all` is the switch for every track at once (\"Show other tracks\"). For one track, " +
         "name it in `track` and give on_others (whether its notes are drawn behind the other tracks) and " +
-        "others_here (whether the other tracks' notes are drawn behind it). Give the ones to change and null " +
+        `others_here (whether the other tracks' notes are drawn behind it). Give the ones to change and "${UNCHANGED}" ` +
         "for the rest. A track's own switches have no effect while `all` is off. Notes are only ever drawn " +
         "behind a track of the same kind: a drum kit's hits are not drawn behind a track of pitches, nor pitches " +
         "behind a kit. It is saved with the project and is not an undo step. Use it when the user asks (\"hide " +
@@ -908,10 +960,25 @@ export function setNotesBehindTool(onView: (change: ViewChange) => Promise<ViewC
       inputSchema: {
         type: "object",
         properties: {
-          all: { type: ["boolean", "null"], description: "true to draw other tracks' notes behind the track showing at all, false for none, null to leave it." },
-          track: { type: ["string", "null"], description: "The track on_others and others_here are for, named exactly as the user's message lists it. Otherwise null." },
-          on_others: { type: ["boolean", "null"], description: "Whether that track's notes are drawn behind the other tracks, or null to leave it." },
-          others_here: { type: ["boolean", "null"], description: "Whether the other tracks' notes are drawn behind that track, or null to leave it." },
+          all: {
+            type: "string",
+            enum: [...SWITCH],
+            description: `"on" to draw other tracks' notes behind the track showing at all, "off" for none, "${UNCHANGED}" to leave it.`,
+          },
+          track: {
+            type: "string",
+            description: 'The track on_others and others_here are for, named exactly as the user\'s message lists it. Otherwise "".',
+          },
+          on_others: {
+            type: "string",
+            enum: [...SWITCH],
+            description: `Whether that track's notes are drawn behind the other tracks: "on", "off", or "${UNCHANGED}".`,
+          },
+          others_here: {
+            type: "string",
+            enum: [...SWITCH],
+            description: `Whether the other tracks' notes are drawn behind that track: "on", "off", or "${UNCHANGED}".`,
+          },
         },
         required: ["all", "track", "on_others", "others_here"],
         additionalProperties: false,
@@ -919,7 +986,7 @@ export function setNotesBehindTool(onView: (change: ViewChange) => Promise<ViewC
     },
     async run(input) {
       // Model output: check it before it reaches the app.
-      const { all = null, track = null, on_others = null, others_here = null } = (input ?? {}) as Record<string, unknown>;
+      const { all = null, track = null, on_others = null, others_here = null } = inUse(input, { track: "" }, ["all", "on_others", "others_here"]);
       const onOrLeft = (value: unknown): value is boolean | null => value === null || typeof value === "boolean";
       const forATrack = on_others !== null || others_here !== null;
       // A track's switches need the track, and a track named needs a switch to set.
@@ -927,8 +994,8 @@ export function setNotesBehindTool(onView: (change: ViewChange) => Promise<ViewC
         onOrLeft(all) && onOrLeft(on_others) && onOrLeft(others_here) && (forATrack ? isName(track) : track === null);
       if (!wellFormed || (all === null && !forATrack)) {
         throw new Error(
-          "INVALID_INPUT: set_notes_behind needs at least one of all (true or false), or track (its name) with " +
-            `on_others and others_here (true, false, or null to leave one). Got ${JSON.stringify(input)}`,
+          'INVALID_INPUT: set_notes_behind needs at least one of all ("on" or "off"), or track (its name) with ' +
+            `on_others and others_here ("on", "off", or "${UNCHANGED}" to leave one). Got ${JSON.stringify(input)}`,
         );
       }
       const change: ViewChange = {

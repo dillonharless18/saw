@@ -221,6 +221,29 @@ describe("what Claude can do to the project", () => {
     expect(provider.requests[0].tools.map((t) => t.name)).toEqual(["read_region", "write_notes", "copy_bars", "transform_notes", "set_project", "change_track", "mix_track", "set_view", "set_notes_behind"]);
   });
 
+  it("is offered tools that, taken together, are within what Anthropic's API will compile", async () => {
+    // Anthropic compiles the schemas of every strict tool in a request together, and answers 400 past these
+    // limits (the "Structured outputs" page of its docs, read 2026-11-23; on that day it refused the app's
+    // tools at 28 fields that could each be a type or null). Tests cannot ask the API, so the tools the chat
+    // really sends are counted here. A third limit, 24 optional fields, is kept by having none: every field of
+    // every tool is required. (Only the top of each schema is looked at: none of them nests.)
+    const MOST_STRICT_TOOLS = 20;
+    const MOST_FIELDS_OF_MORE_THAN_ONE_TYPE = 16;
+    const { provider, user } = await renderApp();
+    await ask(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
+
+    const schemas = provider.requests[0].tools.map(
+      (tool) => tool.inputSchema as { properties: Record<string, { type?: unknown; anyOf?: unknown }>; required: string[] },
+    );
+    const fields = schemas.flatMap((schema) => Object.values(schema.properties));
+    const ofMoreThanOneType = fields.filter((field) => Array.isArray(field.type) || field.anyOf !== undefined);
+    const optional = schemas.flatMap((schema) => Object.keys(schema.properties).filter((name) => !schema.required.includes(name)));
+
+    expect(schemas.length).toBeLessThanOrEqual(MOST_STRICT_TOOLS);
+    expect(optional).toEqual([]);
+    expect(ofMoreThanOneType.length).toBeLessThanOrEqual(MOST_FIELDS_OF_MORE_THAN_ONE_TYPE);
+  });
+
   it("is told about the key: to stay in it, and that it can set it", () => {
     expect(SYSTEM_PROMPT).toContain("Keep the notes you write in the key unless the user asks for something outside it");
     expect(SYSTEM_PROMPT).toMatch(/project_context> block that the app adds: [^.]*\bkey\b/);

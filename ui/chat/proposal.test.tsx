@@ -633,7 +633,7 @@ describe("a section Claude writes and then lays out", () => {
     const copyCall: ToolCall = {
       id: "c1",
       name: "copy_bars",
-      input: { track: null, from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, variation: null, extend: false },
+      input: { track: "", every_track: true, from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, variation: "", extend: false },
     };
     const { bridge, user } = await renderApp([asks(writeCall), asks(copyCall), says("I doubled the rhythm in bar 1.")]);
 

@@ -405,11 +405,7 @@ impl Project {
             }
             Command::RenameTrack { track, name } => {
                 let wanted = name.trim();
-                let index = self
-                    .tracks
-                    .iter()
-                    .position(|t| t.id == track)
-                    .ok_or(CommandError::UnknownTrack(track))?;
+                let index = self.track_index(track)?;
                 if wanted.is_empty() || self.tracks.iter().any(|t| t.id != track && t.name == wanted) {
                     return Err(CommandError::BadTrackName { name });
                 }
@@ -417,11 +413,7 @@ impl Project {
                 Ok((Vec::new(), Command::RenameTrack { track, name: was }))
             }
             Command::SetTrackSound { track, sound } => {
-                let index = self
-                    .tracks
-                    .iter()
-                    .position(|t| t.id == track)
-                    .ok_or(CommandError::UnknownTrack(track))?;
+                let index = self.track_index(track)?;
                 let was = self.tracks[index].sound;
                 // Notes hidden beyond the project's end count: a longer project shows them again.
                 let has_notes = self.tracks[index].placements.iter().any(|placed| {
@@ -437,11 +429,7 @@ impl Project {
                 Ok((Vec::new(), Command::SetTrackSound { track, sound: was }))
             }
             Command::RemoveTrack { track } => {
-                let index = self
-                    .tracks
-                    .iter()
-                    .position(|t| t.id == track)
-                    .ok_or(CommandError::UnknownTrack(track))?;
+                let index = self.track_index(track)?;
                 if self.tracks.len() == 1 {
                     return Err(CommandError::LastTrack);
                 }
@@ -652,6 +640,11 @@ impl Project {
         } else {
             (start, loop_end.min(end))
         }
+    }
+
+    /// Where `track` is in the list of tracks, or that there is no such track.
+    fn track_index(&self, track: TrackId) -> Result<usize, CommandError> {
+        self.tracks.iter().position(|t| t.id == track).ok_or(CommandError::UnknownTrack(track))
     }
 
     /// Whether applying `command` would leave the project exactly as it is.

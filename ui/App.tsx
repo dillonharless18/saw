@@ -74,7 +74,7 @@ function textIsSelected(): boolean {
 }
 
 /**
- * How far an arrow key moves the selected notes: Up and Down a semitone (an
+ * How far an arrow key moves the selected notes: Up and Down a semitone, which on a drum track is the next pad (an
  * octave with Shift), Left and Right one grid step. Null for any other key.
  */
 function arrowMove(key: string, shift: boolean, gridTicks: number): { deltaTicks: number; deltaPitch: number } | null {
@@ -817,9 +817,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       const move = movable ? arrowMove(event.key, event.shiftKey, grid) : null;
       if (move) {
         event.preventDefault();
-        // On a drum track Up and Down do nothing: a hit does not become another pad by a stray key.
-        const toAnotherPad = onDrumTrack && move.deltaPitch !== 0;
-        if (!toAnotherPad) edit({ type: "moveNotes", notes: selection, ...move });
+        // On a drum track Up and Down go to the next pad. With Shift they would go an octave, which is never a pad, so it is not asked for.
+        const offThePads = onDrumTrack && event.shiftKey && move.deltaPitch !== 0;
+        if (!offThePads) edit({ type: "moveNotes", notes: selection, ...move });
         return;
       }
       // Option-Up and Option-Down make the selected notes louder and quieter, a step for

@@ -1,5 +1,5 @@
 // Seam: a drum track, through the UI: adding one, its pad rows in the roll,
-// and what does not apply to it (transposing, the key's markers).
+// the arrow keys there, and what does not apply to it (an octave, the key's markers).
 //
 // The bridge is faked at the IPC boundary. jsdom lays nothing out, so the
 // roll is given a fixed size: 480 px tall, which a drum track's eight pad
@@ -103,18 +103,56 @@ describe("a drum track in the roll", () => {
     expect(bridge.commands).toEqual([expect.objectContaining({ type: "addNote", trackId: SYNTH, pitch: 71 })]);
   });
 
-  it("does not move a hit to another pad with Up or Down, with or without Shift", async () => {
+  it("moves a hit to the next pad with Up and Down, as a synth's note moves a semitone", async () => {
     const { bridge, canvas, user } = await renderApp();
     await user.click(button("Drums"));
     await click(canvas, onKick);
     expect(screen.getByText("1 note selected")).toBeTruthy();
 
-    for (const key of ["ArrowUp", "ArrowDown"]) {
-      await pressKey(key);
-      await pressKey(key, { shiftKey: true });
-    }
+    await pressKey("ArrowUp");
+    await pressKey("ArrowDown");
+
+    expect(bridge.commands).toEqual([
+      { type: "moveNotes", notes: [ref(kick)], deltaTicks: 0, deltaPitch: 1 },
+      { type: "moveNotes", notes: [ref(kick)], deltaTicks: 0, deltaPitch: -1 },
+    ]);
+  });
+
+  it("keeps the hit selected, and says nothing, when the core refuses a move off the top pad", async () => {
+    const { bridge, canvas, user } = await renderApp();
+    await user.click(button("Drums"));
+    await click(canvas, onKick);
+    bridge.respond = () => {
+      throw "the note would be on a drum track, which takes only hits on its pads";
+    };
+
+    await pressKey("ArrowUp");
+
+    expect(screen.getByText("1 note selected")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("still makes a hit louder with Option and Up", async () => {
+    const { bridge, canvas, user } = await renderApp();
+    await user.click(button("Drums"));
+    await click(canvas, onKick);
+
+    await pressKey("ArrowUp", { altKey: true });
+
+    expect(bridge.commands).toEqual([expect.objectContaining({ type: "setVelocities" })]);
+  });
+
+  it("does nothing with Shift and Up or Down: an octave away is never a pad", async () => {
+    const { bridge, canvas, user } = await renderApp();
+    await user.click(button("Drums"));
+    await click(canvas, onKick);
+
+    const up = await pressKey("ArrowUp", { shiftKey: true });
+    await pressKey("ArrowDown", { shiftKey: true });
 
     expect(bridge.commands).toEqual([]);
+    // The key is still the roll's: the page does not scroll with it.
+    expect(up.defaultPrevented).toBe(true);
   });
 
   it("still moves a hit in time with Left and Right", async () => {
@@ -127,7 +165,7 @@ describe("a drum track in the roll", () => {
     expect(bridge.commands).toEqual([{ type: "moveNotes", notes: [ref(kick)], deltaTicks: GRID_STEP, deltaPitch: 0 }]);
   });
 
-  it("still transposes on a synth track", async () => {
+  it("moves a synth's note a semitone with Up, as ever", async () => {
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
 

@@ -267,10 +267,19 @@ fn the_sounds_are_one_list_each_with_a_word_and_a_name() {
         [
             ("synth", "Synth"),
             ("bass", "Bass"),
+            ("sub-bass", "Sub bass"),
             ("epiano", "Electric piano"),
+            ("organ", "Organ"),
+            ("bell", "Bell"),
             ("warm-pad", "Warm pad"),
+            ("strings", "Strings"),
             ("pluck", "Pluck"),
             ("lead", "Lead"),
+            ("brass", "Brass"),
+            ("flute", "Flute"),
+            ("alto-sax", "Alto sax"),
+            ("tenor-sax", "Tenor sax"),
+            ("baritone-sax", "Baritone sax"),
             ("drums", "Drums")
         ]
     );
@@ -500,5 +509,37 @@ fn a_track_with_notes_can_change_between_any_two_sounds_for_pitches() {
     for sound in SOUNDS.into_iter().filter(|sound| !sound.is_kit()) {
         set_sound(&mut s, track, sound).unwrap();
         assert_eq!(s.project().timeline_notes()[0].sound, sound);
+    }
+}
+
+#[test]
+fn claude_is_told_what_every_sound_but_the_synth_is() {
+    for sound in SOUNDS.into_iter().filter(|sound| *sound != Sound::Synth && !sound.is_kit()) {
+        let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+        add(&mut s, "Other", sound).unwrap();
+        let other = s.project().tracks()[1].id;
+        note_at(&mut s, other, C4).unwrap();
+
+        let read = s.project().read_region(1, 1).unwrap();
+
+        assert!(read.contains("Track \"Other\" (a"), "{sound:?}: {read}");
+    }
+    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    add(&mut s, "Horn", Sound::TenorSax).unwrap();
+    let horn = s.project().tracks()[1].id;
+    note_at(&mut s, horn, C4).unwrap();
+    assert!(s.project().read_region(1, 1).unwrap().contains("Track \"Horn\" (a tenor sax)"));
+}
+
+#[test]
+fn the_low_instruments_open_low_and_each_sax_lower_than_the_one_before() {
+    assert_eq!(Sound::SubBass.home_range(), Sound::Bass.home_range());
+    let lowest_row = |sound: Sound| sound.home_range().0;
+    assert!(lowest_row(Sound::Flute) > lowest_row(Sound::AltoSax));
+    assert!(lowest_row(Sound::AltoSax) > lowest_row(Sound::TenorSax));
+    assert!(lowest_row(Sound::TenorSax) > lowest_row(Sound::BaritoneSax));
+    for sound in SOUNDS.into_iter().filter(|sound| !sound.is_kit()) {
+        let (low, high) = sound.home_range();
+        assert_eq!(high - low + 1, 24, "{sound:?} opens on two octaves of rows");
     }
 }

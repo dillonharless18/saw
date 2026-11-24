@@ -1,5 +1,5 @@
 //! What a track plays its notes with: one of the sounds for pitches (the
-//! synth, the bass, the electric piano and the rest), or the drum kit, whose
+//! synth, the bass, the electric piano, the saxes and the rest), or the drum kit, whose
 //! notes are hits on its pads. `SOUNDS` is the one list of them.
 
 use crate::{ClipId, Project, SYNTH_TRACK_NAME};
@@ -21,6 +21,25 @@ pub enum Sound {
     Pluck,
     /// The lead: a hollow, bright sound, held.
     Lead,
+    /// The sub bass: a deep, plain boom that dies away.
+    SubBass,
+    /// The organ: on at once, off at once, and steady between.
+    Organ,
+    /// The bell: struck, glassy, and it rings out.
+    Bell,
+    /// The strings: the warm pad's kind of sound, brighter and quicker to come in.
+    Strings,
+    /// The brass: it swells open as each note starts.
+    Brass,
+    /// The flute: soft and breathy, with a waver.
+    Flute,
+    /// The alto sax: reedy and breathy, with a waver. The saxes are one
+    /// instrument in three sizes, each darker and sitting lower than the one before.
+    AltoSax,
+    /// The tenor sax: the middle one.
+    TenorSax,
+    /// The baritone sax: the biggest, darkest and lowest.
+    BaritoneSax,
     /// The drum kit: a note is a hit on the pad its pitch stands for, and
     /// its length changes nothing.
     DrumKit,
@@ -28,13 +47,22 @@ pub enum Sound {
 
 /// Every sound a track can have, in the order they are offered: the one
 /// list that the app's menus, the engine and Claude all go by.
-pub const SOUNDS: [Sound; 7] = [
+pub const SOUNDS: [Sound; 16] = [
     Sound::Synth,
     Sound::Bass,
+    Sound::SubBass,
     Sound::ElectricPiano,
+    Sound::Organ,
+    Sound::Bell,
     Sound::WarmPad,
+    Sound::Strings,
     Sound::Pluck,
     Sound::Lead,
+    Sound::Brass,
+    Sound::Flute,
+    Sound::AltoSax,
+    Sound::TenorSax,
+    Sound::BaritoneSax,
     Sound::DrumKit,
 ];
 
@@ -57,6 +85,15 @@ struct Row {
 const MIDDLE_ROWS: (u8, u8) = (48, 71);
 /// The bass's rows: two octaves up from the bass guitar's lowest note, E1.
 const BASS_ROWS: (u8, u8) = (28, 51);
+/// The flute's rows: two octaves up from middle C, where it is played.
+const FLUTE_ROWS: (u8, u8) = (60, 83);
+/// The saxes' rows, two octaves each from near the bottom of what each
+/// plays: the alto's from F3, the tenor's from A#2, the baritone's from C2.
+const ALTO_SAX_ROWS: (u8, u8) = (53, 76);
+/// The tenor sax's rows.
+const TENOR_SAX_ROWS: (u8, u8) = (46, 69);
+/// The baritone sax's rows.
+const BARITONE_SAX_ROWS: (u8, u8) = (36, 59);
 /// The kit's rows: its pads.
 const PAD_ROWS: (u8, u8) = (LOWEST_PAD_PITCH, LOWEST_PAD_PITCH + PADS.len() as u8 - 1);
 
@@ -106,6 +143,69 @@ impl Sound {
                 kit: false,
                 home: MIDDLE_ROWS,
                 told_as: Some("a lead synth sound"),
+            },
+            Sound::SubBass => Row {
+                id: "sub-bass",
+                name: "Sub bass",
+                kit: false,
+                home: BASS_ROWS,
+                told_as: Some("a sub bass: a deep boom that dies away"),
+            },
+            Sound::Organ => Row {
+                id: "organ",
+                name: "Organ",
+                kit: false,
+                home: MIDDLE_ROWS,
+                told_as: Some("an organ"),
+            },
+            Sound::Bell => Row {
+                id: "bell",
+                name: "Bell",
+                kit: false,
+                home: MIDDLE_ROWS,
+                told_as: Some("a bell: struck, and it rings out"),
+            },
+            Sound::Strings => Row {
+                id: "strings",
+                name: "Strings",
+                kit: false,
+                home: MIDDLE_ROWS,
+                told_as: Some("a string section"),
+            },
+            Sound::Brass => Row {
+                id: "brass",
+                name: "Brass",
+                kit: false,
+                home: MIDDLE_ROWS,
+                told_as: Some("a synth brass section"),
+            },
+            Sound::Flute => Row {
+                id: "flute",
+                name: "Flute",
+                kit: false,
+                home: FLUTE_ROWS,
+                told_as: Some("a flute"),
+            },
+            Sound::AltoSax => Row {
+                id: "alto-sax",
+                name: "Alto sax",
+                kit: false,
+                home: ALTO_SAX_ROWS,
+                told_as: Some("an alto sax"),
+            },
+            Sound::TenorSax => Row {
+                id: "tenor-sax",
+                name: "Tenor sax",
+                kit: false,
+                home: TENOR_SAX_ROWS,
+                told_as: Some("a tenor sax"),
+            },
+            Sound::BaritoneSax => Row {
+                id: "baritone-sax",
+                name: "Baritone sax",
+                kit: false,
+                home: BARITONE_SAX_ROWS,
+                told_as: Some("a baritone sax"),
             },
             Sound::DrumKit => Row {
                 id: "drums",

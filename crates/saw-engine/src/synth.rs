@@ -17,17 +17,37 @@ pub enum Wave {
     /// Two saws, one this far below the note's pitch and one as far above
     /// (as a share of it): they drift against each other, which is warmth.
     TwoSaws { apart: f32 },
-    /// A square: odd harmonics only, hollow.
-    Square,
-    /// A sine bent by another at the same pitch (FM), by up to `depth` for
-    /// a note struck as hard as can be: the harder, the brighter. The
+    /// A pulse: up for `width` of each cycle and down for the rest. Half
+    /// is a square (odd harmonics only, hollow); narrower is reedier.
+    Pulse { width: f32 },
+    /// A sine bent by another (FM), by up to `depth` for a note struck as
+    /// hard as can be: the harder, the brighter. The other sine is at
+    /// `ratio` times the note's pitch: 1 for a rounded tone, several for a
+    /// glassy one (a whole number, so that the note keeps its pitch). The
     /// bend is at its most as the note starts and eases to `FM_SETTLED` of
-    /// that, by the patch's `closing_s`.
-    Fm { depth: f32 },
+    /// that, by the patch's `closing_s`. On a high note it is bent less:
+    /// see `FM_REACH`.
+    Fm { depth: f32, ratio: f32 },
+    /// Sines stacked on the note's pitch, at `SINE_HARMONICS` times it and
+    /// each this strong: an organ's drawbars.
+    Sines { levels: [f32; SINE_HARMONICS.len()] },
 }
+
+/// The harmonics a wave of stacked sines has: the pitch, and these many times it.
+const SINE_HARMONICS: [f32; 5] = [1.0, 2.0, 3.0, 4.0, 6.0];
+/// A harmonic is left out once a cycle of it is fewer samples than this: too high to be played truly.
+const FEWEST_SAMPLES_A_CYCLE: f32 = 2.5;
+/// How fast a voice with vibrato wavers, and how long the waver takes to come in after a note starts.
+const VIBRATO_HZ: f32 = 5.2;
+const VIBRATO_IN_S: f32 = 0.35;
 
 /// How much of an FM wave's bend is left once the note has settled.
 const FM_SETTLED: f32 = 0.3;
+/// The highest an FM wave's overtones are let reach, as a share of the
+/// sample rate. Bent by b, a note's overtones run to about 1 + ratio × (b + 1)
+/// times its pitch; a high note is bent less, so that they stop here and
+/// do not fold back down as tones that are not the note's.
+const FM_REACH: f32 = 0.45;
 
 /// What makes one of the sounds a voice can have that sound: its wave, its
 /// envelope, its filter and how loud it is.
@@ -45,7 +65,8 @@ pub struct Patch {
     /// Where the low-pass takes the top off once a note has settled.
     cutoff_hz: f32,
     /// Where the low-pass is as a note starts: above `cutoff_hz` for a
-    /// pluck, which opens bright and closes; the same for none.
+    /// pluck, which opens bright and closes; below it for a swell, which
+    /// opens up (brass); the same for neither.
     opening_hz: f32,
     /// How long the low-pass takes to get most of the way down to
     /// `cutoff_hz` (and an FM wave's bend to ease).
@@ -53,94 +74,135 @@ pub struct Patch {
     /// How much of a sine at the note's pitch is added under the wave: the
     /// weight of a low note, which the filter cannot give.
     sine: f32,
+    /// How far the pitch wavers either way, as a share of it; 0 for none.
+    vibrato: f32,
+    /// How much breath (noise, through the low-pass) is in it; 0 for none.
+    breath: f32,
+}
+
+impl Patch {
+    /// A patch with these numbers and neither a sine under it, nor vibrato, nor breath.
+    const fn plain(
+        wave: Wave,
+        gain: f32,
+        (attack_s, decay_s, sustain, release_s): (f32, f32, f32, f32),
+        (cutoff_hz, opening_hz, closing_s): (f32, f32, f32),
+    ) -> Patch {
+        Patch {
+            wave,
+            gain,
+            attack_s,
+            decay_s,
+            sustain,
+            release_s,
+            cutoff_hz,
+            opening_hz,
+            closing_s,
+            sine: 0.0,
+            vibrato: 0.0,
+            breath: 0.0,
+        }
+    }
 }
 
 /// The synth: a bright saw, held.
-pub const SYNTH: Patch = Patch {
-    wave: Wave::Saw,
-    gain: 0.2,
-    attack_s: 0.005,
-    decay_s: 0.12,
-    sustain: 0.7,
-    release_s: 0.08,
-    cutoff_hz: 2_500.0,
-    opening_hz: 2_500.0,
-    closing_s: 1.0,
-    sine: 0.0,
-};
+pub const SYNTH: Patch = Patch::plain(Wave::Saw, 0.2, (0.005, 0.12, 0.7, 0.08), (2_500.0, 2_500.0, 1.0));
 
 /// The bass: a saw that opens with a pluck and settles round, over a sine
 /// at the note's pitch, so that it is as strong on its lowest notes.
 pub const BASS: Patch = Patch {
-    wave: Wave::Saw,
-    gain: 0.24,
-    attack_s: 0.004,
-    decay_s: 0.25,
-    sustain: 0.8,
-    release_s: 0.06,
-    cutoff_hz: 220.0,
-    opening_hz: 1_600.0,
-    closing_s: 0.09,
     sine: 0.9,
+    ..Patch::plain(Wave::Saw, 0.24, (0.004, 0.25, 0.8, 0.06), (220.0, 1_600.0, 0.09))
 };
+
+/// The sub bass: very nearly a sine, a long boom that dies away even while held.
+pub const SUB_BASS: Patch = Patch::plain(
+    Wave::Fm { depth: 0.35, ratio: 1.0 },
+    0.3,
+    (0.004, 1.6, 0.0, 0.4),
+    (1_200.0, 1_200.0, 0.3),
+);
 
 /// The electric piano: a sine bent brighter the harder it is struck, with
 /// a bite as it starts; it rings on and fades while it is held.
-pub const ELECTRIC_PIANO: Patch = Patch {
-    wave: Wave::Fm { depth: 2.4 },
-    gain: 0.26,
-    attack_s: 0.003,
-    decay_s: 1.6,
-    sustain: 0.1,
-    release_s: 0.15,
-    cutoff_hz: 6_000.0,
-    opening_hz: 6_000.0,
-    closing_s: 0.2,
-    sine: 0.0,
-};
+pub const ELECTRIC_PIANO: Patch = Patch::plain(
+    Wave::Fm { depth: 2.4, ratio: 1.0 },
+    0.26,
+    (0.003, 1.6, 0.1, 0.15),
+    (6_000.0, 6_000.0, 0.2),
+);
+
+/// The organ: stacked sines, on at once and off at once, steady between.
+pub const ORGAN: Patch = Patch::plain(
+    Wave::Sines { levels: [1.0, 0.7, 0.45, 0.3, 0.15] },
+    0.11,
+    (0.004, 0.05, 1.0, 0.02),
+    (8_000.0, 8_000.0, 1.0),
+);
+
+/// The bell: a sine bent by one two octaves above it, struck and left to ring.
+pub const BELL: Patch = Patch::plain(
+    Wave::Fm { depth: 3.0, ratio: 4.0 },
+    0.22,
+    (0.001, 2.2, 0.0, 0.5),
+    (9_000.0, 9_000.0, 0.6),
+);
 
 /// The warm pad: two saws a little apart, slow to come in and slow to go.
-pub const WARM_PAD: Patch = Patch {
-    wave: Wave::TwoSaws { apart: 0.004 },
-    gain: 0.2,
-    attack_s: 0.35,
-    decay_s: 0.5,
-    sustain: 0.85,
-    release_s: 0.7,
-    cutoff_hz: 1_400.0,
-    opening_hz: 1_400.0,
-    closing_s: 1.0,
-    sine: 0.0,
-};
+pub const WARM_PAD: Patch = Patch::plain(
+    Wave::TwoSaws { apart: 0.004 },
+    0.2,
+    (0.35, 0.5, 0.85, 0.7),
+    (1_400.0, 1_400.0, 1.0),
+);
+
+/// The strings: two saws further apart, brighter than the pad and quicker to come in.
+pub const STRINGS: Patch = Patch::plain(
+    Wave::TwoSaws { apart: 0.006 },
+    0.17,
+    (0.09, 0.3, 0.9, 0.3),
+    (4_800.0, 4_800.0, 1.0),
+);
 
 /// The pluck: a saw that opens bright, closes fast and is gone, however
 /// long the note is held.
-pub const PLUCK: Patch = Patch {
-    wave: Wave::Saw,
-    gain: 0.3,
-    attack_s: 0.002,
-    decay_s: 0.5,
-    sustain: 0.0,
-    release_s: 0.08,
-    cutoff_hz: 500.0,
-    opening_hz: 6_000.0,
-    closing_s: 0.07,
-    sine: 0.0,
-};
+pub const PLUCK: Patch = Patch::plain(Wave::Saw, 0.3, (0.002, 0.5, 0.0, 0.08), (500.0, 6_000.0, 0.07));
 
 /// The lead: a square, bright and held.
-pub const LEAD: Patch = Patch {
-    wave: Wave::Square,
-    gain: 0.16,
-    attack_s: 0.005,
-    decay_s: 0.1,
-    sustain: 0.85,
-    release_s: 0.1,
-    cutoff_hz: 5_000.0,
-    opening_hz: 5_000.0,
-    closing_s: 1.0,
-    sine: 0.0,
+pub const LEAD: Patch = Patch::plain(
+    Wave::Pulse { width: 0.5 },
+    0.16,
+    (0.005, 0.1, 0.85, 0.1),
+    (5_000.0, 5_000.0, 1.0),
+);
+
+/// The brass: a saw whose low-pass swells open as the note starts.
+pub const BRASS: Patch = Patch::plain(Wave::Saw, 0.21, (0.04, 0.2, 0.85, 0.1), (4_200.0, 250.0, 0.09));
+
+/// The flute: very nearly a sine, with breath in it and a waver.
+pub const FLUTE: Patch = Patch {
+    vibrato: 0.004,
+    breath: 0.5,
+    ..Patch::plain(Wave::Fm { depth: 0.5, ratio: 1.0 }, 0.24, (0.05, 0.2, 0.85, 0.1), (2_600.0, 2_600.0, 0.3))
 };
+
+/// A sax whose low-pass settles at `cutoff_hz`: a narrow pulse (a reed),
+/// swelling open, with breath in it and a waver. The bigger the sax, the
+/// lower that is, and the more breath goes in for as much to come through.
+const fn sax(cutoff_hz: f32, gain: f32, breath: f32) -> Patch {
+    Patch {
+        vibrato: 0.005,
+        breath,
+        ..Patch::plain(Wave::Pulse { width: 0.28 }, gain, (0.025, 0.2, 0.85, 0.09), (cutoff_hz, 350.0, 0.04))
+    }
+}
+
+/// The alto sax: the bright one.
+pub const ALTO_SAX: Patch = sax(3_200.0, 0.15, 0.6);
+/// The tenor sax: rounder.
+pub const TENOR_SAX: Patch = sax(1_800.0, 0.16, 0.8);
+/// The baritone sax: dark.
+pub const BARITONE_SAX: Patch = sax(950.0, 0.18, 1.2);
 
 /// What names a note to the engine, whatever the tempo: a sounding voice is
 /// matched to the music by this. (Ticks, not frames, so the name survives a
@@ -179,9 +241,16 @@ struct Voice {
     /// Oscillator phase in 0..1 and per-sample increment.
     phase: f32,
     phase_step: f32,
-    /// The same for the second of two saws.
+    /// The same for the second of two saws, or for the sine that bends an FM wave.
     second_phase: f32,
     second_step: f32,
+    /// Where the waver of its vibrato is in its cycle (0 to 1), and how much of the waver has come in (0 to 1).
+    waver_phase: f32,
+    wavering: f32,
+    /// Where its breath's noise has got to: a number that makes the next.
+    noise: u32,
+    /// The most an FM wave is bent on this note: the patch's depth, or less on a high note.
+    fm_depth: f32,
     velocity_gain: f32,
     env: f32,
     lowpass: f32,
@@ -220,6 +289,10 @@ impl Voice {
         phase_step: 0.0,
         second_phase: 0.0,
         second_step: 0.0,
+        waver_phase: 0.0,
+        wavering: 0.0,
+        noise: 1,
+        fm_depth: 0.0,
         velocity_gain: 0.0,
         env: 0.0,
         lowpass: 0.0,
@@ -274,10 +347,12 @@ impl PolySynth {
                     .unwrap_or(0)
             });
         let freq = 440.0 * 2f32.powf((key.pitch as f32 - 69.0) / 12.0);
-        // Two saws sit either side of the pitch; any other wave is on it.
-        let apart = match patch.wave {
-            Wave::TwoSaws { apart } => apart,
-            Wave::Saw | Wave::Square | Wave::Fm { .. } => 0.0,
+        // Two saws sit either side of the pitch; any other wave is on it,
+        // and an FM wave's other sine is at its own multiple of it.
+        let (first, second) = match patch.wave {
+            Wave::TwoSaws { apart } => (1.0 - apart, 1.0 + apart),
+            Wave::Fm { ratio, .. } => (1.0, ratio),
+            Wave::Saw | Wave::Pulse { .. } | Wave::Sines { .. } => (1.0, 0.0),
         };
         let sr = self.sample_rate;
         let coeff_at = |hz: f32| 1.0 - (-TAU * hz / sr).exp();
@@ -289,9 +364,18 @@ impl PolySynth {
             last_level: None,
             end_frame,
             phase: 0.0,
-            phase_step: freq * (1.0 - apart) / sr,
+            phase_step: freq * first / sr,
             second_phase: 0.0,
-            second_step: freq * (1.0 + apart) / sr,
+            second_step: freq * second / sr,
+            waver_phase: 0.0,
+            wavering: 0.0,
+            // The same for the same note every time, so that it is played the
+            // same, and another for another track's; never 0, which makes only 0.
+            noise: ((key.start_tick as u32).wrapping_mul(2_654_435_761) ^ (u32::from(key.pitch) << 8) ^ (key.track << 16)) | 1,
+            fm_depth: match patch.wave {
+                Wave::Fm { depth, ratio } => depth.min(((FM_REACH * sr / freq - 1.0) / ratio - 1.0).max(0.0)),
+                Wave::Saw | Wave::TwoSaws { .. } | Wave::Pulse { .. } | Wave::Sines { .. } => 0.0,
+            },
             velocity_gain: velocity as f32 / 127.0,
             env: 0.0,
             lowpass: 0.0,
@@ -395,27 +479,43 @@ impl PolySynth {
                 Stage::Idle => unreachable!(),
             }
 
-            let raw = match v.patch.wave {
-                Wave::Saw => poly_blep_saw(v.phase, v.phase_step),
-                Wave::TwoSaws { .. } => {
-                    let second = poly_blep_saw(v.second_phase, v.second_step);
-                    advance(&mut v.second_phase, v.second_step);
-                    0.5 * (poly_blep_saw(v.phase, v.phase_step) + second)
+            // How far its vibrato has the pitch off for this sample: 1 is on it.
+            let waver = if v.patch.vibrato > 0.0 {
+                advance(&mut v.waver_phase, VIBRATO_HZ / self.sample_rate);
+                v.wavering = (v.wavering + 1.0 / (VIBRATO_IN_S * self.sample_rate)).min(1.0);
+                1.0 + v.patch.vibrato * v.wavering * (TAU * v.waver_phase).sin()
+            } else {
+                1.0
+            };
+            let (step, second_step) = (v.phase_step * waver, v.second_step * waver);
+            let wave = match v.patch.wave {
+                Wave::Saw => poly_blep_saw(v.phase, step),
+                Wave::TwoSaws { .. } => 0.5 * (poly_blep_saw(v.phase, step) + poly_blep_saw(v.second_phase, second_step)),
+                // A saw less the same saw `width` of a cycle on is a pulse that wide.
+                Wave::Pulse { width } => {
+                    let later = if v.phase + width < 1.0 { v.phase + width } else { v.phase + width - 1.0 };
+                    poly_blep_saw(v.phase, step) - poly_blep_saw(later, step)
                 }
-                // A saw less the same saw half a cycle on is a square.
-                Wave::Square => {
-                    let half_on = if v.phase < 0.5 { v.phase + 0.5 } else { v.phase - 0.5 };
-                    poly_blep_saw(v.phase, v.phase_step) - poly_blep_saw(half_on, v.phase_step)
+                Wave::Fm { .. } => {
+                    let bend = v.fm_depth * v.velocity_gain * (FM_SETTLED + (1.0 - FM_SETTLED) * v.opened);
+                    (TAU * v.phase + bend * (TAU * v.second_phase).sin()).sin()
                 }
-                Wave::Fm { depth } => {
-                    let bend = depth * v.velocity_gain * (FM_SETTLED + (1.0 - FM_SETTLED) * v.opened);
-                    let turn = TAU * v.phase;
-                    (turn + bend * turn.sin()).sin()
+                Wave::Sines { levels } => {
+                    let mut sum = 0.0;
+                    for (times, level) in SINE_HARMONICS.iter().zip(levels) {
+                        // By the note's own pitch, not its waver: a harmonic is in or out for the whole note.
+                        if times * v.phase_step * FEWEST_SAMPLES_A_CYCLE < 1.0 {
+                            sum += level * (TAU * times * v.phase).sin();
+                        }
+                    }
+                    sum
                 }
             };
+            advance(&mut v.second_phase, second_step);
+            let raw = if v.patch.breath > 0.0 { wave + v.patch.breath * white(&mut v.noise) } else { wave };
             // The saw is at -1 at phase 0 and rises: a sine that falls from 0 there lies under it.
             let sine = if v.patch.sine > 0.0 { -(TAU * v.phase).sin() * v.patch.sine } else { 0.0 };
-            advance(&mut v.phase, v.phase_step);
+            advance(&mut v.phase, step);
             v.lowpass += (v.lowpass_coeff + v.lowpass_opening * v.opened) * (raw - v.lowpass);
             // Settled, once it is as good as settled: left to fall for ever it would become too small a number to work with quickly.
             v.opened = if v.opened > SETTLED { v.opened * v.closing } else { 0.0 };
@@ -424,6 +524,14 @@ impl PolySynth {
         }
         mix
     }
+}
+
+/// The next sample of white noise, -1 to 1, from where `state` has got to (never 0).
+fn white(state: &mut u32) -> f32 {
+    *state ^= *state << 13;
+    *state ^= *state >> 17;
+    *state ^= *state << 5;
+    *state as f32 / (u32::MAX as f32 / 2.0) - 1.0
 }
 
 /// Move an oscillator's `phase` (0 to 1) on by `step`, round to 0 again past 1.

@@ -12,7 +12,10 @@ pub mod output;
 mod synth;
 
 use drums::DrumKit;
-use synth::{BASS, ELECTRIC_PIANO, LEAD, NoteKey, PLUCK, Patch, PolySynth, SYNTH, WARM_PAD};
+use synth::{
+    ALTO_SAX, BARITONE_SAX, BASS, BELL, BRASS, ELECTRIC_PIANO, FLUTE, LEAD, NoteKey, ORGAN, PLUCK, Patch, PolySynth, STRINGS,
+    SUB_BASS, SYNTH, TENOR_SAX, WARM_PAD,
+};
 
 const COMMAND_QUEUE_CAPACITY: usize = 256;
 const GARBAGE_QUEUE_CAPACITY: usize = 16;
@@ -54,15 +57,25 @@ impl Played {
     /// made by hand), which is left out. Every sound the core lists has its
     /// voice here.
     fn of(sound: Sound, pitch: u8) -> Option<Played> {
-        match sound {
-            Sound::Synth => Some(Played::Held(SYNTH)),
-            Sound::Bass => Some(Played::Held(BASS)),
-            Sound::ElectricPiano => Some(Played::Held(ELECTRIC_PIANO)),
-            Sound::WarmPad => Some(Played::Held(WARM_PAD)),
-            Sound::Pluck => Some(Played::Held(PLUCK)),
-            Sound::Lead => Some(Played::Held(LEAD)),
-            Sound::DrumKit => Pad::at_pitch(pitch).map(Played::Hit),
-        }
+        let patch = match sound {
+            Sound::DrumKit => return Pad::at_pitch(pitch).map(Played::Hit),
+            Sound::Synth => SYNTH,
+            Sound::Bass => BASS,
+            Sound::SubBass => SUB_BASS,
+            Sound::ElectricPiano => ELECTRIC_PIANO,
+            Sound::Organ => ORGAN,
+            Sound::Bell => BELL,
+            Sound::WarmPad => WARM_PAD,
+            Sound::Strings => STRINGS,
+            Sound::Pluck => PLUCK,
+            Sound::Lead => LEAD,
+            Sound::Brass => BRASS,
+            Sound::Flute => FLUTE,
+            Sound::AltoSax => ALTO_SAX,
+            Sound::TenorSax => TENOR_SAX,
+            Sound::BaritoneSax => BARITONE_SAX,
+        };
+        Some(Played::Held(patch))
     }
 }
 

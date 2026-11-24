@@ -29,9 +29,8 @@ const QUIETEST_NOTE: f32 = 0.08;
 const AS_ALIKE: f32 = 0.95;
 /// How near the pitch heard must be to the note's, as a share of it: under a fifth of a semitone.
 const IN_TUNE: f32 = 0.01;
-/// Slower than this to come in, in seconds, is slow; quicker than `AT_ONCE` is at once.
+/// Slower than this to come in, in seconds, is slow.
 const SLOWLY: f32 = 0.1;
-const AT_ONCE: f32 = 0.03;
 /// Less than this left of a held note, against its start, and it has died away.
 const DIED_AWAY: f32 = 0.02;
 /// Below this a sound is hollow (see `fullness`); above `FULL` it is full.
@@ -47,6 +46,26 @@ const JUST_AFTER: u64 = 20;
 const EVERY_VOICE: u8 = 16;
 /// Two renders this near each other, sample for sample, are the same sound.
 const THE_SAME: f32 = 1e-4;
+/// Coming in sooner than this, in seconds, cannot be told from coming in at once.
+const SOONEST_HEARD: f32 = 0.01;
+/// Less than this of a sound being something other than its note repeating, and there is no breath in it to hear.
+const NO_BREATH: f32 = 0.1;
+/// Each sax is at least this many times as bright as the next bigger one.
+const DARKER: f32 = 1.2;
+/// A pitch that goes up and down by more than this share of itself, in time with a vibrato, wavers. (Measured
+/// with the engine's vibrato taken out, the breathiest sound, the flute, reads 0.0006; with it in, 0.0038.)
+const WAVERS: f32 = 0.002;
+/// About how many times a second the engine's vibrato goes up and down.
+const VIBRATO_HZ: f32 = 5.2;
+/// Within this of 1, what is left of a held note is all of it: the sound is steady.
+const STEADY: f32 = 0.05;
+/// With less than this left a second in, a held note is fading.
+const FADING: f32 = 0.7;
+/// Sooner than this, in seconds, is at once.
+const AT_ONCE: f32 = 0.03;
+/// A high note, 2093 Hz, and how many samples fourteen of its cycles take (321.07).
+const C7: u8 = 96;
+const FOURTEEN_CYCLES_OF_C7: usize = 321;
 /// Two sounds are clearly different when something measured of them differs by this many times.
 const CLEARLY: f32 = 1.5;
 /// A beat, in ticks.
@@ -146,6 +165,18 @@ fn pitch_hz(samples: &[f32], near: f32) -> f32 {
     rate / cycle as f32
 }
 
+/// The pitch heard, finer than one sample of delay: as `pitch_hz` finds it, then placed between the delays
+/// either side of the best by how well the sound matches itself at each.
+fn fine_pitch_hz(samples: &[f32], near: f32) -> f32 {
+    let rate = SAMPLE_RATE as f32;
+    let alike = |lag: usize| -> f32 { samples[lag..].iter().zip(samples).map(|(a, b)| a * b).sum() };
+    let best = (rate / pitch_hz(samples, near)).round() as usize;
+    let (before, at, after) = (alike(best - 1), alike(best), alike(best + 1));
+    // The top of the curve through the three.
+    let cycle = best as f32 + 0.5 * (before - after) / (before - 2.0 * at + after);
+    rate / cycle
+}
+
 /// How long the sound takes to come in: the seconds until it first reaches half its loudest.
 fn comes_in(samples: &[f32]) -> f32 {
     let half = peak(samples) / 2.0;
@@ -165,15 +196,55 @@ fn fullness(samples: &[f32], hz: f32) -> f32 {
     rms(settled[half_cycle..].iter().zip(settled).map(|(a, b)| a + b)) / rms(settled.iter().copied())
 }
 
-/// What is measured of a sound to tell it from another, each with its name.
-fn measures(samples: &[f32]) -> [(&'static str, f32); 4] {
+/// How much brighter the sound is as it starts than once it has settled: over 1 for a pluck, under 1 for a swell.
+fn bright_at_first(samples: &[f32]) -> f32 {
+    brightness(&samples[SECOND / 200..SECOND / 30]) / brightness(&samples[SECOND * 3 / 20..SECOND * 3 / 10])
+}
+
+/// How much of the sound is not its note repeating: how far it is from itself one cycle on, early in the note
+/// (before much vibrato has come in). Breath is; so, less, are two saws drifting against each other, and
+/// anything bright, the cycle being no whole number of samples.
+fn breathiness(samples: &[f32], hz: f32) -> f32 {
+    let cycle = (SAMPLE_RATE as f32 / hz).round() as usize;
+    let early = &samples[SECOND / 20..SECOND * 3 / 20];
+    rms(early[cycle..].iter().zip(early).map(|(a, b)| a - b)) / rms(early.iter().copied())
+}
+
+/// What is measured of a sound to tell it from another, each with its name. A measure too small to hear a
+/// difference in is counted as its floor, so that two sounds with next to none of something are alike in it.
+fn measures(samples: &[f32]) -> [(&'static str, f32); 6] {
     [
         ("brightness", brightness(&samples[SECOND / 10..SECOND / 4])),
-        ("seconds to come in", comes_in(samples)),
-        ("left while held", left_while_held(samples)),
-        ("fullness", fullness(samples, A3_HZ)),
+        ("seconds to come in", comes_in(samples).max(SOONEST_HEARD)),
+        ("left while held", left_while_held(samples).max(DIED_AWAY)),
+        ("fullness", fullness(samples, A3_HZ).max(HOLLOW)),
+        ("bright at first", bright_at_first(samples)),
+        ("breathiness", breathiness(samples, A3_HZ).max(NO_BREATH)),
     ]
 }
+
+/// How far the pitch of a stretch of sound wavers at about the rate of a vibrato, as a share of the pitch:
+/// the pitch is read over one short stretch after another, each a little on from the last, and the part of
+/// those readings that goes up and down `VIBRATO_HZ` times a second is measured. Breath makes each reading
+/// a little off, but not in time with anything.
+fn waver_of(samples: &[f32]) -> f32 {
+    let (stretch, on) = (SECOND / 25, SECOND / 100);
+    let readings: Vec<f32> = samples.windows(stretch).step_by(on).map(|w| fine_pitch_hz(w, A3_HZ)).collect();
+    let mean = readings.iter().sum::<f32>() / readings.len() as f32;
+    let turn = |n: usize| std::f32::consts::TAU * VIBRATO_HZ * (n * on) as f32 / SAMPLE_RATE as f32;
+    let (with_sin, with_cos) = readings.iter().enumerate().fold((0.0, 0.0), |(s, c), (n, hz)| {
+        (s + (hz - mean) * turn(n).sin(), c + (hz - mean) * turn(n).cos())
+    });
+    2.0 * with_sin.hypot(with_cos) / readings.len() as f32 / A3_HZ
+}
+
+/// How far `sound` wavers once a held note's vibrato has come in.
+fn waver(sound: Sound) -> f32 {
+    waver_of(&a3_held(sound)[SECOND * 3 / 4..])
+}
+
+/// The saxes, biggest last: one instrument in three sizes.
+const SAXES: [Sound; 3] = [Sound::AltoSax, Sound::TenorSax, Sound::BaritoneSax];
 
 #[test]
 fn every_pitched_sound_is_heard_at_the_pitch_of_its_note() {
@@ -194,11 +265,15 @@ fn every_pitched_sound_is_loud_enough_to_hear_and_leaves_room_for_the_rest() {
 }
 
 #[test]
-fn every_two_pitched_sounds_are_clearly_different() {
+fn every_two_instruments_are_clearly_different() {
     let measured: Vec<_> = pitched().into_iter().map(|sound| (sound, measures(&a3_held(sound)))).collect();
 
     for (n, (one, of_one)) in measured.iter().enumerate() {
         for (other, of_other) in &measured[n + 1..] {
+            // The saxes are one instrument: see the test of how they differ.
+            if SAXES.contains(one) && SAXES.contains(other) {
+                continue;
+            }
             let apart = of_one.iter().zip(of_other).any(|((_, a), (_, b))| a.max(*b) > CLEARLY * a.min(*b));
             assert!(apart, "{one:?} {of_one:?} against {other:?} {of_other:?}");
         }
@@ -245,15 +320,124 @@ fn the_electric_piano_rings_on_and_fades_while_its_note_is_held() {
 }
 
 #[test]
-fn the_warm_pad_comes_in_slowly_and_the_others_at_once() {
-    for sound in pitched() {
+fn the_warm_pad_comes_in_slowly_and_every_other_sound_clearly_sooner() {
+    let pad = comes_in(&a3_held(Sound::WarmPad));
+    assert!(pad > SLOWLY, "the pad comes in over {pad} s");
+
+    for sound in pitched().into_iter().filter(|sound| *sound != Sound::WarmPad) {
         let seconds = comes_in(&a3_held(sound));
-        if sound == Sound::WarmPad {
-            assert!(seconds > SLOWLY, "the pad comes in over {seconds} s");
-        } else {
-            assert!(seconds < AT_ONCE, "{sound:?} comes in over {seconds} s");
-        }
+        assert!(CLEARLY * seconds < pad, "{sound:?} comes in over {seconds} s, the pad over {pad} s");
     }
+}
+
+#[test]
+fn the_saxes_are_darker_the_bigger_they_are() {
+    let bright: Vec<f32> = SAXES.iter().map(|sax| brightness(&a3_held(*sax)[SECOND / 2..])).collect();
+
+    assert!(bright[0] > DARKER * bright[1], "alto {} against tenor {}", bright[0], bright[1]);
+    assert!(bright[1] > DARKER * bright[2], "tenor {} against baritone {}", bright[1], bright[2]);
+}
+
+#[test]
+fn the_flute_and_the_saxes_have_breath_in_them_and_the_synth_none() {
+    let breath = |sound: Sound| breathiness(&a3_held(sound), A3_HZ);
+
+    for sound in [Sound::Flute, Sound::AltoSax, Sound::TenorSax, Sound::BaritoneSax] {
+        assert!(breath(sound) > CLEARLY * NO_BREATH, "{sound:?}: {}", breath(sound));
+    }
+    assert!(breath(Sound::Synth) < NO_BREATH, "the synth: {}", breath(Sound::Synth));
+}
+
+#[test]
+fn a_note_with_breath_in_it_is_played_the_same_every_time() {
+    assert_eq!(a3_held(Sound::Flute), a3_held(Sound::Flute));
+}
+
+#[test]
+fn the_brass_swells_open_and_the_pluck_closes() {
+    let (brass, pluck) = (bright_at_first(&a3_held(Sound::Brass)), bright_at_first(&a3_held(Sound::Pluck)));
+
+    assert!(CLEARLY * brass < 1.0, "the brass is darker as it starts ({brass} of its settled brightness)");
+    assert!(pluck > CLEARLY, "the pluck is brighter as it starts ({pluck})");
+}
+
+#[test]
+fn the_organ_is_steady_while_held_and_the_bell_rings_down() {
+    let (organ, bell) = (left_while_held(&a3_held(Sound::Organ)), left_while_held(&a3_held(Sound::Bell)));
+
+    assert!((organ - 1.0).abs() < STEADY, "the organ a second in is as it began ({organ})");
+    assert!((DIED_AWAY..FADING).contains(&bell), "the bell is fading but not gone ({bell})");
+}
+
+#[test]
+fn the_organ_is_on_at_once_and_off_at_once_with_harmonics_stacked_on_its_note() {
+    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    p.set_loop(0, LOOP_TICKS);
+    let clip = p.add_clip(Clip::midi(LOOP_TICKS, vec![Note::new(A3, 0, BEAT, VELOCITY)]));
+    let track = p.add_track_playing("Organ", Sound::Organ);
+    p.place_clip(track, clip, 0);
+    let heard = played(&p, SECOND);
+
+    assert!(comes_in(&heard) < AT_ONCE, "on within {} s", comes_in(&heard));
+    let after = &heard[BEAT_FRAMES + (AT_ONCE * SECOND as f32) as usize..];
+    assert!(peak(after) < INAUDIBLE, "off within {AT_ONCE} s of its note's end ({} left)", peak(after));
+    let (organ, sub) = (brightness(&a3_held(Sound::Organ)[SECOND / 2..]), brightness(&a3_held(Sound::SubBass)[SECOND / 20..SECOND / 4]));
+    assert!(organ > CLEARLY * sub, "more than its note alone: {organ} against a plain tone's {sub}");
+}
+
+#[test]
+fn the_strings_are_the_pads_kind_of_sound_brighter_and_quicker_to_come_in() {
+    let (strings, pad) = (a3_held(Sound::Strings), a3_held(Sound::WarmPad));
+
+    assert!(
+        brightness(&strings[SECOND..]) > CLEARLY * brightness(&pad[SECOND..]),
+        "brighter: {} against {}",
+        brightness(&strings[SECOND..]),
+        brightness(&pad[SECOND..])
+    );
+    assert!(CLEARLY * comes_in(&strings) < comes_in(&pad), "quicker: {} against {}", comes_in(&strings), comes_in(&pad));
+    assert!(fullness(&strings, A3_HZ) > FULL, "and full, as two saws are");
+}
+
+#[test]
+fn the_sub_bass_is_a_plain_tone_that_booms_on_after_a_short_note_and_dies_away_held() {
+    let held = played(&holding(Sound::SubBass, A1).0, SECOND * 3 / 2);
+    let heard = cycles(&held[..SECOND]);
+    assert!(heard.abs_diff(A1_HZ) <= 1, "{heard} cycles in a second of a {A1_HZ} Hz note: one crossing a cycle, as a plain tone has");
+    let (sub, bass) = (brightness(&held[SECOND / 20..SECOND / 4]), brightness(&played(&holding(Sound::Bass, A1).0, SECOND / 4)[SECOND / 20..]));
+    assert!(CLEARLY * sub < bass, "plainer than the bass on the same low note: {sub} against {bass}");
+    let left = left_while_held(&held);
+    assert!((DIED_AWAY..FADING).contains(&left), "dying away while held ({left} left after a second)");
+
+    // A sixteenth of a beat's note is over in 30 ms; the boom is still there a fifth of a second on.
+    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    p.set_loop(0, LOOP_TICKS);
+    let clip = p.add_clip(Clip::midi(LOOP_TICKS, vec![Note::new(A1, 0, BEAT / 16, VELOCITY)]));
+    let track = p.add_track_playing("Sub", Sound::SubBass);
+    p.place_clip(track, clip, 0);
+    let short = played(&p, SECOND);
+    assert!(peak(&short[SECOND / 5..]) > 10.0 * INAUDIBLE, "it booms on after a short note");
+}
+
+#[test]
+fn the_flute_and_the_saxes_waver_in_pitch_and_what_has_no_vibrato_does_not() {
+    for sound in [Sound::Flute, Sound::AltoSax, Sound::TenorSax, Sound::BaritoneSax] {
+        assert!(waver(sound) > WAVERS, "{sound:?}: {}", waver(sound));
+    }
+    for sound in [Sound::Organ, Sound::Synth, Sound::Lead] {
+        assert!(waver(sound) < WAVERS / CLEARLY, "{sound:?}: {}", waver(sound));
+    }
+}
+
+#[test]
+fn a_high_bell_keeps_to_its_note() {
+    // Fourteen cycles of C7 are 321 samples very nearly, so a sound made only of C7 and its harmonics is the
+    // same 321 samples on. Tones folded down from above the highest the engine can play are not.
+    let heard = played(&holding(Sound::Bell, C7).0, SECOND / 5);
+    let early = &heard[SECOND / 20..SECOND * 3 / 20];
+    let strays = rms(early[FOURTEEN_CYCLES_OF_C7..].iter().zip(early).map(|(a, b)| a - b)) / rms(early.iter().copied());
+
+    assert!(strays < NO_BREATH, "{strays} of it is not C7");
 }
 
 #[test]

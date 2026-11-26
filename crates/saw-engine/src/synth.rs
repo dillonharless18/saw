@@ -1,6 +1,6 @@
 use std::f32::consts::TAU;
 
-const VOICES: usize = 16;
+pub const CHORD_VOICES: usize = 16;
 
 const SETTLED_BELOW: f32 = 1e-6;
 
@@ -369,11 +369,6 @@ impl Voice {
     };
 }
 
-pub struct PolySynth {
-    voices: [Voice; VOICES],
-    sample_rate: f32,
-}
-
 fn missed_least(voices: &[Voice]) -> usize {
     (0..voices.len())
         .min_by(|&a, &b| {
@@ -381,96 +376,6 @@ fn missed_least(voices: &[Voice]) -> usize {
             a.how_missed().cmp(&b.how_missed()).then(a.env.total_cmp(&b.env))
         })
         .unwrap_or(0)
-}
-
-fn holds(voices: &[Voice], key: NoteKey, patch: Patch) -> bool {
-    voices.iter().any(|v| v.is_held() && v.key == key && v.patch == patch)
-}
-
-fn retain(
-    voices: &mut [Voice],
-    place_of: impl Fn(NoteKey) -> Option<(u64, usize, Patch)>,
-    slot_of: impl Fn(u32) -> Option<usize>,
-    levels_before: &[f32],
-) {
-    for v in voices.iter_mut().filter(|v| v.stage != Stage::Idle) {
-        match place_of(v.key).filter(|(_, _, patch)| v.is_held() && *patch == v.patch) {
-            Some((end_frame, level_slot, _)) => {
-                v.end_frame = end_frame;
-                v.level_slot = level_slot;
-            }
-            None => {
-                v.stage = Stage::Release;
-                match slot_of(v.key.track) {
-                    Some(level_slot) => v.level_slot = level_slot,
-                    None => v.keep_a_level_of_its_own(levels_before[v.level_slot]),
-                }
-            }
-        }
-    }
-}
-
-fn release_all(voices: &mut [Voice]) {
-    for v in voices.iter_mut().filter(|v| v.stage != Stage::Idle) {
-        v.stage = Stage::Release;
-    }
-}
-
-fn mix(voices: &mut [Voice], frame: u64, levels: &[f32], sample_rate: f32) -> f32 {
-    voices
-        .iter_mut()
-        .fold(0.0, |mix, voice| mix + voice.next_sample(frame, levels, sample_rate))
-}
-
-impl PolySynth {
-    pub fn new(sample_rate: u32) -> Self {
-        Self {
-            voices: [Voice::IDLE; VOICES],
-            sample_rate: sample_rate as f32,
-        }
-    }
-
-    pub fn note_on(&mut self, key: NoteKey, patch: Patch, level_slot: usize, velocity: u8, end_frame: u64) {
-        let slot = self
-            .voices
-            .iter()
-            .position(|v| v.stage == Stage::Idle)
-            .unwrap_or_else(|| missed_least(&self.voices));
-        let voice = &mut self.voices[slot];
-        *voice = Voice {
-            key,
-            level_slot,
-            end_frame,
-            ..Voice::IDLE
-        };
-        voice.tune(key.pitch, patch, self.sample_rate);
-        voice.strike(key, patch, velocity, self.sample_rate);
-    }
-
-    pub fn holds(&self, key: NoteKey, patch: Patch) -> bool {
-        holds(&self.voices, key, patch)
-    }
-
-    pub fn retain(
-        &mut self,
-        place_of: impl Fn(NoteKey) -> Option<(u64, usize, Patch)>,
-        slot_of: impl Fn(u32) -> Option<usize>,
-        levels_before: &[f32],
-    ) {
-        retain(&mut self.voices, place_of, slot_of, levels_before);
-    }
-
-    pub fn release_all(&mut self) {
-        release_all(&mut self.voices);
-    }
-
-    pub fn reset(&mut self) {
-        self.voices = [Voice::IDLE; VOICES];
-    }
-
-    pub fn next_sample(&mut self, frame: u64, levels: &[f32]) -> f32 {
-        mix(&mut self.voices, frame, levels, self.sample_rate)
-    }
 }
 
 fn attack_from(loudness: f32, velocity_gain: f32) -> (Stage, f32) {
@@ -498,25 +403,64 @@ fn voice_of_track(voices: &[Voice], track: u32) -> usize {
         .unwrap_or_else(|| missed_least(voices))
 }
 
-pub struct OneNoteSynth<const VOICES: usize> {
-    voices: [Voice; VOICES],
-    sample_rate: f32,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Voicing {
+    Chords,
+    OneNotePerTrack,
 }
 
-impl<const VOICES: usize> OneNoteSynth<VOICES> {
-    pub fn new(sample_rate: u32) -> Self {
+pub struct Synth<const VOICES: usize> {
+    voices: [Voice; VOICES],
+    sample_rate: f32,
+    voicing: Voicing,
+}
+
+impl<const VOICES: usize> Synth<VOICES> {
+    pub fn new(sample_rate: u32, voicing: Voicing) -> Self {
         Self {
             voices: [Voice::IDLE; VOICES],
             sample_rate: sample_rate as f32,
+            voicing,
         }
     }
 
     pub fn note_on(&mut self, key: NoteKey, patch: Patch, level_slot: usize, velocity: u8, end_frame: u64) {
+        match self.voicing {
+            Voicing::Chords => self.strike_a_free_voice(key, patch, level_slot, velocity, end_frame),
+            Voicing::OneNotePerTrack => self.take_the_tracks_voice(key, patch, level_slot, velocity, end_frame),
+        }
+    }
+
+    fn strike_a_free_voice(&mut self, key: NoteKey, patch: Patch, level_slot: usize, velocity: u8, end_frame: u64) {
+        if self.holds(key, patch) {
+            return;
+        }
+        let slot = self
+            .voices
+            .iter()
+            .position(|v| v.stage == Stage::Idle)
+            .unwrap_or_else(|| missed_least(&self.voices));
+        let voice = &mut self.voices[slot];
+        *voice = Voice {
+            key,
+            level_slot,
+            end_frame,
+            ..Voice::IDLE
+        };
+        voice.tune(key.pitch, patch, self.sample_rate);
+        voice.strike(key, patch, velocity, self.sample_rate);
+    }
+
+    fn take_the_tracks_voice(&mut self, key: NoteKey, patch: Patch, level_slot: usize, velocity: u8, end_frame: u64) {
         let voice = &mut self.voices[voice_of_track(&self.voices, key.track)];
         let held = Some(voice.key).filter(|held| voice.is_held() && held.track == key.track);
         if takes_over(held, key) {
             voice.take_over(key, patch, level_slot, velocity, end_frame, self.sample_rate);
         }
+    }
+
+    fn holds(&self, key: NoteKey, patch: Patch) -> bool {
+        self.voices.iter().any(|v| v.is_held() && v.key == key && v.patch == patch)
     }
 
     pub fn retain(
@@ -525,11 +469,27 @@ impl<const VOICES: usize> OneNoteSynth<VOICES> {
         slot_of: impl Fn(u32) -> Option<usize>,
         levels_before: &[f32],
     ) {
-        retain(&mut self.voices, place_of, slot_of, levels_before);
+        for v in self.voices.iter_mut().filter(|v| v.stage != Stage::Idle) {
+            match place_of(v.key).filter(|(_, _, patch)| v.is_held() && *patch == v.patch) {
+                Some((end_frame, level_slot, _)) => {
+                    v.end_frame = end_frame;
+                    v.level_slot = level_slot;
+                }
+                None => {
+                    v.stage = Stage::Release;
+                    match slot_of(v.key.track) {
+                        Some(level_slot) => v.level_slot = level_slot,
+                        None => v.keep_a_level_of_its_own(levels_before[v.level_slot]),
+                    }
+                }
+            }
+        }
     }
 
     pub fn release_all(&mut self) {
-        release_all(&mut self.voices);
+        for v in self.voices.iter_mut().filter(|v| v.stage != Stage::Idle) {
+            v.stage = Stage::Release;
+        }
     }
 
     pub fn reset(&mut self) {
@@ -537,7 +497,10 @@ impl<const VOICES: usize> OneNoteSynth<VOICES> {
     }
 
     pub fn next_sample(&mut self, frame: u64, levels: &[f32]) -> f32 {
-        mix(&mut self.voices, frame, levels, self.sample_rate)
+        let sample_rate = self.sample_rate;
+        self.voices
+            .iter_mut()
+            .fold(0.0, |mix, voice| mix + voice.next_sample(frame, levels, sample_rate))
     }
 }
 
@@ -692,7 +655,7 @@ mod tests {
 
     #[test]
     fn the_voice_stolen_is_one_faded_out_then_the_quietest_dying_away_then_the_quietest_held() {
-        let mut voices = [voice(Stage::Sustain, 0.5); VOICES];
+        let mut voices = [voice(Stage::Sustain, 0.5); CHORD_VOICES];
         voices[3] = voice(Stage::Attack, 0.0);
         voices[5] = voice(Stage::Sustain, 0.3);
         assert_eq!(missed_least(&voices), 3);

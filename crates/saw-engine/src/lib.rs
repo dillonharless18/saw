@@ -11,8 +11,8 @@ mod synth;
 
 use drums::DrumKit;
 use synth::{
-    ALTO_SAX, BARITONE_SAX, BASS, BELL, BRASS, ELECTRIC_PIANO, FLUTE, LEAD, NoteKey, ORGAN, OneNoteSynth, PLUCK, Patch, PolySynth,
-    STRINGS, SUB_BASS, SYNTH, TENOR_SAX, WARM_PAD,
+    ALTO_SAX, BARITONE_SAX, BASS, BELL, BRASS, CHORD_VOICES, ELECTRIC_PIANO, FLUTE, LEAD, NoteKey, ORGAN, PLUCK, Patch, STRINGS,
+    SUB_BASS, SYNTH, Synth, TENOR_SAX, Voicing, WARM_PAD,
 };
 
 const COMMAND_QUEUE_CAPACITY: usize = 256;
@@ -213,8 +213,8 @@ pub struct AudioProcessor {
     next_note: usize,
     position: u64,
     cue: Option<u64>,
-    synth: PolySynth,
-    one_note: OneNoteSynth<LEVEL_SLOTS>,
+    synth: Synth<CHORD_VOICES>,
+    one_note: Synth<LEVEL_SLOTS>,
     drums: DrumKit,
     auditioned: DrumKit,
     levels: [f32; LEVEL_SLOTS],
@@ -247,8 +247,8 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             next_note: 0,
             position: 0,
             cue: None,
-            synth: PolySynth::new(sample_rate),
-            one_note: OneNoteSynth::new(sample_rate),
+            synth: Synth::new(sample_rate, Voicing::Chords),
+            one_note: Synth::new(sample_rate, Voicing::OneNotePerTrack),
             drums: DrumKit::new(sample_rate),
             auditioned: DrumKit::new(sample_rate),
             levels: [0.0; LEVEL_SLOTS],
@@ -389,33 +389,28 @@ impl AudioProcessor {
 
     fn keep_what_is_still_there(&mut self) {
         let seq = &self.sequence;
-        self.synth.retain(
-            |key| seq.place_of(key),
-            |track| slot_among(&seq.track_levels, track),
-            &self.levels_before,
-        );
-        self.one_note.retain(
-            |key| seq.place_of(key),
-            |track| slot_among(&seq.track_levels, track),
-            &self.levels_before,
-        );
-        self.drums
-            .retain(|track| slot_among(&seq.track_levels, track), &self.levels_before);
+        let place_of = |key: NoteKey| seq.place_of(key);
+        let slot_of = |track: u32| slot_among(&seq.track_levels, track);
+        self.synth.retain(place_of, slot_of, &self.levels_before);
+        self.one_note.retain(place_of, slot_of, &self.levels_before);
+        self.drums.retain(slot_of, &self.levels_before);
     }
 
     fn start_the_notes_running_under_the_playhead(&mut self) {
-        let (seq, position) = (&self.sequence, self.position);
-        let running = seq.notes[..self.next_note]
-            .iter()
-            .filter(|note| note.start_frame < position && position < note.end_frame);
-        for note in running {
-            match note.played {
-                Played::Held(patch) if !self.synth.holds(note.key, patch) => {
-                    self.synth.note_on(note.key, patch, note.level_slot, note.velocity, note.end_frame)
-                }
-                Played::OneAtATime(patch) => self.one_note.note_on(note.key, patch, note.level_slot, note.velocity, note.end_frame),
-                Played::Held(_) | Played::Hit(_) => {}
+        let position = self.position;
+        for n in 0..self.next_note {
+            let note = self.sequence.notes[n];
+            if note.start_frame < position && position < note.end_frame {
+                self.hold(note);
             }
+        }
+    }
+
+    fn hold(&mut self, note: SequenceNote) {
+        match note.played {
+            Played::Held(patch) => self.synth.note_on(note.key, patch, note.level_slot, note.velocity, note.end_frame),
+            Played::OneAtATime(patch) => self.one_note.note_on(note.key, patch, note.level_slot, note.velocity, note.end_frame),
+            Played::Hit(_) => {}
         }
     }
 
@@ -491,9 +486,7 @@ impl AudioProcessor {
         match note.played {
             Played::Hit(_) if self.sequence.is_silent(note.level_slot) => {}
             Played::Hit(pad) => self.drums.strike(pad, note.key, note.level_slot, note.velocity),
-            Played::Held(patch) if self.synth.holds(note.key, patch) => {}
-            Played::Held(patch) => self.synth.note_on(note.key, patch, note.level_slot, note.velocity, note.end_frame),
-            Played::OneAtATime(patch) => self.one_note.note_on(note.key, patch, note.level_slot, note.velocity, note.end_frame),
+            Played::Held(_) | Played::OneAtATime(_) => self.hold(note),
         }
     }
 

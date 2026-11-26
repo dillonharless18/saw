@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use common::{BAR, C4, E4};
 use saw_core::storage::{self, StorageError};
-use saw_core::{Clip, Command, Note, NotesWrite, Project, Session, TimeSignature};
+use saw_core::{Clip, Command, Key, Note, NotesWrite, Project, Session, Sound, TimeSignature, TrackSetting};
 use serde_json::{Value, json};
 
 const EIGHTH: u64 = 480;
@@ -31,6 +31,20 @@ fn busy_project() -> Project {
     p.apply(Command::SetLength { bars: 3 }).unwrap();
     p.apply(Command::SetLoop { start_tick: bar, end_tick: 2 * bar }).unwrap();
     p.apply(Command::SetTempo { bpm: 97.3 }).unwrap();
+    p
+}
+
+fn project_with_every_field_set() -> Project {
+    let mut p = busy_project();
+    let [synth, bass] = [p.tracks()[0].id, p.tracks()[1].id];
+    let drums = p.add_track_playing("Drums", Sound::DrumKit);
+    p.apply(Command::SetKey { key: Some(Key::named(9, "dorian").unwrap()) }).unwrap();
+    p.set_track_setting(synth, TrackSetting::Muted(true)).unwrap();
+    p.set_track_setting(bass, TrackSetting::Soloed(true)).unwrap();
+    p.set_track_setting(bass, TrackSetting::Volume(0.35)).unwrap();
+    p.set_track_setting(drums, TrackSetting::ShownOnOthers(false)).unwrap();
+    p.set_track_setting(drums, TrackSetting::ShowsOthers(false)).unwrap();
+    p.set_others_shown(false);
     p
 }
 
@@ -61,6 +75,11 @@ fn what_is_saved_is_exactly_what_comes_back() {
 
     let demo = Project::demo();
     assert_eq!(Project::from_file_text(&demo.to_file_text()).unwrap(), demo);
+}
+
+#[test]
+fn the_project_file_text_is_unchanged_byte_for_byte() {
+    assert_eq!(project_with_every_field_set().to_file_text(), include_str!("fixtures/project.json"));
 }
 
 #[test]
@@ -189,6 +208,75 @@ fn a_damaged_file_is_refused_saying_what_is_wrong() {
         assert!(said.starts_with("it is damaged: "), "{name}: {said}");
         assert!(said.contains(expected), "{name}: {said}");
     }
+}
+
+type Damage = Box<dyn Fn(&mut Value)>;
+
+#[test]
+fn a_file_with_several_faults_is_refused_for_the_first_rule_in_file_order() {
+    let cases: Vec<(&str, Damage, &str)> = vec![
+        ("ppq, meter", Box::new(|f| { f["ppq"] = json!(480); f["time_signature"]["denominator"] = json!(3); }), "it counts 480 ticks to a quarter note, and SAW counts 960"),
+        ("meter, tempo", Box::new(|f| { f["time_signature"]["denominator"] = json!(3); f["tempo_bpm"] = json!(900.0); }), "6/3 is not a time signature SAW can use: 1 to 32 beats of a half, quarter, eighth or sixteenth note"),
+        ("tempo, length", Box::new(|f| { f["tempo_bpm"] = json!(900.0); f["length_bars"] = json!(0); }), "the tempo is 900 bpm; it must be 20 to 300"),
+        ("length, loop", Box::new(|f| { f["length_bars"] = json!(0); f["loop"]["end_tick"] = json!(0); }), "the length is 0 bars; it must be 1 to 999"),
+        ("loop, id counter", Box::new(|f| { f["loop"]["end_tick"] = json!(0); f["next_id"] = json!(u32::MAX); }), "the loop does not lie inside the project"),
+        ("id counter, reach", Box::new(|f| { f["next_id"] = json!(u32::MAX); f["clips"][0]["length_ticks"] = json!(u64::MAX); }), "its id counter is too large"),
+        ("reach, shared id", Box::new(|f| { f["clips"][0]["length_ticks"] = json!(u64::MAX); f["tracks"][1]["id"] = f["tracks"][0]["id"].clone(); }), "a clip is placed too late or is too long"),
+        ("shared id, clip", Box::new(|f| { f["tracks"][1]["id"] = f["tracks"][0]["id"].clone(); f["clips"][0]["notes"][0]["pitch"] = json!(128); }), "two tracks or clips share the id 2"),
+        ("ids in file order", Box::new(|f| { f["next_id"] = json!(3); f["clips"][1]["id"] = f["tracks"][0]["id"].clone(); }), "its id counter would give out an id already in use"),
+        ("clip, track", Box::new(|f| { f["clips"][0]["notes"][0]["pitch"] = json!(128); f["tracks"][0]["name"] = json!(""); }), "a note in clip 1 has pitch 128"),
+        ("note order, pitch", Box::new(|f| { f["clips"][0]["notes"][1]["id"] = json!(1); f["clips"][0]["notes"][1]["pitch"] = json!(128); }), "the notes of clip 1 are not in order of their ids"),
+        ("pitch, velocity", Box::new(|f| { f["clips"][0]["notes"][0]["pitch"] = json!(128); f["clips"][0]["notes"][0]["velocity"] = json!(200); }), "a note in clip 1 has pitch 128"),
+        ("velocity, no length", Box::new(|f| { f["clips"][0]["notes"][0]["velocity"] = json!(200); f["clips"][0]["notes"][0]["duration_ticks"] = json!(0); }), "a note in clip 1 has velocity 200"),
+        ("no length, late note", Box::new(|f| { f["clips"][0]["notes"][0]["duration_ticks"] = json!(0); f["clips"][0]["notes"][0]["start_tick"] = json!(u64::MAX); }), "a note in clip 1 has no length"),
+        ("long note, late note", Box::new(|f| { f["clips"][0]["notes"][0]["duration_ticks"] = json!(u64::MAX); f["clips"][0]["notes"][0]["start_tick"] = json!(u64::MAX); }), "a note in clip 1 has a length that is too long"),
+        ("late note, note counter", Box::new(|f| { f["clips"][0]["notes"][0]["start_tick"] = json!(u64::MAX); f["clips"][0]["next_note_id"] = json!(u32::MAX); }), "a note in clip 1 starts too late"),
+        ("earlier clip, later clip", Box::new(|f| { f["clips"][0]["next_note_id"] = json!(1); f["clips"][1]["notes"][0]["pitch"] = json!(128); }), "the note counter of clip 1 would give out an id already in use"),
+        ("note counter, track", Box::new(|f| { f["clips"][0]["next_note_id"] = json!(1); f["tracks"][0]["name"] = json!(""); }), "the note counter of clip 1 would give out an id already in use"),
+        ("same name, lost clip", Box::new(|f| { f["tracks"][1]["name"] = json!("Synth"); f["tracks"][1]["placements"][0]["clip"] = json!(99); }), "two tracks are called \"Synth\""),
+        ("lost clip, volume", Box::new(|f| { f["tracks"][0]["placements"][0]["clip"] = json!(99); f["tracks"][0]["volume"] = json!(1.5); }), "track \"Synth\" places clip 99, which is not in the file"),
+        ("volume, sound", Box::new(|f| { f["tracks"][0]["volume"] = json!(1.5); f["tracks"][0]["sound"] = json!("theremin"); }), "track \"Synth\" has a volume of 1.5, which is not from 0 to 1"),
+        ("sound, key", Box::new(|f| { f["tracks"][1]["sound"] = json!("theremin"); f["key"] = json!({ "root": 12, "scale": "major" }); }), "track \"Bass\" has the sound \"theremin\", which this version of SAW does not have"),
+        ("pads, key", Box::new(|f| { f["tracks"][0]["sound"] = json!("drums"); f["key"] = json!({ "root": 12, "scale": "major" }); }), "drum track \"Synth\" has a note of pitch 60, which is none of the kit's pads"),
+        ("earlier track, later track", Box::new(|f| { f["tracks"][0]["volume"] = json!(1.5); f["tracks"][1]["name"] = json!(""); }), "track \"Synth\" has a volume of 1.5, which is not from 0 to 1"),
+        ("track, key", Box::new(|f| { f["tracks"][0]["name"] = json!(""); f["key"] = json!({ "root": 12, "scale": "major" }); }), "track 2 has no name"),
+    ];
+    for (name, damage, expected) in cases {
+        let mut file = saved();
+        damage(&mut file);
+        assert_eq!(refusal(&file), format!("it is damaged: {expected}"), "{name}");
+    }
+}
+
+#[test]
+fn a_track_and_a_clip_may_not_share_an_id() {
+    let mut file = saved();
+    file["clips"][0]["id"] = file["tracks"][0]["id"].clone();
+    assert_eq!(refusal(&file), "it is damaged: two tracks or clips share the id 2");
+}
+
+#[test]
+fn a_clips_note_ids_count_from_1() {
+    let mut file = saved();
+    file["clips"][0]["notes"][0]["id"] = json!(0);
+    assert_eq!(refusal(&file), "it is damaged: the notes of clip 1 are not in order of their ids");
+}
+
+#[test]
+fn a_save_that_fails_midway_leaves_the_last_one_whole_and_nothing_behind() {
+    let folder = scratch("fails-midway").join("Song.saw");
+    let in_the_way = folder.join("project.json");
+    fs::create_dir_all(&in_the_way).unwrap();
+    fs::write(in_the_way.join("kept.txt"), "kept").unwrap();
+
+    let error = storage::save(&folder, &busy_project()).unwrap_err();
+
+    assert!(matches!(error, StorageError::NotWritten(_)), "{error:?}");
+    assert!(error.to_string().starts_with("it could not be written: "), "{error}");
+    assert_eq!(fs::read_to_string(in_the_way.join("kept.txt")).unwrap(), "kept");
+    let names: Vec<String> =
+        fs::read_dir(&folder).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    assert_eq!(names, ["project.json"]);
 }
 
 #[test]
@@ -356,6 +444,13 @@ mod chat {
     }
 
     #[test]
+    fn the_chat_file_text_is_unchanged_byte_for_byte() {
+        let folder = scratch("chat-bytes").join("Song.saw");
+        storage::save_chat(&folder, &conversation()).unwrap();
+        assert_eq!(fs::read_to_string(folder.join("chat.json")).unwrap(), include_str!("fixtures/chat.json"));
+    }
+
+    #[test]
     fn a_project_with_no_chat_file_has_an_empty_conversation() {
         let folder = scratch("chat-none").join("Song.saw");
         storage::save(&folder, &busy_project()).unwrap();
@@ -391,5 +486,33 @@ mod chat {
         );
         let odd = with_file(r#"{"format": "saw-chat", "version": 1, "entries": [{"from": "nobody", "text": "hi"}]}"#);
         assert!(odd.to_string().starts_with("it is damaged: the chat file is not laid out as expected ("), "{odd}");
+    }
+
+    #[test]
+    fn a_chat_file_that_is_not_text_is_damaged() {
+        let folder = scratch("chat-garbled").join("Song.saw");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("chat.json"), [0xff, 0xfe, 0x00]).unwrap();
+        assert_eq!(storage::open_chat(&folder).unwrap_err().to_string(), "it is damaged: the chat file is not text");
+    }
+
+    #[test]
+    fn a_chat_file_that_cannot_be_read_is_refused_as_unreadable() {
+        let folder = scratch("chat-unreadable").join("Song.saw");
+        fs::create_dir_all(folder.join("chat.json")).unwrap();
+        let error = storage::open_chat(&folder).unwrap_err();
+        assert!(matches!(error, StorageError::NotRead(_)), "{error:?}");
+        assert!(error.to_string().starts_with("it could not be read: "), "{error}");
+    }
+
+    #[test]
+    fn a_chat_in_a_folder_that_is_a_file_cannot_be_read_unlike_its_project() {
+        let root = scratch("chat-in-a-file");
+        fs::create_dir_all(&root).unwrap();
+        let file = root.join("File.saw");
+        fs::write(&file, "text").unwrap();
+        let error = storage::open_chat(&file).unwrap_err();
+        assert!(matches!(error, StorageError::NotRead(_)), "{error:?}");
+        assert_eq!(storage::open(&file).unwrap_err(), StorageError::NotAProject);
     }
 }

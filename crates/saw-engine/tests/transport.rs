@@ -1079,3 +1079,19 @@ fn an_engine_with_nothing_loaded_plays_on_at_tick_zero() {
     assert!(heard.iter().all(|s| *s == 0.0));
     assert_eq!((handle.playhead_frame(), handle.playhead_tick()), (1_000, 0));
 }
+
+#[test]
+fn the_audio_thread_publishes_that_it_plays_after_play_and_has_stopped_after_stop() {
+    let (mut handle, mut processor) = engine_with(&sustained_a4());
+    render_interleaved(&mut processor, 512);
+    assert!(!handle.is_playing(), "a new engine is stopped");
+
+    handle.play();
+    assert!(!handle.is_playing(), "nothing is published until the audio thread has run");
+    render_interleaved(&mut processor, 512);
+    assert!(handle.is_playing());
+
+    handle.stop();
+    render_interleaved(&mut processor, 512);
+    assert!(!handle.is_playing(), "stopped at once, while the fade-out still runs");
+}

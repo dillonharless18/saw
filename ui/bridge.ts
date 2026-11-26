@@ -371,8 +371,7 @@ export interface EditResult {
 
 /** The UI's view of the engine. Audio itself never passes through here. */
 export interface Bridge {
-  /** Toggle playback; resolves to whether the engine is now playing. */
-  toggle(): Promise<boolean>;
+  toggle(): Promise<void>;
   /** Move the playhead to `tick`: playback carries on, or will start, from there. */
   seek(tick: number): Promise<void>;
   /** Play the drum kit's pad whose hits are written as `pitch`, by itself and at once. Changes nothing. */
@@ -516,11 +515,16 @@ export interface Bridge {
   setApiKey(key: string): Promise<void>;
   /** Subscribe to playhead positions in ticks; returns an unsubscribe function. */
   onPlayhead(callback: (tick: number) => void): () => void;
+  onTransport(callback: (transport: Transport) => void): () => void;
+}
+
+export interface Transport {
+  playing: boolean;
 }
 
 /** The real bridge: it talks to the Rust engine over Tauri IPC. */
 export const tauriBridge: Bridge = {
-  toggle: () => invoke<boolean>("toggle_playback"),
+  toggle: () => invoke<void>("toggle_playback"),
   seek: (tick) => invoke<void>("seek", { tick }),
   auditionPad: (pitch) => invoke<void>("audition_pad", { pitch }),
   getProject: () => invoke<ProjectView>("get_project"),
@@ -572,6 +576,12 @@ export const tauriBridge: Bridge = {
   setApiKey: (key) => invoke<void>("set_api_key", { key }),
   onPlayhead(callback) {
     const unlisten = listen<number>("playhead", (event) => callback(event.payload));
+    return () => {
+      unlisten.then((stop) => stop());
+    };
+  },
+  onTransport(callback) {
+    const unlisten = listen<Transport>("transport", (event) => callback(event.payload));
     return () => {
       unlisten.then((stop) => stop());
     };

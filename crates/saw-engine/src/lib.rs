@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use rtrb::{Consumer, Producer, RingBuffer};
 use saw_core::{Pad, Project, Sound};
@@ -199,19 +199,24 @@ enum Command {
     Audition(Pad, u8),
 }
 
+#[derive(Default)]
+struct Published {
+    playhead_frame: AtomicU64,
+    playhead_tick: AtomicU64,
+    playing: AtomicBool,
+}
+
 pub struct EngineHandle {
     commands: Producer<Command>,
     handed_back: Consumer<Box<Sequence>>,
-    playhead: Arc<AtomicU64>,
-    playhead_tick: Arc<AtomicU64>,
+    published: Arc<Published>,
     asked_to_play: bool,
 }
 
 pub struct AudioProcessor {
     commands: Consumer<Command>,
     handed_back: Producer<Box<Sequence>>,
-    playhead: Arc<AtomicU64>,
-    playhead_tick: Arc<AtomicU64>,
+    published: Arc<Published>,
     sequence: Box<Sequence>,
     next_note: usize,
     position: u64,
@@ -231,21 +236,18 @@ pub struct AudioProcessor {
 pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
     let (command_tx, command_rx) = RingBuffer::new(COMMAND_QUEUE_CAPACITY);
     let (handed_back_tx, handed_back_rx) = RingBuffer::new(HANDED_BACK_QUEUE_CAPACITY);
-    let playhead = Arc::new(AtomicU64::new(0));
-    let playhead_tick = Arc::new(AtomicU64::new(0));
+    let published = Arc::new(Published::default());
     (
         EngineHandle {
             commands: command_tx,
             handed_back: handed_back_rx,
-            playhead: Arc::clone(&playhead),
-            playhead_tick: Arc::clone(&playhead_tick),
+            published: Arc::clone(&published),
             asked_to_play: false,
         },
         AudioProcessor {
             commands: command_rx,
             handed_back: handed_back_tx,
-            playhead,
-            playhead_tick,
+            published,
             sequence: Box::new(Sequence::empty()),
             next_note: 0,
             position: 0,
@@ -297,11 +299,15 @@ impl EngineHandle {
     }
 
     pub fn playhead_frame(&self) -> u64 {
-        self.playhead.load(Ordering::Relaxed)
+        self.published.playhead_frame.load(Ordering::Relaxed)
     }
 
     pub fn playhead_tick(&self) -> u64 {
-        self.playhead_tick.load(Ordering::Relaxed)
+        self.published.playhead_tick.load(Ordering::Relaxed)
+    }
+
+    pub fn is_playing(&self) -> bool {
+        self.published.playing.load(Ordering::Relaxed)
     }
 
     fn send(&mut self, command: Command) {
@@ -329,8 +335,14 @@ impl AudioProcessor {
             let auditioned = self.auditioned.next_sample(&AS_WRITTEN);
             frame.fill(music + auditioned);
         }
-        self.playhead.store(self.position, Ordering::Relaxed);
-        self.playhead_tick.store(self.sequence.tick_at(self.position), Ordering::Relaxed);
+        self.publish();
+    }
+
+    fn publish(&self) {
+        let published = &self.published;
+        published.playhead_frame.store(self.position, Ordering::Relaxed);
+        published.playhead_tick.store(self.sequence.tick_at(self.position), Ordering::Relaxed);
+        published.playing.store(self.playing, Ordering::Relaxed);
     }
 
     fn apply_pending_commands(&mut self) {

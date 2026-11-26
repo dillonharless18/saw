@@ -427,8 +427,10 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     return bridge.onPlayhead(setPlayheadTick);
   }, [bridge]);
 
+  useEffect(() => bridge.onTransport((transport) => setPlaying(transport.playing)), [bridge]);
+
   const toggle = useCallback(() => {
-    bridge.toggle().then(setPlaying);
+    bridge.toggle().catch((error) => console.error("could not start or stop playback:", error));
   }, [bridge]);
 
   /**

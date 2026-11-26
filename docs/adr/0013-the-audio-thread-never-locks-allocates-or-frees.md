@@ -24,7 +24,8 @@ edits.
   buffer of 256; the processor applies all that are waiting at the
   start of each block. A full queue means the audio thread has stalled,
   and the command is dropped rather than block the UI. The playhead, in
-  frames and in ticks, comes back through atomics.
+  frames and in ticks, and whether the audio thread is playing come back
+  through atomics.
 - **The audio thread does not free what it is handed.** A sequence that
   a load replaces goes back to the UI side on a second ring buffer of
   16, and the handle frees what is waiting there each time it sends. If

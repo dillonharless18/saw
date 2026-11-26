@@ -518,8 +518,9 @@ fn lock<'a, T>(mutex: &'a Mutex<T>, name: &str) -> Result<MutexGuard<'a, T>, Str
 }
 
 #[tauri::command]
-fn toggle_playback(state: tauri::State<'_, AppState>) -> Result<bool, String> {
-    Ok(lock(&state.engine, "engine")?.toggle())
+fn toggle_playback(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    lock(&state.engine, "engine")?.toggle();
+    Ok(())
 }
 
 #[tauri::command]
@@ -763,11 +764,15 @@ fn api_key_to_save(key: &str) -> Result<&str, String> {
 fn spawn_playhead_emitter(app: AppHandle, engine: Arc<Mutex<EngineHandle>>) {
     thread::spawn(move || {
         let mut playhead = LastSent::default();
+        let mut transport = LastSent::default();
         loop {
             thread::sleep(PLAYHEAD_INTERVAL);
-            let Ok(tick) = engine.lock().map(|e| e.playhead_tick()) else {
+            let Ok((tick, now)) = engine.lock().map(|e| (e.playhead_tick(), TransportView::of(&e))) else {
                 return;
             };
+            if transport.changed_to(now) {
+                let _ = app.emit(TRANSPORT_EVENT, now);
+            }
             if playhead.changed_to(tick) {
                 let _ = app.emit(PLAYHEAD_EVENT, tick);
             }
@@ -776,10 +781,27 @@ fn spawn_playhead_emitter(app: AppHandle, engine: Arc<Mutex<EngineHandle>>) {
 }
 
 const PLAYHEAD_EVENT: &str = "playhead";
+const TRANSPORT_EVENT: &str = "transport";
 
-#[derive(Default)]
+#[derive(Serialize, Clone, Copy, PartialEq)]
+struct TransportView {
+    playing: bool,
+}
+
+impl TransportView {
+    fn of(engine: &EngineHandle) -> Self {
+        Self { playing: engine.is_playing() }
+    }
+}
+
 struct LastSent<T> {
     last: Option<T>,
+}
+
+impl<T> Default for LastSent<T> {
+    fn default() -> Self {
+        Self { last: None }
+    }
 }
 
 impl<T: PartialEq> LastSent<T> {
@@ -1201,6 +1223,20 @@ mod tests {
         assert!(playhead.changed_to(0), "back at the loop's start");
         assert_eq!(PLAYHEAD_EVENT, "playhead");
         assert_eq!(PLAYHEAD_INTERVAL, Duration::from_millis(33));
+    }
+
+    #[test]
+    fn whether_the_engine_plays_is_sent_to_the_page_once_at_first_and_then_only_when_it_changes() {
+        let stopped = TransportView { playing: false };
+        let playing = TransportView { playing: true };
+        let mut transport = LastSent::default();
+        assert!(transport.changed_to(stopped), "the page hears where the engine starts");
+        assert!(!transport.changed_to(stopped));
+        assert!(transport.changed_to(playing));
+        assert!(!transport.changed_to(playing));
+        assert!(transport.changed_to(stopped));
+        assert_eq!(TRANSPORT_EVENT, "transport");
+        assert_eq!(page_json(playing), serde_json::json!({ "playing": true }));
     }
 
     #[test]

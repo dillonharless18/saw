@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::notation::{SettingInWords, bars, quoted_name};
+use crate::notation::{SettingInWords, bars, bars_long, quoted, quoted_name};
 use crate::{
     Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Project, RegionError, SOUNDS, Sound,
     REST_VOLUME, TimelineNote, Track, TrackId,
@@ -207,17 +207,6 @@ pub enum Hearing {
 }
 
 const NOTHING_CHANGED: &str = "nothing was changed: ";
-
-fn quoted(names: &[String]) -> String {
-    names.iter().map(|name| format!("\"{name}\"")).collect::<Vec<_>>().join(", ")
-}
-
-fn bars_long(length_bars: u32) -> String {
-    match length_bars {
-        1 => "1 bar".to_string(),
-        many => format!("{many} bars"),
-    }
-}
 
 fn on_which_track(track: Option<&str>) -> String {
     track.map_or("on any track".to_string(), |name| format!("on the track \"{name}\""))

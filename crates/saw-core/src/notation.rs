@@ -131,6 +131,17 @@ fn length_name(ticks: u64) -> String {
     format!("{ticks}tk")
 }
 
+pub(crate) fn quoted(names: &[String]) -> String {
+    names.iter().map(|name| format!("\"{name}\"")).collect::<Vec<_>>().join(", ")
+}
+
+pub(crate) fn bars_long(length_bars: u32) -> String {
+    match length_bars {
+        1 => "1 bar".to_string(),
+        many => format!("{many} bars"),
+    }
+}
+
 pub(crate) fn bars(first: u32, last: u32) -> String {
     if first == last {
         format!("bar {first}")

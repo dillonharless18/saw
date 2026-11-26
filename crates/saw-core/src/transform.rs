@@ -4,7 +4,7 @@
 
 use std::fmt;
 
-use crate::notation::{bars, pitch_name};
+use crate::notation::{bars, bars_long, pitch_name, quoted};
 use crate::{CommandError, MIDI_MAX, Note, NoteRef, Part, Project, RegionError, Sound, TimelineNote, TrackId, Variation};
 
 /// The notes a transform is to act on.
@@ -106,46 +106,49 @@ pub enum TransformError {
     TooManyNotes { gained: usize, max: usize },
 }
 
+const NOTHING_PROPOSED: &str = "nothing was proposed: ";
+
+fn beyond_the_range(above: bool) -> (&'static str, String) {
+    if above { ("above the highest note", pitch_name(MIDI_MAX)) } else { ("below the lowest note", pitch_name(0)) }
+}
+
 impl fmt::Display for TransformError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "nothing was proposed: ")?;
+        f.write_str(NOTHING_PROPOSED)?;
         match self {
-            TransformError::NoNotes => write!(f, "there are no notes there to change"),
-            TransformError::NotThere => write!(
-                f,
-                "one of those notes is no longer in the project. Read the bars again and name them by track and bars."
+            TransformError::NoNotes => f.write_str("there are no notes there to change"),
+            TransformError::NotThere => f.write_str(
+                "one of those notes is no longer in the project. Read the bars again and name them by track and bars.",
             ),
-            TransformError::SeveralTracks => write!(f, "those notes are on more than one track; change one track at a time"),
-            TransformError::UnknownTrack { name, known } => write!(
-                f,
-                "there is no track named \"{name}\". Tracks: {}.",
-                known.iter().map(|k| format!("\"{k}\"")).collect::<Vec<_>>().join(", ")
-            ),
+            TransformError::SeveralTracks => f.write_str("those notes are on more than one track; change one track at a time"),
+            TransformError::UnknownTrack { name, known } => {
+                write!(f, "there is no track named \"{name}\". Tracks: {}.", quoted(known))
+            }
             TransformError::Region(e) => write!(f, "{e}"),
-            TransformError::BeyondProject { bars, length_bars } => write!(
-                f,
-                "{bars} reaches beyond the end of the project, which is {length_bars} bar{} long",
-                if *length_bars == 1 { "" } else { "s" }
-            ),
-            TransformError::OutOfRange { note, position, above } => write!(
-                f,
-                "that would take {note} at {position} {} there is ({}). Transpose by less, or leave that note out.",
-                if *above { "above the highest note" } else { "below the lowest note" },
-                if *above { pitch_name(MIDI_MAX) } else { pitch_name(0) },
-            ),
-            TransformError::DrumTrack => write!(
-                f,
+            TransformError::BeyondProject { bars, length_bars } => {
+                write!(f, "{bars} reaches beyond the end of the project, which is {} long", bars_long(*length_bars))
+            }
+            TransformError::OutOfRange { note, position, above } => {
+                let (beyond, last_there_is) = beyond_the_range(*above);
+                write!(
+                    f,
+                    "that would take {note} at {position} {beyond} there is ({last_there_is}). Transpose by less, or leave that note out."
+                )
+            }
+            TransformError::DrumTrack => f.write_str(
                 "those are hits on a drum track, and a hit is not transposed: each is a pad, not a pitch. \
-                 To change which pads are hit, write the bars again."
+                 To change which pads are hit, write the bars again.",
             ),
-            TransformError::NoStep => write!(f, "the step to quantise to has no length"),
+            TransformError::NoStep => f.write_str("the step to quantise to has no length"),
             TransformError::BadVelocity { velocity } => {
                 write!(f, "a velocity is {MIN_VELOCITY} to {MIDI_MAX} (got {velocity})")
             }
-            TransformError::BadPercent => write!(f, "the percent to scale velocities by must be above 0 (100 leaves them as they are)"),
-            TransformError::NoLength => write!(f, "a note is at least one tick long"),
+            TransformError::BadPercent => {
+                f.write_str("the percent to scale velocities by must be above 0 (100 leaves them as they are)")
+            }
+            TransformError::NoLength => f.write_str("a note is at least one tick long"),
             TransformError::BadLengthPercent => {
-                write!(f, "the percent to scale lengths by must be above 0 (100 leaves them as they are)")
+                f.write_str("the percent to scale lengths by must be above 0 (100 leaves them as they are)")
             }
             TransformError::BeforeTheStart { position } => write!(
                 f,
@@ -154,9 +157,9 @@ impl fmt::Display for TransformError {
             ),
             TransformError::PastTheEnd { position, length_bars } => write!(
                 f,
-                "that would move the note at {position} past the end of the project, which is {length_bars} bar{} \
-                 long. Move by less, or make the project longer with set_project first.",
-                if *length_bars == 1 { "" } else { "s" }
+                "that would move the note at {position} past the end of the project, which is {} long. Move by less, \
+                 or make the project longer with set_project first.",
+                bars_long(*length_bars)
             ),
             TransformError::OutOfItsClip { position } => write!(
                 f,
@@ -167,13 +170,12 @@ impl fmt::Display for TransformError {
                 f,
                 "that would leave the note at {position} no length at all. Shorten by less, or leave that note out."
             ),
-            TransformError::LengthOnDrums => write!(
-                f,
+            TransformError::LengthOnDrums => f.write_str(
                 "those are hits on a drum track, and a hit's length changes nothing: the pad sounds the same however \
-                 long the note. To make a beat tighter or looser, change which hits there are or how hard they are hit."
+                 long the note. To make a beat tighter or looser, change which hits there are or how hard they are hit.",
             ),
             TransformError::NothingToChange => {
-                write!(f, "nothing would change: the notes are already as that would leave them")
+                f.write_str("nothing would change: the notes are already as that would leave them")
             }
             TransformError::Refused { position, reason } => write!(f, "the note at {position} was refused: {reason}"),
             TransformError::TooManyNotes { gained, max } => f.write_str(&crate::session::too_many_notes_words(*gained, *max)),

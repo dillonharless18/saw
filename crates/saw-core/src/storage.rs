@@ -674,9 +674,17 @@ fn write_beside_then_move_into_place(unfinished: &Path, finished: &Path, text: &
 }
 
 fn write_and_flush_to_disk(path: &Path, text: &str) -> std::io::Result<()> {
-    let mut file = File::create(path)?;
+    clear_away(path)?;
+    let mut file = File::create_new(path)?;
     file.write_all(text.as_bytes())?;
     file.sync_all()
+}
+
+fn clear_away(path: &Path) -> std::io::Result<()> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+        cleared => cleared,
+    }
 }
 
 fn not_written(e: std::io::Error) -> StorageError {

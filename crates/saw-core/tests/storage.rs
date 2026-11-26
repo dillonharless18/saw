@@ -585,3 +585,32 @@ mod chat {
         assert_eq!(storage::open(&file).unwrap_err(), StorageError::NotAProject);
     }
 }
+
+#[cfg(unix)]
+fn link_beside_the_folder(folder: &Path, entry: &str, outside: &str) -> PathBuf {
+    let target = folder.parent().unwrap().join(outside);
+    std::os::unix::fs::symlink(Path::new("..").join(outside), folder.join(entry)).unwrap();
+    target
+}
+
+#[cfg(unix)]
+#[test]
+fn a_save_writes_inside_the_folder_whatever_is_left_at_its_unfinished_name() {
+    let folder = song_folder("unfinished-name-is-a-link");
+    storage::save(&folder, &busy_project()).unwrap();
+    storage::save_chat(&folder, &[]).unwrap();
+    let kept = link_beside_the_folder(&folder, "project.json.saving", "kept.txt");
+    fs::write(&kept, "left alone\n").unwrap();
+    let never_made = link_beside_the_folder(&folder, "chat.json.saving", "never-made.txt");
+
+    storage::save(&folder, &busy_project()).unwrap();
+    storage::save_chat(&folder, &[]).unwrap();
+
+    assert_eq!(fs::read_to_string(&kept).unwrap(), "left alone\n");
+    assert!(!never_made.exists());
+    for file in ["project.json", "chat.json"] {
+        assert!(fs::symlink_metadata(folder.join(file)).unwrap().file_type().is_file(), "{file}");
+    }
+    assert_eq!(storage::open(&folder).unwrap(), busy_project());
+    assert_eq!(file_names_in(&folder), ["chat.json", "project.json"]);
+}

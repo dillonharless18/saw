@@ -389,3 +389,68 @@ fn changed_length(duration_ticks: u64, ticks: i64) -> Option<u64> {
 fn as_it_is(note: &TimelineNote) -> Note {
     Note::new(note.pitch, note.start_tick, note.duration_ticks, note.velocity)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{changed_length, refused_on_a_drum_track, scaled_length, scaled_velocity, transposed_pitch};
+    use crate::{Sound, Transform, TransformError};
+
+    #[test]
+    fn a_pitch_is_transposed_within_c_minus_1_to_g9() {
+        assert_eq!(transposed_pitch(120, 7), Some(127));
+        assert_eq!(transposed_pitch(120, 8), None);
+        assert_eq!(transposed_pitch(5, -5), Some(0));
+        assert_eq!(transposed_pitch(5, -6), None);
+    }
+
+    #[test]
+    fn a_silent_note_stays_silent_however_it_is_scaled() {
+        assert_eq!(scaled_velocity(0, 200), 0);
+    }
+
+    #[test]
+    fn a_scaled_velocity_rounds_halves_up_and_stays_between_1_and_127() {
+        assert_eq!(scaled_velocity(99, 50), 50);
+        assert_eq!(scaled_velocity(98, 50), 49);
+        assert_eq!(scaled_velocity(1, 10), 1);
+        assert_eq!(scaled_velocity(127, 200), 127);
+    }
+
+    #[test]
+    fn a_scaled_length_rounds_halves_up_to_the_tick_and_is_never_none() {
+        assert_eq!(scaled_length(3, 50), 2);
+        assert_eq!(scaled_length(960, 50), 480);
+        assert_eq!(scaled_length(1, 10), 1);
+        assert_eq!(scaled_length(u64::MAX, 200), u64::MAX / 100);
+    }
+
+    #[test]
+    fn a_length_is_changed_by_an_amount_and_never_to_none() {
+        assert_eq!(changed_length(10, 5), Some(15));
+        assert_eq!(changed_length(10, -9), Some(1));
+        assert_eq!(changed_length(10, -10), None);
+        assert_eq!(changed_length(10, -11), None);
+    }
+
+    #[test]
+    fn a_drum_track_refuses_a_transpose_and_a_change_of_length_only() {
+        let kit = Sound::DrumKit;
+        assert_eq!(refused_on_a_drum_track(kit, Transform::Transpose { semitones: 2 }), Some(TransformError::DrumTrack));
+        for of_length in [
+            Transform::SetLength { ticks: 10 },
+            Transform::ScaleLength { percent: 50 },
+            Transform::ChangeLength { ticks: -1 },
+        ] {
+            assert_eq!(refused_on_a_drum_track(kit, of_length), Some(TransformError::LengthOnDrums), "{of_length:?}");
+        }
+        for allowed in [
+            Transform::Quantise { step_ticks: 240 },
+            Transform::SetVelocity { velocity: 90 },
+            Transform::ScaleVelocity { percent: 50 },
+            Transform::Move { ticks: 240 },
+        ] {
+            assert_eq!(refused_on_a_drum_track(kit, allowed), None, "{allowed:?}");
+        }
+        assert_eq!(refused_on_a_drum_track(Sound::Synth, Transform::Transpose { semitones: 2 }), None);
+    }
+}

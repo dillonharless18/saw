@@ -276,6 +276,29 @@ fn within_midi(note: &Note) -> bool {
     note.pitch <= MIDI_MAX && note.velocity <= MIDI_MAX
 }
 
+fn reach_in_clip(clip_start: u64, clip_length: u64) -> u64 {
+    let hidden_past_its_clip = clip_start >= clip_length;
+    if hidden_past_its_clip { MAX_TICKS + 1 } else { clip_length }
+}
+
+fn quantise_end(start: u64, clip_end: u64, project_end: u64) -> u64 {
+    let hidden_past_the_project = start >= project_end;
+    if hidden_past_the_project { clip_end } else { clip_end.min(project_end) }
+}
+
+fn nearest_step_that_fits(start: u64, step: u64, fits: impl Fn(u64) -> bool) -> u64 {
+    let before = start - start % step;
+    let after = before + step;
+    let (nearest, other) = if start - before < after - start { (before, after) } else { (after, before) };
+    if fits(nearest) {
+        return nearest;
+    }
+    if fits(other) {
+        return other;
+    }
+    start
+}
+
 #[derive(Debug, Clone, Copy)]
 enum NoteChange {
     Add,
@@ -687,44 +710,20 @@ impl Project {
         Ok((restored.clone(), Command::DeleteNotes { notes: restored }))
     }
 
-    /// Where `QuantiseNotes` puts a note of `clip_start` (its start in its
-    /// clip): the nearest multiple of `step` on the timeline, the later of
-    /// two equally near. If that carries a heard note out of its clip, or a
-    /// note inside the project beyond its end, the multiple on the other side
-    /// is taken; if that will not do either, the note stays where it is.
     fn quantised_start(&self, r: NoteRef, clip_start: u64, step: u64) -> u64 {
         let placed = self.first_placement_of(r.clip);
         let clip_length = self.clip(r.clip).expect("the note's clip exists").length_ticks;
-        // A note already hidden beyond its clip's end may stay beyond it, as far as any tick may reach.
-        let reach = if clip_start < clip_length { clip_length } else { MAX_TICKS + 1 };
-        let clip_end = placed.to_timeline(reach);
+        let reach = reach_in_clip(clip_start, clip_length);
         let start = placed.to_timeline(clip_start);
-        // A note already hidden beyond the end of the project may stay beyond it.
-        let project_end = self.length_ticks();
-        let end = if start < project_end { clip_end.min(project_end) } else { clip_end };
+        let end = quantise_end(start, placed.to_timeline(reach), self.length_ticks());
         let fits = |tick: u64| (placed.start_tick..end).contains(&tick);
-
-        let before = start - start % step;
-        let after = before + step;
-        let (nearest, other) = if start - before < after - start { (before, after) } else { (after, before) };
-        let target = if fits(nearest) {
-            nearest
-        } else if fits(other) {
-            other
-        } else {
-            start
-        };
-        // The target lies in the note's reach: `start` does, and the others are checked against `end`, which is within
-        // `clip_end`. So this is its clip tick.
+        let target = nearest_step_that_fits(start, step, fits);
         placed.to_clip(target, reach).expect("the target lies within the note's reach")
     }
 
-    /// How far `QuantiseNotes` would move note `r` (see `quantised_start`):
-    /// later if positive, earlier if negative. `None` if there is no such note.
     pub(crate) fn quantise_shift(&self, r: NoteRef, step: u64) -> Option<i64> {
         let note = self.note(r)?;
         let quantised = self.quantised_start(r, note.start_tick, step);
-        // Both are starts in one clip, hidden or not: at most `MAX_TICKS`, far below what an i64 holds.
         Some(quantised as i64 - note.start_tick as i64)
     }
 

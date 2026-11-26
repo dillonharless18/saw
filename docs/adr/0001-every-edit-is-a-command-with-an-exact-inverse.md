@@ -38,3 +38,6 @@ the history, so that undo never silently unmutes a track.
   nothing, so each command that can be a no-op needs a rule there.
 - Opening a project or building the demo constructs a project directly;
   that is not an edit and is not undone.
+- `Project`'s builder setters (`set_loop`, `add_track`,
+  `add_track_playing`, `add_clip` and `place_clip`) change a project
+  directly, without history. They are not edits and are not undone.

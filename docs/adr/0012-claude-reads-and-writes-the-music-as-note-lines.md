@@ -21,8 +21,8 @@ words for Claude and read back from them.
   triplet, when it is one, and otherwise as ticks (`420tk`).
 - **On a drum kit's track the pad stands in place of the pitch,** as one
   word (`closed-hat`), read back in any case and with its words joined by
-  `-`, `_` or a space. A hit on no pad, which only a hand-made file can
-  hold, is listed by its pitch. The user, who sees pitches, is told the
+  `-`, `_` or a space. A hit on no pad, which the commands and the file
+  reader both refuse, would be listed by its pitch. The user, who sees pitches, is told the
   pads with their pitches (`pads_with_pitches`); Claude, who writes them,
   is told their words (`pad_words`).
 - **Every listing starts with what holds for the whole project:** tempo,

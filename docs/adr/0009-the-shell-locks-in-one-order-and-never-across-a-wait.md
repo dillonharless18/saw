@@ -33,14 +33,19 @@ wait on any of this.
 - Every change that can alter what sounds hands the engine the session
   again, a refused edit too, since a refusal still closes an open
   proposal, and a mix or track setting, since the engine plays each track
-  at its level.
+  at its level. Two paths break this rule, both ticketed: a write whose
+  summary fails is made but never handed to the engine (ticket 12), and
+  an edit whose engine lock fails is applied but reported as an error
+  (ticket 14).
 - The playhead sent to the page is the engine's own count of ticks, since
   its frames may still be in an older tempo than the session's.
 
 ## Consequences
 
-- A poisoned lock is an error for the page (`"session lock poisoned"`),
-  not a panic. Quitting reads a session it cannot lock as having nothing
+- A command that meets a poisoned lock answers the page with an error
+  naming the lock (`"session lock poisoned"`), not a panic. Outside the
+  commands, a poisoned engine lock ends the playhead thread, and a
+  poisoned launch-notice lock drops the notice. Quitting reads a session it cannot lock as having nothing
   to save, since nothing could be saved anyway.
 - Releasing the session while the disk is written lets a project be
   replaced mid-save (ticket 13). Fixing that needs a check that the

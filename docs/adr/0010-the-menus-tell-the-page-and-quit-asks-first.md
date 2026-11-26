@@ -21,7 +21,9 @@ either side.
   shell's own (`quit`, "Quit SAW", ⌘Q). Choosing it, or closing the only
   window, quits at once when nothing would be lost. Otherwise the shell
   emits `quit-requested`, keeps the app open, and the page calls the
-  `quit` command once the user has answered its prompt.
+  `quit` command once the user has answered its prompt. If that event
+  cannot be sent, no one could answer the prompt, so the shell quits at
+  once, unsaved work and all.
 - If the stock menu does not have the shape expected (a Tauri upgrade can
   change it), the shell prints a warning at launch, because a missed
   replacement would only show as lost work.

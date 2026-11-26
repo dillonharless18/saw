@@ -34,8 +34,8 @@ join it afterwards.
   must, and so moves it in every place the clip plays. It may not go
   before the start of the project or to or past its end.
 - **A transform never makes a note silent.** A set or scaled velocity is 1
-  to 127; a note at velocity 0, which only a file can hold, is not scaled
-  and stays silent. A length is never made shorter than one tick. Scaling
+  to 127; a note at velocity 0, written as `v0` or read from a file, is not
+  scaled and stays silent. A length is never made shorter than one tick. Scaling
   rounds to the nearest whole value, halves upward.
 - **On a drum track,** a transpose is refused (a hit is a pad, not a
   pitch) and so is any change of length (the pad sounds the same however

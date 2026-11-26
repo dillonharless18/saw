@@ -15,7 +15,10 @@ edits.
 - **The audio thread never touches the project.** The UI side turns the
   project into a `Sequence` (notes in frames, sorted by start, each
   track's level, the loop, the frames a tick lasts) and hands it over.
-  Nothing on the audio thread converts musical time or reads a track.
+  Nothing on the audio thread reads the project or a track. Its only
+  musical-time maths divides by the sequence's own frames per tick, to
+  report the playhead in ticks and to carry a position over to a new
+  tempo (ADR 8).
 - **Everything is handed over through lock-free queues.** `EngineHandle`
   pushes commands (play, stop, load, seek, audition) on an `rtrb` ring
   buffer of 256; the processor applies all that are waiting at the
@@ -28,8 +31,10 @@ edits.
   that queue is full, the sequence is leaked (`std::mem::forget`): a
   leak is the lesser evil than freeing on the audio thread.
 - **Every pool is fixed in size.** The synth has 16 voices and the kit
-  16 hits; a note or hit beyond them takes the place of the one that
-  would be missed least. There are 64 level slots, and any track beyond
+  16 hits. A note beyond them takes the voice that would be missed
+  least, the quietest of those when several tie. A hit takes the place of
+  the same pad on the same track if it still rings, else a silent place,
+  else the hit that has rung longest. There are 64 level slots, and any track beyond
   shares the last one. Nothing on the audio thread grows a `Vec` or a
   map.
 - **Starting, stopping and every change are eased.** A start or stop

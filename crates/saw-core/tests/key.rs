@@ -267,3 +267,11 @@ fn a_key_that_does_not_exist_is_refused_with_the_scales_there_are() {
     assert!(Key::named(12, "major").unwrap_err().to_string().contains("12"));
     assert_eq!(Key::named(C, "major"), Ok(key(C, "major")));
 }
+
+#[test]
+fn a_key_with_neither_its_root_nor_its_scale_is_refused_for_its_root_first() {
+    assert_eq!(
+        Key::named(12, "blues").unwrap_err().to_string(),
+        "there is no note number 12: a key's root is 0 (C) to 11 (B)"
+    );
+}

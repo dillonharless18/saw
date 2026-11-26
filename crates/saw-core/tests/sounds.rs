@@ -778,3 +778,29 @@ fn the_context_names_an_open_proposals_track_by_the_name_it_has_now() {
 
     assert!(context.contains("It changes the track \"Sub\"."), "{context}");
 }
+
+#[test]
+fn every_sound_opens_on_its_own_rows_and_only_the_kit_on_its_pads() {
+    let homes: Vec<(Sound, (u8, u8), bool)> = SOUNDS.iter().map(|s| (*s, s.home_range(), s.is_kit())).collect();
+    assert_eq!(
+        homes,
+        [
+            (Sound::Synth, (48, 71), false),
+            (Sound::Bass, (28, 51), false),
+            (Sound::SubBass, (28, 51), false),
+            (Sound::ElectricPiano, (48, 71), false),
+            (Sound::Organ, (48, 71), false),
+            (Sound::Bell, (48, 71), false),
+            (Sound::WarmPad, (48, 71), false),
+            (Sound::Strings, (48, 71), false),
+            (Sound::Pluck, (48, 71), false),
+            (Sound::Lead, (48, 71), false),
+            (Sound::Brass, (48, 71), false),
+            (Sound::Flute, (60, 83), false),
+            (Sound::AltoSax, (53, 76), false),
+            (Sound::TenorSax, (46, 69), false),
+            (Sound::BaritoneSax, (36, 59), false),
+            (Sound::DrumKit, (36, 43), true),
+        ]
+    );
+}

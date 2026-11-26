@@ -331,3 +331,67 @@ impl Project {
         if first.is_kit() { first } else { sounds.find(|sound| sound.is_kit()).unwrap_or(first) }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{SOUNDS, Sound};
+    use crate::{Clip, Project, TimeSignature};
+
+    #[test]
+    fn claude_is_told_each_sound_in_its_own_words_and_nothing_for_the_synth() {
+        let told: Vec<(Sound, Option<&str>)> = SOUNDS.iter().map(|sound| (*sound, sound.told_as())).collect();
+        assert_eq!(
+            told,
+            [
+                (Sound::Synth, None),
+                (Sound::Bass, Some("a bass")),
+                (Sound::SubBass, Some("a sub bass: a deep boom that dies away")),
+                (Sound::ElectricPiano, Some("an electric piano")),
+                (Sound::Organ, Some("an organ")),
+                (Sound::Bell, Some("a bell: struck, and it rings out")),
+                (Sound::WarmPad, Some("a warm pad: a soft held synth sound")),
+                (Sound::Strings, Some("a string section")),
+                (Sound::Pluck, Some("a plucked synth sound")),
+                (Sound::Lead, Some("a lead synth sound")),
+                (Sound::Brass, Some("a synth brass section")),
+                (Sound::Flute, Some("a flute")),
+                (Sound::AltoSax, Some("an alto sax")),
+                (Sound::TenorSax, Some("a tenor sax")),
+                (Sound::BaritoneSax, Some("a baritone sax")),
+                (Sound::DrumKit, Some("a drum kit")),
+            ]
+        );
+    }
+
+    fn a_clip_on_tracks_playing(sounds: &[Sound]) -> Sound {
+        let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+        let clip = p.add_clip(Clip::midi(p.length_ticks(), Vec::new()));
+        for sound in sounds {
+            let track = p.add_track_playing("Track", *sound);
+            p.place_clip(track, clip, 0);
+        }
+        p.sound_of_clip(clip)
+    }
+
+    #[test]
+    fn a_clip_on_no_track_is_played_with_the_synth() {
+        assert_eq!(a_clip_on_tracks_playing(&[]), Sound::Synth);
+    }
+
+    #[test]
+    fn a_clip_is_played_with_the_sound_of_the_track_it_is_on() {
+        assert_eq!(a_clip_on_tracks_playing(&[Sound::Bass]), Sound::Bass);
+    }
+
+    #[test]
+    fn a_clip_on_several_tracks_of_pitches_is_played_with_the_first_ones_sound() {
+        assert_eq!(a_clip_on_tracks_playing(&[Sound::Organ, Sound::Bass]), Sound::Organ);
+    }
+
+    #[test]
+    fn a_clip_on_several_tracks_one_of_them_a_kit_is_held_to_the_kits_rule_wherever_the_kit_is() {
+        assert_eq!(a_clip_on_tracks_playing(&[Sound::Bass, Sound::DrumKit]), Sound::DrumKit);
+        assert_eq!(a_clip_on_tracks_playing(&[Sound::DrumKit, Sound::Bass]), Sound::DrumKit);
+        assert_eq!(a_clip_on_tracks_playing(&[Sound::Bass, Sound::Organ, Sound::DrumKit]), Sound::DrumKit);
+    }
+}

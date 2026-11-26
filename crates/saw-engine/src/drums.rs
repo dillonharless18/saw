@@ -203,54 +203,118 @@ impl Hit {
     }
 
     /// The pad's sound at this moment, and how much of it there is left (1 at the strike, falling).
-    fn voice(&mut self, kit: &Tuning) -> (f32, f32) {
-        let sample_rate = kit.sample_rate;
-        let t = self.age as f32 / sample_rate;
-        let fall = |seconds: f32| (-t / seconds).exp();
+    fn voice(&mut self, kit: &Tuning) -> Voiced {
+        let t = self.age as f32 / kit.sample_rate;
         match self.pad {
-            Pad::Kick => {
-                let hz = KICK_HZ + KICK_DROP_HZ * fall(KICK_DROP_S);
-                (self.sine(0, hz, sample_rate), fall(KICK_DECAY_S))
-            }
-            Pad::LowTom | Pad::MidTom | Pad::HighTom => {
-                let hz = tom_hz(self.pad) * (1.0 + TOM_DROP * fall(TOM_DROP_S));
-                (self.sine(0, hz, sample_rate), fall(TOM_DECAY_S))
-            }
-            Pad::Snare => {
-                let tones = 0.6 * self.sine(0, SNARE_TONES_HZ[0], sample_rate)
-                    + 0.4 * self.sine(1, SNARE_TONES_HZ[1], sample_rate);
-                // The wires: noise with its low part taken away.
-                let raw = self.next_noise();
-                self.filter[0][0] += kit.snare_low * (raw - self.filter[0][0]);
-                let wires = raw - self.filter[0][0];
-                // The skin's tones die sooner than the wires; the hit lasts as long as the wires do.
-                let wires_left = fall(SNARE_NOISE_DECAY_S);
-                let tones_against_wires = (-t * (1.0 / SNARE_TONE_DECAY_S - 1.0 / SNARE_NOISE_DECAY_S)).exp();
-                (0.5 * tones * tones_against_wires + 0.7 * wires, wires_left)
-            }
-            Pad::Clap => {
-                let raw = self.next_noise();
-                let band = kit.clap_band.run(&mut self.filter[0], raw).band;
-                let bursts_end = CLAP_BURST_S * CLAP_BURSTS;
-                let left = if t < bursts_end {
-                    (-(t % CLAP_BURST_S) / CLAP_BURST_DECAY_S).exp()
-                } else {
-                    (-(t - bursts_end) / CLAP_TAIL_DECAY_S).exp()
-                };
-                (CLAP_MAKE_UP * band, left)
-            }
-            Pad::ClosedHat | Pad::OpenHat => {
-                let mut metal = 0.0;
-                for (which, hz) in HAT_HZ.iter().enumerate() {
-                    metal += self.square(which, hz * HAT_TUNING, sample_rate);
-                }
-                let once = kit.hat_high.run(&mut self.filter[0], metal / HAT_HZ.len() as f32).high;
-                let twice = kit.hat_high.run(&mut self.filter[1], once).high;
-                let decay = if self.pad == Pad::ClosedHat { CLOSED_HAT_DECAY_S } else { OPEN_HAT_DECAY_S };
-                (HAT_MAKE_UP * twice, fall(decay))
-            }
+            Pad::Kick => self.kick(t, kit.sample_rate),
+            Pad::LowTom | Pad::MidTom | Pad::HighTom => self.tom(t, kit.sample_rate),
+            Pad::Snare => self.snare(t, kit),
+            Pad::Clap => self.clap(t, kit),
+            Pad::ClosedHat | Pad::OpenHat => self.hat(t, kit),
         }
     }
+
+    fn kick(&mut self, t: f32, sample_rate: f32) -> Voiced {
+        let hz = KICK_HZ + KICK_DROP_HZ * fall(t, KICK_DROP_S);
+        Voiced { sound: self.sine(0, hz, sample_rate), left: fall(t, KICK_DECAY_S) }
+    }
+
+    fn tom(&mut self, t: f32, sample_rate: f32) -> Voiced {
+        let hz = tom_hz(self.pad) * (1.0 + TOM_DROP * fall(t, TOM_DROP_S));
+        Voiced { sound: self.sine(0, hz, sample_rate), left: fall(t, TOM_DECAY_S) }
+    }
+
+    fn snare(&mut self, t: f32, kit: &Tuning) -> Voiced {
+        let sample_rate = kit.sample_rate;
+        let tones = 0.6 * self.sine(0, SNARE_TONES_HZ[0], sample_rate) + 0.4 * self.sine(1, SNARE_TONES_HZ[1], sample_rate);
+        let wires = self.wires(kit);
+        // The skin's tones die sooner than the wires; the hit lasts as long as the wires do.
+        let wires_left = fall(t, SNARE_NOISE_DECAY_S);
+        let tones_against_wires = (-t * (1.0 / SNARE_TONE_DECAY_S - 1.0 / SNARE_NOISE_DECAY_S)).exp();
+        Voiced { sound: 0.5 * tones * tones_against_wires + 0.7 * wires, left: wires_left }
+    }
+
+    fn wires(&mut self, kit: &Tuning) -> f32 {
+        let raw = self.next_noise();
+        self.filter[0][0] += kit.snare_low * (raw - self.filter[0][0]);
+        raw - self.filter[0][0]
+    }
+
+    fn clap(&mut self, t: f32, kit: &Tuning) -> Voiced {
+        let raw = self.next_noise();
+        let band = kit.clap_band.run(&mut self.filter[0], raw).band;
+        Voiced { sound: CLAP_MAKE_UP * band, left: clap_left(t) }
+    }
+
+    fn hat(&mut self, t: f32, kit: &Tuning) -> Voiced {
+        let mut metal = 0.0;
+        for (which, hz) in HAT_HZ.iter().enumerate() {
+            metal += self.square(which, hz * HAT_TUNING, kit.sample_rate);
+        }
+        let once = kit.hat_high.run(&mut self.filter[0], metal / HAT_HZ.len() as f32).high;
+        let twice = kit.hat_high.run(&mut self.filter[1], once).high;
+        let decay = if self.pad == Pad::ClosedHat { CLOSED_HAT_DECAY_S } else { OPEN_HAT_DECAY_S };
+        Voiced { sound: HAT_MAKE_UP * twice, left: fall(t, decay) }
+    }
+
+    fn left_in_the_mix(&self) -> f32 {
+        if self.ringing { self.last + self.before } else { 0.0 }
+    }
+
+    fn is_open_hat_ringing_on(&self, track: u32) -> bool {
+        self.ringing && self.pad == Pad::OpenHat && self.key.track == track
+    }
+
+    fn next_sample(&mut self, kit: &Tuning, levels: &[f32]) -> f32 {
+        let Voiced { sound, left } = self.voice(kit);
+        let attack = (self.age as f32 * kit.attack_step).min(1.0);
+        if self.cut {
+            self.held = (self.held - kit.cut_step).max(0.0);
+        }
+        self.before = faded(self.before, self.before_step);
+        let level = self.last_level.unwrap_or(levels[self.level_slot]);
+        self.last = sound * left * attack * self.held * self.strength * level;
+        self.age += 1;
+        let added = self.last + self.before;
+        if is_over(left, self.held, self.before) {
+            *self = Hit::NONE;
+        }
+        added
+    }
+}
+
+struct Voiced {
+    sound: f32,
+    left: f32,
+}
+
+fn fall(t: f32, seconds: f32) -> f32 {
+    (-t / seconds).exp()
+}
+
+fn clap_left(t: f32) -> f32 {
+    let bursts_end = CLAP_BURST_S * CLAP_BURSTS;
+    if t < bursts_end {
+        (-(t % CLAP_BURST_S) / CLAP_BURST_DECAY_S).exp()
+    } else {
+        (-(t - bursts_end) / CLAP_TAIL_DECAY_S).exp()
+    }
+}
+
+fn faded(before: f32, step: f32) -> f32 {
+    if before.abs() <= step { 0.0 } else { before - before.signum() * step }
+}
+
+fn is_over(left: f32, held: f32, before: f32) -> bool {
+    (left < SILENT || held == 0.0) && before == 0.0
+}
+
+fn place_for(hits: &[Hit; HITS], pad: Pad, track: u32) -> usize {
+    hits.iter()
+        .position(|hit| hit.ringing && hit.pad == pad && hit.key.track == track)
+        .or_else(|| hits.iter().position(|hit| !hit.ringing))
+        // Every hit is ringing: the one that has rung longest gives way.
+        .unwrap_or_else(|| (0..HITS).max_by_key(|&i| hits[i].age).unwrap_or(0))
 }
 
 /// What the kit works out once for its sample rate.
@@ -260,15 +324,15 @@ struct Tuning {
     snare_low: f32,
     clap_band: TwoPole,
     hat_high: TwoPole,
+    /// How much of the way to full strength a hit comes each sample.
+    attack_step: f32,
+    /// How much a cut hit, or what was left of a replaced one, falls each sample.
+    cut_step: f32,
 }
 
 pub struct DrumKit {
     hits: [Hit; HITS],
     tuning: Tuning,
-    /// How much of the way to full strength a hit comes each sample.
-    attack_step: f32,
-    /// How much a cut hit, or what was left of a replaced one, falls each sample.
-    cut_step: f32,
 }
 
 impl DrumKit {
@@ -281,9 +345,9 @@ impl DrumKit {
                 snare_low: 1.0 - (-TAU * SNARE_NOISE_ABOVE_HZ / sr).exp(),
                 clap_band: TwoPole::new(CLAP_HZ, CLAP_RESONANCE, sr),
                 hat_high: TwoPole::new(HAT_ABOVE_HZ.min(0.45 * sr), HAT_RESONANCE, sr),
+                attack_step: 1.0 / (ATTACK_S * sr),
+                cut_step: 1.0 / (CUT_S * sr),
             },
-            attack_step: 1.0 / (ATTACK_S * sr),
-            cut_step: 1.0 / (CUT_S * sr),
         }
     }
 
@@ -292,24 +356,11 @@ impl DrumKit {
     /// ringing, and a closed hat cuts off its track's open hat.
     pub fn strike(&mut self, pad: Pad, key: NoteKey, level_slot: usize, velocity: u8) {
         if pad == Pad::ClosedHat {
-            for hit in self.hits.iter_mut() {
-                // Not one struck at this same moment: that one was asked for along with this.
-                let ringing_open_hat = hit.ringing && hit.pad == Pad::OpenHat && hit.key.track == key.track;
-                if ringing_open_hat && hit.age > 0 {
-                    hit.cut = true;
-                }
-            }
+            self.cut_the_open_hats_of(key.track);
         }
-        let place = self
-            .hits
-            .iter()
-            .position(|hit| hit.ringing && hit.pad == pad && hit.key.track == key.track)
-            .or_else(|| self.hits.iter().position(|hit| !hit.ringing))
-            // Every hit is ringing: the one that has rung longest gives way.
-            .unwrap_or_else(|| (0..HITS).max_by_key(|&i| self.hits[i].age).unwrap_or(0));
-        let was = self.hits[place];
+        let place = place_for(&self.hits, pad, key.track);
         // What it replaces fades out under it, as loud in the mix as it was.
-        let before = if was.ringing { was.last + was.before } else { 0.0 };
+        let before = self.hits[place].left_in_the_mix();
         self.hits[place] = Hit {
             ringing: true,
             pad,
@@ -319,9 +370,18 @@ impl DrumKit {
             // Any number but 0, and the same each time: a pad sounds the same whenever it is struck.
             noise: 0x9E37_79B9,
             before,
-            before_step: before.abs() * self.cut_step,
+            before_step: before.abs() * self.tuning.cut_step,
             ..Hit::NONE
         };
+    }
+
+    fn cut_the_open_hats_of(&mut self, track: u32) {
+        for hit in self.hits.iter_mut() {
+            // Not one struck at this same moment: that one was asked for along with this.
+            if hit.is_open_hat_ringing_on(track) && hit.age > 0 {
+                hit.cut = true;
+            }
+        }
     }
 
     /// A new sequence has been loaded: each ringing hit keeps to its own
@@ -346,23 +406,7 @@ impl DrumKit {
     pub fn next_sample(&mut self, levels: &[f32]) -> f32 {
         let mut mix = 0.0;
         for hit in self.hits.iter_mut().filter(|hit| hit.ringing) {
-            let (sound, left) = hit.voice(&self.tuning);
-            let attack = (hit.age as f32 * self.attack_step).min(1.0);
-            if hit.cut {
-                hit.held = (hit.held - self.cut_step).max(0.0);
-            }
-            hit.before = if hit.before.abs() <= hit.before_step {
-                0.0
-            } else {
-                hit.before - hit.before.signum() * hit.before_step
-            };
-            let level = hit.last_level.unwrap_or(levels[hit.level_slot]);
-            hit.last = sound * left * attack * hit.held * hit.strength * level;
-            hit.age += 1;
-            mix += hit.last + hit.before;
-            if (left < SILENT || hit.held == 0.0) && hit.before == 0.0 {
-                *hit = Hit::NONE;
-            }
+            mix += hit.next_sample(&self.tuning, levels);
         }
         mix
     }

@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    Clip, ClipContent, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
+    Clip, ClipContent, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
     Project, REST_VOLUME, Sound, TimeSignature, Track, TrackId,
 };
 
@@ -25,9 +25,6 @@ const FORMAT: &str = "saw-project";
 /// The file format this version writes, and the newest it reads.
 const VERSION: u64 = 1;
 
-/// No tick count in a file may be larger than this: far beyond the longest
-/// project, and small enough that sums of them cannot overflow.
-const MAX_FILE_TICKS: u64 = 1 << 40;
 /// No id counter in a file may be larger than this, so it can keep counting.
 const MAX_FILE_COUNTER: u32 = 1 << 31;
 
@@ -341,7 +338,7 @@ impl ProjectFile {
         }
         let placed = self.tracks.iter().flat_map(|t| &t.placements).map(|p| p.start_tick);
         let clip_lengths = self.clips.iter().map(|c| c.length_ticks);
-        if placed.chain(clip_lengths).any(|ticks| ticks > MAX_FILE_TICKS) {
+        if placed.chain(clip_lengths).any(|ticks| ticks > MAX_TICKS) {
             return Err(damaged("a clip is placed too late or is too long"));
         }
 
@@ -457,7 +454,7 @@ impl ClipFile {
                 Some(format!("velocity {}", note.velocity))
             } else if note.duration_ticks < 1 {
                 Some("no length".to_string())
-            } else if note.duration_ticks > MAX_FILE_TICKS {
+            } else if note.duration_ticks > MAX_TICKS {
                 Some("a length that is too long".to_string())
             } else {
                 None
@@ -465,8 +462,9 @@ impl ClipFile {
             if let Some(wrong) = wrong {
                 return Err(damaged(format!("a note in clip {clip} has {wrong}")));
             }
-            if note.start_tick >= self.length_ticks {
-                return Err(damaged(format!("a note in clip {clip} starts outside the clip")));
+            // A note may start past its clip's end, hidden there, but no further than any tick may reach.
+            if note.start_tick > MAX_TICKS {
+                return Err(damaged(format!("a note in clip {clip} starts too late")));
             }
             notes.push((
                 NoteId(note.id),

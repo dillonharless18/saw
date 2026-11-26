@@ -286,9 +286,9 @@ fn restoring_a_note_that_is_still_there_or_breaks_the_note_rules_restores_nothin
     // `kept` was never deleted; the second batch names `deleted` twice.
     assert_eq!(p.apply(restore(vec![(deleted, e4), (kept, e4)])), Err(CommandError::NoteExists(kept)));
     assert_eq!(p.apply(restore(vec![(deleted, e4), (deleted, e4)])), Err(CommandError::NoteExists(deleted)));
-    // The 2-bar clip ends at clip tick 7_680.
-    let past_the_clip = Note::new(E4, 2 * BAR, SIXTEENTH, 100);
-    assert_eq!(p.apply(restore(vec![(deleted, past_the_clip)])), Err(CommandError::OutOfRange(Some(deleted))));
+    // A note may be put back hidden past its clip's end, but not out of MIDI's range.
+    let too_high = Note::new(128, 480, SIXTEENTH, 100);
+    assert_eq!(p.apply(restore(vec![(deleted, too_high)])), Err(CommandError::OutOfRange(Some(deleted))));
     assert_eq!(summary(&p), before);
 
     assert_eq!(p.apply(restore(vec![(deleted, e4)])), Ok(vec![deleted]));

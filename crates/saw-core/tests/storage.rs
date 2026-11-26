@@ -139,6 +139,24 @@ fn a_file_cut_short_or_mistyped_is_damaged_not_something_else() {
 }
 
 #[test]
+fn a_file_holding_a_note_past_its_clips_end_opens_with_the_note_hidden() {
+    let mut file = saved();
+    let clip_length = file["clips"][0]["length_ticks"].as_u64().unwrap();
+    file["clips"][0]["notes"][0]["start_tick"] = json!(clip_length + EIGHTH);
+    let heard_in_the_file = busy_project().timeline_notes().len();
+
+    let opened = Project::from_file_text(&file.to_string()).expect("a hidden note is no damage");
+
+    // Kept in its clip, as a shortened or cut clip keeps it, but not heard.
+    let clip = opened.tracks()[0].placements[0].clip;
+    assert!(opened.clip(clip).unwrap().notes().iter().any(|(_, n)| n.start_tick == clip_length + EIGHTH));
+    assert_eq!(opened.timeline_notes().len(), heard_in_the_file - 1);
+    // And saved again just as it was.
+    let again: Value = serde_json::from_str(&opened.to_file_text()).unwrap();
+    assert_eq!(again, file);
+}
+
+#[test]
 fn a_damaged_file_is_refused_saying_what_is_wrong() {
     let cases: Vec<(&str, Box<dyn Fn(&mut Value)>, &str)> = vec![
         ("version", Box::new(|f| f["version"] = json!(0)), "the file format version is not a whole number from 1"),
@@ -155,7 +173,7 @@ fn a_damaged_file_is_refused_saying_what_is_wrong() {
         ("pitch", Box::new(|f| f["clips"][0]["notes"][0]["pitch"] = json!(128)), "a note in clip 1 has pitch 128"),
         ("velocity", Box::new(|f| f["clips"][0]["notes"][0]["velocity"] = json!(200)), "a note in clip 1 has velocity 200"),
         ("no length", Box::new(|f| f["clips"][0]["notes"][0]["duration_ticks"] = json!(0)), "a note in clip 1 has no length"),
-        ("outside", Box::new(|f| f["clips"][0]["notes"][0]["start_tick"] = json!(99_999_999)), "a note in clip 1 starts outside the clip"),
+        ("late note", Box::new(|f| f["clips"][0]["notes"][0]["start_tick"] = json!(u64::MAX)), "a note in clip 1 starts too late"),
         ("note order", Box::new(|f| f["clips"][0]["notes"][1]["id"] = json!(1)), "the notes of clip 1 are not in order of their ids"),
         ("late clip", Box::new(|f| f["tracks"][0]["placements"][0]["start_tick"] = json!(u64::MAX)), "a clip is placed too late or is too long"),
         ("long clip", Box::new(|f| f["clips"][0]["length_ticks"] = json!(u64::MAX)), "a clip is placed too late or is too long"),

@@ -9,6 +9,12 @@ pub const DEFAULT_BARS: u64 = 4;
 
 /// The longest a project can be, in bars.
 pub const MAX_BARS: u32 = 999;
+/// No tick count in a project may be larger than this: where a clip is
+/// placed, its length, and where a note starts in its clip or how long it
+/// lasts. Far beyond the longest project, and small enough that sums of them
+/// cannot overflow. It bounds a note hidden past its clip's end, which the
+/// clip no longer does, and a saved file holding more is damaged.
+pub(crate) const MAX_TICKS: u64 = 1 << 40;
 /// The tempo a new project starts at, in beats a minute.
 pub const DEFAULT_TEMPO: f64 = 120.0;
 /// The slowest and fastest a project can play, in beats a minute.

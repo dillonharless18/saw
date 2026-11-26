@@ -3,7 +3,7 @@
 // Each test binary uses its own subset.
 #![allow(dead_code)]
 
-use saw_core::{Clip, Note, NoteRef, Project, TimeSignature, TrackId};
+use saw_core::{Clip, ClipId, Command, Note, NoteRef, Project, TimeSignature, TrackId};
 
 pub const C4: u8 = 60;
 pub const E4: u8 = 64;
@@ -32,4 +32,13 @@ pub fn summary(p: &Project) -> Vec<(u8, u64, u64, u8)> {
 /// References of the timeline notes, in timeline order.
 pub fn refs(p: &Project) -> Vec<NoteRef> {
     p.timeline_notes().iter().map(|n| n.id).collect()
+}
+
+/// Make `clip` `ticks` long and nothing else, as a clip command that
+/// shortens or lengthens a clip will. Through `RestoreExtent`, which sets
+/// clip lengths exactly, keeping the project's own length and loop.
+pub fn set_clip_length(p: &mut Project, clip: ClipId, ticks: u64) {
+    let (bars, loop_range) = (p.length_bars(), p.loop_range());
+    p.apply(Command::RestoreExtent { bars, loop_range, clip_lengths: vec![(clip, ticks)] })
+        .expect("a clip can be given any length");
 }

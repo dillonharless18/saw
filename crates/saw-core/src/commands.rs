@@ -272,6 +272,10 @@ fn describe(r: &Option<NoteRef>) -> String {
     }
 }
 
+fn crosses_the_kit(was: Sound, now: Sound) -> bool {
+    was.is_kit() != now.is_kit()
+}
+
 fn clip_ids_after(mut ids: Vec<ClipId>, clips: &[ClipEntry]) -> Result<Vec<ClipId>, CommandError> {
     for (index, id, clip) in clips {
         ids.retain(|other| other != id);
@@ -365,6 +369,7 @@ enum NoteChange {
 
 type Applied = (Vec<NoteRef>, Command);
 type ClipEntry = (usize, ClipId, Option<Clip>);
+type ClipAt = (usize, ClipId, Clip);
 type TrackPlacements = (TrackId, Vec<ClipPlacement>);
 
 impl Project {
@@ -443,12 +448,22 @@ impl Project {
         let index = self.track_index(track)?;
         let wanted = self.usable_track_name(&name, None)?;
         let original = self.tracks[index].clone();
-        // A copy of each clip the track plays, once however often it plays it: the copy shares none.
-        // (A place that names a clip there is not, which no saved project can hold, is left out, as
-        // it is wherever notes are read.)
+        let placements = self.copy_clips_for(&original.placements);
+        let id = TrackId(self.fresh_id());
+        let copy = Track {
+            id,
+            name: wanted.to_string(),
+            placements,
+            ..original
+        };
+        self.tracks.insert(index + 1, copy);
+        Ok((Vec::new(), Command::RemoveTrack { track: id }))
+    }
+
+    fn copy_clips_for(&mut self, placements: &[ClipPlacement]) -> Vec<ClipPlacement> {
         let mut copies: Vec<(ClipId, ClipId)> = Vec::new();
-        let mut placements = Vec::with_capacity(original.placements.len());
-        for placed in &original.placements {
+        let mut copied = Vec::with_capacity(placements.len());
+        for placed in placements {
             let copy = match copies.iter().find(|(of, _)| *of == placed.clip) {
                 Some((_, copy)) => *copy,
                 None => {
@@ -460,20 +475,12 @@ impl Project {
                     copy
                 }
             };
-            placements.push(ClipPlacement {
+            copied.push(ClipPlacement {
                 clip: copy,
                 start_tick: placed.start_tick,
             });
         }
-        let id = TrackId(self.fresh_id());
-        let copy = Track {
-            id,
-            name: wanted.to_string(),
-            placements,
-            ..original
-        };
-        self.tracks.insert(index + 1, copy);
-        Ok((Vec::new(), Command::RemoveTrack { track: id }))
+        copied
     }
 
     fn rename_track(&mut self, track: TrackId, name: String) -> Result<Applied, CommandError> {
@@ -495,15 +502,17 @@ impl Project {
     fn set_track_sound(&mut self, track: TrackId, sound: Sound) -> Result<Applied, CommandError> {
         let index = self.track_index(track)?;
         let was = self.tracks[index].sound;
-        // Notes hidden beyond their clip's end or the project's count: a longer clip or project shows them again.
-        let has_notes = self.tracks[index].placements.iter().any(|placed| {
-            self.clip(placed.clip).is_some_and(|clip| !clip.notes().is_empty())
-        });
-        if was.is_kit() != sound.is_kit() && has_notes {
+        if crosses_the_kit(was, sound) && self.track_holds_notes(index) {
             return Err(CommandError::SoundChangeNeedsNoNotes { track });
         }
         self.tracks[index].sound = sound;
         Ok((Vec::new(), Command::SetTrackSound { track, sound: was }))
+    }
+
+    fn track_holds_notes(&self, index: usize) -> bool {
+        self.tracks[index].placements.iter().any(|placed| {
+            self.clip(placed.clip).is_some_and(|clip| !clip.notes().is_empty())
+        })
     }
 
     fn remove_track(&mut self, track: TrackId) -> Result<Applied, CommandError> {
@@ -512,21 +521,8 @@ impl Project {
             return Err(CommandError::LastTrack);
         }
         let removed = self.tracks.remove(index);
-        // Its clips go with it, unless another track plays them too.
-        let its_own = |clip: ClipId| {
-            removed.placements.iter().any(|p| p.clip == clip) && self.placements_of(clip).next().is_none()
-        };
-        let gone: Vec<usize> = (0..self.clips.len()).filter(|i| its_own(self.clips[*i].0)).collect();
-        // Taken out last to first, so each place is still right; kept first to last, to put back in order.
-        let mut clips: Vec<(usize, ClipId, Clip)> = gone
-            .iter()
-            .rev()
-            .map(|i| {
-                let (id, clip) = self.take_clip_at(*i);
-                (*i, id, clip)
-            })
-            .collect();
-        clips.reverse();
+        let gone = self.clips_only_it_played(&removed);
+        let clips = self.take_clips_at(&gone);
         Ok((
             Vec::new(),
             Command::RestoreTrack {
@@ -537,12 +533,28 @@ impl Project {
         ))
     }
 
-    fn restore_track(&mut self, index: usize, track: Track, clips: Vec<(usize, ClipId, Clip)>) -> Result<Applied, CommandError> {
-        if self.tracks.iter().any(|t| t.id == track.id || t.name == track.name)
-            || clips.iter().any(|(_, id, _)| self.clip(*id).is_some())
-            || index > self.tracks.len()
-            || clips.iter().enumerate().any(|(n, (place, _, _))| *place > self.clips.len() + n)
-        {
+    fn clips_only_it_played(&self, removed: &Track) -> Vec<usize> {
+        let its_own = |clip: ClipId| {
+            removed.placements.iter().any(|p| p.clip == clip) && self.placements_of(clip).next().is_none()
+        };
+        (0..self.clips.len()).filter(|i| its_own(self.clips[*i].0)).collect()
+    }
+
+    fn take_clips_at(&mut self, ascending: &[usize]) -> Vec<ClipAt> {
+        let mut taken: Vec<ClipAt> = ascending
+            .iter()
+            .rev()
+            .map(|i| {
+                let (id, clip) = self.take_clip_at(*i);
+                (*i, id, clip)
+            })
+            .collect();
+        taken.reverse();
+        taken
+    }
+
+    fn restore_track(&mut self, index: usize, track: Track, clips: Vec<ClipAt>) -> Result<Applied, CommandError> {
+        if self.clashes_on_restore(index, &track, &clips) {
             return Err(CommandError::TrackExists(track.id));
         }
         let id = track.id;
@@ -550,9 +562,18 @@ impl Project {
         for (place, clip_id, clip) in clips {
             self.put_clip_at(place, clip_id, clip);
         }
-        // The notes that are back, to be selected, as when deleted notes are restored.
-        let back = self.timeline_notes().iter().filter(|n| n.track == id).map(|n| n.id).collect();
-        Ok((back, Command::RemoveTrack { track: id }))
+        Ok((self.notes_on_track(id), Command::RemoveTrack { track: id }))
+    }
+
+    fn clashes_on_restore(&self, index: usize, track: &Track, clips: &[ClipAt]) -> bool {
+        self.tracks.iter().any(|t| t.id == track.id || t.name == track.name)
+            || clips.iter().any(|(_, id, _)| self.clip(*id).is_some())
+            || index > self.tracks.len()
+            || clips.iter().enumerate().any(|(n, (place, _, _))| *place > self.clips.len() + n)
+    }
+
+    fn notes_on_track(&self, id: TrackId) -> Vec<NoteRef> {
+        self.timeline_notes().iter().filter(|n| n.track == id).map(|n| n.id).collect()
     }
 
     fn restore_clips(&mut self, tracks: Vec<TrackPlacements>, clips: Vec<ClipEntry>) -> Result<Applied, CommandError> {

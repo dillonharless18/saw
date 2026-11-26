@@ -762,13 +762,13 @@ fn api_key_to_save(key: &str) -> Result<&str, String> {
 
 fn spawn_playhead_emitter(app: AppHandle, engine: Arc<Mutex<EngineHandle>>) {
     thread::spawn(move || {
-        let mut seen = PlayheadSeen::default();
+        let mut playhead = LastSent::default();
         loop {
             thread::sleep(PLAYHEAD_INTERVAL);
             let Ok(tick) = engine.lock().map(|e| e.playhead_tick()) else {
                 return;
             };
-            if seen.moved_to(tick) {
+            if playhead.changed_to(tick) {
                 let _ = app.emit(PLAYHEAD_EVENT, tick);
             }
         }
@@ -778,16 +778,16 @@ fn spawn_playhead_emitter(app: AppHandle, engine: Arc<Mutex<EngineHandle>>) {
 const PLAYHEAD_EVENT: &str = "playhead";
 
 #[derive(Default)]
-struct PlayheadSeen {
-    last: Option<u64>,
+struct LastSent<T> {
+    last: Option<T>,
 }
 
-impl PlayheadSeen {
-    fn moved_to(&mut self, tick: u64) -> bool {
-        if self.last == Some(tick) {
+impl<T: PartialEq> LastSent<T> {
+    fn changed_to(&mut self, value: T) -> bool {
+        if self.last.as_ref() == Some(&value) {
             return false;
         }
-        self.last = Some(tick);
+        self.last = Some(value);
         true
     }
 }
@@ -1193,12 +1193,12 @@ mod tests {
 
     #[test]
     fn the_playhead_is_sent_to_the_page_only_when_it_moves() {
-        let mut seen = PlayheadSeen::default();
-        assert!(seen.moved_to(0), "the first tick is news");
-        assert!(!seen.moved_to(0));
-        assert!(seen.moved_to(480));
-        assert!(!seen.moved_to(480));
-        assert!(seen.moved_to(0), "back at the loop's start");
+        let mut playhead = LastSent::default();
+        assert!(playhead.changed_to(0), "the first tick is news");
+        assert!(!playhead.changed_to(0));
+        assert!(playhead.changed_to(480));
+        assert!(!playhead.changed_to(480));
+        assert!(playhead.changed_to(0), "back at the loop's start");
         assert_eq!(PLAYHEAD_EVENT, "playhead");
         assert_eq!(PLAYHEAD_INTERVAL, Duration::from_millis(33));
     }

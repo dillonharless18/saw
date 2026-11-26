@@ -18,74 +18,45 @@ use tauri_plugin_dialog::DialogExt;
 
 mod quit;
 
-/// How often the playhead position is pushed to the UI.
 const PLAYHEAD_INTERVAL: Duration = Duration::from_millis(33);
 
-/// App state. Only UI-side threads take these locks; the audio thread
-/// receives everything through the engine's lock-free queue.
 struct AppState {
     engine: Arc<Mutex<EngineHandle>>,
-    /// The project, its undo history and any pending proposal. Locked before the engine.
     session: Arc<Mutex<Session>>,
-    /// The folder the open project was saved in or opened from, if any. Locked after the session.
     folder: Mutex<Option<PathBuf>>,
-    /// Something to tell the user once the window is up: why the last project was not reopened.
     launch_notice: Mutex<Option<String>>,
-    /// The output device's rate, for building sequences after each edit.
     sample_rate: u32,
 }
 
-/// What the UI needs to draw the piano roll.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ProjectView {
     tempo_bpm: f64,
-    /// The meter, chosen when the project was made.
     time_signature: TimeSignatureDto,
     ticks_per_beat: u64,
     ticks_per_bar: u64,
-    /// The project's length, in bars and as the tick it ends at.
     length_bars: u32,
     length_ticks: u64,
     loop_range: TickRange,
-    /// The key the project is in, if any.
     key: Option<KeyView>,
-    /// Every track, in order.
     tracks: Vec<TrackView>,
-    /// Whether any track's notes are drawn behind another's at all.
     others_shown: bool,
-    /// Where a track's volume rests: the position at which it plays as written.
     rest_volume: f32,
-    /// Every sound a track can have, in the order to offer them.
     sounds: Vec<SoundView>,
-    /// The drum kit's pads, lowest pitch first: the rows of a drum track, from the bottom.
     pads: Vec<PadView>,
-    /// The first track: the one the app shows until another is chosen.
     track_id: Option<u32>,
-    /// Every track's notes, each with its track.
     notes: Vec<NoteView>,
-    /// The AI edit waiting to be accepted or rejected, if any.
     proposal: Option<ProposalView>,
-    /// The ids of the steps in effect (made and not undone), oldest first;
-    /// the last is what the next undo would undo. A step keeps its id, so
-    /// the UI can tell whether a change it showed still stands.
     done_steps: Vec<u64>,
-    /// The id of the step the next redo would bring back, if any.
     redo_step: Option<u64>,
-    /// Whether the project differs from what was last saved (or opened, or made).
     unsaved: bool,
 }
 
-/// A key as the UI shows it: what it is, and the notes it holds, so the UI
-/// needs no table of scales of its own.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct KeyView {
-    /// 0 is C, 11 is B.
     root: u8,
-    /// The scale's id.
     scale: &'static str,
-    /// The notes in the key whatever their octave, 0 (C) to 11 (B).
     pitch_classes: Vec<u8>,
 }
 
@@ -99,7 +70,6 @@ impl From<Key> for KeyView {
     }
 }
 
-/// A scale as the UI offers it.
 #[derive(Serialize)]
 struct ScaleView {
     id: &'static str,
@@ -112,22 +82,16 @@ struct KeyDto {
     scale: String,
 }
 
-/// A pending proposal (see `Proposal` in the core). `parts` are those of
-/// the selected variation: what the roll draws, track by track.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ProposalView {
     id: u32,
-    /// Every variation, in order; `selected` indexes into it.
     variations: Vec<VariationView>,
     selected: usize,
-    /// What the selected variation would do to each track it changes. Never empty.
     parts: Vec<PartView>,
-    /// Which side is playing: the A/B of auditioning.
     hearing: HearingDto,
 }
 
-/// What a variation would do to one track (see `Part` in the core).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct PartView {
@@ -162,7 +126,6 @@ impl From<HearingDto> for Hearing {
     }
 }
 
-/// A variation as its tab shows it: its label and how many notes it changes.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct VariationView {
@@ -171,7 +134,6 @@ struct VariationView {
     removed: usize,
 }
 
-/// A note a proposal would add; it has no identity until accepted.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ProposedNote {
@@ -230,36 +192,29 @@ struct TickRange {
     end_tick: u64,
 }
 
-/// A track as the UI lists it: its name, and how it is heard and shown.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct TrackView {
     id: u32,
     name: String,
-    /// What its notes are played with: the word for one of the core's sounds ("synth", "bass", "drums" and the rest).
     sound: &'static str,
     muted: bool,
     soloed: bool,
-    /// The fader's position, 0 to 1.
     volume: f32,
     shown_on_others: bool,
     shows_others: bool,
 }
 
-/// A sound a track can have: its word, what it is called, and whether its
-/// notes are hits on the kit's pads, not pitches.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SoundView {
     id: &'static str,
     name: &'static str,
     kit: bool,
-    /// The rows an empty track with this sound shows: where the sound sits.
     low_pitch: u8,
     high_pitch: u8,
 }
 
-/// A pad of the drum kit: the pitch its hits are written as, and what it is called.
 #[derive(Serialize)]
 struct PadView {
     pitch: u8,
@@ -300,7 +255,6 @@ struct NoteView {
     velocity: u8,
 }
 
-/// A time signature as the UI sends and receives it.
 #[derive(Serialize, Deserialize, Clone, Copy)]
 struct TimeSignatureDto {
     numerator: u8,
@@ -541,7 +495,6 @@ impl TryFrom<CommandDto> for Command {
     }
 }
 
-/// The project after an edit, plus the notes the edit created or changed.
 #[derive(Serialize)]
 struct EditResult {
     project: ProjectView,

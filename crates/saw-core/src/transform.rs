@@ -5,7 +5,7 @@
 use std::fmt;
 
 use crate::notation::{bars, pitch_name};
-use crate::{CommandError, MIDI_MAX, Note, NoteRef, Part, Project, RegionError, TimelineNote, TrackId, Variation};
+use crate::{CommandError, MIDI_MAX, Note, NoteRef, Part, Project, RegionError, Sound, TimelineNote, TrackId, Variation};
 
 /// The notes a transform is to act on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -273,80 +273,116 @@ impl Project {
 
     /// `note` as it is after `transform`, where it is on the timeline.
     fn transform_one(&self, note: &TimelineNote, transform: Transform) -> Result<Note, TransformError> {
+        if let Some(refusal) = refused_on_a_drum_track(note.sound, transform) {
+            return Err(refusal);
+        }
         let unchanged = as_it_is(note);
-        Ok(match transform {
-            Transform::Transpose { .. } if note.sound.is_kit() => return Err(TransformError::DrumTrack),
-            Transform::Transpose { semitones } => {
-                let pitch = i64::from(note.pitch) + i64::from(semitones);
-                let pitch = u8::try_from(pitch).ok().filter(|p| *p <= MIDI_MAX).ok_or_else(|| TransformError::OutOfRange {
-                    note: pitch_name(note.pitch),
-                    position: self.position_at(note.start_tick).to_string(),
-                    above: semitones > 0,
-                })?;
-                Note { pitch, ..unchanged }
-            }
-            Transform::Quantise { step_ticks } => {
-                // The shift, not the place: this may be a later hearing of a note whose clip plays more than once.
-                let shift = self.quantise_shift(note.id, step_ticks).ok_or(TransformError::NotThere)?;
-                let start_tick = note.start_tick.checked_add_signed(shift).ok_or(TransformError::NotThere)?;
-                Note { start_tick, ..unchanged }
-            }
-            Transform::SetVelocity { velocity } => Note { velocity, ..unchanged },
-            // A silent note (velocity 0, from a file) has nothing to scale, and is not made to sound.
-            Transform::ScaleVelocity { .. } if note.velocity == 0 => unchanged,
-            Transform::ScaleVelocity { percent } => {
-                // Rounded to the nearest, halves upward; held within what a sounding note can have.
-                let scaled = (u64::from(note.velocity) * u64::from(percent) + 50) / 100;
-                let velocity = scaled.clamp(u64::from(MIN_VELOCITY), u64::from(MIDI_MAX)) as u8;
-                Note { velocity, ..unchanged }
-            }
-            Transform::Move { ticks } => {
-                let position = || self.position_at(note.start_tick).to_string();
-                let start_tick = note
-                    .start_tick
-                    .checked_add_signed(ticks)
-                    .ok_or_else(|| TransformError::BeforeTheStart { position: position() })?;
-                if start_tick >= self.length_ticks() {
-                    return Err(TransformError::PastTheEnd {
-                        position: position(),
-                        length_bars: self.length_bars(),
-                    });
-                }
-                // And inside its own clip, as a note moved by hand must stay: where it starts in the clip
-                // moves by as much, and a clip that plays in several places is moved in all of them.
-                let in_clip = self.note(note.id).ok_or(TransformError::NotThere)?.start_tick;
-                let clip_length = self.clip(note.id.clip).ok_or(TransformError::NotThere)?.length_ticks;
-                if !in_clip.checked_add_signed(ticks).is_some_and(|moved| moved < clip_length) {
-                    return Err(TransformError::OutOfItsClip { position: position() });
-                }
-                Note { start_tick, ..unchanged }
-            }
-            // A hit's length is nothing to hear, so a change of it would be a proposal of nothing.
-            _ if transform.is_of_length() && note.sound.is_kit() => return Err(TransformError::LengthOnDrums),
-            Transform::ChangeLength { ticks } => {
-                let duration_ticks = note
-                    .duration_ticks
-                    .checked_add_signed(ticks)
-                    .filter(|length| *length >= 1)
-                    .ok_or_else(|| TransformError::TooShort {
-                        position: self.position_at(note.start_tick).to_string(),
-                    })?;
-                Note { duration_ticks, ..unchanged }
-            }
-            Transform::SetLength { ticks } => Note {
+        match transform {
+            Transform::Transpose { semitones } => self.transposed(note, semitones),
+            Transform::Quantise { step_ticks } => self.quantised(note, step_ticks),
+            Transform::SetVelocity { velocity } => Ok(Note { velocity, ..unchanged }),
+            Transform::ScaleVelocity { percent } => Ok(Note {
+                velocity: scaled_velocity(note.velocity, percent),
+                ..unchanged
+            }),
+            Transform::Move { ticks } => self.moved(note, ticks),
+            Transform::ChangeLength { ticks } => self.lengthened(note, ticks),
+            Transform::SetLength { ticks } => Ok(Note {
                 duration_ticks: ticks,
                 ..unchanged
-            },
-            Transform::ScaleLength { percent } => {
-                // Rounded to the nearest tick, halves upward; a note is never made no length at all.
-                let scaled = (note.duration_ticks.saturating_mul(u64::from(percent)).saturating_add(50)) / 100;
-                Note {
-                    duration_ticks: scaled.max(1),
-                    ..unchanged
-                }
-            }
-        })
+            }),
+            Transform::ScaleLength { percent } => Ok(Note {
+                duration_ticks: scaled_length(note.duration_ticks, percent),
+                ..unchanged
+            }),
+        }
     }
+
+    fn position_of(&self, note: &TimelineNote) -> String {
+        self.position_at(note.start_tick).to_string()
+    }
+
+    fn transposed(&self, note: &TimelineNote, semitones: i32) -> Result<Note, TransformError> {
+        let pitch = transposed_pitch(note.pitch, semitones).ok_or_else(|| TransformError::OutOfRange {
+            note: pitch_name(note.pitch),
+            position: self.position_of(note),
+            above: semitones > 0,
+        })?;
+        Ok(Note { pitch, ..as_it_is(note) })
+    }
+
+    fn quantised(&self, note: &TimelineNote, step_ticks: u64) -> Result<Note, TransformError> {
+        let shift_of_every_hearing = self.quantise_shift(note.id, step_ticks).ok_or(TransformError::NotThere)?;
+        let start_tick = note.start_tick.checked_add_signed(shift_of_every_hearing).ok_or(TransformError::NotThere)?;
+        Ok(Note { start_tick, ..as_it_is(note) })
+    }
+
+    fn moved(&self, note: &TimelineNote, ticks: i64) -> Result<Note, TransformError> {
+        let start_tick = note
+            .start_tick
+            .checked_add_signed(ticks)
+            .ok_or_else(|| TransformError::BeforeTheStart { position: self.position_of(note) })?;
+        if start_tick >= self.length_ticks() {
+            return Err(TransformError::PastTheEnd {
+                position: self.position_of(note),
+                length_bars: self.length_bars(),
+            });
+        }
+        if !self.stays_in_its_clip(note.id, ticks)? {
+            return Err(TransformError::OutOfItsClip { position: self.position_of(note) });
+        }
+        Ok(Note { start_tick, ..as_it_is(note) })
+    }
+
+    fn stays_in_its_clip(&self, note: NoteRef, ticks: i64) -> Result<bool, TransformError> {
+        let start_in_clip = self.note(note).ok_or(TransformError::NotThere)?.start_tick;
+        let clip_length = self.clip(note.clip).ok_or(TransformError::NotThere)?.length_ticks;
+        Ok(start_in_clip.checked_add_signed(ticks).is_some_and(|moved| moved < clip_length))
+    }
+
+    fn lengthened(&self, note: &TimelineNote, ticks: i64) -> Result<Note, TransformError> {
+        let duration_ticks = changed_length(note.duration_ticks, ticks)
+            .ok_or_else(|| TransformError::TooShort { position: self.position_of(note) })?;
+        Ok(Note { duration_ticks, ..as_it_is(note) })
+    }
+}
+
+fn refused_on_a_drum_track(sound: Sound, transform: Transform) -> Option<TransformError> {
+    if !sound.is_kit() {
+        return None;
+    }
+    match transform {
+        Transform::Transpose { .. } => Some(TransformError::DrumTrack),
+        _ if transform.is_of_length() => Some(TransformError::LengthOnDrums),
+        _ => None,
+    }
+}
+
+fn transposed_pitch(pitch: u8, semitones: i32) -> Option<u8> {
+    let pitch = i64::from(pitch) + i64::from(semitones);
+    u8::try_from(pitch).ok().filter(|p| *p <= MIDI_MAX)
+}
+
+const HUNDRED_PERCENT: u64 = 100;
+const HALF_A_PERCENT_ROUNDS_UP: u64 = 50;
+const SILENT: u8 = 0;
+const SHORTEST_TICKS: u64 = 1;
+
+fn scaled_velocity(velocity: u8, percent: u32) -> u8 {
+    if velocity == SILENT {
+        return SILENT;
+    }
+    let scaled = (u64::from(velocity) * u64::from(percent) + HALF_A_PERCENT_ROUNDS_UP) / HUNDRED_PERCENT;
+    scaled.clamp(u64::from(MIN_VELOCITY), u64::from(MIDI_MAX)) as u8
+}
+
+fn scaled_length(duration_ticks: u64, percent: u32) -> u64 {
+    let scaled = (duration_ticks.saturating_mul(u64::from(percent)).saturating_add(HALF_A_PERCENT_ROUNDS_UP)) / HUNDRED_PERCENT;
+    scaled.max(SHORTEST_TICKS)
+}
+
+fn changed_length(duration_ticks: u64, ticks: i64) -> Option<u64> {
+    duration_ticks.checked_add_signed(ticks).filter(|length| *length >= SHORTEST_TICKS)
 }
 
 /// `note` as a note at its place on the timeline, as it is now.

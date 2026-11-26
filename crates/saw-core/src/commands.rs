@@ -563,7 +563,7 @@ impl Project {
     fn replace_placements(&mut self, tracks: Vec<TrackPlacements>) -> Vec<TrackPlacements> {
         let mut previous_tracks: Vec<TrackPlacements> = Vec::with_capacity(tracks.len());
         for (track, placements) in tracks {
-            let index = self.track_index(track).expect("checked above");
+            let index = self.track_index(track).expect("restore_clips checked every track");
             let was = std::mem::replace(&mut self.tracks[index].placements, placements);
             previous_tracks.push((track, was));
         }

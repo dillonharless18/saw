@@ -281,6 +281,8 @@ pub struct TimelineNote {
     pub velocity: u8,
 }
 
+pub(crate) type TrackNamesInUse = Vec<String>;
+
 /// The whole project. Owns tempo and meter; all musical-time conversions
 /// go through it so a tempo map can replace the single tempo later.
 #[derive(Debug, Clone, PartialEq)]
@@ -411,11 +413,12 @@ impl Project {
 
     /// The track called `name`, as the model names one; or, if there is
     /// none, the names of the tracks there are, to say so with.
-    pub(crate) fn track_called(&self, name: &str) -> Result<&Track, Vec<String>> {
-        self.tracks
-            .iter()
-            .find(|t| t.name == name)
-            .ok_or_else(|| self.tracks.iter().map(|t| t.name.clone()).collect())
+    pub(crate) fn track_called(&self, name: &str) -> Result<&Track, TrackNamesInUse> {
+        self.tracks.iter().find(|t| t.name == name).ok_or_else(|| self.track_names())
+    }
+
+    fn track_names(&self) -> TrackNamesInUse {
+        self.tracks.iter().map(|t| t.name.clone()).collect()
     }
 
     /// A name for a new track of the kind `kind` ("Synth"): the kind itself

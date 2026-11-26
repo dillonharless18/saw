@@ -634,6 +634,13 @@ fn deleted_card(name: &str, notes: usize) -> String {
     }
 }
 
+fn tick_of_note_added(command: &Command) -> Option<u64> {
+    match command {
+        Command::AddNote { start_tick, .. } => Some(*start_tick),
+        _ => None,
+    }
+}
+
 fn keeps_an_open_proposal(step: &[Command]) -> bool {
     !step.is_empty() && step.iter().all(Command::leaves_the_notes_alone)
 }
@@ -1035,7 +1042,7 @@ impl Session {
         }
         let joined = open.and_then(|open| open.variations.iter().find(|v| v.label == label));
         let as_proposed = match joined {
-            Some(variation) => self.with_variation_applied(variation).map_err(|reason| {
+            Some(variation) => self.with_variation_applied(variation).map_err(|Refusal { reason, .. }| {
                 CopyError::Proposal(WriteError::Refused {
                     position: String::new(),
                     reason,
@@ -1111,10 +1118,11 @@ impl Session {
         })
     }
 
-    fn with_variation_applied(&self, variation: &Variation) -> Result<Project, CommandError> {
+    fn with_variation_applied(&self, variation: &Variation) -> Result<Project, Refusal> {
         let mut applied = self.project.clone();
         for command in variation.commands() {
-            applied.apply(command)?;
+            let added_at = tick_of_note_added(&command);
+            applied.apply(command).map_err(|reason| Refusal { position: self.position_of_note_added(added_at), reason })?;
         }
         Ok(applied)
     }
@@ -1261,19 +1269,12 @@ impl Session {
     }
 
     fn tried(&self, variation: Variation) -> Result<Variation, Refusal> {
-        let mut trial = self.project.clone();
-        for command in variation.commands() {
-            let position = self.position_of_note_added(&command);
-            trial.apply(command).map_err(|reason| Refusal { position, reason })?;
-        }
+        self.with_variation_applied(&variation)?;
         Ok(variation)
     }
 
-    fn position_of_note_added(&self, command: &Command) -> String {
-        match command {
-            Command::AddNote { start_tick, .. } => self.project.position_at(*start_tick).to_string(),
-            _ => String::new(),
-        }
+    fn position_of_note_added(&self, added_at: Option<u64>) -> String {
+        added_at.map(|start_tick| self.project.position_at(start_tick).to_string()).unwrap_or_default()
     }
 
     pub fn select_variation(&mut self, id: u32, index: usize) -> bool {

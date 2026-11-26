@@ -614,3 +614,94 @@ fn a_save_writes_inside_the_folder_whatever_is_left_at_its_unfinished_name() {
     assert_eq!(storage::open(&folder).unwrap(), busy_project());
     assert_eq!(file_names_in(&folder), ["chat.json", "project.json"]);
 }
+
+#[cfg(unix)]
+fn answered_without_waiting<T: Send + 'static>(pipe: &Path, read: impl FnOnce() -> T + Send + 'static) -> T {
+    let (send, answer) = std::sync::mpsc::channel();
+    std::thread::spawn(move || send.send(read()));
+    answer.recv_timeout(std::time::Duration::from_secs(2)).unwrap_or_else(|_| {
+        let _ = fs::OpenOptions::new().write(true).open(pipe);
+        panic!("the read waited for something to write to {}", pipe.display())
+    })
+}
+
+#[cfg(unix)]
+fn make_pipe(at: &Path) {
+    let _ = fs::remove_file(at);
+    assert!(std::process::Command::new("mkfifo").arg(at).status().unwrap().success());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_project_or_chat_file_that_is_a_pipe_is_refused_without_waiting() {
+    let folder = song_folder("file-is-a-pipe");
+    storage::save(&folder, &busy_project()).unwrap();
+    let chat = folder.join("chat.json");
+    make_pipe(&chat);
+    let reading = folder.clone();
+    let error = answered_without_waiting(&chat, move || storage::open_chat(&reading)).unwrap_err();
+    assert_eq!(error.to_string(), "it could not be read: the chat file is not an ordinary file");
+
+    let project = folder.join("project.json");
+    make_pipe(&project);
+    let reading = folder.clone();
+    let error = answered_without_waiting(&project, move || storage::open(&reading)).unwrap_err();
+    assert_eq!(error.to_string(), "it could not be read: the project file is not an ordinary file");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_project_or_chat_file_that_links_to_a_device_is_refused() {
+    let folder = song_folder("file-links-to-a-device");
+    fs::create_dir_all(&folder).unwrap();
+    for file in ["project.json", "chat.json"] {
+        std::os::unix::fs::symlink("/dev/null", folder.join(file)).unwrap();
+    }
+    assert!(matches!(storage::open(&folder), Err(StorageError::NotRead(_))));
+    assert!(matches!(storage::open_chat(&folder), Err(StorageError::NotRead(_))));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_project_or_chat_file_that_links_to_an_ordinary_file_opens_as_before() {
+    let folder = song_folder("file-links-to-a-file");
+    storage::save(&folder, &busy_project()).unwrap();
+    storage::save_chat(&folder, &[]).unwrap();
+    for file in ["project.json", "chat.json"] {
+        fs::rename(folder.join(file), folder.parent().unwrap().join(file)).unwrap();
+        std::os::unix::fs::symlink(Path::new("..").join(file), folder.join(file)).unwrap();
+    }
+    assert_eq!(storage::open(&folder).unwrap(), busy_project());
+    assert_eq!(storage::open_chat(&folder).unwrap(), []);
+}
+
+#[test]
+fn a_project_or_chat_file_larger_than_saw_reads_is_refused_before_it_is_read() {
+    let folder = song_folder("file-too-large");
+    storage::save(&folder, &busy_project()).unwrap();
+    let sparse = |file: &str, bytes: u64| fs::File::create(folder.join(file)).unwrap().set_len(bytes).unwrap();
+    sparse("project.json", (64 << 20) + 1);
+    sparse("chat.json", (16 << 20) + 1);
+    assert_eq!(
+        storage::open(&folder).unwrap_err().to_string(),
+        "it could not be read: the project file is larger than the 64 MiB SAW reads"
+    );
+    assert_eq!(
+        storage::open_chat(&folder).unwrap_err().to_string(),
+        "it could not be read: the chat file is larger than the 16 MiB SAW reads"
+    );
+}
+
+#[test]
+fn a_chat_too_large_to_read_again_is_not_saved_and_the_saved_one_is_kept() {
+    let folder = song_folder("chat-too-large-to-save");
+    storage::save_chat(&folder, &[]).unwrap();
+    let kept = fs::read(folder.join("chat.json")).unwrap();
+    let long = storage::ChatEntry { from: storage::Speaker::User, text: "a".repeat(16 << 20), proposal: None, settings: Vec::new() };
+
+    let error = storage::save_chat(&folder, &[long]).unwrap_err();
+
+    assert!(matches!(error, StorageError::NotWritten(_)), "{error:?}");
+    assert_eq!(fs::read(folder.join("chat.json")).unwrap(), kept);
+    assert_eq!(file_names_in(&folder), ["chat.json"]);
+}

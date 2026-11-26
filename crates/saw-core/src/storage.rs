@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
-use std::io::{ErrorKind, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -254,13 +254,21 @@ struct FileKind {
     called: &'static str,
     format: &'static str,
     newest_version: u64,
+    largest_bytes: u64,
     refusal_when_not_this_format: fn() -> StorageError,
+}
+
+impl FileKind {
+    fn larger_than_read(&self) -> String {
+        format!("the {} is larger than the {} MiB SAW reads", self.called, self.largest_bytes >> 20)
+    }
 }
 
 const PROJECT_KIND: FileKind = FileKind {
     called: "project file",
     format: PROJECT_FORMAT,
     newest_version: PROJECT_VERSION,
+    largest_bytes: 64 << 20,
     refusal_when_not_this_format: || StorageError::NotAProject,
 };
 
@@ -645,10 +653,13 @@ impl NoteFile {
 }
 
 pub fn save(folder: &Path, project: &Project) -> Result<(), StorageError> {
-    write_whole(folder, PROJECT_FILE, &project.to_file_text())
+    write_whole(folder, PROJECT_FILE, &project.to_file_text(), &PROJECT_KIND)
 }
 
-fn write_whole(folder: &Path, file_name: &str, text: &str) -> Result<(), StorageError> {
+fn write_whole(folder: &Path, file_name: &str, text: &str, kind: &FileKind) -> Result<(), StorageError> {
+    if text.len() as u64 > kind.largest_bytes {
+        return Err(StorageError::NotWritten(kind.larger_than_read()));
+    }
     if is_taken_by_a_file(folder) {
         return Err(StorageError::NotWritten(
             "there is a file of that name, which is not a project folder".to_string(),
@@ -692,7 +703,7 @@ fn not_written(e: std::io::Error) -> StorageError {
 }
 
 pub fn open(folder: &Path) -> Result<Project, StorageError> {
-    let bytes = fs::read(folder.join(PROJECT_FILE)).map_err(|e| {
+    let bytes = read_whole(&folder.join(PROJECT_FILE), &PROJECT_KIND).map_err(|e| {
         if means_no_project_there(e.kind()) {
             StorageError::NotAProject
         } else {
@@ -700,6 +711,23 @@ pub fn open(folder: &Path) -> Result<Project, StorageError> {
         }
     })?;
     Project::from_file_text(&as_text(bytes, &PROJECT_KIND)?)
+}
+
+fn read_whole(path: &Path, kind: &FileKind) -> std::io::Result<Vec<u8>> {
+    let found = fs::metadata(path)?;
+    if !found.is_file() {
+        return Err(std::io::Error::other(format!("the {} is not an ordinary file", kind.called)));
+    }
+    let too_large = || std::io::Error::other(kind.larger_than_read());
+    if found.len() > kind.largest_bytes {
+        return Err(too_large());
+    }
+    let mut bytes = Vec::new();
+    File::open(path)?.take(kind.largest_bytes + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > kind.largest_bytes {
+        return Err(too_large());
+    }
+    Ok(bytes)
 }
 
 fn means_no_project_there(kind: ErrorKind) -> bool {
@@ -749,6 +777,7 @@ const CHAT_KIND: FileKind = FileKind {
     called: "chat file",
     format: "saw-chat",
     newest_version: 1,
+    largest_bytes: 16 << 20,
     refusal_when_not_this_format: || damaged("the chat file is not a SAW chat file"),
 };
 
@@ -801,19 +830,19 @@ pub fn save_chat(folder: &Path, entries: &[ChatEntry]) -> Result<(), StorageErro
         version: CHAT_KIND.newest_version,
         entries,
     };
-    write_whole(folder, CHAT_FILE, &file_text(&file, &CHAT_KIND))
+    write_whole(folder, CHAT_FILE, &file_text(&file, &CHAT_KIND), &CHAT_KIND)
 }
 
 pub fn open_chat(folder: &Path) -> Result<Vec<ChatEntry>, StorageError> {
-    let Some(bytes) = read_if_there(&folder.join(CHAT_FILE))? else {
+    let Some(bytes) = read_if_there(&folder.join(CHAT_FILE), &CHAT_KIND)? else {
         return Ok(Vec::new());
     };
     let file: ChatFileIn = parse_file(&as_text(bytes, &CHAT_KIND)?, &CHAT_KIND)?;
     Ok(file.entries)
 }
 
-fn read_if_there(path: &Path) -> Result<Option<Vec<u8>>, StorageError> {
-    match fs::read(path) {
+fn read_if_there(path: &Path, kind: &FileKind) -> Result<Option<Vec<u8>>, StorageError> {
+    match read_whole(path, kind) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
         Err(e) => Err(not_read(e)),

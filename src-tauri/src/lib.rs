@@ -2389,4 +2389,127 @@ mod tests {
             format!("Proposed: copied to bars 5–8 on \"Bass\" (8 note(s)). 1{COPY_SUMMARY_END}")
         );
     }
+
+    fn notes_write(track: &str, bar: u32, notes: &str, variation: Option<&str>, into: Option<u32>) -> NotesWriteDto {
+        NotesWriteDto {
+            track: track.to_string(),
+            start_bar: bar,
+            end_bar: bar,
+            notes: notes.to_string(),
+            variation: variation.map(str::to_string),
+            into,
+        }
+    }
+
+    fn written(session: &mut Session, write: &NotesWriteDto) -> Result<String, String> {
+        session.write_notes(write.as_write()).map_err(|e| e.to_string())?;
+        write_summary(session.proposal(), session.project().tracks(), write)
+    }
+
+    #[test]
+    fn the_models_words_for_a_write_are_the_ones_read_here() {
+        let write: NotesWriteDto = serde_json::from_str(
+            r#"{"track":"Synth","startBar":1,"endBar":2,"notes":"1.1.000 C4 1/4 v100","variation":" A ","into":3}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            write.as_write(),
+            NotesWrite {
+                track: "Synth",
+                start_bar: 1,
+                end_bar: 2,
+                notes: "1.1.000 C4 1/4 v100",
+                variation: Some(" A "),
+                into: Some(3),
+            }
+        );
+        assert_eq!(write.variation_label(), "A");
+        assert_eq!(notes_write("Synth", 1, "", None, None).variation_label(), "");
+    }
+
+    #[test]
+    fn a_write_summary_counts_the_notes_written_and_those_they_replace() {
+        let mut session = demo_session();
+        assert_eq!(
+            written(&mut session, &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, None, None)),
+            Ok("Proposed on the track \"Synth\": 2 note(s) in place of the 9 that start there now. The user sees the \
+                proposal in their editor, can hear it, and decides whether to accept it. The music has not changed."
+                .to_string())
+        );
+    }
+
+    #[test]
+    fn a_write_summary_names_the_variation_written_by_its_trimmed_label() {
+        let mut session = demo_session();
+        let first = written(&mut session, &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, Some("Busy"), None)).unwrap();
+        let id = session.proposal().unwrap().id;
+        let second = written(&mut session, &notes_write("Synth", 1, "1.1.000 A3 1/1 v80", Some(" Sparse "), Some(id))).unwrap();
+        assert_eq!(
+            first,
+            "Proposed on the track \"Synth\": 2 note(s) in place of the 9 that start there now. It is variation \"Busy\" of \
+             1 in the proposal so far; the user switches between the variations, hears each, and decides whether to \
+             accept one. The music has not changed."
+        );
+        assert_eq!(
+            second,
+            "Proposed on the track \"Synth\": 1 note(s) in place of the 9 that start there now. It is variation \"Sparse\" \
+             of 2 in the proposal so far; the user switches between the variations, hears each, and decides whether to \
+             accept one. The music has not changed."
+        );
+    }
+
+    #[test]
+    fn a_write_joining_another_tracks_proposal_names_every_track_the_variation_changes() {
+        let mut session = demo_session();
+        session.change_track(TrackChange::Add { name: None, sound: "bass" }).unwrap();
+        written(&mut session, &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, None, None)).unwrap();
+        let id = session.proposal().unwrap().id;
+        assert_eq!(
+            written(&mut session, &notes_write("Bass", 1, "1.1.000 A1 1/1 v100", None, Some(id))),
+            Ok("Proposed on the track \"Bass\": 1 note(s) in place of the 0 that start there now. It is one with what is \
+                already proposed for other tracks: together they change \"Synth\", \"Bass\". The user sees the proposal \
+                in their editor, can hear it, and decides whether to accept it. The music has not changed."
+                .to_string())
+        );
+    }
+
+    #[test]
+    fn known_bug_12_a_write_summary_with_no_proposal_open_is_an_error_though_the_write_was_made() {
+        let session = demo_session();
+        assert_eq!(
+            write_summary(session.proposal(), session.project().tracks(), &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, None, None)),
+            Err("the write left no proposal open".to_string())
+        );
+    }
+
+    #[test]
+    fn known_bug_12_a_write_summary_with_no_part_for_the_written_track_is_an_error_though_the_write_was_made() {
+        let mut session = demo_session();
+        session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap();
+        assert_eq!(
+            write_summary(session.proposal(), session.project().tracks(), &notes_write("Bass", 1, DEMO_BAR_1_REWRITE, None, None)),
+            Err("the write left no part for its track".to_string())
+        );
+    }
+
+    #[test]
+    fn a_track_that_is_not_there_has_no_name() {
+        let session = demo_session();
+        assert_eq!(track_name(session.project().tracks(), session.project().tracks()[0].id), "Synth");
+        assert_eq!(track_name(session.project().tracks(), TrackId(99)), "");
+    }
+
+    #[test]
+    fn an_accept_names_the_selected_variation_only_when_the_open_proposal_offers_a_choice() {
+        let mut session = demo_session();
+        assert_eq!(variation_to_be_accepted(session.proposal(), 1), None);
+        written(&mut session, &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, Some("Busy"), None)).unwrap();
+        let id = session.proposal().unwrap().id;
+        assert_eq!(variation_to_be_accepted(session.proposal(), id), None, "one variation is no choice");
+        written(&mut session, &notes_write("Synth", 1, "1.1.000 A3 1/1 v80", Some("Sparse"), Some(id))).unwrap();
+        assert_eq!(variation_to_be_accepted(session.proposal(), id), Some("Busy".to_string()));
+        session.select_variation(id, 1);
+        assert_eq!(variation_to_be_accepted(session.proposal(), id), Some("Sparse".to_string()));
+        assert_eq!(variation_to_be_accepted(session.proposal(), id + 1), None, "a proposal no longer open");
+    }
 }

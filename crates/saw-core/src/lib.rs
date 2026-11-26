@@ -1,6 +1,3 @@
-//! SAW core: the authoritative project model, command API, undo history and
-//! proposals. Pure Rust — no audio, no Tauri — so it stays fast to test-drive.
-
 /// Ticks per quarter note.
 pub const PPQ: u64 = 960;
 
@@ -133,14 +130,11 @@ pub struct NoteRef {
     pub note: NoteId,
 }
 
-/// What a clip holds. Audio clips will be another variant.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ClipContent {
     Midi { notes: Vec<(NoteId, Note)> },
 }
 
-/// A clip exists independently of where (or whether) it sits on the timeline,
-/// so a future clip launcher can reference it too.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Clip {
     pub length_ticks: u64,
@@ -214,8 +208,6 @@ pub struct ClipPlacement {
 }
 
 impl ClipPlacement {
-    /// The timeline tick at which the clip's tick `clip_tick` falls. Every
-    /// clip-to-timeline conversion goes through here and `to_clip`.
     pub(crate) fn to_timeline(&self, clip_tick: u64) -> u64 {
         self.start_tick + clip_tick
     }
@@ -311,8 +303,6 @@ fn is_heard(note: &Note, clip: &Clip, placement: &ClipPlacement, project_end: u6
     note.start_tick < clip.length_ticks && placement.to_timeline(note.start_tick) < project_end
 }
 
-/// The whole project. Owns tempo and meter; all musical-time conversions
-/// go through it so a tempo map can replace the single tempo later.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Project {
     tempo_bpm: f64,
@@ -537,9 +527,6 @@ impl Project {
             + position.tick
     }
 
-    /// Sample frame at which `tick` falls, at `sample_rate` frames per second.
-    /// How many sample frames one tick lasts. With a single tempo this is
-    /// the same everywhere; a tempo map will make it depend on where.
     pub fn frames_per_tick(&self, sample_rate: u32) -> f64 {
         sample_rate as f64 * 60.0 / (self.tempo_bpm * PPQ as f64)
     }

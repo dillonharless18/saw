@@ -4,7 +4,7 @@
 
 use std::fmt;
 
-use crate::notation::bars;
+use crate::notation::{SettingInWords, bars};
 use crate::{
     Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Project, RegionError, SOUNDS, Sound,
     REST_VOLUME, TimelineNote, Track, TrackId,
@@ -247,11 +247,39 @@ pub struct ProjectSettings {
     pub key: Option<KeyChange>,
 }
 
+impl ProjectSettings {
+    fn asks_nothing(&self) -> bool {
+        self.length_bars.is_none() && self.loop_bars.is_none() && self.tempo_bpm.is_none() && self.key.is_none()
+    }
+}
+
 /// What to do about the project's key: put it in one, or in none.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum KeyChange {
     Set(Key),
     Clear,
+}
+
+impl KeyChange {
+    fn key(self) -> Option<Key> {
+        match self {
+            KeyChange::Set(key) => Some(key),
+            KeyChange::Clear => None,
+        }
+    }
+}
+
+const ROOM_MADE_TO_WRITE: &str = "Room made to write up to the end of the project";
+
+fn length_that_will_stand(bars: u32) -> Result<Command, SettingsError> {
+    if !(1..=MAX_BARS).contains(&bars) {
+        return Err(SettingsError::Refused(CommandError::BadLength { bars }));
+    }
+    Ok(Command::SetLength { bars })
+}
+
+fn is_run_of_bars_within(first: u32, last: u32, length_bars: u32) -> bool {
+    1 <= first && first <= last && last <= length_bars
 }
 
 /// What a settings change did.
@@ -840,75 +868,59 @@ impl Session {
     /// An open proposal stays unless the new length cuts it off, as for a
     /// change of settings made by hand.
     pub fn set_project(&mut self, settings: ProjectSettings) -> Result<SettingsChange, SettingsError> {
-        let ProjectSettings {
-            length_bars,
-            loop_bars,
-            tempo_bpm,
-            key,
-        } = settings;
-        if length_bars.is_none() && loop_bars.is_none() && tempo_bpm.is_none() && key.is_none() {
+        if settings.asks_nothing() {
             return Err(SettingsError::NothingAsked);
         }
-        let mut commands = Vec::new();
-        if let Some(bars) = length_bars {
-            // Checked here too, so that a loop is judged against a length that will stand.
-            if !(1..=MAX_BARS).contains(&bars) {
-                return Err(SettingsError::Refused(CommandError::BadLength { bars }));
-            }
-            commands.push(Command::SetLength { bars });
-        }
-        let length_after = length_bars.unwrap_or(self.project.length_bars());
-        if let Some((first, last)) = loop_bars {
-            if first < 1 || last < first || last > length_after {
-                return Err(SettingsError::BadLoopBars {
-                    first,
-                    last,
-                    length_bars: length_after,
-                });
-            }
-            let bar = self.project.time_signature().ticks_per_bar();
-            commands.push(Command::SetLoop {
-                start_tick: (first as u64 - 1) * bar,
-                end_tick: last as u64 * bar,
-            });
-        }
-        if let Some(bpm) = tempo_bpm {
-            commands.push(Command::SetTempo { bpm });
-        }
-        match key {
-            Some(KeyChange::Set(key)) => commands.push(Command::SetKey { key: Some(key) }),
-            Some(KeyChange::Clear) => commands.push(Command::SetKey { key: None }),
-            None => {}
-        }
-
+        let commands = self.settings_commands(settings)?;
         let before = self.project.settings_in_words();
-        let step_before = self.history.undo_step_id();
+        let step = self.apply_as_new_step(commands)?;
+        let proposal_discarded = self.close_proposal_if_cut_off();
+        Ok(SettingsChange {
+            step,
+            changes: self.settings_changed_since(before),
+            proposal_discarded,
+        })
+    }
 
+    fn settings_commands(&self, settings: ProjectSettings) -> Result<Vec<Command>, SettingsError> {
+        let length = settings.length_bars.map(length_that_will_stand).transpose()?;
+        let length_after = settings.length_bars.unwrap_or(self.project.length_bars());
+        let looping = settings.loop_bars.map(|bars| self.loop_command(bars, length_after)).transpose()?;
+        let tempo = settings.tempo_bpm.map(|bpm| Command::SetTempo { bpm });
+        let key = settings.key.map(|change| Command::SetKey { key: change.key() });
+        Ok([length, looping, tempo, key].into_iter().flatten().collect())
+    }
+
+    fn loop_command(&self, (first, last): (u32, u32), length_bars: u32) -> Result<Command, SettingsError> {
+        if !is_run_of_bars_within(first, last, length_bars) {
+            return Err(SettingsError::BadLoopBars { first, last, length_bars });
+        }
+        let bar = self.project.time_signature().ticks_per_bar();
+        Ok(Command::SetLoop {
+            start_tick: (first as u64 - 1) * bar,
+            end_tick: last as u64 * bar,
+        })
+    }
+
+    fn apply_as_new_step(&mut self, commands: Vec<Command>) -> Result<u64, SettingsError> {
+        let step_before = self.history.undo_step_id();
         self.history
             .apply(&mut self.project, commands)
             .map_err(SettingsError::Refused)?;
+        match self.history.undo_step_id() {
+            Some(step) if Some(step) != step_before => Ok(step),
+            _ => Err(SettingsError::AlreadySo),
+        }
+    }
 
-        let step = match self.history.undo_step_id() {
-            Some(step) if Some(step) != step_before => step,
-            _ => return Err(SettingsError::AlreadySo),
-        };
-        let proposal_discarded = self.close_proposal_if_cut_off();
-        let mut changes: Vec<String> = before
+    fn settings_changed_since(&self, before: [SettingInWords; 4]) -> Vec<String> {
+        let changes: Vec<String> = before
             .into_iter()
             .zip(self.project.settings_in_words())
             .filter(|(was, is)| was != is)
             .map(|(was, is)| was.changed_to(&is))
             .collect();
-        if changes.is_empty() {
-            // The one step that changes no setting: the same length, but a
-            // track's clip had to grow to reach the project's end.
-            changes.push("Room made to write up to the end of the project".to_string());
-        }
-        Ok(SettingsChange {
-            step,
-            changes,
-            proposal_discarded,
-        })
+        if changes.is_empty() { vec![ROOM_MADE_TO_WRITE.to_string()] } else { changes }
     }
 
     /// Change the tracks as the model asks: at once, as one undo step, as

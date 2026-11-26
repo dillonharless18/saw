@@ -556,7 +556,7 @@ pub use session::{
 
 #[cfg(test)]
 mod tests {
-    use super::{Clip, ClipId, ClipPlacement, Note, NoteId, PPQ};
+    use super::{Clip, ClipId, ClipPlacement, Command, Key, Note, NoteId, PPQ, Project, TimeSignature, TrackId};
 
     const BAR: u64 = 4 * PPQ;
     const BEAT: u64 = PPQ;
@@ -596,6 +596,14 @@ mod tests {
     }
 
     #[test]
+    fn a_timeline_tick_maps_into_the_clip_as_far_as_any_reach_given_even_past_its_end() {
+        let placed = ClipPlacement { clip: ClipId(1), start_tick: 3 * BAR };
+
+        assert_eq!(placed.to_clip(13 * BAR, u64::MAX), Some(10 * BAR));
+        assert_eq!(placed.to_clip(3 * BAR - 1, u64::MAX), None, "before the clip starts");
+    }
+
+    #[test]
     fn notes_are_a_midi_clips_notes_in_id_order() {
         let clip = Clip::midi(BAR, vec![note(C4, 0), note(E4, BEAT)]);
 
@@ -610,5 +618,75 @@ mod tests {
         clip.notes_mut().retain(|(id, _)| *id != NoteId(2));
 
         assert_eq!(clip.notes(), &[(NoteId(1), note(D4, 0))]);
+    }
+
+    #[test]
+    fn a_note_added_after_one_is_restored_gets_an_id_above_it() {
+        let mut clip = Clip::midi(BAR, vec![note(C4, 0), note(E4, BEAT)]);
+
+        clip.restore_note(NoteId(5), note(D4, 2 * BEAT));
+
+        assert_eq!(clip.insert_note(note(C4, 3 * BEAT)), NoteId(6));
+    }
+
+    fn four_four() -> Project {
+        Project::new(120.0, TimeSignature::new(4, 4))
+    }
+
+    fn track_holding(p: &mut Project, name: &str, notes: Vec<Note>) -> TrackId {
+        let clip = p.add_clip(Clip::midi(BAR, notes));
+        let track = p.add_track(name);
+        p.place_clip(track, clip, 0);
+        track
+    }
+
+    #[test]
+    fn timeline_notes_are_ordered_by_start_then_pitch_and_then_by_track_order() {
+        let mut p = four_four();
+        let first = track_holding(&mut p, "First", vec![note(E4, 0), note(C4, BEAT), note(D4, 0)]);
+        let second = track_holding(&mut p, "Second", vec![note(C4, 0), note(C4, BEAT)]);
+
+        let order: Vec<(TrackId, u8, u64)> = p.timeline_notes().iter().map(|n| (n.track, n.pitch, n.start_tick)).collect();
+
+        assert_eq!(
+            order,
+            vec![(second, C4, 0), (first, D4, 0), (first, E4, 0), (first, C4, BEAT), (second, C4, BEAT)]
+        );
+    }
+
+    #[test]
+    fn placing_a_clip_on_a_track_that_is_not_there_changes_nothing() {
+        let mut p = four_four();
+        let clip = p.add_clip(Clip::midi(BAR, vec![note(C4, 0)]));
+        let before = p.clone();
+
+        p.place_clip(TrackId(99), clip, 0);
+
+        assert_eq!(p, before);
+    }
+
+    #[test]
+    fn an_empty_or_reversed_loop_set_directly_leaves_the_loop_as_it_was() {
+        let mut p = four_four();
+        let before = p.loop_range();
+
+        p.set_loop(BAR, BAR);
+        p.set_loop(2 * BAR, BAR);
+
+        assert_eq!(p.loop_range(), before);
+    }
+
+    #[test]
+    fn a_note_outside_the_key_is_not_refused() {
+        let mut p = four_four();
+        let track = track_holding(&mut p, "Synth", vec![]);
+        let c_major = Key::new(0, "major").expect("C major is a key");
+        p.apply(Command::SetKey { key: Some(c_major) }).unwrap();
+        let c_sharp = C4 + 1;
+
+        let added = p.apply(Command::AddNote { track, pitch: c_sharp, start_tick: 0, duration_ticks: BEAT, velocity: 100 });
+
+        assert!(added.is_ok(), "{added:?}");
+        assert_eq!(p.timeline_notes()[0].pitch, c_sharp);
     }
 }

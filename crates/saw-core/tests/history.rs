@@ -613,3 +613,52 @@ fn a_restore_naming_a_track_that_is_not_there_changes_nothing() {
     assert_eq!(history.apply(&mut p, vec![unknown]), Err(CommandError::UnknownTrack(ghost)));
     assert_eq!(p, before);
 }
+
+#[test]
+fn quantising_to_a_step_of_no_length_is_refused_not_skipped_as_changing_nothing() {
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100)]);
+    let before = p.clone();
+    let mut history = History::new();
+
+    for notes in [refs(&p), Vec::new()] {
+        let touched = history.apply(&mut p, vec![Command::QuantiseNotes { notes, step_ticks: 0 }]);
+        assert_eq!(touched, Err(CommandError::NoStep));
+    }
+    assert_eq!(p, before);
+    assert_eq!(history.undo(&mut p), Ok(None));
+}
+
+#[test]
+fn each_clip_entry_is_put_in_at_its_index_in_the_list_the_entries_before_it_left() {
+    let (mut p, _, _, pad, _, z) = bass_lead_and_pad();
+    let before = p.clone();
+    let spare = p.clone().add_clip(Clip::midi(BAR, Vec::new()));
+    let last_of_two = (2, spare, Some(Clip::midi(BAR, Vec::new())));
+
+    let after_z_is_gone = Command::RestoreClips {
+        tracks: vec![(pad, Vec::new())],
+        clips: vec![(1, z, None), last_of_two.clone()],
+    };
+    assert_eq!(p.apply(after_z_is_gone), Err(CommandError::ClipsDoNotFit), "one clip is left, so 2 is past its end");
+    assert_eq!(p, before);
+
+    let beside_z = Command::RestoreClips {
+        tracks: vec![(pad, Vec::new())],
+        clips: vec![last_of_two],
+    };
+    p.apply(beside_z).expect("two clips are there, so 2 is their end");
+    assert!(p.clip(spare).is_some());
+}
+
+#[test]
+fn a_clip_entry_with_none_takes_the_clip_out_whatever_its_index_says() {
+    let (mut p, _, _, pad, _, z) = bass_lead_and_pad();
+
+    let far_off = Command::RestoreClips {
+        tracks: vec![(pad, Vec::new())],
+        clips: vec![(99, z, None)],
+    };
+    p.apply(far_off).unwrap();
+
+    assert!(p.clip(z).is_none());
+}

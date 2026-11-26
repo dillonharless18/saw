@@ -700,3 +700,88 @@ fn a_place_that_names_a_clip_there_is_not_is_left_out_of_a_copy_and_nothing_is_l
     p.apply(Command::RemoveTrack { track: copy.id }).unwrap();
     assert_eq!(p.tracks(), before.tracks());
 }
+
+fn a_track_called(name: &str, like: &saw_core::Track) -> saw_core::Track {
+    saw_core::Track { id: saw_core::TrackId(999), name: name.to_string(), placements: Vec::new(), ..like.clone() }
+}
+
+fn restore(index: usize, track: saw_core::Track, clips: Vec<(usize, saw_core::ClipId, saw_core::Clip)>) -> Command {
+    Command::RestoreTrack { index, track, clips }
+}
+
+#[test]
+fn a_track_to_restore_that_clashes_with_one_there_or_does_not_fit_is_refused_and_changes_nothing() {
+    let mut p = empty();
+    let synth = p.tracks()[0].clone();
+    let synths_clip = synth.placements[0].clip;
+    let room = || saw_core::Clip::midi(BAR, Vec::new());
+    let other = a_track_called("Other", &synth);
+    let before = p.clone();
+
+    let clashes = [
+        ("its id is taken", synth.id, restore(1, saw_core::Track { name: "Other".to_string(), ..synth.clone() }, Vec::new())),
+        ("its name is taken", other.id, restore(1, a_track_called("Synth", &synth), Vec::new())),
+        ("one of its clips is there", other.id, restore(1, other.clone(), vec![(1, synths_clip, room())])),
+        ("its place is past the tracks", other.id, restore(2, other.clone(), Vec::new())),
+        (
+            "a clip's place is past the clips as they grow",
+            other.id,
+            restore(1, other.clone(), vec![(1, saw_core::ClipId(998), room()), (3, saw_core::ClipId(997), room())]),
+        ),
+    ];
+    for (why, refused, command) in clashes {
+        assert_eq!(p.apply(command), Err(CommandError::TrackExists(refused)), "{why}");
+        assert_eq!(p, before, "{why}: nothing changed");
+    }
+}
+
+#[test]
+fn a_track_to_restore_that_fits_goes_back_with_its_clips_where_they_were_put() {
+    let mut p = empty();
+    let synth = p.tracks()[0].clone();
+    let room = || saw_core::Clip::midi(BAR, Vec::new());
+    let other = a_track_called("Other", &synth);
+
+    p.apply(restore(1, other, vec![(1, saw_core::ClipId(998), room()), (2, saw_core::ClipId(997), room())])).unwrap();
+
+    assert_eq!(names(&p), ["Synth", "Other"]);
+    assert!(p.clip(saw_core::ClipId(998)).is_some() && p.clip(saw_core::ClipId(997)).is_some());
+}
+
+#[test]
+fn removing_a_track_keeps_a_clip_another_track_plays_too() {
+    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    let bass = p.add_track("Bass");
+    let lead = p.add_track("Lead");
+    let shared = p.add_clip(saw_core::Clip::midi(BAR, vec![saw_core::Note::new(C4, 0, SIXTEENTH, 100)]));
+    p.place_clip(bass, shared, 0);
+    p.place_clip(lead, shared, 0);
+    let before = p.clone();
+    let mut history = History::new();
+
+    history.apply(&mut p, vec![Command::RemoveTrack { track: lead }]).unwrap();
+    assert_eq!(names(&p), ["Bass"]);
+    assert!(p.clip(shared).is_some(), "Bass still plays the clip");
+    assert_eq!(summary(&p).len(), 1, "and its note");
+
+    history.undo(&mut p).unwrap().expect("there was a step to undo");
+    assert_eq!(p, before);
+}
+
+#[test]
+fn a_track_playing_one_clip_twice_is_copied_with_one_new_clip_played_twice() {
+    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    let bass = p.add_track("Bass");
+    let riff = p.add_clip(saw_core::Clip::midi(BAR, vec![saw_core::Note::new(C4, 0, SIXTEENTH, 100)]));
+    p.place_clip(bass, riff, 0);
+    p.place_clip(bass, riff, BAR);
+
+    p.apply(duplicate(bass, "Bass copy")).unwrap();
+
+    let copy = &p.tracks()[1];
+    let [first, second] = copy.placements[..] else { panic!("the copy plays twice") };
+    assert_eq!(first.clip, second.clip, "one clip, played twice");
+    assert_ne!(first.clip, riff, "and it is a copy");
+    assert_eq!(p.clip(first.clip), p.clip(riff));
+    assert_eq!((first.start_tick, second.start_tick), (0, BAR));
+}

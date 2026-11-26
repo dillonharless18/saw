@@ -1,0 +1,70 @@
+# Working agreement
+
+These are the rules for work in SAW, whether it is a ticket, an ad-hoc change or a leg of a relay. When the user says something different, follow the user.
+
+## Every change, in order
+
+1. **Plan.** Before any code, write `local_documentation/<feature>/plans/<NN>-<slug>.md`. An ad-hoc change gets its own feature folder. The plan covers what gets built, the seams for tests, the tidy, and the decisions.
+2. **Branch.** Create `<feature>-<NN>-<slug>` from `main`.
+3. **Tidy first.** Use the skill `tidy-first`. The tidy gets its own commit with structure changes only.
+4. **Tests first.** Use the skill `mattpocock-skills:tdd` at the seams the plan names. Where a test would cost more than it shows, skip it and say so in the plan. If you are unsure, ask the user.
+5. **Checks.** As you go, run `npx tsc --noEmit -p .` and single test files. Run `npm run test:all` once at the end.
+6. **Commit, then review.** Use the skill `mattpocock-skills:code-review`, with `main` as the fixed point and the ticket as the spec. Fix every real finding in further commits, then rerun the full suite.
+7. **Report** (see [Reports](#reports)). The user hand-checks the work and says "merge". Then run `git switch main && git merge --ff-only <branch>`.
+
+The definition of done: every acceptance criterion is met by a passing test, or the plan says why it has none. Claude's version is built. The full suite is green. The review has no must-fix open.
+
+## Claude's version
+
+Anything the user can do by hand, the in-app Claude can also do. It is built in the same ticket, never later. That means a tool or a tool operation, guidance in the system prompt, and tests. Three things are exempt: play, stop and the playhead; undo and redo; and saving, opening or creating projects.
+
+Claude's tools are strict, and Anthropic's API compiles strict tools only within limits. Across all the tools together:
+
+- there are at most 20 tools;
+- at most 16 fields can be of more than one type;
+- no field is optional. The API's third limit is 24 optional fields, and the tools keep it by having none.
+
+A field that is not in use takes a stated empty value (`0`, `""`, `"unchanged"` or `-1`), never null. The test "within what Anthropic's API will compile" in `ui/chat/settings.test.tsx` counts all of this.
+
+The tests talk to a scripted provider, never the real API. So if the chat was not tried against the real API, the report says so.
+
+## The app
+
+The user starts the app with `npm run tauri dev -- --no-watch` and the user stops it. Start nothing that runs it. Stop no process you did not start. Running `pgrep -fl "tauri dev"` prints a line while the app is running.
+
+Rust changes reach the app only after a full quit and restart. The UI reloads whenever its files change, so switching branches changes the app the user is running.
+
+## Decisions
+
+- **Engineering choices are yours.** Make them, record them in the plan, and list them in the report.
+- **What the product does is the user's choice.** If the ticket and the feature's `plan.md` do not settle it, ask, with your recommendation.
+- **A new dependency needs the user's OK first.** That covers a crate, an npm package or a download. The OK is recorded in the feature's `plan.md`.
+- **Keep it small and focused.** Deliver the ticket. Anything else you notice goes in the report as a follow-up.
+
+## Git
+
+- Nothing is pushed. There is no remote.
+- `main` moves only by fast-forward, and only on the user's word. A user who starts a relay has given that word for its legs.
+- `local_documentation/` is gitignored and never committed.
+- Commit messages end with the attribution line your session gives.
+
+## Tickets
+
+Tickets live in `local_documentation/<feature>/issues/` (see `issue-tracker.md`). The status line is `**Status:** <value>`, and the values used here are:
+
+- `ready-for-agent`: written and approved;
+- `done (merged YYYY-MM-DD)`: on `main`, with its acceptance criteria ticked;
+- `wontfix`: dropped and kept for the record.
+
+## Reports
+
+A report has these headings, in this order:
+
+1. **What it does**
+2. **Decisions for you**, each with a recommendation
+3. **Things I decided that you didn't ask for**
+4. **What you need to do**: each hand check, with what to try and what should happen, and whether the app needs a full quit and restart
+5. **From the code review**
+6. **Next**
+
+Say plainly what you have not seen or heard running.

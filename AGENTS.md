@@ -2,6 +2,10 @@
 
 A chat-first composing tool: a Tauri desktop app with a React/TypeScript UI and a Rust audio engine.
 
+## Working agreement
+
+How every change here is planned, built, checked, reported and merged, and which decisions are the user's: `docs/agents/working-agreement.md`. Read it before starting any work.
+
 ## Agent skills
 
 ### Issue tracker

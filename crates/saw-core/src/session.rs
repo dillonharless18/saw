@@ -9,6 +9,8 @@ use crate::{
 
 pub const MAX_VARIATIONS: usize = 9;
 
+pub const MAX_NOTES_GAINED: usize = 20_000;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Part {
     pub track: TrackId,
@@ -50,6 +52,12 @@ impl Variation {
 
     fn commands(&self) -> Vec<Command> {
         self.parts.iter().flat_map(Part::commands).collect()
+    }
+
+    fn notes_gained(&self) -> usize {
+        let added: usize = self.parts.iter().map(|p| p.added.len()).sum();
+        let removed: usize = self.parts.iter().map(|p| p.removed.len()).sum();
+        added.saturating_sub(removed)
     }
 }
 
@@ -156,6 +164,42 @@ impl From<Refusal> for TransformError {
     }
 }
 
+enum NotProposed {
+    Refused(Refusal),
+    TooManyNotes { gained: usize },
+}
+
+impl From<Refusal> for NotProposed {
+    fn from(refusal: Refusal) -> Self {
+        NotProposed::Refused(refusal)
+    }
+}
+
+impl From<NotProposed> for WriteError {
+    fn from(not_proposed: NotProposed) -> Self {
+        match not_proposed {
+            NotProposed::Refused(refusal) => refusal.into(),
+            NotProposed::TooManyNotes { gained } => WriteError::TooManyNotes { gained, max: MAX_NOTES_GAINED },
+        }
+    }
+}
+
+impl From<NotProposed> for TransformError {
+    fn from(not_proposed: NotProposed) -> Self {
+        match not_proposed {
+            NotProposed::Refused(refusal) => refusal.into(),
+            NotProposed::TooManyNotes { gained } => TransformError::TooManyNotes { gained, max: MAX_NOTES_GAINED },
+        }
+    }
+}
+
+pub(crate) fn too_many_notes_words(gained: usize, max: usize) -> String {
+    format!(
+        "nothing was proposed: a proposal adds at most {max} notes more than it takes away, and this one would add {gained}. \
+         Propose fewer bars, or fewer copies, at a time."
+    )
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hearing {
     Original,
@@ -201,6 +245,7 @@ pub enum WriteError {
     BeyondProject { bars: String, length_bars: u32 },
     NothingToChange { bars: String },
     TooManyVariations { max: usize },
+    TooManyNotes { gained: usize, max: usize },
     PlainAmongVariations { labels: Vec<String> },
     VariationBesidePlain,
 }
@@ -242,6 +287,7 @@ impl fmt::Display for WriteError {
                  variation label. To add to it, write with variation null. To offer variations in its place, start \
                  again: label every write, the first of them with extend false as the first write of your answer."
             ),
+            WriteError::TooManyNotes { gained, max } => f.write_str(&too_many_notes_words(*gained, *max)),
             WriteError::TooManyVariations { max } => write!(
                 f,
                 "nothing was written: the proposal already has {max} variations, the most it can hold. \
@@ -1268,7 +1314,11 @@ impl Session {
             .collect()
     }
 
-    fn tried(&self, variation: Variation) -> Result<Variation, Refusal> {
+    fn tried(&self, variation: Variation) -> Result<Variation, NotProposed> {
+        let gained = variation.notes_gained();
+        if gained > MAX_NOTES_GAINED {
+            return Err(NotProposed::TooManyNotes { gained });
+        }
         self.with_variation_applied(&variation)?;
         Ok(variation)
     }

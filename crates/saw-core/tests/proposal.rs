@@ -1277,3 +1277,34 @@ fn a_note_of_any_length_built_by_hand_can_still_be_described() {
     let context = Session::new(p).chat_context(&[], None);
     assert!(context.contains("\"Synth\""));
 }
+
+fn lines_in_bar_3(count: usize) -> String {
+    (0..count).map(|_| "3.1.000 C2 1/16 v100\n").collect()
+}
+
+#[test]
+fn a_copy_that_would_add_more_notes_than_a_proposal_may_is_refused_and_the_open_proposal_stays() {
+    let (mut s, _, _) = fixture_with_empty_bass_and_drums();
+    s.edit(vec![Command::SetLength { bars: 999 }]).unwrap();
+    let id = write_bar_3_of(&mut s, "Bass", None, None, &lines_in_bar_3(25)).unwrap().id;
+    let before = s.proposal().cloned();
+
+    let refused = s.copy_bars(BarsCopy { into: Some(id), ..copy(Some("Bass"), (3, 3), 4, 996) });
+
+    assert_eq!(
+        refused.map(|_| ()).unwrap_err().to_string(),
+        "nothing was proposed: a proposal adds at most 20000 notes more than it takes away, and this one would add 24900. \
+         Propose fewer bars, or fewer copies, at a time."
+    );
+    assert_eq!(s.proposal().cloned(), before);
+}
+
+#[test]
+fn a_write_may_add_as_many_notes_as_a_proposal_may_and_no_more() {
+    let (mut s, _, _) = fixture_with_empty_bass_and_drums();
+    let refused = write_bar_3_of(&mut s, "Bass", None, None, &lines_in_bar_3(20_001)).map(|_| ());
+    assert!(refused.unwrap_err().to_string().starts_with("nothing was proposed: a proposal adds at most 20000 notes"));
+    assert!(s.proposal().is_none());
+
+    assert!(write_bar_3_of(&mut s, "Bass", None, None, &lines_in_bar_3(20_000)).is_ok());
+}

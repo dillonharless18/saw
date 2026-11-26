@@ -103,6 +103,7 @@ pub enum TransformError {
     NothingToChange,
     /// The project would refuse the note at `position`.
     Refused { position: String, reason: CommandError },
+    TooManyNotes { gained: usize, max: usize },
 }
 
 impl fmt::Display for TransformError {
@@ -175,6 +176,7 @@ impl fmt::Display for TransformError {
                 write!(f, "nothing would change: the notes are already as that would leave them")
             }
             TransformError::Refused { position, reason } => write!(f, "the note at {position} was refused: {reason}"),
+            TransformError::TooManyNotes { gained, max } => f.write_str(&crate::session::too_many_notes_words(*gained, *max)),
         }
     }
 }

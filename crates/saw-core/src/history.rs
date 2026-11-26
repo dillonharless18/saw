@@ -2,7 +2,9 @@
 //! (later) accepted AI proposals. A step is a batch of commands applied
 //! together; it is stored as the commands that undo it.
 
-use crate::{Command, CommandError, NoteRef, Project};
+use std::collections::{HashMap, HashSet};
+
+use crate::{ClipId, Command, CommandError, NoteId, NoteRef, Project};
 
 /// One step: the commands that reverse it, in the order to apply them, and
 /// a name it keeps as it moves between the undo and redo lists, so a caller
@@ -128,10 +130,10 @@ fn run(
         match project.apply_invertibly(command) {
             Ok((notes, undo)) => {
                 touched.extend(notes);
-                inverse.insert(0, undo);
+                inverse.push(undo);
             }
             Err(error) => {
-                for undo in inverse {
+                for undo in inverse.into_iter().rev() {
                     project
                         .apply(undo)
                         .expect("a command just applied can be reversed");
@@ -140,11 +142,16 @@ fn run(
             }
         }
     }
-    let mut seen = Vec::with_capacity(touched.len());
-    touched.retain(|r| {
-        let keep = project.has_note(*r) && !seen.contains(r);
-        seen.push(*r);
-        keep
-    });
-    Ok((touched, inverse))
+    inverse.reverse();
+    Ok((still_there_once_each(project, touched), inverse))
+}
+
+fn still_there_once_each(project: &Project, touched: Vec<NoteRef>) -> Vec<NoteRef> {
+    let mut seen = HashSet::with_capacity(touched.len());
+    let mut in_clip: HashMap<ClipId, HashSet<NoteId>> = HashMap::new();
+    touched
+        .into_iter()
+        .filter(|r| seen.insert(*r))
+        .filter(|r| in_clip.entry(r.clip).or_insert_with(|| project.note_ids_in(r.clip)).contains(&r.note))
+        .collect()
 }

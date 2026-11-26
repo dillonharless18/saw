@@ -1,7 +1,8 @@
+use std::collections::HashSet;
 use std::fmt;
 
 use crate::{
-    Clip, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MIDI_MAX, MIN_TEMPO, Note, NoteRef, Project, Sound, Track, TrackId,
+    Clip, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, Track, TrackId,
 };
 use crate::notation::pads_with_pitches;
 use crate::quantise::nearest_step_within;
@@ -912,8 +913,8 @@ impl Project {
         keep_note_rules(note, clip_length, self.sound_of_clip(r.clip), Some(r), change)
     }
 
-    pub(crate) fn has_note(&self, r: NoteRef) -> bool {
-        self.note(r).is_some()
+    pub(crate) fn note_ids_in(&self, clip: ClipId) -> HashSet<NoteId> {
+        self.clip(clip).map_or_else(HashSet::new, |clip| clip.notes().iter().map(|(id, _)| *id).collect())
     }
 
     pub(crate) fn note(&self, r: NoteRef) -> Option<Note> {

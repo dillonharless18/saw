@@ -106,45 +106,22 @@ impl Command {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommandError {
-    /// No clip is placed on the track at that tick.
     NoClipAt { track: TrackId, tick: u64 },
-    /// The note doesn't exist (any more).
     UnknownNote(NoteRef),
-    /// A note to restore is already there.
     NoteExists(NoteRef),
-    /// The note would start outside its clip (a note already hidden past its
-    /// end may stay there, up to `MAX_TICKS`), or have a pitch or velocity
-    /// outside MIDI's 0–127. `None` is a note being added.
     OutOfRange(Option<NoteRef>),
-    /// The note would be shorter than one tick. `None` is a note being added.
     TooShort(Option<NoteRef>),
-    /// A project can't be that many bars long.
     BadLength { bars: u32 },
-    /// The tempo is outside `MIN_TEMPO` to `MAX_TEMPO`, or not a number.
     BadTempo,
-    /// Notes were to be quantised to a step of no length.
     NoStep,
-    /// A track cannot be called that: it is no name at all, or another track has it.
     BadTrackName { name: String },
-    /// There is no such track (any more).
     UnknownTrack(TrackId),
-    /// A track to restore, or one of its clips, is already there.
     TrackExists(TrackId),
-    /// The clips to set do not fit the project: a track would play a clip
-    /// that is not there, or a clip would go past the end of the clip list.
     ClipsDoNotFit,
-    /// A project keeps at least one track.
     LastTrack,
-    /// The track has notes, and the change of sound asked for is to or from
-    /// the drum kit: its notes would mean something else.
     SoundChangeNeedsNoNotes { track: TrackId },
-    /// A track's volume is a fader position from 0 to 1.
     BadVolume,
-    /// The note is on a drum track and its pitch is none of the kit's pads.
-    /// `None` is a note being added.
     NotAPad(Option<NoteRef>),
-    /// The loop would be empty, backwards or reach outside the project,
-    /// which is `length_ticks` long.
     BadLoop {
         start_tick: u64,
         end_tick: u64,

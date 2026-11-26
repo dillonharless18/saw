@@ -1390,55 +1390,51 @@ impl Session {
             notes: text,
             ..
         } = *write;
-        let (track, sound) = self
-            .project
-            .track_called(track)
-            .map(|t| (t.id, t.sound))
-            .map_err(|known| WriteError::UnknownTrack {
-                name: track.to_string(),
-                known,
-            })?;
-        let (start_tick, end_tick) = self.project.bar_range(start_bar, end_bar).map_err(WriteError::Region)?;
-        if end_bar > self.project.length_bars() {
-            return Err(WriteError::BeyondProject {
-                bars: bars(start_bar, end_bar),
-                length_bars: self.project.length_bars(),
+        let track = self.track_or(track, |name, known| WriteError::UnknownTrack { name, known })?;
+        let ticks = self.bars_in_project(start_bar, end_bar)?;
+        let added = self.project.parse_notes_for(text, track.sound).map_err(WriteError::Notes)?;
+        let bars_in_words = bars(start_bar, end_bar);
+        let outside = self.positions_outside(&added, ticks);
+        if !outside.is_empty() {
+            return Err(WriteError::OutsideBars {
+                positions: outside,
+                bars: bars_in_words,
             });
         }
-        let added = self.project.parse_notes_for(text, sound).map_err(WriteError::Notes)?;
-
-        let in_bars = |tick: u64| (start_tick..end_tick).contains(&tick);
-        let outside: Vec<String> = added
-            .iter()
-            .filter(|n| !in_bars(n.start_tick))
-            .map(|n| self.project.position_at(n.start_tick).to_string())
-            .collect();
-        let bars = bars(start_bar, end_bar);
-        if !outside.is_empty() {
-            return Err(WriteError::OutsideBars { positions: outside, bars });
-        }
-
-        let removed: Vec<NoteRef> = self
-            .project
-            .timeline_notes()
-            .iter()
-            .filter(|n| n.track == track && in_bars(n.start_tick))
-            .map(|n| n.id)
-            .collect();
+        let removed: Vec<NoteRef> = notes_starting_in(&self.project.timeline_notes(), track.id, ticks).iter().map(|n| n.id).collect();
         if removed.is_empty() && added.is_empty() {
-            return Err(WriteError::NothingToChange { bars });
+            return Err(WriteError::NothingToChange { bars: bars_in_words });
         }
+        let (start_tick, end_tick) = ticks;
         let part = Part {
-            track,
+            track: track.id,
             start_tick,
             end_tick,
             removed,
             added,
         };
-        // A plain write has no label: it is one change, which further plain writes can add to.
         let variation = Variation::of(write.variation.unwrap_or(PLAIN).to_string(), part);
-
         Ok(self.tried(variation)?)
+    }
+
+    fn bars_in_project(&self, start_bar: u32, end_bar: u32) -> Result<(u64, u64), WriteError> {
+        let ticks = self.project.bar_range(start_bar, end_bar).map_err(WriteError::Region)?;
+        let length_bars = self.project.length_bars();
+        if end_bar > length_bars {
+            return Err(WriteError::BeyondProject {
+                bars: bars(start_bar, end_bar),
+                length_bars,
+            });
+        }
+        Ok(ticks)
+    }
+
+    fn positions_outside(&self, notes: &[Note], (start, end): (u64, u64)) -> Vec<String> {
+        notes
+            .iter()
+            .filter(|n| !(start..end).contains(&n.start_tick))
+            .map(|n| self.project.position_at(n.start_tick).to_string())
+            .collect()
     }
 
     fn tried(&self, variation: Variation) -> Result<Variation, Refusal> {

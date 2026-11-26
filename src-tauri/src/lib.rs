@@ -6,7 +6,7 @@ use std::time::Duration;
 use saw_core::storage::{self, ChatEntry, StorageError};
 use saw_core::{
     BarsCopy, ClipId, Command, CommandError, Hearing, Key, KeyChange, MixChange, NoteId, NoteRef, NotesWrite, Project, ProjectSettings,
-    PADS, Pad, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, Sound, TimeSignature, TrackChange, TrackId, TrackSetting, Transform, TransformTarget,
+    PADS, Pad, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, SettingsChange, Sound, TimeSignature, TrackChange, TrackId, TrackSetting, Transform, TransformTarget,
 };
 use saw_engine::output::start_default_output;
 use saw_engine::{EngineHandle, Sequence};
@@ -1031,52 +1031,80 @@ struct SettingsResult {
     project: ProjectView,
 }
 
-/// Change the project's length, loop, tempo and key together, at once, as
-/// one undo step. Errors are worded for the model.
-#[tauri::command]
-fn set_project(state: tauri::State<'_, AppState>, settings: ProjectSettingsDto) -> Result<SettingsResult, String> {
-    let loop_bars = match (settings.loop_start_bar, settings.loop_end_bar) {
-        (Some(first), Some(last)) => Some((first, last)),
-        (None, None) => None,
-        _ => return Err("nothing was changed: give both loop_start_bar and loop_end_bar, or neither".to_string()),
-    };
-    let key = match (settings.key, settings.clear_key) {
-        (Some(_), true) => return Err("nothing was changed: give a key or ask for none, not both".to_string()),
-        (Some(KeyDto { root, scale }), false) => {
-            Some(KeyChange::Set(Key::named(root, &scale).map_err(|e| format!("nothing was changed: {e}"))?))
-        }
-        (None, true) => Some(KeyChange::Clear),
-        (None, false) => None,
-    };
-    let mut session = lock(&state.session, "session")?;
-    let change = session
-        .set_project(ProjectSettings {
-            length_bars: settings.length_bars,
+impl ProjectSettingsDto {
+    fn into_settings(self) -> Result<ProjectSettings, String> {
+        let loop_bars = loop_bars_asked(self.loop_start_bar, self.loop_end_bar)?;
+        let key = key_change_asked(self.key, self.clear_key)?;
+        Ok(ProjectSettings {
+            length_bars: self.length_bars,
             loop_bars,
-            tempo_bpm: settings.tempo_bpm,
+            tempo_bpm: self.tempo_bpm,
             key,
         })
-        .map_err(|e| e.to_string())?;
-    play_session(&state, &session)?;
-    let mut summary = format!(
+    }
+}
+
+fn loop_bars_asked(loop_start_bar: Option<u32>, loop_end_bar: Option<u32>) -> Result<Option<(u32, u32)>, String> {
+    match (loop_start_bar, loop_end_bar) {
+        (Some(first), Some(last)) => Ok(Some((first, last))),
+        (None, None) => Ok(None),
+        _ => Err("nothing was changed: give both loop_start_bar and loop_end_bar, or neither".to_string()),
+    }
+}
+
+fn key_change_asked(key: Option<KeyDto>, clear_key: bool) -> Result<Option<KeyChange>, String> {
+    match (key, clear_key) {
+        (Some(_), true) => Err("nothing was changed: give a key or ask for none, not both".to_string()),
+        (Some(KeyDto { root, scale }), false) => {
+            Ok(Some(KeyChange::Set(Key::named(root, &scale).map_err(|e| format!("nothing was changed: {e}"))?)))
+        }
+        (None, true) => Ok(Some(KeyChange::Clear)),
+        (None, false) => Ok(None),
+    }
+}
+
+fn done_words(changes: &[String]) -> String {
+    format!(
         "Done: {}. It took effect at once; the user sees it in the chat and can undo it.",
-        change.changes.join("; ")
-    );
-    // A key just set is spelt out, so notes written next are written from it and not from memory.
+        changes.join("; ")
+    )
+}
+
+const PROPOSAL_PAST_THE_NEW_END_DISCARDED: &str =
+    " The change you had proposed was discarded, because it reached beyond the project's new end; tell the user.";
+
+fn settings_summary(change: &SettingsChange, key: Option<KeyChange>) -> String {
+    let mut summary = done_words(&change.changes);
     if let Some(KeyChange::Set(key)) = key {
         summary.push_str(&format!(" The project is in {}.", key.described()));
     }
     if change.proposal_discarded {
-        summary.push_str(
-            " The change you had proposed was discarded, because it reached beyond the project's new end; tell the user.",
-        );
+        summary.push_str(PROPOSAL_PAST_THE_NEW_END_DISCARDED);
     }
-    Ok(SettingsResult {
-        summary,
-        changes: change.changes,
-        step: change.step,
-        project: ProjectView::of(&session),
-    })
+    summary
+}
+
+impl SettingsResult {
+    fn of(summary: String, change: SettingsChange, session: &Session) -> Self {
+        SettingsResult {
+            summary,
+            changes: change.changes,
+            step: change.step,
+            project: ProjectView::of(session),
+        }
+    }
+}
+
+/// Change the project's length, loop, tempo and key together, at once, as
+/// one undo step. Errors are worded for the model.
+#[tauri::command]
+fn set_project(state: tauri::State<'_, AppState>, settings: ProjectSettingsDto) -> Result<SettingsResult, String> {
+    let settings = settings.into_settings()?;
+    let mut session = lock(&state.session, "session")?;
+    let change = session.set_project(settings).map_err(|e| e.to_string())?;
+    play_session(&state, &session)?;
+    let summary = settings_summary(&change, settings.key);
+    Ok(SettingsResult::of(summary, change, &session))
 }
 
 /// What a tool of the model's that answers with the project gets back: a
@@ -1221,45 +1249,54 @@ enum TrackChangeDto {
     SetSound { track: String, sound: String },
 }
 
+impl TrackChangeDto {
+    fn as_asked(&self) -> TrackChange<'_> {
+        match self {
+            TrackChangeDto::Add { name, sound } => TrackChange::Add {
+                name: name.as_deref(),
+                sound,
+            },
+            TrackChangeDto::Duplicate { track, name } => TrackChange::Duplicate {
+                track,
+                name: name.as_deref(),
+            },
+            TrackChangeDto::Rename { track, name } => TrackChange::Rename { track, name },
+            TrackChangeDto::Delete { track } => TrackChange::Delete { track },
+            TrackChangeDto::SetSound { track, sound } => TrackChange::SetSound { track, sound },
+        }
+    }
+
+    fn adds_a_track(&self) -> bool {
+        matches!(self, TrackChangeDto::Add { .. })
+    }
+}
+
+const NEW_TRACK_HAS_NO_NOTES: &str =
+    " It has no notes yet: propose some with write_notes, naming the track as it is named here.";
+const PROPOSAL_DISCARDED_BY_A_TRACK_CHANGE: &str =
+    " The change you had proposed was discarded, as it is by any change to the tracks; propose it again if it \
+             is still wanted, and tell the user.";
+
+fn track_change_summary(made: &SettingsChange, added_a_track: bool) -> String {
+    let mut summary = done_words(&made.changes);
+    if added_a_track {
+        summary.push_str(NEW_TRACK_HAS_NO_NOTES);
+    }
+    if made.proposal_discarded {
+        summary.push_str(PROPOSAL_DISCARDED_BY_A_TRACK_CHANGE);
+    }
+    summary
+}
+
 /// Add, rename or delete a track, or change what one plays, at once, as
 /// one undo step. Answers as `set_project` does; errors are worded for the model.
 #[tauri::command]
 fn change_track(state: tauri::State<'_, AppState>, change: TrackChangeDto) -> Result<SettingsResult, String> {
-    let asked = match &change {
-        TrackChangeDto::Add { name, sound } => TrackChange::Add {
-            name: name.as_deref(),
-            sound,
-        },
-        TrackChangeDto::Duplicate { track, name } => TrackChange::Duplicate {
-            track,
-            name: name.as_deref(),
-        },
-        TrackChangeDto::Rename { track, name } => TrackChange::Rename { track, name },
-        TrackChangeDto::Delete { track } => TrackChange::Delete { track },
-        TrackChangeDto::SetSound { track, sound } => TrackChange::SetSound { track, sound },
-    };
     let mut session = lock(&state.session, "session")?;
-    let made = session.change_track(asked).map_err(|e| e.to_string())?;
+    let made = session.change_track(change.as_asked()).map_err(|e| e.to_string())?;
     play_session(&state, &session)?;
-    let mut summary = format!(
-        "Done: {}. It took effect at once; the user sees it in the chat and can undo it.",
-        made.changes.join("; ")
-    );
-    if matches!(change, TrackChangeDto::Add { .. }) {
-        summary.push_str(" It has no notes yet: propose some with write_notes, naming the track as it is named here.");
-    }
-    if made.proposal_discarded {
-        summary.push_str(
-            " The change you had proposed was discarded, as it is by any change to the tracks; propose it again if it \
-             is still wanted, and tell the user.",
-        );
-    }
-    Ok(SettingsResult {
-        summary,
-        changes: made.changes,
-        step: made.step,
-        project: ProjectView::of(&session),
-    })
+    let summary = track_change_summary(&made, change.adds_a_track());
+    Ok(SettingsResult::of(summary, made, &session))
 }
 
 /// A change to a track's mix from the model's `mix_track` tool (see `MixChange` in the core).

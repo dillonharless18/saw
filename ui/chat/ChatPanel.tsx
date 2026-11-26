@@ -81,9 +81,10 @@ export interface ChatHandle {
   /**
    * Write the conversation into the project's folder now, whether or not it
    * has changed: the project was just saved, perhaps somewhere new. Never
-   * rejects; a failure is shown in the panel.
+   * rejects; a failure is shown in the panel, and resolves to why it failed,
+   * or null.
    */
-  save(): Promise<void>;
+  save(): Promise<string | null>;
   /** Stop the reply Claude is writing, if there is one. */
   stop(): void;
 }
@@ -433,13 +434,13 @@ export function ChatPanel({
   useEffect(() => onWaitingForFirstSave(waitingForFirstSave), [onWaitingForFirstSave, waitingForFirstSave]);
 
   /** Write the conversation into the project's folder, if it has one. */
-  async function write() {
+  async function write(): Promise<string | null> {
     // Never over a saved conversation that has not been read yet, or that could not be and has nothing to replace it.
     if (!loaded) {
       writeOnceLoaded.current = true;
-      return;
+      return null;
     }
-    if (unreadable.current && conversation.length === 0) return;
+    if (unreadable.current && conversation.length === 0) return null;
     const thisWrite = ++writesStarted.current;
     try {
       const outcome = await bridge.saveChat(conversation);
@@ -452,10 +453,13 @@ export function ChatPanel({
         setLatestWriteOutcome(outcome);
       }
       setStorageError(null);
+      return null;
     } catch (error) {
       // Not tried again until the conversation changes, so one failure is said once.
       onDisk.current = conversationText;
-      setStorageError(messageOf(error));
+      const why = messageOf(error);
+      setStorageError(why);
+      return why;
     }
   }
   const latestWrite = useRef(write);

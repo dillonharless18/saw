@@ -354,6 +354,25 @@ describe("a conversation in a never-saved project", () => {
     expect(shownAsEdited()).toBe(false);
   });
 
+  it("stays, and says why, if the conversation cannot be written after the project is saved", async () => {
+    const { bridge, user } = await talkedTo((b) => (b.pickedInOpenPanel = waltz));
+    await untilShownAsEdited();
+    const saveChat = bridge.saveChat;
+    bridge.saveChat = async (entries) => {
+      if (bridge.savedAs !== null) throw "The conversation could not be saved: it could not be written: the disk is full";
+      return saveChat(entries);
+    };
+    await user.keyboard(OPEN);
+    await answer(user, "Save");
+
+    const alert = await within(prompt()!).findByRole("alert");
+    expect(alert.textContent).toContain("the disk is full");
+    expect(bridge.openCalls).toBe(0);
+    expect(reply()).not.toBeNull();
+    await answer(user, "Don't Save");
+    await waitFor(() => expect(name()).toBe("Waltz"));
+  });
+
   it("no longer counts after Clear chat: the marker goes and New asks nothing", async () => {
     const { bridge, user } = await talkedTo();
     await untilShownAsEdited();

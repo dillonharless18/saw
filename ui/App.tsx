@@ -294,7 +294,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     setSavedAs(saved.name);
     setWhole(saved.project);
     setNotice(null);
-    await chat.current?.save();
+    return (await chat.current?.save()) ?? null;
   }, []);
 
   /** Save the project where it lives; the first time, or with `saveAs`, where the user says. */
@@ -387,7 +387,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     // The save panel was cancelled: still here, still asking.
     if (saved === null) return;
     // The conversation is written too before this project is left.
-    await showSaved(saved);
+    const whyConversationNotWritten = await showSaved(saved);
+    if (whyConversationNotWritten !== null) {
+      setLeaveError(whyConversationNotWritten);
+      return;
+    }
     // Edited while the save was being written: there is something to lose again.
     if (saved.project.unsaved) return;
     setLeaving(null);

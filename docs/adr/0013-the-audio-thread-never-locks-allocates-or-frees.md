@@ -1,0 +1,50 @@
+# 13. The audio thread never locks, allocates or frees
+
+## Context
+
+`crates/saw-engine` renders every sample SAW plays. The audio driver
+calls `AudioProcessor::process` once a block, on a thread of its own,
+and wants the block back within a few milliseconds. A lock that the UI
+side holds, a call into the allocator or a free can each take longer
+than that now and then, and a late block is heard as a click or a gap.
+The project model lives on the UI side and changes under the user's
+edits.
+
+## Decision
+
+- **The audio thread never touches the project.** The UI side turns the
+  project into a `Sequence` (notes in frames, sorted by start, each
+  track's level, the loop, the frames a tick lasts) and hands it over.
+  Nothing on the audio thread converts musical time or reads a track.
+- **Everything is handed over through lock-free queues.** `EngineHandle`
+  pushes commands (play, stop, load, seek, audition) on an `rtrb` ring
+  buffer of 256; the processor applies all that are waiting at the
+  start of each block. A full queue means the audio thread has stalled,
+  and the command is dropped rather than block the UI. The playhead, in
+  frames and in ticks, comes back through atomics.
+- **The audio thread does not free what it is handed.** A sequence that
+  a load replaces goes back to the UI side on a second ring buffer of
+  16, and the handle frees what is waiting there each time it sends. If
+  that queue is full, the sequence is leaked (`std::mem::forget`): a
+  leak is the lesser evil than freeing on the audio thread.
+- **Every pool is fixed in size.** The synth has 16 voices and the kit
+  16 hits; a note or hit beyond them takes the place of the one that
+  would be missed least. There are 64 level slots, and any track beyond
+  shares the last one. Nothing on the audio thread grows a `Vec` or a
+  map.
+- **Starting, stopping and every change are eased.** A start or stop
+  fades over 20 ms, a track's level glides to a new one over about
+  10 ms, a hit whose place is taken fades out under the one that takes
+  it, and a load releases what is no longer there instead of cutting
+  it, so that none of them clicks.
+
+## Consequences
+
+- An edit is heard from the next block, not at once: the processor
+  takes a load up only when it next runs, so the playhead in ticks is the
+  engine's own count, in the tempo it is playing (ADR 9).
+- Many loads taken up in one block can leak sequences. It needs more
+  than 16 loads between two blocks, which only a test does.
+- `output.rs` opens the real device and is the one part with no
+  automated test; everything it calls is behind `AudioProcessor`, which
+  the tests drive block by block with no device.

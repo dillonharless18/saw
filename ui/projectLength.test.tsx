@@ -1,13 +1,14 @@
 // Seam: the project's length, set by hand in the header, through the UI.
 // The bridge is faked at the IPC boundary; `respond` plays the Rust core.
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import type { ProjectView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
+import { renderLoaded } from "./testing/renderLoaded";
 import { click, GUTTER, project, useFixedRollSize } from "./testing/rollFixture";
 
 beforeEach(useFixedRollSize);
@@ -27,9 +28,7 @@ async function renderApp() {
     project: command.type === "setLength" ? lengthened(command.bars) : project,
     notes: [],
   });
-  render(<App bridge={bridge} />);
-  const canvas = await screen.findByLabelText("Piano roll");
-  await act(async () => {});
+  const canvas = await renderLoaded(<App bridge={bridge} />);
   const bars = screen.getByLabelText("Bars") as HTMLInputElement;
   return { bridge, canvas, bars, user: userEvent.setup() };
 }
@@ -165,9 +164,7 @@ describe("the roll after the length changes", () => {
 
   it("spans the project even when the loop covers only part of it", async () => {
     const bridge = createFakeBridge({ ...lengthened(4), loopRange: { startTick: 3_840, endTick: 7_680 } });
-    render(<App bridge={bridge} />);
-    const canvas = await screen.findByLabelText("Piano roll");
-    await act(async () => {});
+    const canvas = await renderLoaded(<App bridge={bridge} />);
 
     // Grid x 0 is the start of the project (tick 0), not the start of the loop.
     fireEvent.mouseDown(canvas, { button: 0, clientX: GUTTER + 1, clientY: 230 });

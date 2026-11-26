@@ -4,11 +4,12 @@
 // 44 px gutter: 0.1 px per tick when fitted. Where a click lands tells us
 // what the roll is showing, so the view is checked through the notes added.
 
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import { createFakeBridge } from "../testing/fakeBridge";
+import { renderLoaded } from "../testing/renderLoaded";
 import { click, drag, GUTTER, onHigh, project, ref, high, useFixedRollSize } from "../testing/rollFixture";
 import { WHEEL_ZOOM_RATE } from "./PianoRoll";
 import { useCanvasStandIn } from "../testing/canvasStandIn";
@@ -18,9 +19,7 @@ afterEach(cleanup);
 
 async function renderApp() {
   const bridge = createFakeBridge(project);
-  render(<App bridge={bridge} />);
-  const canvas = await screen.findByLabelText("Piano roll");
-  await act(async () => {});
+  const canvas = await renderLoaded(<App bridge={bridge} />);
   return { bridge, canvas, ruler: screen.getByLabelText("Ruler") };
 }
 

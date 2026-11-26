@@ -4,7 +4,7 @@
 // The bridge is faked at the IPC boundary: `chooseFromFileMenu` plays the
 // native menu, which is built in Rust and only says which item was chosen.
 
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -12,6 +12,7 @@ import App from "./App";
 import type { FileMenuItem, ProjectView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
 import { shownAsEdited, shownName } from "./testing/projectTitle";
+import { renderLoaded } from "./testing/renderLoaded";
 import { project, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider, says, type Script } from "./testing/scriptedProvider";
 
@@ -21,9 +22,7 @@ afterEach(cleanup);
 async function renderApp(open: ProjectView = project, scripts: Script[] = []) {
   const bridge = createFakeBridge(open);
   const provider = createScriptedProvider(...scripts);
-  render(<App bridge={bridge} createProvider={() => provider} />);
-  await screen.findByLabelText("Piano roll");
-  await act(async () => {});
+  await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
   const choose = (item: FileMenuItem) => act(async () => bridge.chooseFromFileMenu(item));
   return { bridge, provider, choose, user: userEvent.setup() };
 }

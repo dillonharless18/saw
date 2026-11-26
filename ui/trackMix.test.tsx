@@ -4,7 +4,7 @@
 // Rust core, which keeps the setting (saved with the project, not an undo
 // step) and has the engine play each track at its level.
 
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -13,6 +13,7 @@ import { FADER_END_INSET } from "./Fader";
 import type { ProjectView } from "./bridge";
 import { createFakeBridge, REST_VOLUME, track } from "./testing/fakeBridge";
 import { shownAsEdited } from "./testing/projectTitle";
+import { renderLoaded } from "./testing/renderLoaded";
 import { click, high, low, onLow, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider } from "./testing/scriptedProvider";
 
@@ -27,9 +28,7 @@ const twoTracks: ProjectView = { ...project, tracks: [track(SYNTH, "Synth"), tra
 
 async function renderApp(open: ProjectView = twoTracks) {
   const bridge = createFakeBridge(open);
-  render(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
-  await screen.findByLabelText("Piano roll");
-  await act(async () => {});
+  await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
   return { bridge, user: userEvent.setup() };
 }
 

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { NoteView } from "../bridge";
 import { createFakeBridge } from "../testing/fakeBridge";
+import { renderLoaded } from "../testing/renderLoaded";
 import {
   click,
   drag,
@@ -28,11 +29,7 @@ beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
 async function renderApp(bridge = createFakeBridge(project)) {
-  render(<App bridge={bridge} />);
-  const canvas = await screen.findByLabelText("Piano roll");
-  // The canvas appears before the roll has rendered with its measured size;
-  // let that render land so presses hit a laid-out grid.
-  await act(async () => {});
+  const canvas = await renderLoaded(<App bridge={bridge} />);
   return { bridge, canvas };
 }
 

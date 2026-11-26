@@ -1,12 +1,13 @@
 // Seam: the tempo, set by hand in the header, through the UI.
 // The bridge is faked at the IPC boundary; `respond` plays the Rust core.
 
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import { createFakeBridge } from "./testing/fakeBridge";
+import { renderLoaded } from "./testing/renderLoaded";
 import { project, useFixedRollSize } from "./testing/rollFixture";
 
 beforeEach(useFixedRollSize);
@@ -18,9 +19,7 @@ async function renderApp() {
     project: command.type === "setTempo" ? { ...project, tempoBpm: command.bpm } : project,
     notes: [],
   });
-  render(<App bridge={bridge} />);
-  await screen.findByLabelText("Piano roll");
-  await act(async () => {});
+  await renderLoaded(<App bridge={bridge} />);
   const tempo = screen.getByLabelText("Tempo") as HTMLInputElement;
   return { bridge, tempo, user: userEvent.setup() };
 }

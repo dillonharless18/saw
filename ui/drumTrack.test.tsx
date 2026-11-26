@@ -5,7 +5,7 @@
 // roll is given a fixed size: 480 px tall, which a drum track's eight pad
 // rows share at 60 px each, the open hat at the top and the kick at the foot.
 
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -15,6 +15,7 @@ import { rollRows } from "./pianoRoll/geometry";
 import { noteText } from "./pianoRoll/noteText";
 import { PAD_GUTTER } from "./pianoRoll/PianoRoll";
 import { createFakeBridge, PADS, track } from "./testing/fakeBridge";
+import { renderLoaded } from "./testing/renderLoaded";
 import { click, GRID_STEP, low, onLow, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider } from "./testing/scriptedProvider";
 import { showTrack } from "./tracks";
@@ -44,9 +45,7 @@ const withDrums: ProjectView = {
 async function renderApp(open: ProjectView = withDrums) {
   const bridge = createFakeBridge(open);
   const provider = createScriptedProvider();
-  render(<App bridge={bridge} createProvider={() => provider} />);
-  const canvas = await screen.findByLabelText("Piano roll");
-  await act(async () => {});
+  const canvas = await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
   return { bridge, canvas, user: userEvent.setup() };
 }
 

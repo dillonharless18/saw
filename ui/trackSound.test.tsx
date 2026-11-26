@@ -6,13 +6,14 @@
 // roll is given a fixed size: 480 px tall, which a pitched track's 24 rows
 // share at 20 px each.
 
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import type { NoteView, ProjectView } from "./bridge";
 import { createFakeBridge, PADS, SOUNDS, track } from "./testing/fakeBridge";
+import { renderLoaded } from "./testing/renderLoaded";
 import { click, GUTTER, pressKey, project, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider } from "./testing/scriptedProvider";
 import { showTrack } from "./tracks";
@@ -42,9 +43,7 @@ const three: ProjectView = {
 async function renderApp(open: ProjectView = three) {
   const bridge = createFakeBridge(open);
   const provider = createScriptedProvider();
-  render(<App bridge={bridge} createProvider={() => provider} />);
-  const canvas = await screen.findByLabelText("Piano roll");
-  await act(async () => {});
+  const canvas = await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
   return { bridge, canvas, user: userEvent.setup() };
 }
 

@@ -1,13 +1,14 @@
 // Seam: the chat panel through the app, with the bridge and the model
 // provider faked. Stopping a reply in flight, and sending over one.
 
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import { stoppedNote } from "../model/chat";
 import { createFakeBridge } from "../testing/fakeBridge";
+import { renderLoaded } from "../testing/renderLoaded";
 import { low, project, ref, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, stalls, turn, type Script } from "../testing/scriptedProvider";
 
@@ -19,9 +20,7 @@ const STOPPED = "You stopped this reply.";
 async function renderApp(...scripts: Script[]) {
   const bridge = createFakeBridge(project);
   const provider = createScriptedProvider(...scripts);
-  render(<App bridge={bridge} createProvider={() => provider} />);
-  await screen.findByLabelText("Piano roll");
-  await act(async () => {});
+  await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
   return { bridge, provider, user: userEvent.setup() };
 }
 

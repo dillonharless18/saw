@@ -3,7 +3,7 @@
 // window, Quit) asks first. The bridge is faked at the IPC boundary: it
 // plays the Rust core, the macOS panels and the window being closed.
 
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -11,6 +11,7 @@ import App from "./App";
 import type { NamedProject, ProjectView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
 import { shownAsEdited, shownName } from "./testing/projectTitle";
+import { renderLoaded } from "./testing/renderLoaded";
 import { click, onLow, project, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider } from "./testing/scriptedProvider";
 
@@ -23,9 +24,7 @@ const edited: ProjectView = { ...project, unsaved: true };
 async function renderApp(open: ProjectView = edited, setUp: (bridge: ReturnType<typeof createFakeBridge>) => void = () => {}) {
   const bridge = createFakeBridge(open);
   setUp(bridge);
-  render(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
-  await screen.findByLabelText("Piano roll");
-  await act(async () => {});
+  await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
   return { bridge, user: userEvent.setup() };
 }
 

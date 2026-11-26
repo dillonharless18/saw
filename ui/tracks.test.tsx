@@ -5,13 +5,14 @@
 // `respondHistory` play the Rust core. The fixture's two notes are on track
 // 1 ("Synth"); these tests add a track 2 ("Bass") with a note of its own.
 
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import type { NoteView, ProjectView, TrackView } from "./bridge";
 import { createFakeBridge, track } from "./testing/fakeBridge";
+import { renderLoaded } from "./testing/renderLoaded";
 import { click, GUTTER, high, low, onLow, openProposal, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
 import { asks, createScriptedProvider, says } from "./testing/scriptedProvider";
 import { changedTracks, showTrack } from "./tracks";
@@ -37,9 +38,7 @@ const twoTracks: ProjectView = {
 async function renderApp(open: ProjectView = twoTracks) {
   const bridge = createFakeBridge(open);
   const provider = createScriptedProvider();
-  render(<App bridge={bridge} createProvider={() => provider} />);
-  const canvas = await screen.findByLabelText("Piano roll");
-  await act(async () => {});
+  const canvas = await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
   return { bridge, canvas, user: userEvent.setup() };
 }
 
@@ -196,9 +195,7 @@ describe("a selection never outlives its track being shown", () => {
     bridge.proposalTrack = BASS;
     const write = { id: "w1", name: "write_notes", input: { track: "Bass", start_bar: 1, end_bar: 1, notes: "", variation: null, extend: false } };
     const provider = createScriptedProvider(asks(write), says("A bassline."));
-    render(<App bridge={bridge} createProvider={() => provider} />);
-    const canvas = await screen.findByLabelText("Piano roll");
-    await act(async () => {});
+    const canvas = await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
     const user = userEvent.setup();
     await click(canvas, onLow);
     expect(selected()).toBe("1 note selected");
@@ -255,9 +252,7 @@ describe("a proposal for a track that is not showing", () => {
     bridge.proposalTrack = BASS;
     const write = { id: "w1", name: "write_notes", input: { track: "Bass", start_bar: 1, end_bar: 1, notes: "", variation: null, extend: false } };
     const provider = createScriptedProvider(asks(write), says("A bassline."));
-    render(<App bridge={bridge} createProvider={() => provider} />);
-    await screen.findByLabelText("Piano roll");
-    await act(async () => {});
+    await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
     const user = userEvent.setup();
     expect(showing()).toBe("Synth");
 
@@ -277,9 +272,7 @@ describe("duplicating a track", () => {
   async function renderThree() {
     const bridge = createFakeBridge(three);
     const provider = createScriptedProvider();
-    render(<App bridge={bridge} createProvider={() => provider} />);
-    await screen.findByLabelText("Piano roll");
-    await act(async () => {});
+    await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
     return { bridge, user: userEvent.setup() };
   }
 
@@ -391,9 +384,7 @@ describe("a proposal that changes several tracks", () => {
   async function askFor(...tracks: string[]) {
     const bridge = createFakeBridge(three);
     const provider = createScriptedProvider(...tracks.map((name, n) => asks(writes(name, `w${n}`))), says("A groove."));
-    render(<App bridge={bridge} createProvider={() => provider} />);
-    await screen.findByLabelText("Piano roll");
-    await act(async () => {});
+    await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
     const user = userEvent.setup();
     return { bridge, user };
   }
@@ -447,9 +438,7 @@ describe("a proposal that changes several tracks", () => {
       asks(labelled("Drums", "2", "c")),
       says("A groove."),
     );
-    render(<App bridge={bridge} createProvider={() => provider} />);
-    await screen.findByLabelText("Piano roll");
-    await act(async () => {});
+    await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
     const user = userEvent.setup();
     await ask(user);
     expect(marked()).toEqual(["Bass", "Drums"]);

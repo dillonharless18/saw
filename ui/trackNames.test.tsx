@@ -4,13 +4,14 @@
 // play the Rust core, which owns the rules for a track's name and takes a
 // deleted track's notes with it.
 
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import type { NoteView, ProjectView } from "./bridge";
 import { createFakeBridge, track } from "./testing/fakeBridge";
+import { renderLoaded } from "./testing/renderLoaded";
 import { click, high, low, onLow, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
 import { neighbourOf } from "./tracks";
 import { createScriptedProvider } from "./testing/scriptedProvider";
@@ -41,9 +42,7 @@ const without = (id: number): ProjectView => ({
 
 async function renderApp(open: ProjectView = threeTracks) {
   const bridge = createFakeBridge(open);
-  render(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
-  await screen.findByLabelText("Piano roll");
-  await act(async () => {});
+  await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
   return { bridge, user: userEvent.setup() };
 }
 

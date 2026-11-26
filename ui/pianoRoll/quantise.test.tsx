@@ -3,12 +3,13 @@
 // The bridge is faked at the IPC boundary; `respond` plays the Rust core,
 // which is where the snapping itself is done and tested.
 
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { NoteView } from "../bridge";
 import { createFakeBridge } from "../testing/fakeBridge";
+import { renderLoaded } from "../testing/renderLoaded";
 import {
   click,
   GRID_STEP,
@@ -27,10 +28,7 @@ beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
 async function renderApp(bridge = createFakeBridge(project)) {
-  render(<App bridge={bridge} />);
-  const canvas = await screen.findByLabelText("Piano roll");
-  // Let the roll render at its measured size, so presses hit a laid-out grid.
-  await act(async () => {});
+  const canvas = await renderLoaded(<App bridge={bridge} />);
   return { bridge, canvas };
 }
 

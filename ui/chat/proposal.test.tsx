@@ -4,13 +4,14 @@
 // holds the proposal) and the model provider is scripted. The tool loop, the
 // write_notes tool, the chat panel and the app's keys run for real.
 
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ModelEvent, ModelProvider, ToolCall } from "../model/provider";
 import { createFakeBridge } from "../testing/fakeBridge";
+import { renderLoaded } from "../testing/renderLoaded";
 import { click, GUTTER, low, onLow, project, ref, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, turn, type Script } from "../testing/scriptedProvider";
 
@@ -38,9 +39,7 @@ async function renderApp(scripts: Script[] = proposes, scripted?: ModelProvider)
     ],
   };
   const provider = createScriptedProvider(...scripts);
-  render(<App bridge={bridge} createProvider={() => scripted ?? provider} />);
-  const canvas = await screen.findByLabelText("Piano roll");
-  await act(async () => {});
+  const canvas = await renderLoaded(<App bridge={bridge} createProvider={() => scripted ?? provider} />);
   return { bridge, provider, canvas, user: userEvent.setup() };
 }
 

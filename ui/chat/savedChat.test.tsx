@@ -5,7 +5,7 @@
 // a saved conversation for each fake project folder. The model provider is
 // scripted. The chat panel, its cards and the app around them run for real.
 
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -14,6 +14,7 @@ import type { ProjectView, SavedChatEntry } from "../bridge";
 import type { ToolCall } from "../model/provider";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { shownAsEdited, shownName } from "../testing/projectTitle";
+import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
 
@@ -31,9 +32,7 @@ async function renderApp(scripts: Script[] = [], setUp: (bridge: Fake) => void =
   const bridge = createFakeBridge(open);
   setUp(bridge);
   const provider = createScriptedProvider(...scripts);
-  render(<App bridge={bridge} createProvider={() => provider} />);
-  await screen.findByLabelText("Piano roll");
-  await act(async () => {});
+  await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
   return { bridge, provider, user: userEvent.setup() };
 }
 

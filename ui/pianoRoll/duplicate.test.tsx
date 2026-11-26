@@ -3,7 +3,7 @@
 // The bridge is faked at the IPC boundary; `respondBatch` plays the Rust
 // core, which makes the copies as one undo step or none at all.
 
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -11,6 +11,7 @@ import App from "../App";
 import type { NoteView, ProjectView } from "../bridge";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { shownName } from "../testing/projectTitle";
+import { renderLoaded } from "../testing/renderLoaded";
 import { click, high, low, onHigh, onLow, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
 
 beforeEach(useFixedRollSize);
@@ -23,10 +24,7 @@ const copyOfLow: NoteView = { ...low, noteId: 3, startTick: LOW_END };
 const withCopy: ProjectView = { ...project, notes: [low, high, copyOfLow], doneSteps: [1] };
 
 async function renderApp(bridge = createFakeBridge(project)) {
-  render(<App bridge={bridge} />);
-  const canvas = await screen.findByLabelText("Piano roll");
-  // Let the roll render at its measured size, so presses hit a laid-out grid.
-  await act(async () => {});
+  const canvas = await renderLoaded(<App bridge={bridge} />);
   return { bridge, canvas };
 }
 

@@ -2,7 +2,7 @@
 // bridge is faked at the IPC boundary: it plays the Rust core and the macOS
 // save and open panels. The model provider is scripted.
 
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -10,6 +10,7 @@ import App from "./App";
 import type { NamedProject, ProjectView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
 import { shownName } from "./testing/projectTitle";
+import { renderLoaded } from "./testing/renderLoaded";
 import { click, onLow, project, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider, says, type Script } from "./testing/scriptedProvider";
 
@@ -20,9 +21,7 @@ async function renderApp(scripts: Script[] = [], setUp: (bridge: ReturnType<type
   const bridge = createFakeBridge(project);
   setUp(bridge);
   const provider = createScriptedProvider(...scripts);
-  render(<App bridge={bridge} createProvider={() => provider} />);
-  await screen.findByLabelText("Piano roll");
-  await act(async () => {});
+  await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
   return { bridge, provider, user: userEvent.setup() };
 }
 

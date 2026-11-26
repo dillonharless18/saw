@@ -6,13 +6,14 @@
 // scripted. The tool loop, the transform_notes tool, the chat panel and the
 // app run for real.
 
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ModelEvent, ModelProvider, ToolCall } from "../model/provider";
 import { createFakeBridge } from "../testing/fakeBridge";
+import { renderLoaded } from "../testing/renderLoaded";
 import { click, high, low, onHigh, onLow, project, ref, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, turn, type Script } from "../testing/scriptedProvider";
 import { SYSTEM_PROMPT } from "./systemPrompt";
@@ -40,9 +41,7 @@ async function renderApp(scripts: Script[] = transposes, scripted?: ModelProvide
     added: [{ pitch: low.pitch + FIFTH, startTick: low.startTick, durationTicks: low.durationTicks, velocity: low.velocity }],
   };
   const provider = createScriptedProvider(...scripts);
-  render(<App bridge={bridge} createProvider={() => scripted ?? provider} />);
-  const canvas = await screen.findByLabelText("Piano roll");
-  await act(async () => {});
+  const canvas = await renderLoaded(<App bridge={bridge} createProvider={() => scripted ?? provider} />);
   return { bridge, provider, canvas, user: userEvent.setup() };
 }
 

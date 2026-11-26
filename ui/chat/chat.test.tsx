@@ -4,13 +4,14 @@
 // provider (scripted turns). The tool loop, the read_region tool and the
 // panel run for real.
 
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import { ModelError, type ModelEvent, type ModelProvider } from "../model/provider";
 import { createFakeBridge, track } from "../testing/fakeBridge";
+import { renderLoaded } from "../testing/renderLoaded";
 import { click, onLow, project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, turn, type Script } from "../testing/scriptedProvider";
 
@@ -30,7 +31,7 @@ async function renderApp(scripts: Script[] = [], setup: Setup = {}) {
   const bridge = setup.bridge ?? createFakeBridge(project);
   const provider = createScriptedProvider(...scripts);
   const keysUsed: string[] = [];
-  render(
+  await renderLoaded(
     <App
       bridge={bridge}
       createProvider={(apiKey) => {
@@ -39,8 +40,6 @@ async function renderApp(scripts: Script[] = [], setup: Setup = {}) {
       }}
     />,
   );
-  await screen.findByLabelText("Piano roll");
-  await act(async () => {});
   return { bridge, provider, keysUsed, user: userEvent.setup() };
 }
 

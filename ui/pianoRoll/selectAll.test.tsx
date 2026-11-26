@@ -1,22 +1,20 @@
 // Seam: selecting every note with ⌘A, through the UI. The bridge is faked at
 // the IPC boundary; selecting edits nothing, so it is never called.
 
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import { createFakeBridge } from "../testing/fakeBridge";
+import { renderLoaded } from "../testing/renderLoaded";
 import { click, high, low, onLow, openProposal, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
 async function renderApp(bridge = createFakeBridge(project)) {
-  render(<App bridge={bridge} />);
-  const canvas = await screen.findByLabelText("Piano roll");
-  // Let the roll render at its measured size, so presses hit a laid-out grid.
-  await act(async () => {});
+  const canvas = await renderLoaded(<App bridge={bridge} />);
   return { bridge, canvas };
 }
 

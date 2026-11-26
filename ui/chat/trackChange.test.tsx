@@ -6,13 +6,14 @@
 // model provider is scripted. The tool loop, the change_track tool, the chat
 // panel and the track list run for real.
 
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ToolCall } from "../model/provider";
 import { createFakeBridge, SOUNDS, track } from "../testing/fakeBridge";
+import { renderLoaded } from "../testing/renderLoaded";
 import { click, GUTTER, project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
 
@@ -32,9 +33,7 @@ const FIRST_STEP = 1;
 
 async function renderApp(scripts: Script[] = addsABass, bridge = createFakeBridge(project) /* one track, "Synth" */) {
   const provider = createScriptedProvider(...scripts);
-  render(<App bridge={bridge} createProvider={() => provider} />);
-  await screen.findByLabelText("Piano roll");
-  await act(async () => {});
+  await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
   return { bridge, provider, user: userEvent.setup() };
 }
 

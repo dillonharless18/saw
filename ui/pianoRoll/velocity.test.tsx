@@ -3,13 +3,14 @@
 //
 // The bridge is faked at the IPC boundary; `respond` plays the Rust core.
 
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { NoteView } from "../bridge";
 import { createFakeBridge } from "../testing/fakeBridge";
+import { renderLoaded } from "../testing/renderLoaded";
 import {
   click,
   high,
@@ -32,10 +33,7 @@ const STEP = 10;
 const quietHigh: NoteView = { ...high, velocity: QUIET };
 
 async function renderApp(bridge = createFakeBridge(project)) {
-  render(<App bridge={bridge} />);
-  const canvas = await screen.findByLabelText("Piano roll");
-  // Let the roll render at its measured size, so presses hit a laid-out grid.
-  await act(async () => {});
+  const canvas = await renderLoaded(<App bridge={bridge} />);
   return { bridge, canvas, user: userEvent.setup() };
 }
 

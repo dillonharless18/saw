@@ -2,11 +2,12 @@
 // The bridge is faked at the IPC boundary; the roll is laid out by rollFixture
 // (2 bars across 768 px after a 44 px gutter: 0.1 px per tick).
 
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import { createFakeBridge } from "../testing/fakeBridge";
+import { renderLoaded } from "../testing/renderLoaded";
 import { click, drag, GUTTER, highEnd, onHigh, onLow, project, useFixedRollSize } from "../testing/rollFixture";
 
 beforeEach(useFixedRollSize);
@@ -14,9 +15,7 @@ afterEach(cleanup);
 
 async function renderApp() {
   const bridge = createFakeBridge(project);
-  render(<App bridge={bridge} />);
-  const canvas = await screen.findByLabelText("Piano roll");
-  await act(async () => {});
+  const canvas = await renderLoaded(<App bridge={bridge} />);
   return { bridge, canvas, ruler: screen.getByLabelText("Ruler") };
 }
 
@@ -167,9 +166,7 @@ describe("setting the loop on the ruler", () => {
   it("puts the playhead at the loop's start for a click past the loop's end", async () => {
     // Playback could only wrap from there, so that is where the engine goes too.
     const bridge = createFakeBridge({ ...project, loopRange: { startTick: 0, endTick: 3_840 } });
-    render(<App bridge={bridge} />);
-    await screen.findByLabelText("Piano roll");
-    await act(async () => {});
+    await renderLoaded(<App bridge={bridge} />);
 
     await click(screen.getByLabelText("Ruler"), at(BAR_PX + 100));
 

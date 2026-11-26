@@ -4,13 +4,14 @@
 // which owns the table of scales and works out which notes a key holds. The
 // fake offers three of the scales, which is enough to choose between.
 
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import type { KeyView, ProjectView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
+import { renderLoaded } from "./testing/renderLoaded";
 import { project, useFixedRollSize } from "./testing/rollFixture";
 
 beforeEach(useFixedRollSize);
@@ -21,9 +22,7 @@ const aMinor: KeyView = { root: 9, scale: "minor", pitchClasses: [0, 2, 4, 5, 7,
 
 async function renderApp(open: ProjectView = project) {
   const bridge = createFakeBridge(open);
-  render(<App bridge={bridge} />);
-  await screen.findByLabelText("Piano roll");
-  await act(async () => {});
+  await renderLoaded(<App bridge={bridge} />);
   return { bridge, user: userEvent.setup() };
 }
 
@@ -54,9 +53,7 @@ describe("the scales on offer", () => {
     const { bridge, user } = await renderApp();
     bridge.scales = async () => [{ id: "lydian", name: "Lydian" }];
     cleanup();
-    render(<App bridge={bridge} />);
-    await screen.findByLabelText("Piano roll");
-    await act(async () => {});
+    await renderLoaded(<App bridge={bridge} />);
 
     await user.selectOptions(keyMenu(), "D");
 
@@ -68,9 +65,7 @@ describe("the scales on offer", () => {
     bridge.scales = async () => {
       throw "the core did not answer";
     };
-    render(<App bridge={bridge} />);
-    await screen.findByLabelText("Piano roll");
-    await act(async () => {});
+    await renderLoaded(<App bridge={bridge} />);
 
     expect(screen.getByRole("alert").textContent).toMatch(/scales.*the core did not answer/);
     expect(keyMenu().disabled).toBe(true);

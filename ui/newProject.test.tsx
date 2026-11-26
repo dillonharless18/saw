@@ -2,13 +2,14 @@
 // through the UI. The bridge is faked at the IPC boundary (it plays the Rust
 // core) and the model provider is scripted.
 
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import type { ProjectView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
+import { renderLoaded } from "./testing/renderLoaded";
 import { click, drag, GUTTER, onLow, project, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider, says, type Script } from "./testing/scriptedProvider";
 
@@ -18,9 +19,7 @@ afterEach(cleanup);
 async function renderApp(open: ProjectView = project, scripts: Script[] = []) {
   const bridge = createFakeBridge(open);
   const provider = createScriptedProvider(...scripts);
-  render(<App bridge={bridge} createProvider={() => provider} />);
-  await screen.findByLabelText("Piano roll");
-  await act(async () => {});
+  await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
   return { bridge, provider, user: userEvent.setup() };
 }
 

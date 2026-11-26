@@ -5,13 +5,14 @@
 // model provider is scripted. The tool loop, the set_project tool, the chat
 // panel and the header fields run for real.
 
-import { act, cleanup, render, screen, within, waitFor } from "@testing-library/react";
+import { cleanup, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ToolCall } from "../model/provider";
 import { createFakeBridge, settingsAsked } from "../testing/fakeBridge";
+import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
 import { SYSTEM_PROMPT } from "./systemPrompt";
@@ -32,9 +33,7 @@ const longerAndFaster: Script[] = [
 
 async function renderApp(scripts: Script[] = longerAndFaster, bridge = createFakeBridge(project) /* 2 bars at 120 bpm */) {
   const provider = createScriptedProvider(...scripts);
-  render(<App bridge={bridge} createProvider={() => provider} />);
-  await screen.findByLabelText("Piano roll");
-  await act(async () => {});
+  await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
   return { bridge, provider, user: userEvent.setup() };
 }
 

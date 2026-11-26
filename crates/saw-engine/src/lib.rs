@@ -1,6 +1,7 @@
 //! SAW audio engine: transport, scheduling, instruments and rendering.
 //! The audio thread never locks, allocates, frees or touches the project model.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -198,8 +199,8 @@ fn slot_among(track_levels: &[(u32, f32)], track: u32) -> Option<usize> {
     Some(place.min(LEVEL_SLOTS - 1))
 }
 
-fn slots_of(track_levels: &[(u32, f32)]) -> std::collections::HashMap<u32, usize> {
-    let mut slots = std::collections::HashMap::with_capacity(track_levels.len());
+fn slots_of(track_levels: &[(u32, f32)]) -> HashMap<u32, usize> {
+    let mut slots = HashMap::with_capacity(track_levels.len());
     for (place, (track, _)) in track_levels.iter().enumerate() {
         slots.entry(*track).or_insert(place.min(LEVEL_SLOTS - 1));
     }

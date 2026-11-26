@@ -765,18 +765,6 @@ fn a_clip_with_no_length_is_damaged() {
     assert_eq!(refusal(&saved_with_an_empty_clip_inside_the_first()), "it is damaged: clip 5 has no length");
 }
 
-#[test]
-fn no_file_that_opens_is_turned_by_a_length_change_into_one_that_does_not() {
-    let folder = song_folder("length-change-then-save");
-    let Ok(mut opened) = Project::from_file_text(&saved_with_an_empty_clip_inside_the_first().to_string()) else {
-        return;
-    };
-    let bars = opened.length_bars();
-    opened.apply(Command::SetLength { bars }).unwrap();
-    storage::save(&folder, &opened).unwrap();
-    assert_eq!(storage::open(&folder).unwrap(), opened);
-}
-
 type Edit = fn(&Project) -> Command;
 
 fn add_a_note(p: &Project) -> Command {
@@ -821,6 +809,6 @@ fn a_file_at_a_counters_ceiling_opens_refuses_the_edit_past_it_and_opens_again_o
     assert_eq!(Project::from_file_text(&p.to_file_text()).unwrap(), p);
     assert_eq!(
         saw_core::CommandError::NoIdsLeft.to_string(),
-        "the project has given out every id it can, so nothing more can be added to it"
+        "there are no ids left to number it with: the clip has numbered as many notes as it can, or the project as many tracks and clips"
     );
 }

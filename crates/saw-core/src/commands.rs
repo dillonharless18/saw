@@ -178,8 +178,11 @@ impl fmt::Display for CommandError {
             CommandError::UnknownTrack(track) => write!(f, "there is no track {}", track.0),
             CommandError::TrackExists(track) => write!(f, "track {} is already there", track.0),
             CommandError::LastTrack => write!(f, "a project keeps at least one track"),
-            CommandError::TooManyTracks { max } => write!(f, "a project holds at most {max} tracks"),
-            CommandError::NoIdsLeft => write!(f, "the project has given out every id it can, so nothing more can be added to it"),
+            CommandError::TooManyTracks { max } => write!(f, "a project holds at most {max} tracks; delete one before adding another"),
+            CommandError::NoIdsLeft => write!(
+                f,
+                "there are no ids left to number it with: the clip has numbered as many notes as it can, or the project as many tracks and clips"
+            ),
             CommandError::SoundChangeNeedsNoNotes { .. } => write!(
                 f,
                 "a track's sound can only be changed to or from the drum kit while the track has no notes: \
@@ -422,8 +425,9 @@ impl Project {
 
     fn add_track_with_room(&mut self, name: String, sound: Sound) -> Result<Applied, CommandError> {
         self.check_room_for_a_track()?;
-        self.check_ids_left(2)?;
         let wanted = self.usable_track_name(&name, None)?;
+        let ids_for_the_track_and_its_clip = 2;
+        self.check_ids_left(ids_for_the_track_and_its_clip)?;
         let room = Clip::midi(self.length_ticks(), Vec::new());
         let track = self.add_track_holding(wanted, sound, room);
         Ok((Vec::new(), Command::RemoveTrack { track }))
@@ -605,7 +609,7 @@ impl Project {
     fn replace_clips(&mut self, clips: Vec<MaybeClipAt>) -> Vec<MaybeClipAt> {
         let mut previous_clips: Vec<MaybeClipAt> = Vec::with_capacity(clips.len());
         for (index, id, clip) in clips {
-            let at = self.clips.iter().position(|(other, _)| *other == id);
+            let at = self.place_of_clip(id);
             let (was_at, was) = match at {
                 Some(at) => (at, Some(self.take_clip_at(at).1)),
                 None => (index, None),

@@ -106,7 +106,7 @@ fn bar_counts(bars_in_order: impl Iterator<Item = u64>) -> String {
 }
 
 pub(crate) fn quoted_name(name: &str) -> String {
-    let quoted = serde_json::to_string(name).unwrap_or_else(|e| panic!("a name is plain text: {e:?}"));
+    let quoted = serde_json::to_string(name).expect("a name is plain text");
     quoted.replace('<', "\\u003c").replace('>', "\\u003e")
 }
 

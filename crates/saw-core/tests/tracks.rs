@@ -843,7 +843,7 @@ fn a_project_holds_at_most_a_thousand_tracks_however_they_are_added() {
         Err(CommandError::TooManyTracks { max: 1000 })
     ));
     assert_eq!(p.tracks().len(), 1000);
-    assert_eq!(CommandError::TooManyTracks { max: 1000 }.to_string(), "a project holds at most 1000 tracks");
+    assert_eq!(CommandError::TooManyTracks { max: 1000 }.to_string(), "a project holds at most 1000 tracks; delete one before adding another");
 }
 
 #[test]

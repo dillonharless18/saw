@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::notation::{SettingInWords, bars};
+use crate::notation::{SettingInWords, bars, quoted_name};
 use crate::{
     Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Project, RegionError, SOUNDS, Sound,
     REST_VOLUME, TimelineNote, Track, TrackId,
@@ -806,7 +806,7 @@ impl Session {
             .parts
             .iter()
             .filter_map(|part| self.project.tracks().iter().find(|t| t.id == part.track))
-            .map(|track| format!("\"{}\"", track.name))
+            .map(|track| quoted_name(&track.name))
             .collect();
         match changed.as_slice() {
             [] => {}

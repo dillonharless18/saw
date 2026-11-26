@@ -105,6 +105,11 @@ fn bar_counts(bars_in_order: impl Iterator<Item = u64>) -> String {
     format!("{}, by bar {}", count(total), each.join(" "))
 }
 
+pub(crate) fn quoted_name(name: &str) -> String {
+    let quoted = serde_json::to_string(name).unwrap_or_else(|e| panic!("a name is plain text: {e:?}"));
+    quoted.replace('<', "\\u003c").replace('>', "\\u003e")
+}
+
 pub(crate) fn pitch_name(pitch: u8) -> String {
     format!("{}{}", NOTE_NAMES[pitch as usize % 12], pitch as i32 / 12 - 1)
 }
@@ -290,7 +295,7 @@ impl Project {
                 None => String::new(),
                 Some(_) => format!(" ({})", sound_in_words(track.sound)),
             };
-            text.push_str(&format!("Track \"{}\"{sound}{scope}: {}\n", track.name, count(on_track.len())));
+            text.push_str(&format!("Track {}{sound}{scope}: {}\n", quoted_name(&track.name), count(on_track.len())));
             for note in on_track {
                 text.push_str(&self.note_line(note));
             }
@@ -370,7 +375,7 @@ impl Project {
             .flatten()
             .collect();
             let heard = if heard.is_empty() { String::new() } else { format!("; {}", heard.join(", ")) };
-            text.push_str(&format!("\"{}\" ({}{heard}): {counts}\n", track.name, sound_in_words(track.sound)));
+            text.push_str(&format!("{} ({}{heard}): {counts}\n", quoted_name(&track.name), sound_in_words(track.sound)));
         }
         if any_soloed {
             text.push_str("While a track is soloed, only soloed tracks are heard.\n");
@@ -379,7 +384,7 @@ impl Project {
             text.push_str("No track's notes are drawn behind another's: the user has that turned off for all tracks.\n");
         }
         if let Some(track) = self.tracks.iter().find(|t| Some(t.id) == showing) {
-            text.push_str(&format!("The user is looking at \"{}\".\n", track.name));
+            text.push_str(&format!("The user is looking at {}.\n", quoted_name(&track.name)));
         }
         text
     }

@@ -675,6 +675,16 @@ describe("every tool the model is offered", () => {
       }
     },
   );
+
+  it("never declares a field as a type or null", () => {
+    for (const tool of tools) {
+      const { properties } = tool.spec.inputSchema as { properties: Record<string, { type: unknown; anyOf?: unknown }> };
+      for (const [field, declared] of Object.entries(properties)) {
+        expect(typeof declared.type, `${tool.spec.name}.${field}`).toBe("string");
+        expect(declared.anyOf, `${tool.spec.name}.${field}`).toBeUndefined();
+      }
+    }
+  });
 });
 
 describe("the copy_bars tool when asked to extend", () => {
@@ -1088,29 +1098,5 @@ describe("a field of a tool that is not in use", () => {
       "INVALID_INPUT",
     );
     expect(bridge.mixCalls).toEqual([]);
-  });
-
-  it("is never declared as a type or null in any tool's schema", () => {
-    const bridge = createFakeBridge();
-    const nothing = async () => ({ done: [], selection: null });
-    const tools = [
-      readRegionTool(bridge),
-      writeNotesTool(bridge, () => {}),
-      copyBarsTool(bridge, () => {}),
-      transformNotesTool(bridge, () => {}, () => []),
-      // With the scales and the sounds known, as they are once the app has asked the core.
-      setProjectTool(bridge, () => {}, [{ id: "major", name: "Major" }]),
-      changeTrackTool(bridge, () => {}, SOUNDS),
-      mixTrackTool(bridge, () => {}),
-      setViewTool(nothing),
-      setNotesBehindTool(nothing),
-    ];
-    for (const tool of tools) {
-      const { properties } = tool.spec.inputSchema as { properties: Record<string, { type: unknown; anyOf?: unknown }> };
-      for (const [field, declared] of Object.entries(properties)) {
-        expect(typeof declared.type, `${tool.spec.name}.${field}`).toBe("string");
-        expect(declared.anyOf, `${tool.spec.name}.${field}`).toBeUndefined();
-      }
-    }
   });
 });

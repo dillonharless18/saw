@@ -89,7 +89,10 @@ fn what_is_saved_is_exactly_what_comes_back() {
     assert_eq!(p.timeline_notes().len(), 2);
     let back = Project::from_file_text(&p.to_file_text()).unwrap();
     assert_eq!(back, p);
+}
 
+#[test]
+fn the_demo_saved_is_exactly_what_comes_back() {
     let demo = Project::demo();
     assert_eq!(Project::from_file_text(&demo.to_file_text()).unwrap(), demo);
 }
@@ -159,15 +162,21 @@ fn text_that_is_not_a_saw_project_is_refused() {
 }
 
 #[test]
-fn a_file_cut_short_or_mistyped_is_damaged_not_something_else() {
+fn a_file_cut_short_is_damaged_and_says_at_which_line() {
     let whole = busy_project().to_file_text();
     let cut_short = &whole[..whole.len() / 2];
     let said = Project::from_file_text(cut_short).unwrap_err().to_string();
     assert!(said.starts_with("it is damaged: the project file stops making sense at line "), "{said}");
+}
 
+#[test]
+fn an_empty_file_is_damaged_and_says_it_is_empty() {
     let said = Project::from_file_text("  \n").unwrap_err().to_string();
     assert_eq!(said, "it is damaged: the project file is empty");
+}
 
+#[test]
+fn a_field_of_the_wrong_kind_is_damaged_not_laid_out_as_expected() {
     let mut file = saved();
     file["tempo_bpm"] = json!("fast");
     let said = refusal(&file);
@@ -313,38 +322,54 @@ fn saving_again_replaces_the_file_and_leaves_nothing_else_behind() {
 }
 
 #[test]
-fn a_folder_that_holds_no_project_cannot_be_opened() {
-    let root = scratch("not-projects");
+fn a_missing_folder_cannot_be_opened() {
+    let root = scratch("not-projects-missing");
     assert_eq!(storage::open(&root.join("Nowhere.saw")).unwrap_err(), StorageError::NotAProject);
+}
 
+#[test]
+fn an_empty_folder_cannot_be_opened() {
+    let root = scratch("not-projects-empty");
     let empty = root.join("Empty.saw");
     fs::create_dir_all(&empty).unwrap();
     assert_eq!(storage::open(&empty).unwrap_err(), StorageError::NotAProject);
+}
 
+#[test]
+fn a_plain_file_named_like_a_project_cannot_be_opened() {
+    let root = scratch("not-projects-file");
+    fs::create_dir_all(&root).unwrap();
     // A file, where a project folder was expected.
     let file = root.join("File.saw");
     fs::write(&file, "text").unwrap();
     assert_eq!(storage::open(&file).unwrap_err(), StorageError::NotAProject);
 }
 
-#[test]
-fn a_project_folder_whose_file_is_bad_says_what_is_wrong_with_it() {
-    let root = scratch("bad-files");
-    let with_file = |name: &str, contents: &[u8]| {
-        let folder = root.join(name);
-        fs::create_dir_all(&folder).unwrap();
-        fs::write(folder.join("project.json"), contents).unwrap();
-        storage::open(&folder).unwrap_err()
-    };
+fn refusal_to_open_a_project_file_holding(test: &str, contents: &[u8]) -> StorageError {
+    let folder = song_folder(test);
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("project.json"), contents).unwrap();
+    storage::open(&folder).unwrap_err()
+}
 
+#[test]
+fn a_project_file_that_is_not_text_is_damaged() {
     assert_eq!(
-        with_file("Garbled.saw", &[0xff, 0xfe, 0x00]).to_string(),
+        refusal_to_open_a_project_file_holding("bad-files-garbled", &[0xff, 0xfe, 0x00]).to_string(),
         "it is damaged: the project file is not text"
     );
+}
+
+#[test]
+fn a_project_file_from_a_newer_version_is_refused_as_newer() {
     let mut newer = saved();
     newer["version"] = json!(7);
-    assert_eq!(with_file("Newer.saw", newer.to_string().as_bytes()), StorageError::NewerVersion { found: 7, supported: 1 });
+    assert_eq!(refusal_to_open_a_project_file_holding("bad-files-newer", newer.to_string().as_bytes()), StorageError::NewerVersion { found: 7, supported: 1 });
+}
 
+#[test]
+fn a_project_file_that_is_a_folder_could_not_be_read() {
+    let root = scratch("bad-files-odd");
     // Something that cannot be read as a file at all: a folder by that name.
     let odd = root.join("Odd.saw");
     fs::create_dir_all(odd.join("project.json")).unwrap();
@@ -385,8 +410,16 @@ fn the_last_project_is_remembered_until_forgotten() {
 
     storage::forget_last(&marker);
     assert_eq!(storage::last_project(&marker), None);
-    // Forgetting twice is harmless.
+}
+
+#[test]
+fn forgetting_the_last_project_twice_is_harmless() {
+    let marker = scratch("last-project-forgotten-twice").join("config").join("last-project.txt");
+    storage::remember_last(&marker, &PathBuf::from("/Volumes/Work/Other.saw"));
     storage::forget_last(&marker);
+
+    storage::forget_last(&marker);
+    assert_eq!(storage::last_project(&marker), None);
 }
 
 #[test]

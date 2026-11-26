@@ -33,6 +33,10 @@ fn note_at_the_start(s: &mut Session, track: TrackId, pitch: u8) -> Result<Vec<N
     }])
 }
 
+fn drums_bar(n: u32) -> TransformTarget<'static> {
+    TransformTarget::Bars { track: "Drums", start_bar: n, end_bar: n }
+}
+
 fn saved(p: &Project) -> Value {
     serde_json::from_str(&p.to_file_text()).unwrap()
 }
@@ -129,14 +133,7 @@ fn a_drum_track_is_not_transposed_even_to_another_pad() {
     let (up_one_makes_every_kick_a_snare, up_twelve_leaves_the_pads) = (1, 12);
     for semitones in [up_one_makes_every_kick_a_snare, up_twelve_leaves_the_pads] {
         let refused = s
-            .transform_notes(
-                TransformTarget::Bars {
-                    track: "Drums",
-                    start_bar: 1,
-                    end_bar: 1,
-                },
-                Transform::Transpose { semitones },
-            )
+            .transform_notes(drums_bar(1), Transform::Transpose { semitones })
             .unwrap_err();
 
         assert!(refused.to_string().contains("drum track"), "{refused}");
@@ -149,12 +146,7 @@ fn a_drum_tracks_hits_can_still_be_made_louder_or_quantised_by_a_transform() {
     let (mut s, drums) = new_synth_project_plus_drums();
     note_at_the_start(&mut s, drums, Pad::Kick.pitch()).unwrap();
 
-    let target = TransformTarget::Bars {
-        track: "Drums",
-        start_bar: 1,
-        end_bar: 1,
-    };
-    let louder = s.transform_notes(target, Transform::SetVelocity { velocity: 60 }).unwrap();
+    let louder = s.transform_notes(drums_bar(1), Transform::SetVelocity { velocity: 60 }).unwrap();
     assert_eq!(louder.chosen().parts[0].added[0].velocity, 60);
 
     let late = s.project().time_signature().ticks_per_bar() + SIXTEENTH + 7;
@@ -166,12 +158,7 @@ fn a_drum_tracks_hits_can_still_be_made_louder_or_quantised_by_a_transform() {
         velocity: HIT_VELOCITY,
     }])
     .unwrap();
-    let in_bar_2 = TransformTarget::Bars {
-        track: "Drums",
-        start_bar: 2,
-        end_bar: 2,
-    };
-    let tightened = s.transform_notes(in_bar_2, Transform::Quantise { step_ticks: SIXTEENTH }).unwrap();
+    let tightened = s.transform_notes(drums_bar(2), Transform::Quantise { step_ticks: SIXTEENTH }).unwrap();
     assert_eq!(tightened.chosen().parts[0].added[0].start_tick, late - 7, "the late hit is pulled back onto the sixteenth");
     assert_eq!(tightened.chosen().parts[0].added[0].pitch, Pad::Snare.pitch());
 }

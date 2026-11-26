@@ -153,24 +153,37 @@ impl Clip {
         }
     }
 
+    /// The clip's notes, in id order. The one way to read them.
+    pub fn notes(&self) -> &[(NoteId, Note)] {
+        match &self.content {
+            ClipContent::Midi { notes } => notes,
+        }
+    }
+
+    /// The one way to change the clip's notes. Kept inside the core, so the
+    /// next id stays above every note's id.
+    fn notes_mut(&mut self) -> &mut Vec<(NoteId, Note)> {
+        match &mut self.content {
+            ClipContent::Midi { notes } => notes,
+        }
+    }
+
     fn insert_note(&mut self, note: Note) -> NoteId {
         let id = NoteId(self.next_note_id);
         self.next_note_id += 1;
-        let ClipContent::Midi { notes } = &mut self.content;
-        notes.push((id, note));
+        self.notes_mut().push((id, note));
         id
     }
 
     fn remove_note(&mut self, id: NoteId) {
-        let ClipContent::Midi { notes } = &mut self.content;
-        notes.retain(|(other, _)| *other != id);
+        self.notes_mut().retain(|(other, _)| *other != id);
     }
 
     /// Put a removed note back under its old id. Notes stay in id order, so
     /// the clip ends up exactly as it was before the note was removed.
     fn restore_note(&mut self, id: NoteId, note: Note) {
         self.next_note_id = self.next_note_id.max(id.0 + 1);
-        let ClipContent::Midi { notes } = &mut self.content;
+        let notes = self.notes_mut();
         let at = notes.partition_point(|(other, _)| *other < id);
         notes.insert(at, (id, note));
     }
@@ -430,8 +443,7 @@ impl Project {
                 let Some(clip) = self.clip(placement.clip) else {
                     continue;
                 };
-                let ClipContent::Midi { notes: clip_notes } = &clip.content;
-                notes.extend(clip_notes.iter().map(|(id, n)| TimelineNote {
+                notes.extend(clip.notes().iter().map(|(id, n)| TimelineNote {
                     id: NoteRef {
                         clip: placement.clip,
                         note: *id,
@@ -502,3 +514,29 @@ pub use session::{
     BarsCopied, BarsCopy, CopyError, Hearing, KeyChange, MAX_VARIATIONS, MixChange, MixError, NotesWrite, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
     Part, TrackChange, TrackChangeError, Variation, WriteError,
 };
+
+#[cfg(test)]
+mod tests {
+    use super::{Clip, Note, NoteId};
+
+    fn note(pitch: u8, start_tick: u64) -> Note {
+        Note::new(pitch, start_tick, 240, 100)
+    }
+
+    #[test]
+    fn notes_are_a_midi_clips_notes_in_id_order() {
+        let clip = Clip::midi(3840, vec![note(60, 0), note(64, 480)]);
+
+        assert_eq!(clip.notes(), &[(NoteId(1), note(60, 0)), (NoteId(2), note(64, 480))]);
+    }
+
+    #[test]
+    fn a_change_through_notes_mut_is_what_notes_shows() {
+        let mut clip = Clip::midi(3840, vec![note(60, 0)]);
+
+        clip.notes_mut()[0].1.pitch = 62;
+        clip.notes_mut().push((NoteId(2), note(67, 960)));
+
+        assert_eq!(clip.notes(), &[(NoteId(1), note(62, 0)), (NoteId(2), note(67, 960))]);
+    }
+}

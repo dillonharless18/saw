@@ -6,7 +6,7 @@ use std::fmt;
 
 use crate::notation::bars;
 use crate::{
-    ClipContent, Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Project, RegionError, SOUNDS, Sound,
+    Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Project, RegionError, SOUNDS, Sound,
     REST_VOLUME, TimelineNote, Track, TrackId,
     TrackSetting, Transform, TransformError, TransformTarget,
 };
@@ -988,10 +988,7 @@ impl Session {
             .placements
             .iter()
             .filter_map(|placed| project.clip(placed.clip))
-            .map(|clip| {
-                let ClipContent::Midi { notes } = &clip.content;
-                notes.len()
-            })
+            .map(|clip| clip.notes().len())
             .sum()
     }
 

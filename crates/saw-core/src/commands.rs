@@ -4,7 +4,7 @@
 use std::fmt;
 
 use crate::{
-    Clip, ClipContent, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MIDI_MAX, MIN_TEMPO, Note, NoteRef, Project, Sound, Track, TrackId,
+    Clip, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MIDI_MAX, MIN_TEMPO, Note, NoteRef, Project, Sound, Track, TrackId,
 };
 use crate::notation::pads_with_pitches;
 
@@ -463,10 +463,7 @@ impl Project {
                 let was = self.tracks[index].sound;
                 // Notes hidden beyond the project's end count: a longer project shows them again.
                 let has_notes = self.tracks[index].placements.iter().any(|placed| {
-                    self.clip(placed.clip).is_some_and(|clip| {
-                        let ClipContent::Midi { notes } = &clip.content;
-                        !notes.is_empty()
-                    })
+                    self.clip(placed.clip).is_some_and(|clip| !clip.notes().is_empty())
                 });
                 if was.is_kit() != sound.is_kit() && has_notes {
                     return Err(CommandError::SoundChangeNeedsNoNotes { track });
@@ -764,12 +761,10 @@ impl Project {
     }
 
     pub(crate) fn note(&self, r: NoteRef) -> Option<Note> {
-        let ClipContent::Midi { notes } = &self.clip(r.clip)?.content;
-        notes.iter().find(|(id, _)| *id == r.note).map(|(_, n)| *n)
+        self.clip(r.clip)?.notes().iter().find(|(id, _)| *id == r.note).map(|(_, n)| *n)
     }
 
     fn note_mut(&mut self, r: NoteRef) -> Option<&mut Note> {
-        let ClipContent::Midi { notes } = &mut self.clip_mut(r.clip)?.content;
-        notes.iter_mut().find(|(id, _)| *id == r.note).map(|(_, n)| n)
+        self.clip_mut(r.clip)?.notes_mut().iter_mut().find(|(id, _)| *id == r.note).map(|(_, n)| n)
     }
 }

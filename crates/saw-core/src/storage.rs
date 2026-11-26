@@ -224,11 +224,11 @@ impl Project {
                 .clips
                 .iter()
                 .map(|(id, clip)| {
-                    let ClipContent::Midi { notes } = &clip.content;
                     ClipFile {
                         id: id.0,
                         length_ticks: clip.length_ticks,
-                        notes: notes
+                        notes: clip
+                            .notes()
                             .iter()
                             .map(|(id, n)| NoteFile {
                                 id: id.0,
@@ -393,7 +393,7 @@ impl ProjectFile {
             })?;
             for placement in &track.placements {
                 let clip = clips.iter().find(|(id, _)| id.0 == placement.clip);
-                let ClipContent::Midi { notes } = &clip.expect("checked above").1.content;
+                let notes = clip.expect("checked above").1.notes();
                 if let Some((_, note)) = notes.iter().find(|(_, note)| !sound.plays(note.pitch)) {
                     return Err(damaged(format!(
                         "drum track \"{}\" has a note of pitch {}, which is none of the kit's pads",

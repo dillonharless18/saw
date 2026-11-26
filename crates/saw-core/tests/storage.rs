@@ -705,3 +705,29 @@ fn a_chat_too_large_to_read_again_is_not_saved_and_the_saved_one_is_kept() {
     assert_eq!(fs::read(folder.join("chat.json")).unwrap(), kept);
     assert_eq!(file_names_in(&folder), ["chat.json"]);
 }
+
+fn saved_with_tracks(count: u32) -> Value {
+    let mut file = saved();
+    let first_id = file["next_id"].as_u64().unwrap() as u32;
+    let tracks = file["tracks"].as_array_mut().unwrap();
+    let mut template = tracks[0].clone();
+    template["placements"] = json!([]);
+    let extra = count - tracks.len() as u32;
+    for n in 0..extra {
+        let mut track = template.clone();
+        track["id"] = json!(first_id + n);
+        track["name"] = json!(format!("Extra {n}"));
+        tracks.push(track);
+    }
+    file["next_id"] = json!(first_id + extra);
+    file
+}
+
+#[test]
+fn a_file_of_more_tracks_than_a_project_holds_is_damaged_and_one_at_the_limit_opens() {
+    assert_eq!(refusal(&saved_with_tracks(1001)), "it is damaged: it has 1001 tracks, and a project holds at most 1000");
+
+    let at_the_limit = Project::from_file_text(&saved_with_tracks(1000).to_string()).unwrap();
+    assert_eq!(at_the_limit.tracks().len(), 1000);
+    assert_eq!(Project::from_file_text(&at_the_limit.to_file_text()).unwrap(), at_the_limit);
+}

@@ -1032,3 +1032,23 @@ fn a_note_of_any_length_built_by_hand_still_makes_a_sequence() {
     let heard = channel(&render(&mut processor, SAMPLE_RATE as usize), 0);
     assert!(heard.iter().any(|s| *s != 0.0));
 }
+
+#[test]
+fn a_saved_project_of_many_clips_opens_and_becomes_a_sequence_without_stalling() {
+    let mut many = Project::new(120.0, TimeSignature::new(4, 4));
+    let track = many.add_track("Synth");
+    for n in 0..100_000 {
+        let clip = many.add_clip(Clip::midi(960, vec![Note::new(A4, 0, 240, 100)]));
+        many.place_clip(track, clip, n * 960);
+    }
+    let text = many.to_file_text();
+
+    let started = std::time::Instant::now();
+    let opened = Project::from_file_text(&text).unwrap();
+    let notes = opened.timeline_notes().len();
+    let _ = Sequence::from_project(&opened, SAMPLE_RATE);
+    let took = started.elapsed();
+
+    assert!(took < std::time::Duration::from_secs(10), "took {took:?}");
+    assert_eq!(notes, 16);
+}

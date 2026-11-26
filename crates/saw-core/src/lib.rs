@@ -4,6 +4,8 @@ pub const DEFAULT_BARS: u64 = 4;
 
 pub const MAX_BARS: u32 = 999;
 
+pub const MAX_TRACKS: usize = 1000;
+
 pub(crate) const MAX_TICKS: u64 = 1 << 40;
 
 pub const DEFAULT_TEMPO: f64 = 120.0;
@@ -418,6 +420,7 @@ impl Project {
         let project_end = self.length_ticks();
         let mut notes: Vec<TimelineNote> = self
             .placed_clips()
+            .into_iter()
             .flat_map(|(track, placement, clip)| {
                 clip.notes()
                     .iter()
@@ -429,10 +432,13 @@ impl Project {
         notes
     }
 
-    fn placed_clips(&self) -> impl Iterator<Item = (&Track, &ClipPlacement, &Clip)> + '_ {
-        self.tracks.iter().flat_map(move |track| {
-            track.placements.iter().filter_map(move |placement| self.clip(placement.clip).map(|clip| (track, placement, clip)))
-        })
+    fn placed_clips(&self) -> Vec<(&Track, &ClipPlacement, &Clip)> {
+        let clips: std::collections::HashMap<ClipId, &Clip> = self.clips.iter().map(|(id, clip)| (*id, clip)).collect();
+        self.tracks
+            .iter()
+            .flat_map(|track| track.placements.iter().map(move |placement| (track, placement)))
+            .filter_map(|(track, placement)| clips.get(&placement.clip).map(|clip| (track, placement, *clip)))
+            .collect()
     }
 
     pub fn tick_at(&self, position: Position) -> u64 {

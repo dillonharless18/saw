@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    Clip, ClipContent, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
+    Clip, ClipContent, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
     Project, REST_VOLUME, Sound, TimeSignature, Track, TrackId,
 };
 
@@ -323,6 +323,7 @@ impl ProjectFile {
         let loop_range = self.loop_range.inside(project_length_ticks(self.length_bars, time_signature))?;
 
         check_id_counter(self.next_id)?;
+        check_track_count(self.tracks.len())?;
         check_ticks_within_reach(&self.tracks, &self.clips)?;
         check_ids_given_out_once(ids_drawn_from_the_shared_counter(&self.tracks, &self.clips), self.next_id)?;
         let clips = into_clips(self.clips)?;
@@ -391,6 +392,13 @@ impl LoopFile {
 fn check_id_counter(next_id: u32) -> Result<(), StorageError> {
     if next_id > LARGEST_COUNTER_WITH_ROOM_TO_COUNT {
         return Err(damaged("its id counter is too large"));
+    }
+    Ok(())
+}
+
+fn check_track_count(tracks: usize) -> Result<(), StorageError> {
+    if tracks > MAX_TRACKS {
+        return Err(damaged(format!("it has {tracks} tracks, and a project holds at most {MAX_TRACKS}")));
     }
     Ok(())
 }
@@ -474,17 +482,20 @@ fn into_clips(clips: Vec<ClipFile>) -> Result<Vec<(ClipId, Clip)>, StorageError>
 }
 
 fn into_tracks(tracks: Vec<TrackFile>, clips: &[(ClipId, Clip)]) -> Result<Vec<Track>, StorageError> {
+    let clips: HashMap<u32, &Clip> = clips.iter().map(|(id, clip)| (id.0, clip)).collect();
+    let mut names = HashSet::with_capacity(tracks.len());
     let mut done: Vec<Track> = Vec::with_capacity(tracks.len());
     for track in tracks {
-        let track = track.into_track(&done, clips)?;
+        track.check_name_tells_it_apart(&names)?;
+        let track = track.into_track(&clips)?;
+        names.insert(track.name.clone());
         done.push(track);
     }
     Ok(done)
 }
 
 impl TrackFile {
-    fn into_track(self, earlier: &[Track], clips: &[(ClipId, Clip)]) -> Result<Track, StorageError> {
-        self.check_name_tells_it_apart(earlier)?;
+    fn into_track(self, clips: &HashMap<u32, &Clip>) -> Result<Track, StorageError> {
         let placed = self.placed_clips(clips)?;
         self.check_volume()?;
         let sound = self.sound()?;
@@ -506,22 +517,21 @@ impl TrackFile {
         self.name.trim().is_empty()
     }
 
-    fn check_name_tells_it_apart(&self, earlier: &[Track]) -> Result<(), StorageError> {
+    fn check_name_tells_it_apart(&self, earlier: &HashSet<String>) -> Result<(), StorageError> {
         if self.is_unnamed() {
             return Err(damaged(format!("track {} has no name", self.id)));
         }
-        if earlier.iter().any(|track| track.name == self.name) {
+        if earlier.contains(&self.name) {
             return Err(damaged(format!("two tracks are called \"{}\"", self.name)));
         }
         Ok(())
     }
 
-    fn placed_clips<'c>(&self, clips: &'c [(ClipId, Clip)]) -> Result<Vec<&'c Clip>, StorageError> {
+    fn placed_clips<'c>(&self, clips: &HashMap<u32, &'c Clip>) -> Result<Vec<&'c Clip>, StorageError> {
         self.placements
             .iter()
             .map(|placement| {
-                let clip = clips.iter().find(|(id, _)| id.0 == placement.clip).map(|(_, clip)| clip);
-                clip.ok_or_else(|| {
+                clips.get(&placement.clip).copied().ok_or_else(|| {
                     damaged(format!(
                         "track \"{}\" places clip {}, which is not in the file",
                         self.name, placement.clip

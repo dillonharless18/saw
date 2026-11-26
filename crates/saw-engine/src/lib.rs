@@ -99,7 +99,8 @@ impl Sequence {
         let frame = |tick| project.frame_at_tick(tick, sample_rate);
         let track_levels: Vec<(u32, f32)> = project.track_levels().iter().map(|(id, level)| (id.0, *level)).collect();
         // Every note's track is in the list: the levels are of the same project.
-        let slot_of = |track: u32| slot_among(&track_levels, track).unwrap_or(0);
+        let slots = slots_of(&track_levels);
+        let slot_of = |track: u32| slots.get(&track).copied().unwrap_or(0);
         let notes = project
             .timeline_notes()
             .iter()
@@ -195,6 +196,14 @@ impl Sequence {
 fn slot_among(track_levels: &[(u32, f32)], track: u32) -> Option<usize> {
     let place = track_levels.iter().position(|(id, _)| *id == track)?;
     Some(place.min(LEVEL_SLOTS - 1))
+}
+
+fn slots_of(track_levels: &[(u32, f32)]) -> std::collections::HashMap<u32, usize> {
+    let mut slots = std::collections::HashMap::with_capacity(track_levels.len());
+    for (place, (track, _)) in track_levels.iter().enumerate() {
+        slots.entry(*track).or_insert(place.min(LEVEL_SLOTS - 1));
+    }
+    slots
 }
 
 /// Nearer than this to the level it is going to, a level is put there: so

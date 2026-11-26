@@ -828,3 +828,20 @@ fn a_track_that_is_not_there_is_said_before_a_name_that_is_no_name() {
 
     assert!(matches!(refused, TrackChangeError::UnknownTrack { .. }), "{refused}");
 }
+
+#[test]
+fn a_project_holds_at_most_a_thousand_tracks_however_they_are_added() {
+    let mut p = empty();
+    for n in 2..=1000 {
+        p.apply(add(&format!("Synth {n}"))).unwrap();
+    }
+    let first = p.tracks()[0].id;
+
+    assert!(matches!(p.apply(add("One more")), Err(CommandError::TooManyTracks { max: 1000 })));
+    assert!(matches!(
+        p.apply(Command::DuplicateTrack { track: first, name: "A copy".to_string() }),
+        Err(CommandError::TooManyTracks { max: 1000 })
+    ));
+    assert_eq!(p.tracks().len(), 1000);
+    assert_eq!(CommandError::TooManyTracks { max: 1000 }.to_string(), "a project holds at most 1000 tracks");
+}

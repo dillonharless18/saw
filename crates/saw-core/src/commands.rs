@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 use crate::{
-    Clip, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, Track, TrackId,
+    Clip, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, Track, TrackId,
 };
 use crate::notation::pads_with_pitches;
 use crate::quantise::nearest_step_within;
@@ -130,6 +130,7 @@ pub enum CommandError {
     TrackExists(TrackId),
     ClipsDoNotFit,
     LastTrack,
+    TooManyTracks { max: usize },
     SoundChangeNeedsNoNotes { track: TrackId },
     BadVolume,
     NotAPad(Option<NoteRef>),
@@ -176,6 +177,7 @@ impl fmt::Display for CommandError {
             CommandError::UnknownTrack(track) => write!(f, "there is no track {}", track.0),
             CommandError::TrackExists(track) => write!(f, "track {} is already there", track.0),
             CommandError::LastTrack => write!(f, "a project keeps at least one track"),
+            CommandError::TooManyTracks { max } => write!(f, "a project holds at most {max} tracks"),
             CommandError::SoundChangeNeedsNoNotes { .. } => write!(
                 f,
                 "a track's sound can only be changed to or from the drum kit while the track has no notes: \
@@ -413,6 +415,7 @@ impl Project {
     }
 
     fn add_track_with_room(&mut self, name: String, sound: Sound) -> Result<Applied, CommandError> {
+        self.check_room_for_a_track()?;
         let wanted = self.usable_track_name(&name, None)?;
         let room = Clip::midi(self.length_ticks(), Vec::new());
         let track = self.add_track_holding(wanted, sound, room);
@@ -421,6 +424,7 @@ impl Project {
 
     fn duplicate_track(&mut self, track: TrackId, name: String) -> Result<Applied, CommandError> {
         let index = self.track_index(track)?;
+        self.check_room_for_a_track()?;
         let wanted = self.usable_track_name(&name, None)?;
         let original = self.tracks[index].clone();
         let placements = self.copy_clips_for(&original.placements);
@@ -433,6 +437,13 @@ impl Project {
         };
         self.tracks.insert(index + 1, copy);
         Ok((Vec::new(), Command::RemoveTrack { track: id }))
+    }
+
+    fn check_room_for_a_track(&self) -> Result<(), CommandError> {
+        if self.tracks.len() >= MAX_TRACKS {
+            return Err(CommandError::TooManyTracks { max: MAX_TRACKS });
+        }
+        Ok(())
     }
 
     fn copy_clips_for(&mut self, placements: &[ClipPlacement]) -> Vec<ClipPlacement> {

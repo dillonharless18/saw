@@ -133,6 +133,19 @@ fn a_hand_edit_undo_or_redo_rejects_an_open_proposal_first() {
 }
 
 #[test]
+fn an_undo_or_redo_with_nothing_to_take_back_still_rejects_an_open_proposal() {
+    let mut s = session();
+
+    write(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap();
+    assert_eq!(s.undo().unwrap(), None);
+    assert_eq!(s.proposal(), None);
+
+    write(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap();
+    assert_eq!(s.redo().unwrap(), None);
+    assert_eq!(s.proposal(), None);
+}
+
+#[test]
 fn a_new_proposal_replaces_the_open_one_under_a_new_id() {
     let mut s = session();
     let first = write(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap().id;

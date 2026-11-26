@@ -50,7 +50,7 @@ impl std::error::Error for BadTimeSignature {}
 /// The most beats a bar can have.
 const MAX_BEATS_IN_A_BAR: u8 = 32;
 /// The note values a beat can be: half, quarter, eighth, sixteenth.
-const BEAT_VALUES: [u8; 4] = [2, 4, 8, 16];
+const BEAT_NOTE_VALUES: [u8; 4] = [2, 4, 8, 16];
 
 impl TimeSignature {
     /// A time signature known to be one the app can count in (see `try_new`
@@ -63,16 +63,19 @@ impl TimeSignature {
     }
 
     /// A time signature chosen by someone: refused unless a bar has 1 to
-    /// `MAX_BEATS_IN_A_BAR` beats and the beat is one of `BEAT_VALUES`.
+    /// `MAX_BEATS_IN_A_BAR` beats and the beat is one of `BEAT_NOTE_VALUES`.
     pub fn try_new(numerator: u8, denominator: u8) -> Result<Self, BadTimeSignature> {
-        if (1..=MAX_BEATS_IN_A_BAR).contains(&numerator) && BEAT_VALUES.contains(&denominator) {
-            Ok(Self::new(numerator, denominator))
-        } else {
-            Err(BadTimeSignature {
+        if !Self::can_count_in(numerator, denominator) {
+            return Err(BadTimeSignature {
                 numerator,
                 denominator,
-            })
+            });
         }
+        Ok(Self::new(numerator, denominator))
+    }
+
+    fn can_count_in(numerator: u8, denominator: u8) -> bool {
+        (1..=MAX_BEATS_IN_A_BAR).contains(&numerator) && BEAT_NOTE_VALUES.contains(&denominator)
     }
 
     pub fn ticks_per_beat(&self) -> u64 {

@@ -518,7 +518,8 @@ fn undoing_a_clip_change_across_tracks_puts_back_every_clip_id_and_note_id() {
 
     // The clip added on Lead gets the id the project would give it: taken from
     // a copy, since the change is made to `p`.
-    let y = p.clone().add_clip(Clip::midi(BAR, vec![Note::new(E4, 0, SIXTEENTH, 100)]));
+    let y_clip = Clip::midi(BAR, vec![Note::new(E4, 0, SIXTEENTH, 100)]);
+    let y = p.clone().add_clip(y_clip.clone());
     let change = Command::RestoreClips {
         tracks: vec![
             (bass, vec![ClipPlacement { clip: x, start_tick: 0 }]),
@@ -527,7 +528,7 @@ fn undoing_a_clip_change_across_tracks_puts_back_every_clip_id_and_note_id() {
         ],
         clips: vec![
             (1, z, None),
-            (1, y, Some(Clip::midi(BAR, vec![Note::new(E4, 0, SIXTEENTH, 100)]))),
+            (1, y, Some(y_clip)),
             (0, x, Some(Clip::midi(BAR, vec![Note::new(G4, 0, SIXTEENTH, 100)]))),
         ],
     };
@@ -559,4 +560,56 @@ fn a_clip_change_that_leaves_a_track_playing_a_missing_clip_changes_nothing() {
     assert_eq!(history.apply(&mut p, vec![removes_z]), Err(CommandError::ClipsDoNotFit));
     assert_eq!(p, before);
     assert_eq!(history.undo(&mut p), Ok(None), "a change that fails is not a step");
+}
+
+#[test]
+fn a_track_listed_twice_ends_with_its_last_listing_and_undo_puts_back_its_first() {
+    let (mut p, bass, _, _, x, _) = bass_lead_and_pad();
+    let before = p.clone();
+    let mut history = History::new();
+
+    // Bass is first emptied, then given X again at bar 2: the later listing is what it ends with.
+    let twice = Command::RestoreClips {
+        tracks: vec![
+            (bass, Vec::new()),
+            (bass, vec![ClipPlacement { clip: x, start_tick: BAR }]),
+        ],
+        clips: Vec::new(),
+    };
+    history.apply(&mut p, vec![twice]).unwrap();
+    assert_eq!(p.tracks()[0].placements, vec![ClipPlacement { clip: x, start_tick: BAR }]);
+
+    history.undo(&mut p).unwrap().expect("there was a step to undo");
+    assert_eq!(p, before, "bass has its first placements back, at bar 1");
+}
+
+#[test]
+fn a_clip_put_past_the_end_of_the_clips_changes_nothing() {
+    let (mut p, _, _, _, _, _) = bass_lead_and_pad();
+    let before = p.clone();
+    let spare = p.clone().add_clip(Clip::midi(BAR, Vec::new()));
+    let mut history = History::new();
+
+    // The clip list holds two clips, so index 5 is past its end.
+    let too_far = Command::RestoreClips {
+        tracks: Vec::new(),
+        clips: vec![(5, spare, Some(Clip::midi(BAR, Vec::new())))],
+    };
+    assert_eq!(history.apply(&mut p, vec![too_far]), Err(CommandError::ClipsDoNotFit));
+    assert_eq!(p, before);
+}
+
+#[test]
+fn a_restore_naming_a_track_that_is_not_there_changes_nothing() {
+    let (mut p, _, _, _, _, _) = bass_lead_and_pad();
+    let before = p.clone();
+    let ghost = p.clone().add_track("Ghost");
+    let mut history = History::new();
+
+    let unknown = Command::RestoreClips {
+        tracks: vec![(ghost, Vec::new())],
+        clips: Vec::new(),
+    };
+    assert_eq!(history.apply(&mut p, vec![unknown]), Err(CommandError::UnknownTrack(ghost)));
+    assert_eq!(p, before);
 }

@@ -8,6 +8,8 @@ use saw_core::storage::{self, StorageError};
 use saw_core::{Clip, Command, Key, Note, NotesWrite, Project, Session, Sound, TimeSignature, TrackSetting};
 use serde_json::{Value, json};
 
+const NEWEST_PROJECT_VERSION: u64 = 1;
+
 fn busy_project() -> Project {
     let mut p = Project::empty(TimeSignature::new(6, 8));
     let synth = p.tracks()[0].id;
@@ -135,7 +137,7 @@ fn the_undo_history_and_an_open_proposal_are_not_saved() {
 #[test]
 fn a_file_from_a_newer_version_is_refused_as_such_whatever_else_it_holds() {
     let mut file = saved();
-    file["version"] = json!(2);
+    file["version"] = json!(NEWEST_PROJECT_VERSION + 1);
     file["tempo_bpm"] = json!("fast");
     assert_eq!(
         refusal(&file),
@@ -352,7 +354,7 @@ fn a_project_file_that_is_not_text_is_damaged() {
 fn a_project_file_from_a_newer_version_is_refused_as_newer() {
     let mut newer = saved();
     newer["version"] = json!(7);
-    assert_eq!(refusal_to_open_a_project_file_holding("bad-files-newer", newer.to_string().as_bytes()), StorageError::NewerVersion { found: 7, supported: 1 });
+    assert_eq!(refusal_to_open_a_project_file_holding("bad-files-newer", newer.to_string().as_bytes()), StorageError::NewerVersion { found: 7, supported: NEWEST_PROJECT_VERSION });
 }
 
 #[test]

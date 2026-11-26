@@ -445,7 +445,8 @@ impl Project {
                 let Some(clip) = self.clip(placement.clip) else {
                     continue;
                 };
-                notes.extend(clip.notes().iter().map(|(id, n)| TimelineNote {
+                let heard = |n: &Note| placement.start_tick + n.start_tick < end;
+                notes.extend(clip.notes().iter().filter(|(_, n)| heard(n)).map(|(id, n)| TimelineNote {
                     id: NoteRef {
                         clip: placement.clip,
                         note: *id,
@@ -459,7 +460,6 @@ impl Project {
                 }));
             }
         }
-        notes.retain(|n| n.start_tick < end);
         notes.sort_by_key(|n| (n.start_tick, n.pitch));
         notes
     }

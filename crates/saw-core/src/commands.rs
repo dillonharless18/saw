@@ -547,11 +547,11 @@ impl Project {
         let mut previous_clips: Vec<ClipEntry> = Vec::with_capacity(clips.len());
         for (index, id, clip) in clips {
             let at = self.clips.iter().position(|(other, _)| *other == id);
-            let previous = match at {
+            let (was_at, was) = match at {
                 Some(at) => (at, Some(self.take_clip_at(at).1)),
                 None => (index, None),
             };
-            previous_clips.push((previous.0, id, previous.1));
+            previous_clips.push((was_at, id, was));
             if let Some(clip) = clip {
                 self.put_clip_at(index, id, clip);
             }

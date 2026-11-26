@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 pub const PPQ: u64 = 960;
 
 pub const DEFAULT_BARS: u64 = 4;
@@ -271,6 +273,7 @@ pub struct Project {
     tempo_bpm: f64,
     time_signature: TimeSignature,
     clips: Vec<(ClipId, Clip)>,
+    clip_places: HashMap<ClipId, usize>,
     tracks: Vec<Track>,
     length_bars: u32,
     loop_range: (u64, u64),
@@ -285,6 +288,7 @@ impl Project {
             tempo_bpm,
             time_signature,
             clips: Vec::new(),
+            clip_places: HashMap::new(),
             tracks: Vec::new(),
             length_bars: DEFAULT_BARS as u32,
             loop_range: (0, 0),
@@ -346,6 +350,7 @@ impl Project {
 
     pub fn add_clip(&mut self, clip: Clip) -> ClipId {
         let id = ClipId(self.fresh_id());
+        self.clip_places.insert(id, self.clips.len());
         self.clips.push((id, clip));
         id
     }
@@ -405,19 +410,26 @@ impl Project {
     }
 
     pub fn clip(&self, id: ClipId) -> Option<&Clip> {
-        self.clips.iter().find(|(cid, _)| *cid == id).map(|(_, c)| c)
+        self.clip_places.get(&id).map(|place| &self.clips[*place].1)
     }
 
     fn clip_mut(&mut self, id: ClipId) -> Option<&mut Clip> {
-        self.clips.iter_mut().find(|(cid, _)| *cid == id).map(|(_, c)| c)
+        self.clip_places.get(&id).map(|place| &mut self.clips[*place].1)
+    }
+
+    pub(crate) fn place_of_clip(&self, id: ClipId) -> Option<usize> {
+        self.clip_places.get(&id).copied()
     }
 
     fn take_clip_at(&mut self, index: usize) -> (ClipId, Clip) {
-        self.clips.remove(index)
+        let taken = self.clips.remove(index);
+        self.clip_places = places_of(&self.clips);
+        taken
     }
 
     fn put_clip_at(&mut self, index: usize, id: ClipId, clip: Clip) {
         self.clips.insert(index, (id, clip));
+        self.clip_places = places_of(&self.clips);
     }
 
     pub fn place_clip(&mut self, track: TrackId, clip: ClipId, start_tick: u64) {
@@ -430,7 +442,6 @@ impl Project {
         let project_end = self.length_ticks();
         let mut notes: Vec<TimelineNote> = self
             .placed_clips()
-            .into_iter()
             .flat_map(|(track, placement, clip)| {
                 clip.notes()
                     .iter()
@@ -442,13 +453,10 @@ impl Project {
         notes
     }
 
-    fn placed_clips(&self) -> Vec<(&Track, &ClipPlacement, &Clip)> {
-        let clips: std::collections::HashMap<ClipId, &Clip> = self.clips.iter().map(|(id, clip)| (*id, clip)).collect();
-        self.tracks
-            .iter()
-            .flat_map(|track| track.placements.iter().map(move |placement| (track, placement)))
-            .filter_map(|(track, placement)| clips.get(&placement.clip).map(|clip| (track, placement, *clip)))
-            .collect()
+    fn placed_clips(&self) -> impl Iterator<Item = (&Track, &ClipPlacement, &Clip)> + '_ {
+        self.tracks.iter().flat_map(move |track| {
+            track.placements.iter().filter_map(move |placement| self.clip(placement.clip).map(|clip| (track, placement, clip)))
+        })
     }
 
     pub fn tick_at(&self, position: Position) -> u64 {
@@ -471,6 +479,10 @@ impl Project {
         let seconds = frame as f64 / sample_rate as f64;
         (seconds * self.tempo_bpm / 60.0 * PPQ as f64).floor() as u64
     }
+}
+
+pub(crate) fn places_of(clips: &[(ClipId, Clip)]) -> HashMap<ClipId, usize> {
+    clips.iter().enumerate().map(|(place, (id, _))| (*id, place)).collect()
 }
 
 const COPY_SUFFIX: &str = " copy";

@@ -332,6 +332,7 @@ impl ProjectFile {
         Ok(Project {
             tempo_bpm: self.tempo_bpm,
             time_signature,
+            clip_places: crate::places_of(&clips),
             clips,
             tracks,
             length_bars: self.length_bars,

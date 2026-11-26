@@ -577,3 +577,22 @@ fn adding_or_lengthening_a_note_past_the_longest_length_a_project_holds_is_rejec
     assert!(matches!(p.apply(lengthen), Err(CommandError::TooLong(Some(_)))));
     assert_eq!(summary(&p), before);
 }
+
+#[test]
+fn an_edit_in_a_saved_project_of_many_clips_does_not_stall() {
+    let mut many = Project::new(120.0, saw_core::TimeSignature::new(4, 4));
+    let track = many.add_track("Synth");
+    for n in 1..100_000 {
+        let clip = many.add_clip(Clip::midi(960, Vec::new()));
+        many.place_clip(track, clip, n * 960);
+    }
+    let first = many.add_clip(Clip::midi(960, Vec::new()));
+    many.place_clip(track, first, 0);
+    let mut opened = Project::from_file_text(&many.to_file_text()).unwrap();
+
+    let started = std::time::Instant::now();
+    opened.apply(add_sixteenth(track, C4, 0)).unwrap();
+    let took = started.elapsed();
+
+    assert!(took < std::time::Duration::from_secs(5), "took {took:?}");
+}

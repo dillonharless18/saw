@@ -9,9 +9,9 @@ import App from "../App";
 import { stoppedNote } from "../model/chat";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { unsavedPrompt } from "../testing/unsavedPrompt";
 import { low, project, ref, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, stalls, turn, type Script } from "../testing/scriptedProvider";
+import { unsavedPrompt } from "../testing/unsavedPrompt";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);

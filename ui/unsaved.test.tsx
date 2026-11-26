@@ -11,11 +11,11 @@ import App from "./App";
 import type { ChatSaved, NamedProject, ProjectView, SavedChatEntry } from "./bridge";
 import { askClaude } from "./testing/askClaude";
 import { createFakeBridge } from "./testing/fakeBridge";
-import { shownAsEdited, shownName } from "./testing/projectTitle";
+import { shownAsEdited, shownName, untilShownAsEdited } from "./testing/projectTitle";
 import { renderLoaded } from "./testing/renderLoaded";
 import { click, onLow, project, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider, says, type Script } from "./testing/scriptedProvider";
-import { untilShownAsEdited } from "./testing/unsavedPrompt";
+import { answerUnsavedPrompt as answer, unsavedPrompt as prompt } from "./testing/unsavedPrompt";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -37,12 +37,9 @@ async function renderApp(
 
 const waltz: NamedProject = { name: "Waltz", project: { ...project, tempoBpm: 95 } };
 
-const prompt = () => screen.queryByRole("alertdialog", { name: "Unsaved changes" });
 const newDialog = () => screen.queryByRole("dialog", { name: "New project" });
 const name = shownName;
 const tempo = () => (screen.getByLabelText("Tempo") as HTMLInputElement).value;
-const answer = (user: ReturnType<typeof userEvent.setup>, label: string) =>
-  user.click(within(prompt()!).getByRole("button", { name: label }));
 const NEW = "{Meta>}n{/Meta}";
 const OPEN = "{Meta>}o{/Meta}";
 const SAVE = "{Meta>}s{/Meta}";

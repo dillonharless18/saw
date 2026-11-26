@@ -187,7 +187,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const [claudeBusy, setClaudeBusy] = useState(false);
   // Whether the core has been asked for a new project and has not answered yet.
   const [opening, setOpening] = useState(false);
-  const [conversationWaiting, setConversationWaiting] = useState(false);
+  const [conversationWaitingForFirstSave, setConversationWaitingForFirstSave] = useState(false);
   const blocked = opening
     ? "Opening…"
     : claudeBusy
@@ -209,7 +209,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     setPlaying(false);
     setAcceptedProposals([]);
     setDragEffect(null);
-    setConversationWaiting(false);
+    setConversationWaitingForFirstSave(false);
     setAnswers((count) => count + 1);
     setProjectNumber((count) => count + 1);
     // A stretch that was asked for was of the project before: this one opens showing all of itself.
@@ -224,7 +224,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const projectName = savedAs ?? UNTITLED;
   // Why the last save or open failed, or why the last project was not reopened; shown under the header.
   const [notice, setNotice] = useState<string | null>(null);
-  const unsaved = (project?.unsaved ?? false) || conversationWaiting;
+  const unsaved = (project?.unsaved ?? false) || conversationWaitingForFirstSave;
   // The window's title: the project's name, marked the way macOS marks unsaved documents.
   // It is the only place the name and the unsaved state are shown; the page's own title follows it.
   useEffect(() => {
@@ -1145,7 +1145,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           ref={chat}
           key={projectNumber}
           onBusy={setClaudeBusy}
-          onWaitingForFirstSave={setConversationWaiting}
+          onWaitingForFirstSave={setConversationWaitingForFirstSave}
           bridge={bridge}
           selection={selection}
           showing={shown?.trackId ?? null}

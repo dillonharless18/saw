@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SavedChatEntry } from "../bridge";
-import { isWaitingForFirstSave } from "./waitingConversation";
+import { isWaitingForFirstSave } from "./waitingForFirstSave";
 
 const said: SavedChatEntry[] = [
   { from: "user", text: "what is here?" },

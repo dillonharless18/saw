@@ -29,7 +29,7 @@ import { ask, type ChatEvent } from "../model/chat";
 import { ModelError, type ModelMessage, type ModelProvider, type ToolCall } from "../model/provider";
 import { claudeTools } from "../model/tools";
 import { EARLIER_CONVERSATION_NOTE, SYSTEM_PROMPT, withContext } from "./systemPrompt";
-import { isWaitingForFirstSave } from "./waitingConversation";
+import { isWaitingForFirstSave } from "./waitingForFirstSave";
 
 interface Entry {
   id: number;

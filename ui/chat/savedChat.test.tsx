@@ -14,11 +14,11 @@ import type { ProjectView, SavedChatEntry } from "../bridge";
 import type { ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
-import { shownAsEdited, shownName } from "../testing/projectTitle";
+import { shownAsEdited, shownName, untilShownAsEdited } from "../testing/projectTitle";
 import { renderLoaded } from "../testing/renderLoaded";
-import { answerDontSave, untilShownAsEdited } from "../testing/unsavedPrompt";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
+import { answerUnsavedPrompt } from "../testing/unsavedPrompt";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -245,7 +245,7 @@ describe("reopening a project with a saved conversation", () => {
     bridge.pickedInOpenPanel = { name: "Waltz", project };
     await untilShownAsEdited();
     await user.keyboard("{Meta>}o{/Meta}");
-    await answerDontSave(user);
+    await answerUnsavedPrompt(user, "Don't Save");
 
     await screen.findByText("Two takes for you.");
     expect(screen.queryByText("Two notes.")).toBeNull();

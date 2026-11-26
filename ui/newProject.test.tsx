@@ -9,10 +9,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
 import type { ProjectView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
-import { answerDontSave, untilShownAsEdited } from "./testing/unsavedPrompt";
+import { untilShownAsEdited } from "./testing/projectTitle";
 import { renderLoaded } from "./testing/renderLoaded";
 import { click, drag, GUTTER, onLow, project, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider, says, type Script } from "./testing/scriptedProvider";
+import { answerUnsavedPrompt } from "./testing/unsavedPrompt";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -108,7 +109,7 @@ describe("starting a new project", () => {
     await untilShownAsEdited();
 
     await user.keyboard("{Meta>}n{/Meta}");
-    await answerDontSave(user);
+    await answerUnsavedPrompt(user, "Don't Save");
     await user.click(within(dialog()!).getByRole("button", { name: "Create" }));
 
     expect(screen.queryByRole("status", { name: "Selected notes" })).toBeNull();
@@ -181,7 +182,7 @@ describe("starting a new project", () => {
     await screen.findByText("Done thinking.");
     await untilShownAsEdited();
     await user.keyboard("{Meta>}n{/Meta}");
-    await answerDontSave(user);
+    await answerUnsavedPrompt(user, "Don't Save");
     expect(dialog()).not.toBeNull();
   });
 });

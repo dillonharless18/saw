@@ -2877,4 +2877,34 @@ mod tests {
     fn the_app_starts_on_an_empty_project_in_common_time_until_the_last_is_reopened() {
         assert_eq!(launch_project(), Project::empty(TimeSignature::new(4, 4)));
     }
+
+    #[test]
+    fn a_save_writes_the_project_as_the_user_sees_it() {
+        let mut session = demo_session();
+        session.edit(vec![Command::SetTempo { bpm: 90.0 }]).unwrap();
+        let (project, point) = copy_to_save(&session);
+        assert_eq!(&project, session.project());
+        assert_eq!(point, session.save_point());
+    }
+
+    #[test]
+    fn an_edit_made_while_the_disk_is_written_stays_unsaved() {
+        let mut session = demo_session();
+        session.edit(vec![Command::SetTempo { bpm: 90.0 }]).unwrap();
+        let (_, point) = copy_to_save(&session);
+        session.edit(vec![Command::SetTempo { bpm: 100.0 }]).unwrap();
+        session.mark_saved(point);
+        assert!(session.has_unsaved_changes());
+        session.undo().unwrap();
+        assert!(!session.has_unsaved_changes(), "undone back to what was written");
+    }
+
+    #[test]
+    fn a_refused_edit_still_closes_the_open_proposal_so_what_sounds_can_change() {
+        let mut session = demo_session();
+        session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap();
+        let refused = session.edit(vec![Command::RemoveTrack { track: TrackId(99) }]);
+        assert!(refused.is_err());
+        assert!(session.proposal().is_none());
+    }
 }

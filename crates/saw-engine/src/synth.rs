@@ -217,7 +217,7 @@ pub struct NoteKey {
     pub start_tick: u64,
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum Stage {
     Idle,
     Attack,
@@ -610,4 +610,100 @@ fn poly_blep_saw(phase: f32, step: f32) -> f32 {
         value -= t * t + t + t + 1.0;
     }
     value
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn voice(stage: Stage, env: f32) -> Voice {
+        Voice {
+            stage,
+            env,
+            attack_step: 0.25,
+            decay_step: 0.25,
+            release_step: 0.25,
+            patch: Patch { sustain: 0.5, ..SYNTH },
+            ..Voice::IDLE
+        }
+    }
+
+    #[test]
+    fn an_attack_rises_by_its_step_and_on_reaching_full_moves_on_to_the_decay() {
+        assert_eq!(voice(Stage::Attack, 0.5).next_envelope(), Some((Stage::Attack, 0.75)));
+        assert_eq!(voice(Stage::Attack, 0.75).next_envelope(), Some((Stage::Decay, 1.0)));
+        assert_eq!(voice(Stage::Attack, 0.9).next_envelope(), Some((Stage::Decay, 1.0)));
+    }
+
+    #[test]
+    fn a_decay_falls_by_its_step_and_on_reaching_the_sustain_level_holds_there() {
+        assert_eq!(voice(Stage::Decay, 1.0).next_envelope(), Some((Stage::Decay, 0.75)));
+        assert_eq!(voice(Stage::Decay, 0.75).next_envelope(), Some((Stage::Sustain, 0.5)));
+        assert_eq!(voice(Stage::Decay, 0.6).next_envelope(), Some((Stage::Sustain, 0.5)));
+        assert_eq!(voice(Stage::Sustain, 0.5).next_envelope(), Some((Stage::Sustain, 0.5)));
+    }
+
+    #[test]
+    fn a_release_falls_by_its_step_and_is_over_once_it_reaches_silence() {
+        assert_eq!(voice(Stage::Release, 0.5).next_envelope(), Some((Stage::Release, 0.25)));
+        assert_eq!(voice(Stage::Release, 0.25).next_envelope(), None);
+        assert_eq!(voice(Stage::Idle, 0.0).next_envelope(), None);
+    }
+
+    #[test]
+    fn a_voice_past_its_notes_end_releases_and_once_released_is_idle_and_silent() {
+        let mut releasing = Voice { end_frame: 10, ..voice(Stage::Sustain, 0.5) };
+        releasing.next_sample(10, &[1.0], 48_000.0);
+        assert_eq!((releasing.stage, releasing.env), (Stage::Release, 0.25));
+        assert_eq!(releasing.next_sample(11, &[1.0], 48_000.0), 0.0);
+        assert_eq!(releasing.stage, Stage::Idle);
+    }
+
+    #[test]
+    fn a_notes_start_falls_by_its_closing_until_all_but_settled_and_then_is_gone() {
+        assert_eq!(opened_after(1.0, 0.5), 0.5);
+        assert_eq!(opened_after(2.0 * SETTLED, 0.5), SETTLED);
+        assert_eq!(opened_after(SETTLED, 0.5), 0.0);
+    }
+
+    #[test]
+    fn a_notes_breath_is_seeded_the_same_every_time_another_for_another_track_and_never_zero() {
+        let key = NoteKey { track: 1, pitch: 60, start_tick: 960 };
+        assert_eq!(breath_seed(key), breath_seed(key));
+        assert_ne!(breath_seed(key), breath_seed(NoteKey { track: 2, ..key }));
+        assert_ne!(breath_seed(NoteKey { track: 0, pitch: 0, start_tick: 0 }), 0);
+    }
+
+    #[test]
+    fn the_voice_stolen_is_one_faded_out_then_the_quietest_dying_away_then_the_quietest_held() {
+        let mut voices = [voice(Stage::Sustain, 0.5); VOICES];
+        voices[3] = voice(Stage::Attack, 0.0);
+        voices[5] = voice(Stage::Sustain, 0.3);
+        assert_eq!(missed_least(&voices), 3);
+        voices[7] = voice(Stage::Release, 0.9);
+        voices[9] = voice(Stage::Release, 0.4);
+        assert_eq!(missed_least(&voices), 9);
+        voices[11] = voice(Stage::Sustain, 0.0);
+        assert_eq!(missed_least(&voices), 11);
+    }
+
+    #[test]
+    fn a_half_wide_pulse_is_a_square_low_for_the_first_half_and_high_for_the_second() {
+        assert_eq!(pulse_as_a_saw_less_itself_later(0.25, 0.5, 0.001), -1.0);
+        assert_eq!(pulse_as_a_saw_less_itself_later(0.75, 0.5, 0.001), 1.0);
+    }
+
+    #[test]
+    fn a_harmonic_plays_only_while_a_cycle_of_it_is_enough_samples() {
+        assert!(plays_truly(1.0, 0.1));
+        assert!(!plays_truly(4.0, 0.1));
+        assert!(!plays_truly(6.0, 0.1));
+    }
+
+    #[test]
+    fn the_sine_under_the_saw_falls_from_zero_as_the_saw_rises_from_its_lowest() {
+        assert_eq!(sine_under_the_saw(0.25, 0.5), -0.5);
+        assert_eq!(sine_under_the_saw(0.25, 0.0), 0.0);
+        assert_eq!(poly_blep_saw(0.25, 0.001), -0.5);
+    }
 }

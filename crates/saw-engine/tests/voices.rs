@@ -752,3 +752,95 @@ fn a_chord_on_every_other_pitched_sound_sounds_every_note() {
         assert!(apart < THE_SAME, "{sound:?}: the chord is its three notes each as it is alone ({apart} apart)");
     }
 }
+
+const FIRST_BEAT_AFTER_IT_DIES_AWAY: std::ops::Range<usize> = SECOND / 10..BEAT_FRAMES;
+const EMPTY_TRACKS_FILLING_EVERY_LEVEL_SLOT: usize = 64;
+
+#[test]
+fn a_bass_played_again_after_a_stop_starts_afresh() {
+    let (p, _) = holding(Sound::Bass, A1);
+    let (mut handle, mut processor) = engine_with(&p);
+    handle.play();
+    let first = render_left(&mut processor, SECOND / 2);
+    handle.stop();
+    render_left(&mut processor, SECOND / 10);
+
+    handle.play();
+    let again = render_left(&mut processor, SECOND / 2);
+
+    let apart = furthest_apart(&first, &again);
+    assert!(apart < THE_SAME, "the second play is the first again ({apart} apart)");
+}
+
+#[test]
+fn a_bass_note_is_let_go_when_the_playhead_is_moved_back_to_where_nothing_plays() {
+    let p = playing(Sound::Bass, vec![Note::new(A1, TWO_BEATS, BEAT, VELOCITY)]);
+    let (mut handle, mut processor) = engine_with(&p);
+    handle.play();
+    render_left(&mut processor, frame_of(TWO_BEATS) + SECOND / 10);
+
+    handle.seek(0);
+    let after = render_left(&mut processor, BEAT_FRAMES);
+
+    assert!(peak(&after[FIRST_BEAT_AFTER_IT_DIES_AWAY]) < INAUDIBLE, "{}", peak(&after[FIRST_BEAT_AFTER_IT_DIES_AWAY]));
+}
+
+#[test]
+fn a_bass_note_held_past_the_loops_end_is_let_go_where_the_loop_starts_again() {
+    let mut p = playing(Sound::Bass, vec![Note::new(A1, THREE_BEATS, TWO_BEATS, VELOCITY)]);
+    p.set_loop(0, 4 * BEAT);
+
+    let heard = played_from_its_start(&p, frame_of(4 * BEAT) + BEAT_FRAMES);
+
+    let after_the_wrap = &heard[frame_of(4 * BEAT)..];
+    assert!(peak(&heard[frame_of(THREE_BEATS)..frame_of(4 * BEAT)]) > 0.1, "the note is heard before the wrap");
+    assert!(peak(&after_the_wrap[FIRST_BEAT_AFTER_IT_DIES_AWAY]) < INAUDIBLE, "{}", peak(&after_the_wrap[FIRST_BEAT_AFTER_IT_DIES_AWAY]));
+}
+
+#[test]
+fn a_bass_note_deleted_while_it_sounds_dies_away() {
+    let (p, _) = holding(Sound::Bass, A1);
+    let (mut handle, mut processor) = engine_with(&p);
+    handle.play();
+    render_left(&mut processor, SECOND / 2);
+
+    handle.load(Sequence::from_project(&playing(Sound::Bass, Vec::new()), SAMPLE_RATE));
+    let after = render_left(&mut processor, BEAT_FRAMES);
+
+    assert!(peak(&after[..SECOND / 1000]) > INAUDIBLE, "it dies away rather than stopping dead");
+    assert!(peak(&after[FIRST_BEAT_AFTER_IT_DIES_AWAY]) < INAUDIBLE, "{}", peak(&after[FIRST_BEAT_AFTER_IT_DIES_AWAY]));
+}
+
+#[test]
+fn two_bass_tracks_past_the_last_level_slot_sharing_it_are_both_heard() {
+    let past_every_slot = |basses: usize| {
+        let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+        p.set_loop(0, TWO_BAR_LOOP_TICKS);
+        for _ in 0..EMPTY_TRACKS_FILLING_EVERY_LEVEL_SLOT {
+            p.add_track_playing("Empty", Sound::Synth);
+        }
+        for _ in 0..basses {
+            let clip = p.add_clip(Clip::midi(TWO_BAR_LOOP_TICKS, vec![Note::new(A1, 0, TWO_BAR_LOOP_TICKS, VELOCITY)]));
+            let bass = p.add_track_playing("Bass", Sound::Bass);
+            p.place_clip(bass, clip, 0);
+        }
+        peak(&played_from_its_start(&p, SECOND)[SECOND / 2..])
+    };
+
+    let (alone, both) = (past_every_slot(1), past_every_slot(2));
+
+    assert!(alone > 0.1, "one is heard ({alone})");
+    assert!(both > 1.5 * alone, "{both} with the second bass against {alone} without");
+}
+
+#[test]
+fn a_softer_bass_note_taking_over_is_not_a_sudden_drop() {
+    let notes = vec![Note::new(A1, 0, TWO_BEATS, HARD), Note::new(A1, BEAT, BEAT, SOFT)];
+
+    let heard = played_from_its_start(&playing(Sound::Bass, notes), frame_of(TWO_BEATS));
+
+    let cycle = SAMPLE_RATE as usize / A1_HZ;
+    let taken_over = frame_of(BEAT);
+    let (before, after) = (rms(heard[taken_over - cycle..taken_over].iter().copied()), rms(heard[taken_over..taken_over + cycle].iter().copied()));
+    assert!(after > 0.8 * before, "a cycle after the takeover is {after} against {before} a cycle before");
+}

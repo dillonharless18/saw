@@ -101,6 +101,17 @@ pub enum Command {
         track: Track,
         clips: Vec<(usize, ClipId, Clip)>,
     },
+    /// Set clips exactly, whatever a clip change did to them, keeping their
+    /// ids: the inverse of such a change, and the change itself. Each track
+    /// in `tracks` gets exactly the placements listed. Each entry of `clips`
+    /// is applied in turn: the clip with that id is taken out of the clip
+    /// list if it is there, and with `Some` put in at `index`, its place in
+    /// the list as it stands at that point. With `None` the index is ignored.
+    /// A clip a track places must still be there at the end.
+    RestoreClips {
+        tracks: Vec<(TrackId, Vec<ClipPlacement>)>,
+        clips: Vec<(usize, ClipId, Option<Clip>)>,
+    },
     /// Put the project in `key`, or with `None` in no key. No note changes.
     SetKey {
         key: Option<Key>,
@@ -169,6 +180,9 @@ pub enum CommandError {
     UnknownTrack(TrackId),
     /// A track to restore, or one of its clips, is already there.
     TrackExists(TrackId),
+    /// The clips to set do not fit the project: a track would play a clip
+    /// that is not there, or a clip would go past the end of the clip list.
+    ClipsDoNotFit,
     /// A project keeps at least one track.
     LastTrack,
     /// The track has notes, and the change of sound asked for is to or from
@@ -212,6 +226,10 @@ impl fmt::Display for CommandError {
                 write!(f, "a project must be 1 to {MAX_BARS} bars long (got {bars})")
             }
             CommandError::NoStep => write!(f, "notes cannot be quantised to a step of no length"),
+            CommandError::ClipsDoNotFit => write!(
+                f,
+                "the clips do not fit the project: a track would play a clip that is not there, or a clip would go past the end of the clips"
+            ),
             CommandError::BadTrackName { name } if name.trim().is_empty() => write!(f, "a track needs a name"),
             CommandError::BadTrackName { name } => {
                 write!(f, "there is already a track called \"{}\"", name.trim())
@@ -539,6 +557,60 @@ impl Project {
                 // The notes that are back, to be selected, as when deleted notes are restored.
                 let back = self.timeline_notes().iter().filter(|n| n.track == id).map(|n| n.id).collect();
                 Ok((back, Command::RemoveTrack { track: id }))
+            }
+            Command::RestoreClips { tracks, clips } => {
+                // Checked first, on the clip ids alone, so that a failure changes nothing. Each entry is checked
+                // against the list as the entries before it leave it, as the pass below will apply it.
+                let mut ids: Vec<ClipId> = self.clips.iter().map(|(id, _)| *id).collect();
+                for (index, id, clip) in &clips {
+                    ids.retain(|other| other != id);
+                    if clip.is_some() {
+                        if *index > ids.len() {
+                            return Err(CommandError::ClipsDoNotFit);
+                        }
+                        ids.insert(*index, *id);
+                    }
+                }
+                for (track, _) in &tracks {
+                    self.track_index(*track)?;
+                }
+                // Each track's placements once the listed ones are set (the last listing of a track is the one that counts).
+                let playing_a_gone_clip = self.tracks.iter().any(|t| {
+                    let placements = tracks.iter().rev().find(|(id, _)| *id == t.id).map_or(&t.placements, |(_, p)| p);
+                    placements.iter().any(|p| !ids.contains(&p.clip))
+                });
+                if playing_a_gone_clip {
+                    return Err(CommandError::ClipsDoNotFit);
+                }
+
+                // Applied in order; each entry's undo is taken from the state it finds, and the undos are reversed below.
+                let mut previous_clips: Vec<(usize, ClipId, Option<Clip>)> = Vec::with_capacity(clips.len());
+                for (index, id, clip) in clips {
+                    let at = self.clips.iter().position(|(other, _)| *other == id);
+                    let previous = match at {
+                        Some(at) => (at, Some(self.take_clip_at(at).1)),
+                        None => (index, None),
+                    };
+                    previous_clips.push((previous.0, id, previous.1));
+                    if let Some(clip) = clip {
+                        self.put_clip_at(index, id, clip);
+                    }
+                }
+                let mut previous_tracks: Vec<(TrackId, Vec<ClipPlacement>)> = Vec::with_capacity(tracks.len());
+                for (track, placements) in tracks {
+                    let index = self.track_index(track).expect("checked above");
+                    let was = std::mem::replace(&mut self.tracks[index].placements, placements);
+                    previous_tracks.push((track, was));
+                }
+                previous_clips.reverse();
+                previous_tracks.reverse();
+                Ok((
+                    Vec::new(),
+                    Command::RestoreClips {
+                        tracks: previous_tracks,
+                        clips: previous_clips,
+                    },
+                ))
             }
             Command::SetKey { key } => {
                 let was = std::mem::replace(&mut self.key, key);

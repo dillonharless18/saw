@@ -7,7 +7,7 @@
 mod common;
 
 use common::{project_with, refs, BAR, C4, E4, SIXTEENTH};
-use saw_core::{Command, CommandError, History, Note, Project, TimelineNote, TrackId};
+use saw_core::{Clip, ClipId, ClipPlacement, Command, CommandError, History, Note, Project, TimeSignature, TimelineNote, TrackId};
 
 /// A 1/16 note at absolute `start_tick`.
 fn add(track: TrackId, pitch: u8, start_tick: u64) -> Command {
@@ -490,4 +490,73 @@ fn quantising_notes_that_are_all_on_the_grid_is_not_a_step() {
 
     assert_eq!(touched, Ok(vec![]));
     assert_eq!(history.undo(&mut p), Ok(None), "there is nothing to undo");
+}
+
+/// Three tracks: `Bass` holds clip X (two notes) from bar 1, `Lead` holds
+/// nothing, and `Pad` holds clip Z (one note) from bar 1.
+fn bass_lead_and_pad() -> (Project, TrackId, TrackId, TrackId, ClipId, ClipId) {
+    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    let bass = p.add_track("Bass");
+    let lead = p.add_track("Lead");
+    let pad = p.add_track("Pad");
+    let x = p.add_clip(Clip::midi(BAR, vec![Note::new(C4, 0, SIXTEENTH, 100), Note::new(E4, BAR / 4, SIXTEENTH, 100)]));
+    let z = p.add_clip(Clip::midi(BAR, vec![Note::new(C4, 0, SIXTEENTH, 100)]));
+    p.place_clip(bass, x, 0);
+    p.place_clip(pad, z, 0);
+    (p, bass, lead, pad, x, z)
+}
+
+#[test]
+fn undoing_a_clip_change_across_tracks_puts_back_every_clip_id_and_note_id() {
+    const G4: u8 = 67;
+    let (mut p, bass, lead, pad, x, z) = bass_lead_and_pad();
+    // A note added to X and taken away again, so X's next note id is past the
+    // ids of the notes it holds. Undo must bring that back too.
+    let added = p.apply(add(bass, G4, BAR / 2)).unwrap();
+    p.apply(Command::DeleteNotes { notes: added }).unwrap();
+    let before = p.clone();
+
+    // The clip added on Lead gets the id the project would give it: taken from
+    // a copy, since the change is made to `p`.
+    let y = p.clone().add_clip(Clip::midi(BAR, vec![Note::new(E4, 0, SIXTEENTH, 100)]));
+    let change = Command::RestoreClips {
+        tracks: vec![
+            (bass, vec![ClipPlacement { clip: x, start_tick: 0 }]),
+            (lead, vec![ClipPlacement { clip: y, start_tick: BAR }]),
+            (pad, Vec::new()),
+        ],
+        clips: vec![
+            (1, z, None),
+            (1, y, Some(Clip::midi(BAR, vec![Note::new(E4, 0, SIXTEENTH, 100)]))),
+            (0, x, Some(Clip::midi(BAR, vec![Note::new(G4, 0, SIXTEENTH, 100)]))),
+        ],
+    };
+
+    let mut history = History::new();
+    history.apply(&mut p, vec![change]).unwrap();
+    let after = p.clone();
+    assert!(p.clip(z).is_none(), "Z is removed");
+    assert!(p.clip(y).is_some(), "Y is added");
+
+    history.undo(&mut p).unwrap().expect("there was a step to undo");
+    assert_eq!(p, before, "every clip is back in its place, with its id, notes and next note id, on every track");
+
+    history.redo(&mut p).unwrap().expect("there was a step to redo");
+    assert_eq!(p, after, "redo gives the same clip and note ids again");
+}
+
+#[test]
+fn a_clip_change_that_leaves_a_track_playing_a_missing_clip_changes_nothing() {
+    let (mut p, _, _, _, _, z) = bass_lead_and_pad();
+    let before = p.clone();
+    let mut history = History::new();
+
+    // Z is removed, but Pad still places it.
+    let removes_z = Command::RestoreClips {
+        tracks: Vec::new(),
+        clips: vec![(1, z, None)],
+    };
+    assert_eq!(history.apply(&mut p, vec![removes_z]), Err(CommandError::ClipsDoNotFit));
+    assert_eq!(p, before);
+    assert_eq!(history.undo(&mut p), Ok(None), "a change that fails is not a step");
 }

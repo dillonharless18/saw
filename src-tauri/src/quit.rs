@@ -80,3 +80,43 @@ fn stock_quit_item(menu: &Menu<Wry>) -> tauri::Result<Option<(Submenu<Wry>, Pred
     };
     Ok(Some((app_menu, stock_quit)))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use saw_core::{Command, Project};
+    use std::sync::Arc;
+
+    #[test]
+    fn a_session_with_no_edits_has_nothing_to_lose() {
+        assert!(!has_unsaved_changes_in(&Mutex::new(Session::new(Project::demo()))));
+    }
+
+    #[test]
+    fn a_session_with_an_edit_not_saved_has_work_to_lose() {
+        let mut session = Session::new(Project::demo());
+        session.edit(vec![Command::SetTempo { bpm: 90.0 }]).unwrap();
+        assert!(has_unsaved_changes_in(&Mutex::new(session)));
+    }
+
+    #[test]
+    fn a_session_that_cannot_be_read_has_nothing_that_could_be_saved_anyway() {
+        let mut session = Session::new(Project::demo());
+        session.edit(vec![Command::SetTempo { bpm: 90.0 }]).unwrap();
+        let session = Arc::new(Mutex::new(session));
+        let poisoner = Arc::clone(&session);
+        let _ = std::thread::spawn(move || {
+            let _held = poisoner.lock().unwrap();
+            panic!("poison the session's lock");
+        })
+        .join();
+        assert!(session.is_poisoned());
+        assert!(!has_unsaved_changes_in(&session));
+    }
+
+    #[test]
+    fn the_quit_item_and_the_event_are_the_ones_the_page_and_the_menu_use() {
+        assert_eq!((MENU_ID, QUIT_REQUESTED), ("quit", "quit-requested"));
+        assert_eq!((QUIT_TEXT, QUIT_SHORTCUT), ("Quit SAW", "CmdOrCtrl+Q"));
+    }
+}

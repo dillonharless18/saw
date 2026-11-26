@@ -2752,4 +2752,127 @@ mod tests {
             "Could not reopen “Song”: it is no longer at /Music/SAW/Song.saw. A new project was started instead."
         );
     }
+
+    #[test]
+    fn each_menu_id_is_ours_to_quit_or_a_file_item_or_not_ours() {
+        assert_eq!(menu_choice("quit"), MenuChoice::Quit);
+        for (id, _, _) in FILE_MENU_ITEMS {
+            assert_eq!(menu_choice(id), MenuChoice::FileItem(id));
+        }
+        assert_eq!(menu_choice("about"), MenuChoice::NotOurs);
+        assert_eq!(menu_choice(""), MenuChoice::NotOurs);
+    }
+
+    #[test]
+    fn the_file_menus_items_read_and_are_reached_as_on_a_mac() {
+        assert_eq!(
+            FILE_MENU_ITEMS,
+            [
+                ("new", "New…", "CmdOrCtrl+N"),
+                ("open", "Open…", "CmdOrCtrl+O"),
+                ("save", "Save", "CmdOrCtrl+S"),
+                ("saveAs", "Save As…", "CmdOrCtrl+Shift+S"),
+            ]
+        );
+        assert_eq!((FILE_MENU_TITLE, FILE_MENU_POSITION_AFTER_THE_APP_MENU), ("File", 1));
+    }
+
+    #[test]
+    fn a_file_menu_of_our_own_has_no_separator_at_its_foot() {
+        assert_eq!(all_but_the_foot_separator(&["new", "open", "-", "save", "saveAs", "-"]), ["new", "open", "-", "save", "saveAs"]);
+    }
+
+    #[test]
+    fn an_edit_answers_with_the_project_and_the_notes_it_touched() {
+        let session = demo_session();
+        let answer = EditResult::after(&session, Ok(vec![note(1, 2), note(1, 3)])).unwrap();
+        assert_eq!(page_json(answer.notes), serde_json::json!([{ "clipId": 1, "noteId": 2 }, { "clipId": 1, "noteId": 3 }]));
+    }
+
+    #[test]
+    fn a_refused_edit_answers_with_the_cores_refusal() {
+        let mut session = demo_session();
+        let refusal = session.edit(vec![Command::RemoveTrack { track: TrackId(99) }]).unwrap_err();
+        assert_eq!(EditResult::after(&session, Err(refusal.clone())).map(|_| ()), Err(refusal.to_string()));
+    }
+
+    #[test]
+    fn a_copy_of_a_track_is_named_after_the_original() {
+        let session = demo_session();
+        let synth = session.project().tracks()[0].id;
+        assert_eq!(copy_name(session.project(), synth), session.project().next_copy_name("Synth"));
+        assert_eq!(copy_name(session.project(), synth), "Synth copy");
+    }
+
+    #[test]
+    fn a_track_that_is_not_there_is_copied_with_no_name_so_the_core_says_it_is_not_there() {
+        let mut session = demo_session();
+        let name = copy_name(session.project(), TrackId(99));
+        assert_eq!(name, "");
+        assert!(session.edit(vec![Command::DuplicateTrack { track: TrackId(99), name }]).is_err());
+    }
+
+    #[test]
+    fn a_pad_is_played_by_the_pitch_its_hits_are_written_as() {
+        let pad = PADS[0];
+        assert_eq!(pad_written_as(pad.pitch()).map(|p| p.pitch()), Ok(pad.pitch()));
+        let no_pad = (0..=127).find(|pitch| PADS.iter().all(|pad| pad.pitch() != *pitch)).unwrap();
+        assert_eq!(
+            pad_written_as(no_pad).map(|p| p.pitch()),
+            Err(format!("no pad of the drum kit is written as pitch {no_pad}"))
+        );
+    }
+
+    #[test]
+    fn the_stored_api_key_is_the_text_the_keychain_holds() {
+        assert_eq!(api_key_read(Ok(b"sk-ant-1".to_vec())), Ok(Some("sk-ant-1".to_string())));
+        assert_eq!(api_key_read(Ok(vec![0xff, 0xfe])), Err("the stored API key is not text".to_string()));
+    }
+
+    #[test]
+    fn no_api_key_saved_yet_is_not_an_error() {
+        assert_eq!(KEYCHAIN_ITEM_NOT_FOUND, -25300);
+        assert_eq!(api_key_read(Err(security_framework::base::Error::from_code(KEYCHAIN_ITEM_NOT_FOUND))), Ok(None));
+    }
+
+    #[test]
+    fn a_keychain_that_cannot_be_read_says_why() {
+        let denied = security_framework::base::Error::from_code(-25293);
+        assert_eq!(api_key_read(Err(denied)), Err(format!("could not read the API key from the Keychain: {denied}")));
+    }
+
+    #[test]
+    fn an_api_key_is_saved_trimmed_and_never_empty() {
+        assert_eq!(api_key_to_save("  sk-ant-1\n"), Ok("sk-ant-1"));
+        assert_eq!(api_key_to_save(" \t\n"), Err("the API key is empty".to_string()));
+        assert_eq!((KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT), ("com.saw.app", "anthropic-api-key"));
+    }
+
+    #[test]
+    fn the_playhead_is_sent_to_the_page_only_when_it_moves() {
+        let mut seen = PlayheadSeen::default();
+        assert!(seen.moved_to(0), "the first tick is news");
+        assert!(!seen.moved_to(0));
+        assert!(seen.moved_to(480));
+        assert!(!seen.moved_to(480));
+        assert!(seen.moved_to(0), "back at the loop's start");
+        assert_eq!(PLAYHEAD_EVENT, "playhead");
+        assert_eq!(PLAYHEAD_INTERVAL, Duration::from_millis(33));
+    }
+
+    #[test]
+    fn the_output_device_is_named_in_the_log_with_what_it_gave() {
+        let info = OutputInfo {
+            device_name: "MacBook Pro Speakers".to_string(),
+            sample_rate: 48_000,
+            channels: 2,
+            buffer_size: "512".to_string(),
+        };
+        assert_eq!(output_words(&info), "audio output: MacBook Pro Speakers @ 48000 Hz, 2 ch, buffer 512");
+    }
+
+    #[test]
+    fn the_app_starts_on_an_empty_project_in_common_time_until_the_last_is_reopened() {
+        assert_eq!(launch_project(), Project::empty(TimeSignature::new(4, 4)));
+    }
 }

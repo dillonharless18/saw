@@ -81,19 +81,42 @@ struct Row {
     told_as: Option<&'static str>,
 }
 
+impl Row {
+    const fn pitched(id: &'static str, name: &'static str, home: (u8, u8), told_as: Option<&'static str>) -> Row {
+        Row { id, name, kit: false, home, told_as }
+    }
+
+    const fn kit(id: &'static str, name: &'static str, home: (u8, u8), told_as: Option<&'static str>) -> Row {
+        Row { id, name, kit: true, home, told_as }
+    }
+}
+
+const NOTES_IN_TWO_OCTAVES: u8 = 24;
+
+const fn two_octaves_up_from(lowest: u8) -> (u8, u8) {
+    (lowest, lowest + NOTES_IN_TWO_OCTAVES - 1)
+}
+
+const E1: u8 = 28;
+const C2: u8 = 36;
+const A_SHARP_2: u8 = 46;
+const C3: u8 = 48;
+const F3: u8 = 53;
+const MIDDLE_C: u8 = 60;
+
 /// The rows an empty track shows unless its sound sits somewhere else: C3 to B4.
-const MIDDLE_ROWS: (u8, u8) = (48, 71);
+const MIDDLE_ROWS: (u8, u8) = two_octaves_up_from(C3);
 /// The bass's rows: two octaves up from the bass guitar's lowest note, E1.
-const BASS_ROWS: (u8, u8) = (28, 51);
+const BASS_ROWS: (u8, u8) = two_octaves_up_from(E1);
 /// The flute's rows: two octaves up from middle C, where it is played.
-const FLUTE_ROWS: (u8, u8) = (60, 83);
+const FLUTE_ROWS: (u8, u8) = two_octaves_up_from(MIDDLE_C);
 /// The saxes' rows, two octaves each from near the bottom of what each
 /// plays: the alto's from F3, the tenor's from A#2, the baritone's from C2.
-const ALTO_SAX_ROWS: (u8, u8) = (53, 76);
+const ALTO_SAX_ROWS: (u8, u8) = two_octaves_up_from(F3);
 /// The tenor sax's rows.
-const TENOR_SAX_ROWS: (u8, u8) = (46, 69);
+const TENOR_SAX_ROWS: (u8, u8) = two_octaves_up_from(A_SHARP_2);
 /// The baritone sax's rows.
-const BARITONE_SAX_ROWS: (u8, u8) = (36, 59);
+const BARITONE_SAX_ROWS: (u8, u8) = two_octaves_up_from(C2);
 /// The kit's rows: its pads.
 const PAD_ROWS: (u8, u8) = (LOWEST_PAD_PITCH, LOWEST_PAD_PITCH + PADS.len() as u8 - 1);
 
@@ -102,118 +125,22 @@ impl Sound {
     /// a voice in the engine).
     const fn row(self) -> Row {
         match self {
-            Sound::Synth => Row {
-                id: "synth",
-                name: SYNTH_TRACK_NAME,
-                kit: false,
-                home: MIDDLE_ROWS,
-                told_as: None,
-            },
-            Sound::Bass => Row {
-                id: "bass",
-                name: "Bass",
-                kit: false,
-                home: BASS_ROWS,
-                told_as: Some("a bass"),
-            },
-            Sound::ElectricPiano => Row {
-                id: "epiano",
-                name: "Electric piano",
-                kit: false,
-                home: MIDDLE_ROWS,
-                told_as: Some("an electric piano"),
-            },
-            Sound::WarmPad => Row {
-                id: "warm-pad",
-                name: "Warm pad",
-                kit: false,
-                home: MIDDLE_ROWS,
-                told_as: Some("a warm pad: a soft held synth sound"),
-            },
-            Sound::Pluck => Row {
-                id: "pluck",
-                name: "Pluck",
-                kit: false,
-                home: MIDDLE_ROWS,
-                told_as: Some("a plucked synth sound"),
-            },
-            Sound::Lead => Row {
-                id: "lead",
-                name: "Lead",
-                kit: false,
-                home: MIDDLE_ROWS,
-                told_as: Some("a lead synth sound"),
-            },
-            Sound::SubBass => Row {
-                id: "sub-bass",
-                name: "Sub bass",
-                kit: false,
-                home: BASS_ROWS,
-                told_as: Some("a sub bass: a deep boom that dies away"),
-            },
-            Sound::Organ => Row {
-                id: "organ",
-                name: "Organ",
-                kit: false,
-                home: MIDDLE_ROWS,
-                told_as: Some("an organ"),
-            },
-            Sound::Bell => Row {
-                id: "bell",
-                name: "Bell",
-                kit: false,
-                home: MIDDLE_ROWS,
-                told_as: Some("a bell: struck, and it rings out"),
-            },
-            Sound::Strings => Row {
-                id: "strings",
-                name: "Strings",
-                kit: false,
-                home: MIDDLE_ROWS,
-                told_as: Some("a string section"),
-            },
-            Sound::Brass => Row {
-                id: "brass",
-                name: "Brass",
-                kit: false,
-                home: MIDDLE_ROWS,
-                told_as: Some("a synth brass section"),
-            },
-            Sound::Flute => Row {
-                id: "flute",
-                name: "Flute",
-                kit: false,
-                home: FLUTE_ROWS,
-                told_as: Some("a flute"),
-            },
-            Sound::AltoSax => Row {
-                id: "alto-sax",
-                name: "Alto sax",
-                kit: false,
-                home: ALTO_SAX_ROWS,
-                told_as: Some("an alto sax"),
-            },
-            Sound::TenorSax => Row {
-                id: "tenor-sax",
-                name: "Tenor sax",
-                kit: false,
-                home: TENOR_SAX_ROWS,
-                told_as: Some("a tenor sax"),
-            },
-            Sound::BaritoneSax => Row {
-                id: "baritone-sax",
-                name: "Baritone sax",
-                kit: false,
-                home: BARITONE_SAX_ROWS,
-                told_as: Some("a baritone sax"),
-            },
-            Sound::DrumKit => Row {
-                id: "drums",
-                name: "Drums",
-                kit: true,
-                home: PAD_ROWS,
-                told_as: Some("a drum kit"),
-            },
+            Sound::Synth => Row::pitched("synth", SYNTH_TRACK_NAME, MIDDLE_ROWS, None),
+            Sound::Bass => Row::pitched("bass", "Bass", BASS_ROWS, Some("a bass")),
+            Sound::ElectricPiano => Row::pitched("epiano", "Electric piano", MIDDLE_ROWS, Some("an electric piano")),
+            Sound::WarmPad => Row::pitched("warm-pad", "Warm pad", MIDDLE_ROWS, Some("a warm pad: a soft held synth sound")),
+            Sound::Pluck => Row::pitched("pluck", "Pluck", MIDDLE_ROWS, Some("a plucked synth sound")),
+            Sound::Lead => Row::pitched("lead", "Lead", MIDDLE_ROWS, Some("a lead synth sound")),
+            Sound::SubBass => Row::pitched("sub-bass", "Sub bass", BASS_ROWS, Some("a sub bass: a deep boom that dies away")),
+            Sound::Organ => Row::pitched("organ", "Organ", MIDDLE_ROWS, Some("an organ")),
+            Sound::Bell => Row::pitched("bell", "Bell", MIDDLE_ROWS, Some("a bell: struck, and it rings out")),
+            Sound::Strings => Row::pitched("strings", "Strings", MIDDLE_ROWS, Some("a string section")),
+            Sound::Brass => Row::pitched("brass", "Brass", MIDDLE_ROWS, Some("a synth brass section")),
+            Sound::Flute => Row::pitched("flute", "Flute", FLUTE_ROWS, Some("a flute")),
+            Sound::AltoSax => Row::pitched("alto-sax", "Alto sax", ALTO_SAX_ROWS, Some("an alto sax")),
+            Sound::TenorSax => Row::pitched("tenor-sax", "Tenor sax", TENOR_SAX_ROWS, Some("a tenor sax")),
+            Sound::BaritoneSax => Row::pitched("baritone-sax", "Baritone sax", BARITONE_SAX_ROWS, Some("a baritone sax")),
+            Sound::DrumKit => Row::kit("drums", "Drums", PAD_ROWS, Some("a drum kit")),
         }
     }
 
@@ -322,11 +249,17 @@ impl Project {
     /// one of them a kit, is held to the kit's rule, which is the stricter;
     /// otherwise it is the first of those tracks' sounds.
     pub(crate) fn sound_of_clip(&self, clip: ClipId) -> Sound {
-        let mut sounds = self
+        let sounds = self
             .tracks()
             .iter()
             .filter(|track| track.placements.iter().any(|placed| placed.clip == clip))
             .map(|track| track.sound);
+        Sound::strictest_of(sounds)
+    }
+}
+
+impl Sound {
+    fn strictest_of(mut sounds: impl Iterator<Item = Sound>) -> Sound {
         let first = sounds.next().unwrap_or_default();
         if first.is_kit() { first } else { sounds.find(|sound| sound.is_kit()).unwrap_or(first) }
     }

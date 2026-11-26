@@ -272,6 +272,11 @@ fn describe(r: &Option<NoteRef>) -> String {
     }
 }
 
+fn ids_for_a_track_with(clips: usize) -> usize {
+    let the_tracks_own = 1;
+    the_tracks_own + clips
+}
+
 fn distinct_clips(placements: &[ClipPlacement]) -> usize {
     placements.iter().map(|p| p.clip).collect::<HashSet<ClipId>>().len()
 }
@@ -452,8 +457,8 @@ impl Project {
     fn add_track_with_room(&mut self, name: String, sound: Sound) -> Result<Applied, CommandError> {
         self.check_room_for_a_track()?;
         let wanted = self.usable_track_name(&name, None)?;
-        let ids_for_the_track_and_its_clip = 2;
-        self.check_ids_left(ids_for_the_track_and_its_clip)?;
+        let room_clips = 1;
+        self.check_ids_left(ids_for_a_track_with(room_clips))?;
         let room = Clip::midi(self.length_ticks(), Vec::new());
         let track = self.add_track_holding(wanted, sound, room);
         Ok((Vec::new(), Command::RemoveTrack { track }))
@@ -464,7 +469,7 @@ impl Project {
         self.check_room_for_a_track()?;
         let wanted = self.usable_track_name(&name, None)?;
         let original = self.tracks[index].clone();
-        self.check_ids_left(1 + distinct_clips(&original.placements))?;
+        self.check_ids_left(ids_for_a_track_with(distinct_clips(&original.placements)))?;
         let placements = self.copy_clips_for(&original.placements);
         let id = TrackId(self.fresh_id());
         let copy = Track {

@@ -317,66 +317,7 @@ impl ProjectFile {
         check_ticks_within_reach(&self.tracks, &self.clips)?;
         check_ids_given_out_once(ids_drawn_from_the_shared_counter(&self.tracks, &self.clips), self.next_id)?;
         let clips = into_clips(self.clips)?;
-        let mut tracks: Vec<Track> = Vec::with_capacity(self.tracks.len());
-        for track in self.tracks {
-            // As when a track is added: tracks are told apart, and written to, by name.
-            if track.name.trim().is_empty() {
-                return Err(damaged(format!("track {} has no name", track.id)));
-            }
-            if tracks.iter().any(|earlier| earlier.name == track.name) {
-                return Err(damaged(format!("two tracks are called \"{}\"", track.name)));
-            }
-            for placement in &track.placements {
-                if !clips.iter().any(|(id, _)| id.0 == placement.clip) {
-                    return Err(damaged(format!(
-                        "track \"{}\" places clip {}, which is not in the file",
-                        track.name, placement.clip
-                    )));
-                }
-            }
-            // A NaN is in no range, so it is refused here too.
-            if !(0.0..=REST_VOLUME).contains(&track.volume) {
-                return Err(damaged(format!(
-                    "track \"{}\" has a volume of {}, which is not from 0 to 1",
-                    track.name, track.volume
-                )));
-            }
-            let sound = Sound::with_id(&track.sound).ok_or_else(|| {
-                damaged(format!(
-                    "track \"{}\" has the sound \"{}\", which this version of SAW does not have",
-                    track.name, track.sound
-                ))
-            })?;
-            for placement in &track.placements {
-                let clip = clips.iter().find(|(id, _)| id.0 == placement.clip);
-                let notes = clip.expect("checked above").1.notes();
-                if let Some((_, note)) = notes.iter().find(|(_, note)| !sound.plays(note.pitch)) {
-                    return Err(damaged(format!(
-                        "drum track \"{}\" has a note of pitch {}, which is none of the kit's pads",
-                        track.name, note.pitch
-                    )));
-                }
-            }
-            tracks.push(Track {
-                id: TrackId(track.id),
-                name: track.name,
-                sound,
-                muted: track.muted,
-                soloed: track.soloed,
-                volume: track.volume,
-                shown_on_others: track.shown_on_others,
-                shows_others: track.shows_others,
-                placements: track
-                    .placements
-                    .iter()
-                    .map(|p| ClipPlacement {
-                        clip: ClipId(p.clip),
-                        start_tick: p.start_tick,
-                    })
-                    .collect(),
-            });
-        }
-
+        let tracks = into_tracks(self.tracks, &clips)?;
         let key = self.key.map(KeyFile::into_key).transpose()?;
 
         Ok(Project {
@@ -475,6 +416,108 @@ fn check_ids_given_out_once(ids: impl Iterator<Item = u32>, next_id: u32) -> Res
 
 fn into_clips(clips: Vec<ClipFile>) -> Result<Vec<(ClipId, Clip)>, StorageError> {
     clips.into_iter().map(|clip| Ok((ClipId(clip.id), clip.into_clip()?))).collect()
+}
+
+fn into_tracks(tracks: Vec<TrackFile>, clips: &[(ClipId, Clip)]) -> Result<Vec<Track>, StorageError> {
+    let mut done: Vec<Track> = Vec::with_capacity(tracks.len());
+    for track in tracks {
+        let track = track.into_track(&done, clips)?;
+        done.push(track);
+    }
+    Ok(done)
+}
+
+impl TrackFile {
+    fn into_track(self, earlier: &[Track], clips: &[(ClipId, Clip)]) -> Result<Track, StorageError> {
+        self.check_name_tells_it_apart(earlier)?;
+        let placed = self.placed_clips(clips)?;
+        self.check_volume()?;
+        let sound = self.sound()?;
+        self.check_sound_plays_every_note(sound, &placed)?;
+        Ok(Track {
+            id: TrackId(self.id),
+            name: self.name,
+            sound,
+            muted: self.muted,
+            soloed: self.soloed,
+            volume: self.volume,
+            shown_on_others: self.shown_on_others,
+            shows_others: self.shows_others,
+            placements: self.placements.iter().map(ClipPlacement::from).collect(),
+        })
+    }
+
+    fn is_unnamed(&self) -> bool {
+        self.name.trim().is_empty()
+    }
+
+    fn check_name_tells_it_apart(&self, earlier: &[Track]) -> Result<(), StorageError> {
+        if self.is_unnamed() {
+            return Err(damaged(format!("track {} has no name", self.id)));
+        }
+        if earlier.iter().any(|track| track.name == self.name) {
+            return Err(damaged(format!("two tracks are called \"{}\"", self.name)));
+        }
+        Ok(())
+    }
+
+    fn placed_clips<'c>(&self, clips: &'c [(ClipId, Clip)]) -> Result<Vec<&'c Clip>, StorageError> {
+        self.placements
+            .iter()
+            .map(|placement| {
+                let clip = clips.iter().find(|(id, _)| id.0 == placement.clip).map(|(_, clip)| clip);
+                clip.ok_or_else(|| {
+                    damaged(format!(
+                        "track \"{}\" places clip {}, which is not in the file",
+                        self.name, placement.clip
+                    ))
+                })
+            })
+            .collect()
+    }
+
+    fn check_volume(&self) -> Result<(), StorageError> {
+        if !volume_in_range(self.volume) {
+            return Err(damaged(format!(
+                "track \"{}\" has a volume of {}, which is not from 0 to 1",
+                self.name, self.volume
+            )));
+        }
+        Ok(())
+    }
+
+    fn sound(&self) -> Result<Sound, StorageError> {
+        Sound::with_id(&self.sound).ok_or_else(|| {
+            damaged(format!(
+                "track \"{}\" has the sound \"{}\", which this version of SAW does not have",
+                self.name, self.sound
+            ))
+        })
+    }
+
+    fn check_sound_plays_every_note(&self, sound: Sound, placed: &[&Clip]) -> Result<(), StorageError> {
+        let mut notes = placed.iter().flat_map(|clip| clip.notes());
+        if let Some((_, note)) = notes.find(|(_, note)| !sound.plays(note.pitch)) {
+            return Err(damaged(format!(
+                "drum track \"{}\" has a note of pitch {}, which is none of the kit's pads",
+                self.name, note.pitch
+            )));
+        }
+        Ok(())
+    }
+}
+
+fn volume_in_range(volume: f32) -> bool {
+    (0.0..=REST_VOLUME).contains(&volume)
+}
+
+impl From<&PlacementFile> for ClipPlacement {
+    fn from(placement: &PlacementFile) -> Self {
+        ClipPlacement {
+            clip: ClipId(placement.clip),
+            start_tick: placement.start_tick,
+        }
+    }
 }
 
 impl KeyFile {

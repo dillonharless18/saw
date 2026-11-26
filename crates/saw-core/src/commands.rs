@@ -711,7 +711,7 @@ impl Project {
     }
 
     fn quantised_start(&self, r: NoteRef, clip_start: u64, step: u64) -> u64 {
-        let placed = self.first_placement_of(r.clip);
+        let placed = self.first_placement_or_at_tick_0(r.clip);
         let clip_length = self.clip(r.clip).expect("the note's clip exists").length_ticks;
         let reach = reach_in_clip(clip_start, clip_length);
         let start = placed.to_timeline(clip_start);
@@ -727,8 +727,6 @@ impl Project {
         Some(quantised as i64 - note.start_tick as i64)
     }
 
-    /// Give each listed note the start beside it (in its clip), which the
-    /// caller has checked. Returns what each had, once per note, to put back.
     fn set_starts(&mut self, notes: Vec<(NoteRef, u64)>) -> Vec<(NoteRef, u64)> {
         let had = notes.iter().map(|(r, _)| (*r, self.note(*r).expect("the caller checked the note exists").start_tick)).collect();
         let previous = once_per_note(had);
@@ -738,9 +736,7 @@ impl Project {
         previous
     }
 
-    /// Where `clip` first plays: its earliest placement, or, if it is not
-    /// placed, one at tick 0, so its notes are read as they would be there.
-    fn first_placement_of(&self, clip: ClipId) -> ClipPlacement {
+    fn first_placement_or_at_tick_0(&self, clip: ClipId) -> ClipPlacement {
         self.placements_of(clip).min_by_key(|p| p.start_tick).copied().unwrap_or(ClipPlacement { clip, start_tick: 0 })
     }
 
@@ -748,10 +744,6 @@ impl Project {
         self.tracks.iter().flat_map(|t| &t.placements).filter(move |p| p.clip == clip)
     }
 
-    /// The clips that would have to grow for a project `bars` long to be
-    /// writable up to its end, with the length each would need: on each
-    /// track, the clip placed last in time, if it is placed only once
-    /// (growing a clip that plays in several places would make them overlap).
     fn clips_to_grow(&self, bars: u32) -> Vec<(ClipId, u64)> {
         let end = bars as u64 * self.time_signature.ticks_per_bar();
         self.tracks
@@ -759,16 +751,14 @@ impl Project {
             .filter_map(|t| t.placements.iter().max_by_key(|p| p.start_tick))
             .filter(|last| self.placements_of(last.clip).count() == 1)
             .filter_map(|last| {
-                // The clip's tick at the project's end, with no bound: the clip is to grow to reach it. 0 if the end is before the clip.
-                let needed = last.to_clip(end, u64::MAX).unwrap_or(0);
+                let unbounded = u64::MAX;
+                let length_reaching_the_end = last.to_clip(end, unbounded).unwrap_or(0);
                 let clip = self.clip(last.clip)?;
-                (clip.length_ticks < needed).then_some((last.clip, needed))
+                (clip.length_ticks < length_reaching_the_end).then_some((last.clip, length_reaching_the_end))
             })
             .collect()
     }
 
-    /// Set the length, the loop and the listed clips' lengths. Returns the
-    /// command that puts all three back exactly.
     fn set_extent(&mut self, bars: u32, loop_range: (u64, u64), clip_lengths: Vec<(ClipId, u64)>) -> Command {
         let previous_lengths = clip_lengths
             .iter()
@@ -789,7 +779,6 @@ impl Project {
         inverse
     }
 
-    /// The loop a project `bars` long should have, given the one it has now.
     fn loop_for_length(&self, bars: u32) -> (u64, u64) {
         let end = bars as u64 * self.time_signature.ticks_per_bar();
         let (start, loop_end) = self.loop_range;
@@ -801,13 +790,10 @@ impl Project {
         }
     }
 
-    /// Where `track` is in the list of tracks, or that there is no such track.
     fn track_index(&self, track: TrackId) -> Result<usize, CommandError> {
         self.tracks.iter().position(|t| t.id == track).ok_or(CommandError::UnknownTrack(track))
     }
 
-    /// Whether applying `command` would leave the project exactly as it is.
-    /// The undo history uses this so that a step that does nothing is not a step.
     pub(crate) fn changes_nothing(&self, command: &Command) -> bool {
         match command {
             Command::SetLength { bars } => *bars == self.length_bars && self.clips_to_grow(*bars).is_empty(),
@@ -832,7 +818,6 @@ impl Project {
         }
     }
 
-    /// The clip placement on `track` that covers absolute `tick`, if any.
     fn placement_at(&self, track: TrackId, tick: u64) -> Option<ClipPlacement> {
         let track = self.tracks.iter().find(|t| t.id == track)?;
         track
@@ -863,7 +848,7 @@ impl Project {
     }
 
     fn carries_out_of_the_project(&self, r: NoteRef, was: Note, now: Note) -> bool {
-        let placed = self.first_placement_of(r.clip);
+        let placed = self.first_placement_or_at_tick_0(r.clip);
         let end = self.length_ticks();
         placed.to_timeline(now.start_tick) >= end && placed.to_timeline(was.start_tick) < end
     }

@@ -53,6 +53,16 @@ pub fn refs_of<const N: usize>(p: &Project) -> [NoteRef; N] {
     refs(p).try_into().unwrap_or_else(|found: Vec<NoteRef>| panic!("expected {N} notes, found {}", found.len()))
 }
 
+pub fn clip_ids_in_list_order(p: &Project) -> Vec<ClipId> {
+    let file: serde_json::Value = serde_json::from_str(&p.to_file_text()).expect("a project file is JSON");
+    file["clips"]
+        .as_array()
+        .expect("a project file lists its clips")
+        .iter()
+        .map(|clip| ClipId(clip["id"].as_u64().and_then(|id| u32::try_from(id).ok()).expect("a clip id is a u32")))
+        .collect()
+}
+
 pub fn a_note_not_in_the_clip_of(real: NoteRef) -> NoteRef {
     NoteRef { note: NoteId(99), ..real }
 }

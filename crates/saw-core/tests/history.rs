@@ -1,6 +1,6 @@
 mod common;
 
-use common::{add_sixteenth, four_four, project_with, refs, refs_of, summary, BAR, C4, C5, E4, FIXTURE_CLIP_END, G4, SIXTEENTH};
+use common::{add_sixteenth, clip_ids_in_list_order, four_four, project_with, refs, refs_of, summary, BAR, C4, C5, E4, FIXTURE_CLIP_END, G4, SIXTEENTH};
 use saw_core::{Clip, ClipId, ClipPlacement, Command, CommandError, History, Note, Project, TimelineNote, TrackId};
 
 fn timeline(p: &Project) -> Vec<TimelineNote> {
@@ -606,7 +606,7 @@ fn quantising_to_a_step_of_no_length_is_refused_not_skipped_as_changing_nothing(
 
 #[test]
 fn each_clip_entry_is_put_in_at_its_index_in_the_list_the_entries_before_it_left() {
-    let BassLeadAndPad { project: mut p, pad, pad_clip_z: z, .. } = bass_lead_and_pad();
+    let BassLeadAndPad { project: mut p, pad, bass_clip_x: x, pad_clip_z: z, .. } = bass_lead_and_pad();
     let before = p.clone();
     let spare = next_clip_id(&p);
     let last_of_two = (2, spare, Some(Clip::midi(BAR, Vec::new())));
@@ -624,6 +624,7 @@ fn each_clip_entry_is_put_in_at_its_index_in_the_list_the_entries_before_it_left
     };
     p.apply(beside_z).expect("two clips are there, so 2 is their end");
     assert!(p.clip(spare).is_some());
+    assert_eq!(clip_ids_in_list_order(&p), [x, z, spare]);
 }
 
 #[test]

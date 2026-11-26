@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{BAR, C4, E4, SIXTEENTH, summary};
+use common::{BAR, C4, E4, SIXTEENTH, clip_ids_in_list_order, summary};
 use saw_core::{Command, CommandError, History, NotesWrite, Project, Session, Sound, TimeSignature, TrackChange, TrackChangeError};
 
 fn empty() -> Project {
@@ -746,6 +746,8 @@ fn a_track_to_restore_that_fits_goes_back_with_its_clips_where_they_were_put() {
 
     assert_eq!(names(&p), ["Synth", "Other"]);
     assert!(p.clip(saw_core::ClipId(998)).is_some() && p.clip(saw_core::ClipId(997)).is_some());
+    let synths_clip = synth.placements[0].clip;
+    assert_eq!(clip_ids_in_list_order(&p), [synths_clip, saw_core::ClipId(998), saw_core::ClipId(997)]);
 }
 
 #[test]

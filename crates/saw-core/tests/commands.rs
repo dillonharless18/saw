@@ -1,8 +1,3 @@
-//! Seam: the core command API — the only way the UI (and later the AI) edits notes.
-//!
-//! Every test drives `Project::apply` and observes the result through
-//! `timeline_notes()`, the same view the engine and the UI read.
-
 mod common;
 
 use common::{a_note_not_in_the_clip_of, add_sixteenth, one_clip_project, project_with, refs, refs_of, summary, BAR, C4, E4, FIXTURE_CLIP_END, FIXTURE_CLIP_LENGTH, FIXTURE_CLIP_START, SIXTEENTH};
@@ -12,7 +7,6 @@ use saw_core::{Clip, Command, CommandError, Note, NoteRef};
 fn adding_a_note_puts_it_in_the_clip_under_that_tick() {
     let (mut p, track) = project_with(vec![]);
 
-    // Bar 3 beat 2 is absolute tick 7_680 + 960.
     let bar_3_beat_2 = 2 * BAR + 960;
     let added = p.apply(add_sixteenth(track, C4, bar_3_beat_2)).expect("add should succeed");
 
@@ -25,8 +19,8 @@ fn adding_a_note_puts_it_in_the_clip_under_that_tick() {
 fn adding_a_note_where_no_clip_is_placed_is_rejected() {
     let (mut p, track) = project_with(vec![]);
 
-    // Bar 1 is before the clip; tick 4 × BAR is the clip's exclusive end.
-    for start_tick in [0, FIXTURE_CLIP_END] {
+    let in_bar_1_before_the_clip = 0;
+    for start_tick in [in_bar_1_before_the_clip, FIXTURE_CLIP_END] {
         let result = p.apply(add_sixteenth(track, C4, start_tick));
         assert!(
             matches!(result, Err(CommandError::NoClipAt { .. })),
@@ -38,7 +32,6 @@ fn adding_a_note_where_no_clip_is_placed_is_rejected() {
 
 #[test]
 fn moving_notes_shifts_each_by_the_same_time_and_pitch() {
-    // Clip-relative ticks 0, 480 and 960 → absolute 7_680, 8_160, 8_640.
     let (mut p, _) = project_with(vec![
         Note::new(C4, 0, SIXTEENTH, 100),
         Note::new(E4, 480, SIXTEENTH, 90),
@@ -72,10 +65,10 @@ fn moving_notes_shifts_each_by_the_same_time_and_pitch() {
 
 #[test]
 fn a_move_that_would_leave_the_clip_or_midi_range_moves_nothing() {
-    // One note at the clip start, one at the top of the MIDI range.
+    let top_of_the_midi_range = 127;
     let (mut p, _) = project_with(vec![
         Note::new(C4, 480, SIXTEENTH, 100),
-        Note::new(127, 960, SIXTEENTH, 100),
+        Note::new(top_of_the_midi_range, 960, SIXTEENTH, 100),
     ]);
     let both = refs(&p);
     let before = summary(&p);
@@ -157,10 +150,10 @@ fn a_resize_that_would_leave_a_note_with_no_length_resizes_nothing() {
     ]);
     let before = summary(&p);
 
-    // Shrinking by 240 empties the shorter note.
+    let empties_the_shorter_note = -240;
     let result = p.apply(Command::ResizeNotes {
         notes: refs(&p),
-        delta_ticks: -240,
+        delta_ticks: empties_the_shorter_note,
     });
 
     assert!(matches!(result, Err(CommandError::TooShort(_))), "got {result:?}");
@@ -201,8 +194,8 @@ fn a_note_added_after_a_delete_gets_a_fresh_reference() {
 
     let added = p.apply(add_sixteenth(track, E4, 2 * BAR)).unwrap();
 
-    // A stale selection holding `deleted` must not pick up the new note.
-    assert_ne!(added, vec![deleted]);
+    let stale_selection = vec![deleted];
+    assert_ne!(added, stale_selection);
 }
 
 #[test]
@@ -224,7 +217,6 @@ fn adding_a_note_outside_midi_range_or_with_no_length_is_rejected() {
 
 #[test]
 fn a_move_past_the_end_of_the_clip_moves_nothing() {
-    // The 2-bar clip is 7_680 ticks long; this note starts 240 before its end.
     let (mut p, _) = project_with(vec![Note::new(C4, FIXTURE_CLIP_LENGTH - SIXTEENTH, SIXTEENTH, 100)]);
     let before = summary(&p);
 
@@ -255,10 +247,11 @@ fn restoring_a_note_that_is_still_there_or_breaks_the_note_rules_restores_nothin
     let restore = |notes| Command::RestoreNotes { notes };
     let e4 = Note::new(E4, 480, SIXTEENTH, 100);
 
-    // `kept` was never deleted; the second batch names `deleted` twice.
-    assert_eq!(p.apply(restore(vec![(deleted, e4), (kept, e4)])), Err(CommandError::NoteExists(kept)));
-    assert_eq!(p.apply(restore(vec![(deleted, e4), (deleted, e4)])), Err(CommandError::NoteExists(deleted)));
-    // A note may be put back hidden past its clip's end, but not out of MIDI's range.
+    let also_names_a_note_never_deleted = restore(vec![(deleted, e4), (kept, e4)]);
+    let names_the_deleted_note_twice = restore(vec![(deleted, e4), (deleted, e4)]);
+
+    assert_eq!(p.apply(also_names_a_note_never_deleted), Err(CommandError::NoteExists(kept)));
+    assert_eq!(p.apply(names_the_deleted_note_twice), Err(CommandError::NoteExists(deleted)));
     let too_high = Note::new(128, 480, SIXTEENTH, 100);
     assert_eq!(p.apply(restore(vec![(deleted, too_high)])), Err(CommandError::OutOfRange(Some(deleted))));
     assert_eq!(summary(&p), before);
@@ -267,7 +260,6 @@ fn restoring_a_note_that_is_still_there_or_breaks_the_note_rules_restores_nothin
     assert_eq!(refs(&p), vec![kept, deleted]);
 }
 
-/// Velocities used by the velocity tests: how hard the fixture's notes are hit, and what they are changed to.
 const SOFT: u8 = 40;
 const HARD: u8 = 120;
 
@@ -292,7 +284,6 @@ fn a_velocity_above_127_changes_nothing() {
     let notes = refs(&p);
     let before = summary(&p);
 
-    // The first note's velocity is fine; the second's is not.
     let result = p.apply(Command::SetVelocities {
         notes: vec![(notes[0], SOFT), (notes[1], 128)],
     });
@@ -329,20 +320,19 @@ fn setting_the_velocity_of_a_note_that_does_not_exist_changes_nothing() {
     assert_eq!(summary(&p), before);
 }
 
-/// The starts (clip-relative) of the fixture's notes after quantising them all to `step`.
 fn starts_after_quantising(starts: &[u64], step: u64) -> Vec<u64> {
     let (mut p, _) = project_with(starts.iter().map(|s| Note::new(C4, *s, SIXTEENTH, 100)).collect());
     let notes = refs(&p);
     p.apply(Command::QuantiseNotes { notes, step_ticks: step })
         .expect("quantising should succeed");
-    // The fixture's clip starts at bar 3.
     summary(&p).iter().map(|(_, start, _, _)| start - FIXTURE_CLIP_START).collect()
 }
 
 #[test]
 fn quantising_moves_each_start_to_the_nearest_step() {
-    // A little late, a little early, on the step already, and well into the next half.
-    assert_eq!(starts_after_quantising(&[10, 230, 480, 850], SIXTEENTH), vec![0, 240, 480, 960]);
+    let [a_little_late, a_little_early, on_the_step, well_into_the_next_half] = [10, 230, 480, 850];
+    let starts = [a_little_late, a_little_early, on_the_step, well_into_the_next_half];
+    assert_eq!(starts_after_quantising(&starts, SIXTEENTH), vec![0, 240, 480, 960]);
 }
 
 #[test]
@@ -366,14 +356,12 @@ fn quantising_keeps_length_pitch_and_velocity_and_returns_the_notes() {
 
 #[test]
 fn quantising_follows_the_step_it_is_given() {
-    // 500 is nearer 480 on a 1/16 grid and nearer 960 on a 1/4 grid.
     assert_eq!(starts_after_quantising(&[500], SIXTEENTH), vec![480]);
     assert_eq!(starts_after_quantising(&[500], 960), vec![960]);
 }
 
 #[test]
 fn a_note_in_the_last_half_step_of_its_clip_goes_back_a_step_not_out() {
-    // The clip is 2 bars long: its last 1/16 step starts 240 before its end.
     let last_step = FIXTURE_CLIP_LENGTH - SIXTEENTH;
     assert_eq!(starts_after_quantising(&[FIXTURE_CLIP_LENGTH - 10], SIXTEENTH), vec![last_step]);
 }
@@ -400,28 +388,25 @@ fn quantising_with_no_step_or_a_note_that_is_not_there_changes_nothing() {
 }
 
 #[test]
-fn quantising_measures_on_the_timeline_not_inside_the_clip() {
-    // A clip that starts 100 ticks into the project: its own tick 10 is tick 110 of the project.
-    let (mut p, _, _) = one_clip_project(Clip::midi(BAR, vec![Note::new(C4, 10, SIXTEENTH, 100)]), 100);
+fn quantising_measures_on_the_timeline_not_inside_the_clip_and_never_moves_a_note_before_its_clip() {
+    let a_hundred_ticks_into_the_project = 100;
+    let (mut p, _, _) = one_clip_project(Clip::midi(BAR, vec![Note::new(C4, 10, SIXTEENTH, 100)]), a_hundred_ticks_into_the_project);
     let notes = refs(&p);
 
     p.apply(Command::QuantiseNotes { notes, step_ticks: SIXTEENTH })
         .expect("quantising should succeed");
 
-    // The step before (tick 0) is before the clip, so it goes to the project's tick 240.
     assert_eq!(summary(&p), vec![(C4, 240, SIXTEENTH, 100)]);
 }
 
 #[test]
 fn a_note_in_the_last_half_step_of_the_project_goes_back_a_step_and_a_hidden_one_stays_hidden() {
-    // One note 10 ticks before the end of bar 3, one already in bar 4.
-    let (mut p, _) = project_with(vec![
-        Note::new(C4, BAR - 10, SIXTEENTH, 100),
-        Note::new(E4, BAR + 10, SIXTEENTH, 100),
-    ]);
+    let ten_ticks_before_the_end_of_bar_3 = Note::new(C4, BAR - 10, SIXTEENTH, 100);
+    let in_bar_4 = Note::new(E4, BAR + 10, SIXTEENTH, 100);
+    let (mut p, _) = project_with(vec![ten_ticks_before_the_end_of_bar_3, in_bar_4]);
     let notes = refs(&p);
-    // The project now ends with bar 3, in the middle of the clip: the second note is hidden beyond it.
-    p.apply(Command::SetLength { bars: 3 }).expect("3 bars is a length");
+    let ends_with_bar_3_hiding_the_note_in_bar_4 = Command::SetLength { bars: 3 };
+    p.apply(ends_with_bar_3_hiding_the_note_in_bar_4).expect("3 bars is a length");
 
     p.apply(Command::QuantiseNotes { notes: notes.clone(), step_ticks: SIXTEENTH })
         .expect("quantising should succeed");
@@ -436,8 +421,8 @@ fn a_note_in_the_last_half_step_of_the_project_goes_back_a_step_and_a_hidden_one
 
 #[test]
 fn a_note_with_no_step_to_go_to_stays_where_it_is() {
-    // A step longer than the whole project: no multiple of it falls inside the clip.
-    assert_eq!(starts_after_quantising(&[10], 100 * BAR), vec![10]);
+    let longer_than_the_whole_project = 100 * BAR;
+    assert_eq!(starts_after_quantising(&[10], longer_than_the_whole_project), vec![10]);
 }
 
 #[test]

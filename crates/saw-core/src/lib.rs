@@ -435,8 +435,10 @@ impl Project {
         }
     }
 
-    /// Every note on the timeline at its absolute position, ordered by
-    /// start. Notes that start at or beyond the project's end are left out.
+    /// Every note heard on the timeline, at its absolute position, ordered
+    /// by start. A note is heard if it starts before its clip's end and
+    /// before the project's end; the rest are kept in their clips but left
+    /// out. A heard note keeps its whole length, even ringing past either end.
     pub fn timeline_notes(&self) -> Vec<TimelineNote> {
         let end = self.length_ticks();
         let mut notes = Vec::new();
@@ -445,7 +447,7 @@ impl Project {
                 let Some(clip) = self.clip(placement.clip) else {
                     continue;
                 };
-                let heard = |n: &Note| placement.start_tick + n.start_tick < end;
+                let heard = |n: &Note| n.start_tick < clip.length_ticks && placement.start_tick + n.start_tick < end;
                 notes.extend(clip.notes().iter().filter(|(_, n)| heard(n)).map(|(id, n)| TimelineNote {
                     id: NoteRef {
                         clip: placement.clip,

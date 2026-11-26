@@ -4,7 +4,7 @@
 mod common;
 
 use common::{BAR, C4, E4, project_with, refs, summary};
-use saw_core::{Command, CommandError, History, Note, NotesWrite, Project, Session, TimeSignature, WriteError};
+use saw_core::{Clip, Command, CommandError, History, Note, NotesWrite, Project, Session, TimeSignature, WriteError};
 
 const G4: u8 = 67;
 const QUARTER: u64 = 960;
@@ -59,6 +59,22 @@ fn a_note_that_starts_inside_and_rings_past_the_end_stays() {
     let (mut p, _) = project_with(vec![Note::new(C4, BAR - QUARTER, 2 * BAR, 100)]);
     p.apply(set_length(3)).unwrap();
     assert_eq!(summary(&p), [(C4, 3 * BAR - QUARTER, 2 * BAR, 100)]);
+}
+
+#[test]
+fn only_the_notes_that_start_inside_their_clip_are_heard() {
+    // A 4-bar project whose one clip is a bar long, at bar 2: the clip ends well before the project does.
+    // No command makes a clip shorter than its notes yet, so it is built so.
+    let last_tick_inside = Note::new(C4, BAR - 1, QUARTER, 100);
+    let at_the_clips_end = Note::new(E4, BAR, QUARTER, 100);
+    let past_the_clips_end = Note::new(G4, 2 * BAR, QUARTER, 100);
+    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    let clip = p.add_clip(Clip::midi(BAR, vec![last_tick_inside, at_the_clips_end, past_the_clips_end]));
+    let track = p.add_track("Synth");
+    p.place_clip(track, clip, BAR);
+
+    // The note inside keeps its whole length, though it rings past the clip's end.
+    assert_eq!(summary(&p), [(C4, 2 * BAR - 1, QUARTER, 100)]);
 }
 
 #[test]

@@ -390,3 +390,16 @@ fn too_long_names_the_note_or_calls_it_the_new_note_and_states_the_longest() {
     );
     assert_eq!(CommandError::TooLong(None).to_string(), "the new note would be longer than 1099511627776 ticks");
 }
+
+#[test]
+fn no_ids_left_says_what_ran_out_of_numbers() {
+    assert_eq!(
+        CommandError::NoIdsLeft.to_string(),
+        "there are no ids left to number it with: the clip has numbered as many notes as it can, or the project as many tracks and clips"
+    );
+}
+
+#[test]
+fn too_many_tracks_states_the_most_and_what_to_do() {
+    assert_eq!(CommandError::TooManyTracks { max: 7 }.to_string(), "a project holds at most 7 tracks; delete one before adding another");
+}

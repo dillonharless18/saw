@@ -79,11 +79,32 @@ fn a_note_beyond_the_project_end_names_the_gap_up_to_that_bar() {
     assert_eq!(refusal_for_a_note_at(&mut project, track, 4 * BAR), "\"Synth\" has no clip at bars 2 to 5. Its clip is bar 1.");
 }
 
+#[test]
 fn a_note_on_a_track_with_no_clips_says_it_has_none() {
     let mut p = four_four();
     let track = p.add_track("Bass");
 
     assert_eq!(refusal_for_a_note_at(&mut p, track, BAR), "\"Bass\" has no clips.");
+}
+
+#[test]
+fn a_note_beside_three_clips_lists_them_in_bar_order_with_commas_and_and() {
+    let mut p = four_four();
+    let track = p.add_track("Bass");
+    for start in [3 * BAR, 0, 2 * BAR] {
+        let clip = p.add_clip(Clip::midi(BAR, vec![]));
+        p.place_clip(track, clip, start);
+    }
+
+    assert_eq!(refusal_for_a_note_at(&mut p, track, BAR), "\"Bass\" has no clip at bar 2. Its clips are bars 1, 3 and 4.");
+}
+
+#[test]
+fn a_note_on_a_track_that_is_not_there_is_refused_as_an_unknown_track() {
+    let mut p = four_four();
+    let ghost = saw_core::TrackId(99);
+
+    assert_eq!(p.apply(add_sixteenth(ghost, C4, 0)), Err(CommandError::UnknownTrack(ghost)));
 }
 
 #[test]

@@ -616,8 +616,8 @@ impl Project {
 
 #[cfg(test)]
 mod tests {
-    use super::bar_counts;
-    use crate::{Clip, Note, PPQ, Project, Sound, TimeSignature, TrackId, TrackSetting};
+    use super::{bar_counts, pad_called, two_words_meant_as_a_pad};
+    use crate::{Clip, Note, PPQ, Pad, Project, Sound, TimeSignature, TrackId, TrackSetting};
 
     const BAR: u64 = 4 * PPQ;
     const C4: u8 = 60;
@@ -715,5 +715,24 @@ mod tests {
         let project = one_track_named("Synth");
 
         assert_eq!(project.tracks_in_words(Some(TrackId(999))), project.tracks_in_words(None));
+    }
+
+    #[test]
+    fn a_pad_is_found_by_its_words_joined_by_a_dash_or_an_underscore_in_any_case() {
+        assert_eq!(pad_called("closed-hat"), Some(Pad::ClosedHat));
+        assert_eq!(pad_called("Closed_Hat"), Some(Pad::ClosedHat));
+        assert_eq!(pad_called("KICK"), Some(Pad::Kick));
+        assert_eq!(pad_called("closed hat"), None);
+        assert_eq!(pad_called("C2"), None);
+    }
+
+    #[test]
+    fn two_words_where_the_pitch_goes_are_one_pad_on_a_drum_track_or_where_they_name_a_pad() {
+        let parts = |pitch: &[&'static str]| [&["1.1.000"], pitch, &["1/16", "v100"]].concat();
+
+        assert_eq!(two_words_meant_as_a_pad(&parts(&["floor", "tom"]), Sound::DrumKit), Some("floor-tom".to_string()));
+        assert_eq!(two_words_meant_as_a_pad(&parts(&["closed", "hat"]), Sound::Synth), Some("closed-hat".to_string()));
+        assert_eq!(two_words_meant_as_a_pad(&parts(&["C", "4"]), Sound::Synth), None);
+        assert_eq!(two_words_meant_as_a_pad(&parts(&["kick"]), Sound::DrumKit), None);
     }
 }

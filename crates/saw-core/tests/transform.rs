@@ -4,7 +4,7 @@
 mod common;
 
 use common::{BAR, C4, E4, SIXTEENTH, project_with, refs, summary};
-use saw_core::{Clip, Command, Note, NoteRef, Session, Transform, TransformError, TransformTarget};
+use saw_core::{Clip, Command, CommandError, Note, NoteRef, RegionError, Session, Transform, TransformError, TransformTarget};
 
 const G4: u8 = 67;
 const QUARTER: u64 = 960;
@@ -417,4 +417,129 @@ fn a_change_of_length_is_one_undo_step_once_accepted() {
     s.undo().unwrap();
 
     assert_eq!(summary(s.project()), before);
+}
+
+fn words(refusal: TransformError) -> String {
+    refusal.to_string()
+}
+
+fn at_3_1() -> String {
+    "3.1.000".to_string()
+}
+
+#[test]
+fn every_refusal_of_the_notes_asked_about_is_worded_exactly() {
+    assert_eq!(words(TransformError::NoNotes), "nothing was proposed: there are no notes there to change");
+    assert_eq!(
+        words(TransformError::NotThere),
+        "nothing was proposed: one of those notes is no longer in the project. Read the bars again and name them by track and bars."
+    );
+    assert_eq!(
+        words(TransformError::SeveralTracks),
+        "nothing was proposed: those notes are on more than one track; change one track at a time"
+    );
+    assert_eq!(
+        words(TransformError::UnknownTrack { name: "Keys".into(), known: vec!["Synth".into(), "Bass".into()] }),
+        "nothing was proposed: there is no track named \"Keys\". Tracks: \"Synth\", \"Bass\"."
+    );
+    assert_eq!(
+        words(TransformError::UnknownTrack { name: "Keys".into(), known: vec![] }),
+        "nothing was proposed: there is no track named \"Keys\". Tracks: ."
+    );
+    assert_eq!(
+        words(TransformError::Region(RegionError::BadBarRange { start_bar: 4, end_bar: 3 })),
+        "nothing was proposed: bad bar range: start_bar 4, end_bar 3. Bars count from 1 and end_bar must not be before start_bar."
+    );
+    assert_eq!(
+        words(TransformError::BeyondProject { bars: "bars 3 to 9".into(), length_bars: 4 }),
+        "nothing was proposed: bars 3 to 9 reaches beyond the end of the project, which is 4 bars long"
+    );
+    assert_eq!(
+        words(TransformError::BeyondProject { bars: "bar 2".into(), length_bars: 1 }),
+        "nothing was proposed: bar 2 reaches beyond the end of the project, which is 1 bar long"
+    );
+}
+
+#[test]
+fn every_refusal_of_a_value_is_worded_exactly() {
+    assert_eq!(words(TransformError::NoStep), "nothing was proposed: the step to quantise to has no length");
+    assert_eq!(words(TransformError::BadVelocity { velocity: 0 }), "nothing was proposed: a velocity is 1 to 127 (got 0)");
+    assert_eq!(
+        words(TransformError::BadPercent),
+        "nothing was proposed: the percent to scale velocities by must be above 0 (100 leaves them as they are)"
+    );
+    assert_eq!(words(TransformError::NoLength), "nothing was proposed: a note is at least one tick long");
+    assert_eq!(
+        words(TransformError::BadLengthPercent),
+        "nothing was proposed: the percent to scale lengths by must be above 0 (100 leaves them as they are)"
+    );
+}
+
+#[test]
+fn every_refusal_of_a_note_that_would_not_fit_is_worded_exactly() {
+    assert_eq!(
+        words(TransformError::OutOfRange { note: "C9".into(), position: "3.2.000".into(), above: true }),
+        "nothing was proposed: that would take C9 at 3.2.000 above the highest note there is (G9). Transpose by less, or leave \
+         that note out."
+    );
+    assert_eq!(
+        words(TransformError::OutOfRange { note: "C0".into(), position: at_3_1(), above: false }),
+        "nothing was proposed: that would take C0 at 3.1.000 below the lowest note there is (C-1). Transpose by less, or leave \
+         that note out."
+    );
+    assert_eq!(
+        words(TransformError::BeforeTheStart { position: at_3_1() }),
+        "nothing was proposed: that would move the note at 3.1.000 to before the start of the project. Move by less, or leave \
+         that note out."
+    );
+    assert_eq!(
+        words(TransformError::PastTheEnd { position: at_3_1(), length_bars: 4 }),
+        "nothing was proposed: that would move the note at 3.1.000 past the end of the project, which is 4 bars long. Move by \
+         less, or make the project longer with set_project first."
+    );
+    assert_eq!(
+        words(TransformError::PastTheEnd { position: at_3_1(), length_bars: 1 }),
+        "nothing was proposed: that would move the note at 3.1.000 past the end of the project, which is 1 bar long. Move by \
+         less, or make the project longer with set_project first."
+    );
+    assert_eq!(
+        words(TransformError::OutOfItsClip { position: at_3_1() }),
+        "nothing was proposed: that would move the note at 3.1.000 out of the clip it is in. Move by less, or write the notes \
+         where they should go with write_notes."
+    );
+    assert_eq!(
+        words(TransformError::TooShort { position: at_3_1() }),
+        "nothing was proposed: that would leave the note at 3.1.000 no length at all. Shorten by less, or leave that note out."
+    );
+    assert_eq!(
+        words(TransformError::Refused { position: at_3_1(), reason: CommandError::BadTempo }),
+        "nothing was proposed: the note at 3.1.000 was refused: the tempo must be 20 to 300 bpm"
+    );
+}
+
+#[test]
+fn every_refusal_of_a_change_that_is_no_change_is_worded_exactly() {
+    assert_eq!(
+        words(TransformError::DrumTrack),
+        "nothing was proposed: those are hits on a drum track, and a hit is not transposed: each is a pad, not a pitch. To \
+         change which pads are hit, write the bars again."
+    );
+    assert_eq!(
+        words(TransformError::LengthOnDrums),
+        "nothing was proposed: those are hits on a drum track, and a hit's length changes nothing: the pad sounds the same \
+         however long the note. To make a beat tighter or looser, change which hits there are or how hard they are hit."
+    );
+    assert_eq!(
+        words(TransformError::NothingToChange),
+        "nothing was proposed: nothing would change: the notes are already as that would leave them"
+    );
+}
+
+#[test]
+fn known_bug_15_too_many_notes_says_nothing_was_proposed_twice() {
+    assert_eq!(
+        words(TransformError::TooManyNotes { gained: 24_900, max: 20_000 }),
+        "nothing was proposed: nothing was proposed: a proposal adds at most 20000 notes more than it takes away, and this \
+         one would add 24900. Propose fewer bars, or fewer copies, at a time."
+    );
 }

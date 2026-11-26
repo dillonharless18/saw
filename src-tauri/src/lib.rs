@@ -1951,7 +1951,7 @@ mod tests {
     }
 
     #[test]
-    fn the_pages_words_for_a_key_are_its_root_its_scales_id_and_its_notes() {
+    fn the_pages_words_for_a_key_carry_its_notes_so_the_page_needs_no_table_of_scales() {
         let key = page_json(KeyView::from(Key::named(9, "minor").unwrap()));
         assert_eq!(key, serde_json::json!({ "root": 9, "scale": "minor", "pitchClasses": [0, 2, 4, 5, 7, 9, 11] }));
         assert_eq!(page_json(scales())[0], serde_json::json!({ "id": SCALES[0].id, "name": SCALES[0].name }));
@@ -2713,4 +2713,12 @@ mod tests {
         assert_eq!(lock(&folder, "folder").map(|_| ()), Err("folder lock poisoned".to_string()));
         assert!(lock(&Mutex::new(1), "engine").is_ok());
     }
-}
+
+    #[test]
+    fn the_track_the_app_shows_until_another_is_chosen_is_the_first() {
+        let mut session = demo_session();
+        session.change_track(TrackChange::Add { name: None, sound: "bass" }).unwrap();
+        let project = page_json(ProjectView::of(&session));
+        assert_eq!(project["trackId"], project["tracks"][0]["id"]);
+        assert_eq!(project["tracks"][1]["name"], "Bass");
+    }}

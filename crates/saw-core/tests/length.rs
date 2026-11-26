@@ -1,5 +1,6 @@
 //! A project's length in bars: `Command::SetLength`, observed through
 //! `timeline_notes()`, the loop, the undo history and the text Claude reads.
+//! Also the clip's own end, the other half of which notes are heard.
 
 mod common;
 
@@ -75,6 +76,8 @@ fn only_the_notes_that_start_inside_their_clip_are_heard() {
 
     // The note inside keeps its whole length, though it rings past the clip's end.
     assert_eq!(summary(&p), [(C4, 2 * BAR - 1, QUARTER, 100)]);
+    // The others are hidden, not gone.
+    assert_eq!(p.clip(clip).unwrap().notes().len(), 3);
 }
 
 #[test]

@@ -461,7 +461,7 @@ impl Project {
             Command::SetTrackSound { track, sound } => {
                 let index = self.track_index(track)?;
                 let was = self.tracks[index].sound;
-                // Notes hidden beyond the project's end count: a longer project shows them again.
+                // Notes hidden beyond their clip's end or the project's count: a longer clip or project shows them again.
                 let has_notes = self.tracks[index].placements.iter().any(|placed| {
                     self.clip(placed.clip).is_some_and(|clip| !clip.notes().is_empty())
                 });

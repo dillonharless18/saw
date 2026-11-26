@@ -982,7 +982,7 @@ impl Session {
         })
     }
 
-    /// How many notes `track` holds in `project`: every one, those hidden beyond the project's end among them.
+    /// How many notes `track` holds in `project`: every one, those hidden beyond their clip's end or the project's among them.
     fn notes_on(project: &Project, track: &Track) -> usize {
         track
             .placements

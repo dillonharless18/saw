@@ -13,8 +13,10 @@ use saw_engine::{EngineHandle, Sequence};
 use security_framework::passwords::{get_generic_password, set_generic_password};
 use serde::{Deserialize, Serialize};
 use tauri::menu::{IsMenuItem, Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
+
+mod quit;
 
 /// How often the playhead position is pushed to the UI.
 const PLAYHEAD_INTERVAL: Duration = Duration::from_millis(33);
@@ -811,39 +813,6 @@ fn set_window_title(window: tauri::WebviewWindow, title: String) -> Result<(), S
     window.set_title(&title).map_err(|e| e.to_string())
 }
 
-/// The event that asks the UI to prompt about unsaved changes before the app quits.
-const QUIT_REQUESTED: &str = "quit-requested";
-/// The id of the app menu's own Quit item.
-const QUIT_MENU_ID: &str = "quit";
-
-/// Whether quitting now would lose work. If the session cannot be read, nothing can be saved anyway.
-fn has_unsaved_changes(app: &AppHandle) -> bool {
-    app.state::<AppState>()
-        .session
-        .lock()
-        .is_ok_and(|session| session.has_unsaved_changes())
-}
-
-/// If quitting now would lose work, ask the UI to prompt about it (it calls
-/// `quit` itself if the user goes ahead) and return true: the app must stay
-/// open. False means there is nothing to lose, or no one to ask.
-fn asked_before_quitting(app: &AppHandle) -> bool {
-    has_unsaved_changes(app) && app.emit(QUIT_REQUESTED, ()).is_ok()
-}
-
-/// Quit, unless there are unsaved changes to ask about first.
-fn quit_or_ask(app: &AppHandle) {
-    if !asked_before_quitting(app) {
-        app.exit(0);
-    }
-}
-
-/// Quit the app at once. The UI calls this after its prompt, or when there was nothing to lose.
-#[tauri::command]
-fn quit(app: AppHandle) {
-    app.exit(0);
-}
-
 /// The event that tells the UI an item of the File menu was chosen; its
 /// payload is which (`FileMenuItem` in `ui/bridge.ts`). The UI does the
 /// work, as it does for the same shortcuts, because it is the UI that knows
@@ -877,27 +846,12 @@ fn add_file_items(app: &AppHandle, menu: &Menu<tauri::Wry>) -> tauri::Result<()>
     }
 }
 
-/// The stock menu, with the app menu's Quit replaced by one of our own and
-/// the file commands added. The stock Quit calls macOS's `terminate:`
-/// directly, which nothing can stop, so it would quit past the
-/// unsaved-changes prompt.
+/// The stock menu, with its Quit replaced by ours (see `quit::use_own_quit_item`)
+/// and the file commands added.
 fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
     add_file_items(app, &menu)?;
-    // The app menu is the first, and Quit its last item.
-    let mut replaced = false;
-    if let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.into_iter().next() {
-        if let Some(MenuItemKind::Predefined(stock_quit)) = app_menu.items()?.into_iter().last() {
-            app_menu.remove(&stock_quit)?;
-            let quit = MenuItem::with_id(app, QUIT_MENU_ID, "Quit SAW", true, Some("CmdOrCtrl+Q"))?;
-            app_menu.append(&quit)?;
-            replaced = true;
-        }
-    }
-    if !replaced {
-        // A Tauri upgrade changed the stock menu's shape: say so, since it only shows as lost work.
-        eprintln!("warning: the Quit menu item was not replaced; ⌘Q will not ask about unsaved changes");
-    }
+    quit::use_own_quit_item(app, &menu)?;
     Ok(menu)
 }
 
@@ -1641,22 +1595,15 @@ pub fn run() {
         .menu(app_menu)
         .on_menu_event(|app, event| {
             let id = event.id().as_ref();
-            if id == QUIT_MENU_ID {
-                quit_or_ask(app);
+            if id == quit::MENU_ID {
+                quit::quit_or_ask(app);
             } else if FILE_MENU_ITEMS.iter().any(|(item, _, _)| *item == id) {
                 if let Err(error) = app.emit(FILE_MENU_CHOSEN, id) {
                     eprintln!("warning: the File menu's {id} did not reach the window: {error}");
                 }
             }
         })
-        .on_window_event(|window, event| {
-            // Closing the only window quits the app, so it asks first too.
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                if asked_before_quitting(window.app_handle()) {
-                    api.prevent_close();
-                }
-            }
-        })
+        .on_window_event(quit::on_window_event)
         .setup(move |app| {
             reopen_last_project(app.handle(), &app.state::<AppState>());
             spawn_playhead_emitter(app.handle().clone(), engine);
@@ -1675,7 +1622,7 @@ pub fn run() {
             save_chat,
             launch_notice,
             set_window_title,
-            quit,
+            quit::quit,
             scales,
             set_track_setting,
             set_others_shown,

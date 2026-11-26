@@ -6,7 +6,7 @@
 // for two bars, which is 23 px to a 1/16 step; and 480 px tall, 60 px to
 // each of the eight pads, the open hat at the top and the kick at the foot.
 
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -14,6 +14,7 @@ import App from "./App";
 import type { NoteView, ProjectView } from "./bridge";
 import { PAD_GUTTER } from "./pianoRoll/PianoRoll";
 import { createFakeBridge, PADS, track } from "./testing/fakeBridge";
+import { renderLoaded } from "./testing/renderLoaded";
 import { click, drag, GRID_STEP, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
 import { useCanvasStandIn } from "./testing/canvasStandIn";
 import { createScriptedProvider } from "./testing/scriptedProvider";
@@ -75,8 +76,7 @@ const beat: ProjectView = {
 async function renderDrums(open: ProjectView = beat) {
   const bridge = createFakeBridge(open);
   const provider = createScriptedProvider();
-  render(<App bridge={bridge} createProvider={() => provider} />);
-  const canvas = await screen.findByLabelText("Piano roll");
+  const canvas = await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
   const user = userEvent.setup();
   await user.click(within(screen.getByRole("navigation", { name: "Tracks" })).getByRole("button", { name: "Drums" }));
   await act(async () => {});

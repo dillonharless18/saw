@@ -637,24 +637,38 @@ pub fn save(folder: &Path, project: &Project) -> Result<(), StorageError> {
 /// name, flushed to disk and moved into place, so a write that fails leaves
 /// the file as it was.
 fn write_whole(folder: &Path, file_name: &str, text: &str) -> Result<(), StorageError> {
-    let not_written = |e: std::io::Error| StorageError::NotWritten(e.to_string());
-    if folder.exists() && !folder.is_dir() {
+    if is_taken_by_a_file(folder) {
         return Err(StorageError::NotWritten(
             "there is a file of that name, which is not a project folder".to_string(),
         ));
     }
     fs::create_dir_all(folder).map_err(not_written)?;
-    let unfinished = folder.join(format!("{file_name}.saving"));
-    let written = File::create(&unfinished)
-        .and_then(|mut file| {
-            file.write_all(text.as_bytes())?;
-            file.sync_all()
-        })
-        .and_then(|()| fs::rename(&unfinished, folder.join(file_name)));
-    written.map_err(|e| {
+    let unfinished = folder.join(format!("{file_name}{UNFINISHED_SUFFIX}"));
+    write_beside_then_move_into_place(&unfinished, &folder.join(file_name), text).map_err(|e| {
         let _ = fs::remove_file(&unfinished);
         not_written(e)
     })
+}
+
+const UNFINISHED_SUFFIX: &str = ".saving";
+
+fn is_taken_by_a_file(folder: &Path) -> bool {
+    folder.exists() && !folder.is_dir()
+}
+
+fn write_beside_then_move_into_place(unfinished: &Path, finished: &Path, text: &str) -> std::io::Result<()> {
+    write_and_flush_to_disk(unfinished, text)?;
+    fs::rename(unfinished, finished)
+}
+
+fn write_and_flush_to_disk(path: &Path, text: &str) -> std::io::Result<()> {
+    let mut file = File::create(path)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()
+}
+
+fn not_written(e: std::io::Error) -> StorageError {
+    StorageError::NotWritten(e.to_string())
 }
 
 /// Open the project saved in the project folder `folder`.

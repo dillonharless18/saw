@@ -378,7 +378,6 @@ impl Project {
     }
 
     fn set_tempo(&mut self, bpm: f64) -> Result<Applied, CommandError> {
-        // A NaN is in no range, so it is refused here too.
         if !(MIN_TEMPO..=MAX_TEMPO).contains(&bpm) {
             return Err(CommandError::BadTempo);
         }

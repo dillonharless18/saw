@@ -210,28 +210,17 @@ fn sounds_in_words() -> String {
     SOUNDS.iter().map(|sound| format!("{} ({})", sound.id(), sound.track_name())).collect::<Vec<_>>().join(", ")
 }
 
-/// Why notes could not be written as a proposal. Messages are written for
-/// the model, so it can correct the call and try again.
 #[derive(Debug, Clone, PartialEq)]
 pub enum WriteError {
     UnknownTrack { name: String, known: Vec<String> },
     Region(RegionError),
     Notes(NotesError),
-    /// Notes (as positions) that start outside the bars being replaced.
     OutsideBars { positions: Vec<String>, bars: String },
-    /// The project would refuse the note at `position`.
     Refused { position: String, reason: CommandError },
-    /// The bars reach beyond the end of the project.
     BeyondProject { bars: String, length_bars: u32 },
-    /// No notes were given and none start in those bars: there is nothing to propose.
     NothingToChange { bars: String },
-    /// The proposal already holds as many variations as it can.
     TooManyVariations { max: usize },
-    /// A write with no label was to join an open set of variations, which
-    /// have these `labels`.
     PlainAmongVariations { labels: Vec<String> },
-    /// A write with a label was to join an open proposal that is a single
-    /// change, with no variations.
     VariationBesidePlain,
 }
 
@@ -344,16 +333,11 @@ pub struct SettingsChange {
     pub proposal_discarded: bool,
 }
 
-/// Why settings were not changed. Worded for the model that asked.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SettingsError {
-    /// No setting was given at all.
     NothingAsked,
-    /// The loop is not a run of bars inside a project `length_bars` long.
     BadLoopBars { first: u32, last: u32, length_bars: u32 },
-    /// A value is outside what the project allows.
     Refused(CommandError),
-    /// The project already has every setting asked for.
     AlreadySo,
 }
 
@@ -410,27 +394,17 @@ pub struct BarsCopied {
     pub replaced: usize,
 }
 
-/// Why bars were not copied. Worded for the model that asked.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CopyError {
     UnknownTrack { name: String, known: Vec<String> },
     Region(RegionError),
-    /// `times` was 0.
     NoTimes,
-    /// The copies would land on the bars being copied: `from` and `to` are those bars, in words.
     OntoItself { from: String, to: String },
-    /// The copies would reach beyond the end of the project.
     BeyondProject { to: String, length_bars: u32 },
-    /// The bars to copy reach beyond the end of the project.
     FromBeyondProject { from: String, length_bars: u32 },
-    /// No notes start in the bars to copy, and none where they would go, on
-    /// `track` (on any track, for none).
     NothingToCopy { from: String, to: String, track: Option<String> },
-    /// A copy with no label was to join an open set of variations, which have these `labels`.
     AmongVariations { labels: Vec<String> },
-    /// A copy with a label was to join an open proposal that is a single change.
     BesidePlain,
-    /// The proposal could not take it (see `WriteError`).
     Proposal(WriteError),
 }
 
@@ -581,15 +555,11 @@ fn volume_setting(percent: u8) -> TrackSetting {
     TrackSetting::Volume(f32::from(percent) / f32::from(FADER_TOP_PERCENT) * REST_VOLUME)
 }
 
-/// Why a track's mix was not changed. Worded for the model that asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MixError {
     UnknownTrack { name: String, known: Vec<String> },
-    /// None of mute, solo and volume was given.
     NothingAsked,
-    /// The volume is more than the top of the fader.
     BadVolume { percent: u8 },
-    /// The track is already set as asked: this is how it is set.
     AlreadySo { muted: bool, soloed: bool, volume_percent: u8 },
 }
 
@@ -642,24 +612,14 @@ pub enum TrackChange<'a> {
     SetSound { track: &'a str, sound: &'a str },
 }
 
-/// Why the tracks were not changed. Worded for the model that asked, with
-/// what there is to choose from.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TrackChangeError {
-    /// There is no track called `name`; `known` are the tracks there are.
     UnknownTrack { name: String, known: Vec<String> },
-    /// There is no sound whose word is `word`.
     UnknownSound { word: String },
-    /// Another track is called `name` already; `known` are the tracks there are.
     NameTaken { name: String, known: Vec<String> },
-    /// The track to delete, `name`, is the only one.
     LastTrack { name: String },
-    /// The track has notes, and the sound asked for is the drum kit, or
-    /// the track's own is: its notes would mean something else.
     HasNotes,
-    /// The project refused it for another reason.
     Refused(CommandError),
-    /// The track is already as asked.
     AlreadySo,
 }
 

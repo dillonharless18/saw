@@ -4,6 +4,7 @@ use crate::{
     Clip, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MIDI_MAX, MIN_TEMPO, Note, NoteRef, Project, Sound, Track, TrackId,
 };
 use crate::notation::pads_with_pitches;
+use crate::quantise::nearest_step_within;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
@@ -281,19 +282,6 @@ fn reach_in_clip(clip_start: u64, clip_length: u64) -> u64 {
 fn quantise_end(start: u64, clip_end: u64, project_end: u64) -> u64 {
     let hidden_past_the_project = start >= project_end;
     if hidden_past_the_project { clip_end } else { clip_end.min(project_end) }
-}
-
-fn nearest_step_that_fits(start: u64, step: u64, fits: impl Fn(u64) -> bool) -> u64 {
-    let before = start - start % step;
-    let after = before + step;
-    let (nearest, other) = if start - before < after - start { (before, after) } else { (after, before) };
-    if fits(nearest) {
-        return nearest;
-    }
-    if fits(other) {
-        return other;
-    }
-    start
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -709,8 +697,7 @@ impl Project {
         let reach = reach_in_clip(clip_start, clip_length);
         let start = placed.to_timeline(clip_start);
         let end = quantise_end(start, placed.to_timeline(reach), self.length_ticks());
-        let fits = |tick: u64| (placed.start_tick..end).contains(&tick);
-        let target = nearest_step_that_fits(start, step, fits);
+        let target = nearest_step_within(start, step, placed.start_tick..end);
         placed.to_clip(target, reach).expect("the target lies within the note's reach")
     }
 

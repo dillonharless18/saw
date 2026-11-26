@@ -475,6 +475,7 @@ mod history;
 mod mix;
 mod sound;
 mod notation;
+mod quantise;
 mod scale;
 mod session;
 pub mod storage;

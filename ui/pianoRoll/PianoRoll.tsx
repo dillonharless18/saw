@@ -610,19 +610,18 @@ export function PianoRoll({
     const { project, selection, grid, onEdit, onSelect } = latest.current;
     const travel = Math.hypot(done.current.x - done.origin.x, done.current.y - done.origin.y);
     const from = pointToCell(done.origin, view);
-    const to = pointToCell(done.current, view);
     const refs = done.notes.map(refOf);
     const clicked = travel < CLICK_SLOP;
+    const effect = dragPreview(done, project, view, grid);
 
     if (clicked && done.grabbed) {
       // A plain click on a note picks it alone, even out of a larger selection.
       onSelect([refOf(done.grabbed)]);
-    } else if (done.kind === "move") {
-      const { deltaTicks, deltaPitch } = moveDelta(done.notes, from, to, grid, moveBounds(project, view));
+    } else if (effect.move) {
+      const { deltaTicks, deltaPitch } = effect.move;
       if (deltaTicks !== 0 || deltaPitch !== 0) onEdit({ type: "moveNotes", notes: refs, deltaTicks, deltaPitch });
-    } else if (done.kind === "resize" && done.grabbed) {
-      const deltaTicks = resizeDelta(done.notes, done.grabbed, from.tick, to.tick, grid);
-      if (deltaTicks !== 0) onEdit({ type: "resizeNotes", notes: refs, deltaTicks });
+    } else if (effect.resize !== undefined) {
+      if (effect.resize !== 0) onEdit({ type: "resizeNotes", notes: refs, deltaTicks: effect.resize });
     } else if (clicked) {
       // A plain click on empty grid adds a note; shift-click leaves things be.
       if (done.additive || project.trackId === null) return;

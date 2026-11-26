@@ -60,8 +60,7 @@ impl Project {
             TrackSetting::Muted(muted) => replaced(&mut track.muted, muted),
             TrackSetting::Soloed(soloed) => replaced(&mut track.soloed, soloed),
             TrackSetting::Volume(volume) => {
-                // A NaN is in no range, so it is refused here too.
-                if !(0.0..=REST_VOLUME).contains(&volume) {
+                if !is_on_the_fader(volume) {
                     return Err(CommandError::BadVolume);
                 }
                 replaced(&mut track.volume, volume)
@@ -81,8 +80,7 @@ impl Project {
         self.tracks
             .iter()
             .map(|t| {
-                let silent = t.muted || (any_soloed && !t.soloed);
-                let level = if silent { 0.0 } else { (t.volume / REST_VOLUME).powi(2) };
+                let level = if is_silent(t, any_soloed) { 0.0 } else { level_at(t.volume) };
                 (t.id, level)
             })
             .collect()
@@ -94,4 +92,49 @@ fn replaced<T: PartialEq>(slot: &mut T, value: T) -> bool {
     let changed = *slot != value;
     *slot = value;
     changed
+}
+
+fn is_on_the_fader(volume: f32) -> bool {
+    (0.0..=REST_VOLUME).contains(&volume)
+}
+
+fn is_silent(track: &Track, any_soloed: bool) -> bool {
+    track.muted || (any_soloed && !track.soloed)
+}
+
+fn level_at(volume: f32) -> f32 {
+    (volume / REST_VOLUME).powi(2)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{REST_VOLUME, is_on_the_fader, is_silent, level_at};
+    use crate::{Sound, Track, TrackId};
+
+    #[test]
+    fn the_fader_runs_from_silent_to_rest_and_a_nan_is_nowhere_on_it() {
+        assert!(is_on_the_fader(0.0));
+        assert!(is_on_the_fader(REST_VOLUME));
+        assert!(!is_on_the_fader(-0.0001));
+        assert!(!is_on_the_fader(REST_VOLUME + 0.0001));
+        assert!(!is_on_the_fader(f32::NAN));
+    }
+
+    #[test]
+    fn the_level_rises_with_the_square_of_the_faders_position() {
+        assert_eq!(level_at(0.0), 0.0);
+        assert_eq!(level_at(0.5), 0.25);
+        assert_eq!(level_at(REST_VOLUME), 1.0);
+    }
+
+    #[test]
+    fn a_track_is_silent_when_muted_or_when_another_is_soloed_and_it_is_not() {
+        let track = |muted, soloed| Track { muted, soloed, ..Track::new(TrackId(1), "Synth", Sound::Synth) };
+
+        assert!(!is_silent(&track(false, false), false));
+        assert!(is_silent(&track(true, false), false));
+        assert!(is_silent(&track(false, false), true));
+        assert!(!is_silent(&track(false, true), true));
+        assert!(is_silent(&track(true, true), true));
+    }
 }

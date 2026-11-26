@@ -1,7 +1,7 @@
 mod common;
 
 use common::{a_note_not_in_the_clip_of, add_sixteenth, one_clip_project, project_with, refs, refs_of, summary, BAR, C4, E4, FIXTURE_CLIP_END, FIXTURE_CLIP_LENGTH, FIXTURE_CLIP_START, SIXTEENTH};
-use saw_core::{Clip, Command, CommandError, Note, NoteRef};
+use saw_core::{Clip, Command, CommandError, History, Note, NoteRef, Project};
 
 #[test]
 fn adding_a_note_puts_it_in_the_clip_under_that_tick() {
@@ -437,6 +437,70 @@ fn a_note_listed_twice_is_quantised_once() {
     .expect("quantising should succeed");
 
     assert_eq!(summary(&p), vec![(C4, 2 * BAR + 240, SIXTEENTH, 100)]);
+}
+
+fn undone_after(p: &mut Project, command: Command) {
+    let mut history = History::new();
+    history.apply(p, vec![command]).expect("the command applies");
+    history.undo(p).expect("the undo applies").expect("there was a step to undo");
+}
+
+#[test]
+fn undoing_velocities_for_a_note_listed_twice_puts_back_the_velocity_it_had_before_the_first() {
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100)]);
+    let note = refs(&p)[0];
+    let before = p.clone();
+
+    undone_after(&mut p, Command::SetVelocities { notes: vec![(note, SOFT), (note, HARD)] });
+
+    assert_eq!(summary(&p), vec![(C4, 2 * BAR, SIXTEENTH, 100)]);
+    assert_eq!(p, before);
+}
+
+#[test]
+fn undoing_a_quantise_of_a_note_listed_twice_puts_back_the_start_it_had_before() {
+    let (mut p, _) = project_with(vec![Note::new(C4, 130, SIXTEENTH, 100)]);
+    let note = refs(&p)[0];
+    let before = p.clone();
+
+    undone_after(&mut p, Command::QuantiseNotes { notes: vec![note, note], step_ticks: SIXTEENTH });
+
+    assert_eq!(summary(&p), vec![(C4, 2 * BAR + 130, SIXTEENTH, 100)]);
+    assert_eq!(p, before);
+}
+
+#[test]
+fn undoing_starts_restored_for_a_note_listed_twice_puts_back_the_start_it_had_before_the_first() {
+    let (mut p, _) = project_with(vec![Note::new(C4, 130, SIXTEENTH, 100)]);
+    let note = refs(&p)[0];
+    let before = p.clone();
+
+    undone_after(&mut p, Command::RestoreStarts { notes: vec![(note, SIXTEENTH), (note, 2 * SIXTEENTH)] });
+
+    assert_eq!(summary(&p), vec![(C4, 2 * BAR + 130, SIXTEENTH, 100)]);
+    assert_eq!(p, before);
+}
+
+#[test]
+fn deleting_a_note_listed_twice_deletes_it_once() {
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100)]);
+    let note = refs(&p)[0];
+
+    assert_eq!(p.apply(Command::DeleteNotes { notes: vec![note, note] }), Ok(Vec::new()));
+
+    assert!(summary(&p).is_empty());
+}
+
+#[test]
+fn undoing_a_delete_of_a_note_listed_twice_puts_the_note_back_once() {
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100)]);
+    let note = refs(&p)[0];
+    let before = p.clone();
+
+    undone_after(&mut p, Command::DeleteNotes { notes: vec![note, note] });
+
+    assert_eq!(refs(&p), [note]);
+    assert_eq!(p, before);
 }
 
 #[test]

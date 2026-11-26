@@ -25,6 +25,10 @@ pub fn project_with(notes: Vec<Note>) -> (Project, TrackId) {
     (p, track)
 }
 
+pub fn add_sixteenth(track: TrackId, pitch: u8, start_tick: u64) -> Command {
+    Command::AddNote { track, pitch, start_tick, duration_ticks: SIXTEENTH, velocity: 100 }
+}
+
 /// (pitch, absolute start, duration, velocity) of every note on the timeline.
 pub fn summary(p: &Project) -> Vec<(u8, u64, u64, u8)> {
     p.timeline_notes()

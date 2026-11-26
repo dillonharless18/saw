@@ -6,19 +6,8 @@
 
 mod common;
 
-use common::{project_with, refs, summary, BAR, C4, C5, E4, G4, SIXTEENTH};
+use common::{add_sixteenth, project_with, refs, summary, BAR, C4, C5, E4, G4, SIXTEENTH};
 use saw_core::{Clip, ClipId, ClipPlacement, Command, CommandError, History, Note, Project, TimeSignature, TimelineNote, TrackId};
-
-/// A 1/16 note at absolute `start_tick`.
-fn add(track: TrackId, pitch: u8, start_tick: u64) -> Command {
-    Command::AddNote {
-        track,
-        pitch,
-        start_tick,
-        duration_ticks: SIXTEENTH,
-        velocity: 100,
-    }
-}
 
 /// The whole observable state of the notes: identity, position and order.
 fn timeline(p: &Project) -> Vec<TimelineNote> {
@@ -90,7 +79,7 @@ fn undoing_an_add_removes_the_note_and_redo_brings_the_same_note_back() {
     let before = timeline(&p);
 
     let added = history
-        .apply(&mut p, vec![add(track, E4, 2 * BAR + 960)])
+        .apply(&mut p, vec![add_sixteenth(track, E4, 2 * BAR + 960)])
         .expect("add should succeed");
     let after = timeline(&p);
     assert_eq!(after.len(), 2);
@@ -172,7 +161,7 @@ fn a_batch_of_commands_is_one_undo_step() {
                     delta_ticks: 240,
                 },
                 Command::DeleteNotes { notes: vec![e] },
-                add(track, C5, 2 * BAR + 1_920),
+                add_sixteenth(track, C5, 2 * BAR + 1_920),
             ],
         )
         .expect("batch should succeed");
@@ -206,7 +195,7 @@ fn several_notes_added_in_one_batch_are_one_undo_step() {
     let mut history = History::new();
 
     let added = history
-        .apply(&mut p, vec![add(track, C4, 2 * BAR), add(track, E4, 2 * BAR + 240)])
+        .apply(&mut p, vec![add_sixteenth(track, C4, 2 * BAR), add_sixteenth(track, E4, 2 * BAR + 240)])
         .expect("both notes fit");
 
     let on_timeline: Vec<_> = timeline(&p).iter().map(|n| n.id).collect();
@@ -224,7 +213,7 @@ fn a_batch_of_notes_with_one_that_does_not_fit_adds_none() {
     // The clip ends at 4 × BAR, so the last of the three has nowhere to go.
     let result = history.apply(
         &mut p,
-        vec![add(track, C4, 2 * BAR), add(track, E4, 3 * BAR), add(track, C4, 4 * BAR)],
+        vec![add_sixteenth(track, C4, 2 * BAR), add_sixteenth(track, E4, 3 * BAR), add_sixteenth(track, C4, 4 * BAR)],
     );
 
     assert!(matches!(result, Err(CommandError::NoClipAt { .. })), "got {result:?}");
@@ -247,7 +236,7 @@ fn a_batch_with_a_failing_command_changes_nothing_and_is_not_a_step() {
                 delta_ticks: 480,
                 delta_pitch: 3,
             },
-            add(track, E4, 2 * BAR),
+            add_sixteenth(track, E4, 2 * BAR),
             Command::DeleteNotes {
                 notes: note.clone(),
             },
@@ -282,7 +271,7 @@ fn a_new_edit_after_an_undo_clears_the_redo_stack() {
         .unwrap();
     history.undo(&mut p).unwrap();
     history
-        .apply(&mut p, vec![add(track, E4, 2 * BAR + 960)])
+        .apply(&mut p, vec![add_sixteenth(track, E4, 2 * BAR + 960)])
         .unwrap();
     let after_new_edit = timeline(&p);
 
@@ -329,7 +318,7 @@ fn a_mixed_sequence_undoes_and_redoes_step_by_step() {
         touched
     };
 
-    let added = step(&mut p, &mut history, add(track, G4, 2 * BAR + 960));
+    let added = step(&mut p, &mut history, add_sixteenth(track, G4, 2 * BAR + 960));
     step(
         &mut p,
         &mut history,
@@ -511,7 +500,7 @@ fn undoing_a_clip_change_across_tracks_puts_back_every_clip_id_and_note_id() {
     let (mut p, bass, lead, pad, x, z) = bass_lead_and_pad();
     // A note added to X and taken away again, so X's next note id is past the
     // ids of the notes it holds. Undo must bring that back too.
-    let added = p.apply(add(bass, G4, BAR / 2)).unwrap();
+    let added = p.apply(add_sixteenth(bass, G4, BAR / 2)).unwrap();
     p.apply(Command::DeleteNotes { notes: added }).unwrap();
     let before = p.clone();
 

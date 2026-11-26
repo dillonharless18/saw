@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{BAR, C4, E4, SIXTEENTH, project_with, refs, set_clip_length, summary};
+use common::{add_sixteenth, BAR, C4, E4, SIXTEENTH, project_with, refs, set_clip_length, summary};
 use saw_core::{ClipId, Command, CommandError, History, Note, NoteRef, Project};
 
 /// The fixture (its 2-bar clip at bars 3–4) with a note in bar 3 and one in
@@ -119,7 +119,7 @@ fn a_new_note_still_has_to_start_inside_its_clip() {
     let before = p.clip(clip).unwrap().notes().len();
 
     // Bar 4, where the clip no longer reaches.
-    let result = p.apply(Command::AddNote { track, pitch: C4, start_tick: 3 * BAR, duration_ticks: SIXTEENTH, velocity: 100 });
+    let result = p.apply(add_sixteenth(track, C4, 3 * BAR));
 
     assert!(matches!(result, Err(CommandError::NoClipAt { .. })), "{result:?}");
     assert_eq!(p.clip(clip).unwrap().notes().len(), before);

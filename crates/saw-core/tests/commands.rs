@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::{project_with, refs, summary, BAR, C4, E4, SIXTEENTH};
+use common::{add_sixteenth, project_with, refs, summary, BAR, C4, E4, SIXTEENTH};
 use saw_core::{Clip, Command, CommandError, Note, NoteRef, Project, TimeSignature};
 
 #[test]
@@ -13,15 +13,8 @@ fn adding_a_note_puts_it_in_the_clip_under_that_tick() {
     let (mut p, track) = project_with(vec![]);
 
     // Bar 3 beat 2 is absolute tick 7_680 + 960.
-    let added = p
-        .apply(Command::AddNote {
-            track,
-            pitch: C4,
-            start_tick: 2 * BAR + 960,
-            duration_ticks: SIXTEENTH,
-            velocity: 100,
-        })
-        .expect("add should succeed");
+    let bar_3_beat_2 = 2 * BAR + 960;
+    let added = p.apply(add_sixteenth(track, C4, bar_3_beat_2)).expect("add should succeed");
 
     assert_eq!(summary(&p), vec![(C4, 2 * BAR + 960, 240, 100)]);
     let on_timeline: Vec<NoteRef> = p.timeline_notes().iter().map(|n| n.id).collect();
@@ -34,13 +27,7 @@ fn adding_a_note_where_no_clip_is_placed_is_rejected() {
 
     // Bar 1 is before the clip; tick 4 × BAR is the clip's exclusive end.
     for start_tick in [0, 4 * BAR] {
-        let result = p.apply(Command::AddNote {
-            track,
-            pitch: C4,
-            start_tick,
-            duration_ticks: SIXTEENTH,
-            velocity: 100,
-        });
+        let result = p.apply(add_sixteenth(track, C4, start_tick));
         assert!(
             matches!(result, Err(CommandError::NoClipAt { .. })),
             "add at {start_tick} should find no clip, got {result:?}"
@@ -219,15 +206,7 @@ fn a_note_added_after_a_delete_gets_a_fresh_reference() {
     })
     .unwrap();
 
-    let added = p
-        .apply(Command::AddNote {
-            track,
-            pitch: E4,
-            start_tick: 2 * BAR,
-            duration_ticks: SIXTEENTH,
-            velocity: 100,
-        })
-        .unwrap();
+    let added = p.apply(add_sixteenth(track, E4, 2 * BAR)).unwrap();
 
     // A stale selection holding `deleted` must not pick up the new note.
     assert_ne!(added, vec![deleted]);

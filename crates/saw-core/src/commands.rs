@@ -146,67 +146,66 @@ impl fmt::Display for CommandError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             CommandError::NoClipAt { name, gap, clips, .. } => f.write_str(&no_clip_words(name, gap, clips)),
-            CommandError::UnknownNote(r) => {
-                write!(f, "no note {} in clip {}", r.note.0, r.clip.0)
-            }
-            CommandError::NoteExists(r) => {
-                write!(f, "note {} already exists in clip {}", r.note.0, r.clip.0)
-            }
-            CommandError::OutOfRange(r) => write!(
-                f,
-                "{} would start outside its clip or the project, or leave MIDI's 0–127 pitch/velocity range",
-                describe(r)
-            ),
-            CommandError::TooShort(r) => {
-                write!(f, "{} would be shorter than one tick", describe(r))
-            }
-            CommandError::TooLong(r) => {
-                write!(f, "{} would be longer than {MAX_TICKS} ticks", describe(r))
-            }
-            CommandError::BadLength { bars } => {
-                write!(f, "a project must be 1 to {MAX_BARS} bars long (got {bars})")
-            }
-            CommandError::NoStep => write!(f, "notes cannot be quantised to a step of no length"),
-            CommandError::ClipsDoNotFit => write!(
-                f,
-                "the clips do not fit the project: a track would play a clip that is not there, or a clip would go past the end of the clips"
-            ),
-            CommandError::BadTrackName { name } if name.trim().is_empty() => write!(f, "a track needs a name"),
-            CommandError::BadTrackName { name } => {
-                write!(f, "there is already a track called \"{}\"", name.trim())
-            }
+            CommandError::UnknownNote(r) => write!(f, "no note {} in clip {}", r.note.0, r.clip.0),
+            CommandError::NoteExists(r) => write!(f, "note {} already exists in clip {}", r.note.0, r.clip.0),
+            CommandError::OutOfRange(r) => f.write_str(&out_of_range_words(r)),
+            CommandError::TooShort(r) => write!(f, "{} would be shorter than one tick", describe(r)),
+            CommandError::TooLong(r) => write!(f, "{} would be longer than {MAX_TICKS} ticks", describe(r)),
+            CommandError::BadLength { bars } => write!(f, "a project must be 1 to {MAX_BARS} bars long (got {bars})"),
+            CommandError::NoStep => f.write_str("notes cannot be quantised to a step of no length"),
+            CommandError::ClipsDoNotFit => f.write_str(CLIPS_DO_NOT_FIT),
+            CommandError::BadTrackName { name } => f.write_str(&bad_track_name_words(name)),
             CommandError::UnknownTrack(track) => write!(f, "there is no track {}", track.0),
             CommandError::TrackExists(track) => write!(f, "track {} is already there", track.0),
-            CommandError::LastTrack => write!(f, "a project keeps at least one track"),
+            CommandError::LastTrack => f.write_str("a project keeps at least one track"),
             CommandError::TooManyTracks { max } => write!(f, "a project holds at most {max} tracks; delete one before adding another"),
-            CommandError::NoIdsLeft => write!(
-                f,
-                "there are no ids left to number it with: the clip has numbered as many notes as it can, or the project as many tracks and clips"
-            ),
-            CommandError::SoundChangeNeedsNoNotes { .. } => write!(
-                f,
-                "a track's sound can only be changed to or from the drum kit while the track has no notes: \
-                 its notes would mean something else. Delete its notes first, or add a new track"
-            ),
-            CommandError::BadVolume => write!(f, "a track's volume is from 0 (silent) to 1"),
-            CommandError::NotAPad(r) => write!(
-                f,
-                "{} would be on a drum track, which takes only hits on its pads: {}",
-                describe(r),
-                pads_with_pitches()
-            ),
+            CommandError::NoIdsLeft => f.write_str(NO_IDS_LEFT),
+            CommandError::SoundChangeNeedsNoNotes { .. } => f.write_str(SOUND_CHANGE_NEEDS_NO_NOTES),
+            CommandError::BadVolume => f.write_str("a track's volume is from 0 (silent) to 1"),
+            CommandError::NotAPad(r) => f.write_str(&not_a_pad_words(r)),
             CommandError::BadTempo => write!(f, "the tempo must be {MIN_TEMPO} to {MAX_TEMPO} bpm"),
             CommandError::BadLoop {
                 start_tick,
                 end_tick,
                 length_ticks,
-            } => write!(
-                f,
-                "a loop must have its end after its start and lie inside the project \
-                 (ticks 0 to {length_ticks}); got {start_tick} to {end_tick}"
-            ),
+            } => f.write_str(&bad_loop_words(*start_tick, *end_tick, *length_ticks)),
         }
     }
+}
+
+const CLIPS_DO_NOT_FIT: &str =
+    "the clips do not fit the project: a track would play a clip that is not there, or a clip would go past the end of the clips";
+
+const NO_IDS_LEFT: &str =
+    "there are no ids left to number it with: the clip has numbered as many notes as it can, or the project as many tracks and clips";
+
+const SOUND_CHANGE_NEEDS_NO_NOTES: &str = "a track's sound can only be changed to or from the drum kit while the track has no notes: \
+     its notes would mean something else. Delete its notes first, or add a new track";
+
+fn out_of_range_words(r: &Option<NoteRef>) -> String {
+    format!(
+        "{} would start outside its clip or the project, or leave MIDI's 0–127 pitch/velocity range",
+        describe(r)
+    )
+}
+
+fn bad_track_name_words(name: &str) -> String {
+    let wanted = name.trim();
+    if wanted.is_empty() {
+        return "a track needs a name".to_string();
+    }
+    format!("there is already a track called \"{wanted}\"")
+}
+
+fn not_a_pad_words(r: &Option<NoteRef>) -> String {
+    format!("{} would be on a drum track, which takes only hits on its pads: {}", describe(r), pads_with_pitches())
+}
+
+fn bad_loop_words(start_tick: u64, end_tick: u64, length_ticks: u64) -> String {
+    format!(
+        "a loop must have its end after its start and lie inside the project \
+         (ticks 0 to {length_ticks}); got {start_tick} to {end_tick}"
+    )
 }
 
 impl std::error::Error for CommandError {}

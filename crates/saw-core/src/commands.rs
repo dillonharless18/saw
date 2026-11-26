@@ -389,10 +389,7 @@ impl Project {
     }
 
     fn add_track_with_room(&mut self, name: String, sound: Sound) -> Result<Applied, CommandError> {
-        let wanted = name.trim();
-        if wanted.is_empty() || self.tracks.iter().any(|t| t.name == wanted) {
-            return Err(CommandError::BadTrackName { name });
-        }
+        let wanted = self.usable_track_name(&name, None)?;
         let room = Clip::midi(self.length_ticks(), Vec::new());
         let track = self.add_track_holding(wanted, sound, room);
         Ok((Vec::new(), Command::RemoveTrack { track }))
@@ -400,10 +397,7 @@ impl Project {
 
     fn duplicate_track(&mut self, track: TrackId, name: String) -> Result<Applied, CommandError> {
         let index = self.track_index(track)?;
-        let wanted = name.trim();
-        if wanted.is_empty() || self.tracks.iter().any(|t| t.name == wanted) {
-            return Err(CommandError::BadTrackName { name });
-        }
+        let wanted = self.usable_track_name(&name, None)?;
         let original = self.tracks[index].clone();
         // A copy of each clip the track plays, once however often it plays it: the copy shares none.
         // (A place that names a clip there is not, which no saved project can hold, is left out, as
@@ -439,13 +433,19 @@ impl Project {
     }
 
     fn rename_track(&mut self, track: TrackId, name: String) -> Result<Applied, CommandError> {
-        let wanted = name.trim();
         let index = self.track_index(track)?;
-        if wanted.is_empty() || self.tracks.iter().any(|t| t.id != track && t.name == wanted) {
-            return Err(CommandError::BadTrackName { name });
-        }
+        let wanted = self.usable_track_name(&name, Some(track))?;
         let was = std::mem::replace(&mut self.tracks[index].name, wanted.to_string());
         Ok((Vec::new(), Command::RenameTrack { track, name: was }))
+    }
+
+    fn usable_track_name<'n>(&self, name: &'n str, renaming: Option<TrackId>) -> Result<&'n str, CommandError> {
+        let wanted = name.trim();
+        let taken = self.tracks.iter().any(|t| Some(t.id) != renaming && t.name == wanted);
+        if wanted.is_empty() || taken {
+            return Err(CommandError::BadTrackName { name: name.to_string() });
+        }
+        Ok(wanted)
     }
 
     fn set_track_sound(&mut self, track: TrackId, sound: Sound) -> Result<Applied, CommandError> {

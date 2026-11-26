@@ -839,20 +839,14 @@ impl Session {
         self.take_step(notes_left_alone, |history, project| history.redo(project))
     }
 
-    /// The ids of the steps in effect (made and not undone), oldest first.
-    /// The last is the one the next undo would undo.
     pub fn done_step_ids(&self) -> Vec<u64> {
         self.history.done_step_ids()
     }
 
-    /// The id of the step the next redo would bring back, if there is one.
     pub fn redo_step_id(&self) -> Option<u64> {
         self.history.redo_step_id()
     }
 
-    /// Undo step `id`, if it is the latest step. Returns whether it was:
-    /// when something else has been done since (or it is already undone),
-    /// nothing happens, so the caller never undoes someone else's work.
     pub fn undo_step(&mut self, id: u64) -> Result<bool, CommandError> {
         if self.history.undo_step_id() != Some(id) {
             return Ok(false);
@@ -860,12 +854,6 @@ impl Session {
         self.undo().map(|undone| undone.is_some())
     }
 
-    /// Change the length, the loop, the tempo and the key together, as one
-    /// undo step, all or nothing. They are applied in that order, so a loop
-    /// may name bars that only exist at the new length.
-    ///
-    /// An open proposal stays unless the new length cuts it off, as for a
-    /// change of settings made by hand.
     pub fn set_project(&mut self, settings: ProjectSettings) -> Result<SettingsChange, SettingsError> {
         if settings.asks_nothing() {
             return Err(SettingsError::NothingAsked);
@@ -922,9 +910,6 @@ impl Session {
         if changes.is_empty() { vec![ROOM_MADE_TO_WRITE.to_string()] } else { changes }
     }
 
-    /// Change the tracks as the model asks: at once, as one undo step, as
-    /// the same change made by hand is. So an open proposal is rejected
-    /// first, unless the change is only of a track's name.
     pub fn change_track(&mut self, change: TrackChange) -> Result<SettingsChange, TrackChangeError> {
         let step = self.track_step(change)?;
         self.check_on_a_copy(&step.command)?;

@@ -561,6 +561,40 @@ impl fmt::Display for TrackChangeError {
 
 impl std::error::Error for TrackChangeError {}
 
+struct TrackStep {
+    command: Command,
+    card: String,
+}
+
+fn sound_called(word: &str) -> Result<Sound, TrackChangeError> {
+    Sound::with_id(word).ok_or_else(|| TrackChangeError::UnknownSound { word: word.to_string() })
+}
+
+fn all_notes_on(project: &Project, track: &Track) -> usize {
+    track
+        .placements
+        .iter()
+        .filter_map(|placed| project.clip(placed.clip))
+        .map(|clip| clip.notes().len())
+        .sum()
+}
+
+fn duplicated_with(notes: usize) -> String {
+    match notes {
+        0 => "it has no notes".to_string(),
+        1 => "with its 1 note".to_string(),
+        many => format!("with its {many} notes"),
+    }
+}
+
+fn deleted_card(name: &str, notes: usize) -> String {
+    match notes {
+        0 => format!("Deleted the track \"{name}\", which had no notes"),
+        1 => format!("Deleted the track \"{name}\" and its 1 note"),
+        many => format!("Deleted the track \"{name}\" and its {many} notes"),
+    }
+}
+
 #[derive(Debug)]
 pub struct Session {
     project: Project,
@@ -927,98 +961,109 @@ impl Session {
     /// the same change made by hand is. So an open proposal is rejected
     /// first, unless the change is only of a track's name.
     pub fn change_track(&mut self, change: TrackChange) -> Result<SettingsChange, TrackChangeError> {
-        let project = &self.project;
-        let track = |name: &str| {
-            project.track_called(name).map_err(|known| TrackChangeError::UnknownTrack {
-                name: name.to_string(),
-                known,
-            })
-        };
-        let sound = |word: &str| Sound::with_id(word).ok_or_else(|| TrackChangeError::UnknownSound { word: word.to_string() });
-        // What to do, and what the card says of it once it is done.
-        let (command, done) = match change {
-            TrackChange::Add { name, sound: word } => {
-                let sound = sound(word)?;
-                let name = name.map_or_else(|| project.next_track_name(sound.track_name()), |name| name.trim().to_string());
-                let done = format!("Added the track \"{name}\" ({})", sound.track_name());
-                (Command::AddTrack { name, sound }, done)
-            }
-            TrackChange::Duplicate { track: of, name } => {
-                let original = track(of)?;
-                let name = name.map_or_else(|| project.next_copy_name(of), |name| name.trim().to_string());
-                let notes = Self::notes_on(project, original);
-                let with = match notes {
-                    0 => "it has no notes".to_string(),
-                    1 => "with its 1 note".to_string(),
-                    many => format!("with its {many} notes"),
-                };
-                let done = format!("Duplicated the track \"{of}\" as \"{name}\" ({with})");
-                (Command::DuplicateTrack { track: original.id, name }, done)
-            }
-            TrackChange::Rename { track: old, name } => {
-                let done = format!("Renamed the track \"{old}\" to \"{}\"", name.trim());
-                let renamed = Command::RenameTrack {
-                    track: track(old)?.id,
-                    name: name.to_string(),
-                };
-                (renamed, done)
-            }
-            TrackChange::Delete { track: name } => {
-                let id = track(name)?.id;
-                if project.tracks().len() == 1 {
-                    return Err(TrackChangeError::LastTrack { name: name.to_string() });
-                }
-                let notes = Self::notes_on(project, track(name)?);
-                let done = match notes {
-                    0 => format!("Deleted the track \"{name}\", which had no notes"),
-                    1 => format!("Deleted the track \"{name}\" and its 1 note"),
-                    many => format!("Deleted the track \"{name}\" and its {many} notes"),
-                };
-                (Command::RemoveTrack { track: id }, done)
-            }
-            TrackChange::SetSound { track: name, sound: word } => {
-                // The track first, as the other changes look for it first.
-                let was = track(name)?;
-                let now = sound(word)?;
-                let done = format!("The track \"{name}\" plays {} (it played {})", now.track_name(), was.sound.track_name());
-                (Command::SetTrackSound { track: was.id, sound: now }, done)
-            }
-        };
-        let known = || project.tracks().iter().map(|t| t.name.clone()).collect();
-        let refused = |reason: CommandError| match reason {
-            CommandError::BadTrackName { name } if !name.trim().is_empty() => TrackChangeError::NameTaken {
-                name: name.trim().to_string(),
-                known: known(),
-            },
-            CommandError::SoundChangeNeedsNoNotes { .. } => TrackChangeError::HasNotes,
-            other => TrackChangeError::Refused(other),
-        };
-        // Tried first on a copy, and looked at for whether it would change anything:
-        // a change that is not made must leave an open proposal as it was.
-        project.clone().apply(command.clone()).map_err(refused)?;
-        if project.changes_nothing(&command) {
-            return Err(TrackChangeError::AlreadySo);
-        }
+        let step = self.track_step(change)?;
+        self.check_on_a_copy(&step.command)?;
+        self.make_track_step(step)
+    }
 
-        // So the edit is made, and is a step: it was tried, and it changes something.
-        let had_proposal = self.proposal.is_some();
-        self.edit(vec![command]).map_err(TrackChangeError::Refused)?;
-        let step = self.history.undo_step_id().ok_or(TrackChangeError::AlreadySo)?;
-        Ok(SettingsChange {
-            step,
-            changes: vec![done],
-            proposal_discarded: had_proposal && self.proposal.is_none(),
+    fn track_step(&self, change: TrackChange) -> Result<TrackStep, TrackChangeError> {
+        match change {
+            TrackChange::Add { name, sound } => self.adding_track(name, sound),
+            TrackChange::Duplicate { track, name } => self.duplicating_track(track, name),
+            TrackChange::Rename { track, name } => self.renaming_track(track, name),
+            TrackChange::Delete { track } => self.deleting_track(track),
+            TrackChange::SetSound { track, sound } => self.setting_sound(track, sound),
+        }
+    }
+
+    fn adding_track(&self, name: Option<&str>, word: &str) -> Result<TrackStep, TrackChangeError> {
+        let sound = sound_called(word)?;
+        let name = name.map_or_else(|| self.project.next_track_name(sound.track_name()), |name| name.trim().to_string());
+        let card = format!("Added the track \"{name}\" ({})", sound.track_name());
+        Ok(TrackStep {
+            command: Command::AddTrack { name, sound },
+            card,
         })
     }
 
-    /// How many notes `track` holds in `project`: every one, those hidden beyond their clip's end or the project's among them.
-    fn notes_on(project: &Project, track: &Track) -> usize {
-        track
-            .placements
-            .iter()
-            .filter_map(|placed| project.clip(placed.clip))
-            .map(|clip| clip.notes().len())
-            .sum()
+    fn duplicating_track(&self, of: &str, name: Option<&str>) -> Result<TrackStep, TrackChangeError> {
+        let original = self.track_for_change(of)?;
+        let name = name.map_or_else(|| self.project.next_copy_name(of), |name| name.trim().to_string());
+        let with = duplicated_with(all_notes_on(&self.project, original));
+        let card = format!("Duplicated the track \"{of}\" as \"{name}\" ({with})");
+        Ok(TrackStep {
+            command: Command::DuplicateTrack { track: original.id, name },
+            card,
+        })
+    }
+
+    fn renaming_track(&self, old: &str, name: &str) -> Result<TrackStep, TrackChangeError> {
+        let track = self.track_for_change(old)?.id;
+        Ok(TrackStep {
+            command: Command::RenameTrack {
+                track,
+                name: name.to_string(),
+            },
+            card: format!("Renamed the track \"{old}\" to \"{}\"", name.trim()),
+        })
+    }
+
+    fn deleting_track(&self, name: &str) -> Result<TrackStep, TrackChangeError> {
+        let doomed = self.track_for_change(name)?;
+        if self.project.tracks().len() == 1 {
+            return Err(TrackChangeError::LastTrack { name: name.to_string() });
+        }
+        Ok(TrackStep {
+            command: Command::RemoveTrack { track: doomed.id },
+            card: deleted_card(name, all_notes_on(&self.project, doomed)),
+        })
+    }
+
+    fn setting_sound(&self, name: &str, word: &str) -> Result<TrackStep, TrackChangeError> {
+        let was = self.track_for_change(name)?;
+        let now = sound_called(word)?;
+        Ok(TrackStep {
+            command: Command::SetTrackSound { track: was.id, sound: now },
+            card: format!("The track \"{name}\" plays {} (it played {})", now.track_name(), was.sound.track_name()),
+        })
+    }
+
+    fn track_or<E>(&self, name: &str, unknown: impl FnOnce(String, Vec<String>) -> E) -> Result<&Track, E> {
+        self.project.track_called(name).map_err(|known| unknown(name.to_string(), known))
+    }
+
+    fn track_for_change(&self, name: &str) -> Result<&Track, TrackChangeError> {
+        self.track_or(name, |name, known| TrackChangeError::UnknownTrack { name, known })
+    }
+
+    fn check_on_a_copy(&self, command: &Command) -> Result<(), TrackChangeError> {
+        self.project.clone().apply(command.clone()).map_err(|reason| self.track_change_refusal(reason))?;
+        if self.project.changes_nothing(command) {
+            return Err(TrackChangeError::AlreadySo);
+        }
+        Ok(())
+    }
+
+    fn track_change_refusal(&self, reason: CommandError) -> TrackChangeError {
+        match reason {
+            CommandError::BadTrackName { name } if !name.trim().is_empty() => TrackChangeError::NameTaken {
+                name: name.trim().to_string(),
+                known: self.project.tracks().iter().map(|t| t.name.clone()).collect(),
+            },
+            CommandError::SoundChangeNeedsNoNotes { .. } => TrackChangeError::HasNotes,
+            other => TrackChangeError::Refused(other),
+        }
+    }
+
+    fn make_track_step(&mut self, step: TrackStep) -> Result<SettingsChange, TrackChangeError> {
+        let had_proposal = self.proposal.is_some();
+        self.edit(vec![step.command]).map_err(TrackChangeError::Refused)?;
+        let undo_step = self.history.undo_step_id().ok_or(TrackChangeError::AlreadySo)?;
+        Ok(SettingsChange {
+            step: undo_step,
+            changes: vec![step.card],
+            proposal_discarded: had_proposal && self.proposal.is_none(),
+        })
     }
 
     /// Propose what `write` asks for. The project is not changed.

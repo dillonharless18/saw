@@ -26,7 +26,7 @@ import type {
 import { messageOf } from "../errors";
 import { ask, type ChatEvent } from "../model/chat";
 import { ModelError, type ModelMessage, type ModelProvider, type ToolCall } from "../model/provider";
-import { changeTrackTool, copyBarsTool, mixTrackTool, readRegionTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "../model/tools";
+import { claudeTools } from "../model/tools";
 import { EARLIER_CONVERSATION_NOTE, SYSTEM_PROMPT, withContext } from "./systemPrompt";
 
 interface Entry {
@@ -509,22 +509,20 @@ export function ChatPanel({
       answering: () => written.current?.id ?? null,
       open: () => openProposal.current?.id ?? null,
     };
-    return [
-      readRegionTool(bridge),
-      writeNotesTool(bridge, onProposed, joinable),
-      copyBarsTool(bridge, onProposed, joinable),
-      transformNotesTool(bridge, onProposed, () => asked.current),
-      setProjectTool(bridge, onApplied, scales),
-      changeTrackTool(bridge, onApplied, sounds),
+    return claudeTools({
+      bridge,
+      scales,
+      sounds,
+      proposals: joinable,
+      asked: () => asked.current,
+      onProposed,
+      onApplied,
       // Not an undo step, so no card: the track list shows what was set.
-      mixTrackTool(bridge, (project) => reportProject.current(project)),
+      onMixed: (project) => reportProject.current(project),
       // The view: what Claude selects is then the selection its other tools act on.
-      setViewTool(
-        (change) => changeView.current(change),
-        (selected) => (asked.current = selected),
-      ),
-      setNotesBehindTool((change) => changeView.current(change)),
-    ];
+      onView: (change) => changeView.current(change),
+      onSelected: (selected) => (asked.current = selected),
+    });
   }, [bridge, scales, sounds]);
 
   // Tell the app while a reply is under way, and that it is over if the panel goes away.

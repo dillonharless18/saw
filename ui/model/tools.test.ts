@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createFakeBridge, settingsAsked, SOUNDS } from "../testing/fakeBridge";
 import { NO_VIEW_CHANGE, type ViewChange } from "../viewChange";
-import { changeTrackTool, copyBarsTool, mixTrackTool, readRegionTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
+import { changeTrackTool, claudeTools, copyBarsTool, mixTrackTool, readRegionTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
 
 describe("the read_region tool", () => {
   it("reads the bars the model names", async () => {
@@ -649,19 +649,18 @@ describe("every tool the model is offered", () => {
   // declared type '['string', 'null']'". Tests cannot ask the API, so this
   // holds every schema to the rule it gave: a list of choices only on a field
   // of one plain type, every choice of that type.
-  const bridge = createFakeBridge();
-  const scales = [{ id: "major", name: "Major" }];
-  const tools = [
-    readRegionTool(bridge),
-    writeNotesTool(bridge, () => {}),
-    transformNotesTool(bridge, () => {}, () => []),
-    setProjectTool(bridge, () => {}, scales),
-    changeTrackTool(bridge, () => {}, SOUNDS),
-    copyBarsTool(bridge, () => {}),
-    mixTrackTool(bridge, () => {}),
-    setViewTool(async () => ({ done: [], selection: null })),
-    setNotesBehindTool(async () => ({ done: [], selection: null })),
-  ];
+  const tools = claudeTools({
+    bridge: createFakeBridge(),
+    scales: [{ id: "major", name: "Major" }],
+    sounds: SOUNDS,
+    proposals: { answering: () => null, open: () => null },
+    asked: () => [],
+    onProposed: () => {},
+    onApplied: () => {},
+    onMixed: () => {},
+    onView: async () => ({ done: [], selection: null }),
+    onSelected: () => {},
+  });
 
   it.each(tools.map((tool) => [tool.spec.name, tool.spec.inputSchema] as const))(
     "%s lists choices only for fields of one plain type",

@@ -1017,3 +1017,31 @@ export function setNotesBehindTool(onView: (change: ViewChange) => Promise<ViewC
     },
   };
 }
+
+export interface ToolWiring {
+  bridge: Pick<Bridge, "readRegion" | "writeNotes" | "copyBars" | "transformNotes" | "setProject" | "changeTrack" | "mixTrack">;
+  scales: readonly ScaleInfo[];
+  sounds: readonly SoundView[];
+  proposals: Proposals;
+  asked: () => readonly NoteRef[];
+  onProposed: (project: ProjectView) => void;
+  onApplied: (result: SettingsResult) => void;
+  onMixed: (project: ProjectView) => void;
+  onView: (change: ViewChange) => Promise<ViewChanged>;
+  onSelected: (selection: NoteRef[]) => void;
+}
+
+export function claudeTools(wiring: ToolWiring): Tool[] {
+  const { bridge, onProposed, onApplied, onView } = wiring;
+  return [
+    readRegionTool(bridge),
+    writeNotesTool(bridge, onProposed, wiring.proposals),
+    copyBarsTool(bridge, onProposed, wiring.proposals),
+    transformNotesTool(bridge, onProposed, wiring.asked),
+    setProjectTool(bridge, onApplied, wiring.scales),
+    changeTrackTool(bridge, onApplied, wiring.sounds),
+    mixTrackTool(bridge, wiring.onMixed),
+    setViewTool(onView, wiring.onSelected),
+    setNotesBehindTool(onView),
+  ];
+}

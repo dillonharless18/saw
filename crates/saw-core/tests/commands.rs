@@ -59,6 +59,26 @@ fn a_note_after_the_only_clip_names_the_one_bar_and_that_clip() {
 }
 
 #[test]
+fn a_note_after_the_last_clip_names_the_gap_up_to_the_project_end() {
+    let OneClip { mut project, track, .. } = one_clip_project(Clip::midi(BAR, vec![]), 0);
+
+    assert_eq!(refusal_for_a_note_at(&mut project, track, 2 * BAR), "\"Synth\" has no clip at bars 2 to 4. Its clip is bar 1.");
+}
+
+#[test]
+fn a_note_before_the_first_clip_names_the_gap_from_the_start() {
+    let OneClip { mut project, track, .. } = one_clip_project(Clip::midi(BAR, vec![]), 2 * BAR);
+
+    assert_eq!(refusal_for_a_note_at(&mut project, track, 0), "\"Synth\" has no clip at bars 1 to 2. Its clip is bar 3.");
+}
+
+#[test]
+fn a_note_beyond_the_project_end_names_the_gap_up_to_that_bar() {
+    let OneClip { mut project, track, .. } = one_clip_project(Clip::midi(BAR, vec![]), 0);
+
+    assert_eq!(refusal_for_a_note_at(&mut project, track, 4 * BAR), "\"Synth\" has no clip at bars 2 to 5. Its clip is bar 1.");
+}
+
 fn a_note_on_a_track_with_no_clips_says_it_has_none() {
     let mut p = four_four();
     let track = p.add_track("Bass");

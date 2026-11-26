@@ -625,7 +625,7 @@ impl Project {
         }
         let sound = self.sound_of_clip(placement.clip);
         let clip = self.clip_mut(placement.clip).expect("placement found its clip");
-        let clip_start = placement.to_clip(start_tick, clip.length_ticks).expect("placement_at found the tick inside its clip");
+        let clip_start = placement.to_clip(start_tick, clip.length_ticks).expect("clip_at found the tick inside its clip");
         let note = Note::new(pitch, clip_start, duration_ticks, velocity);
         let id = clip.insert_note(keep_note_rules(note, clip.length_ticks, sound, None, NoteChange::Add)?);
         let added = vec![NoteRef {

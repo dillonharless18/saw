@@ -1,6 +1,3 @@
-//! Saving a project and opening it again: the readable project file, the
-//! `.saw` folder it lives in, and the files that cannot be opened.
-
 mod common;
 
 use std::fs;
@@ -11,18 +8,16 @@ use saw_core::storage::{self, StorageError};
 use saw_core::{Clip, Command, Key, Note, NotesWrite, Project, Session, Sound, TimeSignature, TrackSetting};
 use serde_json::{Value, json};
 
-/// A project that uses everything a save must keep: an odd meter, a
-/// fractional tempo, a loop inside the project, a second track, a deleted
-/// note (so ids have a gap) and a note hidden beyond a shortened end.
 fn busy_project() -> Project {
     let mut p = Project::empty(TimeSignature::new(6, 8));
     let synth = p.tracks()[0].id;
     let bar = p.time_signature().ticks_per_bar();
     let note = |pitch, start_tick| Command::AddNote { track: synth, pitch, start_tick, duration_ticks: EIGHTH, velocity: 96 };
     p.apply(note(C4, 0)).unwrap();
-    let doomed = p.apply(note(E4, EIGHTH)).unwrap();
-    p.apply(note(E4, 3 * bar + EIGHTH)).unwrap();
-    p.apply(Command::DeleteNotes { notes: doomed }).unwrap();
+    let deleted_so_the_ids_have_a_gap = p.apply(note(E4, EIGHTH)).unwrap();
+    let hidden_beyond_the_shortened_end = 3 * bar + EIGHTH;
+    p.apply(note(E4, hidden_beyond_the_shortened_end)).unwrap();
+    p.apply(Command::DeleteNotes { notes: deleted_so_the_ids_have_a_gap }).unwrap();
     let bass = p.add_track("Bass");
     let clip = p.add_clip(Clip::midi(bar, vec![Note::new(36, 0, bar, 110)]));
     p.place_clip(bass, clip, bar);
@@ -46,12 +41,10 @@ fn project_with_every_field_set() -> Project {
     p
 }
 
-/// The saved text of `busy_project`, as JSON to damage.
 fn saved() -> Value {
     serde_json::from_str(&busy_project().to_file_text()).unwrap()
 }
 
-/// What opening `file` fails with, in words.
 fn refusal(file: &Value) -> String {
     Project::from_file_text(&file.to_string()).unwrap_err().to_string()
 }
@@ -64,7 +57,6 @@ fn refusal_of(damage: Damage) -> String {
     refusal(&file)
 }
 
-/// A folder of this test's own, empty and not yet there.
 fn scratch(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("saw-storage-{}-{name}", std::process::id()));
     let _ = fs::remove_dir_all(&folder);
@@ -83,9 +75,8 @@ fn file_names_in(folder: &Path) -> Vec<String> {
 }
 
 #[test]
-fn what_is_saved_is_exactly_what_comes_back() {
+fn what_is_saved_is_exactly_what_comes_back_even_a_hidden_note() {
     let p = busy_project();
-    // The note beyond the shortened end is hidden, and must survive too.
     assert_eq!(p.timeline_notes().len(), 2);
     let back = Project::from_file_text(&p.to_file_text()).unwrap();
     assert_eq!(back, p);
@@ -107,10 +98,11 @@ fn a_reopened_project_carries_on_as_the_original_would() {
     let mut original = busy_project();
     let mut reopened = Project::from_file_text(&original.to_file_text()).unwrap();
     let track = original.tracks()[0].id;
-    // The hidden note comes back with the length; a new note gets a fresh id, not the deleted one's.
+    let brings_the_hidden_note_back = Command::SetLength { bars: 4 };
+    let gets_a_fresh_id_not_the_deleted_ones = Command::AddNote { track, pitch: C4, start_tick: BAR, duration_ticks: EIGHTH, velocity: 80 };
     for p in [&mut original, &mut reopened] {
-        p.apply(Command::SetLength { bars: 4 }).unwrap();
-        p.apply(Command::AddNote { track, pitch: C4, start_tick: BAR, duration_ticks: EIGHTH, velocity: 80 }).unwrap();
+        p.apply(brings_the_hidden_note_back.clone()).unwrap();
+        p.apply(gets_a_fresh_id_not_the_deleted_ones.clone()).unwrap();
     }
     assert_eq!(reopened.timeline_notes().len(), 4);
     assert_eq!(reopened, original);
@@ -134,17 +126,16 @@ fn the_undo_history_and_an_open_proposal_are_not_saved() {
 
     let mut reopened = Session::new(Project::from_file_text(&s.project().to_file_text()).unwrap());
     assert!(reopened.proposal().is_none());
-    // The project as it stood, not as the proposal would have made it.
-    assert_eq!(summary(reopened.project()), [(C4, 0, EIGHTH, 100)]);
+    let as_it_stood_not_as_the_proposal_would_have_made_it = [(C4, 0, EIGHTH, 100)];
+    assert_eq!(summary(reopened.project()), as_it_stood_not_as_the_proposal_would_have_made_it);
     assert_eq!(reopened.undo().unwrap(), None);
     assert!(reopened.done_step_ids().is_empty());
 }
 
 #[test]
-fn a_file_from_a_newer_version_is_refused_as_such() {
+fn a_file_from_a_newer_version_is_refused_as_such_whatever_else_it_holds() {
     let mut file = saved();
     file["version"] = json!(2);
-    // A newer format may differ in any way, so nothing else in it is looked at.
     file["tempo_bpm"] = json!("fast");
     assert_eq!(
         refusal(&file),
@@ -184,7 +175,7 @@ fn a_field_of_the_wrong_kind_is_damaged_not_laid_out_as_expected() {
 }
 
 #[test]
-fn a_file_holding_a_note_past_its_clips_end_opens_with_the_note_hidden() {
+fn a_file_holding_a_note_past_its_clips_end_opens_with_the_note_hidden_and_saves_it_again_as_it_was() {
     let mut file = saved();
     let clip_length = file["clips"][0]["length_ticks"].as_u64().unwrap();
     file["clips"][0]["notes"][0]["start_tick"] = json!(clip_length + EIGHTH);
@@ -192,11 +183,9 @@ fn a_file_holding_a_note_past_its_clips_end_opens_with_the_note_hidden() {
 
     let opened = Project::from_file_text(&file.to_string()).expect("a hidden note is no damage");
 
-    // Kept in its clip, as a shortened or cut clip keeps it, but not heard.
     let clip = opened.tracks()[0].placements[0].clip;
     assert!(opened.clip(clip).unwrap().notes().iter().any(|(_, n)| n.start_tick == clip_length + EIGHTH));
     assert_eq!(opened.timeline_notes().len(), heard_in_the_file - 1);
-    // And saved again just as it was.
     let again: Value = serde_json::from_str(&opened.to_file_text()).unwrap();
     assert_eq!(again, file);
 }
@@ -312,8 +301,8 @@ fn a_project_is_saved_as_a_folder_and_opened_from_it() {
 fn saving_again_replaces_the_file_and_leaves_nothing_else_behind() {
     let folder = song_folder("in-place");
     storage::save(&folder, &busy_project()).unwrap();
-    // Something else kept in the folder (the chat, later) is not touched.
-    fs::write(folder.join("chat.json"), "kept").unwrap();
+    let kept_beside_the_project = folder.join("chat.json");
+    fs::write(kept_beside_the_project, "kept").unwrap();
     let demo = Project::demo();
     storage::save(&folder, &demo).unwrap();
 
@@ -339,7 +328,6 @@ fn an_empty_folder_cannot_be_opened() {
 fn a_plain_file_named_like_a_project_cannot_be_opened() {
     let root = scratch("not-projects-file");
     fs::create_dir_all(&root).unwrap();
-    // A file, where a project folder was expected.
     let file = root.join("File.saw");
     fs::write(&file, "text").unwrap();
     assert_eq!(storage::open(&file).unwrap_err(), StorageError::NotAProject);
@@ -370,7 +358,6 @@ fn a_project_file_from_a_newer_version_is_refused_as_newer() {
 #[test]
 fn a_project_file_that_is_a_folder_could_not_be_read() {
     let root = scratch("bad-files-odd");
-    // Something that cannot be read as a file at all: a folder by that name.
     let odd = root.join("Odd.saw");
     fs::create_dir_all(odd.join("project.json")).unwrap();
     let error = storage::open(&odd).unwrap_err();
@@ -382,21 +369,19 @@ fn a_project_file_that_is_a_folder_could_not_be_read() {
 fn a_save_that_cannot_be_written_says_so() {
     let root = scratch("unwritable");
     fs::create_dir_all(&root).unwrap();
-    // A plain file sits where the project folder should go.
-    let taken = root.join("Taken.saw");
-    fs::write(&taken, "a file, not a folder").unwrap();
-    let error = storage::save(&taken, &busy_project()).unwrap_err();
+    let plain_file_where_the_folder_should_go = root.join("Taken.saw");
+    fs::write(&plain_file_where_the_folder_should_go, "a file, not a folder").unwrap();
+    let error = storage::save(&plain_file_where_the_folder_should_go, &busy_project()).unwrap_err();
     assert!(matches!(error, StorageError::NotWritten(_)), "{error:?}");
     assert_eq!(
         error.to_string(),
         "it could not be written: there is a file of that name, which is not a project folder"
     );
-    assert_eq!(fs::read_to_string(&taken).unwrap(), "a file, not a folder");
+    assert_eq!(fs::read_to_string(&plain_file_where_the_folder_should_go).unwrap(), "a file, not a folder");
 }
 
 #[test]
-fn the_last_project_is_remembered_until_forgotten() {
-    // The marker's own folder need not exist yet.
+fn the_last_project_is_remembered_until_forgotten_though_the_markers_folder_is_not_made_yet() {
     let marker = scratch("last-project").join("config").join("last-project.txt");
     assert_eq!(storage::last_project(&marker), None);
 
@@ -438,8 +423,7 @@ mod chat {
         ChatEntry { from, text: text.to_string(), proposal: None, settings: Vec::new() }
     }
 
-    /// A conversation with every kind of entry and card.
-    fn conversation() -> Vec<ChatEntry> {
+    fn conversation_with_every_kind_of_entry_and_card() -> Vec<ChatEntry> {
         vec![
             says(Speaker::User, "make it busier\nand a bit faster"),
             ChatEntry {
@@ -460,20 +444,19 @@ mod chat {
     }
 
     #[test]
-    fn a_conversation_is_saved_beside_the_project_and_comes_back_exactly() {
+    fn a_conversation_is_saved_beside_the_project_and_comes_back_exactly_leaving_the_project_alone() {
         let folder = song_folder("chat-round-trip");
         storage::save(&folder, &busy_project()).unwrap();
-        storage::save_chat(&folder, &conversation()).unwrap();
+        storage::save_chat(&folder, &conversation_with_every_kind_of_entry_and_card()).unwrap();
 
-        assert_eq!(storage::open_chat(&folder).unwrap(), conversation());
-        // The project is its own file, untouched by the chat.
+        assert_eq!(storage::open_chat(&folder).unwrap(), conversation_with_every_kind_of_entry_and_card());
         assert_eq!(storage::open(&folder).unwrap(), busy_project());
     }
 
     #[test]
     fn the_chat_file_is_readable_text_that_names_its_format_and_version() {
         let folder = song_folder("chat-text");
-        storage::save_chat(&folder, &conversation()).unwrap();
+        storage::save_chat(&folder, &conversation_with_every_kind_of_entry_and_card()).unwrap();
         let text = fs::read_to_string(folder.join("chat.json")).unwrap();
         assert!(text.starts_with("{\n  \"format\": \"saw-chat\",\n  \"version\": 1,\n"), "{text}");
         assert!(text.contains("\"from\": \"user\""), "{text}");
@@ -485,7 +468,7 @@ mod chat {
     #[test]
     fn the_chat_file_text_is_unchanged_byte_for_byte() {
         let folder = song_folder("chat-bytes");
-        storage::save_chat(&folder, &conversation()).unwrap();
+        storage::save_chat(&folder, &conversation_with_every_kind_of_entry_and_card()).unwrap();
         assert_eq!(fs::read_to_string(folder.join("chat.json")).unwrap(), include_str!("fixtures/chat.json"));
     }
 
@@ -499,7 +482,7 @@ mod chat {
     #[test]
     fn saving_an_empty_conversation_empties_the_saved_one() {
         let folder = song_folder("chat-cleared");
-        storage::save_chat(&folder, &conversation()).unwrap();
+        storage::save_chat(&folder, &conversation_with_every_kind_of_entry_and_card()).unwrap();
         storage::save_chat(&folder, &[]).unwrap();
         assert_eq!(storage::open_chat(&folder).unwrap(), Vec::new());
     }

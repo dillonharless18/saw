@@ -501,20 +501,15 @@ struct EditResult {
     notes: Vec<NoteRefDto>,
 }
 
-/// Lock shared state for an IPC command, turning a poisoned lock into an error for the UI.
 fn lock<'a, T>(mutex: &'a Mutex<T>, name: &str) -> Result<MutexGuard<'a, T>, String> {
     mutex.lock().map_err(|_| format!("{name} lock poisoned"))
 }
 
-/// Toggle playback; returns whether the engine is now playing.
 #[tauri::command]
 fn toggle_playback(state: tauri::State<'_, AppState>) -> Result<bool, String> {
     Ok(lock(&state.engine, "engine")?.toggle())
 }
 
-/// Move the playhead to `tick` (or to the loop's start, if `tick` is at or
-/// past the loop's end). Playback carries on from there, or starts
-/// there when next played; it is also where the playhead returns on stop.
 #[tauri::command]
 fn seek(state: tauri::State<'_, AppState>, tick: u64) -> Result<(), String> {
     let frame = lock(&state.session, "session")?
@@ -529,11 +524,7 @@ fn get_project(state: tauri::State<'_, AppState>) -> Result<ProjectView, String>
     Ok(ProjectView::of(&*lock(&state.session, "session")?))
 }
 
-/// Replace the open project with `project`, kept in `folder` if it has been
-/// saved: a fresh session (no undo history, no proposal), playback stopped,
-/// the playhead at the start.
 fn replace_project(state: &AppState, project: Project, folder: Option<PathBuf>) -> Result<ProjectView, String> {
-    // Every lock first (session, folder, engine, as everywhere), so the project is not half replaced if one fails.
     let mut session = lock(&state.session, "session")?;
     let mut saved_in = lock(&state.folder, "folder")?;
     let mut engine = lock(&state.engine, "engine")?;
@@ -545,7 +536,6 @@ fn replace_project(state: &AppState, project: Project, folder: Option<PathBuf>) 
     Ok(ProjectView::of(&session))
 }
 
-/// Start a new, empty project in the given meter, in place of the open one.
 #[tauri::command]
 fn new_project(state: tauri::State<'_, AppState>, time_signature: TimeSignatureDto) -> Result<ProjectView, String> {
     replace_project(&state, Project::empty(time_signature.asked()?), None)
@@ -557,15 +547,12 @@ impl TimeSignatureDto {
     }
 }
 
-/// Start from the demo loop, in place of the open project.
 #[tauri::command]
 fn new_from_demo(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
     replace_project(&state, Project::demo(), None)
 }
 
-/// The folder inside the user's Music folder where projects are kept by default.
 const PROJECTS_FOLDER: &str = "SAW";
-/// What a project that has never been saved is offered as a name.
 const UNTITLED: &str = "Untitled";
 
 const LAST_PROJECT_MARKER: &str = "last-project.txt";
@@ -578,31 +565,25 @@ fn last_project_marker_in(config: &Path) -> PathBuf {
     config.join(LAST_PROJECT_MARKER)
 }
 
-/// Where the save and open panels start: `~/Music/SAW`.
 fn projects_folder(app: &AppHandle) -> Option<PathBuf> {
     app.path().audio_dir().ok().map(|music| projects_folder_in(&music))
 }
 
-/// The file that notes which project to reopen at the next launch.
 fn last_project_marker(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|config| last_project_marker_in(&config))
 }
 
-/// Note `folder` as the project to reopen at the next launch.
 fn remember_as_last(app: &AppHandle, folder: &Path) {
     if let Some(marker) = last_project_marker(app) {
         storage::remember_last(&marker, folder);
     }
 }
 
-/// The open project's name (its folder's, without `.saw`), or `None` if it has never been saved.
 #[tauri::command]
 fn project_name(state: tauri::State<'_, AppState>) -> Result<Option<String>, String> {
     Ok(lock(&state.folder, "folder")?.as_deref().map(storage::project_name))
 }
 
-/// Ask where to save a project called `name`. `None` if the user cancels.
-/// Blocks until answered, so it must not run on the main thread or with a lock held.
 fn ask_where_to_save(app: &AppHandle, window: &tauri::WebviewWindow, name: &str) -> Result<Option<PathBuf>, String> {
     let mut panel = app
         .dialog()
@@ -678,10 +659,6 @@ fn could_not_save_words(name: &str, error: &StorageError) -> String {
     format!("Could not save “{name}”: {error}")
 }
 
-/// Save the open project: where it was last saved or opened from, or, if it
-/// has no such place or `save_as` is set, where the user says. Returns the
-/// project (now with nothing unsaved) and its name, or `None` if the user
-/// cancelled. The undo history and an open proposal are not saved.
 #[tauri::command(async)]
 fn save_project(
     app: AppHandle,
@@ -700,13 +677,10 @@ fn save_project(
         }
     };
     let name = storage::project_name(&folder);
-    // The project as it is now, which is what the user sees. Copied, so the
-    // session is not held (and every other command kept waiting) while the disk is written.
     let (project, point) = copy_to_save(&*lock(&state.session, "session")?);
     storage::save(&folder, &project).map_err(|e| could_not_save_words(&name, &e))?;
     remember_as_last(&app, &folder);
     let mut session = lock(&state.session, "session")?;
-    // What was written is the project as it stood at `point`; an edit made since stays unsaved.
     session.mark_saved(point);
     *lock(&state.folder, "folder")? = Some(folder);
     Ok(Some(NamedProject {
@@ -715,16 +689,12 @@ fn save_project(
     }))
 }
 
-/// A project that was just saved or opened, and its name.
 #[derive(Serialize)]
 struct NamedProject {
     project: ProjectView,
     name: String,
 }
 
-/// Ask for a saved project and open it in place of the open one. `None` if
-/// the user cancelled. If it cannot be read, the error says why and the
-/// open project is untouched.
 #[tauri::command(async)]
 fn open_saved_project(
     app: AppHandle,
@@ -756,13 +726,6 @@ fn could_not_open_words(name: &str, error: &StorageError) -> String {
     format!("Could not open “{name}”: {error}{hint}")
 }
 
-/// The conversation saved with the open project, oldest first: empty if the
-/// project has never been saved or has no saved conversation. A chat file
-/// that cannot be read is an error; the project itself is unaffected.
-///
-/// Like `save_chat`, this is not an async command: it runs on the main
-/// thread in the order asked, so it reads or writes the folder of the
-/// project that was open when the UI asked, never one opened since.
 #[tauri::command]
 fn load_chat(state: tauri::State<'_, AppState>) -> Result<Vec<ChatEntry>, String> {
     let Some(folder) = lock(&state.folder, "folder")?.clone() else {
@@ -771,9 +734,6 @@ fn load_chat(state: tauri::State<'_, AppState>) -> Result<Vec<ChatEntry>, String
     storage::open_chat(&folder).map_err(|e| chat_not_shown_words(&e))
 }
 
-/// Save the conversation with the open project, in place of the one saved
-/// before. Returns false, having written nothing, if the project has no
-/// folder yet: the UI keeps the conversation and saves it with the project.
 #[tauri::command]
 fn save_chat(state: tauri::State<'_, AppState>, entries: Vec<ChatEntry>) -> Result<bool, String> {
     let Some(folder) = lock(&state.folder, "folder")?.clone() else {
@@ -802,9 +762,6 @@ fn not_reopened_notice(name: &str, why: &str) -> String {
     format!("Could not reopen “{name}”: {why}. A new project was started instead.")
 }
 
-/// Open the project that was open last, if one is noted. If it cannot be
-/// opened the app stays on its new project, forgets the note, and keeps the
-/// reason for the UI to show.
 fn reopen_last_project(app: &AppHandle, state: &AppState) {
     let Some(marker) = last_project_marker(app) else {
         return;
@@ -824,24 +781,17 @@ fn reopen_last_project(app: &AppHandle, state: &AppState) {
     }
 }
 
-/// Why the last project was not reopened at launch, if it was not. Given once.
 #[tauri::command]
 fn launch_notice(state: tauri::State<'_, AppState>) -> Result<Option<String>, String> {
     Ok(lock(&state.launch_notice, "launch notice")?.take())
 }
 
-/// Show `title` in the window's title bar: the project's name and whether it has unsaved changes.
 #[tauri::command]
 fn set_window_title(window: tauri::WebviewWindow, title: String) -> Result<(), String> {
     window.set_title(&title).map_err(|e| e.to_string())
 }
 
-/// The event that tells the UI an item of the File menu was chosen; its
-/// payload is which (`FileMenuItem` in `ui/bridge.ts`). The UI does the
-/// work, as it does for the same shortcuts, because it is the UI that knows
-/// whether a dialog is up or Claude is answering.
 const FILE_MENU_CHOSEN: &str = "file-menu";
-/// The File menu's own items: id (also the event's payload), text, shortcut.
 const FILE_MENU_ITEMS: [(&str, &str, &str); 4] = [
     ("new", "New…", "CmdOrCtrl+N"),
     ("open", "Open…", "CmdOrCtrl+O"),
@@ -849,8 +799,6 @@ const FILE_MENU_ITEMS: [(&str, &str, &str); 4] = [
     ("saveAs", "Save As…", "CmdOrCtrl+Shift+S"),
 ];
 
-/// Put New, Open, Save and Save As at the top of the File menu (making the
-/// menu if the stock one has none).
 fn add_file_items(app: &AppHandle, menu: &Menu<tauri::Wry>) -> tauri::Result<()> {
     let [new, open, save, save_as] = FILE_MENU_ITEMS
         .map(|(id, text, shortcut)| MenuItem::with_id(app, id, text, true, Some(shortcut)));
@@ -910,10 +858,6 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     }
 }
 
-/// The stock menu, with the app menu's Quit replaced by one of our own and
-/// the file commands added. The stock Quit calls macOS's `terminate:`
-/// directly, which nothing can stop, so it would quit past the
-/// unsaved-changes prompt.
 fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
     add_file_items(app, &menu)?;
@@ -921,24 +865,17 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     Ok(menu)
 }
 
-/// Hand the engine what the session should sound like: the project, or the
-/// proposal being auditioned over it. It takes effect from the next audio
-/// block, lock-free.
 fn play_session(state: &AppState, session: &Session) -> Result<(), String> {
     lock(&state.engine, "engine")?.load(Sequence::from_project(&session.audible(), state.sample_rate));
     Ok(())
 }
 
-/// Change the project through the session, let the engine hear it, and return
-/// the new state with the notes the change created or changed.
 fn change(
     state: &AppState,
     change: impl FnOnce(&mut Session) -> Result<Vec<NoteRef>, CommandError>,
 ) -> Result<EditResult, String> {
     let mut session = lock(&state.session, "session")?;
     let outcome = change(&mut session);
-    // Even a refused change can alter what should sound: it closes an open
-    // proposal, which may have been the side playing.
     play_session(state, &session)?;
     EditResult::after(&session, outcome)
 }
@@ -953,22 +890,16 @@ impl EditResult {
     }
 }
 
-/// Apply one hand edit as one undo step. An open proposal is rejected first,
-/// unless the edit only changes settings (a track's name among them) and the proposal still fits.
 #[tauri::command]
 fn apply_command(state: tauri::State<'_, AppState>, command: CommandDto) -> Result<EditResult, String> {
     let command = Command::try_from(command)?;
     change(&state, |session| session.edit(vec![command]))
 }
 
-/// The sound whose word is `id` ("synth", "bass", "drums" and the rest).
 fn sound_called(id: &str) -> Result<Sound, String> {
     Sound::with_id(id).ok_or_else(|| format!("there is no sound called \"{id}\""))
 }
 
-/// Add a track that plays `sound` (its word: "synth", "bass", "drums" and the rest), named after the
-/// ones there are ("Synth 2", "Drums"), as one undo step. An open proposal
-/// is rejected first, as for any edit.
 #[tauri::command]
 fn add_track(state: tauri::State<'_, AppState>, sound: String) -> Result<EditResult, String> {
     let sound = sound_called(&sound)?;
@@ -978,9 +909,6 @@ fn add_track(state: tauri::State<'_, AppState>, sound: String) -> Result<EditRes
     })
 }
 
-/// Copy a track, notes and all, as a new track straight after it, named
-/// after the original ("Bass copy", then "Bass copy 2"), as one undo step.
-/// An open proposal is rejected first, as for any edit.
 #[tauri::command]
 fn duplicate_track(state: tauri::State<'_, AppState>, track_id: u32) -> Result<EditResult, String> {
     change(&state, |session| {
@@ -995,11 +923,8 @@ fn copy_name(project: &Project, track: TrackId) -> String {
     original.map_or(String::new(), |t| project.next_copy_name(&t.name))
 }
 
-/// How hard a pad is struck when it is played by itself: as a new hit is.
 const AUDITION_VELOCITY: u8 = 100;
 
-/// Play the drum kit's pad whose hits are written as `pitch`, by itself and
-/// at once: to hear what it is. The project and the transport are left alone.
 #[tauri::command]
 fn audition_pad(state: tauri::State<'_, AppState>, pitch: u8) -> Result<(), String> {
     let pad = pad_written_as(pitch)?;
@@ -1011,9 +936,6 @@ fn pad_written_as(pitch: u8) -> Result<Pad, String> {
     Pad::at_pitch(pitch).ok_or_else(|| format!("no pad of the drum kit is written as pitch {pitch}"))
 }
 
-/// Give a track a setting of how it is heard or shown: mute, solo, volume,
-/// or one of its switches for other tracks' notes. It takes effect at once,
-/// is saved with the project, and is not an undo step.
 #[tauri::command]
 fn set_track_setting(
     state: tauri::State<'_, AppState>,
@@ -1024,13 +946,10 @@ fn set_track_setting(
     session
         .set_track_setting(TrackId(track_id), setting.into())
         .map_err(|e| e.to_string())?;
-    // The engine plays each track at its level.
     play_session(&state, &session)?;
     Ok(ProjectView::of(&session))
 }
 
-/// Set whether any track's notes are drawn behind another's. Saved with the
-/// project; not an undo step.
 #[tauri::command]
 fn set_others_shown(state: tauri::State<'_, AppState>, shown: bool) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
@@ -1038,34 +957,27 @@ fn set_others_shown(state: tauri::State<'_, AppState>, shown: bool) -> Result<Pr
     Ok(ProjectView::of(&session))
 }
 
-/// Every scale a project can be in, in the order to offer them.
 #[tauri::command]
 fn scales() -> Vec<ScaleView> {
     SCALES.iter().map(|scale| ScaleView { id: scale.id, name: scale.name }).collect()
 }
 
-/// Apply several hand edits as one undo step: if any is refused, none is
-/// made. An open proposal is treated as `apply_command` treats it.
 #[tauri::command]
 fn apply_commands(state: tauri::State<'_, AppState>, commands: Vec<CommandDto>) -> Result<EditResult, String> {
     let commands = commands.into_iter().map(Command::try_from).collect::<Result<Vec<_>, _>>()?;
     change(&state, |session| session.edit(commands))
 }
 
-/// Undo the latest edit. With nothing to undo, the project comes back unchanged.
 #[tauri::command]
 fn undo(state: tauri::State<'_, AppState>) -> Result<EditResult, String> {
     change(&state, |session| Ok(session.undo()?.unwrap_or_default()))
 }
 
-/// Redo the edit undone last. With nothing to redo, the project comes back unchanged.
 #[tauri::command]
 fn redo(state: tauri::State<'_, AppState>) -> Result<EditResult, String> {
     change(&state, |session| Ok(session.redo()?.unwrap_or_default()))
 }
 
-/// Undo step `step`, if it is still the latest one; `undone` says whether it
-/// was. Otherwise nothing changes: something else has been done since.
 #[tauri::command]
 fn undo_step(state: tauri::State<'_, AppState>, step: u64) -> Result<StepUndoResult, String> {
     let mut undone = false;
@@ -1083,7 +995,6 @@ struct StepUndoResult {
     undone: bool,
 }
 
-/// Settings from the model's `set_project` tool (see `ProjectSettings` in the core).
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ProjectSettingsDto {
@@ -1091,14 +1002,10 @@ struct ProjectSettingsDto {
     loop_start_bar: Option<u32>,
     loop_end_bar: Option<u32>,
     tempo_bpm: Option<f64>,
-    /// The key to put the project in, if it is to change to one.
     key: Option<KeyDto>,
-    /// Whether to put the project in no key. Not together with `key`.
     clear_key: bool,
 }
 
-/// What the model's `set_project` tool gets back: a summary for the model,
-/// what changed (for the chat card), the undo step it made, and the project.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SettingsResult {
@@ -1172,8 +1079,6 @@ impl SettingsResult {
     }
 }
 
-/// Change the project's length, loop, tempo and key together, at once, as
-/// one undo step. Errors are worded for the model.
 #[tauri::command]
 fn set_project(state: tauri::State<'_, AppState>, settings: ProjectSettingsDto) -> Result<SettingsResult, String> {
     let settings = settings.into_settings()?;
@@ -1184,9 +1089,6 @@ fn set_project(state: tauri::State<'_, AppState>, settings: ProjectSettingsDto) 
     Ok(SettingsResult::of(summary, change, &session))
 }
 
-/// What a tool of the model's that answers with the project gets back: a
-/// summary for the model and the project now (carrying the proposal, for
-/// `write_notes`, `copy_bars` and `transform_notes`).
 #[derive(Serialize)]
 struct WriteResult {
     summary: String,
@@ -1202,8 +1104,6 @@ impl WriteResult {
     }
 }
 
-/// A transform from the model's `transform_notes` tool: the notes (given
-/// outright, or as a track and bars) and what to do to each.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct NotesTransformDto {
@@ -1214,7 +1114,6 @@ struct NotesTransformDto {
     transform: TransformDto,
 }
 
-/// See `Transform` in the core.
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 enum TransformDto {
@@ -1229,7 +1128,6 @@ enum TransformDto {
 }
 
 impl TransformDto {
-    /// The transform, and what it does in a few words for the summary.
     fn into_transform(self) -> (Transform, String) {
         match self {
             TransformDto::Transpose { semitones } => (
@@ -1341,10 +1239,6 @@ fn transform_summary(notes_proposed: usize, done: &str, replaced_a_proposal: boo
     summary
 }
 
-/// Propose a transform of notes that exist: transpose, quantise or velocity,
-/// over the notes given or those of a track's bars. The project is not
-/// changed, but the proposal is what plays until the user flips back to the
-/// original. Errors are worded for the model.
 #[tauri::command]
 fn transform_notes(state: tauri::State<'_, AppState>, request: NotesTransformDto) -> Result<WriteResult, String> {
     let NotesTransformDto {
@@ -1364,19 +1258,13 @@ fn transform_notes(state: tauri::State<'_, AppState>, request: NotesTransformDto
     Ok(WriteResult::of(summary, &session))
 }
 
-/// A change to the tracks from the model's `change_track` tool (see `TrackChange` in the core).
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 enum TrackChangeDto {
-    /// A new track playing the sound whose word is `sound`, called `name` or named for its sound.
     Add { name: Option<String>, sound: String },
-    /// A copy of the track called `track`, called `name` or named after the original.
     Duplicate { track: String, name: Option<String> },
-    /// The track called `track` is to be called `name`.
     Rename { track: String, name: String },
-    /// The track called `track` goes, with its notes.
     Delete { track: String },
-    /// The track called `track` plays the sound whose word is `sound`.
     SetSound { track: String, sound: String },
 }
 
@@ -1419,8 +1307,6 @@ fn track_change_summary(made: &SettingsChange, added_a_track: bool) -> String {
     summary
 }
 
-/// Add, rename or delete a track, or change what one plays, at once, as
-/// one undo step. Answers as `set_project` does; errors are worded for the model.
 #[tauri::command]
 fn change_track(state: tauri::State<'_, AppState>, change: TrackChangeDto) -> Result<SettingsResult, String> {
     let mut session = lock(&state.session, "session")?;
@@ -1430,14 +1316,12 @@ fn change_track(state: tauri::State<'_, AppState>, change: TrackChangeDto) -> Re
     Ok(SettingsResult::of(summary, made, &session))
 }
 
-/// A change to a track's mix from the model's `mix_track` tool (see `MixChange` in the core).
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct MixChangeDto {
     track: String,
     muted: Option<bool>,
     soloed: Option<bool>,
-    /// The fader's position as a percentage: 100 is its top.
     volume_percent: Option<u8>,
 }
 
@@ -1460,30 +1344,23 @@ fn mix_summary(done: &[String]) -> String {
     )
 }
 
-/// Set a track's mute, solo and volume for the model: at once, saved with
-/// the project, and not an undo step. Errors are worded for the model.
 #[tauri::command]
 fn mix_track(state: tauri::State<'_, AppState>, change: MixChangeDto) -> Result<WriteResult, String> {
     let mut session = lock(&state.session, "session")?;
     let done = session.mix_track(change.as_change()).map_err(|e| e.to_string())?;
-    // The engine plays each track at its level.
     play_session(&state, &session)?;
     Ok(WriteResult::of(mix_summary(&done), &session))
 }
 
-/// A copy of bars from the model's `copy_bars` tool (see `BarsCopy` in the core).
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct BarsCopyDto {
-    /// The track to copy on, or none for every track.
     track: Option<String>,
     from_start_bar: u32,
     from_end_bar: u32,
     to_start_bar: u32,
     times: u32,
-    /// A label, when the copy belongs to one of several alternatives.
     variation: Option<String>,
-    /// The proposal the copy should join, if it is still open.
     into: Option<u32>,
 }
 
@@ -1523,9 +1400,6 @@ fn copy_summary(copied: &BarsCopied) -> String {
     summary
 }
 
-/// Propose putting the notes of bars `from_start_bar..=from_end_bar` again
-/// from `to_start_bar` on, `times` times in a row, on one track or on all.
-/// The project is not changed. Errors are worded for the model.
 #[tauri::command]
 fn copy_bars(state: tauri::State<'_, AppState>, copy: BarsCopyDto) -> Result<WriteResult, String> {
     let mut session = lock(&state.session, "session")?;
@@ -1535,7 +1409,6 @@ fn copy_bars(state: tauri::State<'_, AppState>, copy: BarsCopyDto) -> Result<Wri
     Ok(WriteResult::of(summary, &session))
 }
 
-/// A write from the model's `write_notes` tool (see `NotesWrite` in the core).
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct NotesWriteDto {
@@ -1543,9 +1416,7 @@ struct NotesWriteDto {
     start_bar: u32,
     end_bar: u32,
     notes: String,
-    /// A label, when this is one of several alternatives.
     variation: Option<String>,
-    /// The proposal the write should join, if it is still open.
     into: Option<u32>,
 }
 
@@ -1619,10 +1490,6 @@ fn write_summary(proposal: Option<&Proposal>, tracks: &[Track], write: &NotesWri
     ))
 }
 
-/// Propose replacing the notes on `write.track` that start in bars
-/// `start_bar..=end_bar` with `notes` (text, one note per line). The project
-/// is not changed, but the proposal is what plays until the user flips back
-/// to the original. Errors are worded for the model.
 #[tauri::command]
 fn write_notes(state: tauri::State<'_, AppState>, write: NotesWriteDto) -> Result<WriteResult, String> {
     let mut session = lock(&state.session, "session")?;
@@ -1632,8 +1499,6 @@ fn write_notes(state: tauri::State<'_, AppState>, write: NotesWriteDto) -> Resul
     Ok(WriteResult::of(summary, &session))
 }
 
-/// The project after an accept, the notes it added, whether anything was
-/// accepted, and which variation if the proposal offered a choice.
 #[derive(Serialize)]
 struct AcceptResult {
     #[serde(flatten)]
@@ -1648,9 +1513,6 @@ fn variation_to_be_accepted(proposal: Option<&Proposal>, id: u32) -> Option<Stri
         .map(|p| p.chosen().label.clone())
 }
 
-/// Apply the open proposal as one undo step, if it is still the one with
-/// this `id`. Otherwise (it was rejected, or replaced by a newer one)
-/// nothing changes and `accepted` is false.
 #[tauri::command]
 fn accept_proposal(state: tauri::State<'_, AppState>, id: u32) -> Result<AcceptResult, String> {
     let mut accepted = false;
@@ -1669,7 +1531,6 @@ fn accept_proposal(state: tauri::State<'_, AppState>, id: u32) -> Result<AcceptR
     })
 }
 
-/// Drop the open proposal, if any. The project is untouched.
 #[tauri::command]
 fn reject_proposal(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
@@ -1678,10 +1539,6 @@ fn reject_proposal(state: tauri::State<'_, AppState>) -> Result<ProjectView, Str
     Ok(ProjectView::of(&session))
 }
 
-/// Choose which variation of proposal `id` is shown, heard and applied on
-/// accept (counted from 0). The project and the undo history are untouched;
-/// if that proposal is no longer open, or has no such variation, nothing
-/// changes.
 #[tauri::command]
 fn select_variation(state: tauri::State<'_, AppState>, id: u32, index: usize) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
@@ -1690,9 +1547,6 @@ fn select_variation(state: tauri::State<'_, AppState>, id: u32, index: usize) ->
     Ok(ProjectView::of(&session))
 }
 
-/// Choose which side of the open proposal plays: the original (A) or the
-/// proposal (B). The project and the undo history are untouched; with no
-/// proposal open nothing changes.
 #[tauri::command]
 fn set_hearing(state: tauri::State<'_, AppState>, hearing: HearingDto) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
@@ -1701,9 +1555,6 @@ fn set_hearing(state: tauri::State<'_, AppState>, hearing: HearingDto) -> Result
     Ok(ProjectView::of(&session))
 }
 
-/// The notes that start in bars `start_bar..=end_bar` as text: what the
-/// model's `read_region` tool returns. A bad range comes back as an error the
-/// model can read.
 #[tauri::command]
 fn read_region(state: tauri::State<'_, AppState>, start_bar: u32, end_bar: u32) -> Result<String, String> {
     lock(&state.session, "session")?
@@ -1712,20 +1563,15 @@ fn read_region(state: tauri::State<'_, AppState>, start_bar: u32, end_bar: u32) 
         .map_err(|e| e.to_string())
 }
 
-/// The project facts, the selected notes, the tracks (with the one `showing` in the editor named, if the app
-/// says which) and any open proposal as text, sent along with each chat question.
 #[tauri::command]
 fn chat_context(state: tauri::State<'_, AppState>, selection: Vec<NoteRefDto>, showing: Option<u32>) -> Result<String, String> {
     Ok(lock(&state.session, "session")?.chat_context(&refs(selection), showing.map(TrackId)))
 }
 
-/// Where the Anthropic API key lives in the macOS Keychain.
 const KEYCHAIN_SERVICE: &str = "com.saw.app";
 const KEYCHAIN_ACCOUNT: &str = "anthropic-api-key";
-/// `errSecItemNotFound`: the Keychain has no such item.
 const KEYCHAIN_ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
 
-/// The stored API key, or `None` if none has been saved yet.
 #[tauri::command]
 fn get_api_key() -> Result<Option<String>, String> {
     api_key_read(get_generic_password(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT))
@@ -1741,7 +1587,6 @@ fn api_key_read(read: Result<Vec<u8>, security_framework::base::Error>) -> Resul
     }
 }
 
-/// Save the API key in the Keychain, replacing any earlier one.
 #[tauri::command]
 fn set_api_key(key: String) -> Result<(), String> {
     let key = api_key_to_save(&key)?;
@@ -1757,13 +1602,11 @@ fn api_key_to_save(key: &str) -> Result<&str, String> {
     Ok(key)
 }
 
-/// Push the playhead (in ticks) to the UI whenever it moves.
 fn spawn_playhead_emitter(app: AppHandle, engine: Arc<Mutex<EngineHandle>>) {
     thread::spawn(move || {
         let mut seen = PlayheadSeen::default();
         loop {
             thread::sleep(PLAYHEAD_INTERVAL);
-            // The engine's own count of ticks: its frames may still be in an older tempo than the session's.
             let Ok(tick) = engine.lock().map(|e| e.playhead_tick()) else {
                 return;
             };
@@ -1807,7 +1650,6 @@ pub fn run() {
     let (mut handle, info) = start_default_output().expect("failed to start audio output");
     eprintln!("{}", output_words(&info));
 
-    // An empty project in common time; `reopen_last_project` replaces it if there is one to reopen.
     let project = launch_project();
     handle.load(Sequence::from_project(&project, info.sample_rate));
 
@@ -1821,7 +1663,6 @@ pub fn run() {
     let engine = Arc::clone(&state.engine);
 
     tauri::Builder::default()
-        // File panels, opened from Rust only: the web side is granted none of the plugin's commands.
         .plugin(tauri_plugin_dialog::init())
         .manage(state)
         .menu(app_menu)
@@ -1881,7 +1722,6 @@ mod tests {
     use super::*;
     use saw_core::{Note, Part};
 
-    /// A transform as the page sends it, read as the core's.
     fn transform(json: &str) -> Transform {
         serde_json::from_str::<TransformDto>(json).expect("the page's words for a transform").into_transform().0
     }

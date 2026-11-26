@@ -438,3 +438,9 @@ fn a_note_listed_twice_is_quantised_once() {
 
     assert_eq!(summary(&p), vec![(C4, 2 * BAR + 240, SIXTEENTH, 100)]);
 }
+
+#[test]
+fn the_fixtures_clip_and_track_ids_come_in_the_order_they_are_added() {
+    let (_, track, clip) = one_clip_project(Clip::midi(BAR, Vec::new()), 0);
+    assert!(clip.0 < track.0, "clip {clip:?} is added before track {track:?}");
+}

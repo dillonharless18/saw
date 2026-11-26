@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::{add_sixteenth, project_with, refs, refs_of, summary, BAR, C4, E4, SIXTEENTH};
+use common::{a_note_not_in_the_clip_of, add_sixteenth, project_with, refs, refs_of, summary, BAR, C4, E4, SIXTEENTH};
 use saw_core::{Clip, Command, CommandError, Note, NoteRef, Project, TimeSignature};
 
 #[test]
@@ -111,10 +111,7 @@ fn a_move_that_would_leave_the_clip_or_midi_range_moves_nothing() {
 fn editing_a_note_that_does_not_exist_is_rejected() {
     let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100)]);
     let real = refs(&p)[0];
-    let missing = NoteRef {
-        note: saw_core::NoteId(99),
-        ..real
-    };
+    let missing = a_note_not_in_the_clip_of(real);
 
     let result = p.apply(Command::MoveNotes {
         notes: vec![real, missing],
@@ -241,7 +238,7 @@ fn a_move_past_the_end_of_the_clip_moves_nothing() {
 fn deleting_a_note_that_does_not_exist_deletes_nothing() {
     let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100)]);
     let real = refs(&p)[0];
-    let missing = NoteRef { note: saw_core::NoteId(99), ..real };
+    let missing = a_note_not_in_the_clip_of(real);
 
     let result = p.apply(Command::DeleteNotes { notes: vec![real, missing] });
 
@@ -321,14 +318,14 @@ fn a_note_listed_twice_ends_with_the_velocity_given_last() {
 fn setting_the_velocity_of_a_note_that_does_not_exist_changes_nothing() {
     let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100)]);
     let note = refs(&p)[0];
-    let gone = NoteRef { note: saw_core::NoteId(99), ..note };
+    let missing = a_note_not_in_the_clip_of(note);
     let before = summary(&p);
 
     let result = p.apply(Command::SetVelocities {
-        notes: vec![(note, SOFT), (gone, SOFT)],
+        notes: vec![(note, SOFT), (missing, SOFT)],
     });
 
-    assert_eq!(result, Err(CommandError::UnknownNote(gone)));
+    assert_eq!(result, Err(CommandError::UnknownNote(missing)));
     assert_eq!(summary(&p), before);
 }
 
@@ -385,7 +382,7 @@ fn a_note_in_the_last_half_step_of_its_clip_goes_back_a_step_not_out() {
 fn quantising_with_no_step_or_a_note_that_is_not_there_changes_nothing() {
     let (mut p, _) = project_with(vec![Note::new(C4, 10, SIXTEENTH, 100)]);
     let note = refs(&p)[0];
-    let gone = NoteRef { note: saw_core::NoteId(99), ..note };
+    let missing = a_note_not_in_the_clip_of(note);
     let before = summary(&p);
 
     let no_step = p.apply(Command::QuantiseNotes {
@@ -393,12 +390,12 @@ fn quantising_with_no_step_or_a_note_that_is_not_there_changes_nothing() {
         step_ticks: 0,
     });
     let unknown = p.apply(Command::QuantiseNotes {
-        notes: vec![note, gone],
+        notes: vec![note, missing],
         step_ticks: SIXTEENTH,
     });
 
     assert_eq!(no_step, Err(CommandError::NoStep));
-    assert_eq!(unknown, Err(CommandError::UnknownNote(gone)));
+    assert_eq!(unknown, Err(CommandError::UnknownNote(missing)));
     assert_eq!(summary(&p), before);
 }
 

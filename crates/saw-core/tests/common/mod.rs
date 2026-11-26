@@ -3,7 +3,7 @@
 // Each test binary uses its own subset.
 #![allow(dead_code)]
 
-use saw_core::{Clip, ClipId, Command, Note, NoteRef, Project, TimeSignature, TrackId};
+use saw_core::{Clip, ClipId, Command, Note, NoteId, NoteRef, Project, TimeSignature, TrackId};
 
 pub const C4: u8 = 60;
 pub const E4: u8 = 64;
@@ -44,6 +44,10 @@ pub fn refs(p: &Project) -> Vec<NoteRef> {
 
 pub fn refs_of<const N: usize>(p: &Project) -> [NoteRef; N] {
     refs(p).try_into().unwrap_or_else(|found: Vec<NoteRef>| panic!("expected {N} notes, found {}", found.len()))
+}
+
+pub fn a_note_not_in_the_clip_of(real: NoteRef) -> NoteRef {
+    NoteRef { note: NoteId(99), ..real }
 }
 
 /// Make `clip` `ticks` long and nothing else, as a clip command that

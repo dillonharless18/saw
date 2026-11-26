@@ -537,7 +537,7 @@ pub use session::{
 
 #[cfg(test)]
 mod tests {
-    use super::{Clip, ClipId, ClipPlacement, Command, Key, Note, NoteId, PPQ, Project, TimeSignature, TrackId};
+    use super::{Clip, ClipId, ClipPlacement, Command, Key, Note, NoteId, PPQ, Project, TimeSignature, TrackId, any_overlap, clip_spans, in_order};
 
     const BAR: u64 = 4 * PPQ;
     const BEAT: u64 = PPQ;
@@ -669,5 +669,26 @@ mod tests {
 
         assert!(added.is_ok(), "{added:?}");
         assert_eq!(p.timeline_notes()[0].pitch, c_sharp);
+    }
+
+    #[test]
+    fn a_clips_span_runs_from_where_it_is_placed_for_its_length_and_a_clip_not_found_has_none() {
+        let placements = [ClipPlacement { clip: ClipId(1), start_tick: BAR }, ClipPlacement { clip: ClipId(2), start_tick: 0 }];
+        let length_of = |clip: ClipId| (clip == ClipId(1)).then_some(2 * BAR);
+
+        assert_eq!(clip_spans(&placements, length_of), vec![BAR..3 * BAR]);
+    }
+
+    #[test]
+    fn spans_in_order_are_by_start_then_end() {
+        assert_eq!(in_order(vec![BAR..2 * BAR, 0..BAR, 0..BEAT]), vec![0..BEAT, 0..BAR, BAR..2 * BAR]);
+    }
+
+    #[test]
+    fn spans_overlap_when_one_starts_before_the_one_before_it_ends() {
+        assert!(!any_overlap(&[0..BAR, BAR..2 * BAR]));
+        assert!(any_overlap(&[0..BAR, BAR - 1..2 * BAR]));
+        assert!(any_overlap(&[0..2 * BAR, BEAT..BAR]));
+        assert!(!any_overlap(&[]));
     }
 }

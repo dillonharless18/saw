@@ -30,10 +30,13 @@ it cannot fail later; should it fail anyway, the original is played.
 
 Accepting applies the selected variation as one batch, so it is one undo
 step, and only when the caller names the proposal it was shown. A hand
-edit, undo or redo that touches notes closes the proposal first, since it
-was written against the notes as they were. A step that only changes
-settings keeps it, because looping a few bars is how a proposal is
-auditioned, unless a new length cuts it off.
+edit, undo or redo closes the proposal first, before the step is taken and
+whether or not it then succeeds, since the proposal was written against
+the notes as they were. The one exception is a step of one or more
+commands that all leave the notes alone: it keeps the proposal, because
+looping a few bars is how a proposal is auditioned, unless a new length
+cuts it off. An empty step, and an undo or redo with nothing to take back
+or put back, still close the proposal.
 
 ## Consequences
 

@@ -80,29 +80,52 @@ fn sound_in_words(sound: Sound) -> String {
 /// in a row with the same count are said once (`1-8:4`), so that a long,
 /// even track is a short line.
 fn bar_counts(bars_in_order: impl Iterator<Item = u64>) -> String {
-    let mut by_bar: Vec<(u64, usize)> = Vec::new();
-    for in_bar in bars_in_order {
-        match by_bar.last_mut() {
-            Some((last, count)) if *last == in_bar => *count += 1,
-            _ => by_bar.push((in_bar, 1)),
-        }
-    }
-    let total: usize = by_bar.iter().map(|(_, count)| count).sum();
-    let mut runs: Vec<(u64, u64, usize)> = Vec::new();
-    for (bar, count) in &by_bar {
-        match runs.last_mut() {
-            Some((_, last, same)) if *last + 1 == *bar && same == count => *last = *bar,
-            _ => runs.push((*bar, *bar, *count)),
-        }
-    }
-    if runs.is_empty() {
+    let per_bar = notes_per_bar(bars_in_order);
+    if per_bar.is_empty() {
         return "no notes".to_string();
     }
-    let each: Vec<String> = runs
-        .iter()
-        .map(|(first, last, count)| if first == last { format!("{first}:{count}") } else { format!("{first}-{last}:{count}") })
-        .collect();
-    format!("{}, by bar {}", count(total), each.join(" "))
+    let total: usize = per_bar.iter().map(|(_, count)| count).sum();
+    let runs: Vec<String> = runs_of_equal_counts(&per_bar).iter().map(BarRun::in_words).collect();
+    format!("{}, by bar {}", count(total), runs.join(" "))
+}
+
+fn notes_per_bar(bars_in_order: impl Iterator<Item = u64>) -> Vec<(u64, usize)> {
+    let mut per_bar: Vec<(u64, usize)> = Vec::new();
+    for in_bar in bars_in_order {
+        match per_bar.last_mut() {
+            Some((last, count)) if *last == in_bar => *count += 1,
+            _ => per_bar.push((in_bar, 1)),
+        }
+    }
+    per_bar
+}
+
+struct BarRun {
+    first: u64,
+    last: u64,
+    notes_in_each: usize,
+}
+
+impl BarRun {
+    fn takes(&self, bar: u64, notes: usize) -> bool {
+        self.last + 1 == bar && self.notes_in_each == notes
+    }
+
+    fn in_words(&self) -> String {
+        let BarRun { first, last, notes_in_each } = self;
+        if first == last { format!("{first}:{notes_in_each}") } else { format!("{first}-{last}:{notes_in_each}") }
+    }
+}
+
+fn runs_of_equal_counts(per_bar: &[(u64, usize)]) -> Vec<BarRun> {
+    let mut runs: Vec<BarRun> = Vec::new();
+    for &(bar, notes) in per_bar {
+        match runs.last_mut() {
+            Some(run) if run.takes(bar, notes) => run.last = bar,
+            _ => runs.push(BarRun { first: bar, last: bar, notes_in_each: notes }),
+        }
+    }
+    runs
 }
 
 pub(crate) fn quoted_name(name: &str) -> String {

@@ -4,8 +4,8 @@
 
 mod common;
 
-use common::{BAR, C4, E4, G4, QUARTER, project_with, refs, refs_of, summary};
-use saw_core::{Clip, Command, CommandError, History, Note, NotesWrite, Project, Session, TimeSignature, WriteError};
+use common::{BAR, C4, E4, G4, QUARTER, one_clip_project, project_with, refs, refs_of, summary};
+use saw_core::{Clip, Command, CommandError, History, Note, NotesWrite, Project, Session, TimeSignature, TrackId, WriteError};
 
 fn set_length(bars: u32) -> Command {
     Command::SetLength { bars }
@@ -66,10 +66,7 @@ fn only_the_notes_that_start_inside_their_clip_are_heard() {
     let last_tick_inside = Note::new(C4, BAR - 1, QUARTER, 100);
     let at_the_clips_end = Note::new(E4, BAR, QUARTER, 100);
     let past_the_clips_end = Note::new(G4, 2 * BAR, QUARTER, 100);
-    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
-    let clip = p.add_clip(Clip::midi(BAR, vec![last_tick_inside, at_the_clips_end, past_the_clips_end]));
-    let track = p.add_track("Synth");
-    p.place_clip(track, clip, BAR);
+    let (p, _, clip) = one_clip_project(Clip::midi(BAR, vec![last_tick_inside, at_the_clips_end, past_the_clips_end]), BAR);
 
     // The note inside keeps its whole length, though it rings past the clip's end.
     assert_eq!(summary(&p), [(C4, 2 * BAR - 1, QUARTER, 100)]);
@@ -226,15 +223,12 @@ fn changing_the_length_by_hand_discards_an_open_proposal_only_if_it_cuts_it_off(
 // --- Exactness: undoing a change of length leaves nothing behind. ---
 
 /// A 4-bar project whose only clip covers bar 1, so bars 2–4 cannot be written into yet.
-fn short_clip() -> (Project, saw_core::TrackId) {
-    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
-    let clip = p.add_clip(saw_core::Clip::midi(BAR, vec![Note::new(C4, 0, QUARTER, 100)]));
-    let track = p.add_track("Synth");
-    p.place_clip(track, clip, 0);
+fn short_clip() -> (Project, TrackId) {
+    let (p, track, _) = one_clip_project(Clip::midi(BAR, vec![Note::new(C4, 0, QUARTER, 100)]), 0);
     (p, track)
 }
 
-fn add_in_bar_3(track: saw_core::TrackId) -> Command {
+fn add_in_bar_3(track: TrackId) -> Command {
     Command::AddNote { track, pitch: G4, start_tick: 2 * BAR, duration_ticks: QUARTER, velocity: 100 }
 }
 
@@ -278,10 +272,7 @@ fn setting_the_same_length_is_a_step_only_if_it_changes_what_can_be_written() {
 #[test]
 fn a_clip_placed_more_than_once_is_left_alone_when_the_project_grows() {
     // Growing it would make its copies overlap.
-    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
-    let clip = p.add_clip(saw_core::Clip::midi(BAR, vec![Note::new(C4, 0, QUARTER, 100)]));
-    let track = p.add_track("Synth");
-    p.place_clip(track, clip, 0);
+    let (mut p, track, clip) = one_clip_project(Clip::midi(BAR, vec![Note::new(C4, 0, QUARTER, 100)]), 0);
     p.place_clip(track, clip, BAR);
 
     p.apply(set_length(8)).unwrap();

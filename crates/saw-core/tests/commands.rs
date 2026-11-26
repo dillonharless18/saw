@@ -5,8 +5,8 @@
 
 mod common;
 
-use common::{a_note_not_in_the_clip_of, add_sixteenth, project_with, refs, refs_of, summary, BAR, C4, E4, SIXTEENTH};
-use saw_core::{Clip, Command, CommandError, Note, NoteRef, Project, TimeSignature};
+use common::{a_note_not_in_the_clip_of, add_sixteenth, one_clip_project, project_with, refs, refs_of, summary, BAR, C4, E4, SIXTEENTH};
+use saw_core::{Clip, Command, CommandError, Note, NoteRef};
 
 #[test]
 fn adding_a_note_puts_it_in_the_clip_under_that_tick() {
@@ -402,10 +402,7 @@ fn quantising_with_no_step_or_a_note_that_is_not_there_changes_nothing() {
 #[test]
 fn quantising_measures_on_the_timeline_not_inside_the_clip() {
     // A clip that starts 100 ticks into the project: its own tick 10 is tick 110 of the project.
-    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
-    let clip = p.add_clip(Clip::midi(BAR, vec![Note::new(C4, 10, SIXTEENTH, 100)]));
-    let track = p.add_track("Synth");
-    p.place_clip(track, clip, 100);
+    let (mut p, _, _) = one_clip_project(Clip::midi(BAR, vec![Note::new(C4, 10, SIXTEENTH, 100)]), 100);
     let notes = refs(&p);
 
     p.apply(Command::QuantiseNotes { notes, step_ticks: SIXTEENTH })

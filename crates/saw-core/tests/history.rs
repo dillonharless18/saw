@@ -6,8 +6,8 @@
 
 mod common;
 
-use common::{add_sixteenth, project_with, refs, refs_of, summary, BAR, C4, C5, E4, G4, SIXTEENTH};
-use saw_core::{Clip, ClipId, ClipPlacement, Command, CommandError, History, Note, Project, TimeSignature, TimelineNote, TrackId};
+use common::{add_sixteenth, four_four, project_with, refs, refs_of, summary, BAR, C4, C5, E4, G4, SIXTEENTH};
+use saw_core::{Clip, ClipId, ClipPlacement, Command, CommandError, History, Note, Project, TimelineNote, TrackId};
 
 /// The whole observable state of the notes: identity, position and order.
 fn timeline(p: &Project) -> Vec<TimelineNote> {
@@ -482,7 +482,7 @@ fn quantising_notes_that_are_all_on_the_grid_is_not_a_step() {
 /// Three tracks: `Bass` holds clip X (two notes) from bar 1, `Lead` holds
 /// nothing, and `Pad` holds clip Z (one note) from bar 1.
 fn bass_lead_and_pad() -> (Project, TrackId, TrackId, TrackId, ClipId, ClipId) {
-    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    let mut p = four_four();
     let bass = p.add_track("Bass");
     let lead = p.add_track("Lead");
     let pad = p.add_track("Pad");

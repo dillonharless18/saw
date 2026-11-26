@@ -15,13 +15,26 @@ pub const SIXTEENTH: u64 = 240;
 pub const EIGHTH: u64 = 480;
 pub const QUARTER: u64 = 960;
 
+pub const FIXTURE_CLIP_START: u64 = 2 * BAR;
+pub const FIXTURE_CLIP_LENGTH: u64 = 2 * BAR;
+pub const FIXTURE_CLIP_END: u64 = FIXTURE_CLIP_START + FIXTURE_CLIP_LENGTH;
+
+pub fn four_four() -> Project {
+    Project::new(120.0, TimeSignature::new(4, 4))
+}
+
+pub fn one_clip_project(clip: Clip, at_tick: u64) -> (Project, TrackId, ClipId) {
+    let mut p = four_four();
+    let clip = p.add_clip(clip);
+    let track = p.add_track("Synth");
+    p.place_clip(track, clip, at_tick);
+    (p, track, clip)
+}
+
 /// 4/4 project with one track holding a 2-bar clip placed at bar 3 (tick 7_680),
 /// so clip-relative and absolute ticks differ.
 pub fn project_with(notes: Vec<Note>) -> (Project, TrackId) {
-    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
-    let clip = p.add_clip(Clip::midi(2 * BAR, notes));
-    let track = p.add_track("Synth");
-    p.place_clip(track, clip, 2 * BAR);
+    let (p, track, _) = one_clip_project(Clip::midi(FIXTURE_CLIP_LENGTH, notes), FIXTURE_CLIP_START);
     (p, track)
 }
 

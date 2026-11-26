@@ -582,10 +582,7 @@ impl Project {
     }
 
     fn add_note(&mut self, track: TrackId, pitch: u8, start_tick: u64, duration_ticks: u64, velocity: u8) -> Result<Applied, CommandError> {
-        let placement = self.placement_at(track, start_tick).ok_or(CommandError::NoClipAt {
-            track,
-            tick: start_tick,
-        })?;
+        let placement = self.clip_at(track, start_tick)?;
         if start_tick >= self.length_ticks() {
             return Err(CommandError::OutOfRange(None));
         }
@@ -798,13 +795,15 @@ impl Project {
         }
     }
 
-    fn placement_at(&self, track: TrackId, tick: u64) -> Option<ClipPlacement> {
-        let track = self.tracks.iter().find(|t| t.id == track)?;
+    fn clip_at(&self, track: TrackId, tick: u64) -> Result<ClipPlacement, CommandError> {
+        let no_clip = || CommandError::NoClipAt { track, tick };
+        let track = self.tracks.iter().find(|t| t.id == track).ok_or_else(no_clip)?;
         track
             .placements
             .iter()
             .find(|pl| self.clip(pl.clip).is_some_and(|c| pl.to_clip(tick, c.length_ticks).is_some()))
             .copied()
+            .ok_or_else(no_clip)
     }
 
     fn edit_notes(

@@ -479,9 +479,18 @@ fn quantising_notes_that_are_all_on_the_grid_is_not_a_step() {
     assert_eq!(history.undo(&mut p), Ok(None), "there is nothing to undo");
 }
 
+struct BassLeadAndPad {
+    project: Project,
+    bass: TrackId,
+    lead: TrackId,
+    pad: TrackId,
+    bass_clip_x: ClipId,
+    pad_clip_z: ClipId,
+}
+
 /// Three tracks: `Bass` holds clip X (two notes) from bar 1, `Lead` holds
 /// nothing, and `Pad` holds clip Z (one note) from bar 1.
-fn bass_lead_and_pad() -> (Project, TrackId, TrackId, TrackId, ClipId, ClipId) {
+fn bass_lead_and_pad() -> BassLeadAndPad {
     let mut p = four_four();
     let bass = p.add_track("Bass");
     let lead = p.add_track("Lead");
@@ -490,22 +499,34 @@ fn bass_lead_and_pad() -> (Project, TrackId, TrackId, TrackId, ClipId, ClipId) {
     let z = p.add_clip(Clip::midi(BAR, vec![Note::new(C4, 0, SIXTEENTH, 100)]));
     p.place_clip(bass, x, 0);
     p.place_clip(pad, z, 0);
-    (p, bass, lead, pad, x, z)
+    BassLeadAndPad { project: p, bass, lead, pad, bass_clip_x: x, pad_clip_z: z }
+}
+
+fn next_clip_id(p: &Project) -> ClipId {
+    p.clone().add_clip(Clip::midi(BAR, Vec::new()))
+}
+
+fn next_track_id(p: &Project) -> TrackId {
+    p.clone().add_track("Ghost")
+}
+
+fn leave_a_gap_after_the_last_note_id(p: &mut Project, track: TrackId) {
+    let added = p.apply(add_sixteenth(track, G4, BAR / 2)).unwrap();
+    p.apply(Command::DeleteNotes { notes: added }).unwrap();
 }
 
 #[test]
 fn undoing_a_clip_change_across_tracks_puts_back_every_clip_id_and_note_id() {
-    let (mut p, bass, lead, pad, x, z) = bass_lead_and_pad();
+    let BassLeadAndPad { project: mut p, bass, lead, pad, bass_clip_x: x, pad_clip_z: z } = bass_lead_and_pad();
     // A note added to X and taken away again, so X's next note id is past the
     // ids of the notes it holds. Undo must bring that back too.
-    let added = p.apply(add_sixteenth(bass, G4, BAR / 2)).unwrap();
-    p.apply(Command::DeleteNotes { notes: added }).unwrap();
+    leave_a_gap_after_the_last_note_id(&mut p, bass);
     let before = p.clone();
 
     // The clip added on Lead gets the id the project would give it: taken from
     // a copy, since the change is made to `p`.
     let y_clip = Clip::midi(BAR, vec![Note::new(E4, 0, SIXTEENTH, 100)]);
-    let y = p.clone().add_clip(y_clip.clone());
+    let y = next_clip_id(&p);
     let change = Command::RestoreClips {
         tracks: vec![
             (bass, vec![ClipPlacement { clip: x, start_tick: 0 }]),
@@ -534,7 +555,7 @@ fn undoing_a_clip_change_across_tracks_puts_back_every_clip_id_and_note_id() {
 
 #[test]
 fn a_clip_change_that_leaves_a_track_playing_a_missing_clip_changes_nothing() {
-    let (mut p, _, _, _, _, z) = bass_lead_and_pad();
+    let BassLeadAndPad { project: mut p, pad_clip_z: z, .. } = bass_lead_and_pad();
     let before = p.clone();
     let mut history = History::new();
 
@@ -550,7 +571,7 @@ fn a_clip_change_that_leaves_a_track_playing_a_missing_clip_changes_nothing() {
 
 #[test]
 fn a_track_listed_twice_ends_with_its_last_listing_and_undo_puts_back_its_first() {
-    let (mut p, bass, _, _, x, _) = bass_lead_and_pad();
+    let BassLeadAndPad { project: mut p, bass, bass_clip_x: x, .. } = bass_lead_and_pad();
     let before = p.clone();
     let mut history = History::new();
 
@@ -571,9 +592,9 @@ fn a_track_listed_twice_ends_with_its_last_listing_and_undo_puts_back_its_first(
 
 #[test]
 fn a_clip_put_past_the_end_of_the_clips_changes_nothing() {
-    let (mut p, _, _, _, _, _) = bass_lead_and_pad();
+    let BassLeadAndPad { project: mut p, .. } = bass_lead_and_pad();
     let before = p.clone();
-    let spare = p.clone().add_clip(Clip::midi(BAR, Vec::new()));
+    let spare = next_clip_id(&p);
     let mut history = History::new();
 
     // The clip list holds two clips, so index 5 is past its end.
@@ -587,9 +608,9 @@ fn a_clip_put_past_the_end_of_the_clips_changes_nothing() {
 
 #[test]
 fn a_restore_naming_a_track_that_is_not_there_changes_nothing() {
-    let (mut p, _, _, _, _, _) = bass_lead_and_pad();
+    let BassLeadAndPad { project: mut p, .. } = bass_lead_and_pad();
     let before = p.clone();
-    let ghost = p.clone().add_track("Ghost");
+    let ghost = next_track_id(&p);
     let mut history = History::new();
 
     let unknown = Command::RestoreClips {
@@ -616,9 +637,9 @@ fn quantising_to_a_step_of_no_length_is_refused_not_skipped_as_changing_nothing(
 
 #[test]
 fn each_clip_entry_is_put_in_at_its_index_in_the_list_the_entries_before_it_left() {
-    let (mut p, _, _, pad, _, z) = bass_lead_and_pad();
+    let BassLeadAndPad { project: mut p, pad, pad_clip_z: z, .. } = bass_lead_and_pad();
     let before = p.clone();
-    let spare = p.clone().add_clip(Clip::midi(BAR, Vec::new()));
+    let spare = next_clip_id(&p);
     let last_of_two = (2, spare, Some(Clip::midi(BAR, Vec::new())));
 
     let after_z_is_gone = Command::RestoreClips {
@@ -638,7 +659,7 @@ fn each_clip_entry_is_put_in_at_its_index_in_the_list_the_entries_before_it_left
 
 #[test]
 fn a_clip_entry_with_none_takes_the_clip_out_whatever_its_index_says() {
-    let (mut p, _, _, pad, _, z) = bass_lead_and_pad();
+    let BassLeadAndPad { project: mut p, pad, pad_clip_z: z, .. } = bass_lead_and_pad();
 
     let far_off = Command::RestoreClips {
         tracks: vec![(pad, Vec::new())],

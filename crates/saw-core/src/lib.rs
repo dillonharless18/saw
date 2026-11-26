@@ -299,7 +299,6 @@ impl Project {
         self.time_signature
     }
 
-    /// The key the project is in, if it has one.
     pub fn key(&self) -> Option<Key> {
         self.key
     }
@@ -308,24 +307,18 @@ impl Project {
         &self.tracks
     }
 
-    /// The project's length in bars.
     pub fn length_bars(&self) -> u32 {
         self.length_bars
     }
 
-    /// The tick at which the project ends.
     pub fn length_ticks(&self) -> u64 {
         self.length_bars as u64 * self.time_signature.ticks_per_bar()
     }
 
-    /// The loop region as [start, end) ticks.
     pub fn loop_range(&self) -> (u64, u64) {
         self.loop_range
     }
 
-    /// Set the loop region to [start, end) ticks, its end pulled back to
-    /// the project's end. Ranges that are empty, reversed or wholly beyond
-    /// the project are ignored.
     pub fn set_loop(&mut self, start_tick: u64, end_tick: u64) {
         let end_tick = end_tick.min(self.length_ticks());
         if end_tick > start_tick {
@@ -345,22 +338,16 @@ impl Project {
         id
     }
 
-    /// Add a synth track.
     pub fn add_track(&mut self, name: &str) -> TrackId {
         self.add_track_playing(name, Sound::Synth)
     }
 
-    /// Add a track that plays its notes with `sound`.
     pub fn add_track_playing(&mut self, name: &str, sound: Sound) -> TrackId {
         let id = TrackId(self.fresh_id());
         self.tracks.push(Track::new(id, name, sound));
         id
     }
 
-    /// One track's part of a proposal after a further write for the same
-    /// track: `later` has its bars, and what `earlier` proposed for other
-    /// bars stays. So the notes `earlier` would take away or put in that
-    /// start within `later`'s bars give way to `later`'s.
     pub(crate) fn with_bars_rewritten(&self, earlier: Part, later: Part) -> Part {
         let rewritten = later.start_tick..later.end_tick;
         let rewritten_notes = self.notes_starting_within(&rewritten);
@@ -382,8 +369,6 @@ impl Project {
         self.timeline_notes().into_iter().filter(|n| ticks.contains(&n.start_tick)).map(|n| n.id).collect()
     }
 
-    /// The track called `name`, as the model names one; or, if there is
-    /// none, the names of the tracks there are, to say so with.
     pub(crate) fn track_called(&self, name: &str) -> Result<&Track, TrackNamesInUse> {
         self.tracks.iter().find(|t| t.name == name).ok_or_else(|| self.track_names())
     }
@@ -392,9 +377,6 @@ impl Project {
         self.tracks.iter().map(|t| t.name.clone()).collect()
     }
 
-    /// A name for a new track of the kind `kind` ("Synth"): the kind itself
-    /// if no track has it, or else the kind with the first number from 2
-    /// that no track has ("Synth 2").
     pub fn next_track_name(&self, kind: &str) -> String {
         let taken = |name: &str| self.tracks.iter().any(|t| t.name == name);
         if !taken(kind) {
@@ -406,10 +388,6 @@ impl Project {
             .expect("there are more numbers than tracks")
     }
 
-    /// A name for a copy of the track called `of`: "Bass copy", or with a
-    /// number from 2 if that is taken ("Bass copy 2"). A copy of a copy is
-    /// named as a further copy of the first ("Bass copy 2", not "Bass copy
-    /// copy").
     pub fn next_copy_name(&self, of: &str) -> String {
         self.next_track_name(&format!("{}{COPY_SUFFIX}", original_of_copy(of)))
     }
@@ -422,30 +400,20 @@ impl Project {
         self.clips.iter_mut().find(|(cid, _)| *cid == id).map(|(_, c)| c)
     }
 
-    /// Take the clip at `index` of the clip list out of the project. The
-    /// caller checks that the index is there.
     fn take_clip_at(&mut self, index: usize) -> (ClipId, Clip) {
         self.clips.remove(index)
     }
 
-    /// Put a clip back in the clip list at `index`, so that it keeps its
-    /// place among the clips. The caller checks that the index is in range.
     fn put_clip_at(&mut self, index: usize, id: ClipId, clip: Clip) {
         self.clips.insert(index, (id, clip));
     }
 
-    /// Place `clip` on `track` starting at absolute `start_tick`.
-    /// Unknown track ids are ignored.
     pub fn place_clip(&mut self, track: TrackId, clip: ClipId, start_tick: u64) {
         if let Some(t) = self.tracks.iter_mut().find(|t| t.id == track) {
             t.placements.push(ClipPlacement { clip, start_tick });
         }
     }
 
-    /// Every note heard on the timeline, at its absolute position, ordered
-    /// by start. A note is heard if it starts before its clip's end and
-    /// before the project's end; the rest are kept in their clips but left
-    /// out. A heard note keeps its whole length, even ringing past either end.
     pub fn timeline_notes(&self) -> Vec<TimelineNote> {
         let project_end = self.length_ticks();
         let mut notes: Vec<TimelineNote> = self
@@ -467,7 +435,6 @@ impl Project {
         })
     }
 
-    /// Absolute tick of a bar/beat position.
     pub fn tick_at(&self, position: Position) -> u64 {
         let ts = self.time_signature;
         (position.bar as u64 - 1) * ts.ticks_per_bar()
@@ -484,7 +451,6 @@ impl Project {
         (seconds * sample_rate as f64).round() as u64
     }
 
-    /// Tick at sample `frame`, rounding partial ticks down.
     pub fn tick_at_frame(&self, frame: u64, sample_rate: u32) -> u64 {
         let seconds = frame as f64 / sample_rate as f64;
         (seconds * self.tempo_bpm / 60.0 * PPQ as f64).floor() as u64
@@ -501,7 +467,6 @@ fn original_of_copy(name: &str) -> &str {
     without_copy_number(name).strip_suffix(COPY_SUFFIX).filter(|rest| !rest.is_empty()).unwrap_or(name)
 }
 
-/// The highest MIDI pitch and velocity.
 pub(crate) const MIDI_MAX: u8 = 127;
 
 mod commands;

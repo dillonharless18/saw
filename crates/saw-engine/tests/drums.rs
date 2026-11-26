@@ -423,3 +423,28 @@ fn a_muted_drum_tracks_pad_is_still_heard_by_itself() {
 
     assert!(peak(&render(&mut processor, SECOND / 4)) > 0.1);
 }
+
+#[test]
+fn a_ringing_hit_keeps_its_tracks_level_when_a_track_before_it_is_removed() {
+    let with_an_empty_track_first = || {
+        let mut p = empty_project();
+        let empty = add_drums(&mut p, "Empty", &[]);
+        add_drums(&mut p, "Drums", &[hit(Pad::OpenHat, 0)]);
+        (p, empty)
+    };
+    let (mut p, empty) = with_an_empty_track_first();
+    let (mut handle, mut processor) = engine_with(&p);
+    handle.play();
+    let (unchanged, _) = with_an_empty_track_first();
+    let (mut reloaded, mut played_unchanged) = engine_with(&unchanged);
+    reloaded.play();
+    assert_eq!(render(&mut processor, SECOND / 50), render(&mut played_unchanged, SECOND / 50));
+
+    p.apply(Command::RemoveTrack { track: empty }).unwrap();
+    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    reloaded.load(Sequence::from_project(&unchanged, SAMPLE_RATE));
+    let ringing_on = render(&mut processor, SECOND / 10);
+
+    assert!(peak(&ringing_on) > 10.0 * INAUDIBLE);
+    assert_eq!(ringing_on, render(&mut played_unchanged, SECOND / 10));
+}

@@ -611,3 +611,21 @@ fn every_note_of_a_big_chord_is_still_heard_after_its_sound_changes() {
     let ratio = rms(after.iter().copied()) / rms(always_bass.iter().copied());
     assert!((0.95..1.05).contains(&ratio), "as strong as the same chord always on a bass ({ratio})");
 }
+
+#[test]
+fn a_held_note_whose_track_becomes_the_drum_kit_dies_away_and_is_not_struck_as_a_hit() {
+    let kick = saw_core::Pad::Kick.pitch();
+    let (synth, synth_track) = holding(Sound::Synth, kick);
+    let (drums, drum_track) = holding(Sound::DrumKit, kick);
+    assert_eq!(synth_track, drum_track);
+    let (mut handle, mut processor) = engine_with(&synth);
+    handle.play();
+    render(&mut processor, SECOND / 2);
+
+    handle.load(Sequence::from_project(&drums, SAMPLE_RATE));
+    let dying_away = render(&mut processor, SECOND / 5);
+    let after = render(&mut processor, SECOND / 2);
+
+    assert!(peak(&dying_away[..SECOND / 1000]) > INAUDIBLE);
+    assert_eq!(peak(&after), 0.0);
+}

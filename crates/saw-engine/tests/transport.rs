@@ -1052,3 +1052,47 @@ fn a_saved_project_of_many_clips_opens_and_becomes_a_sequence_without_stalling()
     assert!(took < std::time::Duration::from_secs(10), "took {took:?}");
     assert_eq!(notes, 16);
 }
+
+#[test]
+fn playing_again_while_already_playing_changes_nothing() {
+    let (mut once, mut played_once) = engine_with(&three_notes());
+    once.play();
+    let (mut twice, mut played_twice) = engine_with(&three_notes());
+    twice.play();
+    twice.play();
+
+    assert_eq!(render(&mut played_twice, 30_000), render(&mut played_once, 30_000));
+    once.seek(10_000);
+    twice.seek(10_000);
+    twice.play();
+    assert_eq!(render(&mut played_twice, 30_000), render(&mut played_once, 30_000));
+}
+
+#[test]
+fn more_sequences_loaded_in_one_block_than_can_be_handed_back_still_play_the_last() {
+    const MORE_THAN_THE_GARBAGE_QUEUE_HOLDS: u64 = 20;
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    for n in 0..MORE_THAN_THE_GARBAGE_QUEUE_HOLDS {
+        handle.load(Sequence::from_project(&project_with(vec![Note::new(A4 - n as u8, 0, 960, 100)]), SAMPLE_RATE));
+    }
+    handle.load(Sequence::from_project(&sustained_a4(), SAMPLE_RATE));
+    handle.play();
+    let (mut only_the_last, mut played_alone) = engine_with(&sustained_a4());
+    only_the_last.play();
+
+    assert_eq!(render(&mut processor, 30_000), render(&mut played_alone, 30_000));
+    load_edit(&mut handle, &three_notes());
+    load_edit(&mut only_the_last, &three_notes());
+    assert_eq!(render(&mut processor, 30_000), render(&mut played_alone, 30_000));
+}
+
+#[test]
+fn an_engine_with_nothing_loaded_plays_on_at_tick_zero() {
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    handle.play();
+
+    let heard = render(&mut processor, 1_000);
+
+    assert!(heard.iter().all(|s| *s == 0.0));
+    assert_eq!((handle.playhead_frame(), handle.playhead_tick()), (1_000, 0));
+}

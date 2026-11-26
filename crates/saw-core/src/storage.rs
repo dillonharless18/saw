@@ -1,7 +1,3 @@
-//! A project on disk: a folder named `<name>.saw` holding `project.json`,
-//! readable text that carries a format version. Only the project is saved;
-//! the undo history and an open proposal belong to the session and are not.
-
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
@@ -23,24 +19,15 @@ const PROJECT_VERSION: u64 = 1;
 
 const LARGEST_COUNTER_WITH_ROOM_TO_COUNT: u32 = 1 << 31;
 
-/// Why a project could not be opened or saved. Each reads as the end of a
-/// sentence about the project: "Could not open “Song”: it is damaged: …".
 #[derive(Debug, Clone, PartialEq)]
 pub enum StorageError {
-    /// There is no project there: no such folder, no project file in it, or
-    /// a file that is not a SAW project at all.
     NotAProject,
-    /// The project file is there but could not be read.
     NotRead(String),
-    /// The file was written by a later version of the app.
     NewerVersion {
         found: u64,
-        /// The newest version of that kind of file this app reads.
         supported: u64,
     },
-    /// It is a project file, but what it holds cannot be a project.
     Damaged(String),
-    /// The save did not happen; whatever was there before is untouched.
     NotWritten(String),
 }
 
@@ -65,8 +52,6 @@ fn damaged(what: impl Into<String>) -> StorageError {
     StorageError::Damaged(what.into())
 }
 
-/// The project file, field for field. Kept apart from the model so the
-/// model can change without the file changing by accident.
 #[derive(Serialize, Deserialize)]
 struct ProjectFile {
     format: String,
@@ -162,7 +147,6 @@ struct NoteFile {
 }
 
 impl Project {
-    /// The project as the text of its project file.
     pub fn to_file_text(&self) -> String {
         let file = ProjectFile {
             format: PROJECT_FORMAT.to_string(),
@@ -181,9 +165,6 @@ impl Project {
         file_text(&file, &PROJECT_KIND)
     }
 
-    /// The project a project file's text describes. Everything in it is
-    /// checked, since the file may have been edited or cut short: what comes
-    /// back keeps every rule a project made in the app keeps.
     pub fn from_file_text(text: &str) -> Result<Project, StorageError> {
         let file: ProjectFile = parse_file(text, &PROJECT_KIND)?;
         file.into_project()
@@ -283,8 +264,6 @@ const PROJECT_KIND: FileKind = FileKind {
     refusal_when_not_this_format: || StorageError::NotAProject,
 };
 
-/// Read `text` as a file of `kind`: JSON that names that format and a
-/// version this app reads, laid out as `T`.
 fn parse_file<T: serde::de::DeserializeOwned>(text: &str, kind: &FileKind) -> Result<T, StorageError> {
     let value = read_json(text, kind)?;
     if !names_format(&value, kind.format) {
@@ -619,17 +598,10 @@ impl NoteFile {
     }
 }
 
-/// Save `project` in the project folder `folder`, making the folder if it
-/// is not there. A save that fails leaves the last one whole, and anything
-/// else in the folder is left alone.
 pub fn save(folder: &Path, project: &Project) -> Result<(), StorageError> {
     write_whole(folder, PROJECT_FILE, &project.to_file_text())
 }
 
-/// Write `text` as the file `file_name` in the project folder `folder`,
-/// making the folder if it is not there. The text is written under another
-/// name, flushed to disk and moved into place, so a write that fails leaves
-/// the file as it was.
 fn write_whole(folder: &Path, file_name: &str, text: &str) -> Result<(), StorageError> {
     if is_taken_by_a_file(folder) {
         return Err(StorageError::NotWritten(
@@ -665,7 +637,6 @@ fn not_written(e: std::io::Error) -> StorageError {
     StorageError::NotWritten(e.to_string())
 }
 
-/// Open the project saved in the project folder `folder`.
 pub fn open(folder: &Path) -> Result<Project, StorageError> {
     let bytes = fs::read(folder.join(PROJECT_FILE)).map_err(|e| {
         if means_no_project_there(e.kind()) {
@@ -689,7 +660,6 @@ fn as_text(bytes: Vec<u8>, kind: &FileKind) -> Result<String, StorageError> {
     String::from_utf8(bytes).map_err(|_| damaged(format!("the {} is not text", kind.called)))
 }
 
-/// A project's name: its folder's name, without the `.saw`.
 pub fn project_name(folder: &Path) -> String {
     let named = if folder.extension().is_some_and(|e| e == FOLDER_EXTENSION) {
         folder.file_stem()
@@ -699,9 +669,6 @@ pub fn project_name(folder: &Path) -> String {
     named.unwrap_or(folder.as_os_str()).to_string_lossy().into_owned()
 }
 
-/// Note in the file `marker` that `folder` is the project last saved or
-/// opened, for the next launch to reopen. A failure is not worth stopping
-/// for: the app then simply starts on a new project next time.
 pub fn remember_last(marker: &Path, folder: &Path) {
     let Some(folder) = folder.to_str() else {
         return;
@@ -712,19 +679,16 @@ pub fn remember_last(marker: &Path, folder: &Path) {
     let _ = fs::write(marker, folder);
 }
 
-/// The project folder `remember_last` noted in `marker`, if any.
 pub fn last_project(marker: &Path) -> Option<PathBuf> {
     let noted = fs::read_to_string(marker).ok()?;
     let noted = noted.trim();
     (!noted.is_empty()).then(|| PathBuf::from(noted))
 }
 
-/// Forget the project noted in `marker`.
 pub fn forget_last(marker: &Path) {
     let _ = fs::remove_file(marker);
 }
 
-/// The file inside a project folder that holds the conversation with Claude.
 pub const CHAT_FILE: &str = "chat.json";
 
 const CHAT_KIND: FileKind = FileKind {
@@ -734,7 +698,6 @@ const CHAT_KIND: FileKind = FileKind {
     refusal_when_not_this_format: || damaged("the chat file is not a SAW chat file"),
 };
 
-/// Who an entry in the conversation is from. A notice is the app speaking.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Speaker {
@@ -743,33 +706,23 @@ pub enum Speaker {
     Notice,
 }
 
-/// One entry of a saved conversation: what was said, and the cards it
-/// carried as they stood when it was saved. Only what the user saw is kept;
-/// what the model saw (tool calls, context) is not.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChatEntry {
     pub from: Speaker,
     pub text: String,
-    /// The proposal this entry produced, if it wrote notes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proposal: Option<PastProposal>,
-    /// The changes to the project's settings this entry made, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub settings: Vec<PastSettingsChange>,
 }
 
-/// How a proposal ended. One still open when the chat was saved counts as
-/// discarded: an open proposal is not saved with the project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "outcome", rename_all = "lowercase")]
 pub enum PastProposal {
-    /// Applied: which variation, if it offered several, and how many notes it added.
     Accepted { variation: Option<String>, added: u32 },
     Discarded,
 }
 
-/// A change Claude made to the project's settings: what changed, in words,
-/// and whether it had been undone when the chat was saved.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PastSettingsChange {
     pub changes: Vec<String>,
@@ -788,7 +741,6 @@ struct ChatFileIn {
     entries: Vec<ChatEntry>,
 }
 
-/// Save the conversation in the project folder `folder`, in place of any saved there before.
 pub fn save_chat(folder: &Path, entries: &[ChatEntry]) -> Result<(), StorageError> {
     let file = ChatFileOut {
         format: CHAT_KIND.format,
@@ -798,7 +750,6 @@ pub fn save_chat(folder: &Path, entries: &[ChatEntry]) -> Result<(), StorageErro
     write_whole(folder, CHAT_FILE, &file_text(&file, &CHAT_KIND))
 }
 
-/// The conversation saved in the project folder `folder`: empty if none was.
 pub fn open_chat(folder: &Path) -> Result<Vec<ChatEntry>, StorageError> {
     let Some(bytes) = read_if_there(&folder.join(CHAT_FILE))? else {
         return Ok(Vec::new());

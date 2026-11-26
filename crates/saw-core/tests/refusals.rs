@@ -8,114 +8,110 @@ use saw_core::{
 
 const NOTE_3_IN_CLIP_2: NoteRef = NoteRef { clip: ClipId(2), note: NoteId(3) };
 
-fn said(error: CommandError) -> String {
-    error.to_string()
-}
-
 #[test]
 fn no_clip_at_names_the_track_and_the_tick() {
-    assert_eq!(said(CommandError::NoClipAt { track: TrackId(1), tick: 7680 }), "no clip on track 1 at tick 7680");
+    assert_eq!(CommandError::NoClipAt { track: TrackId(1), tick: 7680 }.to_string(), "no clip on track 1 at tick 7680");
 }
 
 #[test]
 fn an_unknown_note_is_named_by_its_note_and_clip() {
-    assert_eq!(said(CommandError::UnknownNote(NOTE_3_IN_CLIP_2)), "no note 3 in clip 2");
+    assert_eq!(CommandError::UnknownNote(NOTE_3_IN_CLIP_2).to_string(), "no note 3 in clip 2");
 }
 
 #[test]
 fn a_note_to_restore_that_is_there_is_named_by_its_note_and_clip() {
-    assert_eq!(said(CommandError::NoteExists(NOTE_3_IN_CLIP_2)), "note 3 already exists in clip 2");
+    assert_eq!(CommandError::NoteExists(NOTE_3_IN_CLIP_2).to_string(), "note 3 already exists in clip 2");
 }
 
 #[test]
 fn out_of_range_names_the_note_or_calls_it_the_new_note() {
     assert_eq!(
-        said(CommandError::OutOfRange(Some(NOTE_3_IN_CLIP_2))),
+        CommandError::OutOfRange(Some(NOTE_3_IN_CLIP_2)).to_string(),
         "note 3 in clip 2 would start outside its clip or the project, or leave MIDI's 0\u{2013}127 pitch/velocity range"
     );
     assert_eq!(
-        said(CommandError::OutOfRange(None)),
+        CommandError::OutOfRange(None).to_string(),
         "the new note would start outside its clip or the project, or leave MIDI's 0\u{2013}127 pitch/velocity range"
     );
 }
 
 #[test]
 fn too_short_names_the_note_or_calls_it_the_new_note() {
-    assert_eq!(said(CommandError::TooShort(Some(NOTE_3_IN_CLIP_2))), "note 3 in clip 2 would be shorter than one tick");
-    assert_eq!(said(CommandError::TooShort(None)), "the new note would be shorter than one tick");
+    assert_eq!(CommandError::TooShort(Some(NOTE_3_IN_CLIP_2)).to_string(), "note 3 in clip 2 would be shorter than one tick");
+    assert_eq!(CommandError::TooShort(None).to_string(), "the new note would be shorter than one tick");
 }
 
 #[test]
 fn bad_length_states_the_range_and_what_was_given() {
-    assert_eq!(said(CommandError::BadLength { bars: 0 }), "a project must be 1 to 999 bars long (got 0)");
+    assert_eq!(CommandError::BadLength { bars: 0 }.to_string(), "a project must be 1 to 999 bars long (got 0)");
 }
 
 #[test]
 fn bad_tempo_states_the_range() {
-    assert_eq!(said(CommandError::BadTempo), "the tempo must be 20 to 300 bpm");
+    assert_eq!(CommandError::BadTempo.to_string(), "the tempo must be 20 to 300 bpm");
 }
 
 #[test]
 fn no_step_says_a_step_needs_a_length() {
-    assert_eq!(said(CommandError::NoStep), "notes cannot be quantised to a step of no length");
+    assert_eq!(CommandError::NoStep.to_string(), "notes cannot be quantised to a step of no length");
 }
 
 #[test]
 fn clips_that_do_not_fit_say_how() {
     assert_eq!(
-        said(CommandError::ClipsDoNotFit),
+        CommandError::ClipsDoNotFit.to_string(),
         "the clips do not fit the project: a track would play a clip that is not there, or a clip would go past the end of the clips"
     );
 }
 
 #[test]
 fn a_blank_track_name_is_refused_as_no_name() {
-    assert_eq!(said(CommandError::BadTrackName { name: "  ".into() }), "a track needs a name");
-    assert_eq!(said(CommandError::BadTrackName { name: String::new() }), "a track needs a name");
+    assert_eq!(CommandError::BadTrackName { name: "  ".into() }.to_string(), "a track needs a name");
+    assert_eq!(CommandError::BadTrackName { name: String::new() }.to_string(), "a track needs a name");
 }
 
 #[test]
 fn a_taken_track_name_is_quoted_without_its_space() {
-    assert_eq!(said(CommandError::BadTrackName { name: "  Bass ".into() }), "there is already a track called \"Bass\"");
+    assert_eq!(CommandError::BadTrackName { name: "  Bass ".into() }.to_string(), "there is already a track called \"Bass\"");
 }
 
 #[test]
 fn an_unknown_track_is_named_by_its_id() {
-    assert_eq!(said(CommandError::UnknownTrack(TrackId(99))), "there is no track 99");
+    assert_eq!(CommandError::UnknownTrack(TrackId(99)).to_string(), "there is no track 99");
 }
 
 #[test]
 fn a_track_to_restore_that_is_there_is_named_by_its_id() {
-    assert_eq!(said(CommandError::TrackExists(TrackId(5))), "track 5 is already there");
+    assert_eq!(CommandError::TrackExists(TrackId(5)).to_string(), "track 5 is already there");
 }
 
 #[test]
 fn the_last_track_refusal_says_a_project_keeps_one() {
-    assert_eq!(said(CommandError::LastTrack), "a project keeps at least one track");
+    assert_eq!(CommandError::LastTrack.to_string(), "a project keeps at least one track");
 }
 
 #[test]
 fn a_sound_change_with_notes_says_why_and_what_to_do_instead() {
     assert_eq!(
-        said(CommandError::SoundChangeNeedsNoNotes { track: TrackId(1) }),
+        CommandError::SoundChangeNeedsNoNotes { track: TrackId(1) }.to_string(),
         "a track's sound can only be changed to or from the drum kit while the track has no notes: its notes would mean something else. Delete its notes first, or add a new track"
     );
 }
 
 #[test]
 fn a_bad_volume_says_the_fader_runs_from_0_to_1() {
-    assert_eq!(said(CommandError::BadVolume), "a track's volume is from 0 (silent) to 1");
+    assert_eq!(CommandError::BadVolume.to_string(), "a track's volume is from 0 (silent) to 1");
 }
 
 #[test]
 fn not_a_pad_names_the_note_and_lists_every_pad_with_its_pitch() {
     let pads = "kick C2, snare C#2, clap D2, low tom D#2, mid tom E2, high tom F2, closed hat F#2, open hat G2";
     assert_eq!(
-        said(CommandError::NotAPad(None)),
+        CommandError::NotAPad(None).to_string(),
         format!("the new note would be on a drum track, which takes only hits on its pads: {pads}")
     );
     assert_eq!(
-        said(CommandError::NotAPad(Some(NOTE_3_IN_CLIP_2))),
+        CommandError::NotAPad(Some(NOTE_3_IN_CLIP_2)).to_string(),
         format!("note 3 in clip 2 would be on a drum track, which takes only hits on its pads: {pads}")
     );
 }
@@ -123,13 +119,13 @@ fn not_a_pad_names_the_note_and_lists_every_pad_with_its_pitch() {
 #[test]
 fn a_bad_loop_says_what_a_loop_must_be_and_what_was_given() {
     assert_eq!(
-        said(CommandError::BadLoop { start_tick: 3840, end_tick: 0, length_ticks: 15360 }),
+        CommandError::BadLoop { start_tick: 3840, end_tick: 0, length_ticks: 15360 }.to_string(),
         "a loop must have its end after its start and lie inside the project (ticks 0 to 15360); got 3840 to 0"
     );
 }
 
-fn names(names: &[&str]) -> Vec<String> {
-    names.iter().map(|name| name.to_string()).collect()
+fn names(each: &[&str]) -> Vec<String> {
+    each.iter().map(|name| name.to_string()).collect()
 }
 
 const BACKWARDS: RegionError = RegionError::BadBarRange { start_bar: 4, end_bar: 3 };
@@ -210,42 +206,41 @@ fn a_write_to_a_full_proposal_or_of_nothing_over_nothing_says_why() {
 
 #[test]
 fn a_copy_refusal_reads_exactly() {
-    let said = |error: CopyError| error.to_string();
     assert_eq!(
-        said(CopyError::UnknownTrack { name: "Keys".into(), known: names(&["Synth", "Bass"]) }),
+        CopyError::UnknownTrack { name: "Keys".into(), known: names(&["Synth", "Bass"]) }.to_string(),
         "nothing was copied: there is no track named \"Keys\". The tracks are: \"Synth\", \"Bass\"."
     );
-    assert_eq!(said(CopyError::Region(BACKWARDS)), format!("nothing was copied: {BACKWARDS_SAID}"));
-    assert_eq!(said(CopyError::NoTimes), "nothing was copied: times must be at least 1 (copy the bars at least once)");
+    assert_eq!(CopyError::Region(BACKWARDS).to_string(), format!("nothing was copied: {BACKWARDS_SAID}"));
+    assert_eq!(CopyError::NoTimes.to_string(), "nothing was copied: times must be at least 1 (copy the bars at least once)");
     assert_eq!(
-        said(CopyError::OntoItself { from: "bars 3 to 4".into(), to: "bars 4 to 5".into() }),
+        CopyError::OntoItself { from: "bars 3 to 4".into(), to: "bars 4 to 5".into() }.to_string(),
         "nothing was copied: the copies would land on the bars being copied (bars 3 to 4 copied to bars 4 to 5). Copy to bars \
          that start after the last bar copied, or end before the first."
     );
     assert_eq!(
-        said(CopyError::NothingToCopy { from: "bars 1 to 2".into(), to: "bars 7 to 8".into(), track: Some("Synth".into()) }),
+        CopyError::NothingToCopy { from: "bars 1 to 2".into(), to: "bars 7 to 8".into(), track: Some("Synth".into()) }.to_string(),
         "nothing was copied: no notes start in bars 1 to 2 on the track \"Synth\", and none in bars 7 to 8 where they would go, \
          so there is nothing to copy or to clear. (Notes that are only proposed are copied by a call that joins their proposal: \
          one made in the same answer, or with extend true.)"
     );
     assert_eq!(
-        said(CopyError::NothingToCopy { from: "bar 1".into(), to: "bar 7".into(), track: None }),
+        CopyError::NothingToCopy { from: "bar 1".into(), to: "bar 7".into(), track: None }.to_string(),
         "nothing was copied: no notes start in bar 1 on any track, and none in bar 7 where they would go, so there is nothing \
          to copy or to clear. (Notes that are only proposed are copied by a call that joins their proposal: one made in the \
          same answer, or with extend true.)"
     );
     assert_eq!(
-        said(CopyError::AmongVariations { labels: names(&["busy"]) }),
+        CopyError::AmongVariations { labels: names(&["busy"]) }.to_string(),
         "nothing was copied: the open proposal offers variations (\"busy\"), and this copy has no variation label. Give it the \
          label of the variation whose notes it should copy (copy once for each variation that should have it)."
     );
     assert_eq!(
-        said(CopyError::BesidePlain),
+        CopyError::BesidePlain.to_string(),
         "nothing was copied: the open proposal is a single change with no variations, and this copy has a variation label. \
          Copy with variation null to add to it."
     );
     let full = WriteError::TooManyVariations { max: 9 };
-    assert_eq!(said(CopyError::Proposal(full.clone())), full.to_string());
+    assert_eq!(CopyError::Proposal(full.clone()).to_string(), full.to_string());
 }
 
 #[test]
@@ -274,14 +269,13 @@ fn a_copy_past_the_end_of_a_one_bar_project_says_it_is_1_bar_long() {
 
 #[test]
 fn a_mix_refusal_reads_exactly() {
-    let said = |error: MixError| error.to_string();
     assert_eq!(
-        said(MixError::UnknownTrack { name: "Keys".into(), known: names(&["Synth"]) }),
+        MixError::UnknownTrack { name: "Keys".into(), known: names(&["Synth"]) }.to_string(),
         "nothing was changed: there is no track named \"Keys\". The tracks are: \"Synth\"."
     );
-    assert_eq!(said(MixError::NothingAsked), "nothing was changed: give at least one of muted, soloed and volume");
+    assert_eq!(MixError::NothingAsked.to_string(), "nothing was changed: give at least one of muted, soloed and volume");
     assert_eq!(
-        said(MixError::BadVolume { percent: 120 }),
+        MixError::BadVolume { percent: 120 }.to_string(),
         "nothing was changed: a track's volume is from 0 (silent) to 100 (the top of its fader, where it plays as written), \
          not 120. A track cannot be made louder than written: turn the others down."
     );

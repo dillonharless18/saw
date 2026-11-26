@@ -2580,4 +2580,98 @@ mod tests {
         assert_eq!(variation_to_be_accepted(session.proposal(), id), Some("Sparse".to_string()));
         assert_eq!(variation_to_be_accepted(session.proposal(), id + 1), None, "a proposal no longer open");
     }
+
+    #[test]
+    fn a_new_project_is_in_the_meter_the_page_asks_for() {
+        let seven_eight: TimeSignatureDto = serde_json::from_str(r#"{"numerator":7,"denominator":8}"#).unwrap();
+        assert_eq!(seven_eight.asked(), Ok(TimeSignature::new(7, 8)));
+        let bad = TimeSignatureDto { numerator: 4, denominator: 3 };
+        assert_eq!(bad.asked(), Err(TimeSignature::try_new(4, 3).unwrap_err().to_string()));
+    }
+
+    #[test]
+    fn projects_are_kept_in_a_saw_folder_inside_the_music_folder() {
+        assert_eq!(projects_folder_in(Path::new("/Users/me/Music")), PathBuf::from("/Users/me/Music/SAW"));
+        assert_eq!(last_project_marker_in(Path::new("/config")), PathBuf::from("/config/last-project.txt"));
+    }
+
+    #[test]
+    fn a_project_saved_before_is_saved_where_it_was_unless_saved_as() {
+        let known = PathBuf::from("/Music/SAW/Song.saw");
+        assert!(matches!(where_to_save(Some(known.clone()), false), SaveTo::Known(folder) if folder == known));
+        assert!(matches!(where_to_save(Some(known), true), SaveTo::Ask { name } if name == "Song"));
+    }
+
+    #[test]
+    fn a_project_never_saved_is_offered_as_untitled() {
+        assert!(matches!(where_to_save(None, false), SaveTo::Ask { name } if name == "Untitled"));
+        assert!(matches!(where_to_save(None, true), SaveTo::Ask { name } if name == "Untitled"));
+        assert_eq!(with_project_ending("Untitled"), "Untitled.saw");
+    }
+
+    #[test]
+    fn a_folder_chosen_without_the_project_ending_is_given_it() {
+        assert_eq!(ending_given(PathBuf::from("/Music/Song.saw")), ChosenFolder::AsTyped(PathBuf::from("/Music/Song.saw")));
+        assert_eq!(ending_given(PathBuf::from("/Music/Song")), ChosenFolder::EndingAdded(PathBuf::from("/Music/Song.saw")));
+        assert_eq!(ending_given(PathBuf::from("/Music/Song.txt")), ChosenFolder::EndingAdded(PathBuf::from("/Music/Song.txt.saw")));
+    }
+
+    #[test]
+    fn a_folder_given_the_ending_that_is_already_there_is_refused_by_its_full_name() {
+        assert_eq!(
+            already_there_words(Path::new("/Music/Song.saw")),
+            "Could not save: “Song.saw” is already there. Save again and choose it by its full name, or another name."
+        );
+    }
+
+    #[test]
+    fn a_save_or_an_open_that_fails_names_the_project_and_says_why() {
+        assert_eq!(
+            could_not_save_words("Song", &StorageError::NotWritten("the disk is full".to_string())),
+            "Could not save “Song”: it could not be written: the disk is full"
+        );
+        assert_eq!(
+            could_not_open_words("Song", &StorageError::Damaged("the project file is not JSON".to_string())),
+            "Could not open “Song”: it is damaged: the project file is not JSON"
+        );
+    }
+
+    #[test]
+    fn opening_a_folder_that_is_not_a_project_says_how_to_choose_one() {
+        assert_eq!(
+            could_not_open_words("Music", &StorageError::NotAProject),
+            "Could not open “Music”: it is not a SAW project. Choose a project's own folder: its name ends in .saw"
+        );
+    }
+
+    #[test]
+    fn a_conversation_that_cannot_be_read_or_saved_says_why() {
+        let why = StorageError::NotRead("permission denied".to_string());
+        assert_eq!(chat_not_shown_words(&why), "The saved conversation could not be shown: it could not be read: permission denied");
+        assert_eq!(chat_not_saved_words(&why), "The conversation could not be saved: it could not be read: permission denied");
+    }
+
+    #[test]
+    fn a_last_project_that_is_gone_is_said_to_be_no_longer_there() {
+        let folder = Path::new("/Music/SAW/Song.saw");
+        assert_eq!(why_not_reopened(StorageError::NotAProject, folder, || false), "it is no longer at /Music/SAW/Song.saw");
+        assert_eq!(why_not_reopened(StorageError::NotAProject, folder, || true), "it is not a SAW project");
+    }
+
+    #[test]
+    fn the_last_project_is_looked_for_only_when_it_is_not_a_project() {
+        let damaged = StorageError::Damaged("the project file is not JSON".to_string());
+        assert_eq!(
+            why_not_reopened(damaged, Path::new("/gone"), || panic!("not looked for")),
+            "it is damaged: the project file is not JSON"
+        );
+    }
+
+    #[test]
+    fn a_last_project_not_reopened_is_told_once_the_window_is_up() {
+        assert_eq!(
+            not_reopened_notice("Song", "it is no longer at /Music/SAW/Song.saw"),
+            "Could not reopen “Song”: it is no longer at /Music/SAW/Song.saw. A new project was started instead."
+        );
+    }
 }

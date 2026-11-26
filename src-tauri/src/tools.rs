@@ -1,0 +1,1046 @@
+use saw_core::{
+    BarsCopied, BarsCopy, Key, KeyChange, MixChange, NoteRef, NotesWrite, ProjectSettings, Proposal, Session, SettingsChange, Track, TrackChange, TrackId, Transform,
+    TransformTarget, Variation,
+};
+use serde::{Deserialize, Serialize};
+
+use crate::{AppState, EditResult, HearingDto, KeyDto, NoteRefDto, ProjectView, change, lock, notes_added, play_session, refs};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProjectSettingsDto {
+    length_bars: Option<u32>,
+    loop_start_bar: Option<u32>,
+    loop_end_bar: Option<u32>,
+    tempo_bpm: Option<f64>,
+    key: Option<KeyDto>,
+    clear_key: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SettingsResult {
+    summary: String,
+    changes: Vec<String>,
+    step: u64,
+    project: ProjectView,
+}
+
+impl ProjectSettingsDto {
+    fn into_settings(self) -> Result<ProjectSettings, String> {
+        let loop_bars = loop_bars_asked(self.loop_start_bar, self.loop_end_bar)?;
+        let key = key_change_asked(self.key, self.clear_key)?;
+        Ok(ProjectSettings {
+            length_bars: self.length_bars,
+            loop_bars,
+            tempo_bpm: self.tempo_bpm,
+            key,
+        })
+    }
+}
+
+fn loop_bars_asked(loop_start_bar: Option<u32>, loop_end_bar: Option<u32>) -> Result<Option<(u32, u32)>, String> {
+    match (loop_start_bar, loop_end_bar) {
+        (Some(first), Some(last)) => Ok(Some((first, last))),
+        (None, None) => Ok(None),
+        _ => Err("nothing was changed: give both loop_start_bar and loop_end_bar, or neither".to_string()),
+    }
+}
+
+fn key_change_asked(key: Option<KeyDto>, clear_key: bool) -> Result<Option<KeyChange>, String> {
+    match (key, clear_key) {
+        (Some(_), true) => Err("nothing was changed: give a key or ask for none, not both".to_string()),
+        (Some(KeyDto { root, scale }), false) => {
+            Ok(Some(KeyChange::Set(Key::named(root, &scale).map_err(|e| format!("nothing was changed: {e}"))?)))
+        }
+        (None, true) => Ok(Some(KeyChange::Clear)),
+        (None, false) => Ok(None),
+    }
+}
+
+fn done_words(changes: &[String]) -> String {
+    format!(
+        "Done: {}. It took effect at once; the user sees it in the chat and can undo it.",
+        changes.join("; ")
+    )
+}
+
+const PROPOSAL_PAST_THE_NEW_END_DISCARDED: &str =
+    " The change you had proposed was discarded, because it reached beyond the project's new end; tell the user.";
+
+fn settings_summary(change: &SettingsChange, key: Option<KeyChange>) -> String {
+    let mut summary = done_words(&change.changes);
+    if let Some(KeyChange::Set(key)) = key {
+        summary.push_str(&format!(" The project is in {}.", key.described()));
+    }
+    if change.proposal_discarded {
+        summary.push_str(PROPOSAL_PAST_THE_NEW_END_DISCARDED);
+    }
+    summary
+}
+
+impl SettingsResult {
+    fn of(summary: String, change: SettingsChange, session: &Session) -> Self {
+        SettingsResult {
+            summary,
+            changes: change.changes,
+            step: change.step,
+            project: ProjectView::of(session),
+        }
+    }
+}
+
+#[tauri::command]
+pub(crate) fn set_project(state: tauri::State<'_, AppState>, settings: ProjectSettingsDto) -> Result<SettingsResult, String> {
+    let settings = settings.into_settings()?;
+    let mut session = lock(&state.session, "session")?;
+    let change = session.set_project(settings).map_err(|e| e.to_string())?;
+    play_session(&state, &session)?;
+    let summary = settings_summary(&change, settings.key);
+    Ok(SettingsResult::of(summary, change, &session))
+}
+
+#[derive(Serialize)]
+pub(crate) struct WriteResult {
+    summary: String,
+    project: ProjectView,
+}
+
+impl WriteResult {
+    fn of(summary: String, session: &Session) -> Self {
+        WriteResult {
+            summary,
+            project: ProjectView::of(session),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NotesTransformDto {
+    notes: Option<Vec<NoteRefDto>>,
+    track: Option<String>,
+    start_bar: Option<u32>,
+    end_bar: Option<u32>,
+    transform: TransformDto,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+enum TransformDto {
+    Transpose { semitones: i32 },
+    Quantise { step_ticks: u64 },
+    SetVelocity { velocity: u8 },
+    ScaleVelocity { percent: u32 },
+    Move { ticks: i64 },
+    SetLength { ticks: u64 },
+    ScaleLength { percent: u32 },
+    ChangeLength { ticks: i64 },
+}
+
+impl TransformDto {
+    fn into_transform(self) -> (Transform, String) {
+        match self {
+            TransformDto::Transpose { semitones } => (
+                Transform::Transpose { semitones },
+                format!(
+                    "transposed {} by {} semitone(s)",
+                    if semitones < 0 { "down" } else { "up" },
+                    semitones.unsigned_abs()
+                ),
+            ),
+            TransformDto::Quantise { step_ticks } => (
+                Transform::Quantise { step_ticks },
+                "moved to the nearest step".to_string(),
+            ),
+            TransformDto::SetVelocity { velocity } => (
+                Transform::SetVelocity { velocity },
+                format!("set to velocity {velocity}"),
+            ),
+            TransformDto::ScaleVelocity { percent } => (
+                Transform::ScaleVelocity { percent },
+                format!("played {percent}% as hard"),
+            ),
+            TransformDto::Move { ticks } => (
+                Transform::Move { ticks },
+                format!(
+                    "moved {} tick(s) {} (960 ticks to a quarter note)",
+                    ticks.unsigned_abs(),
+                    if ticks < 0 { "earlier" } else { "later" }
+                ),
+            ),
+            TransformDto::SetLength { ticks } => (Transform::SetLength { ticks }, format!("made {ticks} tick(s) long")),
+            TransformDto::ScaleLength { percent } => (
+                Transform::ScaleLength { percent },
+                format!("made {percent}% as long"),
+            ),
+            TransformDto::ChangeLength { ticks } => (
+                Transform::ChangeLength { ticks },
+                format!(
+                    "made {} tick(s) {} (960 ticks to a quarter note)",
+                    ticks.unsigned_abs(),
+                    if ticks < 0 { "shorter" } else { "longer" }
+                ),
+            ),
+        }
+    }
+}
+
+enum NotesToTransform {
+    Given(Vec<NoteRef>),
+    Bars { track: String, start_bar: u32, end_bar: u32 },
+}
+
+impl NotesToTransform {
+    fn asked(
+        notes: Option<Vec<NoteRefDto>>,
+        track: Option<String>,
+        start_bar: Option<u32>,
+        end_bar: Option<u32>,
+    ) -> Result<NotesToTransform, String> {
+        match (notes, track, start_bar, end_bar) {
+            (Some(given), None, None, None) => Ok(NotesToTransform::Given(refs(given))),
+            (None, Some(track), Some(start_bar), Some(end_bar)) => Ok(NotesToTransform::Bars {
+                track,
+                start_bar,
+                end_bar,
+            }),
+            _ => Err("nothing was proposed: give the notes, or a track with a first and a last bar, not both".to_string()),
+        }
+    }
+
+    fn target(&self) -> TransformTarget<'_> {
+        match self {
+            NotesToTransform::Given(notes) => TransformTarget::Notes(notes),
+            NotesToTransform::Bars {
+                track,
+                start_bar,
+                end_bar,
+            } => TransformTarget::Bars {
+                track,
+                start_bar: *start_bar,
+                end_bar: *end_bar,
+            },
+        }
+    }
+}
+
+const TRANSFORM_REPLACED_THE_OPEN_PROPOSAL: &str =
+    " It took the place of the proposal that was open, whatever that held: write again anything of it that \
+             is still wanted (write_notes calls made after this one join it).";
+
+fn transform_summary(notes_proposed: usize, done: &str, replaced_a_proposal: bool) -> String {
+    let mut summary = format!(
+        "Proposed: {} note(s) {done}; every other note is untouched. The user sees the proposal in their editor, \
+         can hear it, and decides whether to accept it. The music has not changed, so another \
+         transform_notes call would start again from the music as it is and replace this proposal.",
+        notes_proposed,
+    );
+    if replaced_a_proposal {
+        summary.push_str(TRANSFORM_REPLACED_THE_OPEN_PROPOSAL);
+    }
+    summary
+}
+
+#[tauri::command]
+pub(crate) fn transform_notes(state: tauri::State<'_, AppState>, request: NotesTransformDto) -> Result<WriteResult, String> {
+    let NotesTransformDto {
+        notes,
+        track,
+        start_bar,
+        end_bar,
+        transform,
+    } = request;
+    let chosen = NotesToTransform::asked(notes, track, start_bar, end_bar)?;
+    let (transform, done) = transform.into_transform();
+    let mut session = lock(&state.session, "session")?;
+    let replaced = session.proposal().is_some();
+    let proposal = session.transform_notes(chosen.target(), transform).map_err(|e| e.to_string())?;
+    let summary = transform_summary(notes_added(proposal.chosen()), &done, replaced);
+    play_session(&state, &session)?;
+    Ok(WriteResult::of(summary, &session))
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub(crate) enum TrackChangeDto {
+    Add { name: Option<String>, sound: String },
+    Duplicate { track: String, name: Option<String> },
+    Rename { track: String, name: String },
+    Delete { track: String },
+    SetSound { track: String, sound: String },
+}
+
+impl TrackChangeDto {
+    fn as_asked(&self) -> TrackChange<'_> {
+        match self {
+            TrackChangeDto::Add { name, sound } => TrackChange::Add {
+                name: name.as_deref(),
+                sound,
+            },
+            TrackChangeDto::Duplicate { track, name } => TrackChange::Duplicate {
+                track,
+                name: name.as_deref(),
+            },
+            TrackChangeDto::Rename { track, name } => TrackChange::Rename { track, name },
+            TrackChangeDto::Delete { track } => TrackChange::Delete { track },
+            TrackChangeDto::SetSound { track, sound } => TrackChange::SetSound { track, sound },
+        }
+    }
+
+    fn adds_a_track(&self) -> bool {
+        matches!(self, TrackChangeDto::Add { .. })
+    }
+}
+
+const NEW_TRACK_HAS_NO_NOTES: &str =
+    " It has no notes yet: propose some with write_notes, naming the track as it is named here.";
+const PROPOSAL_DISCARDED_BY_A_TRACK_CHANGE: &str =
+    " The change you had proposed was discarded, as it is by any change to the tracks; propose it again if it \
+             is still wanted, and tell the user.";
+
+fn track_change_summary(made: &SettingsChange, added_a_track: bool) -> String {
+    let mut summary = done_words(&made.changes);
+    if added_a_track {
+        summary.push_str(NEW_TRACK_HAS_NO_NOTES);
+    }
+    if made.proposal_discarded {
+        summary.push_str(PROPOSAL_DISCARDED_BY_A_TRACK_CHANGE);
+    }
+    summary
+}
+
+#[tauri::command]
+pub(crate) fn change_track(state: tauri::State<'_, AppState>, change: TrackChangeDto) -> Result<SettingsResult, String> {
+    let mut session = lock(&state.session, "session")?;
+    let made = session.change_track(change.as_asked()).map_err(|e| e.to_string())?;
+    play_session(&state, &session)?;
+    let summary = track_change_summary(&made, change.adds_a_track());
+    Ok(SettingsResult::of(summary, made, &session))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MixChangeDto {
+    track: String,
+    muted: Option<bool>,
+    soloed: Option<bool>,
+    volume_percent: Option<u8>,
+}
+
+impl MixChangeDto {
+    fn as_change(&self) -> MixChange<'_> {
+        MixChange {
+            track: &self.track,
+            muted: self.muted,
+            soloed: self.soloed,
+            volume_percent: self.volume_percent,
+        }
+    }
+}
+
+fn mix_summary(done: &[String]) -> String {
+    format!(
+        "Done: {}. It took effect at once and the user sees it in the track list. It is saved with the project but is \
+         not an undo step: to take it back, set it back.",
+        done.join("; ")
+    )
+}
+
+#[tauri::command]
+pub(crate) fn mix_track(state: tauri::State<'_, AppState>, change: MixChangeDto) -> Result<WriteResult, String> {
+    let mut session = lock(&state.session, "session")?;
+    let done = session.mix_track(change.as_change()).map_err(|e| e.to_string())?;
+    play_session(&state, &session)?;
+    Ok(WriteResult::of(mix_summary(&done), &session))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BarsCopyDto {
+    track: Option<String>,
+    from_start_bar: u32,
+    from_end_bar: u32,
+    to_start_bar: u32,
+    times: u32,
+    variation: Option<String>,
+    into: Option<u32>,
+}
+
+impl BarsCopyDto {
+    fn as_copy(&self) -> BarsCopy<'_> {
+        BarsCopy {
+            track: self.track.as_deref(),
+            from_start_bar: self.from_start_bar,
+            from_end_bar: self.from_end_bar,
+            to_start_bar: self.to_start_bar,
+            times: self.times,
+            variation: self.variation.as_deref(),
+            into: self.into,
+        }
+    }
+}
+
+fn copy_summary(copied: &BarsCopied) -> String {
+    let filled: Vec<String> = copied.filled.iter().map(|(track, notes)| format!("\"{track}\" ({notes} note(s))")).collect();
+    let cleared: Vec<String> = copied.cleared.iter().map(|track| format!("\"{track}\"")).collect();
+    let mut summary = format!("Proposed: copied to {}", copied.to);
+    if !filled.is_empty() {
+        summary.push_str(&format!(" on {}", filled.join(", ")));
+    }
+    if !cleared.is_empty() {
+        summary.push_str(&format!(
+            "; nothing to copy on {}, so those bars are cleared there",
+            cleared.join(", ")
+        ));
+    }
+    summary.push_str(&format!(
+        ". {} note(s) that start in those bars give way. Tracks with no notes in either place are left out. It is in \
+         the proposal with your other calls; the user hears the whole and decides whether to accept it. The music has \
+         not changed. To vary a copy, write_notes the bars that should differ: it rewrites those bars and keeps the rest.",
+        copied.replaced
+    ));
+    summary
+}
+
+#[tauri::command]
+pub(crate) fn copy_bars(state: tauri::State<'_, AppState>, copy: BarsCopyDto) -> Result<WriteResult, String> {
+    let mut session = lock(&state.session, "session")?;
+    let copied = session.copy_bars(copy.as_copy()).map_err(|e| e.to_string())?;
+    let summary = copy_summary(&copied);
+    play_session(&state, &session)?;
+    Ok(WriteResult::of(summary, &session))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NotesWriteDto {
+    track: String,
+    start_bar: u32,
+    end_bar: u32,
+    notes: String,
+    variation: Option<String>,
+    into: Option<u32>,
+}
+
+impl NotesWriteDto {
+    fn as_write(&self) -> NotesWrite<'_> {
+        NotesWrite {
+            track: &self.track,
+            start_bar: self.start_bar,
+            end_bar: self.end_bar,
+            notes: &self.notes,
+            variation: self.variation.as_deref(),
+            into: self.into,
+        }
+    }
+
+    fn variation_label(&self) -> &str {
+        self.variation.as_deref().map(str::trim).unwrap_or("")
+    }
+}
+
+fn variation_written<'a>(proposal: &'a Proposal, label: &str) -> &'a Variation {
+    proposal
+        .variations
+        .iter()
+        .find(|v| v.label == label)
+        .unwrap_or(proposal.chosen())
+}
+
+fn what_the_user_has(written: &Variation, variations: usize) -> String {
+    if written.label.is_empty() {
+        "The user sees the proposal in their editor, can hear it, and decides whether to accept it.".to_string()
+    } else {
+        format!(
+            "It is variation \"{}\" of {variations} in the proposal so far; the user switches between the variations, \
+             hears each, and decides whether to accept one.",
+            written.label
+        )
+    }
+}
+
+fn track_name(tracks: &[Track], id: TrackId) -> &str {
+    tracks.iter().find(|t| t.id == id).map_or("", |t| t.name.as_str())
+}
+
+fn with_other_tracks(written: &Variation, tracks: &[Track]) -> String {
+    match written.parts.len() {
+        1 => String::new(),
+        _ => {
+            let names: Vec<String> = written.parts.iter().map(|part| format!("\"{}\"", track_name(tracks, part.track))).collect();
+            format!(" It is one with what is already proposed for other tracks: together they change {}.", names.join(", "))
+        }
+    }
+}
+
+fn write_summary(proposal: Option<&Proposal>, tracks: &[Track], write: &NotesWriteDto) -> Result<String, String> {
+    let proposal = proposal.ok_or("the write left no proposal open")?;
+    let written = variation_written(proposal, write.variation_label());
+    let what_the_user_has = what_the_user_has(written, proposal.variations.len());
+    let part = written
+        .parts
+        .iter()
+        .find(|part| track_name(tracks, part.track) == write.track)
+        .ok_or("the write left no part for its track")?;
+    let with_others = with_other_tracks(written, tracks);
+    Ok(format!(
+        "Proposed on the track \"{}\": {} note(s) in place of the {} that start there now.{with_others} \
+         {what_the_user_has} The music has not changed.",
+        write.track,
+        part.added.len(),
+        part.removed.len()
+    ))
+}
+
+#[tauri::command]
+pub(crate) fn write_notes(state: tauri::State<'_, AppState>, write: NotesWriteDto) -> Result<WriteResult, String> {
+    let mut session = lock(&state.session, "session")?;
+    session.write_notes(write.as_write()).map_err(|e| e.to_string())?;
+    let summary = write_summary(session.proposal(), session.project().tracks(), &write)?;
+    play_session(&state, &session)?;
+    Ok(WriteResult::of(summary, &session))
+}
+
+#[derive(Serialize)]
+pub(crate) struct AcceptResult {
+    #[serde(flatten)]
+    edit: EditResult,
+    accepted: bool,
+    variation: Option<String>,
+}
+
+fn variation_to_be_accepted(proposal: Option<&Proposal>, id: u32) -> Option<String> {
+    proposal
+        .filter(|p| p.id == id && p.variations.len() > 1)
+        .map(|p| p.chosen().label.clone())
+}
+
+#[tauri::command]
+pub(crate) fn accept_proposal(state: tauri::State<'_, AppState>, id: u32) -> Result<AcceptResult, String> {
+    let mut accepted = false;
+    let mut variation = None;
+    let edit = change(&state, |session| {
+        let chosen = variation_to_be_accepted(session.proposal(), id);
+        let added = session.accept(id)?;
+        accepted = added.is_some();
+        variation = chosen.filter(|_| accepted);
+        Ok(added.unwrap_or_default())
+    })?;
+    Ok(AcceptResult {
+        edit,
+        accepted,
+        variation,
+    })
+}
+
+#[tauri::command]
+pub(crate) fn reject_proposal(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
+    let mut session = lock(&state.session, "session")?;
+    session.reject();
+    play_session(&state, &session)?;
+    Ok(ProjectView::of(&session))
+}
+
+#[tauri::command]
+pub(crate) fn select_variation(state: tauri::State<'_, AppState>, id: u32, index: usize) -> Result<ProjectView, String> {
+    let mut session = lock(&state.session, "session")?;
+    session.select_variation(id, index);
+    play_session(&state, &session)?;
+    Ok(ProjectView::of(&session))
+}
+
+#[tauri::command]
+pub(crate) fn set_hearing(state: tauri::State<'_, AppState>, hearing: HearingDto) -> Result<ProjectView, String> {
+    let mut session = lock(&state.session, "session")?;
+    session.hear(hearing.into());
+    play_session(&state, &session)?;
+    Ok(ProjectView::of(&session))
+}
+
+#[tauri::command]
+pub(crate) fn read_region(state: tauri::State<'_, AppState>, start_bar: u32, end_bar: u32) -> Result<String, String> {
+    lock(&state.session, "session")?
+        .project()
+        .read_region(start_bar, end_bar)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub(crate) fn chat_context(state: tauri::State<'_, AppState>, selection: Vec<NoteRefDto>, showing: Option<u32>) -> Result<String, String> {
+    Ok(lock(&state.session, "session")?.chat_context(&refs(selection), showing.map(TrackId)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json};
+
+    fn transform(json: &str) -> Transform {
+        serde_json::from_str::<TransformDto>(json).expect("the page's words for a transform").into_transform().0
+    }
+
+    #[test]
+    fn the_pages_words_for_each_transform_are_the_ones_read_here() {
+        assert_eq!(transform(r#"{"type":"transpose","semitones":-12}"#), Transform::Transpose { semitones: -12 });
+        assert_eq!(transform(r#"{"type":"quantise","stepTicks":240}"#), Transform::Quantise { step_ticks: 240 });
+        assert_eq!(transform(r#"{"type":"setVelocity","velocity":90}"#), Transform::SetVelocity { velocity: 90 });
+        assert_eq!(transform(r#"{"type":"scaleVelocity","percent":80}"#), Transform::ScaleVelocity { percent: 80 });
+        assert_eq!(transform(r#"{"type":"move","ticks":-480}"#), Transform::Move { ticks: -480 });
+        assert_eq!(transform(r#"{"type":"setLength","ticks":960}"#), Transform::SetLength { ticks: 960 });
+        assert_eq!(transform(r#"{"type":"scaleLength","percent":50}"#), Transform::ScaleLength { percent: 50 });
+        assert_eq!(transform(r#"{"type":"changeLength","ticks":240}"#), Transform::ChangeLength { ticks: 240 });
+    }
+
+    #[test]
+    fn the_pages_words_for_a_change_to_the_tracks_a_copy_and_a_mix_are_the_ones_read_here() {
+        let set_sound: TrackChangeDto = serde_json::from_str(r#"{"type":"setSound","track":"Synth","sound":"bass"}"#).unwrap();
+        assert!(matches!(set_sound, TrackChangeDto::SetSound { .. }));
+        let duplicate: TrackChangeDto = serde_json::from_str(r#"{"type":"duplicate","track":"Bass","name":null}"#).unwrap();
+        assert!(matches!(duplicate, TrackChangeDto::Duplicate { name: None, .. }));
+        let copy: BarsCopyDto = serde_json::from_str(
+            r#"{"track":null,"fromStartBar":1,"fromEndBar":4,"toStartBar":5,"times":3,"variation":null,"into":2}"#,
+        )
+        .unwrap();
+        assert_eq!((copy.from_start_bar, copy.from_end_bar, copy.to_start_bar, copy.times, copy.into), (1, 4, 5, 3, Some(2)));
+        let mix: MixChangeDto = serde_json::from_str(r#"{"track":"Bass","muted":true,"soloed":null,"volumePercent":60}"#).unwrap();
+        assert_eq!((mix.muted, mix.soloed, mix.volume_percent), (Some(true), None, Some(60)));
+    }
+
+    #[test]
+    fn the_pages_words_for_each_tool_and_proposal_answer_are_the_ones_written_here() {
+        assert_eq!(
+            keys_of(&page_json(AcceptResult {
+                edit: edit_result(),
+                accepted: true,
+                variation: None,
+            })),
+            ["accepted", "notes", "project", "variation"]
+        );
+        let project = || ProjectView::of(&demo_session());
+        assert_eq!(
+            keys_of(&page_json(SettingsResult {
+                summary: String::new(),
+                changes: Vec::new(),
+                step: 1,
+                project: project(),
+            })),
+            ["changes", "project", "step", "summary"]
+        );
+        assert_eq!(
+            keys_of(&page_json(WriteResult {
+                summary: String::new(),
+                project: project(),
+            })),
+            ["project", "summary"]
+        );
+    }
+
+    fn settings(json: &str) -> Result<ProjectSettings, String> {
+        serde_json::from_str::<ProjectSettingsDto>(json).expect("the model's words for settings").into_settings()
+    }
+
+    const NO_SETTINGS: &str = r#""lengthBars":null,"loopStartBar":null,"loopEndBar":null,"tempoBpm":null"#;
+
+    #[test]
+    fn settings_from_the_model_become_the_cores() {
+        assert_eq!(
+            settings(r#"{"lengthBars":8,"loopStartBar":1,"loopEndBar":4,"tempoBpm":90.0,"key":{"root":9,"scale":"minor"},"clearKey":false}"#),
+            Ok(ProjectSettings {
+                length_bars: Some(8),
+                loop_bars: Some((1, 4)),
+                tempo_bpm: Some(90.0),
+                key: Some(KeyChange::Set(Key::named(9, "minor").unwrap())),
+            })
+        );
+        assert_eq!(
+            settings(&format!(r#"{{{NO_SETTINGS},"key":null,"clearKey":true}}"#)),
+            Ok(ProjectSettings {
+                key: Some(KeyChange::Clear),
+                ..ProjectSettings::default()
+            })
+        );
+        assert_eq!(settings(&format!(r#"{{{NO_SETTINGS},"key":null,"clearKey":false}}"#)), Ok(ProjectSettings::default()));
+    }
+
+    #[test]
+    fn a_loop_needs_both_its_bars_or_neither() {
+        assert_eq!(
+            settings(r#"{"lengthBars":null,"loopStartBar":2,"loopEndBar":null,"tempoBpm":null,"key":null,"clearKey":false}"#),
+            Err("nothing was changed: give both loop_start_bar and loop_end_bar, or neither".to_string())
+        );
+        assert_eq!(
+            settings(r#"{"lengthBars":null,"loopStartBar":null,"loopEndBar":3,"tempoBpm":null,"key":null,"clearKey":true}"#),
+            Err("nothing was changed: give both loop_start_bar and loop_end_bar, or neither".to_string()),
+            "the loop is checked before the key"
+        );
+    }
+
+    #[test]
+    fn a_key_and_no_key_together_are_refused() {
+        assert_eq!(
+            settings(&format!(r#"{{{NO_SETTINGS},"key":{{"root":0,"scale":"major"}},"clearKey":true}}"#)),
+            Err("nothing was changed: give a key or ask for none, not both".to_string())
+        );
+    }
+
+    #[test]
+    fn a_key_that_does_not_exist_is_refused_in_the_cores_words_saying_nothing_changed() {
+        assert_eq!(
+            settings(&format!(r#"{{{NO_SETTINGS},"key":{{"root":0,"scale":"nope"}},"clearKey":false}}"#)),
+            Err(format!("nothing was changed: {}", Key::named(0, "nope").unwrap_err()))
+        );
+    }
+
+    fn settings_change(changes: &[&str], proposal_discarded: bool) -> SettingsChange {
+        SettingsChange {
+            step: 7,
+            changes: changes.iter().map(|c| c.to_string()).collect(),
+            proposal_discarded,
+        }
+    }
+
+    #[test]
+    fn a_settings_summary_lists_the_changes_and_says_they_can_be_undone() {
+        assert_eq!(
+            settings_summary(&settings_change(&["Length 4 → 8 bars", "Tempo 120 → 90 bpm"], false), None),
+            "Done: Length 4 → 8 bars; Tempo 120 → 90 bpm. It took effect at once; the user sees it in the chat and can undo it."
+        );
+        assert_eq!(
+            settings_summary(&settings_change(&["No key"], false), Some(KeyChange::Clear)),
+            "Done: No key. It took effect at once; the user sees it in the chat and can undo it."
+        );
+    }
+
+    #[test]
+    fn a_key_just_set_is_spelt_out_so_the_notes_written_next_are_written_from_it_not_from_memory() {
+        let a_minor = Key::named(9, "minor").unwrap();
+        assert_eq!(
+            settings_summary(&settings_change(&["Key A minor"], false), Some(KeyChange::Set(a_minor))),
+            "Done: Key A minor. It took effect at once; the user sees it in the chat and can undo it. \
+             The project is in A minor (C D E F G A B)."
+        );
+    }
+
+    #[test]
+    fn a_settings_summary_tells_the_model_its_proposal_past_the_new_end_was_discarded() {
+        assert_eq!(
+            settings_summary(&settings_change(&["Length 8 → 4 bars"], true), None),
+            "Done: Length 8 → 4 bars. It took effect at once; the user sees it in the chat and can undo it. \
+             The change you had proposed was discarded, because it reached beyond the project's new end; tell the user."
+        );
+    }
+
+    #[test]
+    fn a_settings_answer_carries_the_changes_and_the_step() {
+        let answer = SettingsResult::of("summary".to_string(), settings_change(&["Tempo 120 → 90 bpm"], false), &demo_session());
+        assert_eq!((answer.summary.as_str(), answer.changes, answer.step), ("summary", vec!["Tempo 120 → 90 bpm".to_string()], 7));
+    }
+
+    fn track_change(json: &str) -> TrackChangeDto {
+        serde_json::from_str(json).expect("the model's words for a change to the tracks")
+    }
+
+    #[test]
+    fn a_change_to_the_tracks_from_the_model_becomes_the_cores() {
+        let add = track_change(r#"{"type":"add","name":null,"sound":"bass"}"#);
+        assert_eq!(add.as_asked(), TrackChange::Add { name: None, sound: "bass" });
+        assert!(add.adds_a_track());
+        let duplicate = track_change(r#"{"type":"duplicate","track":"Bass","name":"Bass 2"}"#);
+        assert_eq!(duplicate.as_asked(), TrackChange::Duplicate { track: "Bass", name: Some("Bass 2") });
+        let rename = track_change(r#"{"type":"rename","track":"Synth","name":"Lead"}"#);
+        assert_eq!(rename.as_asked(), TrackChange::Rename { track: "Synth", name: "Lead" });
+        let delete = track_change(r#"{"type":"delete","track":"Synth"}"#);
+        assert_eq!(delete.as_asked(), TrackChange::Delete { track: "Synth" });
+        let set_sound = track_change(r#"{"type":"setSound","track":"Synth","sound":"drums"}"#);
+        assert_eq!(set_sound.as_asked(), TrackChange::SetSound { track: "Synth", sound: "drums" });
+        assert!(![duplicate, rename, delete, set_sound].iter().any(TrackChangeDto::adds_a_track));
+    }
+
+    #[test]
+    fn a_track_change_summary_says_a_new_track_has_no_notes_yet() {
+        assert_eq!(
+            track_change_summary(&settings_change(&["Added the track \"Bass\""], false), true),
+            "Done: Added the track \"Bass\". It took effect at once; the user sees it in the chat and can undo it. \
+             It has no notes yet: propose some with write_notes, naming the track as it is named here."
+        );
+        assert_eq!(
+            track_change_summary(&settings_change(&["Renamed"], false), false),
+            "Done: Renamed. It took effect at once; the user sees it in the chat and can undo it."
+        );
+    }
+
+    #[test]
+    fn a_track_change_summary_says_any_change_to_the_tracks_discards_the_proposal() {
+        assert_eq!(
+            track_change_summary(&settings_change(&["Added the track \"Bass\""], true), true),
+            "Done: Added the track \"Bass\". It took effect at once; the user sees it in the chat and can undo it. \
+             It has no notes yet: propose some with write_notes, naming the track as it is named here. \
+             The change you had proposed was discarded, as it is by any change to the tracks; propose it again if it \
+             is still wanted, and tell the user."
+        );
+    }
+
+    fn notes_to_transform(json: &str) -> Result<NotesToTransform, String> {
+        let NotesTransformDto {
+            notes,
+            track,
+            start_bar,
+            end_bar,
+            ..
+        } = serde_json::from_str(json).expect("the model's words for a transform of notes");
+        NotesToTransform::asked(notes, track, start_bar, end_bar)
+    }
+
+    const QUANTISE: &str = r#""transform":{"type":"quantise","stepTicks":240}"#;
+
+    #[test]
+    fn a_transform_acts_on_the_notes_given_or_on_a_tracks_bars() {
+        let given = notes_to_transform(&format!(r#"{{"notes":[{{"clipId":1,"noteId":2}}],"track":null,"startBar":null,"endBar":null,{QUANTISE}}}"#)).unwrap();
+        assert_eq!(given.target(), TransformTarget::Notes(&[note(1, 2)]));
+        let bars = notes_to_transform(&format!(r#"{{"notes":null,"track":"Bass","startBar":2,"endBar":3,{QUANTISE}}}"#)).unwrap();
+        assert_eq!(bars.target(), TransformTarget::Bars { track: "Bass", start_bar: 2, end_bar: 3 });
+    }
+
+    #[test]
+    fn a_transform_given_both_notes_and_bars_or_half_of_the_bars_is_refused() {
+        let refusal = Err("nothing was proposed: give the notes, or a track with a first and a last bar, not both".to_string());
+        for json in [
+            format!(r#"{{"notes":[],"track":"Bass","startBar":2,"endBar":3,{QUANTISE}}}"#),
+            format!(r#"{{"notes":null,"track":"Bass","startBar":2,"endBar":null,{QUANTISE}}}"#),
+            format!(r#"{{"notes":null,"track":null,"startBar":null,"endBar":null,{QUANTISE}}}"#),
+        ] {
+            assert_eq!(notes_to_transform(&json).map(|_| ()), refusal.clone(), "{json}");
+        }
+    }
+
+    #[test]
+    fn a_transform_summary_says_what_was_done_and_that_another_call_starts_again() {
+        let (_, done) = serde_json::from_str::<TransformDto>(r#"{"type":"transpose","semitones":-3}"#).unwrap().into_transform();
+        assert_eq!(
+            transform_summary(4, &done, false),
+            "Proposed: 4 note(s) transposed down by 3 semitone(s); every other note is untouched. The user sees the \
+             proposal in their editor, can hear it, and decides whether to accept it. The music has not changed, so \
+             another transform_notes call would start again from the music as it is and replace this proposal."
+        );
+        assert!(transform_summary(4, &done, true).ends_with(
+            " It took the place of the proposal that was open, whatever that held: write again anything of it that \
+             is still wanted (write_notes calls made after this one join it)."
+        ));
+    }
+
+    #[test]
+    fn each_transform_is_said_in_a_few_words() {
+        let done = |json: &str| serde_json::from_str::<TransformDto>(json).unwrap().into_transform().1;
+        assert_eq!(done(r#"{"type":"transpose","semitones":7}"#), "transposed up by 7 semitone(s)");
+        assert_eq!(done(r#"{"type":"quantise","stepTicks":240}"#), "moved to the nearest step");
+        assert_eq!(done(r#"{"type":"setVelocity","velocity":90}"#), "set to velocity 90");
+        assert_eq!(done(r#"{"type":"scaleVelocity","percent":80}"#), "played 80% as hard");
+        assert_eq!(done(r#"{"type":"move","ticks":-480}"#), "moved 480 tick(s) earlier (960 ticks to a quarter note)");
+        assert_eq!(done(r#"{"type":"move","ticks":0}"#), "moved 0 tick(s) later (960 ticks to a quarter note)");
+        assert_eq!(done(r#"{"type":"setLength","ticks":960}"#), "made 960 tick(s) long");
+        assert_eq!(done(r#"{"type":"scaleLength","percent":50}"#), "made 50% as long");
+        assert_eq!(done(r#"{"type":"changeLength","ticks":-240}"#), "made 240 tick(s) shorter (960 ticks to a quarter note)");
+        assert_eq!(done(r#"{"type":"changeLength","ticks":240}"#), "made 240 tick(s) longer (960 ticks to a quarter note)");
+    }
+
+    #[test]
+    fn a_mix_change_from_the_model_becomes_the_cores() {
+        let mix: MixChangeDto = serde_json::from_str(r#"{"track":"Bass","muted":null,"soloed":true,"volumePercent":null}"#).unwrap();
+        assert_eq!(
+            mix.as_change(),
+            MixChange {
+                track: "Bass",
+                muted: None,
+                soloed: Some(true),
+                volume_percent: None,
+            }
+        );
+    }
+
+    #[test]
+    fn a_mix_summary_says_the_change_is_saved_but_not_an_undo_step() {
+        assert_eq!(
+            mix_summary(&["Muted \"Bass\"".to_string(), "Volume 60%".to_string()]),
+            "Done: Muted \"Bass\"; Volume 60%. It took effect at once and the user sees it in the track list. It is \
+             saved with the project but is not an undo step: to take it back, set it back."
+        );
+    }
+
+    #[test]
+    fn a_copy_of_bars_from_the_model_becomes_the_cores() {
+        let copy: BarsCopyDto = serde_json::from_str(
+            r#"{"track":"Bass","fromStartBar":1,"fromEndBar":2,"toStartBar":3,"times":2,"variation":"A","into":null}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            copy.as_copy(),
+            BarsCopy {
+                track: Some("Bass"),
+                from_start_bar: 1,
+                from_end_bar: 2,
+                to_start_bar: 3,
+                times: 2,
+                variation: Some("A"),
+                into: None,
+            }
+        );
+    }
+
+    fn copied(filled: &[(&str, usize)], cleared: &[&str], replaced: usize) -> BarsCopied {
+        BarsCopied {
+            id: 1,
+            to: "bars 5–8".to_string(),
+            filled: filled.iter().map(|(track, notes)| (track.to_string(), *notes)).collect(),
+            cleared: cleared.iter().map(|track| track.to_string()).collect(),
+            replaced,
+        }
+    }
+
+    const COPY_SUMMARY_END: &str = " note(s) that start in those bars give way. Tracks with no notes in either place are left out. \
+         It is in the proposal with your other calls; the user hears the whole and decides whether to accept it. The \
+         music has not changed. To vary a copy, write_notes the bars that should differ: it rewrites those bars and \
+         keeps the rest.";
+
+    #[test]
+    fn a_copy_summary_names_each_track_so_a_copy_of_silence_is_not_taken_for_a_copy_of_notes() {
+        assert_eq!(
+            copy_summary(&copied(&[("Bass", 8), ("Synth", 3)], &["Drums"], 2)),
+            format!(
+                "Proposed: copied to bars 5–8 on \"Bass\" (8 note(s)), \"Synth\" (3 note(s)); nothing to copy on \
+                 \"Drums\", so those bars are cleared there. 2{COPY_SUMMARY_END}"
+            )
+        );
+        assert_eq!(
+            copy_summary(&copied(&[], &["Drums", "Bass"], 0)),
+            format!("Proposed: copied to bars 5–8; nothing to copy on \"Drums\", \"Bass\", so those bars are cleared there. 0{COPY_SUMMARY_END}")
+        );
+        assert_eq!(
+            copy_summary(&copied(&[("Bass", 8)], &[], 1)),
+            format!("Proposed: copied to bars 5–8 on \"Bass\" (8 note(s)). 1{COPY_SUMMARY_END}")
+        );
+    }
+
+    fn notes_write(track: &str, bar: u32, notes: &str, variation: Option<&str>, into: Option<u32>) -> NotesWriteDto {
+        NotesWriteDto {
+            track: track.to_string(),
+            start_bar: bar,
+            end_bar: bar,
+            notes: notes.to_string(),
+            variation: variation.map(str::to_string),
+            into,
+        }
+    }
+
+    fn written(session: &mut Session, write: &NotesWriteDto) -> Result<String, String> {
+        session.write_notes(write.as_write()).map_err(|e| e.to_string())?;
+        write_summary(session.proposal(), session.project().tracks(), write)
+    }
+
+    #[test]
+    fn the_models_words_for_a_write_are_the_ones_read_here() {
+        let write: NotesWriteDto = serde_json::from_str(
+            r#"{"track":"Synth","startBar":1,"endBar":2,"notes":"1.1.000 C4 1/4 v100","variation":" A ","into":3}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            write.as_write(),
+            NotesWrite {
+                track: "Synth",
+                start_bar: 1,
+                end_bar: 2,
+                notes: "1.1.000 C4 1/4 v100",
+                variation: Some(" A "),
+                into: Some(3),
+            }
+        );
+        assert_eq!(write.variation_label(), "A");
+        assert_eq!(notes_write("Synth", 1, "", None, None).variation_label(), "");
+    }
+
+    #[test]
+    fn a_write_summary_counts_the_notes_written_and_those_they_replace() {
+        let mut session = demo_session();
+        assert_eq!(
+            written(&mut session, &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, None, None)),
+            Ok("Proposed on the track \"Synth\": 2 note(s) in place of the 9 that start there now. The user sees the \
+                proposal in their editor, can hear it, and decides whether to accept it. The music has not changed."
+                .to_string())
+        );
+    }
+
+    #[test]
+    fn a_write_summary_names_the_variation_written_by_its_trimmed_label() {
+        let mut session = demo_session();
+        let first = written(&mut session, &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, Some("Busy"), None)).unwrap();
+        let id = session.proposal().unwrap().id;
+        let second = written(&mut session, &notes_write("Synth", 1, "1.1.000 A3 1/1 v80", Some(" Sparse "), Some(id))).unwrap();
+        assert_eq!(
+            first,
+            "Proposed on the track \"Synth\": 2 note(s) in place of the 9 that start there now. It is variation \"Busy\" of \
+             1 in the proposal so far; the user switches between the variations, hears each, and decides whether to \
+             accept one. The music has not changed."
+        );
+        assert_eq!(
+            second,
+            "Proposed on the track \"Synth\": 1 note(s) in place of the 9 that start there now. It is variation \"Sparse\" \
+             of 2 in the proposal so far; the user switches between the variations, hears each, and decides whether to \
+             accept one. The music has not changed."
+        );
+    }
+
+    #[test]
+    fn a_write_joining_another_tracks_proposal_names_every_track_the_variation_changes() {
+        let mut session = demo_session();
+        session.change_track(TrackChange::Add { name: None, sound: "bass" }).unwrap();
+        written(&mut session, &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, None, None)).unwrap();
+        let id = session.proposal().unwrap().id;
+        assert_eq!(
+            written(&mut session, &notes_write("Bass", 1, "1.1.000 A1 1/1 v100", None, Some(id))),
+            Ok("Proposed on the track \"Bass\": 1 note(s) in place of the 0 that start there now. It is one with what is \
+                already proposed for other tracks: together they change \"Synth\", \"Bass\". The user sees the proposal \
+                in their editor, can hear it, and decides whether to accept it. The music has not changed."
+                .to_string())
+        );
+    }
+
+    #[test]
+    fn known_bug_12_a_write_summary_with_no_proposal_open_is_an_error_though_the_write_was_made() {
+        let session = demo_session();
+        assert_eq!(
+            write_summary(session.proposal(), session.project().tracks(), &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, None, None)),
+            Err("the write left no proposal open".to_string())
+        );
+    }
+
+    #[test]
+    fn known_bug_12_a_write_summary_with_no_part_for_the_written_track_is_an_error_though_the_write_was_made() {
+        let mut session = demo_session();
+        session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap();
+        assert_eq!(
+            write_summary(session.proposal(), session.project().tracks(), &notes_write("Bass", 1, DEMO_BAR_1_REWRITE, None, None)),
+            Err("the write left no part for its track".to_string())
+        );
+    }
+
+    #[test]
+    fn a_track_that_is_not_there_has_no_name() {
+        let session = demo_session();
+        assert_eq!(track_name(session.project().tracks(), session.project().tracks()[0].id), "Synth");
+        assert_eq!(track_name(session.project().tracks(), TrackId(99)), "");
+    }
+
+    #[test]
+    fn an_accept_names_the_selected_variation_only_when_the_open_proposal_offers_a_choice() {
+        let mut session = demo_session();
+        assert_eq!(variation_to_be_accepted(session.proposal(), 1), None);
+        written(&mut session, &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, Some("Busy"), None)).unwrap();
+        let id = session.proposal().unwrap().id;
+        assert_eq!(variation_to_be_accepted(session.proposal(), id), None, "one variation is no choice");
+        written(&mut session, &notes_write("Synth", 1, "1.1.000 A3 1/1 v80", Some("Sparse"), Some(id))).unwrap();
+        assert_eq!(variation_to_be_accepted(session.proposal(), id), Some("Busy".to_string()));
+        session.select_variation(id, 1);
+        assert_eq!(variation_to_be_accepted(session.proposal(), id), Some("Sparse".to_string()));
+        assert_eq!(variation_to_be_accepted(session.proposal(), id + 1), None, "a proposal no longer open");
+    }
+}

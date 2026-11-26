@@ -328,43 +328,42 @@ fn once_per_note<T>(entries: Vec<(NoteRef, T)>) -> Vec<(NoteRef, T)> {
     once
 }
 
-/// The rules every note in a clip `clip_length` ticks long must keep. Every
-/// command that creates or changes a note goes through here. `r` names the
-/// note in the error (`None` for a note being added). The note starts inside
-/// the clip, unless `change` lets it lie past the clip's end, hidden (kept
-/// but not heard), as far as `MAX_TICKS`.
-fn check(note: Note, clip_length: u64, sound: Sound, r: Option<NoteRef>, change: NoteChange) -> Result<Note, CommandError> {
-    let may_be_hidden = match change {
-        NoteChange::Add => false,
-        NoteChange::Edit { was } => was.start_tick >= clip_length,
-        NoteChange::PutBack => true,
-    };
-    let starts_inside = note.start_tick < clip_length || (may_be_hidden && note.start_tick <= MAX_TICKS);
-    if !starts_inside || note.pitch > MIDI_MAX || note.velocity > MIDI_MAX {
-        return Err(CommandError::OutOfRange(r));
+fn keep_note_rules(note: Note, clip_length: u64, sound: Sound, named: Option<NoteRef>, change: NoteChange) -> Result<Note, CommandError> {
+    if !starts_where_allowed(note.start_tick, clip_length, change) || !within_midi(&note) {
+        return Err(CommandError::OutOfRange(named));
     }
     if !sound.plays(note.pitch) {
-        return Err(CommandError::NotAPad(r));
+        return Err(CommandError::NotAPad(named));
     }
     if note.duration_ticks < 1 {
-        return Err(CommandError::TooShort(r));
+        return Err(CommandError::TooShort(named));
     }
     Ok(note)
 }
 
-/// How a note being checked comes to be in its clip, which decides whether
-/// it may start past the clip's end, hidden (see `check`). The rule is the
-/// one the project's end has: a hidden note may stay hidden.
+fn starts_where_allowed(start_tick: u64, clip_length: u64, change: NoteChange) -> bool {
+    start_tick < clip_length || (change.may_be_hidden(clip_length) && start_tick <= MAX_TICKS)
+}
+
+fn within_midi(note: &Note) -> bool {
+    note.pitch <= MIDI_MAX && note.velocity <= MIDI_MAX
+}
+
 #[derive(Debug, Clone, Copy)]
 enum NoteChange {
-    /// It is new, and so is heard: it starts inside the clip.
     Add,
-    /// It is edited from `was`. A heard note may not be carried past its
-    /// clip's end; one hidden there already may stay hidden, or come back.
     Edit { was: Note },
-    /// It is put back exactly as it was, by the inverse of a command, hidden
-    /// or not.
     PutBack,
+}
+
+impl NoteChange {
+    fn may_be_hidden(self, clip_length: u64) -> bool {
+        match self {
+            NoteChange::Add => false,
+            NoteChange::Edit { was } => was.start_tick >= clip_length,
+            NoteChange::PutBack => true,
+        }
+    }
 }
 
 type Applied = (Vec<NoteRef>, Command);
@@ -663,7 +662,7 @@ impl Project {
         let clip = self.clip_mut(placement.clip).expect("placement found its clip");
         let clip_start = placement.to_clip(start_tick, clip.length_ticks).expect("placement_at found the tick inside its clip");
         let note = Note::new(pitch, clip_start, duration_ticks, velocity);
-        let id = clip.insert_note(check(note, clip.length_ticks, sound, None, NoteChange::Add)?);
+        let id = clip.insert_note(keep_note_rules(note, clip.length_ticks, sound, None, NoteChange::Add)?);
         let added = vec![NoteRef {
             clip: placement.clip,
             note: id,
@@ -943,11 +942,9 @@ impl Project {
         Ok(refs)
     }
 
-    /// `check` for `note` as note `r`, in `r`'s clip, which the caller has
-    /// found is there.
     fn check_note(&self, r: NoteRef, note: Note, change: NoteChange) -> Result<Note, CommandError> {
         let clip_length = self.clip(r.clip).expect("the note's clip exists").length_ticks;
-        check(note, clip_length, self.sound_of_clip(r.clip), Some(r), change)
+        keep_note_rules(note, clip_length, self.sound_of_clip(r.clip), Some(r), change)
     }
 
     pub(crate) fn has_note(&self, r: NoteRef) -> bool {

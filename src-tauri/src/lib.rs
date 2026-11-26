@@ -17,6 +17,8 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
 mod quit;
+#[cfg(test)]
+mod testing;
 
 const PLAYHEAD_INTERVAL: Duration = Duration::from_millis(33);
 
@@ -1740,6 +1742,7 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json};
     use saw_core::{Note, Part};
 
     fn transform(json: &str) -> Transform {
@@ -1775,13 +1778,6 @@ mod tests {
 
     fn edit(json: &str) -> Result<Command, String> {
         Command::try_from(serde_json::from_str::<CommandDto>(json).expect("the page's words for an edit"))
-    }
-
-    fn note(clip: u32, note: u32) -> NoteRef {
-        NoteRef {
-            clip: ClipId(clip),
-            note: NoteId(note),
-        }
     }
 
     #[test]
@@ -1930,20 +1926,6 @@ mod tests {
         assert_eq!(track_setting(r#"{"type":"showsOthers","on":false}"#), TrackSetting::ShowsOthers(false));
     }
 
-    fn keys_of(value: &serde_json::Value) -> Vec<&str> {
-        value.as_object().expect("an object").keys().map(String::as_str).collect()
-    }
-
-    fn page_json(value: impl Serialize) -> serde_json::Value {
-        serde_json::to_value(value).expect("the page's words")
-    }
-
-    fn demo_session() -> Session {
-        Session::new(Project::demo())
-    }
-
-    const DEMO_BAR_1_REWRITE: &str = "1.1.000 C4 1/4 v100\n1.2.000 E4 1/4 v90";
-
     #[test]
     fn the_pages_words_for_a_project_are_the_ones_written_here() {
         let project = page_json(ProjectView::of(&demo_session()));
@@ -1990,13 +1972,6 @@ mod tests {
         assert_eq!(keys_of(&proposal["parts"][0]["added"][0]), ["durationTicks", "pitch", "startTick", "velocity"]);
         assert_eq!(keys_of(&proposal["parts"][0]["removed"][0]), ["clipId", "noteId"]);
         assert_eq!(serde_json::from_str::<HearingDto>(r#""original""#).map(Hearing::from).ok(), Some(Hearing::Original));
-    }
-
-    fn edit_result() -> EditResult {
-        EditResult {
-            project: ProjectView::of(&demo_session()),
-            notes: vec![NoteRefDto::from(note(1, 2))],
-        }
     }
 
     #[test]

@@ -6,7 +6,7 @@
 
 mod common;
 
-use common::{project_with, refs, BAR, C4, E4, SIXTEENTH};
+use common::{project_with, refs, summary, BAR, C4, C5, E4, G4, SIXTEENTH};
 use saw_core::{Clip, ClipId, ClipPlacement, Command, CommandError, History, Note, Project, TimeSignature, TimelineNote, TrackId};
 
 /// A 1/16 note at absolute `start_tick`.
@@ -172,15 +172,15 @@ fn a_batch_of_commands_is_one_undo_step() {
                     delta_ticks: 240,
                 },
                 Command::DeleteNotes { notes: vec![e] },
-                add(track, 72, 2 * BAR + 1_920),
+                add(track, C5, 2 * BAR + 1_920),
             ],
         )
         .expect("batch should succeed");
     let after = timeline(&p);
     // C4 moved to 7_920 and grew to 480; E4 is gone; the new note is there.
     assert_eq!(
-        common::summary(&p),
-        vec![(C4, 7_920, 480, 100), (72, 2 * BAR + 1_920, 240, 100)]
+        summary(&p),
+        vec![(C4, 7_920, 480, 100), (C5, 2 * BAR + 1_920, 240, 100)]
     );
     assert_eq!(
         touched,
@@ -329,7 +329,7 @@ fn a_mixed_sequence_undoes_and_redoes_step_by_step() {
         touched
     };
 
-    let added = step(&mut p, &mut history, add(track, 67, 2 * BAR + 960));
+    let added = step(&mut p, &mut history, add(track, G4, 2 * BAR + 960));
     step(
         &mut p,
         &mut history,
@@ -365,7 +365,7 @@ fn a_mixed_sequence_undoes_and_redoes_step_by_step() {
     );
 
     // Worked by hand: only E4 is left; it grew to 720 and moved to the clip start as C4.
-    assert_eq!(common::summary(&p), vec![(C4, 2 * BAR, 720, 90)]);
+    assert_eq!(summary(&p), vec![(C4, 2 * BAR, 720, 90)]);
 
     for expected in states.iter().rev().skip(1) {
         assert!(history.undo(&mut p).expect("undo should succeed").is_some());
@@ -383,11 +383,11 @@ fn a_mixed_sequence_undoes_and_redoes_step_by_step() {
     history.undo(&mut p).unwrap();
     history.undo(&mut p).unwrap();
     assert_eq!(
-        common::summary(&p),
+        summary(&p),
         vec![
-            (72, 2 * BAR + 240, 240, 100),
+            (C5, 2 * BAR + 240, 240, 100),
             (E4, 2 * BAR + 480, 720, 90),
-            (79, 2 * BAR + 1_200, 720, 100)
+            (G4 + 12, 2 * BAR + 1_200, 720, 100)
         ]
     );
 }
@@ -508,7 +508,6 @@ fn bass_lead_and_pad() -> (Project, TrackId, TrackId, TrackId, ClipId, ClipId) {
 
 #[test]
 fn undoing_a_clip_change_across_tracks_puts_back_every_clip_id_and_note_id() {
-    const G4: u8 = 67;
     let (mut p, bass, lead, pad, x, z) = bass_lead_and_pad();
     // A note added to X and taken away again, so X's next note id is past the
     // ids of the notes it holds. Undo must bring that back too.

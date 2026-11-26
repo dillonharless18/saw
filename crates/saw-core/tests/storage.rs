@@ -6,12 +6,10 @@ mod common;
 use std::fs;
 use std::path::PathBuf;
 
-use common::{BAR, C4, E4};
+use common::{BAR, C4, E4, EIGHTH, summary};
 use saw_core::storage::{self, StorageError};
 use saw_core::{Clip, Command, Key, Note, NotesWrite, Project, Session, Sound, TimeSignature, TrackSetting};
 use serde_json::{Value, json};
-
-const EIGHTH: u64 = 480;
 
 /// A project that uses everything a save must keep: an odd meter, a
 /// fractional tempo, a loop inside the project, a second track, a deleted
@@ -115,7 +113,7 @@ fn the_undo_history_and_an_open_proposal_are_not_saved() {
     let mut reopened = Session::new(Project::from_file_text(&s.project().to_file_text()).unwrap());
     assert!(reopened.proposal().is_none());
     // The project as it stood, not as the proposal would have made it.
-    assert_eq!(common::summary(reopened.project()), [(C4, 0, EIGHTH, 100)]);
+    assert_eq!(summary(reopened.project()), [(C4, 0, EIGHTH, 100)]);
     assert_eq!(reopened.undo().unwrap(), None);
     assert!(reopened.done_step_ids().is_empty());
 }

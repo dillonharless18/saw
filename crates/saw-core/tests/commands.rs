@@ -72,8 +72,8 @@ fn moving_notes_shifts_each_by_the_same_time_and_pitch() {
     assert_eq!(
         summary(&p),
         vec![
-            (62, 7_920, 240, 100),
-            (66, 8_400, 240, 90),
+            (C4 + 2, 7_920, 240, 100),
+            (E4 + 2, 8_400, 240, 90),
             (C4, 8_640, 240, 80)
         ]
     );

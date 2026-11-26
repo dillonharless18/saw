@@ -4,11 +4,8 @@
 
 mod common;
 
-use common::{BAR, C4, E4, project_with, refs, summary};
+use common::{BAR, C4, E4, G4, QUARTER, project_with, refs, summary};
 use saw_core::{Clip, Command, CommandError, History, Note, NotesWrite, Project, Session, TimeSignature, WriteError};
-
-const G4: u8 = 67;
-const QUARTER: u64 = 960;
 
 fn set_length(bars: u32) -> Command {
     Command::SetLength { bars }

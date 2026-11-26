@@ -432,8 +432,7 @@ export function ChatPanel({
     }
     if (unreadable.current && conversation.length === 0) return;
     try {
-      // False: the project has no folder yet, and the conversation waits here for its first save.
-      if (await bridge.saveChat(conversation)) {
+      if ((await bridge.saveChat(conversation)) === "written") {
         onDisk.current = conversationText;
         unreadable.current = false;
       }

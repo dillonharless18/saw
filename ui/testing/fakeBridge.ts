@@ -3,6 +3,7 @@
 
 import type {
   BarsCopy,
+  ChatSaved,
   MixChange,
   AcceptResult,
   Bridge,
@@ -220,11 +221,11 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (fake.refuseChat !== null) throw fake.refuseChat;
       return fake.savedAs === null ? [] : (fake.chats[fake.savedAs] ?? []);
     },
-    async saveChat(entries: SavedChatEntry[]): Promise<boolean> {
+    async saveChat(entries: SavedChatEntry[]): Promise<ChatSaved> {
       fake.chatSaves.push(entries);
-      if (fake.savedAs === null) return false;
+      if (fake.savedAs === null) return "waitingForFirstSave";
       fake.chats[fake.savedAs] = entries;
-      return true;
+      return "written";
     },
     /** Why the last project was not reopened at launch, if it was not. */
     notReopened: null as string | null,

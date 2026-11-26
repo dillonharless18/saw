@@ -203,13 +203,20 @@ pub(crate) fn load_chat(state: tauri::State<'_, AppState>) -> Result<Vec<ChatEnt
     storage::open_chat(&folder).map_err(|e| chat_not_shown_words(&e))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ChatSaved {
+    Written,
+    WaitingForFirstSave,
+}
+
 #[tauri::command]
-pub(crate) fn save_chat(state: tauri::State<'_, AppState>, entries: Vec<ChatEntry>) -> Result<bool, String> {
+pub(crate) fn save_chat(state: tauri::State<'_, AppState>, entries: Vec<ChatEntry>) -> Result<ChatSaved, String> {
     let Some(folder) = open_folder(&state)? else {
-        return Ok(false);
+        return Ok(ChatSaved::WaitingForFirstSave);
     };
     storage::save_chat(&folder, &entries).map_err(|e| chat_not_saved_words(&e))?;
-    Ok(true)
+    Ok(ChatSaved::Written)
 }
 
 fn chat_not_shown_words(error: &StorageError) -> String {
@@ -392,6 +399,12 @@ mod tests {
             could_not_open_words("Music", &StorageError::NotAProject),
             "Could not open “Music”: it is not a SAW project. Choose a project's own folder: its name ends in .saw"
         );
+    }
+
+    #[test]
+    fn the_pages_words_for_what_saving_the_conversation_did_are_the_ones_written_here() {
+        assert_eq!(page_json(ChatSaved::Written), "written");
+        assert_eq!(page_json(ChatSaved::WaitingForFirstSave), "waitingForFirstSave");
     }
 
     #[test]

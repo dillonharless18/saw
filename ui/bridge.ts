@@ -166,6 +166,8 @@ export interface SavedChatEntry {
   settings?: PastSettingsChange[];
 }
 
+export type ChatSaved = "written" | "waitingForFirstSave";
+
 /** A proposal still open when the chat was saved counts as discarded: it is not saved with the project. */
 export type PastProposal =
   | { outcome: "accepted"; variation: string | null; added: number }
@@ -405,12 +407,8 @@ export interface Bridge {
    * there is none. Rejects with a message for the user if it cannot be read.
    */
   loadChat(): Promise<SavedChatEntry[]>;
-  /**
-   * Save the conversation with the open project, replacing the one saved
-   * before. Resolves to false, having saved nothing, if the project has no
-   * folder yet.
-   */
-  saveChat(entries: SavedChatEntry[]): Promise<boolean>;
+  /** Save the conversation with the open project, replacing the one saved before. */
+  saveChat(entries: SavedChatEntry[]): Promise<ChatSaved>;
   /** Why the project that was open last was not reopened at launch, if it was not. Given once. */
   launchNotice(): Promise<string | null>;
   /** Show `title` in the window's title bar. */
@@ -532,7 +530,7 @@ export const tauriBridge: Bridge = {
   saveProject: (saveAs) => invoke<NamedProject | null>("save_project", { saveAs }),
   openProject: () => invoke<NamedProject | null>("open_saved_project"),
   loadChat: () => invoke<SavedChatEntry[]>("load_chat"),
-  saveChat: (entries) => invoke<boolean>("save_chat", { entries }),
+  saveChat: (entries) => invoke<ChatSaved>("save_chat", { entries }),
   launchNotice: () => invoke<string | null>("launch_notice"),
   setWindowTitle: (title) => invoke<void>("set_window_title", { title }),
   quit: () => invoke<void>("quit"),

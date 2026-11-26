@@ -272,6 +272,31 @@ fn describe(r: &Option<NoteRef>) -> String {
     }
 }
 
+fn moved(r: NoteRef, note: Note, delta_ticks: i64, delta_pitch: i32) -> Result<Note, CommandError> {
+    let start_tick = note.start_tick.checked_add_signed(delta_ticks);
+    let pitch = shifted_pitch(note.pitch, delta_pitch);
+    match (start_tick, pitch) {
+        (Some(start_tick), Some(pitch)) => Ok(Note {
+            start_tick,
+            pitch,
+            ..note
+        }),
+        _ => Err(CommandError::OutOfRange(Some(r))),
+    }
+}
+
+fn shifted_pitch(pitch: u8, delta: i32) -> Option<u8> {
+    (pitch as i32).checked_add(delta).and_then(|p| u8::try_from(p).ok())
+}
+
+fn resized(r: NoteRef, note: Note, delta_ticks: i64) -> Result<Note, CommandError> {
+    let duration_ticks = note
+        .duration_ticks
+        .checked_add_signed(delta_ticks)
+        .ok_or(CommandError::TooShort(Some(r)))?;
+    Ok(Note { duration_ticks, ..note })
+}
+
 fn once_per_note<T>(entries: Vec<(NoteRef, T)>) -> Vec<(NoteRef, T)> {
     let mut once: Vec<(NoteRef, T)> = Vec::with_capacity(entries.len());
     for (r, value) in entries {
@@ -614,18 +639,7 @@ impl Project {
             delta_ticks: delta_ticks.wrapping_neg(),
             delta_pitch: delta_pitch.wrapping_neg(),
         };
-        let moved = self.edit_notes(notes, |r, n| {
-            let start_tick = n.start_tick.checked_add_signed(delta_ticks);
-        let pitch = (n.pitch as i32).checked_add(delta_pitch).and_then(|p| u8::try_from(p).ok());
-            match (start_tick, pitch) {
-                (Some(start_tick), Some(pitch)) => Ok(Note {
-                    start_tick,
-                    pitch,
-                    ..n
-                }),
-                _ => Err(CommandError::OutOfRange(Some(r))),
-            }
-        })?;
+        let moved = self.edit_notes(notes, |r, n| moved(r, n, delta_ticks, delta_pitch))?;
         Ok((moved, inverse))
     }
 
@@ -634,13 +648,7 @@ impl Project {
             notes: notes.clone(),
             delta_ticks: delta_ticks.wrapping_neg(),
         };
-        let resized = self.edit_notes(notes, |r, n| {
-            let duration_ticks = n
-                .duration_ticks
-                .checked_add_signed(delta_ticks)
-                .ok_or(CommandError::TooShort(Some(r)))?;
-            Ok(Note { duration_ticks, ..n })
-        })?;
+        let resized = self.edit_notes(notes, |r, n| resized(r, n, delta_ticks))?;
         Ok((resized, inverse))
     }
 

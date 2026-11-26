@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ToolCall } from "../model/provider";
+import { askClaude } from "../testing/askClaude";
 import { createFakeBridge, settingsAsked } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
@@ -37,12 +38,6 @@ async function renderApp(scripts: Script[] = longerAndFaster, bridge = createFak
   return { bridge, provider, user: userEvent.setup() };
 }
 
-async function ask(user: ReturnType<typeof userEvent.setup>, question: string, reply: string) {
-  await user.click(await screen.findByLabelText("Ask Claude"));
-  await user.keyboard(`${question}{Enter}`);
-  await screen.findByText(reply);
-}
-
 const card = () => screen.findByRole("group", { name: "Project changed" });
 const field = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
 
@@ -52,7 +47,7 @@ describe("a change of key Claude makes", () => {
   it("takes effect at once: the header shows it, and a card says so", async () => {
     const { bridge, provider, user } = await renderApp(intoAMinor);
 
-    await ask(user, "put it in A minor", "It's in A minor now.");
+    await askClaude(user, "put it in A minor", "It's in A minor now.");
 
     expect(bridge.settingsCalls).toEqual([settingsAsked({ key: { root: 9, scale: "minor" } })]);
     expect((screen.getByLabelText("Key") as HTMLSelectElement).selectedOptions[0].textContent).toBe("A");
@@ -74,7 +69,7 @@ describe("Claude taking the project out of its key", () => {
     const { user } = await renderApp(outOfKey, bridge);
     expect(screen.queryByLabelText("Scale")).not.toBeNull();
 
-    await ask(user, "take the key off", "No key now.");
+    await askClaude(user, "take the key off", "No key now.");
 
     expect(bridge.settingsCalls).toEqual([settingsAsked({ clearKey: true })]);
     expect((screen.getByLabelText("Key") as HTMLSelectElement).selectedOptions[0].textContent).toBe("None");
@@ -87,7 +82,7 @@ describe("a settings change Claude makes", () => {
   it("takes effect at once and shows as a card under the reply", async () => {
     const { bridge, provider, user } = await renderApp();
 
-    await ask(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
+    await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
 
     expect(bridge.settingsCalls).toEqual([settingsAsked({ lengthBars: 8, tempoBpm: 126 })]);
     // Claude is told what happened.
@@ -108,7 +103,7 @@ describe("a settings change Claude makes", () => {
 
   it("is undone, exactly, by the card's Undo button", async () => {
     const { bridge, user } = await renderApp();
-    await ask(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
+    await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
 
     await user.click(within(await card()).getByRole("button", { name: "Undo" }));
 
@@ -122,7 +117,7 @@ describe("a settings change Claude makes", () => {
 
   it("offers Undo again once the change has been redone", async () => {
     const { bridge, user } = await renderApp();
-    await ask(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
+    await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
     await user.click(within(await card()).getByRole("button", { name: "Undo" }));
 
     // ⇧⌘Z: the core brings step 1 back.
@@ -135,7 +130,7 @@ describe("a settings change Claude makes", () => {
 
   it("no longer offers Undo once something else has been done since", async () => {
     const { bridge, user } = await renderApp();
-    await ask(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
+    await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
 
     // A hand edit: the core's latest step is now another one.
     bridge.respond = () => ({ project: { ...project, lengthBars: 4, doneSteps: [1, 2] }, notes: [] });
@@ -152,7 +147,7 @@ describe("a settings change Claude makes", () => {
 
   it("shows as undone when the user undoes it themselves, and stays so once it can no longer be redone", async () => {
     const { bridge, user } = await renderApp();
-    await ask(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
+    await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
 
     // ⌘Z: the core undoes step 1, which can be redone.
     bridge.respondHistory = () => ({ project: { ...project, redoStep: 1 }, notes: [] });
@@ -176,7 +171,7 @@ describe("a settings change Claude makes", () => {
       asks(settingsCall("s1", { length_bars: 8 }), settingsCall("s2", { tempo_bpm: 90 })),
       says("Longer and slower."),
     ]);
-    await ask(user, "longer and slower", "Longer and slower.");
+    await askClaude(user, "longer and slower", "Longer and slower.");
 
     const cards = await screen.findAllByRole("group", { name: "Project changed" });
     expect(cards).toHaveLength(2);
@@ -202,7 +197,7 @@ describe("a settings change Claude makes", () => {
       return settle(settings);
     };
 
-    await ask(user, "as fast as possible", "300 is as fast as it goes.");
+    await askClaude(user, "as fast as possible", "300 is as fast as it goes.");
 
     expect(provider.requests[1].messages.at(-1)).toEqual({
       role: "toolResults",
@@ -216,7 +211,7 @@ describe("a settings change Claude makes", () => {
 describe("what Claude can do to the project", () => {
   it("is offered tools to read, to write and transform notes, to change settings and to change tracks, and none to save, open or create", async () => {
     const { provider, user } = await renderApp();
-    await ask(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
+    await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
     expect(provider.requests[0].tools.map((t) => t.name)).toEqual(["read_region", "write_notes", "copy_bars", "transform_notes", "set_project", "change_track", "mix_track", "set_view", "set_notes_behind"]);
   });
 
@@ -229,7 +224,7 @@ describe("what Claude can do to the project", () => {
     const MOST_STRICT_TOOLS = 20;
     const MOST_FIELDS_OF_MORE_THAN_ONE_TYPE = 16;
     const { provider, user } = await renderApp();
-    await ask(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
+    await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
 
     const schemas = provider.requests[0].tools.map(
       (tool) => tool.inputSchema as { properties: Record<string, { type?: unknown; anyOf?: unknown }>; required: string[] },

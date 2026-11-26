@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { ProjectView, SavedChatEntry } from "../bridge";
 import type { ToolCall } from "../model/provider";
+import { askClaude } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { shownAsEdited, shownName } from "../testing/projectTitle";
 import { renderLoaded } from "../testing/renderLoaded";
@@ -22,7 +23,6 @@ beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
 type Fake = ReturnType<typeof createFakeBridge>;
-type User = ReturnType<typeof userEvent.setup>;
 
 /** The name of the project the fake has open when a test says it is already saved. */
 const SONG = "Song";
@@ -34,12 +34,6 @@ async function renderApp(scripts: Script[] = [], setUp: (bridge: Fake) => void =
   const provider = createScriptedProvider(...scripts);
   await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
   return { bridge, provider, user: userEvent.setup() };
-}
-
-async function ask(user: User, question: string, reply: string) {
-  await user.click(await screen.findByLabelText("Ask Claude"));
-  await user.keyboard(`${question}{Enter}`);
-  await screen.findByText(reply);
 }
 
 const writeCall: ToolCall = {
@@ -81,7 +75,7 @@ const SAVE = "{Meta>}s{/Meta}";
 describe("saving the conversation", () => {
   it("writes it into the project's folder as it grows", async () => {
     const { bridge, user } = await renderApp([says("Two notes, a D and an A."), says("Yes.")], inSong);
-    await ask(user, "what is here?", "Two notes, a D and an A.");
+    await askClaude(user, "what is here?", "Two notes, a D and an A.");
     await waitFor(() =>
       expect(bridge.chats[SONG]).toEqual([
         { from: "user", text: "what is here?" },
@@ -89,13 +83,13 @@ describe("saving the conversation", () => {
       ]),
     );
 
-    await ask(user, "sure?", "Yes.");
+    await askClaude(user, "sure?", "Yes.");
     await waitFor(() => expect(bridge.chats[SONG]).toHaveLength(4));
   });
 
   it("keeps it in memory until the project has a folder, then saves it with the project", async () => {
     const { bridge, user } = await renderApp([says("Two notes.")]);
-    await ask(user, "what is here?", "Two notes.");
+    await askClaude(user, "what is here?", "Two notes.");
     expect(bridge.chats).toEqual({});
 
     await user.keyboard(SAVE);
@@ -109,13 +103,13 @@ describe("saving the conversation", () => {
 
   it("does not make the project unsaved", async () => {
     const { user } = await renderApp([says("Two notes.")], inSong);
-    await ask(user, "what is here?", "Two notes.");
+    await askClaude(user, "what is here?", "Two notes.");
     expect(shownAsEdited()).toBe(false);
   });
 
   it("saves a proposal as discarded while it is open and as accepted once it is", async () => {
     const { bridge, user } = await renderApp([asks(writeCall), says("I rewrote bar 1.")], inSong);
-    await ask(user, "rewrite bar 1", "I rewrote bar 1.");
+    await askClaude(user, "rewrite bar 1", "I rewrote bar 1.");
     await waitFor(() => expect(bridge.chats[SONG]?.[1]).toEqual({
       from: "claude",
       text: "I rewrote bar 1.",
@@ -130,7 +124,7 @@ describe("saving the conversation", () => {
 
   it("saves a settings change with whether it has been undone", async () => {
     const { bridge, user } = await renderApp([asks(settingsCall), says("It's 8 bars now.")], inSong);
-    await ask(user, "make it 8 bars", "It's 8 bars now.");
+    await askClaude(user, "make it 8 bars", "It's 8 bars now.");
     await waitFor(() =>
       expect(bridge.chats[SONG]?.[1].settings).toEqual([{ changes: ["Length 2 → 8 bars"], undone: false }]),
     );
@@ -142,7 +136,7 @@ describe("saving the conversation", () => {
   it("is written before the app quits from the prompt's Save", async () => {
     const edited = { ...project, unsaved: true };
     const { bridge, user } = await renderApp([says("Two notes.")], () => {}, edited);
-    await ask(user, "what is here?", "Two notes.");
+    await askClaude(user, "what is here?", "Two notes.");
     let chatWhenQuitting: SavedChatEntry[] | undefined;
     const quit = bridge.quit;
     bridge.quit = async () => {
@@ -169,7 +163,7 @@ describe("saving the conversation", () => {
     bridge.saveChat = async () => {
       throw "The conversation could not be saved: it could not be written: the disk is full";
     };
-    await ask(user, "what is here?", "Two notes.");
+    await askClaude(user, "what is here?", "Two notes.");
     const alerts = await screen.findAllByText(/The conversation could not be saved/);
     expect(alerts).toHaveLength(1);
   });
@@ -201,7 +195,7 @@ describe("reopening a project with a saved conversation", () => {
   it("sends the first question to Claude without the earlier conversation, and saves it after it", async () => {
     const { bridge, provider, user } = await renderApp([says("One note now.")], withEarlier);
     await screen.findByText("Two takes for you.");
-    await ask(user, "and now?", "One note now.");
+    await askClaude(user, "and now?", "One note now.");
 
     expect(provider.requests[0].messages).toHaveLength(1);
     expect(JSON.stringify(provider.requests[0])).not.toContain("make it busier");
@@ -228,7 +222,7 @@ describe("reopening a project with a saved conversation", () => {
 
   it("has no divider, and tells Claude of no earlier conversation, when there was none", async () => {
     const { provider, user } = await renderApp([says("Two notes.")], inSong);
-    await ask(user, "what is here?", "Two notes.");
+    await askClaude(user, "what is here?", "Two notes.");
     expect(divider()).toBeNull();
     expect(JSON.stringify(provider.requests[0].messages)).not.toContain("earlier conversation");
   });
@@ -246,7 +240,7 @@ describe("reopening a project with a saved conversation", () => {
 
   it("shows the conversation of a project opened with ⌘O, in place of this one", async () => {
     const { bridge, user } = await renderApp([says("Two notes.")], (b) => (b.chats["Waltz"] = earlier));
-    await ask(user, "what is here?", "Two notes.");
+    await askClaude(user, "what is here?", "Two notes.");
     bridge.pickedInOpenPanel = { name: "Waltz", project };
     await user.keyboard("{Meta>}o{/Meta}");
 
@@ -282,7 +276,7 @@ describe("reopening a project with a saved conversation", () => {
     await act(async () => {});
     expect(bridge.chatSaves).toEqual([]);
 
-    await ask(user, "what is here?", "Two notes.");
+    await askClaude(user, "what is here?", "Two notes.");
     await waitFor(() => expect(bridge.chats[SONG]).toHaveLength(2));
     await waitFor(() => expect(screen.queryByText(/could not be shown/)).toBeNull());
   });
@@ -304,7 +298,7 @@ describe("clearing the chat", () => {
   it("wipes the conversation on screen, in the saved project and in Claude's memory", async () => {
     const { bridge, provider, user } = await renderApp([says("Two notes."), says("Still two.")], withEarlier);
     await screen.findByText("Two takes for you.");
-    await ask(user, "what is here?", "Two notes.");
+    await askClaude(user, "what is here?", "Two notes.");
 
     await user.click(clearButton());
     await user.click(within(confirmation()!).getByRole("button", { name: "Clear" }));
@@ -314,13 +308,13 @@ describe("clearing the chat", () => {
     expect(divider()).toBeNull();
     await waitFor(() => expect(bridge.chats[SONG]).toEqual([]));
 
-    await ask(user, "and now?", "Still two.");
+    await askClaude(user, "and now?", "Still two.");
     expect(provider.requests[1].messages).toHaveLength(1);
   });
 
   it("never touches the music, the undo history or an open proposal", async () => {
     const { bridge, user } = await renderApp([asks(writeCall), says("I rewrote bar 1.")], inSong);
-    await ask(user, "rewrite bar 1", "I rewrote bar 1.");
+    await askClaude(user, "rewrite bar 1", "I rewrote bar 1.");
     await user.click(clearButton());
     await user.click(within(confirmation()!).getByRole("button", { name: "Clear" }));
 
@@ -333,7 +327,7 @@ describe("clearing the chat", () => {
 
   it("leaves an open proposal somewhere to be answered, outside the saved conversation", async () => {
     const { bridge, user } = await renderApp([asks(writeCall), says("I rewrote bar 1.")], inSong);
-    await ask(user, "rewrite bar 1", "I rewrote bar 1.");
+    await askClaude(user, "rewrite bar 1", "I rewrote bar 1.");
     await user.click(clearButton());
     await user.click(within(confirmation()!).getByRole("button", { name: "Clear" }));
 
@@ -345,7 +339,7 @@ describe("clearing the chat", () => {
 
   it("is called off by asking a question, and cannot be confirmed while Claude is answering", async () => {
     const { provider, user } = await renderApp([says("One."), says("Two.")], inSong);
-    await ask(user, "first", "One.");
+    await askClaude(user, "first", "One.");
     await user.click(clearButton());
     let release = () => {};
     provider.gate = new Promise<void>((resolve) => (release = resolve));

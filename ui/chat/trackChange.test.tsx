@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ToolCall } from "../model/provider";
+import { askClaude } from "../testing/askClaude";
 import { createFakeBridge, SOUNDS, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { click, GUTTER, project, useFixedRollSize } from "../testing/rollFixture";
@@ -37,12 +38,6 @@ async function renderApp(scripts: Script[] = addsABass, bridge = createFakeBridg
   return { bridge, provider, user: userEvent.setup() };
 }
 
-async function ask(user: ReturnType<typeof userEvent.setup>, question: string, reply: string) {
-  await user.click(await screen.findByLabelText("Ask Claude"));
-  await user.keyboard(`${question}{Enter}`);
-  await screen.findByText(reply);
-}
-
 const card = () => screen.findByRole("group", { name: "Project changed" });
 const trackNames = () =>
   [...screen.getByRole("navigation", { name: "Tracks" }).querySelectorAll("button.track")].map((button) => button.textContent);
@@ -51,7 +46,7 @@ describe("a track Claude adds", () => {
   it("is there at once, in the track list, with a card under the reply saying so", async () => {
     const { bridge, provider, user } = await renderApp();
 
-    await ask(user, "I need a bass", "I added a bass track.");
+    await askClaude(user, "I need a bass", "I added a bass track.");
 
     expect(bridge.trackChanges).toEqual([{ type: "add", name: null, sound: "bass" }]);
     expect(trackNames()).toEqual(["Synth", "Bass"]);
@@ -69,7 +64,7 @@ describe("a track Claude adds", () => {
   it("is offered to Claude with the sounds the core has", async () => {
     const { provider, user } = await renderApp();
 
-    await ask(user, "I need a bass", "I added a bass track.");
+    await askClaude(user, "I need a bass", "I added a bass track.");
 
     const offered = provider.requests[0].tools.find((tool) => tool.name === "change_track")?.inputSchema as {
       properties: { sound: { enum: unknown[] } };
@@ -79,7 +74,7 @@ describe("a track Claude adds", () => {
 
   it("is undone, exactly, by the card's Undo button", async () => {
     const { bridge, user } = await renderApp();
-    await ask(user, "I need a bass", "I added a bass track.");
+    await askClaude(user, "I need a bass", "I added a bass track.");
 
     await user.click(within(await card()).getByRole("button", { name: "Undo" }));
 
@@ -100,7 +95,7 @@ describe("the other changes Claude makes to the tracks", () => {
     ];
     const { bridge, user } = await renderApp(setsUp);
 
-    await ask(user, "drums, and make the synth an electric piano called Keys", "Set up.");
+    await askClaude(user, "drums, and make the synth an electric piano called Keys", "Set up.");
 
     expect(bridge.trackChanges).toEqual([
       { type: "add", name: "Kit", sound: "drums" },
@@ -121,7 +116,7 @@ describe("the other changes Claude makes to the tracks", () => {
   it("gives a track a copy straight after it when Claude duplicates it, with a card", async () => {
     const { bridge, user } = await renderApp([asks(trackCall("t1", { operation: "duplicate", track: "Synth" })), says("Doubled.")]);
 
-    await ask(user, "double the synth", "Doubled.");
+    await askClaude(user, "double the synth", "Doubled.");
 
     expect(bridge.trackChanges).toEqual([{ type: "duplicate", track: "Synth", name: null }]);
     expect(trackNames()).toEqual(["Synth", "Synth copy"]);
@@ -139,7 +134,7 @@ describe("the other changes Claude makes to the tracks", () => {
       twoTracks,
     );
 
-    await ask(user, "delete the Spare track", "Deleted it.");
+    await askClaude(user, "delete the Spare track", "Deleted it.");
 
     expect(bridge.trackChanges).toEqual([{ type: "delete", track: "Spare" }]);
     expect(trackNames()).toEqual(["Synth"]);
@@ -160,7 +155,7 @@ describe("a part asked for that there is no track for", () => {
     ];
     const { bridge, user } = await renderApp(addsThenWrites);
 
-    await ask(user, "give me a bassline", "I added a bass track and proposed a line on it.");
+    await askClaude(user, "give me a bassline", "I added a bass track and proposed a line on it.");
 
     expect(bridge.trackChanges).toEqual([{ type: "add", name: null, sound: "bass" }]);
     expect(bridge.writeCalls.map((write) => write.track)).toEqual(["Bass"]);
@@ -179,7 +174,7 @@ describe("a change to the tracks that the core refuses", () => {
       bridge,
     );
 
-    await ask(user, "delete the synth track", "I can't: it is the only track.");
+    await askClaude(user, "delete the synth track", "I can't: it is the only track.");
 
     expect(provider.requests[1].messages.at(-1)).toEqual({
       role: "toolResults",
@@ -194,7 +189,7 @@ describe("what Claude is told about changing tracks", () => {
   it("is to add a track when none fits, and to delete one only when asked to in so many words", async () => {
     const { provider, user } = await renderApp();
 
-    await ask(user, "I need a bass", "I added a bass track.");
+    await askClaude(user, "I need a bass", "I added a bass track.");
 
     const told = provider.requests[0].system;
     expect(told).toContain("add one with the change_track tool and then propose the notes on it");
@@ -204,7 +199,7 @@ describe("what Claude is told about changing tracks", () => {
   it("is not to write chords on a track whose sound plays one note at a time, and why", async () => {
     const { provider, user } = await renderApp();
 
-    await ask(user, "I need a bass", "I added a bass track.");
+    await askClaude(user, "I need a bass", "I added a bass track.");
 
     const told = provider.requests[0].system;
     expect(told).toContain("plays one note at a time");
@@ -224,7 +219,7 @@ describe("a track Claude mutes", () => {
     const mute = () => screen.getByRole("button", { name: "Synth: mute" });
     expect(mute().getAttribute("aria-pressed")).toBe("false");
 
-    await ask(user, "mute the synth", "I muted the synth.");
+    await askClaude(user, "mute the synth", "I muted the synth.");
 
     expect(bridge.mixCalls).toEqual([{ track: "Synth", muted: true, soloed: null, volumePercent: null }]);
     expect(mute().getAttribute("aria-pressed")).toBe("true");
@@ -247,7 +242,7 @@ describe("a track whose volume Claude sets", () => {
     await act(async () => {});
     expect(fader().getAttribute("aria-valuenow")).toBe("0");
 
-    await ask(user, "turn the synth down a bit", "I turned the synth down.");
+    await askClaude(user, "turn the synth down a bit", "I turned the synth down.");
 
     expect(fader().getAttribute("aria-valuenow")).toBe(String(QUIETER));
   });
@@ -257,7 +252,7 @@ describe("what Claude is told about the mix", () => {
   it("is that it is not undone with Command-Z, and not to be touched unasked", async () => {
     const { provider, user } = await renderApp();
 
-    await ask(user, "I need a bass", "I added a bass track.");
+    await askClaude(user, "I need a bass", "I added a bass track.");
 
     const told = provider.requests[0].system;
     expect(told).toContain("Command-Z will not take it back");
@@ -295,7 +290,7 @@ describe("the view Claude changes", () => {
     const { provider, user } = await renderApp(looks);
     expect((screen.getByLabelText("Grid") as HTMLSelectElement).selectedOptions[0].textContent).toBe("1/16");
 
-    await ask(user, "eighths, and select everything", "There.");
+    await askClaude(user, "eighths, and select everything", "There.");
 
     expect((screen.getByLabelText("Grid") as HTMLSelectElement).selectedOptions[0].textContent).toBe("1/8");
     // The fixture's synth has two notes, one in each bar.
@@ -316,7 +311,7 @@ describe("the view Claude changes", () => {
     const { provider, user } = await renderApp(shows, withBass());
     expect(showing()).toBe("Synth");
 
-    await ask(user, "show me the keys", "Here is the bass.");
+    await askClaude(user, "show me the keys", "Here is the bass.");
 
     expect(provider.requests[1].messages.at(-1)).toEqual({
       role: "toolResults",
@@ -332,7 +327,7 @@ describe("the view Claude changes", () => {
     const { bridge, user } = await renderApp(zooms);
     const BAR_TICKS = 3_840;
 
-    await ask(user, "zoom in on bar 2", "Bar 2.");
+    await askClaude(user, "zoom in on bar 2", "Bar 2.");
     await act(async () => {});
     // Just inside the editor's left edge, on an empty row: with all of the two bars in view this is the start of bar 1.
     await click(screen.getByLabelText("Piano roll"), { clientX: GUTTER + 2, clientY: 10 });
@@ -354,7 +349,7 @@ describe("the view Claude changes", () => {
       bridge,
     );
 
-    await ask(user, "select the first bar of the bass", "The bass, bar 1.");
+    await askClaude(user, "select the first bar of the bass", "The bass, bar 1.");
 
     expect(showing()).toBe("Bass");
     expect(screen.getByText("1 note selected")).toBeTruthy();
@@ -370,7 +365,7 @@ describe("the view Claude changes", () => {
       bridge,
     );
 
-    await ask(user, "hide the other tracks", "I could not.");
+    await askClaude(user, "hide the other tracks", "I could not.");
 
     expect(provider.requests[1].messages.at(-1)).toEqual({
       role: "toolResults",
@@ -381,7 +376,7 @@ describe("the view Claude changes", () => {
   it("is not told to move the user's view or selection unasked, nor that it can play or undo", async () => {
     const { provider, user } = await renderApp();
 
-    await ask(user, "I need a bass", "I added a bass track.");
+    await askClaude(user, "I need a bass", "I added a bass track.");
 
     const told = provider.requests[0].system;
     expect(told).toContain("Do not change the track showing or the selection unasked");
@@ -391,7 +386,7 @@ describe("the view Claude changes", () => {
   it("is told to Claude with each question: the Grid step, beside the track showing and the selection", async () => {
     const { provider, user } = await renderApp();
 
-    await ask(user, "I need a bass", "I added a bass track.");
+    await askClaude(user, "I need a bass", "I added a bass track.");
 
     const sent = provider.requests[0].messages[0];
     expect(sent).toMatchObject({ role: "user" });
@@ -406,7 +401,7 @@ describe("the view Claude changes", () => {
     const bridge = withBass();
     const { user } = await renderApp(hides, bridge);
 
-    await ask(user, "hide the other tracks", "Hidden.");
+    await askClaude(user, "hide the other tracks", "Hidden.");
 
     expect(bridge.othersShownCalls).toEqual([false]);
     expect(bridge.trackSettingCalls).toEqual([{ trackId: BASS, setting: { type: "showsOthers", on: false } }]);

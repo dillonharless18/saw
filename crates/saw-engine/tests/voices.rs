@@ -227,7 +227,7 @@ fn a_square_wave_has_odd_harmonics_only_and_so_no_fullness() {
 
 #[test]
 fn many_notes_are_more_than_half_the_voices_so_restarted_in_a_new_sound_they_need_more_than_there_are() {
-    assert!(2 * MANY_NOTES > EVERY_VOICE);
+    const { assert!(2 * MANY_NOTES > EVERY_VOICE) };
 }
 
 #[test]

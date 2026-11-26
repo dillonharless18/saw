@@ -109,7 +109,7 @@ impl<'a> NotesWrite<'a> {
     }
 }
 
-const PLAIN: &str = "";
+pub(crate) const PLAIN: &str = "";
 
 fn given_label(variation: Option<&str>) -> Option<&str> {
     variation.map(str::trim).filter(|label| !label.is_empty())

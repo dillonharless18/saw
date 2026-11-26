@@ -1,0 +1,45 @@
+# 2. A proposal is an overlay until it is accepted
+
+## Context
+
+The AI changes the music by proposing: it writes notes, copies bars or
+transforms notes, and the user hears the result, compares it with what was
+there, picks among alternatives and then accepts or rejects it. Until then
+the music must stay as it was, the undo history must not move, and nothing
+the user does by hand may be lost to a proposal or applied on top of a
+stale one.
+
+## Decision
+
+`Session` in `crates/saw-core/src/session.rs` owns the project, its undo
+history and at most one open `Proposal`, and hands the project out only as
+`&Project`. Every change to the music goes through it.
+
+A proposal is never applied to the project while it is open. It holds one
+or more `Variation`s, one of them selected, each made of `Part`s: what it
+would take away from and put on one track. A variation does not say who or
+what made it: a write, a copy and a transform all make the same type, and a
+plain write may join a transform's proposal.
+
+What is heard is `Session::audible`: the project, or, while the user hears
+the proposal side (`Hearing::Proposal`, the B of an A/B), the project with
+the selected variation applied to a copy. The engine plays this, so an
+audition goes the same way as any playback, through the same mute, solo
+and volume. A variation is tried on a copy when it is proposed, so applying
+it cannot fail later; should it fail anyway, the original is played.
+
+Accepting applies the selected variation as one batch, so it is one undo
+step, and only when the caller names the proposal it was shown. A hand
+edit, undo or redo that touches notes closes the proposal first, since it
+was written against the notes as they were. A step that only changes
+settings keeps it, because looping a few bars is how a proposal is
+auditioned, unless a new length cuts it off.
+
+## Consequences
+
+- An open proposal is not part of the project: it is not saved and does
+  not make the project unsaved.
+- Anything that adds a way to propose must build a `Variation` and go
+  through `Session`, never edit the project directly.
+- A new `Command` closes an open proposal unless
+  `Command::leaves_the_notes_alone` lists it.

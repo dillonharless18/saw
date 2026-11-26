@@ -1,7 +1,3 @@
-//! A working session: the project, its undo history and the one pending
-//! proposal. Everything that changes the music goes through here, which is
-//! what lets a proposal stay an overlay until it is accepted.
-
 use std::fmt;
 
 use crate::notation::{SettingInWords, bars};
@@ -49,8 +45,6 @@ impl Part {
     }
 }
 
-/// One way a proposal could go: what it would do to each track it changes.
-/// Nothing here says who or what produced it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Variation {
     /// A short name to tell the variations apart.
@@ -71,9 +65,6 @@ impl Variation {
     }
 }
 
-/// An edit an AI has proposed and nobody has accepted yet: one or more
-/// variations, of which one is selected. The selected one is what is shown,
-/// heard and applied on accept.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Proposal {
     /// Distinct for every proposal in a session.
@@ -184,12 +175,9 @@ impl From<Refusal> for TransformError {
     }
 }
 
-/// Which side of an open proposal is being heard: the A/B of auditioning.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hearing {
-    /// A: the project as it is.
     Original,
-    /// B: the project as it would be if the proposal were accepted.
     Proposal,
 }
 

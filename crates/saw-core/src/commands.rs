@@ -842,9 +842,6 @@ impl Project {
             .copied()
     }
 
-    /// Replace each referenced note with `edit(note)`, which must still keep
-    /// the note rules. Every edit is checked before any is written, so one
-    /// failure leaves the project unchanged.
     fn edit_notes(
         &mut self,
         refs: Vec<NoteRef>,
@@ -854,10 +851,7 @@ impl Project {
         for r in &refs {
             let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
             let edited_note = self.check_note(*r, edit(*r, note)?, NoteChange::Edit { was: note })?;
-            // An edit may not carry a note out of the project (one already hidden beyond the end may stay there).
-            let placed = self.first_placement_of(r.clip);
-            let end = self.length_ticks();
-            if placed.to_timeline(edited_note.start_tick) >= end && placed.to_timeline(note.start_tick) < end {
+            if self.carries_out_of_the_project(*r, note, edited_note) {
                 return Err(CommandError::OutOfRange(Some(*r)));
             }
             edited.push((*r, edited_note));
@@ -866,6 +860,12 @@ impl Project {
             *self.note_mut(r).expect("checked above") = note;
         }
         Ok(refs)
+    }
+
+    fn carries_out_of_the_project(&self, r: NoteRef, was: Note, now: Note) -> bool {
+        let placed = self.first_placement_of(r.clip);
+        let end = self.length_ticks();
+        placed.to_timeline(now.start_tick) >= end && placed.to_timeline(was.start_tick) < end
     }
 
     fn check_note(&self, r: NoteRef, note: Note, change: NoteChange) -> Result<Note, CommandError> {

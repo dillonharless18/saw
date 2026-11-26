@@ -634,8 +634,8 @@ fn deleted_card(name: &str, notes: usize) -> String {
     }
 }
 
-fn leaves_every_note_alone(step: Option<&[Command]>) -> bool {
-    step.is_some_and(|commands| !commands.is_empty() && commands.iter().all(Command::leaves_the_notes_alone))
+fn keeps_an_open_proposal(step: &[Command]) -> bool {
+    !step.is_empty() && step.iter().all(Command::leaves_the_notes_alone)
 }
 
 #[derive(Debug)]
@@ -813,10 +813,10 @@ impl Session {
 
     fn take_step<T>(
         &mut self,
-        notes_left_alone: bool,
+        keeps_the_proposal: bool,
         step: impl FnOnce(&mut History, &mut Project) -> Result<T, CommandError>,
     ) -> Result<T, CommandError> {
-        if !notes_left_alone {
+        if !keeps_the_proposal {
             self.close_proposal();
         }
         let taken = step(&mut self.history, &mut self.project)?;
@@ -825,18 +825,18 @@ impl Session {
     }
 
     pub fn edit(&mut self, commands: Vec<Command>) -> Result<Vec<NoteRef>, CommandError> {
-        let notes_left_alone = leaves_every_note_alone(Some(&commands));
-        self.take_step(notes_left_alone, |history, project| history.apply(project, commands))
+        let keeps_the_proposal = keeps_an_open_proposal(&commands);
+        self.take_step(keeps_the_proposal, |history, project| history.apply(project, commands))
     }
 
     pub fn undo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {
-        let notes_left_alone = leaves_every_note_alone(self.history.next_undo());
-        self.take_step(notes_left_alone, |history, project| history.undo(project))
+        let keeps_the_proposal = self.history.next_undo().is_some_and(keeps_an_open_proposal);
+        self.take_step(keeps_the_proposal, |history, project| history.undo(project))
     }
 
     pub fn redo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {
-        let notes_left_alone = leaves_every_note_alone(self.history.next_redo());
-        self.take_step(notes_left_alone, |history, project| history.redo(project))
+        let keeps_the_proposal = self.history.next_redo().is_some_and(keeps_an_open_proposal);
+        self.take_step(keeps_the_proposal, |history, project| history.redo(project))
     }
 
     pub fn done_step_ids(&self) -> Vec<u64> {

@@ -547,6 +547,44 @@ pub struct MixChange<'a> {
     pub volume_percent: Option<u8>,
 }
 
+const FADER_TOP_PERCENT: u8 = 100;
+
+impl MixChange<'_> {
+    fn asks_nothing(&self) -> bool {
+        self.muted.is_none() && self.soloed.is_none() && self.volume_percent.is_none()
+    }
+
+    fn too_loud(&self) -> Option<u8> {
+        self.volume_percent.filter(|percent| *percent > FADER_TOP_PERCENT)
+    }
+}
+
+fn mix_settings(change: &MixChange, was_percent: u8) -> Vec<(TrackSetting, String)> {
+    [
+        change.muted.map(|on| (TrackSetting::Muted(on), mute_said(on).to_string())),
+        change.soloed.map(|on| (TrackSetting::Soloed(on), solo_said(on).to_string())),
+        change
+            .volume_percent
+            .filter(|percent| *percent != was_percent)
+            .map(|percent| (volume_setting(percent), format!("volume {was_percent}% → {percent}%"))),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+fn mute_said(on: bool) -> &'static str {
+    if on { "muted" } else { "unmuted" }
+}
+
+fn solo_said(on: bool) -> &'static str {
+    if on { "soloed" } else { "no longer soloed" }
+}
+
+fn volume_setting(percent: u8) -> TrackSetting {
+    TrackSetting::Volume(f32::from(percent) / f32::from(FADER_TOP_PERCENT) * REST_VOLUME)
+}
+
 /// Why a track's mix was not changed. Worded for the model that asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MixError {
@@ -762,46 +800,31 @@ impl Session {
     /// sets them, it takes effect at once, is saved with the project, and is
     /// not an undo step. Returns what changed, a line for each.
     pub fn mix_track(&mut self, change: MixChange) -> Result<Vec<String>, MixError> {
-        let MixChange {
-            track: name,
-            muted,
-            soloed,
-            volume_percent,
-        } = change;
-        let track = self.project.track_called(name).map_err(|known| MixError::UnknownTrack {
-            name: name.to_string(),
-            known,
-        })?;
+        let track = self.track_or(change.track, |name, known| MixError::UnknownTrack { name, known })?;
         let (id, was_percent) = (track.id, track.volume_percent());
         let as_it_is = MixError::AlreadySo {
             muted: track.muted,
             soloed: track.soloed,
             volume_percent: was_percent,
         };
-        if muted.is_none() && soloed.is_none() && volume_percent.is_none() {
+        if change.asks_nothing() {
             return Err(MixError::NothingAsked);
         }
-        if let Some(percent) = volume_percent.filter(|percent| *percent > 100) {
+        if let Some(percent) = change.too_loud() {
             return Err(MixError::BadVolume { percent });
         }
-        // Each setting with what is said if it changes anything. Every one can be made: the track is there and the volume is one.
-        let settings = [
-            muted.map(|on| (TrackSetting::Muted(on), if on { "muted".to_string() } else { "unmuted".to_string() })),
-            soloed.map(|on| (TrackSetting::Soloed(on), if on { "soloed".to_string() } else { "no longer soloed".to_string() })),
-            // A volume that is the one the track is told to have already is no change, whatever lies past the point.
-            volume_percent.filter(|percent| *percent != was_percent).map(|percent| {
-                let volume = f32::from(percent) / 100.0 * REST_VOLUME;
-                (TrackSetting::Volume(volume), format!("volume {was_percent}% → {percent}%"))
-            }),
-        ];
-        let mut done = Vec::new();
-        for (setting, said) in settings.into_iter().flatten() {
-            let changed = self.set_track_setting(id, setting).expect("the track is there and the volume is one a fader has");
-            if changed {
-                done.push(format!("\"{name}\" {said}"));
-            }
-        }
+        let done = self.apply_mix(id, change.track, mix_settings(&change, was_percent));
         if done.is_empty() { Err(as_it_is) } else { Ok(done) }
+    }
+
+    fn apply_mix(&mut self, id: TrackId, name: &str, settings: Vec<(TrackSetting, String)>) -> Vec<String> {
+        settings
+            .into_iter()
+            .filter_map(|(setting, said)| {
+                let changed = self.set_track_setting(id, setting).expect("the track is there and the volume is one a fader has");
+                changed.then(|| format!("\"{name}\" {said}"))
+            })
+            .collect()
     }
 
     /// Set whether any track's notes are drawn behind another's, as

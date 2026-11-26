@@ -346,8 +346,10 @@ fn as_it_is(note: &TimelineNote) -> Note {
 
 #[cfg(test)]
 mod tests {
-    use super::{changed_length, refused_on_a_drum_track, scaled_length, scaled_velocity, transposed_pitch};
+    use super::{changed_length, refused_on_a_drum_track, scaled_length, scaled_velocity, transposed_pitch, whole_bars_holding};
     use crate::{Sound, Transform, TransformError};
+
+    const BAR: u64 = 3_840;
 
     #[test]
     fn a_pitch_is_transposed_within_c_minus_1_to_g9() {
@@ -406,5 +408,12 @@ mod tests {
             assert_eq!(refused_on_a_drum_track(kit, allowed), None, "{allowed:?}");
         }
         assert_eq!(refused_on_a_drum_track(Sound::Synth, Transform::Transpose { semitones: 2 }), None);
+    }
+
+    #[test]
+    fn a_transform_spans_whole_bars_from_the_earliest_start_to_the_latest() {
+        assert_eq!(whole_bars_holding([2 * BAR + 5, 100].into_iter(), BAR), (0, 3 * BAR));
+        assert_eq!(whole_bars_holding([BAR].into_iter(), BAR), (BAR, 2 * BAR));
+        assert_eq!(whole_bars_holding([2 * BAR - 1, BAR].into_iter(), BAR), (BAR, 2 * BAR));
     }
 }

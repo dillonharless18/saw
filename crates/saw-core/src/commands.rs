@@ -200,7 +200,7 @@ fn crosses_the_kit(was: Sound, now: Sound) -> bool {
     was.is_kit() != now.is_kit()
 }
 
-fn clip_ids_after(mut ids: Vec<ClipId>, clips: &[ClipEntry]) -> Result<Vec<ClipId>, CommandError> {
+fn clip_ids_after(mut ids: Vec<ClipId>, clips: &[MaybeClipAt]) -> Result<Vec<ClipId>, CommandError> {
     for (index, id, clip) in clips {
         ids.retain(|other| other != id);
         if clip.is_some() {
@@ -314,7 +314,7 @@ impl NoteChange {
 }
 
 type Applied = (Vec<NoteRef>, Command);
-type ClipEntry = (usize, ClipId, Option<Clip>);
+type MaybeClipAt = (usize, ClipId, Option<Clip>);
 type ClipAt = (usize, ClipId, Clip);
 type TrackPlacements = (TrackId, Vec<ClipPlacement>);
 
@@ -518,7 +518,7 @@ impl Project {
         self.timeline_notes().iter().filter(|n| n.track == id).map(|n| n.id).collect()
     }
 
-    fn restore_clips(&mut self, tracks: Vec<TrackPlacements>, clips: Vec<ClipEntry>) -> Result<Applied, CommandError> {
+    fn restore_clips(&mut self, tracks: Vec<TrackPlacements>, clips: Vec<MaybeClipAt>) -> Result<Applied, CommandError> {
         let ids = clip_ids_after(self.clips.iter().map(|(id, _)| *id).collect(), &clips)?;
         for (track, _) in &tracks {
             self.track_index(*track)?;
@@ -543,8 +543,8 @@ impl Project {
             .any(|t| placements_once_set(t, tracks).iter().any(|p| !ids.contains(&p.clip)))
     }
 
-    fn replace_clips(&mut self, clips: Vec<ClipEntry>) -> Vec<ClipEntry> {
-        let mut previous_clips: Vec<ClipEntry> = Vec::with_capacity(clips.len());
+    fn replace_clips(&mut self, clips: Vec<MaybeClipAt>) -> Vec<MaybeClipAt> {
+        let mut previous_clips: Vec<MaybeClipAt> = Vec::with_capacity(clips.len());
         for (index, id, clip) in clips {
             let at = self.clips.iter().position(|(other, _)| *other == id);
             let (was_at, was) = match at {

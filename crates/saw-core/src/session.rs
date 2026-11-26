@@ -667,8 +667,6 @@ impl Session {
         }
     }
 
-    /// Where the undo history stands now. Taken together with the copy of
-    /// the project that is about to be written to disk.
     pub fn save_point(&self) -> SavePoint {
         SavePoint {
             latest_step: self.history.undo_step_id(),
@@ -676,19 +674,11 @@ impl Session {
         }
     }
 
-    /// Give `track` a setting of how it is heard or shown (see `mix`): at
-    /// once, round the undo history, and without touching an open proposal.
-    /// Returns whether it changed anything; if it did, the project has a
-    /// change to save that undo cannot take back.
     pub fn set_track_setting(&mut self, track: TrackId, setting: TrackSetting) -> Result<bool, CommandError> {
         let changed = self.project.set_track_setting(track, setting)?;
         Ok(self.counted_outside_undo(changed))
     }
 
-    /// Set a track's mute, solo and volume as the model asks (see
-    /// `MixChange`): all of what is asked, or none of it. As when the user
-    /// sets them, it takes effect at once, is saved with the project, and is
-    /// not an undo step. Returns what changed, a line for each.
     pub fn mix_track(&mut self, change: MixChange) -> Result<Vec<String>, MixError> {
         let track = self.track_or(change.track, |name, known| MixError::UnknownTrack { name, known })?;
         let (id, was_percent) = (track.id, track.volume_percent());
@@ -717,8 +707,6 @@ impl Session {
             .collect()
     }
 
-    /// Set whether any track's notes are drawn behind another's, as
-    /// `set_track_setting` sets a track's. Returns whether it changed anything.
     pub fn set_others_shown(&mut self, shown: bool) -> bool {
         let changed = self.project.set_others_shown(shown);
         self.counted_outside_undo(changed)
@@ -729,18 +717,10 @@ impl Session {
         changed
     }
 
-    /// Record that the project as it stood at `point` is what is on disk.
-    /// The point is taken before the write and marked after it, so an edit
-    /// made in between stays unsaved.
     pub fn mark_saved(&mut self, point: SavePoint) {
         self.saved_at = point;
     }
 
-    /// Whether the project differs from what was last saved (or, if it never
-    /// was, from how it was opened or made). It follows the undo history:
-    /// undoing or redoing back to the saved step is being saved again,
-    /// unless a setting that is not an undo step has changed since. An open
-    /// proposal is not part of the project and does not count.
     pub fn has_unsaved_changes(&self) -> bool {
         self.save_point() != self.saved_at
     }
@@ -749,7 +729,6 @@ impl Session {
         &self.project
     }
 
-    /// The proposal waiting to be accepted or rejected, if any.
     pub fn proposal(&self) -> Option<&Proposal> {
         self.proposal.as_ref()
     }

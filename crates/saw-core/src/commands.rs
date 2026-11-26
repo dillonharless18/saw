@@ -972,9 +972,13 @@ impl Project {
 
 #[cfg(test)]
 mod tests {
+    use std::ops::Range;
+
     use super::{BarSpan, gap_around};
 
     const BAR: u64 = 3840;
+    const BAR_1: Range<u64> = 0..BAR;
+    const BAR_3: Range<u64> = 2 * BAR..3 * BAR;
 
     #[test]
     fn a_gap_runs_from_the_end_of_the_clip_before_to_the_start_of_the_clip_after() {
@@ -983,13 +987,13 @@ mod tests {
 
     #[test]
     fn a_gap_with_no_clip_after_runs_to_the_project_end_or_just_past_the_tick() {
-        assert_eq!(gap_around(2 * BAR, &[0..BAR], 4 * BAR), BAR..4 * BAR);
-        assert_eq!(gap_around(4 * BAR, &[0..BAR], 4 * BAR), BAR..4 * BAR + 1);
+        assert_eq!(gap_around(2 * BAR, &[BAR_1], 4 * BAR), BAR..4 * BAR);
+        assert_eq!(gap_around(4 * BAR, &[BAR_1], 4 * BAR), BAR..4 * BAR + 1);
     }
 
     #[test]
     fn a_gap_with_no_clip_before_runs_from_the_start() {
-        assert_eq!(gap_around(0, &[2 * BAR..3 * BAR], 4 * BAR), 0..2 * BAR);
+        assert_eq!(gap_around(0, &[BAR_3], 4 * BAR), 0..2 * BAR);
     }
 
     #[test]

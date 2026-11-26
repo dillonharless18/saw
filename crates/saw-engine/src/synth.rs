@@ -278,8 +278,6 @@ impl Voice {
     fn tune(&mut self, pitch: u8, patch: Patch, sample_rate: f32) {
         let sr = sample_rate;
         let freq = 440.0 * 2f32.powf((pitch as f32 - 69.0) / 12.0);
-        // Two saws sit either side of the pitch; any other wave is on it,
-        // and an FM wave's other sine is at its own multiple of it.
         let (first, second) = match patch.wave {
             Wave::TwoSaws { apart } => (1.0 - apart, 1.0 + apart),
             Wave::Fm { ratio, .. } => (1.0, ratio),

@@ -512,7 +512,7 @@ fn the_bass_is_as_strong_on_its_lowest_note_and_leaves_room_for_the_rest() {
 
     let (low, higher) = (peak(&played_from_its_start(&low, SECOND)), peak(&played_from_its_start(&higher, SECOND)));
 
-    assert!(low > 0.8 * higher, "E1_THE_BASS_GUITARS_LOWEST at {low} against A1 at {higher}");
+    assert!(low > 0.8 * higher, "E1 at {low} against A1 at {higher}");
     assert!(low < ROOM_LEFT_FOR_THE_REST && higher < ROOM_LEFT_FOR_THE_REST, "{low}, {higher}");
 }
 

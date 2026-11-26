@@ -6,7 +6,7 @@ use std::time::Duration;
 use saw_core::storage::{self, ChatEntry, StorageError};
 use saw_core::{
     BarsCopied, BarsCopy, ClipId, Command, CommandError, Hearing, Key, KeyChange, MixChange, NoteId, NoteRef, NotesWrite, Project, ProjectSettings,
-    PADS, Pad, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, SettingsChange, Sound, TimeSignature, TrackChange, TrackId, TrackSetting, Transform, TransformTarget, Variation,
+    PADS, Pad, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, SettingsChange, Sound, TimeSignature, Track, TrackChange, TrackId, TrackSetting, Transform, TransformTarget, Variation,
 };
 use saw_engine::output::start_default_output;
 use saw_engine::{EngineHandle, Sequence};
@@ -1472,6 +1472,76 @@ struct NotesWriteDto {
     into: Option<u32>,
 }
 
+impl NotesWriteDto {
+    fn as_write(&self) -> NotesWrite<'_> {
+        NotesWrite {
+            track: &self.track,
+            start_bar: self.start_bar,
+            end_bar: self.end_bar,
+            notes: &self.notes,
+            variation: self.variation.as_deref(),
+            into: self.into,
+        }
+    }
+
+    fn variation_label(&self) -> &str {
+        self.variation.as_deref().map(str::trim).unwrap_or("")
+    }
+}
+
+fn variation_written<'a>(proposal: &'a Proposal, label: &str) -> &'a Variation {
+    proposal
+        .variations
+        .iter()
+        .find(|v| v.label == label)
+        .unwrap_or(proposal.chosen())
+}
+
+fn what_the_user_has(written: &Variation, variations: usize) -> String {
+    if written.label.is_empty() {
+        "The user sees the proposal in their editor, can hear it, and decides whether to accept it.".to_string()
+    } else {
+        format!(
+            "It is variation \"{}\" of {variations} in the proposal so far; the user switches between the variations, \
+             hears each, and decides whether to accept one.",
+            written.label
+        )
+    }
+}
+
+fn track_name(tracks: &[Track], id: TrackId) -> &str {
+    tracks.iter().find(|t| t.id == id).map_or("", |t| t.name.as_str())
+}
+
+fn with_other_tracks(written: &Variation, tracks: &[Track]) -> String {
+    match written.parts.len() {
+        1 => String::new(),
+        _ => {
+            let names: Vec<String> = written.parts.iter().map(|part| format!("\"{}\"", track_name(tracks, part.track))).collect();
+            format!(" It is one with what is already proposed for other tracks: together they change {}.", names.join(", "))
+        }
+    }
+}
+
+fn write_summary(proposal: Option<&Proposal>, tracks: &[Track], write: &NotesWriteDto) -> Result<String, String> {
+    let proposal = proposal.ok_or("the write left no proposal open")?;
+    let written = variation_written(proposal, write.variation_label());
+    let what_the_user_has = what_the_user_has(written, proposal.variations.len());
+    let part = written
+        .parts
+        .iter()
+        .find(|part| track_name(tracks, part.track) == write.track)
+        .ok_or("the write left no part for its track")?;
+    let with_others = with_other_tracks(written, tracks);
+    Ok(format!(
+        "Proposed on the track \"{}\": {} note(s) in place of the {} that start there now.{with_others} \
+         {what_the_user_has} The music has not changed.",
+        write.track,
+        part.added.len(),
+        part.removed.len()
+    ))
+}
+
 /// Propose replacing the notes on `write.track` that start in bars
 /// `start_bar..=end_bar` with `notes` (text, one note per line). The project
 /// is not changed, but the proposal is what plays until the user flips back
@@ -1479,62 +1549,10 @@ struct NotesWriteDto {
 #[tauri::command]
 fn write_notes(state: tauri::State<'_, AppState>, write: NotesWriteDto) -> Result<WriteResult, String> {
     let mut session = lock(&state.session, "session")?;
-    session
-        .write_notes(NotesWrite {
-            track: &write.track,
-            start_bar: write.start_bar,
-            end_bar: write.end_bar,
-            notes: &write.notes,
-            variation: write.variation.as_deref(),
-            into: write.into,
-        })
-        .map_err(|e| e.to_string())?;
-    let proposal = session.proposal().ok_or("the write left no proposal open")?;
-    // The variation just written: found by its label (a rewritten one keeps
-    // its place), or the proposal's only one for a plain write.
-    let label = write.variation.as_deref().map(str::trim).unwrap_or("");
-    let written = proposal
-        .variations
-        .iter()
-        .find(|v| v.label == label)
-        .unwrap_or(proposal.chosen());
-    let count = proposal.variations.len();
-    let what_the_user_has = if written.label.is_empty() {
-        "The user sees the proposal in their editor, can hear it, and decides whether to accept it.".to_string()
-    } else {
-        format!(
-            "It is variation \"{}\" of {count} in the proposal so far; the user switches between the variations, \
-             hears each, and decides whether to accept one.",
-            written.label
-        )
-    };
-    // What was just written is the part for its track; the rest of the variation is what earlier writes put there.
-    let tracks = session.project().tracks();
-    let name_of = |id| tracks.iter().find(|t| t.id == id).map_or("", |t| t.name.as_str());
-    let part = written
-        .parts
-        .iter()
-        .find(|part| name_of(part.track) == write.track)
-        .ok_or("the write left no part for its track")?;
-    let with_others = match written.parts.len() {
-        1 => String::new(),
-        _ => {
-            let names: Vec<String> = written.parts.iter().map(|part| format!("\"{}\"", name_of(part.track))).collect();
-            format!(" It is one with what is already proposed for other tracks: together they change {}.", names.join(", "))
-        }
-    };
-    let summary = format!(
-        "Proposed on the track \"{}\": {} note(s) in place of the {} that start there now.{with_others} \
-         {what_the_user_has} The music has not changed.",
-        write.track,
-        part.added.len(),
-        part.removed.len()
-    );
+    session.write_notes(write.as_write()).map_err(|e| e.to_string())?;
+    let summary = write_summary(session.proposal(), session.project().tracks(), &write)?;
     play_session(&state, &session)?;
-    Ok(WriteResult {
-        summary,
-        project: ProjectView::of(&session),
-    })
+    Ok(WriteResult::of(summary, &session))
 }
 
 /// The project after an accept, the notes it added, whether anything was
@@ -1547,6 +1565,12 @@ struct AcceptResult {
     variation: Option<String>,
 }
 
+fn variation_to_be_accepted(proposal: Option<&Proposal>, id: u32) -> Option<String> {
+    proposal
+        .filter(|p| p.id == id && p.variations.len() > 1)
+        .map(|p| p.chosen().label.clone())
+}
+
 /// Apply the open proposal as one undo step, if it is still the one with
 /// this `id`. Otherwise (it was rejected, or replaced by a newer one)
 /// nothing changes and `accepted` is false.
@@ -1555,11 +1579,7 @@ fn accept_proposal(state: tauri::State<'_, AppState>, id: u32) -> Result<AcceptR
     let mut accepted = false;
     let mut variation = None;
     let edit = change(&state, |session| {
-        // Read off which variation is about to be applied: the core knows, the UI may be a step behind.
-        let chosen = session
-            .proposal()
-            .filter(|p| p.id == id && p.variations.len() > 1)
-            .map(|p| p.chosen().label.clone());
+        let chosen = variation_to_be_accepted(session.proposal(), id);
         let added = session.accept(id)?;
         accepted = added.is_some();
         variation = chosen.filter(|_| accepted);

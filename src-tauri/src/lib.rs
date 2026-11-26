@@ -1885,4 +1885,24 @@ mod tests {
             Err("there is no note number 12: a key's root is 0 (C) to 11 (B)".to_string())
         );
     }
+
+    #[test]
+    fn a_note_reference_is_read_and_written_in_the_pages_words() {
+        let read: NoteRefDto = serde_json::from_str(r#"{"clipId":7,"noteId":9}"#).unwrap();
+        assert_eq!(NoteRef::from(read), note(7, 9));
+        assert_eq!(serde_json::to_string(&NoteRefDto::from(note(7, 9))).unwrap(), r#"{"clipId":7,"noteId":9}"#);
+    }
+
+    fn track_setting(json: &str) -> TrackSetting {
+        serde_json::from_str::<TrackSettingDto>(json).expect("the page's words for a track setting").into()
+    }
+
+    #[test]
+    fn the_pages_words_for_each_track_setting_are_the_ones_read_here() {
+        assert_eq!(track_setting(r#"{"type":"muted","on":true}"#), TrackSetting::Muted(true));
+        assert_eq!(track_setting(r#"{"type":"soloed","on":false}"#), TrackSetting::Soloed(false));
+        assert_eq!(track_setting(r#"{"type":"volume","volume":0.5}"#), TrackSetting::Volume(0.5));
+        assert_eq!(track_setting(r#"{"type":"shownOnOthers","on":true}"#), TrackSetting::ShownOnOthers(true));
+        assert_eq!(track_setting(r#"{"type":"showsOthers","on":false}"#), TrackSetting::ShowsOthers(false));
+    }
 }

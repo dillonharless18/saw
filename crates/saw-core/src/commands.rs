@@ -10,7 +10,6 @@ use crate::notation::pads_with_pitches;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
-    /// Add a note at an absolute `start_tick`, into the clip placed on `track` there.
     AddNote {
         track: TrackId,
         pitch: u8,
@@ -18,13 +17,11 @@ pub enum Command {
         duration_ticks: u64,
         velocity: u8,
     },
-    /// Shift notes by the same amount in time and pitch.
     MoveNotes {
         notes: Vec<NoteRef>,
         delta_ticks: i64,
         delta_pitch: i32,
     },
-    /// Lengthen (or, with a negative delta, shorten) notes by the same amount.
     ResizeNotes {
         notes: Vec<NoteRef>,
         delta_ticks: i64,
@@ -32,105 +29,62 @@ pub enum Command {
     DeleteNotes {
         notes: Vec<NoteRef>,
     },
-    /// Move each note's start to the nearest multiple of `step_ticks` on the
-    /// project's timeline (halfway goes to the later one). Lengths are kept.
-    /// A note that would land outside its clip, or beyond the end of the
-    /// project, goes to the step before instead.
     QuantiseNotes {
         notes: Vec<NoteRef>,
         step_ticks: u64,
     },
-    /// Put each listed note's start (in its clip) back exactly: the inverse
-    /// of `QuantiseNotes`, which moves every note by its own amount.
     RestoreStarts {
         notes: Vec<(NoteRef, u64)>,
     },
-    /// Give each listed note the velocity beside it, 0 to 127 as anywhere
-    /// else a note is checked. A value for every note: whatever asks
-    /// decides the values (and may be stricter) and this only sets them.
     SetVelocities {
         notes: Vec<(NoteRef, u8)>,
     },
-    /// Make the project `bars` long. Notes beyond a nearer end are hidden,
-    /// not deleted, and the loop is kept inside the project. Each track's
-    /// last clip grows to reach a further end, so there is room to write.
     SetLength {
         bars: u32,
     },
-    /// Play at `bpm` beats a minute (`MIN_TEMPO` to `MAX_TEMPO`). Notes
-    /// keep their places in bars and beats.
     SetTempo {
         bpm: f64,
     },
-    /// Add a track called `name` (kept without the space around it), last
-    /// in the list, holding one empty clip from bar 1 as long as the
-    /// project: somewhere to write, anywhere in it.
     AddTrack {
         name: String,
-        /// What the track plays its notes with.
         sound: Sound,
     },
-    /// Copy a track: a new track straight after it in the list, called
-    /// `name` (by a new track's rule), with a copy of each of its clips, so
-    /// that its notes are its own, and the same sound and settings.
     DuplicateTrack {
         track: TrackId,
         name: String,
     },
-    /// Call a track `name` (kept without the space around it). The rule is
-    /// a new track's: something, and not another track's name.
     RenameTrack {
         track: TrackId,
         name: String,
     },
-    /// Play a track's notes with `sound`. Not to or from the drum kit while
-    /// the track has notes: a pitch would become a hit, or a hit a pitch.
     SetTrackSound {
         track: TrackId,
         sound: Sound,
     },
-    /// Take a track away, with its clips and their notes. Not the last one.
     RemoveTrack {
         track: TrackId,
     },
-    /// Put a removed track back exactly: itself at `index` in the list, and
-    /// each of its clips at the place it had among the clips. The inverse of
-    /// `RemoveTrack`, which is how undo keeps a track's identity.
     RestoreTrack {
         index: usize,
         track: Track,
         clips: Vec<(usize, ClipId, Clip)>,
     },
-    /// Set clips exactly, whatever a clip change did to them, keeping their
-    /// ids: the inverse of such a change, and the change itself. Each track
-    /// in `tracks` gets exactly the placements listed. Each entry of `clips`
-    /// is applied in turn: the clip with that id is taken out of the clip
-    /// list if it is there, and with `Some` put in at `index`, its place in
-    /// the list as it stands at that point. With `None` the index is ignored.
-    /// A clip a track places must still be there at the end.
     RestoreClips {
         tracks: Vec<(TrackId, Vec<ClipPlacement>)>,
         clips: Vec<(usize, ClipId, Option<Clip>)>,
     },
-    /// Put the project in `key`, or with `None` in no key. No note changes.
     SetKey {
         key: Option<Key>,
     },
-    /// Loop [start_tick, end_tick). The range must not be empty and must lie
-    /// inside the project.
     SetLoop {
         start_tick: u64,
         end_tick: u64,
     },
-    /// Put the length, the loop and the lengths of the clips that were
-    /// grown back exactly: the inverse of `SetLength`.
     RestoreExtent {
         bars: u32,
         loop_range: (u64, u64),
         clip_lengths: Vec<(ClipId, u64)>,
     },
-    /// Put deleted notes back under their original references: the inverse
-    /// of `DeleteNotes`, which is how undo keeps a note's identity.
     RestoreNotes {
         notes: Vec<(NoteRef, Note)>,
     },

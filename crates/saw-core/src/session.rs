@@ -1016,22 +1016,6 @@ impl Session {
         })
     }
 
-    /// Propose what `write` asks for. The project is not changed.
-    ///
-    /// A write whose `into` names the open proposal joins it. A plain write
-    /// joins a plain proposal (a transform's is one) as its part for the
-    /// write's track, so that one proposal can change several tracks. A
-    /// write with a `variation` label joins a set of labelled variations
-    /// the same way within the variation of that label, or as a further
-    /// variation if the label is new. Where the variation already has a
-    /// part for that track the two become one: the new write has its bars,
-    /// and what was proposed for other bars stays (so a long part can be
-    /// written a stretch at a time). A plain write is not put among
-    /// labelled variations, nor a labelled one beside a plain change: that
-    /// is refused, with what to do. A write that names no open proposal
-    /// starts a new one, in place of an open one, and that is the side
-    /// then heard. A write that fails leaves everything, an open proposal
-    /// included, as it was.
     pub fn write_notes(&mut self, write: NotesWrite) -> Result<&Proposal, WriteError> {
         let write = NotesWrite {
             variation: given_label(write.variation),
@@ -1041,10 +1025,6 @@ impl Session {
         self.propose(variation, write.into)
     }
 
-    /// Propose what `copy` asks for (see `BarsCopy`), and say what it came
-    /// to. The project is not changed. It joins the proposal `into` names as
-    /// a write does, and a copy that cannot be made leaves everything as it
-    /// was.
     pub fn copy_bars(&mut self, copy: BarsCopy) -> Result<BarsCopied, CopyError> {
         let label = given_label(copy.variation).unwrap_or(PLAIN);
         let tracks = self.tracks_to_copy(copy.track)?;
@@ -1168,9 +1148,6 @@ impl Session {
         self.proposal.as_ref().filter(|open| Some(open.id) == into)
     }
 
-    /// Put `variation` to the user: into the open proposal if `into` names
-    /// it (see `write_notes` for how it joins), as a new proposal otherwise.
-    /// A variation with no label is a plain change.
     fn propose(&mut self, variation: Variation, into: Option<u32>) -> Result<&Proposal, WriteError> {
         let Some(open) = self.open_to_join(into) else {
             return Ok(self.open_proposal(variation));
@@ -1211,8 +1188,6 @@ impl Session {
         open
     }
 
-    /// Open a new proposal holding just `variation`, in place of any that is
-    /// open. It is heard straight away: it is what was asked for.
     fn open_proposal(&mut self, variation: Variation) -> &Proposal {
         let id = self.next_proposal_id;
         self.next_proposal_id += 1;
@@ -1224,17 +1199,12 @@ impl Session {
         })
     }
 
-    /// Propose `transform` over the notes `target` names: a proposal of its
-    /// own, in place of one that is open, made of the notes it would change.
-    /// The project is not changed. A transform that cannot be made leaves
-    /// everything, an open proposal included, as it was.
     pub fn transform_notes(&mut self, target: TransformTarget, transform: Transform) -> Result<&Proposal, TransformError> {
         let variation = self.project.transformed(target, transform)?;
         let variation = self.tried(variation)?;
         Ok(self.open_proposal(variation))
     }
 
-    /// Check `write` against the project and turn it into a variation.
     fn variation_for(&self, write: &NotesWrite) -> Result<Variation, WriteError> {
         let NotesWrite {
             track,

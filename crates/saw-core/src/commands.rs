@@ -611,7 +611,7 @@ impl Project {
         // A note already hidden beyond the end of the project may stay beyond it.
         let project_end = self.length_ticks();
         let end = if start < project_end { clip_end.min(project_end) } else { clip_end };
-        let fits = |tick: u64| (placed.to_timeline(0)..end).contains(&tick);
+        let fits = |tick: u64| (placed.start_tick..end).contains(&tick);
 
         let before = start - start % step;
         let after = before + step;
@@ -623,9 +623,9 @@ impl Project {
         } else {
             start
         };
-        // The target lies in the note's reach (`start` does, and the rest are checked against `end`), so this is
-        // its clip tick; `start` itself, the fallback, is `clip_start`.
-        placed.to_clip(target, reach).unwrap_or(clip_start)
+        // The target lies in the note's reach: `start` does, and the others are checked against `end`, which is within
+        // `clip_end`. So this is its clip tick.
+        placed.to_clip(target, reach).expect("the target lies within the note's reach")
     }
 
     /// How far `QuantiseNotes` would move note `r` (see `quantised_start`):

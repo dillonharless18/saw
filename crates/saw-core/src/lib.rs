@@ -218,11 +218,12 @@ impl ClipPlacement {
     }
 
     /// The clip's tick at which timeline tick `tick` falls, for a clip
-    /// `length_ticks` long: `None` if `tick` is before the clip starts or
-    /// at or past its end.
-    pub(crate) fn to_clip(&self, tick: u64, length_ticks: u64) -> Option<u64> {
+    /// `reach_ticks` long (or, where a caller has no clip end, a bound
+    /// it gives): `None` if `tick` is before the clip starts or at or past
+    /// that bound.
+    pub(crate) fn to_clip(&self, tick: u64, reach_ticks: u64) -> Option<u64> {
         let clip_tick = tick.checked_sub(self.start_tick)?;
-        (clip_tick < length_ticks).then_some(clip_tick)
+        (clip_tick < reach_ticks).then_some(clip_tick)
     }
 }
 

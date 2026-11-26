@@ -15,18 +15,13 @@ use crate::{
     Project, REST_VOLUME, Sound, TimeSignature, Track, TrackId,
 };
 
-/// The file inside a project folder that holds the project.
 pub const PROJECT_FILE: &str = "project.json";
-/// What a project folder's name ends in.
 pub const FOLDER_EXTENSION: &str = "saw";
 
-/// What `format` says in every project file.
-const FORMAT: &str = "saw-project";
-/// The file format this version writes, and the newest it reads.
-const VERSION: u64 = 1;
+const PROJECT_FORMAT: &str = "saw-project";
+const PROJECT_VERSION: u64 = 1;
 
-/// No id counter in a file may be larger than this, so it can keep counting.
-const MAX_FILE_COUNTER: u32 = 1 << 31;
+const LARGEST_COUNTER_WITH_ROOM_TO_COUNT: u32 = 1 << 31;
 
 /// Why a project could not be opened or saved. Each reads as the end of a
 /// sentence about the project: "Could not open “Song”: it is damaged: …".
@@ -76,22 +71,19 @@ fn damaged(what: impl Into<String>) -> StorageError {
 struct ProjectFile {
     format: String,
     version: u64,
-    /// Ticks to a quarter note: what every tick count below is measured in.
-    ppq: u64,
+    #[serde(rename = "ppq")]
+    ticks_per_quarter_note: u64,
     tempo_bpm: f64,
     time_signature: TimeSignatureFile,
     length_bars: u32,
     #[serde(rename = "loop")]
     loop_range: LoopFile,
-    /// The key, or null for none. Absent from files saved before projects had one.
     #[serde(default)]
     key: Option<KeyFile>,
-    /// Whether any track's notes are drawn behind another's. Absent from files saved before this could be turned off.
-    #[serde(default = "yes")]
+    #[serde(default = "on_unless_turned_off")]
     others_shown: bool,
     tracks: Vec<TrackFile>,
     clips: Vec<ClipFile>,
-    /// The next id a new track or clip gets, so ids are never reused.
     next_id: u32,
 }
 
@@ -109,39 +101,35 @@ struct LoopFile {
 
 #[derive(Serialize, Deserialize)]
 struct KeyFile {
-    /// 0 is C, 11 is B.
     root: u8,
-    /// A scale's id, from the table of scales.
-    scale: String,
+    #[serde(rename = "scale")]
+    scale_id: String,
 }
 
 #[derive(Serialize, Deserialize)]
 struct TrackFile {
     id: u32,
     name: String,
-    /// What its notes are played with. Absent from files saved before tracks had sounds: they were all synths.
-    #[serde(default = "synth")]
+    #[serde(default = "sound_of_tracks_saved_before_there_were_sounds")]
     sound: String,
-    // How it is heard and shown. Absent from files saved before tracks had such settings.
     #[serde(default)]
     muted: bool,
     #[serde(default)]
     soloed: bool,
     #[serde(default = "rest_volume")]
     volume: f32,
-    #[serde(default = "yes")]
+    #[serde(default = "on_unless_turned_off")]
     shown_on_others: bool,
-    #[serde(default = "yes")]
+    #[serde(default = "on_unless_turned_off")]
     shows_others: bool,
     placements: Vec<PlacementFile>,
 }
 
-/// What a file that does not say gets for a setting that is on unless turned off.
-fn yes() -> bool {
+fn on_unless_turned_off() -> bool {
     true
 }
 
-fn synth() -> String {
+fn sound_of_tracks_saved_before_there_were_sounds() -> String {
     Sound::Synth.id().to_string()
 }
 
@@ -159,9 +147,7 @@ struct PlacementFile {
 struct ClipFile {
     id: u32,
     length_ticks: u64,
-    /// Every note, including any that start beyond the project's end.
     notes: Vec<NoteFile>,
-    /// The next id a new note in this clip gets.
     next_note_id: u32,
 }
 
@@ -169,8 +155,8 @@ struct ClipFile {
 struct NoteFile {
     id: u32,
     pitch: u8,
-    /// Counted from the clip's start.
-    start_tick: u64,
+    #[serde(rename = "start_tick")]
+    start_tick_in_clip: u64,
     duration_ticks: u64,
     velocity: u8,
 }
@@ -179,9 +165,9 @@ impl Project {
     /// The project as the text of its project file.
     pub fn to_file_text(&self) -> String {
         let file = ProjectFile {
-            format: FORMAT.to_string(),
-            version: VERSION,
-            ppq: PPQ,
+            format: PROJECT_FORMAT.to_string(),
+            version: PROJECT_VERSION,
+            ticks_per_quarter_note: PPQ,
             tempo_bpm: self.tempo_bpm,
             time_signature: self.time_signature.into(),
             length_bars: self.length_bars,
@@ -223,7 +209,7 @@ impl From<Key> for KeyFile {
     fn from(key: Key) -> Self {
         KeyFile {
             root: key.root(),
-            scale: key.scale().id.to_string(),
+            scale_id: key.scale().id.to_string(),
         }
     }
 }
@@ -269,7 +255,7 @@ impl From<&(NoteId, Note)> for NoteFile {
         NoteFile {
             id: id.0,
             pitch: note.pitch,
-            start_tick: note.start_tick,
+            start_tick_in_clip: note.start_tick,
             duration_ticks: note.duration_ticks,
             velocity: note.velocity,
         }
@@ -283,21 +269,18 @@ fn file_text(file: &impl Serialize, kind: &FileKind) -> String {
     text
 }
 
-/// One of the kinds of file in a project folder: what it is called in
-/// messages, what its `format` says, and the newest version this app reads.
 struct FileKind {
     called: &'static str,
     format: &'static str,
-    version: u64,
-    /// What JSON that does not name this format is refused as.
-    not_one: fn() -> StorageError,
+    newest_version: u64,
+    refusal_when_not_this_format: fn() -> StorageError,
 }
 
 const PROJECT_KIND: FileKind = FileKind {
     called: "project file",
-    format: FORMAT,
-    version: VERSION,
-    not_one: || StorageError::NotAProject,
+    format: PROJECT_FORMAT,
+    newest_version: PROJECT_VERSION,
+    refusal_when_not_this_format: || StorageError::NotAProject,
 };
 
 /// Read `text` as a file of `kind`: JSON that names that format and a
@@ -305,9 +288,9 @@ const PROJECT_KIND: FileKind = FileKind {
 fn parse_file<T: serde::de::DeserializeOwned>(text: &str, kind: &FileKind) -> Result<T, StorageError> {
     let value = read_json(text, kind)?;
     if !names_format(&value, kind.format) {
-        return Err((kind.not_one)());
+        return Err((kind.refusal_when_not_this_format)());
     }
-    check_version_before_anything_else(&value, kind.version)?;
+    check_version_before_anything_else(&value, kind.newest_version)?;
     lay_out(value, kind)
 }
 
@@ -346,7 +329,7 @@ fn lay_out<T: serde::de::DeserializeOwned>(value: Value, kind: &FileKind) -> Res
 
 impl ProjectFile {
     fn into_project(self) -> Result<Project, StorageError> {
-        check_ticks_per_quarter_note(self.ppq)?;
+        check_ticks_per_quarter_note(self.ticks_per_quarter_note)?;
         let time_signature = self.time_signature.into_time_signature()?;
         check_tempo(self.tempo_bpm)?;
         check_length(self.length_bars)?;
@@ -418,7 +401,7 @@ impl LoopFile {
 }
 
 fn check_id_counter(next_id: u32) -> Result<(), StorageError> {
-    if next_id > MAX_FILE_COUNTER {
+    if next_id > LARGEST_COUNTER_WITH_ROOM_TO_COUNT {
         return Err(damaged("its id counter is too large"));
     }
     Ok(())
@@ -561,7 +544,7 @@ impl From<&PlacementFile> for ClipPlacement {
 
 impl KeyFile {
     fn into_key(self) -> Result<Key, StorageError> {
-        Key::named(self.root, &self.scale).map_err(|e| damaged(format!("its key is not one there is ({e})")))
+        Key::named(self.root, &self.scale_id).map_err(|e| damaged(format!("its key is not one there is ({e})")))
     }
 }
 
@@ -585,7 +568,7 @@ impl ClipFile {
 }
 
 fn check_note_counter(clip: u32, next_note_id: u32, last_id: u32) -> Result<(), StorageError> {
-    if next_note_id > MAX_FILE_COUNTER {
+    if next_note_id > LARGEST_COUNTER_WITH_ROOM_TO_COUNT {
         return Err(damaged(format!("the note counter of clip {clip} is too large")));
     }
     if next_note_id <= last_id {
@@ -607,7 +590,7 @@ impl NoteFile {
         }
         Ok((
             NoteId(self.id),
-            Note::new(self.pitch, self.start_tick, self.duration_ticks, self.velocity),
+            Note::new(self.pitch, self.start_tick_in_clip, self.duration_ticks, self.velocity),
         ))
     }
 
@@ -632,7 +615,7 @@ impl NoteFile {
     }
 
     fn starts_within_reach(&self) -> bool {
-        self.start_tick <= MAX_TICKS
+        self.start_tick_in_clip <= MAX_TICKS
     }
 }
 
@@ -747,8 +730,8 @@ pub const CHAT_FILE: &str = "chat.json";
 const CHAT_KIND: FileKind = FileKind {
     called: "chat file",
     format: "saw-chat",
-    version: 1,
-    not_one: || damaged("the chat file is not a SAW chat file"),
+    newest_version: 1,
+    refusal_when_not_this_format: || damaged("the chat file is not a SAW chat file"),
 };
 
 /// Who an entry in the conversation is from. A notice is the app speaking.
@@ -809,7 +792,7 @@ struct ChatFileIn {
 pub fn save_chat(folder: &Path, entries: &[ChatEntry]) -> Result<(), StorageError> {
     let file = ChatFileOut {
         format: CHAT_KIND.format,
-        version: CHAT_KIND.version,
+        version: CHAT_KIND.newest_version,
         entries,
     };
     write_whole(folder, CHAT_FILE, &file_text(&file, &CHAT_KIND))

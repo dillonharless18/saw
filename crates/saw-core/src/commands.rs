@@ -91,9 +91,6 @@ pub enum Command {
 }
 
 impl Command {
-    /// Whether this command changes only the project's settings (its loop,
-    /// tempo, length or key, or a track's name) and not a single note. A change of length can still
-    /// hide the bars a proposal was written for; see `Session`.
     pub(crate) fn leaves_the_notes_alone(&self) -> bool {
         matches!(
             self,
@@ -102,7 +99,6 @@ impl Command {
                 | Command::SetLength { .. }
                 | Command::RestoreExtent { .. }
                 | Command::SetKey { .. }
-                // A proposal names its track by id, so the track's name is nothing to it.
                 | Command::RenameTrack { .. }
         )
     }

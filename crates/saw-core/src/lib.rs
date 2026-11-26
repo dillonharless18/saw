@@ -450,6 +450,18 @@ impl Project {
         self.clips.iter_mut().find(|(cid, _)| *cid == id).map(|(_, c)| c)
     }
 
+    /// Take the clip at `index` of the clip list out of the project. The
+    /// caller checks that the index is there.
+    fn take_clip_at(&mut self, index: usize) -> (ClipId, Clip) {
+        self.clips.remove(index)
+    }
+
+    /// Put a clip back in the clip list at `index`, so that it keeps its
+    /// place among the clips. The caller checks that the index is in range.
+    fn put_clip_at(&mut self, index: usize, id: ClipId, clip: Clip) {
+        self.clips.insert(index, (id, clip));
+    }
+
     /// Place `clip` on `track` starting at absolute `start_tick`.
     /// Unknown track ids are ignored.
     pub fn place_clip(&mut self, track: TrackId, clip: ClipId, start_tick: u64) {

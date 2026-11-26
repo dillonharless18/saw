@@ -509,7 +509,7 @@ impl Project {
                     .iter()
                     .rev()
                     .map(|i| {
-                        let (id, clip) = self.clips.remove(*i);
+                        let (id, clip) = self.take_clip_at(*i);
                         (*i, id, clip)
                     })
                     .collect();
@@ -534,7 +534,7 @@ impl Project {
                 let id = track.id;
                 self.tracks.insert(index, track);
                 for (place, clip_id, clip) in clips {
-                    self.clips.insert(place, (clip_id, clip));
+                    self.put_clip_at(place, clip_id, clip);
                 }
                 // The notes that are back, to be selected, as when deleted notes are restored.
                 let back = self.timeline_notes().iter().filter(|n| n.track == id).map(|n| n.id).collect();

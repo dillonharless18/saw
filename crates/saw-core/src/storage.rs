@@ -303,34 +303,45 @@ const PROJECT_KIND: FileKind = FileKind {
 /// Read `text` as a file of `kind`: JSON that names that format and a
 /// version this app reads, laid out as `T`.
 fn parse_file<T: serde::de::DeserializeOwned>(text: &str, kind: &FileKind) -> Result<T, StorageError> {
+    let value = read_json(text, kind)?;
+    if !names_format(&value, kind.format) {
+        return Err((kind.not_one)());
+    }
+    check_version_before_anything_else(&value, kind.version)?;
+    lay_out(value, kind)
+}
+
+fn read_json(text: &str, kind: &FileKind) -> Result<Value, StorageError> {
     let called = kind.called;
-    // Text that is JSON but not ours is something else's file; text that
-    // is not JSON at all is most likely ours, cut short or mistyped.
     if text.trim().is_empty() {
         return Err(damaged(format!("the {called} is empty")));
     }
-    let value: Value = serde_json::from_str(text).map_err(|e| {
+    serde_json::from_str(text).map_err(|e| {
         damaged(format!(
             "the {called} stops making sense at line {}, column {}",
             e.line(),
             e.column()
         ))
-    })?;
-    if value.get("format").and_then(Value::as_str) != Some(kind.format) {
-        return Err((kind.not_one)());
-    }
-    // The version first: a newer file may differ in any other way.
+    })
+}
+
+fn names_format(value: &Value, format: &str) -> bool {
+    value.get("format").and_then(Value::as_str) == Some(format)
+}
+
+fn check_version_before_anything_else(value: &Value, newest_version: u64) -> Result<(), StorageError> {
     match value.get("version").and_then(Value::as_u64) {
-        Some(found) if found > kind.version => {
-            return Err(StorageError::NewerVersion {
-                found,
-                supported: kind.version,
-            });
-        }
-        Some(1..) => {}
-        _ => return Err(damaged("the file format version is not a whole number from 1")),
+        Some(found) if found > newest_version => Err(StorageError::NewerVersion {
+            found,
+            supported: newest_version,
+        }),
+        Some(1..) => Ok(()),
+        _ => Err(damaged("the file format version is not a whole number from 1")),
     }
-    serde_json::from_value(value).map_err(|e| damaged(format!("the {called} is not laid out as expected ({e})")))
+}
+
+fn lay_out<T: serde::de::DeserializeOwned>(value: Value, kind: &FileKind) -> Result<T, StorageError> {
+    serde_json::from_value(value).map_err(|e| damaged(format!("the {} is not laid out as expected ({e})", kind.called)))
 }
 
 impl ProjectFile {

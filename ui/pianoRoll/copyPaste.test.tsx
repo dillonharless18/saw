@@ -211,12 +211,12 @@ describe("a paste that cannot be made", () => {
     await click(canvas, onLow);
     await pressCommand("c");
     bridge.respondBatch = () => {
-      throw "no clip on track 1 at tick 0";
+      throw "\"Synth\" has no clip at bar 2. Its clip is bar 1.";
     };
 
     await pressCommand("v");
 
-    expect(alert()).toBe("Could not paste: no clip on track 1 at tick 0");
+    expect(alert()).toBe("Could not paste: \"Synth\" has no clip at bar 2. Its clip is bar 1.");
   });
 });
 

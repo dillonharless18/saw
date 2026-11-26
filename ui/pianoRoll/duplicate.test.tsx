@@ -179,12 +179,12 @@ describe("a duplicate that cannot be made", () => {
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
     bridge.respondBatch = () => {
-      throw "no clip on track 1 at tick 960";
+      throw "\"Synth\" has no clip at bar 2. Its clip is bar 1.";
     };
 
     await pressDuplicate();
 
-    expect(alert()).toBe("Could not duplicate: no clip on track 1 at tick 960");
+    expect(alert()).toBe("Could not duplicate: \"Synth\" has no clip at bar 2. Its clip is bar 1.");
     expect(screen.getByText("1 note selected")).toBeTruthy();
   });
 

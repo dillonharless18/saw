@@ -210,6 +210,22 @@ pub struct ClipPlacement {
     pub start_tick: u64,
 }
 
+impl ClipPlacement {
+    /// The timeline tick at which the clip's tick `clip_tick` falls. Every
+    /// clip-to-timeline conversion goes through here and `to_clip`.
+    pub(crate) fn to_timeline(&self, clip_tick: u64) -> u64 {
+        self.start_tick + clip_tick
+    }
+
+    /// The clip's tick at which timeline tick `tick` falls, for a clip
+    /// `length_ticks` long: `None` if `tick` is before the clip starts or
+    /// at or past its end.
+    pub(crate) fn to_clip(&self, tick: u64, length_ticks: u64) -> Option<u64> {
+        let clip_tick = tick.checked_sub(self.start_tick)?;
+        (clip_tick < length_ticks).then_some(clip_tick)
+    }
+}
+
 /// What a synth track is called until the user says otherwise: the one a
 /// project starts with, and each one added ("Synth 2").
 pub const SYNTH_TRACK_NAME: &str = "Synth";
@@ -453,7 +469,7 @@ impl Project {
                 let Some(clip) = self.clip(placement.clip) else {
                     continue;
                 };
-                let heard = |n: &Note| n.start_tick < clip.length_ticks && placement.start_tick + n.start_tick < end;
+                let heard = |n: &Note| n.start_tick < clip.length_ticks && placement.to_timeline(n.start_tick) < end;
                 notes.extend(clip.notes().iter().filter(|(_, n)| heard(n)).map(|(id, n)| TimelineNote {
                     id: NoteRef {
                         clip: placement.clip,
@@ -462,7 +478,7 @@ impl Project {
                     track: track.id,
                     sound: track.sound,
                     pitch: n.pitch,
-                    start_tick: placement.start_tick + n.start_tick,
+                    start_tick: placement.to_timeline(n.start_tick),
                     duration_ticks: n.duration_ticks,
                     velocity: n.velocity,
                 }));
@@ -527,7 +543,7 @@ pub use session::{
 
 #[cfg(test)]
 mod tests {
-    use super::{Clip, Note, NoteId, PPQ};
+    use super::{Clip, ClipId, ClipPlacement, Note, NoteId, PPQ};
 
     const BAR: u64 = 4 * PPQ;
     const BEAT: u64 = PPQ;
@@ -537,6 +553,33 @@ mod tests {
 
     fn note(pitch: u8, start_tick: u64) -> Note {
         Note::new(pitch, start_tick, PPQ / 4, 100)
+    }
+
+    #[test]
+    fn a_clip_tick_maps_to_the_timeline_from_where_the_clip_starts() {
+        let placed = ClipPlacement { clip: ClipId(1), start_tick: 3 * BAR };
+
+        assert_eq!(placed.to_timeline(0), 3 * BAR);
+        assert_eq!(placed.to_timeline(BEAT), 3 * BAR + BEAT);
+    }
+
+    #[test]
+    fn a_timeline_tick_maps_back_to_the_clip_only_inside_it() {
+        let placed = ClipPlacement { clip: ClipId(1), start_tick: 3 * BAR };
+        let length = 2 * BAR;
+
+        assert_eq!(placed.to_clip(3 * BAR, length), Some(0));
+        assert_eq!(placed.to_clip(5 * BAR - 1, length), Some(2 * BAR - 1));
+        assert_eq!(placed.to_clip(3 * BAR - 1, length), None, "before the clip starts");
+        assert_eq!(placed.to_clip(5 * BAR, length), None, "at the clip's end");
+    }
+
+    #[test]
+    fn a_clip_at_tick_zero_maps_ticks_as_they_are() {
+        let placed = ClipPlacement { clip: ClipId(1), start_tick: 0 };
+
+        assert_eq!(placed.to_timeline(BEAT), BEAT);
+        assert_eq!(placed.to_clip(BEAT, BAR), Some(BEAT));
     }
 
     #[test]

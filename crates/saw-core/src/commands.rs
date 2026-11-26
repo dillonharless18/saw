@@ -319,7 +319,8 @@ impl Project {
                 }
                 let sound = self.sound_of_clip(placement.clip);
                 let clip = self.clip_mut(placement.clip).expect("placement found its clip");
-                let note = Note::new(pitch, start_tick - placement.start_tick, duration_ticks, velocity);
+                let clip_start = placement.to_clip(start_tick, clip.length_ticks).expect("placement_at found the tick inside its clip");
+                let note = Note::new(pitch, clip_start, duration_ticks, velocity);
                 let id = clip.insert_note(check(note, clip.length_ticks, sound, None, NoteChange::Add)?);
                 let added = vec![NoteRef {
                     clip: placement.clip,
@@ -601,16 +602,16 @@ impl Project {
     /// note inside the project beyond its end, the multiple on the other side
     /// is taken; if that will not do either, the note stays where it is.
     fn quantised_start(&self, r: NoteRef, clip_start: u64, step: u64) -> u64 {
-        let offset = self.clip_offset(r.clip);
+        let placed = self.first_placement_of(r.clip);
         let clip_length = self.clip(r.clip).expect("the note's clip exists").length_ticks;
         // A note already hidden beyond its clip's end may stay beyond it, as far as any tick may reach.
         let reach = if clip_start < clip_length { clip_length } else { MAX_TICKS + 1 };
-        let clip_end = offset + reach;
-        let start = offset + clip_start;
+        let clip_end = placed.to_timeline(reach);
+        let start = placed.to_timeline(clip_start);
         // A note already hidden beyond the end of the project may stay beyond it.
         let project_end = self.length_ticks();
         let end = if start < project_end { clip_end.min(project_end) } else { clip_end };
-        let fits = |tick: u64| (offset..end).contains(&tick);
+        let fits = |tick: u64| (placed.to_timeline(0)..end).contains(&tick);
 
         let before = start - start % step;
         let after = before + step;
@@ -622,7 +623,9 @@ impl Project {
         } else {
             start
         };
-        target - offset
+        // The target lies in the note's reach (`start` does, and the rest are checked against `end`), so this is
+        // its clip tick; `start` itself, the fallback, is `clip_start`.
+        placed.to_clip(target, reach).unwrap_or(clip_start)
     }
 
     /// How far `QuantiseNotes` would move note `r` (see `quantised_start`):
@@ -648,9 +651,10 @@ impl Project {
         previous
     }
 
-    /// Where on the timeline `clip` first starts (0 if it is not placed).
-    fn clip_offset(&self, clip: ClipId) -> u64 {
-        self.placements_of(clip).map(|p| p.start_tick).min().unwrap_or(0)
+    /// Where `clip` first plays: its earliest placement, or, if it is not
+    /// placed, one at tick 0, so its notes are read as they would be there.
+    fn first_placement_of(&self, clip: ClipId) -> ClipPlacement {
+        self.placements_of(clip).min_by_key(|p| p.start_tick).copied().unwrap_or(ClipPlacement { clip, start_tick: 0 })
     }
 
     fn placements_of(&self, clip: ClipId) -> impl Iterator<Item = &ClipPlacement> {
@@ -668,7 +672,8 @@ impl Project {
             .filter_map(|t| t.placements.iter().max_by_key(|p| p.start_tick))
             .filter(|last| self.placements_of(last.clip).count() == 1)
             .filter_map(|last| {
-                let needed = end.saturating_sub(last.start_tick);
+                // The clip's tick at the project's end, with no bound: the clip is to grow to reach it. 0 if the end is before the clip.
+                let needed = last.to_clip(end, u64::MAX).unwrap_or(0);
                 let clip = self.clip(last.clip)?;
                 (clip.length_ticks < needed).then_some((last.clip, needed))
             })
@@ -746,10 +751,7 @@ impl Project {
         track
             .placements
             .iter()
-            .find(|pl| {
-                self.clip(pl.clip)
-                    .is_some_and(|c| (pl.start_tick..pl.start_tick + c.length_ticks).contains(&tick))
-            })
+            .find(|pl| self.clip(pl.clip).is_some_and(|c| pl.to_clip(tick, c.length_ticks).is_some()))
             .copied()
     }
 
@@ -766,9 +768,9 @@ impl Project {
             let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
             let edited_note = self.check_note(*r, edit(*r, note)?, NoteChange::Edit { was: note })?;
             // An edit may not carry a note out of the project (one already hidden beyond the end may stay there).
-            let offset = self.clip_offset(r.clip);
+            let placed = self.first_placement_of(r.clip);
             let end = self.length_ticks();
-            if offset + edited_note.start_tick >= end && offset + note.start_tick < end {
+            if placed.to_timeline(edited_note.start_tick) >= end && placed.to_timeline(note.start_tick) < end {
                 return Err(CommandError::OutOfRange(Some(*r)));
             }
             edited.push((*r, edited_note));

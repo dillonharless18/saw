@@ -17,11 +17,11 @@ fn render_demo_two_bars() -> Vec<f32> {
     let project = Project::demo();
     let (_, loop_end) = project.loop_range();
     let frames = project.frame_at_tick(loop_end, SMALL_FILE_SAMPLE_RATE) as usize;
-    render_demo(frames)
+    render(&project, frames)
 }
 
-fn render_demo(frames: usize) -> Vec<f32> {
-    render_offline(Sequence::from_project(&Project::demo(), SMALL_FILE_SAMPLE_RATE), SMALL_FILE_SAMPLE_RATE, frames)
+fn render(project: &Project, frames: usize) -> Vec<f32> {
+    render_offline(Sequence::from_project(project, SMALL_FILE_SAMPLE_RATE), SMALL_FILE_SAMPLE_RATE, frames)
 }
 
 fn to_i16_bytes(samples: &[f32]) -> Vec<u8> {
@@ -75,12 +75,12 @@ fn the_tolerance_across_machines_is_about_33_steps_of_16_bit_audio() {
 
 #[test]
 fn an_offline_render_is_the_frames_asked_for_and_a_shorter_one_is_the_start_of_a_longer_one() {
-    let not_a_whole_number_of_blocks = 1_000;
-    let longer = render_demo(not_a_whole_number_of_blocks * 3);
-    let shorter = render_demo(not_a_whole_number_of_blocks);
+    let frames_ending_in_a_short_block = 1_000;
+    let longer = render(&Project::demo(), frames_ending_in_a_short_block * 3);
+    let shorter = render(&Project::demo(), frames_ending_in_a_short_block);
 
     assert!(shorter.iter().any(|&s| s != 0.0), "the demo sounds from its first beat");
-    assert_eq!(shorter.len(), not_a_whole_number_of_blocks);
-    assert_eq!(longer.len(), not_a_whole_number_of_blocks * 3);
-    assert_eq!(shorter[..], longer[..not_a_whole_number_of_blocks]);
+    assert_eq!(shorter.len(), frames_ending_in_a_short_block);
+    assert_eq!(longer.len(), frames_ending_in_a_short_block * 3);
+    assert_eq!(shorter[..], longer[..frames_ending_in_a_short_block]);
 }

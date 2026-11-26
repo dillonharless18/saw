@@ -1,6 +1,6 @@
 mod common;
 
-use common::{a_note_not_in_the_clip_of, add_sixteenth, one_clip_project, project_with, refs, refs_of, summary, BAR, C4, E4, FIXTURE_CLIP_END, FIXTURE_CLIP_LENGTH, FIXTURE_CLIP_START, SIXTEENTH};
+use common::{a_note_not_in_the_clip_of, add_sixteenth, one_clip_project, OneClip, project_with, refs, refs_of, summary, BAR, C4, E4, FIXTURE_CLIP_END, FIXTURE_CLIP_LENGTH, FIXTURE_CLIP_START, SIXTEENTH};
 use saw_core::{Clip, Command, CommandError, History, Note, NoteRef, Project};
 
 #[test]
@@ -390,7 +390,7 @@ fn quantising_with_no_step_or_a_note_that_is_not_there_changes_nothing() {
 #[test]
 fn quantising_measures_on_the_timeline_not_inside_the_clip_and_never_moves_a_note_before_its_clip() {
     let a_hundred_ticks_into_the_project = 100;
-    let (mut p, _, _) = one_clip_project(Clip::midi(BAR, vec![Note::new(C4, 10, SIXTEENTH, 100)]), a_hundred_ticks_into_the_project);
+    let OneClip { project: mut p, .. } = one_clip_project(Clip::midi(BAR, vec![Note::new(C4, 10, SIXTEENTH, 100)]), a_hundred_ticks_into_the_project);
     let notes = refs(&p);
 
     p.apply(Command::QuantiseNotes { notes, step_ticks: SIXTEENTH })
@@ -505,6 +505,6 @@ fn undoing_a_delete_of_a_note_listed_twice_puts_the_note_back_once() {
 
 #[test]
 fn the_fixtures_clip_and_track_ids_come_in_the_order_they_are_added() {
-    let (_, track, clip) = one_clip_project(Clip::midi(BAR, Vec::new()), 0);
+    let OneClip { track, clip, .. } = one_clip_project(Clip::midi(BAR, Vec::new()), 0);
     assert!(clip.0 < track.0, "clip {clip:?} is added before track {track:?}");
 }

@@ -1,6 +1,6 @@
 mod common;
 
-use common::{BAR, C4, E4, G4, QUARTER, one_clip_project, project_with, refs, refs_of, summary};
+use common::{BAR, C4, E4, G4, QUARTER, OneClip, one_clip_project, project_with, refs, refs_of, summary};
 use saw_core::{Clip, Command, CommandError, History, Note, NoteRef, NotesWrite, Project, Session, TimeSignature, TrackId, WriteError};
 
 fn set_length(bars: u32) -> Command {
@@ -62,7 +62,7 @@ fn only_the_notes_that_start_inside_their_clip_are_heard() {
     let at_the_clips_end = Note::new(E4, BAR, QUARTER, 100);
     let past_the_clips_end = Note::new(G4, 2 * BAR, QUARTER, 100);
     let one_bar_long_at_bar_2 = Clip::midi(BAR, vec![last_tick_inside, at_the_clips_end, past_the_clips_end]);
-    let (p, _, clip) = one_clip_project(one_bar_long_at_bar_2, BAR);
+    let OneClip { project: p, clip, .. } = one_clip_project(one_bar_long_at_bar_2, BAR);
 
     let heard_with_its_whole_length_though_it_rings_past_the_clips_end = [(C4, 2 * BAR - 1, QUARTER, 100)];
     assert_eq!(summary(&p), heard_with_its_whole_length_though_it_rings_past_the_clips_end);
@@ -250,7 +250,7 @@ fn changing_the_length_by_hand_discards_an_open_proposal_only_if_it_cuts_it_off(
 }
 
 fn a_clip_over_bar_1_only() -> (Project, TrackId) {
-    let (p, track, _) = one_clip_project(Clip::midi(BAR, vec![Note::new(C4, 0, QUARTER, 100)]), 0);
+    let OneClip { project: p, track, .. } = one_clip_project(Clip::midi(BAR, vec![Note::new(C4, 0, QUARTER, 100)]), 0);
     (p, track)
 }
 
@@ -297,7 +297,7 @@ fn setting_the_same_length_again_records_nothing_alone_or_in_a_batch() {
 
 #[test]
 fn a_clip_placed_more_than_once_is_left_alone_when_the_project_grows_so_its_copies_do_not_overlap() {
-    let (mut p, track, clip) = one_clip_project(Clip::midi(BAR, vec![Note::new(C4, 0, QUARTER, 100)]), 0);
+    let OneClip { project: mut p, track, clip } = one_clip_project(Clip::midi(BAR, vec![Note::new(C4, 0, QUARTER, 100)]), 0);
     p.place_clip(track, clip, BAR);
 
     p.apply(set_length(8)).unwrap();

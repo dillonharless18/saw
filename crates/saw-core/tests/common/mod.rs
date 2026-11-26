@@ -19,17 +19,23 @@ pub fn four_four() -> Project {
     Project::new(120.0, TimeSignature::new(4, 4))
 }
 
-pub fn one_clip_project(clip: Clip, at_tick: u64) -> (Project, TrackId, ClipId) {
-    let mut p = four_four();
-    let clip = p.add_clip(clip);
-    let track = p.add_track("Synth");
-    p.place_clip(track, clip, at_tick);
-    (p, track, clip)
+pub struct OneClip {
+    pub project: Project,
+    pub track: TrackId,
+    pub clip: ClipId,
+}
+
+pub fn one_clip_project(clip: Clip, at_tick: u64) -> OneClip {
+    let mut project = four_four();
+    let clip = project.add_clip(clip);
+    let track = project.add_track("Synth");
+    project.place_clip(track, clip, at_tick);
+    OneClip { project, track, clip }
 }
 
 pub fn project_with(notes: Vec<Note>) -> (Project, TrackId) {
-    let (p, track, _) = one_clip_project(Clip::midi(FIXTURE_CLIP_LENGTH, notes), FIXTURE_CLIP_START);
-    (p, track)
+    let OneClip { project, track, .. } = one_clip_project(Clip::midi(FIXTURE_CLIP_LENGTH, notes), FIXTURE_CLIP_START);
+    (project, track)
 }
 
 pub fn add_sixteenth(track: TrackId, pitch: u8, start_tick: u64) -> Command {

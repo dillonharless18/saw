@@ -307,17 +307,22 @@ pub struct Project {
 
 impl Project {
     pub fn new(tempo_bpm: f64, time_signature: TimeSignature) -> Self {
-        Self {
+        let project = Self {
             tempo_bpm,
             time_signature,
             clips: Vec::new(),
             tracks: Vec::new(),
             length_bars: DEFAULT_BARS as u32,
-            loop_range: (0, time_signature.ticks_per_bar() * DEFAULT_BARS),
+            loop_range: (0, 0),
             key: None,
             others_shown: true,
             next_id: 1,
-        }
+        };
+        Self { loop_range: project.whole_project_loop(), ..project }
+    }
+
+    fn whole_project_loop(&self) -> (u64, u64) {
+        (0, self.length_ticks())
     }
 
     pub fn tempo_bpm(&self) -> f64 {

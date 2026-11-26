@@ -13,9 +13,11 @@ import { createFakeBridge } from "./fakeBridge";
 import { renderLoaded } from "./renderLoaded";
 import { click, onLow, project, useFixedRollSize } from "./rollFixture";
 
+// Taken once, at load: read in beforeEach it could be a clock already mocked.
+const realNow = performance.now.bind(performance);
+
 beforeEach(useFixedRollSize);
 beforeEach(() => {
-  const realNow = performance.now.bind(performance);
   let lost = 0;
   vi.spyOn(performance, "now").mockImplementation(() => realNow() + (lost += 10));
 });

@@ -3,7 +3,7 @@
 // The bridge is faked at the IPC boundary; `respond` plays the Rust core.
 // The roll is laid out and clicked through `testing/rollFixture.ts`.
 
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
@@ -211,13 +211,12 @@ describe("undo and redo", () => {
 
   it("leaves Z without ⌘, and ⌘Z in a text field, alone", async () => {
     const bridge = createFakeBridge(project);
-    render(
+    await renderLoaded(
       <>
         <App bridge={bridge} />
         <input aria-label="chat" />
       </>,
     );
-    await screen.findByLabelText("Piano roll");
 
     await pressZ({ metaKey: false });
     await act(async () => {

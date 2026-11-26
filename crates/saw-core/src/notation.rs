@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use crate::{Key, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Position, Project, Sound, TimelineNote, Track, TrackId};
+use crate::{Key, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Position, Project, Sound, TimeSignature, TimelineNote, Track, TrackId};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -149,6 +149,32 @@ fn how_it_is_shown(track: &Track) -> [Option<String>; 2] {
         (!track.shown_on_others).then(|| "its notes are not drawn behind other tracks".to_string()),
         (!track.shows_others).then(|| "other tracks' notes are not drawn behind it".to_string()),
     ]
+}
+
+fn track_heading(track: &Track, scope: &str, notes: usize) -> String {
+    let sound = match track.sound.told_as() {
+        None => String::new(),
+        Some(_) => format!(" ({})", sound_in_words(track.sound)),
+    };
+    format!("Track {}{sound}{scope}: {}\n", quoted_name(&track.name), count(notes))
+}
+
+fn beat_unless_a_quarter(ts: TimeSignature) -> String {
+    match ts.denominator {
+        4 => String::new(),
+        other => format!(
+            " (a beat is {}, {} ticks; the tempo still counts quarter notes a minute)",
+            beat_name(other),
+            ts.ticks_per_beat()
+        ),
+    }
+}
+
+fn key_in_words(key: Option<Key>) -> String {
+    match key {
+        Some(key) => format!("Key: {}.", key.described()),
+        None => "No key is set.".to_string(),
+    }
 }
 
 pub(crate) fn quoted_name(name: &str) -> String {
@@ -347,12 +373,7 @@ impl Project {
             if on_track.is_empty() {
                 continue;
             }
-            // What the track plays, where it is not the synth: a kit with the words its hits are written with.
-            let sound = match track.sound.told_as() {
-                None => String::new(),
-                Some(_) => format!(" ({})", sound_in_words(track.sound)),
-            };
-            text.push_str(&format!("Track {}{sound}{scope}: {}\n", quoted_name(&track.name), count(on_track.len())));
+            text.push_str(&track_heading(track, scope, on_track.len()));
             for note in on_track {
                 text.push_str(&self.note_line(note));
             }
@@ -363,42 +384,30 @@ impl Project {
     /// The legend and what holds for the whole project.
     fn facts(&self) -> String {
         let ts = self.time_signature;
-        let notes = self.timeline_notes();
-        let extent = match (notes.first(), notes.iter().map(|n| n.start_tick.saturating_add(n.duration_ticks)).max()) {
-            (Some(first), Some(end)) => {
-                // A note ringing past the end of the project stops sounding there.
-                let last_tick = end.min(self.length_ticks()).saturating_sub(1);
-                format!(
-                    "Notes sound in {}.",
-                    bars(self.position_at(first.start_tick).bar, self.position_at(last_tick).bar)
-                )
-            }
-            _ => "The project has no notes.".to_string(),
-        };
-        // The legend counts ticks per quarter note; say so when the beat is not a quarter.
-        let beat = match ts.denominator {
-            4 => String::new(),
-            other => format!(
-                " (a beat is {}, {} ticks; the tempo still counts quarter notes a minute)",
-                beat_name(other),
-                ts.ticks_per_beat()
-            ),
-        };
-        let length = match self.length_bars {
-            1 => "1 bar".to_string(),
-            bars => format!("{bars} bars"),
-        };
-        let key = match self.key {
-            Some(key) => format!("Key: {}.", key.described()),
-            None => "No key is set.".to_string(),
-        };
         format!(
-            "{LEGEND}\nTempo {} bpm, time signature {}/{}{beat}. Loop: {} up to {}. {extent} The project is {length} long. {key}\n",
+            "{LEGEND}\nTempo {} bpm, time signature {}/{}{}. Loop: {} up to {}. {} The project is {} long. {}\n",
             self.tempo_bpm,
             ts.numerator,
             ts.denominator,
+            beat_unless_a_quarter(ts),
             self.position_at(self.loop_range.0),
             self.position_at(self.loop_range.1),
+            self.where_notes_sound(),
+            bars_long(self.length_bars),
+            key_in_words(self.key),
+        )
+    }
+
+    fn where_notes_sound(&self) -> String {
+        let notes = self.timeline_notes();
+        let ends = notes.iter().map(|n| n.start_tick.saturating_add(n.duration_ticks));
+        let (Some(first), Some(end)) = (notes.first(), ends.max()) else {
+            return "The project has no notes.".to_string();
+        };
+        let last_tick_heard = end.min(self.length_ticks()).saturating_sub(1);
+        format!(
+            "Notes sound in {}.",
+            bars(self.position_at(first.start_tick).bar, self.position_at(last_tick_heard).bar)
         )
     }
 
@@ -568,6 +577,10 @@ fn parse_velocity(text: &str) -> Result<u8, String> {
         .ok_or_else(|| format!("velocity `{text}` must be v0 to v127, such as v96"))
 }
 
+fn lines_with_words(text: &str) -> impl Iterator<Item = (usize, &str)> {
+    text.lines().enumerate().map(|(index, line)| (index + 1, line.trim())).filter(|(_, line)| !line.is_empty())
+}
+
 impl Project {
     /// Read note lines as the formatter writes them (`5.1.000 C3 1/8 v96`)
     /// into notes with absolute start ticks. Blank lines are skipped.
@@ -580,15 +593,11 @@ impl Project {
     pub fn parse_notes_for(&self, text: &str, sound: Sound) -> Result<Vec<Note>, NotesError> {
         let mut notes = Vec::new();
         let mut bad = Vec::new();
-        for (index, line) in text.lines().enumerate() {
-            let line = line.trim();
-            if line.is_empty() {
-                continue;
-            }
+        for (line_number, line) in lines_with_words(text) {
             match self.parse_note(line, sound) {
                 Ok(note) => notes.push(note),
                 Err(problem) => bad.push(BadLine {
-                    line: index + 1,
+                    line: line_number,
                     text: line.to_string(),
                     problem,
                 }),

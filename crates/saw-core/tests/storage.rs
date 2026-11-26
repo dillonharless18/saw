@@ -224,7 +224,7 @@ fn a_damaged_file_is_refused_saying_what_is_wrong() {
 }
 
 #[test]
-fn a_file_with_several_faults_is_refused_for_the_first_rule_in_file_order() {
+fn a_file_with_several_faults_is_refused_for_the_first_rule_checked() {
     let cases: Vec<(&str, Damage, &str)> = vec![
         ("ppq, meter", |f| { f["ppq"] = json!(480); f["time_signature"]["denominator"] = json!(3); }, "it counts 480 ticks to a quarter note, and SAW counts 960"),
         ("meter, tempo", |f| { f["time_signature"]["denominator"] = json!(3); f["tempo_bpm"] = json!(900.0); }, "6/3 is not a time signature SAW can use: 1 to 32 beats of a half, quarter, eighth or sixteenth note"),

@@ -733,14 +733,9 @@ impl Session {
         self.proposal.as_ref()
     }
 
-    /// What the model is told alongside each question: the project facts,
-    /// the selected notes, the tracks, and any proposal of its own that is
-    /// still open, so it can add to it or replace it knowingly.
-    ///
-    /// `showing` is the track the user has in the editor, if the app says.
-    pub fn chat_context(&self, selection: &[NoteRef], showing: Option<TrackId>) -> String {
+    pub fn chat_context(&self, selection: &[NoteRef], track_in_editor: Option<TrackId>) -> String {
         let mut text = self.project.describe_selection(selection);
-        text.push_str(&self.project.tracks_in_words(showing));
+        text.push_str(&self.project.tracks_in_words(track_in_editor));
         let Some(proposal) = &self.proposal else {
             return text;
         };
@@ -757,7 +752,7 @@ impl Session {
             [only] => text.push_str(&format!(" It changes the track {only}.")),
             [first @ .., last] => text.push_str(&format!(" It changes the tracks {} and {last}.", first.join(", "))),
         }
-        if proposal.variations.iter().all(|v| !v.label.is_empty()) {
+        if proposal.variations.iter().all(|v| v.label != PLAIN) {
             let labels: Vec<String> = proposal.variations.iter().map(|v| format!("\"{}\"", v.label)).collect();
             text.push_str(&format!(
                 " It offers variations {}; the user has selected \"{}\".",
@@ -769,14 +764,10 @@ impl Session {
         text
     }
 
-    /// Which side is being heard. Always the original with no proposal open.
     pub fn hearing(&self) -> Hearing {
         self.hearing
     }
 
-    /// Choose which side to hear, and return the side now heard. Changes
-    /// neither the project nor the undo history. With no proposal open there
-    /// is only the original, whatever is asked for.
     pub fn hear(&mut self, side: Hearing) -> Hearing {
         if self.proposal.is_some() {
             self.hearing = side;
@@ -784,8 +775,6 @@ impl Session {
         self.hearing
     }
 
-    /// Flip between hearing the original and the proposal, and return the
-    /// side now heard. Like `hear`, it changes nothing else.
     pub fn toggle_hearing(&mut self) -> Hearing {
         self.hear(match self.hearing {
             Hearing::Original => Hearing::Proposal,
@@ -793,21 +782,11 @@ impl Session {
         })
     }
 
-    /// What should sound: the project, or, while the proposal is being
-    /// heard, the project as the proposal would leave it. The engine plays
-    /// this, so an audition goes through the same path as everything else.
     pub fn audible(&self) -> Project {
-        let mut audible = self.project.clone();
-        if let (Hearing::Proposal, Some(proposal)) = (self.hearing, &self.proposal) {
-            for command in proposal.chosen().commands() {
-                // Checked when the variation was written; if the project has
-                // somehow moved on, the original is the honest thing to play.
-                if audible.apply(command).is_err() {
-                    return self.project.clone();
-                }
-            }
+        match (self.hearing, &self.proposal) {
+            (Hearing::Proposal, Some(proposal)) => self.with_variation_applied(proposal.chosen()).unwrap_or_else(|_| self.project.clone()),
+            _ => self.project.clone(),
         }
-        audible
     }
 
     /// Drop the open proposal, and with it the audition.

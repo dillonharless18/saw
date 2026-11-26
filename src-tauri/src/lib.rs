@@ -595,9 +595,13 @@ fn replace_project(state: &AppState, project: Project, folder: Option<PathBuf>) 
 /// Start a new, empty project in the given meter, in place of the open one.
 #[tauri::command]
 fn new_project(state: tauri::State<'_, AppState>, time_signature: TimeSignatureDto) -> Result<ProjectView, String> {
-    let TimeSignatureDto { numerator, denominator } = time_signature;
-    let time_signature = TimeSignature::try_new(numerator, denominator).map_err(|e| e.to_string())?;
-    replace_project(&state, Project::empty(time_signature), None)
+    replace_project(&state, Project::empty(time_signature.asked()?), None)
+}
+
+impl TimeSignatureDto {
+    fn asked(self) -> Result<TimeSignature, String> {
+        TimeSignature::try_new(self.numerator, self.denominator).map_err(|e| e.to_string())
+    }
 }
 
 /// Start from the demo loop, in place of the open project.
@@ -611,14 +615,24 @@ const PROJECTS_FOLDER: &str = "SAW";
 /// What a project that has never been saved is offered as a name.
 const UNTITLED: &str = "Untitled";
 
+const LAST_PROJECT_MARKER: &str = "last-project.txt";
+
+fn projects_folder_in(music: &Path) -> PathBuf {
+    music.join(PROJECTS_FOLDER)
+}
+
+fn last_project_marker_in(config: &Path) -> PathBuf {
+    config.join(LAST_PROJECT_MARKER)
+}
+
 /// Where the save and open panels start: `~/Music/SAW`.
 fn projects_folder(app: &AppHandle) -> Option<PathBuf> {
-    app.path().audio_dir().ok().map(|music| music.join(PROJECTS_FOLDER))
+    app.path().audio_dir().ok().map(|music| projects_folder_in(&music))
 }
 
 /// The file that notes which project to reopen at the next launch.
 fn last_project_marker(app: &AppHandle) -> Option<PathBuf> {
-    app.path().app_config_dir().ok().map(|config| config.join("last-project.txt"))
+    app.path().app_config_dir().ok().map(|config| last_project_marker_in(&config))
 }
 
 /// Note `folder` as the project to reopen at the next launch.
@@ -643,30 +657,67 @@ fn ask_where_to_save(app: &AppHandle, window: &tauri::WebviewWindow, name: &str)
         .set_parent(window)
         .set_title("Save project")
         .add_filter("SAW project", &[storage::FOLDER_EXTENSION])
-        .set_file_name(format!("{name}.{}", storage::FOLDER_EXTENSION));
+        .set_file_name(with_project_ending(name));
     if let Some(folder) = projects_folder(app) {
         // Made on the first save. If it cannot be, the panel starts wherever macOS puts it.
         if std::fs::create_dir_all(&folder).is_ok() {
             panel = panel.set_directory(folder);
         }
     }
-    let Some(mut folder) = panel.blocking_save_file().and_then(|chosen| chosen.into_path().ok()) else {
+    let Some(chosen) = panel.blocking_save_file().and_then(|chosen| chosen.into_path().ok()) else {
         return Ok(None);
     };
-    // The panel adds the ending itself; this is for when it has not.
+    match ending_given(chosen) {
+        ChosenFolder::AsTyped(folder) => Ok(Some(folder)),
+        ChosenFolder::EndingAdded(folder) if folder.exists() => Err(already_there_words(&folder)),
+        ChosenFolder::EndingAdded(folder) => Ok(Some(folder)),
+    }
+}
+
+fn with_project_ending(name: &str) -> String {
+    format!("{name}.{}", storage::FOLDER_EXTENSION)
+}
+
+#[derive(Debug, PartialEq)]
+enum ChosenFolder {
+    AsTyped(PathBuf),
+    EndingAdded(PathBuf),
+}
+
+fn ending_given(mut folder: PathBuf) -> ChosenFolder {
     if folder.extension().is_none_or(|e| e != storage::FOLDER_EXTENSION) {
         let mut name = folder.file_name().unwrap_or_default().to_os_string();
         name.push(format!(".{}", storage::FOLDER_EXTENSION));
         folder.set_file_name(name);
-        // The panel asked about replacing the name as typed, not this one.
-        if folder.exists() {
-            return Err(format!(
-                "Could not save: “{}” is already there. Save again and choose it by its full name, or another name.",
-                folder.file_name().unwrap_or_default().to_string_lossy()
-            ));
-        }
+        ChosenFolder::EndingAdded(folder)
+    } else {
+        ChosenFolder::AsTyped(folder)
     }
-    Ok(Some(folder))
+}
+
+fn already_there_words(folder: &Path) -> String {
+    format!(
+        "Could not save: “{}” is already there. Save again and choose it by its full name, or another name.",
+        folder.file_name().unwrap_or_default().to_string_lossy()
+    )
+}
+
+enum SaveTo {
+    Known(PathBuf),
+    Ask { name: String },
+}
+
+fn where_to_save(known: Option<PathBuf>, save_as: bool) -> SaveTo {
+    match known {
+        Some(folder) if !save_as => SaveTo::Known(folder),
+        known => SaveTo::Ask {
+            name: known.as_deref().map(storage::project_name).unwrap_or_else(|| UNTITLED.to_string()),
+        },
+    }
+}
+
+fn could_not_save_words(name: &str, error: &StorageError) -> String {
+    format!("Could not save “{name}”: {error}")
 }
 
 /// Save the open project: where it was last saved or opened from, or, if it
@@ -681,11 +732,10 @@ fn save_project(
     save_as: bool,
 ) -> Result<Option<NamedProject>, String> {
     let known = lock(&state.folder, "folder")?.clone();
-    let folder = match known {
-        Some(folder) if !save_as => folder,
-        known => {
-            let name = known.as_deref().map(storage::project_name);
-            let Some(folder) = ask_where_to_save(&app, &window, name.as_deref().unwrap_or(UNTITLED))? else {
+    let folder = match where_to_save(known, save_as) {
+        SaveTo::Known(folder) => folder,
+        SaveTo::Ask { name } => {
+            let Some(folder) = ask_where_to_save(&app, &window, &name)? else {
                 return Ok(None);
             };
             folder
@@ -698,7 +748,7 @@ fn save_project(
         let session = lock(&state.session, "session")?;
         (session.project().clone(), session.save_point())
     };
-    storage::save(&folder, &project).map_err(|e| format!("Could not save “{name}”: {e}"))?;
+    storage::save(&folder, &project).map_err(|e| could_not_save_words(&name, &e))?;
     remember_as_last(&app, &folder);
     let mut session = lock(&state.session, "session")?;
     // What was written is the project as it stood at `point`; an edit made since stays unsaved.
@@ -734,19 +784,21 @@ fn open_saved_project(
         return Ok(None);
     };
     let name = storage::project_name(&folder);
-    let project = storage::open(&folder).map_err(|e| {
-        let hint = match e {
-            StorageError::NotAProject => format!(
-                ". Choose a project's own folder: its name ends in .{}",
-                storage::FOLDER_EXTENSION
-            ),
-            _ => String::new(),
-        };
-        format!("Could not open “{name}”: {e}{hint}")
-    })?;
+    let project = storage::open(&folder).map_err(|e| could_not_open_words(&name, &e))?;
     remember_as_last(&app, &folder);
     let project = replace_project(&state, project, Some(folder))?;
     Ok(Some(NamedProject { project, name }))
+}
+
+fn could_not_open_words(name: &str, error: &StorageError) -> String {
+    let hint = match error {
+        StorageError::NotAProject => format!(
+            ". Choose a project's own folder: its name ends in .{}",
+            storage::FOLDER_EXTENSION
+        ),
+        _ => String::new(),
+    };
+    format!("Could not open “{name}”: {error}{hint}")
 }
 
 /// The conversation saved with the open project, oldest first: empty if the
@@ -761,7 +813,7 @@ fn load_chat(state: tauri::State<'_, AppState>) -> Result<Vec<ChatEntry>, String
     let Some(folder) = lock(&state.folder, "folder")?.clone() else {
         return Ok(Vec::new());
     };
-    storage::open_chat(&folder).map_err(|e| format!("The saved conversation could not be shown: {e}"))
+    storage::open_chat(&folder).map_err(|e| chat_not_shown_words(&e))
 }
 
 /// Save the conversation with the open project, in place of the one saved
@@ -772,8 +824,27 @@ fn save_chat(state: tauri::State<'_, AppState>, entries: Vec<ChatEntry>) -> Resu
     let Some(folder) = lock(&state.folder, "folder")?.clone() else {
         return Ok(false);
     };
-    storage::save_chat(&folder, &entries).map_err(|e| format!("The conversation could not be saved: {e}"))?;
+    storage::save_chat(&folder, &entries).map_err(|e| chat_not_saved_words(&e))?;
     Ok(true)
+}
+
+fn chat_not_shown_words(error: &StorageError) -> String {
+    format!("The saved conversation could not be shown: {error}")
+}
+
+fn chat_not_saved_words(error: &StorageError) -> String {
+    format!("The conversation could not be saved: {error}")
+}
+
+fn why_not_reopened(error: StorageError, folder: &Path, still_there: impl FnOnce() -> bool) -> String {
+    match error {
+        StorageError::NotAProject if !still_there() => format!("it is no longer at {}", folder.display()),
+        error => error.to_string(),
+    }
+}
+
+fn not_reopened_notice(name: &str, why: &str) -> String {
+    format!("Could not reopen “{name}”: {why}. A new project was started instead.")
 }
 
 /// Open the project that was open last, if one is noted. If it cannot be
@@ -788,15 +859,12 @@ fn reopen_last_project(app: &AppHandle, state: &AppState) {
     };
     let name = storage::project_name(&folder);
     let reopened = storage::open(&folder)
-        .map_err(|e| match e {
-            StorageError::NotAProject if !folder.exists() => format!("it is no longer at {}", folder.display()),
-            e => e.to_string(),
-        })
+        .map_err(|e| why_not_reopened(e, &folder, || folder.exists()))
         .and_then(|project| replace_project(state, project, Some(folder.clone())));
     if let Err(why) = reopened {
         storage::forget_last(&marker);
         if let Ok(mut notice) = state.launch_notice.lock() {
-            *notice = Some(format!("Could not reopen “{name}”: {why}. A new project was started instead."));
+            *notice = Some(not_reopened_notice(&name, &why));
         }
     }
 }

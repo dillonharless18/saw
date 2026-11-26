@@ -74,24 +74,17 @@ impl Proposal {
     }
 }
 
-/// A request to write notes: replace the notes on the track named `track`
-/// that start in bars `start_bar..=end_bar` with those in `notes` (text, one
-/// per line, as `read_region` lists them).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NotesWrite<'a> {
     pub track: &'a str,
     pub start_bar: u32,
     pub end_bar: u32,
     pub notes: &'a str,
-    /// A label, when this is one of several alternatives. Without one (or
-    /// with a blank one) the write is a proposal on its own.
     pub variation: Option<&'a str>,
-    /// The proposal a labelled write should join, if it is still open.
     pub into: Option<u32>,
 }
 
 impl<'a> NotesWrite<'a> {
-    /// A plain write: a proposal on its own, with no alternatives.
     pub fn new(track: &'a str, start_bar: u32, end_bar: u32, notes: &'a str) -> Self {
         Self {
             track,
@@ -260,12 +253,9 @@ impl fmt::Display for WriteError {
 
 impl std::error::Error for WriteError {}
 
-/// Project settings to change in one go (the AI's `set_project` tool).
-/// `None` leaves a setting as it is.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct ProjectSettings {
     pub length_bars: Option<u32>,
-    /// The first and last bar to loop, counted from 1, the last included.
     pub loop_bars: Option<(u32, u32)>,
     pub tempo_bpm: Option<f64>,
     pub key: Option<KeyChange>,
@@ -277,7 +267,6 @@ impl ProjectSettings {
     }
 }
 
-/// What to do about the project's key: put it in one, or in none.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum KeyChange {
     Set(Key),
@@ -306,14 +295,10 @@ fn is_run_of_bars_within(first: u32, last: u32, length_bars: u32) -> bool {
     1 <= first && first <= last && last <= length_bars
 }
 
-/// What a settings change did.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SettingsChange {
-    /// The undo step it made (see `Session::undo_step`).
     pub step: u64,
-    /// Each setting that is different now, as "before → after", for people to read.
     pub changes: Vec<String>,
-    /// Whether an open proposal had to go because it reached past the new end.
     pub proposal_discarded: bool,
 }
 
@@ -343,11 +328,6 @@ impl fmt::Display for SettingsError {
 
 impl std::error::Error for SettingsError {}
 
-/// A request to copy bars: the notes that start in bars
-/// `from_start_bar..=from_end_bar` are put again from `to_start_bar` on,
-/// `times` times back to back, in place of what starts there. On the track
-/// named `track`, or with none named on every track. What Duplicate and
-/// copy and paste are to the user.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BarsCopy<'a> {
     pub track: Option<&'a str>,
@@ -355,26 +335,16 @@ pub struct BarsCopy<'a> {
     pub from_end_bar: u32,
     pub to_start_bar: u32,
     pub times: u32,
-    /// A label, when the copy belongs to one of several alternatives (see `NotesWrite`).
     pub variation: Option<&'a str>,
-    /// The proposal the copy should join, if it is still open. Its notes
-    /// (those of the variation named) can then be copied as if they were
-    /// already in the music.
     pub into: Option<u32>,
 }
 
-/// What a copy of bars came to, for telling the model.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BarsCopied {
-    /// The proposal it is in.
     pub id: u32,
-    /// The bars copied to, in words: "bars 5 to 16".
     pub to: String,
-    /// Each track that had notes to copy, by name, with how many notes were put there.
     pub filled: Vec<(String, usize)>,
-    /// The tracks, by name, with nothing to copy but notes where the copy went: those bars are cleared.
     pub cleared: Vec<String>,
-    /// How many notes, in the music or only proposed, give way to the copy.
     pub replaced: usize,
 }
 
@@ -489,10 +459,6 @@ fn notes_starting_in(notes: &[TimelineNote], track: TrackId, (start, end): (u64,
     notes.iter().filter(|n| n.track == track && (start..end).contains(&n.start_tick)).copied().collect()
 }
 
-/// A change to how a track is heard, as the model asks for one: the track
-/// by its name, and any of its mute, solo and volume (none for one left as
-/// it is). The volume is a percentage of the fader: 100 is its top, where
-/// the track plays as written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MixChange<'a> {
     pub track: &'a str,
@@ -577,22 +543,12 @@ impl fmt::Display for MixError {
 
 impl std::error::Error for MixError {}
 
-/// A change to the tracks as the model asks for one: a track by its name,
-/// a sound by its word ("bass"), as the model is given them.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum TrackChange<'a> {
-    /// Add a track that plays `sound`, called `name`, or with none given
-    /// named for its sound as a track added by hand is ("Bass", "Bass 2").
     Add { name: Option<&'a str>, sound: &'a str },
-    /// Copy the track `track`, notes and all, as a track straight after
-    /// it called `name`, or with none given named after the original
-    /// ("Bass copy", "Bass copy 2").
     Duplicate { track: &'a str, name: Option<&'a str> },
-    /// Call the track `track` `name`.
     Rename { track: &'a str, name: &'a str },
-    /// Take the track `track` away, with its notes.
     Delete { track: &'a str },
-    /// Have the track `track` play `sound`.
     SetSound { track: &'a str, sound: &'a str },
 }
 

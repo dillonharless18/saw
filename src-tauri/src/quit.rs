@@ -42,13 +42,18 @@ pub(crate) fn on_window_event(window: &Window, event: &WindowEvent) {
 
 pub(crate) fn use_own_quit_item(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {
     match stock_quit_item(menu)? {
-        Some((app_menu, stock_quit)) => {
-            app_menu.remove(&stock_quit)?;
-            let quit = MenuItem::with_id(app, MENU_ID, QUIT_TEXT, true, Some(QUIT_SHORTCUT))?;
-            app_menu.append(&quit)?;
+        Some((app_menu, stock_quit)) => replace_stock_quit(app, &app_menu, &stock_quit),
+        None => {
+            eprintln!("{QUIT_NOT_REPLACED_WARNING}");
+            Ok(())
         }
-        None => eprintln!("{QUIT_NOT_REPLACED_WARNING}"),
     }
+}
+
+fn replace_stock_quit(app: &AppHandle, app_menu: &Submenu<Wry>, stock_quit: &PredefinedMenuItem<Wry>) -> tauri::Result<()> {
+    app_menu.remove(stock_quit)?;
+    let quit = MenuItem::with_id(app, MENU_ID, QUIT_TEXT, true, Some(QUIT_SHORTCUT))?;
+    app_menu.append(&quit)?;
     Ok(())
 }
 

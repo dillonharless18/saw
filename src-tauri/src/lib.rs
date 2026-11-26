@@ -666,27 +666,35 @@ fn save_project(
     state: tauri::State<'_, AppState>,
     save_as: bool,
 ) -> Result<Option<NamedProject>, String> {
-    let known = lock(&state.folder, "folder")?.clone();
-    let folder = match where_to_save(known, save_as) {
-        SaveTo::Known(folder) => folder,
-        SaveTo::Ask { name } => {
-            let Some(folder) = ask_where_to_save(&app, &window, &name)? else {
-                return Ok(None);
-            };
-            folder
-        }
+    let Some(folder) = folder_to_save_in(&app, &window, &state, save_as)? else {
+        return Ok(None);
     };
     let name = storage::project_name(&folder);
     let (project, point) = copy_to_save(&*lock(&state.session, "session")?);
     storage::save(&folder, &project).map_err(|e| could_not_save_words(&name, &e))?;
     remember_as_last(&app, &folder);
+    let project = mark_saved_in(&state, point, folder)?;
+    Ok(Some(NamedProject { project, name }))
+}
+
+fn folder_to_save_in(
+    app: &AppHandle,
+    window: &tauri::WebviewWindow,
+    state: &AppState,
+    save_as: bool,
+) -> Result<Option<PathBuf>, String> {
+    let known = lock(&state.folder, "folder")?.clone();
+    match where_to_save(known, save_as) {
+        SaveTo::Known(folder) => Ok(Some(folder)),
+        SaveTo::Ask { name } => ask_where_to_save(app, window, &name),
+    }
+}
+
+fn mark_saved_in(state: &AppState, point: SavePoint, folder: PathBuf) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
     session.mark_saved(point);
     *lock(&state.folder, "folder")? = Some(folder);
-    Ok(Some(NamedProject {
-        project: ProjectView::of(&session),
-        name,
-    }))
+    Ok(ProjectView::of(&session))
 }
 
 #[derive(Serialize)]
@@ -800,19 +808,31 @@ const FILE_MENU_ITEMS: [(&str, &str, &str); 4] = [
 ];
 
 fn add_file_items(app: &AppHandle, menu: &Menu<tauri::Wry>) -> tauri::Result<()> {
-    let [new, open, save, save_as] = FILE_MENU_ITEMS
-        .map(|(id, text, shortcut)| MenuItem::with_id(app, id, text, true, Some(shortcut)));
-    let (new, open, save, save_as) = (new?, open?, save?, save_as?);
-    let (after_open, after_save) = (PredefinedMenuItem::separator(app)?, PredefinedMenuItem::separator(app)?);
+    let [new, open, save, save_as] = own_file_items(app)?;
+    let (after_open, after_save) = two_separators(app)?;
     let items: [&dyn IsMenuItem<tauri::Wry>; 6] = [&new, &open, &after_open, &save, &save_as, &after_save];
 
     match stock_file_menu(menu)? {
         Some(file) => file.prepend_items(&items),
-        None => menu.insert(
-            &Submenu::with_items(app, FILE_MENU_TITLE, true, all_but_the_foot_separator(&items))?,
-            FILE_MENU_POSITION_AFTER_THE_APP_MENU,
-        ),
+        None => insert_own_file_menu(app, menu, all_but_the_foot_separator(&items)),
     }
+}
+
+fn own_file_items(app: &AppHandle) -> tauri::Result<[MenuItem<tauri::Wry>; 4]> {
+    let [new, open, save, save_as] = FILE_MENU_ITEMS
+        .map(|(id, text, shortcut)| MenuItem::with_id(app, id, text, true, Some(shortcut)));
+    Ok([new?, open?, save?, save_as?])
+}
+
+fn two_separators(app: &AppHandle) -> tauri::Result<(PredefinedMenuItem<tauri::Wry>, PredefinedMenuItem<tauri::Wry>)> {
+    Ok((PredefinedMenuItem::separator(app)?, PredefinedMenuItem::separator(app)?))
+}
+
+fn insert_own_file_menu(app: &AppHandle, menu: &Menu<tauri::Wry>, items: &[&dyn IsMenuItem<tauri::Wry>]) -> tauri::Result<()> {
+    menu.insert(
+        &Submenu::with_items(app, FILE_MENU_TITLE, true, items)?,
+        FILE_MENU_POSITION_AFTER_THE_APP_MENU,
+    )
 }
 
 const FILE_MENU_TITLE: &str = "File";

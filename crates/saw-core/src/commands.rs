@@ -272,6 +272,23 @@ fn describe(r: &Option<NoteRef>) -> String {
     }
 }
 
+fn clip_ids_after(mut ids: Vec<ClipId>, clips: &[ClipEntry]) -> Result<Vec<ClipId>, CommandError> {
+    for (index, id, clip) in clips {
+        ids.retain(|other| other != id);
+        if clip.is_some() {
+            if *index > ids.len() {
+                return Err(CommandError::ClipsDoNotFit);
+            }
+            ids.insert(*index, *id);
+        }
+    }
+    Ok(ids)
+}
+
+fn placements_once_set<'a>(track: &'a Track, tracks: &'a [TrackPlacements]) -> &'a [ClipPlacement] {
+    tracks.iter().rev().find(|(id, _)| *id == track.id).map_or(&track.placements, |(_, p)| p)
+}
+
 fn moved(r: NoteRef, note: Note, delta_ticks: i64, delta_pitch: i32) -> Result<Note, CommandError> {
     let start_tick = note.start_tick.checked_add_signed(delta_ticks);
     let pitch = shifted_pitch(note.pitch, delta_pitch);
@@ -347,6 +364,8 @@ enum NoteChange {
 }
 
 type Applied = (Vec<NoteRef>, Command);
+type ClipEntry = (usize, ClipId, Option<Clip>);
+type TrackPlacements = (TrackId, Vec<ClipPlacement>);
 
 impl Project {
     /// Apply one command. Returns the notes it created or changed.
@@ -536,33 +555,33 @@ impl Project {
         Ok((back, Command::RemoveTrack { track: id }))
     }
 
-    fn restore_clips(&mut self, tracks: Vec<(TrackId, Vec<ClipPlacement>)>, clips: Vec<(usize, ClipId, Option<Clip>)>) -> Result<Applied, CommandError> {
-        // Checked first, on the clip ids alone, so that a failure changes nothing. Each entry is checked
-        // against the list as the entries before it leave it, as the pass below will apply it.
-        let mut ids: Vec<ClipId> = self.clips.iter().map(|(id, _)| *id).collect();
-        for (index, id, clip) in &clips {
-            ids.retain(|other| other != id);
-            if clip.is_some() {
-                if *index > ids.len() {
-                    return Err(CommandError::ClipsDoNotFit);
-                }
-                ids.insert(*index, *id);
-            }
-        }
+    fn restore_clips(&mut self, tracks: Vec<TrackPlacements>, clips: Vec<ClipEntry>) -> Result<Applied, CommandError> {
+        let ids = clip_ids_after(self.clips.iter().map(|(id, _)| *id).collect(), &clips)?;
         for (track, _) in &tracks {
             self.track_index(*track)?;
         }
-        // Each track's placements once the listed ones are set (the last listing of a track is the one that counts).
-        let playing_a_gone_clip = self.tracks.iter().any(|t| {
-            let placements = tracks.iter().rev().find(|(id, _)| *id == t.id).map_or(&t.placements, |(_, p)| p);
-            placements.iter().any(|p| !ids.contains(&p.clip))
-        });
-        if playing_a_gone_clip {
+        if self.plays_a_gone_clip(&tracks, &ids) {
             return Err(CommandError::ClipsDoNotFit);
         }
+        let previous_clips = self.replace_clips(clips);
+        let previous_tracks = self.replace_placements(tracks);
+        Ok((
+            Vec::new(),
+            Command::RestoreClips {
+                tracks: previous_tracks,
+                clips: previous_clips,
+            },
+        ))
+    }
 
-        // Applied in order; each entry's undo is taken from the state it finds, and the undos are reversed below.
-        let mut previous_clips: Vec<(usize, ClipId, Option<Clip>)> = Vec::with_capacity(clips.len());
+    fn plays_a_gone_clip(&self, tracks: &[TrackPlacements], ids: &[ClipId]) -> bool {
+        self.tracks
+            .iter()
+            .any(|t| placements_once_set(t, tracks).iter().any(|p| !ids.contains(&p.clip)))
+    }
+
+    fn replace_clips(&mut self, clips: Vec<ClipEntry>) -> Vec<ClipEntry> {
+        let mut previous_clips: Vec<ClipEntry> = Vec::with_capacity(clips.len());
         for (index, id, clip) in clips {
             let at = self.clips.iter().position(|(other, _)| *other == id);
             let previous = match at {
@@ -574,21 +593,19 @@ impl Project {
                 self.put_clip_at(index, id, clip);
             }
         }
-        let mut previous_tracks: Vec<(TrackId, Vec<ClipPlacement>)> = Vec::with_capacity(tracks.len());
+        previous_clips.reverse();
+        previous_clips
+    }
+
+    fn replace_placements(&mut self, tracks: Vec<TrackPlacements>) -> Vec<TrackPlacements> {
+        let mut previous_tracks: Vec<TrackPlacements> = Vec::with_capacity(tracks.len());
         for (track, placements) in tracks {
             let index = self.track_index(track).expect("checked above");
             let was = std::mem::replace(&mut self.tracks[index].placements, placements);
             previous_tracks.push((track, was));
         }
-        previous_clips.reverse();
         previous_tracks.reverse();
-        Ok((
-            Vec::new(),
-            Command::RestoreClips {
-                tracks: previous_tracks,
-                clips: previous_clips,
-            },
-        ))
+        previous_tracks
     }
 
     fn set_key(&mut self, key: Option<Key>) -> Result<Applied, CommandError> {

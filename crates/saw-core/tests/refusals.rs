@@ -1,4 +1,4 @@
-use saw_core::{ClipId, CommandError, NoteId, NoteRef, TrackId};
+use saw_core::{ClipId, CommandError, CopyError, MixError, NoteId, NoteRef, NotesError, RegionError, SettingsError, TrackChangeError, TrackId, WriteError};
 
 const NOTE_3_IN_CLIP_2: NoteRef = NoteRef { clip: ClipId(2), note: NoteId(3) };
 
@@ -120,4 +120,192 @@ fn a_bad_loop_says_what_a_loop_must_be_and_what_was_given() {
         said(CommandError::BadLoop { start_tick: 3840, end_tick: 0, length_ticks: 15360 }),
         "a loop must have its end after its start and lie inside the project (ticks 0 to 15360); got 3840 to 0"
     );
+}
+
+fn names(names: &[&str]) -> Vec<String> {
+    names.iter().map(|name| name.to_string()).collect()
+}
+
+const BACKWARDS: RegionError = RegionError::BadBarRange { start_bar: 4, end_bar: 3 };
+const BACKWARDS_SAID: &str = "bad bar range: start_bar 4, end_bar 3. Bars count from 1 and end_bar must not be before start_bar.";
+
+#[test]
+fn a_write_to_a_track_that_is_not_there_lists_the_tracks_exactly() {
+    let unknown = WriteError::UnknownTrack { name: "Keys".into(), known: names(&["Synth", "Bass"]) };
+    assert_eq!(unknown.to_string(), "there is no track named \"Keys\". Tracks: \"Synth\", \"Bass\".");
+}
+
+#[test]
+fn a_write_over_a_bad_range_or_unreadable_notes_says_only_what_is_wrong_with_them() {
+    assert_eq!(WriteError::Region(BACKWARDS).to_string(), BACKWARDS_SAID);
+    let unreadable = NotesError { lines: Vec::new() };
+    assert_eq!(WriteError::Notes(unreadable.clone()).to_string(), unreadable.to_string());
+}
+
+#[test]
+fn a_write_with_notes_outside_its_bars_lists_them() {
+    let outside = WriteError::OutsideBars { positions: names(&["4.1.000", "4.2.000"]), bars: "bar 3".into() };
+    assert_eq!(
+        outside.to_string(),
+        "nothing was written: every note must start in bar 3, the bars being replaced, but these do not: 4.1.000, 4.2.000. Widen the range or move the notes."
+    );
+}
+
+#[test]
+fn a_write_the_project_refuses_names_the_note_and_the_reason() {
+    let refused = WriteError::Refused { position: "1.1.000".into(), reason: CommandError::NoClipAt { track: TrackId(1), tick: 0 } };
+    assert_eq!(
+        refused.to_string(),
+        "nothing was written: the note at 1.1.000 cannot be placed (no clip on track 1 at tick 0). Notes can only go where the track has a clip."
+    );
+}
+
+#[test]
+fn writing_past_the_end_of_a_one_bar_project_says_it_is_1_bar_long() {
+    let beyond = |length_bars| WriteError::BeyondProject { bars: "bars 1 to 4".into(), length_bars }.to_string();
+    assert_eq!(
+        beyond(1),
+        "nothing was written: bars 1 to 4 reaches beyond the end of the project, which is 1 bar long. Write within it, or make the project longer first."
+    );
+    assert_eq!(
+        beyond(3),
+        "nothing was written: bars 1 to 4 reaches beyond the end of the project, which is 3 bars long. Write within it, or make the project longer first."
+    );
+}
+
+#[test]
+fn a_write_of_the_wrong_kind_for_the_open_proposal_says_what_to_do() {
+    assert_eq!(
+        WriteError::PlainAmongVariations { labels: names(&["busy", "sparse"]) }.to_string(),
+        "nothing was written: the open proposal offers variations (\"busy\", \"sparse\"), and this write has no variation label. \
+         To add to them, give it the label of the variation it belongs to (write it once for each variation that should have it), \
+         or a new label for one more variation. To replace them all with a single change, call again with extend false as the \
+         first write of your answer."
+    );
+    assert_eq!(
+        WriteError::VariationBesidePlain.to_string(),
+        "nothing was written: the open proposal is a single change with no variations, and this write has a variation label. \
+         To add to it, write with variation null. To offer variations in its place, start again: label every write, the first \
+         of them with extend false as the first write of your answer."
+    );
+}
+
+#[test]
+fn a_write_to_a_full_proposal_or_of_nothing_over_nothing_says_why() {
+    assert_eq!(
+        WriteError::TooManyVariations { max: 9 }.to_string(),
+        "nothing was written: the proposal already has 9 variations, the most it can hold. Reuse an existing label to replace one of them."
+    );
+    assert_eq!(
+        WriteError::NothingToChange { bars: "bar 3".into() }.to_string(),
+        "nothing was written: no notes were given and no notes start in bar 3, so there is nothing to change."
+    );
+}
+
+#[test]
+fn a_copy_refusal_reads_exactly() {
+    let said = |error: CopyError| error.to_string();
+    assert_eq!(
+        said(CopyError::UnknownTrack { name: "Keys".into(), known: names(&["Synth", "Bass"]) }),
+        "nothing was copied: there is no track named \"Keys\". The tracks are: \"Synth\", \"Bass\"."
+    );
+    assert_eq!(said(CopyError::Region(BACKWARDS)), format!("nothing was copied: {BACKWARDS_SAID}"));
+    assert_eq!(said(CopyError::NoTimes), "nothing was copied: times must be at least 1 (copy the bars at least once)");
+    assert_eq!(
+        said(CopyError::OntoItself { from: "bars 3 to 4".into(), to: "bars 4 to 5".into() }),
+        "nothing was copied: the copies would land on the bars being copied (bars 3 to 4 copied to bars 4 to 5). Copy to bars \
+         that start after the last bar copied, or end before the first."
+    );
+    assert_eq!(
+        said(CopyError::NothingToCopy { from: "bars 1 to 2".into(), to: "bars 7 to 8".into(), track: Some("Synth".into()) }),
+        "nothing was copied: no notes start in bars 1 to 2 on the track \"Synth\", and none in bars 7 to 8 where they would go, \
+         so there is nothing to copy or to clear. (Notes that are only proposed are copied by a call that joins their proposal: \
+         one made in the same answer, or with extend true.)"
+    );
+    assert_eq!(
+        said(CopyError::NothingToCopy { from: "bar 1".into(), to: "bar 7".into(), track: None }),
+        "nothing was copied: no notes start in bar 1 on any track, and none in bar 7 where they would go, so there is nothing \
+         to copy or to clear. (Notes that are only proposed are copied by a call that joins their proposal: one made in the \
+         same answer, or with extend true.)"
+    );
+    assert_eq!(
+        said(CopyError::AmongVariations { labels: names(&["busy"]) }),
+        "nothing was copied: the open proposal offers variations (\"busy\"), and this copy has no variation label. Give it the \
+         label of the variation whose notes it should copy (copy once for each variation that should have it)."
+    );
+    assert_eq!(
+        said(CopyError::BesidePlain),
+        "nothing was copied: the open proposal is a single change with no variations, and this copy has a variation label. \
+         Copy with variation null to add to it."
+    );
+    let full = WriteError::TooManyVariations { max: 9 };
+    assert_eq!(said(CopyError::Proposal(full.clone())), full.to_string());
+}
+
+#[test]
+fn a_copy_past_the_end_of_a_one_bar_project_says_it_is_1_bar_long() {
+    let beyond = |length_bars| CopyError::BeyondProject { to: "bars 5 to 10".into(), length_bars }.to_string();
+    assert_eq!(
+        beyond(1),
+        "nothing was copied: the copies would fill bars 5 to 10, but the project is 1 bar long. Make it longer with set_project \
+         first, or copy fewer times."
+    );
+    assert_eq!(
+        beyond(8),
+        "nothing was copied: the copies would fill bars 5 to 10, but the project is 8 bars long. Make it longer with set_project \
+         first, or copy fewer times."
+    );
+    let from_beyond = |length_bars| CopyError::FromBeyondProject { from: "bars 8 to 9".into(), length_bars }.to_string();
+    assert_eq!(
+        from_beyond(1),
+        "nothing was copied: bars 8 to 9 cannot be copied, because the project is 1 bar long. Copy bars that are in the project."
+    );
+    assert_eq!(
+        from_beyond(8),
+        "nothing was copied: bars 8 to 9 cannot be copied, because the project is 8 bars long. Copy bars that are in the project."
+    );
+}
+
+#[test]
+fn a_mix_refusal_reads_exactly() {
+    let said = |error: MixError| error.to_string();
+    assert_eq!(
+        said(MixError::UnknownTrack { name: "Keys".into(), known: names(&["Synth"]) }),
+        "nothing was changed: there is no track named \"Keys\". The tracks are: \"Synth\"."
+    );
+    assert_eq!(said(MixError::NothingAsked), "nothing was changed: give at least one of muted, soloed and volume");
+    assert_eq!(
+        said(MixError::BadVolume { percent: 120 }),
+        "nothing was changed: a track's volume is from 0 (silent) to 100 (the top of its fader, where it plays as written), \
+         not 120. A track cannot be made louder than written: turn the others down."
+    );
+}
+
+#[test]
+fn a_soloed_track_already_so_says_soloed() {
+    assert_eq!(
+        MixError::AlreadySo { muted: true, soloed: true, volume_percent: 60 }.to_string(),
+        "nothing was changed: the track is already set that way: it is muted, soloed, at volume 60. (If it cannot be heard \
+         and is not muted, another track is soloed.)"
+    );
+}
+
+#[test]
+fn a_sound_there_is_not_is_refused_with_every_sound_by_its_word_and_its_name() {
+    assert_eq!(
+        TrackChangeError::UnknownSound { word: "piano".into() }.to_string(),
+        "nothing was changed: there is no sound \"piano\". The sounds are: synth (Synth), bass (Bass), sub-bass (Sub bass), \
+         epiano (Electric piano), organ (Organ), bell (Bell), warm-pad (Warm pad), strings (Strings), pluck (Pluck), lead (Lead), \
+         brass (Brass), flute (Flute), alto-sax (Alto sax), tenor-sax (Tenor sax), baritone-sax (Baritone sax), drums (Drums)."
+    );
+}
+
+#[test]
+fn a_track_change_the_project_refuses_says_the_projects_reason() {
+    assert_eq!(TrackChangeError::Refused(CommandError::LastTrack).to_string(), "nothing was changed: a project keeps at least one track");
+}
+
+#[test]
+fn a_settings_change_the_project_refuses_says_the_projects_reason() {
+    assert_eq!(SettingsError::Refused(CommandError::BadTempo).to_string(), "nothing was changed: the tempo must be 20 to 300 bpm");
 }

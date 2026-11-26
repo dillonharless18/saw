@@ -4,7 +4,7 @@
 mod common;
 
 use common::{BAR, C4, E4, project_with, refs, summary};
-use saw_core::{BarsCopy, Command, CopyError, Hearing, Note, NotesWrite, Proposal, Session, Sound, TrackId, WriteError};
+use saw_core::{BarsCopy, Command, CopyError, Hearing, Note, NotesWrite, Proposal, RegionError, Session, Sound, TrackId, WriteError};
 
 const G4: u8 = 67;
 const QUARTER: u64 = 960;
@@ -1158,4 +1158,99 @@ fn a_note_that_rings_past_the_bars_copied_is_copied_whole() {
 
     assert_eq!(s.proposal().unwrap().chosen().parts[0].added, [Note::new(C2, 5 * BAR, 2 * BAR, 100)]);
     assert_eq!(id, s.proposal().unwrap().id);
+}
+
+#[test]
+fn a_track_that_is_not_there_is_said_before_times_of_zero() {
+    let (mut s, _, _) = eight_bars();
+    let refused = s.copy_bars(copy(Some("Keys"), (3, 4), 5, 0)).unwrap_err();
+    assert!(matches!(refused, CopyError::UnknownTrack { .. }), "{refused}");
+}
+
+#[test]
+fn times_of_zero_is_said_before_a_backwards_range() {
+    let (mut s, _, _) = eight_bars();
+    assert_eq!(s.copy_bars(copy(Some("Synth"), (4, 3), 5, 0)).unwrap_err(), CopyError::NoTimes);
+}
+
+#[test]
+fn a_backwards_range_to_copy_is_said_before_bars_past_the_end() {
+    let (mut s, _, _) = eight_bars();
+    assert_eq!(
+        s.copy_bars(copy(Some("Synth"), (10, 9), 1, 1)).unwrap_err(),
+        CopyError::Region(RegionError::BadBarRange { start_bar: 10, end_bar: 9 })
+    );
+}
+
+#[test]
+fn bars_to_copy_past_the_end_are_said_before_a_bad_place_to_copy_them_to() {
+    let (mut s, _, _) = eight_bars();
+    assert_eq!(
+        s.copy_bars(copy(None, (8, 9), 0, 1)).unwrap_err(),
+        CopyError::FromBeyondProject { from: "bars 8 to 9".to_string(), length_bars: 8 }
+    );
+}
+
+#[test]
+fn a_bad_place_to_copy_to_is_said_before_copies_onto_themselves() {
+    let (mut s, _, _) = eight_bars();
+    assert_eq!(
+        s.copy_bars(copy(Some("Synth"), (1, 2), 0, 1)).unwrap_err(),
+        CopyError::Region(RegionError::BadBarRange { start_bar: 0, end_bar: 1 })
+    );
+}
+
+#[test]
+fn copies_onto_themselves_are_said_before_copies_past_the_end() {
+    let (mut s, _, _) = eight_bars();
+    assert_eq!(
+        s.copy_bars(copy(Some("Synth"), (3, 4), 4, 5)).unwrap_err(),
+        CopyError::OntoItself { from: "bars 3 to 4".to_string(), to: "bars 4 to 13".to_string() }
+    );
+}
+
+#[test]
+fn copying_a_huge_number_of_times_is_refused_as_past_the_end() {
+    let (mut s, _, _) = eight_bars();
+    assert_eq!(
+        s.copy_bars(copy(Some("Synth"), (3, 4), 5, u32::MAX)).unwrap_err(),
+        CopyError::BeyondProject { to: format!("bars 5 to {}", u32::MAX - 1), length_bars: 8 }
+    );
+}
+
+#[test]
+fn copies_past_the_end_are_said_before_a_copy_of_the_wrong_kind() {
+    let (mut s, _, _) = eight_bars();
+    let set = write_on(&mut s, "Bass", Some("busy"), None, BASS_LINE).unwrap().id;
+    let refused = s.copy_bars(BarsCopy { into: Some(set), ..copy(Some("Bass"), (3, 4), 8, 1) }).unwrap_err();
+    assert_eq!(refused, CopyError::BeyondProject { to: "bars 8 to 9".to_string(), length_bars: 8 });
+}
+
+#[test]
+fn a_copy_of_the_wrong_kind_is_said_before_there_being_nothing_to_copy() {
+    let (mut s, _, _) = eight_bars();
+    let set = write_on(&mut s, "Bass", Some("busy"), None, BASS_LINE).unwrap().id;
+    let refused = s.copy_bars(BarsCopy { into: Some(set), ..copy(Some("Bass"), (1, 1), 2, 1) }).unwrap_err();
+    assert_eq!(refused, CopyError::AmongVariations { labels: vec!["busy".to_string()] });
+}
+
+#[test]
+fn a_write_to_a_track_that_is_not_there_is_said_before_a_backwards_range() {
+    let mut s = session();
+    assert!(matches!(write(&mut s, "Bass", 3, 2, ""), Err(WriteError::UnknownTrack { .. })));
+}
+
+#[test]
+fn a_backwards_range_is_said_before_a_range_past_the_end() {
+    let mut s = session();
+    assert_eq!(write(&mut s, "Synth", 9, 8, "").unwrap_err(), WriteError::Region(RegionError::BadBarRange { start_bar: 9, end_bar: 8 }));
+}
+
+#[test]
+fn a_range_past_the_end_is_said_before_notes_that_cannot_be_read() {
+    let mut s = session();
+    assert_eq!(
+        write(&mut s, "Synth", 4, 5, "not a note").unwrap_err(),
+        WriteError::BeyondProject { bars: "bars 4 to 5".to_string(), length_bars: 4 }
+    );
 }

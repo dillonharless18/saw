@@ -422,3 +422,31 @@ fn the_context_tells_the_model_which_tracks_notes_are_not_drawn_behind_others() 
     assert!(context.contains("\"Lead\" (a synth; other tracks' notes are not drawn behind it): no notes\n"), "{context}");
     assert!(context.contains("No track's notes are drawn behind another's"), "{context}");
 }
+
+#[test]
+fn unsoloing_a_track_says_it_is_no_longer_soloed() {
+    let (mut s, _) = session();
+    s.mix_track(MixChange { soloed: Some(true), ..mix("Bass") }).unwrap();
+
+    let done = s.mix_track(MixChange { soloed: Some(false), ..mix("Bass") }).unwrap();
+
+    assert_eq!(done, ["\"Bass\" no longer soloed"]);
+}
+
+#[test]
+fn a_track_that_is_not_there_is_said_before_nothing_asked() {
+    let (mut s, _) = session();
+
+    let refused = s.mix_track(mix("Keys")).unwrap_err();
+
+    assert!(matches!(refused, MixError::UnknownTrack { .. }), "{refused}");
+}
+
+#[test]
+fn a_volume_past_the_top_is_said_before_settings_the_track_already_has() {
+    let (mut s, _) = session();
+
+    let refused = s.mix_track(MixChange { muted: Some(false), volume_percent: Some(101), ..mix("Bass") }).unwrap_err();
+
+    assert_eq!(refused, MixError::BadVolume { percent: 101 });
+}

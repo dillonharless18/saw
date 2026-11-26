@@ -785,3 +785,53 @@ fn a_track_playing_one_clip_twice_is_copied_with_one_new_clip_played_twice() {
     assert_eq!(p.clip(first.clip), p.clip(riff));
     assert_eq!((first.start_tick, second.start_tick), (0, BAR));
 }
+
+#[test]
+fn the_card_for_a_duplicated_track_with_one_note_says_its_1_note() {
+    let mut s = session();
+    let synth = s.project().tracks()[0].id;
+    s.edit(vec![note_on(synth, C4)]).unwrap();
+
+    let change = s.change_track(TrackChange::Duplicate { track: "Synth", name: Some("Lead") }).unwrap();
+
+    assert_eq!(change.changes, ["Duplicated the track \"Synth\" as \"Lead\" (with its 1 note)"]);
+}
+
+#[test]
+fn the_card_for_a_deleted_track_with_several_notes_counts_them() {
+    let mut s = session();
+    s.change_track(TrackChange::Add { name: Some("Bass"), sound: "bass" }).unwrap();
+    let bass = s.project().tracks()[1].id;
+    s.edit(vec![note_on(bass, C4), note_on(bass, E4)]).unwrap();
+
+    let change = s.change_track(TrackChange::Delete { track: "Bass" }).unwrap();
+
+    assert_eq!(change.changes, ["Deleted the track \"Bass\" and its 2 notes"]);
+}
+
+#[test]
+fn a_track_that_is_not_there_is_said_before_the_last_track_rule() {
+    let mut s = session();
+
+    let refused = s.change_track(TrackChange::Delete { track: "Keys" }).unwrap_err();
+
+    assert!(matches!(refused, TrackChangeError::UnknownTrack { .. }), "{refused}");
+}
+
+#[test]
+fn a_sound_there_is_not_is_said_before_a_name_that_is_taken() {
+    let mut s = session();
+
+    let refused = s.change_track(TrackChange::Add { name: Some("Synth"), sound: "piano" }).unwrap_err();
+
+    assert_eq!(refused, TrackChangeError::UnknownSound { word: "piano".to_string() });
+}
+
+#[test]
+fn a_track_that_is_not_there_is_said_before_a_name_that_is_no_name() {
+    let mut s = session();
+
+    let refused = s.change_track(TrackChange::Rename { track: "Keys", name: "  " }).unwrap_err();
+
+    assert!(matches!(refused, TrackChangeError::UnknownTrack { .. }), "{refused}");
+}

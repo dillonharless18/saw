@@ -253,3 +253,24 @@ fn a_change_that_only_makes_room_to_write_says_so() {
 
     assert_eq!(change.changes, ["Room made to write up to the end of the project"]);
 }
+
+#[test]
+fn a_length_out_of_range_is_refused_as_a_length_even_beside_a_loop() {
+    let mut s = session();
+    let refused = s.set_project(ProjectSettings { length_bars: Some(0), loop_bars: Some((1, 2)), ..ProjectSettings::default() }).unwrap_err();
+    assert_eq!(refused.to_string(), "nothing was changed: a project must be 1 to 999 bars long (got 0)");
+}
+
+#[test]
+fn a_bad_loop_is_said_before_a_bad_tempo() {
+    let mut s = session();
+    let refused = s.set_project(ProjectSettings { tempo_bpm: Some(900.0), ..looping(3, 6) }).unwrap_err();
+    assert_eq!(refused, SettingsError::BadLoopBars { first: 3, last: 6, length_bars: 4 });
+}
+
+#[test]
+fn a_value_the_project_refuses_is_said_before_settings_it_already_has() {
+    let mut s = session();
+    let refused = s.set_project(ProjectSettings { tempo_bpm: Some(900.0), ..length(4) }).unwrap_err();
+    assert_eq!(refused.to_string(), "nothing was changed: the tempo must be 20 to 300 bpm");
+}

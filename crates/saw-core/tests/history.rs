@@ -298,8 +298,13 @@ fn undo_and_redo_with_nothing_to_do_leave_the_project_alone() {
     assert_eq!(timeline(&p), before);
 }
 
-#[test]
-fn a_mixed_sequence_undoes_and_redoes_step_by_step() {
+struct MixedSequence {
+    project: Project,
+    history: History,
+    state_after_steps: Vec<Vec<TimelineNote>>,
+}
+
+fn five_mixed_steps() -> MixedSequence {
     let (mut p, track) = project_with(vec![
         Note::new(C4, 0, SIXTEENTH, 100),
         Note::new(E4, 480, SIXTEENTH, 90),
@@ -317,39 +322,17 @@ fn a_mixed_sequence_undoes_and_redoes_step_by_step() {
     };
 
     let added = step(&mut p, &mut history, add_sixteenth(track, G4, 2 * BAR + 960));
-    step(
-        &mut p,
-        &mut history,
-        Command::MoveNotes {
-            notes: vec![c, added[0]],
-            delta_ticks: 240,
-            delta_pitch: 12,
-        },
-    );
-    step(
-        &mut p,
-        &mut history,
-        Command::ResizeNotes {
-            notes: vec![added[0], e],
-            delta_ticks: 480,
-        },
-    );
-    step(
-        &mut p,
-        &mut history,
-        Command::DeleteNotes {
-            notes: vec![c, added[0]],
-        },
-    );
-    step(
-        &mut p,
-        &mut history,
-        Command::MoveNotes {
-            notes: vec![e],
-            delta_ticks: -480,
-            delta_pitch: -4,
-        },
-    );
+    step(&mut p, &mut history, Command::MoveNotes { notes: vec![c, added[0]], delta_ticks: 240, delta_pitch: 12 });
+    step(&mut p, &mut history, Command::ResizeNotes { notes: vec![added[0], e], delta_ticks: 480 });
+    step(&mut p, &mut history, Command::DeleteNotes { notes: vec![c, added[0]] });
+    step(&mut p, &mut history, Command::MoveNotes { notes: vec![e], delta_ticks: -480, delta_pitch: -4 });
+
+    MixedSequence { project: p, history, state_after_steps: states }
+}
+
+#[test]
+fn a_mixed_sequence_undoes_and_redoes_step_by_step() {
+    let MixedSequence { project: mut p, mut history, state_after_steps: states } = five_mixed_steps();
 
     // Worked by hand: only E4 is left; it grew to 720 and moved to the clip start as C4.
     assert_eq!(summary(&p), vec![(C4, 2 * BAR, 720, 90)]);
@@ -365,6 +348,17 @@ fn a_mixed_sequence_undoes_and_redoes_step_by_step() {
         assert_eq!(&timeline(&p), expected);
     }
     assert_eq!(history.redo(&mut p), Ok(None));
+}
+
+fn undo_everything_then_redo_everything(p: &mut Project, history: &mut History) {
+    while history.undo(p).unwrap().is_some() {}
+    while history.redo(p).unwrap().is_some() {}
+}
+
+#[test]
+fn undoing_twice_after_redoing_a_mixed_sequence_leaves_the_state_after_its_third_step() {
+    let MixedSequence { project: mut p, mut history, .. } = five_mixed_steps();
+    undo_everything_then_redo_everything(&mut p, &mut history);
 
     // Back in the middle: undo twice, then check the hand-worked state after step 3.
     history.undo(&mut p).unwrap();

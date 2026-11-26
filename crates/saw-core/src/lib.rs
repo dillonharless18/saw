@@ -286,6 +286,31 @@ pub struct TimelineNote {
 
 pub(crate) type TrackNamesInUse = Vec<String>;
 
+impl TimelineNote {
+    fn placed(track: &Track, placement: &ClipPlacement, id: NoteId, note: &Note) -> Self {
+        TimelineNote {
+            id: NoteRef {
+                clip: placement.clip,
+                note: id,
+            },
+            track: track.id,
+            sound: track.sound,
+            pitch: note.pitch,
+            start_tick: placement.to_timeline(note.start_tick),
+            duration_ticks: note.duration_ticks,
+            velocity: note.velocity,
+        }
+    }
+
+    fn timeline_order(&self) -> (u64, u8) {
+        (self.start_tick, self.pitch)
+    }
+}
+
+fn is_heard(note: &Note, clip: &Clip, placement: &ClipPlacement, project_end: u64) -> bool {
+    note.start_tick < clip.length_ticks && placement.to_timeline(note.start_tick) < project_end
+}
+
 /// The whole project. Owns tempo and meter; all musical-time conversions
 /// go through it so a tempo map can replace the single tempo later.
 #[derive(Debug, Clone, PartialEq)]
@@ -484,30 +509,24 @@ impl Project {
     /// before the project's end; the rest are kept in their clips but left
     /// out. A heard note keeps its whole length, even ringing past either end.
     pub fn timeline_notes(&self) -> Vec<TimelineNote> {
-        let end = self.length_ticks();
-        let mut notes = Vec::new();
-        for track in &self.tracks {
-            for placement in &track.placements {
-                let Some(clip) = self.clip(placement.clip) else {
-                    continue;
-                };
-                let heard = |n: &Note| n.start_tick < clip.length_ticks && placement.to_timeline(n.start_tick) < end;
-                notes.extend(clip.notes().iter().filter(|(_, n)| heard(n)).map(|(id, n)| TimelineNote {
-                    id: NoteRef {
-                        clip: placement.clip,
-                        note: *id,
-                    },
-                    track: track.id,
-                    sound: track.sound,
-                    pitch: n.pitch,
-                    start_tick: placement.to_timeline(n.start_tick),
-                    duration_ticks: n.duration_ticks,
-                    velocity: n.velocity,
-                }));
-            }
-        }
-        notes.sort_by_key(|n| (n.start_tick, n.pitch));
+        let project_end = self.length_ticks();
+        let mut notes: Vec<TimelineNote> = self
+            .placed_clips()
+            .flat_map(|(track, placement, clip)| {
+                clip.notes()
+                    .iter()
+                    .filter(move |(_, n)| is_heard(n, clip, placement, project_end))
+                    .map(move |(id, n)| TimelineNote::placed(track, placement, *id, n))
+            })
+            .collect();
+        notes.sort_by_key(TimelineNote::timeline_order);
         notes
+    }
+
+    fn placed_clips(&self) -> impl Iterator<Item = (&Track, &ClipPlacement, &Clip)> + '_ {
+        self.tracks.iter().flat_map(move |track| {
+            track.placements.iter().filter_map(move |placement| self.clip(placement.clip).map(|clip| (track, placement, clip)))
+        })
     }
 
     /// Absolute tick of a bar/beat position.

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
 import type { ProjectView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
+import { answerDontSave, untilShownAsEdited } from "./testing/unsavedPrompt";
 import { renderLoaded } from "./testing/renderLoaded";
 import { click, drag, GUTTER, onLow, project, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider, says, type Script } from "./testing/scriptedProvider";
@@ -104,8 +105,10 @@ describe("starting a new project", () => {
     await screen.findByText("Two notes, a D and an A.");
     await user.click(screen.getByRole("button", { name: "Play" }));
     expect(screen.getByText("Playing")).toBeTruthy();
+    await untilShownAsEdited();
 
     await user.keyboard("{Meta>}n{/Meta}");
+    await answerDontSave(user);
     await user.click(within(dialog()!).getByRole("button", { name: "Create" }));
 
     expect(screen.queryByRole("status", { name: "Selected notes" })).toBeNull();
@@ -176,7 +179,9 @@ describe("starting a new project", () => {
 
     await act(async () => release());
     await screen.findByText("Done thinking.");
+    await untilShownAsEdited();
     await user.keyboard("{Meta>}n{/Meta}");
+    await answerDontSave(user);
     expect(dialog()).not.toBeNull();
   });
 });

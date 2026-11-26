@@ -16,6 +16,7 @@ import { askClaude } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { shownAsEdited, shownName } from "../testing/projectTitle";
 import { renderLoaded } from "../testing/renderLoaded";
+import { answerDontSave, untilShownAsEdited } from "../testing/unsavedPrompt";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
 
@@ -242,7 +243,9 @@ describe("reopening a project with a saved conversation", () => {
     const { bridge, user } = await renderApp([says("Two notes.")], (b) => (b.chats["Waltz"] = earlier));
     await askClaude(user, "what is here?", "Two notes.");
     bridge.pickedInOpenPanel = { name: "Waltz", project };
+    await untilShownAsEdited();
     await user.keyboard("{Meta>}o{/Meta}");
+    await answerDontSave(user);
 
     await screen.findByText("Two takes for you.");
     expect(screen.queryByText("Two notes.")).toBeNull();

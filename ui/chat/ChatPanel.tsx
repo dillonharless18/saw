@@ -14,6 +14,7 @@ import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref, ty
 import type { ViewChange, ViewChanged } from "../viewChange";
 import type {
   Bridge,
+  ChatSaved,
   Hearing,
   NoteRef,
   ProjectView,
@@ -28,6 +29,7 @@ import { ask, type ChatEvent } from "../model/chat";
 import { ModelError, type ModelMessage, type ModelProvider, type ToolCall } from "../model/provider";
 import { claudeTools } from "../model/tools";
 import { EARLIER_CONVERSATION_NOTE, SYSTEM_PROMPT, withContext } from "./systemPrompt";
+import { isWaitingForFirstSave } from "./waitingConversation";
 
 interface Entry {
   id: number;
@@ -116,6 +118,7 @@ export interface ChatPanelProps {
   onUndoStep(step: number): void;
   /** Whether Claude is answering (and may yet call tools on the open project). */
   onBusy?(busy: boolean): void;
+  onWaitingForFirstSave(waiting: boolean): void;
   /** Claude did something in the core: this is the project now (carrying a proposal, if it proposed one). */
   onProject(project: ProjectView): void;
   onAccept(): void;
@@ -332,6 +335,7 @@ export function ChatPanel({
   redoStep,
   onUndoStep,
   onBusy,
+  onWaitingForFirstSave,
   onProject,
   onAccept,
   onReject,
@@ -422,6 +426,11 @@ export function ChatPanel({
   // Whether the app asked for a write before the saved conversation had been read.
   const writeOnceLoaded = useRef(false);
   const loaded = earlier !== null;
+  const writesStarted = useRef(0);
+  const latestWriteAnswered = useRef(0);
+  const [latestWriteOutcome, setLatestWriteOutcome] = useState<ChatSaved | null>(null);
+  const waitingForFirstSave = isWaitingForFirstSave(latestWriteOutcome, conversation);
+  useEffect(() => onWaitingForFirstSave(waitingForFirstSave), [onWaitingForFirstSave, waitingForFirstSave]);
 
   /** Write the conversation into the project's folder, if it has one. */
   async function write() {
@@ -431,10 +440,16 @@ export function ChatPanel({
       return;
     }
     if (unreadable.current && conversation.length === 0) return;
+    const thisWrite = ++writesStarted.current;
     try {
-      if ((await bridge.saveChat(conversation)) === "written") {
+      const outcome = await bridge.saveChat(conversation);
+      if (outcome === "written") {
         onDisk.current = conversationText;
         unreadable.current = false;
+      }
+      if (thisWrite > latestWriteAnswered.current) {
+        latestWriteAnswered.current = thisWrite;
+        setLatestWriteOutcome(outcome);
       }
       setStorageError(null);
     } catch (error) {

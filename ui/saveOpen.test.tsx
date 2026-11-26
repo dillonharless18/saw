@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
 import type { NamedProject, ProjectView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
+import { answerDontSave, untilShownAsEdited } from "./testing/unsavedPrompt";
 import { shownName } from "./testing/projectTitle";
 import { renderLoaded } from "./testing/renderLoaded";
 import { click, onLow, project, useFixedRollSize } from "./testing/rollFixture";
@@ -181,7 +182,9 @@ describe("opening a saved project", () => {
 
     bridge.pickedInOpenPanel = waltz;
     bridge.refuseOpen = "Could not open “Waltz”: it is damaged: the tempo is 900 bpm; it must be 20 to 300";
+    await untilShownAsEdited();
     await user.keyboard(OPEN);
+    await answerDontSave(user);
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("it is damaged: the tempo is 900 bpm");
@@ -198,7 +201,9 @@ describe("opening a saved project", () => {
     await user.click(button("Play"));
 
     bridge.pickedInOpenPanel = waltz;
+    await untilShownAsEdited();
     await user.keyboard(OPEN);
+    await answerDontSave(user);
     await waitFor(() => expect(name()).toBe("Waltz"));
 
     expect(screen.queryByRole("status", { name: "Selected notes" })).toBeNull();

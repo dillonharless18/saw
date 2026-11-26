@@ -9,6 +9,7 @@ import App from "../App";
 import { stoppedNote } from "../model/chat";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
+import { unsavedPrompt } from "../testing/unsavedPrompt";
 import { low, project, ref, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, stalls, turn, type Script } from "../testing/scriptedProvider";
 
@@ -38,7 +39,7 @@ const stopButton = () => screen.queryByRole("button", { name: "Stop" });
  */
 async function newIsHeldBack(user: ReturnType<typeof userEvent.setup>) {
   await user.keyboard("{Meta>}n{/Meta}");
-  const offered = screen.queryByRole("dialog", { name: "New project" }) !== null;
+  const offered = screen.queryByRole("dialog", { name: "New project" }) !== null || unsavedPrompt() !== null;
   if (offered) await user.keyboard("{Escape}");
   return !offered;
 }

@@ -8,12 +8,14 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
-import type { NamedProject, ProjectView } from "./bridge";
+import type { ChatSaved, NamedProject, ProjectView, SavedChatEntry } from "./bridge";
+import { askClaude } from "./testing/askClaude";
 import { createFakeBridge } from "./testing/fakeBridge";
 import { shownAsEdited, shownName } from "./testing/projectTitle";
 import { renderLoaded } from "./testing/renderLoaded";
 import { click, onLow, project, useFixedRollSize } from "./testing/rollFixture";
-import { createScriptedProvider } from "./testing/scriptedProvider";
+import { createScriptedProvider, says, type Script } from "./testing/scriptedProvider";
+import { untilShownAsEdited } from "./testing/unsavedPrompt";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -21,10 +23,15 @@ afterEach(cleanup);
 /** The fixture project with a change that was never saved. */
 const edited: ProjectView = { ...project, unsaved: true };
 
-async function renderApp(open: ProjectView = edited, setUp: (bridge: ReturnType<typeof createFakeBridge>) => void = () => {}) {
+async function renderApp(
+  open: ProjectView = edited,
+  setUp: (bridge: ReturnType<typeof createFakeBridge>) => void = () => {},
+  scripts: Script[] = [],
+) {
   const bridge = createFakeBridge(open);
   setUp(bridge);
-  await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+  const provider = createScriptedProvider(...scripts);
+  await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
   return { bridge, user: userEvent.setup() };
 }
 
@@ -66,7 +73,7 @@ describe("the unsaved marker", () => {
     bridge.respondHistory = () => ({ project, notes: [] });
     await click(screen.getByLabelText("Piano roll"), onLow);
     await user.keyboard("{Backspace}");
-    await waitFor(() => expect(shownAsEdited()).toBe(true));
+    await untilShownAsEdited();
     await user.keyboard("{Meta>}z{/Meta}");
     await waitFor(() => expect(shownAsEdited()).toBe(false));
     expect(bridge.titles.slice(-2)).toEqual(["Untitled — Edited", "Untitled"]);
@@ -282,6 +289,117 @@ describe("leaving a project with nothing unsaved", () => {
     expect(bridge.quitCalls).toBe(0);
     await answer(user, "Don't Save");
     expect(bridge.quitCalls).toBe(1);
+  });
+});
+
+describe("a conversation in a never-saved project", () => {
+  const QUESTION = "what is here?";
+  const REPLY = "Two notes, a D and an A.";
+  const conversation: SavedChatEntry[] = [
+    { from: "user", text: QUESTION },
+    { from: "claude", text: REPLY },
+  ];
+  const talkedTo = async (setUp: (bridge: ReturnType<typeof createFakeBridge>) => void = () => {}) => {
+    const app = await renderApp(project, setUp, [says(REPLY)]);
+    await askClaude(app.user, QUESTION, REPLY);
+    return app;
+  };
+  const reply = () => screen.queryByText(REPLY);
+
+  it("marks the title Edited, and New asks: Cancel leaves the conversation as it was", async () => {
+    const { bridge, user } = await talkedTo();
+    await untilShownAsEdited();
+    expect(bridge.titles.at(-1)).toBe("Untitled — Edited");
+
+    await user.keyboard(NEW);
+    expect(prompt()!.textContent).toContain("Save changes to “Untitled”?");
+    expect(newDialog()).toBeNull();
+    await answer(user, "Cancel");
+
+    expect(prompt()).toBeNull();
+    expect(reply()).not.toBeNull();
+    expect(shownAsEdited()).toBe(true);
+    expect(bridge.saveCalls).toEqual([]);
+  });
+
+  it("asks before Open, and Don't Save opens the other project without the conversation", async () => {
+    const { bridge, user } = await talkedTo((b) => (b.pickedInOpenPanel = waltz));
+    await untilShownAsEdited();
+    await user.keyboard(OPEN);
+    expect(bridge.openCalls).toBe(0);
+    await answer(user, "Don't Save");
+
+    await waitFor(() => expect(name()).toBe("Waltz"));
+    expect(reply()).toBeNull();
+    expect(shownAsEdited()).toBe(false);
+    expect(bridge.saveCalls).toEqual([]);
+    expect(bridge.chats).toEqual({});
+  });
+
+  it("saves the project where the user says and the conversation with it, then goes ahead, on Save", async () => {
+    const { bridge, user } = await talkedTo((b) => {
+      b.pickedInOpenPanel = waltz;
+      b.nameInSavePanel = "Sketch";
+    });
+    await untilShownAsEdited();
+    let chatsWhenOpening: Record<string, SavedChatEntry[]> = {};
+    const openProject = bridge.openProject;
+    bridge.openProject = async () => {
+      chatsWhenOpening = structuredClone(bridge.chats);
+      return openProject();
+    };
+    await user.keyboard(OPEN);
+    await answer(user, "Save");
+
+    await waitFor(() => expect(name()).toBe("Waltz"));
+    expect(bridge.saveCalls).toEqual([false]);
+    expect(chatsWhenOpening).toEqual({ Sketch: conversation });
+    expect(shownAsEdited()).toBe(false);
+  });
+
+  it("no longer counts after Clear chat: the marker goes and New asks nothing", async () => {
+    const { bridge, user } = await talkedTo();
+    await untilShownAsEdited();
+    await user.click(screen.getByRole("button", { name: "Clear chat" }));
+    await user.click(within(screen.getByRole("alertdialog", { name: "Clear chat" })).getByRole("button", { name: "Clear" }));
+
+    await waitFor(() => expect(shownAsEdited()).toBe(false));
+    expect(bridge.titles.at(-1)).toBe("Untitled");
+    await user.keyboard(NEW);
+    expect(prompt()).toBeNull();
+    expect(newDialog()).not.toBeNull();
+  });
+
+  it("is not unsaved work in a saved project, which saves its conversation as it goes", async () => {
+    const { bridge, user } = await talkedTo((b) => {
+      b.savedAs = "Song";
+      b.pickedInOpenPanel = waltz;
+    });
+    await waitFor(() => expect(bridge.chats.Song).toEqual(conversation));
+    expect(shownAsEdited()).toBe(false);
+
+    await user.keyboard(NEW);
+    expect(prompt()).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.keyboard(OPEN);
+    expect(prompt()).toBeNull();
+    await waitFor(() => expect(name()).toBe("Waltz"));
+  });
+
+  it("does not mark the next project when the old conversation's save is answered after it opened", async () => {
+    const answers: (() => void)[] = [];
+    const { bridge, user } = await renderApp(project, () => {}, [says(REPLY)]);
+    const saveChat = bridge.saveChat;
+    bridge.saveChat = (entries) =>
+      new Promise<ChatSaved>((resolve) => answers.push(() => void saveChat(entries).then(resolve)));
+    await askClaude(user, QUESTION, REPLY);
+    await user.keyboard(NEW);
+    await user.click(within(newDialog()!).getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(reply()).toBeNull());
+
+    await act(async () => answers.forEach((release) => release()));
+    expect(answers.length).toBeGreaterThan(0);
+    expect(shownAsEdited()).toBe(false);
   });
 });
 

@@ -1,6 +1,3 @@
-//! Tracks: adding one as an undoable edit, what it holds, and its name.
-//! Observed through `Project`, `History` and `Session`.
-
 mod common;
 
 use common::{BAR, C4, E4, SIXTEENTH, clip_ids_in_list_order, summary};
@@ -18,8 +15,7 @@ fn names(p: &Project) -> Vec<&str> {
     p.tracks().iter().map(|t| t.name.as_str()).collect()
 }
 
-/// A 1/16 note of `pitch` at the start of the project, on `track`.
-fn note_on(track: saw_core::TrackId, pitch: u8) -> Command {
+fn sixteenth_at_the_start_on(track: saw_core::TrackId, pitch: u8) -> Command {
     Command::AddNote { track, pitch, start_tick: 0, duration_ticks: SIXTEENTH, velocity: 100 }
 }
 
@@ -37,10 +33,11 @@ fn adding_a_track_puts_it_last_with_room_to_write_anywhere_in_the_project() {
 
     assert_eq!(names(&p), ["Synth", "Bass"]);
     let bass = p.tracks()[1].id;
-    // The project is 4 bars long: a note in its last bar has somewhere to go.
-    p.apply(Command::AddNote { track: bass, pitch: C4, start_tick: 3 * BAR, duration_ticks: SIXTEENTH, velocity: 100 })
+    assert_eq!(p.length_bars(), 4);
+    let start_of_the_last_bar = 3 * BAR;
+    p.apply(Command::AddNote { track: bass, pitch: C4, start_tick: start_of_the_last_bar, duration_ticks: SIXTEENTH, velocity: 100 })
         .unwrap();
-    assert_eq!(summary(&p), vec![(C4, 3 * BAR, SIXTEENTH, 100)]);
+    assert_eq!(summary(&p), vec![(C4, start_of_the_last_bar, SIXTEENTH, 100)]);
 }
 
 #[test]
@@ -49,8 +46,8 @@ fn notes_on_different_tracks_are_kept_apart() {
     p.apply(add("Bass")).unwrap();
     let (synth, bass) = (p.tracks()[0].id, p.tracks()[1].id);
 
-    p.apply(note_on(synth, E4)).unwrap();
-    p.apply(note_on(bass, C4)).unwrap();
+    p.apply(sixteenth_at_the_start_on(synth, E4)).unwrap();
+    p.apply(sixteenth_at_the_start_on(bass, C4)).unwrap();
 
     let tracks_of: Vec<(u8, saw_core::TrackId)> = p.timeline_notes().iter().map(|n| (n.pitch, n.track)).collect();
     assert_eq!(tracks_of, [(C4, bass), (E4, synth)]);
@@ -105,7 +102,7 @@ fn undoing_an_add_takes_the_track_away_and_redo_brings_the_same_one_back() {
     let mut history = History::new();
     history.apply(&mut p, vec![add("Bass")]).unwrap();
     let bass = p.tracks()[1].id;
-    history.apply(&mut p, vec![note_on(bass, C4)]).unwrap();
+    history.apply(&mut p, vec![sixteenth_at_the_start_on(bass, C4)]).unwrap();
     let with_note = p.clone();
 
     history.undo(&mut p).unwrap();
@@ -115,9 +112,8 @@ fn undoing_an_add_takes_the_track_away_and_redo_brings_the_same_one_back() {
 
     history.redo(&mut p).unwrap();
     assert_eq!(p.tracks()[1].id, bass, "the same track, not a new one");
-    // The note's redo names the track by its id, so it only works if the id is the same.
     history.redo(&mut p).unwrap();
-    assert_eq!(p, with_note);
+    assert_eq!(p, with_note, "the note's redo names the track by its id, so it works only if the id is the same");
 }
 
 #[test]
@@ -126,8 +122,8 @@ fn removing_a_track_takes_its_notes_and_undoing_that_puts_everything_back_exactl
     p.apply(add("Bass")).unwrap();
     p.apply(add("Lead")).unwrap();
     let bass = p.tracks()[1].id;
-    p.apply(note_on(bass, C4)).unwrap();
-    p.apply(note_on(bass, E4)).unwrap();
+    p.apply(sixteenth_at_the_start_on(bass, C4)).unwrap();
+    p.apply(sixteenth_at_the_start_on(bass, E4)).unwrap();
     let before = p.clone();
     let mut history = History::new();
 
@@ -153,7 +149,7 @@ fn a_new_track_is_saved_with_the_project_and_comes_back() {
     let mut p = Project::demo();
     p.apply(add("Bass")).unwrap();
     let bass = p.tracks()[1].id;
-    p.apply(note_on(bass, C4)).unwrap();
+    p.apply(sixteenth_at_the_start_on(bass, C4)).unwrap();
 
     let back = Project::from_file_text(&p.to_file_text()).unwrap();
 
@@ -198,8 +194,6 @@ fn a_file_whose_tracks_share_a_name_or_have_none_is_damaged() {
     }
 }
 
-// Renaming a track.
-
 fn rename(track: saw_core::TrackId, name: &str) -> Command {
     Command::RenameTrack { track, name: name.to_string() }
 }
@@ -239,9 +233,9 @@ fn renaming_is_undone_and_redone_and_a_name_it_already_has_is_not_a_step() {
     let synth = p.tracks()[0].id;
 
     history.apply(&mut p, vec![rename(synth, "Lead")]).unwrap();
-    // The same name again, and the same with space around it.
-    history.apply(&mut p, vec![rename(synth, "Lead")]).unwrap();
-    history.apply(&mut p, vec![rename(synth, " Lead ")]).unwrap();
+    let (the_same_name, the_same_with_space_around) = ("Lead", " Lead ");
+    history.apply(&mut p, vec![rename(synth, the_same_name)]).unwrap();
+    history.apply(&mut p, vec![rename(synth, the_same_with_space_around)]).unwrap();
 
     history.undo(&mut p).unwrap();
     assert_eq!(names(&p), ["Synth"], "one undo is back to the first name");
@@ -275,14 +269,12 @@ fn renaming_a_track_keeps_an_open_proposal_for_it_and_counts_as_a_change_to_save
     assert_eq!(s.project().timeline_notes().len(), 1);
 }
 
-// Deleting a track, through the session.
-
 #[test]
 fn deleting_a_track_discards_an_open_proposal_and_undo_brings_the_track_back_with_its_notes() {
     let mut s = Session::new(empty());
     s.edit(vec![add("Bass")]).unwrap();
     let bass = s.project().tracks()[1].id;
-    s.edit(vec![note_on(bass, C4)]).unwrap();
+    s.edit(vec![sixteenth_at_the_start_on(bass, C4)]).unwrap();
     s.write_notes(NotesWrite::new("Bass", 1, 1, "1.1.000 C2 1/4 v100")).unwrap();
 
     s.edit(vec![Command::RemoveTrack { track: bass }]).unwrap();
@@ -294,10 +286,7 @@ fn deleting_a_track_discards_an_open_proposal_and_undo_brings_the_track_back_wit
     assert_eq!(back.len(), 1, "its note is handed back to be selected");
 }
 
-// --- Changes to the tracks as the model asks for them: by name, and a sound by its word. ---
-
-/// A session over a new project: one track, "Synth".
-fn session() -> Session {
+fn just_synth() -> Session {
     Session::new(empty())
 }
 
@@ -307,7 +296,7 @@ fn sounds(s: &Session) -> Vec<(&str, Sound)> {
 
 #[test]
 fn the_model_adds_a_track_with_a_name_and_a_sound_as_one_undo_step() {
-    let mut s = session();
+    let mut s = just_synth();
 
     let change = s.change_track(TrackChange::Add { name: Some("Low end"), sound: "bass" }).unwrap();
 
@@ -320,7 +309,7 @@ fn the_model_adds_a_track_with_a_name_and_a_sound_as_one_undo_step() {
 
 #[test]
 fn a_track_added_without_a_name_is_named_for_its_sound() {
-    let mut s = session();
+    let mut s = just_synth();
 
     s.change_track(TrackChange::Add { name: None, sound: "drums" }).unwrap();
     let again = s.change_track(TrackChange::Add { name: None, sound: "drums" }).unwrap();
@@ -331,7 +320,7 @@ fn a_track_added_without_a_name_is_named_for_its_sound() {
 
 #[test]
 fn the_model_renames_a_track() {
-    let mut s = session();
+    let mut s = just_synth();
 
     let change = s.change_track(TrackChange::Rename { track: "Synth", name: " Lead " }).unwrap();
 
@@ -343,10 +332,10 @@ fn the_model_renames_a_track() {
 
 #[test]
 fn the_model_deletes_a_track_and_the_card_says_how_many_notes_went_with_it() {
-    let mut s = session();
+    let mut s = just_synth();
     s.change_track(TrackChange::Add { name: Some("Bass"), sound: "bass" }).unwrap();
     let bass = s.project().tracks()[1].id;
-    s.edit(vec![note_on(bass, C4)]).unwrap();
+    s.edit(vec![sixteenth_at_the_start_on(bass, C4)]).unwrap();
 
     let change = s.change_track(TrackChange::Delete { track: "Bass" }).unwrap();
 
@@ -362,7 +351,7 @@ fn the_model_deletes_a_track_and_the_card_says_how_many_notes_went_with_it() {
 
 #[test]
 fn the_model_changes_what_a_track_plays() {
-    let mut s = session();
+    let mut s = just_synth();
 
     let change = s.change_track(TrackChange::SetSound { track: "Synth", sound: "epiano" }).unwrap();
 
@@ -374,7 +363,7 @@ fn the_model_changes_what_a_track_plays() {
 
 #[test]
 fn a_track_that_is_not_there_is_refused_with_the_tracks_there_are() {
-    let mut s = session();
+    let mut s = just_synth();
     s.change_track(TrackChange::Add { name: Some("Bass"), sound: "bass" }).unwrap();
 
     for change in [
@@ -392,7 +381,7 @@ fn a_track_that_is_not_there_is_refused_with_the_tracks_there_are() {
 
 #[test]
 fn a_sound_there_is_not_is_refused_with_the_sounds_there_are() {
-    let mut s = session();
+    let mut s = just_synth();
 
     for change in [TrackChange::Add { name: None, sound: "piano" }, TrackChange::SetSound { track: "Synth", sound: "piano" }] {
         let refused = s.change_track(change).unwrap_err().to_string();
@@ -404,7 +393,7 @@ fn a_sound_there_is_not_is_refused_with_the_sounds_there_are() {
 
 #[test]
 fn a_name_that_is_taken_or_is_no_name_is_refused_with_the_names_in_use() {
-    let mut s = session();
+    let mut s = just_synth();
     s.change_track(TrackChange::Add { name: Some("Bass"), sound: "bass" }).unwrap();
 
     let taken = "nothing was changed: there is already a track called \"Bass\". The tracks are: \"Synth\", \"Bass\". Choose a name none of them has.";
@@ -416,7 +405,7 @@ fn a_name_that_is_taken_or_is_no_name_is_refused_with_the_names_in_use() {
 
 #[test]
 fn the_only_track_is_not_deleted_and_the_model_is_told_what_it_can_do() {
-    let mut s = session();
+    let mut s = just_synth();
 
     let refused = s.change_track(TrackChange::Delete { track: "Synth" }).unwrap_err();
 
@@ -428,9 +417,9 @@ fn the_only_track_is_not_deleted_and_the_model_is_told_what_it_can_do() {
 
 #[test]
 fn a_track_with_notes_is_not_changed_to_or_from_drums_and_the_model_is_told_what_to_do() {
-    let mut s = session();
+    let mut s = just_synth();
     let synth = s.project().tracks()[0].id;
-    s.edit(vec![note_on(synth, C4)]).unwrap();
+    s.edit(vec![sixteenth_at_the_start_on(synth, C4)]).unwrap();
 
     let refused = s.change_track(TrackChange::SetSound { track: "Synth", sound: "drums" }).unwrap_err().to_string();
 
@@ -444,7 +433,7 @@ fn a_track_with_notes_is_not_changed_to_or_from_drums_and_the_model_is_told_what
 
 #[test]
 fn a_change_that_would_change_nothing_is_refused_and_is_not_an_undo_step() {
-    let mut s = session();
+    let mut s = just_synth();
 
     let same_sound = s.change_track(TrackChange::SetSound { track: "Synth", sound: "synth" }).unwrap_err();
     let same_name = s.change_track(TrackChange::Rename { track: "Synth", name: "Synth" }).unwrap_err();
@@ -456,7 +445,7 @@ fn a_change_that_would_change_nothing_is_refused_and_is_not_an_undo_step() {
 
 #[test]
 fn a_change_to_the_tracks_says_when_it_discarded_an_open_proposal_and_a_rename_does_not() {
-    let mut s = session();
+    let mut s = just_synth();
     let proposed = |s: &mut Session| {
         s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 C4 1/4 v100")).unwrap();
     };
@@ -474,7 +463,7 @@ fn a_change_to_the_tracks_says_when_it_discarded_an_open_proposal_and_a_rename_d
 
 #[test]
 fn a_change_to_the_tracks_that_is_not_made_leaves_an_open_proposal_open() {
-    let mut s = session();
+    let mut s = just_synth();
     s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 C4 1/4 v100")).unwrap();
 
     for not_made in [
@@ -490,7 +479,7 @@ fn a_change_to_the_tracks_that_is_not_made_leaves_an_open_proposal_open() {
 
 #[test]
 fn the_card_for_a_deleted_track_counts_the_notes_hidden_beyond_the_end_of_the_project() {
-    let mut s = session();
+    let mut s = just_synth();
     s.change_track(TrackChange::Add { name: Some("Bass"), sound: "bass" }).unwrap();
     let bass = s.project().tracks()[1].id;
     let in_the_last_bar = s.project().length_ticks() - SIXTEENTH;
@@ -506,22 +495,19 @@ fn the_card_for_a_deleted_track_counts_the_notes_hidden_beyond_the_end_of_the_pr
 
 #[test]
 fn a_track_that_is_not_there_is_said_before_a_sound_that_is_not() {
-    let mut s = session();
+    let mut s = just_synth();
 
     let refused = s.change_track(TrackChange::SetSound { track: "Keys", sound: "piano" }).unwrap_err();
 
     assert!(matches!(refused, TrackChangeError::UnknownTrack { .. }), "{refused}");
 }
 
-// --- Duplicating a track. ---
-
-/// A session with "Synth", "Bass" (holding C4 and E4 at its start, at half volume, muted) and "Lead", in that order.
-fn three_with_a_bass() -> (Session, saw_core::TrackId) {
-    let mut s = session();
+fn synth_bass_lead_with_the_bass_muted_at_half_volume_holding_c4_and_e4() -> (Session, saw_core::TrackId) {
+    let mut s = just_synth();
     s.change_track(TrackChange::Add { name: Some("Bass"), sound: "bass" }).unwrap();
     s.change_track(TrackChange::Add { name: Some("Lead"), sound: "lead" }).unwrap();
     let bass = s.project().tracks()[1].id;
-    s.edit(vec![note_on(bass, C4), note_on(bass, E4)]).unwrap();
+    s.edit(vec![sixteenth_at_the_start_on(bass, C4), sixteenth_at_the_start_on(bass, E4)]).unwrap();
     s.set_track_setting(bass, saw_core::TrackSetting::Volume(0.5)).unwrap();
     s.set_track_setting(bass, saw_core::TrackSetting::Muted(true)).unwrap();
     (s, bass)
@@ -531,47 +517,46 @@ fn duplicate(track: saw_core::TrackId, name: &str) -> Command {
     Command::DuplicateTrack { track, name: name.to_string() }
 }
 
-/// The pitches of the notes on `track`, in order.
-fn pitches_on(s: &Session, track: saw_core::TrackId) -> Vec<u8> {
+fn pitches_in_order_on(s: &Session, track: saw_core::TrackId) -> Vec<u8> {
     s.project().timeline_notes().iter().filter(|n| n.track == track).map(|n| n.pitch).collect()
 }
 
 #[test]
 fn a_duplicated_track_sits_straight_after_the_original_with_its_notes_sound_and_settings() {
-    let (mut s, bass) = three_with_a_bass();
+    let (mut s, bass) = synth_bass_lead_with_the_bass_muted_at_half_volume_holding_c4_and_e4();
 
     s.edit(vec![duplicate(bass, "Bass copy")]).unwrap();
 
     assert_eq!(names(s.project()), ["Synth", "Bass", "Bass copy", "Lead"]);
     let (original, copy) = (&s.project().tracks()[1], &s.project().tracks()[2]);
     assert_ne!(copy.id, original.id);
-    assert_eq!(pitches_on(&s, copy.id), [C4, E4]);
+    assert_eq!(pitches_in_order_on(&s, copy.id), [C4, E4]);
     assert_eq!((copy.sound, copy.volume, copy.muted), (Sound::Bass, 0.5, true));
     assert_eq!(
         (copy.soloed, copy.shown_on_others, copy.shows_others),
         (original.soloed, original.shown_on_others, original.shows_others),
         "its solo and its view switches are the original's too"
     );
-    assert_eq!(pitches_on(&s, bass), [C4, E4], "the original is as it was");
+    assert_eq!(pitches_in_order_on(&s, bass), [C4, E4], "the original is as it was");
 }
 
 #[test]
 fn a_copys_notes_are_its_own() {
-    let (mut s, bass) = three_with_a_bass();
+    let (mut s, bass) = synth_bass_lead_with_the_bass_muted_at_half_volume_holding_c4_and_e4();
     s.edit(vec![duplicate(bass, "Bass copy")]).unwrap();
     let copy = s.project().tracks()[2].id;
     let a_copied_note = s.project().timeline_notes().iter().find(|n| n.track == copy).unwrap().id;
 
     s.edit(vec![Command::DeleteNotes { notes: vec![a_copied_note] }]).unwrap();
-    s.edit(vec![note_on(bass, C4 + 12)]).unwrap();
+    s.edit(vec![sixteenth_at_the_start_on(bass, C4 + 12)]).unwrap();
 
-    assert_eq!(pitches_on(&s, copy).len(), 1, "the copy lost a note");
-    assert_eq!(pitches_on(&s, bass), [C4, E4, C4 + 12], "and the original gained one: neither touched the other");
+    assert_eq!(pitches_in_order_on(&s, copy).len(), 1, "the copy lost a note");
+    assert_eq!(pitches_in_order_on(&s, bass), [C4, E4, C4 + 12], "and the original gained one: neither touched the other");
 }
 
 #[test]
 fn notes_hidden_beyond_the_end_of_the_project_are_copied_too() {
-    let (mut s, bass) = three_with_a_bass();
+    let (mut s, bass) = synth_bass_lead_with_the_bass_muted_at_half_volume_holding_c4_and_e4();
     let in_the_last_bar = s.project().length_ticks() - SIXTEENTH;
     s.edit(vec![Command::AddNote { track: bass, pitch: C4, start_tick: in_the_last_bar, duration_ticks: SIXTEENTH, velocity: 100 }])
         .unwrap();
@@ -583,12 +568,12 @@ fn notes_hidden_beyond_the_end_of_the_project_are_copied_too() {
     s.edit(vec![Command::SetLength { bars: 4 }]).unwrap();
 
     let copy = s.project().tracks()[2].id;
-    assert_eq!(pitches_on(&s, copy).len(), 3, "the hidden note came with the copy, and shows once the project is long again");
+    assert_eq!(pitches_in_order_on(&s, copy).len(), 3, "the hidden note came with the copy, and shows once the project is long again");
 }
 
 #[test]
 fn duplicating_is_one_undo_step_and_redo_brings_back_the_same_track() {
-    let (mut s, bass) = three_with_a_bass();
+    let (mut s, bass) = synth_bass_lead_with_the_bass_muted_at_half_volume_holding_c4_and_e4();
     let steps = s.done_step_ids().len();
 
     s.edit(vec![duplicate(bass, "Bass copy")]).unwrap();
@@ -601,12 +586,12 @@ fn duplicating_is_one_undo_step_and_redo_brings_back_the_same_track() {
 
     s.redo().unwrap();
     assert_eq!(s.project().tracks()[2], copy, "the same track, in the same place");
-    assert_eq!(pitches_on(&s, copy.id), [C4, E4]);
+    assert_eq!(pitches_in_order_on(&s, copy.id), [C4, E4]);
 }
 
 #[test]
 fn a_copy_needs_a_name_no_other_track_has_and_a_track_to_copy() {
-    let (mut s, bass) = three_with_a_bass();
+    let (mut s, bass) = synth_bass_lead_with_the_bass_muted_at_half_volume_holding_c4_and_e4();
     let nowhere = saw_core::TrackId(99);
 
     assert_eq!(s.edit(vec![duplicate(bass, "Lead")]), Err(CommandError::BadTrackName { name: "Lead".to_string() }));
@@ -617,7 +602,7 @@ fn a_copy_needs_a_name_no_other_track_has_and_a_track_to_copy() {
 
 #[test]
 fn duplicating_a_track_rejects_an_open_proposal_as_adding_one_does() {
-    let (mut s, bass) = three_with_a_bass();
+    let (mut s, bass) = synth_bass_lead_with_the_bass_muted_at_half_volume_holding_c4_and_e4();
     s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 C4 1/4 v100")).unwrap();
 
     s.edit(vec![duplicate(bass, "Bass copy")]).unwrap();
@@ -627,7 +612,7 @@ fn duplicating_a_track_rejects_an_open_proposal_as_adding_one_does() {
 
 #[test]
 fn the_model_duplicates_a_track_naming_the_copy_or_leaving_it_to_be_named_after_the_original() {
-    let (mut s, _) = three_with_a_bass();
+    let (mut s, _) = synth_bass_lead_with_the_bass_muted_at_half_volume_holding_c4_and_e4();
 
     let first = s.change_track(TrackChange::Duplicate { track: "Bass", name: None }).unwrap();
     let second = s.change_track(TrackChange::Duplicate { track: "Bass", name: None }).unwrap();
@@ -643,7 +628,7 @@ fn the_model_duplicates_a_track_naming_the_copy_or_leaving_it_to_be_named_after_
 
 #[test]
 fn the_model_is_told_when_there_is_no_such_track_to_duplicate_or_the_name_is_taken() {
-    let (mut s, _) = three_with_a_bass();
+    let (mut s, _) = synth_bass_lead_with_the_bass_muted_at_half_volume_holding_c4_and_e4();
 
     let no_track = s.change_track(TrackChange::Duplicate { track: "Keys", name: None }).unwrap_err();
     assert!(matches!(no_track, TrackChangeError::UnknownTrack { .. }), "{no_track}");
@@ -653,7 +638,7 @@ fn the_model_is_told_when_there_is_no_such_track_to_duplicate_or_the_name_is_tak
 
 #[test]
 fn a_copy_is_named_after_its_original_and_a_copy_of_a_copy_as_a_further_copy_of_the_first() {
-    let (mut s, bass) = three_with_a_bass();
+    let (mut s, bass) = synth_bass_lead_with_the_bass_muted_at_half_volume_holding_c4_and_e4();
     assert_eq!(s.project().next_copy_name("Bass"), "Bass copy");
 
     s.edit(vec![duplicate(bass, "Bass copy")]).unwrap();
@@ -662,23 +647,29 @@ fn a_copy_is_named_after_its_original_and_a_copy_of_a_copy_as_a_further_copy_of_
 
     s.edit(vec![duplicate(bass, "Bass copy 2")]).unwrap();
     assert_eq!(s.project().next_copy_name("Bass copy 2"), "Bass copy 3");
-    // A track whose name only ends in a number is not a copy of anything.
-    assert_eq!(s.project().next_copy_name("Take 2"), "Take 2 copy");
+    assert_eq!(
+        s.project().next_copy_name("Take 2"),
+        "Take 2 copy",
+        "a track whose name only ends in a number is not a copy of anything"
+    );
     assert_eq!(s.project().next_copy_name("copy"), "copy copy");
 }
 
 #[test]
 fn a_track_that_is_not_there_is_said_before_a_copys_name_is_looked_at() {
-    // The app has no name to give a copy of a track that is not there, and sends none.
-    let (mut s, _) = three_with_a_bass();
+    let (mut s, _) = synth_bass_lead_with_the_bass_muted_at_half_volume_holding_c4_and_e4();
     let nowhere = saw_core::TrackId(77);
+    let the_no_name_the_app_sends_for_a_track_not_there = "";
 
-    assert_eq!(s.edit(vec![duplicate(nowhere, "")]), Err(CommandError::UnknownTrack(nowhere)));
+    assert_eq!(
+        s.edit(vec![duplicate(nowhere, the_no_name_the_app_sends_for_a_track_not_there)]),
+        Err(CommandError::UnknownTrack(nowhere))
+    );
 }
 
 #[test]
 fn a_project_with_a_duplicated_track_is_saved_and_opened_as_it_is() {
-    let (mut s, bass) = three_with_a_bass();
+    let (mut s, bass) = synth_bass_lead_with_the_bass_muted_at_half_volume_holding_c4_and_e4();
     s.edit(vec![duplicate(bass, "Bass copy")]).unwrap();
 
     let reopened = Project::from_file_text(&s.project().to_file_text()).unwrap();
@@ -790,9 +781,9 @@ fn a_track_playing_one_clip_twice_is_copied_with_one_new_clip_played_twice() {
 
 #[test]
 fn the_card_for_a_duplicated_track_with_one_note_says_its_1_note() {
-    let mut s = session();
+    let mut s = just_synth();
     let synth = s.project().tracks()[0].id;
-    s.edit(vec![note_on(synth, C4)]).unwrap();
+    s.edit(vec![sixteenth_at_the_start_on(synth, C4)]).unwrap();
 
     let change = s.change_track(TrackChange::Duplicate { track: "Synth", name: Some("Lead") }).unwrap();
 
@@ -801,10 +792,10 @@ fn the_card_for_a_duplicated_track_with_one_note_says_its_1_note() {
 
 #[test]
 fn the_card_for_a_deleted_track_with_several_notes_counts_them() {
-    let mut s = session();
+    let mut s = just_synth();
     s.change_track(TrackChange::Add { name: Some("Bass"), sound: "bass" }).unwrap();
     let bass = s.project().tracks()[1].id;
-    s.edit(vec![note_on(bass, C4), note_on(bass, E4)]).unwrap();
+    s.edit(vec![sixteenth_at_the_start_on(bass, C4), sixteenth_at_the_start_on(bass, E4)]).unwrap();
 
     let change = s.change_track(TrackChange::Delete { track: "Bass" }).unwrap();
 
@@ -813,7 +804,7 @@ fn the_card_for_a_deleted_track_with_several_notes_counts_them() {
 
 #[test]
 fn a_track_that_is_not_there_is_said_before_the_last_track_rule() {
-    let mut s = session();
+    let mut s = just_synth();
 
     let refused = s.change_track(TrackChange::Delete { track: "Keys" }).unwrap_err();
 
@@ -822,7 +813,7 @@ fn a_track_that_is_not_there_is_said_before_the_last_track_rule() {
 
 #[test]
 fn a_sound_there_is_not_is_said_before_a_name_that_is_taken() {
-    let mut s = session();
+    let mut s = just_synth();
 
     let refused = s.change_track(TrackChange::Add { name: Some("Synth"), sound: "piano" }).unwrap_err();
 
@@ -831,7 +822,7 @@ fn a_sound_there_is_not_is_said_before_a_name_that_is_taken() {
 
 #[test]
 fn a_track_that_is_not_there_is_said_before_a_name_that_is_no_name() {
-    let mut s = session();
+    let mut s = just_synth();
 
     let refused = s.change_track(TrackChange::Rename { track: "Keys", name: "  " }).unwrap_err();
 

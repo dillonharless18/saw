@@ -307,31 +307,11 @@ fn parse_file<T: serde::de::DeserializeOwned>(text: &str, kind: &FileKind) -> Re
 
 impl ProjectFile {
     fn into_project(self) -> Result<Project, StorageError> {
-        if self.ppq != PPQ {
-            return Err(damaged(format!(
-                "it counts {} ticks to a quarter note, and SAW counts {PPQ}",
-                self.ppq
-            )));
-        }
-        let time_signature = TimeSignature::try_new(self.time_signature.numerator, self.time_signature.denominator)
-            .map_err(|e| damaged(e.to_string()))?;
-        if !(MIN_TEMPO..=MAX_TEMPO).contains(&self.tempo_bpm) {
-            return Err(damaged(format!(
-                "the tempo is {} bpm; it must be {MIN_TEMPO} to {MAX_TEMPO}",
-                self.tempo_bpm
-            )));
-        }
-        if !(1..=MAX_BARS).contains(&self.length_bars) {
-            return Err(damaged(format!(
-                "the length is {} bars; it must be 1 to {MAX_BARS}",
-                self.length_bars
-            )));
-        }
-        let length_ticks = self.length_bars as u64 * time_signature.ticks_per_bar();
-        let loop_range = (self.loop_range.start_tick, self.loop_range.end_tick);
-        if loop_range.0 >= loop_range.1 || loop_range.1 > length_ticks {
-            return Err(damaged("the loop does not lie inside the project"));
-        }
+        check_ticks_per_quarter_note(self.ppq)?;
+        let time_signature = self.time_signature.into_time_signature()?;
+        check_tempo(self.tempo_bpm)?;
+        check_length(self.length_bars)?;
+        let loop_range = self.loop_range.inside(project_length_ticks(self.length_bars, time_signature))?;
 
         if self.next_id > MAX_FILE_COUNTER {
             return Err(damaged("its id counter is too large"));
@@ -418,10 +398,7 @@ impl ProjectFile {
             });
         }
 
-        let key = match self.key {
-            None => None,
-            Some(KeyFile { root, scale }) => Some(Key::named(root, &scale).map_err(|e| damaged(format!("its key is not one there is ({e})")))?),
-        };
+        let key = self.key.map(KeyFile::into_key).transpose()?;
 
         Ok(Project {
             tempo_bpm: self.tempo_bpm,
@@ -434,6 +411,56 @@ impl ProjectFile {
             others_shown: self.others_shown,
             next_id: self.next_id,
         })
+    }
+}
+
+fn check_ticks_per_quarter_note(ppq: u64) -> Result<(), StorageError> {
+    if ppq != PPQ {
+        return Err(damaged(format!("it counts {ppq} ticks to a quarter note, and SAW counts {PPQ}")));
+    }
+    Ok(())
+}
+
+impl TimeSignatureFile {
+    fn into_time_signature(self) -> Result<TimeSignature, StorageError> {
+        TimeSignature::try_new(self.numerator, self.denominator).map_err(|e| damaged(e.to_string()))
+    }
+}
+
+fn check_tempo(tempo_bpm: f64) -> Result<(), StorageError> {
+    if !(MIN_TEMPO..=MAX_TEMPO).contains(&tempo_bpm) {
+        return Err(damaged(format!("the tempo is {tempo_bpm} bpm; it must be {MIN_TEMPO} to {MAX_TEMPO}")));
+    }
+    Ok(())
+}
+
+fn check_length(length_bars: u32) -> Result<(), StorageError> {
+    if !(1..=MAX_BARS).contains(&length_bars) {
+        return Err(damaged(format!("the length is {length_bars} bars; it must be 1 to {MAX_BARS}")));
+    }
+    Ok(())
+}
+
+fn project_length_ticks(length_bars: u32, time_signature: TimeSignature) -> u64 {
+    length_bars as u64 * time_signature.ticks_per_bar()
+}
+
+impl LoopFile {
+    fn lies_inside(&self, length_ticks: u64) -> bool {
+        self.start_tick < self.end_tick && self.end_tick <= length_ticks
+    }
+
+    fn inside(&self, length_ticks: u64) -> Result<(u64, u64), StorageError> {
+        if !self.lies_inside(length_ticks) {
+            return Err(damaged("the loop does not lie inside the project"));
+        }
+        Ok((self.start_tick, self.end_tick))
+    }
+}
+
+impl KeyFile {
+    fn into_key(self) -> Result<Key, StorageError> {
+        Key::named(self.root, &self.scale).map_err(|e| damaged(format!("its key is not one there is ({e})")))
     }
 }
 

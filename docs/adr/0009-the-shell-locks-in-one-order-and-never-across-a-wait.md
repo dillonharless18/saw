@@ -1,0 +1,46 @@
+# 9. The shell locks in one order, and never across a wait
+
+## Context
+
+The shell in `src-tauri/src/lib.rs` keeps the session (the project, its
+undo history and any open proposal), the folder the project lives in, the
+launch notice and the engine's handle behind mutexes. Tauri runs each
+command on a thread of its own, async commands on a pool, so two commands
+can run at once. A file panel blocks until the user answers it, and
+writing a project to disk can take a while. The audio thread must never
+wait on any of this.
+
+## Decision
+
+- Only the UI-side threads take these locks. The audio thread is handed
+  everything through the engine's lock-free queue: `play_session` loads
+  what the session should sound like, the project or the proposal being
+  auditioned over it, and it takes effect from the next audio block.
+- The locks are taken in one order: the session, then the folder, then
+  the engine. `replace_project` (new, demo, open, reopen at launch) takes
+  all three before it changes anything, so a failed lock never leaves a
+  project half replaced.
+- No lock is held across a wait. Saving and opening are async commands,
+  because their panels block: they never run on the main thread and never
+  hold a lock while a panel is up. A save copies the project and its save
+  point (`copy_to_save`), lets the session go while the disk is written,
+  then marks the session saved at that point, so an edit made meanwhile
+  stays unsaved.
+- `load_chat` and `save_chat` are not async. They run on the main thread
+  in the order the page asks, so each reads or writes the folder of the
+  project that was open when the page asked, never one opened since.
+- Every change that can alter what sounds hands the engine the session
+  again, a refused edit too, since a refusal still closes an open
+  proposal, and a mix or track setting, since the engine plays each track
+  at its level.
+- The playhead sent to the page is the engine's own count of ticks, since
+  its frames may still be in an older tempo than the session's.
+
+## Consequences
+
+- A poisoned lock is an error for the page (`"session lock poisoned"`),
+  not a panic. Quitting reads a session it cannot lock as having nothing
+  to save, since nothing could be saved anyway.
+- Releasing the session while the disk is written lets a project be
+  replaced mid-save (ticket 13). Fixing that needs a check that the
+  session is still the one copied, not a lock held across the write.

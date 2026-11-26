@@ -1,0 +1,43 @@
+# 10. The menus tell the page, and Quit asks first
+
+## Context
+
+The macOS menu bar belongs to the shell, but whether a File command can
+run now (a dialog is up, Claude is answering, there are unsaved changes)
+is known only to the page. The stock Quit item calls macOS's `terminate:`
+directly, which nothing can stop, so it would quit past the
+unsaved-changes prompt. Panels to choose files could be opened from
+either side.
+
+## Decision
+
+- The File menu's New, Open, Save and Save As are the shell's own items
+  (`FILE_MENU_ITEMS`), put at the top of the stock File menu, or in a File
+  menu of their own straight after the app menu, with no separator at its
+  foot. Choosing one only emits `file-menu` with the item's id, the
+  `FileMenuItem` of `ui/bridge.ts`. The page does the work, as it does for
+  the same shortcuts.
+- The stock Quit, the app menu's last item, is replaced by one of the
+  shell's own (`quit`, "Quit SAW", ⌘Q). Choosing it, or closing the only
+  window, quits at once when nothing would be lost. Otherwise the shell
+  emits `quit-requested`, keeps the app open, and the page calls the
+  `quit` command once the user has answered its prompt.
+- If the stock menu does not have the shape expected (a Tauri upgrade can
+  change it), the shell prints a warning at launch, because a missed
+  replacement would only show as lost work.
+- File panels are opened by the shell only. The web side is granted none
+  of the dialog plugin's commands (`capabilities/default.json` has
+  `core:default` alone), and the page asks for a save or an open through
+  the shell's commands.
+- The save panel starts in `~/Music/SAW`, made on the first save; if it
+  cannot be made the panel starts wherever macOS puts it. The panel adds
+  the `.saw` ending itself; when it has not, the shell adds it, and
+  refuses a folder already there by that name, since the panel asked
+  about replacing the name as typed, not that one.
+
+## Consequences
+
+- A menu item and its shortcut always do the same thing, decided in one
+  place, the page.
+- The menu ids and event names are part of the bridge and are pinned by
+  the shell's tests.

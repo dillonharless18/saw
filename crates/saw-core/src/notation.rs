@@ -594,3 +594,107 @@ impl Project {
         Ok(self.tick_at(Position::new(bar as u32, beat as u32, tick)))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::bar_counts;
+    use crate::{Clip, Note, PPQ, Project, Sound, TimeSignature, TrackId, TrackSetting};
+
+    const BAR: u64 = 4 * PPQ;
+    const C4: u8 = 60;
+
+    const TRACKS_HEADING: &str = "Tracks, in order, each with how many notes start in each bar (as bar:notes, or \
+                                  first-last:notes for bars in a row that each have that many; a bar not listed has none):\n";
+
+    fn counted(bars: &[u64]) -> String {
+        bar_counts(bars.iter().copied())
+    }
+
+    fn one_track_named(name: &str) -> Project {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        project.add_track(name);
+        project
+    }
+
+    #[test]
+    fn a_track_with_no_notes_counts_none() {
+        assert_eq!(counted(&[]), "no notes");
+    }
+
+    #[test]
+    fn one_note_is_counted_in_the_singular() {
+        assert_eq!(counted(&[2]), "1 note, by bar 2:1");
+    }
+
+    #[test]
+    fn notes_are_counted_bar_by_bar_and_a_bar_not_listed_has_none() {
+        assert_eq!(counted(&[1, 1, 3]), "3 notes, by bar 1:2 3:1");
+    }
+
+    #[test]
+    fn bars_in_a_row_with_the_same_count_are_said_once() {
+        assert_eq!(counted(&[1, 2, 3, 4, 4]), "5 notes, by bar 1-3:1 4:2");
+        assert_eq!(counted(&[1, 2, 2, 3]), "4 notes, by bar 1:1 2:2 3:1");
+    }
+
+    #[test]
+    fn bars_with_the_same_count_and_a_gap_between_are_said_apart() {
+        assert_eq!(counted(&[1, 3]), "2 notes, by bar 1:1 3:1");
+    }
+
+    #[test]
+    fn a_track_at_rest_is_told_by_its_sound_and_counts_alone() {
+        let project = one_track_named("Synth");
+
+        assert_eq!(project.tracks_in_words(None), format!("{TRACKS_HEADING}\"Synth\" (a synth): no notes\n"));
+    }
+
+    #[test]
+    fn every_way_a_track_is_heard_and_shown_is_told_and_then_what_holds_for_all() {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        let clip = project.add_clip(Clip::midi(4 * BAR, vec![Note::new(C4, 0, PPQ, 100), Note::new(C4, 2 * BAR, PPQ, 100)]));
+        let synth = project.add_track("Synth");
+        project.place_clip(synth, clip, 0);
+        let bass = project.add_track("Bass");
+        let lead = project.add_track("Lead");
+        let drums = project.add_track_playing("Drums", Sound::DrumKit);
+        let keys = project.add_track("Keys");
+        let settings = [
+            (bass, TrackSetting::Muted(true)),
+            (bass, TrackSetting::Volume(0.6)),
+            (lead, TrackSetting::Soloed(true)),
+            (drums, TrackSetting::Muted(true)),
+            (drums, TrackSetting::Soloed(true)),
+            (keys, TrackSetting::ShownOnOthers(false)),
+            (keys, TrackSetting::ShowsOthers(false)),
+        ];
+        for (track, setting) in settings {
+            project.set_track_setting(track, setting).unwrap();
+        }
+        project.set_others_shown(false);
+
+        assert_eq!(
+            project.tracks_in_words(Some(lead)),
+            format!(
+                "{TRACKS_HEADING}\
+                 \"Synth\" (a synth; silent while another track is soloed): 2 notes, by bar 1:1 3:1\n\
+                 \"Bass\" (a synth; muted, volume 60%): no notes\n\
+                 \"Lead\" (a synth; soloed): no notes\n\
+                 \"Drums\" (a drum kit: kick, snare, clap, low-tom, mid-tom, high-tom, closed-hat, open-hat; muted, so silent \
+                 though soloed): no notes\n\
+                 \"Keys\" (a synth; silent while another track is soloed, its notes are not drawn behind other tracks, other \
+                 tracks' notes are not drawn behind it): no notes\n\
+                 While a track is soloed, only soloed tracks are heard.\n\
+                 No track's notes are drawn behind another's: the user has that turned off for all tracks.\n\
+                 The user is looking at \"Lead\".\n"
+            )
+        );
+    }
+
+    #[test]
+    fn a_track_shown_that_is_not_in_the_project_is_not_named() {
+        let project = one_track_named("Synth");
+
+        assert_eq!(project.tracks_in_words(Some(TrackId(999))), project.tracks_in_words(None));
+    }
+}

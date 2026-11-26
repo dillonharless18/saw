@@ -187,6 +187,16 @@ impl Pad {
     }
 }
 
+pub(crate) fn kit_pitches() -> [u8; PADS.len()] {
+    PADS.map(Pad::pitch)
+}
+
+pub(crate) fn pad_stepped(kit: &[u8], pitch: u8, pads: i32) -> Option<u8> {
+    let from = kit.iter().position(|pad| *pad == pitch)?;
+    let to = from.checked_add_signed(isize::try_from(pads).ok()?)?;
+    kit.get(to).copied()
+}
+
 impl Project {
     pub(crate) fn sound_of_clip(&self, clip: ClipId) -> Sound {
         let sounds = self
@@ -207,8 +217,26 @@ impl Sound {
 
 #[cfg(test)]
 mod tests {
-    use super::{SOUNDS, Sound};
+    use super::{SOUNDS, Sound, pad_stepped};
     use crate::{Clip, Project, TimeSignature};
+
+    #[test]
+    fn a_pad_step_goes_along_the_kits_list_of_pads_and_not_by_pitch() {
+        const CLOSED_HAT: u8 = 42;
+        const KICK: u8 = 36;
+        const CRASH: u8 = 49;
+        const SNARE: u8 = 38;
+        let scattered_kit = [CLOSED_HAT, KICK, CRASH, SNARE];
+
+        assert_eq!(pad_stepped(&scattered_kit, CLOSED_HAT, 1), Some(KICK), "the next pad is 6 below");
+        assert_eq!(pad_stepped(&scattered_kit, KICK, 1), Some(CRASH), "the next pad is 13 above");
+        assert_eq!(pad_stepped(&scattered_kit, CRASH, -2), Some(CLOSED_HAT));
+        assert_eq!(pad_stepped(&scattered_kit, SNARE, 1), None, "past the top pad");
+        assert_eq!(pad_stepped(&scattered_kit, CLOSED_HAT, -1), None, "past the bottom pad");
+        assert_eq!(pad_stepped(&scattered_kit, KICK, i32::MAX), None);
+        assert_eq!(pad_stepped(&scattered_kit, KICK, i32::MIN), None);
+        assert_eq!(pad_stepped(&scattered_kit, CLOSED_HAT + 1, 1), None, "a pitch on no pad");
+    }
 
     #[test]
     fn claude_is_told_each_sound_in_its_own_words_and_nothing_for_the_synth() {

@@ -41,7 +41,7 @@ pub(crate) fn pads_with_pitches() -> String {
     named.join(", ")
 }
 
-fn pad_word(pad: Pad) -> String {
+pub(crate) fn pad_word(pad: Pad) -> String {
     pad.name().replace(' ', "-")
 }
 
@@ -422,7 +422,7 @@ impl Project {
     }
 }
 
-fn pad_hit_or_else_pitch(note: &TimelineNote) -> String {
+pub(crate) fn pad_hit_or_else_pitch(note: &TimelineNote) -> String {
     let pad_hit = Pad::at_pitch(note.pitch).filter(|_| note.sound.is_kit());
     pad_hit.map_or_else(|| pitch_name(note.pitch), pad_word)
 }

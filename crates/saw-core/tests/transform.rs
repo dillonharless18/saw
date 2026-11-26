@@ -496,6 +496,16 @@ fn every_refusal_of_a_note_that_would_not_fit_is_worded_exactly() {
          where they should go with write_notes."
     );
     assert_eq!(
+        words(TransformError::PastTheLastPad {
+            hit: "snare".into(),
+            position: at_3_1(),
+            last_pad: "kick".into(),
+            above: false,
+        }),
+        "nothing was proposed: that would take the snare at 3.1.000 past the bottom pad, the kick. Shift by fewer pads, or \
+         leave that hit out."
+    );
+    assert_eq!(
         words(TransformError::TooShort { position: at_3_1() }),
         "nothing was proposed: that would leave the note at 3.1.000 no length at all. Shorten by less, or leave that note out."
     );
@@ -510,7 +520,12 @@ fn every_refusal_of_a_change_that_is_no_change_is_worded_exactly() {
     assert_eq!(
         words(TransformError::DrumTrack),
         "nothing was proposed: those are hits on a drum track, and a hit is not transposed: each is a pad, not a pitch. To \
-         change which pads are hit, write the bars again."
+         move hits to other pads, use shift_pad, which moves each hit a number of pads up or down the kit."
+    );
+    assert_eq!(
+        words(TransformError::PadsOnPitches),
+        "nothing was proposed: those are notes on a track of pitches, not hits on a drum kit's pads, so there is no next \
+         pad to move them to. To move them up or down, use transpose."
     );
     assert_eq!(
         words(TransformError::LengthOnDrums),

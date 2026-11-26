@@ -3,7 +3,7 @@ mod common;
 use common::{C4, SIXTEENTH};
 use saw_core::{
     Command, CommandError, NoteRef, NotesWrite, PADS, Pad, Project, SOUNDS, Session, Sound, TimeSignature, TrackId, Transform,
-    TransformTarget,
+    TransformError, TransformTarget,
 };
 use serde_json::{Value, json};
 
@@ -137,8 +137,86 @@ fn a_drum_track_is_not_transposed_even_to_another_pad() {
             .unwrap_err();
 
         assert!(refused.to_string().contains("drum track"), "{refused}");
+        assert!(refused.to_string().contains("use shift_pad"), "points to the operation that moves hits to other pads: {refused}");
+        assert!(!refused.to_string().contains("write the bars again"), "{refused}");
         assert!(s.proposal().is_none());
     }
+}
+
+#[test]
+fn shifting_a_kick_one_pad_up_proposes_a_snare_where_it_was_and_as_hard() {
+    let (mut s, drums) = new_synth_project_plus_drums();
+    note_at_the_start(&mut s, drums, Pad::Kick.pitch()).unwrap();
+
+    let proposal = s.transform_notes(drums_bar(1), Transform::ShiftPad { pads: 1 }).unwrap();
+
+    let hit = proposal.chosen().parts[0].added[0];
+    assert_eq!(
+        (hit.pitch, hit.start_tick, hit.duration_ticks, hit.velocity),
+        (Pad::Snare.pitch(), 0, SIXTEENTH, HIT_VELOCITY)
+    );
+    assert_eq!(s.project().timeline_notes()[0].pitch, Pad::Kick.pitch(), "the music is as it was until it is accepted");
+}
+
+#[test]
+fn shifting_hits_down_takes_each_one_the_same_number_of_pads_down_the_kit() {
+    let (mut s, drums) = new_synth_project_plus_drums();
+    note_at_the_start(&mut s, drums, Pad::OpenHat.pitch()).unwrap();
+    note_at_the_start(&mut s, drums, Pad::Clap.pitch()).unwrap();
+
+    let proposal = s.transform_notes(drums_bar(1), Transform::ShiftPad { pads: -2 }).unwrap();
+
+    let mut pitches: Vec<u8> = proposal.chosen().parts[0].added.iter().map(|hit| hit.pitch).collect();
+    pitches.sort_unstable();
+    assert_eq!(pitches, [Pad::Kick.pitch(), Pad::HighTom.pitch()]);
+}
+
+#[test]
+fn shifting_an_open_hat_up_is_refused_naming_the_hit_and_the_top_pad() {
+    let (mut s, drums) = new_synth_project_plus_drums();
+    note_at_the_start(&mut s, drums, Pad::OpenHat.pitch()).unwrap();
+
+    let refused = s.transform_notes(drums_bar(1), Transform::ShiftPad { pads: 1 }).unwrap_err();
+
+    assert_eq!(
+        refused,
+        TransformError::PastTheLastPad {
+            hit: "open-hat".to_string(),
+            position: "1.1.000".to_string(),
+            last_pad: "open-hat".to_string(),
+            above: true,
+        }
+    );
+    assert_eq!(
+        refused.to_string(),
+        "nothing was proposed: that would take the open-hat at 1.1.000 past the top pad, the open-hat. Shift by \
+         fewer pads, or leave that hit out."
+    );
+    assert!(s.proposal().is_none());
+}
+
+#[test]
+fn shifting_a_snare_two_pads_down_is_refused_naming_the_bottom_pad() {
+    let (mut s, drums) = new_synth_project_plus_drums();
+    note_at_the_start(&mut s, drums, Pad::Snare.pitch()).unwrap();
+
+    let refused = s.transform_notes(drums_bar(1), Transform::ShiftPad { pads: -2 }).unwrap_err();
+
+    assert!(refused.to_string().contains("the snare at 1.1.000 past the bottom pad, the kick"), "{refused}");
+}
+
+#[test]
+fn shifting_pads_on_a_track_of_pitches_is_refused_and_points_to_transpose() {
+    let (mut s, _) = new_synth_project_plus_drums();
+    let synth = s.project().tracks()[0].id;
+    note_at_the_start(&mut s, synth, C4).unwrap();
+    let synth_bar_1 = TransformTarget::Bars { track: "Synth", start_bar: 1, end_bar: 1 };
+
+    let refused = s.transform_notes(synth_bar_1, Transform::ShiftPad { pads: 1 }).unwrap_err();
+
+    assert_eq!(refused, TransformError::PadsOnPitches);
+    assert!(refused.to_string().contains("use transpose"), "{refused}");
+    assert!(s.proposal().is_none());
 }
 
 #[test]

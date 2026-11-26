@@ -136,6 +136,7 @@ enum TransformDto {
     SetLength { ticks: u64 },
     ScaleLength { percent: u32 },
     ChangeLength { ticks: i64 },
+    ShiftPad { pads: i32 },
 }
 
 impl TransformDto {
@@ -181,6 +182,10 @@ impl TransformDto {
                     ticks.unsigned_abs(),
                     if ticks < 0 { "shorter" } else { "longer" }
                 ),
+            ),
+            TransformDto::ShiftPad { pads } => (
+                Transform::ShiftPad { pads },
+                format!("moved {} {} pad(s)", if pads < 0 { "down" } else { "up" }, pads.unsigned_abs()),
             ),
         }
     }
@@ -590,6 +595,7 @@ mod tests {
         assert_eq!(transform(r#"{"type":"setLength","ticks":960}"#), Transform::SetLength { ticks: 960 });
         assert_eq!(transform(r#"{"type":"scaleLength","percent":50}"#), Transform::ScaleLength { percent: 50 });
         assert_eq!(transform(r#"{"type":"changeLength","ticks":240}"#), Transform::ChangeLength { ticks: 240 });
+        assert_eq!(transform(r#"{"type":"shiftPad","pads":-1}"#), Transform::ShiftPad { pads: -1 });
     }
 
     #[test]
@@ -842,6 +848,8 @@ mod tests {
         assert_eq!(done(r#"{"type":"scaleLength","percent":50}"#), "made 50% as long");
         assert_eq!(done(r#"{"type":"changeLength","ticks":-240}"#), "made 240 tick(s) shorter (960 ticks to a quarter note)");
         assert_eq!(done(r#"{"type":"changeLength","ticks":240}"#), "made 240 tick(s) longer (960 ticks to a quarter note)");
+        assert_eq!(done(r#"{"type":"shiftPad","pads":1}"#), "moved up 1 pad(s)");
+        assert_eq!(done(r#"{"type":"shiftPad","pads":-2}"#), "moved down 2 pad(s)");
     }
 
     #[test]

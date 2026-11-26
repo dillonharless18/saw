@@ -294,7 +294,8 @@ export type NoteTransform =
   /** Each note `percent` per cent as long as it is now, never shorter than one tick. */
   | { type: "scaleLength"; percent: number }
   /** Every note `ticks` longer, or with a negative number shorter. */
-  | { type: "changeLength"; ticks: number };
+  | { type: "changeLength"; ticks: number }
+  | { type: "shiftPad"; pads: number };
 
 /**
  * A request to transform notes that exist: either `notes` (a selection), or

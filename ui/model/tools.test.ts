@@ -459,8 +459,9 @@ describe("the transform_notes tool", () => {
         "quantise with step (1/4, 1/8, 1/16, 1/32), set_velocity with velocity (1 to 127), " +
         "scale_velocity with percent (a whole number above 0), move with step and count (a whole number, not " +
         "0, negative for earlier), set_length with step and count (a whole number from 1), change_length " +
-        "with step and count (a whole number, not 0, negative for shorter), or scale_length with percent (a " +
-        `whole number above 0); count is at most 32000 either way. Got ${JSON.stringify(input)}`,
+        "with step and count (a whole number, not 0, negative for shorter), scale_length with percent (a " +
+        "whole number above 0), or shift_pad with count (a whole number, not 0, negative for down); count is " +
+        `at most 32000 either way. Got ${JSON.stringify(input)}`,
     );
   });
 
@@ -605,7 +606,7 @@ describe("the change_track tool", () => {
   });
 });
 
-describe("the transform_notes tool moving notes and changing their length", () => {
+describe("the transform_notes tool moving notes, changing their length, and moving hits to other pads", () => {
   /** A call over bar 1 of "Synth" with every other field as strict tool use sends it when unused. */
   const call = (changed: object) => ({
     target: "bars",
@@ -660,6 +661,34 @@ describe("the transform_notes tool moving notes and changing their length", () =
 
     for (const input of malformed) await expect(tool.run(input), JSON.stringify(input)).rejects.toThrow("INVALID_INPUT");
     expect(bridge.transformCalls).toEqual([]);
+  });
+
+  it("moves drum hits a count of pads up the kit or, negative, down", async () => {
+    expect(await run({ operation: "shift_pad", count: 1 })).toEqual([{ type: "shiftPad", pads: 1 }]);
+    expect(await run({ operation: "shift_pad", count: -2 })).toEqual([{ type: "shiftPad", pads: -2 }]);
+  });
+
+  it("refuses a shift of no pads, or of a count it cannot make sense of, without calling the core", async () => {
+    const bridge = createFakeBridge();
+    const tool = transformNotesTool(bridge, () => {}, () => []);
+    const malformed = [
+      call({ operation: "shift_pad", count: 0 }),
+      call({ operation: "shift_pad" }),
+      call({ operation: "shift_pad", count: 0.5 }),
+      call({ operation: "shift_pad", count: -32_001 }),
+    ];
+
+    for (const input of malformed) await expect(tool.run(input), JSON.stringify(input)).rejects.toThrow("INVALID_INPUT");
+    expect(bridge.transformCalls).toEqual([]);
+  });
+
+  it("says on transpose that a kit's hits move to other pads with shift_pad", () => {
+    const { properties } = transformNotesTool(createFakeBridge(), () => {}, () => []).spec.inputSchema as {
+      properties: { operation: { description: string }; count: { description: string } };
+    };
+
+    expect(properties.operation.description).toMatch(/transpose: [^.]*refused on a drum kit's track[^.]*use shift_pad/);
+    expect(properties.count.description).toMatch(/For shift_pad: how many pads up/);
   });
 });
 

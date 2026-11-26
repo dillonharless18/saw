@@ -251,6 +251,7 @@ const OPERATIONS = [
   "set_length",
   "change_length",
   "scale_length",
+  "shift_pad",
 ] as const;
 /** The most steps notes can be moved, or be long, in one call: about a 999-bar project of 4/4 in 1/32s. */
 const MAX_STEPS = 32_000;
@@ -316,6 +317,10 @@ export const TRANSFORM_OPERATION_TABLE: Record<(typeof OPERATIONS)[number], Tran
     ...transformOperation({ percent: "needed" }, ({ percent }) => ({ type: "scaleLength", percent }), isPercent),
     values: PERCENT_VALUES,
   },
+  shift_pad: {
+    ...transformOperation({ count: "needed" }, ({ count }) => ({ type: "shiftPad", pads: count }), isCountEitherWay),
+    values: "a whole number, not 0, negative for down",
+  },
 };
 
 const saidAsList = (items: readonly string[]) => `${items.slice(0, -1).join(", ")}, or ${items[items.length - 1]}`;
@@ -375,7 +380,9 @@ export function transformNotesTool(
             enum: [...OPERATIONS],
             description:
               "transpose: move every pitch by semitones (refused on a drum kit's track, whose hits are pads, not " +
-              "pitches). move: shift every start by count steps of step, later or (negative count) earlier; " +
+              "pitches: use shift_pad there). shift_pad: move every hit on a drum kit's track count pads up the " +
+              "kit's list of pads or (negative count) down, keeping when and how hard it is hit; refused on a track " +
+              "of pitches, and for a hit it would take past the top or bottom pad. move: shift every start by count steps of step, later or (negative count) earlier; " +
               "lengths are kept, and a note must stay inside the project. For whole bars work the count out from " +
               "the time signature (in 4/4 a bar is 4 of 1/4; in 6/8 it is 6 of 1/8). set_length: make every note " +
               "count steps of step long. change_length: make every note count steps of step longer or (negative " +
@@ -403,7 +410,8 @@ export function transformNotesTool(
             description:
               "For move: how many steps later (2 with step 1/16 is an eighth later) or, negative, earlier. For " +
               "set_length: how many steps long, from 1 (4 with step 1/4 is a whole note). For change_length: how " +
-              `many steps longer or, negative, shorter. At most ${MAX_STEPS} either way. Otherwise 0.`,
+              "many steps longer or, negative, shorter. For shift_pad: how many pads up the kit's list (1 takes a " +
+              `kick to the snare) or, negative, down. At most ${MAX_STEPS} either way. Otherwise 0.`,
           },
           velocity: {
             type: "integer",

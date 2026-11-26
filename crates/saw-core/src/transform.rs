@@ -1,8 +1,9 @@
 use std::fmt;
 
-use crate::notation::{bars, bars_long, pitch_name, quoted};
+use crate::notation::{bars, bars_long, pad_hit_or_else_pitch, pad_word, pitch_name, quoted};
 use crate::session::PLAIN;
-use crate::{CommandError, MIDI_MAX, Note, NoteRef, Part, Project, RegionError, Sound, TimelineNote, TrackId, Variation};
+use crate::sound::{kit_pitches, pad_stepped};
+use crate::{CommandError, MIDI_MAX, Note, NoteRef, PADS, Part, Project, RegionError, Sound, TimelineNote, TrackId, Variation};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TransformTarget<'a> {
@@ -20,6 +21,7 @@ pub enum Transform {
     SetLength { ticks: u64 },
     ScaleLength { percent: u32 },
     ChangeLength { ticks: i64 },
+    ShiftPad { pads: i32 },
 }
 
 impl Transform {
@@ -55,6 +57,8 @@ pub enum TransformError {
     BeyondProject { bars: String, length_bars: u32 },
     OutOfRange { note: String, position: String, above: bool },
     DrumTrack,
+    PadsOnPitches,
+    PastTheLastPad { hit: String, position: String, last_pad: String, above: bool },
     NoStep,
     BadVelocity { velocity: u8 },
     BadPercent,
@@ -101,7 +105,17 @@ impl fmt::Display for TransformError {
             }
             TransformError::DrumTrack => f.write_str(
                 "those are hits on a drum track, and a hit is not transposed: each is a pad, not a pitch. \
-                 To change which pads are hit, write the bars again.",
+                 To move hits to other pads, use shift_pad, which moves each hit a number of pads up or down the kit.",
+            ),
+            TransformError::PadsOnPitches => f.write_str(
+                "those are notes on a track of pitches, not hits on a drum kit's pads, so there is no next pad to \
+                 move them to. To move them up or down, use transpose.",
+            ),
+            TransformError::PastTheLastPad { hit, position, last_pad, above } => write!(
+                f,
+                "that would take the {hit} at {position} past the {} pad, the {last_pad}. Shift by fewer pads, or \
+                 leave that hit out.",
+                if *above { "top" } else { "bottom" }
             ),
             TransformError::NoStep => f.write_str("the step to quantise to has no length"),
             TransformError::BadVelocity { velocity } => {
@@ -213,7 +227,7 @@ impl Project {
     }
 
     fn transform_one(&self, note: &TimelineNote, transform: Transform) -> Result<Note, TransformError> {
-        if let Some(refusal) = refused_on_a_drum_track(note.sound, transform) {
+        if let Some(refusal) = refused_for_its_sound(note.sound, transform) {
             return Err(refusal);
         }
         let unchanged = as_it_is(note);
@@ -235,6 +249,7 @@ impl Project {
                 duration_ticks: scaled_length(note.duration_ticks, percent),
                 ..unchanged
             }),
+            Transform::ShiftPad { pads } => self.pad_shifted(note, pads),
         }
     }
 
@@ -247,6 +262,17 @@ impl Project {
             note: pitch_name(note.pitch),
             position: self.position_of(note),
             above: semitones > 0,
+        })?;
+        Ok(Note { pitch, ..as_it_is(note) })
+    }
+
+    fn pad_shifted(&self, note: &TimelineNote, pads: i32) -> Result<Note, TransformError> {
+        let above = pads > 0;
+        let pitch = pad_stepped(&kit_pitches(), note.pitch, pads).ok_or_else(|| TransformError::PastTheLastPad {
+            hit: pad_hit_or_else_pitch(note),
+            position: self.position_of(note),
+            last_pad: pad_word(if above { PADS[PADS.len() - 1] } else { PADS[0] }),
+            above,
         })?;
         Ok(Note { pitch, ..as_it_is(note) })
     }
@@ -287,9 +313,9 @@ impl Project {
     }
 }
 
-fn refused_on_a_drum_track(sound: Sound, transform: Transform) -> Option<TransformError> {
+fn refused_for_its_sound(sound: Sound, transform: Transform) -> Option<TransformError> {
     if !sound.is_kit() {
-        return None;
+        return matches!(transform, Transform::ShiftPad { .. }).then_some(TransformError::PadsOnPitches);
     }
     match transform {
         Transform::Transpose { .. } => Some(TransformError::DrumTrack),
@@ -346,7 +372,7 @@ fn as_it_is(note: &TimelineNote) -> Note {
 
 #[cfg(test)]
 mod tests {
-    use super::{changed_length, refused_on_a_drum_track, scaled_length, scaled_velocity, transposed_pitch, whole_bars_holding};
+    use super::{changed_length, refused_for_its_sound, scaled_length, scaled_velocity, transposed_pitch, whole_bars_holding};
     use crate::{Sound, Transform, TransformError};
 
     const BAR: u64 = 3_840;
@@ -391,23 +417,31 @@ mod tests {
     #[test]
     fn a_drum_track_refuses_a_transpose_and_a_change_of_length_only() {
         let kit = Sound::DrumKit;
-        assert_eq!(refused_on_a_drum_track(kit, Transform::Transpose { semitones: 2 }), Some(TransformError::DrumTrack));
+        assert_eq!(refused_for_its_sound(kit, Transform::Transpose { semitones: 2 }), Some(TransformError::DrumTrack));
         for of_length in [
             Transform::SetLength { ticks: 10 },
             Transform::ScaleLength { percent: 50 },
             Transform::ChangeLength { ticks: -1 },
         ] {
-            assert_eq!(refused_on_a_drum_track(kit, of_length), Some(TransformError::LengthOnDrums), "{of_length:?}");
+            assert_eq!(refused_for_its_sound(kit, of_length), Some(TransformError::LengthOnDrums), "{of_length:?}");
         }
         for allowed in [
             Transform::Quantise { step_ticks: 240 },
             Transform::SetVelocity { velocity: 90 },
             Transform::ScaleVelocity { percent: 50 },
             Transform::Move { ticks: 240 },
+            Transform::ShiftPad { pads: 1 },
         ] {
-            assert_eq!(refused_on_a_drum_track(kit, allowed), None, "{allowed:?}");
+            assert_eq!(refused_for_its_sound(kit, allowed), None, "{allowed:?}");
         }
-        assert_eq!(refused_on_a_drum_track(Sound::Synth, Transform::Transpose { semitones: 2 }), None);
+        assert_eq!(refused_for_its_sound(Sound::Synth, Transform::Transpose { semitones: 2 }), None);
+    }
+
+    #[test]
+    fn a_track_of_pitches_refuses_a_shift_of_pad_only() {
+        assert_eq!(refused_for_its_sound(Sound::Synth, Transform::ShiftPad { pads: 1 }), Some(TransformError::PadsOnPitches));
+        assert_eq!(refused_for_its_sound(Sound::Bass, Transform::ShiftPad { pads: -1 }), Some(TransformError::PadsOnPitches));
+        assert_eq!(refused_for_its_sound(Sound::Synth, Transform::SetLength { ticks: 10 }), None);
     }
 
     #[test]

@@ -161,4 +161,9 @@ describe("what Claude is told about transforming", () => {
     expect(SYSTEM_PROMPT).toMatch(/quantis/);
     expect(SYSTEM_PROMPT).toMatch(/velocit/);
   });
+
+  it("is told that a hit's pad is changed with shift_pad, not with transpose or by writing the bars again", () => {
+    expect(SYSTEM_PROMPT).toMatch(/A hit's pad is changed with transform_notes' shift_pad[^.]*, not with transpose[^.]* nor by writing the bars again/);
+    expect(SYSTEM_PROMPT).not.toContain("to change which pads are hit, write the bars again");
+  });
 });

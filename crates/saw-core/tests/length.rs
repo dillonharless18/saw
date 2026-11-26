@@ -99,6 +99,20 @@ fn notes_cannot_be_added_or_moved_to_beyond_the_end() {
 }
 
 #[test]
+fn a_note_hidden_beyond_the_end_of_the_project_can_still_be_moved_and_stays_hidden() {
+    let mut p = two_notes();
+    let [_, hidden] = refs(&p)[..] else { panic!("two notes") };
+    p.apply(set_length(3)).unwrap();
+
+    let further = Command::MoveNotes { notes: vec![hidden], delta_ticks: QUARTER as i64, delta_pitch: 0 };
+    p.apply(further).unwrap();
+    assert_eq!(summary(&p), [(C4, 2 * BAR, QUARTER, 100)]);
+
+    p.apply(set_length(4)).unwrap();
+    assert_eq!(summary(&p), [(C4, 2 * BAR, QUARTER, 100), (E4, 3 * BAR + QUARTER, QUARTER, 100)]);
+}
+
+#[test]
 fn a_loop_over_the_whole_project_follows_its_length() {
     let mut p = two_notes();
     assert_eq!(p.loop_range(), (0, 4 * BAR));

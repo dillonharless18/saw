@@ -313,31 +313,10 @@ impl ProjectFile {
         check_length(self.length_bars)?;
         let loop_range = self.loop_range.inside(project_length_ticks(self.length_bars, time_signature))?;
 
-        if self.next_id > MAX_FILE_COUNTER {
-            return Err(damaged("its id counter is too large"));
-        }
-        let placed = self.tracks.iter().flat_map(|t| &t.placements).map(|p| p.start_tick);
-        let clip_lengths = self.clips.iter().map(|c| c.length_ticks);
-        if placed.chain(clip_lengths).any(|ticks| ticks > MAX_TICKS) {
-            return Err(damaged("a clip is placed too late or is too long"));
-        }
-
-        // Tracks and clips draw their ids from one counter.
-        let mut ids = HashSet::new();
-        let all_ids = self.tracks.iter().map(|t| t.id).chain(self.clips.iter().map(|c| c.id));
-        for id in all_ids {
-            if !ids.insert(id) {
-                return Err(damaged(format!("two tracks or clips share the id {id}")));
-            }
-            if id >= self.next_id {
-                return Err(damaged("its id counter would give out an id already in use"));
-            }
-        }
-
-        let mut clips = Vec::with_capacity(self.clips.len());
-        for clip in self.clips {
-            clips.push((ClipId(clip.id), clip.into_clip()?));
-        }
+        check_id_counter(self.next_id)?;
+        check_ticks_within_reach(&self.tracks, &self.clips)?;
+        check_ids_given_out_once(ids_drawn_from_the_shared_counter(&self.tracks, &self.clips), self.next_id)?;
+        let clips = into_clips(self.clips)?;
         let mut tracks: Vec<Track> = Vec::with_capacity(self.tracks.len());
         for track in self.tracks {
             // As when a track is added: tracks are told apart, and written to, by name.
@@ -456,6 +435,46 @@ impl LoopFile {
         }
         Ok((self.start_tick, self.end_tick))
     }
+}
+
+fn check_id_counter(next_id: u32) -> Result<(), StorageError> {
+    if next_id > MAX_FILE_COUNTER {
+        return Err(damaged("its id counter is too large"));
+    }
+    Ok(())
+}
+
+fn check_ticks_within_reach(tracks: &[TrackFile], clips: &[ClipFile]) -> Result<(), StorageError> {
+    let placed = tracks.iter().flat_map(|t| &t.placements).map(|p| p.start_tick);
+    let clip_lengths = clips.iter().map(|c| c.length_ticks);
+    if placed.chain(clip_lengths).any(|ticks| ticks > MAX_TICKS) {
+        return Err(damaged("a clip is placed too late or is too long"));
+    }
+    Ok(())
+}
+
+fn ids_drawn_from_the_shared_counter<'a>(
+    tracks: &'a [TrackFile],
+    clips: &'a [ClipFile],
+) -> impl Iterator<Item = u32> + 'a {
+    tracks.iter().map(|t| t.id).chain(clips.iter().map(|c| c.id))
+}
+
+fn check_ids_given_out_once(ids: impl Iterator<Item = u32>, next_id: u32) -> Result<(), StorageError> {
+    let mut seen = HashSet::new();
+    for id in ids {
+        if !seen.insert(id) {
+            return Err(damaged(format!("two tracks or clips share the id {id}")));
+        }
+        if id >= next_id {
+            return Err(damaged("its id counter would give out an id already in use"));
+        }
+    }
+    Ok(())
+}
+
+fn into_clips(clips: Vec<ClipFile>) -> Result<Vec<(ClipId, Clip)>, StorageError> {
+    clips.into_iter().map(|clip| Ok((ClipId(clip.id), clip.into_clip()?))).collect()
 }
 
 impl KeyFile {

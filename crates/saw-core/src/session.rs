@@ -121,6 +121,44 @@ impl<'a> NotesWrite<'a> {
     }
 }
 
+const PLAIN: &str = "";
+
+fn given_label(variation: Option<&str>) -> Option<&str> {
+    variation.map(str::trim).filter(|label| !label.is_empty())
+}
+
+enum KindMismatch {
+    PlainAmongVariations { labels: Vec<String> },
+    LabelledBesidePlain,
+}
+
+fn of_a_kind(open: &Proposal, label: &str) -> Result<(), KindMismatch> {
+    let labels: Vec<String> = open.variations.iter().map(|v| v.label.clone()).filter(|label| label != PLAIN).collect();
+    match (label == PLAIN, labels.is_empty()) {
+        (true, false) => Err(KindMismatch::PlainAmongVariations { labels }),
+        (false, true) => Err(KindMismatch::LabelledBesidePlain),
+        _ => Ok(()),
+    }
+}
+
+impl From<KindMismatch> for WriteError {
+    fn from(mismatch: KindMismatch) -> Self {
+        match mismatch {
+            KindMismatch::PlainAmongVariations { labels } => WriteError::PlainAmongVariations { labels },
+            KindMismatch::LabelledBesidePlain => WriteError::VariationBesidePlain,
+        }
+    }
+}
+
+impl From<KindMismatch> for CopyError {
+    fn from(mismatch: KindMismatch) -> Self {
+        match mismatch {
+            KindMismatch::PlainAmongVariations { labels } => CopyError::AmongVariations { labels },
+            KindMismatch::LabelledBesidePlain => CopyError::BesidePlain,
+        }
+    }
+}
+
 /// Which side of an open proposal is being heard: the A/B of auditioning.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hearing {
@@ -1083,9 +1121,8 @@ impl Session {
     /// then heard. A write that fails leaves everything, an open proposal
     /// included, as it was.
     pub fn write_notes(&mut self, write: NotesWrite) -> Result<&Proposal, WriteError> {
-        // A blank label is no label.
         let write = NotesWrite {
-            variation: write.variation.map(str::trim).filter(|label| !label.is_empty()),
+            variation: given_label(write.variation),
             ..write
         };
         let variation = self.variation_for(&write)?;
@@ -1097,7 +1134,7 @@ impl Session {
     /// a write does, and a copy that cannot be made leaves everything as it
     /// was.
     pub fn copy_bars(&mut self, copy: BarsCopy) -> Result<BarsCopied, CopyError> {
-        let label = copy.variation.map(str::trim).filter(|label| !label.is_empty()).unwrap_or("");
+        let label = given_label(copy.variation).unwrap_or(PLAIN);
         let tracks: Vec<TrackId> = match copy.track {
             Some(name) => vec![
                 self.project
@@ -1131,13 +1168,9 @@ impl Session {
         if to_end_bar > length_bars {
             return Err(CopyError::BeyondProject { to, length_bars });
         }
-        // Whether it can join what is open at all, before anything is said about the notes.
-        let open = self.proposal.as_ref().filter(|open| Some(open.id) == copy.into);
+        let open = self.open_to_join(copy.into);
         if let Some(open) = open {
-            Self::of_a_kind(open, label).map_err(|mismatch| match mismatch {
-                WriteError::PlainAmongVariations { labels } => CopyError::AmongVariations { labels },
-                _ => CopyError::BesidePlain,
-            })?;
+            of_a_kind(open, label)?;
         }
 
         // What is copied is the music as it would be with the variation joined accepted: so that what has
@@ -1212,26 +1245,19 @@ impl Session {
         })
     }
 
-    /// Whether a change with the label `label` (none, if empty) can join `open`: a set of alternatives is
-    /// joined by a labelled change, a single change by a plain one, never across.
-    fn of_a_kind(open: &Proposal, label: &str) -> Result<(), WriteError> {
-        let labels: Vec<String> = open.variations.iter().map(|v| v.label.clone()).filter(|label| !label.is_empty()).collect();
-        match (!label.is_empty(), labels.is_empty()) {
-            (false, false) => Err(WriteError::PlainAmongVariations { labels }),
-            (true, true) => Err(WriteError::VariationBesidePlain),
-            _ => Ok(()),
-        }
+    fn open_to_join(&self, into: Option<u32>) -> Option<&Proposal> {
+        self.proposal.as_ref().filter(|open| Some(open.id) == into)
     }
 
     /// Put `variation` to the user: into the open proposal if `into` names
     /// it (see `write_notes` for how it joins), as a new proposal otherwise.
     /// A variation with no label is a plain change.
     fn propose(&mut self, variation: Variation, into: Option<u32>) -> Result<&Proposal, WriteError> {
-        let Some(open) = self.proposal.as_ref().filter(|open| Some(open.id) == into) else {
+        let Some(open) = self.open_to_join(into) else {
             self.open_proposal(variation);
             return Ok(self.proposal.as_ref().expect("a proposal is open after a write"));
         };
-        Self::of_a_kind(open, &variation.label)?;
+        of_a_kind(open, &variation.label)?;
 
         // The variation as it would be with this in it, tried as a whole before anything is changed.
         let place = open.variations.iter().position(|v| v.label == variation.label);
@@ -1342,7 +1368,7 @@ impl Session {
             added,
         };
         // A plain write has no label: it is one change, which further plain writes can add to.
-        let variation = Variation::of(write.variation.unwrap_or("").to_string(), part);
+        let variation = Variation::of(write.variation.unwrap_or(PLAIN).to_string(), part);
 
         self.tried(variation)
             .map_err(|(position, reason)| WriteError::Refused { position, reason })

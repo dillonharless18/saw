@@ -635,25 +635,23 @@ pub struct Session {
     project: Project,
     history: History,
     proposal: Option<Proposal>,
-    /// The side being heard while `proposal` is open; `Original` otherwise.
     hearing: Hearing,
     next_proposal_id: u32,
-    /// Where the undo history stood when the project was last saved, opened or made.
     saved_at: SavePoint,
-    /// How many times a setting that is not an undo step has been changed.
-    settings_changes: u64,
+    changes_outside_undo: u64,
 }
 
-/// How a session's project stood at some moment, as far as saving goes: the
-/// undo step that was the latest one (none, before the first), and how many
-/// times a setting that is not an undo step had been changed. Step ids are
-/// never reused and that count only grows, so a session is back at a point
-/// exactly when its latest step is that one again and no such setting has
-/// changed since.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SavePoint {
-    step: Option<u64>,
-    settings_changes: u64,
+    latest_step: Option<u64>,
+    changes_outside_undo: u64,
+}
+
+impl SavePoint {
+    const UNTOUCHED: SavePoint = SavePoint {
+        latest_step: None,
+        changes_outside_undo: 0,
+    };
 }
 
 impl Session {
@@ -664,11 +662,8 @@ impl Session {
             proposal: None,
             hearing: Hearing::Original,
             next_proposal_id: 1,
-            saved_at: SavePoint {
-                step: None,
-                settings_changes: 0,
-            },
-            settings_changes: 0,
+            saved_at: SavePoint::UNTOUCHED,
+            changes_outside_undo: 0,
         }
     }
 
@@ -676,8 +671,8 @@ impl Session {
     /// the project that is about to be written to disk.
     pub fn save_point(&self) -> SavePoint {
         SavePoint {
-            step: self.history.undo_step_id(),
-            settings_changes: self.settings_changes,
+            latest_step: self.history.undo_step_id(),
+            changes_outside_undo: self.changes_outside_undo,
         }
     }
 
@@ -687,8 +682,7 @@ impl Session {
     /// change to save that undo cannot take back.
     pub fn set_track_setting(&mut self, track: TrackId, setting: TrackSetting) -> Result<bool, CommandError> {
         let changed = self.project.set_track_setting(track, setting)?;
-        self.settings_changes += u64::from(changed);
-        Ok(changed)
+        Ok(self.counted_outside_undo(changed))
     }
 
     /// Set a track's mute, solo and volume as the model asks (see
@@ -727,7 +721,11 @@ impl Session {
     /// `set_track_setting` sets a track's. Returns whether it changed anything.
     pub fn set_others_shown(&mut self, shown: bool) -> bool {
         let changed = self.project.set_others_shown(shown);
-        self.settings_changes += u64::from(changed);
+        self.counted_outside_undo(changed)
+    }
+
+    fn counted_outside_undo(&mut self, changed: bool) -> bool {
+        self.changes_outside_undo += u64::from(changed);
         changed
     }
 

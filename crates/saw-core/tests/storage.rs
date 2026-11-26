@@ -751,3 +751,28 @@ fn a_project_that_would_not_open_again_is_not_saved_and_the_saved_one_is_kept() 
     assert_eq!(fs::read(folder.join("project.json")).unwrap(), kept);
     assert_eq!(file_names_in(&folder), ["project.json"]);
 }
+
+fn saved_with_an_empty_clip_inside_the_first() -> Value {
+    let mut file = saved();
+    file["clips"].as_array_mut().unwrap().push(json!({"id": 5, "length_ticks": 0, "notes": [], "next_note_id": 1}));
+    file["tracks"][0]["placements"].as_array_mut().unwrap().push(json!({"clip": 5, "start_tick": 960}));
+    file["next_id"] = json!(6);
+    file
+}
+
+#[test]
+fn a_clip_with_no_length_is_damaged() {
+    assert_eq!(refusal(&saved_with_an_empty_clip_inside_the_first()), "it is damaged: clip 5 has no length");
+}
+
+#[test]
+fn no_file_that_opens_is_turned_by_a_length_change_into_one_that_does_not() {
+    let folder = song_folder("length-change-then-save");
+    let Ok(mut opened) = Project::from_file_text(&saved_with_an_empty_clip_inside_the_first().to_string()) else {
+        return;
+    };
+    let bars = opened.length_bars();
+    opened.apply(Command::SetLength { bars }).unwrap();
+    storage::save(&folder, &opened).unwrap();
+    assert_eq!(storage::open(&folder).unwrap(), opened);
+}

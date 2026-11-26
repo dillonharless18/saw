@@ -456,7 +456,6 @@ fn check_clips_do_not_overlap(track: &Track, lengths: &HashMap<ClipId, u64>) -> 
         .placements
         .iter()
         .filter_map(|p| lengths.get(&p.clip).map(|length| (p.start_tick, p.start_tick + length)))
-        .filter(|(start, end)| start < end)
         .collect();
     spans.sort_unstable();
     let mut reached = 0;
@@ -594,6 +593,9 @@ impl KeyFile {
 impl ClipFile {
     fn into_clip(self) -> Result<Clip, StorageError> {
         let clip = self.id;
+        if self.length_ticks < 1 {
+            return Err(damaged(format!("clip {clip} has no length")));
+        }
         let mut last_id = 0;
         let mut notes = Vec::with_capacity(self.notes.len());
         for note in self.notes {

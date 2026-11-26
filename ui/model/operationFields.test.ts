@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { changeFrom, operationOver, type OperationTable } from "./operationFields";
+import { changeFrom, operationsChecking, type OperationTable } from "./operationFields";
 
 const isText = (value: unknown): value is string => typeof value === "string";
 const isCount = (value: unknown): value is number => typeof value === "number" && value > 0;
 
-const operation = operationOver({ label: isText, count: isCount });
+const operation = operationsChecking({ label: isText, count: isCount });
 
 type Change = { stamped: string; times: number } | { cleared: boolean };
 

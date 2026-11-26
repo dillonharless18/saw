@@ -7,7 +7,7 @@ import { messageOf } from "../errors";
 import { NO_VIEW_CHANGE, type Bars, type ViewChange, type ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import type { Tool } from "./chat";
-import { changeFrom, operationOver, type Operation } from "./operationFields";
+import { changeFrom, operationsChecking, type Operation } from "./operationFields";
 
 /** Highest bar number the core's 32-bit bar count can take. */
 const MAX_BAR = 0xffff_ffff;
@@ -559,11 +559,11 @@ const NO_SOUND = "none";
 /** Text with something in it. */
 const isName = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
-const trackOperation = operationOver({ track: isName, name: isName, sound: isName });
+const trackOperation = operationsChecking({ track: isName, name: isName, sound: isName });
 
 const trimmed = (name: string | null) => (name === null ? null : name.trim());
 
-const TRACK_OPERATION_FIELDS: Record<(typeof TRACK_OPERATIONS)[number], Operation<TrackChange>> = {
+const TRACK_OPERATION_TABLE: Record<(typeof TRACK_OPERATIONS)[number], Operation<TrackChange>> = {
   add: trackOperation({ name: "optional", sound: "needed" }, ({ name, sound }) => ({ type: "add", name: trimmed(name), sound })),
   duplicate: trackOperation({ track: "needed", name: "optional" }, ({ track, name }) => ({ type: "duplicate", track, name: trimmed(name) })),
   rename: trackOperation({ track: "needed", name: "needed" }, ({ track, name }) => ({ type: "rename", track, name: name.trim() })),
@@ -639,7 +639,7 @@ export function changeTrackTool(
     async run(input) {
       // Model output: check it before it reaches the core.
       const { operation, ...fields } = inUse(input, { track: "", name: "", sound: NO_SOUND });
-      const change = changeFrom(TRACK_OPERATION_FIELDS, operation, fields);
+      const change = changeFrom(TRACK_OPERATION_TABLE, operation, fields);
       if (!change) {
         throw new Error(
           "INVALID_INPUT: change_track needs operation with what it acts on: add with sound (and name, or empty to have it named for its sound), " +

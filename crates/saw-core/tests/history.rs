@@ -1,15 +1,8 @@
-//! Seam: the undo history — every hand edit (and later every accepted AI
-//! proposal) goes through `History`, one step per batch of commands.
-//!
-//! Every test drives `History::apply`/`undo`/`redo` and observes the project
-//! through `timeline_notes()`, the same view the engine and the UI read.
-
 mod common;
 
 use common::{add_sixteenth, four_four, project_with, refs, refs_of, summary, BAR, C4, C5, E4, FIXTURE_CLIP_END, G4, SIXTEENTH};
 use saw_core::{Clip, ClipId, ClipPlacement, Command, CommandError, History, Note, Project, TimelineNote, TrackId};
 
-/// The whole observable state of the notes: identity, position and order.
 fn timeline(p: &Project) -> Vec<TimelineNote> {
     p.timeline_notes()
 }
@@ -91,18 +84,16 @@ fn undoing_an_add_removes_the_note_and_redo_brings_the_same_note_back() {
     );
     assert_eq!(timeline(&p), before);
 
-    // Same reference as before the undo, so later steps that name it still apply.
     assert_eq!(history.redo(&mut p), Ok(Some(added)));
     assert_eq!(timeline(&p), after);
 }
 
 #[test]
 fn undoing_a_delete_restores_the_notes_with_their_identity_and_order() {
-    // The first two notes are twins (same start and pitch): only their order
-    // in the clip tells them apart on the timeline.
+    let twin_told_apart_only_by_its_order_in_the_clip = Note::new(C4, 0, SIXTEENTH, 100);
     let (mut p, _) = project_with(vec![
-        Note::new(C4, 0, SIXTEENTH, 100),
-        Note::new(C4, 0, SIXTEENTH, 100),
+        twin_told_apart_only_by_its_order_in_the_clip,
+        twin_told_apart_only_by_its_order_in_the_clip,
         Note::new(E4, 480, SIXTEENTH, 90),
     ]);
     let mut history = History::new();
@@ -164,7 +155,6 @@ fn a_batch_of_commands_is_one_undo_step() {
         )
         .expect("batch should succeed");
     let after = timeline(&p);
-    // C4 moved to 7_920 and grew to 480; E4 is gone; the new note is there.
     assert_eq!(
         summary(&p),
         vec![(C4, 7_920, 480, 100), (C5, 2 * BAR + 1_920, 240, 100)]
@@ -208,7 +198,6 @@ fn a_batch_of_notes_with_one_that_does_not_fit_adds_none() {
     let (mut p, track) = project_with(vec![]);
     let mut history = History::new();
 
-    // The clip ends at 4 × BAR, so the last of the three has nowhere to go.
     let result = history.apply(
         &mut p,
         vec![add_sixteenth(track, C4, 2 * BAR), add_sixteenth(track, E4, 3 * BAR), add_sixteenth(track, C4, FIXTURE_CLIP_END)],
@@ -220,7 +209,7 @@ fn a_batch_of_notes_with_one_that_does_not_fit_adds_none() {
 }
 
 #[test]
-fn a_batch_with_a_failing_command_changes_nothing_and_is_not_a_step() {
+fn a_batch_whose_last_command_names_a_note_it_deleted_changes_nothing_and_is_not_a_step() {
     let (mut p, track) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100)]);
     let mut history = History::new();
     let before = timeline(&p);
@@ -245,7 +234,6 @@ fn a_batch_with_a_failing_command_changes_nothing_and_is_not_a_step() {
         ],
     );
 
-    // The first three succeed; the delete leaves the resize without its note.
     assert_eq!(result, Err(CommandError::UnknownNote(note[0])));
     assert_eq!(timeline(&p), before);
     assert_eq!(history.undo(&mut p), Ok(None));
@@ -311,13 +299,12 @@ fn five_mixed_steps() -> MixedSequence {
     ]);
     let mut history = History::new();
     let [c, e] = refs_of(&p);
-    // The project after 0, 1, 2… steps.
-    let mut states = vec![timeline(&p)];
+    let mut state_after_steps = vec![timeline(&p)];
     let mut step = |p: &mut Project, history: &mut History, command: Command| {
         let touched = history
             .apply(p, vec![command])
             .expect("step should succeed");
-        states.push(timeline(p));
+        state_after_steps.push(timeline(p));
         touched
     };
 
@@ -327,15 +314,15 @@ fn five_mixed_steps() -> MixedSequence {
     step(&mut p, &mut history, Command::DeleteNotes { notes: vec![c, added[0]] });
     step(&mut p, &mut history, Command::MoveNotes { notes: vec![e], delta_ticks: -480, delta_pitch: -4 });
 
-    MixedSequence { project: p, history, state_after_steps: states }
+    MixedSequence { project: p, history, state_after_steps }
 }
 
 #[test]
 fn a_mixed_sequence_undoes_and_redoes_step_by_step() {
     let MixedSequence { project: mut p, mut history, state_after_steps: states } = five_mixed_steps();
 
-    // Worked by hand: only E4 is left; it grew to 720 and moved to the clip start as C4.
-    assert_eq!(summary(&p), vec![(C4, 2 * BAR, 720, 90)]);
+    let only_e4_is_left_grown_to_720_and_moved_to_the_clip_start_as_c4 = vec![(C4, 2 * BAR, 720, 90)];
+    assert_eq!(summary(&p), only_e4_is_left_grown_to_720_and_moved_to_the_clip_start_as_c4);
 
     for expected in states.iter().rev().skip(1) {
         assert!(history.undo(&mut p).expect("undo should succeed").is_some());
@@ -360,7 +347,6 @@ fn undoing_twice_after_redoing_a_mixed_sequence_leaves_the_state_after_its_third
     let MixedSequence { project: mut p, mut history, .. } = five_mixed_steps();
     undo_everything_then_redo_everything(&mut p, &mut history);
 
-    // Back in the middle: undo twice, then check the hand-worked state after step 3.
     history.undo(&mut p).unwrap();
     history.undo(&mut p).unwrap();
     assert_eq!(
@@ -375,7 +361,6 @@ fn undoing_twice_after_redoing_a_mixed_sequence_leaves_the_state_after_its_third
 
 #[test]
 fn undoing_a_change_of_velocity_gives_every_note_back_its_own() {
-    // Two notes hit differently, both set to the same velocity.
     let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 30), Note::new(E4, 480, SIXTEENTH, 90)]);
     let mut history = History::new();
     let notes = refs(&p);
@@ -417,7 +402,6 @@ fn setting_velocities_to_what_they_already_are_is_not_a_step() {
 
 #[test]
 fn a_silent_note_made_to_sound_can_be_made_silent_again_by_undo() {
-    // A file, or an AI, may hold a note with velocity 0. Whatever a note had, undo gives it back.
     let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 0)]);
     let mut history = History::new();
     let notes = refs(&p);
@@ -432,8 +416,7 @@ fn a_silent_note_made_to_sound_can_be_made_silent_again_by_undo() {
 }
 
 #[test]
-fn undoing_a_quantise_puts_every_note_back_where_it_was() {
-    // Each off the grid by a different amount, so no single shift undoes it.
+fn undoing_a_quantise_puts_every_note_back_where_it_was_however_far_off_the_grid_each_was() {
     let (mut p, _) = project_with(vec![
         Note::new(C4, 10, SIXTEENTH, 100),
         Note::new(E4, 230, SIXTEENTH, 100),
@@ -482,8 +465,6 @@ struct BassLeadAndPad {
     pad_clip_z: ClipId,
 }
 
-/// Three tracks: `Bass` holds clip X (two notes) from bar 1, `Lead` holds
-/// nothing, and `Pad` holds clip Z (one note) from bar 1.
 fn bass_lead_and_pad() -> BassLeadAndPad {
     let mut p = four_four();
     let bass = p.add_track("Bass");
@@ -512,13 +493,9 @@ fn leave_a_gap_after_the_last_note_id(p: &mut Project, track: TrackId) {
 #[test]
 fn undoing_a_clip_change_across_tracks_puts_back_every_clip_id_and_note_id() {
     let BassLeadAndPad { project: mut p, bass, lead, pad, bass_clip_x: x, pad_clip_z: z } = bass_lead_and_pad();
-    // A note added to X and taken away again, so X's next note id is past the
-    // ids of the notes it holds. Undo must bring that back too.
     leave_a_gap_after_the_last_note_id(&mut p, bass);
     let before = p.clone();
 
-    // The clip added on Lead gets the id the project would give it: taken from
-    // a copy, since the change is made to `p`.
     let y_clip = Clip::midi(BAR, vec![Note::new(E4, 0, SIXTEENTH, 100)]);
     let y = next_clip_id(&p);
     let change = Command::RestoreClips {
@@ -553,12 +530,11 @@ fn a_clip_change_that_leaves_a_track_playing_a_missing_clip_changes_nothing() {
     let before = p.clone();
     let mut history = History::new();
 
-    // Z is removed, but Pad still places it.
-    let removes_z = Command::RestoreClips {
+    let removes_z_that_pad_still_places = Command::RestoreClips {
         tracks: Vec::new(),
         clips: vec![(1, z, None)],
     };
-    assert_eq!(history.apply(&mut p, vec![removes_z]), Err(CommandError::ClipsDoNotFit));
+    assert_eq!(history.apply(&mut p, vec![removes_z_that_pad_still_places]), Err(CommandError::ClipsDoNotFit));
     assert_eq!(p, before);
     assert_eq!(history.undo(&mut p), Ok(None), "a change that fails is not a step");
 }
@@ -569,15 +545,14 @@ fn a_track_listed_twice_ends_with_its_last_listing_and_undo_puts_back_its_first(
     let before = p.clone();
     let mut history = History::new();
 
-    // Bass is first emptied, then given X again at bar 2: the later listing is what it ends with.
-    let twice = Command::RestoreClips {
+    let emptied_then_given_x_at_bar_2 = Command::RestoreClips {
         tracks: vec![
             (bass, Vec::new()),
             (bass, vec![ClipPlacement { clip: x, start_tick: BAR }]),
         ],
         clips: Vec::new(),
     };
-    history.apply(&mut p, vec![twice]).unwrap();
+    history.apply(&mut p, vec![emptied_then_given_x_at_bar_2]).unwrap();
     assert_eq!(p.tracks()[0].placements, vec![ClipPlacement { clip: x, start_tick: BAR }]);
 
     history.undo(&mut p).unwrap().expect("there was a step to undo");
@@ -591,10 +566,10 @@ fn a_clip_put_past_the_end_of_the_clips_changes_nothing() {
     let spare = next_clip_id(&p);
     let mut history = History::new();
 
-    // The clip list holds two clips, so index 5 is past its end.
+    let past_the_two_clips = 5;
     let too_far = Command::RestoreClips {
         tracks: Vec::new(),
-        clips: vec![(5, spare, Some(Clip::midi(BAR, Vec::new())))],
+        clips: vec![(past_the_two_clips, spare, Some(Clip::midi(BAR, Vec::new())))],
     };
     assert_eq!(history.apply(&mut p, vec![too_far]), Err(CommandError::ClipsDoNotFit));
     assert_eq!(p, before);

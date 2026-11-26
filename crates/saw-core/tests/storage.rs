@@ -780,6 +780,24 @@ fn duplicate_the_first_track(p: &Project) -> Command {
 }
 
 #[test]
+fn a_duplicate_needs_an_id_for_the_track_and_one_for_each_clip_it_plays() {
+    let ceiling = 1u64 << 31;
+    let file = saved();
+    let first = Project::from_file_text(&file.to_string()).unwrap();
+    let clips: std::collections::HashSet<_> = first.tracks()[0].placements.iter().map(|p| p.clip).collect();
+    let needed = 1 + clips.len() as u64;
+    for (left, allowed) in [(needed, true), (needed - 1, false)] {
+        let mut near_the_ceiling = file.clone();
+        near_the_ceiling["next_id"] = json!(ceiling - left);
+        let mut p = Project::from_file_text(&near_the_ceiling.to_string()).unwrap();
+
+        let duplicated = p.apply(duplicate_the_first_track(&p));
+
+        assert_eq!(duplicated.is_ok(), allowed, "{left} ids left: {duplicated:?}");
+    }
+}
+
+#[test]
 fn a_file_at_a_counters_ceiling_opens_refuses_the_edit_past_it_and_opens_again_once_saved() {
     let ceiling = 1u64 << 31;
     let cases: [(&str, Damage, Edit); 4] = [

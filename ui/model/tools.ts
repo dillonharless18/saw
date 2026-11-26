@@ -7,6 +7,7 @@ import { messageOf } from "../errors";
 import { NO_VIEW_CHANGE, type Bars, type ViewChange, type ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import type { Tool } from "./chat";
+import { changeFrom, operationOver, type Operation } from "./operationFields";
 
 /** Highest bar number the core's 32-bit bar count can take. */
 const MAX_BAR = 0xffff_ffff;
@@ -558,6 +559,18 @@ const NO_SOUND = "none";
 /** Text with something in it. */
 const isName = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
+const trackOperation = operationOver({ track: isName, name: isName, sound: isName });
+
+const trimmed = (name: string | null) => (name === null ? null : name.trim());
+
+const TRACK_OPERATION_FIELDS: Record<(typeof TRACK_OPERATIONS)[number], Operation<TrackChange>> = {
+  add: trackOperation({ name: "optional", sound: "needed" }, ({ name, sound }) => ({ type: "add", name: trimmed(name), sound })),
+  duplicate: trackOperation({ track: "needed", name: "optional" }, ({ track, name }) => ({ type: "duplicate", track, name: trimmed(name) })),
+  rename: trackOperation({ track: "needed", name: "needed" }, ({ track, name }) => ({ type: "rename", track, name: name.trim() })),
+  delete: trackOperation({ track: "needed" }, ({ track }) => ({ type: "delete", track })),
+  set_sound: trackOperation({ track: "needed", sound: "needed" }, ({ track, sound }) => ({ type: "setSound", track, sound })),
+};
+
 /**
  * `change_track`: the model adds, duplicates, renames or deletes a track,
  * or changes what one plays. Like `set_project` it is not proposed: it takes effect at
@@ -625,20 +638,8 @@ export function changeTrackTool(
     },
     async run(input) {
       // Model output: check it before it reaches the core.
-      const { operation, track = null, name = null, sound = null } = inUse(input, { track: "", name: "", sound: NO_SOUND });
-      const aSound = isName(sound);
-      let change: TrackChange | null = null;
-      if (operation === "add" && aSound && (name === null || isName(name))) {
-        change = { type: "add", name: name === null ? null : name.trim(), sound };
-      } else if (operation === "duplicate" && isName(track) && (name === null || isName(name))) {
-        change = { type: "duplicate", track, name: name === null ? null : name.trim() };
-      } else if (operation === "rename" && isName(track) && isName(name)) {
-        change = { type: "rename", track, name: name.trim() };
-      } else if (operation === "delete" && isName(track)) {
-        change = { type: "delete", track };
-      } else if (operation === "set_sound" && isName(track) && aSound) {
-        change = { type: "setSound", track, sound };
-      }
+      const { operation, ...fields } = inUse(input, { track: "", name: "", sound: NO_SOUND });
+      const change = changeFrom(TRACK_OPERATION_FIELDS, operation, fields);
       if (!change) {
         throw new Error(
           "INVALID_INPUT: change_track needs operation with what it acts on: add with sound (and name, or empty to have it named for its sound), " +

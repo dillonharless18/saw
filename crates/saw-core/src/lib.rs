@@ -495,6 +495,10 @@ pub(crate) fn in_order(mut spans: Vec<Range<u64>>) -> Vec<Range<u64>> {
     spans
 }
 
+pub(crate) fn any_overlap(in_order: &[Range<u64>]) -> bool {
+    in_order.windows(2).any(|pair| pair[1].start < pair[0].end)
+}
+
 const COPY_SUFFIX: &str = " copy";
 
 fn without_copy_number(name: &str) -> &str {

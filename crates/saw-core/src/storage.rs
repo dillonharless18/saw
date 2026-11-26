@@ -451,18 +451,9 @@ fn check_each_clip_placed_once(tracks: &[Track]) -> Result<(), StorageError> {
 }
 
 fn check_clips_do_not_overlap(track: &Track, lengths: &HashMap<ClipId, u64>) -> Result<(), StorageError> {
-    let mut spans: Vec<(u64, u64)> = track
-        .placements
-        .iter()
-        .filter_map(|p| lengths.get(&p.clip).map(|length| (p.start_tick, p.start_tick + length)))
-        .collect();
-    spans.sort_unstable();
-    let mut reached = 0;
-    for (start, end) in spans {
-        if start < reached {
-            return Err(damaged(format!("track \"{}\" has clips that overlap", track.name)));
-        }
-        reached = end;
+    let spans = crate::clip_spans(&track.placements, |clip| lengths.get(&clip).copied());
+    if crate::any_overlap(&crate::in_order(spans)) {
+        return Err(damaged(format!("track \"{}\" has clips that overlap", track.name)));
     }
     Ok(())
 }

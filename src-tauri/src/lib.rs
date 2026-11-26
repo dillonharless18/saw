@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use saw_core::storage::{self, ChatEntry, StorageError};
 use saw_core::{
-    BarsCopy, ClipId, Command, CommandError, Hearing, Key, KeyChange, MixChange, NoteId, NoteRef, NotesWrite, Project, ProjectSettings,
-    PADS, Pad, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, SettingsChange, Sound, TimeSignature, TrackChange, TrackId, TrackSetting, Transform, TransformTarget,
+    BarsCopied, BarsCopy, ClipId, Command, CommandError, Hearing, Key, KeyChange, MixChange, NoteId, NoteRef, NotesWrite, Project, ProjectSettings,
+    PADS, Pad, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, SettingsChange, Sound, TimeSignature, TrackChange, TrackId, TrackSetting, Transform, TransformTarget, Variation,
 };
 use saw_engine::output::start_default_output;
 use saw_engine::{EngineHandle, Sequence};
@@ -191,8 +191,8 @@ impl ProposalView {
                 .iter()
                 .map(|v| VariationView {
                     label: v.label.clone(),
-                    added: v.parts.iter().map(|part| part.added.len()).sum(),
-                    removed: v.parts.iter().map(|part| part.removed.len()).sum(),
+                    added: notes_added(v),
+                    removed: notes_removed(v),
                 })
                 .collect(),
             selected: proposal.selected,
@@ -1116,6 +1116,15 @@ struct WriteResult {
     project: ProjectView,
 }
 
+impl WriteResult {
+    fn of(summary: String, session: &Session) -> Self {
+        WriteResult {
+            summary,
+            project: ProjectView::of(session),
+        }
+    }
+}
+
 /// A transform from the model's `transform_notes` tool: the notes (given
 /// outright, or as a track and bars) and what to do to each.
 #[derive(Deserialize)]
@@ -1191,46 +1200,91 @@ impl TransformDto {
     }
 }
 
+enum NotesToTransform {
+    Given(Vec<NoteRef>),
+    Bars { track: String, start_bar: u32, end_bar: u32 },
+}
+
+impl NotesToTransform {
+    fn asked(
+        notes: Option<Vec<NoteRefDto>>,
+        track: Option<String>,
+        start_bar: Option<u32>,
+        end_bar: Option<u32>,
+    ) -> Result<NotesToTransform, String> {
+        match (notes, track, start_bar, end_bar) {
+            (Some(given), None, None, None) => Ok(NotesToTransform::Given(refs(given))),
+            (None, Some(track), Some(start_bar), Some(end_bar)) => Ok(NotesToTransform::Bars {
+                track,
+                start_bar,
+                end_bar,
+            }),
+            _ => Err("nothing was proposed: give the notes, or a track with a first and a last bar, not both".to_string()),
+        }
+    }
+
+    fn target(&self) -> TransformTarget<'_> {
+        match self {
+            NotesToTransform::Given(notes) => TransformTarget::Notes(notes),
+            NotesToTransform::Bars {
+                track,
+                start_bar,
+                end_bar,
+            } => TransformTarget::Bars {
+                track,
+                start_bar: *start_bar,
+                end_bar: *end_bar,
+            },
+        }
+    }
+}
+
+fn notes_added(variation: &Variation) -> usize {
+    variation.parts.iter().map(|part| part.added.len()).sum()
+}
+
+fn notes_removed(variation: &Variation) -> usize {
+    variation.parts.iter().map(|part| part.removed.len()).sum()
+}
+
+const TRANSFORM_REPLACED_THE_OPEN_PROPOSAL: &str =
+    " It took the place of the proposal that was open, whatever that held: write again anything of it that \
+             is still wanted (write_notes calls made after this one join it).";
+
+fn transform_summary(notes_proposed: usize, done: &str, replaced_a_proposal: bool) -> String {
+    let mut summary = format!(
+        "Proposed: {} note(s) {done}; every other note is untouched. The user sees the proposal in their editor, \
+         can hear it, and decides whether to accept it. The music has not changed, so another \
+         transform_notes call would start again from the music as it is and replace this proposal.",
+        notes_proposed,
+    );
+    if replaced_a_proposal {
+        summary.push_str(TRANSFORM_REPLACED_THE_OPEN_PROPOSAL);
+    }
+    summary
+}
+
 /// Propose a transform of notes that exist: transpose, quantise or velocity,
 /// over the notes given or those of a track's bars. The project is not
 /// changed, but the proposal is what plays until the user flips back to the
 /// original. Errors are worded for the model.
 #[tauri::command]
 fn transform_notes(state: tauri::State<'_, AppState>, request: NotesTransformDto) -> Result<WriteResult, String> {
-    let notes: Vec<NoteRef>;
-    let target = match (request.notes, &request.track, request.start_bar, request.end_bar) {
-        (Some(given), None, None, None) => {
-            notes = refs(given);
-            TransformTarget::Notes(&notes)
-        }
-        (None, Some(track), Some(start_bar), Some(end_bar)) => TransformTarget::Bars {
-            track,
-            start_bar,
-            end_bar,
-        },
-        _ => return Err("nothing was proposed: give the notes, or a track with a first and a last bar, not both".to_string()),
-    };
-    let (transform, done) = request.transform.into_transform();
+    let NotesTransformDto {
+        notes,
+        track,
+        start_bar,
+        end_bar,
+        transform,
+    } = request;
+    let chosen = NotesToTransform::asked(notes, track, start_bar, end_bar)?;
+    let (transform, done) = transform.into_transform();
     let mut session = lock(&state.session, "session")?;
     let replaced = session.proposal().is_some();
-    let proposal = session.transform_notes(target, transform).map_err(|e| e.to_string())?;
-    let mut summary = format!(
-        "Proposed: {} note(s) {done}; every other note is untouched. The user sees the proposal in their editor, \
-         can hear it, and decides whether to accept it. The music has not changed, so another \
-         transform_notes call would start again from the music as it is and replace this proposal.",
-        proposal.chosen().parts.iter().map(|part| part.added.len()).sum::<usize>(),
-    );
-    if replaced {
-        summary.push_str(
-            " It took the place of the proposal that was open, whatever that held: write again anything of it that \
-             is still wanted (write_notes calls made after this one join it).",
-        );
-    }
+    let proposal = session.transform_notes(chosen.target(), transform).map_err(|e| e.to_string())?;
+    let summary = transform_summary(notes_added(proposal.chosen()), &done, replaced);
     play_session(&state, &session)?;
-    Ok(WriteResult {
-        summary,
-        project: ProjectView::of(&session),
-    })
+    Ok(WriteResult::of(summary, &session))
 }
 
 /// A change to the tracks from the model's `change_track` tool (see `TrackChange` in the core).
@@ -1310,30 +1364,34 @@ struct MixChangeDto {
     volume_percent: Option<u8>,
 }
 
+impl MixChangeDto {
+    fn as_change(&self) -> MixChange<'_> {
+        MixChange {
+            track: &self.track,
+            muted: self.muted,
+            soloed: self.soloed,
+            volume_percent: self.volume_percent,
+        }
+    }
+}
+
+fn mix_summary(done: &[String]) -> String {
+    format!(
+        "Done: {}. It took effect at once and the user sees it in the track list. It is saved with the project but is \
+         not an undo step: to take it back, set it back.",
+        done.join("; ")
+    )
+}
+
 /// Set a track's mute, solo and volume for the model: at once, saved with
 /// the project, and not an undo step. Errors are worded for the model.
 #[tauri::command]
 fn mix_track(state: tauri::State<'_, AppState>, change: MixChangeDto) -> Result<WriteResult, String> {
     let mut session = lock(&state.session, "session")?;
-    let done = session
-        .mix_track(MixChange {
-            track: &change.track,
-            muted: change.muted,
-            soloed: change.soloed,
-            volume_percent: change.volume_percent,
-        })
-        .map_err(|e| e.to_string())?;
+    let done = session.mix_track(change.as_change()).map_err(|e| e.to_string())?;
     // The engine plays each track at its level.
     play_session(&state, &session)?;
-    let summary = format!(
-        "Done: {}. It took effect at once and the user sees it in the track list. It is saved with the project but is \
-         not an undo step: to take it back, set it back.",
-        done.join("; ")
-    );
-    Ok(WriteResult {
-        summary,
-        project: ProjectView::of(&session),
-    })
+    Ok(WriteResult::of(mix_summary(&done), &session))
 }
 
 /// A copy of bars from the model's `copy_bars` tool (see `BarsCopy` in the core).
@@ -1352,24 +1410,21 @@ struct BarsCopyDto {
     into: Option<u32>,
 }
 
-/// Propose putting the notes of bars `from_start_bar..=from_end_bar` again
-/// from `to_start_bar` on, `times` times in a row, on one track or on all.
-/// The project is not changed. Errors are worded for the model.
-#[tauri::command]
-fn copy_bars(state: tauri::State<'_, AppState>, copy: BarsCopyDto) -> Result<WriteResult, String> {
-    let mut session = lock(&state.session, "session")?;
-    let copied = session
-        .copy_bars(BarsCopy {
-            track: copy.track.as_deref(),
-            from_start_bar: copy.from_start_bar,
-            from_end_bar: copy.from_end_bar,
-            to_start_bar: copy.to_start_bar,
-            times: copy.times,
-            variation: copy.variation.as_deref(),
-            into: copy.into,
-        })
-        .map_err(|e| e.to_string())?;
-    // What this copy did, track by track, so that a copy of silence is not taken for a copy of notes.
+impl BarsCopyDto {
+    fn as_copy(&self) -> BarsCopy<'_> {
+        BarsCopy {
+            track: self.track.as_deref(),
+            from_start_bar: self.from_start_bar,
+            from_end_bar: self.from_end_bar,
+            to_start_bar: self.to_start_bar,
+            times: self.times,
+            variation: self.variation.as_deref(),
+            into: self.into,
+        }
+    }
+}
+
+fn copy_summary(copied: &BarsCopied) -> String {
     let filled: Vec<String> = copied.filled.iter().map(|(track, notes)| format!("\"{track}\" ({notes} note(s))")).collect();
     let cleared: Vec<String> = copied.cleared.iter().map(|track| format!("\"{track}\"")).collect();
     let mut summary = format!("Proposed: copied to {}", copied.to);
@@ -1388,11 +1443,19 @@ fn copy_bars(state: tauri::State<'_, AppState>, copy: BarsCopyDto) -> Result<Wri
          not changed. To vary a copy, write_notes the bars that should differ: it rewrites those bars and keeps the rest.",
         copied.replaced
     ));
+    summary
+}
+
+/// Propose putting the notes of bars `from_start_bar..=from_end_bar` again
+/// from `to_start_bar` on, `times` times in a row, on one track or on all.
+/// The project is not changed. Errors are worded for the model.
+#[tauri::command]
+fn copy_bars(state: tauri::State<'_, AppState>, copy: BarsCopyDto) -> Result<WriteResult, String> {
+    let mut session = lock(&state.session, "session")?;
+    let copied = session.copy_bars(copy.as_copy()).map_err(|e| e.to_string())?;
+    let summary = copy_summary(&copied);
     play_session(&state, &session)?;
-    Ok(WriteResult {
-        summary,
-        project: ProjectView::of(&session),
-    })
+    Ok(WriteResult::of(summary, &session))
 }
 
 /// A write from the model's `write_notes` tool (see `NotesWrite` in the core).

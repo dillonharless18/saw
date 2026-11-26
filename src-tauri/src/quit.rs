@@ -1,4 +1,7 @@
-use tauri::menu::{Menu, MenuItem, MenuItemKind};
+use std::sync::Mutex;
+
+use saw_core::Session;
+use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, Window, WindowEvent, Wry};
 
 use crate::AppState;
@@ -10,10 +13,11 @@ pub(crate) const MENU_ID: &str = "quit";
 
 /// Whether quitting now would lose work. If the session cannot be read, nothing can be saved anyway.
 fn has_unsaved_changes(app: &AppHandle) -> bool {
-    app.state::<AppState>()
-        .session
-        .lock()
-        .is_ok_and(|session| session.has_unsaved_changes())
+    has_unsaved_changes_in(&app.state::<AppState>().session)
+}
+
+fn has_unsaved_changes_in(session: &Mutex<Session>) -> bool {
+    session.lock().is_ok_and(|session| session.has_unsaved_changes())
 }
 
 /// If quitting now would lose work, ask the UI to prompt about it (it calls
@@ -38,10 +42,10 @@ pub(crate) fn quit(app: AppHandle) {
 
 pub(crate) fn on_window_event(window: &Window, event: &WindowEvent) {
     // Closing the only window quits the app, so it asks first too.
-    if let WindowEvent::CloseRequested { api, .. } = event {
-        if asked_before_quitting(window.app_handle()) {
-            api.prevent_close();
-        }
+    if let WindowEvent::CloseRequested { api, .. } = event
+        && asked_before_quitting(window.app_handle())
+    {
+        api.prevent_close();
     }
 }
 
@@ -49,19 +53,30 @@ pub(crate) fn on_window_event(window: &Window, event: &WindowEvent) {
 /// directly, which nothing can stop, so it would quit past the
 /// unsaved-changes prompt.
 pub(crate) fn use_own_quit_item(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {
-    // The app menu is the first, and Quit its last item.
-    let mut replaced = false;
-    if let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.into_iter().next() {
-        if let Some(MenuItemKind::Predefined(stock_quit)) = app_menu.items()?.into_iter().last() {
+    match stock_quit_item(menu)? {
+        Some((app_menu, stock_quit)) => {
             app_menu.remove(&stock_quit)?;
-            let quit = MenuItem::with_id(app, MENU_ID, "Quit SAW", true, Some("CmdOrCtrl+Q"))?;
+            let quit = MenuItem::with_id(app, MENU_ID, QUIT_TEXT, true, Some(QUIT_SHORTCUT))?;
             app_menu.append(&quit)?;
-            replaced = true;
         }
-    }
-    if !replaced {
         // A Tauri upgrade changed the stock menu's shape: say so, since it only shows as lost work.
-        eprintln!("warning: the Quit menu item was not replaced; ⌘Q will not ask about unsaved changes");
+        None => eprintln!("{QUIT_NOT_REPLACED_WARNING}"),
     }
     Ok(())
+}
+
+const QUIT_TEXT: &str = "Quit SAW";
+const QUIT_SHORTCUT: &str = "CmdOrCtrl+Q";
+const QUIT_NOT_REPLACED_WARNING: &str =
+    "warning: the Quit menu item was not replaced; ⌘Q will not ask about unsaved changes";
+
+// The app menu is the first, and Quit its last item.
+fn stock_quit_item(menu: &Menu<Wry>) -> tauri::Result<Option<(Submenu<Wry>, PredefinedMenuItem<Wry>)>> {
+    let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.into_iter().next() else {
+        return Ok(None);
+    };
+    let Some(MenuItemKind::Predefined(stock_quit)) = app_menu.items()?.into_iter().last() else {
+        return Ok(None);
+    };
+    Ok(Some((app_menu, stock_quit)))
 }

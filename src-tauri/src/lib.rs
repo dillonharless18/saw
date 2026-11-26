@@ -8,11 +8,11 @@ use saw_core::{
     BarsCopied, BarsCopy, ClipId, Command, CommandError, Hearing, Key, KeyChange, MixChange, NoteId, NoteRef, NotesWrite, Project, ProjectSettings,
     PADS, Pad, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, SettingsChange, Sound, TimeSignature, Track, TrackChange, TrackId, TrackSetting, Transform, TransformTarget, Variation,
 };
-use saw_engine::output::start_default_output;
+use saw_engine::output::{OutputInfo, start_default_output};
 use saw_engine::{EngineHandle, Sequence};
 use security_framework::passwords::{get_generic_password, set_generic_password};
 use serde::{Deserialize, Serialize};
-use tauri::menu::{IsMenuItem, Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
+use tauri::menu::{IsMenuItem, Menu, MenuEvent, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
@@ -903,14 +903,55 @@ fn add_file_items(app: &AppHandle, menu: &Menu<tauri::Wry>) -> tauri::Result<()>
     let (after_open, after_save) = (PredefinedMenuItem::separator(app)?, PredefinedMenuItem::separator(app)?);
     let items: [&dyn IsMenuItem<tauri::Wry>; 6] = [&new, &open, &after_open, &save, &save_as, &after_save];
 
-    let stock_file_menu = menu.items()?.into_iter().find_map(|item| match item {
-        MenuItemKind::Submenu(submenu) if submenu.text().is_ok_and(|text| text == "File") => Some(submenu),
-        _ => None,
-    });
-    match stock_file_menu {
+    match stock_file_menu(menu)? {
         Some(file) => file.prepend_items(&items),
-        // Straight after the app menu, where macOS puts it. No separator at the foot of a menu.
-        None => menu.insert(&Submenu::with_items(app, "File", true, &items[..5])?, 1),
+        None => menu.insert(
+            &Submenu::with_items(app, FILE_MENU_TITLE, true, all_but_the_foot_separator(&items))?,
+            FILE_MENU_POSITION_AFTER_THE_APP_MENU,
+        ),
+    }
+}
+
+const FILE_MENU_TITLE: &str = "File";
+const FILE_MENU_POSITION_AFTER_THE_APP_MENU: usize = 1;
+
+fn stock_file_menu(menu: &Menu<tauri::Wry>) -> tauri::Result<Option<Submenu<tauri::Wry>>> {
+    Ok(menu.items()?.into_iter().find_map(|item| match item {
+        MenuItemKind::Submenu(submenu) if submenu.text().is_ok_and(|text| text == FILE_MENU_TITLE) => Some(submenu),
+        _ => None,
+    }))
+}
+
+fn all_but_the_foot_separator<T>(items: &[T]) -> &[T] {
+    &items[..items.len() - 1]
+}
+
+#[derive(Debug, PartialEq)]
+enum MenuChoice<'a> {
+    Quit,
+    FileItem(&'a str),
+    NotOurs,
+}
+
+fn menu_choice(id: &str) -> MenuChoice<'_> {
+    if id == quit::MENU_ID {
+        MenuChoice::Quit
+    } else if FILE_MENU_ITEMS.iter().any(|(item, _, _)| *item == id) {
+        MenuChoice::FileItem(id)
+    } else {
+        MenuChoice::NotOurs
+    }
+}
+
+fn on_menu_event(app: &AppHandle, event: MenuEvent) {
+    match menu_choice(event.id().as_ref()) {
+        MenuChoice::Quit => quit::quit_or_ask(app),
+        MenuChoice::FileItem(id) => {
+            if let Err(error) = app.emit(FILE_MENU_CHOSEN, id) {
+                eprintln!("warning: the File menu's {id} did not reach the window: {error}");
+            }
+        }
+        MenuChoice::NotOurs => {}
     }
 }
 
@@ -944,11 +985,17 @@ fn change(
     // Even a refused change can alter what should sound: it closes an open
     // proposal, which may have been the side playing.
     play_session(state, &session)?;
-    let touched = outcome.map_err(|e| e.to_string())?;
-    Ok(EditResult {
-        project: ProjectView::of(&session),
-        notes: touched.into_iter().map(Into::into).collect(),
-    })
+    EditResult::after(&session, outcome)
+}
+
+impl EditResult {
+    fn after(session: &Session, outcome: Result<Vec<NoteRef>, CommandError>) -> Result<EditResult, String> {
+        let touched = outcome.map_err(|e| e.to_string())?;
+        Ok(EditResult {
+            project: ProjectView::of(session),
+            notes: touched.into_iter().map(Into::into).collect(),
+        })
+    }
 }
 
 /// Apply one hand edit as one undo step. An open proposal is rejected first,
@@ -983,11 +1030,14 @@ fn add_track(state: tauri::State<'_, AppState>, sound: String) -> Result<EditRes
 fn duplicate_track(state: tauri::State<'_, AppState>, track_id: u32) -> Result<EditResult, String> {
     change(&state, |session| {
         let track = TrackId(track_id);
-        let original = session.project().tracks().iter().find(|t| t.id == track);
-        // A track that is not there has no name to go by: the core says so.
-        let name = original.map_or(String::new(), |t| session.project().next_copy_name(&t.name));
+        let name = copy_name(session.project(), track);
         session.edit(vec![Command::DuplicateTrack { track, name }])
     })
+}
+
+fn copy_name(project: &Project, track: TrackId) -> String {
+    let original = project.tracks().iter().find(|t| t.id == track);
+    original.map_or(String::new(), |t| project.next_copy_name(&t.name))
 }
 
 /// How hard a pad is struck when it is played by itself: as a new hit is.
@@ -997,9 +1047,13 @@ const AUDITION_VELOCITY: u8 = 100;
 /// at once: to hear what it is. The project and the transport are left alone.
 #[tauri::command]
 fn audition_pad(state: tauri::State<'_, AppState>, pitch: u8) -> Result<(), String> {
-    let pad = Pad::at_pitch(pitch).ok_or_else(|| format!("no pad of the drum kit is written as pitch {pitch}"))?;
+    let pad = pad_written_as(pitch)?;
     lock(&state.engine, "engine")?.audition(pad, AUDITION_VELOCITY);
     Ok(())
+}
+
+fn pad_written_as(pitch: u8) -> Result<Pad, String> {
+    Pad::at_pitch(pitch).ok_or_else(|| format!("no pad of the drum kit is written as pitch {pitch}"))
 }
 
 /// Give a track a setting of how it is heard or shown: mute, solo, volume,
@@ -1719,7 +1773,11 @@ const KEYCHAIN_ITEM_NOT_FOUND: i32 = -25300;
 /// The stored API key, or `None` if none has been saved yet.
 #[tauri::command]
 fn get_api_key() -> Result<Option<String>, String> {
-    match get_generic_password(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT) {
+    api_key_read(get_generic_password(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT))
+}
+
+fn api_key_read(read: Result<Vec<u8>, security_framework::base::Error>) -> Result<Option<String>, String> {
+    match read {
         Ok(bytes) => String::from_utf8(bytes)
             .map(Some)
             .map_err(|_| "the stored API key is not text".to_string()),
@@ -1731,42 +1789,71 @@ fn get_api_key() -> Result<Option<String>, String> {
 /// Save the API key in the Keychain, replacing any earlier one.
 #[tauri::command]
 fn set_api_key(key: String) -> Result<(), String> {
+    let key = api_key_to_save(&key)?;
+    set_generic_password(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT, key.as_bytes())
+        .map_err(|e| format!("could not save the API key to the Keychain: {e}"))
+}
+
+fn api_key_to_save(key: &str) -> Result<&str, String> {
     let key = key.trim();
     if key.is_empty() {
         return Err("the API key is empty".to_string());
     }
-    set_generic_password(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT, key.as_bytes())
-        .map_err(|e| format!("could not save the API key to the Keychain: {e}"))
+    Ok(key)
 }
 
 /// Push the playhead (in ticks) to the UI whenever it moves.
 fn spawn_playhead_emitter(app: AppHandle, engine: Arc<Mutex<EngineHandle>>) {
     thread::spawn(move || {
-        let mut last = None;
+        let mut seen = PlayheadSeen::default();
         loop {
             thread::sleep(PLAYHEAD_INTERVAL);
             // The engine's own count of ticks: its frames may still be in an older tempo than the session's.
             let Ok(tick) = engine.lock().map(|e| e.playhead_tick()) else {
                 return;
             };
-            if last != Some(tick) {
-                last = Some(tick);
-                let _ = app.emit("playhead", tick);
+            if seen.moved_to(tick) {
+                let _ = app.emit(PLAYHEAD_EVENT, tick);
             }
         }
     });
 }
 
+const PLAYHEAD_EVENT: &str = "playhead";
+
+#[derive(Default)]
+struct PlayheadSeen {
+    last: Option<u64>,
+}
+
+impl PlayheadSeen {
+    fn moved_to(&mut self, tick: u64) -> bool {
+        if self.last == Some(tick) {
+            return false;
+        }
+        self.last = Some(tick);
+        true
+    }
+}
+
+fn output_words(info: &OutputInfo) -> String {
+    format!(
+        "audio output: {} @ {} Hz, {} ch, buffer {}",
+        info.device_name, info.sample_rate, info.channels, info.buffer_size
+    )
+}
+
+fn launch_project() -> Project {
+    Project::empty(TimeSignature::new(4, 4))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let (mut handle, info) = start_default_output().expect("failed to start audio output");
-    eprintln!(
-        "audio output: {} @ {} Hz, {} ch, buffer {}",
-        info.device_name, info.sample_rate, info.channels, info.buffer_size
-    );
+    eprintln!("{}", output_words(&info));
 
     // An empty project in common time; `reopen_last_project` replaces it if there is one to reopen.
-    let project = Project::empty(TimeSignature::new(4, 4));
+    let project = launch_project();
     handle.load(Sequence::from_project(&project, info.sample_rate));
 
     let state = AppState {
@@ -1783,16 +1870,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(state)
         .menu(app_menu)
-        .on_menu_event(|app, event| {
-            let id = event.id().as_ref();
-            if id == quit::MENU_ID {
-                quit::quit_or_ask(app);
-            } else if FILE_MENU_ITEMS.iter().any(|(item, _, _)| *item == id) {
-                if let Err(error) = app.emit(FILE_MENU_CHOSEN, id) {
-                    eprintln!("warning: the File menu's {id} did not reach the window: {error}");
-                }
-            }
-        })
+        .on_menu_event(on_menu_event)
         .on_window_event(quit::on_window_event)
         .setup(move |app| {
             reopen_last_project(app.handle(), &app.state::<AppState>());

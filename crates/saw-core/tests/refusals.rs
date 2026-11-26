@@ -1,4 +1,10 @@
-use saw_core::{ClipId, CommandError, CopyError, MixError, NoteId, NoteRef, NotesError, RegionError, SettingsError, TrackChangeError, TrackId, WriteError};
+mod common;
+
+use common::{BAR, C4, QUARTER, four_four};
+use saw_core::{
+    Clip, ClipId, CommandError, CopyError, MixError, Note, NoteId, NoteRef, NotesError, RegionError, Session, SettingsError, Sound,
+    TrackChangeError, TrackId, Transform, TransformError, TransformTarget, WriteError,
+};
 
 const NOTE_3_IN_CLIP_2: NoteRef = NoteRef { clip: ClipId(2), note: NoteId(3) };
 
@@ -308,4 +314,26 @@ fn a_track_change_the_project_refuses_says_the_projects_reason() {
 #[test]
 fn a_settings_change_the_project_refuses_says_the_projects_reason() {
     assert_eq!(SettingsError::Refused(CommandError::BadTempo).to_string(), "nothing was changed: the tempo must be 20 to 300 bpm");
+}
+
+#[test]
+fn a_transformed_note_the_project_refuses_is_said_with_its_position_and_the_projects_reason() {
+    let mut p = four_four();
+    let shared = p.add_clip(Clip::midi(BAR, vec![Note::new(C4, 0, QUARTER, 100)]));
+    let synth = p.add_track("Synth");
+    let drums = p.add_track_playing("Drums", Sound::DrumKit);
+    p.place_clip(synth, shared, 0);
+    p.place_clip(drums, shared, 0);
+    let mut s = Session::new(p);
+    let bar_1_of_the_synth = TransformTarget::Bars { track: "Synth", start_bar: 1, end_bar: 1 };
+
+    let refused = s.transform_notes(bar_1_of_the_synth, Transform::Transpose { semitones: 12 }).unwrap_err();
+
+    assert_eq!(refused, TransformError::Refused { position: "1.1.000".into(), reason: CommandError::NotAPad(None) });
+    assert_eq!(
+        refused.to_string(),
+        "nothing was proposed: the note at 1.1.000 was refused: the new note would be on a drum track, which takes only hits on \
+         its pads: kick C2, snare C#2, clap D2, low tom D#2, mid tom E2, high tom F2, closed hat F#2, open hat G2"
+    );
+    assert_eq!(s.proposal(), None);
 }

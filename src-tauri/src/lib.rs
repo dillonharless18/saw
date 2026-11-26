@@ -2721,5 +2721,5 @@ mod tests {
         let project = page_json(ProjectView::of(&session));
         assert_eq!(project["trackId"], project["tracks"][0]["id"]);
         assert_eq!(project["tracks"][1]["name"], "Bass");
-    
+    }
 }

@@ -311,6 +311,8 @@ enum NoteChange {
     PutBack,
 }
 
+type Applied = (Vec<NoteRef>, Command);
+
 impl Project {
     /// Apply one command. Returns the notes it created or changed.
     pub fn apply(&mut self, command: Command) -> Result<Vec<NoteRef>, CommandError> {
@@ -319,7 +321,7 @@ impl Project {
 
     /// Apply one command. Returns the notes it created or changed, and the
     /// command that undoes it exactly.
-    pub(crate) fn apply_invertibly(&mut self, command: Command) -> Result<(Vec<NoteRef>, Command), CommandError> {
+    pub(crate) fn apply_invertibly(&mut self, command: Command) -> Result<Applied, CommandError> {
         match command {
             Command::AddNote {
                 track,
@@ -327,104 +329,16 @@ impl Project {
                 start_tick,
                 duration_ticks,
                 velocity,
-            } => {
-                let placement = self.placement_at(track, start_tick).ok_or(CommandError::NoClipAt {
-                    track,
-                    tick: start_tick,
-                })?;
-                if start_tick >= self.length_ticks() {
-                    return Err(CommandError::OutOfRange(None));
-                }
-                let sound = self.sound_of_clip(placement.clip);
-                let clip = self.clip_mut(placement.clip).expect("placement found its clip");
-                let clip_start = placement.to_clip(start_tick, clip.length_ticks).expect("placement_at found the tick inside its clip");
-                let note = Note::new(pitch, clip_start, duration_ticks, velocity);
-                let id = clip.insert_note(check(note, clip.length_ticks, sound, None, NoteChange::Add)?);
-                let added = vec![NoteRef {
-                    clip: placement.clip,
-                    note: id,
-                }];
-                Ok((added.clone(), Command::DeleteNotes { notes: added }))
-            }
+            } => self.add_note(track, pitch, start_tick, duration_ticks, velocity),
             Command::MoveNotes {
                 notes,
                 delta_ticks,
                 delta_pitch,
-            } => {
-                let inverse = Command::MoveNotes {
-                    notes: notes.clone(),
-                    delta_ticks: delta_ticks.wrapping_neg(),
-                    delta_pitch: delta_pitch.wrapping_neg(),
-                };
-                let moved = self.edit_notes(notes, |r, n| {
-                    let start_tick = n.start_tick.checked_add_signed(delta_ticks);
-                let pitch = (n.pitch as i32).checked_add(delta_pitch).and_then(|p| u8::try_from(p).ok());
-                    match (start_tick, pitch) {
-                        (Some(start_tick), Some(pitch)) => Ok(Note {
-                            start_tick,
-                            pitch,
-                            ..n
-                        }),
-                        _ => Err(CommandError::OutOfRange(Some(r))),
-                    }
-                })?;
-                Ok((moved, inverse))
-            }
-            Command::ResizeNotes { notes, delta_ticks } => {
-                let inverse = Command::ResizeNotes {
-                    notes: notes.clone(),
-                    delta_ticks: delta_ticks.wrapping_neg(),
-                };
-                let resized = self.edit_notes(notes, |r, n| {
-                    let duration_ticks = n
-                        .duration_ticks
-                        .checked_add_signed(delta_ticks)
-                        .ok_or(CommandError::TooShort(Some(r)))?;
-                    Ok(Note { duration_ticks, ..n })
-                })?;
-                Ok((resized, inverse))
-            }
-            Command::QuantiseNotes { notes, step_ticks } => {
-                if step_ticks == 0 {
-                    return Err(CommandError::NoStep);
-                }
-                let mut quantised = Vec::with_capacity(notes.len());
-                for r in &notes {
-                    let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
-                    let start_tick = self.quantised_start(*r, note.start_tick, step_ticks);
-                    self.check_note(*r, Note { start_tick, ..note }, NoteChange::Edit { was: note })?;
-                    quantised.push((*r, start_tick));
-                }
-                let previous = self.set_starts(quantised);
-                Ok((notes, Command::RestoreStarts { notes: previous }))
-            }
-            Command::RestoreStarts { notes } => {
-                for (r, start_tick) in &notes {
-                    let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
-                    self.check_note(*r, Note { start_tick: *start_tick, ..note }, NoteChange::PutBack)?;
-                }
-                let restored = notes.iter().map(|(r, _)| *r).collect();
-                let previous = self.set_starts(notes);
-                Ok((restored, Command::RestoreStarts { notes: previous }))
-            }
-            Command::SetVelocities { notes } => {
-                // What each note had, once per note, to put back exactly.
-                let mut previous: Vec<(NoteRef, u8)> = Vec::with_capacity(notes.len());
-                for (r, velocity) in &notes {
-                    let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
-                    if *velocity > MIDI_MAX {
-                        return Err(CommandError::OutOfRange(Some(*r)));
-                    }
-                    if !previous.iter().any(|(seen, _)| seen == r) {
-                        previous.push((*r, note.velocity));
-                    }
-                }
-                for (r, velocity) in notes {
-                    self.note_mut(r).expect("checked above").velocity = velocity;
-                }
-                let changed = previous.iter().map(|(r, _)| *r).collect();
-                Ok((changed, Command::SetVelocities { notes: previous }))
-            }
+            } => self.move_notes(notes, delta_ticks, delta_pitch),
+            Command::ResizeNotes { notes, delta_ticks } => self.resize_notes(notes, delta_ticks),
+            Command::QuantiseNotes { notes, step_ticks } => self.quantise_notes(notes, step_ticks),
+            Command::RestoreStarts { notes } => self.restore_starts(notes),
+            Command::SetVelocities { notes } => self.set_velocities(notes),
             Command::SetLength { bars } => {
                 if !(1..=MAX_BARS).contains(&bars) {
                     return Err(CommandError::BadLength { bars });
@@ -637,35 +551,139 @@ impl Project {
                 loop_range,
                 clip_lengths,
             } => Ok((Vec::new(), self.set_extent(bars, loop_range, clip_lengths))),
-            Command::DeleteNotes { notes } => {
-                let mut deleted: Vec<(NoteRef, Note)> = Vec::with_capacity(notes.len());
-                for r in notes {
-                    let note = self.note(r).ok_or(CommandError::UnknownNote(r))?;
-                    if !deleted.iter().any(|(d, _)| *d == r) {
-                        deleted.push((r, note));
-                    }
-                }
-                for (r, _) in &deleted {
-                    self.clip_mut(r.clip).expect("checked above").remove_note(r.note);
-                }
-                Ok((Vec::new(), Command::RestoreNotes { notes: deleted }))
+            Command::DeleteNotes { notes } => self.delete_notes(notes),
+            Command::RestoreNotes { notes } => self.restore_notes(notes),
+        }
+    }
+
+    fn add_note(&mut self, track: TrackId, pitch: u8, start_tick: u64, duration_ticks: u64, velocity: u8) -> Result<Applied, CommandError> {
+        let placement = self.placement_at(track, start_tick).ok_or(CommandError::NoClipAt {
+            track,
+            tick: start_tick,
+        })?;
+        if start_tick >= self.length_ticks() {
+            return Err(CommandError::OutOfRange(None));
+        }
+        let sound = self.sound_of_clip(placement.clip);
+        let clip = self.clip_mut(placement.clip).expect("placement found its clip");
+        let clip_start = placement.to_clip(start_tick, clip.length_ticks).expect("placement_at found the tick inside its clip");
+        let note = Note::new(pitch, clip_start, duration_ticks, velocity);
+        let id = clip.insert_note(check(note, clip.length_ticks, sound, None, NoteChange::Add)?);
+        let added = vec![NoteRef {
+            clip: placement.clip,
+            note: id,
+        }];
+        Ok((added.clone(), Command::DeleteNotes { notes: added }))
+    }
+
+    fn move_notes(&mut self, notes: Vec<NoteRef>, delta_ticks: i64, delta_pitch: i32) -> Result<Applied, CommandError> {
+        let inverse = Command::MoveNotes {
+            notes: notes.clone(),
+            delta_ticks: delta_ticks.wrapping_neg(),
+            delta_pitch: delta_pitch.wrapping_neg(),
+        };
+        let moved = self.edit_notes(notes, |r, n| {
+            let start_tick = n.start_tick.checked_add_signed(delta_ticks);
+        let pitch = (n.pitch as i32).checked_add(delta_pitch).and_then(|p| u8::try_from(p).ok());
+            match (start_tick, pitch) {
+                (Some(start_tick), Some(pitch)) => Ok(Note {
+                    start_tick,
+                    pitch,
+                    ..n
+                }),
+                _ => Err(CommandError::OutOfRange(Some(r))),
             }
-            Command::RestoreNotes { notes } => {
-                for (i, (r, note)) in notes.iter().enumerate() {
-                    self.clip(r.clip).ok_or(CommandError::UnknownNote(*r))?;
-                    let repeated = notes[..i].iter().any(|(earlier, _)| earlier == r);
-                    if repeated || self.note(*r).is_some() {
-                        return Err(CommandError::NoteExists(*r));
-                    }
-                    self.check_note(*r, *note, NoteChange::PutBack)?;
-                }
-                let restored: Vec<NoteRef> = notes.iter().map(|(r, _)| *r).collect();
-                for (r, note) in notes {
-                    self.clip_mut(r.clip).expect("checked above").restore_note(r.note, note);
-                }
-                Ok((restored.clone(), Command::DeleteNotes { notes: restored }))
+        })?;
+        Ok((moved, inverse))
+    }
+
+    fn resize_notes(&mut self, notes: Vec<NoteRef>, delta_ticks: i64) -> Result<Applied, CommandError> {
+        let inverse = Command::ResizeNotes {
+            notes: notes.clone(),
+            delta_ticks: delta_ticks.wrapping_neg(),
+        };
+        let resized = self.edit_notes(notes, |r, n| {
+            let duration_ticks = n
+                .duration_ticks
+                .checked_add_signed(delta_ticks)
+                .ok_or(CommandError::TooShort(Some(r)))?;
+            Ok(Note { duration_ticks, ..n })
+        })?;
+        Ok((resized, inverse))
+    }
+
+    fn quantise_notes(&mut self, notes: Vec<NoteRef>, step_ticks: u64) -> Result<Applied, CommandError> {
+        if step_ticks == 0 {
+            return Err(CommandError::NoStep);
+        }
+        let mut quantised = Vec::with_capacity(notes.len());
+        for r in &notes {
+            let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
+            let start_tick = self.quantised_start(*r, note.start_tick, step_ticks);
+            self.check_note(*r, Note { start_tick, ..note }, NoteChange::Edit { was: note })?;
+            quantised.push((*r, start_tick));
+        }
+        let previous = self.set_starts(quantised);
+        Ok((notes, Command::RestoreStarts { notes: previous }))
+    }
+
+    fn restore_starts(&mut self, notes: Vec<(NoteRef, u64)>) -> Result<Applied, CommandError> {
+        for (r, start_tick) in &notes {
+            let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
+            self.check_note(*r, Note { start_tick: *start_tick, ..note }, NoteChange::PutBack)?;
+        }
+        let restored = notes.iter().map(|(r, _)| *r).collect();
+        let previous = self.set_starts(notes);
+        Ok((restored, Command::RestoreStarts { notes: previous }))
+    }
+
+    fn set_velocities(&mut self, notes: Vec<(NoteRef, u8)>) -> Result<Applied, CommandError> {
+        // What each note had, once per note, to put back exactly.
+        let mut previous: Vec<(NoteRef, u8)> = Vec::with_capacity(notes.len());
+        for (r, velocity) in &notes {
+            let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
+            if *velocity > MIDI_MAX {
+                return Err(CommandError::OutOfRange(Some(*r)));
+            }
+            if !previous.iter().any(|(seen, _)| seen == r) {
+                previous.push((*r, note.velocity));
             }
         }
+        for (r, velocity) in notes {
+            self.note_mut(r).expect("checked above").velocity = velocity;
+        }
+        let changed = previous.iter().map(|(r, _)| *r).collect();
+        Ok((changed, Command::SetVelocities { notes: previous }))
+    }
+
+    fn delete_notes(&mut self, notes: Vec<NoteRef>) -> Result<Applied, CommandError> {
+        let mut deleted: Vec<(NoteRef, Note)> = Vec::with_capacity(notes.len());
+        for r in notes {
+            let note = self.note(r).ok_or(CommandError::UnknownNote(r))?;
+            if !deleted.iter().any(|(d, _)| *d == r) {
+                deleted.push((r, note));
+            }
+        }
+        for (r, _) in &deleted {
+            self.clip_mut(r.clip).expect("checked above").remove_note(r.note);
+        }
+        Ok((Vec::new(), Command::RestoreNotes { notes: deleted }))
+    }
+
+    fn restore_notes(&mut self, notes: Vec<(NoteRef, Note)>) -> Result<Applied, CommandError> {
+        for (i, (r, note)) in notes.iter().enumerate() {
+            self.clip(r.clip).ok_or(CommandError::UnknownNote(*r))?;
+            let repeated = notes[..i].iter().any(|(earlier, _)| earlier == r);
+            if repeated || self.note(*r).is_some() {
+                return Err(CommandError::NoteExists(*r));
+            }
+            self.check_note(*r, *note, NoteChange::PutBack)?;
+        }
+        let restored: Vec<NoteRef> = notes.iter().map(|(r, _)| *r).collect();
+        for (r, note) in notes {
+            self.clip_mut(r.clip).expect("checked above").restore_note(r.note, note);
+        }
+        Ok((restored.clone(), Command::DeleteNotes { notes: restored }))
     }
 
     /// Where `QuantiseNotes` puts a note of `clip_start` (its start in its

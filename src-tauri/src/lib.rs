@@ -1758,6 +1758,7 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use saw_core::{Note, Part};
 
     /// A transform as the page sends it, read as the core's.
     fn transform(json: &str) -> Transform {
@@ -2210,6 +2211,162 @@ mod tests {
              It has no notes yet: propose some with write_notes, naming the track as it is named here. \
              The change you had proposed was discarded, as it is by any change to the tracks; propose it again if it \
              is still wanted, and tell the user."
+        );
+    }
+
+    fn notes_to_transform(json: &str) -> Result<NotesToTransform, String> {
+        let NotesTransformDto {
+            notes,
+            track,
+            start_bar,
+            end_bar,
+            ..
+        } = serde_json::from_str(json).expect("the model's words for a transform of notes");
+        NotesToTransform::asked(notes, track, start_bar, end_bar)
+    }
+
+    const QUANTISE: &str = r#""transform":{"type":"quantise","stepTicks":240}"#;
+
+    #[test]
+    fn a_transform_acts_on_the_notes_given_or_on_a_tracks_bars() {
+        let given = notes_to_transform(&format!(r#"{{"notes":[{{"clipId":1,"noteId":2}}],"track":null,"startBar":null,"endBar":null,{QUANTISE}}}"#)).unwrap();
+        assert_eq!(given.target(), TransformTarget::Notes(&[note(1, 2)]));
+        let bars = notes_to_transform(&format!(r#"{{"notes":null,"track":"Bass","startBar":2,"endBar":3,{QUANTISE}}}"#)).unwrap();
+        assert_eq!(bars.target(), TransformTarget::Bars { track: "Bass", start_bar: 2, end_bar: 3 });
+    }
+
+    #[test]
+    fn a_transform_given_both_notes_and_bars_or_half_of_the_bars_is_refused() {
+        let refusal = Err("nothing was proposed: give the notes, or a track with a first and a last bar, not both".to_string());
+        for json in [
+            format!(r#"{{"notes":[],"track":"Bass","startBar":2,"endBar":3,{QUANTISE}}}"#),
+            format!(r#"{{"notes":null,"track":"Bass","startBar":2,"endBar":null,{QUANTISE}}}"#),
+            format!(r#"{{"notes":null,"track":null,"startBar":null,"endBar":null,{QUANTISE}}}"#),
+        ] {
+            assert_eq!(notes_to_transform(&json).map(|_| ()), refusal.clone(), "{json}");
+        }
+    }
+
+    #[test]
+    fn a_transform_summary_says_what_was_done_and_that_another_call_starts_again() {
+        let (_, done) = serde_json::from_str::<TransformDto>(r#"{"type":"transpose","semitones":-3}"#).unwrap().into_transform();
+        assert_eq!(
+            transform_summary(4, &done, false),
+            "Proposed: 4 note(s) transposed down by 3 semitone(s); every other note is untouched. The user sees the \
+             proposal in their editor, can hear it, and decides whether to accept it. The music has not changed, so \
+             another transform_notes call would start again from the music as it is and replace this proposal."
+        );
+        assert!(transform_summary(4, &done, true).ends_with(
+            " It took the place of the proposal that was open, whatever that held: write again anything of it that \
+             is still wanted (write_notes calls made after this one join it)."
+        ));
+    }
+
+    #[test]
+    fn each_transform_is_said_in_a_few_words() {
+        let done = |json: &str| serde_json::from_str::<TransformDto>(json).unwrap().into_transform().1;
+        assert_eq!(done(r#"{"type":"transpose","semitones":7}"#), "transposed up by 7 semitone(s)");
+        assert_eq!(done(r#"{"type":"quantise","stepTicks":240}"#), "moved to the nearest step");
+        assert_eq!(done(r#"{"type":"setVelocity","velocity":90}"#), "set to velocity 90");
+        assert_eq!(done(r#"{"type":"scaleVelocity","percent":80}"#), "played 80% as hard");
+        assert_eq!(done(r#"{"type":"move","ticks":-480}"#), "moved 480 tick(s) earlier (960 ticks to a quarter note)");
+        assert_eq!(done(r#"{"type":"move","ticks":0}"#), "moved 0 tick(s) later (960 ticks to a quarter note)");
+        assert_eq!(done(r#"{"type":"setLength","ticks":960}"#), "made 960 tick(s) long");
+        assert_eq!(done(r#"{"type":"scaleLength","percent":50}"#), "made 50% as long");
+        assert_eq!(done(r#"{"type":"changeLength","ticks":-240}"#), "made 240 tick(s) shorter (960 ticks to a quarter note)");
+        assert_eq!(done(r#"{"type":"changeLength","ticks":240}"#), "made 240 tick(s) longer (960 ticks to a quarter note)");
+    }
+
+    #[test]
+    fn a_variations_notes_are_counted_over_all_its_parts() {
+        let part = |added: usize, removed: usize| Part {
+            track: TrackId(1),
+            start_tick: 0,
+            end_tick: 3840,
+            removed: (0..removed as u32).map(|n| note(1, n)).collect(),
+            added: (0..added as u64).map(|n| Note::new(60, n * 240, 240, 100)).collect(),
+        };
+        let variation = Variation {
+            label: String::new(),
+            parts: vec![part(2, 1), part(3, 4)],
+        };
+        assert_eq!((notes_added(&variation), notes_removed(&variation)), (5, 5));
+    }
+
+    #[test]
+    fn a_mix_change_from_the_model_becomes_the_cores() {
+        let mix: MixChangeDto = serde_json::from_str(r#"{"track":"Bass","muted":null,"soloed":true,"volumePercent":null}"#).unwrap();
+        assert_eq!(
+            mix.as_change(),
+            MixChange {
+                track: "Bass",
+                muted: None,
+                soloed: Some(true),
+                volume_percent: None,
+            }
+        );
+    }
+
+    #[test]
+    fn a_mix_summary_says_the_change_is_saved_but_not_an_undo_step() {
+        assert_eq!(
+            mix_summary(&["Muted \"Bass\"".to_string(), "Volume 60%".to_string()]),
+            "Done: Muted \"Bass\"; Volume 60%. It took effect at once and the user sees it in the track list. It is \
+             saved with the project but is not an undo step: to take it back, set it back."
+        );
+    }
+
+    #[test]
+    fn a_copy_of_bars_from_the_model_becomes_the_cores() {
+        let copy: BarsCopyDto = serde_json::from_str(
+            r#"{"track":"Bass","fromStartBar":1,"fromEndBar":2,"toStartBar":3,"times":2,"variation":"A","into":null}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            copy.as_copy(),
+            BarsCopy {
+                track: Some("Bass"),
+                from_start_bar: 1,
+                from_end_bar: 2,
+                to_start_bar: 3,
+                times: 2,
+                variation: Some("A"),
+                into: None,
+            }
+        );
+    }
+
+    fn copied(filled: &[(&str, usize)], cleared: &[&str], replaced: usize) -> BarsCopied {
+        BarsCopied {
+            id: 1,
+            to: "bars 5–8".to_string(),
+            filled: filled.iter().map(|(track, notes)| (track.to_string(), *notes)).collect(),
+            cleared: cleared.iter().map(|track| track.to_string()).collect(),
+            replaced,
+        }
+    }
+
+    const COPY_SUMMARY_END: &str = " note(s) that start in those bars give way. Tracks with no notes in either place are left out. \
+         It is in the proposal with your other calls; the user hears the whole and decides whether to accept it. The \
+         music has not changed. To vary a copy, write_notes the bars that should differ: it rewrites those bars and \
+         keeps the rest.";
+
+    #[test]
+    fn a_copy_summary_names_each_track_so_a_copy_of_silence_is_not_taken_for_a_copy_of_notes() {
+        assert_eq!(
+            copy_summary(&copied(&[("Bass", 8), ("Synth", 3)], &["Drums"], 2)),
+            format!(
+                "Proposed: copied to bars 5–8 on \"Bass\" (8 note(s)), \"Synth\" (3 note(s)); nothing to copy on \
+                 \"Drums\", so those bars are cleared there. 2{COPY_SUMMARY_END}"
+            )
+        );
+        assert_eq!(
+            copy_summary(&copied(&[], &["Drums", "Bass"], 0)),
+            format!("Proposed: copied to bars 5–8; nothing to copy on \"Drums\", \"Bass\", so those bars are cleared there. 0{COPY_SUMMARY_END}")
+        );
+        assert_eq!(
+            copy_summary(&copied(&[("Bass", 8)], &[], 1)),
+            format!("Proposed: copied to bars 5–8 on \"Bass\" (8 note(s)). 1{COPY_SUMMARY_END}")
         );
     }
 }

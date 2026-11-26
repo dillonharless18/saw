@@ -6,7 +6,7 @@
 
 mod common;
 
-use common::{add_sixteenth, four_four, project_with, refs, refs_of, summary, BAR, C4, C5, E4, G4, SIXTEENTH};
+use common::{add_sixteenth, four_four, project_with, refs, refs_of, summary, BAR, C4, C5, E4, FIXTURE_CLIP_END, G4, SIXTEENTH};
 use saw_core::{Clip, ClipId, ClipPlacement, Command, CommandError, History, Note, Project, TimelineNote, TrackId};
 
 /// The whole observable state of the notes: identity, position and order.
@@ -211,7 +211,7 @@ fn a_batch_of_notes_with_one_that_does_not_fit_adds_none() {
     // The clip ends at 4 × BAR, so the last of the three has nowhere to go.
     let result = history.apply(
         &mut p,
-        vec![add_sixteenth(track, C4, 2 * BAR), add_sixteenth(track, E4, 3 * BAR), add_sixteenth(track, C4, 4 * BAR)],
+        vec![add_sixteenth(track, C4, 2 * BAR), add_sixteenth(track, E4, 3 * BAR), add_sixteenth(track, C4, FIXTURE_CLIP_END)],
     );
 
     assert!(matches!(result, Err(CommandError::NoClipAt { .. })), "got {result:?}");

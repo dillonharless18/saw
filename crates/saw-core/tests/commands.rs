@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::{a_note_not_in_the_clip_of, add_sixteenth, one_clip_project, project_with, refs, refs_of, summary, BAR, C4, E4, SIXTEENTH};
+use common::{a_note_not_in_the_clip_of, add_sixteenth, one_clip_project, project_with, refs, refs_of, summary, BAR, C4, E4, FIXTURE_CLIP_END, FIXTURE_CLIP_LENGTH, FIXTURE_CLIP_START, SIXTEENTH};
 use saw_core::{Clip, Command, CommandError, Note, NoteRef};
 
 #[test]
@@ -26,7 +26,7 @@ fn adding_a_note_where_no_clip_is_placed_is_rejected() {
     let (mut p, track) = project_with(vec![]);
 
     // Bar 1 is before the clip; tick 4 × BAR is the clip's exclusive end.
-    for start_tick in [0, 4 * BAR] {
+    for start_tick in [0, FIXTURE_CLIP_END] {
         let result = p.apply(add_sixteenth(track, C4, start_tick));
         assert!(
             matches!(result, Err(CommandError::NoClipAt { .. })),
@@ -225,7 +225,7 @@ fn adding_a_note_outside_midi_range_or_with_no_length_is_rejected() {
 #[test]
 fn a_move_past_the_end_of_the_clip_moves_nothing() {
     // The 2-bar clip is 7_680 ticks long; this note starts 240 before its end.
-    let (mut p, _) = project_with(vec![Note::new(C4, 7_440, SIXTEENTH, 100)]);
+    let (mut p, _) = project_with(vec![Note::new(C4, FIXTURE_CLIP_LENGTH - SIXTEENTH, SIXTEENTH, 100)]);
     let before = summary(&p);
 
     let result = p.apply(Command::MoveNotes { notes: refs(&p), delta_ticks: 240, delta_pitch: 0 });
@@ -336,7 +336,7 @@ fn starts_after_quantising(starts: &[u64], step: u64) -> Vec<u64> {
     p.apply(Command::QuantiseNotes { notes, step_ticks: step })
         .expect("quantising should succeed");
     // The fixture's clip starts at bar 3.
-    summary(&p).iter().map(|(_, start, _, _)| start - 2 * BAR).collect()
+    summary(&p).iter().map(|(_, start, _, _)| start - FIXTURE_CLIP_START).collect()
 }
 
 #[test]
@@ -374,8 +374,8 @@ fn quantising_follows_the_step_it_is_given() {
 #[test]
 fn a_note_in_the_last_half_step_of_its_clip_goes_back_a_step_not_out() {
     // The clip is 2 bars long: its last 1/16 step starts 240 before its end.
-    let last_step = 2 * BAR - SIXTEENTH;
-    assert_eq!(starts_after_quantising(&[2 * BAR - 10], SIXTEENTH), vec![last_step]);
+    let last_step = FIXTURE_CLIP_LENGTH - SIXTEENTH;
+    assert_eq!(starts_after_quantising(&[FIXTURE_CLIP_LENGTH - 10], SIXTEENTH), vec![last_step]);
 }
 
 #[test]

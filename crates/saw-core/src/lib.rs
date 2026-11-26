@@ -437,11 +437,7 @@ impl Project {
     /// named as a further copy of the first ("Bass copy 2", not "Bass copy
     /// copy").
     pub fn next_copy_name(&self, of: &str) -> String {
-        const COPY: &str = " copy";
-        // "Bass copy" and "Bass copy 3" are both copies of "Bass".
-        let numbered = of.rsplit_once(' ').filter(|(_, number)| number.parse::<u32>().is_ok()).map_or(of, |(rest, _)| rest);
-        let original = numbered.strip_suffix(COPY).filter(|rest| !rest.is_empty()).unwrap_or(of);
-        self.next_track_name(&format!("{original}{COPY}"))
+        self.next_track_name(&format!("{}{COPY_SUFFIX}", original_of_copy(of)))
     }
 
     pub fn clip(&self, id: ClipId) -> Option<&Clip> {
@@ -528,6 +524,16 @@ impl Project {
         let seconds = frame as f64 / sample_rate as f64;
         (seconds * self.tempo_bpm / 60.0 * PPQ as f64).floor() as u64
     }
+}
+
+const COPY_SUFFIX: &str = " copy";
+
+fn without_copy_number(name: &str) -> &str {
+    name.rsplit_once(' ').filter(|(_, number)| number.parse::<u32>().is_ok()).map_or(name, |(rest, _)| rest)
+}
+
+fn original_of_copy(name: &str) -> &str {
+    without_copy_number(name).strip_suffix(COPY_SUFFIX).filter(|rest| !rest.is_empty()).unwrap_or(name)
 }
 
 /// The highest MIDI pitch and velocity.

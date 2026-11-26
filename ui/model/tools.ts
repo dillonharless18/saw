@@ -263,8 +263,9 @@ interface TransformOperation extends Operation<NoteTransform> {
   readonly values: string;
 }
 
-const aCountEitherWay = ({ count }: { count: number }) => count !== 0 && Math.abs(count) <= MAX_STEPS;
-const aPercent = ({ percent }: { percent: number }) => percent > 0 && percent <= MAX_PERCENT;
+const isCountEitherWay = ({ count }: { count: number }) => count !== 0 && Math.abs(count) <= MAX_STEPS;
+const isPercent = ({ percent }: { percent: number }) => percent > 0 && percent <= MAX_PERCENT;
+const PERCENT_VALUES = "a whole number above 0";
 
 export const TRANSFORM_OPERATION_TABLE: Record<(typeof OPERATIONS)[number], TransformOperation> = {
   transpose: {
@@ -288,11 +289,11 @@ export const TRANSFORM_OPERATION_TABLE: Record<(typeof OPERATIONS)[number], Tran
     values: `${MIN_VELOCITY} to ${MAX_VELOCITY}`,
   },
   scale_velocity: {
-    ...transformOperation({ percent: "needed" }, ({ percent }) => ({ type: "scaleVelocity", percent }), aPercent),
-    values: "a whole number above 0",
+    ...transformOperation({ percent: "needed" }, ({ percent }) => ({ type: "scaleVelocity", percent }), isPercent),
+    values: PERCENT_VALUES,
   },
   move: {
-    ...transformOperation({ step: "needed", count: "needed" }, ({ step, count }) => ({ type: "move", ticks: count * STEPS[step] }), aCountEitherWay),
+    ...transformOperation({ step: "needed", count: "needed" }, ({ step, count }) => ({ type: "move", ticks: count * STEPS[step] }), isCountEitherWay),
     values: "a whole number, not 0, negative for earlier",
   },
   set_length: {
@@ -307,13 +308,13 @@ export const TRANSFORM_OPERATION_TABLE: Record<(typeof OPERATIONS)[number], Tran
     ...transformOperation(
       { step: "needed", count: "needed" },
       ({ step, count }) => ({ type: "changeLength", ticks: count * STEPS[step] }),
-      aCountEitherWay,
+      isCountEitherWay,
     ),
     values: "a whole number, not 0, negative for shorter",
   },
   scale_length: {
-    ...transformOperation({ percent: "needed" }, ({ percent }) => ({ type: "scaleLength", percent }), aPercent),
-    values: "a whole number above 0",
+    ...transformOperation({ percent: "needed" }, ({ percent }) => ({ type: "scaleLength", percent }), isPercent),
+    values: PERCENT_VALUES,
   },
 };
 

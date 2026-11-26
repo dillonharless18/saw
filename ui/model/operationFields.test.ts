@@ -62,7 +62,16 @@ describe("a table of the fields each operation uses", () => {
 
   it("asks whether the values are allowed only of fields that pass their own checks", () => {
     const asked: object[] = [];
-    const table = { many: operation({ count: "needed" }, ({ count }) => ({ stamped: "", times: count }), (given) => asked.push(given) > 0) };
+    const table = {
+      many: operation(
+        { count: "needed" },
+        ({ count }) => ({ stamped: "", times: count }),
+        (given) => {
+          asked.push(given);
+          return true;
+        },
+      ),
+    };
 
     changeFrom(table, "many", { count: -2 });
 

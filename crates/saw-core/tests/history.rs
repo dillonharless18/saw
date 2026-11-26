@@ -6,7 +6,7 @@
 
 mod common;
 
-use common::{add_sixteenth, project_with, refs, summary, BAR, C4, C5, E4, G4, SIXTEENTH};
+use common::{add_sixteenth, project_with, refs, refs_of, summary, BAR, C4, C5, E4, G4, SIXTEENTH};
 use saw_core::{Clip, ClipId, ClipPlacement, Command, CommandError, History, Note, Project, TimeSignature, TimelineNote, TrackId};
 
 /// The whole observable state of the notes: identity, position and order.
@@ -107,9 +107,7 @@ fn undoing_a_delete_restores_the_notes_with_their_identity_and_order() {
     ]);
     let mut history = History::new();
     let before = timeline(&p);
-    let [first_twin, _, last] = refs(&p)[..] else {
-        panic!()
-    };
+    let [first_twin, _, last] = refs_of(&p);
 
     history
         .apply(
@@ -145,7 +143,7 @@ fn a_batch_of_commands_is_one_undo_step() {
     ]);
     let mut history = History::new();
     let before = timeline(&p);
-    let [c, e] = refs(&p)[..] else { panic!() };
+    let [c, e] = refs_of(&p);
 
     let touched = history
         .apply(
@@ -307,7 +305,7 @@ fn a_mixed_sequence_undoes_and_redoes_step_by_step() {
         Note::new(E4, 480, SIXTEENTH, 90),
     ]);
     let mut history = History::new();
-    let [c, e] = refs(&p)[..] else { panic!() };
+    let [c, e] = refs_of(&p);
     // The project after 0, 1, 2… steps.
     let mut states = vec![timeline(&p)];
     let mut step = |p: &mut Project, history: &mut History, command: Command| {

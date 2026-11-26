@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{BAR, C4, E4, G4, QUARTER, project_with, refs, summary};
+use common::{BAR, C4, E4, G4, QUARTER, project_with, refs, refs_of, summary};
 use saw_core::{Clip, Command, CommandError, History, Note, NotesWrite, Project, Session, TimeSignature, WriteError};
 
 fn set_length(bars: u32) -> Command {
@@ -98,7 +98,7 @@ fn notes_cannot_be_added_or_moved_to_beyond_the_end() {
 #[test]
 fn a_note_hidden_beyond_the_end_of_the_project_can_still_be_moved_and_stays_hidden() {
     let mut p = two_notes();
-    let [_, hidden] = refs(&p)[..] else { panic!("two notes") };
+    let [_, hidden] = refs_of(&p);
     p.apply(set_length(3)).unwrap();
 
     let further = Command::MoveNotes { notes: vec![hidden], delta_ticks: QUARTER as i64, delta_pitch: 0 };

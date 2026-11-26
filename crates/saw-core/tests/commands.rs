@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::{add_sixteenth, project_with, refs, summary, BAR, C4, E4, SIXTEENTH};
+use common::{add_sixteenth, project_with, refs, refs_of, summary, BAR, C4, E4, SIXTEENTH};
 use saw_core::{Clip, Command, CommandError, Note, NoteRef, Project, TimeSignature};
 
 #[test]
@@ -44,9 +44,7 @@ fn moving_notes_shifts_each_by_the_same_time_and_pitch() {
         Note::new(E4, 480, SIXTEENTH, 90),
         Note::new(C4, 960, SIXTEENTH, 80),
     ]);
-    let [first, second, third] = refs(&p)[..] else {
-        panic!()
-    };
+    let [first, second, third] = refs_of(&p);
 
     let moved = p
         .apply(Command::MoveNotes {
@@ -179,9 +177,7 @@ fn deleting_notes_removes_only_those_notes() {
         Note::new(E4, 480, SIXTEENTH, 100),
         Note::new(C4, 960, SIXTEENTH, 100),
     ]);
-    let [first, second, third] = refs(&p)[..] else {
-        panic!()
-    };
+    let [first, second, third] = refs_of(&p);
 
     let result = p
         .apply(Command::DeleteNotes {
@@ -256,7 +252,7 @@ fn deleting_a_note_that_does_not_exist_deletes_nothing() {
 #[test]
 fn restoring_a_note_that_is_still_there_or_breaks_the_note_rules_restores_nothing() {
     let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100), Note::new(E4, 480, SIXTEENTH, 100)]);
-    let [kept, deleted] = refs(&p)[..] else { panic!() };
+    let [kept, deleted] = refs_of(&p);
     p.apply(Command::DeleteNotes { notes: vec![deleted] }).unwrap();
     let before = summary(&p);
     let restore = |notes| Command::RestoreNotes { notes };

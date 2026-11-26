@@ -42,6 +42,10 @@ pub fn refs(p: &Project) -> Vec<NoteRef> {
     p.timeline_notes().iter().map(|n| n.id).collect()
 }
 
+pub fn refs_of<const N: usize>(p: &Project) -> [NoteRef; N] {
+    refs(p).try_into().unwrap_or_else(|found: Vec<NoteRef>| panic!("expected {N} notes, found {}", found.len()))
+}
+
 /// Make `clip` `ticks` long and nothing else, as a clip command that
 /// shortens or lengthens a clip will. Through `RestoreExtent`, which sets
 /// clip lengths exactly, keeping the project's own length and loop.

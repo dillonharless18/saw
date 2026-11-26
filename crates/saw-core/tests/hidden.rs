@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{add_sixteenth, BAR, C4, E4, SIXTEENTH, project_with, refs, set_clip_length, summary};
+use common::{BAR, C4, E4, SIXTEENTH, add_sixteenth, project_with, refs, refs_of, set_clip_length, summary};
 use saw_core::{ClipId, Command, CommandError, History, Note, NoteRef, Project};
 
 /// The fixture (its 2-bar clip at bars 3–4) with a note in bar 3 and one in
@@ -12,7 +12,7 @@ use saw_core::{ClipId, Command, CommandError, History, Note, NoteRef, Project};
 /// Returns the project, the clip, the heard note and the hidden one.
 fn one_hidden() -> (Project, ClipId, NoteRef, NoteRef) {
     let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100), Note::new(E4, BAR, SIXTEENTH, 100)]);
-    let [heard, hidden] = refs(&p)[..] else { panic!("two notes") };
+    let [heard, hidden] = refs_of(&p);
     set_clip_length(&mut p, heard.clip, BAR);
     assert_eq!(refs(&p), [heard], "the note in bar 4 is hidden");
     (p, heard.clip, heard, hidden)
@@ -82,7 +82,7 @@ fn a_hidden_note_moved_absurdly_far_is_refused_and_nothing_changes() {
 #[test]
 fn a_hidden_note_can_be_quantised_and_the_undo_puts_it_back_exactly() {
     let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100), Note::new(E4, BAR + 200, SIXTEENTH, 100)]);
-    let [heard, hidden] = refs(&p)[..] else { panic!("two notes") };
+    let [heard, hidden] = refs_of(&p);
     let clip = heard.clip;
     set_clip_length(&mut p, clip, BAR);
     let mut history = History::new();

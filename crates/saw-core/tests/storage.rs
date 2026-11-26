@@ -4,7 +4,7 @@
 mod common;
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use common::{BAR, C4, E4, EIGHTH, summary};
 use saw_core::storage::{self, StorageError};
@@ -69,6 +69,17 @@ fn scratch(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("saw-storage-{}-{name}", std::process::id()));
     let _ = fs::remove_dir_all(&folder);
     folder
+}
+
+fn song_folder(test: &str) -> PathBuf {
+    scratch(test).join("Song.saw")
+}
+
+fn file_names_in(folder: &Path) -> Vec<String> {
+    let mut names: Vec<String> =
+        fs::read_dir(folder).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    names
 }
 
 #[test]
@@ -264,7 +275,7 @@ fn a_clips_note_ids_count_from_1() {
 
 #[test]
 fn a_save_that_fails_midway_leaves_the_last_one_whole_and_nothing_behind() {
-    let folder = scratch("fails-midway").join("Song.saw");
+    let folder = song_folder("fails-midway");
     let in_the_way = folder.join("project.json");
     fs::create_dir_all(&in_the_way).unwrap();
     fs::write(in_the_way.join("kept.txt"), "kept").unwrap();
@@ -274,9 +285,7 @@ fn a_save_that_fails_midway_leaves_the_last_one_whole_and_nothing_behind() {
     assert!(matches!(error, StorageError::NotWritten(_)), "{error:?}");
     assert!(error.to_string().starts_with("it could not be written: "), "{error}");
     assert_eq!(fs::read_to_string(in_the_way.join("kept.txt")).unwrap(), "kept");
-    let names: Vec<String> =
-        fs::read_dir(&folder).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-    assert_eq!(names, ["project.json"]);
+    assert_eq!(file_names_in(&folder), ["project.json"]);
 }
 
 #[test]
@@ -292,7 +301,7 @@ fn a_project_is_saved_as_a_folder_and_opened_from_it() {
 
 #[test]
 fn saving_again_replaces_the_file_and_leaves_nothing_else_behind() {
-    let folder = scratch("in-place").join("Song.saw");
+    let folder = song_folder("in-place");
     storage::save(&folder, &busy_project()).unwrap();
     // Something else kept in the folder (the chat, later) is not touched.
     fs::write(folder.join("chat.json"), "kept").unwrap();
@@ -300,10 +309,7 @@ fn saving_again_replaces_the_file_and_leaves_nothing_else_behind() {
     storage::save(&folder, &demo).unwrap();
 
     assert_eq!(storage::open(&folder).unwrap(), demo);
-    let mut names: Vec<String> =
-        fs::read_dir(&folder).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-    names.sort();
-    assert_eq!(names, ["chat.json", "project.json"]);
+    assert_eq!(file_names_in(&folder), ["chat.json", "project.json"]);
 }
 
 #[test]
@@ -422,7 +428,7 @@ mod chat {
 
     #[test]
     fn a_conversation_is_saved_beside_the_project_and_comes_back_exactly() {
-        let folder = scratch("chat-round-trip").join("Song.saw");
+        let folder = song_folder("chat-round-trip");
         storage::save(&folder, &busy_project()).unwrap();
         storage::save_chat(&folder, &conversation()).unwrap();
 
@@ -433,7 +439,7 @@ mod chat {
 
     #[test]
     fn the_chat_file_is_readable_text_that_names_its_format_and_version() {
-        let folder = scratch("chat-text").join("Song.saw");
+        let folder = song_folder("chat-text");
         storage::save_chat(&folder, &conversation()).unwrap();
         let text = fs::read_to_string(folder.join("chat.json")).unwrap();
         assert!(text.starts_with("{\n  \"format\": \"saw-chat\",\n  \"version\": 1,\n"), "{text}");
@@ -445,21 +451,21 @@ mod chat {
 
     #[test]
     fn the_chat_file_text_is_unchanged_byte_for_byte() {
-        let folder = scratch("chat-bytes").join("Song.saw");
+        let folder = song_folder("chat-bytes");
         storage::save_chat(&folder, &conversation()).unwrap();
         assert_eq!(fs::read_to_string(folder.join("chat.json")).unwrap(), include_str!("fixtures/chat.json"));
     }
 
     #[test]
     fn a_project_with_no_chat_file_has_an_empty_conversation() {
-        let folder = scratch("chat-none").join("Song.saw");
+        let folder = song_folder("chat-none");
         storage::save(&folder, &busy_project()).unwrap();
         assert_eq!(storage::open_chat(&folder).unwrap(), Vec::new());
     }
 
     #[test]
     fn saving_an_empty_conversation_empties_the_saved_one() {
-        let folder = scratch("chat-cleared").join("Song.saw");
+        let folder = song_folder("chat-cleared");
         storage::save_chat(&folder, &conversation()).unwrap();
         storage::save_chat(&folder, &[]).unwrap();
         assert_eq!(storage::open_chat(&folder).unwrap(), Vec::new());
@@ -467,7 +473,7 @@ mod chat {
 
     #[test]
     fn a_chat_file_that_cannot_be_understood_is_refused_saying_why() {
-        let folder = scratch("chat-bad").join("Song.saw");
+        let folder = song_folder("chat-bad");
         fs::create_dir_all(&folder).unwrap();
         let with_file = |contents: &str| {
             fs::write(folder.join("chat.json"), contents).unwrap();
@@ -490,7 +496,7 @@ mod chat {
 
     #[test]
     fn a_chat_file_that_is_not_text_is_damaged() {
-        let folder = scratch("chat-garbled").join("Song.saw");
+        let folder = song_folder("chat-garbled");
         fs::create_dir_all(&folder).unwrap();
         fs::write(folder.join("chat.json"), [0xff, 0xfe, 0x00]).unwrap();
         assert_eq!(storage::open_chat(&folder).unwrap_err().to_string(), "it is damaged: the chat file is not text");
@@ -498,7 +504,7 @@ mod chat {
 
     #[test]
     fn a_chat_file_that_cannot_be_read_is_refused_as_unreadable() {
-        let folder = scratch("chat-unreadable").join("Song.saw");
+        let folder = song_folder("chat-unreadable");
         fs::create_dir_all(folder.join("chat.json")).unwrap();
         let error = storage::open_chat(&folder).unwrap_err();
         assert!(matches!(error, StorageError::NotRead(_)), "{error:?}");

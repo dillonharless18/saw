@@ -2004,4 +2004,149 @@ mod tests {
         assert_eq!(FILE_MENU_ITEMS.map(|(id, _, _)| id), ["new", "open", "save", "saveAs"]);
         assert_eq!(quit::MENU_ID, "quit");
     }
+
+    fn settings(json: &str) -> Result<ProjectSettings, String> {
+        serde_json::from_str::<ProjectSettingsDto>(json).expect("the model's words for settings").into_settings()
+    }
+
+    const NO_SETTINGS: &str = r#""lengthBars":null,"loopStartBar":null,"loopEndBar":null,"tempoBpm":null"#;
+
+    #[test]
+    fn settings_from_the_model_become_the_cores() {
+        assert_eq!(
+            settings(r#"{"lengthBars":8,"loopStartBar":1,"loopEndBar":4,"tempoBpm":90.0,"key":{"root":9,"scale":"minor"},"clearKey":false}"#),
+            Ok(ProjectSettings {
+                length_bars: Some(8),
+                loop_bars: Some((1, 4)),
+                tempo_bpm: Some(90.0),
+                key: Some(KeyChange::Set(Key::named(9, "minor").unwrap())),
+            })
+        );
+        assert_eq!(
+            settings(&format!(r#"{{{NO_SETTINGS},"key":null,"clearKey":true}}"#)),
+            Ok(ProjectSettings {
+                key: Some(KeyChange::Clear),
+                ..ProjectSettings::default()
+            })
+        );
+        assert_eq!(settings(&format!(r#"{{{NO_SETTINGS},"key":null,"clearKey":false}}"#)), Ok(ProjectSettings::default()));
+    }
+
+    #[test]
+    fn a_loop_needs_both_its_bars_or_neither() {
+        assert_eq!(
+            settings(r#"{"lengthBars":null,"loopStartBar":2,"loopEndBar":null,"tempoBpm":null,"key":null,"clearKey":false}"#),
+            Err("nothing was changed: give both loop_start_bar and loop_end_bar, or neither".to_string())
+        );
+        assert_eq!(
+            settings(r#"{"lengthBars":null,"loopStartBar":null,"loopEndBar":3,"tempoBpm":null,"key":null,"clearKey":true}"#),
+            Err("nothing was changed: give both loop_start_bar and loop_end_bar, or neither".to_string()),
+            "the loop is checked before the key"
+        );
+    }
+
+    #[test]
+    fn a_key_and_no_key_together_are_refused() {
+        assert_eq!(
+            settings(&format!(r#"{{{NO_SETTINGS},"key":{{"root":0,"scale":"major"}},"clearKey":true}}"#)),
+            Err("nothing was changed: give a key or ask for none, not both".to_string())
+        );
+    }
+
+    #[test]
+    fn a_key_that_does_not_exist_is_refused_in_the_cores_words_saying_nothing_changed() {
+        assert_eq!(
+            settings(&format!(r#"{{{NO_SETTINGS},"key":{{"root":0,"scale":"nope"}},"clearKey":false}}"#)),
+            Err(format!("nothing was changed: {}", Key::named(0, "nope").unwrap_err()))
+        );
+    }
+
+    fn settings_change(changes: &[&str], proposal_discarded: bool) -> SettingsChange {
+        SettingsChange {
+            step: 7,
+            changes: changes.iter().map(|c| c.to_string()).collect(),
+            proposal_discarded,
+        }
+    }
+
+    #[test]
+    fn a_settings_summary_lists_the_changes_and_says_they_can_be_undone() {
+        assert_eq!(
+            settings_summary(&settings_change(&["Length 4 → 8 bars", "Tempo 120 → 90 bpm"], false), None),
+            "Done: Length 4 → 8 bars; Tempo 120 → 90 bpm. It took effect at once; the user sees it in the chat and can undo it."
+        );
+        assert_eq!(
+            settings_summary(&settings_change(&["No key"], false), Some(KeyChange::Clear)),
+            "Done: No key. It took effect at once; the user sees it in the chat and can undo it."
+        );
+    }
+
+    #[test]
+    fn a_key_just_set_is_spelt_out_so_the_notes_written_next_are_written_from_it_not_from_memory() {
+        let a_minor = Key::named(9, "minor").unwrap();
+        assert_eq!(
+            settings_summary(&settings_change(&["Key A minor"], false), Some(KeyChange::Set(a_minor))),
+            "Done: Key A minor. It took effect at once; the user sees it in the chat and can undo it. \
+             The project is in A minor (C D E F G A B)."
+        );
+    }
+
+    #[test]
+    fn a_settings_summary_tells_the_model_its_proposal_past_the_new_end_was_discarded() {
+        assert_eq!(
+            settings_summary(&settings_change(&["Length 8 → 4 bars"], true), None),
+            "Done: Length 8 → 4 bars. It took effect at once; the user sees it in the chat and can undo it. \
+             The change you had proposed was discarded, because it reached beyond the project's new end; tell the user."
+        );
+    }
+
+    #[test]
+    fn a_settings_answer_carries_the_changes_and_the_step() {
+        let answer = SettingsResult::of("summary".to_string(), settings_change(&["Tempo 120 → 90 bpm"], false), &demo_session());
+        assert_eq!((answer.summary.as_str(), answer.changes, answer.step), ("summary", vec!["Tempo 120 → 90 bpm".to_string()], 7));
+    }
+
+    fn track_change(json: &str) -> TrackChangeDto {
+        serde_json::from_str(json).expect("the model's words for a change to the tracks")
+    }
+
+    #[test]
+    fn a_change_to_the_tracks_from_the_model_becomes_the_cores() {
+        let add = track_change(r#"{"type":"add","name":null,"sound":"bass"}"#);
+        assert_eq!(add.as_asked(), TrackChange::Add { name: None, sound: "bass" });
+        assert!(add.adds_a_track());
+        let duplicate = track_change(r#"{"type":"duplicate","track":"Bass","name":"Bass 2"}"#);
+        assert_eq!(duplicate.as_asked(), TrackChange::Duplicate { track: "Bass", name: Some("Bass 2") });
+        let rename = track_change(r#"{"type":"rename","track":"Synth","name":"Lead"}"#);
+        assert_eq!(rename.as_asked(), TrackChange::Rename { track: "Synth", name: "Lead" });
+        let delete = track_change(r#"{"type":"delete","track":"Synth"}"#);
+        assert_eq!(delete.as_asked(), TrackChange::Delete { track: "Synth" });
+        let set_sound = track_change(r#"{"type":"setSound","track":"Synth","sound":"drums"}"#);
+        assert_eq!(set_sound.as_asked(), TrackChange::SetSound { track: "Synth", sound: "drums" });
+        assert!(![duplicate, rename, delete, set_sound].iter().any(TrackChangeDto::adds_a_track));
+    }
+
+    #[test]
+    fn a_track_change_summary_says_a_new_track_has_no_notes_yet() {
+        assert_eq!(
+            track_change_summary(&settings_change(&["Added the track \"Bass\""], false), true),
+            "Done: Added the track \"Bass\". It took effect at once; the user sees it in the chat and can undo it. \
+             It has no notes yet: propose some with write_notes, naming the track as it is named here."
+        );
+        assert_eq!(
+            track_change_summary(&settings_change(&["Renamed"], false), false),
+            "Done: Renamed. It took effect at once; the user sees it in the chat and can undo it."
+        );
+    }
+
+    #[test]
+    fn a_track_change_summary_says_any_change_to_the_tracks_discards_the_proposal() {
+        assert_eq!(
+            track_change_summary(&settings_change(&["Added the track \"Bass\""], true), true),
+            "Done: Added the track \"Bass\". It took effect at once; the user sees it in the chat and can undo it. \
+             It has no notes yet: propose some with write_notes, naming the track as it is named here. \
+             The change you had proposed was discarded, as it is by any change to the tracks; propose it again if it \
+             is still wanted, and tell the user."
+        );
+    }
 }

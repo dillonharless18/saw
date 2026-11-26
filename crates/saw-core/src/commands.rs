@@ -256,10 +256,15 @@ fn describe(r: &Option<NoteRef>) -> String {
 
 /// The rules every note in a clip `clip_length` ticks long must keep. Every
 /// command that creates or changes a note goes through here. `r` names the
-/// note in the error (`None` for a note being added). It starts inside the
-/// clip, or, if `may_be_hidden`, anywhere up to `MAX_TICKS`: past the clip's
-/// end it is kept but not heard.
-fn check(note: Note, clip_length: u64, sound: Sound, r: Option<NoteRef>, may_be_hidden: bool) -> Result<Note, CommandError> {
+/// note in the error (`None` for a note being added). The note starts inside
+/// the clip, unless `change` lets it lie past the clip's end, hidden (kept
+/// but not heard), as far as `MAX_TICKS`.
+fn check(note: Note, clip_length: u64, sound: Sound, r: Option<NoteRef>, change: NoteChange) -> Result<Note, CommandError> {
+    let may_be_hidden = match change {
+        NoteChange::Add => false,
+        NoteChange::Edit { was } => was.start_tick >= clip_length,
+        NoteChange::PutBack => true,
+    };
     let starts_inside = note.start_tick < clip_length || (may_be_hidden && note.start_tick <= MAX_TICKS);
     if !starts_inside || note.pitch > MIDI_MAX || note.velocity > MIDI_MAX {
         return Err(CommandError::OutOfRange(r));
@@ -273,10 +278,13 @@ fn check(note: Note, clip_length: u64, sound: Sound, r: Option<NoteRef>, may_be_
     Ok(note)
 }
 
-/// What is being done to a note already in a clip, which decides whether it
-/// may start past the clip's end (see `check`), as the project's end does.
+/// How a note being checked comes to be in its clip, which decides whether
+/// it may start past the clip's end, hidden (see `check`). The rule is the
+/// one the project's end has: a hidden note may stay hidden.
 #[derive(Debug, Clone, Copy)]
-enum Change {
+enum NoteChange {
+    /// It is new, and so is heard: it starts inside the clip.
+    Add,
     /// It is edited from `was`. A heard note may not be carried past its
     /// clip's end; one hidden there already may stay hidden, or come back.
     Edit { was: Note },
@@ -312,8 +320,7 @@ impl Project {
                 let sound = self.sound_of_clip(placement.clip);
                 let clip = self.clip_mut(placement.clip).expect("placement found its clip");
                 let note = Note::new(pitch, start_tick - placement.start_tick, duration_ticks, velocity);
-                // A new note is heard: it starts inside its clip.
-                let id = clip.insert_note(check(note, clip.length_ticks, sound, None, false)?);
+                let id = clip.insert_note(check(note, clip.length_ticks, sound, None, NoteChange::Add)?);
                 let added = vec![NoteRef {
                     clip: placement.clip,
                     note: id,
@@ -366,7 +373,7 @@ impl Project {
                 for r in &notes {
                     let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
                     let start_tick = self.quantised_start(*r, note.start_tick, step_ticks);
-                    self.check_note(*r, Note { start_tick, ..note }, Change::Edit { was: note })?;
+                    self.check_note(*r, Note { start_tick, ..note }, NoteChange::Edit { was: note })?;
                     quantised.push((*r, start_tick));
                 }
                 let previous = self.set_starts(quantised);
@@ -375,7 +382,7 @@ impl Project {
             Command::RestoreStarts { notes } => {
                 for (r, start_tick) in &notes {
                     let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
-                    self.check_note(*r, Note { start_tick: *start_tick, ..note }, Change::PutBack)?;
+                    self.check_note(*r, Note { start_tick: *start_tick, ..note }, NoteChange::PutBack)?;
                 }
                 let restored = notes.iter().map(|(r, _)| *r).collect();
                 let previous = self.set_starts(notes);
@@ -577,7 +584,7 @@ impl Project {
                     if repeated || self.note(*r).is_some() {
                         return Err(CommandError::NoteExists(*r));
                     }
-                    self.check_note(*r, *note, Change::PutBack)?;
+                    self.check_note(*r, *note, NoteChange::PutBack)?;
                 }
                 let restored: Vec<NoteRef> = notes.iter().map(|(r, _)| *r).collect();
                 for (r, note) in notes {
@@ -623,7 +630,7 @@ impl Project {
     pub(crate) fn quantise_shift(&self, r: NoteRef, step: u64) -> Option<i64> {
         let note = self.note(r)?;
         let quantised = self.quantised_start(r, note.start_tick, step);
-        // Both are starts inside one clip, far below what an i64 holds.
+        // Both are starts in one clip, hidden or not: at most `MAX_TICKS`, far below what an i64 holds.
         Some(quantised as i64 - note.start_tick as i64)
     }
 
@@ -757,7 +764,7 @@ impl Project {
         let mut edited = Vec::with_capacity(refs.len());
         for r in &refs {
             let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
-            let edited_note = self.check_note(*r, edit(*r, note)?, Change::Edit { was: note })?;
+            let edited_note = self.check_note(*r, edit(*r, note)?, NoteChange::Edit { was: note })?;
             // An edit may not carry a note out of the project (one already hidden beyond the end may stay there).
             let offset = self.clip_offset(r.clip);
             let end = self.length_ticks();
@@ -773,14 +780,10 @@ impl Project {
     }
 
     /// `check` for `note` as note `r`, in `r`'s clip, which the caller has
-    /// found is there. `change` says whether it may start past the clip's end.
-    fn check_note(&self, r: NoteRef, note: Note, change: Change) -> Result<Note, CommandError> {
+    /// found is there.
+    fn check_note(&self, r: NoteRef, note: Note, change: NoteChange) -> Result<Note, CommandError> {
         let clip_length = self.clip(r.clip).expect("the note's clip exists").length_ticks;
-        let may_be_hidden = match change {
-            Change::Edit { was } => was.start_tick >= clip_length,
-            Change::PutBack => true,
-        };
-        check(note, clip_length, self.sound_of_clip(r.clip), Some(r), may_be_hidden)
+        check(note, clip_length, self.sound_of_clip(r.clip), Some(r), change)
     }
 
     pub(crate) fn has_note(&self, r: NoteRef) -> bool {

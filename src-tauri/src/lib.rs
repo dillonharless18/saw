@@ -552,13 +552,13 @@ fn new_from_demo(state: tauri::State<'_, AppState>) -> Result<ProjectView, Strin
     replace_project(&state, Project::demo(), None)
 }
 
-const PROJECTS_FOLDER: &str = "SAW";
+const PROJECTS_FOLDER_IN_MUSIC: &str = "SAW";
 const UNTITLED: &str = "Untitled";
 
 const LAST_PROJECT_MARKER: &str = "last-project.txt";
 
 fn projects_folder_in(music: &Path) -> PathBuf {
-    music.join(PROJECTS_FOLDER)
+    music.join(PROJECTS_FOLDER_IN_MUSIC)
 }
 
 fn last_project_marker_in(config: &Path) -> PathBuf {

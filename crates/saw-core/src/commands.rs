@@ -272,6 +272,16 @@ fn describe(r: &Option<NoteRef>) -> String {
     }
 }
 
+fn once_per_note<T>(entries: Vec<(NoteRef, T)>) -> Vec<(NoteRef, T)> {
+    let mut once: Vec<(NoteRef, T)> = Vec::with_capacity(entries.len());
+    for (r, value) in entries {
+        if !once.iter().any(|(seen, _)| *seen == r) {
+            once.push((r, value));
+        }
+    }
+    once
+}
+
 /// The rules every note in a clip `clip_length` ticks long must keep. Every
 /// command that creates or changes a note goes through here. `r` names the
 /// note in the error (`None` for a note being added). The note starts inside
@@ -660,17 +670,15 @@ impl Project {
     }
 
     fn set_velocities(&mut self, notes: Vec<(NoteRef, u8)>) -> Result<Applied, CommandError> {
-        // What each note had, once per note, to put back exactly.
-        let mut previous: Vec<(NoteRef, u8)> = Vec::with_capacity(notes.len());
+        let mut had = Vec::with_capacity(notes.len());
         for (r, velocity) in &notes {
             let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
             if *velocity > MIDI_MAX {
                 return Err(CommandError::OutOfRange(Some(*r)));
             }
-            if !previous.iter().any(|(seen, _)| seen == r) {
-                previous.push((*r, note.velocity));
-            }
+            had.push((*r, note.velocity));
         }
+        let previous = once_per_note(had);
         for (r, velocity) in notes {
             self.note_mut(r).expect("checked above").velocity = velocity;
         }
@@ -679,13 +687,12 @@ impl Project {
     }
 
     fn delete_notes(&mut self, notes: Vec<NoteRef>) -> Result<Applied, CommandError> {
-        let mut deleted: Vec<(NoteRef, Note)> = Vec::with_capacity(notes.len());
+        let mut found = Vec::with_capacity(notes.len());
         for r in notes {
             let note = self.note(r).ok_or(CommandError::UnknownNote(r))?;
-            if !deleted.iter().any(|(d, _)| *d == r) {
-                deleted.push((r, note));
-            }
+            found.push((r, note));
         }
+        let deleted = once_per_note(found);
         for (r, _) in &deleted {
             self.clip_mut(r.clip).expect("checked above").remove_note(r.note);
         }
@@ -752,13 +759,10 @@ impl Project {
     /// Give each listed note the start beside it (in its clip), which the
     /// caller has checked. Returns what each had, once per note, to put back.
     fn set_starts(&mut self, notes: Vec<(NoteRef, u64)>) -> Vec<(NoteRef, u64)> {
-        let mut previous: Vec<(NoteRef, u64)> = Vec::with_capacity(notes.len());
+        let had = notes.iter().map(|(r, _)| (*r, self.note(*r).expect("the caller checked the note exists").start_tick)).collect();
+        let previous = once_per_note(had);
         for (r, start_tick) in notes {
-            let note = self.note_mut(r).expect("the caller checked the note exists");
-            if !previous.iter().any(|(seen, _)| *seen == r) {
-                previous.push((r, note.start_tick));
-            }
-            note.start_tick = start_tick;
+            self.note_mut(r).expect("the caller checked the note exists").start_tick = start_tick;
         }
         previous
     }

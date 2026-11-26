@@ -52,6 +52,7 @@ export interface SoundView {
   name: string;
   /** Whether its notes are hits on the kit's pads, not pitches. */
   kit: boolean;
+  oneNoteAtATime: boolean;
   /** The rows an empty track with this sound shows: where the sound sits. */
   lowPitch: number;
   highPitch: number;

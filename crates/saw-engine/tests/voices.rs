@@ -46,6 +46,15 @@ const INAUDIBLE: f32 = 1e-3;
 const CLICK: f32 = 0.05;
 const MANY_NOTES: u8 = 10;
 const ROOM_LEFT_FOR_THE_REST: f32 = 0.5;
+const C_SHARP_2: u8 = 37;
+const D2: u8 = 38;
+const D2_HZ: f32 = 73.42;
+const E2: u8 = 40;
+const C_SHARP_4: u8 = 61;
+const E4: u8 = 64;
+const REPEATS_AS_ONE_NOTE: f32 = 0.9;
+const A_RELEASE_TAIL_IN: u64 = BEAT / 50;
+const FADED_AFTER_ITS_RELEASE: usize = SECOND / 10;
 
 type NamedMeasure = (&'static str, f32);
 
@@ -583,14 +592,14 @@ fn every_note_of_a_big_chord_is_still_heard_after_its_sound_changes() {
     handle.play();
     render_left(&mut processor, SECOND / 2);
 
-    p.apply(Command::SetTrackSound { track, sound: Sound::Bass }).unwrap();
+    p.apply(Command::SetTrackSound { track, sound: Sound::Organ }).unwrap();
     handle.load(Sequence::from_project(&p, SAMPLE_RATE));
     render_left(&mut processor, SECOND / 2);
     let after = render_left(&mut processor, SECOND / 2);
 
-    let always_bass = played_from_its_start(&chord(Sound::Bass).0, SECOND * 3 / 2)[SECOND..].to_vec();
-    let ratio = rms(after.iter().copied()) / rms(always_bass.iter().copied());
-    assert!((0.95..1.05).contains(&ratio), "as strong as the same chord always on a bass ({ratio})");
+    let always_organ = played_from_its_start(&chord(Sound::Organ).0, SECOND * 3 / 2)[SECOND..].to_vec();
+    let ratio = rms(after.iter().copied()) / rms(always_organ.iter().copied());
+    assert!((0.95..1.05).contains(&ratio), "as strong as the same chord always on an organ ({ratio})");
 }
 
 #[test]
@@ -609,4 +618,137 @@ fn a_held_note_whose_track_becomes_the_drum_kit_dies_away_and_is_not_struck_as_a
 
     assert!(peak(&dying_away[..SECOND / 1000]) > INAUDIBLE);
     assert_eq!(peak(&after), 0.0);
+}
+
+fn playing(sound: Sound, notes: Vec<Note>) -> Project {
+    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    p.set_loop(0, TWO_BAR_LOOP_TICKS);
+    let clip = p.add_clip(Clip::midi(TWO_BAR_LOOP_TICKS, notes));
+    let track = p.add_track_playing("Track", sound);
+    p.place_clip(track, clip, 0);
+    p
+}
+
+fn furthest_apart(a: &[f32], b: &[f32]) -> f32 {
+    a.iter().zip(b).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max)
+}
+
+fn how_alike_one_cycle_on(samples: &[f32], hz: f32) -> f32 {
+    let cycle = (SAMPLE_RATE as f32 / hz).round() as usize;
+    how_alike_one_delay_on(samples, cycle) / how_alike_one_delay_on(samples, 0)
+}
+
+fn frame_of(tick: u64) -> usize {
+    tick as usize * BEAT_FRAMES / BEAT as usize
+}
+
+#[test]
+fn a_chord_on_a_bass_track_is_heard_as_its_lowest_note_alone() {
+    let chord = vec![Note::new(E2, 0, BEAT, VELOCITY), Note::new(A1, 0, BEAT, VELOCITY), Note::new(C_SHARP_2, 0, BEAT, VELOCITY)];
+
+    let heard = played_from_its_start(&playing(Sound::Bass, chord), SECOND);
+
+    let lowest_alone = played_from_its_start(&playing(Sound::Bass, vec![Note::new(A1, 0, BEAT, VELOCITY)]), SECOND);
+    assert!(peak(&heard) > 0.1, "the chord is heard ({})", peak(&heard));
+    let apart = furthest_apart(&heard, &lowest_alone);
+    assert!(apart < THE_SAME, "the chord is A1 alone ({apart} apart)");
+}
+
+#[test]
+fn a_bass_note_that_starts_while_another_sounds_takes_over_and_the_track_is_silent_once_it_ends() {
+    let (first_written_to, second_ends) = (THREE_BEATS, TWO_BEATS);
+    let notes = vec![Note::new(A1, 0, first_written_to, VELOCITY), Note::new(D2, BEAT, second_ends - BEAT, VELOCITY)];
+
+    let heard = played_from_its_start(&playing(Sound::Bass, notes), frame_of(first_written_to) + SECOND / 2);
+
+    let once_taken_over = &heard[frame_of(BEAT) + SECOND / 20..frame_of(second_ends)];
+    let pitch = pitch_hz(once_taken_over, D2_HZ);
+    assert!((pitch - D2_HZ).abs() < D2_HZ * IN_TUNE, "the second note is heard at its own pitch ({pitch} Hz)");
+    let alike = how_alike_one_cycle_on(once_taken_over, D2_HZ);
+    assert!(alike > REPEATS_AS_ONE_NOTE, "only the second note is heard: it repeats every cycle of D2 ({alike})");
+    let before_it_was_written_to_end = &heard[frame_of(second_ends) + FADED_AFTER_ITS_RELEASE..frame_of(first_written_to)];
+    assert!(peak(before_it_was_written_to_end) < INAUDIBLE, "the first note does not come back ({})", peak(before_it_was_written_to_end));
+}
+
+#[test]
+fn two_notes_held_together_on_the_synth_are_both_heard_which_the_takeover_test_tells_apart() {
+    let notes = vec![Note::new(A1, 0, THREE_BEATS, VELOCITY), Note::new(D2, BEAT, BEAT, VELOCITY)];
+
+    let heard = played_from_its_start(&playing(Sound::Synth, notes), frame_of(TWO_BEATS));
+
+    let both = &heard[frame_of(BEAT) + SECOND / 20..frame_of(TWO_BEATS)];
+    let alike = how_alike_one_cycle_on(both, D2_HZ);
+    assert!(alike < REPEATS_AS_ONE_NOTE, "two notes do not repeat every cycle of one ({alike})");
+}
+
+#[test]
+fn two_bass_tracks_each_holding_a_note_are_both_heard() {
+    let (mut p, _) = holding(Sound::Bass, A1);
+    let alone = peak(&played_from_its_start(&p, SECOND)[SECOND / 2..]);
+    let clip = p.add_clip(Clip::midi(TWO_BAR_LOOP_TICKS, vec![Note::new(A1, 0, TWO_BAR_LOOP_TICKS, VELOCITY)]));
+    let second_bass = p.add_track_playing("Second bass", Sound::Bass);
+    p.place_clip(second_bass, clip, 0);
+
+    let both = peak(&played_from_its_start(&p, SECOND)[SECOND / 2..]);
+
+    assert!(both > 1.5 * alone, "{both} with the second bass against {alone} without");
+}
+
+#[test]
+fn a_bass_note_beside_a_chord_on_every_synth_voice_is_heard_and_so_is_every_note_of_the_chord() {
+    let with = |chord: bool, bass: bool| {
+        let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+        p.set_loop(0, TWO_BAR_LOOP_TICKS);
+        let on_every_voice = (0..EVERY_VOICE).map(|n| Note::new(A3 + n, 0, TWO_BAR_LOOP_TICKS, VELOCITY));
+        let clip = p.add_clip(Clip::midi(TWO_BAR_LOOP_TICKS, if chord { on_every_voice.collect() } else { Vec::new() }));
+        let synth = p.add_track_playing("Synth", Sound::Synth);
+        p.place_clip(synth, clip, 0);
+        let line = if bass { vec![Note::new(A1, 0, TWO_BAR_LOOP_TICKS, VELOCITY)] } else { Vec::new() };
+        let clip = p.add_clip(Clip::midi(TWO_BAR_LOOP_TICKS, line));
+        let bass_track = p.add_track_playing("Bass", Sound::Bass);
+        p.place_clip(bass_track, clip, 0);
+        played_from_its_start(&p, SECOND)
+    };
+    let (together, chord_alone, bass_alone) = (with(true, true), with(true, false), with(false, true));
+
+    let each_alone: Vec<f32> = chord_alone.iter().zip(&bass_alone).map(|(c, b)| c + b).collect();
+    assert!(peak(&bass_alone) > 0.1, "the bass alone is heard ({})", peak(&bass_alone));
+    let apart = furthest_apart(&together, &each_alone);
+    assert!(apart < THE_SAME, "together they are the chord and the bass each as it is alone ({apart} apart)");
+}
+
+#[test]
+fn a_bass_note_taking_over_or_struck_after_another_does_not_click() {
+    let alone = |pitch: u8, start: u64, length: u64, velocity: u8, frames: usize| {
+        max_step(&played_from_its_start(&playing(Sound::Bass, vec![Note::new(pitch, start, length, velocity)]), frames))
+    };
+    let cases = [
+        ("taking over", BEAT, TWO_BEATS, VELOCITY, VELOCITY),
+        ("touching", BEAT, BEAT, VELOCITY, VELOCITY),
+        ("in the release tail", BEAT + A_RELEASE_TAIL_IN, BEAT, VELOCITY, VELOCITY),
+        ("taking over softer", BEAT, TWO_BEATS, HARD, SOFT),
+        ("taking over harder", BEAT, TWO_BEATS, SOFT, HARD),
+    ];
+    for (how, second_starts, first_length, first_velocity, second_velocity) in cases {
+        let frames = frame_of(THREE_BEATS) + SECOND / 2;
+        let notes = vec![Note::new(A1, 0, first_length, first_velocity), Note::new(D2, second_starts, BEAT, second_velocity)];
+
+        let steepest = max_step(&played_from_its_start(&playing(Sound::Bass, notes), frames));
+
+        let alone = alone(A1, 0, first_length, first_velocity, frames).max(alone(D2, second_starts, BEAT, second_velocity, frames));
+        assert!(steepest <= alone, "{how}: a step of {steepest} against {alone} of one note alone");
+    }
+}
+
+#[test]
+fn a_chord_on_every_other_pitched_sound_sounds_every_note() {
+    let chord = [A3, C_SHARP_4, E4];
+    for sound in pitched().into_iter().filter(|sound| !sound.plays_one_note_at_a_time()) {
+        let heard = played_from_its_start(&playing(sound, chord.map(|pitch| Note::new(pitch, 0, BEAT, VELOCITY)).to_vec()), SECOND);
+
+        let each_alone = chord.map(|pitch| played_from_its_start(&playing(sound, vec![Note::new(pitch, 0, BEAT, VELOCITY)]), SECOND));
+        let summed: Vec<f32> = (0..SECOND).map(|n| each_alone.iter().map(|alone| alone[n]).sum()).collect();
+        let apart = furthest_apart(&heard, &summed);
+        assert!(apart < THE_SAME, "{sound:?}: the chord is its three notes each as it is alone ({apart} apart)");
+    }
 }

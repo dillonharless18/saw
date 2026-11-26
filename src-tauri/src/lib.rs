@@ -221,6 +221,7 @@ struct SoundView {
     id: &'static str,
     name: &'static str,
     kit: bool,
+    one_note_at_a_time: bool,
     low_pitch: u8,
     high_pitch: u8,
 }
@@ -315,6 +316,7 @@ impl ProjectView {
                         id: sound.id(),
                         name: sound.track_name(),
                         kit: sound.is_kit(),
+                        one_note_at_a_time: sound.plays_one_note_at_a_time(),
                         low_pitch,
                         high_pitch,
                     }
@@ -1046,7 +1048,7 @@ mod tests {
             keys_of(&project["tracks"][0]),
             ["id", "muted", "name", "shownOnOthers", "showsOthers", "soloed", "sound", "volume"]
         );
-        assert_eq!(keys_of(&project["sounds"][0]), ["highPitch", "id", "kit", "lowPitch", "name"]);
+        assert_eq!(keys_of(&project["sounds"][0]), ["highPitch", "id", "kit", "lowPitch", "name", "oneNoteAtATime"]);
         assert_eq!(keys_of(&project["pads"][0]), ["name", "pitch"]);
         assert_eq!(
             keys_of(&project["notes"][0]),

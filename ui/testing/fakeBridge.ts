@@ -41,22 +41,22 @@ export const PADS: PadView[] = ["kick", "snare", "clap", "low tom", "mid tom", "
 
 /** The sounds, as the core lists them. */
 export const SOUNDS: SoundView[] = [
-  { id: "synth", name: "Synth", kit: false, lowPitch: 48, highPitch: 71 },
-  { id: "bass", name: "Bass", kit: false, lowPitch: 28, highPitch: 51 },
-  { id: "sub-bass", name: "Sub bass", kit: false, lowPitch: 28, highPitch: 51 },
-  { id: "epiano", name: "Electric piano", kit: false, lowPitch: 48, highPitch: 71 },
-  { id: "organ", name: "Organ", kit: false, lowPitch: 48, highPitch: 71 },
-  { id: "bell", name: "Bell", kit: false, lowPitch: 48, highPitch: 71 },
-  { id: "warm-pad", name: "Warm pad", kit: false, lowPitch: 48, highPitch: 71 },
-  { id: "strings", name: "Strings", kit: false, lowPitch: 48, highPitch: 71 },
-  { id: "pluck", name: "Pluck", kit: false, lowPitch: 48, highPitch: 71 },
-  { id: "lead", name: "Lead", kit: false, lowPitch: 48, highPitch: 71 },
-  { id: "brass", name: "Brass", kit: false, lowPitch: 48, highPitch: 71 },
-  { id: "flute", name: "Flute", kit: false, lowPitch: 60, highPitch: 83 },
-  { id: "alto-sax", name: "Alto sax", kit: false, lowPitch: 53, highPitch: 76 },
-  { id: "tenor-sax", name: "Tenor sax", kit: false, lowPitch: 46, highPitch: 69 },
-  { id: "baritone-sax", name: "Baritone sax", kit: false, lowPitch: 36, highPitch: 59 },
-  { id: "drums", name: "Drums", kit: true, lowPitch: 36, highPitch: 43 },
+  { id: "synth", name: "Synth", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71 },
+  { id: "bass", name: "Bass", kit: false, oneNoteAtATime: true, lowPitch: 28, highPitch: 51 },
+  { id: "sub-bass", name: "Sub bass", kit: false, oneNoteAtATime: false, lowPitch: 28, highPitch: 51 },
+  { id: "epiano", name: "Electric piano", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71 },
+  { id: "organ", name: "Organ", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71 },
+  { id: "bell", name: "Bell", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71 },
+  { id: "warm-pad", name: "Warm pad", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71 },
+  { id: "strings", name: "Strings", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71 },
+  { id: "pluck", name: "Pluck", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71 },
+  { id: "lead", name: "Lead", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71 },
+  { id: "brass", name: "Brass", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71 },
+  { id: "flute", name: "Flute", kit: false, oneNoteAtATime: false, lowPitch: 60, highPitch: 83 },
+  { id: "alto-sax", name: "Alto sax", kit: false, oneNoteAtATime: false, lowPitch: 53, highPitch: 76 },
+  { id: "tenor-sax", name: "Tenor sax", kit: false, oneNoteAtATime: false, lowPitch: 46, highPitch: 69 },
+  { id: "baritone-sax", name: "Baritone sax", kit: false, oneNoteAtATime: false, lowPitch: 36, highPitch: 59 },
+  { id: "drums", name: "Drums", kit: true, oneNoteAtATime: false, lowPitch: 36, highPitch: 43 },
 ];
 
 /** A track as the core lists a new one: a synth, heard, at rest, and showing both ways, unless `settings` say otherwise. */

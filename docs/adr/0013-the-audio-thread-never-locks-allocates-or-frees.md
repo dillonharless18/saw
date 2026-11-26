@@ -32,7 +32,10 @@ edits.
   leak is the lesser evil than freeing on the audio thread.
 - **Every pool is fixed in size.** The synth has 16 voices and the kit
   16 hits. A note beyond them takes the voice that would be missed
-  least, the quietest of those when several tie. A hit takes the place of
+  least, the quietest of those when several tie. A sound that plays one
+  note at a time has a pool of its own, 64 voices, one for each track,
+  found by the track's id: a bass never takes a synth voice, and a
+  chord never takes the bass's. A hit takes the place of
   the same pad on the same track if it still rings, else a silent place,
   else the hit that has rung longest. There are 64 level slots, and any track beyond
   shares the last one. Nothing on the audio thread grows a `Vec` or a

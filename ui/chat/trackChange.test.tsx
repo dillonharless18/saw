@@ -200,6 +200,18 @@ describe("what Claude is told about changing tracks", () => {
     expect(told).toContain("add one with the change_track tool and then propose the notes on it");
     expect(told).toContain("Delete a track only when the user has asked, in so many words, for that track to be deleted");
   });
+
+  it("is not to write chords on a track whose sound plays one note at a time, and why", async () => {
+    const { provider, user } = await renderApp();
+
+    await ask(user, "I need a bass", "I added a bass track.");
+
+    const told = provider.requests[0].system;
+    expect(told).toContain("plays one note at a time");
+    expect(told).toContain("only the lowest note of a chord is heard");
+    expect(told).toContain("a note that starts before the one before it ends cuts that one short");
+    expect(told).toContain("do not write chords on it");
+  });
 });
 
 describe("a track Claude mutes", () => {

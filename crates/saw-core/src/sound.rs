@@ -46,15 +46,20 @@ struct Row {
     is_kit: bool,
     home_range: (u8, u8),
     told_as: Option<&'static str>,
+    one_note_at_a_time: bool,
 }
 
 impl Row {
     const fn pitched(id: &'static str, track_name: &'static str, home_range: (u8, u8), told_as: Option<&'static str>) -> Row {
-        Row { id, track_name, is_kit: false, home_range, told_as }
+        Row { id, track_name, is_kit: false, home_range, told_as, one_note_at_a_time: false }
     }
 
     const fn kit(id: &'static str, track_name: &'static str, home_range: (u8, u8), told_as: Option<&'static str>) -> Row {
-        Row { id, track_name, is_kit: true, home_range, told_as }
+        Row { id, track_name, is_kit: true, home_range, told_as, one_note_at_a_time: false }
+    }
+
+    const fn one_note_at_a_time(self) -> Row {
+        Row { one_note_at_a_time: true, ..self }
     }
 }
 
@@ -83,7 +88,7 @@ impl Sound {
     const fn row(self) -> Row {
         match self {
             Sound::Synth => Row::pitched("synth", SYNTH_TRACK_NAME, C3_TO_B4, None),
-            Sound::Bass => Row::pitched("bass", "Bass", BASS_ROWS, Some("a bass")),
+            Sound::Bass => Row::pitched("bass", "Bass", BASS_ROWS, Some("a bass")).one_note_at_a_time(),
             Sound::ElectricPiano => Row::pitched("epiano", "Electric piano", C3_TO_B4, Some("an electric piano")),
             Sound::WarmPad => Row::pitched("warm-pad", "Warm pad", C3_TO_B4, Some("a warm pad: a soft held synth sound")),
             Sound::Pluck => Row::pitched("pluck", "Pluck", C3_TO_B4, Some("a plucked synth sound")),
@@ -119,6 +124,10 @@ impl Sound {
 
     pub fn home_range(self) -> (u8, u8) {
         self.row().home_range
+    }
+
+    pub fn plays_one_note_at_a_time(self) -> bool {
+        self.row().one_note_at_a_time
     }
 
     pub(crate) fn told_as(self) -> Option<&'static str> {

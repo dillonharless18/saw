@@ -11,8 +11,8 @@ mod synth;
 
 use drums::DrumKit;
 use synth::{
-    ALTO_SAX, BARITONE_SAX, BASS, BELL, BRASS, ELECTRIC_PIANO, FLUTE, LEAD, NoteKey, ORGAN, PLUCK, Patch, PolySynth, STRINGS,
-    SUB_BASS, SYNTH, TENOR_SAX, WARM_PAD,
+    ALTO_SAX, BARITONE_SAX, BASS, BELL, BRASS, ELECTRIC_PIANO, FLUTE, LEAD, NoteKey, ORGAN, OneNoteSynth, PLUCK, Patch, PolySynth,
+    STRINGS, SUB_BASS, SYNTH, TENOR_SAX, WARM_PAD,
 };
 
 const COMMAND_QUEUE_CAPACITY: usize = 256;
@@ -36,6 +36,7 @@ struct SequenceNote {
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Played {
     Held(Patch),
+    OneAtATime(Patch),
     Hit(Pad),
 }
 
@@ -59,7 +60,7 @@ impl Played {
             Sound::TenorSax => TENOR_SAX,
             Sound::BaritoneSax => BARITONE_SAX,
         };
-        Some(Played::Held(patch))
+        Some(if sound.plays_one_note_at_a_time() { Played::OneAtATime(patch) } else { Played::Held(patch) })
     }
 }
 
@@ -126,7 +127,7 @@ impl Sequence {
             .take_while(|n| n.key.start_tick == key.start_tick)
             .filter(|n| n.key == key)
             .find_map(|n| match n.played {
-                Played::Held(patch) => Some((n.end_frame, n.level_slot, patch)),
+                Played::Held(patch) | Played::OneAtATime(patch) => Some((n.end_frame, n.level_slot, patch)),
                 Played::Hit(_) => None,
             })
     }
@@ -213,6 +214,7 @@ pub struct AudioProcessor {
     position: u64,
     cue: Option<u64>,
     synth: PolySynth,
+    one_note: OneNoteSynth<LEVEL_SLOTS>,
     drums: DrumKit,
     auditioned: DrumKit,
     levels: [f32; LEVEL_SLOTS],
@@ -246,6 +248,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             position: 0,
             cue: None,
             synth: PolySynth::new(sample_rate),
+            one_note: OneNoteSynth::new(sample_rate),
             drums: DrumKit::new(sample_rate),
             auditioned: DrumKit::new(sample_rate),
             levels: [0.0; LEVEL_SLOTS],
@@ -391,17 +394,27 @@ impl AudioProcessor {
             |track| slot_among(&seq.track_levels, track),
             &self.levels_before,
         );
+        self.one_note.retain(
+            |key| seq.place_of(key),
+            |track| slot_among(&seq.track_levels, track),
+            &self.levels_before,
+        );
         self.drums
             .retain(|track| slot_among(&seq.track_levels, track), &self.levels_before);
     }
 
     fn start_the_notes_running_under_the_playhead(&mut self) {
         let (seq, position) = (&self.sequence, self.position);
-        for note in &seq.notes[..self.next_note] {
-            let Played::Held(patch) = note.played else { continue };
-            let running = note.start_frame < position && position < note.end_frame;
-            if running && !self.synth.holds(note.key, patch) {
-                self.synth.note_on(note.key, patch, note.level_slot, note.velocity, note.end_frame);
+        let running = seq.notes[..self.next_note]
+            .iter()
+            .filter(|note| note.start_frame < position && position < note.end_frame);
+        for note in running {
+            match note.played {
+                Played::Held(patch) if !self.synth.holds(note.key, patch) => {
+                    self.synth.note_on(note.key, patch, note.level_slot, note.velocity, note.end_frame)
+                }
+                Played::OneAtATime(patch) => self.one_note.note_on(note.key, patch, note.level_slot, note.velocity, note.end_frame),
+                Played::Held(_) | Played::Hit(_) => {}
             }
         }
     }
@@ -430,7 +443,12 @@ impl AudioProcessor {
     fn move_to(&mut self, frame: u64) {
         self.position = frame;
         self.next_note = self.sequence.first_note_at_or_after(frame);
+        self.release_every_held_note();
+    }
+
+    fn release_every_held_note(&mut self) {
         self.synth.release_all();
+        self.one_note.release_all();
     }
 
     fn home(&self) -> u64 {
@@ -450,7 +468,9 @@ impl AudioProcessor {
     fn next_sequence_sample(&mut self) -> f32 {
         self.start_due_notes();
         self.glide_levels();
-        let sample = self.synth.next_sample(self.position, &self.levels) + self.drums.next_sample(&self.levels);
+        let sample = self.synth.next_sample(self.position, &self.levels)
+            + self.one_note.next_sample(self.position, &self.levels)
+            + self.drums.next_sample(&self.levels);
         self.step_on_and_wrap_at_the_loop_end();
         sample
     }
@@ -473,6 +493,7 @@ impl AudioProcessor {
             Played::Hit(pad) => self.drums.strike(pad, note.key, note.level_slot, note.velocity),
             Played::Held(patch) if self.synth.holds(note.key, patch) => {}
             Played::Held(patch) => self.synth.note_on(note.key, patch, note.level_slot, note.velocity, note.end_frame),
+            Played::OneAtATime(patch) => self.one_note.note_on(note.key, patch, note.level_slot, note.velocity, note.end_frame),
         }
     }
 
@@ -489,7 +510,7 @@ impl AudioProcessor {
         if self.position >= self.sequence.loop_end {
             self.position = self.sequence.loop_start;
             self.next_note = self.sequence.first_note_at_or_after(self.sequence.loop_start);
-            self.synth.release_all();
+            self.release_every_held_note();
         }
     }
 
@@ -499,6 +520,7 @@ impl AudioProcessor {
             self.position = home;
             self.next_note = self.sequence.first_note_at_or_after(home);
             self.synth.reset();
+            self.one_note.reset();
             self.drums.reset();
         }
     }

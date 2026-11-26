@@ -4,6 +4,8 @@ const VOICES: usize = 16;
 
 const SETTLED_BELOW: f32 = 1e-6;
 
+const FULL: f32 = 1.0;
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Wave {
     Saw,
@@ -237,6 +239,24 @@ impl Voice {
         self.opening_left_falls_by = (-1.0 / (patch.opening_fades_s * sr)).exp();
     }
 
+    fn take_over(&mut self, key: NoteKey, patch: Patch, level_slot: usize, velocity: u8, end_frame: u64, sample_rate: f32) {
+        let loudness = self.env * self.velocity_gain;
+        let opening_left = self.opening_left;
+        *self = Voice {
+            key,
+            level_slot,
+            end_frame,
+            level_once_its_track_is_gone: None,
+            vibrato_phase: 0.0,
+            vibrato_come_in: 0.0,
+            ..*self
+        };
+        self.tune(key.pitch, patch, sample_rate);
+        self.strike(key, patch, velocity, sample_rate);
+        (self.stage, self.env) = attack_from(loudness, self.velocity_gain);
+        self.opening_left = opening_from(opening_left, self.env);
+    }
+
     fn next_sample(&mut self, frame: u64, levels: &[f32], sample_rate: f32) -> f32 {
         if self.stage == Stage::Idle {
             return 0.0;
@@ -429,6 +449,74 @@ impl PolySynth {
 
     pub fn holds(&self, key: NoteKey, patch: Patch) -> bool {
         holds(&self.voices, key, patch)
+    }
+
+    pub fn retain(
+        &mut self,
+        place_of: impl Fn(NoteKey) -> Option<(u64, usize, Patch)>,
+        slot_of: impl Fn(u32) -> Option<usize>,
+        levels_before: &[f32],
+    ) {
+        retain(&mut self.voices, place_of, slot_of, levels_before);
+    }
+
+    pub fn release_all(&mut self) {
+        release_all(&mut self.voices);
+    }
+
+    pub fn reset(&mut self) {
+        self.voices = [Voice::IDLE; VOICES];
+    }
+
+    pub fn next_sample(&mut self, frame: u64, levels: &[f32]) -> f32 {
+        mix(&mut self.voices, frame, levels, self.sample_rate)
+    }
+}
+
+fn attack_from(loudness: f32, velocity_gain: f32) -> (Stage, f32) {
+    let env = if velocity_gain > 0.0 { loudness / velocity_gain } else { 0.0 };
+    if env >= FULL { (Stage::Decay, env) } else { (Stage::Attack, env) }
+}
+
+fn opening_from(opening_left: f32, env: f32) -> f32 {
+    opening_left.max(FULL - env.min(FULL))
+}
+
+fn takes_over(held: Option<NoteKey>, new: NoteKey) -> bool {
+    match held {
+        None => true,
+        Some(held) if new.start_tick == held.start_tick => new.pitch < held.pitch,
+        Some(held) => new.start_tick > held.start_tick,
+    }
+}
+
+fn voice_of_track(voices: &[Voice], track: u32) -> usize {
+    voices
+        .iter()
+        .position(|v| v.stage != Stage::Idle && v.key.track == track)
+        .or_else(|| voices.iter().position(|v| v.stage == Stage::Idle))
+        .unwrap_or_else(|| missed_least(voices))
+}
+
+pub struct OneNoteSynth<const VOICES: usize> {
+    voices: [Voice; VOICES],
+    sample_rate: f32,
+}
+
+impl<const VOICES: usize> OneNoteSynth<VOICES> {
+    pub fn new(sample_rate: u32) -> Self {
+        Self {
+            voices: [Voice::IDLE; VOICES],
+            sample_rate: sample_rate as f32,
+        }
+    }
+
+    pub fn note_on(&mut self, key: NoteKey, patch: Patch, level_slot: usize, velocity: u8, end_frame: u64) {
+        let voice = &mut self.voices[voice_of_track(&self.voices, key.track)];
+        let held = Some(voice.key).filter(|held| voice.is_held() && held.track == key.track);
+        if takes_over(held, key) {
+            voice.take_over(key, patch, level_slot, velocity, end_frame, self.sample_rate);
+        }
     }
 
     pub fn retain(
@@ -660,6 +748,52 @@ mod tests {
         let highest_overtone = high * (1.0 + ratio * (bent + 1.0));
         assert!((highest_overtone / (FM_OVERTONE_CEILING_OF_RATE * sample_rate) - 1.0).abs() < 1e-5);
         assert_eq!(fm_depth_within_the_ceiling(depth, ratio, hz_of(127), sample_rate), 0.0);
+    }
+
+    const HELD: NoteKey = NoteKey { track: 1, pitch: 40, start_tick: 960 };
+
+    #[test]
+    fn a_note_takes_over_from_one_that_started_before_it_whatever_its_pitch() {
+        assert!(takes_over(None, HELD));
+        assert!(takes_over(Some(HELD), NoteKey { start_tick: 961, pitch: 20, ..HELD }));
+        assert!(takes_over(Some(HELD), NoteKey { start_tick: 961, pitch: 60, ..HELD }));
+        assert!(!takes_over(Some(HELD), NoteKey { start_tick: 959, pitch: 60, ..HELD }));
+        assert!(!takes_over(Some(HELD), NoteKey { start_tick: 959, pitch: 20, ..HELD }));
+    }
+
+    #[test]
+    fn of_notes_that_start_together_the_lowest_is_kept_whatever_order_they_come_in() {
+        assert!(takes_over(Some(HELD), NoteKey { pitch: 39, ..HELD }));
+        assert!(!takes_over(Some(HELD), NoteKey { pitch: 41, ..HELD }));
+        assert!(!takes_over(Some(HELD), HELD));
+    }
+
+    #[test]
+    fn a_note_taking_over_starts_its_attack_as_loud_as_the_voice_was() {
+        assert_eq!(attack_from(0.0, 0.5), (Stage::Attack, 0.0));
+        assert_eq!(attack_from(0.4, 0.8), (Stage::Attack, 0.5));
+        assert_eq!(attack_from(0.4, 0.4), (Stage::Decay, 1.0));
+        assert_eq!(attack_from(0.6, 0.4), (Stage::Decay, 1.5));
+        assert_eq!(attack_from(0.4, 0.0), (Stage::Attack, 0.0));
+    }
+
+    #[test]
+    fn a_note_taking_over_opens_the_filter_again_as_far_as_its_attack_has_to_rise() {
+        assert_eq!(opening_from(0.0, 0.0), 1.0);
+        assert_eq!(opening_from(0.0, 0.75), 0.25);
+        assert_eq!(opening_from(0.5, 0.75), 0.5);
+        assert_eq!(opening_from(0.0, 1.5), 0.0);
+    }
+
+    #[test]
+    fn a_track_keeps_to_the_voice_sounding_its_note_else_takes_an_idle_one_else_the_one_missed_least() {
+        let sounding = |track: u32, stage: Stage, env: f32| Voice { key: NoteKey { track, ..HELD }, ..voice(stage, env) };
+        let mut voices = [sounding(5, Stage::Sustain, 0.5), Voice::IDLE, sounding(7, Stage::Release, 0.2), Voice::IDLE];
+        assert_eq!(voice_of_track(&voices, 7), 2);
+        assert_eq!(voice_of_track(&voices, 9), 1);
+        voices[1] = sounding(8, Stage::Sustain, 0.5);
+        voices[3] = sounding(6, Stage::Sustain, 0.5);
+        assert_eq!(voice_of_track(&voices, 9), 2);
     }
 
     #[test]

@@ -1,7 +1,3 @@
-//! A new, empty project in a chosen meter, and everything that counts bars
-//! and beats following that meter: positions, the text Claude reads, the
-//! notes it writes, and the project's length and loop.
-
 use saw_core::{Command, NotesWrite, Position, Project, Session, TimeSignature};
 
 const QUARTER: u64 = 960;
@@ -38,9 +34,8 @@ fn a_new_project_can_be_written_into_anywhere_up_to_its_end() {
 
 #[test]
 fn its_length_and_loop_are_counted_in_bars_of_its_own_meter() {
-    // 4 bars of 3/4 are 12 quarters; 4 bars of 6/8 are 24 eighths.
-    assert_eq!(three_four().length_ticks(), 12 * QUARTER);
-    assert_eq!(six_eight().length_ticks(), 24 * EIGHTH);
+    assert_eq!(three_four().length_ticks(), 4 * 3 * QUARTER);
+    assert_eq!(six_eight().length_ticks(), 4 * 6 * EIGHTH);
 
     let mut p = six_eight();
     p.apply(Command::SetLength { bars: 2 }).unwrap();
@@ -52,8 +47,10 @@ fn positions_count_the_meters_own_beats() {
     let p = three_four();
     assert_eq!(p.position_at(3 * QUARTER), Position::new(2, 1, 0));
     assert_eq!(p.position_at(5 * QUARTER + 100), Position::new(2, 3, 100));
+}
 
-    // In 6/8 the beat is the eighth note: six to a bar.
+#[test]
+fn in_6_8_the_beat_is_the_eighth_note_six_to_a_bar() {
     let p = six_eight();
     assert_eq!(p.position_at(5 * EIGHTH), Position::new(1, 6, 0));
     assert_eq!(p.position_at(6 * EIGHTH), Position::new(2, 1, 0));
@@ -63,7 +60,6 @@ fn positions_count_the_meters_own_beats() {
 #[test]
 fn claude_reads_and_writes_notes_in_the_projects_meter() {
     let mut s = Session::new(six_eight());
-    // Beat 6 exists in 6/8; the second note sits on the 4th eighth of bar 2.
     let id = s
         .write_notes(NotesWrite::new("Synth", 1, 2, "1.6.000 C4 1/8 v100\n2.4.000 E4 1/8. v90"))
         .unwrap()
@@ -71,7 +67,8 @@ fn claude_reads_and_writes_notes_in_the_projects_meter() {
     s.accept(id).unwrap();
 
     let starts: Vec<u64> = s.project().timeline_notes().iter().map(|n| n.start_tick).collect();
-    assert_eq!(starts, [5 * EIGHTH, 9 * EIGHTH]);
+    let (bar_1_beat_6, bar_2_beat_4) = (5 * EIGHTH, 9 * EIGHTH);
+    assert_eq!(starts, [bar_1_beat_6, bar_2_beat_4]);
 
     let text = s.project().read_region(1, 2).unwrap();
     assert!(text.contains("1.6.000 C4 1/8 v100"), "{text}");

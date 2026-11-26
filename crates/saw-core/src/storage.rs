@@ -631,13 +631,26 @@ fn write_whole(folder: &Path, file_name: &str, text: &str) -> Result<(), Storage
 
 /// Open the project saved in the project folder `folder`.
 pub fn open(folder: &Path) -> Result<Project, StorageError> {
-    let bytes = fs::read(folder.join(PROJECT_FILE)).map_err(|e| match e.kind() {
-        // No folder, no file in it, or `folder` is itself a file.
-        ErrorKind::NotFound | ErrorKind::NotADirectory => StorageError::NotAProject,
-        _ => StorageError::NotRead(e.to_string()),
+    let bytes = fs::read(folder.join(PROJECT_FILE)).map_err(|e| {
+        if means_no_project_there(e.kind()) {
+            StorageError::NotAProject
+        } else {
+            not_read(e)
+        }
     })?;
-    let text = String::from_utf8(bytes).map_err(|_| damaged("the project file is not text"))?;
-    Project::from_file_text(&text)
+    Project::from_file_text(&as_text(bytes, &PROJECT_KIND)?)
+}
+
+fn means_no_project_there(kind: ErrorKind) -> bool {
+    matches!(kind, ErrorKind::NotFound | ErrorKind::NotADirectory)
+}
+
+fn not_read(e: std::io::Error) -> StorageError {
+    StorageError::NotRead(e.to_string())
+}
+
+fn as_text(bytes: Vec<u8>, kind: &FileKind) -> Result<String, StorageError> {
+    String::from_utf8(bytes).map_err(|_| damaged(format!("the {} is not text", kind.called)))
 }
 
 /// A project's name: its folder's name, without the `.saw`.
@@ -753,12 +766,17 @@ pub fn save_chat(folder: &Path, entries: &[ChatEntry]) -> Result<(), StorageErro
 
 /// The conversation saved in the project folder `folder`: empty if none was.
 pub fn open_chat(folder: &Path) -> Result<Vec<ChatEntry>, StorageError> {
-    let bytes = match fs::read(folder.join(CHAT_FILE)) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(StorageError::NotRead(e.to_string())),
+    let Some(bytes) = read_if_there(&folder.join(CHAT_FILE))? else {
+        return Ok(Vec::new());
     };
-    let text = String::from_utf8(bytes).map_err(|_| damaged("the chat file is not text"))?;
-    let file: ChatFileIn = parse_file(&text, &CHAT_KIND)?;
+    let file: ChatFileIn = parse_file(&as_text(bytes, &CHAT_KIND)?, &CHAT_KIND)?;
     Ok(file.entries)
+}
+
+fn read_if_there(path: &Path) -> Result<Option<Vec<u8>>, StorageError> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(not_read(e)),
+    }
 }

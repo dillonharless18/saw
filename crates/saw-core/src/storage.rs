@@ -256,9 +256,15 @@ struct FileKind {
     refusal_when_not_this_format: fn() -> StorageError,
 }
 
+const MIB: u64 = 1 << 20;
+
 impl FileKind {
+    fn holds(&self, bytes: u64) -> bool {
+        bytes <= self.largest_bytes
+    }
+
     fn larger_than_read(&self) -> String {
-        format!("the {} is larger than the {} MiB SAW reads", self.called, self.largest_bytes >> 20)
+        format!("the {} is larger than the {} MiB SAW reads", self.called, self.largest_bytes / MIB)
     }
 }
 
@@ -266,7 +272,7 @@ const PROJECT_KIND: FileKind = FileKind {
     called: "project file",
     format: PROJECT_FORMAT,
     newest_version: PROJECT_VERSION,
-    largest_bytes: 64 << 20,
+    largest_bytes: 64 * MIB,
     refusal_when_not_this_format: || StorageError::NotAProject,
 };
 
@@ -656,14 +662,19 @@ impl NoteFile {
 
 pub fn save(folder: &Path, project: &Project) -> Result<(), StorageError> {
     let text = project.to_file_text();
-    if let Err(refusal) = Project::from_file_text(&text) {
-        return Err(StorageError::NotWritten(format!("it would not open again, as {refusal}")));
-    }
+    check_opens_again(&text)?;
     write_whole(folder, PROJECT_FILE, &text, &PROJECT_KIND)
 }
 
+fn check_opens_again(text: &str) -> Result<(), StorageError> {
+    match Project::from_file_text(text) {
+        Ok(_) => Ok(()),
+        Err(refusal) => Err(StorageError::NotWritten(format!("it would not open again, as {refusal}"))),
+    }
+}
+
 fn write_whole(folder: &Path, file_name: &str, text: &str, kind: &FileKind) -> Result<(), StorageError> {
-    if text.len() as u64 > kind.largest_bytes {
+    if !kind.holds(text.len() as u64) {
         return Err(StorageError::NotWritten(kind.larger_than_read()));
     }
     if is_taken_by_a_file(folder) {
@@ -724,15 +735,22 @@ fn read_whole(path: &Path, kind: &FileKind) -> std::io::Result<Vec<u8>> {
     if !found.is_file() {
         return Err(std::io::Error::other(format!("the {} is not an ordinary file", kind.called)));
     }
-    let too_large = || std::io::Error::other(kind.larger_than_read());
-    if found.len() > kind.largest_bytes {
-        return Err(too_large());
+    check_held(found.len(), kind)?;
+    let bytes = read_enough_to_tell_it_is_too_large(path, kind.largest_bytes)?;
+    check_held(bytes.len() as u64, kind)?;
+    Ok(bytes)
+}
+
+fn check_held(bytes: u64, kind: &FileKind) -> std::io::Result<()> {
+    if !kind.holds(bytes) {
+        return Err(std::io::Error::other(kind.larger_than_read()));
     }
+    Ok(())
+}
+
+fn read_enough_to_tell_it_is_too_large(path: &Path, largest_bytes: u64) -> std::io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
-    File::open(path)?.take(kind.largest_bytes + 1).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > kind.largest_bytes {
-        return Err(too_large());
-    }
+    File::open(path)?.take(largest_bytes + 1).read_to_end(&mut bytes)?;
     Ok(bytes)
 }
 
@@ -783,7 +801,7 @@ const CHAT_KIND: FileKind = FileKind {
     called: "chat file",
     format: "saw-chat",
     newest_version: 1,
-    largest_bytes: 16 << 20,
+    largest_bytes: 16 * MIB,
     refusal_when_not_this_format: || damaged("the chat file is not a SAW chat file"),
 };
 

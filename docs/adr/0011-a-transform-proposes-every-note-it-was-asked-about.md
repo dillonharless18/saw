@@ -1,0 +1,56 @@
+# 11. A transform proposes every note it was asked about
+
+## Context
+
+Claude can change notes that exist without writing them out again: move
+their pitch (transpose), their start (quantise, move), their length (set,
+scale, change by an amount) or how hard they are played (set or scale the
+velocity). It names the notes either as a selection (`TransformTarget::Notes`)
+or as the notes of one track that start in some bars
+(`TransformTarget::Bars`). Some of those notes may already be as the
+transform would leave them, a note may sit in a clip that plays in several
+places, and a drum track's notes are hits on pads, not pitches.
+
+## Decision
+
+`Project::transformed` in `crates/saw-core/src/transform.rs` works the
+transform out as a `Variation`, which `Session::transform_notes` proposes
+like a write or a copy (ADR 2). It opens a proposal of its own, in place
+of any proposal that is open, with the plain label, so a plain write may
+join it afterwards.
+
+- **Every note asked about is in the proposal.** Each one is taken away and
+  its transformed self put back, the ones the transform leaves as they are
+  included. What is proposed, and what accepting hands back to be
+  selected, is the whole of what was asked about, so a further request
+  about "these notes" still means all of them. Notes that were not asked
+  about take no part. When no note would change at all, nothing is
+  proposed (`NothingToChange`).
+- **A note is transformed once.** A note in a clip that plays in several
+  places is one note, taken where it is first heard among those named. A
+  quantise moves it by the shift its clip's note gets, the same in every
+  place the clip plays, by the rule of `Command::QuantiseNotes`.
+- **A move stays inside the note's own clip,** as a note moved by hand
+  must, and so moves it in every place the clip plays. It may not go
+  before the start of the project or to or past its end.
+- **A transform never makes a note silent.** A set or scaled velocity is 1
+  to 127; a note at velocity 0, which only a file can hold, is not scaled
+  and stays silent. A length is never made shorter than one tick. Scaling
+  rounds to the nearest whole value, halves upward.
+- **On a drum track,** a transpose is refused (a hit is a pad, not a
+  pitch) and so is any change of length (the pad sounds the same however
+  long the note). Moves, quantising and velocity are allowed.
+- `ChangeLength` is what dragging a note's end does: each note longer or
+  shorter by the same number of ticks.
+- What is wrong with the request itself (a step, velocity, length or
+  percent of nothing) is said before anything about the notes, even where
+  there are none.
+
+## Consequences
+
+- The refusals are worded for Claude (ADR 3) and pinned word for word in
+  `tests/transform.rs`.
+- A transform's part spans whole bars, from the bar of the earliest start
+  to the bar of the latest, before or after the change.
+- A transform never adds notes, so it can never be refused for gaining
+  too many.

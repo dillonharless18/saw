@@ -1,31 +1,21 @@
-/// Ticks per quarter note.
 pub const PPQ: u64 = 960;
 
-/// How many bars a new project spans.
 pub const DEFAULT_BARS: u64 = 4;
 
-/// The longest a project can be, in bars.
 pub const MAX_BARS: u32 = 999;
-/// No tick count in a project may be larger than this: where a clip is
-/// placed, its length, and where a note starts in its clip or how long it
-/// lasts. Far beyond the longest project, and small enough that sums of them
-/// cannot overflow. It bounds a note hidden past its clip's end, which the
-/// clip no longer does, and a saved file holding more is damaged.
+
 pub(crate) const MAX_TICKS: u64 = 1 << 40;
-/// The tempo a new project starts at, in beats a minute.
+
 pub const DEFAULT_TEMPO: f64 = 120.0;
-/// The slowest and fastest a project can play, in beats a minute.
 pub const MIN_TEMPO: f64 = 20.0;
 pub const MAX_TEMPO: f64 = 300.0;
 
-/// A time signature, e.g. 4/4 or 6/8. A beat is one `denominator` note.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TimeSignature {
     pub numerator: u8,
     pub denominator: u8,
 }
 
-/// A time signature the app cannot count in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BadTimeSignature {
     pub numerator: u8,
@@ -44,14 +34,10 @@ impl std::fmt::Display for BadTimeSignature {
 
 impl std::error::Error for BadTimeSignature {}
 
-/// The most beats a bar can have.
 const MAX_BEATS_IN_A_BAR: u8 = 32;
-/// The note values a beat can be: half, quarter, eighth, sixteenth.
 const BEAT_NOTE_VALUES: [u8; 4] = [2, 4, 8, 16];
 
 impl TimeSignature {
-    /// A time signature known to be one the app can count in (see `try_new`
-    /// for one that came from outside).
     pub fn new(numerator: u8, denominator: u8) -> Self {
         Self {
             numerator,
@@ -59,8 +45,6 @@ impl TimeSignature {
         }
     }
 
-    /// A time signature chosen by someone: refused unless a bar has 1 to
-    /// `MAX_BEATS_IN_A_BAR` beats and the beat is one of `BEAT_NOTE_VALUES`.
     pub fn try_new(numerator: u8, denominator: u8) -> Result<Self, BadTimeSignature> {
         if !Self::can_count_in(numerator, denominator) {
             return Err(BadTimeSignature {
@@ -84,7 +68,6 @@ impl TimeSignature {
     }
 }
 
-/// A musical position: 1-based bar and beat, plus ticks into the beat.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Position {
     pub bar: u32,
@@ -98,7 +81,6 @@ impl Position {
     }
 }
 
-/// A MIDI note inside a clip; `start_tick` is relative to the clip start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Note {
     pub pitch: u8,
@@ -118,12 +100,9 @@ impl Note {
     }
 }
 
-/// Identifies a note within its clip. Never reused, so a reference held by
-/// the UI (a selection) can't silently come to mean a different note.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct NoteId(pub u32);
 
-/// Addresses one note anywhere in the project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct NoteRef {
     pub clip: ClipId,
@@ -156,17 +135,12 @@ impl Clip {
         }
     }
 
-    /// The clip's notes, in id order. With `notes_mut`, the only code that
-    /// looks inside `content` for them.
     pub fn notes(&self) -> &[(NoteId, Note)] {
         match &self.content {
             ClipContent::Midi { notes } => notes,
         }
     }
 
-    /// Change the clip's notes. Private to the core: code that adds a note
-    /// must also keep `next_note_id` above every note's id, as `insert_note`
-    /// and `restore_note` do.
     fn notes_mut(&mut self) -> &mut Vec<(NoteId, Note)> {
         match &mut self.content {
             ClipContent::Midi { notes } => notes,
@@ -184,8 +158,6 @@ impl Clip {
         self.notes_mut().retain(|(other, _)| *other != id);
     }
 
-    /// Put a removed note back under its old id. Notes stay in id order, so
-    /// the clip ends up exactly as it was before the note was removed.
     fn restore_note(&mut self, id: NoteId, note: Note) {
         self.next_note_id = self.next_note_id.max(id.0 + 1);
         let notes = self.notes_mut();
@@ -200,7 +172,6 @@ pub struct ClipId(pub u32);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TrackId(pub u32);
 
-/// A clip placed on a track's timeline at an absolute tick.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClipPlacement {
     pub clip: ClipId,
@@ -212,42 +183,28 @@ impl ClipPlacement {
         self.start_tick + clip_tick
     }
 
-    /// The clip's tick at which timeline tick `tick` falls, for a clip
-    /// `reach_ticks` long (or, where a caller has no clip end, a bound
-    /// it gives): `None` if `tick` is before the clip starts or at or past
-    /// that bound.
     pub(crate) fn to_clip(&self, tick: u64, reach_ticks: u64) -> Option<u64> {
         let clip_tick = tick.checked_sub(self.start_tick)?;
         (clip_tick < reach_ticks).then_some(clip_tick)
     }
 }
 
-/// What a synth track is called until the user says otherwise: the one a
-/// project starts with, and each one added ("Synth 2").
 pub const SYNTH_TRACK_NAME: &str = "Synth";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Track {
     pub id: TrackId,
     pub name: String,
-    /// What its notes are played with.
     pub sound: Sound,
     pub placements: Vec<ClipPlacement>,
-    // How it is heard and shown: saved with the project, not undo steps (see `mix`).
-    /// Silent, whatever else.
     pub muted: bool,
-    /// Heard alone: while any track is soloed, those that are not are silent.
     pub soloed: bool,
-    /// The fader's position, 0 (silent) to `REST_VOLUME` at its top.
     pub volume: f32,
-    /// Whether its notes are drawn behind the other tracks.
     pub shown_on_others: bool,
-    /// Whether the other tracks' notes are drawn behind it.
     pub shows_others: bool,
 }
 
 impl Track {
-    /// A track with no clips on it, heard and shown as a new track is.
     pub(crate) fn new(id: TrackId, name: &str, sound: Sound) -> Track {
         Track {
             id,
@@ -263,12 +220,10 @@ impl Track {
     }
 }
 
-/// A note resolved to its absolute position on the timeline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TimelineNote {
     pub id: NoteRef,
     pub track: TrackId,
-    /// What the note is played with: its track's sound.
     pub sound: Sound,
     pub pitch: u8,
     pub start_tick: u64,
@@ -309,16 +264,9 @@ pub struct Project {
     time_signature: TimeSignature,
     clips: Vec<(ClipId, Clip)>,
     tracks: Vec<Track>,
-    /// How long the project is. Notes that start at or beyond the end are
-    /// kept in their clips but take no part: not shown, played or listed.
     length_bars: u32,
-    /// Loop (cycle) region as [start, end) ticks.
     loop_range: (u64, u64),
-    /// The key the piece is in, if it has been given one. A guide: no note
-    /// is refused for being outside it.
     key: Option<Key>,
-    /// Whether any track's notes are drawn behind another's at all. Saved
-    /// with the project, not an undo step (see `mix`).
     others_shown: bool,
     next_id: u32,
 }

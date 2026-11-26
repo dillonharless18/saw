@@ -472,6 +472,52 @@ impl fmt::Display for CopyError {
 
 impl std::error::Error for CopyError {}
 
+struct CopySpan {
+    from_ticks: (u64, u64),
+    to_ticks: (u64, u64),
+    from: String,
+    to: String,
+    times: u32,
+}
+
+impl CopySpan {
+    fn copies_of(&self, notes: &[TimelineNote]) -> Vec<Note> {
+        let (from_start, from_end) = self.from_ticks;
+        let stretch = from_end - from_start;
+        (0..u64::from(self.times))
+            .flat_map(|time| {
+                let shift = self.to_ticks.0 + time * stretch;
+                notes.iter().map(move |n| Note::new(n.pitch, n.start_tick - from_start + shift, n.duration_ticks, n.velocity))
+            })
+            .collect()
+    }
+}
+
+struct CopiedPart {
+    part: Part,
+    name: String,
+    replaced: usize,
+}
+
+impl CopiedPart {
+    fn filled(&self) -> Option<(String, usize)> {
+        (!self.part.added.is_empty()).then(|| (self.name.clone(), self.part.added.len()))
+    }
+}
+
+fn last_bar_copied_to(copy: &BarsCopy) -> u32 {
+    let bars_each = copy.from_end_bar - copy.from_start_bar + 1;
+    copy.to_start_bar.saturating_add(bars_each.saturating_mul(copy.times)).saturating_sub(1)
+}
+
+fn spans_overlap((a_start, a_end): (u64, u64), (b_start, b_end): (u64, u64)) -> bool {
+    a_start < b_end && b_start < a_end
+}
+
+fn notes_starting_in(notes: &[TimelineNote], track: TrackId, (start, end): (u64, u64)) -> Vec<TimelineNote> {
+    notes.iter().filter(|n| n.track == track && (start..end).contains(&n.start_tick)).copied().collect()
+}
+
 /// A change to how a track is heard, as the model asks for one: the track
 /// by its name, and any of its mute, solo and volume (none for one left as
 /// it is). The volume is a percentage of the fader: 100 is its top, where
@@ -1135,99 +1181,38 @@ impl Session {
     /// was.
     pub fn copy_bars(&mut self, copy: BarsCopy) -> Result<BarsCopied, CopyError> {
         let label = given_label(copy.variation).unwrap_or(PLAIN);
-        let tracks: Vec<TrackId> = match copy.track {
-            Some(name) => vec![
-                self.project
-                    .track_called(name)
-                    .map_err(|known| CopyError::UnknownTrack {
-                        name: name.to_string(),
-                        known,
-                    })?
-                    .id,
-            ],
-            None => self.project.tracks().iter().map(|t| t.id).collect(),
-        };
-        if copy.times == 0 {
-            return Err(CopyError::NoTimes);
-        }
-        let length_bars = self.project.length_bars();
-        let (from_start, from_end) = self.project.bar_range(copy.from_start_bar, copy.from_end_bar).map_err(CopyError::Region)?;
-        let from = bars(copy.from_start_bar, copy.from_end_bar);
-        if copy.from_end_bar > length_bars {
-            return Err(CopyError::FromBeyondProject { from, length_bars });
-        }
-        // The bars copied to: as many as are copied, `times` over, from `to_start_bar`. (The bars copied are in
-        // the project, so their count is small, and the sum is far from the most a bar number can be.)
-        let bars_each = copy.from_end_bar - copy.from_start_bar + 1;
-        let to_end_bar = copy.to_start_bar.saturating_add(bars_each.saturating_mul(copy.times)).saturating_sub(1);
-        let (to_start, to_end) = self.project.bar_range(copy.to_start_bar, to_end_bar).map_err(CopyError::Region)?;
-        let to = bars(copy.to_start_bar, to_end_bar);
-        if to_start < from_end && from_start < to_end {
-            return Err(CopyError::OntoItself { from, to });
-        }
-        if to_end_bar > length_bars {
-            return Err(CopyError::BeyondProject { to, length_bars });
-        }
+        let tracks = self.tracks_to_copy(copy.track)?;
+        let span = self.copy_span(&copy)?;
         let open = self.open_to_join(copy.into);
         if let Some(open) = open {
             of_a_kind(open, label)?;
         }
-
-        // What is copied is the music as it would be with the variation joined accepted: so that what has
-        // only been proposed can be laid out further in the same proposal.
-        let mut as_proposed = self.project.clone();
         let joined = open.and_then(|open| open.variations.iter().find(|v| v.label == label));
-        for command in joined.map(Variation::commands).unwrap_or_default() {
-            // Tried when it was proposed, and any edit since would have closed the proposal.
-            as_proposed.apply(command).map_err(|reason| {
+        let as_proposed = match joined {
+            Some(variation) => self.with_variation_applied(variation).map_err(|reason| {
                 CopyError::Proposal(WriteError::Refused {
                     position: String::new(),
                     reason,
                 })
-            })?;
-        }
+            })?,
+            None => self.project.clone(),
+        };
         let (proposed, there_now) = (as_proposed.timeline_notes(), self.project.timeline_notes());
-        let stretch = from_end - from_start;
-        let (mut parts, mut filled, mut cleared, mut replaced) = (Vec::new(), Vec::new(), Vec::new(), 0);
-        for track in tracks {
-            let name = self.project.tracks().iter().find(|t| t.id == track).map_or(String::new(), |t| t.name.clone());
-            let on_track_in = |notes: &[TimelineNote], start: u64, end: u64| -> Vec<TimelineNote> {
-                notes.iter().filter(|n| n.track == track && (start..end).contains(&n.start_tick)).copied().collect()
-            };
-            let to_copy = on_track_in(&proposed, from_start, from_end);
-            let added: Vec<Note> = (0..u64::from(copy.times))
-                .flat_map(|time| {
-                    let shift = to_start + time * stretch;
-                    to_copy.iter().map(move |n| Note::new(n.pitch, n.start_tick - from_start + shift, n.duration_ticks, n.velocity))
-                })
-                .collect();
-            let removed: Vec<NoteRef> = on_track_in(&there_now, to_start, to_end).iter().map(|n| n.id).collect();
-            // What gives way: the notes there in the music, and those only proposed there (which the join takes out).
-            let giving_way = on_track_in(&proposed, to_start, to_end).len();
-            if added.is_empty() && giving_way == 0 && removed.is_empty() {
-                continue;
-            }
-            replaced += giving_way.max(removed.len());
-            if added.is_empty() {
-                cleared.push(name);
-            } else {
-                filled.push((name, added.len()));
-            }
-            parts.push(Part {
-                track,
-                start_tick: to_start,
-                end_tick: to_end,
-                removed,
-                added,
-            });
-        }
-        if parts.is_empty() {
+        let copied: Vec<CopiedPart> = tracks
+            .into_iter()
+            .filter_map(|track| self.copied_part(track, &span, &proposed, &there_now))
+            .collect();
+        if copied.is_empty() {
             return Err(CopyError::NothingToCopy {
-                from,
-                to,
+                from: span.from,
+                to: span.to,
                 track: copy.track.map(str::to_string),
             });
         }
+        let replaced = copied.iter().map(|copied| copied.replaced).sum();
+        let filled = copied.iter().filter_map(CopiedPart::filled).collect();
+        let cleared = copied.iter().filter(|copied| copied.part.added.is_empty()).map(|copied| copied.name.clone()).collect();
+        let parts = copied.into_iter().map(|copied| copied.part).collect();
         let refused = |(position, reason)| CopyError::Proposal(WriteError::Refused { position, reason });
         let variation = self
             .tried(Variation {
@@ -1238,11 +1223,80 @@ impl Session {
         let id = self.propose(variation, copy.into).map_err(CopyError::Proposal)?.id;
         Ok(BarsCopied {
             id,
-            to,
+            to: span.to,
             filled,
             cleared,
             replaced,
         })
+    }
+
+    fn tracks_to_copy(&self, track: Option<&str>) -> Result<Vec<TrackId>, CopyError> {
+        let Some(name) = track else {
+            return Ok(self.project.tracks().iter().map(|t| t.id).collect());
+        };
+        let named = self.track_or(name, |name, known| CopyError::UnknownTrack { name, known })?;
+        Ok(vec![named.id])
+    }
+
+    fn copy_span(&self, copy: &BarsCopy) -> Result<CopySpan, CopyError> {
+        if copy.times == 0 {
+            return Err(CopyError::NoTimes);
+        }
+        let length_bars = self.project.length_bars();
+        let from_ticks = self.project.bar_range(copy.from_start_bar, copy.from_end_bar).map_err(CopyError::Region)?;
+        let from = bars(copy.from_start_bar, copy.from_end_bar);
+        if copy.from_end_bar > length_bars {
+            return Err(CopyError::FromBeyondProject { from, length_bars });
+        }
+        let to_end_bar = last_bar_copied_to(copy);
+        let to_ticks = self.project.bar_range(copy.to_start_bar, to_end_bar).map_err(CopyError::Region)?;
+        let to = bars(copy.to_start_bar, to_end_bar);
+        if spans_overlap(from_ticks, to_ticks) {
+            return Err(CopyError::OntoItself { from, to });
+        }
+        if to_end_bar > length_bars {
+            return Err(CopyError::BeyondProject { to, length_bars });
+        }
+        Ok(CopySpan {
+            from_ticks,
+            to_ticks,
+            from,
+            to,
+            times: copy.times,
+        })
+    }
+
+    fn with_variation_applied(&self, variation: &Variation) -> Result<Project, CommandError> {
+        let mut applied = self.project.clone();
+        for command in variation.commands() {
+            applied.apply(command)?;
+        }
+        Ok(applied)
+    }
+
+    fn copied_part(&self, track: TrackId, span: &CopySpan, proposed: &[TimelineNote], there_now: &[TimelineNote]) -> Option<CopiedPart> {
+        let added = span.copies_of(&notes_starting_in(proposed, track, span.from_ticks));
+        let removed: Vec<NoteRef> = notes_starting_in(there_now, track, span.to_ticks).iter().map(|n| n.id).collect();
+        let giving_way_as_proposed = notes_starting_in(proposed, track, span.to_ticks).len();
+        if added.is_empty() && giving_way_as_proposed == 0 && removed.is_empty() {
+            return None;
+        }
+        let (start_tick, end_tick) = span.to_ticks;
+        Some(CopiedPart {
+            name: self.track_name(track),
+            replaced: giving_way_as_proposed.max(removed.len()),
+            part: Part {
+                track,
+                start_tick,
+                end_tick,
+                removed,
+                added,
+            },
+        })
+    }
+
+    fn track_name(&self, id: TrackId) -> String {
+        self.project.tracks().iter().find(|t| t.id == id).map_or(String::new(), |t| t.name.clone())
     }
 
     fn open_to_join(&self, into: Option<u32>) -> Option<&Proposal> {

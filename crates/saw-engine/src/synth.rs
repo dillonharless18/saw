@@ -311,6 +311,91 @@ impl Voice {
         self.closing = (-1.0 / (patch.closing_s * sr)).exp();
     }
 
+    /// This voice's contribution to the mix for one sample, at its track's
+    /// level in `levels` (or the level it dies away at, once its track is
+    /// gone). `frame` drives its note-off. A voice that has died away frees
+    /// itself and gives nothing.
+    fn next_sample(&mut self, frame: u64, levels: &[f32], sample_rate: f32) -> f32 {
+        if self.stage == Stage::Idle {
+            return 0.0;
+        }
+        if frame >= self.end_frame && self.stage != Stage::Release {
+            self.stage = Stage::Release;
+        }
+        match self.stage {
+            Stage::Attack => {
+                self.env += self.attack_step;
+                if self.env >= 1.0 {
+                    self.env = 1.0;
+                    self.stage = Stage::Decay;
+                }
+            }
+            Stage::Decay => {
+                self.env -= self.decay_step;
+                if self.env <= self.patch.sustain {
+                    self.env = self.patch.sustain;
+                    self.stage = Stage::Sustain;
+                }
+            }
+            Stage::Sustain => {}
+            Stage::Release => {
+                self.env -= self.release_step;
+                if self.env <= 0.0 {
+                    *self = Voice::IDLE;
+                    return 0.0;
+                }
+            }
+            Stage::Idle => unreachable!(),
+        }
+
+        // How far its vibrato has the pitch off for this sample: 1 is on it.
+        let waver = if self.patch.vibrato > 0.0 {
+            advance(&mut self.waver_phase, VIBRATO_HZ / sample_rate);
+            self.wavering = (self.wavering + 1.0 / (VIBRATO_IN_S * sample_rate)).min(1.0);
+            1.0 + self.patch.vibrato * self.wavering * (TAU * self.waver_phase).sin()
+        } else {
+            1.0
+        };
+        let (step, second_step) = (self.phase_step * waver, self.second_step * waver);
+        let wave = match self.patch.wave {
+            Wave::Saw => poly_blep_saw(self.phase, step),
+            Wave::TwoSaws { .. } => 0.5 * (poly_blep_saw(self.phase, step) + poly_blep_saw(self.second_phase, second_step)),
+            // A saw less the same saw `width` of a cycle on is a pulse that wide.
+            Wave::Pulse { width } => {
+                let later = if self.phase + width < 1.0 { self.phase + width } else { self.phase + width - 1.0 };
+                poly_blep_saw(self.phase, step) - poly_blep_saw(later, step)
+            }
+            Wave::Fm { .. } => {
+                let bend = self.fm_depth * self.velocity_gain * (FM_SETTLED + (1.0 - FM_SETTLED) * self.opened);
+                (TAU * self.phase + bend * (TAU * self.second_phase).sin()).sin()
+            }
+            Wave::Sines { levels: harmonic_levels } => {
+                let mut sum = 0.0;
+                for (times, level) in SINE_HARMONICS.iter().zip(harmonic_levels) {
+                    // By the note's own pitch, not its waver: a harmonic is in or out for the whole note.
+                    if times * self.phase_step * FEWEST_SAMPLES_A_CYCLE < 1.0 {
+                        sum += level * (TAU * times * self.phase).sin();
+                    }
+                }
+                sum
+            }
+        };
+        advance(&mut self.second_phase, second_step);
+        let raw = if self.patch.breath > 0.0 {
+            wave + self.patch.breath * white(&mut self.noise)
+        } else {
+            wave
+        };
+        // The saw is at -1 at phase 0 and rises: a sine that falls from 0 there lies under it.
+        let sine = if self.patch.sine > 0.0 { -(TAU * self.phase).sin() * self.patch.sine } else { 0.0 };
+        advance(&mut self.phase, step);
+        self.lowpass += (self.lowpass_coeff + self.lowpass_opening * self.opened) * (raw - self.lowpass);
+        // Settled, once it is as good as settled: left to fall for ever it would become too small a number to work with quickly.
+        self.opened = if self.opened > SETTLED { self.opened * self.closing } else { 0.0 };
+        let level = self.last_level.unwrap_or(levels[self.level_slot]);
+        (self.lowpass + sine) * self.env * self.velocity_gain * level * self.patch.gain
+    }
+
     const IDLE: Voice = Voice {
         stage: Stage::Idle,
         key: NoteKey {
@@ -448,84 +533,10 @@ impl PolySynth {
     /// One mono sample; `frame` drives note-off timing, and each voice is
     /// heard at its track's level in `levels`.
     pub fn next_sample(&mut self, frame: u64, levels: &[f32]) -> f32 {
-        let mut mix = 0.0;
-        for v in self.voices.iter_mut() {
-            if v.stage == Stage::Idle {
-                continue;
-            }
-            if frame >= v.end_frame && v.stage != Stage::Release {
-                v.stage = Stage::Release;
-            }
-            match v.stage {
-                Stage::Attack => {
-                    v.env += v.attack_step;
-                    if v.env >= 1.0 {
-                        v.env = 1.0;
-                        v.stage = Stage::Decay;
-                    }
-                }
-                Stage::Decay => {
-                    v.env -= v.decay_step;
-                    if v.env <= v.patch.sustain {
-                        v.env = v.patch.sustain;
-                        v.stage = Stage::Sustain;
-                    }
-                }
-                Stage::Sustain => {}
-                Stage::Release => {
-                    v.env -= v.release_step;
-                    if v.env <= 0.0 {
-                        *v = Voice::IDLE;
-                        continue;
-                    }
-                }
-                Stage::Idle => unreachable!(),
-            }
-
-            // How far its vibrato has the pitch off for this sample: 1 is on it.
-            let waver = if v.patch.vibrato > 0.0 {
-                advance(&mut v.waver_phase, VIBRATO_HZ / self.sample_rate);
-                v.wavering = (v.wavering + 1.0 / (VIBRATO_IN_S * self.sample_rate)).min(1.0);
-                1.0 + v.patch.vibrato * v.wavering * (TAU * v.waver_phase).sin()
-            } else {
-                1.0
-            };
-            let (step, second_step) = (v.phase_step * waver, v.second_step * waver);
-            let wave = match v.patch.wave {
-                Wave::Saw => poly_blep_saw(v.phase, step),
-                Wave::TwoSaws { .. } => 0.5 * (poly_blep_saw(v.phase, step) + poly_blep_saw(v.second_phase, second_step)),
-                // A saw less the same saw `width` of a cycle on is a pulse that wide.
-                Wave::Pulse { width } => {
-                    let later = if v.phase + width < 1.0 { v.phase + width } else { v.phase + width - 1.0 };
-                    poly_blep_saw(v.phase, step) - poly_blep_saw(later, step)
-                }
-                Wave::Fm { .. } => {
-                    let bend = v.fm_depth * v.velocity_gain * (FM_SETTLED + (1.0 - FM_SETTLED) * v.opened);
-                    (TAU * v.phase + bend * (TAU * v.second_phase).sin()).sin()
-                }
-                Wave::Sines { levels } => {
-                    let mut sum = 0.0;
-                    for (times, level) in SINE_HARMONICS.iter().zip(levels) {
-                        // By the note's own pitch, not its waver: a harmonic is in or out for the whole note.
-                        if times * v.phase_step * FEWEST_SAMPLES_A_CYCLE < 1.0 {
-                            sum += level * (TAU * times * v.phase).sin();
-                        }
-                    }
-                    sum
-                }
-            };
-            advance(&mut v.second_phase, second_step);
-            let raw = if v.patch.breath > 0.0 { wave + v.patch.breath * white(&mut v.noise) } else { wave };
-            // The saw is at -1 at phase 0 and rises: a sine that falls from 0 there lies under it.
-            let sine = if v.patch.sine > 0.0 { -(TAU * v.phase).sin() * v.patch.sine } else { 0.0 };
-            advance(&mut v.phase, step);
-            v.lowpass += (v.lowpass_coeff + v.lowpass_opening * v.opened) * (raw - v.lowpass);
-            // Settled, once it is as good as settled: left to fall for ever it would become too small a number to work with quickly.
-            v.opened = if v.opened > SETTLED { v.opened * v.closing } else { 0.0 };
-            let level = v.last_level.unwrap_or(levels[v.level_slot]);
-            mix += (v.lowpass + sine) * v.env * v.velocity_gain * level * v.patch.gain;
-        }
-        mix
+        let sample_rate = self.sample_rate;
+        self.voices
+            .iter_mut()
+            .fold(0.0, |mix, voice| mix + voice.next_sample(frame, levels, sample_rate))
     }
 }
 

@@ -297,9 +297,7 @@ impl Voice {
         self.stage = Stage::Attack;
         self.env = 0.0;
         self.lowpass = 0.0;
-        // The same for the same note every time, so that it is played the
-        // same, and another for another track's; never 0, which makes only 0.
-        self.noise = ((key.start_tick as u32).wrapping_mul(2_654_435_761) ^ (u32::from(key.pitch) << 8) ^ (key.track << 16)) | 1;
+        self.noise = breath_seed(key);
         self.velocity_gain = velocity as f32 / 127.0;
         self.patch = patch;
         self.attack_step = 1.0 / (patch.attack_s * sr);
@@ -428,6 +426,34 @@ pub struct PolySynth {
     sample_rate: f32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Missed {
+    FadedOutWhileHeld,
+    DyingAway,
+    Held,
+}
+
+impl Voice {
+    fn how_missed(&self) -> Missed {
+        if self.stage == Stage::Sustain && self.env <= 0.0 {
+            Missed::FadedOutWhileHeld
+        } else if !self.is_held() {
+            Missed::DyingAway
+        } else {
+            Missed::Held
+        }
+    }
+}
+
+fn missed_least(voices: &[Voice; VOICES]) -> usize {
+    (0..VOICES)
+        .min_by(|&a, &b| {
+            let (a, b) = (&voices[a], &voices[b]);
+            a.how_missed().cmp(&b.how_missed()).then(a.env.total_cmp(&b.env))
+        })
+        .unwrap_or(0)
+}
+
 impl PolySynth {
     pub fn new(sample_rate: u32) -> Self {
         Self {
@@ -444,24 +470,7 @@ impl PolySynth {
             .voices
             .iter()
             .position(|v| v.stage == Stage::Idle)
-            // When all are busy, steal one that would be missed least: first
-            // a held note that has faded to nothing (a pluck, long after its
-            // start), then the quietest of those dying away, and only then
-            // the quietest of the rest. (A note just started is the quietest
-            // there is, and is not the one to lose.)
-            .unwrap_or_else(|| {
-                let missed = |v: &Voice| {
-                    let faded_out = v.stage == Stage::Sustain && v.env <= 0.0;
-                    let rank = if faded_out { 0 } else if !v.is_held() { 1 } else { 2 };
-                    (rank, v.env)
-                };
-                (0..VOICES)
-                    .min_by(|&a, &b| {
-                        let (a, b) = (missed(&self.voices[a]), missed(&self.voices[b]));
-                        a.0.cmp(&b.0).then(a.1.total_cmp(&b.1))
-                    })
-                    .unwrap_or(0)
-            });
+            .unwrap_or_else(|| missed_least(&self.voices));
         let voice = &mut self.voices[slot];
         *voice = Voice {
             key,
@@ -563,6 +572,12 @@ fn sine_under_the_saw(phase: f32, amount: f32) -> f32 {
 fn opened_after(opened: f32, closing: f32) -> f32 {
     if opened > SETTLED { opened * closing } else { 0.0 }
 }
+
+fn breath_seed(key: NoteKey) -> u32 {
+    ((key.start_tick as u32).wrapping_mul(2_654_435_761) ^ (u32::from(key.pitch) << 8) ^ (key.track << 16)) | NEVER_ZERO
+}
+
+const NEVER_ZERO: u32 = 1;
 
 fn lowpass_coeff_at(hz: f32, sample_rate: f32) -> f32 {
     1.0 - (-TAU * hz / sample_rate).exp()

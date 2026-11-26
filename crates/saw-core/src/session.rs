@@ -72,6 +72,10 @@ impl Proposal {
     fn is_full(&self) -> bool {
         self.variations.len() >= MAX_VARIATIONS
     }
+
+    fn reaches_past(&self, end_tick: u64) -> bool {
+        self.variations.iter().flat_map(|v| &v.parts).any(|part| part.end_tick > end_tick)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -630,6 +634,10 @@ fn deleted_card(name: &str, notes: usize) -> String {
     }
 }
 
+fn leaves_every_note_alone(step: Option<&[Command]>) -> bool {
+    step.is_some_and(|commands| !commands.is_empty() && commands.iter().all(Command::leaves_the_notes_alone))
+}
+
 #[derive(Debug)]
 pub struct Session {
     project: Project,
@@ -789,65 +797,46 @@ impl Session {
         }
     }
 
-    /// Drop the open proposal, and with it the audition.
     fn close_proposal(&mut self) -> Option<Proposal> {
         self.hearing = Hearing::Original;
         self.proposal.take()
     }
 
-    /// Reject the open proposal ahead of a step made of `commands`: it was
-    /// written against the notes as they were. A step that only changes the
-    /// project's settings (loop, tempo, length, key, a track's name) leaves them alone, so the
-    /// proposal stays: looping a few bars is how a proposal is auditioned.
-    /// (A new length may still cut it off: `close_proposal_if_cut_off`.)
-    fn close_proposal_unless_the_notes_are_left_alone(&mut self, commands: Option<&[Command]>) {
-        let notes_left_alone = commands.is_some_and(|c| !c.is_empty() && c.iter().all(Command::leaves_the_notes_alone));
-        if !notes_left_alone {
-            self.close_proposal();
-        }
-    }
-
-    /// Reject the open proposal if the project no longer reaches the end of
-    /// the bars it was written for (the project was shortened under it).
-    /// Returns whether it did.
     fn close_proposal_if_cut_off(&mut self) -> bool {
         let end = self.project.length_ticks();
-        let cut_off = self
-            .proposal
-            .as_ref()
-            .is_some_and(|p| p.variations.iter().flat_map(|v| &v.parts).any(|part| part.end_tick > end));
+        let cut_off = self.proposal.as_ref().is_some_and(|open| open.reaches_past(end));
         if cut_off {
             self.close_proposal();
         }
         cut_off
     }
 
-    /// Apply a hand edit as one undo step. An open proposal is rejected
-    /// first, unless the edit only changes settings and the proposal still
-    /// fits in the project afterwards.
+    fn take_step<T>(
+        &mut self,
+        notes_left_alone: bool,
+        step: impl FnOnce(&mut History, &mut Project) -> Result<T, CommandError>,
+    ) -> Result<T, CommandError> {
+        if !notes_left_alone {
+            self.close_proposal();
+        }
+        let taken = step(&mut self.history, &mut self.project)?;
+        self.close_proposal_if_cut_off();
+        Ok(taken)
+    }
+
     pub fn edit(&mut self, commands: Vec<Command>) -> Result<Vec<NoteRef>, CommandError> {
-        self.close_proposal_unless_the_notes_are_left_alone(Some(&commands));
-        let touched = self.history.apply(&mut self.project, commands)?;
-        self.close_proposal_if_cut_off();
-        Ok(touched)
+        let notes_left_alone = leaves_every_note_alone(Some(&commands));
+        self.take_step(notes_left_alone, |history, project| history.apply(project, commands))
     }
 
-    /// Undo the latest step. An open proposal is treated as `edit` treats it.
     pub fn undo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {
-        let step = self.history.next_undo().map(<[Command]>::to_vec);
-        self.close_proposal_unless_the_notes_are_left_alone(step.as_deref());
-        let undone = self.history.undo(&mut self.project)?;
-        self.close_proposal_if_cut_off();
-        Ok(undone)
+        let notes_left_alone = leaves_every_note_alone(self.history.next_undo());
+        self.take_step(notes_left_alone, |history, project| history.undo(project))
     }
 
-    /// Redo the step undone last. An open proposal is treated as `edit` treats it.
     pub fn redo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {
-        let step = self.history.next_redo().map(<[Command]>::to_vec);
-        self.close_proposal_unless_the_notes_are_left_alone(step.as_deref());
-        let redone = self.history.redo(&mut self.project)?;
-        self.close_proposal_if_cut_off();
-        Ok(redone)
+        let notes_left_alone = leaves_every_note_alone(self.history.next_redo());
+        self.take_step(notes_left_alone, |history, project| history.redo(project))
     }
 
     /// The ids of the steps in effect (made and not undone), oldest first.

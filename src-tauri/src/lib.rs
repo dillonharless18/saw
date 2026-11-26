@@ -104,7 +104,6 @@ struct ScaleView {
     name: &'static str,
 }
 
-/// A key as the UI asks for it: a root (0 for C to 11 for B) and a scale's id.
 #[derive(Deserialize)]
 struct KeyDto {
     root: u8,
@@ -265,7 +264,6 @@ struct PadView {
     name: &'static str,
 }
 
-/// A setting of a track that is saved but is not an undo step (see `TrackSetting` in the core).
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 enum TrackSettingDto {
@@ -385,7 +383,6 @@ impl ProjectView {
     }
 }
 
-/// A note reference as the UI sends and receives it.
 #[derive(Serialize, Deserialize, Clone, Copy)]
 #[serde(rename_all = "camelCase")]
 struct NoteRefDto {
@@ -411,7 +408,6 @@ impl From<NoteRef> for NoteRefDto {
     }
 }
 
-/// An edit from the UI, mirroring `saw_core::Command` (see `EditCommand` in `ui/bridge.ts`).
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 enum CommandDto {
@@ -454,7 +450,6 @@ enum CommandDto {
     RemoveTrack {
         track_id: u32,
     },
-    /// Play a track's notes with the sound whose word is `sound` ("bass").
     SetTrackSound {
         track_id: u32,
         sound: String,
@@ -468,7 +463,6 @@ enum CommandDto {
     },
 }
 
-/// A note and the velocity it is to have.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct NoteVelocityDto {
@@ -482,7 +476,6 @@ fn refs(notes: Vec<NoteRefDto>) -> Vec<NoteRef> {
 }
 
 impl TryFrom<CommandDto> for Command {
-    /// Why what the UI asked for is no command, in words for the UI.
     type Error = String;
 
     fn try_from(dto: CommandDto) -> Result<Self, String> {

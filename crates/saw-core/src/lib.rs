@@ -390,10 +390,8 @@ impl Project {
     /// start within `later`'s bars give way to `later`'s.
     pub(crate) fn with_bars_rewritten(&self, earlier: Part, later: Part) -> Part {
         let rewritten = later.start_tick..later.end_tick;
-        // Where each note there is starts, to tell which of the notes `earlier` takes away are in those bars.
-        let on_timeline = self.timeline_notes();
-        let starts_there = |r: &NoteRef| on_timeline.iter().any(|n| n.id == *r && rewritten.contains(&n.start_tick));
-        let mut removed: Vec<NoteRef> = earlier.removed.into_iter().filter(|r| !starts_there(r)).collect();
+        let rewritten_notes = self.notes_starting_within(&rewritten);
+        let mut removed: Vec<NoteRef> = earlier.removed.into_iter().filter(|r| !rewritten_notes.contains(r)).collect();
         removed.extend(later.removed);
         let mut added: Vec<Note> = earlier.added.into_iter().filter(|n| !rewritten.contains(&n.start_tick)).collect();
         added.extend(later.added);
@@ -405,6 +403,10 @@ impl Project {
             removed,
             added,
         }
+    }
+
+    fn notes_starting_within(&self, ticks: &std::ops::Range<u64>) -> std::collections::HashSet<NoteRef> {
+        self.timeline_notes().into_iter().filter(|n| ticks.contains(&n.start_tick)).map(|n| n.id).collect()
     }
 
     /// The track called `name`, as the model names one; or, if there is

@@ -152,6 +152,8 @@ export interface NamedProject {
   name: string;
 }
 
+export type ChatSaved = "written" | "waitingForFirstSave";
+
 /**
  * One entry of a conversation as it is saved with the project (mirrors the
  * Rust `ChatEntry`): what was said and the cards it carried, as they stood.
@@ -165,8 +167,6 @@ export interface SavedChatEntry {
   /** The changes to the project's settings this entry made. */
   settings?: PastSettingsChange[];
 }
-
-export type ChatSaved = "written" | "waitingForFirstSave";
 
 /** A proposal still open when the chat was saved counts as discarded: it is not saved with the project. */
 export type PastProposal =

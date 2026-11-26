@@ -140,14 +140,14 @@ fn folder_to_save_in(
     state: &AppState,
     save_as: bool,
 ) -> Result<Option<PathBuf>, String> {
-    let known = open_folder(state)?;
+    let known = known_folder(state)?;
     match where_to_save(known, save_as) {
         SaveTo::Known(folder) => Ok(Some(folder)),
         SaveTo::Ask { name } => ask_where_to_save(app, window, &name),
     }
 }
 
-fn open_folder(state: &AppState) -> Result<Option<PathBuf>, String> {
+fn known_folder(state: &AppState) -> Result<Option<PathBuf>, String> {
     Ok(lock(&state.folder, "folder")?.clone())
 }
 
@@ -197,7 +197,7 @@ fn could_not_open_words(name: &str, error: &StorageError) -> String {
 
 #[tauri::command]
 pub(crate) fn load_chat(state: tauri::State<'_, AppState>) -> Result<Vec<ChatEntry>, String> {
-    let Some(folder) = open_folder(&state)? else {
+    let Some(folder) = known_folder(&state)? else {
         return Ok(Vec::new());
     };
     storage::open_chat(&folder).map_err(|e| chat_not_shown_words(&e))
@@ -212,7 +212,7 @@ pub(crate) enum ChatSaved {
 
 #[tauri::command]
 pub(crate) fn save_chat(state: tauri::State<'_, AppState>, entries: Vec<ChatEntry>) -> Result<ChatSaved, String> {
-    let Some(folder) = open_folder(&state)? else {
+    let Some(folder) = known_folder(&state)? else {
         return Ok(ChatSaved::WaitingForFirstSave);
     };
     storage::save_chat(&folder, &entries).map_err(|e| chat_not_saved_words(&e))?;

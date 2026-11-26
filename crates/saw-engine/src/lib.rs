@@ -513,3 +513,67 @@ fn glided(level: f32, target: f32, glide: f32) -> f32 {
     let apart = target - level;
     if apart.abs() < LEVEL_ARRIVED { target } else { level + apart * glide }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use saw_core::{PADS, SOUNDS};
+
+    #[test]
+    fn every_sound_the_core_lists_is_played_with_a_voice_or_a_pad() {
+        for sound in SOUNDS {
+            let pitch = if sound == Sound::DrumKit { Pad::Kick.pitch() } else { 60 };
+            assert!(Played::of(sound, pitch).is_some(), "{sound:?}");
+        }
+        for pad in PADS {
+            assert_eq!(Played::of(Sound::DrumKit, pad.pitch()), Some(Played::Hit(pad)));
+        }
+    }
+
+    #[test]
+    fn a_drum_tracks_note_on_no_pad_is_left_out() {
+        assert_eq!(Played::of(Sound::DrumKit, Pad::Kick.pitch() - 1), None);
+        assert_eq!(Played::of(Sound::DrumKit, Pad::OpenHat.pitch() + 1), None);
+    }
+
+    #[test]
+    fn a_level_glides_by_its_share_of_the_way_and_arrives_once_nearer_than_the_threshold() {
+        assert_eq!(glided(1.0, 0.0, 0.25), 0.75);
+        assert_eq!(glided(LEVEL_ARRIVED, 0.0, 0.25), LEVEL_ARRIVED * 0.75);
+        assert_eq!(glided(LEVEL_ARRIVED / 2.0, 0.0, 0.25), 0.0);
+    }
+
+    #[test]
+    fn every_track_beyond_the_last_level_slot_shares_it() {
+        let track_levels: Vec<(u32, f32)> = (0..LEVEL_SLOTS as u32 + 3).map(|id| (id + 10, 1.0)).collect();
+        let slots = slots_of(&track_levels);
+        assert_eq!(slot_among(&track_levels, 10), Some(0));
+        assert_eq!(slot_among(&track_levels, 10 + LEVEL_SLOTS as u32 + 2), Some(LAST_SLOT));
+        assert_eq!(slots[&(10 + LEVEL_SLOTS as u32 + 2)], LAST_SLOT);
+        assert_eq!(slot_among(&track_levels, 3), None);
+    }
+
+    fn at(frames_per_tick: f64) -> Sequence {
+        Sequence { frames_per_tick, loop_start: 100, loop_end: 1_000, ..Sequence::empty() }
+    }
+
+    #[test]
+    fn a_frame_is_carried_to_the_same_tick_at_a_new_tempo_and_kept_from_an_empty_sequence() {
+        assert_eq!(at(50.0).carried_from(&at(25.0), 1_000), 2_000);
+        assert_eq!(at(25.0).carried_from(&at(25.0), 1_001), 1_001);
+        assert_eq!(at(50.0).carried_from(&Sequence::empty(), 1_001), 1_001);
+    }
+
+    #[test]
+    fn an_empty_sequence_puts_every_frame_at_tick_zero() {
+        assert_eq!(Sequence::empty().tick_at(123_456), 0);
+        assert_eq!(at(25.0).tick_at(1_249), 49);
+    }
+
+    #[test]
+    fn a_frame_at_or_past_the_loops_end_is_reached_at_its_start() {
+        assert_eq!(at(25.0).reachable(999), 999);
+        assert_eq!(at(25.0).reachable(1_000), 100);
+        assert_eq!(at(25.0).reachable(10), 10);
+    }
+}

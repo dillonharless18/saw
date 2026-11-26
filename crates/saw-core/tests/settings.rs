@@ -1,6 +1,3 @@
-//! Project settings set in one go, as the AI does it: length, loop and tempo
-//! through `Session::set_project`, and undoing exactly that step.
-
 mod common;
 
 use common::{BAR, C4, project_with};
@@ -8,8 +5,7 @@ use saw_core::{Command, Note, NotesWrite, ProjectSettings, Session, SettingsErro
 
 const QUARTER: u64 = 960;
 
-/// A session over the fixture: 4 bars at 120 bpm, looping whole, one note at bar 3.
-fn session() -> Session {
+fn four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3() -> Session {
     Session::new(project_with(vec![Note::new(C4, 0, QUARTER, 100)]).0)
 }
 
@@ -27,7 +23,7 @@ fn tempo(bpm: f64) -> ProjectSettings {
 
 #[test]
 fn each_setting_is_applied_and_described_as_before_and_after() {
-    let mut s = session();
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
 
     assert_eq!(s.set_project(tempo(132.0)).unwrap().changes, ["Tempo 120 → 132 bpm"]);
     assert_eq!(s.project().tempo_bpm(), 132.0);
@@ -35,26 +31,25 @@ fn each_setting_is_applied_and_described_as_before_and_after() {
     assert_eq!(s.set_project(looping(3, 4)).unwrap().changes, ["Loop bars 1 to 4 → bars 3 to 4"]);
     assert_eq!(s.project().loop_range(), (2 * BAR, 4 * BAR));
 
-    // The loop was not the whole project, so it stays where it is.
     assert_eq!(s.set_project(length(8)).unwrap().changes, ["Length 4 → 8 bars"]);
     assert_eq!(s.project().length_bars(), 8);
+    assert_eq!(s.project().loop_range(), (2 * BAR, 4 * BAR), "a loop that was not the whole project stays where it is");
 }
 
 #[test]
 fn a_loop_that_follows_a_change_of_length_is_reported_too() {
-    let mut s = session();
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     let change = s.set_project(length(1)).unwrap();
     assert_eq!(change.changes, ["Length 4 bars → 1 bar", "Loop bars 1 to 4 → bar 1"]);
 }
 
 #[test]
 fn several_settings_in_one_call_are_one_undo_step() {
-    let mut s = session();
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     let settings = ProjectSettings { length_bars: Some(8), loop_bars: Some((7, 8)), tempo_bpm: Some(90.0), key: None };
 
     let change = s.set_project(settings).unwrap();
 
-    // The loop is checked against the new length: bars 7 to 8 exist only after lengthening.
     assert_eq!(change.changes, ["Length 4 → 8 bars", "Loop bars 1 to 4 → bars 7 to 8", "Tempo 120 → 90 bpm"]);
     s.undo().unwrap();
     let p = s.project();
@@ -64,7 +59,7 @@ fn several_settings_in_one_call_are_one_undo_step() {
 
 #[test]
 fn a_bad_value_changes_nothing_at_all_and_says_what_is_allowed() {
-    let mut s = session();
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     let cases = [
         (
             ProjectSettings { length_bars: Some(8), tempo_bpm: Some(900.0), ..ProjectSettings::default() },
@@ -94,7 +89,7 @@ fn a_bad_value_changes_nothing_at_all_and_says_what_is_allowed() {
 
 #[test]
 fn settings_the_project_already_has_are_not_a_change() {
-    let mut s = session();
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     let same = ProjectSettings { length_bars: Some(4), loop_bars: Some((1, 4)), tempo_bpm: Some(120.0), key: None };
     assert_eq!(s.set_project(same).unwrap_err(), SettingsError::AlreadySo);
     assert_eq!(
@@ -106,64 +101,61 @@ fn settings_the_project_already_has_are_not_a_change() {
 
 #[test]
 fn a_loop_off_the_bar_lines_is_described_by_its_positions() {
-    let mut s = session();
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     s.edit(vec![Command::SetLoop { start_tick: QUARTER, end_tick: BAR }]).unwrap();
     let change = s.set_project(looping(2, 2)).unwrap();
     assert_eq!(change.changes, ["Loop 1.2.000 up to 2.1.000 → bar 2"]);
 }
 
-// Undoing exactly the step a change made.
-
 #[test]
 fn a_change_can_be_undone_by_name_while_it_is_the_latest_step() {
-    let mut s = session();
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     let change = s.set_project(tempo(90.0)).unwrap();
     assert_eq!(s.done_step_ids(), [change.step]);
 
     assert!(s.undo_step(change.step).unwrap());
 
     assert_eq!(s.project().tempo_bpm(), 120.0);
-    // It is now the step a redo would bring back, under the same name.
-    assert_eq!((s.done_step_ids(), s.redo_step_id()), (vec![], Some(change.step)));
+    assert_eq!(
+        (s.done_step_ids(), s.redo_step_id()),
+        (vec![], Some(change.step)),
+        "the undone step is the one a redo brings back, under the same name"
+    );
     s.redo().unwrap();
     assert_eq!(s.done_step_ids(), [change.step]);
 }
 
 #[test]
 fn undoing_by_name_does_nothing_once_another_step_has_been_made() {
-    let mut s = session();
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     let change = s.set_project(tempo(90.0)).unwrap();
     s.edit(vec![Command::SetLength { bars: 6 }]).unwrap();
 
     assert!(!s.undo_step(change.step).unwrap());
 
     assert_eq!((s.project().tempo_bpm(), s.project().length_bars()), (90.0, 6));
-    // Nor once it has already been undone.
     s.undo().unwrap();
     s.undo().unwrap();
-    assert!(!s.undo_step(change.step).unwrap());
+    assert!(!s.undo_step(change.step).unwrap(), "nor once the step has already been undone");
 }
 
 #[test]
 fn every_step_has_its_own_name() {
-    let mut s = session();
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     let first = s.set_project(tempo(90.0)).unwrap().step;
     let second = s.set_project(tempo(100.0)).unwrap().step;
     assert_ne!(first, second);
     s.edit(vec![Command::SetLength { bars: 6 }]).unwrap();
-    // The steps in effect, oldest first.
-    let done = s.done_step_ids();
-    assert_eq!(done[..2], [first, second]);
-    assert!(![first, second].contains(&done[2]));
+    let steps_in_effect_oldest_first = s.done_step_ids();
+    assert_eq!(steps_in_effect_oldest_first[..2], [first, second]);
+    assert!(![first, second].contains(&steps_in_effect_oldest_first[2]));
 }
-
-// What becomes of a proposal that is open when the settings change.
 
 const BAR_3: &str = "3.1.000 C4 1/4 v100\n3.2.000 E4 1/4 v100";
 
 #[test]
 fn a_change_of_loop_or_tempo_keeps_an_open_proposal() {
-    let mut s = session();
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     let id = s.write_notes(NotesWrite::new("Synth", 3, 3, BAR_3)).unwrap().id;
     let settings = ProjectSettings { loop_bars: Some((3, 3)), tempo_bpm: Some(90.0), ..ProjectSettings::default() };
 
@@ -175,12 +167,11 @@ fn a_change_of_loop_or_tempo_keeps_an_open_proposal() {
 
 #[test]
 fn a_change_of_length_keeps_an_open_proposal_that_still_fits() {
-    let mut s = session();
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     let id = s.write_notes(NotesWrite::new("Synth", 3, 3, BAR_3)).unwrap().id;
 
-    // Longer, and shorter but still covering bar 3.
-    assert!(!s.set_project(length(8)).unwrap().proposal_discarded);
-    assert!(!s.set_project(length(3)).unwrap().proposal_discarded);
+    assert!(!s.set_project(length(8)).unwrap().proposal_discarded, "longer");
+    assert!(!s.set_project(length(3)).unwrap().proposal_discarded, "shorter but still covering bar 3");
 
     assert_eq!(s.proposal().map(|p| p.id), Some(id));
     assert!(s.accept(id).unwrap().is_some(), "and it can still be accepted");
@@ -188,7 +179,7 @@ fn a_change_of_length_keeps_an_open_proposal_that_still_fits() {
 
 #[test]
 fn a_change_of_length_discards_an_open_proposal_that_reaches_past_the_new_end() {
-    let mut s = session();
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     s.write_notes(NotesWrite::new("Synth", 3, 3, BAR_3)).unwrap();
 
     let change = s.set_project(length(2)).unwrap();
@@ -199,7 +190,7 @@ fn a_change_of_length_discards_an_open_proposal_that_reaches_past_the_new_end() 
 
 #[test]
 fn a_refused_change_leaves_an_open_proposal_alone() {
-    let mut s = session();
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     let id = s.write_notes(NotesWrite::new("Synth", 3, 3, BAR_3)).unwrap().id;
     s.set_project(length(0)).unwrap_err();
     assert_eq!(s.proposal().map(|p| p.id), Some(id));
@@ -207,7 +198,7 @@ fn a_refused_change_leaves_an_open_proposal_alone() {
 
 #[test]
 fn undoing_and_redoing_a_change_of_length_keeps_a_proposal_that_still_fits() {
-    let mut s = session();
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     let id = s.write_notes(NotesWrite::new("Synth", 3, 3, BAR_3)).unwrap().id;
     let change = s.set_project(length(8)).unwrap();
 
@@ -219,7 +210,7 @@ fn undoing_and_redoing_a_change_of_length_keeps_a_proposal_that_still_fits() {
 
 #[test]
 fn undoing_a_change_of_length_discards_a_proposal_written_in_the_bars_that_go() {
-    let mut s = session();
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     let change = s.set_project(length(8)).unwrap();
     s.edit(vec![Command::AddNote { track: saw_core::TrackId(s.project().tracks()[0].id.0), pitch: C4, start_tick: 6 * BAR, duration_ticks: QUARTER, velocity: 100 }]).unwrap();
     s.undo().unwrap();
@@ -232,7 +223,7 @@ fn undoing_a_change_of_length_discards_a_proposal_written_in_the_bars_that_go() 
 
 #[test]
 fn a_change_of_length_by_hand_treats_an_open_proposal_the_same_way() {
-    let mut s = session();
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     let id = s.write_notes(NotesWrite::new("Synth", 3, 3, BAR_3)).unwrap().id;
     s.edit(vec![Command::SetLength { bars: 6 }]).unwrap();
     assert_eq!(s.proposal().map(|p| p.id), Some(id), "it still fits");
@@ -242,42 +233,42 @@ fn a_change_of_length_by_hand_treats_an_open_proposal_the_same_way() {
 
 #[test]
 fn a_change_that_only_makes_room_to_write_says_so() {
-    // The fixture's clip ends at bar 4; a second, shorter track makes "4 bars" worth applying again.
     let (mut project, _) = project_with(Vec::new());
-    let clip = project.add_clip(saw_core::Clip::midi(BAR, Vec::new()));
-    let track = project.add_track("Bass");
-    project.place_clip(track, clip, 0);
+    let one_bar_clip = project.add_clip(saw_core::Clip::midi(BAR, Vec::new()));
+    let bass_shorter_than_the_project = project.add_track("Bass");
+    project.place_clip(bass_shorter_than_the_project, one_bar_clip, 0);
     let mut s = Session::new(project);
+    let the_length_it_already_has = length(4);
 
-    let change = s.set_project(length(4)).unwrap();
+    let change = s.set_project(the_length_it_already_has).unwrap();
 
     assert_eq!(change.changes, ["Room made to write up to the end of the project"]);
 }
 
 #[test]
 fn a_length_out_of_range_is_refused_as_a_length_even_beside_a_loop() {
-    let mut s = session();
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     let refused = s.set_project(ProjectSettings { length_bars: Some(0), loop_bars: Some((1, 2)), ..ProjectSettings::default() }).unwrap_err();
     assert_eq!(refused.to_string(), "nothing was changed: a project must be 1 to 999 bars long (got 0)");
 }
 
 #[test]
 fn a_bad_loop_is_said_before_a_bad_tempo() {
-    let mut s = session();
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     let refused = s.set_project(ProjectSettings { tempo_bpm: Some(900.0), ..looping(3, 6) }).unwrap_err();
     assert_eq!(refused, SettingsError::BadLoopBars { first: 3, last: 6, length_bars: 4 });
 }
 
 #[test]
 fn a_value_the_project_refuses_is_said_before_settings_it_already_has() {
-    let mut s = session();
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     let refused = s.set_project(ProjectSettings { tempo_bpm: Some(900.0), ..length(4) }).unwrap_err();
     assert_eq!(refused.to_string(), "nothing was changed: the tempo must be 20 to 300 bpm");
 }
 
 #[test]
 fn a_loop_is_judged_against_the_length_set_in_the_same_call() {
-    let mut s = session();
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     let lengthened = ProjectSettings { length_bars: Some(8), ..looping(7, 8) };
 
     s.set_project(lengthened).unwrap();

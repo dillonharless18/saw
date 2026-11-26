@@ -1276,10 +1276,6 @@ impl Session {
         }
     }
 
-    /// Choose which variation of proposal `id` is shown, heard and applied on
-    /// accept; picking one also switches to hearing the proposal. Returns
-    /// false, and changes nothing, unless that proposal is the open one and
-    /// has a variation at `index`.
     pub fn select_variation(&mut self, id: u32, index: usize) -> bool {
         match &mut self.proposal {
             Some(proposal) if proposal.id == id && index < proposal.variations.len() => {
@@ -1291,21 +1287,21 @@ impl Session {
         }
     }
 
-    /// Apply the open proposal's selected variation as one undo step and
-    /// return the notes it added. `None`, and nothing changes, unless the open proposal is the
-    /// one with this `id`: the caller accepts what it was shown, not whatever
-    /// has replaced it since.
     pub fn accept(&mut self, id: u32) -> Result<Option<Vec<NoteRef>>, CommandError> {
-        if self.proposal.as_ref().map(|p| p.id) != Some(id) {
-            return Ok(None);
-        }
-        let Some(proposal) = self.close_proposal() else {
+        let Some(proposal) = self.close_proposal_with_id(id) else {
             return Ok(None);
         };
         self.history.apply(&mut self.project, proposal.chosen().commands()).map(Some)
     }
 
-    /// Drop the open proposal. Returns whether there was one.
+    fn close_proposal_with_id(&mut self, id: u32) -> Option<Proposal> {
+        let is_open = self.proposal.as_ref().is_some_and(|open| open.id == id);
+        if !is_open {
+            return None;
+        }
+        self.close_proposal()
+    }
+
     pub fn reject(&mut self) -> bool {
         self.close_proposal().is_some()
     }

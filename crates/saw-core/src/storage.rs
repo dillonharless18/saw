@@ -532,47 +532,68 @@ impl ClipFile {
         let mut last_id = 0;
         let mut notes = Vec::with_capacity(self.notes.len());
         for note in self.notes {
-            // Notes are kept in id order (see `Clip::restore_note`), ids from 1.
-            if note.id <= last_id {
-                return Err(damaged(format!("the notes of clip {clip} are not in order of their ids")));
-            }
-            last_id = note.id;
-            let wrong = if note.pitch > MIDI_MAX {
-                Some(format!("pitch {}", note.pitch))
-            } else if note.velocity > MIDI_MAX {
-                Some(format!("velocity {}", note.velocity))
-            } else if note.duration_ticks < 1 {
-                Some("no length".to_string())
-            } else if note.duration_ticks > MAX_TICKS {
-                Some("a length that is too long".to_string())
-            } else {
-                None
-            };
-            if let Some(wrong) = wrong {
-                return Err(damaged(format!("a note in clip {clip} has {wrong}")));
-            }
-            // A note may start past its clip's end, hidden there, but no further than any tick may reach.
-            if note.start_tick > MAX_TICKS {
-                return Err(damaged(format!("a note in clip {clip} starts too late")));
-            }
-            notes.push((
-                NoteId(note.id),
-                Note::new(note.pitch, note.start_tick, note.duration_ticks, note.velocity),
-            ));
+            let (id, note) = note.into_note(clip, last_id)?;
+            last_id = id.0;
+            notes.push((id, note));
         }
-        if self.next_note_id > MAX_FILE_COUNTER {
-            return Err(damaged(format!("the note counter of clip {clip} is too large")));
-        }
-        if self.next_note_id <= last_id {
-            return Err(damaged(format!(
-                "the note counter of clip {clip} would give out an id already in use"
-            )));
-        }
+        check_note_counter(clip, self.next_note_id, last_id)?;
         Ok(Clip {
             length_ticks: self.length_ticks,
             content: ClipContent::Midi { notes },
             next_note_id: self.next_note_id,
         })
+    }
+}
+
+fn check_note_counter(clip: u32, next_note_id: u32, last_id: u32) -> Result<(), StorageError> {
+    if next_note_id > MAX_FILE_COUNTER {
+        return Err(damaged(format!("the note counter of clip {clip} is too large")));
+    }
+    if next_note_id <= last_id {
+        return Err(damaged(format!("the note counter of clip {clip} would give out an id already in use")));
+    }
+    Ok(())
+}
+
+impl NoteFile {
+    fn into_note(self, clip: u32, last_id: u32) -> Result<(NoteId, Note), StorageError> {
+        if !self.comes_after(last_id) {
+            return Err(damaged(format!("the notes of clip {clip} are not in order of their ids")));
+        }
+        if let Some(fault) = self.fault() {
+            return Err(damaged(format!("a note in clip {clip} has {fault}")));
+        }
+        if !self.starts_within_reach() {
+            return Err(damaged(format!("a note in clip {clip} starts too late")));
+        }
+        Ok((
+            NoteId(self.id),
+            Note::new(self.pitch, self.start_tick, self.duration_ticks, self.velocity),
+        ))
+    }
+
+    fn comes_after(&self, last_id: u32) -> bool {
+        self.id > last_id
+    }
+
+    fn fault(&self) -> Option<String> {
+        if self.pitch > MIDI_MAX {
+            return Some(format!("pitch {}", self.pitch));
+        }
+        if self.velocity > MIDI_MAX {
+            return Some(format!("velocity {}", self.velocity));
+        }
+        if self.duration_ticks < 1 {
+            return Some("no length".to_string());
+        }
+        if self.duration_ticks > MAX_TICKS {
+            return Some("a length that is too long".to_string());
+        }
+        None
+    }
+
+    fn starts_within_reach(&self) -> bool {
+        self.start_tick <= MAX_TICKS
     }
 }
 

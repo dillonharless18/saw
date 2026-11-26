@@ -1,6 +1,6 @@
 mod common;
 
-use common::{a_note_not_in_the_clip_of, add_sixteenth, one_clip_project, OneClip, project_with, refs, refs_of, summary, BAR, C4, E4, FIXTURE_CLIP_END, FIXTURE_CLIP_LENGTH, FIXTURE_CLIP_START, SIXTEENTH};
+use common::{a_note_not_in_the_clip_of, add_sixteenth, four_four, one_clip_project, OneClip, project_with, refs, refs_of, set_clip_length, summary, BAR, C4, E4, FIXTURE_CLIP_END, FIXTURE_CLIP_LENGTH, FIXTURE_CLIP_START, SIXTEENTH};
 use saw_core::{Clip, Command, CommandError, History, Note, NoteRef, Project};
 
 #[test]
@@ -28,6 +28,42 @@ fn adding_a_note_where_no_clip_is_placed_is_rejected() {
         );
     }
     assert!(summary(&p).is_empty());
+}
+
+fn refusal_for_a_note_at(p: &mut Project, track: saw_core::TrackId, tick: u64) -> String {
+    p.apply(add_sixteenth(track, C4, tick)).expect_err("a note outside every clip is refused").to_string()
+}
+
+#[test]
+fn a_note_in_the_gap_between_two_clips_names_the_bars_and_the_tracks_clips() {
+    let mut p = four_four();
+    let track = p.add_track("Bass");
+    let first = p.add_clip(Clip::midi(2 * BAR, vec![]));
+    let second = p.add_clip(Clip::midi(BAR, vec![]));
+    p.place_clip(track, first, 0);
+    p.place_clip(track, second, 8 * BAR);
+    set_clip_length(&mut p, first, BAR);
+
+    assert_eq!(
+        refusal_for_a_note_at(&mut p, track, 2 * BAR),
+        "\"Bass\" has no clip at bars 2 to 8. Its clips are bars 1 and 9."
+    );
+}
+
+#[test]
+fn a_note_after_the_only_clip_names_the_one_bar_and_that_clip() {
+    let OneClip { mut project, track, clip } = one_clip_project(Clip::midi(FIXTURE_CLIP_LENGTH, vec![]), FIXTURE_CLIP_START);
+    set_clip_length(&mut project, clip, BAR);
+
+    assert_eq!(refusal_for_a_note_at(&mut project, track, 3 * BAR), "\"Synth\" has no clip at bar 4. Its clip is bar 3.");
+}
+
+#[test]
+fn a_note_on_a_track_with_no_clips_says_it_has_none() {
+    let mut p = four_four();
+    let track = p.add_track("Bass");
+
+    assert_eq!(refusal_for_a_note_at(&mut p, track, BAR), "\"Bass\" has no clips.");
 }
 
 #[test]

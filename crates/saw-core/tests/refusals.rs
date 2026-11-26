@@ -2,15 +2,24 @@ mod common;
 
 use common::{BAR, C4, QUARTER, four_four};
 use saw_core::{
-    Clip, ClipId, CommandError, CopyError, MixError, Note, NoteId, NoteRef, NotesError, RegionError, Session, SettingsError, Sound,
+    BarSpan, Clip, ClipId, CommandError, CopyError, MixError, Note, NoteId, NoteRef, NotesError, RegionError, Session, SettingsError, Sound,
     TrackChangeError, TrackId, Transform, TransformError, TransformTarget, WriteError,
 };
 
 const NOTE_3_IN_CLIP_2: NoteRef = NoteRef { clip: ClipId(2), note: NoteId(3) };
 
 #[test]
-fn no_clip_at_names_the_track_and_the_tick() {
-    assert_eq!(CommandError::NoClipAt { track: TrackId(1), tick: 7680 }.to_string(), "no clip on track 1 at tick 7680");
+fn no_clip_at_names_the_track_its_gap_and_its_clips() {
+    let gap = BarSpan { first: 9, last: 12 };
+    let clips = vec![BarSpan { first: 1, last: 8 }, BarSpan { first: 13, last: 16 }];
+    let refusal = CommandError::NoClipAt { track: TrackId(1), name: "Bass".into(), gap, clips };
+    assert_eq!(refusal.to_string(), "\"Bass\" has no clip at bars 9 to 12. Its clips are bars 1 to 8 and 13 to 16.");
+}
+
+#[test]
+fn no_clip_at_with_one_bar_and_one_clip_says_bar_and_clip() {
+    let refusal = CommandError::NoClipAt { track: TrackId(1), name: "Bass".into(), gap: BarSpan { first: 4, last: 4 }, clips: vec![BarSpan { first: 3, last: 3 }] };
+    assert_eq!(refusal.to_string(), "\"Bass\" has no clip at bar 4. Its clip is bar 3.");
 }
 
 #[test]
@@ -155,10 +164,11 @@ fn a_write_with_notes_outside_its_bars_lists_them() {
 
 #[test]
 fn a_write_the_project_refuses_names_the_note_and_the_reason() {
-    let refused = WriteError::Refused { position: "1.1.000".into(), reason: CommandError::NoClipAt { track: TrackId(1), tick: 0 } };
+    let reason = CommandError::NoClipAt { track: TrackId(1), name: "Bass".into(), gap: BarSpan { first: 1, last: 1 }, clips: vec![] };
+    let refused = WriteError::Refused { position: "1.1.000".into(), reason };
     assert_eq!(
         refused.to_string(),
-        "nothing was written: the note at 1.1.000 cannot be placed (no clip on track 1 at tick 0). Notes can only go where the track has a clip."
+        "nothing was written: the note at 1.1.000 cannot be placed (\"Bass\" has no clips.). Notes can only go where the track has a clip."
     );
 }
 

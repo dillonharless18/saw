@@ -103,8 +103,19 @@ impl Command {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BarSpan {
+    pub first: u32,
+    pub last: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommandError {
-    NoClipAt { track: TrackId, tick: u64 },
+    NoClipAt {
+        track: TrackId,
+        name: String,
+        gap: BarSpan,
+        clips: Vec<BarSpan>,
+    },
     UnknownNote(NoteRef),
     NoteExists(NoteRef),
     OutOfRange(Option<NoteRef>),
@@ -130,9 +141,7 @@ pub enum CommandError {
 impl fmt::Display for CommandError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            CommandError::NoClipAt { track, tick } => {
-                write!(f, "no clip on track {} at tick {tick}", track.0)
-            }
+            CommandError::NoClipAt { name, gap, clips, .. } => f.write_str(&no_clip_words(name, gap, clips)),
             CommandError::UnknownNote(r) => {
                 write!(f, "no note {} in clip {}", r.note.0, r.clip.0)
             }
@@ -189,6 +198,34 @@ impl fmt::Display for CommandError {
 }
 
 impl std::error::Error for CommandError {}
+
+fn no_clip_words(name: &str, gap: &BarSpan, clips: &[BarSpan]) -> String {
+    if clips.is_empty() {
+        return format!("\"{name}\" has no clips.");
+    }
+    let (verb, noun) = if clips.len() == 1 { ("is", "clip") } else { ("are", "clips") };
+    format!("\"{name}\" has no clip at {}. Its {noun} {verb} {}.", bars_words(std::slice::from_ref(gap)), bars_words(clips))
+}
+
+fn bars_words(spans: &[BarSpan]) -> String {
+    let word = match spans {
+        [BarSpan { first, last }] if first == last => "bar",
+        _ => "bars",
+    };
+    let parts: Vec<String> = spans
+        .iter()
+        .map(|span| if span.first == span.last { span.first.to_string() } else { format!("{} to {}", span.first, span.last) })
+        .collect();
+    format!("{word} {}", join_with_and(&parts))
+}
+
+fn join_with_and(parts: &[String]) -> String {
+    match parts {
+        [] => String::new(),
+        [only] => only.clone(),
+        [init @ .., last] => format!("{} and {last}", init.join(", ")),
+    }
+}
 
 fn describe(r: &Option<NoteRef>) -> String {
     match r {
@@ -796,14 +833,45 @@ impl Project {
     }
 
     fn clip_at(&self, track: TrackId, tick: u64) -> Result<ClipPlacement, CommandError> {
-        let no_clip = || CommandError::NoClipAt { track, tick };
-        let track = self.tracks.iter().find(|t| t.id == track).ok_or_else(no_clip)?;
+        let track = self.tracks.iter().find(|t| t.id == track).ok_or(CommandError::UnknownTrack(track))?;
         track
             .placements
             .iter()
             .find(|pl| self.clip(pl.clip).is_some_and(|c| pl.to_clip(tick, c.length_ticks).is_some()))
             .copied()
-            .ok_or_else(no_clip)
+            .ok_or_else(|| self.no_clip_at(track, tick))
+    }
+
+    fn no_clip_at(&self, track: &Track, tick: u64) -> CommandError {
+        let clip_spans: Vec<(u64, u64)> = track
+            .placements
+            .iter()
+            .filter_map(|p| Some((p.start_tick, p.start_tick + self.clip(p.clip)?.length_ticks)))
+            .collect();
+        let gap_start = clip_spans.iter().filter(|(_, end)| *end <= tick).map(|(_, end)| *end).max().unwrap_or(0);
+        let gap_end = clip_spans
+            .iter()
+            .filter(|(start, _)| *start > tick)
+            .map(|(start, _)| *start)
+            .min()
+            .unwrap_or(self.length_ticks().max(tick + 1));
+        let mut clips = clip_spans;
+        clips.sort_unstable();
+        CommandError::NoClipAt {
+            track: track.id,
+            name: track.name.clone(),
+            gap: self.bar_span(gap_start, gap_end),
+            clips: clips.into_iter().map(|(start, end)| self.bar_span(start, end)).collect(),
+        }
+    }
+
+    fn bar_span(&self, from_tick: u64, until_tick: u64) -> BarSpan {
+        let ticks_per_bar = self.time_signature.ticks_per_bar();
+        let last_tick = until_tick.saturating_sub(1).max(from_tick);
+        BarSpan {
+            first: (from_tick / ticks_per_bar + 1) as u32,
+            last: (last_tick / ticks_per_bar + 1) as u32,
+        }
     }
 
     fn edit_notes(

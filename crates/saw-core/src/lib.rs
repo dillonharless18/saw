@@ -481,7 +481,7 @@ mod session;
 pub mod storage;
 mod transform;
 
-pub use commands::{Command, CommandError};
+pub use commands::{BarSpan, Command, CommandError};
 pub use history::History;
 pub use mix::{REST_VOLUME, TrackSetting};
 pub use sound::{PADS, Pad, SOUNDS, Sound};

@@ -26,5 +26,6 @@ session.
   a change of format, with a new version if older apps could misread it.
 - A new setting in the model needs a field in the file types, a default
   for older files, and a check when it is opened.
-- A file from a newer version is refused before anything else in it is
-  read.
+- A file from a newer version is refused after three checks: that it is
+  not empty, that it is JSON, and that it names its format. The version is
+  checked next, before the file's layout or any other field is read.

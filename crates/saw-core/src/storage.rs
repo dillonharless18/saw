@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -15,7 +15,7 @@ pub const PROJECT_FILE: &str = "project.json";
 pub const FOLDER_EXTENSION: &str = "saw";
 
 const PROJECT_FORMAT: &str = "saw-project";
-const PROJECT_VERSION: u64 = 1;
+const PROJECT_VERSION: u64 = 2;
 
 const LARGEST_COUNTER_WITH_ROOM_TO_COUNT: u32 = 1 << 31;
 
@@ -319,6 +319,7 @@ impl ProjectFile {
         check_ids_given_out_once(ids_drawn_from_the_shared_counter(&self.tracks, &self.clips), self.next_id)?;
         let clips = into_clips(self.clips)?;
         let tracks = into_tracks(self.tracks, &clips)?;
+        check_placements(&tracks, &clips)?;
         let key = self.key.map(KeyFile::into_key).transpose()?;
 
         Ok(Project {
@@ -413,6 +414,51 @@ fn check_ids_given_out_once(ids: impl Iterator<Item = u32>, next_id: u32) -> Res
         }
     }
     Ok(())
+}
+
+fn check_placements(tracks: &[Track], clips: &[(ClipId, Clip)]) -> Result<(), StorageError> {
+    check_each_clip_placed_once(tracks)?;
+    let lengths: HashMap<ClipId, u64> = clips.iter().map(|(id, clip)| (*id, clip.length_ticks)).collect();
+    for track in tracks {
+        check_clips_do_not_overlap(track, &lengths)?;
+    }
+    check_each_clip_placed(tracks, clips)
+}
+
+fn check_each_clip_placed_once(tracks: &[Track]) -> Result<(), StorageError> {
+    let mut seen = HashSet::new();
+    for placement in tracks.iter().flat_map(|t| &t.placements) {
+        if !seen.insert(placement.clip) {
+            return Err(damaged(format!("clip {} is placed twice", placement.clip.0)));
+        }
+    }
+    Ok(())
+}
+
+fn check_clips_do_not_overlap(track: &Track, lengths: &HashMap<ClipId, u64>) -> Result<(), StorageError> {
+    let mut spans: Vec<(u64, u64)> = track
+        .placements
+        .iter()
+        .filter_map(|p| lengths.get(&p.clip).map(|length| (p.start_tick, p.start_tick + length)))
+        .filter(|(start, end)| start < end)
+        .collect();
+    spans.sort_unstable();
+    let mut reached = 0;
+    for (start, end) in spans {
+        if start < reached {
+            return Err(damaged(format!("track \"{}\" has clips that overlap", track.name)));
+        }
+        reached = end;
+    }
+    Ok(())
+}
+
+fn check_each_clip_placed(tracks: &[Track], clips: &[(ClipId, Clip)]) -> Result<(), StorageError> {
+    let placed: HashSet<ClipId> = tracks.iter().flat_map(|t| &t.placements).map(|p| p.clip).collect();
+    match clips.iter().find(|(id, _)| !placed.contains(id)) {
+        Some((id, _)) => Err(damaged(format!("clip {} is placed on no track", id.0))),
+        None => Ok(()),
+    }
 }
 
 fn into_clips(clips: Vec<ClipFile>) -> Result<Vec<(ClipId, Clip)>, StorageError> {

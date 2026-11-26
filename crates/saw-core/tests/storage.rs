@@ -8,7 +8,7 @@ use saw_core::storage::{self, StorageError};
 use saw_core::{Clip, Command, Key, Note, NotesWrite, Project, Session, Sound, TimeSignature, TrackSetting};
 use serde_json::{Value, json};
 
-const NEWEST_PROJECT_VERSION: u64 = 1;
+const NEWEST_PROJECT_VERSION: u64 = 2;
 
 fn busy_project() -> Project {
     let mut p = Project::empty(TimeSignature::new(6, 8));
@@ -113,7 +113,7 @@ fn a_reopened_project_carries_on_as_the_original_would() {
 #[test]
 fn the_file_is_readable_text_that_names_its_format_and_version() {
     let text = busy_project().to_file_text();
-    assert!(text.starts_with("{\n  \"format\": \"saw-project\",\n  \"version\": 1,\n"), "{text}");
+    assert!(text.starts_with("{\n  \"format\": \"saw-project\",\n  \"version\": 2,\n"), "{text}");
     assert!(text.contains("\"tempo_bpm\": 97.3"), "{text}");
     assert!(text.contains("\"name\": \"Bass\""), "{text}");
     assert!(text.contains("\"pitch\": 36"), "{text}");
@@ -137,12 +137,57 @@ fn the_undo_history_and_an_open_proposal_are_not_saved() {
 #[test]
 fn a_file_from_a_newer_version_is_refused_as_such_whatever_else_it_holds() {
     let mut file = saved();
-    file["version"] = json!(NEWEST_PROJECT_VERSION + 1);
+    file["version"] = json!(3);
     file["tempo_bpm"] = json!("fast");
     assert_eq!(
         refusal(&file),
-        "it was made by a newer version of SAW (file format 2; this version reads up to 1)"
+        "it was made by a newer version of SAW (file format 3; this version reads up to 2)"
     );
+}
+
+#[test]
+fn a_version_1_file_opens_under_version_2_unchanged() {
+    let opened = Project::from_file_text(include_str!("fixtures/project-version-1.json")).unwrap();
+    assert_eq!(opened, project_with_every_field_set());
+    assert_eq!(opened.to_file_text(), include_str!("fixtures/project.json"));
+}
+
+#[test]
+fn overlapping_placements_a_clip_placed_twice_and_a_clip_placed_on_no_track_are_damaged() {
+    let cases: Vec<(&str, Damage, &str)> = vec![
+        (
+            "overlapping",
+            |f| {
+                f["next_id"] = json!(7);
+                f["clips"].as_array_mut().unwrap().push(json!({"id": 6, "length_ticks": 1000, "notes": [], "next_note_id": 1}));
+                f["tracks"][0]["placements"].as_array_mut().unwrap().push(json!({"clip": 6, "start_tick": 5760}));
+            },
+            "track \"Synth\" has clips that overlap",
+        ),
+        (
+            "placed twice on one track",
+            |f| f["tracks"][0]["placements"].as_array_mut().unwrap().push(json!({"clip": 1, "start_tick": 0})),
+            "clip 1 is placed twice",
+        ),
+        (
+            "placed twice on two tracks",
+            |f| f["tracks"][1]["placements"].as_array_mut().unwrap().push(json!({"clip": 1, "start_tick": 0})),
+            "clip 1 is placed twice",
+        ),
+        ("placed on no track", |f| f["tracks"][1]["placements"] = json!([]), "clip 4 is placed on no track"),
+    ];
+    for (name, damage, expected) in cases {
+        assert_eq!(refusal_of(damage), format!("it is damaged: {expected}"), "{name}");
+    }
+}
+
+#[test]
+fn clips_that_touch_on_one_track_do_not_overlap() {
+    let mut file = saved();
+    file["next_id"] = json!(7);
+    file["clips"].as_array_mut().unwrap().push(json!({"id": 6, "length_ticks": 1000, "notes": [], "next_note_id": 1}));
+    file["tracks"][0]["placements"].as_array_mut().unwrap().push(json!({"clip": 6, "start_tick": 11520}));
+    assert!(Project::from_file_text(&file.to_string()).is_ok());
 }
 
 #[test]

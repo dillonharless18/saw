@@ -625,8 +625,8 @@ export function changeTrackTool(
     },
     async run(input) {
       // Model output: check it before it reaches the core.
-      const { operation, track = null, name = null, sound = NO_SOUND } = inUse(input, { track: "", name: "" });
-      const aSound = isName(sound) && sound !== NO_SOUND;
+      const { operation, track = null, name = null, sound = null } = inUse(input, { track: "", name: "", sound: NO_SOUND });
+      const aSound = isName(sound);
       let change: TrackChange | null = null;
       if (operation === "add" && aSound && (name === null || isName(name))) {
         change = { type: "add", name: name === null ? null : name.trim(), sound };

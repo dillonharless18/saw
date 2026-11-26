@@ -639,3 +639,43 @@ fn a_clip_entry_with_none_takes_the_clip_out_whatever_its_index_says() {
 
     assert!(p.clip(z).is_none());
 }
+
+fn a_move_of(notes: Vec<saw_core::NoteRef>) -> Command {
+    Command::MoveNotes { notes, delta_ticks: 480, delta_pitch: 0 }
+}
+
+#[test]
+fn a_step_keeps_its_id_through_undo_and_redo_and_an_id_is_never_given_again() {
+    let (mut p, track) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100)]);
+    let mut history = History::new();
+    let note = refs(&p);
+
+    history.apply(&mut p, vec![a_move_of(note.clone())]).unwrap();
+    history.apply(&mut p, vec![add_sixteenth(track, E4, 2 * BAR + 960)]).unwrap();
+    assert_eq!((history.done_step_ids(), history.undo_step_id(), history.redo_step_id()), (vec![1, 2], Some(2), None));
+
+    history.undo(&mut p).unwrap();
+    assert_eq!((history.done_step_ids(), history.undo_step_id(), history.redo_step_id()), (vec![1], Some(1), Some(2)));
+
+    history.redo(&mut p).unwrap();
+    assert_eq!((history.done_step_ids(), history.undo_step_id(), history.redo_step_id()), (vec![1, 2], Some(2), None));
+
+    history.undo(&mut p).unwrap();
+    history.apply(&mut p, vec![a_move_of(note)]).unwrap();
+    assert_eq!((history.done_step_ids(), history.undo_step_id(), history.redo_step_id()), (vec![1, 3], Some(3), None));
+}
+
+#[test]
+fn a_step_that_cannot_be_undone_after_the_project_changed_behind_the_history_stays_to_be_undone() {
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, SIXTEENTH, 100)]);
+    let mut history = History::new();
+    let note = refs(&p);
+    history.apply(&mut p, vec![a_move_of(note.clone())]).unwrap();
+    p.apply(Command::DeleteNotes { notes: note }).unwrap();
+    let behind_the_historys_back = timeline(&p);
+
+    assert!(history.undo(&mut p).is_err());
+
+    assert_eq!(timeline(&p), behind_the_historys_back);
+    assert_eq!((history.undo_step_id(), history.redo_step_id()), (Some(1), None));
+}

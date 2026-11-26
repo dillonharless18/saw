@@ -113,7 +113,7 @@ impl Sequence {
                 level_slot: slot_of(n.track.0),
                 played,
                 start_frame: frame(n.start_tick),
-                end_frame: frame(n.start_tick + n.duration_ticks),
+                end_frame: frame(n.start_tick.saturating_add(n.duration_ticks)),
                 velocity: n.velocity,
             })
             .collect();

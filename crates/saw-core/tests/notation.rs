@@ -263,6 +263,8 @@ fn bad_pitches_lengths_and_velocities_are_explained() {
         ("3.1.000 C4 1/5 v100", "length"),
         ("3.1.000 C4 1/128 v100", "length"),
         ("3.1.000 C4 0tk v100", "length"),
+        ("3.1.000 C4 1099511627777tk v100", "length"),
+        ("3.1.000 C4 18446744073709551615tk v100", "length"),
         ("3.1.000 C4 quarter v100", "length"),
         ("3.1.000 C4 1/4 100", "velocity"),
         ("3.1.000 C4 1/4 v128", "velocity"),

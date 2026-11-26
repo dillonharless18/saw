@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use crate::{Key, Note, NoteRef, PADS, PPQ, Pad, Position, Project, Sound, TimelineNote, TrackId};
+use crate::{Key, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Position, Project, Sound, TimelineNote, TrackId};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -302,7 +302,7 @@ impl Project {
     fn facts(&self) -> String {
         let ts = self.time_signature;
         let notes = self.timeline_notes();
-        let extent = match (notes.first(), notes.iter().map(|n| n.start_tick + n.duration_ticks).max()) {
+        let extent = match (notes.first(), notes.iter().map(|n| n.start_tick.saturating_add(n.duration_ticks)).max()) {
             (Some(first), Some(end)) => {
                 // A note ringing past the end of the project stops sounding there.
                 let last_tick = end.min(self.length_ticks()).saturating_sub(1);
@@ -484,12 +484,12 @@ fn parse_length(text: &str) -> Result<u64, String> {
     let problem = || {
         format!(
             "length `{text}` is not a note value from 1/1 to 1/64 (optionally dotted `1/8.` or triplet `1/8t`) \
-             or a tick count of at least 1 such as `420tk`"
+             or a tick count from 1 to {MAX_TICKS} such as `420tk`"
         )
     };
     let lower = text.to_ascii_lowercase();
     if let Some(ticks) = lower.strip_suffix("tk") {
-        return ticks.parse().ok().filter(|t| *t >= 1).ok_or_else(problem);
+        return ticks.parse().ok().filter(|t| (1..=MAX_TICKS).contains(t)).ok_or_else(problem);
     }
     let value = lower.strip_prefix("1/").ok_or_else(problem)?;
     let (value, numerator, denominator) = if let Some(v) = value.strip_suffix('.') {

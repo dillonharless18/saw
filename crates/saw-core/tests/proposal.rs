@@ -1257,3 +1257,23 @@ fn a_range_past_the_end_is_said_before_notes_that_cannot_be_read() {
         WriteError::BeyondProject { bars: "bars 4 to 5".to_string(), length_bars: 4 }
     );
 }
+
+#[test]
+fn a_note_written_longer_than_a_project_holds_is_refused_and_nothing_is_proposed() {
+    for length in [u64::MAX, (1 << 40) + 1] {
+        let mut s = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+        let refused = write_over_bars(&mut s, "Synth", 3, 3, &format!("3.1.000 C4 {length}tk v96")).map(|_| ());
+        assert!(matches!(refused, Err(WriteError::Notes(_))), "{length}tk: {refused:?}");
+        assert!(s.proposal().is_none());
+        assert_eq!(s.hearing(), Hearing::Original);
+    }
+    let mut s = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    assert!(write_over_bars(&mut s, "Synth", 3, 3, "3.1.000 C4 1099511627776tk v96").is_ok());
+}
+
+#[test]
+fn a_note_of_any_length_built_by_hand_can_still_be_described() {
+    let (p, _) = project_with(vec![Note::new(C4, 0, u64::MAX, 100)]);
+    let context = Session::new(p).chat_context(&[], None);
+    assert!(context.contains("\"Synth\""));
+}

@@ -120,6 +120,7 @@ pub enum CommandError {
     NoteExists(NoteRef),
     OutOfRange(Option<NoteRef>),
     TooShort(Option<NoteRef>),
+    TooLong(Option<NoteRef>),
     BadLength { bars: u32 },
     BadTempo,
     NoStep,
@@ -155,6 +156,9 @@ impl fmt::Display for CommandError {
             ),
             CommandError::TooShort(r) => {
                 write!(f, "{} would be shorter than one tick", describe(r))
+            }
+            CommandError::TooLong(r) => {
+                write!(f, "{} would be longer than {MAX_TICKS} ticks", describe(r))
             }
             CommandError::BadLength { bars } => {
                 write!(f, "a project must be 1 to {MAX_BARS} bars long (got {bars})")
@@ -299,6 +303,9 @@ fn keep_note_rules(note: Note, clip_length: u64, sound: Sound, named: Option<Not
     }
     if note.duration_ticks < 1 {
         return Err(CommandError::TooShort(named));
+    }
+    if note.duration_ticks > MAX_TICKS {
+        return Err(CommandError::TooLong(named));
     }
     Ok(note)
 }

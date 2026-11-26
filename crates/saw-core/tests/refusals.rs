@@ -381,3 +381,12 @@ fn a_transformed_note_the_project_refuses_is_said_with_its_position_and_the_proj
     );
     assert_eq!(s.proposal(), None);
 }
+
+#[test]
+fn too_long_names_the_note_or_calls_it_the_new_note_and_states_the_longest() {
+    assert_eq!(
+        CommandError::TooLong(Some(NOTE_3_IN_CLIP_2)).to_string(),
+        "note 3 in clip 2 would be longer than 1099511627776 ticks"
+    );
+    assert_eq!(CommandError::TooLong(None).to_string(), "the new note would be longer than 1099511627776 ticks");
+}

@@ -564,3 +564,16 @@ fn the_fixtures_clip_and_track_ids_come_in_the_order_they_are_added() {
     let OneClip { track, clip, .. } = one_clip_project(Clip::midi(BAR, Vec::new()), 0);
     assert!(clip.0 < track.0, "clip {clip:?} is added before track {track:?}");
 }
+
+#[test]
+fn adding_or_lengthening_a_note_past_the_longest_length_a_project_holds_is_rejected() {
+    let longest = 1 << 40;
+    let (mut p, track) = project_with(vec![Note::new(C4, 0, longest, 100)]);
+    let before = summary(&p);
+    let add = Command::AddNote { track, pitch: E4, start_tick: 2 * BAR, duration_ticks: longest + 1, velocity: 100 };
+
+    assert!(matches!(p.apply(add), Err(CommandError::TooLong(None))));
+    let lengthen = Command::ResizeNotes { notes: refs(&p), delta_ticks: 1 };
+    assert!(matches!(p.apply(lengthen), Err(CommandError::TooLong(Some(_)))));
+    assert_eq!(summary(&p), before);
+}

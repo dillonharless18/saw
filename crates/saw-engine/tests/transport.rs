@@ -1024,3 +1024,11 @@ fn several_soloed_tracks_are_heard_together_and_the_rest_are_not() {
     muted_handle.play();
     assert_eq!(render(&mut soloed, HALF_SECOND), render(&mut muted, HALF_SECOND));
 }
+
+#[test]
+fn a_note_of_any_length_built_by_hand_still_makes_a_sequence() {
+    let (mut handle, mut processor) = engine_with(&project_with(vec![Note::new(A4, 960, u64::MAX, 100)]));
+    handle.play();
+    let heard = channel(&render(&mut processor, SAMPLE_RATE as usize), 0);
+    assert!(heard.iter().any(|s| *s != 0.0));
+}

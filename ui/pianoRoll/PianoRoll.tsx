@@ -100,7 +100,7 @@ function moveBounds(project: ProjectView, vp: Viewport) {
   return { startTick: 0, endTick: project.lengthTicks, rows: vp.rows };
 }
 
-/** The drag's effect so far, for drawing a preview. */
+/** The drag's effect so far: drawn as a preview, and made when the drag ends. */
 function dragPreview(drag: Drag, project: ProjectView, vp: Viewport, grid: number): DragDeltas {
   const from = pointToCell(drag.origin, vp);
   const to = pointToCell(drag.current, vp);
@@ -131,7 +131,7 @@ function draw(
   drag: Drag | null,
   grid: number,
   loop: TickRange,
-  rollRowList: readonly RollRow[],
+  drawnRows: readonly RollRow[],
   gutter: number,
 ) {
   const c = themeColours();
@@ -140,7 +140,7 @@ function draw(
   ctx.clearRect(0, 0, vp.width + gutter, vp.height);
 
   // The rows and the gutter: piano keys, or on a drum track the kit's pads.
-  for (const { pitch, label, band, mark } of rollRowList) {
+  for (const { pitch, label, band, mark } of drawnRows) {
     const y = pitchToY(pitch, vp);
     // The bands always mean the piano's white and black keys; a pad's row is plain.
     ctx.fillStyle = band === "black" ? c.keyBlack : c.keyWhite;
@@ -197,7 +197,7 @@ function draw(
     for (let step = snapDown(vp.startTick, grid); step < end; step += grid) {
       const x = tickToX(step, vp);
       ctx.globalAlpha = Math.floor(step / project.ticksPerBeat) % 2 === 0 ? 1 : 0.55;
-      for (const { pitch } of rollRowList) {
+      for (const { pitch } of drawnRows) {
         ctx.fillRect(x + 1.5, pitchToY(pitch, vp) + 2, stepGap - 3, row - 5);
       }
     }
@@ -413,7 +413,7 @@ export function PianoRoll({
   }
   // A drum track's rows are its pads, whatever notes it holds; its gutter is wide enough for their names.
   const rows = pads ? padRows(pads) : semitoneRows(pianoRange);
-  const rollRowList = rollRows(pianoRange, project.key, pads);
+  const drawnRows = rollRows(pianoRange, project.key, pads);
   const gutter = pads ? PAD_GUTTER : KEY_GUTTER;
 
   // The stretch of the project on screen: all of it until you zoom or scroll.
@@ -474,8 +474,8 @@ export function PianoRoll({
     canvas.width = size.width * dpr;
     canvas.height = size.height * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    draw(ctx, project, behind, vp, playheadTick, selection, drag, grid, loop, rollRowList, gutter);
-    // vp is derived from size, the gutter, the pitch range and the view.
+    draw(ctx, project, behind, vp, playheadTick, selection, drag, grid, loop, drawnRows, gutter);
+    // vp is derived from size, the gutter, the pads or the pitch range, and the view.
   }, [project, behind, pads, playheadTick, size, pianoRange.lowPitch, pianoRange.highPitch, view, themeVersion, selection, drag, grid, loop.startTick, loop.endTick]);
 
   // Pinch or ⌘-scroll zooms around the pointer; a swipe or the wheel slides

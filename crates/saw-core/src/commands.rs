@@ -349,8 +349,7 @@ impl Project {
                 for r in &notes {
                     let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
                     let start_tick = self.quantised_start(*r, note.start_tick, step_ticks);
-                    let clip_length = self.clip(r.clip).expect("the note's clip exists").length_ticks;
-                    check(Note { start_tick, ..note }, clip_length, self.sound_of_clip(r.clip), Some(*r))?;
+                    self.check_note(*r, Note { start_tick, ..note })?;
                     quantised.push((*r, start_tick));
                 }
                 let previous = self.set_starts(quantised);
@@ -359,9 +358,7 @@ impl Project {
             Command::RestoreStarts { notes } => {
                 for (r, start_tick) in &notes {
                     let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
-                    let clip_length = self.clip(r.clip).expect("the note's clip exists").length_ticks;
-                    let moved = Note { start_tick: *start_tick, ..note };
-                    check(moved, clip_length, self.sound_of_clip(r.clip), Some(*r))?;
+                    self.check_note(*r, Note { start_tick: *start_tick, ..note })?;
                 }
                 let restored = notes.iter().map(|(r, _)| *r).collect();
                 let previous = self.set_starts(notes);
@@ -558,12 +555,12 @@ impl Project {
             }
             Command::RestoreNotes { notes } => {
                 for (i, (r, note)) in notes.iter().enumerate() {
-                    let clip = self.clip(r.clip).ok_or(CommandError::UnknownNote(*r))?;
+                    self.clip(r.clip).ok_or(CommandError::UnknownNote(*r))?;
                     let repeated = notes[..i].iter().any(|(earlier, _)| earlier == r);
                     if repeated || self.note(*r).is_some() {
                         return Err(CommandError::NoteExists(*r));
                     }
-                    check(*note, clip.length_ticks, self.sound_of_clip(r.clip), Some(*r))?;
+                    self.check_note(*r, *note)?;
                 }
                 let restored: Vec<NoteRef> = notes.iter().map(|(r, _)| *r).collect();
                 for (r, note) in notes {
@@ -740,8 +737,7 @@ impl Project {
         let mut edited = Vec::with_capacity(refs.len());
         for r in &refs {
             let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
-            let clip_length = self.clip(r.clip).expect("the note's clip exists").length_ticks;
-            let edited_note = check(edit(*r, note)?, clip_length, self.sound_of_clip(r.clip), Some(*r))?;
+            let edited_note = self.check_note(*r, edit(*r, note)?)?;
             // An edit may not carry a note out of the project (one already hidden beyond the end may stay there).
             let offset = self.clip_offset(r.clip);
             let end = self.length_ticks();
@@ -754,6 +750,13 @@ impl Project {
             *self.note_mut(r).expect("checked above") = note;
         }
         Ok(refs)
+    }
+
+    /// `check` for `note` as note `r`, in `r`'s clip, which the caller has
+    /// found is there.
+    fn check_note(&self, r: NoteRef, note: Note) -> Result<Note, CommandError> {
+        let clip_length = self.clip(r.clip).expect("the note's clip exists").length_ticks;
+        check(note, clip_length, self.sound_of_clip(r.clip), Some(r))
     }
 
     pub(crate) fn has_note(&self, r: NoteRef) -> bool {

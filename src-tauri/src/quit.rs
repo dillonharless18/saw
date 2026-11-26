@@ -1,9 +1,3 @@
-//! Quitting, and asking first when quitting would lose work.
-//!
-//! Every way to quit comes through here: the app menu's Quit, closing the
-//! window, and the UI's own `quit` command. The UI shows the prompt; this
-//! module decides whether there is one to show.
-
 use tauri::menu::{Menu, MenuItem, MenuItemKind};
 use tauri::{AppHandle, Emitter, Manager, Window, WindowEvent, Wry};
 
@@ -42,8 +36,8 @@ pub(crate) fn quit(app: AppHandle) {
     app.exit(0);
 }
 
-/// Closing the window asks first too, since closing the only window quits the app.
 pub(crate) fn on_window_event(window: &Window, event: &WindowEvent) {
+    // Closing the only window quits the app, so it asks first too.
     if let WindowEvent::CloseRequested { api, .. } = event {
         if asked_before_quitting(window.app_handle()) {
             api.prevent_close();
@@ -51,9 +45,9 @@ pub(crate) fn on_window_event(window: &Window, event: &WindowEvent) {
     }
 }
 
-/// Replace the app menu's stock Quit with our own, so ⌘Q asks first. The stock
-/// Quit calls macOS's `terminate:` directly, which nothing can stop, so it
-/// would quit past the unsaved-changes prompt.
+/// The stock Quit calls macOS's `terminate:`
+/// directly, which nothing can stop, so it would quit past the
+/// unsaved-changes prompt.
 pub(crate) fn use_own_quit_item(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {
     // The app menu is the first, and Quit its last item.
     let mut replaced = false;

@@ -846,8 +846,10 @@ fn add_file_items(app: &AppHandle, menu: &Menu<tauri::Wry>) -> tauri::Result<()>
     }
 }
 
-/// The stock menu, with its Quit replaced by ours (see `quit::use_own_quit_item`)
-/// and the file commands added.
+/// The stock menu, with the app menu's Quit replaced by one of our own and
+/// the file commands added. The stock Quit calls macOS's `terminate:`
+/// directly, which nothing can stop, so it would quit past the
+/// unsaved-changes prompt.
 fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
     add_file_items(app, &menu)?;

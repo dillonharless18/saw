@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createFakeBridge, settingsAsked, SOUNDS } from "../testing/fakeBridge";
 import { NO_VIEW_CHANGE, type ViewChange } from "../viewChange";
-import { changeTrackTool, claudeTools, copyBarsTool, mixTrackTool, readRegionTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
+import { changeTrackTool, claudeTools, copyBarsTool, NO_PROPOSALS, mixTrackTool, readRegionTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
 
 describe("the read_region tool", () => {
   it("reads the bars the model names", async () => {
@@ -653,7 +653,7 @@ describe("every tool the model is offered", () => {
     bridge: createFakeBridge(),
     scales: [{ id: "major", name: "Major" }],
     sounds: SOUNDS,
-    proposals: { answering: () => null, open: () => null },
+    proposals: NO_PROPOSALS,
     asked: () => [],
     onProposed: () => {},
     onApplied: () => {},

@@ -519,8 +519,8 @@ export function ChatPanel({
       onApplied,
       // Not an undo step, so no card: the track list shows what was set.
       onMixed: (project) => reportProject.current(project),
-      // The view: what Claude selects is then the selection its other tools act on.
       onView: (change) => changeView.current(change),
+      // The view: what Claude selects is then the selection its other tools act on.
       onSelected: (selected) => (asked.current = selected),
     });
   }, [bridge, scales, sounds]);

@@ -116,7 +116,7 @@ export interface Proposals {
   open(): number | null;
 }
 
-const NO_PROPOSALS: Proposals = { answering: () => null, open: () => null };
+export const NO_PROPOSALS: Proposals = { answering: () => null, open: () => null };
 
 /**
  * `write_notes`: the model's way to write notes out (it can also transform
@@ -1031,17 +1031,16 @@ export interface ToolWiring {
   onSelected: (selection: NoteRef[]) => void;
 }
 
-export function claudeTools(wiring: ToolWiring): Tool[] {
-  const { bridge, onProposed, onApplied, onView } = wiring;
+export function claudeTools({ bridge, scales, sounds, proposals, asked, onProposed, onApplied, onMixed, onView, onSelected }: ToolWiring): Tool[] {
   return [
     readRegionTool(bridge),
-    writeNotesTool(bridge, onProposed, wiring.proposals),
-    copyBarsTool(bridge, onProposed, wiring.proposals),
-    transformNotesTool(bridge, onProposed, wiring.asked),
-    setProjectTool(bridge, onApplied, wiring.scales),
-    changeTrackTool(bridge, onApplied, wiring.sounds),
-    mixTrackTool(bridge, wiring.onMixed),
-    setViewTool(onView, wiring.onSelected),
+    writeNotesTool(bridge, onProposed, proposals),
+    copyBarsTool(bridge, onProposed, proposals),
+    transformNotesTool(bridge, onProposed, asked),
+    setProjectTool(bridge, onApplied, scales),
+    changeTrackTool(bridge, onApplied, sounds),
+    mixTrackTool(bridge, onMixed),
+    setViewTool(onView, onSelected),
     setNotesBehindTool(onView),
   ];
 }

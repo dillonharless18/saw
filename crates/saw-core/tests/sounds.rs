@@ -352,7 +352,7 @@ fn a_pads_name_is_refused_on_a_track_of_pitches_and_claude_is_told_why() {
     assert!(s.proposal().is_none());
 }
 
-fn synth_bass_and_drums() -> (Session, [TrackId; 3]) {
+fn synth_drums_and_bass() -> (Session, [TrackId; 3]) {
     let (mut s, drums) = new_synth_project_plus_drums();
     add(&mut s, "Low end", Sound::Bass).unwrap();
     let synth = s.project().tracks()[0].id;
@@ -373,7 +373,7 @@ fn synth_bass_and_drums() -> (Session, [TrackId; 3]) {
 
 #[test]
 fn the_context_lists_the_tracks_in_order_with_what_each_plays() {
-    let (s, _) = synth_bass_and_drums();
+    let (s, _) = synth_drums_and_bass();
 
     let context = s.chat_context(&[], None);
 
@@ -385,7 +385,7 @@ fn the_context_lists_the_tracks_in_order_with_what_each_plays() {
 
 #[test]
 fn the_context_says_which_track_the_user_is_looking_at() {
-    let (s, [_, _, bass]) = synth_bass_and_drums();
+    let (s, [_, _, bass]) = synth_drums_and_bass();
 
     let context = s.chat_context(&[], Some(bass));
 
@@ -394,7 +394,7 @@ fn the_context_says_which_track_the_user_is_looking_at() {
 
 #[test]
 fn the_context_does_not_guess_at_the_track_showing_when_it_is_not_told_or_the_track_is_gone() {
-    let (s, _) = synth_bass_and_drums();
+    let (s, _) = synth_drums_and_bass();
 
     for showing in [None, Some(TrackId(99))] {
         let context = s.chat_context(&[], showing);
@@ -404,7 +404,7 @@ fn the_context_does_not_guess_at_the_track_showing_when_it_is_not_told_or_the_tr
 
 #[test]
 fn the_context_counts_the_notes_in_each_bar_of_each_track_leaving_out_empty_bars() {
-    let (s, _) = synth_bass_and_drums();
+    let (s, _) = synth_drums_and_bass();
 
     let context = s.chat_context(&[], None);
 
@@ -417,7 +417,7 @@ fn the_context_counts_the_notes_in_each_bar_of_each_track_leaving_out_empty_bars
 
 #[test]
 fn the_context_says_which_track_an_open_proposal_is_on() {
-    let (mut s, _) = synth_bass_and_drums();
+    let (mut s, _) = synth_drums_and_bass();
     s.write_notes(NotesWrite::new("Low end", 1, 1, "1.1.000 C2 1/4 v100")).unwrap();
 
     let context = s.chat_context(&[], None);
@@ -756,7 +756,7 @@ fn a_pad_written_as_two_words_is_refused_as_a_pad_wherever_it_cannot_be_one() {
 
 #[test]
 fn the_context_names_an_open_proposals_track_by_the_name_it_has_now() {
-    let (mut s, [_, _, bass]) = synth_bass_and_drums();
+    let (mut s, [_, _, bass]) = synth_drums_and_bass();
     s.write_notes(NotesWrite::new("Low end", 1, 1, "1.1.000 C2 1/4 v100")).unwrap();
     s.edit(vec![Command::RenameTrack {
         track: bass,

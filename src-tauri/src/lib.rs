@@ -2907,4 +2907,17 @@ mod tests {
         assert!(refused.is_err());
         assert!(session.proposal().is_none());
     }
+
+    #[test]
+    fn a_poisoned_lock_is_an_error_for_the_page_naming_the_lock() {
+        let folder = Arc::new(Mutex::new(None::<PathBuf>));
+        let poisoner = Arc::clone(&folder);
+        let _ = thread::spawn(move || {
+            let _held = poisoner.lock().unwrap();
+            panic!("poison the folder's lock");
+        })
+        .join();
+        assert_eq!(lock(&folder, "folder").map(|_| ()), Err("folder lock poisoned".to_string()));
+        assert!(lock(&Mutex::new(1), "engine").is_ok());
+    }
 }

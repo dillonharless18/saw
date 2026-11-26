@@ -311,10 +311,6 @@ impl Voice {
         self.closing = (-1.0 / (patch.closing_s * sr)).exp();
     }
 
-    /// This voice's contribution to the mix for one sample, at its track's
-    /// level in `levels` (or the level it dies away at, once its track is
-    /// gone). `frame` drives its note-off. A voice that has died away frees
-    /// itself and gives nothing.
     fn next_sample(&mut self, frame: u64, levels: &[f32], sample_rate: f32) -> f32 {
         if self.stage == Stage::Idle {
             return 0.0;

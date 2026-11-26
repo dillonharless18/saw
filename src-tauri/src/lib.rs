@@ -1847,4 +1847,124 @@ mod tests {
         assert_eq!(track_setting(r#"{"type":"shownOnOthers","on":true}"#), TrackSetting::ShownOnOthers(true));
         assert_eq!(track_setting(r#"{"type":"showsOthers","on":false}"#), TrackSetting::ShowsOthers(false));
     }
+
+    fn keys_of(value: &serde_json::Value) -> Vec<&str> {
+        value.as_object().expect("an object").keys().map(String::as_str).collect()
+    }
+
+    fn page_json(value: impl Serialize) -> serde_json::Value {
+        serde_json::to_value(value).expect("the page's words")
+    }
+
+    fn demo_session() -> Session {
+        Session::new(Project::demo())
+    }
+
+    const DEMO_BAR_1_REWRITE: &str = "1.1.000 C4 1/4 v100\n1.2.000 E4 1/4 v90";
+
+    #[test]
+    fn the_pages_words_for_a_project_are_the_ones_written_here() {
+        let project = page_json(ProjectView::of(&demo_session()));
+        assert_eq!(
+            keys_of(&project),
+            [
+                "doneSteps", "key", "lengthBars", "lengthTicks", "loopRange", "notes", "othersShown", "pads", "proposal",
+                "redoStep", "restVolume", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "trackId",
+                "tracks", "unsaved",
+            ]
+        );
+        assert_eq!(keys_of(&project["timeSignature"]), ["denominator", "numerator"]);
+        assert_eq!(keys_of(&project["loopRange"]), ["endTick", "startTick"]);
+        assert_eq!(
+            keys_of(&project["tracks"][0]),
+            ["id", "muted", "name", "shownOnOthers", "showsOthers", "soloed", "sound", "volume"]
+        );
+        assert_eq!(keys_of(&project["sounds"][0]), ["highPitch", "id", "kit", "lowPitch", "name"]);
+        assert_eq!(keys_of(&project["pads"][0]), ["name", "pitch"]);
+        assert_eq!(
+            keys_of(&project["notes"][0]),
+            ["clipId", "durationTicks", "noteId", "pitch", "startTick", "trackId", "velocity"]
+        );
+        assert!(project["key"].is_null() && project["proposal"].is_null() && project["redoStep"].is_null());
+    }
+
+    #[test]
+    fn the_pages_words_for_a_key_are_its_root_its_scales_id_and_its_notes() {
+        let key = page_json(KeyView::from(Key::named(9, "minor").unwrap()));
+        assert_eq!(key, serde_json::json!({ "root": 9, "scale": "minor", "pitchClasses": [0, 2, 4, 5, 7, 9, 11] }));
+        assert_eq!(page_json(scales())[0], serde_json::json!({ "id": SCALES[0].id, "name": SCALES[0].name }));
+    }
+
+    #[test]
+    fn the_pages_words_for_a_proposal_are_the_ones_written_here() {
+        let mut session = demo_session();
+        session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap();
+        let project = page_json(ProjectView::of(&session));
+        let proposal = &project["proposal"];
+        assert_eq!(keys_of(proposal), ["hearing", "id", "parts", "selected", "variations"]);
+        assert_eq!(proposal["hearing"], "proposal");
+        assert_eq!(keys_of(&proposal["variations"][0]), ["added", "label", "removed"]);
+        assert_eq!(keys_of(&proposal["parts"][0]), ["added", "range", "removed", "trackId"]);
+        assert_eq!(keys_of(&proposal["parts"][0]["added"][0]), ["durationTicks", "pitch", "startTick", "velocity"]);
+        assert_eq!(keys_of(&proposal["parts"][0]["removed"][0]), ["clipId", "noteId"]);
+        assert_eq!(serde_json::from_str::<HearingDto>(r#""original""#).map(Hearing::from).ok(), Some(Hearing::Original));
+    }
+
+    fn edit_result() -> EditResult {
+        EditResult {
+            project: ProjectView::of(&demo_session()),
+            notes: vec![NoteRefDto::from(note(1, 2))],
+        }
+    }
+
+    #[test]
+    fn the_pages_words_for_each_answer_are_the_ones_written_here() {
+        assert_eq!(keys_of(&page_json(edit_result())), ["notes", "project"]);
+        assert_eq!(
+            keys_of(&page_json(StepUndoResult {
+                edit: edit_result(),
+                undone: true,
+            })),
+            ["notes", "project", "undone"]
+        );
+        assert_eq!(
+            keys_of(&page_json(AcceptResult {
+                edit: edit_result(),
+                accepted: true,
+                variation: None,
+            })),
+            ["accepted", "notes", "project", "variation"]
+        );
+        let project = || ProjectView::of(&demo_session());
+        assert_eq!(
+            keys_of(&page_json(SettingsResult {
+                summary: String::new(),
+                changes: Vec::new(),
+                step: 1,
+                project: project(),
+            })),
+            ["changes", "project", "step", "summary"]
+        );
+        assert_eq!(
+            keys_of(&page_json(WriteResult {
+                summary: String::new(),
+                project: project(),
+            })),
+            ["project", "summary"]
+        );
+        assert_eq!(
+            keys_of(&page_json(NamedProject {
+                project: project(),
+                name: String::new(),
+            })),
+            ["name", "project"]
+        );
+    }
+
+    #[test]
+    fn the_file_menus_items_are_the_ones_the_page_listens_for() {
+        assert_eq!(FILE_MENU_CHOSEN, "file-menu");
+        assert_eq!(FILE_MENU_ITEMS.map(|(id, _, _)| id), ["new", "open", "save", "saveAs"]);
+        assert_eq!(quit::MENU_ID, "quit");
+    }
 }

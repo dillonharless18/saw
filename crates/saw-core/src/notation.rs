@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use crate::{Key, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Position, Project, Sound, TimelineNote, TrackId};
+use crate::{Key, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Position, Project, Sound, TimelineNote, Track, TrackId};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -126,6 +126,29 @@ fn runs_of_equal_counts(per_bar: &[(u64, usize)]) -> Vec<BarRun> {
         }
     }
     runs
+}
+
+const TRACKS_HEADING: &str = "Tracks, in order, each with how many notes start in each bar (as bar:notes, or first-last:notes \
+                              for bars in a row that each have that many; a bar not listed has none):\n";
+
+const VOLUME_AT_REST_PERCENT: u8 = 100;
+
+fn how_it_is_heard(track: &Track, any_soloed: bool) -> [Option<String>; 4] {
+    let silenced_by_a_solo = any_soloed && !track.soloed && !track.muted;
+    let percent = track.volume_percent();
+    [
+        track.muted.then(|| if track.soloed { "muted, so silent though soloed".to_string() } else { "muted".to_string() }),
+        (track.soloed && !track.muted).then(|| "soloed".to_string()),
+        silenced_by_a_solo.then(|| "silent while another track is soloed".to_string()),
+        (percent != VOLUME_AT_REST_PERCENT).then(|| format!("volume {percent}%")),
+    ]
+}
+
+fn how_it_is_shown(track: &Track) -> [Option<String>; 2] {
+    [
+        (!track.shown_on_others).then(|| "its notes are not drawn behind other tracks".to_string()),
+        (!track.shows_others).then(|| "other tracks' notes are not drawn behind it".to_string()),
+    ]
 }
 
 pub(crate) fn quoted_name(name: &str) -> String {
@@ -384,33 +407,26 @@ impl Project {
     /// them): what the model is told so that it can find its way without
     /// reading every bar.
     pub(crate) fn tracks_in_words(&self, showing: Option<TrackId>) -> String {
-        let bar = self.time_signature.ticks_per_bar();
         let notes = self.timeline_notes();
-        let mut text = "Tracks, in order, each with how many notes start in each bar (as bar:notes, or first-last:notes \
-                        for bars in a row that each have that many; a bar not listed has none):\n"
-            .to_string();
         let any_soloed = self.tracks.iter().any(|t| t.soloed);
+        let mut text = TRACKS_HEADING.to_string();
         for track in &self.tracks {
-            let counts = bar_counts(notes.iter().filter(|n| n.track == track.id).map(|n| n.start_tick / bar + 1));
-            // How it is heard, where that is not as a track is at rest: so that silence is not a puzzle.
-            // A solo silences every track that is not soloed, which is said of each of those.
-            let percent = track.volume_percent();
-            let silenced_by_a_solo = any_soloed && !track.soloed && !track.muted;
-            let heard: Vec<String> = [
-                track.muted.then(|| if track.soloed { "muted, so silent though soloed".to_string() } else { "muted".to_string() }),
-                (track.soloed && !track.muted).then(|| "soloed".to_string()),
-                silenced_by_a_solo.then(|| "silent while another track is soloed".to_string()),
-                (percent != 100).then(|| format!("volume {percent}%")),
-                // And how it is shown beside the others, where that is not as a track starts.
-                (!track.shown_on_others).then(|| "its notes are not drawn behind other tracks".to_string()),
-                (!track.shows_others).then(|| "other tracks' notes are not drawn behind it".to_string()),
-            ]
-            .into_iter()
-            .flatten()
-            .collect();
-            let heard = if heard.is_empty() { String::new() } else { format!("; {}", heard.join(", ")) };
-            text.push_str(&format!("{} ({}{heard}): {counts}\n", quoted_name(&track.name), sound_in_words(track.sound)));
+            text.push_str(&self.track_line(track, &notes, any_soloed));
         }
+        text.push_str(&self.what_holds_for_every_track(any_soloed, showing));
+        text
+    }
+
+    fn track_line(&self, track: &Track, notes: &[TimelineNote], any_soloed: bool) -> String {
+        let bar = self.time_signature.ticks_per_bar();
+        let counts = bar_counts(notes.iter().filter(|n| n.track == track.id).map(|n| n.start_tick / bar + 1));
+        let not_at_rest: Vec<String> = how_it_is_heard(track, any_soloed).into_iter().chain(how_it_is_shown(track)).flatten().collect();
+        let not_at_rest = if not_at_rest.is_empty() { String::new() } else { format!("; {}", not_at_rest.join(", ")) };
+        format!("{} ({}{not_at_rest}): {counts}\n", quoted_name(&track.name), sound_in_words(track.sound))
+    }
+
+    fn what_holds_for_every_track(&self, any_soloed: bool, showing: Option<TrackId>) -> String {
+        let mut text = String::new();
         if any_soloed {
             text.push_str("While a track is soloed, only soloed tracks are heard.\n");
         }

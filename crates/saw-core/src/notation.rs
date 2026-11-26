@@ -1,7 +1,5 @@
-//! The music as text, for an AI model to read. One note per line:
-//! `5.1.000 C3 1/8 v96` (position, pitch, length, velocity).
-
 use std::fmt;
+use std::ops::RangeInclusive;
 
 use crate::{Key, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Position, Project, Sound, TimeSignature, TimelineNote, Track, TrackId};
 
@@ -11,11 +9,8 @@ C4 is MIDI note 60. Length is a note value (1/8, dotted 1/8., triplet 1/8t) or e
 On a drum kit's track the pad that is hit stands in place of the pitch (kick, closed-hat), and the length changes nothing.";
 
 const NOTE_NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-/// Note values a length can be named as: 1/1 down to 1/64.
 const NOTE_VALUES: [u64; 7] = [1, 2, 4, 8, 16, 32, 64];
 
-/// Why a region could not be read. The message is written for the model, so
-/// it can correct the call and try again.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RegionError {
     BadBarRange { start_bar: u32, end_bar: u32 },
@@ -35,38 +30,30 @@ impl fmt::Display for RegionError {
 
 impl std::error::Error for RegionError {}
 
-/// `bar.beat.tick`, the tick padded to three digits: `5.1.000`.
 impl fmt::Display for Position {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}.{}.{:03}", self.bar, self.beat, self.tick)
     }
 }
 
-/// The kit's pads, each with the pitch its row is at, for the user (who
-/// sees pitches) and not the model (which writes `pad_words`): `kick C2, snare C#2, …`.
 pub(crate) fn pads_with_pitches() -> String {
     let named = PADS.map(|pad| format!("{} {}", pad.name(), pitch_name(pad.pitch())));
     named.join(", ")
 }
 
-/// A pad as the model reads and writes it: its name as one word (`closed-hat`).
 fn pad_word(pad: Pad) -> String {
     pad.name().replace(' ', "-")
 }
 
-/// The kit's pads as the model writes them, lowest first: `kick, snare, …`.
 pub(crate) fn pad_words() -> String {
     PADS.map(pad_word).join(", ")
 }
 
-/// The pad `word` names, however its words are joined and in any case: `closed-hat`, `Closed_Hat`.
 fn pad_called(word: &str) -> Option<Pad> {
     let wanted = word.to_ascii_lowercase().replace('_', "-");
     PADS.into_iter().find(|pad| pad_word(*pad) == wanted)
 }
 
-/// What a track is to the model: `a bass`, or for a kit `a drum kit: kick, snare, …` (the words it is written
-/// with). `a synth` for the synth, which is what a track is taken to be where nothing is said.
 fn sound_in_words(sound: Sound) -> String {
     match sound.told_as() {
         None => "a synth".to_string(),
@@ -75,10 +62,6 @@ fn sound_in_words(sound: Sound) -> String {
     }
 }
 
-/// How many notes there are and how many in each bar, from the bar (from 1)
-/// each starts in, in order: `3 notes, by bar 1:2 3:1`, or `no notes`. Bars
-/// in a row with the same count are said once (`1-8:4`), so that a long,
-/// even track is a short line.
 fn bar_counts(bars_in_order: impl Iterator<Item = u64>) -> String {
     let per_bar = notes_per_bar(bars_in_order);
     if per_bar.is_empty() {
@@ -222,7 +205,6 @@ pub(crate) fn bars(first: u32, last: u32) -> String {
     }
 }
 
-/// The note a time signature's lower number names, with its article.
 pub(crate) fn beat_name(denominator: u8) -> String {
     match denominator {
         2 => "a half note".to_string(),
@@ -237,8 +219,6 @@ fn count(notes: usize) -> String {
     if notes == 1 { "1 note".to_string() } else { format!("{notes} notes") }
 }
 
-/// One project setting in words: what it is called, its value, and the
-/// value's unit when the unit is worth saying once ("4 → 8 bars").
 #[derive(Debug, PartialEq)]
 pub(crate) struct SettingInWords {
     name: &'static str,
@@ -247,12 +227,10 @@ pub(crate) struct SettingInWords {
 }
 
 impl Key {
-    /// "C minor", "F# major pentatonic": the root as the notes are written here, then the scale.
     pub(crate) fn in_words(&self) -> String {
         format!("{} {}", NOTE_NAMES[self.root() as usize], self.scale().name.to_lowercase())
     }
 
-    /// The key with its notes, lowest first from C: "A minor (C D E F G A B)".
     pub fn described(&self) -> String {
         let notes: Vec<&str> = self.pitch_classes().iter().map(|class| NOTE_NAMES[*class as usize]).collect();
         format!("{} ({})", self.in_words(), notes.join(" "))
@@ -260,7 +238,6 @@ impl Key {
 }
 
 impl SettingInWords {
-    /// "Length 4 → 8 bars": this setting before, `after` now.
     pub(crate) fn changed_to(&self, after: &SettingInWords) -> String {
         let with_unit = |s: &SettingInWords| format!("{} {}", s.value, s.unit).trim_end().to_string();
         if self.unit == after.unit {
@@ -272,8 +249,6 @@ impl SettingInWords {
 }
 
 impl Project {
-    /// The length, the loop, the tempo and the key in words, in that order,
-    /// for saying what a change of settings did.
     pub(crate) fn settings_in_words(&self) -> [SettingInWords; 4] {
         let bar = self.time_signature.ticks_per_bar();
         let (start, end) = self.loop_range;
@@ -307,7 +282,6 @@ impl Project {
         ]
     }
 
-    /// The bar/beat position of an absolute tick: the inverse of `tick_at`.
     pub fn position_at(&self, tick: u64) -> Position {
         let ts = self.time_signature;
         let in_bar = tick % ts.ticks_per_bar();
@@ -318,7 +292,6 @@ impl Project {
         }
     }
 
-    /// Bars `start_bar..=end_bar` (counted from 1) as `[start, end)` ticks.
     pub(crate) fn bar_range(&self, start_bar: u32, end_bar: u32) -> Result<(u64, u64), RegionError> {
         if start_bar < 1 || end_bar < start_bar {
             return Err(RegionError::BadBarRange { start_bar, end_bar });
@@ -327,8 +300,6 @@ impl Project {
         Ok(((start_bar as u64 - 1) * bar, end_bar as u64 * bar))
     }
 
-    /// The notes that start in bars `start_bar..=end_bar` (counted from 1),
-    /// as text, under the project facts.
     pub fn read_region(&self, start_bar: u32, end_bar: u32) -> Result<String, RegionError> {
         let (start_tick, end_tick) = self.bar_range(start_bar, end_bar)?;
         let notes: Vec<TimelineNote> = self
@@ -345,9 +316,6 @@ impl Project {
         Ok(text)
     }
 
-    /// The notes `selection` names, as text, under the project facts.
-    /// References to notes that no longer exist, or that lie hidden beyond
-    /// the project's end, are left out.
     pub fn describe_selection(&self, selection: &[NoteRef]) -> String {
         let notes: Vec<TimelineNote> = self
             .timeline_notes()
@@ -365,7 +333,6 @@ impl Project {
         text
     }
 
-    /// `notes` as lines under a heading per track: `Track "Synth"<scope>: 2 notes`.
     fn by_track(&self, notes: &[TimelineNote], scope: &str) -> String {
         let mut text = String::new();
         for track in &self.tracks {
@@ -381,7 +348,6 @@ impl Project {
         text
     }
 
-    /// The legend and what holds for the whole project.
     fn facts(&self) -> String {
         let ts = self.time_signature;
         format!(
@@ -411,10 +377,6 @@ impl Project {
         )
     }
 
-    /// The tracks in order, what each plays and how many notes it has in
-    /// each bar, with the one `showing` in the app named (if it is one of
-    /// them): what the model is told so that it can find its way without
-    /// reading every bar.
     pub(crate) fn tracks_in_words(&self, showing: Option<TrackId>) -> String {
         let notes = self.timeline_notes();
         let any_soloed = self.tracks.iter().any(|t| t.soloed);
@@ -449,29 +411,28 @@ impl Project {
     }
 
     fn note_line(&self, note: &TimelineNote) -> String {
-        // A kit's hit is the pad it is on. (One on no pad, which only a file made by hand could hold, is its pitch.)
-        let pad = Pad::at_pitch(note.pitch).filter(|_| note.sound.is_kit());
         format!(
             "{} {} {} v{}\n",
             self.position_at(note.start_tick),
-            pad.map_or_else(|| pitch_name(note.pitch), pad_word),
+            pad_hit_or_else_pitch(note),
             length_name(note.duration_ticks),
             note.velocity
         )
     }
 }
 
-/// One line of note text that could not be read.
+fn pad_hit_or_else_pitch(note: &TimelineNote) -> String {
+    let pad_hit = Pad::at_pitch(note.pitch).filter(|_| note.sound.is_kit());
+    pad_hit.map_or_else(|| pitch_name(note.pitch), pad_word)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BadLine {
-    /// Counted from 1, blank lines included.
     pub line: usize,
     pub text: String,
     pub problem: String,
 }
 
-/// Why note text could not be read: every bad line, so all of them can be
-/// fixed in one go. The message is written for the model.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NotesError {
     pub lines: Vec<BadLine>,
@@ -494,7 +455,6 @@ impl fmt::Display for NotesError {
 
 impl std::error::Error for NotesError {}
 
-/// Semitones above C of each note letter.
 fn letter_semitones(letter: char) -> Option<i32> {
     Some(match letter.to_ascii_uppercase() {
         'C' => 0,
@@ -508,7 +468,6 @@ fn letter_semitones(letter: char) -> Option<i32> {
     })
 }
 
-/// The pitch a hit on the pad `text` names is written as.
 fn parse_pad(text: &str) -> Result<u8, String> {
     pad_called(text).map(Pad::pitch).ok_or_else(|| {
         format!(
@@ -518,7 +477,8 @@ fn parse_pad(text: &str) -> Result<u8, String> {
     })
 }
 
-/// The pitch `text` names (`C3`, `F#4`, `Bb2`), or what is wrong with it, in words for the model.
+const OCTAVES_C_MINUS_1_TO_G9: RangeInclusive<i32> = -1..=9;
+
 fn parse_pitch(text: &str) -> Result<u8, String> {
     let problem = || {
         if pad_called(text).is_some() {
@@ -536,8 +496,7 @@ fn parse_pitch(text: &str) -> Result<u8, String> {
         semitones -= 1;
         octave = rest;
     }
-    // Model text: an absurd octave must be an error, not an overflow.
-    let octave: i32 = octave.parse().ok().filter(|o| (-1..=9).contains(o)).ok_or_else(problem)?;
+    let octave: i32 = octave.parse().ok().filter(|o| OCTAVES_C_MINUS_1_TO_G9.contains(o)).ok_or_else(problem)?;
     u8::try_from((octave + 1) * 12 + semitones)
         .ok()
         .filter(|pitch| *pitch <= 127)
@@ -581,15 +540,19 @@ fn lines_with_words(text: &str) -> impl Iterator<Item = (usize, &str)> {
     text.lines().enumerate().map(|(index, line)| (index + 1, line.trim())).filter(|(_, line)| !line.is_empty())
 }
 
+fn two_words_meant_as_a_pad(parts: &[&str], sound: Sound) -> Option<String> {
+    let [_, first, second, _, _] = parts[..] else {
+        return None;
+    };
+    let joined = format!("{first}-{second}");
+    (sound.is_kit() || pad_called(&joined).is_some()).then_some(joined)
+}
+
 impl Project {
-    /// Read note lines as the formatter writes them (`5.1.000 C3 1/8 v96`)
-    /// into notes with absolute start ticks. Blank lines are skipped.
     pub fn parse_notes(&self, text: &str) -> Result<Vec<Note>, NotesError> {
         self.parse_notes_for(text, Sound::Synth)
     }
 
-    /// As `parse_notes`, for a track that plays `sound`: on a drum kit's
-    /// the lines name pads (`5.1.000 kick 1/16 v96`), not pitches.
     pub fn parse_notes_for(&self, text: &str, sound: Sound) -> Result<Vec<Note>, NotesError> {
         let mut notes = Vec::new();
         let mut bad = Vec::new();
@@ -606,14 +569,11 @@ impl Project {
         if bad.is_empty() { Ok(notes) } else { Err(NotesError { lines: bad }) }
     }
 
-    /// One line as a note of a track that plays `sound`, or what is wrong with it, in words for the model.
     fn parse_note(&self, line: &str, sound: Sound) -> Result<Note, String> {
         let mut parts: Vec<&str> = line.split_whitespace().collect();
-        // Two words where the pitch goes ("closed hat") are a pad's name written apart, or meant as one:
-        // taken as one part, so that it is read as a pad, or refused as one and not as a line with a part too many.
-        let two_words = if parts.len() == 5 { format!("{}-{}", parts[1], parts[2]) } else { String::new() };
-        if parts.len() == 5 && (sound.is_kit() || pad_called(&two_words).is_some()) {
-            parts.splice(1..3, [two_words.as_str()]);
+        let pad_written_apart = two_words_meant_as_a_pad(&parts, sound);
+        if let Some(pad) = &pad_written_apart {
+            parts.splice(1..3, [pad.as_str()]);
         }
         let [position, pitch, length, velocity] = parts[..] else {
             return Err(format!(

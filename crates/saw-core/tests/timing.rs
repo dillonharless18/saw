@@ -1,9 +1,9 @@
-//! Seam 1: the project model's timing.
-//!
-//! Expected values are worked by hand from the musical definitions:
-//! PPQ = 960 ticks per quarter note; a beat is one denominator note.
-
 use saw_core::{Clip, Command, Note, Position, Project, TimeSignature};
+
+const TICKS_PER_QUARTER: u64 = 960;
+const EIGHTH: u64 = TICKS_PER_QUARTER / 2;
+const SAMPLE_RATE: u32 = 48_000;
+const FRAMES_PER_SECOND: u64 = SAMPLE_RATE as u64;
 
 fn project(bpm: f64, numerator: u8, denominator: u8) -> Project {
     Project::new(bpm, TimeSignature::new(numerator, denominator))
@@ -12,36 +12,41 @@ fn project(bpm: f64, numerator: u8, denominator: u8) -> Project {
 #[test]
 fn bar_and_beat_positions_convert_to_ticks_in_4_4() {
     let p = project(120.0, 4, 4);
+    let four_four_bar = 4 * TICKS_PER_QUARTER;
 
     assert_eq!(p.tick_at(Position::new(1, 1, 0)), 0);
-    // One 4/4 bar = 4 quarters = 3840 ticks.
     assert_eq!(p.tick_at(Position::new(2, 1, 0)), 3_840);
-    // Bar 1, beat 3, plus an eighth note: 2 quarters + 480.
+    assert_eq!(3_840, four_four_bar);
+    let bar_1_beat_3_plus_an_eighth = 2 * TICKS_PER_QUARTER + EIGHTH;
     assert_eq!(p.tick_at(Position::new(1, 3, 480)), 2_400);
+    assert_eq!(2_400, bar_1_beat_3_plus_an_eighth);
 }
 
 #[test]
 fn ticks_convert_to_sample_frames_at_the_project_tempo() {
-    // At 120 bpm a quarter note lasts 0.5 s = 24_000 frames at 48 kHz.
     let p = project(120.0, 4, 4);
-    assert_eq!(p.frame_at_tick(0, 48_000), 0);
-    assert_eq!(p.frame_at_tick(960, 48_000), 24_000);
-    assert_eq!(p.frame_at_tick(3_840, 48_000), 96_000);
+    let half_a_second_a_quarter_at_120_bpm = FRAMES_PER_SECOND / 2;
+    assert_eq!(p.frame_at_tick(0, SAMPLE_RATE), 0);
+    assert_eq!(p.frame_at_tick(960, SAMPLE_RATE), 24_000);
+    assert_eq!(24_000, half_a_second_a_quarter_at_120_bpm);
+    assert_eq!(p.frame_at_tick(3_840, SAMPLE_RATE), 96_000);
 
-    // At 90 bpm a quarter lasts 2/3 s; one 4/4 bar = 8/3 s = 128_000 frames.
     let slow = project(90.0, 4, 4);
-    assert_eq!(slow.frame_at_tick(3_840, 48_000), 128_000);
+    let eight_thirds_of_a_second_a_bar_at_90_bpm = FRAMES_PER_SECOND * 8 / 3;
+    assert_eq!(slow.frame_at_tick(3_840, SAMPLE_RATE), 128_000);
+    assert_eq!(128_000, eight_thirds_of_a_second_a_bar_at_90_bpm);
 
-    // Tempo counts quarter notes, so a 6/8 bar (3 quarters) at 120 bpm is 1.5 s.
     let compound = project(120.0, 6, 8);
-    assert_eq!(compound.frame_at_tick(compound.tick_at(Position::new(2, 1, 0)), 48_000), 72_000);
+    let tempo_counts_quarters_so_a_6_8_bar_of_three_is_one_and_a_half_seconds = FRAMES_PER_SECOND * 3 / 2;
+    assert_eq!(compound.frame_at_tick(compound.tick_at(Position::new(2, 1, 0)), SAMPLE_RATE), 72_000);
+    assert_eq!(72_000, tempo_counts_quarters_so_a_6_8_bar_of_three_is_one_and_a_half_seconds);
 }
 
 #[test]
 fn a_clip_placed_twice_plays_its_notes_at_both_timeline_positions() {
     let mut p = project(120.0, 4, 4);
-    // Long enough to hold a clip at bar 5 (a new project is 4 bars).
-    p.apply(Command::SetLength { bars: 8 }).unwrap();
+    let long_enough_for_a_clip_at_bar_5 = Command::SetLength { bars: 8 };
+    p.apply(long_enough_for_a_clip_at_bar_5).unwrap();
     let a3 = 57;
     let clip = p.add_clip(Clip::midi(3_840, vec![Note::new(a3, 480, 240, 100)]));
     let track = p.add_track("Lead");
@@ -50,27 +55,34 @@ fn a_clip_placed_twice_plays_its_notes_at_both_timeline_positions() {
     p.place_clip(track, clip, p.tick_at(Position::new(5, 1, 0)));
 
     let starts: Vec<u64> = p.timeline_notes().iter().map(|n| n.start_tick).collect();
-    // Bar 3 = 2 bars in (7_680) + 480; bar 5 = 4 bars in (15_360) + 480.
+    let (two_bars_in, four_bars_in) = (7_680, 15_360);
     assert_eq!(starts, vec![8_160, 15_840]);
+    assert_eq!(starts, vec![two_bars_in + 480, four_bars_in + 480]);
     let first = &p.timeline_notes()[0];
     assert_eq!((first.track, first.pitch, first.duration_ticks, first.velocity), (track, a3, 240, 100));
 }
 
 #[test]
-fn bar_and_beat_positions_convert_to_ticks_in_6_8() {
-    let p = project(120.0, 6, 8);
-
-    // A 6/8 beat is an eighth note (480 ticks); a bar is 6 of them.
-    assert_eq!(p.tick_at(Position::new(1, 2, 0)), 480);
-    assert_eq!(p.tick_at(Position::new(3, 1, 0)), 5_760);
+fn a_new_project_is_four_bars_long() {
+    assert_eq!(project(120.0, 4, 4).length_ticks(), 4 * 4 * TICKS_PER_QUARTER);
 }
 
 #[test]
-fn sample_frames_convert_back_to_ticks_at_the_project_tempo() {
-    // At 120 bpm, 48 kHz: 24_000 frames = one quarter = 960 ticks.
+fn bar_and_beat_positions_convert_to_ticks_in_6_8_where_a_beat_is_an_eighth() {
+    let p = project(120.0, 6, 8);
+
+    assert_eq!(p.tick_at(Position::new(1, 2, 0)), 480);
+    assert_eq!(480, EIGHTH);
+    assert_eq!(p.tick_at(Position::new(3, 1, 0)), 5_760);
+    assert_eq!(5_760, 2 * 6 * EIGHTH);
+}
+
+#[test]
+fn sample_frames_convert_back_to_ticks_at_the_project_tempo_rounding_partial_ticks_down() {
     let p = project(120.0, 4, 4);
-    assert_eq!(p.tick_at_frame(0, 48_000), 0);
-    assert_eq!(p.tick_at_frame(24_000, 48_000), 960);
-    // 25 frames = 1 tick at this tempo; partial ticks round down.
-    assert_eq!(p.tick_at_frame(24_049, 48_000), 961);
+    assert_eq!(p.tick_at_frame(0, SAMPLE_RATE), 0);
+    assert_eq!(p.tick_at_frame(24_000, SAMPLE_RATE), 960);
+    let frames_per_tick_at_120_bpm = 24_000 / TICKS_PER_QUARTER;
+    assert_eq!(frames_per_tick_at_120_bpm, 25);
+    assert_eq!(p.tick_at_frame(24_049, SAMPLE_RATE), 961);
 }

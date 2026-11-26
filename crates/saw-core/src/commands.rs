@@ -1,6 +1,3 @@
-//! The command API: every edit to the project, by hand or by the AI, is a
-//! `Command` applied here. A command that fails leaves the project unchanged.
-
 use std::fmt;
 
 use crate::{
@@ -322,13 +319,10 @@ type ClipAt = (usize, ClipId, Clip);
 type TrackPlacements = (TrackId, Vec<ClipPlacement>);
 
 impl Project {
-    /// Apply one command. Returns the notes it created or changed.
     pub fn apply(&mut self, command: Command) -> Result<Vec<NoteRef>, CommandError> {
         self.apply_invertibly(command).map(|(touched, _)| touched)
     }
 
-    /// Apply one command. Returns the notes it created or changed, and the
-    /// command that undoes it exactly.
     pub(crate) fn apply_invertibly(&mut self, command: Command) -> Result<Applied, CommandError> {
         match command {
             Command::AddNote {

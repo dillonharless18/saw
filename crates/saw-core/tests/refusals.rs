@@ -205,40 +205,72 @@ fn a_write_to_a_full_proposal_or_of_nothing_over_nothing_says_why() {
 }
 
 #[test]
-fn a_copy_refusal_reads_exactly() {
+fn a_copy_from_a_track_that_is_not_there_lists_the_tracks_exactly() {
     assert_eq!(
         CopyError::UnknownTrack { name: "Keys".into(), known: names(&["Synth", "Bass"]) }.to_string(),
         "nothing was copied: there is no track named \"Keys\". The tracks are: \"Synth\", \"Bass\"."
     );
+}
+
+#[test]
+fn a_copy_over_a_bad_range_says_what_is_wrong_with_the_range() {
     assert_eq!(CopyError::Region(BACKWARDS).to_string(), format!("nothing was copied: {BACKWARDS_SAID}"));
+}
+
+#[test]
+fn a_copy_no_times_says_times_must_be_at_least_1() {
     assert_eq!(CopyError::NoTimes.to_string(), "nothing was copied: times must be at least 1 (copy the bars at least once)");
+}
+
+#[test]
+fn a_copy_onto_itself_names_both_ranges_and_where_to_copy_instead() {
     assert_eq!(
         CopyError::OntoItself { from: "bars 3 to 4".into(), to: "bars 4 to 5".into() }.to_string(),
         "nothing was copied: the copies would land on the bars being copied (bars 3 to 4 copied to bars 4 to 5). Copy to bars \
          that start after the last bar copied, or end before the first."
     );
+}
+
+#[test]
+fn a_copy_of_nothing_from_one_track_names_the_track() {
     assert_eq!(
         CopyError::NothingToCopy { from: "bars 1 to 2".into(), to: "bars 7 to 8".into(), track: Some("Synth".into()) }.to_string(),
         "nothing was copied: no notes start in bars 1 to 2 on the track \"Synth\", and none in bars 7 to 8 where they would go, \
          so there is nothing to copy or to clear. (Notes that are only proposed are copied by a call that joins their proposal: \
          one made in the same answer, or with extend true.)"
     );
+}
+
+#[test]
+fn a_copy_of_nothing_from_every_track_says_on_any_track() {
     assert_eq!(
         CopyError::NothingToCopy { from: "bar 1".into(), to: "bar 7".into(), track: None }.to_string(),
         "nothing was copied: no notes start in bar 1 on any track, and none in bar 7 where they would go, so there is nothing \
          to copy or to clear. (Notes that are only proposed are copied by a call that joins their proposal: one made in the \
          same answer, or with extend true.)"
     );
+}
+
+#[test]
+fn a_copy_with_no_label_among_variations_lists_them_and_asks_for_a_label() {
     assert_eq!(
         CopyError::AmongVariations { labels: names(&["busy"]) }.to_string(),
         "nothing was copied: the open proposal offers variations (\"busy\"), and this copy has no variation label. Give it the \
          label of the variation whose notes it should copy (copy once for each variation that should have it)."
     );
+}
+
+#[test]
+fn a_copy_with_a_label_beside_a_plain_proposal_says_to_copy_with_variation_null() {
     assert_eq!(
         CopyError::BesidePlain.to_string(),
         "nothing was copied: the open proposal is a single change with no variations, and this copy has a variation label. \
          Copy with variation null to add to it."
     );
+}
+
+#[test]
+fn a_copy_the_proposal_refuses_says_what_the_write_refusal_says() {
     let full = WriteError::TooManyVariations { max: 9 };
     assert_eq!(CopyError::Proposal(full.clone()).to_string(), full.to_string());
 }
@@ -268,12 +300,20 @@ fn a_copy_past_the_end_of_a_one_bar_project_says_it_is_1_bar_long() {
 }
 
 #[test]
-fn a_mix_refusal_reads_exactly() {
+fn a_mix_of_a_track_that_is_not_there_lists_the_tracks_exactly() {
     assert_eq!(
         MixError::UnknownTrack { name: "Keys".into(), known: names(&["Synth"]) }.to_string(),
         "nothing was changed: there is no track named \"Keys\". The tracks are: \"Synth\"."
     );
+}
+
+#[test]
+fn a_mix_that_asks_nothing_names_what_it_can_set() {
     assert_eq!(MixError::NothingAsked.to_string(), "nothing was changed: give at least one of muted, soloed and volume");
+}
+
+#[test]
+fn a_mix_above_full_volume_says_the_range_and_to_turn_the_others_down() {
     assert_eq!(
         MixError::BadVolume { percent: 120 }.to_string(),
         "nothing was changed: a track's volume is from 0 (silent) to 100 (the top of its fader, where it plays as written), \

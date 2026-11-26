@@ -4,9 +4,10 @@
 
 The shell in `src-tauri/src/lib.rs` keeps the session (the project, its
 undo history and any open proposal), the folder the project lives in, the
-launch notice and the engine's handle behind mutexes. Tauri runs each
-command on a thread of its own, async commands on a pool, so two commands
-can run at once. A file panel blocks until the user answers it, and
+launch notice and the engine's handle behind mutexes. Tauri runs a plain
+command on the main thread and an async one on its runtime's threads, and
+the playhead is read on a thread of the shell's own, so these can run at
+once. A file panel blocks until the user answers it, and
 writing a project to disk can take a while. The audio thread must never
 wait on any of this.
 

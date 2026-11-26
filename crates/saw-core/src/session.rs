@@ -130,6 +130,35 @@ pub enum Hearing {
     Proposal,
 }
 
+const NOTHING_CHANGED: &str = "nothing was changed: ";
+
+fn quoted(names: &[String]) -> String {
+    names.iter().map(|name| format!("\"{name}\"")).collect::<Vec<_>>().join(", ")
+}
+
+fn bars_long(length_bars: u32) -> String {
+    match length_bars {
+        1 => "1 bar".to_string(),
+        many => format!("{many} bars"),
+    }
+}
+
+fn on_which_track(track: Option<&str>) -> String {
+    track.map_or("on any track".to_string(), |name| format!("on the track \"{name}\""))
+}
+
+fn muted_in_words(muted: bool) -> &'static str {
+    if muted { "muted" } else { "not muted" }
+}
+
+fn soloed_in_words(soloed: bool) -> &'static str {
+    if soloed { "soloed" } else { "not soloed" }
+}
+
+fn sounds_in_words() -> String {
+    SOUNDS.iter().map(|sound| format!("{} ({})", sound.id(), sound.track_name())).collect::<Vec<_>>().join(", ")
+}
+
 /// Why notes could not be written as a proposal. Messages are written for
 /// the model, so it can correct the call and try again.
 #[derive(Debug, Clone, PartialEq)]
@@ -158,11 +187,7 @@ pub enum WriteError {
 impl fmt::Display for WriteError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            WriteError::UnknownTrack { name, known } => write!(
-                f,
-                "there is no track named \"{name}\". Tracks: {}.",
-                known.iter().map(|k| format!("\"{k}\"")).collect::<Vec<_>>().join(", ")
-            ),
+            WriteError::UnknownTrack { name, known } => write!(f, "there is no track named \"{name}\". Tracks: {}.", quoted(known)),
             WriteError::Region(e) => write!(f, "{e}"),
             WriteError::Notes(e) => write!(f, "{e}"),
             WriteError::OutsideBars { positions, bars } => write!(
@@ -178,9 +203,9 @@ impl fmt::Display for WriteError {
             ),
             WriteError::BeyondProject { bars, length_bars } => write!(
                 f,
-                "nothing was written: {bars} reaches beyond the end of the project, which is {length_bars} bar{} long. \
+                "nothing was written: {bars} reaches beyond the end of the project, which is {} long. \
                  Write within it, or make the project longer first.",
-                if *length_bars == 1 { "" } else { "s" }
+                bars_long(*length_bars)
             ),
             WriteError::PlainAmongVariations { labels } => write!(
                 f,
@@ -255,7 +280,7 @@ pub enum SettingsError {
 
 impl fmt::Display for SettingsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "nothing was changed: ")?;
+        f.write_str(NOTHING_CHANGED)?;
         match self {
             SettingsError::NothingAsked => write!(f, "give at least one of the length, the loop, the tempo and the key"),
             SettingsError::BadLoopBars { first, last, length_bars } => write!(
@@ -345,25 +370,23 @@ impl fmt::Display for CopyError {
             ),
             CopyError::BeyondProject { to, length_bars } => write!(
                 f,
-                "nothing was copied: the copies would fill {to}, but the project is {length_bars} bar{} long. Make it \
+                "nothing was copied: the copies would fill {to}, but the project is {} long. Make it \
                  longer with set_project first, or copy fewer times.",
-                if *length_bars == 1 { "" } else { "s" }
+                bars_long(*length_bars)
             ),
             CopyError::FromBeyondProject { from, length_bars } => write!(
                 f,
-                "nothing was copied: {from} cannot be copied, because the project is {length_bars} bar{} long. Copy \
+                "nothing was copied: {from} cannot be copied, because the project is {} long. Copy \
                  bars that are in the project.",
-                if *length_bars == 1 { "" } else { "s" }
+                bars_long(*length_bars)
             ),
-            CopyError::NothingToCopy { from, to, track } => {
-                let whose = track.as_ref().map_or("on any track".to_string(), |name| format!("on the track \"{name}\""));
-                write!(
-                    f,
-                    "nothing was copied: no notes start in {from} {whose}, and none in {to} where they would go, so \
-                     there is nothing to copy or to clear. (Notes that are only proposed are copied by a call that \
-                     joins their proposal: one made in the same answer, or with extend true.)"
-                )
-            }
+            CopyError::NothingToCopy { from, to, track } => write!(
+                f,
+                "nothing was copied: no notes start in {from} {}, and none in {to} where they would go, so \
+                 there is nothing to copy or to clear. (Notes that are only proposed are copied by a call that \
+                 joins their proposal: one made in the same answer, or with extend true.)",
+                on_which_track(track.as_deref())
+            ),
             CopyError::AmongVariations { labels } => write!(
                 f,
                 "nothing was copied: the open proposal offers variations ({}), and this copy has no variation label. \
@@ -409,7 +432,7 @@ pub enum MixError {
 
 impl fmt::Display for MixError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "nothing was changed: ")?;
+        f.write_str(NOTHING_CHANGED)?;
         match self {
             MixError::UnknownTrack { name, known } => {
                 write!(f, "there is no track named \"{name}\". The tracks are: {}.", quoted(known))
@@ -428,8 +451,8 @@ impl fmt::Display for MixError {
                 f,
                 "the track is already set that way: it is {}, {}, at volume {volume_percent}. (If it cannot be heard \
                  and is not muted, another track is soloed.)",
-                if *muted { "muted" } else { "not muted" },
-                if *soloed { "soloed" } else { "not soloed" }
+                muted_in_words(*muted),
+                soloed_in_words(*soloed)
             ),
         }
     }
@@ -477,21 +500,15 @@ pub enum TrackChangeError {
     AlreadySo,
 }
 
-/// `names`, each in quotes, in a row: `"Synth", "Bass"`.
-fn quoted(names: &[String]) -> String {
-    names.iter().map(|name| format!("\"{name}\"")).collect::<Vec<_>>().join(", ")
-}
-
 impl fmt::Display for TrackChangeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "nothing was changed: ")?;
+        f.write_str(NOTHING_CHANGED)?;
         match self {
             TrackChangeError::UnknownTrack { name, known } => {
                 write!(f, "there is no track named \"{name}\". The tracks are: {}.", quoted(known))
             }
             TrackChangeError::UnknownSound { word } => {
-                let sounds: Vec<String> = SOUNDS.iter().map(|sound| format!("{} ({})", sound.id(), sound.track_name())).collect();
-                write!(f, "there is no sound \"{word}\". The sounds are: {}.", sounds.join(", "))
+                write!(f, "there is no sound \"{word}\". The sounds are: {}.", sounds_in_words())
             }
             TrackChangeError::NameTaken { name, known } => write!(
                 f,

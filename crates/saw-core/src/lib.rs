@@ -153,15 +153,17 @@ impl Clip {
         }
     }
 
-    /// The clip's notes, in id order. The one way to read them.
+    /// The clip's notes, in id order. With `notes_mut`, the only code that
+    /// looks inside `content` for them.
     pub fn notes(&self) -> &[(NoteId, Note)] {
         match &self.content {
             ClipContent::Midi { notes } => notes,
         }
     }
 
-    /// The one way to change the clip's notes. Kept inside the core, so the
-    /// next id stays above every note's id.
+    /// Change the clip's notes. Private to the core: code that adds a note
+    /// must also keep `next_note_id` above every note's id, as `insert_note`
+    /// and `restore_note` do.
     fn notes_mut(&mut self) -> &mut Vec<(NoteId, Note)> {
         match &mut self.content {
             ClipContent::Midi { notes } => notes,
@@ -517,26 +519,32 @@ pub use session::{
 
 #[cfg(test)]
 mod tests {
-    use super::{Clip, Note, NoteId};
+    use super::{Clip, Note, NoteId, PPQ};
+
+    const BAR: u64 = 4 * PPQ;
+    const BEAT: u64 = PPQ;
+    const C4: u8 = 60;
+    const D4: u8 = 62;
+    const E4: u8 = 64;
 
     fn note(pitch: u8, start_tick: u64) -> Note {
-        Note::new(pitch, start_tick, 240, 100)
+        Note::new(pitch, start_tick, PPQ / 4, 100)
     }
 
     #[test]
     fn notes_are_a_midi_clips_notes_in_id_order() {
-        let clip = Clip::midi(3840, vec![note(60, 0), note(64, 480)]);
+        let clip = Clip::midi(BAR, vec![note(C4, 0), note(E4, BEAT)]);
 
-        assert_eq!(clip.notes(), &[(NoteId(1), note(60, 0)), (NoteId(2), note(64, 480))]);
+        assert_eq!(clip.notes(), &[(NoteId(1), note(C4, 0)), (NoteId(2), note(E4, BEAT))]);
     }
 
     #[test]
     fn a_change_through_notes_mut_is_what_notes_shows() {
-        let mut clip = Clip::midi(3840, vec![note(60, 0)]);
+        let mut clip = Clip::midi(BAR, vec![note(C4, 0), note(E4, BEAT)]);
 
-        clip.notes_mut()[0].1.pitch = 62;
-        clip.notes_mut().push((NoteId(2), note(67, 960)));
+        clip.notes_mut()[0].1.pitch = D4;
+        clip.notes_mut().retain(|(id, _)| *id != NoteId(2));
 
-        assert_eq!(clip.notes(), &[(NoteId(1), note(62, 0)), (NoteId(2), note(67, 960))]);
+        assert_eq!(clip.notes(), &[(NoteId(1), note(D4, 0))]);
     }
 }

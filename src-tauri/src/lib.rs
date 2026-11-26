@@ -1748,4 +1748,141 @@ mod tests {
         let mix: MixChangeDto = serde_json::from_str(r#"{"track":"Bass","muted":true,"soloed":null,"volumePercent":60}"#).unwrap();
         assert_eq!((mix.muted, mix.soloed, mix.volume_percent), (Some(true), None, Some(60)));
     }
+
+    fn edit(json: &str) -> Result<Command, String> {
+        Command::try_from(serde_json::from_str::<CommandDto>(json).expect("the page's words for an edit"))
+    }
+
+    fn note(clip: u32, note: u32) -> NoteRef {
+        NoteRef {
+            clip: ClipId(clip),
+            note: NoteId(note),
+        }
+    }
+
+    #[test]
+    fn the_pages_words_for_each_edit_are_the_ones_read_here() {
+        assert_eq!(
+            edit(r#"{"type":"addNote","trackId":2,"pitch":60,"startTick":480,"durationTicks":240,"velocity":100}"#),
+            Ok(Command::AddNote {
+                track: TrackId(2),
+                pitch: 60,
+                start_tick: 480,
+                duration_ticks: 240,
+                velocity: 100,
+            })
+        );
+        assert_eq!(
+            edit(r#"{"type":"moveNotes","notes":[{"clipId":1,"noteId":2},{"clipId":3,"noteId":4}],"deltaTicks":-120,"deltaPitch":-7}"#),
+            Ok(Command::MoveNotes {
+                notes: vec![note(1, 2), note(3, 4)],
+                delta_ticks: -120,
+                delta_pitch: -7,
+            })
+        );
+        assert_eq!(
+            edit(r#"{"type":"resizeNotes","notes":[{"clipId":1,"noteId":2}],"deltaTicks":-60}"#),
+            Ok(Command::ResizeNotes {
+                notes: vec![note(1, 2)],
+                delta_ticks: -60,
+            })
+        );
+        assert_eq!(
+            edit(r#"{"type":"deleteNotes","notes":[{"clipId":5,"noteId":6}]}"#),
+            Ok(Command::DeleteNotes { notes: vec![note(5, 6)] })
+        );
+        assert_eq!(
+            edit(r#"{"type":"quantiseNotes","notes":[{"clipId":1,"noteId":2}],"stepTicks":240}"#),
+            Ok(Command::QuantiseNotes {
+                notes: vec![note(1, 2)],
+                step_ticks: 240,
+            })
+        );
+        assert_eq!(edit(r#"{"type":"setLength","bars":16}"#), Ok(Command::SetLength { bars: 16 }));
+        assert_eq!(
+            edit(r#"{"type":"setLoop","startTick":960,"endTick":7680}"#),
+            Ok(Command::SetLoop {
+                start_tick: 960,
+                end_tick: 7680,
+            })
+        );
+        assert_eq!(edit(r#"{"type":"setTempo","bpm":92.5}"#), Ok(Command::SetTempo { bpm: 92.5 }));
+        assert_eq!(
+            edit(r#"{"type":"renameTrack","trackId":3,"name":"Lead"}"#),
+            Ok(Command::RenameTrack {
+                track: TrackId(3),
+                name: "Lead".to_string(),
+            })
+        );
+        assert_eq!(edit(r#"{"type":"removeTrack","trackId":4}"#), Ok(Command::RemoveTrack { track: TrackId(4) }));
+        assert_eq!(edit(r#"{"type":"setKey","key":null}"#), Ok(Command::SetKey { key: None }));
+    }
+
+    #[test]
+    fn each_note_of_a_velocity_edit_comes_with_the_velocity_it_is_to_have() {
+        assert_eq!(
+            edit(r#"{"type":"setVelocities","notes":[{"clipId":1,"noteId":2,"velocity":90},{"clipId":1,"noteId":3,"velocity":30}]}"#),
+            Ok(Command::SetVelocities {
+                notes: vec![(note(1, 2), 90), (note(1, 3), 30)],
+            })
+        );
+    }
+
+    #[test]
+    fn a_track_is_given_the_sound_whose_word_the_page_sends() {
+        assert_eq!(
+            edit(r#"{"type":"setTrackSound","trackId":1,"sound":"bass"}"#),
+            Ok(Command::SetTrackSound {
+                track: TrackId(1),
+                sound: Sound::Bass,
+            })
+        );
+        assert_eq!(
+            edit(r#"{"type":"setTrackSound","trackId":2,"sound":"drums"}"#),
+            Ok(Command::SetTrackSound {
+                track: TrackId(2),
+                sound: Sound::DrumKit,
+            })
+        );
+    }
+
+    #[test]
+    fn an_edit_to_a_sound_there_is_no_word_for_is_refused_naming_the_word() {
+        assert_eq!(
+            edit(r#"{"type":"setTrackSound","trackId":1,"sound":"piano"}"#),
+            Err("there is no sound called \"piano\"".to_string())
+        );
+    }
+
+    #[test]
+    fn a_key_from_the_page_is_a_root_from_0_for_c_to_11_for_b_and_a_scales_id() {
+        assert_eq!(
+            edit(r#"{"type":"setKey","key":{"root":0,"scale":"major"}}"#),
+            Ok(Command::SetKey {
+                key: Some(Key::named(0, "major").unwrap()),
+            })
+        );
+        assert_eq!(
+            edit(r#"{"type":"setKey","key":{"root":11,"scale":"minor-pentatonic"}}"#),
+            Ok(Command::SetKey {
+                key: Some(Key::named(11, "minor-pentatonic").unwrap()),
+            })
+        );
+    }
+
+    #[test]
+    fn an_edit_to_a_key_that_does_not_exist_is_refused_in_the_cores_words() {
+        assert_eq!(
+            edit(r#"{"type":"setKey","key":{"root":0,"scale":"nope"}}"#),
+            Err(Key::named(0, "nope").unwrap_err().to_string())
+        );
+        assert_eq!(
+            edit(r#"{"type":"setKey","key":{"root":12,"scale":"major"}}"#),
+            Err(Key::named(12, "major").unwrap_err().to_string())
+        );
+        assert_eq!(
+            edit(r#"{"type":"setKey","key":{"root":12,"scale":"major"}}"#),
+            Err("there is no note number 12: a key's root is 0 (C) to 11 (B)".to_string())
+        );
+    }
 }

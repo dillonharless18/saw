@@ -1,6 +1,3 @@
-//! The project's key and scale: the table of scales, setting and clearing
-//! the key as an undoable edit, and saving it with the project.
-
 mod common;
 
 use common::{C4, project_with};
@@ -9,7 +6,6 @@ use saw_core::{
 };
 use serde_json::{Value, json};
 
-/// The 12 notes by number, as far as the tests name them.
 const C: u8 = 0;
 const D: u8 = 2;
 const E: u8 = 4;
@@ -17,8 +13,10 @@ const F: u8 = 5;
 const G: u8 = 7;
 const A: u8 = 9;
 const B: u8 = 11;
-/// The white keys of a piano: what C major and each of its modes contain.
-const WHITE_KEYS: [u8; 7] = [C, D, E, F, G, A, B];
+const F_SHARP: u8 = 6;
+const C_SHARP: u8 = 1;
+const F_SHARP_4: u8 = 66;
+const WHITE_KEYS_OF_C_MAJOR_AND_ITS_MODES: [u8; 7] = [C, D, E, F, G, A, B];
 
 fn key(root: u8, scale: &str) -> Key {
     Key::new(root, scale).unwrap_or_else(|| panic!("there is no key {root} {scale}"))
@@ -40,22 +38,22 @@ fn the_seven_modes_from_the_white_keys_are_each_the_white_keys() {
         (B, "locrian"),
     ];
     for (root, scale) in modes {
-        assert_eq!(key(root, scale).pitch_classes(), WHITE_KEYS, "{scale} from note {root}");
+        assert_eq!(key(root, scale).pitch_classes(), WHITE_KEYS_OF_C_MAJOR_AND_ITS_MODES, "{scale} from note {root}");
     }
 }
 
 #[test]
 fn the_pentatonics_leave_out_the_two_notes_a_semitone_from_another() {
-    // C major pentatonic and A minor pentatonic are the same five notes: no F, no B.
-    assert_eq!(key(C, "major-pentatonic").pitch_classes(), [C, D, E, G, A]);
-    assert_eq!(key(A, "minor-pentatonic").pitch_classes(), [C, D, E, G, A]);
+    let no_f_no_b = [C, D, E, G, A];
+    assert_eq!(key(C, "major-pentatonic").pitch_classes(), no_f_no_b);
+    assert_eq!(key(A, "minor-pentatonic").pitch_classes(), no_f_no_b, "A minor pentatonic is C major's five notes");
 }
 
 #[test]
 fn a_key_from_another_root_is_the_same_shape_moved() {
-    // D major: two sharps, F# (6) and C# (1).
     assert_eq!(key(D, "major").pitch_classes(), [1, D, E, 6, G, A, B]);
-    assert!(key(D, "major").contains(66), "F#4 is in D major");
+    assert_eq!(key(D, "major").pitch_classes(), [C_SHARP, D, E, F_SHARP, G, A, B], "D major has two sharps");
+    assert!(key(D, "major").contains(F_SHARP_4), "F#4 is in D major");
     assert!(!key(D, "major").contains(C4), "C4 is not");
     assert!(key(D, "major").contains(D), "the lowest D is");
 }
@@ -69,10 +67,9 @@ fn the_table_holds_the_nine_scales_each_with_its_own_id_and_name() {
     );
     for scale in SCALES {
         assert!(!scale.name.is_empty());
-        // Every scale starts on its root and climbs within the octave.
-        assert_eq!(scale.steps[0], 0, "{}", scale.id);
-        assert!(scale.steps.windows(2).all(|pair| pair[0] < pair[1]), "{}", scale.id);
-        assert!(scale.steps.iter().all(|step| *step < 12), "{}", scale.id);
+        assert_eq!(scale.steps[0], 0, "{} starts on its root", scale.id);
+        assert!(scale.steps.windows(2).all(|pair| pair[0] < pair[1]), "{} climbs", scale.id);
+        assert!(scale.steps.iter().all(|step| *step < 12), "{} stays within the octave", scale.id);
     }
     let mut names: Vec<&str> = SCALES.iter().map(|s| s.name).collect();
     names.sort_unstable();
@@ -141,19 +138,18 @@ fn a_change_of_key_keeps_an_open_proposal() {
     assert!(s.has_unsaved_changes(), "and it is a change to save");
 }
 
-/// The saved text of `p`, as JSON.
-fn saved(p: &Project) -> Value {
+fn saved_as_json(p: &Project) -> Value {
     serde_json::from_str(&p.to_file_text()).unwrap()
 }
 
 #[test]
 fn the_key_is_saved_with_the_project_and_comes_back() {
     let mut p = Project::demo();
-    assert_eq!(saved(&p)["key"], Value::Null);
+    assert_eq!(saved_as_json(&p)["key"], Value::Null);
 
     p.apply(set(F, "lydian")).unwrap();
 
-    assert_eq!(saved(&p)["key"], json!({ "root": F, "scale": "lydian" }));
+    assert_eq!(saved_as_json(&p)["key"], json!({ "root": F, "scale": "lydian" }));
     let back = Project::from_file_text(&p.to_file_text()).unwrap();
     assert_eq!(back.key(), Some(key(F, "lydian")));
     assert_eq!(back, p);
@@ -161,7 +157,7 @@ fn the_key_is_saved_with_the_project_and_comes_back() {
 
 #[test]
 fn a_project_saved_before_there_were_keys_opens_with_none() {
-    let mut file = saved(&Project::demo());
+    let mut file = saved_as_json(&Project::demo());
     file.as_object_mut().unwrap().remove("key");
 
     let opened = Project::from_file_text(&file.to_string()).unwrap();
@@ -173,7 +169,7 @@ fn a_project_saved_before_there_were_keys_opens_with_none() {
 #[test]
 fn a_file_with_a_key_that_does_not_exist_is_damaged() {
     for bad in [json!({ "root": 12, "scale": "major" }), json!({ "root": 0, "scale": "blues" })] {
-        let mut file = saved(&Project::demo());
+        let mut file = saved_as_json(&Project::demo());
         file["key"] = bad.clone();
 
         let refusal = Project::from_file_text(&file.to_string()).unwrap_err().to_string();
@@ -183,10 +179,7 @@ fn a_file_with_a_key_that_does_not_exist_is_damaged() {
     }
 }
 
-// What an AI is told, and how it changes the key.
-
-/// A session over the fixture: 4 bars at 120 bpm, one note.
-fn session() -> Session {
+fn session_of_four_bars_at_120_bpm_with_one_note() -> Session {
     Session::new(project_with(vec![Note::new(C4, 0, 960, 100)]).0)
 }
 
@@ -196,7 +189,7 @@ fn in_key(root: u8, scale: &str) -> ProjectSettings {
 
 #[test]
 fn the_text_an_ai_reads_says_the_key_and_its_notes_or_that_there_is_none() {
-    let mut s = session();
+    let mut s = session_of_four_bars_at_120_bpm_with_one_note();
     assert!(s.chat_context(&[], None).contains("No key is set."), "{}", s.chat_context(&[], None));
     assert!(s.project().read_region(1, 1).unwrap().contains("No key is set."));
 
@@ -214,14 +207,14 @@ fn a_key_describes_itself_with_its_notes_for_whoever_just_set_it() {
 
 #[test]
 fn a_key_is_named_by_its_root_and_scale_in_small_letters() {
-    let mut s = session();
+    let mut s = session_of_four_bars_at_120_bpm_with_one_note();
     s.edit(vec![set(6, "major-pentatonic")]).unwrap();
     assert!(s.chat_context(&[], None).contains("Key: F# major pentatonic (C# D# F# G# A#)."), "{}", s.chat_context(&[], None));
 }
 
 #[test]
 fn set_project_sets_changes_and_clears_the_key_saying_what_changed() {
-    let mut s = session();
+    let mut s = session_of_four_bars_at_120_bpm_with_one_note();
 
     assert_eq!(s.set_project(in_key(A, "minor")).unwrap().changes, ["Key none → A minor"]);
     assert_eq!(s.project().key(), Some(key(A, "minor")));
@@ -235,7 +228,7 @@ fn set_project_sets_changes_and_clears_the_key_saying_what_changed() {
 
 #[test]
 fn the_key_and_other_settings_asked_for_together_are_one_undo_step() {
-    let mut s = session();
+    let mut s = session_of_four_bars_at_120_bpm_with_one_note();
     let settings = ProjectSettings { tempo_bpm: Some(90.0), ..in_key(D, "major") };
 
     let change = s.set_project(settings).unwrap();
@@ -247,7 +240,7 @@ fn the_key_and_other_settings_asked_for_together_are_one_undo_step() {
 
 #[test]
 fn asking_for_the_key_it_already_has_changes_nothing_and_says_so() {
-    let mut s = session();
+    let mut s = session_of_four_bars_at_120_bpm_with_one_note();
     s.set_project(in_key(E, "phrygian")).unwrap();
 
     let again = s.set_project(in_key(E, "phrygian")).unwrap_err();
@@ -262,8 +255,7 @@ fn a_key_that_does_not_exist_is_refused_with_the_scales_there_are() {
     for scale in SCALES {
         assert!(no_scale.contains(scale.id), "{no_scale} should list {}", scale.id);
     }
-    // Said in the terms it was asked in: a scale, not a root number nobody gave.
-    assert!(!no_scale.contains("root"), "{no_scale}");
+    assert!(!no_scale.contains("root"), "said as a scale, not a root number nobody gave: {no_scale}");
     assert!(Key::named(12, "major").unwrap_err().to_string().contains("12"));
     assert_eq!(Key::named(C, "major"), Ok(key(C, "major")));
 }

@@ -1,6 +1,3 @@
-//! The text an AI model reads the music as: `Project::read_region`,
-//! `Project::describe_selection` and `Project::position_at`.
-
 mod common;
 
 use common::{BAR, C4, E4, project_with, refs};
@@ -10,15 +7,16 @@ const G4: u8 = 67;
 const QUARTER: u64 = 960;
 const EIGHTH: u64 = 480;
 
-/// The note lines of a listing: everything after the line that ends in a note count.
+type PitchStartLengthVelocity = (u8, u64, u64, u8);
+type LineAndProblem = (usize, String);
+
 fn note_lines(text: &str) -> Vec<&str> {
     text.lines()
-        .filter(|l| l.chars().next().is_some_and(|c| c.is_ascii_digit()))
+        .filter(|line_starting_with_a_position| line_starting_with_a_position.chars().next().is_some_and(|c| c.is_ascii_digit()))
         .collect()
 }
 
-/// The length column of a single note of `ticks`, in 4/4.
-fn length_of(ticks: u64) -> String {
+fn length_of_one_note_in_4_4(ticks: u64) -> String {
     let (p, _) = project_with(vec![Note::new(C4, 0, ticks, 100)]);
     let text = p.read_region(3, 3).unwrap();
     note_lines(&text)[0].split(' ').nth(2).unwrap().to_string()
@@ -34,11 +32,14 @@ fn a_tick_is_named_by_bar_beat_and_ticks_into_the_beat() {
 
 #[test]
 fn positions_follow_the_time_signature() {
-    // 6/8: six eighth-note beats to a bar.
+    let six_eighth_beats_a_bar = Project::new(120.0, TimeSignature::new(6, 8));
+    assert_eq!(six_eighth_beats_a_bar.position_at(6 * EIGHTH), Position::new(2, 1, 0));
+    assert_eq!(six_eighth_beats_a_bar.position_at(5 * EIGHTH + 10), Position::new(1, 6, 10));
+}
+
+#[test]
+fn naming_a_tick_and_looking_it_up_again_agree() {
     let p = Project::new(120.0, TimeSignature::new(6, 8));
-    assert_eq!(p.position_at(6 * EIGHTH), Position::new(2, 1, 0));
-    assert_eq!(p.position_at(5 * EIGHTH + 10), Position::new(1, 6, 10));
-    // Naming a tick and looking it up again agree.
     assert_eq!(p.tick_at(p.position_at(4_321)), 4_321);
 }
 
@@ -54,9 +55,10 @@ fn a_region_lists_each_note_as_position_pitch_length_velocity() {
 
 #[test]
 fn a_region_only_lists_notes_that_start_in_its_bars() {
+    let starts_in_bar_3_rings_into_bar_4 = Note::new(E4, BAR - EIGHTH, QUARTER, 100);
     let (p, _) = project_with(vec![
         Note::new(C4, 0, QUARTER, 100),
-        Note::new(E4, BAR - EIGHTH, QUARTER, 100), // starts in bar 3, rings into bar 4
+        starts_in_bar_3_rings_into_bar_4,
         Note::new(G4, BAR, QUARTER, 100),
     ]);
     assert_eq!(
@@ -80,16 +82,16 @@ fn a_region_says_which_track_and_how_many_notes() {
 
 #[test]
 fn a_region_opens_with_the_project_facts() {
-    let (mut p, _) = project_with(vec![Note::new(C4, 0, QUARTER, 100), Note::new(G4, BAR, 2 * BAR, 100)]);
+    let g4_ringing_past_the_end_of_the_4_bars = Note::new(G4, BAR, 2 * BAR, 100);
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, QUARTER, 100), g4_ringing_past_the_end_of_the_4_bars]);
     p.set_loop(2 * BAR, 4 * BAR);
     let text = p.read_region(3, 3).unwrap();
     assert!(
-        // The G4 rings on past the end of the 4-bar project, where it stops sounding.
         text.contains(
             "Tempo 120 bpm, time signature 4/4. Loop: 3.1.000 up to 5.1.000. Notes sound in bars 3 to 4. \
              The project is 4 bars long."
         ),
-        "{text}"
+        "the G4 stops sounding at the project's end: {text}"
     );
 
     let (empty, _) = project_with(vec![]);
@@ -110,16 +112,16 @@ fn pitches_are_named_with_sharps_and_middle_c_as_c4() {
 
 #[test]
 fn lengths_are_note_values_when_exact_and_ticks_otherwise() {
-    assert_eq!(length_of(3_840), "1/1");
-    assert_eq!(length_of(1_920), "1/2");
-    assert_eq!(length_of(480), "1/8");
-    assert_eq!(length_of(60), "1/64");
-    assert_eq!(length_of(720), "1/8."); // dotted eighth
-    assert_eq!(length_of(1_440), "1/4.");
-    assert_eq!(length_of(320), "1/8t"); // eighth triplet
-    assert_eq!(length_of(640), "1/4t");
-    assert_eq!(length_of(420), "420tk");
-    assert_eq!(length_of(7_680), "7680tk");
+    assert_eq!(length_of_one_note_in_4_4(3_840), "1/1");
+    assert_eq!(length_of_one_note_in_4_4(1_920), "1/2");
+    assert_eq!(length_of_one_note_in_4_4(480), "1/8");
+    assert_eq!(length_of_one_note_in_4_4(60), "1/64");
+    assert_eq!(length_of_one_note_in_4_4(720), "1/8.", "a dotted eighth");
+    assert_eq!(length_of_one_note_in_4_4(1_440), "1/4.");
+    assert_eq!(length_of_one_note_in_4_4(320), "1/8t", "an eighth triplet");
+    assert_eq!(length_of_one_note_in_4_4(640), "1/4t");
+    assert_eq!(length_of_one_note_in_4_4(420), "420tk");
+    assert_eq!(length_of_one_note_in_4_4(7_680), "7680tk");
 }
 
 #[test]
@@ -141,10 +143,15 @@ fn a_selection_is_listed_with_the_bars_it_spans() {
     let all = refs(&p);
     let text = p.describe_selection(&[all[2], all[0]]);
     assert!(text.contains("Selected: 2 notes, bars 3 to 4"), "{text}");
-    // Under its track, as a region is, so a selection across tracks stays readable.
-    assert!(text.contains("Track \"Synth\": 2 notes\n3.1.000 C4"), "{text}");
-    // Timeline order, whatever order they were picked in.
-    assert_eq!(note_lines(&text), ["3.1.000 C4 1/4 v100", "4.1.000 G4 1/4 v80"]);
+    assert!(
+        text.contains("Track \"Synth\": 2 notes\n3.1.000 C4"),
+        "under its track, as a region is, so a selection across tracks stays readable: {text}"
+    );
+    assert_eq!(
+        note_lines(&text),
+        ["3.1.000 C4 1/4 v100", "4.1.000 G4 1/4 v80"],
+        "in timeline order, whatever order they were picked in"
+    );
     assert!(text.contains("Tempo 120 bpm"), "{text}");
 }
 
@@ -172,10 +179,7 @@ fn notes_on_two_tracks_are_listed_under_their_tracks() {
     assert!(synth < bass);
 }
 
-// --- Reading notes back: `Project::parse_notes`, the formatter's inverse. ---
-
-/// (pitch, absolute start, duration, velocity) of parsed notes.
-fn parsed(p: &Project, text: &str) -> Vec<(u8, u64, u64, u8)> {
+fn parsed(p: &Project, text: &str) -> Vec<PitchStartLengthVelocity> {
     p.parse_notes(text)
         .unwrap()
         .iter()
@@ -183,19 +187,21 @@ fn parsed(p: &Project, text: &str) -> Vec<(u8, u64, u64, u8)> {
         .collect()
 }
 
-/// What is wrong with each bad line of `text`, as (line number, problem).
-fn problems(p: &Project, text: &str) -> Vec<(usize, String)> {
+fn problems(p: &Project, text: &str) -> Vec<LineAndProblem> {
     let error = p.parse_notes(text).unwrap_err();
     error.lines.iter().map(|l| (l.line, l.problem.clone())).collect()
 }
 
 #[test]
 fn what_the_formatter_writes_parses_back_to_the_same_notes() {
+    let off_the_grid_odd_length = Note::new(61, EIGHTH + 7, 420, 96);
+    let lowest_pitch_and_velocity_dotted_eighth = Note::new(0, QUARTER, 720, 0);
+    let highest_pitch_eighth_triplet = Note::new(127, 2 * QUARTER, 320, 127);
     let (p, _) = project_with(vec![
         Note::new(C4, 0, QUARTER, 100),
-        Note::new(61, EIGHTH + 7, 420, 96),   // off the grid, odd length
-        Note::new(0, QUARTER, 720, 0),        // lowest pitch and velocity, dotted eighth
-        Note::new(127, 2 * QUARTER, 320, 127), // highest pitch, eighth triplet
+        off_the_grid_odd_length,
+        lowest_pitch_and_velocity_dotted_eighth,
+        highest_pitch_eighth_triplet,
         Note::new(G4, BAR + 959, 3_840, 64),
         Note::new(E4, BAR + QUARTER, 60, 80),
         Note::new(E4, BAR + 2 * QUARTER, 7_680, 80),
@@ -244,10 +250,9 @@ fn each_bad_line_is_reported_with_its_number_and_what_is_wrong() {
     assert!(found[2].1.contains("tick") && found[2].1.contains("959"), "{found:?}");
     assert!(found[3].1.contains("bar"), "{found:?}");
 
-    // The message Claude gets names every bad line and quotes it.
-    let message = p.parse_notes(text).unwrap_err().to_string();
-    assert!(message.contains("line 2") && message.contains("3.1.000 C4 1/4"), "{message}");
-    assert!(message.contains("line 6"), "{message}");
+    let to_claude = p.parse_notes(text).unwrap_err().to_string();
+    assert!(to_claude.contains("line 2") && to_claude.contains("3.1.000 C4 1/4"), "names every bad line and quotes it: {to_claude}");
+    assert!(to_claude.contains("line 6"), "{to_claude}");
 }
 
 #[test]

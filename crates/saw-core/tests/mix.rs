@@ -152,6 +152,17 @@ fn a_setting_marks_the_project_unsaved_until_it_is_saved_and_undo_cannot_clear_i
 }
 
 #[test]
+fn turning_off_other_tracks_notes_marks_the_project_unsaved() {
+    let (mut s, _) = session();
+    let saved = s.save_point();
+    s.mark_saved(saved);
+
+    assert!(s.set_others_shown(false));
+
+    assert!(s.has_unsaved_changes());
+}
+
+#[test]
 fn a_setting_that_changes_nothing_is_not_a_change_to_save() {
     let (mut s, [_, bass, _]) = session();
     let saved = s.save_point();

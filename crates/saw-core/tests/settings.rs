@@ -274,3 +274,13 @@ fn a_value_the_project_refuses_is_said_before_settings_it_already_has() {
     let refused = s.set_project(ProjectSettings { tempo_bpm: Some(900.0), ..length(4) }).unwrap_err();
     assert_eq!(refused.to_string(), "nothing was changed: the tempo must be 20 to 300 bpm");
 }
+
+#[test]
+fn a_loop_is_judged_against_the_length_set_in_the_same_call() {
+    let mut s = session();
+    let lengthened = ProjectSettings { length_bars: Some(8), ..looping(7, 8) };
+
+    s.set_project(lengthened).unwrap();
+
+    assert_eq!(s.project().loop_range(), (6 * BAR, 8 * BAR));
+}

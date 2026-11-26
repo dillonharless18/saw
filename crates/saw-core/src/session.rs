@@ -89,6 +89,14 @@ impl Proposal {
     pub fn chosen(&self) -> &Variation {
         &self.variations[self.selected]
     }
+
+    fn position_of(&self, label: &str) -> Option<usize> {
+        self.variations.iter().position(|v| v.label == label)
+    }
+
+    fn is_full(&self) -> bool {
+        self.variations.len() >= MAX_VARIATIONS
+    }
 }
 
 /// A request to write notes: replace the notes on the track named `track`
@@ -1347,38 +1355,42 @@ impl Session {
     /// A variation with no label is a plain change.
     fn propose(&mut self, variation: Variation, into: Option<u32>) -> Result<&Proposal, WriteError> {
         let Some(open) = self.open_to_join(into) else {
-            self.open_proposal(variation);
-            return Ok(self.proposal.as_ref().expect("a proposal is open after a write"));
+            return Ok(self.open_proposal(variation));
         };
         of_a_kind(open, &variation.label)?;
+        let place = open.position_of(&variation.label);
+        let to_place = self.variation_to_place(open, place, variation)?;
+        Ok(self.place_variation(place, to_place))
+    }
 
-        // The variation as it would be with this in it, tried as a whole before anything is changed.
-        let place = open.variations.iter().position(|v| v.label == variation.label);
-        let merged = match place {
-            Some(same_label) => {
-                let mut merged = open.variations[same_label].clone();
-                for part in variation.parts {
-                    match merged.parts.iter().position(|p| p.track == part.track) {
-                        Some(same_track) => {
-                            let earlier = merged.parts[same_track].clone();
-                            merged.parts[same_track] = self.project.with_bars_rewritten(earlier, part);
-                        }
-                        None => merged.parts.push(part),
-                    }
+    fn variation_to_place(&self, open: &Proposal, place: Option<usize>, variation: Variation) -> Result<Variation, WriteError> {
+        match place {
+            Some(same_label) => Ok(self.tried(self.merged(open.variations[same_label].clone(), variation))?),
+            None if open.is_full() => Err(WriteError::TooManyVariations { max: MAX_VARIATIONS }),
+            None => Ok(variation),
+        }
+    }
+
+    fn merged(&self, mut earlier: Variation, later: Variation) -> Variation {
+        for part in later.parts {
+            match earlier.parts.iter().position(|p| p.track == part.track) {
+                Some(same_track) => {
+                    let earlier_part = earlier.parts[same_track].clone();
+                    earlier.parts[same_track] = self.project.with_bars_rewritten(earlier_part, part);
                 }
-                self.tried(merged)?
+                None => earlier.parts.push(part),
             }
-            None if open.variations.len() >= MAX_VARIATIONS => {
-                return Err(WriteError::TooManyVariations { max: MAX_VARIATIONS });
-            }
-            None => variation,
-        };
+        }
+        earlier
+    }
+
+    fn place_variation(&mut self, place: Option<usize>, variation: Variation) -> &Proposal {
         let open = self.proposal.as_mut().expect("the proposal joined is open");
         match place {
-            Some(same_label) => open.variations[same_label] = merged,
-            None => open.variations.push(merged),
+            Some(same_label) => open.variations[same_label] = variation,
+            None => open.variations.push(variation),
         }
-        Ok(self.proposal.as_ref().expect("a proposal is open after a write"))
+        open
     }
 
     /// Open a new proposal holding just `variation`, in place of any that is

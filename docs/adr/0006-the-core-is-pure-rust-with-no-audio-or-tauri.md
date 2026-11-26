@@ -9,7 +9,7 @@ Audio output and the desktop shell are slow to start and hard to test.
 ## Decision
 
 `crates/saw-core` holds the authoritative project model, the command API,
-the undo history and proposals, and nothing else. It has no audio code and
+the undo history and proposals. It has no audio code and
 no Tauri code. `crates/saw-engine` plays a project, and `src-tauri` is the
 shell that joins the page to the core and the engine.
 

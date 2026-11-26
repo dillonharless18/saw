@@ -731,3 +731,23 @@ fn a_file_of_more_tracks_than_a_project_holds_is_damaged_and_one_at_the_limit_op
     assert_eq!(at_the_limit.tracks().len(), 1000);
     assert_eq!(Project::from_file_text(&at_the_limit.to_file_text()).unwrap(), at_the_limit);
 }
+
+#[test]
+fn a_project_that_would_not_open_again_is_not_saved_and_the_saved_one_is_kept() {
+    let folder = song_folder("would-not-open-again");
+    storage::save(&folder, &busy_project()).unwrap();
+    let kept = fs::read(folder.join("project.json")).unwrap();
+    let mut unopenable = Project::new(120.0, TimeSignature::new(4, 4));
+    let track = unopenable.add_track("Synth");
+    let clip = unopenable.add_clip(Clip::midi(BAR, vec![Note::new(C4, 0, (1 << 40) + 1, 96)]));
+    unopenable.place_clip(track, clip, 0);
+
+    let error = storage::save(&folder, &unopenable).unwrap_err();
+
+    assert_eq!(
+        error.to_string(),
+        "it could not be written: it would not open again, as it is damaged: a note in clip 2 has a length that is too long"
+    );
+    assert_eq!(fs::read(folder.join("project.json")).unwrap(), kept);
+    assert_eq!(file_names_in(&folder), ["project.json"]);
+}

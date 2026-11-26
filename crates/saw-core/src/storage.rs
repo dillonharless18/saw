@@ -663,7 +663,11 @@ impl NoteFile {
 }
 
 pub fn save(folder: &Path, project: &Project) -> Result<(), StorageError> {
-    write_whole(folder, PROJECT_FILE, &project.to_file_text(), &PROJECT_KIND)
+    let text = project.to_file_text();
+    if let Err(refusal) = Project::from_file_text(&text) {
+        return Err(StorageError::NotWritten(format!("it would not open again, as {refusal}")));
+    }
+    write_whole(folder, PROJECT_FILE, &text, &PROJECT_KIND)
 }
 
 fn write_whole(folder: &Path, file_name: &str, text: &str, kind: &FileKind) -> Result<(), StorageError> {

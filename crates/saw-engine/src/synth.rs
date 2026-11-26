@@ -225,8 +225,6 @@ impl Voice {
         let sr = sample_rate;
         let cutoff_coeff = lowpass_coeff_at(patch.settled_cutoff_hz, sr);
         self.stage = Stage::Attack;
-        self.env = 0.0;
-        self.lowpass = 0.0;
         self.breath_noise = breath_seed(key);
         self.velocity_gain = velocity as f32 / 127.0;
         self.patch = patch;
@@ -356,13 +354,52 @@ pub struct PolySynth {
     sample_rate: f32,
 }
 
-fn missed_least(voices: &[Voice; VOICES]) -> usize {
-    (0..VOICES)
+fn missed_least(voices: &[Voice]) -> usize {
+    (0..voices.len())
         .min_by(|&a, &b| {
             let (a, b) = (&voices[a], &voices[b]);
             a.how_missed().cmp(&b.how_missed()).then(a.env.total_cmp(&b.env))
         })
         .unwrap_or(0)
+}
+
+fn holds(voices: &[Voice], key: NoteKey, patch: Patch) -> bool {
+    voices.iter().any(|v| v.is_held() && v.key == key && v.patch == patch)
+}
+
+fn retain(
+    voices: &mut [Voice],
+    place_of: impl Fn(NoteKey) -> Option<(u64, usize, Patch)>,
+    slot_of: impl Fn(u32) -> Option<usize>,
+    levels_before: &[f32],
+) {
+    for v in voices.iter_mut().filter(|v| v.stage != Stage::Idle) {
+        match place_of(v.key).filter(|(_, _, patch)| v.is_held() && *patch == v.patch) {
+            Some((end_frame, level_slot, _)) => {
+                v.end_frame = end_frame;
+                v.level_slot = level_slot;
+            }
+            None => {
+                v.stage = Stage::Release;
+                match slot_of(v.key.track) {
+                    Some(level_slot) => v.level_slot = level_slot,
+                    None => v.keep_a_level_of_its_own(levels_before[v.level_slot]),
+                }
+            }
+        }
+    }
+}
+
+fn release_all(voices: &mut [Voice]) {
+    for v in voices.iter_mut().filter(|v| v.stage != Stage::Idle) {
+        v.stage = Stage::Release;
+    }
+}
+
+fn mix(voices: &mut [Voice], frame: u64, levels: &[f32], sample_rate: f32) -> f32 {
+    voices
+        .iter_mut()
+        .fold(0.0, |mix, voice| mix + voice.next_sample(frame, levels, sample_rate))
 }
 
 impl PolySynth {
@@ -391,7 +428,7 @@ impl PolySynth {
     }
 
     pub fn holds(&self, key: NoteKey, patch: Patch) -> bool {
-        self.voices.iter().any(|v| v.is_held() && v.key == key && v.patch == patch)
+        holds(&self.voices, key, patch)
     }
 
     pub fn retain(
@@ -400,27 +437,11 @@ impl PolySynth {
         slot_of: impl Fn(u32) -> Option<usize>,
         levels_before: &[f32],
     ) {
-        for v in self.voices.iter_mut().filter(|v| v.stage != Stage::Idle) {
-            match place_of(v.key).filter(|(_, _, patch)| v.is_held() && *patch == v.patch) {
-                Some((end_frame, level_slot, _)) => {
-                    v.end_frame = end_frame;
-                    v.level_slot = level_slot;
-                }
-                None => {
-                    v.stage = Stage::Release;
-                    match slot_of(v.key.track) {
-                        Some(level_slot) => v.level_slot = level_slot,
-                        None => v.keep_a_level_of_its_own(levels_before[v.level_slot]),
-                    }
-                }
-            }
-        }
+        retain(&mut self.voices, place_of, slot_of, levels_before);
     }
 
     pub fn release_all(&mut self) {
-        for v in self.voices.iter_mut().filter(|v| v.stage != Stage::Idle) {
-            v.stage = Stage::Release;
-        }
+        release_all(&mut self.voices);
     }
 
     pub fn reset(&mut self) {
@@ -428,10 +449,7 @@ impl PolySynth {
     }
 
     pub fn next_sample(&mut self, frame: u64, levels: &[f32]) -> f32 {
-        let sample_rate = self.sample_rate;
-        self.voices
-            .iter_mut()
-            .fold(0.0, |mix, voice| mix + voice.next_sample(frame, levels, sample_rate))
+        mix(&mut self.voices, frame, levels, self.sample_rate)
     }
 }
 

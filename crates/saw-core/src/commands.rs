@@ -339,213 +339,17 @@ impl Project {
             Command::QuantiseNotes { notes, step_ticks } => self.quantise_notes(notes, step_ticks),
             Command::RestoreStarts { notes } => self.restore_starts(notes),
             Command::SetVelocities { notes } => self.set_velocities(notes),
-            Command::SetLength { bars } => {
-                if !(1..=MAX_BARS).contains(&bars) {
-                    return Err(CommandError::BadLength { bars });
-                }
-                let loop_range = self.loop_for_length(bars);
-                let grow = self.clips_to_grow(bars);
-                Ok((Vec::new(), self.set_extent(bars, loop_range, grow)))
-            }
-            Command::SetTempo { bpm } => {
-                // A NaN is in no range, so it is refused here too.
-                if !(MIN_TEMPO..=MAX_TEMPO).contains(&bpm) {
-                    return Err(CommandError::BadTempo);
-                }
-                let was = std::mem::replace(&mut self.tempo_bpm, bpm);
-                Ok((Vec::new(), Command::SetTempo { bpm: was }))
-            }
-            Command::AddTrack { name, sound } => {
-                let wanted = name.trim();
-                if wanted.is_empty() || self.tracks.iter().any(|t| t.name == wanted) {
-                    return Err(CommandError::BadTrackName { name });
-                }
-                let room = Clip::midi(self.length_ticks(), Vec::new());
-                let track = self.add_track_holding(wanted, sound, room);
-                Ok((Vec::new(), Command::RemoveTrack { track }))
-            }
-            Command::DuplicateTrack { track, name } => {
-                let index = self.track_index(track)?;
-                let wanted = name.trim();
-                if wanted.is_empty() || self.tracks.iter().any(|t| t.name == wanted) {
-                    return Err(CommandError::BadTrackName { name });
-                }
-                let original = self.tracks[index].clone();
-                // A copy of each clip the track plays, once however often it plays it: the copy shares none.
-                // (A place that names a clip there is not, which no saved project can hold, is left out, as
-                // it is wherever notes are read.)
-                let mut copies: Vec<(ClipId, ClipId)> = Vec::new();
-                let mut placements = Vec::with_capacity(original.placements.len());
-                for placed in &original.placements {
-                    let copy = match copies.iter().find(|(of, _)| *of == placed.clip) {
-                        Some((_, copy)) => *copy,
-                        None => {
-                            let Some(clip) = self.clip(placed.clip).cloned() else {
-                                continue;
-                            };
-                            let copy = self.add_clip(clip);
-                            copies.push((placed.clip, copy));
-                            copy
-                        }
-                    };
-                    placements.push(ClipPlacement {
-                        clip: copy,
-                        start_tick: placed.start_tick,
-                    });
-                }
-                let id = TrackId(self.fresh_id());
-                let copy = Track {
-                    id,
-                    name: wanted.to_string(),
-                    placements,
-                    ..original
-                };
-                self.tracks.insert(index + 1, copy);
-                Ok((Vec::new(), Command::RemoveTrack { track: id }))
-            }
-            Command::RenameTrack { track, name } => {
-                let wanted = name.trim();
-                let index = self.track_index(track)?;
-                if wanted.is_empty() || self.tracks.iter().any(|t| t.id != track && t.name == wanted) {
-                    return Err(CommandError::BadTrackName { name });
-                }
-                let was = std::mem::replace(&mut self.tracks[index].name, wanted.to_string());
-                Ok((Vec::new(), Command::RenameTrack { track, name: was }))
-            }
-            Command::SetTrackSound { track, sound } => {
-                let index = self.track_index(track)?;
-                let was = self.tracks[index].sound;
-                // Notes hidden beyond their clip's end or the project's count: a longer clip or project shows them again.
-                let has_notes = self.tracks[index].placements.iter().any(|placed| {
-                    self.clip(placed.clip).is_some_and(|clip| !clip.notes().is_empty())
-                });
-                if was.is_kit() != sound.is_kit() && has_notes {
-                    return Err(CommandError::SoundChangeNeedsNoNotes { track });
-                }
-                self.tracks[index].sound = sound;
-                Ok((Vec::new(), Command::SetTrackSound { track, sound: was }))
-            }
-            Command::RemoveTrack { track } => {
-                let index = self.track_index(track)?;
-                if self.tracks.len() == 1 {
-                    return Err(CommandError::LastTrack);
-                }
-                let removed = self.tracks.remove(index);
-                // Its clips go with it, unless another track plays them too.
-                let its_own = |clip: ClipId| {
-                    removed.placements.iter().any(|p| p.clip == clip) && self.placements_of(clip).next().is_none()
-                };
-                let gone: Vec<usize> = (0..self.clips.len()).filter(|i| its_own(self.clips[*i].0)).collect();
-                // Taken out last to first, so each place is still right; kept first to last, to put back in order.
-                let mut clips: Vec<(usize, ClipId, Clip)> = gone
-                    .iter()
-                    .rev()
-                    .map(|i| {
-                        let (id, clip) = self.take_clip_at(*i);
-                        (*i, id, clip)
-                    })
-                    .collect();
-                clips.reverse();
-                Ok((
-                    Vec::new(),
-                    Command::RestoreTrack {
-                        index,
-                        track: removed,
-                        clips,
-                    },
-                ))
-            }
-            Command::RestoreTrack { index, track, clips } => {
-                if self.tracks.iter().any(|t| t.id == track.id || t.name == track.name)
-                    || clips.iter().any(|(_, id, _)| self.clip(*id).is_some())
-                    || index > self.tracks.len()
-                    || clips.iter().enumerate().any(|(n, (place, _, _))| *place > self.clips.len() + n)
-                {
-                    return Err(CommandError::TrackExists(track.id));
-                }
-                let id = track.id;
-                self.tracks.insert(index, track);
-                for (place, clip_id, clip) in clips {
-                    self.put_clip_at(place, clip_id, clip);
-                }
-                // The notes that are back, to be selected, as when deleted notes are restored.
-                let back = self.timeline_notes().iter().filter(|n| n.track == id).map(|n| n.id).collect();
-                Ok((back, Command::RemoveTrack { track: id }))
-            }
-            Command::RestoreClips { tracks, clips } => {
-                // Checked first, on the clip ids alone, so that a failure changes nothing. Each entry is checked
-                // against the list as the entries before it leave it, as the pass below will apply it.
-                let mut ids: Vec<ClipId> = self.clips.iter().map(|(id, _)| *id).collect();
-                for (index, id, clip) in &clips {
-                    ids.retain(|other| other != id);
-                    if clip.is_some() {
-                        if *index > ids.len() {
-                            return Err(CommandError::ClipsDoNotFit);
-                        }
-                        ids.insert(*index, *id);
-                    }
-                }
-                for (track, _) in &tracks {
-                    self.track_index(*track)?;
-                }
-                // Each track's placements once the listed ones are set (the last listing of a track is the one that counts).
-                let playing_a_gone_clip = self.tracks.iter().any(|t| {
-                    let placements = tracks.iter().rev().find(|(id, _)| *id == t.id).map_or(&t.placements, |(_, p)| p);
-                    placements.iter().any(|p| !ids.contains(&p.clip))
-                });
-                if playing_a_gone_clip {
-                    return Err(CommandError::ClipsDoNotFit);
-                }
-
-                // Applied in order; each entry's undo is taken from the state it finds, and the undos are reversed below.
-                let mut previous_clips: Vec<(usize, ClipId, Option<Clip>)> = Vec::with_capacity(clips.len());
-                for (index, id, clip) in clips {
-                    let at = self.clips.iter().position(|(other, _)| *other == id);
-                    let previous = match at {
-                        Some(at) => (at, Some(self.take_clip_at(at).1)),
-                        None => (index, None),
-                    };
-                    previous_clips.push((previous.0, id, previous.1));
-                    if let Some(clip) = clip {
-                        self.put_clip_at(index, id, clip);
-                    }
-                }
-                let mut previous_tracks: Vec<(TrackId, Vec<ClipPlacement>)> = Vec::with_capacity(tracks.len());
-                for (track, placements) in tracks {
-                    let index = self.track_index(track).expect("checked above");
-                    let was = std::mem::replace(&mut self.tracks[index].placements, placements);
-                    previous_tracks.push((track, was));
-                }
-                previous_clips.reverse();
-                previous_tracks.reverse();
-                Ok((
-                    Vec::new(),
-                    Command::RestoreClips {
-                        tracks: previous_tracks,
-                        clips: previous_clips,
-                    },
-                ))
-            }
-            Command::SetKey { key } => {
-                let was = std::mem::replace(&mut self.key, key);
-                Ok((Vec::new(), Command::SetKey { key: was }))
-            }
-            Command::SetLoop { start_tick, end_tick } => {
-                let length_ticks = self.length_ticks();
-                if start_tick >= end_tick || end_tick > length_ticks {
-                    return Err(CommandError::BadLoop {
-                        start_tick,
-                        end_tick,
-                        length_ticks,
-                    });
-                }
-                let (was_start, was_end) = std::mem::replace(&mut self.loop_range, (start_tick, end_tick));
-                let inverse = Command::SetLoop {
-                    start_tick: was_start,
-                    end_tick: was_end,
-                };
-                Ok((Vec::new(), inverse))
-            }
+            Command::SetLength { bars } => self.set_length(bars),
+            Command::SetTempo { bpm } => self.set_tempo(bpm),
+            Command::AddTrack { name, sound } => self.add_track_with_room(name, sound),
+            Command::DuplicateTrack { track, name } => self.duplicate_track(track, name),
+            Command::RenameTrack { track, name } => self.rename_track(track, name),
+            Command::SetTrackSound { track, sound } => self.set_track_sound(track, sound),
+            Command::RemoveTrack { track } => self.remove_track(track),
+            Command::RestoreTrack { index, track, clips } => self.restore_track(index, track, clips),
+            Command::RestoreClips { tracks, clips } => self.restore_clips(tracks, clips),
+            Command::SetKey { key } => self.set_key(key),
+            Command::SetLoop { start_tick, end_tick } => self.change_loop(start_tick, end_tick),
             Command::RestoreExtent {
                 bars,
                 loop_range,
@@ -554,6 +358,224 @@ impl Project {
             Command::DeleteNotes { notes } => self.delete_notes(notes),
             Command::RestoreNotes { notes } => self.restore_notes(notes),
         }
+    }
+
+    fn set_length(&mut self, bars: u32) -> Result<Applied, CommandError> {
+        if !(1..=MAX_BARS).contains(&bars) {
+            return Err(CommandError::BadLength { bars });
+        }
+        let loop_range = self.loop_for_length(bars);
+        let grow = self.clips_to_grow(bars);
+        Ok((Vec::new(), self.set_extent(bars, loop_range, grow)))
+    }
+
+    fn set_tempo(&mut self, bpm: f64) -> Result<Applied, CommandError> {
+        // A NaN is in no range, so it is refused here too.
+        if !(MIN_TEMPO..=MAX_TEMPO).contains(&bpm) {
+            return Err(CommandError::BadTempo);
+        }
+        let was = std::mem::replace(&mut self.tempo_bpm, bpm);
+        Ok((Vec::new(), Command::SetTempo { bpm: was }))
+    }
+
+    fn add_track_with_room(&mut self, name: String, sound: Sound) -> Result<Applied, CommandError> {
+        let wanted = name.trim();
+        if wanted.is_empty() || self.tracks.iter().any(|t| t.name == wanted) {
+            return Err(CommandError::BadTrackName { name });
+        }
+        let room = Clip::midi(self.length_ticks(), Vec::new());
+        let track = self.add_track_holding(wanted, sound, room);
+        Ok((Vec::new(), Command::RemoveTrack { track }))
+    }
+
+    fn duplicate_track(&mut self, track: TrackId, name: String) -> Result<Applied, CommandError> {
+        let index = self.track_index(track)?;
+        let wanted = name.trim();
+        if wanted.is_empty() || self.tracks.iter().any(|t| t.name == wanted) {
+            return Err(CommandError::BadTrackName { name });
+        }
+        let original = self.tracks[index].clone();
+        // A copy of each clip the track plays, once however often it plays it: the copy shares none.
+        // (A place that names a clip there is not, which no saved project can hold, is left out, as
+        // it is wherever notes are read.)
+        let mut copies: Vec<(ClipId, ClipId)> = Vec::new();
+        let mut placements = Vec::with_capacity(original.placements.len());
+        for placed in &original.placements {
+            let copy = match copies.iter().find(|(of, _)| *of == placed.clip) {
+                Some((_, copy)) => *copy,
+                None => {
+                    let Some(clip) = self.clip(placed.clip).cloned() else {
+                        continue;
+                    };
+                    let copy = self.add_clip(clip);
+                    copies.push((placed.clip, copy));
+                    copy
+                }
+            };
+            placements.push(ClipPlacement {
+                clip: copy,
+                start_tick: placed.start_tick,
+            });
+        }
+        let id = TrackId(self.fresh_id());
+        let copy = Track {
+            id,
+            name: wanted.to_string(),
+            placements,
+            ..original
+        };
+        self.tracks.insert(index + 1, copy);
+        Ok((Vec::new(), Command::RemoveTrack { track: id }))
+    }
+
+    fn rename_track(&mut self, track: TrackId, name: String) -> Result<Applied, CommandError> {
+        let wanted = name.trim();
+        let index = self.track_index(track)?;
+        if wanted.is_empty() || self.tracks.iter().any(|t| t.id != track && t.name == wanted) {
+            return Err(CommandError::BadTrackName { name });
+        }
+        let was = std::mem::replace(&mut self.tracks[index].name, wanted.to_string());
+        Ok((Vec::new(), Command::RenameTrack { track, name: was }))
+    }
+
+    fn set_track_sound(&mut self, track: TrackId, sound: Sound) -> Result<Applied, CommandError> {
+        let index = self.track_index(track)?;
+        let was = self.tracks[index].sound;
+        // Notes hidden beyond their clip's end or the project's count: a longer clip or project shows them again.
+        let has_notes = self.tracks[index].placements.iter().any(|placed| {
+            self.clip(placed.clip).is_some_and(|clip| !clip.notes().is_empty())
+        });
+        if was.is_kit() != sound.is_kit() && has_notes {
+            return Err(CommandError::SoundChangeNeedsNoNotes { track });
+        }
+        self.tracks[index].sound = sound;
+        Ok((Vec::new(), Command::SetTrackSound { track, sound: was }))
+    }
+
+    fn remove_track(&mut self, track: TrackId) -> Result<Applied, CommandError> {
+        let index = self.track_index(track)?;
+        if self.tracks.len() == 1 {
+            return Err(CommandError::LastTrack);
+        }
+        let removed = self.tracks.remove(index);
+        // Its clips go with it, unless another track plays them too.
+        let its_own = |clip: ClipId| {
+            removed.placements.iter().any(|p| p.clip == clip) && self.placements_of(clip).next().is_none()
+        };
+        let gone: Vec<usize> = (0..self.clips.len()).filter(|i| its_own(self.clips[*i].0)).collect();
+        // Taken out last to first, so each place is still right; kept first to last, to put back in order.
+        let mut clips: Vec<(usize, ClipId, Clip)> = gone
+            .iter()
+            .rev()
+            .map(|i| {
+                let (id, clip) = self.take_clip_at(*i);
+                (*i, id, clip)
+            })
+            .collect();
+        clips.reverse();
+        Ok((
+            Vec::new(),
+            Command::RestoreTrack {
+                index,
+                track: removed,
+                clips,
+            },
+        ))
+    }
+
+    fn restore_track(&mut self, index: usize, track: Track, clips: Vec<(usize, ClipId, Clip)>) -> Result<Applied, CommandError> {
+        if self.tracks.iter().any(|t| t.id == track.id || t.name == track.name)
+            || clips.iter().any(|(_, id, _)| self.clip(*id).is_some())
+            || index > self.tracks.len()
+            || clips.iter().enumerate().any(|(n, (place, _, _))| *place > self.clips.len() + n)
+        {
+            return Err(CommandError::TrackExists(track.id));
+        }
+        let id = track.id;
+        self.tracks.insert(index, track);
+        for (place, clip_id, clip) in clips {
+            self.put_clip_at(place, clip_id, clip);
+        }
+        // The notes that are back, to be selected, as when deleted notes are restored.
+        let back = self.timeline_notes().iter().filter(|n| n.track == id).map(|n| n.id).collect();
+        Ok((back, Command::RemoveTrack { track: id }))
+    }
+
+    fn restore_clips(&mut self, tracks: Vec<(TrackId, Vec<ClipPlacement>)>, clips: Vec<(usize, ClipId, Option<Clip>)>) -> Result<Applied, CommandError> {
+        // Checked first, on the clip ids alone, so that a failure changes nothing. Each entry is checked
+        // against the list as the entries before it leave it, as the pass below will apply it.
+        let mut ids: Vec<ClipId> = self.clips.iter().map(|(id, _)| *id).collect();
+        for (index, id, clip) in &clips {
+            ids.retain(|other| other != id);
+            if clip.is_some() {
+                if *index > ids.len() {
+                    return Err(CommandError::ClipsDoNotFit);
+                }
+                ids.insert(*index, *id);
+            }
+        }
+        for (track, _) in &tracks {
+            self.track_index(*track)?;
+        }
+        // Each track's placements once the listed ones are set (the last listing of a track is the one that counts).
+        let playing_a_gone_clip = self.tracks.iter().any(|t| {
+            let placements = tracks.iter().rev().find(|(id, _)| *id == t.id).map_or(&t.placements, |(_, p)| p);
+            placements.iter().any(|p| !ids.contains(&p.clip))
+        });
+        if playing_a_gone_clip {
+            return Err(CommandError::ClipsDoNotFit);
+        }
+
+        // Applied in order; each entry's undo is taken from the state it finds, and the undos are reversed below.
+        let mut previous_clips: Vec<(usize, ClipId, Option<Clip>)> = Vec::with_capacity(clips.len());
+        for (index, id, clip) in clips {
+            let at = self.clips.iter().position(|(other, _)| *other == id);
+            let previous = match at {
+                Some(at) => (at, Some(self.take_clip_at(at).1)),
+                None => (index, None),
+            };
+            previous_clips.push((previous.0, id, previous.1));
+            if let Some(clip) = clip {
+                self.put_clip_at(index, id, clip);
+            }
+        }
+        let mut previous_tracks: Vec<(TrackId, Vec<ClipPlacement>)> = Vec::with_capacity(tracks.len());
+        for (track, placements) in tracks {
+            let index = self.track_index(track).expect("checked above");
+            let was = std::mem::replace(&mut self.tracks[index].placements, placements);
+            previous_tracks.push((track, was));
+        }
+        previous_clips.reverse();
+        previous_tracks.reverse();
+        Ok((
+            Vec::new(),
+            Command::RestoreClips {
+                tracks: previous_tracks,
+                clips: previous_clips,
+            },
+        ))
+    }
+
+    fn set_key(&mut self, key: Option<Key>) -> Result<Applied, CommandError> {
+        let was = std::mem::replace(&mut self.key, key);
+        Ok((Vec::new(), Command::SetKey { key: was }))
+    }
+
+    fn change_loop(&mut self, start_tick: u64, end_tick: u64) -> Result<Applied, CommandError> {
+        let length_ticks = self.length_ticks();
+        if start_tick >= end_tick || end_tick > length_ticks {
+            return Err(CommandError::BadLoop {
+                start_tick,
+                end_tick,
+                length_ticks,
+            });
+        }
+        let (was_start, was_end) = std::mem::replace(&mut self.loop_range, (start_tick, end_tick));
+        let inverse = Command::SetLoop {
+            start_tick: was_start,
+            end_tick: was_end,
+        };
+        Ok((Vec::new(), inverse))
     }
 
     fn add_note(&mut self, track: TrackId, pitch: u8, start_tick: u64, duration_ticks: u64, velocity: u8) -> Result<Applied, CommandError> {

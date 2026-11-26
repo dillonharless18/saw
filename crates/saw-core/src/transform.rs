@@ -304,7 +304,7 @@ fn transposed_pitch(pitch: u8, semitones: i32) -> Option<u8> {
 }
 
 const HUNDRED_PERCENT: u64 = 100;
-const HALF_A_PERCENT_ROUNDS_UP: u64 = 50;
+const ROUNDS_HALVES_UP: u64 = HUNDRED_PERCENT / 2;
 const SILENT: u8 = 0;
 const SHORTEST_TICKS: u64 = 1;
 
@@ -312,12 +312,12 @@ fn scaled_velocity(velocity: u8, percent: u32) -> u8 {
     if velocity == SILENT {
         return SILENT;
     }
-    let scaled = (u64::from(velocity) * u64::from(percent) + HALF_A_PERCENT_ROUNDS_UP) / HUNDRED_PERCENT;
+    let scaled = (u64::from(velocity) * u64::from(percent) + ROUNDS_HALVES_UP) / HUNDRED_PERCENT;
     scaled.clamp(u64::from(QUIETEST_SOUNDING_VELOCITY), u64::from(MIDI_MAX)) as u8
 }
 
 fn scaled_length(duration_ticks: u64, percent: u32) -> u64 {
-    let scaled = (duration_ticks.saturating_mul(u64::from(percent)).saturating_add(HALF_A_PERCENT_ROUNDS_UP)) / HUNDRED_PERCENT;
+    let scaled = (duration_ticks.saturating_mul(u64::from(percent)).saturating_add(ROUNDS_HALVES_UP)) / HUNDRED_PERCENT;
     scaled.max(SHORTEST_TICKS)
 }
 

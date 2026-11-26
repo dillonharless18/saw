@@ -1,7 +1,3 @@
-//! Real audio-device output via `cpal`. Thin glue around `AudioProcessor`:
-//! all behaviour lives behind the processor seam, so this is verified by
-//! running the app rather than by automated tests.
-
 use std::sync::mpsc;
 use std::thread;
 
@@ -9,7 +5,6 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
 use crate::{EngineHandle, create_engine};
 
-/// What the output device actually gave us, for diagnostics.
 #[derive(Debug, Clone)]
 pub struct OutputInfo {
     pub device_name: String,
@@ -18,10 +13,6 @@ pub struct OutputInfo {
     pub buffer_size: String,
 }
 
-/// Open the default output device and start the engine on it.
-///
-/// The `cpal` stream is not `Send`, so it lives on a dedicated thread for the
-/// lifetime of the process; only the `EngineHandle` comes back.
 pub fn start_default_output() -> Result<(EngineHandle, OutputInfo), String> {
     let (ready_tx, ready_rx) = mpsc::channel();
 
@@ -38,8 +29,7 @@ pub fn start_default_output() -> Result<(EngineHandle, OutputInfo), String> {
                     return;
                 }
             };
-            // Keep the stream alive for as long as the app runs.
-            let _stream = stream;
+            let _stream_lives_as_long_as_the_app = stream;
             loop {
                 thread::park();
             }
@@ -74,7 +64,7 @@ fn open_stream() -> Result<(cpal::Stream, EngineHandle, OutputInfo), String> {
 
     let stream = device
         .build_output_stream(
-            config.clone(),
+            config,
             move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
                 processor.process(data, channels as usize);
             },

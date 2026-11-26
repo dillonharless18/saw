@@ -8,6 +8,8 @@ pub const MAX_TRACKS: usize = 1000;
 
 pub(crate) const MAX_TICKS: u64 = 1 << 40;
 
+pub(crate) const MAX_COUNTER: u32 = 1 << 31;
+
 pub const DEFAULT_TEMPO: f64 = 120.0;
 pub const MIN_TEMPO: f64 = 20.0;
 pub const MAX_TEMPO: f64 = 300.0;
@@ -147,6 +149,10 @@ impl Clip {
         match &mut self.content {
             ClipContent::Midi { notes } => notes,
         }
+    }
+
+    pub(crate) fn has_a_note_id_left(&self) -> bool {
+        self.next_note_id < MAX_COUNTER
     }
 
     fn insert_note(&mut self, note: Note) -> NoteId {
@@ -326,6 +332,10 @@ impl Project {
         if end_tick > start_tick {
             self.loop_range = (start_tick, end_tick);
         }
+    }
+
+    pub(crate) fn ids_left(&self) -> u32 {
+        MAX_COUNTER.saturating_sub(self.next_id)
     }
 
     fn fresh_id(&mut self) -> u32 {

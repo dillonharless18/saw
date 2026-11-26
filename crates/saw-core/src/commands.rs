@@ -131,6 +131,7 @@ pub enum CommandError {
     ClipsDoNotFit,
     LastTrack,
     TooManyTracks { max: usize },
+    NoIdsLeft,
     SoundChangeNeedsNoNotes { track: TrackId },
     BadVolume,
     NotAPad(Option<NoteRef>),
@@ -178,6 +179,7 @@ impl fmt::Display for CommandError {
             CommandError::TrackExists(track) => write!(f, "track {} is already there", track.0),
             CommandError::LastTrack => write!(f, "a project keeps at least one track"),
             CommandError::TooManyTracks { max } => write!(f, "a project holds at most {max} tracks"),
+            CommandError::NoIdsLeft => write!(f, "the project has given out every id it can, so nothing more can be added to it"),
             CommandError::SoundChangeNeedsNoNotes { .. } => write!(
                 f,
                 "a track's sound can only be changed to or from the drum kit while the track has no notes: \
@@ -239,6 +241,10 @@ fn describe(r: &Option<NoteRef>) -> String {
         Some(r) => format!("note {} in clip {}", r.note.0, r.clip.0),
         None => "the new note".to_string(),
     }
+}
+
+fn distinct_clips(placements: &[ClipPlacement]) -> usize {
+    placements.iter().map(|p| p.clip).collect::<HashSet<ClipId>>().len()
 }
 
 fn crosses_the_kit(was: Sound, now: Sound) -> bool {
@@ -416,6 +422,7 @@ impl Project {
 
     fn add_track_with_room(&mut self, name: String, sound: Sound) -> Result<Applied, CommandError> {
         self.check_room_for_a_track()?;
+        self.check_ids_left(2)?;
         let wanted = self.usable_track_name(&name, None)?;
         let room = Clip::midi(self.length_ticks(), Vec::new());
         let track = self.add_track_holding(wanted, sound, room);
@@ -427,6 +434,7 @@ impl Project {
         self.check_room_for_a_track()?;
         let wanted = self.usable_track_name(&name, None)?;
         let original = self.tracks[index].clone();
+        self.check_ids_left(1 + distinct_clips(&original.placements))?;
         let placements = self.copy_clips_for(&original.placements);
         let id = TrackId(self.fresh_id());
         let copy = Track {
@@ -442,6 +450,13 @@ impl Project {
     fn check_room_for_a_track(&self) -> Result<(), CommandError> {
         if self.tracks.len() >= MAX_TRACKS {
             return Err(CommandError::TooManyTracks { max: MAX_TRACKS });
+        }
+        Ok(())
+    }
+
+    fn check_ids_left(&self, needed: usize) -> Result<(), CommandError> {
+        if (self.ids_left() as usize) < needed {
+            return Err(CommandError::NoIdsLeft);
         }
         Ok(())
     }
@@ -644,6 +659,9 @@ impl Project {
         }
         let sound = self.sound_of_clip(placement.clip);
         let clip = self.clip_mut(placement.clip).expect("placement found its clip");
+        if !clip.has_a_note_id_left() {
+            return Err(CommandError::NoIdsLeft);
+        }
         let clip_start = placement.to_clip(start_tick, clip.length_ticks).expect("clip_at found the tick inside its clip");
         let note = Note::new(pitch, clip_start, duration_ticks, velocity);
         let id = clip.insert_note(keep_note_rules(note, clip.length_ticks, sound, None, NoteChange::Add)?);

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    Clip, ClipContent, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
+    Clip, ClipContent, ClipId, ClipPlacement, Key, MAX_BARS, MAX_COUNTER, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
     Project, REST_VOLUME, Sound, TimeSignature, Track, TrackId,
 };
 
@@ -16,8 +16,6 @@ pub const FOLDER_EXTENSION: &str = "saw";
 
 const PROJECT_FORMAT: &str = "saw-project";
 const PROJECT_VERSION: u64 = 2;
-
-const LARGEST_COUNTER_WITH_ROOM_TO_COUNT: u32 = 1 << 31;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StorageError {
@@ -390,7 +388,7 @@ impl LoopFile {
 }
 
 fn check_id_counter(next_id: u32) -> Result<(), StorageError> {
-    if next_id > LARGEST_COUNTER_WITH_ROOM_TO_COUNT {
+    if next_id > MAX_COUNTER {
         return Err(damaged("its id counter is too large"));
     }
     Ok(())
@@ -613,7 +611,7 @@ impl ClipFile {
 }
 
 fn check_note_counter(clip: u32, next_note_id: u32, last_id: u32) -> Result<(), StorageError> {
-    if next_note_id > LARGEST_COUNTER_WITH_ROOM_TO_COUNT {
+    if next_note_id > MAX_COUNTER {
         return Err(damaged(format!("the note counter of clip {clip} is too large")));
     }
     if next_note_id <= last_id {

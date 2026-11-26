@@ -776,3 +776,51 @@ fn no_file_that_opens_is_turned_by_a_length_change_into_one_that_does_not() {
     storage::save(&folder, &opened).unwrap();
     assert_eq!(storage::open(&folder).unwrap(), opened);
 }
+
+type Edit = fn(&Project) -> Command;
+
+fn add_a_note(p: &Project) -> Command {
+    Command::AddNote { track: p.tracks()[0].id, pitch: C4, start_tick: 240, duration_ticks: EIGHTH, velocity: 96 }
+}
+
+fn add_a_track(_: &Project) -> Command {
+    Command::AddTrack { name: "Keys".to_string(), sound: Sound::Synth }
+}
+
+fn duplicate_the_first_track(p: &Project) -> Command {
+    Command::DuplicateTrack { track: p.tracks()[0].id, name: "Synth again".to_string() }
+}
+
+#[test]
+fn a_file_at_a_counters_ceiling_opens_refuses_the_edit_past_it_and_opens_again_once_saved() {
+    let ceiling = 1u64 << 31;
+    let cases: [(&str, Damage, Edit); 4] = [
+        ("note-counter", |f| f["clips"][0]["next_note_id"] = json!(1u64 << 31), add_a_note),
+        ("id-counter", |f| f["next_id"] = json!(1u64 << 31), add_a_track),
+        ("id-counter-one-left", |f| f["next_id"] = json!((1u64 << 31) - 1), add_a_track),
+        ("id-counter-duplicate", |f| f["next_id"] = json!(1u64 << 31), duplicate_the_first_track),
+    ];
+    for (name, damage, edit) in cases {
+        let mut file = saved();
+        damage(&mut file);
+        let mut p = Project::from_file_text(&file.to_string()).unwrap();
+        let before = p.clone();
+
+        let refused = p.apply(edit(&p));
+
+        assert_eq!(refused, Err(saw_core::CommandError::NoIdsLeft), "{name}");
+        assert_eq!(p, before, "{name}");
+        let folder = song_folder(&format!("ceiling-{name}"));
+        storage::save(&folder, &p).unwrap();
+        assert_eq!(storage::open(&folder).unwrap(), p, "{name}");
+    }
+    let mut room_for_two = saved();
+    room_for_two["next_id"] = json!(ceiling - 2);
+    let mut p = Project::from_file_text(&room_for_two.to_string()).unwrap();
+    p.apply(add_a_track(&p)).unwrap();
+    assert_eq!(Project::from_file_text(&p.to_file_text()).unwrap(), p);
+    assert_eq!(
+        saw_core::CommandError::NoIdsLeft.to_string(),
+        "the project has given out every id it can, so nothing more can be added to it"
+    );
+}

@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use saw_core::Project;
-use saw_engine::{Sequence, create_engine};
+use saw_engine::{Sequence, render_offline};
 
 const SMALL_FILE_SAMPLE_RATE: u32 = 16_000;
 const ACROSS_MACHINES_TOLERANCE: f32 = 1e-3;
@@ -17,16 +17,11 @@ fn render_demo_two_bars() -> Vec<f32> {
     let project = Project::demo();
     let (_, loop_end) = project.loop_range();
     let frames = project.frame_at_tick(loop_end, SMALL_FILE_SAMPLE_RATE) as usize;
+    render_demo(frames)
+}
 
-    let (mut handle, mut processor) = create_engine(SMALL_FILE_SAMPLE_RATE);
-    handle.load(Sequence::from_project(&project, SMALL_FILE_SAMPLE_RATE));
-    handle.play();
-
-    let mut out = vec![0.0; frames];
-    for block in out.chunks_mut(256) {
-        processor.process(block, 1);
-    }
-    out
+fn render_demo(frames: usize) -> Vec<f32> {
+    render_offline(Sequence::from_project(&Project::demo(), SMALL_FILE_SAMPLE_RATE), SMALL_FILE_SAMPLE_RATE, frames)
 }
 
 fn to_i16_bytes(samples: &[f32]) -> Vec<u8> {
@@ -76,4 +71,16 @@ fn the_golden_file_is_two_bars_at_110_bpm_kept_small_at_a_low_rate() {
 #[test]
 fn the_tolerance_across_machines_is_about_33_steps_of_16_bit_audio() {
     assert_eq!((ACROSS_MACHINES_TOLERANCE * i16::MAX as f32).round(), 33.0);
+}
+
+#[test]
+fn an_offline_render_is_the_frames_asked_for_and_a_shorter_one_is_the_start_of_a_longer_one() {
+    let not_a_whole_number_of_blocks = 1_000;
+    let longer = render_demo(not_a_whole_number_of_blocks * 3);
+    let shorter = render_demo(not_a_whole_number_of_blocks);
+
+    assert!(shorter.iter().any(|&s| s != 0.0), "the demo sounds from its first beat");
+    assert_eq!(shorter.len(), not_a_whole_number_of_blocks);
+    assert_eq!(longer.len(), not_a_whole_number_of_blocks * 3);
+    assert_eq!(shorter[..], longer[..not_a_whole_number_of_blocks]);
 }

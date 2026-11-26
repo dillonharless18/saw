@@ -6,8 +6,11 @@ use rtrb::{Consumer, Producer, RingBuffer};
 use saw_core::{Pad, Project, Sound};
 
 mod drums;
+mod offline;
 pub mod output;
 mod synth;
+
+pub use offline::render_offline;
 
 use drums::DrumKit;
 use synth::{

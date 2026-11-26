@@ -56,6 +56,14 @@ fn refusal(file: &Value) -> String {
     Project::from_file_text(&file.to_string()).unwrap_err().to_string()
 }
 
+type Damage = fn(&mut Value);
+
+fn refusal_of(damage: Damage) -> String {
+    let mut file = saved();
+    damage(&mut file);
+    refusal(&file)
+}
+
 /// A folder of this test's own, empty and not yet there.
 fn scratch(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("saw-storage-{}-{name}", std::process::id()));
@@ -175,74 +183,68 @@ fn a_file_holding_a_note_past_its_clips_end_opens_with_the_note_hidden() {
 
 #[test]
 fn a_damaged_file_is_refused_saying_what_is_wrong() {
-    let cases: Vec<(&str, Box<dyn Fn(&mut Value)>, &str)> = vec![
-        ("version", Box::new(|f| f["version"] = json!(0)), "the file format version is not a whole number from 1"),
-        ("missing", Box::new(|f| { f.as_object_mut().unwrap().remove("tracks"); }), "the project file is not laid out as expected (missing field `tracks`)"),
-        ("ppq", Box::new(|f| f["ppq"] = json!(480)), "it counts 480 ticks to a quarter note, and SAW counts 960"),
-        ("meter", Box::new(|f| f["time_signature"]["denominator"] = json!(3)), "6/3 is not a time signature SAW can use"),
-        ("tempo", Box::new(|f| f["tempo_bpm"] = json!(900.0)), "the tempo is 900 bpm; it must be 20 to 300"),
-        ("length", Box::new(|f| f["length_bars"] = json!(0)), "the length is 0 bars; it must be 1 to 999"),
-        ("loop", Box::new(|f| f["loop"]["end_tick"] = json!(1_000_000)), "the loop does not lie inside the project"),
-        ("empty loop", Box::new(|f| f["loop"]["end_tick"] = json!(0)), "the loop does not lie inside the project"),
-        ("same id", Box::new(|f| f["tracks"][1]["id"] = f["tracks"][0]["id"].clone()), "two tracks or clips share the id"),
-        ("next id", Box::new(|f| f["next_id"] = json!(1)), "its id counter would give out an id already in use"),
-        ("lost clip", Box::new(|f| f["tracks"][0]["placements"][0]["clip"] = json!(99)), "track \"Synth\" places clip 99, which is not in the file"),
-        ("pitch", Box::new(|f| f["clips"][0]["notes"][0]["pitch"] = json!(128)), "a note in clip 1 has pitch 128"),
-        ("velocity", Box::new(|f| f["clips"][0]["notes"][0]["velocity"] = json!(200)), "a note in clip 1 has velocity 200"),
-        ("no length", Box::new(|f| f["clips"][0]["notes"][0]["duration_ticks"] = json!(0)), "a note in clip 1 has no length"),
-        ("late note", Box::new(|f| f["clips"][0]["notes"][0]["start_tick"] = json!(u64::MAX)), "a note in clip 1 starts too late"),
-        ("note order", Box::new(|f| f["clips"][0]["notes"][1]["id"] = json!(1)), "the notes of clip 1 are not in order of their ids"),
-        ("late clip", Box::new(|f| f["tracks"][0]["placements"][0]["start_tick"] = json!(u64::MAX)), "a clip is placed too late or is too long"),
-        ("long clip", Box::new(|f| f["clips"][0]["length_ticks"] = json!(u64::MAX)), "a clip is placed too late or is too long"),
-        ("long note", Box::new(|f| f["clips"][0]["notes"][0]["duration_ticks"] = json!(u64::MAX)), "a note in clip 1 has a length that is too long"),
-        ("big counter", Box::new(|f| f["next_id"] = json!(u32::MAX)), "its id counter is too large"),
-        ("big note counter", Box::new(|f| f["clips"][0]["next_note_id"] = json!(u32::MAX)), "the note counter of clip 1 is too large"),
-        ("note counter", Box::new(|f| f["clips"][0]["next_note_id"] = json!(1)), "the note counter of clip 1 would give out an id already in use"),
+    let cases: Vec<(&str, Damage, &str)> = vec![
+        ("version", |f| f["version"] = json!(0), "the file format version is not a whole number from 1"),
+        ("missing", |f| { f.as_object_mut().unwrap().remove("tracks"); }, "the project file is not laid out as expected (missing field `tracks`)"),
+        ("ppq", |f| f["ppq"] = json!(480), "it counts 480 ticks to a quarter note, and SAW counts 960"),
+        ("meter", |f| f["time_signature"]["denominator"] = json!(3), "6/3 is not a time signature SAW can use"),
+        ("tempo", |f| f["tempo_bpm"] = json!(900.0), "the tempo is 900 bpm; it must be 20 to 300"),
+        ("length", |f| f["length_bars"] = json!(0), "the length is 0 bars; it must be 1 to 999"),
+        ("loop", |f| f["loop"]["end_tick"] = json!(1_000_000), "the loop does not lie inside the project"),
+        ("empty loop", |f| f["loop"]["end_tick"] = json!(0), "the loop does not lie inside the project"),
+        ("same id", |f| f["tracks"][1]["id"] = f["tracks"][0]["id"].clone(), "two tracks or clips share the id"),
+        ("next id", |f| f["next_id"] = json!(1), "its id counter would give out an id already in use"),
+        ("lost clip", |f| f["tracks"][0]["placements"][0]["clip"] = json!(99), "track \"Synth\" places clip 99, which is not in the file"),
+        ("pitch", |f| f["clips"][0]["notes"][0]["pitch"] = json!(128), "a note in clip 1 has pitch 128"),
+        ("velocity", |f| f["clips"][0]["notes"][0]["velocity"] = json!(200), "a note in clip 1 has velocity 200"),
+        ("no length", |f| f["clips"][0]["notes"][0]["duration_ticks"] = json!(0), "a note in clip 1 has no length"),
+        ("late note", |f| f["clips"][0]["notes"][0]["start_tick"] = json!(u64::MAX), "a note in clip 1 starts too late"),
+        ("note order", |f| f["clips"][0]["notes"][1]["id"] = json!(1), "the notes of clip 1 are not in order of their ids"),
+        ("late clip", |f| f["tracks"][0]["placements"][0]["start_tick"] = json!(u64::MAX), "a clip is placed too late or is too long"),
+        ("long clip", |f| f["clips"][0]["length_ticks"] = json!(u64::MAX), "a clip is placed too late or is too long"),
+        ("long note", |f| f["clips"][0]["notes"][0]["duration_ticks"] = json!(u64::MAX), "a note in clip 1 has a length that is too long"),
+        ("big counter", |f| f["next_id"] = json!(u32::MAX), "its id counter is too large"),
+        ("big note counter", |f| f["clips"][0]["next_note_id"] = json!(u32::MAX), "the note counter of clip 1 is too large"),
+        ("note counter", |f| f["clips"][0]["next_note_id"] = json!(1), "the note counter of clip 1 would give out an id already in use"),
     ];
     for (name, damage, expected) in cases {
-        let mut file = saved();
-        damage(&mut file);
-        let said = refusal(&file);
+        let said = refusal_of(damage);
         assert!(said.starts_with("it is damaged: "), "{name}: {said}");
         assert!(said.contains(expected), "{name}: {said}");
     }
 }
 
-type Damage = Box<dyn Fn(&mut Value)>;
-
 #[test]
 fn a_file_with_several_faults_is_refused_for_the_first_rule_in_file_order() {
     let cases: Vec<(&str, Damage, &str)> = vec![
-        ("ppq, meter", Box::new(|f| { f["ppq"] = json!(480); f["time_signature"]["denominator"] = json!(3); }), "it counts 480 ticks to a quarter note, and SAW counts 960"),
-        ("meter, tempo", Box::new(|f| { f["time_signature"]["denominator"] = json!(3); f["tempo_bpm"] = json!(900.0); }), "6/3 is not a time signature SAW can use: 1 to 32 beats of a half, quarter, eighth or sixteenth note"),
-        ("tempo, length", Box::new(|f| { f["tempo_bpm"] = json!(900.0); f["length_bars"] = json!(0); }), "the tempo is 900 bpm; it must be 20 to 300"),
-        ("length, loop", Box::new(|f| { f["length_bars"] = json!(0); f["loop"]["end_tick"] = json!(0); }), "the length is 0 bars; it must be 1 to 999"),
-        ("loop, id counter", Box::new(|f| { f["loop"]["end_tick"] = json!(0); f["next_id"] = json!(u32::MAX); }), "the loop does not lie inside the project"),
-        ("id counter, reach", Box::new(|f| { f["next_id"] = json!(u32::MAX); f["clips"][0]["length_ticks"] = json!(u64::MAX); }), "its id counter is too large"),
-        ("reach, shared id", Box::new(|f| { f["clips"][0]["length_ticks"] = json!(u64::MAX); f["tracks"][1]["id"] = f["tracks"][0]["id"].clone(); }), "a clip is placed too late or is too long"),
-        ("shared id, clip", Box::new(|f| { f["tracks"][1]["id"] = f["tracks"][0]["id"].clone(); f["clips"][0]["notes"][0]["pitch"] = json!(128); }), "two tracks or clips share the id 2"),
-        ("ids in file order", Box::new(|f| { f["next_id"] = json!(3); f["clips"][1]["id"] = f["tracks"][0]["id"].clone(); }), "its id counter would give out an id already in use"),
-        ("clip, track", Box::new(|f| { f["clips"][0]["notes"][0]["pitch"] = json!(128); f["tracks"][0]["name"] = json!(""); }), "a note in clip 1 has pitch 128"),
-        ("note order, pitch", Box::new(|f| { f["clips"][0]["notes"][1]["id"] = json!(1); f["clips"][0]["notes"][1]["pitch"] = json!(128); }), "the notes of clip 1 are not in order of their ids"),
-        ("pitch, velocity", Box::new(|f| { f["clips"][0]["notes"][0]["pitch"] = json!(128); f["clips"][0]["notes"][0]["velocity"] = json!(200); }), "a note in clip 1 has pitch 128"),
-        ("velocity, no length", Box::new(|f| { f["clips"][0]["notes"][0]["velocity"] = json!(200); f["clips"][0]["notes"][0]["duration_ticks"] = json!(0); }), "a note in clip 1 has velocity 200"),
-        ("no length, late note", Box::new(|f| { f["clips"][0]["notes"][0]["duration_ticks"] = json!(0); f["clips"][0]["notes"][0]["start_tick"] = json!(u64::MAX); }), "a note in clip 1 has no length"),
-        ("long note, late note", Box::new(|f| { f["clips"][0]["notes"][0]["duration_ticks"] = json!(u64::MAX); f["clips"][0]["notes"][0]["start_tick"] = json!(u64::MAX); }), "a note in clip 1 has a length that is too long"),
-        ("late note, note counter", Box::new(|f| { f["clips"][0]["notes"][0]["start_tick"] = json!(u64::MAX); f["clips"][0]["next_note_id"] = json!(u32::MAX); }), "a note in clip 1 starts too late"),
-        ("earlier clip, later clip", Box::new(|f| { f["clips"][0]["next_note_id"] = json!(1); f["clips"][1]["notes"][0]["pitch"] = json!(128); }), "the note counter of clip 1 would give out an id already in use"),
-        ("note counter, track", Box::new(|f| { f["clips"][0]["next_note_id"] = json!(1); f["tracks"][0]["name"] = json!(""); }), "the note counter of clip 1 would give out an id already in use"),
-        ("same name, lost clip", Box::new(|f| { f["tracks"][1]["name"] = json!("Synth"); f["tracks"][1]["placements"][0]["clip"] = json!(99); }), "two tracks are called \"Synth\""),
-        ("lost clip, volume", Box::new(|f| { f["tracks"][0]["placements"][0]["clip"] = json!(99); f["tracks"][0]["volume"] = json!(1.5); }), "track \"Synth\" places clip 99, which is not in the file"),
-        ("volume, sound", Box::new(|f| { f["tracks"][0]["volume"] = json!(1.5); f["tracks"][0]["sound"] = json!("theremin"); }), "track \"Synth\" has a volume of 1.5, which is not from 0 to 1"),
-        ("sound, key", Box::new(|f| { f["tracks"][1]["sound"] = json!("theremin"); f["key"] = json!({ "root": 12, "scale": "major" }); }), "track \"Bass\" has the sound \"theremin\", which this version of SAW does not have"),
-        ("pads, key", Box::new(|f| { f["tracks"][0]["sound"] = json!("drums"); f["key"] = json!({ "root": 12, "scale": "major" }); }), "drum track \"Synth\" has a note of pitch 60, which is none of the kit's pads"),
-        ("earlier track, later track", Box::new(|f| { f["tracks"][0]["volume"] = json!(1.5); f["tracks"][1]["name"] = json!(""); }), "track \"Synth\" has a volume of 1.5, which is not from 0 to 1"),
-        ("track, key", Box::new(|f| { f["tracks"][0]["name"] = json!(""); f["key"] = json!({ "root": 12, "scale": "major" }); }), "track 2 has no name"),
+        ("ppq, meter", |f| { f["ppq"] = json!(480); f["time_signature"]["denominator"] = json!(3); }, "it counts 480 ticks to a quarter note, and SAW counts 960"),
+        ("meter, tempo", |f| { f["time_signature"]["denominator"] = json!(3); f["tempo_bpm"] = json!(900.0); }, "6/3 is not a time signature SAW can use: 1 to 32 beats of a half, quarter, eighth or sixteenth note"),
+        ("tempo, length", |f| { f["tempo_bpm"] = json!(900.0); f["length_bars"] = json!(0); }, "the tempo is 900 bpm; it must be 20 to 300"),
+        ("length, loop", |f| { f["length_bars"] = json!(0); f["loop"]["end_tick"] = json!(0); }, "the length is 0 bars; it must be 1 to 999"),
+        ("loop, id counter", |f| { f["loop"]["end_tick"] = json!(0); f["next_id"] = json!(u32::MAX); }, "the loop does not lie inside the project"),
+        ("id counter, reach", |f| { f["next_id"] = json!(u32::MAX); f["clips"][0]["length_ticks"] = json!(u64::MAX); }, "its id counter is too large"),
+        ("reach, shared id", |f| { f["clips"][0]["length_ticks"] = json!(u64::MAX); f["tracks"][1]["id"] = f["tracks"][0]["id"].clone(); }, "a clip is placed too late or is too long"),
+        ("shared id, clip", |f| { f["tracks"][1]["id"] = f["tracks"][0]["id"].clone(); f["clips"][0]["notes"][0]["pitch"] = json!(128); }, "two tracks or clips share the id 2"),
+        ("ids in file order", |f| { f["next_id"] = json!(3); f["clips"][1]["id"] = f["tracks"][0]["id"].clone(); }, "its id counter would give out an id already in use"),
+        ("clip, track", |f| { f["clips"][0]["notes"][0]["pitch"] = json!(128); f["tracks"][0]["name"] = json!(""); }, "a note in clip 1 has pitch 128"),
+        ("note order, pitch", |f| { f["clips"][0]["notes"][1]["id"] = json!(1); f["clips"][0]["notes"][1]["pitch"] = json!(128); }, "the notes of clip 1 are not in order of their ids"),
+        ("pitch, velocity", |f| { f["clips"][0]["notes"][0]["pitch"] = json!(128); f["clips"][0]["notes"][0]["velocity"] = json!(200); }, "a note in clip 1 has pitch 128"),
+        ("velocity, no length", |f| { f["clips"][0]["notes"][0]["velocity"] = json!(200); f["clips"][0]["notes"][0]["duration_ticks"] = json!(0); }, "a note in clip 1 has velocity 200"),
+        ("no length, late note", |f| { f["clips"][0]["notes"][0]["duration_ticks"] = json!(0); f["clips"][0]["notes"][0]["start_tick"] = json!(u64::MAX); }, "a note in clip 1 has no length"),
+        ("long note, late note", |f| { f["clips"][0]["notes"][0]["duration_ticks"] = json!(u64::MAX); f["clips"][0]["notes"][0]["start_tick"] = json!(u64::MAX); }, "a note in clip 1 has a length that is too long"),
+        ("late note, note counter", |f| { f["clips"][0]["notes"][0]["start_tick"] = json!(u64::MAX); f["clips"][0]["next_note_id"] = json!(u32::MAX); }, "a note in clip 1 starts too late"),
+        ("earlier clip, later clip", |f| { f["clips"][0]["next_note_id"] = json!(1); f["clips"][1]["notes"][0]["pitch"] = json!(128); }, "the note counter of clip 1 would give out an id already in use"),
+        ("note counter, track", |f| { f["clips"][0]["next_note_id"] = json!(1); f["tracks"][0]["name"] = json!(""); }, "the note counter of clip 1 would give out an id already in use"),
+        ("same name, lost clip", |f| { f["tracks"][1]["name"] = json!("Synth"); f["tracks"][1]["placements"][0]["clip"] = json!(99); }, "two tracks are called \"Synth\""),
+        ("lost clip, volume", |f| { f["tracks"][0]["placements"][0]["clip"] = json!(99); f["tracks"][0]["volume"] = json!(1.5); }, "track \"Synth\" places clip 99, which is not in the file"),
+        ("volume, sound", |f| { f["tracks"][0]["volume"] = json!(1.5); f["tracks"][0]["sound"] = json!("theremin"); }, "track \"Synth\" has a volume of 1.5, which is not from 0 to 1"),
+        ("sound, key", |f| { f["tracks"][1]["sound"] = json!("theremin"); f["key"] = json!({ "root": 12, "scale": "major" }); }, "track \"Bass\" has the sound \"theremin\", which this version of SAW does not have"),
+        ("pads, key", |f| { f["tracks"][0]["sound"] = json!("drums"); f["key"] = json!({ "root": 12, "scale": "major" }); }, "drum track \"Synth\" has a note of pitch 60, which is none of the kit's pads"),
+        ("earlier track, later track", |f| { f["tracks"][0]["volume"] = json!(1.5); f["tracks"][1]["name"] = json!(""); }, "track \"Synth\" has a volume of 1.5, which is not from 0 to 1"),
+        ("track, key", |f| { f["tracks"][0]["name"] = json!(""); f["key"] = json!({ "root": 12, "scale": "major" }); }, "track 2 has no name"),
     ];
     for (name, damage, expected) in cases {
-        let mut file = saved();
-        damage(&mut file);
-        assert_eq!(refusal(&file), format!("it is damaged: {expected}"), "{name}");
+        assert_eq!(refusal_of(damage), format!("it is damaged: {expected}"), "{name}");
     }
 }
 

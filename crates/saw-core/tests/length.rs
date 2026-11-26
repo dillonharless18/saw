@@ -70,16 +70,22 @@ fn only_the_notes_that_start_inside_their_clip_are_heard() {
     assert_eq!(p.clip(clip).unwrap().notes().len(), all_three_kept_the_others_hidden_not_gone);
 }
 
-fn one_note_in_bar_3_of_a_project_cut_to_3_bars() -> (Project, TrackId, NoteRef) {
-    let (mut p, track) = project_with(vec![Note::new(C4, 0, QUARTER, 100)]);
-    p.apply(set_length(3)).unwrap();
-    let note = refs(&p)[0];
-    (p, track, note)
+struct OneNoteInBar3 {
+    project: Project,
+    track: TrackId,
+    note: NoteRef,
+}
+
+fn one_note_in_bar_3_of_a_project_cut_to_3_bars() -> OneNoteInBar3 {
+    let (mut project, track) = project_with(vec![Note::new(C4, 0, QUARTER, 100)]);
+    project.apply(set_length(3)).unwrap();
+    let note = refs(&project)[0];
+    OneNoteInBar3 { project, track, note }
 }
 
 #[test]
 fn notes_cannot_be_added_or_moved_to_beyond_the_end() {
-    let (mut p, track, note) = one_note_in_bar_3_of_a_project_cut_to_3_bars();
+    let OneNoteInBar3 { project: mut p, track, note } = one_note_in_bar_3_of_a_project_cut_to_3_bars();
 
     let bar_4_inside_the_clip_but_past_the_project = 3 * BAR;
     let add = add_g4_quarter(track, bar_4_inside_the_clip_but_past_the_project);
@@ -91,7 +97,7 @@ fn notes_cannot_be_added_or_moved_to_beyond_the_end() {
 
 #[test]
 fn a_note_may_be_moved_up_to_the_projects_last_tick() {
-    let (mut p, _, note) = one_note_in_bar_3_of_a_project_cut_to_3_bars();
+    let OneNoteInBar3 { project: mut p, note, .. } = one_note_in_bar_3_of_a_project_cut_to_3_bars();
 
     let to_the_edge = Command::MoveNotes { notes: vec![note], delta_ticks: BAR as i64 - 1, delta_pitch: 0 };
     p.apply(to_the_edge).unwrap();

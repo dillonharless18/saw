@@ -398,42 +398,57 @@ impl AudioProcessor {
 
     fn apply_pending_commands(&mut self) {
         while let Ok(command) = self.commands.pop() {
-            match command {
-                Command::Play => {
-                    if !self.playing {
-                        self.playing = true;
-                        // From silence there is nothing to ease: every track starts at its level.
-                        if self.gain == 0.0 {
-                            self.settle_levels();
-                        }
-                        // Starting part-way through a note (after a seek) should sound it.
-                        self.sound_the_new_sequence_now();
-                    }
-                }
-                Command::Stop => self.playing = false,
-                Command::Load(sequence) => {
-                    let old = std::mem::replace(&mut self.sequence, sequence);
-                    self.carry_levels_over_from(&old);
-                    // A new tempo moves every frame: stay at the same bar and beat.
-                    self.position = self.sequence.carried_from(&old, self.position);
-                    self.cue = self.cue.map(|cue| self.sequence.carried_from(&old, cue));
-                    if let Err(rtrb::PushError::Full(old)) = self.garbage.push(old) {
-                        // Never free on the audio thread; leaking is the lesser evil.
-                        std::mem::forget(old);
-                    }
-                    self.next_note = self.sequence.first_note_at_or_after(self.position);
-                    self.sound_the_new_sequence_now();
-                }
-                Command::Audition(pad, velocity) => self.auditioned.strike(pad, AUDITION, 0, velocity),
-                Command::Seek(frame) => {
-                    let frame = self.sequence.reachable(frame);
-                    self.cue = Some(frame);
-                    self.move_to(frame);
-                    if self.playing {
-                        self.sound_the_new_sequence_now();
-                    }
-                }
-            }
+            self.apply(command);
+        }
+    }
+
+    fn apply(&mut self, command: Command) {
+        match command {
+            Command::Play => self.play(),
+            Command::Stop => self.playing = false,
+            Command::Load(sequence) => self.load(sequence),
+            Command::Audition(pad, velocity) => self.auditioned.strike(pad, AUDITION, 0, velocity),
+            Command::Seek(frame) => self.seek(frame),
+        }
+    }
+
+    fn play(&mut self) {
+        if self.playing {
+            return;
+        }
+        self.playing = true;
+        // From silence there is nothing to ease: every track starts at its level.
+        if self.gain == 0.0 {
+            self.settle_levels();
+        }
+        // Starting part-way through a note (after a seek) should sound it.
+        self.sound_the_new_sequence_now();
+    }
+
+    fn load(&mut self, sequence: Box<Sequence>) {
+        let old = std::mem::replace(&mut self.sequence, sequence);
+        self.carry_levels_over_from(&old);
+        // A new tempo moves every frame: stay at the same bar and beat.
+        self.position = self.sequence.carried_from(&old, self.position);
+        self.cue = self.cue.map(|cue| self.sequence.carried_from(&old, cue));
+        self.hand_back_to_be_freed(old);
+        self.next_note = self.sequence.first_note_at_or_after(self.position);
+        self.sound_the_new_sequence_now();
+    }
+
+    fn hand_back_to_be_freed(&mut self, old: Box<Sequence>) {
+        if let Err(rtrb::PushError::Full(old)) = self.garbage.push(old) {
+            // Never free on the audio thread; leaking is the lesser evil.
+            std::mem::forget(old);
+        }
+    }
+
+    fn seek(&mut self, frame: u64) {
+        let frame = self.sequence.reachable(frame);
+        self.cue = Some(frame);
+        self.move_to(frame);
+        if self.playing {
+            self.sound_the_new_sequence_now();
         }
     }
 
@@ -516,44 +531,53 @@ impl AudioProcessor {
     /// The sound source: trigger due notes, render the synth, advance the
     /// transport and wrap at the loop end.
     fn next_sequence_sample(&mut self) -> f32 {
-        let seq = &self.sequence;
-        while let Some(note) = seq.notes.get(self.next_note) {
+        self.start_due_notes();
+        self.glide_levels();
+        let sample = self.synth.next_sample(self.position, &self.levels) + self.drums.next_sample(&self.levels);
+        self.advance_position();
+        sample
+    }
+
+    fn start_due_notes(&mut self) {
+        while let Some(&note) = self.sequence.notes.get(self.next_note) {
             if note.start_frame > self.position {
                 break;
             }
             if note.start_frame == self.position {
-                match note.played {
-                    // A silent track's hits are not struck: they would take the places of hits that are heard.
-                    Played::Hit(_) if seq.level_for(note.level_slot) == 0.0 => {}
-                    Played::Hit(pad) => self.drums.strike(pad, note.key, note.level_slot, note.velocity),
-                    // A note already held was carried over a tempo change that
-                    // landed the playhead exactly on its start: it is not struck again.
-                    Played::Held(patch) if self.synth.holds(note.key, patch) => {}
-                    Played::Held(patch) => {
-                        self.synth.note_on(note.key, patch, note.level_slot, note.velocity, note.end_frame)
-                    }
-                }
+                self.start(note);
             }
             self.next_note += 1;
         }
+    }
 
-        // Each track's level a little nearer where it is going.
+    fn start(&mut self, note: SequenceNote) {
+        match note.played {
+            // A silent track's hits are not struck: they would take the places of hits that are heard.
+            Played::Hit(_) if self.sequence.level_for(note.level_slot) == 0.0 => {}
+            Played::Hit(pad) => self.drums.strike(pad, note.key, note.level_slot, note.velocity),
+            // A note already held was carried over a tempo change that
+            // landed the playhead exactly on its start: it is not struck again.
+            Played::Held(patch) if self.synth.holds(note.key, patch) => {}
+            Played::Held(patch) => self.synth.note_on(note.key, patch, note.level_slot, note.velocity, note.end_frame),
+        }
+    }
+
+    fn glide_levels(&mut self) {
+        let seq = &self.sequence;
         let slots = seq.track_levels.len().min(LEVEL_SLOTS);
         for (slot, level) in self.levels[..slots].iter_mut().enumerate() {
-            let target = seq.level_for(slot);
-            let apart = target - *level;
-            *level = if apart.abs() < LEVEL_ARRIVED { target } else { *level + apart * self.level_glide };
+            *level = glided(*level, seq.level_for(slot), self.level_glide);
         }
-        let sample = self.synth.next_sample(self.position, &self.levels) + self.drums.next_sample(&self.levels);
+    }
 
+    fn advance_position(&mut self) {
         self.position += 1;
-        if self.position >= seq.loop_end {
-            self.position = seq.loop_start;
-            self.next_note = seq.first_note_at_or_after(seq.loop_start);
+        if self.position >= self.sequence.loop_end {
+            self.position = self.sequence.loop_start;
+            self.next_note = self.sequence.first_note_at_or_after(self.sequence.loop_start);
             // The synth's notes end with the loop; the kit's hits ring out over its start.
             self.synth.release_all();
         }
-        sample
     }
 
     /// Once fully stopped, return home so the next play begins there.
@@ -566,4 +590,9 @@ impl AudioProcessor {
             self.drums.reset();
         }
     }
+}
+
+fn glided(level: f32, target: f32, glide: f32) -> f32 {
+    let apart = target - level;
+    if apart.abs() < LEVEL_ARRIVED { target } else { level + apart * glide }
 }

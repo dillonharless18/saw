@@ -6,7 +6,7 @@ use std::time::Duration;
 use saw_core::storage::{self, ChatEntry, StorageError};
 use saw_core::{
     BarsCopied, BarsCopy, ClipId, Command, CommandError, Hearing, Key, KeyChange, MixChange, NoteId, NoteRef, NotesWrite, Project, ProjectSettings,
-    PADS, Pad, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, SettingsChange, Sound, TimeSignature, Track, TrackChange, TrackId, TrackSetting, Transform, TransformTarget, Variation,
+    PADS, Pad, Proposal, REST_VOLUME, SCALES, SOUNDS, SavePoint, Session, SettingsChange, Sound, TimeSignature, Track, TrackChange, TrackId, TrackSetting, Transform, TransformTarget, Variation,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
 use saw_engine::{EngineHandle, Sequence};
@@ -658,11 +658,8 @@ fn ask_where_to_save(app: &AppHandle, window: &tauri::WebviewWindow, name: &str)
         .set_title("Save project")
         .add_filter("SAW project", &[storage::FOLDER_EXTENSION])
         .set_file_name(with_project_ending(name));
-    if let Some(folder) = projects_folder(app) {
-        // Made on the first save. If it cannot be, the panel starts wherever macOS puts it.
-        if std::fs::create_dir_all(&folder).is_ok() {
-            panel = panel.set_directory(folder);
-        }
+    if let Some(folder) = projects_folder(app).filter(|folder| made_if_missing(folder)) {
+        panel = panel.set_directory(folder);
     }
     let Some(chosen) = panel.blocking_save_file().and_then(|chosen| chosen.into_path().ok()) else {
         return Ok(None);
@@ -672,6 +669,10 @@ fn ask_where_to_save(app: &AppHandle, window: &tauri::WebviewWindow, name: &str)
         ChosenFolder::EndingAdded(folder) if folder.exists() => Err(already_there_words(&folder)),
         ChosenFolder::EndingAdded(folder) => Ok(Some(folder)),
     }
+}
+
+fn made_if_missing(folder: &Path) -> bool {
+    std::fs::create_dir_all(folder).is_ok()
 }
 
 fn with_project_ending(name: &str) -> String {
@@ -716,6 +717,10 @@ fn where_to_save(known: Option<PathBuf>, save_as: bool) -> SaveTo {
     }
 }
 
+fn copy_to_save(session: &Session) -> (Project, SavePoint) {
+    (session.project().clone(), session.save_point())
+}
+
 fn could_not_save_words(name: &str, error: &StorageError) -> String {
     format!("Could not save “{name}”: {error}")
 }
@@ -744,10 +749,7 @@ fn save_project(
     let name = storage::project_name(&folder);
     // The project as it is now, which is what the user sees. Copied, so the
     // session is not held (and every other command kept waiting) while the disk is written.
-    let (project, point) = {
-        let session = lock(&state.session, "session")?;
-        (session.project().clone(), session.save_point())
-    };
+    let (project, point) = copy_to_save(&*lock(&state.session, "session")?);
     storage::save(&folder, &project).map_err(|e| could_not_save_words(&name, &e))?;
     remember_as_last(&app, &folder);
     let mut session = lock(&state.session, "session")?;
@@ -1768,7 +1770,7 @@ fn chat_context(state: tauri::State<'_, AppState>, selection: Vec<NoteRefDto>, s
 const KEYCHAIN_SERVICE: &str = "com.saw.app";
 const KEYCHAIN_ACCOUNT: &str = "anthropic-api-key";
 /// `errSecItemNotFound`: the Keychain has no such item.
-const KEYCHAIN_ITEM_NOT_FOUND: i32 = -25300;
+const KEYCHAIN_ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
 
 /// The stored API key, or `None` if none has been saved yet.
 #[tauri::command]
@@ -1781,7 +1783,7 @@ fn api_key_read(read: Result<Vec<u8>, security_framework::base::Error>) -> Resul
         Ok(bytes) => String::from_utf8(bytes)
             .map(Some)
             .map_err(|_| "the stored API key is not text".to_string()),
-        Err(e) if e.code() == KEYCHAIN_ITEM_NOT_FOUND => Ok(None),
+        Err(e) if e.code() == KEYCHAIN_ERR_SEC_ITEM_NOT_FOUND => Ok(None),
         Err(e) => Err(format!("could not read the API key from the Keychain: {e}")),
     }
 }
@@ -2831,8 +2833,8 @@ mod tests {
 
     #[test]
     fn no_api_key_saved_yet_is_not_an_error() {
-        assert_eq!(KEYCHAIN_ITEM_NOT_FOUND, -25300);
-        assert_eq!(api_key_read(Err(security_framework::base::Error::from_code(KEYCHAIN_ITEM_NOT_FOUND))), Ok(None));
+        assert_eq!(KEYCHAIN_ERR_SEC_ITEM_NOT_FOUND, -25300);
+        assert_eq!(api_key_read(Err(security_framework::base::Error::from_code(KEYCHAIN_ERR_SEC_ITEM_NOT_FOUND))), Ok(None));
     }
 
     #[test]

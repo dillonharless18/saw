@@ -5,7 +5,7 @@
 mod common;
 
 use common::{BAR, C4, E4, G4, QUARTER, one_clip_project, project_with, refs, refs_of, summary};
-use saw_core::{Clip, Command, CommandError, History, Note, NotesWrite, Project, Session, TimeSignature, TrackId, WriteError};
+use saw_core::{Clip, Command, CommandError, History, Note, NoteRef, NotesWrite, Project, Session, TimeSignature, TrackId, WriteError};
 
 fn set_length(bars: u32) -> Command {
     Command::SetLength { bars }
@@ -74,11 +74,16 @@ fn only_the_notes_that_start_inside_their_clip_are_heard() {
     assert_eq!(p.clip(clip).unwrap().notes().len(), 3);
 }
 
-#[test]
-fn notes_cannot_be_added_or_moved_to_beyond_the_end() {
+fn one_note_in_bar_3_of_a_project_cut_to_3_bars() -> (Project, TrackId, NoteRef) {
     let (mut p, track) = project_with(vec![Note::new(C4, 0, QUARTER, 100)]);
     p.apply(set_length(3)).unwrap();
     let note = refs(&p)[0];
+    (p, track, note)
+}
+
+#[test]
+fn notes_cannot_be_added_or_moved_to_beyond_the_end() {
+    let (mut p, track, note) = one_note_in_bar_3_of_a_project_cut_to_3_bars();
 
     // Bar 4 is still inside the clip, but no longer inside the project.
     let add = Command::AddNote { track, pitch: G4, start_tick: 3 * BAR, duration_ticks: QUARTER, velocity: 100 };
@@ -86,6 +91,11 @@ fn notes_cannot_be_added_or_moved_to_beyond_the_end() {
     let push_out = Command::MoveNotes { notes: vec![note], delta_ticks: BAR as i64, delta_pitch: 0 };
     assert_eq!(p.apply(push_out), Err(CommandError::OutOfRange(Some(note))));
     assert_eq!(summary(&p), [(C4, 2 * BAR, QUARTER, 100)]);
+}
+
+#[test]
+fn a_note_may_be_moved_up_to_the_projects_last_tick() {
+    let (mut p, _, note) = one_note_in_bar_3_of_a_project_cut_to_3_bars();
 
     // Up to the last tick is fine.
     let to_the_edge = Command::MoveNotes { notes: vec![note], delta_ticks: BAR as i64 - 1, delta_pitch: 0 };
@@ -118,19 +128,36 @@ fn a_loop_over_the_whole_project_follows_its_length() {
     assert_eq!(p.loop_range(), (0, 2 * BAR));
 }
 
-#[test]
-fn a_loop_over_part_of_the_project_stays_put_unless_the_end_cuts_into_it() {
+fn loop_over_bars(p: &mut Project, first: u64, last: u64) {
+    p.set_loop((first - 1) * BAR, last * BAR);
+}
+
+fn loop_over_bars_2_to_3_of_a_project_grown_to_8_bars() -> Project {
     let mut p = two_notes();
-    p.set_loop(BAR, 3 * BAR); // bars 2–3
-
+    loop_over_bars(&mut p, 2, 3);
     p.apply(set_length(8)).unwrap();
-    assert_eq!(p.loop_range(), (BAR, 3 * BAR));
+    p
+}
 
-    // The new end falls inside the loop: the loop's end is pulled back to it.
+#[test]
+fn a_loop_over_part_of_the_project_stays_put_when_it_grows() {
+    let p = loop_over_bars_2_to_3_of_a_project_grown_to_8_bars();
+    assert_eq!(p.loop_range(), (BAR, 3 * BAR));
+}
+
+#[test]
+fn a_new_end_inside_a_partial_loop_pulls_the_loops_end_back_to_it() {
+    let mut p = loop_over_bars_2_to_3_of_a_project_grown_to_8_bars();
+
     p.apply(set_length(2)).unwrap();
     assert_eq!(p.loop_range(), (BAR, 2 * BAR));
+}
 
-    // The new end falls before the loop: the loop becomes the whole project.
+#[test]
+fn a_new_end_before_a_partial_loop_makes_the_loop_the_whole_project() {
+    let mut p = loop_over_bars_2_to_3_of_a_project_grown_to_8_bars();
+    p.apply(set_length(2)).unwrap();
+
     p.apply(set_length(1)).unwrap();
     assert_eq!(p.loop_range(), (0, BAR));
 }
@@ -143,9 +170,17 @@ fn a_length_that_makes_no_sense_is_refused_and_changes_nothing() {
     }
     assert_eq!(p.length_bars(), 4);
     assert_eq!(p.loop_range(), (0, 4 * BAR));
+}
+
+#[test]
+fn the_refusal_of_a_bad_length_names_1_to_999() {
     let message = CommandError::BadLength { bars: 0 }.to_string();
     assert!(message.contains("1 to 999"), "{message}");
+}
 
+#[test]
+fn lengths_of_1_and_999_bars_are_accepted() {
+    let mut p = two_notes();
     p.apply(set_length(1)).unwrap();
     p.apply(set_length(999)).unwrap();
 }
@@ -153,7 +188,7 @@ fn a_length_that_makes_no_sense_is_refused_and_changes_nothing() {
 #[test]
 fn a_change_of_length_is_one_undo_step_that_restores_the_loop_and_the_notes() {
     let mut p = two_notes();
-    p.set_loop(2 * BAR, 4 * BAR); // bars 3–4
+    loop_over_bars(&mut p, 3, 4);
     let mut history = History::new();
 
     history.apply(&mut p, vec![set_length(3)]).unwrap();
@@ -249,8 +284,7 @@ fn undoing_a_lengthening_also_takes_back_the_room_it_made() {
 }
 
 #[test]
-fn setting_the_same_length_is_a_step_only_if_it_changes_what_can_be_written() {
-    // Here it does: the clip grows to cover the project.
+fn setting_the_same_length_is_a_step_when_it_grows_a_short_clip_to_the_end() {
     let (mut p, track) = short_clip();
     let mut history = History::new();
     history.apply(&mut p, vec![set_length(4)]).unwrap();
@@ -258,8 +292,10 @@ fn setting_the_same_length_is_a_step_only_if_it_changes_what_can_be_written() {
     p.apply(Command::DeleteNotes { notes: vec![refs(&p)[1]] }).unwrap();
     assert_eq!(history.undo(&mut p).unwrap(), Some(vec![]));
     assert!(p.apply(add_in_bar_3(track)).is_err());
+}
 
-    // Once nothing would change, nothing is recorded, alone or in a batch.
+#[test]
+fn setting_the_same_length_again_records_nothing_alone_or_in_a_batch() {
     let (mut p, _) = short_clip();
     let mut history = History::new();
     history.apply(&mut p, vec![set_length(4)]).unwrap();
@@ -282,10 +318,16 @@ fn a_clip_placed_more_than_once_is_left_alone_when_the_project_grows() {
 }
 
 #[test]
-fn the_loop_cannot_be_set_beyond_the_end_of_the_project() {
+fn a_loop_set_past_the_end_is_trimmed_to_it() {
     let mut p = two_notes();
     p.set_loop(BAR, 9 * BAR);
     assert_eq!(p.loop_range(), (BAR, 4 * BAR));
+}
+
+#[test]
+fn a_loop_wholly_past_the_end_is_ignored() {
+    let mut p = two_notes();
+    p.set_loop(BAR, 9 * BAR);
     p.set_loop(5 * BAR, 6 * BAR); // wholly outside: ignored
     assert_eq!(p.loop_range(), (BAR, 4 * BAR));
 }

@@ -269,7 +269,7 @@ fn parse_file<T: serde::de::DeserializeOwned>(text: &str, kind: &FileKind) -> Re
     if !names_format(&value, kind.format) {
         return Err((kind.refusal_when_not_this_format)());
     }
-    check_version_before_anything_else(&value, kind.newest_version)?;
+    check_version_before_layout(&value, kind.newest_version)?;
     lay_out(value, kind)
 }
 
@@ -291,7 +291,7 @@ fn names_format(value: &Value, format: &str) -> bool {
     value.get("format").and_then(Value::as_str) == Some(format)
 }
 
-fn check_version_before_anything_else(value: &Value, newest_version: u64) -> Result<(), StorageError> {
+fn check_version_before_layout(value: &Value, newest_version: u64) -> Result<(), StorageError> {
     match value.get("version").and_then(Value::as_u64) {
         Some(found) if found > newest_version => Err(StorageError::NewerVersion {
             found,

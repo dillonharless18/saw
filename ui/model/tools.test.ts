@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createFakeBridge, settingsAsked, SOUNDS } from "../testing/fakeBridge";
 import { NO_VIEW_CHANGE, type ViewChange } from "../viewChange";
-import { changeTrackTool, claudeTools, copyBarsTool, NO_PROPOSALS, mixTrackTool, readRegionTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
+import { changeTrackTool, claudeTools, copyBarsTool, NO_PROPOSALS, mixTrackTool, readRegionTool, setNotesBehindTool, setViewTool, setProjectTool, TRANSFORM_OPERATION_TABLE, transformNotesTool, writeNotesTool } from "./tools";
 
 describe("the read_region tool", () => {
   it("reads the bars the model names", async () => {
@@ -448,6 +448,26 @@ describe("the transform_notes tool", () => {
     ];
     for (const input of bad) await expect(transform.run(input)).rejects.toThrow("INVALID_INPUT");
     expect(bridge.transformCalls).toEqual([]);
+  });
+
+  it("says in its refusal every operation, with the fields each uses and the values they may take", async () => {
+    const input = { ...NOTHING, operation: "reverse" };
+
+    await expect(tool().transform.run(input)).rejects.toThrow(
+      'INVALID_INPUT: transform_notes needs target ("selection", or "bars" with track, start_bar and end_bar), ' +
+        "and operation with its own value: transpose with semitones (a whole number, not 0, at most 127 either way), " +
+        "quantise with step (1/4, 1/8, 1/16, 1/32), set_velocity with velocity (1 to 127), " +
+        "scale_velocity with percent (a whole number above 0), move with step and count (a whole number, not " +
+        "0, negative for earlier), set_length with step and count (a whole number from 1), change_length " +
+        "with step and count (a whole number, not 0, negative for shorter), or scale_length with percent (a " +
+        `whole number above 0); count is at most 32000 either way. Got ${JSON.stringify(input)}`,
+    );
+  });
+
+  it("has a row of its table for every operation its schema offers, and offers every row", () => {
+    const { properties } = tool().transform.spec.inputSchema as { properties: { operation: { enum: string[] } } };
+
+    expect(Object.keys(TRANSFORM_OPERATION_TABLE).sort()).toEqual([...properties.operation.enum].sort());
   });
 
   it("passes on the core's refusal, and reports no proposal", async () => {

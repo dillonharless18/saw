@@ -46,6 +46,29 @@ describe("a table of the fields each operation uses", () => {
     expect(seen).toEqual([{ label: "a" }]);
   });
 
+  it("says the fields each operation uses, in the order it names them", () => {
+    expect(TABLE.stamp.fields).toEqual(["label", "count"]);
+    expect(TABLE.clear.fields).toEqual([]);
+  });
+
+  it("makes nothing when the fields given are not among the values the operation allows", () => {
+    const table = {
+      many: operation({ label: "needed", count: "needed" }, ({ label, count }) => ({ stamped: label, times: count }), ({ count }) => count > 1),
+    };
+
+    expect(changeFrom(table, "many", { label: "a", count: 2 })).toEqual({ stamped: "a", times: 2 });
+    expect(changeFrom(table, "many", { label: "a", count: 1 })).toBeNull();
+  });
+
+  it("asks whether the values are allowed only of fields that pass their own checks", () => {
+    const asked: object[] = [];
+    const table = { many: operation({ count: "needed" }, ({ count }) => ({ stamped: "", times: count }), (given) => asked.push(given) > 0) };
+
+    changeFrom(table, "many", { count: -2 });
+
+    expect(asked).toEqual([]);
+  });
+
   it("makes nothing for an operation not in the table", () => {
     for (const unknown of ["tidy", "toString", "", null, 3, undefined]) {
       expect(changeFrom(TABLE, unknown, { label: "a" }), String(unknown)).toBeNull();

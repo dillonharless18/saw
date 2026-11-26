@@ -255,6 +255,77 @@ const OPERATIONS = [
 /** The most steps notes can be moved, or be long, in one call: about a 999-bar project of 4/4 in 1/32s. */
 const MAX_STEPS = 32_000;
 
+const isStepName = (value: unknown): value is string => typeof value === "string" && Object.hasOwn(STEPS, value);
+
+const transformOperation = operationsChecking({ semitones: isWhole, step: isStepName, count: isWhole, velocity: isWhole, percent: isWhole });
+
+interface TransformOperation extends Operation<NoteTransform> {
+  readonly values: string;
+}
+
+const aCountEitherWay = ({ count }: { count: number }) => count !== 0 && Math.abs(count) <= MAX_STEPS;
+const aPercent = ({ percent }: { percent: number }) => percent > 0 && percent <= MAX_PERCENT;
+
+export const TRANSFORM_OPERATION_TABLE: Record<(typeof OPERATIONS)[number], TransformOperation> = {
+  transpose: {
+    ...transformOperation(
+      { semitones: "needed" },
+      ({ semitones }) => ({ type: "transpose", semitones }),
+      ({ semitones }) => semitones !== 0 && Math.abs(semitones) <= MAX_SEMITONES,
+    ),
+    values: `a whole number, not 0, at most ${MAX_SEMITONES} either way`,
+  },
+  quantise: {
+    ...transformOperation({ step: "needed" }, ({ step }) => ({ type: "quantise", stepTicks: STEPS[step] })),
+    values: Object.keys(STEPS).join(", "),
+  },
+  set_velocity: {
+    ...transformOperation(
+      { velocity: "needed" },
+      ({ velocity }) => ({ type: "setVelocity", velocity }),
+      ({ velocity }) => velocity >= MIN_VELOCITY && velocity <= MAX_VELOCITY,
+    ),
+    values: `${MIN_VELOCITY} to ${MAX_VELOCITY}`,
+  },
+  scale_velocity: {
+    ...transformOperation({ percent: "needed" }, ({ percent }) => ({ type: "scaleVelocity", percent }), aPercent),
+    values: "a whole number above 0",
+  },
+  move: {
+    ...transformOperation({ step: "needed", count: "needed" }, ({ step, count }) => ({ type: "move", ticks: count * STEPS[step] }), aCountEitherWay),
+    values: "a whole number, not 0, negative for earlier",
+  },
+  set_length: {
+    ...transformOperation(
+      { step: "needed", count: "needed" },
+      ({ step, count }) => ({ type: "setLength", ticks: count * STEPS[step] }),
+      ({ count }) => count >= 1 && count <= MAX_STEPS,
+    ),
+    values: "a whole number from 1",
+  },
+  change_length: {
+    ...transformOperation(
+      { step: "needed", count: "needed" },
+      ({ step, count }) => ({ type: "changeLength", ticks: count * STEPS[step] }),
+      aCountEitherWay,
+    ),
+    values: "a whole number, not 0, negative for shorter",
+  },
+  scale_length: {
+    ...transformOperation({ percent: "needed" }, ({ percent }) => ({ type: "scaleLength", percent }), aPercent),
+    values: "a whole number above 0",
+  },
+};
+
+const saidAsList = (items: readonly string[]) => `${items.slice(0, -1).join(", ")}, or ${items[items.length - 1]}`;
+
+const OPERATIONS_SAID = saidAsList(
+  OPERATIONS.map((operation) => {
+    const { fields, values } = TRANSFORM_OPERATION_TABLE[operation];
+    return `${operation} with ${fields.join(" and ")} (${values})`;
+  }),
+);
+
 /**
  * `transform_notes`: the model changes notes that exist (transpose, quantise,
  * move, length, velocity) without writing them out again. Like `write_notes` it only
@@ -357,43 +428,15 @@ export function transformNotesTool(
         start_bar = null,
         end_bar = null,
         operation,
-        semitones = null,
-        step = NO_STEP,
-        count = null,
-        velocity = null,
-        percent = null,
+        ...fields
       } = inUse(input, { track: "", start_bar: NOT_IN_USE, end_bar: NOT_IN_USE, semitones: NOT_IN_USE, count: NOT_IN_USE, velocity: NOT_IN_USE, percent: NOT_IN_USE });
-
-      const aStep = typeof step === "string" && Object.hasOwn(STEPS, step);
-      let transform: NoteTransform | null = null;
-      if (operation === "transpose" && isWhole(semitones) && semitones !== 0 && Math.abs(semitones) <= MAX_SEMITONES) {
-        transform = { type: "transpose", semitones };
-      } else if (operation === "quantise" && typeof step === "string" && Object.hasOwn(STEPS, step)) {
-        transform = { type: "quantise", stepTicks: STEPS[step] };
-      } else if (operation === "set_velocity" && isWhole(velocity) && velocity >= MIN_VELOCITY && velocity <= MAX_VELOCITY) {
-        transform = { type: "setVelocity", velocity };
-      } else if (operation === "scale_velocity" && isWhole(percent) && percent > 0 && percent <= MAX_PERCENT) {
-        transform = { type: "scaleVelocity", percent };
-      } else if (operation === "move" && aStep && isWhole(count) && count !== 0 && Math.abs(count) <= MAX_STEPS) {
-        transform = { type: "move", ticks: count * STEPS[step as string] };
-      } else if (operation === "set_length" && aStep && isWhole(count) && count >= 1 && count <= MAX_STEPS) {
-        transform = { type: "setLength", ticks: count * STEPS[step as string] };
-      } else if (operation === "change_length" && aStep && isWhole(count) && count !== 0 && Math.abs(count) <= MAX_STEPS) {
-        transform = { type: "changeLength", ticks: count * STEPS[step as string] };
-      } else if (operation === "scale_length" && isWhole(percent) && percent > 0 && percent <= MAX_PERCENT) {
-        transform = { type: "scaleLength", percent };
-      }
+      const transform = changeFrom(TRANSFORM_OPERATION_TABLE, operation, fields);
       const inBars = target === "bars" && typeof track === "string" && isBarNumber(start_bar) && isBarNumber(end_bar);
       if (!transform || !(target === "selection" || inBars)) {
         throw new Error(
           'INVALID_INPUT: transform_notes needs target ("selection", or "bars" with track, start_bar and end_bar), ' +
-            `and operation with its own value: transpose with semitones (a whole number, not 0, at most ` +
-            `${MAX_SEMITONES} either way), quantise with step ` +
-            `(${Object.keys(STEPS).join(", ")}), set_velocity with velocity (${MIN_VELOCITY} to ${MAX_VELOCITY}), ` +
-            "scale_velocity with percent (a whole number above 0), move with step and count (a whole number, not " +
-            "0, negative for earlier), set_length with step and count (a whole number from 1), change_length " +
-            "with step and count (a whole number, not 0, negative for shorter), or scale_length with percent (a " +
-            `whole number above 0); count is at most ${MAX_STEPS} either way. Got ${JSON.stringify(input)}`,
+            `and operation with its own value: ${OPERATIONS_SAID}; count is at most ${MAX_STEPS} either way. ` +
+            `Got ${JSON.stringify(input)}`,
         );
       }
       const notes = target === "selection" ? [...selected()] : null;

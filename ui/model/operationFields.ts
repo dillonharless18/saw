@@ -9,6 +9,7 @@ type GivenFields<Fields, Uses extends FieldUses<Fields>> = {
 };
 
 export interface Operation<Change> {
+  readonly fields: readonly string[];
   readonly fromFields: (fields: Readonly<Record<string, unknown>>) => Change | null;
 }
 
@@ -21,14 +22,19 @@ export function operationsChecking<Fields>(checks: FieldChecks<Fields>) {
   return <const Uses extends FieldUses<Fields>, Change>(
     uses: Uses,
     change: (given: GivenFields<Fields, Uses>) => Change,
-  ): Operation<Change> => ({
-    fromFields(fields) {
-      const used = Object.keys(uses) as (keyof Fields & string)[];
-      const given = Object.fromEntries(used.map((field) => [field, fields[field] ?? null]));
-      const fits = used.every((field) => passes(checks[field], uses[field], given[field]));
-      return fits ? change(given as GivenFields<Fields, Uses>) : null;
-    },
-  });
+    allowed: (given: GivenFields<Fields, Uses>) => boolean = () => true,
+  ): Operation<Change> => {
+    const used = Object.keys(uses) as (keyof Fields & string)[];
+    return {
+      fields: used,
+      fromFields(fields) {
+        const given: Readonly<Record<string, unknown>> = Object.fromEntries(used.map((field) => [field, fields[field] ?? null]));
+        if (!used.every((field) => passes(checks[field], uses[field], given[field]))) return null;
+        const checked = given as GivenFields<Fields, Uses>;
+        return allowed(checked) ? change(checked) : null;
+      },
+    };
+  };
 }
 
 export function changeFrom<Change>(table: OperationTable<Change>, operation: unknown, fields: Readonly<Record<string, unknown>>): Change | null {

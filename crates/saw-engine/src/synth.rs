@@ -275,6 +275,44 @@ impl Voice {
         !matches!(self.stage, Stage::Idle | Stage::Release)
     }
 
+    fn tune(&mut self, pitch: u8, patch: Patch, sample_rate: f32) {
+        let sr = sample_rate;
+        let freq = 440.0 * 2f32.powf((pitch as f32 - 69.0) / 12.0);
+        // Two saws sit either side of the pitch; any other wave is on it,
+        // and an FM wave's other sine is at its own multiple of it.
+        let (first, second) = match patch.wave {
+            Wave::TwoSaws { apart } => (1.0 - apart, 1.0 + apart),
+            Wave::Fm { ratio, .. } => (1.0, ratio),
+            Wave::Saw | Wave::Pulse { .. } | Wave::Sines { .. } => (1.0, 0.0),
+        };
+        self.phase_step = freq * first / sr;
+        self.second_step = freq * second / sr;
+        self.fm_depth = match patch.wave {
+            Wave::Fm { depth, ratio } => depth.min(((FM_REACH * sr / freq - 1.0) / ratio - 1.0).max(0.0)),
+            Wave::Saw | Wave::TwoSaws { .. } | Wave::Pulse { .. } | Wave::Sines { .. } => 0.0,
+        };
+    }
+
+    fn strike(&mut self, key: NoteKey, patch: Patch, velocity: u8, sample_rate: f32) {
+        let sr = sample_rate;
+        let cutoff_coeff = lowpass_coeff_at(patch.cutoff_hz, sr);
+        self.stage = Stage::Attack;
+        self.env = 0.0;
+        self.lowpass = 0.0;
+        // The same for the same note every time, so that it is played the
+        // same, and another for another track's; never 0, which makes only 0.
+        self.noise = ((key.start_tick as u32).wrapping_mul(2_654_435_761) ^ (u32::from(key.pitch) << 8) ^ (key.track << 16)) | 1;
+        self.velocity_gain = velocity as f32 / 127.0;
+        self.patch = patch;
+        self.attack_step = 1.0 / (patch.attack_s * sr);
+        self.decay_step = (1.0 - patch.sustain) / (patch.decay_s * sr);
+        self.release_step = 1.0 / (patch.release_s * sr);
+        self.lowpass_coeff = cutoff_coeff;
+        self.lowpass_opening = lowpass_coeff_at(patch.opening_hz, sr) - cutoff_coeff;
+        self.opened = 1.0;
+        self.closing = (-1.0 / (patch.closing_s * sr)).exp();
+    }
+
     const IDLE: Voice = Voice {
         stage: Stage::Idle,
         key: NoteKey {
@@ -346,48 +384,15 @@ impl PolySynth {
                     })
                     .unwrap_or(0)
             });
-        let freq = 440.0 * 2f32.powf((key.pitch as f32 - 69.0) / 12.0);
-        // Two saws sit either side of the pitch; any other wave is on it,
-        // and an FM wave's other sine is at its own multiple of it.
-        let (first, second) = match patch.wave {
-            Wave::TwoSaws { apart } => (1.0 - apart, 1.0 + apart),
-            Wave::Fm { ratio, .. } => (1.0, ratio),
-            Wave::Saw | Wave::Pulse { .. } | Wave::Sines { .. } => (1.0, 0.0),
-        };
-        let sr = self.sample_rate;
-        let coeff_at = |hz: f32| 1.0 - (-TAU * hz / sr).exp();
-        let lowpass_coeff = coeff_at(patch.cutoff_hz);
-        self.voices[slot] = Voice {
-            stage: Stage::Attack,
+        let voice = &mut self.voices[slot];
+        *voice = Voice {
             key,
             level_slot,
-            last_level: None,
             end_frame,
-            phase: 0.0,
-            phase_step: freq * first / sr,
-            second_phase: 0.0,
-            second_step: freq * second / sr,
-            waver_phase: 0.0,
-            wavering: 0.0,
-            // The same for the same note every time, so that it is played the
-            // same, and another for another track's; never 0, which makes only 0.
-            noise: ((key.start_tick as u32).wrapping_mul(2_654_435_761) ^ (u32::from(key.pitch) << 8) ^ (key.track << 16)) | 1,
-            fm_depth: match patch.wave {
-                Wave::Fm { depth, ratio } => depth.min(((FM_REACH * sr / freq - 1.0) / ratio - 1.0).max(0.0)),
-                Wave::Saw | Wave::TwoSaws { .. } | Wave::Pulse { .. } | Wave::Sines { .. } => 0.0,
-            },
-            velocity_gain: velocity as f32 / 127.0,
-            env: 0.0,
-            lowpass: 0.0,
-            patch,
-            attack_step: 1.0 / (patch.attack_s * sr),
-            decay_step: (1.0 - patch.sustain) / (patch.decay_s * sr),
-            release_step: 1.0 / (patch.release_s * sr),
-            lowpass_coeff,
-            lowpass_opening: coeff_at(patch.opening_hz) - lowpass_coeff,
-            opened: 1.0,
-            closing: (-1.0 / (patch.closing_s * sr)).exp(),
+            ..Voice::IDLE
         };
+        voice.tune(key.pitch, patch, self.sample_rate);
+        voice.strike(key, patch, velocity, self.sample_rate);
     }
 
     /// Whether the note `key` is held (sounding and not yet releasing) in the sound `patch`.
@@ -524,6 +529,10 @@ impl PolySynth {
         }
         mix
     }
+}
+
+fn lowpass_coeff_at(hz: f32, sample_rate: f32) -> f32 {
+    1.0 - (-TAU * hz / sample_rate).exp()
 }
 
 /// The next sample of white noise, -1 to 1, from where `state` has got to (never 0).

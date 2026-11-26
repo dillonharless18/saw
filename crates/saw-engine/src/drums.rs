@@ -359,3 +359,78 @@ impl DrumKit {
         mix
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ringing(pad: Pad, track: u32, age_in_samples: u32) -> Hit {
+        Hit {
+            ringing: true,
+            pad,
+            key: NoteKey { track, ..Hit::NONE.key },
+            age_in_samples,
+            ..Hit::NONE
+        }
+    }
+
+    #[test]
+    fn a_strike_takes_its_tracks_ringing_hit_on_that_pad_then_a_free_place_then_the_one_rung_longest() {
+        let mut hits = [ringing(Pad::Kick, 1, 10); HITS];
+        hits[4] = ringing(Pad::Kick, 1, 99);
+        hits[6] = ringing(Pad::Snare, 2, 5);
+        assert_eq!(place_for(&hits, Pad::Snare, 2), 6);
+        assert_eq!(place_for(&hits, Pad::Clap, 1), 4);
+        hits[9] = Hit::NONE;
+        assert_eq!(place_for(&hits, Pad::Clap, 1), 9);
+        assert_eq!(place_for(&hits, Pad::Snare, 1), 9);
+    }
+
+    #[test]
+    fn a_closed_hat_cuts_its_tracks_open_hat_unless_it_was_struck_at_this_same_moment() {
+        let mut kit = DrumKit::new(48_000);
+        kit.hits[0] = ringing(Pad::OpenHat, 1, 100);
+        kit.hits[1] = ringing(Pad::OpenHat, 1, 0);
+        kit.hits[2] = ringing(Pad::OpenHat, 2, 100);
+        kit.hits[3] = ringing(Pad::Snare, 1, 100);
+        kit.strike(Pad::ClosedHat, NoteKey { track: 1, ..Hit::NONE.key }, 0, 100);
+        let cut: Vec<bool> = kit.hits[..4].iter().map(|hit| hit.cut).collect();
+        assert_eq!(cut, [true, false, false, false]);
+    }
+
+    #[test]
+    fn what_a_replaced_hit_left_falls_by_its_step_to_nothing_whichever_its_sign() {
+        assert_eq!(faded(0.5, 0.25), 0.25);
+        assert_eq!(faded(-0.5, 0.25), -0.25);
+        assert_eq!(faded(0.25, 0.25), 0.0);
+        assert_eq!(faded(-0.1, 0.25), 0.0);
+    }
+
+    #[test]
+    fn a_hit_is_over_once_it_is_silent_or_fully_cut_and_what_it_replaced_has_gone() {
+        assert!(is_over(OVER_BELOW / 2.0, 1.0, 0.0));
+        assert!(is_over(1.0, 0.0, 0.0));
+        assert!(!is_over(OVER_BELOW / 2.0, 1.0, 0.01));
+        assert!(!is_over(OVER_BELOW, 1.0, 0.0));
+    }
+
+    #[test]
+    fn a_clap_is_three_quick_bursts_then_a_tail() {
+        for burst in 0..3 {
+            let start = burst as f32 * CLAP_BURST_S + 1e-6;
+            assert!(clap_left(start) > 0.99, "burst {burst} starts loud");
+            assert!(clap_left(start + CLAP_BURST_S * 0.9) < 0.1, "burst {burst} dies quickly");
+        }
+        let tail = CLAP_BURST_S * CLAP_BURSTS;
+        assert_eq!(clap_left(tail), 1.0);
+        assert!(clap_left(tail + CLAP_BURST_S) > 0.8);
+    }
+
+    #[test]
+    fn a_struck_hit_starts_from_the_same_noise_every_time_and_never_zero() {
+        let mut kit = DrumKit::new(48_000);
+        kit.strike(Pad::Snare, Hit::NONE.key, 0, 100);
+        assert_eq!(kit.hits[0].noise, SAME_NOISE_EVERY_STRIKE);
+        assert_ne!(SAME_NOISE_EVERY_STRIKE, 0);
+    }
+}

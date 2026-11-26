@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::ops::Range;
 
 pub const PPQ: u64 = 960;
 
@@ -483,6 +484,15 @@ impl Project {
 
 pub(crate) fn places_of(clips: &[(ClipId, Clip)]) -> HashMap<ClipId, usize> {
     clips.iter().enumerate().map(|(place, (id, _))| (*id, place)).collect()
+}
+
+pub(crate) fn clip_spans(placements: &[ClipPlacement], length_of: impl Fn(ClipId) -> Option<u64>) -> Vec<Range<u64>> {
+    placements.iter().filter_map(|p| Some(p.start_tick..p.start_tick + length_of(p.clip)?)).collect()
+}
+
+pub(crate) fn in_order(mut spans: Vec<Range<u64>>) -> Vec<Range<u64>> {
+    spans.sort_unstable_by_key(|span| (span.start, span.end));
+    spans
 }
 
 const COPY_SUFFIX: &str = " copy";

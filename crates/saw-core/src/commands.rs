@@ -1,8 +1,10 @@
 use std::collections::HashSet;
 use std::fmt;
+use std::ops::Range;
 
 use crate::{
     Clip, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, Track, TrackId,
+    clip_spans, in_order,
 };
 use crate::notation::pads_with_pitches;
 use crate::quantise::nearest_step_within;
@@ -107,6 +109,31 @@ impl Command {
 pub struct BarSpan {
     pub first: u32,
     pub last: u32,
+}
+
+impl BarSpan {
+    fn of(ticks: Range<u64>, ticks_per_bar: u64) -> BarSpan {
+        let last_tick = ticks.end.saturating_sub(1).max(ticks.start);
+        BarSpan {
+            first: bar_number(ticks.start, ticks_per_bar),
+            last: bar_number(last_tick, ticks_per_bar),
+        }
+    }
+}
+
+fn bar_number(tick: u64, ticks_per_bar: u64) -> u32 {
+    (tick / ticks_per_bar + 1) as u32
+}
+
+fn gap_around(tick: u64, clip_spans: &[Range<u64>], project_end: u64) -> Range<u64> {
+    let start = clip_spans.iter().map(|span| span.end).filter(|end| *end <= tick).max().unwrap_or(0);
+    let end = clip_spans
+        .iter()
+        .map(|span| span.start)
+        .filter(|start| *start > tick)
+        .min()
+        .unwrap_or(project_end.max(tick + 1));
+    start..end
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -883,34 +910,14 @@ impl Project {
     }
 
     fn no_clip_at(&self, track: &Track, tick: u64) -> CommandError {
-        let clip_spans: Vec<(u64, u64)> = track
-            .placements
-            .iter()
-            .filter_map(|p| Some((p.start_tick, p.start_tick + self.clip(p.clip)?.length_ticks)))
-            .collect();
-        let gap_start = clip_spans.iter().filter(|(_, end)| *end <= tick).map(|(_, end)| *end).max().unwrap_or(0);
-        let gap_end = clip_spans
-            .iter()
-            .filter(|(start, _)| *start > tick)
-            .map(|(start, _)| *start)
-            .min()
-            .unwrap_or(self.length_ticks().max(tick + 1));
-        let mut clips = clip_spans;
-        clips.sort_unstable();
+        let spans = clip_spans(&track.placements, |clip| Some(self.clip(clip)?.length_ticks));
+        let gap = gap_around(tick, &spans, self.length_ticks());
+        let ticks_per_bar = self.time_signature.ticks_per_bar();
         CommandError::NoClipAt {
             track: track.id,
             name: track.name.clone(),
-            gap: self.bar_span(gap_start, gap_end),
-            clips: clips.into_iter().map(|(start, end)| self.bar_span(start, end)).collect(),
-        }
-    }
-
-    fn bar_span(&self, from_tick: u64, until_tick: u64) -> BarSpan {
-        let ticks_per_bar = self.time_signature.ticks_per_bar();
-        let last_tick = until_tick.saturating_sub(1).max(from_tick);
-        BarSpan {
-            first: (from_tick / ticks_per_bar + 1) as u32,
-            last: (last_tick / ticks_per_bar + 1) as u32,
+            gap: BarSpan::of(gap, ticks_per_bar),
+            clips: in_order(spans).into_iter().map(|span| BarSpan::of(span, ticks_per_bar)).collect(),
         }
     }
 
@@ -955,5 +962,40 @@ impl Project {
 
     fn note_mut(&mut self, r: NoteRef) -> Option<&mut Note> {
         self.clip_mut(r.clip)?.notes_mut().iter_mut().find(|(id, _)| *id == r.note).map(|(_, n)| n)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BarSpan, gap_around};
+
+    const BAR: u64 = 3840;
+
+    #[test]
+    fn a_gap_runs_from_the_end_of_the_clip_before_to_the_start_of_the_clip_after() {
+        assert_eq!(gap_around(5 * BAR, &[8 * BAR..9 * BAR, 0..2 * BAR], 16 * BAR), 2 * BAR..8 * BAR);
+    }
+
+    #[test]
+    fn a_gap_with_no_clip_after_runs_to_the_project_end_or_just_past_the_tick() {
+        assert_eq!(gap_around(2 * BAR, &[0..BAR], 4 * BAR), BAR..4 * BAR);
+        assert_eq!(gap_around(4 * BAR, &[0..BAR], 4 * BAR), BAR..4 * BAR + 1);
+    }
+
+    #[test]
+    fn a_gap_with_no_clip_before_runs_from_the_start() {
+        assert_eq!(gap_around(0, &[2 * BAR..3 * BAR], 4 * BAR), 0..2 * BAR);
+    }
+
+    #[test]
+    fn a_span_of_ticks_is_the_bars_from_its_first_tick_to_its_last() {
+        assert_eq!(BarSpan::of(0..BAR, BAR), BarSpan { first: 1, last: 1 });
+        assert_eq!(BarSpan::of(BAR..BAR + 1, BAR), BarSpan { first: 2, last: 2 });
+        assert_eq!(BarSpan::of(2 * BAR..8 * BAR, BAR), BarSpan { first: 3, last: 8 });
+    }
+
+    #[test]
+    fn a_span_with_no_ticks_is_the_bar_it_starts_in() {
+        assert_eq!(BarSpan::of(BAR..BAR, BAR), BarSpan { first: 2, last: 2 });
     }
 }

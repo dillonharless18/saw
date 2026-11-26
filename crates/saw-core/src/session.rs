@@ -159,6 +159,23 @@ impl From<KindMismatch> for CopyError {
     }
 }
 
+struct Refusal {
+    position: String,
+    reason: CommandError,
+}
+
+impl From<Refusal> for WriteError {
+    fn from(Refusal { position, reason }: Refusal) -> Self {
+        WriteError::Refused { position, reason }
+    }
+}
+
+impl From<Refusal> for TransformError {
+    fn from(Refusal { position, reason }: Refusal) -> Self {
+        TransformError::Refused { position, reason }
+    }
+}
+
 /// Which side of an open proposal is being heard: the A/B of auditioning.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hearing {
@@ -1213,13 +1230,12 @@ impl Session {
         let filled = copied.iter().filter_map(CopiedPart::filled).collect();
         let cleared = copied.iter().filter(|copied| copied.part.added.is_empty()).map(|copied| copied.name.clone()).collect();
         let parts = copied.into_iter().map(|copied| copied.part).collect();
-        let refused = |(position, reason)| CopyError::Proposal(WriteError::Refused { position, reason });
         let variation = self
             .tried(Variation {
                 label: label.to_string(),
                 parts,
             })
-            .map_err(refused)?;
+            .map_err(|refusal| CopyError::Proposal(refusal.into()))?;
         let id = self.propose(variation, copy.into).map_err(CopyError::Proposal)?.id;
         Ok(BarsCopied {
             id,
@@ -1327,7 +1343,7 @@ impl Session {
                         None => merged.parts.push(part),
                     }
                 }
-                self.tried(merged).map_err(|(position, reason)| WriteError::Refused { position, reason })?
+                self.tried(merged)?
             }
             None if open.variations.len() >= MAX_VARIATIONS => {
                 return Err(WriteError::TooManyVariations { max: MAX_VARIATIONS });
@@ -1361,9 +1377,7 @@ impl Session {
     /// everything, an open proposal included, as it was.
     pub fn transform_notes(&mut self, target: TransformTarget, transform: Transform) -> Result<&Proposal, TransformError> {
         let variation = self.project.transformed(target, transform)?;
-        let variation = self
-            .tried(variation)
-            .map_err(|(position, reason)| TransformError::Refused { position, reason })?;
+        let variation = self.tried(variation)?;
         Ok(self.open_proposal(variation))
     }
 
@@ -1424,23 +1438,23 @@ impl Session {
         // A plain write has no label: it is one change, which further plain writes can add to.
         let variation = Variation::of(write.variation.unwrap_or(PLAIN).to_string(), part);
 
-        self.tried(variation)
-            .map_err(|(position, reason)| WriteError::Refused { position, reason })
+        Ok(self.tried(variation)?)
     }
 
-    /// `variation`, once it has been tried on a copy of the project, so that
-    /// accepting it can't fail on a note the project refuses. A refusal is
-    /// the position of the note refused (if it was one being added) and why.
-    fn tried(&self, variation: Variation) -> Result<Variation, (String, CommandError)> {
+    fn tried(&self, variation: Variation) -> Result<Variation, Refusal> {
         let mut trial = self.project.clone();
         for command in variation.commands() {
-            let position = match &command {
-                Command::AddNote { start_tick, .. } => self.project.position_at(*start_tick).to_string(),
-                _ => String::new(),
-            };
-            trial.apply(command).map_err(|reason| (position, reason))?;
+            let position = self.position_of_note_added(&command);
+            trial.apply(command).map_err(|reason| Refusal { position, reason })?;
         }
         Ok(variation)
+    }
+
+    fn position_of_note_added(&self, command: &Command) -> String {
+        match command {
+            Command::AddNote { start_tick, .. } => self.project.position_at(*start_tick).to_string(),
+            _ => String::new(),
+        }
     }
 
     /// Choose which variation of proposal `id` is shown, heard and applied on

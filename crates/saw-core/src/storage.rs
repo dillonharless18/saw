@@ -178,72 +178,21 @@ struct NoteFile {
 impl Project {
     /// The project as the text of its project file.
     pub fn to_file_text(&self) -> String {
-        let (start_tick, end_tick) = self.loop_range;
         let file = ProjectFile {
             format: FORMAT.to_string(),
             version: VERSION,
             ppq: PPQ,
             tempo_bpm: self.tempo_bpm,
-            time_signature: TimeSignatureFile {
-                numerator: self.time_signature.numerator,
-                denominator: self.time_signature.denominator,
-            },
+            time_signature: self.time_signature.into(),
             length_bars: self.length_bars,
-            loop_range: LoopFile { start_tick, end_tick },
-            key: self.key.map(|key| KeyFile {
-                root: key.root(),
-                scale: key.scale().id.to_string(),
-            }),
+            loop_range: self.loop_range.into(),
+            key: self.key.map(KeyFile::from),
             others_shown: self.others_shown,
-            tracks: self
-                .tracks
-                .iter()
-                .map(|track| TrackFile {
-                    id: track.id.0,
-                    name: track.name.clone(),
-                    sound: track.sound.id().to_string(),
-                    muted: track.muted,
-                    soloed: track.soloed,
-                    volume: track.volume,
-                    shown_on_others: track.shown_on_others,
-                    shows_others: track.shows_others,
-                    placements: track
-                        .placements
-                        .iter()
-                        .map(|p| PlacementFile {
-                            clip: p.clip.0,
-                            start_tick: p.start_tick,
-                        })
-                        .collect(),
-                })
-                .collect(),
-            clips: self
-                .clips
-                .iter()
-                .map(|(id, clip)| {
-                    ClipFile {
-                        id: id.0,
-                        length_ticks: clip.length_ticks,
-                        notes: clip
-                            .notes()
-                            .iter()
-                            .map(|(id, n)| NoteFile {
-                                id: id.0,
-                                pitch: n.pitch,
-                                start_tick: n.start_tick,
-                                duration_ticks: n.duration_ticks,
-                                velocity: n.velocity,
-                            })
-                            .collect(),
-                        next_note_id: clip.next_note_id,
-                    }
-                })
-                .collect(),
+            tracks: self.tracks.iter().map(TrackFile::from).collect(),
+            clips: self.clips.iter().map(ClipFile::from).collect(),
             next_id: self.next_id,
         };
-        let mut text = serde_json::to_string_pretty(&file).expect("a project file is plain data");
-        text.push('\n');
-        text
+        file_text(&file, &PROJECT_KIND)
     }
 
     /// The project a project file's text describes. Everything in it is
@@ -253,6 +202,85 @@ impl Project {
         let file: ProjectFile = parse_file(text, &PROJECT_KIND)?;
         file.into_project()
     }
+}
+
+impl From<TimeSignature> for TimeSignatureFile {
+    fn from(time_signature: TimeSignature) -> Self {
+        TimeSignatureFile {
+            numerator: time_signature.numerator,
+            denominator: time_signature.denominator,
+        }
+    }
+}
+
+impl From<(u64, u64)> for LoopFile {
+    fn from((start_tick, end_tick): (u64, u64)) -> Self {
+        LoopFile { start_tick, end_tick }
+    }
+}
+
+impl From<Key> for KeyFile {
+    fn from(key: Key) -> Self {
+        KeyFile {
+            root: key.root(),
+            scale: key.scale().id.to_string(),
+        }
+    }
+}
+
+impl From<&Track> for TrackFile {
+    fn from(track: &Track) -> Self {
+        TrackFile {
+            id: track.id.0,
+            name: track.name.clone(),
+            sound: track.sound.id().to_string(),
+            muted: track.muted,
+            soloed: track.soloed,
+            volume: track.volume,
+            shown_on_others: track.shown_on_others,
+            shows_others: track.shows_others,
+            placements: track.placements.iter().map(PlacementFile::from).collect(),
+        }
+    }
+}
+
+impl From<&ClipPlacement> for PlacementFile {
+    fn from(placement: &ClipPlacement) -> Self {
+        PlacementFile {
+            clip: placement.clip.0,
+            start_tick: placement.start_tick,
+        }
+    }
+}
+
+impl From<&(ClipId, Clip)> for ClipFile {
+    fn from((id, clip): &(ClipId, Clip)) -> Self {
+        ClipFile {
+            id: id.0,
+            length_ticks: clip.length_ticks,
+            notes: clip.notes().iter().map(NoteFile::from).collect(),
+            next_note_id: clip.next_note_id,
+        }
+    }
+}
+
+impl From<&(NoteId, Note)> for NoteFile {
+    fn from((id, note): &(NoteId, Note)) -> Self {
+        NoteFile {
+            id: id.0,
+            pitch: note.pitch,
+            start_tick: note.start_tick,
+            duration_ticks: note.duration_ticks,
+            velocity: note.velocity,
+        }
+    }
+}
+
+fn file_text(file: &impl Serialize, kind: &FileKind) -> String {
+    let mut text =
+        serde_json::to_string_pretty(file).unwrap_or_else(|e| panic!("a {} is plain data: {e:?}", kind.called));
+    text.push('\n');
+    text
 }
 
 /// One of the kinds of file in a project folder: what it is called in
@@ -759,9 +787,7 @@ pub fn save_chat(folder: &Path, entries: &[ChatEntry]) -> Result<(), StorageErro
         version: CHAT_KIND.version,
         entries,
     };
-    let mut text = serde_json::to_string_pretty(&file).expect("a chat file is plain data");
-    text.push('\n');
-    write_whole(folder, CHAT_FILE, &text)
+    write_whole(folder, CHAT_FILE, &file_text(&file, &CHAT_KIND))
 }
 
 /// The conversation saved in the project folder `folder`: empty if none was.

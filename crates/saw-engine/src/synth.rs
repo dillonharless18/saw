@@ -617,4 +617,38 @@ mod tests {
         assert_eq!(poly_blep_saw(0.25, 0.001), -0.5);
     }
 
+    const EVERY_PATCH: [Patch; 15] = [
+        SYNTH, BASS, SUB_BASS, ELECTRIC_PIANO, ORGAN, BELL, WARM_PAD, STRINGS, PLUCK, LEAD, BRASS, FLUTE, ALTO_SAX,
+        TENOR_SAX, BARITONE_SAX,
+    ];
+
+    #[test]
+    fn every_fm_wave_is_bent_by_a_whole_number_times_its_pitch_so_that_the_note_keeps_its_pitch() {
+        for patch in EVERY_PATCH {
+            if let Wave::Fm { ratio, .. } = patch.wave {
+                assert_eq!(ratio, ratio.round(), "{patch:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_high_fm_note_is_bent_less_so_that_its_overtones_stop_at_the_ceiling() {
+        let (depth, ratio, sample_rate) = (3.0, 4.0, 48_000.0);
+        let low = hz_of(57);
+        assert_eq!(fm_depth_within_the_ceiling(depth, ratio, low, sample_rate), depth);
+        let high = hz_of(96);
+        let bent = fm_depth_within_the_ceiling(depth, ratio, high, sample_rate);
+        assert!(bent < depth);
+        let highest_overtone = high * (1.0 + ratio * (bent + 1.0));
+        assert!((highest_overtone / (FM_OVERTONE_CEILING_OF_RATE * sample_rate) - 1.0).abs() < 1e-5);
+        assert_eq!(fm_depth_within_the_ceiling(depth, ratio, hz_of(127), sample_rate), 0.0);
+    }
+
+    #[test]
+    fn a_voice_whose_track_is_gone_keeps_the_first_level_it_was_given() {
+        let mut dying = voice(Stage::Release, 0.5);
+        dying.keep_a_level_of_its_own(0.7);
+        dying.keep_a_level_of_its_own(0.2);
+        assert_eq!(dying.level_once_its_track_is_gone, Some(0.7));
+    }
 }

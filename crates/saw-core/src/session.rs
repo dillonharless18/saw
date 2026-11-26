@@ -7,26 +7,18 @@ use crate::{
     TrackSetting, Transform, TransformError, TransformTarget,
 };
 
-/// The most variations one proposal holds: one for each of the keys 1 to 9.
 pub const MAX_VARIATIONS: usize = 9;
 
-/// What a variation would do to one track: on `track`, the notes `removed`
-/// go and `added` come, all within `[start_tick, end_tick)`. (A write
-/// replaces every note that starts there; a transform, only the notes it
-/// was given.)
 #[derive(Debug, Clone, PartialEq)]
 pub struct Part {
     pub track: TrackId,
     pub start_tick: u64,
     pub end_tick: u64,
-    /// The notes it would take away.
     pub removed: Vec<NoteRef>,
-    /// The notes it would put in, at absolute start ticks.
     pub added: Vec<Note>,
 }
 
 impl Part {
-    /// This track's share of the edit, as commands.
     fn commands(&self) -> Vec<Command> {
         let mut commands = Vec::new();
         if !self.removed.is_empty() {
@@ -47,19 +39,15 @@ impl Part {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Variation {
-    /// A short name to tell the variations apart.
     pub label: String,
-    /// What it would do, track by track: never empty, and no track twice.
     pub parts: Vec<Part>,
 }
 
 impl Variation {
-    /// A variation that changes one track.
     pub(crate) fn of(label: String, part: Part) -> Variation {
         Variation { label, parts: vec![part] }
     }
 
-    /// The edit as commands: one batch, so one undo step.
     fn commands(&self) -> Vec<Command> {
         self.parts.iter().flat_map(Part::commands).collect()
     }
@@ -67,16 +55,12 @@ impl Variation {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Proposal {
-    /// Distinct for every proposal in a session.
     pub id: u32,
-    /// Never empty.
     pub variations: Vec<Variation>,
-    /// Index into `variations`.
     pub selected: usize,
 }
 
 impl Proposal {
-    /// The selected variation.
     pub fn chosen(&self) -> &Variation {
         &self.variations[self.selected]
     }

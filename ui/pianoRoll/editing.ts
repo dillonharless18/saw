@@ -1,7 +1,7 @@
 // Piano-roll editing rules: snapping and how far a drag may go. Pure functions;
 // the gestures in PianoRoll.tsx turn their results into core commands.
 
-import type { Cell, NoteLike } from "./geometry";
+import { pitchAt, rowOf, rowSpan, type Cell, type NoteLike, type Rows } from "./geometry";
 
 /** The start of the grid step `tick` falls in. */
 export function snapDown(tick: number, grid: number): number {
@@ -12,34 +12,45 @@ export function snapDown(tick: number, grid: number): number {
 export interface Bounds {
   startTick: number;
   endTick: number;
-  lowPitch: number;
-  highPitch: number;
+  rows: Rows;
 }
 
 export interface MoveDelta {
   deltaTicks: number;
-  deltaPitch: number;
+  deltaRows: number;
+}
+
+export interface DragDeltas {
+  move?: MoveDelta;
+  resize?: number;
 }
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 
 /**
  * How far a drag from `from` to `to` moves `selected`: whole grid steps and
- * semitones, stopped so every note still starts inside `bounds` and stays
- * within its pitch range.
+ * rows, stopped so every note still starts inside `bounds` and stays
+ * within its rows.
  */
 export function moveDelta(selected: readonly NoteLike[], from: Cell, to: Cell, grid: number, bounds: Bounds): MoveDelta {
   const starts = selected.map((n) => n.startTick);
-  const pitches = selected.map((n) => n.pitch);
+  const rows = selected.map((n) => rowOf(n.pitch, bounds.rows));
+  const { low, high } = rowSpan(bounds.rows);
   const earliest = Math.ceil((bounds.startTick - Math.min(...starts)) / grid) * grid;
   const latest = Math.floor((bounds.endTick - 1 - Math.max(...starts)) / grid) * grid;
   const deltaTicks = clamp(Math.round((to.tick - from.tick) / grid) * grid, earliest, latest);
-  const deltaPitch = clamp(
-    to.pitch - from.pitch,
-    bounds.lowPitch - Math.min(...pitches),
-    bounds.highPitch - Math.max(...pitches),
-  );
-  return { deltaTicks, deltaPitch };
+  const deltaRows = clamp(to.row - from.row, low - Math.min(...rows), high - Math.max(...rows));
+  return { deltaTicks, deltaRows };
+}
+
+export function landed<T extends NoteLike>(note: T, effect: DragDeltas, rows: Rows): T {
+  const row = rowOf(note.pitch, rows) + (effect.move?.deltaRows ?? 0);
+  return {
+    ...note,
+    startTick: note.startTick + (effect.move?.deltaTicks ?? 0),
+    pitch: pitchAt(row, rows) ?? note.pitch,
+    durationTicks: note.durationTicks + (effect.resize ?? 0),
+  };
 }
 
 /**

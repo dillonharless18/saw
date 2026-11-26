@@ -15,6 +15,7 @@ import {
   rulerTick,
   loopFromDrag,
   rowInKey,
+  semitoneRows,
 } from "./geometry";
 
 // 2 bars of 4/4 (7_680 ticks) across 768 px = 0.1 px per tick.
@@ -22,8 +23,7 @@ import {
 const viewport: Viewport = {
   startTick: 0,
   endTick: 7_680,
-  lowPitch: 48,
-  highPitch: 71,
+  rows: semitoneRows({ lowPitch: 48, highPitch: 71 }),
   width: 768,
   height: 480,
 };
@@ -53,7 +53,7 @@ describe("fitting the view to a clip", () => {
 
     const vp = fitViewport(notes, { startTick: 0, endTick: 7_680 }, size);
 
-    expect(vp).toEqual({ startTick: 0, endTick: 7_680, lowPitch: 39, highPitch: 71, ...size });
+    expect(vp).toEqual({ startTick: 0, endTick: 7_680, rows: semitoneRows({ lowPitch: 39, highPitch: 71 }), ...size });
   });
 
   it("shows at least two octaves so a narrow phrase is not drawn huge", () => {
@@ -65,16 +65,16 @@ describe("fitting the view to a clip", () => {
     const vp = fitViewport(notes, { startTick: 0, endTick: 3_840 }, size);
 
     // 58–64 with margin is 7 rows; widened by 17 to 24 rows: 8 below, 9 above.
-    expect([vp.lowPitch, vp.highPitch]).toEqual([50, 73]);
+    expect(vp.rows).toEqual(semitoneRows({ lowPitch: 50, highPitch: 73 }));
   });
 });
 
 describe("points back to musical time and pitch", () => {
   it("finds the tick and the pitch row under a point", () => {
     // x 384 px = tick 3_840; y 45 px is in the third row from the top (69).
-    expect(pointToCell({ x: 384, y: 45 }, viewport)).toEqual({ tick: 3_840, pitch: 69 });
-    expect(pointToCell({ x: 0, y: 0 }, viewport)).toEqual({ tick: 0, pitch: 71 });
-    expect(pointToCell({ x: 767.9, y: 479.9 }, viewport)).toEqual({ tick: 7_679, pitch: 48 });
+    expect(pointToCell({ x: 384, y: 45 }, viewport)).toEqual({ tick: 3_840, row: 69 });
+    expect(pointToCell({ x: 0, y: 0 }, viewport)).toEqual({ tick: 0, row: 71 });
+    expect(pointToCell({ x: 767.9, y: 479.9 }, viewport)).toEqual({ tick: 7_679, row: 48 });
   });
 });
 
@@ -161,7 +161,7 @@ describe("keeping the rows still while editing", () => {
 describe("ruler marks", () => {
   const meter = { ticksPerBeat: 960, ticksPerBar: 3_840 };
   // 2 bars across 768 px: a bar is 384 px, a beat 96 px.
-  const twoBars: Viewport = { startTick: 0, endTick: 7_680, lowPitch: 48, highPitch: 71, width: 768, height: 480 };
+  const twoBars: Viewport = { startTick: 0, endTick: 7_680, rows: semitoneRows({ lowPitch: 48, highPitch: 71 }), width: 768, height: 480 };
 
   it("numbers each bar at its line and ticks the beats between", () => {
     const marks = rulerMarks(twoBars, meter);
@@ -196,7 +196,7 @@ describe("ruler marks", () => {
 });
 
 describe("ruler clicks", () => {
-  const twoBars: Viewport = { startTick: 0, endTick: 7_680, lowPitch: 48, highPitch: 71, width: 768, height: 480 };
+  const twoBars: Viewport = { startTick: 0, endTick: 7_680, rows: semitoneRows({ lowPitch: 48, highPitch: 71 }), width: 768, height: 480 };
 
   it("lands on the nearest grid step", () => {
     expect(rulerTick(250, twoBars, 240)).toBe(2_400); // tick 2_500
@@ -246,7 +246,7 @@ describe("the loop a drag on the ruler means", () => {
 describe("the ruler in other meters", () => {
   it("numbers the bars and ticks the six eighth-note beats of 6/8", () => {
     // Two bars of 6/8 (5_760 ticks) across 768 px: a bar is 384 px, a beat 64 px.
-    const twoBars: Viewport = { startTick: 0, endTick: 5_760, lowPitch: 48, highPitch: 71, width: 768, height: 480 };
+    const twoBars: Viewport = { startTick: 0, endTick: 5_760, rows: semitoneRows({ lowPitch: 48, highPitch: 71 }), width: 768, height: 480 };
     const marks = rulerMarks(twoBars, { ticksPerBeat: 480, ticksPerBar: 2_880 });
     expect(marks.filter((m) => m.bar !== null)).toEqual([
       { x: 0, bar: 1 },

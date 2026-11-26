@@ -7,11 +7,33 @@ import { pitchName } from "./noteText";
 export interface Viewport {
   startTick: number;
   endTick: number;
-  /** Lowest and highest visible pitches, inclusive. */
-  lowPitch: number;
-  highPitch: number;
+  rows: Rows;
   width: number;
   height: number;
+}
+
+export type Rows =
+  | { kind: "semitones"; lowPitch: number; highPitch: number }
+  | { kind: "pads"; padPitches: readonly number[] };
+
+export function semitoneRows(range: PitchRange): Rows {
+  return { kind: "semitones", lowPitch: range.lowPitch, highPitch: range.highPitch };
+}
+
+export function padRows(pads: readonly { pitch: number }[]): Rows {
+  return { kind: "pads", padPitches: pads.map((pad) => pad.pitch) };
+}
+
+export function rowSpan(rows: Rows): { low: number; high: number } {
+  return rows.kind === "pads" ? { low: 0, high: rows.padPitches.length - 1 } : { low: rows.lowPitch, high: rows.highPitch };
+}
+
+export function rowOf(pitch: number, rows: Rows): number {
+  return rows.kind === "pads" ? rows.padPitches.indexOf(pitch) : pitch;
+}
+
+export function pitchAt(row: number, rows: Rows): number | null {
+  return rows.kind === "pads" ? (rows.padPitches[row] ?? null) : row;
 }
 
 export interface NoteLike {
@@ -71,12 +93,6 @@ export function rollRows(
   return rows;
 }
 
-/** The pitches a drum track's rows span: its pads', lowest to highest. */
-export function padRange(pads: readonly { pitch: number }[]): PitchRange {
-  const pitches = pads.map((pad) => pad.pitch);
-  return { lowPitch: Math.min(...pitches), highPitch: Math.max(...pitches) };
-}
-
 export interface Rect {
   x: number;
   y: number;
@@ -103,10 +119,10 @@ export function gridPoint(
   return { x: event.clientX - rect.left - gutter, y: event.clientY - rect.top };
 }
 
-/** A tick and pitch under the pointer (see `pointToCell`). */
+/** A tick and row under the pointer (see `pointToCell`). */
 export interface Cell {
   tick: number;
-  pitch: number;
+  row: number;
 }
 
 export function tickToX(tick: number, vp: Viewport): number {
@@ -119,19 +135,20 @@ export function xToTick(x: number, vp: Viewport): number {
 }
 
 export function rowHeight(vp: Viewport): number {
-  return vp.height / (vp.highPitch - vp.lowPitch + 1);
+  const { low, high } = rowSpan(vp.rows);
+  return vp.height / (high - low + 1);
 }
 
 /** Top edge of a pitch's row. */
 export function pitchToY(pitch: number, vp: Viewport): number {
-  return (vp.highPitch - pitch) * rowHeight(vp);
+  return (rowSpan(vp.rows).high - rowOf(pitch, vp.rows)) * rowHeight(vp);
 }
 
-/** The tick (rounded down) and pitch row under a point. */
+/** The tick (rounded down) and row under a point. */
 export function pointToCell(point: Point, vp: Viewport): Cell {
   return {
     tick: Math.floor(xToTick(point.x, vp)),
-    pitch: vp.highPitch - Math.floor(point.y / rowHeight(vp)),
+    row: rowSpan(vp.rows).high - Math.floor(point.y / rowHeight(vp)),
   };
 }
 
@@ -177,7 +194,7 @@ export function fitViewport(
   range: { startTick: number; endTick: number },
   size: { width: number; height: number },
 ): Viewport {
-  return { ...range, ...fitPitchRange(notes), ...size };
+  return { ...range, rows: semitoneRows(fitPitchRange(notes)), ...size };
 }
 
 /**

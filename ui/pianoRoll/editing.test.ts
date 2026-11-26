@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 
 import { copyOf, duplicateShift, louder, moveDelta, pasteAt, resizeDelta, snapDown } from "./editing";
+import { semitoneRows } from "./geometry";
 
 const SIXTEENTH = 240;
 
@@ -17,7 +18,7 @@ describe("snapping a click to the grid", () => {
 
 describe("dragging notes to move them", () => {
   // The visible area: 2 bars, pitches 48–71.
-  const bounds = { startTick: 0, endTick: 7_680, lowPitch: 48, highPitch: 71 };
+  const bounds = { startTick: 0, endTick: 7_680, rows: semitoneRows({ lowPitch: 48, highPitch: 71 }) };
   const selected = [
     { pitch: 60, startTick: 960, durationTicks: 240 },
     { pitch: 64, startTick: 1_920, durationTicks: 240 },
@@ -25,26 +26,26 @@ describe("dragging notes to move them", () => {
 
   it("moves by whole grid steps and whole semitones", () => {
     // 350 ticks right rounds to one step (240); up two rows.
-    const from = { tick: 1_000, pitch: 60 };
-    const to = { tick: 1_350, pitch: 62 };
+    const from = { tick: 1_000, row: 60 };
+    const to = { tick: 1_350, row: 62 };
 
-    expect(moveDelta(selected, from, to, SIXTEENTH, bounds)).toEqual({ deltaTicks: 240, deltaPitch: 2 });
+    expect(moveDelta(selected, from, to, SIXTEENTH, bounds)).toEqual({ deltaTicks: 240, deltaRows: 2 });
   });
 
   it("stops at the edges of the view so no note leaves it", () => {
     // Far left and far up: the first note stops at tick 0, the top note at 71.
-    const from = { tick: 1_000, pitch: 60 };
-    const to = { tick: -5_000, pitch: 90 };
+    const from = { tick: 1_000, row: 60 };
+    const to = { tick: -5_000, row: 90 };
 
-    expect(moveDelta(selected, from, to, SIXTEENTH, bounds)).toEqual({ deltaTicks: -960, deltaPitch: 7 });
+    expect(moveDelta(selected, from, to, SIXTEENTH, bounds)).toEqual({ deltaTicks: -960, deltaRows: 7 });
   });
 
   it("keeps every note starting inside the view when dragged far right and down", () => {
     // The last note starts at 1_920; the latest grid start inside the view is 7_440.
-    const from = { tick: 1_000, pitch: 60 };
-    const to = { tick: 20_000, pitch: 0 };
+    const from = { tick: 1_000, row: 60 };
+    const to = { tick: 20_000, row: 0 };
 
-    expect(moveDelta(selected, from, to, SIXTEENTH, bounds)).toEqual({ deltaTicks: 5_520, deltaPitch: -12 });
+    expect(moveDelta(selected, from, to, SIXTEENTH, bounds)).toEqual({ deltaTicks: 5_520, deltaRows: -12 });
   });
 });
 

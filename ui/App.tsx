@@ -1007,16 +1007,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   ]);
 
   // The selected notes as the readout shows them: where a drag in progress would put them.
-  const selectedNotes = chosenNotes.map((note) =>
-    dragEffect?.notes.some((d) => sameNote(d, note))
-      ? {
-          ...note,
-          startTick: note.startTick + (dragEffect.move?.deltaTicks ?? 0),
-          pitch: note.pitch + (dragEffect.move?.deltaPitch ?? 0),
-          durationTicks: note.durationTicks + (dragEffect.resize ?? 0),
-        }
-      : note,
-  );
+  const selectedNotes = chosenNotes.map((note) => dragEffect?.landedNotes.find((d) => sameNote(d, note)) ?? note);
 
   // While a dialog is up, nothing behind it takes the pointer or the keyboard.
   const modal = creating || leaving !== null;

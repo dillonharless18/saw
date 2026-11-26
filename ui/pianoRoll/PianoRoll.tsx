@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { sameNote, type EditCommand, type NoteRef, type NoteView, type PadView, type ProjectView } from "../bridge";
-import { moveDelta, resizeDelta, snapDown, type MoveDelta } from "./editing";
+import { landed, moveDelta, resizeDelta, snapDown, type DragDeltas } from "./editing";
 import { Ruler } from "./Ruler";
 import { fitted, follow, isFitted, keepInside, scrollBy, showing, zoomAt, type View, type ViewLimits } from "./view";
 import {
@@ -13,16 +13,19 @@ import {
   hitTest,
   notesInBox,
   noteRect,
+  padRows,
+  pitchAt,
   pitchToY,
   pointToCell,
   rowHeight,
-  padRange,
   rollRows,
+  semitoneRows,
   stablePitchRange,
   tickToX,
   type PitchRange,
   type Point,
   type Rect,
+  type RollRow,
   type TickRange,
   type Viewport,
 } from "./geometry";
@@ -92,13 +95,13 @@ function themeColours() {
   };
 }
 
-/** How far notes may be moved: anywhere in the project, within the pitch rows shown. */
+/** How far notes may be moved: anywhere in the project, within the rows shown. */
 function moveBounds(project: ProjectView, vp: Viewport) {
-  return { startTick: 0, endTick: project.lengthTicks, lowPitch: vp.lowPitch, highPitch: vp.highPitch };
+  return { startTick: 0, endTick: project.lengthTicks, rows: vp.rows };
 }
 
 /** The drag's effect so far, for drawing a preview. */
-function dragPreview(drag: Drag, project: ProjectView, vp: Viewport, grid: number): { move?: MoveDelta; resize?: number } {
+function dragPreview(drag: Drag, project: ProjectView, vp: Viewport, grid: number): DragDeltas {
   const from = pointToCell(drag.origin, vp);
   const to = pointToCell(drag.current, vp);
   if (drag.kind === "move") return { move: moveDelta(drag.notes, from, to, grid, moveBounds(project, vp)) };
@@ -128,7 +131,7 @@ function draw(
   drag: Drag | null,
   grid: number,
   loop: TickRange,
-  pads: readonly PadView[] | null,
+  rollRowList: readonly RollRow[],
   gutter: number,
 ) {
   const c = themeColours();
@@ -137,7 +140,7 @@ function draw(
   ctx.clearRect(0, 0, vp.width + gutter, vp.height);
 
   // The rows and the gutter: piano keys, or on a drum track the kit's pads.
-  for (const { pitch, label, band, mark } of rollRows(vp, project.key, pads)) {
+  for (const { pitch, label, band, mark } of rollRowList) {
     const y = pitchToY(pitch, vp);
     // The bands always mean the piano's white and black keys; a pad's row is plain.
     ctx.fillStyle = band === "black" ? c.keyBlack : c.keyWhite;
@@ -187,15 +190,15 @@ function draw(
   const stepGap = tickToX(vp.startTick + grid, vp);
   // The step grid: a cell for every step of every pad, so that an empty step is seen as a place
   // for a hit. Shaded beat by beat, the first beat of each pair the stronger, to count along by.
-  const cells = pads !== null && stepGap >= MIN_CELL_WIDTH;
+  const cells = vp.rows.kind === "pads" && stepGap >= MIN_CELL_WIDTH;
   if (cells) {
     ctx.fillStyle = c.keyBlack;
     const end = Math.min(vp.endTick, project.lengthTicks);
     for (let step = snapDown(vp.startTick, grid); step < end; step += grid) {
       const x = tickToX(step, vp);
       ctx.globalAlpha = Math.floor(step / project.ticksPerBeat) % 2 === 0 ? 1 : 0.55;
-      for (const pad of pads) {
-        ctx.fillRect(x + 1.5, pitchToY(pad.pitch, vp) + 2, stepGap - 3, row - 5);
+      for (const { pitch } of rollRowList) {
+        ctx.fillRect(x + 1.5, pitchToY(pitch, vp) + 2, stepGap - 3, row - 5);
       }
     }
     ctx.globalAlpha = 1;
@@ -252,12 +255,7 @@ function draw(
       ctx.globalAlpha = 1;
       ctx.fillStyle = c.noteGhost;
       fillNote(ctx, r);
-      shown = {
-        ...note,
-        startTick: note.startTick + (preview.move?.deltaTicks ?? 0),
-        pitch: note.pitch + (preview.move?.deltaPitch ?? 0),
-        durationTicks: note.durationTicks + (preview.resize ?? 0),
-      };
+      shown = landed(note, preview, vp.rows);
     }
     const r = noteRect(shown, vp);
     ctx.fillStyle = selected ? c.noteSelected : c.note;
@@ -369,9 +367,7 @@ export const NO_VIEW_REQUEST: ViewRequest = { serial: 0, show: "all" };
 
 /** The effect so far of a move or resize being dragged. */
 export interface DragEffect {
-  notes: NoteRef[];
-  move?: MoveDelta;
-  resize?: number;
+  landedNotes: NoteView[];
 }
 
 export function PianoRoll({
@@ -416,7 +412,8 @@ export function PianoRoll({
     setPianoRange(nextRange);
   }
   // A drum track's rows are its pads, whatever notes it holds; its gutter is wide enough for their names.
-  const pitchRange = pads ? padRange(pads) : pianoRange;
+  const rows = pads ? padRows(pads) : semitoneRows(pianoRange);
+  const rollRowList = rollRows(pianoRange, project.key, pads);
   const gutter = pads ? PAD_GUTTER : KEY_GUTTER;
 
   // The stretch of the project on screen: all of it until you zoom or scroll.
@@ -437,7 +434,7 @@ export function PianoRoll({
       ? {
           startTick: view.startTick,
           endTick: view.endTick,
-          ...pitchRange,
+          rows,
           width: size.width - gutter,
           height: size.height,
         }
@@ -477,9 +474,9 @@ export function PianoRoll({
     canvas.width = size.width * dpr;
     canvas.height = size.height * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    draw(ctx, project, behind, vp, playheadTick, selection, drag, grid, loop, pads, gutter);
+    draw(ctx, project, behind, vp, playheadTick, selection, drag, grid, loop, rollRowList, gutter);
     // vp is derived from size, the gutter, the pitch range and the view.
-  }, [project, behind, pads, playheadTick, size, pitchRange.lowPitch, pitchRange.highPitch, view, themeVersion, selection, drag, grid, loop.startTick, loop.endTick]);
+  }, [project, behind, pads, playheadTick, size, pianoRange.lowPitch, pianoRange.highPitch, view, themeVersion, selection, drag, grid, loop.startTick, loop.endTick]);
 
   // Pinch or ⌘-scroll zooms around the pointer; a swipe or the wheel slides
   // along the timeline. Registered by hand because the page must be stopped
@@ -566,7 +563,10 @@ export function PianoRoll({
   useEffect(() => {
     const view = latest.current.vp;
     if (!drag || drag.kind === "box" || !view) reportPreview(null);
-    else reportPreview({ notes: drag.notes.map(refOf), ...dragPreview(drag, latest.current.project, view, latest.current.grid) });
+    else {
+      const effect = dragPreview(drag, latest.current.project, view, latest.current.grid);
+      reportPreview({ landedNotes: drag.notes.map((note) => landed(note, effect, view.rows)) });
+    }
   }, [drag]);
   // A roll that goes away mid-drag must not leave its preview behind.
   useEffect(() => () => reportPreview(null), []);
@@ -618,14 +618,15 @@ export function PianoRoll({
       // A plain click on a note picks it alone, even out of a larger selection.
       onSelect([refOf(done.grabbed)]);
     } else if (effect.move) {
-      const { deltaTicks, deltaPitch } = effect.move;
-      if (deltaTicks !== 0 || deltaPitch !== 0) onEdit({ type: "moveNotes", notes: refs, deltaTicks, deltaPitch });
+      const { deltaTicks, deltaRows } = effect.move;
+      if (deltaTicks !== 0 || deltaRows !== 0) onEdit({ type: "moveNotes", notes: refs, deltaTicks, deltaPitch: deltaRows });
     } else if (effect.resize !== undefined) {
       if (effect.resize !== 0) onEdit({ type: "resizeNotes", notes: refs, deltaTicks: effect.resize });
     } else if (clicked) {
       // A plain click on empty grid adds a note; shift-click leaves things be.
-      if (done.additive || project.trackId === null) return;
-      onEdit(newNote(project.trackId, from.pitch, snapDown(from.tick, grid), grid));
+      const pitch = pitchAt(from.row, view.rows);
+      if (done.additive || project.trackId === null || pitch === null) return;
+      onEdit(newNote(project.trackId, pitch, snapDown(from.tick, grid), grid));
     } else {
       const boxed = notesInBox(project.notes, done.origin, done.current, view).map(refOf);
       const kept = done.additive ? selection.filter((s) => !boxed.some((b) => sameNote(b, s))) : [];
@@ -648,7 +649,8 @@ export function PianoRoll({
     const point = gridPoint(event);
     if (point.x < 0) {
       // The gutter. On the step grid it holds the pads' names, and a click on one plays it.
-      const pad = pads?.find((each) => each.pitch === pointToCell(point, vp).pitch);
+      const pitch = pitchAt(pointToCell(point, vp).row, vp.rows);
+      const pad = pads?.find((each) => each.pitch === pitch);
       if (pad) {
         takeThePress(event);
         onAudition?.(pad.pitch);

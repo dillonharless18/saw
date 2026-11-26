@@ -315,81 +315,80 @@ impl Voice {
         if self.stage == Stage::Idle {
             return 0.0;
         }
-        if frame >= self.end_frame && self.stage != Stage::Release {
+        if frame >= self.end_frame {
             self.stage = Stage::Release;
         }
+        let Some((stage, env)) = self.next_envelope() else {
+            *self = Voice::IDLE;
+            return 0.0;
+        };
+        (self.stage, self.env) = (stage, env);
+        let vibrato = self.next_vibrato_ratio(sample_rate);
+        let (step, second_step) = (self.phase_step * vibrato, self.second_step * vibrato);
+        let wave = self.wave(step, second_step);
+        advance(&mut self.second_phase, second_step);
+        let raw = self.with_breath(wave);
+        let sine = sine_under_the_saw(self.phase, self.patch.sine);
+        advance(&mut self.phase, step);
+        self.next_lowpass(raw);
+        let level = self.last_level.unwrap_or(levels[self.level_slot]);
+        (self.lowpass + sine) * self.env * self.velocity_gain * level * self.patch.gain
+    }
+
+    fn next_envelope(&self) -> Option<(Stage, f32)> {
         match self.stage {
+            Stage::Idle => None,
             Stage::Attack => {
-                self.env += self.attack_step;
-                if self.env >= 1.0 {
-                    self.env = 1.0;
-                    self.stage = Stage::Decay;
-                }
+                let env = self.env + self.attack_step;
+                Some(if env >= 1.0 { (Stage::Decay, 1.0) } else { (Stage::Attack, env) })
             }
             Stage::Decay => {
-                self.env -= self.decay_step;
-                if self.env <= self.patch.sustain {
-                    self.env = self.patch.sustain;
-                    self.stage = Stage::Sustain;
-                }
+                let (env, sustain) = (self.env - self.decay_step, self.patch.sustain);
+                Some(if env <= sustain { (Stage::Sustain, sustain) } else { (Stage::Decay, env) })
             }
-            Stage::Sustain => {}
+            Stage::Sustain => Some((Stage::Sustain, self.env)),
             Stage::Release => {
-                self.env -= self.release_step;
-                if self.env <= 0.0 {
-                    *self = Voice::IDLE;
-                    return 0.0;
-                }
+                let env = self.env - self.release_step;
+                if env <= 0.0 { None } else { Some((Stage::Release, env)) }
             }
-            Stage::Idle => unreachable!(),
         }
+    }
 
-        // How far its vibrato has the pitch off for this sample: 1 is on it.
-        let waver = if self.patch.vibrato > 0.0 {
+    fn next_vibrato_ratio(&mut self, sample_rate: f32) -> f32 {
+        if self.patch.vibrato > 0.0 {
             advance(&mut self.waver_phase, VIBRATO_HZ / sample_rate);
             self.wavering = (self.wavering + 1.0 / (VIBRATO_IN_S * sample_rate)).min(1.0);
             1.0 + self.patch.vibrato * self.wavering * (TAU * self.waver_phase).sin()
         } else {
-            1.0
-        };
-        let (step, second_step) = (self.phase_step * waver, self.second_step * waver);
-        let wave = match self.patch.wave {
+            ON_PITCH
+        }
+    }
+
+    fn wave(&self, step: f32, second_step: f32) -> f32 {
+        match self.patch.wave {
             Wave::Saw => poly_blep_saw(self.phase, step),
             Wave::TwoSaws { .. } => 0.5 * (poly_blep_saw(self.phase, step) + poly_blep_saw(self.second_phase, second_step)),
-            // A saw less the same saw `width` of a cycle on is a pulse that wide.
-            Wave::Pulse { width } => {
-                let later = if self.phase + width < 1.0 { self.phase + width } else { self.phase + width - 1.0 };
-                poly_blep_saw(self.phase, step) - poly_blep_saw(later, step)
-            }
-            Wave::Fm { .. } => {
-                let bend = self.fm_depth * self.velocity_gain * (FM_SETTLED + (1.0 - FM_SETTLED) * self.opened);
-                (TAU * self.phase + bend * (TAU * self.second_phase).sin()).sin()
-            }
-            Wave::Sines { levels: harmonic_levels } => {
-                let mut sum = 0.0;
-                for (times, level) in SINE_HARMONICS.iter().zip(harmonic_levels) {
-                    // By the note's own pitch, not its waver: a harmonic is in or out for the whole note.
-                    if times * self.phase_step * FEWEST_SAMPLES_A_CYCLE < 1.0 {
-                        sum += level * (TAU * times * self.phase).sin();
-                    }
-                }
-                sum
-            }
-        };
-        advance(&mut self.second_phase, second_step);
-        let raw = if self.patch.breath > 0.0 {
+            Wave::Pulse { width } => pulse_as_a_saw_less_itself_later(self.phase, width, step),
+            Wave::Fm { .. } => (TAU * self.phase + self.fm_bend() * (TAU * self.second_phase).sin()).sin(),
+            Wave::Sines { levels } => stacked_sines(levels, self.phase, self.phase_step),
+        }
+    }
+
+    fn fm_bend(&self) -> f32 {
+        self.fm_depth * self.velocity_gain * (FM_SETTLED + (1.0 - FM_SETTLED) * self.opened)
+    }
+
+    fn with_breath(&mut self, wave: f32) -> f32 {
+        if self.patch.breath > 0.0 {
             wave + self.patch.breath * white(&mut self.noise)
         } else {
             wave
-        };
-        // The saw is at -1 at phase 0 and rises: a sine that falls from 0 there lies under it.
-        let sine = if self.patch.sine > 0.0 { -(TAU * self.phase).sin() * self.patch.sine } else { 0.0 };
-        advance(&mut self.phase, step);
+        }
+    }
+
+    fn next_lowpass(&mut self, raw: f32) {
         self.lowpass += (self.lowpass_coeff + self.lowpass_opening * self.opened) * (raw - self.lowpass);
-        // Settled, once it is as good as settled: left to fall for ever it would become too small a number to work with quickly.
-        self.opened = if self.opened > SETTLED { self.opened * self.closing } else { 0.0 };
-        let level = self.last_level.unwrap_or(levels[self.level_slot]);
-        (self.lowpass + sine) * self.env * self.velocity_gain * level * self.patch.gain
+        self.opened = opened_after(self.opened, self.closing);
     }
 
     const IDLE: Voice = Voice {
@@ -534,6 +533,35 @@ impl PolySynth {
             .iter_mut()
             .fold(0.0, |mix, voice| mix + voice.next_sample(frame, levels, sample_rate))
     }
+}
+
+const ON_PITCH: f32 = 1.0;
+
+fn pulse_as_a_saw_less_itself_later(phase: f32, width: f32, step: f32) -> f32 {
+    let later = if phase + width < 1.0 { phase + width } else { phase + width - 1.0 };
+    poly_blep_saw(phase, step) - poly_blep_saw(later, step)
+}
+
+fn stacked_sines(levels: [f32; SINE_HARMONICS.len()], phase: f32, unwavering_step: f32) -> f32 {
+    let mut sum = 0.0;
+    for (times, level) in SINE_HARMONICS.iter().zip(levels) {
+        if plays_truly(*times, unwavering_step) {
+            sum += level * (TAU * times * phase).sin();
+        }
+    }
+    sum
+}
+
+fn plays_truly(harmonic: f32, step: f32) -> bool {
+    harmonic * step * FEWEST_SAMPLES_A_CYCLE < 1.0
+}
+
+fn sine_under_the_saw(phase: f32, amount: f32) -> f32 {
+    if amount > 0.0 { -(TAU * phase).sin() * amount } else { 0.0 }
+}
+
+fn opened_after(opened: f32, closing: f32) -> f32 {
+    if opened > SETTLED { opened * closing } else { 0.0 }
 }
 
 fn lowpass_coeff_at(hz: f32, sample_rate: f32) -> f32 {

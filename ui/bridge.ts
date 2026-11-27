@@ -515,10 +515,10 @@ export interface Bridge {
   setApiKey(key: string): Promise<void>;
   /** Subscribe to playhead positions in ticks; returns an unsubscribe function. */
   onPlayhead(callback: (tick: number) => void): () => void;
-  onTransport(callback: (transport: Transport) => void): () => void;
+  onTransport(callback: (transport: TransportView) => void): () => void;
 }
 
-export interface Transport {
+export interface TransportView {
   playing: boolean;
 }
 
@@ -581,7 +581,7 @@ export const tauriBridge: Bridge = {
     };
   },
   onTransport(callback) {
-    const unlisten = listen<Transport>("transport", (event) => callback(event.payload));
+    const unlisten = listen<TransportView>("transport", (event) => callback(event.payload));
     return () => {
       unlisten.then((stop) => stop());
     };

@@ -20,7 +20,7 @@ mod quit;
 mod testing;
 mod tools;
 
-const PLAYHEAD_INTERVAL: Duration = Duration::from_millis(33);
+const REPORT_INTERVAL: Duration = Duration::from_millis(33);
 
 struct AppState {
     engine: Arc<Mutex<EngineHandle>>,
@@ -761,17 +761,17 @@ fn api_key_to_save(key: &str) -> Result<&str, String> {
     Ok(key)
 }
 
-fn spawn_playhead_emitter(app: AppHandle, engine: Arc<Mutex<EngineHandle>>) {
+fn spawn_engine_reporter(app: AppHandle, engine: Arc<Mutex<EngineHandle>>) {
     thread::spawn(move || {
         let mut playhead = LastSent::default();
         let mut transport = LastSent::default();
         loop {
-            thread::sleep(PLAYHEAD_INTERVAL);
-            let Ok((tick, now)) = engine.lock().map(|e| (e.playhead_tick(), TransportView::of(&e))) else {
+            thread::sleep(REPORT_INTERVAL);
+            let Ok((tick, transport_now)) = engine.lock().map(|e| (e.playhead_tick(), TransportView::of(&e))) else {
                 return;
             };
-            if transport.changed_to(now) {
-                let _ = app.emit(TRANSPORT_EVENT, now);
+            if transport.changed_to(transport_now) {
+                let _ = app.emit(TRANSPORT_EVENT, transport_now);
             }
             if playhead.changed_to(tick) {
                 let _ = app.emit(PLAYHEAD_EVENT, tick);
@@ -850,7 +850,7 @@ pub fn run() {
         .on_window_event(quit::on_window_event)
         .setup(move |app| {
             files::reopen_last_project(app.handle(), &app.state::<AppState>());
-            spawn_playhead_emitter(app.handle().clone(), engine);
+            spawn_engine_reporter(app.handle().clone(), engine);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -1222,7 +1222,7 @@ mod tests {
         assert!(!playhead.changed_to(480));
         assert!(playhead.changed_to(0), "back at the loop's start");
         assert_eq!(PLAYHEAD_EVENT, "playhead");
-        assert_eq!(PLAYHEAD_INTERVAL, Duration::from_millis(33));
+        assert_eq!(REPORT_INTERVAL, Duration::from_millis(33));
     }
 
     #[test]

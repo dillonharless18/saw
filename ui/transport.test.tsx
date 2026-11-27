@@ -75,4 +75,15 @@ describe("the transport the toolbar shows", () => {
     await waitFor(() => expect(transportButton()).toBe("Play"));
     expect(screen.getByText("Stopped")).toBeTruthy();
   });
+
+  it("shows Stopped on a new project at once, before the engine has reported that it stopped", async () => {
+    const { bridge, user } = await renderApp();
+    await engineReports(bridge, true);
+    bridge.emitTransport = () => {};
+
+    await user.keyboard("{Meta>}n{/Meta}");
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Create" }));
+
+    await waitFor(() => expect(transportButton()).toBe("Play"));
+  });
 });

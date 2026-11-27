@@ -150,12 +150,14 @@ fn stopping_is_no_steeper_than_the_steady_note_before_it() {
 fn toggling_alternates_between_playing_and_stopped() {
     let (mut handle, mut processor) = engine_with(&sustained_a4());
 
-    assert!(handle.toggle(), "first toggle should start playback");
+    handle.toggle();
     render_interleaved(&mut processor, LONGER_THAN_ANY_FADE);
+    assert!(handle.is_playing(), "first toggle should start playback");
     assert!(render_interleaved(&mut processor, 512).iter().any(|&s| s != 0.0));
 
-    assert!(!handle.toggle(), "second toggle should stop playback");
+    handle.toggle();
     render_interleaved(&mut processor, LONGER_THAN_ANY_FADE);
+    assert!(!handle.is_playing(), "second toggle should stop playback");
     assert!(render_interleaved(&mut processor, 512).iter().all(|&s| s == 0.0));
 }
 

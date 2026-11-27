@@ -277,13 +277,12 @@ impl EngineHandle {
         self.send(Command::Stop);
     }
 
-    pub fn toggle(&mut self) -> bool {
+    pub fn toggle(&mut self) {
         if self.asked_to_play {
             self.stop();
         } else {
             self.play();
         }
-        self.asked_to_play
     }
 
     pub fn load(&mut self, sequence: Sequence) {

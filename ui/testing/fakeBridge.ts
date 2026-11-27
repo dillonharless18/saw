@@ -29,7 +29,7 @@ import type {
   TrackSetting,
   TrackView,
   StepUndoResult,
-  Transport,
+  TransportView,
   WriteResult,
 } from "../bridge";
 
@@ -135,7 +135,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     respondHistory: (): EditResult => ({ project: mixed, notes: [] }),
     async toggle() {
       fake.toggleCalls += 1;
-      playAsTheEngineWould(!playing);
+      reportPlaying(!playing);
     },
     /** The ticks the playhead was moved to. */
     seekCalls: [] as number[],
@@ -157,7 +157,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async newProject(meter: TimeSignature): Promise<ProjectView> {
       fake.newProjectCalls.push(meter);
       fake.savedAs = null;
-      playAsTheEngineWould(false);
+      reportPlaying(false);
       fake.openProposal = null;
       const ticksPerBeat = (960 * 4) / meter.denominator;
       const ticksPerBar = ticksPerBeat * meter.numerator;
@@ -181,7 +181,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async newFromDemo(): Promise<ProjectView> {
       fake.demoCalls += 1;
       fake.savedAs = null;
-      playAsTheEngineWould(false);
+      reportPlaying(false);
       fake.openProposal = null;
       return fake.demo;
     },
@@ -269,7 +269,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (fake.pickedInOpenPanel === null) return null;
       if (fake.refuseOpen !== null) throw fake.refuseOpen;
       fake.savedAs = fake.pickedInOpenPanel.name;
-      playAsTheEngineWould(false);
+      reportPlaying(false);
       fake.openProposal = null;
       return fake.pickedInOpenPanel;
     },
@@ -675,15 +675,15 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         fake.emitPlayhead = () => {};
       };
     },
-    emitTransport: (_transport: Transport) => {},
-    onTransport(callback: (transport: Transport) => void) {
+    emitTransport: (_transport: TransportView) => {},
+    onTransport(callback: (transport: TransportView) => void) {
       fake.emitTransport = callback;
       return () => {
         fake.emitTransport = () => {};
       };
     },
   } satisfies Bridge & Record<string, unknown>;
-  function playAsTheEngineWould(next: boolean) {
+  function reportPlaying(next: boolean) {
     if (next === playing) return;
     playing = next;
     fake.emitTransport({ playing });

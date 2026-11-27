@@ -58,7 +58,7 @@ pub enum TransformError {
     OutOfRange { note: String, position: String, above: bool },
     DrumTrack,
     PadsOnPitches,
-    PastTheLastPad { hit: String, position: String, last_pad: String, above: bool },
+    PastTheLastPad { hit: String, position: String, above: bool },
     NoStep,
     BadVelocity { velocity: u8 },
     BadPercent,
@@ -78,6 +78,10 @@ const NOTHING_PROPOSED: &str = "nothing was proposed: ";
 
 fn beyond_the_range(above: bool) -> (&'static str, String) {
     if above { ("above the highest note", pitch_name(MIDI_MAX)) } else { ("below the lowest note", pitch_name(0)) }
+}
+
+fn past_the_last_pad(above: bool) -> (&'static str, String) {
+    if above { ("top", pad_word(PADS[PADS.len() - 1])) } else { ("bottom", pad_word(PADS[0])) }
 }
 
 impl fmt::Display for TransformError {
@@ -111,12 +115,14 @@ impl fmt::Display for TransformError {
                 "those are notes on a track of pitches, not hits on a drum kit's pads, so there is no next pad to \
                  move them to. To move them up or down, use transpose.",
             ),
-            TransformError::PastTheLastPad { hit, position, last_pad, above } => write!(
-                f,
-                "that would take the {hit} at {position} past the {} pad, the {last_pad}. Shift by fewer pads, or \
-                 leave that hit out.",
-                if *above { "top" } else { "bottom" }
-            ),
+            TransformError::PastTheLastPad { hit, position, above } => {
+                let (end, last_pad) = past_the_last_pad(*above);
+                write!(
+                    f,
+                    "that would take the {hit} at {position} past the {end} pad, the {last_pad}. Shift by fewer pads, \
+                     or leave that hit out."
+                )
+            }
             TransformError::NoStep => f.write_str("the step to quantise to has no length"),
             TransformError::BadVelocity { velocity } => {
                 write!(f, "a velocity is {QUIETEST_SOUNDING_VELOCITY} to {MIDI_MAX} (got {velocity})")
@@ -271,7 +277,6 @@ impl Project {
         let pitch = pad_stepped(&kit_pitches(), note.pitch, pads).ok_or_else(|| TransformError::PastTheLastPad {
             hit: pad_hit_or_else_pitch(note),
             position: self.position_of(note),
-            last_pad: pad_word(if above { PADS[PADS.len() - 1] } else { PADS[0] }),
             above,
         })?;
         Ok(Note { pitch, ..as_it_is(note) })

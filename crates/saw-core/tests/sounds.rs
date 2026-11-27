@@ -183,7 +183,6 @@ fn shifting_an_open_hat_up_is_refused_naming_the_hit_and_the_top_pad() {
         TransformError::PastTheLastPad {
             hit: "open-hat".to_string(),
             position: "1.1.000".to_string(),
-            last_pad: "open-hat".to_string(),
             above: true,
         }
     );

@@ -499,7 +499,6 @@ fn every_refusal_of_a_note_that_would_not_fit_is_worded_exactly() {
         words(TransformError::PastTheLastPad {
             hit: "snare".into(),
             position: at_3_1(),
-            last_pad: "kick".into(),
             above: false,
         }),
         "nothing was proposed: that would take the snare at 3.1.000 past the bottom pad, the kick. Shift by fewer pads, or \

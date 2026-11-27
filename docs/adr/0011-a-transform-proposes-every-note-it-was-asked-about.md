@@ -39,7 +39,11 @@ join it afterwards.
   rounds to the nearest whole value, halves upward.
 - **On a drum track,** a transpose is refused (a hit is a pad, not a
   pitch) and so is any change of length (the pad sounds the same however
-  long the note). Moves, quantising and velocity are allowed.
+  long the note). Moves, quantising and velocity are allowed, and so is
+  `ShiftPad`, which moves each hit a number of pads along the kit's list of
+  pads, never by pitch, and is refused for a hit it would take past the top
+  or bottom pad. On a track of pitches `ShiftPad` is refused (its notes are
+  on no pads).
 - `ChangeLength` is what dragging a note's end does: each note longer or
   shorter by the same number of ticks.
 - What is wrong with the request itself (a step, velocity, length or

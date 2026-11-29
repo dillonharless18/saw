@@ -6,6 +6,12 @@ import {
   clearedIf,
   clearedIfStartsWith,
   firstNotShowing,
+  hasUnsavedWork,
+  latestStepOf,
+  onScreenOf,
+  proposedTracksOf,
+  soundsOf,
+  undoHistoryOf,
   gridLabel,
   newProjectBlockedBecause,
   noteRefsOf,
@@ -25,7 +31,8 @@ import {
 } from "./appView";
 import type { NoteView, ProjectView } from "./bridge";
 import { track } from "./testing/fakeBridge";
-import { high, low, project, ref } from "./testing/rollFixture";
+import { high, low, openProposal, project, ref } from "./testing/rollFixture";
+import { showTrack } from "./tracks";
 
 const BAR = 3_840;
 const onTracks = (...ids: number[]): ProjectView => ({ ...project, tracks: ids.map((id) => track(id, `Track ${id}`)) });
@@ -211,5 +218,46 @@ describe("the velocity field", () => {
 
   it("is a new field for each selection", () => {
     expect(selectionKey([low, high])).toBe("1:1 1:2");
+  });
+});
+
+describe("what is on screen", () => {
+  it("is nothing before a project has loaded", () => {
+    expect(onScreenOf(null)).toEqual({ project: null, trackId: null, pads: null, onDrumTrack: false, proposal: null });
+  });
+
+  it("is the showing track's project, its pads on a drum track, and the open proposal", () => {
+    const whole: ProjectView = { ...onTracks(1, 2), tracks: [track(1, "Synth"), track(2, "Drums", { sound: "drums" })], proposal: openProposal };
+    const drums = showTrack(whole, 2);
+    expect(onScreenOf(drums)).toEqual({ project: drums.project, trackId: 2, pads: whole.pads, onDrumTrack: true, proposal: openProposal });
+    expect(onScreenOf(showTrack(whole, 1))).toMatchObject({ trackId: 1, pads: null, onDrumTrack: false });
+  });
+});
+
+describe("the project as a whole", () => {
+  it("lists the tracks an open proposal changes, or none", () => {
+    expect(proposedTracksOf({ ...project, proposal: openProposal })).toEqual([1]);
+    expect(proposedTracksOf(project)).toEqual([]);
+    expect(proposedTracksOf(null)).toEqual([]);
+  });
+
+  it("has unsaved work when the project does, or a conversation waits for its first save", () => {
+    expect(hasUnsavedWork({ ...project, unsaved: true }, false)).toBe(true);
+    expect(hasUnsavedWork(project, true)).toBe(true);
+    expect(hasUnsavedWork(project, false)).toBe(false);
+    expect(hasUnsavedWork(null, false)).toBe(false);
+  });
+
+  it("has the step an undo would undo, and its undo history, once loaded", () => {
+    const stepped: ProjectView = { ...project, doneSteps: [3, 4], redoStep: 5 };
+    expect(latestStepOf(stepped)).toBe(4);
+    expect(latestStepOf(null)).toBeUndefined();
+    expect(undoHistoryOf(stepped)).toEqual({ doneSteps: [3, 4], redoStep: 5 });
+    expect(undoHistoryOf(null)).toEqual({ doneSteps: [], redoStep: null });
+  });
+
+  it("has its sounds, or none before it has said", () => {
+    expect(soundsOf(project)).toBe(project.sounds);
+    expect(soundsOf(null)).toEqual([]);
   });
 });

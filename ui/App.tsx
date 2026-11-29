@@ -7,6 +7,12 @@ import {
   clearedIf,
   clearedIfStartsWith,
   firstNotShowing,
+  hasUnsavedWork,
+  latestStepOf,
+  onScreenOf,
+  proposedTracksOf,
+  soundsOf,
+  undoHistoryOf,
   GRID_OPTIONS,
   gridLabel,
   newProjectBlockedBecause,
@@ -54,12 +60,13 @@ import {
   type FileMenuItem,
   type ScaleInfo,
   type Sound,
-  type SoundView,
   type TrackSetting,
   type EditResult,
   type Hearing,
   type NamedProject,
   type NoteRef,
+  type NoteView,
+  type PadView,
   type ProjectView,
   type Bridge,
 } from "./bridge";
@@ -68,8 +75,6 @@ const DEFAULT_GRID = 240;
 
 const NOT_DUPLICATED = "Could not duplicate";
 const NOT_PASTED = "Could not paste";
-const NO_PROPOSED_TRACKS: number[] = [];
-const NO_SOUNDS_BEFORE_LOAD: SoundView[] = [];
 const TRACK_NOT_ADDED = "Could not add a track";
 const TRACK_NOT_RENAMED = "Could not rename the track";
 const TRACK_NOT_DELETED = "Could not delete the track";
@@ -86,9 +91,90 @@ export interface AppProps {
   createProvider?: (apiKey: string) => ModelProvider;
 }
 
-const NO_DONE_STEPS_BEFORE_LOAD: readonly number[] = [];
-
 const claudeProvider = (apiKey: string) => createClaudeProvider({ apiKey });
+
+function PlayControls({ playing, onToggle }: { playing: boolean; onToggle: () => void }) {
+  return (
+    <>
+      <button type="button" className="primary" onClick={onToggle}>
+        {playing ? "Stop" : "Play"}
+      </button>
+      <p className="muted" style={{ margin: 0 }}>
+        {playing ? "Playing" : "Stopped"}
+      </p>
+    </>
+  );
+}
+
+function SelectedCount({ count }: { count: number }) {
+  if (count === 0) return null;
+  return (
+    <p className="muted" style={{ margin: 0 }}>
+      {count} {notesSelectedWord(count)} selected
+    </p>
+  );
+}
+
+function SelectionReadout({ notes, meter, pads }: { notes: NoteView[]; meter: ProjectView; pads: PadView[] | null }) {
+  if (notes.length === 0) return null;
+  return (
+    <p role="status" aria-label="Selected notes" className="readout">
+      {readoutText(notes, meter, pads)}
+    </p>
+  );
+}
+
+function SelectionVelocity({
+  notes,
+  revision,
+  onChange,
+}: {
+  notes: NoteView[];
+  revision: number;
+  onChange: (notes: NoteView[]) => void;
+}) {
+  if (notes.length === 0) return null;
+  return (
+    <VelocityField
+      key={selectionKey(notes)}
+      velocity={sharedVelocity(notes)}
+      revision={revision}
+      onChange={(velocity) => onChange(notes.map((note) => ({ ...note, velocity })))}
+    />
+  );
+}
+
+function HearingStatus({ hearing, playing }: { hearing: Hearing; playing: boolean }) {
+  return (
+    <p role="status" aria-label="Now hearing" className={`hearing is-${hearing}`}>
+      {playing ? "Hearing" : "Stopped on"} the <strong>{hearing}</strong>
+      <span className="muted"> · A switches{playing ? "" : " · Space plays"}</span>
+    </p>
+  );
+}
+
+function ProjectFields({
+  project,
+  scales,
+  revision,
+  onEdit,
+}: {
+  project: ProjectView;
+  scales: ScaleInfo[];
+  revision: number;
+  onEdit: (command: EditCommand) => void;
+}) {
+  return (
+    <>
+      <KeyPicker projectKey={project.key} scales={scales} onChange={(key) => onEdit({ type: "setKey", key })} />
+      <p className="muted" style={{ margin: 0 }} aria-label="Time signature" title="The meter is fixed for the project">
+        {project.timeSignature.numerator}/{project.timeSignature.denominator}
+      </p>
+      <BarsField bars={project.lengthBars} revision={revision} onChange={(bars) => onEdit({ type: "setLength", bars })} />
+      <TempoField bpm={project.tempoBpm} revision={revision} onChange={(bpm) => onEdit({ type: "setTempo", bpm })} />
+    </>
+  );
+}
 
 export default function App({ bridge, createProvider = claudeProvider }: AppProps) {
   const chatInput = useRef<HTMLTextAreaElement | HTMLInputElement>(null);
@@ -97,10 +183,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const [whole, setWhole] = useState<ProjectView | null>(null);
   const [wantedTrack, setWantedTrack] = useState<number | null>(null);
   const shown = useMemo(() => (whole ? showTrack(whole, wantedTrack) : null), [whole, wantedTrack]);
-  const onDrumTrack = shown?.pads != null;
-  const project = shown?.project ?? null;
-  const latest = useRef({ whole, shownTrack: shown?.trackId ?? null });
-  latest.current = { whole, shownTrack: shown?.trackId ?? null };
+  const { project, trackId: shownTrack, pads, onDrumTrack, proposal } = onScreenOf(shown);
+  const latest = useRef({ whole, shownTrack });
+  latest.current = { whole, shownTrack };
   const [playheadTick, setPlayheadTick] = useState(0);
   const [picked, setSelection] = useState<NoteRef[]>([]);
   const selection = useMemo(() => selectedOnTrack(picked, project?.notes ?? null), [picked, project]);
@@ -123,7 +208,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const selectionBeforeStep = useRef(new Map<number, NoteRef[]>());
   const stepAnUndoWouldUndo = useRef<number | undefined>(undefined);
-  stepAnUndoWouldUndo.current = project?.doneSteps.at(-1);
+  stepAnUndoWouldUndo.current = latestStepOf(project);
 
   const startOn = useCallback((opened: ProjectView) => {
     setWhole(opened);
@@ -144,7 +229,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const [savedAs, setSavedAs] = useState<string | null>(null);
   const projectName = savedAs ?? UNTITLED;
   const [notice, setNotice] = useState<string | null>(null);
-  const unsaved = (project?.unsaved ?? false) || conversationWaitingForFirstSave;
+  const unsaved = hasUnsavedWork(project, conversationWaitingForFirstSave);
   useEffect(() => {
     const title = windowTitle(projectName, unsaved);
     document.title = title;
@@ -296,7 +381,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     leaving.then();
   }, [leaving]);
 
-  const proposal = project?.proposal ?? null;
 
   const seek = useCallback(
     (tick: number) => {
@@ -454,7 +538,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge, showSetting],
   );
 
-  const proposedTracks = whole?.proposal?.parts.map((part) => part.trackId) ?? NO_PROPOSED_TRACKS;
+  const proposedTracks = proposedTracksOf(whole);
   const proposalId = whole?.proposal?.id;
   useEffect(() => {
     const bringIntoView = firstNotShowing(proposedTracks, latest.current.shownTrack);
@@ -693,36 +777,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           borderBottom: "1px solid var(--border)",
         }}
       >
-        <button type="button" className="primary" onClick={toggle}>
-          {playing ? "Stop" : "Play"}
-        </button>
-        <p className="muted" style={{ margin: 0 }}>
-          {playing ? "Playing" : "Stopped"}
-        </p>
-        {selection.length > 0 && (
-          <p className="muted" style={{ margin: 0 }}>
-            {selection.length} {notesSelectedWord(selection.length)} selected
-          </p>
-        )}
-        {project && selectedNotes.length > 0 && (
-          <p role="status" aria-label="Selected notes" className="readout">
-            {readoutText(selectedNotes, project, shown?.pads ?? null)}
-          </p>
-        )}
-        {chosenNotes.length > 0 && (
-          <VelocityField
-            key={selectionKey(chosenNotes)}
-            velocity={sharedVelocity(chosenNotes)}
-            revision={coreAnswers}
-            onChange={(velocity) => setVelocities(chosenNotes.map((note) => ({ ...note, velocity })))}
-          />
-        )}
-        {proposal && (
-          <p role="status" aria-label="Now hearing" className={`hearing is-${proposal.hearing}`}>
-            {playing ? "Hearing" : "Stopped on"} the <strong>{proposal.hearing}</strong>
-            <span className="muted"> · A switches{playing ? "" : " · Space plays"}</span>
-          </p>
-        )}
+        <PlayControls playing={playing} onToggle={toggle} />
+        <SelectedCount count={selection.length} />
+        {project && <SelectionReadout notes={selectedNotes} meter={project} pads={pads} />}
+        <SelectionVelocity notes={chosenNotes} revision={coreAnswers} onChange={setVelocities} />
+        {proposal && <HearingStatus hearing={proposal.hearing} playing={playing} />}
         <button type="button" className="quiet" style={{ marginLeft: "auto" }} title="Show the whole project (F)" onClick={fit}>
           Fit
         </button>
@@ -736,24 +795,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
             ))}
           </select>
         </label>
-        {project && (
-          <KeyPicker projectKey={project.key} scales={scales} onChange={(key) => edit({ type: "setKey", key })} />
-        )}
-        {project && (
-          <p className="muted" style={{ margin: 0 }} aria-label="Time signature" title="The meter is fixed for the project">
-            {project.timeSignature.numerator}/{project.timeSignature.denominator}
-          </p>
-        )}
-        {project && (
-          <BarsField
-            bars={project.lengthBars}
-            revision={coreAnswers}
-            onChange={(bars) => edit({ type: "setLength", bars })}
-          />
-        )}
-        {project && (
-          <TempoField bpm={project.tempoBpm} revision={coreAnswers} onChange={(bpm) => edit({ type: "setTempo", bpm })} />
-        )}
+        {project && <ProjectFields project={project} scales={scales} revision={coreAnswers} onEdit={edit} />}
       </header>
       {notice && (
         <div className="app-notice" inert={dialogIsUp}>
@@ -811,18 +853,17 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           onWaitingForFirstSave={setConversationWaitingForFirstSave}
           bridge={bridge}
           selection={selection}
-          showing={shown?.trackId ?? null}
+          showing={shownTrack}
           grid={gridLabel(grid)}
           inView={barsInView}
           onView={changeView}
-          sounds={whole?.sounds ?? NO_SOUNDS_BEFORE_LOAD}
+          sounds={soundsOf(whole)}
           createProvider={createProvider}
           scales={scales}
           inputRef={chatInput}
           proposal={proposal}
           accepted={acceptedProposals}
-          doneSteps={project?.doneSteps ?? NO_DONE_STEPS_BEFORE_LOAD}
-          redoStep={project?.redoStep ?? null}
+          {...undoHistoryOf(project)}
           onUndoStep={undoStep}
           onProject={setWhole}
           onAccept={acceptProposal}

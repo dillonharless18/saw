@@ -1,8 +1,8 @@
-import { noteKey, noteKeys, type NoteRef, type PadView, type ProjectView } from "./bridge";
+import { noteKey, noteKeys, type NoteRef, type PadView, type ProjectView, type ProposalView, type SoundView } from "./bridge";
 import type { PlacedNote } from "./pianoRoll/editing";
 import { noteText, spanText, type Meter } from "./pianoRoll/noteText";
 import type { View } from "./pianoRoll/view";
-import { appearedTrack, changedTracks, neighbourOf } from "./tracks";
+import { appearedTrack, changedTracks, neighbourOf, type ShownProject } from "./tracks";
 
 export const GRID_OPTIONS = [
   { label: "1/4", ticks: 960 },
@@ -105,3 +105,39 @@ export const selectionKey = (notes: readonly NoteRef[]) => notes.map((note) => `
 export const notesSelectedWord = (count: number) => (count === 1 ? "note" : "notes");
 
 export const noteRefsOf = (notes: readonly NoteRef[]): NoteRef[] => notes.map(({ clipId, noteId }) => ({ clipId, noteId }));
+
+export interface OnScreen {
+  project: ProjectView | null;
+  trackId: number | null;
+  pads: PadView[] | null;
+  onDrumTrack: boolean;
+  proposal: ProposalView | null;
+}
+
+const NOTHING_ON_SCREEN: OnScreen = { project: null, trackId: null, pads: null, onDrumTrack: false, proposal: null };
+
+export function onScreenOf(shown: ShownProject | null): OnScreen {
+  if (!shown) return NOTHING_ON_SCREEN;
+  const { project, trackId, pads } = shown;
+  return { project, trackId, pads: pads ?? null, onDrumTrack: pads != null, proposal: project.proposal ?? null };
+}
+
+const NO_PROPOSED_TRACKS: number[] = [];
+
+export const proposedTracksOf = (whole: ProjectView | null): number[] =>
+  whole?.proposal?.parts.map((part) => part.trackId) ?? NO_PROPOSED_TRACKS;
+
+export const hasUnsavedWork = (project: ProjectView | null, conversationWaitingForFirstSave: boolean) =>
+  (project?.unsaved ?? false) || conversationWaitingForFirstSave;
+
+export const latestStepOf = (project: ProjectView | null): number | undefined => project?.doneSteps.at(-1);
+
+const NO_DONE_STEPS_BEFORE_LOAD: readonly number[] = [];
+const NO_SOUNDS_BEFORE_LOAD: SoundView[] = [];
+
+export const soundsOf = (whole: ProjectView | null): SoundView[] => whole?.sounds ?? NO_SOUNDS_BEFORE_LOAD;
+
+export const undoHistoryOf = (project: ProjectView | null) => ({
+  doneSteps: project?.doneSteps ?? NO_DONE_STEPS_BEFORE_LOAD,
+  redoStep: project?.redoStep ?? null,
+});

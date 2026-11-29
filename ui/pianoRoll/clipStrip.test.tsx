@@ -1,0 +1,97 @@
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import App from "../App";
+import type { ClipView, ProjectView } from "../bridge";
+import { createFakeBridge, emptyProject, track } from "../testing/fakeBridge";
+import { click, GUTTER, useFixedRollSize } from "../testing/rollFixture";
+import { renderLoaded } from "../testing/renderLoaded";
+import { WHEEL_ZOOM_RATE } from "./PianoRoll";
+
+beforeEach(useFixedRollSize);
+afterEach(cleanup);
+
+const BAR = emptyProject.ticksPerBar;
+const BARS = 4;
+const PX_PER_BAR = 192;
+
+const clip = (id: number, firstBar: number, bars: number): ClipView => ({
+  id,
+  startTick: (firstBar - 1) * BAR,
+  lengthTicks: bars * BAR,
+  kind: "midi",
+});
+
+const twoClipsAndAGap: ProjectView = {
+  ...emptyProject,
+  lengthBars: BARS,
+  lengthTicks: BARS * BAR,
+  loopRange: { startTick: 0, endTick: BARS * BAR },
+  tracks: [
+    track(1, "Synth", { clips: [clip(11, 1, 1), clip(12, 3, 2)] }),
+    track(2, "Bass", { sound: "bass", clips: [clip(21, 1, BARS)] }),
+  ],
+};
+
+async function renderApp() {
+  const bridge = createFakeBridge(twoClipsAndAGap);
+  const canvas = await renderLoaded(<App bridge={bridge} />);
+  return { bridge, canvas, strip: screen.getByRole("list", { name: "Clips" }) };
+}
+
+const blocks = (strip: HTMLElement) =>
+  within(strip)
+    .queryAllByRole("listitem")
+    .map((block) => ({ name: block.getAttribute("aria-label"), left: block.style.left, width: block.style.width }));
+
+async function pinch(on: HTMLElement, factor: number, gridX: number) {
+  await act(async () => {
+    fireEvent.wheel(on, { deltaY: Math.log(factor) / WHEEL_ZOOM_RATE, ctrlKey: true, clientX: GUTTER + gridX, clientY: 10 });
+  });
+}
+
+async function tickClickedAt(bridge: ReturnType<typeof createFakeBridge>, canvas: HTMLElement, gridX: number) {
+  await click(canvas, { clientX: GUTTER + gridX, clientY: 230 });
+  const added = bridge.commands.at(-1);
+  if (added?.type !== "addNote") throw new Error("the click did not add a note");
+  return added.startTick;
+}
+
+describe("the clip strip", () => {
+  it("shows one block per clip of the track in the editor, at its bars", async () => {
+    const { strip } = await renderApp();
+
+    expect(blocks(strip)).toEqual([
+      { name: "Clip, bar 1", left: "0px", width: `${PX_PER_BAR}px` },
+      { name: "Clip, bars 3 to 4", left: `${2 * PX_PER_BAR}px`, width: `${2 * PX_PER_BAR}px` },
+    ]);
+  });
+
+  it("shows the other track's blocks when that track is chosen", async () => {
+    const { strip } = await renderApp();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Bass" }));
+    });
+
+    expect(blocks(strip)).toEqual([{ name: "Clip, bars 1 to 4", left: "0px", width: `${BARS * PX_PER_BAR}px` }]);
+  });
+
+  it("zooms with the notes on a pinch over the notes", async () => {
+    const { bridge, canvas, strip } = await renderApp();
+
+    await pinch(canvas, 0.5, 2 * PX_PER_BAR);
+
+    expect(blocks(strip)).toEqual([{ name: "Clip, bars 3 to 4", left: `${2 * PX_PER_BAR}px`, width: `${2 * PX_PER_BAR}px` }]);
+    expect(await tickClickedAt(bridge, canvas, 0)).toBe(BAR);
+  });
+
+  it("zooms the notes with it on a pinch over the strip", async () => {
+    const { bridge, canvas, strip } = await renderApp();
+
+    await pinch(strip, 0.5, 2 * PX_PER_BAR);
+
+    expect(await tickClickedAt(bridge, canvas, 0)).toBe(BAR);
+    expect(blocks(strip)).toEqual([{ name: "Clip, bars 3 to 4", left: `${2 * PX_PER_BAR}px`, width: `${2 * PX_PER_BAR}px` }]);
+  });
+});

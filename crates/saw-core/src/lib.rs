@@ -495,6 +495,13 @@ impl Project {
         notes
     }
 
+    pub fn clips_on(&self, track: &Track) -> Vec<(ClipPlacement, &Clip)> {
+        let mut clips: Vec<(ClipPlacement, &Clip)> =
+            track.placements.iter().filter_map(|placement| Some((*placement, self.clip(placement.clip)?))).collect();
+        clips.sort_by_key(|(placement, _)| placement.start_tick);
+        clips
+    }
+
     fn placed_clips(&self) -> impl Iterator<Item = (&Track, &ClipPlacement, &Clip)> + '_ {
         self.tracks.iter().flat_map(move |track| {
             track.placements.iter().filter_map(move |placement| self.clip(placement.clip).map(|clip| (track, placement, clip)))

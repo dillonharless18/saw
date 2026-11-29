@@ -831,6 +831,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               key={projectsOpened}
               project={shown.onRoll}
               behind={shown.behind}
+              clips={shown.clips}
               pads={shown.pads}
               home={shown.home}
               playheadTick={playheadTick}

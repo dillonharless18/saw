@@ -1,4 +1,4 @@
-import type { NoteView, PadView, ProjectView, ProposalView, SoundView, TrackId, TrackView } from "./bridge";
+import type { ClipView, NoteView, PadView, ProjectView, ProposalView, SoundView, TrackId, TrackView } from "./bridge";
 import type { PitchRange } from "./pianoRoll/geometry";
 
 export interface ShownProject {
@@ -6,6 +6,7 @@ export interface ShownProject {
   project: ProjectView;
   onRoll: ProjectView;
   behind: NoteView[];
+  clips: ClipView[];
   pads: PadView[] | null;
   home: PitchRange | null;
 }
@@ -20,6 +21,7 @@ export function showTrack(whole: ProjectView, wanted: TrackId | null): ShownProj
     project,
     onRoll: { ...project, proposal: withOnlyItsPartFor(whole.proposal, trackId) },
     behind: notesBehind(whole, showing, trackId),
+    clips: showing?.clips ?? [],
     pads: sound?.kit ? whole.pads : null,
     home: homeRowsOf(sound),
   };

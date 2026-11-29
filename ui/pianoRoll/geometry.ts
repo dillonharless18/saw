@@ -103,7 +103,9 @@ export interface Cell {
   row: number;
 }
 
-export function tickToX(tick: number, vp: Viewport): number {
+export type TimeAxis = Pick<Viewport, "startTick" | "endTick" | "width">;
+
+export function tickToX(tick: number, vp: TimeAxis): number {
   return ((tick - vp.startTick) / (vp.endTick - vp.startTick)) * vp.width;
 }
 

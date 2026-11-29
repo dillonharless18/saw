@@ -70,6 +70,18 @@ export interface TrackView {
   volume: FaderLevel;
   shownOnOthers: boolean;
   showsOthers: boolean;
+  clips: ClipView[];
+}
+
+export type ClipId = number;
+
+export type ClipKind = "midi";
+
+export interface ClipView {
+  id: ClipId;
+  startTick: Tick;
+  lengthTicks: Tick;
+  kind: ClipKind;
 }
 
 export type TrackSetting =

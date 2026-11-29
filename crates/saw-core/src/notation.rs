@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 use std::fmt;
-use std::ops::RangeInclusive;
+use std::ops::{Range, RangeInclusive};
 
 use crate::{Key, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Position, Project, Sound, TimeSignature, TimelineNote, Track, TrackId};
 
@@ -97,8 +97,7 @@ impl BarRun {
     }
 
     fn in_words(&self) -> String {
-        let BarRun { first, last, notes_in_each } = self;
-        if first == last { format!("{first}:{notes_in_each}") } else { format!("{first}-{last}:{notes_in_each}") }
+        format!("{}:{}", bar_span(self.first, self.last), self.notes_in_each)
     }
 }
 
@@ -113,8 +112,35 @@ fn runs_of_equal_counts(per_bar: &[(u64, usize)]) -> Vec<BarRun> {
     runs
 }
 
-const TRACKS_HEADING: &str = "Tracks, in order, each with how many notes start in each bar (as bar:notes, or first-last:notes \
-                              for bars in a row that each have that many; a bar not listed has none):\n";
+fn bar_span<N: PartialEq + fmt::Display>(first: N, last: N) -> String {
+    if first == last { format!("{first}") } else { format!("{first}-{last}") }
+}
+
+fn clip_bars(spans: impl IntoIterator<Item = Range<u64>>, ticks_per_bar: u64, project_ticks: u64) -> Vec<RangeInclusive<u32>> {
+    let bar_of = |tick: u64| (tick / ticks_per_bar) as u32 + 1;
+    spans
+        .into_iter()
+        .map(|span| span.start..span.end.min(project_ticks))
+        .filter(|span| !span.is_empty())
+        .map(|span| bar_of(span.start)..=bar_of(span.end - 1))
+        .collect()
+}
+
+fn clips_in_words(bars: &[RangeInclusive<u32>], length_bars: u32) -> String {
+    let spans: Vec<String> = bars.iter().map(|span| bar_span(span.start(), span.end())).collect();
+    match bars {
+        [] => "no clips".to_string(),
+        [only] if *only == (1..=length_bars) => "one clip, every bar".to_string(),
+        [only] if only.start() == only.end() => format!("one clip, bar {}", spans[0]),
+        [_] => format!("one clip, bars {}", spans[0]),
+        many => format!("{} clips, bars {}", many.len(), spans.join(" ")),
+    }
+}
+
+const TRACKS_HEADING: &str = "Tracks, in order, each with its clips and then how many notes start in each bar. A track's notes \
+                              are only ever in its clips, and each clip is given by the bars it covers (first-last, or one \
+                              bar alone). Notes are counted as bar:notes, or first-last:notes for bars in a row that each \
+                              have that many; a bar not listed has none:\n";
 
 const VOLUME_AT_REST_PERCENT: u8 = 100;
 
@@ -311,6 +337,7 @@ impl Project {
             .collect();
         let range = bars(start_bar, end_bar);
         let mut text = self.facts();
+        text.push_str(&self.clips_by_track(&range, start_tick..end_tick));
         if notes.is_empty() {
             text.push_str(&format!("No notes start in {range}.\n"));
         }
@@ -396,7 +423,25 @@ impl Project {
         let counts = bar_counts(notes.iter().filter(|n| n.track == track.id).map(|n| n.start_tick / bar + 1));
         let not_at_rest: Vec<String> = how_it_is_heard(track, any_soloed).into_iter().chain(how_it_is_shown(track)).flatten().collect();
         let not_at_rest = if not_at_rest.is_empty() { String::new() } else { format!("; {}", not_at_rest.join(", ")) };
-        format!("{} ({}{not_at_rest}): {counts}\n", quoted_name(&track.name), sound_in_words(track.sound))
+        format!("{} ({}{not_at_rest}): {}; {counts}\n", quoted_name(&track.name), sound_in_words(track.sound), self.clips_of(track, 0..self.length_ticks()))
+    }
+
+    fn clips_of(&self, track: &Track, touching: Range<u64>) -> String {
+        let spans = self
+            .clips_on(track)
+            .into_iter()
+            .map(|(placement, clip)| placement.start_tick..placement.to_timeline(clip.length_ticks))
+            .filter(|span| span.start < touching.end && touching.start < span.end);
+        clips_in_words(&clip_bars(spans, self.time_signature.ticks_per_bar(), self.length_ticks()), self.length_bars)
+    }
+
+    fn clips_by_track(&self, range: &str, touching: Range<u64>) -> String {
+        let lines: String = self
+            .tracks
+            .iter()
+            .map(|track| format!("{}: {}\n", quoted_name(&track.name), self.clips_of(track, touching.clone())))
+            .collect();
+        format!("Clips in {range}, by track:\n{lines}")
     }
 
     fn what_holds_for_every_track(&self, any_soloed: bool, showing: Option<TrackId>) -> String {
@@ -619,14 +664,17 @@ impl Project {
 
 #[cfg(test)]
 mod tests {
-    use super::{bar_counts, beat_name, pad_called, two_words_meant_as_a_pad};
+    use super::{bar_counts, beat_name, clip_bars, clips_in_words, pad_called, two_words_meant_as_a_pad};
     use crate::{Clip, Note, PPQ, Pad, Project, Sound, TimeSignature, TrackId, TrackSetting};
 
     const BAR: u64 = 4 * PPQ;
     const C4: u8 = 60;
 
-    const TRACKS_HEADING: &str = "Tracks, in order, each with how many notes start in each bar (as bar:notes, or \
-                                  first-last:notes for bars in a row that each have that many; a bar not listed has none):\n";
+    const TRACKS_HEADING: &str = "Tracks, in order, each with its clips and then how many notes start in each bar. A \
+                                  track's notes are only ever in its clips, and each clip is given by the bars it covers \
+                                  (first-last, or one bar alone). Notes are counted as bar:notes, or first-last:notes for \
+                                  bars in a row that each have that many; a bar not listed has none:\n";
+    const EIGHT_BARS: u64 = 8 * BAR;
 
     fn counted(bars: &[u64]) -> String {
         bar_counts(bars.iter().copied())
@@ -671,10 +719,46 @@ mod tests {
     }
 
     #[test]
+    fn a_clip_covers_each_bar_it_reaches_into() {
+        assert_eq!(clip_bars([0..EIGHT_BARS], BAR, EIGHT_BARS), [1..=8]);
+        assert_eq!(clip_bars([2 * BAR..4 * BAR, 6 * BAR..8 * BAR], BAR, EIGHT_BARS), [3..=4, 7..=8]);
+        assert_eq!(clip_bars([BAR + PPQ..2 * BAR + PPQ], BAR, EIGHT_BARS), [2..=3]);
+    }
+
+    #[test]
+    fn a_clip_is_cut_at_the_projects_end_and_one_wholly_past_it_is_left_out() {
+        assert_eq!(clip_bars([0..12 * BAR], BAR, EIGHT_BARS), [1..=8]);
+        assert_eq!(clip_bars([6 * BAR..8 * BAR, 9 * BAR..10 * BAR], BAR, EIGHT_BARS), [7..=8]);
+    }
+
+    #[test]
+    fn a_track_with_no_clips_says_so() {
+        assert_eq!(clips_in_words(&[], 8), "no clips");
+    }
+
+    #[test]
+    fn one_clip_over_the_whole_project_is_one_clip_every_bar() {
+        assert_eq!(clips_in_words(&[1..=8], 8), "one clip, every bar");
+    }
+
+    #[test]
+    fn clips_are_given_by_the_bars_each_covers_in_order() {
+        assert_eq!(clips_in_words(&[3..=4], 8), "one clip, bars 3-4");
+        assert_eq!(clips_in_words(&[3..=4, 7..=8], 8), "2 clips, bars 3-4 7-8");
+        assert_eq!(clips_in_words(&[1..=4, 5..=8], 8), "2 clips, bars 1-4 5-8");
+    }
+
+    #[test]
+    fn a_clip_of_one_bar_is_given_by_that_bar_alone() {
+        assert_eq!(clips_in_words(&[3..=3], 8), "one clip, bar 3");
+        assert_eq!(clips_in_words(&[1..=1, 3..=3], 8), "2 clips, bars 1 3");
+    }
+
+    #[test]
     fn a_track_at_rest_is_told_by_its_sound_and_counts_alone() {
         let project = one_track_named("Synth");
 
-        assert_eq!(project.tracks_in_words(None), format!("{TRACKS_HEADING}\"Synth\" (a synth): no notes\n"));
+        assert_eq!(project.tracks_in_words(None), format!("{TRACKS_HEADING}\"Synth\" (a synth): no clips; no notes\n"));
     }
 
     #[test]
@@ -705,13 +789,13 @@ mod tests {
             project.tracks_in_words(Some(lead)),
             format!(
                 "{TRACKS_HEADING}\
-                 \"Synth\" (a synth; silent while another track is soloed): 2 notes, by bar 1:1 3:1\n\
-                 \"Bass\" (a synth; muted, volume 60%): no notes\n\
-                 \"Lead\" (a synth; soloed): no notes\n\
+                 \"Synth\" (a synth; silent while another track is soloed): one clip, every bar; 2 notes, by bar 1:1 3:1\n\
+                 \"Bass\" (a synth; muted, volume 60%): no clips; no notes\n\
+                 \"Lead\" (a synth; soloed): no clips; no notes\n\
                  \"Drums\" (a drum kit: kick, snare, clap, low-tom, mid-tom, high-tom, closed-hat, open-hat; muted, so silent \
-                 though soloed): no notes\n\
+                 though soloed): no clips; no notes\n\
                  \"Keys\" (a synth; silent while another track is soloed, its notes are not drawn behind other tracks, other \
-                 tracks' notes are not drawn behind it): no notes\n\
+                 tracks' notes are not drawn behind it): no clips; no notes\n\
                  While a track is soloed, only soloed tracks are heard.\n\
                  No track's notes are drawn behind another's: the user has that turned off for all tracks.\n\
                  The user is looking at \"Lead\".\n"

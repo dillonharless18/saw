@@ -68,6 +68,7 @@ export function track(id: number, name: string, settings: Partial<TrackView> = {
     volume: REST_VOLUME,
     shownOnOthers: true,
     showsOthers: true,
+    clips: [],
     ...settings,
   };
 }

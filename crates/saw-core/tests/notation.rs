@@ -1,7 +1,7 @@
 mod common;
 
-use common::{BAR, C4, E4, project_with, refs};
-use saw_core::{Clip, Note, Position, Project, RegionError, TimeSignature};
+use common::{BAR, C4, E4, project_with, refs, two_clips_with_a_gap};
+use saw_core::{Clip, Note, Position, Project, RegionError, Session, TimeSignature};
 
 const G4: u8 = 67;
 const QUARTER: u64 = 960;
@@ -281,4 +281,65 @@ fn bad_pitches_lengths_and_velocities_are_explained() {
         assert_eq!(found.len(), 1, "{line}");
         assert!(found[0].1.contains(about), "{line}: {found:?}");
     }
+}
+
+fn track_lines(project: Project) -> Vec<String> {
+    let context = Session::new(project).chat_context(&[], None);
+    context.lines().filter(|line| line.starts_with('"')).map(str::to_string).collect()
+}
+
+fn clip_lines(text: &str) -> Vec<&str> {
+    let mut from_the_heading = text.lines().skip_while(|line| !line.starts_with("Clips in "));
+    from_the_heading.next().into_iter().chain(from_the_heading.take_while(|line| line.starts_with('"'))).collect()
+}
+
+fn a_note_in_each_clip_of_the_gap_fixture() -> Project {
+    let (p, _) = two_clips_with_a_gap(vec![Note::new(C4, 0, QUARTER, 100)], vec![Note::new(G4, QUARTER, QUARTER, 90)]);
+    p
+}
+
+#[test]
+fn the_track_list_gives_each_clip_by_its_bars_before_the_notes_counted() {
+    let p = a_note_in_each_clip_of_the_gap_fixture();
+
+    assert_eq!(track_lines(p), ["\"Synth\" (a synth): 2 clips, bars 3-4 7-8; 2 notes, by bar 3:1 7:1"]);
+}
+
+#[test]
+fn a_track_with_one_clip_over_the_whole_project_says_one_clip_every_bar() {
+    assert_eq!(track_lines(Project::empty(TimeSignature::new(4, 4))), ["\"Synth\" (a synth): one clip, every bar; no notes"]);
+    assert_eq!(
+        read_region_clip_lines(&Project::empty(TimeSignature::new(4, 4)), 2, 3),
+        ["Clips in bars 2 to 3, by track:", "\"Synth\": one clip, every bar"]
+    );
+}
+
+fn read_region_clip_lines(p: &Project, start_bar: u32, end_bar: u32) -> Vec<String> {
+    clip_lines(&p.read_region(start_bar, end_bar).unwrap()).into_iter().map(str::to_string).collect()
+}
+
+#[test]
+fn a_region_names_the_clips_it_touches_whole() {
+    let p = a_note_in_each_clip_of_the_gap_fixture();
+
+    assert_eq!(read_region_clip_lines(&p, 1, 8), ["Clips in bars 1 to 8, by track:", "\"Synth\": 2 clips, bars 3-4 7-8"]);
+    assert_eq!(read_region_clip_lines(&p, 4, 7), ["Clips in bars 4 to 7, by track:", "\"Synth\": 2 clips, bars 3-4 7-8"]);
+    assert_eq!(read_region_clip_lines(&p, 3, 3), ["Clips in bar 3, by track:", "\"Synth\": one clip, bars 3-4"]);
+}
+
+#[test]
+fn a_region_in_a_gap_says_the_track_has_no_clips_there() {
+    let p = a_note_in_each_clip_of_the_gap_fixture();
+
+    assert_eq!(read_region_clip_lines(&p, 5, 6), ["Clips in bars 5 to 6, by track:", "\"Synth\": no clips"]);
+    assert!(p.read_region(5, 6).unwrap().contains("No notes start in bars 5 to 6.\n"));
+}
+
+#[test]
+fn a_region_lists_the_clips_before_the_notes_in_them() {
+    let p = a_note_in_each_clip_of_the_gap_fixture();
+    let text = p.read_region(1, 8).unwrap();
+
+    assert!(text.contains("\"Synth\": 2 clips, bars 3-4 7-8\nTrack \"Synth\", bars 1 to 8: 2 notes\n"), "{text}");
+    assert_eq!(note_lines(&text), ["3.1.000 C4 1/4 v100", "7.2.000 G4 1/4 v90"]);
 }

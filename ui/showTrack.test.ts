@@ -74,6 +74,19 @@ describe("showTrack, at its edges", () => {
   it("draws nothing behind when the project shows no other tracks, even for a track not there", () => {
     expect(showTrack({ ...kit, othersShown: false, trackId: 7 }, null).behind).toEqual([]);
   });
+
+  it("hands over the clips of the track showing, and none for a track not there", () => {
+    const synthClip = { id: 5, startTick: 0, lengthTicks: 3_840, kind: "midi" as const };
+    const bassClip = { ...synthClip, id: 6 };
+    const clipped: ProjectView = {
+      ...kit,
+      tracks: kit.tracks.map((t) => ({ ...t, clips: t.id === SYNTH ? [synthClip] : t.id === BASS ? [bassClip] : [] })),
+    };
+
+    expect(showTrack(clipped, SYNTH).clips).toEqual([synthClip]);
+    expect(showTrack(clipped, BASS).clips).toEqual([bassClip]);
+    expect(showTrack({ ...clipped, trackId: 7 }, null).clips).toEqual([]);
+  });
 });
 
 const onTracks = (...ids: number[]): ProjectView => ({ ...project, tracks: ids.map((id) => track(id, `Track ${id}`)) });

@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+
+import type { ClipView } from "../bridge";
+import { clipBlocks, clipBlockName } from "./clipBlocks";
+
+const BAR = 3_840;
+const LENGTH = 8 * BAR;
+const PX_PER_BAR = 100;
+const fittedView = { startTick: 0, endTick: LENGTH, width: 8 * PX_PER_BAR };
+
+const clip = (id: number, firstBar: number, bars: number): ClipView => ({
+  id,
+  startTick: (firstBar - 1) * BAR,
+  lengthTicks: bars * BAR,
+  kind: "midi",
+});
+
+const blocksOf = (clips: ClipView[], view = fittedView) => clipBlocks(clips, view, BAR, LENGTH);
+
+describe("a clip's block", () => {
+  it("lines up with the bars the clip covers", () => {
+    expect(blocksOf([clip(1, 3, 2), clip(2, 7, 2)])).toEqual([
+      { id: 1, left: 2 * PX_PER_BAR, width: 2 * PX_PER_BAR, firstBar: 3, lastBar: 4 },
+      { id: 2, left: 6 * PX_PER_BAR, width: 2 * PX_PER_BAR, firstBar: 7, lastBar: 8 },
+    ]);
+  });
+
+  it("follows the view as it zooms and scrolls", () => {
+    const barsTwoToFive = { startTick: BAR, endTick: 5 * BAR, width: 800 };
+
+    expect(blocksOf([clip(1, 3, 2)], barsTwoToFive)).toEqual([{ id: 1, left: 200, width: 400, firstBar: 3, lastBar: 4 }]);
+  });
+
+  it("is cut where the view ends, and keeps the bars of the whole clip", () => {
+    const barsFourToFive = { startTick: 3 * BAR, endTick: 5 * BAR, width: 800 };
+
+    expect(blocksOf([clip(1, 3, 2), clip(2, 5, 2)], barsFourToFive)).toEqual([
+      { id: 1, left: 0, width: 400, firstBar: 3, lastBar: 4 },
+      { id: 2, left: 400, width: 400, firstBar: 5, lastBar: 6 },
+    ]);
+  });
+
+  it("is left out while the clip is wholly out of view", () => {
+    const barsOneToTwo = { startTick: 0, endTick: 2 * BAR, width: 800 };
+
+    expect(blocksOf([clip(1, 3, 2)], barsOneToTwo)).toEqual([]);
+  });
+
+  it("ends where the project ends, though the clip runs past it", () => {
+    expect(blocksOf([clip(1, 1, 12)])).toEqual([{ id: 1, left: 0, width: 8 * PX_PER_BAR, firstBar: 1, lastBar: 8 }]);
+  });
+
+  it("covers each bar a clip off the bar lines reaches into", () => {
+    const fromBeatTwoOfBarTwo = { id: 1, startTick: BAR + 960, lengthTicks: BAR, kind: "midi" as const };
+
+    expect(blocksOf([fromBeatTwoOfBarTwo])[0]).toMatchObject({ firstBar: 2, lastBar: 3 });
+  });
+});
+
+describe("a clip block's name", () => {
+  it("says the bars it covers", () => {
+    expect(clipBlockName({ firstBar: 3, lastBar: 4 })).toBe("Clip, bars 3 to 4");
+    expect(clipBlockName({ firstBar: 5, lastBar: 5 })).toBe("Clip, bar 5");
+  });
+});

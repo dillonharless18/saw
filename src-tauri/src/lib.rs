@@ -4,7 +4,7 @@ use std::thread;
 use std::time::Duration;
 
 use saw_core::{
-    ClipId, Command, CommandError, Hearing, Key, NoteId, NoteRef, PADS, Pad, Project, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, Sound, TimeSignature,
+    Clip, ClipContent, ClipId, ClipPlacement, Command, CommandError, Hearing, Key, NoteId, NoteRef, PADS, Pad, Project, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, Sound, TimeSignature,
     Track, TrackId, TrackSetting, Variation,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
@@ -215,10 +215,39 @@ struct TrackView {
     volume: f32,
     shown_on_others: bool,
     shows_others: bool,
+    clips: Vec<ClipView>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ClipView {
+    id: u32,
+    start_tick: u64,
+    length_ticks: u64,
+    kind: ClipKindView,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+enum ClipKindView {
+    Midi,
+}
+
+impl ClipView {
+    fn of(placement: ClipPlacement, clip: &Clip) -> Self {
+        ClipView {
+            id: placement.clip.0,
+            start_tick: placement.start_tick,
+            length_ticks: clip.length_ticks,
+            kind: match clip.content {
+                ClipContent::Midi { .. } => ClipKindView::Midi,
+            },
+        }
+    }
 }
 
 impl TrackView {
-    fn of(track: &Track) -> Self {
+    fn of(project: &Project, track: &Track) -> Self {
         TrackView {
             id: track.id.0,
             name: track.name.clone(),
@@ -228,6 +257,7 @@ impl TrackView {
             volume: track.volume,
             shown_on_others: track.shown_on_others,
             shows_others: track.shows_others,
+            clips: project.clips_on(track).into_iter().map(|(placement, clip)| ClipView::of(placement, clip)).collect(),
         }
     }
 }
@@ -309,7 +339,7 @@ impl ProjectView {
                 end_tick,
             },
             key: project.key().map(Into::into),
-            tracks: project.tracks().iter().map(TrackView::of).collect(),
+            tracks: project.tracks().iter().map(|track| TrackView::of(project, track)).collect(),
             others_shown: project.others_shown(),
             rest_volume: REST_VOLUME,
             sounds: SOUNDS
@@ -1072,8 +1102,9 @@ mod tests {
         assert_eq!(keys_of(&project["loopRange"]), ["endTick", "startTick"]);
         assert_eq!(
             keys_of(&project["tracks"][0]),
-            ["id", "muted", "name", "shownOnOthers", "showsOthers", "soloed", "sound", "volume"]
+            ["clips", "id", "muted", "name", "shownOnOthers", "showsOthers", "soloed", "sound", "volume"]
         );
+        assert_eq!(keys_of(&project["tracks"][0]["clips"][0]), ["id", "kind", "lengthTicks", "startTick"]);
         assert_eq!(keys_of(&project["sounds"][0]), ["highPitch", "id", "kit", "lowPitch", "name", "oneNoteAtATime"]);
         assert_eq!(keys_of(&project["pads"][0]), ["name", "pitch"]);
         assert_eq!(
@@ -1081,6 +1112,45 @@ mod tests {
             ["clipId", "durationTicks", "noteId", "pitch", "startTick", "trackId", "velocity"]
         );
         assert!(project["key"].is_null() && project["proposal"].is_null() && project["redoStep"].is_null());
+    }
+
+    #[test]
+    fn each_track_of_the_demo_carries_its_one_clip_from_the_start_to_the_end() {
+        let session = demo_session();
+        let project = session.project();
+        let view = page_json(ProjectView::of(&session));
+
+        for (track, seen) in project.tracks().iter().zip(view["tracks"].as_array().expect("the tracks")) {
+            let clip = track.placements[0].clip;
+            assert_eq!(
+                seen["clips"],
+                serde_json::json!([{ "id": clip.0, "startTick": 0, "lengthTicks": project.length_ticks(), "kind": "midi" }]),
+                "{}",
+                track.name
+            );
+        }
+        assert_eq!(view["tracks"].as_array().map(Vec::len), Some(project.tracks().len()));
+    }
+
+    #[test]
+    fn a_tracks_clips_reach_the_page_in_the_order_they_play() {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        let track = project.add_track("Synth");
+        let bar = project.time_signature().ticks_per_bar();
+        let later = project.add_clip(Clip::midi(bar, Vec::new()));
+        let earlier = project.add_clip(Clip::midi(2 * bar, Vec::new()));
+        project.place_clip(track, later, 3 * bar);
+        project.place_clip(track, earlier, 0);
+
+        let clips = page_json(ProjectView::of(&Session::new(project)))["tracks"][0]["clips"].clone();
+
+        assert_eq!(
+            clips,
+            serde_json::json!([
+                { "id": earlier.0, "startTick": 0, "lengthTicks": 2 * bar, "kind": "midi" },
+                { "id": later.0, "startTick": 3 * bar, "lengthTicks": bar, "kind": "midi" },
+            ])
+        );
     }
 
     #[test]

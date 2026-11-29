@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { EditCommand, NoteRef, NoteView, PadView, ProjectView } from "../bridge";
+import type { ClipView, EditCommand, NoteRef, NoteView, PadView, ProjectView } from "../bridge";
+import { ClipStrip } from "./ClipStrip";
 import { dragEffect, gestureOutcome, pressOutcome, type Drag, type DragEffect, type PressOutcome } from "./editing";
 import {
   cursorAt,
@@ -26,6 +27,7 @@ import type { View, ViewLimits } from "./view";
 const KEY_GUTTER = 44;
 export const PAD_GUTTER = 76;
 const NONE_BEHIND: readonly NoteView[] = [];
+const NO_CLIPS: readonly ClipView[] = [];
 
 export { WHEEL_ZOOM_RATE } from "./view";
 
@@ -42,6 +44,7 @@ function clearPageSelection() {
 export interface PianoRollProps {
   project: ProjectView;
   behind?: readonly NoteView[];
+  clips?: readonly ClipView[];
   pads?: readonly PadView[] | null;
   home?: PitchRange | null;
   playheadTick: number;
@@ -64,6 +67,7 @@ export type { DragEffect };
 export function PianoRoll({
   project,
   behind = NONE_BEHIND,
+  clips = NO_CLIPS,
   pads = null,
   home = null,
   playheadTick,
@@ -252,6 +256,7 @@ export function PianoRoll({
         onLoopDrag={setLoopDrag}
         onLoop={setLoop}
       />
+      <ClipStrip clips={clips} viewport={vp} gutter={gutter} meter={project} lengthTicks={project.lengthTicks} />
       <div ref={containerRef} style={{ flex: 1, minHeight: 0, position: "relative" }}>
         <canvas
           ref={canvasRef}

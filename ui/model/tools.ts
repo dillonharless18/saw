@@ -61,8 +61,8 @@ export function readRegionTool(bridge: Pick<Bridge, "readRegion">): Tool {
       description:
         "Read the notes that start in a range of bars, on every track, as text: under each track's name, one " +
         "note per line with its position (bar.beat.tick), pitch, length and velocity (on a drum kit's track " +
-        "the pad that is hit stands in place of the pitch), all under the tempo, time signature and loop. " +
-        "Bars count from 1 and the range includes both ends. Use it to look at any part of the music " +
+        "the pad that is hit stands in place of the pitch), all under the tempo, time signature and loop and " +
+        "each track's clips that the range touches, each given by the bars it covers. Bars count from 1 and the range includes both ends. Use it to look at any part of the music " +
         "the user's message did not already include.",
       inputSchema: {
         type: "object",

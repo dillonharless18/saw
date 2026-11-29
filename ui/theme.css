@@ -637,3 +637,32 @@ button:disabled {
   outline-offset: 2px;
   border-radius: 4px;
 }
+
+.clip-strip {
+  position: relative;
+  flex-shrink: 0;
+  height: 24px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.clip-lane {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+}
+
+.clip-block {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  box-sizing: border-box;
+  border: 1px solid var(--note);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--note) 28%, transparent);
+}

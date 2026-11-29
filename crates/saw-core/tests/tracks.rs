@@ -861,7 +861,7 @@ fn a_track_name_reaches_claude_only_as_one_quoted_string() {
     let region = s.project().read_region(1, 1).unwrap();
 
     assert_eq!(context.matches(quoted).count(), 3, "{context}");
-    assert_eq!(region.matches(quoted).count(), 1, "{region}");
+    assert_eq!(region.matches(quoted).count(), 2, "{region}");
     for told in [&context, &region] {
         assert!(!told.contains(name) && !told.contains('<') && !told.contains('>'), "{told}");
     }
@@ -871,7 +871,7 @@ fn a_track_name_reaches_claude_only_as_one_quoted_string() {
 fn a_plain_track_name_reaches_claude_as_it_always_has() {
     let p = empty();
     let context = Session::new(p).chat_context(&[], None);
-    assert!(context.contains("\n\"Synth\" (a synth): no notes\n"), "{context}");
+    assert!(context.contains("\n\"Synth\" (a synth): one clip, every bar; no notes\n"), "{context}");
 }
 
 fn a_saved_project_with_a_track_of_many_clips(clips: u64) -> (Project, saw_core::TrackId) {

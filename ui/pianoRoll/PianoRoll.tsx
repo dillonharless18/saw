@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { noteKey, noteKeys, sameNote, type EditCommand, type NoteRef, type NoteView, type PadView, type ProjectView } from "../bridge";
-import { dragPreview, landed, snapDown, type Drag } from "./editing";
+import { dragPreview, gestureOutcome, landed, refOf, type Drag } from "./editing";
 import { paintRoll, themeColours } from "./paintRoll";
 import { rollPicture } from "./rollPicture";
 import { Ruler } from "./Ruler";
@@ -13,7 +13,6 @@ import { fitted, follow, isFitted, keepInside, scrollBy, showing, zoomAt, type V
 import {
   gridPoint as pointOnGrid,
   hitTest,
-  notesInBox,
   padRows,
   pitchAt,
   pointToCell,
@@ -31,9 +30,6 @@ const KEY_GUTTER = 44;
 export const PAD_GUTTER = 76;
 /** No other track's notes to draw. */
 const NONE_BEHIND: readonly NoteView[] = [];
-/** Pointer travel (px) below which a press-and-release counts as a click. */
-const CLICK_SLOP = 3;
-const NEW_NOTE_VELOCITY = 100;
 
 /**
  * How fast the wheel zooms: the view's span is multiplied by
@@ -44,13 +40,6 @@ export const WHEEL_ZOOM_RATE = 0.01;
 const MAX_WHEEL_ZOOM_STEP = 70;
 /** Pixels to a line, for wheels that report lines. */
 const WHEEL_LINE_PX = 16;
-
-const refOf = (n: NoteView): NoteRef => ({ clipId: n.clipId, noteId: n.noteId });
-
-/** The command for a new note, or a new hit: one grid step long, at the velocity every new one has. */
-function newNote(trackId: number, pitch: number, startTick: number, grid: number): EditCommand {
-  return { type: "addNote", trackId, pitch, startTick, durationTicks: grid, velocity: NEW_NOTE_VELOCITY };
-}
 
 export interface PianoRollProps {
   /** The project with the track being edited: its notes are the ones drawn in full and worked on. */
@@ -343,34 +332,12 @@ export function PianoRoll({
     };
   }
 
-  /** Turn a finished gesture into a selection change or one core command. */
   function finish(done: Drag, view: Viewport) {
     const { project, selection, grid, onEdit, onSelect } = latest.current;
-    const travel = Math.hypot(done.current.x - done.origin.x, done.current.y - done.origin.y);
-    const from = pointToCell(done.origin, view);
-    const refs = done.notes.map(refOf);
-    const clicked = travel < CLICK_SLOP;
-    const effect = dragPreview(done, project.lengthTicks, view, grid);
-
-    if (clicked && done.grabbed) {
-      // A plain click on a note picks it alone, even out of a larger selection.
-      onSelect([refOf(done.grabbed)]);
-    } else if (effect.move) {
-      const { deltaTicks, deltaRows } = effect.move;
-      if (deltaTicks !== 0 || deltaRows !== 0) onEdit({ type: "moveNotes", notes: refs, deltaTicks, deltaPitch: deltaRows });
-    } else if (effect.resize !== undefined) {
-      if (effect.resize !== 0) onEdit({ type: "resizeNotes", notes: refs, deltaTicks: effect.resize });
-    } else if (clicked) {
-      // A plain click on empty grid adds a note; shift-click leaves things be.
-      const pitch = pitchAt(from.row, view.rows);
-      if (done.additive || project.trackId === null || pitch === null) return;
-      onEdit(newNote(project.trackId, pitch, snapDown(from.tick, grid), grid));
-    } else {
-      const boxed = notesInBox(project.notes, done.origin, done.current, view).map(refOf);
-      const boxedKeys = noteKeys(boxed);
-      const kept = done.additive ? selection.filter((s) => !boxedKeys.has(noteKey(s))) : [];
-      onSelect([...kept, ...boxed]);
-    }
+    const outcome = gestureOutcome(done, project, selection, grid, view);
+    if (!outcome) return;
+    if ("select" in outcome) onSelect(outcome.select);
+    else onEdit(outcome.edit);
   }
 
   /** Keep a press for the roll, and the keyboard with it. */

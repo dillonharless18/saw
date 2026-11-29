@@ -1,9 +1,20 @@
 // Piano-roll editing rules: snapping and how far a drag may go. Pure functions;
 // the gestures in PianoRoll.tsx turn their results into core commands.
 
-import type { NoteView } from "../bridge";
+import { noteKey, noteKeys, type EditCommand, type NoteRef, type NoteView, type ProjectView } from "../bridge";
 import { highest, lowest } from "./extent";
-import { pitchAt, pointToCell, rowOf, rowSpan, type Cell, type NoteLike, type Point, type Rows, type Viewport } from "./geometry";
+import {
+  notesInBox,
+  pitchAt,
+  pointToCell,
+  rowOf,
+  rowSpan,
+  type Cell,
+  type NoteLike,
+  type Point,
+  type Rows,
+  type Viewport,
+} from "./geometry";
 
 /** The start of the grid step `tick` falls in. */
 export function snapDown(tick: number, grid: number): number {
@@ -66,6 +77,63 @@ export function dragPreview(drag: Drag, lengthTicks: number, vp: Viewport, grid:
     return { resize: resizeDelta(drag.notes, drag.grabbed, from.tick, to.tick, grid) };
   }
   return {};
+}
+
+export const CLICK_SLOP = 3;
+export const NEW_NOTE_VELOCITY = 100;
+
+export const refOf = (n: NoteView): NoteRef => ({ clipId: n.clipId, noteId: n.noteId });
+
+export function newNote(trackId: number, pitch: number, startTick: number, grid: number): EditCommand {
+  return { type: "addNote", trackId, pitch, startTick, durationTicks: grid, velocity: NEW_NOTE_VELOCITY };
+}
+
+export function isClick(drag: Drag): boolean {
+  return Math.hypot(drag.current.x - drag.origin.x, drag.current.y - drag.origin.y) < CLICK_SLOP;
+}
+
+export type GestureOutcome = { select: NoteRef[] } | { edit: EditCommand } | null;
+
+type Editing = Pick<ProjectView, "lengthTicks" | "trackId" | "notes">;
+
+function moveOutcome(notes: NoteRef[], { deltaTicks, deltaRows }: MoveDelta): GestureOutcome {
+  if (deltaTicks === 0 && deltaRows === 0) return null;
+  return { edit: { type: "moveNotes", notes, deltaTicks, deltaPitch: deltaRows } };
+}
+
+function resizeOutcome(notes: NoteRef[], deltaTicks: number): GestureOutcome {
+  return deltaTicks === 0 ? null : { edit: { type: "resizeNotes", notes, deltaTicks } };
+}
+
+function addOutcome(click: Drag, project: Editing, view: Viewport, grid: number): GestureOutcome {
+  const from = pointToCell(click.origin, view);
+  const pitch = pitchAt(from.row, view.rows);
+  if (click.additive || project.trackId === null || pitch === null) return null;
+  return { edit: newNote(project.trackId, pitch, snapDown(from.tick, grid), grid) };
+}
+
+export function boxSelection(box: Drag, notes: readonly NoteView[], selection: readonly NoteRef[], view: Viewport): NoteRef[] {
+  const boxed = notesInBox(notes, box.origin, box.current, view).map(refOf);
+  const boxedKeys = noteKeys(boxed);
+  const kept = box.additive ? selection.filter((s) => !boxedKeys.has(noteKey(s))) : [];
+  return [...kept, ...boxed];
+}
+
+export function gestureOutcome(
+  done: Drag,
+  project: Editing,
+  selection: readonly NoteRef[],
+  grid: number,
+  view: Viewport,
+): GestureOutcome {
+  const clicked = isClick(done);
+  const effect = dragPreview(done, project.lengthTicks, view, grid);
+  const refs = done.notes.map(refOf);
+  if (clicked && done.grabbed) return { select: [refOf(done.grabbed)] };
+  if (effect.move) return moveOutcome(refs, effect.move);
+  if (effect.resize !== undefined) return resizeOutcome(refs, effect.resize);
+  if (clicked) return addOutcome(done, project, view, grid);
+  return { select: boxSelection(done, project.notes, selection, view) };
 }
 
 export function landed<T extends NoteLike>(note: T, effect: DragDeltas, rows: Rows): T {

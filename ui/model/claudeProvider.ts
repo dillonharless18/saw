@@ -85,7 +85,7 @@ function toTurn(message: BetaMessage): ModelTurn {
   };
 }
 
-function toModelError(error: unknown): ModelError {
+export function toModelError(error: unknown): ModelError {
   if (error instanceof ModelError) return error;
   if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
     return new ModelError("auth", "Anthropic rejected the API key.");

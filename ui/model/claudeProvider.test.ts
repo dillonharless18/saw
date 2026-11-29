@@ -1,6 +1,7 @@
+import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 
-import { createClaudeProvider } from "./claudeProvider";
+import { createClaudeProvider, toModelError } from "./claudeProvider";
 import { CUT_OFF, FALLBACK_REPLY, GARBLED_TOOL_INPUT, REFUSAL, TEXT_REPLY, TOOL_CALL } from "./fixtures/claudeStreams";
 import { ModelError, type ModelEvent, type ModelRequest, type ModelTurn, type ToolSpec } from "./provider";
 
@@ -214,5 +215,76 @@ describe("what the Claude adapter reports", () => {
 
     expect(await outcome).toBeInstanceOf(ModelError);
     expect(requests).toBe(1);
+  });
+});
+
+describe("how a stop reason is reported", () => {
+  const endingWith = (stopReason: string) => TEXT_REPLY.replace('"stop_reason":"end_turn"', `"stop_reason":"${stopReason}"`);
+
+  it.each([
+    ["end_turn", "end"],
+    ["stop_sequence", "end"],
+    ["tool_use", "tools"],
+    ["max_tokens", "truncated"],
+    ["model_context_window_exceeded", "truncated"],
+    ["refusal", "refused"],
+    ["pause_turn", "other"],
+  ])("reports %s as %s", async (stopReason, stop) => {
+    expect(endingWith(stopReason)).toContain(stopReason);
+    const { turn } = await run(replaying(endingWith(stopReason)).provider.streamTurn(request(QUESTION)));
+    expect(turn.stop).toBe(stop);
+  });
+});
+
+describe("the errors the Claude adapter reports", () => {
+  const headers = new Headers();
+
+  it("passes a ModelError through as it is", () => {
+    const error = new ModelError("network", "already said");
+    expect(toModelError(error)).toBe(error);
+  });
+
+  it.each([
+    [new Anthropic.AuthenticationError(401, undefined, "bad key", headers), "auth", "Anthropic rejected the API key."],
+    [new Anthropic.PermissionDeniedError(403, undefined, "no", headers), "auth", "Anthropic rejected the API key."],
+    [
+      new Anthropic.RateLimitError(429, undefined, "slow down", headers),
+      "rateLimit",
+      "Anthropic's rate limit was reached. Try again in a moment.",
+    ],
+    [
+      new Anthropic.APIConnectionError({ message: "offline" }),
+      "network",
+      "Could not reach Anthropic. Check the network connection.",
+    ],
+    [
+      new Anthropic.InternalServerError(500, undefined, "boom", headers),
+      "other",
+      "Anthropic returned an error (500): 500 boom",
+    ],
+    [new Anthropic.APIUserAbortError(), "other", "Anthropic returned an error (no status): Request was aborted."],
+    [new Error("odd"), "other", "odd"],
+    ["a string", "other", "a string"],
+  ])("turns %s into a ModelError the UI can explain", (error, kind, message) => {
+    const reported = toModelError(error);
+    expect(reported).toBeInstanceOf(ModelError);
+    expect({ kind: reported.kind, message: reported.message }).toEqual({ kind, message });
+  });
+
+  it("reports a stopped reply as the request it dropped", async () => {
+    const provider = createClaudeProvider({
+      apiKey: "sk-test",
+      fetch: (_url, init) =>
+        new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+        }),
+    });
+    const stop = new AbortController();
+
+    const outcome = run(provider.streamTurn(request(QUESTION), stop.signal)).catch((e) => e);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    stop.abort();
+
+    expect(await outcome).toMatchObject({ kind: "other", message: "Anthropic returned an error (no status): Request was aborted." });
   });
 });

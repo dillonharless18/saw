@@ -446,7 +446,8 @@ describe("the transform_notes tool", () => {
       'INVALID_INPUT: transform_notes needs target ("selection", or "bars" with track, start_bar and end_bar), ' +
         "and operation with its own value: transpose with semitones (a whole number, not 0, at most 127 either way), " +
         "quantise with step (1/4, 1/8, 1/16, 1/32), set_velocity with velocity (1 to 127), " +
-        "scale_velocity with percent (a whole number above 0), move with step and count (a whole number, not " +
+        "scale_velocity with percent (a whole number above 0), change_velocity with velocity (a whole number, " +
+        "not 0, at most 126 either way, negative for quieter), move with step and count (a whole number, not " +
         "0, negative for earlier), set_length with step and count (a whole number from 1), change_length " +
         "with step and count (a whole number, not 0, negative for shorter), scale_length with percent (a " +
         "whole number above 0), or shift_pad with count (a whole number, not 0, negative for down); count is " +
@@ -590,7 +591,7 @@ describe("the change_track tool", () => {
   });
 });
 
-describe("the transform_notes tool moving notes, changing their length, and moving hits to other pads", () => {
+describe("the transform_notes tool moving notes, changing their length, moving hits to other pads, and changing velocity by an amount", () => {
   const call = (changed: object) => ({
     target: "bars",
     track: "Synth",
@@ -660,6 +661,36 @@ describe("the transform_notes tool moving notes, changing their length, and movi
 
     for (const input of malformed) await expect(tool.run(input), JSON.stringify(input)).rejects.toThrow("INVALID_INPUT");
     expect(bridge.transformCalls).toEqual([]);
+  });
+
+  it("makes notes louder or, negative, quieter by an amount given in velocity", async () => {
+    expect(await run({ operation: "change_velocity", velocity: 10 })).toEqual([{ type: "changeVelocity", amount: 10 }]);
+    expect(await run({ operation: "change_velocity", velocity: -126 })).toEqual([{ type: "changeVelocity", amount: -126 }]);
+  });
+
+  it("refuses a change of velocity of nothing, of more than 126 either way, or not whole, without calling the core", async () => {
+    const bridge = createFakeBridge();
+    const tool = transformNotesTool(bridge, () => {}, () => []);
+    const malformed = [
+      call({ operation: "change_velocity", velocity: 0 }),
+      call({ operation: "change_velocity", velocity: 127 }),
+      call({ operation: "change_velocity", velocity: -127 }),
+      call({ operation: "change_velocity", velocity: 2.5 }),
+      call({ operation: "change_velocity" }),
+    ];
+
+    for (const input of malformed) await expect(tool.run(input), JSON.stringify(input)).rejects.toThrow("INVALID_INPUT");
+    expect(bridge.transformCalls).toEqual([]);
+  });
+
+  it("says what its velocity field is for each velocity operation that uses it", () => {
+    const { properties } = transformNotesTool(createFakeBridge(), () => {}, () => []).spec.inputSchema as {
+      properties: { operation: { description: string }; velocity: { description: string } };
+    };
+
+    expect(properties.velocity.description).toMatch(/For set_velocity: 1 \(softest\) to 127 \(hardest\)/);
+    expect(properties.velocity.description).toMatch(/For change_velocity: how much louder or, negative, quieter[^.]*not 0[^.]*126 either way/);
+    expect(properties.operation.description).toMatch(/change_velocity: [^.]*keeping their differences[^.]*1 or 127/);
   });
 
   it("says on transpose that a kit's hits move to other pads with shift_pad", () => {

@@ -214,6 +214,7 @@ export type NoteTransform =
   | { type: "quantise"; stepTicks: Tick }
   | { type: "setVelocity"; velocity: Velocity }
   | { type: "scaleVelocity"; percent: number }
+  | { type: "changeVelocity"; amount: number }
   | { type: "move"; ticks: Tick }
   | { type: "setLength"; ticks: Tick }
   | { type: "scaleLength"; percent: number }

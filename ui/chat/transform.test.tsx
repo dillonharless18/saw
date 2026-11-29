@@ -148,6 +148,13 @@ describe("what Claude is told about transforming", () => {
     expect(SYSTEM_PROMPT).toMatch(/velocit/);
   });
 
+  it("is told that a nudge louder or quieter is change_velocity, one press of the keys is 10, and when to set or scale instead", () => {
+    expect(SYSTEM_PROMPT).toMatch(/change_velocity[^.]*one press of Option-Up or Option-Down[^.]*is 10/);
+    expect(SYSTEM_PROMPT).toMatch(/"a little"[^.]*about 10/);
+    expect(SYSTEM_PROMPT).toMatch(/set_velocity[^.]*"all the same"/);
+    expect(SYSTEM_PROMPT).toMatch(/scale_velocity[^.]*"in proportion"/);
+  });
+
   it("is told that a hit's pad is changed with shift_pad, not with transpose or by writing the bars again", () => {
     expect(SYSTEM_PROMPT).toMatch(/A hit's pad is changed with transform_notes' shift_pad[^.]*, not with transpose[^.]* nor by writing the bars again/);
     expect(SYSTEM_PROMPT).not.toContain("to change which pads are hit, write the bars again");

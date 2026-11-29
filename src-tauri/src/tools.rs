@@ -132,6 +132,7 @@ enum TransformDto {
     Quantise { step_ticks: u64 },
     SetVelocity { velocity: u8 },
     ScaleVelocity { percent: u32 },
+    ChangeVelocity { amount: i32 },
     Move { ticks: i64 },
     SetLength { ticks: u64 },
     ScaleLength { percent: u32 },
@@ -161,6 +162,10 @@ impl TransformDto {
             TransformDto::ScaleVelocity { percent } => (
                 Transform::ScaleVelocity { percent },
                 format!("played {percent}% as hard"),
+            ),
+            TransformDto::ChangeVelocity { amount } => (
+                Transform::ChangeVelocity { amount },
+                format!("made {} {}", amount.unsigned_abs(), if amount < 0 { "quieter" } else { "louder" }),
             ),
             TransformDto::Move { ticks } => (
                 Transform::Move { ticks },
@@ -591,6 +596,7 @@ mod tests {
         assert_eq!(transform(r#"{"type":"quantise","stepTicks":240}"#), Transform::Quantise { step_ticks: 240 });
         assert_eq!(transform(r#"{"type":"setVelocity","velocity":90}"#), Transform::SetVelocity { velocity: 90 });
         assert_eq!(transform(r#"{"type":"scaleVelocity","percent":80}"#), Transform::ScaleVelocity { percent: 80 });
+        assert_eq!(transform(r#"{"type":"changeVelocity","amount":-10}"#), Transform::ChangeVelocity { amount: -10 });
         assert_eq!(transform(r#"{"type":"move","ticks":-480}"#), Transform::Move { ticks: -480 });
         assert_eq!(transform(r#"{"type":"setLength","ticks":960}"#), Transform::SetLength { ticks: 960 });
         assert_eq!(transform(r#"{"type":"scaleLength","percent":50}"#), Transform::ScaleLength { percent: 50 });
@@ -842,6 +848,8 @@ mod tests {
         assert_eq!(done(r#"{"type":"quantise","stepTicks":240}"#), "moved to the nearest step");
         assert_eq!(done(r#"{"type":"setVelocity","velocity":90}"#), "set to velocity 90");
         assert_eq!(done(r#"{"type":"scaleVelocity","percent":80}"#), "played 80% as hard");
+        assert_eq!(done(r#"{"type":"changeVelocity","amount":10}"#), "made 10 louder");
+        assert_eq!(done(r#"{"type":"changeVelocity","amount":-20}"#), "made 20 quieter");
         assert_eq!(done(r#"{"type":"move","ticks":-480}"#), "moved 480 tick(s) earlier (960 ticks to a quarter note)");
         assert_eq!(done(r#"{"type":"move","ticks":0}"#), "moved 0 tick(s) later (960 ticks to a quarter note)");
         assert_eq!(done(r#"{"type":"setLength","ticks":960}"#), "made 960 tick(s) long");

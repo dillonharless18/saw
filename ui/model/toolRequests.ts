@@ -55,12 +55,14 @@ export const MAX_VELOCITY = 127;
 
 const MAX_SEMITONES = 127;
 const MAX_PERCENT = MAX_VELOCITY * 100;
+export const MAX_VELOCITY_CHANGE = MAX_VELOCITY - MIN_VELOCITY;
 
 export const OPERATIONS = [
   "transpose",
   "quantise",
   "set_velocity",
   "scale_velocity",
+  "change_velocity",
   "move",
   "set_length",
   "change_length",
@@ -106,6 +108,14 @@ export const TRANSFORM_OPERATION_TABLE: Record<(typeof OPERATIONS)[number], Tran
   scale_velocity: {
     ...transformOperation({ percent: "needed" }, ({ percent }) => ({ type: "scaleVelocity", percent }), isPercent),
     values: PERCENT_VALUES,
+  },
+  change_velocity: {
+    ...transformOperation(
+      { velocity: "needed" },
+      ({ velocity }) => ({ type: "changeVelocity", amount: velocity }),
+      ({ velocity }) => velocity !== 0 && Math.abs(velocity) <= MAX_VELOCITY_CHANGE,
+    ),
+    values: `a whole number, not 0, at most ${MAX_VELOCITY_CHANGE} either way, negative for quieter`,
   },
   move: {
     ...transformOperation({ step: "needed", count: "needed" }, ({ step, count }) => ({ type: "move", ticks: count * STEP_TICKS[step] }), isCountEitherWay),

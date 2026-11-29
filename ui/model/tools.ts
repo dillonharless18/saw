@@ -14,6 +14,7 @@ import {
   MAX_BARS,
   MAX_STEPS,
   MAX_VELOCITY,
+  MAX_VELOCITY_CHANGE,
   MIN_VELOCITY,
   mixTrackRequest,
   NO_KEY,
@@ -208,7 +209,9 @@ export function transformNotesTool(
               "as now (50 for staccato, 200 for twice as long). The three length operations are refused on a drum " +
               "kit's track, where a hit's length changes nothing. quantise: move every start to the nearest step (lengths " +
               "are kept). set_velocity: play every note at velocity. scale_velocity: play every note percent " +
-              "per cent as hard as now, keeping their differences.",
+              "per cent as hard as now, keeping them in proportion. change_velocity: make every note velocity " +
+              "louder or (negative velocity) quieter, keeping their differences; each note stops at " +
+              `${MIN_VELOCITY} or ${MAX_VELOCITY}.`,
           },
           semitones: {
             type: "integer",
@@ -233,7 +236,10 @@ export function transformNotesTool(
           },
           velocity: {
             type: "integer",
-            description: `For set_velocity: ${MIN_VELOCITY} (softest) to ${MAX_VELOCITY} (hardest). Otherwise 0.`,
+            description:
+              `For set_velocity: ${MIN_VELOCITY} (softest) to ${MAX_VELOCITY} (hardest). For change_velocity: how much ` +
+              `louder or, negative, quieter, not 0 and at most ${MAX_VELOCITY_CHANGE} either way (10 is one press of ` +
+              "Option-Up or Option-Down). Otherwise 0.",
           },
           percent: {
             type: "integer",

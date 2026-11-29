@@ -144,6 +144,21 @@ fn a_drum_track_is_not_transposed_even_to_another_pad() {
 }
 
 #[test]
+fn changing_the_velocity_of_drum_hits_proposes_them_louder_on_the_same_pads() {
+    let (mut s, drums) = new_synth_project_plus_drums();
+    note_at_the_start(&mut s, drums, Pad::Kick.pitch()).unwrap();
+    note_at_the_start(&mut s, drums, Pad::ClosedHat.pitch()).unwrap();
+
+    let proposal = s.transform_notes(drums_bar(1), Transform::ChangeVelocity { amount: 10 }).unwrap();
+
+    let mut hits: Vec<(u8, u8)> = proposal.chosen().parts[0].added.iter().map(|hit| (hit.pitch, hit.velocity)).collect();
+    hits.sort_unstable();
+    let mut expected = [(Pad::Kick.pitch(), HIT_VELOCITY + 10), (Pad::ClosedHat.pitch(), HIT_VELOCITY + 10)];
+    expected.sort_unstable();
+    assert_eq!(hits, expected);
+}
+
+#[test]
 fn shifting_a_kick_one_pad_up_proposes_a_snare_where_it_was_and_as_hard() {
     let (mut s, drums) = new_synth_project_plus_drums();
     note_at_the_start(&mut s, drums, Pad::Kick.pitch()).unwrap();

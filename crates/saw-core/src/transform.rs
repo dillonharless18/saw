@@ -18,6 +18,7 @@ pub enum Transform {
     Quantise { step_ticks: u64 },
     SetVelocity { velocity: u8 },
     ScaleVelocity { percent: u32 },
+    ChangeVelocity { amount: i32 },
     Move { ticks: i64 },
     SetLength { ticks: u64 },
     ScaleLength { percent: u32 },
@@ -248,6 +249,10 @@ impl Project {
                 velocity: scaled_velocity(note.velocity, percent),
                 ..unchanged
             }),
+            Transform::ChangeVelocity { amount } => Ok(Note {
+                velocity: changed_velocity(note.velocity, amount),
+                ..unchanged
+            }),
             Transform::Move { ticks } => self.moved(note, ticks),
             Transform::ChangeLength { ticks } => self.lengthened(note, ticks),
             Transform::SetLength { ticks } => Ok(Note {
@@ -350,6 +355,13 @@ fn scaled_velocity(velocity: u8, percent: u32) -> u8 {
     scaled.clamp(u64::from(QUIETEST_SOUNDING_VELOCITY), u64::from(MIDI_MAX)) as u8
 }
 
+fn changed_velocity(velocity: u8, amount: i32) -> u8 {
+    let quietest = velocity.min(QUIETEST_SOUNDING_VELOCITY);
+    let loudest = velocity.max(MIDI_MAX);
+    let changed = i64::from(velocity) + i64::from(amount);
+    changed.clamp(i64::from(quietest), i64::from(loudest)) as u8
+}
+
 fn scaled_length(duration_ticks: u64, percent: u32) -> u64 {
     let scaled = (duration_ticks.saturating_mul(u64::from(percent)).saturating_add(ROUNDS_HALVES_UP)) / HUNDRED_PERCENT;
     scaled.max(SHORTEST_TICKS)
@@ -376,7 +388,7 @@ fn as_it_is(note: &TimelineNote) -> Note {
 
 #[cfg(test)]
 mod tests {
-    use super::{changed_length, refused_for_its_sound, scaled_length, scaled_velocity, transposed_pitch, whole_bars_holding};
+    use super::{changed_length, changed_velocity, refused_for_its_sound, scaled_length, scaled_velocity, transposed_pitch, whole_bars_holding};
     use crate::{Sound, Transform, TransformError};
 
     const BAR: u64 = 3_840;
@@ -400,6 +412,26 @@ mod tests {
         assert_eq!(scaled_velocity(98, 50), 49);
         assert_eq!(scaled_velocity(1, 10), 1);
         assert_eq!(scaled_velocity(127, 200), 127);
+    }
+
+    #[test]
+    fn a_velocity_is_changed_by_the_same_amount_as_the_hand_changes_it() {
+        assert_eq!([changed_velocity(100, 10), changed_velocity(60, 10)], [110, 70]);
+        assert_eq!([changed_velocity(100, -10), changed_velocity(60, -10)], [90, 50]);
+    }
+
+    #[test]
+    fn a_changed_velocity_stops_at_the_loudest_and_the_quietest_a_note_can_be() {
+        assert_eq!([changed_velocity(120, 10), changed_velocity(60, 10)], [127, 70]);
+        assert_eq!([changed_velocity(5, -10), changed_velocity(60, -10)], [1, 50]);
+        assert_eq!(changed_velocity(64, i32::MAX), 127);
+        assert_eq!(changed_velocity(64, i32::MIN), 1);
+    }
+
+    #[test]
+    fn a_velocity_already_beyond_what_the_keys_reach_is_not_pulled_back_by_a_step_the_other_way() {
+        assert_eq!(changed_velocity(0, -10), 0);
+        assert_eq!(changed_velocity(0, 10), 10);
     }
 
     #[test]
@@ -433,6 +465,7 @@ mod tests {
             Transform::Quantise { step_ticks: 240 },
             Transform::SetVelocity { velocity: 90 },
             Transform::ScaleVelocity { percent: 50 },
+            Transform::ChangeVelocity { amount: -10 },
             Transform::Move { ticks: 240 },
             Transform::ShiftPad { pads: 1 },
         ] {

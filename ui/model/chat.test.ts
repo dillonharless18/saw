@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { asks, createScriptedProvider, says, stalls, turn } from "../testing/scriptedProvider";
-import { ask, MAX_TURNS, NOT_RUN, stoppedNote, type ChatEvent, type Tool } from "./chat";
+import { ask, MAX_TURNS, nextAfter, NOT_RUN, stoppedNote, type ChatEvent, type Tool } from "./chat";
 import type { ModelMessage, ToolCall } from "./provider";
 
 const SYSTEM = "You are a test.";
@@ -334,5 +334,38 @@ describe("what ask does at its edges", () => {
 
     expect(events.map((e) => e.type)).toEqual(["text", "restart", "text"]);
     expect(result.outcome).toEqual({ status: "stopped", text: "New" });
+  });
+});
+
+describe("what follows a streamed turn", () => {
+  const USER_STOPPED = true;
+  const NOT_STOPPED = false;
+
+  it("is the stop, with the text seen so far, when the user stopped it, even with no turn", () => {
+    expect(nextAfter({ turn: null, textSoFar: "Half" }, USER_STOPPED)).toEqual({ kind: "stopped", text: "Half" });
+  });
+
+  it("fails when the turn ended without a result and the user did not stop it", () => {
+    expect(() => nextAfter({ turn: null, textSoFar: "Half" }, NOT_STOPPED)).toThrow("the model provider ended a turn without a result");
+  });
+
+  it("abandons a refused turn, and a turn cut off mid-output with its text", () => {
+    const refused = turn("No.", "refused", [call("a", {})]);
+    const truncated = turn("Cut", "truncated", [call("a", {})]);
+    expect(nextAfter({ turn: refused, textSoFar: "No." }, NOT_STOPPED)).toEqual({ kind: "abandoned", outcome: { status: "refused" } });
+    expect(nextAfter({ turn: truncated, textSoFar: "Cut" }, NOT_STOPPED)).toEqual({
+      kind: "abandoned",
+      outcome: { status: "truncated", text: "Cut" },
+    });
+  });
+
+  it("runs the tools a turn that stopped for tools names", () => {
+    const asking = turn("", "tools", [call("a", { n: 1 })]);
+    expect(nextAfter({ turn: asking, textSoFar: "" }, NOT_STOPPED)).toEqual({ kind: "runTools", turn: asking });
+  });
+
+  it("answers a turn that stopped for tools but names none", () => {
+    const namingNone = turn("Nothing to run.", "tools", []);
+    expect(nextAfter({ turn: namingNone, textSoFar: "Nothing to run." }, NOT_STOPPED)).toEqual({ kind: "answered", turn: namingNone });
   });
 });

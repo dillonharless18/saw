@@ -522,6 +522,7 @@ impl AudioProcessor {
         self.position += 1;
         if self.position >= self.sequence.loop_end {
             self.move_to(self.sequence.loop_start);
+            self.sound_the_new_sequence_now();
         }
     }
 

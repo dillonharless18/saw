@@ -1097,3 +1097,30 @@ fn the_audio_thread_publishes_that_it_plays_after_play_and_has_stopped_after_sto
     render_interleaved(&mut processor, 512);
     assert!(!handle.is_playing(), "stopped at once, while the fade-out still runs");
 }
+
+#[test]
+fn a_note_sounding_since_before_the_cycle_start_sounds_again_after_every_wrap() {
+    let bar = TWO_BARS / 2;
+    let a4_from_bar_1_to_bar_5 = Note::new(A4, 0, 4 * bar, 100);
+    let mut project = Project::new(TEMPO_BPM, TimeSignature::new(4, 4));
+    let clip = project.add_clip(Clip::midi(4 * bar, vec![a4_from_bar_1_to_bar_5]));
+    let track = project.add_track("Synth");
+    project.place_clip(track, clip, 0);
+    let cycle_on_bars_3_and_4 = (project.tick_at(Position::new(3, 1, 0)), project.tick_at(Position::new(5, 1, 0)));
+    project.set_loop(cycle_on_bars_3_and_4.0, cycle_on_bars_3_and_4.1);
+    assert_eq!(project.loop_range(), cycle_on_bars_3_and_4);
+    let (mut handle, mut processor) = engine_with(&project);
+    let (bar_3_frame, a_pass_of_the_cycle) = (LOOP_FRAMES, LOOP_FRAMES);
+    render_interleaved(&mut processor, 512);
+    assert_eq!(handle.playhead_frame(), bar_3_frame as u64, "a stopped engine waits at the cycle start");
+
+    handle.play();
+    for pass in 1..=3 {
+        let heard = render_left_in_blocks(&mut processor, a_pass_of_the_cycle, 512);
+        let crossings = zero_crossings(&heard[a_pass_of_the_cycle - TENTH_OF_A_SECOND..]);
+        assert!(
+            (86..=90).contains(&crossings),
+            "pass {pass}: the A4 held since bar 1 should still sound at the cycle's end, 440 Hz: expected about 88 zero crossings, got {crossings}"
+        );
+    }
+}

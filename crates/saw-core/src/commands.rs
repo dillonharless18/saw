@@ -104,6 +104,18 @@ impl Command {
                 | Command::RenameTrack { .. }
         )
     }
+
+    pub(crate) fn sets_the_same_as(&self, other: &Command) -> bool {
+        match (self, other) {
+            (Command::SetTempo { .. }, Command::SetTempo { .. })
+            | (Command::SetLength { .. }, Command::SetLength { .. })
+            | (Command::SetKey { .. }, Command::SetKey { .. })
+            | (Command::SetLoop { .. }, Command::SetLoop { .. }) => true,
+            (Command::RenameTrack { track: a, .. }, Command::RenameTrack { track: b, .. })
+            | (Command::SetTrackSound { track: a, .. }, Command::SetTrackSound { track: b, .. }) => a == b,
+            _ => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

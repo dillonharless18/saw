@@ -34,6 +34,11 @@ impl History {
         Ok(touched)
     }
 
+    pub(crate) fn record(&mut self, project: &Project, reversed_by: Vec<Command>) -> Option<u64> {
+        let reverses_nothing_so_is_not_a_step = reversed_by.iter().all(|c| project.changes_nothing(c));
+        (!reverses_nothing_so_is_not_a_step).then(|| self.push_step(reversed_by))
+    }
+
     fn push_step(&mut self, reversed_by: Vec<Command>) -> u64 {
         self.steps_made += 1;
         self.undo.push(Step {
@@ -94,6 +99,10 @@ fn move_latest_step(
             Err(error)
         }
     }
+}
+
+pub(crate) fn apply_outside(project: &mut Project, commands: Vec<Command>) -> Result<Vec<Command>, CommandError> {
+    apply_all_or_nothing(project, commands).map(|(_, inverse)| inverse)
 }
 
 fn apply_all_or_nothing(

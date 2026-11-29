@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::fmt;
 
+use crate::history::apply_outside;
 use crate::notation::{SettingInWords, bars, bars_long, quoted, quoted_name};
 use crate::{
     Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Project, RegionError, SOUNDS, Sound,
@@ -699,6 +700,21 @@ pub struct Session {
     next_proposal_id: u32,
     saved_at: SavePoint,
     changes_outside_undo: u64,
+    drag: Option<Drag>,
+}
+
+#[derive(Debug)]
+struct Drag {
+    back_to_start: Vec<Command>,
+    now_at: Vec<Command>,
+}
+
+impl Drag {
+    fn moves_the_same_control_as(&self, commands: &[Command]) -> bool {
+        !commands.is_empty()
+            && self.now_at.len() == commands.len()
+            && self.now_at.iter().zip(commands).all(|(was, is)| was.sets_the_same_as(is))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -724,7 +740,30 @@ impl Session {
             next_proposal_id: 1,
             saved_at: SavePoint::UNTOUCHED,
             changes_outside_undo: 0,
+            drag: None,
         }
+    }
+
+    pub fn drag(&mut self, commands: Vec<Command>) -> Result<(), CommandError> {
+        if !self.drag.as_ref().is_some_and(|open| open.moves_the_same_control_as(&commands)) {
+            self.end_drag();
+        }
+        let back = apply_outside(&mut self.project, commands.clone())?;
+        match &mut self.drag {
+            Some(open) => open.now_at = commands,
+            None => {
+                self.drag = Some(Drag {
+                    back_to_start: back,
+                    now_at: commands,
+                })
+            }
+        }
+        Ok(())
+    }
+
+    pub fn end_drag(&mut self) -> Option<u64> {
+        let ended = self.drag.take()?;
+        self.history.record(&self.project, ended.back_to_start)
     }
 
     pub fn save_point(&self) -> SavePoint {
@@ -735,6 +774,7 @@ impl Session {
     }
 
     pub fn set_track_setting(&mut self, track: TrackId, setting: TrackSetting) -> Result<bool, CommandError> {
+        self.end_drag();
         let changed = self.project.set_track_setting(track, setting)?;
         Ok(self.counted_outside_undo(changed))
     }
@@ -768,6 +808,7 @@ impl Session {
     }
 
     pub fn set_others_shown(&mut self, shown: bool) -> bool {
+        self.end_drag();
         let changed = self.project.set_others_shown(shown);
         self.counted_outside_undo(changed)
     }
@@ -877,16 +918,19 @@ impl Session {
     }
 
     pub fn edit(&mut self, commands: Vec<Command>) -> Result<Vec<NoteRef>, CommandError> {
+        self.end_drag();
         let keeps_the_proposal = keeps_an_open_proposal(&commands);
         self.take_step(keeps_the_proposal, |history, project| history.apply(project, commands))
     }
 
     pub fn undo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {
+        self.end_drag();
         let keeps_the_proposal = self.history.next_undo().is_some_and(keeps_an_open_proposal);
         self.take_step(keeps_the_proposal, |history, project| history.undo(project))
     }
 
     pub fn redo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {
+        self.end_drag();
         let keeps_the_proposal = self.history.next_redo().is_some_and(keeps_an_open_proposal);
         self.take_step(keeps_the_proposal, |history, project| history.redo(project))
     }
@@ -900,6 +944,7 @@ impl Session {
     }
 
     pub fn undo_step(&mut self, id: u64) -> Result<bool, CommandError> {
+        self.end_drag();
         if self.history.undo_step_id() != Some(id) {
             return Ok(false);
         }
@@ -907,6 +952,7 @@ impl Session {
     }
 
     pub fn set_project(&mut self, settings: ProjectSettings) -> Result<SettingsChange, SettingsError> {
+        self.end_drag();
         if settings.asks_nothing() {
             return Err(SettingsError::NothingAsked);
         }
@@ -963,6 +1009,7 @@ impl Session {
     }
 
     pub fn change_track(&mut self, change: TrackChange) -> Result<SettingsChange, TrackChangeError> {
+        self.end_drag();
         let step = self.track_step(change)?;
         self.check_on_a_copy(&step.command)?;
         self.make_track_step(step)
@@ -1069,6 +1116,7 @@ impl Session {
     }
 
     pub fn write_notes(&mut self, write: NotesWrite) -> Result<&Proposal, WriteError> {
+        self.end_drag();
         let write = NotesWrite {
             variation: given_label(write.variation),
             ..write
@@ -1078,6 +1126,7 @@ impl Session {
     }
 
     pub fn copy_bars(&mut self, copy: BarsCopy) -> Result<BarsCopied, CopyError> {
+        self.end_drag();
         let label = given_label(copy.variation).unwrap_or(PLAIN);
         let tracks = self.tracks_to_copy(copy.track)?;
         let span = self.copy_span(&copy)?;
@@ -1265,6 +1314,7 @@ impl Session {
     }
 
     pub fn transform_notes(&mut self, target: TransformTarget, transform: Transform) -> Result<&Proposal, TransformError> {
+        self.end_drag();
         let variation = self.project.transformed(target, transform)?;
         let variation = self.tried(variation)?;
         Ok(self.open_proposal(variation))
@@ -1339,6 +1389,7 @@ impl Session {
     }
 
     pub fn select_variation(&mut self, id: u32, index: usize) -> bool {
+        self.end_drag();
         match &mut self.proposal {
             Some(proposal) if proposal.id == id && index < proposal.variations.len() => {
                 proposal.selected = index;
@@ -1350,6 +1401,7 @@ impl Session {
     }
 
     pub fn accept(&mut self, id: u32) -> Result<Option<Vec<NoteRef>>, CommandError> {
+        self.end_drag();
         let Some(proposal) = self.close_proposal_with_id(id) else {
             return Ok(None);
         };
@@ -1365,6 +1417,7 @@ impl Session {
     }
 
     pub fn reject(&mut self) -> bool {
+        self.end_drag();
         self.close_proposal().is_some()
     }
 }

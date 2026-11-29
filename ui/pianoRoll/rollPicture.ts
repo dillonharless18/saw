@@ -99,7 +99,7 @@ const ROOT_LINE = 2;
 const MIN_GRID_LINE_GAP = 6;
 const MIN_CELL_WIDTH = 5;
 const LABEL_X = 6;
-const OFF_BEAT_CELL_ALPHA = 0.55;
+const WEAK_BEAT_CELL_ALPHA = 0.55;
 const BEAT_LINE_ALPHA = 0.6;
 const ORIGINAL_HEARD_ADDED_ALPHA = 0.7;
 
@@ -169,7 +169,7 @@ export function stepCells(
   for (let step = snapDown(vp.startTick, grid); step < end; step += grid) {
     const x = tickToX(step, vp);
     columns.push({
-      alpha: onStrongBeat(step, meter.ticksPerBeat) ? 1 : OFF_BEAT_CELL_ALPHA,
+      alpha: onStrongBeat(step, meter.ticksPerBeat) ? 1 : WEAK_BEAT_CELL_ALPHA,
       rects: rows.map(({ pitch }) => ({ x: x + 1.5, y: pitchToY(pitch, vp) + 2, width: width - 3, height: height - 5 })),
     });
   }

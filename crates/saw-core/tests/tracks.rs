@@ -873,3 +873,55 @@ fn a_plain_track_name_reaches_claude_as_it_always_has() {
     let context = Session::new(p).chat_context(&[], None);
     assert!(context.contains("\n\"Synth\" (a synth): no notes\n"), "{context}");
 }
+
+fn a_saved_project_with_a_track_of_many_clips(clips: u64) -> (Project, saw_core::TrackId) {
+    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    let synth = p.add_track("Synth");
+    let many = p.add_track("Many");
+    for n in 0..clips {
+        let clip = p.add_clip(saw_core::Clip::midi(1, Vec::new()));
+        p.place_clip(many, clip, n);
+        if n == clips / 2 {
+            let between = p.add_clip(saw_core::Clip::midi(BAR, Vec::new()));
+            p.place_clip(synth, between, 0);
+        }
+    }
+    (Project::from_file_text(&p.to_file_text()).unwrap(), many)
+}
+
+#[test]
+fn a_track_of_many_clips_is_deleted_duplicated_and_put_back_without_stalling() {
+    let (mut p, many) = a_saved_project_with_a_track_of_many_clips(20_000);
+    let before = p.clone();
+    let mut history = History::new();
+
+    let started = std::time::Instant::now();
+    history.apply(&mut p, vec![Command::RemoveTrack { track: many }]).unwrap();
+    history.undo(&mut p).unwrap();
+    history.redo(&mut p).unwrap();
+    history.undo(&mut p).unwrap();
+    let put_back = p.clone();
+    history.apply(&mut p, vec![duplicate(many, "Many copy")]).unwrap();
+    history.undo(&mut p).unwrap();
+    let took = started.elapsed();
+
+    assert_eq!(put_back, before);
+    assert_eq!(clip_ids_in_list_order(&p), clip_ids_in_list_order(&before));
+    assert_eq!(p.tracks(), before.tracks());
+    assert!(took < std::time::Duration::from_secs(5), "took {took:?}");
+}
+
+#[test]
+fn claude_deletes_and_duplicates_a_track_of_many_clips_without_stalling() {
+    let (p, _) = a_saved_project_with_a_track_of_many_clips(20_000);
+    let mut s = Session::new(p);
+
+    let started = std::time::Instant::now();
+    s.change_track(TrackChange::Duplicate { track: "Many", name: None }).unwrap();
+    s.change_track(TrackChange::Delete { track: "Many" }).unwrap();
+    s.undo().unwrap();
+    let took = started.elapsed();
+
+    assert_eq!(s.project().tracks().len(), 3);
+    assert!(took < std::time::Duration::from_secs(5), "took {took:?}");
+}

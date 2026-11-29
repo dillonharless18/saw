@@ -500,17 +500,17 @@ impl Project {
     }
 
     fn copy_clips_for(&mut self, placements: &[ClipPlacement]) -> Vec<ClipPlacement> {
-        let mut copies: Vec<(ClipId, ClipId)> = Vec::new();
+        let mut copies: HashMap<ClipId, ClipId> = HashMap::new();
         let mut copied = Vec::with_capacity(placements.len());
         for placed in placements {
-            let copy = match copies.iter().find(|(of, _)| *of == placed.clip) {
-                Some((_, copy)) => *copy,
+            let copy = match copies.get(&placed.clip) {
+                Some(copy) => *copy,
                 None => {
                     let Some(clip) = self.clip(placed.clip).cloned() else {
                         continue;
                     };
                     let copy = self.add_clip(clip);
-                    copies.push((placed.clip, copy));
+                    copies.insert(placed.clip, copy);
                     copy
                 }
             };
@@ -573,23 +573,10 @@ impl Project {
     }
 
     fn clips_only_it_played(&self, removed: &Track) -> Vec<usize> {
-        let its_own = |clip: ClipId| {
-            removed.placements.iter().any(|p| p.clip == clip) && self.placements_of(clip).next().is_none()
-        };
-        (0..self.clips.len()).filter(|i| its_own(self.clips[*i].0)).collect()
-    }
-
-    fn take_clips_at(&mut self, ascending: &[usize]) -> Vec<ClipAt> {
-        let mut taken: Vec<ClipAt> = ascending
-            .iter()
-            .rev()
-            .map(|i| {
-                let (id, clip) = self.take_clip_at(*i);
-                (*i, id, clip)
-            })
-            .collect();
-        taken.reverse();
-        taken
+        let its_clips: HashSet<ClipId> = removed.placements.iter().map(|p| p.clip).collect();
+        let still_placed: HashSet<ClipId> = self.tracks.iter().flat_map(|t| &t.placements).map(|p| p.clip).collect();
+        let its_own = |clip: &ClipId| its_clips.contains(clip) && !still_placed.contains(clip);
+        (0..self.clips.len()).filter(|i| its_own(&self.clips[*i].0)).collect()
     }
 
     fn restore_track(&mut self, index: usize, track: Track, clips: Vec<ClipAt>) -> Result<Applied, CommandError> {
@@ -598,9 +585,7 @@ impl Project {
         }
         let id = track.id;
         self.tracks.insert(index, track);
-        for (place, clip_id, clip) in clips {
-            self.put_clip_at(place, clip_id, clip);
-        }
+        self.put_clips_back(clips);
         Ok((self.notes_on_track(id), Command::RemoveTrack { track: id }))
     }
 

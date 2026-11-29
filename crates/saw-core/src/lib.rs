@@ -448,6 +448,32 @@ impl Project {
         self.clip_places = places_of(&self.clips);
     }
 
+    fn take_clips_at(&mut self, places: &[usize]) -> Vec<(usize, ClipId, Clip)> {
+        let wanted: HashSet<usize> = places.iter().copied().collect();
+        let (taken, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.clips).into_iter().enumerate().partition(|(place, _)| wanted.contains(place));
+        self.clips = kept.into_iter().map(|(_, clip)| clip).collect();
+        self.clip_places = places_of(&self.clips);
+        taken.into_iter().map(|(place, (id, clip))| (place, id, clip)).collect()
+    }
+
+    fn put_clips_back(&mut self, clips: Vec<(usize, ClipId, Clip)>) {
+        if !clips.windows(2).all(|pair| pair[0].0 < pair[1].0) {
+            for (place, id, clip) in clips {
+                self.put_clip_at(place, id, clip);
+            }
+            return;
+        }
+        let kept = std::mem::take(&mut self.clips);
+        let mut merged = Vec::with_capacity(kept.len() + clips.len());
+        let (mut kept, mut back) = (kept.into_iter(), clips.into_iter().peekable());
+        while let Some(next) = back.next_if(|(place, _, _)| *place == merged.len()).map(|(_, id, clip)| (id, clip)).or_else(|| kept.next()) {
+            merged.push(next);
+        }
+        merged.extend(back.map(|(_, id, clip)| (id, clip)));
+        self.clips = merged;
+        self.clip_places = places_of(&self.clips);
+    }
+
     pub fn place_clip(&mut self, track: TrackId, clip: ClipId, start_tick: u64) {
         if let Some(t) = self.tracks.iter_mut().find(|t| t.id == track) {
             t.placements.push(ClipPlacement { clip, start_tick });

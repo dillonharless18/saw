@@ -243,6 +243,15 @@ export function padAt<P extends { pitch: number }>(point: Point, vp: Viewport, p
   return pads?.find((each) => each.pitch === pitch) ?? null;
 }
 
+export type Cursor = "pointer" | "default" | "crosshair" | "ew-resize" | "grab";
+
+export function cursorAt(point: Point, notes: readonly NoteLike[], vp: Viewport, stepGrid: boolean): Cursor {
+  if (inGutter(point)) return stepGrid ? "pointer" : "default";
+  const hit = hitTest(notes, point, vp);
+  if (!hit) return "crosshair";
+  return hit.part === "end" ? "ew-resize" : "grab";
+}
+
 /** Notes overlapping the box spanned by two corner points, in their original order. */
 export function notesInBox<T extends NoteLike>(notes: readonly T[], a: Point, b: Point, vp: Viewport): T[] {
   const left = Math.min(a.x, b.x);

@@ -4,7 +4,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  cursorAt,
   fitViewport,
+  inGutter,
+  padAt,
+  padRows,
   hitTest,
   notesInBox,
   noteRect,
@@ -285,5 +289,34 @@ describe("a track of a million notes", () => {
     expect(stablePitchRange(null, notes)).toEqual({ lowPitch: 18, highPitch: 102 });
     expect(stablePitchRange({ lowPitch: 48, highPitch: 71 }, notes)).toEqual({ lowPitch: 18, highPitch: 102 });
     expect(fitViewport(notes, { startTick: 0, endTick: 3_840 }, { width: 800, height: 600 }).rows).toEqual(semitoneRows({ lowPitch: 18, highPitch: 102 }));
+  });
+});
+
+describe("the pointer over the roll", () => {
+  const note = { pitch: 60, startTick: 960, durationTicks: 480 };
+
+  it("is in the gutter left of the grid", () => {
+    expect(inGutter({ x: -1, y: 0 })).toBe(true);
+    expect(inGutter({ x: 0, y: 0 })).toBe(false);
+  });
+
+  it("finds the pad whose row it is over, and none past the pads", () => {
+    const pads = [{ pitch: 36, name: "kick" }, { pitch: 38, name: "snare" }];
+    const grid: Viewport = { ...viewport, rows: padRows(pads), height: 120 };
+
+    expect(padAt({ x: -10, y: 90 }, grid, pads)).toBe(pads[0]);
+    expect(padAt({ x: -10, y: 130 }, grid, pads)).toBeNull();
+    expect(padAt({ x: -10, y: 90 }, viewport, null)).toBeNull();
+  });
+
+  it("shows what a press would do: resize at a note's end, move on its body, add on empty grid", () => {
+    expect(cursorAt({ x: 142, y: 230 }, [note], viewport, false)).toBe("ew-resize");
+    expect(cursorAt({ x: 110, y: 230 }, [note], viewport, false)).toBe("grab");
+    expect(cursorAt({ x: 600, y: 230 }, [note], viewport, false)).toBe("crosshair");
+  });
+
+  it("is a pointer in the step grid's gutter, where a pad's name is pressed to hear it", () => {
+    expect(cursorAt({ x: -10, y: 230 }, [note], viewport, true)).toBe("pointer");
+    expect(cursorAt({ x: -10, y: 230 }, [note], viewport, false)).toBe("default");
   });
 });

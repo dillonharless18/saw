@@ -11,8 +11,8 @@ import { rollPicture } from "./rollPicture";
 import { Ruler } from "./Ruler";
 import { fitted, follow, isFitted, keepInside, scrollBy, showing, zoomAt, type View, type ViewLimits } from "./view";
 import {
+  cursorAt,
   gridPoint as pointOnGrid,
-  hitTest,
   padRows,
   rollRows,
   semitoneRows,
@@ -364,14 +364,9 @@ export function PianoRoll({
     }
   }
 
-  /** Show what a press would do: resize at a note's end, move on its body, add on empty grid. */
   function onHover(event: React.MouseEvent<HTMLCanvasElement>) {
     if (drag || !vp || !canvasRef.current) return;
-    const point = gridPoint(event);
-    const hit = point.x < 0 ? null : hitTest(project.notes, point, vp);
-    // In the gutter of the step grid a pad's name is pressed to hear it.
-    const inGutter = pads ? "pointer" : "default";
-    canvasRef.current.style.cursor = point.x < 0 ? inGutter : !hit ? "crosshair" : hit.part === "end" ? "ew-resize" : "grab";
+    canvasRef.current.style.cursor = cursorAt(gridPoint(event), project.notes, vp, Boolean(pads));
   }
 
   /**

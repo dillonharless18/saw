@@ -1,0 +1,185 @@
+import { describe, expect, it } from "vitest";
+
+import { arrowMove, keyOutcome, LEFT_ALONE, runKeyAction, type KeyAction, type KeyHandlers, type KeyPress, type KeyState } from "./appKeys";
+
+const GRID = 240;
+const loud = { clipId: 1, noteId: 1, velocity: 120 };
+const soft = { clipId: 1, noteId: 2, velocity: 40 };
+const NOWHERE = { textEntry: false, control: false, keyedControl: false };
+const IN_TEXT = { textEntry: true, control: true, keyedControl: false };
+const ON_BUTTON = { textEntry: false, control: true, keyedControl: false };
+const ON_MENU = { textEntry: false, control: true, keyedControl: true };
+
+const press = (key: string, extra: Partial<KeyPress> = {}): KeyPress => ({
+  key,
+  code: key === " " ? "Space" : `Key${key.toUpperCase()}`,
+  metaKey: false,
+  shiftKey: false,
+  altKey: false,
+  ctrlKey: false,
+  repeat: false,
+  target: NOWHERE,
+  ...extra,
+});
+const cmd = (key: string, extra: Partial<KeyPress> = {}) => press(key, { metaKey: true, ...extra });
+const held = (key: string, extra: Partial<KeyPress> = {}) => press(key, { repeat: true, ...extra });
+
+const idle: KeyState = {
+  leaving: false,
+  savingToLeave: false,
+  creating: false,
+  opening: false,
+  selected: 0,
+  chosenNotes: [],
+  copied: 0,
+  proposal: null,
+  onDrumTrack: false,
+  grid: GRID,
+  textSelectedOnPage: false,
+};
+const withNotes: Partial<KeyState> = { selected: 2, chosenNotes: [loud, soft] };
+const withProposal: Partial<KeyState> = { proposal: { hearing: "proposal", variations: 3 } };
+
+const taken = (action: KeyAction | null) => ({ preventDefault: true, action });
+const passedOn = (action: KeyAction) => ({ preventDefault: false, action });
+const outcome = (key: KeyPress, state: Partial<KeyState> = {}) => keyOutcome(key, { ...idle, ...state });
+
+type Row = [string, KeyPress, Partial<KeyState>, ReturnType<typeof keyOutcome>];
+
+describe("the app's keyboard", () => {
+  const rows: Row[] = [
+    ["⌘. stops Claude, even with the unsaved prompt up", cmd("."), { leaving: true }, taken({ type: "stopClaude" })],
+    ["⌘. stops Claude while typing", cmd(".", { target: IN_TEXT }), {}, taken({ type: "stopClaude" })],
+    ["Escape cancels the unsaved prompt", press("Escape"), { leaving: true }, passedOn({ type: "cancelLeaving" })],
+    ["Escape leaves the unsaved prompt up while its save is under way", press("Escape"), { leaving: true, savingToLeave: true }, LEFT_ALONE],
+    ["the unsaved prompt keeps every other key from the app", cmd("s"), { leaving: true }, LEFT_ALONE],
+    ["the unsaved prompt comes before the New dialog", press("Escape"), { leaving: true, creating: true }, passedOn({ type: "cancelLeaving" })],
+    ["Escape closes the New dialog", press("Escape"), { creating: true }, passedOn({ type: "closeNewDialog" })],
+    ["Escape leaves the New dialog up while a project is opening", press("Escape"), { creating: true, opening: true }, LEFT_ALONE],
+    ["the New dialog keeps every other key from the app", press(" "), { creating: true }, LEFT_ALONE],
+    ["⌘N puts up the New dialog", cmd("n"), {}, taken({ type: "newProject" })],
+    ["a held ⌘N is kept from the browser and does nothing more", cmd("n", { repeat: true }), {}, taken(null)],
+    ["⇧⌘N is not New", cmd("N", { shiftKey: true }), {}, LEFT_ALONE],
+    ["⌘S saves", cmd("s"), {}, taken({ type: "save", saveAs: false })],
+    ["⇧⌘S saves under a new name", cmd("S", { shiftKey: true }), {}, taken({ type: "save", saveAs: true })],
+    ["⌘S saves from a text field", cmd("s", { target: IN_TEXT }), {}, taken({ type: "save", saveAs: false })],
+    ["a held ⌘S saves once", cmd("s", { repeat: true }), {}, taken(null)],
+    ["⌘O opens", cmd("o"), {}, taken({ type: "open" })],
+    ["a held ⌘O opens once", cmd("o", { repeat: true }), {}, taken(null)],
+    ["⇧⌘O is not Open", cmd("O", { shiftKey: true }), {}, LEFT_ALONE],
+    ["⌘K reaches the chat box from a text field", cmd("k", { target: IN_TEXT }), {}, taken({ type: "focusChat" })],
+    ["/ reaches the chat box when not typing", press("/"), {}, taken({ type: "focusChat" })],
+    ["/ is typed in a text field", press("/", { target: IN_TEXT }), {}, LEFT_ALONE],
+    ["⌃/ is not the chat box", press("/", { ctrlKey: true }), {}, LEFT_ALONE],
+    ["a text field keeps Space for typing", press(" ", { target: IN_TEXT }), {}, LEFT_ALONE],
+    ["a text field keeps Delete", press("Backspace", { target: IN_TEXT }), withNotes, LEFT_ALONE],
+    ["⌘D duplicates the selection", cmd("d"), withNotes, taken({ type: "duplicate" })],
+    ["⌘D is kept from the browser with nothing selected", cmd("d"), {}, taken({ type: "duplicate" })],
+    ["a held ⌘D duplicates once", cmd("d", { repeat: true }), withNotes, taken(null)],
+    ["⌥⌘D is not duplicate", cmd("d", { altKey: true }), withNotes, LEFT_ALONE],
+    ["⌘A selects every note, with none selected", cmd("a"), {}, taken({ type: "selectAll" })],
+    ["a held ⌘A selects every note again", cmd("a", { repeat: true }), {}, taken({ type: "selectAll" })],
+    ["⌘C copies the selected notes", cmd("c"), withNotes, taken({ type: "copy" })],
+    ["⌘C is the browser's with nothing selected", cmd("c"), {}, LEFT_ALONE],
+    ["⌘C is the browser's while text is selected on the page", cmd("c"), { ...withNotes, textSelectedOnPage: true }, LEFT_ALONE],
+    ["a held ⌘C copies once", cmd("c", { repeat: true }), withNotes, taken(null)],
+    ["⌘X cuts the selected notes", cmd("x"), withNotes, taken({ type: "cut" })],
+    ["⌘X is the browser's with nothing selected", cmd("x"), {}, LEFT_ALONE],
+    ["⌘V pastes what was copied", cmd("v"), { copied: 1 }, taken({ type: "paste" })],
+    ["⌘V is the browser's with nothing copied", cmd("v"), {}, LEFT_ALONE],
+    ["a held ⌘V pastes once", cmd("v", { repeat: true }), { copied: 1 }, taken(null)],
+    ["Enter accepts an open proposal", press("Enter"), withProposal, taken({ type: "acceptProposal" })],
+    ["a held Enter does not accept", held("Enter"), withProposal, LEFT_ALONE],
+    ["Enter on a button keeps its own meaning", press("Enter", { target: ON_BUTTON }), withProposal, LEFT_ALONE],
+    ["Escape rejects an open proposal", press("Escape"), withProposal, taken({ type: "rejectProposal" })],
+    ["Escape rejects an open proposal before letting the selection go", press("Escape"), { ...withProposal, ...withNotes }, taken({ type: "rejectProposal" })],
+    ["Enter does nothing with no proposal", press("Enter"), {}, LEFT_ALONE],
+    ["Up moves the selected notes a semitone", press("ArrowUp"), withNotes, taken({ type: "moveNotes", deltaTicks: 0, deltaPitch: 1 })],
+    ["⇧Down moves them an octave", press("ArrowDown", { shiftKey: true }), withNotes, taken({ type: "moveNotes", deltaTicks: 0, deltaPitch: -12 })],
+    ["Right moves them a grid step, held or not", held("ArrowRight"), withNotes, taken({ type: "moveNotes", deltaTicks: GRID, deltaPitch: 0 })],
+    ["Left moves them back a grid step", press("ArrowLeft"), withNotes, taken({ type: "moveNotes", deltaTicks: -GRID, deltaPitch: 0 })],
+    ["⇧Right is not a move", press("ArrowRight", { shiftKey: true }), withNotes, LEFT_ALONE],
+    ["Up on a drum track goes to the next pad", press("ArrowUp"), { ...withNotes, onDrumTrack: true }, taken({ type: "moveNotes", deltaTicks: 0, deltaPitch: 1 })],
+    ["⇧Up on a drum track is kept from the page and asks for nothing", press("ArrowUp", { shiftKey: true }), { ...withNotes, onDrumTrack: true }, taken(null)],
+    ["arrows move nothing with nothing selected", press("ArrowUp"), {}, LEFT_ALONE],
+    ["arrows move nothing while a proposal is open", press("ArrowUp"), { ...withNotes, ...withProposal }, LEFT_ALONE],
+    ["arrows on a menu or slider are its own", press("ArrowUp", { target: ON_MENU }), withNotes, LEFT_ALONE],
+    ["⌃Up is not a move", press("ArrowUp", { ctrlKey: true }), withNotes, LEFT_ALONE],
+    [
+      "⌥Up makes the selected notes louder, each stopping at its limit",
+      press("ArrowUp", { altKey: true }),
+      withNotes,
+      taken({ type: "setVelocities", notes: [{ ...loud, velocity: 127 }, { ...soft, velocity: 50 }] }),
+    ],
+    [
+      "⌥Down makes them quieter, a step for every repeat",
+      held("ArrowDown", { altKey: true }),
+      withNotes,
+      taken({ type: "setVelocities", notes: [{ ...loud, velocity: 110 }, { ...soft, velocity: 30 }] }),
+    ],
+    [
+      "⌥Up with every note at its limit is kept from the page and asks for nothing",
+      press("ArrowUp", { altKey: true }),
+      { selected: 1, chosenNotes: [{ ...loud, velocity: 127 }] },
+      taken(null),
+    ],
+    ["⌥Up is inert while a proposal is open", press("ArrowUp", { altKey: true }), { ...withNotes, ...withProposal }, LEFT_ALONE],
+    ["⌥Up on a slider is the slider's", press("ArrowUp", { altKey: true, target: ON_MENU }), withNotes, LEFT_ALONE],
+    ["⌥⇧Up is not louder", press("ArrowUp", { altKey: true, shiftKey: true }), withNotes, LEFT_ALONE],
+    ["2 picks the second variation", press("2"), withProposal, taken({ type: "selectVariation", index: 1 })],
+    ["a held 2 picks it once", held("2"), withProposal, taken(null)],
+    ["4 is nothing when there are three variations", press("4"), withProposal, LEFT_ALONE],
+    ["1 is nothing when the proposal offers no choice", press("1"), { proposal: { hearing: "proposal", variations: 1 } }, LEFT_ALONE],
+    ["a digit typed at a menu is the menu's", press("2", { target: ON_MENU }), withProposal, LEFT_ALONE],
+    ["Q quantises the selected notes to the grid", press("q"), withNotes, taken({ type: "quantise", stepTicks: GRID })],
+    ["⇧Q quantises too", press("Q", { shiftKey: true }), withNotes, taken({ type: "quantise", stepTicks: GRID })],
+    ["a held Q quantises once", held("q"), withNotes, taken(null)],
+    ["Q is nothing with nothing selected", press("q"), {}, LEFT_ALONE],
+    ["Q is inert while a proposal is open", press("q"), { ...withNotes, ...withProposal }, LEFT_ALONE],
+    ["F shows the whole project", press("f"), {}, taken({ type: "fit" })],
+    ["a held F fits once", held("f"), {}, taken(null)],
+    ["F typed at a menu is the menu's", press("f", { target: ON_MENU }), {}, LEFT_ALONE],
+    ["A switches to the original while the proposal plays", press("a"), withProposal, taken({ type: "hear", side: "original" })],
+    ["A switches to the proposal while the original plays", press("a"), { proposal: { hearing: "original", variations: 1 } }, taken({ type: "hear", side: "proposal" })],
+    ["a held A switches once", held("a"), withProposal, taken(null)],
+    ["A is nothing with no proposal", press("a"), {}, LEFT_ALONE],
+    ["Delete deletes the selected notes", press("Delete"), withNotes, taken({ type: "deleteNotes" })],
+    ["the Mac delete key, Backspace, deletes them too, held or not", held("Backspace"), withNotes, taken({ type: "deleteNotes" })],
+    ["Delete is the browser's with nothing selected", press("Delete"), {}, LEFT_ALONE],
+    ["⌘Z undoes, held or not", cmd("z", { repeat: true }), {}, taken({ type: "undo" })],
+    ["⇧⌘Z redoes", cmd("Z", { shiftKey: true }), {}, taken({ type: "redo" })],
+    ["Escape lets the selection go, leaving the key to the page", press("Escape"), withNotes, passedOn({ type: "clearSelection" })],
+    ["Space starts or stops playback", press(" "), {}, taken({ type: "togglePlayback" })],
+    ["Space on a button plays rather than clicking it", press(" ", { target: ON_BUTTON }), {}, taken({ type: "togglePlayback" })],
+    ["a held Space is kept from the page and toggles once", held(" "), {}, taken(null)],
+    ["any other key is left alone", press("w"), withNotes, LEFT_ALONE],
+  ];
+
+  it.each(rows)("%s", (_name, key, state, expected) => {
+    expect(outcome(key, state)).toEqual(expected);
+  });
+});
+
+describe("how far an arrow moves the selected notes", () => {
+  it.each([
+    ["ArrowUp", false, { deltaTicks: 0, deltaPitch: 1 }],
+    ["ArrowUp", true, { deltaTicks: 0, deltaPitch: 12 }],
+    ["ArrowDown", false, { deltaTicks: 0, deltaPitch: -1 }],
+    ["ArrowRight", false, { deltaTicks: GRID, deltaPitch: 0 }],
+    ["ArrowLeft", false, { deltaTicks: -GRID, deltaPitch: 0 }],
+    ["ArrowLeft", true, null],
+    ["Enter", false, null],
+  ] as const)("%s with Shift %s", (key, shift, expected) => {
+    expect(arrowMove(key, shift, GRID)).toEqual(expected);
+  });
+});
+
+describe("running a key's action", () => {
+  it("calls the handler named by the action, with the action", () => {
+    const ran: KeyAction[] = [];
+    const record = (action: KeyAction) => void ran.push(action);
+    const handlers = new Proxy({} as KeyHandlers, { get: () => record });
+    runKeyAction(handlers, { type: "save", saveAs: true });
+    expect(ran).toEqual([{ type: "save", saveAs: true }]);
+  });
+});

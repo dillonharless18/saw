@@ -1,0 +1,240 @@
+import type { Hearing, NoteRef } from "./bridge";
+import { louder, VELOCITY_STEP } from "./pianoRoll/editing";
+
+export interface KeyTarget {
+  textEntry: boolean;
+  control: boolean;
+  keyedControl: boolean;
+}
+
+export interface KeyPress {
+  key: string;
+  code: string;
+  metaKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+  ctrlKey: boolean;
+  repeat: boolean;
+  target: KeyTarget;
+}
+
+export type VelocityNote = NoteRef & { velocity: number };
+
+export interface OpenProposal {
+  hearing: Hearing;
+  variations: number;
+}
+
+export interface KeyState {
+  leaving: boolean;
+  savingToLeave: boolean;
+  creating: boolean;
+  opening: boolean;
+  selected: number;
+  chosenNotes: readonly VelocityNote[];
+  copied: number;
+  proposal: OpenProposal | null;
+  onDrumTrack: boolean;
+  grid: number;
+  textSelectedOnPage: boolean;
+}
+
+export type KeyAction =
+  | { type: "stopClaude" }
+  | { type: "cancelLeaving" }
+  | { type: "closeNewDialog" }
+  | { type: "newProject" }
+  | { type: "save"; saveAs: boolean }
+  | { type: "open" }
+  | { type: "focusChat" }
+  | { type: "duplicate" }
+  | { type: "selectAll" }
+  | { type: "copy" }
+  | { type: "cut" }
+  | { type: "paste" }
+  | { type: "acceptProposal" }
+  | { type: "rejectProposal" }
+  | { type: "moveNotes"; deltaTicks: number; deltaPitch: number }
+  | { type: "setVelocities"; notes: VelocityNote[] }
+  | { type: "selectVariation"; index: number }
+  | { type: "quantise"; stepTicks: number }
+  | { type: "fit" }
+  | { type: "hear"; side: Hearing }
+  | { type: "deleteNotes" }
+  | { type: "undo" }
+  | { type: "redo" }
+  | { type: "clearSelection" }
+  | { type: "togglePlayback" };
+
+export interface KeyOutcome {
+  preventDefault: boolean;
+  action: KeyAction | null;
+}
+
+export type KeyHandlers = { [T in KeyAction["type"]]: (action: Extract<KeyAction, { type: T }>) => void };
+
+export function runKeyAction(handlers: KeyHandlers, action: KeyAction): void {
+  const run = handlers[action.type] as (action: KeyAction) => void;
+  run(action);
+}
+
+type Rule = (press: KeyPress, state: KeyState) => KeyOutcome | null;
+
+export const LEFT_ALONE: KeyOutcome = { preventDefault: false, action: null };
+const NEXT_RULE = null;
+const OCTAVE = 12;
+
+const taken = (action: KeyAction | null): KeyOutcome => ({ preventDefault: true, action });
+const takenOnce = (press: KeyPress, action: KeyAction): KeyOutcome => taken(press.repeat ? null : action);
+const passedOn = (action: KeyAction | null): KeyOutcome => ({ preventDefault: false, action });
+
+const letterOf = (press: KeyPress) => press.key.toLowerCase();
+const noModifier = (press: KeyPress) => !press.metaKey && !press.ctrlKey && !press.altKey;
+const commandOnly = (press: KeyPress) => press.metaKey && !press.shiftKey && !press.altKey && !press.ctrlKey;
+const optionOnly = (press: KeyPress) => press.altKey && !press.metaKey && !press.ctrlKey && !press.shiftKey;
+const isPlain = (press: KeyPress) => noModifier(press) && !press.target.keyedControl;
+const otherSide = (hearing: Hearing): Hearing => (hearing === "proposal" ? "original" : "proposal");
+
+export function arrowMove(key: string, shift: boolean, gridTicks: number): { deltaTicks: number; deltaPitch: number } | null {
+  const pitchStep = shift ? OCTAVE : 1;
+  if (key === "ArrowUp") return { deltaTicks: 0, deltaPitch: pitchStep };
+  if (key === "ArrowDown") return { deltaTicks: 0, deltaPitch: -pitchStep };
+  if (shift) return null;
+  if (key === "ArrowRight") return { deltaTicks: gridTicks, deltaPitch: 0 };
+  if (key === "ArrowLeft") return { deltaTicks: -gridTicks, deltaPitch: 0 };
+  return null;
+}
+
+const stopClaude: Rule = (press) => (press.metaKey && press.key === "." ? taken({ type: "stopClaude" }) : NEXT_RULE);
+
+const unsavedPromptOwnsKeys: Rule = (press, state) => {
+  if (!state.leaving) return NEXT_RULE;
+  return passedOn(press.key === "Escape" && !state.savingToLeave ? { type: "cancelLeaving" } : null);
+};
+
+const newDialogOwnsKeys: Rule = (press, state) => {
+  if (!state.creating) return NEXT_RULE;
+  return passedOn(press.key === "Escape" && !state.opening ? { type: "closeNewDialog" } : null);
+};
+
+const projectFiles: Rule = (press) => {
+  if (!press.metaKey) return NEXT_RULE;
+  const letter = letterOf(press);
+  if (letter === "n" && !press.shiftKey) return takenOnce(press, { type: "newProject" });
+  if (letter === "s") return takenOnce(press, { type: "save", saveAs: press.shiftKey });
+  if (letter === "o" && !press.shiftKey) return takenOnce(press, { type: "open" });
+  return NEXT_RULE;
+};
+
+const toChat: Rule = (press) => {
+  const commandK = press.metaKey && letterOf(press) === "k";
+  const slashOutsideText = press.key === "/" && noModifier(press) && !press.target.textEntry;
+  return commandK || slashOutsideText ? taken({ type: "focusChat" }) : NEXT_RULE;
+};
+
+const typingKeepsTheRest: Rule = (press) => (press.target.textEntry ? LEFT_ALONE : NEXT_RULE);
+
+const copyOrCut =
+  (type: "copy" | "cut"): Rule =>
+  (press, state) =>
+    state.selected === 0 || state.textSelectedOnPage ? LEFT_ALONE : takenOnce(press, { type });
+
+const COMMAND_LETTERS = new Map<string, Rule>([
+  ["d", (press) => takenOnce(press, { type: "duplicate" })],
+  ["a", () => taken({ type: "selectAll" })],
+  ["c", copyOrCut("copy")],
+  ["x", copyOrCut("cut")],
+  ["v", (press, state) => (state.copied === 0 ? LEFT_ALONE : takenOnce(press, { type: "paste" }))],
+]);
+
+const commandLetters: Rule = (press, state) =>
+  commandOnly(press) ? (COMMAND_LETTERS.get(letterOf(press))?.(press, state) ?? NEXT_RULE) : NEXT_RULE;
+
+const answerProposal: Rule = (press, state) => {
+  if (!state.proposal) return NEXT_RULE;
+  if (press.key === "Enter" && !press.repeat && !press.target.control) return taken({ type: "acceptProposal" });
+  if (press.key === "Escape") return taken({ type: "rejectProposal" });
+  return NEXT_RULE;
+};
+
+const selectionEditable = (state: KeyState) => state.selected > 0 && !state.proposal;
+
+const moveSelection: Rule = (press, state) => {
+  const move = isPlain(press) && selectionEditable(state) ? arrowMove(press.key, press.shiftKey, state.grid) : null;
+  if (!move) return NEXT_RULE;
+  const octaveOffThePads = state.onDrumTrack && press.shiftKey && move.deltaPitch !== 0;
+  return taken(octaveOffThePads ? null : { type: "moveNotes", ...move });
+};
+
+const VELOCITY_KEYS = new Map([
+  ["ArrowUp", VELOCITY_STEP],
+  ["ArrowDown", -VELOCITY_STEP],
+]);
+
+const changeLoudness: Rule = (press, state) => {
+  const step = VELOCITY_KEYS.get(press.key);
+  const notes = state.chosenNotes;
+  const applies = optionOnly(press) && step !== undefined && !press.target.keyedControl && notes.length > 0 && !state.proposal;
+  if (!applies) return NEXT_RULE;
+  const velocities = louder(notes, step);
+  const anyChanged = velocities.some((velocity, index) => velocity !== notes[index].velocity);
+  return taken(anyChanged ? { type: "setVelocities", notes: notes.map((note, index) => ({ ...note, velocity: velocities[index] })) } : null);
+};
+
+const variationChoices = (proposal: OpenProposal | null) => (proposal && proposal.variations > 1 ? proposal.variations : 0);
+
+const pickVariation: Rule = (press, state) => {
+  const index = /^[1-9]$/.test(press.key) ? Number(press.key) - 1 : -1;
+  if (!isPlain(press) || index < 0 || index >= variationChoices(state.proposal)) return NEXT_RULE;
+  return takenOnce(press, { type: "selectVariation", index });
+};
+
+const PLAIN_LETTERS = new Map<string, Rule>([
+  ["q", (press, state) => (selectionEditable(state) ? takenOnce(press, { type: "quantise", stepTicks: state.grid }) : NEXT_RULE)],
+  ["f", (press) => takenOnce(press, { type: "fit" })],
+  ["a", (press, state) => (state.proposal ? takenOnce(press, { type: "hear", side: otherSide(state.proposal.hearing) }) : NEXT_RULE)],
+]);
+
+const plainLetters: Rule = (press, state) =>
+  isPlain(press) ? (PLAIN_LETTERS.get(letterOf(press))?.(press, state) ?? NEXT_RULE) : NEXT_RULE;
+
+const isDeleteKey = (key: string) => key === "Delete" || key === "Backspace";
+
+const deleteSelection: Rule = (press, state) => {
+  if (!isDeleteKey(press.key)) return NEXT_RULE;
+  return state.selected === 0 ? LEFT_ALONE : taken({ type: "deleteNotes" });
+};
+
+const undoRedo: Rule = (press) =>
+  press.metaKey && letterOf(press) === "z" ? taken({ type: press.shiftKey ? "redo" : "undo" }) : NEXT_RULE;
+
+const escapeLetsGo: Rule = (press) => (press.key === "Escape" ? passedOn({ type: "clearSelection" }) : NEXT_RULE);
+
+const spacePlays: Rule = (press) => (press.code === "Space" ? takenOnce(press, { type: "togglePlayback" }) : NEXT_RULE);
+
+const RULES_IN_ORDER: readonly Rule[] = [
+  stopClaude,
+  unsavedPromptOwnsKeys,
+  newDialogOwnsKeys,
+  projectFiles,
+  toChat,
+  typingKeepsTheRest,
+  commandLetters,
+  answerProposal,
+  moveSelection,
+  changeLoudness,
+  pickVariation,
+  plainLetters,
+  deleteSelection,
+  undoRedo,
+  escapeLetsGo,
+  spacePlays,
+];
+
+export function keyOutcome(press: KeyPress, state: KeyState): KeyOutcome {
+  for (const rule of RULES_IN_ORDER) {
+    const outcome = rule(press, state);
+    if (outcome !== NEXT_RULE) return outcome;
+  }
+  return LEFT_ALONE;
+}

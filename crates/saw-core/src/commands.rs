@@ -700,7 +700,7 @@ impl Project {
             delta_ticks: delta_ticks.wrapping_neg(),
             delta_pitch: delta_pitch.wrapping_neg(),
         };
-        let moved = self.edit_notes(notes, |r, n| moved(r, n, delta_ticks, delta_pitch))?;
+        let moved = self.edit_notes(notes, |r, n, _| moved(r, n, delta_ticks, delta_pitch))?;
         Ok((moved, inverse))
     }
 
@@ -709,7 +709,7 @@ impl Project {
             notes: notes.clone(),
             delta_ticks: delta_ticks.wrapping_neg(),
         };
-        let resized = self.edit_notes(notes, |r, n| resized(r, n, delta_ticks))?;
+        let resized = self.edit_notes(notes, |r, n, _| resized(r, n, delta_ticks))?;
         Ok((resized, inverse))
     }
 
@@ -921,12 +921,13 @@ impl Project {
     fn edit_notes(
         &mut self,
         refs: Vec<NoteRef>,
-        edit: impl Fn(NoteRef, Note) -> Result<Note, CommandError>,
+        edit: impl Fn(NoteRef, Note, Sound) -> Result<Note, CommandError>,
     ) -> Result<Vec<NoteRef>, CommandError> {
         let mut edited = Vec::with_capacity(refs.len());
         for r in &refs {
             let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
-            let edited_note = self.check_note(*r, edit(*r, note)?, NoteChange::Edit { was: note })?;
+            let sound = self.sound_of_clip(r.clip);
+            let edited_note = self.check_note(*r, edit(*r, note, sound)?, NoteChange::Edit { was: note })?;
             if self.carries_out_of_the_project(*r, note, edited_note) {
                 return Err(CommandError::OutOfRange(Some(*r)));
             }

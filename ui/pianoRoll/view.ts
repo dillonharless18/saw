@@ -106,3 +106,40 @@ export function wheelView(now: View, wheel: Wheel, width: number, limits: ViewLi
   const mostlyMoved = (Math.abs(wheel.deltaX) > Math.abs(wheel.deltaY) ? wheel.deltaX : wheel.deltaY) * pxPerDelta;
   return scrollBy(now, mostlyMoved * ticksPerPx, limits);
 }
+
+export interface Frame {
+  view: View;
+  fitted: boolean;
+}
+
+export type FrameChange =
+  | { kind: "wheel"; wheel: Wheel; width: number }
+  | { kind: "show"; show: "all" | View }
+  | { kind: "ranOff"; playheadTick: number }
+  | { kind: "playing"; playheadTick: number }
+  | { kind: "limits" };
+
+export function fittedFrame(limits: ViewLimits): Frame {
+  return { view: fitted(limits), fitted: true };
+}
+
+function framed(view: View, limits: ViewLimits): Frame {
+  return { view, fitted: isFitted(view, limits) };
+}
+
+export function frameAfter(frame: Frame, change: FrameChange, limits: ViewLimits): Frame {
+  switch (change.kind) {
+    case "wheel":
+      return framed(wheelView(frame.view, change.wheel, change.width, limits), limits);
+    case "show":
+      return framed(change.show === "all" ? fitted(limits) : showing(change.show, limits), limits);
+    case "ranOff":
+      return { view: follow(frame.view, change.playheadTick, limits), fitted: false };
+    case "playing": {
+      const view = follow(frame.view, change.playheadTick, limits);
+      return view === frame.view ? frame : { ...frame, view };
+    }
+    case "limits":
+      return { ...frame, view: keepInside(frame.view, frame.fitted, limits) };
+  }
+}

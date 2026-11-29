@@ -20,7 +20,8 @@ import {
 import { paintRoll, themeColours } from "./paintRoll";
 import { rollPicture } from "./rollPicture";
 import { Ruler } from "./Ruler";
-import { fitted, follow, isFitted, keepInside, ranOffView, showing, wheelView, type View, type ViewLimits } from "./view";
+import { useTimelineFrame, type GridSpot, type ViewRequest } from "./timelineFrame";
+import type { View, ViewLimits } from "./view";
 
 const KEY_GUTTER = 44;
 export const PAD_GUTTER = 76;
@@ -56,12 +57,7 @@ export interface PianoRollProps {
   onPreview?(preview: DragEffect | null): void;
 }
 
-export interface ViewRequest {
-  serial: number;
-  show: "all" | View;
-}
-
-export const NO_VIEW_REQUEST: ViewRequest = { serial: 0, show: "all" };
+export { NO_VIEW_REQUEST, type ViewRequest } from "./timelineFrame";
 
 export type { DragEffect };
 
@@ -103,18 +99,12 @@ export function PianoRoll({
   const gutter = onPads ? PAD_GUTTER : KEY_GUTTER;
 
   const limits: ViewLimits = { lengthTicks: project.lengthTicks, minSpanTicks: project.ticksPerBeat };
-  const [view, setView] = useState<View>(() => fitted(limits));
-  const fittedOnRequest = useRef(true);
-  const [limitsSeen, setLimitsSeen] = useState(limits);
-  if (limitsSeen.lengthTicks !== limits.lengthTicks || limitsSeen.minSpanTicks !== limits.minSpanTicks) {
-    setView(keepInside(view, fittedOnRequest.current, limits));
-    setLimitsSeen(limits);
-  }
+  const { view, wheelArea, dragUnderway } = useTimelineFrame({ limits, playheadTick, playing, viewRequest, onViewChange, gridAt });
 
   const vp = viewportOf(view, rows, size, gutter);
 
-  const latest = useRef({ vp, project, selection, grid, limits, playheadTick, onEdit, onSelect });
-  latest.current = { vp, project, selection, grid, limits, playheadTick, onEdit, onSelect };
+  const latest = useRef({ vp, project, selection, grid, onEdit, onSelect });
+  latest.current = { vp, project, selection, grid, onEdit, onSelect };
 
   useEffect(() => {
     const el = containerRef.current;
@@ -148,60 +138,6 @@ export function PianoRoll({
     paintRoll(ctx, themeColours(), picture);
   }, [project, behind, pads, playheadTick, size, pianoRange.lowPitch, pianoRange.highPitch, view, themeVersion, selection, drag, grid, loop.startTick, loop.endTick]);
 
-  const wheelArea = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const area = wheelArea.current;
-    if (!area) return;
-    function onWheel(event: WheelEvent) {
-      const { vp: shown, limits: bounds } = latest.current;
-      if (!shown) return;
-      event.preventDefault();
-      if (gestureInProgress()) return;
-      const wheel = {
-        deltaX: event.deltaX,
-        deltaY: event.deltaY,
-        inLines: event.deltaMode === WheelEvent.DOM_DELTA_LINE,
-        zooming: event.ctrlKey || event.metaKey,
-        x: gridPoint(event).x,
-      };
-      setView((now) => {
-        const next = wheelView(now, wheel, shown.width, bounds);
-        fittedOnRequest.current = isFitted(next, bounds);
-        return next;
-      });
-    }
-    area.addEventListener("wheel", onWheel, { passive: false });
-    return () => area.removeEventListener("wheel", onWheel);
-  }, []);
-
-  const viewListener = useRef(onViewChange);
-  viewListener.current = onViewChange;
-  useEffect(() => viewListener.current?.(view), [view.startTick, view.endTick]);
-
-  useEffect(() => {
-    if (viewRequest.serial === 0) return;
-    const { limits: bounds } = latest.current;
-    const next = viewRequest.show === "all" ? fitted(bounds) : showing(viewRequest.show, bounds);
-    fittedOnRequest.current = isFitted(next, bounds);
-    setView(next);
-  }, [viewRequest]);
-
-  const lastPlayheadTick = useRef(playheadTick);
-  const viewNow = useRef(view);
-  viewNow.current = view;
-  useEffect(() => {
-    const ranOff = ranOffView(viewNow.current, lastPlayheadTick.current, playheadTick);
-    lastPlayheadTick.current = playheadTick;
-    if (playing && ranOff && !gestureInProgress()) {
-      fittedOnRequest.current = false;
-      setView((now) => follow(now, playheadTick, latest.current.limits));
-    }
-  }, [playheadTick, playing]);
-  useEffect(() => {
-    if (!playing) return;
-    setView((now) => follow(now, latest.current.playheadTick, latest.current.limits));
-  }, [playing]);
-
   const previewListener = useRef(onPreview);
   previewListener.current = onPreview;
   const lastReportedText = useRef("null");
@@ -221,13 +157,18 @@ export function PianoRoll({
     return pointOnGrid(event, canvasRef.current, gutter);
   }
 
+  function gridAt(event: { clientX: number; clientY: number }): GridSpot | null {
+    const { vp } = latest.current;
+    return vp && { x: gridPoint(event).x, width: vp.width };
+  }
+
   const dragRef = useRef<Drag | null>(null);
-  const gestureInProgress = () => dragRef.current !== null;
   const stopGesture = useRef<() => void>(() => {});
   useEffect(() => () => stopGesture.current(), []);
 
   function startGesture(start: Drag) {
     dragRef.current = start;
+    dragUnderway.current = true;
     setDrag(start);
     function onMove(event: MouseEvent) {
       if (!dragRef.current) return;
@@ -238,6 +179,7 @@ export function PianoRoll({
       stopGesture.current();
       const done = dragRef.current && { ...dragRef.current, current: gridPoint(event) };
       dragRef.current = null;
+      dragUnderway.current = false;
       setDrag(null);
       const { vp } = latest.current;
       if (done && vp) finish(done, vp);

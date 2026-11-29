@@ -1,0 +1,243 @@
+import { describe, expect, it } from "vitest";
+
+import type { NoteView } from "../bridge";
+import type { Drag } from "./editing";
+import { padRows, semitoneRows, type Viewport } from "./geometry";
+import {
+  addedOutline,
+  addedPaint,
+  behindOutline,
+  boxPaint,
+  gridLines,
+  gridLineStep,
+  loopFill,
+  noteFill,
+  notePaint,
+  removalRing,
+  rowPaint,
+  stepCells,
+  type NoteState,
+} from "./rollPicture";
+
+const meter = { ticksPerBeat: 960, ticksPerBar: 3_840, lengthTicks: 7_680 };
+const keys: Viewport = { startTick: 0, endTick: 7_680, rows: semitoneRows({ lowPitch: 48, highPitch: 71 }), width: 768, height: 480 };
+const pads: Viewport = { startTick: 0, endTick: 7_680, rows: padRows([{ pitch: 36 }, { pitch: 38 }]), width: 768, height: 120 };
+const rect = { x: 10, y: 20, width: 30, height: 20 };
+
+describe("a note's rectangles", () => {
+  it("is filled just inside its row and start, never thinner than a pixel", () => {
+    expect(noteFill(rect)).toEqual({ x: 10.5, y: 21, width: 29, height: 18 });
+    expect(noteFill({ ...rect, width: 0.5 }).width).toBe(1);
+  });
+
+  it("is outlined inside its row when it belongs to another track, never to nothing", () => {
+    expect(behindOutline(rect)).toEqual({ x: 11, y: 21.5, width: 28, height: 17 });
+    expect(behindOutline({ ...rect, width: 1, height: 2 })).toMatchObject({ width: 1, height: 1 });
+  });
+
+  it("is ringed the same way when a proposal would remove it, with no floor on its height", () => {
+    expect(removalRing(rect)).toEqual({ x: 11, y: 21.5, width: 28, height: 17 });
+    expect(removalRing({ ...rect, height: 2 }).height).toBe(-1);
+  });
+
+  it("is outlined one pixel inside its fill when a proposal would add it", () => {
+    expect(addedOutline(rect)).toEqual({ x: 11, y: 21.5, width: 28, height: 17 });
+    expect(addedOutline({ ...rect, width: 0.5 }).width).toBe(1);
+  });
+});
+
+describe("a row of the roll", () => {
+  it("is a white key's band and the plain gutter, with nothing else on it", () => {
+    const paint = rowPaint({ pitch: 71, label: null, band: "white", mark: "none" }, keys, 44);
+
+    expect(paint).toEqual({
+      fills: [
+        { colour: "keyWhite", rect: { x: 44, y: 0, width: 768, height: 20 } },
+        { colour: "surface", rect: { x: 0, y: 0, width: 44, height: 20 } },
+      ],
+      label: null,
+    });
+  });
+
+  it("shades a black key's gutter too", () => {
+    const paint = rowPaint({ pitch: 70, label: null, band: "black", mark: "none" }, keys, 44);
+
+    expect(paint.fills.map((each) => each.colour)).toEqual(["keyBlack", "keyBlack"]);
+  });
+
+  it("marks the root wider than another note of the key, and lines the foot of the root's row", () => {
+    const root = rowPaint({ pitch: 60, label: "C4", band: "white", mark: "root" }, keys, 44);
+    const scale = rowPaint({ pitch: 62, label: null, band: "white", mark: "scale" }, keys, 44);
+
+    expect(root.fills.slice(2)).toEqual([
+      { colour: "scaleMarker", rect: { x: 34, y: 221, width: 10, height: 18 } },
+      { colour: "scaleRootLine", rect: { x: 44, y: 238, width: 768, height: 2 } },
+    ]);
+    expect(scale.fills.slice(2)).toEqual([{ colour: "scaleMarker", rect: { x: 40, y: 181, width: 4, height: 18 } }]);
+  });
+
+  it("names a C in the gutter, halfway down its row", () => {
+    const paint = rowPaint({ pitch: 60, label: "C4", band: "white", mark: "none" }, keys, 44);
+
+    expect(paint.label).toEqual({ text: "C4", font: "10px system-ui", x: 6, y: 230 });
+  });
+
+  it("is a pad's row with a line under it, gutter and all, and its name a size larger", () => {
+    const paint = rowPaint({ pitch: 36, label: "kick", band: "pad", mark: "none" }, pads, 76);
+
+    expect(paint.fills).toEqual([
+      { colour: "keyWhite", rect: { x: 76, y: 60, width: 768, height: 60 } },
+      { colour: "surface", rect: { x: 0, y: 60, width: 76, height: 60 } },
+      { colour: "gridBarLine", rect: { x: 0, y: 119, width: 844, height: 1 } },
+    ]);
+    expect(paint.label?.font).toBe("11px system-ui");
+  });
+});
+
+describe("the step grid's cells", () => {
+  const rows = [
+    { pitch: 38, label: "snare", band: "pad" as const, mark: "none" as const },
+    { pitch: 36, label: "kick", band: "pad" as const, mark: "none" as const },
+  ];
+
+  it("are not drawn on a piano roll", () => {
+    expect(stepCells(meter, keys, 240, rows)).toBeNull();
+  });
+
+  it("are not drawn when a step is narrower than 5 px", () => {
+    expect(stepCells(meter, pads, 40, rows)).toBeNull();
+  });
+
+  it("are a column for every step, the first beat of each pair the stronger", () => {
+    const columns = stepCells(meter, pads, 480, rows)!;
+
+    expect(columns).toHaveLength(16);
+    expect(columns.map((column) => column.alpha).slice(0, 5)).toEqual([1, 1, 0.55, 0.55, 1]);
+    expect(columns[1].rects).toEqual([
+      { x: 49.5, y: 2, width: 45, height: 55 },
+      { x: 49.5, y: 62, width: 45, height: 55 },
+    ]);
+  });
+
+  it("stop at the project's end in a view that runs past it", () => {
+    expect(stepCells({ ...meter, lengthTicks: 960 }, pads, 480, rows)).toHaveLength(2);
+  });
+});
+
+describe("the grid's lines", () => {
+  it("fall on every grid step finer than a beat while they are 6 px apart or more", () => {
+    expect(gridLineStep(meter, keys, 240, false)).toBe(240);
+    expect(gridLineStep(meter, keys, 30, false)).toBe(960);
+  });
+
+  it("fall on every beat when the grid is a beat or coarser", () => {
+    expect(gridLineStep(meter, keys, 1_920, false)).toBe(960);
+  });
+
+  it("fall on every step on the step grid, however the steps fall against the beats", () => {
+    expect(gridLineStep(meter, pads, 1_920, true)).toBe(1_920);
+  });
+
+  it("are bar lines in full, beat lines fainter, and step lines in their own colour", () => {
+    const lines = gridLines(meter, keys, 480, false);
+
+    expect(lines.slice(0, 3)).toEqual([
+      { x: 0.5, colour: "gridBarLine", alpha: 1 },
+      { x: 48.5, colour: "gridLine", alpha: 1 },
+      { x: 96.5, colour: "gridBarLine", alpha: 0.6 },
+    ]);
+    expect(lines).toHaveLength(17);
+  });
+});
+
+describe("a note of the track being edited", () => {
+  const note: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch: 60, startTick: 960, durationTicks: 480, velocity: 127 };
+  const none = new Set<string>();
+  const plain: NoteState = { selected: none, removed: none, dragged: none, hearingProposal: false, preview: {} };
+  const mine = new Set(["1:1"]);
+
+  it("is filled in the note colour, as solid as it is loud", () => {
+    expect(notePaint(note, plain, keys)).toEqual({
+      ghost: null,
+      body: { colour: "note", alpha: 1, rect: { x: 96.5, y: 221, width: 47, height: 18 } },
+      removalRing: null,
+    });
+    expect(notePaint({ ...note, velocity: 0 }, plain, keys).body?.alpha).toBe(0.55);
+  });
+
+  it("is filled in the selection colour while selected", () => {
+    expect(notePaint(note, { ...plain, selected: mine }, keys).body?.colour).toBe("noteSelected");
+  });
+
+  it("is only a ghost while a proposal that would remove it is heard", () => {
+    expect(notePaint(note, { ...plain, removed: mine, hearingProposal: true }, keys)).toEqual({
+      ghost: { x: 96.5, y: 221, width: 47, height: 18 },
+      body: null,
+      removalRing: null,
+    });
+  });
+
+  it("is ringed while the original is heard and a proposal would remove it", () => {
+    expect(notePaint(note, { ...plain, removed: mine }, keys).removalRing).toEqual({ x: 97, y: 221.5, width: 46, height: 17 });
+  });
+
+  it("is drawn where a drag would land it, its original left as a ghost", () => {
+    const moving = { ...plain, dragged: mine, preview: { move: { deltaTicks: 960, deltaRows: 1 } } };
+
+    expect(notePaint(note, moving, keys)).toEqual({
+      ghost: { x: 96.5, y: 221, width: 47, height: 18 },
+      body: { colour: "note", alpha: 1, rect: { x: 192.5, y: 201, width: 47, height: 18 } },
+      removalRing: null,
+    });
+  });
+
+  it("leaves no ghost for a resize that changes nothing yet", () => {
+    expect(notePaint(note, { ...plain, dragged: mine, preview: { resize: 0 } }, keys).ghost).toBeNull();
+  });
+});
+
+describe("a note a proposal would add", () => {
+  const added = { pitch: 60, startTick: 960, durationTicks: 480, velocity: 127 };
+
+  it("is filled and outlined in full while the proposal is heard", () => {
+    expect(addedPaint(added, true, keys)).toEqual({
+      fill: { alpha: 0.8, rect: { x: 96.5, y: 221, width: 47, height: 18 } },
+      outline: { alpha: 1, rect: { x: 97, y: 221.5, width: 46, height: 17 } },
+    });
+  });
+
+  it("is a faint outline only while the original is heard", () => {
+    expect(addedPaint(added, false, keys)).toMatchObject({ fill: null, outline: { alpha: 0.7 } });
+  });
+});
+
+describe("the box being dragged out", () => {
+  const box = (current: { x: number; y: number }, kind: Drag["kind"] = "box"): Drag => ({
+    kind,
+    origin: { x: 100, y: 100 },
+    current,
+    notes: [],
+    additive: false,
+  });
+
+  it("spans its two corners whichever way it was dragged, its outline on the half pixel", () => {
+    expect(boxPaint(box({ x: 40, y: 160 }))).toEqual({
+      fill: { x: 40, y: 100, width: 60, height: 60 },
+      outline: { x: 40.5, y: 100.5, width: 60, height: 60 },
+    });
+  });
+
+  it("is not drawn with no drag, or for a move", () => {
+    expect(boxPaint(null)).toBeNull();
+    expect(boxPaint(box({ x: 40, y: 160 }, "move"))).toBeNull();
+  });
+});
+
+describe("the loop", () => {
+  it("is shaded from its start to its end, top to bottom", () => {
+    expect(loopFill({ startTick: 960, endTick: 4_800 }, keys)).toEqual({
+      colour: "loopRegion",
+      rect: { x: 96, y: 0, width: 384, height: 480 },
+    });
+  });
+});

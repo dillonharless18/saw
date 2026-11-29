@@ -6,26 +6,22 @@ import { useEffect, useRef, useState } from "react";
 
 import { noteKey, noteKeys, sameNote, type EditCommand, type NoteRef, type NoteView, type PadView, type ProjectView } from "../bridge";
 import { dragPreview, landed, snapDown, type Drag } from "./editing";
+import { paintRoll, themeColours } from "./paintRoll";
+import { rollPicture } from "./rollPicture";
 import { Ruler } from "./Ruler";
 import { fitted, follow, isFitted, keepInside, scrollBy, showing, zoomAt, type View, type ViewLimits } from "./view";
 import {
   gridPoint as pointOnGrid,
   hitTest,
   notesInBox,
-  noteRect,
   padRows,
   pitchAt,
-  pitchToY,
   pointToCell,
-  rowHeight,
   rollRows,
   semitoneRows,
   stablePitchRange,
-  tickToX,
   type PitchRange,
   type Point,
-  type Rect,
-  type RollRow,
   type TickRange,
   type Viewport,
 } from "./geometry";
@@ -35,18 +31,9 @@ const KEY_GUTTER = 44;
 export const PAD_GUTTER = 76;
 /** No other track's notes to draw. */
 const NONE_BEHIND: readonly NoteView[] = [];
-/** Width (px) of the marker, at the gutter's inner edge, beside each piano key that is in the project's scale; wider for its root. */
-const SCALE_MARKER_WIDTH = 4;
-const ROOT_MARKER_WIDTH = 10;
-/** Thickness (px) of the line drawn along the foot of the root's rows, across the grid. */
-const ROOT_LINE = 2;
 /** Pointer travel (px) below which a press-and-release counts as a click. */
 const CLICK_SLOP = 3;
 const NEW_NOTE_VELOCITY = 100;
-/** Grid-step lines closer together than this (px) are left out. */
-const MIN_GRID_LINE_GAP = 6;
-/** The step grid's cells are drawn while a step is at least this wide (px); narrower, there is nothing to see of one. */
-const MIN_CELL_WIDTH = 5;
 
 /**
  * How fast the wheel zooms: the view's span is multiplied by
@@ -60,234 +47,9 @@ const WHEEL_LINE_PX = 16;
 
 const refOf = (n: NoteView): NoteRef => ({ clipId: n.clipId, noteId: n.noteId });
 
-/** Read the current theme's colour tokens (they change with the macOS appearance). */
-function themeColours() {
-  const style = getComputedStyle(document.documentElement);
-  const token = (name: string) => style.getPropertyValue(name).trim();
-  return {
-    surface: token("--surface"),
-    keyWhite: token("--key-white"),
-    keyBlack: token("--key-black"),
-    gridLine: token("--grid-line"),
-    gridBarLine: token("--grid-bar-line"),
-    textMuted: token("--text-muted"),
-    note: token("--note"),
-    noteSelected: token("--note-selected"),
-    noteGhost: token("--note-ghost"),
-    noteBehind: token("--note-behind"),
-    noteProposed: token("--note-proposed"),
-    playhead: token("--playhead"),
-    loopRegion: token("--loop-region"),
-    scaleMarker: token("--scale-marker"),
-    scaleRootLine: token("--scale-root-line"),
-  };
-}
-
 /** The command for a new note, or a new hit: one grid step long, at the velocity every new one has. */
 function newNote(trackId: number, pitch: number, startTick: number, grid: number): EditCommand {
   return { type: "addNote", trackId, pitch, startTick, durationTicks: grid, velocity: NEW_NOTE_VELOCITY };
-}
-
-/** Fill a note's place on the grid: just inside its row and its start, and never thinner than a pixel. */
-function fillNote(ctx: CanvasRenderingContext2D, r: Rect) {
-  ctx.fillRect(r.x + 0.5, r.y + 1, Math.max(r.width - 1, 1), r.height - 2);
-}
-
-function draw(
-  ctx: CanvasRenderingContext2D,
-  project: ProjectView,
-  behind: readonly NoteView[],
-  vp: Viewport,
-  playheadTick: number,
-  selection: readonly NoteRef[],
-  drag: Drag | null,
-  grid: number,
-  loop: TickRange,
-  drawnRows: readonly RollRow[],
-  gutter: number,
-) {
-  const c = themeColours();
-  const row = rowHeight(vp);
-
-  ctx.clearRect(0, 0, vp.width + gutter, vp.height);
-
-  // The rows and the gutter: piano keys, or on a drum track the kit's pads.
-  for (const { pitch, label, band, mark } of drawnRows) {
-    const y = pitchToY(pitch, vp);
-    // The bands always mean the piano's white and black keys; a pad's row is plain.
-    ctx.fillStyle = band === "black" ? c.keyBlack : c.keyWhite;
-    ctx.fillRect(gutter, y, vp.width, row);
-    ctx.fillStyle = band === "black" ? c.keyBlack : c.surface;
-    ctx.fillRect(0, y, gutter, row);
-    if (band === "pad") {
-      // A line under each pad's row, gutter and all: there are no bands to tell the rows apart by.
-      ctx.fillStyle = c.gridBarLine;
-      ctx.fillRect(0, y + row - 1, gutter + vp.width, 1);
-    }
-    // The project's key is marked beside the piano keys: a marker for each of its notes,
-    // a wider one for its root, and a line along the foot of the root's row to find it by
-    // far from the gutter. Nothing fills a row, so its band still says white key or black.
-    if (mark !== "none") {
-      const width = mark === "root" ? ROOT_MARKER_WIDTH : SCALE_MARKER_WIDTH;
-      ctx.fillStyle = c.scaleMarker;
-      // Inset from the rows either side, but never to nothing on a very short row.
-      ctx.fillRect(gutter - width, y + 1, width, Math.max(row - 2, 1));
-    }
-    if (mark === "root") {
-      ctx.fillStyle = c.scaleRootLine;
-      ctx.fillRect(gutter, y + row - ROOT_LINE, vp.width, ROOT_LINE);
-    }
-    if (label !== null) {
-      ctx.fillStyle = c.textMuted;
-      ctx.font = band === "pad" ? "11px system-ui" : "10px system-ui";
-      ctx.textBaseline = "middle";
-      ctx.fillText(label, 6, y + row / 2);
-    }
-  }
-
-  ctx.save();
-  ctx.translate(gutter, 0);
-  // A scrolled view has things to the left of the grid: keep them off the key gutter.
-  ctx.beginPath();
-  ctx.rect(0, 0, vp.width, vp.height);
-  ctx.clip();
-
-  // Loop region.
-  const loopX = tickToX(loop.startTick, vp);
-  ctx.fillStyle = c.loopRegion;
-  ctx.fillRect(loopX, 0, tickToX(loop.endTick, vp) - loopX, vp.height);
-
-  // Bar, beat and grid-step lines, each fainter than the last. Steps between
-  // beats are left out when they would crowd together.
-  const stepGap = tickToX(vp.startTick + grid, vp);
-  // The step grid: a cell for every step of every pad, so that an empty step is seen as a place
-  // for a hit. Shaded beat by beat, the first beat of each pair the stronger, to count along by.
-  const cells = vp.rows.kind === "pads" && stepGap >= MIN_CELL_WIDTH;
-  if (cells) {
-    ctx.fillStyle = c.keyBlack;
-    const end = Math.min(vp.endTick, project.lengthTicks);
-    for (let step = snapDown(vp.startTick, grid); step < end; step += grid) {
-      const x = tickToX(step, vp);
-      ctx.globalAlpha = Math.floor(step / project.ticksPerBeat) % 2 === 0 ? 1 : 0.55;
-      for (const { pitch } of drawnRows) {
-        ctx.fillRect(x + 1.5, pitchToY(pitch, vp) + 2, stepGap - 3, row - 5);
-      }
-    }
-    ctx.globalAlpha = 1;
-  }
-  // On the step grid the lines are the columns: every step, however the steps fall against the beats.
-  const lineStep = cells || (grid < project.ticksPerBeat && stepGap >= MIN_GRID_LINE_GAP) ? grid : project.ticksPerBeat;
-  const firstLine = Math.ceil(vp.startTick / lineStep) * lineStep;
-  for (let tick = firstLine; tick <= vp.endTick; tick += lineStep) {
-    const x = Math.round(tickToX(tick, vp)) + 0.5;
-    const onBar = tick % project.ticksPerBar === 0;
-    const onBeat = tick % project.ticksPerBeat === 0;
-    ctx.strokeStyle = onBeat ? c.gridBarLine : c.gridLine;
-    ctx.globalAlpha = onBar || !onBeat ? 1 : 0.6;
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, vp.height);
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
-
-  // Notes; a note being dragged shows where it will land, its original as a ghost.
-  const preview = drag ? dragPreview(drag, project.lengthTicks, vp, grid) : {};
-  const draggedKeys = noteKeys(drag?.notes ?? []);
-  const dragged = (n: NoteView) => draggedKeys.has(noteKey(n));
-  // The other tracks' notes first, so the track being edited is drawn over them. Outlines, not
-  // fills: a filled faint note on a white-key row is the shade of a black-key band.
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = c.noteBehind;
-  ctx.lineWidth = 1;
-  for (const note of behind) {
-    const r = noteRect(note, vp);
-    ctx.strokeRect(r.x + 1, r.y + 1.5, Math.max(r.width - 2, 1), Math.max(r.height - 3, 1));
-  }
-
-  // With a proposal open, the side being heard is drawn solid and the other
-  // side faintly, so the roll shows what is playing: notes the proposal would
-  // remove fade while it plays, and are ringed while the original does.
-  const proposal = project.proposal;
-  const hearingProposal = proposal?.hearing === "proposal";
-  // The roll is given the proposal with its part for this track alone (see `showTrack`).
-  const proposed = proposal?.parts[0];
-  const removedKeys = noteKeys(proposed?.removed ?? []);
-  const selectedKeys = noteKeys(selection);
-  for (const note of project.notes) {
-    // While the proposal plays, a note it would remove is a ghost of itself.
-    if (hearingProposal && removedKeys.has(noteKey(note))) {
-      const r = noteRect(note, vp);
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = c.noteGhost;
-      fillNote(ctx, r);
-      continue;
-    }
-    const selected = selectedKeys.has(noteKey(note));
-    let shown = note;
-    if (dragged(note) && (preview.move || preview.resize)) {
-      const r = noteRect(note, vp);
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = c.noteGhost;
-      fillNote(ctx, r);
-      shown = landed(note, preview, vp.rows);
-    }
-    const r = noteRect(shown, vp);
-    ctx.fillStyle = selected ? c.noteSelected : c.note;
-    ctx.globalAlpha = 0.55 + 0.45 * (note.velocity / 127);
-    fillNote(ctx, r);
-    if (removedKeys.has(noteKey(note))) {
-      // Playing now, but the proposal would take it away.
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = c.noteProposed;
-      ctx.lineWidth = 1;
-      ctx.setLineDash([3, 2]);
-      ctx.strokeRect(r.x + 1, r.y + 1.5, Math.max(r.width - 2, 1), r.height - 3);
-      ctx.setLineDash([]);
-    }
-  }
-  ctx.globalAlpha = 1;
-
-  // The notes the open proposal would add, in their own colour: filled while
-  // the proposal plays, an outline only while the original does.
-  for (const note of proposed?.added ?? []) {
-    const r = noteRect(note, vp);
-    const width = Math.max(r.width - 1, 1);
-    if (hearingProposal) {
-      ctx.fillStyle = c.noteProposed;
-      ctx.globalAlpha = 0.45 + 0.35 * (note.velocity / 127);
-      fillNote(ctx, r);
-    }
-    ctx.globalAlpha = hearingProposal ? 1 : 0.7;
-    ctx.strokeStyle = c.noteProposed;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(r.x + 1, r.y + 1.5, Math.max(width - 1, 1), r.height - 3);
-  }
-  ctx.globalAlpha = 1;
-
-  // Box selection.
-  if (drag?.kind === "box") {
-    const x = Math.min(drag.origin.x, drag.current.x);
-    const y = Math.min(drag.origin.y, drag.current.y);
-    const w = Math.abs(drag.current.x - drag.origin.x);
-    const h = Math.abs(drag.current.y - drag.origin.y);
-    ctx.fillStyle = c.noteGhost;
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = c.noteSelected;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x + 0.5, y + 0.5, w, h);
-  }
-
-  // Playhead.
-  const px = Math.round(tickToX(playheadTick, vp)) + 0.5;
-  ctx.strokeStyle = c.playhead;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(px, 0);
-  ctx.lineTo(px, vp.height);
-  ctx.stroke();
-
-  ctx.restore();
 }
 
 export interface PianoRollProps {
@@ -449,7 +211,8 @@ export function PianoRoll({
     canvas.width = size.width * dpr;
     canvas.height = size.height * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    draw(ctx, project, behind, vp, playheadTick, selection, drag, grid, loop, drawnRows, gutter);
+    const picture = rollPicture({ project, behind, vp, playheadTick, selection, drag, grid, loop, rows: drawnRows, gutter });
+    paintRoll(ctx, themeColours(), picture);
     // vp is derived from size, the gutter, the pads or the pitch range, and the view.
   }, [project, behind, pads, playheadTick, size, pianoRange.lowPitch, pianoRange.highPitch, view, themeVersion, selection, drag, grid, loop.startTick, loop.endTick]);
 

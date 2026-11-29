@@ -1,0 +1,154 @@
+import type { Rect } from "./geometry";
+import type { AddedPaint, BoxPaint, CellColumn, Colour, Colours, Fill, GridLine, NotePaint, RollPicture, RowPaint } from "./rollPicture";
+
+const COLOUR_TOKENS: Record<Colour, string> = {
+  surface: "--surface",
+  keyWhite: "--key-white",
+  keyBlack: "--key-black",
+  gridLine: "--grid-line",
+  gridBarLine: "--grid-bar-line",
+  textMuted: "--text-muted",
+  note: "--note",
+  noteSelected: "--note-selected",
+  noteGhost: "--note-ghost",
+  noteBehind: "--note-behind",
+  noteProposed: "--note-proposed",
+  playhead: "--playhead",
+  loopRegion: "--loop-region",
+  scaleMarker: "--scale-marker",
+  scaleRootLine: "--scale-root-line",
+};
+
+const REMOVAL_DASH = [3, 2];
+const PLAYHEAD_WIDTH = 2;
+
+export function themeColours(): Colours {
+  const style = getComputedStyle(document.documentElement);
+  const entries = Object.entries(COLOUR_TOKENS).map(([colour, token]) => [colour, style.getPropertyValue(token).trim()]);
+  return Object.fromEntries(entries) as Colours;
+}
+
+type Ctx = CanvasRenderingContext2D;
+
+const fillRect = (ctx: Ctx, r: Rect) => ctx.fillRect(r.x, r.y, r.width, r.height);
+const strokeRect = (ctx: Ctx, r: Rect) => ctx.strokeRect(r.x, r.y, r.width, r.height);
+
+function fill(ctx: Ctx, colours: Colours, { colour, rect }: Fill) {
+  ctx.fillStyle = colours[colour];
+  fillRect(ctx, rect);
+}
+
+function verticalLine(ctx: Ctx, x: number, height: number) {
+  ctx.beginPath();
+  ctx.moveTo(x, 0);
+  ctx.lineTo(x, height);
+  ctx.stroke();
+}
+
+function paintRow(ctx: Ctx, colours: Colours, { fills, label }: RowPaint) {
+  for (const each of fills) fill(ctx, colours, each);
+  if (!label) return;
+  ctx.fillStyle = colours.textMuted;
+  ctx.font = label.font;
+  ctx.textBaseline = "middle";
+  ctx.fillText(label.text, label.x, label.y);
+}
+
+function clipToGrid(ctx: Ctx, gutter: number, grid: Rect) {
+  ctx.translate(gutter, 0);
+  ctx.beginPath();
+  ctx.rect(grid.x, grid.y, grid.width, grid.height);
+  ctx.clip();
+}
+
+function paintCells(ctx: Ctx, colours: Colours, cells: CellColumn[] | null) {
+  if (!cells) return;
+  ctx.fillStyle = colours.keyBlack;
+  for (const { alpha, rects } of cells) {
+    ctx.globalAlpha = alpha;
+    for (const rect of rects) fillRect(ctx, rect);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function paintGridLines(ctx: Ctx, colours: Colours, lines: GridLine[], height: number) {
+  for (const { x, colour, alpha } of lines) {
+    ctx.strokeStyle = colours[colour];
+    ctx.globalAlpha = alpha;
+    verticalLine(ctx, x, height);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function paintBehind(ctx: Ctx, colours: Colours, behind: Rect[]) {
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = colours.noteBehind;
+  ctx.lineWidth = 1;
+  for (const rect of behind) strokeRect(ctx, rect);
+}
+
+function paintNote(ctx: Ctx, colours: Colours, { ghost, body, removalRing }: NotePaint) {
+  if (ghost) {
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = colours.noteGhost;
+    fillRect(ctx, ghost);
+  }
+  if (body) {
+    ctx.fillStyle = colours[body.colour];
+    ctx.globalAlpha = body.alpha;
+    fillRect(ctx, body.rect);
+  }
+  if (removalRing) {
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = colours.noteProposed;
+    ctx.lineWidth = 1;
+    ctx.setLineDash(REMOVAL_DASH);
+    strokeRect(ctx, removalRing);
+    ctx.setLineDash([]);
+  }
+}
+
+function paintAdded(ctx: Ctx, colours: Colours, { fill: filled, outline }: AddedPaint) {
+  if (filled) {
+    ctx.fillStyle = colours.noteProposed;
+    ctx.globalAlpha = filled.alpha;
+    fillRect(ctx, filled.rect);
+  }
+  ctx.globalAlpha = outline.alpha;
+  ctx.strokeStyle = colours.noteProposed;
+  ctx.lineWidth = 1;
+  strokeRect(ctx, outline.rect);
+}
+
+function paintBox(ctx: Ctx, colours: Colours, box: BoxPaint | null) {
+  if (!box) return;
+  ctx.fillStyle = colours.noteGhost;
+  fillRect(ctx, box.fill);
+  ctx.strokeStyle = colours.noteSelected;
+  ctx.lineWidth = 1;
+  strokeRect(ctx, box.outline);
+}
+
+function paintPlayhead(ctx: Ctx, colours: Colours, x: number, height: number) {
+  ctx.strokeStyle = colours.playhead;
+  ctx.lineWidth = PLAYHEAD_WIDTH;
+  verticalLine(ctx, x, height);
+}
+
+export function paintRoll(ctx: Ctx, colours: Colours, picture: RollPicture) {
+  ctx.clearRect(picture.clear.x, picture.clear.y, picture.clear.width, picture.clear.height);
+  for (const row of picture.rows) paintRow(ctx, colours, row);
+  ctx.save();
+  clipToGrid(ctx, picture.gutter, picture.grid);
+  fill(ctx, colours, picture.loop);
+  paintCells(ctx, colours, picture.cells);
+  paintGridLines(ctx, colours, picture.lines, picture.grid.height);
+  paintBehind(ctx, colours, picture.behind);
+  for (const note of picture.notes) paintNote(ctx, colours, note);
+  ctx.globalAlpha = 1;
+  for (const note of picture.added) paintAdded(ctx, colours, note);
+  ctx.globalAlpha = 1;
+  paintBox(ctx, colours, picture.box);
+  paintPlayhead(ctx, colours, picture.playheadX, picture.grid.height);
+  ctx.restore();
+}

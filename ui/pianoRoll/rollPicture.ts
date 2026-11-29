@@ -1,0 +1,275 @@
+import { noteKey, noteKeys, type NoteRef, type NoteView, type ProjectView } from "../bridge";
+import { dragPreview, landed, snapDown, type Drag, type DragDeltas } from "./editing";
+import { noteRect, pitchToY, rowHeight, tickToX, type NoteLike, type Rect, type RollRow, type RowMark, type TickRange, type Viewport } from "./geometry";
+
+export type Colour =
+  | "surface"
+  | "keyWhite"
+  | "keyBlack"
+  | "gridLine"
+  | "gridBarLine"
+  | "textMuted"
+  | "note"
+  | "noteSelected"
+  | "noteGhost"
+  | "noteBehind"
+  | "noteProposed"
+  | "playhead"
+  | "loopRegion"
+  | "scaleMarker"
+  | "scaleRootLine";
+
+export type Colours = Record<Colour, string>;
+
+export interface Fill {
+  colour: Colour;
+  rect: Rect;
+}
+
+export interface Label {
+  text: string;
+  font: string;
+  x: number;
+  y: number;
+}
+
+export interface RowPaint {
+  fills: Fill[];
+  label: Label | null;
+}
+
+export interface CellColumn {
+  alpha: number;
+  rects: Rect[];
+}
+
+export interface GridLine {
+  x: number;
+  colour: Colour;
+  alpha: number;
+}
+
+export interface NotePaint {
+  ghost: Rect | null;
+  body: { colour: Colour; alpha: number; rect: Rect } | null;
+  removalRing: Rect | null;
+}
+
+export interface AddedPaint {
+  fill: { alpha: number; rect: Rect } | null;
+  outline: { alpha: number; rect: Rect };
+}
+
+export interface BoxPaint {
+  fill: Rect;
+  outline: Rect;
+}
+
+export interface RollPicture {
+  clear: Rect;
+  rows: RowPaint[];
+  gutter: number;
+  grid: Rect;
+  loop: Fill;
+  cells: CellColumn[] | null;
+  lines: GridLine[];
+  behind: Rect[];
+  notes: NotePaint[];
+  added: AddedPaint[];
+  box: BoxPaint | null;
+  playheadX: number;
+}
+
+export interface RollScene {
+  project: ProjectView;
+  behind: readonly NoteView[];
+  vp: Viewport;
+  playheadTick: number;
+  selection: readonly NoteRef[];
+  drag: Drag | null;
+  grid: number;
+  loop: TickRange;
+  rows: readonly RollRow[];
+  gutter: number;
+}
+
+const SCALE_MARKER_WIDTH = 4;
+const ROOT_MARKER_WIDTH = 10;
+const ROOT_LINE = 2;
+const MIN_GRID_LINE_GAP = 6;
+const MIN_CELL_WIDTH = 5;
+const LABEL_X = 6;
+const OFF_BEAT_CELL_ALPHA = 0.55;
+const BEAT_LINE_ALPHA = 0.6;
+const ORIGINAL_HEARD_ADDED_ALPHA = 0.7;
+
+const KEY_FILL: Record<RollRow["band"], Colour> = { white: "keyWhite", black: "keyBlack", pad: "keyWhite" };
+const GUTTER_FILL: Record<RollRow["band"], Colour> = { white: "surface", black: "keyBlack", pad: "surface" };
+const LABEL_FONT: Record<RollRow["band"], string> = { white: "10px system-ui", black: "10px system-ui", pad: "11px system-ui" };
+const MARKER_WIDTH: Record<RowMark, number | null> = { root: ROOT_MARKER_WIDTH, scale: SCALE_MARKER_WIDTH, none: null };
+
+export function noteFill(r: Rect): Rect {
+  return { x: r.x + 0.5, y: r.y + 1, width: Math.max(r.width - 1, 1), height: r.height - 2 };
+}
+
+export function behindOutline(r: Rect): Rect {
+  return { x: r.x + 1, y: r.y + 1.5, width: Math.max(r.width - 2, 1), height: Math.max(r.height - 3, 1) };
+}
+
+export function removalRing(r: Rect): Rect {
+  return { x: r.x + 1, y: r.y + 1.5, width: Math.max(r.width - 2, 1), height: r.height - 3 };
+}
+
+export function addedOutline(r: Rect): Rect {
+  const fillWidth = Math.max(r.width - 1, 1);
+  return { x: r.x + 1, y: r.y + 1.5, width: Math.max(fillWidth - 1, 1), height: r.height - 3 };
+}
+
+export function rowPaint({ pitch, label, band, mark }: RollRow, vp: Viewport, gutter: number): RowPaint {
+  const height = rowHeight(vp);
+  const y = pitchToY(pitch, vp);
+  const fills: Fill[] = [
+    { colour: KEY_FILL[band], rect: { x: gutter, y, width: vp.width, height } },
+    { colour: GUTTER_FILL[band], rect: { x: 0, y, width: gutter, height } },
+  ];
+  if (band === "pad") fills.push({ colour: "gridBarLine", rect: { x: 0, y: y + height - 1, width: gutter + vp.width, height: 1 } });
+  const markerWidth = MARKER_WIDTH[mark];
+  if (markerWidth !== null) {
+    fills.push({ colour: "scaleMarker", rect: { x: gutter - markerWidth, y: y + 1, width: markerWidth, height: Math.max(height - 2, 1) } });
+  }
+  if (mark === "root") {
+    fills.push({ colour: "scaleRootLine", rect: { x: gutter, y: y + height - ROOT_LINE, width: vp.width, height: ROOT_LINE } });
+  }
+  return { fills, label: label === null ? null : { text: label, font: LABEL_FONT[band], x: LABEL_X, y: y + height / 2 } };
+}
+
+export function stepWidth(vp: Viewport, grid: number): number {
+  return tickToX(vp.startTick + grid, vp);
+}
+
+export function showsCells(vp: Viewport, grid: number): boolean {
+  return vp.rows.kind === "pads" && stepWidth(vp, grid) >= MIN_CELL_WIDTH;
+}
+
+export function onStrongBeat(tick: number, ticksPerBeat: number): boolean {
+  return Math.floor(tick / ticksPerBeat) % 2 === 0;
+}
+
+export function stepCells(
+  meter: Pick<ProjectView, "lengthTicks" | "ticksPerBeat">,
+  vp: Viewport,
+  grid: number,
+  rows: readonly RollRow[],
+): CellColumn[] | null {
+  if (!showsCells(vp, grid)) return null;
+  const width = stepWidth(vp, grid);
+  const height = rowHeight(vp);
+  const end = Math.min(vp.endTick, meter.lengthTicks);
+  const columns: CellColumn[] = [];
+  for (let step = snapDown(vp.startTick, grid); step < end; step += grid) {
+    const x = tickToX(step, vp);
+    columns.push({
+      alpha: onStrongBeat(step, meter.ticksPerBeat) ? 1 : OFF_BEAT_CELL_ALPHA,
+      rects: rows.map(({ pitch }) => ({ x: x + 1.5, y: pitchToY(pitch, vp) + 2, width: width - 3, height: height - 5 })),
+    });
+  }
+  return columns;
+}
+
+export function gridLineStep(meter: Pick<ProjectView, "ticksPerBeat">, vp: Viewport, grid: number, cells: boolean): number {
+  const fineStepsFit = grid < meter.ticksPerBeat && stepWidth(vp, grid) >= MIN_GRID_LINE_GAP;
+  return cells || fineStepsFit ? grid : meter.ticksPerBeat;
+}
+
+export function gridLines(meter: Pick<ProjectView, "ticksPerBeat" | "ticksPerBar">, vp: Viewport, grid: number, cells: boolean): GridLine[] {
+  const step = gridLineStep(meter, vp, grid, cells);
+  const lines: GridLine[] = [];
+  for (let tick = Math.ceil(vp.startTick / step) * step; tick <= vp.endTick; tick += step) {
+    const onBar = tick % meter.ticksPerBar === 0;
+    const onBeat = tick % meter.ticksPerBeat === 0;
+    lines.push({
+      x: Math.round(tickToX(tick, vp)) + 0.5,
+      colour: onBeat ? "gridBarLine" : "gridLine",
+      alpha: onBar || !onBeat ? 1 : BEAT_LINE_ALPHA,
+    });
+  }
+  return lines;
+}
+
+export const velocityAlpha = (velocity: number) => 0.55 + 0.45 * (velocity / 127);
+export const proposedVelocityAlpha = (velocity: number) => 0.45 + 0.35 * (velocity / 127);
+
+export interface NoteState {
+  selected: ReadonlySet<string>;
+  removed: ReadonlySet<string>;
+  dragged: ReadonlySet<string>;
+  hearingProposal: boolean;
+  preview: DragDeltas;
+}
+
+export const previewMovesNotes = (preview: DragDeltas) => Boolean(preview.move || preview.resize);
+
+export function notePaint(note: NoteView, state: NoteState, vp: Viewport): NotePaint {
+  const key = noteKey(note);
+  const removed = state.removed.has(key);
+  if (state.hearingProposal && removed) return { ghost: noteFill(noteRect(note, vp)), body: null, removalRing: null };
+  const leftBehind = state.dragged.has(key) && previewMovesNotes(state.preview);
+  const shown = leftBehind ? landed(note, state.preview, vp.rows) : note;
+  const r = noteRect(shown, vp);
+  return {
+    ghost: leftBehind ? noteFill(noteRect(note, vp)) : null,
+    body: { colour: state.selected.has(key) ? "noteSelected" : "note", alpha: velocityAlpha(note.velocity), rect: noteFill(r) },
+    removalRing: removed ? removalRing(r) : null,
+  };
+}
+
+export function addedPaint(note: NoteLike & { velocity: number }, hearingProposal: boolean, vp: Viewport): AddedPaint {
+  const r = noteRect(note, vp);
+  return {
+    fill: hearingProposal ? { alpha: proposedVelocityAlpha(note.velocity), rect: noteFill(r) } : null,
+    outline: { alpha: hearingProposal ? 1 : ORIGINAL_HEARD_ADDED_ALPHA, rect: addedOutline(r) },
+  };
+}
+
+export function boxPaint(drag: Drag | null): BoxPaint | null {
+  if (drag?.kind !== "box") return null;
+  const x = Math.min(drag.origin.x, drag.current.x);
+  const y = Math.min(drag.origin.y, drag.current.y);
+  const width = Math.abs(drag.current.x - drag.origin.x);
+  const height = Math.abs(drag.current.y - drag.origin.y);
+  return { fill: { x, y, width, height }, outline: { x: x + 0.5, y: y + 0.5, width, height } };
+}
+
+export function loopFill(loop: TickRange, vp: Viewport): Fill {
+  const x = tickToX(loop.startTick, vp);
+  return { colour: "loopRegion", rect: { x, y: 0, width: tickToX(loop.endTick, vp) - x, height: vp.height } };
+}
+
+export function rollPicture(scene: RollScene): RollPicture {
+  const { project, vp, drag, grid, gutter } = scene;
+  const cells = stepCells(project, vp, grid, scene.rows);
+  const proposal = project.proposal;
+  const hearingProposal = proposal?.hearing === "proposal";
+  const proposed = proposal?.parts[0];
+  const state: NoteState = {
+    selected: noteKeys(scene.selection),
+    removed: noteKeys(proposed?.removed ?? []),
+    dragged: noteKeys(drag?.notes ?? []),
+    hearingProposal,
+    preview: drag ? dragPreview(drag, project.lengthTicks, vp, grid) : {},
+  };
+  return {
+    clear: { x: 0, y: 0, width: vp.width + gutter, height: vp.height },
+    rows: scene.rows.map((row) => rowPaint(row, vp, gutter)),
+    gutter,
+    grid: { x: 0, y: 0, width: vp.width, height: vp.height },
+    loop: loopFill(scene.loop, vp),
+    cells,
+    lines: gridLines(project, vp, grid, cells !== null),
+    behind: scene.behind.map((note) => behindOutline(noteRect(note, vp))),
+    notes: project.notes.map((note) => notePaint(note, state, vp)),
+    added: (proposed?.added ?? []).map((note) => addedPaint(note, hearingProposal, vp)),
+    box: boxPaint(drag),
+    playheadX: Math.round(tickToX(scene.playheadTick, vp)) + 0.5,
+  };
+}

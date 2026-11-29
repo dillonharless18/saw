@@ -30,6 +30,7 @@ import type {
   TrackView,
   StepUndoResult,
   TransportView,
+  VariationView,
   WriteResult,
 } from "../bridge";
 
@@ -99,6 +100,44 @@ export const emptyProject: ProjectView = {
 };
 
 
+
+const NO_LABEL = "";
+
+const isLabelled = (label: string) => label !== NO_LABEL;
+
+const idOfTrackNamed = (project: ProjectView, name: string) => project.tracks.find((t) => t.name === name)?.id;
+
+// As in the core: a plain write is not put among variations, nor a labelled one beside a plain change.
+function mixedLabelRefusal(open: ProposalView, label: string): string | null {
+  if (!open.variations.some((v) => isLabelled(v.label) !== isLabelled(label))) return null;
+  return isLabelled(label)
+    ? "nothing was written: the open proposal is a single change with no variations, and this write has a variation label."
+    : "nothing was written: the open proposal offers variations, and this write has no variation label.";
+}
+
+// Its part for the track goes in place of one already there for that track. (The core keeps what the earlier
+// one proposed for other bars; the fake has no bars to tell.)
+const withPartFor = (parts: ProposalPart[], part: ProposalPart) => [...parts.filter((each) => each.trackId !== part.trackId), part];
+
+const counted = (label: string, parts: ProposalPart[]): VariationView => ({
+  label,
+  added: parts.reduce((sum, each) => sum + each.added.length, 0),
+  removed: parts.reduce((sum, each) => sum + each.removed.length, 0),
+});
+
+const withVariation = (variations: VariationView[], variation: VariationView) =>
+  variations.some((v) => v.label === variation.label)
+    ? variations.map((v) => (v.label === variation.label ? variation : v))
+    : [...variations, variation];
+
+// A new proposal is heard straight away, as in the core.
+const newProposal = (id: number, label: string, part: ProposalPart): ProposalView => ({
+  id,
+  variations: [{ label, added: part.added.length, removed: part.removed.length }],
+  selected: 0,
+  parts: [part],
+  hearing: "proposal",
+});
 
 /** What `setProject` is asked for when only `changed` is to change: every other setting left alone. */
 export const settingsAsked = (changed: Partial<ProjectSettings>): ProjectSettings => ({
@@ -518,45 +557,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.writeCalls.push(write);
       // Tauri rejects with the command's error string.
       if (fake.refuseWrite !== null) throw fake.refuseWrite;
-      const { added, removed } = fake.nextProposal;
-      const label = write.variation ?? "";
+      const label = write.variation ?? NO_LABEL;
       // The track the write names, if the project has it; else the one a test set.
-      const trackId = project.tracks.find((t) => t.name === write.track)?.id ?? fake.proposalTrack;
-      const part: ProposalPart = { ...fake.nextProposal, trackId };
+      const part: ProposalPart = { ...fake.nextProposal, trackId: idOfTrackNamed(project, write.track) ?? fake.proposalTrack };
       const open = fake.openProposal;
-      const joins = open && write.into === open.id;
-      // As in the core: a plain write is not put among variations, nor a labelled one beside a plain change.
-      if (open && joins && open.variations.some((v) => (v.label === "") !== (label === ""))) {
-        throw label === ""
-          ? "nothing was written: the open proposal offers variations, and this write has no variation label."
-          : "nothing was written: the open proposal is a single change with no variations, and this write has a variation label.";
-      }
-      if (open && joins) {
-        // Its part for the track goes into the variation of its label, in place of one already there for that
-        // track. (The core keeps what the earlier one proposed for other bars; the fake has no bars to tell.)
-        const parts = [...(fake.partsOf.get(label) ?? []).filter((each) => each.trackId !== trackId), part];
-        fake.partsOf.set(label, parts);
-        const variation = {
-          label,
-          added: parts.reduce((sum, each) => sum + each.added.length, 0),
-          removed: parts.reduce((sum, each) => sum + each.removed.length, 0),
-        };
-        const replaced = open.variations.some((v) => v.label === label);
-        const variations = replaced ? open.variations.map((v) => (v.label === label ? variation : v)) : [...open.variations, variation];
-        fake.openProposal = { ...open, variations, parts: fake.partsOf.get(open.variations[open.selected].label) ?? parts };
-      } else {
-        fake.proposalsOpened += 1;
-        fake.partsOf = new Map([[label, [part]]]);
-        // A new proposal is heard straight away, as in the core.
-        fake.openProposal = {
-          id: fake.proposalsOpened,
-          variations: [{ label, added: added.length, removed: removed.length }],
-          selected: 0,
-          parts: [part],
-          hearing: "proposal",
-        };
-      }
-      return { summary: `Proposed ${added.length} notes.`, project: { ...project, proposal: fake.openProposal } };
+      fake.openProposal = open && write.into === open.id ? joined(open, label, part) : opened(label, part);
+      return { summary: `Proposed ${part.added.length} notes.`, project: { ...project, proposal: fake.openProposal } };
     },
     /** The mix changes `mixTrack` was asked for. */
     mixCalls: [] as MixChange[],
@@ -609,17 +615,8 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async transformNotes(request: NotesTransform): Promise<WriteResult> {
       fake.transformCalls.push(request);
       if (fake.refuseTransform !== null) throw fake.refuseTransform;
-      const { added, removed } = fake.nextProposal;
-      fake.proposalsOpened += 1;
-      fake.openProposal = {
-        id: fake.proposalsOpened,
-        variations: [{ label: "", added: added.length, removed: removed.length }],
-        selected: 0,
-        parts: [{ ...fake.nextProposal, trackId: fake.proposalTrack }],
-        hearing: "proposal",
-      };
       // A plain proposal, which a plain write can join.
-      fake.partsOf = new Map([["", fake.openProposal.parts]]);
+      fake.openProposal = opened(NO_LABEL, { ...fake.nextProposal, trackId: fake.proposalTrack });
       return { summary: "Proposed a transform.", project: { ...project, proposal: fake.openProposal } };
     },
     async acceptProposal(id: number): Promise<AcceptResult> {
@@ -683,6 +680,19 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       };
     },
   } satisfies Bridge & Record<string, unknown>;
+  function joined(open: ProposalView, label: string, part: ProposalPart): ProposalView {
+    const refusal = mixedLabelRefusal(open, label);
+    if (refusal !== null) throw refusal;
+    const parts = withPartFor(fake.partsOf.get(label) ?? [], part);
+    fake.partsOf.set(label, parts);
+    const variations = withVariation(open.variations, counted(label, parts));
+    return { ...open, variations, parts: fake.partsOf.get(open.variations[open.selected].label) ?? parts };
+  }
+  function opened(label: string, part: ProposalPart): ProposalView {
+    fake.proposalsOpened += 1;
+    fake.partsOf = new Map([[label, [part]]]);
+    return newProposal(fake.proposalsOpened, label, part);
+  }
   function reportPlaying(next: boolean) {
     if (next === playing) return;
     playing = next;

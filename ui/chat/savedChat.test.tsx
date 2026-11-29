@@ -1,10 +1,3 @@
-// Seam: the conversation being saved with the project, shown again when the
-// project is reopened, and cleared, through the UI.
-//
-// The bridge is faked at the IPC boundary: it plays the Rust core and keeps
-// a saved conversation for each fake project folder. The model provider is
-// scripted. The chat panel, its cards and the app around them run for real.
-
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -25,7 +18,6 @@ afterEach(cleanup);
 
 type Fake = ReturnType<typeof createFakeBridge>;
 
-/** The name of the project the fake has open when a test says it is already saved. */
 const SONG = "Song";
 const inSong = (bridge: Fake) => (bridge.savedAs = SONG);
 
@@ -48,7 +40,6 @@ const settingsCall: ToolCall = {
   input: { length_bars: 8, loop_start_bar: null, loop_end_bar: null, tempo_bpm: null },
 };
 
-/** A conversation saved in an earlier session, with each kind of card. */
 const earlier: SavedChatEntry[] = [
   { from: "user", text: "make it busier" },
   { from: "claude", text: "Two takes for you.", proposal: { outcome: "accepted", variation: "Busy", added: 12 } },
@@ -68,6 +59,7 @@ const withEarlier = (bridge: Fake) => {
   bridge.chats[SONG] = earlier;
 };
 
+const comesBefore = (first: Node, then: Node) => (first.compareDocumentPosition(then) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 const divider = () => screen.queryByRole("separator", { name: "Earlier session" });
 const clearButton = () => screen.getByRole("button", { name: "Clear chat" }) as HTMLButtonElement;
 const confirmation = () => screen.queryByRole("alertdialog", { name: "Clear chat" });
@@ -175,9 +167,8 @@ describe("reopening a project with a saved conversation", () => {
     await renderApp([], withEarlier);
     for (const { text } of earlier) expect(await screen.findByText(text)).toBeTruthy();
     const mark = divider()!;
-    // Everything earlier comes before the divider.
-    const last = screen.getByText("The reply was cut off before it finished.");
-    expect(last.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const lastEarlier = screen.getByText("The reply was cut off before it finished.");
+    expect(comesBefore(lastEarlier, mark)).toBe(true);
   });
 
   it("shows earlier cards as past: accepted or discarded, with nothing to press", async () => {
@@ -200,11 +191,9 @@ describe("reopening a project with a saved conversation", () => {
 
     expect(provider.requests[0].messages).toHaveLength(1);
     expect(JSON.stringify(provider.requests[0])).not.toContain("make it busier");
-    // Claude is told there is one it cannot see, so "like before" does not confuse it.
     expect(JSON.stringify(provider.requests[0].messages)).toContain("earlier conversation with you");
-    // The new messages come after the divider.
     const reply = screen.getByText("One note now.");
-    expect(divider()!.compareDocumentPosition(reply) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(comesBefore(divider()!, reply)).toBe(true);
     await waitFor(() =>
       expect(bridge.chats[SONG]).toEqual([
         ...earlier,
@@ -250,7 +239,6 @@ describe("reopening a project with a saved conversation", () => {
     await screen.findByText("Two takes for you.");
     expect(screen.queryByText("Two notes.")).toBeNull();
     expect(divider()).not.toBeNull();
-    // What was said in the unsaved project did not leak into the opened one.
     expect(bridge.chats["Waltz"]).toEqual(earlier);
   });
 
@@ -273,7 +261,6 @@ describe("reopening a project with a saved conversation", () => {
     await act(async () => {});
     expect(bridge.chatSaves).toEqual([]);
 
-    // Saving the project does not put an empty conversation over it either.
     await user.keyboard(SAVE);
     await waitFor(() => expect(bridge.saveCalls).toEqual([false]));
     await act(async () => {});
@@ -351,8 +338,8 @@ describe("clearing the chat", () => {
     expect(confirmation()).toBeNull();
     await act(async () => release());
     await screen.findByText("Two.");
-    // The second question went with the first still in Claude's memory.
-    expect(provider.requests[1].messages.length).toBeGreaterThan(1);
+    const remembered = provider.requests[1].messages.slice(0, -1);
+    expect(remembered.length).toBeGreaterThan(0);
     expect(screen.getByText("One.")).toBeTruthy();
   });
 

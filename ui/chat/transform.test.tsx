@@ -1,11 +1,3 @@
-// Seam: Claude transforming notes that exist, from prompt to proposal to
-// accept, through the UI.
-//
-// The bridge is faked at the IPC boundary (it plays the Rust core, which
-// works the transform out and holds the proposal) and the model provider is
-// scripted. The tool loop, the transform_notes tool, the chat panel and the
-// app run for real.
-
 import { act, cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -21,7 +13,6 @@ import { SYSTEM_PROMPT } from "./systemPrompt";
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
-/** A fifth up, in semitones. */
 const FIFTH = 7;
 const transformCall = (id: string, input: object): ToolCall => ({
   id,
@@ -29,12 +20,10 @@ const transformCall = (id: string, input: object): ToolCall => ({
   input: { track: null, start_bar: null, end_bar: null, semitones: null, step: "none", velocity: null, percent: null, ...input },
 });
 const upAFifth = transformCall("t1", { target: "selection", operation: "transpose", semitones: FIFTH });
-/** Claude transposes the selection, then says what it did. */
 const transposes: Script[] = [asks(upAFifth), says("I moved them up a fifth.")];
 
 async function renderApp(scripts: Script[] = transposes, scripted?: ModelProvider) {
   const bridge = createFakeBridge(project);
-  // What the core would make of it: `low` goes, a D a fifth higher comes.
   bridge.nextProposal = {
     range: { startTick: 0, endTick: 3_840 },
     removed: [ref(low)],
@@ -70,10 +59,8 @@ describe("a transform Claude makes", () => {
     expect(bridge.transformCalls).toEqual([
       { notes: [ref(low)], track: null, startBar: null, endBar: null, transform: { type: "transpose", semitones: FIFTH } },
     ]);
-    // Nothing was written out, and nothing has changed yet.
     expect(bridge.writeCalls).toEqual([]);
     expect(bridge.commands).toEqual([]);
-    // Claude is told it was only proposed.
     expect(provider.requests[1].messages.at(-1)).toEqual({
       role: "toolResults",
       results: [{ callId: "t1", content: "Proposed a transform.", isError: false }],
@@ -102,7 +89,6 @@ describe("a transform Claude makes", () => {
       async *streamTurn(): AsyncIterable<ModelEvent> {
         turns += 1;
         if (turns === 1) {
-          // Claude is still thinking while the user selects something else.
           await held;
           yield { type: "turn", turn: turn("", "tools", [upAFifth]) };
           return;

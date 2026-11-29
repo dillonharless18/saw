@@ -1,6 +1,3 @@
-// Seam: the chat panel through the app, with the bridge and the model
-// provider faked. Stopping a reply in flight, and sending over one.
-
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -33,10 +30,6 @@ async function send(user: ReturnType<typeof userEvent.setup>, text: string) {
 }
 
 const stopButton = () => screen.queryByRole("button", { name: "Stop" });
-/**
- * Whether the app is holding New back because Claude is answering: asks for
- * a new project the way the user would, and puts the dialog away if it came.
- */
 async function newIsHeldBack(user: ReturnType<typeof userEvent.setup>) {
   await user.keyboard("{Meta>}n{/Meta}");
   const offered = screen.queryByRole("dialog", { name: "New project" }) !== null || unsavedPrompt() !== null;
@@ -44,7 +37,6 @@ async function newIsHeldBack(user: ReturnType<typeof userEvent.setup>) {
   return !offered;
 }
 
-/** The text of every message in the chat, in order. */
 const said = () => [...document.querySelectorAll("[data-entry]")].map((entry) => entry.textContent);
 
 describe("stopping a reply", () => {
@@ -68,7 +60,6 @@ describe("stopping a reply", () => {
     await screen.findByText(STOPPED);
     expect(said()).toEqual(["what is here?", "Two notes, a fif", STOPPED]);
     expect(stopButton()).toBeNull();
-    // The app is no longer waiting on Claude.
     expect(await newIsHeldBack(user)).toBe(false);
   });
 
@@ -174,7 +165,6 @@ describe("stopping a reply that had already done something", () => {
     await send(user, "make this busier");
     await screen.findByText("I doubled");
 
-    // Escape in the empty box stops the reply; it does not reject the proposal.
     await user.keyboard("{Escape}");
     await screen.findByText(STOPPED);
 

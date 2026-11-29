@@ -1,10 +1,3 @@
-// Seam: Claude changing the project's settings (length, loop, tempo), from
-// prompt to tool call to the card in the chat and its Undo, through the UI.
-//
-// The bridge is faked at the IPC boundary (it plays the Rust core) and the
-// model provider is scripted. The tool loop, the set_project tool, the chat
-// panel and the header fields run for real.
-
 import { cleanup, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -26,13 +19,12 @@ const settingsCall = (id: string, input: object): ToolCall => ({
   name: "set_project",
   input: { length_bars: null, loop_start_bar: null, loop_end_bar: null, tempo_bpm: null, ...input },
 });
-/** Claude makes the project 8 bars at 126 bpm, then says so. */
 const longerAndFaster: Script[] = [
   asks(settingsCall("s1", { length_bars: 8, tempo_bpm: 126 })),
   says("It's 8 bars now, and a little faster."),
 ];
 
-async function renderApp(scripts: Script[] = longerAndFaster, bridge = createFakeBridge(project) /* 2 bars at 120 bpm */) {
+async function renderApp(scripts: Script[] = longerAndFaster, bridge = createFakeBridge(project)) {
   const provider = createScriptedProvider(...scripts);
   await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
   return { bridge, provider, user: userEvent.setup() };
@@ -52,9 +44,7 @@ describe("a change of key Claude makes", () => {
     expect(bridge.settingsCalls).toEqual([settingsAsked({ key: { root: 9, scale: "minor" } })]);
     expect((screen.getByLabelText("Key") as HTMLSelectElement).selectedOptions[0].textContent).toBe("A");
     expect((screen.getByLabelText("Scale") as HTMLSelectElement).selectedOptions[0].textContent).toBe("Minor");
-    // The fake core's words for the change (the real ones, "Key none → A minor", are the core's and tested there).
     expect(within(await card()).getByText("Key → root 9, minor")).toBeTruthy();
-    // The tool Claude was offered names the scales the core has (the fake's three).
     const offered = provider.requests[0].tools.find((t) => t.name === "set_project")?.inputSchema as {
       properties: { key_scale: { enum: unknown[] } };
     };
@@ -85,12 +75,10 @@ describe("a settings change Claude makes", () => {
     await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
 
     expect(bridge.settingsCalls).toEqual([settingsAsked({ lengthBars: 8, tempoBpm: 126 })]);
-    // Claude is told what happened.
     expect(provider.requests[1].messages.at(-1)).toEqual({
       role: "toolResults",
       results: [{ callId: "s1", content: "Done: Length 2 → 8 bars; Tempo 120 → 126 bpm.", isError: false }],
     });
-    // The header shows the project as it now is: nothing waited to be accepted.
     expect([field("Bars"), field("Tempo")]).toEqual(["8", "126"]);
     expect(screen.queryByRole("group", { name: "Proposed change" })).toBeNull();
     expect(bridge.writeCalls).toEqual([]);
@@ -108,7 +96,6 @@ describe("a settings change Claude makes", () => {
     await user.click(within(await card()).getByRole("button", { name: "Undo" }));
 
     expect(bridge.stepUndoCalls).toEqual([1]);
-    // The header fields follow the core's answer a moment later.
     await waitFor(() => expect([field("Bars"), field("Tempo")]).toEqual(["2", "120"]));
     const shown = await card();
     expect(within(shown).queryByRole("button", { name: "Undo" })).toBeNull();
@@ -120,7 +107,6 @@ describe("a settings change Claude makes", () => {
     await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
     await user.click(within(await card()).getByRole("button", { name: "Undo" }));
 
-    // ⇧⌘Z: the core brings step 1 back.
     bridge.respondHistory = () => ({ project: { ...project, lengthBars: 8, doneSteps: [1] }, notes: [] });
     await user.click(screen.getByLabelText("Piano roll"));
     await user.keyboard("{Meta>}{Shift>}z{/Shift}{/Meta}");
@@ -132,7 +118,6 @@ describe("a settings change Claude makes", () => {
     const { bridge, user } = await renderApp();
     await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
 
-    // A hand edit: the core's latest step is now another one.
     bridge.respond = () => ({ project: { ...project, lengthBars: 4, doneSteps: [1, 2] }, notes: [] });
     const bars = screen.getByLabelText("Bars");
     await user.clear(bars);
@@ -141,7 +126,6 @@ describe("a settings change Claude makes", () => {
     const shown = await card();
     expect(within(shown).queryByRole("button", { name: "Undo" })).toBeNull();
     expect(within(shown).queryByText(/Undone/)).toBeNull();
-    // The card still says what Claude did.
     expect(within(shown).getByText("Length 2 → 8 bars")).toBeTruthy();
   });
 
@@ -149,13 +133,11 @@ describe("a settings change Claude makes", () => {
     const { bridge, user } = await renderApp();
     await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
 
-    // ⌘Z: the core undoes step 1, which can be redone.
     bridge.respondHistory = () => ({ project: { ...project, redoStep: 1 }, notes: [] });
     await user.click(screen.getByLabelText("Piano roll"));
     await user.keyboard("{Meta>}z{/Meta}");
     expect(within(await card()).getByText(/Undone · ⇧⌘Z brings it back/)).toBeTruthy();
 
-    // A new edit: step 1 is gone from the history for good, and the card must not look as if it stands.
     bridge.respond = () => ({ project: { ...project, lengthBars: 4, doneSteps: [2] }, notes: [] });
     const bars = screen.getByLabelText("Bars");
     await user.clear(bars);
@@ -175,7 +157,6 @@ describe("a settings change Claude makes", () => {
 
     const cards = await screen.findAllByRole("group", { name: "Project changed" });
     expect(cards).toHaveLength(2);
-    // Only the latest step can be undone from its card.
     expect(within(cards[0]).queryByRole("button", { name: "Undo" })).toBeNull();
     expect(within(cards[1]).getByRole("button", { name: "Undo" })).toBeTruthy();
   });
@@ -216,11 +197,6 @@ describe("what Claude can do to the project", () => {
   });
 
   it("is offered tools that, taken together, are within what Anthropic's API will compile", async () => {
-    // Anthropic compiles the schemas of every strict tool in a request together, and answers 400 past these
-    // limits (the "Structured outputs" page of its docs, read 2026-11-23; on that day it refused the app's
-    // tools at 28 fields that could each be a type or null). Tests cannot ask the API, so the tools the chat
-    // really sends are counted here. A third limit, 24 optional fields, is kept by having none: every field of
-    // every tool is required. (Only the top of each schema is looked at: none of them nests.)
     const MOST_STRICT_TOOLS = 20;
     const MOST_FIELDS_OF_MORE_THAN_ONE_TYPE = 16;
     const { provider, user } = await renderApp();
@@ -241,7 +217,6 @@ describe("what Claude can do to the project", () => {
   it("is told about the key: to stay in it, and that it can set it", () => {
     expect(SYSTEM_PROMPT).toContain("Keep the notes you write in the key unless the user asks for something outside it");
     expect(SYSTEM_PROMPT).toMatch(/project_context> block that the app adds: [^.]*\bkey\b/);
-    // With no key set, Claude is asked for nothing new.
     expect(SYSTEM_PROMPT).not.toMatch(/work out what key/i);
   });
 

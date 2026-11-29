@@ -1,11 +1,3 @@
-// Seam: Claude changing the project's tracks (adding one, renaming, deleting,
-// changing what one plays), from prompt to tool call to the card in the chat
-// and its Undo, through the UI.
-//
-// The bridge is faked at the IPC boundary (it plays the Rust core) and the
-// model provider is scripted. The tool loop, the change_track tool, the chat
-// panel and the track list run for real.
-
 import { act, cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -21,18 +13,15 @@ import { asks, createScriptedProvider, says, type Script } from "../testing/scri
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
-/** A change_track call with every field, as strict tool use sends it. */
 const trackCall = (id: string, input: object): ToolCall => ({
   id,
   name: "change_track",
   input: { operation: "add", track: null, name: null, sound: "none", ...input },
 });
-/** Claude adds a bass track, then says so. */
 const addsABass: Script[] = [asks(trackCall("t1", { operation: "add", sound: "bass" })), says("I added a bass track.")];
-/** The step the fake core gives its first change. */
 const FIRST_STEP = 1;
 
-async function renderApp(scripts: Script[] = addsABass, bridge = createFakeBridge(project) /* one track, "Synth" */) {
+async function renderApp(scripts: Script[] = addsABass, bridge = createFakeBridge(project)) {
   const provider = createScriptedProvider(...scripts);
   await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
   return { bridge, provider, user: userEvent.setup() };
@@ -53,7 +42,6 @@ describe("a track Claude adds", () => {
     const shown = await card();
     expect(within(shown).getByText('Added the track "Bass" (Bass)')).toBeTruthy();
     expect(shown.closest("[data-entry]")?.textContent).toContain("I added a bass track.");
-    // Nothing waited to be accepted, and Claude is told what happened.
     expect(screen.queryByRole("group", { name: "Proposed change" })).toBeNull();
     expect(provider.requests[1].messages.at(-1)).toEqual({
       role: "toolResults",
@@ -109,7 +97,6 @@ describe("the other changes Claude makes to the tracks", () => {
     expect(within(cards[0]).getByText('Added the track "Kit" (Drums)')).toBeTruthy();
     expect(within(cards[1]).getByText('Renamed the track "Synth" to "Keys"')).toBeTruthy();
     expect(within(cards[2]).getByText('The track "Keys" plays Electric piano')).toBeTruthy();
-    // Each is its own undo step, taken back last first: the latest card is the one that offers Undo.
     expect(cards.map((each) => within(each).queryByRole("button", { name: "Undo" }) !== null)).toEqual([false, false, true]);
   });
 
@@ -120,7 +107,6 @@ describe("the other changes Claude makes to the tracks", () => {
 
     expect(bridge.trackChanges).toEqual([{ type: "duplicate", track: "Synth", name: null }]);
     expect(trackNames()).toEqual(["Synth", "Synth copy"]);
-    // The fixture's synth has two notes; the card says so, in the core's words, and offers its Undo.
     const shown = await card();
     expect(within(shown).getByText('Duplicated the track "Synth" as "Synth copy" (with its 2 notes)')).toBeTruthy();
     expect(within(shown).getByRole("button", { name: "Undo" })).toBeTruthy();
@@ -159,7 +145,6 @@ describe("a part asked for that there is no track for", () => {
 
     expect(bridge.trackChanges).toEqual([{ type: "add", name: null, sound: "bass" }]);
     expect(bridge.writeCalls.map((write) => write.track)).toEqual(["Bass"]);
-    // The track is there for good (with its card and Undo); the notes wait to be accepted.
     expect(within(await card()).getByText('Added the track "Bass" (Bass)')).toBeTruthy();
     expect(await screen.findByRole("group", { name: "Proposed change" })).toBeTruthy();
   });
@@ -236,7 +221,6 @@ describe("a track whose volume Claude sets", () => {
     ];
     const { user } = await renderApp(turnsDown);
     const fader = () => screen.getByRole("slider", { name: "Synth: volume" });
-    // The user takes it to the bottom first, so the fader has held a position of its own.
     fader().focus();
     await user.keyboard("{Home}");
     await act(async () => {});
@@ -261,7 +245,6 @@ describe("what Claude is told about the mix", () => {
 });
 
 describe("the view Claude changes", () => {
-  /** A set_view call with every field, as strict tool use sends it. */
   const viewCall = (id: string, input: object): ToolCall => ({
     id,
     name: "set_view",
@@ -277,9 +260,7 @@ describe("the view Claude changes", () => {
     },
   });
   const showing = () => screen.getByRole("navigation", { name: "Tracks" }).querySelector("button.track.is-shown")?.textContent;
-  /** The id the bass has in a project with one beside the synth. */
   const BASS = 2;
-  /** A bridge whose project has a bass track beside the synth. */
   const withBass = () => createFakeBridge({ ...project, tracks: [...project.tracks, track(BASS, "Bass", { sound: "bass" })] });
 
   it("is the track showing, the Grid and the selection, as the user sees them at once", async () => {
@@ -293,7 +274,6 @@ describe("the view Claude changes", () => {
     await askClaude(user, "eighths, and select everything", "There.");
 
     expect((screen.getByLabelText("Grid") as HTMLSelectElement).selectedOptions[0].textContent).toBe("1/8");
-    // The fixture's synth has two notes, one in each bar.
     expect(screen.getByText("2 notes selected")).toBeTruthy();
     expect(provider.requests[1].messages.at(-1)).toMatchObject({
       role: "toolResults",
@@ -329,8 +309,8 @@ describe("the view Claude changes", () => {
 
     await askClaude(user, "zoom in on bar 2", "Bar 2.");
     await act(async () => {});
-    // Just inside the editor's left edge, on an empty row: with all of the two bars in view this is the start of bar 1.
-    await click(screen.getByLabelText("Piano roll"), { clientX: GUTTER + 2, clientY: 10 });
+    const startOfBar1WithBothBarsInView = { clientX: GUTTER + 2, clientY: 10 };
+    await click(screen.getByLabelText("Piano roll"), startOfBar1WithBothBarsInView);
 
     const added = bridge.commands.at(-1);
     expect(added).toMatchObject({ type: "addNote" });

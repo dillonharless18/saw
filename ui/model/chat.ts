@@ -70,8 +70,8 @@ type TurnNext =
   | { kind: "answered"; turn: ModelTurn }
   | { kind: "runTools"; turn: ModelTurn };
 
-function nextAfter({ turn, textSoFar }: StreamedTurn, stopped: boolean): TurnNext {
-  if (stopped) return { kind: "stopped", text: textSoFar };
+export function nextAfter({ turn, textSoFar }: StreamedTurn, userStopped: boolean): TurnNext {
+  if (userStopped) return { kind: "stopped", text: textSoFar };
   if (!turn) throw new Error(NO_RESULT);
   const notActedOn = outcomeNotToActOn(turn);
   if (notActedOn) return { kind: "abandoned", outcome: notActedOn };

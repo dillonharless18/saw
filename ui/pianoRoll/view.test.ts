@@ -2,9 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   fitted,
-  fittedFrame,
   follow,
-  frameAfter,
   keepInside,
   ranOffView,
   scrollBy,
@@ -12,7 +10,6 @@ import {
   WHEEL_ZOOM_RATE,
   wheelView,
   zoomAt,
-  type Frame,
   type ViewLimits,
   type Wheel,
 } from "./view";
@@ -188,54 +185,5 @@ describe("a wheel event", () => {
     expect(wheelView(bars3to4, { ...still, deltaX: 6, inLines: true }, WIDTH, limits)).toEqual(wheelView(bars3to4, { ...still, deltaX: 96 }, WIDTH, limits));
     const lineZoom = { ...still, zooming: true, deltaY: -1, inLines: true };
     expect(wheelView(whole, lineZoom, WIDTH, limits)).toEqual(wheelView(whole, { ...lineZoom, deltaY: -16, inLines: false }, WIDTH, limits));
-  });
-});
-
-describe("the frame", () => {
-  const WIDTH = 768;
-  const zoomedIn: Frame = { view: { startTick: 2 * BAR, endTick: 4 * BAR }, fitted: false };
-  const outAll: Wheel = { deltaX: 0, deltaY: 1_000, inLines: false, zooming: true, x: 0 };
-
-  it("starts on the whole project, fitted", () => {
-    expect(fittedFrame(limits)).toEqual({ view: whole, fitted: true });
-  });
-
-  it("is fitted after a wheel event only when it shows the whole project", () => {
-    const zoomIn: Wheel = { ...outAll, deltaY: -50 };
-    expect(frameAfter(fittedFrame(limits), { kind: "wheel", wheel: zoomIn, width: WIDTH }, limits).fitted).toBe(false);
-    let frame = zoomedIn;
-    for (let i = 0; i < 5; i++) frame = frameAfter(frame, { kind: "wheel", wheel: outAll, width: WIDTH }, limits);
-    expect(frame).toEqual({ view: whole, fitted: true });
-  });
-
-  it("shows what a request asks for, fitted when that is all of it", () => {
-    expect(frameAfter(zoomedIn, { kind: "show", show: "all" }, limits)).toEqual({ view: whole, fitted: true });
-    expect(frameAfter(fittedFrame(limits), { kind: "show", show: { startTick: BAR, endTick: 2 * BAR } }, limits)).toEqual({
-      view: { startTick: BAR, endTick: 2 * BAR },
-      fitted: false,
-    });
-    expect(frameAfter(zoomedIn, { kind: "show", show: { startTick: 0, endTick: 20 * BAR } }, limits)).toEqual({ view: whole, fitted: true });
-  });
-
-  it("pages to the playhead that ran off it, and is no longer fitted even when the view could not move", () => {
-    expect(frameAfter(zoomedIn, { kind: "ranOff", playheadTick: 5 * BAR }, limits)).toEqual({
-      view: { startTick: 5 * BAR, endTick: 7 * BAR },
-      fitted: false,
-    });
-    expect(frameAfter(fittedFrame(limits), { kind: "ranOff", playheadTick: 8 * BAR }, limits)).toEqual({ view: whole, fitted: false });
-  });
-
-  it("brings the playhead into view when playback starts, leaving fitted as it was", () => {
-    expect(frameAfter(zoomedIn, { kind: "playing", playheadTick: 0 }, limits)).toEqual({ view: { startTick: 0, endTick: 2 * BAR }, fitted: false });
-    const fittedNow = fittedFrame(limits);
-    expect(frameAfter(fittedNow, { kind: "playing", playheadTick: BAR }, limits)).toBe(fittedNow);
-  });
-
-  it("keeps a fitted frame fitted when the project's length changes, and any other where it was", () => {
-    const longer: ViewLimits = { ...limits, lengthTicks: 16 * BAR };
-    expect(frameAfter(fittedFrame(limits), { kind: "limits" }, longer)).toEqual({ view: { startTick: 0, endTick: 16 * BAR }, fitted: true });
-    expect(frameAfter(zoomedIn, { kind: "limits" }, longer)).toEqual(zoomedIn);
-    const cut: ViewLimits = { ...limits, lengthTicks: 2 * BAR };
-    expect(frameAfter(zoomedIn, { kind: "limits" }, cut)).toEqual({ view: { startTick: 0, endTick: 2 * BAR }, fitted: false });
   });
 });

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 
-import { fittedFrame, frameAfter, ranOffView, type FrameChange, type View, type ViewLimits } from "./view";
+import { fittedFrame, frameAfter, type FrameChange } from "./frameState";
+import type { View, ViewLimits } from "./view";
 
 export interface ViewRequest {
   serial: number;
@@ -39,12 +40,12 @@ export function useTimelineFrame({ limits, playheadTick, playing, viewRequest, o
     setLimitsSeen(limits);
   }
 
-  const latest = useRef({ limits, playheadTick, gridAt, onViewChange, view: frame.view });
-  latest.current = { limits, playheadTick, gridAt, onViewChange, view: frame.view };
+  const latest = useRef({ limits, playheadTick, gridAt, onViewChange });
+  latest.current = { limits, playheadTick, gridAt, onViewChange };
   const dragUnderway = useRef(false);
   const wheelArea = useRef<HTMLDivElement>(null);
 
-  function change(happened: FrameChange) {
+  function changeFrame(happened: FrameChange) {
     const bounds = latest.current.limits;
     setFrame((now) => frameAfter(now, happened, bounds));
   }
@@ -64,7 +65,7 @@ export function useTimelineFrame({ limits, playheadTick, playing, viewRequest, o
         zooming: event.ctrlKey || event.metaKey,
         x: spot.x,
       };
-      change({ kind: "wheel", wheel, width: spot.width });
+      changeFrame({ kind: "wheel", wheel, width: spot.width });
     }
     area.addEventListener("wheel", onWheel, { passive: false });
     return () => area.removeEventListener("wheel", onWheel);
@@ -75,17 +76,17 @@ export function useTimelineFrame({ limits, playheadTick, playing, viewRequest, o
   }, [frame.view.startTick, frame.view.endTick]);
 
   useEffect(() => {
-    if (viewRequest.serial !== 0) change({ kind: "show", show: viewRequest.show });
+    if (viewRequest.serial !== 0) changeFrame({ kind: "show", show: viewRequest.show });
   }, [viewRequest]);
 
   const lastPlayheadTick = useRef(playheadTick);
   useEffect(() => {
-    const ranOff = ranOffView(latest.current.view, lastPlayheadTick.current, playheadTick);
+    const fromTick = lastPlayheadTick.current;
     lastPlayheadTick.current = playheadTick;
-    if (playing && ranOff && !dragUnderway.current) change({ kind: "ranOff", playheadTick });
+    if (playing && !dragUnderway.current) changeFrame({ kind: "playheadMoved", fromTick, toTick: playheadTick });
   }, [playheadTick, playing]);
   useEffect(() => {
-    if (playing) change({ kind: "playing", playheadTick: latest.current.playheadTick });
+    if (playing) changeFrame({ kind: "playing", playheadTick: latest.current.playheadTick });
   }, [playing]);
 
   return { view: frame.view, wheelArea, dragUnderway };

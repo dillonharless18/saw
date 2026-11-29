@@ -712,16 +712,59 @@ fn a_project_or_chat_file_that_links_to_a_device_is_refused() {
 
 #[cfg(unix)]
 #[test]
-fn a_project_or_chat_file_that_links_to_an_ordinary_file_opens_as_before() {
+fn a_project_or_chat_file_that_links_to_an_ordinary_file_in_its_folder_opens_as_before() {
     let folder = song_folder("file-links-to-a-file");
     storage::save(&folder, &busy_project()).unwrap();
     storage::save_chat(&folder, &[]).unwrap();
+    fs::create_dir_all(folder.join("kept")).unwrap();
     for file in ["project.json", "chat.json"] {
-        fs::rename(folder.join(file), folder.parent().unwrap().join(file)).unwrap();
-        std::os::unix::fs::symlink(Path::new("..").join(file), folder.join(file)).unwrap();
+        fs::rename(folder.join(file), folder.join("kept").join(file)).unwrap();
+        std::os::unix::fs::symlink(Path::new("kept").join(file), folder.join(file)).unwrap();
     }
     assert_eq!(storage::open(&folder).unwrap(), busy_project());
     assert_eq!(storage::open_chat(&folder).unwrap(), []);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_project_folder_reached_through_a_link_opens_as_before() {
+    let folder = song_folder("folder-through-a-link");
+    storage::save(&folder, &busy_project()).unwrap();
+    storage::save_chat(&folder, &[]).unwrap();
+    let linked = folder.parent().unwrap().join("Linked.saw");
+    std::os::unix::fs::symlink("Song.saw", &linked).unwrap();
+    assert_eq!(storage::open(&linked).unwrap(), busy_project());
+    assert_eq!(storage::open_chat(&linked).unwrap(), []);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_project_or_chat_file_that_links_out_of_its_folder_is_not_read_and_a_save_keeps_none_of_it() {
+    let root = scratch("links-out-of-the-folder");
+    let other = root.join("Other.saw");
+    let mut theirs = busy_project();
+    theirs.apply(Command::AddTrack { name: "Private".to_string(), sound: Sound::Synth }).unwrap();
+    storage::save(&other, &theirs).unwrap();
+    let private = vec![storage::ChatEntry { from: storage::Speaker::User, text: "my own words".to_string(), proposal: None, settings: Vec::new() }];
+    storage::save_chat(&other, &private).unwrap();
+    let kept = (fs::read(other.join("project.json")).unwrap(), fs::read(other.join("chat.json")).unwrap());
+    let shared = root.join("Shared.saw");
+    fs::create_dir_all(&shared).unwrap();
+    for file in ["project.json", "chat.json"] {
+        std::os::unix::fs::symlink(Path::new("..").join("Other.saw").join(file), shared.join(file)).unwrap();
+    }
+
+    assert_eq!(storage::open(&shared).unwrap_err().to_string(), "it could not be read: the project file lies outside the project folder");
+    assert_eq!(storage::open_chat(&shared).unwrap_err().to_string(), "it could not be read: the chat file lies outside the project folder");
+
+    storage::save_chat(&shared, &[]).unwrap();
+    storage::save(&shared, &busy_project()).unwrap();
+    for file in ["project.json", "chat.json"] {
+        assert!(fs::symlink_metadata(shared.join(file)).unwrap().is_file());
+        let text = fs::read_to_string(shared.join(file)).unwrap();
+        assert!(!text.contains("Private") && !text.contains("my own words"), "{text}");
+    }
+    assert_eq!((fs::read(other.join("project.json")).unwrap(), fs::read(other.join("chat.json")).unwrap()), kept);
 }
 
 #[test]

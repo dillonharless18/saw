@@ -844,7 +844,7 @@ fn not_written(e: std::io::Error) -> StorageError {
 }
 
 pub fn open(folder: &Path) -> Result<Project, StorageError> {
-    let bytes = read_whole(&folder.join(PROJECT_FILE), &PROJECT_KIND).map_err(|e| {
+    let bytes = read_whole(folder, PROJECT_FILE, &PROJECT_KIND).map_err(|e| {
         if means_no_project_there(e.kind()) {
             StorageError::NotAProject
         } else {
@@ -856,15 +856,25 @@ pub fn open(folder: &Path) -> Result<Project, StorageError> {
     Ok(project)
 }
 
-fn read_whole(path: &Path, kind: &FileKind) -> std::io::Result<Vec<u8>> {
-    let found = fs::metadata(path)?;
+fn read_whole(folder: &Path, file_name: &str, kind: &FileKind) -> std::io::Result<Vec<u8>> {
+    let path = folder.join(file_name);
+    let found = fs::metadata(&path)?;
     if !found.is_file() {
         return Err(std::io::Error::other(format!("the {} is not an ordinary file", kind.called)));
     }
+    let path = inside(folder, &path, kind)?;
     check_held(found.len(), kind)?;
-    let bytes = read_enough_to_tell_it_is_too_large(path, kind.largest_bytes)?;
+    let bytes = read_enough_to_tell_it_is_too_large(&path, kind.largest_bytes)?;
     check_held(bytes.len() as u64, kind)?;
     Ok(bytes)
+}
+
+fn inside(folder: &Path, path: &Path, kind: &FileKind) -> std::io::Result<PathBuf> {
+    let resolved = fs::canonicalize(path)?;
+    if !resolved.starts_with(fs::canonicalize(folder)?) {
+        return Err(std::io::Error::other(format!("the {} lies outside the project folder", kind.called)));
+    }
+    Ok(resolved)
 }
 
 fn check_held(bytes: u64, kind: &FileKind) -> std::io::Result<()> {
@@ -1032,7 +1042,7 @@ fn chat_file_text(entries: &[ChatEntry]) -> String {
 }
 
 pub fn open_chat(folder: &Path) -> Result<Vec<ChatEntry>, StorageError> {
-    let Some(bytes) = read_if_there(&folder.join(CHAT_FILE), &CHAT_KIND)? else {
+    let Some(bytes) = read_if_there(folder, CHAT_FILE, &CHAT_KIND)? else {
         return Ok(Vec::new());
     };
     let file: ChatFileIn = parse_file(&as_text(bytes, &CHAT_KIND)?, &CHAT_KIND)?;
@@ -1043,8 +1053,8 @@ pub fn open_chat(folder: &Path) -> Result<Vec<ChatEntry>, StorageError> {
     Ok(file.entries)
 }
 
-fn read_if_there(path: &Path, kind: &FileKind) -> Result<Option<Vec<u8>>, StorageError> {
-    match read_whole(path, kind) {
+fn read_if_there(folder: &Path, file_name: &str, kind: &FileKind) -> Result<Option<Vec<u8>>, StorageError> {
+    match read_whole(folder, file_name, kind) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
         Err(e) => Err(not_read(e)),

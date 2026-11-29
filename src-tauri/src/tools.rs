@@ -141,62 +141,58 @@ enum TransformDto {
     ShiftPad { pads: i32 },
 }
 
-impl TransformDto {
-    fn into_transform(self) -> (Transform, String) {
-        match self {
-            TransformDto::Transpose { semitones } => (
-                Transform::Transpose { semitones },
-                format!(
-                    "transposed {} by {} semitone(s)",
-                    if semitones < 0 { "down" } else { "up" },
-                    semitones.unsigned_abs()
-                ),
-            ),
-            TransformDto::Quantise { step_ticks } => (
-                Transform::Quantise { step_ticks },
-                "moved to the nearest step".to_string(),
-            ),
-            TransformDto::SetVelocity { velocity } => (
-                Transform::SetVelocity { velocity },
-                format!("set to velocity {velocity}"),
-            ),
-            TransformDto::ScaleVelocity { percent } => (
-                Transform::ScaleVelocity { percent },
-                format!("played {percent}% as hard"),
-            ),
-            TransformDto::ChangeVelocity { amount } => (
-                Transform::ChangeVelocity { amount },
-                format!("made {} {}", amount.unsigned_abs(), if amount < 0 { "quieter" } else { "louder" }),
-            ),
-            TransformDto::Move { ticks } => (
-                Transform::Move { ticks },
-                format!(
-                    "moved {} tick(s) {} (960 ticks to a quarter note)",
-                    ticks.unsigned_abs(),
-                    if ticks < 0 { "earlier" } else { "later" }
-                ),
-            ),
-            TransformDto::SetLength { ticks } => (Transform::SetLength { ticks }, format!("made {ticks} tick(s) long")),
-            TransformDto::ScaleLength { percent } => (
-                Transform::ScaleLength { percent },
-                format!("made {percent}% as long"),
-            ),
-            TransformDto::ChangeLength { ticks } => (
-                Transform::ChangeLength { ticks },
-                format!(
-                    "made {} tick(s) {} (960 ticks to a quarter note)",
-                    ticks.unsigned_abs(),
-                    if ticks < 0 { "shorter" } else { "longer" }
-                ),
-            ),
-            TransformDto::SnapEnds { step_ticks } => (
-                Transform::SnapEnds { step_ticks },
-                "ended on the nearest step".to_string(),
-            ),
-            TransformDto::ShiftPad { pads } => (
-                Transform::ShiftPad { pads },
-                format!("moved {} {} pad(s)", if pads < 0 { "down" } else { "up" }, pads.unsigned_abs()),
-            ),
+impl From<TransformDto> for Transform {
+    fn from(asked: TransformDto) -> Self {
+        match asked {
+            TransformDto::Transpose { semitones } => Transform::Transpose { semitones },
+            TransformDto::Quantise { step_ticks } => Transform::Quantise { step_ticks },
+            TransformDto::SetVelocity { velocity } => Transform::SetVelocity { velocity },
+            TransformDto::ScaleVelocity { percent } => Transform::ScaleVelocity { percent },
+            TransformDto::ChangeVelocity { amount } => Transform::ChangeVelocity { amount },
+            TransformDto::Move { ticks } => Transform::Move { ticks },
+            TransformDto::SetLength { ticks } => Transform::SetLength { ticks },
+            TransformDto::ScaleLength { percent } => Transform::ScaleLength { percent },
+            TransformDto::ChangeLength { ticks } => Transform::ChangeLength { ticks },
+            TransformDto::SnapEnds { step_ticks } => Transform::SnapEnds { step_ticks },
+            TransformDto::ShiftPad { pads } => Transform::ShiftPad { pads },
+        }
+    }
+}
+
+fn below_zero_or(amount: i64, below_zero: &'static str, otherwise: &'static str) -> &'static str {
+    if amount < 0 { below_zero } else { otherwise }
+}
+
+const TICKS_TO_A_QUARTER_NOTE: &str = "(960 ticks to a quarter note)";
+
+fn what_the_transform_did(transform: Transform) -> String {
+    match transform {
+        Transform::Transpose { semitones } => format!(
+            "transposed {} by {} semitone(s)",
+            below_zero_or(semitones.into(), "down", "up"),
+            semitones.unsigned_abs()
+        ),
+        Transform::Quantise { .. } => "moved to the nearest step".to_string(),
+        Transform::SetVelocity { velocity } => format!("set to velocity {velocity}"),
+        Transform::ScaleVelocity { percent } => format!("played {percent}% as hard"),
+        Transform::ChangeVelocity { amount } => {
+            format!("made {} {}", amount.unsigned_abs(), below_zero_or(amount.into(), "quieter", "louder"))
+        }
+        Transform::Move { ticks } => format!(
+            "moved {} tick(s) {} {TICKS_TO_A_QUARTER_NOTE}",
+            ticks.unsigned_abs(),
+            below_zero_or(ticks, "earlier", "later")
+        ),
+        Transform::SetLength { ticks } => format!("made {ticks} tick(s) long"),
+        Transform::ScaleLength { percent } => format!("made {percent}% as long"),
+        Transform::ChangeLength { ticks } => format!(
+            "made {} tick(s) {} {TICKS_TO_A_QUARTER_NOTE}",
+            ticks.unsigned_abs(),
+            below_zero_or(ticks, "shorter", "longer")
+        ),
+        Transform::SnapEnds { .. } => "ended on the nearest step".to_string(),
+        Transform::ShiftPad { pads } => {
+            format!("moved {} {} pad(s)", below_zero_or(pads.into(), "down", "up"), pads.unsigned_abs())
         }
     }
 }
@@ -267,7 +263,8 @@ pub(crate) fn transform_notes(state: tauri::State<'_, AppState>, request: NotesT
         transform,
     } = request;
     let chosen = NotesToTransform::asked(notes, track, start_bar, end_bar)?;
-    let (transform, done) = transform.into_transform();
+    let transform = Transform::from(transform);
+    let done = what_the_transform_did(transform);
     let mut session = lock(&state.session, "session")?;
     let replaced = session.proposal().is_some();
     let proposal = session.transform_notes(chosen.target(), transform).map_err(|e| e.to_string())?;
@@ -592,7 +589,7 @@ mod tests {
     use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json};
 
     fn transform(json: &str) -> Transform {
-        serde_json::from_str::<TransformDto>(json).expect("the page's words for a transform").into_transform().0
+        serde_json::from_str::<TransformDto>(json).expect("the page's words for a transform").into()
     }
 
     #[test]
@@ -834,7 +831,7 @@ mod tests {
 
     #[test]
     fn a_transform_summary_says_what_was_done_and_that_another_call_starts_again() {
-        let (_, done) = serde_json::from_str::<TransformDto>(r#"{"type":"transpose","semitones":-3}"#).unwrap().into_transform();
+        let done = what_the_transform_did(serde_json::from_str::<TransformDto>(r#"{"type":"transpose","semitones":-3}"#).unwrap().into());
         assert_eq!(
             transform_summary(4, &done, false),
             "Proposed: 4 note(s) transposed down by 3 semitone(s); every other note is untouched. The user sees the \
@@ -849,7 +846,7 @@ mod tests {
 
     #[test]
     fn each_transform_is_said_in_a_few_words() {
-        let done = |json: &str| serde_json::from_str::<TransformDto>(json).unwrap().into_transform().1;
+        let done = |json: &str| what_the_transform_did(serde_json::from_str::<TransformDto>(json).unwrap().into());
         assert_eq!(done(r#"{"type":"transpose","semitones":7}"#), "transposed up by 7 semitone(s)");
         assert_eq!(done(r#"{"type":"quantise","stepTicks":240}"#), "moved to the nearest step");
         assert_eq!(done(r#"{"type":"snapEnds","stepTicks":240}"#), "ended on the nearest step");

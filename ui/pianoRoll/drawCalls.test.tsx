@@ -1,0 +1,180 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import type { NoteRef, NoteView, ProjectView, ProposalView } from "../bridge";
+import { useCanvasStandIn } from "../testing/canvasStandIn";
+import { PADS } from "../testing/fakeBridge";
+import { GRID_STEP, GUTTER, high, low, project, ref, useFixedRollSize } from "../testing/rollFixture";
+import { NO_VIEW_REQUEST, PAD_GUTTER, PianoRoll, type PianoRollProps } from "./PianoRoll";
+
+const THEME_TOKENS = [
+  "--surface",
+  "--key-white",
+  "--key-black",
+  "--grid-line",
+  "--grid-bar-line",
+  "--text-muted",
+  "--note",
+  "--note-selected",
+  "--note-ghost",
+  "--note-behind",
+  "--note-proposed",
+  "--playhead",
+  "--loop-region",
+  "--scale-marker",
+  "--scale-root-line",
+];
+
+beforeEach(() => {
+  useFixedRollSize();
+  for (const token of THEME_TOKENS) document.documentElement.style.setProperty(token, token.slice(2));
+});
+afterEach(() => {
+  cleanup();
+  for (const token of THEME_TOKENS) document.documentElement.style.removeProperty(token);
+});
+
+const middle: NoteView = { clipId: 1, noteId: 3, trackId: 1, pitch: 60, startTick: 1_920, durationTicks: 480, velocity: 40 };
+const other: NoteView = { clipId: 9, noteId: 1, trackId: 2, pitch: 55, startTick: 960, durationTicks: 1_920, velocity: 100 };
+const inC: ProjectView = {
+  ...project,
+  notes: [low, middle, high],
+  key: { root: 0, scale: "major", pitchClasses: [0, 2, 4, 5, 7, 9, 11] },
+  loopRange: { startTick: 960, endTick: 4_800 },
+};
+
+function proposalHearing(hearing: ProposalView["hearing"]): ProposalView {
+  return {
+    id: 1,
+    variations: [{ label: "", added: 1, removed: 1 }],
+    selected: 0,
+    parts: [
+      {
+        trackId: 1,
+        range: { startTick: 0, endTick: 7_680 },
+        removed: [ref(middle)],
+        added: [{ pitch: 64, startTick: 2_400, durationTicks: 720, velocity: 90 }],
+      },
+    ],
+    hearing,
+  };
+}
+
+const hit = (noteId: number, pitch: number, startTick: number): NoteView => ({
+  clipId: 2,
+  noteId,
+  trackId: 1,
+  pitch,
+  startTick,
+  durationTicks: GRID_STEP,
+  velocity: 100,
+});
+const beat: ProjectView = { ...project, notes: [hit(1, 36, 0), hit(2, 38, 960), hit(3, 42, 1_200)] };
+
+describe("the roll's drawing calls", () => {
+  let frame: string[] = [];
+  const onRoll = (canvas: HTMLCanvasElement) => canvas.getAttribute("aria-label") !== "Ruler";
+  const shown = (value: unknown) => (Array.isArray(value) ? JSON.stringify(value) : String(value));
+  useCanvasStandIn(
+    (method, args, canvas) => {
+      if (!onRoll(canvas)) return;
+      if (method === "setTransform") frame = [];
+      frame.push(`${method}(${args.map(shown).join(", ")})`);
+    },
+    (property, value, canvas) => {
+      if (onRoll(canvas)) frame.push(`${property} = ${shown(value)}`);
+    },
+  );
+
+  function renderRoll(props: Partial<PianoRollProps> = {}) {
+    frame = [];
+    render(
+      <PianoRoll
+        project={inC}
+        playheadTick={1_000}
+        selection={[]}
+        grid={GRID_STEP}
+        onEdit={() => {}}
+        onSelect={() => {}}
+        onSeek={() => {}}
+        playing={false}
+        viewRequest={NO_VIEW_REQUEST}
+        {...props}
+      />,
+    );
+    return screen.getByLabelText(props.pads ? "Step grid" : "Piano roll");
+  }
+
+  async function pressAndMove(canvas: HTMLElement, from: { clientX: number; clientY: number }, to: { clientX: number; clientY: number }) {
+    await act(async () => {
+      fireEvent.mouseDown(canvas, { button: 0, ...from });
+      fireEvent.mouseMove(window, to);
+    });
+  }
+
+  it("draws notes in a key over the loop, with the other tracks' notes behind and the playhead", () => {
+    renderRoll({ behind: [other] });
+    expect(frame).toMatchSnapshot();
+  });
+
+  it("draws a selected note in its own colour", () => {
+    const selection: NoteRef[] = [ref(middle)];
+    renderRoll({ selection });
+    expect(frame).toMatchSnapshot();
+  });
+
+  it("draws beat lines only when the grid is coarser than a beat", () => {
+    renderRoll({ grid: 1_920, project: { ...inC, key: null } });
+    expect(frame).toMatchSnapshot();
+  });
+
+  it("draws an open proposal while it is heard: removed notes as ghosts, added notes filled", () => {
+    renderRoll({ project: { ...inC, proposal: proposalHearing("proposal") } });
+    expect(frame).toMatchSnapshot();
+  });
+
+  it("draws an open proposal while the original is heard: removed notes ringed, added notes outlined", () => {
+    renderRoll({ project: { ...inC, proposal: proposalHearing("original") } });
+    expect(frame).toMatchSnapshot();
+  });
+
+  it("draws the step grid's pad rows and cells on a drum track", () => {
+    renderRoll({ project: beat, pads: PADS, playheadTick: 0 });
+    expect(frame).toMatchSnapshot();
+  });
+
+  it("draws the step grid with no cells when the steps are too narrow", () => {
+    renderRoll({ project: beat, pads: PADS, grid: 30, playheadTick: 0 });
+    expect(frame).toMatchSnapshot();
+  });
+
+  it("draws a moved note where it would land, its original as a ghost", async () => {
+    const canvas = renderRoll();
+    await pressAndMove(canvas, { clientX: GUTTER + 200, clientY: 230 }, { clientX: GUTTER + 300, clientY: 190 });
+    expect(frame).toMatchSnapshot();
+  });
+
+  it("draws a selection being moved together", async () => {
+    const canvas = renderRoll({ selection: [ref(low), ref(middle)] });
+    await pressAndMove(canvas, { clientX: GUTTER + 200, clientY: 230 }, { clientX: GUTTER + 104, clientY: 250 });
+    expect(frame).toMatchSnapshot();
+  });
+
+  it("draws a resized note at its new length", async () => {
+    const canvas = renderRoll();
+    await pressAndMove(canvas, { clientX: GUTTER + 239, clientY: 230 }, { clientX: GUTTER + 300, clientY: 230 });
+    expect(frame).toMatchSnapshot();
+  });
+
+  it("draws the box being dragged out", async () => {
+    const canvas = renderRoll();
+    await pressAndMove(canvas, { clientX: GUTTER + 700, clientY: 400 }, { clientX: GUTTER + 600, clientY: 300 });
+    expect(frame).toMatchSnapshot();
+  });
+
+  it("draws a hit being moved on the step grid", async () => {
+    const canvas = renderRoll({ project: beat, pads: PADS, playheadTick: 0 });
+    await pressAndMove(canvas, { clientX: PAD_GUTTER + 10, clientY: 450 }, { clientX: PAD_GUTTER + 60, clientY: 390 });
+    expect(frame).toMatchSnapshot();
+  });
+});

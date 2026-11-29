@@ -1,0 +1,50 @@
+# 15. The page reaches the core through one bridge, faked in tests
+
+## Context
+
+The page (React and TypeScript under `ui/`) and the core and engine
+(Rust, behind the Tauri shell) run in different processes. Every word
+the core says, every rule it keeps and every sample the engine plays is
+tested in Rust. The page's tests need to drive the whole page, keyboard
+and canvas included, without starting the shell or the audio device.
+
+## Decision
+
+- **One interface, `Bridge` in `ui/bridge.ts`, is the page's only way
+  to the core and the engine.** No other module imports Tauri. Audio
+  never passes through it: the engine plays on its own, and the page
+  hears only where the playhead is and whether it is playing.
+- **`tauriBridge` holds no logic.** Each method is one `invoke` of a
+  shell command or one `listen` to an event. The command names, their
+  argument keys, the payload shapes and the event names are the shell's
+  contract (the `#[serde(rename_all = "camelCase")]` types of
+  `src-tauri/src/lib.rs`, which mirror the core's `ProjectView`,
+  `ProposalView`, `NoteRef`, `Command` and `ChatEntry`), and change only
+  together with it. The TypeScript names for numbers (`Tick`, `Pitch`,
+  `TrackId` and the rest) are plain aliases, so they change no shape.
+- **The core answers with the project as it is now.** An edit, an undo,
+  a setting or a proposal answers with the whole `ProjectView` (and the
+  notes it touched, where there are any), and the page draws that
+  rather than working the change out for itself. The page keeps no table of its own
+  either: the sounds, the drum kit's pads and the scales come from the
+  core.
+- **A refusal is a rejected promise carrying the command's error
+  string**, in words for the user, or for Claude when Claude asked
+  (ADR 0003). The page shows or passes on those words as they are.
+- **The UI tests fake the bridge and nothing else.**
+  `ui/testing/fakeBridge.ts` is the one fake: it records each call and
+  plays the core's part with stand-ins a test can set (`respond…`,
+  `refuse…`, `nextProposal` and the like). Everything inside the page
+  runs for real. The fake must satisfy `Bridge`, so a new command
+  cannot be left out of it.
+
+## Consequences
+
+- A new command is a method on `Bridge`, a line in `tauriBridge`, a
+  command in the shell, and a method in the fake.
+- The fake's answers are stand-ins, not the core's rules: where a test
+  needs the core's own words or behaviour, the fake copies them, and
+  the core's tests are what pin them. `ui/testing/fakeBridge.test.ts`
+  pins what the fake itself answers.
+- No page test runs `tauriBridge`. A wrong command name or argument
+  key there is caught only when the app runs.

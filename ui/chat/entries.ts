@@ -45,10 +45,13 @@ export function claimCards(
   return { cards: { proposal, settings }, left: { written: null, applied: settings ? [] : applied } };
 }
 
+export const acceptanceOf = (id: number, accepted: readonly AcceptedProposal[]): AcceptedProposal | undefined =>
+  accepted.find((a) => a.id === id);
+
 export function savedEntry(entry: Entry, accepted: readonly AcceptedProposal[], doneSteps: readonly number[]): SavedChatEntry {
   const saved: SavedChatEntry = { from: entry.from, text: entry.text };
   if (entry.proposal) {
-    const accepting = accepted.find((a) => a.id === entry.proposal?.id);
+    const accepting = acceptanceOf(entry.proposal.id, accepted);
     saved.proposal = accepting
       ? { outcome: "accepted", variation: accepting.variation, added: accepting.added }
       : { outcome: "discarded" };

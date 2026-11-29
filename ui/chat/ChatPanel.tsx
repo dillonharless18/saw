@@ -16,6 +16,7 @@ import { ask, type ChatEvent } from "../model/chat";
 import type { ModelMessage, ModelProvider } from "../model/provider";
 import { claudeTools } from "../model/tools";
 import {
+  acceptanceOf,
   claimCards,
   hasNoCard,
   standingOf,
@@ -100,7 +101,7 @@ function CurrentEntry({ entry, open, accepted, answers, settingsCard }: CurrentE
       {proposal && (
         <ProposalCard
           open={open?.id === proposal.id ? open : null}
-          accepted={accepted.find((a) => a.id === proposal.id)}
+          accepted={acceptanceOf(proposal.id, accepted)}
           {...answers}
         />
       )}

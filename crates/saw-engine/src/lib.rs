@@ -43,6 +43,12 @@ struct SequenceNote {
     velocity: u8,
 }
 
+impl SequenceNote {
+    fn sounds_at(&self, frame: u64) -> bool {
+        self.start_frame < frame && frame < self.end_frame
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Played {
     Held(Patch),
@@ -426,7 +432,7 @@ impl AudioProcessor {
         let position = self.position;
         for n in 0..self.next_note {
             let note = self.sequence.notes[n];
-            if note.start_frame < position && position < note.end_frame {
+            if note.sounds_at(position) {
                 self.hold(note);
             }
         }

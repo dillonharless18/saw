@@ -5,7 +5,7 @@ import { dragEffect, gestureOutcome, pressOutcome, type Drag, type PressOutcome 
 import { paintRoll, themeColours } from "./paintRoll";
 import { rollPicture } from "./rollPicture";
 import { Ruler } from "./Ruler";
-import { fitted, follow, isFitted, keepInside, scrollBy, showing, zoomAt, type View, type ViewLimits } from "./view";
+import { fitted, follow, isFitted, keepInside, ranOffView, scrollBy, showing, zoomAt, type View, type ViewLimits } from "./view";
 import {
   cursorAt,
   firstPitchRange,
@@ -32,11 +32,6 @@ type TakenPress = Exclude<PressOutcome, { kind: "ignore" }>;
 export const WHEEL_ZOOM_RATE = 0.01;
 const MAX_WHEEL_ZOOM_STEP = 70;
 const PX_PER_WHEEL_LINE = 16;
-
-function ranOffView(view: View, before: number, now: number): boolean {
-  const inView = (tick: number) => tick >= view.startTick && tick < view.endTick;
-  return inView(before) && !inView(now);
-}
 
 function blurFocusedField() {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();

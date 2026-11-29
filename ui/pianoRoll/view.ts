@@ -15,6 +15,7 @@ export interface ViewLimits {
 }
 
 const spanOf = (view: View) => view.endTick - view.startTick;
+const shows = (view: View, tick: number) => tick >= view.startTick && tick < view.endTick;
 
 /** The whole project. */
 export function fitted(limits: ViewLimits): View {
@@ -59,8 +60,12 @@ export function scrollBy(view: View, deltaTicks: number, limits: ViewLimits): Vi
  * left edge. Returns the same view when nothing needs to move.
  */
 export function follow(view: View, playheadTick: number, limits: ViewLimits): View {
-  if (playheadTick >= view.startTick && playheadTick < view.endTick) return view;
+  if (shows(view, playheadTick)) return view;
   return placed(playheadTick, spanOf(view), limits);
+}
+
+export function ranOffView(view: View, before: number, now: number): boolean {
+  return shows(view, before) && !shows(view, now);
 }
 
 /** Whether the view shows the whole project. */

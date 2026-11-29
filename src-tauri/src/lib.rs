@@ -4,7 +4,7 @@ use std::thread;
 use std::time::Duration;
 
 use saw_core::{
-    Clip, ClipContent, ClipId, ClipPlacement, Command, CommandError, Hearing, Key, NoteId, NoteRef, PADS, Pad, Project, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, Sound, TimeSignature,
+    ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Hearing, Key, NoteId, NoteRef, PADS, Pad, Project, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, Sound, TimeSignature,
     Track, TrackId, TrackSetting, Variation,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
@@ -224,6 +224,7 @@ struct ClipView {
     id: u32,
     start_tick: u64,
     length_ticks: u64,
+    end_tick: u64,
     kind: ClipKindView,
 }
 
@@ -234,12 +235,13 @@ enum ClipKindView {
 }
 
 impl ClipView {
-    fn of(placement: ClipPlacement, clip: &Clip) -> Self {
+    fn of(on: ClipOnTimeline) -> Self {
         ClipView {
-            id: placement.clip.0,
-            start_tick: placement.start_tick,
-            length_ticks: clip.length_ticks,
-            kind: match clip.content {
+            id: on.placement.clip.0,
+            start_tick: on.placement.start_tick,
+            length_ticks: on.clip.length_ticks,
+            end_tick: on.heard.end,
+            kind: match on.clip.content {
                 ClipContent::Midi { .. } => ClipKindView::Midi,
             },
         }
@@ -257,7 +259,7 @@ impl TrackView {
             volume: track.volume,
             shown_on_others: track.shown_on_others,
             shows_others: track.shows_others,
-            clips: project.clips_on(track).into_iter().map(|(placement, clip)| ClipView::of(placement, clip)).collect(),
+            clips: project.clips_on(track).into_iter().map(ClipView::of).collect(),
         }
     }
 }
@@ -935,7 +937,7 @@ pub fn run() {
 mod tests {
     use super::*;
     use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json};
-    use saw_core::{Note, NotesWrite, Part, TrackChange};
+    use saw_core::{Clip, Note, NotesWrite, Part, TrackChange};
 
     fn edit(json: &str) -> Result<Command, String> {
         Command::try_from(serde_json::from_str::<CommandDto>(json).expect("the page's words for an edit"))
@@ -1104,7 +1106,7 @@ mod tests {
             keys_of(&project["tracks"][0]),
             ["clips", "id", "muted", "name", "shownOnOthers", "showsOthers", "soloed", "sound", "volume"]
         );
-        assert_eq!(keys_of(&project["tracks"][0]["clips"][0]), ["id", "kind", "lengthTicks", "startTick"]);
+        assert_eq!(keys_of(&project["tracks"][0]["clips"][0]), ["endTick", "id", "kind", "lengthTicks", "startTick"]);
         assert_eq!(keys_of(&project["sounds"][0]), ["highPitch", "id", "kit", "lowPitch", "name", "oneNoteAtATime"]);
         assert_eq!(keys_of(&project["pads"][0]), ["name", "pitch"]);
         assert_eq!(
@@ -1124,7 +1126,13 @@ mod tests {
             let clip = track.placements[0].clip;
             assert_eq!(
                 seen["clips"],
-                serde_json::json!([{ "id": clip.0, "startTick": 0, "lengthTicks": project.length_ticks(), "kind": "midi" }]),
+                serde_json::json!([{
+                    "id": clip.0,
+                    "startTick": 0,
+                    "lengthTicks": project.length_ticks(),
+                    "endTick": project.length_ticks(),
+                    "kind": "midi"
+                }]),
                 "{}",
                 track.name
             );
@@ -1133,22 +1141,25 @@ mod tests {
     }
 
     #[test]
-    fn a_tracks_clips_reach_the_page_in_the_order_they_play() {
+    fn a_tracks_clips_reach_the_page_in_the_order_they_play_each_ending_by_the_projects_end() {
         let mut project = Project::new(120.0, TimeSignature::new(4, 4));
         let track = project.add_track("Synth");
         let bar = project.time_signature().ticks_per_bar();
-        let later = project.add_clip(Clip::midi(bar, Vec::new()));
-        let earlier = project.add_clip(Clip::midi(2 * bar, Vec::new()));
-        project.place_clip(track, later, 3 * bar);
-        project.place_clip(track, earlier, 0);
+        let past_the_end = project.add_clip(Clip::midi(bar, Vec::new()));
+        let running_past_the_end = project.add_clip(Clip::midi(2 * bar, Vec::new()));
+        let first = project.add_clip(Clip::midi(2 * bar, Vec::new()));
+        project.place_clip(track, past_the_end, 5 * bar);
+        project.place_clip(track, running_past_the_end, 3 * bar);
+        project.place_clip(track, first, 0);
 
         let clips = page_json(ProjectView::of(&Session::new(project)))["tracks"][0]["clips"].clone();
 
         assert_eq!(
             clips,
             serde_json::json!([
-                { "id": earlier.0, "startTick": 0, "lengthTicks": 2 * bar, "kind": "midi" },
-                { "id": later.0, "startTick": 3 * bar, "lengthTicks": bar, "kind": "midi" },
+                { "id": first.0, "startTick": 0, "lengthTicks": 2 * bar, "endTick": 2 * bar, "kind": "midi" },
+                { "id": running_past_the_end.0, "startTick": 3 * bar, "lengthTicks": 2 * bar, "endTick": 4 * bar, "kind": "midi" },
+                { "id": past_the_end.0, "startTick": 5 * bar, "lengthTicks": bar, "endTick": 5 * bar, "kind": "midi" },
             ])
         );
     }

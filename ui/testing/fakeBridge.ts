@@ -176,11 +176,12 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
     if (place < 0) throw `nothing was changed: there is no track named "${change.track}".`;
     const name = change.name ?? `${change.track} copy`;
     const id = nextId(tracks.map((t) => t.id));
-    const clipId = nextId(notes.map((note) => note.clipId));
+    const clipId = nextId([...notes.map((note) => note.clipId), ...tracks.flatMap((t) => t.clips.map((clip) => clip.id))]);
     const copied = notes.filter((note) => note.trackId === tracks[place].id).map((note) => ({ ...note, trackId: id, clipId }));
+    const clips = tracks[place].clips.map((clip, nth) => ({ ...clip, id: clipId + nth }));
     const withIts = copied.length === 0 ? "it has no notes" : `with its ${notesCounted(copied.length)}`;
     return {
-      tracks: [...tracks.slice(0, place + 1), { ...tracks[place], id, name }, ...tracks.slice(place + 1)],
+      tracks: [...tracks.slice(0, place + 1), { ...tracks[place], id, name, clips }, ...tracks.slice(place + 1)],
       notes: [...notes, ...copied],
       line: `Duplicated the track "${change.track}" as "${name}" (${withIts})`,
     };

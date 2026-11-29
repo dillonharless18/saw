@@ -12,10 +12,11 @@ const clip = (id: number, firstBar: number, bars: number): ClipView => ({
   id,
   startTick: (firstBar - 1) * BAR,
   lengthTicks: bars * BAR,
+  endTick: (firstBar - 1 + bars) * BAR,
   kind: "midi",
 });
 
-const blocksOf = (clips: ClipView[], view = fittedView) => clipBlocks(clips, view, BAR, LENGTH);
+const blocksOf = (clips: ClipView[], view = fittedView) => clipBlocks(clips, view, BAR);
 
 describe("a clip's block", () => {
   it("lines up with the bars the clip covers", () => {
@@ -46,12 +47,20 @@ describe("a clip's block", () => {
     expect(blocksOf([clip(1, 3, 2)], barsOneToTwo)).toEqual([]);
   });
 
-  it("ends where the project ends, though the clip runs past it", () => {
-    expect(blocksOf([clip(1, 1, 12)])).toEqual([{ id: 1, left: 0, width: 8 * PX_PER_BAR, firstBar: 1, lastBar: 8 }]);
+  it("ends where the clip stops being heard, though the clip runs past it", () => {
+    const cutAtTheProjectsEnd = { ...clip(1, 1, 12), endTick: LENGTH };
+
+    expect(blocksOf([cutAtTheProjectsEnd])).toEqual([{ id: 1, left: 0, width: 8 * PX_PER_BAR, firstBar: 1, lastBar: 8 }]);
+  });
+
+  it("is left out when the clip starts past the project's end", () => {
+    const whollyPastTheEnd = { ...clip(1, 10, 1), endTick: 9 * BAR };
+
+    expect(blocksOf([whollyPastTheEnd], { startTick: 0, endTick: 12 * BAR, width: 1200 })).toEqual([]);
   });
 
   it("covers each bar a clip off the bar lines reaches into", () => {
-    const fromBeatTwoOfBarTwo = { id: 1, startTick: BAR + 960, lengthTicks: BAR, kind: "midi" as const };
+    const fromBeatTwoOfBarTwo = { id: 1, startTick: BAR + 960, lengthTicks: BAR, endTick: 2 * BAR + 960, kind: "midi" as const };
 
     expect(blocksOf([fromBeatTwoOfBarTwo])[0]).toMatchObject({ firstBar: 2, lastBar: 3 });
   });

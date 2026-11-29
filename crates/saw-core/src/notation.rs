@@ -112,28 +112,27 @@ fn runs_of_equal_counts(per_bar: &[(u64, usize)]) -> Vec<BarRun> {
     runs
 }
 
-fn bar_span<N: PartialEq + fmt::Display>(first: N, last: N) -> String {
+fn bar_span(first: u64, last: u64) -> String {
     if first == last { format!("{first}") } else { format!("{first}-{last}") }
 }
 
-fn clip_bars(spans: impl IntoIterator<Item = Range<u64>>, ticks_per_bar: u64, project_ticks: u64) -> Vec<RangeInclusive<u32>> {
-    let bar_of = |tick: u64| (tick / ticks_per_bar) as u32 + 1;
-    spans
-        .into_iter()
-        .map(|span| span.start..span.end.min(project_ticks))
-        .filter(|span| !span.is_empty())
-        .map(|span| bar_of(span.start)..=bar_of(span.end - 1))
-        .collect()
+fn bars_covered(span: &Range<u64>, ticks_per_bar: u64) -> (u64, u64) {
+    (span.start / ticks_per_bar + 1, (span.end - 1) / ticks_per_bar + 1)
 }
 
-fn clips_in_words(bars: &[RangeInclusive<u32>], length_bars: u32) -> String {
-    let spans: Vec<String> = bars.iter().map(|span| bar_span(span.start(), span.end())).collect();
-    match bars {
+fn clips_in_words(spans: &[Range<u64>], ticks_per_bar: u64, project_ticks: u64) -> String {
+    let in_bars = |span: &Range<u64>| {
+        let (first, last) = bars_covered(span, ticks_per_bar);
+        bar_span(first, last)
+    };
+    match spans {
         [] => "no clips".to_string(),
-        [only] if *only == (1..=length_bars) => "one clip, every bar".to_string(),
-        [only] if only.start() == only.end() => format!("one clip, bar {}", spans[0]),
-        [_] => format!("one clip, bars {}", spans[0]),
-        many => format!("{} clips, bars {}", many.len(), spans.join(" ")),
+        [only] if *only == (0..project_ticks) => "one clip, every bar".to_string(),
+        [only] => match bars_covered(only, ticks_per_bar) {
+            (first, last) if first == last => format!("one clip, bar {first}"),
+            (first, last) => format!("one clip, bars {}", bar_span(first, last)),
+        },
+        many => format!("{} clips, bars {}", many.len(), many.iter().map(in_bars).collect::<Vec<_>>().join(" ")),
     }
 }
 
@@ -427,21 +426,22 @@ impl Project {
     }
 
     fn clips_of(&self, track: &Track, touching: Range<u64>) -> String {
-        let spans = self
+        let spans: Vec<Range<u64>> = self
             .clips_on(track)
             .into_iter()
-            .map(|(placement, clip)| placement.start_tick..placement.to_timeline(clip.length_ticks))
-            .filter(|span| span.start < touching.end && touching.start < span.end);
-        clips_in_words(&clip_bars(spans, self.time_signature.ticks_per_bar(), self.length_ticks()), self.length_bars)
+            .map(|on| on.heard)
+            .filter(|heard| !heard.is_empty() && heard.start < touching.end && touching.start < heard.end)
+            .collect();
+        clips_in_words(&spans, self.time_signature.ticks_per_bar(), self.length_ticks())
     }
 
-    fn clips_by_track(&self, range: &str, touching: Range<u64>) -> String {
+    fn clips_by_track(&self, bars_read: &str, touching: Range<u64>) -> String {
         let lines: String = self
             .tracks
             .iter()
             .map(|track| format!("{}: {}\n", quoted_name(&track.name), self.clips_of(track, touching.clone())))
             .collect();
-        format!("Clips in {range}, by track:\n{lines}")
+        format!("Clips that reach into {bars_read}, each given whole, by track:\n{lines}")
     }
 
     fn what_holds_for_every_track(&self, any_soloed: bool, showing: Option<TrackId>) -> String {
@@ -664,7 +664,7 @@ impl Project {
 
 #[cfg(test)]
 mod tests {
-    use super::{bar_counts, beat_name, clip_bars, clips_in_words, pad_called, two_words_meant_as_a_pad};
+    use super::{bar_counts, beat_name, clips_in_words, pad_called, two_words_meant_as_a_pad};
     use crate::{Clip, Note, PPQ, Pad, Project, Sound, TimeSignature, TrackId, TrackSetting};
 
     const BAR: u64 = 4 * PPQ;
@@ -718,40 +718,42 @@ mod tests {
         assert_eq!(counted(&[1, 3]), "2 notes, by bar 1:1 3:1");
     }
 
-    #[test]
-    fn a_clip_covers_each_bar_it_reaches_into() {
-        assert_eq!(clip_bars([0..EIGHT_BARS], BAR, EIGHT_BARS), [1..=8]);
-        assert_eq!(clip_bars([2 * BAR..4 * BAR, 6 * BAR..8 * BAR], BAR, EIGHT_BARS), [3..=4, 7..=8]);
-        assert_eq!(clip_bars([BAR + PPQ..2 * BAR + PPQ], BAR, EIGHT_BARS), [2..=3]);
-    }
-
-    #[test]
-    fn a_clip_is_cut_at_the_projects_end_and_one_wholly_past_it_is_left_out() {
-        assert_eq!(clip_bars([0..12 * BAR], BAR, EIGHT_BARS), [1..=8]);
-        assert_eq!(clip_bars([6 * BAR..8 * BAR, 9 * BAR..10 * BAR], BAR, EIGHT_BARS), [7..=8]);
+    fn clips(spans: &[std::ops::Range<u64>]) -> String {
+        clips_in_words(spans, BAR, EIGHT_BARS)
     }
 
     #[test]
     fn a_track_with_no_clips_says_so() {
-        assert_eq!(clips_in_words(&[], 8), "no clips");
+        assert_eq!(clips(&[]), "no clips");
     }
 
     #[test]
     fn one_clip_over_the_whole_project_is_one_clip_every_bar() {
-        assert_eq!(clips_in_words(&[1..=8], 8), "one clip, every bar");
+        assert_eq!(clips(&[0..EIGHT_BARS]), "one clip, every bar");
+    }
+
+    #[test]
+    fn one_clip_that_misses_a_tick_of_the_project_is_given_by_its_bars() {
+        assert_eq!(clips(&[1..EIGHT_BARS]), "one clip, bars 1-8");
+        assert_eq!(clips(&[0..EIGHT_BARS - 1]), "one clip, bars 1-8");
     }
 
     #[test]
     fn clips_are_given_by_the_bars_each_covers_in_order() {
-        assert_eq!(clips_in_words(&[3..=4], 8), "one clip, bars 3-4");
-        assert_eq!(clips_in_words(&[3..=4, 7..=8], 8), "2 clips, bars 3-4 7-8");
-        assert_eq!(clips_in_words(&[1..=4, 5..=8], 8), "2 clips, bars 1-4 5-8");
+        assert_eq!(clips(&[2 * BAR..4 * BAR]), "one clip, bars 3-4");
+        assert_eq!(clips(&[2 * BAR..4 * BAR, 6 * BAR..8 * BAR]), "2 clips, bars 3-4 7-8");
+        assert_eq!(clips(&[0..4 * BAR, 4 * BAR..8 * BAR]), "2 clips, bars 1-4 5-8");
+    }
+
+    #[test]
+    fn a_clip_off_the_bar_lines_covers_each_bar_it_reaches_into() {
+        assert_eq!(clips(&[BAR + PPQ..2 * BAR + PPQ]), "one clip, bars 2-3");
     }
 
     #[test]
     fn a_clip_of_one_bar_is_given_by_that_bar_alone() {
-        assert_eq!(clips_in_words(&[3..=3], 8), "one clip, bar 3");
-        assert_eq!(clips_in_words(&[1..=1, 3..=3], 8), "2 clips, bars 1 3");
+        assert_eq!(clips(&[2 * BAR..3 * BAR]), "one clip, bar 3");
+        assert_eq!(clips(&[0..BAR, 2 * BAR..3 * BAR]), "2 clips, bars 1 3");
     }
 
     #[test]

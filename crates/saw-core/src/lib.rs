@@ -215,6 +215,13 @@ impl ClipPlacement {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClipOnTimeline<'a> {
+    pub placement: ClipPlacement,
+    pub clip: &'a Clip,
+    pub heard: Range<u64>,
+}
+
 pub const SYNTH_TRACK_NAME: &str = "Synth";
 
 #[derive(Debug, Clone, PartialEq)]
@@ -495,17 +502,25 @@ impl Project {
         notes
     }
 
-    pub fn clips_on(&self, track: &Track) -> Vec<(ClipPlacement, &Clip)> {
-        let mut clips: Vec<(ClipPlacement, &Clip)> =
-            track.placements.iter().filter_map(|placement| Some((*placement, self.clip(placement.clip)?))).collect();
-        clips.sort_by_key(|(placement, _)| placement.start_tick);
+    pub fn clips_on<'a>(&'a self, track: &'a Track) -> Vec<ClipOnTimeline<'a>> {
+        let project_end = self.length_ticks();
+        let mut clips: Vec<ClipOnTimeline> = self
+            .clips_placed_on(track)
+            .map(|(placement, clip)| {
+                let heard_until = placement.to_timeline(clip.length_ticks).min(project_end).max(placement.start_tick);
+                ClipOnTimeline { placement: *placement, clip, heard: placement.start_tick..heard_until }
+            })
+            .collect();
+        clips.sort_by_key(|on| on.placement.start_tick);
         clips
     }
 
+    fn clips_placed_on<'a>(&'a self, track: &'a Track) -> impl Iterator<Item = (&'a ClipPlacement, &'a Clip)> + 'a {
+        track.placements.iter().filter_map(move |placement| Some((placement, self.clip(placement.clip)?)))
+    }
+
     fn placed_clips(&self) -> impl Iterator<Item = (&Track, &ClipPlacement, &Clip)> + '_ {
-        self.tracks.iter().flat_map(move |track| {
-            track.placements.iter().filter_map(move |placement| self.clip(placement.clip).map(|clip| (track, placement, clip)))
-        })
+        self.tracks.iter().flat_map(move |track| self.clips_placed_on(track).map(move |(placement, clip)| (track, placement, clip)))
     }
 
     pub fn tick_at(&self, position: Position) -> u64 {

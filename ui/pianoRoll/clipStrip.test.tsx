@@ -6,7 +6,7 @@ import type { ClipView, ProjectView } from "../bridge";
 import { createFakeBridge, emptyProject, track } from "../testing/fakeBridge";
 import { click, GUTTER, useFixedRollSize } from "../testing/rollFixture";
 import { renderLoaded } from "../testing/renderLoaded";
-import { WHEEL_ZOOM_RATE } from "./PianoRoll";
+import { PAD_GUTTER, WHEEL_ZOOM_RATE } from "./PianoRoll";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -19,6 +19,7 @@ const clip = (id: number, firstBar: number, bars: number): ClipView => ({
   id,
   startTick: (firstBar - 1) * BAR,
   lengthTicks: bars * BAR,
+  endTick: (firstBar - 1 + bars) * BAR,
   kind: "midi",
 });
 
@@ -30,6 +31,7 @@ const twoClipsAndAGap: ProjectView = {
   tracks: [
     track(1, "Synth", { clips: [clip(11, 1, 1), clip(12, 3, 2)] }),
     track(2, "Bass", { sound: "bass", clips: [clip(21, 1, BARS)] }),
+    track(3, "Drums", { sound: "drums", clips: [clip(31, 2, 1)] }),
   ],
 };
 
@@ -47,6 +49,18 @@ const blocks = (strip: HTMLElement) =>
 async function pinch(on: HTMLElement, factor: number, gridX: number) {
   await act(async () => {
     fireEvent.wheel(on, { deltaY: Math.log(factor) / WHEEL_ZOOM_RATE, ctrlKey: true, clientX: GUTTER + gridX, clientY: 10 });
+  });
+}
+
+async function swipe(on: HTMLElement, deltaX: number) {
+  await act(async () => {
+    fireEvent.wheel(on, { deltaX, clientX: GUTTER + 100, clientY: 10 });
+  });
+}
+
+async function show(trackName: string) {
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: trackName }));
   });
 }
 
@@ -70,9 +84,7 @@ describe("the clip strip", () => {
   it("shows the other track's blocks when that track is chosen", async () => {
     const { strip } = await renderApp();
 
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Bass" }));
-    });
+    await show("Bass");
 
     expect(blocks(strip)).toEqual([{ name: "Clip, bars 1 to 4", left: "0px", width: `${BARS * PX_PER_BAR}px` }]);
   });
@@ -93,5 +105,26 @@ describe("the clip strip", () => {
 
     expect(await tickClickedAt(bridge, canvas, 0)).toBe(BAR);
     expect(blocks(strip)).toEqual([{ name: "Clip, bars 3 to 4", left: `${2 * PX_PER_BAR}px`, width: `${2 * PX_PER_BAR}px` }]);
+  });
+
+  it("scrolls with the notes on a sideways swipe over the strip", async () => {
+    const { bridge, canvas, strip } = await renderApp();
+    await pinch(canvas, 0.5, 2 * PX_PER_BAR);
+
+    await swipe(strip, PX_PER_BAR);
+
+    expect(blocks(strip)).toEqual([{ name: "Clip, bars 3 to 4", left: `${PX_PER_BAR}px`, width: `${3 * PX_PER_BAR}px` }]);
+    expect(await tickClickedAt(bridge, canvas, 0)).toBe(BAR + BAR / 2);
+  });
+
+  it("starts its blocks where the grid starts, after the keys or the pads", async () => {
+    const { strip } = await renderApp();
+    expect(strip.style.left).toBe(`${GUTTER}px`);
+
+    await show("Drums");
+
+    const padsPxPerBar = (GUTTER + BARS * PX_PER_BAR - PAD_GUTTER) / BARS;
+    expect(strip.style.left).toBe(`${PAD_GUTTER}px`);
+    expect(blocks(strip)).toEqual([{ name: "Clip, bar 2", left: `${padsPxPerBar}px`, width: `${padsPxPerBar}px` }]);
   });
 });

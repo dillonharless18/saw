@@ -256,7 +256,7 @@ export function PianoRoll({
         onLoopDrag={setLoopDrag}
         onLoop={setLoop}
       />
-      <ClipStrip clips={clips} viewport={vp} gutter={gutter} meter={project} lengthTicks={project.lengthTicks} />
+      <ClipStrip clips={clips} viewport={vp} gutter={gutter} ticksPerBar={project.ticksPerBar} />
       <div ref={containerRef} style={{ flex: 1, minHeight: 0, position: "relative" }}>
         <canvas
           ref={canvasRef}

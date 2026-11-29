@@ -81,6 +81,7 @@ export interface ClipView {
   id: ClipId;
   startTick: Tick;
   lengthTicks: Tick;
+  endTick: Tick;
   kind: ClipKind;
 }
 

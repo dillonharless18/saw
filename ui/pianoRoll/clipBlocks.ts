@@ -15,10 +15,9 @@ export interface ClipBlock extends ClipBars {
 
 const barAt = (tick: number, ticksPerBar: number) => Math.floor(tick / ticksPerBar) + 1;
 
-function blockOf(clip: ClipView, view: TimeAxis, ticksPerBar: number, lengthTicks: number): ClipBlock | null {
-  const endTick = Math.min(clip.startTick + clip.lengthTicks, lengthTicks);
+function blockOf(clip: ClipView, view: TimeAxis, ticksPerBar: number): ClipBlock | null {
   const shownFrom = Math.max(clip.startTick, view.startTick);
-  const shownTo = Math.min(endTick, view.endTick);
+  const shownTo = Math.min(clip.endTick, view.endTick);
   if (shownTo <= shownFrom) return null;
   const left = tickToX(shownFrom, view);
   return {
@@ -26,12 +25,12 @@ function blockOf(clip: ClipView, view: TimeAxis, ticksPerBar: number, lengthTick
     left,
     width: tickToX(shownTo, view) - left,
     firstBar: barAt(clip.startTick, ticksPerBar),
-    lastBar: barAt(endTick - 1, ticksPerBar),
+    lastBar: barAt(clip.endTick - 1, ticksPerBar),
   };
 }
 
-export function clipBlocks(clips: readonly ClipView[], view: TimeAxis, ticksPerBar: number, lengthTicks: number): ClipBlock[] {
-  return clips.flatMap((clip) => blockOf(clip, view, ticksPerBar, lengthTicks) ?? []);
+export function clipBlocks(clips: readonly ClipView[], view: TimeAxis, ticksPerBar: number): ClipBlock[] {
+  return clips.flatMap((clip) => blockOf(clip, view, ticksPerBar) ?? []);
 }
 
 export const clipBlockName = ({ firstBar, lastBar }: ClipBars) => `Clip, ${barsText(firstBar, lastBar)}`;

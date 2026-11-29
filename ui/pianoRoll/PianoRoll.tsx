@@ -288,7 +288,7 @@ export function PianoRoll({
 
   function onHover(event: React.MouseEvent<HTMLCanvasElement>) {
     if (drag || !vp || !canvasRef.current) return;
-    canvasRef.current.style.cursor = cursorAt(gridPoint(event), project.notes, vp, Boolean(pads));
+    canvasRef.current.style.cursor = cursorAt(gridPoint(event), project.notes, vp, pads);
   }
 
   function seekWithinReach(tick: number) {

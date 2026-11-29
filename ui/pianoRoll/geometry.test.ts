@@ -297,14 +297,14 @@ describe("the pointer over the roll", () => {
   });
 
   it("shows what a press would do: resize at a note's end, move on its body, add on empty grid", () => {
-    expect(cursorAt({ x: 142, y: 230 }, [note], viewport, false)).toBe("ew-resize");
-    expect(cursorAt({ x: 110, y: 230 }, [note], viewport, false)).toBe("grab");
-    expect(cursorAt({ x: 600, y: 230 }, [note], viewport, false)).toBe("crosshair");
+    expect(cursorAt({ x: 142, y: 230 }, [note], viewport, null)).toBe("ew-resize");
+    expect(cursorAt({ x: 110, y: 230 }, [note], viewport, null)).toBe("grab");
+    expect(cursorAt({ x: 600, y: 230 }, [note], viewport, null)).toBe("crosshair");
   });
 
   it("is a pointer in the step grid's gutter, where a pad's name is pressed to hear it", () => {
-    expect(cursorAt({ x: -10, y: 230 }, [note], viewport, true)).toBe("pointer");
-    expect(cursorAt({ x: -10, y: 230 }, [note], viewport, false)).toBe("default");
+    expect(cursorAt({ x: -10, y: 230 }, [note], viewport, [{ pitch: 36 }])).toBe("pointer");
+    expect(cursorAt({ x: -10, y: 230 }, [note], viewport, null)).toBe("default");
   });
 });
 

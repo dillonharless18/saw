@@ -225,8 +225,8 @@ export function padAt<P extends { pitch: number }>(point: Point, vp: Viewport, p
 
 export type Cursor = "pointer" | "default" | "crosshair" | "ew-resize" | "grab";
 
-export function cursorAt(point: Point, notes: readonly NoteLike[], vp: Viewport, stepGrid: boolean): Cursor {
-  if (inGutter(point)) return stepGrid ? "pointer" : "default";
+export function cursorAt(point: Point, notes: readonly NoteLike[], vp: Viewport, pads: readonly { pitch: number }[] | null): Cursor {
+  if (inGutter(point)) return pads ? "pointer" : "default";
   const hit = hitTest(notes, point, vp);
   if (!hit) return "crosshair";
   return hit.part === "end" ? "ew-resize" : "grab";

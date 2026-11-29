@@ -44,6 +44,8 @@ export function useSavedConversation({
 }: SavedConversationInputs): SavedConversation {
   const [earlier, setEarlier] = useState<SavedChatEntry[] | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
+  const lastSent = useRef<string | null>(null);
+  const unreadableOnDisk = useRef(false);
 
   useEffect(function loadTheSavedConversation() {
     let current = true;
@@ -74,8 +76,6 @@ export function useSavedConversation({
     [earlier, entries, accepted, doneSteps],
   );
   const conversationText = useMemo(() => JSON.stringify(conversation), [conversation]);
-  const lastSent = useRef<string | null>(null);
-  const unreadableOnDisk = useRef(false);
   const writeAskedBeforeLoaded = useRef(false);
   const loaded = earlier !== null;
   const earlierOnScreen = earlier !== null && earlier.length > 0;

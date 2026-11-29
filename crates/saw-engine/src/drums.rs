@@ -222,7 +222,7 @@ impl Hit {
         self.ringing && self.pad == Pad::OpenHat && self.key.track == track
     }
 
-    fn next_sample(&mut self, kit: &Tuning, levels: &[f32]) -> f32 {
+    fn next_sample(&mut self, kit: &Tuning) -> [(Route, f32); 2] {
         let Voiced { sound, left } = self.voice(kit);
         let attack = (self.age_in_samples as f32 * kit.attack_step).min(1.0);
         if self.cut {
@@ -231,11 +231,11 @@ impl Hit {
         self.replaced_left = faded(self.replaced_left, self.replaced_left_falls_by);
         self.last_sound = sound * left * attack * self.left_uncut * self.strength;
         self.age_in_samples += 1;
-        let added = self.last_sound * self.route.level(levels) + self.replaced_left;
+        let heard = [(self.route, self.last_sound), (Route::AS_HEARD, self.replaced_left)];
         if is_over(left, self.left_uncut, self.replaced_left) {
             *self = Hit::NONE;
         }
-        added
+        heard
     }
 }
 
@@ -343,13 +343,12 @@ impl DrumKit {
         self.hits = [Hit::NONE; HITS];
     }
 
-    pub fn next_sample(&mut self, levels: &[f32]) -> Stereo {
+    pub fn next_samples(&mut self) -> impl Iterator<Item = (Route, Stereo)> + '_ {
         let tuning = &self.tuning;
         self.hits
             .iter_mut()
             .filter(|hit| hit.ringing)
-            .map(|hit| Stereo::centred(hit.next_sample(tuning, levels)))
-            .sum()
+            .flat_map(move |hit| hit.next_sample(tuning).map(|(route, sample)| (route, Stereo::centred(sample))))
     }
 }
 
@@ -417,6 +416,21 @@ mod tests {
         let tail = CLAP_BURST_S * CLAP_BURSTS;
         assert_eq!(clap_left(tail), 1.0);
         assert!(clap_left(tail + CLAP_BURST_S) > 0.8);
+    }
+
+    #[test]
+    fn a_replaced_hit_fades_out_on_the_leftover_path_at_the_loudness_it_had_in_the_mix() {
+        const TURNED_DOWN: f32 = 0.5;
+        const LAST_SOUND: f32 = 0.4;
+        let mut kit = DrumKit::new(48_000);
+        kit.hits[0] = Hit { last_sound: LAST_SOUND, ..ringing(Pad::Kick, 1, 100) };
+        kit.strike(Pad::Kick, NoteKey { track: 1, ..Hit::NONE.key }, 0, 100, &[TURNED_DOWN]);
+        let falls_by = kit.hits[0].replaced_left_falls_by;
+
+        let heard: Vec<(Route, Stereo)> = kit.next_samples().collect();
+
+        assert_eq!(heard[0].0, Route::Track(0));
+        assert_eq!(heard[1], (Route::AS_HEARD, Stereo::centred(faded(LAST_SOUND * TURNED_DOWN, falls_by))));
     }
 
     #[test]

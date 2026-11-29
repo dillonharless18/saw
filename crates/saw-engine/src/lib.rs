@@ -18,6 +18,7 @@ mod synth;
 pub use offline::render_offline;
 
 use drums::DrumKit;
+use route::Route;
 use stereo::Stereo;
 use strips::ChannelStrips;
 use synth::{
@@ -341,8 +342,7 @@ impl AudioProcessor {
             self.rewind_when_silent();
             Stereo::SILENCE
         };
-        let auditioned = self.auditioned.next_sample(&AS_WRITTEN);
-        music + auditioned
+        music + heard_as_written(self.auditioned.next_samples())
     }
 
     fn publish(&self) {
@@ -484,8 +484,10 @@ impl AudioProcessor {
         self.start_due_notes();
         self.glide_levels();
         let position = self.position;
-        self.strips.take_all(self.synth.next_samples(position).chain(self.one_note.next_samples(position)));
-        let sample = self.strips.mixed() + self.drums.next_sample(self.strips.levels());
+        let chords = self.synth.next_samples(position);
+        let one_note = self.one_note.next_samples(position);
+        self.strips.take_all(chords.chain(one_note).chain(self.drums.next_samples()));
+        let sample = self.strips.mixed();
         self.step_on_and_wrap_at_the_loop_end();
         sample
     }
@@ -532,6 +534,10 @@ impl AudioProcessor {
             self.drums.reset();
         }
     }
+}
+
+fn heard_as_written(routed: impl Iterator<Item = (Route, Stereo)>) -> Stereo {
+    routed.map(|(_, sample)| sample).sum()
 }
 
 fn carried_levels(new: &Sequence, old: &Sequence, was: &[f32; LEVEL_SLOTS], nothing_sounding: bool) -> [f32; LEVEL_SLOTS] {

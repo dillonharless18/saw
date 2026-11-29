@@ -1,4 +1,4 @@
-use saw_core::{Clip, Command, Note, Project, Sound, TimeSignature, TrackId, TrackSetting};
+use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature, TrackId, TrackSetting};
 
 use crate::stereo::Stereo;
 use crate::{AudioProcessor, EngineHandle, Sequence, create_engine};
@@ -22,6 +22,11 @@ const CLEARLY_HEARD: f32 = 0.05;
 const FIRST: usize = 0;
 const SECOND: usize = 1;
 const SYNTH_AND_STRINGS_RENDERED_BEFORE_THE_STRIPS: &[u8] = include_bytes!("../tests/golden/two_tracks_before_the_strips.f32");
+const DRUMS_TURNED_DOWN_RENDERED_BEFORE_THE_STRIPS: &[u8] = include_bytes!("../tests/golden/drums_turned_down_before_the_strips.f32");
+const SIXTEENTH: u64 = BEAT / 4;
+const A_QUARTER_SECOND: usize = SAMPLE_RATE as usize / 4;
+const KICK_STRUCK_AGAIN_WHILE_THE_LEVEL_GLIDES: u64 = BEAT / 2 + SIXTEENTH / 24;
+const TURNED_DOWN_FURTHER: f32 = 0.3;
 
 struct Frame {
     out: Stereo,
@@ -32,6 +37,9 @@ struct Frame {
 fn notes_for(sound: Sound) -> Vec<Note> {
     match sound {
         Sound::Bass => vec![Note::new(A1, 0, BEAT, LOUD), Note::new(E2, BEAT / 2, BEAT, LOUD)],
+        Sound::DrumKit => [(Pad::Kick, 0), (Pad::Snare, BEAT / 4), (Pad::ClosedHat, BEAT / 2), (Pad::LowTom, 3 * BEAT / 4)]
+            .map(|(pad, start)| Note::new(pad.pitch(), start, SIXTEENTH, LOUD))
+            .to_vec(),
         _ => vec![Note::new(C4, 0, TWO_BARS, LOUD), Note::new(E4, BEAT, BEAT, LOUD), Note::new(G4, BEAT / 2, BEAT, LOUD)],
     }
 }
@@ -84,8 +92,8 @@ fn peak(sides: impl Iterator<Item = Stereo>) -> f32 {
     sides.fold(0.0, |m, s| m.max(s.left.abs()).max(s.right.abs()))
 }
 
-fn rendered_before_the_strips() -> Vec<Stereo> {
-    SYNTH_AND_STRINGS_RENDERED_BEFORE_THE_STRIPS
+fn rendered_before_the_strips(recorded: &[u8]) -> Vec<Stereo> {
+    recorded
         .as_chunks::<{ size_of::<f32>() }>()
         .0
         .iter()
@@ -117,9 +125,14 @@ fn a_bass_tracks_one_note_voice_lands_only_in_its_own_strip() {
 }
 
 #[test]
+fn a_drum_tracks_hits_and_a_synth_tracks_voices_each_land_only_in_their_own_strip() {
+    each_strip_is_its_track_alone(Sound::DrumKit, Sound::Synth);
+}
+
+#[test]
 fn the_strips_added_together_are_the_render_before_the_strips_and_what_the_engine_plays_on_both_sides() {
     let (p, _) = two_tracks(Sound::Synth, Sound::Strings);
-    let before = rendered_before_the_strips();
+    let before = rendered_before_the_strips(SYNTH_AND_STRINGS_RENDERED_BEFORE_THE_STRIPS);
     let now = played(&p);
     assert_eq!(before.len(), now.len());
 
@@ -154,4 +167,54 @@ fn a_deleted_tracks_voice_dies_away_on_the_leftover_path_not_through_the_track_n
 #[test]
 fn a_deleted_bass_tracks_one_note_voice_dies_away_on_the_leftover_path_too() {
     a_deleted_tracks_voice_dies_away_on_the_leftover_path(Sound::Bass);
+}
+
+fn drums_struck_again_while_they_ring() -> (Project, TrackId) {
+    let hits = [
+        (Pad::Kick, 0),
+        (Pad::OpenHat, 0),
+        (Pad::Kick, SIXTEENTH),
+        (Pad::OpenHat, SIXTEENTH),
+        (Pad::Snare, SIXTEENTH),
+        (Pad::Snare, 2 * SIXTEENTH),
+        (Pad::ClosedHat, 3 * SIXTEENTH),
+        (Pad::Kick, KICK_STRUCK_AGAIN_WHILE_THE_LEVEL_GLIDES),
+        (Pad::OpenHat, 5 * SIXTEENTH / 2),
+        (Pad::OpenHat, 3 * SIXTEENTH),
+    ];
+    let notes = hits.map(|(pad, start)| Note::new(pad.pitch(), start, SIXTEENTH, LOUD)).to_vec();
+    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    p.set_loop(0, TWO_BARS);
+    let clip = p.add_clip(Clip::midi(TWO_BARS, notes));
+    let track = p.add_track_playing("Drums", Sound::DrumKit);
+    p.place_clip(track, clip, 0);
+    p.set_track_setting(track, TrackSetting::Volume(TURNED_DOWN)).unwrap();
+    (p, track)
+}
+
+fn drums_turned_down_and_down_again_while_they_ring() -> Vec<Frame> {
+    let (mut p, track) = drums_struck_again_while_they_ring();
+    let (mut handle, mut processor) = playing(&p);
+    let mut played = frames(&mut processor, A_QUARTER_SECOND);
+    p.set_track_setting(track, TrackSetting::Volume(TURNED_DOWN_FURTHER)).unwrap();
+    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    processor.apply_pending_commands();
+    played.extend(frames(&mut processor, A_QUARTER_SECOND));
+    played
+}
+
+#[test]
+fn a_turned_down_drum_track_struck_again_while_it_rings_plays_as_it_did_before_the_strips() {
+    let before = rendered_before_the_strips(DRUMS_TURNED_DOWN_RENDERED_BEFORE_THE_STRIPS);
+    let now = drums_turned_down_and_down_again_while_they_ring();
+    assert_eq!(before.len(), now.len());
+    assert!(peak(now.iter().map(|f| f.leftover)) > HEARD, "a replaced hit fades out on the leftover path");
+
+    for (at, (frame, before)) in now.iter().zip(before).enumerate() {
+        assert!(apart(frame.out, before) <= ROUNDING, "frame {at}: {:?} played against {before:?} before the strips", frame.out);
+        if at >= PAST_THE_FADE_IN {
+            let added = frame.strips[FIRST] + frame.leftover;
+            assert!(apart(added, before) <= ROUNDING, "frame {at}: {added:?} in the strip and leftover against {before:?}");
+        }
+    }
 }

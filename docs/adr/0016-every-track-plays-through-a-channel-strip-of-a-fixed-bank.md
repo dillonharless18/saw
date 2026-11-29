@@ -25,6 +25,10 @@ holds its slot.
   went away with a load takes the level its slot had at that load and
   keeps it. It is written to one shared leftover sum, scaled by that
   level, and never through the strip of the track that took the slot.
+- **What is already at its loudness in the mix goes on the leftover
+  path at level 1** (`Route::AS_HEARD`). The fade-out of a drum hit
+  that another hit replaced carries the level the replaced hit was heard
+  at when it was struck, so a strip must not scale it again.
 - **The mix is every strip heard plus the leftover.** Each strip's
   signal times its level, all added together, is what the processor
   plays; the fade, the pad preview and the channel layout come after it

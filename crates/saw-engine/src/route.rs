@@ -5,6 +5,8 @@ pub enum Route {
 }
 
 impl Route {
+    pub const AS_HEARD: Route = Route::Leftover(1.0);
+
     pub fn moved_to(self, slot: usize) -> Route {
         match self {
             Route::Track(_) => Route::Track(slot),

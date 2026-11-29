@@ -537,7 +537,7 @@ impl AudioProcessor {
 }
 
 fn heard_as_written(routed: impl Iterator<Item = (Route, Stereo)>) -> Stereo {
-    routed.map(|(_, sample)| sample).sum()
+    routed.map(|(route, sample)| sample * route.level(&AS_WRITTEN)).sum()
 }
 
 fn carried_levels(new: &Sequence, old: &Sequence, was: &[f32; LEVEL_SLOTS], nothing_sounding: bool) -> [f32; LEVEL_SLOTS] {

@@ -37,22 +37,31 @@ struct Frame {
 fn notes_for(sound: Sound) -> Vec<Note> {
     match sound {
         Sound::Bass => vec![Note::new(A1, 0, BEAT, LOUD), Note::new(E2, BEAT / 2, BEAT, LOUD)],
-        Sound::DrumKit => [(Pad::Kick, 0), (Pad::Snare, BEAT / 4), (Pad::ClosedHat, BEAT / 2), (Pad::LowTom, 3 * BEAT / 4)]
-            .map(|(pad, start)| Note::new(pad.pitch(), start, SIXTEENTH, LOUD))
-            .to_vec(),
+        Sound::DrumKit => hits(&[(Pad::Kick, 0), (Pad::Snare, BEAT / 4), (Pad::ClosedHat, BEAT / 2), (Pad::LowTom, 3 * BEAT / 4)]),
         _ => vec![Note::new(C4, 0, TWO_BARS, LOUD), Note::new(E4, BEAT, BEAT, LOUD), Note::new(G4, BEAT / 2, BEAT, LOUD)],
     }
 }
 
-fn two_tracks(first: Sound, second: Sound) -> (Project, [TrackId; 2]) {
+fn hits(struck: &[(Pad, u64)]) -> Vec<Note> {
+    struck.iter().map(|&(pad, start)| Note::new(pad.pitch(), start, SIXTEENTH, LOUD)).collect()
+}
+
+fn looping_two_bars() -> Project {
     let mut p = Project::new(120.0, TimeSignature::new(4, 4));
     p.set_loop(0, TWO_BARS);
-    let tracks = [first, second].map(|sound| {
-        let clip = p.add_clip(Clip::midi(TWO_BARS, notes_for(sound)));
-        let track = p.add_track_playing("Track", sound);
-        p.place_clip(track, clip, 0);
-        track
-    });
+    p
+}
+
+fn add_track_playing(p: &mut Project, sound: Sound, notes: Vec<Note>) -> TrackId {
+    let clip = p.add_clip(Clip::midi(TWO_BARS, notes));
+    let track = p.add_track_playing("Track", sound);
+    p.place_clip(track, clip, 0);
+    track
+}
+
+fn two_tracks(first: Sound, second: Sound) -> (Project, [TrackId; 2]) {
+    let mut p = looping_two_bars();
+    let tracks = [first, second].map(|sound| add_track_playing(&mut p, sound, notes_for(sound)));
     p.set_track_setting(tracks[SECOND], TrackSetting::Volume(TURNED_DOWN)).unwrap();
     (p, tracks)
 }
@@ -170,7 +179,7 @@ fn a_deleted_bass_tracks_one_note_voice_dies_away_on_the_leftover_path_too() {
 }
 
 fn drums_struck_again_while_they_ring() -> (Project, TrackId) {
-    let hits = [
+    let struck = hits(&[
         (Pad::Kick, 0),
         (Pad::OpenHat, 0),
         (Pad::Kick, SIXTEENTH),
@@ -181,13 +190,9 @@ fn drums_struck_again_while_they_ring() -> (Project, TrackId) {
         (Pad::Kick, KICK_STRUCK_AGAIN_WHILE_THE_LEVEL_GLIDES),
         (Pad::OpenHat, 5 * SIXTEENTH / 2),
         (Pad::OpenHat, 3 * SIXTEENTH),
-    ];
-    let notes = hits.map(|(pad, start)| Note::new(pad.pitch(), start, SIXTEENTH, LOUD)).to_vec();
-    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
-    p.set_loop(0, TWO_BARS);
-    let clip = p.add_clip(Clip::midi(TWO_BARS, notes));
-    let track = p.add_track_playing("Drums", Sound::DrumKit);
-    p.place_clip(track, clip, 0);
+    ]);
+    let mut p = looping_two_bars();
+    let track = add_track_playing(&mut p, Sound::DrumKit, struck);
     p.set_track_setting(track, TrackSetting::Volume(TURNED_DOWN)).unwrap();
     (p, track)
 }

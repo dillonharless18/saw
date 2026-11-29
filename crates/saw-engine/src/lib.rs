@@ -8,6 +8,7 @@ use saw_core::{Pad, Project, Sound};
 mod drums;
 mod offline;
 pub mod output;
+mod route;
 mod stereo;
 mod synth;
 

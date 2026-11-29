@@ -1,5 +1,6 @@
 use std::f32::consts::TAU;
 
+use crate::route::Route;
 use crate::stereo::Stereo;
 
 pub const CHORD_VOICES: usize = 16;
@@ -170,8 +171,7 @@ enum Missed {
 struct Voice {
     stage: Stage,
     key: NoteKey,
-    level_slot: usize,
-    level_once_its_track_is_gone: Option<f32>,
+    route: Route,
     end_frame: u64,
     phase: f32,
     phase_step: f32,
@@ -209,10 +209,6 @@ impl Voice {
         }
     }
 
-    fn keep_a_level_of_its_own(&mut self, level: f32) {
-        self.level_once_its_track_is_gone.get_or_insert(level);
-    }
-
     fn tune(&mut self, pitch: u8, patch: Patch, sample_rate: f32) {
         let sr = sample_rate;
         let freq = hz_of(pitch);
@@ -246,9 +242,8 @@ impl Voice {
         let opening_left = self.opening_left;
         *self = Voice {
             key,
-            level_slot,
+            route: Route::Track(level_slot),
             end_frame,
-            level_once_its_track_is_gone: None,
             vibrato_phase: 0.0,
             vibrato_come_in: 0.0,
             ..*self
@@ -279,7 +274,7 @@ impl Voice {
         let sine = sine_under_the_saw(self.phase, self.patch.sine_under);
         advance(&mut self.phase, step);
         self.next_lowpass(raw);
-        let level = self.level_once_its_track_is_gone.unwrap_or(levels[self.level_slot]);
+        let level = self.route.level(levels);
         (self.lowpass + sine) * self.env * self.velocity_gain * level * self.patch.gain
     }
 
@@ -346,8 +341,7 @@ impl Voice {
             pitch: 0,
             start_tick: 0,
         },
-        level_slot: 0,
-        level_once_its_track_is_gone: None,
+        route: Route::Track(0),
         end_frame: 0,
         phase: 0.0,
         phase_step: 0.0,
@@ -445,7 +439,7 @@ impl<const VOICES: usize> Synth<VOICES> {
         let voice = &mut self.voices[slot];
         *voice = Voice {
             key,
-            level_slot,
+            route: Route::Track(level_slot),
             end_frame,
             ..Voice::IDLE
         };
@@ -475,14 +469,11 @@ impl<const VOICES: usize> Synth<VOICES> {
             match place_of(v.key).filter(|(_, _, patch)| v.is_held() && *patch == v.patch) {
                 Some((end_frame, level_slot, _)) => {
                     v.end_frame = end_frame;
-                    v.level_slot = level_slot;
+                    v.route = v.route.moved_to(level_slot);
                 }
                 None => {
                     v.stage = Stage::Release;
-                    match slot_of(v.key.track) {
-                        Some(level_slot) => v.level_slot = level_slot,
-                        None => v.keep_a_level_of_its_own(levels_before[v.level_slot]),
-                    }
+                    v.route = v.route.after_a_load(slot_of(v.key.track), levels_before);
                 }
             }
         }
@@ -760,13 +751,5 @@ mod tests {
         voices[1] = sounding(8, Stage::Sustain, 0.5);
         voices[3] = sounding(6, Stage::Sustain, 0.5);
         assert_eq!(voice_of_track(&voices, 9), 2);
-    }
-
-    #[test]
-    fn a_voice_whose_track_is_gone_keeps_the_first_level_it_was_given() {
-        let mut dying = voice(Stage::Release, 0.5);
-        dying.keep_a_level_of_its_own(0.7);
-        dying.keep_a_level_of_its_own(0.2);
-        assert_eq!(dying.level_once_its_track_is_gone, Some(0.7));
     }
 }

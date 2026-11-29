@@ -2,6 +2,7 @@ use std::f32::consts::TAU;
 
 use saw_core::Pad;
 
+use crate::route::Route;
 use crate::stereo::Stereo;
 use crate::synth::NoteKey;
 
@@ -100,8 +101,7 @@ struct Hit {
     ringing: bool,
     pad: Pad,
     key: NoteKey,
-    level_slot: usize,
-    level_once_its_track_is_gone: Option<f32>,
+    route: Route,
     strength: f32,
     age_in_samples: u32,
     phases: [f32; HAT_HZ.len()],
@@ -123,8 +123,7 @@ impl Hit {
             pitch: 0,
             start_tick: 0,
         },
-        level_slot: 0,
-        level_once_its_track_is_gone: None,
+        route: Route::Track(0),
         strength: 0.0,
         age_in_samples: 0,
         phases: [0.0; HAT_HZ.len()],
@@ -219,10 +218,6 @@ impl Hit {
         self.age_in_samples > 0
     }
 
-    fn keep_a_level_of_its_own(&mut self, level: f32) {
-        self.level_once_its_track_is_gone.get_or_insert(level);
-    }
-
     fn is_open_hat_ringing_on(&self, track: u32) -> bool {
         self.ringing && self.pad == Pad::OpenHat && self.key.track == track
     }
@@ -234,7 +229,7 @@ impl Hit {
             self.left_uncut = (self.left_uncut - kit.cut_step).max(0.0);
         }
         self.replaced_left = faded(self.replaced_left, self.replaced_left_falls_by);
-        let level = self.level_once_its_track_is_gone.unwrap_or(levels[self.level_slot]);
+        let level = self.route.level(levels);
         self.last_added = sound * left * attack * self.left_uncut * self.strength * level;
         self.age_in_samples += 1;
         let added = self.last_added + self.replaced_left;
@@ -322,7 +317,7 @@ impl DrumKit {
             ringing: true,
             pad,
             key,
-            level_slot,
+            route: Route::Track(level_slot),
             strength: loudness(pad) * velocity as f32 / 127.0,
             noise: SAME_NOISE_EVERY_STRIKE,
             replaced_left,
@@ -341,10 +336,7 @@ impl DrumKit {
 
     pub fn retain(&mut self, slot_of: impl Fn(u32) -> Option<usize>, levels_before: &[f32]) {
         for hit in self.hits.iter_mut().filter(|hit| hit.ringing) {
-            match slot_of(hit.key.track) {
-                Some(level_slot) => hit.level_slot = level_slot,
-                None => hit.keep_a_level_of_its_own(levels_before[hit.level_slot]),
-            }
+            hit.route = hit.route.after_a_load(slot_of(hit.key.track), levels_before);
         }
     }
 

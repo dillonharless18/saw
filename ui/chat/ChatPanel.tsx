@@ -1,14 +1,3 @@
-// The chat panel beside the piano roll: ask Claude about the music.
-// Claude sees notes through the selection context and the read_region tool.
-// Its edits (write_notes) arrive as a proposal: a card here and ghost notes
-// on the roll, and nothing changes until the user accepts. Its changes to
-// the project's settings (set_project) take effect at once: a card here says
-// what changed and offers to undo it.
-//
-// The conversation is saved with the project (what was said and how each
-// card ended, not what the model saw) and shown again when the project is
-// reopened, above a divider. Claude does not get it back: it starts fresh.
-
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref, type RefObject } from "react";
 
 import type { ViewChange, ViewChanged } from "../viewChange";
@@ -53,31 +42,22 @@ import { isWaitingForFirstSave } from "./waitingForFirstSave";
 
 export type { AcceptedProposal } from "./entries";
 
-/** The reply being written, and what Claude is doing if it is not writing. */
 interface Pending {
   text: string;
   activity: string | null;
 }
 
-/** A reply in flight: how to stop it, and when it has settled (`over` never rejects). */
 interface Reply {
   stop(): void;
-  over: Promise<void>;
+  settled: Promise<void>;
 }
 
-/** The API key: not read yet, being entered (`saved` is the key to fall back to on cancel), or in use. */
 type ApiKey = { status: "loading" } | { status: "entering"; current: string | null } | { status: "ready"; value: string };
 
-/** What the app can ask of the chat panel. */
+export type WhyNotSaved = string | null;
+
 export interface ChatHandle {
-  /**
-   * Write the conversation into the project's folder now, whether or not it
-   * has changed: the project was just saved, perhaps somewhere new. Never
-   * rejects; a failure is shown in the panel, and resolves to why it failed,
-   * or null.
-   */
-  save(): Promise<string | null>;
-  /** Stop the reply Claude is writing, if there is one. */
+  save(): Promise<WhyNotSaved>;
   stop(): void;
 }
 
@@ -85,40 +65,25 @@ export interface ChatPanelProps {
   ref?: Ref<ChatHandle>;
   bridge: Bridge;
   selection: readonly NoteRef[];
-  /** The id of the track showing in the editor, which Claude is told the user is looking at; null if none is. */
   showing: number | null;
-  /** The Grid step as its menu names it ("1/16"), which Claude is told with each question. */
   grid: string;
-  /** The bars in view in the editor, in words ("bars 1 to 4"), which Claude is told too; null before the editor has said. */
   inView: string | null;
-  /** Change the view as Claude asks (see `planView`). Rejects, in words for Claude, if it cannot be done. */
   onView(change: ViewChange): Promise<ViewChanged>;
   createProvider(apiKey: string): ModelProvider;
-  /** The scales a project can be in, for Claude to choose from when it sets the key. Empty until they are known. */
   scales: readonly ScaleInfo[];
-  /** The sounds a track can have, for Claude to choose from when it adds a track or changes what one plays. Empty until they are known. */
   sounds: readonly SoundView[];
-  /** The question box (or the key field while a key is being entered), so the app can focus it from the keyboard. */
   inputRef: RefObject<HTMLTextAreaElement | HTMLInputElement | null>;
-  /** The proposal open in the core, if any. */
   proposal: ProposalView | null;
-  /** The proposals the user accepted. */
   accepted: readonly AcceptedProposal[];
-  /** The steps in effect and the step a redo would bring back (from the project): what a settings card can say and offer. */
   doneSteps: readonly number[];
   redoStep: number | null;
-  /** Undo exactly this step, if it is still the latest. */
   onUndoStep(step: number): void;
-  /** Whether Claude is answering (and may yet call tools on the open project). */
   onBusy?(busy: boolean): void;
   onWaitingForFirstSave(waiting: boolean): void;
-  /** Claude did something in the core: this is the project now (carrying a proposal, if it proposed one). */
   onProject(project: ProjectView): void;
   onAccept(): void;
   onReject(): void;
-  /** Play the original or the open proposal. */
   onHear(side: Hearing): void;
-  /** Pick a variation of the open proposal, counted from 0. */
   onSelectVariation(index: number): void;
 }
 
@@ -153,15 +118,12 @@ export function ChatPanel({
   const [keyDraft, setKeyDraft] = useState("");
   const [keyError, setKeyError] = useState<string | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
-  // The conversation saved with the project in earlier sessions, or null until it has been read.
   const [earlier, setEarlier] = useState<SavedChatEntry[] | null>(null);
-  // Why the conversation could not be read or saved, if it could not.
   const [storageError, setStorageError] = useState<string | null>(null);
   const [confirmingClear, setConfirmingClear] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [draft, setDraft] = useState("");
-  // The conversation as the model sees it (context, tool calls and all).
-  const history = useRef<ModelMessage[]>([]);
+  const modelHistory = useRef<ModelMessage[]>([]);
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -186,15 +148,13 @@ export function ChatPanel({
       .loadChat()
       .then((saved) => {
         if (!current) return;
-        // What is on disk is what was just read: nothing to write until it changes.
         onDisk.current = JSON.stringify(saved);
         setEarlier(saved);
       })
       .catch((error) => {
         if (!current) return;
         setStorageError(`${messageOf(error)}. It will be replaced when this conversation is next saved.`);
-        // Not written over just for being unreadable: only once there is something new to save.
-        unreadable.current = true;
+        unreadableOnDisk.current = true;
         onDisk.current = JSON.stringify([]);
         setEarlier([]);
       });
@@ -203,8 +163,6 @@ export function ChatPanel({
     };
   }, [bridge]);
 
-  // The whole conversation as it is saved: the earlier sessions, then this
-  // one, each card as it stands now.
   const conversation = useMemo(
     (): SavedChatEntry[] => [
       ...(earlier ?? []),
@@ -213,12 +171,9 @@ export function ChatPanel({
     [earlier, entries, accepted, doneSteps],
   );
   const conversationText = useMemo(() => JSON.stringify(conversation), [conversation]);
-  // The conversation as it was last read from or written to the project's folder; null if it never was.
   const onDisk = useRef<string | null>(null);
-  // Whether the saved conversation could not be read: it is then left alone until there is something to put in its place.
-  const unreadable = useRef(false);
-  // Whether the app asked for a write before the saved conversation had been read.
-  const writeOnceLoaded = useRef(false);
+  const unreadableOnDisk = useRef(false);
+  const writeAskedBeforeLoaded = useRef(false);
   const loaded = earlier !== null;
   const earlierOnScreen = earlier !== null && earlier.length > 0;
   const writesStarted = useRef(0);
@@ -227,18 +182,16 @@ export function ChatPanel({
   const waitingForFirstSave = isWaitingForFirstSave(latestWriteOutcome, conversation);
   useEffect(() => onWaitingForFirstSave(waitingForFirstSave), [onWaitingForFirstSave, waitingForFirstSave]);
 
-  /** Write the conversation into the project's folder, if it has one. */
-  async function write(): Promise<string | null> {
-    // Never over a saved conversation that has not been read yet, or that could not be and has nothing to replace it.
-    const when = whenToWrite(loaded, unreadable.current, conversation.length);
-    if (when === "onceLoaded") writeOnceLoaded.current = true;
+  async function write(): Promise<WhyNotSaved> {
+    const when = whenToWrite(loaded, unreadableOnDisk.current, conversation.length);
+    if (when === "onceLoaded") writeAskedBeforeLoaded.current = true;
     if (when !== "now") return null;
     const thisWrite = ++writesStarted.current;
     try {
       const outcome = await bridge.saveChat(conversation);
       if (outcome === "written") {
         onDisk.current = conversationText;
-        unreadable.current = false;
+        unreadableOnDisk.current = false;
       }
       if (thisWrite > latestWriteAnswered.current) {
         latestWriteAnswered.current = thisWrite;
@@ -247,7 +200,6 @@ export function ChatPanel({
       setStorageError(null);
       return null;
     } catch (error) {
-      // Not tried again until the conversation changes, so one failure is said once.
       onDisk.current = conversationText;
       const why = messageOf(error);
       setStorageError(why);
@@ -257,66 +209,55 @@ export function ChatPanel({
   const latestWrite = useRef(write);
   latestWrite.current = write;
   const inFlight = useRef<Reply | null>(null);
-  // What is on screen of the reply being written, for when it is stopped.
-  const shown = useRef("");
+  const shownOfReply = useRef("");
   const stop = () => inFlight.current?.stop();
   useImperativeHandle(ref, () => ({ save: () => latestWrite.current(), stop }), []);
-  // A reply is not left running for a panel that has gone.
-  useEffect(() => () => inFlight.current?.stop(), []);
+  useEffect(function stopTheReplyWhenThePanelGoes() {
+    return () => inFlight.current?.stop();
+  }, []);
 
-  // Keep the saved conversation up to date, once the earlier one has been read.
-  useEffect(() => {
+  useEffect(function keepTheSavedConversationCurrent() {
     if (!loaded) return;
-    if (conversationText !== onDisk.current || writeOnceLoaded.current) {
-      writeOnceLoaded.current = false;
+    if (conversationText !== onDisk.current || writeAskedBeforeLoaded.current) {
+      writeAskedBeforeLoaded.current = false;
       latestWrite.current();
     }
   }, [loaded, conversationText]);
 
-  /** Wipe the conversation: here, for Claude, and (through the effect above) in the project's folder. */
   function clear() {
     setEarlier([]);
     setEntries([]);
-    history.current = [];
-    written.current = null;
-    applied.current = [];
+    modelHistory.current = [];
+    writtenThisAnswer.current = null;
+    appliedThisAnswer.current = [];
     setStorageError(null);
     setConfirmingClear(false);
   }
 
   const apiKey = key.status === "ready" ? key.value : null;
   const provider = useMemo(() => (apiKey ? createProvider(apiKey) : null), [apiKey, createProvider]);
-  // The proposal Claude wrote while answering the current question, to hang on its reply.
-  const written = useRef<ProposalLink | null>(null);
+  const writtenThisAnswer = useRef<ProposalLink | null>(null);
   const reportProject = useRef(onProject);
   reportProject.current = onProject;
-  // The app's way of changing the view as it now stands: the tools are made once and call the latest.
   const changeView = useRef(onView);
   changeView.current = onView;
   const openProposal = useRef(proposal);
   openProposal.current = proposal;
-  // The settings changes Claude made while answering the current question, to hang on its reply.
-  const applied = useRef<SettingsChange[]>([]);
-  // Proposals that already have a card, so one that is added to later keeps its one card.
+  const appliedThisAnswer = useRef<SettingsChange[]>([]);
   const carded = useRef(new Set<number>());
-  // The notes that were selected when the current question was asked: what its context described,
-  // and so what "the selection" means to Claude until it has answered.
-  const asked = useRef<readonly NoteRef[]>([]);
+  const selectionAsked = useRef<readonly NoteRef[]>([]);
   const tools = useMemo(() => {
-    /** Claude proposed a change to the notes: note it for the reply's card, and show it. */
     const onProposed = (project: ProjectView) => {
       const opened = project.proposal;
-      if (opened) written.current = { id: opened.id };
+      if (opened) writtenThisAnswer.current = { id: opened.id };
       reportProject.current(project);
     };
-    /** Claude changed the project at once (its settings, or its tracks): note it for the reply's card, and show it. */
     const onApplied = ({ step, changes, project }: SettingsResult) => {
-      applied.current = [...applied.current, { step, changes }];
+      appliedThisAnswer.current = [...appliedThisAnswer.current, { step, changes }];
       reportProject.current(project);
     };
-    /** The proposals a write or a copy could join: this answer's, and the one open from before. */
     const joinable = {
-      answering: () => written.current?.id ?? null,
+      answering: () => writtenThisAnswer.current?.id ?? null,
       open: () => openProposal.current?.id ?? null,
     };
     return claudeTools({
@@ -324,45 +265,41 @@ export function ChatPanel({
       scales,
       sounds,
       proposals: joinable,
-      asked: () => asked.current,
+      asked: () => selectionAsked.current,
       onProposed,
       onApplied,
-      // Not an undo step, so no card: the track list shows what was set.
       onMixed: (project) => reportProject.current(project),
       onView: (change) => changeView.current(change),
-      // The view: what Claude selects is then the selection its other tools act on.
-      onSelected: (selected) => (asked.current = selected),
+      onSelected: (selected) => (selectionAsked.current = selected),
     });
   }, [bridge, scales, sounds]);
 
-  // Tell the app while a reply is under way, and that it is over if the panel goes away.
   const answering = pending !== null;
   const reportBusy = useRef(onBusy);
   reportBusy.current = onBusy;
-  useEffect(() => {
+  useEffect(function tellTheAppWhileAnswering() {
     reportBusy.current?.(answering);
     return () => reportBusy.current?.(false);
   }, [answering]);
 
-  // Keep the newest message in view.
-  useEffect(() => {
+  useEffect(function keepTheNewestMessageInView() {
     const list = listRef.current;
     if (list) list.scrollTop = list.scrollHeight;
   }, [entries, pending, earlier]);
 
-  /** Add a message. The first one added after Claude wrote notes carries the proposal card. */
   function add(from: Entry["from"], text: string) {
     const id = nextId.current++;
-    const { cards, left } = claimCards(from, { written: written.current, applied: applied.current }, carded.current);
-    written.current = left.written;
-    applied.current = left.applied;
+    const unclaimed = { written: writtenThisAnswer.current, applied: appliedThisAnswer.current };
+    const { cards, left } = claimCards(from, unclaimed, carded.current);
+    writtenThisAnswer.current = left.written;
+    appliedThisAnswer.current = left.applied;
     if (cards.proposal) carded.current.add(cards.proposal.id);
     setEntries((all) => [...all, { id, from, text, proposal: cards.proposal, settings: cards.settings }]);
   }
 
   function onEvent(event: ChatEvent) {
-    if (event.type === "text") shown.current += event.delta;
-    else if (event.type === "restart") shown.current = "";
+    if (event.type === "text") shownOfReply.current += event.delta;
+    else if (event.type === "restart") shownOfReply.current = "";
     setPending((now) => {
       if (!now) return now;
       if (event.type === "text") return { text: now.text + event.delta, activity: null };
@@ -371,56 +308,43 @@ export function ChatPanel({
     });
   }
 
-  /**
-   * Send what is typed. It does not wait for a reply still being written:
-   * that one is stopped and this message takes its place.
-   */
   function send() {
     const question = draft.trim();
     if (!question || !provider) return;
     setDraft("");
-    // A question asked with "Clear chat?" still up answers it: no.
     setConfirmingClear(false);
     const before = inFlight.current;
     before?.stop();
-    // Claude is answering from this moment, not from when the reply starts a tick later.
     if (!before) setPending({ text: "", activity: null });
+    const afterStoppedReply = before?.settled ?? Promise.resolve();
     const stopper = new AbortController();
     const reply: Reply = {
       stop: () => stopper.abort(),
-      // Once the stopped reply has settled: its entries and what Claude remembers of it come first.
-      over: (before?.over ?? Promise.resolve()).then(() =>
-        answer(question, provider, stopper.signal, () => inFlight.current === reply),
-      ),
+      settled: afterStoppedReply.then(() => answer(question, provider, stopper.signal, () => inFlight.current === reply)),
     };
     inFlight.current = reply;
   }
 
-  /** Ask Claude one question and show how it went. Never rejects. `latest` says whether no message has been sent since. */
-  async function answer(question: string, provider: ModelProvider, signal: AbortSignal, latest: () => boolean) {
-    written.current = null;
-    applied.current = [];
-    asked.current = [...selection];
+  async function answer(question: string, provider: ModelProvider, signal: AbortSignal, stillLatest: () => boolean) {
+    writtenThisAnswer.current = null;
+    appliedThisAnswer.current = [];
+    selectionAsked.current = [...selection];
     add("user", question);
-    shown.current = "";
+    shownOfReply.current = "";
     setPending({ text: "", activity: null });
     try {
-      const told = await bridge.chatContext([...asked.current], showing);
-      // The Grid and the bars in view are the app's to know, not the core's.
+      const told = await bridge.chatContext([...selectionAsked.current], showing);
       const context = questionContext({ told, grid, inView, earlierOnScreen });
       const setup = { provider, tools, system: SYSTEM_PROMPT };
-      const result = await ask(setup, history.current, withContext(context, question), onEvent, signal);
-      history.current = result.history;
-      // Everything that was on screen of a stopped reply stays. What Claude had already proposed
-      // or changed stands; the first entry added carries its cards.
-      for (const said of outcomeSaid(result.outcome, shown.current)) add(said.from, said.text);
+      const result = await ask(setup, modelHistory.current, withContext(context, question), onEvent, signal);
+      modelHistory.current = result.history;
+      for (const said of outcomeSaid(result.outcome, shownOfReply.current)) add(said.from, said.text);
     } catch (error) {
       const failure = failureSaid(error);
       add("notice", failure.notice);
       if (failure.askForAnotherKey) setKey({ status: "entering", current: null });
     } finally {
-      // A message sent since has the panel now: it is still waiting on Claude.
-      if (latest()) {
+      if (stillLatest()) {
         inFlight.current = null;
         setPending(null);
       }
@@ -517,10 +441,10 @@ export function ChatPanel({
         )}
         {pending && (
           <LiveReply text={pending.text} activity={pending.activity}>
-            {proposal && writtenButNotCarded(proposal, written.current, carded.current) && (
+            {proposal && writtenButNotCarded(proposal, writtenThisAnswer.current, carded.current) && (
               <ProposalCard open={proposal} accepted={undefined} {...answers} />
             )}
-            {applied.current.map(settingsCard)}
+            {appliedThisAnswer.current.map(settingsCard)}
           </LiveReply>
         )}
       </div>

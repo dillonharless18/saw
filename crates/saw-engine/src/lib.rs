@@ -521,9 +521,7 @@ impl AudioProcessor {
     fn step_on_and_wrap_at_the_loop_end(&mut self) {
         self.position += 1;
         if self.position >= self.sequence.loop_end {
-            self.position = self.sequence.loop_start;
-            self.next_note = self.sequence.first_note_at_or_after(self.sequence.loop_start);
-            self.release_every_held_note();
+            self.move_to(self.sequence.loop_start);
         }
     }
 

@@ -42,6 +42,13 @@ describe("what write_notes' input asks for", () => {
       expect(refusalOf(writeNotesRequest({ ...WRITE, ...wrong })), JSON.stringify(wrong)).toMatch(/^INVALID_INPUT: write_notes needs track \(text\)/);
     }
   });
+
+  it("takes a field left out, or null, as one not in use", () => {
+    expect(writeNotesRequest({ track: "Synth", start_bar: 1, end_bar: 2, notes: "1.1.000 C4 1/4 v100" })).toEqual({
+      request: { track: "Synth", startBar: 1, endBar: 2, notes: "1.1.000 C4 1/4 v100", variation: null, extend: false },
+    });
+    expect(writeNotesRequest({ ...WRITE, variation: null })).toMatchObject({ request: { variation: null } });
+  });
 });
 
 describe("what copy_bars' input asks for", () => {
@@ -57,6 +64,16 @@ describe("what copy_bars' input asks for", () => {
     expect(copyBarsRequest({ ...COPY, track: "", every_track: true, variation: " 2 ", extend: true })).toMatchObject({
       request: { track: null, variation: "2", extend: true },
     });
+  });
+
+  it("takes a field left out, or null, as one not in use", () => {
+    expect(copyBarsRequest({ track: "Synth", from_start_bar: 1, from_end_bar: 4, to_start_bar: 5, times: 3 })).toEqual({
+      request: { track: "Synth", fromStartBar: 1, fromEndBar: 4, toStartBar: 5, times: 3, variation: null, extend: false },
+    });
+    expect(copyBarsRequest({ every_track: true, from_start_bar: 1, from_end_bar: 4, to_start_bar: 5, times: 3 })).toMatchObject({
+      request: { track: null, variation: null },
+    });
+    expect(copyBarsRequest({ ...COPY, track: null, every_track: true, variation: null })).toMatchObject({ request: { track: null, variation: null } });
   });
 
   it("is refused for a track left out without every track said, or a track named with it", () => {
@@ -90,6 +107,15 @@ describe("what transform_notes' input asks for", () => {
     expect("request" in checked && checked.request.notes).not.toBe(SELECTED);
   });
 
+  it("takes a field left out, or null, as one not in use", () => {
+    expect(transformNotesRequest({ target: "bars", track: "Synth", start_bar: 2, end_bar: 3, operation: "transpose", semitones: 7 }, [])).toEqual({
+      request: { notes: null, track: "Synth", startBar: 2, endBar: 3, transform: { type: "transpose", semitones: 7 } },
+    });
+    expect(transformNotesRequest({ target: "selection", track: null, start_bar: null, operation: "shift_pad", count: -2, step: null }, SELECTED)).toEqual({
+      request: { notes: SELECTED, track: null, startBar: null, endBar: null, transform: { type: "shiftPad", pads: -2 } },
+    });
+  });
+
   it("is refused, saying to name bars, when it is to act on the selection and nothing is selected", () => {
     expect(refusalOf(transformNotesRequest({ ...UNUSED, target: "selection", operation: "transpose", semitones: 1 }, []))).toBe(
       'INVALID_INPUT: nothing is selected, so there is no selection to transform. Use target "bars" with a track and a range of bars.',
@@ -121,6 +147,14 @@ describe("what set_project's input asks for", () => {
     expect(setProjectRequest({ length_bars: 2, key_root: null }, SCALES)).toEqual({ request: { ...LEFT, lengthBars: 2 } });
   });
 
+  it("takes a field left out, or null, as one not in use", () => {
+    expect(setProjectRequest({ tempo_bpm: 120 }, SCALES)).toEqual({ request: { ...LEFT, tempoBpm: 120 } });
+    expect(setProjectRequest({ key_root: "none" }, SCALES)).toEqual({ request: { ...LEFT, clearKey: true } });
+    expect(
+      setProjectRequest({ length_bars: null, loop_start_bar: null, loop_end_bar: null, tempo_bpm: 120, key_root: null, key_scale: null }, SCALES),
+    ).toEqual({ request: { ...LEFT, tempoBpm: 120 } });
+  });
+
   it("is refused when it asks for nothing, or for one end of a loop", () => {
     expect(refusalOf(setProjectRequest(LEAVE, SCALES))).toMatch(/^INVALID_INPUT: set_project needs at least one of length_bars/);
     expect(refusalOf(setProjectRequest({ ...LEAVE, loop_start_bar: 2 }, SCALES))).toMatch(/^INVALID_INPUT: set_project needs/);
@@ -150,6 +184,13 @@ describe("what change_track's input asks for", () => {
     expect(changeTrackRequest({ ...UNUSED, operation: "delete", track: "Synth" }, SOUNDS)).toEqual({ request: { type: "delete", track: "Synth" } });
   });
 
+  it("takes a field left out, or null, as one not in use", () => {
+    expect(changeTrackRequest({ operation: "add", sound: "drums" }, SOUNDS)).toEqual({ request: { type: "add", name: null, sound: "drums" } });
+    expect(changeTrackRequest({ operation: "duplicate", track: "Synth", name: null, sound: null }, SOUNDS)).toEqual({
+      request: { type: "duplicate", track: "Synth", name: null },
+    });
+  });
+
   it("is refused for an operation without what it acts on", () => {
     expect(refusalOf(changeTrackRequest({ ...UNUSED, operation: "rename", track: "Synth" }, SOUNDS))).toMatch(/^INVALID_INPUT: change_track needs operation/);
     expect(refusalOf(changeTrackRequest({ ...UNUSED, operation: "tidy" }, SOUNDS))).toMatch(/^INVALID_INPUT: change_track needs operation/);
@@ -177,6 +218,14 @@ describe("what mix_track's input asks for", () => {
   it("is the switches and the volume it names, the rest left as they are", () => {
     expect(mixTrackRequest({ ...LEAVE, muted: "on", soloed: "off" })).toEqual({ request: { track: "Synth", muted: true, soloed: false, volumePercent: null } });
     expect(mixTrackRequest({ ...LEAVE, volume: 0 })).toEqual({ request: { track: "Synth", muted: null, soloed: null, volumePercent: 0 } });
+  });
+
+  it("takes a field left out, or null, as one not in use", () => {
+    expect(mixTrackRequest({ track: "Synth", volume: 50 })).toEqual({ request: { track: "Synth", muted: null, soloed: null, volumePercent: 50 } });
+    expect(mixTrackRequest({ track: "Synth", muted: "on" })).toEqual({ request: { track: "Synth", muted: true, soloed: null, volumePercent: null } });
+    expect(mixTrackRequest({ track: "Synth", muted: null, soloed: "off", volume: null })).toEqual({
+      request: { track: "Synth", muted: null, soloed: false, volumePercent: null },
+    });
   });
 
   it("leaves a volume past the top of the fader to the core, up to what its field can carry", () => {
@@ -234,6 +283,14 @@ describe("what set_notes_behind's input asks for", () => {
     expect(setNotesBehindRequest({ ...LEAVE, all: "off" })).toEqual({ request: { ...NO_VIEW_CHANGE, behindAll: false } });
     expect(setNotesBehindRequest({ ...LEAVE, track: "Bass", others_here: "on" })).toEqual({
       request: { ...NO_VIEW_CHANGE, behindTrack: "Bass", othersHere: true },
+    });
+  });
+
+  it("takes a field left out, or null, as one not in use", () => {
+    expect(setNotesBehindRequest({ all: "on" })).toEqual({ request: { ...NO_VIEW_CHANGE, behindAll: true } });
+    expect(setNotesBehindRequest({ track: "Bass", on_others: "off" })).toEqual({ request: { ...NO_VIEW_CHANGE, behindTrack: "Bass", onOthers: false } });
+    expect(setNotesBehindRequest({ all: null, track: "Bass", on_others: "on", others_here: null })).toEqual({
+      request: { ...NO_VIEW_CHANGE, behindTrack: "Bass", onOthers: true },
     });
   });
 

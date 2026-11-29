@@ -8,6 +8,7 @@ import type {
   EditResult,
   FileMenuItem,
   Hearing,
+  KeyChoice,
   NoteRef,
   NotesTransform,
   NoteView,
@@ -97,7 +98,9 @@ const NO_LABEL = "";
 
 const isLabelled = (label: string) => label !== NO_LABEL;
 
-const idOfTrackNamed = (project: ProjectView, name: string) => project.tracks.find((t) => t.name === name)?.id;
+const named = (name: string) => (t: TrackView) => t.name === name;
+
+const idOfTrackNamed = (project: ProjectView, name: string) => project.tracks.find(named(name))?.id;
 
 function mixedLabelRefusal(open: ProposalView, label: string): string | null {
   if (!open.variations.some((v) => isLabelled(v.label) !== isLabelled(label))) return null;
@@ -137,8 +140,6 @@ type TracksChanged = TrackLists & { line: string };
 const soundName = (id: Sound) => SOUNDS.find((sound) => sound.id === id)?.name ?? id;
 
 const nextId = (ids: number[]) => Math.max(0, ...ids) + 1;
-
-const named = (name: string) => (t: TrackView) => t.name === name;
 
 const notesCounted = (count: number) => `${count} ${count === 1 ? "note" : "notes"}`;
 
@@ -185,7 +186,7 @@ function changeTracks(before: TrackLists, change: TrackChange): TracksChanged {
   return applyChange(before, change);
 }
 
-const keyLine = (key: { root: number; scale: string }) => `Key → root ${key.root}, ${key.scale}`;
+const keyLine = (key: KeyChoice) => `Key → root ${key.root}, ${key.scale}`;
 
 const tracksCopied = (project: ProjectView, copy: BarsCopy) => (copy.track === null ? project.tracks.map((t) => t.name) : [copy.track]);
 
@@ -367,7 +368,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     respondAddTrack: (sound: Sound): EditResult => ({
       project: {
         ...project,
-        tracks: [...project.tracks, track(2, sound === "synth" ? "Synth 2" : (SOUNDS.find((s) => s.id === sound)?.name ?? sound), { sound })],
+        tracks: [...project.tracks, track(2, sound === "synth" ? "Synth 2" : soundName(sound), { sound })],
         doneSteps: [1],
       },
       notes: [],
@@ -383,7 +384,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (place < 0) throw `there is no track ${trackId}`;
       const original = project.tracks[place];
       const id = Math.max(...project.tracks.map((t) => t.id)) + 1;
-      const clipId = Math.max(0, ...project.notes.map((note) => note.clipId)) + 1;
+      const clipId = nextId(project.notes.map((note) => note.clipId));
       const copy = { ...original, id, name: `${original.name} copy` };
       const copied = project.notes.filter((note) => note.trackId === trackId).map((note) => ({ ...note, trackId: id, clipId }));
       return {

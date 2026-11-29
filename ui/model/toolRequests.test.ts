@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { changeTrackRequest, copyBarsRequest, idsWithNames, mixTrackRequest, readRegionRequest, setProjectRequest, transformNotesRequest, writeNotesRequest } from "./toolRequests";
+import { NO_VIEW_CHANGE } from "../viewChange";
+import { changeTrackRequest, copyBarsRequest, idsWithNames, mixTrackRequest, readRegionRequest, setProjectRequest, setViewRequest, transformNotesRequest, writeNotesRequest } from "./toolRequests";
 
 const refusalOf = (checked: object) => ("refusal" in checked ? checked.refusal : null);
 
@@ -186,6 +187,37 @@ describe("what mix_track's input asks for", () => {
   it("is refused when it asks for nothing, names no track, or a switch says some other word", () => {
     for (const wrong of [{}, { track: " ", muted: "on" }, { muted: "maybe" }, { volume: -2 }, { volume: 1.5 }]) {
       expect(refusalOf(mixTrackRequest({ ...LEAVE, ...wrong })), JSON.stringify(wrong)).toMatch(/^INVALID_INPUT: mix_track needs track/);
+    }
+  });
+});
+
+describe("what set_view's input asks for", () => {
+  const LEAVE = { track: "", grid: "unchanged", show_start_bar: 0, show_end_bar: 0, select: "unchanged", select_start_bar: 0, select_end_bar: 0 };
+
+  it("is the view it names, the rest left as it is", () => {
+    expect(setViewRequest({ ...LEAVE, track: "Bass", grid: "1/8" })).toEqual({ request: { ...NO_VIEW_CHANGE, track: "Bass", gridTicks: 480 } });
+    expect(setViewRequest({ ...LEAVE, show_start_bar: 5, show_end_bar: 8 })).toEqual({ request: { ...NO_VIEW_CHANGE, bars: { startBar: 5, endBar: 8 } } });
+  });
+
+  it("selects nothing, or the notes in bars only with select \"bars\"", () => {
+    expect(setViewRequest({ ...LEAVE, select: "none" })).toEqual({ request: { ...NO_VIEW_CHANGE, select: "none" } });
+    expect(setViewRequest({ ...LEAVE, select: "bars", select_start_bar: 2, select_end_bar: 2 })).toEqual({
+      request: { ...NO_VIEW_CHANGE, select: { startBar: 2, endBar: 2 } },
+    });
+  });
+
+  it("is refused when it asks for nothing, for bars out of order or with one end, or bars to select without \"bars\"", () => {
+    for (const wrong of [
+      {},
+      { track: null, grid: null, select: null },
+      { show_start_bar: 3, show_end_bar: 2 },
+      { show_start_bar: 3 },
+      { select: "none", select_start_bar: 1, select_end_bar: 2 },
+      { select: "bars" },
+      { grid: "1/3" },
+      { select: "all" },
+    ]) {
+      expect(refusalOf(setViewRequest({ ...LEAVE, ...wrong })), JSON.stringify(wrong)).toMatch(/^INVALID_INPUT: set_view takes at least one of track/);
     }
   });
 });

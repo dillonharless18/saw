@@ -1,6 +1,6 @@
 import type { BarsCopy, MixChange, NoteRef, NotesTransform, NotesWrite, NoteTransform, ProjectSettings, TrackChange } from "../bridge";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
-import type { Bars } from "../viewChange";
+import { NO_VIEW_CHANGE, type Bars, type ViewChange } from "../viewChange";
 import { changeFrom, operationsChecking, type Operation } from "./operationFields";
 
 export type Checked<Request> = { readonly request: Request } | { readonly refusal: string };
@@ -26,7 +26,7 @@ const MAX_BAR = 0xffff_ffff;
  * tempo is 0, and where a count or a number of semitones could be, 0 of it
  * would do nothing and is refused anyway.
  */
-export const NOT_IN_USE = 0;
+const NOT_IN_USE = 0;
 /** What a volume field holds to leave the volume as it is (0 being silence). */
 export const LEAVE_VOLUME = -1;
 /**
@@ -208,9 +208,13 @@ export const FULL_VOLUME = 100;
 const MOST_A_VOLUME_HOLDS = 255;
 
 /** The range of bars two inputs give, if they are two bar numbers in order; null if both are null. */
-export function barsOf(startBar: unknown, endBar: unknown): Bars | null | "malformed" {
+const MALFORMED = "malformed";
+
+type Malformed = typeof MALFORMED;
+
+function barsOf(startBar: unknown, endBar: unknown): Bars | null | Malformed {
   if (startBar === null && endBar === null) return null;
-  return isBarNumber(startBar) && isBarNumber(endBar) && startBar <= endBar ? { startBar, endBar } : "malformed";
+  return isBarNumber(startBar) && isBarNumber(endBar) && startBar <= endBar ? { startBar, endBar } : MALFORMED;
 }
 
 const fieldsOf = (input: unknown) => (input ?? {}) as Record<string, unknown>;
@@ -431,4 +435,48 @@ export function mixTrackRequest(input: unknown): Checked<MixChange> {
     );
   }
   return { request: { track, muted, soloed, volumePercent: volume } };
+}
+
+const isNameOrNone = (value: unknown): value is string | null => value === null || isName(value);
+
+function gridAsked(grid: unknown): number | null | Malformed {
+  if (leftAsItIs(grid)) return null;
+  return isStepName(grid) ? STEPS[grid] : MALFORMED;
+}
+
+function selectionAsked(select: unknown, picked: Bars | null | Malformed): ViewChange["select"] | Malformed {
+  if (select === "bars") return picked ?? MALFORMED;
+  if (picked !== null) return MALFORMED;
+  if (select === "none") return "none";
+  return leftAsItIs(select) ? null : MALFORMED;
+}
+
+export function setViewRequest(input: unknown): Checked<ViewChange> {
+  const {
+    track = null,
+    grid = UNCHANGED,
+    show_start_bar = null,
+    show_end_bar = null,
+    select = UNCHANGED,
+    select_start_bar = null,
+    select_end_bar = null,
+  } = inUse(input, { track: "", show_start_bar: NOT_IN_USE, show_end_bar: NOT_IN_USE, select_start_bar: NOT_IN_USE, select_end_bar: NOT_IN_USE });
+  const gridTicks = gridAsked(grid);
+  const bars = barsOf(show_start_bar, show_end_bar);
+  const selection = selectionAsked(select, barsOf(select_start_bar, select_end_bar));
+  if (
+    !isNameOrNone(track) ||
+    gridTicks === MALFORMED ||
+    bars === MALFORMED ||
+    selection === MALFORMED ||
+    noneAsked(track, gridTicks, bars, selection)
+  ) {
+    return refused(
+      "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid " +
+        `(${Object.keys(STEPS).join(", ")}, or "${UNCHANGED}"), show_start_bar with show_end_bar (whole numbers from 1 ` +
+        `in order, or both 0), and select ("${UNCHANGED}", "none", or "bars" with select_start_bar and ` +
+        `select_end_bar). Got ${JSON.stringify(input)}`,
+    );
+  }
+  return { request: { ...NO_VIEW_CHANGE, track, gridTicks, bars, select: selection } };
 }

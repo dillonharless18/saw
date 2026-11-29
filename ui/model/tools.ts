@@ -4,11 +4,10 @@
 
 import type { Bridge, NoteRef, ProjectView, ScaleInfo, SettingsResult, SoundView } from "../bridge";
 import { messageOf } from "../errors";
-import { NO_VIEW_CHANGE, type Bars, type ViewChange, type ViewChanged } from "../viewChange";
+import { NO_VIEW_CHANGE, type ViewChange, type ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import type { Tool } from "./chat";
 import {
-  barsOf,
   changeTrackRequest,
   copyBarsRequest,
   type Checked,
@@ -27,9 +26,9 @@ import {
   NO_KEY,
   NO_SOUND,
   NO_STEP,
-  NOT_IN_USE,
   OPERATIONS,
   setProjectRequest,
+  setViewRequest,
   readRegionRequest,
   STEPS,
   SWITCH,
@@ -604,41 +603,7 @@ export function setViewTool(
       },
     },
     async run(input) {
-      // Model output: check it before it reaches the app.
-      const {
-        track = null,
-        grid = UNCHANGED,
-        show_start_bar = null,
-        show_end_bar = null,
-        select = UNCHANGED,
-        select_start_bar = null,
-        select_end_bar = null,
-      } = inUse(input, { track: "", show_start_bar: NOT_IN_USE, show_end_bar: NOT_IN_USE, select_start_bar: NOT_IN_USE, select_end_bar: NOT_IN_USE });
-      const shown = barsOf(show_start_bar, show_end_bar);
-      const picked = barsOf(select_start_bar, select_end_bar);
-      // Null says unchanged too, as it does for the settings of `set_project`.
-      const leaves = (value: unknown) => value === UNCHANGED || value === null;
-      const aGrid = leaves(grid) || (typeof grid === "string" && Object.hasOwn(STEPS, grid));
-      // The bars to select go with "bars", and with nothing else.
-      const aSelect =
-        (select === "bars" && picked !== null && picked !== "malformed") ||
-        ((leaves(select) || select === "none") && picked === null);
-      const asksForNothing = track === null && leaves(grid) && shown === null && leaves(select);
-      if (!(track === null || isName(track)) || !aGrid || shown === "malformed" || !aSelect || asksForNothing) {
-        throw new Error(
-          "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid " +
-            `(${Object.keys(STEPS).join(", ")}, or "${UNCHANGED}"), show_start_bar with show_end_bar (whole numbers from 1 ` +
-            `in order, or both 0), and select ("${UNCHANGED}", "none", or "bars" with select_start_bar and ` +
-            `select_end_bar). Got ${JSON.stringify(input)}`,
-        );
-      }
-      const change: ViewChange = {
-        ...NO_VIEW_CHANGE,
-        track: track as string | null,
-        gridTicks: leaves(grid) ? null : STEPS[grid as string],
-        bars: shown as Bars | null,
-        select: select === "none" ? "none" : select === "bars" ? (picked as Bars) : null,
-      };
+      const change = requested(setViewRequest(input));
       const { done, selection } = await onView(change);
       if (selection !== null) onSelected(selection);
       return `Done: ${done.join("; ")}. ${ONLY_THE_VIEW}`;

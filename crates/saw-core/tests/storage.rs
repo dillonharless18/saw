@@ -222,6 +222,17 @@ fn a_field_of_the_wrong_kind_is_damaged_not_laid_out_as_expected() {
 }
 
 #[test]
+fn a_value_saw_does_not_read_must_still_make_sense() {
+    let text = serde_json::to_string(&saved()).unwrap();
+    let deep = format!("{}1{}", "[".repeat(300), "]".repeat(300));
+    for value in [deep.as_str(), r#""\ud800""#, "1e400"] {
+        let padded = text.replacen('{', &format!("{{\"padding\":{value},"), 1);
+        let said = Project::from_file_text(&padded).unwrap_err().to_string();
+        assert!(said.starts_with("it is damaged: the project file stops making sense at line 1, column "), "{value}: {said}");
+    }
+}
+
+#[test]
 fn a_file_naming_a_field_twice_is_damaged_not_laid_out_as_expected() {
     let text = serde_json::to_string(&saved()).unwrap();
     let twice = text.replacen("\"tempo_bpm\":", "\"tempo_bpm\":90.0,\"tempo_bpm\":", 1);

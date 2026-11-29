@@ -302,13 +302,65 @@ fn check_json(text: &str, kind: &FileKind) -> Result<(), StorageError> {
     if text.trim().is_empty() {
         return Err(damaged(format!("the {called} is empty")));
     }
-    serde_json::from_str::<IgnoredAny>(text).map(|_| ()).map_err(|e| {
+    serde_json::from_str::<MakesSense>(text).map(|_| ()).map_err(|e| {
         damaged(format!(
             "the {called} stops making sense at line {}, column {}",
             e.line(),
             e.column()
         ))
     })
+}
+
+struct MakesSense;
+
+impl<'de> Deserialize<'de> for MakesSense {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(EveryValueRead)
+    }
+}
+
+struct EveryValueRead;
+
+impl<'de> Visitor<'de> for EveryValueRead {
+    type Value = MakesSense;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("any value")
+    }
+
+    fn visit_bool<E: serde::de::Error>(self, _: bool) -> Result<MakesSense, E> {
+        Ok(MakesSense)
+    }
+
+    fn visit_i64<E: serde::de::Error>(self, _: i64) -> Result<MakesSense, E> {
+        Ok(MakesSense)
+    }
+
+    fn visit_u64<E: serde::de::Error>(self, _: u64) -> Result<MakesSense, E> {
+        Ok(MakesSense)
+    }
+
+    fn visit_f64<E: serde::de::Error>(self, _: f64) -> Result<MakesSense, E> {
+        Ok(MakesSense)
+    }
+
+    fn visit_str<E: serde::de::Error>(self, _: &str) -> Result<MakesSense, E> {
+        Ok(MakesSense)
+    }
+
+    fn visit_unit<E: serde::de::Error>(self) -> Result<MakesSense, E> {
+        Ok(MakesSense)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<MakesSense, A::Error> {
+        while items.next_element::<MakesSense>()?.is_some() {}
+        Ok(MakesSense)
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut fields: A) -> Result<MakesSense, A::Error> {
+        while fields.next_entry::<MakesSense, MakesSense>()?.is_some() {}
+        Ok(MakesSense)
+    }
 }
 
 fn read_header(json: &str) -> Header {
@@ -338,17 +390,26 @@ impl<'de> Visitor<'de> for HeaderFields {
 
     fn visit_map<A: MapAccess<'de>>(self, mut fields: A) -> Result<Header, A::Error> {
         let mut header = Header::default();
-        while let Some(key) = fields.next_key::<Scalar>()? {
+        while let Some(key) = fields.next_key::<HeaderKey>()? {
             match key {
-                Scalar::Text(key) if key == "format" => header.format = fields.next_value::<Scalar>()?.text(),
-                Scalar::Text(key) if key == "version" => header.version = fields.next_value::<Scalar>()?.whole(),
-                _ => {
+                HeaderKey::Format => header.format = fields.next_value::<Scalar>()?.text(),
+                HeaderKey::Version => header.version = fields.next_value::<Scalar>()?.whole(),
+                HeaderKey::Other => {
                     fields.next_value::<IgnoredAny>()?;
                 }
             }
         }
         Ok(header)
     }
+}
+
+#[derive(Deserialize)]
+#[serde(field_identifier, rename_all = "lowercase")]
+enum HeaderKey {
+    Format,
+    Version,
+    #[serde(other)]
+    Other,
 }
 
 enum Scalar {

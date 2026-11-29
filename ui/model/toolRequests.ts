@@ -1,4 +1,5 @@
-import type { BarsCopy, NoteRef, NotesTransform, NotesWrite, NoteTransform, TrackChange } from "../bridge";
+import type { BarsCopy, NoteRef, NotesTransform, NotesWrite, NoteTransform, ProjectSettings, TrackChange } from "../bridge";
+import { NOTE_NAMES } from "../pianoRoll/noteText";
 import type { Bars } from "../viewChange";
 import { changeFrom, operationsChecking, type Operation } from "./operationFields";
 
@@ -176,7 +177,7 @@ export const MAX_BARS = 999;
 export const MIN_TEMPO = 20;
 export const MAX_TEMPO = 300;
 
-export const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
 /** What `key_root` says to take the project out of its key. */
 export const NO_KEY = "none";
@@ -325,4 +326,65 @@ export function transformNotesRequest(input: unknown, selected: readonly NoteRef
     );
   }
   return { request: { notes: [...selected], track: null, startBar: null, endBar: null, transform } };
+}
+
+export const leftAsItIs = (value: unknown) => value === UNCHANGED || value === null;
+
+const isBarOrNone = (value: unknown): value is number | null => value === null || isBarNumber(value);
+
+const isTempoOrNone = (value: unknown): value is number | null => value === null || isNumber(value);
+
+const isKnown = (id: string, ids: readonly string[]) => ids.length === 0 || ids.includes(id);
+
+type LoopAsked = Pick<ProjectSettings, "loopStartBar" | "loopEndBar">;
+
+const LOOP_LEFT: LoopAsked = { loopStartBar: null, loopEndBar: null };
+
+function loopAsked(startBar: unknown, endBar: unknown): LoopAsked | null {
+  if (startBar === null && endBar === null) return LOOP_LEFT;
+  return isBarNumber(startBar) && isBarNumber(endBar) ? { loopStartBar: startBar, loopEndBar: endBar } : null;
+}
+
+type KeyAsked = Pick<ProjectSettings, "key" | "clearKey">;
+
+const KEY_LEFT: KeyAsked = { key: null, clearKey: false };
+
+const KEY_CLEARED: KeyAsked = { key: null, clearKey: true };
+
+function keyAsked(root: unknown, scale: unknown): KeyAsked | null {
+  if (leftAsItIs(root) && leftAsItIs(scale)) return KEY_LEFT;
+  if (root === NO_KEY && leftAsItIs(scale)) return KEY_CLEARED;
+  const note = typeof root === "string" ? NOTE_NAMES.indexOf(root) : -1;
+  if (note >= 0 && typeof scale === "string" && scale !== UNCHANGED) return { key: { root: note, scale }, clearKey: false };
+  return null;
+}
+
+const asksForAnySetting = ({ lengthBars, loopStartBar, tempoBpm, key, clearKey }: ProjectSettings) =>
+  lengthBars !== null || loopStartBar !== null || tempoBpm !== null || key !== null || clearKey;
+
+const setProjectNeeds = (input: unknown) =>
+  "INVALID_INPUT: set_project needs at least one of length_bars (a whole number from 1), " +
+  "loop_start_bar with loop_end_bar (whole numbers from 1, both or neither), tempo_bpm (a number) and " +
+  `the key (key_root, one of ${NOTE_NAMES.join(" ")}, with key_scale; or key_root "${NO_KEY}" with ` +
+  `key_scale "${UNCHANGED}"); 0 leaves a setting alone, and "${UNCHANGED}" leaves the key alone. ` +
+  `Got ${JSON.stringify(input)}`;
+
+export function setProjectRequest(input: unknown, scaleIds: readonly string[]): Checked<ProjectSettings> {
+  const {
+    length_bars = null,
+    loop_start_bar = null,
+    loop_end_bar = null,
+    tempo_bpm = null,
+    key_root = UNCHANGED,
+    key_scale = UNCHANGED,
+  } = inUse(input, { length_bars: NOT_IN_USE, loop_start_bar: NOT_IN_USE, loop_end_bar: NOT_IN_USE, tempo_bpm: NOT_IN_USE });
+  const loop = loopAsked(loop_start_bar, loop_end_bar);
+  const key = keyAsked(key_root, key_scale);
+  if (!isBarOrNone(length_bars) || !isTempoOrNone(tempo_bpm) || !loop || !key) return refused(setProjectNeeds(input));
+  const settings: ProjectSettings = { lengthBars: length_bars, ...loop, tempoBpm: tempo_bpm, ...key };
+  if (!asksForAnySetting(settings)) return refused(setProjectNeeds(input));
+  if (settings.key !== null && !isKnown(settings.key.scale, scaleIds)) {
+    return refused(`INVALID_INPUT: there is no scale "${settings.key.scale}". The scales are ${scaleIds.join(", ")}.`);
+  }
+  return { request: settings };
 }

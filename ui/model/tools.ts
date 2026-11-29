@@ -14,9 +14,7 @@ import {
   type Checked,
   FULL_VOLUME,
   inUse,
-  isBarNumber,
   isName,
-  isNumber,
   isWhole,
   LEAVE_VOLUME,
   MAX_BARS,
@@ -31,6 +29,7 @@ import {
   NO_STEP,
   NOT_IN_USE,
   OPERATIONS,
+  setProjectRequest,
   readRegionRequest,
   STEPS,
   SWITCH,
@@ -348,55 +347,7 @@ export function setProjectTool(
       },
     },
     async run(input) {
-      // Model output: check it before it reaches the core.
-      const {
-        length_bars = null,
-        loop_start_bar = null,
-        loop_end_bar = null,
-        tempo_bpm = null,
-        key_root = UNCHANGED,
-        key_scale = UNCHANGED,
-      } = inUse(input, { length_bars: NOT_IN_USE, loop_start_bar: NOT_IN_USE, loop_end_bar: NOT_IN_USE, tempo_bpm: NOT_IN_USE });
-      // The key: left alone, cleared ("none" and no scale), or a note with a scale. Null says unchanged too.
-      const unchanged = (value: unknown) => value === UNCHANGED || value === null;
-      const root = typeof key_root === "string" ? NOTE_NAMES.indexOf(key_root) : -1;
-      const keyLeft = unchanged(key_root) && unchanged(key_scale);
-      const keyCleared = key_root === NO_KEY && unchanged(key_scale);
-      const keySet = root >= 0 && typeof key_scale === "string" && key_scale !== UNCHANGED;
-      const barOrNull = (value: unknown) => value === null || isBarNumber(value);
-      const wellFormed =
-        barOrNull(length_bars) &&
-        barOrNull(loop_start_bar) &&
-        barOrNull(loop_end_bar) &&
-        (tempo_bpm === null || isNumber(tempo_bpm)) &&
-        // Both ends of the loop, or neither.
-        (loop_start_bar === null) === (loop_end_bar === null) &&
-        (keyLeft || keyCleared || keySet);
-      const asksForSomething = length_bars !== null || loop_start_bar !== null || tempo_bpm !== null || !keyLeft;
-      if (!wellFormed || !asksForSomething) {
-        throw new Error(
-          "INVALID_INPUT: set_project needs at least one of length_bars (a whole number from 1), " +
-            "loop_start_bar with loop_end_bar (whole numbers from 1, both or neither), tempo_bpm (a number) and " +
-            `the key (key_root, one of ${NOTE_NAMES.join(" ")}, with key_scale; or key_root "${NO_KEY}" with ` +
-            `key_scale "${UNCHANGED}"); 0 leaves a setting alone, and "${UNCHANGED}" leaves the key alone. ` +
-            `Got ${JSON.stringify(input)}`,
-        );
-      }
-      if (keySet && scaleIds.length > 0 && !scaleIds.includes(key_scale as string)) {
-        throw new Error(
-          `INVALID_INPUT: there is no scale "${key_scale}". The scales are ${scaleIds.join(", ")}.`,
-        );
-      }
-      const result = await fromCore(
-  bridge.setProject({
-            lengthBars: length_bars as number | null,
-            loopStartBar: loop_start_bar as number | null,
-            loopEndBar: loop_end_bar as number | null,
-            tempoBpm: tempo_bpm as number | null,
-            key: keySet ? { root, scale: key_scale as string } : null,
-            clearKey: keyCleared,
-          }),
-      );
+      const result = await fromCore(bridge.setProject(requested(setProjectRequest(input, scaleIds))));
       onApplied(result);
       return result.summary;
     },

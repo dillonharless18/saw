@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { copyBarsRequest, readRegionRequest, transformNotesRequest, writeNotesRequest } from "./toolRequests";
+import { copyBarsRequest, readRegionRequest, setProjectRequest, transformNotesRequest, writeNotesRequest } from "./toolRequests";
 
 const refusalOf = (checked: object) => ("refusal" in checked ? checked.refusal : null);
 
@@ -101,5 +101,40 @@ describe("what transform_notes' input asks for", () => {
         /^INVALID_INPUT: transform_notes needs target .* operation with its own value: transpose with semitones/,
       );
     }
+  });
+});
+
+describe("what set_project's input asks for", () => {
+  const LEAVE = { length_bars: 0, loop_start_bar: 0, loop_end_bar: 0, tempo_bpm: 0, key_root: "unchanged", key_scale: "unchanged" };
+  const LEFT = { lengthBars: null, loopStartBar: null, loopEndBar: null, tempoBpm: null, key: null, clearKey: false };
+  const SCALES = ["major", "minor"];
+
+  it("is the settings it names, the rest left as they are", () => {
+    expect(setProjectRequest({ ...LEAVE, length_bars: 8, tempo_bpm: 92.5 }, SCALES)).toEqual({ request: { ...LEFT, lengthBars: 8, tempoBpm: 92.5 } });
+    expect(setProjectRequest({ ...LEAVE, loop_start_bar: 3, loop_end_bar: 3 }, SCALES)).toEqual({ request: { ...LEFT, loopStartBar: 3, loopEndBar: 3 } });
+  });
+
+  it("is a key with its root counted from C, the project taken out of its key, or the key left", () => {
+    expect(setProjectRequest({ ...LEAVE, key_root: "D#", key_scale: "minor" }, SCALES)).toEqual({ request: { ...LEFT, key: { root: 3, scale: "minor" } } });
+    expect(setProjectRequest({ ...LEAVE, key_root: "none" }, SCALES)).toEqual({ request: { ...LEFT, clearKey: true } });
+    expect(setProjectRequest({ length_bars: 2, key_root: null }, SCALES)).toEqual({ request: { ...LEFT, lengthBars: 2 } });
+  });
+
+  it("is refused when it asks for nothing, or for one end of a loop", () => {
+    expect(refusalOf(setProjectRequest(LEAVE, SCALES))).toMatch(/^INVALID_INPUT: set_project needs at least one of length_bars/);
+    expect(refusalOf(setProjectRequest({ ...LEAVE, loop_start_bar: 2 }, SCALES))).toMatch(/^INVALID_INPUT: set_project needs/);
+  });
+
+  it("is refused for a key it cannot make sense of", () => {
+    for (const key of [{ key_root: "H", key_scale: "major" }, { key_root: "C" }, { key_root: "none", key_scale: "major" }, { key_scale: "major" }]) {
+      expect(refusalOf(setProjectRequest({ ...LEAVE, ...key }, SCALES)), JSON.stringify(key)).toMatch(/^INVALID_INPUT: set_project needs/);
+    }
+  });
+
+  it("is refused for a scale there is not, naming the ones there are, and takes any before they are known", () => {
+    expect(refusalOf(setProjectRequest({ ...LEAVE, key_root: "C", key_scale: "lydian" }, SCALES))).toBe(
+      'INVALID_INPUT: there is no scale "lydian". The scales are major, minor.',
+    );
+    expect(setProjectRequest({ ...LEAVE, key_root: "C", key_scale: "lydian" }, [])).toEqual({ request: { ...LEFT, key: { root: 0, scale: "lydian" } } });
   });
 });

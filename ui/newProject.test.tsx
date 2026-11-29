@@ -1,7 +1,3 @@
-// Seam: starting a new project, and working in a meter other than 4/4,
-// through the UI. The bridge is faked at the IPC boundary (it plays the Rust
-// core) and the model provider is scripted.
-
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -48,8 +44,8 @@ describe("starting a new project", () => {
 
     expect(bridge.newProjectCalls).toEqual([{ numerator: 6, denominator: 8 }]);
     expect(dialog()).toBeNull();
-    // An empty project: 4 bars at 120 bpm, in the meter asked for.
-    await waitFor(() => expect([meter(), field("Bars"), field("Tempo")]).toEqual(["6/8", "4", "120"]));
+    const emptyIn68 = ["6/8", "4", "120"];
+    await waitFor(() => expect([meter(), field("Bars"), field("Tempo")]).toEqual(emptyIn68));
   });
 
   it("opens with ⌘N and closes with Escape or Cancel, changing nothing", async () => {
@@ -85,7 +81,7 @@ describe("starting a new project", () => {
 
   it("leaves the app's own keys alone while the dialog is open", async () => {
     const { bridge, user } = await renderApp();
-    await click(screen.getByLabelText("Piano roll"), onLow); // a note is selected
+    await click(screen.getByLabelText("Piano roll"), onLow);
     await user.keyboard("{Meta>}n{/Meta}");
 
     await user.keyboard("{Meta>}z{/Meta}");
@@ -117,7 +113,6 @@ describe("starting a new project", () => {
     expect(screen.queryByText("Two notes, a D and an A.")).toBeNull();
     expect(screen.queryByText("what is here?")).toBeNull();
 
-    // Claude starts afresh too: the next question carries none of the old conversation.
     await user.click(await screen.findByLabelText("Ask Claude"));
     await user.keyboard("and now?{Enter}");
     await screen.findByText("Nothing yet.");
@@ -155,7 +150,6 @@ describe("starting a new project", () => {
     let release = () => {};
     provider.gate = new Promise<void>((resolve) => (release = resolve));
     await user.keyboard("{Meta>}n{/Meta}");
-    // (A real window keeps the keyboard inside the dialog; this is the second line of defence.)
     await user.type(screen.getByLabelText("Ask Claude"), "hello{Enter}");
 
     const shown = dialog()!;
@@ -188,21 +182,18 @@ describe("starting a new project", () => {
 });
 
 describe("a project in 3/4", () => {
-  // Two bars of 3/4 are 5_760 ticks across the fixture's 768 px: a bar is 384 px, a beat 128 px.
-  const BAR_PX = 384;
-  const BEAT_PX = 128;
+  const ROLL_PX = 768;
+  const BAR_PX = ROLL_PX / 2;
+  const BEAT_PX = BAR_PX / 3;
+  const highRowSoTheRollShowsTheFixturePitches = { clipId: 1, noteId: 2, trackId: 1, pitch: 69, startTick: 0, durationTicks: 960, velocity: 100 };
+  const lowRowOnBar2Beat1 = { clipId: 1, noteId: 1, trackId: 1, pitch: 50, startTick: 2_880, durationTicks: 960, velocity: 100 };
   const waltz: ProjectView = {
     ...project,
     timeSignature: { numerator: 3, denominator: 4 },
     ticksPerBar: 2_880,
     lengthTicks: 5_760,
     loopRange: { startTick: 0, endTick: 5_760 },
-    // A quarter note on the first beat of bar 2 in the fixture's low row, and
-    // one in its high row so the roll shows the same pitches as the fixture.
-    notes: [
-      { clipId: 1, noteId: 2, trackId: 1, pitch: 69, startTick: 0, durationTicks: 960, velocity: 100 },
-      { clipId: 1, noteId: 1, trackId: 1, pitch: 50, startTick: 2_880, durationTicks: 960, velocity: 100 },
-    ],
+    notes: [highRowSoTheRollShowsTheFixturePitches, lowRowOnBar2Beat1],
   };
 
   it("names positions in three-beat bars", async () => {
@@ -220,8 +211,8 @@ describe("a project in 3/4", () => {
   it("adds a note on the grid step that was clicked, in bar 2 beat 3", async () => {
     const { bridge, user } = await renderApp(waltz);
     await user.selectOptions(screen.getByLabelText("Grid"), "960");
-    // Inside the third beat of bar 2, on an empty row.
-    await click(screen.getByLabelText("Piano roll"), { clientX: GUTTER + BAR_PX + 2 * BEAT_PX + 40, clientY: 210 });
+    const insideBar2Beat3OnAnEmptyRow = { clientX: GUTTER + BAR_PX + 2 * BEAT_PX + 40, clientY: 210 };
+    await click(screen.getByLabelText("Piano roll"), insideBar2Beat3OnAnEmptyRow);
     expect(bridge.commands).toMatchObject([{ type: "addNote", startTick: 2_880 + 1_920, durationTicks: 960 }]);
   });
 });

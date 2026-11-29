@@ -1,8 +1,3 @@
-// Seam: never losing work, through the UI. The window title and header mark
-// unsaved changes; leaving a project that has them (New, Open, closing the
-// window, Quit) asks first. The bridge is faked at the IPC boundary: it
-// plays the Rust core, the macOS panels and the window being closed.
-
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -20,7 +15,6 @@ import { answerUnsavedPrompt as answer, unsavedPrompt as prompt } from "./testin
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
-/** The fixture project with a change that was never saved. */
 const edited: ProjectView = { ...project, unsaved: true };
 
 async function renderApp(
@@ -188,7 +182,6 @@ describe("leaving a project with unsaved changes", () => {
     const alert = await within(prompt()!).findByRole("alert");
     expect(alert.textContent).toContain("the disk is full");
     expect(bridge.openCalls).toBe(0);
-    // Don't Save is still there to leave by.
     await answer(user, "Don't Save");
     expect(bridge.openCalls).toBe(1);
   });

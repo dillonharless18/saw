@@ -1,7 +1,3 @@
-// Seam: saving the project and opening a saved one, through the UI. The
-// bridge is faked at the IPC boundary: it plays the Rust core and the macOS
-// save and open panels. The model provider is scripted.
-
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -26,7 +22,6 @@ async function renderApp(scripts: Script[] = [], setUp: (bridge: ReturnType<type
   return { bridge, provider, user: userEvent.setup() };
 }
 
-/** A saved project to open: 3 bars at 95 bpm with one note, called "Waltz". */
 const waltz: NamedProject = {
   name: "Waltz",
   project: {
@@ -209,7 +204,6 @@ describe("opening a saved project", () => {
     expect(screen.queryByRole("status", { name: "Selected notes" })).toBeNull();
     expect(screen.getByText("Stopped")).toBeTruthy();
     expect(screen.queryByText("Two notes.")).toBeNull();
-    // Claude starts afresh: the next question carries none of the old conversation.
     await user.type(await screen.findByLabelText("Ask Claude"), "and now?{Enter}");
     await screen.findByText("One note.");
     expect(provider.requests[1].messages).toHaveLength(1);
@@ -255,7 +249,7 @@ describe("opening a saved project", () => {
       press("o");
       press("s");
     });
-    // The panel for the first is still up: the others are not asked for.
-    expect([bridge.openCalls, bridge.saveCalls.length]).toEqual([1, 0]);
+    const onlyTheFirstWhileItsPanelIsUp = [1, 0];
+    expect([bridge.openCalls, bridge.saveCalls.length]).toEqual(onlyTheFirstWhileItsPanelIsUp);
   });
 });

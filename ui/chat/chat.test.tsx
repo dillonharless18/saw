@@ -9,6 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
+import { MAX_TURNS } from "../model/chat";
 import { ModelError, type ModelEvent, type ModelProvider } from "../model/provider";
 import { createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
@@ -49,6 +50,8 @@ async function send(user: ReturnType<typeof userEvent.setup>, text: string) {
   await user.click(await chatBox());
   await user.keyboard(`${text}{Enter}`);
 }
+
+const said = () => [...document.querySelectorAll("[data-entry]")].map((entry) => entry.textContent);
 
 describe("asking about the music", () => {
   it("shows the question and Claude's reply", async () => {
@@ -174,6 +177,46 @@ describe("when Claude does not answer", () => {
     const { user } = await renderApp([[{ type: "turn", turn: turn("", "refused") }]]);
     await send(user, "go");
     expect(await screen.findByText(/declined/i)).toBeTruthy();
+  });
+
+  it("keeps what arrived of a reply that was cut off, then says it was cut off", async () => {
+    const { user } = await renderApp([[{ type: "turn", turn: turn("Bars 1 to", "truncated") }]]);
+    await send(user, "go");
+
+    await screen.findByText("The reply was cut off before it finished. Try asking for less at once.");
+    expect(said()).toEqual(["go", "Bars 1 to", "The reply was cut off before it finished. Try asking for less at once."]);
+  });
+
+  it("says only that a reply was cut off when none of it arrived", async () => {
+    const { user } = await renderApp([[{ type: "turn", turn: turn("", "truncated") }]]);
+    await send(user, "go");
+
+    await screen.findByText("The reply was cut off before it finished. Try asking for less at once.");
+    expect(said()).toEqual(["go", "The reply was cut off before it finished. Try asking for less at once."]);
+  });
+
+  it("stops a question Claude keeps reading for without answering", async () => {
+    const reading = asks({ id: "t1", name: "read_region", input: { start_bar: 1, end_bar: 2 } });
+    const { user } = await renderApp(Array.from({ length: MAX_TURNS }, () => reading));
+    await send(user, "go");
+
+    await screen.findByText("Claude kept reading without answering, so the question was stopped. Try asking again.");
+    expect(said()).toEqual(["go", "Claude kept reading without answering, so the question was stopped. Try asking again."]);
+  });
+
+  it("says so when Claude's reply is empty", async () => {
+    const { user } = await renderApp([says()]);
+    await send(user, "go");
+
+    expect(await screen.findByText("(Claude sent an empty reply.)")).toBeTruthy();
+  });
+
+  it("says what went wrong when something other than the model fails, and keeps the key", async () => {
+    const { user } = await renderApp([new Error("the disk is full")]);
+    await send(user, "go");
+
+    expect(await screen.findByText("Something went wrong: the disk is full")).toBeTruthy();
+    expect(screen.queryByLabelText("Anthropic API key")).toBeNull();
   });
 
   it("shows why a request failed and can be asked again", async () => {

@@ -7,7 +7,7 @@ use tauri::menu::{IsMenuItem, Menu, MenuItem, MenuItemKind, PredefinedMenuItem, 
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::where_saved::WhereSaved;
+use crate::where_saved::{ConversationWaits, WhereSaved};
 use crate::{AppState, ProjectView, lock, replace_project};
 
 const PROJECTS_FOLDER_IN_MUSIC: &str = "SAW";
@@ -211,19 +211,31 @@ pub(crate) enum ChatSaved {
     WaitingForFirstSave,
 }
 
+impl From<ConversationWaits> for ChatSaved {
+    fn from(waits: ConversationWaits) -> Self {
+        match waits {
+            ConversationWaits::ForFirstSave => ChatSaved::WaitingForFirstSave,
+        }
+    }
+}
+
 #[tauri::command]
 pub(crate) fn save_chat(state: tauri::State<'_, AppState>, entries: Vec<ChatEntry>) -> Result<ChatSaved, String> {
-    let Some(folder) = folder_after_conversation_sent(&state, &entries)? else {
-        return Ok(ChatSaved::WaitingForFirstSave);
+    let folder = match where_the_conversation_sent_goes(&state, &entries)? {
+        Ok(folder) => folder,
+        Err(waits) => return Ok(waits.into()),
     };
     storage::save_chat(&folder, &entries).map_err(|e| chat_not_saved_words(&e))?;
     Ok(ChatSaved::Written)
 }
 
-fn folder_after_conversation_sent(state: &AppState, conversation: &[ChatEntry]) -> Result<Option<PathBuf>, String> {
+fn where_the_conversation_sent_goes(
+    state: &AppState,
+    conversation: &[ChatEntry],
+) -> Result<Result<PathBuf, ConversationWaits>, String> {
     let mut where_saved = lock(&state.where_saved, "where saved")?;
     *where_saved = std::mem::take(&mut *where_saved).with_conversation_sent(conversation);
-    Ok(where_saved.folder().map(Path::to_path_buf))
+    Ok(where_saved.conversation_goes().map(Path::to_path_buf))
 }
 
 fn chat_not_shown_words(error: &StorageError) -> String {

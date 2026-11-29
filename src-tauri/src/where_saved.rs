@@ -10,12 +10,21 @@ pub(crate) enum WhereSaved {
     In(PathBuf),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum ConversationWaits {
+    ForFirstSave,
+}
+
 impl WhereSaved {
     pub(crate) fn folder(&self) -> Option<&Path> {
         match self {
             WhereSaved::NotYet | WhereSaved::NotYetWithAConversationWaiting => None,
             WhereSaved::In(folder) => Some(folder),
         }
+    }
+
+    pub(crate) fn conversation_goes(&self) -> Result<&Path, ConversationWaits> {
+        self.folder().ok_or(ConversationWaits::ForFirstSave)
     }
 
     pub(crate) fn conversation_waiting(&self) -> bool {

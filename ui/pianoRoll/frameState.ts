@@ -24,16 +24,19 @@ function withView(frame: FrameState, view: View): FrameState {
   return view === frame.view ? frame : { ...frame, view };
 }
 
+function unfitted(frame: FrameState): FrameState {
+  return frame.fitted ? { ...frame, fitted: false } : frame;
+}
+
 export function frameAfter(frame: FrameState, change: FrameChange, limits: ViewLimits): FrameState {
   switch (change.kind) {
     case "wheel":
       return framed(wheelView(frame.view, change.wheel, change.width, limits), limits);
     case "show":
       return framed(change.show === "all" ? fitted(limits) : showing(change.show, limits), limits);
-    case "playheadMoved": {
+    case "playheadMoved":
       if (!ranOffView(frame.view, change.fromTick, change.toTick)) return frame;
-      return withView(frame.fitted ? { ...frame, fitted: false } : frame, follow(frame.view, change.toTick, limits));
-    }
+      return withView(unfitted(frame), follow(frame.view, change.toTick, limits));
     case "playing":
       return withView(frame, follow(frame.view, change.playheadTick, limits));
     case "limits":

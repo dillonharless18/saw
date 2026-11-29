@@ -1,6 +1,6 @@
-use std::ops::Range;
+use std::ops::RangeBounds;
 
-pub(crate) fn nearest_step_within(position: u64, step: u64, range: Range<u64>) -> u64 {
+pub(crate) fn nearest_step_within(position: u64, step: u64, range: impl RangeBounds<u64>) -> u64 {
     let before = position - position % step;
     let after = before + step;
     let (nearest, other) = if position - before < after - position { (before, after) } else { (after, before) };

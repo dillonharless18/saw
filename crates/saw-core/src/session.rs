@@ -1360,3 +1360,37 @@ impl Session {
         self.close_proposal().is_some()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{BarsCopy, CopyError, NotesWrite, Session, WriteError};
+    use crate::{Command, CommandError, PPQ, Project, TimeSignature};
+
+    #[test]
+    fn a_copy_joining_a_variation_that_no_longer_applies_is_refused_with_no_position() {
+        let mut project = Project::empty(TimeSignature::new(4, 4));
+        let track = project.tracks()[0].id;
+        let c4 = project.apply(Command::AddNote { track, pitch: 60, start_tick: 0, duration_ticks: PPQ, velocity: 100 }).unwrap()[0];
+        let mut s = Session::new(project);
+        let id = s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 D4 1/4 v100")).unwrap().id;
+        s.project.apply(Command::DeleteNotes { notes: vec![c4] }).unwrap();
+
+        let copy = BarsCopy {
+            track: Some("Synth"),
+            from_start_bar: 1,
+            from_end_bar: 1,
+            to_start_bar: 2,
+            times: 1,
+            variation: None,
+            into: Some(id),
+        };
+
+        assert_eq!(
+            s.copy_bars(copy),
+            Err(CopyError::Proposal(WriteError::Refused {
+                position: String::new(),
+                reason: CommandError::UnknownNote(c4),
+            }))
+        );
+    }
+}

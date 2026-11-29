@@ -1,0 +1,154 @@
+import type { KeyboardEvent, ReactNode, RefObject } from "react";
+
+interface ChatHeaderProps {
+  canClear: boolean;
+  keyReady: boolean;
+  answering: boolean;
+  onClear(): void;
+  onChangeKey(): void;
+}
+
+export function ChatHeader({ canClear, keyReady, answering, onClear, onChangeKey }: ChatHeaderProps) {
+  return (
+    <header className="chat-header">
+      <strong>Claude</strong>
+      <button
+        type="button"
+        className="quiet"
+        title="Remove the whole conversation. The music is not touched."
+        disabled={!canClear}
+        onClick={onClear}
+      >
+        Clear chat
+      </button>
+      {keyReady && (
+        <button type="button" className="quiet" disabled={answering} onClick={onChangeKey}>
+          Change key
+        </button>
+      )}
+    </header>
+  );
+}
+
+export function ClearConfirm({ answering, onClear, onCancel }: { answering: boolean; onClear(): void; onCancel(): void }) {
+  return (
+    <div role="alertdialog" aria-label="Clear chat" className="chat-confirm">
+      <p>
+        Clear the whole conversation? It is removed from the saved project too and cannot be brought back. The music and
+        the undo history are not touched.
+      </p>
+      <div className="proposal-actions">
+        <button type="button" className="primary" autoFocus disabled={answering} onClick={onClear}>
+          Clear
+        </button>
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface KeyFormProps {
+  inputRef: RefObject<HTMLInputElement | null>;
+  keyDraft: string;
+  keyError: string | null;
+  current: string | null;
+  onDraft(value: string): void;
+  onSave(): void;
+  onKeep(current: string): void;
+}
+
+export function KeyForm({ inputRef, keyDraft, keyError, current, onDraft, onSave, onKeep }: KeyFormProps) {
+  return (
+    <form
+      className="chat-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSave();
+      }}
+    >
+      <label htmlFor="api-key">Anthropic API key</label>
+      <input
+        id="api-key"
+        ref={inputRef}
+        type="password"
+        autoComplete="off"
+        value={keyDraft}
+        onChange={(event) => onDraft(event.target.value)}
+      />
+      <p className="muted small">Kept in your macOS Keychain and sent only to Anthropic.</p>
+      {keyError && <p className="chat-entry from-notice">{keyError}</p>}
+      <button type="submit" className="primary" disabled={!keyDraft.trim()}>
+        Save key
+      </button>
+      {current !== null && (
+        <button type="button" onClick={() => onKeep(current)}>
+          Keep the current key
+        </button>
+      )}
+    </form>
+  );
+}
+
+interface DraftBoxProps {
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+  placeholder: string;
+  draft: string;
+  answering: boolean;
+  onDraft(value: string): void;
+  onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void;
+  onStop(): void;
+}
+
+export function DraftBox({ inputRef, placeholder, draft, answering, onDraft, onKeyDown, onStop }: DraftBoxProps) {
+  return (
+    <div className="chat-form">
+      <textarea
+        ref={inputRef}
+        aria-label="Ask Claude"
+        rows={3}
+        placeholder={placeholder}
+        value={draft}
+        onChange={(event) => onDraft(event.target.value)}
+        onKeyDown={onKeyDown}
+      />
+      {answering ? (
+        <div className="chat-answering">
+          <button type="button" onClick={onStop}>
+            Stop
+          </button>
+          <p className="muted small">Esc here or ⌘. anywhere stops Claude · Enter stops it and sends this instead</p>
+        </div>
+      ) : (
+        <p className="muted small">Enter to send · Shift+Enter for a new line · ⌘K or / to come here</p>
+      )}
+    </div>
+  );
+}
+
+export function LiveReply({ text, activity, children }: { text: string; activity: string | null; children: ReactNode }) {
+  return (
+    <div data-entry className="chat-entry from-claude" aria-live="polite">
+      {text || <span className="muted">{activity ?? "Thinking…"}</span>}
+      {children}
+    </div>
+  );
+}
+
+export function EmptyHint() {
+  return (
+    <p className="muted">
+      Select some notes and ask about them, or ask for a change. Claude's changes to the notes arrive as a proposal you
+      accept or reject.
+    </p>
+  );
+}
+
+export function EarlierDivider() {
+  return (
+    <div role="separator" aria-label="Earlier session" className="chat-divider">
+      Earlier session · Claude starts fresh from here
+    </div>
+  );
+}

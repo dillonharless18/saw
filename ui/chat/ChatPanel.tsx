@@ -40,6 +40,7 @@ import {
   type ProposalLink,
   type SettingsChange,
 } from "./entries";
+import { ChatHeader, ClearConfirm, DraftBox, EarlierDivider, EmptyHint, KeyForm, LiveReply } from "./ChatParts";
 import { EarlierConversation } from "./EarlierConversation";
 import { ProposalCard, type ProposalAnswers } from "./ProposalCard";
 import { SettingsCard } from "./SettingsCard";
@@ -65,7 +66,7 @@ interface Reply {
 }
 
 /** The API key: not read yet, being entered (`saved` is the key to fall back to on cancel), or in use. */
-type ApiKey = { status: "loading" } | { status: "entering"; saved: string | null } | { status: "ready"; value: string };
+type ApiKey = { status: "loading" } | { status: "entering"; current: string | null } | { status: "ready"; value: string };
 
 /** What the app can ask of the chat panel. */
 export interface ChatHandle {
@@ -168,10 +169,10 @@ export function ChatPanel({
     let current = true;
     bridge
       .getApiKey()
-      .then((value) => current && setKey(value ? { status: "ready", value } : { status: "entering", saved: null }))
+      .then((value) => current && setKey(value ? { status: "ready", value } : { status: "entering", current: null }))
       .catch((error) => {
         if (!current) return;
-        setKey({ status: "entering", saved: null });
+        setKey({ status: "entering", current: null });
         setKeyError(messageOf(error));
       });
     return () => {
@@ -219,6 +220,7 @@ export function ChatPanel({
   // Whether the app asked for a write before the saved conversation had been read.
   const writeOnceLoaded = useRef(false);
   const loaded = earlier !== null;
+  const earlierOnScreen = earlier !== null && earlier.length > 0;
   const writesStarted = useRef(0);
   const latestWriteAnswered = useRef(0);
   const [latestWriteOutcome, setLatestWriteOutcome] = useState<ChatSaved | null>(null);
@@ -334,13 +336,13 @@ export function ChatPanel({
   }, [bridge, scales, sounds]);
 
   // Tell the app while a reply is under way, and that it is over if the panel goes away.
-  const busy = pending !== null;
+  const answering = pending !== null;
   const reportBusy = useRef(onBusy);
   reportBusy.current = onBusy;
   useEffect(() => {
-    reportBusy.current?.(busy);
+    reportBusy.current?.(answering);
     return () => reportBusy.current?.(false);
-  }, [busy]);
+  }, [answering]);
 
   // Keep the newest message in view.
   useEffect(() => {
@@ -405,7 +407,7 @@ export function ChatPanel({
     try {
       const told = await bridge.chatContext([...asked.current], showing);
       // The Grid and the bars in view are the app's to know, not the core's.
-      const context = questionContext({ told, grid, inView, earlierOnScreen: earlier !== null && earlier.length > 0 });
+      const context = questionContext({ told, grid, inView, earlierOnScreen });
       const setup = { provider, tools, system: SYSTEM_PROMPT };
       const result = await ask(setup, history.current, withContext(context, question), onEvent, signal);
       history.current = result.history;
@@ -415,7 +417,7 @@ export function ChatPanel({
     } catch (error) {
       const failure = failureSaid(error);
       add("notice", failure.notice);
-      if (failure.askForAnotherKey) setKey({ status: "entering", saved: null });
+      if (failure.askForAnotherKey) setKey({ status: "entering", current: null });
     } finally {
       // A message sent since has the panel now: it is still waiting on Claude.
       if (latest()) {
@@ -436,6 +438,21 @@ export function ChatPanel({
     } catch (error) {
       setKeyError(messageOf(error));
     }
+  }
+
+  function keepKey(current: string) {
+    setKeyDraft("");
+    setKeyError(null);
+    setKey({ status: "ready", value: current });
+  }
+
+  function changeKey() {
+    if (key.status === "ready") setKey({ status: "entering", current: key.value });
+  }
+
+  function stopAndReturnToTheBox() {
+    stop();
+    inputRef.current?.focus();
   }
 
   const answers: ProposalAnswers = { onAccept, onReject, onHear, onSelect: onSelectVariation };
@@ -460,45 +477,15 @@ export function ChatPanel({
 
   return (
     <aside className="chat" aria-label="Chat">
-      <header className="chat-header">
-        <strong>Claude</strong>
-        <button
-          type="button"
-          className="quiet"
-          title="Remove the whole conversation. The music is not touched."
-          disabled={pending !== null || confirmingClear || conversation.length === 0}
-          onClick={() => setConfirmingClear(true)}
-        >
-          Clear chat
-        </button>
-        {key.status === "ready" && (
-          <button
-            type="button"
-            className="quiet"
-            disabled={pending !== null}
-            onClick={() => setKey({ status: "entering", saved: key.value })}
-          >
-            Change key
-          </button>
-        )}
-      </header>
+      <ChatHeader
+        canClear={!answering && !confirmingClear && conversation.length > 0}
+        keyReady={key.status === "ready"}
+        answering={answering}
+        onClear={() => setConfirmingClear(true)}
+        onChangeKey={changeKey}
+      />
 
-      {confirmingClear && (
-        <div role="alertdialog" aria-label="Clear chat" className="chat-confirm">
-          <p>
-            Clear the whole conversation? It is removed from the saved project too and cannot be brought back. The
-            music and the undo history are not touched.
-          </p>
-          <div className="proposal-actions">
-            <button type="button" className="primary" autoFocus disabled={pending !== null} onClick={clear}>
-              Clear
-            </button>
-            <button type="button" onClick={() => setConfirmingClear(false)}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
+      {confirmingClear && <ClearConfirm answering={answering} onClear={clear} onCancel={() => setConfirmingClear(false)} />}
 
       <div className="chat-messages" ref={listRef}>
         {storageError && (
@@ -507,17 +494,8 @@ export function ChatPanel({
           </p>
         )}
         <EarlierConversation earlier={earlier} />
-        {earlier !== null && earlier.length > 0 && (
-          <div role="separator" aria-label="Earlier session" className="chat-divider">
-            Earlier session · Claude starts fresh from here
-          </div>
-        )}
-        {conversation.length === 0 && !pending && key.status === "ready" && (
-          <p className="muted">
-            Select some notes and ask about them, or ask for a change. Claude's changes to the notes arrive as a
-            proposal you accept or reject.
-          </p>
-        )}
+        {earlierOnScreen && <EarlierDivider />}
+        {conversation.length === 0 && !pending && key.status === "ready" && <EmptyHint />}
         {entries.map((entry) => (
           <div key={entry.id} data-entry className={`chat-entry from-${entry.from}`}>
             {entry.text}
@@ -531,107 +509,51 @@ export function ChatPanel({
             {entry.settings?.map(settingsCard)}
           </div>
         ))}
-        {/* An open proposal whose card went with a cleared conversation still needs somewhere to be answered. */}
         {proposal && !pending && hasNoCard(proposal, entries) && (
           <div data-entry className="chat-entry from-notice">
             This proposal is still open.
-            <ProposalCard
-              open={proposal}
-              accepted={undefined}
-              {...answers}
-            />
+            <ProposalCard open={proposal} accepted={undefined} {...answers} />
           </div>
         )}
         {pending && (
-          <div data-entry className="chat-entry from-claude" aria-live="polite">
-            {pending.text || <span className="muted">{pending.activity ?? "Thinking…"}</span>}
-            {/* Claude has written notes but not finished talking: the proposal can be acted on already. */}
+          <LiveReply text={pending.text} activity={pending.activity}>
             {proposal && writtenButNotCarded(proposal, written.current, carded.current) && (
-              <ProposalCard
-                open={proposal}
-                accepted={undefined}
-                {...answers}
-              />
+              <ProposalCard open={proposal} accepted={undefined} {...answers} />
             )}
-            {/* Settings Claude has already changed, before it has finished talking. */}
             {applied.current.map(settingsCard)}
-          </div>
+          </LiveReply>
         )}
       </div>
 
       {key.status === "entering" && (
-        <form
-          className="chat-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            saveKey();
-          }}
-        >
-          <label htmlFor="api-key">Anthropic API key</label>
-          <input
-            id="api-key"
-            ref={inputRef as RefObject<HTMLInputElement | null>}
-            type="password"
-            autoComplete="off"
-            value={keyDraft}
-            onChange={(event) => setKeyDraft(event.target.value)}
-          />
-          <p className="muted small">Kept in your macOS Keychain and sent only to Anthropic.</p>
-          {keyError && <p className="chat-entry from-notice">{keyError}</p>}
-          <button type="submit" className="primary" disabled={!keyDraft.trim()}>
-            Save key
-          </button>
-          {key.saved !== null && (
-            <button
-              type="button"
-              onClick={() => {
-                setKeyDraft("");
-                setKeyError(null);
-                setKey({ status: "ready", value: key.saved as string });
-              }}
-            >
-              Keep the current key
-            </button>
-          )}
-        </form>
+        <KeyForm
+          inputRef={inputRef as RefObject<HTMLInputElement | null>}
+          keyDraft={keyDraft}
+          keyError={keyError}
+          current={key.current}
+          onDraft={setKeyDraft}
+          onSave={saveKey}
+          onKeep={keepKey}
+        />
       )}
 
       {key.status === "ready" && (
-        <div className="chat-form">
-          <textarea
-            ref={inputRef as RefObject<HTMLTextAreaElement | null>}
-            aria-label="Ask Claude"
-            rows={3}
-            placeholder={draftPlaceholder(selection.length)}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              const action = draftKey(
-                { key: event.key, shiftKey: event.shiftKey, repeat: event.repeat, composing: event.nativeEvent.isComposing },
-                { typed: draft.trim() !== "", proposalOpen: proposal !== null, answering: pending !== null },
-              );
-              if (keepsEnterOutOfTheBox(action)) event.preventDefault();
-              runDraftKey[action](event.currentTarget);
-            }}
-          />
-          {pending ? (
-            <div className="chat-answering">
-              <button
-                type="button"
-                onClick={() => {
-                  stop();
-                  // The button is about to go: the keyboard returns to the box.
-                  inputRef.current?.focus();
-                }}
-              >
-                Stop
-              </button>
-              <p className="muted small">Esc here or ⌘. anywhere stops Claude · Enter stops it and sends this instead</p>
-            </div>
-          ) : (
-            <p className="muted small">Enter to send · Shift+Enter for a new line · ⌘K or / to come here</p>
-          )}
-        </div>
+        <DraftBox
+          inputRef={inputRef as RefObject<HTMLTextAreaElement | null>}
+          placeholder={draftPlaceholder(selection.length)}
+          draft={draft}
+          answering={answering}
+          onDraft={setDraft}
+          onKeyDown={(event) => {
+            const action = draftKey(
+              { key: event.key, shiftKey: event.shiftKey, repeat: event.repeat, composing: event.nativeEvent.isComposing },
+              { typed: draft.trim() !== "", proposalOpen: proposal !== null, answering },
+            );
+            if (keepsEnterOutOfTheBox(action)) event.preventDefault();
+            runDraftKey[action](event.currentTarget);
+          }}
+          onStop={stopAndReturnToTheBox}
+        />
       )}
     </aside>
   );

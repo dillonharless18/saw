@@ -28,6 +28,10 @@ fn as_if_accepted(s: &Session) -> Vec<(u8, u64, u64, u8)> {
     summary(&s.audible())
 }
 
+fn velocities_if_accepted(s: &Session) -> Vec<u8> {
+    as_if_accepted(s).iter().map(|n| n.3).collect()
+}
+
 #[test]
 fn transposing_the_notes_of_a_bar_proposes_them_moved_and_changes_nothing_yet() {
     let mut s = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
@@ -132,7 +136,7 @@ fn a_silent_note_stays_silent_when_velocities_are_scaled() {
 
     s.transform_notes(bar(3), Transform::ScaleVelocity { percent: 200 }).unwrap();
 
-    let velocities: Vec<u8> = as_if_accepted(&s).iter().map(|n| n.3).collect();
+    let velocities = velocities_if_accepted(&s);
     assert_eq!(velocities, [0, 127]);
 }
 
@@ -150,7 +154,7 @@ fn setting_the_velocity_gives_every_note_that_number() {
 
     s.transform_notes(bar(3), Transform::SetVelocity { velocity: 64 }).unwrap();
 
-    let velocities: Vec<u8> = as_if_accepted(&s).iter().map(|n| n.3).collect();
+    let velocities = velocities_if_accepted(&s);
     assert_eq!(velocities, [64, 64, 60], "bar 3 at 64; bar 4 as it was");
 }
 
@@ -162,11 +166,11 @@ fn scaling_the_velocity_keeps_the_notes_in_proportion_and_within_what_a_note_can
     let mut s = session_with(vec![loud, middling, nearly_silent]);
 
     s.transform_notes(bar(3), Transform::ScaleVelocity { percent: 50 }).unwrap();
-    let halved: Vec<u8> = as_if_accepted(&s).iter().map(|n| n.3).collect();
+    let halved = velocities_if_accepted(&s);
     assert_eq!(halved, [60, 40, 1], "half as loud, and never silent");
 
     s.transform_notes(bar(3), Transform::ScaleVelocity { percent: 150 }).unwrap();
-    let louder: Vec<u8> = as_if_accepted(&s).iter().map(|n| n.3).collect();
+    let louder = velocities_if_accepted(&s);
     assert_eq!(louder, [127, 120, 2], "half as loud again, and never past the loudest (1 and a half rounds to 2)");
 }
 

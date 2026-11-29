@@ -245,3 +245,96 @@ describe("a reply the user stops", () => {
     );
   });
 });
+
+describe("what ask does at its edges", () => {
+  it("fails when the provider ends a turn without a result", async () => {
+    const provider = createScriptedProvider([{ type: "text", delta: "Half" }]);
+    await expect(ask({ provider, tools: [], system: SYSTEM }, [], "go", () => {})).rejects.toThrow(
+      "the model provider ended a turn without a result",
+    );
+  });
+
+  it("ends as stopped, keeping every round, when stopped while the last turn allowed runs its tools", async () => {
+    const stop = new AbortController();
+    const last = MAX_TURNS - 1;
+    const stopping: Tool = {
+      spec: echoTool().spec,
+      async run(input) {
+        if ((input as { n: number }).n === last) stop.abort();
+        return "ran";
+      },
+    };
+    const endless = Array.from({ length: MAX_TURNS }, (_, i) => asks(call(`c${i}`, { n: i }), call(`d${i}`, { n: -1 })));
+    const provider = createScriptedProvider(...endless);
+
+    const result = await ask({ provider, tools: [stopping], system: SYSTEM }, [], "go", () => {}, stop.signal);
+
+    expect(provider.requests).toHaveLength(MAX_TURNS);
+    expect(result.outcome).toEqual({ status: "stopped", text: "" });
+    expect(result.history).toHaveLength(2 + 2 * MAX_TURNS);
+    expect(result.history.at(-2)).toEqual({
+      role: "toolResults",
+      results: [
+        { callId: `c${last}`, content: "ran", isError: false },
+        { callId: `d${last}`, content: NOT_RUN, isError: true },
+      ],
+    });
+    expect(result.history.at(-1)).toEqual({ role: "user", text: stoppedNote("") });
+  });
+
+  it("cuts a turn that had just finished when the stop came with its last event", async () => {
+    const stop = new AbortController();
+    const ran: unknown[] = [];
+    const provider = createScriptedProvider(async function* () {
+      yield { type: "text", delta: "Shown" } as const;
+      stop.abort();
+      yield { type: "turn", turn: turn("Shown", "tools", [call("a", { n: 1 })]) } as const;
+    });
+
+    const result = await ask({ provider, tools: [echoTool(ran)], system: SYSTEM }, [], "go", () => {}, stop.signal);
+
+    expect(ran).toEqual([]);
+    expect(result.outcome).toEqual({ status: "stopped", text: "Shown" });
+    expect(result.history).toEqual([
+      { role: "user", text: "go" },
+      { role: "user", text: stoppedNote("Shown") },
+    ]);
+  });
+
+  it("answers a turn that stops for tools but names none", async () => {
+    const provider = createScriptedProvider([{ type: "turn", turn: turn("Nothing to run.", "tools", []) }]);
+
+    const result = await ask({ provider, tools: [echoTool()], system: SYSTEM }, [], "go", () => {});
+
+    expect(result.outcome).toEqual({ status: "answered", text: "Nothing to run." });
+    expect(provider.requests).toHaveLength(1);
+  });
+
+  it("answers a turn that ended for some other reason, running none of its tools", async () => {
+    const ran: unknown[] = [];
+    const provider = createScriptedProvider([{ type: "turn", turn: turn("Odd.", "other", [call("a", { n: 1 })]) }]);
+
+    const result = await ask({ provider, tools: [echoTool(ran)], system: SYSTEM }, [], "go", () => {});
+
+    expect(ran).toEqual([]);
+    expect(result.outcome).toEqual({ status: "answered", text: "Odd." });
+    expect(result.history.map((m) => m.role)).toEqual(["user", "assistant"]);
+  });
+
+  it("sends a restart on and forgets the text before it, so a stop after it keeps only the new text", async () => {
+    const stop = new AbortController();
+    const { events, onEvent } = collect();
+    const provider = createScriptedProvider(async function* () {
+      yield { type: "text", delta: "Old" } as const;
+      yield { type: "restart" } as const;
+      yield { type: "text", delta: "New" } as const;
+      stop.abort();
+      throw new Error("closed");
+    });
+
+    const result = await ask({ provider, tools: [], system: SYSTEM }, [], "go", onEvent, stop.signal);
+
+    expect(events.map((e) => e.type)).toEqual(["text", "restart", "text"]);
+    expect(result.outcome).toEqual({ status: "stopped", text: "New" });
+  });
+});

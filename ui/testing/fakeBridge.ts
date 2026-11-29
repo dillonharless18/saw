@@ -200,6 +200,17 @@ function changeTracks(before: TrackLists, change: TrackChange): TracksChanged {
   return applyChange(before, change);
 }
 
+const tracksCopied = (project: ProjectView, copy: BarsCopy) => (copy.track === null ? project.tracks.map((t) => t.name) : [copy.track]);
+
+const copyWrite = (copy: BarsCopy, track: string, into: number | null): NotesWrite => ({
+  track,
+  startBar: copy.toStartBar,
+  endBar: copy.toStartBar,
+  notes: "",
+  variation: copy.variation,
+  into,
+});
+
 /** What `setProject` is asked for when only `changed` is to change: every other setting left alone. */
 export const settingsAsked = (changed: Partial<ProjectSettings>): ProjectSettings => ({
   lengthBars: null,
@@ -615,23 +626,11 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.copyCalls.push(copy);
       if (fake.refuseCopy !== null) throw fake.refuseCopy;
       // As the core: a track that is not there is refused.
-      if (copy.track !== null && !project.tracks.some((t) => t.name === copy.track)) {
+      if (copy.track !== null && !project.tracks.some(named(copy.track))) {
         throw `nothing was copied: there is no track named "${copy.track}".`;
       }
-      const tracks = copy.track === null ? project.tracks.map((t) => t.name) : [copy.track];
-      let result: WriteResult | null = null;
-      let into = copy.into;
-      const calls = fake.writeCalls.length;
-      try {
-        for (const track of tracks) {
-          result = await fake.writeNotes({ track, startBar: copy.toStartBar, endBar: copy.toStartBar, notes: "", variation: copy.variation, into });
-          into = result.project.proposal?.id ?? null;
-        }
-      } finally {
-        // The writes the copy made for itself are not ones the model made.
-        fake.writeCalls.length = calls;
-      }
-      return { summary: "Proposed a copy.", project: result?.project ?? project };
+      const proposed = await unrecordedWrites(() => writeEach(tracksCopied(project, copy), copy));
+      return { summary: "Proposed a copy.", project: proposed ?? project };
     },
     /** The transforms `transformNotes` was asked for. */
     transformCalls: [] as NotesTransform[],
@@ -718,6 +717,24 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     fake.proposalsOpened += 1;
     fake.partsOf = new Map([[label, [part]]]);
     return newProposal(fake.proposalsOpened, label, part);
+  }
+  async function writeEach(tracks: string[], copy: BarsCopy): Promise<ProjectView | null> {
+    let proposed: ProjectView | null = null;
+    let into = copy.into;
+    for (const track of tracks) {
+      proposed = (await fake.writeNotes(copyWrite(copy, track, into))).project;
+      into = proposed.proposal?.id ?? null;
+    }
+    return proposed;
+  }
+  // The writes the copy made for itself are not ones the model made.
+  async function unrecordedWrites<T>(writes: () => Promise<T>): Promise<T> {
+    const recorded = fake.writeCalls.length;
+    try {
+      return await writes();
+    } finally {
+      fake.writeCalls.length = recorded;
+    }
   }
   function reportPlaying(next: boolean) {
     if (next === playing) return;

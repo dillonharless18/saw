@@ -2,9 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   cursorAt,
-  firstPitchRange,
   fitViewport,
-  nextPitchRange,
   reachableTick,
   rollRows,
   rowsFor,
@@ -322,18 +320,14 @@ describe("the rows the roll keeps", () => {
     expect(samePitchRange(null, shown)).toBe(false);
   });
 
-  it("are first fitted to the notes, or on a drum track to its home alone", () => {
-    expect(firstPitchRange(notes, bass, false)).toEqual({ lowPitch: 29, highPitch: 52 });
-    expect(firstPitchRange(notes, bass, true)).toEqual(bass);
+  it("are fitted afresh, at first and for another sound, to the notes or with none to the sound's home alone", () => {
+    expect(stablePitchRange(null, notes, bass)).toEqual({ lowPitch: 29, highPitch: 52 });
+    expect(stablePitchRange(null, [], bass)).toEqual(bass);
   });
 
-  it("stay as they are on a drum track", () => {
-    expect(nextPitchRange(shown, notes, bass, true, true)).toBe(shown);
-  });
-
-  it("widen to reach a note outside them, or are fitted afresh for another sound", () => {
-    expect(nextPitchRange(shown, notes, null, false, false)).toEqual({ lowPitch: 38, highPitch: 71 });
-    expect(nextPitchRange(shown, [], bass, false, true)).toEqual(bass);
+  it("widen to reach a note outside them, whatever the sound's home", () => {
+    expect(stablePitchRange(shown, notes, null)).toEqual({ lowPitch: 38, highPitch: 71 });
+    expect(stablePitchRange(shown, notes, bass)).toEqual({ lowPitch: 38, highPitch: 71 });
   });
 
   it("are the pads on a drum track, otherwise the semitones of the range", () => {

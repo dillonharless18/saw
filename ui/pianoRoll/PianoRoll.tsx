@@ -8,12 +8,11 @@ import { Ruler } from "./Ruler";
 import { fitted, follow, isFitted, keepInside, ranOffView, scrollBy, showing, zoomAt, type View, type ViewLimits } from "./view";
 import {
   cursorAt,
-  firstPitchRange,
   gridPoint as pointOnGrid,
-  nextPitchRange,
   rollRows,
   rowsFor,
   samePitchRange,
+  stablePitchRange,
   viewportOf,
   reachableTick,
   sameTickRange,
@@ -97,11 +96,11 @@ export function PianoRoll({
   useEffect(() => setLoopDrag(null), [project]);
 
   const onPads = Boolean(pads);
-  const [pianoRange, setPianoRange] = useState<PitchRange>(() => firstPitchRange(project.notes, home, onPads));
+  const [pianoRange, setPianoRange] = useState<PitchRange>(() => stablePitchRange(null, onPads ? [] : project.notes, home));
   const [fittedHome, setFittedHome] = useState(home);
   const elsewhere = !samePitchRange(fittedHome, home);
   if (elsewhere) setFittedHome(home);
-  const nextRange = nextPitchRange(pianoRange, project.notes, home, onPads, elsewhere);
+  const nextRange = onPads ? pianoRange : stablePitchRange(elsewhere ? null : pianoRange, project.notes, home);
   if (!samePitchRange(nextRange, pianoRange)) setPianoRange(nextRange);
   const rows = rowsFor(pads, pianoRange);
   const drawnRows = rollRows(pianoRange, project.key, pads);

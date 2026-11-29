@@ -169,8 +169,8 @@ export function fitViewport(
   return { ...range, rows: semitoneRows(fitPitchRange(notes)), ...size };
 }
 
-export function stablePitchRange(shown: PitchRange | null, notes: readonly NoteLike[], home?: PitchRange): PitchRange {
-  if (!shown) return fitPitchRange(notes, home);
+export function stablePitchRange(shown: PitchRange | null, notes: readonly NoteLike[], home?: PitchRange | null): PitchRange {
+  if (!shown) return fitPitchRange(notes, home ?? undefined);
   const pitches = notes.map((n) => n.pitch);
   const low = lowest(pitches);
   const high = highest(pitches);
@@ -182,21 +182,6 @@ export function stablePitchRange(shown: PitchRange | null, notes: readonly NoteL
 
 export function samePitchRange(a: PitchRange | null, b: PitchRange | null): boolean {
   return a?.lowPitch === b?.lowPitch && a?.highPitch === b?.highPitch;
-}
-
-export function firstPitchRange(notes: readonly NoteLike[], home: PitchRange | null, onPads: boolean): PitchRange {
-  return stablePitchRange(null, onPads ? [] : notes, home ?? undefined);
-}
-
-export function nextPitchRange(
-  shown: PitchRange,
-  notes: readonly NoteLike[],
-  home: PitchRange | null,
-  onPads: boolean,
-  refit: boolean,
-): PitchRange {
-  if (onPads) return shown;
-  return stablePitchRange(refit ? null : shown, notes, home ?? undefined);
 }
 
 export function rowsFor(pads: readonly { pitch: number }[] | null, range: PitchRange): Rows {

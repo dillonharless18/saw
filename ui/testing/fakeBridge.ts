@@ -13,6 +13,7 @@ import type {
   Hearing,
   NoteRef,
   NotesTransform,
+  NoteView,
   NotesWrite,
   NamedProject,
   ProjectSettings,
@@ -138,6 +139,66 @@ const newProposal = (id: number, label: string, part: ProposalPart): ProposalVie
   parts: [part],
   hearing: "proposal",
 });
+
+interface TrackLists {
+  tracks: TrackView[];
+  notes: NoteView[];
+}
+
+type TracksChanged = TrackLists & { line: string };
+
+const soundName = (id: Sound) => SOUNDS.find((sound) => sound.id === id)?.name ?? id;
+
+const nextId = (ids: number[]) => Math.max(0, ...ids) + 1;
+
+const named = (name: string) => (t: TrackView) => t.name === name;
+
+// The core's words for a track's notes.
+const notesCounted = (count: number) => `${count} ${count === 1 ? "note" : "notes"}`;
+
+const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: Extract<TrackChange, { type: T }>) => TracksChanged } = {
+  add: ({ tracks, notes }, change) => {
+    const name = change.name ?? soundName(change.sound);
+    const added = track(nextId(tracks.map((t) => t.id)), name, { sound: change.sound });
+    return { tracks: [...tracks, added], notes, line: `Added the track "${name}" (${soundName(change.sound)})` };
+  },
+  duplicate: ({ tracks, notes }, change) => {
+    const place = tracks.findIndex(named(change.track));
+    // As the core: a track that is not there is refused.
+    if (place < 0) throw `nothing was changed: there is no track named "${change.track}".`;
+    const name = change.name ?? `${change.track} copy`;
+    const id = nextId(tracks.map((t) => t.id));
+    const clipId = nextId(notes.map((note) => note.clipId));
+    const copied = notes.filter((note) => note.trackId === tracks[place].id).map((note) => ({ ...note, trackId: id, clipId }));
+    const withIts = copied.length === 0 ? "it has no notes" : `with its ${notesCounted(copied.length)}`;
+    return {
+      tracks: [...tracks.slice(0, place + 1), { ...tracks[place], id, name }, ...tracks.slice(place + 1)],
+      notes: [...notes, ...copied],
+      line: `Duplicated the track "${change.track}" as "${name}" (${withIts})`,
+    };
+  },
+  rename: ({ tracks, notes }, change) => ({
+    tracks: tracks.map((t) => (named(change.track)(t) ? { ...t, name: change.name } : t)),
+    notes,
+    line: `Renamed the track "${change.track}" to "${change.name}"`,
+  }),
+  delete: ({ tracks, notes }, change) => {
+    const gone = tracks.find(named(change.track));
+    const count = notes.filter((note) => note.trackId === gone?.id).length;
+    const withIt = count === 0 ? ", which had no notes" : ` and its ${notesCounted(count)}`;
+    return { tracks: tracks.filter((t) => t !== gone), notes, line: `Deleted the track "${change.track}"${withIt}` };
+  },
+  setSound: ({ tracks, notes }, change) => ({
+    tracks: tracks.map((t) => (named(change.track)(t) ? { ...t, sound: change.sound } : t)),
+    notes,
+    line: `The track "${change.track}" plays ${soundName(change.sound)}`,
+  }),
+};
+
+function changeTracks(before: TrackLists, change: TrackChange): TracksChanged {
+  const applyChange = trackChanges[change.type] as (before: TrackLists, change: TrackChange) => TracksChanged;
+  return applyChange(before, change);
+}
 
 /** What `setProject` is asked for when only `changed` is to change: every other setting left alone. */
 export const settingsAsked = (changed: Partial<ProjectSettings>): ProjectSettings => ({
@@ -468,42 +529,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
      * of earlier ones, as the next step, and the card's line says what was asked.
      */
     respondTrackChange: (change: TrackChange): SettingsResult => {
-      const named = (id: Sound) => SOUNDS.find((sound) => sound.id === id)?.name ?? id;
-      let tracks = settled.tracks;
-      let notes = settled.notes;
-      let line: string;
-      if (change.type === "add") {
-        const name = change.name ?? named(change.sound);
-        const id = Math.max(0, ...tracks.map((t) => t.id)) + 1;
-        tracks = [...tracks, track(id, name, { sound: change.sound })];
-        line = `Added the track "${name}" (${named(change.sound)})`;
-      } else if (change.type === "duplicate") {
-        const place = tracks.findIndex((t) => t.name === change.track);
-        // As the core: a track that is not there is refused.
-        if (place < 0) throw `nothing was changed: there is no track named "${change.track}".`;
-        const name = change.name ?? `${change.track} copy`;
-        const id = Math.max(0, ...tracks.map((t) => t.id)) + 1;
-        const copied = settled.notes.filter((note) => note.trackId === tracks[place].id);
-        const clipId = Math.max(0, ...settled.notes.map((note) => note.clipId)) + 1;
-        notes = [...settled.notes, ...copied.map((note) => ({ ...note, trackId: id, clipId }))];
-        tracks = [...tracks.slice(0, place + 1), { ...tracks[place], id, name }, ...tracks.slice(place + 1)];
-        // The core's words for it.
-        const withIts = copied.length === 0 ? "it has no notes" : `with its ${copied.length} ${copied.length === 1 ? "note" : "notes"}`;
-        line = `Duplicated the track "${change.track}" as "${name}" (${withIts})`;
-      } else if (change.type === "rename") {
-        tracks = tracks.map((t) => (t.name === change.track ? { ...t, name: change.name } : t));
-        line = `Renamed the track "${change.track}" to "${change.name}"`;
-      } else if (change.type === "delete") {
-        const gone = tracks.find((t) => t.name === change.track);
-        const notes = settled.notes.filter((note) => note.trackId === gone?.id).length;
-        tracks = tracks.filter((t) => t !== gone);
-        // The core's words for it.
-        const withIt = notes === 0 ? ", which had no notes" : ` and its ${notes} ${notes === 1 ? "note" : "notes"}`;
-        line = `Deleted the track "${change.track}"${withIt}`;
-      } else {
-        tracks = tracks.map((t) => (t.name === change.track ? { ...t, sound: change.sound } : t));
-        line = `The track "${change.track}" plays ${named(change.sound)}`;
-      }
+      const { tracks, notes, line } = changeTracks(settled, change);
       steps += 1;
       settled = { ...settled, tracks, notes, doneSteps: [...settled.doneSteps, steps], redoStep: null };
       return { summary: `Done: ${line}.`, changes: [line], step: steps, project: settled };

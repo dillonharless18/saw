@@ -5,7 +5,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   cursorAt,
+  firstPitchRange,
   fitViewport,
+  nextPitchRange,
+  rowsFor,
+  samePitchRange,
+  viewportOf,
   inGutter,
   padAt,
   padRows,
@@ -318,5 +323,51 @@ describe("the pointer over the roll", () => {
   it("is a pointer in the step grid's gutter, where a pad's name is pressed to hear it", () => {
     expect(cursorAt({ x: -10, y: 230 }, [note], viewport, true)).toBe("pointer");
     expect(cursorAt({ x: -10, y: 230 }, [note], viewport, false)).toBe("default");
+  });
+});
+
+describe("the rows the roll keeps", () => {
+  const notes = [{ pitch: 40, startTick: 0, durationTicks: 240 }];
+  const shown = { lowPitch: 48, highPitch: 71 };
+  const bass = { lowPitch: 28, highPitch: 51 };
+
+  it("are the same range when both ends match, no range matching only no range", () => {
+    expect(samePitchRange(shown, { lowPitch: 48, highPitch: 71 })).toBe(true);
+    expect(samePitchRange(shown, { lowPitch: 48, highPitch: 72 })).toBe(false);
+    expect(samePitchRange(null, null)).toBe(true);
+    expect(samePitchRange(null, shown)).toBe(false);
+  });
+
+  it("are first fitted to the notes, or on a drum track to its home alone", () => {
+    expect(firstPitchRange(notes, bass, false)).toEqual({ lowPitch: 29, highPitch: 52 });
+    expect(firstPitchRange(notes, bass, true)).toEqual(bass);
+  });
+
+  it("stay as they are on a drum track", () => {
+    expect(nextPitchRange(shown, notes, bass, true, true)).toBe(shown);
+  });
+
+  it("widen to reach a note outside them, or are fitted afresh for another sound", () => {
+    expect(nextPitchRange(shown, notes, null, false, false)).toEqual({ lowPitch: 38, highPitch: 71 });
+    expect(nextPitchRange(shown, [], bass, false, true)).toEqual(bass);
+  });
+
+  it("are the pads on a drum track, otherwise the semitones of the range", () => {
+    expect(rowsFor([{ pitch: 36 }, { pitch: 38 }], shown)).toEqual({ kind: "pads", padPitches: [36, 38] });
+    expect(rowsFor(null, shown)).toEqual({ kind: "semitones", lowPitch: 48, highPitch: 71 });
+  });
+});
+
+describe("the viewport of a laid-out roll", () => {
+  const rows = semitoneRows({ lowPitch: 48, highPitch: 71 });
+  const view = { startTick: 0, endTick: 7_680 };
+
+  it("is the grid right of the gutter", () => {
+    expect(viewportOf(view, rows, { width: 812, height: 480 }, 44)).toEqual({ ...view, rows, width: 768, height: 480 });
+  });
+
+  it("is none while the roll has no room past its gutter, or no height", () => {
+    expect(viewportOf(view, rows, { width: 44, height: 480 }, 44)).toBeNull();
+    expect(viewportOf(view, rows, { width: 812, height: 0 }, 44)).toBeNull();
   });
 });

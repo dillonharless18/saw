@@ -215,6 +215,39 @@ export function stablePitchRange(shown: PitchRange | null, notes: readonly NoteL
   };
 }
 
+export function samePitchRange(a: PitchRange | null, b: PitchRange | null): boolean {
+  return a?.lowPitch === b?.lowPitch && a?.highPitch === b?.highPitch;
+}
+
+export function firstPitchRange(notes: readonly NoteLike[], home: PitchRange | null, onPads: boolean): PitchRange {
+  return stablePitchRange(null, onPads ? [] : notes, home ?? undefined);
+}
+
+export function nextPitchRange(
+  shown: PitchRange,
+  notes: readonly NoteLike[],
+  home: PitchRange | null,
+  onPads: boolean,
+  refit: boolean,
+): PitchRange {
+  if (onPads) return shown;
+  return stablePitchRange(refit ? null : shown, notes, home ?? undefined);
+}
+
+export function rowsFor(pads: readonly { pitch: number }[] | null, range: PitchRange): Rows {
+  return pads ? padRows(pads) : semitoneRows(range);
+}
+
+export function viewportOf(
+  view: { startTick: number; endTick: number },
+  rows: Rows,
+  size: { width: number; height: number },
+  gutter: number,
+): Viewport | null {
+  if (size.width <= gutter || size.height <= 0) return null;
+  return { startTick: view.startTick, endTick: view.endTick, rows, width: size.width - gutter, height: size.height };
+}
+
 /** Widest the resize handle at a note's right edge gets, in pixels. */
 const RESIZE_HANDLE_PX = 6;
 

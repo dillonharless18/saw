@@ -180,6 +180,12 @@ export function pressOutcome(
   };
 }
 
+export function dragEffect(drag: Drag | null, lengthTicks: number, vp: Viewport | null, grid: number): { landedNotes: NoteView[] } | null {
+  if (!drag || drag.kind === "box" || !vp) return null;
+  const effect = dragPreview(drag, lengthTicks, vp, grid);
+  return { landedNotes: drag.notes.map((note) => landed(note, effect, vp.rows)) };
+}
+
 export function landed<T extends NoteLike>(note: T, effect: DragDeltas, rows: Rows): T {
   const row = rowOf(note.pitch, rows) + (effect.move?.deltaRows ?? 0);
   return {

@@ -5,18 +5,20 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { EditCommand, NoteRef, NoteView, PadView, ProjectView } from "../bridge";
-import { dragPreview, gestureOutcome, landed, pressOutcome, type Drag } from "./editing";
+import { dragEffect, gestureOutcome, pressOutcome, type Drag } from "./editing";
 import { paintRoll, themeColours } from "./paintRoll";
 import { rollPicture } from "./rollPicture";
 import { Ruler } from "./Ruler";
 import { fitted, follow, isFitted, keepInside, scrollBy, showing, zoomAt, type View, type ViewLimits } from "./view";
 import {
   cursorAt,
+  firstPitchRange,
   gridPoint as pointOnGrid,
-  padRows,
+  nextPitchRange,
   rollRows,
-  semitoneRows,
-  stablePitchRange,
+  rowsFor,
+  samePitchRange,
+  viewportOf,
   type PitchRange,
   type Point,
   type TickRange,
@@ -124,21 +126,18 @@ export function PianoRoll({
   useEffect(() => setLoopDrag(null), [project]);
 
   // Keep the rows still while editing; widen only if a note lands outside them.
-  const [pianoRange, setPianoRange] = useState<PitchRange>(() =>
-    stablePitchRange(null, pads ? [] : project.notes, home ?? undefined),
-  );
+  const onPads = Boolean(pads);
+  const [pianoRange, setPianoRange] = useState<PitchRange>(() => firstPitchRange(project.notes, home, onPads));
   // Where the sound the rows were last fitted for sits. Another sound is another place to start from.
   const [fittedHome, setFittedHome] = useState(home);
-  const elsewhere = fittedHome?.lowPitch !== home?.lowPitch || fittedHome?.highPitch !== home?.highPitch;
+  const elsewhere = !samePitchRange(fittedHome, home);
   if (elsewhere) setFittedHome(home);
-  const nextRange = pads ? pianoRange : stablePitchRange(elsewhere ? null : pianoRange, project.notes, home ?? undefined);
-  if (nextRange.lowPitch !== pianoRange.lowPitch || nextRange.highPitch !== pianoRange.highPitch) {
-    setPianoRange(nextRange);
-  }
+  const nextRange = nextPitchRange(pianoRange, project.notes, home, onPads, elsewhere);
+  if (!samePitchRange(nextRange, pianoRange)) setPianoRange(nextRange);
   // A drum track's rows are its pads, whatever notes it holds; its gutter is wide enough for their names.
-  const rows = pads ? padRows(pads) : semitoneRows(pianoRange);
+  const rows = rowsFor(pads, pianoRange);
   const drawnRows = rollRows(pianoRange, project.key, pads);
-  const gutter = pads ? PAD_GUTTER : KEY_GUTTER;
+  const gutter = onPads ? PAD_GUTTER : KEY_GUTTER;
 
   // The stretch of the project on screen: all of it until you zoom or scroll.
   const limits: ViewLimits = { lengthTicks: project.lengthTicks, minSpanTicks: project.ticksPerBeat };
@@ -153,16 +152,7 @@ export function PianoRoll({
     setLimitsSeen(limits);
   }
 
-  const vp: Viewport | null =
-    size.width > gutter && size.height > 0
-      ? {
-          startTick: view.startTick,
-          endTick: view.endTick,
-          rows,
-          width: size.width - gutter,
-          height: size.height,
-        }
-      : null;
+  const vp = viewportOf(view, rows, size, gutter);
 
   // Window listeners outlive a render, so they read the latest values from here.
   const latest = useRef({ vp, project, selection, grid, limits, playheadTick, onEdit, onSelect });
@@ -286,12 +276,8 @@ export function PianoRoll({
     previewListener.current?.(effect);
   }
   useEffect(() => {
-    const view = latest.current.vp;
-    if (!drag || drag.kind === "box" || !view) reportPreview(null);
-    else {
-      const effect = dragPreview(drag, latest.current.project.lengthTicks, view, latest.current.grid);
-      reportPreview({ landedNotes: drag.notes.map((note) => landed(note, effect, view.rows)) });
-    }
+    const { vp: view, project: shown, grid: step } = latest.current;
+    reportPreview(dragEffect(drag, shown.lengthTicks, view, step));
   }, [drag]);
   // A roll that goes away mid-drag must not leave its preview behind.
   useEffect(() => () => reportPreview(null), []);

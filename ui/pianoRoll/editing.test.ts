@@ -7,6 +7,7 @@ import type { NoteView } from "../bridge";
 import {
   boxSelection,
   copyOf,
+  dragEffect,
   dragPreview,
   duplicateShift,
   gestureOutcome,
@@ -223,6 +224,15 @@ describe("what a drag in progress would do", () => {
 
   it("resizes the grabbed note's end to the grid line nearest the pointer", () => {
     expect(dragPreview(dragOf("resize", { x: 124, y: 230 }), 7_680, view, SIXTEENTH)).toEqual({ resize: 240 });
+  });
+
+  it("tells where each dragged note would land, and nothing for a box or with no drag", () => {
+    expect(dragEffect(dragOf("move", { x: 148, y: 190 }), 7_680, view, SIXTEENTH)).toEqual({
+      landedNotes: [{ ...note, startTick: 1_440, pitch: 62 }],
+    });
+    expect(dragEffect(dragOf("box", { x: 148, y: 190 }), 7_680, view, SIXTEENTH)).toBeNull();
+    expect(dragEffect(null, 7_680, view, SIXTEENTH)).toBeNull();
+    expect(dragEffect(dragOf("move", { x: 148, y: 190 }), 7_680, null, SIXTEENTH)).toBeNull();
   });
 
   it("does nothing for a resize with no grabbed note, or a box", () => {

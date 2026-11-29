@@ -49,6 +49,7 @@ describe("what the panel says Claude is doing while a tool runs", () => {
 
   it("names a tool it does not know", () => {
     expect(describeToolCall(call("play", {}))).toBe("Using play…");
+    expect(describeToolCall(call("toString", {}))).toBe("Using toString…");
   });
 
   it("describes a call that came with no input", () => {

@@ -113,7 +113,7 @@ describe("⌘A", () => {
 describe("⌘A on a crowded track", () => {
   const crowd = Array.from({ length: 20_000 }, (_, i) => ({ ...low, noteId: i + 1, startTick: i % 3_840 }));
 
-  it("selects and deletes every note without comparing each one with every other", async () => {
+  it("selects and deletes every note in moments", async () => {
     const bridge = createFakeBridge({ ...project, notes: crowd });
     await renderApp(bridge);
 

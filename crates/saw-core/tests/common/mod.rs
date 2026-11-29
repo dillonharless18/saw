@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod counting;
+
 use saw_core::{Clip, ClipId, Command, Note, NoteId, NoteRef, Project, TimeSignature, TrackId};
 
 pub const C4: u8 = 60;

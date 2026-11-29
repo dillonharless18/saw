@@ -1,40 +1,14 @@
 mod common;
 
-use std::alloc::{GlobalAlloc, Layout, System};
 use std::fs;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
+use common::counting::{CountingAllocator, growth_while};
 use saw_core::storage::{self, ChatEntry, PastProposal, Speaker, StorageError};
 use saw_core::Project;
 use serde_json::{Value, json};
 
-struct CountingAllocator;
-
-static LIVE: AtomicUsize = AtomicUsize::new(0);
-static PEAK: AtomicUsize = AtomicUsize::new(0);
-
-unsafe impl GlobalAlloc for CountingAllocator {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        let live = LIVE.fetch_add(layout.size(), Ordering::SeqCst) + layout.size();
-        PEAK.fetch_max(live, Ordering::SeqCst);
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        LIVE.fetch_sub(layout.size(), Ordering::SeqCst);
-        unsafe { System.dealloc(ptr, layout) }
-    }
-}
-
 #[global_allocator]
 static COUNTING: CountingAllocator = CountingAllocator;
-
-fn growth_while<T>(work: impl FnOnce() -> T) -> (T, usize) {
-    let before = LIVE.load(Ordering::SeqCst);
-    PEAK.store(before, Ordering::SeqCst);
-    let done = work();
-    (done, PEAK.load(Ordering::SeqCst).saturating_sub(before))
-}
 
 fn tiny_objects(count: usize) -> Value {
     Value::Array(vec![json!({ "": 0 }); count])

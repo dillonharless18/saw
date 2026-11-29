@@ -374,7 +374,7 @@ describe("a long saved conversation", () => {
   const lines = 40_000;
   const long: SavedChatEntry[] = [{ from: "claude", text: "Many changes.", settings: [{ changes: Array.from({ length: lines }, (_, i) => `Change ${i}`), undone: false }] }];
 
-  it("is drawn once, not again for every key typed or tick played", async () => {
+  it("leaves typing and playing as quick as beside a short one", async () => {
     const { bridge, user } = await renderApp([], (b) => {
       inSong(b);
       b.chats[SONG] = long;
@@ -382,8 +382,8 @@ describe("a long saved conversation", () => {
     await waitFor(() => expect(screen.getByText(`Change ${lines - 1}`)).toBeTruthy());
 
     const started = performance.now();
-    await user.type(screen.getByLabelText("Ask Claude"), "slower?");
-    for (let tick = 0; tick < 10; tick++) act(() => bridge.emitPlayhead(tick * 96));
+    await user.type(screen.getByLabelText("Ask Claude"), "can it be a bit slower");
+    for (let tick = 0; tick < 30; tick++) act(() => bridge.emitPlayhead(tick * 96));
     const took = performance.now() - started;
 
     expect(took).toBeLessThan(1_000);

@@ -3,8 +3,9 @@
 ## Context
 
 The shell in `src-tauri/src/lib.rs` keeps the session (the project, its
-undo history and any open proposal), the folder the project lives in, the
-launch notice and the engine's handle behind mutexes. Tauri runs a plain
+undo history and any open proposal), where the project is saved (its
+folder, or none yet and whether a conversation waits for the first save),
+the launch notice and the engine's handle behind mutexes. Tauri runs a plain
 command on the main thread and an async one on its runtime's threads, and
 the playhead is read on a thread of the shell's own, so these can run at
 once. A file panel blocks until the user answers it, and
@@ -17,8 +18,8 @@ wait on any of this.
   everything through the engine's lock-free queue: `play_session` loads
   what the session should sound like, the project or the proposal being
   auditioned over it, and it takes effect from the next audio block.
-- The locks are taken in one order: the session, then the folder, then
-  the engine. `replace_project` (new, demo, open, reopen at launch) takes
+- The locks are taken in one order: the session, then where the project
+  is saved, then the engine. `replace_project` (new, demo, open, reopen at launch) takes
   all three before it changes anything, so a failed lock never leaves a
   project half replaced.
 - No lock is held across a wait. Saving and opening are async commands,
@@ -29,7 +30,9 @@ wait on any of this.
   stays unsaved.
 - `load_chat` and `save_chat` are not async. They run on the main thread
   in the order the page asks, so each reads or writes the folder of the
-  project that was open when the page asked, never one opened since.
+  project that was open when the page asked, never one opened since. With
+  no folder yet, `save_chat` records whether the conversation sent has
+  anything in it, for the quit check.
 - Every change that can alter what sounds hands the engine the session
   again, a refused edit too, since a refusal still closes an open
   proposal, and a mix or track setting, since the engine plays each track
@@ -46,7 +49,8 @@ wait on any of this.
   naming the lock (`"session lock poisoned"`), not a panic. Outside the
   commands, a poisoned engine lock ends the playhead thread, and a
   poisoned launch-notice lock drops the notice. Quitting reads a session it cannot lock as having nothing
-  to save, since nothing could be saved anyway.
+  to save, since nothing could be saved anyway, and where the project is
+  saved, if it cannot lock that, as having no conversation waiting.
 - Releasing the session while the disk is written lets a project be
   replaced mid-save (ticket 13). Fixing that needs a check that the
   session is still the one copied, not a lock held across the write.

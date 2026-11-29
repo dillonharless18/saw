@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { NoteView, NotesWrite, ProposedNote } from "../bridge";
+import type { NoteView, NotesWrite, ProposedNote, SavedChatEntry } from "../bridge";
 import { createFakeBridge, emptyProject, track } from "./fakeBridge";
 
 const note = (pitch: number): ProposedNote => ({ pitch, startTick: 0, durationTicks: 240, velocity: 100 });
@@ -376,5 +376,36 @@ describe("the fake bridge's saveProject", () => {
     await expect(fake.saveProject(false)).rejects.toBe("the disk is full");
     await expect(fake.saveProject(true)).rejects.toBe("the disk is full");
     expect(fake.savedAs).toBe("My Song");
+  });
+});
+
+describe("the fake bridge's conversation waiting for the first save, as the quit check sees it", () => {
+  const question: SavedChatEntry[] = [{ from: "user", text: "what is here?" }];
+
+  it("waits while a conversation with something in it has no folder to go to, and not once it is cleared", async () => {
+    const fake = createFakeBridge(emptyProject);
+    expect(await fake.saveChat(question)).toBe("waitingForFirstSave");
+    expect(fake.conversationWaiting).toBe(true);
+    await fake.saveChat([]);
+    expect(fake.conversationWaiting).toBe(false);
+  });
+
+  it("is forgotten by New, the demo, Open and a save, and never starts in a saved project", async () => {
+    const fake = createFakeBridge(emptyProject);
+    fake.pickedInOpenPanel = { name: "Waltz", project: emptyProject };
+    const leaves: (() => Promise<unknown>)[] = [
+      () => fake.newProject({ numerator: 4, denominator: 4 }),
+      () => fake.newFromDemo(),
+      () => fake.openProject(),
+      () => fake.saveProject(false),
+    ];
+    for (const leave of leaves) {
+      fake.savedAs = null;
+      await fake.saveChat(question);
+      await leave();
+      expect(fake.conversationWaiting).toBe(false);
+    }
+    expect(await fake.saveChat(question)).toBe("written");
+    expect(fake.conversationWaiting).toBe(false);
   });
 });

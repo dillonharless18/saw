@@ -123,7 +123,7 @@ mod tests {
 
     #[test]
     fn a_conversation_waiting_for_the_first_save_is_work_to_lose() {
-        assert!(conversation_waiting_in(&Mutex::new(WhereSaved::NotYet.with_conversation_sent(true))));
+        assert!(conversation_waiting_in(&Mutex::new(WhereSaved::NotYetWithAConversationWaiting)));
     }
 
     #[test]

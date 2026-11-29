@@ -241,8 +241,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     newProjectCalls: [] as TimeSignature[],
     async newProject(meter: TimeSignature): Promise<ProjectView> {
       fake.newProjectCalls.push(meter);
-      fake.savedAs = null;
-      fake.conversationWaiting = false;
+      savedIn(null);
       reportPlaying(false);
       fake.openProposal = null;
       const ticksPerBeat = (960 * 4) / meter.denominator;
@@ -265,8 +264,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     } as ProjectView,
     async newFromDemo(): Promise<ProjectView> {
       fake.demoCalls += 1;
-      fake.savedAs = null;
-      fake.conversationWaiting = false;
+      savedIn(null);
       reportPlaying(false);
       fake.openProposal = null;
       return fake.demo;
@@ -286,8 +284,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       const name = saveAs || fake.savedAs === null ? fake.nameInSavePanel : fake.savedAs;
       if (name === null) return null;
       if (fake.refuseSave !== null) throw fake.refuseSave;
-      fake.savedAs = name;
-      fake.conversationWaiting = false;
+      savedIn(name);
       return { name, project: fake.afterSave };
     },
     chats: {} as Record<string, SavedChatEntry[]>,
@@ -342,8 +339,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.openCalls += 1;
       if (fake.pickedInOpenPanel === null) return null;
       if (fake.refuseOpen !== null) throw fake.refuseOpen;
-      fake.savedAs = fake.pickedInOpenPanel.name;
-      fake.conversationWaiting = false;
+      savedIn(fake.pickedInOpenPanel.name);
       reportPlaying(false);
       fake.openProposal = null;
       return fake.pickedInOpenPanel;
@@ -636,6 +632,11 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.writeCalls.length = recorded;
     }
   }
+  function savedIn(name: string | null) {
+    fake.savedAs = name;
+    fake.conversationWaiting = false;
+  }
+
   function reportPlaying(next: boolean) {
     if (next === playing) return;
     playing = next;

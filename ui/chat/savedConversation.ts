@@ -79,9 +79,9 @@ export function useSavedConversation({
     if (when === "onceLoaded") writeAskedBeforeLoaded.current = true;
     if (when !== "now") return null;
     const thisWrite = ++writesStarted.current;
+    lastSent.current = conversationText;
     try {
       const outcome = await bridge.saveChat(conversation);
-      lastSent.current = conversationText;
       if (outcome === "written") unreadableOnDisk.current = false;
       if (thisWrite > latestWriteAnswered.current) {
         latestWriteAnswered.current = thisWrite;
@@ -90,7 +90,6 @@ export function useSavedConversation({
       setStorageError(null);
       return null;
     } catch (error) {
-      lastSent.current = conversationText;
       const why = messageOf(error);
       setStorageError(why);
       return why;

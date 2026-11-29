@@ -213,16 +213,16 @@ pub(crate) enum ChatSaved {
 
 #[tauri::command]
 pub(crate) fn save_chat(state: tauri::State<'_, AppState>, entries: Vec<ChatEntry>) -> Result<ChatSaved, String> {
-    let Some(folder) = folder_after_conversation_sent(&state, !entries.is_empty())? else {
+    let Some(folder) = folder_after_conversation_sent(&state, &entries)? else {
         return Ok(ChatSaved::WaitingForFirstSave);
     };
     storage::save_chat(&folder, &entries).map_err(|e| chat_not_saved_words(&e))?;
     Ok(ChatSaved::Written)
 }
 
-fn folder_after_conversation_sent(state: &AppState, has_entries: bool) -> Result<Option<PathBuf>, String> {
+fn folder_after_conversation_sent(state: &AppState, conversation: &[ChatEntry]) -> Result<Option<PathBuf>, String> {
     let mut where_saved = lock(&state.where_saved, "where saved")?;
-    *where_saved = std::mem::take(&mut *where_saved).with_conversation_sent(has_entries);
+    *where_saved = std::mem::take(&mut *where_saved).with_conversation_sent(conversation);
     Ok(where_saved.folder().map(Path::to_path_buf))
 }
 

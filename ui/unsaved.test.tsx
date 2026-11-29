@@ -413,6 +413,23 @@ describe("a conversation in a never-saved project", () => {
     expect(newDialog()).not.toBeNull();
   });
 
+  it("sends the cleared conversation even when Clear chat comes before the question's save is answered", async () => {
+    const answers: (() => void)[] = [];
+    const { bridge, user } = await renderApp(project, () => {}, [says(REPLY)]);
+    const saveChat = bridge.saveChat;
+    bridge.saveChat = (entries) =>
+      new Promise<ChatSaved>((resolve) => answers.push(() => void saveChat(entries).then(resolve)));
+    await askClaude(user, QUESTION, REPLY);
+    await user.click(screen.getByRole("button", { name: "Clear chat" }));
+    await user.click(within(screen.getByRole("alertdialog", { name: "Clear chat" })).getByRole("button", { name: "Clear" }));
+    await waitFor(() => expect(reply()).toBeNull());
+
+    await act(async () => answers.splice(0).forEach((release) => release()));
+    await act(async () => answers.splice(0).forEach((release) => release()));
+    expect(bridge.chatSaves.at(-1)).toEqual([]);
+    expect(bridge.conversationWaiting).toBe(false);
+  });
+
   it("is not unsaved work in a saved project, which saves its conversation as it goes", async () => {
     const { bridge, user } = await talkedTo((b) => {
       b.savedAs = "Song";

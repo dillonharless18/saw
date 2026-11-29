@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use saw_core::storage::ChatEntry;
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) enum WhereSaved {
     #[default]
@@ -20,11 +22,11 @@ impl WhereSaved {
         matches!(self, WhereSaved::NotYetWithAConversationWaiting)
     }
 
-    pub(crate) fn with_conversation_sent(self, has_entries: bool) -> Self {
+    pub(crate) fn with_conversation_sent(self, conversation: &[ChatEntry]) -> Self {
         match self {
             WhereSaved::In(folder) => WhereSaved::In(folder),
-            _ if has_entries => WhereSaved::NotYetWithAConversationWaiting,
-            _ => WhereSaved::NotYet,
+            _ if conversation.is_empty() => WhereSaved::NotYet,
+            _ => WhereSaved::NotYetWithAConversationWaiting,
         }
     }
 }
@@ -38,6 +40,18 @@ impl From<Option<PathBuf>> for WhereSaved {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use saw_core::storage::Speaker;
+
+    const CLEARED: &[ChatEntry] = &[];
+
+    fn a_question() -> Vec<ChatEntry> {
+        vec![ChatEntry {
+            from: Speaker::User,
+            text: "what is here?".to_string(),
+            proposal: None,
+            settings: Vec::new(),
+        }]
+    }
 
     fn song() -> PathBuf {
         PathBuf::from("/Music/SAW/Song.saw")
@@ -57,20 +71,20 @@ mod tests {
 
     #[test]
     fn a_conversation_sent_with_no_folder_to_go_to_waits_for_the_first_save() {
-        let waiting = WhereSaved::NotYet.with_conversation_sent(true);
+        let waiting = WhereSaved::NotYet.with_conversation_sent(&a_question());
         assert!(waiting.conversation_waiting());
-        assert!(waiting.with_conversation_sent(true).conversation_waiting());
+        assert!(waiting.with_conversation_sent(&a_question()).conversation_waiting());
         assert!(!WhereSaved::NotYet.conversation_waiting());
     }
 
     #[test]
     fn an_empty_conversation_sent_after_clear_chat_no_longer_waits() {
-        assert_eq!(WhereSaved::NotYetWithAConversationWaiting.with_conversation_sent(false), WhereSaved::NotYet);
+        assert_eq!(WhereSaved::NotYetWithAConversationWaiting.with_conversation_sent(CLEARED), WhereSaved::NotYet);
     }
 
     #[test]
     fn a_conversation_sent_to_a_saved_project_is_written_there_and_does_not_wait() {
-        assert_eq!(WhereSaved::In(song()).with_conversation_sent(true), WhereSaved::In(song()));
+        assert_eq!(WhereSaved::In(song()).with_conversation_sent(&a_question()), WhereSaved::In(song()));
         assert!(!WhereSaved::In(song()).conversation_waiting());
     }
 

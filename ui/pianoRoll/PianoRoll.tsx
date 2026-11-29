@@ -20,15 +20,13 @@ import {
 import { paintRoll, themeColours } from "./paintRoll";
 import { rollPicture } from "./rollPicture";
 import { Ruler } from "./Ruler";
-import { fitted, follow, isFitted, keepInside, ranOffView, scrollBy, showing, zoomAt, type View, type ViewLimits } from "./view";
+import { fitted, follow, isFitted, keepInside, ranOffView, showing, wheelView, type View, type ViewLimits } from "./view";
 
 const KEY_GUTTER = 44;
 export const PAD_GUTTER = 76;
 const NONE_BEHIND: readonly NoteView[] = [];
 
-export const WHEEL_ZOOM_RATE = 0.01;
-const MAX_WHEEL_ZOOM_STEP = 70;
-const PX_PER_WHEEL_LINE = 16;
+export { WHEEL_ZOOM_RATE } from "./view";
 
 type TakenPress = Exclude<PressOutcome, { kind: "ignore" }>;
 
@@ -159,16 +157,15 @@ export function PianoRoll({
       if (!shown) return;
       event.preventDefault();
       if (gestureInProgress()) return;
-      const pxPerDelta = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? PX_PER_WHEEL_LINE : 1;
-      const x = Math.min(Math.max(gridPoint(event).x, 0), shown.width);
-      const zooming = event.ctrlKey || event.metaKey;
-      const mostlyMoved = (Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY) * pxPerDelta;
-      const step = Math.min(Math.max(event.deltaY * pxPerDelta, -MAX_WHEEL_ZOOM_STEP), MAX_WHEEL_ZOOM_STEP);
+      const wheel = {
+        deltaX: event.deltaX,
+        deltaY: event.deltaY,
+        inLines: event.deltaMode === WheelEvent.DOM_DELTA_LINE,
+        zooming: event.ctrlKey || event.metaKey,
+        x: gridPoint(event).x,
+      };
       setView((now) => {
-        const ticksPerPx = (now.endTick - now.startTick) / shown.width;
-        const next = zooming
-          ? zoomAt(now, now.startTick + x * ticksPerPx, Math.exp(step * WHEEL_ZOOM_RATE), bounds)
-          : scrollBy(now, mostlyMoved * ticksPerPx, bounds);
+        const next = wheelView(now, wheel, shown.width, bounds);
         fittedOnRequest.current = isFitted(next, bounds);
         return next;
       });

@@ -82,3 +82,27 @@ export function keepInside(view: View, wasFitted: boolean, after: ViewLimits): V
   if (wasFitted) return fitted(after);
   return placed(view.startTick, Math.min(spanOf(view), after.lengthTicks), after);
 }
+
+export const WHEEL_ZOOM_RATE = 0.01;
+const MAX_WHEEL_ZOOM_STEP = 70;
+const PX_PER_WHEEL_LINE = 16;
+
+export interface Wheel {
+  deltaX: number;
+  deltaY: number;
+  inLines: boolean;
+  zooming: boolean;
+  x: number;
+}
+
+export function wheelView(now: View, wheel: Wheel, width: number, limits: ViewLimits): View {
+  const pxPerDelta = wheel.inLines ? PX_PER_WHEEL_LINE : 1;
+  const x = Math.min(Math.max(wheel.x, 0), width);
+  const ticksPerPx = (now.endTick - now.startTick) / width;
+  if (wheel.zooming) {
+    const step = Math.min(Math.max(wheel.deltaY * pxPerDelta, -MAX_WHEEL_ZOOM_STEP), MAX_WHEEL_ZOOM_STEP);
+    return zoomAt(now, now.startTick + x * ticksPerPx, Math.exp(step * WHEEL_ZOOM_RATE), limits);
+  }
+  const mostlyMoved = (Math.abs(wheel.deltaX) > Math.abs(wheel.deltaY) ? wheel.deltaX : wheel.deltaY) * pxPerDelta;
+  return scrollBy(now, mostlyMoved * ticksPerPx, limits);
+}

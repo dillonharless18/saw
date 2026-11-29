@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { NO_VIEW_CHANGE } from "../viewChange";
-import { changeTrackRequest, copyBarsRequest, idsWithNames, mixTrackRequest, readRegionRequest, setProjectRequest, setViewRequest, transformNotesRequest, writeNotesRequest } from "./toolRequests";
+import { changeTrackRequest, copyBarsRequest, idsWithNames, mixTrackRequest, readRegionRequest, setNotesBehindRequest, setProjectRequest, setViewRequest, transformNotesRequest, writeNotesRequest } from "./toolRequests";
 
 const refusalOf = (checked: object) => ("refusal" in checked ? checked.refusal : null);
 
@@ -218,6 +218,23 @@ describe("what set_view's input asks for", () => {
       { select: "all" },
     ]) {
       expect(refusalOf(setViewRequest({ ...LEAVE, ...wrong })), JSON.stringify(wrong)).toMatch(/^INVALID_INPUT: set_view takes at least one of track/);
+    }
+  });
+});
+
+describe("what set_notes_behind's input asks for", () => {
+  const LEAVE = { all: "unchanged", track: "", on_others: "unchanged", others_here: "unchanged" };
+
+  it("is the switch for all tracks, or a track's own two, the rest left as they are", () => {
+    expect(setNotesBehindRequest({ ...LEAVE, all: "off" })).toEqual({ request: { ...NO_VIEW_CHANGE, behindAll: false } });
+    expect(setNotesBehindRequest({ ...LEAVE, track: "Bass", others_here: "on" })).toEqual({
+      request: { ...NO_VIEW_CHANGE, behindTrack: "Bass", othersHere: true },
+    });
+  });
+
+  it("is refused when it asks for nothing, when a track's switch has no track, or a track is named with no switch", () => {
+    for (const wrong of [{}, { on_others: "on" }, { all: "on", track: "Bass" }, { all: "maybe" }]) {
+      expect(refusalOf(setNotesBehindRequest({ ...LEAVE, ...wrong })), JSON.stringify(wrong)).toMatch(/^INVALID_INPUT: set_notes_behind needs at least one of all/);
     }
   });
 });

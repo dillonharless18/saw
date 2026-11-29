@@ -4,7 +4,7 @@
 
 import type { Bridge, NoteRef, ProjectView, ScaleInfo, SettingsResult, SoundView } from "../bridge";
 import { messageOf } from "../errors";
-import { NO_VIEW_CHANGE, type ViewChange, type ViewChanged } from "../viewChange";
+import type { ViewChange, ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import type { Tool } from "./chat";
 import {
@@ -13,8 +13,6 @@ import {
   type Checked,
   FULL_VOLUME,
   idsWithNames,
-  inUse,
-  isName,
   LEAVE_VOLUME,
   MAX_BARS,
   MAX_STEPS,
@@ -27,6 +25,7 @@ import {
   NO_SOUND,
   NO_STEP,
   OPERATIONS,
+  setNotesBehindRequest,
   setProjectRequest,
   setViewRequest,
   readRegionRequest,
@@ -658,26 +657,7 @@ export function setNotesBehindTool(onView: (change: ViewChange) => Promise<ViewC
       },
     },
     async run(input) {
-      // Model output: check it before it reaches the app.
-      const { all = null, track = null, on_others = null, others_here = null } = inUse(input, { track: "" }, ["all", "on_others", "others_here"]);
-      const onOrLeft = (value: unknown): value is boolean | null => value === null || typeof value === "boolean";
-      const forATrack = on_others !== null || others_here !== null;
-      // A track's switches need the track, and a track named needs a switch to set.
-      const wellFormed =
-        onOrLeft(all) && onOrLeft(on_others) && onOrLeft(others_here) && (forATrack ? isName(track) : track === null);
-      if (!wellFormed || (all === null && !forATrack)) {
-        throw new Error(
-          'INVALID_INPUT: set_notes_behind needs at least one of all ("on" or "off"), or track (its name) with ' +
-            `on_others and others_here ("on", "off", or "${UNCHANGED}" to leave one). Got ${JSON.stringify(input)}`,
-        );
-      }
-      const change: ViewChange = {
-        ...NO_VIEW_CHANGE,
-        behindAll: all as boolean | null,
-        behindTrack: track as string | null,
-        onOthers: on_others as boolean | null,
-        othersHere: others_here as boolean | null,
-      };
+      const change = requested(setNotesBehindRequest(input));
       const { done } = await onView(change);
       return `Done: ${done.join("; ")}. It is saved with the project and is not an undo step. ${ONLY_THE_VIEW}`;
     },

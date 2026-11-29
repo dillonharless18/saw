@@ -44,7 +44,7 @@ export const SWITCH = ["on", "off", UNCHANGED] as const;
  * field with the value that says so (blank text counts, for ""), and
  * `switches` the on/off fields, whose words become true, false or null.
  */
-export function inUse(input: unknown, notInUse: Record<string, number | string>, switches: readonly string[] = []): Record<string, unknown> {
+function inUse(input: unknown, notInUse: Record<string, number | string>, switches: readonly string[] = []): Record<string, unknown> {
   const fields = { ...((input ?? {}) as Record<string, unknown>) };
   for (const [name, unused] of Object.entries(notInUse)) {
     if (saysNotInUse(fields[name], unused)) fields[name] = null;
@@ -188,7 +188,7 @@ export const TRACK_OPERATIONS = ["add", "duplicate", "rename", "delete", "set_so
 export const NO_SOUND = "none";
 
 /** Text with something in it. */
-export const isName = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
+const isName = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
 const trackOperation = operationsChecking({ track: isName, name: isName, sound: isName });
 
@@ -250,7 +250,7 @@ export function writeNotesRequest(input: unknown): Checked<Joining<NotesWrite>> 
 
 const isTimes = (value: unknown): value is number => isWhole(value) && value >= 1 && value <= MAX_BARS;
 
-const isOneTrackOrEvery = (track: unknown, everyTrack: boolean): track is string | null => (everyTrack ? track === null : isName(track));
+const isTrackIfNeeded = (track: unknown, needed: boolean): track is string | null => (needed ? isName(track) : track === null);
 
 export function copyBarsRequest(input: unknown): Checked<Joining<BarsCopy>> {
   const {
@@ -265,7 +265,7 @@ export function copyBarsRequest(input: unknown): Checked<Joining<BarsCopy>> {
   } = inUse(input, { track: "", variation: "" });
   if (
     typeof every_track !== "boolean" ||
-    !isOneTrackOrEvery(track, every_track) ||
+    !isTrackIfNeeded(track, !every_track) ||
     !isBarNumber(from_start_bar) ||
     !isBarNumber(from_end_bar) ||
     !isBarNumber(to_start_bar) ||
@@ -479,4 +479,22 @@ export function setViewRequest(input: unknown): Checked<ViewChange> {
     );
   }
   return { request: { ...NO_VIEW_CHANGE, track, gridTicks, bars, select: selection } };
+}
+
+export function setNotesBehindRequest(input: unknown): Checked<ViewChange> {
+  const { all = null, track = null, on_others = null, others_here = null } = inUse(input, { track: "" }, ["all", "on_others", "others_here"]);
+  const forATrack = !noneAsked(on_others, others_here);
+  if (
+    !isSwitchOrLeft(all) ||
+    !isSwitchOrLeft(on_others) ||
+    !isSwitchOrLeft(others_here) ||
+    !isTrackIfNeeded(track, forATrack) ||
+    noneAsked(all, on_others, others_here)
+  ) {
+    return refused(
+      'INVALID_INPUT: set_notes_behind needs at least one of all ("on" or "off"), or track (its name) with ' +
+        `on_others and others_here ("on", "off", or "${UNCHANGED}" to leave one). Got ${JSON.stringify(input)}`,
+    );
+  }
+  return { request: { ...NO_VIEW_CHANGE, behindAll: all, behindTrack: track, onOthers: on_others, othersHere: others_here } };
 }

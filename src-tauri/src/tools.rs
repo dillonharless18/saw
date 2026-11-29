@@ -142,8 +142,8 @@ enum TransformDto {
 }
 
 impl From<TransformDto> for Transform {
-    fn from(asked: TransformDto) -> Self {
-        match asked {
+    fn from(dto: TransformDto) -> Self {
+        match dto {
             TransformDto::Transpose { semitones } => Transform::Transpose { semitones },
             TransformDto::Quantise { step_ticks } => Transform::Quantise { step_ticks },
             TransformDto::SetVelocity { velocity } => Transform::SetVelocity { velocity },
@@ -159,40 +159,41 @@ impl From<TransformDto> for Transform {
     }
 }
 
-fn below_zero_or(amount: i64, below_zero: &'static str, otherwise: &'static str) -> &'static str {
+fn below_zero_or(amount: impl Into<i64>, below_zero: &'static str, otherwise: &'static str) -> &'static str {
+    let amount: i64 = amount.into();
     if amount < 0 { below_zero } else { otherwise }
 }
 
-const TICKS_TO_A_QUARTER_NOTE: &str = "(960 ticks to a quarter note)";
+const QUARTER_NOTE_IN_TICKS_WORDS: &str = "960 ticks to a quarter note";
 
 fn what_the_transform_did(transform: Transform) -> String {
     match transform {
         Transform::Transpose { semitones } => format!(
             "transposed {} by {} semitone(s)",
-            below_zero_or(semitones.into(), "down", "up"),
+            below_zero_or(semitones, "down", "up"),
             semitones.unsigned_abs()
         ),
         Transform::Quantise { .. } => "moved to the nearest step".to_string(),
         Transform::SetVelocity { velocity } => format!("set to velocity {velocity}"),
         Transform::ScaleVelocity { percent } => format!("played {percent}% as hard"),
         Transform::ChangeVelocity { amount } => {
-            format!("made {} {}", amount.unsigned_abs(), below_zero_or(amount.into(), "quieter", "louder"))
+            format!("made {} {}", amount.unsigned_abs(), below_zero_or(amount, "quieter", "louder"))
         }
         Transform::Move { ticks } => format!(
-            "moved {} tick(s) {} {TICKS_TO_A_QUARTER_NOTE}",
+            "moved {} tick(s) {} ({QUARTER_NOTE_IN_TICKS_WORDS})",
             ticks.unsigned_abs(),
             below_zero_or(ticks, "earlier", "later")
         ),
         Transform::SetLength { ticks } => format!("made {ticks} tick(s) long"),
         Transform::ScaleLength { percent } => format!("made {percent}% as long"),
         Transform::ChangeLength { ticks } => format!(
-            "made {} tick(s) {} {TICKS_TO_A_QUARTER_NOTE}",
+            "made {} tick(s) {} ({QUARTER_NOTE_IN_TICKS_WORDS})",
             ticks.unsigned_abs(),
             below_zero_or(ticks, "shorter", "longer")
         ),
         Transform::SnapEnds { .. } => "ended on the nearest step".to_string(),
         Transform::ShiftPad { pads } => {
-            format!("moved {} {} pad(s)", below_zero_or(pads.into(), "down", "up"), pads.unsigned_abs())
+            format!("moved {} {} pad(s)", below_zero_or(pads, "down", "up"), pads.unsigned_abs())
         }
     }
 }

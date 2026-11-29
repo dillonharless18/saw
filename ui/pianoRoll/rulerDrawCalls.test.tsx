@@ -17,7 +17,7 @@ afterEach(() => {
 
 const FOUR_FOUR: Meter = { ticksPerBeat: 960, ticksPerBar: 3_840 };
 const SEVEN_EIGHT: Meter = { ticksPerBeat: 480, ticksPerBar: 3_360 };
-const BARS = (count: number, meter: Meter = FOUR_FOUR) => count * meter.ticksPerBar;
+const bars = (count: number, meter: Meter = FOUR_FOUR) => count * meter.ticksPerBar;
 
 const view = (startTick: number, endTick: number): Viewport => ({
   startTick,
@@ -28,7 +28,7 @@ const view = (startTick: number, endTick: number): Viewport => ({
 });
 
 interface Drawn {
-  viewport: Viewport;
+  viewport: Viewport | null;
   meter?: Meter;
   playheadTick?: number;
   loop?: TickRange;
@@ -55,7 +55,7 @@ describe("the ruler's drawing calls", () => {
         meter={meter}
         playheadTick={playheadTick}
         loop={loop}
-        lengthTicks={BARS(64)}
+        lengthTicks={bars(64)}
         grid={240}
         themeVersion={themeVersion}
         onSeek={() => {}}
@@ -72,66 +72,50 @@ describe("the ruler's drawing calls", () => {
   }
 
   it("draws a number on every bar and a tick on every beat when beats are wide", () => {
-    expect(drawRuler({ viewport: view(0, BARS(2)) })).toMatchSnapshot();
+    expect(drawRuler({ viewport: view(0, bars(2)) })).toMatchSnapshot();
   });
 
   it("draws a number on every bar and no beat ticks when beats are too close", () => {
-    const viewport = view(0, BARS(20, SEVEN_EIGHT));
-    expect(drawRuler({ viewport, meter: SEVEN_EIGHT, loop: { startTick: 0, endTick: BARS(4, SEVEN_EIGHT) } })).toMatchSnapshot();
+    const viewport = view(0, bars(20, SEVEN_EIGHT));
+    expect(drawRuler({ viewport, meter: SEVEN_EIGHT, loop: { startTick: 0, endTick: bars(4, SEVEN_EIGHT) } })).toMatchSnapshot();
   });
 
   it("numbers every 2nd bar when bars are narrow", () => {
-    expect(drawRuler({ viewport: view(0, BARS(40)), playheadTick: BARS(10) })).toMatchSnapshot();
+    expect(drawRuler({ viewport: view(0, bars(40)), playheadTick: bars(10) })).toMatchSnapshot();
   });
 
   it("numbers every 4th bar when bars are narrower still", () => {
-    expect(drawRuler({ viewport: view(0, BARS(64)), loop: { startTick: BARS(8), endTick: BARS(16) } })).toMatchSnapshot();
+    expect(drawRuler({ viewport: view(0, bars(64)), loop: { startTick: bars(8), endTick: bars(16) } })).toMatchSnapshot();
   });
 
   it("draws a loop that runs past the view's right edge", () => {
-    expect(drawRuler({ viewport: view(0, BARS(2)), loop: { startTick: BARS(1), endTick: BARS(4) } })).toMatchSnapshot();
+    expect(drawRuler({ viewport: view(0, bars(2)), loop: { startTick: bars(1), endTick: bars(4) } })).toMatchSnapshot();
   });
 
   it("draws the playhead's marker at the middle of a beat", () => {
-    expect(drawRuler({ viewport: view(0, BARS(2)), playheadTick: 4_321 })).toMatchSnapshot();
+    expect(drawRuler({ viewport: view(0, bars(2)), playheadTick: 4_321 })).toMatchSnapshot();
   });
 
   it("draws a scrolled view, with the loop and playhead left of the grid clipped off", () => {
-    expect(drawRuler({ viewport: view(1_900, 1_900 + BARS(2)), playheadTick: 500, loop: { startTick: 0, endTick: 2_880 } })).toMatchSnapshot();
+    expect(drawRuler({ viewport: view(1_900, 1_900 + bars(2)), playheadTick: 500, loop: { startTick: 0, endTick: 2_880 } })).toMatchSnapshot();
   });
 
   it("draws nothing until the roll has been measured", () => {
-    frame = [];
-    render(
-      <Ruler
-        viewport={null}
-        gutter={44}
-        meter={FOUR_FOUR}
-        playheadTick={0}
-        loop={{ startTick: 0, endTick: 3_840 }}
-        lengthTicks={BARS(4)}
-        grid={240}
-        themeVersion={0}
-        onSeek={() => {}}
-        onLoopDrag={() => {}}
-        onLoop={() => {}}
-      />,
-    );
-    expect(frame).toEqual([]);
+    expect(drawRuler({ viewport: null })).toEqual([]);
   });
 
   it("does not redraw for a fresh viewport and meter that hold the same view", () => {
-    const { rerender } = render(rulerOf({ viewport: view(0, BARS(2)) }));
+    const { rerender } = render(rulerOf({ viewport: view(0, bars(2)) }));
     frame = [];
-    rerender(rulerOf({ viewport: view(0, BARS(2)), meter: { ...FOUR_FOUR }, loop: { startTick: 960, endTick: 4_800 } }));
+    rerender(rulerOf({ viewport: view(0, bars(2)), meter: { ...FOUR_FOUR }, loop: { startTick: 960, endTick: 4_800 } }));
     expect(frame).toEqual([]);
   });
 
   it("redraws in the new colours when the theme changes", () => {
-    const { rerender } = render(rulerOf({ viewport: view(0, BARS(2)) }));
+    const { rerender } = render(rulerOf({ viewport: view(0, bars(2)) }));
     document.documentElement.style.setProperty("--surface", "dark-surface");
     frame = [];
-    rerender(rulerOf({ viewport: view(0, BARS(2)) }, 1));
+    rerender(rulerOf({ viewport: view(0, bars(2)) }, 1));
     expect(frame.slice(0, 3)).toEqual(["setTransform(1, 0, 0, 1, 0, 0)", "fillStyle = dark-surface", "fillRect(0, 0, 812, 22)"]);
   });
 
@@ -139,7 +123,7 @@ describe("the ruler's drawing calls", () => {
     const original = window.devicePixelRatio;
     Object.defineProperty(window, "devicePixelRatio", { value: 2, configurable: true });
     try {
-      const drawn = drawRuler({ viewport: view(0, BARS(2)) });
+      const drawn = drawRuler({ viewport: view(0, bars(2)) });
       const canvas = document.querySelector("canvas")!;
       expect([canvas.width, canvas.height]).toEqual([(768 + 44) * 2, 22 * 2]);
       expect(drawn[0]).toBe("setTransform(2, 0, 0, 2, 0, 0)");

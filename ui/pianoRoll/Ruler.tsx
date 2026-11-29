@@ -4,8 +4,6 @@ import { gridPoint, loopFromDrag, rulerTick, xToTick, type Meter, type TickRange
 import { paintRuler, rulerColours } from "./paintRuler";
 import { RULER_HEIGHT, rulerPicture } from "./rulerPicture";
 
-export { RULER_HEIGHT };
-
 const DRAG_START_PX = 3;
 
 export interface RulerProps {

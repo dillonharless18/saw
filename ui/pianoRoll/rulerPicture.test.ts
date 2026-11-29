@@ -34,12 +34,12 @@ describe("the ruler's picture", () => {
 
   it("draws a bar as a full-height line labelled 4 px right of it and 3 px down", () => {
     const [bar] = rulerPicture(scene).lines;
-    expect(bar).toEqual({ x: 0.5, top: 0, colour: "textMuted", label: { text: "1", x: 4.5, y: 3 } });
+    expect(bar).toEqual({ x: 0.5, top: 0, bottom: 22, colour: "textMuted", label: { text: "1", x: 4.5, y: 3 } });
   });
 
   it("draws a beat as an unlabelled 6 px tick up from the bottom edge", () => {
     const beat = rulerPicture(scene).lines[1];
-    expect(beat).toEqual({ x: 96.5, top: 16, colour: "gridBarLine", label: null });
+    expect(beat).toEqual({ x: 96.5, top: 16, bottom: 22, colour: "gridBarLine", label: null });
   });
 
   it("puts each line on a pixel's centre so it draws one pixel wide", () => {

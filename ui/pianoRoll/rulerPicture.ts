@@ -29,6 +29,7 @@ export interface BarLabel {
 export interface RulerLine {
   x: number;
   top: number;
+  bottom: number;
   colour: RulerColour;
   label: BarLabel | null;
 }
@@ -49,8 +50,8 @@ const pixelCentred = (x: number) => Math.round(x) + 0.5;
 
 function rulerLine(mark: RulerMark): RulerLine {
   const x = pixelCentred(mark.x);
-  if (mark.bar === null) return { x, top: RULER_HEIGHT - BEAT_TICK_HEIGHT, colour: "gridBarLine", label: null };
-  return { x, top: 0, colour: "textMuted", label: { text: String(mark.bar), x: x + LABEL_INSET, y: LABEL_TOP } };
+  if (mark.bar === null) return { x, top: RULER_HEIGHT - BEAT_TICK_HEIGHT, bottom: RULER_HEIGHT, colour: "gridBarLine", label: null };
+  return { x, top: 0, bottom: RULER_HEIGHT, colour: "textMuted", label: { text: String(mark.bar), x: x + LABEL_INSET, y: LABEL_TOP } };
 }
 
 function playheadMarker(x: number): Triangle {

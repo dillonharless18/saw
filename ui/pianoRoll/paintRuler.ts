@@ -24,7 +24,7 @@ function fill(ctx: Ctx, colour: string, r: Rect) {
   ctx.fillRect(r.x, r.y, r.width, r.height);
 }
 
-function paintLine(ctx: Ctx, colours: RulerColours, { x, top, colour, label }: RulerLine, bottom: number) {
+function paintLine(ctx: Ctx, colours: RulerColours, { x, top, bottom, colour, label }: RulerLine) {
   ctx.strokeStyle = colours[colour];
   ctx.beginPath();
   ctx.moveTo(x, top);
@@ -53,7 +53,7 @@ export function paintRuler(ctx: Ctx, colours: RulerColours, picture: RulerPictur
   fill(ctx, colours.accent, picture.loopBar);
   ctx.font = LABEL_FONT;
   ctx.textBaseline = "top";
-  for (const line of picture.lines) paintLine(ctx, colours, line, picture.gridArea.height);
+  for (const line of picture.lines) paintLine(ctx, colours, line);
   paintPlayheadMarker(ctx, colours, picture.playheadMarker);
   ctx.restore();
 }

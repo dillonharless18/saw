@@ -9,6 +9,7 @@ import {
   fitViewport,
   nextPitchRange,
   reachableTick,
+  rollRows,
   rowsFor,
   samePitchRange,
   sameTickRange,
@@ -391,5 +392,35 @@ describe("a seek and the loop", () => {
     expect(sameTickRange(loop, { startTick: 960, endTick: 4_800 })).toBe(true);
     expect(sameTickRange(loop, { startTick: 960, endTick: 3_840 })).toBe(false);
     expect(sameTickRange(loop, { startTick: 0, endTick: 4_800 })).toBe(false);
+  });
+});
+
+describe("the rows of the roll, from the top", () => {
+  const inC = { root: 0, pitchClasses: [0, 2, 4, 5, 7, 9, 11] };
+
+  it("are the piano's keys, named at each C, banded as white and black keys and marked by the key", () => {
+    const rows = rollRows({ lowPitch: 59, highPitch: 61 }, inC, null);
+
+    expect(rows).toEqual([
+      { pitch: 61, label: null, band: "black", mark: "none" },
+      { pitch: 60, label: "C4", band: "white", mark: "root" },
+      { pitch: 59, label: null, band: "white", mark: "scale" },
+    ]);
+  });
+
+  it("are a drum track's pads, the last pad on top, each named and none marked: a pad is no pitch", () => {
+    const rows = rollRows({ lowPitch: 48, highPitch: 71 }, inC, [
+      { pitch: 36, name: "kick" },
+      { pitch: 48, name: "high tom" },
+    ]);
+
+    expect(rows).toEqual([
+      { pitch: 48, label: "high tom", band: "pad", mark: "none" },
+      { pitch: 36, label: "kick", band: "pad", mark: "none" },
+    ]);
+  });
+
+  it("are C3 to B4 when there are no notes and no sound has said where it sits", () => {
+    expect(stablePitchRange(null, [])).toEqual({ lowPitch: 48, highPitch: 71 });
   });
 });

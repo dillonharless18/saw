@@ -46,6 +46,11 @@ describe("what the header says about the selection", () => {
     expect(noteText(note, FOUR_FOUR)).toBe("C4 · 3.1.000 · 1/16");
   });
 
+  it("names a hit on a drum track by its pad", () => {
+    const hit = { pitch: 36, startTick: 2 * BAR, durationTicks: 240 };
+    expect(noteText(hit, FOUR_FOUR, [{ pitch: 36, name: "kick" }])).toBe("kick · 3.1.000 · 1/16");
+  });
+
   it("writes several notes as the bars they start in", () => {
     const at = (startTick: number) => ({ pitch: 60, startTick, durationTicks: 240 });
     expect(spanText([at(0), at(BAR - 1)], FOUR_FOUR)).toBe("bar 1");

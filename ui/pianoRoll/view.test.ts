@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fitted, follow, keepInside, scrollBy, showing, zoomAt, type ViewLimits } from "./view";
+import { fitted, follow, keepInside, ranOffView, scrollBy, showing, zoomAt, type ViewLimits } from "./view";
 
 const BAR = 3_840;
 /** An 8-bar project; the view may not be narrower than one beat. */
@@ -87,6 +87,17 @@ describe("following the playhead", () => {
 
   it("does not page past the end of the project", () => {
     expect(follow(bars1to2, 7 * BAR, limits)).toEqual({ startTick: 6 * BAR, endTick: 8 * BAR });
+  });
+
+  it("has run off the view only when it was in the view and now is not", () => {
+    expect(ranOffView(bars1to2, BAR, 2 * BAR)).toBe(true);
+    expect(ranOffView(bars1to2, BAR, -1)).toBe(true);
+    expect(ranOffView(bars1to2, 0, 2 * BAR - 1)).toBe(false);
+  });
+
+  it("has not run off the view when it was already outside it, as after the user scrolled away", () => {
+    expect(ranOffView(bars1to2, 3 * BAR, 4 * BAR)).toBe(false);
+    expect(ranOffView(bars1to2, 3 * BAR, BAR)).toBe(false);
   });
 });
 

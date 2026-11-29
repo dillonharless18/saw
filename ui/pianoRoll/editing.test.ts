@@ -1,6 +1,3 @@
-// Seam: piano-roll editing rules — where a click lands and how far a drag goes.
-// Values are worked by hand in ticks (PPQ 960: a 1/16 grid step is 240 ticks).
-
 import { describe, expect, it } from "vitest";
 
 import type { NoteView } from "../bridge";
@@ -36,7 +33,6 @@ describe("snapping a click to the grid", () => {
 });
 
 describe("dragging notes to move them", () => {
-  // The visible area: 2 bars, pitches 48–71.
   const bounds = { startTick: 0, endTick: 7_680, rows: semitoneRows({ lowPitch: 48, highPitch: 71 }) };
   const selected = [
     { pitch: 60, startTick: 960, durationTicks: 240 },
@@ -44,7 +40,6 @@ describe("dragging notes to move them", () => {
   ];
 
   it("moves by whole grid steps and whole semitones", () => {
-    // 350 ticks right rounds to one step (240); up two rows.
     const from = { tick: 1_000, row: 60 };
     const to = { tick: 1_350, row: 62 };
 
@@ -52,7 +47,6 @@ describe("dragging notes to move them", () => {
   });
 
   it("stops at the edges of the view so no note leaves it", () => {
-    // Far left and far up: the first note stops at tick 0, the top note at 71.
     const from = { tick: 1_000, row: 60 };
     const to = { tick: -5_000, row: 90 };
 
@@ -60,7 +54,6 @@ describe("dragging notes to move them", () => {
   });
 
   it("keeps every note starting inside the view when dragged far right and down", () => {
-    // The last note starts at 1_920; the latest grid start inside the view is 7_440.
     const from = { tick: 1_000, row: 60 };
     const to = { tick: 20_000, row: 0 };
 
@@ -71,45 +64,34 @@ describe("dragging notes to move them", () => {
 describe("dragging a note's end to resize", () => {
   const eighth = { pitch: 60, startTick: 0, durationTicks: 480 };
   const quarter = { pitch: 64, startTick: 960, durationTicks: 960 };
-  // Like the demo's arpeggio notes: just short of an eighth, ending off the grid at 900.
   const offGrid = { pitch: 60, startTick: 480, durationTicks: 420 };
 
   it("changes every selected length by the same whole grid steps when the grabbed end is on the grid", () => {
-    // 500 ticks right rounds to 2 steps; 100 left rounds to none.
     expect(resizeDelta([eighth, quarter], eighth, 480, 980, SIXTEENTH)).toBe(480);
     expect(resizeDelta([eighth, quarter], eighth, 480, 380, SIXTEENTH)).toBe(0);
   });
 
   it("snaps the grabbed note's end to the grid line nearest the pointer", () => {
-    // Dragged from its end at 900 to 700: the nearest 1/16 line is 720, leaving a 1/16 note.
     expect(resizeDelta([offGrid], offGrid, 900, 700, SIXTEENTH)).toBe(-180);
-    // Dragged right to 1_100: the nearest line is 1_200.
     expect(resizeDelta([offGrid], offGrid, 900, 1_100, SIXTEENTH)).toBe(300);
-    // The press can be anywhere in the handle: only the pointer's travel counts.
     expect(resizeDelta([offGrid], offGrid, 890, 690, SIXTEENTH)).toBe(-180);
   });
 
   it("stops shrinking when the shortest note is one grid step long", () => {
-    // The 480-tick note can lose one 240 step and no more.
     expect(resizeDelta([eighth, quarter], quarter, 1_920, -2_000, SIXTEENTH)).toBe(-240);
-    // Its end can reach the line at 720 (240 long) but not the one at 480.
     expect(resizeDelta([offGrid], offGrid, 900, -2_000, SIXTEENTH)).toBe(-180);
   });
 
   it("stops at the last grid line that leaves a note starting off the grid a full step", () => {
-    // Starts at 230 and ends at 650: the line at 480 leaves 250, the one at 240 only 10.
     const lateStart = { pitch: 60, startTick: 230, durationTicks: 420 };
 
     expect(resizeDelta([lateStart], lateStart, 650, -2_000, SIXTEENTH)).toBe(-170);
   });
 
   it("never changes a length against the drag's direction", () => {
-    // Already shorter than a step: dragging left must not snap it up to the line at 240.
     const short = { pitch: 60, startTick: 0, durationTicks: 100 };
     expect(resizeDelta([short], short, 100, -500, SIXTEENTH)).toBe(0);
-    // 50 left of 900 is still nearest the line at 960, which would lengthen the note.
     expect(resizeDelta([offGrid], offGrid, 900, 850, SIXTEENTH)).toBe(0);
-    // 20 right of 900 is nearest 960.
     expect(resizeDelta([offGrid], offGrid, 900, 920, SIXTEENTH)).toBe(60);
   });
 });
@@ -118,7 +100,6 @@ describe("where a duplicate goes", () => {
   const note = (startTick: number, durationTicks: number) => ({ pitch: 60, startTick, durationTicks });
 
   it("starts where the selection ends when that is on the grid", () => {
-    // A quarter then an eighth: 0 to 1_440.
     expect(duplicateShift([note(0, 960), note(960, 480)], SIXTEENTH)).toBe(1_440);
   });
 
@@ -127,9 +108,7 @@ describe("where a duplicate goes", () => {
   });
 
   it("rounds the distance up to whole grid steps, so notes off the grid keep their feel", () => {
-    // 100 to 960 is 860 ticks: four steps, 960.
     expect(duplicateShift([note(100, 860)], SIXTEENTH)).toBe(960);
-    // A note shorter than a step still moves a whole step.
     expect(duplicateShift([note(0, 100)], SIXTEENTH)).toBe(SIXTEENTH);
   });
 
@@ -153,7 +132,6 @@ describe("copying notes and pasting them", () => {
   });
 
   it("keeps a phrase that starts off the grid as far off it", () => {
-    // 100 ticks after the step at 3_840.
     const copied = copyOf([note(60, 3_940)], SIXTEENTH);
 
     expect(pasteAt(copied, 960, SIXTEENTH)).toEqual([note(60, 1_060)]);
@@ -181,8 +159,7 @@ describe("making notes louder or quieter by a step", () => {
 });
 
 describe("a note that is already beyond what the keys can reach", () => {
-  it("is not made louder by asking for quieter", () => {
-    // Velocity 0 can come from a file; the keys stop at 1.
+  it("is not made louder by asking for quieter, as a velocity 0 from a file below the keys' floor of 1", () => {
     expect(louder([{ velocity: 0 }], -10)).toEqual([0]);
     expect(louder([{ velocity: 0 }], 10)).toEqual([10]);
   });

@@ -1,6 +1,3 @@
-// The worked examples here are the same ones the Rust core's notation tests
-// use (crates/saw-core/tests/notation.rs), so the two stay in step.
-
 import { describe, expect, it } from "vitest";
 
 import { lengthName, noteText, pitchName, positionText, spanText } from "./noteText";

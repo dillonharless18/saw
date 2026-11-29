@@ -1,6 +1,3 @@
-// Seam 3: piano-roll geometry — notes and a viewport in, pixels out.
-// Expected values are worked by hand from the viewport below.
-
 import { describe, expect, it } from "vitest";
 
 import {
@@ -30,8 +27,6 @@ import {
   semitoneRows,
 } from "./geometry";
 
-// 2 bars of 4/4 (7_680 ticks) across 768 px = 0.1 px per tick.
-// Pitches 48–71 = 24 rows across 480 px = 20 px per row.
 const viewport: Viewport = {
   startTick: 0,
   endTick: 7_680,
@@ -76,14 +71,12 @@ describe("fitting the view to a clip", () => {
 
     const vp = fitViewport(notes, { startTick: 0, endTick: 3_840 }, size);
 
-    // 58–64 with margin is 7 rows; widened by 17 to 24 rows: 8 below, 9 above.
     expect(vp.rows).toEqual(semitoneRows({ lowPitch: 50, highPitch: 73 }));
   });
 });
 
 describe("points back to musical time and pitch", () => {
   it("finds the tick and the pitch row under a point", () => {
-    // x 384 px = tick 3_840; y 45 px is in the third row from the top (69).
     expect(pointToCell({ x: 384, y: 45 }, viewport)).toEqual({ tick: 3_840, row: 69 });
     expect(pointToCell({ x: 0, y: 0 }, viewport)).toEqual({ tick: 0, row: 71 });
     expect(pointToCell({ x: 767.9, y: 479.9 }, viewport)).toEqual({ tick: 7_679, row: 48 });
@@ -91,12 +84,10 @@ describe("points back to musical time and pitch", () => {
 });
 
 describe("hit-testing notes", () => {
-  // A quarter note at 69 spans x 0–96, y 40–60.
   const quarter = { pitch: 69, startTick: 0, durationTicks: 960 };
 
   it("grabs a note's body, or its right edge for resizing", () => {
     expect(hitTest([quarter], { x: 10, y: 50 }, viewport)).toEqual({ note: quarter, part: "body" });
-    // The resize handle is the last 6 px.
     expect(hitTest([quarter], { x: 91, y: 50 }, viewport)).toEqual({ note: quarter, part: "end" });
     expect(hitTest([quarter], { x: 89, y: 50 }, viewport)).toEqual({ note: quarter, part: "body" });
   });
@@ -113,7 +104,6 @@ describe("hit-testing notes", () => {
   });
 
   it("keeps most of a tiny note grabbable by its body", () => {
-    // A 32nd note is 12 px wide: the handle shrinks to a third of it.
     const tiny = { pitch: 69, startTick: 0, durationTicks: 120 };
 
     expect(hitTest([tiny], { x: 7, y: 50 }, viewport)?.part).toBe("body");
@@ -123,9 +113,9 @@ describe("hit-testing notes", () => {
 
 describe("box selection", () => {
   const notes = [
-    { pitch: 69, startTick: 0, durationTicks: 960 }, // x 0–96, y 40–60
-    { pitch: 60, startTick: 1_920, durationTicks: 480 }, // x 192–240, y 220–240
-    { pitch: 50, startTick: 5_760, durationTicks: 480 }, // x 576–624, y 420–440
+    { pitch: 69, startTick: 0, durationTicks: 960 },
+    { pitch: 60, startTick: 1_920, durationTicks: 480 },
+    { pitch: 50, startTick: 5_760, durationTicks: 480 },
   ];
 
   it("selects every note the box touches, dragged in any direction", () => {
@@ -145,7 +135,6 @@ describe("keeping the rows still while editing", () => {
   const shown = { lowPitch: 48, highPitch: 71 };
 
   it("keeps the shown pitch range while every note still fits in it", () => {
-    // Fitting these afresh would give 50–73; the rows must not jump.
     const notes = [
       { pitch: 60, startTick: 0, durationTicks: 480 },
       { pitch: 62, startTick: 480, durationTicks: 480 },
@@ -172,7 +161,6 @@ describe("keeping the rows still while editing", () => {
 
 describe("ruler marks", () => {
   const meter = { ticksPerBeat: 960, ticksPerBar: 3_840 };
-  // 2 bars across 768 px: a bar is 384 px, a beat 96 px.
   const twoBars: Viewport = { startTick: 0, endTick: 7_680, rows: semitoneRows({ lowPitch: 48, highPitch: 71 }), width: 768, height: 480 };
 
   it("numbers each bar at its line and ticks the beats between", () => {
@@ -191,12 +179,10 @@ describe("ruler marks", () => {
   });
 
   it("drops beat ticks, then thins the bar numbers, as bars get narrow", () => {
-    // 64 bars in 768 px: 12 px a bar, 3 px a beat.
     const wide = { ...twoBars, endTick: 64 * 3_840 };
     const marks = rulerMarks(wide, meter);
     expect(marks.every((m) => m.bar !== null)).toBe(true);
     const numbered = marks.map((m) => m.bar);
-    // Every fourth bar: numbers at least 28 px apart.
     expect(numbered.slice(0, 4)).toEqual([1, 5, 9, 13]);
   });
 
@@ -211,17 +197,15 @@ describe("ruler clicks", () => {
   const twoBars: Viewport = { startTick: 0, endTick: 7_680, rows: semitoneRows({ lowPitch: 48, highPitch: 71 }), width: 768, height: 480 };
 
   it("lands on the nearest grid step", () => {
-    expect(rulerTick(250, twoBars, 240)).toBe(2_400); // tick 2_500
-    expect(rulerTick(255, twoBars, 240)).toBe(2_640); // tick 2_550
+    expect(rulerTick(250, twoBars, 240)).toBe(2_400);
+    expect(rulerTick(255, twoBars, 240)).toBe(2_640);
     expect(rulerTick(0, twoBars, 240)).toBe(0);
   });
 
   it("stays inside the view: the last step, never the end itself", () => {
     expect(rulerTick(767, twoBars, 240)).toBe(7_440);
     expect(rulerTick(-20, twoBars, 240)).toBe(0);
-    // A view that starts between grid steps: the first step in view, never an off-grid tick.
     expect(rulerTick(0, { ...twoBars, startTick: 100, endTick: 3_940 }, 240)).toBe(240);
-    // A view with no grid step in it: the view's start, not a step to its left.
     expect(rulerTick(100, { ...twoBars, startTick: 480, endTick: 960 }, 1_920)).toBe(480);
   });
 });
@@ -257,7 +241,6 @@ describe("the loop a drag on the ruler means", () => {
 
 describe("the ruler in other meters", () => {
   it("numbers the bars and ticks the six eighth-note beats of 6/8", () => {
-    // Two bars of 6/8 (5_760 ticks) across 768 px: a bar is 384 px, a beat 64 px.
     const twoBars: Viewport = { startTick: 0, endTick: 5_760, rows: semitoneRows({ lowPitch: 48, highPitch: 71 }), width: 768, height: 480 };
     const marks = rulerMarks(twoBars, { ticksPerBeat: 480, ticksPerBar: 2_880 });
     expect(marks.filter((m) => m.bar !== null)).toEqual([
@@ -270,7 +253,6 @@ describe("the ruler in other meters", () => {
 });
 
 describe("which rows a key marks", () => {
-  // D major as the core describes it: root D (2), with F# (6) and C# (1).
   const dMajor = { root: 2, pitchClasses: [1, 2, 4, 6, 7, 9, 11] };
 
   it("marks no row when the project has no key", () => {
@@ -282,7 +264,6 @@ describe("which rows a key marks", () => {
   });
 
   it("marks the other notes of the scale, and not the rest", () => {
-    // F#4 and C#5 are in D major; C4 and F4 are not.
     expect([rowInKey(66, dMajor), rowInKey(73, dMajor)]).toEqual(["scale", "scale"]);
     expect([rowInKey(60, dMajor), rowInKey(65, dMajor)]).toEqual(["none", "none"]);
   });

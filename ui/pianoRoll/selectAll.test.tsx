@@ -1,6 +1,3 @@
-// Seam: selecting every note with ⌘A, through the UI. The bridge is faked at
-// the IPC boundary; selecting edits nothing, so it is never called.
-
 import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -97,11 +94,10 @@ describe("⌘A", () => {
     expect(screen.queryByText(/selected/)).toBeNull();
   });
 
-  it("works from the roll after typing in the chat box", async () => {
+  it("works from the roll after typing in the chat box, as a press on the roll takes the keyboard back", async () => {
     const { canvas } = await renderApp();
     const user = userEvent.setup();
     await user.click(await screen.findByLabelText("Ask Claude"));
-    // A press on the roll takes the keyboard back from the chat box.
     await click(canvas, { clientX: 300, clientY: 300 }, { shiftKey: true });
 
     await selectAll(document.activeElement ?? undefined);

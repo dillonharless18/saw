@@ -138,12 +138,13 @@ const toChat: Rule = (press) => {
 
 const typingKeepsTheRest: Rule = (press) => (press.target.textEntry ? LEFT_ALONE : NEXT_RULE);
 
-const notesEditable = (state: KeyState) => state.selected > 0 && !state.proposal;
+const notesSelected = (state: KeyState) => state.selected > 0;
+const notesEditable = (state: KeyState) => notesSelected(state) && !state.proposal;
 
 const copyOrCutNotes =
   (type: "copy" | "cut"): Rule =>
   (press, state) =>
-    state.selected === 0 || state.textSelectedOnPage ? LEFT_ALONE : takenOnce(press, { type });
+    !notesSelected(state) || state.textSelectedOnPage ? LEFT_ALONE : takenOnce(press, { type });
 
 const NOTE_COMMAND_LETTERS = new Map<string, Rule>([
   ["d", (press) => takenOnce(press, { type: "duplicate" })],
@@ -182,7 +183,7 @@ const isDeleteKey = (key: string) => key === "Delete" || key === "Backspace";
 
 const deleteNotes: Rule = (press, state) => {
   if (!isDeleteKey(press.key)) return NEXT_RULE;
-  return state.selected === 0 ? LEFT_ALONE : taken({ type: "deleteNotes" });
+  return notesSelected(state) ? taken({ type: "deleteNotes" }) : LEFT_ALONE;
 };
 
 const NOTE_KEYS: readonly Rule[] = [
@@ -193,13 +194,13 @@ const NOTE_KEYS: readonly Rule[] = [
   deleteNotes,
 ];
 
-type Selected = "notes";
+type SelectionKind = "notes";
 
-const KEYS_FOR_SELECTION: Record<Selected, readonly Rule[]> = {
+const KEYS_FOR_SELECTION: Record<SelectionKind, readonly Rule[]> = {
   notes: NOTE_KEYS,
 };
 
-const whatIsSelected = (): Selected => "notes";
+const whatIsSelected = (): SelectionKind => "notes";
 
 const firstOutcome = (rules: readonly Rule[], press: KeyPress, state: KeyState): KeyOutcome | null => {
   for (const rule of rules) {
@@ -211,7 +212,7 @@ const firstOutcome = (rules: readonly Rule[], press: KeyPress, state: KeyState):
 
 const actOnSelection: Rule = (press, state) => firstOutcome(KEYS_FOR_SELECTION[whatIsSelected()], press, state);
 
-const COMMAND_LETTERS = new Map<string, Rule>([["a", () => taken({ type: "selectAll" })]]);
+const APP_COMMAND_LETTERS = new Map<string, Rule>([["a", () => taken({ type: "selectAll" })]]);
 
 const answerProposal: Rule = (press, state) => {
   if (!state.proposal) return NEXT_RULE;
@@ -228,7 +229,7 @@ const pickVariation: Rule = (press, state) => {
   return takenOnce(press, { type: "selectVariation", index });
 };
 
-const PLAIN_LETTERS = new Map<string, Rule>([
+const APP_PLAIN_LETTERS = new Map<string, Rule>([
   ["f", (press) => takenOnce(press, { type: "fit" })],
   ["a", (press, state) => (state.proposal ? takenOnce(press, { type: "hear", side: otherSide(state.proposal.hearing) }) : NEXT_RULE)],
 ]);
@@ -247,11 +248,11 @@ const RULES_IN_ORDER: readonly Rule[] = [
   projectFiles,
   toChat,
   typingKeepsTheRest,
-  actOnSelection,
-  lettersWhen(commandOnly, COMMAND_LETTERS),
   answerProposal,
+  actOnSelection,
+  lettersWhen(commandOnly, APP_COMMAND_LETTERS),
   pickVariation,
-  lettersWhen(isPlain, PLAIN_LETTERS),
+  lettersWhen(isPlain, APP_PLAIN_LETTERS),
   undoRedo,
   escapeLetsGo,
   spacePlays,

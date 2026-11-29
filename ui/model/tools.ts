@@ -13,14 +13,11 @@ import {
   type Listed,
   MAX_BARS,
   MAX_STEPS,
-  MAX_TEMPO,
   MAX_VELOCITY,
-  MIN_TEMPO,
   MIN_VELOCITY,
   mixTrackRequest,
   NO_KEY,
   NO_SOUND,
-  NO_STEP,
   OPERATIONS,
   readRegionRequest,
   setNotesBehindRequest,
@@ -33,6 +30,10 @@ import {
   UNCHANGED,
   writeNotesRequest,
 } from "./toolRequests";
+
+const NO_STEP = "none";
+const MIN_TEMPO = 20;
+const MAX_TEMPO = 300;
 
 const choicesOnceKnown = (known: readonly Listed[], leave: string) =>
   known.length > 0 ? { enum: [...known.map((each) => each.id), leave] } : {};

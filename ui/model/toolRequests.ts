@@ -50,7 +50,6 @@ export const STEP_TICKS: Record<string, number> = {
   "1/32": TICKS_PER_QUARTER / 8,
 };
 
-export const NO_STEP = "none";
 export const MIN_VELOCITY = 1;
 export const MAX_VELOCITY = 127;
 
@@ -148,8 +147,6 @@ const OPERATIONS_SAID = saidAsList(
 );
 
 export const MAX_BARS = 999;
-export const MIN_TEMPO = 20;
-export const MAX_TEMPO = 300;
 
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 

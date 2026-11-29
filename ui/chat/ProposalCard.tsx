@@ -10,7 +10,7 @@ export interface ProposalAnswers {
   onSelect(index: number): void;
 }
 
-const nothing = () => {};
+export const nothing = () => {};
 
 export const NO_ANSWERS: ProposalAnswers = { onAccept: nothing, onReject: nothing, onHear: nothing, onSelect: nothing };
 

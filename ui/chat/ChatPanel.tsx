@@ -31,7 +31,7 @@ import {
 } from "./entries";
 import { ChatHeader, ClearConfirm, DraftBox, EarlierDivider, EmptyHint, KeyForm, LiveReply } from "./ChatParts";
 import { EarlierConversation } from "./EarlierConversation";
-import { ProposalCard, type ProposalAnswers } from "./ProposalCard";
+import { nothing, ProposalCard, type ProposalAnswers } from "./ProposalCard";
 import { SettingsCard } from "./SettingsCard";
 import { draftKey, draftPlaceholder, keepsEnterOutOfTheBox, type DraftKeyAction } from "./draftKeys";
 import { canClear, showsEmptyHint, type PanelState } from "./panelRules";
@@ -87,8 +87,6 @@ export interface ChatPanelProps {
   onHear(side: Hearing): void;
   onSelectVariation(index: number): void;
 }
-
-const nothing = () => {};
 
 interface CurrentEntryProps {
   entry: Entry;

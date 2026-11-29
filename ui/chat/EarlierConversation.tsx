@@ -2,10 +2,8 @@ import { memo } from "react";
 
 import type { PastProposal, PastSettingsChange, SavedChatEntry } from "../bridge";
 import type { Standing } from "./entries";
-import { NO_ANSWERS, ProposalCard, type HowAccepted } from "./ProposalCard";
+import { NO_ANSWERS, nothing, ProposalCard, type HowAccepted } from "./ProposalCard";
 import { SettingsCard } from "./SettingsCard";
-
-const nothing = () => {};
 
 export const howAccepted = (proposal: PastProposal): HowAccepted | undefined =>
   proposal.outcome === "accepted" ? proposal : undefined;

@@ -3,8 +3,9 @@
 
 import { describe, expect, it } from "vitest";
 
-import { copyOf, duplicateShift, louder, moveDelta, pasteAt, resizeDelta, snapDown } from "./editing";
-import { semitoneRows } from "./geometry";
+import type { NoteView } from "../bridge";
+import { copyOf, dragPreview, duplicateShift, louder, moveBounds, moveDelta, pasteAt, resizeDelta, snapDown, type Drag } from "./editing";
+import { semitoneRows, type Viewport } from "./geometry";
 
 const SIXTEENTH = 240;
 
@@ -178,5 +179,37 @@ describe("a selection of a million notes", () => {
     expect(resizeDelta(notes, notes[0], 1_200, 1_440, 240)).toBe(240);
     expect(duplicateShift(notes, 240)).toBe(1_200);
     expect(copyOf(notes, 240)[0].offsetTicks).toBe(0);
+  });
+});
+
+describe("what a drag in progress would do", () => {
+  const view: Viewport = { startTick: 0, endTick: 7_680, rows: semitoneRows({ lowPitch: 48, highPitch: 71 }), width: 768, height: 480 };
+  const note: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch: 60, startTick: 960, durationTicks: 480, velocity: 100 };
+  const dragOf = (kind: Drag["kind"], current: { x: number; y: number }): Drag => ({
+    kind,
+    origin: { x: 100, y: 230 },
+    current,
+    notes: [note],
+    grabbed: note,
+    additive: false,
+  });
+
+  it("may move notes anywhere in the project, within the rows shown", () => {
+    expect(moveBounds(7_680, view)).toEqual({ startTick: 0, endTick: 7_680, rows: view.rows });
+  });
+
+  it("moves by the grid steps and rows the pointer has travelled", () => {
+    expect(dragPreview(dragOf("move", { x: 148, y: 190 }), 7_680, view, SIXTEENTH)).toEqual({
+      move: { deltaTicks: 480, deltaRows: 2 },
+    });
+  });
+
+  it("resizes the grabbed note's end to the grid line nearest the pointer", () => {
+    expect(dragPreview(dragOf("resize", { x: 124, y: 230 }), 7_680, view, SIXTEENTH)).toEqual({ resize: 240 });
+  });
+
+  it("does nothing for a resize with no grabbed note, or a box", () => {
+    expect(dragPreview({ ...dragOf("resize", { x: 124, y: 230 }), grabbed: undefined }, 7_680, view, SIXTEENTH)).toEqual({});
+    expect(dragPreview(dragOf("box", { x: 300, y: 300 }), 7_680, view, SIXTEENTH)).toEqual({});
   });
 });

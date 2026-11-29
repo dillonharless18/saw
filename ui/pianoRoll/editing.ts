@@ -1,8 +1,9 @@
 // Piano-roll editing rules: snapping and how far a drag may go. Pure functions;
 // the gestures in PianoRoll.tsx turn their results into core commands.
 
+import type { NoteView } from "../bridge";
 import { highest, lowest } from "./extent";
-import { pitchAt, rowOf, rowSpan, type Cell, type NoteLike, type Rows } from "./geometry";
+import { pitchAt, pointToCell, rowOf, rowSpan, type Cell, type NoteLike, type Point, type Rows, type Viewport } from "./geometry";
 
 /** The start of the grid step `tick` falls in. */
 export function snapDown(tick: number, grid: number): number {
@@ -42,6 +43,29 @@ export function moveDelta(selected: readonly NoteLike[], from: Cell, to: Cell, g
   const deltaTicks = clamp(Math.round((to.tick - from.tick) / grid) * grid, earliest, latest);
   const deltaRows = clamp(to.row - from.row, low - lowest(rows), high - highest(rows));
   return { deltaTicks, deltaRows };
+}
+
+export interface Drag {
+  kind: "move" | "resize" | "box";
+  origin: Point;
+  current: Point;
+  notes: NoteView[];
+  grabbed?: NoteView;
+  additive: boolean;
+}
+
+export function moveBounds(lengthTicks: number, vp: Viewport): Bounds {
+  return { startTick: 0, endTick: lengthTicks, rows: vp.rows };
+}
+
+export function dragPreview(drag: Drag, lengthTicks: number, vp: Viewport, grid: number): DragDeltas {
+  const from = pointToCell(drag.origin, vp);
+  const to = pointToCell(drag.current, vp);
+  if (drag.kind === "move") return { move: moveDelta(drag.notes, from, to, grid, moveBounds(lengthTicks, vp)) };
+  if (drag.kind === "resize" && drag.grabbed) {
+    return { resize: resizeDelta(drag.notes, drag.grabbed, from.tick, to.tick, grid) };
+  }
+  return {};
 }
 
 export function landed<T extends NoteLike>(note: T, effect: DragDeltas, rows: Rows): T {

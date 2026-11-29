@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { noteKey, noteKeys, sameNote, type EditCommand, type NoteRef, type NoteView, type PadView, type ProjectView } from "../bridge";
-import { landed, moveDelta, resizeDelta, snapDown, type DragDeltas } from "./editing";
+import { dragPreview, landed, snapDown, type Drag } from "./editing";
 import { Ruler } from "./Ruler";
 import { fitted, follow, isFitted, keepInside, scrollBy, showing, zoomAt, type View, type ViewLimits } from "./view";
 import {
@@ -60,18 +60,6 @@ const WHEEL_LINE_PX = 16;
 
 const refOf = (n: NoteView): NoteRef => ({ clipId: n.clipId, noteId: n.noteId });
 
-/** A gesture in progress, in grid pixels. */
-interface Drag {
-  kind: "move" | "resize" | "box";
-  origin: Point;
-  current: Point;
-  /** The notes a move or resize applies to. */
-  notes: NoteView[];
-  /** The note under the press, for a move or resize. */
-  grabbed?: NoteView;
-  additive: boolean;
-}
-
 /** Read the current theme's colour tokens (they change with the macOS appearance). */
 function themeColours() {
   const style = getComputedStyle(document.documentElement);
@@ -93,22 +81,6 @@ function themeColours() {
     scaleMarker: token("--scale-marker"),
     scaleRootLine: token("--scale-root-line"),
   };
-}
-
-/** How far notes may be moved: anywhere in the project, within the rows shown. */
-function moveBounds(project: ProjectView, vp: Viewport) {
-  return { startTick: 0, endTick: project.lengthTicks, rows: vp.rows };
-}
-
-/** The drag's effect so far: drawn as a preview, and made when the drag ends. */
-function dragPreview(drag: Drag, project: ProjectView, vp: Viewport, grid: number): DragDeltas {
-  const from = pointToCell(drag.origin, vp);
-  const to = pointToCell(drag.current, vp);
-  if (drag.kind === "move") return { move: moveDelta(drag.notes, from, to, grid, moveBounds(project, vp)) };
-  if (drag.kind === "resize" && drag.grabbed) {
-    return { resize: resizeDelta(drag.notes, drag.grabbed, from.tick, to.tick, grid) };
-  }
-  return {};
 }
 
 /** The command for a new note, or a new hit: one grid step long, at the velocity every new one has. */
@@ -220,7 +192,7 @@ function draw(
   ctx.globalAlpha = 1;
 
   // Notes; a note being dragged shows where it will land, its original as a ghost.
-  const preview = drag ? dragPreview(drag, project, vp, grid) : {};
+  const preview = drag ? dragPreview(drag, project.lengthTicks, vp, grid) : {};
   const draggedKeys = noteKeys(drag?.notes ?? []);
   const dragged = (n: NoteView) => draggedKeys.has(noteKey(n));
   // The other tracks' notes first, so the track being edited is drawn over them. Outlines, not
@@ -567,7 +539,7 @@ export function PianoRoll({
     const view = latest.current.vp;
     if (!drag || drag.kind === "box" || !view) reportPreview(null);
     else {
-      const effect = dragPreview(drag, latest.current.project, view, latest.current.grid);
+      const effect = dragPreview(drag, latest.current.project.lengthTicks, view, latest.current.grid);
       reportPreview({ landedNotes: drag.notes.map((note) => landed(note, effect, view.rows)) });
     }
   }, [drag]);
@@ -615,7 +587,7 @@ export function PianoRoll({
     const from = pointToCell(done.origin, view);
     const refs = done.notes.map(refOf);
     const clicked = travel < CLICK_SLOP;
-    const effect = dragPreview(done, project, view, grid);
+    const effect = dragPreview(done, project.lengthTicks, view, grid);
 
     if (clicked && done.grabbed) {
       // A plain click on a note picks it alone, even out of a larger selection.

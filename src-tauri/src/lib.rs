@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use saw_core::{
     ClipId, Command, CommandError, Hearing, Key, NoteId, NoteRef, PADS, Pad, Project, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, Sound, TimeSignature,
-    TrackId, TrackSetting, Variation,
+    Track, TrackId, TrackSetting, Variation,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
 use saw_engine::{EngineHandle, Sequence};
@@ -217,6 +217,21 @@ struct TrackView {
     shows_others: bool,
 }
 
+impl TrackView {
+    fn of(track: &Track) -> Self {
+        TrackView {
+            id: track.id.0,
+            name: track.name.clone(),
+            sound: track.sound.id(),
+            muted: track.muted,
+            soloed: track.soloed,
+            volume: track.volume,
+            shown_on_others: track.shown_on_others,
+            shows_others: track.shows_others,
+        }
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SoundView {
@@ -294,20 +309,7 @@ impl ProjectView {
                 end_tick,
             },
             key: project.key().map(Into::into),
-            tracks: project
-                .tracks()
-                .iter()
-                .map(|t| TrackView {
-                    id: t.id.0,
-                    name: t.name.clone(),
-                    sound: t.sound.id(),
-                    muted: t.muted,
-                    soloed: t.soloed,
-                    volume: t.volume,
-                    shown_on_others: t.shown_on_others,
-                    shows_others: t.shows_others,
-                })
-                .collect(),
+            tracks: project.tracks().iter().map(TrackView::of).collect(),
             others_shown: project.others_shown(),
             rest_volume: REST_VOLUME,
             sounds: SOUNDS

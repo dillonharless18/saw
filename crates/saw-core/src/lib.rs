@@ -448,7 +448,7 @@ impl Project {
         self.clip_places = places_of(&self.clips);
     }
 
-    fn take_clips_at(&mut self, places: &[usize]) -> Vec<(usize, ClipId, Clip)> {
+    fn take_clips_at(&mut self, places: &[usize]) -> Vec<ClipAt> {
         let wanted: HashSet<usize> = places.iter().copied().collect();
         let (taken, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.clips).into_iter().enumerate().partition(|(place, _)| wanted.contains(place));
         self.clips = kept.into_iter().map(|(_, clip)| clip).collect();
@@ -456,7 +456,7 @@ impl Project {
         taken.into_iter().map(|(place, (id, clip))| (place, id, clip)).collect()
     }
 
-    fn put_clips_back(&mut self, clips: Vec<(usize, ClipId, Clip)>) {
+    fn put_clips_back(&mut self, clips: Vec<ClipAt>) {
         if !clips.windows(2).all(|pair| pair[0].0 < pair[1].0) {
             for (place, id, clip) in clips {
                 self.put_clip_at(place, id, clip);
@@ -534,6 +534,8 @@ fn merged_in_id_order(a: Vec<(NoteId, Note)>, b: Vec<(NoteId, Note)>) -> Vec<(No
     merged.extend(b);
     merged
 }
+
+pub(crate) type ClipAt = (usize, ClipId, Clip);
 
 pub(crate) fn places_of(clips: &[(ClipId, Clip)]) -> HashMap<ClipId, usize> {
     clips.iter().enumerate().map(|(place, (id, _))| (*id, place)).collect()

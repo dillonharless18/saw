@@ -1,8 +1,8 @@
 // Piano-roll geometry: maps musical time and pitch to pixels.
 // Pure functions, shared by drawing and hit-testing.
 
-import { pitchName } from "./noteText";
 import { highest, lowest } from "./extent";
+import { pitchName } from "./noteText";
 
 /** The visible window of the piano roll and its size in pixels. */
 export interface Viewport {

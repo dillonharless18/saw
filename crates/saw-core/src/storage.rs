@@ -264,16 +264,16 @@ impl FileKind {
     }
 
     fn larger_than_read(&self) -> String {
-        format!("the {} is larger than the {} MiB SAW reads", self.called, self.largest_bytes / MIB)
+        format!("the {} is {}", self.called, self.more_than_read())
+    }
+
+    fn more_than_read(&self) -> String {
+        format!("larger than the {} MiB SAW reads", self.largest_bytes / MIB)
     }
 
     fn check_saves_again(&self, text: &str) -> Result<(), StorageError> {
         if !self.holds(text.len() as u64) {
-            return Err(StorageError::NotRead(format!(
-                "the {}, saved again, would be larger than the {} MiB SAW reads",
-                self.called,
-                self.largest_bytes / MIB
-            )));
+            return Err(StorageError::NotRead(format!("the {}, saved again, would be {}", self.called, self.more_than_read())));
         }
         Ok(())
     }
@@ -1037,7 +1037,6 @@ enum Outcome {
 #[derive(Deserialize)]
 struct PastProposalFile {
     outcome: Outcome,
-    #[serde(default)]
     variation: Option<String>,
     added: Option<u32>,
 }
@@ -1081,13 +1080,12 @@ fn items_in(entries: &[ChatEntry]) -> usize {
     entries.len() + cards_and_changes
 }
 
-fn holds_more_than_shown(entries: &[ChatEntry]) -> Option<String> {
-    (items_in(entries) > MAX_CHAT_ITEMS)
-        .then(|| format!("the {} holds more than the {MAX_CHAT_ITEMS} messages, cards and changes SAW shows", CHAT_KIND.called))
+fn holds_more_than_shown(entries: &[ChatEntry], what: &str) -> Option<String> {
+    (items_in(entries) > MAX_CHAT_ITEMS).then(|| format!("{what} holds more than the {MAX_CHAT_ITEMS} messages, cards and changes SAW shows"))
 }
 
 pub fn save_chat(folder: &Path, entries: &[ChatEntry]) -> Result<(), StorageError> {
-    if let Some(why) = holds_more_than_shown(entries) {
+    if let Some(why) = holds_more_than_shown(entries, "the conversation") {
         return Err(StorageError::NotWritten(why));
     }
     write_whole(folder, CHAT_FILE, &chat_file_text(entries), &CHAT_KIND)
@@ -1107,7 +1105,7 @@ pub fn open_chat(folder: &Path) -> Result<Vec<ChatEntry>, StorageError> {
         return Ok(Vec::new());
     };
     let file: ChatFileIn = parse_file(&as_text(bytes, &CHAT_KIND)?, &CHAT_KIND)?;
-    if let Some(why) = holds_more_than_shown(&file.entries) {
+    if let Some(why) = holds_more_than_shown(&file.entries, &format!("the {}", CHAT_KIND.called)) {
         return Err(StorageError::NotRead(why));
     }
     CHAT_KIND.check_saves_again(&chat_file_text(&file.entries))?;

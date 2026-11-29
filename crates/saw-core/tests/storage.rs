@@ -589,7 +589,7 @@ mod chat {
 
         let error = storage::save_chat(&folder, &one_card_of(storage::MAX_CHAT_ITEMS)).unwrap_err();
 
-        assert_eq!(error.to_string(), "it could not be written: the chat file holds more than the 50000 messages, cards and changes SAW shows");
+        assert_eq!(error.to_string(), "it could not be written: the conversation holds more than the 50000 messages, cards and changes SAW shows");
         assert_eq!(fs::read(folder.join("chat.json")).unwrap(), kept);
         assert_eq!(file_names_in(&folder), ["chat.json"]);
     }

@@ -2,8 +2,8 @@
 // and length that the Rust core gives Claude (see `notation.rs`), so what you
 // read matches what it reads.
 
-import type { Meter, NoteLike } from "./geometry";
 import { highest, lowest } from "./extent";
+import type { Meter, NoteLike } from "./geometry";
 
 export type { Meter };
 

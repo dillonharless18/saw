@@ -3,7 +3,7 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::{
-    Clip, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, Track, TrackId,
+    Clip, ClipAt, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, Track, TrackId,
     clip_spans, in_order,
 };
 use crate::notation::pads_with_pitches;
@@ -393,7 +393,6 @@ impl NoteChange {
 
 type Applied = (Vec<NoteRef>, Command);
 type MaybeClipAt = (usize, ClipId, Option<Clip>);
-type ClipAt = (usize, ClipId, Clip);
 type TrackPlacements = (TrackId, Vec<ClipPlacement>);
 
 impl Project {
@@ -763,8 +762,11 @@ impl Project {
             found.push((r, note));
         }
         let deleted = once_per_note(found);
-        for (clip, notes) in by_clip(deleted.iter().map(|(r, _)| (*r, ()))) {
-            let ids = notes.into_iter().map(|(id, _)| id).collect();
+        let mut ids_in: HashMap<ClipId, HashSet<NoteId>> = HashMap::new();
+        for (r, _) in &deleted {
+            ids_in.entry(r.clip).or_default().insert(r.note);
+        }
+        for (clip, ids) in ids_in {
             self.clip_mut(clip).expect("checked above").remove_notes(&ids);
         }
         Ok((Vec::new(), Command::RestoreNotes { notes: deleted }))

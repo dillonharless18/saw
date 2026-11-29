@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { keyOutcome, runKeyAction, type KeyHandlers } from "./appKeys";
 import { BarsField } from "./BarsField";
 import { messageOf } from "./errors";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { KeyPicker } from "./KeyPicker";
+import { keyPressOf, textIsSelectedOnPage } from "./keyPress";
 import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
 import { appearedTrack, changedTracks, neighbourOf, showTrack } from "./tracks";
@@ -16,9 +18,7 @@ import type { ModelProvider } from "./model/provider";
 import {
   copyOf,
   duplicateShift,
-  louder,
   pasteAt,
-  VELOCITY_STEP,
   type CopiedNote,
   type PlacedNote,
 } from "./pianoRoll/editing";
@@ -53,7 +53,6 @@ const DEFAULT_GRID = 240;
 /** What a Grid step is called: its entry in the menu, or its ticks for one the menu has not got. */
 const gridLabel = (ticks: number) => GRID_OPTIONS.find((option) => option.ticks === ticks)?.label ?? `${ticks} ticks`;
 
-const OCTAVE = 12;
 /** How the notice begins when a duplicate, or a paste, could not be made. */
 const NOT_DUPLICATED = "Could not duplicate";
 const NOT_PASTED = "Could not paste";
@@ -79,43 +78,6 @@ const TRACK_DELETED = "Deleted ";
 const CLAUDE_IS_ANSWERING =
   "Claude is answering. Stop it (⌘.) or wait for it to finish before starting or opening a project.";
 const ADD_REFUSALS = [NOT_DUPLICATED, NOT_PASTED];
-
-/** Whether text is selected on the page (part of a chat message, say), which ⌘C should then copy. */
-function textIsSelected(): boolean {
-  const selected = window.getSelection();
-  return selected !== null && !selected.isCollapsed;
-}
-
-/**
- * How far an arrow key moves the selected notes: Up and Down a semitone, which on a drum track is the next pad (an
- * octave with Shift), Left and Right one grid step. Null for any other key.
- */
-function arrowMove(key: string, shift: boolean, gridTicks: number): { deltaTicks: number; deltaPitch: number } | null {
-  const pitchStep = shift ? OCTAVE : 1;
-  if (key === "ArrowUp") return { deltaTicks: 0, deltaPitch: pitchStep };
-  if (key === "ArrowDown") return { deltaTicks: 0, deltaPitch: -pitchStep };
-  // Shift sideways is not a move.
-  if (shift) return null;
-  if (key === "ArrowRight") return { deltaTicks: gridTicks, deltaPitch: 0 };
-  if (key === "ArrowLeft") return { deltaTicks: -gridTicks, deltaPitch: 0 };
-  return null;
-}
-
-/** Elements where Space must keep its normal typing meaning. */
-function isTextEntry(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  if (target instanceof HTMLTextAreaElement) return true;
-  if (target instanceof HTMLInputElement) {
-    return !["button", "checkbox", "radio", "range", "submit", "reset"].includes(target.type);
-  }
-  return false;
-}
-
-/** Elements that act on Enter themselves. */
-function isControl(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest("button, select, a, input, summary") !== null;
-}
 
 export interface AppProps {
   bridge: Bridge;
@@ -822,175 +784,54 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   );
 
   useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      // ⌘. stops Claude's reply from anywhere (a dialog being up included), as it cancels things elsewhere on a Mac.
-      if (event.metaKey && event.key === ".") {
-        event.preventDefault();
-        chat.current?.stop();
-        return;
-      }
-      // The unsaved-changes prompt has the keyboard while it is up; Escape cancels it.
-      if (leaving) {
-        if (event.key === "Escape" && !savingToLeave) setLeaving(null);
-        return;
-      }
-      // The New project dialog has the keyboard while it is up; Escape closes it.
-      if (creating) {
-        // Not while the core is opening one: the project is about to change whatever the dialog does.
-        if (event.key === "Escape" && !opening) setCreating(false);
-        return;
-      }
-      if (event.metaKey && !event.shiftKey && event.key.toLowerCase() === "n") {
-        event.preventDefault();
-        if (!event.repeat) openNewDialog();
-        return;
-      }
-      // ⌘S saves, ⇧⌘S saves under a new name and ⌘O opens, from anywhere.
-      if (event.metaKey && event.key.toLowerCase() === "s") {
-        event.preventDefault();
-        if (!event.repeat) save(event.shiftKey);
-        return;
-      }
-      if (event.metaKey && !event.shiftKey && event.key.toLowerCase() === "o") {
-        event.preventDefault();
-        if (!event.repeat) open();
-        return;
-      }
-      // ⌘K reaches the chat box from anywhere; / only when not typing.
-      const toChat =
-        (event.metaKey && event.key.toLowerCase() === "k") ||
-        (event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey && !isTextEntry(event.target));
-      if (toChat) {
-        event.preventDefault();
-        chatInput.current?.focus();
-        return;
-      }
-      if (isTextEntry(event.target)) return;
-      // ⌘D duplicates the selection. Outside a text field the key is kept from
-      // the browser even when there is nothing to copy.
-      if (event.metaKey && !event.shiftKey && !event.altKey && !event.ctrlKey && event.key.toLowerCase() === "d") {
-        event.preventDefault();
-        if (!event.repeat) duplicate();
-        return;
-      }
-      // The letter pressed with ⌘ alone, if one was.
-      const command = event.metaKey && !event.shiftKey && !event.altKey && !event.ctrlKey ? event.key.toLowerCase() : "";
-      // ⌘A selects every note. Kept from the page even with none, where it would select all the
-      // text in the window; and text already selected there is let go, so ⌘C then copies the notes.
-      if (command === "a") {
-        event.preventDefault();
+    const handlers: KeyHandlers = {
+      stopClaude: () => chat.current?.stop(),
+      cancelLeaving: () => setLeaving(null),
+      closeNewDialog: () => setCreating(false),
+      newProject: () => openNewDialog(),
+      save: ({ saveAs }) => save(saveAs),
+      open: () => open(),
+      focusChat: () => chatInput.current?.focus(),
+      duplicate: () => duplicate(),
+      selectAll: () => {
         window.getSelection()?.removeAllRanges();
         setSelection((project?.notes ?? []).map(({ clipId, noteId }) => ({ clipId, noteId })));
-        return;
-      }
-      // ⌘C copies the selected notes, ⌘X cuts them and ⌘V pastes at the playhead.
-      if (command === "c" || command === "x") {
-        // With no notes selected, or with text selected on the page, the key is the browser's.
-        if (selection.length === 0 || textIsSelected()) return;
-        event.preventDefault();
-        if (event.repeat || !copy()) return;
-        if (command === "x") edit({ type: "deleteNotes", notes: selection });
-        return;
-      }
-      if (command === "v") {
-        if (copied.current.length === 0) return;
-        event.preventDefault();
-        if (!event.repeat) paste();
-        return;
-      }
-      // An open proposal is answered first: Enter accepts it, Escape rejects it.
-      // Enter on a focused control (a button, the grid menu) keeps its own meaning.
-      if (proposal && event.key === "Enter" && !event.repeat && !isControl(event.target)) {
-        event.preventDefault();
-        acceptProposal();
-        return;
-      }
-      if (proposal && event.key === "Escape") {
-        event.preventDefault();
-        rejectProposal();
-        return;
-      }
-      // Letters and digits typed at a menu (the Grid choice) are for the menu.
-      // A menu, or a slider: a control that takes letters or the arrow keys for itself.
-      const onKeyedControl =
-        event.target instanceof HTMLSelectElement ||
-        (event.target instanceof HTMLElement && event.target.getAttribute("role") === "slider");
-      const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !onKeyedControl;
-      // Arrows move the selected notes, once for every repeat of a held key. The core
-      // refuses a move that would take any of them out of range, and then none move.
-      // Not while a proposal is open: any edit discards it, and a stray arrow should not.
-      const movable = plain && selection.length > 0 && !proposal;
-      const move = movable ? arrowMove(event.key, event.shiftKey, grid) : null;
-      if (move) {
-        event.preventDefault();
-        // On a drum track Up and Down go to the next pad. With Shift they would go an octave, which is never a pad, so it is not asked for.
-        const offThePads = onDrumTrack && event.shiftKey && move.deltaPitch !== 0;
-        if (!offThePads) edit({ type: "moveNotes", notes: selection, ...move });
-        return;
-      }
-      // Option-Up and Option-Down make the selected notes louder and quieter, a step for
-      // every repeat of a held key, each note stopping at its limit. Inert, as the
-      // arrows are, while a proposal is open.
-      const optionOnly = event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey;
-      const step = event.key === "ArrowUp" ? VELOCITY_STEP : event.key === "ArrowDown" ? -VELOCITY_STEP : 0;
-      if (optionOnly && step !== 0 && !onKeyedControl && chosenNotes.length > 0 && !proposal) {
-        event.preventDefault();
-        const velocities = louder(chosenNotes, step);
-        // With every note already at its limit there is nothing to ask for.
-        if (velocities.some((velocity, index) => velocity !== chosenNotes[index].velocity)) {
-          setVelocities(chosenNotes.map((note, index) => ({ ...note, velocity: velocities[index] })));
-        }
-        return;
-      }
-      // 1 to 9 pick a variation, when the proposal offers a choice and has that many.
-      const variation = /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : -1;
-      const choices = proposal && proposal.variations.length > 1 ? proposal.variations.length : 0;
-      if (plain && variation >= 0 && variation < choices) {
-        event.preventDefault();
-        if (!event.repeat) selectVariation(variation);
-        return;
-      }
-      // Q quantises the selected notes: their starts go to the grid. Inert, as the
-      // arrows are, while a proposal is open.
-      if (plain && event.key.toLowerCase() === "q" && selection.length > 0 && !proposal) {
-        event.preventDefault();
-        if (!event.repeat) edit({ type: "quantiseNotes", notes: selection, stepTicks: grid });
-        return;
-      }
-      // F shows the whole project again.
-      if (plain && event.key.toLowerCase() === "f") {
-        event.preventDefault();
-        if (!event.repeat) fit();
-        return;
-      }
-      // A flips what is playing between the original and the proposal.
-      const plainA = plain && event.key.toLowerCase() === "a";
-      if (proposal && plainA) {
-        event.preventDefault();
-        if (!event.repeat) hear(proposal.hearing === "proposal" ? "original" : "proposal");
-        return;
-      }
-      // The Mac delete key reports itself as Backspace.
-      if (event.key === "Delete" || event.key === "Backspace") {
-        if (selection.length === 0) return;
-        event.preventDefault();
-        edit({ type: "deleteNotes", notes: selection });
-        return;
-      }
-      if (event.metaKey && event.key.toLowerCase() === "z") {
-        event.preventDefault();
-        show(event.shiftKey ? bridge.redo() : bridge.undo());
-        return;
-      }
-      if (event.key === "Escape") {
-        setSelection([]);
-        return;
-      }
-      if (event.code !== "Space") return;
-      // Also stops browsers "clicking" a focused button on Space.
-      event.preventDefault();
-      if (event.repeat) return;
-      toggle();
+      },
+      copy: () => void copy(),
+      cut: () => {
+        if (copy()) edit({ type: "deleteNotes", notes: selection });
+      },
+      paste: () => paste(),
+      acceptProposal: () => acceptProposal(),
+      rejectProposal: () => rejectProposal(),
+      moveNotes: ({ deltaTicks, deltaPitch }) => edit({ type: "moveNotes", notes: selection, deltaTicks, deltaPitch }),
+      setVelocities: ({ notes }) => setVelocities(notes),
+      selectVariation: ({ index }) => selectVariation(index),
+      quantise: ({ stepTicks }) => edit({ type: "quantiseNotes", notes: selection, stepTicks }),
+      fit: () => fit(),
+      hear: ({ side }) => hear(side),
+      deleteNotes: () => edit({ type: "deleteNotes", notes: selection }),
+      undo: () => show(bridge.undo()),
+      redo: () => show(bridge.redo()),
+      clearSelection: () => setSelection([]),
+      togglePlayback: () => toggle(),
+    };
+    function onKeyDown(event: KeyboardEvent) {
+      const { preventDefault, action } = keyOutcome(keyPressOf(event), {
+        leaving: leaving !== null,
+        savingToLeave,
+        creating,
+        opening,
+        selected: selection.length,
+        chosenNotes,
+        copied: copied.current.length,
+        proposal: proposal && { hearing: proposal.hearing, variations: proposal.variations.length },
+        onDrumTrack,
+        grid,
+        textSelectedOnPage: textIsSelectedOnPage(),
+      });
+      if (preventDefault) event.preventDefault();
+      if (action) runKeyAction(handlers, action);
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);

@@ -4,8 +4,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { noteKey, noteKeys, sameNote, type EditCommand, type NoteRef, type NoteView, type PadView, type ProjectView } from "../bridge";
-import { dragPreview, gestureOutcome, landed, refOf, type Drag } from "./editing";
+import type { EditCommand, NoteRef, NoteView, PadView, ProjectView } from "../bridge";
+import { dragPreview, gestureOutcome, landed, pressOutcome, type Drag } from "./editing";
 import { paintRoll, themeColours } from "./paintRoll";
 import { rollPicture } from "./rollPicture";
 import { Ruler } from "./Ruler";
@@ -14,8 +14,6 @@ import {
   gridPoint as pointOnGrid,
   hitTest,
   padRows,
-  pitchAt,
-  pointToCell,
   rollRows,
   semitoneRows,
   stablePitchRange,
@@ -353,34 +351,17 @@ export function PianoRoll({
   function onMouseDown(event: React.MouseEvent<HTMLCanvasElement>) {
     if (event.button !== 0 || !vp) return;
     const point = gridPoint(event);
-    if (point.x < 0) {
-      // The gutter. On the step grid it holds the pads' names, and a click on one plays it.
-      const pitch = pitchAt(pointToCell(point, vp).row, vp.rows);
-      const pad = pads?.find((each) => each.pitch === pitch);
-      if (pad) {
-        takeThePress(event);
-        onAudition?.(pad.pitch);
-      }
-      return;
-    }
+    const press = pressOutcome(point, event.shiftKey, project, selection, vp, pads);
+    if (press.kind === "ignore") return;
     takeThePress(event);
     const base = { origin: point, current: point, additive: event.shiftKey };
-
-    const hit = hitTest(project.notes, point, vp);
-    if (!hit) {
-      startGesture({ ...base, kind: "box", notes: [] });
-      return;
+    if (press.kind === "audition") onAudition?.(press.pitch);
+    else if (press.kind === "box") startGesture({ ...base, kind: "box", notes: [] });
+    else if (press.kind === "toggle") onSelect(press.selection);
+    else {
+      if (press.select) onSelect(press.select);
+      startGesture({ ...base, kind: press.kind, notes: press.notes, grabbed: press.grabbed });
     }
-    const isSelected = selection.some((s) => sameNote(s, hit.note));
-    if (event.shiftKey) {
-      // Shift-click toggles a note in or out of the selection.
-      onSelect(isSelected ? selection.filter((s) => !sameNote(s, hit.note)) : [...selection, refOf(hit.note)]);
-      return;
-    }
-    const selectedKeys = noteKeys(selection);
-    const dragged = isSelected ? project.notes.filter((n) => selectedKeys.has(noteKey(n))) : [hit.note];
-    if (!isSelected) onSelect([refOf(hit.note)]);
-    startGesture({ ...base, kind: hit.part === "end" ? "resize" : "move", notes: dragged, grabbed: hit.note });
   }
 
   /** Show what a press would do: resize at a note's end, move on its body, add on empty grid. */

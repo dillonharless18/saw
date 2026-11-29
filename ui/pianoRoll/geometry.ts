@@ -236,6 +236,13 @@ export function hitTest<T extends NoteLike>(notes: readonly T[], point: Point, v
   return null;
 }
 
+export const inGutter = (point: Point) => point.x < 0;
+
+export function padAt<P extends { pitch: number }>(point: Point, vp: Viewport, pads: readonly P[] | null): P | null {
+  const pitch = pitchAt(pointToCell(point, vp).row, vp.rows);
+  return pads?.find((each) => each.pitch === pitch) ?? null;
+}
+
 /** Notes overlapping the box spanned by two corner points, in their original order. */
 export function notesInBox<T extends NoteLike>(notes: readonly T[], a: Point, b: Point, vp: Viewport): T[] {
   const left = Math.min(a.x, b.x);

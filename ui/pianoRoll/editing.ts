@@ -1,10 +1,13 @@
 // Piano-roll editing rules: snapping and how far a drag may go. Pure functions;
 // the gestures in PianoRoll.tsx turn their results into core commands.
 
-import { noteKey, noteKeys, type EditCommand, type NoteRef, type NoteView, type ProjectView } from "../bridge";
+import { noteKey, noteKeys, sameNote, type EditCommand, type NoteRef, type NoteView, type ProjectView } from "../bridge";
 import { highest, lowest } from "./extent";
 import {
+  hitTest,
+  inGutter,
   notesInBox,
+  padAt,
   pitchAt,
   pointToCell,
   rowOf,
@@ -134,6 +137,47 @@ export function gestureOutcome(
   if (effect.resize !== undefined) return resizeOutcome(refs, effect.resize);
   if (clicked) return addOutcome(done, project, view, grid);
   return { select: boxSelection(done, project.notes, selection, view) };
+}
+
+export type PressOutcome =
+  | { kind: "ignore" }
+  | { kind: "audition"; pitch: number }
+  | { kind: "box" }
+  | { kind: "toggle"; selection: NoteRef[] }
+  | { kind: "move" | "resize"; notes: NoteView[]; grabbed: NoteView; select: NoteRef[] | null };
+
+export function toggled(selection: readonly NoteRef[], note: NoteView): NoteRef[] {
+  const isSelected = selection.some((s) => sameNote(s, note));
+  return isSelected ? selection.filter((s) => !sameNote(s, note)) : [...selection, refOf(note)];
+}
+
+export function selectedNotes(notes: readonly NoteView[], selection: readonly NoteRef[]): NoteView[] {
+  const selectedKeys = noteKeys(selection);
+  return notes.filter((n) => selectedKeys.has(noteKey(n)));
+}
+
+export function pressOutcome(
+  point: Point,
+  shiftKey: boolean,
+  project: Pick<ProjectView, "notes">,
+  selection: readonly NoteRef[],
+  vp: Viewport,
+  pads: readonly { pitch: number }[] | null,
+): PressOutcome {
+  if (inGutter(point)) {
+    const pad = padAt(point, vp, pads);
+    return pad ? { kind: "audition", pitch: pad.pitch } : { kind: "ignore" };
+  }
+  const hit = hitTest(project.notes, point, vp);
+  if (!hit) return { kind: "box" };
+  if (shiftKey) return { kind: "toggle", selection: toggled(selection, hit.note) };
+  const isSelected = selection.some((s) => sameNote(s, hit.note));
+  return {
+    kind: hit.part === "end" ? "resize" : "move",
+    notes: isSelected ? selectedNotes(project.notes, selection) : [hit.note],
+    grabbed: hit.note,
+    select: isSelected ? null : [refOf(hit.note)],
+  };
 }
 
 export function landed<T extends NoteLike>(note: T, effect: DragDeltas, rows: Rows): T {

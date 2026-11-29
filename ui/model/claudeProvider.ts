@@ -6,6 +6,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { messageOf } from "../errors";
 import {
   ModelError,
+  type ModelErrorKind,
   type ModelEvent,
   type ModelMessage,
   type ModelProvider,
@@ -55,22 +56,16 @@ function toParam(message: ModelMessage): BetaMessageParam {
   }
 }
 
-function stopOf(message: BetaMessage): StopReason {
-  switch (message.stop_reason) {
-    case "end_turn":
-    case "stop_sequence":
-      return "end";
-    case "tool_use":
-      return "tools";
-    case "max_tokens":
-    case "model_context_window_exceeded":
-      return "truncated";
-    case "refusal":
-      return "refused";
-    default:
-      return "other";
-  }
-}
+const STOP_REASONS = new Map<string | null, StopReason>([
+  ["end_turn", "end"],
+  ["stop_sequence", "end"],
+  ["tool_use", "tools"],
+  ["max_tokens", "truncated"],
+  ["model_context_window_exceeded", "truncated"],
+  ["refusal", "refused"],
+]);
+
+const stopOf = (message: BetaMessage): StopReason => STOP_REASONS.get(message.stop_reason) ?? "other";
 
 function toTurn(message: BetaMessage): ModelTurn {
   // After a fallback, only the model that took over speaks for the turn.
@@ -86,17 +81,34 @@ function toTurn(message: BetaMessage): ModelTurn {
   };
 }
 
+interface KnownFailure {
+  is(error: unknown): boolean;
+  kind: ModelErrorKind;
+  words: string;
+}
+
+const KNOWN_FAILURES: readonly KnownFailure[] = [
+  {
+    is: (error) => error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError,
+    kind: "auth",
+    words: "Anthropic rejected the API key.",
+  },
+  {
+    is: (error) => error instanceof Anthropic.RateLimitError,
+    kind: "rateLimit",
+    words: "Anthropic's rate limit was reached. Try again in a moment.",
+  },
+  {
+    is: (error) => error instanceof Anthropic.APIConnectionError,
+    kind: "network",
+    words: "Could not reach Anthropic. Check the network connection.",
+  },
+];
+
 export function toModelError(error: unknown): ModelError {
   if (error instanceof ModelError) return error;
-  if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
-    return new ModelError("auth", "Anthropic rejected the API key.");
-  }
-  if (error instanceof Anthropic.RateLimitError) {
-    return new ModelError("rateLimit", "Anthropic's rate limit was reached. Try again in a moment.");
-  }
-  if (error instanceof Anthropic.APIConnectionError) {
-    return new ModelError("network", "Could not reach Anthropic. Check the network connection.");
-  }
+  const known = KNOWN_FAILURES.find(({ is }) => is(error));
+  if (known) return new ModelError(known.kind, known.words);
   if (error instanceof Anthropic.APIError) {
     return new ModelError("other", `Anthropic returned an error (${error.status ?? "no status"}): ${error.message}`);
   }

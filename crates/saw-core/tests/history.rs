@@ -1,6 +1,6 @@
 mod common;
 
-use common::{add_sixteenth, clip_ids_in_list_order, four_four, project_with, refs, refs_of, summary, BAR, C4, C5, E4, FIXTURE_CLIP_END, G4, SIXTEENTH};
+use common::{add_sixteenth, clip_ids_in_list_order, four_four, project_with, refs, refs_of, summary, BAR, C4, C5, E4, FIXTURE_CLIP_END, FIXTURE_CLIP_START, G4, SIXTEENTH};
 use saw_core::{Clip, ClipId, ClipPlacement, Command, CommandError, History, Note, Project, TimelineNote, TrackId};
 
 fn timeline(p: &Project) -> Vec<TimelineNote> {
@@ -678,4 +678,18 @@ fn a_step_that_cannot_be_undone_after_the_project_changed_behind_the_history_sta
 
     assert_eq!(timeline(&p), behind_the_historys_back);
     assert_eq!((history.undo_step_id(), history.redo_step_id()), (Some(1), None));
+}
+
+#[test]
+fn redoing_notes_added_together_brings_them_back_in_the_order_they_were_added() {
+    let (mut p, track) = project_with(vec![]);
+    let mut history = History::new();
+    let added = history
+        .apply(&mut p, vec![add_sixteenth(track, C4, FIXTURE_CLIP_START), add_sixteenth(track, E4, FIXTURE_CLIP_START), add_sixteenth(track, G4, FIXTURE_CLIP_START)])
+        .unwrap();
+
+    history.undo(&mut p).unwrap();
+    let redone = history.redo(&mut p).unwrap().unwrap();
+
+    assert_eq!(redone, added);
 }

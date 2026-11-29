@@ -119,13 +119,26 @@ fn apply_all_or_nothing(
 
 fn with_deletes_together(commands: Vec<Command>) -> Vec<Command> {
     let mut together: Vec<Command> = Vec::with_capacity(commands.len());
+    let mut run: Vec<Vec<NoteRef>> = Vec::new();
     for command in commands {
-        match (together.last_mut(), command) {
-            (Some(Command::DeleteNotes { notes: earlier }), Command::DeleteNotes { notes }) => earlier.extend(notes),
-            (_, command) => together.push(command),
+        match command {
+            Command::DeleteNotes { notes } => run.push(notes),
+            command => {
+                together.extend(deletes_in_the_order_made(&mut run));
+                together.push(command);
+            }
         }
     }
+    together.extend(deletes_in_the_order_made(&mut run));
     together
+}
+
+fn deletes_in_the_order_made(run: &mut Vec<Vec<NoteRef>>) -> Option<Command> {
+    if run.is_empty() {
+        return None;
+    }
+    let notes = std::mem::take(run).into_iter().rev().flatten().collect();
+    Some(Command::DeleteNotes { notes })
 }
 
 fn still_there_once_each(project: &Project, touched: Vec<NoteRef>) -> Vec<NoteRef> {

@@ -381,7 +381,7 @@ fn changed_length(duration_ticks: u64, ticks: i64) -> Option<u64> {
 }
 
 fn snapped_length(start_tick: u64, duration_ticks: u64, step_ticks: u64) -> u64 {
-    nearest_step_within(start_tick + duration_ticks, step_ticks, start_tick + 1..) - start_tick
+    nearest_step_within(start_tick.saturating_add(duration_ticks), step_ticks, start_tick + 1..) - start_tick
 }
 
 fn keep_where_first_heard(notes: &mut Vec<TimelineNote>) {
@@ -408,6 +408,7 @@ mod tests {
     use crate::{Sound, Transform, TransformError};
 
     const BAR: u64 = 3_840;
+    const SIXTEENTH: u64 = 240;
 
     #[test]
     fn a_pitch_is_transposed_within_c_minus_1_to_g9() {
@@ -465,8 +466,6 @@ mod tests {
         assert_eq!(changed_length(10, -10), None);
         assert_eq!(changed_length(10, -11), None);
     }
-
-    const SIXTEENTH: u64 = 240;
 
     #[test]
     fn a_snapped_end_goes_to_the_nearest_line_of_the_step_and_the_start_stays() {

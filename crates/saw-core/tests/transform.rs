@@ -459,7 +459,6 @@ fn ends_if_accepted(s: &Session) -> Vec<(u64, u64)> {
 }
 
 const AT_1_2_100: u64 = QUARTER + 100;
-const EIGHTH_LONG: u64 = QUARTER / 2;
 
 #[test]
 fn snapping_the_ends_moves_each_end_to_the_nearest_line_of_the_step_and_keeps_the_start() {
@@ -481,12 +480,33 @@ fn an_end_that_would_land_on_or_before_its_start_goes_to_the_first_line_after_th
 
 #[test]
 fn snapping_ends_that_are_all_on_a_line_already_is_refused_as_changing_nothing() {
-    let mut s = session_from_bar_1_with(vec![Note::new(C4, 0, EIGHTH_LONG, 100), Note::new(E4, 100, 3 * EIGHTH_LONG - 100, 100)]);
+    let mut s = session_from_bar_1_with(vec![Note::new(C4, 0, common::EIGHTH, 100), Note::new(E4, 100, 3 * common::EIGHTH - 100, 100)]);
 
-    let refusal = s.transform_notes(bar(1), Transform::SnapEnds { step_ticks: EIGHTH_LONG }).unwrap_err();
+    let refusal = s.transform_notes(bar(1), Transform::SnapEnds { step_ticks: common::EIGHTH }).unwrap_err();
 
     assert_eq!(refusal, TransformError::NothingToChange);
     assert!(s.proposal().is_none());
+}
+
+#[test]
+fn a_note_that_plays_in_two_places_has_its_end_snapped_where_it_is_first_heard_among_those_named() {
+    let seven_eight = saw_core::TimeSignature::new(7, 8);
+    let bar_of_7_8 = seven_eight.ticks_per_bar();
+    let mut p = saw_core::Project::new(120.0, seven_eight);
+    let clip = p.add_clip(Clip::midi(bar_of_7_8, vec![Note::new(C4, 0, 1_000, 100)]));
+    let track = p.add_track("Synth");
+    p.place_clip(track, clip, 0);
+    p.place_clip(track, clip, bar_of_7_8);
+    let mut s = Session::new(p);
+
+    s.transform_notes(bar(2), Transform::SnapEnds { step_ticks: QUARTER }).unwrap();
+
+    let length_the_bar_2_hearing_needs = 5 * QUARTER - bar_of_7_8;
+    assert_eq!(
+        ends_if_accepted(&s),
+        [(0, length_the_bar_2_hearing_needs), (bar_of_7_8, 5 * QUARTER)],
+        "the bar-2 hearing ends on the nearest quarter line, and the one note gets that length"
+    );
 }
 
 #[test]

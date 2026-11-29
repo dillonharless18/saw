@@ -5,9 +5,9 @@
 Claude can change notes that exist without writing them out again: move
 their pitch (transpose), their start (quantise, move), their length (set,
 scale, change by an amount, snap the end to the grid) or how hard they are
-played (set, scale or change the velocity by an amount). It names the notes either as a
-selection (`TransformTarget::Notes`) or as the notes of one track that
-start in some bars (`TransformTarget::Bars`). Some of those notes may already be as the
+played (set, scale or change the velocity by an amount). It names the
+notes either as a selection (`TransformTarget::Notes`) or as the notes of
+one track that start in some bars (`TransformTarget::Bars`). Some of those notes may already be as the
 transform would leave them, a note may sit in a clip that plays in several
 places, and a drum track's notes are hits on pads, not pitches.
 
@@ -50,9 +50,16 @@ join it afterwards.
   of the step, by the rule quantise uses for a start
   (`nearest_step_within`), the range being after the note's start; the
   start stays. An end whose nearest line is on or before the start goes to
-  the first line after the start, so no note loses its length. Dragging an
-  end by hand lands the grabbed end on the nearest line and moves every
-  selected end by that amount; `SnapEnds` works each note out on its own.
+  the first line after the start, so no note loses its length. The range
+  has no end: unlike a quantised start, an end may land past its clip or
+  the project, as `ChangeLength` and a drag may take it. The line is found
+  where the note is first heard among those named, as a drag works from
+  the end the user grabbed, not from the clip's first placement as
+  quantise does; in a meter whose bar is not a whole number of steps, a
+  clip played in two places gets the length its named hearing needs.
+  Dragging an end by hand lands the grabbed end on the nearest line and
+  moves every selected end by that amount; `SnapEnds` works each note out
+  on its own.
 - `ChangeVelocity` is what Option-Up and Option-Down do (`louder()` in
   `ui/pianoRoll/editing.ts`, of which the core keeps its own copy): each
   note louder or quieter by the same amount, stopping at 1 or 127. A note

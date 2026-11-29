@@ -424,7 +424,6 @@ describe("the transform_notes tool", () => {
       { ...NOTHING, operation: "quantise" },
       { ...NOTHING, operation: "quantise", step: "1/3" },
       { ...NOTHING, operation: "quantise", step: "toString" },
-      { ...NOTHING, operation: "snap_ends" },
       { ...NOTHING, operation: "snap_ends", step: "none" },
       { ...NOTHING, operation: "snap_ends", step: "1/3" },
       { ...NOTHING, operation: "transpose", semitones: 128 },

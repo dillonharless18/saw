@@ -8,8 +8,10 @@ import {
   firstPitchRange,
   fitViewport,
   nextPitchRange,
+  reachableTick,
   rowsFor,
   samePitchRange,
+  sameTickRange,
   viewportOf,
   inGutter,
   padAt,
@@ -369,5 +371,25 @@ describe("the viewport of a laid-out roll", () => {
   it("is none while the roll has no room past its gutter, or no height", () => {
     expect(viewportOf(view, rows, { width: 44, height: 480 }, 44)).toBeNull();
     expect(viewportOf(view, rows, { width: 812, height: 0 }, 44)).toBeNull();
+  });
+});
+
+describe("a seek and the loop", () => {
+  const loop = { startTick: 960, endTick: 4_800 };
+
+  it("goes to the tick asked for while it is before the loop's end", () => {
+    expect(reachableTick(0, loop)).toBe(0);
+    expect(reachableTick(4_799, loop)).toBe(4_799);
+  });
+
+  it("goes to the loop's start from at or past its end, where the engine would play from at once", () => {
+    expect(reachableTick(4_800, loop)).toBe(960);
+    expect(reachableTick(7_000, loop)).toBe(960);
+  });
+
+  it("is the same loop only when both ends match", () => {
+    expect(sameTickRange(loop, { startTick: 960, endTick: 4_800 })).toBe(true);
+    expect(sameTickRange(loop, { startTick: 960, endTick: 3_840 })).toBe(false);
+    expect(sameTickRange(loop, { startTick: 0, endTick: 4_800 })).toBe(false);
   });
 });

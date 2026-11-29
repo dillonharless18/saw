@@ -366,3 +366,11 @@ export function loopFromDrag(fromTick: number, toTick: number, unit: number, len
   const endTick = Math.max(Math.ceil(high / unit) * unit, startTick + unit);
   return { startTick, endTick: Math.min(endTick, lengthTicks) };
 }
+
+export function sameTickRange(a: TickRange, b: TickRange): boolean {
+  return a.startTick === b.startTick && a.endTick === b.endTick;
+}
+
+export function reachableTick(tick: number, loop: TickRange): number {
+  return tick < loop.endTick ? tick : loop.startTick;
+}

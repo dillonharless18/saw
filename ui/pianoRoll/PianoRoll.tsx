@@ -1,7 +1,3 @@
-// Canvas piano roll. Drawing is checked by eye; the maths lives in geometry.ts
-// and editing.ts. Edits never touch the project here: each gesture becomes one
-// command for the Rust core, and the roll redraws from the project it returns.
-
 import { useEffect, useRef, useState } from "react";
 
 import type { EditCommand, NoteRef, NoteView, PadView, ProjectView } from "../bridge";
@@ -19,6 +15,8 @@ import {
   rowsFor,
   samePitchRange,
   viewportOf,
+  reachableTick,
+  sameTickRange,
   type PitchRange,
   type Point,
   type TickRange,
@@ -26,74 +24,53 @@ import {
 } from "./geometry";
 
 const KEY_GUTTER = 44;
-/** Width (px) of the gutter on a drum track, where it holds the pads' names. */
 export const PAD_GUTTER = 76;
-/** No other track's notes to draw. */
 const NONE_BEHIND: readonly NoteView[] = [];
 
 type TakenPress = Exclude<PressOutcome, { kind: "ignore" }>;
 
-/**
- * How fast the wheel zooms: the view's span is multiplied by
- * e^(wheel movement × this), so equal movements zoom by equal ratios.
- */
 export const WHEEL_ZOOM_RATE = 0.01;
-/** The most one wheel event may zoom by (a mouse wheel's notch is far bigger than a pinch's steps). */
 const MAX_WHEEL_ZOOM_STEP = 70;
-/** Pixels to a line, for wheels that report lines. */
-const WHEEL_LINE_PX = 16;
+const PX_PER_WHEEL_LINE = 16;
+
+function ranOffView(view: View, before: number, now: number): boolean {
+  const inView = (tick: number) => tick >= view.startTick && tick < view.endTick;
+  return inView(before) && !inView(now);
+}
+
+function blurFocusedField() {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+}
+
+function clearPageSelection() {
+  window.getSelection()?.removeAllRanges();
+}
 
 export interface PianoRollProps {
-  /** The project with the track being edited: its notes are the ones drawn in full and worked on. */
   project: ProjectView;
-  /** The other tracks' notes, drawn faintly behind and never selected or edited. */
   behind?: readonly NoteView[];
-  /**
-   * The kit's pads, if the track being edited is a drum track: its rows are
-   * then the pads, each named, in place of piano keys.
-   */
   pads?: readonly PadView[] | null;
-  /**
-   * The rows the track has while it has no notes: where its sound sits
-   * (low, for a bass). When this changes (another sound is showing), the
-   * rows are fitted afresh.
-   */
   home?: PitchRange | null;
   playheadTick: number;
   selection: readonly NoteRef[];
-  /** Grid step in ticks: where clicks land and how far drags move. */
   grid: number;
   onEdit(command: EditCommand): void;
-  /** Play the pad whose hits are written as this pitch: its name was clicked. */
   onAudition?(pitch: number): void;
   onSelect(selection: NoteRef[]): void;
-  /** Move the playhead to a tick (a click on the ruler). */
   onSeek(tick: number): void;
-  /** Whether the transport is playing: the view follows the playhead only then. */
   playing: boolean;
-  /** A stretch of the project to bring into view: each new request is acted on once. */
   viewRequest: ViewRequest;
-  /** The stretch in view, whenever it changes (and as the roll first shows). */
   onViewChange?(view: View): void;
-  /** What a drag in progress would do to which notes, or null when none is. */
   onPreview?(preview: DragEffect | null): void;
 }
 
-/**
- * A request to bring a stretch of the project into view. `serial` counts
- * the requests from 1, so that asking for the same stretch twice is two
- * requests; 0 is none yet.
- */
 export interface ViewRequest {
   serial: number;
-  /** What to show: the whole project, or a stretch of it (kept inside the project). */
   show: "all" | View;
 }
 
-/** No stretch has been asked for. */
 export const NO_VIEW_REQUEST: ViewRequest = { serial: 0, show: "all" };
 
-/** The effect so far of a move or resize being dragged. */
 export interface DragEffect {
   landedNotes: NoteView[];
 }
@@ -120,47 +97,35 @@ export function PianoRoll({
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [themeVersion, setThemeVersion] = useState(0);
   const [drag, setDrag] = useState<Drag | null>(null);
-  // The loop being dragged out on the ruler, shown in place of the project's until it is set.
   const [loopDrag, setLoopDrag] = useState<TickRange | null>(null);
   const loop = loopDrag ?? project.loopRange;
-  // A dragged loop stays on show after release until the core has answered
-  // (with any project, changed or not), so the old loop does not flash back.
   useEffect(() => setLoopDrag(null), [project]);
 
-  // Keep the rows still while editing; widen only if a note lands outside them.
   const onPads = Boolean(pads);
   const [pianoRange, setPianoRange] = useState<PitchRange>(() => firstPitchRange(project.notes, home, onPads));
-  // Where the sound the rows were last fitted for sits. Another sound is another place to start from.
   const [fittedHome, setFittedHome] = useState(home);
   const elsewhere = !samePitchRange(fittedHome, home);
   if (elsewhere) setFittedHome(home);
   const nextRange = nextPitchRange(pianoRange, project.notes, home, onPads, elsewhere);
   if (!samePitchRange(nextRange, pianoRange)) setPianoRange(nextRange);
-  // A drum track's rows are its pads, whatever notes it holds; its gutter is wide enough for their names.
   const rows = rowsFor(pads, pianoRange);
   const drawnRows = rollRows(pianoRange, project.key, pads);
   const gutter = onPads ? PAD_GUTTER : KEY_GUTTER;
 
-  // The stretch of the project on screen: all of it until you zoom or scroll.
   const limits: ViewLimits = { lengthTicks: project.lengthTicks, minSpanTicks: project.ticksPerBeat };
   const [view, setView] = useState<View>(() => fitted(limits));
-  // Whether the view is showing the whole project because that is what was
-  // asked for (not because a zoomed view happens to match a shortened project).
-  const leftFitted = useRef(true);
+  const fittedOnRequest = useRef(true);
   const [limitsSeen, setLimitsSeen] = useState(limits);
   if (limitsSeen.lengthTicks !== limits.lengthTicks || limitsSeen.minSpanTicks !== limits.minSpanTicks) {
-    // The project's length changed: a fitted view stays fitted, any other stays inside.
-    setView(keepInside(view, leftFitted.current, limits));
+    setView(keepInside(view, fittedOnRequest.current, limits));
     setLimitsSeen(limits);
   }
 
   const vp = viewportOf(view, rows, size, gutter);
 
-  // Window listeners outlive a render, so they read the latest values from here.
   const latest = useRef({ vp, project, selection, grid, limits, playheadTick, onEdit, onSelect });
   latest.current = { vp, project, selection, grid, limits, playheadTick, onEdit, onSelect };
 
-  // Track the container size.
   useEffect(() => {
     const el = containerRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -172,7 +137,6 @@ export function PianoRoll({
     return () => observer.disconnect();
   }, []);
 
-  // Redraw when the macOS appearance switches between light and dark.
   useEffect(() => {
     const query = window.matchMedia?.("(prefers-color-scheme: dark)");
     if (!query) return;
@@ -192,12 +156,8 @@ export function PianoRoll({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const picture = rollPicture({ project, behind, vp, playheadTick, selection, drag, grid, loop, rows: drawnRows, gutter });
     paintRoll(ctx, themeColours(), picture);
-    // vp is derived from size, the gutter, the pads or the pitch range, and the view.
   }, [project, behind, pads, playheadTick, size, pianoRange.lowPitch, pianoRange.highPitch, view, themeVersion, selection, drag, grid, loop.startTick, loop.endTick]);
 
-  // Pinch or ⌘-scroll zooms around the pointer; a swipe or the wheel slides
-  // along the timeline. Registered by hand because the page must be stopped
-  // from scrolling or zooming, which React's own wheel handler cannot do.
   const wheelArea = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const area = wheelArea.current;
@@ -206,21 +166,18 @@ export function PianoRoll({
       const { vp: shown, limits: bounds } = latest.current;
       if (!shown) return;
       event.preventDefault();
-      // A drag reads its start through the view; moving the view under it would shift the note.
-      if (dragRef.current) return;
-      const lines = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? WHEEL_LINE_PX : 1;
+      if (gestureInProgress()) return;
+      const pxPerDelta = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? PX_PER_WHEEL_LINE : 1;
       const x = Math.min(Math.max(gridPoint(event).x, 0), shown.width);
       const zooming = event.ctrlKey || event.metaKey;
-      // Whichever way the fingers mostly moved: the roll only scrolls sideways.
-      const moved = (Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY) * lines;
-      const step = Math.min(Math.max(event.deltaY * lines, -MAX_WHEEL_ZOOM_STEP), MAX_WHEEL_ZOOM_STEP);
+      const mostlyMoved = (Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY) * pxPerDelta;
+      const step = Math.min(Math.max(event.deltaY * pxPerDelta, -MAX_WHEEL_ZOOM_STEP), MAX_WHEEL_ZOOM_STEP);
       setView((now) => {
-        // Worked out from the view as it is now, so several events before a redraw add up exactly.
         const ticksPerPx = (now.endTick - now.startTick) / shown.width;
         const next = zooming
           ? zoomAt(now, now.startTick + x * ticksPerPx, Math.exp(step * WHEEL_ZOOM_RATE), bounds)
-          : scrollBy(now, moved * ticksPerPx, bounds);
-        leftFitted.current = isFitted(next, bounds);
+          : scrollBy(now, mostlyMoved * ticksPerPx, bounds);
+        fittedOnRequest.current = isFitted(next, bounds);
         return next;
       });
     }
@@ -228,69 +185,55 @@ export function PianoRoll({
     return () => area.removeEventListener("wheel", onWheel);
   }, []);
 
-  // Whoever asked is told the stretch in view, as it first is and whenever it moves.
   const viewListener = useRef(onViewChange);
   viewListener.current = onViewChange;
   useEffect(() => viewListener.current?.(view), [view.startTick, view.endTick]);
 
-  // A request for a stretch to be shown: the whole project (the Fit command), or some of its bars.
   useEffect(() => {
     if (viewRequest.serial === 0) return;
     const { limits: bounds } = latest.current;
     const next = viewRequest.show === "all" ? fitted(bounds) : showing(viewRequest.show, bounds);
-    leftFitted.current = isFitted(next, bounds);
+    fittedOnRequest.current = isFitted(next, bounds);
     setView(next);
   }, [viewRequest]);
 
-  // During playback, page the view when the playhead runs off it (or wraps
-  // round to before it). Only when it was in view a moment ago: if you have
-  // scrolled away to look at something else, the view stays where you put it.
-  // And not while a note is being dragged, which would move the grid under the pointer.
   const lastPlayheadTick = useRef(playheadTick);
   const viewNow = useRef(view);
   viewNow.current = view;
   useEffect(() => {
-    const shown = viewNow.current;
-    const inView = (tick: number) => tick >= shown.startTick && tick < shown.endTick;
-    // "Was in view" is judged against the view as it is now, so scrolling away counts as leaving it yourself.
-    const ranOff = inView(lastPlayheadTick.current) && !inView(playheadTick);
+    const ranOff = ranOffView(viewNow.current, lastPlayheadTick.current, playheadTick);
     lastPlayheadTick.current = playheadTick;
-    if (playing && ranOff && !dragRef.current) {
-      leftFitted.current = false;
+    if (playing && ranOff && !gestureInProgress()) {
+      fittedOnRequest.current = false;
       setView((now) => follow(now, playheadTick, latest.current.limits));
     }
   }, [playheadTick, playing]);
-  // Starting playback brings the playhead into view, wherever you had scrolled to.
   useEffect(() => {
     if (!playing) return;
     setView((now) => follow(now, latest.current.playheadTick, latest.current.limits));
   }, [playing]);
 
-  // Tell the app what a drag would do, as it happens, so it can say where a note would land.
   const previewListener = useRef(onPreview);
   previewListener.current = onPreview;
-  // What was last reported, as text, so a pointer move that changes nothing reports nothing.
-  const reported = useRef("null");
+  const lastReportedText = useRef("null");
   function reportPreview(effect: DragEffect | null) {
     const text = JSON.stringify(effect);
-    if (text === reported.current) return;
-    reported.current = text;
+    if (text === lastReportedText.current) return;
+    lastReportedText.current = text;
     previewListener.current?.(effect);
   }
   useEffect(() => {
     const { vp: view, project: shown, grid: step } = latest.current;
     reportPreview(dragEffect(drag, shown.lengthTicks, view, step));
   }, [drag]);
-  // A roll that goes away mid-drag must not leave its preview behind.
   useEffect(() => () => reportPreview(null), []);
 
-  /** A pointer position in grid pixels (left of 0 is the key gutter). */
   function gridPoint(event: { clientX: number; clientY: number }): Point {
     return pointOnGrid(event, canvasRef.current, gutter);
   }
 
-  // A gesture in progress follows the pointer anywhere in the window until release.
   const dragRef = useRef<Drag | null>(null);
+  const gestureInProgress = () => dragRef.current !== null;
   const stopGesture = useRef<() => void>(() => {});
   useEffect(() => () => stopGesture.current(), []);
 
@@ -326,14 +269,10 @@ export function PianoRoll({
     else onEdit(outcome.edit);
   }
 
-  /** Keep a press for the roll, and the keyboard with it. */
   function takeThePress(event: React.MouseEvent<HTMLCanvasElement>) {
     event.preventDefault();
-    // Cancelling the default also stops the press taking focus from a text
-    // field (the chat box), which would keep swallowing Delete and Space.
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    // Likewise it would leave text selected elsewhere on the page selected, and ⌘C would go on copying that.
-    window.getSelection()?.removeAllRanges();
+    blurFocusedField();
+    clearPageSelection();
   }
 
   function onMouseDown(event: React.MouseEvent<HTMLCanvasElement>) {
@@ -358,20 +297,12 @@ export function PianoRoll({
     canvasRef.current.style.cursor = cursorAt(gridPoint(event), project.notes, vp, Boolean(pads));
   }
 
-  /**
-   * Move the playhead to a clicked tick. From at or past the loop's end
-   * playback could only wrap at once, so the engine goes to the loop's start
-   * instead (`Sequence::reachable`); ask for that, so the playhead shows it.
-   */
   function seekWithinReach(tick: number) {
-    const { startTick, endTick } = project.loopRange;
-    onSeek(tick < endTick ? tick : startTick);
+    onSeek(reachableTick(tick, project.loopRange));
   }
 
-  /** Set the loop as one edit, unless it is the loop there already is. */
   function setLoop({ startTick, endTick }: TickRange) {
-    const now = project.loopRange;
-    if (startTick !== now.startTick || endTick !== now.endTick) onEdit({ type: "setLoop", startTick, endTick });
+    if (!sameTickRange({ startTick, endTick }, project.loopRange)) onEdit({ type: "setLoop", startTick, endTick });
     else setLoopDrag(null);
   }
 
@@ -394,7 +325,6 @@ export function PianoRoll({
         <canvas
           ref={canvasRef}
           aria-label={pads ? "Step grid" : "Piano roll"}
-          // How many notes of other tracks are drawn behind: a canvas cannot be read, so tests read this.
           data-notes-behind={behind.length}
           onMouseDown={onMouseDown}
           onMouseMove={onHover}

@@ -527,6 +527,13 @@ export interface TransportView {
   playing: boolean;
 }
 
+function subscribe<Payload>(event: string, onPayload: (payload: Payload) => void): () => void {
+  const unlisten = listen<Payload>(event, (heard) => onPayload(heard.payload));
+  return () => {
+    unlisten.then((stop) => stop());
+  };
+}
+
 /** The real bridge: it talks to the Rust engine over Tauri IPC. */
 export const tauriBridge: Bridge = {
   toggle: () => invoke<void>("toggle_playback"),
@@ -543,18 +550,8 @@ export const tauriBridge: Bridge = {
   launchNotice: () => invoke<string | null>("launch_notice"),
   setWindowTitle: (title) => invoke<void>("set_window_title", { title }),
   quit: () => invoke<void>("quit"),
-  onQuitRequested(callback) {
-    const unlisten = listen("quit-requested", () => callback());
-    return () => {
-      unlisten.then((stop) => stop());
-    };
-  },
-  onFileMenu(callback) {
-    const unlisten = listen<FileMenuItem>("file-menu", (event) => callback(event.payload));
-    return () => {
-      unlisten.then((stop) => stop());
-    };
-  },
+  onQuitRequested: (callback) => subscribe("quit-requested", () => callback()),
+  onFileMenu: (callback) => subscribe<FileMenuItem>("file-menu", callback),
   scales: () => invoke<ScaleInfo[]>("scales"),
   setTrackSetting: (trackId, setting) => invoke<ProjectView>("set_track_setting", { trackId, setting }),
   setOthersShown: (shown) => invoke<ProjectView>("set_others_shown", { shown }),
@@ -579,16 +576,6 @@ export const tauriBridge: Bridge = {
   hear: (side) => invoke<ProjectView>("set_hearing", { hearing: side }),
   getApiKey: () => invoke<string | null>("get_api_key"),
   setApiKey: (key) => invoke<void>("set_api_key", { key }),
-  onPlayhead(callback) {
-    const unlisten = listen<number>("playhead", (event) => callback(event.payload));
-    return () => {
-      unlisten.then((stop) => stop());
-    };
-  },
-  onTransport(callback) {
-    const unlisten = listen<TransportView>("transport", (event) => callback(event.payload));
-    return () => {
-      unlisten.then((stop) => stop());
-    };
-  },
+  onPlayhead: (callback) => subscribe<number>("playhead", callback),
+  onTransport: (callback) => subscribe<TransportView>("transport", callback),
 };

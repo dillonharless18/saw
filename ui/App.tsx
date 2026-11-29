@@ -34,7 +34,7 @@ import { keyPressOf, textIsSelectedOnPage } from "./keyPress";
 import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
 import { showTrack } from "./tracks";
-import { planView, type ViewChange, type ViewChanged } from "./viewChange";
+import { planView, type ViewChange, type ViewChanged, type ViewPlan } from "./viewChange";
 import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
@@ -588,32 +588,41 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
    * changed, in words for Claude; the switches, which the core could still
    * refuse, are set first, so that a refusal there leaves the rest alone.
    */
+  const settingsCallsFor = useCallback(
+    ({ othersShown, settings }: ViewPlan): (() => Promise<ProjectView>)[] => [
+      ...(othersShown === null ? [] : [() => bridge.setOthersShown(othersShown)]),
+      ...settings.map(({ trackId, setting }) => () => bridge.setTrackSetting(trackId, setting)),
+    ],
+    [bridge],
+  );
+
+  const showPlannedView = useCallback(
+    (plan: ViewPlan) => {
+      if (plan.showTrack !== null) chooseTrack(plan.showTrack);
+      if (plan.gridTicks !== null) setGrid(plan.gridTicks);
+      const range = plan.range;
+      if (range !== null) setViewRequest((last) => ({ serial: last.serial + 1, show: range }));
+      if (plan.selection !== null) setSelection(plan.selection);
+    },
+    [chooseTrack],
+  );
+
   const changeView = useCallback(
     async (change: ViewChange): Promise<ViewChanged> => {
       const { whole: now, shownTrack } = latest.current;
       if (!now) throw new Error("nothing was changed: no project is open");
       const plan = planView(change, now, shownTrack, gridLabel);
-      // Straight to the core, not by way of the notice the user's own switches use: a refusal is for Claude to hear.
-      const settings = [
-        ...(plan.othersShown === null ? [] : [() => bridge.setOthersShown(plan.othersShown as boolean)]),
-        ...plan.settings.map(({ trackId, setting }) => () => bridge.setTrackSetting(trackId, setting)),
-      ];
-      for (const set of settings) {
+      for (const set of settingsCallsFor(plan)) {
         try {
           setWhole(await set());
         } catch (error) {
           throw new Error(`nothing more was changed: ${messageOf(error)}`);
         }
       }
-      // The track before the selection: showing another lets the selection go, and what is to be selected is the new track's.
-      if (plan.showTrack !== null) chooseTrack(plan.showTrack);
-      if (plan.gridTicks !== null) setGrid(plan.gridTicks);
-      const range = plan.range;
-      if (range !== null) setViewRequest((last) => ({ serial: last.serial + 1, show: range }));
-      if (plan.selection !== null) setSelection(plan.selection);
+      showPlannedView(plan);
       return { done: plan.done, selection: plan.selection };
     },
-    [bridge, chooseTrack],
+    [settingsCallsFor, showPlannedView],
   );
 
   // The same in bars, as Claude is told it.

@@ -619,7 +619,7 @@ impl Project {
 
 #[cfg(test)]
 mod tests {
-    use super::{bar_counts, pad_called, two_words_meant_as_a_pad};
+    use super::{bar_counts, beat_name, pad_called, two_words_meant_as_a_pad};
     use crate::{Clip, Note, PPQ, Pad, Project, Sound, TimeSignature, TrackId, TrackSetting};
 
     const BAR: u64 = 4 * PPQ;
@@ -636,6 +636,12 @@ mod tests {
         let mut project = Project::new(120.0, TimeSignature::new(4, 4));
         project.add_track(name);
         project
+    }
+
+    #[test]
+    fn a_beat_is_named_by_its_note_value_and_one_with_no_name_as_a_fraction() {
+        let named: Vec<String> = [2, 4, 8, 16, 32].into_iter().map(beat_name).collect();
+        assert_eq!(named, ["a half note", "a quarter note", "an eighth note", "a sixteenth note", "a 1/32 note"]);
     }
 
     #[test]

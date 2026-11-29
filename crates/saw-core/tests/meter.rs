@@ -99,6 +99,23 @@ fn the_facts_claude_is_given_name_the_meter_and_what_a_beat_is() {
 }
 
 #[test]
+fn a_beat_of_a_half_or_a_sixteenth_note_is_named_for_claude_too() {
+    let in_meter = |numerator, denominator| {
+        Session::new(Project::empty(TimeSignature::new(numerator, denominator))).chat_context(&[], None)
+    };
+    let text = in_meter(2, 2);
+    assert!(
+        text.contains("time signature 2/2 (a beat is a half note, 1920 ticks; the tempo still counts quarter notes a minute)"),
+        "{text}"
+    );
+    let text = in_meter(7, 16);
+    assert!(
+        text.contains("time signature 7/16 (a beat is a sixteenth note, 240 ticks; the tempo still counts quarter notes a minute)"),
+        "{text}"
+    );
+}
+
+#[test]
 fn only_meters_the_app_can_count_are_accepted() {
     for (numerator, denominator) in [(4, 4), (3, 4), (6, 8), (12, 8), (5, 4), (7, 16), (2, 2)] {
         let ts = TimeSignature::try_new(numerator, denominator).unwrap();

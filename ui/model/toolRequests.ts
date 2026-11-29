@@ -1,10 +1,12 @@
-import type { NoteTransform, TrackChange } from "../bridge";
+import type { NotesWrite, NoteTransform, TrackChange } from "../bridge";
 import type { Bars } from "../viewChange";
 import { operationsChecking, type Operation } from "./operationFields";
 
 export type Checked<Request> = { readonly request: Request } | { readonly refusal: string };
 
 const refused = (refusal: string) => ({ refusal });
+
+export type Joining<Request> = Omit<Request, "into"> & { readonly extend: boolean };
 
 /** Highest bar number the core's 32-bit bar count can take. */
 const MAX_BAR = 0xffff_ffff;
@@ -218,4 +220,25 @@ export function readRegionRequest(input: unknown): Checked<Bars> {
     return refused(`INVALID_INPUT: start_bar and end_bar must be whole numbers from 1, got ${JSON.stringify(input)}`);
   }
   return { request: { startBar: start_bar, endBar: end_bar } };
+}
+
+const isLabelOrNone = (value: unknown): value is string | null => value === null || typeof value === "string";
+
+export function writeNotesRequest(input: unknown): Checked<Joining<NotesWrite>> {
+  const { track, start_bar, end_bar, notes, variation = null, extend = false } = inUse(input, { variation: "" });
+  if (
+    typeof track !== "string" ||
+    typeof notes !== "string" ||
+    !isBarNumber(start_bar) ||
+    !isBarNumber(end_bar) ||
+    !isLabelOrNone(variation) ||
+    typeof extend !== "boolean"
+  ) {
+    return refused(
+      "INVALID_INPUT: write_notes needs track (text), start_bar and end_bar (whole numbers from 1), " +
+        "notes (text, one note per line), variation (a short label, or empty for none) and extend (true or false). " +
+        `Got ${JSON.stringify(input)}`,
+    );
+  }
+  return { request: { track, startBar: start_bar, endBar: end_bar, notes, variation: trimmed(variation), extend } };
 }

@@ -38,6 +38,7 @@ import {
   TRACK_OPERATIONS,
   TRANSFORM_OPERATION_TABLE,
   UNCHANGED,
+  writeNotesRequest,
 } from "./toolRequests";
 
 function requested<Request>(checked: Checked<Request>): Request {
@@ -94,6 +95,8 @@ export interface Proposals {
 }
 
 export const NO_PROPOSALS: Proposals = { answering: () => null, open: () => null };
+
+const joinedProposal = (proposals: Proposals, extend: boolean) => proposals.answering() ?? (extend ? proposals.open() : null);
 
 /**
  * `write_notes`: the model's way to write notes out (it can also transform
@@ -163,42 +166,8 @@ export function writeNotesTool(
       },
     },
     async run(input) {
-      // Model output: check it before it reaches the core.
-      const { track, start_bar, end_bar, notes, variation = null, extend = false } = (input ?? {}) as Record<
-        string,
-        unknown
-      >;
-      // An empty label means none, as null does.
-      const blank = variation === null || (typeof variation === "string" && variation.trim() === "");
-      const labelled = typeof variation === "string" && !blank;
-      if (
-        typeof track !== "string" ||
-        typeof notes !== "string" ||
-        !isBarNumber(start_bar) ||
-        !isBarNumber(end_bar) ||
-        !(blank || labelled) ||
-        typeof extend !== "boolean"
-      ) {
-        throw new Error(
-          "INVALID_INPUT: write_notes needs track (text), start_bar and end_bar (whole numbers from 1), " +
-            "notes (text, one note per line), variation (a short label, or empty for none) and extend (true or false). " +
-            `Got ${JSON.stringify(input)}`,
-        );
-      }
-      // The proposal this write belongs to: the one this answer has started,
-      // else (when extending) the one already open. The core joins it if it is
-      // of the same kind: a plain write a plain proposal, a labelled one a set.
-      const joining = proposals.answering() ?? (extend ? proposals.open() : null);
-      const result = await fromCore(
-  bridge.writeNotes({
-            track,
-            startBar: start_bar,
-            endBar: end_bar,
-            notes,
-            variation: labelled ? (variation as string).trim() : null,
-            into: joining,
-          }),
-      );
+      const { extend, ...write } = requested(writeNotesRequest(input));
+      const result = await fromCore(bridge.writeNotes({ ...write, into: joinedProposal(proposals, extend) }));
       onProposed(result.project);
       return result.summary;
     },

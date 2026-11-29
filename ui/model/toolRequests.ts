@@ -1,6 +1,6 @@
-import type { BarsCopy, NotesWrite, NoteTransform, TrackChange } from "../bridge";
+import type { BarsCopy, NoteRef, NotesTransform, NotesWrite, NoteTransform, TrackChange } from "../bridge";
 import type { Bars } from "../viewChange";
-import { operationsChecking, type Operation } from "./operationFields";
+import { changeFrom, operationsChecking, type Operation } from "./operationFields";
 
 export type Checked<Request> = { readonly request: Request } | { readonly refusal: string };
 
@@ -164,7 +164,7 @@ export const TRANSFORM_OPERATION_TABLE: Record<(typeof OPERATIONS)[number], Tran
 
 const saidAsList = (items: readonly string[]) => `${items.slice(0, -1).join(", ")}, or ${items[items.length - 1]}`;
 
-export const OPERATIONS_SAID = saidAsList(
+const OPERATIONS_SAID = saidAsList(
   OPERATIONS.map((operation) => {
     const { fields, values } = TRANSFORM_OPERATION_TABLE[operation];
     return `${operation} with ${fields.join(" and ")} (${values})`;
@@ -285,4 +285,44 @@ export function copyBarsRequest(input: unknown): Checked<Joining<BarsCopy>> {
       extend,
     },
   };
+}
+
+interface BarsOfATrack {
+  readonly track: string;
+  readonly startBar: number;
+  readonly endBar: number;
+}
+
+function notesTargeted(target: unknown, track: unknown, startBar: unknown, endBar: unknown): "selection" | BarsOfATrack | null {
+  if (target === "selection") return "selection";
+  if (target === "bars" && typeof track === "string" && isBarNumber(startBar) && isBarNumber(endBar)) return { track, startBar, endBar };
+  return null;
+}
+
+export function transformNotesRequest(input: unknown, selected: readonly NoteRef[]): Checked<NotesTransform> {
+  const {
+    target,
+    track = null,
+    start_bar = null,
+    end_bar = null,
+    operation,
+    ...fields
+  } = inUse(input, { track: "", start_bar: NOT_IN_USE, end_bar: NOT_IN_USE, semitones: NOT_IN_USE, count: NOT_IN_USE, velocity: NOT_IN_USE, percent: NOT_IN_USE });
+  const transform = changeFrom(TRANSFORM_OPERATION_TABLE, operation, fields);
+  const targeted = notesTargeted(target, track, start_bar, end_bar);
+  if (!transform || !targeted) {
+    return refused(
+      'INVALID_INPUT: transform_notes needs target ("selection", or "bars" with track, start_bar and end_bar), ' +
+        `and operation with its own value: ${OPERATIONS_SAID}; count is at most ${MAX_STEPS} either way. ` +
+        `Got ${JSON.stringify(input)}`,
+    );
+  }
+  if (targeted !== "selection") return { request: { notes: null, ...targeted, transform } };
+  if (selected.length === 0) {
+    return refused(
+      'INVALID_INPUT: nothing is selected, so there is no selection to transform. Use target "bars" with a ' +
+        "track and a range of bars.",
+    );
+  }
+  return { request: { notes: [...selected], track: null, startBar: null, endBar: null, transform } };
 }

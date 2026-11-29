@@ -31,13 +31,12 @@ import {
   NO_STEP,
   NOT_IN_USE,
   OPERATIONS,
-  OPERATIONS_SAID,
   readRegionRequest,
   STEPS,
   SWITCH,
   TRACK_OPERATION_TABLE,
   TRACK_OPERATIONS,
-  TRANSFORM_OPERATION_TABLE,
+  transformNotesRequest,
   UNCHANGED,
   writeNotesRequest,
 } from "./toolRequests";
@@ -273,40 +272,8 @@ export function transformNotesTool(
       },
     },
     async run(input) {
-      // Model output: check it before it reaches the core.
-      const {
-        target,
-        track = null,
-        start_bar = null,
-        end_bar = null,
-        operation,
-        ...fields
-      } = inUse(input, { track: "", start_bar: NOT_IN_USE, end_bar: NOT_IN_USE, semitones: NOT_IN_USE, count: NOT_IN_USE, velocity: NOT_IN_USE, percent: NOT_IN_USE });
-      const transform = changeFrom(TRANSFORM_OPERATION_TABLE, operation, fields);
-      const inBars = target === "bars" && typeof track === "string" && isBarNumber(start_bar) && isBarNumber(end_bar);
-      if (!transform || !(target === "selection" || inBars)) {
-        throw new Error(
-          'INVALID_INPUT: transform_notes needs target ("selection", or "bars" with track, start_bar and end_bar), ' +
-            `and operation with its own value: ${OPERATIONS_SAID}; count is at most ${MAX_STEPS} either way. ` +
-            `Got ${JSON.stringify(input)}`,
-        );
-      }
-      const notes = target === "selection" ? [...selected()] : null;
-      if (notes !== null && notes.length === 0) {
-        throw new Error(
-          'INVALID_INPUT: nothing is selected, so there is no selection to transform. Use target "bars" with a ' +
-            "track and a range of bars.",
-        );
-      }
-      const result = await fromCore(
-  bridge.transformNotes({
-            notes,
-            track: inBars ? (track as string) : null,
-            startBar: inBars ? (start_bar as number) : null,
-            endBar: inBars ? (end_bar as number) : null,
-            transform,
-          }),
-      );
+      const transform = requested(transformNotesRequest(input, selected()));
+      const result = await fromCore(bridge.transformNotes(transform));
       onProposed(result.project);
       return result.summary;
     },

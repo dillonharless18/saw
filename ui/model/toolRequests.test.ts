@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { copyBarsRequest, readRegionRequest, writeNotesRequest } from "./toolRequests";
+import { copyBarsRequest, readRegionRequest, transformNotesRequest, writeNotesRequest } from "./toolRequests";
 
 const refusalOf = (checked: object) => ("refusal" in checked ? checked.refusal : null);
 
@@ -68,5 +68,38 @@ describe("what copy_bars' input asks for", () => {
     expect(refusalOf(copyBarsRequest({ ...COPY, times: 0 }))).not.toBeNull();
     expect(refusalOf(copyBarsRequest({ ...COPY, times: 999 }))).toBeNull();
     expect(refusalOf(copyBarsRequest({ ...COPY, times: 1000 }))).not.toBeNull();
+  });
+});
+
+describe("what transform_notes' input asks for", () => {
+  const UNUSED = { track: "", start_bar: 0, end_bar: 0, semitones: 0, step: "none", count: 0, velocity: 0, percent: 0 };
+  const SELECTED = [{ clipId: 1, noteId: 2 }];
+
+  it("is the operation over the bars of a track it names", () => {
+    expect(transformNotesRequest({ ...UNUSED, target: "bars", track: "Synth", start_bar: 2, end_bar: 3, operation: "transpose", semitones: 7 }, [])).toEqual({
+      request: { notes: null, track: "Synth", startBar: 2, endBar: 3, transform: { type: "transpose", semitones: 7 } },
+    });
+  });
+
+  it("is the operation over a copy of the notes selected, whatever bars it also names", () => {
+    const checked = transformNotesRequest({ ...UNUSED, target: "selection", track: "Synth", start_bar: 1, end_bar: 2, operation: "set_velocity", velocity: 90 }, SELECTED);
+    expect(checked).toEqual({
+      request: { notes: SELECTED, track: null, startBar: null, endBar: null, transform: { type: "setVelocity", velocity: 90 } },
+    });
+    expect("request" in checked && checked.request.notes).not.toBe(SELECTED);
+  });
+
+  it("is refused, saying to name bars, when it is to act on the selection and nothing is selected", () => {
+    expect(refusalOf(transformNotesRequest({ ...UNUSED, target: "selection", operation: "transpose", semitones: 1 }, []))).toBe(
+      'INVALID_INPUT: nothing is selected, so there is no selection to transform. Use target "bars" with a track and a range of bars.',
+    );
+  });
+
+  it("is refused, saying every operation, for a target or an operation it cannot make sense of", () => {
+    for (const wrong of [{ target: "bars" }, { target: "everything" }, { operation: "transpose", semitones: 0 }, { operation: "tidy" }]) {
+      expect(refusalOf(transformNotesRequest({ ...UNUSED, target: "selection", operation: "transpose", semitones: 1, ...wrong }, SELECTED)), JSON.stringify(wrong)).toMatch(
+        /^INVALID_INPUT: transform_notes needs target .* operation with its own value: transpose with semitones/,
+      );
+    }
   });
 });

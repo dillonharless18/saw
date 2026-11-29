@@ -1,7 +1,7 @@
 // Which track of the project is showing, and the project as the editor
 // sees it: that track's notes to work on, the rest to draw behind.
 
-import type { NoteView, PadView, ProjectView, ProposalView } from "./bridge";
+import type { NoteView, PadView, ProjectView, ProposalView, SoundView, TrackView } from "./bridge";
 import type { PitchRange } from "./pianoRoll/geometry";
 
 /** The project with one track showing. */
@@ -47,25 +47,45 @@ export interface ShownProject {
  * piano's.
  */
 export function showTrack(whole: ProjectView, wanted: number | null): ShownProject {
-  const showing =
-    whole.tracks.find((track) => track.id === wanted) ?? whole.tracks.find((track) => track.id === whole.trackId);
+  const showing = shownTrackOf(whole, wanted);
   const trackId = showing?.id ?? whole.trackId;
-  const project = { ...whole, trackId, notes: whole.notes.filter((note) => note.trackId === trackId) };
-  const seesOthers = whole.othersShown && (showing?.showsOthers ?? true);
-  const soundOf = (track: { sound: string } | undefined) => whole.sounds.find((sound) => sound.id === track?.sound);
-  const sound = soundOf(showing);
-  const drawnBehind = (id: number) => {
-    const other = whole.tracks.find((track) => track.id === id);
-    return (other?.shownOnOthers ?? true) && soundOf(other)?.kit === sound?.kit;
-  };
+  const sound = soundOfTrack(whole, showing);
+  const project = { ...whole, trackId, notes: notesOfTrack(whole, trackId) };
   return {
     trackId,
     project,
     onRoll: { ...project, proposal: onTrack(whole.proposal, trackId) },
-    behind: seesOthers ? whole.notes.filter((note) => note.trackId !== trackId && drawnBehind(note.trackId)) : [],
+    behind: notesBehind(whole, showing, trackId),
     pads: sound?.kit ? whole.pads : null,
-    home: sound ? { lowPitch: sound.lowPitch, highPitch: sound.highPitch } : null,
+    home: homeRowsOf(sound),
   };
+}
+
+const trackOf = (whole: ProjectView, id: number | null) => whole.tracks.find((track) => track.id === id);
+
+const shownTrackOf = (whole: ProjectView, wanted: number | null) => trackOf(whole, wanted) ?? trackOf(whole, whole.trackId);
+
+const soundOfTrack = (whole: ProjectView, track: TrackView | undefined) =>
+  whole.sounds.find((sound) => sound.id === track?.sound);
+
+const notesOfTrack = (whole: ProjectView, trackId: number | null) => whole.notes.filter((note) => note.trackId === trackId);
+
+const isShownOnOthers = (track: TrackView | undefined) => track?.shownOnOthers ?? true;
+
+const showsOthersHere = (whole: ProjectView, showing: TrackView | undefined) =>
+  whole.othersShown && (showing?.showsOthers ?? true);
+
+const homeRowsOf = (sound: SoundView | undefined): PitchRange | null =>
+  sound ? { lowPitch: sound.lowPitch, highPitch: sound.highPitch } : null;
+
+function notesBehind(whole: ProjectView, showing: TrackView | undefined, trackId: number | null): NoteView[] {
+  if (!showsOthersHere(whole, showing)) return [];
+  const kit = soundOfTrack(whole, showing)?.kit;
+  const drawnBehind = (id: number) => {
+    const other = trackOf(whole, id);
+    return isShownOnOthers(other) && soundOfTrack(whole, other)?.kit === kit;
+  };
+  return whole.notes.filter((note) => note.trackId !== trackId && drawnBehind(note.trackId));
 }
 
 /** `proposal` with only its part for the track `trackId`, or null if it has none (or there is no proposal). */

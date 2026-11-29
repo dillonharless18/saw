@@ -2,6 +2,7 @@ use std::f32::consts::TAU;
 
 use crate::route::Route;
 use crate::stereo::Stereo;
+use crate::strips::ChannelStrips;
 
 pub const CHORD_VOICES: usize = 16;
 
@@ -254,7 +255,7 @@ impl Voice {
         self.opening_left = opening_from(opening_left, self.env);
     }
 
-    fn next_sample(&mut self, frame: u64, levels: &[f32], sample_rate: f32) -> f32 {
+    fn next_sample(&mut self, frame: u64, sample_rate: f32) -> f32 {
         if self.stage == Stage::Idle {
             return 0.0;
         }
@@ -274,8 +275,7 @@ impl Voice {
         let sine = sine_under_the_saw(self.phase, self.patch.sine_under);
         advance(&mut self.phase, step);
         self.next_lowpass(raw);
-        let level = self.route.level(levels);
-        (self.lowpass + sine) * self.env * self.velocity_gain * level * self.patch.gain
+        (self.lowpass + sine) * self.env * self.velocity_gain * self.patch.gain
     }
 
     fn next_envelope(&self) -> Option<(Stage, f32)> {
@@ -489,12 +489,12 @@ impl<const VOICES: usize> Synth<VOICES> {
         self.voices = [Voice::IDLE; VOICES];
     }
 
-    pub fn next_sample(&mut self, frame: u64, levels: &[f32]) -> Stereo {
+    pub fn play_into(&mut self, strips: &mut ChannelStrips, frame: u64) {
         let sample_rate = self.sample_rate;
-        self.voices
-            .iter_mut()
-            .map(|voice| Stereo::centred(voice.next_sample(frame, levels, sample_rate)))
-            .sum()
+        for voice in self.voices.iter_mut().filter(|v| v.stage != Stage::Idle) {
+            let route = voice.route;
+            strips.take(route, Stereo::centred(voice.next_sample(frame, sample_rate)));
+        }
     }
 }
 
@@ -626,9 +626,9 @@ mod tests {
     #[test]
     fn a_voice_past_its_notes_end_releases_and_once_released_is_idle_and_silent() {
         let mut releasing = Voice { end_frame: 10, ..voice(Stage::Sustain, 0.5) };
-        releasing.next_sample(10, &[1.0], 48_000.0);
+        releasing.next_sample(10, 48_000.0);
         assert_eq!((releasing.stage, releasing.env), (Stage::Release, 0.25));
-        assert_eq!(releasing.next_sample(11, &[1.0], 48_000.0), 0.0);
+        assert_eq!(releasing.next_sample(11, 48_000.0), 0.0);
         assert_eq!(releasing.stage, Stage::Idle);
     }
 

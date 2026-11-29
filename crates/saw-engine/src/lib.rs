@@ -6,16 +6,20 @@ use rtrb::{Consumer, Producer, RingBuffer};
 use saw_core::{Pad, Project, Sound};
 
 mod drums;
+#[cfg(test)]
+mod each_track_on_its_own_strip;
 mod offline;
 pub mod output;
 mod route;
 mod stereo;
+mod strips;
 mod synth;
 
 pub use offline::render_offline;
 
 use drums::DrumKit;
 use stereo::Stereo;
+use strips::ChannelStrips;
 use synth::{
     ALTO_SAX, BARITONE_SAX, BASS, BELL, BRASS, CHORD_VOICES, ELECTRIC_PIANO, FLUTE, LEAD, NoteKey, ORGAN, PLUCK, Patch, STRINGS,
     SUB_BASS, SYNTH, Synth, TENOR_SAX, Voicing, WARM_PAD,
@@ -24,7 +28,6 @@ use synth::{
 const COMMAND_QUEUE_CAPACITY: usize = 256;
 const HANDED_BACK_QUEUE_CAPACITY: usize = 16;
 const FADE_SECONDS: f32 = 0.02;
-const LEVEL_GLIDE_SECONDS: f32 = 0.01;
 const LEVEL_SLOTS: usize = 64;
 const LAST_SLOT: usize = LEVEL_SLOTS - 1;
 const NOTHING_HAS_A_PLACE: f64 = 0.0;
@@ -183,7 +186,6 @@ fn slots_of(track_levels: &[(u32, f32)]) -> HashMap<u32, usize> {
     slots
 }
 
-const LEVEL_ARRIVED: f32 = 1e-5;
 const SILENT: f32 = 0.0;
 
 const AS_WRITTEN: [f32; LEVEL_SLOTS] = [1.0; LEVEL_SLOTS];
@@ -228,9 +230,8 @@ pub struct AudioProcessor {
     one_note: Synth<LEVEL_SLOTS>,
     drums: DrumKit,
     auditioned: DrumKit,
-    levels: [f32; LEVEL_SLOTS],
+    strips: ChannelStrips,
     levels_before: [f32; LEVEL_SLOTS],
-    level_glide: f32,
     playing: bool,
     fade_gain: f32,
     fade_step: f32,
@@ -259,9 +260,8 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             one_note: Synth::new(sample_rate, Voicing::OneNotePerTrack),
             drums: DrumKit::new(sample_rate),
             auditioned: DrumKit::new(sample_rate),
-            levels: [0.0; LEVEL_SLOTS],
+            strips: ChannelStrips::new(sample_rate),
             levels_before: [0.0; LEVEL_SLOTS],
-            level_glide: 1.0 - (-1.0 / (LEVEL_GLIDE_SECONDS * sample_rate as f32)).exp(),
             playing: false,
             fade_gain: 0.0,
             fade_step: 1.0 / (FADE_SECONDS * sample_rate as f32),
@@ -333,6 +333,7 @@ impl AudioProcessor {
     }
 
     fn next_frame(&mut self) -> Stereo {
+        self.strips.clear();
         self.advance_fade();
         let music = if self.fade_gain > 0.0 {
             self.next_sequence_sample() * self.fade_gain
@@ -440,14 +441,9 @@ impl AudioProcessor {
     }
 
     fn carry_levels_over_from(&mut self, old: &Sequence) {
-        let was = self.levels;
+        let was = *self.strips.levels();
         self.levels_before = was;
-        let nothing_sounding = self.nothing_is_sounding();
-        for slot in 0..LEVEL_SLOTS {
-            let target = self.sequence.level_for(slot);
-            let before = self.sequence.track_levels.get(slot).and_then(|(track, _)| level_it_had(old, &was, *track));
-            self.levels[slot] = if nothing_sounding { target } else { before.unwrap_or(target) };
-        }
+        self.strips.set_levels(carried_levels(&self.sequence, old, &was, self.nothing_is_sounding()));
     }
 
     fn nothing_is_sounding(&self) -> bool {
@@ -455,9 +451,8 @@ impl AudioProcessor {
     }
 
     fn settle_levels(&mut self) {
-        for slot in 0..LEVEL_SLOTS {
-            self.levels[slot] = self.sequence.level_for(slot);
-        }
+        let seq = &self.sequence;
+        self.strips.settle_at(|slot| seq.level_for(slot));
     }
 
     fn move_to(&mut self, frame: u64) {
@@ -488,9 +483,9 @@ impl AudioProcessor {
     fn next_sequence_sample(&mut self) -> Stereo {
         self.start_due_notes();
         self.glide_levels();
-        let sample = self.synth.next_sample(self.position, &self.levels)
-            + self.one_note.next_sample(self.position, &self.levels)
-            + self.drums.next_sample(&self.levels);
+        self.synth.play_into(&mut self.strips, self.position);
+        self.one_note.play_into(&mut self.strips, self.position);
+        let sample = self.strips.mixed() + self.drums.next_sample(self.strips.levels());
         self.step_on_and_wrap_at_the_loop_end();
         sample
     }
@@ -517,10 +512,7 @@ impl AudioProcessor {
 
     fn glide_levels(&mut self) {
         let seq = &self.sequence;
-        let slots = seq.track_levels.len().min(LEVEL_SLOTS);
-        for (slot, level) in self.levels[..slots].iter_mut().enumerate() {
-            *level = glided(*level, seq.level_for(slot), self.level_glide);
-        }
+        self.strips.glide_to(|slot| seq.level_for(slot), seq.track_levels.len());
     }
 
     fn step_on_and_wrap_at_the_loop_end(&mut self) {
@@ -542,14 +534,17 @@ impl AudioProcessor {
     }
 }
 
+fn carried_levels(new: &Sequence, old: &Sequence, was: &[f32; LEVEL_SLOTS], nothing_sounding: bool) -> [f32; LEVEL_SLOTS] {
+    std::array::from_fn(|slot| {
+        let target = new.level_for(slot);
+        let before = new.track_levels.get(slot).and_then(|(track, _)| level_it_had(old, was, *track));
+        if nothing_sounding { target } else { before.unwrap_or(target) }
+    })
+}
+
 fn level_it_had(old: &Sequence, was: &[f32; LEVEL_SLOTS], track: u32) -> Option<f32> {
     let old_slot = old.track_levels.iter().position(|(id, _)| *id == track)?;
     (old_slot < LEVEL_SLOTS).then(|| was[old_slot])
-}
-
-fn glided(level: f32, target: f32, glide: f32) -> f32 {
-    let apart = target - level;
-    if apart.abs() < LEVEL_ARRIVED { target } else { level + apart * glide }
 }
 
 #[cfg(test)]
@@ -574,11 +569,21 @@ mod tests {
         assert_eq!(Played::of(Sound::DrumKit, Pad::OpenHat.pitch() + 1), None);
     }
 
+    fn with_levels(track_levels: &[(u32, f32)]) -> Sequence {
+        Sequence { track_levels: track_levels.to_vec(), ..Sequence::empty() }
+    }
+
     #[test]
-    fn a_level_glides_by_its_share_of_the_way_and_arrives_once_nearer_than_the_threshold() {
-        assert_eq!(glided(1.0, 0.0, 0.25), 0.75);
-        assert_eq!(glided(LEVEL_ARRIVED, 0.0, 0.25), LEVEL_ARRIVED * 0.75);
-        assert_eq!(glided(LEVEL_ARRIVED / 2.0, 0.0, 0.25), 0.0);
+    fn a_track_keeps_the_level_it_was_at_in_its_new_slot_while_sounding_and_takes_its_own_when_silent() {
+        let old = with_levels(&[(7, 1.0), (8, 0.5)]);
+        let new = with_levels(&[(8, 0.5), (9, 0.25)]);
+        let mut was = [0.0; LEVEL_SLOTS];
+        was[..2].copy_from_slice(&[0.9, 0.3]);
+
+        let sounding = carried_levels(&new, &old, &was, false);
+        assert_eq!(sounding[..3], [0.3, 0.25, SILENT]);
+        let silent = carried_levels(&new, &old, &was, true);
+        assert_eq!(silent[..3], [0.5, 0.25, SILENT]);
     }
 
     #[test]

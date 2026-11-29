@@ -1,4 +1,4 @@
-import type { NotesWrite, NoteTransform, TrackChange } from "../bridge";
+import type { BarsCopy, NotesWrite, NoteTransform, TrackChange } from "../bridge";
 import type { Bars } from "../viewChange";
 import { operationsChecking, type Operation } from "./operationFields";
 
@@ -241,4 +241,48 @@ export function writeNotesRequest(input: unknown): Checked<Joining<NotesWrite>> 
     );
   }
   return { request: { track, startBar: start_bar, endBar: end_bar, notes, variation: trimmed(variation), extend } };
+}
+
+const isTimes = (value: unknown): value is number => isWhole(value) && value >= 1 && value <= MAX_BARS;
+
+const isOneTrackOrEvery = (track: unknown, everyTrack: boolean): track is string | null => (everyTrack ? track === null : isName(track));
+
+export function copyBarsRequest(input: unknown): Checked<Joining<BarsCopy>> {
+  const {
+    track = null,
+    every_track = false,
+    from_start_bar,
+    from_end_bar,
+    to_start_bar,
+    times,
+    variation = null,
+    extend = false,
+  } = inUse(input, { track: "", variation: "" });
+  if (
+    typeof every_track !== "boolean" ||
+    !isOneTrackOrEvery(track, every_track) ||
+    !isBarNumber(from_start_bar) ||
+    !isBarNumber(from_end_bar) ||
+    !isBarNumber(to_start_bar) ||
+    !isTimes(times) ||
+    !isLabelOrNone(variation) ||
+    typeof extend !== "boolean"
+  ) {
+    return refused(
+      'INVALID_INPUT: copy_bars needs track (its name) with every_track false, or track "" with every_track true; from_start_bar, from_end_bar ' +
+        `and to_start_bar (whole numbers from 1), times (a whole number from 1 to ${MAX_BARS}), variation (a ` +
+        `label, or empty for none) and extend (true or false). Got ${JSON.stringify(input)}`,
+    );
+  }
+  return {
+    request: {
+      track,
+      fromStartBar: from_start_bar,
+      fromEndBar: from_end_bar,
+      toStartBar: to_start_bar,
+      times,
+      variation: trimmed(variation),
+      extend,
+    },
+  };
 }

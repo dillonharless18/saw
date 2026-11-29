@@ -2,7 +2,7 @@
 // changing the project's settings, and changing its tracks. There is none for saving, opening or
 // creating a project: those stay with the user.
 
-import type { BarsCopy, Bridge, MixChange, NoteRef, ProjectView, ScaleInfo, SettingsResult, SoundView } from "../bridge";
+import type { Bridge, MixChange, NoteRef, ProjectView, ScaleInfo, SettingsResult, SoundView } from "../bridge";
 import { messageOf } from "../errors";
 import { NO_VIEW_CHANGE, type Bars, type ViewChange, type ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
@@ -10,6 +10,7 @@ import type { Tool } from "./chat";
 import { changeFrom } from "./operationFields";
 import {
   barsOf,
+  copyBarsRequest,
   type Checked,
   FULL_VOLUME,
   inUse,
@@ -594,48 +595,8 @@ export function copyBarsTool(
       },
     },
     async run(input) {
-      // Model output: check it before it reaches the core.
-      const {
-        track = null,
-        every_track = false,
-        from_start_bar,
-        from_end_bar,
-        to_start_bar,
-        times,
-        variation = null,
-        extend = false,
-      } = inUse(input, { track: "", variation: "" });
-      // No label, once blank ones are counted as none.
-      const blank = variation === null;
-      const wellFormed =
-        // Every track, said outright, or one track by name: never the first by leaving the name out.
-        typeof every_track === "boolean" &&
-        (every_track ? track === null : isName(track)) &&
-        isBarNumber(from_start_bar) &&
-        isBarNumber(from_end_bar) &&
-        isBarNumber(to_start_bar) &&
-        isWhole(times) &&
-        times >= 1 &&
-        times <= MAX_BARS &&
-        (blank || typeof variation === "string") &&
-        typeof extend === "boolean";
-      if (!wellFormed) {
-        throw new Error(
-          'INVALID_INPUT: copy_bars needs track (its name) with every_track false, or track "" with every_track true; from_start_bar, from_end_bar ' +
-            `and to_start_bar (whole numbers from 1), times (a whole number from 1 to ${MAX_BARS}), variation (a ` +
-            `label, or empty for none) and extend (true or false). Got ${JSON.stringify(input)}`,
-        );
-      }
-      const copy: BarsCopy = {
-        track: track as string | null,
-        fromStartBar: from_start_bar as number,
-        fromEndBar: from_end_bar as number,
-        toStartBar: to_start_bar as number,
-        times: times as number,
-        variation: blank ? null : (variation as string).trim(),
-        into: proposals.answering() ?? (extend ? proposals.open() : null),
-      };
-      const result = await fromCore(bridge.copyBars(copy));
+      const { extend, ...copy } = requested(copyBarsRequest(input));
+      const result = await fromCore(bridge.copyBars({ ...copy, into: joinedProposal(proposals, extend) }));
       onProposed(result.project);
       return result.summary;
     },

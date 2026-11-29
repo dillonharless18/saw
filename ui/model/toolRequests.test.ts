@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { readRegionRequest, writeNotesRequest } from "./toolRequests";
+import { copyBarsRequest, readRegionRequest, writeNotesRequest } from "./toolRequests";
 
 const refusalOf = (checked: object) => ("refusal" in checked ? checked.refusal : null);
 
@@ -40,5 +40,33 @@ describe("what write_notes' input asks for", () => {
     for (const wrong of [{ track: 3 }, { notes: null }, { start_bar: 0 }, { end_bar: 1.5 }, { variation: 2 }, { extend: "yes" }]) {
       expect(refusalOf(writeNotesRequest({ ...WRITE, ...wrong })), JSON.stringify(wrong)).toMatch(/^INVALID_INPUT: write_notes needs track \(text\)/);
     }
+  });
+});
+
+describe("what copy_bars' input asks for", () => {
+  const COPY = { track: "Synth", every_track: false, from_start_bar: 1, from_end_bar: 4, to_start_bar: 5, times: 3, variation: "", extend: false };
+
+  it("is the copy it names, on one track, with no label for an empty one", () => {
+    expect(copyBarsRequest(COPY)).toEqual({
+      request: { track: "Synth", fromStartBar: 1, fromEndBar: 4, toStartBar: 5, times: 3, variation: null, extend: false },
+    });
+  });
+
+  it("is on no one track when every track is said outright, with a trimmed label and whether to extend", () => {
+    expect(copyBarsRequest({ ...COPY, track: "", every_track: true, variation: " 2 ", extend: true })).toMatchObject({
+      request: { track: null, variation: "2", extend: true },
+    });
+  });
+
+  it("is refused for a track left out without every track said, or a track named with it", () => {
+    expect(refusalOf(copyBarsRequest({ ...COPY, track: "" }))).toMatch(/^INVALID_INPUT: copy_bars needs track \(its name\)/);
+    expect(refusalOf(copyBarsRequest({ ...COPY, every_track: true }))).not.toBeNull();
+    expect(refusalOf(copyBarsRequest({ ...COPY, every_track: "yes" }))).not.toBeNull();
+  });
+
+  it("is refused for no copies or more than a project has bars", () => {
+    expect(refusalOf(copyBarsRequest({ ...COPY, times: 0 }))).not.toBeNull();
+    expect(refusalOf(copyBarsRequest({ ...COPY, times: 999 }))).toBeNull();
+    expect(refusalOf(copyBarsRequest({ ...COPY, times: 1000 }))).not.toBeNull();
   });
 });

@@ -275,3 +275,15 @@ describe("which rows a key marks", () => {
     expect([rowInKey(60, dMajor), rowInKey(65, dMajor)]).toEqual(["none", "none"]);
   });
 });
+
+describe("a track of a million notes", () => {
+  const notes = Array.from({ length: 1_000_000 }, (_, i) => ({ pitch: 40 + (i % 30), startTick: i, durationTicks: 1 }));
+  notes[1] = { ...notes[1], pitch: 20 };
+  notes[2] = { ...notes[2], pitch: 100 };
+
+  it("is fitted and kept in view like any other", () => {
+    expect(stablePitchRange(null, notes)).toEqual({ lowPitch: 18, highPitch: 102 });
+    expect(stablePitchRange({ lowPitch: 48, highPitch: 71 }, notes)).toEqual({ lowPitch: 18, highPitch: 102 });
+    expect(fitViewport(notes, { startTick: 0, endTick: 3_840 }, { width: 800, height: 600 }).rows).toEqual(semitoneRows({ lowPitch: 18, highPitch: 102 }));
+  });
+});

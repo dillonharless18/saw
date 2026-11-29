@@ -2,6 +2,7 @@
 // the gestures in PianoRoll.tsx turn their results into core commands.
 
 import { pitchAt, rowOf, rowSpan, type Cell, type NoteLike, type Rows } from "./geometry";
+import { highest, lowest } from "./extent";
 
 /** The start of the grid step `tick` falls in. */
 export function snapDown(tick: number, grid: number): number {
@@ -36,10 +37,10 @@ export function moveDelta(selected: readonly NoteLike[], from: Cell, to: Cell, g
   const starts = selected.map((n) => n.startTick);
   const rows = selected.map((n) => rowOf(n.pitch, bounds.rows));
   const { low, high } = rowSpan(bounds.rows);
-  const earliest = Math.ceil((bounds.startTick - Math.min(...starts)) / grid) * grid;
-  const latest = Math.floor((bounds.endTick - 1 - Math.max(...starts)) / grid) * grid;
+  const earliest = Math.ceil((bounds.startTick - lowest(starts)) / grid) * grid;
+  const latest = Math.floor((bounds.endTick - 1 - highest(starts)) / grid) * grid;
   const deltaTicks = clamp(Math.round((to.tick - from.tick) / grid) * grid, earliest, latest);
-  const deltaRows = clamp(to.row - from.row, low - Math.min(...rows), high - Math.max(...rows));
+  const deltaRows = clamp(to.row - from.row, low - lowest(rows), high - highest(rows));
   return { deltaTicks, deltaRows };
 }
 
@@ -71,7 +72,7 @@ export function resizeDelta(
   const travel = toTick - fromTick;
   let delta = Math.round((end + travel) / grid) * grid - end;
 
-  const shortest = Math.min(...selected.map((n) => n.durationTicks));
+  const shortest = lowest(selected.map((n) => n.durationTicks));
   const shortfall = Math.min(grid, shortest) - (shortest + delta);
   if (shortfall > 0) delta += Math.ceil(shortfall / grid) * grid;
 
@@ -86,8 +87,8 @@ export function resizeDelta(
  * and duplicating again repeats the phrase evenly.
  */
 export function duplicateShift(selected: readonly NoteLike[], grid: number): number {
-  const start = Math.min(...selected.map((n) => n.startTick));
-  const end = Math.max(...selected.map((n) => n.startTick + n.durationTicks));
+  const start = lowest(selected.map((n) => n.startTick));
+  const end = highest(selected.map((n) => n.startTick + n.durationTicks));
   return Math.max(1, Math.ceil((end - start) / grid)) * grid;
 }
 
@@ -110,7 +111,7 @@ export interface CopiedNote {
  * far off it.
  */
 export function copyOf(selected: readonly PlacedNote[], grid: number): CopiedNote[] {
-  const anchor = snapDown(Math.min(...selected.map((n) => n.startTick)), grid);
+  const anchor = snapDown(lowest(selected.map((n) => n.startTick)), grid);
   return selected.map(({ pitch, startTick, durationTicks, velocity }) => ({
     pitch,
     offsetTicks: startTick - anchor,

@@ -168,3 +168,15 @@ describe("a note that is already beyond what the keys can reach", () => {
     expect(louder([{ velocity: 0 }], 10)).toEqual([10]);
   });
 });
+
+describe("a selection of a million notes", () => {
+  const notes = Array.from({ length: 1_000_000 }, (_, i) => ({ pitch: 60 + (i % 2), startTick: 960 + (i % 960), durationTicks: 240, velocity: 100 }));
+  const bounds = { startTick: 0, endTick: 7_680, rows: semitoneRows({ lowPitch: 48, highPitch: 71 }) };
+
+  it("is moved, resized, duplicated and copied like any other", () => {
+    expect(moveDelta(notes, { tick: 0, row: 0 }, { tick: -9_600, row: 0 }, 240, bounds).deltaTicks).toBe(-960);
+    expect(resizeDelta(notes, notes[0], 1_200, 1_440, 240)).toBe(240);
+    expect(duplicateShift(notes, 240)).toBe(1_200);
+    expect(copyOf(notes, 240)[0].offsetTicks).toBe(0);
+  });
+});

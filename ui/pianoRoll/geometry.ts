@@ -2,6 +2,7 @@
 // Pure functions, shared by drawing and hit-testing.
 
 import { pitchName } from "./noteText";
+import { highest, lowest } from "./extent";
 
 /** The visible window of the piano roll and its size in pixels. */
 export interface Viewport {
@@ -177,8 +178,8 @@ function fitPitchRange(notes: readonly NoteLike[], home: PitchRange = EMPTY_RANG
   let low = home.lowPitch;
   let high = home.highPitch;
   if (notes.length > 0) {
-    low = Math.min(...notes.map((n) => n.pitch)) - PITCH_MARGIN;
-    high = Math.max(...notes.map((n) => n.pitch)) + PITCH_MARGIN;
+    low = lowest(notes.map((n) => n.pitch)) - PITCH_MARGIN;
+    high = highest(notes.map((n) => n.pitch)) + PITCH_MARGIN;
   }
   const extra = MIN_ROWS - (high - low + 1);
   if (extra > 0) {
@@ -206,11 +207,11 @@ export function fitViewport(
 export function stablePitchRange(shown: PitchRange | null, notes: readonly NoteLike[], home?: PitchRange): PitchRange {
   if (!shown) return fitPitchRange(notes, home);
   const pitches = notes.map((n) => n.pitch);
-  const lowest = Math.min(...pitches);
-  const highest = Math.max(...pitches);
+  const low = lowest(pitches);
+  const high = highest(pitches);
   return {
-    lowPitch: lowest < shown.lowPitch ? lowest - PITCH_MARGIN : shown.lowPitch,
-    highPitch: highest > shown.highPitch ? highest + PITCH_MARGIN : shown.highPitch,
+    lowPitch: low < shown.lowPitch ? low - PITCH_MARGIN : shown.lowPitch,
+    highPitch: high > shown.highPitch ? high + PITCH_MARGIN : shown.highPitch,
   };
 }
 

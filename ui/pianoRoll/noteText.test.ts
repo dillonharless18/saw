@@ -52,3 +52,10 @@ describe("what the header says about the selection", () => {
     expect(spanText([at(3 * BAR), at(BAR), at(2 * BAR)], FOUR_FOUR)).toBe("bars 2 to 4");
   });
 });
+
+describe("a selection of a million notes", () => {
+  it("is written as the bars it starts in", () => {
+    const notes = Array.from({ length: 1_000_000 }, (_, i) => ({ pitch: 60, startTick: BAR + (i % (2 * BAR)), durationTicks: 1 }));
+    expect(spanText(notes, FOUR_FOUR)).toBe("bars 2 to 3");
+  });
+});

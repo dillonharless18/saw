@@ -3,6 +3,7 @@
 // read matches what it reads.
 
 import type { Meter, NoteLike } from "./geometry";
+import { highest, lowest } from "./extent";
 
 export type { Meter };
 
@@ -58,6 +59,6 @@ export function noteText(
 /** Several notes for the header: the bars they start in, `bar 3` or `bars 2 to 4`. */
 export function spanText(notes: readonly NoteLike[], meter: Meter): string {
   const bars = notes.map((n) => barOf(n.startTick, meter));
-  const [first, last] = [Math.min(...bars), Math.max(...bars)];
+  const [first, last] = [lowest(bars), highest(bars)];
   return first === last ? `bar ${first}` : `bars ${first} to ${last}`;
 }

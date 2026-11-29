@@ -1,0 +1,207 @@
+import type { NoteTransform, TrackChange } from "../bridge";
+import type { Bars } from "../viewChange";
+import { operationsChecking, type Operation } from "./operationFields";
+
+/** Highest bar number the core's 32-bit bar count can take. */
+const MAX_BAR = 0xffff_ffff;
+
+// No field of any tool is "a type or null". Anthropic's API compiles the
+// schemas of every strict tool in a request together and refuses more than
+// 16 fields that can be of more than one type (its structured-outputs page,
+// read 2026-11-23), and these tools had 28. So a field says "not in use" or
+// "leave this alone" with a plain value of its own type: `NOT_IN_USE` for a
+// number, an empty text for a name, a word for a switch (`SWITCH`). The
+// tools still take null where they did, so a model that sends one is not
+// refused.
+
+/**
+ * What a number field holds when it is not in use. No bar, velocity or
+ * tempo is 0, and where a count or a number of semitones could be, 0 of it
+ * would do nothing and is refused anyway.
+ */
+export const NOT_IN_USE = 0;
+/** What a volume field holds to leave the volume as it is (0 being silence). */
+export const LEAVE_VOLUME = -1;
+/**
+ * What a field of words says to leave a thing as it is: the key, the Grid,
+ * the selection, a switch. A word, since Anthropic's API refuses a list of
+ * choices (`enum`) on a field that may also be null.
+ */
+export const UNCHANGED = "unchanged";
+/** What an on/off field holds: on, off, or left as it is. */
+export const SWITCH = ["on", "off", UNCHANGED] as const;
+
+/**
+ * A tool's input with null wherever a field is not in use, which is how
+ * the checks below know it. `notInUse` names each such number or text
+ * field with the value that says so (blank text counts, for ""), and
+ * `switches` the on/off fields, whose words become true, false or null.
+ */
+export function inUse(input: unknown, notInUse: Record<string, number | string>, switches: readonly string[] = []): Record<string, unknown> {
+  const fields = { ...((input ?? {}) as Record<string, unknown>) };
+  for (const [name, unused] of Object.entries(notInUse)) {
+    if (saysNotInUse(fields[name], unused)) fields[name] = null;
+  }
+  for (const name of switches) {
+    const word = fields[name];
+    if (isSwitchWord(word)) fields[name] = SWITCH_SAYS[word];
+  }
+  return fields;
+}
+
+const isBlank = (value: unknown) => typeof value === "string" && value.trim() === "";
+
+const saysNotInUse = (value: unknown, unused: number | string) => value === unused || (unused === "" && isBlank(value));
+
+const SWITCH_SAYS: Readonly<Record<(typeof SWITCH)[number], boolean | null>> = { on: true, off: false, [UNCHANGED]: null };
+
+const isSwitchWord = (value: unknown): value is (typeof SWITCH)[number] => typeof value === "string" && Object.hasOwn(SWITCH_SAYS, value);
+
+/** A whole number. */
+export const isWhole = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value);
+
+export const isBarNumber = (value: unknown): value is number => isWhole(value) && value >= 1 && value <= MAX_BAR;
+
+/** The steps notes can be quantised to, by name, in ticks (960 to a quarter note): the Grid menu's. */
+export const STEPS: Record<string, number> = { "1/4": 960, "1/8": 480, "1/16": 240, "1/32": 120 };
+/** What `step` says when the operation is not a quantise. A word: see `UNCHANGED`. */
+export const NO_STEP = "none";
+/** The quietest and loudest a note can be made. */
+export const MIN_VELOCITY = 1;
+export const MAX_VELOCITY = 127;
+
+/** The furthest a transpose can go: from the lowest note there is to the highest. */
+const MAX_SEMITONES = 127;
+/** The most velocities, and lengths, can be scaled by: enough to take the softest note to the hardest. */
+const MAX_PERCENT = 12_700;
+
+export const OPERATIONS = [
+  "transpose",
+  "quantise",
+  "set_velocity",
+  "scale_velocity",
+  "move",
+  "set_length",
+  "change_length",
+  "scale_length",
+  "shift_pad",
+] as const;
+/** The most steps notes can be moved, or be long, in one call: about a 999-bar project of 4/4 in 1/32s. */
+export const MAX_STEPS = 32_000;
+
+const isStepName = (value: unknown): value is string => typeof value === "string" && Object.hasOwn(STEPS, value);
+
+const transformOperation = operationsChecking({ semitones: isWhole, step: isStepName, count: isWhole, velocity: isWhole, percent: isWhole });
+
+interface TransformOperation extends Operation<NoteTransform> {
+  readonly values: string;
+}
+
+const isCountEitherWay = ({ count }: { count: number }) => count !== 0 && Math.abs(count) <= MAX_STEPS;
+const isPercent = ({ percent }: { percent: number }) => percent > 0 && percent <= MAX_PERCENT;
+const PERCENT_VALUES = "a whole number above 0";
+
+export const TRANSFORM_OPERATION_TABLE: Record<(typeof OPERATIONS)[number], TransformOperation> = {
+  transpose: {
+    ...transformOperation(
+      { semitones: "needed" },
+      ({ semitones }) => ({ type: "transpose", semitones }),
+      ({ semitones }) => semitones !== 0 && Math.abs(semitones) <= MAX_SEMITONES,
+    ),
+    values: `a whole number, not 0, at most ${MAX_SEMITONES} either way`,
+  },
+  quantise: {
+    ...transformOperation({ step: "needed" }, ({ step }) => ({ type: "quantise", stepTicks: STEPS[step] })),
+    values: Object.keys(STEPS).join(", "),
+  },
+  set_velocity: {
+    ...transformOperation(
+      { velocity: "needed" },
+      ({ velocity }) => ({ type: "setVelocity", velocity }),
+      ({ velocity }) => velocity >= MIN_VELOCITY && velocity <= MAX_VELOCITY,
+    ),
+    values: `${MIN_VELOCITY} to ${MAX_VELOCITY}`,
+  },
+  scale_velocity: {
+    ...transformOperation({ percent: "needed" }, ({ percent }) => ({ type: "scaleVelocity", percent }), isPercent),
+    values: PERCENT_VALUES,
+  },
+  move: {
+    ...transformOperation({ step: "needed", count: "needed" }, ({ step, count }) => ({ type: "move", ticks: count * STEPS[step] }), isCountEitherWay),
+    values: "a whole number, not 0, negative for earlier",
+  },
+  set_length: {
+    ...transformOperation(
+      { step: "needed", count: "needed" },
+      ({ step, count }) => ({ type: "setLength", ticks: count * STEPS[step] }),
+      ({ count }) => count >= 1 && count <= MAX_STEPS,
+    ),
+    values: "a whole number from 1",
+  },
+  change_length: {
+    ...transformOperation(
+      { step: "needed", count: "needed" },
+      ({ step, count }) => ({ type: "changeLength", ticks: count * STEPS[step] }),
+      isCountEitherWay,
+    ),
+    values: "a whole number, not 0, negative for shorter",
+  },
+  scale_length: {
+    ...transformOperation({ percent: "needed" }, ({ percent }) => ({ type: "scaleLength", percent }), isPercent),
+    values: PERCENT_VALUES,
+  },
+  shift_pad: {
+    ...transformOperation({ count: "needed" }, ({ count }) => ({ type: "shiftPad", pads: count }), isCountEitherWay),
+    values: "a whole number, not 0, negative for down",
+  },
+};
+
+const saidAsList = (items: readonly string[]) => `${items.slice(0, -1).join(", ")}, or ${items[items.length - 1]}`;
+
+export const OPERATIONS_SAID = saidAsList(
+  OPERATIONS.map((operation) => {
+    const { fields, values } = TRANSFORM_OPERATION_TABLE[operation];
+    return `${operation} with ${fields.join(" and ")} (${values})`;
+  }),
+);
+
+/** The most bars a project can have, and its tempo range, as in the core (said in the tool's description). */
+export const MAX_BARS = 999;
+export const MIN_TEMPO = 20;
+export const MAX_TEMPO = 300;
+
+export const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+/** What `key_root` says to take the project out of its key. */
+export const NO_KEY = "none";
+
+/** What `change_track` can do to the tracks, one at a call. */
+export const TRACK_OPERATIONS = ["add", "duplicate", "rename", "delete", "set_sound"] as const;
+/** What `sound` says when the operation is not one that names a sound. A word: see `UNCHANGED`. */
+export const NO_SOUND = "none";
+
+/** Text with something in it. */
+export const isName = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
+
+const trackOperation = operationsChecking({ track: isName, name: isName, sound: isName });
+
+const trimmed = (name: string | null) => (name === null ? null : name.trim());
+
+export const TRACK_OPERATION_TABLE: Record<(typeof TRACK_OPERATIONS)[number], Operation<TrackChange>> = {
+  add: trackOperation({ name: "optional", sound: "needed" }, ({ name, sound }) => ({ type: "add", name: trimmed(name), sound })),
+  duplicate: trackOperation({ track: "needed", name: "optional" }, ({ track, name }) => ({ type: "duplicate", track, name: trimmed(name) })),
+  rename: trackOperation({ track: "needed", name: "needed" }, ({ track, name }) => ({ type: "rename", track, name: name.trim() })),
+  delete: trackOperation({ track: "needed" }, ({ track }) => ({ type: "delete", track })),
+  set_sound: trackOperation({ track: "needed", sound: "needed" }, ({ track, sound }) => ({ type: "setSound", track, sound })),
+};
+
+/** The top of a track's fader, as a percentage: where it plays as written. */
+export const FULL_VOLUME = 100;
+/** The largest number the core's volume field can carry; anything over `FULL_VOLUME` it refuses, with a reason. */
+export const MOST_A_VOLUME_HOLDS = 255;
+
+/** The range of bars two inputs give, if they are two bar numbers in order; null if both are null. */
+export function barsOf(startBar: unknown, endBar: unknown): Bars | null | "malformed" {
+  if (startBar === null && endBar === null) return null;
+  return isBarNumber(startBar) && isBarNumber(endBar) && startBar <= endBar ? { startBar, endBar } : "malformed";
+}

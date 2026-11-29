@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { createFakeBridge, settingsAsked, SOUNDS } from "../testing/fakeBridge";
 import { NO_VIEW_CHANGE, type ViewChange } from "../viewChange";
-import { changeTrackTool, claudeTools, copyBarsTool, NO_PROPOSALS, mixTrackTool, readRegionTool, setNotesBehindTool, setViewTool, setProjectTool, TRANSFORM_OPERATION_TABLE, transformNotesTool, writeNotesTool } from "./tools";
+import { changeTrackTool, claudeTools, copyBarsTool, NO_PROPOSALS, mixTrackTool, readRegionTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
+import { TRANSFORM_OPERATION_TABLE } from "./toolRequests";
 
 describe("the read_region tool", () => {
   it("reads the bars the model names", async () => {

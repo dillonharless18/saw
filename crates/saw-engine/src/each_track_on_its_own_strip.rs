@@ -1,7 +1,7 @@
 use saw_core::{Clip, Command, Note, Project, Sound, TimeSignature, TrackId, TrackSetting};
 
 use crate::stereo::Stereo;
-use crate::{AudioProcessor, Sequence, create_engine};
+use crate::{AudioProcessor, EngineHandle, Sequence, create_engine};
 
 const SAMPLE_RATE: u32 = 16_000;
 const HALF_A_SECOND: usize = SAMPLE_RATE as usize / 2;
@@ -14,11 +14,14 @@ const C4: u8 = 60;
 const E4: u8 = 64;
 const G4: u8 = 67;
 const A1: u8 = 33;
+const E2: u8 = 40;
 const TURNED_DOWN: f32 = 0.6;
 const ROUNDING: f32 = 1e-6;
 const HEARD: f32 = 1e-3;
+const CLEARLY_HEARD: f32 = 0.05;
 const FIRST: usize = 0;
 const SECOND: usize = 1;
+const SYNTH_AND_STRINGS_RENDERED_BEFORE_THE_STRIPS: &[u8] = include_bytes!("../tests/golden/two_tracks_before_the_strips.f32");
 
 struct Frame {
     out: Stereo,
@@ -28,7 +31,7 @@ struct Frame {
 
 fn notes_for(sound: Sound) -> Vec<Note> {
     match sound {
-        Sound::Bass => vec![Note::new(A1, 0, BEAT, LOUD), Note::new(A1 + 7, BEAT / 2, BEAT, LOUD)],
+        Sound::Bass => vec![Note::new(A1, 0, BEAT, LOUD), Note::new(E2, BEAT / 2, BEAT, LOUD)],
         _ => vec![Note::new(C4, 0, TWO_BARS, LOUD), Note::new(E4, BEAT, BEAT, LOUD), Note::new(G4, BEAT / 2, BEAT, LOUD)],
     }
 }
@@ -51,7 +54,7 @@ fn with_muted(mut p: Project, track: TrackId) -> Project {
     p
 }
 
-fn playing(p: &Project) -> (crate::EngineHandle, AudioProcessor) {
+fn playing(p: &Project) -> (EngineHandle, AudioProcessor) {
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
     handle.load(Sequence::from_project(p, SAMPLE_RATE));
     handle.play();
@@ -81,13 +84,22 @@ fn peak(sides: impl Iterator<Item = Stereo>) -> f32 {
     sides.fold(0.0, |m, s| m.max(s.left.abs()).max(s.right.abs()))
 }
 
+fn rendered_before_the_strips() -> Vec<Stereo> {
+    SYNTH_AND_STRINGS_RENDERED_BEFORE_THE_STRIPS
+        .as_chunks::<{ size_of::<f32>() }>()
+        .0
+        .iter()
+        .map(|bytes| Stereo::centred(f32::from_le_bytes(*bytes)))
+        .collect()
+}
+
 fn each_strip_is_its_track_alone(first: Sound, second: Sound) {
     let (p, tracks) = two_tracks(first, second);
     let both = played(&p);
 
     for (slot, other) in [(FIRST, tracks[SECOND]), (SECOND, tracks[FIRST])] {
         let alone = played(&with_muted(p.clone(), other));
-        assert!(peak(alone.iter().map(|f| f.out)) > 0.05, "{first:?} and {second:?}: slot {slot} is heard alone");
+        assert!(peak(alone.iter().map(|f| f.out)) > CLEARLY_HEARD, "{first:?} and {second:?}: slot {slot} is heard alone");
         for (at, (both, alone)) in both.iter().zip(&alone).enumerate().skip(PAST_THE_FADE_IN) {
             assert_eq!(both.strips[slot], alone.out, "{first:?} and {second:?}: slot {slot} at frame {at}");
         }
@@ -105,18 +117,21 @@ fn a_bass_tracks_one_note_voice_lands_only_in_its_own_strip() {
 }
 
 #[test]
-fn the_strips_added_together_are_what_the_engine_plays_on_both_sides() {
+fn the_strips_added_together_are_the_render_before_the_strips_and_what_the_engine_plays_on_both_sides() {
     let (p, _) = two_tracks(Sound::Synth, Sound::Strings);
+    let before = rendered_before_the_strips();
+    let now = played(&p);
+    assert_eq!(before.len(), now.len());
 
-    for (at, frame) in played(&p).iter().enumerate().skip(PAST_THE_FADE_IN) {
+    for (at, (frame, before)) in now.iter().zip(before).enumerate().skip(PAST_THE_FADE_IN) {
         let added = frame.strips[FIRST] + frame.strips[SECOND] + frame.leftover;
-        assert!(apart(added, frame.out) <= ROUNDING, "frame {at}: {added:?} against {:?}", frame.out);
+        assert!(apart(added, before) <= ROUNDING, "frame {at}: {added:?} against {before:?} before the strips");
+        assert!(apart(added, frame.out) <= ROUNDING, "frame {at}: {added:?} against {:?} played", frame.out);
     }
 }
 
-#[test]
-fn a_deleted_tracks_voice_dies_away_on_the_leftover_path_not_through_the_track_now_in_its_slot() {
-    let (p, tracks) = two_tracks(Sound::Synth, Sound::Strings);
+fn a_deleted_tracks_voice_dies_away_on_the_leftover_path(deleted: Sound) {
+    let (p, tracks) = two_tracks(deleted, Sound::Strings);
     let mut p = with_muted(p, tracks[SECOND]);
     let (mut handle, mut processor) = playing(&p);
     frames(&mut processor, HALF_A_SECOND);
@@ -126,7 +141,17 @@ fn a_deleted_tracks_voice_dies_away_on_the_leftover_path_not_through_the_track_n
     processor.apply_pending_commands();
     let after = frames(&mut processor, A_FEW_MS);
 
-    assert!(peak(after.iter().map(|f| f.leftover)) > HEARD, "it dies away on the leftover path");
-    assert_eq!(peak(after.iter().map(|f| f.strips[FIRST])), 0.0, "the muted track now in its slot carries none of it");
-    assert!(after.iter().all(|f| apart(f.leftover, f.out) <= ROUNDING), "the leftover is all that is heard");
+    assert!(peak(after.iter().map(|f| f.leftover)) > HEARD, "{deleted:?}: it dies away on the leftover path");
+    assert_eq!(peak(after.iter().map(|f| f.strips[FIRST])), 0.0, "{deleted:?}: the muted track now in its slot carries none of it");
+    assert!(after.iter().all(|f| apart(f.leftover, f.out) <= ROUNDING), "{deleted:?}: the leftover is all that is heard");
+}
+
+#[test]
+fn a_deleted_tracks_voice_dies_away_on_the_leftover_path_not_through_the_track_now_in_its_slot() {
+    a_deleted_tracks_voice_dies_away_on_the_leftover_path(Sound::Synth);
+}
+
+#[test]
+fn a_deleted_bass_tracks_one_note_voice_dies_away_on_the_leftover_path_too() {
+    a_deleted_tracks_voice_dies_away_on_the_leftover_path(Sound::Bass);
 }

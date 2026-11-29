@@ -483,8 +483,8 @@ impl AudioProcessor {
     fn next_sequence_sample(&mut self) -> Stereo {
         self.start_due_notes();
         self.glide_levels();
-        self.synth.play_into(&mut self.strips, self.position);
-        self.one_note.play_into(&mut self.strips, self.position);
+        let position = self.position;
+        self.strips.take_all(self.synth.next_samples(position).chain(self.one_note.next_samples(position)));
         let sample = self.strips.mixed() + self.drums.next_sample(self.strips.levels());
         self.step_on_and_wrap_at_the_loop_end();
         sample

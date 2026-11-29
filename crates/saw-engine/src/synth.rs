@@ -2,7 +2,6 @@ use std::f32::consts::TAU;
 
 use crate::route::Route;
 use crate::stereo::Stereo;
-use crate::strips::ChannelStrips;
 
 pub const CHORD_VOICES: usize = 16;
 
@@ -489,12 +488,12 @@ impl<const VOICES: usize> Synth<VOICES> {
         self.voices = [Voice::IDLE; VOICES];
     }
 
-    pub fn play_into(&mut self, strips: &mut ChannelStrips, frame: u64) {
+    pub fn next_samples(&mut self, frame: u64) -> impl Iterator<Item = (Route, Stereo)> + '_ {
         let sample_rate = self.sample_rate;
-        for voice in self.voices.iter_mut().filter(|v| v.stage != Stage::Idle) {
-            let route = voice.route;
-            strips.take(route, Stereo::centred(voice.next_sample(frame, sample_rate)));
-        }
+        self.voices
+            .iter_mut()
+            .filter(|v| v.stage != Stage::Idle)
+            .map(move |voice| (voice.route, Stereo::centred(voice.next_sample(frame, sample_rate))))
     }
 }
 

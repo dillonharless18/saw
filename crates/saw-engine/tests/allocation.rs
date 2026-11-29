@@ -49,14 +49,18 @@ const BLOCKS: usize = 20;
 const TWO_BARS: u64 = 7_680;
 const BEAT: u64 = 960;
 const LOUD: u8 = 110;
+const A4: u8 = 69;
+const C5: u8 = 72;
+const A1: u8 = 33;
+const E2: u8 = 40;
 const A_SECOND_IN: u64 = SAMPLE_RATE as u64;
 
 fn synth_bass_and_drums() -> Project {
     let mut p = Project::new(120.0, TimeSignature::new(4, 4));
     p.set_loop(0, TWO_BARS);
     let tracks = [
-        (Sound::Synth, vec![Note::new(69, 0, TWO_BARS, LOUD), Note::new(72, BEAT, BEAT, LOUD)]),
-        (Sound::Bass, vec![Note::new(33, 0, BEAT, LOUD), Note::new(40, BEAT, BEAT, LOUD)]),
+        (Sound::Synth, vec![Note::new(A4, 0, TWO_BARS, LOUD), Note::new(C5, BEAT, BEAT, LOUD)]),
+        (Sound::Bass, vec![Note::new(A1, 0, BEAT, LOUD), Note::new(E2, BEAT, BEAT, LOUD)]),
         (Sound::DrumKit, vec![Note::new(Pad::Kick.pitch(), 0, BEAT, LOUD), Note::new(Pad::OpenHat.pitch(), BEAT, BEAT, LOUD)]),
     ];
     for (sound, notes) in tracks {

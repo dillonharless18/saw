@@ -55,6 +55,12 @@ impl ChannelStrips {
         }
     }
 
+    pub fn take_all(&mut self, routed: impl Iterator<Item = (Route, Stereo)>) {
+        for (route, sample) in routed {
+            self.take(route, sample);
+        }
+    }
+
     pub fn heard(&self, slot: usize) -> Stereo {
         self.signals[slot] * self.levels[slot]
     }
@@ -98,7 +104,7 @@ mod tests {
         let mut strips = at_levels(1.0, 0.5);
         strips.take(Route::Track(1), SIDES_APART);
         strips.take(Route::Track(1), SIDES_APART);
-        assert_eq!(strips.heard(1), Stereo { left: 0.5, right: -0.25 });
+        assert_eq!(strips.heard(1), SIDES_APART);
         assert_eq!(strips.heard(0), Stereo::SILENCE);
     }
 

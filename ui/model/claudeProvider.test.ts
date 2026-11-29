@@ -22,7 +22,6 @@ interface Sent {
   body: Record<string, any>;
 }
 
-/** A provider whose HTTP calls are answered from `replies` in turn, and recorded. */
 function replaying(...replies: (string | Response)[]) {
   const sent: Sent[] = [];
   const provider = createClaudeProvider({
@@ -65,8 +64,9 @@ describe("what the Claude adapter sends", () => {
 
     const { url, headers, body } = sent[0];
     expect(url).toContain("/v1/messages");
-    // The SDK chooses the header the key travels in.
-    expect([headers.get("x-api-key"), headers.get("authorization")]).toContainEqual(expect.stringContaining("sk-test"));
+    expect([headers.get("x-api-key"), headers.get("authorization")], "the SDK chooses the header the key travels in").toContainEqual(
+      expect.stringContaining("sk-test"),
+    );
     expect(headers.get("anthropic-beta")).toContain("server-side-fallback-2026-07-01");
     expect(body).toMatchObject({
       model: "claude-opus-5-5",
@@ -79,8 +79,6 @@ describe("what the Claude adapter sends", () => {
       messages: [{ role: "user", content: "what is in bar 1?" }],
     });
     expect(body.max_tokens).toBeGreaterThan(0);
-    // Tool choice is left at the default (auto): forcing a tool is rejected by this model.
-    expect(body).not.toHaveProperty("tool_choice");
     expect(body.tools).toEqual([
       {
         name: "read_region",
@@ -90,6 +88,13 @@ describe("what the Claude adapter sends", () => {
         eager_input_streaming: true,
       },
     ]);
+  });
+
+  it("leaves the tool choice at auto, since this model rejects a forced tool", async () => {
+    const { provider, sent } = replaying(TEXT_REPLY);
+    await run(provider.streamTurn(request(QUESTION)));
+
+    expect(sent[0].body).not.toHaveProperty("tool_choice");
   });
 
   it("replays a model turn exactly as it arrived, then the tool results", async () => {
@@ -197,16 +202,13 @@ describe("what the Claude adapter reports", () => {
 
   it("drops the request when the reply is stopped, and does not ask again", async () => {
     let requests = 0;
-    const provider = createClaudeProvider({
-      apiKey: "sk-test",
-      // A reply that never comes: it ends only when the request is dropped.
-      fetch: (_url, init) => {
-        requests += 1;
-        return new Promise<Response>((_, reject) => {
-          init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
-        });
-      },
-    });
+    const replyEndingOnlyWhenDropped = (_url: RequestInfo | URL, init?: RequestInit) => {
+      requests += 1;
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+      });
+    };
+    const provider = createClaudeProvider({ apiKey: "sk-test", fetch: replyEndingOnlyWhenDropped });
     const stop = new AbortController();
 
     const outcome = run(provider.streamTurn(request(QUESTION), stop.signal)).catch((e) => e);

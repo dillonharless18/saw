@@ -1,9 +1,3 @@
-// Seam: the chat panel, end to end through the UI.
-//
-// Two things are faked: the bridge (at the IPC boundary) and the model
-// provider (scripted turns). The tool loop, the read_region tool and the
-// panel run for real.
-
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -20,9 +14,8 @@ import { SYSTEM_PROMPT } from "./systemPrompt";
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
-/** The ids of the two tracks of a project that has a bass beside its synth. */
-const SYNTH = 1;
-const BASS = 2;
+const SYNTH_TRACK_ID = 1;
+const BASS_TRACK_ID = 2;
 
 interface Setup {
   bridge?: ReturnType<typeof createFakeBridge>;
@@ -67,7 +60,7 @@ describe("asking about the music", () => {
   });
 
   it("tells Claude which track is showing with each question: the first, then the one the user moves to", async () => {
-    const twoTracks = { ...project, tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { sound: "bass" })] };
+    const twoTracks = { ...project, tracks: [track(SYNTH_TRACK_ID, "Synth"), track(BASS_TRACK_ID, "Bass", { sound: "bass" })] };
     const { user, bridge } = await renderApp([says("The synth."), says("The bass.")], { bridge: createFakeBridge(twoTracks) });
 
     await send(user, "what am I looking at?");
@@ -76,7 +69,7 @@ describe("asking about the music", () => {
     await send(user, "and now?");
     await screen.findByText("The bass.");
 
-    expect(bridge.contextShowing).toEqual([SYNTH, BASS]);
+    expect(bridge.contextShowing).toEqual([SYNTH_TRACK_ID, BASS_TRACK_ID]);
   });
 
   it("tells Claude to choose the track by what is asked for, and how a drum track is written", async () => {
@@ -100,16 +93,14 @@ describe("asking about the music", () => {
 
     expect(bridge.contextCalls).toEqual([[{ clipId: 1, noteId: 1 }]]);
     const sent = provider.requests[0].messages[0];
+    const whatTheCoreSays = "<project_context>\nSelected: 1 notes\n";
+    const theGridStepAsTheAppStarts = "The user's Grid step is 1/16. ";
+    const theFixturesTwoBarsInView = "Their editor has bars 1 to 2 in view.\n";
     expect(sent).toEqual({
       role: "user",
-      // What the core says of the project, then what only the app knows: the Grid step (1/16 as the app
-      // starts) and the bars in view (the whole of the fixture's two).
-      text:
-        "<project_context>\nSelected: 1 notes\nThe user's Grid step is 1/16. Their editor has bars 1 to 2 in view.\n" +
-        "</project_context>\n\nwhat is this?",
+      text: whatTheCoreSays + theGridStepAsTheAppStarts + theFixturesTwoBarsInView + "</project_context>\n\nwhat is this?",
     });
-    // The context is for Claude; the panel shows only what the user typed.
-    expect(screen.queryByText(/project_context/)).toBeNull();
+    expect(screen.queryByText(/project_context/), "the context is for Claude; the panel shows only what the user typed").toBeNull();
   });
 
   it("lets Claude read the clip when nothing is selected", async () => {
@@ -270,13 +261,12 @@ describe("the API key", () => {
 });
 
 describe("going back to the piano roll", () => {
-  it("hands the keyboard back when the roll is clicked, so Delete removes notes again", async () => {
+  it("hands the keyboard back when the roll is clicked, though its press keeps the browser from moving focus, so Delete removes notes again", async () => {
     const { user, bridge } = await renderApp();
     const box = await chatBox();
     await user.click(box);
     await user.keyboard("hello");
 
-    // The roll's press handler cancels the browser's default, which is what would move focus.
     const canvas = screen.getByLabelText("Piano roll");
     await click(canvas, onLow);
     await user.keyboard("{Backspace}");

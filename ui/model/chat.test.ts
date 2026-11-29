@@ -6,7 +6,6 @@ import type { ModelMessage, ToolCall } from "./provider";
 
 const SYSTEM = "You are a test.";
 
-/** A tool that echoes its input, or fails when told to. */
 function echoTool(calls: unknown[] = []): Tool {
   return {
     spec: { name: "echo", description: "Echo", inputSchema: { type: "object" } },
@@ -55,7 +54,7 @@ describe("asking the model a question", () => {
     expect(provider.requests[0].messages).toEqual([...history, { role: "user", text: "second" }]);
     expect(provider.requests[0].messages[1]).toHaveProperty("turn.raw", earlier.raw);
     expect(result.history).toHaveLength(4);
-    expect(history).toHaveLength(2); // the caller's list is not touched
+    expect(history, "the caller's list is not touched").toHaveLength(2);
   });
 
   it("runs the tools the model asks for and hands back their results", async () => {
@@ -184,7 +183,7 @@ describe("a reply the user stops", () => {
     expect(stoppedNote("Two notes, a fif")).toContain("Two notes, a fif");
   });
 
-  it("starts no further tool once stopped, and tells the model which were not run", async () => {
+  it("finishes the call under way once stopped, starts no further tool or turn, and tells the model which were not run", async () => {
     const ran: unknown[] = [];
     const stop = new AbortController();
     const tool = echoTool(ran);
@@ -200,7 +199,6 @@ describe("a reply the user stops", () => {
 
     const result = await ask({ provider, tools: [stopping], system: SYSTEM }, [], "go", () => {}, stop.signal);
 
-    // The call under way finished; the next was not started, and no further turn was asked for.
     expect(ran).toEqual([{ n: 1 }]);
     expect(provider.requests).toHaveLength(1);
     expect(result.outcome).toEqual({ status: "stopped", text: "" });

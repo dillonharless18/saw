@@ -1,6 +1,3 @@
-// Seam: `planView`, which works out what a change of view Claude asks for
-// comes to in a given project, or refuses it in words for Claude.
-
 import { describe, expect, it } from "vitest";
 
 import type { NoteView, ProjectView } from "./bridge";
@@ -11,15 +8,14 @@ import { NO_VIEW_CHANGE, planView, type ViewChange } from "./viewChange";
 const SYNTH = 1;
 const BASS = 2;
 const BAR = 3_840;
-const bassNote: NoteView = { clipId: 2, noteId: 1, trackId: BASS, pitch: 40, startTick: BAR, durationTicks: 960, velocity: 100 };
-/** The fixture's two synth notes (bars 1 and 2), and a bass with one note in bar 2. */
-const twoTracks: ProjectView = {
+const bassNoteInBar2: NoteView = { clipId: 2, noteId: 1, trackId: BASS, pitch: 40, startTick: BAR, durationTicks: 960, velocity: 100 };
+const fixtureSynthInBars1And2WithABass: ProjectView = {
   ...project,
   tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { sound: "bass" })],
-  notes: [...project.notes, bassNote],
+  notes: [...project.notes, bassNoteInBar2],
 };
 const gridLabel = (ticks: number) => `${ticks} ticks`;
-const plan = (change: Partial<ViewChange>, showing = SYNTH) => planView({ ...NO_VIEW_CHANGE, ...change }, twoTracks, showing, gridLabel);
+const plan = (change: Partial<ViewChange>, showing = SYNTH) => planView({ ...NO_VIEW_CHANGE, ...change }, fixtureSynthInBars1And2WithABass, showing, gridLabel);
 
 describe("a change of view Claude asks for", () => {
   it("shows a track by its name, letting go of a selection that was the other track's", () => {
@@ -48,7 +44,7 @@ describe("a change of view Claude asks for", () => {
     expect(onSynth.done).toEqual(['1 note(s) selected in bar 1 of "Synth"']);
 
     const onBass = plan({ track: "Bass", select: { startBar: 2, endBar: 2 } });
-    expect(onBass.selection).toEqual([{ clipId: bassNote.clipId, noteId: bassNote.noteId }]);
+    expect(onBass.selection).toEqual([{ clipId: bassNoteInBar2.clipId, noteId: bassNoteInBar2.noteId }]);
     expect(plan({ select: "none" })).toMatchObject({ selection: [], done: ["Nothing is selected"] });
   });
 
@@ -87,7 +83,7 @@ describe("planView, every part at once and at its edges", () => {
       showTrack: BASS,
       gridTicks: 240,
       range: { startTick: 0, endTick: 2 * BAR },
-      selection: [{ clipId: bassNote.clipId, noteId: bassNote.noteId }],
+      selection: [{ clipId: bassNoteInBar2.clipId, noteId: bassNoteInBar2.noteId }],
       othersShown: true,
       settings: [
         { trackId: SYNTH, setting: { type: "shownOnOthers", on: true } },

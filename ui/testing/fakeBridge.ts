@@ -314,13 +314,11 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async saveProject(saveAs: boolean): Promise<NamedProject | null> {
       fake.saveCalls.push(saveAs);
       if (fake.saveGate) await fake.saveGate;
-      if (saveAs || fake.savedAs === null) {
-        // The panel comes first: cancelling it saves nothing.
-        if (fake.nameInSavePanel === null) return null;
-        if (fake.refuseSave !== null) throw fake.refuseSave;
-        fake.savedAs = fake.nameInSavePanel;
-      } else if (fake.refuseSave !== null) throw fake.refuseSave;
-      return { name: fake.savedAs, project: fake.afterSave };
+      const name = saveAs || fake.savedAs === null ? fake.nameInSavePanel : fake.savedAs;
+      if (name === null) return null;
+      if (fake.refuseSave !== null) throw fake.refuseSave;
+      fake.savedAs = name;
+      return { name, project: fake.afterSave };
     },
     /** The conversation saved in each fake project folder, by the project's name. */
     chats: {} as Record<string, SavedChatEntry[]>,

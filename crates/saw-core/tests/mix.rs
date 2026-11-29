@@ -308,7 +308,8 @@ fn the_model_mutes_solos_and_sets_the_volume_of_a_track_by_name_in_one_go() {
 fn what_the_model_sets_is_saved_with_the_project_and_is_not_an_undo_step() {
     let (mut s, _) = synth_bass_and_lead();
     let steps = s.done_step_ids().len();
-    s.mark_saved(s.save_point());
+    let saved = s.save_point();
+    s.mark_saved(saved);
 
     s.mix_track(MixChange { soloed: Some(true), ..asking_nothing_of("Lead") }).unwrap();
 

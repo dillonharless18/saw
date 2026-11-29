@@ -1,0 +1,53 @@
+use crate::Command;
+use crate::Project;
+use crate::history::changes_something;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum LiveSetting {
+    Tempo { bpm: f64 },
+}
+
+impl LiveSetting {
+    pub(crate) fn command(self) -> Command {
+        match self {
+            LiveSetting::Tempo { bpm } => Command::SetTempo { bpm },
+        }
+    }
+
+    fn moves_the_same_control_as(self, other: LiveSetting) -> bool {
+        match (self, other) {
+            (LiveSetting::Tempo { .. }, LiveSetting::Tempo { .. }) => true,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct Drag {
+    back_to_start: Vec<Command>,
+    now_at: LiveSetting,
+}
+
+impl Drag {
+    pub(crate) fn started_at(setting: LiveSetting, back_to_start: Vec<Command>) -> Drag {
+        Drag {
+            back_to_start,
+            now_at: setting,
+        }
+    }
+
+    pub(crate) fn moved_to(self, setting: LiveSetting) -> Drag {
+        Drag { now_at: setting, ..self }
+    }
+
+    pub(crate) fn moves_the_same_control_as(&self, setting: LiveSetting) -> bool {
+        self.now_at.moves_the_same_control_as(setting)
+    }
+
+    pub(crate) fn has_moved_from_its_start(&self, project: &Project) -> bool {
+        changes_something(project, &self.back_to_start)
+    }
+
+    pub(crate) fn back_to_start(self) -> Vec<Command> {
+        self.back_to_start
+    }
+}

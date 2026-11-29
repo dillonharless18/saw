@@ -109,8 +109,9 @@ fn where_to_save(known: Option<PathBuf>, save_as: bool) -> SaveTo {
     }
 }
 
-fn copy_to_save(session: &Session) -> (Project, SavePoint) {
-    (session.project().clone(), session.save_point())
+fn copy_to_save(session: &mut Session) -> (Project, SavePoint) {
+    let point = session.save_point();
+    (session.project().clone(), point)
 }
 
 fn could_not_save_words(name: &str, error: &StorageError) -> String {
@@ -128,7 +129,7 @@ pub(crate) fn save_project(
         return Ok(None);
     };
     let name = storage::project_name(&folder);
-    let (project, point) = copy_to_save(&*lock(&state.session, "session")?);
+    let (project, point) = copy_to_save(&mut *lock(&state.session, "session")?);
     storage::save(&folder, &project).map_err(|e| could_not_save_words(&name, &e))?;
     remember_as_last(&app, &folder);
     let project = mark_saved_in(&state, point, folder)?;
@@ -349,7 +350,7 @@ fn all_but_the_foot_separator<T>(items: &[T]) -> &[T] {
 mod tests {
     use super::*;
     use crate::testing::{demo_session, keys_of, page_json};
-    use saw_core::Command;
+    use saw_core::{Command, LiveSetting};
 
     #[test]
     fn the_pages_words_for_a_saved_or_opened_project_are_the_ones_written_here() {
@@ -490,16 +491,27 @@ mod tests {
     fn a_save_writes_the_project_as_the_user_sees_it() {
         let mut session = demo_session();
         session.edit(vec![Command::SetTempo { bpm: 90.0 }]).unwrap();
-        let (project, point) = copy_to_save(&session);
+        let (project, point) = copy_to_save(&mut session);
         assert_eq!(&project, session.project());
         assert_eq!(point, session.save_point());
+    }
+
+    #[test]
+    fn a_save_mid_drag_writes_the_drag_so_far_and_keeps_it_as_saved() {
+        let mut session = demo_session();
+        session.drag(LiveSetting::Tempo { bpm: 90.0 }).unwrap();
+        let (project, point) = copy_to_save(&mut session);
+        session.mark_saved(point);
+        assert_eq!(project.tempo_bpm(), 90.0);
+        assert!(!session.has_unsaved_changes());
+        assert_eq!(session.end_drag(), None, "the save kept the drag already");
     }
 
     #[test]
     fn an_edit_made_while_the_disk_is_written_stays_unsaved() {
         let mut session = demo_session();
         session.edit(vec![Command::SetTempo { bpm: 90.0 }]).unwrap();
-        let (_, point) = copy_to_save(&session);
+        let (_, point) = copy_to_save(&mut session);
         session.edit(vec![Command::SetTempo { bpm: 100.0 }]).unwrap();
         session.mark_saved(point);
         assert!(session.has_unsaved_changes());

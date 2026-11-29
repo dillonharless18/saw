@@ -1,7 +1,7 @@
 mod common;
 
 use common::{C4, FIXTURE_CLIP_START, QUARTER, project_with};
-use saw_core::{Command, Key, KeyChange, Note, NotesWrite, ProjectSettings, Session};
+use saw_core::{Command, Key, KeyChange, LiveSetting, Note, NotesWrite, ProjectSettings, Session};
 
 const AT_START_BPM: f64 = 120.0;
 const BAR_3: &str = "3.1.000 C4 1/4 v100";
@@ -12,8 +12,7 @@ fn c_major() -> Key {
 
 fn saved_session_at_120_bpm_with_c4_in_bar_3() -> Session {
     let mut s = Session::new(project_with(vec![Note::new(C4, 0, QUARTER, 100)]).0);
-    let saved = s.save_point();
-    s.mark_saved(saved);
+    save_as_the_app_does(&mut s);
     s
 }
 
@@ -23,8 +22,13 @@ fn tempo(bpm: f64) -> Vec<Command> {
 
 fn drag_tempo_through(s: &mut Session, bpms: &[f64]) {
     for &bpm in bpms {
-        s.drag(tempo(bpm)).unwrap();
+        s.drag(LiveSetting::Tempo { bpm }).unwrap();
     }
+}
+
+fn save_as_the_app_does(s: &mut Session) {
+    let point_noted_before_writing = s.save_point();
+    s.mark_saved(point_noted_before_writing);
 }
 
 fn a_note_added_by_hand_on_beat_2_of_bar_3(s: &Session) -> Vec<Command> {
@@ -41,6 +45,31 @@ fn each_live_change_is_heard_at_once_and_is_outside_the_undo_history() {
 
     assert_eq!(s.project().tempo_bpm(), 131.0);
     assert!(s.done_step_ids().is_empty());
+}
+
+#[test]
+fn an_open_drag_is_unsaved_only_while_it_stands_away_from_its_start() {
+    let mut s = saved_session_at_120_bpm_with_c4_in_bar_3();
+
+    drag_tempo_through(&mut s, &[131.0]);
+    assert!(s.has_unsaved_changes(), "moved away");
+    drag_tempo_through(&mut s, &[AT_START_BPM]);
+    assert!(!s.has_unsaved_changes(), "back at the start");
+}
+
+#[test]
+fn saving_mid_drag_keeps_the_drag_so_far_and_what_follows_is_a_change_to_save() {
+    let mut s = saved_session_at_120_bpm_with_c4_in_bar_3();
+    drag_tempo_through(&mut s, &[131.0]);
+
+    save_as_the_app_does(&mut s);
+    drag_tempo_through(&mut s, &[AT_START_BPM]);
+    s.end_drag();
+
+    assert_eq!(s.done_step_ids().len(), 2, "the drag up to the save, then the rest of it");
+    assert!(s.has_unsaved_changes(), "the file holds 131 bpm");
+    s.undo().unwrap();
+    assert_eq!(s.project().tempo_bpm(), 131.0);
     assert!(!s.has_unsaved_changes());
 }
 
@@ -172,18 +201,15 @@ fn a_hand_edit_made_after_a_drag_ends_is_its_own_step() {
 }
 
 #[test]
-fn a_live_change_of_another_setting_ends_the_drag_first() {
+fn undoing_a_step_by_its_card_mid_drag_keeps_the_drag_and_undoes_nothing() {
     let mut s = saved_session_at_120_bpm_with_c4_in_bar_3();
+    let card = s.set_project(ProjectSettings { key: Some(KeyChange::Set(c_major())), ..ProjectSettings::default() }).unwrap().step;
     drag_tempo_through(&mut s, &[131.0]);
 
-    s.drag(vec![Command::SetKey { key: Some(c_major()) }]).unwrap();
-    s.end_drag();
+    assert_eq!(s.undo_step(card), Ok(false), "the card's step is no longer the latest: the drag is");
 
     assert_eq!(s.done_step_ids().len(), 2);
-    s.undo().unwrap();
-    assert_eq!((s.project().tempo_bpm(), s.project().key()), (131.0, None), "the key drag is undone on its own");
-    s.undo().unwrap();
-    assert_eq!(s.project().tempo_bpm(), AT_START_BPM);
+    assert_eq!((s.project().tempo_bpm(), s.project().key()), (131.0, Some(c_major())));
 }
 
 #[test]
@@ -191,7 +217,7 @@ fn a_refused_live_change_changes_nothing_and_the_drag_goes_on() {
     let mut s = saved_session_at_120_bpm_with_c4_in_bar_3();
     drag_tempo_through(&mut s, &[131.0]);
 
-    assert!(s.drag(tempo(900.0)).is_err());
+    assert!(s.drag(LiveSetting::Tempo { bpm: 900.0 }).is_err());
     assert_eq!(s.project().tempo_bpm(), 131.0);
     drag_tempo_through(&mut s, &[140.0]);
     s.end_drag();
@@ -199,22 +225,4 @@ fn a_refused_live_change_changes_nothing_and_the_drag_goes_on() {
     assert_eq!(s.done_step_ids().len(), 1);
     s.undo().unwrap();
     assert_eq!(s.project().tempo_bpm(), AT_START_BPM);
-}
-
-#[test]
-fn a_live_change_of_the_same_setting_on_another_track_ends_the_drag_first() {
-    let mut project = project_with(Vec::new()).0;
-    let synth = project.tracks()[0].id;
-    let bass = project.add_track("Bass");
-    let mut s = Session::new(project);
-    let rename = |track, name: &str| vec![Command::RenameTrack { track, name: name.to_string() }];
-
-    s.drag(rename(synth, "Lead")).unwrap();
-    s.drag(rename(bass, "Low")).unwrap();
-    s.end_drag();
-
-    assert_eq!(s.done_step_ids().len(), 2);
-    s.undo().unwrap();
-    let names: Vec<&str> = s.project().tracks().iter().map(|t| t.name.as_str()).collect();
-    assert_eq!(names, ["Lead", "Bass"]);
 }

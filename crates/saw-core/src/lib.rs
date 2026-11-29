@@ -606,6 +606,7 @@ pub(crate) const MIDI_MAX: u8 = 127;
 
 mod commands;
 mod demo;
+mod drag;
 mod history;
 mod mix;
 mod sound;
@@ -617,6 +618,7 @@ pub mod storage;
 mod transform;
 
 pub use commands::{BarSpan, Command, CommandError};
+pub use drag::LiveSetting;
 pub use history::History;
 pub use mix::{REST_VOLUME, TrackSetting};
 pub use sound::{PADS, Pad, SOUNDS, Sound};

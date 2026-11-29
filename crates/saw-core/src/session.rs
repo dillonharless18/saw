@@ -1,7 +1,8 @@
 use std::collections::HashSet;
 use std::fmt;
 
-use crate::history::apply_outside;
+use crate::drag::{Drag, LiveSetting};
+use crate::history::apply_outside_history;
 use crate::notation::{SettingInWords, bars, bars_long, quoted, quoted_name};
 use crate::{
     Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Project, RegionError, SOUNDS, Sound,
@@ -703,20 +704,6 @@ pub struct Session {
     drag: Option<Drag>,
 }
 
-#[derive(Debug)]
-struct Drag {
-    back_to_start: Vec<Command>,
-    now_at: Vec<Command>,
-}
-
-impl Drag {
-    fn moves_the_same_control_as(&self, commands: &[Command]) -> bool {
-        !commands.is_empty()
-            && self.now_at.len() == commands.len()
-            && self.now_at.iter().zip(commands).all(|(was, is)| was.sets_the_same_as(is))
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SavePoint {
     latest_step: Option<u64>,
@@ -744,29 +731,29 @@ impl Session {
         }
     }
 
-    pub fn drag(&mut self, commands: Vec<Command>) -> Result<(), CommandError> {
-        if !self.drag.as_ref().is_some_and(|open| open.moves_the_same_control_as(&commands)) {
+    pub fn drag(&mut self, setting: LiveSetting) -> Result<(), CommandError> {
+        if !self.drag.as_ref().is_some_and(|open| open.moves_the_same_control_as(setting)) {
             self.end_drag();
         }
-        let back = apply_outside(&mut self.project, commands.clone())?;
-        match &mut self.drag {
-            Some(open) => open.now_at = commands,
-            None => {
-                self.drag = Some(Drag {
-                    back_to_start: back,
-                    now_at: commands,
-                })
-            }
-        }
+        let back_to_start = apply_outside_history(&mut self.project, vec![setting.command()])?;
+        self.drag = Some(match self.drag.take() {
+            Some(open) => open.moved_to(setting),
+            None => Drag::started_at(setting, back_to_start),
+        });
         Ok(())
     }
 
     pub fn end_drag(&mut self) -> Option<u64> {
         let ended = self.drag.take()?;
-        self.history.record(&self.project, ended.back_to_start)
+        self.history.record(&self.project, ended.back_to_start())
     }
 
-    pub fn save_point(&self) -> SavePoint {
+    pub fn save_point(&mut self) -> SavePoint {
+        self.end_drag();
+        self.point_as_it_stands()
+    }
+
+    fn point_as_it_stands(&self) -> SavePoint {
         SavePoint {
             latest_step: self.history.undo_step_id(),
             changes_outside_undo: self.changes_outside_undo,
@@ -823,7 +810,7 @@ impl Session {
     }
 
     pub fn has_unsaved_changes(&self) -> bool {
-        self.save_point() != self.saved_at
+        self.point_as_it_stands() != self.saved_at || self.drag.as_ref().is_some_and(|open| open.has_moved_from_its_start(&self.project))
     }
 
     pub fn project(&self) -> &Project {

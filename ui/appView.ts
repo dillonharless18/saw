@@ -14,7 +14,7 @@ export const GRID_OPTIONS = [
 export const gridLabel = (ticks: number) => GRID_OPTIONS.find((option) => option.ticks === ticks)?.label ?? `${ticks} ticks`;
 
 export const UNTITLED = "Untitled";
-export const NO_NOTES: NoteRef[] = [];
+const NO_NOTES: NoteRef[] = [];
 
 const OPENING = "Opening…";
 const CLAUDE_STILL_ANSWERING = "Claude is still answering. Wait for it to finish before starting a new project.";

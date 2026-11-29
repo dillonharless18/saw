@@ -48,7 +48,7 @@ function toParam(message: ModelMessage): BetaMessageParam {
   }
 }
 
-const STOP_REASONS = new Map<string | null, StopReason>([
+const STOP_REASONS = new Map<BetaMessage["stop_reason"], StopReason>([
   ["end_turn", "end"],
   ["stop_sequence", "end"],
   ["tool_use", "tools"],

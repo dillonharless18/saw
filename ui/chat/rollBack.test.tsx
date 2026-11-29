@@ -1,9 +1,9 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
-import type { NamedProject, ProjectView, SavedChatEntry } from "../bridge";
+import type { ChatSaved, NamedProject, ProjectView, SavedChatEntry } from "../bridge";
 import type { ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
@@ -164,6 +164,27 @@ describe("the conversation waiting for the music to be saved", () => {
     await waitFor(() => expect(shownAsEdited()).toBe(false));
     await waitFor(() => expect(bridge.chats[SONG][1].proposal?.outcome).toBe("accepted"));
     expect(bridge.chats[SONG]).toHaveLength(proposedAndSaved.length);
+  });
+});
+
+describe("a conversation whose write is answered only after undo took the music back to the saved state", () => {
+  it("is written once that answer comes", async () => {
+    const { bridge, user } = await acceptedAProposal();
+    const saveChat = bridge.saveChat;
+    const held: (() => void)[] = [];
+    bridge.saveChat = (entries) => {
+      const answer = saveChat(entries);
+      return new Promise<ChatSaved>((resolve) => held.push(() => void answer.then(resolve)));
+    };
+    await user.click(screen.getByRole("button", { name: "Clear chat" }));
+    await user.click(within(screen.getByRole("alertdialog", { name: "Clear chat" })).getByRole("button", { name: "Clear" }));
+    await waitFor(() => expect(held).toHaveLength(1));
+    bridge.saveChat = saveChat;
+
+    await user.keyboard(UNDO);
+    await waitFor(() => expect(shownAsEdited()).toBe(false));
+    await act(async () => held.forEach((answer) => answer()));
+    await waitFor(() => expect(bridge.chats[SONG]).toEqual([]));
   });
 });
 

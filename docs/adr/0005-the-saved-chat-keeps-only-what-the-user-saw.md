@@ -24,3 +24,9 @@ the project.
   file can give the model back its earlier tool calls or context.
 - The chat file has its own format and version, apart from the project
   file, and its bytes are pinned by `crates/saw-core/tests/fixtures/chat.json`.
+- In a saved project the chat file is written only while the music matches
+  the saved project file (dont-lose-work 06). While the music is unsaved
+  the conversation waits in the page, and it is written once the music is
+  saved again, by Save or by undo back to the saved state. So Don't Save
+  leaves the conversation as it stood when the music was last saved, and a
+  force quit or crash with unsaved music loses the conversation since then.

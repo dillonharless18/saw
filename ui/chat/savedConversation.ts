@@ -10,7 +10,7 @@ import {
   aWriteIsAnswered,
   aWriteStarts,
   NO_WRITES_IN_FLIGHT,
-  whatWaitedWaitsForTheAnswers,
+  whatWaitedWaitsForTheOpenWrites,
   type Stepped,
 } from "./writesInFlight";
 
@@ -126,8 +126,8 @@ export function useSavedConversation({
   }, [loaded, conversationText]);
 
   useEffect(function writeWhatWaitedOnceTheMusicIsSaved() {
-    const when = whenToWriteWhatWaited(musicUnsaved, latestWriteOutcome, writes.current.unanswered);
-    if (when === "onceAnswered") writes.current = whatWaitedWaitsForTheAnswers(writes.current);
+    const when = whenToWriteWhatWaited(musicUnsaved, latestWriteOutcome, writes.current.stillOpen);
+    if (when === "onceAnswered") writes.current = whatWaitedWaitsForTheOpenWrites(writes.current);
     if (when === "now") latestWrite.current();
   }, [musicUnsaved, latestWriteOutcome, writesSettled]);
 

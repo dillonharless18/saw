@@ -1,5 +1,5 @@
 import { noteKey, noteKeys, sameNote, type EditCommand, type NoteRef, type NoteView, type ProjectView } from "../bridge";
-import { highest, lowest } from "./extent";
+import { clamp, highest, lowest } from "./extent";
 import {
   hitTest,
   inGutter,
@@ -35,8 +35,6 @@ export interface DragDeltas {
   move?: MoveDelta;
   resize?: number;
 }
-
-const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 
 export function moveDelta(selected: readonly NoteLike[], from: Cell, to: Cell, grid: number, bounds: Bounds): MoveDelta {
   const starts = selected.map((n) => n.startTick);

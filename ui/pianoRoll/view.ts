@@ -1,3 +1,5 @@
+import { clamp } from "./extent";
+
 export interface View {
   startTick: number;
   endTick: number;
@@ -10,7 +12,6 @@ export interface ViewLimits {
 
 const spanOf = (view: View) => view.endTick - view.startTick;
 const shows = (view: View, tick: number) => tick >= view.startTick && tick < view.endTick;
-const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 const narrowestSpan = (limits: ViewLimits) => Math.min(limits.minSpanTicks, limits.lengthTicks);
 
 export function fitted(limits: ViewLimits): View {

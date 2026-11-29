@@ -34,7 +34,7 @@ export function useSavedConversation({
   const [earlier, setEarlier] = useState<SavedChatEntry[] | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
 
-  useEffect(() => {
+  useEffect(function loadTheSavedConversation() {
     let current = true;
     bridge
       .loadChat()

@@ -168,18 +168,23 @@ export function ChatPanel({
     };
   }, [bridge]);
 
-  const saved = useSavedConversation({ bridge, entries, accepted, doneSteps, onWaitingForFirstSave });
-  const { earlier, earlierOnScreen, storageError } = saved;
+  const { earlier, earlierOnScreen, storageError, conversationLength, save, forget } = useSavedConversation({
+    bridge,
+    entries,
+    accepted,
+    doneSteps,
+    onWaitingForFirstSave,
+  });
   const inFlight = useRef<Reply | null>(null);
   const shownOfReply = useRef("");
   const stop = () => inFlight.current?.stop();
-  useImperativeHandle(ref, (): ChatHandle => ({ save: saved.save, stop }), []);
+  useImperativeHandle(ref, (): ChatHandle => ({ save, stop }), []);
   useEffect(function stopTheReplyWhenThePanelGoes() {
     return () => inFlight.current?.stop();
   }, []);
 
   function clear() {
-    saved.forget();
+    forget();
     setEntries([]);
     modelHistory.current = [];
     writtenThisAnswer.current = null;
@@ -335,7 +340,7 @@ export function ChatPanel({
   const panel: PanelState = {
     answering,
     confirmingClear,
-    conversationLength: saved.conversationLength,
+    conversationLength,
     keyReady: key.status === "ready",
   };
   const answers: ProposalAnswers = { onAccept, onReject, onHear, onSelect: onSelectVariation };

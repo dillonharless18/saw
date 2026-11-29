@@ -29,7 +29,7 @@ import {
   setProjectRequest,
   setViewRequest,
   readRegionRequest,
-  STEPS,
+  STEP_TICKS,
   SWITCH,
   TRACK_OPERATIONS,
   transformNotesRequest,
@@ -238,7 +238,7 @@ export function transformNotesTool(
           },
           step: {
             type: "string",
-            enum: [...Object.keys(STEPS), NO_STEP],
+            enum: [...Object.keys(STEP_TICKS), NO_STEP],
             description:
               "For quantise: the step to snap to, as a note value. For move, set_length and change_length: the " +
               `note value that count is in. Otherwise "${NO_STEP}".`,
@@ -582,7 +582,7 @@ export function setViewTool(
           },
           grid: {
             type: "string",
-            enum: [...Object.keys(STEPS), UNCHANGED],
+            enum: [...Object.keys(STEP_TICKS), UNCHANGED],
             description: `The Grid step, as a note value, or "${UNCHANGED}".`,
           },
           show_start_bar: { type: "integer", description: "First bar to bring into view, counted from 1, or 0." },

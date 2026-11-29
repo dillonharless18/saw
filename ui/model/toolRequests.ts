@@ -9,47 +9,19 @@ const refused = (refusal: string) => ({ refusal });
 
 export type Joining<Request> = Omit<Request, "into"> & { readonly extend: boolean };
 
-/** Highest bar number the core's 32-bit bar count can take. */
-const MAX_BAR = 0xffff_ffff;
+const MOST_A_BAR_NUMBER_HOLDS = 0xffff_ffff;
 
-// No field of any tool is "a type or null". Anthropic's API compiles the
-// schemas of every strict tool in a request together and refuses more than
-// 16 fields that can be of more than one type (its structured-outputs page,
-// read 2026-11-23), and these tools had 28. So a field says "not in use" or
-// "leave this alone" with a plain value of its own type: `NOT_IN_USE` for a
-// number, an empty text for a name, a word for a switch (`SWITCH`). The
-// tools still take null where they did, so a model that sends one is not
-// refused.
-
-/**
- * What a number field holds when it is not in use. No bar, velocity or
- * tempo is 0, and where a count or a number of semitones could be, 0 of it
- * would do nothing and is refused anyway.
- */
 const NOT_IN_USE = 0;
-/** What a volume field holds to leave the volume as it is (0 being silence). */
 export const LEAVE_VOLUME = -1;
-/**
- * What a field of words says to leave a thing as it is: the key, the Grid,
- * the selection, a switch. A word, since Anthropic's API refuses a list of
- * choices (`enum`) on a field that may also be null.
- */
 export const UNCHANGED = "unchanged";
-/** What an on/off field holds: on, off, or left as it is. */
 export const SWITCH = ["on", "off", UNCHANGED] as const;
 
-/**
- * A tool's input with null wherever a field is not in use, which is how
- * the checks below know it. `notInUse` names each such number or text
- * field with the value that says so (blank text counts, for ""), and
- * `switches` the on/off fields, whose words become true, false or null.
- */
-function inUse(input: unknown, notInUse: Record<string, number | string>, switches: readonly string[] = []): Record<string, unknown> {
+function fieldsInUse(input: unknown, unusedValues: Record<string, number | string>, switchFields: readonly string[] = []): Record<string, unknown> {
   const fields = { ...((input ?? {}) as Record<string, unknown>) };
-  for (const [name, unused] of Object.entries(notInUse)) {
+  for (const [name, unused] of Object.entries(unusedValues)) {
     if (saysNotInUse(fields[name], unused)) fields[name] = null;
   }
-  for (const name of switches) {
+  for (const name of switchFields) {
     const word = fields[name];
     if (isSwitchWord(word)) fields[name] = SWITCH_SAYS[word];
   }
@@ -64,23 +36,25 @@ const SWITCH_SAYS: Readonly<Record<(typeof SWITCH)[number], boolean | null>> = {
 
 const isSwitchWord = (value: unknown): value is (typeof SWITCH)[number] => typeof value === "string" && Object.hasOwn(SWITCH_SAYS, value);
 
-/** A whole number. */
 const isWhole = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value);
 
-export const isBarNumber = (value: unknown): value is number => isWhole(value) && value >= 1 && value <= MAX_BAR;
+const isBarNumber = (value: unknown): value is number => isWhole(value) && value >= 1 && value <= MOST_A_BAR_NUMBER_HOLDS;
 
-/** The steps notes can be quantised to, by name, in ticks (960 to a quarter note): the Grid menu's. */
-export const STEPS: Record<string, number> = { "1/4": 960, "1/8": 480, "1/16": 240, "1/32": 120 };
-/** What `step` says when the operation is not a quantise. A word: see `UNCHANGED`. */
+const TICKS_PER_QUARTER = 960;
+
+export const STEP_TICKS: Record<string, number> = {
+  "1/4": TICKS_PER_QUARTER,
+  "1/8": TICKS_PER_QUARTER / 2,
+  "1/16": TICKS_PER_QUARTER / 4,
+  "1/32": TICKS_PER_QUARTER / 8,
+};
+
 export const NO_STEP = "none";
-/** The quietest and loudest a note can be made. */
 export const MIN_VELOCITY = 1;
 export const MAX_VELOCITY = 127;
 
-/** The furthest a transpose can go: from the lowest note there is to the highest. */
 const MAX_SEMITONES = 127;
-/** The most velocities, and lengths, can be scaled by: enough to take the softest note to the hardest. */
-const MAX_PERCENT = 12_700;
+const MAX_PERCENT = MAX_VELOCITY * 100;
 
 export const OPERATIONS = [
   "transpose",
@@ -93,10 +67,10 @@ export const OPERATIONS = [
   "scale_length",
   "shift_pad",
 ] as const;
-/** The most steps notes can be moved, or be long, in one call: about a 999-bar project of 4/4 in 1/32s. */
+
 export const MAX_STEPS = 32_000;
 
-const isStepName = (value: unknown): value is string => typeof value === "string" && Object.hasOwn(STEPS, value);
+const isStepName = (value: unknown): value is string => typeof value === "string" && Object.hasOwn(STEP_TICKS, value);
 
 const transformOperation = operationsChecking({ semitones: isWhole, step: isStepName, count: isWhole, velocity: isWhole, percent: isWhole });
 
@@ -118,8 +92,8 @@ export const TRANSFORM_OPERATION_TABLE: Record<(typeof OPERATIONS)[number], Tran
     values: `a whole number, not 0, at most ${MAX_SEMITONES} either way`,
   },
   quantise: {
-    ...transformOperation({ step: "needed" }, ({ step }) => ({ type: "quantise", stepTicks: STEPS[step] })),
-    values: Object.keys(STEPS).join(", "),
+    ...transformOperation({ step: "needed" }, ({ step }) => ({ type: "quantise", stepTicks: STEP_TICKS[step] })),
+    values: Object.keys(STEP_TICKS).join(", "),
   },
   set_velocity: {
     ...transformOperation(
@@ -134,13 +108,13 @@ export const TRANSFORM_OPERATION_TABLE: Record<(typeof OPERATIONS)[number], Tran
     values: PERCENT_VALUES,
   },
   move: {
-    ...transformOperation({ step: "needed", count: "needed" }, ({ step, count }) => ({ type: "move", ticks: count * STEPS[step] }), isCountEitherWay),
+    ...transformOperation({ step: "needed", count: "needed" }, ({ step, count }) => ({ type: "move", ticks: count * STEP_TICKS[step] }), isCountEitherWay),
     values: "a whole number, not 0, negative for earlier",
   },
   set_length: {
     ...transformOperation(
       { step: "needed", count: "needed" },
-      ({ step, count }) => ({ type: "setLength", ticks: count * STEPS[step] }),
+      ({ step, count }) => ({ type: "setLength", ticks: count * STEP_TICKS[step] }),
       ({ count }) => count >= 1 && count <= MAX_STEPS,
     ),
     values: "a whole number from 1",
@@ -148,7 +122,7 @@ export const TRANSFORM_OPERATION_TABLE: Record<(typeof OPERATIONS)[number], Tran
   change_length: {
     ...transformOperation(
       { step: "needed", count: "needed" },
-      ({ step, count }) => ({ type: "changeLength", ticks: count * STEPS[step] }),
+      ({ step, count }) => ({ type: "changeLength", ticks: count * STEP_TICKS[step] }),
       isCountEitherWay,
     ),
     values: "a whole number, not 0, negative for shorter",
@@ -172,22 +146,17 @@ const OPERATIONS_SAID = saidAsList(
   }),
 );
 
-/** The most bars a project can have, and its tempo range, as in the core (said in the tool's description). */
 export const MAX_BARS = 999;
 export const MIN_TEMPO = 20;
 export const MAX_TEMPO = 300;
 
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
-/** What `key_root` says to take the project out of its key. */
 export const NO_KEY = "none";
 
-/** What `change_track` can do to the tracks, one at a call. */
 export const TRACK_OPERATIONS = ["add", "duplicate", "rename", "delete", "set_sound"] as const;
-/** What `sound` says when the operation is not one that names a sound. A word: see `UNCHANGED`. */
 export const NO_SOUND = "none";
 
-/** Text with something in it. */
 const isName = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
 const trackOperation = operationsChecking({ track: isName, name: isName, sound: isName });
@@ -202,12 +171,9 @@ const TRACK_OPERATION_TABLE: Record<(typeof TRACK_OPERATIONS)[number], Operation
   set_sound: trackOperation({ track: "needed", sound: "needed" }, ({ track, sound }) => ({ type: "setSound", track, sound })),
 };
 
-/** The top of a track's fader, as a percentage: where it plays as written. */
 export const FULL_VOLUME = 100;
-/** The largest number the core's volume field can carry; anything over `FULL_VOLUME` it refuses, with a reason. */
 const MOST_A_VOLUME_HOLDS = 255;
 
-/** The range of bars two inputs give, if they are two bar numbers in order; null if both are null. */
 const MALFORMED = "malformed";
 
 type Malformed = typeof MALFORMED;
@@ -230,7 +196,7 @@ export function readRegionRequest(input: unknown): Checked<Bars> {
 const isLabelOrNone = (value: unknown): value is string | null => value === null || typeof value === "string";
 
 export function writeNotesRequest(input: unknown): Checked<Joining<NotesWrite>> {
-  const { track, start_bar, end_bar, notes, variation = null, extend = false } = inUse(input, { variation: "" });
+  const { track, start_bar, end_bar, notes, variation = null, extend = false } = fieldsInUse(input, { variation: "" });
   if (
     typeof track !== "string" ||
     typeof notes !== "string" ||
@@ -262,7 +228,7 @@ export function copyBarsRequest(input: unknown): Checked<Joining<BarsCopy>> {
     times,
     variation = null,
     extend = false,
-  } = inUse(input, { track: "", variation: "" });
+  } = fieldsInUse(input, { track: "", variation: "" });
   if (
     typeof every_track !== "boolean" ||
     !isTrackIfNeeded(track, !every_track) ||
@@ -312,7 +278,7 @@ export function transformNotesRequest(input: unknown, selected: readonly NoteRef
     end_bar = null,
     operation,
     ...fields
-  } = inUse(input, { track: "", start_bar: NOT_IN_USE, end_bar: NOT_IN_USE, semitones: NOT_IN_USE, count: NOT_IN_USE, velocity: NOT_IN_USE, percent: NOT_IN_USE });
+  } = fieldsInUse(input, { track: "", start_bar: NOT_IN_USE, end_bar: NOT_IN_USE, semitones: NOT_IN_USE, count: NOT_IN_USE, velocity: NOT_IN_USE, percent: NOT_IN_USE });
   const transform = changeFrom(TRANSFORM_OPERATION_TABLE, operation, fields);
   const targeted = notesTargeted(target, track, start_bar, end_bar);
   if (!transform || !targeted) {
@@ -381,7 +347,7 @@ export function setProjectRequest(input: unknown, scaleIds: readonly string[]): 
     tempo_bpm = null,
     key_root = UNCHANGED,
     key_scale = UNCHANGED,
-  } = inUse(input, { length_bars: NOT_IN_USE, loop_start_bar: NOT_IN_USE, loop_end_bar: NOT_IN_USE, tempo_bpm: NOT_IN_USE });
+  } = fieldsInUse(input, { length_bars: NOT_IN_USE, loop_start_bar: NOT_IN_USE, loop_end_bar: NOT_IN_USE, tempo_bpm: NOT_IN_USE });
   const loop = loopAsked(loop_start_bar, loop_end_bar);
   const key = keyAsked(key_root, key_scale);
   if (!isBarOrNone(length_bars) || !isTempoOrNone(tempo_bpm) || !loop || !key) return refused(setProjectNeeds(input));
@@ -402,7 +368,7 @@ export const idsWithNames = (items: readonly Listed[]) =>
   items.map((item) => `${item.id} (${item.name})`).join(", ");
 
 export function changeTrackRequest(input: unknown, sounds: readonly Listed[]): Checked<TrackChange> {
-  const { operation, ...fields } = inUse(input, { track: "", name: "", sound: NO_SOUND });
+  const { operation, ...fields } = fieldsInUse(input, { track: "", name: "", sound: NO_SOUND });
   const change = changeFrom(TRACK_OPERATION_TABLE, operation, fields);
   if (!change) {
     return refused(
@@ -426,7 +392,7 @@ const isVolumeOrLeft = (value: unknown): value is number | null =>
 const noneAsked = (...values: unknown[]) => values.every((value) => value === null);
 
 export function mixTrackRequest(input: unknown): Checked<MixChange> {
-  const { track, muted = null, soloed = null, volume = null } = inUse(input, { volume: LEAVE_VOLUME }, ["muted", "soloed"]);
+  const { track, muted = null, soloed = null, volume = null } = fieldsInUse(input, { volume: LEAVE_VOLUME }, ["muted", "soloed"]);
   if (!isName(track) || !isSwitchOrLeft(muted) || !isSwitchOrLeft(soloed) || !isVolumeOrLeft(volume) || noneAsked(muted, soloed, volume)) {
     return refused(
       'INVALID_INPUT: mix_track needs track (its name) and at least one of muted ("on" or "off"), soloed ("on" ' +
@@ -441,7 +407,7 @@ const isNameOrNone = (value: unknown): value is string | null => value === null 
 
 function gridAsked(grid: unknown): number | null | Malformed {
   if (leftAsItIs(grid)) return null;
-  return isStepName(grid) ? STEPS[grid] : MALFORMED;
+  return isStepName(grid) ? STEP_TICKS[grid] : MALFORMED;
 }
 
 function selectionAsked(select: unknown, picked: Bars | null | Malformed): ViewChange["select"] | Malformed {
@@ -460,7 +426,7 @@ export function setViewRequest(input: unknown): Checked<ViewChange> {
     select = UNCHANGED,
     select_start_bar = null,
     select_end_bar = null,
-  } = inUse(input, { track: "", show_start_bar: NOT_IN_USE, show_end_bar: NOT_IN_USE, select_start_bar: NOT_IN_USE, select_end_bar: NOT_IN_USE });
+  } = fieldsInUse(input, { track: "", show_start_bar: NOT_IN_USE, show_end_bar: NOT_IN_USE, select_start_bar: NOT_IN_USE, select_end_bar: NOT_IN_USE });
   const gridTicks = gridAsked(grid);
   const bars = barsOf(show_start_bar, show_end_bar);
   const selection = selectionAsked(select, barsOf(select_start_bar, select_end_bar));
@@ -473,7 +439,7 @@ export function setViewRequest(input: unknown): Checked<ViewChange> {
   ) {
     return refused(
       "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid " +
-        `(${Object.keys(STEPS).join(", ")}, or "${UNCHANGED}"), show_start_bar with show_end_bar (whole numbers from 1 ` +
+        `(${Object.keys(STEP_TICKS).join(", ")}, or "${UNCHANGED}"), show_start_bar with show_end_bar (whole numbers from 1 ` +
         `in order, or both 0), and select ("${UNCHANGED}", "none", or "bars" with select_start_bar and ` +
         `select_end_bar). Got ${JSON.stringify(input)}`,
     );
@@ -482,7 +448,7 @@ export function setViewRequest(input: unknown): Checked<ViewChange> {
 }
 
 export function setNotesBehindRequest(input: unknown): Checked<ViewChange> {
-  const { all = null, track = null, on_others = null, others_here = null } = inUse(input, { track: "" }, ["all", "on_others", "others_here"]);
+  const { all = null, track = null, on_others = null, others_here = null } = fieldsInUse(input, { track: "" }, ["all", "on_others", "others_here"]);
   const forATrack = !noneAsked(on_others, others_here);
   if (
     !isSwitchOrLeft(all) ||

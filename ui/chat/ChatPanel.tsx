@@ -3,12 +3,10 @@ import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNo
 import type { ViewChange, ViewChanged } from "../viewChange";
 import type {
   Bridge,
-  ChatSaved,
   Hearing,
   NoteRef,
   ProjectView,
   ProposalView,
-  SavedChatEntry,
   ScaleInfo,
   SettingsResult,
   SoundView,
@@ -20,9 +18,7 @@ import { claudeTools } from "../model/tools";
 import {
   claimCards,
   hasNoCard,
-  savedEntry,
   standingOf,
-  whenToWrite,
   writtenButNotCarded,
   type AcceptedProposal,
   type Entry,
@@ -37,11 +33,12 @@ import { draftKey, draftPlaceholder, keepsEnterOutOfTheBox, type DraftKeyAction 
 import { canClear, showsEmptyHint, type PanelState } from "./panelRules";
 import { questionContext } from "./questionContext";
 import { failureSaid, outcomeSaid } from "./replyOutcome";
+import { useSavedConversation, type WhyNotSaved } from "./savedConversation";
 import { SYSTEM_PROMPT, withContext } from "./systemPrompt";
 import { describeToolCall } from "./toolActivity";
-import { isWaitingForFirstSave } from "./waitingForFirstSave";
 
 export type { AcceptedProposal } from "./entries";
+export type { WhyNotSaved } from "./savedConversation";
 
 interface Pending {
   text: string;
@@ -54,8 +51,6 @@ interface Reply {
 }
 
 type ApiKey = { status: "loading" } | { status: "entering"; current: string | null } | { status: "ready"; value: string };
-
-export type WhyNotSaved = string | null;
 
 export interface ChatHandle {
   save(): Promise<WhyNotSaved>;
@@ -151,8 +146,6 @@ export function ChatPanel({
   const [keyDraft, setKeyDraft] = useState("");
   const [keyError, setKeyError] = useState<string | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
-  const [earlier, setEarlier] = useState<SavedChatEntry[] | null>(null);
-  const [storageError, setStorageError] = useState<string | null>(null);
   const [confirmingClear, setConfirmingClear] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [draft, setDraft] = useState("");
@@ -175,95 +168,22 @@ export function ChatPanel({
     };
   }, [bridge]);
 
-  useEffect(() => {
-    let current = true;
-    bridge
-      .loadChat()
-      .then((saved) => {
-        if (!current) return;
-        onDisk.current = JSON.stringify(saved);
-        setEarlier(saved);
-      })
-      .catch((error) => {
-        if (!current) return;
-        setStorageError(`${messageOf(error)}. It will be replaced when this conversation is next saved.`);
-        unreadableOnDisk.current = true;
-        onDisk.current = JSON.stringify([]);
-        setEarlier([]);
-      });
-    return () => {
-      current = false;
-    };
-  }, [bridge]);
-
-  const conversation = useMemo(
-    (): SavedChatEntry[] => [
-      ...(earlier ?? []),
-      ...entries.map((entry) => savedEntry(entry, accepted, doneSteps)),
-    ],
-    [earlier, entries, accepted, doneSteps],
-  );
-  const conversationText = useMemo(() => JSON.stringify(conversation), [conversation]);
-  const onDisk = useRef<string | null>(null);
-  const unreadableOnDisk = useRef(false);
-  const writeAskedBeforeLoaded = useRef(false);
-  const loaded = earlier !== null;
-  const earlierOnScreen = earlier !== null && earlier.length > 0;
-  const writesStarted = useRef(0);
-  const latestWriteAnswered = useRef(0);
-  const [latestWriteOutcome, setLatestWriteOutcome] = useState<ChatSaved | null>(null);
-  const waitingForFirstSave = isWaitingForFirstSave(latestWriteOutcome, conversation);
-  useEffect(() => onWaitingForFirstSave(waitingForFirstSave), [onWaitingForFirstSave, waitingForFirstSave]);
-
-  async function write(): Promise<WhyNotSaved> {
-    const when = whenToWrite(loaded, unreadableOnDisk.current, conversation.length);
-    if (when === "onceLoaded") writeAskedBeforeLoaded.current = true;
-    if (when !== "now") return null;
-    const thisWrite = ++writesStarted.current;
-    try {
-      const outcome = await bridge.saveChat(conversation);
-      if (outcome === "written") {
-        onDisk.current = conversationText;
-        unreadableOnDisk.current = false;
-      }
-      if (thisWrite > latestWriteAnswered.current) {
-        latestWriteAnswered.current = thisWrite;
-        setLatestWriteOutcome(outcome);
-      }
-      setStorageError(null);
-      return null;
-    } catch (error) {
-      onDisk.current = conversationText;
-      const why = messageOf(error);
-      setStorageError(why);
-      return why;
-    }
-  }
-  const latestWrite = useRef(write);
-  latestWrite.current = write;
+  const saved = useSavedConversation({ bridge, entries, accepted, doneSteps, onWaitingForFirstSave });
+  const { earlier, earlierOnScreen, storageError } = saved;
   const inFlight = useRef<Reply | null>(null);
   const shownOfReply = useRef("");
   const stop = () => inFlight.current?.stop();
-  useImperativeHandle(ref, () => ({ save: () => latestWrite.current(), stop }), []);
+  useImperativeHandle(ref, (): ChatHandle => ({ save: saved.save, stop }), []);
   useEffect(function stopTheReplyWhenThePanelGoes() {
     return () => inFlight.current?.stop();
   }, []);
 
-  useEffect(function keepTheSavedConversationCurrent() {
-    if (!loaded) return;
-    if (conversationText !== onDisk.current || writeAskedBeforeLoaded.current) {
-      writeAskedBeforeLoaded.current = false;
-      latestWrite.current();
-    }
-  }, [loaded, conversationText]);
-
   function clear() {
-    setEarlier([]);
+    saved.forget();
     setEntries([]);
     modelHistory.current = [];
     writtenThisAnswer.current = null;
     appliedThisAnswer.current = [];
-    setStorageError(null);
     setConfirmingClear(false);
   }
 
@@ -415,7 +335,7 @@ export function ChatPanel({
   const panel: PanelState = {
     answering,
     confirmingClear,
-    conversationLength: conversation.length,
+    conversationLength: saved.conversationLength,
     keyReady: key.status === "ready",
   };
   const answers: ProposalAnswers = { onAccept, onReject, onHear, onSelect: onSelectVariation };

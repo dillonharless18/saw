@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+
+import type { NoteView, ProjectView } from "./bridge";
+import { emptyProject, PADS, SOUNDS, track } from "./testing/fakeBridge";
+import { showTrack } from "./tracks";
+
+const SYNTH = 1;
+const DRUMS = 2;
+const BASS = 3;
+const note = (trackId: number, noteId: number): NoteView => ({
+  clipId: trackId,
+  noteId,
+  trackId,
+  pitch: 40,
+  startTick: 0,
+  durationTicks: 480,
+  velocity: 100,
+});
+const synthNote = note(SYNTH, 1);
+const drumHit = note(DRUMS, 1);
+const bassNote = note(BASS, 1);
+const strayNote = note(99, 1);
+const soundOf = (id: string) => SOUNDS.find((sound) => sound.id === id)!;
+const kit: ProjectView = {
+  ...emptyProject,
+  tracks: [track(SYNTH, "Synth"), track(DRUMS, "Drums", { sound: "drums" }), track(BASS, "Bass", { sound: "bass" })],
+  notes: [synthNote, drumHit, bassNote, strayNote],
+};
+
+describe("showTrack, at its edges", () => {
+  it("falls back to the project's own track when the one wanted is gone, not to the first", () => {
+    expect(showTrack({ ...kit, trackId: BASS }, 42).trackId).toBe(BASS);
+  });
+
+  it("keeps the project's track id when no track matches either", () => {
+    const shown = showTrack({ ...kit, trackId: 7 }, 42);
+
+    expect(shown.trackId).toBe(7);
+    expect(shown.project.notes).toEqual([]);
+    expect(shown.pads).toBeNull();
+    expect(shown.home).toBeNull();
+  });
+
+  it("draws behind a track that is not there only the notes of a track that is not there either", () => {
+    expect(showTrack({ ...kit, trackId: 7 }, null).behind).toEqual([strayNote]);
+  });
+
+  it("draws a kit's hits only behind a kit, pitched notes only behind pitched tracks, and a missing track's behind neither", () => {
+    expect(showTrack(kit, DRUMS).behind).toEqual([]);
+    expect(showTrack(kit, SYNTH).behind).toEqual([bassNote]);
+    expect(showTrack(kit, BASS).behind).toEqual([synthNote]);
+  });
+
+  it("gives a kit its pads, and every track the rows of its sound", () => {
+    const drums = soundOf("drums");
+    const bass = soundOf("bass");
+
+    expect(showTrack(kit, DRUMS).pads).toEqual(PADS);
+    expect(showTrack(kit, DRUMS).home).toEqual({ lowPitch: drums.lowPitch, highPitch: drums.highPitch });
+    expect(showTrack(kit, BASS).pads).toBeNull();
+    expect(showTrack(kit, BASS).home).toEqual({ lowPitch: bass.lowPitch, highPitch: bass.highPitch });
+  });
+
+  it("gives a track whose sound is not listed no rows of its own, and draws behind it only notes of tracks so unlisted", () => {
+    const odd: ProjectView = { ...kit, tracks: [...kit.tracks, track(4, "Odd", { sound: "theremin" as never })] };
+    const shown = showTrack(odd, 4);
+
+    expect(shown.home).toBeNull();
+    expect(shown.pads).toBeNull();
+    expect(shown.behind).toEqual([strayNote]);
+  });
+
+  it("draws nothing behind when the project shows no other tracks, even for a track not there", () => {
+    expect(showTrack({ ...kit, othersShown: false, trackId: 7 }, null).behind).toEqual([]);
+  });
+});

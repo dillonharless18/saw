@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { EditCommand, NoteRef, NoteView, PadView, ProjectView } from "../bridge";
-import { dragEffect, gestureOutcome, pressOutcome, type Drag } from "./editing";
+import { dragEffect, gestureOutcome, pressOutcome, type Drag, type PressOutcome } from "./editing";
 import { paintRoll, themeColours } from "./paintRoll";
 import { rollPicture } from "./rollPicture";
 import { Ruler } from "./Ruler";
@@ -30,6 +30,8 @@ const KEY_GUTTER = 44;
 export const PAD_GUTTER = 76;
 /** No other track's notes to draw. */
 const NONE_BEHIND: readonly NoteView[] = [];
+
+type TakenPress = Exclude<PressOutcome, { kind: "ignore" }>;
 
 /**
  * How fast the wheel zooms: the view's span is multiplied by
@@ -340,14 +342,15 @@ export function PianoRoll({
     const press = pressOutcome(point, event.shiftKey, project, selection, vp, pads);
     if (press.kind === "ignore") return;
     takeThePress(event);
-    const base = { origin: point, current: point, additive: event.shiftKey };
-    if (press.kind === "audition") onAudition?.(press.pitch);
-    else if (press.kind === "box") startGesture({ ...base, kind: "box", notes: [] });
-    else if (press.kind === "toggle") onSelect(press.selection);
-    else {
-      if (press.select) onSelect(press.select);
-      startGesture({ ...base, kind: press.kind, notes: press.notes, grabbed: press.grabbed });
-    }
+    runPress(press, { origin: point, current: point, additive: event.shiftKey });
+  }
+
+  function runPress(press: TakenPress, base: Pick<Drag, "origin" | "current" | "additive">) {
+    if (press.kind === "audition") return onAudition?.(press.pitch);
+    if (press.kind === "box") return startGesture({ ...base, kind: "box", notes: [] });
+    if (press.kind === "toggle") return onSelect(press.selection);
+    if (press.select) onSelect(press.select);
+    startGesture({ ...base, kind: press.kind, notes: press.notes, grabbed: press.grabbed });
   }
 
   function onHover(event: React.MouseEvent<HTMLCanvasElement>) {

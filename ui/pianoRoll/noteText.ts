@@ -43,6 +43,9 @@ export function noteText(
 
 export function spanText(notes: readonly NoteLike[], meter: Meter): string {
   const bars = notes.map((n) => barOf(n.startTick, meter));
-  const [first, last] = [lowest(bars), highest(bars)];
+  return barsText(lowest(bars), highest(bars));
+}
+
+export function barsText(first: number, last: number): string {
   return first === last ? `bar ${first}` : `bars ${first} to ${last}`;
 }

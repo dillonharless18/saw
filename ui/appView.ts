@@ -1,6 +1,6 @@
 import { noteKey, noteKeys, type NoteRef, type PadView, type ProjectView, type ProposalView, type SoundView } from "./bridge";
 import type { PlacedNote } from "./pianoRoll/editing";
-import { noteText, spanText, type Meter } from "./pianoRoll/noteText";
+import { barsText, noteText, spanText, type Meter } from "./pianoRoll/noteText";
 import type { View } from "./pianoRoll/view";
 import type { ShownProject } from "./tracks";
 
@@ -73,7 +73,7 @@ export function barsInViewText(view: View | null, ticksPerBar: number | null): s
   if (!view || ticksPerBar === null) return null;
   const first = Math.floor(view.startTick / ticksPerBar) + 1;
   const last = Math.max(first, Math.ceil(view.endTick / ticksPerBar));
-  return first === last ? `bar ${first}` : `bars ${first} to ${last}`;
+  return barsText(first, last);
 }
 
 export function whereDraggedTo<T extends NoteRef>(notes: readonly T[], landed: readonly T[] | undefined): T[] {

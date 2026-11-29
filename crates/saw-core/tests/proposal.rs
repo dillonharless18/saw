@@ -1331,3 +1331,17 @@ fn a_write_over_a_bar_of_many_notes_is_proposed_heard_accepted_and_undone_withou
     assert_eq!(summary(s.project()), before);
     assert!(took < std::time::Duration::from_secs(5), "took {took:?}");
 }
+
+#[test]
+fn a_copy_may_add_as_many_notes_as_a_proposal_may_and_no_more() {
+    let (mut s, _, _) = fixture_with_empty_bass_and_drums();
+    s.edit(vec![Command::SetLength { bars: 999 }]).unwrap();
+    let id = write_bar_3_of(&mut s, "Bass", None, None, &lines_in_bar_3(25)).unwrap().id;
+    s.accept(id).unwrap();
+
+    let refused = s.copy_bars(copy(Some("Bass"), (3, 3), 4, 801)).map(|_| ());
+    assert!(refused.unwrap_err().to_string().contains("would add 20025"));
+    assert!(s.proposal().is_none());
+
+    assert!(s.copy_bars(copy(Some("Bass"), (3, 3), 4, 800)).is_ok());
+}

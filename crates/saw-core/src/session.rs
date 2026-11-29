@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fmt;
 
 use crate::notation::{SettingInWords, bars, bars_long, quoted, quoted_name};
@@ -461,6 +462,15 @@ struct CopySpan {
 }
 
 impl CopySpan {
+    fn notes_gained(&self, tracks: &[TrackId], proposed: &[TimelineNote], there_now: &[TimelineNote]) -> usize {
+        let tracks: HashSet<TrackId> = tracks.iter().copied().collect();
+        let starting_in = |notes: &[TimelineNote], (start, end): (u64, u64)| {
+            notes.iter().filter(|n| tracks.contains(&n.track) && (start..end).contains(&n.start_tick)).count()
+        };
+        let added = starting_in(proposed, self.from_ticks).saturating_mul(self.times as usize);
+        added.saturating_sub(starting_in(there_now, self.to_ticks))
+    }
+
     fn copies_of(&self, notes: &[TimelineNote]) -> Vec<Note> {
         let (from_start, from_end) = self.from_ticks;
         let stretch = from_end - from_start;
@@ -1086,6 +1096,10 @@ impl Session {
             None => self.project.clone(),
         };
         let (proposed, there_now) = (as_proposed.timeline_notes(), self.project.timeline_notes());
+        let gained = span.notes_gained(&tracks, &proposed, &there_now);
+        if gained > MAX_NOTES_GAINED {
+            return Err(CopyError::Proposal(NotProposed::TooManyNotes { gained }.into()));
+        }
         let copied: Vec<CopiedPart> = tracks
             .into_iter()
             .filter_map(|track| self.copied_part(track, &span, &proposed, &there_now))

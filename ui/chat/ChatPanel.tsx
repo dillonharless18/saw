@@ -28,6 +28,7 @@ import { messageOf } from "../errors";
 import { ask, type ChatEvent } from "../model/chat";
 import type { ModelMessage, ModelProvider } from "../model/provider";
 import { claudeTools } from "../model/tools";
+import { draftKey, draftPlaceholder, keepsEnterOutOfTheBox, type DraftKeyAction } from "./draftKeys";
 import { questionContext } from "./questionContext";
 import { failureSaid, outcomeSaid } from "./replyOutcome";
 import { SYSTEM_PROMPT, withContext } from "./systemPrompt";
@@ -637,6 +638,16 @@ export function ChatPanel({
     }
   }
 
+  const runDraftKey: Record<DraftKeyAction, (box: HTMLTextAreaElement) => void> = {
+    send: () => send(),
+    acceptProposal: () => onAccept(),
+    nothingToSend: nothing,
+    stopClaude: () => stop(),
+    rejectProposal: () => onReject(),
+    leaveBox: (box) => box.blur(),
+    none: nothing,
+  };
+
   const settingsCard = (change: SettingsChange) => (
     <SettingsCard
       key={change.step}
@@ -807,29 +818,16 @@ export function ChatPanel({
             ref={inputRef as RefObject<HTMLTextAreaElement | null>}
             aria-label="Ask Claude"
             rows={3}
-            placeholder={
-              selection.length > 0
-                ? `Ask about the ${selection.length === 1 ? "selected note" : `${selection.length} selected notes`}`
-                : "Ask about the clip, or ask for a change"
-            }
+            placeholder={draftPlaceholder(selection.length)}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                // With nothing typed, Enter answers the open proposal instead. Not on
-                // a held key, and not mid-reply: the card is not on screen yet.
-                if (draft.trim()) send();
-                else if (proposal && !pending && !event.repeat) onAccept();
-              } else if (event.key === "Escape" && !event.nativeEvent.isComposing && pending) {
-                // While Claude is answering, Escape stops it (and leaves any draft).
-                stop();
-              } else if (event.key === "Escape" && !event.nativeEvent.isComposing) {
-                // Rejects the open proposal only from an empty box; with a draft
-                // typed, Escape just leaves the box, as it does without a proposal.
-                if (proposal && !draft.trim()) onReject();
-                else event.currentTarget.blur();
-              }
+              const action = draftKey(
+                { key: event.key, shiftKey: event.shiftKey, repeat: event.repeat, composing: event.nativeEvent.isComposing },
+                { typed: draft.trim() !== "", proposalOpen: proposal !== null, answering: pending !== null },
+              );
+              if (keepsEnterOutOfTheBox(action)) event.preventDefault();
+              runDraftKey[action](event.currentTarget);
             }}
           />
           {pending ? (

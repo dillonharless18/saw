@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use common::{BAR, C4, E4, EIGHTH, summary};
 use saw_core::storage::{self, StorageError};
-use saw_core::{Clip, Command, Key, Note, NotesWrite, Project, Session, Sound, TimeSignature, TrackSetting};
+use saw_core::{Clip, Command, Key, MAX_CLIP_NAME_CHARS, Note, NotesWrite, Project, Session, Sound, TimeSignature, TrackSetting};
 use serde_json::{Value, json};
 
 const NEWEST_PROJECT_VERSION: u64 = 2;
@@ -21,7 +21,7 @@ fn busy_project() -> Project {
     p.apply(note(E4, hidden_beyond_the_shortened_end)).unwrap();
     p.apply(Command::DeleteNotes { notes: deleted_so_the_ids_have_a_gap }).unwrap();
     let bass = p.add_track("Bass");
-    let clip = p.add_clip(Clip::midi(bar, vec![Note::new(36, 0, bar, 110)]));
+    let clip = p.add_clip(Clip::midi(bar, vec![Note::new(36, 0, bar, 110)]).named("Bass"));
     p.place_clip(bass, clip, bar);
     p.apply(Command::SetLength { bars: 3 }).unwrap();
     p.apply(Command::SetLoop { start_tick: bar, end_tick: 2 * bar }).unwrap();
@@ -150,6 +150,51 @@ fn a_version_1_file_opens_under_version_2_unchanged() {
     let opened = Project::from_file_text(include_str!("fixtures/project-version-1.json")).unwrap();
     assert_eq!(opened, project_with_every_field_set());
     assert_eq!(opened.to_file_text(), include_str!("fixtures/project.json"));
+}
+
+fn clip_names(p: &Project) -> Vec<Vec<String>> {
+    p.tracks().iter().map(|track| p.clips_on(track).iter().map(|on| on.clip.name().to_string()).collect()).collect()
+}
+
+#[test]
+fn clip_names_are_saved_and_come_back_even_names_that_repeat() {
+    let mut p = Project::empty(TimeSignature::new(4, 4));
+    p.apply(Command::SetLength { bars: 8 }).unwrap();
+    let bass = p.add_track("Bass");
+    for (name, bar) in [("Verse", 0), ("Chorus", 2), ("Verse", 4)] {
+        let clip = p.add_clip(Clip::midi(2 * BAR, Vec::new()).named(name));
+        p.place_clip(bass, clip, bar * BAR);
+    }
+
+    let text = p.to_file_text();
+    let back = Project::from_file_text(&text).unwrap();
+
+    assert_eq!(clip_names(&back), [vec!["Synth"], vec!["Verse", "Chorus", "Verse"]]);
+    assert_eq!(back, p);
+    assert!(text.contains("\"name\": \"Chorus\""), "{text}");
+}
+
+#[test]
+fn a_version_2_file_without_clip_names_opens_with_each_clip_named_after_its_track() {
+    let mut file = saved();
+    for clip in file["clips"].as_array_mut().unwrap() {
+        clip.as_object_mut().unwrap().remove("name").expect("a clip is saved with its name");
+    }
+
+    let opened = Project::from_file_text(&file.to_string()).unwrap();
+
+    assert_eq!(clip_names(&opened), [vec!["Synth"], vec!["Bass"]]);
+}
+
+#[test]
+fn an_over_long_clip_name_is_cut_to_the_longest_a_clip_name_may_be_on_opening() {
+    let mut file = saved();
+    file["clips"][0]["name"] = json!("ü".repeat(MAX_CLIP_NAME_CHARS + 100));
+    file["clips"][1]["name"] = json!("b".repeat(MAX_CLIP_NAME_CHARS));
+
+    let opened = Project::from_file_text(&file.to_string()).unwrap();
+
+    assert_eq!(clip_names(&opened), [vec!["ü".repeat(MAX_CLIP_NAME_CHARS)], vec!["b".repeat(MAX_CLIP_NAME_CHARS)]]);
 }
 
 #[test]

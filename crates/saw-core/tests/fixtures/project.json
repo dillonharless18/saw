@@ -65,6 +65,7 @@
   "clips": [
     {
       "id": 1,
+      "name": "Synth",
       "length_ticks": 11520,
       "notes": [
         {
@@ -86,6 +87,7 @@
     },
     {
       "id": 4,
+      "name": "Bass",
       "length_ticks": 5760,
       "notes": [
         {

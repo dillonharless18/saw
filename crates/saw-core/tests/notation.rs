@@ -299,18 +299,18 @@ fn a_note_in_each_clip_of_the_gap_fixture() -> Project {
 }
 
 #[test]
-fn the_track_list_gives_each_clip_by_its_bars_before_the_notes_counted() {
+fn the_track_list_gives_each_clip_by_its_name_and_bars_before_the_notes_counted() {
     let p = a_note_in_each_clip_of_the_gap_fixture();
 
-    assert_eq!(track_lines(p), ["\"Synth\" (a synth): 2 clips, bars 3-4 7-8; 2 notes, by bar 3:1 7:1"]);
+    assert_eq!(track_lines(p), ["\"Synth\" (a synth): 2 clips, \"Verse\" bars 3-4, \"Chorus\" bars 7-8; 2 notes, by bar 3:1 7:1"]);
 }
 
 #[test]
 fn a_track_with_one_clip_over_the_whole_project_says_one_clip_every_bar() {
-    assert_eq!(track_lines(Project::empty(TimeSignature::new(4, 4))), ["\"Synth\" (a synth): one clip, every bar; no notes"]);
+    assert_eq!(track_lines(Project::empty(TimeSignature::new(4, 4))), ["\"Synth\" (a synth): one clip, \"Synth\" every bar; no notes"]);
     assert_eq!(
         read_region_clip_lines(&Project::empty(TimeSignature::new(4, 4)), 2, 3),
-        ["Clips that reach into bars 2 to 3, each given whole, by track:", "\"Synth\": one clip, every bar"]
+        ["Clips that reach into bars 2 to 3, each given whole, by track:", "\"Synth\": one clip, \"Synth\" every bar"]
     );
 }
 
@@ -321,10 +321,12 @@ fn read_region_clip_lines(p: &Project, start_bar: u32, end_bar: u32) -> Vec<Stri
 #[test]
 fn a_region_names_the_clips_it_touches_whole() {
     let p = a_note_in_each_clip_of_the_gap_fixture();
+    let both = "\"Synth\": 2 clips, \"Verse\" bars 3-4, \"Chorus\" bars 7-8";
 
-    assert_eq!(read_region_clip_lines(&p, 1, 8), ["Clips that reach into bars 1 to 8, each given whole, by track:", "\"Synth\": 2 clips, bars 3-4 7-8"]);
-    assert_eq!(read_region_clip_lines(&p, 4, 7), ["Clips that reach into bars 4 to 7, each given whole, by track:", "\"Synth\": 2 clips, bars 3-4 7-8"]);
-    assert_eq!(read_region_clip_lines(&p, 3, 3), ["Clips that reach into bar 3, each given whole, by track:", "\"Synth\": one clip, bars 3-4"]);
+    assert_eq!(read_region_clip_lines(&p, 1, 8), ["Clips that reach into bars 1 to 8, each given whole, by track:", both]);
+    assert_eq!(read_region_clip_lines(&p, 4, 7), ["Clips that reach into bars 4 to 7, each given whole, by track:", both]);
+    assert_eq!(read_region_clip_lines(&p, 3, 3), ["Clips that reach into bar 3, each given whole, by track:", "\"Synth\": one clip, \"Verse\" bars 3-4"]);
+    assert_eq!(read_region_clip_lines(&p, 7, 7), ["Clips that reach into bar 7, each given whole, by track:", "\"Synth\": one clip, \"Chorus\" bars 7-8"]);
 }
 
 #[test]
@@ -340,7 +342,7 @@ fn a_region_lists_the_clips_before_the_notes_in_them() {
     let p = a_note_in_each_clip_of_the_gap_fixture();
     let text = p.read_region(1, 8).unwrap();
 
-    assert!(text.contains("\"Synth\": 2 clips, bars 3-4 7-8\nTrack \"Synth\", bars 1 to 8: 2 notes\n"), "{text}");
+    assert!(text.contains("\"Synth\": 2 clips, \"Verse\" bars 3-4, \"Chorus\" bars 7-8\nTrack \"Synth\", bars 1 to 8: 2 notes\n"), "{text}");
     assert_eq!(note_lines(&text), ["3.1.000 C4 1/4 v100", "7.2.000 G4 1/4 v90"]);
 }
 
@@ -349,8 +351,8 @@ fn a_clip_is_given_up_to_the_projects_end_and_one_wholly_past_it_is_left_out() {
     let mut p = a_note_in_each_clip_of_the_gap_fixture();
 
     p.apply(Command::SetLength { bars: 7 }).unwrap();
-    assert_eq!(track_lines(p.clone()), ["\"Synth\" (a synth): 2 clips, bars 3-4 7; 2 notes, by bar 3:1 7:1"]);
+    assert_eq!(track_lines(p.clone()), ["\"Synth\" (a synth): 2 clips, \"Verse\" bars 3-4, \"Chorus\" bar 7; 2 notes, by bar 3:1 7:1"]);
 
     p.apply(Command::SetLength { bars: 6 }).unwrap();
-    assert_eq!(track_lines(p), ["\"Synth\" (a synth): one clip, bars 3-4; 1 note, by bar 3:1"]);
+    assert_eq!(track_lines(p), ["\"Synth\" (a synth): one clip, \"Verse\" bars 3-4; 1 note, by bar 3:1"]);
 }

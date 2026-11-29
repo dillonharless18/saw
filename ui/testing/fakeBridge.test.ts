@@ -202,8 +202,8 @@ describe("the fake bridge's respondTrackChange", () => {
     expect(result.project.notes).toEqual([...twoTracks.notes, onTrack(3, 1, 3), onTrack(3, 2, 3)]);
   });
 
-  it("gives a duplicate's clips ids of their own, its notes in the first of them", () => {
-    const whole = { id: 7, startTick: 0, lengthTicks: 7_680, endTick: 7_680, kind: "midi" as const };
+  it("gives a duplicate's clips ids of their own and their originals' names, its notes in the first of them", () => {
+    const whole = { id: 7, name: "Synth", startTick: 0, lengthTicks: 7_680, endTick: 7_680, kind: "midi" as const };
     const fake = createFakeBridge({ ...twoTracks, tracks: [track(1, "Synth", { clips: [whole] }), twoTracks.tracks[1]] });
 
     const result = fake.respondTrackChange({ type: "duplicate", track: "Synth", name: null });

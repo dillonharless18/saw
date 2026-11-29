@@ -9,6 +9,8 @@ pub const MAX_BARS: u32 = 999;
 
 pub const MAX_TRACKS: usize = 1000;
 
+pub const MAX_CLIP_NAME_CHARS: usize = 64;
+
 pub(crate) const MAX_TICKS: u64 = 1 << 40;
 
 pub(crate) const MAX_COUNTER: u32 = 1 << 31;
@@ -123,9 +125,14 @@ pub enum ClipContent {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Clip {
+    name: String,
     pub length_ticks: u64,
     pub content: ClipContent,
     next_note_id: u32,
+}
+
+pub(crate) fn clip_name(text: &str) -> String {
+    text.chars().take(MAX_CLIP_NAME_CHARS).collect()
 }
 
 impl Clip {
@@ -136,10 +143,19 @@ impl Clip {
             .map(|(i, n)| (NoteId(i as u32 + 1), n))
             .collect();
         Self {
+            name: String::new(),
             length_ticks,
             next_note_id: notes.len() as u32 + 1,
             content: ClipContent::Midi { notes },
         }
+    }
+
+    pub fn named(self, name: &str) -> Self {
+        Self { name: clip_name(name), ..self }
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
     }
 
     pub fn notes(&self) -> &[(NoteId, Note)] {
@@ -614,7 +630,7 @@ pub use session::{
 
 #[cfg(test)]
 mod tests {
-    use super::{Clip, ClipId, ClipPlacement, Command, Key, Note, NoteId, PPQ, Project, TimeSignature, TrackId, any_overlap, clip_spans, in_order};
+    use super::{Clip, ClipId, ClipPlacement, Command, Key, MAX_CLIP_NAME_CHARS, Note, NoteId, PPQ, Project, TimeSignature, TrackId, any_overlap, clip_name, clip_spans, in_order};
 
     const BAR: u64 = 4 * PPQ;
     const BEAT: u64 = PPQ;
@@ -659,6 +675,26 @@ mod tests {
 
         assert_eq!(placed.to_clip(13 * BAR, u64::MAX), Some(10 * BAR));
         assert_eq!(placed.to_clip(3 * BAR - 1, u64::MAX), None, "before the clip starts");
+    }
+
+    #[test]
+    fn a_clip_name_is_kept_up_to_the_cap_and_cut_there_on_a_character() {
+        let at_the_cap = "a".repeat(MAX_CLIP_NAME_CHARS);
+        let cut_inside_a_long_name = "é".repeat(MAX_CLIP_NAME_CHARS);
+
+        assert_eq!(clip_name("Verse"), "Verse");
+        assert_eq!(clip_name(&at_the_cap), at_the_cap);
+        assert_eq!(clip_name(&format!("{at_the_cap}b")), at_the_cap);
+        assert_eq!(clip_name(&format!("{cut_inside_a_long_name}é")), cut_inside_a_long_name);
+    }
+
+    #[test]
+    fn a_clip_is_made_with_no_name_and_named_up_to_the_cap() {
+        let long = "x".repeat(MAX_CLIP_NAME_CHARS + 10);
+
+        assert_eq!(Clip::midi(BAR, vec![]).name(), "");
+        assert_eq!(Clip::midi(BAR, vec![]).named("Verse").name(), "Verse");
+        assert_eq!(Clip::midi(BAR, vec![]).named(&long).name(), clip_name(&long));
     }
 
     #[test]

@@ -46,7 +46,7 @@ fn demo_notes(ticks_per_bar: u64) -> Vec<Note> {
 
 impl Project {
     pub(crate) fn add_track_holding(&mut self, name: &str, sound: Sound, clip: Clip) -> TrackId {
-        let clip = self.add_clip(clip);
+        let clip = self.add_clip(clip.named(name));
         let track = self.add_track_playing(name, sound);
         self.place_clip(track, clip, 0);
         track

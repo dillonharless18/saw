@@ -3,6 +3,7 @@ import { tickToX, type TimeAxis } from "./geometry";
 import { barsText } from "./noteText";
 
 export interface ClipBars {
+  name: string;
   firstBar: number;
   lastBar: number;
 }
@@ -22,6 +23,7 @@ function blockOf(clip: ClipView, view: TimeAxis, ticksPerBar: number): ClipBlock
   const left = tickToX(shownFrom, view);
   return {
     id: clip.id,
+    name: clip.name,
     left,
     width: tickToX(shownTo, view) - left,
     firstBar: barAt(clip.startTick, ticksPerBar),
@@ -33,4 +35,4 @@ export function clipBlocks(clips: readonly ClipView[], view: TimeAxis, ticksPerB
   return clips.flatMap((clip) => blockOf(clip, view, ticksPerBar) ?? []);
 }
 
-export const clipBlockName = ({ firstBar, lastBar }: ClipBars) => `Clip, ${barsText(firstBar, lastBar)}`;
+export const clipBlockName = ({ name, firstBar, lastBar }: ClipBars) => `${name}, ${barsText(firstBar, lastBar)}`;

@@ -665,4 +665,11 @@ button:disabled {
   border: 1px solid var(--note);
   border-radius: 4px;
   background: color-mix(in srgb, var(--note) 28%, transparent);
+  padding: 0 4px;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }

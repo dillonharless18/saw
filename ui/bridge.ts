@@ -79,6 +79,7 @@ export type ClipKind = "midi";
 
 export interface ClipView {
   id: ClipId;
+  name: string;
   startTick: Tick;
   lengthTicks: Tick;
   endTick: Tick;

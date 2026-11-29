@@ -487,9 +487,9 @@ fn the_context_counts_the_notes_in_each_bar_of_each_track_leaving_out_empty_bars
 
     let context = s.chat_context(&[], None);
 
-    assert!(context.contains("\"Synth\" (a synth): one clip, every bar; 3 notes, by bar 1:2 3:1\n"), "{context}");
-    assert!(context.contains("): one clip, every bar; 1 note, by bar 2:1\n"), "{context}");
-    assert!(context.contains("\"Low end\" (a bass that plays one note at a time): one clip, every bar; no notes\n"), "{context}");
+    assert!(context.contains("\"Synth\" (a synth): one clip, \"Synth\" every bar; 3 notes, by bar 1:2 3:1\n"), "{context}");
+    assert!(context.contains("): one clip, \"Drums\" every bar; 1 note, by bar 2:1\n"), "{context}");
+    assert!(context.contains("\"Low end\" (a bass that plays one note at a time): one clip, \"Low end\" every bar; no notes\n"), "{context}");
     assert!(context.contains("by bar"), "{context}");
     assert!(context.contains("bar:notes"), "the counts are explained: {context}");
 }
@@ -817,7 +817,7 @@ fn bars_in_a_row_with_as_many_notes_each_are_counted_once_in_the_context() {
 
     let context = s.chat_context(&[], None);
 
-    assert!(context.contains("\"Synth\" (a synth): one clip, every bar; 5 notes, by bar 1-3:1 4:2\n"), "{context}");
+    assert!(context.contains("\"Synth\" (a synth): one clip, \"Synth\" every bar; 5 notes, by bar 1-3:1 4:2\n"), "{context}");
     assert!(context.contains("first-last:notes"), "the form is explained: {context}");
 }
 

@@ -369,17 +369,17 @@ fn a_mix_change_by_the_model_leaves_an_open_proposal_alone() {
 fn the_context_tells_the_model_how_each_track_is_set_where_it_is_not_at_rest() {
     let (mut s, _) = synth_bass_and_lead();
     let at_rest = s.chat_context(&[], None);
-    assert!(at_rest.contains("\"Bass\" (a synth): one clip, every bar; no notes\n"), "nothing is said of a track at rest: {at_rest}");
+    assert!(at_rest.contains("\"Bass\" (a synth): one clip, \"Bass\" every bar; no notes\n"), "nothing is said of a track at rest: {at_rest}");
     assert!(!at_rest.contains("soloed"), "{at_rest}");
 
     s.mix_track(MixChange { muted: Some(true), volume_percent: Some(60), ..asking_nothing_of("Bass") }).unwrap();
     s.mix_track(MixChange { soloed: Some(true), ..asking_nothing_of("Lead") }).unwrap();
 
     let context = s.chat_context(&[], None);
-    assert!(context.contains("\"Bass\" (a synth; muted, volume 60%): one clip, every bar; no notes\n"), "{context}");
-    assert!(context.contains("\"Lead\" (a synth; soloed): one clip, every bar; no notes\n"), "{context}");
+    assert!(context.contains("\"Bass\" (a synth; muted, volume 60%): one clip, \"Bass\" every bar; no notes\n"), "{context}");
+    assert!(context.contains("\"Lead\" (a synth; soloed): one clip, \"Lead\" every bar; no notes\n"), "{context}");
     assert!(
-        context.contains("\"Synth\" (a synth; silent while another track is soloed): one clip, every bar; no notes\n"),
+        context.contains("\"Synth\" (a synth; silent while another track is soloed): one clip, \"Synth\" every bar; no notes\n"),
         "a track neither muted nor soloed is said to be silent all the same: {context}"
     );
     assert!(context.contains("While a track is soloed, only soloed tracks are heard."), "{context}");
@@ -387,7 +387,7 @@ fn the_context_tells_the_model_how_each_track_is_set_where_it_is_not_at_rest() {
     s.mix_track(MixChange { muted: Some(true), ..asking_nothing_of("Lead") }).unwrap();
     let context = s.chat_context(&[], None);
     assert!(
-        context.contains("\"Lead\" (a synth; muted, so silent though soloed): one clip, every bar; no notes\n"),
+        context.contains("\"Lead\" (a synth; muted, so silent though soloed): one clip, \"Lead\" every bar; no notes\n"),
         "muted and soloed is told as silent, not as heard alone: {context}"
     );
 }
@@ -400,7 +400,7 @@ fn a_drum_tracks_mix_is_told_after_its_pads() {
 
     let context = s.chat_context(&[], None);
 
-    assert!(context.contains("high-tom, closed-hat, open-hat; muted, volume 60%): one clip, every bar; no notes\n"), "{context}");
+    assert!(context.contains("high-tom, closed-hat, open-hat; muted, volume 60%): one clip, \"Drums\" every bar; no notes\n"), "{context}");
 }
 
 #[test]
@@ -425,8 +425,8 @@ fn the_context_tells_the_model_which_tracks_notes_are_not_drawn_behind_others() 
     s.set_others_shown(false);
 
     let context = s.chat_context(&[], None);
-    assert!(context.contains("\"Bass\" (a synth; its notes are not drawn behind other tracks): one clip, every bar; no notes\n"), "{context}");
-    assert!(context.contains("\"Lead\" (a synth; other tracks' notes are not drawn behind it): one clip, every bar; no notes\n"), "{context}");
+    assert!(context.contains("\"Bass\" (a synth; its notes are not drawn behind other tracks): one clip, \"Bass\" every bar; no notes\n"), "{context}");
+    assert!(context.contains("\"Lead\" (a synth; other tracks' notes are not drawn behind it): one clip, \"Lead\" every bar; no notes\n"), "{context}");
     assert!(context.contains("No track's notes are drawn behind another's"), "{context}");
 }
 

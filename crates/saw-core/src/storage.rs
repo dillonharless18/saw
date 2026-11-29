@@ -129,6 +129,8 @@ struct PlacementFile {
 #[derive(Serialize, Deserialize)]
 struct ClipFile {
     id: u32,
+    #[serde(default)]
+    name: Option<String>,
     length_ticks: u64,
     notes: Vec<NoteFile>,
     next_note_id: u32,
@@ -222,6 +224,7 @@ impl From<&(ClipId, Clip)> for ClipFile {
     fn from((id, clip): &(ClipId, Clip)) -> Self {
         ClipFile {
             id: id.0,
+            name: Some(clip.name().to_string()),
             length_ticks: clip.length_ticks,
             notes: clip.notes().iter().map(NoteFile::from).collect(),
             next_note_id: clip.next_note_id,
@@ -515,7 +518,7 @@ impl ProjectFile {
         check_track_count(self.tracks.len())?;
         check_ticks_within_reach(&self.tracks, &self.clips)?;
         check_ids_given_out_once(ids_drawn_from_the_shared_counter(&self.tracks, &self.clips), self.next_id)?;
-        let clips = into_clips(self.clips)?;
+        let clips = into_clips(self.clips, &track_names_by_clip(&self.tracks))?;
         let tracks = into_tracks(self.tracks, &clips)?;
         check_placements(&tracks, &clips)?;
         let key = self.key.map(KeyFile::into_key).transpose()?;
@@ -657,8 +660,18 @@ fn check_each_clip_placed(tracks: &[Track], clips: &[(ClipId, Clip)]) -> Result<
     }
 }
 
-fn into_clips(clips: Vec<ClipFile>) -> Result<Vec<(ClipId, Clip)>, StorageError> {
-    clips.into_iter().map(|clip| Ok((ClipId(clip.id), clip.into_clip()?))).collect()
+fn track_names_by_clip(tracks: &[TrackFile]) -> HashMap<u32, &str> {
+    tracks.iter().flat_map(|t| t.placements.iter().map(|p| (p.clip, t.name.as_str()))).collect()
+}
+
+fn into_clips(clips: Vec<ClipFile>, track_names: &HashMap<u32, &str>) -> Result<Vec<(ClipId, Clip)>, StorageError> {
+    clips
+        .into_iter()
+        .map(|clip| {
+            let its_track = track_names.get(&clip.id).copied().unwrap_or_default();
+            Ok((ClipId(clip.id), clip.into_clip(its_track)?))
+        })
+        .collect()
 }
 
 fn into_tracks(tracks: Vec<TrackFile>, clips: &[(ClipId, Clip)]) -> Result<Vec<Track>, StorageError> {
@@ -772,7 +785,7 @@ impl KeyFile {
 }
 
 impl ClipFile {
-    fn into_clip(self) -> Result<Clip, StorageError> {
+    fn into_clip(self, its_track: &str) -> Result<Clip, StorageError> {
         let clip = self.id;
         if self.length_ticks < 1 {
             return Err(damaged(format!("clip {clip} has no length")));
@@ -786,6 +799,7 @@ impl ClipFile {
         }
         check_note_counter(clip, self.next_note_id, last_id)?;
         Ok(Clip {
+            name: crate::clip_name(self.name.as_deref().unwrap_or(its_track)),
             length_ticks: self.length_ticks,
             content: ClipContent::Midi { notes },
             next_note_id: self.next_note_id,

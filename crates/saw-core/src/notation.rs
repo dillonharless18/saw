@@ -127,22 +127,32 @@ fn clip_bars_in_words(span: &Range<u64>, ticks_per_bar: u64) -> String {
     }
 }
 
-fn clips_in_words(spans: &[Range<u64>], ticks_per_bar: u64, project_ticks: u64) -> String {
-    let in_bars = |span: &Range<u64>| {
-        let (first, last) = bars_covered(span, ticks_per_bar);
-        bar_span(first, last)
-    };
-    match spans {
+#[derive(Debug, Clone, PartialEq)]
+struct HeardClip<'a> {
+    name: &'a str,
+    heard: Range<u64>,
+}
+
+fn clip_in_words(clip: &HeardClip, ticks_per_bar: u64) -> String {
+    format!("{} {}", quoted_name(clip.name), clip_bars_in_words(&clip.heard, ticks_per_bar))
+}
+
+fn clips_in_words(clips: &[HeardClip], ticks_per_bar: u64, project_ticks: u64) -> String {
+    match clips {
         [] => "no clips".to_string(),
-        [only] if *only == (0..project_ticks) => "one clip, every bar".to_string(),
-        [only] => format!("one clip, {}", clip_bars_in_words(only, ticks_per_bar)),
-        many => format!("{} clips, bars {}", many.len(), many.iter().map(in_bars).collect::<Vec<_>>().join(" ")),
+        [only] if only.heard == (0..project_ticks) => format!("one clip, {} every bar", quoted_name(only.name)),
+        [only] => format!("one clip, {}", clip_in_words(only, ticks_per_bar)),
+        many => format!(
+            "{} clips, {}",
+            many.len(),
+            many.iter().map(|clip| clip_in_words(clip, ticks_per_bar)).collect::<Vec<_>>().join(", ")
+        ),
     }
 }
 
 const TRACKS_HEADING: &str = "Tracks, in order, each with its clips and then how many notes start in each bar. A track's notes \
-                              are only ever in its clips, and each clip is given by the bars it covers (first-last, or one \
-                              bar alone). Notes are counted as bar:notes, or first-last:notes for bars in a row that each \
+                              are only ever in its clips, and each clip is given by its name and the bars it covers \
+                              (first-last, or one bar alone); clip names may repeat. Notes are counted as bar:notes, or first-last:notes for bars in a row that each \
                               have that many; a bar not listed has none:\n";
 
 const VOLUME_AT_REST_PERCENT: u8 = 100;
@@ -430,13 +440,13 @@ impl Project {
     }
 
     fn clips_of(&self, track: &Track, touching: Range<u64>) -> String {
-        let spans: Vec<Range<u64>> = self
+        let clips: Vec<HeardClip> = self
             .clips_on(track)
             .into_iter()
-            .map(|on| on.heard)
-            .filter(|heard| !heard.is_empty() && heard.start < touching.end && touching.start < heard.end)
+            .map(|on| HeardClip { name: on.clip.name(), heard: on.heard })
+            .filter(|clip| !clip.heard.is_empty() && clip.heard.start < touching.end && touching.start < clip.heard.end)
             .collect();
-        clips_in_words(&spans, self.time_signature.ticks_per_bar(), self.length_ticks())
+        clips_in_words(&clips, self.time_signature.ticks_per_bar(), self.length_ticks())
     }
 
     fn clips_by_track(&self, bars_read: &str, touching: Range<u64>) -> String {
@@ -668,15 +678,15 @@ impl Project {
 
 #[cfg(test)]
 mod tests {
-    use super::{bar_counts, beat_name, clips_in_words, pad_called, two_words_meant_as_a_pad};
+    use super::{HeardClip, bar_counts, beat_name, clips_in_words, pad_called, two_words_meant_as_a_pad};
     use crate::{Clip, Note, PPQ, Pad, Project, Sound, TimeSignature, TrackId, TrackSetting};
 
     const BAR: u64 = 4 * PPQ;
     const C4: u8 = 60;
 
     const TRACKS_HEADING: &str = "Tracks, in order, each with its clips and then how many notes start in each bar. A \
-                                  track's notes are only ever in its clips, and each clip is given by the bars it covers \
-                                  (first-last, or one bar alone). Notes are counted as bar:notes, or first-last:notes for \
+                                  track's notes are only ever in its clips, and each clip is given by its name and the bars \
+                                  it covers (first-last, or one bar alone); clip names may repeat. Notes are counted as bar:notes, or first-last:notes for \
                                   bars in a row that each have that many; a bar not listed has none:\n";
     const EIGHT_BARS: u64 = 8 * BAR;
 
@@ -722,8 +732,13 @@ mod tests {
         assert_eq!(counted(&[1, 3]), "2 notes, by bar 1:1 3:1");
     }
 
+    fn named_clips(named: &[(&'static str, std::ops::Range<u64>)]) -> String {
+        let clips: Vec<HeardClip> = named.iter().map(|(name, heard)| HeardClip { name, heard: heard.clone() }).collect();
+        clips_in_words(&clips, BAR, EIGHT_BARS)
+    }
+
     fn clips(spans: &[std::ops::Range<u64>]) -> String {
-        clips_in_words(spans, BAR, EIGHT_BARS)
+        named_clips(&spans.iter().map(|span| ("Synth", span.clone())).collect::<Vec<_>>())
     }
 
     #[test]
@@ -733,31 +748,46 @@ mod tests {
 
     #[test]
     fn one_clip_over_the_whole_project_is_one_clip_every_bar() {
-        assert_eq!(clips(&[0..EIGHT_BARS]), "one clip, every bar");
+        assert_eq!(clips(&[0..EIGHT_BARS]), "one clip, \"Synth\" every bar");
     }
 
     #[test]
     fn one_clip_that_misses_a_tick_of_the_project_is_given_by_its_bars() {
-        assert_eq!(clips(&[1..EIGHT_BARS]), "one clip, bars 1-8");
-        assert_eq!(clips(&[0..EIGHT_BARS - 1]), "one clip, bars 1-8");
+        assert_eq!(clips(&[1..EIGHT_BARS]), "one clip, \"Synth\" bars 1-8");
+        assert_eq!(clips(&[0..EIGHT_BARS - 1]), "one clip, \"Synth\" bars 1-8");
     }
 
     #[test]
     fn clips_are_given_by_the_bars_each_covers_in_order() {
-        assert_eq!(clips(&[2 * BAR..4 * BAR]), "one clip, bars 3-4");
-        assert_eq!(clips(&[2 * BAR..4 * BAR, 6 * BAR..8 * BAR]), "2 clips, bars 3-4 7-8");
-        assert_eq!(clips(&[0..4 * BAR, 4 * BAR..8 * BAR]), "2 clips, bars 1-4 5-8");
+        assert_eq!(clips(&[2 * BAR..4 * BAR]), "one clip, \"Synth\" bars 3-4");
+        assert_eq!(clips(&[2 * BAR..4 * BAR, 6 * BAR..8 * BAR]), "2 clips, \"Synth\" bars 3-4, \"Synth\" bars 7-8");
+        assert_eq!(clips(&[0..4 * BAR, 4 * BAR..8 * BAR]), "2 clips, \"Synth\" bars 1-4, \"Synth\" bars 5-8");
     }
 
     #[test]
     fn a_clip_off_the_bar_lines_covers_each_bar_it_reaches_into() {
-        assert_eq!(clips(&[BAR + PPQ..2 * BAR + PPQ]), "one clip, bars 2-3");
+        assert_eq!(clips(&[BAR + PPQ..2 * BAR + PPQ]), "one clip, \"Synth\" bars 2-3");
     }
 
     #[test]
     fn a_clip_of_one_bar_is_given_by_that_bar_alone() {
-        assert_eq!(clips(&[2 * BAR..3 * BAR]), "one clip, bar 3");
-        assert_eq!(clips(&[0..BAR, 2 * BAR..3 * BAR]), "2 clips, bars 1 3");
+        assert_eq!(clips(&[2 * BAR..3 * BAR]), "one clip, \"Synth\" bar 3");
+        assert_eq!(clips(&[0..BAR, 2 * BAR..3 * BAR]), "2 clips, \"Synth\" bar 1, \"Synth\" bar 3");
+    }
+
+    #[test]
+    fn each_clip_is_given_by_its_own_name_before_its_bars() {
+        assert_eq!(named_clips(&[("Verse", 4 * BAR..8 * BAR)]), "one clip, \"Verse\" bars 5-8");
+        assert_eq!(
+            named_clips(&[("Verse", 0..4 * BAR), ("Chorus", 4 * BAR..6 * BAR), ("Verse", 6 * BAR..8 * BAR)]),
+            "3 clips, \"Verse\" bars 1-4, \"Chorus\" bars 5-6, \"Verse\" bars 7-8"
+        );
+        assert_eq!(named_clips(&[("Intro", 0..EIGHT_BARS)]), "one clip, \"Intro\" every bar");
+    }
+
+    #[test]
+    fn a_clip_name_is_quoted_as_a_track_name_is() {
+        assert_eq!(named_clips(&[("Say \"hi\" <b>", 0..BAR)]), "one clip, \"Say \\\"hi\\\" \\u003cb\\u003e\" bar 1");
     }
 
     #[test]
@@ -770,7 +800,7 @@ mod tests {
     #[test]
     fn every_way_a_track_is_heard_and_shown_is_told_and_then_what_holds_for_all() {
         let mut project = Project::new(120.0, TimeSignature::new(4, 4));
-        let clip = project.add_clip(Clip::midi(4 * BAR, vec![Note::new(C4, 0, PPQ, 100), Note::new(C4, 2 * BAR, PPQ, 100)]));
+        let clip = project.add_clip(Clip::midi(4 * BAR, vec![Note::new(C4, 0, PPQ, 100), Note::new(C4, 2 * BAR, PPQ, 100)]).named("Synth"));
         let synth = project.add_track("Synth");
         project.place_clip(synth, clip, 0);
         let bass = project.add_track("Bass");
@@ -795,7 +825,7 @@ mod tests {
             project.tracks_in_words(Some(lead)),
             format!(
                 "{TRACKS_HEADING}\
-                 \"Synth\" (a synth; silent while another track is soloed): one clip, every bar; 2 notes, by bar 1:1 3:1\n\
+                 \"Synth\" (a synth; silent while another track is soloed): one clip, \"Synth\" every bar; 2 notes, by bar 1:1 3:1\n\
                  \"Bass\" (a synth; muted, volume 60%): no clips; no notes\n\
                  \"Lead\" (a synth; soloed): no clips; no notes\n\
                  \"Drums\" (a drum kit: kick, snare, clap, low-tom, mid-tom, high-tom, closed-hat, open-hat; muted, so silent \

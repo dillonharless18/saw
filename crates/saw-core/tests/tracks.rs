@@ -40,6 +40,35 @@ fn adding_a_track_puts_it_last_with_room_to_write_anywhere_in_the_project() {
     assert_eq!(summary(&p), vec![(C4, start_of_the_last_bar, SIXTEENTH, 100)]);
 }
 
+fn clip_names(p: &Project) -> Vec<Vec<&str>> {
+    p.tracks().iter().map(|track| p.clips_on(track).iter().map(|on| on.clip.name()).collect()).collect()
+}
+
+#[test]
+fn a_new_tracks_clip_takes_the_tracks_name_and_keeps_it_when_the_track_is_renamed() {
+    let mut p = empty();
+    assert_eq!(clip_names(&p), [vec!["Synth"]]);
+    assert_eq!(clip_names(&Project::demo()), [vec!["Synth"]]);
+
+    p.apply(add("Bass")).unwrap();
+    p.apply(add("  Lead  ")).unwrap();
+    assert_eq!(clip_names(&p), [vec!["Synth"], vec!["Bass"], vec!["Lead"]]);
+
+    let bass = p.tracks()[1].id;
+    p.apply(Command::RenameTrack { track: bass, name: "Low end".to_string() }).unwrap();
+    assert_eq!(clip_names(&p), [vec!["Synth"], vec!["Bass"], vec!["Lead"]]);
+}
+
+#[test]
+fn a_new_clip_on_a_track_with_a_name_longer_than_a_clip_name_may_be_takes_as_much_as_fits() {
+    let mut p = empty();
+    let long = "x".repeat(saw_core::MAX_CLIP_NAME_CHARS + 1);
+
+    p.apply(add(&long)).unwrap();
+
+    assert_eq!(clip_names(&p)[1], [&long[..saw_core::MAX_CLIP_NAME_CHARS]]);
+}
+
 #[test]
 fn notes_on_different_tracks_are_kept_apart() {
     let mut p = empty();
@@ -541,6 +570,16 @@ fn a_duplicated_track_sits_straight_after_the_original_with_its_notes_sound_and_
 }
 
 #[test]
+fn a_duplicated_tracks_clips_keep_their_originals_names_not_the_copys() {
+    let (mut s, bass) = synth_bass_lead_with_the_bass_muted_at_half_volume_holding_c4_and_e4();
+
+    s.edit(vec![duplicate(bass, "Bass copy")]).unwrap();
+
+    assert_eq!(names(s.project()), ["Synth", "Bass", "Bass copy", "Lead"]);
+    assert_eq!(clip_names(s.project()), [vec!["Synth"], vec!["Bass"], vec!["Bass"], vec!["Lead"]]);
+}
+
+#[test]
 fn a_copys_notes_are_its_own() {
     let (mut s, bass) = synth_bass_lead_with_the_bass_muted_at_half_volume_holding_c4_and_e4();
     s.edit(vec![duplicate(bass, "Bass copy")]).unwrap();
@@ -871,7 +910,7 @@ fn a_track_name_reaches_claude_only_as_one_quoted_string() {
 fn a_plain_track_name_reaches_claude_as_it_always_has() {
     let p = empty();
     let context = Session::new(p).chat_context(&[], None);
-    assert!(context.contains("\n\"Synth\" (a synth): one clip, every bar; no notes\n"), "{context}");
+    assert!(context.contains("\n\"Synth\" (a synth): one clip, \"Synth\" every bar; no notes\n"), "{context}");
 }
 
 fn a_saved_project_with_a_track_of_many_clips(clips: u64) -> (Project, saw_core::TrackId) {

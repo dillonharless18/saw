@@ -33,10 +33,11 @@ words for Claude and read back from them.
   notes start in each bar and runs of bars with the same count said once
   (`1-8:4`), so Claude can find its way without reading every bar, and so
   a long, even track is a short line. Before the counts come the track's
-  clips, each as the bars it covers (`2 clips, bars 3-4 7-8`, or `one clip,
-  every bar` for one over the whole project), since notes go only where
-  a clip is; `read_region` names each track's clips that reach into its
-  bars, given whole. A track's mix and display settings
+  clips, each by its name and the bars it covers (`2 clips, "Verse" bars
+  3-4, "Chorus" bars 7-8`, or `one clip, "Synth" every bar` for one over
+  the whole project), since notes go only where a clip is; `read_region`
+  names each track's clips that reach into its bars, given whole. Clip
+  names may repeat, so Claude is told to pick a clip by track and bar. A track's mix and display settings
   are said only where they are not as a track starts, including that a
   solo silences every track not soloed, so that silence is not a puzzle.
 - **Reading note text reports every bad line at once,** each with its

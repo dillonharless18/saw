@@ -222,6 +222,7 @@ struct TrackView {
 #[serde(rename_all = "camelCase")]
 struct ClipView {
     id: u32,
+    name: String,
     start_tick: u64,
     length_ticks: u64,
     end_tick: u64,
@@ -238,6 +239,7 @@ impl ClipView {
     fn of(on: ClipOnTimeline) -> Self {
         ClipView {
             id: on.placement.clip.0,
+            name: on.clip.name().to_string(),
             start_tick: on.placement.start_tick,
             length_ticks: on.clip.length_ticks,
             end_tick: on.heard.end,
@@ -1106,7 +1108,7 @@ mod tests {
             keys_of(&project["tracks"][0]),
             ["clips", "id", "muted", "name", "shownOnOthers", "showsOthers", "soloed", "sound", "volume"]
         );
-        assert_eq!(keys_of(&project["tracks"][0]["clips"][0]), ["endTick", "id", "kind", "lengthTicks", "startTick"]);
+        assert_eq!(keys_of(&project["tracks"][0]["clips"][0]), ["endTick", "id", "kind", "lengthTicks", "name", "startTick"]);
         assert_eq!(keys_of(&project["sounds"][0]), ["highPitch", "id", "kit", "lowPitch", "name", "oneNoteAtATime"]);
         assert_eq!(keys_of(&project["pads"][0]), ["name", "pitch"]);
         assert_eq!(
@@ -1117,7 +1119,7 @@ mod tests {
     }
 
     #[test]
-    fn each_track_of_the_demo_carries_its_one_clip_from_the_start_to_the_end() {
+    fn each_track_of_the_demo_carries_its_one_clip_named_after_it_from_the_start_to_the_end() {
         let session = demo_session();
         let project = session.project();
         let view = page_json(ProjectView::of(&session));
@@ -1128,6 +1130,7 @@ mod tests {
                 seen["clips"],
                 serde_json::json!([{
                     "id": clip.0,
+                    "name": track.name,
                     "startTick": 0,
                     "lengthTicks": project.length_ticks(),
                     "endTick": project.length_ticks(),
@@ -1141,13 +1144,13 @@ mod tests {
     }
 
     #[test]
-    fn a_tracks_clips_reach_the_page_in_the_order_they_play_each_ending_by_the_projects_end() {
+    fn a_tracks_clips_reach_the_page_in_the_order_they_play_each_with_its_name_and_ending_by_the_projects_end() {
         let mut project = Project::new(120.0, TimeSignature::new(4, 4));
         let track = project.add_track("Synth");
         let bar = project.time_signature().ticks_per_bar();
-        let past_the_end = project.add_clip(Clip::midi(bar, Vec::new()));
-        let running_past_the_end = project.add_clip(Clip::midi(2 * bar, Vec::new()));
-        let first = project.add_clip(Clip::midi(2 * bar, Vec::new()));
+        let past_the_end = project.add_clip(Clip::midi(bar, Vec::new()).named("Outro"));
+        let running_past_the_end = project.add_clip(Clip::midi(2 * bar, Vec::new()).named("Verse"));
+        let first = project.add_clip(Clip::midi(2 * bar, Vec::new()).named("Verse"));
         project.place_clip(track, past_the_end, 5 * bar);
         project.place_clip(track, running_past_the_end, 3 * bar);
         project.place_clip(track, first, 0);
@@ -1157,9 +1160,9 @@ mod tests {
         assert_eq!(
             clips,
             serde_json::json!([
-                { "id": first.0, "startTick": 0, "lengthTicks": 2 * bar, "endTick": 2 * bar, "kind": "midi" },
-                { "id": running_past_the_end.0, "startTick": 3 * bar, "lengthTicks": 2 * bar, "endTick": 4 * bar, "kind": "midi" },
-                { "id": past_the_end.0, "startTick": 5 * bar, "lengthTicks": bar, "endTick": 5 * bar, "kind": "midi" },
+                { "id": first.0, "name": "Verse", "startTick": 0, "lengthTicks": 2 * bar, "endTick": 2 * bar, "kind": "midi" },
+                { "id": running_past_the_end.0, "name": "Verse", "startTick": 3 * bar, "lengthTicks": 2 * bar, "endTick": 4 * bar, "kind": "midi" },
+                { "id": past_the_end.0, "name": "Outro", "startTick": 5 * bar, "lengthTicks": bar, "endTick": 5 * bar, "kind": "midi" },
             ])
         );
     }

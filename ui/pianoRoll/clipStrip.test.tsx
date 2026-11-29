@@ -15,8 +15,9 @@ const BAR = emptyProject.ticksPerBar;
 const BARS = 4;
 const PX_PER_BAR = 192;
 
-const clip = (id: number, firstBar: number, bars: number): ClipView => ({
+const clip = (id: number, name: string, firstBar: number, bars: number): ClipView => ({
   id,
+  name,
   startTick: (firstBar - 1) * BAR,
   lengthTicks: bars * BAR,
   endTick: (firstBar - 1 + bars) * BAR,
@@ -29,9 +30,9 @@ const twoClipsAndAGap: ProjectView = {
   lengthTicks: BARS * BAR,
   loopRange: { startTick: 0, endTick: BARS * BAR },
   tracks: [
-    track(1, "Synth", { clips: [clip(11, 1, 1), clip(12, 3, 2)] }),
-    track(2, "Bass", { sound: "bass", clips: [clip(21, 1, BARS)] }),
-    track(3, "Drums", { sound: "drums", clips: [clip(31, 2, 1)] }),
+    track(1, "Synth", { clips: [clip(11, "Intro", 1, 1), clip(12, "Verse", 3, 2)] }),
+    track(2, "Bass", { sound: "bass", clips: [clip(21, "Bass", 1, BARS)] }),
+    track(3, "Drums", { sound: "drums", clips: [clip(31, "Drums", 2, 1)] }),
   ],
 };
 
@@ -76,9 +77,19 @@ describe("the clip strip", () => {
     const { strip } = await renderApp();
 
     expect(blocks(strip)).toEqual([
-      { name: "Clip, bar 1", left: "0px", width: `${PX_PER_BAR}px` },
-      { name: "Clip, bars 3 to 4", left: `${2 * PX_PER_BAR}px`, width: `${2 * PX_PER_BAR}px` },
+      { name: "Intro, bar 1", left: "0px", width: `${PX_PER_BAR}px` },
+      { name: "Verse, bars 3 to 4", left: `${2 * PX_PER_BAR}px`, width: `${2 * PX_PER_BAR}px` },
     ]);
+  });
+
+  it("shows each clip's name on its block", async () => {
+    const { strip } = await renderApp();
+
+    expect(within(strip).getAllByRole("listitem").map((block) => block.textContent)).toEqual(["Intro", "Verse"]);
+
+    await show("Bass");
+
+    expect(within(strip).getByRole("listitem").textContent).toBe("Bass");
   });
 
   it("shows the other track's blocks when that track is chosen", async () => {
@@ -86,7 +97,7 @@ describe("the clip strip", () => {
 
     await show("Bass");
 
-    expect(blocks(strip)).toEqual([{ name: "Clip, bars 1 to 4", left: "0px", width: `${BARS * PX_PER_BAR}px` }]);
+    expect(blocks(strip)).toEqual([{ name: "Bass, bars 1 to 4", left: "0px", width: `${BARS * PX_PER_BAR}px` }]);
   });
 
   it("zooms with the notes on a pinch over the notes", async () => {
@@ -94,7 +105,7 @@ describe("the clip strip", () => {
 
     await pinch(canvas, 0.5, 2 * PX_PER_BAR);
 
-    expect(blocks(strip)).toEqual([{ name: "Clip, bars 3 to 4", left: `${2 * PX_PER_BAR}px`, width: `${2 * PX_PER_BAR}px` }]);
+    expect(blocks(strip)).toEqual([{ name: "Verse, bars 3 to 4", left: `${2 * PX_PER_BAR}px`, width: `${2 * PX_PER_BAR}px` }]);
     expect(await tickClickedAt(bridge, canvas, 0)).toBe(BAR);
   });
 
@@ -104,7 +115,7 @@ describe("the clip strip", () => {
     await pinch(strip, 0.5, 2 * PX_PER_BAR);
 
     expect(await tickClickedAt(bridge, canvas, 0)).toBe(BAR);
-    expect(blocks(strip)).toEqual([{ name: "Clip, bars 3 to 4", left: `${2 * PX_PER_BAR}px`, width: `${2 * PX_PER_BAR}px` }]);
+    expect(blocks(strip)).toEqual([{ name: "Verse, bars 3 to 4", left: `${2 * PX_PER_BAR}px`, width: `${2 * PX_PER_BAR}px` }]);
   });
 
   it("scrolls with the notes on a sideways swipe over the strip", async () => {
@@ -113,7 +124,7 @@ describe("the clip strip", () => {
 
     await swipe(strip, PX_PER_BAR);
 
-    expect(blocks(strip)).toEqual([{ name: "Clip, bars 3 to 4", left: `${PX_PER_BAR}px`, width: `${3 * PX_PER_BAR}px` }]);
+    expect(blocks(strip)).toEqual([{ name: "Verse, bars 3 to 4", left: `${PX_PER_BAR}px`, width: `${3 * PX_PER_BAR}px` }]);
     expect(await tickClickedAt(bridge, canvas, 0)).toBe(BAR + BAR / 2);
   });
 
@@ -125,6 +136,6 @@ describe("the clip strip", () => {
 
     const padsPxPerBar = (GUTTER + BARS * PX_PER_BAR - PAD_GUTTER) / BARS;
     expect(strip.style.left).toBe(`${PAD_GUTTER}px`);
-    expect(blocks(strip)).toEqual([{ name: "Clip, bar 2", left: `${padsPxPerBar}px`, width: `${padsPxPerBar}px` }]);
+    expect(blocks(strip)).toEqual([{ name: "Drums, bar 2", left: `${padsPxPerBar}px`, width: `${padsPxPerBar}px` }]);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { changeTrackRequest, copyBarsRequest, idsWithNames, readRegionRequest, setProjectRequest, transformNotesRequest, writeNotesRequest } from "./toolRequests";
+import { changeTrackRequest, copyBarsRequest, idsWithNames, mixTrackRequest, readRegionRequest, setProjectRequest, transformNotesRequest, writeNotesRequest } from "./toolRequests";
 
 const refusalOf = (checked: object) => ("refusal" in checked ? checked.refusal : null);
 
@@ -167,5 +167,25 @@ describe("what change_track's input asks for", () => {
 describe("a list of what the core has, for the model", () => {
   it("says each one's word with its name", () => {
     expect(idsWithNames([{ id: "major", name: "Major" }, { id: "dorian", name: "Dorian" }])).toBe("major (Major), dorian (Dorian)");
+  });
+});
+
+describe("what mix_track's input asks for", () => {
+  const LEAVE = { track: "Synth", muted: "unchanged", soloed: "unchanged", volume: -1 };
+
+  it("is the switches and the volume it names, the rest left as they are", () => {
+    expect(mixTrackRequest({ ...LEAVE, muted: "on", soloed: "off" })).toEqual({ request: { track: "Synth", muted: true, soloed: false, volumePercent: null } });
+    expect(mixTrackRequest({ ...LEAVE, volume: 0 })).toEqual({ request: { track: "Synth", muted: null, soloed: null, volumePercent: 0 } });
+  });
+
+  it("leaves a volume past the top of the fader to the core, up to what its field can carry", () => {
+    expect(mixTrackRequest({ ...LEAVE, volume: 255 })).toMatchObject({ request: { volumePercent: 255 } });
+    expect(refusalOf(mixTrackRequest({ ...LEAVE, volume: 256 }))).toMatch(/^INVALID_INPUT: mix_track needs track/);
+  });
+
+  it("is refused when it asks for nothing, names no track, or a switch says some other word", () => {
+    for (const wrong of [{}, { track: " ", muted: "on" }, { muted: "maybe" }, { volume: -2 }, { volume: 1.5 }]) {
+      expect(refusalOf(mixTrackRequest({ ...LEAVE, ...wrong })), JSON.stringify(wrong)).toMatch(/^INVALID_INPUT: mix_track needs track/);
+    }
   });
 });

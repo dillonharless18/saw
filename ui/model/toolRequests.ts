@@ -1,4 +1,4 @@
-import type { BarsCopy, NoteRef, NotesTransform, NotesWrite, NoteTransform, ProjectSettings, TrackChange } from "../bridge";
+import type { BarsCopy, MixChange, NoteRef, NotesTransform, NotesWrite, NoteTransform, ProjectSettings, TrackChange } from "../bridge";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import type { Bars } from "../viewChange";
 import { changeFrom, operationsChecking, type Operation } from "./operationFields";
@@ -65,7 +65,7 @@ const SWITCH_SAYS: Readonly<Record<(typeof SWITCH)[number], boolean | null>> = {
 const isSwitchWord = (value: unknown): value is (typeof SWITCH)[number] => typeof value === "string" && Object.hasOwn(SWITCH_SAYS, value);
 
 /** A whole number. */
-export const isWhole = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value);
+const isWhole = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value);
 
 export const isBarNumber = (value: unknown): value is number => isWhole(value) && value >= 1 && value <= MAX_BAR;
 
@@ -205,7 +205,7 @@ const TRACK_OPERATION_TABLE: Record<(typeof TRACK_OPERATIONS)[number], Operation
 /** The top of a track's fader, as a percentage: where it plays as written. */
 export const FULL_VOLUME = 100;
 /** The largest number the core's volume field can carry; anything over `FULL_VOLUME` it refuses, with a reason. */
-export const MOST_A_VOLUME_HOLDS = 255;
+const MOST_A_VOLUME_HOLDS = 255;
 
 /** The range of bars two inputs give, if they are two bar numbers in order; null if both are null. */
 export function barsOf(startBar: unknown, endBar: unknown): Bars | null | "malformed" {
@@ -412,4 +412,23 @@ export function changeTrackRequest(input: unknown, sounds: readonly Listed[]): C
     return refused(`INVALID_INPUT: there is no sound "${change.sound}". The sounds are ${idsWithNames(sounds)}.`);
   }
   return { request: change };
+}
+
+const isSwitchOrLeft = (value: unknown): value is boolean | null => value === null || typeof value === "boolean";
+
+const isVolumeOrLeft = (value: unknown): value is number | null =>
+  value === null || (isWhole(value) && value >= 0 && value <= MOST_A_VOLUME_HOLDS);
+
+const noneAsked = (...values: unknown[]) => values.every((value) => value === null);
+
+export function mixTrackRequest(input: unknown): Checked<MixChange> {
+  const { track, muted = null, soloed = null, volume = null } = inUse(input, { volume: LEAVE_VOLUME }, ["muted", "soloed"]);
+  if (!isName(track) || !isSwitchOrLeft(muted) || !isSwitchOrLeft(soloed) || !isVolumeOrLeft(volume) || noneAsked(muted, soloed, volume)) {
+    return refused(
+      'INVALID_INPUT: mix_track needs track (its name) and at least one of muted ("on" or "off"), soloed ("on" ' +
+        `or "off") and volume (a whole number from 0 to ${FULL_VOLUME}); "${UNCHANGED}" leaves a switch as it is, and ${LEAVE_VOLUME} the volume. ` +
+        `Got ${JSON.stringify(input)}`,
+    );
+  }
+  return { request: { track, muted, soloed, volumePercent: volume } };
 }

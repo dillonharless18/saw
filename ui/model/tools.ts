@@ -2,7 +2,7 @@
 // changing the project's settings, and changing its tracks. There is none for saving, opening or
 // creating a project: those stay with the user.
 
-import type { Bridge, MixChange, NoteRef, ProjectView, ScaleInfo, SettingsResult, SoundView } from "../bridge";
+import type { Bridge, NoteRef, ProjectView, ScaleInfo, SettingsResult, SoundView } from "../bridge";
 import { messageOf } from "../errors";
 import { NO_VIEW_CHANGE, type Bars, type ViewChange, type ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
@@ -16,7 +16,6 @@ import {
   idsWithNames,
   inUse,
   isName,
-  isWhole,
   LEAVE_VOLUME,
   MAX_BARS,
   MAX_STEPS,
@@ -24,7 +23,7 @@ import {
   MAX_VELOCITY,
   MIN_TEMPO,
   MIN_VELOCITY,
-  MOST_A_VOLUME_HOLDS,
+  mixTrackRequest,
   NO_KEY,
   NO_SOUND,
   NO_STEP,
@@ -540,21 +539,7 @@ export function mixTrackTool(bridge: Pick<Bridge, "mixTrack">, onChanged: (proje
       },
     },
     async run(input) {
-      // Model output: check it before it reaches the core.
-      const { track, muted = null, soloed = null, volume = null } = inUse(input, { volume: LEAVE_VOLUME }, ["muted", "soloed"]);
-      const onOrLeft = (value: unknown): value is boolean | null => value === null || typeof value === "boolean";
-      // A volume past the top of the fader is the core's to refuse: it says what to do about one.
-      const aVolume = isWhole(volume) && volume >= 0 && volume <= MOST_A_VOLUME_HOLDS;
-      const asksForSomething = muted !== null || soloed !== null || volume !== null;
-      if (!isName(track) || !onOrLeft(muted) || !onOrLeft(soloed) || !(volume === null || aVolume) || !asksForSomething) {
-        throw new Error(
-          'INVALID_INPUT: mix_track needs track (its name) and at least one of muted ("on" or "off"), soloed ("on" ' +
-            `or "off") and volume (a whole number from 0 to ${FULL_VOLUME}); "${UNCHANGED}" leaves a switch as it is, and ${LEAVE_VOLUME} the volume. ` +
-            `Got ${JSON.stringify(input)}`,
-        );
-      }
-      const change: MixChange = { track, muted, soloed, volumePercent: volume as number | null };
-      const result = await fromCore(bridge.mixTrack(change));
+      const result = await fromCore(bridge.mixTrack(requested(mixTrackRequest(input))));
       onChanged(result.project);
       return result.summary;
     },

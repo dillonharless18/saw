@@ -1,37 +1,24 @@
-// The user's view of the project as Claude may change it: which track shows,
-// the Grid step, the bars in view, the selection, and the switches for other
-// tracks' notes. Worked out here against the project; the app carries it out.
-
-import type { NoteRef, ProjectView, TrackSetting, TrackView } from "./bridge";
+import type { LeftAsItIs, NoteRef, ProjectView, Tick, TrackId, TrackSetting, TrackView } from "./bridge";
 import type { TickRange } from "./pianoRoll/geometry";
 
-/** A range of whole bars, counted from 1, both ends included. */
 export interface Bars {
   startBar: number;
   endBar: number;
 }
 
-/** What Claude asks of the view. Null leaves a thing as it is. */
+type TrackName = string;
+
 export interface ViewChange {
-  /** Show the track of this name in the editor. */
-  track: string | null;
-  /** Set the Grid to this step, in ticks. */
-  gridTicks: number | null;
-  /** Bring these bars into view. */
-  bars: Bars | null;
-  /** Select nothing, or the notes that start in these bars of the track showing. */
-  select: "none" | Bars | null;
-  /** Whether any track's notes are drawn behind another's. */
-  behindAll: boolean | null;
-  /** The track `onOthers` and `othersHere` are for. */
-  behindTrack: string | null;
-  /** Whether that track's notes are drawn behind the others. */
-  onOthers: boolean | null;
-  /** Whether the others' notes are drawn behind that track. */
-  othersHere: boolean | null;
+  track: TrackName | LeftAsItIs;
+  gridTicks: Tick | LeftAsItIs;
+  bars: Bars | LeftAsItIs;
+  select: "none" | Bars | LeftAsItIs;
+  behindAll: boolean | LeftAsItIs;
+  behindTrack: TrackName | LeftAsItIs;
+  onOthers: boolean | LeftAsItIs;
+  othersHere: boolean | LeftAsItIs;
 }
 
-/** A change that asks for nothing: spread over it what is asked. */
 export const NO_VIEW_CHANGE: ViewChange = {
   track: null,
   gridTicks: null,
@@ -43,25 +30,22 @@ export const NO_VIEW_CHANGE: ViewChange = {
   othersHere: null,
 };
 
-/** What the app is to do for a `ViewChange`, each part null where there is nothing to do. */
+type NothingToDo = null;
+
+type LineForClaude = string;
+
 export interface ViewPlan {
-  /** The id of the track to show. */
-  showTrack: number | null;
-  gridTicks: number | null;
-  /** The stretch to bring into view, in ticks. */
-  range: TickRange | null;
-  /** The notes to select (none, for an empty list). */
-  selection: NoteRef[] | null;
-  othersShown: boolean | null;
-  /** The switches to set, each on its track. */
-  settings: { trackId: number; setting: TrackSetting }[];
-  /** What it comes to, a line for each thing, for telling Claude. */
-  done: string[];
+  showTrack: TrackId | NothingToDo;
+  gridTicks: Tick | NothingToDo;
+  range: TickRange | NothingToDo;
+  selection: NoteRef[] | NothingToDo;
+  othersShown: boolean | NothingToDo;
+  settings: { trackId: TrackId; setting: TrackSetting }[];
+  done: LineForClaude[];
 }
 
-/** What changing the view came to: what was done, and the selection if it was set. */
 export interface ViewChanged {
-  done: string[];
+  done: LineForClaude[];
   selection: NoteRef[] | null;
 }
 
@@ -200,16 +184,11 @@ function trackSwitchParts({ behindTrack, onOthers, othersHere }: ViewChange, who
   return [switchPart(track, "shownOnOthers", onOthers), switchPart(track, "showsOthers", othersHere)];
 }
 
-/**
- * What to do for `change`, in the project `whole` with the track `showing`
- * in the editor. `gridLabel` names a Grid step. Throws, in words for
- * Claude, if the change cannot be made: none of it is then to be made.
- */
 export function planView(
   change: ViewChange,
   whole: ProjectView,
-  showing: number | null,
-  gridLabel: (ticks: number) => string,
+  showing: TrackId | null,
+  gridLabel: (ticks: Tick) => string,
 ): ViewPlan {
   const { onTrack, part: shown } = shownTrackPart(change, whole, showing);
   const plan = joined([

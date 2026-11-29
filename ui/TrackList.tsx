@@ -1,81 +1,62 @@
-// The project's tracks, down the left of the editor: which there are, which
-// one is showing, a way to add one, and which tracks' notes are drawn behind
-// the one being edited.
-
 import { useRef, useState } from "react";
 
-import type { Sound, SoundView, TrackSetting, TrackView } from "./bridge";
+import type { LeftAsItIs, Sound, SoundView, TrackSetting, TrackView } from "./bridge";
 import { Fader } from "./Fader";
 
 export interface TrackListProps {
   tracks: readonly TrackView[];
-  /** The id of the track showing in the editor. */
   shown: number | null;
-  /** Whether any track's notes are drawn behind another's at all. */
   othersShown: boolean;
-  /** Where a track's volume rests, 0 to 1. */
   restVolume: number;
-  /** The ids of the tracks the open proposal would change: each is marked. Empty when none is open. */
   proposed: readonly number[];
-  /** Every sound a track can have, in the order to offer them. */
   sounds: readonly SoundView[];
-  /** Show this track in the editor. */
   onShow(trackId: number): void;
-  /** Add a track that plays `sound`. */
   onAdd(sound: Sound): void;
-  /** Call this track `name`. The core decides whether it can be: resolves to whether it could. */
   onRename(trackId: number, name: string): Promise<boolean>;
-  /** Copy this track, notes and all, as a new track straight after it. */
   onDuplicate(trackId: number): void;
-  /** Play this track's notes with `sound`. The core decides whether it can be. */
   onSound(trackId: number, sound: Sound): void;
-  /** Take this track away, with its notes. */
   onDelete(trackId: number): void;
-  /** Give this track a setting of how it is heard or shown. Saved with the project; not an undo step. */
   onTrackSetting(trackId: number, setting: TrackSetting): Promise<void>;
-  /** Set whether any track's notes are drawn behind another's. */
   onOthersShown(othersShown: boolean): void;
 }
 
-/**
- * Do `action` on a click. A click with the pointer gives the keyboard back
- * to the app (left on a button, the app's keys would go to the button); one
- * made from the keyboard leaves it where it is, so the next key carries on
- * from there.
- */
-const onClick = (action: () => void) => (event: React.MouseEvent<HTMLButtonElement>) => {
-  if (event.detail > 0) event.currentTarget.blur();
+const isPointerClick = (event: React.MouseEvent) => event.detail > 0;
+
+const isSecondClick = (event: React.MouseEvent) => event.detail > 1;
+
+const clickGivingKeysBack = (action: () => void) => (event: React.MouseEvent<HTMLButtonElement>) => {
+  if (isPointerClick(event)) event.currentTarget.blur();
   action();
 };
 
+const onSingleClick = (action: () => void) => (event: React.MouseEvent<HTMLButtonElement>) => {
+  if (isSecondClick(event)) return;
+  clickGivingKeysBack(action)(event);
+};
+
+const isSpaceTap = (event: React.KeyboardEvent) => event.key === " " && !event.repeat;
+
 interface SwitchProps {
-  /** What it says, which is also its name. */
   label: string;
-  /** Whose switch it is, said before the label in its name; none for the one for all tracks. */
   owner?: string;
-  /** Its name in full, where the label is too short to be one ("M"). */
-  name?: string;
+  fullName?: string;
   on: boolean;
-  /** What it does now, and what a click would do. */
   title: string;
-  /** Whether the switch for all tracks is off, so that this one has no effect for now. */
   overruled?: boolean;
   onFlip(): void;
 }
 
-/** An on/off switch in the track list. */
-function Switch({ label, owner, name, on, title, overruled = false, onFlip }: SwitchProps) {
+function Switch({ label, owner, fullName, on, title, overruled = false, onFlip }: SwitchProps) {
   return (
     <button
       type="button"
       className={overruled ? "quiet track-switch is-overruled" : "quiet track-switch"}
       aria-pressed={on}
-      aria-label={name ?? (owner ? `${owner}: ${label.toLowerCase()}` : undefined)}
+      aria-label={fullName ?? (owner ? `${owner}: ${label.toLowerCase()}` : undefined)}
       title={overruled ? `${title} (No effect while \u201cShow other tracks\u201d is off.)` : title}
-      onClick={onClick(onFlip)}
+      onClick={clickGivingKeysBack(onFlip)}
       onKeyDown={(event) => {
-        // Space flips a switch that has the keyboard; everywhere else in the app it plays and stops.
-        if (event.key !== " " || event.repeat) return;
+        if (!isSpaceTap(event)) return;
         event.preventDefault();
         event.stopPropagation();
         onFlip();
@@ -86,41 +67,32 @@ function Switch({ label, owner, name, on, title, overruled = false, onFlip }: Sw
   );
 }
 
-/** The Add track menu's value while nothing is being chosen: it is a list of things to do, not a setting. */
 const NOTHING_CHOSEN = "";
 
-/**
- * Do `action` with what was chosen from a menu, and give the keyboard back:
- * left on the menu, the app's letter keys would pick from it.
- */
-const onChoice = (action: (chosen: string) => void) => (event: React.ChangeEvent<HTMLSelectElement>) => {
+const choiceGivingKeysBack = (action: (chosen: string) => void) => (event: React.ChangeEvent<HTMLSelectElement>) => {
   event.target.blur();
   action(event.target.value);
 };
 
+const KEY_CODE_WHILE_COMPOSING = 229;
+
+const isComposing = (event: React.KeyboardEvent) =>
+  event.nativeEvent.isComposing || event.keyCode === KEY_CODE_WHILE_COMPOSING;
+
 interface NameBoxProps {
-  /** The name the track has. */
   name: string;
-  /**
-   * The typing is over: `name` is what to call the track, or null to leave
-   * it as it was. Resolves to whether the box is finished with: false if the
-   * name was refused, and the box stays open to put it right.
-   */
-  onDone(name: string | null): Promise<boolean>;
+  onDone(typed: string | LeftAsItIs): Promise<boolean>;
 }
 
-/** A track's name, open for typing. Enter or leaving the box keeps what was typed; Escape leaves the name as it was. */
 function NameBox({ name, onDone }: NameBoxProps) {
   const [draft, setDraft] = useState(name);
   const box = useRef<HTMLInputElement>(null);
-  // The typing is over once: Enter or Escape may be followed by the box losing the keyboard as it goes.
-  const over = useRef(false);
-  const finish = async (kept: string | null) => {
-    if (over.current) return;
-    over.current = true;
-    if (await onDone(kept)) return;
-    // Refused: what was typed is still here, with the keyboard, to be put right or given up with Escape.
-    over.current = false;
+  const typingOver = useRef(false);
+  const finish = async (typed: string | LeftAsItIs) => {
+    if (typingOver.current) return;
+    typingOver.current = true;
+    if (await onDone(typed)) return;
+    typingOver.current = false;
     box.current?.focus();
   };
   return (
@@ -132,25 +104,15 @@ function NameBox({ name, onDone }: NameBoxProps) {
       onFocus={(event) => event.currentTarget.select()}
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
-      // Leaving the box keeps the name, as Enter does.
       onBlur={() => finish(draft)}
       onKeyDown={(event) => {
-        // Enter that only settles on a character being composed (Japanese, Chinese, Korean) is not the end of the name.
-        if (event.nativeEvent.isComposing || event.keyCode === COMPOSING) return;
+        if (isComposing(event)) return;
         if (event.key === "Enter") finish(draft);
         else if (event.key === "Escape") finish(null);
       }}
     />
   );
 }
-
-/** The key code a key press carries while a character is being composed. */
-const COMPOSING = 229;
-
-const onSingleClick = (action: () => void) => (event: React.MouseEvent<HTMLButtonElement>) => {
-  if (event.detail > 1) return;
-  onClick(action)(event);
-};
 
 const isSameName = (typed: string, name: string) => typed.trim() === name;
 
@@ -226,7 +188,7 @@ function TrackHead({
           className={isShown ? "track is-shown" : "track"}
           aria-current={isShown ? "true" : undefined}
           title={showTitle(track.name, isShown)}
-          onClick={onClick(onShow)}
+          onClick={clickGivingKeysBack(onShow)}
           onDoubleClick={onStartRename}
         >
           {track.name}
@@ -247,7 +209,7 @@ function TrackHead({
         aria-label={`${track.name}: sound`}
         title={`What ${track.name} plays its notes with.`}
         value={track.sound}
-        onChange={onChoice((sound) => onSound(track.id, sound))}
+        onChange={choiceGivingKeysBack((sound) => onSound(track.id, sound))}
       >
         {sounds.map((sound) => (
           <option key={sound.id} value={sound.id}>
@@ -270,14 +232,14 @@ function TrackMix({ track, restVolume, onTrackSetting }: TrackMixProps) {
     <div className="track-mix" role="group" aria-label={`${track.name}: mix`}>
       <Switch
         label="M"
-        name={`${track.name}: mute`}
+        fullName={`${track.name}: mute`}
         on={track.muted}
         title={muteTitle(track)}
         onFlip={() => onTrackSetting(track.id, { type: "muted", on: !track.muted })}
       />
       <Switch
         label="S"
-        name={`${track.name}: solo`}
+        fullName={`${track.name}: solo`}
         on={track.soloed}
         title={soloTitle(track)}
         onFlip={() => onTrackSetting(track.id, { type: "soloed", on: !track.soloed })}
@@ -470,7 +432,7 @@ export function TrackList({
         aria-label="Add track"
         title="Add a track that plays the sound you choose."
         value={NOTHING_CHOSEN}
-        onChange={onChoice(onAdd)}
+        onChange={choiceGivingKeysBack(onAdd)}
       >
         <option value={NOTHING_CHOSEN} disabled hidden>
           Add track…

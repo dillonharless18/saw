@@ -381,7 +381,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     leaving.then();
   }, [leaving]);
 
-
   const seek = useCallback(
     (tick: number) => {
       setPlayheadTick(tick);

@@ -217,7 +217,16 @@ const isTimes = (value: unknown): value is number => isWhole(value) && value >= 
 const isTrackIfNeeded = (track: unknown, needed: boolean): track is string | null => (needed ? isName(track) : track === null);
 
 export function copyBarsRequest(input: unknown): Checked<Joining<BarsCopy>> {
-  const { track, every_track = false, from_start_bar, from_end_bar, to_start_bar, times, variation, extend = false } = fieldsInUse(input, { track: "", variation: "" });
+  const {
+    track,
+    every_track = false,
+    from_start_bar,
+    from_end_bar,
+    to_start_bar,
+    times,
+    variation,
+    extend = false,
+  } = fieldsInUse(input, { track: "", variation: "" });
   if (
     typeof every_track !== "boolean" ||
     !isTrackIfNeeded(track, !every_track) ||
@@ -291,7 +300,6 @@ export function transformNotesRequest(input: unknown, selected: readonly NoteRef
 const isBarOrNone = (value: unknown): value is number | null => value === null || isBarNumber(value);
 
 const isTempoOrNone = (value: unknown): value is number | null => value === null || isNumber(value);
-
 
 export interface Listed {
   readonly id: string;

@@ -54,10 +54,10 @@ function paintRow(ctx: Ctx, colours: Colours, { fills, label }: RowPaint) {
   ctx.fillText(label.text, label.x, label.y);
 }
 
-function clipToGrid(ctx: Ctx, gutter: number, grid: Rect) {
+function clipToGrid(ctx: Ctx, gutter: number, area: Rect) {
   ctx.translate(gutter, 0);
   ctx.beginPath();
-  ctx.rect(grid.x, grid.y, grid.width, grid.height);
+  ctx.rect(area.x, area.y, area.width, area.height);
   ctx.clip();
 }
 
@@ -136,19 +136,19 @@ function paintPlayhead(ctx: Ctx, colours: Colours, x: number, height: number) {
 }
 
 export function paintRoll(ctx: Ctx, colours: Colours, picture: RollPicture) {
-  ctx.clearRect(picture.clear.x, picture.clear.y, picture.clear.width, picture.clear.height);
+  ctx.clearRect(picture.clearArea.x, picture.clearArea.y, picture.clearArea.width, picture.clearArea.height);
   for (const row of picture.rows) paintRow(ctx, colours, row);
   ctx.save();
-  clipToGrid(ctx, picture.gutter, picture.grid);
+  clipToGrid(ctx, picture.gutter, picture.gridArea);
   fill(ctx, colours, picture.loop);
   paintCells(ctx, colours, picture.cells);
-  paintGridLines(ctx, colours, picture.lines, picture.grid.height);
+  paintGridLines(ctx, colours, picture.lines, picture.gridArea.height);
   paintBehind(ctx, colours, picture.behind);
   for (const note of picture.notes) paintNote(ctx, colours, note);
   ctx.globalAlpha = 1;
   for (const note of picture.added) paintAdded(ctx, colours, note);
   ctx.globalAlpha = 1;
   paintBox(ctx, colours, picture.box);
-  paintPlayhead(ctx, colours, picture.playheadX, picture.grid.height);
+  paintPlayhead(ctx, colours, picture.playheadX, picture.gridArea.height);
   ctx.restore();
 }

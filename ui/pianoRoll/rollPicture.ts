@@ -66,10 +66,10 @@ export interface BoxPaint {
 }
 
 export interface RollPicture {
-  clear: Rect;
+  clearArea: Rect;
   rows: RowPaint[];
   gutter: number;
-  grid: Rect;
+  gridArea: Rect;
   loop: Fill;
   cells: CellColumn[] | null;
   lines: GridLine[];
@@ -259,10 +259,10 @@ export function rollPicture(scene: RollScene): RollPicture {
     preview: drag ? dragPreview(drag, project.lengthTicks, vp, grid) : {},
   };
   return {
-    clear: { x: 0, y: 0, width: vp.width + gutter, height: vp.height },
+    clearArea: { x: 0, y: 0, width: vp.width + gutter, height: vp.height },
     rows: scene.rows.map((row) => rowPaint(row, vp, gutter)),
     gutter,
-    grid: { x: 0, y: 0, width: vp.width, height: vp.height },
+    gridArea: { x: 0, y: 0, width: vp.width, height: vp.height },
     loop: loopFill(scene.loop, vp),
     cells,
     lines: gridLines(project, vp, grid, cells !== null),

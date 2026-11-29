@@ -137,6 +137,7 @@ enum TransformDto {
     SetLength { ticks: u64 },
     ScaleLength { percent: u32 },
     ChangeLength { ticks: i64 },
+    SnapEnds { step_ticks: u64 },
     ShiftPad { pads: i32 },
 }
 
@@ -187,6 +188,10 @@ impl TransformDto {
                     ticks.unsigned_abs(),
                     if ticks < 0 { "shorter" } else { "longer" }
                 ),
+            ),
+            TransformDto::SnapEnds { step_ticks } => (
+                Transform::SnapEnds { step_ticks },
+                "ended on the nearest step".to_string(),
             ),
             TransformDto::ShiftPad { pads } => (
                 Transform::ShiftPad { pads },
@@ -594,6 +599,7 @@ mod tests {
     fn the_pages_words_for_each_transform_are_the_ones_read_here() {
         assert_eq!(transform(r#"{"type":"transpose","semitones":-12}"#), Transform::Transpose { semitones: -12 });
         assert_eq!(transform(r#"{"type":"quantise","stepTicks":240}"#), Transform::Quantise { step_ticks: 240 });
+        assert_eq!(transform(r#"{"type":"snapEnds","stepTicks":480}"#), Transform::SnapEnds { step_ticks: 480 });
         assert_eq!(transform(r#"{"type":"setVelocity","velocity":90}"#), Transform::SetVelocity { velocity: 90 });
         assert_eq!(transform(r#"{"type":"scaleVelocity","percent":80}"#), Transform::ScaleVelocity { percent: 80 });
         assert_eq!(transform(r#"{"type":"changeVelocity","amount":-10}"#), Transform::ChangeVelocity { amount: -10 });
@@ -846,6 +852,7 @@ mod tests {
         let done = |json: &str| serde_json::from_str::<TransformDto>(json).unwrap().into_transform().1;
         assert_eq!(done(r#"{"type":"transpose","semitones":7}"#), "transposed up by 7 semitone(s)");
         assert_eq!(done(r#"{"type":"quantise","stepTicks":240}"#), "moved to the nearest step");
+        assert_eq!(done(r#"{"type":"snapEnds","stepTicks":240}"#), "ended on the nearest step");
         assert_eq!(done(r#"{"type":"setVelocity","velocity":90}"#), "set to velocity 90");
         assert_eq!(done(r#"{"type":"scaleVelocity","percent":80}"#), "played 80% as hard");
         assert_eq!(done(r#"{"type":"changeVelocity","amount":10}"#), "made 10 louder");

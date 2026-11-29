@@ -155,6 +155,11 @@ describe("what Claude is told about transforming", () => {
     expect(SYSTEM_PROMPT).toMatch(/scale_velocity[^.]*"in proportion"/);
   });
 
+  it("is told that quantise moves starts and snap_ends moves ends, and that both takes two proposals", () => {
+    expect(SYSTEM_PROMPT).toMatch(/quantise moves the starts[^.]*snap_ends moves the ends/);
+    expect(SYSTEM_PROMPT).toMatch(/Doing both takes two proposals[^.]*once the user has accepted the first/);
+  });
+
   it("is told that a hit's pad is changed with shift_pad, not with transpose or by writing the bars again", () => {
     expect(SYSTEM_PROMPT).toMatch(/A hit's pad is changed with transform_notes' shift_pad[^.]*, not with transpose[^.]* nor by writing the bars again/);
     expect(SYSTEM_PROMPT).not.toContain("to change which pads are hit, write the bars again");

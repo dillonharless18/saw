@@ -430,6 +430,7 @@ fn a_change_of_length_is_refused_on_a_drum_track_where_it_would_change_nothing()
         Transform::SetLength { ticks: QUARTER },
         Transform::ScaleLength { percent: 50 },
         Transform::ChangeLength { ticks: SIXTEENTH as i64 },
+        Transform::SnapEnds { step_ticks: SIXTEENTH },
     ] {
         let refused = s.transform_notes(hits, of_length).unwrap_err();
         assert_eq!(refused, TransformError::LengthOnDrums, "{of_length:?}");
@@ -447,6 +448,52 @@ fn a_change_of_length_is_one_undo_step_once_accepted() {
     s.undo().unwrap();
 
     assert_eq!(summary(s.project()), before);
+}
+
+fn session_from_bar_1_with(notes: Vec<Note>) -> Session {
+    Session::new(common::one_clip_project(Clip::midi(BAR, notes), 0).project)
+}
+
+fn ends_if_accepted(s: &Session) -> Vec<(u64, u64)> {
+    as_if_accepted(s).iter().map(|n| (n.1, n.1 + n.2)).collect()
+}
+
+const AT_1_2_100: u64 = QUARTER + 100;
+const EIGHTH_LONG: u64 = QUARTER / 2;
+
+#[test]
+fn snapping_the_ends_moves_each_end_to_the_nearest_line_of_the_step_and_keeps_the_start() {
+    let mut s = session_from_bar_1_with(vec![Note::new(C4, 0, AT_1_2_100, 100)]);
+
+    s.transform_notes(bar(1), Transform::SnapEnds { step_ticks: SIXTEENTH }).unwrap();
+
+    assert_eq!(ends_if_accepted(&s), [(0, QUARTER)], "from 1.1.000 to 1.2.000");
+}
+
+#[test]
+fn an_end_that_would_land_on_or_before_its_start_goes_to_the_first_line_after_the_start() {
+    let mut s = session_from_bar_1_with(vec![Note::new(C4, 10, 90, 100)]);
+
+    s.transform_notes(bar(1), Transform::SnapEnds { step_ticks: SIXTEENTH }).unwrap();
+
+    assert_eq!(ends_if_accepted(&s), [(10, SIXTEENTH)], "from 1.1.010 to 1.1.240, not 1.1.000");
+}
+
+#[test]
+fn snapping_ends_that_are_all_on_a_line_already_is_refused_as_changing_nothing() {
+    let mut s = session_from_bar_1_with(vec![Note::new(C4, 0, EIGHTH_LONG, 100), Note::new(E4, 100, 3 * EIGHTH_LONG - 100, 100)]);
+
+    let refusal = s.transform_notes(bar(1), Transform::SnapEnds { step_ticks: EIGHTH_LONG }).unwrap_err();
+
+    assert_eq!(refusal, TransformError::NothingToChange);
+    assert!(s.proposal().is_none());
+}
+
+#[test]
+fn snapping_ends_to_a_step_of_nothing_is_refused_before_the_notes_are_looked_at() {
+    let mut s = session_from_bar_1_with(vec![]);
+
+    assert_eq!(s.transform_notes(bar(1), Transform::SnapEnds { step_ticks: 0 }), Err(TransformError::NoStep));
 }
 
 fn words(refusal: TransformError) -> String {
@@ -492,7 +539,7 @@ fn every_refusal_of_the_notes_asked_about_is_worded_exactly() {
 
 #[test]
 fn every_refusal_of_a_value_is_worded_exactly() {
-    assert_eq!(words(TransformError::NoStep), "nothing was proposed: the step to quantise to has no length");
+    assert_eq!(words(TransformError::NoStep), "nothing was proposed: the step to snap to has no length");
     assert_eq!(words(TransformError::BadVelocity { velocity: 0 }), "nothing was proposed: a velocity is 1 to 127 (got 0)");
     assert_eq!(
         words(TransformError::BadPercent),

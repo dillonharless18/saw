@@ -212,6 +212,7 @@ export interface MixChange {
 export type NoteTransform =
   | { type: "transpose"; semitones: number }
   | { type: "quantise"; stepTicks: Tick }
+  | { type: "snapEnds"; stepTicks: Tick }
   | { type: "setVelocity"; velocity: Velocity }
   | { type: "scaleVelocity"; percent: number }
   | { type: "changeVelocity"; amount: number }

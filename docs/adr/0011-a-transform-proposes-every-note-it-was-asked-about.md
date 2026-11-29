@@ -4,8 +4,8 @@
 
 Claude can change notes that exist without writing them out again: move
 their pitch (transpose), their start (quantise, move), their length (set,
-scale, change by an amount) or how hard they are played (set, scale or
-change the velocity by an amount). It names the notes either as a
+scale, change by an amount, snap the end to the grid) or how hard they are
+played (set, scale or change the velocity by an amount). It names the notes either as a
 selection (`TransformTarget::Notes`) or as the notes of one track that
 start in some bars (`TransformTarget::Bars`). Some of those notes may already be as the
 transform would leave them, a note may sit in a clip that plays in several
@@ -46,6 +46,13 @@ join it afterwards.
   on no pads).
 - `ChangeLength` is what dragging a note's end does: each note longer or
   shorter by the same number of ticks.
+- `SnapEnds` moves each note's end, from its own end, to the nearest line
+  of the step, by the rule quantise uses for a start
+  (`nearest_step_within`), the range being after the note's start; the
+  start stays. An end whose nearest line is on or before the start goes to
+  the first line after the start, so no note loses its length. Dragging an
+  end by hand lands the grabbed end on the nearest line and moves every
+  selected end by that amount; `SnapEnds` works each note out on its own.
 - `ChangeVelocity` is what Option-Up and Option-Down do (`louder()` in
   `ui/pianoRoll/editing.ts`, of which the core keeps its own copy): each
   note louder or quieter by the same amount, stopping at 1 or 127. A note

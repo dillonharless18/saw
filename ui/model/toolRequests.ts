@@ -60,6 +60,7 @@ export const MAX_VELOCITY_CHANGE = MAX_VELOCITY - MIN_VELOCITY;
 export const OPERATIONS = [
   "transpose",
   "quantise",
+  "snap_ends",
   "set_velocity",
   "scale_velocity",
   "change_velocity",
@@ -83,6 +84,7 @@ interface TransformOperation extends Operation<NoteTransform> {
 const isCountEitherWay = ({ count }: { count: number }) => count !== 0 && Math.abs(count) <= MAX_STEPS;
 const isPercent = ({ percent }: { percent: number }) => percent > 0 && percent <= MAX_PERCENT;
 const PERCENT_VALUES = "a whole number above 0";
+const STEP_NAMES = Object.keys(STEP_TICKS).join(", ");
 
 export const TRANSFORM_OPERATION_TABLE: Record<(typeof OPERATIONS)[number], TransformOperation> = {
   transpose: {
@@ -95,7 +97,11 @@ export const TRANSFORM_OPERATION_TABLE: Record<(typeof OPERATIONS)[number], Tran
   },
   quantise: {
     ...transformOperation({ step: "needed" }, ({ step }) => ({ type: "quantise", stepTicks: STEP_TICKS[step] })),
-    values: Object.keys(STEP_TICKS).join(", "),
+    values: STEP_NAMES,
+  },
+  snap_ends: {
+    ...transformOperation({ step: "needed" }, ({ step }) => ({ type: "snapEnds", stepTicks: STEP_TICKS[step] })),
+    values: STEP_NAMES,
   },
   set_velocity: {
     ...transformOperation(

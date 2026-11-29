@@ -372,12 +372,14 @@ describe("the transform_notes tool", () => {
 
     await transform.run({ ...NOTHING, operation: "transpose", semitones: 7 });
     await transform.run({ ...NOTHING, operation: "quantise", step: "1/8" });
+    await transform.run({ ...NOTHING, operation: "snap_ends", step: "1/8" });
     await transform.run({ ...NOTHING, operation: "set_velocity", velocity: 64 });
     await transform.run({ ...NOTHING, operation: "scale_velocity", percent: 80 });
 
     expect(bridge.transformCalls).toEqual([
       { ...inBars, transform: { type: "transpose", semitones: 7 } },
       { ...inBars, transform: { type: "quantise", stepTicks: EIGHTH_TICKS } },
+      { ...inBars, transform: { type: "snapEnds", stepTicks: EIGHTH_TICKS } },
       { ...inBars, transform: { type: "setVelocity", velocity: 64 } },
       { ...inBars, transform: { type: "scaleVelocity", percent: 80 } },
     ]);
@@ -422,6 +424,9 @@ describe("the transform_notes tool", () => {
       { ...NOTHING, operation: "quantise" },
       { ...NOTHING, operation: "quantise", step: "1/3" },
       { ...NOTHING, operation: "quantise", step: "toString" },
+      { ...NOTHING, operation: "snap_ends" },
+      { ...NOTHING, operation: "snap_ends", step: "none" },
+      { ...NOTHING, operation: "snap_ends", step: "1/3" },
       { ...NOTHING, operation: "transpose", semitones: 128 },
       { ...NOTHING, operation: "transpose", semitones: -1e10 },
       { ...NOTHING, operation: "scale_velocity", percent: 1e10 },
@@ -445,7 +450,8 @@ describe("the transform_notes tool", () => {
     await expect(tool().transform.run(input)).rejects.toThrow(
       'INVALID_INPUT: transform_notes needs target ("selection", or "bars" with track, start_bar and end_bar), ' +
         "and operation with its own value: transpose with semitones (a whole number, not 0, at most 127 either way), " +
-        "quantise with step (1/4, 1/8, 1/16, 1/32), set_velocity with velocity (1 to 127), " +
+        "quantise with step (1/4, 1/8, 1/16, 1/32), snap_ends with step (1/4, 1/8, 1/16, 1/32), " +
+        "set_velocity with velocity (1 to 127), " +
         "scale_velocity with percent (a whole number above 0), change_velocity with velocity (a whole number, " +
         "not 0, at most 126 either way, negative for quieter), move with step and count (a whole number, not " +
         "0, negative for earlier), set_length with step and count (a whole number from 1), change_length " +
@@ -691,6 +697,17 @@ describe("the transform_notes tool moving notes, changing their length, moving h
     expect(properties.velocity.description).toMatch(/For set_velocity: 1 \(softest\) to 127 \(hardest\)/);
     expect(properties.velocity.description).toMatch(/For change_velocity: how much louder or, negative, quieter[^.]*not 0[^.]*126 either way/);
     expect(properties.operation.description).toMatch(/change_velocity: [^.]*keeping their differences[^.]*1 or 127/);
+  });
+
+  it("says what snap_ends does with step, beside quantise", () => {
+    const { properties } = transformNotesTool(createFakeBridge(), () => {}, () => []).spec.inputSchema as {
+      properties: { operation: { description: string }; step: { description: string } };
+    };
+
+    expect(properties.operation.description).toMatch(/quantise: move every start to the nearest step[^.]*lengths/);
+    expect(properties.operation.description).toMatch(/snap_ends: move every end to the nearest step, keeping every start[^.]*first step after/);
+    expect(properties.operation.description).toMatch(/four length operations are refused on a drum kit's track/);
+    expect(properties.step.description).toMatch(/For quantise and snap_ends: the step to snap to/);
   });
 
   it("says on transpose that a kit's hits move to other pads with shift_pad", () => {

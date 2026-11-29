@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 use crate::notation::{bars, bars_long, pad_hit_or_else_pitch, pad_word, pitch_name, quoted};
+use crate::quantise::nearest_step_within;
 use crate::session::PLAIN;
 use crate::sound::{kit_pitches, pad_stepped};
 use crate::{CommandError, MIDI_MAX, Note, NoteRef, PADS, Part, Project, RegionError, Sound, TimelineNote, TrackId, Variation};
@@ -23,12 +24,16 @@ pub enum Transform {
     SetLength { ticks: u64 },
     ScaleLength { percent: u32 },
     ChangeLength { ticks: i64 },
+    SnapEnds { step_ticks: u64 },
     ShiftPad { pads: i32 },
 }
 
 impl Transform {
     fn is_of_length(self) -> bool {
-        matches!(self, Transform::SetLength { .. } | Transform::ScaleLength { .. } | Transform::ChangeLength { .. })
+        matches!(
+            self,
+            Transform::SetLength { .. } | Transform::ScaleLength { .. } | Transform::ChangeLength { .. } | Transform::SnapEnds { .. }
+        )
     }
 }
 
@@ -37,7 +42,7 @@ const QUIETEST_SOUNDING_VELOCITY: u8 = 1;
 impl Transform {
     fn refused_whatever_the_notes(self) -> Result<(), TransformError> {
         match self {
-            Transform::Quantise { step_ticks: 0 } => Err(TransformError::NoStep),
+            Transform::Quantise { step_ticks: 0 } | Transform::SnapEnds { step_ticks: 0 } => Err(TransformError::NoStep),
             Transform::SetVelocity { velocity } if !(QUIETEST_SOUNDING_VELOCITY..=MIDI_MAX).contains(&velocity) => {
                 Err(TransformError::BadVelocity { velocity })
             }
@@ -125,7 +130,7 @@ impl fmt::Display for TransformError {
                      or leave that hit out."
                 )
             }
-            TransformError::NoStep => f.write_str("the step to quantise to has no length"),
+            TransformError::NoStep => f.write_str("the step to snap to has no length"),
             TransformError::BadVelocity { velocity } => {
                 write!(f, "a velocity is {QUIETEST_SOUNDING_VELOCITY} to {MIDI_MAX} (got {velocity})")
             }
@@ -263,6 +268,10 @@ impl Project {
                 duration_ticks: scaled_length(note.duration_ticks, percent),
                 ..unchanged
             }),
+            Transform::SnapEnds { step_ticks } => Ok(Note {
+                duration_ticks: snapped_length(note.start_tick, note.duration_ticks, step_ticks),
+                ..unchanged
+            }),
             Transform::ShiftPad { pads } => self.pad_shifted(note, pads),
         }
     }
@@ -371,6 +380,10 @@ fn changed_length(duration_ticks: u64, ticks: i64) -> Option<u64> {
     duration_ticks.checked_add_signed(ticks).filter(|length| *length >= SHORTEST_TICKS)
 }
 
+fn snapped_length(start_tick: u64, duration_ticks: u64, step_ticks: u64) -> u64 {
+    nearest_step_within(start_tick + duration_ticks, step_ticks, start_tick + 1..) - start_tick
+}
+
 fn keep_where_first_heard(notes: &mut Vec<TimelineNote>) {
     let mut seen: HashSet<NoteRef> = HashSet::with_capacity(notes.len());
     notes.retain(|n| seen.insert(n.id));
@@ -388,7 +401,10 @@ fn as_it_is(note: &TimelineNote) -> Note {
 
 #[cfg(test)]
 mod tests {
-    use super::{changed_length, changed_velocity, refused_for_its_sound, scaled_length, scaled_velocity, transposed_pitch, whole_bars_holding};
+    use super::{
+        changed_length, changed_velocity, refused_for_its_sound, scaled_length, scaled_velocity, snapped_length, transposed_pitch,
+        whole_bars_holding,
+    };
     use crate::{Sound, Transform, TransformError};
 
     const BAR: u64 = 3_840;
@@ -450,6 +466,27 @@ mod tests {
         assert_eq!(changed_length(10, -11), None);
     }
 
+    const SIXTEENTH: u64 = 240;
+
+    #[test]
+    fn a_snapped_end_goes_to_the_nearest_line_of_the_step_and_the_start_stays() {
+        assert_eq!(snapped_length(0, 1_060, SIXTEENTH), 960);
+        assert_eq!(snapped_length(0, 1_100, SIXTEENTH), 1_200);
+        assert_eq!(snapped_length(100, 860, SIXTEENTH), 860);
+    }
+
+    #[test]
+    fn a_snapped_end_halfway_between_two_lines_goes_to_the_later_one() {
+        assert_eq!(snapped_length(0, 1_080, SIXTEENTH), 1_200);
+    }
+
+    #[test]
+    fn an_end_whose_nearest_line_is_on_or_before_its_start_goes_to_the_first_line_after_the_start() {
+        assert_eq!(snapped_length(10, 90, SIXTEENTH), 230);
+        assert_eq!(snapped_length(240, 50, SIXTEENTH), 240);
+        assert_eq!(snapped_length(230, 5, SIXTEENTH), 10);
+    }
+
     #[test]
     fn a_drum_track_refuses_a_transpose_and_a_change_of_length_only() {
         let kit = Sound::DrumKit;
@@ -458,6 +495,7 @@ mod tests {
             Transform::SetLength { ticks: 10 },
             Transform::ScaleLength { percent: 50 },
             Transform::ChangeLength { ticks: -1 },
+            Transform::SnapEnds { step_ticks: SIXTEENTH },
         ] {
             assert_eq!(refused_for_its_sound(kit, of_length), Some(TransformError::LengthOnDrums), "{of_length:?}");
         }

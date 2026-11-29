@@ -206,9 +206,10 @@ export function transformNotesTool(
               "the time signature (in 4/4 a bar is 4 of 1/4; in 6/8 it is 6 of 1/8). set_length: make every note " +
               "count steps of step long. change_length: make every note count steps of step longer or (negative " +
               "count) shorter, each from its own length. scale_length: make every note percent per cent as long " +
-              "as now (50 for staccato, 200 for twice as long). The three length operations are refused on a drum " +
-              "kit's track, where a hit's length changes nothing. quantise: move every start to the nearest step (lengths " +
-              "are kept). set_velocity: play every note at velocity. scale_velocity: play every note percent " +
+              "as now (50 for staccato, 200 for twice as long). snap_ends: move every end to the nearest step, keeping " +
+              "every start; an end whose nearest step is on or before its start goes to the first step after the start. " +
+              "The four length operations are refused on a drum kit's track, where a hit's length changes nothing. " +
+              "quantise: move every start to the nearest step (lengths are kept). set_velocity: play every note at velocity. scale_velocity: play every note percent " +
               "per cent as hard as now, keeping them in proportion. change_velocity: make every note velocity " +
               "louder or (negative velocity) quieter, keeping their differences; each note stops at " +
               `${MIN_VELOCITY} or ${MAX_VELOCITY}.`,
@@ -223,7 +224,7 @@ export function transformNotesTool(
             type: "string",
             enum: [...Object.keys(STEP_TICKS), NO_STEP],
             description:
-              "For quantise: the step to snap to, as a note value. For move, set_length and change_length: the " +
+              "For quantise and snap_ends: the step to snap to, as a note value. For move, set_length and change_length: the " +
               `note value that count is in. Otherwise "${NO_STEP}".`,
           },
           count: {

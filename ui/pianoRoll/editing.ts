@@ -170,7 +170,11 @@ export function pressOutcome(
   };
 }
 
-export function dragEffect(drag: Drag | null, lengthTicks: number, vp: Viewport | null, grid: number): { landedNotes: NoteView[] } | null {
+export interface DragEffect {
+  landedNotes: NoteView[];
+}
+
+export function dragEffect(drag: Drag | null, lengthTicks: number, vp: Viewport | null, grid: number): DragEffect | null {
   if (!drag || drag.kind === "box" || !vp) return null;
   const effect = dragPreview(drag, lengthTicks, vp, grid);
   return { landedNotes: drag.notes.map((note) => landed(note, effect, vp.rows)) };

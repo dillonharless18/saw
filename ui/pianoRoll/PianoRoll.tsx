@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { EditCommand, NoteRef, NoteView, PadView, ProjectView } from "../bridge";
-import { dragEffect, gestureOutcome, pressOutcome, type Drag, type PressOutcome } from "./editing";
+import { dragEffect, gestureOutcome, pressOutcome, type Drag, type DragEffect, type PressOutcome } from "./editing";
 import { paintRoll, themeColours } from "./paintRoll";
 import { rollPicture } from "./rollPicture";
 import { Ruler } from "./Ruler";
@@ -65,9 +65,7 @@ export interface ViewRequest {
 
 export const NO_VIEW_REQUEST: ViewRequest = { serial: 0, show: "all" };
 
-export interface DragEffect {
-  landedNotes: NoteView[];
-}
+export type { DragEffect };
 
 export function PianoRoll({
   project,

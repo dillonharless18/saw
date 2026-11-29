@@ -1081,20 +1081,8 @@ impl Session {
         let label = given_label(copy.variation).unwrap_or(PLAIN);
         let tracks = self.tracks_to_copy(copy.track)?;
         let span = self.copy_span(&copy)?;
-        let open = self.open_to_join(copy.into);
-        if let Some(open) = open {
-            of_a_kind(open, label)?;
-        }
-        let joined = open.and_then(|open| open.variations.iter().find(|v| v.label == label));
-        let as_proposed = match joined {
-            Some(variation) => self.with_variation_applied(variation).map_err(|Refusal { reason, .. }| {
-                CopyError::Proposal(WriteError::Refused {
-                    position: String::new(),
-                    reason,
-                })
-            })?,
-            None => self.project.clone(),
-        };
+        let joined = self.variation_joined(copy.into, label)?;
+        let as_proposed = self.project_as_proposed(joined)?;
         let (proposed, there_now) = (as_proposed.timeline_notes(), self.project.timeline_notes());
         let gained = span.notes_gained(&tracks, &proposed, &there_now);
         if gained > MAX_NOTES_GAINED {
@@ -1128,6 +1116,26 @@ impl Session {
             filled,
             cleared,
             replaced,
+        })
+    }
+
+    fn variation_joined(&self, into: Option<u32>, label: &str) -> Result<Option<&Variation>, CopyError> {
+        let Some(open) = self.open_to_join(into) else {
+            return Ok(None);
+        };
+        of_a_kind(open, label)?;
+        Ok(open.variations.iter().find(|v| v.label == label))
+    }
+
+    fn project_as_proposed(&self, joined: Option<&Variation>) -> Result<Project, CopyError> {
+        let Some(variation) = joined else {
+            return Ok(self.project.clone());
+        };
+        self.with_variation_applied(variation).map_err(|Refusal { reason, .. }| {
+            CopyError::Proposal(WriteError::Refused {
+                position: String::new(),
+                reason,
+            })
         })
     }
 

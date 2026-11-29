@@ -66,38 +66,27 @@ import {
 
 const DEFAULT_GRID = 240;
 
-/** How the notice begins when a duplicate, or a paste, could not be made. */
 const NOT_DUPLICATED = "Could not duplicate";
 const NOT_PASTED = "Could not paste";
-/** The tracks an open proposal changes, when none is open. */
-const NO_TRACKS: number[] = [];
-/** The sounds, before the project has said what they are. */
-const NO_SOUNDS: SoundView[] = [];
-/** How the notice begins when a track could not be added. */
+const NO_PROPOSED_TRACKS: number[] = [];
+const NO_SOUNDS_BEFORE_LOAD: SoundView[] = [];
 const TRACK_NOT_ADDED = "Could not add a track";
-/** How the notice begins when a track could not be renamed, or deleted. */
 const TRACK_NOT_RENAMED = "Could not rename the track";
 const TRACK_NOT_DELETED = "Could not delete the track";
 const TRACK_NOT_DUPLICATED = "Could not duplicate the track";
-/** How the notice begins when a track's sound could not be changed. */
 const SOUND_NOT_CHANGED = "Could not change the sound";
-/** How the notice begins when a track's mute, solo, volume or one of its switches could not be changed. */
 const TRACK_NOT_CHANGED = "Could not change the track";
-/** How the notice begins once a track has been deleted. */
 const TRACK_DELETED = "Deleted ";
-/** Said when New or Open is asked for while Claude is answering: its tool calls would land on the other project. */
 const CLAUDE_IS_ANSWERING =
   "Claude is answering. Stop it (⌘.) or wait for it to finish before starting or opening a project.";
 const ADD_REFUSALS = [NOT_DUPLICATED, NOT_PASTED];
 
 export interface AppProps {
   bridge: Bridge;
-  /** The model behind the chat panel; Claude unless a test says otherwise. */
   createProvider?: (apiKey: string) => ModelProvider;
 }
 
-/** No steps in effect: before the project has loaded. */
-const NO_STEPS: readonly number[] = [];
+const NO_DONE_STEPS_BEFORE_LOAD: readonly number[] = [];
 
 const claudeProvider = (apiKey: string) => createClaudeProvider({ apiKey });
 
@@ -105,63 +94,37 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const chatInput = useRef<HTMLTextAreaElement | HTMLInputElement>(null);
   const chat = useRef<ChatHandle>(null);
   const [playing, setPlaying] = useState(false);
-  // The project as the core holds it: every track.
   const [whole, setWhole] = useState<ProjectView | null>(null);
-  // The track the user (or a change that had to be seen) asked to show; the first, until then.
   const [wantedTrack, setWantedTrack] = useState<number | null>(null);
   const shown = useMemo(() => (whole ? showTrack(whole, wantedTrack) : null), [whole, wantedTrack]);
-  // Whether the showing track is a drum track: its notes are hits on pads, not pitches.
   const onDrumTrack = shown?.pads != null;
-  // The project as everything that edits sees it: the showing track's notes only, so none of it
-  // need know there are other tracks.
   const project = shown?.project ?? null;
-  // The whole project and the showing track as they stand, for work that finishes later.
   const latest = useRef({ whole, shownTrack: shown?.trackId ?? null });
   latest.current = { whole, shownTrack: shown?.trackId ?? null };
   const [playheadTick, setPlayheadTick] = useState(0);
-  // The selected notes. Lives here, not in the piano roll, so other features
-  // (chat scoping) can read it.
-  // What was picked may have been another track's: only notes of the track showing count as
-  // selected, so nothing can be done to notes that are out of sight.
   const [picked, setSelection] = useState<NoteRef[]>([]);
   const selection = useMemo(() => selectedOnTrack(picked, project?.notes ?? null), [picked, project]);
-  // The selected notes themselves, as the project holds them.
   const chosenNotes = useMemo(() => onlyNotesThere(project?.notes ?? [], selection), [project, selection]);
   const [grid, setGrid] = useState(DEFAULT_GRID);
-  // The scales a project can be in, from the core, for the Scale menu.
   const [scales, setScales] = useState<ScaleInfo[]>([]);
-  // Counts the core's answers to edits, accepted or refused, so fields showing
-  // a value the core owns know to show the real one again.
-  const [answers, setAnswers] = useState(0);
-  // Counts presses of Fit; the piano roll shows the whole project again when it changes.
+  const [coreAnswers, setCoreAnswers] = useState(0);
   const [viewRequest, setViewRequest] = useState<ViewRequest>(NO_VIEW_REQUEST);
-  // The bars the roll has in view, as it last said: what Claude is told the user is looking at.
   const [inView, setInView] = useState<View | null>(null);
   const fit = useCallback(() => setViewRequest((last) => ({ serial: last.serial + 1, show: "all" })), []);
-  // What a move or resize being dragged would do, so the readout can show it before release.
   const [dragEffect, setDragEffect] = useState<DragEffect | null>(null);
-  // The proposals that were accepted, so their chat cards can say so.
   const [acceptedProposals, setAcceptedProposals] = useState<AcceptedProposal[]>([]);
-  // Whether the New project dialog is up, and why its last attempt failed.
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
-  // Counts the projects opened. The roll and the chat belong to one project
-  // (the view, the conversation, its cards), so they start again with each.
-  const [projectNumber, setProjectNumber] = useState(0);
-  // New and Open do not happen while Claude is answering: its tool calls would land on the other project.
+  const [projectsOpened, setProjectsOpened] = useState(0);
   const [claudeBusy, setClaudeBusy] = useState(false);
-  // Whether the core has been asked for a new project and has not answered yet.
   const [opening, setOpening] = useState(false);
   const [conversationWaitingForFirstSave, setConversationWaitingForFirstSave] = useState(false);
   const blocked = newProjectBlockedBecause(opening, claudeBusy);
 
-  // What was selected before each step that added copies, by the step's id, to select again if it is undone.
-  const selectedBefore = useRef(new Map<number, NoteRef[]>());
-  // The step an undo would undo, as of the project on screen.
-  const latestStep = useRef<number | undefined>(undefined);
-  latestStep.current = project?.doneSteps.at(-1);
+  const selectionBeforeStep = useRef(new Map<number, NoteRef[]>());
+  const stepAnUndoWouldUndo = useRef<number | undefined>(undefined);
+  stepAnUndoWouldUndo.current = project?.doneSteps.at(-1);
 
-  /** Show `opened` in place of the open project, with nothing carried over from the old one. */
   const startOn = useCallback((opened: ProjectView) => {
     setWhole(opened);
     setWantedTrack(null);
@@ -171,50 +134,37 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     setAcceptedProposals([]);
     setDragEffect(null);
     setConversationWaitingForFirstSave(false);
-    setAnswers((count) => count + 1);
-    setProjectNumber((count) => count + 1);
-    // A stretch that was asked for was of the project before: this one opens showing all of itself.
+    setCoreAnswers((count) => count + 1);
+    setProjectsOpened((count) => count + 1);
     setViewRequest(NO_VIEW_REQUEST);
     setInView(null);
-    // Its undo steps are numbered afresh.
-    selectedBefore.current.clear();
+    selectionBeforeStep.current.clear();
   }, []);
 
-  // The name the project is saved under, or null if it never was.
   const [savedAs, setSavedAs] = useState<string | null>(null);
   const projectName = savedAs ?? UNTITLED;
-  // Why the last save or open failed, or why the last project was not reopened; shown under the header.
   const [notice, setNotice] = useState<string | null>(null);
   const unsaved = (project?.unsaved ?? false) || conversationWaitingForFirstSave;
-  // The window's title: the project's name, marked the way macOS marks unsaved documents.
-  // It is the only place the name and the unsaved state are shown; the page's own title follows it.
   useEffect(() => {
     const title = windowTitle(projectName, unsaved);
     document.title = title;
     bridge.setWindowTitle(title).catch(() => {});
   }, [bridge, projectName, unsaved]);
 
-  // What was asked for that would leave the open project, while the user is
-  // asked about its unsaved changes; and why saving from that prompt failed.
   const [leaving, setLeaving] = useState<{ then: () => void } | null>(null);
   const [leaveError, setLeaveError] = useState<string | null>(null);
-  // Whether the prompt's Save is being carried out: until it is, the prompt cannot be answered again.
   const [savingToLeave, setSavingToLeave] = useState(false);
-  /** Do `then`, which leaves the open project: at once, or after asking if it has unsaved changes. */
   const leave = useCallback(
     (then: () => void) => {
       if (!unsaved) return then();
       setLeaveError(null);
-      // Asked once: a second request while the prompt is up changes nothing.
       setLeaving((already) => already ?? { then });
     },
     [unsaved],
   );
 
-  /** Ask the core, from the New dialog, for a project to put in place of the open one. */
   const projectWorkUnderWay = useRef(false);
   const replaceProject = useCallback((open: () => Promise<ProjectView>) => {
-    // Two presses can arrive before the first has shown as "opening".
     if (projectWorkUnderWay.current) return;
     projectWorkUnderWay.current = true;
     setCreateError(null);
@@ -233,10 +183,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       });
   }, [startOn]);
 
-  /**
-   * Run a save or an open: one at a time, since each may put up a panel, and
-   * any failure is said in the notice line under the header.
-   */
   const withFile = useCallback((work: () => Promise<void>) => {
     if (projectWorkUnderWay.current) return;
     projectWorkUnderWay.current = true;
@@ -247,10 +193,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       });
   }, []);
 
-  /** Say why New or Open did not happen, unless something else is being said: that was there first and matters more. */
   const sayClaudeIsAnswering = useCallback(() => setNotice((now) => now ?? CLAUDE_IS_ANSWERING), []);
 
-  /** The project was saved: show that, and write the conversation where the project went. */
   const showSaved = useCallback(async (saved: NamedProject) => {
     setSavedAs(saved.name);
     setWhole(saved.project);
@@ -258,19 +202,16 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     return (await chat.current?.save()) ?? null;
   }, []);
 
-  /** Save the project where it lives; the first time, or with `saveAs`, where the user says. */
   const save = useCallback(
     (saveAs: boolean) =>
       withFile(async () => {
         const saved = await bridge.saveProject(saveAs);
-        // Null: the user cancelled the panel.
         if (saved === null) return;
         await showSaved(saved);
       }),
     [bridge, showSaved, withFile],
   );
 
-  /** Open a saved project the user picks, in place of the open one. Not while Claude is answering (as New). */
   const open = useCallback(() => {
     if (claudeBusy) return sayClaudeIsAnswering();
     leave(() =>
@@ -284,9 +225,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     );
   }, [bridge, claudeBusy, leave, startOn, withFile]);
 
-  /** Put up the New project dialog. Not while Claude is answering: its tool calls would land on the new project. */
   const openNewDialog = useCallback(() => {
-    // Not over a save or an open under way: its file panel may still be up.
     if (projectWorkUnderWay.current) return;
     if (claudeBusy) return sayClaudeIsAnswering();
     leave(() => {
@@ -295,13 +234,10 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     });
   }, [claudeBusy, leave]);
 
-  // Once Claude has finished, being told to wait for it no longer holds.
   useEffect(() => {
     if (!claudeBusy) setNotice(clearedIf(CLAUDE_IS_ANSWERING));
   }, [claudeBusy]);
 
-  // The File menu in the menu bar: each item does what its shortcut does, and
-  // like the shortcuts nothing while a dialog has the app.
   const chooseFromFileMenu = useRef((_item: FileMenuItem) => {});
   chooseFromFileMenu.current = (item) => {
     if (leaving || creating) return;
@@ -315,10 +251,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   };
   useEffect(() => bridge.onFileMenu((item) => chooseFromFileMenu.current(item)), [bridge]);
 
-  // The app was asked to quit (window closed, Quit chosen) and the core has
-  // unsaved changes. Always asked, whatever this side believes: the core
-  // knows, and an edit's answer may not have been drawn yet. It takes the
-  // place of a prompt already up for something lesser (New, Open).
   useEffect(
     () =>
       bridge.onQuitRequested(() => {
@@ -328,7 +260,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge],
   );
 
-  /** The prompt's Save: save, and only if that leaves nothing unsaved, go ahead. */
   const saveThenLeave = useCallback(async () => {
     if (!leaving) return;
     if (projectWorkUnderWay.current) {
@@ -348,15 +279,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       projectWorkUnderWay.current = false;
       setSavingToLeave(false);
     }
-    // The save panel was cancelled: still here, still asking.
     if (saved === null) return;
-    // The conversation is written too before this project is left.
     const whyConversationNotWritten = await showSaved(saved);
     if (whyConversationNotWritten !== null) {
       setLeaveError(whyConversationNotWritten);
       return;
     }
-    // Edited while the save was being written: there is something to lose again.
     if (saved.project.unsaved) return;
     setLeaving(null);
     leaving.then();
@@ -370,10 +298,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const proposal = project?.proposal ?? null;
 
-  /** Move the playhead: playback carries on, or will start, from there. */
   const seek = useCallback(
     (tick: number) => {
-      // Show it at once; the engine's own reports follow.
       setPlayheadTick(tick);
       bridge.seek(tick).catch((error) => console.error("could not move the playhead:", error));
     },
@@ -397,57 +323,40 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     bridge.toggle().catch((error) => console.error("could not start or stop playback:", error));
   }, [bridge]);
 
-  /**
-   * Redraw from the project the core returns after an edit, an undo or a
-   * redo. `after` then runs with what came back, if the change worked.
-   */
   const show = useCallback((result: Promise<EditResult>, after?: (made: EditResult) => void) => {
     result
-      .finally(() => setAnswers((count) => count + 1))
+      .finally(() => setCoreAnswers((count) => count + 1))
       .then((made) => {
         const { project, notes } = made;
         setWhole(project);
         const { whole: was, shownTrack } = latest.current;
-        const step = latestStep.current;
+        const step = stepAnUndoWouldUndo.current;
         const undone = tookBackStep(step, project.doneSteps);
         const next = was ? trackToShowAfter(was, project, shownTrack, undone) : null;
         if (next !== null) setWantedTrack(next);
         setNotice(clearedIfStartsWith(TRACK_DELETED));
-        const selectedBeforeUndone = undone ? selectedBefore.current.get(step) : undefined;
+        const selectedBeforeUndone = undone ? selectionBeforeStep.current.get(step) : undefined;
         setSelection((current) => selectionAfterChange({ current, made: notes, selectedBeforeUndone, notesNow: project.notes }));
-        // Last, what the caller does with a change that worked: it has the final say on what shows.
         after?.(made);
       })
       .catch((error) => {
         console.error("edit rejected:", error);
-        // A refused edit can still have changed things in the core (it rejects
-        // an open proposal first), so look again rather than assume nothing did.
         bridge.getProject().then(setWhole);
       });
   }, [bridge]);
 
-  /** Show this track in the editor. What was selected was the other track's, so it is let go. */
   const chooseTrack = useCallback((trackId: number) => {
-    // The track already showing keeps its selection: nothing is being left.
     if (trackId === latest.current.shownTrack) return;
     setWantedTrack(trackId);
     setSelection([]);
   }, []);
 
-  /**
-   * Show an edit's result, and say so if the core refused it: the notice
-   * then begins with `refused` ("Could not …") and gives the core's reason.
-   * Once the edit works, an earlier refusal that began with any of `settles`
-   * (just `refused`, unless said otherwise) no longer stands; a notice about
-   * anything else does. `then` runs with the result when it worked.
-   */
   const showOrSay = useCallback(
     (result: Promise<EditResult>, refused: string, then: (made: EditResult) => void, settles: string[] = [refused]) => {
       show(result, (made) => {
         setNotice(clearedIfStartsWith(...settles));
         then(made);
       });
-      // Whether it worked, for a caller that has something to put right if it did not.
       return result.then(
         () => true,
         (error) => {
@@ -459,7 +368,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [show],
   );
 
-  /** Add a track, as one undo step, and show it. */
   const addTrack = useCallback(
     (sound: Sound) => {
       showOrSay(bridge.addTrack(sound), TRACK_NOT_ADDED, (added) => {
@@ -470,14 +378,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge, showOrSay, chooseTrack],
   );
 
-  /** Call a track `name`, as one undo step. The core says if it cannot be called that; resolves to whether it could. */
   const renameTrack = useCallback(
     (trackId: number, name: string) =>
       showOrSay(bridge.applyCommand({ type: "renameTrack", trackId, name }), TRACK_NOT_RENAMED, () => {}),
     [bridge, showOrSay],
   );
 
-  /** Play a track's notes with `sound`, as one undo step. The core says if it cannot be changed. */
   const setTrackSound = useCallback(
     (trackId: number, sound: Sound) => {
       showOrSay(bridge.applyCommand({ type: "setTrackSound", trackId, sound }), SOUND_NOT_CHANGED, () => {});
@@ -485,11 +391,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge, showOrSay],
   );
 
-  /**
-   * Copy a track, notes and all, as one undo step. The copy sits straight
-   * after it and is the one shown, and undoing shows the original again:
-   * both are settled where any track comes or goes (see `show`).
-   */
   const duplicateTrack = useCallback(
     (trackId: number) => {
       showOrSay(bridge.duplicateTrack(trackId), TRACK_NOT_DUPLICATED, () => {});
@@ -497,11 +398,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge, showOrSay],
   );
 
-  /**
-   * Take a track away with its notes, as one undo step, and say that it can
-   * be brought back: there was no asking first. (Which track shows in its
-   * place is settled wherever a track goes, a redo included: see `show`.)
-   */
   const deleteTrack = useCallback(
     (trackId: number) => {
       const name = trackNameOf(latest.current.whole, trackId);
@@ -512,11 +408,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge, showOrSay],
   );
 
-  /**
-   * Show the project a setting left: one of those that are saved with the
-   * project but are not undo steps (a track's mute, solo and volume, and the
-   * switches for other tracks' notes), so nothing is selected or followed.
-   */
   const showSetting = useCallback((result: Promise<ProjectView>): Promise<void> => {
     return result
       .then((project) => {
@@ -526,15 +417,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       .catch((error) => setNotice(`${TRACK_NOT_CHANGED}: ${messageOf(error)}`));
   }, []);
 
-  // The volumes being sent to the core, by track: the latest one asked for, and when the core will have it.
   const volumesOnTheirWay = useRef(new Map<number, { latest: number; caughtUp: Promise<void> }>());
 
-  /**
-   * Give a track a volume, one call to the core at a time: a fader being
-   * dragged asks far faster than the core answers, so while one volume is
-   * with the core only the latest of those asked for since is kept, and it
-   * is sent when the answer comes. Settles once the core has the latest.
-   */
   const setTrackVolume = useCallback(
     (trackId: number, volume: number): Promise<void> => {
       const onItsWay = volumesOnTheirWay.current.get(trackId);
@@ -570,24 +454,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge, showSetting],
   );
 
-  // A new proposal that changes none of the track showing brings one it does change into view: it is there
-  // to be looked at. (One over several tracks leaves the editor where it is if that is one of them.) Only
-  // when it is new: a track it gains later, or another of its variations chosen, does not move the editor.
-  const proposedTracks = whole?.proposal?.parts.map((part) => part.trackId) ?? NO_TRACKS;
+  const proposedTracks = whole?.proposal?.parts.map((part) => part.trackId) ?? NO_PROPOSED_TRACKS;
   const proposalId = whole?.proposal?.id;
   useEffect(() => {
     const bringIntoView = firstNotShowing(proposedTracks, latest.current.shownTrack);
     if (bringIntoView !== null) setWantedTrack(bringIntoView);
-    // The tracks are those the proposal had as it arrived: read here, and deliberately not followed after.
   }, [proposalId]);
 
-  /**
-   * Change the view as Claude asks (see `planView`): which track shows, the
-   * Grid, the bars in view, the selection, and the switches for other
-   * tracks' notes. What cannot be done is refused before anything is
-   * changed, in words for Claude; the switches, which the core could still
-   * refuse, are set first, so that a refusal there leaves the rest alone.
-   */
   const settingsCallsFor = useCallback(
     ({ othersShown, settings }: ViewPlan): (() => Promise<ProjectView>)[] => [
       ...(othersShown === null ? [] : [() => bridge.setOthersShown(othersShown)]),
@@ -625,23 +498,14 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [settingsCallsFor, showPlannedView],
   );
 
-  // The same in bars, as Claude is told it.
   const barsInView = useMemo(() => barsInViewText(inView, whole?.ticksPerBar ?? null), [inView, whole]);
 
-  /** Undo exactly one step (a settings change Claude made), if nothing has been done since. */
   const undoStep = useCallback((step: number) => show(bridge.undoStep(step)), [bridge, show]);
 
-  /**
-   * Add `notes` as one undo step, or none of them: one that would start
-   * beyond the end of the project stops them all, and `refused` ("Could not
-   * …") then begins the notice saying why. They come back selected; undoing
-   * the step selects what is selected now.
-   */
   const addAsOneEdit = useCallback(
     (notes: PlacedNote[], refused: string) => {
       if (!project || project.trackId === null) return;
       const { trackId, lengthTicks } = project;
-      // All or none: a phrase is not half made.
       if (anyStartsFrom(notes, lengthTicks)) {
         setNotice(`${refused}: a note would start beyond the end of the project. Make the project longer first.`);
         return;
@@ -649,18 +513,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       const result = bridge.applyCommands(notes.map((note) => ({ type: "addNote", trackId, ...note })));
       const remember = (made: EditResult) => {
         const step = made.project.doneSteps.at(-1);
-        if (step !== undefined) selectedBefore.current.set(step, selection);
+        if (step !== undefined) selectionBeforeStep.current.set(step, selection);
       };
-      // A duplicate that works settles a refused paste too, and the other way round.
       showOrSay(result, refused, remember, ADD_REFUSALS);
     },
     [bridge, project, selection, showOrSay],
   );
 
-  /**
-   * Copy the selected notes straight after themselves, as one undo step; the
-   * copies come back selected, so doing it again repeats the phrase.
-   */
   const duplicate = useCallback(() => {
     const originals = chosenNotes;
     if (originals.length === 0) return;
@@ -668,49 +527,34 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     addAsOneEdit(shiftedLater(originals, shift), NOT_DUPLICATED);
   }, [chosenNotes, grid, addAsOneEdit]);
 
-  // The notes last copied or cut. Held here, not on the system clipboard, and
-  // not reset with the project: they can be carried into another one.
   const copied = useRef<CopiedNote[]>([]);
-  // Where the playhead is, for the key handler, which must not be set up again on every tick of it.
-  const playhead = useRef(playheadTick);
-  playhead.current = playheadTick;
+  const playheadForPaste = useRef(playheadTick);
+  playheadForPaste.current = playheadTick;
 
-  /** Keep the selected notes for pasting. Returns whether there were any. */
   const copy = useCallback(() => {
     if (chosenNotes.length === 0) return false;
     copied.current = copyOf(chosenNotes, grid);
     return true;
   }, [chosenNotes, grid]);
 
-  /** Put the copied notes at the grid step the playhead is in, as one undo step; they come back selected. */
   const paste = useCallback(
-    () => addAsOneEdit(pasteAt(copied.current, playhead.current, grid), NOT_PASTED),
+    () => addAsOneEdit(pasteAt(copied.current, playheadForPaste.current, grid), NOT_PASTED),
     [addAsOneEdit, grid],
   );
 
-  /** Send an edit to the core. */
   const edit = useCallback((command: EditCommand) => show(bridge.applyCommand(command)), [bridge, show]);
-  /** Play a pad of the kit by itself. Nothing rides on it, so a failure is only logged. */
   const auditionPad = useCallback((pitch: number) => void bridge.auditionPad(pitch).catch(console.error), [bridge]);
 
-  /**
-   * Give each of these notes the velocity beside it, as one undo step. The
-   * one way a velocity changes, whichever notes are meant and whatever asked
-   * (the field and the keys, for the selected notes).
-   */
   const setVelocities = useCallback(
     (notes: readonly (NoteRef & { velocity: number })[]) =>
       edit({ type: "setVelocities", notes: notes.map(({ clipId, noteId, velocity }) => ({ clipId, noteId, velocity })) }),
     [edit],
   );
 
-  /** Apply the open proposal: one undo step, and its notes come back selected. */
   const acceptProposal = useCallback(() => {
     if (!proposal) return;
     const { id } = proposal;
     const result = bridge.acceptProposal(id);
-    // Only a proposal the core really applied is marked accepted, as the
-    // variation the core says it applied.
     result
       .then(({ accepted, variation, notes }) => {
         if (accepted) setAcceptedProposals((all) => [...all, { id, variation, added: notes.length }]);
@@ -719,7 +563,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     show(result);
   }, [bridge, proposal, show]);
 
-  /** Drop the open proposal; the music is untouched. */
   const rejectProposal = useCallback(() => {
     if (!proposal) return;
     bridge
@@ -728,7 +571,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       .catch((error) => console.error("reject failed:", error));
   }, [bridge, proposal]);
 
-  /** Play the original or the open proposal (A/B). Changes nothing else. */
   const hear = useCallback(
     (side: Hearing) => {
       if (!proposal || proposal.hearing === side) return;
@@ -740,11 +582,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge, proposal],
   );
 
-  /** Show, play and line up for accepting another variation of the open proposal. */
   const selectVariation = useCallback(
     (index: number) => {
       if (!proposal || index >= proposal.variations.length) return;
-      // Picking the one already shown still matters while the original plays: it switches back to the proposal.
       if (index === proposal.selected && proposal.hearing === "proposal") return;
       bridge
         .selectVariation(proposal.id, index)
@@ -835,19 +675,16 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     open,
   ]);
 
-  // The selected notes as the readout shows them: where a drag in progress would put them.
   const selectedNotes = whereDraggedTo(chosenNotes, dragEffect?.landedNotes);
 
-  // While a dialog is up, nothing behind it takes the pointer or the keyboard.
-  const modal = creating || leaving !== null;
+  const dialogIsUp = creating || leaving !== null;
 
   return (
     <main style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <header
-        inert={modal}
+        inert={dialogIsUp}
         style={{
           display: "flex",
-          // In a narrow window the controls go onto a second line, not out of sight.
           flexWrap: "wrap",
           alignItems: "center",
           gap: 12,
@@ -874,10 +711,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         )}
         {chosenNotes.length > 0 && (
           <VelocityField
-            // A field of its own for each selection: what was typed or refused for other notes does not carry over.
             key={selectionKey(chosenNotes)}
             velocity={sharedVelocity(chosenNotes)}
-            revision={answers}
+            revision={coreAnswers}
             onChange={(velocity) => setVelocities(chosenNotes.map((note) => ({ ...note, velocity })))}
           />
         )}
@@ -911,23 +747,23 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         {project && (
           <BarsField
             bars={project.lengthBars}
-            revision={answers}
+            revision={coreAnswers}
             onChange={(bars) => edit({ type: "setLength", bars })}
           />
         )}
         {project && (
-          <TempoField bpm={project.tempoBpm} revision={answers} onChange={(bpm) => edit({ type: "setTempo", bpm })} />
+          <TempoField bpm={project.tempoBpm} revision={coreAnswers} onChange={(bpm) => edit({ type: "setTempo", bpm })} />
         )}
       </header>
       {notice && (
-        <div className="app-notice" inert={modal}>
+        <div className="app-notice" inert={dialogIsUp}>
           <p role="alert">{notice}</p>
           <button type="button" className="quiet" onClick={() => setNotice(null)}>
             Dismiss
           </button>
         </div>
       )}
-      <div inert={modal} style={{ display: "flex", flex: 1, minHeight: 0 }}>
+      <div inert={dialogIsUp} style={{ display: "flex", flex: 1, minHeight: 0 }}>
         <div style={{ display: "flex", flex: 1, minWidth: 0 }}>
           {shown && whole && (
             <TrackList
@@ -949,7 +785,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           )}
           {shown && (
             <PianoRoll
-              key={projectNumber}
+              key={projectsOpened}
               project={shown.onRoll}
               behind={shown.behind}
               pads={shown.pads}
@@ -970,7 +806,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         </div>
         <ChatPanel
           ref={chat}
-          key={projectNumber}
+          key={projectsOpened}
           onBusy={setClaudeBusy}
           onWaitingForFirstSave={setConversationWaitingForFirstSave}
           bridge={bridge}
@@ -979,13 +815,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           grid={gridLabel(grid)}
           inView={barsInView}
           onView={changeView}
-          sounds={whole?.sounds ?? NO_SOUNDS}
+          sounds={whole?.sounds ?? NO_SOUNDS_BEFORE_LOAD}
           createProvider={createProvider}
           scales={scales}
           inputRef={chatInput}
           proposal={proposal}
           accepted={acceptedProposals}
-          doneSteps={project?.doneSteps ?? NO_STEPS}
+          doneSteps={project?.doneSteps ?? NO_DONE_STEPS_BEFORE_LOAD}
           redoStep={project?.redoStep ?? null}
           onUndoStep={undoStep}
           onProject={setWhole}

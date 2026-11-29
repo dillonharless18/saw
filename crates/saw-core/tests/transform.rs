@@ -203,6 +203,16 @@ fn changing_the_velocity_of_notes_all_at_the_loudest_up_is_refused_as_changing_n
 }
 
 #[test]
+fn changing_the_velocity_of_notes_all_at_the_quietest_down_is_refused_as_changing_nothing() {
+    let mut s = session_with(vec![Note::new(C4, 0, QUARTER, 1), Note::new(E4, QUARTER, QUARTER, 1)]);
+
+    let refusal = s.transform_notes(bar(3), Transform::ChangeVelocity { amount: -10 }).unwrap_err();
+
+    assert_eq!(refusal, TransformError::NothingToChange);
+    assert!(s.proposal().is_none());
+}
+
+#[test]
 fn a_transform_replaces_an_open_proposal_with_one_of_its_own() {
     let mut s = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
     let first = s.transform_notes(bar(3), Transform::Transpose { semitones: 2 }).unwrap().id;

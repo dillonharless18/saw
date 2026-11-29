@@ -5,9 +5,9 @@
 Claude can change notes that exist without writing them out again: move
 their pitch (transpose), their start (quantise, move), their length (set,
 scale, change by an amount) or how hard they are played (set, scale or
-change the velocity by an amount). It names the notes either as a selection (`TransformTarget::Notes`)
-or as the notes of one track that start in some bars
-(`TransformTarget::Bars`). Some of those notes may already be as the
+change the velocity by an amount). It names the notes either as a
+selection (`TransformTarget::Notes`) or as the notes of one track that
+start in some bars (`TransformTarget::Bars`). Some of those notes may already be as the
 transform would leave them, a note may sit in a clip that plays in several
 places, and a drum track's notes are hits on pads, not pitches.
 

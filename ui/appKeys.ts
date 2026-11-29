@@ -93,6 +93,10 @@ const noModifier = (press: KeyPress) => !press.metaKey && !press.ctrlKey && !pre
 const commandOnly = (press: KeyPress) => press.metaKey && !press.shiftKey && !press.altKey && !press.ctrlKey;
 const optionOnly = (press: KeyPress) => press.altKey && !press.metaKey && !press.ctrlKey && !press.shiftKey;
 const isPlain = (press: KeyPress) => noModifier(press) && !press.target.keyedControl;
+const lettersWhen =
+  (guard: (press: KeyPress) => boolean, letters: ReadonlyMap<string, Rule>): Rule =>
+  (press, state) =>
+    guard(press) ? (letters.get(letterOf(press))?.(press, state) ?? NEXT_RULE) : NEXT_RULE;
 const otherSide = (hearing: Hearing): Hearing => (hearing === "proposal" ? "original" : "proposal");
 
 export function arrowMove(key: string, shift: boolean, gridTicks: number): { deltaTicks: number; deltaPitch: number } | null {
@@ -147,8 +151,7 @@ const COMMAND_LETTERS = new Map<string, Rule>([
   ["v", (press, state) => (state.copied === 0 ? LEFT_ALONE : takenOnce(press, { type: "paste" }))],
 ]);
 
-const commandLetters: Rule = (press, state) =>
-  commandOnly(press) ? (COMMAND_LETTERS.get(letterOf(press))?.(press, state) ?? NEXT_RULE) : NEXT_RULE;
+const commandLetters = lettersWhen(commandOnly, COMMAND_LETTERS);
 
 const answerProposal: Rule = (press, state) => {
   if (!state.proposal) return NEXT_RULE;
@@ -195,8 +198,7 @@ const PLAIN_LETTERS = new Map<string, Rule>([
   ["a", (press, state) => (state.proposal ? takenOnce(press, { type: "hear", side: otherSide(state.proposal.hearing) }) : NEXT_RULE)],
 ]);
 
-const plainLetters: Rule = (press, state) =>
-  isPlain(press) ? (PLAIN_LETTERS.get(letterOf(press))?.(press, state) ?? NEXT_RULE) : NEXT_RULE;
+const plainLetters = lettersWhen(isPlain, PLAIN_LETTERS);
 
 const isDeleteKey = (key: string) => key === "Delete" || key === "Backspace";
 

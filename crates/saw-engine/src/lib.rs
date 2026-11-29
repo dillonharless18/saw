@@ -45,7 +45,7 @@ struct SequenceNote {
 }
 
 impl SequenceNote {
-    fn sounds_at(&self, frame: u64) -> bool {
+    fn started_before_and_heard_at(&self, frame: u64) -> bool {
         self.start_frame < frame && frame < self.heard_until
     }
 
@@ -54,10 +54,7 @@ impl SequenceNote {
     }
 
     fn place(&self) -> Option<(u64, usize, Patch)> {
-        match self.played {
-            Played::Held(patch) | Played::OneAtATime(patch) => Some((self.end_frame, self.level_slot, patch)),
-            Played::Hit(_) => None,
-        }
+        self.played.voiced_by().map(|patch| (self.end_frame, self.level_slot, patch))
     }
 }
 
@@ -70,10 +67,11 @@ fn each_heard_until_its_track_is_taken_over(mut notes: Vec<SequenceNote>) -> Vec
         }
         match holding.get(&note.key.track).copied() {
             Some(held) if !takes_over(Some(notes[held].key), note.key) => notes[this].heard_until = note.start_frame,
-            held => {
-                if let Some(held) = held {
-                    notes[held].heard_until = notes[held].heard_until.min(note.start_frame);
-                }
+            Some(held) => {
+                notes[held].heard_until = notes[held].heard_until.min(note.start_frame);
+                holding.insert(note.key.track, this);
+            }
+            None => {
                 holding.insert(note.key.track, this);
             }
         }
@@ -109,6 +107,13 @@ impl Played {
             Sound::BaritoneSax => BARITONE_SAX,
         };
         Some(if sound.plays_one_note_at_a_time() { Played::OneAtATime(patch) } else { Played::Held(patch) })
+    }
+
+    fn voiced_by(self) -> Option<Patch> {
+        match self {
+            Played::Held(patch) | Played::OneAtATime(patch) => Some(patch),
+            Played::Hit(_) => None,
+        }
     }
 }
 
@@ -178,7 +183,7 @@ impl Sequence {
         self.notes[first_starting_with_it..]
             .iter()
             .take_while(|n| n.key.start_tick == key.start_tick)
-            .find(|n| n.key == key && n.place().is_some())
+            .find(|n| n.key == key && n.played.voiced_by().is_some())
     }
 
     fn place_of(&self, key: NoteKey) -> Option<(u64, usize, Patch)> {
@@ -474,7 +479,7 @@ impl AudioProcessor {
         let position = self.position;
         for n in 0..self.next_note {
             let note = self.sequence.notes[n];
-            if note.sounds_at(position) {
+            if note.started_before_and_heard_at(position) {
                 self.hold(note);
             }
         }

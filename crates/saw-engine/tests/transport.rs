@@ -1233,6 +1233,15 @@ fn seeking_into_a_bass_chord_plays_its_lowest_note_only() {
 }
 
 #[test]
+fn seeking_into_a_bass_chord_after_its_lowest_note_has_ended_plays_silence_on_the_track() {
+    let chord_with_a_short_lowest_note = on_a_bass(vec![bass_note(A1, 0, 1), bass_note(C_SHARP_2, 0, 4), bass_note(E2, 0, 4)]);
+
+    let heard = played_from(&chord_with_a_short_lowest_note, frame_of_beat(2), BEAT_FRAMES);
+
+    assert_eq!(peak(&heard), 0.0, "the chord's higher notes were never heard, so they do not come in");
+}
+
+#[test]
 fn after_every_cycle_wrap_into_a_bass_note_that_began_before_the_cycle_start_that_one_note_sounds() {
     let on_beats_5_and_6 = |notes| cycling_on_beats(on_a_bass(notes), 4, 6);
     let a1_overlapped_by_d2 = on_beats_5_and_6(vec![bass_note(A1, 0, 8), bass_note(D2, 1, 7)]);

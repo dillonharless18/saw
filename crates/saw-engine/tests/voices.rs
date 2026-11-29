@@ -875,6 +875,27 @@ fn a_held_chord_whose_track_changes_from_the_synth_to_bass_leaves_its_lowest_not
     assert!(alike < REPEATS_AS_ONE_NOTE, "more than A1 is heard ({alike})");
 }
 
+#[test]
+fn a_bass_track_changed_to_the_synth_brings_in_a_longer_note_the_bass_had_taken_over() {
+    let a1_taken_over_by_d2 = || vec![Note::new(A1, 0, TWO_BAR_LOOP_TICKS, VELOCITY), Note::new(D2, BEAT, TWO_BAR_LOOP_TICKS - BEAT, VELOCITY)];
+    let (mut p, track) = holding_these(Sound::Bass, a1_taken_over_by_d2());
+    let (mut handle, mut processor) = engine_with(&p);
+    handle.play();
+    render_left(&mut processor, frame_of(BEAT) + SECOND / 2);
+
+    p.apply(Command::SetTrackSound { track, sound: Sound::Synth }).unwrap();
+    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    render_left(&mut processor, SECOND / 2);
+    let on_the_synth = render_left(&mut processor, SECOND / 2);
+
+    let at_the_same_time = frame_of(BEAT) + SECOND;
+    let always_synth = &played_from_its_start(&holding_these(Sound::Synth, a1_taken_over_by_d2()).0, at_the_same_time + SECOND / 2)[at_the_same_time..];
+    let ratio = rms(on_the_synth.iter().copied()) / rms(always_synth.iter().copied());
+    assert!((0.95..1.05).contains(&ratio), "A1 and D2 are both heard: as strong as the two always on the synth ({ratio})");
+    let alike = how_alike_one_cycle_on(&on_the_synth, D2_HZ);
+    assert!(alike < REPEATS_AS_ONE_NOTE, "more than D2 is heard ({alike})");
+}
+
 fn holding_these(sound: Sound, notes: Vec<Note>) -> (Project, TrackId) {
     let mut p = Project::new(120.0, TimeSignature::new(4, 4));
     p.set_loop(0, TWO_BAR_LOOP_TICKS);

@@ -109,7 +109,7 @@ struct Hit {
     filter_memory: [[f32; 2]; 2],
     left_uncut: f32,
     cut: bool,
-    last_added: f32,
+    last_sound: f32,
     replaced_left: f32,
     replaced_left_falls_by: f32,
 }
@@ -131,7 +131,7 @@ impl Hit {
         filter_memory: [[0.0; 2]; 2],
         left_uncut: 1.0,
         cut: false,
-        last_added: 0.0,
+        last_sound: 0.0,
         replaced_left: 0.0,
         replaced_left_falls_by: 0.0,
     };
@@ -210,8 +210,8 @@ impl Hit {
         Voiced { sound: HAT_MAKE_UP * twice, left: fall(t, decay) }
     }
 
-    fn left_in_the_mix(&self) -> f32 {
-        if self.ringing { self.last_added + self.replaced_left } else { 0.0 }
+    fn left_in_the_mix(&self, levels: &[f32]) -> f32 {
+        if self.ringing { self.last_sound * self.route.level(levels) + self.replaced_left } else { 0.0 }
     }
 
     fn struck_before_now(&self) -> bool {
@@ -229,10 +229,9 @@ impl Hit {
             self.left_uncut = (self.left_uncut - kit.cut_step).max(0.0);
         }
         self.replaced_left = faded(self.replaced_left, self.replaced_left_falls_by);
-        let level = self.route.level(levels);
-        self.last_added = sound * left * attack * self.left_uncut * self.strength * level;
+        self.last_sound = sound * left * attack * self.left_uncut * self.strength;
         self.age_in_samples += 1;
-        let added = self.last_added + self.replaced_left;
+        let added = self.last_sound * self.route.level(levels) + self.replaced_left;
         if is_over(left, self.left_uncut, self.replaced_left) {
             *self = Hit::NONE;
         }
@@ -307,12 +306,12 @@ impl DrumKit {
         }
     }
 
-    pub fn strike(&mut self, pad: Pad, key: NoteKey, level_slot: usize, velocity: u8) {
+    pub fn strike(&mut self, pad: Pad, key: NoteKey, level_slot: usize, velocity: u8, levels: &[f32]) {
         if pad == Pad::ClosedHat {
             self.cut_the_open_hats_of(key.track);
         }
         let place = place_for(&self.hits, pad, key.track);
-        let replaced_left = self.hits[place].left_in_the_mix();
+        let replaced_left = self.hits[place].left_in_the_mix(levels);
         self.hits[place] = Hit {
             ringing: true,
             pad,
@@ -387,7 +386,7 @@ mod tests {
         kit.hits[1] = ringing(Pad::OpenHat, 1, 0);
         kit.hits[2] = ringing(Pad::OpenHat, 2, 100);
         kit.hits[3] = ringing(Pad::Snare, 1, 100);
-        kit.strike(Pad::ClosedHat, NoteKey { track: 1, ..Hit::NONE.key }, 0, 100);
+        kit.strike(Pad::ClosedHat, NoteKey { track: 1, ..Hit::NONE.key }, 0, 100, &[1.0]);
         let cut: Vec<bool> = kit.hits[..4].iter().map(|hit| hit.cut).collect();
         assert_eq!(cut, [true, false, false, false]);
     }
@@ -423,7 +422,7 @@ mod tests {
     #[test]
     fn a_struck_hit_starts_from_the_same_noise_every_time_and_never_zero() {
         let mut kit = DrumKit::new(48_000);
-        kit.strike(Pad::Snare, Hit::NONE.key, 0, 100);
+        kit.strike(Pad::Snare, Hit::NONE.key, 0, 100, &[1.0]);
         assert_eq!(kit.hits[0].noise, SAME_NOISE_EVERY_STRIKE);
         assert_ne!(SAME_NOISE_EVERY_STRIKE, 0);
     }

@@ -363,7 +363,7 @@ impl AudioProcessor {
             Command::Play => self.play(),
             Command::Stop => self.playing = false,
             Command::Load(sequence) => self.load(sequence),
-            Command::Audition(pad, velocity) => self.auditioned.strike(pad, AUDITION, AUDITION_SLOT, velocity),
+            Command::Audition(pad, velocity) => self.auditioned.strike(pad, AUDITION, AUDITION_SLOT, velocity, &AS_WRITTEN),
             Command::Seek(frame) => self.seek(frame),
         }
     }
@@ -505,7 +505,7 @@ impl AudioProcessor {
     fn start_note(&mut self, note: SequenceNote) {
         match note.played {
             Played::Hit(_) if self.sequence.is_silent(note.level_slot) => {}
-            Played::Hit(pad) => self.drums.strike(pad, note.key, note.level_slot, note.velocity),
+            Played::Hit(pad) => self.drums.strike(pad, note.key, note.level_slot, note.velocity, self.strips.levels()),
             Played::Held(_) | Played::OneAtATime(_) => self.hold(note),
         }
     }

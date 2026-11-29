@@ -120,6 +120,13 @@ fn bars_covered(span: &Range<u64>, ticks_per_bar: u64) -> (u64, u64) {
     (span.start / ticks_per_bar + 1, (span.end - 1) / ticks_per_bar + 1)
 }
 
+fn clip_bars_in_words(span: &Range<u64>, ticks_per_bar: u64) -> String {
+    match bars_covered(span, ticks_per_bar) {
+        (first, last) if first == last => format!("bar {first}"),
+        (first, last) => format!("bars {}", bar_span(first, last)),
+    }
+}
+
 fn clips_in_words(spans: &[Range<u64>], ticks_per_bar: u64, project_ticks: u64) -> String {
     let in_bars = |span: &Range<u64>| {
         let (first, last) = bars_covered(span, ticks_per_bar);
@@ -128,10 +135,7 @@ fn clips_in_words(spans: &[Range<u64>], ticks_per_bar: u64, project_ticks: u64) 
     match spans {
         [] => "no clips".to_string(),
         [only] if *only == (0..project_ticks) => "one clip, every bar".to_string(),
-        [only] => match bars_covered(only, ticks_per_bar) {
-            (first, last) if first == last => format!("one clip, bar {first}"),
-            (first, last) => format!("one clip, bars {}", bar_span(first, last)),
-        },
+        [only] => format!("one clip, {}", clip_bars_in_words(only, ticks_per_bar)),
         many => format!("{} clips, bars {}", many.len(), many.iter().map(in_bars).collect::<Vec<_>>().join(" ")),
     }
 }

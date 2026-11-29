@@ -64,6 +64,20 @@ function outcomeNotToActOn(turn: ModelTurn): Outcome | null {
 
 const asksForTools = (turn: ModelTurn) => turn.stop === "tools" && turn.toolCalls.length > 0;
 
+type TurnNext =
+  | { kind: "stopped"; text: string }
+  | { kind: "abandoned"; outcome: Outcome }
+  | { kind: "answered"; turn: ModelTurn }
+  | { kind: "runTools"; turn: ModelTurn };
+
+function nextAfter({ turn, textSoFar }: StreamedTurn, stopped: boolean): TurnNext {
+  if (stopped) return { kind: "stopped", text: textSoFar };
+  if (!turn) throw new Error(NO_RESULT);
+  const notActedOn = outcomeNotToActOn(turn);
+  if (notActedOn) return { kind: "abandoned", outcome: notActedOn };
+  return asksForTools(turn) ? { kind: "runTools", turn } : { kind: "answered", turn };
+}
+
 const notRun = (call: ToolCall): ToolResult => ({ callId: call.id, content: NOT_RUN, isError: true });
 
 async function runTool(tools: Tool[], call: ToolCall): Promise<ToolResult> {
@@ -134,13 +148,12 @@ export async function ask(
 
   for (let turns = 0; turns < MAX_TURNS; turns++) {
     if (isStopped(signal)) return stopped("");
-    const { turn, textSoFar } = await streamOneTurn(setup, messages, onEvent, signal);
-    if (isStopped(signal)) return stopped(textSoFar);
-    if (!turn) throw new Error(NO_RESULT);
-    const notActedOn = outcomeNotToActOn(turn);
-    if (notActedOn) return abandoned(notActedOn);
+    const next = nextAfter(await streamOneTurn(setup, messages, onEvent, signal), isStopped(signal));
+    if (next.kind === "stopped") return stopped(next.text);
+    if (next.kind === "abandoned") return abandoned(next.outcome);
+    const { turn } = next;
     messages.push({ role: "assistant", turn });
-    if (!asksForTools(turn)) return { outcome: { status: "answered", text: turn.text }, history: messages };
+    if (next.kind === "answered") return { outcome: { status: "answered", text: turn.text }, history: messages };
     messages.push({ role: "toolResults", results: await runCalls(setup.tools, turn.toolCalls, onEvent, signal) });
   }
   return isStopped(signal) ? stopped("") : abandoned({ status: "gaveUp" });

@@ -26,9 +26,11 @@ import type {
 } from "../bridge";
 import { messageOf } from "../errors";
 import { ask, type ChatEvent } from "../model/chat";
-import { ModelError, type ModelMessage, type ModelProvider } from "../model/provider";
+import type { ModelMessage, ModelProvider } from "../model/provider";
 import { claudeTools } from "../model/tools";
-import { EARLIER_CONVERSATION_NOTE, SYSTEM_PROMPT, withContext } from "./systemPrompt";
+import { questionContext } from "./questionContext";
+import { failureSaid, outcomeSaid } from "./replyOutcome";
+import { SYSTEM_PROMPT, withContext } from "./systemPrompt";
 import { describeToolCall } from "./toolActivity";
 import { isWaitingForFirstSave } from "./waitingForFirstSave";
 
@@ -269,9 +271,6 @@ function SettingsCard({ change, standing, onUndo }: SettingsCardProps) {
 }
 
 const nothing = () => {};
-
-/** Said under a reply the user stopped. */
-const STOPPED_NOTICE = "You stopped this reply.";
 
 /** An entry from an earlier session: what was said, and its cards as they ended. */
 function EarlierEntry({ entry }: { entry: SavedChatEntry }) {
@@ -605,32 +604,17 @@ export function ChatPanel({
     try {
       const told = await bridge.chatContext([...asked.current], showing);
       // The Grid and the bars in view are the app's to know, not the core's.
-      const looking = inView === null ? "" : ` Their editor has ${inView} in view.`;
-      const facts = `${told.trimEnd()}\nThe user's Grid step is ${grid}.${looking}`;
-      const context = earlier && earlier.length > 0 ? `${facts}\n${EARLIER_CONVERSATION_NOTE}` : facts;
+      const context = questionContext({ told, grid, inView, earlierOnScreen: earlier !== null && earlier.length > 0 });
       const setup = { provider, tools, system: SYSTEM_PROMPT };
       const result = await ask(setup, history.current, withContext(context, question), onEvent, signal);
       history.current = result.history;
-      const { outcome } = result;
-      if (outcome.status === "stopped") {
-        // Everything that was on screen stays, text from before a tool call included. What Claude
-        // had already proposed or changed stands; the first entry added carries its cards.
-        if (shown.current) add("claude", shown.current);
-        add("notice", STOPPED_NOTICE);
-      } else if (outcome.status === "answered") {
-        add("claude", outcome.text || "(Claude sent an empty reply.)");
-      } else if (outcome.status === "truncated") {
-        if (outcome.text) add("claude", outcome.text);
-        add("notice", "The reply was cut off before it finished. Try asking for less at once.");
-      } else if (outcome.status === "refused") {
-        add("notice", "Claude declined to answer that.");
-      } else {
-        add("notice", "Claude kept reading without answering, so the question was stopped. Try asking again.");
-      }
+      // Everything that was on screen of a stopped reply stays. What Claude had already proposed
+      // or changed stands; the first entry added carries its cards.
+      for (const said of outcomeSaid(result.outcome, shown.current)) add(said.from, said.text);
     } catch (error) {
-      add("notice", error instanceof ModelError ? error.message : `Something went wrong: ${messageOf(error)}`);
-      // A rejected key can't be fixed by asking again: ask for another one.
-      if (error instanceof ModelError && error.kind === "auth") setKey({ status: "entering", saved: null });
+      const failure = failureSaid(error);
+      add("notice", failure.notice);
+      if (failure.askForAnotherKey) setKey({ status: "entering", saved: null });
     } finally {
       // A message sent since has the panel now: it is still waiting on Claude.
       if (latest()) {

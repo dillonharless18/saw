@@ -2,7 +2,8 @@
 // the Grid step, the bars in view, the selection, and the switches for other
 // tracks' notes. Worked out here against the project; the app carries it out.
 
-import type { NoteRef, ProjectView, TrackSetting } from "./bridge";
+import type { NoteRef, ProjectView, TrackSetting, TrackView } from "./bridge";
+import type { TickRange } from "./pianoRoll/geometry";
 
 /** A range of whole bars, counted from 1, both ends included. */
 export interface Bars {
@@ -48,7 +49,7 @@ export interface ViewPlan {
   showTrack: number | null;
   gridTicks: number | null;
   /** The stretch to bring into view, in ticks. */
-  range: { startTick: number; endTick: number } | null;
+  range: TickRange | null;
   /** The notes to select (none, for an empty list). */
   selection: NoteRef[] | null;
   othersShown: boolean | null;
@@ -66,6 +67,139 @@ export interface ViewChanged {
 
 const inWords = ({ startBar, endBar }: Bars) => (startBar === endBar ? `bar ${startBar}` : `bars ${startBar} to ${endBar}`);
 
+const capitalised = (words: string) => `${words[0].toUpperCase()}${words.slice(1)}`;
+
+const notIfOff = (on: boolean) => (on ? "" : "not ");
+
+type PlanPart = Partial<Omit<ViewPlan, "done">> & { done: string[] };
+
+const NOTHING_TO_DO: PlanPart = { done: [] };
+
+const EMPTY_PLAN: ViewPlan = {
+  showTrack: null,
+  gridTicks: null,
+  range: null,
+  selection: null,
+  othersShown: null,
+  settings: [],
+  done: [],
+};
+
+function joined(parts: readonly PlanPart[]): ViewPlan {
+  return parts.reduce<ViewPlan>(
+    (plan, { settings = [], done, ...rest }) => ({
+      ...plan,
+      ...rest,
+      settings: [...plan.settings, ...settings],
+      done: [...plan.done, ...done],
+    }),
+    EMPTY_PLAN,
+  );
+}
+
+const trackNames = (whole: ProjectView) => whole.tracks.map((track) => `"${track.name}"`).join(", ");
+
+function namedTrack(whole: ProjectView, name: string): TrackView {
+  const track = whole.tracks.find((each) => each.name === name);
+  if (!track) {
+    throw new Error(`nothing was changed: there is no track named "${name}". The tracks are: ${trackNames(whole)}.`);
+  }
+  return track;
+}
+
+const isRunOfBarsIn = (whole: ProjectView, bars: Bars) =>
+  bars.startBar >= 1 && bars.endBar >= bars.startBar && bars.endBar <= whole.lengthBars;
+
+function ticksOfBars(whole: ProjectView, bars: Bars): TickRange {
+  if (!isRunOfBarsIn(whole, bars)) {
+    throw new Error(
+      `nothing was changed: ${inWords(bars)} is not a run of bars in the project, which has bars 1 to ${whole.lengthBars}.`,
+    );
+  }
+  return { startTick: (bars.startBar - 1) * whole.ticksPerBar, endTick: bars.endBar * whole.ticksPerBar };
+}
+
+const notesStartingIn = (whole: ProjectView, trackId: number, { startTick, endTick }: TickRange) =>
+  whole.notes.filter((note) => note.trackId === trackId && note.startTick >= startTick && note.startTick < endTick);
+
+interface ShownTrackPlan {
+  onTrack: TrackView | null;
+  part: PlanPart;
+}
+
+function shownTrackPart(change: ViewChange, whole: ProjectView, showing: number | null): ShownTrackPlan {
+  if (change.track === null) return { onTrack: whole.tracks.find((track) => track.id === showing) ?? null, part: NOTHING_TO_DO };
+  const onTrack = namedTrack(whole, change.track);
+  const done = [`The editor shows the track "${onTrack.name}"`];
+  if (onTrack.id === showing) return { onTrack, part: { done } };
+  if (change.select !== null) return { onTrack, part: { showTrack: onTrack.id, done } };
+  return {
+    onTrack,
+    part: {
+      showTrack: onTrack.id,
+      selection: [],
+      done: [...done, "Nothing is selected now (what was selected was the other track's)"],
+    },
+  };
+}
+
+const gridPart = (gridTicks: number | null, gridLabel: (ticks: number) => string): PlanPart =>
+  gridTicks === null ? NOTHING_TO_DO : { gridTicks, done: [`The Grid is ${gridLabel(gridTicks)}`] };
+
+const inViewPart = (bars: Bars | null, whole: ProjectView): PlanPart =>
+  bars === null ? NOTHING_TO_DO : { range: ticksOfBars(whole, bars), done: [`${capitalised(inWords(bars))} in view`] };
+
+function selectionPart(select: ViewChange["select"], whole: ProjectView, onTrack: TrackView | null): PlanPart {
+  if (select === null) return NOTHING_TO_DO;
+  if (select === "none") return { selection: [], done: ["Nothing is selected"] };
+  if (onTrack === null) {
+    throw new Error(`nothing was changed: no track is showing to select notes on. The tracks are: ${trackNames(whole)}.`);
+  }
+  const there = notesStartingIn(whole, onTrack.id, ticksOfBars(whole, select));
+  if (there.length === 0) {
+    throw new Error(
+      `nothing was changed: no notes start in ${inWords(select)} of the track "${onTrack.name}", so there is nothing to select there.`,
+    );
+  }
+  return {
+    selection: there.map(({ clipId, noteId }) => ({ clipId, noteId })),
+    done: [`${there.length} note(s) selected in ${inWords(select)} of "${onTrack.name}"`],
+  };
+}
+
+const behindAllPart = (behindAll: boolean | null): PlanPart =>
+  behindAll === null
+    ? NOTHING_TO_DO
+    : {
+        othersShown: behindAll,
+        done: [behindAll ? "Other tracks' notes are drawn behind the track showing" : "No track's notes are drawn behind another's"],
+      };
+
+type BehindSwitch = "shownOnOthers" | "showsOthers";
+
+const SWITCH_WORDS: Record<BehindSwitch, (name: string, on: boolean) => string> = {
+  shownOnOthers: (name, on) => `"${name}": its notes are ${notIfOff(on)}drawn behind the other tracks`,
+  showsOthers: (name, on) => `"${name}": the other tracks' notes are ${notIfOff(on)}drawn behind it`,
+};
+
+const switchPart = (track: TrackView, type: BehindSwitch, on: boolean | null): PlanPart =>
+  on === null
+    ? NOTHING_TO_DO
+    : { settings: [{ trackId: track.id, setting: { type, on } }], done: [SWITCH_WORDS[type](track.name, on)] };
+
+function trackSwitchParts({ behindTrack, onOthers, othersHere }: ViewChange, whole: ProjectView): PlanPart[] {
+  const switchAsked = onOthers !== null || othersHere !== null;
+  if (behindTrack !== null && !switchAsked) {
+    throw new Error(`nothing was changed: say what to set for "${behindTrack}": on_others, others_here, or both.`);
+  }
+  if (!switchAsked) return [];
+  if (behindTrack === null) {
+    throw new Error("nothing was changed: on_others and others_here are a track's switches: name the track they are for.");
+  }
+  const track = namedTrack(whole, behindTrack);
+  return [switchPart(track, "shownOnOthers", onOthers), switchPart(track, "showsOthers", othersHere)];
+}
+
 /**
  * What to do for `change`, in the project `whole` with the track `showing`
  * in the editor. `gridLabel` names a Grid step. Throws, in words for
@@ -77,80 +211,15 @@ export function planView(
   showing: number | null,
   gridLabel: (ticks: number) => string,
 ): ViewPlan {
-  const listed = whole.tracks.map((track) => `"${track.name}"`).join(", ");
-  const called = (name: string) => {
-    const track = whole.tracks.find((each) => each.name === name);
-    if (!track) throw new Error(`nothing was changed: there is no track named "${name}". The tracks are: ${listed}.`);
-    return track;
-  };
-  const inProject = (bars: Bars) => {
-    if (bars.startBar < 1 || bars.endBar < bars.startBar || bars.endBar > whole.lengthBars) {
-      throw new Error(
-        `nothing was changed: ${inWords(bars)} is not a run of bars in the project, which has bars 1 to ${whole.lengthBars}.`,
-      );
-    }
-    return { startTick: (bars.startBar - 1) * whole.ticksPerBar, endTick: bars.endBar * whole.ticksPerBar };
-  };
-  const plan: ViewPlan = { showTrack: null, gridTicks: null, range: null, selection: null, othersShown: null, settings: [], done: [] };
-
-  let onTrack = whole.tracks.find((track) => track.id === showing) ?? null;
-  if (change.track !== null) {
-    onTrack = called(change.track);
-    plan.done.push(`The editor shows the track "${onTrack.name}"`);
-    if (onTrack.id !== showing) {
-      plan.showTrack = onTrack.id;
-      // Another track's notes cannot be selected: what was selected is let go, unless this asks for a selection.
-      if (change.select === null) {
-        plan.selection = [];
-        plan.done.push("Nothing is selected now (what was selected was the other track's)");
-      }
-    }
-  }
-  if (change.gridTicks !== null) {
-    plan.gridTicks = change.gridTicks;
-    plan.done.push(`The Grid is ${gridLabel(change.gridTicks)}`);
-  }
-  if (change.bars !== null) {
-    plan.range = inProject(change.bars);
-    plan.done.push(`${inWords(change.bars)[0].toUpperCase()}${inWords(change.bars).slice(1)} in view`);
-  }
-  if (change.select === "none") {
-    plan.selection = [];
-    plan.done.push("Nothing is selected");
-  } else if (change.select !== null) {
-    if (onTrack === null) throw new Error(`nothing was changed: no track is showing to select notes on. The tracks are: ${listed}.`);
-    const { startTick, endTick } = inProject(change.select);
-    const track = onTrack;
-    const there = whole.notes.filter((note) => note.trackId === track.id && note.startTick >= startTick && note.startTick < endTick);
-    if (there.length === 0) {
-      throw new Error(
-        `nothing was changed: no notes start in ${inWords(change.select)} of the track "${track.name}", so there is nothing to select there.`,
-      );
-    }
-    plan.selection = there.map(({ clipId, noteId }) => ({ clipId, noteId }));
-    plan.done.push(`${there.length} note(s) selected in ${inWords(change.select)} of "${track.name}"`);
-  }
-  if (change.behindAll !== null) {
-    plan.othersShown = change.behindAll;
-    plan.done.push(change.behindAll ? "Other tracks' notes are drawn behind the track showing" : "No track's notes are drawn behind another's");
-  }
-  if (change.behindTrack !== null && change.onOthers === null && change.othersHere === null) {
-    throw new Error(`nothing was changed: say what to set for "${change.behindTrack}": on_others, others_here, or both.`);
-  }
-  if (change.onOthers !== null || change.othersHere !== null) {
-    if (change.behindTrack === null) {
-      throw new Error("nothing was changed: on_others and others_here are a track's switches: name the track they are for.");
-    }
-    const track = called(change.behindTrack);
-    if (change.onOthers !== null) {
-      plan.settings.push({ trackId: track.id, setting: { type: "shownOnOthers", on: change.onOthers } });
-      plan.done.push(`"${track.name}": its notes are ${change.onOthers ? "" : "not "}drawn behind the other tracks`);
-    }
-    if (change.othersHere !== null) {
-      plan.settings.push({ trackId: track.id, setting: { type: "showsOthers", on: change.othersHere } });
-      plan.done.push(`"${track.name}": the other tracks' notes are ${change.othersHere ? "" : "not "}drawn behind it`);
-    }
-  }
+  const { onTrack, part: shown } = shownTrackPart(change, whole, showing);
+  const plan = joined([
+    shown,
+    gridPart(change.gridTicks, gridLabel),
+    inViewPart(change.bars, whole),
+    selectionPart(change.select, whole, onTrack),
+    behindAllPart(change.behindAll),
+    ...trackSwitchParts(change, whole),
+  ]);
   if (plan.done.length === 0) throw new Error("nothing was changed: nothing was asked for.");
   return plan;
 }

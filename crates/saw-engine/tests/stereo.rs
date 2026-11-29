@@ -56,7 +56,7 @@ fn a_two_channel_render_has_left_equal_to_right() {
 }
 
 #[test]
-fn a_one_channel_render_is_the_left_of_a_two_channel_render() {
+fn a_one_channel_render_is_the_two_channel_render_mixed_down() {
     let mono = played_with_an_audition_on(MONO);
 
     assert_eq!(mono, channel(&played_with_an_audition_on(STEREO), 0, STEREO));

@@ -502,7 +502,8 @@ impl<const VOICES: usize> Synth<VOICES> {
         let sample_rate = self.sample_rate;
         self.voices
             .iter_mut()
-            .fold(Stereo::SILENCE, |mix, voice| mix + Stereo::centred(voice.next_sample(frame, levels, sample_rate)))
+            .map(|voice| Stereo::centred(voice.next_sample(frame, levels, sample_rate)))
+            .sum()
     }
 }
 

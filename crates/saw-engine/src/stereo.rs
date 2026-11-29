@@ -1,3 +1,4 @@
+use std::iter::Sum;
 use std::ops::{Add, Mul};
 
 const LEFT: usize = 0;
@@ -18,7 +19,13 @@ impl Stereo {
         Stereo { left: sample, right: sample }
     }
 
-    pub fn on_channel(self, index: usize, channels: usize) -> f32 {
+    pub fn write_to(self, frame: &mut [f32], channels: usize) {
+        for (index, sample) in frame.iter_mut().enumerate() {
+            *sample = self.on_channel(index, channels);
+        }
+    }
+
+    fn on_channel(self, index: usize, channels: usize) -> f32 {
         if channels == ONE_CHANNEL {
             return self.mixed_down();
         }
@@ -32,13 +39,6 @@ impl Stereo {
     fn mixed_down(self) -> f32 {
         (self.left + self.right) * HALF
     }
-
-    pub fn write_to(self, frame: &mut [f32]) {
-        let channels = frame.len();
-        for (index, sample) in frame.iter_mut().enumerate() {
-            *sample = self.on_channel(index, channels);
-        }
-    }
 }
 
 impl Add for Stereo {
@@ -46,6 +46,12 @@ impl Add for Stereo {
 
     fn add(self, other: Stereo) -> Stereo {
         Stereo { left: self.left + other.left, right: self.right + other.right }
+    }
+}
+
+impl Sum for Stereo {
+    fn sum<I: Iterator<Item = Stereo>>(sides: I) -> Stereo {
+        sides.fold(Stereo::SILENCE, Add::add)
     }
 }
 
@@ -61,11 +67,11 @@ impl Mul<f32> for Stereo {
 mod tests {
     use super::*;
 
-    const APART: Stereo = Stereo { left: 0.25, right: -0.75 };
+    const SIDES_APART: Stereo = Stereo { left: 0.25, right: -0.75 };
 
     #[test]
     fn one_channel_carries_the_two_sides_mixed_down() {
-        assert_eq!(APART.on_channel(0, 1), -0.25);
+        assert_eq!(SIDES_APART.on_channel(0, 1), -0.25);
     }
 
     #[test]
@@ -77,21 +83,35 @@ mod tests {
 
     #[test]
     fn the_first_channel_carries_the_left_and_the_second_the_right() {
-        assert_eq!((APART.on_channel(0, 2), APART.on_channel(1, 2)), (0.25, -0.75));
+        assert_eq!((SIDES_APART.on_channel(0, 2), SIDES_APART.on_channel(1, 2)), (0.25, -0.75));
     }
 
     #[test]
     fn every_channel_past_the_second_is_silent() {
         let mut frame = [f32::NAN; 6];
-        APART.write_to(&mut frame);
+        SIDES_APART.write_to(&mut frame, 6);
         assert_eq!(frame, [0.25, -0.75, 0.0, 0.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_frame_cut_short_at_the_end_of_a_buffer_still_carries_its_own_channels() {
+        let mut tail = [f32::NAN; 1];
+        SIDES_APART.write_to(&mut tail, 2);
+        assert_eq!(tail, [0.25]);
+    }
+
+    #[test]
+    fn voices_sum_side_by_side_from_silence() {
+        let voices = [SIDES_APART, Stereo::centred(0.5), Stereo { left: 0.0, right: 0.25 }];
+        assert_eq!(voices.into_iter().sum::<Stereo>(), Stereo { left: 0.75, right: 0.0 });
+        assert_eq!(std::iter::empty().sum::<Stereo>(), Stereo::SILENCE);
     }
 
     #[test]
     fn sides_add_and_take_a_gain_each_on_its_own() {
         let other = Stereo { left: 0.5, right: 0.25 };
-        assert_eq!(APART + other, Stereo { left: 0.75, right: -0.5 });
-        assert_eq!(APART * 2.0, Stereo { left: 0.5, right: -1.5 });
-        assert_eq!(Stereo::SILENCE + APART, APART);
+        assert_eq!(SIDES_APART + other, Stereo { left: 0.75, right: -0.5 });
+        assert_eq!(SIDES_APART * 2.0, Stereo { left: 0.5, right: -1.5 });
+        assert_eq!(Stereo::SILENCE + SIDES_APART, SIDES_APART);
     }
 }

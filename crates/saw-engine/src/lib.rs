@@ -326,7 +326,7 @@ impl AudioProcessor {
         self.apply_pending_commands();
 
         for frame in out.chunks_mut(channels) {
-            self.next_frame().write_to(frame);
+            self.next_frame().write_to(frame, channels);
         }
         self.publish();
     }

@@ -353,11 +353,12 @@ impl DrumKit {
     }
 
     pub fn next_sample(&mut self, levels: &[f32]) -> Stereo {
-        let mut mix = Stereo::SILENCE;
-        for hit in self.hits.iter_mut().filter(|hit| hit.ringing) {
-            mix = mix + Stereo::centred(hit.next_sample(&self.tuning, levels));
-        }
-        mix
+        let tuning = &self.tuning;
+        self.hits
+            .iter_mut()
+            .filter(|hit| hit.ringing)
+            .map(|hit| Stereo::centred(hit.next_sample(tuning, levels)))
+            .sum()
     }
 }
 

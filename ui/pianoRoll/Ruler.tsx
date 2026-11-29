@@ -5,21 +5,12 @@
 
 import { useEffect, useRef } from "react";
 
-import {
-  gridPoint,
-  loopFromDrag,
-  rulerMarks,
-  rulerTick,
-  tickToX,
-  xToTick,
-  type Meter,
-  type TickRange,
-  type Viewport,
-} from "./geometry";
+import { gridPoint, loopFromDrag, rulerTick, xToTick, type Meter, type TickRange, type Viewport } from "./geometry";
+import { paintRuler, rulerColours } from "./paintRuler";
+import { RULER_HEIGHT, rulerPicture } from "./rulerPicture";
 
-export const RULER_HEIGHT = 22;
-/** Height of the solid bar that marks the loop along the ruler's bottom edge. */
-const LOOP_BAR_HEIGHT = 3;
+export { RULER_HEIGHT };
+
 /** Pointer travel (px) below which a press-and-release counts as a click. */
 const CLICK_SLOP = 3;
 
@@ -57,54 +48,12 @@ export function Ruler(props: RulerProps) {
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx || !viewport) return;
 
-    const style = getComputedStyle(document.documentElement);
-    const token = (name: string) => style.getPropertyValue(name).trim();
-    const width = viewport.width + gutter;
+    const picture = rulerPicture({ viewport, gutter, meter, playheadTick, loop });
     const dpr = window.devicePixelRatio || 1;
-    canvas.width = width * dpr;
-    canvas.height = RULER_HEIGHT * dpr;
+    canvas.width = picture.background.width * dpr;
+    canvas.height = picture.background.height * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    ctx.fillStyle = token("--surface");
-    ctx.fillRect(0, 0, width, RULER_HEIGHT);
-    ctx.save();
-    ctx.translate(gutter, 0);
-    // A scrolled view has marks to the left of the grid: keep them off the gutter.
-    ctx.beginPath();
-    ctx.rect(0, 0, viewport.width, RULER_HEIGHT);
-    ctx.clip();
-    // The loop: shaded like the roll below, with a solid bar along the bottom.
-    const loopX = tickToX(loop.startTick, viewport);
-    const loopWidth = tickToX(loop.endTick, viewport) - loopX;
-    ctx.fillStyle = token("--loop-region");
-    ctx.fillRect(loopX, 0, loopWidth, RULER_HEIGHT);
-    ctx.fillStyle = token("--accent");
-    ctx.fillRect(loopX, RULER_HEIGHT - LOOP_BAR_HEIGHT, loopWidth, LOOP_BAR_HEIGHT);
-    ctx.font = "11px system-ui";
-    ctx.textBaseline = "top";
-    for (const mark of rulerMarks(viewport, meter)) {
-      const x = Math.round(mark.x) + 0.5;
-      const numbered = mark.bar !== null;
-      ctx.strokeStyle = token(numbered ? "--text-muted" : "--grid-bar-line");
-      ctx.beginPath();
-      ctx.moveTo(x, numbered ? 0 : RULER_HEIGHT - 6);
-      ctx.lineTo(x, RULER_HEIGHT);
-      ctx.stroke();
-      if (numbered) {
-        ctx.fillStyle = token("--text-muted");
-        ctx.fillText(String(mark.bar), x + 4, 3);
-      }
-    }
-    // The playhead's marker, so the ruler shows where a click put it.
-    const px = Math.round(tickToX(playheadTick, viewport)) + 0.5;
-    ctx.fillStyle = token("--playhead");
-    ctx.beginPath();
-    ctx.moveTo(px - 5, RULER_HEIGHT - 8);
-    ctx.lineTo(px + 5, RULER_HEIGHT - 8);
-    ctx.lineTo(px, RULER_HEIGHT);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
+    paintRuler(ctx, rulerColours(), picture);
     // The viewport is a fresh object every render; redraw only when what it holds changes.
   }, [
     viewport?.startTick,

@@ -44,6 +44,20 @@ describe("the frame", () => {
   it("stays as it is when the playhead moves within it, or was already off it", () => {
     expect(frameAfter(zoomedIn, { kind: "playheadMoved", fromTick: 2 * BAR, toTick: 3 * BAR }, limits)).toBe(zoomedIn);
     expect(frameAfter(zoomedIn, { kind: "playheadMoved", fromTick: 5 * BAR, toTick: 6 * BAR }, limits)).toBe(zoomedIn);
+    const fittedNow = fittedFrame(limits);
+    expect(frameAfter(fittedNow, { kind: "playheadMoved", fromTick: BAR, toTick: 2 * BAR }, limits)).toBe(fittedNow);
+  });
+
+  it("is a new frame once the playhead ran off it, leaving the frame it came from as it was", () => {
+    const before = { view: { ...zoomedIn.view }, fitted: false };
+    const paged = frameAfter(before, { kind: "playheadMoved", fromTick: 3 * BAR, toTick: 5 * BAR }, limits);
+    expect(paged).not.toBe(before);
+    expect(before).toEqual(zoomedIn);
+    const fittedNow = fittedFrame(limits);
+    const atTheEnd = frameAfter(fittedNow, { kind: "playheadMoved", fromTick: 7 * BAR, toTick: 8 * BAR }, limits);
+    expect(atTheEnd).not.toBe(fittedNow);
+    expect(atTheEnd.view).not.toBe(fittedNow.view);
+    expect(fittedNow).toEqual({ view: whole, fitted: true });
   });
 
   it("brings the playhead into view when playback starts, leaving fitted as it was", () => {

@@ -1,0 +1,341 @@
+import { describe, expect, it } from "vitest";
+
+import type { NoteView, NotesWrite, ProposedNote } from "../bridge";
+import { createFakeBridge, emptyProject, track } from "./fakeBridge";
+
+const note = (pitch: number): ProposedNote => ({ pitch, startTick: 0, durationTicks: 240, velocity: 100 });
+const onTrack = (trackId: number, noteId: number, clipId = trackId): NoteView => ({
+  clipId,
+  noteId,
+  trackId,
+  pitch: 60,
+  startTick: 0,
+  durationTicks: 240,
+  velocity: 100,
+});
+const twoTracks = {
+  ...emptyProject,
+  tracks: [track(1, "Synth"), track(2, "Bass", { sound: "bass" })],
+  notes: [onTrack(1, 1), onTrack(1, 2), onTrack(2, 3)],
+};
+const write = (asked: Partial<NotesWrite> = {}): NotesWrite => ({ track: "Synth", startBar: 1, endBar: 1, notes: "", ...asked });
+
+function refusalOf(call: () => unknown): unknown {
+  try {
+    call();
+  } catch (refusal) {
+    return refusal;
+  }
+  return "no refusal";
+}
+
+function proposing(added: number, removed = 0) {
+  const fake = createFakeBridge(twoTracks);
+  fake.nextProposal = {
+    range: { startTick: 0, endTick: 3_840 },
+    added: Array.from({ length: added }, (_, i) => note(60 + i)),
+    removed: Array.from({ length: removed }, (_, i) => ({ clipId: 1, noteId: i + 1 })),
+  };
+  return fake;
+}
+
+describe("the fake bridge's writeNotes", () => {
+  it("opens a plain proposal, heard at once, for the track the write names", async () => {
+    const fake = proposing(2, 1);
+
+    const result = await fake.writeNotes(write({ track: "Bass" }));
+
+    expect(result.summary).toBe("Proposed 2 notes.");
+    expect(result.project).toEqual({ ...twoTracks, proposal: fake.openProposal });
+    expect(fake.openProposal).toEqual({
+      id: 1,
+      variations: [{ label: "", added: 2, removed: 1 }],
+      selected: 0,
+      parts: [{ ...fake.nextProposal, trackId: 2 }],
+      hearing: "proposal",
+    });
+    expect(fake.writeCalls).toEqual([write({ track: "Bass" })]);
+  });
+
+  it("puts a write for a track the project has not got on the track a test set", async () => {
+    const fake = proposing(1);
+    fake.proposalTrack = 7;
+
+    await fake.writeNotes(write({ track: "Nowhere" }));
+
+    expect(fake.openProposal?.parts.map((part) => part.trackId)).toEqual([7]);
+  });
+
+  it("opens a new proposal in place of the open one when the write does not join it", async () => {
+    const fake = proposing(1);
+    await fake.writeNotes(write());
+
+    await fake.writeNotes(write({ into: 99 }));
+
+    expect(fake.openProposal?.id).toBe(2);
+    expect(fake.proposalsOpened).toBe(2);
+  });
+
+  it("adds a plain write's part for another track to the plain proposal it joins, counting both", async () => {
+    const fake = proposing(2, 1);
+    await fake.writeNotes(write());
+
+    await fake.writeNotes(write({ track: "Bass", into: 1 }));
+
+    expect(fake.openProposal?.variations).toEqual([{ label: "", added: 4, removed: 2 }]);
+    expect(fake.openProposal?.parts.map((part) => part.trackId)).toEqual([1, 2]);
+  });
+
+  it("puts a joining write's part for a track in place of the one already there for it", async () => {
+    const fake = proposing(2);
+    await fake.writeNotes(write());
+    fake.nextProposal = { ...fake.nextProposal, added: [note(70)] };
+
+    await fake.writeNotes(write({ into: 1 }));
+
+    expect(fake.openProposal?.variations).toEqual([{ label: "", added: 1, removed: 0 }]);
+    expect(fake.openProposal?.parts).toEqual([{ ...fake.nextProposal, trackId: 1 }]);
+  });
+
+  it("adds a new label as a variation, and keeps showing the selected one's parts", async () => {
+    const fake = proposing(1);
+    await fake.writeNotes(write({ variation: "A" }));
+    fake.nextProposal = { ...fake.nextProposal, added: [note(70), note(71)] };
+
+    await fake.writeNotes(write({ variation: "B", into: 1 }));
+
+    expect(fake.openProposal?.variations).toEqual([
+      { label: "A", added: 1, removed: 0 },
+      { label: "B", added: 2, removed: 0 },
+    ]);
+    expect(fake.openProposal?.parts[0].added).toEqual([note(60)]);
+    expect(fake.partsOf.get("B")?.[0].added).toEqual([note(70), note(71)]);
+  });
+
+  it("puts a label written again in place of its variation, where it stood", async () => {
+    const fake = proposing(1);
+    await fake.writeNotes(write({ variation: "A" }));
+    await fake.writeNotes(write({ variation: "B", into: 1 }));
+    fake.nextProposal = { ...fake.nextProposal, added: [note(70), note(71), note(72)] };
+
+    await fake.writeNotes(write({ variation: "A", into: 1 }));
+
+    expect(fake.openProposal?.variations).toEqual([
+      { label: "A", added: 3, removed: 0 },
+      { label: "B", added: 1, removed: 0 },
+    ]);
+    expect(fake.openProposal?.parts[0].added).toHaveLength(3);
+  });
+
+  it("refuses a labelled write that joins a plain proposal, and leaves it open", async () => {
+    const fake = proposing(1);
+    await fake.writeNotes(write());
+    const open = fake.openProposal;
+
+    await expect(fake.writeNotes(write({ variation: "A", into: 1 }))).rejects.toBe(
+      "nothing was written: the open proposal is a single change with no variations, and this write has a variation label.",
+    );
+    expect(fake.openProposal).toBe(open);
+    expect(fake.writeCalls).toHaveLength(2);
+  });
+
+  it("refuses a plain write that joins a set of variations", async () => {
+    const fake = proposing(1);
+    await fake.writeNotes(write({ variation: "A" }));
+
+    await expect(fake.writeNotes(write({ into: 1 }))).rejects.toBe(
+      "nothing was written: the open proposal offers variations, and this write has no variation label.",
+    );
+  });
+
+  it("refuses with refuseWrite, after recording the call", async () => {
+    const fake = proposing(1);
+    fake.refuseWrite = "no";
+
+    await expect(fake.writeNotes(write())).rejects.toBe("no");
+    expect(fake.writeCalls).toEqual([write()]);
+    expect(fake.openProposal).toBeNull();
+  });
+});
+
+describe("the fake bridge's transformNotes", () => {
+  it("opens a plain proposal on the test's track that a plain write can join", async () => {
+    const fake = proposing(1);
+
+    await fake.transformNotes({ notes: null, track: "Synth", startBar: 1, endBar: 1, transform: { type: "transpose", semitones: 1 } });
+    await fake.writeNotes(write({ track: "Bass", into: 1 }));
+
+    expect(fake.openProposal?.variations).toEqual([{ label: "", added: 2, removed: 0 }]);
+    expect(fake.openProposal?.parts.map((part) => part.trackId)).toEqual([1, 2]);
+  });
+});
+
+describe("the fake bridge's respondTrackChange", () => {
+  it("adds a track with the next id, named for its sound unless named, as the next step", () => {
+    const fake = createFakeBridge(twoTracks);
+
+    const named = fake.respondTrackChange({ type: "add", name: "Lead line", sound: "lead" });
+    const unnamed = fake.respondTrackChange({ type: "add", name: null, sound: "sub-bass" });
+    const unknown = fake.respondTrackChange({ type: "add", name: null, sound: "kazoo" });
+
+    expect(named.changes).toEqual(['Added the track "Lead line" (Lead)']);
+    expect(named.summary).toBe('Done: Added the track "Lead line" (Lead).');
+    expect(unnamed.changes).toEqual(['Added the track "Sub bass" (Sub bass)']);
+    expect(unknown.changes).toEqual(['Added the track "kazoo" (kazoo)']);
+    expect(unknown.project.tracks.slice(2)).toEqual([
+      track(3, "Lead line", { sound: "lead" }),
+      track(4, "Sub bass", { sound: "sub-bass" }),
+      track(5, "kazoo", { sound: "kazoo" }),
+    ]);
+    expect([named.step, unnamed.step, unknown.step]).toEqual([1, 2, 3]);
+    expect(unknown.project.doneSteps).toEqual([1, 2, 3]);
+    expect(unknown.project.redoStep).toBeNull();
+  });
+
+  it("duplicates a track straight after it, with copies of its notes in a clip of their own", () => {
+    const fake = createFakeBridge(twoTracks);
+
+    const result = fake.respondTrackChange({ type: "duplicate", track: "Synth", name: null });
+
+    expect(result.changes).toEqual(['Duplicated the track "Synth" as "Synth copy" (with its 2 notes)']);
+    expect(result.project.tracks).toEqual([track(1, "Synth"), track(3, "Synth copy"), track(2, "Bass", { sound: "bass" })]);
+    expect(result.project.notes).toEqual([...twoTracks.notes, onTrack(3, 1, 3), onTrack(3, 2, 3)]);
+  });
+
+  it("words a duplicate's notes as one note or none", () => {
+    const fake = createFakeBridge({ ...twoTracks, tracks: [...twoTracks.tracks, track(3, "Empty")] });
+
+    const one = fake.respondTrackChange({ type: "duplicate", track: "Bass", name: "Bass 2" });
+    const none = fake.respondTrackChange({ type: "duplicate", track: "Empty", name: null });
+
+    expect(one.changes).toEqual(['Duplicated the track "Bass" as "Bass 2" (with its 1 note)']);
+    expect(none.changes).toEqual(['Duplicated the track "Empty" as "Empty copy" (it has no notes)']);
+  });
+
+  it("refuses to duplicate a track that is not there, and makes no step", () => {
+    const fake = createFakeBridge(twoTracks);
+
+    expect(refusalOf(() => fake.respondTrackChange({ type: "duplicate", track: "Drums", name: null }))).toBe(
+      'nothing was changed: there is no track named "Drums".',
+    );
+    expect(fake.respondTrackChange({ type: "rename", track: "Bass", name: "Low" }).step).toBe(1);
+  });
+
+  it("renames a track", () => {
+    const fake = createFakeBridge(twoTracks);
+
+    const result = fake.respondTrackChange({ type: "rename", track: "Bass", name: "Low" });
+
+    expect(result.changes).toEqual(['Renamed the track "Bass" to "Low"']);
+    expect(result.project.tracks.map((t) => t.name)).toEqual(["Synth", "Low"]);
+  });
+
+  it("deletes a track, naming how many notes went with it, and keeps the notes in the project", () => {
+    const fake = createFakeBridge({ ...twoTracks, tracks: [...twoTracks.tracks, track(3, "Empty")] });
+
+    const many = fake.respondTrackChange({ type: "delete", track: "Synth" });
+    const one = fake.respondTrackChange({ type: "delete", track: "Bass" });
+    const none = fake.respondTrackChange({ type: "delete", track: "Empty" });
+
+    expect(many.changes).toEqual(['Deleted the track "Synth" and its 2 notes']);
+    expect(one.changes).toEqual(['Deleted the track "Bass" and its 1 note']);
+    expect(none.changes).toEqual(['Deleted the track "Empty", which had no notes']);
+    expect(none.project.tracks).toEqual([]);
+    expect(none.project.notes).toEqual(twoTracks.notes);
+  });
+
+  it("words a delete of a track that is not there as one with no notes, and changes no track", () => {
+    const fake = createFakeBridge(twoTracks);
+
+    const result = fake.respondTrackChange({ type: "delete", track: "Drums" });
+
+    expect(result.changes).toEqual(['Deleted the track "Drums", which had no notes']);
+    expect(result.project.tracks).toEqual(twoTracks.tracks);
+  });
+
+  it("gives a track a sound, by its name", () => {
+    const fake = createFakeBridge(twoTracks);
+
+    const result = fake.respondTrackChange({ type: "setSound", track: "Synth", sound: "organ" });
+
+    expect(result.changes).toEqual(['The track "Synth" plays Organ']);
+    expect(result.project.tracks[0].sound).toBe("organ");
+  });
+
+  it("makes each change on top of the settings and earlier changes, counting steps with them", async () => {
+    const fake = createFakeBridge(twoTracks);
+    await fake.setProject({ lengthBars: 8, loopStartBar: null, loopEndBar: null, tempoBpm: null, key: null, clearKey: false });
+
+    const result = fake.respondTrackChange({ type: "rename", track: "Synth", name: "Keys" });
+
+    expect(result.step).toBe(2);
+    expect(result.project.lengthBars).toBe(8);
+    expect(result.project.doneSteps).toEqual([1, 2]);
+  });
+});
+
+describe("the fake bridge's copyBars", () => {
+  const copy = { fromStartBar: 1, fromEndBar: 1, toStartBar: 2, times: 1, variation: null, into: null };
+
+  it("proposes a copy on one track as a write there, without counting that write as the model's", async () => {
+    const fake = proposing(1);
+
+    const result = await fake.copyBars({ ...copy, track: "Bass" });
+
+    expect(result).toEqual({ summary: "Proposed a copy.", project: { ...twoTracks, proposal: fake.openProposal } });
+    expect(fake.openProposal?.parts.map((part) => part.trackId)).toEqual([2]);
+    expect(fake.writeCalls).toEqual([]);
+    expect(fake.copyCalls).toEqual([{ ...copy, track: "Bass" }]);
+  });
+
+  it("proposes a copy of every track as one proposal", async () => {
+    const fake = proposing(1);
+
+    await fake.copyBars({ ...copy, track: null });
+
+    expect(fake.proposalsOpened).toBe(1);
+    expect(fake.openProposal?.parts.map((part) => part.trackId)).toEqual([1, 2]);
+  });
+
+  it("joins the proposal it names, with its label", async () => {
+    const fake = proposing(1);
+    await fake.writeNotes(write({ variation: "A" }));
+
+    await fake.copyBars({ ...copy, track: "Bass", variation: "B", into: 1 });
+
+    expect(fake.openProposal?.variations.map((v) => v.label)).toEqual(["A", "B"]);
+    expect(fake.writeCalls).toHaveLength(1);
+  });
+
+  it("refuses a track that is not there, after recording the call", async () => {
+    const fake = proposing(1);
+
+    await expect(fake.copyBars({ ...copy, track: "Drums" })).rejects.toBe('nothing was copied: there is no track named "Drums".');
+    expect(fake.copyCalls).toHaveLength(1);
+    expect(fake.openProposal).toBeNull();
+  });
+
+  it("refuses with refuseCopy", async () => {
+    const fake = proposing(1);
+    fake.refuseCopy = "no";
+
+    await expect(fake.copyBars({ ...copy, track: "Bass" })).rejects.toBe("no");
+  });
+
+  it("passes a write's refusal on, still not counting the copy's writes as the model's", async () => {
+    const fake = proposing(1);
+    await fake.writeNotes(write());
+
+    await expect(fake.copyBars({ ...copy, track: "Bass", variation: "B", into: 1 })).rejects.toMatch(/^nothing was written/);
+    expect(fake.writeCalls).toHaveLength(1);
+  });
+
+  it("answers with the project as it is when there are no tracks to copy", async () => {
+    const fake = createFakeBridge({ ...emptyProject, tracks: [] });
+
+    const result = await fake.copyBars({ ...copy, track: null });
+
+    expect(result).toEqual({ summary: "Proposed a copy.", project: { ...emptyProject, tracks: [] } });
+    expect(fake.openProposal).toBeNull();
+  });
+});

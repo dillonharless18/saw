@@ -3,8 +3,8 @@ use std::fs::{self, File};
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::{
     Clip, ClipContent, ClipId, ClipPlacement, Key, MAX_BARS, MAX_COUNTER, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
@@ -277,20 +277,21 @@ const PROJECT_KIND: FileKind = FileKind {
 };
 
 fn parse_file<T: serde::de::DeserializeOwned>(text: &str, kind: &FileKind) -> Result<T, StorageError> {
-    let value = read_json(text, kind)?;
-    if !names_format(&value, kind.format) {
+    check_json(text, kind)?;
+    let header = read_header(text);
+    if header.format.as_deref() != Some(kind.format) {
         return Err((kind.refusal_when_not_this_format)());
     }
-    check_version_before_layout(&value, kind.newest_version)?;
-    lay_out(value, kind)
+    check_version_before_layout(header.version, kind.newest_version)?;
+    lay_out(text, kind)
 }
 
-fn read_json(text: &str, kind: &FileKind) -> Result<Value, StorageError> {
+fn check_json(text: &str, kind: &FileKind) -> Result<(), StorageError> {
     let called = kind.called;
     if text.trim().is_empty() {
         return Err(damaged(format!("the {called} is empty")));
     }
-    serde_json::from_str(text).map_err(|e| {
+    serde_json::from_str::<IgnoredAny>(text).map(|_| ()).map_err(|e| {
         damaged(format!(
             "the {called} stops making sense at line {}, column {}",
             e.line(),
@@ -299,12 +300,118 @@ fn read_json(text: &str, kind: &FileKind) -> Result<Value, StorageError> {
     })
 }
 
-fn names_format(value: &Value, format: &str) -> bool {
-    value.get("format").and_then(Value::as_str) == Some(format)
+fn read_header(json: &str) -> Header {
+    serde_json::from_str(json).unwrap_or_default()
 }
 
-fn check_version_before_layout(value: &Value, newest_version: u64) -> Result<(), StorageError> {
-    match value.get("version").and_then(Value::as_u64) {
+#[derive(Default)]
+struct Header {
+    format: Option<String>,
+    version: Option<u64>,
+}
+
+impl<'de> Deserialize<'de> for Header {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_map(HeaderFields)
+    }
+}
+
+struct HeaderFields;
+
+impl<'de> Visitor<'de> for HeaderFields {
+    type Value = Header;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("an object")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut fields: A) -> Result<Header, A::Error> {
+        let mut header = Header::default();
+        while let Some(key) = fields.next_key::<Scalar>()? {
+            match key {
+                Scalar::Text(key) if key == "format" => header.format = fields.next_value::<Scalar>()?.text(),
+                Scalar::Text(key) if key == "version" => header.version = fields.next_value::<Scalar>()?.whole(),
+                _ => {
+                    fields.next_value::<IgnoredAny>()?;
+                }
+            }
+        }
+        Ok(header)
+    }
+}
+
+enum Scalar {
+    Text(String),
+    Whole(u64),
+    Other,
+}
+
+impl Scalar {
+    fn text(self) -> Option<String> {
+        match self {
+            Scalar::Text(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    fn whole(self) -> Option<u64> {
+        match self {
+            Scalar::Whole(n) => Some(n),
+            _ => None,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Scalar {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(ScalarOrSkipped)
+    }
+}
+
+struct ScalarOrSkipped;
+
+impl<'de> Visitor<'de> for ScalarOrSkipped {
+    type Value = Scalar;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("any value")
+    }
+
+    fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<Scalar, E> {
+        Ok(Scalar::Text(text.to_string()))
+    }
+
+    fn visit_u64<E: serde::de::Error>(self, n: u64) -> Result<Scalar, E> {
+        Ok(Scalar::Whole(n))
+    }
+
+    fn visit_i64<E: serde::de::Error>(self, _: i64) -> Result<Scalar, E> {
+        Ok(Scalar::Other)
+    }
+
+    fn visit_f64<E: serde::de::Error>(self, _: f64) -> Result<Scalar, E> {
+        Ok(Scalar::Other)
+    }
+
+    fn visit_bool<E: serde::de::Error>(self, _: bool) -> Result<Scalar, E> {
+        Ok(Scalar::Other)
+    }
+
+    fn visit_unit<E: serde::de::Error>(self) -> Result<Scalar, E> {
+        Ok(Scalar::Other)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, items: A) -> Result<Scalar, A::Error> {
+        IgnoredAny.visit_seq(items).map(|_| Scalar::Other)
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, fields: A) -> Result<Scalar, A::Error> {
+        IgnoredAny.visit_map(fields).map(|_| Scalar::Other)
+    }
+}
+
+fn check_version_before_layout(version: Option<u64>, newest_version: u64) -> Result<(), StorageError> {
+    match version {
         Some(found) if found > newest_version => Err(StorageError::NewerVersion {
             found,
             supported: newest_version,
@@ -314,8 +421,14 @@ fn check_version_before_layout(value: &Value, newest_version: u64) -> Result<(),
     }
 }
 
-fn lay_out<T: serde::de::DeserializeOwned>(value: Value, kind: &FileKind) -> Result<T, StorageError> {
-    serde_json::from_value(value).map_err(|e| damaged(format!("the {} is not laid out as expected ({e})", kind.called)))
+fn lay_out<T: serde::de::DeserializeOwned>(json: &str, kind: &FileKind) -> Result<T, StorageError> {
+    serde_json::from_str(json).map_err(|e| damaged(format!("the {} is not laid out as expected ({})", kind.called, without_position(&e))))
+}
+
+fn without_position(e: &serde_json::Error) -> String {
+    let said = e.to_string();
+    let position = format!(" at line {} column {}", e.line(), e.column());
+    said.strip_suffix(&position).map_or_else(|| said.clone(), str::to_string)
 }
 
 impl ProjectFile {
@@ -824,10 +937,39 @@ pub struct ChatEntry {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "outcome", rename_all = "lowercase")]
+#[serde(tag = "outcome", rename_all = "lowercase", try_from = "PastProposalFile")]
 pub enum PastProposal {
     Accepted { variation: Option<String>, added: u32 },
     Discarded,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Outcome {
+    Accepted,
+    Discarded,
+}
+
+#[derive(Deserialize)]
+struct PastProposalFile {
+    outcome: Outcome,
+    #[serde(default)]
+    variation: Option<String>,
+    added: Option<u32>,
+}
+
+impl TryFrom<PastProposalFile> for PastProposal {
+    type Error = &'static str;
+
+    fn try_from(file: PastProposalFile) -> Result<Self, Self::Error> {
+        match file.outcome {
+            Outcome::Accepted => Ok(PastProposal::Accepted {
+                variation: file.variation,
+                added: file.added.ok_or("missing field `added`")?,
+            }),
+            Outcome::Discarded => Ok(PastProposal::Discarded),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

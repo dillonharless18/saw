@@ -222,6 +222,14 @@ fn a_field_of_the_wrong_kind_is_damaged_not_laid_out_as_expected() {
 }
 
 #[test]
+fn a_file_naming_a_field_twice_is_damaged_not_laid_out_as_expected() {
+    let text = serde_json::to_string(&saved()).unwrap();
+    let twice = text.replacen("\"tempo_bpm\":", "\"tempo_bpm\":90.0,\"tempo_bpm\":", 1);
+    let said = Project::from_file_text(&twice).unwrap_err().to_string();
+    assert_eq!(said, "it is damaged: the project file is not laid out as expected (duplicate field `tempo_bpm`)");
+}
+
+#[test]
 fn a_file_holding_a_note_past_its_clips_end_opens_with_the_note_hidden_and_saves_it_again_as_it_was() {
     let mut file = saved();
     let clip_length = file["clips"][0]["length_ticks"].as_u64().unwrap();

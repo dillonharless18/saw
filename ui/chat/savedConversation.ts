@@ -5,6 +5,14 @@ import { messageOf } from "../errors";
 import { savedEntry, whenToWrite, type AcceptedProposal, type Entry } from "./entries";
 import { isWaitingForFirstSave } from "./waitingForFirstSave";
 import { whenToWriteWhatWaited } from "./waitingForMusicSave";
+import {
+  aWriteEnds,
+  aWriteIsAnswered,
+  aWriteStarts,
+  NO_WRITES_IN_FLIGHT,
+  whatWaitedWaitsForTheAnswers,
+  type Stepped,
+} from "./writesInFlight";
 
 export type WhyNotSaved = string | null;
 
@@ -71,29 +79,27 @@ export function useSavedConversation({
   const writeAskedBeforeLoaded = useRef(false);
   const loaded = earlier !== null;
   const earlierOnScreen = earlier !== null && earlier.length > 0;
-  const writesStarted = useRef(0);
-  const writesUnanswered = useRef(0);
-  const writeWhatWaitedOnceAnswered = useRef(false);
+  const writes = useRef(NO_WRITES_IN_FLIGHT);
   const [writesSettled, setWritesSettled] = useState(0);
-  const latestWriteAnswered = useRef(0);
   const [latestWriteOutcome, setLatestWriteOutcome] = useState<ChatSaved | null>(null);
   const waitingForFirstSave = isWaitingForFirstSave(latestWriteOutcome, conversation);
   useEffect(() => onWaitingForFirstSave(waitingForFirstSave), [onWaitingForFirstSave, waitingForFirstSave]);
+
+  function recorded<Said>([next, said]: Stepped<Said>): Said {
+    writes.current = next;
+    return said;
+  }
 
   async function write(): Promise<WhyNotSaved> {
     const when = whenToWrite(loaded, unreadableOnDisk.current, conversation.length);
     if (when === "onceLoaded") writeAskedBeforeLoaded.current = true;
     if (when !== "now") return null;
-    const thisWrite = ++writesStarted.current;
-    writesUnanswered.current += 1;
+    const thisWrite = recorded(aWriteStarts(writes.current));
     lastSent.current = conversationText;
     try {
       const outcome = await bridge.saveChat(conversation);
       if (outcome === "written") unreadableOnDisk.current = false;
-      if (thisWrite > latestWriteAnswered.current) {
-        latestWriteAnswered.current = thisWrite;
-        setLatestWriteOutcome(outcome);
-      }
+      if (recorded(aWriteIsAnswered(writes.current, thisWrite))) setLatestWriteOutcome(outcome);
       setStorageError(null);
       return null;
     } catch (error) {
@@ -101,11 +107,7 @@ export function useSavedConversation({
       setStorageError(why);
       return why;
     } finally {
-      writesUnanswered.current -= 1;
-      if (writesUnanswered.current === 0 && writeWhatWaitedOnceAnswered.current) {
-        writeWhatWaitedOnceAnswered.current = false;
-        setWritesSettled((settled) => settled + 1);
-      }
+      if (recorded(aWriteEnds(writes.current))) setWritesSettled((settled) => settled + 1);
     }
   }
   const latestWrite = useRef(write);
@@ -121,8 +123,8 @@ export function useSavedConversation({
   }, [loaded, conversationText]);
 
   useEffect(function writeWhatWaitedOnceTheMusicIsSaved() {
-    const when = whenToWriteWhatWaited(musicUnsaved, latestWriteOutcome, writesUnanswered.current);
-    if (when === "onceAnswered") writeWhatWaitedOnceAnswered.current = true;
+    const when = whenToWriteWhatWaited(musicUnsaved, latestWriteOutcome, writes.current.unanswered);
+    if (when === "onceAnswered") writes.current = whatWaitedWaitsForTheAnswers(writes.current);
     if (when === "now") latestWrite.current();
   }, [musicUnsaved, latestWriteOutcome, writesSettled]);
 

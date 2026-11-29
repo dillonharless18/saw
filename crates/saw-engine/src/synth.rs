@@ -382,7 +382,7 @@ fn opening_from(opening_left: f32, env: f32) -> f32 {
     opening_left.max(FULL - env.min(FULL))
 }
 
-fn takes_over(held: Option<NoteKey>, new: NoteKey) -> bool {
+pub fn takes_over(held: Option<NoteKey>, new: NoteKey) -> bool {
     match held {
         None => true,
         Some(held) if new.start_tick == held.start_tick => new.pitch < held.pitch,

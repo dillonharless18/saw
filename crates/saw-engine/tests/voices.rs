@@ -844,3 +844,42 @@ fn a_softer_bass_note_taking_over_is_not_a_sudden_drop() {
     let (before, after) = (rms(heard[taken_over - cycle..taken_over].iter().copied()), rms(heard[taken_over..taken_over + cycle].iter().copied()));
     assert!(after > 0.8 * before, "a cycle after the takeover is {after} against {before} a cycle before");
 }
+
+#[test]
+fn a_held_chord_whose_track_changes_from_the_synth_to_bass_leaves_its_lowest_note_and_changed_back_brings_every_note_in() {
+    let chord_on = |sound: Sound| {
+        let notes = [E2, A1, C_SHARP_2].map(|pitch| Note::new(pitch, 0, TWO_BAR_LOOP_TICKS, VELOCITY)).to_vec();
+        holding_these(sound, notes)
+    };
+    let (mut p, track) = chord_on(Sound::Synth);
+    let (mut handle, mut processor) = engine_with(&p);
+    handle.play();
+    render_left(&mut processor, SECOND / 2);
+
+    p.apply(Command::SetTrackSound { track, sound: Sound::Bass }).unwrap();
+    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    render_left(&mut processor, FADED_AFTER_ITS_RELEASE);
+    let on_the_bass = render_left(&mut processor, SECOND / 2);
+    p.apply(Command::SetTrackSound { track, sound: Sound::Synth }).unwrap();
+    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    render_left(&mut processor, SECOND / 2);
+    let back_on_the_synth = render_left(&mut processor, SECOND / 2);
+
+    assert!(peak(&on_the_bass) > 0.1, "the bass is heard ({})", peak(&on_the_bass));
+    let alike = how_alike_one_cycle_on(&on_the_bass, A1_HZ as f32);
+    assert!(alike > REPEATS_AS_ONE_NOTE, "only the lowest note, A1, is heard: it repeats every cycle of A1 ({alike})");
+    let always_synth = played_from_its_start(&chord_on(Sound::Synth).0, SECOND * 3 / 2)[SECOND..].to_vec();
+    let ratio = rms(back_on_the_synth.iter().copied()) / rms(always_synth.iter().copied());
+    assert!((0.95..1.05).contains(&ratio), "every note is back: as strong as the chord always on the synth ({ratio})");
+    let alike = how_alike_one_cycle_on(&back_on_the_synth, A1_HZ as f32);
+    assert!(alike < REPEATS_AS_ONE_NOTE, "more than A1 is heard ({alike})");
+}
+
+fn holding_these(sound: Sound, notes: Vec<Note>) -> (Project, TrackId) {
+    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    p.set_loop(0, TWO_BAR_LOOP_TICKS);
+    let clip = p.add_clip(Clip::midi(TWO_BAR_LOOP_TICKS, notes));
+    let track = p.add_track_playing("Track", sound);
+    p.place_clip(track, clip, 0);
+    (p, track)
+}

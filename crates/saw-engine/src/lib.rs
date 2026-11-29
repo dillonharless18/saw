@@ -23,7 +23,7 @@ use stereo::Stereo;
 use strips::ChannelStrips;
 use synth::{
     ALTO_SAX, BARITONE_SAX, BASS, BELL, BRASS, CHORD_VOICES, ELECTRIC_PIANO, FLUTE, LEAD, NoteKey, ORGAN, PLUCK, Patch, STRINGS,
-    SUB_BASS, SYNTH, Synth, TENOR_SAX, Voicing, WARM_PAD,
+    SUB_BASS, SYNTH, Synth, TENOR_SAX, Voicing, WARM_PAD, takes_over,
 };
 
 const COMMAND_QUEUE_CAPACITY: usize = 256;
@@ -40,13 +40,45 @@ struct SequenceNote {
     played: Played,
     start_frame: u64,
     end_frame: u64,
+    heard_until: u64,
     velocity: u8,
 }
 
 impl SequenceNote {
     fn sounds_at(&self, frame: u64) -> bool {
-        self.start_frame < frame && frame < self.end_frame
+        self.start_frame < frame && frame < self.heard_until
     }
+
+    fn is_heard_at(&self, frame: u64) -> bool {
+        frame < self.heard_until
+    }
+
+    fn place(&self) -> Option<(u64, usize, Patch)> {
+        match self.played {
+            Played::Held(patch) | Played::OneAtATime(patch) => Some((self.end_frame, self.level_slot, patch)),
+            Played::Hit(_) => None,
+        }
+    }
+}
+
+fn each_heard_until_its_track_is_taken_over(mut notes: Vec<SequenceNote>) -> Vec<SequenceNote> {
+    let mut holding: HashMap<u32, usize> = HashMap::new();
+    for this in 0..notes.len() {
+        let note = notes[this];
+        if !matches!(note.played, Played::OneAtATime(_)) {
+            continue;
+        }
+        match holding.get(&note.key.track).copied() {
+            Some(held) if !takes_over(Some(notes[held].key), note.key) => notes[this].heard_until = note.start_frame,
+            held => {
+                if let Some(held) = held {
+                    notes[held].heard_until = notes[held].heard_until.min(note.start_frame);
+                }
+                holding.insert(note.key.track, this);
+            }
+        }
+    }
+    notes
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -99,19 +131,24 @@ impl Sequence {
             .timeline_notes()
             .iter()
             .filter_map(|n| Some((n, Played::of(n.sound, n.pitch)?)))
-            .map(|(n, played)| SequenceNote {
-                key: NoteKey {
-                    track: n.track.0,
-                    pitch: n.pitch,
-                    start_tick: n.start_tick,
-                },
-                level_slot: slot_of(n.track.0),
-                played,
-                start_frame: frame(n.start_tick),
-                end_frame: frame(n.start_tick.saturating_add(n.duration_ticks)),
-                velocity: n.velocity,
+            .map(|(n, played)| {
+                let end_frame = frame(n.start_tick.saturating_add(n.duration_ticks));
+                SequenceNote {
+                    key: NoteKey {
+                        track: n.track.0,
+                        pitch: n.pitch,
+                        start_tick: n.start_tick,
+                    },
+                    level_slot: slot_of(n.track.0),
+                    played,
+                    start_frame: frame(n.start_tick),
+                    end_frame,
+                    heard_until: end_frame,
+                    velocity: n.velocity,
+                }
             })
             .collect();
+        let notes = each_heard_until_its_track_is_taken_over(notes);
         let (loop_start, loop_end) = project.loop_range();
         Self {
             notes,
@@ -136,16 +173,20 @@ impl Sequence {
         self.frames_per_tick <= 0.0
     }
 
-    fn place_of(&self, key: NoteKey) -> Option<(u64, usize, Patch)> {
+    fn note_of(&self, key: NoteKey) -> Option<&SequenceNote> {
         let first_starting_with_it = self.notes.partition_point(|n| n.key.start_tick < key.start_tick);
         self.notes[first_starting_with_it..]
             .iter()
             .take_while(|n| n.key.start_tick == key.start_tick)
-            .filter(|n| n.key == key)
-            .find_map(|n| match n.played {
-                Played::Held(patch) | Played::OneAtATime(patch) => Some((n.end_frame, n.level_slot, patch)),
-                Played::Hit(_) => None,
-            })
+            .find(|n| n.key == key && n.place().is_some())
+    }
+
+    fn place_of(&self, key: NoteKey) -> Option<(u64, usize, Patch)> {
+        self.note_of(key).and_then(SequenceNote::place)
+    }
+
+    fn place_heard_at(&self, key: NoteKey, frame: u64) -> Option<(u64, usize, Patch)> {
+        self.note_of(key).filter(|n| n.is_heard_at(frame)).and_then(SequenceNote::place)
     }
 
     fn level_for(&self, slot: usize) -> f32 {
@@ -420,11 +461,12 @@ impl AudioProcessor {
     }
 
     fn keep_what_is_still_there(&mut self) {
-        let seq = &self.sequence;
+        let (seq, position) = (&self.sequence, self.position);
         let place_of = |key: NoteKey| seq.place_of(key);
+        let heard_at_the_playhead = |key: NoteKey| seq.place_heard_at(key, position);
         let slot_of = |track: u32| slot_among(&seq.track_levels, track);
         self.synth.retain(place_of, slot_of, &self.levels_before);
-        self.one_note.retain(place_of, slot_of, &self.levels_before);
+        self.one_note.retain(heard_at_the_playhead, slot_of, &self.levels_before);
         self.drums.retain(slot_of, &self.levels_before);
     }
 
@@ -573,6 +615,65 @@ mod tests {
         for pad in PADS {
             assert_eq!(Played::of(Sound::DrumKit, pad.pitch()), Some(Played::Hit(pad)));
         }
+    }
+
+    const BASS_TRACK: u32 = 1;
+    const OTHER_BASS_TRACK: u32 = 2;
+    const A1: u8 = 33;
+    const D2: u8 = 38;
+    const E2: u8 = 40;
+
+    fn note(played: Played, track: u32, pitch: u8, start: u64, end: u64) -> SequenceNote {
+        SequenceNote {
+            key: NoteKey { track, pitch, start_tick: start },
+            level_slot: 0,
+            played,
+            start_frame: start,
+            end_frame: end,
+            heard_until: end,
+            velocity: 100,
+        }
+    }
+
+    fn bass(track: u32, pitch: u8, start: u64, end: u64) -> SequenceNote {
+        note(Played::OneAtATime(BASS), track, pitch, start, end)
+    }
+
+    fn heard_until(notes: Vec<SequenceNote>) -> Vec<u64> {
+        each_heard_until_its_track_is_taken_over(notes).iter().map(|n| n.heard_until).collect()
+    }
+
+    #[test]
+    fn a_one_note_track_hears_each_note_until_the_next_starts_or_it_ends_if_that_is_sooner() {
+        let long_a1_taken_over = bass(BASS_TRACK, A1, 0, 100);
+        let d2_touching_the_next = bass(BASS_TRACK, D2, 10, 30);
+        let e2_after_a_gap = bass(BASS_TRACK, E2, 30, 40);
+        let a1_alone_after_a_gap = bass(BASS_TRACK, A1, 50, 60);
+
+        let heard = heard_until(vec![long_a1_taken_over, d2_touching_the_next, e2_after_a_gap, a1_alone_after_a_gap]);
+
+        assert_eq!(heard, vec![10, 30, 40, 60]);
+    }
+
+    #[test]
+    fn of_notes_starting_together_on_a_one_note_track_only_the_lowest_is_heard() {
+        let chord_in_timeline_order = vec![bass(BASS_TRACK, A1, 0, 100), bass(BASS_TRACK, D2, 0, 100), bass(BASS_TRACK, E2, 0, 100)];
+
+        assert_eq!(heard_until(chord_in_timeline_order), vec![100, 0, 0]);
+    }
+
+    #[test]
+    fn a_note_is_taken_over_only_on_its_own_track_and_notes_that_play_chords_or_hit_pads_are_heard_to_their_end() {
+        let notes = vec![
+            bass(BASS_TRACK, A1, 0, 100),
+            note(Played::Held(SYNTH), BASS_TRACK + 10, A1, 0, 100),
+            note(Played::Hit(Pad::Kick), BASS_TRACK + 11, Pad::Kick.pitch(), 0, 100),
+            bass(OTHER_BASS_TRACK, D2, 10, 50),
+            note(Played::Held(SYNTH), BASS_TRACK + 10, D2, 10, 50),
+            note(Played::Hit(Pad::Kick), BASS_TRACK + 11, Pad::Kick.pitch(), 10, 50),
+        ];
+
+        assert_eq!(heard_until(notes), vec![100, 100, 100, 50, 50, 50]);
     }
 
     #[test]

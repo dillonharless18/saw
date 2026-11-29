@@ -18,7 +18,11 @@ edits.
   Nothing on the audio thread reads the project or a track. Its only
   musical-time maths divides by the sequence's own frames per tick, to
   report the playhead in ticks and to carry a position over to a new
-  tempo (ADR 8).
+  tempo (ADR 8). Each note also carries the frame until which it is
+  heard: its end, or, on a sound that plays one note at a time, the
+  start of the note that takes its track over if that comes first. The
+  UI side works it out once, so starting part-way on such a track asks
+  each note one comparison and needs no room per track.
 - **Everything is handed over through lock-free queues.** `EngineHandle`
   pushes commands (play, stop, load, seek, audition) on an `rtrb` ring
   buffer of 256; the processor applies all that are waiting at the

@@ -1,4 +1,4 @@
-use saw_core::{Clip, Note, Position, Project, TimeSignature, TrackSetting};
+use saw_core::{Clip, Note, Position, Project, Sound, TimeSignature, TrackSetting};
 use saw_engine::{AudioProcessor, Sequence, create_engine};
 
 const SAMPLE_RATE: u32 = 48_000;
@@ -1124,4 +1124,200 @@ fn a_note_sounding_since_before_the_cycle_start_sounds_again_after_every_wrap() 
             "after {wraps_so_far} wraps the A4 held since bar 1 should still sound at the cycle's end, 440 Hz: expected about 88 zero crossings, got {crossings}"
         );
     }
+}
+
+const BEAT: u64 = TWO_BARS / 8;
+const BEAT_FRAMES: usize = QUARTER_NOTE_FRAMES;
+const E1: u8 = 28;
+const A1: u8 = 33;
+const C_SHARP_2: u8 = 37;
+const D2: u8 = 38;
+const D2_HZ: f32 = 73.42;
+const E2: u8 = 40;
+const BASS_VELOCITY: u8 = 100;
+const THE_SAME: f32 = 1e-4;
+const INAUDIBLE: f32 = 1e-3;
+const CLEARLY_HEARD: f32 = 0.1;
+const REPEATS_AS_ONE_NOTE: f32 = 0.9;
+const ONCE_ITS_ATTACK_HAS_SETTLED: usize = SAMPLE_RATE as usize / 20;
+const PASSES_OF_THE_CYCLE: usize = 4;
+
+fn bass_note(pitch: u8, start_beat: u64, beats: u64) -> Note {
+    Note::new(pitch, start_beat * BEAT, beats * BEAT, BASS_VELOCITY)
+}
+
+fn on_a_bass(notes: Vec<Note>) -> Project {
+    let mut p = Project::new(TEMPO_BPM, TimeSignature::new(4, 4));
+    let clip = p.add_clip(Clip::midi(TWO_BARS, notes));
+    let track = p.add_track_playing("Bass", Sound::Bass);
+    p.place_clip(track, clip, 0);
+    p.set_loop(0, TWO_BARS);
+    p
+}
+
+fn cycling_on_beats(mut project: Project, first_beat: u64, beat_after_the_last: u64) -> Project {
+    project.set_loop(first_beat * BEAT, beat_after_the_last * BEAT);
+    project
+}
+
+fn frame_of_beat(beat: u64) -> u64 {
+    beat * BEAT_FRAMES as u64
+}
+
+fn left(processor: &mut AudioProcessor, frames: usize) -> Vec<f32> {
+    channel(&render_interleaved(processor, frames), 0)
+}
+
+fn played_from(project: &Project, frame: u64, frames: usize) -> Vec<f32> {
+    let (mut handle, mut processor) = engine_with(project);
+    handle.seek(frame);
+    handle.play();
+    left(&mut processor, frames)
+}
+
+fn playing_until(project: &Project, frame: u64) -> (saw_engine::EngineHandle, AudioProcessor) {
+    let (mut handle, mut processor) = engine_with(project);
+    handle.play();
+    left(&mut processor, frame as usize);
+    (handle, processor)
+}
+
+fn furthest_apart(a: &[f32], b: &[f32]) -> f32 {
+    a.iter().zip(b).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max)
+}
+
+fn how_alike_one_cycle_on(samples: &[f32], hz: f32) -> f32 {
+    let alike = |delay: usize| -> f32 { samples[delay..].iter().zip(samples).map(|(a, b)| a * b).sum() };
+    alike((SAMPLE_RATE as f32 / hz).round() as usize) / alike(0)
+}
+
+#[test]
+fn seeking_into_a_long_bass_note_a_later_one_took_over_after_that_one_ended_plays_silence_on_the_track() {
+    let long_a1_taken_over_by_d2_on_beat_2 = on_a_bass(vec![bass_note(A1, 0, 8), bass_note(D2, 1, 1)]);
+
+    let from_stopped = played_from(&long_a1_taken_over_by_d2_on_beat_2, frame_of_beat(3), BEAT_FRAMES);
+    let (mut handle, mut processor) = playing_until(&long_a1_taken_over_by_d2_on_beat_2, frame_of_beat(1) + frame_of_beat(1) / 2);
+    handle.seek(frame_of_beat(3));
+    let while_playing = left(&mut processor, BEAT_FRAMES);
+
+    assert_eq!(peak(&from_stopped), 0.0, "Play after a seek sounds nothing");
+    assert!(peak(&while_playing[..ONE_MS]) > INAUDIBLE, "the D2 sounding when the ruler is clicked dies away");
+    let once_it_has_died_away = peak(&while_playing[LONGER_THAN_THE_RELEASE..]);
+    assert_eq!(once_it_has_died_away, 0.0, "then nothing sounds: the A1 does not come back");
+}
+
+#[test]
+fn seeking_into_the_middle_of_a_bass_note_that_overlaps_an_earlier_one_plays_only_the_later_note_from_the_first_sample() {
+    let a1_overlapped_by_d2 = on_a_bass(vec![bass_note(A1, 0, 6), bass_note(D2, 2, 4)]);
+    let d2_alone = on_a_bass(vec![bass_note(D2, 2, 4)]);
+
+    let heard = played_from(&a1_overlapped_by_d2, frame_of_beat(3), BEAT_FRAMES);
+
+    let alone = played_from(&d2_alone, frame_of_beat(3), BEAT_FRAMES);
+    assert!(peak(&alone) > CLEARLY_HEARD, "D2 alone is heard ({})", peak(&alone));
+    let apart = furthest_apart(&heard, &alone);
+    assert!(apart < THE_SAME, "it is D2 alone, at its pitch, from the first sample ({apart} apart)");
+}
+
+#[test]
+fn seeking_into_a_bass_chord_plays_its_lowest_note_only() {
+    let chord = on_a_bass(vec![bass_note(E2, 0, 4), bass_note(A1, 0, 4), bass_note(C_SHARP_2, 0, 4)]);
+    let lowest_alone = on_a_bass(vec![bass_note(A1, 0, 4)]);
+
+    let heard = played_from(&chord, frame_of_beat(2), BEAT_FRAMES);
+
+    let alone = played_from(&lowest_alone, frame_of_beat(2), BEAT_FRAMES);
+    assert!(peak(&alone) > CLEARLY_HEARD, "A1 alone is heard ({})", peak(&alone));
+    let apart = furthest_apart(&heard, &alone);
+    assert!(apart < THE_SAME, "the chord is A1 alone ({apart} apart)");
+}
+
+#[test]
+fn after_every_cycle_wrap_into_a_bass_note_that_began_before_the_cycle_start_that_one_note_sounds() {
+    let on_beats_5_and_6 = |notes| cycling_on_beats(on_a_bass(notes), 4, 6);
+    let a1_overlapped_by_d2 = on_beats_5_and_6(vec![bass_note(A1, 0, 8), bass_note(D2, 1, 7)]);
+    let d2_alone = on_beats_5_and_6(vec![bass_note(D2, 1, 7)]);
+    let passes = PASSES_OF_THE_CYCLE * 2 * BEAT_FRAMES;
+
+    let heard = played_from(&a1_overlapped_by_d2, frame_of_beat(4), passes);
+
+    let alone = played_from(&d2_alone, frame_of_beat(4), passes);
+    assert!(peak(&alone[passes - BEAT_FRAMES..]) > CLEARLY_HEARD, "D2 still sounds in the last pass");
+    let apart = furthest_apart(&heard, &alone);
+    assert!(apart < THE_SAME, "every pass is D2 alone ({apart} apart)");
+}
+
+#[test]
+fn after_every_cycle_wrap_into_a_long_bass_note_a_later_one_took_over_and_ended_the_track_is_silent() {
+    let long_a1_taken_over_by_d2_on_beat_2 = cycling_on_beats(on_a_bass(vec![bass_note(A1, 0, 8), bass_note(D2, 1, 1)]), 4, 6);
+
+    let heard = played_from(&long_a1_taken_over_by_d2_on_beat_2, frame_of_beat(4), PASSES_OF_THE_CYCLE * 2 * BEAT_FRAMES);
+
+    assert_eq!(peak(&heard), 0.0, "the A1 never comes back");
+}
+
+#[test]
+fn an_edit_that_leaves_the_sounding_bass_note_in_place_does_not_restart_it() {
+    let a1_over_a_long_e1 = vec![bass_note(E1, 0, 8), bass_note(A1, 1, 7)];
+    let mut with_a_note_added_ahead = a1_over_a_long_e1.clone();
+    with_a_note_added_ahead.push(bass_note(D2, 6, 1));
+    let off_a_block_boundary = frame_of_beat(3) + OFF_CYCLE_FRAMES as u64;
+    let (_, mut unedited) = playing_until(&on_a_bass(a1_over_a_long_e1.clone()), off_a_block_boundary);
+    let (mut handle, mut processor) = playing_until(&on_a_bass(a1_over_a_long_e1), off_a_block_boundary);
+
+    load_edit_as_the_ipc_layer_does(&mut handle, &on_a_bass(with_a_note_added_ahead));
+    let heard = left(&mut processor, BEAT_FRAMES);
+
+    let as_it_was = left(&mut unedited, BEAT_FRAMES);
+    assert!(peak(&as_it_was) > CLEARLY_HEARD, "A1 is sounding ({})", peak(&as_it_was));
+    let apart = furthest_apart(&heard, &as_it_was);
+    assert!(apart < THE_SAME, "the A1 plays on as if nothing was loaded ({apart} apart)");
+}
+
+#[test]
+fn a_tempo_change_that_lands_on_the_start_of_the_sounding_bass_note_does_not_strike_it_again() {
+    let a1_over_a_long_e1 = on_a_bass(vec![bass_note(E1, 0, 8), bass_note(A1, 2, 4)]);
+    let just_struck = frame_of_beat(2) + 1;
+    let (_, mut unchanged) = playing_until(&a1_over_a_long_e1, just_struck);
+    let (mut handle, mut processor) = playing_until(&a1_over_a_long_e1, just_struck);
+    let faster = at_tempo(a1_over_a_long_e1, 300.0);
+
+    load_edit_as_the_ipc_layer_does(&mut handle, &faster);
+    left(&mut processor, 0);
+    assert_eq!(handle.playhead_frame(), faster.frame_at_tick(2 * BEAT, SAMPLE_RATE), "the playhead lands on the A1's start");
+    let heard = left(&mut processor, BEAT_FRAMES / 4);
+
+    let as_it_was = left(&mut unchanged, BEAT_FRAMES / 4);
+    assert!(peak(&as_it_was) > CLEARLY_HEARD, "A1 is sounding ({})", peak(&as_it_was));
+    let apart = furthest_apart(&heard, &as_it_was);
+    assert!(apart < THE_SAME, "the A1 is not struck again ({apart} apart)");
+}
+
+#[test]
+fn an_edit_that_adds_a_note_starting_later_than_the_sounding_one_and_running_at_the_playhead_moves_the_track_to_it_without_a_click() {
+    let a1 = bass_note(A1, 0, 8);
+    let (mut handle, mut processor) = playing_until(&on_a_bass(vec![a1]), frame_of_beat(3) + OFF_CYCLE_FRAMES as u64);
+    let before = left(&mut processor, OFF_CYCLE_FRAMES);
+
+    load_edit_as_the_ipc_layer_does(&mut handle, &on_a_bass(vec![a1, bass_note(D2, 2, 4)]));
+    let after = left(&mut processor, BEAT_FRAMES);
+
+    let alike = how_alike_one_cycle_on(&after[ONCE_ITS_ATTACK_HAS_SETTLED..], D2_HZ);
+    assert!(alike > REPEATS_AS_ONE_NOTE, "only D2 is heard: it repeats every cycle of D2 ({alike})");
+    let a1_steady = max_step(&before);
+    let d2_struck = max_step(&played_from(&on_a_bass(vec![bass_note(D2, 2, 4)]), frame_of_beat(2), BEAT_FRAMES));
+    let across = max_step_across_a_load(&before, &after);
+    assert!(across <= a1_steady.max(d2_struck), "a step of {across} across the edit, against {a1_steady} of A1 and {d2_struck} of D2 struck alone");
+}
+
+#[test]
+fn an_edit_that_adds_a_note_which_took_over_and_ended_before_the_playhead_lets_the_sounding_bass_note_go() {
+    let a1 = bass_note(A1, 0, 8);
+    let (mut handle, mut processor) = playing_until(&on_a_bass(vec![a1]), frame_of_beat(3));
+
+    load_edit_as_the_ipc_layer_does(&mut handle, &on_a_bass(vec![a1, bass_note(D2, 1, 1)]));
+    let after = left(&mut processor, BEAT_FRAMES);
+
+    assert!(peak(&after[..ONE_MS]) > INAUDIBLE, "the A1 dies away rather than stopping dead");
+    assert_eq!(peak(&after[LONGER_THAN_THE_RELEASE..]), 0.0, "then the track is silent, as D2 took it over and ended");
 }

@@ -17,7 +17,7 @@ import {
   type TickRange,
   type Viewport,
 } from "./geometry";
-import { paintRoll, themeColours } from "./paintRoll";
+import { paintRoll, rollColours } from "./paintRoll";
 import { rollPicture } from "./rollPicture";
 import { Ruler } from "./Ruler";
 import { useTimelineFrame, type GridSpot, type ViewRequest } from "./timelineFrame";
@@ -135,7 +135,7 @@ export function PianoRoll({
     canvas.height = size.height * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const picture = rollPicture({ project, behind, vp, playheadTick, selection, drag, grid, loop, rows: drawnRows, gutter });
-    paintRoll(ctx, themeColours(), picture);
+    paintRoll(ctx, rollColours(), picture);
   }, [project, behind, pads, playheadTick, size, pianoRange.lowPitch, pianoRange.highPitch, view, themeVersion, selection, drag, grid, loop.startTick, loop.endTick]);
 
   const previewListener = useRef(onPreview);

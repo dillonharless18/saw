@@ -1,4 +1,5 @@
 import type { Rect } from "./geometry";
+import { clipToGrid, themeColours } from "./painting";
 import type { RulerColour, RulerColours, RulerLine, RulerPicture, Triangle } from "./rulerPicture";
 
 const COLOUR_TOKENS: Record<RulerColour, string> = {
@@ -13,9 +14,7 @@ const COLOUR_TOKENS: Record<RulerColour, string> = {
 const LABEL_FONT = "11px system-ui";
 
 export function rulerColours(): RulerColours {
-  const style = getComputedStyle(document.documentElement);
-  const entries = Object.entries(COLOUR_TOKENS).map(([colour, token]) => [colour, style.getPropertyValue(token).trim()]);
-  return Object.fromEntries(entries) as RulerColours;
+  return themeColours(COLOUR_TOKENS);
 }
 
 type Ctx = CanvasRenderingContext2D;
@@ -23,13 +22,6 @@ type Ctx = CanvasRenderingContext2D;
 function fill(ctx: Ctx, colour: string, r: Rect) {
   ctx.fillStyle = colour;
   ctx.fillRect(r.x, r.y, r.width, r.height);
-}
-
-function clipToGrid(ctx: Ctx, gutter: number, area: Rect) {
-  ctx.translate(gutter, 0);
-  ctx.beginPath();
-  ctx.rect(area.x, area.y, area.width, area.height);
-  ctx.clip();
 }
 
 function paintLine(ctx: Ctx, colours: RulerColours, { x, top, colour, label }: RulerLine, bottom: number) {

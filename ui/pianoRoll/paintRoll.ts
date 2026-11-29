@@ -1,4 +1,5 @@
 import type { Rect } from "./geometry";
+import { clipToGrid, themeColours } from "./painting";
 import type { AddedPaint, BoxPaint, CellColumn, Colour, Colours, Fill, GridLine, NotePaint, RollPicture, RowPaint } from "./rollPicture";
 
 const COLOUR_TOKENS: Record<Colour, string> = {
@@ -22,10 +23,8 @@ const COLOUR_TOKENS: Record<Colour, string> = {
 const REMOVAL_DASH = [3, 2];
 const PLAYHEAD_WIDTH = 2;
 
-export function themeColours(): Colours {
-  const style = getComputedStyle(document.documentElement);
-  const entries = Object.entries(COLOUR_TOKENS).map(([colour, token]) => [colour, style.getPropertyValue(token).trim()]);
-  return Object.fromEntries(entries) as Colours;
+export function rollColours(): Colours {
+  return themeColours(COLOUR_TOKENS);
 }
 
 type Ctx = CanvasRenderingContext2D;
@@ -52,13 +51,6 @@ function paintRow(ctx: Ctx, colours: Colours, { fills, label }: RowPaint) {
   ctx.font = label.font;
   ctx.textBaseline = "middle";
   ctx.fillText(label.text, label.x, label.y);
-}
-
-function clipToGrid(ctx: Ctx, gutter: number, area: Rect) {
-  ctx.translate(gutter, 0);
-  ctx.beginPath();
-  ctx.rect(area.x, area.y, area.width, area.height);
-  ctx.clip();
 }
 
 function paintCells(ctx: Ctx, colours: Colours, cells: CellColumn[] | null) {

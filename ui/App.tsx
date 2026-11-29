@@ -640,8 +640,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     const result = bridge.acceptProposal(id);
     result
       .then(({ accepted, variation, notes, project }) => {
+        if (!accepted) return;
         const step = acceptedStep(newestStepBefore, project.doneSteps);
-        if (accepted) setAcceptedProposals((all) => [...all, { id, variation, added: notes.length, step }]);
+        setAcceptedProposals((all) => [...all, { id, variation, added: notes.length, step }]);
       })
       .catch(() => {});
     show(result);

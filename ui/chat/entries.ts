@@ -69,7 +69,7 @@ export function savedEntry(entry: Entry, accepted: readonly AcceptedProposal[], 
           outcome: "accepted",
           variation: accepting.variation,
           added: accepting.added,
-          undone: !inEffect(acceptanceStanding(accepting.step, doneSteps, null)),
+          undone: acceptanceUndone(accepting.step, doneSteps),
         }
       : { outcome: "discarded" };
   }
@@ -86,6 +86,9 @@ export function standingOf(step: number, doneSteps: readonly number[], redoStep:
   if (doneSteps.includes(step)) return "buried";
   return redoStep === step ? "undone" : "gone";
 }
+
+export const acceptanceUndone = (step: number | null, doneSteps: readonly number[]): boolean =>
+  step !== null && !doneSteps.includes(step);
 
 export const acceptanceStanding = (step: number | null, doneSteps: readonly number[], redoStep: number | null): Standing =>
   step === null ? "buried" : standingOf(step, doneSteps, redoStep);

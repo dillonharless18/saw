@@ -298,13 +298,21 @@ export function transformNotesRequest(input: unknown, selected: readonly NoteRef
   return { request: { notes: [...selected], track: null, startBar: null, endBar: null, transform } };
 }
 
-export const leftAsItIs = (value: unknown) => value === UNCHANGED || value === null;
+const leftAsItIs = (value: unknown) => value === UNCHANGED || value === null;
 
 const isBarOrNone = (value: unknown): value is number | null => value === null || isBarNumber(value);
 
 const isTempoOrNone = (value: unknown): value is number | null => value === null || isNumber(value);
 
-const isKnown = (id: string, ids: readonly string[]) => ids.length === 0 || ids.includes(id);
+
+export interface Listed {
+  readonly id: string;
+  readonly name: string;
+}
+
+export const idsWithNames = (items: readonly Listed[]) => items.map((item) => `${item.id} (${item.name})`).join(", ");
+
+const isKnown = (id: string, known: readonly Listed[]) => known.length === 0 || known.some((each) => each.id === id);
 
 type LoopAsked = Pick<ProjectSettings, "loopStartBar" | "loopEndBar">;
 
@@ -339,7 +347,7 @@ const setProjectNeeds = (input: unknown) =>
   `key_scale "${UNCHANGED}"); 0 leaves a setting alone, and "${UNCHANGED}" leaves the key alone. ` +
   `Got ${JSON.stringify(input)}`;
 
-export function setProjectRequest(input: unknown, scaleIds: readonly string[]): Checked<ProjectSettings> {
+export function setProjectRequest(input: unknown, scales: readonly Listed[]): Checked<ProjectSettings> {
   const {
     length_bars = null,
     loop_start_bar = null,
@@ -353,19 +361,12 @@ export function setProjectRequest(input: unknown, scaleIds: readonly string[]): 
   if (!isBarOrNone(length_bars) || !isTempoOrNone(tempo_bpm) || !loop || !key) return refused(setProjectNeeds(input));
   const settings: ProjectSettings = { lengthBars: length_bars, ...loop, tempoBpm: tempo_bpm, ...key };
   if (!asksForAnySetting(settings)) return refused(setProjectNeeds(input));
-  if (settings.key !== null && !isKnown(settings.key.scale, scaleIds)) {
+  if (settings.key !== null && !isKnown(settings.key.scale, scales)) {
+    const scaleIds = scales.map((scale) => scale.id);
     return refused(`INVALID_INPUT: there is no scale "${settings.key.scale}". The scales are ${scaleIds.join(", ")}.`);
   }
   return { request: settings };
 }
-
-interface Listed {
-  readonly id: string;
-  readonly name: string;
-}
-
-export const idsWithNames = (items: readonly Listed[]) =>
-  items.map((item) => `${item.id} (${item.name})`).join(", ");
 
 export function changeTrackRequest(input: unknown, sounds: readonly Listed[]): Checked<TrackChange> {
   const { operation, ...fields } = fieldsInUse(input, { track: "", name: "", sound: NO_SOUND });
@@ -378,7 +379,7 @@ export function changeTrackRequest(input: unknown, sounds: readonly Listed[]): C
         `Got ${JSON.stringify(input)}`,
     );
   }
-  if ("sound" in change && !isKnown(change.sound, sounds.map((sound) => sound.id))) {
+  if ("sound" in change && !isKnown(change.sound, sounds)) {
     return refused(`INVALID_INPUT: there is no sound "${change.sound}". The sounds are ${idsWithNames(sounds)}.`);
   }
   return { request: change };

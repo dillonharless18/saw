@@ -1,7 +1,3 @@
-// The tools the model can call: reading notes, proposing new ones,
-// changing the project's settings, and changing its tracks. There is none for saving, opening or
-// creating a project: those stay with the user.
-
 import type { Bridge, NoteRef, ProjectView, ScaleInfo, SettingsResult, SoundView } from "../bridge";
 import { messageOf } from "../errors";
 import type { ViewChange, ViewChanged } from "../viewChange";
@@ -14,6 +10,7 @@ import {
   FULL_VOLUME,
   idsWithNames,
   LEAVE_VOLUME,
+  type Listed,
   MAX_BARS,
   MAX_STEPS,
   MAX_TEMPO,
@@ -25,10 +22,10 @@ import {
   NO_SOUND,
   NO_STEP,
   OPERATIONS,
+  readRegionRequest,
   setNotesBehindRequest,
   setProjectRequest,
   setViewRequest,
-  readRegionRequest,
   STEP_TICKS,
   SWITCH,
   TRACK_OPERATIONS,
@@ -37,15 +34,16 @@ import {
   writeNotesRequest,
 } from "./toolRequests";
 
+const choicesOnceKnown = (known: readonly Listed[], leave: string) =>
+  known.length > 0 ? { enum: [...known.map((each) => each.id), leave] } : {};
+
+const oneOfOnceKnown = (known: readonly Listed[]) => (known.length > 0 ? ` One of: ${idsWithNames(known)}.` : "");
+
 function requested<Request>(checked: Checked<Request>): Request {
   if ("refusal" in checked) throw new Error(checked.refusal);
   return checked.request;
 }
 
-/**
- * What the core answers `call` with. A refusal is passed on in the core's
- * own words, which are written for the model to act on.
- */
 async function fromCore<T>(call: Promise<T>): Promise<T> {
   try {
     return await call;
@@ -54,7 +52,6 @@ async function fromCore<T>(call: Promise<T>): Promise<T> {
   }
 }
 
-/** `read_region`: the model's only way to see the music. */
 export function readRegionTool(bridge: Pick<Bridge, "readRegion">): Tool {
   return {
     spec: {
@@ -82,11 +79,8 @@ export function readRegionTool(bridge: Pick<Bridge, "readRegion">): Tool {
   };
 }
 
-/** The proposals a write could join, by id. */
 export interface Proposals {
-  /** The one already written while answering the current question, if any. */
   answering(): number | null;
-  /** The one open right now, whichever question produced it, if any. */
   open(): number | null;
 }
 
@@ -94,15 +88,6 @@ export const NO_PROPOSALS: Proposals = { answering: () => null, open: () => null
 
 const joinedProposal = (proposals: Proposals, extend: boolean) => proposals.answering() ?? (extend ? proposals.open() : null);
 
-/**
- * `write_notes`: the model's way to write notes out (it can also transform
- * ones that exist, with `transform_notes`), and it only proposes. `onProposed` receives the project carrying the proposal.
- *
- * A labelled variation joins the proposal already written for the current
- * question, so the alternatives offered for one request end up together.
- * With `extend`, the first of them joins the proposal that is already open
- * from an earlier question instead of starting a new one.
- */
 export function writeNotesTool(
   bridge: Pick<Bridge, "writeNotes">,
   onProposed: (project: ProjectView) => void,
@@ -170,12 +155,6 @@ export function writeNotesTool(
   };
 }
 
-/**
- * `transform_notes`: the model changes notes that exist (transpose, quantise,
- * move, length, velocity) without writing them out again. Like `write_notes` it only
- * proposes, and `onProposed` receives the project carrying the proposal.
- * `selected` gives the notes that were selected when the question was asked.
- */
 export function transformNotesTool(
   bridge: Pick<Bridge, "transformNotes">,
   onProposed: (project: ProjectView) => void,
@@ -276,20 +255,11 @@ export function transformNotesTool(
   };
 }
 
-/**
- * `set_project`: the model changes the project's length, loop, tempo and
- * key. Unlike a note edit it is not proposed: it takes effect at once, as
- * one undo step, and `onApplied` receives what changed so the chat can show
- * it with an Undo. `scales` are the scales the core has, for the model to
- * choose from; before they are known a scale is taken by name and the core
- * judges it.
- */
 export function setProjectTool(
   bridge: Pick<Bridge, "setProject">,
   onApplied: (result: SettingsResult) => void,
   scales: readonly ScaleInfo[] = [],
 ): Tool {
-  const scaleIds = scales.map((scale) => scale.id);
   return {
     spec: {
       name: "set_project",
@@ -332,11 +302,10 @@ export function setProjectTool(
           },
           key_scale: {
             type: "string",
-            // Listed once the core has said what they are.
-            ...(scaleIds.length > 0 ? { enum: [...scaleIds, UNCHANGED] } : {}),
+            ...choicesOnceKnown(scales, UNCHANGED),
             description:
               `The scale of the key, with a key_root note; "${UNCHANGED}" with "${NO_KEY}" or to leave the key as it is.` +
-              (scales.length > 0 ? ` One of: ${idsWithNames(scales)}.` : ""),
+              oneOfOnceKnown(scales),
           },
         },
         required: ["length_bars", "loop_start_bar", "loop_end_bar", "tempo_bpm", "key_root", "key_scale"],
@@ -344,27 +313,18 @@ export function setProjectTool(
       },
     },
     async run(input) {
-      const result = await fromCore(bridge.setProject(requested(setProjectRequest(input, scaleIds))));
+      const result = await fromCore(bridge.setProject(requested(setProjectRequest(input, scales))));
       onApplied(result);
       return result.summary;
     },
   };
 }
 
-/**
- * `change_track`: the model adds, duplicates, renames or deletes a track,
- * or changes what one plays. Like `set_project` it is not proposed: it takes effect at
- * once, as one undo step, and `onApplied` receives what changed so the chat
- * can show it with an Undo. `sounds` are the sounds the core has, for the
- * model to choose from; before they are known a sound is taken by its word
- * and the core judges it.
- */
 export function changeTrackTool(
   bridge: Pick<Bridge, "changeTrack">,
   onApplied: (result: SettingsResult) => void,
   sounds: readonly SoundView[] = [],
 ): Tool {
-  const soundIds = sounds.map((sound) => sound.id);
   return {
     spec: {
       name: "change_track",
@@ -405,11 +365,10 @@ export function changeTrackTool(
           },
           sound: {
             type: "string",
-            // Listed once the core has said what they are.
-            ...(soundIds.length > 0 ? { enum: [...soundIds, NO_SOUND] } : {}),
+            ...choicesOnceKnown(sounds, NO_SOUND),
             description:
               `For add and set_sound: what the track plays. Otherwise "${NO_SOUND}".` +
-              (sounds.length > 0 ? ` One of: ${idsWithNames(sounds)}.` : ""),
+              oneOfOnceKnown(sounds),
           },
         },
         required: ["operation", "track", "name", "sound"],
@@ -424,13 +383,6 @@ export function changeTrackTool(
   };
 }
 
-/**
- * `copy_bars`: the model's Duplicate and copy and paste. It puts the notes
- * of a run of bars again somewhere else, once or several times in a row, on
- * one track or on all of them, and like `write_notes` it only proposes:
- * `onProposed` receives the project carrying the proposal, and `proposals`
- * says which one a call joins.
- */
 export function copyBarsTool(
   bridge: Pick<Bridge, "copyBars">,
   onProposed: (project: ProjectView) => void,
@@ -501,12 +453,6 @@ export function copyBarsTool(
   };
 }
 
-/**
- * `mix_track`: the model's M, S and fader. It sets a track's mute, solo and
- * volume at once. They are saved with the project and are not undo steps,
- * so there is no card: `onChanged` receives the project, whose track list
- * shows what was set.
- */
 export function mixTrackTool(bridge: Pick<Bridge, "mixTrack">, onChanged: (project: ProjectView) => void): Tool {
   return {
     spec: {
@@ -544,18 +490,9 @@ export function mixTrackTool(bridge: Pick<Bridge, "mixTrack">, onChanged: (proje
   };
 }
 
-/** What a view tool's result says after what was done: that the music is as it was. */
 const ONLY_THE_VIEW =
   "This is the user's view of the project: the music has not changed, and there is nothing here to undo.";
 
-/**
- * `set_view`: the model changes what the user is looking at in the editor
- * (which track, the Grid step, which bars, which notes are selected), as
- * the user does by hand. None of it is saved or undone. `onView` carries it
- * out and says what it came to, or throws in words for the model;
- * `onSelected` is told the selection when it was set, since that is then
- * what "the selection" means to the model's other tools.
- */
 export function setViewTool(
   onView: (change: ViewChange) => Promise<ViewChanged>,
   onSelected: (selection: NoteRef[]) => void = () => {},
@@ -610,12 +547,6 @@ export function setViewTool(
   };
 }
 
-/**
- * `set_notes_behind`: the model sets the switches for other tracks' notes,
- * drawn faintly behind the track being edited: the one for all tracks, and
- * each track's own two. They are saved with the project and are not undo
- * steps. `onView` carries it out, as for `set_view`.
- */
 export function setNotesBehindTool(onView: (change: ViewChange) => Promise<ViewChanged>): Tool {
   return {
     spec: {

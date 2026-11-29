@@ -23,14 +23,15 @@ function fieldsInUse(input: unknown, unusedValues: Record<string, number | strin
   }
   for (const name of switchFields) {
     const word = fields[name];
-    if (isSwitchWord(word)) fields[name] = SWITCH_SAYS[word];
+    fields[name] = isSwitchWord(word) ? SWITCH_SAYS[word] : (word ?? null);
   }
   return fields;
 }
 
 const isBlank = (value: unknown) => typeof value === "string" && value.trim() === "";
 
-const saysNotInUse = (value: unknown, unused: number | string) => value === unused || (unused === "" && isBlank(value));
+const saysNotInUse = (value: unknown, unused: number | string) =>
+  value === undefined || value === unused || (unused === "" && isBlank(value));
 
 const SWITCH_SAYS: Readonly<Record<(typeof SWITCH)[number], boolean | null>> = { on: true, off: false, [UNCHANGED]: null };
 
@@ -196,7 +197,7 @@ export function readRegionRequest(input: unknown): Checked<Bars> {
 const isLabelOrNone = (value: unknown): value is string | null => value === null || typeof value === "string";
 
 export function writeNotesRequest(input: unknown): Checked<Joining<NotesWrite>> {
-  const { track, start_bar, end_bar, notes, variation = null, extend = false } = fieldsInUse(input, { variation: "" });
+  const { track, start_bar, end_bar, notes, variation, extend = false } = fieldsInUse(input, { variation: "" });
   if (
     typeof track !== "string" ||
     typeof notes !== "string" ||
@@ -219,16 +220,7 @@ const isTimes = (value: unknown): value is number => isWhole(value) && value >= 
 const isTrackIfNeeded = (track: unknown, needed: boolean): track is string | null => (needed ? isName(track) : track === null);
 
 export function copyBarsRequest(input: unknown): Checked<Joining<BarsCopy>> {
-  const {
-    track = null,
-    every_track = false,
-    from_start_bar,
-    from_end_bar,
-    to_start_bar,
-    times,
-    variation = null,
-    extend = false,
-  } = fieldsInUse(input, { track: "", variation: "" });
+  const { track, every_track = false, from_start_bar, from_end_bar, to_start_bar, times, variation, extend = false } = fieldsInUse(input, { track: "", variation: "" });
   if (
     typeof every_track !== "boolean" ||
     !isTrackIfNeeded(track, !every_track) ||
@@ -271,14 +263,15 @@ function notesTargeted(target: unknown, track: unknown, startBar: unknown, endBa
 }
 
 export function transformNotesRequest(input: unknown, selected: readonly NoteRef[]): Checked<NotesTransform> {
-  const {
-    target,
-    track = null,
-    start_bar = null,
-    end_bar = null,
-    operation,
-    ...fields
-  } = fieldsInUse(input, { track: "", start_bar: NOT_IN_USE, end_bar: NOT_IN_USE, semitones: NOT_IN_USE, count: NOT_IN_USE, velocity: NOT_IN_USE, percent: NOT_IN_USE });
+  const { target, track, start_bar, end_bar, operation, ...fields } = fieldsInUse(input, {
+    track: "",
+    start_bar: NOT_IN_USE,
+    end_bar: NOT_IN_USE,
+    semitones: NOT_IN_USE,
+    count: NOT_IN_USE,
+    velocity: NOT_IN_USE,
+    percent: NOT_IN_USE,
+  });
   const transform = changeFrom(TRANSFORM_OPERATION_TABLE, operation, fields);
   const targeted = notesTargeted(target, track, start_bar, end_bar);
   if (!transform || !targeted) {
@@ -297,8 +290,6 @@ export function transformNotesRequest(input: unknown, selected: readonly NoteRef
   }
   return { request: { notes: [...selected], track: null, startBar: null, endBar: null, transform } };
 }
-
-const leftAsItIs = (value: unknown) => value === UNCHANGED || value === null;
 
 const isBarOrNone = (value: unknown): value is number | null => value === null || isBarNumber(value);
 
@@ -330,10 +321,10 @@ const KEY_LEFT: KeyAsked = { key: null, clearKey: false };
 const KEY_CLEARED: KeyAsked = { key: null, clearKey: true };
 
 function keyAsked(root: unknown, scale: unknown): KeyAsked | null {
-  if (leftAsItIs(root) && leftAsItIs(scale)) return KEY_LEFT;
-  if (root === NO_KEY && leftAsItIs(scale)) return KEY_CLEARED;
+  if (root === null && scale === null) return KEY_LEFT;
+  if (root === NO_KEY && scale === null) return KEY_CLEARED;
   const note = typeof root === "string" ? NOTE_NAMES.indexOf(root) : -1;
-  if (note >= 0 && typeof scale === "string" && scale !== UNCHANGED) return { key: { root: note, scale }, clearKey: false };
+  if (note >= 0 && typeof scale === "string") return { key: { root: note, scale }, clearKey: false };
   return null;
 }
 
@@ -348,14 +339,14 @@ const setProjectNeeds = (input: unknown) =>
   `Got ${JSON.stringify(input)}`;
 
 export function setProjectRequest(input: unknown, scales: readonly Listed[]): Checked<ProjectSettings> {
-  const {
-    length_bars = null,
-    loop_start_bar = null,
-    loop_end_bar = null,
-    tempo_bpm = null,
-    key_root = UNCHANGED,
-    key_scale = UNCHANGED,
-  } = fieldsInUse(input, { length_bars: NOT_IN_USE, loop_start_bar: NOT_IN_USE, loop_end_bar: NOT_IN_USE, tempo_bpm: NOT_IN_USE });
+  const { length_bars, loop_start_bar, loop_end_bar, tempo_bpm, key_root, key_scale } = fieldsInUse(input, {
+    length_bars: NOT_IN_USE,
+    loop_start_bar: NOT_IN_USE,
+    loop_end_bar: NOT_IN_USE,
+    tempo_bpm: NOT_IN_USE,
+    key_root: UNCHANGED,
+    key_scale: UNCHANGED,
+  });
   const loop = loopAsked(loop_start_bar, loop_end_bar);
   const key = keyAsked(key_root, key_scale);
   if (!isBarOrNone(length_bars) || !isTempoOrNone(tempo_bpm) || !loop || !key) return refused(setProjectNeeds(input));
@@ -393,7 +384,7 @@ const isVolumeOrLeft = (value: unknown): value is number | null =>
 const noneAsked = (...values: unknown[]) => values.every((value) => value === null);
 
 export function mixTrackRequest(input: unknown): Checked<MixChange> {
-  const { track, muted = null, soloed = null, volume = null } = fieldsInUse(input, { volume: LEAVE_VOLUME }, ["muted", "soloed"]);
+  const { track, muted, soloed, volume } = fieldsInUse(input, { volume: LEAVE_VOLUME }, ["muted", "soloed"]);
   if (!isName(track) || !isSwitchOrLeft(muted) || !isSwitchOrLeft(soloed) || !isVolumeOrLeft(volume) || noneAsked(muted, soloed, volume)) {
     return refused(
       'INVALID_INPUT: mix_track needs track (its name) and at least one of muted ("on" or "off"), soloed ("on" ' +
@@ -407,7 +398,7 @@ export function mixTrackRequest(input: unknown): Checked<MixChange> {
 const isNameOrNone = (value: unknown): value is string | null => value === null || isName(value);
 
 function gridAsked(grid: unknown): number | null | Malformed {
-  if (leftAsItIs(grid)) return null;
+  if (grid === null) return null;
   return isStepName(grid) ? STEP_TICKS[grid] : MALFORMED;
 }
 
@@ -415,19 +406,19 @@ function selectionAsked(select: unknown, picked: Bars | null | Malformed): ViewC
   if (select === "bars") return picked ?? MALFORMED;
   if (picked !== null) return MALFORMED;
   if (select === "none") return "none";
-  return leftAsItIs(select) ? null : MALFORMED;
+  return select === null ? null : MALFORMED;
 }
 
 export function setViewRequest(input: unknown): Checked<ViewChange> {
-  const {
-    track = null,
-    grid = UNCHANGED,
-    show_start_bar = null,
-    show_end_bar = null,
-    select = UNCHANGED,
-    select_start_bar = null,
-    select_end_bar = null,
-  } = fieldsInUse(input, { track: "", show_start_bar: NOT_IN_USE, show_end_bar: NOT_IN_USE, select_start_bar: NOT_IN_USE, select_end_bar: NOT_IN_USE });
+  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar } = fieldsInUse(input, {
+    track: "",
+    grid: UNCHANGED,
+    show_start_bar: NOT_IN_USE,
+    show_end_bar: NOT_IN_USE,
+    select: UNCHANGED,
+    select_start_bar: NOT_IN_USE,
+    select_end_bar: NOT_IN_USE,
+  });
   const gridTicks = gridAsked(grid);
   const bars = barsOf(show_start_bar, show_end_bar);
   const selection = selectionAsked(select, barsOf(select_start_bar, select_end_bar));
@@ -449,7 +440,7 @@ export function setViewRequest(input: unknown): Checked<ViewChange> {
 }
 
 export function setNotesBehindRequest(input: unknown): Checked<ViewChange> {
-  const { all = null, track = null, on_others = null, others_here = null } = fieldsInUse(input, { track: "" }, ["all", "on_others", "others_here"]);
+  const { all, track, on_others, others_here } = fieldsInUse(input, { track: "" }, ["all", "on_others", "others_here"]);
   const forATrack = !noneAsked(on_others, others_here);
   if (
     !isSwitchOrLeft(all) ||

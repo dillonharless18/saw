@@ -199,6 +199,11 @@ describe("what set_view's input asks for", () => {
     expect(setViewRequest({ ...LEAVE, show_start_bar: 5, show_end_bar: 8 })).toEqual({ request: { ...NO_VIEW_CHANGE, bars: { startBar: 5, endBar: 8 } } });
   });
 
+  it("takes a field left out, or null, as one not in use", () => {
+    expect(setViewRequest({ track: "Bass" })).toEqual({ request: { ...NO_VIEW_CHANGE, track: "Bass" } });
+    expect(setViewRequest({ track: "Bass", grid: null, select: null, show_start_bar: null })).toEqual({ request: { ...NO_VIEW_CHANGE, track: "Bass" } });
+  });
+
   it("selects nothing, or the notes in bars only with select \"bars\"", () => {
     expect(setViewRequest({ ...LEAVE, select: "none" })).toEqual({ request: { ...NO_VIEW_CHANGE, select: "none" } });
     expect(setViewRequest({ ...LEAVE, select: "bars", select_start_bar: 2, select_end_bar: 2 })).toEqual({

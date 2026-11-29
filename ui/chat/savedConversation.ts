@@ -90,10 +90,13 @@ export function useSavedConversation({
     return said;
   }
 
-  async function write(): Promise<WhyNotSaved> {
+  function write(): Promise<WhyNotSaved> {
     const when = whenToWrite(loaded, unreadableOnDisk.current, conversation.length);
     if (when === "onceLoaded") writeAskedBeforeLoaded.current = true;
-    if (when !== "now") return null;
+    return when === "now" ? writeNow() : Promise.resolve(null);
+  }
+
+  async function writeNow(): Promise<WhyNotSaved> {
     const thisWrite = recorded(aWriteStarts(writes.current));
     lastSent.current = conversationText;
     try {

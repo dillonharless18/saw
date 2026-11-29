@@ -12,6 +12,7 @@ import {
   type ModelRequest,
   type ModelTurn,
   type StopReason,
+  type ToolSpec,
 } from "./provider";
 
 type BetaMessage = Anthropic.Beta.BetaMessage;
@@ -102,6 +103,48 @@ export function toModelError(error: unknown): ModelError {
   return new ModelError("other", messageOf(error));
 }
 
+type StreamParams = Parameters<Anthropic["beta"]["messages"]["stream"]>[0];
+type MessageStream = ReturnType<Anthropic["beta"]["messages"]["stream"]>;
+type StreamEvent = Anthropic.Beta.BetaRawMessageStreamEvent;
+
+const toolParam = (tool: ToolSpec): Anthropic.Beta.BetaToolUnion => ({
+  name: tool.name,
+  description: tool.description,
+  input_schema: tool.inputSchema as Anthropic.Beta.BetaTool.InputSchema,
+  strict: true,
+  eager_input_streaming: true,
+});
+
+const paramsOf = (request: ModelRequest): StreamParams => ({
+  model: MODEL,
+  max_tokens: MAX_TOKENS,
+  betas: [FALLBACK_BETA],
+  fallbacks: "default",
+  thinking: { type: "adaptive" },
+  output_config: { effort: "medium" },
+  cache_control: { type: "ephemeral" },
+  system: request.system,
+  tools: request.tools.map(toolParam),
+  messages: request.messages.map(toParam),
+});
+
+function modelEventOf(event: StreamEvent): ModelEvent | null {
+  if (event.type === "content_block_delta" && event.delta.type === "text_delta") return { type: "text", delta: event.delta.text };
+  if (event.type === "content_block_start" && event.content_block.type === "fallback") return { type: "restart" };
+  return null;
+}
+
+const isBrokenToolInput = (error: unknown) =>
+  error instanceof Anthropic.AnthropicError && !(error instanceof Anthropic.APIError);
+
+async function* modelEventsOf(stream: MessageStream): AsyncGenerator<ModelEvent, BetaMessage> {
+  for await (const event of stream) {
+    const modelEvent = modelEventOf(event);
+    if (modelEvent) yield modelEvent;
+  }
+  return await stream.finalMessage();
+}
+
 export function createClaudeProvider(options: ClaudeProviderOptions): ModelProvider {
   const client = new Anthropic({
     apiKey: options.apiKey,
@@ -111,49 +154,13 @@ export function createClaudeProvider(options: ClaudeProviderOptions): ModelProvi
   });
 
   async function* streamTurn(request: ModelRequest, signal?: AbortSignal): AsyncIterable<ModelEvent> {
-    for (let brokenInputs = 0; ; ) {
-      const stream = client.beta.messages.stream({
-        model: MODEL,
-        max_tokens: MAX_TOKENS,
-        betas: [FALLBACK_BETA],
-        fallbacks: "default",
-        thinking: { type: "adaptive" },
-        // Set explicitly: reading and describing notes does not need more.
-        output_config: { effort: "medium" },
-        // Caches the stable prefix (tools, system, earlier turns) between requests.
-        cache_control: { type: "ephemeral" },
-        system: request.system,
-        // `tool_choice` stays at its default, auto.
-        tools: request.tools.map((tool) => ({
-          name: tool.name,
-          description: tool.description,
-          input_schema: tool.inputSchema as Anthropic.Beta.BetaTool.InputSchema,
-          strict: true,
-          // Inputs stream as written and arrive unvalidated; each tool checks its own.
-          eager_input_streaming: true,
-        })),
-        messages: request.messages.map(toParam),
-      },
-      // Dropping the request stops the model writing (and the user paying for) the rest.
-      { signal });
-
+    for (let brokenInputs = 0; ; brokenInputs += 1) {
+      const stream = client.beta.messages.stream(paramsOf(request), { signal });
       let message: BetaMessage;
       try {
-        for await (const event of stream) {
-          if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
-            yield { type: "text", delta: event.delta.text };
-          } else if (event.type === "content_block_start" && event.content_block.type === "fallback") {
-            // The first model declined partway; what it wrote is void.
-            yield { type: "restart" };
-          }
-        }
-        message = await stream.finalMessage();
+        message = yield* modelEventsOf(stream);
       } catch (error) {
-        // An SDK error that is not an API failure is tool input it could not
-        // parse as JSON. The call never completed, so ask for the turn again.
-        const brokenInput = error instanceof Anthropic.AnthropicError && !(error instanceof Anthropic.APIError);
-        if (!brokenInput || brokenInputs >= MAX_BROKEN_INPUT_RETRIES) throw toModelError(error);
-        brokenInputs += 1;
+        if (!isBrokenToolInput(error) || brokenInputs >= MAX_BROKEN_INPUT_RETRIES) throw toModelError(error);
         yield { type: "restart" };
         continue;
       }

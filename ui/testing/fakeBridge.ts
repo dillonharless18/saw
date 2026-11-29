@@ -242,6 +242,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async newProject(meter: TimeSignature): Promise<ProjectView> {
       fake.newProjectCalls.push(meter);
       fake.savedAs = null;
+      fake.conversationWaiting = false;
       reportPlaying(false);
       fake.openProposal = null;
       const ticksPerBeat = (960 * 4) / meter.denominator;
@@ -265,6 +266,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async newFromDemo(): Promise<ProjectView> {
       fake.demoCalls += 1;
       fake.savedAs = null;
+      fake.conversationWaiting = false;
       reportPlaying(false);
       fake.openProposal = null;
       return fake.demo;
@@ -285,10 +287,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (name === null) return null;
       if (fake.refuseSave !== null) throw fake.refuseSave;
       fake.savedAs = name;
+      fake.conversationWaiting = false;
       return { name, project: fake.afterSave };
     },
     chats: {} as Record<string, SavedChatEntry[]>,
     chatSaves: [] as SavedChatEntry[][],
+    conversationWaiting: false,
     refuseChat: null as string | null,
     async loadChat(): Promise<SavedChatEntry[]> {
       if (fake.refuseChat !== null) throw fake.refuseChat;
@@ -296,7 +300,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     },
     async saveChat(entries: SavedChatEntry[]): Promise<ChatSaved> {
       fake.chatSaves.push(entries);
-      if (fake.savedAs === null) return "waitingForFirstSave";
+      if (fake.savedAs === null) {
+        fake.conversationWaiting = entries.length > 0;
+        return "waitingForFirstSave";
+      }
       fake.chats[fake.savedAs] = entries;
       return "written";
     },
@@ -336,6 +343,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (fake.pickedInOpenPanel === null) return null;
       if (fake.refuseOpen !== null) throw fake.refuseOpen;
       fake.savedAs = fake.pickedInOpenPanel.name;
+      fake.conversationWaiting = false;
       reportPlaying(false);
       fake.openProposal = null;
       return fake.pickedInOpenPanel;

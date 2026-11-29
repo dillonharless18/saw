@@ -5,20 +5,30 @@ use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, Window, WindowEvent, Wry};
 
 use crate::AppState;
+use crate::where_saved::WhereSaved;
 
 const QUIT_REQUESTED: &str = "quit-requested";
 pub(crate) const MENU_ID: &str = "quit";
 
-fn has_unsaved_changes(app: &AppHandle) -> bool {
-    has_unsaved_changes_in(&app.state::<AppState>().session)
+fn has_unsaved_work(app: &AppHandle) -> bool {
+    let state = app.state::<AppState>();
+    has_unsaved_work_in(&state.session, &state.where_saved)
+}
+
+fn has_unsaved_work_in(session: &Mutex<Session>, where_saved: &Mutex<WhereSaved>) -> bool {
+    has_unsaved_changes_in(session) || conversation_waiting_in(where_saved)
 }
 
 fn has_unsaved_changes_in(session: &Mutex<Session>) -> bool {
     session.lock().is_ok_and(|session| session.has_unsaved_changes())
 }
 
+fn conversation_waiting_in(where_saved: &Mutex<WhereSaved>) -> bool {
+    where_saved.lock().is_ok_and(|where_saved| where_saved.conversation_waiting())
+}
+
 fn asked_before_quitting(app: &AppHandle) -> bool {
-    has_unsaved_changes(app) && app.emit(QUIT_REQUESTED, ()).is_ok()
+    has_unsaved_work(app) && app.emit(QUIT_REQUESTED, ()).is_ok()
 }
 
 pub(crate) fn quit_or_ask(app: &AppHandle) {
@@ -76,6 +86,7 @@ fn stock_quit_item(menu: &Menu<Wry>) -> tauri::Result<Option<(Submenu<Wry>, Pred
 mod tests {
     use super::*;
     use saw_core::{Command, Project};
+    use std::path::PathBuf;
     use std::sync::Arc;
 
     #[test]
@@ -103,6 +114,44 @@ mod tests {
         .join();
         assert!(session.is_poisoned());
         assert!(!has_unsaved_changes_in(&session));
+    }
+
+    #[test]
+    fn a_never_saved_project_with_nothing_said_has_nothing_to_lose() {
+        assert!(!conversation_waiting_in(&Mutex::new(WhereSaved::NotYet)));
+    }
+
+    #[test]
+    fn a_conversation_waiting_for_the_first_save_is_work_to_lose() {
+        assert!(conversation_waiting_in(&Mutex::new(WhereSaved::NotYet.with_conversation_sent(true))));
+    }
+
+    #[test]
+    fn where_the_project_is_saved_that_cannot_be_read_has_no_conversation_to_lose() {
+        let where_saved = Arc::new(Mutex::new(WhereSaved::NotYetWithAConversationWaiting));
+        let poisoner = Arc::clone(&where_saved);
+        let _ = std::thread::spawn(move || {
+            let _held = poisoner.lock().unwrap();
+            panic!("poison the lock on where the project is saved");
+        })
+        .join();
+        assert!(where_saved.is_poisoned());
+        assert!(!conversation_waiting_in(&where_saved));
+    }
+
+    #[test]
+    fn quitting_asks_when_the_music_is_unsaved_or_a_conversation_waits_for_the_first_save() {
+        let edited = || {
+            let mut session = Session::new(Project::demo());
+            session.edit(vec![Command::SetTempo { bpm: 90.0 }]).unwrap();
+            session
+        };
+        let asks = |session: Session, where_saved: WhereSaved| has_unsaved_work_in(&Mutex::new(session), &Mutex::new(where_saved));
+        assert!(!asks(Session::new(Project::demo()), WhereSaved::NotYet));
+        assert!(asks(edited(), WhereSaved::NotYet));
+        assert!(asks(Session::new(Project::demo()), WhereSaved::NotYetWithAConversationWaiting));
+        assert!(asks(edited(), WhereSaved::NotYetWithAConversationWaiting));
+        assert!(!asks(Session::new(Project::demo()), WhereSaved::In(PathBuf::from("/Music/SAW/Song.saw"))));
     }
 
     #[test]

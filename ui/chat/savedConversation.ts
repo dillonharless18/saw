@@ -40,14 +40,14 @@ export function useSavedConversation({
       .loadChat()
       .then((saved) => {
         if (!current) return;
-        onDisk.current = JSON.stringify(saved);
+        lastSent.current = JSON.stringify(saved);
         setEarlier(saved);
       })
       .catch((error) => {
         if (!current) return;
         setStorageError(`${messageOf(error)}. It will be replaced when this conversation is next saved.`);
         unreadableOnDisk.current = true;
-        onDisk.current = JSON.stringify([]);
+        lastSent.current = JSON.stringify([]);
         setEarlier([]);
       });
     return () => {
@@ -63,7 +63,7 @@ export function useSavedConversation({
     [earlier, entries, accepted, doneSteps],
   );
   const conversationText = useMemo(() => JSON.stringify(conversation), [conversation]);
-  const onDisk = useRef<string | null>(null);
+  const lastSent = useRef<string | null>(null);
   const unreadableOnDisk = useRef(false);
   const writeAskedBeforeLoaded = useRef(false);
   const loaded = earlier !== null;
@@ -81,10 +81,8 @@ export function useSavedConversation({
     const thisWrite = ++writesStarted.current;
     try {
       const outcome = await bridge.saveChat(conversation);
-      if (outcome === "written") {
-        onDisk.current = conversationText;
-        unreadableOnDisk.current = false;
-      }
+      lastSent.current = conversationText;
+      if (outcome === "written") unreadableOnDisk.current = false;
       if (thisWrite > latestWriteAnswered.current) {
         latestWriteAnswered.current = thisWrite;
         setLatestWriteOutcome(outcome);
@@ -92,7 +90,7 @@ export function useSavedConversation({
       setStorageError(null);
       return null;
     } catch (error) {
-      onDisk.current = conversationText;
+      lastSent.current = conversationText;
       const why = messageOf(error);
       setStorageError(why);
       return why;
@@ -104,7 +102,7 @@ export function useSavedConversation({
 
   useEffect(function keepTheSavedConversationCurrent() {
     if (!loaded) return;
-    if (conversationText !== onDisk.current || writeAskedBeforeLoaded.current) {
+    if (conversationText !== lastSent.current || writeAskedBeforeLoaded.current) {
       writeAskedBeforeLoaded.current = false;
       latestWrite.current();
     }

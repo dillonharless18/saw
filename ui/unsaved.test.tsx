@@ -366,7 +366,39 @@ describe("a conversation in a never-saved project", () => {
     await waitFor(() => expect(name()).toBe("Waltz"));
   });
 
-  it("no longer counts after Clear chat: the marker goes and New asks nothing", async () => {
+  it("asks when Quit is chosen or the window is closed, and Don't Save quits writing nothing", async () => {
+    const { bridge, user } = await talkedTo();
+    await untilShownAsEdited();
+    expect(bridge.conversationWaiting).toBe(true);
+    await act(async () => bridge.requestQuit());
+    expect(prompt()!.textContent).toContain("Save changes to “Untitled”?");
+    expect(bridge.quitCalls).toBe(0);
+    await answer(user, "Don't Save");
+
+    expect(bridge.quitCalls).toBe(1);
+    expect(bridge.saveCalls).toEqual([]);
+    expect(bridge.chats).toEqual({});
+  });
+
+  it("saves the project where the user says and the conversation with it, then quits, on Save", async () => {
+    const { bridge, user } = await talkedTo((b) => (b.nameInSavePanel = "Sketch"));
+    await untilShownAsEdited();
+    let chatsWhenQuitting: Record<string, SavedChatEntry[]> = {};
+    const quit = bridge.quit;
+    bridge.quit = async () => {
+      chatsWhenQuitting = structuredClone(bridge.chats);
+      return quit();
+    };
+    await act(async () => bridge.requestQuit());
+    await answer(user, "Save");
+
+    await waitFor(() => expect(bridge.quitCalls).toBe(1));
+    expect(bridge.saveCalls).toEqual([false]);
+    expect(chatsWhenQuitting).toEqual({ Sketch: conversation });
+    expect(bridge.conversationWaiting).toBe(false);
+  });
+
+  it("no longer counts after Clear chat: the marker goes, New asks nothing, and quitting has nothing to ask about", async () => {
     const { bridge, user } = await talkedTo();
     await untilShownAsEdited();
     await user.click(screen.getByRole("button", { name: "Clear chat" }));
@@ -374,6 +406,8 @@ describe("a conversation in a never-saved project", () => {
 
     await waitFor(() => expect(shownAsEdited()).toBe(false));
     expect(bridge.titles.at(-1)).toBe("Untitled");
+    expect(bridge.chatSaves.at(-1)).toEqual([]);
+    expect(bridge.conversationWaiting).toBe(false);
     await user.keyboard(NEW);
     expect(prompt()).toBeNull();
     expect(newDialog()).not.toBeNull();

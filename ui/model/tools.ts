@@ -59,18 +59,22 @@ const SWITCH = ["on", "off", UNCHANGED] as const;
 function inUse(input: unknown, notInUse: Record<string, number | string>, switches: readonly string[] = []): Record<string, unknown> {
   const fields = { ...((input ?? {}) as Record<string, unknown>) };
   for (const [name, unused] of Object.entries(notInUse)) {
-    const value = fields[name];
-    const blank = unused === "" && typeof value === "string" && value.trim() === "";
-    if (value === unused || blank) fields[name] = null;
+    if (saysNotInUse(fields[name], unused)) fields[name] = null;
   }
   for (const name of switches) {
-    const value = fields[name];
-    if (value === "on") fields[name] = true;
-    else if (value === "off") fields[name] = false;
-    else if (value === UNCHANGED) fields[name] = null;
+    const word = fields[name];
+    if (isSwitchWord(word)) fields[name] = SWITCH_SAYS[word];
   }
   return fields;
 }
+
+const isBlank = (value: unknown) => typeof value === "string" && value.trim() === "";
+
+const saysNotInUse = (value: unknown, unused: number | string) => value === unused || (unused === "" && isBlank(value));
+
+const SWITCH_SAYS: Readonly<Record<(typeof SWITCH)[number], boolean | null>> = { on: true, off: false, [UNCHANGED]: null };
+
+const isSwitchWord = (value: unknown): value is (typeof SWITCH)[number] => typeof value === "string" && Object.hasOwn(SWITCH_SAYS, value);
 
 /** A whole number. */
 const isWhole = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value);

@@ -12,6 +12,7 @@ export interface SavedConversationInputs {
   entries: readonly Entry[];
   accepted: readonly AcceptedProposal[];
   doneSteps: readonly number[];
+  musicUnsaved: boolean;
   onWaitingForFirstSave(waiting: boolean): void;
 }
 
@@ -29,6 +30,7 @@ export function useSavedConversation({
   entries,
   accepted,
   doneSteps,
+  musicUnsaved,
   onWaitingForFirstSave,
 }: SavedConversationInputs): SavedConversation {
   const [earlier, setEarlier] = useState<SavedChatEntry[] | null>(null);
@@ -69,6 +71,7 @@ export function useSavedConversation({
   const loaded = earlier !== null;
   const earlierOnScreen = earlier !== null && earlier.length > 0;
   const writesStarted = useRef(0);
+  const writesUnanswered = useRef(0);
   const latestWriteAnswered = useRef(0);
   const [latestWriteOutcome, setLatestWriteOutcome] = useState<ChatSaved | null>(null);
   const waitingForFirstSave = isWaitingForFirstSave(latestWriteOutcome, conversation);
@@ -79,6 +82,7 @@ export function useSavedConversation({
     if (when === "onceLoaded") writeAskedBeforeLoaded.current = true;
     if (when !== "now") return null;
     const thisWrite = ++writesStarted.current;
+    writesUnanswered.current += 1;
     lastSent.current = conversationText;
     try {
       const outcome = await bridge.saveChat(conversation);
@@ -93,6 +97,8 @@ export function useSavedConversation({
       const why = messageOf(error);
       setStorageError(why);
       return why;
+    } finally {
+      writesUnanswered.current -= 1;
     }
   }
   const latestWrite = useRef(write);
@@ -106,6 +112,11 @@ export function useSavedConversation({
       latestWrite.current();
     }
   }, [loaded, conversationText]);
+
+  useEffect(function writeWhatWaitedOnceTheMusicIsSaved() {
+    if (musicUnsaved || latestWriteOutcome !== "waitingForMusicSave" || writesUnanswered.current > 0) return;
+    latestWrite.current();
+  }, [musicUnsaved, latestWriteOutcome]);
 
   function forget() {
     setEarlier([]);

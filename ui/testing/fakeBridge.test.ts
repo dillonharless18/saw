@@ -409,3 +409,32 @@ describe("the fake bridge's conversation waiting for the first save, as the quit
     expect(fake.conversationWaiting).toBe(false);
   });
 });
+
+describe("the fake bridge's conversation in a saved project, held while the music is unsaved", () => {
+  const question: SavedChatEntry[] = [{ from: "user", text: "what is here?" }];
+  const louder = { type: "volume", volume: 0.5 } as const;
+
+  it("knows the music is unsaved from the last project it handed out, as Rust's session does", async () => {
+    expect(createFakeBridge({ ...emptyProject, unsaved: true }).musicUnsaved).toBe(true);
+    const fake = createFakeBridge(emptyProject);
+    expect(fake.musicUnsaved).toBe(false);
+    await fake.setTrackSetting(1, louder);
+    expect(fake.musicUnsaved).toBe(true);
+    await fake.saveProject(false);
+    expect(fake.musicUnsaved).toBe(false);
+  });
+
+  it("writes nothing while the music is unsaved, and writes the conversation once it is saved", async () => {
+    const fake = createFakeBridge(emptyProject);
+    fake.savedAs = "Song";
+    await fake.setTrackSetting(1, louder);
+
+    expect(await fake.saveChat(question)).toBe("waitingForMusicSave");
+    expect(fake.chats).toEqual({});
+    expect(fake.conversationWaiting).toBe(false);
+
+    await fake.saveProject(false);
+    expect(await fake.saveChat(question)).toBe("written");
+    expect(fake.chats.Song).toEqual(question);
+  });
+});

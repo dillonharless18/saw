@@ -125,7 +125,7 @@ export interface NamedProject {
   name: string;
 }
 
-export type ChatSaved = "written" | "waitingForFirstSave";
+export type ChatSaved = "written" | "waitingForFirstSave" | "waitingForMusicSave";
 
 export interface SavedChatEntry {
   from: "user" | "claude" | "notice";

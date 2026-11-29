@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use saw_core::Session;
 use saw_core::storage::ChatEntry;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -13,6 +14,19 @@ pub(crate) enum WhereSaved {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum ConversationWaits {
     ForFirstSave,
+    ForMusicSave,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Music {
+    Saved,
+    Unsaved,
+}
+
+impl Music {
+    pub(crate) fn of(session: &Session) -> Self {
+        if session.has_unsaved_changes() { Music::Unsaved } else { Music::Saved }
+    }
 }
 
 impl WhereSaved {
@@ -23,8 +37,12 @@ impl WhereSaved {
         }
     }
 
-    pub(crate) fn conversation_goes(&self) -> Result<&Path, ConversationWaits> {
-        self.folder().ok_or(ConversationWaits::ForFirstSave)
+    pub(crate) fn conversation_goes(&self, music: Music) -> Result<&Path, ConversationWaits> {
+        match (self.folder(), music) {
+            (None, _) => Err(ConversationWaits::ForFirstSave),
+            (Some(_), Music::Unsaved) => Err(ConversationWaits::ForMusicSave),
+            (Some(folder), Music::Saved) => Ok(folder),
+        }
     }
 
     pub(crate) fn conversation_waiting(&self) -> bool {
@@ -50,6 +68,7 @@ impl From<Option<PathBuf>> for WhereSaved {
 mod tests {
     use super::*;
     use saw_core::storage::Speaker;
+    use saw_core::{Command, Project};
 
     const CLEARED: &[ChatEntry] = &[];
 
@@ -95,6 +114,25 @@ mod tests {
     fn a_conversation_sent_to_a_saved_project_is_written_there_and_does_not_wait() {
         assert_eq!(WhereSaved::In(song()).with_conversation_sent(&a_question()), WhereSaved::In(song()));
         assert!(!WhereSaved::In(song()).conversation_waiting());
+    }
+
+    #[test]
+    fn the_conversation_is_written_only_in_a_saved_project_whose_music_matches_the_file() {
+        for never_saved in [WhereSaved::NotYet, WhereSaved::NotYetWithAConversationWaiting] {
+            for music in [Music::Saved, Music::Unsaved] {
+                assert_eq!(never_saved.conversation_goes(music), Err(ConversationWaits::ForFirstSave));
+            }
+        }
+        assert_eq!(WhereSaved::In(song()).conversation_goes(Music::Unsaved), Err(ConversationWaits::ForMusicSave));
+        assert_eq!(WhereSaved::In(song()).conversation_goes(Music::Saved), Ok(song().as_path()));
+    }
+
+    #[test]
+    fn the_music_is_unsaved_exactly_while_the_session_has_unsaved_changes() {
+        let mut session = Session::new(Project::demo());
+        assert_eq!(Music::of(&session), Music::Saved);
+        session.edit(vec![Command::SetTempo { bpm: 90.0 }]).unwrap();
+        assert_eq!(Music::of(&session), Music::Unsaved);
     }
 
     #[test]

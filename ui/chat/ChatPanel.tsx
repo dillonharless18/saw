@@ -75,6 +75,7 @@ export interface ChatPanelProps {
   redoStep: number | null;
   onUndoStep(step: number): void;
   onBusy?(busy: boolean): void;
+  musicUnsaved: boolean;
   onWaitingForFirstSave(waiting: boolean): void;
   onProject(project: ProjectView): void;
   onAccept(): void;
@@ -135,6 +136,7 @@ export function ChatPanel({
   redoStep,
   onUndoStep,
   onBusy,
+  musicUnsaved,
   onWaitingForFirstSave,
   onProject,
   onAccept,
@@ -173,6 +175,7 @@ export function ChatPanel({
     entries,
     accepted,
     doneSteps,
+    musicUnsaved,
     onWaitingForFirstSave,
   });
   const inFlight = useRef<Reply | null>(null);

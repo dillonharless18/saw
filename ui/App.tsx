@@ -847,6 +847,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           ref={chat}
           key={projectsOpened}
           onBusy={setClaudeBusy}
+          musicUnsaved={project?.unsaved ?? false}
           onWaitingForFirstSave={setConversationWaitingForFirstSave}
           bridge={bridge}
           selection={selection}

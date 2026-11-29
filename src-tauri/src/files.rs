@@ -7,7 +7,7 @@ use tauri::menu::{IsMenuItem, Menu, MenuItem, MenuItemKind, PredefinedMenuItem, 
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::where_saved::{ConversationWaits, WhereSaved};
+use crate::where_saved::{ConversationWaits, Music, WhereSaved};
 use crate::{AppState, ProjectView, lock, replace_project};
 
 const PROJECTS_FOLDER_IN_MUSIC: &str = "SAW";
@@ -209,12 +209,14 @@ pub(crate) fn load_chat(state: tauri::State<'_, AppState>) -> Result<Vec<ChatEnt
 pub(crate) enum ChatSaved {
     Written,
     WaitingForFirstSave,
+    WaitingForMusicSave,
 }
 
 impl From<ConversationWaits> for ChatSaved {
     fn from(waits: ConversationWaits) -> Self {
         match waits {
             ConversationWaits::ForFirstSave => ChatSaved::WaitingForFirstSave,
+            ConversationWaits::ForMusicSave => ChatSaved::WaitingForMusicSave,
         }
     }
 }
@@ -233,9 +235,10 @@ fn where_the_conversation_sent_goes(
     state: &AppState,
     conversation: &[ChatEntry],
 ) -> Result<Result<PathBuf, ConversationWaits>, String> {
+    let session = lock(&state.session, "session")?;
     let mut where_saved = lock(&state.where_saved, "where saved")?;
     *where_saved = std::mem::take(&mut *where_saved).with_conversation_sent(conversation);
-    Ok(where_saved.conversation_goes().map(Path::to_path_buf))
+    Ok(where_saved.conversation_goes(Music::of(&session)).map(Path::to_path_buf))
 }
 
 fn chat_not_shown_words(error: &StorageError) -> String {
@@ -424,6 +427,13 @@ mod tests {
     fn the_pages_words_for_what_saving_the_conversation_did_are_the_ones_written_here() {
         assert_eq!(page_json(ChatSaved::Written), "written");
         assert_eq!(page_json(ChatSaved::WaitingForFirstSave), "waitingForFirstSave");
+        assert_eq!(page_json(ChatSaved::WaitingForMusicSave), "waitingForMusicSave");
+    }
+
+    #[test]
+    fn the_page_is_told_what_the_conversation_waits_for() {
+        assert_eq!(page_json(ChatSaved::from(ConversationWaits::ForFirstSave)), "waitingForFirstSave");
+        assert_eq!(page_json(ChatSaved::from(ConversationWaits::ForMusicSave)), "waitingForMusicSave");
     }
 
     #[test]

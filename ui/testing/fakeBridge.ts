@@ -96,6 +96,27 @@ export const emptyProject: ProjectView = {
 
 const NO_LABEL = "";
 
+function unsavedIn(answer: unknown): boolean | null {
+  if (typeof answer !== "object" || answer === null) return null;
+  if ("unsaved" in answer && typeof answer.unsaved === "boolean") return answer.unsaved;
+  return "project" in answer ? unsavedIn(answer.project) : null;
+}
+
+function heedingWhetherTheMusicIsUnsaved(fake: { musicUnsaved: boolean } & Record<string, unknown>) {
+  const heard = (answer: unknown) => {
+    const unsaved = unsavedIn(answer);
+    if (unsaved !== null) fake.musicUnsaved = unsaved;
+    return answer;
+  };
+  for (const [name, method] of Object.entries(fake)) {
+    if (typeof method !== "function") continue;
+    fake[name] = (...args: unknown[]) => {
+      const answer = method(...args);
+      return answer instanceof Promise ? answer.then(heard) : answer;
+    };
+  }
+}
+
 const isLabelled = (label: string) => label !== NO_LABEL;
 
 const named = (name: string) => (t: TrackView) => t.name === name;
@@ -290,6 +311,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     chats: {} as Record<string, SavedChatEntry[]>,
     chatSaves: [] as SavedChatEntry[][],
     conversationWaiting: false,
+    musicUnsaved: project.unsaved,
     refuseChat: null as string | null,
     async loadChat(): Promise<SavedChatEntry[]> {
       if (fake.refuseChat !== null) throw fake.refuseChat;
@@ -301,6 +323,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         fake.conversationWaiting = entries.length > 0;
         return "waitingForFirstSave";
       }
+      if (fake.musicUnsaved) return "waitingForMusicSave";
       fake.chats[fake.savedAs] = entries;
       return "written";
     },
@@ -602,6 +625,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       };
     },
   } satisfies Bridge & Record<string, unknown>;
+  heedingWhetherTheMusicIsUnsaved(fake);
   function joined(open: ProposalView, label: string, part: ProposalPart): ProposalView {
     const refusal = mixedLabelRefusal(open, label);
     if (refusal !== null) throw refusal;

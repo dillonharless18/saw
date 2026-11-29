@@ -32,7 +32,12 @@ wait on any of this.
   in the order the page asks, so each reads or writes the folder of the
   project that was open when the page asked, never one opened since. With
   no folder yet, `save_chat` records whether the conversation sent has
-  anything in it, for the quit check.
+  anything in it, for the quit check. `save_chat` decides whether the
+  conversation may be written while it holds the session lock, then where
+  the project is saved: only into a folder, and only while the session has
+  no unsaved changes, so an edit cannot slip in between the check and the
+  decision. Otherwise it answers what the conversation waits for. It lets
+  both go before writing the file.
 - Every change that can alter what sounds hands the engine the session
   again, a refused edit too, since a refusal still closes an open
   proposal, and a mix or track setting, since the engine plays each track

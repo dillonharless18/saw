@@ -47,9 +47,8 @@ describe("the ruler's drawing calls", () => {
     },
   );
 
-  function drawRuler({ viewport, meter = FOUR_FOUR, playheadTick = 1_000, loop = { startTick: 960, endTick: 4_800 } }: Drawn) {
-    frame = [];
-    render(
+  function rulerOf({ viewport, meter = FOUR_FOUR, playheadTick = 1_000, loop = { startTick: 960, endTick: 4_800 } }: Drawn, themeVersion = 0) {
+    return (
       <Ruler
         viewport={viewport}
         gutter={44}
@@ -58,12 +57,17 @@ describe("the ruler's drawing calls", () => {
         loop={loop}
         lengthTicks={BARS(64)}
         grid={240}
-        themeVersion={0}
+        themeVersion={themeVersion}
         onSeek={() => {}}
         onLoopDrag={() => {}}
         onLoop={() => {}}
-      />,
+      />
     );
+  }
+
+  function drawRuler(drawn: Drawn) {
+    frame = [];
+    render(rulerOf(drawn));
     return frame;
   }
 
@@ -114,6 +118,21 @@ describe("the ruler's drawing calls", () => {
       />,
     );
     expect(frame).toEqual([]);
+  });
+
+  it("does not redraw for a fresh viewport and meter that hold the same view", () => {
+    const { rerender } = render(rulerOf({ viewport: view(0, BARS(2)) }));
+    frame = [];
+    rerender(rulerOf({ viewport: view(0, BARS(2)), meter: { ...FOUR_FOUR }, loop: { startTick: 960, endTick: 4_800 } }));
+    expect(frame).toEqual([]);
+  });
+
+  it("redraws in the new colours when the theme changes", () => {
+    const { rerender } = render(rulerOf({ viewport: view(0, BARS(2)) }));
+    document.documentElement.style.setProperty("--surface", "dark-surface");
+    frame = [];
+    rerender(rulerOf({ viewport: view(0, BARS(2)) }, 1));
+    expect(frame.slice(0, 3)).toEqual(["setTransform(1, 0, 0, 1, 0, 0)", "fillStyle = dark-surface", "fillRect(0, 0, 812, 22)"]);
   });
 
   it("sizes the canvas for the screen's pixel ratio and scales its drawing to match", () => {

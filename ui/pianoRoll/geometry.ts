@@ -256,24 +256,23 @@ export interface RulerMark {
 const MIN_BAR_LABEL_GAP = 28;
 const MIN_BEAT_TICK_GAP = 6;
 
-function barsPerLabel(pxPerBar: number): number {
-  let bars = 1;
-  while (bars * pxPerBar < MIN_BAR_LABEL_GAP) bars *= 2;
-  return bars;
-}
-
-function ticksBetweenMarks(meter: Meter, pxPerTick: number): number {
-  const labelEvery = barsPerLabel(meter.ticksPerBar * pxPerTick);
-  const beatsShow = labelEvery === 1 && meter.ticksPerBeat * pxPerTick >= MIN_BEAT_TICK_GAP;
-  return beatsShow ? meter.ticksPerBeat : labelEvery * meter.ticksPerBar;
+function barsPerLabelAt(meter: Meter, pxPerTick: number): number {
+  let barsPerLabel = 1;
+  while (barsPerLabel * meter.ticksPerBar * pxPerTick < MIN_BAR_LABEL_GAP) barsPerLabel *= 2;
+  return barsPerLabel;
 }
 
 export function rulerMarks(vp: Viewport, meter: Meter): RulerMark[] {
-  const step = ticksBetweenMarks(meter, vp.width / (vp.endTick - vp.startTick));
+  const pxPerTick = vp.width / (vp.endTick - vp.startTick);
+  const barsPerLabel = barsPerLabelAt(meter, pxPerTick);
+  const showBeats = barsPerLabel === 1 && meter.ticksPerBeat * pxPerTick >= MIN_BEAT_TICK_GAP;
+  const step = showBeats ? meter.ticksPerBeat : meter.ticksPerBar;
   const marks: RulerMark[] = [];
   for (let tick = Math.ceil(vp.startTick / step) * step; tick <= vp.endTick; tick += step) {
     const onBar = tick % meter.ticksPerBar === 0;
-    marks.push({ x: tickToX(tick, vp), bar: onBar ? tick / meter.ticksPerBar + 1 : null });
+    const barIndex = tick / meter.ticksPerBar;
+    if (onBar && barIndex % barsPerLabel !== 0) continue;
+    marks.push({ x: tickToX(tick, vp), bar: onBar ? barIndex + 1 : null });
   }
   return marks;
 }

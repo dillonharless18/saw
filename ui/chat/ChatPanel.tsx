@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref, type RefObject } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
 
 import type { ViewChange, ViewChanged } from "../viewChange";
 import type {
@@ -34,6 +34,7 @@ import { EarlierConversation } from "./EarlierConversation";
 import { ProposalCard, type ProposalAnswers } from "./ProposalCard";
 import { SettingsCard } from "./SettingsCard";
 import { draftKey, draftPlaceholder, keepsEnterOutOfTheBox, type DraftKeyAction } from "./draftKeys";
+import { canClear, showsEmptyHint, type PanelState } from "./panelRules";
 import { questionContext } from "./questionContext";
 import { failureSaid, outcomeSaid } from "./replyOutcome";
 import { SYSTEM_PROMPT, withContext } from "./systemPrompt";
@@ -88,6 +89,40 @@ export interface ChatPanelProps {
 }
 
 const nothing = () => {};
+
+interface CurrentEntryProps {
+  entry: Entry;
+  open: ProposalView | null;
+  accepted: readonly AcceptedProposal[];
+  answers: ProposalAnswers;
+  settingsCard(change: SettingsChange): ReactNode;
+}
+
+function CurrentEntry({ entry, open, accepted, answers, settingsCard }: CurrentEntryProps) {
+  const { proposal } = entry;
+  return (
+    <div data-entry className={`chat-entry from-${entry.from}`}>
+      {entry.text}
+      {proposal && (
+        <ProposalCard
+          open={open?.id === proposal.id ? open : null}
+          accepted={accepted.find((a) => a.id === proposal.id)}
+          {...answers}
+        />
+      )}
+      {entry.settings?.map(settingsCard)}
+    </div>
+  );
+}
+
+function StillOpen({ proposal, answers }: { proposal: ProposalView; answers: ProposalAnswers }) {
+  return (
+    <div data-entry className="chat-entry from-notice">
+      This proposal is still open.
+      <ProposalCard open={proposal} accepted={undefined} {...answers} />
+    </div>
+  );
+}
 
 export function ChatPanel({
   ref,
@@ -379,6 +414,12 @@ export function ChatPanel({
     inputRef.current?.focus();
   }
 
+  const panel: PanelState = {
+    answering,
+    confirmingClear,
+    conversationLength: conversation.length,
+    keyReady: key.status === "ready",
+  };
   const answers: ProposalAnswers = { onAccept, onReject, onHear, onSelect: onSelectVariation };
   const runDraftKey: Record<DraftKeyAction, (box: HTMLTextAreaElement) => void> = {
     send: () => send(),
@@ -402,8 +443,8 @@ export function ChatPanel({
   return (
     <aside className="chat" aria-label="Chat">
       <ChatHeader
-        canClear={!answering && !confirmingClear && conversation.length > 0}
-        keyReady={key.status === "ready"}
+        canClear={canClear(panel)}
+        keyReady={panel.keyReady}
         answering={answering}
         onClear={() => setConfirmingClear(true)}
         onChangeKey={changeKey}
@@ -419,26 +460,18 @@ export function ChatPanel({
         )}
         <EarlierConversation earlier={earlier} />
         {earlierOnScreen && <EarlierDivider />}
-        {conversation.length === 0 && !pending && key.status === "ready" && <EmptyHint />}
+        {showsEmptyHint(panel) && <EmptyHint />}
         {entries.map((entry) => (
-          <div key={entry.id} data-entry className={`chat-entry from-${entry.from}`}>
-            {entry.text}
-            {entry.proposal && (
-              <ProposalCard
-                open={proposal?.id === entry.proposal.id ? proposal : null}
-                accepted={accepted.find((a) => a.id === entry.proposal?.id)}
-                {...answers}
-              />
-            )}
-            {entry.settings?.map(settingsCard)}
-          </div>
+          <CurrentEntry
+            key={entry.id}
+            entry={entry}
+            open={proposal}
+            accepted={accepted}
+            answers={answers}
+            settingsCard={settingsCard}
+          />
         ))}
-        {proposal && !pending && hasNoCard(proposal, entries) && (
-          <div data-entry className="chat-entry from-notice">
-            This proposal is still open.
-            <ProposalCard open={proposal} accepted={undefined} {...answers} />
-          </div>
-        )}
+        {proposal && !pending && hasNoCard(proposal, entries) && <StillOpen proposal={proposal} answers={answers} />}
         {pending && (
           <LiveReply text={pending.text} activity={pending.activity}>
             {proposal && writtenButNotCarded(proposal, writtenThisAnswer.current, carded.current) && (

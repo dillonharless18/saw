@@ -13,23 +13,21 @@ describe("the read_region tool", () => {
     expect(text).toBe("notes in bars 1 to 2");
   });
 
-  it("refuses input that is not two whole bar numbers, without calling the core", async () => {
+  it("refuses input that is not two whole bar numbers the core's bar count can hold, without calling the core", async () => {
     const bridge = createFakeBridge();
     const tool = readRegionTool(bridge);
     await expect(tool.run({ start_bar: 1 })).rejects.toThrow("INVALID_INPUT");
     await expect(tool.run({ start_bar: "1", end_bar: 2 })).rejects.toThrow("INVALID_INPUT");
     await expect(tool.run({ start_bar: 1.5, end_bar: 2 })).rejects.toThrow("INVALID_INPUT");
     await expect(tool.run(null)).rejects.toThrow("INVALID_INPUT");
-    // Values the core's bar count cannot hold would fail in transit with no useful message.
     await expect(tool.run({ start_bar: -1, end_bar: 2 })).rejects.toThrow("INVALID_INPUT");
     await expect(tool.run({ start_bar: 1, end_bar: 2 ** 40 })).rejects.toThrow("INVALID_INPUT");
     expect(bridge.regionCalls).toEqual([]);
   });
 
-  it("passes on the core's explanation of a bad range", async () => {
+  it("passes on the core's explanation of a bad range, which Tauri rejects with as a string", async () => {
     const bridge = createFakeBridge();
     bridge.region = () => {
-      // Tauri rejects with the command's error string.
       throw "bad bar range: start_bar 3, end_bar 2.";
     };
     await expect(readRegionTool(bridge).run({ start_bar: 3, end_bar: 2 })).rejects.toThrow(
@@ -45,7 +43,6 @@ describe("the read_region tool", () => {
 
 describe("the write_notes tool", () => {
   const INPUT = { track: "Synth", start_bar: 1, end_bar: 2, notes: "1.1.000 C4 1/4 v100" };
-  /** The id of a proposal left open by an earlier question. */
   const OPEN_FROM_BEFORE = 7;
 
   it("proposes the notes, reports the proposal to the app and the summary to the model", async () => {
@@ -102,14 +99,14 @@ describe("the write_notes tool", () => {
 
   it("adds a variation to the set already open when asked to extend it", async () => {
     const bridge = createFakeBridge();
-    const openBefore = 7; // a set from an earlier question
-    const tool = writeNotesTool(bridge, () => {}, { answering: () => null, open: () => openBefore });
+    const setFromAnEarlierQuestion = 7;
+    const tool = writeNotesTool(bridge, () => {}, { answering: () => null, open: () => setFromAnEarlierQuestion });
 
     await tool.run({ ...INPUT, variation: "4", extend: true });
     await tool.run({ ...INPUT, variation: "5", extend: false });
 
     expect(bridge.writeCalls.map((w) => [w.variation, w.into])).toEqual([
-      ["4", openBefore],
+      ["4", setFromAnEarlierQuestion],
       ["5", null],
     ]);
   });
@@ -148,7 +145,6 @@ describe("the write_notes tool", () => {
     await tool.run({ ...INPUT, track: "Drums", variation: null, extend: false });
     await tool.run({ ...INPUT, track: "Bass", variation: null, extend: false });
 
-    // The first starts a proposal, in place of the one left open; the second joins the first.
     expect(bridge.writeCalls.map((w) => [w.track, w.into])).toEqual([
       ["Drums", null],
       ["Bass", 1],
@@ -156,13 +152,12 @@ describe("the write_notes tool", () => {
     expect(bridge.proposalsOpened).toBe(1);
   });
 
-  it("refuses a label that is not text", async () => {
+  it("refuses a label that is not text, and takes a blank one, as models often say none, for a plain write", async () => {
     const bridge = createFakeBridge();
     const tool = writeNotesTool(bridge, () => {});
     await expect(tool.run({ ...INPUT, variation: 2 })).rejects.toThrow("INVALID_INPUT");
     expect(bridge.writeCalls).toEqual([]);
 
-    // An empty label is how a model often says "none": a plain write.
     await tool.run({ ...INPUT, variation: "  " });
     expect(bridge.writeCalls[0]).toMatchObject({ variation: null, into: null });
   });
@@ -175,7 +170,6 @@ describe("the write_notes tool", () => {
 });
 
 describe("the set_project tool", () => {
-  /** A call that leaves everything alone, to spread a change over. */
   const NOTHING = { length_bars: null, loop_start_bar: null, loop_end_bar: null, tempo_bpm: null };
 
   it("changes the settings the model names and reports what the core did", async () => {
@@ -186,7 +180,6 @@ describe("the set_project tool", () => {
     const result = await tool.run({ length_bars: 8, loop_start_bar: 7, loop_end_bar: 8, tempo_bpm: 97.5 });
 
     expect(bridge.settingsCalls).toEqual([settingsAsked({ lengthBars: 8, loopStartBar: 7, loopEndBar: 8, tempoBpm: 97.5 })]);
-    // The fake core starts from 2 bars at 120 bpm.
     const changes = ["Length 2 → 8 bars", "Loop → bars 7 to 8", "Tempo 120 → 97.5 bpm"];
     expect(result).toBe(`Done: ${changes.join("; ")}.`);
     expect(applied).toEqual([{ step: 1, changes }]);
@@ -208,13 +201,13 @@ describe("the set_project tool", () => {
     const tool = setProjectTool(bridge, () => {});
     const bad = [
       null,
-      NOTHING, // nothing to change
+      NOTHING,
       { ...NOTHING, length_bars: 2.5 },
       { ...NOTHING, length_bars: "8" },
       { ...NOTHING, length_bars: -1 },
       { ...NOTHING, tempo_bpm: "fast" },
       { ...NOTHING, tempo_bpm: Number.NaN },
-      { ...NOTHING, loop_start_bar: 3 }, // half a loop
+      { ...NOTHING, loop_start_bar: 3 },
       { ...NOTHING, loop_end_bar: 4 },
       { ...NOTHING, loop_start_bar: 0, loop_end_bar: 2 },
     ];
@@ -250,7 +243,6 @@ describe("the set_project tool and the key", () => {
     key_root: "unchanged",
     key_scale: "unchanged",
   };
-  /** The scales the core is said to have, for these tests. */
   const SCALES = [
     { id: "major", name: "Major" },
     { id: "minor", name: "Minor" },
@@ -270,11 +262,10 @@ describe("the set_project tool and the key", () => {
     ]);
   });
 
-  it("takes the project out of its key when the root is \"none\"", async () => {
+  it("takes the project out of its key when the root is \"none\" and the scale unchanged, left out or null", async () => {
     const { bridge, tool: setProject } = tool();
 
     await setProject.run({ ...NOTHING, key_root: "none" });
-    // Leaving the scale out, or null, is taken as unchanged too.
     await setProject.run({ length_bars: null, key_root: "none", key_scale: null });
 
     expect(bridge.settingsCalls).toEqual([settingsAsked({ clearKey: true }), settingsAsked({ clearKey: true })]);
@@ -301,15 +292,15 @@ describe("the set_project tool and the key", () => {
     expect(bridge.settingsCalls).toEqual([]);
   });
 
-  it("refuses a key it cannot make sense of, without calling the core", async () => {
+  it("refuses a key it cannot make sense of, a flat among them since roots are written as sharps, without calling the core", async () => {
     const { bridge, tool: setProject } = tool();
     const bad = [
-      { ...NOTHING, key_root: "A" }, // a note with no scale
+      { ...NOTHING, key_root: "A" },
       { ...NOTHING, key_root: "A", key_scale: null },
-      { ...NOTHING, key_scale: "minor" }, // a scale with no note
+      { ...NOTHING, key_scale: "minor" },
       { ...NOTHING, key_root: "none", key_scale: "minor" },
       { ...NOTHING, key_root: "H", key_scale: "minor" },
-      { ...NOTHING, key_root: "Bb", key_scale: "minor" }, // flats are written as sharps
+      { ...NOTHING, key_root: "Bb", key_scale: "minor" },
       { ...NOTHING, key_root: 9, key_scale: "minor" },
     ];
     for (const input of bad) await expect(setProject.run(input)).rejects.toThrow("INVALID_INPUT");
@@ -325,7 +316,7 @@ describe("the set_project tool and the key", () => {
     expect(bridge.settingsCalls).toEqual([]);
   });
 
-  it("offers the model exactly the notes and the scales there are, as plain text choices", () => {
+  it("offers the model exactly the notes and the scales there are, as plain text choices, never on a field that may be null", () => {
     const { properties } = setProjectTool(createFakeBridge(), () => {}, SCALES).spec.inputSchema as {
       properties: Record<string, { type: unknown; enum?: unknown[] }>;
     };
@@ -333,8 +324,6 @@ describe("the set_project tool and the key", () => {
     const notes = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
     expect(properties.key_root.enum).toEqual([...notes, "none", "unchanged"]);
     expect(properties.key_scale.enum).toEqual(["major", "minor", "minor-pentatonic", "unchanged"]);
-    // Anthropic's API refuses a list of choices on a field that may also be null
-    // (400: "Enum value 'C' does not match declared type '['string', 'null']'").
     for (const field of [properties.key_root, properties.key_scale]) {
       expect(field.type).toBe("string");
       expect(field.enum).not.toContain(null);
@@ -354,7 +343,6 @@ describe("the set_project tool and the key", () => {
 });
 
 describe("the transform_notes tool", () => {
-  /** A call with every field an operation does not use left empty, to spread one over. */
   const NOTHING = {
     target: "bars",
     track: "Synth",
@@ -365,7 +353,6 @@ describe("the transform_notes tool", () => {
     velocity: null,
     percent: null,
   };
-  /** The notes selected when the question was asked. */
   const SELECTED = [
     { clipId: 1, noteId: 4 },
     { clipId: 1, noteId: 7 },
@@ -378,6 +365,8 @@ describe("the transform_notes tool", () => {
   };
   const inBars = { notes: null, track: "Synth", startBar: 1, endBar: 2 };
 
+  const EIGHTH_TICKS = 480;
+
   it("proposes each kind of change over a range of bars, in the core's terms", async () => {
     const { bridge, transform } = tool();
 
@@ -388,8 +377,7 @@ describe("the transform_notes tool", () => {
 
     expect(bridge.transformCalls).toEqual([
       { ...inBars, transform: { type: "transpose", semitones: 7 } },
-      // An eighth note is 480 ticks.
-      { ...inBars, transform: { type: "quantise", stepTicks: 480 } },
+      { ...inBars, transform: { type: "quantise", stepTicks: EIGHTH_TICKS } },
       { ...inBars, transform: { type: "setVelocity", velocity: 64 } },
       { ...inBars, transform: { type: "scaleVelocity", percent: 80 } },
     ]);
@@ -423,18 +411,18 @@ describe("the transform_notes tool", () => {
     expect(bridge.transformCalls).toEqual([]);
   });
 
-  it("refuses malformed input without calling the core", async () => {
+  it("refuses malformed input, a step named for what every object has among it, without calling the core", async () => {
     const { bridge, transform } = tool();
     const bad = [
       null,
       { ...NOTHING, operation: "reverse" },
-      { ...NOTHING, operation: "transpose" }, // no semitones
+      { ...NOTHING, operation: "transpose" },
       { ...NOTHING, operation: "transpose", semitones: 1.5 },
       { ...NOTHING, operation: "transpose", semitones: 0 },
-      { ...NOTHING, operation: "quantise" }, // step "none"
+      { ...NOTHING, operation: "quantise" },
       { ...NOTHING, operation: "quantise", step: "1/3" },
-      { ...NOTHING, operation: "quantise", step: "toString" }, // a name every object has
-      { ...NOTHING, operation: "transpose", semitones: 128 }, // further than there are notes
+      { ...NOTHING, operation: "quantise", step: "toString" },
+      { ...NOTHING, operation: "transpose", semitones: 128 },
       { ...NOTHING, operation: "transpose", semitones: -1e10 },
       { ...NOTHING, operation: "scale_velocity", percent: 1e10 },
       { ...NOTHING, operation: "set_velocity" },
@@ -443,7 +431,7 @@ describe("the transform_notes tool", () => {
       { ...NOTHING, operation: "scale_velocity" },
       { ...NOTHING, operation: "scale_velocity", percent: 0 },
       { ...NOTHING, operation: "transpose", semitones: 2, target: "everything" },
-      { ...NOTHING, operation: "transpose", semitones: 2, track: null }, // bars with no track
+      { ...NOTHING, operation: "transpose", semitones: 2, track: null },
       { ...NOTHING, operation: "transpose", semitones: 2, start_bar: 0 },
       { ...NOTHING, operation: "transpose", semitones: 2, end_bar: null },
     ];
@@ -490,7 +478,6 @@ describe("the transform_notes tool", () => {
 });
 
 describe("the change_track tool", () => {
-  /** A call with every field, as strict tool use sends it: `changed` over nothing asked. */
   const call = (changed: object) => ({ operation: "add", track: null, name: null, sound: "none", ...changed });
   const tool = (bridge = createFakeBridge()) => ({ bridge, run: changeTrackTool(bridge, () => {}, SOUNDS).run });
 
@@ -506,13 +493,11 @@ describe("the change_track tool", () => {
     ]);
   });
 
-  it("duplicates a track, with the copy named or left to be named after the original", async () => {
+  it("duplicates a track, with the copy named or left to be named after the original, and never no track", async () => {
     const { bridge, run } = tool();
 
-    // The fake's project has one track, "Synth".
     await run(call({ operation: "duplicate", track: "Synth" }));
     await run(call({ operation: "duplicate", track: "Synth", name: " Synth, an octave up " }));
-    // A copy needs a track to be a copy of.
     await expect(run(call({ operation: "duplicate" }))).rejects.toThrow("INVALID_INPUT");
 
     expect(bridge.trackChanges).toEqual([
@@ -551,10 +536,8 @@ describe("the change_track tool", () => {
     const malformed = [
       null,
       call({ operation: "tidy" }),
-      // An add with no sound, or a name that is not text or is blank.
       call({ operation: "add" }),
       call({ operation: "add", sound: "bass", name: 3 }),
-      // A rename, a delete or a change of sound with nothing to act on, or nothing to change it to.
       call({ operation: "rename", name: "Lead" }),
       call({ operation: "rename", track: "Synth" }),
       call({ operation: "delete" }),
@@ -608,7 +591,6 @@ describe("the change_track tool", () => {
 });
 
 describe("the transform_notes tool moving notes, changing their length, and moving hits to other pads", () => {
-  /** A call over bar 1 of "Synth" with every other field as strict tool use sends it when unused. */
   const call = (changed: object) => ({
     target: "bars",
     track: "Synth",
@@ -634,10 +616,9 @@ describe("the transform_notes tool moving notes, changing their length, and movi
     expect(await run({ operation: "move", step: "1/4", count: -1 })).toEqual([{ type: "move", ticks: -QUARTER_TICKS }]);
   });
 
-  it("gives notes a length that is a count of steps, or a share of their own", async () => {
+  it("gives notes a length that is a count of steps, a share of their own, or their own changed by an amount, as dragging a note's end does", async () => {
     expect(await run({ operation: "set_length", step: "1/4", count: 4 })).toEqual([{ type: "setLength", ticks: 4 * QUARTER_TICKS }]);
     expect(await run({ operation: "scale_length", percent: 50 })).toEqual([{ type: "scaleLength", percent: 50 }]);
-    // By an amount, each from its own length: what dragging a note's end does.
     expect(await run({ operation: "change_length", step: "1/16", count: -1 })).toEqual([
       { type: "changeLength", ticks: -SIXTEENTH_TICKS },
     ]);
@@ -647,7 +628,6 @@ describe("the transform_notes tool moving notes, changing their length, and movi
     const bridge = createFakeBridge();
     const tool = transformNotesTool(bridge, () => {}, () => []);
     const malformed = [
-      // A move with no step, no count, or of nothing; a length of nothing or less; a share of nothing.
       call({ operation: "move", count: 2 }),
       call({ operation: "move", step: "1/16" }),
       call({ operation: "move", step: "1/16", count: 0 }),
@@ -656,7 +636,6 @@ describe("the transform_notes tool moving notes, changing their length, and movi
       call({ operation: "set_length", step: "1/4", count: -2 }),
       call({ operation: "scale_length", percent: 0 }),
       call({ operation: "change_length", step: "1/16", count: 0 }),
-      // More steps than any project has.
       call({ operation: "move", step: "1/32", count: 32_001 }),
     ];
 
@@ -694,11 +673,6 @@ describe("the transform_notes tool moving notes, changing their length, and movi
 });
 
 describe("every tool the model is offered", () => {
-  // Anthropic's API, with strict tool use, answered 400 to a field declared
-  // `type: ["string", "null"]` with an `enum`: "Enum value 'C' does not match
-  // declared type '['string', 'null']'". Tests cannot ask the API, so this
-  // holds every schema to the rule it gave: a list of choices only on a field
-  // of one plain type, every choice of that type.
   const tools = claudeTools({
     bridge: createFakeBridge(),
     scales: [{ id: "major", name: "Major" }],
@@ -786,7 +760,6 @@ describe("the copy_bars tool", () => {
       { ...INPUT, times: 0 },
       { ...INPUT, times: 1.5 },
       { ...INPUT, to_start_bar: 0 },
-      // A track left out is not every track: that is said outright, and then with no track named.
       { ...INPUT, track: "" },
       { ...INPUT, every_track: true },
       { ...INPUT, every_track: "yes" },
@@ -796,7 +769,6 @@ describe("the copy_bars tool", () => {
     }
     expect(bridge.copyCalls).toEqual([]);
 
-    // More copies than a project has bars, and a label that is not text.
     await expect(tool.run({ ...INPUT, times: 1_000 })).rejects.toThrow("INVALID_INPUT");
     await expect(tool.run({ ...INPUT, variation: 2 })).rejects.toThrow("INVALID_INPUT");
     expect(bridge.copyCalls).toEqual([]);
@@ -807,7 +779,6 @@ describe("the copy_bars tool", () => {
 });
 
 describe("the mix_track tool", () => {
-  /** A call with every field, as strict tool use sends it: `changed` over nothing asked. */
   const call = (changed: object) => ({ track: "Bass", muted: null, soloed: null, volume: null, ...changed });
   const HALF = 50;
 
@@ -832,7 +803,6 @@ describe("the mix_track tool", () => {
     const tool = mixTrackTool(bridge, () => {});
     const malformed = [
       null,
-      // Nothing asked for, no track, and values that are not what each field takes.
       call({}),
       call({ track: " ", muted: true }),
       call({ muted: "yes" }),
@@ -873,7 +843,6 @@ describe("the mix_track tool", () => {
 });
 
 describe("the set_view tool", () => {
-  /** A call with every field, as strict tool use sends it: `changed` over nothing asked. */
   const call = (changed: object) => ({
     track: null,
     grid: "unchanged",
@@ -885,7 +854,6 @@ describe("the set_view tool", () => {
     ...changed,
   });
   const EIGHTH_TICKS = 480;
-  /** A view that records what it was asked and answers that it did it, with this selection set. */
   const recording = (selection: { clipId: number; noteId: number }[] | null = null) => {
     const asked: ViewChange[] = [];
     const onView = async (change: ViewChange) => {
@@ -929,14 +897,11 @@ describe("the set_view tool", () => {
     const { asked, onView } = recording();
     const tool = setViewTool(onView);
     const malformed = [
-      // Nothing asked for at all: an empty track is one left as it is.
       call({}),
       call({ track: " " }),
       call({ grid: "1/3" }),
-      // One end of the bars to show, or the two out of order.
       call({ show_start_bar: 5 }),
       call({ show_start_bar: 8, show_end_bar: 5 }),
-      // Bars to select with nothing saying to select them, and "bars" with none.
       call({ select_start_bar: 1, select_end_bar: 2 }),
       call({ select: "bars" }),
       call({ select: "all" }),
@@ -990,11 +955,8 @@ describe("the set_notes_behind tool", () => {
 });
 
 describe("a field of a tool that is not in use", () => {
-  // No field is "a type or null" (Anthropic's API refuses more than 16 such fields in a request): each says
-  // it is not in use with a plain value of its own type. A model that sends null all the same is still taken.
   const UNUSED_NUMBER = 0;
   const NO_TEXT = "";
-  /** What a field of words says to leave a thing as it is. */
   const LEFT_AS_IT_IS = "unchanged";
 
   it("is 0 for a bar, a count or a tempo, and an empty text for a track or a name", async () => {
@@ -1036,7 +998,6 @@ describe("a field of a tool that is not in use", () => {
     ]);
     expect(bridge.settingsCalls).toEqual([settingsAsked({ lengthBars: 8 })]);
     expect(bridge.trackChanges).toEqual([{ type: "add", name: null, sound: "bass" }]);
-    // Every track, said outright, goes to the core as no one track.
     expect(bridge.copyCalls).toMatchObject([{ track: null, variation: null }]);
   });
 

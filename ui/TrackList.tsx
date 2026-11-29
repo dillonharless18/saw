@@ -147,6 +147,273 @@ function NameBox({ name, onDone }: NameBoxProps) {
 /** The key code a key press carries while a character is being composed. */
 const COMPOSING = 229;
 
+const onSingleClick = (action: () => void) => (event: React.MouseEvent<HTMLButtonElement>) => {
+  if (event.detail > 1) return;
+  onClick(action)(event);
+};
+
+const isSameName = (typed: string, name: string) => typed.trim() === name;
+
+const showTitle = (name: string, isShown: boolean) =>
+  `${isShown ? `${name} is showing in the editor` : `Show ${name} in the editor`}. Double-click to rename it.`;
+
+const muteTitle = ({ name, muted }: TrackView) => (muted ? `${name} is muted. Click to hear it again.` : `Mute ${name}.`);
+
+const soloTitle = ({ name, soloed }: TrackView) =>
+  soloed
+    ? `${name} is soloed: tracks that are not soloed are silent. Click to end it.`
+    : `Solo ${name}: hear it without the tracks that are not soloed.`;
+
+const onOthersTitle = ({ name, shownOnOthers }: TrackView) =>
+  shownOnOthers
+    ? `${name}\u2019s notes are drawn behind the other tracks. Click to keep them to this track.`
+    : `${name}\u2019s notes are drawn nowhere but on this track. Click to show them behind the others.`;
+
+const othersHereTitle = ({ name, showsOthers }: TrackView) =>
+  showsOthers
+    ? `The other tracks\u2019 notes are drawn behind ${name}. Click to edit it on its own.`
+    : `No other track\u2019s notes are drawn behind ${name}. Click to show them.`;
+
+const deleteTitle = (name: string, several: boolean) =>
+  several
+    ? `Delete ${name} and its notes. \u2318Z brings it back.`
+    : "A project keeps at least one track, so this one cannot be deleted.";
+
+const allTracksTitle = (allShown: boolean) =>
+  allShown
+    ? "The other tracks\u2019 notes are drawn as outlines behind the track you are editing. Click to hide them all."
+    : "No track\u2019s notes are drawn behind another. Click to show them again.";
+
+interface TrackHeadProps {
+  track: TrackView;
+  isShown: boolean;
+  isProposed: boolean;
+  isRenaming: boolean;
+  sounds: readonly SoundView[];
+  onShow(): void;
+  onStartRename(): void;
+  onRenamed(): void;
+  onRename: TrackListProps["onRename"];
+  onSound: TrackListProps["onSound"];
+}
+
+function TrackHead({
+  track,
+  isShown,
+  isProposed,
+  isRenaming,
+  sounds,
+  onShow,
+  onStartRename,
+  onRenamed,
+  onRename,
+  onSound,
+}: TrackHeadProps) {
+  return (
+    <div className="track-head">
+      {isRenaming ? (
+        <NameBox
+          name={track.name}
+          onDone={async (typed) => {
+            const kept = typed === null || isSameName(typed, track.name) || (await onRename(track.id, typed));
+            if (kept) onRenamed();
+            return kept;
+          }}
+        />
+      ) : (
+        <button
+          type="button"
+          className={isShown ? "track is-shown" : "track"}
+          aria-current={isShown ? "true" : undefined}
+          title={showTitle(track.name, isShown)}
+          onClick={onClick(onShow)}
+          onDoubleClick={onStartRename}
+        >
+          {track.name}
+        </button>
+      )}
+      {isProposed && (
+        <span
+          className="track-proposed"
+          role="img"
+          aria-label={`${track.name}: the open proposal changes this track`}
+          title="The open proposal changes this track."
+        >
+          ●
+        </span>
+      )}
+      <select
+        className="track-sound"
+        aria-label={`${track.name}: sound`}
+        title={`What ${track.name} plays its notes with.`}
+        value={track.sound}
+        onChange={onChoice((sound) => onSound(track.id, sound))}
+      >
+        {sounds.map((sound) => (
+          <option key={sound.id} value={sound.id}>
+            {sound.name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+interface TrackMixProps {
+  track: TrackView;
+  restVolume: number;
+  onTrackSetting: TrackListProps["onTrackSetting"];
+}
+
+function TrackMix({ track, restVolume, onTrackSetting }: TrackMixProps) {
+  return (
+    <div className="track-mix" role="group" aria-label={`${track.name}: mix`}>
+      <Switch
+        label="M"
+        name={`${track.name}: mute`}
+        on={track.muted}
+        title={muteTitle(track)}
+        onFlip={() => onTrackSetting(track.id, { type: "muted", on: !track.muted })}
+      />
+      <Switch
+        label="S"
+        name={`${track.name}: solo`}
+        on={track.soloed}
+        title={soloTitle(track)}
+        onFlip={() => onTrackSetting(track.id, { type: "soloed", on: !track.soloed })}
+      />
+      <Fader
+        name={`${track.name}: volume`}
+        title={`${track.name}\u2019s volume: all the way up is as written. Option-click to put it back there.`}
+        volume={track.volume}
+        restVolume={restVolume}
+        onVolume={(volume) => onTrackSetting(track.id, { type: "volume", volume })}
+      />
+    </div>
+  );
+}
+
+interface BehindSwitchesProps {
+  track: TrackView;
+  allShown: boolean;
+  onTrackSetting: TrackListProps["onTrackSetting"];
+}
+
+function BehindSwitches({ track, allShown, onTrackSetting }: BehindSwitchesProps) {
+  return (
+    <div className="track-switches" role="group" aria-label={`${track.name}: other tracks\u2019 notes`}>
+      <Switch
+        label="On others"
+        owner={track.name}
+        on={track.shownOnOthers}
+        overruled={!allShown}
+        title={onOthersTitle(track)}
+        onFlip={() => onTrackSetting(track.id, { type: "shownOnOthers", on: !track.shownOnOthers })}
+      />
+      <Switch
+        label="Others here"
+        owner={track.name}
+        on={track.showsOthers}
+        overruled={!allShown}
+        title={othersHereTitle(track)}
+        onFlip={() => onTrackSetting(track.id, { type: "showsOthers", on: !track.showsOthers })}
+      />
+    </div>
+  );
+}
+
+interface RowToolsProps {
+  name: string;
+  several: boolean;
+  onDuplicate(): void;
+  onStartRename(): void;
+  onDelete(): void;
+}
+
+function RowTools({ name, several, onDuplicate, onStartRename, onDelete }: RowToolsProps) {
+  return (
+    <>
+      <button
+        type="button"
+        className="quiet track-tool"
+        aria-label={`Duplicate ${name}`}
+        title={`Duplicate ${name}: a copy with the same notes, straight after it. \u2318Z takes it away.`}
+        onClick={onSingleClick(onDuplicate)}
+      >
+        ⧉
+      </button>
+      <button
+        type="button"
+        className="quiet track-tool"
+        aria-label={`Rename ${name}`}
+        title={`Rename ${name}`}
+        onClick={onStartRename}
+      >
+        ✎
+      </button>
+      <button
+        type="button"
+        className="quiet track-tool"
+        aria-label={`Delete ${name}`}
+        title={deleteTitle(name, several)}
+        disabled={!several}
+        onClick={onSingleClick(onDelete)}
+      >
+        ✕
+      </button>
+    </>
+  );
+}
+
+interface TrackRowProps
+  extends Pick<TrackListProps, "restVolume" | "sounds" | "onRename" | "onSound" | "onTrackSetting">,
+    Pick<TrackHeadProps, "track" | "isShown" | "isProposed" | "isRenaming" | "onStartRename" | "onRenamed"> {
+  several: boolean;
+  allShown: boolean;
+  onShow(trackId: number): void;
+  onDuplicate(trackId: number): void;
+  onDelete(trackId: number): void;
+}
+
+function TrackRow({
+  track,
+  several,
+  allShown,
+  isRenaming,
+  restVolume,
+  onShow,
+  onDuplicate,
+  onDelete,
+  onStartRename,
+  onTrackSetting,
+  ...head
+}: TrackRowProps) {
+  return (
+    <li className="track-row">
+      <TrackHead
+        {...head}
+        track={track}
+        isRenaming={isRenaming}
+        onShow={() => onShow(track.id)}
+        onStartRename={onStartRename}
+      />
+      <TrackMix track={track} restVolume={restVolume} onTrackSetting={onTrackSetting} />
+      <div className="track-tools">
+        {several && <BehindSwitches track={track} allShown={allShown} onTrackSetting={onTrackSetting} />}
+        {!isRenaming && (
+          <RowTools
+            name={track.name}
+            several={several}
+            onDuplicate={() => onDuplicate(track.id)}
+            onStartRename={onStartRename}
+            onDelete={() => onDelete(track.id)}
+          />
+        )}
+      </div>
+    </li>
+  );
+}
+
 export function TrackList({
   tracks,
   shown,
@@ -163,185 +430,40 @@ export function TrackList({
   onTrackSetting,
   onOthersShown,
 }: TrackListProps) {
-  const all = othersShown;
-  // The track whose name is open for typing, if one is.
   const [renaming, setRenaming] = useState<number | null>(null);
-  // With one track there are no other tracks' notes to show or hide.
   const several = tracks.length > 1;
   return (
     <nav className="track-list" aria-label="Tracks">
       {several && (
         <Switch
           label="Show other tracks"
-          on={all}
-          title={
-            all
-              ? "The other tracks\u2019 notes are drawn as outlines behind the track you are editing. Click to hide them all."
-              : "No track\u2019s notes are drawn behind another. Click to show them again."
-          }
-          onFlip={() => onOthersShown(!all)}
+          on={othersShown}
+          title={allTracksTitle(othersShown)}
+          onFlip={() => onOthersShown(!othersShown)}
         />
       )}
       <ul className="track-rows">
-        {tracks.map((track) => {
-          const { shownOnOthers: seen, showsOthers: sees } = track;
-          return (
-            // A block for each track: its name and its sound on the first line, its mix and its switches under it.
-            <li key={track.id} className="track-row">
-              <div className="track-head">
-                {renaming === track.id ? (
-                  <NameBox
-                    name={track.name}
-                    onDone={async (name) => {
-                      // A name that is no different is not asked for; the rest is for the core to judge.
-                      const kept = name === null || name.trim() === track.name || (await onRename(track.id, name));
-                      if (kept) setRenaming(null);
-                      return kept;
-                    }}
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    className={track.id === shown ? "track is-shown" : "track"}
-                    aria-current={track.id === shown ? "true" : undefined}
-                    title={`${
-                      track.id === shown ? `${track.name} is showing in the editor` : `Show ${track.name} in the editor`
-                    }. Double-click to rename it.`}
-                    onClick={onClick(() => onShow(track.id))}
-                    onDoubleClick={() => setRenaming(track.id)}
-                  >
-                    {track.name}
-                  </button>
-                )}
-                {proposed.includes(track.id) && (
-                  <span
-                    className="track-proposed"
-                    role="img"
-                    aria-label={`${track.name}: the open proposal changes this track`}
-                    title="The open proposal changes this track."
-                  >
-                    ●
-                  </span>
-                )}
-                <select
-                  className="track-sound"
-                  aria-label={`${track.name}: sound`}
-                  title={`What ${track.name} plays its notes with.`}
-                  value={track.sound}
-                  onChange={onChoice((sound) => onSound(track.id, sound))}
-                >
-                  {sounds.map((sound) => (
-                    <option key={sound.id} value={sound.id}>
-                      {sound.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="track-mix" role="group" aria-label={`${track.name}: mix`}>
-                <Switch
-                  label="M"
-                  name={`${track.name}: mute`}
-                  on={track.muted}
-                  title={track.muted ? `${track.name} is muted. Click to hear it again.` : `Mute ${track.name}.`}
-                  onFlip={() => onTrackSetting(track.id, { type: "muted", on: !track.muted })}
-                />
-                <Switch
-                  label="S"
-                  name={`${track.name}: solo`}
-                  on={track.soloed}
-                  title={
-                    track.soloed
-                      ? `${track.name} is soloed: tracks that are not soloed are silent. Click to end it.`
-                      : `Solo ${track.name}: hear it without the tracks that are not soloed.`
-                  }
-                  onFlip={() => onTrackSetting(track.id, { type: "soloed", on: !track.soloed })}
-                />
-                <Fader
-                  name={`${track.name}: volume`}
-                  title={`${track.name}\u2019s volume: all the way up is as written. Option-click to put it back there.`}
-                  volume={track.volume}
-                  restVolume={restVolume}
-                  onVolume={(volume) => onTrackSetting(track.id, { type: "volume", volume })}
-                />
-              </div>
-              <div className="track-tools">
-                {several && (
-                  <div className="track-switches" role="group" aria-label={`${track.name}: other tracks\u2019 notes`}>
-                    <Switch
-                      label="On others"
-                      owner={track.name}
-                      on={seen}
-                      overruled={!all}
-                      title={
-                        seen
-                          ? `${track.name}\u2019s notes are drawn behind the other tracks. Click to keep them to this track.`
-                          : `${track.name}\u2019s notes are drawn nowhere but on this track. Click to show them behind the others.`
-                      }
-                      onFlip={() => onTrackSetting(track.id, { type: "shownOnOthers", on: !seen })}
-                    />
-                    <Switch
-                      label="Others here"
-                      owner={track.name}
-                      on={sees}
-                      overruled={!all}
-                      title={
-                        sees
-                          ? `The other tracks\u2019 notes are drawn behind ${track.name}. Click to edit it on its own.`
-                          : `No other track\u2019s notes are drawn behind ${track.name}. Click to show them.`
-                      }
-                      onFlip={() => onTrackSetting(track.id, { type: "showsOthers", on: !sees })}
-                    />
-                  </div>
-                )}
-                {/* Put away while the name is open: neither should cut across the typing. */}
-                {renaming !== track.id && (
-                  <>
-                    <button
-                      type="button"
-                      className="quiet track-tool"
-                      aria-label={`Duplicate ${track.name}`}
-                      title={`Duplicate ${track.name}: a copy with the same notes, straight after it. \u2318Z takes it away.`}
-                      onClick={(event) => {
-                        // The second click of a double-click would land on a row that has moved.
-                        if (event.detail > 1) return;
-                        onClick(() => onDuplicate(track.id))(event);
-                      }}
-                    >
-                      ⧉
-                    </button>
-                    <button
-                      type="button"
-                      className="quiet track-tool"
-                      aria-label={`Rename ${track.name}`}
-                      title={`Rename ${track.name}`}
-                      onClick={() => setRenaming(track.id)}
-                    >
-                      ✎
-                    </button>
-                    <button
-                      type="button"
-                      className="quiet track-tool"
-                      aria-label={`Delete ${track.name}`}
-                      title={
-                        several
-                          ? `Delete ${track.name} and its notes. \u2318Z brings it back.`
-                          : "A project keeps at least one track, so this one cannot be deleted."
-                      }
-                      disabled={!several}
-                      onClick={(event) => {
-                        // The second click of a double-click would land on the track that moved up into this one's place.
-                        if (event.detail > 1) return;
-                        onClick(() => onDelete(track.id))(event);
-                      }}
-                    >
-                      ✕
-                    </button>
-                  </>
-                )}
-              </div>
-            </li>
-          );
-        })}
+        {tracks.map((track) => (
+          <TrackRow
+            key={track.id}
+            track={track}
+            isShown={track.id === shown}
+            isProposed={proposed.includes(track.id)}
+            isRenaming={renaming === track.id}
+            several={several}
+            allShown={othersShown}
+            restVolume={restVolume}
+            sounds={sounds}
+            onShow={onShow}
+            onRename={onRename}
+            onDuplicate={onDuplicate}
+            onSound={onSound}
+            onDelete={onDelete}
+            onTrackSetting={onTrackSetting}
+            onStartRename={() => setRenaming(track.id)}
+            onRenamed={() => setRenaming(null)}
+          />
+        ))}
       </ul>
       <select
         className="track-add"

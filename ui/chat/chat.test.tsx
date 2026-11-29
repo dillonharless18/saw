@@ -15,6 +15,7 @@ import { createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { click, onLow, project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, turn, type Script } from "../testing/scriptedProvider";
+import { SYSTEM_PROMPT } from "./systemPrompt";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -159,6 +160,18 @@ describe("asking about the music", () => {
     await screen.findByText("Second answer.");
 
     expect(provider.requests[1].messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+  });
+
+  it("sends the same system prompt with every question, whatever changed between them, so it caches", async () => {
+    const { user, provider } = await renderApp([says("First answer."), says("Second answer.")]);
+
+    await send(user, "one");
+    await screen.findByText("First answer.");
+    await click(screen.getByLabelText("Piano roll"), onLow);
+    await send(user, "two");
+    await screen.findByText("Second answer.");
+
+    expect(provider.requests.map((request) => request.system)).toEqual([SYSTEM_PROMPT, SYSTEM_PROMPT]);
   });
 
   it("breaks the line on Shift+Enter instead of sending", async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { questionContext } from "./questionContext";
-import { EARLIER_CONVERSATION_NOTE } from "./systemPrompt";
+import { EARLIER_CONVERSATION_NOTE, withContext } from "./systemPrompt";
 
 const told = "Tempo 120 bpm.\nNothing is selected.\n\n";
 
@@ -21,6 +21,14 @@ describe("the context a question is sent with", () => {
   it("ends with a note about the earlier conversation while one is on screen", () => {
     expect(questionContext({ told, grid: "1/8", inView: null, earlierOnScreen: true })).toBe(
       `Tempo 120 bpm.\nNothing is selected.\nThe user's Grid step is 1/8.\n${EARLIER_CONVERSATION_NOTE}`,
+    );
+  });
+});
+
+describe("a question as Claude receives it", () => {
+  it("is the app's context in a project_context block, then the user's words", () => {
+    expect(withContext("  Tempo 120 bpm.\n", "what is here?")).toBe(
+      "<project_context>\nTempo 120 bpm.\n</project_context>\n\nwhat is here?",
     );
   });
 });

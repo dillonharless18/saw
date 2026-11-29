@@ -22,8 +22,17 @@ describe("a proposal card's words", () => {
 });
 
 describe("a card from an earlier session", () => {
-  it("says how its proposal was accepted, if it was", () => {
-    expect(howAccepted({ outcome: "accepted", variation: null, added: 2 })).toEqual({ outcome: "accepted", variation: null, added: 2 });
+  it("says how its proposal was accepted, if it was, and whether that was undone for good", () => {
+    expect(howAccepted({ outcome: "accepted", variation: null, added: 2, undone: false })).toEqual({
+      variation: null,
+      added: 2,
+      standing: "buried",
+    });
+    expect(howAccepted({ outcome: "accepted", variation: "Busy", added: 2, undone: true })).toEqual({
+      variation: "Busy",
+      added: 2,
+      standing: "gone",
+    });
     expect(howAccepted({ outcome: "discarded" })).toBeUndefined();
   });
 

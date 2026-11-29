@@ -12,7 +12,8 @@
       "proposal": {
         "outcome": "accepted",
         "variation": "Busy",
-        "added": 12
+        "added": 12,
+        "undone": false
       },
       "settings": [
         {
@@ -42,7 +43,8 @@
       "proposal": {
         "outcome": "accepted",
         "variation": null,
-        "added": 1
+        "added": 1,
+        "undone": true
       }
     },
     {

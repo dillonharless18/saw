@@ -493,7 +493,7 @@ mod chat {
         vec![
             says(Speaker::User, "make it busier\nand a bit faster"),
             ChatEntry {
-                proposal: Some(PastProposal::Accepted { variation: Some("Busy".to_string()), added: 12 }),
+                proposal: Some(PastProposal::Accepted { variation: Some("Busy".to_string()), added: 12, undone: false }),
                 settings: vec![
                     PastSettingsChange { changes: vec!["Tempo 120 → 126 bpm".to_string()], undone: false },
                     PastSettingsChange { changes: vec!["Length 4 → 8 bars".to_string()], undone: true },
@@ -502,7 +502,7 @@ mod chat {
             },
             ChatEntry { proposal: Some(PastProposal::Discarded), ..says(Speaker::Claude, "Another go.") },
             ChatEntry {
-                proposal: Some(PastProposal::Accepted { variation: None, added: 1 }),
+                proposal: Some(PastProposal::Accepted { variation: None, added: 1, undone: true }),
                 ..says(Speaker::Claude, "One note.")
             },
             says(Speaker::Notice, "The reply was cut off before it finished."),
@@ -615,6 +615,23 @@ mod chat {
         );
         let odd = with_file(r#"{"format": "saw-chat", "version": 1, "entries": [{"from": "nobody", "text": "hi"}]}"#);
         assert!(odd.to_string().starts_with("it is damaged: the chat file is not laid out as expected ("), "{odd}");
+    }
+
+    #[test]
+    fn an_accepted_proposal_saved_before_undo_was_recorded_opens_as_not_undone() {
+        let folder = song_folder("chat-before-undone");
+        fs::create_dir_all(&folder).unwrap();
+        let before_undone = r#"{"format": "saw-chat", "version": 1, "entries": [
+            {"from": "claude", "text": "Here.", "proposal": {"outcome": "accepted", "variation": null, "added": 2}}
+        ]}"#;
+        fs::write(folder.join("chat.json"), before_undone).unwrap();
+        assert_eq!(
+            storage::open_chat(&folder).unwrap(),
+            vec![ChatEntry {
+                proposal: Some(PastProposal::Accepted { variation: None, added: 2, undone: false }),
+                ..says(Speaker::Claude, "Here.")
+            }]
+        );
     }
 
     #[test]

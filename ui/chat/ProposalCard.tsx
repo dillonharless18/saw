@@ -1,5 +1,5 @@
 import type { Hearing, ProposalView } from "../bridge";
-import { proposalCardState, type AcceptedProposal } from "./entries";
+import { proposalCardState, undoneWords, type AcceptedCard } from "./entries";
 
 export const plural = (count: number) => `${count} ${count === 1 ? "note" : "notes"}`;
 
@@ -14,11 +14,9 @@ export const nothing = () => {};
 
 export const NO_ANSWERS: ProposalAnswers = { onAccept: nothing, onReject: nothing, onHear: nothing, onSelect: nothing };
 
-export type HowAccepted = Omit<AcceptedProposal, "id">;
-
 interface ProposalCardProps extends ProposalAnswers {
   open: ProposalView | null;
-  accepted: HowAccepted | undefined;
+  accepted: AcceptedCard | undefined;
   past?: boolean;
 }
 
@@ -104,7 +102,7 @@ function OpenAnswers({ open, onAccept, onReject, onHear, onSelect }: { open: Pro
   );
 }
 
-function AcceptedNote({ accepted, past }: { accepted: HowAccepted; past: boolean }) {
+function AcceptedNote({ accepted, past }: { accepted: AcceptedCard; past: boolean }) {
   return (
     <p className="muted small">
       Accepted{accepted.variation !== null && ` variation “${accepted.variation}”`}: {plural(accepted.added)} written
@@ -125,7 +123,8 @@ export function ProposalCard({ open, accepted, past = false, ...answers }: Propo
         </p>
       )}
       {open && <OpenAnswers open={open} {...answers} />}
-      {accepted && <AcceptedNote accepted={accepted} past={past} />}
+      {state === "accepted" && accepted && <AcceptedNote accepted={accepted} past={past} />}
+      {state === "undone" && accepted && <p className="muted small">{undoneWords(accepted.standing)}</p>}
       {state === "discarded" && <p className="muted small">Discarded</p>}
     </div>
   );

@@ -42,6 +42,7 @@ import { planView, type ViewChange, type ViewChanged, type ViewPlan } from "./vi
 import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
+import { acceptedStep } from "./chat/entries";
 import { createClaudeProvider } from "./model/claudeProvider";
 import type { ModelProvider } from "./model/provider";
 import {
@@ -635,10 +636,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const acceptProposal = useCallback(() => {
     if (!proposal) return;
     const { id } = proposal;
+    const newestStepBefore = stepAnUndoWouldUndo.current;
     const result = bridge.acceptProposal(id);
     result
-      .then(({ accepted, variation, notes }) => {
-        if (accepted) setAcceptedProposals((all) => [...all, { id, variation, added: notes.length }]);
+      .then(({ accepted, variation, notes, project }) => {
+        const step = acceptedStep(newestStepBefore, project.doneSteps);
+        if (accepted) setAcceptedProposals((all) => [...all, { id, variation, added: notes.length, step }]);
       })
       .catch(() => {});
     show(result);

@@ -42,7 +42,7 @@ const settingsCall: ToolCall = {
 
 const earlier: SavedChatEntry[] = [
   { from: "user", text: "make it busier" },
-  { from: "claude", text: "Two takes for you.", proposal: { outcome: "accepted", variation: "Busy", added: 12 } },
+  { from: "claude", text: "Two takes for you.", proposal: { outcome: "accepted", variation: "Busy", added: 12, undone: false } },
   { from: "claude", text: "Another go.", proposal: { outcome: "discarded" } },
   {
     from: "claude",
@@ -111,7 +111,7 @@ describe("saving the conversation", () => {
 
     await user.click(screen.getByRole("button", { name: "Accept" }));
     await waitFor(() =>
-      expect(bridge.chats[SONG][1].proposal).toEqual({ outcome: "accepted", variation: null, added: 0 }),
+      expect(bridge.chats[SONG][1].proposal).toEqual({ outcome: "accepted", variation: null, added: 0, undone: false }),
     );
   });
 

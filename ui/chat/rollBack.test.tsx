@@ -139,7 +139,7 @@ describe("the conversation waiting for the music to be saved", () => {
   it("is written with the music on Save, and reopens showing the card as Accepted", async () => {
     const { bridge, user } = await acceptedAProposal();
     await user.keyboard(SAVE);
-    await waitFor(() => expect(bridge.chats[SONG][1].proposal).toEqual({ outcome: "accepted", variation: null, added: 0 }));
+    await waitFor(() => expect(bridge.chats[SONG][1].proposal).toEqual({ outcome: "accepted", variation: null, added: 0, undone: false }));
     expect(bridge.saveCalls).toEqual([false]);
     expect(shownAsEdited()).toBe(false);
 

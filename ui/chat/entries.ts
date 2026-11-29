@@ -15,6 +15,13 @@ export interface AcceptedProposal {
   id: number;
   variation: string | null;
   added: number;
+  step: number | null;
+}
+
+export interface AcceptedCard {
+  variation: string | null;
+  added: number;
+  standing: Standing;
 }
 
 export interface Cards {
@@ -48,12 +55,22 @@ export function claimCards(
 export const acceptanceOf = (id: number, accepted: readonly AcceptedProposal[]): AcceptedProposal | undefined =>
   accepted.find((a) => a.id === id);
 
+export function acceptedStep(newestBefore: number | undefined, doneStepsAfter: readonly number[]): number | null {
+  const newestAfter = doneStepsAfter.at(-1);
+  return newestAfter === undefined || newestAfter === newestBefore ? null : newestAfter;
+}
+
 export function savedEntry(entry: Entry, accepted: readonly AcceptedProposal[], doneSteps: readonly number[]): SavedChatEntry {
   const saved: SavedChatEntry = { from: entry.from, text: entry.text };
   if (entry.proposal) {
     const accepting = acceptanceOf(entry.proposal.id, accepted);
     saved.proposal = accepting
-      ? { outcome: "accepted", variation: accepting.variation, added: accepting.added }
+      ? {
+          outcome: "accepted",
+          variation: accepting.variation,
+          added: accepting.added,
+          undone: !inEffect(acceptanceStanding(accepting.step, doneSteps, null)),
+        }
       : { outcome: "discarded" };
   }
   if (entry.settings) {
@@ -70,13 +87,34 @@ export function standingOf(step: number, doneSteps: readonly number[], redoStep:
   return redoStep === step ? "undone" : "gone";
 }
 
+export const acceptanceStanding = (step: number | null, doneSteps: readonly number[], redoStep: number | null): Standing =>
+  step === null ? "buried" : standingOf(step, doneSteps, redoStep);
+
+export function acceptedCardOf(
+  id: number,
+  accepted: readonly AcceptedProposal[],
+  doneSteps: readonly number[],
+  redoStep: number | null,
+): AcceptedCard | undefined {
+  const accepting = acceptanceOf(id, accepted);
+  if (!accepting) return undefined;
+  const { variation, added, step } = accepting;
+  return { variation, added, standing: acceptanceStanding(step, doneSteps, redoStep) };
+}
+
 export const inEffect = (standing: Standing) => standing === "latest" || standing === "buried";
 
-export type ProposalCardState = "open" | "accepted" | "discarded";
+export function undoneWords(standing: Standing): string | null {
+  if (standing === "undone") return "Undone · ⇧⌘Z brings it back";
+  return standing === "gone" ? "Undone" : null;
+}
 
-export function proposalCardState(open: ProposalView | null, accepted: object | undefined): ProposalCardState {
+export type ProposalCardState = "open" | "accepted" | "undone" | "discarded";
+
+export function proposalCardState(open: ProposalView | null, accepted: AcceptedCard | undefined): ProposalCardState {
   if (open) return "open";
-  return accepted ? "accepted" : "discarded";
+  if (!accepted) return "discarded";
+  return inEffect(accepted.standing) ? "accepted" : "undone";
 }
 
 export function hasNoCard(proposal: ProposalView, entries: readonly Entry[]): boolean {

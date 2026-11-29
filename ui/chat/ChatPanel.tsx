@@ -16,11 +16,12 @@ import { ask, type ChatEvent } from "../model/chat";
 import type { ModelMessage, ModelProvider } from "../model/provider";
 import { claudeTools } from "../model/tools";
 import {
-  acceptanceOf,
+  acceptedCardOf,
   claimCards,
   hasNoCard,
   standingOf,
   writtenButNotCarded,
+  type AcceptedCard,
   type AcceptedProposal,
   type Entry,
   type ProposalLink,
@@ -88,12 +89,12 @@ export interface ChatPanelProps {
 interface CurrentEntryProps {
   entry: Entry;
   open: ProposalView | null;
-  accepted: readonly AcceptedProposal[];
+  acceptedCard(id: number): AcceptedCard | undefined;
   answers: ProposalAnswers;
   settingsCard(change: SettingsChange): ReactNode;
 }
 
-function CurrentEntry({ entry, open, accepted, answers, settingsCard }: CurrentEntryProps) {
+function CurrentEntry({ entry, open, acceptedCard, answers, settingsCard }: CurrentEntryProps) {
   const { proposal } = entry;
   return (
     <div data-entry className={`chat-entry from-${entry.from}`}>
@@ -101,7 +102,7 @@ function CurrentEntry({ entry, open, accepted, answers, settingsCard }: CurrentE
       {proposal && (
         <ProposalCard
           open={open?.id === proposal.id ? open : null}
-          accepted={acceptanceOf(proposal.id, accepted)}
+          accepted={acceptedCard(proposal.id)}
           {...answers}
         />
       )}
@@ -393,7 +394,7 @@ export function ChatPanel({
             key={entry.id}
             entry={entry}
             open={proposal}
-            accepted={accepted}
+            acceptedCard={(id) => acceptedCardOf(id, accepted, doneSteps, redoStep)}
             answers={answers}
             settingsCard={settingsCard}
           />

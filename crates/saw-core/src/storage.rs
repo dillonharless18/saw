@@ -1023,7 +1023,7 @@ pub struct ChatEntry {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "outcome", rename_all = "lowercase", try_from = "PastProposalFile")]
 pub enum PastProposal {
-    Accepted { variation: Option<String>, added: u32 },
+    Accepted { variation: Option<String>, added: u32, undone: bool },
     Discarded,
 }
 
@@ -1039,6 +1039,8 @@ struct PastProposalFile {
     outcome: Outcome,
     variation: Option<String>,
     added: Option<u32>,
+    #[serde(default)]
+    undone: bool,
 }
 
 impl TryFrom<PastProposalFile> for PastProposal {
@@ -1049,6 +1051,7 @@ impl TryFrom<PastProposalFile> for PastProposal {
             Outcome::Accepted => Ok(PastProposal::Accepted {
                 variation: file.variation,
                 added: file.added.ok_or("missing field `added`")?,
+                undone: file.undone,
             }),
             Outcome::Discarded => Ok(PastProposal::Discarded),
         }

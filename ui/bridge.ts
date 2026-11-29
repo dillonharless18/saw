@@ -135,7 +135,7 @@ export interface SavedChatEntry {
 }
 
 export type PastProposal =
-  | { outcome: "accepted"; variation: string | null; added: number }
+  | { outcome: "accepted"; variation: string | null; added: number; undone: boolean }
   | { outcome: "discarded" };
 
 export interface PastSettingsChange {

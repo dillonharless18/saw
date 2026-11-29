@@ -5,13 +5,17 @@ import {
   claimCards,
   hasNoCard,
   inEffect,
+  acceptanceStanding,
+  acceptedStep,
   proposalCardState,
   savedEntry,
   standingOf,
+  undoneWords,
   whenToWrite,
   writtenButNotCarded,
   type Entry,
   type SettingsChange,
+  type Standing,
 } from "./entries";
 
 const longer: SettingsChange = { step: 3, changes: ["Length 4 → 8 bars"] };
@@ -53,15 +57,30 @@ describe("a message as it is saved with the project", () => {
   });
 
   it("says how its proposal was accepted", () => {
-    expect(savedEntry(entry({ proposal: { id: 7 } }), [{ id: 7, variation: "Busy", added: 12 }], [])).toEqual({
+    expect(savedEntry(entry({ proposal: { id: 7 } }), [{ id: 7, variation: "Busy", added: 12, step: 2 }], [2])).toEqual({
       from: "claude",
       text: "Done.",
-      proposal: { outcome: "accepted", variation: "Busy", added: 12 },
+      proposal: { outcome: "accepted", variation: "Busy", added: 12, undone: false },
     });
   });
 
+  it("says an accepted proposal is undone while the step that accepted it is not done", () => {
+    const accepted = [{ id: 7, variation: null, added: 1, step: 2 }];
+    expect(savedEntry(entry({ proposal: { id: 7 } }), accepted, [1]).proposal).toEqual({
+      outcome: "accepted",
+      variation: null,
+      added: 1,
+      undone: true,
+    });
+  });
+
+  it("never says undone of an accepted proposal that made no step, since there was nothing to undo", () => {
+    const accepted = [{ id: 7, variation: null, added: 0, step: null }];
+    expect(savedEntry(entry({ proposal: { id: 7 } }), accepted, []).proposal).toMatchObject({ undone: false });
+  });
+
   it("saves a proposal still open as discarded, since an open one is not saved with the project", () => {
-    expect(savedEntry(entry({ proposal: { id: 7 } }), [{ id: 8, variation: null, added: 1 }], []).proposal).toEqual({
+    expect(savedEntry(entry({ proposal: { id: 7 } }), [{ id: 8, variation: null, added: 1, step: 1 }], []).proposal).toEqual({
       outcome: "discarded",
     });
   });
@@ -104,10 +123,55 @@ describe("where a settings card's step stands", () => {
 });
 
 describe("a proposal card's state", () => {
+  const acceptedWhile = (standing: Standing) => ({ variation: null, added: 1, standing });
+
   it("is open while the proposal is, accepted once it is, and discarded otherwise", () => {
     expect(proposalCardState(open, undefined)).toBe("open");
-    expect(proposalCardState(null, { variation: null, added: 1 })).toBe("accepted");
+    expect(proposalCardState(null, acceptedWhile("latest"))).toBe("accepted");
+    expect(proposalCardState(null, acceptedWhile("buried"))).toBe("accepted");
     expect(proposalCardState(null, undefined)).toBe("discarded");
+  });
+
+  it("is undone while the acceptance is undone, whether or not it can be redone", () => {
+    expect(proposalCardState(null, acceptedWhile("undone"))).toBe("undone");
+    expect(proposalCardState(null, acceptedWhile("gone"))).toBe("undone");
+  });
+});
+
+describe("the step an accept made", () => {
+  it("is the newest done step, when the accept added it", () => {
+    expect(acceptedStep(3, [1, 3, 4])).toBe(4);
+    expect(acceptedStep(undefined, [1])).toBe(1);
+  });
+
+  it("is none when the accept changed nothing, so made no step", () => {
+    expect(acceptedStep(3, [1, 3])).toBeNull();
+    expect(acceptedStep(undefined, [])).toBeNull();
+  });
+});
+
+describe("where an acceptance stands", () => {
+  it("is where its step stands", () => {
+    expect(acceptanceStanding(2, [1, 2], null)).toBe("latest");
+    expect(acceptanceStanding(2, [2, 3], null)).toBe("buried");
+    expect(acceptanceStanding(2, [1], 2)).toBe("undone");
+    expect(acceptanceStanding(2, [4], null)).toBe("gone");
+  });
+
+  it("is in effect for good when the accept made no step", () => {
+    expect(acceptanceStanding(null, [], 2)).toBe("buried");
+  });
+});
+
+describe("what an undone card says", () => {
+  it("says how to bring it back while it can be redone, and only Undone once it cannot", () => {
+    expect(undoneWords("undone")).toBe("Undone · ⇧⌘Z brings it back");
+    expect(undoneWords("gone")).toBe("Undone");
+  });
+
+  it("says nothing while the change is in effect", () => {
+    expect(undoneWords("latest")).toBeNull();
+    expect(undoneWords("buried")).toBeNull();
   });
 });
 

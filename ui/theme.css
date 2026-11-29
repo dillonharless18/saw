@@ -238,6 +238,7 @@ button:disabled {
 }
 
 .proposal-card.is-accepted,
+.proposal-card.is-undone,
 .proposal-card.is-discarded {
   border-color: var(--border);
 }

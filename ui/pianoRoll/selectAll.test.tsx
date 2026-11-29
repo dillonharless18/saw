@@ -109,3 +109,21 @@ describe("⌘A", () => {
     expect(screen.getByText("2 notes selected")).toBeTruthy();
   });
 });
+
+describe("⌘A on a crowded track", () => {
+  const crowd = Array.from({ length: 20_000 }, (_, i) => ({ ...low, noteId: i + 1, startTick: i % 3_840 }));
+
+  it("selects and deletes every note without comparing each one with every other", async () => {
+    const bridge = createFakeBridge({ ...project, notes: crowd });
+    await renderApp(bridge);
+
+    const started = performance.now();
+    await selectAll();
+    await pressKey("Delete");
+    const took = performance.now() - started;
+
+    expect(screen.getByText("20000 notes selected")).toBeTruthy();
+    expect(bridge.commands).toEqual([{ type: "deleteNotes", notes: crowd.map(ref) }]);
+    expect(took).toBeLessThan(2_000);
+  }, 60_000);
+});

@@ -114,7 +114,18 @@ fn apply_all_or_nothing(
         }
     }
     inverse.reverse();
-    Ok((still_there_once_each(project, touched), inverse))
+    Ok((still_there_once_each(project, touched), with_deletes_together(inverse)))
+}
+
+fn with_deletes_together(commands: Vec<Command>) -> Vec<Command> {
+    let mut together: Vec<Command> = Vec::with_capacity(commands.len());
+    for command in commands {
+        match (together.last_mut(), command) {
+            (Some(Command::DeleteNotes { notes: earlier }), Command::DeleteNotes { notes }) => earlier.extend(notes),
+            (_, command) => together.push(command),
+        }
+    }
+    together
 }
 
 fn still_there_once_each(project: &Project, touched: Vec<NoteRef>) -> Vec<NoteRef> {

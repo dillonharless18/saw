@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fmt;
 use std::ops::RangeInclusive;
 
@@ -318,10 +319,11 @@ impl Project {
     }
 
     pub fn describe_selection(&self, selection: &[NoteRef]) -> String {
+        let selected: HashSet<&NoteRef> = selection.iter().collect();
         let notes: Vec<TimelineNote> = self
             .timeline_notes()
             .into_iter()
-            .filter(|n| selection.contains(&n.id))
+            .filter(|n| selected.contains(&n.id))
             .collect();
         let mut text = self.facts();
         let (Some(first), Some(last)) = (notes.first(), notes.last()) else {

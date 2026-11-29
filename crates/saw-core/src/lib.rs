@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 pub const PPQ: u64 = 960;
@@ -165,15 +165,30 @@ impl Clip {
         id
     }
 
-    fn remove_note(&mut self, id: NoteId) {
-        self.notes_mut().retain(|(other, _)| *other != id);
+    fn place_of_note(&self, id: NoteId) -> Option<usize> {
+        self.notes().binary_search_by_key(&id, |(other, _)| *other).ok()
     }
 
-    fn restore_note(&mut self, id: NoteId, note: Note) {
-        self.next_note_id = self.next_note_id.max(id.0 + 1);
-        let notes = self.notes_mut();
-        let at = notes.partition_point(|(other, _)| *other < id);
-        notes.insert(at, (id, note));
+    pub(crate) fn note(&self, id: NoteId) -> Option<&Note> {
+        self.place_of_note(id).map(|place| &self.notes()[place].1)
+    }
+
+    fn note_mut(&mut self, id: NoteId) -> Option<&mut Note> {
+        let place = self.place_of_note(id)?;
+        Some(&mut self.notes_mut()[place].1)
+    }
+
+    fn remove_notes(&mut self, ids: &HashSet<NoteId>) {
+        self.notes_mut().retain(|(id, _)| !ids.contains(id));
+    }
+
+    fn restore_notes(&mut self, mut restored: Vec<(NoteId, Note)>) {
+        restored.sort_unstable_by_key(|(id, _)| *id);
+        if let Some((last, _)) = restored.last() {
+            self.next_note_id = self.next_note_id.max(last.0 + 1);
+        }
+        let kept = std::mem::take(self.notes_mut());
+        *self.notes_mut() = merged_in_id_order(kept, restored);
     }
 }
 
@@ -482,6 +497,18 @@ impl Project {
     }
 }
 
+fn merged_in_id_order(a: Vec<(NoteId, Note)>, b: Vec<(NoteId, Note)>) -> Vec<(NoteId, Note)> {
+    let mut merged = Vec::with_capacity(a.len() + b.len());
+    let (mut a, mut b) = (a.into_iter().peekable(), b.into_iter().peekable());
+    while let (Some((x, _)), Some((y, _))) = (a.peek(), b.peek()) {
+        let next = if x < y { a.next() } else { b.next() };
+        merged.extend(next);
+    }
+    merged.extend(a);
+    merged.extend(b);
+    merged
+}
+
 pub(crate) fn places_of(clips: &[(ClipId, Clip)]) -> HashMap<ClipId, usize> {
     clips.iter().enumerate().map(|(place, (id, _))| (*id, place)).collect()
 }
@@ -605,7 +632,7 @@ mod tests {
     fn a_note_added_after_one_is_restored_gets_an_id_above_it() {
         let mut clip = Clip::midi(BAR, vec![note(C4, 0), note(E4, BEAT)]);
 
-        clip.restore_note(NoteId(5), note(D4, 2 * BEAT));
+        clip.restore_notes(vec![(NoteId(5), note(D4, 2 * BEAT))]);
 
         assert_eq!(clip.insert_note(note(C4, 3 * BEAT)), NoteId(6));
     }

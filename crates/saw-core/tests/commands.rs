@@ -617,3 +617,51 @@ fn an_edit_in_a_saved_project_of_many_clips_does_not_stall() {
 
     assert!(took < std::time::Duration::from_secs(5), "took {took:?}");
 }
+
+fn a_saved_clip_of(notes: u64) -> (Project, Vec<NoteRef>) {
+    let crowded = (0..notes).map(|i| Note::new(C4, i % BAR, 1, 100)).collect();
+    let (many, _) = project_with(crowded);
+    let opened = Project::from_file_text(&many.to_file_text()).unwrap();
+    let every = refs(&opened);
+    (opened, every)
+}
+
+#[test]
+fn every_note_of_a_saved_clip_of_many_notes_is_edited_deleted_and_put_back_without_stalling() {
+    let (mut p, every) = a_saved_clip_of(50_000);
+    let before = summary(&p);
+    let mut history = History::new();
+
+    let started = std::time::Instant::now();
+    history.apply(&mut p, vec![Command::MoveNotes { notes: every.clone(), delta_ticks: 0, delta_pitch: 1 }]).unwrap();
+    history.apply(&mut p, vec![Command::SetVelocities { notes: every.iter().map(|r| (*r, 90)).collect() }]).unwrap();
+    history.apply(&mut p, vec![Command::QuantiseNotes { notes: every.clone(), step_ticks: SIXTEENTH }]).unwrap();
+    history.apply(&mut p, vec![Command::DeleteNotes { notes: every.clone() }]).unwrap();
+    assert!(summary(&p).is_empty());
+    while history.undo(&mut p).unwrap().is_some() {}
+    history.redo(&mut p).unwrap();
+    let took = started.elapsed();
+
+    history.undo(&mut p).unwrap();
+    assert_eq!(summary(&p), before);
+    assert!(took < std::time::Duration::from_secs(5), "took {took:?}");
+}
+
+#[test]
+fn undoing_many_notes_added_one_by_one_to_a_crowded_clip_does_not_stall() {
+    let (mut p, _) = a_saved_clip_of(50_000);
+    let track = p.tracks()[0].id;
+    let before = summary(&p);
+    let mut history = History::new();
+    let adds = (0..20_000).map(|i| add_sixteenth(track, E4, FIXTURE_CLIP_START + i % BAR)).collect();
+    history.apply(&mut p, adds).unwrap();
+
+    let started = std::time::Instant::now();
+    history.undo(&mut p).unwrap();
+    history.redo(&mut p).unwrap();
+    history.undo(&mut p).unwrap();
+    let took = started.elapsed();
+
+    assert_eq!(summary(&p), before);
+    assert!(took < std::time::Duration::from_secs(5), "took {took:?}");
+}

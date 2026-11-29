@@ -545,3 +545,21 @@ fn known_bug_15_too_many_notes_says_nothing_was_proposed_twice() {
          one would add 24900. Propose fewer bars, or fewer copies, at a time."
     );
 }
+
+#[test]
+fn many_notes_are_transformed_by_bar_or_by_reference_and_described_without_stalling() {
+    let crowded = (0..50_000).map(|i| Note::new(C4, i % BAR, 1, 100)).collect();
+    let saved = project_with(crowded).0;
+    let mut s = Session::new(saw_core::Project::from_file_text(&saved.to_file_text()).unwrap());
+    let every = refs(s.project());
+
+    let started = std::time::Instant::now();
+    s.transform_notes(bar(3), Transform::Transpose { semitones: A_FIFTH_IN_SEMITONES }).unwrap();
+    s.transform_notes(TransformTarget::Notes(&every), Transform::Move { ticks: 1 }).unwrap();
+    s.transform_notes(TransformTarget::Notes(&every), Transform::Quantise { step_ticks: SIXTEENTH }).unwrap();
+    let described = s.chat_context(&every, None);
+    let took = started.elapsed();
+
+    assert!(!described.is_empty());
+    assert!(took < std::time::Duration::from_secs(5), "took {took:?}");
+}

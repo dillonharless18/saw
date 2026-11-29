@@ -26,7 +26,8 @@ import { noteText, spanText } from "./pianoRoll/noteText";
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
 import type { View } from "./pianoRoll/view";
 import {
-  sameNote,
+  noteKey,
+  noteKeys,
   type EditCommand,
   type FileMenuItem,
   type ScaleInfo,
@@ -154,12 +155,19 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   // selected, so nothing can be done to notes that are out of sight.
   const [picked, setSelection] = useState<NoteRef[]>([]);
   const selection = useMemo(
-    () => (project ? picked.filter((s) => project.notes.some((note) => sameNote(note, s))) : NO_NOTES),
+    () => {
+      if (!project) return NO_NOTES;
+      const there = noteKeys(project.notes);
+      return picked.filter((s) => there.has(noteKey(s)));
+    },
     [picked, project],
   );
   // The selected notes themselves, as the project holds them.
   const chosenNotes = useMemo(
-    () => (project?.notes ?? []).filter((note) => selection.some((s) => sameNote(s, note))),
+    () => {
+      const chosen = noteKeys(selection);
+      return (project?.notes ?? []).filter((note) => chosen.has(noteKey(note)));
+    },
     [project, selection],
   );
   const [grid, setGrid] = useState(DEFAULT_GRID);
@@ -443,7 +451,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       .then((made) => {
         const { project, notes } = made;
         setWhole(project);
-        const exists = (s: NoteRef) => project.notes.some((n) => sameNote(n, s));
+        const there = noteKeys(project.notes);
+        const exists = (s: NoteRef) => there.has(noteKey(s));
         // A change that left the showing track's notes alone and touched another's (an undo, most
         // often) is shown, not made out of sight.
         const { whole: was, shownTrack } = latest.current;
@@ -1015,7 +1024,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   ]);
 
   // The selected notes as the readout shows them: where a drag in progress would put them.
-  const selectedNotes = chosenNotes.map((note) => dragEffect?.landedNotes.find((d) => sameNote(d, note)) ?? note);
+  const landedAt = new Map(dragEffect?.landedNotes.map((d) => [noteKey(d), d]));
+  const selectedNotes = chosenNotes.map((note) => landedAt.get(noteKey(note)) ?? note);
 
   // While a dialog is up, nothing behind it takes the pointer or the keyboard.
   const modal = creating || leaving !== null;

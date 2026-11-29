@@ -1308,3 +1308,26 @@ fn a_write_may_add_as_many_notes_as_a_proposal_may_and_no_more() {
 
     assert!(write_bar_3_of(&mut s, "Bass", None, None, &lines_in_bar_3(20_000)).is_ok());
 }
+
+fn a_session_over_a_saved_bar_of(notes: u64) -> Session {
+    let crowded = (0..notes).map(|i| Note::new(C4, i % BAR, 1, 100)).collect();
+    let (many, _) = project_with(crowded);
+    Session::new(saw_core::Project::from_file_text(&many.to_file_text()).unwrap())
+}
+
+#[test]
+fn a_write_over_a_bar_of_many_notes_is_proposed_heard_accepted_and_undone_without_stalling() {
+    let mut s = a_session_over_a_saved_bar_of(50_000);
+    let before = summary(s.project());
+
+    let started = std::time::Instant::now();
+    let id = write_over_bars(&mut s, "Synth", 3, 3, "3.1.000 C4 1/4 v100").unwrap().id;
+    s.hear(Hearing::Proposal);
+    assert_eq!(s.audible().timeline_notes().len(), 1);
+    s.accept(id).unwrap();
+    s.undo().unwrap();
+    let took = started.elapsed();
+
+    assert_eq!(summary(s.project()), before);
+    assert!(took < std::time::Duration::from_secs(5), "took {took:?}");
+}

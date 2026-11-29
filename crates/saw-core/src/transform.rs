@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fmt;
 
 use crate::notation::{bars, bars_long, pad_hit_or_else_pitch, pad_word, pitch_name, quoted};
@@ -198,10 +199,12 @@ impl Project {
         let on_timeline = self.timeline_notes();
         let mut notes: Vec<TimelineNote> = match target {
             TransformTarget::Notes(refs) => {
-                if refs.iter().any(|r| !on_timeline.iter().any(|n| n.id == *r)) {
+                let there: HashSet<NoteRef> = on_timeline.iter().map(|n| n.id).collect();
+                if refs.iter().any(|r| !there.contains(r)) {
                     return Err(TransformError::NotThere);
                 }
-                on_timeline.into_iter().filter(|n| refs.contains(&n.id)).collect()
+                let wanted: HashSet<&NoteRef> = refs.iter().collect();
+                on_timeline.into_iter().filter(|n| wanted.contains(&n.id)).collect()
             }
             TransformTarget::Bars { track, start_bar, end_bar } => {
                 let track = self.track_named(track)?;
@@ -357,12 +360,8 @@ fn changed_length(duration_ticks: u64, ticks: i64) -> Option<u64> {
 }
 
 fn keep_where_first_heard(notes: &mut Vec<TimelineNote>) {
-    let mut seen: Vec<NoteRef> = Vec::with_capacity(notes.len());
-    notes.retain(|n| {
-        let first = !seen.contains(&n.id);
-        seen.push(n.id);
-        first
-    });
+    let mut seen: HashSet<NoteRef> = HashSet::with_capacity(notes.len());
+    notes.retain(|n| seen.insert(n.id));
 }
 
 fn whole_bars_holding(starts: impl Iterator<Item = u64> + Clone, bar: u64) -> (u64, u64) {

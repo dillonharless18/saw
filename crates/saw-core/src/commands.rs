@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::ops::Range;
 
@@ -328,13 +328,16 @@ fn resized(r: NoteRef, note: Note, delta_ticks: i64) -> Result<Note, CommandErro
 }
 
 fn once_per_note<T>(entries: Vec<(NoteRef, T)>) -> Vec<(NoteRef, T)> {
-    let mut once: Vec<(NoteRef, T)> = Vec::with_capacity(entries.len());
+    let mut seen = HashSet::with_capacity(entries.len());
+    entries.into_iter().filter(|(r, _)| seen.insert(*r)).collect()
+}
+
+fn by_clip<T>(entries: impl IntoIterator<Item = (NoteRef, T)>) -> HashMap<ClipId, Vec<(NoteId, T)>> {
+    let mut grouped: HashMap<ClipId, Vec<(NoteId, T)>> = HashMap::new();
     for (r, value) in entries {
-        if !once.iter().any(|(seen, _)| *seen == r) {
-            once.push((r, value));
-        }
+        grouped.entry(r.clip).or_default().push((r.note, value));
     }
-    once
+    grouped
 }
 
 fn keep_note_rules(note: Note, clip_length: u64, sound: Sound, named: Option<NoteRef>, change: NoteChange) -> Result<Note, CommandError> {
@@ -775,24 +778,26 @@ impl Project {
             found.push((r, note));
         }
         let deleted = once_per_note(found);
-        for (r, _) in &deleted {
-            self.clip_mut(r.clip).expect("checked above").remove_note(r.note);
+        for (clip, notes) in by_clip(deleted.iter().map(|(r, _)| (*r, ()))) {
+            let ids = notes.into_iter().map(|(id, _)| id).collect();
+            self.clip_mut(clip).expect("checked above").remove_notes(&ids);
         }
         Ok((Vec::new(), Command::RestoreNotes { notes: deleted }))
     }
 
     fn restore_notes(&mut self, notes: Vec<(NoteRef, Note)>) -> Result<Applied, CommandError> {
-        for (i, (r, note)) in notes.iter().enumerate() {
+        let mut earlier = HashSet::with_capacity(notes.len());
+        for (r, note) in &notes {
             self.clip(r.clip).ok_or(CommandError::UnknownNote(*r))?;
-            let repeated = notes[..i].iter().any(|(earlier, _)| earlier == r);
+            let repeated = !earlier.insert(*r);
             if repeated || self.note(*r).is_some() {
                 return Err(CommandError::NoteExists(*r));
             }
             self.check_note(*r, *note, NoteChange::PutBack)?;
         }
         let restored: Vec<NoteRef> = notes.iter().map(|(r, _)| *r).collect();
-        for (r, note) in notes {
-            self.clip_mut(r.clip).expect("checked above").restore_note(r.note, note);
+        for (clip, notes) in by_clip(notes) {
+            self.clip_mut(clip).expect("checked above").restore_notes(notes);
         }
         Ok((restored.clone(), Command::DeleteNotes { notes: restored }))
     }
@@ -962,11 +967,11 @@ impl Project {
     }
 
     pub(crate) fn note(&self, r: NoteRef) -> Option<Note> {
-        self.clip(r.clip)?.notes().iter().find(|(id, _)| *id == r.note).map(|(_, n)| *n)
+        self.clip(r.clip)?.note(r.note).copied()
     }
 
     fn note_mut(&mut self, r: NoteRef) -> Option<&mut Note> {
-        self.clip_mut(r.clip)?.notes_mut().iter_mut().find(|(id, _)| *id == r.note).map(|(_, n)| n)
+        self.clip_mut(r.clip)?.note_mut(r.note)
     }
 }
 

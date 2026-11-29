@@ -328,6 +328,10 @@ export interface NoteRef {
 
 export const sameNote = (a: NoteRef, b: NoteRef) => a.clipId === b.clipId && a.noteId === b.noteId;
 
+export const noteKey = (r: NoteRef) => `${r.clipId}:${r.noteId}`;
+
+export const noteKeys = (refs: readonly NoteRef[]) => new Set(refs.map(noteKey));
+
 export interface NoteView extends NoteRef {
   /** The track the note is on. */
   trackId: number;

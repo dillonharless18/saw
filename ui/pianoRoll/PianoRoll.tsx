@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { sameNote, type EditCommand, type NoteRef, type NoteView, type PadView, type ProjectView } from "../bridge";
+import { noteKey, noteKeys, sameNote, type EditCommand, type NoteRef, type NoteView, type PadView, type ProjectView } from "../bridge";
 import { landed, moveDelta, resizeDelta, snapDown, type DragDeltas } from "./editing";
 import { Ruler } from "./Ruler";
 import { fitted, follow, isFitted, keepInside, scrollBy, showing, zoomAt, type View, type ViewLimits } from "./view";
@@ -221,7 +221,8 @@ function draw(
 
   // Notes; a note being dragged shows where it will land, its original as a ghost.
   const preview = drag ? dragPreview(drag, project, vp, grid) : {};
-  const dragged = (n: NoteView) => drag?.notes.some((d) => sameNote(d, n)) ?? false;
+  const draggedKeys = noteKeys(drag?.notes ?? []);
+  const dragged = (n: NoteView) => draggedKeys.has(noteKey(n));
   // The other tracks' notes first, so the track being edited is drawn over them. Outlines, not
   // fills: a filled faint note on a white-key row is the shade of a black-key band.
   ctx.globalAlpha = 1;
@@ -239,16 +240,18 @@ function draw(
   const hearingProposal = proposal?.hearing === "proposal";
   // The roll is given the proposal with its part for this track alone (see `showTrack`).
   const proposed = proposal?.parts[0];
+  const removedKeys = noteKeys(proposed?.removed ?? []);
+  const selectedKeys = noteKeys(selection);
   for (const note of project.notes) {
     // While the proposal plays, a note it would remove is a ghost of itself.
-    if (hearingProposal && proposed?.removed.some((r) => sameNote(r, note))) {
+    if (hearingProposal && removedKeys.has(noteKey(note))) {
       const r = noteRect(note, vp);
       ctx.globalAlpha = 1;
       ctx.fillStyle = c.noteGhost;
       fillNote(ctx, r);
       continue;
     }
-    const selected = selection.some((s) => sameNote(s, note));
+    const selected = selectedKeys.has(noteKey(note));
     let shown = note;
     if (dragged(note) && (preview.move || preview.resize)) {
       const r = noteRect(note, vp);
@@ -261,7 +264,7 @@ function draw(
     ctx.fillStyle = selected ? c.noteSelected : c.note;
     ctx.globalAlpha = 0.55 + 0.45 * (note.velocity / 127);
     fillNote(ctx, r);
-    if (proposed?.removed.some((removed) => sameNote(removed, note))) {
+    if (removedKeys.has(noteKey(note))) {
       // Playing now, but the proposal would take it away.
       ctx.globalAlpha = 1;
       ctx.strokeStyle = c.noteProposed;
@@ -629,7 +632,8 @@ export function PianoRoll({
       onEdit(newNote(project.trackId, pitch, snapDown(from.tick, grid), grid));
     } else {
       const boxed = notesInBox(project.notes, done.origin, done.current, view).map(refOf);
-      const kept = done.additive ? selection.filter((s) => !boxed.some((b) => sameNote(b, s))) : [];
+      const boxedKeys = noteKeys(boxed);
+      const kept = done.additive ? selection.filter((s) => !boxedKeys.has(noteKey(s))) : [];
       onSelect([...kept, ...boxed]);
     }
   }
@@ -671,7 +675,8 @@ export function PianoRoll({
       onSelect(isSelected ? selection.filter((s) => !sameNote(s, hit.note)) : [...selection, refOf(hit.note)]);
       return;
     }
-    const dragged = isSelected ? project.notes.filter((n) => selection.some((s) => sameNote(s, n))) : [hit.note];
+    const selectedKeys = noteKeys(selection);
+    const dragged = isSelected ? project.notes.filter((n) => selectedKeys.has(noteKey(n))) : [hit.note];
     if (!isSelected) onSelect([refOf(hit.note)]);
     startGesture({ ...base, kind: hit.part === "end" ? "resize" : "move", notes: dragged, grabbed: hit.note });
   }

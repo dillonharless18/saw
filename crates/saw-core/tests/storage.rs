@@ -879,3 +879,45 @@ fn a_file_at_a_counters_ceiling_opens_refuses_the_edit_past_it_and_opens_again_o
         "there are no ids left to number it with: the clip has numbered as many notes as it can, or the project as many tracks and clips"
     );
 }
+
+fn compact_with_hidden_notes(count: u32) -> String {
+    let mut file = saved();
+    let clip = &mut file["clips"][0];
+    let first = clip["next_note_id"].as_u64().unwrap() as u32;
+    let past_the_end = clip["length_ticks"].as_u64().unwrap();
+    clip["next_note_id"] = json!(first + count);
+    clip["notes"] = json!("NOTES");
+    let notes: Vec<String> = (first..first + count)
+        .map(|id| format!(r#"{{"id":{id},"pitch":60,"start_tick":{past_the_end},"duration_ticks":1,"velocity":100}}"#))
+        .collect();
+    serde_json::to_string(&file).unwrap().replace(r#""NOTES""#, &format!("[{}]", notes.join(",")))
+}
+
+#[test]
+fn a_project_file_that_would_save_larger_than_saw_reads_is_refused_when_opened() {
+    let folder = song_folder("opens-so-saves");
+    fs::create_dir_all(&folder).unwrap();
+    let compact = compact_with_hidden_notes(470_000);
+    assert!(compact.len() < 64 << 20);
+    fs::write(folder.join("project.json"), &compact).unwrap();
+
+    let refused = storage::open(&folder).err().map(|e| e.to_string());
+
+    assert_eq!(refused.as_deref(), Some("it could not be read: the project file, saved again, would be larger than the 64 MiB SAW reads"));
+    assert!(fs::read_to_string(folder.join("project.json")).unwrap() == compact);
+}
+
+#[test]
+fn a_chat_file_that_would_save_larger_than_saw_reads_is_refused_when_opened() {
+    let folder = song_folder("chat-opens-so-saves");
+    let mut entries = vec![storage::ChatEntry { from: storage::Speaker::User, text: "a".repeat(29 << 19), proposal: None, settings: Vec::new() }];
+    entries.extend((0..40_000).map(|_| storage::ChatEntry { from: storage::Speaker::User, text: String::new(), proposal: None, settings: Vec::new() }));
+    let compact = serde_json::to_string(&json!({ "format": "saw-chat", "version": 1, "entries": entries })).unwrap();
+    assert!(compact.len() < 16 << 20);
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("chat.json"), &compact).unwrap();
+
+    let refused = storage::open_chat(&folder).err().map(|e| e.to_string());
+
+    assert_eq!(refused.as_deref(), Some("it could not be read: the chat file, saved again, would be larger than the 16 MiB SAW reads"));
+}

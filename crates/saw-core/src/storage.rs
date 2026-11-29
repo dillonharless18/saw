@@ -266,6 +266,17 @@ impl FileKind {
     fn larger_than_read(&self) -> String {
         format!("the {} is larger than the {} MiB SAW reads", self.called, self.largest_bytes / MIB)
     }
+
+    fn check_saves_again(&self, text: &str) -> Result<(), StorageError> {
+        if !self.holds(text.len() as u64) {
+            return Err(StorageError::NotRead(format!(
+                "the {}, saved again, would be larger than the {} MiB SAW reads",
+                self.called,
+                self.largest_bytes / MIB
+            )));
+        }
+        Ok(())
+    }
 }
 
 const PROJECT_KIND: FileKind = FileKind {
@@ -840,7 +851,9 @@ pub fn open(folder: &Path) -> Result<Project, StorageError> {
             not_read(e)
         }
     })?;
-    Project::from_file_text(&as_text(bytes, &PROJECT_KIND)?)
+    let project = Project::from_file_text(&as_text(bytes, &PROJECT_KIND)?)?;
+    PROJECT_KIND.check_saves_again(&project.to_file_text())?;
+    Ok(project)
 }
 
 fn read_whole(path: &Path, kind: &FileKind) -> std::io::Result<Vec<u8>> {
@@ -1006,12 +1019,16 @@ pub fn save_chat(folder: &Path, entries: &[ChatEntry]) -> Result<(), StorageErro
     if let Some(why) = holds_more_than_shown(entries) {
         return Err(StorageError::NotWritten(why));
     }
+    write_whole(folder, CHAT_FILE, &chat_file_text(entries), &CHAT_KIND)
+}
+
+fn chat_file_text(entries: &[ChatEntry]) -> String {
     let file = ChatFileOut {
         format: CHAT_KIND.format,
         version: CHAT_KIND.newest_version,
         entries,
     };
-    write_whole(folder, CHAT_FILE, &file_text(&file, &CHAT_KIND), &CHAT_KIND)
+    file_text(&file, &CHAT_KIND)
 }
 
 pub fn open_chat(folder: &Path) -> Result<Vec<ChatEntry>, StorageError> {
@@ -1022,6 +1039,7 @@ pub fn open_chat(folder: &Path) -> Result<Vec<ChatEntry>, StorageError> {
     if let Some(why) = holds_more_than_shown(&file.entries) {
         return Err(StorageError::NotRead(why));
     }
+    CHAT_KIND.check_saves_again(&chat_file_text(&file.entries))?;
     Ok(file.entries)
 }
 

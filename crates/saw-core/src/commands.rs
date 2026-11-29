@@ -7,6 +7,7 @@ use crate::{
     clip_spans, in_order,
 };
 use crate::notation::pads_with_pitches;
+use crate::sound::{kit_pitches, pad_stepped};
 use crate::quantise::nearest_step_within;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -302,17 +303,13 @@ fn placements_once_set<'a>(track: &'a Track, tracks: &'a [TrackPlacements]) -> &
     tracks.iter().rev().find(|(id, _)| *id == track.id).map_or(&track.placements, |(_, p)| p)
 }
 
-fn moved(r: NoteRef, note: Note, delta_ticks: i64, delta_pitch: i32) -> Result<Note, CommandError> {
-    let start_tick = note.start_tick.checked_add_signed(delta_ticks);
-    let pitch = shifted_pitch(note.pitch, delta_pitch);
-    match (start_tick, pitch) {
-        (Some(start_tick), Some(pitch)) => Ok(Note {
-            start_tick,
-            pitch,
-            ..note
-        }),
-        _ => Err(CommandError::OutOfRange(Some(r))),
-    }
+fn moved(r: NoteRef, note: Note, delta_ticks: i64, rows: i32, pads: Option<&[u8]>) -> Result<Note, CommandError> {
+    let start_tick = note.start_tick.checked_add_signed(delta_ticks).ok_or(CommandError::OutOfRange(Some(r)))?;
+    let pitch = match pads {
+        Some(kit) => pad_stepped(kit, note.pitch, rows).ok_or(CommandError::NotAPad(Some(r)))?,
+        None => shifted_pitch(note.pitch, rows).ok_or(CommandError::OutOfRange(Some(r)))?,
+    };
+    Ok(Note { start_tick, pitch, ..note })
 }
 
 fn shifted_pitch(pitch: u8, delta: i32) -> Option<u8> {
@@ -700,7 +697,8 @@ impl Project {
             delta_ticks: delta_ticks.wrapping_neg(),
             delta_pitch: delta_pitch.wrapping_neg(),
         };
-        let moved = self.edit_notes(notes, |r, n, _| moved(r, n, delta_ticks, delta_pitch))?;
+        let kit = kit_pitches();
+        let moved = self.edit_notes(notes, |r, n, sound| moved(r, n, delta_ticks, delta_pitch, sound.is_kit().then_some(&kit[..])))?;
         Ok((moved, inverse))
     }
 
@@ -967,7 +965,8 @@ impl Project {
 mod tests {
     use std::ops::Range;
 
-    use super::{BarSpan, gap_around};
+    use super::{BarSpan, CommandError, gap_around, moved};
+    use crate::{ClipId, Note, NoteId, NoteRef};
 
     const BAR: u64 = 3840;
     const BAR_1: Range<u64> = 0..BAR;
@@ -999,5 +998,49 @@ mod tests {
     #[test]
     fn a_span_with_no_ticks_is_the_bar_it_starts_in() {
         assert_eq!(BarSpan::of(BAR..BAR, BAR), BarSpan { first: 2, last: 2 });
+    }
+
+    const CLOSED_HAT: u8 = 42;
+    const KICK: u8 = 36;
+    const CRASH: u8 = 49;
+    const SNARE: u8 = 38;
+    const SCATTERED_KIT: [u8; 4] = [CLOSED_HAT, KICK, CRASH, SNARE];
+    const A_NOTE: NoteRef = NoteRef { clip: ClipId(1), note: NoteId(1) };
+    const C4: u8 = 60;
+
+    fn hit(pitch: u8) -> Note {
+        Note::new(pitch, BAR, BAR / 16, 100)
+    }
+
+    fn pitch_once_moved(pitch: u8, rows: i32, pads: Option<&[u8]>) -> Result<u8, CommandError> {
+        moved(A_NOTE, hit(pitch), 0, rows, pads).map(|note| note.pitch)
+    }
+
+    #[test]
+    fn a_hit_moves_along_its_kits_list_of_pads_and_not_by_the_pitch_delta() {
+        let kit = Some(&SCATTERED_KIT[..]);
+        let each_hit_one_pad_up: Vec<u8> =
+            [CLOSED_HAT, KICK, CRASH].into_iter().map(|pad| pitch_once_moved(pad, 1, kit).unwrap()).collect();
+
+        assert_eq!(each_hit_one_pad_up, [KICK, CRASH, SNARE], "6 down, 13 up and 11 down: one pad each, by no one pitch delta");
+        assert_eq!(pitch_once_moved(SNARE, -2, kit), Ok(KICK));
+    }
+
+    #[test]
+    fn a_hit_moved_off_either_end_of_its_kit_is_not_a_pad() {
+        let kit = Some(&SCATTERED_KIT[..]);
+
+        assert_eq!(pitch_once_moved(SNARE, 1, kit), Err(CommandError::NotAPad(Some(A_NOTE))));
+        assert_eq!(pitch_once_moved(CLOSED_HAT, -1, kit), Err(CommandError::NotAPad(Some(A_NOTE))));
+        assert_eq!(pitch_once_moved(KICK, i32::MIN, kit), Err(CommandError::NotAPad(Some(A_NOTE))));
+    }
+
+    #[test]
+    fn a_note_with_no_kit_moves_by_semitones_and_keeps_its_time_and_length() {
+        let moved_up = moved(A_NOTE, hit(C4), BAR as i64, 5, None).unwrap();
+
+        assert_eq!(moved_up, Note::new(C4 + 5, 2 * BAR, BAR / 16, 100));
+        assert_eq!(pitch_once_moved(KICK, 1, None), Ok(KICK + 1), "a kit's pitch on a pitched track is just a pitch");
+        assert_eq!(pitch_once_moved(C4, -i32::from(C4) - 1, None), Err(CommandError::OutOfRange(Some(A_NOTE))));
     }
 }

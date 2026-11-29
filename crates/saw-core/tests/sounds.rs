@@ -1,6 +1,6 @@
 mod common;
 
-use common::{C4, SIXTEENTH};
+use common::{C4, SIXTEENTH, summary};
 use saw_core::{
     Command, CommandError, NoteRef, NotesWrite, PADS, Pad, Project, SOUNDS, Session, Sound, TimeSignature, TrackId, Transform,
     TransformError, TransformTarget,
@@ -879,4 +879,97 @@ fn the_bass_plays_one_note_at_a_time_and_no_other_sound_does() {
     let one_note: Vec<Sound> = SOUNDS.into_iter().filter(|sound| sound.plays_one_note_at_a_time()).collect();
 
     assert_eq!(one_note, [Sound::Bass]);
+}
+
+fn drums_hitting(pads: &[Pad]) -> (Session, Vec<NoteRef>) {
+    let (mut s, drums) = new_synth_project_plus_drums();
+    let mut hits = Vec::new();
+    for (sixteenth, pad) in (0..).zip(pads) {
+        hits.extend(
+            s.edit(vec![Command::AddNote {
+                track: drums,
+                pitch: pad.pitch(),
+                start_tick: sixteenth * SIXTEENTH,
+                duration_ticks: SIXTEENTH,
+                velocity: HIT_VELOCITY,
+            }])
+            .unwrap(),
+        );
+    }
+    (s, hits)
+}
+
+fn moved_by(s: &mut Session, notes: &[NoteRef], steps: i32) -> Result<Vec<NoteRef>, CommandError> {
+    s.edit(vec![Command::MoveNotes {
+        notes: notes.to_vec(),
+        delta_ticks: 0,
+        delta_pitch: steps,
+    }])
+}
+
+fn pads_hit(s: &Session) -> Vec<Option<Pad>> {
+    s.project().timeline_notes().iter().map(|hit| Pad::at_pitch(hit.pitch)).collect()
+}
+
+const A_MIXED_SELECTION: [Pad; 3] = [Pad::Snare, Pad::LowTom, Pad::ClosedHat];
+
+#[test]
+fn moving_hits_by_hand_lands_them_where_claudes_shift_pad_of_the_same_amount_does() {
+    for pads in [1, -1] {
+        let (mut by_hand, hits) = drums_hitting(&A_MIXED_SELECTION);
+        let (mut by_claude, _) = drums_hitting(&A_MIXED_SELECTION);
+
+        moved_by(&mut by_hand, &hits, pads).unwrap();
+        let id = by_claude.transform_notes(drums_bar(1), Transform::ShiftPad { pads }).unwrap().id;
+        by_claude.accept(id).unwrap();
+
+        assert_eq!(summary(by_hand.project()), summary(by_claude.project()), "{pads} pads");
+    }
+}
+
+#[test]
+fn moving_a_mixed_selection_of_hits_takes_each_one_the_same_number_of_pads() {
+    let (mut s, hits) = drums_hitting(&A_MIXED_SELECTION);
+
+    moved_by(&mut s, &hits, 1).unwrap();
+
+    assert_eq!(pads_hit(&s), [Some(Pad::Clap), Some(Pad::MidTom), Some(Pad::OpenHat)]);
+}
+
+#[test]
+fn moving_the_open_hat_up_or_the_kick_down_is_refused_and_no_hit_moves() {
+    for (off_the_end, pads) in [(Pad::OpenHat, 1), (Pad::Kick, -1)] {
+        let (mut s, hits) = drums_hitting(&[Pad::Clap, off_the_end]);
+        let (before, steps_before) = (summary(s.project()), s.done_step_ids());
+
+        let refused = moved_by(&mut s, &hits, pads).unwrap_err();
+
+        assert_eq!(refused, CommandError::NotAPad(Some(hits[1])), "{off_the_end:?}");
+        assert_eq!(summary(s.project()), before, "the clap stays where it is too");
+        assert_eq!(s.done_step_ids(), steps_before, "a refused move is no step to undo");
+    }
+}
+
+#[test]
+fn undoing_a_move_by_pads_puts_every_hit_back_on_its_pad() {
+    let (mut s, hits) = drums_hitting(&A_MIXED_SELECTION);
+    let before = summary(s.project());
+
+    moved_by(&mut s, &hits, -1).unwrap();
+    assert_eq!(pads_hit(&s), [Some(Pad::Kick), Some(Pad::Clap), Some(Pad::HighTom)]);
+    s.undo().unwrap();
+
+    assert_eq!(summary(s.project()), before);
+}
+
+#[test]
+fn moving_notes_on_a_track_of_pitches_is_still_by_semitones() {
+    let (mut s, _) = new_synth_project_plus_drums();
+    let synth = s.project().tracks()[0].id;
+    let note = note_at_the_start(&mut s, synth, C4).unwrap();
+
+    moved_by(&mut s, &note, 5).unwrap();
+    assert_eq!(s.project().timeline_notes()[0].pitch, C4 + 5);
+    moved_by(&mut s, &note, -1).unwrap();
+    assert_eq!(s.project().timeline_notes()[0].pitch, C4 + 4);
 }

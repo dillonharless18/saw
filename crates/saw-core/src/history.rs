@@ -30,13 +30,18 @@ impl History {
             return Ok(Vec::new());
         }
         let (touched, inverse) = apply_all_or_nothing(project, commands)?;
+        self.push_step(inverse);
+        Ok(touched)
+    }
+
+    fn push_step(&mut self, reversed_by: Vec<Command>) -> u64 {
         self.steps_made += 1;
         self.undo.push(Step {
             id: self.steps_made,
-            reversed_by: inverse,
+            reversed_by,
         });
         self.redo.clear();
-        Ok(touched)
+        self.steps_made
     }
 
     pub(crate) fn next_undo(&self) -> Option<&[Command]> {

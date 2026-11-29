@@ -35,7 +35,7 @@ describe("a note's rectangles", () => {
     expect(behindOutline({ ...rect, width: 1, height: 2 })).toMatchObject({ width: 1, height: 1 });
   });
 
-  it("is ringed the same way when a proposal would remove it, with no floor on its height", () => {
+  it("is ringed the same way when a proposal would remove it; on a row under 3 px its height goes negative, harmless as the canvas strokes it flipped up into the row", () => {
     expect(removalRing(rect)).toEqual({ x: 11, y: 21.5, width: 28, height: 17 });
     expect(removalRing({ ...rect, height: 2 }).height).toBe(-1);
   });

@@ -2,6 +2,10 @@ import type { NoteTransform, TrackChange } from "../bridge";
 import type { Bars } from "../viewChange";
 import { operationsChecking, type Operation } from "./operationFields";
 
+export type Checked<Request> = { readonly request: Request } | { readonly refusal: string };
+
+const refused = (refusal: string) => ({ refusal });
+
 /** Highest bar number the core's 32-bit bar count can take. */
 const MAX_BAR = 0xffff_ffff;
 
@@ -204,4 +208,14 @@ export const MOST_A_VOLUME_HOLDS = 255;
 export function barsOf(startBar: unknown, endBar: unknown): Bars | null | "malformed" {
   if (startBar === null && endBar === null) return null;
   return isBarNumber(startBar) && isBarNumber(endBar) && startBar <= endBar ? { startBar, endBar } : "malformed";
+}
+
+const fieldsOf = (input: unknown) => (input ?? {}) as Record<string, unknown>;
+
+export function readRegionRequest(input: unknown): Checked<Bars> {
+  const { start_bar, end_bar } = fieldsOf(input);
+  if (!isBarNumber(start_bar) || !isBarNumber(end_bar)) {
+    return refused(`INVALID_INPUT: start_bar and end_bar must be whole numbers from 1, got ${JSON.stringify(input)}`);
+  }
+  return { request: { startBar: start_bar, endBar: end_bar } };
 }

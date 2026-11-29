@@ -10,6 +10,7 @@ import type { Tool } from "./chat";
 import { changeFrom } from "./operationFields";
 import {
   barsOf,
+  type Checked,
   FULL_VOLUME,
   inUse,
   isBarNumber,
@@ -30,6 +31,7 @@ import {
   NOT_IN_USE,
   OPERATIONS,
   OPERATIONS_SAID,
+  readRegionRequest,
   STEPS,
   SWITCH,
   TRACK_OPERATION_TABLE,
@@ -37,6 +39,11 @@ import {
   TRANSFORM_OPERATION_TABLE,
   UNCHANGED,
 } from "./toolRequests";
+
+function requested<Request>(checked: Checked<Request>): Request {
+  if ("refusal" in checked) throw new Error(checked.refusal);
+  return checked.request;
+}
 
 /**
  * What the core answers `call` with. A refusal is passed on in the core's
@@ -72,12 +79,8 @@ export function readRegionTool(bridge: Pick<Bridge, "readRegion">): Tool {
       },
     },
     async run(input) {
-      // Model output: check it before it reaches the core.
-      const { start_bar, end_bar } = (input ?? {}) as Record<string, unknown>;
-      if (!isBarNumber(start_bar) || !isBarNumber(end_bar)) {
-        throw new Error(`INVALID_INPUT: start_bar and end_bar must be whole numbers from 1, got ${JSON.stringify(input)}`);
-      }
-      return fromCore(bridge.readRegion(start_bar, end_bar));
+      const { startBar, endBar } = requested(readRegionRequest(input));
+      return fromCore(bridge.readRegion(startBar, endBar));
     },
   };
 }

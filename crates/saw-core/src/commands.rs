@@ -303,9 +303,9 @@ fn placements_once_set<'a>(track: &'a Track, tracks: &'a [TrackPlacements]) -> &
     tracks.iter().rev().find(|(id, _)| *id == track.id).map_or(&track.placements, |(_, p)| p)
 }
 
-fn moved(r: NoteRef, note: Note, delta_ticks: i64, rows: i32, pads: Option<&[u8]>) -> Result<Note, CommandError> {
+fn moved(r: NoteRef, note: Note, delta_ticks: i64, rows: i32, kit: Option<&[u8]>) -> Result<Note, CommandError> {
     let start_tick = note.start_tick.checked_add_signed(delta_ticks).ok_or(CommandError::OutOfRange(Some(r)))?;
-    let pitch = match pads {
+    let pitch = match kit {
         Some(kit) => pad_stepped(kit, note.pitch, rows).ok_or(CommandError::NotAPad(Some(r)))?,
         None => shifted_pitch(note.pitch, rows).ok_or(CommandError::OutOfRange(Some(r)))?,
     };
@@ -1008,12 +1008,12 @@ mod tests {
     const A_NOTE: NoteRef = NoteRef { clip: ClipId(1), note: NoteId(1) };
     const C4: u8 = 60;
 
-    fn hit(pitch: u8) -> Note {
+    fn note_at(pitch: u8) -> Note {
         Note::new(pitch, BAR, BAR / 16, 100)
     }
 
-    fn pitch_once_moved(pitch: u8, rows: i32, pads: Option<&[u8]>) -> Result<u8, CommandError> {
-        moved(A_NOTE, hit(pitch), 0, rows, pads).map(|note| note.pitch)
+    fn pitch_once_moved(pitch: u8, rows: i32, kit: Option<&[u8]>) -> Result<u8, CommandError> {
+        moved(A_NOTE, note_at(pitch), 0, rows, kit).map(|note| note.pitch)
     }
 
     #[test]
@@ -1037,7 +1037,7 @@ mod tests {
 
     #[test]
     fn a_note_with_no_kit_moves_by_semitones_and_keeps_its_time_and_length() {
-        let moved_up = moved(A_NOTE, hit(C4), BAR as i64, 5, None).unwrap();
+        let moved_up = moved(A_NOTE, note_at(C4), BAR as i64, 5, None).unwrap();
 
         assert_eq!(moved_up, Note::new(C4 + 5, 2 * BAR, BAR / 16, 100));
         assert_eq!(pitch_once_moved(KICK, 1, None), Ok(KICK + 1), "a kit's pitch on a pitched track is just a pitch");

@@ -951,6 +951,16 @@ fn moving_the_open_hat_up_or_the_kick_down_is_refused_and_no_hit_moves() {
 }
 
 #[test]
+fn a_move_far_past_the_last_pad_is_refused_as_off_the_pads_and_not_as_off_midis_range() {
+    let (mut s, hits) = drums_hitting(&[Pad::Kick]);
+    let a_pitch_delta_past_midis_top = 100;
+
+    let refused = moved_by(&mut s, &hits, a_pitch_delta_past_midis_top).unwrap_err();
+
+    assert_eq!(refused, CommandError::NotAPad(Some(hits[0])));
+}
+
+#[test]
 fn undoing_a_move_by_pads_puts_every_hit_back_on_its_pad() {
     let (mut s, hits) = drums_hitting(&A_MIXED_SELECTION);
     let before = summary(s.project());

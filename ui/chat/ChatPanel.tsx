@@ -9,7 +9,7 @@
 // card ended, not what the model saw) and shown again when the project is
 // reopened, above a divider. Claude does not get it back: it starts fresh.
 
-import { memo, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref, type RefObject } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref, type RefObject } from "react";
 
 import type { ViewChange, ViewChanged } from "../viewChange";
 import type {
@@ -29,20 +29,20 @@ import { ask, type ChatEvent } from "../model/chat";
 import type { ModelMessage, ModelProvider } from "../model/provider";
 import { claudeTools } from "../model/tools";
 import {
-  writtenButNotCarded,
   claimCards,
   hasNoCard,
-  inEffect,
-  proposalCardState,
   savedEntry,
   standingOf,
   whenToWrite,
+  writtenButNotCarded,
   type AcceptedProposal,
   type Entry,
   type ProposalLink,
   type SettingsChange,
-  type Standing,
 } from "./entries";
+import { EarlierConversation } from "./EarlierConversation";
+import { ProposalCard, type ProposalAnswers } from "./ProposalCard";
+import { SettingsCard } from "./SettingsCard";
 import { draftKey, draftPlaceholder, keepsEnterOutOfTheBox, type DraftKeyAction } from "./draftKeys";
 import { questionContext } from "./questionContext";
 import { failureSaid, outcomeSaid } from "./replyOutcome";
@@ -121,172 +121,7 @@ export interface ChatPanelProps {
   onSelectVariation(index: number): void;
 }
 
-const plural = (count: number) => `${count} ${count === 1 ? "note" : "notes"}`;
-
-interface ProposalCardProps {
-  /** The proposal itself while it is the open one; null once it is decided or overtaken. */
-  open: ProposalView | null;
-  /** How it was accepted, if it was. */
-  accepted: Omit<AcceptedProposal, "id"> | undefined;
-  /** From an earlier session: it says how it ended and offers nothing. */
-  past?: boolean;
-  onAccept(): void;
-  onReject(): void;
-  onHear(side: Hearing): void;
-  onSelect(index: number): void;
-}
-
-const SIDES: { side: Hearing; label: string }[] = [
-  { side: "original", label: "Original" },
-  { side: "proposal", label: "Proposal" },
-];
-
-/** A tab's text: its number (the key that picks it) and its label, unless the label is just that number. */
-function tabText(index: number, label: string): string {
-  const key = String(index + 1);
-  return label === key ? key : `${key} ${label}`;
-}
-
-function ProposalCard({ open, accepted, past = false, onAccept, onReject, onHear, onSelect }: ProposalCardProps) {
-  const state = proposalCardState(open, accepted);
-  return (
-    <div role="group" aria-label="Proposed change" className={`proposal-card is-${state}`}>
-      {open ? (
-        <p>
-          <strong>Proposed change:</strong> {plural(open.variations[open.selected].added)} in place of{" "}
-          {open.variations[open.selected].removed}
-          {/* Which tracks is for the track list to say; here, that it is more than one. */}
-          {open.parts.length > 1 ? `, on ${open.parts.length} tracks` : ""}.
-        </p>
-      ) : (
-        <p>
-          <strong>Proposed change</strong>
-        </p>
-      )}
-      {open && (
-        <>
-          {open.variations.length > 1 && (
-            <div className="proposal-tabs" role="tablist" aria-label="Variations">
-              {open.variations.map((variation, index) => (
-                <button
-                  key={variation.label}
-                  type="button"
-                  role="tab"
-                  aria-selected={index === open.selected}
-                  className={index === open.selected ? "is-chosen" : undefined}
-                  onClick={() => onSelect(index)}
-                >
-                  {tabText(index, variation.label)}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="proposal-hearing" role="group" aria-label="Hear">
-            <span className="muted small">Hear</span>
-            {SIDES.map(({ side, label }) => (
-              <button
-                key={side}
-                type="button"
-                className={side === open.hearing ? "is-chosen" : undefined}
-                aria-pressed={side === open.hearing}
-                onClick={() => onHear(side)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="proposal-actions">
-            <button type="button" className="primary" onClick={onAccept}>
-              Accept
-            </button>
-            <button type="button" onClick={onReject}>
-              Reject
-            </button>
-          </div>
-          <p className="muted small">
-            Enter accepts · Esc rejects · A switches what plays
-            {open.variations.length > 1 && ` · 1–${open.variations.length} pick a variation`} (keys work outside this
-            chat box)
-          </p>
-        </>
-      )}
-      {accepted && (
-        <p className="muted small">
-          Accepted{accepted.variation !== null && ` variation “${accepted.variation}”`}: {plural(accepted.added)}{" "}
-          written{!past && " · ⌘Z undoes it"}
-        </p>
-      )}
-      {state === "discarded" && <p className="muted small">Discarded</p>}
-    </div>
-  );
-}
-
-interface SettingsCardProps {
-  change: Pick<SettingsChange, "changes">;
-  /**
-   * Where its step stands: "latest" is in effect with nothing done since (it
-   * can be undone from here); "buried" is in effect under later steps;
-   * "undone" can still be redone; "gone" was undone and can no longer be.
-   */
-  standing: Standing;
-  onUndo(): void;
-}
-
-/** What Claude changed in the project's settings. It has already happened; the card can take it back. */
-function SettingsCard({ change, standing, onUndo }: SettingsCardProps) {
-  return (
-    <div role="group" aria-label="Project changed" className={`settings-card${inEffect(standing) ? "" : " is-undone"}`}>
-      <p>
-        <strong>Project changed</strong>
-      </p>
-      <ul>
-        {change.changes.map((line, index) => (
-          <li key={index}>{line}</li>
-        ))}
-      </ul>
-      {standing === "latest" && (
-        <div className="proposal-actions">
-          <button type="button" onClick={onUndo}>
-            Undo
-          </button>
-        </div>
-      )}
-      {standing === "undone" && <p className="muted small">Undone · ⇧⌘Z brings it back</p>}
-      {standing === "gone" && <p className="muted small">Undone</p>}
-    </div>
-  );
-}
-
 const nothing = () => {};
-
-/** An entry from an earlier session: what was said, and its cards as they ended. */
-function EarlierEntry({ entry }: { entry: SavedChatEntry }) {
-  const { proposal } = entry;
-  return (
-    <div data-entry className={`chat-entry from-${entry.from} is-earlier`}>
-      {entry.text}
-      {proposal && (
-        <ProposalCard
-          past
-          open={null}
-          accepted={proposal.outcome === "accepted" ? proposal : undefined}
-          onAccept={nothing}
-          onReject={nothing}
-          onHear={nothing}
-          onSelect={nothing}
-        />
-      )}
-      {entry.settings?.map((change, index) => (
-        // In effect, as far as anyone knows, or undone for good: either way there is no step left to undo.
-        <SettingsCard key={index} change={change} standing={change.undone ? "gone" : "buried"} onUndo={nothing} />
-      ))}
-    </div>
-  );
-}
-
-const EarlierConversation = memo(function EarlierConversation({ earlier }: { earlier: SavedChatEntry[] | null }) {
-  return earlier?.map((entry, index) => <EarlierEntry key={index} entry={entry} />);
-});
 
 export function ChatPanel({
   ref,
@@ -603,6 +438,7 @@ export function ChatPanel({
     }
   }
 
+  const answers: ProposalAnswers = { onAccept, onReject, onHear, onSelect: onSelectVariation };
   const runDraftKey: Record<DraftKeyAction, (box: HTMLTextAreaElement) => void> = {
     send: () => send(),
     acceptProposal: () => onAccept(),
@@ -689,10 +525,7 @@ export function ChatPanel({
               <ProposalCard
                 open={proposal?.id === entry.proposal.id ? proposal : null}
                 accepted={accepted.find((a) => a.id === entry.proposal?.id)}
-                onAccept={onAccept}
-                onReject={onReject}
-                onHear={onHear}
-                onSelect={onSelectVariation}
+                {...answers}
               />
             )}
             {entry.settings?.map(settingsCard)}
@@ -705,10 +538,7 @@ export function ChatPanel({
             <ProposalCard
               open={proposal}
               accepted={undefined}
-              onAccept={onAccept}
-              onReject={onReject}
-              onHear={onHear}
-              onSelect={onSelectVariation}
+              {...answers}
             />
           </div>
         )}
@@ -720,10 +550,7 @@ export function ChatPanel({
               <ProposalCard
                 open={proposal}
                 accepted={undefined}
-                onAccept={onAccept}
-                onReject={onReject}
-                onHear={onHear}
-                onSelect={onSelectVariation}
+                {...answers}
               />
             )}
             {/* Settings Claude has already changed, before it has finished talking. */}

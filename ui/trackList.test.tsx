@@ -1,0 +1,303 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { REST_VOLUME, SOUNDS, track } from "./testing/fakeBridge";
+import { TrackList, type TrackListProps } from "./TrackList";
+
+afterEach(cleanup);
+
+const SYNTH = 1;
+const BASS = 2;
+
+function renderList(props: Partial<TrackListProps> = {}) {
+  const calls = {
+    onShow: vi.fn(),
+    onAdd: vi.fn(),
+    onRename: vi.fn(async () => true),
+    onDuplicate: vi.fn(),
+    onSound: vi.fn(),
+    onDelete: vi.fn(),
+    onTrackSetting: vi.fn(async () => {}),
+    onOthersShown: vi.fn(),
+  };
+  const all: TrackListProps = {
+    tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { sound: "bass" })],
+    shown: SYNTH,
+    othersShown: true,
+    restVolume: REST_VOLUME,
+    proposed: [],
+    sounds: SOUNDS,
+    ...calls,
+    ...props,
+  };
+  const view = render(<TrackList {...all} />);
+  return { ...calls, ...view, rerender: (more: Partial<TrackListProps>) => view.rerender(<TrackList {...all} {...more} />) };
+}
+
+const rowOf = (name: string) => screen.getByRole("button", { name }).closest("li") as HTMLElement;
+const inRow = (name: string) => within(rowOf(name));
+
+describe("a track's row", () => {
+  it("marks the track showing, and says what a click on each would do", () => {
+    renderList();
+
+    const synth = screen.getByRole("button", { name: "Synth" });
+    const bass = screen.getByRole("button", { name: "Bass" });
+    expect(synth.className).toBe("track is-shown");
+    expect(synth.getAttribute("aria-current")).toBe("true");
+    expect(synth.title).toBe("Synth is showing in the editor. Double-click to rename it.");
+    expect(bass.className).toBe("track");
+    expect(bass.getAttribute("aria-current")).toBeNull();
+    expect(bass.title).toBe("Show Bass in the editor. Double-click to rename it.");
+  });
+
+  it("marks only the tracks the open proposal changes", () => {
+    renderList({ proposed: [BASS] });
+
+    expect(inRow("Bass").getByRole("img", { name: "Bass: the open proposal changes this track" }).title).toBe(
+      "The open proposal changes this track.",
+    );
+    expect(inRow("Synth").queryByRole("img")).toBeNull();
+  });
+
+  it("offers every sound, holding the track's own, and asks for the one chosen", async () => {
+    const { onSound } = renderList();
+    const menu = inRow("Bass").getByRole("combobox", { name: "Bass: sound" }) as HTMLSelectElement;
+
+    expect(menu.value).toBe("bass");
+    expect(menu.title).toBe("What Bass plays its notes with.");
+    expect([...menu.options].map((option) => option.textContent)).toEqual(SOUNDS.map((sound) => sound.name));
+    await userEvent.setup().selectOptions(menu, "synth");
+    expect(onSound).toHaveBeenCalledWith(BASS, "synth");
+  });
+
+  it("mutes and solos, saying what each does now", async () => {
+    const { onTrackSetting } = renderList({ tracks: [track(SYNTH, "Synth", { muted: true, soloed: true }), track(BASS, "Bass")] });
+    const user = userEvent.setup();
+
+    const mute = screen.getByRole("button", { name: "Synth: mute" });
+    expect(mute.getAttribute("aria-pressed")).toBe("true");
+    expect(mute.title).toBe("Synth is muted. Click to hear it again.");
+    expect(screen.getByRole("button", { name: "Bass: mute" }).title).toBe("Mute Bass.");
+    expect(screen.getByRole("button", { name: "Synth: solo" }).title).toBe(
+      "Synth is soloed: tracks that are not soloed are silent. Click to end it.",
+    );
+    expect(screen.getByRole("button", { name: "Bass: solo" }).title).toBe(
+      "Solo Bass: hear it without the tracks that are not soloed.",
+    );
+
+    await user.click(mute);
+    await user.click(screen.getByRole("button", { name: "Bass: solo" }));
+    expect(onTrackSetting.mock.calls).toEqual([
+      [SYNTH, { type: "muted", on: false }],
+      [BASS, { type: "soloed", on: true }],
+    ]);
+  });
+
+  it("has a volume fader named for the track, which sets the track's volume", () => {
+    const { onTrackSetting } = renderList();
+    const fader = within(screen.getByRole("group", { name: "Bass: mix" })).getByRole("slider", { name: "Bass: volume" });
+
+    expect(fader.title).toBe("Bass\u2019s volume: all the way up is as written. Option-click to put it back there.");
+    fireEvent.keyDown(fader, { key: "ArrowDown" });
+    expect(onTrackSetting).toHaveBeenCalledWith(BASS, { type: "volume", volume: 0.99 });
+  });
+
+  it("flips a track's two switches for other tracks' notes, overruled while all are hidden", async () => {
+    const { onTrackSetting, rerender } = renderList({ tracks: [track(SYNTH, "Synth", { shownOnOthers: false }), track(BASS, "Bass")] });
+    const user = userEvent.setup();
+
+    const onOthers = screen.getByRole("button", { name: "Synth: on others" });
+    const othersHere = screen.getByRole("button", { name: "Synth: others here" });
+    expect(onOthers.title).toBe("Synth’s notes are drawn nowhere but on this track. Click to show them behind the others.");
+    expect(othersHere.title).toBe("The other tracks’ notes are drawn behind Synth. Click to edit it on its own.");
+    expect(screen.getByRole("button", { name: "Bass: on others" }).title).toBe(
+      "Bass’s notes are drawn behind the other tracks. Click to keep them to this track.",
+    );
+    await user.click(onOthers);
+    await user.click(othersHere);
+    expect(onTrackSetting.mock.calls).toEqual([
+      [SYNTH, { type: "shownOnOthers", on: true }],
+      [SYNTH, { type: "showsOthers", on: false }],
+    ]);
+
+    rerender({ othersShown: false, tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { showsOthers: false })] });
+    const overruled = screen.getByRole("button", { name: "Bass: others here" });
+    expect(overruled.className).toBe("quiet track-switch is-overruled");
+    expect(overruled.title).toBe(
+      "No other track’s notes are drawn behind Bass. Click to show them. (No effect while “Show other tracks” is off.)",
+    );
+  });
+
+  it("has no switches for other tracks' notes, and no delete, when it is the only track", () => {
+    renderList({ tracks: [track(SYNTH, "Synth")] });
+
+    expect(screen.queryByRole("button", { name: "Show other tracks" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Synth: other tracks’ notes" })).toBeNull();
+    const remove = screen.getByRole("button", { name: "Delete Synth" }) as HTMLButtonElement;
+    expect(remove.disabled).toBe(true);
+    expect(remove.title).toBe("A project keeps at least one track, so this one cannot be deleted.");
+  });
+
+  it("duplicates and deletes on a click, saying how to undo it", async () => {
+    const { onDuplicate, onDelete } = renderList();
+    const user = userEvent.setup();
+
+    const copy = screen.getByRole("button", { name: "Duplicate Bass" });
+    const remove = screen.getByRole("button", { name: "Delete Bass" });
+    expect(copy.title).toBe("Duplicate Bass: a copy with the same notes, straight after it. ⌘Z takes it away.");
+    expect(remove.title).toBe("Delete Bass and its notes. ⌘Z brings it back.");
+    await user.click(copy);
+    await user.click(remove);
+    expect(onDuplicate.mock.calls).toEqual([[BASS]]);
+    expect(onDelete.mock.calls).toEqual([[BASS]]);
+  });
+
+  it("ignores the second click of a double-click on Duplicate and on Delete", () => {
+    const { onDuplicate, onDelete } = renderList();
+
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate Bass" }), { detail: 2 });
+    fireEvent.click(screen.getByRole("button", { name: "Delete Bass" }), { detail: 2 });
+
+    expect(onDuplicate).not.toHaveBeenCalled();
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it("keeps the keyboard on a button clicked from the keyboard, and gives it back after a pointer click", () => {
+    const { onDuplicate } = renderList();
+    const copy = screen.getByRole("button", { name: "Duplicate Bass" });
+
+    copy.focus();
+    fireEvent.click(copy, { detail: 0 });
+    expect(document.activeElement).toBe(copy);
+    fireEvent.click(copy, { detail: 1 });
+    expect(document.activeElement).not.toBe(copy);
+    expect(onDuplicate.mock.calls).toEqual([[BASS], [BASS]]);
+  });
+});
+
+describe("renaming a track from its row", () => {
+  it("opens the name on a double-click or the rename button, putting the tools away", async () => {
+    renderList();
+    const user = userEvent.setup();
+
+    await user.dblClick(screen.getByRole("button", { name: "Bass" }));
+    expect(inRow("Synth").queryByRole("textbox")).toBeNull();
+    const box = screen.getByRole("textbox", { name: "Track name" }) as HTMLInputElement;
+    expect(box.value).toBe("Bass");
+    const row = box.closest("li") as HTMLElement;
+    expect(within(row).queryByRole("button", { name: "Duplicate Bass" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: "Rename Bass" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: "Delete Bass" })).toBeNull();
+    expect(within(row).getByRole("button", { name: "Bass: mute" })).toBeTruthy();
+  });
+
+  it("asks for a new name, and closes once it is taken", async () => {
+    const { onRename } = renderList();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Rename Bass" }));
+    await user.clear(screen.getByRole("textbox", { name: "Track name" }));
+    await user.keyboard("Low end{Enter}");
+
+    expect(onRename.mock.calls).toEqual([[BASS, "Low end"]]);
+    expect(screen.queryByRole("textbox", { name: "Track name" })).toBeNull();
+  });
+
+  it("does not ask for a name that is no different, or one given up with Escape", async () => {
+    const { onRename } = renderList();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Rename Bass" }));
+    await user.type(screen.getByRole("textbox", { name: "Track name" }), " {Enter}");
+    expect(screen.queryByRole("textbox", { name: "Track name" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Rename Bass" }));
+    await user.type(screen.getByRole("textbox", { name: "Track name" }), "x{Escape}");
+    expect(screen.queryByRole("textbox", { name: "Track name" })).toBeNull();
+    expect(onRename).not.toHaveBeenCalled();
+  });
+
+  it("stays open, with the keyboard, when the name is refused", async () => {
+    const onRename = vi.fn(async () => false);
+    renderList({ onRename });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Rename Bass" }));
+    await user.type(screen.getByRole("textbox", { name: "Track name" }), "!{Enter}");
+
+    const box = screen.getByRole("textbox", { name: "Track name" });
+    expect(document.activeElement).toBe(box);
+    expect(onRename).toHaveBeenCalledWith(BASS, "Bass!");
+  });
+
+  it("does not take an Enter that settles a character being composed as the end of the name", async () => {
+    const { onRename } = renderList();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Rename Bass" }));
+    const box = screen.getByRole("textbox", { name: "Track name" });
+    fireEvent.keyDown(box, { key: "Enter", keyCode: 229 });
+    fireEvent.keyDown(box, { key: "Enter", isComposing: true });
+
+    expect(screen.getByRole("textbox", { name: "Track name" })).toBe(box);
+    expect(onRename).not.toHaveBeenCalled();
+  });
+
+  it("finishes once when Enter is followed by the box losing the keyboard", async () => {
+    let settle!: (taken: boolean) => void;
+    const onRename = vi.fn(() => new Promise<boolean>((resolve) => (settle = resolve)));
+    renderList({ onRename });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Rename Bass" }));
+    const box = screen.getByRole("textbox", { name: "Track name" });
+    await user.type(box, "!");
+    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.blur(box);
+    settle(true);
+
+    expect(onRename).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a switch in the track list", () => {
+  it("flips on Space without the key going on to the app, but not on a held Space", () => {
+    const { onOthersShown } = renderList();
+    const all = screen.getByRole("button", { name: "Show other tracks" });
+    const heard = vi.fn();
+    window.addEventListener("keydown", heard);
+
+    fireEvent.keyDown(all, { key: " " });
+    fireEvent.keyDown(all, { key: " ", repeat: true });
+    fireEvent.keyDown(all, { key: "a" });
+
+    window.removeEventListener("keydown", heard);
+    expect(onOthersShown.mock.calls).toEqual([[false]]);
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it("says what the switch for all tracks does now", () => {
+    const { rerender } = renderList();
+    expect(screen.getByRole("button", { name: "Show other tracks" }).title).toBe(
+      "The other tracks’ notes are drawn as outlines behind the track you are editing. Click to hide them all.",
+    );
+    rerender({ othersShown: false });
+    expect(screen.getByRole("button", { name: "Show other tracks" }).title).toBe(
+      "No track’s notes are drawn behind another. Click to show them again.",
+    );
+  });
+});
+
+describe("the Add track menu", () => {
+  it("offers every sound under a prompt, and asks for the one chosen", async () => {
+    const { onAdd } = renderList();
+    const menu = screen.getByRole("combobox", { name: "Add track" }) as HTMLSelectElement;
+
+    expect(menu.value).toBe("");
+    expect(menu.options[0].textContent).toBe("Add track…");
+    await userEvent.setup().selectOptions(menu, "drums");
+    expect(onAdd).toHaveBeenCalledWith("drums");
+  });
+});

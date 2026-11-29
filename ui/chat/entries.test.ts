@@ -1,0 +1,141 @@
+import { describe, expect, it } from "vitest";
+
+import type { ProposalView } from "../bridge";
+import {
+  claimCards,
+  hasNoCard,
+  inEffect,
+  proposalCardState,
+  savedEntry,
+  standingOf,
+  whenToWrite,
+  writtenButNotCarded,
+  type Entry,
+  type SettingsChange,
+} from "./entries";
+
+const longer: SettingsChange = { step: 3, changes: ["Length 4 → 8 bars"] };
+const open = { id: 7 } as ProposalView;
+
+describe("which cards a message carries", () => {
+  it("leaves the cards for Claude's reply when the user speaks", () => {
+    const unclaimed = { written: { id: 7 }, applied: [longer] };
+    expect(claimCards("user", unclaimed, new Set())).toEqual({ cards: { proposal: undefined, settings: undefined }, left: unclaimed });
+  });
+
+  it("gives the first message after Claude wrote notes or changed settings the cards for them", () => {
+    expect(claimCards("claude", { written: { id: 7 }, applied: [longer] }, new Set())).toEqual({
+      cards: { proposal: { id: 7 }, settings: [longer] },
+      left: { written: null, applied: [] },
+    });
+  });
+
+  it("gives a notice the cards too, as under a stopped reply", () => {
+    expect(claimCards("notice", { written: { id: 7 }, applied: [] }, new Set()).cards).toEqual({
+      proposal: { id: 7 },
+      settings: undefined,
+    });
+  });
+
+  it("gives no second card to a proposal that was only added to, since it has one under an earlier message", () => {
+    expect(claimCards("claude", { written: { id: 7 }, applied: [] }, new Set([7]))).toEqual({
+      cards: { proposal: undefined, settings: undefined },
+      left: { written: null, applied: [] },
+    });
+  });
+});
+
+describe("a message as it is saved with the project", () => {
+  const entry = (more: Partial<Entry>): Entry => ({ id: 1, from: "claude", text: "Done.", ...more });
+
+  it("is who said what", () => {
+    expect(savedEntry(entry({}), [], [])).toEqual({ from: "claude", text: "Done." });
+  });
+
+  it("says how its proposal was accepted", () => {
+    expect(savedEntry(entry({ proposal: { id: 7 } }), [{ id: 7, variation: "Busy", added: 12 }], [])).toEqual({
+      from: "claude",
+      text: "Done.",
+      proposal: { outcome: "accepted", variation: "Busy", added: 12 },
+    });
+  });
+
+  it("saves a proposal still open as discarded, since an open one is not saved with the project", () => {
+    expect(savedEntry(entry({ proposal: { id: 7 } }), [{ id: 8, variation: null, added: 1 }], []).proposal).toEqual({
+      outcome: "discarded",
+    });
+  });
+
+  it("says of each settings change whether it has been undone", () => {
+    const shorter: SettingsChange = { step: 4, changes: ["Length 8 → 4 bars"] };
+    expect(savedEntry(entry({ settings: [longer, shorter] }), [], [1, 3]).settings).toEqual([
+      { changes: ["Length 4 → 8 bars"], undone: false },
+      { changes: ["Length 8 → 4 bars"], undone: true },
+    ]);
+  });
+
+  it("keeps its fields in the order they are written to the file", () => {
+    const saved = savedEntry(entry({ proposal: { id: 7 }, settings: [longer] }), [], [3]);
+    expect(Object.keys(saved)).toEqual(["from", "text", "proposal", "settings"]);
+  });
+});
+
+describe("where a settings card's step stands", () => {
+  it("is latest when nothing has been done since, so it can be undone from the card", () => {
+    expect(standingOf(3, [1, 3], null)).toBe("latest");
+  });
+
+  it("is buried under later steps while still in effect", () => {
+    expect(standingOf(3, [3, 5], null)).toBe("buried");
+  });
+
+  it("is undone while a redo would bring it back", () => {
+    expect(standingOf(3, [1], 3)).toBe("undone");
+  });
+
+  it("is gone once it was undone and can no longer be redone", () => {
+    expect(standingOf(3, [1], null)).toBe("gone");
+    expect(standingOf(3, [1], 4)).toBe("gone");
+  });
+
+  it("is in effect when latest or buried", () => {
+    expect((["latest", "buried", "undone", "gone"] as const).filter(inEffect)).toEqual(["latest", "buried"]);
+  });
+});
+
+describe("a proposal card's state", () => {
+  it("is open while the proposal is, accepted once it is, and discarded otherwise", () => {
+    expect(proposalCardState(open, undefined)).toBe("open");
+    expect(proposalCardState(null, { variation: null, added: 1 })).toBe("accepted");
+    expect(proposalCardState(null, undefined)).toBe("discarded");
+  });
+});
+
+describe("where an open proposal is answered", () => {
+  it("needs a place of its own when no message carries its card, as after Clear chat", () => {
+    const carrying: Entry = { id: 1, from: "claude", text: "Here.", proposal: { id: 7 } };
+    expect(hasNoCard(open, [])).toBe(true);
+    expect(hasNoCard(open, [carrying])).toBe(false);
+  });
+
+  it("is under the reply being written once Claude has written it and before any message carries it", () => {
+    expect(writtenButNotCarded(open, { id: 7 }, new Set())).toBe(true);
+    expect(writtenButNotCarded(open, { id: 7 }, new Set([7]))).toBe(false);
+    expect(writtenButNotCarded(open, null, new Set())).toBe(false);
+  });
+});
+
+describe("when the conversation is written to the project's folder", () => {
+  it("waits until the saved one has been read, so it is never written over unread", () => {
+    expect(whenToWrite(false, false, 3)).toBe("onceLoaded");
+  });
+
+  it("leaves an unreadable saved one alone until there is something to put in its place", () => {
+    expect(whenToWrite(true, true, 0)).toBe("notNow");
+    expect(whenToWrite(true, true, 1)).toBe("now");
+  });
+
+  it("writes once read, even when empty", () => {
+    expect(whenToWrite(true, false, 0)).toBe("now");
+  });
+});

@@ -28,6 +28,21 @@ import { messageOf } from "../errors";
 import { ask, type ChatEvent } from "../model/chat";
 import type { ModelMessage, ModelProvider } from "../model/provider";
 import { claudeTools } from "../model/tools";
+import {
+  writtenButNotCarded,
+  claimCards,
+  hasNoCard,
+  inEffect,
+  proposalCardState,
+  savedEntry,
+  standingOf,
+  whenToWrite,
+  type AcceptedProposal,
+  type Entry,
+  type ProposalLink,
+  type SettingsChange,
+  type Standing,
+} from "./entries";
 import { draftKey, draftPlaceholder, keepsEnterOutOfTheBox, type DraftKeyAction } from "./draftKeys";
 import { questionContext } from "./questionContext";
 import { failureSaid, outcomeSaid } from "./replyOutcome";
@@ -35,35 +50,7 @@ import { SYSTEM_PROMPT, withContext } from "./systemPrompt";
 import { describeToolCall } from "./toolActivity";
 import { isWaitingForFirstSave } from "./waitingForFirstSave";
 
-interface Entry {
-  id: number;
-  /** A notice is the app speaking: an error, a refusal, a cut-off reply. */
-  from: "user" | "claude" | "notice";
-  text: string;
-  /** The proposal this message produced, if it wrote notes. */
-  proposal?: ProposalLink;
-  /** The settings changes this message made, in order. */
-  settings?: SettingsChange[];
-}
-
-/** A change Claude made to the project's settings: what changed, and the undo step it made. */
-interface SettingsChange {
-  step: number;
-  changes: string[];
-}
-
-/** Ties a message to the proposal it produced; the proposal itself lives in the core. */
-interface ProposalLink {
-  id: number;
-}
-
-/** A proposal the user accepted, and which of its variations if it had several. */
-export interface AcceptedProposal {
-  id: number;
-  variation: string | null;
-  /** How many notes it added. */
-  added: number;
-}
+export type { AcceptedProposal } from "./entries";
 
 /** The reply being written, and what Claude is doing if it is not writing. */
 interface Pending {
@@ -161,7 +148,7 @@ function tabText(index: number, label: string): string {
 }
 
 function ProposalCard({ open, accepted, past = false, onAccept, onReject, onHear, onSelect }: ProposalCardProps) {
-  const state = open ? "open" : accepted ? "accepted" : "discarded";
+  const state = proposalCardState(open, accepted);
   return (
     <div role="group" aria-label="Proposed change" className={`proposal-card is-${state}`}>
       {open ? (
@@ -241,15 +228,14 @@ interface SettingsCardProps {
    * can be undone from here); "buried" is in effect under later steps;
    * "undone" can still be redone; "gone" was undone and can no longer be.
    */
-  standing: "latest" | "buried" | "undone" | "gone";
+  standing: Standing;
   onUndo(): void;
 }
 
 /** What Claude changed in the project's settings. It has already happened; the card can take it back. */
 function SettingsCard({ change, standing, onUndo }: SettingsCardProps) {
-  const inEffect = standing === "latest" || standing === "buried";
   return (
-    <div role="group" aria-label="Project changed" className={`settings-card${inEffect ? "" : " is-undone"}`}>
+    <div role="group" aria-label="Project changed" className={`settings-card${inEffect(standing) ? "" : " is-undone"}`}>
       <p>
         <strong>Project changed</strong>
       </p>
@@ -386,20 +372,7 @@ export function ChatPanel({
   const conversation = useMemo(
     (): SavedChatEntry[] => [
       ...(earlier ?? []),
-      ...entries.map((entry): SavedChatEntry => {
-        const saved: SavedChatEntry = { from: entry.from, text: entry.text };
-        if (entry.proposal) {
-          const accepting = accepted.find((a) => a.id === entry.proposal?.id);
-          // One still open is not saved with the project, so it will be gone: discarded.
-          saved.proposal = accepting
-            ? { outcome: "accepted", variation: accepting.variation, added: accepting.added }
-            : { outcome: "discarded" };
-        }
-        if (entry.settings) {
-          saved.settings = entry.settings.map(({ step, changes }) => ({ changes, undone: !doneSteps.includes(step) }));
-        }
-        return saved;
-      }),
+      ...entries.map((entry) => savedEntry(entry, accepted, doneSteps)),
     ],
     [earlier, entries, accepted, doneSteps],
   );
@@ -420,11 +393,9 @@ export function ChatPanel({
   /** Write the conversation into the project's folder, if it has one. */
   async function write(): Promise<string | null> {
     // Never over a saved conversation that has not been read yet, or that could not be and has nothing to replace it.
-    if (!loaded) {
-      writeOnceLoaded.current = true;
-      return null;
-    }
-    if (unreadable.current && conversation.length === 0) return null;
+    const when = whenToWrite(loaded, unreadable.current, conversation.length);
+    if (when === "onceLoaded") writeOnceLoaded.current = true;
+    if (when !== "now") return null;
     const thisWrite = ++writesStarted.current;
     try {
       const outcome = await bridge.saveChat(conversation);
@@ -545,17 +516,11 @@ export function ChatPanel({
   /** Add a message. The first one added after Claude wrote notes carries the proposal card. */
   function add(from: Entry["from"], text: string) {
     const id = nextId.current++;
-    let produced = from === "user" ? undefined : (written.current ?? undefined);
-    if (produced) {
-      written.current = null;
-      // A proposal that was only added to already has its card, under an earlier message.
-      if (carded.current.has(produced.id)) produced = undefined;
-      else carded.current.add(produced.id);
-    }
-    // Likewise the first one added after Claude changed settings carries those cards.
-    const settings = from === "user" || applied.current.length === 0 ? undefined : applied.current;
-    if (settings) applied.current = [];
-    setEntries((all) => [...all, { id, from, text, proposal: produced, settings }]);
+    const { cards, left } = claimCards(from, { written: written.current, applied: applied.current }, carded.current);
+    written.current = left.written;
+    applied.current = left.applied;
+    if (cards.proposal) carded.current.add(cards.proposal.id);
+    setEntries((all) => [...all, { id, from, text, proposal: cards.proposal, settings: cards.settings }]);
   }
 
   function onEvent(event: ChatEvent) {
@@ -652,15 +617,7 @@ export function ChatPanel({
     <SettingsCard
       key={change.step}
       change={change}
-      standing={
-        doneSteps.at(-1) === change.step
-          ? "latest"
-          : doneSteps.includes(change.step)
-            ? "buried"
-            : redoStep === change.step
-              ? "undone"
-              : "gone"
-      }
+      standing={standingOf(change.step, doneSteps, redoStep)}
       onUndo={() => onUndoStep(change.step)}
     />
   );
@@ -742,7 +699,7 @@ export function ChatPanel({
           </div>
         ))}
         {/* An open proposal whose card went with a cleared conversation still needs somewhere to be answered. */}
-        {proposal && !pending && !entries.some((entry) => entry.proposal?.id === proposal.id) && (
+        {proposal && !pending && hasNoCard(proposal, entries) && (
           <div data-entry className="chat-entry from-notice">
             This proposal is still open.
             <ProposalCard
@@ -759,7 +716,7 @@ export function ChatPanel({
           <div data-entry className="chat-entry from-claude" aria-live="polite">
             {pending.text || <span className="muted">{pending.activity ?? "Thinking…"}</span>}
             {/* Claude has written notes but not finished talking: the proposal can be acted on already. */}
-            {proposal && written.current?.id === proposal.id && !carded.current.has(proposal.id) && (
+            {proposal && writtenButNotCarded(proposal, written.current, carded.current) && (
               <ProposalCard
                 open={proposal}
                 accepted={undefined}

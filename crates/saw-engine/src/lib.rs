@@ -8,11 +8,13 @@ use saw_core::{Pad, Project, Sound};
 mod drums;
 mod offline;
 pub mod output;
+mod stereo;
 mod synth;
 
 pub use offline::render_offline;
 
 use drums::DrumKit;
+use stereo::Stereo;
 use synth::{
     ALTO_SAX, BARITONE_SAX, BASS, BELL, BRASS, CHORD_VOICES, ELECTRIC_PIANO, FLUTE, LEAD, NoteKey, ORGAN, PLUCK, Patch, STRINGS,
     SUB_BASS, SYNTH, Synth, TENOR_SAX, Voicing, WARM_PAD,
@@ -324,18 +326,18 @@ impl AudioProcessor {
         self.apply_pending_commands();
 
         for frame in out.chunks_mut(channels) {
-            frame.fill(self.next_frame());
+            self.next_frame().write_to(frame);
         }
         self.publish();
     }
 
-    fn next_frame(&mut self) -> f32 {
+    fn next_frame(&mut self) -> Stereo {
         self.advance_fade();
         let music = if self.fade_gain > 0.0 {
             self.next_sequence_sample() * self.fade_gain
         } else {
             self.rewind_when_silent();
-            0.0
+            Stereo::SILENCE
         };
         let auditioned = self.auditioned.next_sample(&AS_WRITTEN);
         music + auditioned
@@ -478,7 +480,7 @@ impl AudioProcessor {
         }
     }
 
-    fn next_sequence_sample(&mut self) -> f32 {
+    fn next_sequence_sample(&mut self) -> Stereo {
         self.start_due_notes();
         self.glide_levels();
         let sample = self.synth.next_sample(self.position, &self.levels)

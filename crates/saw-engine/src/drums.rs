@@ -2,6 +2,7 @@ use std::f32::consts::TAU;
 
 use saw_core::Pad;
 
+use crate::stereo::Stereo;
 use crate::synth::NoteKey;
 
 const HITS: usize = 16;
@@ -351,10 +352,10 @@ impl DrumKit {
         self.hits = [Hit::NONE; HITS];
     }
 
-    pub fn next_sample(&mut self, levels: &[f32]) -> f32 {
-        let mut mix = 0.0;
+    pub fn next_sample(&mut self, levels: &[f32]) -> Stereo {
+        let mut mix = Stereo::SILENCE;
         for hit in self.hits.iter_mut().filter(|hit| hit.ringing) {
-            mix += hit.next_sample(&self.tuning, levels);
+            mix = mix + Stereo::centred(hit.next_sample(&self.tuning, levels));
         }
         mix
     }

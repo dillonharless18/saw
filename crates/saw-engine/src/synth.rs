@@ -1,5 +1,7 @@
 use std::f32::consts::TAU;
 
+use crate::stereo::Stereo;
+
 pub const CHORD_VOICES: usize = 16;
 
 const SETTLED_BELOW: f32 = 1e-6;
@@ -496,11 +498,11 @@ impl<const VOICES: usize> Synth<VOICES> {
         self.voices = [Voice::IDLE; VOICES];
     }
 
-    pub fn next_sample(&mut self, frame: u64, levels: &[f32]) -> f32 {
+    pub fn next_sample(&mut self, frame: u64, levels: &[f32]) -> Stereo {
         let sample_rate = self.sample_rate;
         self.voices
             .iter_mut()
-            .fold(0.0, |mix, voice| mix + voice.next_sample(frame, levels, sample_rate))
+            .fold(Stereo::SILENCE, |mix, voice| mix + Stereo::centred(voice.next_sample(frame, levels, sample_rate)))
     }
 }
 

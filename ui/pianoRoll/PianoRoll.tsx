@@ -2,35 +2,35 @@ import { useEffect, useRef, useState } from "react";
 
 import type { EditCommand, NoteRef, NoteView, PadView, ProjectView } from "../bridge";
 import { dragEffect, gestureOutcome, pressOutcome, type Drag, type DragEffect, type PressOutcome } from "./editing";
-import { paintRoll, themeColours } from "./paintRoll";
-import { rollPicture } from "./rollPicture";
-import { Ruler } from "./Ruler";
-import { fitted, follow, isFitted, keepInside, ranOffView, scrollBy, showing, zoomAt, type View, type ViewLimits } from "./view";
 import {
   cursorAt,
   gridPoint as pointOnGrid,
+  reachableTick,
   rollRows,
   rowsFor,
   samePitchRange,
+  sameTickRange,
   stablePitchRange,
   viewportOf,
-  reachableTick,
-  sameTickRange,
   type PitchRange,
   type Point,
   type TickRange,
   type Viewport,
 } from "./geometry";
+import { paintRoll, themeColours } from "./paintRoll";
+import { rollPicture } from "./rollPicture";
+import { Ruler } from "./Ruler";
+import { fitted, follow, isFitted, keepInside, ranOffView, scrollBy, showing, zoomAt, type View, type ViewLimits } from "./view";
 
 const KEY_GUTTER = 44;
 export const PAD_GUTTER = 76;
 const NONE_BEHIND: readonly NoteView[] = [];
 
-type TakenPress = Exclude<PressOutcome, { kind: "ignore" }>;
-
 export const WHEEL_ZOOM_RATE = 0.01;
 const MAX_WHEEL_ZOOM_STEP = 70;
 const PX_PER_WHEEL_LINE = 16;
+
+type TakenPress = Exclude<PressOutcome, { kind: "ignore" }>;
 
 function blurFocusedField() {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();

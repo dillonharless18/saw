@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { copyBarsRequest, readRegionRequest, setProjectRequest, transformNotesRequest, writeNotesRequest } from "./toolRequests";
+import { changeTrackRequest, copyBarsRequest, idsWithNames, readRegionRequest, setProjectRequest, transformNotesRequest, writeNotesRequest } from "./toolRequests";
 
 const refusalOf = (checked: object) => ("refusal" in checked ? checked.refusal : null);
 
@@ -136,5 +136,36 @@ describe("what set_project's input asks for", () => {
       'INVALID_INPUT: there is no scale "lydian". The scales are major, minor.',
     );
     expect(setProjectRequest({ ...LEAVE, key_root: "C", key_scale: "lydian" }, [])).toEqual({ request: { ...LEFT, key: { root: 0, scale: "lydian" } } });
+  });
+});
+
+describe("what change_track's input asks for", () => {
+  const UNUSED = { track: "", name: "", sound: "none" };
+  const SOUNDS = [{ id: "synth", name: "Synth" }, { id: "drums", name: "Drum kit" }];
+
+  it("is the change to the tracks it names, a name trimmed and an empty one left to be made", () => {
+    expect(changeTrackRequest({ ...UNUSED, operation: "add", sound: "drums" }, SOUNDS)).toEqual({ request: { type: "add", name: null, sound: "drums" } });
+    expect(changeTrackRequest({ ...UNUSED, operation: "rename", track: "Synth", name: " Lead " }, SOUNDS)).toEqual({ request: { type: "rename", track: "Synth", name: "Lead" } });
+    expect(changeTrackRequest({ ...UNUSED, operation: "delete", track: "Synth" }, SOUNDS)).toEqual({ request: { type: "delete", track: "Synth" } });
+  });
+
+  it("is refused for an operation without what it acts on", () => {
+    expect(refusalOf(changeTrackRequest({ ...UNUSED, operation: "rename", track: "Synth" }, SOUNDS))).toMatch(/^INVALID_INPUT: change_track needs operation/);
+    expect(refusalOf(changeTrackRequest({ ...UNUSED, operation: "tidy" }, SOUNDS))).toMatch(/^INVALID_INPUT: change_track needs operation/);
+  });
+
+  it("is refused for a sound there is not, naming the ones there are, and takes any before they are known", () => {
+    expect(refusalOf(changeTrackRequest({ ...UNUSED, operation: "set_sound", track: "Synth", sound: "harp" }, SOUNDS))).toBe(
+      'INVALID_INPUT: there is no sound "harp". The sounds are synth (Synth), drums (Drum kit).',
+    );
+    expect(changeTrackRequest({ ...UNUSED, operation: "set_sound", track: "Synth", sound: "harp" }, [])).toEqual({
+      request: { type: "setSound", track: "Synth", sound: "harp" },
+    });
+  });
+});
+
+describe("a list of what the core has, for the model", () => {
+  it("says each one's word with its name", () => {
+    expect(idsWithNames([{ id: "major", name: "Major" }, { id: "dorian", name: "Dorian" }])).toBe("major (Major), dorian (Dorian)");
   });
 });

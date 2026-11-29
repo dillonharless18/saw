@@ -7,12 +7,13 @@ import { messageOf } from "../errors";
 import { NO_VIEW_CHANGE, type Bars, type ViewChange, type ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import type { Tool } from "./chat";
-import { changeFrom } from "./operationFields";
 import {
   barsOf,
+  changeTrackRequest,
   copyBarsRequest,
   type Checked,
   FULL_VOLUME,
+  idsWithNames,
   inUse,
   isName,
   isWhole,
@@ -33,7 +34,6 @@ import {
   readRegionRequest,
   STEPS,
   SWITCH,
-  TRACK_OPERATION_TABLE,
   TRACK_OPERATIONS,
   transformNotesRequest,
   UNCHANGED,
@@ -339,7 +339,7 @@ export function setProjectTool(
             ...(scaleIds.length > 0 ? { enum: [...scaleIds, UNCHANGED] } : {}),
             description:
               `The scale of the key, with a key_root note; "${UNCHANGED}" with "${NO_KEY}" or to leave the key as it is.` +
-              (scales.length > 0 ? ` One of: ${scales.map((scale) => `${scale.id} (${scale.name})`).join(", ")}.` : ""),
+              (scales.length > 0 ? ` One of: ${idsWithNames(scales)}.` : ""),
           },
         },
         required: ["length_bars", "loop_start_bar", "loop_end_bar", "tempo_bpm", "key_root", "key_scale"],
@@ -412,7 +412,7 @@ export function changeTrackTool(
             ...(soundIds.length > 0 ? { enum: [...soundIds, NO_SOUND] } : {}),
             description:
               `For add and set_sound: what the track plays. Otherwise "${NO_SOUND}".` +
-              (sounds.length > 0 ? ` One of: ${sounds.map((sound) => `${sound.id} (${sound.name})`).join(", ")}.` : ""),
+              (sounds.length > 0 ? ` One of: ${idsWithNames(sounds)}.` : ""),
           },
         },
         required: ["operation", "track", "name", "sound"],
@@ -420,24 +420,7 @@ export function changeTrackTool(
       },
     },
     async run(input) {
-      // Model output: check it before it reaches the core.
-      const { operation, ...fields } = inUse(input, { track: "", name: "", sound: NO_SOUND });
-      const change = changeFrom(TRACK_OPERATION_TABLE, operation, fields);
-      if (!change) {
-        throw new Error(
-          "INVALID_INPUT: change_track needs operation with what it acts on: add with sound (and name, or empty to have it named for its sound), " +
-            "duplicate with track (and name, or empty to have it named after the original), " +
-            "rename with track and name, delete with track, or set_sound with track and sound. " +
-            `Got ${JSON.stringify(input)}`,
-        );
-      }
-      if ("sound" in change && soundIds.length > 0 && !soundIds.includes(change.sound)) {
-        throw new Error(
-          `INVALID_INPUT: there is no sound "${change.sound}". The sounds are ` +
-            `${sounds.map((each) => `${each.id} (${each.name})`).join(", ")}.`,
-        );
-      }
-      const result = await fromCore(bridge.changeTrack(change));
+      const result = await fromCore(bridge.changeTrack(requested(changeTrackRequest(input, sounds))));
       onApplied(result);
       return result.summary;
     },

@@ -194,7 +194,7 @@ const trackOperation = operationsChecking({ track: isName, name: isName, sound: 
 
 const trimmed = (name: string | null) => (name === null ? null : name.trim());
 
-export const TRACK_OPERATION_TABLE: Record<(typeof TRACK_OPERATIONS)[number], Operation<TrackChange>> = {
+const TRACK_OPERATION_TABLE: Record<(typeof TRACK_OPERATIONS)[number], Operation<TrackChange>> = {
   add: trackOperation({ name: "optional", sound: "needed" }, ({ name, sound }) => ({ type: "add", name: trimmed(name), sound })),
   duplicate: trackOperation({ track: "needed", name: "optional" }, ({ track, name }) => ({ type: "duplicate", track, name: trimmed(name) })),
   rename: trackOperation({ track: "needed", name: "needed" }, ({ track, name }) => ({ type: "rename", track, name: name.trim() })),
@@ -387,4 +387,29 @@ export function setProjectRequest(input: unknown, scaleIds: readonly string[]): 
     return refused(`INVALID_INPUT: there is no scale "${settings.key.scale}". The scales are ${scaleIds.join(", ")}.`);
   }
   return { request: settings };
+}
+
+interface Listed {
+  readonly id: string;
+  readonly name: string;
+}
+
+export const idsWithNames = (items: readonly Listed[]) =>
+  items.map((item) => `${item.id} (${item.name})`).join(", ");
+
+export function changeTrackRequest(input: unknown, sounds: readonly Listed[]): Checked<TrackChange> {
+  const { operation, ...fields } = inUse(input, { track: "", name: "", sound: NO_SOUND });
+  const change = changeFrom(TRACK_OPERATION_TABLE, operation, fields);
+  if (!change) {
+    return refused(
+      "INVALID_INPUT: change_track needs operation with what it acts on: add with sound (and name, or empty to have it named for its sound), " +
+        "duplicate with track (and name, or empty to have it named after the original), " +
+        "rename with track and name, delete with track, or set_sound with track and sound. " +
+        `Got ${JSON.stringify(input)}`,
+    );
+  }
+  if ("sound" in change && !isKnown(change.sound, sounds.map((sound) => sound.id))) {
+    return refused(`INVALID_INPUT: there is no sound "${change.sound}". The sounds are ${idsWithNames(sounds)}.`);
+  }
+  return { request: change };
 }

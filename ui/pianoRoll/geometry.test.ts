@@ -189,6 +189,10 @@ describe("ruler marks", () => {
     const oneBar = { ...twoBars, endTick: 2_880 };
     expect(rulerMarks(oneBar, sixEight).filter((m) => m.bar === null)).toHaveLength(5);
   });
+
+  it("numbers only the first bar on a view no pixels wide", () => {
+    expect(rulerMarks({ ...twoBars, width: 0 }, meter)).toEqual([{ x: 0, bar: 1 }]);
+  });
 });
 
 describe("ruler clicks", () => {

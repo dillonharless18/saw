@@ -324,17 +324,21 @@ impl AudioProcessor {
         self.apply_pending_commands();
 
         for frame in out.chunks_mut(channels) {
-            self.advance_fade();
-            let music = if self.fade_gain > 0.0 {
-                self.next_sequence_sample() * self.fade_gain
-            } else {
-                self.rewind_when_silent();
-                0.0
-            };
-            let auditioned = self.auditioned.next_sample(&AS_WRITTEN);
-            frame.fill(music + auditioned);
+            frame.fill(self.next_frame());
         }
         self.publish();
+    }
+
+    fn next_frame(&mut self) -> f32 {
+        self.advance_fade();
+        let music = if self.fade_gain > 0.0 {
+            self.next_sequence_sample() * self.fade_gain
+        } else {
+            self.rewind_when_silent();
+            0.0
+        };
+        let auditioned = self.auditioned.next_sample(&AS_WRITTEN);
+        music + auditioned
     }
 
     fn publish(&self) {

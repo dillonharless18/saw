@@ -799,7 +799,7 @@ impl ClipFile {
         }
         check_note_counter(clip, self.next_note_id, last_id)?;
         Ok(Clip {
-            name: crate::clip_name(self.name.as_deref().unwrap_or(its_track)),
+            name: crate::clip_name(self.name.as_deref().filter(|name| !name.trim().is_empty()).unwrap_or(its_track)),
             length_ticks: self.length_ticks,
             content: ClipContent::Midi { notes },
             next_note_id: self.next_note_id,

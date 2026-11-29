@@ -2,13 +2,13 @@ import type { ClipId, ClipView } from "../bridge";
 import { tickToX, type TimeAxis } from "./geometry";
 import { barsText } from "./noteText";
 
-export interface ClipBars {
+export interface ClipLabel {
   name: string;
   firstBar: number;
   lastBar: number;
 }
 
-export interface ClipBlock extends ClipBars {
+export interface ClipBlock extends ClipLabel {
   id: ClipId;
   left: number;
   width: number;
@@ -35,4 +35,4 @@ export function clipBlocks(clips: readonly ClipView[], view: TimeAxis, ticksPerB
   return clips.flatMap((clip) => blockOf(clip, view, ticksPerBar) ?? []);
 }
 
-export const clipBlockName = ({ name, firstBar, lastBar }: ClipBars) => `${name}, ${barsText(firstBar, lastBar)}`;
+export const clipBlockName = ({ name, firstBar, lastBar }: ClipLabel) => `${name}, ${barsText(firstBar, lastBar)}`;

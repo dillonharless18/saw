@@ -37,9 +37,10 @@ words for Claude and read back from them.
   3-4, "Chorus" bars 7-8`, or `one clip, "Synth" every bar` for one over
   the whole project), since notes go only where a clip is; `read_region`
   names each track's clips that reach into its bars, given whole. Clip
-  names may repeat, so Claude is told to pick a clip by track and bar. A track's mix and display settings
-  are said only where they are not as a track starts, including that a
-  solo silences every track not soloed, so that silence is not a puzzle.
+  names may repeat, so Claude is told to pick a clip by track and bar. A
+  track's mix and display settings are said only where they are not as a
+  track starts, including that a solo silences every track not soloed, so
+  that silence is not a puzzle.
 - **Reading note text reports every bad line at once,** each with its
   number counted from 1 with blank lines included, the line as written
   and what is wrong with it in Claude's terms, so all of them can be

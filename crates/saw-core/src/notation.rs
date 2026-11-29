@@ -152,8 +152,8 @@ fn clips_in_words(clips: &[HeardClip], ticks_per_bar: u64, project_ticks: u64) -
 
 const TRACKS_HEADING: &str = "Tracks, in order, each with its clips and then how many notes start in each bar. A track's notes \
                               are only ever in its clips, and each clip is given by its name and the bars it covers \
-                              (first-last, or one bar alone); clip names may repeat. Notes are counted as bar:notes, or first-last:notes for bars in a row that each \
-                              have that many; a bar not listed has none:\n";
+                              (first-last, or one bar alone); clip names may repeat. Notes are counted as bar:notes, \
+                              or first-last:notes for bars in a row that each have that many; a bar not listed has none:\n";
 
 const VOLUME_AT_REST_PERCENT: u8 = 100;
 
@@ -686,8 +686,9 @@ mod tests {
 
     const TRACKS_HEADING: &str = "Tracks, in order, each with its clips and then how many notes start in each bar. A \
                                   track's notes are only ever in its clips, and each clip is given by its name and the bars \
-                                  it covers (first-last, or one bar alone); clip names may repeat. Notes are counted as bar:notes, or first-last:notes for \
-                                  bars in a row that each have that many; a bar not listed has none:\n";
+                                  it covers (first-last, or one bar alone); clip names may repeat. Notes are counted as \
+                                  bar:notes, or first-last:notes for bars in a row that each have that many; a bar not \
+                                  listed has none:\n";
     const EIGHT_BARS: u64 = 8 * BAR;
 
     fn counted(bars: &[u64]) -> String {

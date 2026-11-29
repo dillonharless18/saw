@@ -187,6 +187,17 @@ fn a_version_2_file_without_clip_names_opens_with_each_clip_named_after_its_trac
 }
 
 #[test]
+fn a_clip_whose_saved_name_is_blank_opens_named_after_its_track() {
+    let mut file = saved();
+    file["clips"][0]["name"] = json!("");
+    file["clips"][1]["name"] = json!("   ");
+
+    let opened = Project::from_file_text(&file.to_string()).unwrap();
+
+    assert_eq!(clip_names(&opened), [vec!["Synth"], vec!["Bass"]]);
+}
+
+#[test]
 fn an_over_long_clip_name_is_cut_to_the_longest_a_clip_name_may_be_on_opening() {
     let mut file = saved();
     file["clips"][0]["name"] = json!("ü".repeat(MAX_CLIP_NAME_CHARS + 100));

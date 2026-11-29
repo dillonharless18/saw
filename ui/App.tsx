@@ -6,7 +6,6 @@ import {
   barsInViewText,
   clearedIf,
   clearedIfStartsWith,
-  firstNotShowing,
   hasUnsavedWork,
   latestStepOf,
   onScreenOf,
@@ -27,7 +26,6 @@ import {
   shiftedLater,
   tookBackStep,
   trackNameOf,
-  trackToShowAfter,
   UNTITLED,
   whereDraggedTo,
   windowTitle,
@@ -39,7 +37,7 @@ import { KeyPicker } from "./KeyPicker";
 import { keyPressOf, textIsSelectedOnPage } from "./keyPress";
 import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
-import { showTrack } from "./tracks";
+import { firstNotShowing, showTrack, trackToShowAfter } from "./tracks";
 import { planView, type ViewChange, type ViewChanged, type ViewPlan } from "./viewChange";
 import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";

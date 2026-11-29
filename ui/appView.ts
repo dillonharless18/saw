@@ -2,7 +2,7 @@ import { noteKey, noteKeys, type NoteRef, type PadView, type ProjectView, type P
 import type { PlacedNote } from "./pianoRoll/editing";
 import { noteText, spanText, type Meter } from "./pianoRoll/noteText";
 import type { View } from "./pianoRoll/view";
-import { appearedTrack, changedTracks, neighbourOf, type ShownProject } from "./tracks";
+import type { ShownProject } from "./tracks";
 
 export const GRID_OPTIONS = [
   { label: "1/4", ticks: 960 },
@@ -36,20 +36,8 @@ export function selectedOnTrack(picked: NoteRef[], trackNotes: readonly NoteRef[
   return trackNotes ? onlyNotesThere(picked, trackNotes) : NO_NOTES;
 }
 
-export const firstNotShowing = (tracks: readonly number[], showing: number | null): number | null =>
-  tracks.length > 0 && (showing === null || !tracks.includes(showing)) ? tracks[0] : null;
-
 export const tookBackStep = (step: number | undefined, doneSteps: readonly number[]): step is number =>
   step !== undefined && !doneSteps.includes(step);
-
-export function trackToShowAfter(was: ProjectView, now: ProjectView, shownTrack: number | null, undone: boolean): number | null {
-  const stillThere = changedTracks(was, now).filter((id) => now.tracks.some((track) => track.id === id));
-  return (
-    appearedTrack(was, now) ??
-    neighbourOf(was, now, shownTrack, undone ? "before" : "after") ??
-    firstNotShowing(stillThere, shownTrack)
-  );
-}
 
 export interface ChangeSelection {
   current: NoteRef[];

@@ -82,3 +82,15 @@ export function neighbourOf(
   const earlier = before.tracks.slice(0, place).reverse().find(still);
   return (prefer === "after" ? (later ?? earlier) : (earlier ?? later))?.id ?? null;
 }
+
+export const firstNotShowing = (tracks: readonly TrackId[], showing: TrackId | null): TrackId | null =>
+  tracks.length > 0 && (showing === null || !tracks.includes(showing)) ? tracks[0] : null;
+
+export function trackToShowAfter(was: ProjectView, now: ProjectView, shownTrack: TrackId | null, undone: boolean): TrackId | null {
+  const stillThere = changedTracks(was, now).filter((id) => now.tracks.some((track) => track.id === id));
+  return (
+    appearedTrack(was, now) ??
+    neighbourOf(was, now, shownTrack, undone ? "before" : "after") ??
+    firstNotShowing(stillThere, shownTrack)
+  );
+}

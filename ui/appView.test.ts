@@ -5,7 +5,6 @@ import {
   barsInViewText,
   clearedIf,
   clearedIfStartsWith,
-  firstNotShowing,
   hasUnsavedWork,
   latestStepOf,
   onScreenOf,
@@ -25,7 +24,6 @@ import {
   shiftedLater,
   tookBackStep,
   trackNameOf,
-  trackToShowAfter,
   whereDraggedTo,
   windowTitle,
 } from "./appView";
@@ -36,10 +34,6 @@ import { showTrack } from "./tracks";
 
 const BAR = 3_840;
 const onTracks = (...ids: number[]): ProjectView => ({ ...project, tracks: ids.map((id) => track(id, `Track ${id}`)) });
-const withNoteOn = (whole: ProjectView, trackId: number): ProjectView => ({
-  ...whole,
-  notes: [...whole.notes, { ...low, clipId: 9, noteId: 9, trackId }],
-});
 
 describe("the Grid's name", () => {
   it("is its menu entry, or its ticks for a step the menu has not got", () => {
@@ -89,43 +83,11 @@ describe("what is selected", () => {
   });
 });
 
-describe("a track to bring into view", () => {
-  it("is the first of them unless one of them is showing", () => {
-    expect(firstNotShowing([2, 3], 1)).toBe(2);
-    expect(firstNotShowing([2, 3], 3)).toBeNull();
-    expect(firstNotShowing([2, 3], null)).toBe(2);
-    expect(firstNotShowing([], 1)).toBeNull();
-  });
-});
-
 describe("whether a change took back the latest step", () => {
   it("is whether the step that was latest is no longer done", () => {
     expect(tookBackStep(4, [1, 2, 3])).toBe(true);
     expect(tookBackStep(3, [1, 2, 3])).toBe(false);
     expect(tookBackStep(undefined, [])).toBe(false);
-  });
-});
-
-describe("the track shown after a change", () => {
-  it("is another track whose notes changed, when the showing one's did not", () => {
-    const was = onTracks(1, 2);
-    expect(trackToShowAfter(was, withNoteOn(was, 2), 1, false)).toBe(2);
-  });
-
-  it("stays put when the showing track's notes changed", () => {
-    const was = onTracks(1, 2);
-    expect(trackToShowAfter(was, withNoteOn(was, 1), 1, false)).toBeNull();
-  });
-
-  it("is the one after a deleted track, or before it when the step that made it was undone", () => {
-    const was = onTracks(1, 2, 3);
-    expect(trackToShowAfter(was, onTracks(1, 3), 2, false)).toBe(3);
-    expect(trackToShowAfter(was, onTracks(1, 3), 2, true)).toBe(1);
-  });
-
-  it("is a track that has appeared, before anything else", () => {
-    const was = onTracks(1, 2);
-    expect(trackToShowAfter(was, withNoteOn(onTracks(1, 2, 3), 2), 1, false)).toBe(3);
   });
 });
 

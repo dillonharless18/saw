@@ -10,8 +10,7 @@ import {
   aWriteIsAnswered,
   aWriteStarts,
   NO_WRITES_IN_FLIGHT,
-  whatWaitedWaitsForTheOpenWrites,
-  type Stepped,
+  whatWaitedIsDue,
 } from "./writesInFlight";
 
 export type WhyNotSaved = string | null;
@@ -85,11 +84,6 @@ export function useSavedConversation({
   const waitingForFirstSave = isWaitingForFirstSave(latestWriteOutcome, conversation);
   useEffect(() => onWaitingForFirstSave(waitingForFirstSave), [onWaitingForFirstSave, waitingForFirstSave]);
 
-  function recorded<Said>([next, said]: Stepped<Said>): Said {
-    writes.current = next;
-    return said;
-  }
-
   function write(): Promise<WhyNotSaved> {
     const when = whenToWrite(loaded, unreadableOnDisk.current, conversation.length);
     if (when === "onceLoaded") writeAskedBeforeLoaded.current = true;
@@ -97,12 +91,15 @@ export function useSavedConversation({
   }
 
   async function writeNow(): Promise<WhyNotSaved> {
-    const thisWrite = recorded(aWriteStarts(writes.current));
+    const [started, thisWrite] = aWriteStarts(writes.current);
+    writes.current = started;
     lastSent.current = conversationText;
     try {
       const outcome = await bridge.saveChat(conversation);
       if (outcome === "written") unreadableOnDisk.current = false;
-      if (recorded(aWriteIsAnswered(writes.current, thisWrite))) setLatestWriteOutcome(outcome);
+      const [answered, latest] = aWriteIsAnswered(writes.current, thisWrite);
+      writes.current = answered;
+      if (latest) setLatestWriteOutcome(outcome);
       setStorageError(null);
       return null;
     } catch (error) {
@@ -110,7 +107,9 @@ export function useSavedConversation({
       setStorageError(why);
       return why;
     } finally {
-      if (recorded(aWriteEnds(writes.current))) setWritesSettled((settled) => settled + 1);
+      const [ended, due] = aWriteEnds(writes.current);
+      writes.current = ended;
+      if (due) setWritesSettled((settled) => settled + 1);
     }
   }
   const latestWrite = useRef(write);
@@ -127,8 +126,9 @@ export function useSavedConversation({
 
   useEffect(function writeWhatWaitedOnceTheMusicIsSaved() {
     const when = whenToWriteWhatWaited(musicUnsaved, latestWriteOutcome, writes.current.stillOpen);
-    if (when === "onceAnswered") writes.current = whatWaitedWaitsForTheOpenWrites(writes.current);
-    if (when === "now") latestWrite.current();
+    const [waiting, due] = whatWaitedIsDue(writes.current, when);
+    writes.current = waiting;
+    if (due) latestWrite.current();
   }, [musicUnsaved, latestWriteOutcome, writesSettled]);
 
   function forget() {

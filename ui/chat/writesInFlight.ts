@@ -1,8 +1,10 @@
+import type { WhenToWriteWhatWaited } from "./waitingForMusicSave";
+
 export interface WritesInFlight {
-  started: number;
-  latestAnswered: number;
-  stillOpen: number;
-  writeWhatWaitedOnceNoneOpen: boolean;
+  readonly started: number;
+  readonly latestAnswered: number;
+  readonly stillOpen: number;
+  readonly writeWhatWaitedOnceNoneOpen: boolean;
 }
 
 export type Stepped<Said> = [WritesInFlight, Said];
@@ -30,6 +32,7 @@ export function aWriteEnds(writes: WritesInFlight): Stepped<boolean> {
   return [{ ...writes, stillOpen, writeWhatWaitedOnceNoneOpen: false }, true];
 }
 
-export function whatWaitedWaitsForTheOpenWrites(writes: WritesInFlight): WritesInFlight {
-  return { ...writes, writeWhatWaitedOnceNoneOpen: true };
+export function whatWaitedIsDue(writes: WritesInFlight, when: WhenToWriteWhatWaited): Stepped<boolean> {
+  if (when === "onceAnswered") return [{ ...writes, writeWhatWaitedOnceNoneOpen: true }, false];
+  return [writes, when === "now"];
 }

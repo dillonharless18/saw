@@ -5,7 +5,7 @@ import {
   aWriteIsAnswered,
   aWriteStarts,
   NO_WRITES_IN_FLIGHT,
-  whatWaitedWaitsForTheOpenWrites,
+  whatWaitedIsDue,
   type WritesInFlight,
 } from "./writesInFlight";
 
@@ -13,6 +13,8 @@ function twoStarted(): WritesInFlight {
   const [oneStarted] = aWriteStarts(NO_WRITES_IN_FLIGHT);
   return aWriteStarts(oneStarted)[0];
 }
+
+const waitsForTheOpenWrites = (writes: WritesInFlight) => whatWaitedIsDue(writes, "onceAnswered")[0];
 
 describe("a write starting", () => {
   it("is numbered after every write started before it, and is still open", () => {
@@ -33,7 +35,7 @@ describe("a write being answered", () => {
     const [newerAnswered] = aWriteIsAnswered(twoStarted(), 2);
     const [writes, latest] = aWriteIsAnswered(newerAnswered, 1);
     expect(latest).toBe(false);
-    expect(writes).toBe(newerAnswered);
+    expect(writes.latestAnswered).toBe(2);
   });
 
   it("leaves the answered write open until it ends, which a failed write does too", () => {
@@ -45,7 +47,7 @@ describe("a write being answered", () => {
 
 describe("a write ending", () => {
   it("makes what waited for the music due once no write is left open", () => {
-    const waiting = whatWaitedWaitsForTheOpenWrites(twoStarted());
+    const waiting = waitsForTheOpenWrites(twoStarted());
     const [oneLeft, dueAfterFirst] = aWriteEnds(waiting);
     expect(dueAfterFirst).toBe(false);
     const [noneLeft, dueAfterLast] = aWriteEnds(oneLeft);
@@ -62,8 +64,28 @@ describe("a write ending", () => {
 
   it("makes what waited due once, not again at the next write's end", () => {
     const [started] = aWriteStarts(NO_WRITES_IN_FLIGHT);
-    const [ended] = aWriteEnds(whatWaitedWaitsForTheOpenWrites(started));
+    const [ended] = aWriteEnds(waitsForTheOpenWrites(started));
     const [startedAgain] = aWriteStarts(ended);
     expect(aWriteEnds(startedAgain)[1]).toBe(false);
+  });
+});
+
+describe("what waited for the music", () => {
+  it("is due now, and nothing is left to wait, when no write is open", () => {
+    const [writes, due] = whatWaitedIsDue(NO_WRITES_IN_FLIGHT, "now");
+    expect(due).toBe(true);
+    expect(writes.writeWhatWaitedOnceNoneOpen).toBe(false);
+  });
+
+  it("is not due yet while writes are open, and waits for them to end", () => {
+    const [writes, due] = whatWaitedIsDue(twoStarted(), "onceAnswered");
+    expect(due).toBe(false);
+    expect(writes.writeWhatWaitedOnceNoneOpen).toBe(true);
+  });
+
+  it("is not due, and does not wait, when it is not to be written", () => {
+    const [writes, due] = whatWaitedIsDue(twoStarted(), "notNow");
+    expect(due).toBe(false);
+    expect(writes.writeWhatWaitedOnceNoneOpen).toBe(false);
   });
 });

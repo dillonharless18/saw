@@ -1,6 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { keyOutcome, runKeyAction, type KeyHandlers } from "./appKeys";
+import {
+  anyStartsFrom,
+  barsInViewText,
+  clearedIf,
+  clearedIfStartsWith,
+  firstNotShowing,
+  GRID_OPTIONS,
+  gridLabel,
+  newProjectBlockedBecause,
+  noteRefsOf,
+  notesSelectedWord,
+  onlyNotesThere,
+  readoutText,
+  selectedOnTrack,
+  selectionAfterChange,
+  selectionKey,
+  sharedVelocity,
+  shiftedLater,
+  tookBackStep,
+  trackNameOf,
+  trackToShowAfter,
+  UNTITLED,
+  whereDraggedTo,
+  windowTitle,
+} from "./appView";
 import { BarsField } from "./BarsField";
 import { messageOf } from "./errors";
 import { NewProjectDialog } from "./NewProjectDialog";
@@ -8,7 +33,7 @@ import { KeyPicker } from "./KeyPicker";
 import { keyPressOf, textIsSelectedOnPage } from "./keyPress";
 import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
-import { appearedTrack, changedTracks, neighbourOf, showTrack } from "./tracks";
+import { showTrack } from "./tracks";
 import { planView, type ViewChange, type ViewChanged } from "./viewChange";
 import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
@@ -22,12 +47,9 @@ import {
   type CopiedNote,
   type PlacedNote,
 } from "./pianoRoll/editing";
-import { noteText, spanText } from "./pianoRoll/noteText";
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
 import type { View } from "./pianoRoll/view";
 import {
-  noteKey,
-  noteKeys,
   type EditCommand,
   type FileMenuItem,
   type ScaleInfo,
@@ -42,22 +64,11 @@ import {
   type Bridge,
 } from "./bridge";
 
-/** Grid steps in ticks (PPQ 960). */
-const GRID_OPTIONS = [
-  { label: "1/4", ticks: 960 },
-  { label: "1/8", ticks: 480 },
-  { label: "1/16", ticks: 240 },
-  { label: "1/32", ticks: 120 },
-];
 const DEFAULT_GRID = 240;
-/** What a Grid step is called: its entry in the menu, or its ticks for one the menu has not got. */
-const gridLabel = (ticks: number) => GRID_OPTIONS.find((option) => option.ticks === ticks)?.label ?? `${ticks} ticks`;
 
 /** How the notice begins when a duplicate, or a paste, could not be made. */
 const NOT_DUPLICATED = "Could not duplicate";
 const NOT_PASTED = "Could not paste";
-/** No notes selected. */
-const NO_NOTES: NoteRef[] = [];
 /** The tracks an open proposal changes, when none is open. */
 const NO_TRACKS: number[] = [];
 /** The sounds, before the project has said what they are. */
@@ -84,9 +95,6 @@ export interface AppProps {
   /** The model behind the chat panel; Claude unless a test says otherwise. */
   createProvider?: (apiKey: string) => ModelProvider;
 }
-
-/** What a project is called until it has been saved. */
-const UNTITLED = "Untitled";
 
 /** No steps in effect: before the project has loaded. */
 const NO_STEPS: readonly number[] = [];
@@ -116,22 +124,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   // What was picked may have been another track's: only notes of the track showing count as
   // selected, so nothing can be done to notes that are out of sight.
   const [picked, setSelection] = useState<NoteRef[]>([]);
-  const selection = useMemo(
-    () => {
-      if (!project) return NO_NOTES;
-      const there = noteKeys(project.notes);
-      return picked.filter((s) => there.has(noteKey(s)));
-    },
-    [picked, project],
-  );
+  const selection = useMemo(() => selectedOnTrack(picked, project?.notes ?? null), [picked, project]);
   // The selected notes themselves, as the project holds them.
-  const chosenNotes = useMemo(
-    () => {
-      const chosen = noteKeys(selection);
-      return (project?.notes ?? []).filter((note) => chosen.has(noteKey(note)));
-    },
-    [project, selection],
-  );
+  const chosenNotes = useMemo(() => onlyNotesThere(project?.notes ?? [], selection), [project, selection]);
   const [grid, setGrid] = useState(DEFAULT_GRID);
   // The scales a project can be in, from the core, for the Scale menu.
   const [scales, setScales] = useState<ScaleInfo[]>([]);
@@ -158,11 +153,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   // Whether the core has been asked for a new project and has not answered yet.
   const [opening, setOpening] = useState(false);
   const [conversationWaitingForFirstSave, setConversationWaitingForFirstSave] = useState(false);
-  const blocked = opening
-    ? "Opening…"
-    : claudeBusy
-      ? "Claude is still answering. Wait for it to finish before starting a new project."
-      : null;
+  const blocked = newProjectBlockedBecause(opening, claudeBusy);
 
   // What was selected before each step that added copies, by the step's id, to select again if it is undone.
   const selectedBefore = useRef(new Map<number, NoteRef[]>());
@@ -198,7 +189,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   // The window's title: the project's name, marked the way macOS marks unsaved documents.
   // It is the only place the name and the unsaved state are shown; the page's own title follows it.
   useEffect(() => {
-    const title = unsaved ? `${projectName} — Edited` : projectName;
+    const title = windowTitle(projectName, unsaved);
     document.title = title;
     bridge.setWindowTitle(title).catch(() => {});
   }, [bridge, projectName, unsaved]);
@@ -306,7 +297,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   // Once Claude has finished, being told to wait for it no longer holds.
   useEffect(() => {
-    if (!claudeBusy) setNotice((now) => (now === CLAUDE_IS_ANSWERING ? null : now));
+    if (!claudeBusy) setNotice(clearedIf(CLAUDE_IS_ANSWERING));
   }, [claudeBusy]);
 
   // The File menu in the menu bar: each item does what its shortcut does, and
@@ -314,10 +305,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const chooseFromFileMenu = useRef((_item: FileMenuItem) => {});
   chooseFromFileMenu.current = (item) => {
     if (leaving || creating) return;
-    if (item === "new") openNewDialog();
-    else if (item === "open") open();
-    else if (item === "save") save(false);
-    else if (item === "saveAs") save(true);
+    const choices: Record<FileMenuItem, () => void> = {
+      new: openNewDialog,
+      open,
+      save: () => save(false),
+      saveAs: () => save(true),
+    };
+    choices[item]?.();
   };
   useEffect(() => bridge.onFileMenu((item) => chooseFromFileMenu.current(item)), [bridge]);
 
@@ -413,33 +407,14 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       .then((made) => {
         const { project, notes } = made;
         setWhole(project);
-        const there = noteKeys(project.notes);
-        const exists = (s: NoteRef) => there.has(noteKey(s));
-        // A change that left the showing track's notes alone and touched another's (an undo, most
-        // often) is shown, not made out of sight.
         const { whole: was, shownTrack } = latest.current;
-        // Whether this change took back the latest step: an undo, by the keyboard or from a card in the chat.
-        const undone = latestStep.current !== undefined && !project.doneSteps.includes(latestStep.current);
-        if (was) {
-          // Among the tracks there are now: one that was deleted has nothing left to show.
-          const touched = changedTracks(was, project).filter((id) => project.tracks.some((t) => t.id === id));
-          if (touched.length > 0 && (shownTrack === null || !touched.includes(shownTrack))) setWantedTrack(touched[0]);
-          // The showing track has gone: the one beside it is shown. The one after it if it was deleted (or
-          // its delete redone); the one before it if the step that made it was undone, so that a copy
-          // gives way to the track it was copied from, and a new track to the one that was last.
-          const beside = neighbourOf(was, project, shownTrack, undone ? "before" : "after");
-          if (beside !== null) setWantedTrack(beside);
-          // A track that was not there before (a delete undone, an add redone) is shown: it is what changed.
-          const appeared = appearedTrack(was, project);
-          if (appeared !== null) setWantedTrack(appeared);
-        }
-        // What was said of a deleted track holds until the next change.
-        setNotice((now) => (now?.startsWith(TRACK_DELETED) ? null : now));
-        // Copies just undone are gone, so what was selected before they were made is selected again.
-        const before = undone ? selectedBefore.current.get(latestStep.current as number) : undefined;
-        if (before) setSelection(before.filter(exists));
-        // Select what the change created, brought back or changed; otherwise keep whatever survived it.
-        else setSelection((current) => (notes.length > 0 ? notes : current.filter(exists)));
+        const step = latestStep.current;
+        const undone = tookBackStep(step, project.doneSteps);
+        const next = was ? trackToShowAfter(was, project, shownTrack, undone) : null;
+        if (next !== null) setWantedTrack(next);
+        setNotice(clearedIfStartsWith(TRACK_DELETED));
+        const selectedBeforeUndone = undone ? selectedBefore.current.get(step) : undefined;
+        setSelection((current) => selectionAfterChange({ current, made: notes, selectedBeforeUndone, notesNow: project.notes }));
         // Last, what the caller does with a change that worked: it has the final say on what shows.
         after?.(made);
       })
@@ -469,7 +444,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const showOrSay = useCallback(
     (result: Promise<EditResult>, refused: string, then: (made: EditResult) => void, settles: string[] = [refused]) => {
       show(result, (made) => {
-        setNotice((now) => (now && settles.some((refusal) => now.startsWith(refusal)) ? null : now));
+        setNotice(clearedIfStartsWith(...settles));
         then(made);
       });
       // Whether it worked, for a caller that has something to put right if it did not.
@@ -529,7 +504,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
    */
   const deleteTrack = useCallback(
     (trackId: number) => {
-      const name = latest.current.whole?.tracks.find((track) => track.id === trackId)?.name ?? "the track";
+      const name = trackNameOf(latest.current.whole, trackId);
       showOrSay(bridge.applyCommand({ type: "removeTrack", trackId }), TRACK_NOT_DELETED, () =>
         setNotice(`${TRACK_DELETED}\u201c${name}\u201d. \u2318Z brings it back.`),
       );
@@ -546,7 +521,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     return result
       .then((project) => {
         setWhole(project);
-        setNotice((now) => (now?.startsWith(TRACK_NOT_CHANGED) ? null : now));
+        setNotice(clearedIfStartsWith(TRACK_NOT_CHANGED));
       })
       .catch((error) => setNotice(`${TRACK_NOT_CHANGED}: ${messageOf(error)}`));
   }, []);
@@ -601,8 +576,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const proposedTracks = whole?.proposal?.parts.map((part) => part.trackId) ?? NO_TRACKS;
   const proposalId = whole?.proposal?.id;
   useEffect(() => {
-    const showing = latest.current.shownTrack;
-    if (proposedTracks.length > 0 && (showing === null || !proposedTracks.includes(showing))) setWantedTrack(proposedTracks[0]);
+    const bringIntoView = firstNotShowing(proposedTracks, latest.current.shownTrack);
+    if (bringIntoView !== null) setWantedTrack(bringIntoView);
     // The tracks are those the proposal had as it arrived: read here, and deliberately not followed after.
   }, [proposalId]);
 
@@ -642,12 +617,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   );
 
   // The same in bars, as Claude is told it.
-  const barsInView = useMemo(() => {
-    if (!inView || !whole) return null;
-    const first = Math.floor(inView.startTick / whole.ticksPerBar) + 1;
-    const last = Math.max(first, Math.ceil(inView.endTick / whole.ticksPerBar));
-    return first === last ? `bar ${first}` : `bars ${first} to ${last}`;
-  }, [inView, whole]);
+  const barsInView = useMemo(() => barsInViewText(inView, whole?.ticksPerBar ?? null), [inView, whole]);
 
   /** Undo exactly one step (a settings change Claude made), if nothing has been done since. */
   const undoStep = useCallback((step: number) => show(bridge.undoStep(step)), [bridge, show]);
@@ -663,7 +633,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       if (!project || project.trackId === null) return;
       const { trackId, lengthTicks } = project;
       // All or none: a phrase is not half made.
-      if (notes.some((note) => note.startTick >= lengthTicks)) {
+      if (anyStartsFrom(notes, lengthTicks)) {
         setNotice(`${refused}: a note would start beyond the end of the project. Make the project longer first.`);
         return;
       }
@@ -686,15 +656,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     const originals = chosenNotes;
     if (originals.length === 0) return;
     const shift = duplicateShift(originals, grid);
-    addAsOneEdit(
-      originals.map(({ pitch, startTick, durationTicks, velocity }) => ({
-        pitch,
-        startTick: startTick + shift,
-        durationTicks,
-        velocity,
-      })),
-      NOT_DUPLICATED,
-    );
+    addAsOneEdit(shiftedLater(originals, shift), NOT_DUPLICATED);
   }, [chosenNotes, grid, addAsOneEdit]);
 
   // The notes last copied or cut. Held here, not on the system clipboard, and
@@ -795,7 +757,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       duplicate: () => duplicate(),
       selectAll: () => {
         window.getSelection()?.removeAllRanges();
-        setSelection((project?.notes ?? []).map(({ clipId, noteId }) => ({ clipId, noteId })));
+        setSelection(noteRefsOf(project?.notes ?? []));
       },
       copy: () => void copy(),
       cut: () => {
@@ -865,8 +827,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   ]);
 
   // The selected notes as the readout shows them: where a drag in progress would put them.
-  const landedAt = new Map(dragEffect?.landedNotes.map((d) => [noteKey(d), d]));
-  const selectedNotes = chosenNotes.map((note) => landedAt.get(noteKey(note)) ?? note);
+  const selectedNotes = whereDraggedTo(chosenNotes, dragEffect?.landedNotes);
 
   // While a dialog is up, nothing behind it takes the pointer or the keyboard.
   const modal = creating || leaving !== null;
@@ -894,19 +855,19 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         </p>
         {selection.length > 0 && (
           <p className="muted" style={{ margin: 0 }}>
-            {selection.length} {selection.length === 1 ? "note" : "notes"} selected
+            {selection.length} {notesSelectedWord(selection.length)} selected
           </p>
         )}
         {project && selectedNotes.length > 0 && (
           <p role="status" aria-label="Selected notes" className="readout">
-            {selectedNotes.length === 1 ? noteText(selectedNotes[0], project, shown?.pads ?? null) : spanText(selectedNotes, project)}
+            {readoutText(selectedNotes, project, shown?.pads ?? null)}
           </p>
         )}
         {chosenNotes.length > 0 && (
           <VelocityField
             // A field of its own for each selection: what was typed or refused for other notes does not carry over.
-            key={chosenNotes.map((note) => `${note.clipId}:${note.noteId}`).join(" ")}
-            velocity={chosenNotes.every((note) => note.velocity === chosenNotes[0].velocity) ? chosenNotes[0].velocity : null}
+            key={selectionKey(chosenNotes)}
+            velocity={sharedVelocity(chosenNotes)}
             revision={answers}
             onChange={(velocity) => setVelocities(chosenNotes.map((note) => ({ ...note, velocity })))}
           />

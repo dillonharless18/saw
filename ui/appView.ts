@@ -1,0 +1,107 @@
+import { noteKey, noteKeys, type NoteRef, type PadView, type ProjectView } from "./bridge";
+import type { PlacedNote } from "./pianoRoll/editing";
+import { noteText, spanText, type Meter } from "./pianoRoll/noteText";
+import type { View } from "./pianoRoll/view";
+import { appearedTrack, changedTracks, neighbourOf } from "./tracks";
+
+export const GRID_OPTIONS = [
+  { label: "1/4", ticks: 960 },
+  { label: "1/8", ticks: 480 },
+  { label: "1/16", ticks: 240 },
+  { label: "1/32", ticks: 120 },
+];
+
+export const gridLabel = (ticks: number) => GRID_OPTIONS.find((option) => option.ticks === ticks)?.label ?? `${ticks} ticks`;
+
+export const UNTITLED = "Untitled";
+export const NO_NOTES: NoteRef[] = [];
+
+const OPENING = "Opening…";
+const CLAUDE_STILL_ANSWERING = "Claude is still answering. Wait for it to finish before starting a new project.";
+
+export function newProjectBlockedBecause(opening: boolean, claudeBusy: boolean): string | null {
+  if (opening) return OPENING;
+  if (claudeBusy) return CLAUDE_STILL_ANSWERING;
+  return null;
+}
+
+export const windowTitle = (name: string, unsaved: boolean) => (unsaved ? `${name} — Edited` : name);
+
+export function onlyNotesThere<T extends NoteRef>(picked: readonly T[], notesThere: readonly NoteRef[]): T[] {
+  const there = noteKeys(notesThere);
+  return picked.filter((note) => there.has(noteKey(note)));
+}
+
+export function selectedOnTrack(picked: NoteRef[], trackNotes: readonly NoteRef[] | null): NoteRef[] {
+  return trackNotes ? onlyNotesThere(picked, trackNotes) : NO_NOTES;
+}
+
+export const firstNotShowing = (tracks: readonly number[], showing: number | null): number | null =>
+  tracks.length > 0 && (showing === null || !tracks.includes(showing)) ? tracks[0] : null;
+
+export const tookBackStep = (step: number | undefined, doneSteps: readonly number[]): step is number =>
+  step !== undefined && !doneSteps.includes(step);
+
+export function trackToShowAfter(was: ProjectView, now: ProjectView, shownTrack: number | null, undone: boolean): number | null {
+  const stillThere = changedTracks(was, now).filter((id) => now.tracks.some((track) => track.id === id));
+  return (
+    appearedTrack(was, now) ??
+    neighbourOf(was, now, shownTrack, undone ? "before" : "after") ??
+    firstNotShowing(stillThere, shownTrack)
+  );
+}
+
+export interface ChangeSelection {
+  current: NoteRef[];
+  made: NoteRef[];
+  selectedBeforeUndone: NoteRef[] | undefined;
+  notesNow: readonly NoteRef[];
+}
+
+export function selectionAfterChange({ current, made, selectedBeforeUndone, notesNow }: ChangeSelection): NoteRef[] {
+  if (selectedBeforeUndone) return onlyNotesThere(selectedBeforeUndone, notesNow);
+  return made.length > 0 ? made : onlyNotesThere(current, notesNow);
+}
+
+export const clearedIfStartsWith =
+  (...openings: string[]) =>
+  (notice: string | null): string | null =>
+    notice && openings.some((opening) => notice.startsWith(opening)) ? null : notice;
+
+export const clearedIf =
+  (said: string) =>
+  (notice: string | null): string | null =>
+    notice === said ? null : notice;
+
+export const trackNameOf = (whole: ProjectView | null, trackId: number) =>
+  whole?.tracks.find((track) => track.id === trackId)?.name ?? "the track";
+
+export const anyStartsFrom = (notes: readonly PlacedNote[], tick: number) => notes.some((note) => note.startTick >= tick);
+
+export const shiftedLater = (notes: readonly PlacedNote[], shift: number): PlacedNote[] =>
+  notes.map(({ pitch, startTick, durationTicks, velocity }) => ({ pitch, startTick: startTick + shift, durationTicks, velocity }));
+
+export function barsInViewText(view: View | null, ticksPerBar: number | null): string | null {
+  if (!view || ticksPerBar === null) return null;
+  const first = Math.floor(view.startTick / ticksPerBar) + 1;
+  const last = Math.max(first, Math.ceil(view.endTick / ticksPerBar));
+  return first === last ? `bar ${first}` : `bars ${first} to ${last}`;
+}
+
+export function whereDraggedTo<T extends NoteRef>(notes: readonly T[], landed: readonly T[] | undefined): T[] {
+  const landedAt = new Map(landed?.map((note) => [noteKey(note), note]));
+  return notes.map((note) => landedAt.get(noteKey(note)) ?? note);
+}
+
+export function readoutText(notes: readonly PlacedNote[], meter: Meter, pads: readonly PadView[] | null): string {
+  return notes.length === 1 ? noteText(notes[0], meter, pads) : spanText(notes, meter);
+}
+
+export const sharedVelocity = (notes: readonly { velocity: number }[]): number | null =>
+  notes.every((note) => note.velocity === notes[0].velocity) ? notes[0].velocity : null;
+
+export const selectionKey = (notes: readonly NoteRef[]) => notes.map((note) => `${note.clipId}:${note.noteId}`).join(" ");
+
+export const notesSelectedWord = (count: number) => (count === 1 ? "note" : "notes");
+
+export const noteRefsOf = (notes: readonly NoteRef[]): NoteRef[] => notes.map(({ clipId, noteId }) => ({ clipId, noteId }));

@@ -1,6 +1,3 @@
-// The Claude adapter: the only `ModelProvider` so far. Everything that knows
-// about the Anthropic API lives in this file.
-
 import Anthropic from "@anthropic-ai/sdk";
 
 import { messageOf } from "../errors";
@@ -20,29 +17,24 @@ type BetaMessage = Anthropic.Beta.BetaMessage;
 type BetaMessageParam = Anthropic.Beta.BetaMessageParam;
 
 const MODEL = "claude-opus-5-5";
-/** Room for thinking plus the reply; streaming makes a high ceiling safe. */
 const MAX_TOKENS = 64_000;
-/** Lets a declined request be answered by the fallback model Anthropic recommends, in the same call. */
 const FALLBACK_BETA = "server-side-fallback-2026-07-01";
-/** Times in a row a turn is asked again because a tool call's input was not parseable JSON. */
-const MAX_BROKEN_INPUT_RETRIES = 2;
+const MAX_BROKEN_INPUT_RETRIES_IN_A_ROW = 2;
 
 export interface ClaudeProviderOptions {
   apiKey: string;
-  /** Replaces the network, for tests that replay recorded streams. */
   fetch?: (url: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 }
+
+const contentAsItArrived = (turn: ModelTurn) =>
+  (turn.raw as BetaMessage).content as Anthropic.Beta.BetaContentBlockParam[];
 
 function toParam(message: ModelMessage): BetaMessageParam {
   switch (message.role) {
     case "user":
       return { role: "user", content: message.text };
     case "assistant":
-      // Sent back exactly as it arrived: thinking blocks must not be altered.
-      return {
-        role: "assistant",
-        content: (message.turn.raw as BetaMessage).content as Anthropic.Beta.BetaContentBlockParam[],
-      };
+      return { role: "assistant", content: contentAsItArrived(message.turn) };
     case "toolResults":
       return {
         role: "user",
@@ -67,10 +59,13 @@ const STOP_REASONS = new Map<string | null, StopReason>([
 
 const stopOf = (message: BetaMessage): StopReason => STOP_REASONS.get(message.stop_reason) ?? "other";
 
-function toTurn(message: BetaMessage): ModelTurn {
-  // After a fallback, only the model that took over speaks for the turn.
+function spokenByTheModelThatFinished(message: BetaMessage) {
   const handover = message.content.map((block) => block.type).lastIndexOf("fallback");
-  const spoken = message.content.slice(handover + 1);
+  return message.content.slice(handover + 1);
+}
+
+function toTurn(message: BetaMessage): ModelTurn {
+  const spoken = spokenByTheModelThatFinished(message);
   return {
     text: spoken.flatMap((block) => (block.type === "text" ? [block.text] : [])).join(""),
     toolCalls: spoken.flatMap((block) =>
@@ -161,7 +156,6 @@ export function createClaudeProvider(options: ClaudeProviderOptions): ModelProvi
   const client = new Anthropic({
     apiKey: options.apiKey,
     fetch: options.fetch,
-    // The UI runs in the app's own webview and the key comes from the user's Keychain.
     dangerouslyAllowBrowser: true,
   });
 
@@ -172,7 +166,7 @@ export function createClaudeProvider(options: ClaudeProviderOptions): ModelProvi
       try {
         message = yield* modelEventsOf(stream);
       } catch (error) {
-        if (!isBrokenToolInput(error) || brokenInputs >= MAX_BROKEN_INPUT_RETRIES) throw toModelError(error);
+        if (!isBrokenToolInput(error) || brokenInputs >= MAX_BROKEN_INPUT_RETRIES_IN_A_ROW) throw toModelError(error);
         yield { type: "restart" };
         continue;
       }

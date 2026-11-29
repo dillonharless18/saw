@@ -7,6 +7,7 @@ use tauri::menu::{IsMenuItem, Menu, MenuItem, MenuItemKind, PredefinedMenuItem, 
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::where_saved::WhereSaved;
 use crate::{AppState, ProjectView, lock, replace_project};
 
 const PROJECTS_FOLDER_IN_MUSIC: &str = "SAW";
@@ -38,7 +39,7 @@ fn remember_as_last(app: &AppHandle, folder: &Path) {
 
 #[tauri::command]
 pub(crate) fn project_name(state: tauri::State<'_, AppState>) -> Result<Option<String>, String> {
-    Ok(lock(&state.folder, "folder")?.as_deref().map(storage::project_name))
+    Ok(lock(&state.where_saved, "where saved")?.folder().map(storage::project_name))
 }
 
 fn ask_where_to_save(app: &AppHandle, window: &tauri::WebviewWindow, name: &str) -> Result<Option<PathBuf>, String> {
@@ -148,13 +149,13 @@ fn folder_to_save_in(
 }
 
 fn known_folder(state: &AppState) -> Result<Option<PathBuf>, String> {
-    Ok(lock(&state.folder, "folder")?.clone())
+    Ok(lock(&state.where_saved, "where saved")?.folder().map(Path::to_path_buf))
 }
 
 fn mark_saved_in(state: &AppState, point: SavePoint, folder: PathBuf) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
     session.mark_saved(point);
-    *lock(&state.folder, "folder")? = Some(folder);
+    *lock(&state.where_saved, "where saved")? = WhereSaved::In(folder);
     Ok(ProjectView::of(&session))
 }
 

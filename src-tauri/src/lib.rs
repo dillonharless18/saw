@@ -13,19 +13,21 @@ use security_framework::passwords::{get_generic_password, set_generic_password};
 use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuEvent};
 use tauri::{AppHandle, Emitter, Manager};
+use where_saved::WhereSaved;
 
 mod files;
 mod quit;
 #[cfg(test)]
 mod testing;
 mod tools;
+mod where_saved;
 
 const REPORT_INTERVAL: Duration = Duration::from_millis(33);
 
 struct AppState {
     engine: Arc<Mutex<EngineHandle>>,
     session: Arc<Mutex<Session>>,
-    folder: Mutex<Option<PathBuf>>,
+    where_saved: Mutex<WhereSaved>,
     launch_notice: Mutex<Option<String>>,
     sample_rate: u32,
 }
@@ -539,10 +541,10 @@ fn get_project(state: tauri::State<'_, AppState>) -> Result<ProjectView, String>
 
 fn replace_project(state: &AppState, project: Project, folder: Option<PathBuf>) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
-    let mut saved_in = lock(&state.folder, "folder")?;
+    let mut where_saved = lock(&state.where_saved, "where saved")?;
     let mut engine = lock(&state.engine, "engine")?;
     *session = Session::new(project);
-    *saved_in = folder;
+    *where_saved = WhereSaved::from(folder);
     engine.stop();
     engine.load(Sequence::from_project(&session.audible(), state.sample_rate));
     engine.seek(0);
@@ -836,7 +838,7 @@ pub fn run() {
     let state = AppState {
         engine: Arc::new(Mutex::new(handle)),
         session: Arc::new(Mutex::new(Session::new(project))),
-        folder: Mutex::new(None),
+        where_saved: Mutex::new(WhereSaved::NotYet),
         launch_notice: Mutex::new(None),
         sample_rate: info.sample_rate,
     };

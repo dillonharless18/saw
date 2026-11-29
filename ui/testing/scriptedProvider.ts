@@ -1,19 +1,13 @@
-// A model provider that plays back scripted turns, for tests of everything
-// above the provider seam. It records the requests it was sent.
-
 import type { ModelEvent, ModelProvider, ModelRequest, ModelTurn, StopReason, ToolCall } from "../model/provider";
 
-/** One scripted turn: the events to stream, an error to throw, or a turn that plays itself. */
 export type Script = ModelEvent[] | Error | ((signal?: AbortSignal) => AsyncIterable<ModelEvent>);
 
 let nextTurn = 1;
 
-/** A finished turn; `raw` is a marker so tests can see it replayed unchanged. */
 export function turn(text: string, stop: StopReason = "end", toolCalls: ToolCall[] = []): ModelTurn {
   return { text, toolCalls, stop, raw: { scriptedTurn: nextTurn++ } };
 }
 
-/** A turn that streams `text` in the given pieces, then ends. */
 export function says(...pieces: string[]): ModelEvent[] {
   return [
     ...pieces.map((delta): ModelEvent => ({ type: "text", delta })),
@@ -21,12 +15,10 @@ export function says(...pieces: string[]): ModelEvent[] {
   ];
 }
 
-/** A turn that asks for tools. */
 export function asks(...toolCalls: ToolCall[]): ModelEvent[] {
   return [{ type: "turn", turn: turn("", "tools", toolCalls) }];
 }
 
-/** A turn that streams `pieces` and then never finishes: it ends only by being stopped, as a cut connection does. */
 export function stalls(...pieces: string[]): Script {
   return async function* (signal) {
     for (const delta of pieces) yield { type: "text", delta } satisfies ModelEvent;
@@ -38,14 +30,14 @@ export function stalls(...pieces: string[]): Script {
   };
 }
 
+const asSent = (request: ModelRequest): ModelRequest => ({ ...request, messages: [...request.messages] });
+
 export function createScriptedProvider(...scripts: Script[]) {
   const scripted = {
-    /** Each request as it was sent (messages copied, since callers keep appending). */
     requests: [] as ModelRequest[],
-    /** Resolve to let a turn begin; unset means turns start at once. */
     gate: null as Promise<void> | null,
     async *streamTurn(request: ModelRequest, signal?: AbortSignal): AsyncIterable<ModelEvent> {
-      scripted.requests.push({ ...request, messages: [...request.messages] });
+      scripted.requests.push(asSent(request));
       if (scripted.gate) await scripted.gate;
       const script = scripts.shift();
       if (!script) throw new Error("the scripted provider ran out of turns");

@@ -369,3 +369,23 @@ describe("clearing the chat", () => {
     expect(clearButton().disabled).toBe(false);
   });
 });
+
+describe("a long saved conversation", () => {
+  const lines = 40_000;
+  const long: SavedChatEntry[] = [{ from: "claude", text: "Many changes.", settings: [{ changes: Array.from({ length: lines }, (_, i) => `Change ${i}`), undone: false }] }];
+
+  it("is drawn once, not again for every key typed or tick played", async () => {
+    const { bridge, user } = await renderApp([], (b) => {
+      inSong(b);
+      b.chats[SONG] = long;
+    });
+    await waitFor(() => expect(screen.getByText(`Change ${lines - 1}`)).toBeTruthy());
+
+    const started = performance.now();
+    await user.type(screen.getByLabelText("Ask Claude"), "slower?");
+    for (let tick = 0; tick < 10; tick++) act(() => bridge.emitPlayhead(tick * 96));
+    const took = performance.now() - started;
+
+    expect(took).toBeLessThan(1_000);
+  }, 60_000);
+});

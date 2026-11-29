@@ -9,7 +9,7 @@
 // card ended, not what the model saw) and shown again when the project is
 // reopened, above a divider. Claude does not get it back: it starts fresh.
 
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref, type RefObject } from "react";
+import { memo, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref, type RefObject } from "react";
 
 import type { ViewChange, ViewChanged } from "../viewChange";
 import type {
@@ -271,8 +271,8 @@ function SettingsCard({ change, standing, onUndo }: SettingsCardProps) {
         <strong>Project changed</strong>
       </p>
       <ul>
-        {change.changes.map((line) => (
-          <li key={line}>{line}</li>
+        {change.changes.map((line, index) => (
+          <li key={index}>{line}</li>
         ))}
       </ul>
       {standing === "latest" && (
@@ -317,6 +317,10 @@ function EarlierEntry({ entry }: { entry: SavedChatEntry }) {
     </div>
   );
 }
+
+const EarlierConversation = memo(function EarlierConversation({ earlier }: { earlier: SavedChatEntry[] | null }) {
+  return earlier?.map((entry, index) => <EarlierEntry key={index} entry={entry} />);
+});
 
 export function ChatPanel({
   ref,
@@ -734,7 +738,7 @@ export function ChatPanel({
             {storageError}
           </p>
         )}
-        {earlier?.map((entry, index) => <EarlierEntry key={index} entry={entry} />)}
+        <EarlierConversation earlier={earlier} />
         {earlier !== null && earlier.length > 0 && (
           <div role="separator" aria-label="Earlier session" className="chat-divider">
             Earlier session · Claude starts fresh from here

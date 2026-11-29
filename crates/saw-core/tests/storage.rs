@@ -534,6 +534,47 @@ mod chat {
         assert_eq!(storage::open_chat(&folder).unwrap(), Vec::new());
     }
 
+    fn one_card_of(changes: usize) -> Vec<ChatEntry> {
+        let card = PastSettingsChange { changes: vec![String::new(); changes], undone: false };
+        vec![ChatEntry { settings: vec![card], ..says(Speaker::Claude, "") }]
+    }
+
+    fn written_by_hand(folder: &Path, entries: &[ChatEntry]) {
+        let file = json!({ "format": "saw-chat", "version": 1, "entries": entries });
+        fs::create_dir_all(folder).unwrap();
+        fs::write(folder.join("chat.json"), serde_json::to_string(&file).unwrap()).unwrap();
+    }
+
+    const HELD: &str = "it could not be read: the chat file holds more than the 50000 messages, cards and changes SAW shows";
+
+    #[test]
+    fn a_chat_file_holding_more_than_saw_shows_is_refused_and_one_holding_as_much_opens() {
+        let folder = song_folder("chat-too-many");
+        let the_entry_and_its_card = 2;
+        let as_much = one_card_of(storage::MAX_CHAT_ITEMS - the_entry_and_its_card);
+        written_by_hand(&folder, &as_much);
+        assert_eq!(storage::open_chat(&folder).unwrap(), as_much);
+
+        written_by_hand(&folder, &one_card_of(storage::MAX_CHAT_ITEMS - the_entry_and_its_card + 1));
+        assert_eq!(storage::open_chat(&folder).unwrap_err().to_string(), HELD);
+
+        written_by_hand(&folder, &vec![says(Speaker::User, ""); storage::MAX_CHAT_ITEMS + 1]);
+        assert_eq!(storage::open_chat(&folder).unwrap_err().to_string(), HELD);
+    }
+
+    #[test]
+    fn a_chat_holding_more_than_saw_shows_is_not_saved_and_the_saved_one_is_kept() {
+        let folder = song_folder("chat-too-many-to-save");
+        storage::save_chat(&folder, &conversation_with_every_kind_of_entry_and_card()).unwrap();
+        let kept = fs::read(folder.join("chat.json")).unwrap();
+
+        let error = storage::save_chat(&folder, &one_card_of(storage::MAX_CHAT_ITEMS)).unwrap_err();
+
+        assert_eq!(error.to_string(), "it could not be written: the chat file holds more than the 50000 messages, cards and changes SAW shows");
+        assert_eq!(fs::read(folder.join("chat.json")).unwrap(), kept);
+        assert_eq!(file_names_in(&folder), ["chat.json"]);
+    }
+
     #[test]
     fn a_chat_file_that_cannot_be_understood_is_refused_saying_why() {
         let folder = song_folder("chat-bad");

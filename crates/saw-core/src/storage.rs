@@ -848,7 +848,22 @@ struct ChatFileIn {
     entries: Vec<ChatEntry>,
 }
 
+pub const MAX_CHAT_ITEMS: usize = 50_000;
+
+fn items_in(entries: &[ChatEntry]) -> usize {
+    let cards_and_changes: usize = entries.iter().flat_map(|e| &e.settings).map(|card| 1 + card.changes.len()).sum();
+    entries.len() + cards_and_changes
+}
+
+fn holds_more_than_shown(entries: &[ChatEntry]) -> Option<String> {
+    (items_in(entries) > MAX_CHAT_ITEMS)
+        .then(|| format!("the {} holds more than the {MAX_CHAT_ITEMS} messages, cards and changes SAW shows", CHAT_KIND.called))
+}
+
 pub fn save_chat(folder: &Path, entries: &[ChatEntry]) -> Result<(), StorageError> {
+    if let Some(why) = holds_more_than_shown(entries) {
+        return Err(StorageError::NotWritten(why));
+    }
     let file = ChatFileOut {
         format: CHAT_KIND.format,
         version: CHAT_KIND.newest_version,
@@ -862,6 +877,9 @@ pub fn open_chat(folder: &Path) -> Result<Vec<ChatEntry>, StorageError> {
         return Ok(Vec::new());
     };
     let file: ChatFileIn = parse_file(&as_text(bytes, &CHAT_KIND)?, &CHAT_KIND)?;
+    if let Some(why) = holds_more_than_shown(&file.entries) {
+        return Err(StorageError::NotRead(why));
+    }
     Ok(file.entries)
 }
 

@@ -374,7 +374,7 @@ impl AudioProcessor {
         if self.nothing_is_sounding() {
             self.settle_levels();
         }
-        self.sound_the_new_sequence_now();
+        self.sound_what_is_under_the_playhead();
     }
 
     fn load(&mut self, sequence: Box<Sequence>) {
@@ -384,7 +384,7 @@ impl AudioProcessor {
         self.cue = self.cue.map(|cue| self.sequence.carried_from(&old, cue));
         self.hand_back_to_be_freed(old);
         self.next_note = self.sequence.first_note_at_or_after(self.position);
-        self.sound_the_new_sequence_now();
+        self.sound_what_is_under_the_playhead();
     }
 
     fn hand_back_to_be_freed(&mut self, old: Box<Sequence>) {
@@ -396,13 +396,17 @@ impl AudioProcessor {
     fn seek(&mut self, frame: u64) {
         let frame = self.sequence.reachable(frame);
         self.cue = Some(frame);
+        self.jump_to(frame);
+    }
+
+    fn jump_to(&mut self, frame: u64) {
         self.move_to(frame);
         if self.playing {
-            self.sound_the_new_sequence_now();
+            self.sound_what_is_under_the_playhead();
         }
     }
 
-    fn sound_the_new_sequence_now(&mut self) {
+    fn sound_what_is_under_the_playhead(&mut self) {
         self.keep_what_is_still_there();
         self.start_the_notes_running_under_the_playhead();
     }
@@ -521,8 +525,7 @@ impl AudioProcessor {
     fn step_on_and_wrap_at_the_loop_end(&mut self) {
         self.position += 1;
         if self.position >= self.sequence.loop_end {
-            self.move_to(self.sequence.loop_start);
-            self.sound_the_new_sequence_now();
+            self.jump_to(self.sequence.loop_start);
         }
     }
 

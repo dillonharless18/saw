@@ -1110,17 +1110,18 @@ fn a_note_sounding_since_before_the_cycle_start_sounds_again_after_every_wrap() 
     project.set_loop(cycle_on_bars_3_and_4.0, cycle_on_bars_3_and_4.1);
     assert_eq!(project.loop_range(), cycle_on_bars_3_and_4);
     let (mut handle, mut processor) = engine_with(&project);
-    let (bar_3_frame, a_pass_of_the_cycle) = (LOOP_FRAMES, LOOP_FRAMES);
+    let bar_frames = 4 * QUARTER_NOTE_FRAMES;
+    let (bar_3_frame, a_pass_of_the_cycle) = (2 * bar_frames, 2 * bar_frames);
     render_interleaved(&mut processor, 512);
     assert_eq!(handle.playhead_frame(), bar_3_frame as u64, "a stopped engine waits at the cycle start");
 
     handle.play();
-    for pass in 1..=3 {
+    for wraps_so_far in 0..=3 {
         let heard = render_left_in_blocks(&mut processor, a_pass_of_the_cycle, 512);
         let crossings = zero_crossings(&heard[a_pass_of_the_cycle - TENTH_OF_A_SECOND..]);
         assert!(
             (86..=90).contains(&crossings),
-            "pass {pass}: the A4 held since bar 1 should still sound at the cycle's end, 440 Hz: expected about 88 zero crossings, got {crossings}"
+            "after {wraps_so_far} wraps the A4 held since bar 1 should still sound at the cycle's end, 440 Hz: expected about 88 zero crossings, got {crossings}"
         );
     }
 }

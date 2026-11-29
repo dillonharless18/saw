@@ -339,3 +339,42 @@ describe("the fake bridge's copyBars", () => {
     expect(fake.openProposal).toBeNull();
   });
 });
+
+describe("the fake bridge's saveProject", () => {
+  it("shows the save panel for a project never saved, and cancelling it saves nothing, refused or not", async () => {
+    const fake = createFakeBridge();
+    fake.nameInSavePanel = null;
+    fake.refuseSave = "the disk is full";
+
+    expect(await fake.saveProject(false)).toBeNull();
+    expect(fake.savedAs).toBeNull();
+  });
+
+  it("saves under the name given in the panel, with nothing unsaved", async () => {
+    const fake = createFakeBridge({ ...emptyProject, unsaved: true });
+
+    expect(await fake.saveProject(false)).toEqual({ name: "My Song", project: emptyProject });
+    expect(fake.savedAs).toBe("My Song");
+  });
+
+  it("saves a saved project where it is, without the panel, unless it is a Save As", async () => {
+    const fake = createFakeBridge();
+    await fake.saveProject(false);
+    fake.nameInSavePanel = "Other";
+
+    expect((await fake.saveProject(false))?.name).toBe("My Song");
+    expect((await fake.saveProject(true))?.name).toBe("Other");
+    expect(fake.saveCalls).toEqual([false, false, true]);
+  });
+
+  it("refuses a save with refuseSave, keeping the name it had", async () => {
+    const fake = createFakeBridge();
+    await fake.saveProject(false);
+    fake.refuseSave = "the disk is full";
+    fake.nameInSavePanel = "Other";
+
+    await expect(fake.saveProject(false)).rejects.toBe("the disk is full");
+    await expect(fake.saveProject(true)).rejects.toBe("the disk is full");
+    expect(fake.savedAs).toBe("My Song");
+  });
+});

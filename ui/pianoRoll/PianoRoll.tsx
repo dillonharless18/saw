@@ -215,8 +215,8 @@ export function PianoRoll({
     previewListener.current?.(effect);
   }
   useEffect(() => {
-    const { vp: view, project: shown, grid: step } = latest.current;
-    reportPreview(dragEffect(drag, shown.lengthTicks, view, step));
+    const { vp, project, grid } = latest.current;
+    reportPreview(dragEffect(drag, project.lengthTicks, vp, grid));
   }, [drag]);
   useEffect(() => () => reportPreview(null), []);
 

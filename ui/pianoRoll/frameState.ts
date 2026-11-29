@@ -24,7 +24,7 @@ function withView(frame: FrameState, view: View): FrameState {
   return view === frame.view ? frame : { ...frame, view };
 }
 
-function unfitted(frame: FrameState): FrameState {
+function noLongerFitted(frame: FrameState): FrameState {
   return frame.fitted ? { ...frame, fitted: false } : frame;
 }
 
@@ -36,7 +36,7 @@ export function frameAfter(frame: FrameState, change: FrameChange, limits: ViewL
       return framed(change.show === "all" ? fitted(limits) : showing(change.show, limits), limits);
     case "playheadMoved":
       if (!ranOffView(frame.view, change.fromTick, change.toTick)) return frame;
-      return withView(unfitted(frame), follow(frame.view, change.toTick, limits));
+      return withView(noLongerFitted(frame), follow(frame.view, change.toTick, limits));
     case "playing":
       return withView(frame, follow(frame.view, change.playheadTick, limits));
     case "limits":

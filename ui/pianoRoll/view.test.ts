@@ -17,8 +17,7 @@ import {
 
 const BAR = 3_840;
 const BEAT = 960;
-const eightBarsNoNarrowerThanABeat: ViewLimits = { lengthTicks: 8 * BAR, minSpanTicks: BEAT };
-const limits = eightBarsNoNarrowerThanABeat;
+const limits: ViewLimits = { lengthTicks: 8 * BAR, minSpanTicks: BEAT };
 const whole = { startTick: 0, endTick: 8 * BAR };
 
 describe("fitting", () => {
@@ -141,8 +140,7 @@ describe("a change of project length", () => {
     const bars1to2 = { startTick: 0, endTick: 2 * BAR };
     const cutTo2Bars: ViewLimits = { ...limits, lengthTicks: 2 * BAR };
     const stillZoomed = keepInside(bars1to2, false, cutTo2Bars);
-    const putBackTo8Bars = limits;
-    expect(keepInside(stillZoomed, false, putBackTo8Bars)).toEqual(bars1to2);
+    expect(keepInside(stillZoomed, false, limits)).toEqual(bars1to2);
   });
 
   it("pulls a zoomed view back inside a shorter project, narrowing it if it must", () => {

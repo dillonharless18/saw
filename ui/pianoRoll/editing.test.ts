@@ -242,13 +242,13 @@ describe("what a finished gesture does", () => {
   it("picks a clicked note alone, even out of a larger selection", () => {
     const click = gesture("move", { x: 100, y: 230 }, { x: 101, y: 230 }, { notes: [a, b], grabbed: a });
 
-    expect(gestureOutcome(click, project, [refA, refB], SIXTEENTH, view)).toEqual({ select: [refA] });
+    expect(gestureOutcome(click, project, [refA, refB], view, SIXTEENTH)).toEqual({ select: [refA] });
   });
 
   it("moves the dragged notes as one command", () => {
     const move = gesture("move", { x: 100, y: 230 }, { x: 148, y: 210 }, { notes: [a, b], grabbed: a });
 
-    expect(gestureOutcome(move, project, [], SIXTEENTH, view)).toEqual({
+    expect(gestureOutcome(move, project, [], view, SIXTEENTH)).toEqual({
       edit: { type: "moveNotes", notes: [refA, refB], deltaTicks: 480, deltaPitch: 1 },
     });
   });
@@ -257,20 +257,20 @@ describe("what a finished gesture does", () => {
     const move = gesture("move", { x: 100, y: 230 }, { x: 105, y: 230 }, { notes: [a], grabbed: a });
     const resize = gesture("resize", { x: 140, y: 230 }, { x: 145, y: 230 }, { notes: [a], grabbed: a });
 
-    expect(gestureOutcome(move, project, [], SIXTEENTH, view)).toBeNull();
-    expect(gestureOutcome(resize, project, [], SIXTEENTH, view)).toBeNull();
+    expect(gestureOutcome(move, project, [], view, SIXTEENTH)).toBeNull();
+    expect(gestureOutcome(resize, project, [], view, SIXTEENTH)).toBeNull();
   });
 
   it("resizes the dragged notes as one command", () => {
     const resize = gesture("resize", { x: 140, y: 230 }, { x: 164, y: 230 }, { notes: [a], grabbed: a });
 
-    expect(gestureOutcome(resize, project, [], SIXTEENTH, view)).toEqual({ edit: { type: "resizeNotes", notes: [refA], deltaTicks: 240 } });
+    expect(gestureOutcome(resize, project, [], view, SIXTEENTH)).toEqual({ edit: { type: "resizeNotes", notes: [refA], deltaTicks: 240 } });
   });
 
   it("adds a note one grid step long at the step clicked on empty grid", () => {
     const click = gesture("box", { x: 50, y: 230 }, { x: 50, y: 230 });
 
-    expect(gestureOutcome(click, project, [], SIXTEENTH, view)).toEqual({
+    expect(gestureOutcome(click, project, [], view, SIXTEENTH)).toEqual({
       edit: { type: "addNote", trackId: 1, pitch: 60, startTick: 480, durationTicks: 240, velocity: 100 },
     });
   });
@@ -278,14 +278,14 @@ describe("what a finished gesture does", () => {
   it("adds nothing for a shift-click on empty grid, or with no track to add to", () => {
     const click = gesture("box", { x: 50, y: 230 }, { x: 50, y: 230 });
 
-    expect(gestureOutcome({ ...click, additive: true }, project, [], SIXTEENTH, view)).toBeNull();
-    expect(gestureOutcome(click, { ...project, trackId: null }, [], SIXTEENTH, view)).toBeNull();
+    expect(gestureOutcome({ ...click, additive: true }, project, [], view, SIXTEENTH)).toBeNull();
+    expect(gestureOutcome(click, { ...project, trackId: null }, [], view, SIXTEENTH)).toBeNull();
   });
 
   it("selects the notes a box touches", () => {
     const box = gesture("box", { x: 90, y: 220 }, { x: 200, y: 300 });
 
-    expect(gestureOutcome(box, project, [refB], SIXTEENTH, view)).toEqual({ select: [refA] });
+    expect(gestureOutcome(box, project, [refB], view, SIXTEENTH)).toEqual({ select: [refA] });
   });
 
   it("adds a shift-dragged box's notes to the selection, after the ones kept", () => {

@@ -242,8 +242,8 @@ export function PianoRoll({
       const done = dragRef.current && { ...dragRef.current, current: gridPoint(event) };
       dragRef.current = null;
       setDrag(null);
-      const view = latest.current.vp;
-      if (done && view) finish(done, view);
+      const { vp } = latest.current;
+      if (done && vp) finish(done, vp);
     }
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
@@ -253,9 +253,9 @@ export function PianoRoll({
     };
   }
 
-  function finish(done: Drag, view: Viewport) {
+  function finish(done: Drag, vp: Viewport) {
     const { project, selection, grid, onEdit, onSelect } = latest.current;
-    const outcome = gestureOutcome(done, project, selection, grid, view);
+    const outcome = gestureOutcome(done, project, selection, vp, grid);
     if (!outcome) return;
     if ("select" in outcome) onSelect(outcome.select);
     else onEdit(outcome.edit);

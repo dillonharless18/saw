@@ -98,15 +98,15 @@ function resizeOutcome(notes: NoteRef[], deltaTicks: number): GestureOutcome {
   return deltaTicks === 0 ? null : { edit: { type: "resizeNotes", notes, deltaTicks } };
 }
 
-function addOutcome(click: Drag, project: Editing, view: Viewport, grid: number): GestureOutcome {
-  const from = pointToCell(click.origin, view);
-  const pitch = pitchAt(from.row, view.rows);
+function addOutcome(click: Drag, project: Editing, vp: Viewport, grid: number): GestureOutcome {
+  const from = pointToCell(click.origin, vp);
+  const pitch = pitchAt(from.row, vp.rows);
   if (click.additive || project.trackId === null || pitch === null) return null;
   return { edit: newNote(project.trackId, pitch, snapDown(from.tick, grid), grid) };
 }
 
-export function boxSelection(box: Drag, notes: readonly NoteView[], selection: readonly NoteRef[], view: Viewport): NoteRef[] {
-  const boxed = notesInBox(notes, box.origin, box.current, view).map(refOf);
+export function boxSelection(box: Drag, notes: readonly NoteView[], selection: readonly NoteRef[], vp: Viewport): NoteRef[] {
+  const boxed = notesInBox(notes, box.origin, box.current, vp).map(refOf);
   const boxedKeys = noteKeys(boxed);
   const kept = box.additive ? selection.filter((s) => !boxedKeys.has(noteKey(s))) : [];
   return [...kept, ...boxed];
@@ -116,17 +116,17 @@ export function gestureOutcome(
   done: Drag,
   project: Editing,
   selection: readonly NoteRef[],
+  vp: Viewport,
   grid: number,
-  view: Viewport,
 ): GestureOutcome {
   const clicked = isClick(done);
-  const effect = dragPreview(done, project.lengthTicks, view, grid);
+  const effect = dragPreview(done, project.lengthTicks, vp, grid);
   const refs = done.notes.map(refOf);
   if (clicked && done.grabbed) return { select: [refOf(done.grabbed)] };
   if (effect.move) return moveOutcome(refs, effect.move);
   if (effect.resize !== undefined) return resizeOutcome(refs, effect.resize);
-  if (clicked) return addOutcome(done, project, view, grid);
-  return { select: boxSelection(done, project.notes, selection, view) };
+  if (clicked) return addOutcome(done, project, vp, grid);
+  return { select: boxSelection(done, project.notes, selection, vp) };
 }
 
 export type PressOutcome =

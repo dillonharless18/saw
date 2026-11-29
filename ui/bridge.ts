@@ -17,6 +17,10 @@ export type ScaleId = string;
 
 export type Sound = string;
 
+export type Velocity = number;
+
+export type FaderLevel = number;
+
 export type LeftAsItIs = null;
 
 export type Unsubscribe = () => void;
@@ -32,7 +36,7 @@ export interface ProjectView {
   key: KeyView | null;
   tracks: TrackView[];
   othersShown: boolean;
-  restVolume: number;
+  restVolume: FaderLevel;
   sounds: SoundView[];
   pads: PadView[];
   trackId: TrackId | null;
@@ -63,7 +67,7 @@ export interface TrackView {
   sound: Sound;
   muted: boolean;
   soloed: boolean;
-  volume: number;
+  volume: FaderLevel;
   shownOnOthers: boolean;
   showsOthers: boolean;
 }
@@ -71,7 +75,7 @@ export interface TrackView {
 export type TrackSetting =
   | { type: "muted"; on: boolean }
   | { type: "soloed"; on: boolean }
-  | { type: "volume"; volume: number }
+  | { type: "volume"; volume: FaderLevel }
   | { type: "shownOnOthers"; on: boolean }
   | { type: "showsOthers"; on: boolean };
 
@@ -148,7 +152,7 @@ export interface ProposedNote {
   pitch: Pitch;
   startTick: Tick;
   durationTicks: Tick;
-  velocity: number;
+  velocity: Velocity;
 }
 
 export interface VariationView {
@@ -208,7 +212,7 @@ export interface MixChange {
 export type NoteTransform =
   | { type: "transpose"; semitones: number }
   | { type: "quantise"; stepTicks: Tick }
-  | { type: "setVelocity"; velocity: number }
+  | { type: "setVelocity"; velocity: Velocity }
   | { type: "scaleVelocity"; percent: number }
   | { type: "move"; ticks: Tick }
   | { type: "setLength"; ticks: Tick }
@@ -216,13 +220,21 @@ export type NoteTransform =
   | { type: "changeLength"; ticks: Tick }
   | { type: "shiftPad"; pads: number };
 
-export interface NotesTransform {
-  notes: NoteRef[] | null;
-  track: string | null;
-  startBar: number | null;
-  endBar: number | null;
-  transform: NoteTransform;
+interface SelectedNotes {
+  notes: NoteRef[];
+  track: null;
+  startBar: null;
+  endBar: null;
 }
+
+interface NotesInBarsOfATrack {
+  notes: null;
+  track: string;
+  startBar: number;
+  endBar: number;
+}
+
+export type NotesTransform = (SelectedNotes | NotesInBarsOfATrack) & { transform: NoteTransform };
 
 export interface WriteResult {
   summary: string;
@@ -245,18 +257,18 @@ export interface NoteView extends NoteRef {
   pitch: Pitch;
   startTick: Tick;
   durationTicks: Tick;
-  velocity: number;
+  velocity: Velocity;
 }
 
 export type FileMenuItem = "new" | "open" | "save" | "saveAs";
 
 export type EditCommand =
-  | { type: "addNote"; trackId: TrackId; pitch: Pitch; startTick: Tick; durationTicks: Tick; velocity: number }
+  | { type: "addNote"; trackId: TrackId; pitch: Pitch; startTick: Tick; durationTicks: Tick; velocity: Velocity }
   | { type: "moveNotes"; notes: NoteRef[]; deltaTicks: Tick; deltaPitch: number }
   | { type: "resizeNotes"; notes: NoteRef[]; deltaTicks: Tick }
   | { type: "deleteNotes"; notes: NoteRef[] }
   | { type: "quantiseNotes"; notes: NoteRef[]; stepTicks: Tick }
-  | { type: "setVelocities"; notes: (NoteRef & { velocity: number })[] }
+  | { type: "setVelocities"; notes: (NoteRef & { velocity: Velocity })[] }
   | { type: "setLength"; bars: number }
   | { type: "setLoop"; startTick: Tick; endTick: Tick }
   | { type: "setKey"; key: KeyChoice | null }

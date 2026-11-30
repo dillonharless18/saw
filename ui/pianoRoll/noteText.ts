@@ -10,17 +10,20 @@ export function pitchName(pitch: number): string {
 }
 
 const TICKS_PER_QUARTER = 960;
+const TICKS_PER_WHOLE = TICKS_PER_QUARTER * 4;
 const NOTE_VALUES = [1, 2, 4, 8, 16, 32, 64];
 
+function nameAsValue(ticks: number, value: number): string | null {
+  const plain = TICKS_PER_WHOLE / value;
+  if (ticks === plain) return `1/${value}`;
+  if (ticks * 2 === plain * 3) return `1/${value}.`;
+  if (ticks * 3 === plain * 2) return `1/${value}t`;
+  return null;
+}
+
 export function lengthName(ticks: number): string {
-  const whole = TICKS_PER_QUARTER * 4;
-  for (const value of NOTE_VALUES) {
-    const plain = whole / value;
-    if (ticks === plain) return `1/${value}`;
-    if (ticks * 2 === plain * 3) return `1/${value}.`;
-    if (ticks * 3 === plain * 2) return `1/${value}t`;
-  }
-  return `${ticks}tk`;
+  const named = NOTE_VALUES.map((value) => nameAsValue(ticks, value)).find((name) => name !== null);
+  return named ?? `${ticks}tk`;
 }
 
 export const barOf = (tick: number, meter: Pick<Meter, "ticksPerBar">) => Math.floor(tick / meter.ticksPerBar) + 1;

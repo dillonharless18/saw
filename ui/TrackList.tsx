@@ -159,41 +159,42 @@ interface TrackHeadProps {
   onSound: TrackListProps["onSound"];
 }
 
-function TrackHead({
-  track,
-  isShown,
-  isProposed,
-  isRenaming,
-  sounds,
-  onShow,
-  onStartRename,
-  onRenamed,
-  onRename,
-  onSound,
-}: TrackHeadProps) {
+type TrackNameProps = Pick<
+  TrackHeadProps,
+  "track" | "isShown" | "isRenaming" | "onShow" | "onStartRename" | "onRenamed" | "onRename"
+>;
+
+function TrackName({ track, isShown, isRenaming, onShow, onStartRename, onRenamed, onRename }: TrackNameProps) {
+  if (isRenaming) {
+    return (
+      <NameBox
+        name={track.name}
+        onDone={async (typed) => {
+          const kept = typed === null || isSameName(typed, track.name) || (await onRename(track.id, typed));
+          if (kept) onRenamed();
+          return kept;
+        }}
+      />
+    );
+  }
+  return (
+    <button
+      type="button"
+      className={isShown ? "track is-shown" : "track"}
+      aria-current={isShown ? "true" : undefined}
+      title={showTitle(track.name, isShown)}
+      onClick={clickGivingKeysBack(onShow)}
+      onDoubleClick={onStartRename}
+    >
+      {track.name}
+    </button>
+  );
+}
+
+function TrackHead({ track, isProposed, sounds, onSound, ...naming }: TrackHeadProps) {
   return (
     <div className="track-head">
-      {isRenaming ? (
-        <NameBox
-          name={track.name}
-          onDone={async (typed) => {
-            const kept = typed === null || isSameName(typed, track.name) || (await onRename(track.id, typed));
-            if (kept) onRenamed();
-            return kept;
-          }}
-        />
-      ) : (
-        <button
-          type="button"
-          className={isShown ? "track is-shown" : "track"}
-          aria-current={isShown ? "true" : undefined}
-          title={showTitle(track.name, isShown)}
-          onClick={clickGivingKeysBack(onShow)}
-          onDoubleClick={onStartRename}
-        >
-          {track.name}
-        </button>
-      )}
+      <TrackName track={track} {...naming} />
       {isProposed && (
         <span
           className="track-proposed"

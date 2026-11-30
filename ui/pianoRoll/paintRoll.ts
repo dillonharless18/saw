@@ -1,6 +1,6 @@
 import type { Rect } from "./geometry";
 import { clipToGrid, themeColours } from "./painting";
-import type { AddedPaint, BoxPaint, CellColumn, Colour, Colours, Fill, GridLine, NotePaint, RollPicture, RowPaint } from "./rollPicture";
+import type { AddedPaint, BoxPaint, CellColumn, Colour, Colours, DrawnPaint, Fill, GridLine, NotePaint, RollPicture, RowPaint } from "./rollPicture";
 
 const COLOUR_TOKENS: Record<Colour, string> = {
   surface: "--surface",
@@ -121,6 +121,14 @@ function paintBox(ctx: Ctx, colours: Colours, box: BoxPaint | null) {
   strokeRect(ctx, box.outline);
 }
 
+function paintDrawn(ctx: Ctx, colours: Colours, drawn: DrawnPaint | null) {
+  if (!drawn) return;
+  ctx.globalAlpha = drawn.alpha;
+  ctx.fillStyle = colours.noteSelected;
+  fillRect(ctx, drawn.rect);
+  ctx.globalAlpha = 1;
+}
+
 function paintPlayhead(ctx: Ctx, colours: Colours, x: number, height: number) {
   ctx.strokeStyle = colours.playhead;
   ctx.lineWidth = PLAYHEAD_WIDTH;
@@ -141,6 +149,7 @@ export function paintRoll(ctx: Ctx, colours: Colours, picture: RollPicture) {
   for (const note of picture.added) paintAdded(ctx, colours, note);
   ctx.globalAlpha = 1;
   paintBox(ctx, colours, picture.box);
+  paintDrawn(ctx, colours, picture.drawn);
   paintPlayhead(ctx, colours, picture.playheadX, picture.gridArea.height);
   ctx.restore();
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   cursorAt,
+  PENCIL_CURSOR,
   fitViewport,
   reachableTick,
   rollRows,
@@ -300,15 +301,22 @@ describe("the pointer over the roll", () => {
     expect(padAt({ x: -10, y: 90 }, viewport, null)).toBeNull();
   });
 
-  it("shows what a press would do: resize at a note's end, move on its body, add on empty grid", () => {
-    expect(cursorAt({ x: 142, y: 230 }, [note], viewport, null)).toBe("ew-resize");
-    expect(cursorAt({ x: 110, y: 230 }, [note], viewport, null)).toBe("grab");
-    expect(cursorAt({ x: 600, y: 230 }, [note], viewport, null)).toBe("crosshair");
+  it("shows what a press would do: resize at a note's end, move on its body, box on empty grid", () => {
+    expect(cursorAt({ x: 142, y: 230 }, [note], viewport, null, false)).toBe("ew-resize");
+    expect(cursorAt({ x: 110, y: 230 }, [note], viewport, null, false)).toBe("grab");
+    expect(cursorAt({ x: 600, y: 230 }, [note], viewport, null, false)).toBe("crosshair");
+  });
+
+  it("is a pencil on empty grid with the pencil on, and on a note what it is without it", () => {
+    expect(cursorAt({ x: 600, y: 230 }, [note], viewport, null, true)).toBe(PENCIL_CURSOR);
+    expect(cursorAt({ x: 142, y: 230 }, [note], viewport, null, true)).toBe("ew-resize");
+    expect(cursorAt({ x: 110, y: 230 }, [note], viewport, null, true)).toBe("grab");
+    expect(cursorAt({ x: -10, y: 230 }, [note], viewport, [{ pitch: 36 }], true)).toBe("pointer");
   });
 
   it("is a pointer in the step grid's gutter, where a pad's name is pressed to hear it", () => {
-    expect(cursorAt({ x: -10, y: 230 }, [note], viewport, [{ pitch: 36 }])).toBe("pointer");
-    expect(cursorAt({ x: -10, y: 230 }, [note], viewport, null)).toBe("default");
+    expect(cursorAt({ x: -10, y: 230 }, [note], viewport, [{ pitch: 36 }], false)).toBe("pointer");
+    expect(cursorAt({ x: -10, y: 230 }, [note], viewport, null, false)).toBe("default");
   });
 });
 

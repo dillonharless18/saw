@@ -1,5 +1,5 @@
 import { noteKey, noteKeys, type NoteRef, type NoteView, type ProjectView } from "../bridge";
-import { dragPreview, landed, snapDown, type Drag, type DragDeltas } from "./editing";
+import { dragPreview, landed, NEW_NOTE_VELOCITY, snapDown, type Drag, type DragDeltas } from "./editing";
 import { noteRect, pitchToY, rowHeight, tickToX, type NoteLike, type Rect, type RollRow, type RowMark, type TickRange, type Viewport } from "./geometry";
 
 export type Colour =
@@ -65,6 +65,11 @@ export interface BoxPaint {
   outline: Rect;
 }
 
+export interface DrawnPaint {
+  alpha: number;
+  rect: Rect;
+}
+
 export interface RollPicture {
   clearArea: Rect;
   rows: RowPaint[];
@@ -77,6 +82,7 @@ export interface RollPicture {
   notes: NotePaint[];
   added: AddedPaint[];
   box: BoxPaint | null;
+  drawn: DrawnPaint | null;
   playheadX: number;
 }
 
@@ -240,6 +246,10 @@ export function boxPaint(drag: Drag | null): BoxPaint | null {
   return { fill: { x, y, width, height }, outline: { x: x + 0.5, y: y + 0.5, width, height } };
 }
 
+export function drawnPaint(preview: DragDeltas, vp: Viewport): DrawnPaint | null {
+  return preview.draw ? { alpha: velocityAlpha(NEW_NOTE_VELOCITY), rect: noteFill(noteRect(preview.draw, vp)) } : null;
+}
+
 export function cycleFill(cycle: TickRange, vp: Viewport): Fill {
   const x = tickToX(cycle.startTick, vp);
   return { colour: "cycleRegion", rect: { x, y: 0, width: tickToX(cycle.endTick, vp) - x, height: vp.height } };
@@ -270,6 +280,7 @@ export function rollPicture(scene: RollScene): RollPicture {
     notes: project.notes.map((note) => notePaint(note, state, vp)),
     added: (proposed?.added ?? []).map((note) => addedPaint(note, hearingProposal, vp)),
     box: boxPaint(drag),
+    drawn: drawnPaint(state.preview, vp),
     playheadX: Math.round(tickToX(scene.playheadTick, vp)) + 0.5,
   };
 }

@@ -36,9 +36,11 @@ const idle: KeyState = {
   onDrumTrack: false,
   grid: GRID,
   textSelectedOnPage: false,
+  pencil: false,
 };
 const withNotes: Partial<KeyState> = { selected: 2, chosenNotes: [loud, soft] };
 const withProposal: Partial<KeyState> = { proposal: { hearing: "proposal", variations: 3 } };
+const withPencil: Partial<KeyState> = { pencil: true };
 
 const taken = (action: KeyAction | null) => ({ preventDefault: true, action });
 const passedOn = (action: KeyAction) => ({ preventDefault: false, action });
@@ -152,6 +154,20 @@ describe("the app's keyboard", () => {
     ["Space starts or stops playback", press(" "), {}, taken({ type: "togglePlayback" })],
     ["Space on a button plays rather than clicking it", press(" ", { target: ON_BUTTON }), {}, taken({ type: "togglePlayback" })],
     ["a held Space is kept from the page and toggles once", held(" "), {}, taken(null)],
+    ["P turns the pencil on", press("p"), {}, taken({ type: "togglePencil" })],
+    ["P turns the pencil off", press("p"), withPencil, taken({ type: "togglePencil" })],
+    ["a held P toggles once", held("p"), {}, taken(null)],
+    ["P typed in a text field is typed", press("p", { target: IN_TEXT }), {}, LEFT_ALONE],
+    ["P typed at a menu is the menu's", press("p", { target: ON_MENU }), {}, LEFT_ALONE],
+    ["⌘P is not the pencil", cmd("p"), {}, LEFT_ALONE],
+    ["⇧P is not the pencil", press("P", { shiftKey: true }), {}, LEFT_ALONE],
+    ["⌥P is not the pencil", press("p", { altKey: true }), {}, LEFT_ALONE],
+    ["⌃P is not the pencil", press("p", { ctrlKey: true }), {}, LEFT_ALONE],
+    ["Escape turns the pencil off", press("Escape"), withPencil, taken({ type: "pencilOff" })],
+    ["Escape turns the pencil off before rejecting an open proposal", press("Escape"), { ...withPencil, ...withProposal }, taken({ type: "pencilOff" })],
+    ["Escape turns the pencil off before letting the selection go", press("Escape"), { ...withPencil, ...withNotes }, taken({ type: "pencilOff" })],
+    ["Escape cancels the unsaved prompt before turning the pencil off", press("Escape"), { ...withPencil, leaving: true }, passedOn({ type: "cancelLeaving" })],
+    ["Escape in a text field leaves the pencil on", press("Escape", { target: IN_TEXT }), withPencil, LEFT_ALONE],
     ["any other key is left alone", press("w"), withNotes, LEFT_ALONE],
   ];
 

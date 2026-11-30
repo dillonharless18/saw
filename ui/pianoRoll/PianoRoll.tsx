@@ -50,6 +50,7 @@ export interface PianoRollProps {
   playheadTick: number;
   selection: readonly NoteRef[];
   grid: number;
+  pencil: boolean;
   onEdit(command: EditCommand): void;
   onAudition?(pitch: number): void;
   onSelect(selection: NoteRef[]): void;
@@ -73,6 +74,7 @@ export function PianoRoll({
   playheadTick,
   selection,
   grid,
+  pencil,
   onEdit,
   onAudition,
   onSelect,
@@ -213,7 +215,7 @@ export function PianoRoll({
   function onMouseDown(event: React.MouseEvent<HTMLCanvasElement>) {
     if (event.button !== 0 || !vp) return;
     const point = gridPoint(event);
-    const press = pressOutcome(point, { shift: event.shiftKey }, project, selection, vp, pads);
+    const press = pressOutcome(point, { shift: event.shiftKey, pencil }, project, selection, vp, pads);
     if (press.kind === "ignore") return;
     takeThePress(event);
     runPress(press, { origin: point, current: point, additive: event.shiftKey, clicks: event.detail });
@@ -221,7 +223,7 @@ export function PianoRoll({
 
   function runPress(press: TakenPress, base: Pick<Drag, "origin" | "current" | "additive" | "clicks">) {
     if (press.kind === "audition") return onAudition?.(press.pitch);
-    if (press.kind === "box") return startGesture({ ...base, kind: "box", notes: [] });
+    if (press.kind === "box" || press.kind === "draw") return startGesture({ ...base, kind: press.kind, notes: [] });
     if (press.kind === "toggle") return onSelect(press.selection);
     if (press.select) onSelect(press.select);
     startGesture({ ...base, kind: press.kind, notes: press.notes, grabbed: press.grabbed });
@@ -229,7 +231,7 @@ export function PianoRoll({
 
   function onHover(event: React.MouseEvent<HTMLCanvasElement>) {
     if (drag || !vp || !canvasRef.current) return;
-    canvasRef.current.style.cursor = cursorAt(gridPoint(event), project.notes, vp, pads);
+    canvasRef.current.style.cursor = cursorAt(gridPoint(event), project.notes, vp, pads, pencil);
   }
 
   function seekWithinReach(tick: number) {

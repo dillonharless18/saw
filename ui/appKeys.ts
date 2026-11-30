@@ -37,6 +37,7 @@ export interface KeyState {
   onDrumTrack: boolean;
   grid: number;
   textSelectedOnPage: boolean;
+  pencil: boolean;
 }
 
 export type KeyAction =
@@ -64,6 +65,8 @@ export type KeyAction =
   | { type: "undo" }
   | { type: "redo" }
   | { type: "clearSelection" }
+  | { type: "togglePencil" }
+  | { type: "pencilOff" }
   | { type: "togglePlayback" };
 
 export interface KeyOutcome {
@@ -214,6 +217,13 @@ const actOnSelection: Rule = (press, state) => firstOutcome(KEYS_FOR_SELECTION[w
 
 const APP_COMMAND_LETTERS = new Map<string, Rule>([["a", () => taken({ type: "selectAll" })]]);
 
+const plainUnshifted = (press: KeyPress) => isPlain(press) && !press.shiftKey;
+
+const pencilKey: Rule = (press) => (plainUnshifted(press) && letterOf(press) === "p" ? takenOnce(press, { type: "togglePencil" }) : NEXT_RULE);
+
+const escapePutsThePencilDown: Rule = (press, state) =>
+  state.pencil && press.key === "Escape" ? taken({ type: "pencilOff" }) : NEXT_RULE;
+
 const answerProposal: Rule = (press, state) => {
   if (!state.proposal) return NEXT_RULE;
   if (press.key === "Enter" && !press.repeat && !press.target.control) return taken({ type: "acceptProposal" });
@@ -248,11 +258,13 @@ const RULES_IN_ORDER: readonly Rule[] = [
   projectFiles,
   toChat,
   typingKeepsTheRest,
+  escapePutsThePencilDown,
   answerProposal,
   actOnSelection,
   lettersWhen(commandOnly, APP_COMMAND_LETTERS),
   pickVariation,
   lettersWhen(isPlain, APP_PLAIN_LETTERS),
+  pencilKey,
   undoRedo,
   escapeLetsGo,
   spacePlays,

@@ -34,6 +34,7 @@ export interface MoveDelta {
 export interface DragDeltas {
   move?: MoveDelta;
   resize?: number;
+  draw?: NoteLike | null;
 }
 
 export function moveDelta(selected: readonly NoteLike[], from: Cell, to: Cell, grid: number, bounds: Bounds): MoveDelta {
@@ -48,7 +49,7 @@ export function moveDelta(selected: readonly NoteLike[], from: Cell, to: Cell, g
 }
 
 export interface Drag {
-  kind: "move" | "resize" | "box";
+  kind: "move" | "resize" | "box" | "draw";
   origin: Point;
   current: Point;
   notes: NoteView[];
@@ -61,9 +62,18 @@ export function moveBounds(lengthTicks: number, vp: Viewport): Bounds {
   return { startTick: 0, endTick: lengthTicks, rows: vp.rows };
 }
 
+export function drawnNote(from: Cell, to: Cell, lengthTicks: number, rows: Rows, grid: number): NoteLike | null {
+  const pitch = pitchAt(from.row, rows);
+  const startTick = snapDown(from.tick, grid);
+  if (pitch === null || startTick < 0 || startTick >= lengthTicks) return null;
+  const endTick = Math.min(Math.max(snapDown(to.tick, grid), startTick) + grid, lengthTicks);
+  return { pitch, startTick, durationTicks: endTick - startTick };
+}
+
 export function dragPreview(drag: Drag, lengthTicks: number, vp: Viewport, grid: number): DragDeltas {
   const from = pointToCell(drag.origin, vp);
   const to = pointToCell(drag.current, vp);
+  if (drag.kind === "draw") return { draw: drawnNote(from, to, lengthTicks, vp.rows, grid) };
   if (drag.kind === "move") return { move: moveDelta(drag.notes, from, to, grid, moveBounds(lengthTicks, vp)) };
   if (drag.kind === "resize" && drag.grabbed) {
     return { resize: resizeDelta(drag.notes, drag.grabbed, from.tick, to.tick, grid) };
@@ -97,6 +107,11 @@ function resizeOutcome(notes: NoteRef[], deltaTicks: number): GestureOutcome {
   return deltaTicks === 0 ? null : { edit: { type: "resizeNotes", notes, deltaTicks } };
 }
 
+function drawOutcome(drawn: NoteLike | null, project: Editing): GestureOutcome {
+  if (project.trackId === null || !drawn) return null;
+  return { edit: newNote(project.trackId, drawn.pitch, drawn.startTick, drawn.durationTicks) };
+}
+
 function addOutcome(click: Drag, project: Editing, vp: Viewport, grid: number): GestureOutcome {
   const from = pointToCell(click.origin, vp);
   const pitch = pitchAt(from.row, vp.rows);
@@ -127,6 +142,7 @@ export function gestureOutcome(
   const clicked = isClick(done);
   const effect = dragPreview(done, project.lengthTicks, vp, grid);
   const refs = done.notes.map(refOf);
+  if (effect.draw !== undefined) return drawOutcome(effect.draw, project);
   if (clicked && done.grabbed) return { select: [refOf(done.grabbed)] };
   if (effect.move) return moveOutcome(refs, effect.move);
   if (effect.resize !== undefined) return resizeOutcome(refs, effect.resize);
@@ -138,6 +154,7 @@ export type PressOutcome =
   | { kind: "ignore" }
   | { kind: "audition"; pitch: number }
   | { kind: "box" }
+  | { kind: "draw" }
   | { kind: "toggle"; selection: NoteRef[] }
   | { kind: "move" | "resize"; notes: NoteView[]; grabbed: NoteView; select: NoteRef[] | null };
 
@@ -153,6 +170,7 @@ export function selectedNotes(notes: readonly NoteView[], selection: readonly No
 
 export interface PressMode {
   shift: boolean;
+  pencil: boolean;
 }
 
 export function pressOutcome(
@@ -168,7 +186,7 @@ export function pressOutcome(
     return pad ? { kind: "audition", pitch: pad.pitch } : { kind: "ignore" };
   }
   const hit = hitTest(project.notes, point, vp);
-  if (!hit) return { kind: "box" };
+  if (!hit) return { kind: mode.pencil ? "draw" : "box" };
   if (mode.shift) return { kind: "toggle", selection: toggled(selection, hit.note) };
   const isSelected = selection.some((s) => sameNote(s, hit.note));
   return {
@@ -184,7 +202,7 @@ export interface DragEffect {
 }
 
 export function dragEffect(drag: Drag | null, lengthTicks: number, vp: Viewport | null, grid: number): DragEffect | null {
-  if (!drag || drag.kind === "box" || !vp) return null;
+  if (!drag || drag.kind === "box" || drag.kind === "draw" || !vp) return null;
   const effect = dragPreview(drag, lengthTicks, vp, grid);
   return { landedNotes: drag.notes.map((note) => landed(note, effect, vp.rows)) };
 }

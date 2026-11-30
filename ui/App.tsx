@@ -190,6 +190,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const selection = useMemo(() => selectedOnTrack(picked, project?.notes ?? null), [picked, project]);
   const chosenNotes = useMemo(() => onlyNotesThere(project?.notes ?? [], selection), [project, selection]);
   const [grid, setGrid] = useState(DEFAULT_GRID);
+  const [pencil, setPencil] = useState(false);
+  const togglePencil = useCallback(() => setPencil((on) => !on), []);
   const [scales, setScales] = useState<ScaleInfo[]>([]);
   const [coreAnswers, setCoreAnswers] = useState(0);
   const [viewRequest, setViewRequest] = useState<ViewRequest>(NO_VIEW_REQUEST);
@@ -710,6 +712,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       undo: () => show(bridge.undo()),
       redo: () => show(bridge.redo()),
       clearSelection: () => setSelection([]),
+      togglePencil: () => togglePencil(),
+      pencilOff: () => setPencil(false),
       togglePlayback: () => toggle(),
     };
     function onKeyDown(event: KeyboardEvent) {
@@ -725,6 +729,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         onDrumTrack,
         grid,
         textSelectedOnPage: textIsSelectedOnPage(),
+        pencil,
       });
       if (preventDefault) event.preventDefault();
       if (action) runKeyAction(handlers, action);
@@ -758,6 +763,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     openNewDialog,
     save,
     open,
+    pencil,
+    togglePencil,
   ]);
 
   const selectedNotes = whereDraggedTo(chosenNotes, dragEffect?.landedNotes);
@@ -783,7 +790,17 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         {project && <SelectionReadout notes={selectedNotes} meter={project} pads={pads} />}
         <SelectionVelocity notes={chosenNotes} revision={coreAnswers} onChange={setVelocities} />
         {proposal && <HearingStatus hearing={proposal.hearing} playing={playing} />}
-        <button type="button" className="quiet" style={{ marginLeft: "auto" }} title="Show the whole project (F)" onClick={fit}>
+        <button
+          type="button"
+          className="quiet toolbar-switch"
+          style={{ marginLeft: "auto" }}
+          aria-pressed={pencil}
+          title="Pencil: a click on empty grid draws a note, a drag draws a longer one (P)"
+          onClick={togglePencil}
+        >
+          Pencil
+        </button>
+        <button type="button" className="quiet" title="Show the whole project (F)" onClick={fit}>
           Fit
         </button>
         <label className="muted">
@@ -837,6 +854,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               playheadTick={playheadTick}
               selection={selection}
               grid={grid}
+              pencil={pencil}
               onEdit={edit}
               onAudition={auditionPad}
               onSelect={setSelection}

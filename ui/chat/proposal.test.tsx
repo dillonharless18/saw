@@ -12,7 +12,7 @@ import App from "../App";
 import type { ModelEvent, ModelProvider, ToolCall } from "../model/provider";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { addNoteByHand, click, GUTTER, low, onLow, project, ref, useFixedRollSize } from "../testing/rollFixture";
+import { addNoteByHand, click, GUTTER, low, onLow, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, turn, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
@@ -163,6 +163,25 @@ describe("accepting and rejecting from the keyboard", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(second.bridge.rejectCalls).toBe(1));
     expect(second.bridge.acceptCalls).toEqual([]);
+  });
+
+  it("turns the pencil off on the first Escape and leaves the proposal open, then rejects it on the second", async () => {
+    const { bridge, user } = await renderApp();
+    const card = await askForEdit(user);
+    (document.activeElement as HTMLElement).blur();
+    await pressKey("p");
+    const pencil = screen.getByRole("button", { name: "Pencil" });
+    expect(pencil.getAttribute("aria-pressed")).toBe("true");
+
+    await pressKey("Escape");
+
+    expect(pencil.getAttribute("aria-pressed")).toBe("false");
+    expect(bridge.rejectCalls).toBe(0);
+    expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
+
+    await pressKey("Escape");
+
+    await waitFor(() => expect(bridge.rejectCalls).toBe(1));
   });
 
   it("does nothing on Enter when no proposal is open", async () => {

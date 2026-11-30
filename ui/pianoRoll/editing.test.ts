@@ -303,6 +303,53 @@ describe("what a finished gesture does", () => {
     expect(gestureOutcome(box, project, [refB], view, SIXTEENTH)).toEqual({ select: [refA] });
   });
 
+  it("draws a note one grid step long at the snapped cell for a pencil click", () => {
+    const click = gesture("draw", { x: 50, y: 230 }, { x: 51, y: 230 });
+
+    expect(gestureOutcome(click, project, [refA], view, SIXTEENTH)).toEqual({
+      edit: { type: "addNote", trackId: 1, pitch: 60, startTick: 480, durationTicks: 240, velocity: 100 },
+    });
+  });
+
+  it("draws a pencil drag's note from the snapped start to the end of the step let go in, on the row pressed", () => {
+    const draw = gesture("draw", { x: 50, y: 230 }, { x: 100, y: 150 });
+
+    expect(gestureOutcome(draw, project, [], view, SIXTEENTH)).toEqual({
+      edit: { type: "addNote", trackId: 1, pitch: 60, startTick: 480, durationTicks: 720, velocity: 100 },
+    });
+  });
+
+  it("draws one step for a pencil drag to the left", () => {
+    const draw = gesture("draw", { x: 50, y: 230 }, { x: 10, y: 230 });
+
+    expect(gestureOutcome(draw, project, [], view, SIXTEENTH)).toEqual({
+      edit: { type: "addNote", trackId: 1, pitch: 60, startTick: 480, durationTicks: 240, velocity: 100 },
+    });
+  });
+
+  it("stops a pencil drag's note at the project's end", () => {
+    const draw = gesture("draw", { x: 300, y: 230 }, { x: 500, y: 230 });
+
+    expect(gestureOutcome(draw, { ...project, lengthTicks: 3_840 }, [], view, SIXTEENTH)).toEqual({
+      edit: { type: "addNote", trackId: 1, pitch: 60, startTick: 2_880, durationTicks: 960, velocity: 100 },
+    });
+  });
+
+  it("draws nothing past the project's end, or with no track to draw on", () => {
+    const pastTheEnd = gesture("draw", { x: 400, y: 230 }, { x: 450, y: 230 });
+    const click = gesture("draw", { x: 50, y: 230 }, { x: 50, y: 230 });
+
+    expect(gestureOutcome(pastTheEnd, { ...project, lengthTicks: 3_840 }, [], view, SIXTEENTH)).toBeNull();
+    expect(gestureOutcome(click, { ...project, trackId: null }, [], view, SIXTEENTH)).toBeNull();
+  });
+
+  it("shows the note being drawn while the pencil drags, and moves no selected notes", () => {
+    const draw = gesture("draw", { x: 50, y: 230 }, { x: 100, y: 230 });
+
+    expect(dragPreview(draw, 7_680, view, SIXTEENTH)).toEqual({ draw: { pitch: 60, startTick: 480, durationTicks: 720 } });
+    expect(dragEffect(draw, 7_680, view, SIXTEENTH)).toBeNull();
+  });
+
   it("adds a shift-dragged box's notes to the selection, after the ones kept", () => {
     const box = gesture("box", { x: 90, y: 220 }, { x: 200, y: 300 }, { additive: true });
 
@@ -321,32 +368,55 @@ describe("what a press does", () => {
   const onEnd = { x: 142, y: 230 };
 
   it("does nothing in a piano roll's gutter", () => {
-    expect(pressOutcome({ x: -10, y: 230 }, { shift: false }, project, [], view, null)).toEqual({ kind: "ignore" });
+    expect(pressOutcome({ x: -10, y: 230 }, { shift: false, pencil: false }, project, [], view, null)).toEqual({ kind: "ignore" });
   });
 
   it("plays the pad whose name is pressed in the step grid's gutter, and nothing below the pads", () => {
     const pads = [{ pitch: 36 }, { pitch: 38 }];
     const grid: Viewport = { ...view, rows: padRows(pads), height: 120 };
 
-    expect(pressOutcome({ x: -10, y: 30 }, { shift: false }, project, [], grid, pads)).toEqual({ kind: "audition", pitch: 38 });
-    expect(pressOutcome({ x: -10, y: 130 }, { shift: false }, project, [], grid, pads)).toEqual({ kind: "ignore" });
+    expect(pressOutcome({ x: -10, y: 30 }, { shift: false, pencil: false }, project, [], grid, pads)).toEqual({ kind: "audition", pitch: 38 });
+    expect(pressOutcome({ x: -10, y: 130 }, { shift: false, pencil: false }, project, [], grid, pads)).toEqual({ kind: "ignore" });
   });
 
   it("starts a box on empty grid", () => {
-    expect(pressOutcome({ x: 600, y: 400 }, { shift: false }, project, [], view, null)).toEqual({ kind: "box" });
+    expect(pressOutcome({ x: 600, y: 400 }, { shift: false, pencil: false }, project, [], view, null)).toEqual({ kind: "box" });
+  });
+
+  it("draws on empty grid with the pencil on, with or without Shift", () => {
+    expect(pressOutcome({ x: 600, y: 400 }, { shift: false, pencil: true }, project, [], view, null)).toEqual({ kind: "draw" });
+    expect(pressOutcome({ x: 600, y: 400 }, { shift: true, pencil: true }, project, [refA], view, null)).toEqual({ kind: "draw" });
+  });
+
+  it("does with the pencil on what it does without it, on a note or in the gutter", () => {
+    const pads = [{ pitch: 36 }, { pitch: 38 }];
+    const grid: Viewport = { ...view, rows: padRows(pads), height: 120 };
+    const presses: [Parameters<typeof pressOutcome>[0], boolean, Viewport, typeof pads | null][] = [
+      [onBody, false, view, null],
+      [onEnd, false, view, null],
+      [onBody, true, view, null],
+      [{ x: -10, y: 230 }, false, view, null],
+      [{ x: -10, y: 30 }, false, grid, pads],
+    ];
+
+    for (const [point, shift, vp, padsShown] of presses) {
+      expect(pressOutcome(point, { shift, pencil: true }, project, [refB], vp, padsShown)).toEqual(
+        pressOutcome(point, { shift, pencil: false }, project, [refB], vp, padsShown),
+      );
+    }
   });
 
   it("toggles a shift-pressed note in or out of the selection", () => {
-    expect(pressOutcome(onBody, { shift: true }, project, [refB], view, null)).toEqual({ kind: "toggle", selection: [refB, refA] });
+    expect(pressOutcome(onBody, { shift: true, pencil: false }, project, [refB], view, null)).toEqual({ kind: "toggle", selection: [refB, refA] });
     expect(toggled([refA, refB], a)).toEqual([refB]);
   });
 
   it("picks an unselected note and drags it alone", () => {
-    expect(pressOutcome(onBody, { shift: false }, project, [refB], view, null)).toEqual({ kind: "move", notes: [a], grabbed: a, select: [refA] });
+    expect(pressOutcome(onBody, { shift: false, pencil: false }, project, [refB], view, null)).toEqual({ kind: "move", notes: [a], grabbed: a, select: [refA] });
   });
 
   it("drags the whole selection from a selected note, resizing from its end", () => {
-    expect(pressOutcome(onEnd, { shift: false }, project, [refB, refA], view, null)).toEqual({
+    expect(pressOutcome(onEnd, { shift: false, pencil: false }, project, [refB, refA], view, null)).toEqual({
       kind: "resize",
       notes: [a, b],
       grabbed: a,

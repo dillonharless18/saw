@@ -94,6 +94,7 @@ describe("the roll's drawing calls", () => {
         playheadTick={1_000}
         selection={[]}
         grid={GRID_STEP}
+        pencil={false}
         onEdit={() => {}}
         onSelect={() => {}}
         onSeek={() => {}}

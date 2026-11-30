@@ -11,11 +11,13 @@ import {
   gridLines,
   gridLineStep,
   cycleFill,
+  drawnPaint,
   noteFill,
   notePaint,
   removalRing,
   rowPaint,
   stepCells,
+  velocityAlpha,
   type NoteState,
 } from "./rollPicture";
 
@@ -231,6 +233,21 @@ describe("the box being dragged out", () => {
   it("is not drawn with no drag, or for a move", () => {
     expect(boxPaint(null)).toBeNull();
     expect(boxPaint(box({ x: 40, y: 160 }, "move"))).toBeNull();
+  });
+});
+
+describe("the note the pencil is drawing", () => {
+  it("is filled as a note is, from its snapped start to the step the pointer is over", () => {
+    expect(drawnPaint({ draw: { pitch: 60, startTick: 480, durationTicks: 720 } }, keys)).toEqual({
+      alpha: velocityAlpha(100),
+      rect: noteFill({ x: 48, y: 220, width: 72, height: 20 }),
+    });
+  });
+
+  it("is not drawn for any other drag, or where the pencil can draw nothing", () => {
+    expect(drawnPaint({}, keys)).toBeNull();
+    expect(drawnPaint({ move: { deltaTicks: 240, deltaRows: 0 } }, keys)).toBeNull();
+    expect(drawnPaint({ draw: null }, keys)).toBeNull();
   });
 });
 

@@ -214,6 +214,36 @@ describe("a drag on the step grid", () => {
   });
 });
 
+describe("the pencil on the step grid", () => {
+  it("puts one hit a step long in the empty cell clicked", async () => {
+    const { bridge, canvas } = await renderDrums();
+    await pressKey("p");
+
+    await click(canvas, cell(2, SNARE), { detail: 1 });
+
+    expect(bridge.commands).toEqual([addHit(2, SNARE)]);
+  });
+
+  it("puts one hit three steps long on the pad pressed for a drag over three steps, and boxes none of the hits it crosses", async () => {
+    const { bridge, canvas } = await renderDrums();
+    await pressKey("p");
+
+    await drag(canvas, cell(2, SNARE), cell(4, KICK));
+
+    expect(bridge.commands).toEqual([addHit(2, SNARE, 3 * GRID_STEP)]);
+    expect(selected()).toBeNull();
+  });
+
+  it("still moves the hit a press begins on", async () => {
+    const { bridge, canvas } = await renderDrums();
+    await pressKey("p");
+
+    await drag(canvas, cell(4, KICK), cell(6, KICK));
+
+    expect(bridge.commands).toEqual([{ type: "moveNotes", notes: [ref(kick4)], deltaTicks: 2 * GRID_STEP, deltaPitch: 0 }]);
+  });
+});
+
 describe("the Grid setting", () => {
   const setGrid = (ticks: number) =>
     act(async () => {

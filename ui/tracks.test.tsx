@@ -150,8 +150,8 @@ describe("editing with several tracks", () => {
   });
 
   it("shows the track an undo changed, so nothing changes out of sight", async () => {
-    const theBassNoteJustDeleted = { ...twoTracks, notes: [low, high] };
-    const { bridge } = await renderApp(theBassNoteJustDeleted);
+    const twoTracksJustAfterTheBassNoteWasDeleted = { ...twoTracks, notes: [low, high] };
+    const { bridge } = await renderApp(twoTracksJustAfterTheBassNoteWasDeleted);
     expect(showing()).toBe("Synth");
     const theCoreUndoesTheDelete = () => ({ project: twoTracks, notes: [ref(bassNoteInTheMiddleOfBar1)] });
     bridge.respondHistory = theCoreUndoesTheDelete;

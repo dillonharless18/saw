@@ -269,7 +269,7 @@ describe("what a finished gesture does", () => {
     expect(gestureOutcome(resize, project, [], view, SIXTEENTH)).toEqual({ edit: { type: "resizeNotes", notes: [refA], deltaTicks: 240 } });
   });
 
-  it("selects nothing for a single click on empty grid, and adds nothing", () => {
+  it("lets go of the selection for a single click on empty grid, and adds nothing", () => {
     const click = gesture("box", { x: 50, y: 230 }, { x: 51, y: 230 }, { clicks: 1 });
 
     expect(gestureOutcome(click, project, [refA, refB], view, SIXTEENTH)).toEqual({ select: [] });

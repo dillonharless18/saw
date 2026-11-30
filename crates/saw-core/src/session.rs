@@ -33,6 +33,14 @@ pub struct Part {
 }
 
 impl Part {
+    pub(crate) fn taking_bars(track: TrackId, (start_tick, end_tick): (u64, u64), removed: Vec<NoteRef>, added: Vec<Note>) -> Part {
+        Part { track, start_tick, end_tick, takes: Takes::Bars, removed, added }
+    }
+
+    pub(crate) fn taking_notes(track: TrackId, (start_tick, end_tick): (u64, u64), removed: Vec<NoteRef>, added: Vec<Note>) -> Part {
+        Part { track, start_tick, end_tick, takes: Takes::Notes, removed, added }
+    }
+
     fn notes_held(&self) -> usize {
         self.added.len() + self.removed.len()
     }
@@ -1392,18 +1400,10 @@ impl Session {
         if added.is_empty() && giving_way_as_proposed == 0 && removed.is_empty() {
             return None;
         }
-        let (start_tick, end_tick) = span.to_ticks;
         Some(CopiedPart {
             name: self.track_name(track),
             replaced: giving_way_as_proposed.max(removed.len()),
-            part: Part {
-                track,
-                start_tick,
-                end_tick,
-                takes: Takes::Bars,
-                removed,
-                added,
-            },
+            part: Part::taking_bars(track, span.to_ticks, removed, added),
         })
     }
 
@@ -1497,15 +1497,7 @@ impl Session {
         if removed.is_empty() && added.is_empty() {
             return Err(WriteError::NothingToChange { bars: bars_in_words });
         }
-        let (start_tick, end_tick) = ticks;
-        let part = Part {
-            track: track.id,
-            start_tick,
-            end_tick,
-            takes: Takes::Bars,
-            removed,
-            added,
-        };
+        let part = Part::taking_bars(track.id, ticks, removed, added);
         let variation = Variation::of(write.variation.unwrap_or(PLAIN).to_string(), part);
         Ok(self.tried(variation)?)
     }

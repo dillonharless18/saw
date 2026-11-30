@@ -423,14 +423,8 @@ impl Project {
         let mut added: Vec<Note> = earlier.added.into_iter().filter(|n| !rewritten.contains(&n.start_tick)).collect();
         added.extend(later.added);
         added.sort_by_key(|n| (n.start_tick, n.pitch));
-        Part {
-            track: later.track,
-            start_tick: earlier.start_tick.min(later.start_tick),
-            end_tick: earlier.end_tick.max(later.end_tick),
-            takes: Takes::Bars,
-            removed,
-            added,
-        }
+        let span = (earlier.start_tick.min(later.start_tick), earlier.end_tick.max(later.end_tick));
+        Part::taking_bars(later.track, span, removed, added)
     }
 
     fn notes_starting_within(&self, ticks: &std::ops::Range<u64>) -> std::collections::HashSet<NoteRef> {

@@ -5,7 +5,7 @@ use crate::notation::{bars, bars_long, pad_hit_or_else_pitch, pad_word, pitch_na
 use crate::quantise::nearest_step_within;
 use crate::session::PLAIN;
 use crate::sound::{kit_pitches, pad_stepped};
-use crate::{CommandError, MIDI_MAX, Note, NoteRef, PADS, Part, Project, RegionError, Sound, Takes, TimelineNote, TrackId, Variation};
+use crate::{CommandError, MIDI_MAX, Note, NoteRef, PADS, Part, Project, RegionError, Sound, TimelineNote, TrackId, Variation};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TransformTarget<'a> {
@@ -190,15 +190,8 @@ impl Project {
         }
         let removed: Vec<NoteRef> = notes.iter().map(|n| n.id).collect();
         let starts_before_and_after = notes.iter().map(|n| n.start_tick).chain(added.iter().map(|n| n.start_tick));
-        let (start_tick, end_tick) = whole_bars_holding(starts_before_and_after, self.time_signature().ticks_per_bar());
-        let part = Part {
-            track,
-            start_tick,
-            end_tick,
-            takes: Takes::Notes,
-            removed,
-            added,
-        };
+        let bars = whole_bars_holding(starts_before_and_after, self.time_signature().ticks_per_bar());
+        let part = Part::taking_notes(track, bars, removed, added);
         Ok(Variation::of(PLAIN.to_string(), part))
     }
 

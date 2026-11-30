@@ -311,14 +311,6 @@ impl SettingInWords {
 
 impl Project {
     pub(crate) fn settings_in_words(&self) -> [SettingInWords; 4] {
-        let bar = self.time_signature.ticks_per_bar();
-        let (start, end) = self.loop_range;
-        let on_bar_lines = start % bar == 0 && end % bar == 0;
-        let cycle = if on_bar_lines {
-            bars((start / bar) as u32 + 1, (end / bar) as u32)
-        } else {
-            format!("{} up to {}", self.position_at(start), self.position_at(end))
-        };
         [
             SettingInWords {
                 name: "Length",
@@ -327,7 +319,7 @@ impl Project {
             },
             SettingInWords {
                 name: "Cycle",
-                value: cycle,
+                value: self.cycle_in_words(),
                 unit: "",
             },
             SettingInWords {
@@ -341,6 +333,17 @@ impl Project {
                 unit: "",
             },
         ]
+    }
+
+    fn cycle_in_words(&self) -> String {
+        let bar = self.time_signature.ticks_per_bar();
+        let (start, end) = self.loop_range;
+        let on_bar_lines = start % bar == 0 && end % bar == 0;
+        if on_bar_lines {
+            bars((start / bar) as u32 + 1, (end / bar) as u32)
+        } else {
+            format!("{} up to {}", self.position_at(start), self.position_at(end))
+        }
     }
 
     pub fn position_at(&self, tick: u64) -> Position {

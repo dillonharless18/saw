@@ -99,8 +99,13 @@ function resizeOutcome(notes: NoteRef[], deltaTicks: number): GestureOutcome {
 function addOutcome(click: Drag, project: Editing, vp: Viewport, grid: number): GestureOutcome {
   const from = pointToCell(click.origin, vp);
   const pitch = pitchAt(from.row, vp.rows);
-  if (click.additive || project.trackId === null || pitch === null) return null;
+  if (project.trackId === null || pitch === null) return null;
   return { edit: newNote(project.trackId, pitch, snapDown(from.tick, grid), grid) };
+}
+
+function clickOutcome(click: Drag, project: Editing, vp: Viewport, grid: number): GestureOutcome {
+  if (click.additive) return null;
+  return addOutcome(click, project, vp, grid);
 }
 
 export function boxSelection(box: Drag, notes: readonly NoteView[], selection: readonly NoteRef[], vp: Viewport): NoteRef[] {
@@ -123,7 +128,7 @@ export function gestureOutcome(
   if (clicked && done.grabbed) return { select: [refOf(done.grabbed)] };
   if (effect.move) return moveOutcome(refs, effect.move);
   if (effect.resize !== undefined) return resizeOutcome(refs, effect.resize);
-  if (clicked) return addOutcome(done, project, vp, grid);
+  if (clicked) return clickOutcome(done, project, vp, grid);
   return { select: boxSelection(done, project.notes, selection, vp) };
 }
 

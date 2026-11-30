@@ -1,6 +1,6 @@
 import { noteKey, noteKeys, type NoteRef, type NoteView, type ProjectView } from "../bridge";
 import { dragPreview, landed, NEW_NOTE_VELOCITY, snapDown, type Drag, type DragDeltas } from "./editing";
-import { noteRect, pitchToY, rowHeight, tickToX, type NoteLike, type Rect, type RollRow, type RowMark, type TickRange, type Viewport } from "./geometry";
+import { noteRect, pitchToY, rowHeight, tickSpan, tickToX, type NoteLike, type Rect, type RollRow, type RowMark, type TickRange, type Viewport } from "./geometry";
 
 export type Colour =
   | "surface"
@@ -251,8 +251,8 @@ export function drawnPaint(preview: DragDeltas, vp: Viewport): DrawnPaint | null
 }
 
 export function cycleFill(cycle: TickRange, vp: Viewport): Fill {
-  const x = tickToX(cycle.startTick, vp);
-  return { colour: "cycleRegion", rect: { x, y: 0, width: tickToX(cycle.endTick, vp) - x, height: vp.height } };
+  const { x, width } = tickSpan(cycle, vp);
+  return { colour: "cycleRegion", rect: { x, y: 0, width, height: vp.height } };
 }
 
 export function rollPicture(scene: RollScene): RollPicture {

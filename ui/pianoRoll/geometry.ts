@@ -129,14 +129,14 @@ export function pointToCell(point: Point, vp: Viewport): Cell {
   };
 }
 
+export function tickSpan(range: TickRange, axis: TimeAxis): { x: number; width: number } {
+  const x = tickToX(range.startTick, axis);
+  return { x, width: tickToX(range.endTick, axis) - x };
+}
+
 export function noteRect(note: NoteLike, vp: Viewport): Rect {
-  const x = tickToX(note.startTick, vp);
-  return {
-    x,
-    y: pitchToY(note.pitch, vp),
-    width: tickToX(note.startTick + note.durationTicks, vp) - x,
-    height: rowHeight(vp),
-  };
+  const { x, width } = tickSpan({ startTick: note.startTick, endTick: note.startTick + note.durationTicks }, vp);
+  return { x, y: pitchToY(note.pitch, vp), width, height: rowHeight(vp) };
 }
 
 const PITCH_MARGIN = 2;

@@ -1,4 +1,4 @@
-import { rulerMarks, tickToX, type Meter, type Point, type Rect, type RulerMark, type TickRange, type Viewport } from "./geometry";
+import { rulerMarks, tickSpan, tickToX, type Meter, type Point, type Rect, type RulerMark, type TickRange, type Viewport } from "./geometry";
 
 export const RULER_HEIGHT = 22;
 const CYCLE_BAR_HEIGHT = 3;
@@ -64,8 +64,7 @@ function playheadMarker(x: number): Triangle {
 }
 
 export function rulerPicture({ viewport, gutter, meter, playheadTick, cycle }: RulerScene): RulerPicture {
-  const cycleX = tickToX(cycle.startTick, viewport);
-  const cycleWidth = tickToX(cycle.endTick, viewport) - cycleX;
+  const { x: cycleX, width: cycleWidth } = tickSpan(cycle, viewport);
   return {
     background: { x: 0, y: 0, width: viewport.width + gutter, height: RULER_HEIGHT },
     gutter,

@@ -354,12 +354,15 @@ const KEY_LEFT: KeyAsked = { key: null, clearKey: false };
 
 const KEY_CLEARED: KeyAsked = { key: null, clearKey: true };
 
+function keyWithoutAScale(root: unknown): KeyAsked | null {
+  if (root === null) return KEY_LEFT;
+  return root === NO_KEY ? KEY_CLEARED : null;
+}
+
 function keyAsked(root: unknown, scale: unknown): KeyAsked | null {
-  if (root === null && scale === null) return KEY_LEFT;
-  if (root === NO_KEY && scale === null) return KEY_CLEARED;
-  const note = typeof root === "string" ? NOTE_NAMES.indexOf(root) : -1;
-  if (note >= 0 && typeof scale === "string") return { key: { root: note, scale }, clearKey: false };
-  return null;
+  if (scale === null) return keyWithoutAScale(root);
+  const note = NOTE_NAMES.findIndex((name) => name === root);
+  return note >= 0 && typeof scale === "string" ? { key: { root: note, scale }, clearKey: false } : null;
 }
 
 const asksForAnySetting = ({ lengthBars, cycleStartBar, tempoBpm, key, clearKey }: ProjectSettings) =>

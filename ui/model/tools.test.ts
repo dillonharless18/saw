@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Selected } from "../bridge";
 import { createFakeBridge, settingsAsked, SOUNDS } from "../testing/fakeBridge";
 import { NO_VIEW_CHANGE, type ViewChange } from "../viewChange";
-import { changeTrackTool, claudeTools, copyBarsTool, NO_PROPOSALS, mixTrackTool, readRegionTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
+import { changeClipTool, changeTrackTool, claudeTools, copyBarsTool, NO_PROPOSALS, mixTrackTool, readRegionTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
 import { TRANSFORM_OPERATION_TABLE } from "./toolRequests";
 
 describe("the read_region tool", () => {
@@ -628,6 +628,59 @@ describe("the change_track tool", () => {
 
     expect(bridge.trackChanges).toEqual([{ type: "add", name: null, sound: "theremin" }]);
     expect((early.spec.inputSchema as { properties: { sound: object } }).properties.sound).not.toHaveProperty("enum");
+  });
+});
+
+describe("the change_clip tool", () => {
+  it("splits the clip a track plays in a bar, taking every field as strict tool use sends it", async () => {
+    const bridge = createFakeBridge();
+
+    await changeClipTool(bridge, () => {}).run({ operation: "split", track: "Bass", bar: 9 });
+
+    expect(bridge.clipChanges).toEqual([{ type: "split", track: "Bass", bar: 9 }]);
+  });
+
+  it("reports what the core did to the app, and its summary to the model", async () => {
+    const bridge = createFakeBridge();
+    const applied: string[][] = [];
+
+    const result = await changeClipTool(bridge, ({ changes }) => applied.push(changes)).run({ operation: "split", track: "Bass", bar: 9 });
+
+    expect(applied).toEqual([['Split the clip on "Bass" at bar 9']]);
+    expect(result).toBe('Done: Split the clip on "Bass" at bar 9.');
+  });
+
+  it("refuses malformed input without calling the core", async () => {
+    const bridge = createFakeBridge();
+    const run = changeClipTool(bridge, () => {}).run;
+
+    for (const input of [null, { operation: "split", track: "Bass", bar: 0 }, { operation: "split", track: "", bar: 3 }]) {
+      await expect(run(input), JSON.stringify(input)).rejects.toThrow("INVALID_INPUT");
+    }
+    expect(bridge.clipChanges).toEqual([]);
+  });
+
+  it("passes on the core's refusal, naming the bars, and reports no change", async () => {
+    const bridge = createFakeBridge();
+    bridge.refuseClipChange =
+      'nothing was changed: the clip "Bass" on "Bass" starts at bar 1, so it cannot be split there. Split it at a bar from 2 to 16.';
+    const applied: unknown[] = [];
+
+    await expect(changeClipTool(bridge, (result) => applied.push(result)).run({ operation: "split", track: "Bass", bar: 1 })).rejects.toThrow(
+      "Split it at a bar from 2 to 16.",
+    );
+    expect(applied).toEqual([]);
+  });
+
+  it("offers one operation, split, with every field required and no field of more than one type", () => {
+    const { inputSchema } = changeClipTool(createFakeBridge(), () => {}).spec;
+    const { properties, required } = inputSchema as { properties: Record<string, { type: unknown; enum?: string[] }>; required: string[] };
+
+    expect(properties.operation).toMatchObject({ type: "string", enum: ["split"] });
+    expect(properties.track.type).toBe("string");
+    expect(properties.bar.type).toBe("integer");
+    expect(required).toEqual(["operation", "track", "bar"]);
+    expect(inputSchema).toMatchObject({ additionalProperties: false });
   });
 });
 

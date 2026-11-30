@@ -4,6 +4,8 @@ import type { ViewChange, ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import type { Tool } from "./chat";
 import {
+  changeClipRequest,
+  CLIP_OPERATIONS,
   changeTrackRequest,
   copyBarsRequest,
   type Checked,
@@ -407,6 +409,48 @@ export function changeTrackTool(
   };
 }
 
+export function changeClipTool(bridge: Pick<Bridge, "changeClip">, onApplied: (result: SettingsResult) => void): Tool {
+  return {
+    spec: {
+      name: "change_clip",
+      description:
+        "Change the project's clips. split: cut the clip a track plays in a bar into two at the start of that bar; the " +
+        "second part is a clip of its own, with the same name, holding the notes from that bar on, and a note still " +
+        "sounding at the cut stays in the first part and plays its full length, so nothing heard changes. A clip is " +
+        "picked by its track and any bar it plays in, never by its name. One change per call. It takes effect at once " +
+        "(it is not a proposal): the user sees what changed in the chat and can undo it there. It discards a proposal of " +
+        "yours that is still open, so change the clips first and propose notes after.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          operation: {
+            type: "string",
+            enum: [...CLIP_OPERATIONS],
+            description: "split: cut the clip into two at the start of bar.",
+          },
+          track: {
+            type: "string",
+            description: "The track whose clip it is, named exactly as the user's message lists it.",
+          },
+          bar: {
+            type: "integer",
+            description:
+              "For split: the bar the second part starts at, counted from 1. The clip is the one playing in that bar, and " +
+              "the bar cannot be the clip's first.",
+          },
+        },
+        required: ["operation", "track", "bar"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      const result = await fromCore(bridge.changeClip(requested(changeClipRequest(input))));
+      onApplied(result);
+      return result.summary;
+    },
+  };
+}
+
 export function copyBarsTool(
   bridge: Pick<Bridge, "copyBars">,
   onProposed: (project: ProjectView) => void,
@@ -670,7 +714,10 @@ export function setAsideProposalsTool(
 }
 
 export interface ToolWiring {
-  bridge: Pick<Bridge, "readRegion" | "writeNotes" | "copyBars" | "transformNotes" | "setProject" | "changeTrack" | "mixTrack" | "listSetAside" | "bringBack">;
+  bridge: Pick<
+    Bridge,
+    "readRegion" | "writeNotes" | "copyBars" | "transformNotes" | "setProject" | "changeTrack" | "changeClip" | "mixTrack" | "listSetAside" | "bringBack"
+  >;
   scales: readonly ScaleInfo[];
   sounds: readonly SoundView[];
   proposals: Proposals;
@@ -691,6 +738,7 @@ export function claudeTools({ bridge, scales, sounds, proposals, asked, onPropos
     transformNotesTool(bridge, onProposed, asked),
     setProjectTool(bridge, onApplied, scales),
     changeTrackTool(bridge, onApplied, sounds),
+    changeClipTool(bridge, onApplied),
     mixTrackTool(bridge, onMixed),
     setViewTool(onView, onSelected),
     setNotesBehindTool(onView),

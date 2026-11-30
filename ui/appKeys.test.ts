@@ -177,6 +177,12 @@ describe("the app's keyboard", () => {
     ["⌘V still pastes copied notes with a clip selected", cmd("v"), { ...withClip, copied: 1 }, taken({ type: "paste" })],
     ["Enter still accepts an open proposal with a clip selected", press("Enter"), { ...withClip, ...withProposal }, taken({ type: "acceptProposal" })],
     ["Space still plays with a clip selected", press(" "), withClip, taken({ type: "togglePlayback" })],
+    ["⌘T splits a selected clip", cmd("t"), withClip, taken({ type: "splitClip" })],
+    ["⌘T splits a selected clip with a proposal open, leaving the asking to the gate", cmd("t"), { ...withClip, ...withProposal }, taken({ type: "splitClip" })],
+    ["⌘T held down splits once", held("t", { metaKey: true }), withClip, taken(null)],
+    ["⌘T with notes selected is left to the page", cmd("t"), withNotes, LEFT_ALONE],
+    ["⌘T with nothing selected is left to the page", cmd("t"), {}, LEFT_ALONE],
+    ["⇧⌘T is not a split", cmd("t", { shiftKey: true }), withClip, LEFT_ALONE],
     ["any other key is left alone", press("w"), withNotes, LEFT_ALONE],
   ];
 
@@ -185,7 +191,7 @@ describe("the app's keyboard", () => {
   });
 });
 
-describe("the keys with a clip selected, before any key acts on a clip", () => {
+describe("the keys with a clip selected that do not act on a clip", () => {
   const keysOnASelection = [
     press("Delete"),
     press("Backspace"),
@@ -197,7 +203,6 @@ describe("the keys with a clip selected, before any key acts on a clip", () => {
     cmd("c"),
     cmd("x"),
     cmd("v"),
-    cmd("t"),
   ];
 
   it.each(keysOnASelection.map((key) => [`${key.metaKey ? "⌘" : ""}${key.key}`, key] as const))(

@@ -126,6 +126,8 @@ export type TrackChange =
   | { type: "delete"; track: string }
   | { type: "setSound"; track: string; sound: Sound };
 
+export type ClipChange = { type: "split"; track: string; bar: number };
+
 export interface SettingsResult {
   summary: string;
   changes: string[];
@@ -196,7 +198,7 @@ export interface ProposalView {
 
 export type Hearing = "original" | "proposal";
 
-export type WhySetAside = "rejected" | "handEdit" | "undo" | "redo" | "replaced" | "trackChange" | "cutOff";
+export type WhySetAside = "rejected" | "handEdit" | "undo" | "redo" | "replaced" | "trackChange" | "clipChange" | "cutOff";
 
 export interface TrackChanged {
   name: string;
@@ -327,7 +329,8 @@ export type EditCommand =
   | { type: "renameTrack"; trackId: TrackId; name: string }
   | { type: "setTrackSound"; trackId: TrackId; sound: Sound }
   | { type: "removeTrack"; trackId: TrackId }
-  | { type: "setTempo"; bpm: number };
+  | { type: "setTempo"; bpm: number }
+  | { type: "splitClip"; clipId: ClipId; bar: number };
 
 export interface EditResult {
   project: ProjectView;
@@ -363,6 +366,7 @@ export interface Bridge {
   undoStep(step: StepId): Promise<StepUndoResult>;
   setProject(settings: ProjectSettings): Promise<SettingsResult>;
   changeTrack(change: TrackChange): Promise<SettingsResult>;
+  changeClip(change: ClipChange): Promise<SettingsResult>;
   readRegion(startBar: number, endBar: number): Promise<string>;
   chatContext(selected: Selected, showing: TrackId | null): Promise<string>;
   clipAt(trackId: TrackId, tick: Tick): Promise<ClipId>;
@@ -422,6 +426,7 @@ export const tauriBridge: Bridge = {
   undoStep: (step) => invoke<StepUndoResult>("undo_step", { step }),
   setProject: (settings) => invoke<SettingsResult>("set_project", { settings }),
   changeTrack: (change) => invoke<SettingsResult>("change_track", { change }),
+  changeClip: (change) => invoke<SettingsResult>("change_clip", { change }),
   readRegion: (startBar, endBar) => invoke<string>("read_region", { startBar, endBar }),
   chatContext: (selected, showing) => invoke<string>("chat_context", { selected, showing }),
   clipAt: (trackId, tick) => invoke<ClipId>("clip_at", { trackId, tick }),

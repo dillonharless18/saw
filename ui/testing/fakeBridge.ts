@@ -1,6 +1,7 @@
 import type {
   BarsCopy,
   ChatSaved,
+  ClipChange,
   ClipView,
   MixChange,
   AcceptResult,
@@ -568,6 +569,19 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (fake.refuseTrackChange !== null) throw fake.refuseTrackChange;
       return fake.respondTrackChange(change);
     },
+    clipChanges: [] as ClipChange[],
+    refuseClipChange: null as string | null,
+    respondClipChange: (change: ClipChange): SettingsResult => {
+      const line = `Split the clip on "${change.track}" at bar ${change.bar}`;
+      stepsMade += 1;
+      afterSteps = { ...afterSteps, doneSteps: [...afterSteps.doneSteps, stepsMade], redoStep: null };
+      return { summary: `Done: ${line}.`, changes: [line], step: stepsMade, project: afterSteps };
+    },
+    async changeClip(change: ClipChange): Promise<SettingsResult> {
+      fake.clipChanges.push(change);
+      if (fake.refuseClipChange !== null) throw fake.refuseClipChange;
+      return fake.respondClipChange(change);
+    },
     stepUndoCalls: [] as number[],
     respondStepUndo: (step: number): StepUndoResult => ({
       project: { ...project, doneSteps: [], redoStep: step },
@@ -721,6 +735,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async setApiKey(key: string) {
       fake.apiKey = key;
     },
+    setOpenProposalAside: (why: WhySetAside) => setOpenAside(why),
     emitPlayhead: (_tick: number) => {},
     onPlayhead(callback: (tick: number) => void) {
       fake.emitPlayhead = callback;

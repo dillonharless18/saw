@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { keyOutcome, runKeyAction, type KeyHandlers } from "./appKeys";
+import { splitAtThePlayhead } from "./clipCommands";
 import {
   anyStartsFrom,
   barsInViewText,
@@ -80,6 +81,7 @@ const DEFAULT_GRID = 240;
 
 const NOT_DUPLICATED = "Could not duplicate";
 const NOT_PASTED = "Could not paste";
+const CLIP_NOT_SPLIT = "Could not split the clip";
 const CANT_BRING_BACK = "Can't bring back";
 const NONE_SET_ASIDE: SetAsideView[] = [];
 const TRACK_NOT_ADDED = "Could not add a track";
@@ -630,8 +632,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   }, [chosenNotes, grid, addAsOneEdit]);
 
   const copied = useRef<CopiedNote[]>([]);
-  const playheadForPaste = useRef(playheadTick);
-  playheadForPaste.current = playheadTick;
+  const latestPlayhead = useRef(playheadTick);
+  latestPlayhead.current = playheadTick;
 
   const copy = useCallback(() => {
     if (chosenNotes.length === 0) return false;
@@ -640,9 +642,16 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   }, [chosenNotes, grid]);
 
   const paste = useCallback(
-    () => addAsOneEdit(pasteAt(copied.current, playheadForPaste.current, grid), NOT_PASTED),
+    () => addAsOneEdit(pasteAt(copied.current, latestPlayhead.current, grid), NOT_PASTED),
     [addAsOneEdit, grid],
   );
+
+  const splitClip = useCallback(() => {
+    const ticksPerBar = latest.current.whole?.ticksPerBar;
+    if (selectedClip === null || ticksPerBar === undefined) return;
+    const split = splitAtThePlayhead(selectedClip, latestPlayhead.current, ticksPerBar);
+    showOrSay(handStep(commandStep(split)), CLIP_NOT_SPLIT, () => {});
+  }, [handStep, selectedClip, showOrSay]);
 
   const auditionPad = useCallback((pitch: number) => void bridge.auditionPad(pitch).catch(console.error), [bridge]);
 
@@ -738,6 +747,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       fit: () => fit(),
       hear: ({ side }) => hear(side),
       deleteNotes: () => edit({ type: "deleteNotes", notes: selection }),
+      splitClip: () => splitClip(),
       undo: () => show(handStep({ type: "undo" })),
       redo: () => show(handStep({ type: "redo" })),
       clearSelection: () => setPicked(NOTHING_SELECTED),
@@ -797,6 +807,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     togglePencil,
     selectNotes,
     selectedClip,
+    splitClip,
   ]);
 
   const selectedNotes = whereDraggedTo(chosenNotes, dragEffect?.landedNotes);

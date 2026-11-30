@@ -46,7 +46,7 @@ describe("a transform Claude makes", () => {
     await ask(user, "up a fifth");
     await screen.findByText("I moved them up a fifth.");
 
-    expect(provider.requests[0].tools.map((t) => t.name)).toEqual(["read_region", "write_notes", "copy_bars", "transform_notes", "set_project", "change_track", "mix_track", "set_view", "set_notes_behind", "set_aside_proposals"]);
+    expect(provider.requests[0].tools.map((t) => t.name)).toEqual(["read_region", "write_notes", "copy_bars", "transform_notes", "set_project", "change_track", "change_clip", "mix_track", "set_view", "set_notes_behind", "set_aside_proposals"]);
   });
 
   it("acts on the selected notes and arrives as a proposal card under the reply", async () => {

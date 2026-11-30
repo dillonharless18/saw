@@ -20,6 +20,7 @@ const ACTIVITY: Record<string, (input: ToolInput) => string> = {
   copy_bars: (input) => `Copying ${copiedBars(input)} to bar ${input.to_start_bar}${timesOver(input)}…`,
   set_project: () => "Changing the project…",
   change_track: () => "Changing the tracks…",
+  change_clip: () => "Changing the clips…",
   mix_track: (input) => `Setting how ${input.track} is heard…`,
   set_view: () => "Changing the view…",
   set_notes_behind: () => "Changing the view…",

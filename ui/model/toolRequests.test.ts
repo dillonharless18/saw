@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { NO_VIEW_CHANGE } from "../viewChange";
-import { changeTrackRequest, copyBarsRequest, idsWithNames, mixTrackRequest, readRegionRequest, setAsideProposalsRequest, setNotesBehindRequest, setProjectRequest, setViewRequest, transformNotesRequest, writeNotesRequest } from "./toolRequests";
+import { changeClipRequest, changeTrackRequest, copyBarsRequest, idsWithNames, mixTrackRequest, readRegionRequest, setAsideProposalsRequest, setNotesBehindRequest, setProjectRequest, setViewRequest, transformNotesRequest, writeNotesRequest } from "./toolRequests";
 
 const refusalOf = (checked: object) => ("refusal" in checked ? checked.refusal : null);
 
@@ -238,6 +238,24 @@ describe("what change_track's input asks for", () => {
     expect(changeTrackRequest({ ...UNUSED, operation: "set_sound", track: "Synth", sound: "harp" }, [])).toEqual({
       request: { type: "setSound", track: "Synth", sound: "harp" },
     });
+  });
+});
+
+describe("what change_clip's input asks for", () => {
+  it("is a split of the clip a track plays in a bar, at that bar", () => {
+    expect(changeClipRequest({ operation: "split", track: "Bass", bar: 9 })).toEqual({ request: { type: "split", track: "Bass", bar: 9 } });
+  });
+
+  it("is refused for an operation without what it acts on, or a bar that is not a whole number from 1", () => {
+    const malformed = [
+      null,
+      { operation: "split", track: "", bar: 9 },
+      { operation: "split", track: "Bass", bar: 0 },
+      { operation: "split", track: "Bass", bar: 2.5 },
+      { operation: "split", track: "Bass" },
+      { operation: "merge", track: "Bass", bar: 9 },
+    ];
+    for (const input of malformed) expect(refusalOf(changeClipRequest(input)), JSON.stringify(input)).toMatch(/^INVALID_INPUT: change_clip needs operation/);
   });
 });
 

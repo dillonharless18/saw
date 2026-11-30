@@ -152,6 +152,7 @@ const WHY_IN_WORDS: Record<WhySetAside, string> = {
   redo: "Set aside by redo",
   replaced: "Replaced by a newer proposal",
   trackChange: "Set aside by a track change",
+  clipChange: "Set aside by a clip change",
   cutOff: "Set aside: the project got too short for it",
 };
 

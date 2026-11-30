@@ -616,6 +616,18 @@ describe("a proposal that is overtaken", () => {
     expect(within(cards[1]).getByRole("button", { name: "Accept" })).toBeTruthy();
   });
 
+  it("stays open after a single click on empty grid, which sends nothing", async () => {
+    const { bridge, canvas, user } = await renderApp();
+    const card = await askForEdit(user);
+
+    await click(canvas, { clientX: GUTTER + 250, clientY: 230 }, { detail: 1 });
+
+    expect(bridge.commands).toEqual([]);
+    expect(bridge.rejectCalls).toBe(0);
+    expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(within(card).queryByText(/Discarded/)).toBeNull();
+  });
+
   it("keeps selecting and clicking notes working while a proposal is open", async () => {
     const { bridge, canvas, user } = await renderApp();
     await askForEdit(user);

@@ -6,7 +6,7 @@
 // for two bars, which is 23 px to a 1/16 step; and 480 px tall, 60 px to
 // each of the eight pads, the open hat at the top and the kick at the foot.
 
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -15,7 +15,7 @@ import type { NoteView, ProjectView } from "./bridge";
 import { PAD_GUTTER } from "./pianoRoll/PianoRoll";
 import { createFakeBridge, PADS, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
-import { addNoteByHand, click, drag, GRID_STEP, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
+import { addNoteByHand, click, doubleClick, drag, GRID_STEP, openProposal, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
 import { useCanvasStandIn } from "./testing/canvasStandIn";
 import { createScriptedProvider } from "./testing/scriptedProvider";
 
@@ -114,6 +114,41 @@ describe("a click on the step grid", () => {
     await addNoteByHand(canvas, cell(2, SNARE));
 
     expect(selected()).toBe("1 note selected");
+  });
+
+  it("puts nothing down with a single click on an empty cell, and lets go of the selection", async () => {
+    const { bridge, canvas } = await renderDrums();
+    await click(canvas, cell(4, KICK));
+    expect(selected()).toBe("1 note selected");
+
+    await click(canvas, cell(2, SNARE), { detail: 1 });
+
+    expect(bridge.commands).toEqual([]);
+    expect(selected()).toBeNull();
+  });
+
+  it("puts one hit in an empty cell double-clicked", async () => {
+    const { bridge, canvas } = await renderDrums();
+
+    await doubleClick(canvas, cell(6, KICK));
+
+    expect(bridge.commands).toEqual([addHit(6, KICK)]);
+  });
+
+  it("leaves a proposal open when a single click lands on an empty cell", async () => {
+    const onDrums = { ...openProposal, parts: [{ ...openProposal.parts[0], trackId: DRUMS }] };
+    const bridge = createFakeBridge({ ...beat, proposal: onDrums });
+    await act(async () => {
+      render(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+    });
+    const canvas = screen.getByLabelText("Step grid");
+
+    await click(canvas, cell(2, SNARE), { detail: 1 });
+    await pressKey("Enter");
+
+    expect(bridge.commands).toEqual([]);
+    expect(bridge.rejectCalls).toBe(0);
+    expect(bridge.acceptCalls).toHaveLength(1);
   });
 
   it("selects the hit it lands on, as on a synth track, and changes nothing", async () => {

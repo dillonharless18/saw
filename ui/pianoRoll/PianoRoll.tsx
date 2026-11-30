@@ -216,10 +216,10 @@ export function PianoRoll({
     const press = pressOutcome(point, event.shiftKey, project, selection, vp, pads);
     if (press.kind === "ignore") return;
     takeThePress(event);
-    runPress(press, { origin: point, current: point, additive: event.shiftKey });
+    runPress(press, { origin: point, current: point, additive: event.shiftKey, clicks: event.detail });
   }
 
-  function runPress(press: TakenPress, base: Pick<Drag, "origin" | "current" | "additive">) {
+  function runPress(press: TakenPress, base: Pick<Drag, "origin" | "current" | "additive" | "clicks">) {
     if (press.kind === "audition") return onAudition?.(press.pitch);
     if (press.kind === "box") return startGesture({ ...base, kind: "box", notes: [] });
     if (press.kind === "toggle") return onSelect(press.selection);

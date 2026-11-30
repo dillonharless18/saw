@@ -48,7 +48,12 @@ export async function drag(canvas: HTMLElement, from: object, to: object, init: 
 
 export const click = (canvas: HTMLElement, at: object, init: object = {}) => drag(canvas, at, at, init);
 
-export const addNoteByHand = (canvas: HTMLElement, at: object, init: object = {}) => click(canvas, at, init);
+export async function doubleClick(canvas: HTMLElement, at: object, init: object = {}) {
+  await click(canvas, at, { ...init, detail: 1 });
+  await click(canvas, at, { ...init, detail: 2 });
+}
+
+export const addNoteByHand = doubleClick;
 
 export async function pressKey(key: string, init: KeyboardEventInit = {}, target: Window | Element = window) {
   let event!: KeyboardEvent;

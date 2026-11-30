@@ -54,6 +54,7 @@ export interface Drag {
   notes: NoteView[];
   grabbed?: NoteView;
   additive: boolean;
+  clicks: number;
 }
 
 export function moveBounds(lengthTicks: number, vp: Viewport): Bounds {
@@ -105,6 +106,7 @@ function addOutcome(click: Drag, project: Editing, vp: Viewport, grid: number): 
 
 function clickOutcome(click: Drag, project: Editing, vp: Viewport, grid: number): GestureOutcome {
   if (click.additive) return null;
+  if (click.clicks < 2) return { select: [] };
   return addOutcome(click, project, vp, grid);
 }
 

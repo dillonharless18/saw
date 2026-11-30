@@ -218,6 +218,7 @@ describe("the box being dragged out", () => {
     current,
     notes: [],
     additive: false,
+    clicks: 1,
   });
 
   it("spans its two corners whichever way it was dragged, its outline on the half pixel", () => {

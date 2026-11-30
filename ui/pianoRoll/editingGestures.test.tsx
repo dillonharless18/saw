@@ -13,6 +13,7 @@ import { renderLoaded } from "../testing/renderLoaded";
 import {
   addNoteByHand,
   click,
+  doubleClick,
   drag,
   GRID_STEP,
   GUTTER,
@@ -48,6 +49,36 @@ describe("adding notes", () => {
       { type: "addNote", trackId: 1, pitch: 60, startTick: 2_400, durationTicks: GRID_STEP, velocity: 100 },
     ]);
     expect(await screen.findByText("1 note selected")).toBeTruthy();
+  });
+
+  it("adds nothing for a single click on empty grid, and lets go of the selection", async () => {
+    const { bridge, canvas } = await renderApp();
+    await click(canvas, onLow);
+    expect(screen.getByText("1 note selected")).toBeTruthy();
+
+    await click(canvas, { clientX: GUTTER + 250, clientY: 230 }, { detail: 1 });
+
+    expect(bridge.commands).toEqual([]);
+    expect(screen.queryByText(/selected/)).toBeNull();
+  });
+
+  it("adds one note a grid step long at the snapped cell double-clicked", async () => {
+    const { bridge, canvas } = await renderApp();
+
+    await doubleClick(canvas, { clientX: GUTTER + 250, clientY: 230 });
+
+    expect(bridge.commands).toEqual([
+      { type: "addNote", trackId: 1, pitch: 60, startTick: 2_400, durationTicks: GRID_STEP, velocity: 100 },
+    ]);
+  });
+
+  it("only selects a double-clicked note", async () => {
+    const { bridge, canvas } = await renderApp();
+
+    await doubleClick(canvas, onLow);
+
+    expect(bridge.commands).toEqual([]);
+    expect(screen.getByText("1 note selected")).toBeTruthy();
   });
 });
 

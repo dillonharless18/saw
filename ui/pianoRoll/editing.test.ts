@@ -187,6 +187,7 @@ describe("what a drag in progress would do", () => {
     notes: [note],
     grabbed: note,
     additive: false,
+    clicks: 1,
   });
 
   it("may move notes anywhere in the project, within the rows shown", () => {
@@ -231,6 +232,7 @@ describe("what a finished gesture does", () => {
     current,
     notes: [],
     additive: false,
+    clicks: 1,
     ...more,
   });
 
@@ -267,19 +269,32 @@ describe("what a finished gesture does", () => {
     expect(gestureOutcome(resize, project, [], view, SIXTEENTH)).toEqual({ edit: { type: "resizeNotes", notes: [refA], deltaTicks: 240 } });
   });
 
-  it("adds a note one grid step long at the step clicked on empty grid", () => {
-    const click = gesture("box", { x: 50, y: 230 }, { x: 50, y: 230 });
+  it("selects nothing for a single click on empty grid, and adds nothing", () => {
+    const click = gesture("box", { x: 50, y: 230 }, { x: 51, y: 230 }, { clicks: 1 });
 
-    expect(gestureOutcome(click, project, [], view, SIXTEENTH)).toEqual({
+    expect(gestureOutcome(click, project, [refA, refB], view, SIXTEENTH)).toEqual({ select: [] });
+  });
+
+  it("adds a note one grid step long at the step double-clicked on empty grid", () => {
+    const doubleClick = gesture("box", { x: 50, y: 230 }, { x: 50, y: 230 }, { clicks: 2 });
+
+    expect(gestureOutcome(doubleClick, project, [], view, SIXTEENTH)).toEqual({
       edit: { type: "addNote", trackId: 1, pitch: 60, startTick: 480, durationTicks: 240, velocity: 100 },
     });
   });
 
-  it("adds nothing for a shift-click on empty grid, or with no track to add to", () => {
-    const click = gesture("box", { x: 50, y: 230 }, { x: 50, y: 230 });
+  it("adds nothing for a shift-click or shift-double-click on empty grid, or with no track to add to", () => {
+    const doubleClick = gesture("box", { x: 50, y: 230 }, { x: 50, y: 230 }, { clicks: 2 });
 
-    expect(gestureOutcome({ ...click, additive: true }, project, [], view, SIXTEENTH)).toBeNull();
-    expect(gestureOutcome(click, { ...project, trackId: null }, [], view, SIXTEENTH)).toBeNull();
+    expect(gestureOutcome({ ...doubleClick, additive: true }, project, [refA], view, SIXTEENTH)).toBeNull();
+    expect(gestureOutcome({ ...doubleClick, additive: true, clicks: 1 }, project, [refA], view, SIXTEENTH)).toBeNull();
+    expect(gestureOutcome(doubleClick, { ...project, trackId: null }, [], view, SIXTEENTH)).toBeNull();
+  });
+
+  it("selects a double-clicked note and changes nothing", () => {
+    const doubleClick = gesture("move", { x: 100, y: 230 }, { x: 100, y: 230 }, { notes: [a], grabbed: a, clicks: 2 });
+
+    expect(gestureOutcome(doubleClick, project, [refA], view, SIXTEENTH)).toEqual({ select: [refA] });
   });
 
   it("selects the notes a box touches", () => {

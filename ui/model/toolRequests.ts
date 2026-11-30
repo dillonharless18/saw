@@ -10,6 +10,7 @@ const refused = (refusal: string) => ({ refusal });
 export type Joining<Request> = Omit<Request, "into"> & { readonly extend: boolean };
 
 const MOST_A_BAR_NUMBER_HOLDS = 0xffff_ffff;
+const MOST_A_BEAT_NUMBER_HOLDS = 0xffff_ffff;
 
 const NOT_IN_USE = 0;
 export const LEAVE_VOLUME = -1;
@@ -39,7 +40,14 @@ const isSwitchWord = (value: unknown): value is (typeof SWITCH)[number] => typeo
 
 const isWhole = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value);
 
-const isBarNumber = (value: unknown): value is number => isWhole(value) && value >= 1 && value <= MOST_A_BAR_NUMBER_HOLDS;
+const wholeFromOneUpTo =
+  (most: number) =>
+  (value: unknown): value is number =>
+    isWhole(value) && value >= 1 && value <= most;
+
+const isBarNumber = wholeFromOneUpTo(MOST_A_BAR_NUMBER_HOLDS);
+
+const isBeatNumber = wholeFromOneUpTo(MOST_A_BEAT_NUMBER_HOLDS);
 
 const TICKS_PER_QUARTER = 960;
 
@@ -332,7 +340,7 @@ type CycleAsked = Pick<ProjectSettings, "cycleStartBar" | "cycleEndBar" | "cycle
 
 const CYCLE_LEFT: CycleAsked = { cycleStartBar: null, cycleEndBar: null, cycleStartBeat: null, cycleEndBeat: null };
 
-const isBeatOrNone = (value: unknown): value is number | null => value === null || isBarNumber(value);
+const isBeatOrNone = (value: unknown): value is number | null => value === null || isBeatNumber(value);
 
 function cycleAsked(startBar: unknown, endBar: unknown, startBeat: unknown, endBeat: unknown): CycleAsked | null {
   if (noneAsked(startBar, endBar, startBeat, endBeat)) return CYCLE_LEFT;

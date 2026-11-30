@@ -1,6 +1,6 @@
 mod common;
 
-use common::{BAR, C4, E4, project_with, refs, two_clips_with_a_gap};
+use common::{BAR, C4, E4, four_four, project_with, refs, two_clips_with_a_gap};
 use saw_core::{Clip, Command, Note, Position, Project, RegionError, Session, TimeSignature};
 
 const G4: u8 = 67;
@@ -355,4 +355,65 @@ fn a_clip_is_given_up_to_the_projects_end_and_one_wholly_past_it_is_left_out() {
 
     p.apply(Command::SetLength { bars: 6 }).unwrap();
     assert_eq!(track_lines(p), ["\"Synth\" (a synth): one clip, \"Verse\" bars 3-4; 1 note, by bar 3:1"]);
+}
+
+fn a_bass_track_with_a_clip_over_bars_3_to_4() -> (Project, saw_core::ClipId) {
+    let mut p = four_four();
+    p.apply(Command::SetLength { bars: 8 }).expect("an empty project can be lengthened");
+    p.add_track("Synth");
+    let bass = p.add_track("Bass");
+    let verse = p.add_clip(Clip::midi(2 * BAR, vec![Note::new(C4, 0, QUARTER, 100)]).named("Verse"));
+    p.place_clip(bass, verse, 2 * BAR);
+    (p, verse)
+}
+
+#[test]
+fn a_selected_clip_is_named_with_its_track_and_the_bars_it_covers() {
+    let (p, verse) = a_bass_track_with_a_clip_over_bars_3_to_4();
+
+    let text = p.describe_selected_clip(verse);
+
+    assert!(text.contains("Selected: clip \"Verse\" on \"Bass\", bars 3 to 4\n"), "{text}");
+    assert!(!text.contains("3.1.000 C4"), "a clip is one thing selected, not its notes: {text}");
+    assert!(text.contains("Tempo 120 bpm"), "{text}");
+}
+
+#[test]
+fn a_selected_clip_of_one_bar_says_bar() {
+    let mut p = four_four();
+    let bass = p.add_track("Bass");
+    let hit = p.add_clip(Clip::midi(BAR, vec![]).named("Fill"));
+    p.place_clip(bass, hit, BAR);
+
+    assert!(p.describe_selected_clip(hit).contains("Selected: clip \"Fill\" on \"Bass\", bar 2\n"));
+}
+
+#[test]
+fn a_selected_clip_that_is_gone_says_nothing_is_selected() {
+    let (p, _) = a_bass_track_with_a_clip_over_bars_3_to_4();
+    let not_a_clip = saw_core::ClipId(999);
+
+    let text = p.describe_selected_clip(not_a_clip);
+
+    assert!(text.contains("Nothing is selected.\n"), "{text}");
+    assert!(!text.contains("Selected: clip"), "{text}");
+}
+
+fn after_line<'a>(text: &'a str, line: &str) -> &'a str {
+    text.split_once(line).map(|(_, rest)| rest).unwrap_or_else(|| panic!("{line:?} in {text}"))
+}
+
+#[test]
+fn claude_is_told_the_selected_clip_and_then_the_tracks_as_for_notes() {
+    let (p, verse) = a_bass_track_with_a_clip_over_bars_3_to_4();
+    let session = Session::new(p);
+
+    let for_the_clip = session.clip_chat_context(verse, None);
+    let for_no_notes = session.chat_context(&[], None);
+
+    assert_eq!(
+        after_line(&for_the_clip, "Selected: clip \"Verse\" on \"Bass\", bars 3 to 4\n"),
+        after_line(&for_no_notes, "Nothing is selected.\n"),
+        "the tracks and the proposal follow, worded as they are for notes"
+    );
 }

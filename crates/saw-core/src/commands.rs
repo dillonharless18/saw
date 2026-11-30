@@ -900,7 +900,7 @@ impl Project {
         }
     }
 
-    fn clip_at(&self, track: TrackId, tick: u64) -> Result<ClipPlacement, CommandError> {
+    pub fn clip_at(&self, track: TrackId, tick: u64) -> Result<ClipPlacement, CommandError> {
         let track = self.tracks.iter().find(|t| t.id == track).ok_or(CommandError::UnknownTrack(track))?;
         track
             .placements

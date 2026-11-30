@@ -665,3 +665,17 @@ fn undoing_many_notes_added_one_by_one_to_a_crowded_clip_does_not_stall() {
     assert_eq!(summary(&p), before);
     assert!(took < std::time::Duration::from_secs(5), "took {took:?}");
 }
+
+#[test]
+fn clip_at_finds_the_clip_playing_at_a_tick_of_a_track() {
+    let mut p = four_four();
+    let track = p.add_track("Bass");
+    let first = p.add_clip(Clip::midi(BAR, vec![]));
+    let second = p.add_clip(Clip::midi(2 * BAR, vec![]));
+    p.place_clip(track, first, 0);
+    p.place_clip(track, second, 2 * BAR);
+
+    let in_bar_4 = 3 * BAR + SIXTEENTH;
+    assert_eq!(p.clip_at(track, in_bar_4).map(|placement| placement.clip), Ok(second));
+    assert_eq!(p.clip_at(track, BAR).map_err(|refusal| refusal.to_string()), Err("\"Bass\" has no clip at bar 2. Its clips are bars 1 and 3 to 4.".to_string()));
+}

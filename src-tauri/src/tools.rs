@@ -1,5 +1,5 @@
 use saw_core::{
-    BarsCopied, BarsCopy, CycleAsked, Key, KeyChange, MixChange, NoteRef, NotesWrite, ProjectSettings, Proposal, Session, SettingsChange, Track, TrackChange, TrackId, Transform,
+    BarsCopied, BarsCopy, ClipId, CycleAsked, Key, KeyChange, MixChange, NoteRef, NotesWrite, ProjectSettings, Proposal, Session, SettingsChange, Track, TrackChange, TrackId, Transform,
     TransformTarget, Variation,
 };
 use serde::{Deserialize, Serialize};
@@ -589,9 +589,33 @@ pub(crate) fn read_region(state: tauri::State<'_, AppState>, start_bar: u32, end
         .map_err(|e| e.to_string())
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum SelectedDto {
+    Notes(Vec<NoteRefDto>),
+    Clip(u32),
+}
+
+fn context_for(session: &Session, selected: SelectedDto, showing: Option<TrackId>) -> String {
+    match selected {
+        SelectedDto::Notes(notes) => session.chat_context(&refs(notes), showing),
+        SelectedDto::Clip(clip) => session.clip_chat_context(ClipId(clip), showing),
+    }
+}
+
 #[tauri::command]
-pub(crate) fn chat_context(state: tauri::State<'_, AppState>, selection: Vec<NoteRefDto>, showing: Option<u32>) -> Result<String, String> {
-    Ok(lock(&state.session, "session")?.chat_context(&refs(selection), showing.map(TrackId)))
+pub(crate) fn chat_context(state: tauri::State<'_, AppState>, selected: SelectedDto, showing: Option<u32>) -> Result<String, String> {
+    let session = lock(&state.session, "session")?;
+    Ok(context_for(&session, selected, showing.map(TrackId)))
+}
+
+#[tauri::command]
+pub(crate) fn clip_at(state: tauri::State<'_, AppState>, track_id: u32, tick: u64) -> Result<u32, String> {
+    lock(&state.session, "session")?
+        .project()
+        .clip_at(TrackId(track_id), tick)
+        .map(|placement| placement.clip.0)
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -601,6 +625,20 @@ mod tests {
 
     fn transform(json: &str) -> Transform {
         serde_json::from_str::<TransformDto>(json).expect("the page's words for a transform").into()
+    }
+
+    #[test]
+    fn the_pages_words_for_a_selection_are_its_notes_or_one_clip() {
+        let session = demo_session();
+        let track = &session.project().tracks()[0];
+        let clip = track.placements[0].clip;
+        let as_the_page_says = |json: &str| serde_json::from_str::<SelectedDto>(json).expect("the page's words for a selection");
+
+        let for_a_clip = context_for(&session, as_the_page_says(&format!(r#"{{"clip":{}}}"#, clip.0)), None);
+        let for_no_notes = context_for(&session, as_the_page_says(r#"{"notes":[]}"#), None);
+
+        assert!(for_a_clip.contains(&format!("Selected: clip \"{}\" on \"{}\"", session.project().clip(clip).expect("placed").name(), track.name)), "{for_a_clip}");
+        assert!(for_no_notes.contains("Nothing is selected."), "{for_no_notes}");
     }
 
     #[test]

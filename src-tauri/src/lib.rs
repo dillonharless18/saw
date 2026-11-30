@@ -942,6 +942,7 @@ pub fn run() {
             tools::set_project,
             tools::read_region,
             tools::chat_context,
+            tools::clip_at,
             tools::change_track,
             tools::write_notes,
             tools::copy_bars,

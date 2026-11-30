@@ -5,7 +5,7 @@ use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
 use crate::notation::{SettingInWords, bars, bars_long, beat_name, quoted, quoted_name};
 use crate::{
-    Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
+    ClipId, Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId,
     TrackSetting, Transform, TransformError, TransformTarget,
 };
@@ -915,6 +915,10 @@ impl Session {
 
     pub fn chat_context(&self, selection: &[NoteRef], track_in_editor: Option<TrackId>) -> String {
         self.context_after(self.project.describe_selection(selection), track_in_editor)
+    }
+
+    pub fn clip_chat_context(&self, clip: ClipId, track_in_editor: Option<TrackId>) -> String {
+        self.context_after(self.project.describe_selected_clip(clip), track_in_editor)
     }
 
     fn context_after(&self, selection_words: String, track_in_editor: Option<TrackId>) -> String {

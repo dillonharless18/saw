@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::fmt;
 use std::ops::{Range, RangeInclusive};
 
-use crate::{Key, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Position, Project, Sound, TimeSignature, TimelineNote, Track, TrackId};
+use crate::{ClipId, Key, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Position, Project, Sound, TimeSignature, TimelineNote, Track, TrackId};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -400,6 +400,26 @@ impl Project {
         text.push_str(&format!("Selected: {}, {span}\n", count(notes.len())));
         text.push_str(&self.by_track(&notes, ""));
         text
+    }
+
+    pub fn describe_selected_clip(&self, clip: ClipId) -> String {
+        let mut text = self.facts();
+        match self.selected_clip_in_words(clip) {
+            Some(words) => text.push_str(&format!("Selected: {words}\n")),
+            None => text.push_str("Nothing is selected.\n"),
+        }
+        text
+    }
+
+    fn selected_clip_in_words(&self, clip: ClipId) -> Option<String> {
+        let (track, on) = self
+            .tracks
+            .iter()
+            .find_map(|track| Some((track, self.clips_on(track).into_iter().find(|on| on.placement.clip == clip)?)))?;
+        let start = on.placement.start_tick;
+        let first = self.position_at(start).bar;
+        let last = self.position_at(start + on.clip.length_ticks.max(1) - 1).bar;
+        Some(format!("clip {} on {}, {}", quoted_name(on.clip.name()), quoted_name(&track.name), bars(first, last)))
     }
 
     fn by_track(&self, notes: &[TimelineNote], scope: &str) -> String {

@@ -701,6 +701,30 @@ mod tests {
     }
 
     #[test]
+    fn one_cycle_bar_with_a_beat_is_refused_as_a_cycle_needing_both_its_bars_or_neither() {
+        for bars_and_beats in [
+            r#""cycleStartBar":2,"cycleEndBar":null,"cycleStartBeat":3,"cycleEndBeat":null"#,
+            r#""cycleStartBar":null,"cycleEndBar":3,"cycleStartBeat":null,"cycleEndBeat":2"#,
+        ] {
+            assert_eq!(
+                settings(&format!(r#"{{"lengthBars":null,{bars_and_beats},"tempoBpm":null,"key":null,"clearKey":false}}"#)),
+                Err("nothing was changed: give both cycle_start_bar and cycle_end_bar, or neither".to_string())
+            );
+        }
+    }
+
+    #[test]
+    fn a_cycle_with_both_bars_and_only_an_end_beat_becomes_the_cores() {
+        assert_eq!(
+            settings(r#"{"lengthBars":null,"cycleStartBar":2,"cycleEndBar":3,"cycleStartBeat":null,"cycleEndBeat":2,"tempoBpm":null,"key":null,"clearKey":false}"#),
+            Ok(ProjectSettings {
+                cycle: Some(CycleAsked { start_bar: 2, start_beat: None, end_bar: 3, end_beat: Some(2) }),
+                ..ProjectSettings::default()
+            })
+        );
+    }
+
+    #[test]
     fn a_cycle_in_beats_from_the_model_becomes_the_cores() {
         assert_eq!(
             settings(r#"{"lengthBars":null,"cycleStartBar":4,"cycleEndBar":4,"cycleStartBeat":3,"cycleEndBeat":null,"tempoBpm":null,"key":null,"clearKey":false}"#),

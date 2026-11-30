@@ -1171,6 +1171,53 @@ mod tests {
     }
 
     #[test]
+    fn the_page_is_given_each_sound_pad_and_note_with_its_own_values() {
+        let project = page_json(ProjectView::of(&demo_session()));
+        assert_eq!(
+            project["sounds"][0],
+            serde_json::json!({ "id": "synth", "name": "Synth", "kit": false, "oneNoteAtATime": false, "lowPitch": 48, "highPitch": 71 })
+        );
+        assert_eq!(
+            project["sounds"][1],
+            serde_json::json!({ "id": "bass", "name": "Bass", "kit": false, "oneNoteAtATime": true, "lowPitch": 28, "highPitch": 51 })
+        );
+        assert_eq!(
+            project["sounds"][15],
+            serde_json::json!({ "id": "drums", "name": "Drums", "kit": true, "oneNoteAtATime": false, "lowPitch": 36, "highPitch": 43 })
+        );
+        assert_eq!(project["sounds"].as_array().map(Vec::len), Some(SOUNDS.len()));
+        assert_eq!(project["pads"][0], serde_json::json!({ "pitch": 36, "name": "kick" }));
+        assert_eq!(project["pads"].as_array().map(Vec::len), Some(PADS.len()));
+        assert_eq!(
+            project["notes"][0],
+            serde_json::json!({ "clipId": 1, "noteId": 1, "trackId": 2, "pitch": 45, "startTick": 0, "durationTicks": 3600, "velocity": 90 })
+        );
+        assert_eq!(project["timeSignature"], serde_json::json!({ "numerator": 4, "denominator": 4 }));
+        assert_eq!(project["cycleRange"], serde_json::json!({ "startTick": 0, "endTick": 7680 }));
+    }
+
+    #[test]
+    fn the_page_is_given_a_proposals_variations_parts_and_added_notes_with_their_own_values() {
+        let mut session = demo_session();
+        session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap();
+        let proposal = page_json(ProjectView::of(&session))["proposal"].clone();
+        assert_eq!((proposal["id"].clone(), proposal["selected"].clone()), (serde_json::json!(1), serde_json::json!(0)));
+        assert_eq!(proposal["variations"], serde_json::json!([{ "label": "", "added": 2, "removed": 9 }]));
+        let part = &proposal["parts"][0];
+        assert_eq!(part["trackId"], 2);
+        assert_eq!(part["range"], serde_json::json!({ "startTick": 0, "endTick": 3840 }));
+        assert_eq!(part["removed"][0], serde_json::json!({ "clipId": 1, "noteId": 1 }));
+        assert_eq!(part["removed"].as_array().map(Vec::len), Some(9));
+        assert_eq!(
+            part["added"],
+            serde_json::json!([
+                { "pitch": 60, "startTick": 0, "durationTicks": 960, "velocity": 100 },
+                { "pitch": 64, "startTick": 960, "durationTicks": 960, "velocity": 90 },
+            ])
+        );
+    }
+
+    #[test]
     fn the_pages_words_for_a_key_carry_its_notes_so_the_page_needs_no_table_of_scales() {
         let key = page_json(KeyView::from(Key::named(9, "minor").unwrap()));
         assert_eq!(key, serde_json::json!({ "root": 9, "scale": "minor", "pitchClasses": [0, 2, 4, 5, 7, 9, 11] }));

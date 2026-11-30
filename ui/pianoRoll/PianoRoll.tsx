@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { ClipView, EditCommand, NoteRef, NoteView, PadView, ProjectView } from "../bridge";
 import { ClipStrip } from "./ClipStrip";
-import { dragEffect, gestureOutcome, pressOutcome, type Drag, type DragEffect, type PressOutcome } from "./editing";
+import { dragEffect, gestureOutcome, isEmptyGridGesture, pressOutcome, type Drag, type DragEffect, type PressOutcome } from "./editing";
 import {
   cursorAt,
   gridPoint as pointOnGrid,
@@ -223,7 +223,7 @@ export function PianoRoll({
 
   function runPress(press: TakenPress, base: Pick<Drag, "origin" | "current" | "additive" | "clicks">) {
     if (press.kind === "audition") return onAudition?.(press.pitch);
-    if (press.kind === "box" || press.kind === "draw") return startGesture({ ...base, kind: press.kind, notes: [] });
+    if (isEmptyGridGesture(press)) return startGesture({ ...base, kind: press.kind, notes: [] });
     if (press.kind === "toggle") return onSelect(press.selection);
     if (press.select) onSelect(press.select);
     startGesture({ ...base, kind: press.kind, notes: press.notes, grabbed: press.grabbed });

@@ -10,6 +10,7 @@ import {
   rowOf,
   rowSpan,
   type Cell,
+  type Hit,
   type NoteLike,
   type Point,
   type Rows,
@@ -62,6 +63,14 @@ export interface Drag {
   clicks: number;
 }
 
+export type EmptyGridKind = "box" | "draw";
+
+export function isEmptyGridGesture<G extends { kind: string }>(gesture: G): gesture is G & { kind: EmptyGridKind } {
+  return gesture.kind === "box" || gesture.kind === "draw";
+}
+
+const isDoubleClick = (click: Pick<Drag, "clicks">) => click.clicks > 1;
+
 export function moveBounds(lengthTicks: number, vp: Viewport): Bounds {
   return { startTick: 0, endTick: lengthTicks, rows: vp.rows };
 }
@@ -111,7 +120,7 @@ function resizeOutcome(notes: NoteRef[], deltaTicks: number): GestureOutcome {
   return deltaTicks === 0 ? null : { edit: { type: "resizeNotes", notes, deltaTicks } };
 }
 
-function drawOutcome(drawn: NoteLike | null, project: Editing): GestureOutcome {
+function drawOutcome(drawn: NoteLike | null | undefined, project: Editing): GestureOutcome {
   if (project.trackId === null || !drawn) return null;
   return { edit: newNote(project.trackId, drawn.pitch, drawn.startTick, drawn.durationTicks) };
 }
@@ -125,7 +134,7 @@ function addOutcome(click: Drag, project: Editing, vp: Viewport, grid: number): 
 
 function clickOutcome(click: Drag, project: Editing, vp: Viewport, grid: number): GestureOutcome {
   if (click.additive) return null;
-  if (click.clicks < 2) return { select: [] };
+  if (!isDoubleClick(click)) return { select: [] };
   return addOutcome(click, project, vp, grid);
 }
 
@@ -143,13 +152,12 @@ export function gestureOutcome(
   vp: Viewport,
   grid: number,
 ): GestureOutcome {
-  const clicked = isClick(done);
   const effect = dragPreview(done, project.lengthTicks, vp, grid);
-  const refs = done.notes.map(refOf);
-  if (done.kind === "draw") return drawOutcome(effect.draw ?? null, project);
+  if (done.kind === "draw") return drawOutcome(effect.draw, project);
+  const clicked = isClick(done);
   if (clicked && done.grabbed) return { select: [refOf(done.grabbed)] };
-  if (effect.move) return moveOutcome(refs, effect.move);
-  if (effect.resize !== undefined) return resizeOutcome(refs, effect.resize);
+  if (effect.move) return moveOutcome(done.notes.map(refOf), effect.move);
+  if (effect.resize !== undefined) return resizeOutcome(done.notes.map(refOf), effect.resize);
   if (clicked) return clickOutcome(done, project, vp, grid);
   return { select: boxSelection(done, project.notes, selection, vp) };
 }
@@ -177,6 +185,20 @@ export interface PressMode {
   pencil: boolean;
 }
 
+function gutterPress(point: Point, vp: Viewport, pads: readonly { pitch: number }[] | null): PressOutcome {
+  const pad = padAt(point, vp, pads);
+  return pad ? { kind: "audition", pitch: pad.pitch } : { kind: "ignore" };
+}
+
+const emptyGridKind = (mode: PressMode): EmptyGridKind => (mode.pencil ? "draw" : "box");
+
+function grab(hit: Hit<NoteView>, notes: readonly NoteView[], selection: readonly NoteRef[]): PressOutcome {
+  const kind = hit.part === "end" ? "resize" : "move";
+  const isSelected = selection.some((s) => sameNote(s, hit.note));
+  if (isSelected) return { kind, notes: selectedNotes(notes, selection), grabbed: hit.note, select: null };
+  return { kind, notes: [hit.note], grabbed: hit.note, select: [refOf(hit.note)] };
+}
+
 export function pressOutcome(
   point: Point,
   mode: PressMode,
@@ -185,20 +207,11 @@ export function pressOutcome(
   vp: Viewport,
   pads: readonly { pitch: number }[] | null,
 ): PressOutcome {
-  if (inGutter(point)) {
-    const pad = padAt(point, vp, pads);
-    return pad ? { kind: "audition", pitch: pad.pitch } : { kind: "ignore" };
-  }
+  if (inGutter(point)) return gutterPress(point, vp, pads);
   const hit = hitTest(project.notes, point, vp);
-  if (!hit) return { kind: mode.pencil ? "draw" : "box" };
+  if (!hit) return { kind: emptyGridKind(mode) };
   if (mode.shift) return { kind: "toggle", selection: toggled(selection, hit.note) };
-  const isSelected = selection.some((s) => sameNote(s, hit.note));
-  return {
-    kind: hit.part === "end" ? "resize" : "move",
-    notes: isSelected ? selectedNotes(project.notes, selection) : [hit.note],
-    grabbed: hit.note,
-    select: isSelected ? null : [refOf(hit.note)],
-  };
+  return grab(hit, project.notes, selection);
 }
 
 export interface DragEffect {
@@ -206,7 +219,7 @@ export interface DragEffect {
 }
 
 export function dragEffect(drag: Drag | null, lengthTicks: number, vp: Viewport | null, grid: number): DragEffect | null {
-  if (!drag || drag.kind === "box" || drag.kind === "draw" || !vp) return null;
+  if (!drag || isEmptyGridGesture(drag) || !vp) return null;
   const effect = dragPreview(drag, lengthTicks, vp, grid);
   return { landedNotes: drag.notes.map((note) => landed(note, effect, vp.rows)) };
 }

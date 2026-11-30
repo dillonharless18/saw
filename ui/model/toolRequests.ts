@@ -17,15 +17,14 @@ export const LEAVE_VOLUME = -1;
 export const UNCHANGED = "unchanged";
 export const SWITCH = ["on", "off", UNCHANGED] as const;
 
+const fieldsOf = (input: unknown) => (input ?? {}) as Record<string, unknown>;
+
 function fieldsInUse(input: unknown, unusedValues: Record<string, number | string>, switchFields: readonly string[] = []): Record<string, unknown> {
-  const fields = { ...((input ?? {}) as Record<string, unknown>) };
+  const fields = { ...fieldsOf(input) };
   for (const [name, unused] of Object.entries(unusedValues)) {
     if (saysNotInUse(fields[name], unused)) fields[name] = null;
   }
-  for (const name of switchFields) {
-    const word = fields[name];
-    fields[name] = isSwitchWord(word) ? SWITCH_SAYS[word] : (word ?? null);
-  }
+  for (const name of switchFields) fields[name] = switchSays(fields[name]);
   return fields;
 }
 
@@ -37,6 +36,8 @@ const saysNotInUse = (value: unknown, unused: number | string) =>
 const SWITCH_SAYS: Readonly<Record<(typeof SWITCH)[number], boolean | null>> = { on: true, off: false, [UNCHANGED]: null };
 
 const isSwitchWord = (value: unknown): value is (typeof SWITCH)[number] => typeof value === "string" && Object.hasOwn(SWITCH_SAYS, value);
+
+const switchSays = (word: unknown) => (isSwitchWord(word) ? SWITCH_SAYS[word] : (word ?? null));
 
 const isWhole = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value);
 
@@ -204,8 +205,6 @@ function barsOf(startBar: unknown, endBar: unknown): Bars | null | Malformed {
   if (startBar === null && endBar === null) return null;
   return isBarNumber(startBar) && isBarNumber(endBar) && startBar <= endBar ? { startBar, endBar } : MALFORMED;
 }
-
-const fieldsOf = (input: unknown) => (input ?? {}) as Record<string, unknown>;
 
 export function readRegionRequest(input: unknown): Checked<Bars> {
   const { start_bar, end_bar } = fieldsOf(input);

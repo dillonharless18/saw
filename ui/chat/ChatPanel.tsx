@@ -359,6 +359,8 @@ export function ChatPanel({
     none: nothing,
   };
 
+  const acceptedCard = (id: number) => acceptedCardOf(id, accepted, doneSteps, redoStep);
+
   const settingsCard = (change: SettingsChange) => (
     <SettingsCard
       key={change.step}
@@ -394,7 +396,7 @@ export function ChatPanel({
             key={entry.id}
             entry={entry}
             open={proposal}
-            acceptedCard={(id) => acceptedCardOf(id, accepted, doneSteps, redoStep)}
+            acceptedCard={acceptedCard}
             answers={answers}
             settingsCard={settingsCard}
           />

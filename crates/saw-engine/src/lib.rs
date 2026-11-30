@@ -205,6 +205,12 @@ impl Sequence {
 
     pub fn from_project_with_audio(project: &Project, sample_rate: u32, regions: &[AudioRegion]) -> Self {
         let frame = |tick| project.frame_at_tick(tick, sample_rate);
+        let (cycle_start, cycle_end) = project.loop_range();
+        Self::running(project, sample_rate, regions, Cycle::between(frame(cycle_start), frame(cycle_end)))
+    }
+
+    fn running(project: &Project, sample_rate: u32, regions: &[AudioRegion], cycle: Cycle) -> Self {
+        let frame = |tick| project.frame_at_tick(tick, sample_rate);
         let track_levels: Vec<(u32, f32)> = project.track_levels().iter().map(|(id, level)| (id.0, *level)).collect();
         let slots = slots_of(&track_levels);
         let slot_or_the_first = |track: u32| slots.get(&track).copied().unwrap_or(0);
@@ -214,12 +220,11 @@ impl Sequence {
         let glide_frames_of = |track: u32| glide_frames.get(&track).copied().unwrap_or(0);
         let notes = notes_in_frames(&project.timeline_notes(), frame, slot_or_the_first, glide_frames_of);
         let regions = regions_in_frames(regions, frame, slot_if_listed);
-        let (cycle_start, cycle_end) = project.loop_range();
         Self {
             notes,
             regions,
             track_levels,
-            cycle: Cycle::between(frame(cycle_start), frame(cycle_end)),
+            cycle,
             frames_per_tick: project.frames_per_tick(sample_rate),
         }
     }

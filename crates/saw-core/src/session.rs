@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::fmt;
 
+use crate::commands::crosses_the_kit;
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
 use crate::notation::{SettingInWords, bars, bars_long, beat_name, quoted, quoted_name};
@@ -86,6 +87,10 @@ impl Proposal {
 
     fn reaches_past(&self, end_tick: u64) -> bool {
         self.variations.iter().flat_map(|v| &v.parts).any(|part| part.end_tick > end_tick)
+    }
+
+    fn writes_to(&self, track: TrackId) -> bool {
+        self.variations.iter().flat_map(|v| &v.parts).any(|part| part.track == track)
     }
 }
 
@@ -758,8 +763,20 @@ fn tick_of_note_added(command: &Command) -> Option<u64> {
     }
 }
 
-fn keeps_an_open_proposal(step: &[Command]) -> bool {
-    !step.is_empty() && step.iter().all(Command::leaves_the_notes_alone)
+fn keeps_an_open_proposal(step: &[Command], project: &Project, open: &Proposal) -> bool {
+    !step.is_empty()
+        && step
+            .iter()
+            .all(|command| command.leaves_the_notes_alone() && !changes_what_its_notes_mean(command, project, open))
+}
+
+fn changes_what_its_notes_mean(command: &Command, project: &Project, open: &Proposal) -> bool {
+    match command {
+        Command::SetTrackSound { track, sound } => {
+            open.writes_to(*track) && project.tracks().iter().any(|t| t.id == *track && crosses_the_kit(t.sound, *sound))
+        }
+        _ => false,
+    }
 }
 
 #[derive(Debug)]
@@ -970,7 +987,7 @@ impl Session {
     }
 
     fn keeps_the_proposal(&self, step: &[Command]) -> bool {
-        keeps_an_open_proposal(step)
+        self.proposal.as_ref().is_some_and(|open| keeps_an_open_proposal(step, &self.project, open))
     }
 
     fn take_step<T>(

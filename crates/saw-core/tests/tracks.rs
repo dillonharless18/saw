@@ -1,6 +1,6 @@
 mod common;
 
-use common::{BAR, C4, E4, SIXTEENTH, clip_ids_in_list_order, clip_names, glide_ms_of, saved_json, summary};
+use common::{BAR, C4, E4, G4, SIXTEENTH, clip_ids_in_list_order, clip_names, glide_ms_of, saved_json, summary};
 use saw_core::{Command, CommandError, History, NotesWrite, Project, Session, Sound, TimeSignature, TrackChange, TrackChangeError};
 
 fn empty() -> Project {
@@ -636,12 +636,55 @@ fn a_copy_needs_a_name_no_other_track_has_and_a_track_to_copy() {
 }
 
 #[test]
-fn duplicating_a_track_rejects_an_open_proposal_as_adding_one_does() {
+fn duplicating_another_track_keeps_an_open_proposal_open_and_it_still_accepts() {
     let (mut s, bass) = synth_bass_lead_with_the_bass_muted_at_half_volume_holding_c4_and_e4();
-    s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 C4 1/4 v100")).unwrap();
+    let synth = s.project().tracks()[0].id;
+    let id = s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 G4 1/4 v100")).unwrap().id;
 
     s.edit(vec![duplicate(bass, "Bass copy")]).unwrap();
 
+    assert_eq!(s.proposal().map(|p| p.id), Some(id));
+    assert!(s.accept(id).unwrap().is_some());
+    assert_eq!(pitches_in_order_on(&s, synth), [G4]);
+    let copy = s.project().tracks()[2].id;
+    assert_eq!(pitches_in_order_on(&s, copy), [C4, E4]);
+}
+
+#[test]
+fn duplicating_the_track_a_proposal_writes_to_keeps_it_open_and_accepting_it_writes_to_the_original_not_the_copy() {
+    let (mut s, bass) = synth_bass_lead_with_the_bass_muted_at_half_volume_holding_c4_and_e4();
+    let id = s.write_notes(NotesWrite::new("Bass", 1, 1, "1.1.000 G4 1/4 v100")).unwrap().id;
+
+    s.edit(vec![duplicate(bass, "Bass copy")]).unwrap();
+
+    assert_eq!(s.proposal().map(|p| p.id), Some(id));
+    assert!(s.accept(id).unwrap().is_some());
+    let copy = s.project().tracks()[2].id;
+    assert_eq!(pitches_in_order_on(&s, bass), [G4]);
+    assert_eq!(pitches_in_order_on(&s, copy), [C4, E4], "the copy is of the track as it was, before the proposal");
+}
+
+#[test]
+fn the_model_duplicating_a_track_or_changing_its_sound_keeps_an_open_proposal_and_says_none_was_discarded() {
+    let (mut s, _) = synth_bass_lead_with_the_bass_muted_at_half_volume_holding_c4_and_e4();
+    let id = s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 G4 1/4 v100")).unwrap().id;
+
+    let duplicated = s.change_track(TrackChange::Duplicate { track: "Synth", name: None }).unwrap();
+    let sound_changed = s.change_track(TrackChange::SetSound { track: "Synth", sound: "organ" }).unwrap();
+
+    assert!(!duplicated.proposal_discarded);
+    assert!(!sound_changed.proposal_discarded);
+    assert_eq!(s.proposal().map(|p| p.id), Some(id));
+}
+
+#[test]
+fn the_model_is_told_when_a_change_to_or_from_the_kit_discarded_a_proposal_for_that_track() {
+    let mut s = just_synth();
+    s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 C4 1/4 v100")).unwrap();
+
+    let changed = s.change_track(TrackChange::SetSound { track: "Synth", sound: "drums" }).unwrap();
+
+    assert!(changed.proposal_discarded);
     assert!(s.proposal().is_none());
 }
 

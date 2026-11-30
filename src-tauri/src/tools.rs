@@ -319,7 +319,7 @@ impl TrackChangeDto {
 const NEW_TRACK_HAS_NO_NOTES: &str =
     " It has no notes yet: propose some with write_notes, naming the track as it is named here.";
 const PROPOSAL_DISCARDED_BY_A_TRACK_CHANGE: &str =
-    " The change you had proposed was discarded, as it is by any change to the tracks; propose it again if it \
+    " The change you had proposed was discarded by this change to the tracks; propose it again if it \
              is still wanted, and tell the user.";
 
 fn track_change_summary(made: &SettingsChange, added_a_track: bool) -> String {
@@ -842,12 +842,12 @@ mod tests {
     }
 
     #[test]
-    fn a_track_change_summary_says_any_change_to_the_tracks_discards_the_proposal() {
+    fn a_track_change_summary_says_when_the_change_discarded_the_proposal() {
         assert_eq!(
             track_change_summary(&settings_change(&["Added the track \"Bass\""], true), true),
             "Done: Added the track \"Bass\". It took effect at once; the user sees it in the chat and can undo it. \
              It has no notes yet: propose some with write_notes, naming the track as it is named here. \
-             The change you had proposed was discarded, as it is by any change to the tracks; propose it again if it \
+             The change you had proposed was discarded by this change to the tracks; propose it again if it \
              is still wanted, and tell the user."
         );
     }

@@ -686,16 +686,96 @@ fn notes_hidden_beyond_the_end_of_the_project_still_keep_a_track_from_becoming_a
     assert_eq!(refused, Err(CommandError::SoundChangeNeedsNoNotes { track }));
 }
 
+const C4_ON_THE_FIRST_BEAT: &str = "1.1.000 C4 1/16 v100";
+const KICK_ON_THE_FIRST_BEAT: &str = "1.1.000 kick 1/16 v100";
+
+fn proposed(s: &mut Session, track: &str, notes: &str) -> u32 {
+    s.write_notes(NotesWrite::new(track, 1, 1, notes)).unwrap().id
+}
+
+fn open_proposal_id(s: &Session) -> Option<u32> {
+    s.proposal().map(|p| p.id)
+}
+
 #[test]
-fn changing_a_tracks_sound_rejects_an_open_proposal_as_any_edit_by_hand_does() {
+fn changing_the_sound_of_the_track_a_proposal_writes_to_keeps_it_open_and_it_still_accepts() {
+    let (mut s, _) = new_synth_project_plus_drums();
+    let synth = s.project().tracks()[0].id;
+    let id = proposed(&mut s, "Synth", C4_ON_THE_FIRST_BEAT);
+
+    set_sound(&mut s, synth, Sound::Bass).unwrap();
+
+    assert_eq!(open_proposal_id(&s), Some(id));
+    assert!(s.project().timeline_notes().is_empty(), "nothing is applied until it is accepted");
+    assert!(s.accept(id).unwrap().is_some());
+    let pitches: Vec<(TrackId, u8)> = s.project().timeline_notes().iter().map(|n| (n.track, n.pitch)).collect();
+    assert_eq!(pitches, [(synth, C4)]);
+    assert_eq!(sound_of(&s, synth), Sound::Bass);
+}
+
+#[test]
+fn changing_the_sound_of_another_track_keeps_an_open_proposal_open_even_to_or_from_the_kit() {
+    let (mut s, drums) = new_synth_project_plus_drums();
+    add(&mut s, "Keys", Sound::ElectricPiano).unwrap();
+    let keys = s.project().tracks()[2].id;
+    let id = proposed(&mut s, "Synth", C4_ON_THE_FIRST_BEAT);
+
+    set_sound(&mut s, keys, Sound::Lead).unwrap();
+    set_sound(&mut s, keys, Sound::DrumKit).unwrap();
+    set_sound(&mut s, drums, Sound::Synth).unwrap();
+
+    assert_eq!(open_proposal_id(&s), Some(id));
+    assert!(s.accept(id).unwrap().is_some());
+    assert_eq!(s.project().timeline_notes().len(), 1);
+}
+
+#[test]
+fn undoing_and_redoing_a_sound_change_keeps_an_open_proposal_open() {
     let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
-    let track = s.project().tracks()[0].id;
-    s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 C4 1/16 v100")).unwrap();
+    let synth = s.project().tracks()[0].id;
+    set_sound(&mut s, synth, Sound::Bass).unwrap();
+    let id = proposed(&mut s, "Synth", C4_ON_THE_FIRST_BEAT);
 
-    set_sound(&mut s, track, Sound::Bass).unwrap();
+    s.undo().unwrap();
+    assert_eq!(sound_of(&s, synth), Sound::Synth);
+    assert_eq!(open_proposal_id(&s), Some(id), "after the undo");
+    s.redo().unwrap();
+    assert_eq!(sound_of(&s, synth), Sound::Bass);
+    assert_eq!(open_proposal_id(&s), Some(id), "after the redo");
+}
 
-    assert!(s.proposal().is_none());
-    assert!(s.project().timeline_notes().is_empty());
+#[test]
+fn changing_a_track_a_proposal_writes_to_into_the_kit_discards_the_proposal_whose_notes_no_pad_plays() {
+    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let synth = s.project().tracks()[0].id;
+    proposed(&mut s, "Synth", C4_ON_THE_FIRST_BEAT);
+
+    set_sound(&mut s, synth, Sound::DrumKit).unwrap();
+
+    assert_eq!(open_proposal_id(&s), None);
+    assert_eq!(sound_of(&s, synth), Sound::DrumKit);
+}
+
+#[test]
+fn changing_a_drum_track_a_proposal_writes_to_out_of_the_kit_discards_the_proposal_whose_hits_would_mean_other_notes() {
+    let (mut s, drums) = new_synth_project_plus_drums();
+    proposed(&mut s, "Drums", KICK_ON_THE_FIRST_BEAT);
+
+    set_sound(&mut s, drums, Sound::Bass).unwrap();
+
+    assert_eq!(open_proposal_id(&s), None);
+}
+
+#[test]
+fn undoing_a_change_into_the_kit_of_a_track_a_proposal_writes_to_discards_the_proposal() {
+    let (mut s, drums) = new_synth_project_plus_drums();
+    set_sound(&mut s, drums, Sound::Synth).unwrap();
+    proposed(&mut s, "Drums", C4_ON_THE_FIRST_BEAT);
+
+    s.undo().unwrap();
+
+    assert_eq!(sound_of(&s, drums), Sound::DrumKit);
+    assert_eq!(open_proposal_id(&s), None);
 }
 
 #[test]

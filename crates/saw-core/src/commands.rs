@@ -102,6 +102,8 @@ impl Command {
                 | Command::RestoreExtent { .. }
                 | Command::SetKey { .. }
                 | Command::RenameTrack { .. }
+                | Command::SetTrackSound { .. }
+                | Command::DuplicateTrack { .. }
         )
     }
 }
@@ -282,7 +284,7 @@ fn distinct_clips(placements: &[ClipPlacement]) -> usize {
     placements.iter().map(|p| p.clip).collect::<HashSet<ClipId>>().len()
 }
 
-fn crosses_the_kit(was: Sound, now: Sound) -> bool {
+pub(crate) fn crosses_the_kit(was: Sound, now: Sound) -> bool {
     was.is_kit() != now.is_kit()
 }
 

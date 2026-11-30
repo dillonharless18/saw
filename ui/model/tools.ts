@@ -358,8 +358,9 @@ export function changeTrackTool(
         "track deletes its notes with it, so delete only when the user has asked, in so many words, for that track " +
         "to be deleted: never to tidy up, to make room, or because it is empty. A " +
         "track that has notes cannot be changed to or from the drum kit (its notes would mean something else): add " +
-        "a new track with the sound wanted instead. Any change here but a rename discards a proposal of yours that " +
-        "is still open.",
+        "a new track with the sound wanted instead. Adding or deleting a track discards a proposal of yours that is " +
+        "still open, and so does changing a track that proposal writes to into or out of the drum kit. A rename, a " +
+        "duplicate or any other change of sound keeps it open.",
       inputSchema: {
         type: "object",
         properties: {

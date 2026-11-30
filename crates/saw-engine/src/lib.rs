@@ -207,15 +207,15 @@ impl Sequence {
     pub fn from_project_with_audio(project: &Project, sample_rate: u32, regions: &[AudioRegion]) -> Self {
         let frame = |tick| project.frame_at_tick(tick, sample_rate);
         let (cycle_start, cycle_end) = project.loop_range();
-        Self::running(project, sample_rate, regions, Cycle::between(frame(cycle_start), frame(cycle_end)))
+        Self::with_cycle(project, sample_rate, regions, Cycle::between(frame(cycle_start), frame(cycle_end)))
     }
 
     fn to_the_end_of(project: &Project, sample_rate: u32, regions: &[AudioRegion]) -> Self {
         let end = project.frame_at_tick(project.length_ticks(), sample_rate);
-        Self::running(project, sample_rate, regions, Cycle::off_to(end))
+        Self::with_cycle(project, sample_rate, regions, Cycle::off_to(end))
     }
 
-    fn running(project: &Project, sample_rate: u32, regions: &[AudioRegion], cycle: Cycle) -> Self {
+    fn with_cycle(project: &Project, sample_rate: u32, regions: &[AudioRegion], cycle: Cycle) -> Self {
         let frame = |tick| project.frame_at_tick(tick, sample_rate);
         let track_levels: Vec<(u32, f32)> = project.track_levels().iter().map(|(id, level)| (id.0, *level)).collect();
         let slots = slots_of(&track_levels);

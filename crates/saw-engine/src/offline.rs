@@ -32,8 +32,9 @@ pub fn render_offline(sequence: Sequence, sample_rate: u32, frames: usize) -> Ve
 pub fn render_to_the_end(project: &Project, regions: &[AudioRegion]) -> Render {
     let sample_rate = RENDER_SAMPLE_RATE;
     let (_, mut processor) = create_engine(sample_rate);
-    processor.play_at_full_level(Sequence::to_the_end_of(project, sample_rate, regions));
-    let end = project.frame_at_tick(project.length_ticks(), sample_rate) as usize;
+    let sequence = Sequence::to_the_end_of(project, sample_rate, regions);
+    let end = sequence.cycle.end() as usize;
+    processor.play_at_full_level(sequence);
     Render { sample_rate, frames: rung_out(|block| processor.render(block), end, RING_OUT_CAP) }
 }
 

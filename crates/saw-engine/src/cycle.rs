@@ -29,6 +29,10 @@ impl Cycle {
         Cycle { start: 0, end, at_the_end: AtTheEnd::RunOn }
     }
 
+    pub fn end(self) -> u64 {
+        self.end
+    }
+
     pub fn reachable(self, frame: u64) -> u64 {
         if self.plays_at(frame) { frame } else { self.start }
     }

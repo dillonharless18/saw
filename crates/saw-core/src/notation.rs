@@ -133,6 +133,12 @@ struct HeardClip<'a> {
     heard: Range<u64>,
 }
 
+impl HeardClip<'_> {
+    fn reaches_into(&self, read: &Range<u64>) -> bool {
+        !self.heard.is_empty() && self.heard.start < read.end && read.start < self.heard.end
+    }
+}
+
 fn clip_in_words(clip: &HeardClip, ticks_per_bar: u64) -> String {
     format!("{} {}", quoted_name(clip.name), clip_bars_in_words(&clip.heard, ticks_per_bar))
 }
@@ -357,18 +363,19 @@ impl Project {
 
     pub fn read_region(&self, start_bar: u32, end_bar: u32) -> Result<String, RegionError> {
         let (start_tick, end_tick) = self.bar_range(start_bar, end_bar)?;
+        let ticks_read = start_tick..end_tick;
         let notes: Vec<TimelineNote> = self
             .timeline_notes()
             .into_iter()
-            .filter(|n| (start_tick..end_tick).contains(&n.start_tick))
+            .filter(|n| ticks_read.contains(&n.start_tick))
             .collect();
-        let range = bars(start_bar, end_bar);
+        let bars_read = bars(start_bar, end_bar);
         let mut text = self.facts();
-        text.push_str(&self.clips_by_track(&range, start_tick..end_tick));
+        text.push_str(&self.clips_by_track(&bars_read, ticks_read));
         if notes.is_empty() {
-            text.push_str(&format!("No notes start in {range}.\n"));
+            text.push_str(&format!("No notes start in {bars_read}.\n"));
         }
-        text.push_str(&self.by_track(&notes, &format!(", {range}")));
+        text.push_str(&self.by_track(&notes, &format!(", {bars_read}")));
         Ok(text)
     }
 
@@ -462,7 +469,7 @@ impl Project {
             .clips_on(track)
             .into_iter()
             .map(|on| HeardClip { name: on.clip.name(), heard: on.heard })
-            .filter(|clip| !clip.heard.is_empty() && clip.heard.start < touching.end && touching.start < clip.heard.end)
+            .filter(|clip| clip.reaches_into(&touching))
             .collect();
         clips_in_words(&clips, self.time_signature.ticks_per_bar(), self.length_ticks())
     }

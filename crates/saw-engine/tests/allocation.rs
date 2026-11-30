@@ -2,7 +2,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature};
-use saw_engine::{AudioProcessor, Sequence, create_engine};
+use saw_engine::{AudioProcessor, AudioRegion, SampleBuffer, Sequence, Stereo, create_engine};
 
 struct CountedOnThisThread;
 
@@ -54,6 +54,9 @@ const C5: u8 = 72;
 const A1: u8 = 33;
 const E2: u8 = 40;
 const A_SECOND_IN: u64 = SAMPLE_RATE as u64;
+const SLOWER_BPM: f64 = 90.0;
+const TWO_BARS_OF_FRAMES: usize = 4 * SAMPLE_RATE as usize;
+const PASSES_PAST_THE_SLOWER_CYCLE_END: usize = 2 * TWO_BARS_OF_FRAMES / (BLOCK_FRAMES * BLOCKS);
 
 fn synth_bass_and_drums() -> Project {
     let mut p = Project::new(120.0, TimeSignature::new(4, 4));
@@ -107,4 +110,65 @@ fn the_audio_thread_neither_allocates_nor_frees_through_play_load_seek_delete_an
 
     handle.stop();
     assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
+}
+
+fn audio_on_every_track(p: &Project) -> Vec<AudioRegion> {
+    let buffer = SampleBuffer::new(vec![Stereo::centred(0.25); TWO_BARS_OF_FRAMES]);
+    p.tracks()
+        .iter()
+        .map(|track| AudioRegion {
+            track: track.id,
+            start_tick: 0,
+            end_tick: TWO_BARS,
+            buffer: buffer.clone(),
+            source_start: 0,
+            source_frames: TWO_BARS_OF_FRAMES,
+        })
+        .collect()
+}
+
+#[test]
+fn the_audio_thread_neither_allocates_nor_frees_with_audio_through_play_load_tempo_seek_wrap_removal_and_stop() {
+    let mut p = synth_bass_and_drums();
+    let regions = audio_on_every_track(&p);
+    let with_audio = |p: &Project| Sequence::from_project_with_audio(p, SAMPLE_RATE, &regions);
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut buffer = vec![0.0; BLOCK_FRAMES * CHANNELS];
+
+    handle.load(with_audio(&p));
+    handle.play();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "play");
+
+    handle.load(with_audio(&p));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "load");
+
+    p.apply(Command::SetTempo { bpm: SLOWER_BPM }).unwrap();
+    handle.load(with_audio(&p));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a new tempo");
+
+    handle.seek(A_SECOND_IN);
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "seek");
+
+    for pass in 0..PASSES_PAST_THE_SLOWER_CYCLE_END {
+        assert_eq!(processed(&mut processor, &mut buffer), 0, "towards the wrap, {pass}");
+    }
+
+    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "the audio taken away");
+
+    handle.stop();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
+}
+
+#[test]
+fn what_the_audio_thread_handed_back_is_freed_when_the_handle_is_asked_with_nothing_sent() {
+    let p = synth_bass_and_drums();
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut buffer = vec![0.0; BLOCK_FRAMES * CHANNELS];
+    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    processed(&mut processor, &mut buffer);
+
+    assert!(allocations_and_frees_while(|| handle.free_what_the_audio_thread_handed_back()) > 0);
+    assert_eq!(allocations_and_frees_while(|| handle.free_what_the_audio_thread_handed_back()), 0);
 }

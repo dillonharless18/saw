@@ -805,7 +805,10 @@ fn spawn_engine_reporter(app: AppHandle, engine: Arc<Mutex<EngineHandle>>) {
         let mut transport = LastSent::default();
         loop {
             thread::sleep(REPORT_INTERVAL);
-            let Ok((tick, transport_now)) = engine.lock().map(|e| (e.playhead_tick(), TransportView::of(&e))) else {
+            let Ok((tick, transport_now)) = engine.lock().map(|mut e| {
+                e.free_what_the_audio_thread_handed_back();
+                (e.playhead_tick(), TransportView::of(&e))
+            }) else {
                 return;
             };
             if transport.changed_to(transport_now) {

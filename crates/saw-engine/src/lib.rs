@@ -10,16 +10,21 @@ mod drums;
 mod each_track_on_its_own_strip;
 mod offline;
 pub mod output;
+mod regions;
 mod route;
+mod samples;
 mod stereo;
 mod strips;
 mod synth;
 
 pub use offline::render_offline;
+pub use regions::{AudioRegion, SampleBuffer};
+pub use stereo::Stereo;
 
 use drums::DrumKit;
+use regions::{SequenceRegion, regions_in_frames};
 use route::Route;
-use stereo::Stereo;
+use samples::SamplePlayer;
 use strips::ChannelStrips;
 use synth::{
     ALTO_SAX, BARITONE_SAX, BASS, BELL, BRASS, CHORD_VOICES, ELECTRIC_PIANO, FLUTE, LEAD, NoteKey, ORGAN, PLUCK, Patch, STRINGS,
@@ -122,6 +127,7 @@ impl Played {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sequence {
     notes: Vec<SequenceNote>,
+    regions: Vec<SequenceRegion>,
     track_levels: Vec<(u32, f32)>,
     loop_start: u64,
     loop_end: u64,
@@ -130,6 +136,10 @@ pub struct Sequence {
 
 impl Sequence {
     pub fn from_project(project: &Project, sample_rate: u32) -> Self {
+        Self::from_project_with_audio(project, sample_rate, &[])
+    }
+
+    pub fn from_project_with_audio(project: &Project, sample_rate: u32, regions: &[AudioRegion]) -> Self {
         let frame = |tick| project.frame_at_tick(tick, sample_rate);
         let track_levels: Vec<(u32, f32)> = project.track_levels().iter().map(|(id, level)| (id.0, *level)).collect();
         let slots = slots_of(&track_levels);
@@ -157,9 +167,11 @@ impl Sequence {
             })
             .collect();
         let notes = as_heard_one_note_at_a_time(notes);
+        let regions = regions_in_frames(regions, frame, |track| slots.get(&track).copied());
         let (loop_start, loop_end) = project.loop_range();
         Self {
             notes,
+            regions,
             track_levels,
             loop_start: frame(loop_start),
             loop_end: frame(loop_end),
@@ -170,6 +182,7 @@ impl Sequence {
     fn empty() -> Self {
         Self {
             notes: Vec::new(),
+            regions: Vec::new(),
             track_levels: Vec::new(),
             loop_start: 0,
             loop_end: u64::MAX,
@@ -227,6 +240,10 @@ impl Sequence {
     fn first_note_at_or_after(&self, frame: u64) -> usize {
         self.notes.partition_point(|n| n.start_frame < frame)
     }
+
+    fn first_region_at_or_after(&self, frame: u64) -> usize {
+        self.regions.partition_point(|r| r.start_frame < frame)
+    }
 }
 
 fn slot_among(track_levels: &[(u32, f32)], track: u32) -> Option<usize> {
@@ -272,6 +289,7 @@ pub struct EngineHandle {
     handed_back: Consumer<Box<Sequence>>,
     published: Arc<Published>,
     asked_to_play: bool,
+    buffers_kept: Vec<SampleBuffer>,
 }
 
 pub struct AudioProcessor {
@@ -280,11 +298,13 @@ pub struct AudioProcessor {
     published: Arc<Published>,
     sequence: Box<Sequence>,
     next_note: usize,
+    next_region: usize,
     position: u64,
     cue: Option<u64>,
     synth: Synth<CHORD_VOICES>,
     one_note: Synth<LEVEL_SLOTS>,
     drums: DrumKit,
+    samples: SamplePlayer,
     auditioned: DrumKit,
     strips: ChannelStrips,
     levels_before: [f32; LEVEL_SLOTS],
@@ -303,6 +323,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             handed_back: handed_back_rx,
             published: Arc::clone(&published),
             asked_to_play: false,
+            buffers_kept: Vec::new(),
         },
         AudioProcessor {
             commands: command_rx,
@@ -310,11 +331,13 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             published,
             sequence: Box::new(Sequence::empty()),
             next_note: 0,
+            next_region: 0,
             position: 0,
             cue: None,
             synth: Synth::new(sample_rate, Voicing::Chords),
             one_note: Synth::new(sample_rate, Voicing::OneNotePerTrack),
             drums: DrumKit::new(sample_rate),
+            samples: SamplePlayer::new(sample_rate),
             auditioned: DrumKit::new(sample_rate),
             strips: ChannelStrips::new(sample_rate),
             levels_before: [0.0; LEVEL_SLOTS],
@@ -345,7 +368,16 @@ impl EngineHandle {
     }
 
     pub fn load(&mut self, sequence: Sequence) {
+        self.keep_the_buffers_of(&sequence);
         self.send(Command::Load(Box::new(sequence)));
+    }
+
+    fn keep_the_buffers_of(&mut self, sequence: &Sequence) {
+        for region in &sequence.regions {
+            if !self.buffers_kept.iter().any(|kept| kept.is(&region.buffer)) {
+                self.buffers_kept.push(region.buffer.clone());
+            }
+        }
     }
 
     pub fn seek(&mut self, frame: u64) {
@@ -373,7 +405,7 @@ impl EngineHandle {
         let _dropped_if_the_audio_thread_has_stalled = self.commands.push(command);
     }
 
-    fn free_what_the_audio_thread_handed_back(&mut self) {
+    pub fn free_what_the_audio_thread_handed_back(&mut self) {
         while self.handed_back.pop().is_ok() {}
     }
 }
@@ -440,7 +472,7 @@ impl AudioProcessor {
         self.position = self.sequence.carried_from(&old, self.position);
         self.cue = self.cue.map(|cue| self.sequence.carried_from(&old, cue));
         self.hand_back_to_be_freed(old);
-        self.next_note = self.sequence.first_note_at_or_after(self.position);
+        self.place_at(self.position);
         self.sound_what_is_under_the_playhead();
     }
 
@@ -465,7 +497,7 @@ impl AudioProcessor {
 
     fn sound_what_is_under_the_playhead(&mut self) {
         self.keep_what_is_still_there();
-        self.start_the_notes_running_under_the_playhead();
+        self.start_what_is_running_under_the_playhead();
     }
 
     fn keep_what_is_still_there(&mut self) {
@@ -476,14 +508,20 @@ impl AudioProcessor {
         self.synth.retain(place_of, slot_of, &self.levels_before);
         self.one_note.retain(heard_at_the_playhead, slot_of, &self.levels_before);
         self.drums.retain(slot_of, &self.levels_before);
+        self.samples.retain(&seq.regions, slot_of, &self.levels_before);
     }
 
-    fn start_the_notes_running_under_the_playhead(&mut self) {
+    fn start_what_is_running_under_the_playhead(&mut self) {
         let position = self.position;
         for n in 0..self.next_note {
             let note = self.sequence.notes[n];
             if note.started_before_and_heard_at(position) {
                 self.hold(note);
+            }
+        }
+        for region in &self.sequence.regions[..self.next_region] {
+            if region.started_before_and_plays_at(position) {
+                self.samples.start(region, position, self.strips.levels());
             }
         }
     }
@@ -513,23 +551,26 @@ impl AudioProcessor {
 
     fn move_to(&mut self, frame: u64) {
         self.place_at(frame);
-        self.release_every_held_note();
+        self.release_every_held_voice();
     }
 
     fn place_at(&mut self, frame: u64) {
         self.position = frame;
         self.next_note = self.sequence.first_note_at_or_after(frame);
+        self.next_region = self.sequence.first_region_at_or_after(frame);
     }
 
-    fn release_every_held_note(&mut self) {
+    fn release_every_held_voice(&mut self) {
         self.synth.release_all();
         self.one_note.release_all();
+        self.samples.release_all();
     }
 
     fn reset_every_source(&mut self) {
         self.synth.reset();
         self.one_note.reset();
         self.drums.reset();
+        self.samples.reset();
     }
 
     fn home(&self) -> u64 {
@@ -548,11 +589,13 @@ impl AudioProcessor {
 
     fn next_sequence_sample(&mut self) -> Stereo {
         self.start_due_notes();
+        self.start_due_regions();
         self.glide_levels();
         let position = self.position;
         let chords = self.synth.next_samples(position);
         let one_note = self.one_note.next_samples(position);
-        self.strips.take_all(chords.chain(one_note).chain(self.drums.next_samples()));
+        let hits = self.drums.next_samples();
+        self.strips.take_all(chords.chain(one_note).chain(hits).chain(self.samples.next_samples()));
         let sample = self.strips.mixed();
         self.step_on_and_wrap_at_the_loop_end();
         sample
@@ -567,6 +610,18 @@ impl AudioProcessor {
                 self.start_note(note);
             }
             self.next_note += 1;
+        }
+    }
+
+    fn start_due_regions(&mut self) {
+        while let Some(region) = self.sequence.regions.get(self.next_region) {
+            if region.start_frame > self.position {
+                break;
+            }
+            if region.start_frame == self.position {
+                self.samples.start(region, self.position, self.strips.levels());
+            }
+            self.next_region += 1;
         }
     }
 

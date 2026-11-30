@@ -25,7 +25,10 @@ edits.
   takes over is written to end after it starts. The UI side works both
   out once, so starting part-way on such a track asks each note one
   comparison, a note on time asks one flag, and neither needs room per
-  track.
+  track. Beside the notes the sequence holds its audio regions, each in
+  frames already: where it starts, where it stops (its clip's end or its
+  audio's end, whichever is first), its track's level slot and the
+  buffer it reads.
 - **Everything is handed over through lock-free queues.** `EngineHandle`
   pushes commands (play, stop, load, seek, audition) on an `rtrb` ring
   buffer of 256; the processor applies all that are waiting at the
@@ -35,9 +38,17 @@ edits.
   through atomics.
 - **The audio thread does not free what it is handed.** A sequence that
   a load replaces goes back to the UI side on a second ring buffer of
-  16, and the handle frees what is waiting there each time it sends. If
-  that queue is full, the sequence is leaked (`std::mem::forget`): a
-  leak is the lesser evil than freeing on the audio thread.
+  16, and the handle frees what is waiting there each time it sends,
+  and whenever it is asked: the app's reporter thread asks it every
+  33 ms, so a sequence is not kept waiting for the next edit. If that
+  queue is full, the sequence is leaked (`std::mem::forget`): a leak is
+  the lesser evil than freeing on the audio thread.
+- **The audio thread never lets go of a sample buffer's last
+  reference.** A buffer is shared (`SampleBuffer`, an `Arc`); a region
+  and a voice reading it each hold a reference, and a voice drops its
+  own on the audio thread when it ends. So the handle keeps a reference
+  to every buffer it has loaded, for as long as it lives, and the
+  audio thread's drop is never the one that frees.
 - **Every pool is fixed in size.** The synth has 16 voices and the kit
   16 hits. A note beyond them takes the voice that would be missed
   least, the quietest of those when several tie. A sound that plays one
@@ -47,14 +58,20 @@ edits.
   sounding tracks the one missed least. A bass never takes a synth
   voice, and a chord never takes the bass's. A hit takes the place of
   the same pad on the same track if it still rings, else a silent place,
-  else the hit that has rung longest. There are 64 level slots, and any track beyond
+  else the hit that has rung longest. The sample player has 32 voices;
+  a region beyond them takes the voice fading out with least left, else
+  the first held one, whose last sound then fades out on the leftover
+  path. There are 64 level slots, and any track beyond
   shares the last one. Nothing on the audio thread grows a `Vec` or a
   map.
 - **Starting, stopping and every change are eased.** A start or stop
   fades over 20 ms, a track's level glides to a new one over about
   10 ms, a hit whose place is taken fades out under the one that takes
-  it, and a load releases what is no longer there instead of cutting
-  it, so that none of them clicks.
+  it, an audio region rises and falls over 3 ms at each of its edges and
+  wherever it is started or stopped part-way, and a load releases what is
+  no longer there instead of cutting it, so that none of them clicks. A
+  load keeps an audio region that is still there reading on where it
+  was, even at a new tempo: audio plays at its own speed.
 
 ## Consequences
 

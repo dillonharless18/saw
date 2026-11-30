@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use rtrb::{Consumer, Producer, RingBuffer};
-use saw_core::{GlideTime, Pad, Project, Sound};
+use saw_core::{GlideTime, Pad, Project, Sound, TimelineNote};
 
 mod drums;
 #[cfg(test)]
@@ -107,6 +107,44 @@ fn as_heard_one_note_at_a_time(mut notes: Vec<SequenceNote>) -> Vec<SequenceNote
     notes
 }
 
+fn notes_in_frames(
+    notes: &[TimelineNote],
+    frame_at: impl Fn(u64) -> u64,
+    slot_of: impl Fn(u32) -> usize,
+    glide_frames_of: impl Fn(u32) -> u32,
+) -> Vec<SequenceNote> {
+    let placed = notes
+        .iter()
+        .filter_map(|n| note_in_frames(n, &frame_at, slot_of(n.track.0), glide_frames_of(n.track.0)))
+        .collect();
+    as_heard_one_note_at_a_time(placed)
+}
+
+fn note_in_frames(
+    n: &TimelineNote,
+    frame_at: impl Fn(u64) -> u64,
+    level_slot: usize,
+    glide_frames: u32,
+) -> Option<SequenceNote> {
+    let played = Played::of(n.sound, n.pitch)?;
+    let end_frame = frame_at(n.start_tick.saturating_add(n.duration_ticks));
+    Some(SequenceNote {
+        key: NoteKey {
+            track: n.track.0,
+            pitch: n.pitch,
+            start_tick: n.start_tick,
+        },
+        level_slot,
+        played,
+        start_frame: frame_at(n.start_tick),
+        end_frame,
+        heard_until: end_frame,
+        glides_in: false,
+        glide_frames,
+        velocity: n.velocity,
+    })
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Played {
     Held(Patch),
@@ -164,35 +202,13 @@ impl Sequence {
         let frame = |tick| project.frame_at_tick(tick, sample_rate);
         let track_levels: Vec<(u32, f32)> = project.track_levels().iter().map(|(id, level)| (id.0, *level)).collect();
         let slots = slots_of(&track_levels);
-        let slot_of = |track: u32| slots.get(&track).copied().unwrap_or(0);
+        let slot_or_the_first = |track: u32| slots.get(&track).copied().unwrap_or(0);
+        let slot_if_listed = |track: u32| slots.get(&track).copied();
         let glide_frames: HashMap<u32, u32> =
             project.tracks().iter().map(|track| (track.id.0, frames_of_a_glide(track.glide_time, sample_rate))).collect();
         let glide_frames_of = |track: u32| glide_frames.get(&track).copied().unwrap_or(0);
-        let notes = project
-            .timeline_notes()
-            .iter()
-            .filter_map(|n| Some((n, Played::of(n.sound, n.pitch)?)))
-            .map(|(n, played)| {
-                let end_frame = frame(n.start_tick.saturating_add(n.duration_ticks));
-                SequenceNote {
-                    key: NoteKey {
-                        track: n.track.0,
-                        pitch: n.pitch,
-                        start_tick: n.start_tick,
-                    },
-                    level_slot: slot_of(n.track.0),
-                    played,
-                    start_frame: frame(n.start_tick),
-                    end_frame,
-                    heard_until: end_frame,
-                    glides_in: false,
-                    glide_frames: glide_frames_of(n.track.0),
-                    velocity: n.velocity,
-                }
-            })
-            .collect();
-        let notes = as_heard_one_note_at_a_time(notes);
-        let regions = regions_in_frames(regions, frame, |track| slots.get(&track).copied());
+        let notes = notes_in_frames(&project.timeline_notes(), frame, slot_or_the_first, glide_frames_of);
+        let regions = regions_in_frames(regions, frame, slot_if_listed);
         let (loop_start, loop_end) = project.loop_range();
         Self {
             notes,

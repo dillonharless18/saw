@@ -213,7 +213,7 @@ export function PianoRoll({
   function onMouseDown(event: React.MouseEvent<HTMLCanvasElement>) {
     if (event.button !== 0 || !vp) return;
     const point = gridPoint(event);
-    const press = pressOutcome(point, event.shiftKey, project, selection, vp, pads);
+    const press = pressOutcome(point, { shift: event.shiftKey }, project, selection, vp, pads);
     if (press.kind === "ignore") return;
     takeThePress(event);
     runPress(press, { origin: point, current: point, additive: event.shiftKey, clicks: event.detail });

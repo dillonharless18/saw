@@ -321,32 +321,32 @@ describe("what a press does", () => {
   const onEnd = { x: 142, y: 230 };
 
   it("does nothing in a piano roll's gutter", () => {
-    expect(pressOutcome({ x: -10, y: 230 }, false, project, [], view, null)).toEqual({ kind: "ignore" });
+    expect(pressOutcome({ x: -10, y: 230 }, { shift: false }, project, [], view, null)).toEqual({ kind: "ignore" });
   });
 
   it("plays the pad whose name is pressed in the step grid's gutter, and nothing below the pads", () => {
     const pads = [{ pitch: 36 }, { pitch: 38 }];
     const grid: Viewport = { ...view, rows: padRows(pads), height: 120 };
 
-    expect(pressOutcome({ x: -10, y: 30 }, false, project, [], grid, pads)).toEqual({ kind: "audition", pitch: 38 });
-    expect(pressOutcome({ x: -10, y: 130 }, false, project, [], grid, pads)).toEqual({ kind: "ignore" });
+    expect(pressOutcome({ x: -10, y: 30 }, { shift: false }, project, [], grid, pads)).toEqual({ kind: "audition", pitch: 38 });
+    expect(pressOutcome({ x: -10, y: 130 }, { shift: false }, project, [], grid, pads)).toEqual({ kind: "ignore" });
   });
 
   it("starts a box on empty grid", () => {
-    expect(pressOutcome({ x: 600, y: 400 }, false, project, [], view, null)).toEqual({ kind: "box" });
+    expect(pressOutcome({ x: 600, y: 400 }, { shift: false }, project, [], view, null)).toEqual({ kind: "box" });
   });
 
   it("toggles a shift-pressed note in or out of the selection", () => {
-    expect(pressOutcome(onBody, true, project, [refB], view, null)).toEqual({ kind: "toggle", selection: [refB, refA] });
+    expect(pressOutcome(onBody, { shift: true }, project, [refB], view, null)).toEqual({ kind: "toggle", selection: [refB, refA] });
     expect(toggled([refA, refB], a)).toEqual([refB]);
   });
 
   it("picks an unselected note and drags it alone", () => {
-    expect(pressOutcome(onBody, false, project, [refB], view, null)).toEqual({ kind: "move", notes: [a], grabbed: a, select: [refA] });
+    expect(pressOutcome(onBody, { shift: false }, project, [refB], view, null)).toEqual({ kind: "move", notes: [a], grabbed: a, select: [refA] });
   });
 
   it("drags the whole selection from a selected note, resizing from its end", () => {
-    expect(pressOutcome(onEnd, false, project, [refB, refA], view, null)).toEqual({
+    expect(pressOutcome(onEnd, { shift: false }, project, [refB, refA], view, null)).toEqual({
       kind: "resize",
       notes: [a, b],
       grabbed: a,

@@ -151,9 +151,13 @@ export function selectedNotes(notes: readonly NoteView[], selection: readonly No
   return notes.filter((n) => selectedKeys.has(noteKey(n)));
 }
 
+export interface PressMode {
+  shift: boolean;
+}
+
 export function pressOutcome(
   point: Point,
-  shiftKey: boolean,
+  mode: PressMode,
   project: Pick<ProjectView, "notes">,
   selection: readonly NoteRef[],
   vp: Viewport,
@@ -165,7 +169,7 @@ export function pressOutcome(
   }
   const hit = hitTest(project.notes, point, vp);
   if (!hit) return { kind: "box" };
-  if (shiftKey) return { kind: "toggle", selection: toggled(selection, hit.note) };
+  if (mode.shift) return { kind: "toggle", selection: toggled(selection, hit.note) };
   const isSelected = selection.some((s) => sameNote(s, hit.note));
   return {
     kind: hit.part === "end" ? "resize" : "move",

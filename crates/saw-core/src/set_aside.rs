@@ -27,7 +27,7 @@ pub struct SetAside {
 
 impl SetAside {
     pub(crate) fn new(proposal: Proposal, why: WhySetAside, set_aside_at: SystemTime) -> Self {
-        let too_big_to_save = proposal.notes_kept() > MAX_SET_ASIDE_NOTES;
+        let too_big_to_save = proposal.notes_held() > MAX_SET_ASIDE_NOTES;
         Self {
             proposal,
             why,
@@ -37,7 +37,7 @@ impl SetAside {
     }
 }
 
-pub(crate) fn kept_after(newest: SetAside, older: Vec<SetAside>) -> Vec<SetAside> {
+pub(crate) fn kept_with_newest(newest: SetAside, older: Vec<SetAside>) -> Vec<SetAside> {
     let mut kept: Vec<SetAside> = std::iter::once(newest).chain(older).collect();
     while kept.len() > 1 && over_a_cap(&kept) {
         kept.pop();
@@ -46,7 +46,7 @@ pub(crate) fn kept_after(newest: SetAside, older: Vec<SetAside>) -> Vec<SetAside
 }
 
 fn over_a_cap(kept: &[SetAside]) -> bool {
-    let notes: usize = kept.iter().map(|entry| entry.proposal.notes_kept()).sum();
+    let notes: usize = kept.iter().map(|entry| entry.proposal.notes_held()).sum();
     kept.len() > MAX_SET_ASIDE || notes > MAX_SET_ASIDE_NOTES
 }
 
@@ -54,7 +54,7 @@ fn over_a_cap(kept: &[SetAside]) -> bool {
 mod tests {
     use std::time::SystemTime;
 
-    use super::{MAX_SET_ASIDE, MAX_SET_ASIDE_NOTES, SetAside, WhySetAside, kept_after};
+    use super::{MAX_SET_ASIDE, MAX_SET_ASIDE_NOTES, SetAside, WhySetAside, kept_with_newest};
     use crate::{ClipId, Note, NoteId, NoteRef, Part, Proposal, Takes, TrackId, Variation};
 
     fn adding_and_removing(id: u32, added: usize, removed: usize) -> SetAside {
@@ -79,7 +79,7 @@ mod tests {
     }
 
     fn set_aside_in_turn(entries: impl IntoIterator<Item = SetAside>) -> Vec<SetAside> {
-        entries.into_iter().fold(Vec::new(), |kept, newest| kept_after(newest, kept))
+        entries.into_iter().fold(Vec::new(), |kept, newest| kept_with_newest(newest, kept))
     }
 
     #[test]
@@ -88,7 +88,7 @@ mod tests {
         let second = entry.proposal.variations[0].clone();
         entry.proposal.variations.push(second);
 
-        assert_eq!(entry.proposal.notes_kept(), 10);
+        assert_eq!(entry.proposal.notes_held(), 10);
     }
 
     #[test]

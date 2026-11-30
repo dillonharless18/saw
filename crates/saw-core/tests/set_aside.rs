@@ -251,7 +251,14 @@ fn the_newest_set_aside_comes_first_and_an_eleventh_drops_the_oldest() {
 
 #[test]
 fn setting_aside_changes_neither_the_unsaved_changes_nor_the_undo_history() {
-    let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let (mut s, synth) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    s.edit(vec![add_sixteenth(synth, C4, BAR_4 + QUARTER)]).unwrap();
+    s.edit(vec![add_sixteenth(synth, E4, BAR_4 + 2 * QUARTER)]).unwrap();
+    s.undo().unwrap();
+    let saved = s.save_point();
+    s.mark_saved(saved);
+    let (done, to_redo) = (s.done_step_ids(), s.redo_step_id());
+
     write_bar_3(&mut s);
     write_bar_4(&mut s);
     transpose_bar_3(&mut s);
@@ -259,8 +266,8 @@ fn setting_aside_changes_neither_the_unsaved_changes_nor_the_undo_history() {
 
     assert_eq!(s.set_aside().len(), 3);
     assert!(!s.has_unsaved_changes());
-    assert_eq!(s.done_step_ids(), Vec::<u64>::new());
-    assert_eq!(s.redo_step_id(), None);
+    assert_eq!((s.done_step_ids(), s.redo_step_id()), (done, to_redo));
+    assert!(to_redo.is_some(), "there was a step to redo, and it is still there");
 }
 
 #[test]

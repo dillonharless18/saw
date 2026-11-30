@@ -4,7 +4,7 @@ use std::time::SystemTime;
 
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
-use crate::set_aside::{SetAside, WhySetAside, kept_after};
+use crate::set_aside::{SetAside, WhySetAside, kept_with_newest};
 use crate::notation::{SettingInWords, bars, bars_long, beat_name, quoted, quoted_name};
 use crate::{
     ClipId, Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
@@ -33,7 +33,7 @@ pub struct Part {
 }
 
 impl Part {
-    fn notes_kept(&self) -> usize {
+    fn notes_held(&self) -> usize {
         self.added.len() + self.removed.len()
     }
 
@@ -105,8 +105,8 @@ impl Proposal {
         self.variations.iter().flat_map(|v| &v.parts).any(|part| part.track == track)
     }
 
-    pub(crate) fn notes_kept(&self) -> usize {
-        self.variations.iter().flat_map(|v| &v.parts).map(Part::notes_kept).sum()
+    pub(crate) fn notes_held(&self) -> usize {
+        self.variations.iter().flat_map(|v| &v.parts).map(Part::notes_held).sum()
     }
 }
 
@@ -1010,7 +1010,7 @@ impl Session {
             return false;
         };
         let older = std::mem::take(&mut self.set_aside);
-        self.set_aside = kept_after(SetAside::new(closed, why, SystemTime::now()), older);
+        self.set_aside = kept_with_newest(SetAside::new(closed, why, SystemTime::now()), older);
         true
     }
 
@@ -1026,12 +1026,11 @@ impl Session {
 
     fn take_step<T>(
         &mut self,
-        keeps_the_proposal: bool,
-        why_it_closes: WhySetAside,
+        closes_the_proposal: Option<WhySetAside>,
         step: impl FnOnce(&mut History, &mut Project) -> Result<T, CommandError>,
     ) -> Result<T, CommandError> {
-        if !keeps_the_proposal {
-            self.close_proposal(why_it_closes);
+        if let Some(why) = closes_the_proposal {
+            self.close_proposal(why);
         }
         let taken = step(&mut self.history, &mut self.project)?;
         self.close_proposal_if_cut_off();
@@ -1044,20 +1043,20 @@ impl Session {
 
     fn edit_closing_for(&mut self, commands: Vec<Command>, why_it_closes: WhySetAside) -> Result<Vec<NoteRef>, CommandError> {
         self.end_drag();
-        let keeps_the_proposal = self.keeps_the_proposal(&commands);
-        self.take_step(keeps_the_proposal, why_it_closes, |history, project| history.apply(project, commands))
+        let closes_the_proposal = (!self.keeps_the_proposal(&commands)).then_some(why_it_closes);
+        self.take_step(closes_the_proposal, |history, project| history.apply(project, commands))
     }
 
     pub fn undo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {
         self.end_drag();
         let keeps_the_proposal = self.history.next_undo().is_some_and(|step| self.keeps_the_proposal(step));
-        self.take_step(keeps_the_proposal, WhySetAside::Undo, |history, project| history.undo(project))
+        self.take_step((!keeps_the_proposal).then_some(WhySetAside::Undo), |history, project| history.undo(project))
     }
 
     pub fn redo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {
         self.end_drag();
         let keeps_the_proposal = self.history.next_redo().is_some_and(|step| self.keeps_the_proposal(step));
-        self.take_step(keeps_the_proposal, WhySetAside::Redo, |history, project| history.redo(project))
+        self.take_step((!keeps_the_proposal).then_some(WhySetAside::Redo), |history, project| history.redo(project))
     }
 
     pub fn done_step_ids(&self) -> Vec<u64> {

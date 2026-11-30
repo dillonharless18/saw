@@ -22,7 +22,7 @@ pub use regions::{AudioRegion, SampleBuffer};
 pub use stereo::Stereo;
 
 use drums::DrumKit;
-use regions::{SequenceRegion, regions_in_frames};
+use regions::{SequenceRegion, regions_in_frames, starting_on};
 use route::Route;
 use samples::SamplePlayer;
 use strips::ChannelStrips;
@@ -238,10 +238,7 @@ impl Sequence {
     }
 
     fn note_of(&self, key: NoteKey) -> Option<&SequenceNote> {
-        let first_starting_with_it = self.notes.partition_point(|n| n.key.start_tick < key.start_tick);
-        self.notes[first_starting_with_it..]
-            .iter()
-            .take_while(|n| n.key.start_tick == key.start_tick)
+        starting_on(&self.notes, key.start_tick, |n| n.key.start_tick)
             .find(|n| n.key == key && n.played.voiced_by().is_some())
     }
 

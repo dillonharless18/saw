@@ -109,12 +109,13 @@ fn in_frames(region: &AudioRegion, frame_at: impl Fn(u64) -> u64, level_slot: us
     })
 }
 
+pub fn starting_on<T>(sorted_by_tick: &[T], tick: u64, tick_of: impl Fn(&T) -> u64 + Copy) -> impl Iterator<Item = &T> {
+    let first_starting_on_it = sorted_by_tick.partition_point(|item| tick_of(item) < tick);
+    sorted_by_tick[first_starting_on_it..].iter().take_while(move |item| tick_of(item) == tick)
+}
+
 pub fn the_region_read_as<'a>(regions: &'a [SequenceRegion], key: RegionKey, buffer: &SampleBuffer) -> Option<&'a SequenceRegion> {
-    let first_starting_with_it = regions.partition_point(|r| r.key.start_tick < key.start_tick);
-    regions[first_starting_with_it..]
-        .iter()
-        .take_while(|r| r.key.start_tick == key.start_tick)
-        .find(|r| r.is_the_one_read_as(key, buffer))
+    starting_on(regions, key.start_tick, |r| r.key.start_tick).find(|r| r.is_the_one_read_as(key, buffer))
 }
 
 #[cfg(test)]

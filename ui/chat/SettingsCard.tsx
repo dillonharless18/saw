@@ -1,4 +1,5 @@
-import { inEffect, undoneWords, type SettingsChange, type Standing } from "./entries";
+import { inEffect, type SettingsChange, type Standing } from "./entries";
+import { UndoneNote } from "./UndoneNote";
 
 interface SettingsCardProps {
   change: Pick<SettingsChange, "changes">;
@@ -7,7 +8,6 @@ interface SettingsCardProps {
 }
 
 export function SettingsCard({ change, standing, onUndo }: SettingsCardProps) {
-  const undone = undoneWords(standing);
   return (
     <div role="group" aria-label="Project changed" className={`settings-card${inEffect(standing) ? "" : " is-undone"}`}>
       <p>
@@ -25,7 +25,7 @@ export function SettingsCard({ change, standing, onUndo }: SettingsCardProps) {
           </button>
         </div>
       )}
-      {undone && <p className="muted small">{undone}</p>}
+      <UndoneNote standing={standing} />
     </div>
   );
 }

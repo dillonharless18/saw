@@ -1,5 +1,6 @@
 import type { Hearing, ProposalView } from "../bridge";
-import { proposalCardState, undoneWords, type AcceptedCard } from "./entries";
+import { proposalCardState, type AcceptedCard } from "./entries";
+import { UndoneNote } from "./UndoneNote";
 
 export const plural = (count: number) => `${count} ${count === 1 ? "note" : "notes"}`;
 
@@ -116,15 +117,17 @@ export function ProposalCard({ open, accepted, past = false, ...answers }: Propo
   return (
     <div role="group" aria-label="Proposed change" className={`proposal-card is-${state}`}>
       {open ? (
-        <OpenSummary open={open} />
+        <>
+          <OpenSummary open={open} />
+          <OpenAnswers open={open} {...answers} />
+        </>
       ) : (
         <p>
           <strong>Proposed change</strong>
         </p>
       )}
-      {open && <OpenAnswers open={open} {...answers} />}
       {state === "accepted" && accepted && <AcceptedNote accepted={accepted} past={past} />}
-      {state === "undone" && accepted && <p className="muted small">{undoneWords(accepted.standing)}</p>}
+      {state === "undone" && accepted && <UndoneNote standing={accepted.standing} />}
       {state === "discarded" && <p className="muted small">Discarded</p>}
     </div>
   );

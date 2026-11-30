@@ -326,13 +326,18 @@ export const idsWithNames = (items: readonly Listed[]) => items.map((item) => `$
 
 const isKnown = (id: string, known: readonly Listed[]) => known.length === 0 || known.some((each) => each.id === id);
 
-type CycleAsked = Pick<ProjectSettings, "cycleStartBar" | "cycleEndBar">;
+const noneAsked = (...values: unknown[]) => values.every((value) => value === null);
 
-const CYCLE_LEFT: CycleAsked = { cycleStartBar: null, cycleEndBar: null };
+type CycleAsked = Pick<ProjectSettings, "cycleStartBar" | "cycleEndBar" | "cycleStartBeat" | "cycleEndBeat">;
 
-function cycleAsked(startBar: unknown, endBar: unknown): CycleAsked | null {
-  if (startBar === null && endBar === null) return CYCLE_LEFT;
-  return isBarNumber(startBar) && isBarNumber(endBar) ? { cycleStartBar: startBar, cycleEndBar: endBar } : null;
+const CYCLE_LEFT: CycleAsked = { cycleStartBar: null, cycleEndBar: null, cycleStartBeat: null, cycleEndBeat: null };
+
+const isBeatOrNone = (value: unknown): value is number | null => value === null || isBarNumber(value);
+
+function cycleAsked(startBar: unknown, endBar: unknown, startBeat: unknown, endBeat: unknown): CycleAsked | null {
+  if (noneAsked(startBar, endBar, startBeat, endBeat)) return CYCLE_LEFT;
+  if (!isBarNumber(startBar) || !isBarNumber(endBar) || !isBeatOrNone(startBeat) || !isBeatOrNone(endBeat)) return null;
+  return { cycleStartBar: startBar, cycleEndBar: endBar, cycleStartBeat: startBeat, cycleEndBeat: endBeat };
 }
 
 type KeyAsked = Pick<ProjectSettings, "key" | "clearKey">;
@@ -354,21 +359,24 @@ const asksForAnySetting = ({ lengthBars, cycleStartBar, tempoBpm, key, clearKey 
 
 const setProjectNeeds = (input: unknown) =>
   "INVALID_INPUT: set_project needs at least one of length_bars (a whole number from 1), " +
-  "cycle_start_bar with cycle_end_bar (whole numbers from 1, both or neither), tempo_bpm (a number) and " +
+  "cycle_start_bar with cycle_end_bar (whole numbers from 1, both or neither; with them, cycle_start_beat and " +
+  "cycle_end_beat, whole numbers from 1, for a cycle that starts or ends inside a bar), tempo_bpm (a number) and " +
   `the key (key_root, one of ${NOTE_NAMES.join(" ")}, with key_scale; or key_root "${NO_KEY}" with ` +
   `key_scale "${UNCHANGED}"); 0 leaves a setting alone, and "${UNCHANGED}" leaves the key alone. ` +
   `Got ${JSON.stringify(input)}`;
 
 export function setProjectRequest(input: unknown, scales: readonly Listed[]): Checked<ProjectSettings> {
-  const { length_bars, cycle_start_bar, cycle_end_bar, tempo_bpm, key_root, key_scale } = fieldsInUse(input, {
+  const { length_bars, cycle_start_bar, cycle_end_bar, cycle_start_beat, cycle_end_beat, tempo_bpm, key_root, key_scale } = fieldsInUse(input, {
     length_bars: NOT_IN_USE,
     cycle_start_bar: NOT_IN_USE,
     cycle_end_bar: NOT_IN_USE,
+    cycle_start_beat: NOT_IN_USE,
+    cycle_end_beat: NOT_IN_USE,
     tempo_bpm: NOT_IN_USE,
     key_root: UNCHANGED,
     key_scale: UNCHANGED,
   });
-  const cycle = cycleAsked(cycle_start_bar, cycle_end_bar);
+  const cycle = cycleAsked(cycle_start_bar, cycle_end_bar, cycle_start_beat, cycle_end_beat);
   const key = keyAsked(key_root, key_scale);
   if (!isBarOrNone(length_bars) || !isTempoOrNone(tempo_bpm) || !cycle || !key) return refused(setProjectNeeds(input));
   const settings: ProjectSettings = { lengthBars: length_bars, ...cycle, tempoBpm: tempo_bpm, ...key };
@@ -401,8 +409,6 @@ const isSwitchOrLeft = (value: unknown): value is boolean | null => value === nu
 
 const isVolumeOrLeft = (value: unknown): value is number | null =>
   value === null || (isWhole(value) && value >= 0 && value <= MOST_A_VOLUME_HOLDS);
-
-const noneAsked = (...values: unknown[]) => values.every((value) => value === null);
 
 export function mixTrackRequest(input: unknown): Checked<MixChange> {
   const { track, muted, soloed, volume } = fieldsInUse(input, { volume: LEAVE_VOLUME }, ["muted", "soloed"]);

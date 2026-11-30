@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { NoteView, NotesWrite, ProposedNote, SavedChatEntry } from "../bridge";
-import { createFakeBridge, emptyProject, track } from "./fakeBridge";
+import { createFakeBridge, emptyProject, settingsAsked, track } from "./fakeBridge";
 
 const note = (pitch: number): ProposedNote => ({ pitch, startTick: 0, durationTicks: 240, velocity: 100 });
 const onTrack = (trackId: number, noteId: number, clipId = trackId): NoteView => ({
@@ -274,7 +274,7 @@ describe("the fake bridge's respondTrackChange", () => {
 
   it("makes each change on top of the settings and earlier changes, counting steps with them", async () => {
     const fake = createFakeBridge(twoTracks);
-    await fake.setProject({ lengthBars: 8, cycleStartBar: null, cycleEndBar: null, tempoBpm: null, key: null, clearKey: false });
+    await fake.setProject(settingsAsked({ lengthBars: 8 }));
 
     const result = fake.respondTrackChange({ type: "rename", track: "Synth", name: "Keys" });
 

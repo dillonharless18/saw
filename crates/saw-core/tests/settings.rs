@@ -1,7 +1,7 @@
 mod common;
 
-use common::{BAR, C4, project_with};
-use saw_core::{Command, CycleAsked, Note, NotesWrite, ProjectSettings, Session, SettingsError};
+use common::{BAR, C4, EIGHTH, project_with};
+use saw_core::{Command, CycleAsked, Note, NotesWrite, Project, ProjectSettings, Session, SettingsError, TimeSignature};
 
 const QUARTER: u64 = 960;
 
@@ -15,6 +15,25 @@ fn length(bars: u32) -> ProjectSettings {
 
 fn looping(first_bar: u32, last_bar: u32) -> ProjectSettings {
     ProjectSettings { cycle: Some(CycleAsked::bars(first_bar, last_bar)), ..ProjectSettings::default() }
+}
+
+fn beat_or_bar_line(beat: u32) -> Option<u32> {
+    (beat != 0).then_some(beat)
+}
+
+fn cycling_beats(start_bar: u32, start_beat: u32, end_bar: u32, end_beat: u32) -> ProjectSettings {
+    let cycle = CycleAsked {
+        start_beat: beat_or_bar_line(start_beat),
+        end_beat: beat_or_bar_line(end_beat),
+        ..CycleAsked::bars(start_bar, end_bar)
+    };
+    ProjectSettings { cycle: Some(cycle), ..ProjectSettings::default() }
+}
+
+fn six_eight_bars(length_bars: u32) -> Session {
+    let mut s = Session::new(Project::new(120.0, TimeSignature::new(6, 8)));
+    s.set_project(length(length_bars)).unwrap();
+    s
 }
 
 fn tempo(bpm: f64) -> ProjectSettings {
@@ -274,4 +293,102 @@ fn a_loop_is_judged_against_the_length_set_in_the_same_call() {
     s.set_project(lengthened).unwrap();
 
     assert_eq!(s.project().loop_range(), (6 * BAR, 8 * BAR));
+}
+
+#[test]
+fn a_cycle_of_the_last_two_beats_of_a_bar_runs_from_its_third_beat_to_the_next_bar_line() {
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
+
+    let change = s.set_project(cycling_beats(4, 3, 4, 4)).unwrap();
+
+    assert_eq!(s.project().loop_range(), (3 * BAR + 2 * QUARTER, 4 * BAR));
+    assert_eq!(change.changes, ["Cycle bars 1 to 4 → 4.3.000 up to 5.1.000"]);
+}
+
+#[test]
+fn a_cycle_in_beats_is_one_step_to_undo() {
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
+    s.set_project(cycling_beats(2, 3, 3, 1)).unwrap();
+    assert_eq!(s.project().loop_range(), (BAR + 2 * QUARTER, 2 * BAR + QUARTER));
+
+    s.undo().unwrap();
+
+    assert_eq!(s.project().loop_range(), (0, 4 * BAR));
+    assert_eq!(s.undo().unwrap(), None, "it was a single step");
+}
+
+#[test]
+fn a_beat_of_0_is_the_bar_line_at_the_start_and_the_whole_bar_at_the_end() {
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
+    s.set_project(cycling_beats(2, 0, 3, 2)).unwrap();
+    assert_eq!(s.project().loop_range(), (BAR, 2 * BAR + 2 * QUARTER));
+    s.set_project(cycling_beats(2, 4, 3, 0)).unwrap();
+    assert_eq!(s.project().loop_range(), (BAR + 3 * QUARTER, 3 * BAR));
+}
+
+#[test]
+fn a_cycle_off_the_bar_lines_is_described_by_its_positions_on_the_card_both_ways() {
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
+    assert_eq!(s.set_project(cycling_beats(2, 2, 2, 3)).unwrap().changes, ["Cycle bars 1 to 4 → 2.2.000 up to 2.4.000"]);
+    assert_eq!(s.set_project(cycling_beats(1, 3, 4, 2)).unwrap().changes, ["Cycle 2.2.000 up to 2.4.000 → 1.3.000 up to 4.3.000"]);
+    assert_eq!(s.set_project(cycling_beats(1, 1, 2, 4)).unwrap().changes, ["Cycle 1.3.000 up to 4.3.000 → bars 1 to 2"]);
+}
+
+#[test]
+fn beats_are_counted_as_the_meter_counts_them() {
+    let mut s = six_eight_bars(8);
+    let bar = TimeSignature::new(6, 8).ticks_per_bar();
+
+    s.set_project(cycling_beats(2, 6, 3, 1)).unwrap();
+
+    assert_eq!(s.project().loop_range(), (bar + 5 * EIGHTH, 2 * bar + EIGHTH));
+}
+
+#[test]
+fn a_beat_past_the_meter_is_refused_in_words() {
+    let mut s = six_eight_bars(8);
+    for asked in [cycling_beats(1, 7, 2, 0), cycling_beats(1, 0, 2, 7)] {
+        let refused = s.set_project(asked).unwrap_err();
+        assert_eq!(
+            refused.to_string(),
+            "nothing was changed: a bar of 6/8 has 6 beats, each an eighth note, so a cycle beat is 1 to 6, \
+             or 0 for the bar line at the start or the whole bar at the end (got beat 7)."
+        );
+    }
+    assert!(s.undo().unwrap().is_some(), "only the length was ever a step");
+    assert_eq!(s.undo().unwrap(), None);
+}
+
+#[test]
+fn a_cycle_in_beats_past_the_projects_end_is_refused_as_any_cycle_is() {
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
+    let refused = s.set_project(cycling_beats(4, 3, 5, 1)).unwrap_err();
+    assert_eq!(refused, SettingsError::BadLoopBars { first: 4, last: 5, length_bars: 4 });
+    assert_eq!(s.project().loop_range(), (0, 4 * BAR));
+}
+
+#[test]
+fn a_cycle_in_beats_is_judged_against_the_length_set_in_the_same_call() {
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
+    s.set_project(ProjectSettings { length_bars: Some(8), ..cycling_beats(7, 2, 8, 3) }).unwrap();
+    assert_eq!(s.project().loop_range(), (6 * BAR + QUARTER, 7 * BAR + 3 * QUARTER));
+}
+
+#[test]
+fn a_start_after_the_end_within_one_bar_is_refused_in_words() {
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
+    let refused = s.set_project(cycling_beats(4, 4, 4, 3)).unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "nothing was changed: the cycle must start before it ends, but in bar 4 it would start on beat 4 and end \
+         after beat 3. Give an end beat the same as the start beat or later."
+    );
+    assert_eq!(s.project().loop_range(), (0, 4 * BAR));
+}
+
+#[test]
+fn a_cycle_of_one_beat_starts_and_ends_on_the_same_beat() {
+    let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
+    s.set_project(cycling_beats(3, 2, 3, 2)).unwrap();
+    assert_eq!(s.project().loop_range(), (2 * BAR + QUARTER, 2 * BAR + 2 * QUARTER));
 }

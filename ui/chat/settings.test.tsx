@@ -223,8 +223,13 @@ describe("what Claude can do to the project", () => {
   it("is told the project's range is the cycle, and that set_project sets it", () => {
     expect(SYSTEM_PROMPT).toMatch(/project_context> block that the app adds: [^.]*\bcycle\b/);
     expect(SYSTEM_PROMPT).toContain("its length in bars, the bars the cycle plays, the tempo and the key with the set_project tool");
-    expect(SYSTEM_PROMPT).toContain("The cycle is given as whole bars");
+    expect(SYSTEM_PROMPT).toContain("The cycle is given as bars, first and last, both included, and it can be set in beats");
     expect(SYSTEM_PROMPT).not.toMatch(/bars that loop|the loop\b|, loop,/i);
+  });
+
+  it("is told to count the cycle's beats as the meter does, with 0 for the bar line or the whole bar", () => {
+    expect(SYSTEM_PROMPT).toContain("add cycle_start_beat, the beat of the first bar it starts on, and cycle_end_beat, the last beat of the last bar it plays, included");
+    expect(SYSTEM_PROMPT).toContain("Count beats as the meter does (in 6/8 a bar has six beats, each an eighth note), and give 0 for the bar line or the whole bar");
   });
 
   it("is told what set_project does and what it cannot do", () => {

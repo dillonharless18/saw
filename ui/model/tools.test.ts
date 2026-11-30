@@ -211,8 +211,31 @@ describe("the set_project tool", () => {
       { ...NOTHING, cycle_end_bar: 4 },
       { ...NOTHING, cycle_start_bar: 0, cycle_end_bar: 2 },
       { ...NOTHING, loop_start_bar: 3, loop_end_bar: 4 },
+      { ...NOTHING, cycle_start_bar: 4, cycle_end_bar: 4, cycle_start_beat: -1 },
+      { ...NOTHING, cycle_start_bar: 4, cycle_end_bar: 4, cycle_end_beat: 2.5 },
     ];
     for (const input of bad) await expect(tool.run(input)).rejects.toThrow("INVALID_INPUT");
+    expect(bridge.settingsCalls).toEqual([]);
+  });
+
+  it("sets the cycle in beats of its bars, leaving a beat of 0 to the bar line", async () => {
+    const bridge = createFakeBridge();
+    const cycles: unknown[] = [];
+    const tool = setProjectTool(bridge, (result) => cycles.push(result.project.cycleRange));
+
+    await tool.run({ ...NOTHING, cycle_start_bar: 1, cycle_end_bar: 2, cycle_start_beat: 3, cycle_end_beat: 0 });
+
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ cycleStartBar: 1, cycleEndBar: 2, cycleStartBeat: 3 })]);
+    expect(cycles).toEqual([{ startTick: 1_920, endTick: 7_680 }]);
+  });
+
+  it("refuses a beat given with both cycle bars 0, without calling the core", async () => {
+    const bridge = createFakeBridge();
+    const tool = setProjectTool(bridge, () => {});
+    for (const beats of [{ cycle_start_beat: 3, cycle_end_beat: 0 }, { cycle_start_beat: 0, cycle_end_beat: 4 }]) {
+      const asked = { ...NOTHING, cycle_start_bar: 0, cycle_end_bar: 0, tempo_bpm: 100, ...beats };
+      await expect(tool.run(asked)).rejects.toThrow(/^INVALID_INPUT: set_project needs .*cycle_start_beat/);
+    }
     expect(bridge.settingsCalls).toEqual([]);
   });
 
@@ -239,7 +262,7 @@ describe("the set_project tool", () => {
   it("has a schema strict tool use accepts", () => {
     const { inputSchema } = setProjectTool(createFakeBridge(), () => {}).spec;
     expect(inputSchema).toMatchObject({
-      required: ["length_bars", "cycle_start_bar", "cycle_end_bar", "tempo_bpm", "key_root", "key_scale"],
+      required: ["length_bars", "cycle_start_bar", "cycle_end_bar", "cycle_start_beat", "cycle_end_beat", "tempo_bpm", "key_root", "key_scale"],
       additionalProperties: false,
     });
   });
@@ -1035,6 +1058,8 @@ describe("a field of a tool that is not in use", () => {
       length_bars: 8,
       cycle_start_bar: UNUSED_NUMBER,
       cycle_end_bar: UNUSED_NUMBER,
+      cycle_start_beat: UNUSED_NUMBER,
+      cycle_end_beat: UNUSED_NUMBER,
       tempo_bpm: UNUSED_NUMBER,
       key_root: "unchanged",
       key_scale: "unchanged",
@@ -1121,6 +1146,8 @@ describe("a field of a tool that is not in use", () => {
       length_bars: UNUSED_NUMBER,
       cycle_start_bar: 1,
       cycle_end_bar: 2,
+      cycle_start_beat: UNUSED_NUMBER,
+      cycle_end_beat: UNUSED_NUMBER,
       tempo_bpm: UNUSED_NUMBER,
       key_root: LEFT_AS_IT_IS,
       key_scale: LEFT_AS_IT_IS,

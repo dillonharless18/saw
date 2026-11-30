@@ -132,13 +132,42 @@ describe("what transform_notes' input asks for", () => {
 });
 
 describe("what set_project's input asks for", () => {
-  const LEAVE = { length_bars: 0, cycle_start_bar: 0, cycle_end_bar: 0, tempo_bpm: 0, key_root: "unchanged", key_scale: "unchanged" };
-  const LEFT = { lengthBars: null, cycleStartBar: null, cycleEndBar: null, tempoBpm: null, key: null, clearKey: false };
+  const LEAVE = {
+    length_bars: 0,
+    cycle_start_bar: 0,
+    cycle_end_bar: 0,
+    cycle_start_beat: 0,
+    cycle_end_beat: 0,
+    tempo_bpm: 0,
+    key_root: "unchanged",
+    key_scale: "unchanged",
+  };
+  const LEFT = { lengthBars: null, cycleStartBar: null, cycleEndBar: null, cycleStartBeat: null, cycleEndBeat: null, tempoBpm: null, key: null, clearKey: false };
   const SCALES = [{ id: "major", name: "Major" }, { id: "minor", name: "Minor" }];
 
   it("is the settings it names, the rest left as they are", () => {
     expect(setProjectRequest({ ...LEAVE, length_bars: 8, tempo_bpm: 92.5 }, SCALES)).toEqual({ request: { ...LEFT, lengthBars: 8, tempoBpm: 92.5 } });
     expect(setProjectRequest({ ...LEAVE, cycle_start_bar: 3, cycle_end_bar: 3 }, SCALES)).toEqual({ request: { ...LEFT, cycleStartBar: 3, cycleEndBar: 3 } });
+  });
+
+  it("is a cycle in beats of its bars, a beat of 0 being the bar line or the whole bar", () => {
+    expect(setProjectRequest({ ...LEAVE, cycle_start_bar: 4, cycle_end_bar: 4, cycle_start_beat: 3, cycle_end_beat: 4 }, SCALES)).toEqual({
+      request: { ...LEFT, cycleStartBar: 4, cycleEndBar: 4, cycleStartBeat: 3, cycleEndBeat: 4 },
+    });
+    expect(setProjectRequest({ ...LEAVE, cycle_start_bar: 5, cycle_end_bar: 6, cycle_start_beat: 3 }, SCALES)).toEqual({
+      request: { ...LEFT, cycleStartBar: 5, cycleEndBar: 6, cycleStartBeat: 3 },
+    });
+  });
+
+  it("is refused for a cycle beat without the cycle bars, or one that is not a whole number from 1", () => {
+    for (const wrong of [
+      { cycle_start_beat: 3 },
+      { cycle_end_beat: 2 },
+      { cycle_start_bar: 4, cycle_end_bar: 4, cycle_start_beat: -2 },
+      { cycle_start_bar: 4, cycle_end_bar: 4, cycle_end_beat: "4" },
+    ]) {
+      expect(refusalOf(setProjectRequest({ ...LEAVE, tempo_bpm: 90, ...wrong }, SCALES)), JSON.stringify(wrong)).toMatch(/^INVALID_INPUT: set_project needs/);
+    }
   });
 
   it("is a key with its root counted from C, the project taken out of its key, or the key left", () => {

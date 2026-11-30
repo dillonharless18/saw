@@ -12,6 +12,8 @@ pub(crate) struct ProjectSettingsDto {
     length_bars: Option<u32>,
     cycle_start_bar: Option<u32>,
     cycle_end_bar: Option<u32>,
+    cycle_start_beat: Option<u32>,
+    cycle_end_beat: Option<u32>,
     tempo_bpm: Option<f64>,
     key: Option<KeyDto>,
     clear_key: bool,
@@ -28,7 +30,7 @@ pub(crate) struct SettingsResult {
 
 impl ProjectSettingsDto {
     fn into_settings(self) -> Result<ProjectSettings, String> {
-        let cycle = cycle_asked(self.cycle_start_bar, self.cycle_end_bar)?;
+        let cycle = cycle_asked((self.cycle_start_bar, self.cycle_end_bar), (self.cycle_start_beat, self.cycle_end_beat))?;
         let key = key_change_asked(self.key, self.clear_key)?;
         Ok(ProjectSettings {
             length_bars: self.length_bars,
@@ -39,10 +41,18 @@ impl ProjectSettingsDto {
     }
 }
 
-fn cycle_asked(cycle_start_bar: Option<u32>, cycle_end_bar: Option<u32>) -> Result<Option<CycleAsked>, String> {
-    match (cycle_start_bar, cycle_end_bar) {
-        (Some(start_bar), Some(end_bar)) => Ok(Some(CycleAsked::bars(start_bar, end_bar))),
-        (None, None) => Ok(None),
+fn cycle_asked(
+    (start_bar, end_bar): (Option<u32>, Option<u32>),
+    (start_beat, end_beat): (Option<u32>, Option<u32>),
+) -> Result<Option<CycleAsked>, String> {
+    match (start_bar, end_bar, start_beat.or(end_beat)) {
+        (Some(start_bar), Some(end_bar), _) => Ok(Some(CycleAsked { start_bar, start_beat, end_bar, end_beat })),
+        (None, None, None) => Ok(None),
+        (None, None, Some(_)) => Err(
+            "nothing was changed: cycle_start_beat and cycle_end_beat go with the cycle bars; give cycle_start_bar \
+             and cycle_end_bar with them"
+                .to_string(),
+        ),
         _ => Err("nothing was changed: give both cycle_start_bar and cycle_end_bar, or neither".to_string()),
     }
 }
@@ -690,6 +700,27 @@ mod tests {
             Err("nothing was changed: give both cycle_start_bar and cycle_end_bar, or neither".to_string()),
             "the cycle is checked before the key"
         );
+    }
+
+    #[test]
+    fn a_cycle_in_beats_from_the_model_becomes_the_cores() {
+        assert_eq!(
+            settings(r#"{"lengthBars":null,"cycleStartBar":4,"cycleEndBar":4,"cycleStartBeat":3,"cycleEndBeat":null,"tempoBpm":null,"key":null,"clearKey":false}"#),
+            Ok(ProjectSettings {
+                cycle: Some(CycleAsked { start_bar: 4, start_beat: Some(3), end_bar: 4, end_beat: None }),
+                ..ProjectSettings::default()
+            })
+        );
+    }
+
+    #[test]
+    fn a_cycle_beat_without_the_cycle_bars_is_refused() {
+        for beats in [r#""cycleStartBeat":3,"cycleEndBeat":null"#, r#""cycleStartBeat":null,"cycleEndBeat":2"#] {
+            assert_eq!(
+                settings(&format!(r#"{{{NO_SETTINGS},{beats},"key":null,"clearKey":false}}"#)),
+                Err("nothing was changed: cycle_start_beat and cycle_end_beat go with the cycle bars; give cycle_start_bar and cycle_end_bar with them".to_string())
+            );
+        }
     }
 
     #[test]

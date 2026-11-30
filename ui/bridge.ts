@@ -111,6 +111,8 @@ export interface ProjectSettings {
   lengthBars: number | LeftAsItIs;
   cycleStartBar: number | LeftAsItIs;
   cycleEndBar: number | LeftAsItIs;
+  cycleStartBeat: number | LeftAsItIs;
+  cycleEndBeat: number | LeftAsItIs;
   tempoBpm: number | LeftAsItIs;
   key: KeyChoice | LeftAsItIs;
   clearKey: boolean;

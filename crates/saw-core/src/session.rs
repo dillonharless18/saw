@@ -3,7 +3,7 @@ use std::fmt;
 
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
-use crate::notation::{SettingInWords, bars, bars_long, quoted, quoted_name};
+use crate::notation::{SettingInWords, bars, bars_long, beat_name, quoted, quoted_name};
 use crate::{
     Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Project, RegionError, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId,
@@ -336,16 +336,23 @@ fn length_that_will_stand(bars: u32) -> Result<Command, SettingsError> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CycleAsked {
     pub start_bar: u32,
+    pub start_beat: Option<u32>,
     pub end_bar: u32,
+    pub end_beat: Option<u32>,
 }
 
 impl CycleAsked {
     pub fn bars(start_bar: u32, end_bar: u32) -> Self {
-        Self { start_bar, end_bar }
+        Self {
+            start_bar,
+            start_beat: None,
+            end_bar,
+            end_beat: None,
+        }
     }
 
     fn ticks_within(self, time_signature: TimeSignature, length_bars: u32) -> Result<(u64, u64), SettingsError> {
-        let Self { start_bar, end_bar } = self;
+        let Self { start_bar, start_beat, end_bar, end_beat } = self;
         if !is_run_of_bars_within(start_bar, end_bar, length_bars) {
             return Err(SettingsError::BadLoopBars {
                 first: start_bar,
@@ -353,8 +360,29 @@ impl CycleAsked {
                 length_bars,
             });
         }
+        let first_beat = start_beat.map_or(Ok(1), |beat| beat_within(beat, time_signature))?;
+        let last_beat = end_beat.map_or(Ok(time_signature.numerator as u32), |beat| beat_within(beat, time_signature))?;
+        if start_bar == end_bar && first_beat > last_beat {
+            return Err(SettingsError::CycleStartsAfterItsEnd {
+                bar: start_bar,
+                start_beat: first_beat,
+                end_beat: last_beat,
+            });
+        }
         let bar = time_signature.ticks_per_bar();
-        Ok(((start_bar as u64 - 1) * bar, end_bar as u64 * bar))
+        let beat = time_signature.ticks_per_beat();
+        Ok((
+            (start_bar as u64 - 1) * bar + (first_beat as u64 - 1) * beat,
+            (end_bar as u64 - 1) * bar + last_beat as u64 * beat,
+        ))
+    }
+}
+
+fn beat_within(beat: u32, time_signature: TimeSignature) -> Result<u32, SettingsError> {
+    if (1..=time_signature.numerator as u32).contains(&beat) {
+        Ok(beat)
+    } else {
+        Err(SettingsError::BeatPastTheMeter { beat, time_signature })
     }
 }
 
@@ -373,6 +401,8 @@ pub struct SettingsChange {
 pub enum SettingsError {
     NothingAsked,
     BadLoopBars { first: u32, last: u32, length_bars: u32 },
+    BeatPastTheMeter { beat: u32, time_signature: TimeSignature },
+    CycleStartsAfterItsEnd { bar: u32, start_beat: u32, end_beat: u32 },
     Refused(CommandError),
     AlreadySo,
 }
@@ -386,6 +416,17 @@ impl fmt::Display for SettingsError {
                 f,
                 "the cycle must run from one bar to the same or a later bar, within bars 1 to {length_bars} \
                  (got {first} to {last}). Make the project longer in the same call if the cycle should reach further."
+            ),
+            SettingsError::BeatPastTheMeter { beat, time_signature: TimeSignature { numerator, denominator } } => write!(
+                f,
+                "a bar of {numerator}/{denominator} has {numerator} beats, each {}, so a cycle beat is 1 to {numerator}, \
+                 or 0 for the bar line at the start or the whole bar at the end (got beat {beat}).",
+                beat_name(*denominator)
+            ),
+            SettingsError::CycleStartsAfterItsEnd { bar, start_beat, end_beat } => write!(
+                f,
+                "the cycle must start before it ends, but in bar {bar} it would start on beat {start_beat} and end \
+                 after beat {end_beat}. Give an end beat the same as the start beat or later."
             ),
             SettingsError::Refused(reason) => write!(f, "{reason}"),
             SettingsError::AlreadySo => write!(f, "the project already has those settings"),

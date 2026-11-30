@@ -226,6 +226,8 @@ export const settingsAsked = (changed: Partial<ProjectSettings>): ProjectSetting
   lengthBars: null,
   cycleStartBar: null,
   cycleEndBar: null,
+  cycleStartBeat: null,
+  cycleEndBeat: null,
   tempoBpm: null,
   key: null,
   clearKey: false,
@@ -458,10 +460,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         after = { ...after, lengthBars: settings.lengthBars, lengthTicks: settings.lengthBars * after.ticksPerBar };
       }
       if (settings.cycleStartBar !== null && settings.cycleEndBar !== null) {
-        changes.push(`Cycle → bars ${settings.cycleStartBar} to ${settings.cycleEndBar}`);
+        const { cycleStartBar, cycleEndBar, cycleStartBeat, cycleEndBeat } = settings;
+        const beats = cycleStartBeat === null && cycleEndBeat === null ? "" : ` beats ${cycleStartBeat ?? 0} to ${cycleEndBeat ?? 0}`;
+        changes.push(`Cycle → bars ${cycleStartBar} to ${cycleEndBar}${beats}`);
         const cycleRange = {
-          startTick: (settings.cycleStartBar - 1) * after.ticksPerBar,
-          endTick: settings.cycleEndBar * after.ticksPerBar,
+          startTick: (cycleStartBar - 1) * after.ticksPerBar + ((cycleStartBeat ?? 1) - 1) * after.ticksPerBeat,
+          endTick: cycleEndBeat === null ? cycleEndBar * after.ticksPerBar : (cycleEndBar - 1) * after.ticksPerBar + cycleEndBeat * after.ticksPerBeat,
         };
         after = { ...after, cycleRange };
       }

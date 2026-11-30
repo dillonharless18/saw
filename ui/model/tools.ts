@@ -273,7 +273,7 @@ export function setProjectTool(
     spec: {
       name: "set_project",
       description:
-        "Change the project's settings: its length in bars, the bars the cycle plays, the tempo, and the key. Give the ones " +
+        "Change the project's settings: its length in bars, the bars the cycle plays (or the beats of them), the tempo, and the key. Give the ones " +
         `to change and 0 for the rest ("${UNCHANGED}" for the key); any combination in one call is one step for the user to undo. ` +
         "It takes effect at once (it is not a proposal): the user hears it, sees what changed in the chat, " +
         "and can undo it there. Length, then cycle, then tempo are applied in that order, so the cycle may " +
@@ -296,6 +296,18 @@ export function setProjectTool(
             type: "integer",
             description: "Last bar of the cycle, inclusive (the same as cycle_start_bar for a cycle of one bar), or 0.",
           },
+          cycle_start_beat: {
+            type: "integer",
+            description:
+              "The beat of cycle_start_bar the cycle starts on, counted from 1 as the meter counts beats (in 6/8, 1 to 6, " +
+              "each an eighth note), or 0 to start at the bar line. Only with the cycle bars.",
+          },
+          cycle_end_beat: {
+            type: "integer",
+            description:
+              "The last beat of cycle_end_bar the cycle plays, inclusive, counted the same way, or 0 to play the whole bar. " +
+              "Only with the cycle bars.",
+          },
           tempo_bpm: {
             type: "number",
             description:
@@ -317,7 +329,7 @@ export function setProjectTool(
               oneOfOnceKnown(scales),
           },
         },
-        required: ["length_bars", "cycle_start_bar", "cycle_end_bar", "tempo_bpm", "key_root", "key_scale"],
+        required: ["length_bars", "cycle_start_bar", "cycle_end_bar", "cycle_start_beat", "cycle_end_beat", "tempo_bpm", "key_root", "key_scale"],
         additionalProperties: false,
       },
     },

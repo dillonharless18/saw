@@ -212,4 +212,12 @@ mod tests {
         assert_eq!(the_region_read_as(&regions, RegionKey { source_start: 1, ..key }, &buffer), None);
         assert!(buffer.is(&buffer.clone()));
     }
+
+    #[test]
+    fn the_items_starting_on_a_tick_are_those_of_that_tick_alone_in_their_order() {
+        let items: [(u64, char); 5] = [(0, 'a'), (10, 'b'), (10, 'c'), (10, 'd'), (20, 'e')];
+        let on_tick = |tick| starting_on(&items, tick, |&(t, _)| t).map(|&(_, name)| name).collect::<String>();
+
+        assert_eq!([0, 5, 10, 20, 30].map(on_tick), ["a", "", "bcd", "e", ""]);
+    }
 }

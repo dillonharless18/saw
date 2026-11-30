@@ -419,7 +419,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     bridge.toggle().catch((error) => console.error("could not start or stop playback:", error));
   }, [bridge]);
 
-  const show = useCallback((result: Promise<EditResult>, after?: (made: EditResult) => void) => {
+  const show = useCallback(<Made extends EditResult>(result: Promise<Made>, after?: (made: Made) => void) => {
     result
       .finally(() => setCoreAnswers((count) => count + 1))
       .then((made) => {
@@ -448,7 +448,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   }, []);
 
   const showOrSay = useCallback(
-    (result: Promise<EditResult>, refused: string, then: (made: EditResult) => void, settles: string[] = [refused]) => {
+    <Made extends EditResult>(result: Promise<Made>, refused: string, then: (made: Made) => void, settles: string[] = [refused]) => {
       show(result, (made) => {
         setNotice(clearedIfStartsWith(...settles));
         then(made);
@@ -653,15 +653,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     if (!proposal) return;
     const { id } = proposal;
     const newestStepBefore = stepAnUndoWouldUndo.current;
-    const result = bridge.acceptProposal(id);
-    result
-      .then(({ accepted, variation, notes, project }) => {
-        if (!accepted) return;
-        const step = acceptedStep(newestStepBefore, project.doneSteps);
-        setAcceptedProposals((all) => [...all, { id, variation, added: notes.length, step }]);
-      })
-      .catch(() => {});
-    showOrSay(result, PROPOSAL_NOT_APPLIED, () => {});
+    showOrSay(bridge.acceptProposal(id), PROPOSAL_NOT_APPLIED, ({ accepted, variation, notes, project }) => {
+      if (!accepted) return;
+      const step = acceptedStep(newestStepBefore, project.doneSteps);
+      setAcceptedProposals((all) => [...all, { id, variation, added: notes.length, step }]);
+    });
   }, [bridge, proposal, showOrSay]);
 
   const rejectProposal = useCallback(() => {

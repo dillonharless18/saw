@@ -315,6 +315,12 @@ describe("the pointer over the roll", () => {
     expect(cursorAt({ x: -10, y: 230 }, [note], viewport, [{ pitch: 36 }], true)).toBe("pointer");
   });
 
+  it("draws the pencil from its picture with its tip at the bottom left, and a crosshair where no picture can be shown", () => {
+    expect(PENCIL_CURSOR).toBe(
+      `url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'20'%20height%3D'20'%20viewBox%3D'0%200%2020%2020'%3E%3Cpath%20d%3D'M2%2018l1.5-5L14%202.5l3.5%203.5L7%2016.5z'%20fill%3D'white'%20stroke%3D'black'%20stroke-width%3D'1.2'%20stroke-linejoin%3D'round'%2F%3E%3Cpath%20d%3D'M2%2018l1.5-5%203.5%203.5z'%20fill%3D'black'%2F%3E%3C%2Fsvg%3E") 2 18, crosshair`,
+    );
+  });
+
   it("is a pointer in the step grid's gutter, where a pad's name is pressed to hear it", () => {
     expect(cursorAt({ x: -10, y: 230 }, [note], viewport, [{ pitch: 36 }], false)).toBe("pointer");
     expect(cursorAt({ x: -10, y: 230 }, [note], viewport, null, false)).toBe("default");

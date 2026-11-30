@@ -1,5 +1,5 @@
 import { messageOf } from "../errors";
-import type { ModelMessage, ModelProvider, ModelRequest, ModelTurn, ToolCall, ToolResult, ToolSpec } from "./provider";
+import type { ModelEvent, ModelMessage, ModelProvider, ModelRequest, ModelTurn, ToolCall, ToolResult, ToolSpec } from "./provider";
 
 export interface Tool {
   spec: ToolSpec;
@@ -49,6 +49,11 @@ const NO_RESULT = "the model provider ended a turn without a result";
 const isStopped = (signal?: AbortSignal) => signal?.aborted === true;
 
 const textAfter = (textSoFar: string, event: StreamedText) => (event.type === "text" ? textSoFar + event.delta : "");
+
+const streamedAfter = (streamed: StreamedTurn, event: ModelEvent): StreamedTurn =>
+  event.type === "turn"
+    ? { ...streamed, turn: event.turn }
+    : { ...streamed, textSoFar: textAfter(streamed.textSoFar, event) };
 
 const requestOf = (setup: ChatSetup, messages: readonly ModelMessage[]): ModelRequest => ({
   system: setup.system,
@@ -114,22 +119,18 @@ async function streamOneTurn(
   onEvent: (event: ChatEvent) => void,
   signal?: AbortSignal,
 ): Promise<StreamedTurn> {
-  let turn: ModelTurn | null = null;
-  let textSoFar = "";
+  let streamed: StreamedTurn = { turn: null, textSoFar: "" };
   const request = requestOf(setup, messages);
   try {
     for await (const event of setup.provider.streamTurn(request, signal)) {
-      if (event.type === "turn") turn = event.turn;
-      else {
-        textSoFar = textAfter(textSoFar, event);
-        onEvent(event);
-      }
+      streamed = streamedAfter(streamed, event);
+      if (event.type !== "turn") onEvent(event);
       if (isStopped(signal)) break;
     }
   } catch (error) {
     if (!isStopped(signal)) throw error;
   }
-  return { turn, textSoFar };
+  return streamed;
 }
 
 export async function ask(

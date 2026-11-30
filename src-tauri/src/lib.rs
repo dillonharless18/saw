@@ -816,9 +816,10 @@ fn api_key_to_save(key: &str) -> Result<&str, String> {
     Ok(key)
 }
 
-fn free_what_was_handed_back_and_read_the_playhead(engine: &mut EngineHandle) -> (u64, TransportView) {
+fn report_once(engine: &Mutex<EngineHandle>) -> Option<(u64, TransportView)> {
+    let mut engine = engine.lock().ok()?;
     engine.free_what_the_audio_thread_handed_back();
-    (engine.playhead_tick(), TransportView::of(engine))
+    Some((engine.playhead_tick(), TransportView::of(&engine)))
 }
 
 fn spawn_engine_reporter(app: AppHandle, engine: Arc<Mutex<EngineHandle>>) {
@@ -827,7 +828,7 @@ fn spawn_engine_reporter(app: AppHandle, engine: Arc<Mutex<EngineHandle>>) {
         let mut transport = LastSent::default();
         loop {
             thread::sleep(REPORT_INTERVAL);
-            let Ok((tick, transport_now)) = engine.lock().map(|mut e| free_what_was_handed_back_and_read_the_playhead(&mut e)) else {
+            let Some((tick, transport_now)) = report_once(&engine) else {
                 return;
             };
             if transport.changed_to(transport_now) {

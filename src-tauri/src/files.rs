@@ -401,6 +401,23 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_chosen_as_typed_is_saved_to_even_when_it_is_already_there() {
+        let typed = PathBuf::from("/Music/Song.saw");
+        assert_eq!(folder_to_save_as_chosen(ChosenFolder::AsTyped(typed.clone()), |_| true), Ok(typed.clone()));
+        assert_eq!(folder_to_save_as_chosen(ChosenFolder::AsTyped(typed.clone()), |_| false), Ok(typed));
+    }
+
+    #[test]
+    fn a_folder_given_the_ending_is_saved_to_only_when_nothing_is_there_by_that_name() {
+        let given = PathBuf::from("/Music/Song.saw");
+        assert_eq!(folder_to_save_as_chosen(ChosenFolder::EndingAdded(given.clone()), |_| false), Ok(given.clone()));
+        assert_eq!(
+            folder_to_save_as_chosen(ChosenFolder::EndingAdded(given.clone()), |folder| folder == given),
+            Err("Could not save: “Song.saw” is already there. Save again and choose it by its full name, or another name.".to_string())
+        );
+    }
+
+    #[test]
     fn a_folder_given_the_ending_that_is_already_there_is_refused_by_its_full_name() {
         assert_eq!(
             already_there_words(Path::new("/Music/Song.saw")),

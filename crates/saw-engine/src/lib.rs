@@ -512,14 +512,24 @@ impl AudioProcessor {
     }
 
     fn move_to(&mut self, frame: u64) {
+        self.place_at(frame);
+        self.release_every_held_note();
+    }
+
+    fn place_at(&mut self, frame: u64) {
         self.position = frame;
         self.next_note = self.sequence.first_note_at_or_after(frame);
-        self.release_every_held_note();
     }
 
     fn release_every_held_note(&mut self) {
         self.synth.release_all();
         self.one_note.release_all();
+    }
+
+    fn reset_every_source(&mut self) {
+        self.synth.reset();
+        self.one_note.reset();
+        self.drums.reset();
     }
 
     fn home(&self) -> u64 {
@@ -586,11 +596,8 @@ impl AudioProcessor {
     fn rewind_when_silent(&mut self) {
         let home = self.home();
         if !self.playing && self.position != home {
-            self.position = home;
-            self.next_note = self.sequence.first_note_at_or_after(home);
-            self.synth.reset();
-            self.one_note.reset();
-            self.drums.reset();
+            self.place_at(home);
+            self.reset_every_source();
         }
     }
 }

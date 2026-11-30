@@ -223,6 +223,33 @@ function changeTracks(before: TrackLists, change: TrackChange): TracksChanged {
 
 const keyLine = (key: KeyChoice) => `Key → root ${key.root}, ${key.scale}`;
 
+interface CycleSet {
+  cycleStartBar: number;
+  cycleEndBar: number;
+  cycleStartBeat: number | null;
+  cycleEndBeat: number | null;
+}
+
+const setsACycle = (settings: ProjectSettings): settings is ProjectSettings & CycleSet =>
+  settings.cycleStartBar !== null && settings.cycleEndBar !== null;
+
+const cycleBeatsWords = ({ cycleStartBeat, cycleEndBeat }: CycleSet) =>
+  cycleStartBeat === null && cycleEndBeat === null ? "" : ` beats ${cycleStartBeat ?? 0} to ${cycleEndBeat ?? 0}`;
+
+const cycleLine = (cycle: CycleSet) => `Cycle → bars ${cycle.cycleStartBar} to ${cycle.cycleEndBar}${cycleBeatsWords(cycle)}`;
+
+const FIRST_BEAT = 1;
+
+function cycleRangeOf(
+  { cycleStartBar, cycleEndBar, cycleStartBeat, cycleEndBeat }: CycleSet,
+  { ticksPerBar, ticksPerBeat }: Pick<ProjectView, "ticksPerBar" | "ticksPerBeat">,
+) {
+  const barStart = (bar: number) => (bar - 1) * ticksPerBar;
+  const startTick = barStart(cycleStartBar) + ((cycleStartBeat ?? FIRST_BEAT) - 1) * ticksPerBeat;
+  if (cycleEndBeat === null) return { startTick, endTick: cycleEndBar * ticksPerBar };
+  return { startTick, endTick: barStart(cycleEndBar) + cycleEndBeat * ticksPerBeat };
+}
+
 const tracksCopied = (project: ProjectView, copy: BarsCopy) => (copy.track === null ? project.tracks.map((t) => t.name) : [copy.track]);
 
 const copyWrite = (copy: BarsCopy, track: string, into: number | null): NotesWrite => ({
@@ -471,15 +498,9 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         changes.push(`Length ${after.lengthBars} → ${settings.lengthBars} bars`);
         after = { ...after, lengthBars: settings.lengthBars, lengthTicks: settings.lengthBars * after.ticksPerBar };
       }
-      if (settings.cycleStartBar !== null && settings.cycleEndBar !== null) {
-        const { cycleStartBar, cycleEndBar, cycleStartBeat, cycleEndBeat } = settings;
-        const beats = cycleStartBeat === null && cycleEndBeat === null ? "" : ` beats ${cycleStartBeat ?? 0} to ${cycleEndBeat ?? 0}`;
-        changes.push(`Cycle → bars ${cycleStartBar} to ${cycleEndBar}${beats}`);
-        const cycleRange = {
-          startTick: (cycleStartBar - 1) * after.ticksPerBar + ((cycleStartBeat ?? 1) - 1) * after.ticksPerBeat,
-          endTick: cycleEndBeat === null ? cycleEndBar * after.ticksPerBar : (cycleEndBar - 1) * after.ticksPerBar + cycleEndBeat * after.ticksPerBeat,
-        };
-        after = { ...after, cycleRange };
+      if (setsACycle(settings)) {
+        changes.push(cycleLine(settings));
+        after = { ...after, cycleRange: cycleRangeOf(settings, after) };
       }
       if (settings.tempoBpm !== null) {
         changes.push(`Tempo ${after.tempoBpm} → ${settings.tempoBpm} bpm`);

@@ -313,7 +313,7 @@ fn parse_file<T: serde::de::DeserializeOwned>(text: &str, kind: &FileKind) -> Re
 
 fn check_json(text: &str, kind: &FileKind) -> Result<(), StorageError> {
     let called = kind.called;
-    if text.trim().is_empty() {
+    if is_blank(text) {
         return Err(damaged(format!("the {called} is empty")));
     }
     serde_json::from_str::<MakesSense>(text).map(|_| ()).map_err(|e| {
@@ -720,7 +720,7 @@ impl TrackFile {
     }
 
     fn is_unnamed(&self) -> bool {
-        self.name.trim().is_empty()
+        is_blank(&self.name)
     }
 
     fn check_name_tells_it_apart(&self, earlier: &HashSet<String>) -> Result<(), StorageError> {
@@ -821,12 +821,20 @@ impl ClipFile {
         }
         check_note_counter(clip, self.next_note_id, last_id)?;
         Ok(Clip {
-            name: crate::clip_name(self.name.as_deref().filter(|name| !name.trim().is_empty()).unwrap_or(its_track)),
+            name: crate::clip_name(saved_name_or(self.name.as_deref(), its_track)),
             length_ticks: self.length_ticks,
             content: ClipContent::Midi { notes },
             next_note_id: self.next_note_id,
         })
     }
+}
+
+fn saved_name_or<'a>(saved: Option<&'a str>, its_track: &'a str) -> &'a str {
+    saved.filter(|name| !is_blank(name)).unwrap_or(its_track)
+}
+
+fn is_blank(text: &str) -> bool {
+    text.trim().is_empty()
 }
 
 fn check_note_counter(clip: u32, next_note_id: u32, last_id: u32) -> Result<(), StorageError> {

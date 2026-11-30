@@ -55,11 +55,13 @@ fn pad_called(word: &str) -> Option<Pad> {
     PADS.into_iter().find(|pad| pad_word(*pad) == wanted)
 }
 
+const HOW_ONE_NOTE_AT_A_TIME_PLAYS: &str = "plays one note at a time and glides into a note that starts before the one before it ends";
+
 fn sound_in_words(sound: Sound) -> String {
     match sound.told_as() {
         None => "a synth".to_string(),
         Some(what) if sound.is_kit() => format!("{what}: {}", pad_words()),
-        Some(what) if sound.plays_one_note_at_a_time() => format!("{what} that plays one note at a time and glides into a note that starts before the one before it ends"),
+        Some(what) if sound.plays_one_note_at_a_time() => format!("{what} that {HOW_ONE_NOTE_AT_A_TIME_PLAYS}"),
         Some(what) => what.to_string(),
     }
 }

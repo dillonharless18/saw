@@ -12,7 +12,7 @@ struct Reading {
     buffer: SampleBuffer,
     route: Route,
     read_at: usize,
-    end: usize,
+    source_end: usize,
     heard_for: usize,
     held: bool,
     released_left: f32,
@@ -26,7 +26,7 @@ impl Reading {
             buffer: region.buffer.clone(),
             route: Route::Track(region.level_slot),
             read_at: region.source_at(frame),
-            end: region.source_end(),
+            source_end: region.source_end(),
             heard_for: 0,
             held: true,
             released_left: FULL,
@@ -41,7 +41,7 @@ impl Reading {
     fn kept_as(&mut self, region: Option<&SequenceRegion>, slot_of_its_track: Option<usize>, levels_before: &[f32]) {
         match region.filter(|region| self.held && region.source_end() > self.read_at) {
             Some(region) => {
-                self.end = region.source_end();
+                self.source_end = region.source_end();
                 self.route = self.route.moved_to(region.level_slot);
             }
             None => {
@@ -53,7 +53,7 @@ impl Reading {
 
     fn next_sample(&mut self, fade: &EdgeFade) -> Stereo {
         let frame = self.buffer.frames().get(self.read_at).copied().unwrap_or(Stereo::SILENCE);
-        let gain = fade.at_edges(self.heard_for, self.end.saturating_sub(self.read_at)) * self.released_left;
+        let gain = fade.at_edges(self.heard_for, self.source_end.saturating_sub(self.read_at)) * self.released_left;
         self.last = frame * gain;
         self.read_at += 1;
         self.heard_for += 1;
@@ -64,7 +64,7 @@ impl Reading {
     }
 
     fn is_over(&self) -> bool {
-        self.read_at >= self.end || self.released_left == GONE
+        self.read_at >= self.source_end || self.released_left == GONE
     }
 }
 
@@ -346,7 +346,7 @@ mod tests {
         regions[0].level_slot = 2;
         regions[0].end_frame = 500;
         player.retain(&regions, |_| Some(2), &AT_REST);
-        let kept = player.voices[0].reading.as_ref().map(|r| (r.held, r.end, r.route));
+        let kept = player.voices[0].reading.as_ref().map(|r| (r.held, r.source_end, r.route));
         regions[0].end_frame = 100;
         player.retain(&regions, |_| Some(2), &AT_REST);
         let cut_short = player.voices[0].reading.as_ref().map(|r| r.held);

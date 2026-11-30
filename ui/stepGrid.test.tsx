@@ -1,11 +1,3 @@
-// Seam: the step grid, through the UI: a drum track's pads against the
-// Grid setting's steps, worked on with the same clicks and drags as a synth's notes.
-//
-// The bridge is faked at the IPC boundary. jsdom lays nothing out, so the
-// grid is given a fixed size: after the 76 px gutter of pad names, 736 px
-// for two bars, which is 23 px to a 1/16 step; and 480 px tall, 60 px to
-// each of the eight pads, the open hat at the top and the kick at the foot.
-
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -27,23 +19,21 @@ const DRUMS = 2;
 const KICK = PADS[0].pitch;
 const SNARE = PADS[1].pitch;
 const OPEN_HAT = PADS[7].pitch;
-/** How wide a 1/16 step and how tall a pad's row are at the fixed size. */
-const STEP_PX = 23;
-const ROW_PX = 60;
-/** The velocity every new hit is given. */
+const FIXED_GRID_WIDTH_FOR_TWO_BARS = 736;
+const FIXED_ROLL_HEIGHT = 480;
+const SIXTEENTHS_IN_TWO_BARS = 32;
+const STEP_PX = FIXED_GRID_WIDTH_FOR_TWO_BARS / SIXTEENTHS_IN_TWO_BARS;
+const ROW_PX = FIXED_ROLL_HEIGHT / PADS.length;
 const HIT_VELOCITY = 100;
 const EIGHTH = 2 * GRID_STEP;
 
-/** The middle of the cell at 1/16 step `step` (from 0) of the pad `pitch`. */
-const cell = (step: number, pitch: number) => ({
-  clientX: PAD_GUTTER + (step + 0.5) * STEP_PX,
+const middleOfCell = (sixteenthFrom0: number, pitch: number) => ({
+  clientX: PAD_GUTTER + (sixteenthFrom0 + 0.5) * STEP_PX,
   clientY: (OPEN_HAT - pitch + 0.5) * ROW_PX,
 });
-/** A pad's name, in the gutter. */
-const padName = (pitch: number) => ({ clientX: 20, clientY: (OPEN_HAT - pitch + 0.5) * ROW_PX });
+const padNameInTheGutter = (pitch: number) => ({ clientX: 20, clientY: (OPEN_HAT - pitch + 0.5) * ROW_PX });
 
 let nextId = 0;
-/** A hit on `pitch` at 1/16 step `step`. */
 const hitAt = (step: number, pitch: number, startTick = step * GRID_STEP): NoteView => ({
   clipId: 2,
   noteId: (nextId += 1),
@@ -62,7 +52,6 @@ const addHit = (step: number, pitch: number, durationTicks = GRID_STEP) => ({
   velocity: HIT_VELOCITY,
 });
 
-/** Kicks on steps 0 and 4, and a snare on step 4. */
 const kick0 = hitAt(0, KICK);
 const kick4 = hitAt(4, KICK);
 const snare4 = hitAt(4, SNARE);
@@ -72,7 +61,6 @@ const beat: ProjectView = {
   notes: [...project.notes, kick0, kick4, snare4],
 };
 
-/** The app with `open`, showing its drum track. */
 async function renderDrums(open: ProjectView = beat) {
   const bridge = createFakeBridge(open);
   const provider = createScriptedProvider();
@@ -100,28 +88,28 @@ describe("a click on the step grid", () => {
   it("puts a hit in an empty cell: on that pad, at that step, a step long, at the one velocity", async () => {
     const { bridge, canvas } = await renderDrums();
 
-    await addNoteByHand(canvas, cell(2, SNARE));
+    await addNoteByHand(canvas, middleOfCell(2, SNARE));
 
     expect(bridge.commands).toEqual([addHit(2, SNARE)]);
   });
 
   it("leaves the hit it put down selected, as a note drawn on a synth track is", async () => {
     const { bridge, canvas } = await renderDrums();
-    // As the core answers: with the project and the note the edit made.
     const made = hitAt(2, SNARE);
-    bridge.respond = () => ({ project: { ...beat, notes: [...beat.notes, made] }, notes: [ref(made)] });
+    const theCoreAnswersWithTheProjectAndTheHitMade = () => ({ project: { ...beat, notes: [...beat.notes, made] }, notes: [ref(made)] });
+    bridge.respond = theCoreAnswersWithTheProjectAndTheHitMade;
 
-    await addNoteByHand(canvas, cell(2, SNARE));
+    await addNoteByHand(canvas, middleOfCell(2, SNARE));
 
     expect(selected()).toBe("1 note selected");
   });
 
   it("puts nothing down with a single click on an empty cell, and lets go of the selection", async () => {
     const { bridge, canvas } = await renderDrums();
-    await click(canvas, cell(4, KICK));
+    await click(canvas, middleOfCell(4, KICK));
     expect(selected()).toBe("1 note selected");
 
-    await click(canvas, cell(2, SNARE), { detail: 1 });
+    await click(canvas, middleOfCell(2, SNARE), { detail: 1 });
 
     expect(bridge.commands).toEqual([]);
     expect(selected()).toBeNull();
@@ -130,7 +118,7 @@ describe("a click on the step grid", () => {
   it("puts one hit in an empty cell double-clicked", async () => {
     const { bridge, canvas } = await renderDrums();
 
-    await doubleClick(canvas, cell(6, KICK));
+    await doubleClick(canvas, middleOfCell(6, KICK));
 
     expect(bridge.commands).toEqual([addHit(6, KICK)]);
   });
@@ -143,7 +131,7 @@ describe("a click on the step grid", () => {
     });
     const canvas = screen.getByLabelText("Step grid");
 
-    await click(canvas, cell(2, SNARE), { detail: 1 });
+    await click(canvas, middleOfCell(2, SNARE), { detail: 1 });
     await pressKey("Enter");
 
     expect(bridge.commands).toEqual([]);
@@ -154,7 +142,7 @@ describe("a click on the step grid", () => {
   it("selects the hit it lands on, as on a synth track, and changes nothing", async () => {
     const { bridge, canvas } = await renderDrums();
 
-    await click(canvas, cell(4, KICK));
+    await click(canvas, middleOfCell(4, KICK));
 
     expect(selected()).toBe("1 note selected");
     expect(bridge.commands).toEqual([]);
@@ -163,11 +151,11 @@ describe("a click on the step grid", () => {
   it("adds to the selection with Shift, and lets go of a hit already in it", async () => {
     const { canvas } = await renderDrums();
 
-    await click(canvas, cell(4, KICK));
-    await click(canvas, cell(4, SNARE), { shiftKey: true });
+    await click(canvas, middleOfCell(4, KICK));
+    await click(canvas, middleOfCell(4, SNARE), { shiftKey: true });
     expect(selected()).toBe("2 notes selected");
 
-    await click(canvas, cell(4, KICK), { shiftKey: true });
+    await click(canvas, middleOfCell(4, KICK), { shiftKey: true });
     expect(selected()).toBe("1 note selected");
   });
 });
@@ -176,19 +164,18 @@ describe("a drag on the step grid", () => {
   it("moves the hit it begins on to another step and another pad, as a note is moved", async () => {
     const { bridge, canvas } = await renderDrums();
 
-    await drag(canvas, cell(4, KICK), cell(6, SNARE));
+    await drag(canvas, middleOfCell(4, KICK), middleOfCell(6, SNARE));
 
     expect(bridge.commands).toEqual([
       { type: "moveNotes", notes: [ref(kick4)], deltaTicks: 2 * GRID_STEP, deltaPitch: SNARE - KICK },
     ]);
   });
 
-  it("does not take a hit off the pads, however far up it is dragged", async () => {
+  it("does not take a hit off the pads, however far above the open hat's top row it is dragged", async () => {
     const hat = hitAt(2, OPEN_HAT);
     const { bridge, canvas } = await renderDrums({ ...beat, notes: [...beat.notes, hat] });
 
-    // The open hat is the top row: there is no pad above it to go to.
-    await drag(canvas, cell(2, OPEN_HAT), { ...cell(2, OPEN_HAT), clientY: -200 });
+    await drag(canvas, middleOfCell(2, OPEN_HAT), { ...middleOfCell(2, OPEN_HAT), clientY: -200 });
 
     expect(bridge.commands).toEqual([]);
   });
@@ -196,9 +183,9 @@ describe("a drag on the step grid", () => {
   it("on the end of a hit changes its length, as a note's is changed", async () => {
     const { bridge, canvas } = await renderDrums();
 
-    // The last pixels of the kick on step 4, dragged a step to the right.
-    const end = { ...cell(4, KICK), clientX: PAD_GUTTER + 5 * STEP_PX - 2 };
-    await drag(canvas, end, { ...end, clientX: end.clientX + STEP_PX });
+    const lastPixelsOfKick4 = { ...middleOfCell(4, KICK), clientX: PAD_GUTTER + 5 * STEP_PX - 2 };
+    const aStepToTheRight = { ...lastPixelsOfKick4, clientX: lastPixelsOfKick4.clientX + STEP_PX };
+    await drag(canvas, lastPixelsOfKick4, aStepToTheRight);
 
     expect(bridge.commands).toEqual([{ type: "resizeNotes", notes: [ref(kick4)], deltaTicks: GRID_STEP }]);
   });
@@ -206,7 +193,7 @@ describe("a drag on the step grid", () => {
   it("over empty cells boxes the hits it crosses, and puts none down", async () => {
     const { bridge, canvas } = await renderDrums();
 
-    await drag(canvas, cell(3, SNARE), cell(5, KICK));
+    await drag(canvas, middleOfCell(3, SNARE), middleOfCell(5, KICK));
 
     expect(selected()).toBe("2 notes selected");
     expect(bridge.commands).toEqual([]);
@@ -219,7 +206,7 @@ describe("the pencil on the step grid", () => {
     const { bridge, canvas } = await renderDrums();
     await pressKey("p");
 
-    await click(canvas, cell(2, SNARE), { detail: 1 });
+    await click(canvas, middleOfCell(2, SNARE), { detail: 1 });
 
     expect(bridge.commands).toEqual([addHit(2, SNARE)]);
   });
@@ -228,7 +215,7 @@ describe("the pencil on the step grid", () => {
     const { bridge, canvas } = await renderDrums();
     await pressKey("p");
 
-    await drag(canvas, cell(2, SNARE), { ...cell(4, KICK), clientX: PAD_GUTTER + 4.8 * STEP_PX });
+    await drag(canvas, middleOfCell(2, SNARE), { ...middleOfCell(4, KICK), clientX: PAD_GUTTER + 4.8 * STEP_PX });
 
     expect(bridge.commands).toEqual([addHit(2, SNARE, 3 * GRID_STEP)]);
     expect(selected()).toBeNull();
@@ -238,7 +225,7 @@ describe("the pencil on the step grid", () => {
     const { bridge, canvas } = await renderDrums();
     await pressKey("p");
 
-    await drag(canvas, cell(4, KICK), cell(6, KICK));
+    await drag(canvas, middleOfCell(4, KICK), middleOfCell(6, KICK));
 
     expect(bridge.commands).toEqual([{ type: "moveNotes", notes: [ref(kick4)], deltaTicks: 2 * GRID_STEP, deltaPitch: 0 }]);
   });
@@ -254,20 +241,18 @@ describe("the Grid setting", () => {
     const { bridge, canvas } = await renderDrums();
     await setGrid(EIGHTH);
 
-    // Step 3 of the sixteenths is in the second eighth.
-    await addNoteByHand(canvas, cell(3, SNARE));
+    const sixteenth3InTheSecondEighth = middleOfCell(3, SNARE);
+    await addNoteByHand(canvas, sixteenth3InTheSecondEighth);
 
     expect(bridge.commands).toEqual([{ ...addHit(2, SNARE), durationTicks: EIGHTH }]);
   });
 
-  it("leaves the hits there as they are: a sixteenth is still a sixteenth wide on a grid of eighths", async () => {
+  it("leaves the hits there as they are: a sixteenth is still a sixteenth wide on a grid of eighths, so a click just past one adds a second hit on its moment, at the start of the eighth", async () => {
     const { bridge, canvas } = await renderDrums();
     await setGrid(EIGHTH);
 
-    // The kick on step 4 still ends where step 5 begins, so a click there is on empty grid, not on
-    // the kick. As on a synth track it adds at the start of the eighth it is in, which is where
-    // the kick is: two hits on one moment. (Whether a drum track should refuse that is the user's to say.)
-    await addNoteByHand(canvas, cell(5, KICK));
+    const emptyGridJustPastKick4 = middleOfCell(5, KICK);
+    await addNoteByHand(canvas, emptyGridJustPastKick4);
 
     expect(bridge.commands).toEqual([{ ...addHit(4, KICK), durationTicks: EIGHTH }]);
   });
@@ -277,7 +262,7 @@ describe("the Grid setting", () => {
     const { bridge, canvas } = await renderDrums({ ...beat, notes: [...beat.notes, between] });
     await setGrid(EIGHTH);
 
-    await click(canvas, cell(1, SNARE));
+    await click(canvas, middleOfCell(1, SNARE));
     await pressKey("Delete");
 
     expect(bridge.commands).toEqual([{ type: "deleteNotes", notes: [ref(between)] }]);
@@ -287,7 +272,7 @@ describe("the Grid setting", () => {
 describe("the selected hits", () => {
   it("are duplicated as notes are: a copy a step after", async () => {
     const { bridge, canvas } = await renderDrums();
-    await click(canvas, cell(4, KICK));
+    await click(canvas, middleOfCell(4, KICK));
 
     await pressKey("d", { metaKey: true });
 
@@ -296,13 +281,13 @@ describe("the selected hits", () => {
 
   it("are copied and pasted at the playhead as notes are", async () => {
     const { bridge, canvas } = await renderDrums();
-    await click(canvas, cell(4, SNARE));
+    await click(canvas, middleOfCell(4, SNARE));
 
     await pressKey("c", { metaKey: true });
     await pressKey("v", { metaKey: true });
 
-    // The playhead is at the start.
-    expect(bridge.batches).toEqual([[addHit(0, SNARE)]]);
+    const playheadAtTheStart = 0;
+    expect(bridge.batches).toEqual([[addHit(playheadAtTheStart, SNARE)]]);
   });
 
   it("are all of them with Command-A, and Delete takes them away", async () => {
@@ -321,8 +306,8 @@ describe("a pad's name", () => {
   it("plays the pad when it is clicked, and changes nothing", async () => {
     const { bridge, canvas } = await renderDrums();
 
-    await click(canvas, padName(SNARE));
-    await click(canvas, padName(OPEN_HAT));
+    await click(canvas, padNameInTheGutter(SNARE));
+    await click(canvas, padNameInTheGutter(OPEN_HAT));
 
     expect(bridge.auditions).toEqual([SNARE, OPEN_HAT]);
     expect(bridge.commands).toEqual([]);
@@ -335,7 +320,7 @@ describe("a pad's name", () => {
     box.focus();
     expect(document.activeElement).toBe(box);
 
-    await click(canvas, padName(SNARE));
+    await click(canvas, padNameInTheGutter(SNARE));
 
     expect(document.activeElement).not.toBe(box);
   });
@@ -363,18 +348,16 @@ describe("the piano roll", () => {
 });
 
 describe("what the step grid draws", () => {
-  // A stand-in drawing context counts the rectangles filled since the roll was last wiped.
-  let filled = 0;
+  let rectsFilledSinceTheRollWasWiped = 0;
   useCanvasStandIn((method) => {
-    if (method === "fillRect") filled += 1;
-    if (method === "clearRect") filled = 0;
+    if (method === "fillRect") rectsFilledSinceTheRollWasWiped += 1;
+    if (method === "clearRect") rectsFilledSinceTheRollWasWiped = 0;
   });
 
   it("is a cell for every step of every pad, whether or not it holds a hit", async () => {
     await renderDrums({ ...beat, notes: project.notes });
 
-    // Two bars of sixteenths for eight pads.
-    expect(filled).toBeGreaterThanOrEqual(8 * 32);
+    expect(rectsFilledSinceTheRollWasWiped).toBeGreaterThanOrEqual(PADS.length * SIXTEENTHS_IN_TWO_BARS);
   });
 
   it("and no such cells on a piano roll", async () => {
@@ -382,6 +365,6 @@ describe("what the step grid draws", () => {
     await user.click(screen.getByRole("button", { name: "Synth" }));
     await act(async () => {});
 
-    expect(filled).toBeLessThan(8 * 32);
+    expect(rectsFilledSinceTheRollWasWiped).toBeLessThan(PADS.length * SIXTEENTHS_IN_TWO_BARS);
   });
 });

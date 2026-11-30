@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ClipView } from "../bridge";
+import { clipOverBars } from "../testing/fakeBridge";
 import { clipBlocks, clipBlockName } from "./clipBlocks";
 
 const BAR = 3_840;
@@ -8,14 +9,7 @@ const LENGTH = 8 * BAR;
 const PX_PER_BAR = 100;
 const fittedView = { startTick: 0, endTick: LENGTH, width: 8 * PX_PER_BAR };
 
-const clip = (id: number, firstBar: number, bars: number): ClipView => ({
-  id,
-  name: `Clip ${id}`,
-  startTick: (firstBar - 1) * BAR,
-  lengthTicks: bars * BAR,
-  endTick: (firstBar - 1 + bars) * BAR,
-  kind: "midi",
-});
+const clip = (id: number, firstBar: number, bars: number) => clipOverBars(id, `Clip ${id}`, firstBar, bars, BAR);
 
 const blocksOf = (clips: ClipView[], view = fittedView) => clipBlocks(clips, view, BAR);
 

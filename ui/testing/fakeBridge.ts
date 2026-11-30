@@ -1,6 +1,7 @@
 import type {
   BarsCopy,
   ChatSaved,
+  ClipView,
   MixChange,
   AcceptResult,
   Bridge,
@@ -70,6 +71,17 @@ export function track(id: number, name: string, settings: Partial<TrackView> = {
     showsOthers: true,
     clips: [],
     ...settings,
+  };
+}
+
+export function clipOverBars(id: number, name: string, firstBar: number, bars: number, ticksPerBar: number): ClipView {
+  return {
+    id,
+    name,
+    startTick: (firstBar - 1) * ticksPerBar,
+    lengthTicks: bars * ticksPerBar,
+    endTick: (firstBar - 1 + bars) * ticksPerBar,
+    kind: "midi",
   };
 }
 

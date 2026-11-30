@@ -2,9 +2,9 @@ import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
-import type { ClipView, ProjectView } from "../bridge";
-import { createFakeBridge, emptyProject, track } from "../testing/fakeBridge";
-import { addNoteByHand, GUTTER, useFixedRollSize } from "../testing/rollFixture";
+import type { ProjectView } from "../bridge";
+import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/fakeBridge";
+import { GUTTER, tickANoteIsAddedAt, useFixedRollSize } from "../testing/rollFixture";
 import { renderLoaded } from "../testing/renderLoaded";
 import { PAD_GUTTER, WHEEL_ZOOM_RATE } from "./PianoRoll";
 
@@ -15,14 +15,7 @@ const BAR = emptyProject.ticksPerBar;
 const BARS = 4;
 const PX_PER_BAR = 192;
 
-const clip = (id: number, name: string, firstBar: number, bars: number): ClipView => ({
-  id,
-  name,
-  startTick: (firstBar - 1) * BAR,
-  lengthTicks: bars * BAR,
-  endTick: (firstBar - 1 + bars) * BAR,
-  kind: "midi",
-});
+const clip = (id: number, name: string, firstBar: number, bars: number) => clipOverBars(id, name, firstBar, bars, BAR);
 
 const twoClipsAndAGap: ProjectView = {
   ...emptyProject,
@@ -65,13 +58,6 @@ async function show(trackName: string) {
   });
 }
 
-async function tickClickedAt(bridge: ReturnType<typeof createFakeBridge>, canvas: HTMLElement, gridX: number) {
-  await addNoteByHand(canvas, { clientX: GUTTER + gridX, clientY: 230 });
-  const added = bridge.commands.at(-1);
-  if (added?.type !== "addNote") throw new Error("the click did not add a note");
-  return added.startTick;
-}
-
 describe("the clip strip", () => {
   it("shows one block per clip of the track in the editor, at its bars", async () => {
     const { strip } = await renderApp();
@@ -106,7 +92,7 @@ describe("the clip strip", () => {
     await pinch(canvas, 0.5, 2 * PX_PER_BAR);
 
     expect(blocks(strip)).toEqual([{ name: "Verse, bars 3 to 4", left: `${2 * PX_PER_BAR}px`, width: `${2 * PX_PER_BAR}px` }]);
-    expect(await tickClickedAt(bridge, canvas, 0)).toBe(BAR);
+    expect(await tickANoteIsAddedAt(bridge, canvas, 0)).toBe(BAR);
   });
 
   it("zooms the notes with it on a pinch over the strip", async () => {
@@ -114,7 +100,7 @@ describe("the clip strip", () => {
 
     await pinch(strip, 0.5, 2 * PX_PER_BAR);
 
-    expect(await tickClickedAt(bridge, canvas, 0)).toBe(BAR);
+    expect(await tickANoteIsAddedAt(bridge, canvas, 0)).toBe(BAR);
     expect(blocks(strip)).toEqual([{ name: "Verse, bars 3 to 4", left: `${2 * PX_PER_BAR}px`, width: `${2 * PX_PER_BAR}px` }]);
   });
 
@@ -125,7 +111,7 @@ describe("the clip strip", () => {
     await swipe(strip, PX_PER_BAR);
 
     expect(blocks(strip)).toEqual([{ name: "Verse, bars 3 to 4", left: `${PX_PER_BAR}px`, width: `${3 * PX_PER_BAR}px` }]);
-    expect(await tickClickedAt(bridge, canvas, 0)).toBe(BAR + BAR / 2);
+    expect(await tickANoteIsAddedAt(bridge, canvas, 0)).toBe(BAR + BAR / 2);
   });
 
   it("starts its blocks where the grid starts, after the keys or the pads", async () => {

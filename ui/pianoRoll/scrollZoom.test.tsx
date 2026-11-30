@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { addNoteByHand, click, drag, GRID_STEP, GUTTER, onHigh, project, ref, high, useFixedRollSize } from "../testing/rollFixture";
+import { click, drag, GRID_STEP, GUTTER, onHigh, project, ref, high, tickANoteIsAddedAt, useFixedRollSize } from "../testing/rollFixture";
 import { WHEEL_ZOOM_RATE } from "./PianoRoll";
 import { useCanvasStandIn } from "../testing/canvasStandIn";
 
@@ -53,13 +53,6 @@ async function wheel(canvas: HTMLElement, init: object) {
   await act(async () => {
     fireEvent.wheel(canvas, { clientX: GUTTER + 100, clientY: 200, ...init });
   });
-}
-
-async function tickANoteIsAddedAt(bridge: ReturnType<typeof createFakeBridge>, canvas: HTMLElement, gridX: number) {
-  await addNoteByHand(canvas, { clientX: GUTTER + gridX, clientY: 230 });
-  const added = bridge.commands.at(-1);
-  if (added?.type !== "addNote") throw new Error("the click did not add a note");
-  return added.startTick;
 }
 
 describe("zooming", () => {

@@ -1,7 +1,7 @@
 import { act, fireEvent } from "@testing-library/react";
 
 import type { NoteRef, NoteView, ProjectView, ProposalView } from "../bridge";
-import { emptyProject } from "./fakeBridge";
+import { emptyProject, type createFakeBridge } from "./fakeBridge";
 
 export const GUTTER = 44;
 const GRID_WIDTH = 768;
@@ -54,6 +54,13 @@ export async function doubleClick(canvas: HTMLElement, at: object, init: object 
 }
 
 export const addNoteByHand = doubleClick;
+
+export async function tickANoteIsAddedAt(bridge: ReturnType<typeof createFakeBridge>, canvas: HTMLElement, gridX: number) {
+  await addNoteByHand(canvas, { clientX: GUTTER + gridX, clientY: 230 });
+  const added = bridge.commands.at(-1);
+  if (added?.type !== "addNote") throw new Error("the click did not add a note");
+  return added.startTick;
+}
 
 export async function pressKey(key: string, init: KeyboardEventInit = {}, target: Window | Element = window) {
   let event!: KeyboardEvent;

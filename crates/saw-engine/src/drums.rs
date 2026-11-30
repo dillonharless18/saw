@@ -355,7 +355,7 @@ impl DrumKit {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::route::heard_at;
+    use crate::route::given::heard_at;
 
     fn ringing(pad: Pad, track: u32, age_in_samples: u32) -> Hit {
         Hit {

@@ -212,7 +212,7 @@ impl SamplePlayer {
 mod tests {
     use super::*;
     use crate::regions::{AudioRegion, regions_in_frames};
-    use crate::route::{heard_at, rerouted};
+    use crate::route::given::{every_track_rerouted, heard_at};
     use saw_core::TrackId;
 
     const SAMPLE_RATE: u32 = 48_000;
@@ -246,7 +246,7 @@ mod tests {
     }
 
     fn mixed(player: &mut SamplePlayer) -> Stereo {
-        player.next_samples().map(|(route, sample)| sample * heard_at(&AT_REST)(route)).sum()
+        player.next_samples().map(|(route, sample)| sample * route.level(&AT_REST)).sum()
     }
 
     #[test]
@@ -335,7 +335,7 @@ mod tests {
         let mut player = SamplePlayer::new(SAMPLE_RATE);
         player.start(&regions[0], 0, heard_at(&AT_REST));
 
-        player.retain(&[], rerouted(None, &[0.5]));
+        player.retain(&[], every_track_rerouted(None, &[0.5]));
 
         let reading = player.voices[0].reading.as_ref().unwrap();
         assert_eq!((reading.held, reading.route), (false, Route::Leftover(0.5)));
@@ -350,10 +350,10 @@ mod tests {
 
         regions[0].level_slot = 2;
         regions[0].end_frame = 500;
-        player.retain(&regions, rerouted(Some(2), &AT_REST));
+        player.retain(&regions, every_track_rerouted(Some(2), &AT_REST));
         let kept = player.voices[0].reading.as_ref().map(|r| (r.held, r.source_end, r.route));
         regions[0].end_frame = 100;
-        player.retain(&regions, rerouted(Some(2), &AT_REST));
+        player.retain(&regions, every_track_rerouted(Some(2), &AT_REST));
         let cut_short = player.voices[0].reading.as_ref().map(|r| r.held);
 
         assert_eq!(kept, Some((true, 500, Route::Track(2))));

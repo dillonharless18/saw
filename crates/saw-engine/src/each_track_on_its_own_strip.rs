@@ -1,5 +1,6 @@
 use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature, TrackId, TrackSetting};
 
+use crate::route::Route;
 use crate::stereo::Stereo;
 use crate::{AudioProcessor, AudioRegion, EngineHandle, SampleBuffer, Sequence, create_engine};
 
@@ -172,7 +173,13 @@ fn a_synth_track_and_a_turned_down_audio_track() -> (Project, [TrackId; 2], Vec<
 #[test]
 fn an_audio_regions_left_and_right_land_only_in_its_own_tracks_strip_at_its_tracks_level() {
     let (p, tracks, regions) = a_synth_track_and_a_turned_down_audio_track();
-    let both = frames(&mut playing_with_audio(&p, &regions).1, HALF_A_SECOND);
+    let (_handle, mut processor) = playing_with_audio(&p, &regions);
+    let both = frames(&mut processor, HALF_A_SECOND);
+    let its_level = processor.strips.level_of(Route::Track(SECOND));
+    let written = regions[0].buffer.frames();
+    for (at, frame) in both.iter().enumerate().skip(PAST_THE_FADE_IN) {
+        assert_eq!(frame.strips[SECOND], written[at] * its_level, "written unscaled and heard once at its level, frame {at}");
+    }
 
     for (slot, other) in [(FIRST, tracks[SECOND]), (SECOND, tracks[FIRST])] {
         let alone = frames(&mut playing_with_audio(&with_muted(p.clone(), other), &regions).1, HALF_A_SECOND);

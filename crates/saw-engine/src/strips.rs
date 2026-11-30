@@ -39,6 +39,10 @@ impl ChannelStrips {
         route.level(&self.levels)
     }
 
+    pub fn heard_at(&self) -> impl Fn(Route) -> f32 + '_ {
+        |route| self.level_of(route)
+    }
+
     pub fn after_a_load(&self, route: Route, slot_of_its_track: Option<usize>) -> Route {
         route.after_a_load(slot_of_its_track, &self.levels_before)
     }

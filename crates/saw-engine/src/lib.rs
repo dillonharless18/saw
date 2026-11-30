@@ -524,8 +524,7 @@ impl AudioProcessor {
             Command::Stop => self.playing = false,
             Command::Load(sequence) => self.load(sequence),
             Command::Audition(pad, velocity) => {
-                let heard_at = |route| self.auditioned_strips.level_of(route);
-                self.auditioned.strike(pad, AUDITION, AUDITION_SLOT, velocity, heard_at)
+                self.auditioned.strike(pad, AUDITION, AUDITION_SLOT, velocity, self.auditioned_strips.heard_at())
             }
             Command::Seek(frame) => self.seek(frame),
         }
@@ -604,7 +603,7 @@ impl AudioProcessor {
     fn start_the_regions_running_at(&mut self, frame: u64) {
         let running = self.sequence.regions[..self.next_region].iter().filter(|r| r.started_before_and_plays_at(frame));
         for region in running {
-            self.samples.start(region, frame, |route| self.strips.level_of(route));
+            self.samples.start(region, frame, self.strips.heard_at());
         }
     }
 
@@ -698,7 +697,7 @@ impl AudioProcessor {
     fn start_due_regions(&mut self) {
         while let Some(region) = self.sequence.region_due(self.next_region, self.position) {
             if region.start_frame == self.position {
-                self.samples.start(region, self.position, |route| self.strips.level_of(route));
+                self.samples.start(region, self.position, self.strips.heard_at());
             }
             self.next_region += 1;
         }
@@ -708,7 +707,7 @@ impl AudioProcessor {
         match note.played {
             Played::Hit(_) if self.sequence.is_silent(note.level_slot) => {}
             Played::Hit(pad) => {
-                self.drums.strike(pad, note.key, note.level_slot, note.velocity, |route| self.strips.level_of(route))
+                self.drums.strike(pad, note.key, note.level_slot, note.velocity, self.strips.heard_at())
             }
             Played::OneAtATime(patch) if note.glides_in => {
                 self.one_note.glide_on(note.key, patch, note.level_slot, note.velocity, note.end_frame, note.glide_frames)

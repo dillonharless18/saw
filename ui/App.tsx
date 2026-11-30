@@ -38,7 +38,7 @@ import { keyPressOf, textIsSelectedOnPage } from "./keyPress";
 import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
 import { firstNotShowing, showTrack, trackToShowAfter } from "./tracks";
-import { sendHandStep, type HandStep } from "./handStep";
+import { commandStep, sendHandStep, type HandStep } from "./handStep";
 import { planView, type ViewChange, type ViewChanged, type ViewPlan } from "./viewChange";
 import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
@@ -454,7 +454,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   );
 
   const handStep = useCallback((step: HandStep) => sendHandStep(bridge, step), [bridge]);
-  const edit = useCallback((command: EditCommand) => show(handStep({ type: "command", command })), [handStep, show]);
+  const edit = useCallback((command: EditCommand) => show(handStep(commandStep(command))), [handStep, show]);
   const undoStep = useCallback((step: number) => show(handStep({ type: "undoStep", step })), [handStep, show]);
 
   const addTrack = useCallback(
@@ -469,21 +469,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const renameTrack = useCallback(
     (trackId: number, name: string) =>
-      showOrSay(
-        handStep({ type: "command", command: { type: "renameTrack", trackId, name } }),
-        TRACK_NOT_RENAMED,
-        () => {},
-      ),
+      showOrSay(handStep(commandStep({ type: "renameTrack", trackId, name })), TRACK_NOT_RENAMED, () => {}),
     [handStep, showOrSay],
   );
 
   const setTrackSound = useCallback(
     (trackId: number, sound: Sound) => {
-      showOrSay(
-        handStep({ type: "command", command: { type: "setTrackSound", trackId, sound } }),
-        SOUND_NOT_CHANGED,
-        () => {},
-      );
+      showOrSay(handStep(commandStep({ type: "setTrackSound", trackId, sound })), SOUND_NOT_CHANGED, () => {});
     },
     [handStep, showOrSay],
   );
@@ -498,7 +490,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const deleteTrack = useCallback(
     (trackId: number) => {
       const name = trackNameOf(latest.current.whole, trackId);
-      showOrSay(handStep({ type: "command", command: { type: "removeTrack", trackId } }), TRACK_NOT_DELETED, () =>
+      showOrSay(handStep(commandStep({ type: "removeTrack", trackId })), TRACK_NOT_DELETED, () =>
         setNotice(`${TRACK_DELETED}\u201c${name}\u201d. \u2318Z brings it back.`),
       );
     },

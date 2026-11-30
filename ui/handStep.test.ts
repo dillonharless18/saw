@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { EditCommand } from "./bridge";
-import { sendHandStep } from "./handStep";
+import { commandStep, sendHandStep } from "./handStep";
 import { createFakeBridge, emptyProject, track } from "./testing/fakeBridge";
 
 const twoTracks = { ...emptyProject, tracks: [track(1, "Synth"), track(2, "Bass", { sound: "bass" })] };
@@ -14,7 +14,7 @@ describe("a hand step leaves the page through the bridge call its path has alway
     const answer = { project: { ...twoTracks, tempoBpm: 96 }, notes: [] };
     bridge.respond = () => answer;
 
-    const made = await sendHandStep(bridge, { type: "command", command: tempo });
+    const made = await sendHandStep(bridge, commandStep(tempo));
 
     expect(bridge.commands).toEqual([tempo]);
     expect(bridge.batches).toEqual([]);
@@ -44,11 +44,13 @@ describe("a hand step leaves the page through the bridge call its path has alway
 
   it("sends a card's Undo as an undo of that step", async () => {
     const bridge = createFakeBridge(twoTracks);
+    const answer = { project: twoTracks, notes: [], undone: true };
+    bridge.respondStepUndo = () => answer;
 
     const made = await sendHandStep(bridge, { type: "undoStep", step: 7 });
 
     expect(bridge.stepUndoCalls).toEqual([7]);
-    expect(made).toMatchObject({ undone: true });
+    expect(made).toBe(answer);
   });
 
   it("sends adding and duplicating a track as the shell's own calls, which name the new track", async () => {
@@ -66,7 +68,7 @@ const pageSources = import.meta.glob<string>(
   ["./**/*.{ts,tsx}", "!./**/*.test.{ts,tsx}", "!./testing/**", "!./node_modules/**"],
   { query: "?raw", import: "default", eager: true },
 );
-const CALLS_THAT_CHANGE_THE_HISTORY = /\.(applyCommands?|undo|redo|undoStep|addTrack|duplicateTrack)\(/;
+const CALLS_THAT_CHANGE_THE_HISTORY = /\.(applyCommands?|undo|redo|undoStep|addTrack|duplicateTrack)\b/;
 const THE_GATE_AND_THE_BRIDGE = ["./handStep.ts", "./bridge.ts"];
 
 describe("one gate for every hand change", () => {

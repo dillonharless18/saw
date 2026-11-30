@@ -9,6 +9,8 @@ export type HandStep =
   | { type: "addTrack"; sound: Sound }
   | { type: "duplicateTrack"; trackId: TrackId };
 
+export const commandStep = (command: EditCommand): HandStep => ({ type: "command", command });
+
 export function sendHandStep(bridge: Bridge, step: HandStep): Promise<EditResult> {
   switch (step.type) {
     case "command":

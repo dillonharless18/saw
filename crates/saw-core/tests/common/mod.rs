@@ -105,8 +105,12 @@ pub fn reopened_with_glide_ms(p: &Project, track: TrackId, ms: serde_json::Value
     Project::from_file_text(&file.to_string()).map_err(|refused| refused.to_string())
 }
 
+pub fn glide_ms_of(p: &Project, track: TrackId) -> u32 {
+    p.tracks().iter().find(|t| t.id == track).unwrap().glide_time.ms()
+}
+
 pub fn gliding_for(p: &Project, track: TrackId, ms: u32) -> Project {
     let reopened = reopened_with_glide_ms(p, track, serde_json::json!(ms)).unwrap();
-    assert_eq!(reopened.tracks().iter().find(|t| t.id == track).unwrap().glide_time.ms(), ms);
+    assert_eq!(glide_ms_of(&reopened, track), ms);
     reopened
 }

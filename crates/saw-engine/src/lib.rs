@@ -152,6 +152,7 @@ impl Sequence {
         let slot_of = |track: u32| slots.get(&track).copied().unwrap_or(0);
         let glide_frames: HashMap<u32, u32> =
             project.tracks().iter().map(|track| (track.id.0, frames_of_a_glide(track.glide_time, sample_rate))).collect();
+        let glide_frames_of = |track: u32| glide_frames.get(&track).copied().unwrap_or(0);
         let notes = project
             .timeline_notes()
             .iter()
@@ -170,7 +171,7 @@ impl Sequence {
                     end_frame,
                     heard_until: end_frame,
                     glides_in: false,
-                    glide_frames: glide_frames.get(&n.track.0).copied().unwrap_or(0),
+                    glide_frames: glide_frames_of(n.track.0),
                     velocity: n.velocity,
                 }
             })

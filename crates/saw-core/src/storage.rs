@@ -105,7 +105,7 @@ struct TrackFile {
     shown_on_others: bool,
     #[serde(default = "on_unless_turned_off")]
     shows_others: bool,
-    #[serde(default = "glide_ms_at_rest", skip_serializing_if = "is_at_rest")]
+    #[serde(default = "glide_ms_at_rest", skip_serializing_if = "glide_ms_is_at_rest")]
     glide_ms: u64,
     placements: Vec<PlacementFile>,
 }
@@ -126,7 +126,7 @@ fn glide_ms_at_rest() -> u64 {
     GlideTime::AT_REST.ms().into()
 }
 
-fn is_at_rest(glide_ms: &u64) -> bool {
+fn glide_ms_is_at_rest(glide_ms: &u64) -> bool {
     *glide_ms == glide_ms_at_rest()
 }
 

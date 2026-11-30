@@ -2,12 +2,13 @@ mod common;
 
 use common::{C4, SIXTEENTH, gliding_for, summary};
 use saw_core::{
-    Command, CommandError, NoteRef, NotesWrite, PADS, Pad, Project, SOUNDS, Session, Sound, TimeSignature, TrackId, Transform,
+    Command, CommandError, NoteRef, NotesWrite, PADS, Pad, Project, SOUNDS, Session, Sound, TimeSignature, TrackId, TrackSetting, Transform,
     TransformError, TransformTarget,
 };
 use serde_json::{Value, json};
 
 const HIT_VELOCITY: u8 = 100;
+const BASS_IN_WORDS: &str = "a bass that plays one note at a time and glides into a note that starts before the one before it ends";
 
 fn new_synth_project_plus_drums() -> (Session, TrackId) {
     let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
@@ -458,7 +459,7 @@ fn the_context_lists_the_tracks_in_order_with_what_each_plays() {
 
     let synth = context.find("\"Synth\" (a synth)").expect(&context);
     let drums = context.find(&format!("\"Drums\" (a drum kit: {PAD_WORDS_CLAUDE_READS_AND_WRITES})")).expect(&context);
-    let bass = context.find("\"Low end\" (a bass that plays one note at a time and glides into a note that starts before the one before it ends; glide 50 ms)").expect(&context);
+    let bass = context.find(&format!("\"Low end\" ({BASS_IN_WORDS}; glide 50 ms)")).expect(&context);
     assert!(synth < drums && drums < bass, "{context}");
 }
 
@@ -489,7 +490,7 @@ fn the_context_counts_the_notes_in_each_bar_of_each_track_leaving_out_empty_bars
 
     assert!(context.contains("\"Synth\" (a synth): one clip, \"Synth\" every bar; 3 notes, by bar 1:2 3:1\n"), "{context}");
     assert!(context.contains("): one clip, \"Drums\" every bar; 1 note, by bar 2:1\n"), "{context}");
-    assert!(context.contains("\"Low end\" (a bass that plays one note at a time and glides into a note that starts before the one before it ends; glide 50 ms): one clip, \"Low end\" every bar; no notes\n"), "{context}");
+    assert!(context.contains(&format!("\"Low end\" ({BASS_IN_WORDS}; glide 50 ms): one clip, \"Low end\" every bar; no notes\n")), "{context}");
     assert!(context.contains("by bar"), "{context}");
     assert!(context.contains("bar:notes"), "the counts are explained: {context}");
 }
@@ -984,8 +985,6 @@ fn moving_notes_on_a_track_of_pitches_is_still_by_semitones() {
     assert_eq!(s.project().timeline_notes()[0].pitch, C4 + 4);
 }
 
-const BASS_IN_WORDS: &str = "a bass that plays one note at a time and glides into a note that starts before the one before it ends";
-
 fn track_line<'c>(context: &'c str, name: &str) -> &'c str {
     context.lines().find(|line| line.starts_with(&format!("\"{name}\" ("))).unwrap_or_else(|| panic!("no line for {name}: {context}"))
 }
@@ -1028,7 +1027,7 @@ fn a_track_that_plays_one_note_at_a_time_again_gives_the_glide_time_it_kept() {
 #[test]
 fn the_glide_time_is_said_before_how_the_track_is_heard() {
     let (mut s, [_, _, bass]) = synth_drums_and_bass();
-    s.set_track_setting(bass, saw_core::TrackSetting::Muted(true)).unwrap();
+    s.set_track_setting(bass, TrackSetting::Muted(true)).unwrap();
 
     let context = s.chat_context(&[], None);
 

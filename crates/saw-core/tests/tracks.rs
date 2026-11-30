@@ -1,6 +1,6 @@
 mod common;
 
-use common::{BAR, C4, E4, SIXTEENTH, clip_ids_in_list_order, summary};
+use common::{BAR, C4, E4, SIXTEENTH, clip_ids_in_list_order, glide_ms_of, summary};
 use saw_core::{Command, CommandError, History, NotesWrite, Project, Session, Sound, TimeSignature, TrackChange, TrackChangeError};
 
 fn empty() -> Project {
@@ -971,10 +971,6 @@ fn a_bass_track_gliding_for(ms: u32) -> (Project, saw_core::TrackId) {
     let mut p = empty();
     let bass = p.add_track_playing("Bass", Sound::Bass);
     (common::gliding_for(&p, bass, ms), bass)
-}
-
-fn glide_ms_of(p: &Project, track: saw_core::TrackId) -> u32 {
-    p.tracks().iter().find(|t| t.id == track).unwrap().glide_time.ms()
 }
 
 #[test]

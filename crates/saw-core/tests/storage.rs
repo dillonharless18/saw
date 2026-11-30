@@ -3,7 +3,7 @@ mod common;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use common::{BAR, C4, E4, EIGHTH, gliding_for, reopened_with_glide_ms, summary};
+use common::{BAR, C4, E4, EIGHTH, glide_ms_of, gliding_for, reopened_with_glide_ms, summary};
 use saw_core::storage::{self, StorageError};
 use saw_core::{Clip, Command, Key, MAX_CLIP_NAME_CHARS, Note, NotesWrite, Project, Session, Sound, TimeSignature, TrackId, TrackSetting};
 use serde_json::{Value, json};
@@ -1068,10 +1068,6 @@ fn with_a_bass_track() -> (Project, TrackId) {
     let mut p = busy_project();
     let bass = p.add_track_playing("Low end", Sound::Bass);
     (p, bass)
-}
-
-fn glide_ms_of(p: &Project, track: TrackId) -> u32 {
-    p.tracks().iter().find(|t| t.id == track).unwrap().glide_time.ms()
 }
 
 fn saved_track(p: &Project, track: TrackId) -> Value {

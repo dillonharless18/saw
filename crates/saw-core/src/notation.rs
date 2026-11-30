@@ -438,14 +438,14 @@ impl Project {
     fn track_line(&self, track: &Track, notes: &[TimelineNote], any_soloed: bool) -> String {
         let bar = self.time_signature.ticks_per_bar();
         let counts = bar_counts(notes.iter().filter(|n| n.track == track.id).map(|n| n.start_tick / bar + 1));
-        let said: Vec<String> = [how_it_plays(track)]
+        let said_of_it: Vec<String> = [how_it_plays(track)]
             .into_iter()
             .chain(how_it_is_heard(track, any_soloed))
             .chain(how_it_is_shown(track))
             .flatten()
             .collect();
-        let said = if said.is_empty() { String::new() } else { format!("; {}", said.join(", ")) };
-        format!("{} ({}{said}): {}; {counts}\n", quoted_name(&track.name), sound_in_words(track.sound), self.clips_of(track, 0..self.length_ticks()))
+        let said_of_it = if said_of_it.is_empty() { String::new() } else { format!("; {}", said_of_it.join(", ")) };
+        format!("{} ({}{said_of_it}): {}; {counts}\n", quoted_name(&track.name), sound_in_words(track.sound), self.clips_of(track, 0..self.length_ticks()))
     }
 
     fn clips_of(&self, track: &Track, touching: Range<u64>) -> String {

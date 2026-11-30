@@ -1031,12 +1031,28 @@ fn from_beat_2_gliding_for(ms: u32, notes: Vec<Note>) -> Vec<f32> {
     played_from_its_start(&gliding_for(&playing(Sound::Bass, notes), ms), frame_of(THREE_BEATS))[frame_of(BEAT)..].to_vec()
 }
 
-#[test]
-fn a_bass_track_with_a_glide_of_0_ms_is_at_an_overlapping_notes_pitch_at_once() {
-    let heard = from_beat_2_gliding_for(0, a2_and_on_beat_2_overlapping_it(A3));
+const A_SECOND_PLUCK: f32 = 1.1;
+const CYCLES_OF_A2_IN_100_MS: usize = 12;
 
-    let at_once = pitch_hz(&heard[..GLIDE_FRAMES / 2], A3_HZ);
+fn loudest_cycle_of_a2_in_100_ms_against_the_one_before(heard: &[f32], starts: usize) -> f32 {
+    let cycle = (SAMPLE_RATE as f32 / A2_HZ).round() as usize;
+    let loudness = |from: usize| rms(heard[from..from + cycle].iter().copied());
+    let before = loudness(starts - cycle);
+    (0..CYCLES_OF_A2_IN_100_MS).map(|n| loudness(starts + n * cycle) / before).fold(0.0, f32::max)
+}
+
+#[test]
+fn a_bass_track_with_a_glide_of_0_ms_is_at_an_overlapping_notes_pitch_at_once_without_a_second_pluck() {
+    let heard = played_from_its_start(&gliding_for(&playing(Sound::Bass, a2_and_on_beat_2_overlapping_it(A3)), 0), frame_of(THREE_BEATS));
+
+    let starts = frame_of(BEAT);
+    let at_once = pitch_hz(&heard[starts..starts + GLIDE_FRAMES / 2], A3_HZ);
     assert!(in_tune(at_once, A3_HZ), "in the first half of a glide at rest it is already A3 ({at_once} Hz)");
+    let glided = loudest_cycle_of_a2_in_100_ms_against_the_one_before(&heard, starts);
+    assert!(glided < A_SECOND_PLUCK, "the envelope carries on: no cycle is louder than {A_SECOND_PLUCK} of the one before ({glided})");
+    let touching = vec![Note::new(A2, 0, BEAT, VELOCITY), Note::new(A3, BEAT, BEAT, VELOCITY)];
+    let struck = loudest_cycle_of_a2_in_100_ms_against_the_one_before(&played_from_its_start(&playing(Sound::Bass, touching), frame_of(THREE_BEATS)), starts);
+    assert!(struck > A_SECOND_PLUCK, "the measure tells a strike apart: struck, a cycle is {struck} of the one before");
 }
 
 #[test]
@@ -1051,14 +1067,20 @@ fn a_bass_note_overlapping_another_on_a_track_with_a_glide_of_0_ms_is_neither_st
     assert!(apart < THE_SAME, "the envelope and the pluck carry on: it is one long note ({apart} apart)");
 }
 
+const A_LONG_GLIDE_MS: usize = 200;
+const HALF_WAY_THROUGH_IT: usize = A_LONG_GLIDE_MS / 2 * MS;
+const AFTER_IT: usize = A_LONG_GLIDE_MS * MS;
+const A_MEASURE_EITHER_SIDE: usize = GLIDE_FRAMES / 4;
+
 #[test]
 fn a_bass_track_with_a_glide_of_200_ms_is_still_between_the_two_notes_100_ms_in_and_there_after_200_ms() {
-    let heard = from_beat_2_gliding_for(200, a2_and_on_beat_2_overlapping_it(A3));
+    let heard = from_beat_2_gliding_for(A_LONG_GLIDE_MS as u32, a2_and_on_beat_2_overlapping_it(A3));
 
-    let around_100_ms = pitch_hz(&heard[88 * MS..112 * MS], (A2_HZ * A3_HZ).sqrt());
+    let around_100_ms = pitch_hz(&heard[HALF_WAY_THROUGH_IT - A_MEASURE_EITHER_SIDE..HALF_WAY_THROUGH_IT + A_MEASURE_EITHER_SIDE], (A2_HZ * A3_HZ).sqrt());
     assert!(A2_HZ * A_SEMITONE < around_100_ms && around_100_ms < A3_HZ / A_SEMITONE, "100 ms in it is between A2 and A3 ({around_100_ms} Hz)");
     let share = semitones_up_from_a2(around_100_ms) / SEMITONES_AN_OCTAVE;
     assert!((share - HALF_WAY).abs() < ABOUT, "100 ms in it is half-way there in semitones ({share} of the way)");
-    let after_200_ms = pitch_hz(&heard[200 * MS..300 * MS], A3_HZ);
+    let after_200_ms = pitch_hz(&heard[AFTER_IT..AFTER_IT + SECOND / 10], A3_HZ);
     assert!(in_tune(after_200_ms, A3_HZ), "after 200 ms it is A3 ({after_200_ms} Hz)");
 }
+

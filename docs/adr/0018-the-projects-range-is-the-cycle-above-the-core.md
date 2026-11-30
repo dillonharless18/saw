@@ -1,0 +1,35 @@
+# 18. The project's range is the cycle above the core
+
+## Context
+
+The project has one playback range: playback wraps from its end back to
+its start. It was called the loop everywhere. Clips are to repeat, and
+the user chose "loop" as the word for a clip's repeats (clips plan,
+2026-11-25), so the range needed another name, and "cycle" was chosen.
+Saved files hold the range under the key `loop`, and every file saved
+so far has it.
+
+## Decision
+
+- **Everything a person or Claude reads says cycle.** The ruler and the
+  piano roll, the change card (`Cycle bars 1 to 4 → bars 3 to 4`), the
+  project facts (`Cycle: 1.1.000 up to 5.1.000.`), the refusals,
+  `set_project`'s fields `cycle_start_bar` and `cycle_end_bar`, and the
+  system prompt.
+- **The UI code and the bridge say cycle too**: `cycleRange`,
+  `setCycle`, `cycleStartBar`, `cycleEndBar`, with the shell's DTOs
+  that match them. The shell turns them into the core's names.
+- **The saved file keeps the key `loop`,** so older files open as they
+  are and no file version is spent on a name.
+- **The core and the engine keep their own names for now**
+  (`Project::loop_range`, `Command::SetLoop`, `CommandError::BadLoop`,
+  `ProjectSettings::loop_bars`). No one reads them, and renaming them
+  touches many tests. They are to be renamed before clips get loops in
+  the core, so that "loop" means one thing in the code too.
+
+## Consequences
+
+- Between the shell and the core one name is turned into the other:
+  `CommandDto::SetCycle` becomes `Command::SetLoop`.
+- An old saved chat holds `set_project` calls with `loop_start_bar`.
+  They are history and are never run again, so they need no shim.

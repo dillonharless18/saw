@@ -26,7 +26,7 @@ words for Claude and read back from them.
   pads with their pitches (`pads_with_pitches`); Claude, who writes them,
   is told their words (`pad_words`).
 - **Every listing starts with what holds for the whole project:** tempo,
-  time signature (and what a beat is when it is not a quarter note), loop,
+  time signature (and what a beat is when it is not a quarter note), cycle,
   the bars notes sound in (a note ringing past the end stops there),
   length and key.
 - **The chat context sums every track up in one line,** with how many

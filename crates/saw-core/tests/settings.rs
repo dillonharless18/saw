@@ -37,7 +37,7 @@ fn each_setting_is_applied_and_described_as_before_and_after() {
 }
 
 #[test]
-fn a_loop_that_follows_a_change_of_length_is_reported_too() {
+fn a_cycle_that_follows_a_change_of_length_is_reported_too() {
     let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     let change = s.set_project(length(1)).unwrap();
     assert_eq!(change.changes, ["Length 4 bars → 1 bar", "Cycle bars 1 to 4 → bar 1"]);
@@ -100,7 +100,7 @@ fn settings_the_project_already_has_are_not_a_change() {
 }
 
 #[test]
-fn a_loop_off_the_bar_lines_is_described_by_its_positions() {
+fn a_cycle_off_the_bar_lines_is_described_by_its_positions() {
     let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     s.edit(vec![Command::SetLoop { start_tick: QUARTER, end_tick: BAR }]).unwrap();
     let change = s.set_project(looping(2, 2)).unwrap();

@@ -37,6 +37,7 @@ const FADE_SECONDS: f32 = 0.02;
 const LEVEL_SLOTS: usize = 64;
 const LAST_SLOT: usize = LEVEL_SLOTS - 1;
 const NOTHING_HAS_A_PLACE: f64 = 0.0;
+const GLIDE_SECONDS: f32 = 0.05;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct SequenceNote {
@@ -47,6 +48,7 @@ struct SequenceNote {
     end_frame: u64,
     heard_until: u64,
     glides_in: bool,
+    glide_frames: u32,
     velocity: u8,
 }
 
@@ -144,6 +146,7 @@ impl Sequence {
         let track_levels: Vec<(u32, f32)> = project.track_levels().iter().map(|(id, level)| (id.0, *level)).collect();
         let slots = slots_of(&track_levels);
         let slot_of = |track: u32| slots.get(&track).copied().unwrap_or(0);
+        let glide_frames = (GLIDE_SECONDS * sample_rate as f32).round() as u32;
         let notes = project
             .timeline_notes()
             .iter()
@@ -162,6 +165,7 @@ impl Sequence {
                     end_frame,
                     heard_until: end_frame,
                     glides_in: false,
+                    glide_frames,
                     velocity: n.velocity,
                 }
             })
@@ -634,7 +638,7 @@ impl AudioProcessor {
             Played::Hit(_) if self.sequence.is_silent(note.level_slot) => {}
             Played::Hit(pad) => self.drums.strike(pad, note.key, note.level_slot, note.velocity, self.strips.levels()),
             Played::OneAtATime(patch) if note.glides_in => {
-                self.one_note.glide_on(note.key, patch, note.level_slot, note.velocity, note.end_frame)
+                self.one_note.glide_on(note.key, patch, note.level_slot, note.velocity, note.end_frame, note.glide_frames)
             }
             Played::Held(_) | Played::OneAtATime(_) => self.hold(note),
         }
@@ -711,6 +715,7 @@ mod tests {
             end_frame: end,
             heard_until: end,
             glides_in: false,
+            glide_frames: 0,
             velocity: 100,
         }
     }

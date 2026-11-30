@@ -9,8 +9,6 @@ const SETTLED_BELOW: f32 = 1e-6;
 
 const FULL: f32 = 1.0;
 
-const GLIDE_SECONDS: f32 = 0.05;
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Slide {
     from: f32,
@@ -292,8 +290,7 @@ impl Voice {
         self.is_held() && self.key.track == key.track && self.patch == patch
     }
 
-    fn glide_to(&mut self, key: NoteKey, level_slot: usize, velocity: u8, end_frame: u64, sample_rate: f32) {
-        let steps = (GLIDE_SECONDS * sample_rate).round() as u32;
+    fn glide_to(&mut self, key: NoteKey, level_slot: usize, velocity: u8, end_frame: u64, steps: u32) {
         *self = Voice {
             key,
             route: Route::Track(level_slot),
@@ -517,11 +514,11 @@ impl<const VOICES: usize> Synth<VOICES> {
         }
     }
 
-    pub fn glide_on(&mut self, key: NoteKey, patch: Patch, level_slot: usize, velocity: u8, end_frame: u64) {
+    pub fn glide_on(&mut self, key: NoteKey, patch: Patch, level_slot: usize, velocity: u8, end_frame: u64, glide_frames: u32) {
         let slot = voice_of_track(&self.voices, key.track);
         let voice = &self.voices[slot];
         if self.voicing == Voicing::OneNotePerTrack && voice.can_glide_to(key, patch) && takes_over(Some(voice.key), key) {
-            self.voices[slot].glide_to(key, level_slot, velocity, end_frame, self.sample_rate);
+            self.voices[slot].glide_to(key, level_slot, velocity, end_frame, glide_frames);
         } else {
             self.note_on(key, patch, level_slot, velocity, end_frame);
         }
@@ -780,6 +777,7 @@ mod tests {
     }
 
     const HELD: NoteKey = NoteKey { track: 1, pitch: 40, start_tick: 960 };
+    const GLIDE_STEPS: u32 = 50;
 
     #[test]
     fn a_note_takes_over_from_one_that_started_before_it_whatever_its_pitch() {
@@ -832,33 +830,32 @@ mod tests {
 
     #[test]
     fn a_voice_gliding_to_a_note_keeps_its_envelope_and_filter_and_slides_its_pitch_and_velocity_over_the_glide_time() {
-        let sample_rate = 1_000.0;
         let held = Voice { key: HELD, pitch: Slide::still(40.0), velocity_gain: Slide::still(0.5), opening_left: 0.25, ..voice(Stage::Sustain, 0.5) };
         let to = NoteKey { pitch: 52, start_tick: 1_920, ..HELD };
         let mut gliding = held;
 
-        gliding.glide_to(to, 3, 127, 99, sample_rate);
+        gliding.glide_to(to, 3, 127, 99, GLIDE_STEPS);
 
         assert_eq!((gliding.stage, gliding.env, gliding.opening_left), (Stage::Sustain, 0.5, 0.25));
         assert_eq!((gliding.key, gliding.route, gliding.end_frame), (to, Route::Track(3), 99));
-        assert_eq!(gliding.pitch, Slide::over(40.0, 52.0, 50));
-        assert_eq!(gliding.velocity_gain, Slide::over(0.5, 1.0, 50));
+        assert_eq!(gliding.pitch, Slide::over(40.0, 52.0, GLIDE_STEPS));
+        assert_eq!(gliding.velocity_gain, Slide::over(0.5, 1.0, GLIDE_STEPS));
     }
 
     #[test]
     fn a_voice_gliding_again_part_way_through_a_glide_slides_on_from_where_it_has_got_to() {
-        let half_way = |slide: Slide| (0..25).fold(slide, |slide, _| slide.stepped());
+        let half_way = |slide: Slide| (0..GLIDE_STEPS / 2).fold(slide, |slide, _| slide.stepped());
         let mut gliding = Voice {
             key: HELD,
-            pitch: half_way(Slide::over(40.0, 52.0, 50)),
-            velocity_gain: half_way(Slide::over(0.5, 1.0, 50)),
+            pitch: half_way(Slide::over(40.0, 52.0, GLIDE_STEPS)),
+            velocity_gain: half_way(Slide::over(0.5, 1.0, GLIDE_STEPS)),
             ..voice(Stage::Sustain, 0.5)
         };
 
-        gliding.glide_to(NoteKey { pitch: 45, start_tick: 1_920, ..HELD }, 3, 0, 99, 1_000.0);
+        gliding.glide_to(NoteKey { pitch: 45, start_tick: 1_920, ..HELD }, 3, 0, 99, GLIDE_STEPS);
 
-        assert_eq!(gliding.pitch, Slide::over(46.0, 45.0, 50));
-        assert_eq!(gliding.velocity_gain, Slide::over(0.75, 0.0, 50));
+        assert_eq!(gliding.pitch, Slide::over(46.0, 45.0, GLIDE_STEPS));
+        assert_eq!(gliding.velocity_gain, Slide::over(0.75, 0.0, GLIDE_STEPS));
     }
 
     #[test]

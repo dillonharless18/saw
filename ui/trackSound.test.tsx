@@ -14,7 +14,7 @@ import App from "./App";
 import type { NoteView, ProjectView } from "./bridge";
 import { createFakeBridge, PADS, SOUNDS, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
-import { click, GUTTER, pressKey, project, useFixedRollSize } from "./testing/rollFixture";
+import { addNoteByHand, GUTTER, pressKey, project, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider } from "./testing/scriptedProvider";
 import { showTrack } from "./tracks";
 
@@ -53,7 +53,7 @@ const offered = (name: string) => [...menu(name).options].filter((option) => !op
 const showing = () => within(trackList()).getByRole("button", { current: true }).textContent;
 /** The pitch a click at `point` added a note on. */
 async function pitchAt(canvas: HTMLElement, bridge: ReturnType<typeof createFakeBridge>, point: object) {
-  await click(canvas, point);
+  await addNoteByHand(canvas, point);
   const command = bridge.commands.at(-1);
   return command?.type === "addNote" ? command.pitch : null;
 }

@@ -1,7 +1,7 @@
 // Seam: the project's length, set by hand in the header, through the UI.
 // The bridge is faked at the IPC boundary; `respond` plays the Rust core.
 
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -9,7 +9,7 @@ import App from "./App";
 import type { ProjectView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
-import { click, GUTTER, project, useFixedRollSize } from "./testing/rollFixture";
+import { addNoteByHand, click, GUTTER, project, useFixedRollSize } from "./testing/rollFixture";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -155,9 +155,7 @@ describe("the roll after the length changes", () => {
     await act(async () => {});
 
     // 4 bars now cross the same 768 px: 0.05 px per tick. Grid x 600 is tick 12_000, in bar 4.
-    fireEvent.mouseDown(canvas, { button: 0, clientX: GUTTER + 600, clientY: 230 });
-    fireEvent.mouseUp(window, { clientX: GUTTER + 600, clientY: 230 });
-    await act(async () => {});
+    await addNoteByHand(canvas, { clientX: GUTTER + 600, clientY: 230 });
 
     expect(bridge.commands.at(-1)).toMatchObject({ type: "addNote", startTick: 12_000 });
   });
@@ -167,9 +165,7 @@ describe("the roll after the length changes", () => {
     const canvas = await renderLoaded(<App bridge={bridge} />);
 
     // Grid x 0 is the start of the project (tick 0), not the start of the loop.
-    fireEvent.mouseDown(canvas, { button: 0, clientX: GUTTER + 1, clientY: 230 });
-    fireEvent.mouseUp(window, { clientX: GUTTER + 1, clientY: 230 });
-    await act(async () => {});
+    await addNoteByHand(canvas, { clientX: GUTTER + 1, clientY: 230 });
 
     expect(bridge.commands.at(-1)).toMatchObject({ type: "addNote", startTick: 0 });
   });

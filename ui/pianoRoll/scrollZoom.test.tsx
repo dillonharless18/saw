@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { click, drag, GUTTER, onHigh, project, ref, high, useFixedRollSize } from "../testing/rollFixture";
+import { addNoteByHand, click, drag, GUTTER, onHigh, project, ref, high, useFixedRollSize } from "../testing/rollFixture";
 import { WHEEL_ZOOM_RATE } from "./PianoRoll";
 import { useCanvasStandIn } from "../testing/canvasStandIn";
 
@@ -56,7 +56,7 @@ async function wheel(canvas: HTMLElement, init: object) {
 
 /** Click empty grid at `gridX` and report the tick the new note was added at. */
 async function tickAt(bridge: ReturnType<typeof createFakeBridge>, canvas: HTMLElement, gridX: number) {
-  await click(canvas, { clientX: GUTTER + gridX, clientY: 230 });
+  await addNoteByHand(canvas, { clientX: GUTTER + gridX, clientY: 230 });
   const added = bridge.commands.at(-1);
   if (added?.type !== "addNote") throw new Error("the click did not add a note");
   return added.startTick;

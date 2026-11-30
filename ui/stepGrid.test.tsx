@@ -15,7 +15,7 @@ import type { NoteView, ProjectView } from "./bridge";
 import { PAD_GUTTER } from "./pianoRoll/PianoRoll";
 import { createFakeBridge, PADS, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
-import { click, drag, GRID_STEP, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
+import { addNoteByHand, click, drag, GRID_STEP, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
 import { useCanvasStandIn } from "./testing/canvasStandIn";
 import { createScriptedProvider } from "./testing/scriptedProvider";
 
@@ -100,7 +100,7 @@ describe("a click on the step grid", () => {
   it("puts a hit in an empty cell: on that pad, at that step, a step long, at the one velocity", async () => {
     const { bridge, canvas } = await renderDrums();
 
-    await click(canvas, cell(2, SNARE));
+    await addNoteByHand(canvas, cell(2, SNARE));
 
     expect(bridge.commands).toEqual([addHit(2, SNARE)]);
   });
@@ -111,7 +111,7 @@ describe("a click on the step grid", () => {
     const made = hitAt(2, SNARE);
     bridge.respond = () => ({ project: { ...beat, notes: [...beat.notes, made] }, notes: [ref(made)] });
 
-    await click(canvas, cell(2, SNARE));
+    await addNoteByHand(canvas, cell(2, SNARE));
 
     expect(selected()).toBe("1 note selected");
   });
@@ -190,7 +190,7 @@ describe("the Grid setting", () => {
     await setGrid(EIGHTH);
 
     // Step 3 of the sixteenths is in the second eighth.
-    await click(canvas, cell(3, SNARE));
+    await addNoteByHand(canvas, cell(3, SNARE));
 
     expect(bridge.commands).toEqual([{ ...addHit(2, SNARE), durationTicks: EIGHTH }]);
   });
@@ -202,7 +202,7 @@ describe("the Grid setting", () => {
     // The kick on step 4 still ends where step 5 begins, so a click there is on empty grid, not on
     // the kick. As on a synth track it adds at the start of the eighth it is in, which is where
     // the kick is: two hits on one moment. (Whether a drum track should refuse that is the user's to say.)
-    await click(canvas, cell(5, KICK));
+    await addNoteByHand(canvas, cell(5, KICK));
 
     expect(bridge.commands).toEqual([{ ...addHit(4, KICK), durationTicks: EIGHTH }]);
   });

@@ -12,7 +12,7 @@ import App from "../App";
 import type { ModelEvent, ModelProvider, ToolCall } from "../model/provider";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { click, GUTTER, low, onLow, project, ref, useFixedRollSize } from "../testing/rollFixture";
+import { addNoteByHand, click, GUTTER, low, onLow, project, ref, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, turn, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
@@ -579,7 +579,7 @@ describe("keys that must not accept by accident", () => {
       throw "the new note would start outside its clip";
     };
 
-    await click(canvas, { clientX: GUTTER + 250, clientY: 230 });
+    await addNoteByHand(canvas, { clientX: GUTTER + 250, clientY: 230 });
 
     expect(await within(card).findByText(/Discarded/)).toBeTruthy();
     expect(bridge.projectCalls).toBe(fetchedBefore + 1);
@@ -592,7 +592,7 @@ describe("a proposal that is overtaken", () => {
     const card = await askForEdit(user);
 
     // Any hand edit: the core rejects the proposal first, so the project comes back without it.
-    await click(canvas, { clientX: GUTTER + 250, clientY: 230 });
+    await addNoteByHand(canvas, { clientX: GUTTER + 250, clientY: 230 });
 
     expect(bridge.commands).toHaveLength(1);
     expect(await within(card).findByText(/Discarded/)).toBeTruthy();

@@ -7,7 +7,7 @@ import type { ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge, SOUNDS, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { click, GUTTER, project, useFixedRollSize } from "../testing/rollFixture";
+import { addNoteByHand, GUTTER, project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
@@ -310,7 +310,7 @@ describe("the view Claude changes", () => {
     await askClaude(user, "zoom in on bar 2", "Bar 2.");
     await act(async () => {});
     const startOfBar1WithBothBarsInView = { clientX: GUTTER + 2, clientY: 10 };
-    await click(screen.getByLabelText("Piano roll"), startOfBar1WithBothBarsInView);
+    await addNoteByHand(screen.getByLabelText("Piano roll"), startOfBar1WithBothBarsInView);
 
     const added = bridge.commands.at(-1);
     expect(added).toMatchObject({ type: "addNote" });

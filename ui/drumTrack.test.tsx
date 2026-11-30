@@ -16,7 +16,7 @@ import { noteText } from "./pianoRoll/noteText";
 import { PAD_GUTTER } from "./pianoRoll/PianoRoll";
 import { createFakeBridge, PADS, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
-import { click, GRID_STEP, low, onLow, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
+import { addNoteByHand, click, GRID_STEP, low, onLow, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider } from "./testing/scriptedProvider";
 import { showTrack } from "./tracks";
 
@@ -57,9 +57,9 @@ describe("a drum track in the roll", () => {
     const { bridge, canvas, user } = await renderApp();
     await user.click(button("Drums"));
 
-    await click(canvas, onRow(0));
-    await click(canvas, onRow(7));
-    await click(canvas, onRow(2));
+    await addNoteByHand(canvas, onRow(0));
+    await addNoteByHand(canvas, onRow(7));
+    await addNoteByHand(canvas, onRow(2));
 
     expect(bridge.commands.map((command) => command.type === "addNote" && [command.trackId, command.pitch])).toEqual([
       [DRUMS, OPEN_HAT],
@@ -72,7 +72,7 @@ describe("a drum track in the roll", () => {
     const { bridge, canvas, user } = await renderApp({ ...withDrums, notes: project.notes });
     await user.click(button("Drums"));
 
-    await click(canvas, onRow(7));
+    await addNoteByHand(canvas, onRow(7));
 
     expect(bridge.commands).toEqual([expect.objectContaining({ type: "addNote", pitch: KICK })]);
   });
@@ -83,7 +83,7 @@ describe("a drum track in the roll", () => {
     await user.click(button("Synth"));
 
     // The top row of the fixture's piano rows: pitch 71.
-    await click(canvas, { clientX: 44 + 200, clientY: 10 });
+    await addNoteByHand(canvas, { clientX: 44 + 200, clientY: 10 });
 
     expect(bridge.commands).toEqual([expect.objectContaining({ type: "addNote", trackId: SYNTH, pitch: 71 })]);
   });

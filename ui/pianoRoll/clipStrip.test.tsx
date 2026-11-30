@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { ClipView, ProjectView } from "../bridge";
 import { createFakeBridge, emptyProject, track } from "../testing/fakeBridge";
-import { click, GUTTER, useFixedRollSize } from "../testing/rollFixture";
+import { addNoteByHand, GUTTER, useFixedRollSize } from "../testing/rollFixture";
 import { renderLoaded } from "../testing/renderLoaded";
 import { PAD_GUTTER, WHEEL_ZOOM_RATE } from "./PianoRoll";
 
@@ -66,7 +66,7 @@ async function show(trackName: string) {
 }
 
 async function tickClickedAt(bridge: ReturnType<typeof createFakeBridge>, canvas: HTMLElement, gridX: number) {
-  await click(canvas, { clientX: GUTTER + gridX, clientY: 230 });
+  await addNoteByHand(canvas, { clientX: GUTTER + gridX, clientY: 230 });
   const added = bridge.commands.at(-1);
   if (added?.type !== "addNote") throw new Error("the click did not add a note");
   return added.startTick;

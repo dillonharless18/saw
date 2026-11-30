@@ -6,7 +6,7 @@ import App from "./App";
 import type { NoteView, PadView, ProjectView, ProposalView } from "./bridge";
 import { PAD_GUTTER } from "./pianoRoll/PianoRoll";
 import { createFakeBridge, track } from "./testing/fakeBridge";
-import { click, drag, GRID_STEP, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
+import { addNoteByHand, click, drag, GRID_STEP, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
 import { useCanvasStandIn } from "./testing/canvasStandIn";
 import { createScriptedProvider } from "./testing/scriptedProvider";
 
@@ -156,7 +156,7 @@ describe("a press on the step grid, by each pad's place in the kit's list", () =
   it("on the clap's row adds a hit at the clap's pitch", async () => {
     const { bridge, canvas } = await renderDrums(kitWith([]));
 
-    await click(canvas, cell(2, CLAP));
+    await addNoteByHand(canvas, cell(2, CLAP));
 
     expect(bridge.commands).toEqual([expect.objectContaining({ type: "addNote", trackId: DRUMS, pitch: GM_PADS[CLAP].pitch })]);
   });

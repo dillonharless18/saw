@@ -11,6 +11,7 @@ import type { NoteView } from "../bridge";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import {
+  addNoteByHand,
   click,
   drag,
   GRID_STEP,
@@ -41,7 +42,7 @@ describe("adding notes", () => {
 
     // Grid x 250 = tick 2_500, snapped down to the 1/16 step at 2_400;
     // y 230 is row 11 from the top: pitch 60.
-    await click(canvas, { clientX: GUTTER + 250, clientY: 230 });
+    await addNoteByHand(canvas, { clientX: GUTTER + 250, clientY: 230 });
 
     expect(bridge.commands).toEqual([
       { type: "addNote", trackId: 1, pitch: 60, startTick: 2_400, durationTicks: GRID_STEP, velocity: 100 },
@@ -160,7 +161,7 @@ describe("moving, resizing and deleting", () => {
     const { bridge, canvas } = await renderApp();
 
     fireEvent.change(screen.getByLabelText("Grid"), { target: { value: "480" } });
-    await click(canvas, { clientX: GUTTER + 300, clientY: 230 });
+    await addNoteByHand(canvas, { clientX: GUTTER + 300, clientY: 230 });
 
     // Grid x 300 = tick 3_000, snapped down to 2_880 on the 1/8 grid; the note is 1/8 long.
     expect(bridge.commands).toEqual([

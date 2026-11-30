@@ -13,7 +13,7 @@ import App from "./App";
 import type { NoteView, ProjectView, TrackView } from "./bridge";
 import { createFakeBridge, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
-import { click, GUTTER, high, low, onLow, openProposal, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
+import { addNoteByHand, click, GUTTER, high, low, onLow, openProposal, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
 import { asks, createScriptedProvider, says } from "./testing/scriptedProvider";
 import { changedTracks, showTrack } from "./tracks";
 
@@ -122,7 +122,7 @@ describe("editing with several tracks", () => {
     await user.click(row("Bass"));
 
     // An empty cell: x 250 is tick 2_500, snapped to 2_400; y 30 is the top row.
-    await click(canvas, { clientX: GUTTER + 500, clientY: 30 });
+    await addNoteByHand(canvas, { clientX: GUTTER + 500, clientY: 30 });
 
     expect(bridge.commands).toHaveLength(1);
     expect(bridge.commands[0]).toMatchObject({ type: "addNote", trackId: BASS });
@@ -145,7 +145,7 @@ describe("editing with several tracks", () => {
     const { bridge, canvas } = await renderApp();
 
     // Where the bass note is drawn faintly, with the synth track showing: a new synth note goes there.
-    await click(canvas, onBassNote);
+    await addNoteByHand(canvas, onBassNote);
 
     expect(bridge.commands).toHaveLength(1);
     expect(bridge.commands[0]).toMatchObject({ type: "addNote", trackId: SYNTH });

@@ -7,7 +7,7 @@ import type { ProjectView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
 import { untilShownAsEdited } from "./testing/projectTitle";
 import { renderLoaded } from "./testing/renderLoaded";
-import { click, drag, GUTTER, onLow, project, useFixedRollSize } from "./testing/rollFixture";
+import { addNoteByHand, click, drag, GUTTER, onLow, project, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider, says, type Script } from "./testing/scriptedProvider";
 import { answerUnsavedPrompt } from "./testing/unsavedPrompt";
 
@@ -212,7 +212,7 @@ describe("a project in 3/4", () => {
     const { bridge, user } = await renderApp(waltz);
     await user.selectOptions(screen.getByLabelText("Grid"), "960");
     const insideBar2Beat3OnAnEmptyRow = { clientX: GUTTER + BAR_PX + 2 * BEAT_PX + 40, clientY: 210 };
-    await click(screen.getByLabelText("Piano roll"), insideBar2Beat3OnAnEmptyRow);
+    await addNoteByHand(screen.getByLabelText("Piano roll"), insideBar2Beat3OnAnEmptyRow);
     expect(bridge.commands).toMatchObject([{ type: "addNote", startTick: 2_880 + 1_920, durationTicks: 960 }]);
   });
 });

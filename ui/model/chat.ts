@@ -75,6 +75,8 @@ type TurnNext =
   | { kind: "answered"; turn: ModelTurn }
   | { kind: "runTools"; turn: ModelTurn };
 
+type EndingTurn = Exclude<TurnNext, { kind: "runTools" }>;
+
 export function nextAfter({ turn, textSoFar }: StreamedTurn, userStopped: boolean): TurnNext {
   if (userStopped) return { kind: "stopped", text: textSoFar };
   if (!turn) throw new Error(NO_RESULT);
@@ -146,16 +148,27 @@ export async function ask(
     outcome: { status: "stopped", text },
     history: [...messages, { role: "user", text: stoppedNote(text) }],
   });
+  const answered = (turn: ModelTurn): Exchange => ({
+    outcome: { status: "answered", text: turn.text },
+    history: [...messages, { role: "assistant", turn }],
+  });
+  const endedBy = (next: EndingTurn): Exchange => {
+    switch (next.kind) {
+      case "stopped":
+        return stopped(next.text);
+      case "abandoned":
+        return abandoned(next.outcome);
+      case "answered":
+        return answered(next.turn);
+    }
+  };
 
   for (let turns = 0; turns < MAX_TURNS; turns++) {
     if (isStopped(signal)) return stopped("");
     const next = nextAfter(await streamOneTurn(setup, messages, onEvent, signal), isStopped(signal));
-    if (next.kind === "stopped") return stopped(next.text);
-    if (next.kind === "abandoned") return abandoned(next.outcome);
-    const { turn } = next;
-    messages.push({ role: "assistant", turn });
-    if (next.kind === "answered") return { outcome: { status: "answered", text: turn.text }, history: messages };
-    messages.push({ role: "toolResults", results: await runCalls(setup.tools, turn.toolCalls, onEvent, signal) });
+    if (next.kind !== "runTools") return endedBy(next);
+    messages.push({ role: "assistant", turn: next.turn });
+    messages.push({ role: "toolResults", results: await runCalls(setup.tools, next.turn.toolCalls, onEvent, signal) });
   }
   return isStopped(signal) ? stopped("") : abandoned({ status: "gaveUp" });
 }

@@ -48,7 +48,11 @@ edits.
   and a voice reading it each hold a reference, and a voice drops its
   own on the audio thread when it ends. So the handle keeps a reference
   to every buffer it has loaded, for as long as it lives, and the
-  audio thread's drop is never the one that frees.
+  audio thread's drop is never the one that frees. A buffer is known by
+  its `Arc`, so whatever holds the decoded audio keeps one
+  `SampleBuffer` per file and hands out clones of it: a fresh
+  `SampleBuffer` for the same frames is another buffer, and a load
+  restarts a region that reads it.
 - **Every pool is fixed in size.** The synth has 16 voices and the kit
   16 hits. A note beyond them takes the voice that would be missed
   least, the quietest of those when several tie. A sound that plays one
@@ -71,7 +75,10 @@ edits.
   wherever it is started or stopped part-way, and a load releases what is
   no longer there instead of cutting it, so that none of them clicks. A
   load keeps an audio region that is still there reading on where it
-  was, even at a new tempo: audio plays at its own speed.
+  was, even at a new tempo: audio plays at its own speed. A seek or a
+  wrap while nothing is heard (stopped, the fade done) silences every
+  voice at once instead of releasing it, so nothing from where the
+  playhead was waits to be heard on the next Play.
 
 ## Consequences
 

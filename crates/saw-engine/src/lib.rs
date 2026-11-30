@@ -551,7 +551,11 @@ impl AudioProcessor {
 
     fn move_to(&mut self, frame: u64) {
         self.place_at(frame);
-        self.release_every_held_voice();
+        if self.nothing_is_sounding() {
+            self.reset_every_source();
+        } else {
+            self.release_every_held_voice();
+        }
     }
 
     fn place_at(&mut self, frame: u64) {

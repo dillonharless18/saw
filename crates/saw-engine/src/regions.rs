@@ -85,10 +85,10 @@ pub fn regions_in_frames(
     frame_at: impl Fn(u64) -> u64,
     slot_of: impl Fn(u32) -> Option<usize>,
 ) -> Vec<SequenceRegion> {
-    let mut in_frames: Vec<SequenceRegion> =
+    let mut placed: Vec<SequenceRegion> =
         regions.iter().filter_map(|region| in_frames(region, &frame_at, slot_of(region.track.0)?)).collect();
-    in_frames.sort_by_key(|region| (region.start_frame, region.key.start_tick));
-    in_frames
+    placed.sort_by_key(|region| (region.start_frame, region.key.start_tick));
+    placed
 }
 
 fn in_frames(region: &AudioRegion, frame_at: impl Fn(u64) -> u64, level_slot: usize) -> Option<SequenceRegion> {
@@ -188,6 +188,13 @@ mod tests {
 
         assert_eq!(region.source_at(25), 10);
         assert_eq!(region.source_end(), 25);
+    }
+
+    #[test]
+    fn a_region_is_under_the_playhead_after_its_first_frame_and_before_its_end() {
+        let buffer = audio();
+        let region = &in_frames_of(&[on(TRACK, 10, 20, &buffer, 5, AUDIO)])[0];
+
         assert!(!region.started_before_and_plays_at(20));
         assert!(region.started_before_and_plays_at(21));
         assert!(!region.started_before_and_plays_at(40));

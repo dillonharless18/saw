@@ -280,3 +280,55 @@ fn muting_a_track_while_its_region_plays_glides_it_to_silence() {
     assert!(largest_step(&heard) < STEADY / SHORTEST_EDGE_FADE as f32);
     assert!(heard.last().unwrap().abs() < 1e-4);
 }
+
+#[test]
+fn a_region_starts_part_way_on_play_from_where_the_playhead_was_put() {
+    let arranged = tracks(1, (0, 4));
+    let audio = every_frame_different(2 * BAR_FRAMES);
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    handle.load(sequence(&arranged.project, &[region(arranged.tracks[0], (0, 2), &audio, 0)]));
+    handle.seek(PART_WAY as u64);
+    render(&mut processor, A_TENTH_OF_A_SECOND);
+
+    handle.play();
+    render(&mut processor, PAST_THE_PLAY_FADE);
+    let heard = render(&mut processor, A_TENTH_OF_A_SECOND);
+
+    assert_eq!(heard, the_buffer_from(&audio, PART_WAY + PAST_THE_PLAY_FADE, A_TENTH_OF_A_SECOND));
+}
+
+#[test]
+fn a_load_that_adds_a_region_under_the_playhead_starts_it_part_way() {
+    let arranged = tracks(1, (0, 4));
+    let audio = every_frame_different(2 * BAR_FRAMES);
+    let (mut handle, mut processor) = playing(&arranged.project, &[]);
+    render(&mut processor, PART_WAY);
+
+    handle.load(sequence(&arranged.project, &[region(arranged.tracks[0], (0, 2), &audio, 0)]));
+    let heard = render(&mut processor, A_TENTH_OF_A_SECOND);
+
+    assert_eq!(heard[0], Stereo::SILENCE);
+    assert_eq!(
+        heard[LONGEST_EDGE_FADE..],
+        the_buffer_from(&audio, PART_WAY + LONGEST_EDGE_FADE, A_TENTH_OF_A_SECOND - LONGEST_EDGE_FADE)[..]
+    );
+}
+
+#[test]
+fn edits_and_seeks_while_stopped_leave_nothing_of_where_the_playhead_was_to_be_heard_on_play() {
+    let arranged = tracks(1, (0, 4));
+    let audio = steady(2 * BAR_FRAMES);
+    let regions = [region(arranged.tracks[0], (0, 2), &audio, 0)];
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    for place in 1..=8 {
+        handle.load(sequence(&arranged.project, &regions));
+        handle.seek((place * PART_WAY / 8) as u64);
+        render(&mut processor, A_TENTH_OF_A_SECOND);
+    }
+
+    handle.seek(3 * BAR_FRAMES as u64);
+    handle.play();
+    let heard = render(&mut processor, A_TENTH_OF_A_SECOND);
+
+    assert!(is_silent(&heard));
+}

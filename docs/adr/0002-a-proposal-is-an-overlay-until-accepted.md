@@ -29,7 +29,10 @@ and volume. A variation is tried on a copy when it is proposed, so applying
 it cannot fail later; should it fail anyway, the original is played.
 
 Accepting applies the selected variation as one batch, so it is one undo
-step, and only when the caller names the proposal it was shown. A hand
+step, and only when the caller names the proposal it was shown. It applies
+first and closes the proposal only once the batch has gone in. If the batch
+is refused, the proposal stays open and unchanged, nothing is set aside, and
+the refusal is returned, so the page can say why it could not be applied. A hand
 edit, undo or redo closes the proposal first, before the step is taken and
 whether or not it then succeeds, since the proposal was written against
 the notes as they were. The one exception is a step of one or more
@@ -43,10 +46,30 @@ plays, which could not be accepted, or hits read as pitches, which would mean
 something else. So that step closes the proposal. An empty step, and an undo or redo with nothing to take back
 or put back, still close the proposal.
 
+A proposal that closes in any other way than an accept is set aside, not
+dropped: rejected, closed by a hand edit, an undo or a redo, replaced by a
+new proposal that does not join it, closed by Claude's track change, or cut
+off by a new length. `Session::set_aside()` keeps each one with why and when
+it was set aside, newest first. At most `MAX_SET_ASIDE` (10) are kept, and
+at most `MAX_SET_ASIDE_NOTES` (20,000) notes across them, counting each
+part's added notes and removed refs over every variation; the oldest go
+first. A single proposal over the note budget is kept alone and marked too
+big to save. Only a successful accept drops a proposal. Setting one aside
+changes nothing about what is heard once it has closed, nor the undo
+history, nor whether the project has unsaved changes.
+
+Each `Part` says how it takes notes: `Takes::Bars` for a write or a copy,
+which replaces whatever starts in its bars, and `Takes::Notes` for a
+transform, which replaces exactly the notes it names. A write merged into a
+transform's part on the same track rewrites whole bars, so the merged part
+is `Takes::Bars`.
+
 ## Consequences
 
 - An open proposal is not part of the project: it is not saved and does
-  not make the project unsaved.
+  not make the project unsaved. Nor is a set-aside one.
+- A new way of closing a proposal passes `close_proposal` its why. Nothing
+  drops a proposal but a successful accept.
 - Anything that adds a way to propose must build a `Variation` and go
   through `Session`, never edit the project directly.
 - A new `Command` closes an open proposal unless

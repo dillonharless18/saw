@@ -559,6 +559,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     proposalsOpened: 0,
     refuseWrite: null as string | null,
     acceptCalls: [] as number[],
+    refuseAccept: null as string | null,
     rejectCalls: 0,
     respondAccept: (): AcceptResult => {
       const open = fake.openProposal;
@@ -608,6 +609,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     },
     async acceptProposal(id: number): Promise<AcceptResult> {
       fake.acceptCalls.push(id);
+      if (fake.refuseAccept !== null) throw fake.refuseAccept;
       const result = fake.respondAccept();
       fake.openProposal = null;
       return result;

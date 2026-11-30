@@ -84,6 +84,21 @@ describe("an edit Claude makes", () => {
     expect(bridge.rejectCalls).toBe(0);
   });
 
+  it("stays open when the core cannot apply it, and the page says why", async () => {
+    const { bridge, user } = await renderApp();
+    const card = await askForEdit(user);
+    bridge.refuseAccept = "no note 4 in clip 2";
+    const theCoreKeepsItOpen = bridge.openProposal;
+    bridge.getProject = async () => ({ ...project, proposal: theCoreKeepsItOpen });
+
+    await user.click(within(card).getByRole("button", { name: "Accept" }));
+
+    expect(bridge.acceptCalls).toEqual([1]);
+    expect((await screen.findByRole("alert")).textContent).toBe("The proposal could not be applied: no note 4 in clip 2");
+    expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(within(card).queryByText(/Accepted/)).toBeNull();
+  });
+
   it("is dropped by the card's Reject button", async () => {
     const { bridge, user } = await renderApp();
     const card = await askForEdit(user);

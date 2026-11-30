@@ -963,7 +963,7 @@ pub fn run() {
 mod tests {
     use super::*;
     use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json};
-    use saw_core::{Clip, NotesWrite, TrackChange};
+    use saw_core::{Clip, NotesWrite, Takes, TrackChange};
 
     fn edit(json: &str) -> Result<Command, String> {
         Command::try_from(serde_json::from_str::<CommandDto>(json).expect("the page's words for an edit"))
@@ -1266,6 +1266,7 @@ mod tests {
             track: TrackId(1),
             start_tick: 0,
             end_tick: 3840,
+            takes: Takes::Bars,
             removed: (0..removed as u32).map(|n| note(1, n)).collect(),
             added: (0..added as u64).map(|n| Note::new(60, n * 240, 240, 100)).collect(),
         };

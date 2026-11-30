@@ -1,8 +1,10 @@
 use std::collections::HashSet;
 use std::fmt;
+use std::time::SystemTime;
 
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
+use crate::set_aside::{SetAside, WhySetAside, kept_after};
 use crate::notation::{SettingInWords, bars, bars_long, beat_name, quoted, quoted_name};
 use crate::{
     ClipId, Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
@@ -14,16 +16,27 @@ pub const MAX_VARIATIONS: usize = 9;
 
 pub const MAX_NOTES_GAINED: usize = 20_000;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Takes {
+    Bars,
+    Notes,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Part {
     pub track: TrackId,
     pub start_tick: u64,
     pub end_tick: u64,
+    pub takes: Takes,
     pub removed: Vec<NoteRef>,
     pub added: Vec<Note>,
 }
 
 impl Part {
+    fn notes_kept(&self) -> usize {
+        self.added.len() + self.removed.len()
+    }
+
     fn commands(&self) -> Vec<Command> {
         let mut commands = Vec::new();
         if !self.removed.is_empty() {
@@ -90,6 +103,10 @@ impl Proposal {
 
     fn writes_to(&self, track: TrackId) -> bool {
         self.variations.iter().flat_map(|v| &v.parts).any(|part| part.track == track)
+    }
+
+    pub(crate) fn notes_kept(&self) -> usize {
+        self.variations.iter().flat_map(|v| &v.parts).map(Part::notes_kept).sum()
     }
 }
 
@@ -781,6 +798,7 @@ pub struct Session {
     project: Project,
     history: History,
     proposal: Option<Proposal>,
+    set_aside: Vec<SetAside>,
     hearing: Hearing,
     next_proposal_id: u32,
     saved_at: SavePoint,
@@ -807,6 +825,7 @@ impl Session {
             project,
             history: History::new(),
             proposal: None,
+            set_aside: Vec::new(),
             hearing: Hearing::Original,
             next_proposal_id: 1,
             saved_at: SavePoint::UNTOUCHED,
@@ -913,6 +932,10 @@ impl Session {
         self.proposal.as_ref()
     }
 
+    pub fn set_aside(&self) -> &[SetAside] {
+        &self.set_aside
+    }
+
     pub fn chat_context(&self, selection: &[NoteRef], track_in_editor: Option<TrackId>) -> String {
         self.context_after(self.project.describe_selection(selection), track_in_editor)
     }
@@ -977,18 +1000,24 @@ impl Session {
         }
     }
 
-    fn close_proposal(&mut self) -> Option<Proposal> {
+    fn take_open_proposal(&mut self) -> Option<Proposal> {
         self.hearing = Hearing::Original;
         self.proposal.take()
+    }
+
+    fn close_proposal(&mut self, why: WhySetAside) -> bool {
+        let Some(closed) = self.take_open_proposal() else {
+            return false;
+        };
+        let older = std::mem::take(&mut self.set_aside);
+        self.set_aside = kept_after(SetAside::new(closed, why, SystemTime::now()), older);
+        true
     }
 
     fn close_proposal_if_cut_off(&mut self) -> bool {
         let end = self.project.length_ticks();
         let cut_off = self.proposal.as_ref().is_some_and(|open| open.reaches_past(end));
-        if cut_off {
-            self.close_proposal();
-        }
-        cut_off
+        cut_off && self.close_proposal(WhySetAside::CutOff)
     }
 
     fn keeps_the_proposal(&self, step: &[Command]) -> bool {
@@ -998,10 +1027,11 @@ impl Session {
     fn take_step<T>(
         &mut self,
         keeps_the_proposal: bool,
+        why_it_closes: WhySetAside,
         step: impl FnOnce(&mut History, &mut Project) -> Result<T, CommandError>,
     ) -> Result<T, CommandError> {
         if !keeps_the_proposal {
-            self.close_proposal();
+            self.close_proposal(why_it_closes);
         }
         let taken = step(&mut self.history, &mut self.project)?;
         self.close_proposal_if_cut_off();
@@ -1009,21 +1039,25 @@ impl Session {
     }
 
     pub fn edit(&mut self, commands: Vec<Command>) -> Result<Vec<NoteRef>, CommandError> {
+        self.edit_closing_for(commands, WhySetAside::HandEdit)
+    }
+
+    fn edit_closing_for(&mut self, commands: Vec<Command>, why_it_closes: WhySetAside) -> Result<Vec<NoteRef>, CommandError> {
         self.end_drag();
         let keeps_the_proposal = self.keeps_the_proposal(&commands);
-        self.take_step(keeps_the_proposal, |history, project| history.apply(project, commands))
+        self.take_step(keeps_the_proposal, why_it_closes, |history, project| history.apply(project, commands))
     }
 
     pub fn undo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {
         self.end_drag();
         let keeps_the_proposal = self.history.next_undo().is_some_and(|step| self.keeps_the_proposal(step));
-        self.take_step(keeps_the_proposal, |history, project| history.undo(project))
+        self.take_step(keeps_the_proposal, WhySetAside::Undo, |history, project| history.undo(project))
     }
 
     pub fn redo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {
         self.end_drag();
         let keeps_the_proposal = self.history.next_redo().is_some_and(|step| self.keeps_the_proposal(step));
-        self.take_step(keeps_the_proposal, |history, project| history.redo(project))
+        self.take_step(keeps_the_proposal, WhySetAside::Redo, |history, project| history.redo(project))
     }
 
     pub fn done_step_ids(&self) -> Vec<u64> {
@@ -1191,7 +1225,7 @@ impl Session {
 
     fn make_track_step(&mut self, step: TrackStep) -> Result<SettingsChange, TrackChangeError> {
         let had_proposal = self.proposal.is_some();
-        self.edit(vec![step.command]).map_err(TrackChangeError::Refused)?;
+        self.edit_closing_for(vec![step.command], WhySetAside::TrackChange).map_err(TrackChangeError::Refused)?;
         let undo_step = self.history.undo_step_id().ok_or(TrackChangeError::AlreadySo)?;
         Ok(SettingsChange {
             step: undo_step,
@@ -1333,6 +1367,7 @@ impl Session {
                 track,
                 start_tick,
                 end_tick,
+                takes: Takes::Bars,
                 removed,
                 added,
             },
@@ -1388,7 +1423,7 @@ impl Session {
     }
 
     fn open_proposal(&mut self, variation: Variation) -> &Proposal {
-        self.close_proposal();
+        self.close_proposal(WhySetAside::Replaced);
         let id = self.next_proposal_id;
         self.next_proposal_id += 1;
         self.hearing = Hearing::Proposal;
@@ -1434,6 +1469,7 @@ impl Session {
             track: track.id,
             start_tick,
             end_tick,
+            takes: Takes::Bars,
             removed,
             added,
         };
@@ -1488,30 +1524,42 @@ impl Session {
 
     pub fn accept(&mut self, id: u32) -> Result<Option<Vec<NoteRef>>, CommandError> {
         self.end_drag();
-        let Some(proposal) = self.close_proposal_with_id(id) else {
+        let Some(open) = self.proposal.as_ref().filter(|open| open.id == id) else {
             return Ok(None);
         };
-        self.history.apply(&mut self.project, proposal.chosen().commands()).map(Some)
-    }
-
-    fn close_proposal_with_id(&mut self, id: u32) -> Option<Proposal> {
-        let is_open = self.proposal.as_ref().is_some_and(|open| open.id == id);
-        if !is_open {
-            return None;
-        }
-        self.close_proposal()
+        let added = self.history.apply(&mut self.project, open.chosen().commands())?;
+        self.take_open_proposal();
+        Ok(Some(added))
     }
 
     pub fn reject(&mut self) -> bool {
         self.end_drag();
-        self.close_proposal().is_some()
+        self.close_proposal(WhySetAside::Rejected)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{BarsCopy, CopyError, NotesWrite, Session, WriteError};
+    use super::{BarsCopy, CopyError, Hearing, NotesWrite, Session, WriteError};
     use crate::{Command, CommandError, PPQ, Project, TimeSignature};
+
+    #[test]
+    fn a_failed_accept_keeps_the_proposal_open_and_unchanged_sets_nothing_aside_and_says_why() {
+        let mut project = Project::empty(TimeSignature::new(4, 4));
+        let track = project.tracks()[0].id;
+        let c4 = project.apply(Command::AddNote { track, pitch: 60, start_tick: 0, duration_ticks: PPQ, velocity: 100 }).unwrap()[0];
+        let mut s = Session::new(project);
+        let open = s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 D4 1/4 v100")).unwrap().clone();
+        s.project.apply(Command::DeleteNotes { notes: vec![c4] }).unwrap();
+
+        assert_eq!(s.accept(open.id), Err(CommandError::UnknownNote(c4)));
+
+        assert_eq!(s.proposal(), Some(&open));
+        assert_eq!(s.hearing(), Hearing::Proposal);
+        assert_eq!(s.set_aside(), []);
+        assert_eq!(s.done_step_ids(), Vec::<u64>::new());
+        assert!(!s.has_unsaved_changes());
+    }
 
     #[test]
     fn a_copy_joining_a_variation_that_no_longer_applies_is_refused_with_no_position() {

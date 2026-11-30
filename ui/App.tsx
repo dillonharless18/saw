@@ -78,6 +78,7 @@ const DEFAULT_GRID = 240;
 
 const NOT_DUPLICATED = "Could not duplicate";
 const NOT_PASTED = "Could not paste";
+const PROPOSAL_NOT_APPLIED = "The proposal could not be applied";
 const TRACK_NOT_ADDED = "Could not add a track";
 const TRACK_NOT_RENAMED = "Could not rename the track";
 const TRACK_NOT_DELETED = "Could not delete the track";
@@ -660,8 +661,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         setAcceptedProposals((all) => [...all, { id, variation, added: notes.length, step }]);
       })
       .catch(() => {});
-    show(result);
-  }, [bridge, proposal, show]);
+    showOrSay(result, PROPOSAL_NOT_APPLIED, () => {});
+  }, [bridge, proposal, showOrSay]);
 
   const rejectProposal = useCallback(() => {
     if (!proposal) return;

@@ -1,0 +1,137 @@
+use std::time::SystemTime;
+
+use crate::Proposal;
+
+pub const MAX_SET_ASIDE: usize = 10;
+
+pub const MAX_SET_ASIDE_NOTES: usize = 20_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WhySetAside {
+    Rejected,
+    HandEdit,
+    Undo,
+    Redo,
+    Replaced,
+    TrackChange,
+    CutOff,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SetAside {
+    pub proposal: Proposal,
+    pub why: WhySetAside,
+    pub set_aside_at: SystemTime,
+    pub too_big_to_save: bool,
+}
+
+impl SetAside {
+    pub(crate) fn new(proposal: Proposal, why: WhySetAside, set_aside_at: SystemTime) -> Self {
+        let too_big_to_save = proposal.notes_kept() > MAX_SET_ASIDE_NOTES;
+        Self {
+            proposal,
+            why,
+            set_aside_at,
+            too_big_to_save,
+        }
+    }
+}
+
+pub(crate) fn kept_after(newest: SetAside, older: Vec<SetAside>) -> Vec<SetAside> {
+    let mut kept: Vec<SetAside> = std::iter::once(newest).chain(older).collect();
+    while kept.len() > 1 && over_a_cap(&kept) {
+        kept.pop();
+    }
+    kept
+}
+
+fn over_a_cap(kept: &[SetAside]) -> bool {
+    let notes: usize = kept.iter().map(|entry| entry.proposal.notes_kept()).sum();
+    kept.len() > MAX_SET_ASIDE || notes > MAX_SET_ASIDE_NOTES
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::SystemTime;
+
+    use super::{MAX_SET_ASIDE, MAX_SET_ASIDE_NOTES, SetAside, WhySetAside, kept_after};
+    use crate::{ClipId, Note, NoteId, NoteRef, Part, Proposal, Takes, TrackId, Variation};
+
+    fn adding_and_removing(id: u32, added: usize, removed: usize) -> SetAside {
+        let part = Part {
+            track: TrackId(1),
+            start_tick: 0,
+            end_tick: 3_840,
+            takes: Takes::Bars,
+            removed: (0..removed as u32).map(|n| NoteRef { clip: ClipId(2), note: NoteId(n) }).collect(),
+            added: (0..added as u64).map(|n| Note::new(60, n, 1, 100)).collect(),
+        };
+        let proposal = Proposal {
+            id,
+            variations: vec![Variation { label: String::new(), parts: vec![part] }],
+            selected: 0,
+        };
+        SetAside::new(proposal, WhySetAside::Rejected, SystemTime::UNIX_EPOCH)
+    }
+
+    fn ids(kept: &[SetAside]) -> Vec<u32> {
+        kept.iter().map(|entry| entry.proposal.id).collect()
+    }
+
+    fn set_aside_in_turn(entries: impl IntoIterator<Item = SetAside>) -> Vec<SetAside> {
+        entries.into_iter().fold(Vec::new(), |kept, newest| kept_after(newest, kept))
+    }
+
+    #[test]
+    fn the_notes_counted_are_the_added_notes_and_the_removed_refs_over_every_variation() {
+        let mut entry = adding_and_removing(1, 3, 2);
+        let second = entry.proposal.variations[0].clone();
+        entry.proposal.variations.push(second);
+
+        assert_eq!(entry.proposal.notes_kept(), 10);
+    }
+
+    #[test]
+    fn an_eleventh_drops_the_oldest() {
+        let kept = set_aside_in_turn((1..=MAX_SET_ASIDE as u32 + 1).map(|id| adding_and_removing(id, 1, 1)));
+
+        assert_eq!(ids(&kept), (2..=MAX_SET_ASIDE as u32 + 1).rev().collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn proposals_over_the_note_budget_in_all_drop_the_oldest_until_within() {
+        let a_third_of_the_budget_and_more = MAX_SET_ASIDE_NOTES / 3 + 1;
+        let each = |id| adding_and_removing(id, a_third_of_the_budget_and_more, 0);
+
+        let kept = set_aside_in_turn([each(1), each(2), each(3)]);
+
+        assert_eq!(ids(&kept), [3, 2]);
+        assert!(kept.iter().all(|entry| !entry.too_big_to_save));
+    }
+
+    #[test]
+    fn a_budget_reached_exactly_keeps_them_all() {
+        let half = MAX_SET_ASIDE_NOTES / 2;
+
+        let kept = set_aside_in_turn([adding_and_removing(1, half, 0), adding_and_removing(2, 0, half)]);
+
+        assert_eq!(ids(&kept), [2, 1]);
+    }
+
+    #[test]
+    fn one_proposal_over_the_note_budget_is_kept_alone_and_marked_too_big_to_save() {
+        let too_big = adding_and_removing(3, MAX_SET_ASIDE_NOTES, 1);
+
+        let kept = set_aside_in_turn([adding_and_removing(1, 1, 1), adding_and_removing(2, 1, 1), too_big]);
+
+        assert_eq!(ids(&kept), [3]);
+        assert!(kept[0].too_big_to_save);
+    }
+
+    #[test]
+    fn a_proposal_too_big_to_save_is_dropped_by_the_next_one_set_aside() {
+        let kept = set_aside_in_turn([adding_and_removing(1, MAX_SET_ASIDE_NOTES + 1, 0), adding_and_removing(2, 1, 1)]);
+
+        assert_eq!(ids(&kept), [2]);
+    }
+}

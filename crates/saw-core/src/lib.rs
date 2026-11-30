@@ -427,6 +427,7 @@ impl Project {
             track: later.track,
             start_tick: earlier.start_tick.min(later.start_tick),
             end_tick: earlier.end_tick.max(later.end_tick),
+            takes: Takes::Bars,
             removed,
             added,
         }
@@ -627,6 +628,7 @@ mod notation;
 mod quantise;
 mod scale;
 mod session;
+mod set_aside;
 pub mod storage;
 mod transform;
 
@@ -641,8 +643,9 @@ pub use scale::{Key, NoSuchKey, SCALES, Scale};
 pub use transform::{Transform, TransformError, TransformTarget};
 pub use session::{
     BarsCopied, BarsCopy, CopyError, CycleAsked, Hearing, KeyChange, MAX_NOTES_GAINED, MAX_VARIATIONS, MixChange, MixError, NotesWrite, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
-    Part, TrackChange, TrackChangeError, Variation, WriteError,
+    Part, Takes, TrackChange, TrackChangeError, Variation, WriteError,
 };
+pub use set_aside::{MAX_SET_ASIDE, MAX_SET_ASIDE_NOTES, SetAside, WhySetAside};
 
 #[cfg(test)]
 mod tests {

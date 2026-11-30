@@ -1,0 +1,287 @@
+mod common;
+
+use std::time::SystemTime;
+
+use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, add_sixteenth, project_with};
+use saw_core::{
+    BarsCopy, Command, Hearing, MAX_SET_ASIDE, Note, NotesWrite, Proposal, ProjectSettings, Session, Takes, TrackChange, TrackId,
+    Transform, TransformTarget, WhySetAside,
+};
+
+const BAR_3: u64 = FIXTURE_CLIP_START;
+const BAR_4: u64 = BAR_3 + BAR;
+const BAR_3_REWRITE: &str = "3.1.000 C4 1/8 v100\n3.2.000 E4 1/4 v100";
+const BAR_4_REWRITE: &str = "4.1.000 G4 1/2 v90";
+
+fn synth_with_c4_e4_in_bar_3_and_g4_in_bar_4() -> (Session, TrackId) {
+    let (p, track) = project_with(vec![
+        Note::new(C4, 0, QUARTER, 100),
+        Note::new(E4, QUARTER, QUARTER, 100),
+        Note::new(G4, BAR, QUARTER, 100),
+    ]);
+    (Session::new(p), track)
+}
+
+fn write_bar_3(s: &mut Session) -> Proposal {
+    s.write_notes(NotesWrite::new("Synth", 3, 3, BAR_3_REWRITE)).unwrap().clone()
+}
+
+fn write_bar_4(s: &mut Session) -> Proposal {
+    s.write_notes(NotesWrite::new("Synth", 4, 4, BAR_4_REWRITE)).unwrap().clone()
+}
+
+fn transpose_bar_3(s: &mut Session) -> Proposal {
+    let bar_3 = TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 3 };
+    s.transform_notes(bar_3, Transform::Transpose { semitones: 2 }).unwrap().clone()
+}
+
+fn copy_bar_3_to_bar_4() -> BarsCopy<'static> {
+    BarsCopy {
+        track: Some("Synth"),
+        from_start_bar: 3,
+        from_end_bar: 3,
+        to_start_bar: 4,
+        times: 1,
+        variation: None,
+        into: None,
+    }
+}
+
+fn newest_set_aside(s: &Session) -> (&Proposal, WhySetAside) {
+    let newest = s.set_aside().first().expect("a proposal was set aside");
+    (&newest.proposal, newest.why)
+}
+
+fn ids_set_aside(s: &Session) -> Vec<u32> {
+    s.set_aside().iter().map(|kept| kept.proposal.id).collect()
+}
+
+#[test]
+fn rejecting_sets_the_proposal_aside_with_the_time_it_was_set_aside() {
+    let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let open = write_bar_3(&mut s);
+
+    let before = SystemTime::now();
+    s.reject();
+    let after = SystemTime::now();
+
+    assert_eq!(newest_set_aside(&s), (&open, WhySetAside::Rejected));
+    let at = s.set_aside()[0].set_aside_at;
+    assert!(before <= at && at <= after, "it was set aside at the reject");
+    assert_eq!(s.proposal(), None);
+    assert_eq!(s.hearing(), Hearing::Original);
+}
+
+#[test]
+fn a_hand_edit_sets_the_proposal_aside() {
+    let (mut s, synth) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let open = write_bar_3(&mut s);
+
+    s.edit(vec![add_sixteenth(synth, C4, BAR_4 + QUARTER)]).unwrap();
+
+    assert_eq!(newest_set_aside(&s), (&open, WhySetAside::HandEdit));
+}
+
+#[test]
+fn undo_and_a_cards_undo_set_the_proposal_aside() {
+    let (mut s, synth) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    s.edit(vec![add_sixteenth(synth, C4, BAR_4 + QUARTER)]).unwrap();
+    let by_undo = write_bar_3(&mut s);
+
+    s.undo().unwrap();
+
+    assert_eq!(newest_set_aside(&s), (&by_undo, WhySetAside::Undo));
+
+    s.redo().unwrap();
+    let by_a_cards_undo = write_bar_3(&mut s);
+    let step = s.done_step_ids()[0];
+
+    assert!(s.undo_step(step).unwrap());
+
+    assert_eq!(newest_set_aside(&s), (&by_a_cards_undo, WhySetAside::Undo));
+}
+
+#[test]
+fn redo_sets_the_proposal_aside() {
+    let (mut s, synth) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    s.edit(vec![add_sixteenth(synth, C4, BAR_4 + QUARTER)]).unwrap();
+    s.undo().unwrap();
+    let open = write_bar_3(&mut s);
+
+    s.redo().unwrap();
+
+    assert_eq!(newest_set_aside(&s), (&open, WhySetAside::Redo));
+}
+
+#[test]
+fn a_new_write_that_does_not_join_sets_the_open_proposal_aside() {
+    let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let replaced = write_bar_3(&mut s);
+
+    let new = write_bar_4(&mut s);
+
+    assert_eq!(newest_set_aside(&s), (&replaced, WhySetAside::Replaced));
+    assert_eq!(s.proposal(), Some(&new));
+}
+
+#[test]
+fn a_write_that_joins_sets_nothing_aside() {
+    let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let id = write_bar_3(&mut s).id;
+
+    s.write_notes(NotesWrite { into: Some(id), ..NotesWrite::new("Synth", 4, 4, BAR_4_REWRITE) }).unwrap();
+
+    assert_eq!(s.set_aside(), []);
+}
+
+#[test]
+fn a_new_copy_sets_the_open_proposal_aside() {
+    let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let replaced = write_bar_3(&mut s);
+
+    s.copy_bars(copy_bar_3_to_bar_4()).unwrap();
+
+    assert_eq!(newest_set_aside(&s), (&replaced, WhySetAside::Replaced));
+}
+
+#[test]
+fn a_transform_sets_the_open_proposal_aside() {
+    let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let replaced = write_bar_4(&mut s);
+
+    let transform = transpose_bar_3(&mut s);
+
+    assert_eq!(newest_set_aside(&s), (&replaced, WhySetAside::Replaced));
+    assert_eq!(s.proposal(), Some(&transform));
+}
+
+#[test]
+fn claudes_track_change_sets_the_proposal_aside() {
+    let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let open = write_bar_3(&mut s);
+
+    let change = s.change_track(TrackChange::Add { name: Some("Bass"), sound: "bass" }).unwrap();
+
+    assert!(change.proposal_discarded);
+    assert_eq!(newest_set_aside(&s), (&open, WhySetAside::TrackChange));
+}
+
+#[test]
+fn claudes_rename_keeps_the_proposal_and_sets_nothing_aside() {
+    let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let open = write_bar_3(&mut s);
+
+    s.change_track(TrackChange::Rename { track: "Synth", name: "Lead" }).unwrap();
+
+    assert_eq!(s.proposal(), Some(&open));
+    assert_eq!(s.set_aside(), []);
+}
+
+#[test]
+fn a_length_by_hand_that_cuts_the_proposal_off_sets_it_aside() {
+    let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let open = write_bar_4(&mut s);
+
+    s.edit(vec![Command::SetLength { bars: 3 }]).unwrap();
+
+    assert_eq!(newest_set_aside(&s), (&open, WhySetAside::CutOff));
+}
+
+#[test]
+fn claudes_length_that_cuts_the_proposal_off_sets_it_aside() {
+    let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let open = write_bar_4(&mut s);
+
+    let change = s.set_project(ProjectSettings { length_bars: Some(3), ..ProjectSettings::default() }).unwrap();
+
+    assert!(change.proposal_discarded);
+    assert_eq!(newest_set_aside(&s), (&open, WhySetAside::CutOff));
+}
+
+#[test]
+fn a_step_that_keeps_the_proposal_open_sets_nothing_aside() {
+    let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let open = write_bar_3(&mut s);
+
+    s.edit(vec![Command::SetLoop { start_tick: BAR_3, end_tick: BAR_4 }]).unwrap();
+    s.edit(vec![Command::SetTempo { bpm: 96.0 }]).unwrap();
+    s.edit(vec![Command::SetLength { bars: 8 }]).unwrap();
+
+    assert_eq!(s.proposal(), Some(&open));
+    assert_eq!(s.set_aside(), []);
+}
+
+#[test]
+fn accepting_drops_the_proposal_and_leaves_the_set_aside_ones_as_they_were() {
+    let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    write_bar_4(&mut s);
+    s.reject();
+    let kept_before = s.set_aside().to_vec();
+    let id = write_bar_3(&mut s).id;
+
+    assert!(s.accept(id).unwrap().is_some());
+
+    assert_eq!(s.proposal(), None);
+    assert_eq!(s.set_aside(), kept_before);
+}
+
+#[test]
+fn accepting_a_proposal_that_is_not_open_sets_nothing_aside_and_keeps_the_open_one() {
+    let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let open = write_bar_3(&mut s);
+
+    assert_eq!(s.accept(open.id + 1), Ok(None));
+
+    assert_eq!(s.proposal(), Some(&open));
+    assert_eq!(s.set_aside(), []);
+}
+
+#[test]
+fn the_newest_set_aside_comes_first_and_an_eleventh_drops_the_oldest() {
+    let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let mut ids = Vec::new();
+    for _ in 0..=MAX_SET_ASIDE {
+        ids.push(write_bar_3(&mut s).id);
+        s.reject();
+    }
+
+    let newest_first: Vec<u32> = ids.iter().rev().take(MAX_SET_ASIDE).copied().collect();
+    assert_eq!(ids_set_aside(&s), newest_first, "the first proposal set aside is the one dropped");
+}
+
+#[test]
+fn setting_aside_changes_neither_the_unsaved_changes_nor_the_undo_history() {
+    let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    write_bar_3(&mut s);
+    write_bar_4(&mut s);
+    transpose_bar_3(&mut s);
+    s.reject();
+
+    assert_eq!(s.set_aside().len(), 3);
+    assert!(!s.has_unsaved_changes());
+    assert_eq!(s.done_step_ids(), Vec::<u64>::new());
+    assert_eq!(s.redo_step_id(), None);
+}
+
+#[test]
+fn a_writes_and_a_copys_parts_take_bars_and_a_transforms_take_notes() {
+    let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let takes = |proposal: &Proposal| proposal.chosen().parts.iter().map(|part| part.takes).collect::<Vec<_>>();
+
+    assert_eq!(takes(&write_bar_3(&mut s)), [Takes::Bars]);
+    s.copy_bars(copy_bar_3_to_bar_4()).unwrap();
+    assert_eq!(takes(s.proposal().unwrap()), [Takes::Bars]);
+    assert_eq!(takes(&transpose_bar_3(&mut s)), [Takes::Notes]);
+}
+
+#[test]
+fn a_write_merged_into_a_transforms_part_on_the_same_track_takes_bars() {
+    let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let id = transpose_bar_3(&mut s).id;
+
+    let merged = s.write_notes(NotesWrite { into: Some(id), ..NotesWrite::new("Synth", 4, 4, BAR_4_REWRITE) }).unwrap();
+
+    let part = &merged.chosen().parts[..];
+    assert_eq!(part.len(), 1, "the write joined the transform's part on the same track");
+    assert_eq!((part[0].takes, part[0].start_tick, part[0].end_tick), (Takes::Bars, BAR_3, BAR_4 + BAR));
+}

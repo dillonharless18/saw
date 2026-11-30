@@ -1,7 +1,6 @@
 use std::collections::HashSet;
 use std::fmt;
 
-use crate::commands::crosses_the_kit;
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
 use crate::notation::{SettingInWords, bars, bars_long, beat_name, quoted, quoted_name};
@@ -772,9 +771,7 @@ fn keeps_an_open_proposal(step: &[Command], project: &Project, open: &Proposal) 
 
 fn changes_what_its_notes_mean(command: &Command, project: &Project, open: &Proposal) -> bool {
     match command {
-        Command::SetTrackSound { track, sound } => {
-            open.writes_to(*track) && project.tracks().iter().any(|t| t.id == *track && crosses_the_kit(t.sound, *sound))
-        }
+        Command::SetTrackSound { track, sound } => open.writes_to(*track) && project.sound_change_crosses_the_kit(*track, *sound),
         _ => false,
     }
 }

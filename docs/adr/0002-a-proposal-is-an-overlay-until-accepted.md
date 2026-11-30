@@ -35,7 +35,12 @@ whether or not it then succeeds, since the proposal was written against
 the notes as they were. The one exception is a step of one or more
 commands that all leave the notes alone: it keeps the proposal, because
 looping a few bars is how a proposal is auditioned, unless a new length
-cuts it off. An empty step, and an undo or redo with nothing to take back
+cuts it off. Renaming a track, duplicating one and changing its sound are
+such commands too. A sound change to or from the drum kit on a track the
+proposal writes to is not: the track holds no notes yet, or the change would
+be refused, but the proposal's notes for it would then be pitches no pad
+plays, which could not be accepted, or hits read as pitches, which would mean
+something else. So that step closes the proposal. An empty step, and an undo or redo with nothing to take back
 or put back, still close the proposal.
 
 ## Consequences
@@ -45,4 +50,7 @@ or put back, still close the proposal.
 - Anything that adds a way to propose must build a `Variation` and go
   through `Session`, never edit the project directly.
 - A new `Command` closes an open proposal unless
-  `Command::leaves_the_notes_alone` lists it.
+  `Command::leaves_the_notes_alone` lists it. A listed command that can
+  still change what an open proposal's notes mean is caught as well, in
+  `changes_what_its_notes_mean` in `session.rs`, which sees the project and
+  the proposal.

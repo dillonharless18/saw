@@ -284,7 +284,7 @@ fn distinct_clips(placements: &[ClipPlacement]) -> usize {
     placements.iter().map(|p| p.clip).collect::<HashSet<ClipId>>().len()
 }
 
-pub(crate) fn crosses_the_kit(was: Sound, now: Sound) -> bool {
+fn crosses_the_kit(was: Sound, now: Sound) -> bool {
     was.is_kit() != now.is_kit()
 }
 
@@ -870,6 +870,10 @@ impl Project {
 
     fn track_index(&self, track: TrackId) -> Result<usize, CommandError> {
         self.tracks.iter().position(|t| t.id == track).ok_or(CommandError::UnknownTrack(track))
+    }
+
+    pub(crate) fn sound_change_crosses_the_kit(&self, track: TrackId, sound: Sound) -> bool {
+        self.tracks.iter().any(|t| t.id == track && crosses_the_kit(t.sound, sound))
     }
 
     pub(crate) fn changes_nothing(&self, command: &Command) -> bool {

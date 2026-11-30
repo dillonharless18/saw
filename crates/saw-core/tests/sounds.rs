@@ -767,7 +767,7 @@ fn changing_a_drum_track_a_proposal_writes_to_out_of_the_kit_discards_the_propos
 }
 
 #[test]
-fn undoing_a_change_into_the_kit_of_a_track_a_proposal_writes_to_discards_the_proposal() {
+fn undoing_a_change_out_of_the_kit_of_a_track_a_proposal_writes_to_discards_the_proposal() {
     let (mut s, drums) = new_synth_project_plus_drums();
     set_sound(&mut s, drums, Sound::Synth).unwrap();
     proposed(&mut s, "Drums", C4_ON_THE_FIRST_BEAT);

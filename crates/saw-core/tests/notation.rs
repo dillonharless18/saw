@@ -88,7 +88,7 @@ fn a_region_opens_with_the_project_facts() {
     let text = p.read_region(3, 3).unwrap();
     assert!(
         text.contains(
-            "Tempo 120 bpm, time signature 4/4. Loop: 3.1.000 up to 5.1.000. Notes sound in bars 3 to 4. \
+            "Tempo 120 bpm, time signature 4/4. Cycle: 3.1.000 up to 5.1.000. Notes sound in bars 3 to 4. \
              The project is 4 bars long."
         ),
         "the G4 stops sounding at the project's end: {text}"

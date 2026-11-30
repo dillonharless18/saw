@@ -132,13 +132,13 @@ describe("what transform_notes' input asks for", () => {
 });
 
 describe("what set_project's input asks for", () => {
-  const LEAVE = { length_bars: 0, loop_start_bar: 0, loop_end_bar: 0, tempo_bpm: 0, key_root: "unchanged", key_scale: "unchanged" };
+  const LEAVE = { length_bars: 0, cycle_start_bar: 0, cycle_end_bar: 0, tempo_bpm: 0, key_root: "unchanged", key_scale: "unchanged" };
   const LEFT = { lengthBars: null, cycleStartBar: null, cycleEndBar: null, tempoBpm: null, key: null, clearKey: false };
   const SCALES = [{ id: "major", name: "Major" }, { id: "minor", name: "Minor" }];
 
   it("is the settings it names, the rest left as they are", () => {
     expect(setProjectRequest({ ...LEAVE, length_bars: 8, tempo_bpm: 92.5 }, SCALES)).toEqual({ request: { ...LEFT, lengthBars: 8, tempoBpm: 92.5 } });
-    expect(setProjectRequest({ ...LEAVE, loop_start_bar: 3, loop_end_bar: 3 }, SCALES)).toEqual({ request: { ...LEFT, cycleStartBar: 3, cycleEndBar: 3 } });
+    expect(setProjectRequest({ ...LEAVE, cycle_start_bar: 3, cycle_end_bar: 3 }, SCALES)).toEqual({ request: { ...LEFT, cycleStartBar: 3, cycleEndBar: 3 } });
   });
 
   it("is a key with its root counted from C, the project taken out of its key, or the key left", () => {
@@ -151,13 +151,19 @@ describe("what set_project's input asks for", () => {
     expect(setProjectRequest({ tempo_bpm: 120 }, SCALES)).toEqual({ request: { ...LEFT, tempoBpm: 120 } });
     expect(setProjectRequest({ key_root: "none" }, SCALES)).toEqual({ request: { ...LEFT, clearKey: true } });
     expect(
-      setProjectRequest({ length_bars: null, loop_start_bar: null, loop_end_bar: null, tempo_bpm: 120, key_root: null, key_scale: null }, SCALES),
+      setProjectRequest({ length_bars: null, cycle_start_bar: null, cycle_end_bar: null, tempo_bpm: 120, key_root: null, key_scale: null }, SCALES),
     ).toEqual({ request: { ...LEFT, tempoBpm: 120 } });
   });
 
-  it("is refused when it asks for nothing, or for one end of a loop", () => {
+  it("is refused when it asks for nothing, or for one end of a cycle", () => {
     expect(refusalOf(setProjectRequest(LEAVE, SCALES))).toMatch(/^INVALID_INPUT: set_project needs at least one of length_bars/);
-    expect(refusalOf(setProjectRequest({ ...LEAVE, loop_start_bar: 2 }, SCALES))).toMatch(/^INVALID_INPUT: set_project needs/);
+    expect(refusalOf(setProjectRequest({ ...LEAVE, cycle_start_bar: 2 }, SCALES))).toMatch(/^INVALID_INPUT: set_project needs/);
+  });
+
+  it("is refused in words that name the cycle's fields, never a loop", () => {
+    const refusal = refusalOf(setProjectRequest(LEAVE, SCALES));
+    expect(refusal).toContain("cycle_start_bar with cycle_end_bar");
+    expect(refusal).not.toMatch(/loop/i);
   });
 
   it("is refused for a key it cannot make sense of", () => {

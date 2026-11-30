@@ -43,7 +43,7 @@ fn cycle_bars_asked(cycle_start_bar: Option<u32>, cycle_end_bar: Option<u32>) ->
     match (cycle_start_bar, cycle_end_bar) {
         (Some(first), Some(last)) => Ok(Some((first, last))),
         (None, None) => Ok(None),
-        _ => Err("nothing was changed: give both loop_start_bar and loop_end_bar, or neither".to_string()),
+        _ => Err("nothing was changed: give both cycle_start_bar and cycle_end_bar, or neither".to_string()),
     }
 }
 
@@ -680,15 +680,15 @@ mod tests {
     }
 
     #[test]
-    fn a_loop_needs_both_its_bars_or_neither() {
+    fn a_cycle_needs_both_its_bars_or_neither() {
         assert_eq!(
             settings(r#"{"lengthBars":null,"cycleStartBar":2,"cycleEndBar":null,"tempoBpm":null,"key":null,"clearKey":false}"#),
-            Err("nothing was changed: give both loop_start_bar and loop_end_bar, or neither".to_string())
+            Err("nothing was changed: give both cycle_start_bar and cycle_end_bar, or neither".to_string())
         );
         assert_eq!(
             settings(r#"{"lengthBars":null,"cycleStartBar":null,"cycleEndBar":3,"tempoBpm":null,"key":null,"clearKey":true}"#),
-            Err("nothing was changed: give both loop_start_bar and loop_end_bar, or neither".to_string()),
-            "the loop is checked before the key"
+            Err("nothing was changed: give both cycle_start_bar and cycle_end_bar, or neither".to_string()),
+            "the cycle is checked before the key"
         );
     }
 

@@ -306,7 +306,7 @@ impl Project {
                 unit: if self.length_bars == 1 { "bar" } else { "bars" },
             },
             SettingInWords {
-                name: "Loop",
+                name: "Cycle",
                 value: looped,
                 unit: "",
             },
@@ -394,7 +394,7 @@ impl Project {
     fn facts(&self) -> String {
         let ts = self.time_signature;
         format!(
-            "{LEGEND}\nTempo {} bpm, time signature {}/{}{}. Loop: {} up to {}. {} The project is {} long. {}\n",
+            "{LEGEND}\nTempo {} bpm, time signature {}/{}{}. Cycle: {} up to {}. {} The project is {} long. {}\n",
             self.tempo_bpm,
             ts.numerator,
             ts.denominator,

@@ -115,7 +115,7 @@ describe("stopping a reply", () => {
 
   it("keeps a settings change Claude had already made, with its card", async () => {
     const { user, bridge } = await renderApp(
-      asks({ id: "t1", name: "set_project", input: { length_bars: null, loop_start_bar: null, loop_end_bar: null, tempo_bpm: 90 } }),
+      asks({ id: "t1", name: "set_project", input: { length_bars: null, cycle_start_bar: null, cycle_end_bar: null, tempo_bpm: 90 } }),
       stalls("Slowed it"),
     );
     await send(user, "slow it down");
@@ -131,7 +131,7 @@ describe("stopping a reply", () => {
 });
 
 describe("stopping a reply that had already done something", () => {
-  const slowDown = { id: "t1", name: "set_project", input: { length_bars: null, loop_start_bar: null, loop_end_bar: null, tempo_bpm: 90 } };
+  const slowDown = { id: "t1", name: "set_project", input: { length_bars: null, cycle_start_bar: null, cycle_end_bar: null, tempo_bpm: 90 } };
   const writeNotes = {
     id: "w1",
     name: "write_notes",

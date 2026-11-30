@@ -354,21 +354,21 @@ const asksForAnySetting = ({ lengthBars, cycleStartBar, tempoBpm, key, clearKey 
 
 const setProjectNeeds = (input: unknown) =>
   "INVALID_INPUT: set_project needs at least one of length_bars (a whole number from 1), " +
-  "loop_start_bar with loop_end_bar (whole numbers from 1, both or neither), tempo_bpm (a number) and " +
+  "cycle_start_bar with cycle_end_bar (whole numbers from 1, both or neither), tempo_bpm (a number) and " +
   `the key (key_root, one of ${NOTE_NAMES.join(" ")}, with key_scale; or key_root "${NO_KEY}" with ` +
   `key_scale "${UNCHANGED}"); 0 leaves a setting alone, and "${UNCHANGED}" leaves the key alone. ` +
   `Got ${JSON.stringify(input)}`;
 
 export function setProjectRequest(input: unknown, scales: readonly Listed[]): Checked<ProjectSettings> {
-  const { length_bars, loop_start_bar, loop_end_bar, tempo_bpm, key_root, key_scale } = fieldsInUse(input, {
+  const { length_bars, cycle_start_bar, cycle_end_bar, tempo_bpm, key_root, key_scale } = fieldsInUse(input, {
     length_bars: NOT_IN_USE,
-    loop_start_bar: NOT_IN_USE,
-    loop_end_bar: NOT_IN_USE,
+    cycle_start_bar: NOT_IN_USE,
+    cycle_end_bar: NOT_IN_USE,
     tempo_bpm: NOT_IN_USE,
     key_root: UNCHANGED,
     key_scale: UNCHANGED,
   });
-  const cycle = cycleAsked(loop_start_bar, loop_end_bar);
+  const cycle = cycleAsked(cycle_start_bar, cycle_end_bar);
   const key = keyAsked(key_root, key_scale);
   if (!isBarOrNone(length_bars) || !isTempoOrNone(tempo_bpm) || !cycle || !key) return refused(setProjectNeeds(input));
   const settings: ProjectSettings = { lengthBars: length_bars, ...cycle, tempoBpm: tempo_bpm, ...key };

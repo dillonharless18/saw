@@ -96,6 +96,21 @@ fn the_project_file_text_is_unchanged_byte_for_byte() {
 }
 
 #[test]
+fn the_cycle_is_saved_and_opened_under_the_files_old_key_loop() {
+    let mut p = Project::empty(TimeSignature::new(4, 4));
+    p.apply(Command::SetLength { bars: 4 }).unwrap();
+    p.apply(Command::SetLoop { start_tick: BAR, end_tick: 3 * BAR }).unwrap();
+
+    let file: Value = serde_json::from_str(&p.to_file_text()).unwrap();
+    assert_eq!(file["loop"], json!({ "start_tick": BAR, "end_tick": 3 * BAR }));
+    assert_eq!(file.get("cycle"), None);
+
+    let mut moved = file.clone();
+    moved["loop"] = json!({ "start_tick": 2 * BAR, "end_tick": 4 * BAR });
+    assert_eq!(Project::from_file_text(&moved.to_string()).unwrap().loop_range(), (2 * BAR, 4 * BAR));
+}
+
+#[test]
 fn a_reopened_project_carries_on_as_the_original_would() {
     let mut original = busy_project();
     let mut reopened = Project::from_file_text(&original.to_file_text()).unwrap();
@@ -321,8 +336,8 @@ fn a_damaged_file_is_refused_saying_what_is_wrong() {
         ("meter", |f| f["time_signature"]["denominator"] = json!(3), "6/3 is not a time signature SAW can use"),
         ("tempo", |f| f["tempo_bpm"] = json!(900.0), "the tempo is 900 bpm; it must be 20 to 300"),
         ("length", |f| f["length_bars"] = json!(0), "the length is 0 bars; it must be 1 to 999"),
-        ("loop", |f| f["loop"]["end_tick"] = json!(1_000_000), "the loop does not lie inside the project"),
-        ("empty loop", |f| f["loop"]["end_tick"] = json!(0), "the loop does not lie inside the project"),
+        ("loop", |f| f["loop"]["end_tick"] = json!(1_000_000), "the cycle does not lie inside the project"),
+        ("empty loop", |f| f["loop"]["end_tick"] = json!(0), "the cycle does not lie inside the project"),
         ("same id", |f| f["tracks"][1]["id"] = f["tracks"][0]["id"].clone(), "two tracks or clips share the id"),
         ("next id", |f| f["next_id"] = json!(1), "its id counter would give out an id already in use"),
         ("lost clip", |f| f["tracks"][0]["placements"][0]["clip"] = json!(99), "track \"Synth\" places clip 99, which is not in the file"),
@@ -352,7 +367,7 @@ fn a_file_with_several_faults_is_refused_for_the_first_rule_checked() {
         ("meter, tempo", |f| { f["time_signature"]["denominator"] = json!(3); f["tempo_bpm"] = json!(900.0); }, "6/3 is not a time signature SAW can use: 1 to 32 beats of a half, quarter, eighth or sixteenth note"),
         ("tempo, length", |f| { f["tempo_bpm"] = json!(900.0); f["length_bars"] = json!(0); }, "the tempo is 900 bpm; it must be 20 to 300"),
         ("length, loop", |f| { f["length_bars"] = json!(0); f["loop"]["end_tick"] = json!(0); }, "the length is 0 bars; it must be 1 to 999"),
-        ("loop, id counter", |f| { f["loop"]["end_tick"] = json!(0); f["next_id"] = json!(u32::MAX); }, "the loop does not lie inside the project"),
+        ("loop, id counter", |f| { f["loop"]["end_tick"] = json!(0); f["next_id"] = json!(u32::MAX); }, "the cycle does not lie inside the project"),
         ("id counter, reach", |f| { f["next_id"] = json!(u32::MAX); f["clips"][0]["length_ticks"] = json!(u64::MAX); }, "its id counter is too large"),
         ("reach, shared id", |f| { f["clips"][0]["length_ticks"] = json!(u64::MAX); f["tracks"][1]["id"] = f["tracks"][0]["id"].clone(); }, "a clip is placed too late or is too long"),
         ("shared id, clip", |f| { f["tracks"][1]["id"] = f["tracks"][0]["id"].clone(); f["clips"][0]["notes"][0]["pitch"] = json!(128); }, "two tracks or clips share the id 2"),

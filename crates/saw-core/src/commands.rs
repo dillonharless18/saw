@@ -231,7 +231,7 @@ fn not_a_pad_words(r: &Option<NoteRef>) -> String {
 
 fn bad_loop_words(start_tick: u64, end_tick: u64, length_ticks: u64) -> String {
     format!(
-        "a loop must have its end after its start and lie inside the project \
+        "a cycle must have its end after its start and lie inside the project \
          (ticks 0 to {length_ticks}); got {start_tick} to {end_tick}"
     )
 }

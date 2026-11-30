@@ -61,7 +61,7 @@ export function readRegionTool(bridge: Pick<Bridge, "readRegion">): Tool {
       description:
         "Read the notes that start in a range of bars, on every track, as text: under each track's name, one " +
         "note per line with its position (bar.beat.tick), pitch, length and velocity (on a drum kit's track " +
-        "the pad that is hit stands in place of the pitch), all under the tempo, time signature and loop and " +
+        "the pad that is hit stands in place of the pitch), all under the tempo, time signature and cycle and " +
         "each track's clips that the range touches, each given by the bars it covers. Bars count from 1 and the range includes both ends. Use it to look at any part of the music " +
         "the user's message did not already include.",
       inputSchema: {
@@ -273,10 +273,10 @@ export function setProjectTool(
     spec: {
       name: "set_project",
       description:
-        "Change the project's settings: its length in bars, the bars that loop, the tempo, and the key. Give the ones " +
+        "Change the project's settings: its length in bars, the bars the cycle plays, the tempo, and the key. Give the ones " +
         `to change and 0 for the rest ("${UNCHANGED}" for the key); any combination in one call is one step for the user to undo. ` +
         "It takes effect at once (it is not a proposal): the user hears it, sees what changed in the chat, " +
-        "and can undo it there. Length, then loop, then tempo are applied in that order, so the loop may " +
+        "and can undo it there. Length, then cycle, then tempo are applied in that order, so the cycle may " +
         "name bars that only exist at the new length. Shortening the project hides the notes beyond the new " +
         "end without deleting them; lengthening brings them back. The current values are in the user's " +
         `message. Limits: 1 to ${MAX_BARS} bars; ${MIN_TEMPO} to ${MAX_TEMPO} bpm. The key is a guide for the user ` +
@@ -288,13 +288,13 @@ export function setProjectTool(
             type: "integer",
             description: "The project's new length in bars, or 0 to leave it.",
           },
-          loop_start_bar: {
+          cycle_start_bar: {
             type: "integer",
-            description: "First bar of the loop, counted from 1, or 0 to leave the loop. Give both loop bars or neither.",
+            description: "First bar of the cycle, counted from 1, or 0 to leave the cycle. Give both cycle bars or neither.",
           },
-          loop_end_bar: {
+          cycle_end_bar: {
             type: "integer",
-            description: "Last bar of the loop, inclusive (the same as loop_start_bar to loop one bar), or 0.",
+            description: "Last bar of the cycle, inclusive (the same as cycle_start_bar for a cycle of one bar), or 0.",
           },
           tempo_bpm: {
             type: "number",
@@ -317,7 +317,7 @@ export function setProjectTool(
               oneOfOnceKnown(scales),
           },
         },
-        required: ["length_bars", "loop_start_bar", "loop_end_bar", "tempo_bpm", "key_root", "key_scale"],
+        required: ["length_bars", "cycle_start_bar", "cycle_end_bar", "tempo_bpm", "key_root", "key_scale"],
         additionalProperties: false,
       },
     },

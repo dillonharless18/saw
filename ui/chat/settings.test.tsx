@@ -17,7 +17,7 @@ afterEach(cleanup);
 const settingsCall = (id: string, input: object): ToolCall => ({
   id,
   name: "set_project",
-  input: { length_bars: null, loop_start_bar: null, loop_end_bar: null, tempo_bpm: null, ...input },
+  input: { length_bars: null, cycle_start_bar: null, cycle_end_bar: null, tempo_bpm: null, ...input },
 });
 const longerAndFaster: Script[] = [
   asks(settingsCall("s1", { length_bars: 8, tempo_bpm: 126 })),
@@ -218,6 +218,13 @@ describe("what Claude can do to the project", () => {
     expect(SYSTEM_PROMPT).toContain("Keep the notes you write in the key unless the user asks for something outside it");
     expect(SYSTEM_PROMPT).toMatch(/project_context> block that the app adds: [^.]*\bkey\b/);
     expect(SYSTEM_PROMPT).not.toMatch(/work out what key/i);
+  });
+
+  it("is told the project's range is the cycle, and that set_project sets it", () => {
+    expect(SYSTEM_PROMPT).toMatch(/project_context> block that the app adds: [^.]*\bcycle\b/);
+    expect(SYSTEM_PROMPT).toContain("its length in bars, the bars the cycle plays, the tempo and the key with the set_project tool");
+    expect(SYSTEM_PROMPT).toContain("The cycle is given as whole bars");
+    expect(SYSTEM_PROMPT).not.toMatch(/bars that loop|the loop\b|, loop,/i);
   });
 
   it("is told what set_project does and what it cannot do", () => {

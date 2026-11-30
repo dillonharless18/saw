@@ -170,17 +170,17 @@ describe("the write_notes tool", () => {
 });
 
 describe("the set_project tool", () => {
-  const NOTHING = { length_bars: null, loop_start_bar: null, loop_end_bar: null, tempo_bpm: null };
+  const NOTHING = { length_bars: null, cycle_start_bar: null, cycle_end_bar: null, tempo_bpm: null };
 
   it("changes the settings the model names and reports what the core did", async () => {
     const bridge = createFakeBridge();
     const applied: { step: number; changes: string[] }[] = [];
     const tool = setProjectTool(bridge, (result) => applied.push({ step: result.step, changes: result.changes }));
 
-    const result = await tool.run({ length_bars: 8, loop_start_bar: 7, loop_end_bar: 8, tempo_bpm: 97.5 });
+    const result = await tool.run({ length_bars: 8, cycle_start_bar: 7, cycle_end_bar: 8, tempo_bpm: 97.5 });
 
     expect(bridge.settingsCalls).toEqual([settingsAsked({ lengthBars: 8, cycleStartBar: 7, cycleEndBar: 8, tempoBpm: 97.5 })]);
-    const changes = ["Length 2 → 8 bars", "Loop → bars 7 to 8", "Tempo 120 → 97.5 bpm"];
+    const changes = ["Length 2 → 8 bars", "Cycle → bars 7 to 8", "Tempo 120 → 97.5 bpm"];
     expect(result).toBe(`Done: ${changes.join("; ")}.`);
     expect(applied).toEqual([{ step: 1, changes }]);
   });
@@ -207,9 +207,10 @@ describe("the set_project tool", () => {
       { ...NOTHING, length_bars: -1 },
       { ...NOTHING, tempo_bpm: "fast" },
       { ...NOTHING, tempo_bpm: Number.NaN },
-      { ...NOTHING, loop_start_bar: 3 },
-      { ...NOTHING, loop_end_bar: 4 },
-      { ...NOTHING, loop_start_bar: 0, loop_end_bar: 2 },
+      { ...NOTHING, cycle_start_bar: 3 },
+      { ...NOTHING, cycle_end_bar: 4 },
+      { ...NOTHING, cycle_start_bar: 0, cycle_end_bar: 2 },
+      { ...NOTHING, loop_start_bar: 3, loop_end_bar: 4 },
     ];
     for (const input of bad) await expect(tool.run(input)).rejects.toThrow("INVALID_INPUT");
     expect(bridge.settingsCalls).toEqual([]);
@@ -225,10 +226,20 @@ describe("the set_project tool", () => {
     expect(applied).toEqual([]);
   });
 
+  it("calls the project's range the cycle, never the loop", () => {
+    const words = (spec: object) => JSON.stringify(spec);
+    const setProject = words(setProjectTool(createFakeBridge(), () => {}).spec);
+    const readRegion = words(readRegionTool(createFakeBridge()).spec);
+    expect(setProject).toContain("the bars the cycle plays");
+    expect(setProject).not.toMatch(/loop/i);
+    expect(readRegion).toContain("time signature and cycle");
+    expect(readRegion).not.toMatch(/loop/i);
+  });
+
   it("has a schema strict tool use accepts", () => {
     const { inputSchema } = setProjectTool(createFakeBridge(), () => {}).spec;
     expect(inputSchema).toMatchObject({
-      required: ["length_bars", "loop_start_bar", "loop_end_bar", "tempo_bpm", "key_root", "key_scale"],
+      required: ["length_bars", "cycle_start_bar", "cycle_end_bar", "tempo_bpm", "key_root", "key_scale"],
       additionalProperties: false,
     });
   });
@@ -237,8 +248,8 @@ describe("the set_project tool", () => {
 describe("the set_project tool and the key", () => {
   const NOTHING = {
     length_bars: null,
-    loop_start_bar: null,
-    loop_end_bar: null,
+    cycle_start_bar: null,
+    cycle_end_bar: null,
     tempo_bpm: null,
     key_root: "unchanged",
     key_scale: "unchanged",
@@ -1022,8 +1033,8 @@ describe("a field of a tool that is not in use", () => {
     });
     await setProjectTool(bridge, () => {}).run({
       length_bars: 8,
-      loop_start_bar: UNUSED_NUMBER,
-      loop_end_bar: UNUSED_NUMBER,
+      cycle_start_bar: UNUSED_NUMBER,
+      cycle_end_bar: UNUSED_NUMBER,
       tempo_bpm: UNUSED_NUMBER,
       key_root: "unchanged",
       key_scale: "unchanged",
@@ -1100,7 +1111,7 @@ describe("a field of a tool that is not in use", () => {
     ]);
   });
 
-  it("is an empty text beside the one a change to the tracks uses, and 0s beside a loop or a key", async () => {
+  it("is an empty text beside the one a change to the tracks uses, and 0s beside a cycle or a key", async () => {
     const bridge = createFakeBridge();
     const tracks = changeTrackTool(bridge, () => {}, SOUNDS);
     await tracks.run({ operation: "rename", track: "Synth", name: "Lead", sound: "none" });
@@ -1108,8 +1119,8 @@ describe("a field of a tool that is not in use", () => {
     const settings = setProjectTool(bridge, () => {});
     await settings.run({
       length_bars: UNUSED_NUMBER,
-      loop_start_bar: 1,
-      loop_end_bar: 2,
+      cycle_start_bar: 1,
+      cycle_end_bar: 2,
       tempo_bpm: UNUSED_NUMBER,
       key_root: LEFT_AS_IT_IS,
       key_scale: LEFT_AS_IT_IS,

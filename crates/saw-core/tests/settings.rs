@@ -28,7 +28,7 @@ fn each_setting_is_applied_and_described_as_before_and_after() {
     assert_eq!(s.set_project(tempo(132.0)).unwrap().changes, ["Tempo 120 → 132 bpm"]);
     assert_eq!(s.project().tempo_bpm(), 132.0);
 
-    assert_eq!(s.set_project(looping(3, 4)).unwrap().changes, ["Loop bars 1 to 4 → bars 3 to 4"]);
+    assert_eq!(s.set_project(looping(3, 4)).unwrap().changes, ["Cycle bars 1 to 4 → bars 3 to 4"]);
     assert_eq!(s.project().loop_range(), (2 * BAR, 4 * BAR));
 
     assert_eq!(s.set_project(length(8)).unwrap().changes, ["Length 4 → 8 bars"]);
@@ -40,7 +40,7 @@ fn each_setting_is_applied_and_described_as_before_and_after() {
 fn a_loop_that_follows_a_change_of_length_is_reported_too() {
     let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     let change = s.set_project(length(1)).unwrap();
-    assert_eq!(change.changes, ["Length 4 bars → 1 bar", "Loop bars 1 to 4 → bar 1"]);
+    assert_eq!(change.changes, ["Length 4 bars → 1 bar", "Cycle bars 1 to 4 → bar 1"]);
 }
 
 #[test]
@@ -50,7 +50,7 @@ fn several_settings_in_one_call_are_one_undo_step() {
 
     let change = s.set_project(settings).unwrap();
 
-    assert_eq!(change.changes, ["Length 4 → 8 bars", "Loop bars 1 to 4 → bars 7 to 8", "Tempo 120 → 90 bpm"]);
+    assert_eq!(change.changes, ["Length 4 → 8 bars", "Cycle bars 1 to 4 → bars 7 to 8", "Tempo 120 → 90 bpm"]);
     s.undo().unwrap();
     let p = s.project();
     assert_eq!((p.length_bars(), p.loop_range(), p.tempo_bpm()), (4, (0, 4 * BAR), 120.0));
@@ -68,14 +68,14 @@ fn a_bad_value_changes_nothing_at_all_and_says_what_is_allowed() {
         (length(0), "nothing was changed: a project must be 1 to 999 bars long (got 0)"),
         (
             looping(3, 6),
-            "nothing was changed: the loop must run from one bar to the same or a later bar, within bars 1 to 4 \
-             (got 3 to 6). Make the project longer in the same call if the loop should reach further.",
+            "nothing was changed: the cycle must run from one bar to the same or a later bar, within bars 1 to 4 \
+             (got 3 to 6). Make the project longer in the same call if the cycle should reach further.",
         ),
-        (looping(3, 2), "nothing was changed: the loop must run from one bar to the same or a later bar, within bars 1 to 4 (got 3 to 2). Make the project longer in the same call if the loop should reach further."),
-        (looping(0, 2), "nothing was changed: the loop must run from one bar to the same or a later bar, within bars 1 to 4 (got 0 to 2). Make the project longer in the same call if the loop should reach further."),
+        (looping(3, 2), "nothing was changed: the cycle must run from one bar to the same or a later bar, within bars 1 to 4 (got 3 to 2). Make the project longer in the same call if the cycle should reach further."),
+        (looping(0, 2), "nothing was changed: the cycle must run from one bar to the same or a later bar, within bars 1 to 4 (got 0 to 2). Make the project longer in the same call if the cycle should reach further."),
         (
             ProjectSettings::default(),
-            "nothing was changed: give at least one of the length, the loop, the tempo and the key",
+            "nothing was changed: give at least one of the length, the cycle, the tempo and the key",
         ),
     ];
     for (settings, message) in cases {
@@ -104,7 +104,7 @@ fn a_loop_off_the_bar_lines_is_described_by_its_positions() {
     let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     s.edit(vec![Command::SetLoop { start_tick: QUARTER, end_tick: BAR }]).unwrap();
     let change = s.set_project(looping(2, 2)).unwrap();
-    assert_eq!(change.changes, ["Loop 1.2.000 up to 2.1.000 → bar 2"]);
+    assert_eq!(change.changes, ["Cycle 1.2.000 up to 2.1.000 → bar 2"]);
 }
 
 #[test]

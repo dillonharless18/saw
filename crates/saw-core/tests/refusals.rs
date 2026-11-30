@@ -126,10 +126,10 @@ fn not_a_pad_names_the_note_and_lists_every_pad_with_its_pitch() {
 }
 
 #[test]
-fn a_bad_loop_says_what_a_loop_must_be_and_what_was_given() {
+fn a_bad_cycle_says_what_a_cycle_must_be_and_what_was_given() {
     assert_eq!(
         CommandError::BadLoop { start_tick: 3840, end_tick: 0, length_ticks: 15360 }.to_string(),
-        "a loop must have its end after its start and lie inside the project (ticks 0 to 15360); got 3840 to 0"
+        "a cycle must have its end after its start and lie inside the project (ticks 0 to 15360); got 3840 to 0"
     );
 }
 

@@ -356,11 +356,11 @@ impl fmt::Display for SettingsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(NOTHING_CHANGED)?;
         match self {
-            SettingsError::NothingAsked => write!(f, "give at least one of the length, the loop, the tempo and the key"),
+            SettingsError::NothingAsked => write!(f, "give at least one of the length, the cycle, the tempo and the key"),
             SettingsError::BadLoopBars { first, last, length_bars } => write!(
                 f,
-                "the loop must run from one bar to the same or a later bar, within bars 1 to {length_bars} \
-                 (got {first} to {last}). Make the project longer in the same call if the loop should reach further."
+                "the cycle must run from one bar to the same or a later bar, within bars 1 to {length_bars} \
+                 (got {first} to {last}). Make the project longer in the same call if the cycle should reach further."
             ),
             SettingsError::Refused(reason) => write!(f, "{reason}"),
             SettingsError::AlreadySo => write!(f, "the project already has those settings"),

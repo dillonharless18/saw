@@ -458,7 +458,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         after = { ...after, lengthBars: settings.lengthBars, lengthTicks: settings.lengthBars * after.ticksPerBar };
       }
       if (settings.cycleStartBar !== null && settings.cycleEndBar !== null) {
-        changes.push(`Loop → bars ${settings.cycleStartBar} to ${settings.cycleEndBar}`);
+        changes.push(`Cycle → bars ${settings.cycleStartBar} to ${settings.cycleEndBar}`);
         const cycleRange = {
           startTick: (settings.cycleStartBar - 1) * after.ticksPerBar,
           endTick: settings.cycleEndBar * after.ticksPerBar,

@@ -34,7 +34,7 @@ const writeCall: ToolCall = {
 const settingsCall: ToolCall = {
   id: "s1",
   name: "set_project",
-  input: { length_bars: 8, loop_start_bar: null, loop_end_bar: null, tempo_bpm: null },
+  input: { length_bars: 8, cycle_start_bar: null, cycle_end_bar: null, tempo_bpm: null },
 };
 
 const ASKED = "rewrite bar 1";

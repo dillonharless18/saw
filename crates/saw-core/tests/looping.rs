@@ -52,12 +52,12 @@ fn a_loop_that_leaves_the_project_is_refused_not_trimmed() {
 }
 
 #[test]
-fn the_refusal_says_what_a_loop_must_be() {
+fn the_refusal_says_what_a_cycle_must_be() {
     let p = &mut four_bars_looped_whole();
     let error = p.apply(set_loop(BAR, BAR)).unwrap_err();
     assert_eq!(
         error.to_string(),
-        "a loop must have its end after its start and lie inside the project (ticks 0 to 15360); got 3840 to 3840"
+        "a cycle must have its end after its start and lie inside the project (ticks 0 to 15360); got 3840 to 3840"
     );
 }
 

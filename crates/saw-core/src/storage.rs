@@ -576,7 +576,7 @@ impl LoopFile {
 
     fn inside(&self, length_ticks: u64) -> Result<(u64, u64), StorageError> {
         if !self.lies_inside(length_ticks) {
-            return Err(damaged("the loop does not lie inside the project"));
+            return Err(damaged("the cycle does not lie inside the project"));
         }
         Ok((self.start_tick, self.end_tick))
     }

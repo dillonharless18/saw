@@ -88,14 +88,14 @@ fn the_facts_claude_is_given_name_the_meter_and_what_a_beat_is() {
     assert!(
         text.contains(
             "Tempo 120 bpm, time signature 6/8 (a beat is an eighth note, 480 ticks; the tempo still counts \
-             quarter notes a minute). Loop: 1.1.000 up to 5.1.000."
+             quarter notes a minute). Cycle: 1.1.000 up to 5.1.000."
         ),
         "{text}"
     );
     assert!(text.contains("The project is 4 bars long."), "{text}");
 
     let text = Session::new(three_four()).chat_context(&[], None);
-    assert!(text.contains("time signature 3/4. Loop: 1.1.000 up to 5.1.000."), "{text}");
+    assert!(text.contains("time signature 3/4. Cycle: 1.1.000 up to 5.1.000."), "{text}");
 }
 
 #[test]

@@ -452,6 +452,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [show],
   );
 
+  const edit = useCallback((command: EditCommand) => show(bridge.applyCommand(command)), [bridge, show]);
+  const undoStep = useCallback((step: number) => show(bridge.undoStep(step)), [bridge, show]);
+
   const addTrack = useCallback(
     (sound: Sound) => {
       showOrSay(bridge.addTrack(sound), TRACK_NOT_ADDED, (added) => {
@@ -584,8 +587,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const barsInView = useMemo(() => barsInViewText(inView, whole?.ticksPerBar ?? null), [inView, whole]);
 
-  const undoStep = useCallback((step: number) => show(bridge.undoStep(step)), [bridge, show]);
-
   const addAsOneEdit = useCallback(
     (notes: PlacedNote[], refused: string) => {
       if (!project || project.trackId === null) return;
@@ -626,7 +627,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [addAsOneEdit, grid],
   );
 
-  const edit = useCallback((command: EditCommand) => show(bridge.applyCommand(command)), [bridge, show]);
   const auditionPad = useCallback((pitch: number) => void bridge.auditionPad(pitch).catch(console.error), [bridge]);
 
   const setVelocities = useCallback(

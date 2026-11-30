@@ -174,11 +174,7 @@ describe("the app's keyboard", () => {
     ["Escape lets a selected clip go, leaving the key to the page", press("Escape"), withClip, passedOn({ type: "clearSelection" })],
     ["Escape rejects an open proposal before letting a clip go", press("Escape"), { ...withClip, ...withProposal }, taken({ type: "rejectProposal" })],
     ["Escape turns the pencil off before letting a clip go", press("Escape"), { ...withClip, ...withPencil }, taken({ type: "pencilOff" })],
-    ["Delete leaves a selected clip to later tickets", press("Delete"), withClip, LEFT_ALONE],
-    ["the arrows leave a selected clip to later tickets", press("ArrowRight"), withClip, LEFT_ALONE],
-    ["⌘D leaves a selected clip to later tickets", cmd("d"), withClip, LEFT_ALONE],
-    ["⌘C leaves a selected clip to later tickets", cmd("c"), withClip, LEFT_ALONE],
-    ["Q leaves a selected clip to later tickets", press("q"), withClip, LEFT_ALONE],
+    ["⌘V still pastes copied notes with a clip selected", cmd("v"), { ...withClip, copied: 1 }, taken({ type: "paste" })],
     ["Enter still accepts an open proposal with a clip selected", press("Enter"), { ...withClip, ...withProposal }, taken({ type: "acceptProposal" })],
     ["Space still plays with a clip selected", press(" "), withClip, taken({ type: "togglePlayback" })],
     ["any other key is left alone", press("w"), withNotes, LEFT_ALONE],
@@ -187,6 +183,30 @@ describe("the app's keyboard", () => {
   it.each(rows)("%s", (_name, key, state, expected) => {
     expect(outcome(key, state)).toEqual(expected);
   });
+});
+
+describe("the keys with a clip selected, before any key acts on a clip", () => {
+  const keysOnASelection = [
+    press("Delete"),
+    press("Backspace"),
+    press("ArrowRight"),
+    press("ArrowUp", { shiftKey: true }),
+    press("ArrowDown", { altKey: true }),
+    press("q"),
+    cmd("d"),
+    cmd("c"),
+    cmd("x"),
+    cmd("v"),
+    cmd("t"),
+  ];
+
+  it.each(keysOnASelection.map((key) => [`${key.metaKey ? "⌘" : ""}${key.key}`, key] as const))(
+    "%s does what it does with nothing selected",
+    (_name, key) => {
+      const copiedSome = { copied: 1 };
+      expect(outcome(key, { ...withClip, ...copiedSome })).toEqual(outcome(key, copiedSome));
+    },
+  );
 });
 
 describe("how far an arrow moves the selected notes", () => {

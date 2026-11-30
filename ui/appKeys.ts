@@ -200,7 +200,9 @@ const NOTE_KEYS: readonly Rule[] = [
 
 type SelectionKind = "notes" | "clip";
 
-const CLIP_KEYS: readonly Rule[] = [];
+const AS_WITH_NOTHING_SELECTED: readonly Rule[] = NOTE_KEYS;
+
+const CLIP_KEYS: readonly Rule[] = AS_WITH_NOTHING_SELECTED;
 
 const KEYS_FOR_SELECTION: Record<SelectionKind, readonly Rule[]> = {
   notes: NOTE_KEYS,

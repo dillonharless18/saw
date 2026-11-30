@@ -361,8 +361,8 @@ impl CycleAsked {
             });
         }
         let time_signature = project.time_signature();
-        let first_beat = start_beat.map_or(Ok(1), |beat| beat_within(beat, time_signature))?;
-        let last_beat = end_beat.map_or(Ok(time_signature.beats_per_bar()), |beat| beat_within(beat, time_signature))?;
+        let first_beat = beat_or(start_beat, FIRST_BEAT, time_signature)?;
+        let last_beat = beat_or(end_beat, time_signature.beats_per_bar(), time_signature)?;
         if start_bar == end_bar && first_beat > last_beat {
             return Err(SettingsError::CycleStartsAfterItsEnd {
                 bar: start_bar,
@@ -371,9 +371,15 @@ impl CycleAsked {
             });
         }
         let start_tick = project.tick_at(Position::new(start_bar, first_beat, 0));
-        let end_tick = project.tick_at(Position::new(end_bar, last_beat, 0)) + time_signature.ticks_per_beat();
-        Ok((start_tick, end_tick))
+        let after_the_last_beat = project.tick_at(Position::new(end_bar, last_beat, 0)) + time_signature.ticks_per_beat();
+        Ok((start_tick, after_the_last_beat))
     }
+}
+
+const FIRST_BEAT: u32 = 1;
+
+fn beat_or(asked: Option<u32>, at_the_bar_line: u32, time_signature: TimeSignature) -> Result<u32, SettingsError> {
+    asked.map_or(Ok(at_the_bar_line), |beat| beat_within(beat, time_signature))
 }
 
 fn beat_within(beat: u32, time_signature: TimeSignature) -> Result<u32, SettingsError> {

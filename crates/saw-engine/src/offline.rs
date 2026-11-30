@@ -1,7 +1,21 @@
-use crate::{Sequence, create_engine};
+use saw_core::Project;
+
+use crate::{AudioRegion, Sequence, Stereo, create_engine};
 
 const OFFLINE_BLOCK_FRAMES: usize = 256;
 const MONO: usize = 1;
+
+pub const RENDER_SAMPLE_RATE: u32 = 48_000;
+const RING_OUT_CAP_SECONDS: usize = 4;
+const RING_OUT_CAP: usize = RING_OUT_CAP_SECONDS * RENDER_SAMPLE_RATE as usize;
+const LARGEST_24_BIT_SAMPLE: f32 = 8_388_607.0;
+const ROUNDS_TO_ZERO_IN_24_BITS: f32 = 0.5 / LARGEST_24_BIT_SAMPLE;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Render {
+    pub sample_rate: u32,
+    pub frames: Vec<Stereo>,
+}
 
 pub fn render_offline(sequence: Sequence, sample_rate: u32, frames: usize) -> Vec<f32> {
     let (mut handle, mut processor) = create_engine(sample_rate);
@@ -13,4 +27,87 @@ pub fn render_offline(sequence: Sequence, sample_rate: u32, frames: usize) -> Ve
         processor.process(block, MONO);
     }
     out
+}
+
+pub fn render_to_the_end(project: &Project, regions: &[AudioRegion]) -> Render {
+    let sample_rate = RENDER_SAMPLE_RATE;
+    let (_, mut processor) = create_engine(sample_rate);
+    processor.play_at_full_level(Sequence::to_the_end_of(project, sample_rate, regions));
+    let end = project.frame_at_tick(project.length_ticks(), sample_rate) as usize;
+    Render { sample_rate, frames: rung_out(|block| processor.render(block), end, RING_OUT_CAP) }
+}
+
+fn rung_out(mut render_block: impl FnMut(&mut [Stereo]), end: usize, cap: usize) -> Vec<Stereo> {
+    let mut frames = vec![Stereo::SILENCE; end];
+    for block in frames.chunks_mut(OFFLINE_BLOCK_FRAMES) {
+        render_block(block);
+    }
+    let last = end + cap;
+    while frames.len() < last {
+        let from = frames.len();
+        frames.resize(last.min(from + OFFLINE_BLOCK_FRAMES), Stereo::SILENCE);
+        render_block(&mut frames[from..]);
+        if is_silent(&frames[from..]) {
+            break;
+        }
+    }
+    frames
+}
+
+fn is_silent(block: &[Stereo]) -> bool {
+    block.iter().all(|frame| frame.left.abs() < ROUNDS_TO_ZERO_IN_24_BITS && frame.right.abs() < ROUNDS_TO_ZERO_IN_24_BITS)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const END: usize = 1_000;
+    const CAP: usize = 3_000;
+    const SOUNDING: Stereo = Stereo { left: 0.25, right: -0.25 };
+
+    fn sounding_for(frames: usize) -> impl FnMut(&mut [Stereo]) {
+        let mut rendered = 0;
+        move |block| {
+            for frame in block {
+                *frame = if rendered < frames { SOUNDING } else { Stereo::SILENCE };
+                rendered += 1;
+            }
+        }
+    }
+
+    #[test]
+    fn a_render_that_never_falls_silent_stops_at_the_cap() {
+        let frames = rung_out(sounding_for(usize::MAX), END, CAP);
+
+        assert_eq!(frames.len(), END + CAP);
+        assert!(frames.iter().all(|frame| *frame == SOUNDING));
+    }
+
+    #[test]
+    fn a_render_rings_out_until_the_first_block_after_the_end_that_is_silent() {
+        let rung_out_by = 300;
+        let frames = rung_out(sounding_for(END + rung_out_by), END, CAP);
+
+        let rings_into_the_second_block_and_the_third_is_silent = 3 * OFFLINE_BLOCK_FRAMES;
+        assert_eq!(frames.len() - END, rings_into_the_second_block_and_the_third_is_silent);
+        assert_eq!(frames[END + rung_out_by - 1], SOUNDING);
+        assert_eq!(frames[END + rung_out_by], Stereo::SILENCE);
+    }
+
+    #[test]
+    fn a_render_silent_at_its_end_runs_one_block_past_it_and_silence_before_the_end_never_stops_it() {
+        let frames = rung_out(sounding_for(0), END, CAP);
+
+        assert_eq!(frames.len(), END + OFFLINE_BLOCK_FRAMES);
+    }
+
+    #[test]
+    fn silence_is_quieter_than_half_a_step_of_a_24_bit_file_on_both_sides() {
+        let just_heard = 1.0 / LARGEST_24_BIT_SAMPLE;
+        let just_silent = 0.49 / LARGEST_24_BIT_SAMPLE;
+        assert!(is_silent(&[Stereo { left: just_silent, right: -just_silent }]));
+        assert!(!is_silent(&[Stereo { left: 0.0, right: -just_heard }]));
+        assert!(!is_silent(&[Stereo::SILENCE, Stereo { left: just_heard, right: 0.0 }]));
+    }
 }

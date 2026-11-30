@@ -1,20 +1,32 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AtTheEnd {
+    WrapToTheStart,
+    RunOn,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Cycle {
     start: u64,
     end: u64,
+    at_the_end: AtTheEnd,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
     On(u64),
     Wrap(u64),
+    End(u64),
 }
 
 impl Cycle {
-    pub const OFF: Cycle = Cycle { start: 0, end: u64::MAX };
+    pub const OFF: Cycle = Cycle::off_to(u64::MAX);
 
     pub fn between(start: u64, end: u64) -> Cycle {
-        Cycle { start, end }
+        Cycle { start, end, at_the_end: AtTheEnd::WrapToTheStart }
+    }
+
+    pub const fn off_to(end: u64) -> Cycle {
+        Cycle { start: 0, end, at_the_end: AtTheEnd::RunOn }
     }
 
     pub fn reachable(self, frame: u64) -> u64 {
@@ -27,7 +39,14 @@ impl Cycle {
 
     pub fn after(self, frame: u64) -> Step {
         let next = frame + 1;
-        if self.plays_at(next) { Step::On(next) } else { Step::Wrap(self.start) }
+        if self.plays_at(next) {
+            return Step::On(next);
+        }
+        match self.at_the_end {
+            AtTheEnd::WrapToTheStart => Step::Wrap(self.start),
+            AtTheEnd::RunOn if next == self.end => Step::End(next),
+            AtTheEnd::RunOn => Step::On(next),
+        }
     }
 
     fn plays_at(self, frame: u64) -> bool {
@@ -75,5 +94,25 @@ mod tests {
         assert_eq!(Cycle::OFF.after(123_456_789), Step::On(123_456_790));
         assert_eq!(Cycle::OFF.home(None), 0);
         assert_eq!(Cycle::OFF.home(Some(42)), 42);
+    }
+
+    #[test]
+    fn with_the_cycle_off_up_to_an_end_playback_steps_on_to_it_reaches_the_end_once_and_runs_on_past_it() {
+        let to_the_end = Cycle::off_to(END);
+        assert_eq!(to_the_end.after(10), Step::On(11));
+        assert_eq!(to_the_end.after(END - 2), Step::On(END - 1));
+        assert_eq!(to_the_end.after(END - 1), Step::End(END));
+        assert_eq!(to_the_end.after(END), Step::On(END + 1));
+        assert_eq!(to_the_end.after(END + 5), Step::On(END + 6));
+    }
+
+    #[test]
+    fn with_the_cycle_off_up_to_an_end_playback_runs_from_the_first_frame_to_the_end() {
+        let to_the_end = Cycle::off_to(END);
+        assert_eq!(to_the_end.reachable(END - 1), END - 1);
+        assert_eq!(to_the_end.reachable(END), 0);
+        assert_eq!(to_the_end.home(None), 0);
+        assert_eq!(to_the_end.home(Some(START)), START);
+        assert_eq!(to_the_end.home(Some(END)), 0);
     }
 }

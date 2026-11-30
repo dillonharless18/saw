@@ -19,7 +19,7 @@ mod stereo;
 mod strips;
 mod synth;
 
-pub use offline::render_offline;
+pub use offline::{RENDER_SAMPLE_RATE, Render, render_offline, render_to_the_end};
 pub use regions::{AudioRegion, SampleBuffer};
 pub use stereo::Stereo;
 
@@ -41,6 +41,7 @@ const FADE_SECONDS: f32 = 0.02;
 const LEVEL_SLOTS: usize = 64;
 const LAST_SLOT: usize = LEVEL_SLOTS - 1;
 const NOTHING_HAS_A_PLACE: f64 = 0.0;
+const FULL_LEVEL: f32 = 1.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct SequenceNote {
@@ -207,6 +208,11 @@ impl Sequence {
         let frame = |tick| project.frame_at_tick(tick, sample_rate);
         let (cycle_start, cycle_end) = project.loop_range();
         Self::running(project, sample_rate, regions, Cycle::between(frame(cycle_start), frame(cycle_end)))
+    }
+
+    fn to_the_end_of(project: &Project, sample_rate: u32, regions: &[AudioRegion]) -> Self {
+        let end = project.frame_at_tick(project.length_ticks(), sample_rate);
+        Self::running(project, sample_rate, regions, Cycle::off_to(end))
     }
 
     fn running(project: &Project, sample_rate: u32, regions: &[AudioRegion], cycle: Cycle) -> Self {
@@ -470,6 +476,18 @@ impl AudioProcessor {
         self.publish();
     }
 
+    fn render(&mut self, out: &mut [Stereo]) {
+        for frame in out {
+            *frame = self.next_frame();
+        }
+    }
+
+    fn play_at_full_level(&mut self, sequence: Sequence) {
+        self.load(Box::new(sequence));
+        self.play();
+        self.fade_gain = FULL_LEVEL;
+    }
+
     fn next_frame(&mut self) -> Stereo {
         self.strips.clear();
         self.advance_fade();
@@ -638,7 +656,7 @@ impl AudioProcessor {
     }
 
     fn advance_fade(&mut self) {
-        let target = if self.playing { 1.0 } else { 0.0 };
+        let target = if self.playing { FULL_LEVEL } else { 0.0 };
         if self.fade_gain < target {
             self.fade_gain = (self.fade_gain + self.fade_step).min(target);
         } else if self.fade_gain > target {
@@ -698,6 +716,10 @@ impl AudioProcessor {
         match self.sequence.cycle.after(self.position) {
             Step::On(next) => self.position = next,
             Step::Wrap(start) => self.jump_to(start),
+            Step::End(next) => {
+                self.release_every_held_voice();
+                self.position = next;
+            }
         }
     }
 

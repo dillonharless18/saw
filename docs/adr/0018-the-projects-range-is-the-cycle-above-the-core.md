@@ -29,7 +29,10 @@ so far has it.
   `ProjectSettings::cycle` (a `CycleAsked`), what Claude asks for, says
   cycle already. The engine's own cycle, the frames playback wraps
   between, is a `Cycle` already: it holds the one rule for where a seek
-  may land, where Stop returns and where playback wraps.
+  may land, where Stop returns and where playback wraps. The render to
+  the project's end plays with the cycle off up to that end
+  (`Cycle::off_to`): it runs from bar 1, releases every held note at the
+  end instead of wrapping, and runs on while the notes ring out.
 
 ## Consequences
 

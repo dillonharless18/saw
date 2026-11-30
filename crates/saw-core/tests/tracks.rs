@@ -964,3 +964,51 @@ fn claude_deletes_and_duplicates_a_track_of_many_clips_without_stalling() {
     assert_eq!(s.project().tracks().len(), 3);
     assert!(took < std::time::Duration::from_secs(5), "took {took:?}");
 }
+
+const A_GLIDE_OF_ITS_OWN_MS: u32 = 120;
+
+fn a_bass_track_gliding_for(ms: u32) -> (Project, saw_core::TrackId) {
+    let mut p = empty();
+    let bass = p.add_track_playing("Bass", Sound::Bass);
+    (common::gliding_for(&p, bass, ms), bass)
+}
+
+fn glide_ms_of(p: &Project, track: saw_core::TrackId) -> u32 {
+    p.tracks().iter().find(|t| t.id == track).unwrap().glide_time.ms()
+}
+
+#[test]
+fn a_new_track_glides_for_50_ms() {
+    let mut p = empty();
+    let bass = p.add_track_playing("Bass", Sound::Bass);
+
+    assert_eq!(glide_ms_of(&p, bass), 50);
+    assert_eq!(glide_ms_of(&p, p.tracks()[0].id), 50);
+}
+
+#[test]
+fn a_duplicated_track_glides_for_as_long_as_the_original() {
+    let (mut p, bass) = a_bass_track_gliding_for(A_GLIDE_OF_ITS_OWN_MS);
+
+    p.apply(duplicate(bass, "Bass copy")).unwrap();
+
+    let copy = p.tracks().iter().find(|t| t.name == "Bass copy").unwrap().id;
+    assert_eq!(glide_ms_of(&p, copy), A_GLIDE_OF_ITS_OWN_MS);
+}
+
+#[test]
+fn changing_a_tracks_sound_to_one_that_plays_chords_and_back_and_undoing_each_keep_its_glide_time() {
+    let (mut p, bass) = a_bass_track_gliding_for(A_GLIDE_OF_ITS_OWN_MS);
+    let mut history = History::new();
+    let set_sound = |sound| vec![Command::SetTrackSound { track: bass, sound }];
+
+    history.apply(&mut p, set_sound(Sound::Synth)).unwrap();
+    assert_eq!(glide_ms_of(&p, bass), A_GLIDE_OF_ITS_OWN_MS, "playing chords");
+    history.apply(&mut p, set_sound(Sound::Bass)).unwrap();
+    assert_eq!(glide_ms_of(&p, bass), A_GLIDE_OF_ITS_OWN_MS, "back to one note at a time");
+    history.undo(&mut p).unwrap();
+    assert_eq!(glide_ms_of(&p, bass), A_GLIDE_OF_ITS_OWN_MS, "the change back undone");
+    history.undo(&mut p).unwrap();
+    assert_eq!(p.tracks()[1].sound, Sound::Bass);
+    assert_eq!(glide_ms_of(&p, bass), A_GLIDE_OF_ITS_OWN_MS, "the first change undone");
+}

@@ -157,6 +157,10 @@ const TRACKS_HEADING: &str = "Tracks, in order, each with its clips and then how
 
 const VOLUME_AT_REST_PERCENT: u8 = 100;
 
+fn how_it_plays(track: &Track) -> Option<String> {
+    track.sound.plays_one_note_at_a_time().then(|| format!("glide {} ms", track.glide_time.ms()))
+}
+
 fn how_it_is_heard(track: &Track, any_soloed: bool) -> [Option<String>; 4] {
     let silenced_by_a_solo = any_soloed && !track.soloed && !track.muted;
     let percent = track.volume_percent();
@@ -434,9 +438,14 @@ impl Project {
     fn track_line(&self, track: &Track, notes: &[TimelineNote], any_soloed: bool) -> String {
         let bar = self.time_signature.ticks_per_bar();
         let counts = bar_counts(notes.iter().filter(|n| n.track == track.id).map(|n| n.start_tick / bar + 1));
-        let not_at_rest: Vec<String> = how_it_is_heard(track, any_soloed).into_iter().chain(how_it_is_shown(track)).flatten().collect();
-        let not_at_rest = if not_at_rest.is_empty() { String::new() } else { format!("; {}", not_at_rest.join(", ")) };
-        format!("{} ({}{not_at_rest}): {}; {counts}\n", quoted_name(&track.name), sound_in_words(track.sound), self.clips_of(track, 0..self.length_ticks()))
+        let said: Vec<String> = [how_it_plays(track)]
+            .into_iter()
+            .chain(how_it_is_heard(track, any_soloed))
+            .chain(how_it_is_shown(track))
+            .flatten()
+            .collect();
+        let said = if said.is_empty() { String::new() } else { format!("; {}", said.join(", ")) };
+        format!("{} ({}{said}): {}; {counts}\n", quoted_name(&track.name), sound_in_words(track.sound), self.clips_of(track, 0..self.length_ticks()))
     }
 
     fn clips_of(&self, track: &Track, touching: Range<u64>) -> String {

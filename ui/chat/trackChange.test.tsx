@@ -205,6 +205,16 @@ describe("what Claude is told about changing tracks", () => {
     expect(told).toContain("To slide into a note, start it a little before the one before it ends");
     expect(told).toContain("when no slide is wanted, end each note where the next one starts or before");
   });
+
+  it("is that the slide takes the track's glide time, which the track list gives", async () => {
+    const { provider, user } = await renderApp();
+
+    await askClaude(user, "I need a bass", "I added a bass track.");
+
+    const told = provider.requests[0].system;
+    expect(told).toContain("The slide takes the track's glide time, which the track list gives with the track (\"glide 50 ms\")");
+    expect(told).toContain("0 ms is no slide, the pitch changing at once");
+  });
 });
 
 describe("a track Claude mutes", () => {

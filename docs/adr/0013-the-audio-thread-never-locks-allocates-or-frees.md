@@ -22,7 +22,8 @@ edits.
   heard: its end, or, on a sound that plays one note at a time, the
   start of the note that takes its track over if that comes first. On
   such a sound it also carries whether it glides in: whether the note it
-  takes over is written to end after it starts. The UI side works both
+  takes over is written to end after it starts, and how many frames the
+  glide takes, from its track's glide time. The UI side works these
   out once, so starting part-way on such a track asks each note one
   comparison, a note on time asks one flag, and neither needs room per
   track. Beside the notes the sequence holds its audio regions, each in

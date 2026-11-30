@@ -1,4 +1,4 @@
-use saw_core::{Clip, Command, Note, Position, Project, SOUNDS, Sound, TimeSignature, TrackId};
+use saw_core::{Clip, Command, GlideTime, Note, Position, Project, SOUNDS, Sound, TimeSignature, TrackId};
 use saw_engine::{AudioProcessor, EngineHandle, Sequence, create_engine};
 
 const SAMPLE_RATE: u32 = 48_000;
@@ -905,7 +905,8 @@ fn holding_these(sound: Sound, notes: Vec<Note>) -> (Project, TrackId) {
     (p, track)
 }
 
-const GLIDE_FRAMES: usize = SECOND / 20;
+const MS: usize = SECOND / 1000;
+const GLIDE_FRAMES: usize = GlideTime::AT_REST.ms() as usize * MS;
 const A2: u8 = 45;
 const A2_HZ: f32 = 110.0;
 const E3: u8 = 52;
@@ -923,8 +924,12 @@ fn from_beat_2_of(notes: Vec<Note>) -> Vec<f32> {
     played_from_its_start(&playing(Sound::Bass, notes), frame_of(THREE_BEATS))[frame_of(BEAT)..].to_vec()
 }
 
+fn a2_and_on_beat_2_overlapping_it(pitch: u8) -> Vec<Note> {
+    vec![Note::new(A2, 0, TWO_BEATS, VELOCITY), Note::new(pitch, BEAT, BEAT, VELOCITY)]
+}
+
 fn a2_overlapped_on_beat_2_by(pitch: u8) -> Vec<f32> {
-    from_beat_2_of(vec![Note::new(A2, 0, TWO_BEATS, VELOCITY), Note::new(pitch, BEAT, BEAT, VELOCITY)])
+    from_beat_2_of(a2_and_on_beat_2_overlapping_it(pitch))
 }
 
 fn semitones_up_from_a2(hz: f32) -> f32 {
@@ -1010,4 +1015,50 @@ fn a_harder_bass_note_gliding_in_on_the_same_pitch_eases_to_its_loudness_over_th
     assert!(apart < THE_SAME, "after the glide time it is the hard note held all along ({apart} apart)");
     let steepest = max_step(&heard);
     assert!(steepest <= max_step(&hard), "a step of {steepest} against {} of the hard note alone", max_step(&hard));
+}
+
+const BASS_SAVED: &str = "\"sound\": \"bass\",";
+
+fn gliding_for(project: &Project, ms: u32) -> Project {
+    let text = project.to_file_text();
+    assert_eq!(text.matches(BASS_SAVED).count(), 1, "one Bass track: {text}");
+    let reopened = Project::from_file_text(&text.replacen(BASS_SAVED, &format!("{BASS_SAVED} \"glide_ms\": {ms},"), 1)).unwrap();
+    assert!(reopened.tracks().iter().any(|t| t.sound == Sound::Bass && t.glide_time.ms() == ms), "{text}");
+    reopened
+}
+
+fn from_beat_2_gliding_for(ms: u32, notes: Vec<Note>) -> Vec<f32> {
+    played_from_its_start(&gliding_for(&playing(Sound::Bass, notes), ms), frame_of(THREE_BEATS))[frame_of(BEAT)..].to_vec()
+}
+
+#[test]
+fn a_bass_track_with_a_glide_of_0_ms_is_at_an_overlapping_notes_pitch_at_once() {
+    let heard = from_beat_2_gliding_for(0, a2_and_on_beat_2_overlapping_it(A3));
+
+    let at_once = pitch_hz(&heard[..GLIDE_FRAMES / 2], A3_HZ);
+    assert!(in_tune(at_once, A3_HZ), "in the first half of a glide at rest it is already A3 ({at_once} Hz)");
+}
+
+#[test]
+fn a_bass_note_overlapping_another_on_a_track_with_a_glide_of_0_ms_is_neither_struck_nor_plucked_again() {
+    let overlapping = vec![Note::new(A2, 0, TWO_BEATS, VELOCITY), Note::new(A2, BEAT, TWO_BEATS, VELOCITY)];
+    let frames = frame_of(THREE_BEATS) + SECOND / 2;
+
+    let heard = played_from_its_start(&gliding_for(&playing(Sound::Bass, overlapping), 0), frames);
+
+    let one_long_note = played_from_its_start(&playing(Sound::Bass, vec![Note::new(A2, 0, THREE_BEATS, VELOCITY)]), frames);
+    let apart = furthest_apart(&heard, &one_long_note);
+    assert!(apart < THE_SAME, "the envelope and the pluck carry on: it is one long note ({apart} apart)");
+}
+
+#[test]
+fn a_bass_track_with_a_glide_of_200_ms_is_still_between_the_two_notes_100_ms_in_and_there_after_200_ms() {
+    let heard = from_beat_2_gliding_for(200, a2_and_on_beat_2_overlapping_it(A3));
+
+    let around_100_ms = pitch_hz(&heard[88 * MS..112 * MS], (A2_HZ * A3_HZ).sqrt());
+    assert!(A2_HZ * A_SEMITONE < around_100_ms && around_100_ms < A3_HZ / A_SEMITONE, "100 ms in it is between A2 and A3 ({around_100_ms} Hz)");
+    let share = semitones_up_from_a2(around_100_ms) / SEMITONES_AN_OCTAVE;
+    assert!((share - HALF_WAY).abs() < ABOUT, "100 ms in it is half-way there in semitones ({share} of the way)");
+    let after_200_ms = pitch_hz(&heard[200 * MS..300 * MS], A3_HZ);
+    assert!(in_tune(after_200_ms, A3_HZ), "after 200 ms it is A3 ({after_200_ms} Hz)");
 }

@@ -255,6 +255,7 @@ pub struct Track {
     pub volume: f32,
     pub shown_on_others: bool,
     pub shows_others: bool,
+    pub glide_time: GlideTime,
 }
 
 impl Track {
@@ -269,6 +270,7 @@ impl Track {
             volume: REST_VOLUME,
             shown_on_others: true,
             shows_others: true,
+            glide_time: GlideTime::AT_REST,
         }
     }
 }
@@ -611,6 +613,7 @@ pub(crate) const MIDI_MAX: u8 = 127;
 mod commands;
 mod demo;
 mod drag;
+mod glide;
 mod history;
 mod mix;
 mod sound;
@@ -623,6 +626,7 @@ mod transform;
 
 pub use commands::{BarSpan, Command, CommandError};
 pub use drag::LiveSetting;
+pub use glide::{GlideTime, MAX_GLIDE_MS};
 pub use history::History;
 pub use mix::{REST_VOLUME, TrackSetting};
 pub use sound::{PADS, Pad, SOUNDS, Sound};

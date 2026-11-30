@@ -7,7 +7,7 @@ use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::{
-    Clip, ClipContent, ClipId, ClipPlacement, Key, MAX_BARS, MAX_COUNTER, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
+    Clip, ClipContent, ClipId, ClipPlacement, GlideTime, Key, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
     Project, REST_VOLUME, Sound, TimeSignature, Track, TrackId,
 };
 
@@ -105,6 +105,8 @@ struct TrackFile {
     shown_on_others: bool,
     #[serde(default = "on_unless_turned_off")]
     shows_others: bool,
+    #[serde(default = "glide_ms_at_rest", skip_serializing_if = "is_at_rest")]
+    glide_ms: u64,
     placements: Vec<PlacementFile>,
 }
 
@@ -118,6 +120,14 @@ fn sound_of_tracks_saved_before_there_were_sounds() -> String {
 
 fn rest_volume() -> f32 {
     REST_VOLUME
+}
+
+fn glide_ms_at_rest() -> u64 {
+    GlideTime::AT_REST.ms().into()
+}
+
+fn is_at_rest(glide_ms: &u64) -> bool {
+    *glide_ms == glide_ms_at_rest()
 }
 
 #[derive(Serialize, Deserialize)]
@@ -206,6 +216,7 @@ impl From<&Track> for TrackFile {
             volume: track.volume,
             shown_on_others: track.shown_on_others,
             shows_others: track.shows_others,
+            glide_ms: track.glide_time.ms().into(),
             placements: track.placements.iter().map(PlacementFile::from).collect(),
         }
     }
@@ -691,6 +702,7 @@ impl TrackFile {
     fn into_track(self, clips: &HashMap<u32, &Clip>) -> Result<Track, StorageError> {
         let placed = self.placed_clips(clips)?;
         self.check_volume()?;
+        let glide_time = self.glide_time()?;
         let sound = self.sound()?;
         self.check_sound_plays_every_note(sound, &placed)?;
         Ok(Track {
@@ -702,6 +714,7 @@ impl TrackFile {
             volume: self.volume,
             shown_on_others: self.shown_on_others,
             shows_others: self.shows_others,
+            glide_time,
             placements: self.placements.iter().map(ClipPlacement::from).collect(),
         })
     }
@@ -742,6 +755,15 @@ impl TrackFile {
             )));
         }
         Ok(())
+    }
+
+    fn glide_time(&self) -> Result<GlideTime, StorageError> {
+        GlideTime::of_ms(self.glide_ms).ok_or_else(|| {
+            damaged(format!(
+                "track \"{}\" has a glide time of {} ms, which is not from 0 to {MAX_GLIDE_MS} ms",
+                self.name, self.glide_ms
+            ))
+        })
     }
 
     fn sound(&self) -> Result<Sound, StorageError> {

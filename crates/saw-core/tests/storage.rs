@@ -3,9 +3,9 @@ mod common;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use common::{BAR, C4, E4, EIGHTH, summary};
+use common::{BAR, C4, E4, EIGHTH, gliding_for, reopened_with_glide_ms, summary};
 use saw_core::storage::{self, StorageError};
-use saw_core::{Clip, Command, Key, MAX_CLIP_NAME_CHARS, Note, NotesWrite, Project, Session, Sound, TimeSignature, TrackSetting};
+use saw_core::{Clip, Command, Key, MAX_CLIP_NAME_CHARS, Note, NotesWrite, Project, Session, Sound, TimeSignature, TrackId, TrackSetting};
 use serde_json::{Value, json};
 
 const NEWEST_PROJECT_VERSION: u64 = 2;
@@ -1062,4 +1062,67 @@ fn a_chat_file_that_would_save_larger_than_saw_reads_is_refused_when_opened() {
     let refused = storage::open_chat(&folder).err().map(|e| e.to_string());
 
     assert_eq!(refused.as_deref(), Some("it could not be read: the chat file, saved again, would be larger than the 16 MiB SAW reads"));
+}
+
+fn with_a_bass_track() -> (Project, TrackId) {
+    let mut p = busy_project();
+    let bass = p.add_track_playing("Low end", Sound::Bass);
+    (p, bass)
+}
+
+fn glide_ms_of(p: &Project, track: TrackId) -> u32 {
+    p.tracks().iter().find(|t| t.id == track).unwrap().glide_time.ms()
+}
+
+fn saved_track(p: &Project, track: TrackId) -> Value {
+    let file: Value = serde_json::from_str(&p.to_file_text()).unwrap();
+    file["tracks"].as_array().unwrap().iter().find(|t| t["id"] == track.0).unwrap().clone()
+}
+
+#[test]
+fn a_tracks_glide_time_is_saved_and_opens_again_as_saved_even_on_a_track_that_plays_chords() {
+    let (p, bass) = with_a_bass_track();
+    let synth = p.tracks()[0].id;
+    let p = gliding_for(&gliding_for(&p, bass, 0), synth, 1000);
+
+    let back = Project::from_file_text(&p.to_file_text()).unwrap();
+
+    assert_eq!((glide_ms_of(&back, bass), glide_ms_of(&back, synth)), (0, 1000));
+    assert_eq!(back, p);
+    assert_eq!(saved_track(&p, bass)["glide_ms"], json!(0));
+}
+
+#[test]
+fn a_track_saved_without_a_glide_time_opens_gliding_for_50_ms() {
+    let (p, bass) = with_a_bass_track();
+    let mut file: Value = serde_json::from_str(&gliding_for(&p, bass, 200).to_file_text()).unwrap();
+    for track in file["tracks"].as_array_mut().unwrap() {
+        track.as_object_mut().unwrap().remove("glide_ms");
+    }
+
+    let opened = Project::from_file_text(&file.to_string()).unwrap();
+
+    assert!(opened.tracks().iter().all(|t| t.glide_time.ms() == 50));
+}
+
+#[test]
+fn a_glide_time_of_50_ms_is_not_written_so_a_file_from_before_it_saves_the_same() {
+    let (p, bass) = with_a_bass_track();
+
+    assert_eq!(saved_track(&p, bass).get("glide_ms"), None);
+    assert_eq!(saved_track(&gliding_for(&p, bass, 51), bass)["glide_ms"], json!(51));
+}
+
+#[test]
+fn a_glide_time_outside_0_to_1000_ms_is_refused_as_damaged() {
+    let (p, bass) = with_a_bass_track();
+
+    assert_eq!(
+        reopened_with_glide_ms(&p, bass, json!(1001)).unwrap_err(),
+        "it is damaged: track \"Low end\" has a glide time of 1001 ms, which is not from 0 to 1000 ms"
+    );
+    for not_a_whole_number_of_ms in [json!(-1), json!(1.5), json!("50 ms")] {
+        let said = reopened_with_glide_ms(&p, bass, not_a_whole_number_of_ms.clone()).unwrap_err();
+        assert!(said.starts_with("it is damaged: the project file is not laid out as expected ("), "{not_a_whole_number_of_ms}: {said}");
+    }
 }

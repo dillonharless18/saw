@@ -96,3 +96,17 @@ pub fn set_clip_length(p: &mut Project, clip: ClipId, ticks: u64) {
     p.apply(Command::RestoreExtent { bars, loop_range, clip_lengths: vec![(clip, ticks)] })
         .expect("a clip can be given any length");
 }
+
+pub fn reopened_with_glide_ms(p: &Project, track: TrackId, ms: serde_json::Value) -> Result<Project, String> {
+    let mut file: serde_json::Value = serde_json::from_str(&p.to_file_text()).unwrap();
+    let tracks = file["tracks"].as_array_mut().unwrap();
+    let saved = tracks.iter_mut().find(|t| t["id"] == track.0).expect("the track is saved");
+    saved["glide_ms"] = ms;
+    Project::from_file_text(&file.to_string()).map_err(|refused| refused.to_string())
+}
+
+pub fn gliding_for(p: &Project, track: TrackId, ms: u32) -> Project {
+    let reopened = reopened_with_glide_ms(p, track, serde_json::json!(ms)).unwrap();
+    assert_eq!(reopened.tracks().iter().find(|t| t.id == track).unwrap().glide_time.ms(), ms);
+    reopened
+}

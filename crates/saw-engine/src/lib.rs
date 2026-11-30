@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use rtrb::{Consumer, Producer, RingBuffer};
-use saw_core::{Pad, Project, Sound};
+use saw_core::{GlideTime, Pad, Project, Sound};
 
 mod drums;
 #[cfg(test)]
@@ -37,7 +37,6 @@ const FADE_SECONDS: f32 = 0.02;
 const LEVEL_SLOTS: usize = 64;
 const LAST_SLOT: usize = LEVEL_SLOTS - 1;
 const NOTHING_HAS_A_PLACE: f64 = 0.0;
-const GLIDE_SECONDS: f32 = 0.05;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct SequenceNote {
@@ -64,6 +63,11 @@ impl SequenceNote {
     fn place(&self) -> Option<(u64, usize, Patch)> {
         self.played.voiced_by().map(|patch| (self.end_frame, self.level_slot, patch))
     }
+}
+
+fn frames_of_a_glide(glide: GlideTime, sample_rate: u32) -> u32 {
+    let thousandths = u64::from(glide.ms()) * u64::from(sample_rate);
+    ((thousandths + 500) / 1000) as u32
 }
 
 fn as_heard_one_note_at_a_time(mut notes: Vec<SequenceNote>) -> Vec<SequenceNote> {
@@ -146,7 +150,8 @@ impl Sequence {
         let track_levels: Vec<(u32, f32)> = project.track_levels().iter().map(|(id, level)| (id.0, *level)).collect();
         let slots = slots_of(&track_levels);
         let slot_of = |track: u32| slots.get(&track).copied().unwrap_or(0);
-        let glide_frames = (GLIDE_SECONDS * sample_rate as f32).round() as u32;
+        let glide_frames: HashMap<u32, u32> =
+            project.tracks().iter().map(|track| (track.id.0, frames_of_a_glide(track.glide_time, sample_rate))).collect();
         let notes = project
             .timeline_notes()
             .iter()
@@ -165,7 +170,7 @@ impl Sequence {
                     end_frame,
                     heard_until: end_frame,
                     glides_in: false,
-                    glide_frames,
+                    glide_frames: glide_frames.get(&n.track.0).copied().unwrap_or(0),
                     velocity: n.velocity,
                 }
             })
@@ -759,6 +764,16 @@ mod tests {
         ];
 
         assert_eq!(heard_until(notes), vec![100, 100, 100, 50, 50, 50]);
+    }
+
+    #[test]
+    fn a_glide_lasts_its_milliseconds_in_frames_to_the_nearest_frame() {
+        let glide = |ms| GlideTime::of_ms(ms).unwrap();
+        assert_eq!(frames_of_a_glide(GlideTime::AT_REST, 48_000), 2_400);
+        assert_eq!(frames_of_a_glide(glide(0), 48_000), 0);
+        assert_eq!(frames_of_a_glide(glide(1_000), 44_100), 44_100);
+        assert_eq!(frames_of_a_glide(glide(1), 44_100), 44);
+        assert_eq!(frames_of_a_glide(glide(1), 22_500), 23);
     }
 
     fn glides_in(notes: Vec<SequenceNote>) -> Vec<bool> {

@@ -1,4 +1,4 @@
-use saw_core::{Clip, Note, Position, Project, Sound, TimeSignature, TrackSetting};
+use saw_core::{Clip, GlideTime, Note, Position, Project, Sound, TimeSignature, TrackSetting};
 use saw_engine::{AudioProcessor, Sequence, create_engine};
 
 const SAMPLE_RATE: u32 = 48_000;
@@ -1332,7 +1332,7 @@ fn an_edit_that_adds_a_note_which_took_over_and_ended_before_the_playhead_lets_t
 }
 
 const A2: u8 = 45;
-const GLIDE_FRAMES: usize = SAMPLE_RATE as usize / 20;
+const GLIDE_FRAMES: usize = GlideTime::AT_REST.ms() as usize * SAMPLE_RATE as usize / 1000;
 
 fn a1_overlapped_on_beat_3_by_a2() -> Project {
     on_a_bass(vec![bass_note(A1, 0, 4), bass_note(A2, 2, 2)])

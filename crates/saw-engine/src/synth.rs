@@ -290,7 +290,7 @@ impl Voice {
         self.is_held() && self.key.track == key.track && self.patch == patch
     }
 
-    fn glide_to(&mut self, key: NoteKey, level_slot: usize, velocity: u8, end_frame: u64, steps: u32) {
+    fn glide_to(&mut self, key: NoteKey, level_slot: usize, velocity: u8, end_frame: u64, steps: u32, sample_rate: f32) {
         *self = Voice {
             key,
             route: Route::Track(level_slot),
@@ -299,6 +299,7 @@ impl Voice {
             velocity_gain: Slide::over(self.velocity_gain.now(), velocity_gain_of(velocity), steps),
             ..*self
         };
+        self.tune(self.pitch.now(), self.patch, sample_rate);
     }
 
     fn next_glide(&mut self, sample_rate: f32) {
@@ -518,7 +519,7 @@ impl<const VOICES: usize> Synth<VOICES> {
         let slot = voice_of_track(&self.voices, key.track);
         let voice = &self.voices[slot];
         if self.voicing == Voicing::OneNotePerTrack && voice.can_glide_to(key, patch) && takes_over(Some(voice.key), key) {
-            self.voices[slot].glide_to(key, level_slot, velocity, end_frame, glide_frames);
+            self.voices[slot].glide_to(key, level_slot, velocity, end_frame, glide_frames, self.sample_rate);
         } else {
             self.note_on(key, patch, level_slot, velocity, end_frame);
         }
@@ -778,6 +779,7 @@ mod tests {
 
     const HELD: NoteKey = NoteKey { track: 1, pitch: 40, start_tick: 960 };
     const GLIDE_STEPS: u32 = 50;
+    const SAMPLE_RATE: f32 = 1_000.0;
 
     #[test]
     fn a_note_takes_over_from_one_that_started_before_it_whatever_its_pitch() {
@@ -834,7 +836,7 @@ mod tests {
         let to = NoteKey { pitch: 52, start_tick: 1_920, ..HELD };
         let mut gliding = held;
 
-        gliding.glide_to(to, 3, 127, 99, GLIDE_STEPS);
+        gliding.glide_to(to, 3, 127, 99, GLIDE_STEPS, SAMPLE_RATE);
 
         assert_eq!((gliding.stage, gliding.env, gliding.opening_left), (Stage::Sustain, 0.5, 0.25));
         assert_eq!((gliding.key, gliding.route, gliding.end_frame), (to, Route::Track(3), 99));
@@ -852,10 +854,27 @@ mod tests {
             ..voice(Stage::Sustain, 0.5)
         };
 
-        gliding.glide_to(NoteKey { pitch: 45, start_tick: 1_920, ..HELD }, 3, 0, 99, GLIDE_STEPS);
+        gliding.glide_to(NoteKey { pitch: 45, start_tick: 1_920, ..HELD }, 3, 0, 99, GLIDE_STEPS, SAMPLE_RATE);
 
         assert_eq!(gliding.pitch, Slide::over(46.0, 45.0, GLIDE_STEPS));
         assert_eq!(gliding.velocity_gain, Slide::over(0.75, 0.0, GLIDE_STEPS));
+    }
+
+    #[test]
+    fn a_voice_gliding_over_no_steps_is_tuned_to_the_new_note_at_once_and_keeps_its_envelope_and_filter() {
+        let mut held = Voice { key: HELD, opening_left: 0.25, ..voice(Stage::Sustain, 0.5) };
+        held.strike(HELD, BASS, 100, SAMPLE_RATE);
+        (held.stage, held.env, held.opening_left) = (Stage::Sustain, 0.5, 0.25);
+        let to = NoteKey { pitch: 52, start_tick: 1_920, ..HELD };
+        let mut struck_there = held;
+        struck_there.strike(to, BASS, 100, SAMPLE_RATE);
+        let mut gliding = held;
+
+        gliding.glide_to(to, 3, 100, 99, 0, SAMPLE_RATE);
+
+        assert_eq!((gliding.phase_step, gliding.second_step, gliding.fm_depth), (struck_there.phase_step, struck_there.second_step, struck_there.fm_depth));
+        assert_eq!((gliding.stage, gliding.env, gliding.opening_left), (Stage::Sustain, 0.5, 0.25));
+        assert!(!gliding.pitch.is_moving() && !gliding.velocity_gain.is_moving());
     }
 
     #[test]

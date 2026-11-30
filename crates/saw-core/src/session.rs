@@ -1388,6 +1388,7 @@ impl Session {
     }
 
     fn open_proposal(&mut self, variation: Variation) -> &Proposal {
+        self.close_proposal();
         let id = self.next_proposal_id;
         self.next_proposal_id += 1;
         self.hearing = Hearing::Proposal;

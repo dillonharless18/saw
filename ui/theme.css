@@ -1,32 +1,19 @@
-/*
- * SAW colour tokens. Components use only these variables, never raw colours.
- * Dark is the primary design; light follows the macOS appearance setting.
- * A future manual toggle can override via a `data-theme` attribute on :root.
- */
-
 :root {
   color-scheme: light dark;
 
-  /* Surfaces */
   --bg: #16171b;
   --surface: #1e2026;
   --surface-raised: #272a31;
   --border: #33363f;
 
-  /* Text */
   --text: #e6e7eb;
   --text-muted: #9a9ea8;
-  /* The border of a switch that is off: a light grey, plainly lighter than the borders around it. */
   --switch-off-border: #9a9ea8;
 
-  /* Accent */
   --accent: #ff5c8a;
   --accent-text: #16171b;
-  /* Behind a control that is lit (a switch that is on, the track that is showing): the accent, thinned.
-     It follows the light theme's accent by itself, so it has no entry there. */
   --lit-fill: color-mix(in srgb, var(--accent) 22%, transparent);
 
-  /* Piano roll */
   --grid-line: #23252b;
   --grid-bar-line: #3a3d47;
   --key-white: #2c2f37;
@@ -34,12 +21,10 @@
   --note: #4fc3d9;
   --note-selected: #ff5c8a;
   --note-ghost: rgb(79 195 217 / 0.35);
-  /* The outline of notes on tracks that are not being edited, behind the one that is. */
   --note-behind: rgb(255 255 255 / 0.32);
   --note-proposed: #8fe388;
   --playhead: #ffd166;
   --cycle-region: rgb(255 92 138 / 0.12);
-  /* The project's key on the piano roll: a marker beside each of its notes, and a line along its root's rows. */
   --scale-marker: #6ea8ff;
   --scale-root-line: rgb(110 168 255 / 0.55);
 }
@@ -73,8 +58,6 @@
     --scale-root-line: rgb(36 99 235 / 0.5);
   }
 }
-
-/* Base */
 
 *,
 *::before,
@@ -144,8 +127,6 @@ button:disabled {
   opacity: 0.5;
   cursor: default;
 }
-
-/* Chat panel */
 
 .chat {
   display: flex;
@@ -293,7 +274,6 @@ button:disabled {
   font-weight: 600;
 }
 
-/* The selected note: pitch, position and length, named as Claude reads them. */
 .readout {
   margin: 0;
   color: var(--text);
@@ -301,7 +281,6 @@ button:disabled {
   white-space: nowrap;
 }
 
-/* Small number fields in the header (bars, later tempo). */
 .number-field {
   font: inherit;
   box-sizing: content-box;
@@ -319,7 +298,6 @@ button:disabled {
   outline-offset: 1px;
 }
 
-/* A settings change Claude made: already applied, unlike a proposal. */
 .settings-card {
   margin-top: 8px;
   padding: 8px 10px;
@@ -342,7 +320,6 @@ button:disabled {
   color: var(--text-muted);
 }
 
-/* A dialog over the whole window (New project). */
 .dialog-backdrop {
   position: fixed;
   inset: 0;
@@ -374,7 +351,6 @@ button:disabled {
   gap: 8px;
 }
 
-/* What last happened to the project's file: saved, or why a save or open failed. */
 .app-notice {
   display: flex;
   align-items: center;
@@ -390,7 +366,6 @@ button:disabled {
   flex: 1;
 }
 
-/* Entries from an earlier session, and the line that ends them. */
 .chat-entry.is-earlier {
   opacity: 0.75;
 }
@@ -410,7 +385,6 @@ button:disabled {
   border-top: 1px solid var(--border);
 }
 
-/* "Clear chat?", asked in the panel itself. */
 .chat-confirm {
   padding: 10px 14px;
   background: var(--surface-raised);
@@ -447,14 +421,12 @@ button:disabled {
   flex-direction: column;
 }
 
-/* A track's first line: its name, taking the room there is, then the menu of its sound. */
 .track-head {
   display: flex;
   gap: 4px;
   align-items: center;
 }
 
-/* A name too long for its line wraps. */
 .track-list .track {
   flex: 1;
   min-width: 0;
@@ -462,7 +434,6 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
-/* The mark on a track the open proposal would change: the colour of proposed notes. */
 .track-proposed {
   flex: none;
   font-size: 10px;
@@ -480,12 +451,10 @@ button:disabled {
   flex: none;
 }
 
-/* The menu that adds a track, under the list: no wider than what it says. */
 .track-add {
   align-self: flex-start;
 }
 
-/* The track that is showing: lit as a switch that is on is, and heavier so it is told apart by more than colour. */
 .track-list .track.is-shown {
   border-color: var(--accent);
   background: var(--lit-fill);
@@ -493,14 +462,11 @@ button:disabled {
   font-weight: 600;
 }
 
-/* One track: its name, then its mix, then its switches and tools. A line sets it off from the next. */
 .track-row {
   display: flex;
   flex-direction: column;
-  /* Between a track's lines: room to tell them apart, and less than there is around the divider. */
   gap: 8px;
   padding: 10px 0;
-  /* Heavier than the outline of the buttons it separates, so it reads as a divider. */
   border-bottom: 2px solid var(--border);
 }
 
@@ -513,15 +479,12 @@ button:disabled {
   gap: 4px;
 }
 
-/* A switch that is on is lit: accent border, tinted fill. One that is off is plain, with a light grey border.
-   One that is on but overruled is dimmed and dashed. */
 .track-switch {
   flex: none;
   font-size: 11px;
   padding: 3px 6px;
 }
 
-/* A track's two switches share its last line, half each. */
 .track-switches .track-switch {
   flex: 1;
 }
@@ -539,7 +502,6 @@ button:disabled {
   background: transparent;
 }
 
-/* On, but with no effect while the switch for all tracks is off: not lit. */
 .track-switch.is-overruled[aria-pressed="true"] {
   color: var(--text-muted);
   border-color: var(--text-muted);
@@ -547,7 +509,6 @@ button:disabled {
   background: transparent;
 }
 
-/* A track's last line: its two switches, then its small tools at the end. */
 .track-tools {
   display: flex;
   gap: 4px;
@@ -578,19 +539,16 @@ button:disabled {
   padding: 6px;
 }
 
-/* A track's mix: mute, solo, and a fader that takes the rest of the line. */
 .track-mix {
   display: flex;
   gap: 4px;
   align-items: center;
 }
 
-/* The fader: a rail filled up to a round thumb. The whole of it takes the press, thumb and all, not just the thin rail. */
 .track-fader {
   flex: 1;
   min-width: 0;
   height: 20px;
-  /* The thumb's centre stops half a thumb short of each end, so the thumb never pokes out. Set by the fader. */
   padding: 0 var(--fader-end-inset, 7px);
   cursor: pointer;
   touch-action: none;
@@ -598,7 +556,6 @@ button:disabled {
   -webkit-user-select: none;
 }
 
-/* What the thumb's centre travels over. */
 .track-fader-travel {
   position: relative;
   height: 100%;

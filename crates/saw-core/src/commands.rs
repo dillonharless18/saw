@@ -6,7 +6,7 @@ use crate::{
     Clip, ClipAt, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, Track, TrackId,
     clip_spans, in_order,
 };
-use crate::notation::pads_with_pitches;
+use crate::notation::{join_with_and, pads_with_pitches};
 use crate::sound::{kit_pitches, pad_stepped};
 use crate::quantise::nearest_step_within;
 
@@ -258,14 +258,6 @@ fn bars_words(spans: &[BarSpan]) -> String {
         .map(|span| if span.first == span.last { span.first.to_string() } else { format!("{} to {}", span.first, span.last) })
         .collect();
     format!("{word} {}", join_with_and(&parts))
-}
-
-fn join_with_and(parts: &[String]) -> String {
-    match parts {
-        [] => String::new(),
-        [only] => only.clone(),
-        [init @ .., last] => format!("{} and {last}", init.join(", ")),
-    }
 }
 
 fn describe(r: &Option<NoteRef>) -> String {

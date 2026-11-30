@@ -1,7 +1,7 @@
 use std::fmt;
 use std::time::SystemTime;
 
-use crate::notation::{bars_long, quoted_name};
+use crate::notation::{bars_long, join_with_and, quoted_name};
 use crate::session::{PLAIN, notes_starting_in};
 use crate::set_aside::{SetAside, WhySetAside};
 use crate::{Part, Project, Proposal, Takes, TimelineNote, Variation};
@@ -23,7 +23,7 @@ impl fmt::Display for BringBackError {
             BringBackError::NotKept { kept, .. } if kept.is_empty() => f.write_str("no proposals are set aside."),
             BringBackError::NotKept { id, kept } => {
                 let numbers: Vec<String> = kept.iter().map(u32::to_string).collect();
-                write!(f, "no proposal numbered {id} is set aside. The ones set aside are {}.", in_a_list(&numbers))
+                write!(f, "no proposal numbered {id} is set aside. The ones set aside are {}.", join_with_and(&numbers))
             }
             BringBackError::ChangesNotesInPlace => f.write_str("a transform's proposal can't be brought back"),
             BringBackError::TrackGone { name } => write!(f, "the track “{name}” is gone"),
@@ -125,14 +125,6 @@ fn bar_span(first: u32, last: u32) -> String {
     if first == last { format!("bar {first}") } else { format!("bars {first}–{last}") }
 }
 
-fn in_a_list(items: &[String]) -> String {
-    match items {
-        [] => String::new(),
-        [only] => only.clone(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-    }
-}
-
 pub(crate) fn listed(kept: &[SetAside], ticks_per_bar: u64, now: SystemTime) -> String {
     if kept.is_empty() {
         return "No proposals are set aside.".to_string();
@@ -145,8 +137,8 @@ fn kept_in_words(entry: &SetAside, ticks_per_bar: u64, now: SystemTime) -> Strin
     let proposal = &entry.proposal;
     let parts: Vec<&Part> = proposal.variations.iter().flat_map(|v| &v.parts).collect();
     let labels: Vec<String> = proposal.variations.iter().filter(|v| v.label != PLAIN).map(|v| quoted_name(&v.label)).collect();
-    let variations = if labels.is_empty() { String::new() } else { format!("{}, ", in_a_list(&labels)) };
-    let tracks = in_a_list(&first_seen(parts.iter().map(|part| quoted_name(&part.track_name))));
+    let variations = if labels.is_empty() { String::new() } else { format!("{}, ", join_with_and(&labels)) };
+    let tracks = join_with_and(&first_seen(parts.iter().map(|part| quoted_name(&part.track_name))));
     let bars = bar_spans_in_words(parts.iter().map(|part| bars_of(part, ticks_per_bar)).collect());
     let why = why_in_words(entry.why);
     let ago = ago_in_words(entry.set_aside_at, now);
@@ -176,7 +168,7 @@ fn bar_spans_in_words(mut spans: Vec<(u32, u32)>) -> String {
         many => {
             let each: Vec<String> =
                 many.iter().map(|(first, last)| if first == last { first.to_string() } else { format!("{first}–{last}") }).collect();
-            format!("bars {}", in_a_list(&each))
+            format!("bars {}", join_with_and(&each))
         }
     }
 }
@@ -208,7 +200,8 @@ fn ago_in_words(then: SystemTime, now: SystemTime) -> String {
 mod tests {
     use std::time::{Duration, SystemTime};
 
-    use super::{ago_in_words, bar_spans_in_words, in_a_list};
+    use super::{ago_in_words, bar_spans_in_words};
+    use crate::notation::join_with_and;
 
     fn after(seconds: u64) -> String {
         ago_in_words(SystemTime::UNIX_EPOCH, SystemTime::UNIX_EPOCH + Duration::from_secs(seconds))
@@ -241,7 +234,7 @@ mod tests {
 
     #[test]
     fn a_list_is_joined_with_commas_and_a_last_and() {
-        let words = |items: &[&str]| in_a_list(&items.iter().map(|item| item.to_string()).collect::<Vec<_>>());
+        let words = |items: &[&str]| join_with_and(&items.iter().map(|item| item.to_string()).collect::<Vec<_>>());
         assert_eq!(words(&["7"]), "7");
         assert_eq!(words(&["7", "5"]), "7 and 5");
         assert_eq!(words(&["7", "5", "3"]), "7, 5 and 3");

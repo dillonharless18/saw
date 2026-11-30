@@ -635,7 +635,7 @@ export function setAsideProposalsTool(
       description:
         "List or bring back the proposals of yours that are set aside. A proposal the user did not accept is set " +
         "aside: one they rejected, one a newer proposal replaced, and one closed by an edit, an undo, a change to the " +
-        "tracks or a shorter project. It is kept so that it can be brought back, the 10 most recent at most. list " +
+        "tracks or a shorter project. The most recent are kept so that they can be brought back. list " +
         "gives them newest first, each by its number, with what it changed and why it was set aside. bring_back " +
         "reopens one against the music as it is now (a write or a copy takes the place of whatever starts in its bars " +
         "now) as a new proposal with a new number, which the user hears and accepts or rejects as usual; it sets " +

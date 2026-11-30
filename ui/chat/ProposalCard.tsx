@@ -122,8 +122,9 @@ function OpenAnswers({ open, onAccept, onReject, onHear, onSelect }: { open: Pro
 }
 
 function chosenInWords(kept: SetAsideView): string {
-  if (kept.variations.length < 2) return "";
-  return `variation “${kept.variations[kept.selected]?.label}” of ${kept.variations.length}, `;
+  const chosen = kept.variations[kept.selected];
+  if (!chosen || kept.variations.length < 2) return "";
+  return `variation “${chosen.label}” of ${kept.variations.length}, `;
 }
 
 function KeptSummary({ kept }: { kept: SetAsideView }) {
@@ -137,8 +138,8 @@ function KeptSummary({ kept }: { kept: SetAsideView }) {
         {onTracks(tracks.length)}.
       </p>
       <ul className="proposal-tracks" aria-label="Tracks">
-        {tracks.map((row) => (
-          <li key={row.name}>
+        {tracks.map((row, place) => (
+          <li key={place}>
             {row.name}: {plural(row.added)} in place of {row.removed}
           </li>
         ))}

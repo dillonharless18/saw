@@ -181,6 +181,13 @@ pub struct NoteKey {
     pub start_tick: u64,
 }
 
+#[derive(Clone, Copy)]
+pub struct Place {
+    pub end_frame: u64,
+    pub level_slot: usize,
+    pub patch: Patch,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Stage {
     Idle,
@@ -531,15 +538,15 @@ impl<const VOICES: usize> Synth<VOICES> {
 
     pub fn retain(
         &mut self,
-        place_of: impl Fn(NoteKey) -> Option<(u64, usize, Patch)>,
+        place_of: impl Fn(NoteKey) -> Option<Place>,
         slot_of: impl Fn(u32) -> Option<usize>,
         levels_before: &[f32],
     ) {
         for v in self.voices.iter_mut().filter(|v| v.stage != Stage::Idle) {
-            match place_of(v.key).filter(|(_, _, patch)| v.is_held() && *patch == v.patch) {
-                Some((end_frame, level_slot, _)) => {
-                    v.end_frame = end_frame;
-                    v.route = v.route.moved_to(level_slot);
+            match place_of(v.key).filter(|place| v.is_held() && place.patch == v.patch) {
+                Some(place) => {
+                    v.end_frame = place.end_frame;
+                    v.route = v.route.moved_to(place.level_slot);
                 }
                 None => {
                     v.stage = Stage::Release;

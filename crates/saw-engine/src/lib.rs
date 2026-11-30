@@ -27,8 +27,8 @@ use route::Route;
 use samples::SamplePlayer;
 use strips::ChannelStrips;
 use synth::{
-    ALTO_SAX, BARITONE_SAX, BASS, BELL, BRASS, CHORD_VOICES, ELECTRIC_PIANO, FLUTE, LEAD, NoteKey, ORGAN, PLUCK, Patch, STRINGS,
-    SUB_BASS, SYNTH, Synth, TENOR_SAX, Voicing, WARM_PAD, takes_over,
+    ALTO_SAX, BARITONE_SAX, BASS, BELL, BRASS, CHORD_VOICES, ELECTRIC_PIANO, FLUTE, LEAD, NoteKey, ORGAN, PLUCK, Patch, Place,
+    STRINGS, SUB_BASS, SYNTH, Synth, TENOR_SAX, Voicing, WARM_PAD, takes_over,
 };
 
 const COMMAND_QUEUE_CAPACITY: usize = 256;
@@ -76,8 +76,8 @@ impl SequenceNote {
         self.end_frame > frame
     }
 
-    fn place(&self) -> Option<(u64, usize, Patch)> {
-        self.played.voiced_by().map(|patch| (self.end_frame, self.level_slot, patch))
+    fn place(&self) -> Option<Place> {
+        self.played.voiced_by().map(|patch| Place { end_frame: self.end_frame, level_slot: self.level_slot, patch })
     }
 }
 
@@ -227,11 +227,11 @@ impl Sequence {
             .find(|n| n.key == key && n.played.voiced_by().is_some())
     }
 
-    fn place_of(&self, key: NoteKey) -> Option<(u64, usize, Patch)> {
+    fn place_of(&self, key: NoteKey) -> Option<Place> {
         self.note_of(key).and_then(SequenceNote::place)
     }
 
-    fn place_heard_at(&self, key: NoteKey, frame: u64) -> Option<(u64, usize, Patch)> {
+    fn place_heard_at(&self, key: NoteKey, frame: u64) -> Option<Place> {
         self.note_of(key).filter(|n| n.is_heard_at(frame)).and_then(SequenceNote::place)
     }
 

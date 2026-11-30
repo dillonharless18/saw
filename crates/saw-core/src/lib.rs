@@ -229,6 +229,11 @@ impl ClipPlacement {
         self.start_tick + clip_tick
     }
 
+    fn heard_within(&self, clip_length: u64, project_end: u64) -> Range<u64> {
+        let cut_at_the_end = self.to_timeline(clip_length).min(project_end);
+        self.start_tick..cut_at_the_end.max(self.start_tick)
+    }
+
     pub(crate) fn to_clip(&self, tick: u64, reach_ticks: u64) -> Option<u64> {
         let clip_tick = tick.checked_sub(self.start_tick)?;
         (clip_tick < reach_ticks).then_some(clip_tick)
@@ -528,9 +533,10 @@ impl Project {
         let project_end = self.length_ticks();
         let mut clips: Vec<ClipOnTimeline> = self
             .clips_placed_on(track)
-            .map(|(placement, clip)| {
-                let heard_until = placement.to_timeline(clip.length_ticks).min(project_end).max(placement.start_tick);
-                ClipOnTimeline { placement: *placement, clip, heard: placement.start_tick..heard_until }
+            .map(|(placement, clip)| ClipOnTimeline {
+                placement: *placement,
+                clip,
+                heard: placement.heard_within(clip.length_ticks, project_end),
             })
             .collect();
         clips.sort_by_key(|on| on.placement.start_tick);

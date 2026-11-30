@@ -95,7 +95,7 @@ impl Voice {
     }
 
     fn missed_if_taken(&self) -> HowMissed {
-        self.reading.as_ref().map_or(HowMissed::NOT_AT_ALL, |r| HowMissed {
+        self.reading.as_ref().map_or(HowMissed::IDLE, |r| HowMissed {
             held: r.held,
             left: r.released_left,
             heard_for: r.heard_for,
@@ -129,7 +129,7 @@ struct HowMissed {
 }
 
 impl HowMissed {
-    const NOT_AT_ALL: HowMissed = HowMissed { held: false, left: GONE, heard_for: usize::MAX };
+    const IDLE: HowMissed = HowMissed { held: false, left: GONE, heard_for: usize::MAX };
 
     fn against(self, other: HowMissed) -> std::cmp::Ordering {
         self.held.cmp(&other.held).then(self.left.total_cmp(&other.left)).then(other.heard_for.cmp(&self.heard_for))

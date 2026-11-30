@@ -1,10 +1,3 @@
-// Seam: a drum track, through the UI: adding one, its pad rows in the roll,
-// the arrow keys there, and what does not apply to it (an octave, the key's markers).
-//
-// The bridge is faked at the IPC boundary. jsdom lays nothing out, so the
-// roll is given a fixed size: 480 px tall, which a drum track's eight pad
-// rows share at 60 px each, the open hat at the top and the kick at the foot.
-
 import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -27,14 +20,13 @@ const SYNTH = 1;
 const DRUMS = 2;
 const KICK = PADS[0].pitch;
 const OPEN_HAT = PADS[7].pitch;
-/** How tall each of the eight pad rows is at the fixed roll size. */
-const PAD_ROW = 60;
-/** A kick on the first beat of the drum track. */
+const FIXED_ROLL_HEIGHT = 480;
+const PAD_ROW = FIXED_ROLL_HEIGHT / PADS.length;
+const KICKS_ROW_AT_THE_FOOT = PADS.length - 1;
+const middleOfRow = (fromTop: number) => (fromTop + 0.5) * PAD_ROW;
 const kick: NoteView = { clipId: 2, noteId: 1, trackId: DRUMS, pitch: KICK, startTick: 0, durationTicks: GRID_STEP, velocity: 100 };
-/** Where `kick` is on screen when the drum track is showing: at the start of the bottom row. */
-const onKick = { clientX: PAD_GUTTER + 5, clientY: 7.5 * PAD_ROW };
-/** An empty place a little way along the row of the pad `fromTop` rows down. */
-const onRow = (fromTop: number) => ({ clientX: PAD_GUTTER + 200, clientY: (fromTop + 0.5) * PAD_ROW });
+const onKick = { clientX: PAD_GUTTER + 5, clientY: middleOfRow(KICKS_ROW_AT_THE_FOOT) };
+const emptyPlaceALittleWayAlongRow = (fromTop: number) => ({ clientX: PAD_GUTTER + 200, clientY: middleOfRow(fromTop) });
 
 const withDrums: ProjectView = {
   ...project,
@@ -57,9 +49,9 @@ describe("a drum track in the roll", () => {
     const { bridge, canvas, user } = await renderApp();
     await user.click(button("Drums"));
 
-    await addNoteByHand(canvas, onRow(0));
-    await addNoteByHand(canvas, onRow(7));
-    await addNoteByHand(canvas, onRow(2));
+    await addNoteByHand(canvas, emptyPlaceALittleWayAlongRow(0));
+    await addNoteByHand(canvas, emptyPlaceALittleWayAlongRow(7));
+    await addNoteByHand(canvas, emptyPlaceALittleWayAlongRow(2));
 
     expect(bridge.commands.map((command) => command.type === "addNote" && [command.trackId, command.pitch])).toEqual([
       [DRUMS, OPEN_HAT],
@@ -72,7 +64,7 @@ describe("a drum track in the roll", () => {
     const { bridge, canvas, user } = await renderApp({ ...withDrums, notes: project.notes });
     await user.click(button("Drums"));
 
-    await addNoteByHand(canvas, onRow(7));
+    await addNoteByHand(canvas, emptyPlaceALittleWayAlongRow(7));
 
     expect(bridge.commands).toEqual([expect.objectContaining({ type: "addNote", pitch: KICK })]);
   });
@@ -82,8 +74,8 @@ describe("a drum track in the roll", () => {
     await user.click(button("Drums"));
     await user.click(button("Synth"));
 
-    // The top row of the fixture's piano rows: pitch 71.
-    await addNoteByHand(canvas, { clientX: 44 + 200, clientY: 10 });
+    const onTheTopPianoRowPitch71 = { clientX: 44 + 200, clientY: 10 };
+    await addNoteByHand(canvas, onTheTopPianoRowPitch71);
 
     expect(bridge.commands).toEqual([expect.objectContaining({ type: "addNote", trackId: SYNTH, pitch: 71 })]);
   });
@@ -127,7 +119,7 @@ describe("a drum track in the roll", () => {
     expect(bridge.commands).toEqual([expect.objectContaining({ type: "setVelocities" })]);
   });
 
-  it("does nothing with Shift and Up or Down: an octave away is never a pad", async () => {
+  it("does nothing with Shift and Up or Down: an octave away is never a pad, yet the roll keeps the key from scrolling the page", async () => {
     const { bridge, canvas, user } = await renderApp();
     await user.click(button("Drums"));
     await click(canvas, onKick);
@@ -136,7 +128,6 @@ describe("a drum track in the roll", () => {
     await pressKey("ArrowDown", { shiftKey: true });
 
     expect(bridge.commands).toEqual([]);
-    // The key is still the roll's: the page does not scroll with it.
     expect(up.defaultPrevented).toBe(true);
   });
 

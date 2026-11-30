@@ -38,6 +38,7 @@ import { keyPressOf, textIsSelectedOnPage } from "./keyPress";
 import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
 import { firstNotShowing, showTrack, trackToShowAfter } from "./tracks";
+import { sendHandStep, type HandStep } from "./handStep";
 import { planView, type ViewChange, type ViewChanged, type ViewPlan } from "./viewChange";
 import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
@@ -452,47 +453,56 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [show],
   );
 
-  const edit = useCallback((command: EditCommand) => show(bridge.applyCommand(command)), [bridge, show]);
-  const undoStep = useCallback((step: number) => show(bridge.undoStep(step)), [bridge, show]);
+  const handStep = useCallback((step: HandStep) => sendHandStep(bridge, step), [bridge]);
+  const edit = useCallback((command: EditCommand) => show(handStep({ type: "command", command })), [handStep, show]);
+  const undoStep = useCallback((step: number) => show(handStep({ type: "undoStep", step })), [handStep, show]);
 
   const addTrack = useCallback(
     (sound: Sound) => {
-      showOrSay(bridge.addTrack(sound), TRACK_NOT_ADDED, (added) => {
+      showOrSay(handStep({ type: "addTrack", sound }), TRACK_NOT_ADDED, (added) => {
         const track = added.project.tracks.at(-1);
         if (track) chooseTrack(track.id);
       });
     },
-    [bridge, showOrSay, chooseTrack],
+    [handStep, showOrSay, chooseTrack],
   );
 
   const renameTrack = useCallback(
     (trackId: number, name: string) =>
-      showOrSay(bridge.applyCommand({ type: "renameTrack", trackId, name }), TRACK_NOT_RENAMED, () => {}),
-    [bridge, showOrSay],
+      showOrSay(
+        handStep({ type: "command", command: { type: "renameTrack", trackId, name } }),
+        TRACK_NOT_RENAMED,
+        () => {},
+      ),
+    [handStep, showOrSay],
   );
 
   const setTrackSound = useCallback(
     (trackId: number, sound: Sound) => {
-      showOrSay(bridge.applyCommand({ type: "setTrackSound", trackId, sound }), SOUND_NOT_CHANGED, () => {});
+      showOrSay(
+        handStep({ type: "command", command: { type: "setTrackSound", trackId, sound } }),
+        SOUND_NOT_CHANGED,
+        () => {},
+      );
     },
-    [bridge, showOrSay],
+    [handStep, showOrSay],
   );
 
   const duplicateTrack = useCallback(
     (trackId: number) => {
-      showOrSay(bridge.duplicateTrack(trackId), TRACK_NOT_DUPLICATED, () => {});
+      showOrSay(handStep({ type: "duplicateTrack", trackId }), TRACK_NOT_DUPLICATED, () => {});
     },
-    [bridge, showOrSay],
+    [handStep, showOrSay],
   );
 
   const deleteTrack = useCallback(
     (trackId: number) => {
       const name = trackNameOf(latest.current.whole, trackId);
-      showOrSay(bridge.applyCommand({ type: "removeTrack", trackId }), TRACK_NOT_DELETED, () =>
+      showOrSay(handStep({ type: "command", command: { type: "removeTrack", trackId } }), TRACK_NOT_DELETED, () =>
         setNotice(`${TRACK_DELETED}\u201c${name}\u201d. \u2318Z brings it back.`),
       );
     },
-    [bridge, showOrSay],
+    [handStep, showOrSay],
   );
 
   const showSetting = useCallback((result: Promise<ProjectView>): Promise<void> => {
@@ -595,14 +605,15 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         setNotice(`${refused}: a note would start beyond the end of the project. Make the project longer first.`);
         return;
       }
-      const result = bridge.applyCommands(notes.map((note) => ({ type: "addNote", trackId, ...note })));
+      const commands: EditCommand[] = notes.map((note) => ({ type: "addNote", trackId, ...note }));
+      const result = handStep({ type: "commands", commands });
       const remember = (made: EditResult) => {
         const step = made.project.doneSteps.at(-1);
         if (step !== undefined) selectionBeforeStep.current.set(step, selection);
       };
       showOrSay(result, refused, remember, ADD_REFUSALS);
     },
-    [bridge, project, selection, showOrSay],
+    [handStep, project, selection, showOrSay],
   );
 
   const duplicate = useCallback(() => {
@@ -709,8 +720,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       fit: () => fit(),
       hear: ({ side }) => hear(side),
       deleteNotes: () => edit({ type: "deleteNotes", notes: selection }),
-      undo: () => show(bridge.undo()),
-      redo: () => show(bridge.redo()),
+      undo: () => show(handStep({ type: "undo" })),
+      redo: () => show(handStep({ type: "redo" })),
       clearSelection: () => setSelection([]),
       togglePencil,
       pencilOff: () => setPencil(false),
@@ -737,7 +748,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
-    bridge,
+    handStep,
     toggle,
     edit,
     show,

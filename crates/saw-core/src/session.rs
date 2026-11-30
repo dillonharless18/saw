@@ -969,6 +969,10 @@ impl Session {
         cut_off
     }
 
+    fn keeps_the_proposal(&self, step: &[Command]) -> bool {
+        keeps_an_open_proposal(step)
+    }
+
     fn take_step<T>(
         &mut self,
         keeps_the_proposal: bool,
@@ -984,19 +988,19 @@ impl Session {
 
     pub fn edit(&mut self, commands: Vec<Command>) -> Result<Vec<NoteRef>, CommandError> {
         self.end_drag();
-        let keeps_the_proposal = keeps_an_open_proposal(&commands);
+        let keeps_the_proposal = self.keeps_the_proposal(&commands);
         self.take_step(keeps_the_proposal, |history, project| history.apply(project, commands))
     }
 
     pub fn undo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {
         self.end_drag();
-        let keeps_the_proposal = self.history.next_undo().is_some_and(keeps_an_open_proposal);
+        let keeps_the_proposal = self.history.next_undo().is_some_and(|step| self.keeps_the_proposal(step));
         self.take_step(keeps_the_proposal, |history, project| history.undo(project))
     }
 
     pub fn redo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {
         self.end_drag();
-        let keeps_the_proposal = self.history.next_redo().is_some_and(keeps_an_open_proposal);
+        let keeps_the_proposal = self.history.next_redo().is_some_and(|step| self.keeps_the_proposal(step));
         self.take_step(keeps_the_proposal, |history, project| history.redo(project))
     }
 

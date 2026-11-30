@@ -1,7 +1,3 @@
-// Seam: the ruler and the selected-note readout, through the UI.
-// The bridge is faked at the IPC boundary; the roll is laid out by rollFixture
-// (2 bars across 768 px after a 44 px gutter: 0.1 px per tick).
-
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -21,25 +17,31 @@ async function renderApp() {
 
 const readout = () => screen.queryByRole("status", { name: "Selected notes" })?.textContent ?? null;
 
+const BAR_PX = 384;
+const BEAT_PX = 96;
+const ROW_PX = 20;
+const at = (x: number) => ({ clientX: GUTTER + x });
+const setCycle = (startTick: number, endTick: number) => ({ type: "setCycle", startTick, endTick });
+const atTick2500 = at(250);
+
 describe("the ruler", () => {
-  it("moves the playhead to the grid step nearest a click", async () => {
+  it("moves the playhead to the grid step nearest a click, and edits and selects nothing", async () => {
     const { bridge, ruler } = await renderApp();
 
-    await click(ruler, { clientX: GUTTER + 250 }); // tick 2_500 on a 1/16 grid
+    await click(ruler, atTick2500);
 
     expect(bridge.seekCalls).toEqual([2_400]);
-    // Moving the playhead edits nothing and selects nothing.
     expect(bridge.commands).toEqual([]);
     expect(readout()).toBeNull();
   });
 
-  it("uses the grid setting", async () => {
+  it("uses the grid setting, going to the quarter nearest the click", async () => {
     const { bridge, ruler } = await renderApp();
     fireEvent.change(screen.getByLabelText("Grid"), { target: { value: "960" } });
 
-    await click(ruler, { clientX: GUTTER + 250 });
+    await click(ruler, atTick2500);
 
-    expect(bridge.seekCalls).toEqual([2_880]); // the nearest quarter: 2_500 is closer to 2_880 than to 1_920
+    expect(bridge.seekCalls).toEqual([2_880]);
   });
 
   it("ignores a click over the key gutter", async () => {
@@ -49,21 +51,15 @@ describe("the ruler", () => {
   });
 });
 
-// One bar is 384 px and one beat 96 px in the fixture.
-const BAR_PX = 384;
-const BEAT_PX = 96;
-const at = (x: number) => ({ clientX: GUTTER + x });
-const setCycle = (startTick: number, endTick: number) => ({ type: "setCycle", startTick, endTick });
-
 describe("setting the cycle on the ruler", () => {
-  it("sets the cycle to the bars a drag passes over", async () => {
+  it("sets the cycle to the bars a drag passes over, and leaves the playhead where it was", async () => {
     const { bridge, ruler } = await renderApp();
 
-    // From inside bar 2 to further inside bar 2: all of bar 2.
-    await drag(ruler, at(BAR_PX + 40), at(BAR_PX + 200));
+    const insideBar2 = at(BAR_PX + 40);
+    const furtherInsideBar2 = at(BAR_PX + 200);
+    await drag(ruler, insideBar2, furtherInsideBar2);
 
     expect(bridge.commands).toEqual([setCycle(3_840, 7_680)]);
-    // A drag is not a click: the playhead stays where it was.
     expect(bridge.seekCalls).toEqual([]);
   });
 
@@ -80,8 +76,9 @@ describe("setting the cycle on the ruler", () => {
   it("snaps to beats instead of bars with Option held", async () => {
     const { bridge, ruler } = await renderApp();
 
-    // From inside beat 2 of bar 1 to inside beat 3: those two beats.
-    await drag(ruler, at(BEAT_PX + 10), at(2 * BEAT_PX + 60), { altKey: true });
+    const insideBeat2 = at(BEAT_PX + 10);
+    const insideBeat3 = at(2 * BEAT_PX + 60);
+    await drag(ruler, insideBeat2, insideBeat3, { altKey: true });
 
     expect(bridge.commands).toEqual([setCycle(960, 2_880)]);
   });
@@ -92,9 +89,9 @@ describe("setting the cycle on the ruler", () => {
     expect(bridge.commands).toEqual([setCycle(3_840, 7_680)]);
   });
 
-  it("sends nothing when the drag ends on the cycle there already is", async () => {
+  it("sends nothing when the drag ends on the cycle there already is, the fixture's two bars", async () => {
     const { bridge, ruler } = await renderApp();
-    await drag(ruler, at(40), at(BAR_PX + 200)); // both bars: the fixture's cycle
+    await drag(ruler, at(40), at(BAR_PX + 200));
     expect(bridge.commands).toEqual([]);
   });
 
@@ -163,8 +160,7 @@ describe("setting the cycle on the ruler", () => {
     expect(bridge.seekCalls).toEqual([]);
   });
 
-  it("puts the playhead at the cycle's start for a click past the cycle's end", async () => {
-    // Playback could only wrap from there, so that is where the engine goes too.
+  it("puts the playhead at the cycle's start for a click past the cycle's end, the one place playback could wrap to", async () => {
     const bridge = createFakeBridge({ ...project, cycleRange: { startTick: 0, endTick: 3_840 } });
     await renderLoaded(<App bridge={bridge} />);
 
@@ -199,33 +195,31 @@ describe("the selected-note readout", () => {
     expect(readout()).toBe("bars 1 to 2");
   });
 
-  it("shows the new length while a resize is being dragged, before it is applied", async () => {
+  it("shows the new length while a resize is being dragged, before it is applied, and the core's answer once it is over", async () => {
     const { bridge, canvas } = await renderApp();
 
-    // `high` is an eighth at 2.1.000; drag its end 24 px (240 ticks) to the left.
+    const aSixteenthShorter = { clientX: highEnd.clientX - 24, clientY: highEnd.clientY };
     await act(async () => {
       fireEvent.mouseDown(canvas, { button: 0, ...highEnd });
-      fireEvent.mouseMove(window, { clientX: highEnd.clientX - 24, clientY: highEnd.clientY });
+      fireEvent.mouseMove(window, aSixteenthShorter);
     });
 
     expect(readout()).toBe("A4 · 2.1.000 · 1/16");
     expect(bridge.commands).toEqual([]);
 
     await act(async () => {
-      fireEvent.mouseUp(window, { clientX: highEnd.clientX - 24, clientY: highEnd.clientY });
+      fireEvent.mouseUp(window, aSixteenthShorter);
     });
     expect(bridge.commands).toEqual([{ type: "resizeNotes", notes: [{ clipId: 1, noteId: 2 }], deltaTicks: -240 }]);
-    // The core's answer (unchanged here) is what shows once the drag is over.
     expect(readout()).toBe("A4 · 2.1.000 · 1/8");
   });
 
   it("shows where a note would land while it is being moved", async () => {
     const { canvas } = await renderApp();
 
-    // `low` up one row (20 px) and one beat (96 px) to the right.
     await act(async () => {
       fireEvent.mouseDown(canvas, { button: 0, ...onLow });
-      fireEvent.mouseMove(window, { clientX: onLow.clientX + 96, clientY: onLow.clientY - 20 });
+      fireEvent.mouseMove(window, { clientX: onLow.clientX + BEAT_PX, clientY: onLow.clientY - ROW_PX });
     });
 
     expect(readout()).toBe("D#3 · 1.2.000 · 1/4");

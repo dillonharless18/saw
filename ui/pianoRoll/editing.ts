@@ -76,8 +76,8 @@ export const NEW_NOTE_VELOCITY = 100;
 
 export const refOf = (n: NoteView): NoteRef => ({ clipId: n.clipId, noteId: n.noteId });
 
-export function newNote(trackId: number, pitch: number, startTick: number, grid: number): EditCommand {
-  return { type: "addNote", trackId, pitch, startTick, durationTicks: grid, velocity: NEW_NOTE_VELOCITY };
+export function newNote(trackId: number, pitch: number, startTick: number, durationTicks: number): EditCommand {
+  return { type: "addNote", trackId, pitch, startTick, durationTicks, velocity: NEW_NOTE_VELOCITY };
 }
 
 export function isClick(drag: Drag): boolean {

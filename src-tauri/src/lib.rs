@@ -4,8 +4,8 @@ use std::thread;
 use std::time::Duration;
 
 use saw_core::{
-    ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Hearing, Key, NoteId, NoteRef, PADS, Pad, Project, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, Sound, TimeSignature,
-    Track, TrackId, TrackSetting, Variation,
+    ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Hearing, Key, Note, NoteId, NoteRef, PADS, Pad, Part, Project, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, Sound,
+    TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
 use saw_engine::{EngineHandle, Sequence};
@@ -152,39 +152,44 @@ impl ProposalView {
         Self {
             hearing: hearing.into(),
             id: proposal.id,
-            variations: proposal
-                .variations
-                .iter()
-                .map(|v| VariationView {
-                    label: v.label.clone(),
-                    added: notes_added(v),
-                    removed: notes_removed(v),
-                })
-                .collect(),
+            variations: proposal.variations.iter().map(VariationView::of).collect(),
             selected: proposal.selected,
-            parts: proposal
-                .chosen()
-                .parts
-                .iter()
-                .map(|part| PartView {
-                    track_id: part.track.0,
-                    range: TickRange {
-                        start_tick: part.start_tick,
-                        end_tick: part.end_tick,
-                    },
-                    removed: part.removed.iter().copied().map(Into::into).collect(),
-                    added: part
-                        .added
-                        .iter()
-                        .map(|n| ProposedNote {
-                            pitch: n.pitch,
-                            start_tick: n.start_tick,
-                            duration_ticks: n.duration_ticks,
-                            velocity: n.velocity,
-                        })
-                        .collect(),
-                })
-                .collect(),
+            parts: proposal.chosen().parts.iter().map(PartView::of).collect(),
+        }
+    }
+}
+
+impl VariationView {
+    fn of(variation: &Variation) -> Self {
+        VariationView {
+            label: variation.label.clone(),
+            added: notes_added(variation),
+            removed: notes_removed(variation),
+        }
+    }
+}
+
+impl PartView {
+    fn of(part: &Part) -> Self {
+        PartView {
+            track_id: part.track.0,
+            range: TickRange {
+                start_tick: part.start_tick,
+                end_tick: part.end_tick,
+            },
+            removed: part.removed.iter().copied().map(Into::into).collect(),
+            added: part.added.iter().map(ProposedNote::of).collect(),
+        }
+    }
+}
+
+impl ProposedNote {
+    fn of(note: &Note) -> Self {
+        ProposedNote {
+            pitch: note.pitch,
+            start_tick: note.start_tick,
+            duration_ticks: note.duration_ticks,
+            velocity: note.velocity,
         }
     }
 }
@@ -277,10 +282,33 @@ struct SoundView {
     high_pitch: u8,
 }
 
+impl SoundView {
+    fn of(sound: &Sound) -> Self {
+        let (low_pitch, high_pitch) = sound.home_range();
+        SoundView {
+            id: sound.id(),
+            name: sound.track_name(),
+            kit: sound.is_kit(),
+            one_note_at_a_time: sound.plays_one_note_at_a_time(),
+            low_pitch,
+            high_pitch,
+        }
+    }
+}
+
 #[derive(Serialize)]
 struct PadView {
     pitch: u8,
     name: &'static str,
+}
+
+impl PadView {
+    fn of(pad: &Pad) -> Self {
+        PadView {
+            pitch: pad.pitch(),
+            name: pad.name(),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -317,6 +345,20 @@ struct NoteView {
     velocity: u8,
 }
 
+impl NoteView {
+    fn of(note: &TimelineNote) -> Self {
+        NoteView {
+            clip_id: note.id.clip.0,
+            note_id: note.id.note.0,
+            track_id: note.track.0,
+            pitch: note.pitch,
+            start_tick: note.start_tick,
+            duration_ticks: note.duration_ticks,
+            velocity: note.velocity,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Copy)]
 struct TimeSignatureDto {
     numerator: u8,
@@ -346,41 +388,10 @@ impl ProjectView {
             tracks: project.tracks().iter().map(|track| TrackView::of(project, track)).collect(),
             others_shown: project.others_shown(),
             rest_volume: REST_VOLUME,
-            sounds: SOUNDS
-                .iter()
-                .map(|sound| {
-                    let (low_pitch, high_pitch) = sound.home_range();
-                    SoundView {
-                        id: sound.id(),
-                        name: sound.track_name(),
-                        kit: sound.is_kit(),
-                        one_note_at_a_time: sound.plays_one_note_at_a_time(),
-                        low_pitch,
-                        high_pitch,
-                    }
-                })
-                .collect(),
-            pads: PADS
-                .iter()
-                .map(|pad| PadView {
-                    pitch: pad.pitch(),
-                    name: pad.name(),
-                })
-                .collect(),
+            sounds: SOUNDS.iter().map(SoundView::of).collect(),
+            pads: PADS.iter().map(PadView::of).collect(),
             track_id: project.tracks().first().map(|t| t.id.0),
-            notes: project
-                .timeline_notes()
-                .iter()
-                .map(|n| NoteView {
-                    clip_id: n.id.clip.0,
-                    note_id: n.id.note.0,
-                    track_id: n.track.0,
-                    pitch: n.pitch,
-                    start_tick: n.start_tick,
-                    duration_ticks: n.duration_ticks,
-                    velocity: n.velocity,
-                })
-                .collect(),
+            notes: project.timeline_notes().iter().map(NoteView::of).collect(),
             proposal: session.proposal().map(|p| ProposalView::of(p, session.hearing())),
             done_steps: session.done_step_ids(),
             redo_step: session.redo_step_id(),
@@ -942,7 +953,7 @@ pub fn run() {
 mod tests {
     use super::*;
     use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json};
-    use saw_core::{Clip, Note, NotesWrite, Part, TrackChange};
+    use saw_core::{Clip, NotesWrite, TrackChange};
 
     fn edit(json: &str) -> Result<Command, String> {
         Command::try_from(serde_json::from_str::<CommandDto>(json).expect("the page's words for an edit"))

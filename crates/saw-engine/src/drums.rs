@@ -4,7 +4,7 @@ use saw_core::Pad;
 
 use crate::route::Route;
 use crate::stereo::Stereo;
-use crate::synth::NoteKey;
+use crate::synth::{NoteKey, TOP_VELOCITY};
 
 const HITS: usize = 16;
 const OVER_BELOW: f32 = 1e-4;
@@ -317,7 +317,7 @@ impl DrumKit {
             pad,
             key,
             route: Route::Track(level_slot),
-            strength: loudness(pad) * velocity as f32 / 127.0,
+            strength: loudness(pad) * velocity as f32 / TOP_VELOCITY,
             noise: SAME_NOISE_EVERY_STRIKE,
             replaced_sound,
             replaced_sound_falls_by: replaced_sound.abs() * self.tuning.cut_step,

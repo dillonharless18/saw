@@ -442,8 +442,10 @@ fn missed_least(voices: &[Voice]) -> usize {
         .unwrap_or(0)
 }
 
+pub const TOP_VELOCITY: f32 = 127.0;
+
 fn velocity_gain_of(velocity: u8) -> f32 {
-    velocity as f32 / 127.0
+    velocity as f32 / TOP_VELOCITY
 }
 
 fn attack_from(loudness: f32, velocity_gain: f32) -> (Stage, f32) {

@@ -7,7 +7,20 @@ import type { NoteView, ProjectView } from "./bridge";
 import { PAD_GUTTER } from "./pianoRoll/PianoRoll";
 import { createFakeBridge, PADS, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
-import { addNoteByHand, click, doubleClick, drag, GRID_STEP, openProposal, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
+import {
+  addNoteByHand,
+  click,
+  doubleClick,
+  drag,
+  FIXED_ROLL_HEIGHT,
+  FIXED_ROLL_WIDTH,
+  GRID_STEP,
+  openProposal,
+  pressKey,
+  project,
+  ref,
+  useFixedRollSize,
+} from "./testing/rollFixture";
 import { useCanvasStandIn } from "./testing/canvasStandIn";
 import { createScriptedProvider } from "./testing/scriptedProvider";
 
@@ -19,8 +32,7 @@ const DRUMS = 2;
 const KICK = PADS[0].pitch;
 const SNARE = PADS[1].pitch;
 const OPEN_HAT = PADS[7].pitch;
-const FIXED_GRID_WIDTH_FOR_TWO_BARS = 736;
-const FIXED_ROLL_HEIGHT = 480;
+const FIXED_GRID_WIDTH_FOR_TWO_BARS = FIXED_ROLL_WIDTH - PAD_GUTTER;
 const SIXTEENTHS_IN_TWO_BARS = 32;
 const STEP_PX = FIXED_GRID_WIDTH_FOR_TWO_BARS / SIXTEENTHS_IN_TWO_BARS;
 const ROW_PX = FIXED_ROLL_HEIGHT / PADS.length;

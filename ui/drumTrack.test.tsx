@@ -9,7 +9,7 @@ import { noteText } from "./pianoRoll/noteText";
 import { PAD_GUTTER } from "./pianoRoll/PianoRoll";
 import { createFakeBridge, PADS, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
-import { addNoteByHand, click, GRID_STEP, low, onLow, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
+import { addNoteByHand, click, FIXED_ROLL_HEIGHT, GRID_STEP, low, onLow, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider } from "./testing/scriptedProvider";
 import { showTrack } from "./tracks";
 
@@ -20,7 +20,6 @@ const SYNTH = 1;
 const DRUMS = 2;
 const KICK = PADS[0].pitch;
 const OPEN_HAT = PADS[7].pitch;
-const FIXED_ROLL_HEIGHT = 480;
 const PAD_ROW = FIXED_ROLL_HEIGHT / PADS.length;
 const KICKS_ROW_AT_THE_FOOT = PADS.length - 1;
 const middleOfRow = (fromTop: number) => (fromTop + 0.5) * PAD_ROW;

@@ -803,6 +803,21 @@ mod tests {
     }
 
     #[test]
+    fn a_clip_is_heard_up_to_the_projects_end_and_one_placed_past_it_is_heard_nowhere() {
+        let mut p = four_four();
+        let end = p.length_ticks();
+        let track = p.add_track("Synth");
+        for start_tick in [0, end - BAR, end + BAR] {
+            let clip = p.add_clip(Clip::midi(2 * BAR, Vec::new()));
+            p.place_clip(track, clip, start_tick);
+        }
+
+        let heard: Vec<_> = p.clips_on(&p.tracks()[0]).into_iter().map(|on| on.heard).collect();
+
+        assert_eq!(heard, vec![0..2 * BAR, end - BAR..end, end + BAR..end + BAR]);
+    }
+
+    #[test]
     fn spans_in_order_are_by_start_then_end() {
         assert_eq!(in_order(vec![BAR..2 * BAR, 0..BAR, 0..BEAT]), vec![0..BEAT, 0..BAR, BAR..2 * BAR]);
     }

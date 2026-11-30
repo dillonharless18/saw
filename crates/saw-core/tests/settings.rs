@@ -394,6 +394,17 @@ fn a_start_after_the_end_within_one_bar_is_refused_in_words() {
 }
 
 #[test]
+fn a_cycles_bars_are_judged_before_its_beats_its_start_beat_before_its_end_and_its_beats_before_their_order() {
+    let mut s = six_eight_bars(8);
+    let past_the_end_on_beats_past_the_meter = s.set_project(cycling_beats(8, 8, 9, 7)).unwrap_err();
+    assert_eq!(past_the_end_on_beats_past_the_meter, SettingsError::BadLoopBars { first: 8, last: 9, length_bars: 8 });
+    let both_beats_past_the_meter = s.set_project(cycling_beats(1, 8, 2, 7)).unwrap_err();
+    assert!(matches!(both_beats_past_the_meter, SettingsError::BeatPastTheMeter { beat: 8, .. }), "{both_beats_past_the_meter:?}");
+    let a_start_past_the_meter_after_the_end = s.set_project(cycling_beats(1, 7, 1, 2)).unwrap_err();
+    assert!(matches!(a_start_past_the_meter_after_the_end, SettingsError::BeatPastTheMeter { beat: 7, .. }), "{a_start_past_the_meter_after_the_end:?}");
+}
+
+#[test]
 fn a_cycle_of_one_beat_starts_and_ends_on_the_same_beat() {
     let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     s.set_project(cycling_beats(3, 2, 3, 2)).unwrap();

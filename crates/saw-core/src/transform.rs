@@ -384,7 +384,7 @@ fn keep_where_first_heard(notes: &mut Vec<TimelineNote>) {
     notes.retain(|n| seen.insert(n.id));
 }
 
-fn whole_bars_holding(starts: impl Iterator<Item = u64> + Clone, bar: u64) -> (u64, u64) {
+pub(crate) fn whole_bars_holding(starts: impl Iterator<Item = u64> + Clone, bar: u64) -> (u64, u64) {
     let first = starts.clone().min().expect("there is at least one note");
     let last = starts.max().expect("there is at least one note");
     (first - first % bar, last - last % bar + bar)

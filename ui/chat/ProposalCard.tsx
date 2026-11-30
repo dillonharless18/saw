@@ -152,11 +152,9 @@ function KeptAnswers({ kept, onBringBack }: { kept: SetAsideView; onBringBack():
   return (
     <div className="proposal-actions">
       <span className="muted small">{whySetAsideInWords(kept.why)}</span>
-      {kept.offersBringBack && (
-        <button type="button" onClick={onBringBack}>
-          Bring back
-        </button>
-      )}
+      <button type="button" onClick={onBringBack}>
+        Bring back
+      </button>
     </div>
   );
 }

@@ -1286,6 +1286,18 @@ describe("the set_aside_proposals tool", () => {
     expect(answer).toBe("Brought back proposal 1 as proposal 3, which is now open.");
   });
 
+  it("brings back a set-aside transform as it brings back a write", async () => {
+    const { bridge, setAside, broughtBack } = tool();
+    await bridge.transformNotes({ notes: null, track: "Synth", startBar: 1, endBar: 1, transform: { type: "transpose", semitones: 2 } });
+    await bridge.rejectProposal();
+
+    const answer = await setAside.run(bringBack(1));
+
+    expect(bridge.bringBackCalls).toEqual([1]);
+    expect(broughtBack).toEqual([[1, 2]]);
+    expect(answer).toBe("Brought back proposal 1 as proposal 2, which is now open.");
+  });
+
   it("passes on the core's refusal of a number that is not set aside, and reports nothing to the app", async () => {
     const { bridge, setAside, broughtBack } = tool();
     await setAsideTwice(bridge);

@@ -159,7 +159,6 @@ function showingTheKeptList(fake: { setAside: SetAsideView[] } & Record<string, 
 interface Closed {
   proposal: ProposalView;
   partsOf: Map<string, ProposalPart[]>;
-  bars: boolean;
 }
 
 const isLabelled = (label: string) => label !== NO_LABEL;
@@ -605,7 +604,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       const label = write.variation ?? NO_LABEL;
       const part: ProposalPart = { ...fake.nextProposal, trackId: idOfTrackNamed(project, write.track) ?? fake.proposalTrack };
       const open = fake.openProposal;
-      fake.openProposal = open && write.into === open.id ? joined(open, label, part) : opened(label, part, true);
+      fake.openProposal = open && write.into === open.id ? joined(open, label, part) : opened(label, part);
       return { summary: `Proposed ${part.added.length} notes.`, project: { ...project, proposal: fake.openProposal } };
     },
     mixCalls: [] as MixChange[],
@@ -637,7 +636,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async transformNotes(request: NotesTransform): Promise<WriteResult> {
       fake.transformCalls.push(request);
       if (fake.refuseTransform !== null) throw fake.refuseTransform;
-      fake.openProposal = opened(NO_LABEL, { ...fake.nextProposal, trackId: fake.proposalTrack }, false);
+      fake.openProposal = opened(NO_LABEL, { ...fake.nextProposal, trackId: fake.proposalTrack });
       return { summary: "Proposed a transform.", project: { ...project, proposal: fake.openProposal } };
     },
     async acceptProposal(id: number): Promise<AcceptResult> {
@@ -672,7 +671,6 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.proposalsOpened += 1;
       fake.partsOf = kept.partsOf;
       fake.openProposal = { ...kept.proposal, id: fake.proposalsOpened, hearing: "proposal", notApplied: null };
-      fake.openMadeByBars = kept.bars;
       const summary = `Brought back proposal ${id} as proposal ${fake.proposalsOpened}, which is now open.`;
       return { summary, project: { ...project, proposal: fake.openProposal } };
     },
@@ -682,7 +680,6 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (fake.setAside.length === 0) return "No proposals are set aside.";
       return fake.setAside.map((kept) => `${kept.id}: ${kept.why}`).join("\n");
     },
-    openMadeByBars: true,
     async selectVariation(id: number, index: number): Promise<ProjectView> {
       fake.selectCalls.push(index);
       const open = fake.openProposal;
@@ -745,7 +742,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     const open = fake.openProposal;
     fake.openProposal = null;
     if (!open) return;
-    fake.closed.set(open.id, { proposal: open, partsOf: fake.partsOf, bars: fake.openMadeByBars });
+    fake.closed.set(open.id, { proposal: open, partsOf: fake.partsOf });
     fake.setAside = [keptView(open, why), ...fake.setAside];
   }
   function keptView(open: ProposalView, why: WhySetAside): SetAsideView {
@@ -754,7 +751,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       const parts = fake.partsOf.get(label) ?? (index === open.selected ? open.parts : []);
       return { label, tracks: parts.map((part) => ({ name: nameOf(part.trackId), added: part.added.length, removed: part.removed.length })) };
     });
-    return { id: open.id, why, offersBringBack: fake.openMadeByBars, selected: open.selected, variations };
+    return { id: open.id, why, selected: open.selected, variations };
   }
   function forgetProposals() {
     fake.openProposal = null;
@@ -769,9 +766,8 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     const variations = withVariation(open.variations, counted(label, parts));
     return { ...open, variations, parts: fake.partsOf.get(open.variations[open.selected].label) ?? parts, notApplied: null };
   }
-  function opened(label: string, part: ProposalPart, bars: boolean): ProposalView {
+  function opened(label: string, part: ProposalPart): ProposalView {
     setOpenAside("replaced");
-    fake.openMadeByBars = bars;
     fake.proposalsOpened += 1;
     fake.partsOf = new Map([[label, [part]]]);
     return newProposal(fake.proposalsOpened, label, part);

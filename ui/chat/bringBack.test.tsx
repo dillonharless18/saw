@@ -181,15 +181,20 @@ describe("a set-aside proposal's card", () => {
     expect(within(first).queryByRole("button")).toBeNull();
   });
 
-  it("says why but offers no Bring back for a transform's proposal", async () => {
-    const { user } = await renderApp([asks(transform), says("Up a tone.")]);
+  it("offers Bring back for a transform's proposal, and pressing it opens the proposal", async () => {
+    const { bridge, user } = await renderApp([asks(transform), says("Up a tone.")]);
     await ask(user, "up a tone", "Up a tone.");
-    const [card] = cards();
+    const [old] = cards();
+    await user.click(within(old).getByRole("button", { name: "Reject" }));
+    await within(old).findByText("Rejected");
 
-    await user.click(within(card).getByRole("button", { name: "Reject" }));
+    await user.click(within(old).getByRole("button", { name: "Bring back" }));
 
-    expect(await within(card).findByText("Rejected")).toBeTruthy();
-    expect(within(card).queryByRole("button")).toBeNull();
+    expect(bridge.bringBackCalls).toEqual([1]);
+    expect(await within(old).findByText("Brought back below")).toBeTruthy();
+    const live = cards().at(-1) as HTMLElement;
+    expect(within(live).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(bridge.openProposal?.id).toBe(2);
   });
 });
 

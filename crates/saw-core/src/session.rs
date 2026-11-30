@@ -88,6 +88,10 @@ impl Variation {
         Variation { label, parts: vec![part] }
     }
 
+    pub(crate) fn with_parts(&self, parts: impl Iterator<Item = Part>) -> Variation {
+        Variation { label: self.label.clone(), parts: parts.collect() }
+    }
+
     fn commands(&self) -> Vec<Command> {
         self.parts.iter().flat_map(Part::commands).collect()
     }
@@ -131,9 +135,6 @@ impl Proposal {
         self.variations.iter().flat_map(|v| &v.parts).map(Part::notes_held).sum()
     }
 
-    pub fn takes_only_bars(&self) -> bool {
-        self.variations.iter().flat_map(|v| &v.parts).all(|part| part.takes == Takes::Bars)
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

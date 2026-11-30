@@ -137,7 +137,6 @@ impl From<HearingDto> for Hearing {
 struct SetAsideView {
     id: u32,
     why: WhySetAsideDto,
-    offers_bring_back: bool,
     selected: usize,
     variations: Vec<SetAsideVariationView>,
 }
@@ -189,7 +188,6 @@ impl SetAsideView {
         SetAsideView {
             id: proposal.id,
             why: kept.why.into(),
-            offers_bring_back: proposal.takes_only_bars(),
             selected: proposal.selected,
             variations: proposal.variations.iter().map(SetAsideVariationView::of).collect(),
         }
@@ -1364,7 +1362,7 @@ mod tests {
     }
 
     #[test]
-    fn a_set_aside_proposal_is_shown_with_why_whether_it_can_come_back_and_a_row_per_track_by_its_name_when_proposed() {
+    fn a_set_aside_proposal_is_shown_with_why_and_a_row_per_track_by_its_name_when_proposed() {
         let mut session = demo_session();
         let first_track = session.project().tracks()[0].name.clone();
         session.write_notes(NotesWrite::new(&first_track, 1, 1, DEMO_BAR_1_REWRITE)).unwrap();
@@ -1374,7 +1372,6 @@ mod tests {
 
         let kept = &view["setAside"][0];
         assert_eq!(kept["why"], "rejected");
-        assert_eq!(kept["offersBringBack"], true);
         assert_eq!(kept["selected"], 0);
         assert_eq!(kept["variations"][0]["tracks"][0]["name"], first_track.as_str());
         assert_eq!(kept["variations"][0]["tracks"][0]["added"], 2);

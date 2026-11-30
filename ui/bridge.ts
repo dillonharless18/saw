@@ -220,7 +220,6 @@ export const isBringBackRefused = (error: unknown): error is BringBackRefused =>
 export interface SetAsideView {
   id: ProposalId;
   why: WhySetAside;
-  offersBringBack: boolean;
   selected: number;
   variations: SetAsideVariation[];
 }

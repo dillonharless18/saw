@@ -35,8 +35,12 @@ is refused, the proposal stays open and unchanged, nothing is set aside, and
 the refusal is returned, so the page can say why it could not be applied.
 `Session::not_applied` keeps that reason while the same proposal stays open
 with the variation that was tried chosen, so its card and Claude's context
-can say so; choosing another variation, or a write joining the proposal,
-ends it, since what would be applied has not been tried. A hand
+can say so; choosing another variation, or a write that changes the chosen
+one, ends it, since what would be applied has not been tried. A failed apply
+can't be brought about from the app, so for a hand check a debug build
+started with `SAW_REFUSE_ONE_ACCEPT` refuses one accept through
+`Session::refuse_accept`, which records it just as a failed apply does;
+release builds have neither. A hand
 edit, undo or redo closes the proposal first, before the step is taken and
 whether or not it then succeeds, since the proposal was written against
 the notes as they were. The one exception is a step of one or more

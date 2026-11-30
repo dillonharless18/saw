@@ -4,7 +4,7 @@ use std::thread;
 use std::time::Duration;
 
 use saw_core::{
-    ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Hearing, Key, Note, NoteId, NoteRef, PADS, Pad, Part, Project, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, Sound,
+    ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Hearing, Key, Note, NoteId, NoteRef, PADS, Pad, Part, Project, REST_VOLUME, SCALES, SOUNDS, Session, Sound,
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
@@ -149,15 +149,16 @@ struct ProposedNote {
 }
 
 impl ProposalView {
-    fn of(proposal: &Proposal, hearing: Hearing, not_applied: Option<&str>) -> Self {
-        Self {
-            hearing: hearing.into(),
-            not_applied: not_applied.map(str::to_string),
+    fn of(session: &Session) -> Option<Self> {
+        let proposal = session.proposal()?;
+        Some(Self {
+            hearing: session.hearing().into(),
+            not_applied: session.not_applied().map(str::to_string),
             id: proposal.id,
             variations: proposal.variations.iter().map(VariationView::of).collect(),
             selected: proposal.selected,
             parts: proposal.chosen().parts.iter().map(PartView::of).collect(),
-        }
+        })
     }
 }
 
@@ -400,7 +401,7 @@ impl ProjectView {
             pads: PADS.iter().map(PadView::of).collect(),
             track_id: project.tracks().first().map(|t| t.id.0),
             notes: project.timeline_notes().iter().map(NoteView::of).collect(),
-            proposal: session.proposal().map(|p| ProposalView::of(p, session.hearing(), session.not_applied())),
+            proposal: ProposalView::of(session),
             done_steps: session.done_step_ids(),
             redo_step: session.redo_step_id(),
             unsaved: session.has_unsaved_changes(),

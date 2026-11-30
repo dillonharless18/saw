@@ -4,7 +4,7 @@ use std::time::SystemTime;
 
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
-use crate::bring_back::{BringBackError, BroughtBack, listed, rebuilt_variation, refused_before_rebuilding};
+use crate::bring_back::{BringBackError, BroughtBack, listed, rebuilt};
 use crate::set_aside::{SetAside, WhySetAside, kept_with_newest};
 use crate::notation::{SettingInWords, bars, bars_long, beat_name, quoted, quoted_name};
 use crate::{
@@ -1021,15 +1021,7 @@ impl Session {
     }
 
     fn rebuilt(&self, kept: &Proposal) -> Result<Vec<Variation>, BringBackError> {
-        if let Some(refusal) = refused_before_rebuilding(&self.project, kept) {
-            return Err(refusal);
-        }
-        let notes_now = self.project.timeline_notes();
-        let rebuilt: Vec<Variation> = kept.variations.iter().map(|v| rebuilt_variation(&notes_now, v)).collect();
-        if rebuilt.iter().all(|v| v.parts.is_empty()) {
-            return Err(BringBackError::WouldChangeNothing);
-        }
-        rebuilt.into_iter().map(|variation| self.tried_again(variation)).collect()
+        rebuilt(&self.project, kept)?.into_iter().map(|variation| self.tried_again(variation)).collect()
     }
 
     fn tried_again(&self, variation: Variation) -> Result<Variation, BringBackError> {

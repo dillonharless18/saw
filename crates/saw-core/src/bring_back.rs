@@ -77,7 +77,19 @@ impl fmt::Display for BroughtBack {
     }
 }
 
-pub(crate) fn refused_before_rebuilding(project: &Project, kept: &Proposal) -> Option<BringBackError> {
+pub(crate) fn rebuilt(project: &Project, kept: &Proposal) -> Result<Vec<Variation>, BringBackError> {
+    if let Some(refusal) = refused_before_rebuilding(project, kept) {
+        return Err(refusal);
+    }
+    let notes_now = project.timeline_notes();
+    let rebuilt: Vec<Variation> = kept.variations.iter().map(|v| rebuilt_variation(&notes_now, v)).collect();
+    if rebuilt.iter().all(|v| v.parts.is_empty()) {
+        return Err(BringBackError::WouldChangeNothing);
+    }
+    Ok(rebuilt)
+}
+
+fn refused_before_rebuilding(project: &Project, kept: &Proposal) -> Option<BringBackError> {
     let parts: Vec<&Part> = kept.variations.iter().flat_map(|v| &v.parts).collect();
     if parts.iter().any(|part| part.takes == Takes::Notes) {
         return Some(BringBackError::ChangesNotesInPlace);
@@ -91,7 +103,7 @@ pub(crate) fn refused_before_rebuilding(project: &Project, kept: &Proposal) -> O
     Some(BringBackError::PastTheEnd { first_bar, last_bar, length_bars: project.length_bars() })
 }
 
-pub(crate) fn rebuilt_variation(notes_now: &[TimelineNote], variation: &Variation) -> Variation {
+fn rebuilt_variation(notes_now: &[TimelineNote], variation: &Variation) -> Variation {
     Variation {
         label: variation.label.clone(),
         parts: variation.parts.iter().filter_map(|part| rebuilt_part(notes_now, part)).collect(),

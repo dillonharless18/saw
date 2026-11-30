@@ -1,21 +1,24 @@
-// Seam: scrolling and zooming the piano roll, through the UI.
-//
-// rollFixture lays out a 2-bar project (7_680 ticks) across 768 px after a
-// 44 px gutter: 0.1 px per tick when fitted. Where a click lands tells us
-// what the roll is showing, so the view is checked through the notes added.
-
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { addNoteByHand, click, drag, GUTTER, onHigh, project, ref, high, useFixedRollSize } from "../testing/rollFixture";
+import { addNoteByHand, click, drag, GRID_STEP, GUTTER, onHigh, project, ref, high, useFixedRollSize } from "../testing/rollFixture";
 import { WHEEL_ZOOM_RATE } from "./PianoRoll";
 import { useCanvasStandIn } from "../testing/canvasStandIn";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
+
+const LEFT_EDGE = 0;
+const MIDDLE = 384;
+const RIGHT_EDGE = 767;
+const TICKS_A_PX_SHOWING_A_QUARTER = 2.5;
+const MOST_WHEEL_IN_ONE_TRACKPAD_EVENT = 50;
+const PINCH = { ctrlKey: true };
+
+const onTheStepAtOrBefore = (tick: number) => Math.floor(tick / GRID_STEP) * GRID_STEP;
 
 async function renderApp() {
   const bridge = createFakeBridge(project);
@@ -23,30 +26,28 @@ async function renderApp() {
   return { bridge, canvas, ruler: screen.getByLabelText("Ruler") };
 }
 
-/** The wheel movement that scales the view's span by `factor`. */
-const zoomWheel = (factor: number) => Math.log(factor) / WHEEL_ZOOM_RATE;
+const wheelScalingTheSpanBy = (factor: number) => Math.log(factor) / WHEEL_ZOOM_RATE;
 
-/**
- * Pinch (Ctrl+wheel) with the pointer `gridX` px into the grid, as a run of
- * small wheel events the way a trackpad sends them (one event may only zoom
- * so far). Returns whether the page was left alone.
- */
-async function zoom(canvas: HTMLElement, factor: number, gridX: number, init: object = { ctrlKey: true }) {
-  const steps = Math.ceil(Math.abs(zoomWheel(factor)) / 50);
-  let handled = true;
+async function zoomLikeATrackpad(canvas: HTMLElement, factor: number, gridX: number, init: object = PINCH) {
+  const events = Math.ceil(Math.abs(wheelScalingTheSpanBy(factor)) / MOST_WHEEL_IN_ONE_TRACKPAD_EVENT);
+  let pageLeftAlone = true;
   await act(async () => {
-    for (let i = 0; i < steps; i++) {
+    for (let i = 0; i < events; i++) {
       const left = fireEvent.wheel(canvas, {
-        deltaY: zoomWheel(factor) / steps,
+        deltaY: wheelScalingTheSpanBy(factor) / events,
         clientX: GUTTER + gridX,
         clientY: 200,
         ...init,
       });
-      handled = handled && !left;
+      pageLeftAlone = pageLeftAlone && !left;
     }
   });
-  return handled;
+  return pageLeftAlone;
 }
+
+const showTicks1920To5760 = (canvas: HTMLElement) => zoomLikeATrackpad(canvas, 0.5, MIDDLE);
+const showTicks0To1920 = (canvas: HTMLElement) => zoomLikeATrackpad(canvas, 0.25, LEFT_EDGE);
+const showTicks5760To7680 = (canvas: HTMLElement) => zoomLikeATrackpad(canvas, 0.25, RIGHT_EDGE);
 
 async function wheel(canvas: HTMLElement, init: object) {
   await act(async () => {
@@ -54,8 +55,7 @@ async function wheel(canvas: HTMLElement, init: object) {
   });
 }
 
-/** Click empty grid at `gridX` and report the tick the new note was added at. */
-async function tickAt(bridge: ReturnType<typeof createFakeBridge>, canvas: HTMLElement, gridX: number) {
+async function tickANoteIsAddedAt(bridge: ReturnType<typeof createFakeBridge>, canvas: HTMLElement, gridX: number) {
   await addNoteByHand(canvas, { clientX: GUTTER + gridX, clientY: 230 });
   const added = bridge.commands.at(-1);
   if (added?.type !== "addNote") throw new Error("the click did not add a note");
@@ -66,37 +66,36 @@ describe("zooming", () => {
   it("zooms in around the pointer on a pinch, so clicks land on the right ticks", async () => {
     const { bridge, canvas } = await renderApp();
 
-    // Halve the span with the pointer mid-way (tick 3_840): ticks 1_920 to 5_760 remain, 0.2 px per tick.
-    const handled = await zoom(canvas, 0.5, 384);
+    const pageLeftAlone = await zoomLikeATrackpad(canvas, 0.5, MIDDLE);
 
-    expect(handled).toBe(true); // the page itself must not zoom
-    expect(await tickAt(bridge, canvas, 0)).toBe(1_920);
-    expect(await tickAt(bridge, canvas, 384)).toBe(3_840);
-    expect(await tickAt(bridge, canvas, 767)).toBe(5_520); // tick 5_755, on a 1/16 grid
+    expect(pageLeftAlone).toBe(true);
+    expect(await tickANoteIsAddedAt(bridge, canvas, LEFT_EDGE)).toBe(1_920);
+    expect(await tickANoteIsAddedAt(bridge, canvas, MIDDLE)).toBe(3_840);
+    expect(await tickANoteIsAddedAt(bridge, canvas, RIGHT_EDGE)).toBe(onTheStepAtOrBefore(5_755));
   });
 
-  it("zooms on ⌘-scroll too", async () => {
+  it("zooms on ⌘-scroll too, here around the left edge to ticks 0 to 3_840", async () => {
     const { bridge, canvas } = await renderApp();
-    await zoom(canvas, 0.5, 0, { metaKey: true });
-    // Anchored at the left edge: ticks 0 to 3_840.
-    expect(await tickAt(bridge, canvas, 767)).toBe(3_600);
+    await zoomLikeATrackpad(canvas, 0.5, LEFT_EDGE, { metaKey: true });
+    expect(await tickANoteIsAddedAt(bridge, canvas, RIGHT_EDGE)).toBe(3_600);
   });
 
   it("does not zoom out past the whole project", async () => {
     const { bridge, canvas } = await renderApp();
-    await zoom(canvas, 0.5, 384);
-    await zoom(canvas, 2, 384);
-    await zoom(canvas, 2, 384);
-    await zoom(canvas, 2, 384);
-    expect(await tickAt(bridge, canvas, 0)).toBe(0);
-    expect(await tickAt(bridge, canvas, 767)).toBe(7_440);
+    await zoomLikeATrackpad(canvas, 0.5, MIDDLE);
+    await zoomLikeATrackpad(canvas, 2, MIDDLE);
+    await zoomLikeATrackpad(canvas, 2, MIDDLE);
+    await zoomLikeATrackpad(canvas, 2, MIDDLE);
+    expect(await tickANoteIsAddedAt(bridge, canvas, LEFT_EDGE)).toBe(0);
+    expect(await tickANoteIsAddedAt(bridge, canvas, RIGHT_EDGE)).toBe(7_440);
   });
 
   it("moves the playhead to the right tick when the ruler is clicked while zoomed", async () => {
     const { bridge, canvas, ruler } = await renderApp();
-    await zoom(canvas, 0.5, 384);
+    await showTicks1920To5760(canvas);
 
-    await click(ruler, { clientX: GUTTER + 100 }); // tick 1_920 + 500
+    const fiveHundredTicksIntoTheView = { clientX: GUTTER + 100 };
+    await click(ruler, fiveHundredTicksIntoTheView);
 
     expect(bridge.seekCalls).toEqual([2_400]);
   });
@@ -105,48 +104,50 @@ describe("zooming", () => {
 describe("scrolling", () => {
   it("slides along the timeline on a sideways swipe", async () => {
     const { bridge, canvas } = await renderApp();
-    await zoom(canvas, 0.5, 384); // ticks 1_920 to 5_760, 0.2 px per tick
+    await showTicks1920To5760(canvas);
 
-    await wheel(canvas, { deltaX: 192 }); // 960 ticks to the right
+    const nineHundredSixtyTicksRight = { deltaX: 192 };
+    await wheel(canvas, nineHundredSixtyTicksRight);
 
-    expect(await tickAt(bridge, canvas, 0)).toBe(2_880);
+    expect(await tickANoteIsAddedAt(bridge, canvas, LEFT_EDGE)).toBe(1_920 + 960);
   });
 
   it("slides on the scroll wheel as well, and stops at the project's ends", async () => {
     const { bridge, canvas } = await renderApp();
-    await zoom(canvas, 0.5, 384);
+    await showTicks1920To5760(canvas);
 
-    await wheel(canvas, { deltaY: -96 }); // 480 ticks to the left
-    expect(await tickAt(bridge, canvas, 0)).toBe(1_440);
+    const fourHundredEightyTicksLeft = { deltaY: -96 };
+    await wheel(canvas, fourHundredEightyTicksLeft);
+    expect(await tickANoteIsAddedAt(bridge, canvas, LEFT_EDGE)).toBe(1_920 - 480);
 
     await wheel(canvas, { deltaY: -100_000 });
-    expect(await tickAt(bridge, canvas, 0)).toBe(0);
+    expect(await tickANoteIsAddedAt(bridge, canvas, LEFT_EDGE)).toBe(0);
     await wheel(canvas, { deltaX: 100_000 });
-    expect(await tickAt(bridge, canvas, 0)).toBe(3_840);
+    expect(await tickANoteIsAddedAt(bridge, canvas, LEFT_EDGE)).toBe(3_840);
   });
 
   it("has nowhere to go when the whole project is showing", async () => {
     const { bridge, canvas } = await renderApp();
     await wheel(canvas, { deltaX: 500 });
-    expect(await tickAt(bridge, canvas, 0)).toBe(0);
+    expect(await tickANoteIsAddedAt(bridge, canvas, LEFT_EDGE)).toBe(0);
   });
 });
 
 describe("fitting", () => {
   it("shows the whole project again from the Fit button and the F key", async () => {
     const { bridge, canvas } = await renderApp();
-    await zoom(canvas, 0.5, 384);
+    await showTicks1920To5760(canvas);
 
     fireEvent.click(screen.getByRole("button", { name: "Fit" }));
     await act(async () => {});
-    expect(await tickAt(bridge, canvas, 0)).toBe(0);
-    expect(await tickAt(bridge, canvas, 767)).toBe(7_440);
+    expect(await tickANoteIsAddedAt(bridge, canvas, LEFT_EDGE)).toBe(0);
+    expect(await tickANoteIsAddedAt(bridge, canvas, RIGHT_EDGE)).toBe(7_440);
 
-    await zoom(canvas, 0.5, 384);
+    await showTicks1920To5760(canvas);
     fireEvent.keyDown(window, { key: "f" });
     await act(async () => {});
-    expect(await tickAt(bridge, canvas, 0)).toBe(0);
-    expect(await tickAt(bridge, canvas, 767)).toBe(7_440);
+    expect(await tickANoteIsAddedAt(bridge, canvas, LEFT_EDGE)).toBe(0);
+    expect(await tickANoteIsAddedAt(bridge, canvas, RIGHT_EDGE)).toBe(7_440);
   });
 });
 
@@ -159,66 +160,67 @@ describe("following playback", () => {
 
   it("pages to the playhead when it runs off the view while playing", async () => {
     const { bridge, canvas } = await renderApp();
-    await zoom(canvas, 0.25, 0); // ticks 0 to 1_920
+    await showTicks0To1920(canvas);
     await play();
     await act(async () => bridge.emitPlayhead(1_000));
-    expect(await tickAt(bridge, canvas, 0)).toBe(0);
+    expect(await tickANoteIsAddedAt(bridge, canvas, LEFT_EDGE)).toBe(0);
 
-    await act(async () => bridge.emitPlayhead(2_000));
+    const pastTheView = 2_000;
+    await act(async () => bridge.emitPlayhead(pastTheView));
 
-    // The playhead is at the left edge now: the view is ticks 2_000 to 3_920, 2.5 ticks a px.
-    expect(await tickAt(bridge, canvas, 0)).toBe(1_920); // tick 2_000 on a 1/16 grid
-    expect(await tickAt(bridge, canvas, 100)).toBe(2_160); // tick 2_250, snapped down
+    expect(await tickANoteIsAddedAt(bridge, canvas, LEFT_EDGE)).toBe(onTheStepAtOrBefore(pastTheView));
+    expect(await tickANoteIsAddedAt(bridge, canvas, 100)).toBe(onTheStepAtOrBefore(pastTheView + 100 * TICKS_A_PX_SHOWING_A_QUARTER));
   });
 
   it("pages back when the cycle wraps round", async () => {
     const { bridge, canvas } = await renderApp();
-    await zoom(canvas, 0.25, 767); // ticks 5_760 to 7_680
+    await showTicks5760To7680(canvas);
     await act(async () => bridge.emitPlayhead(7_000));
     await play();
     await act(async () => bridge.emitPlayhead(7_600));
 
-    await act(async () => bridge.emitPlayhead(10));
+    const wrappedTo = 10;
+    await act(async () => bridge.emitPlayhead(wrappedTo));
 
-    expect(await tickAt(bridge, canvas, 100)).toBe(240); // view starts at tick 10
+    expect(await tickANoteIsAddedAt(bridge, canvas, 100)).toBe(onTheStepAtOrBefore(wrappedTo + 100 * TICKS_A_PX_SHOWING_A_QUARTER));
   });
 
   it("leaves the view alone if you have scrolled away from the playhead", async () => {
     const { bridge, canvas } = await renderApp();
-    await zoom(canvas, 0.25, 0); // ticks 0 to 1_920
+    await showTicks0To1920(canvas);
     await play();
     await act(async () => bridge.emitPlayhead(500));
 
-    await wheel(canvas, { deltaX: 100_000 }); // off to the end: ticks 5_760 to 7_680
+    const offToTheEnd = { deltaX: 100_000 };
+    await wheel(canvas, offToTheEnd);
     await act(async () => bridge.emitPlayhead(600));
     await act(async () => bridge.emitPlayhead(700));
 
-    expect(await tickAt(bridge, canvas, 0)).toBe(5_760);
+    expect(await tickANoteIsAddedAt(bridge, canvas, LEFT_EDGE)).toBe(5_760);
   });
 
   it("does not move the view when stopped", async () => {
     const { bridge, canvas } = await renderApp();
-    await zoom(canvas, 0.25, 0);
+    await showTicks0To1920(canvas);
     await act(async () => bridge.emitPlayhead(1_000));
     await act(async () => bridge.emitPlayhead(5_000));
-    expect(await tickAt(bridge, canvas, 0)).toBe(0);
+    expect(await tickANoteIsAddedAt(bridge, canvas, LEFT_EDGE)).toBe(0);
   });
 
-  it("brings the playhead into view when playback starts", async () => {
+  it("brings the playhead, still at the start, into view when playback starts", async () => {
     const { bridge, canvas } = await renderApp();
-    await zoom(canvas, 0.25, 767); // ticks 5_760 to 7_680; the playhead is at 0
+    await showTicks5760To7680(canvas);
     await play();
-    expect(await tickAt(bridge, canvas, 0)).toBe(0);
+    expect(await tickANoteIsAddedAt(bridge, canvas, LEFT_EDGE)).toBe(0);
   });
 });
 
 describe("drawing", () => {
-  // A stand-in drawing context counts how often the roll repaints.
   let repaints = 0;
   beforeEach(() => {
     repaints = 0;
   });
-  useCanvasStandIn((method) => {
+  useCanvasStandIn(function countEachRepaintByItsClear(method) {
     if (method === "clearRect") repaints += 1;
   });
 
@@ -226,7 +228,7 @@ describe("drawing", () => {
     const { canvas } = await renderApp();
 
     const beforeZoom = repaints;
-    await zoom(canvas, 0.5, 384);
+    await zoomLikeATrackpad(canvas, 0.5, MIDDLE);
     expect(repaints).toBeGreaterThan(beforeZoom);
 
     const beforeScroll = repaints;
@@ -241,42 +243,42 @@ describe("drawing", () => {
 });
 
 describe("zooming a mouse wheel", () => {
-  it("limits how far one notch can zoom", async () => {
+  it("limits how far one notch can zoom, so a notch deep enough to reach one beat leaves bar 1's third beat in view", async () => {
     const { bridge, canvas } = await renderApp();
-    // A notch of 1_000 would otherwise take the view straight to one beat.
+    const notchDeepEnoughToReachOneBeat = -1_000;
     await act(async () => {
-      fireEvent.wheel(canvas, { deltaY: -1_000, ctrlKey: true, clientX: GUTTER, clientY: 200 });
+      fireEvent.wheel(canvas, { deltaY: notchDeepEnoughToReachOneBeat, ctrlKey: true, clientX: GUTTER, clientY: 200 });
     });
-    // Span 7_680 × e^-0.7 ≈ 3_814 ticks: a click at the far right is still past bar 1's third beat.
-    expect(await tickAt(bridge, canvas, 767)).toBeGreaterThan(2_880);
+    const barOnesThirdBeat = 2_880;
+    expect(await tickANoteIsAddedAt(bridge, canvas, RIGHT_EDGE)).toBeGreaterThan(barOnesThirdBeat);
   });
 });
 
 describe("editing while zoomed", () => {
   it("ignores the wheel while a note is being dragged, so the note stays under the pointer", async () => {
     const { bridge, canvas } = await renderApp();
-    await zoom(canvas, 0.5, 384); // ticks 1_920 to 5_760
+    await showTicks1920To5760(canvas);
     const onHighZoomed = { clientX: GUTTER + 420, clientY: onHigh.clientY };
+    const twoHundredFortyTicks = 48;
 
     await act(async () => {
       fireEvent.mouseDown(canvas, { button: 0, ...onHighZoomed });
       fireEvent.wheel(canvas, { deltaX: 192, clientX: onHighZoomed.clientX, clientY: 200 });
-      fireEvent.mouseMove(window, { clientX: onHighZoomed.clientX + 48, clientY: onHigh.clientY });
-      fireEvent.mouseUp(window, { clientX: onHighZoomed.clientX + 48, clientY: onHigh.clientY });
+      fireEvent.mouseMove(window, { clientX: onHighZoomed.clientX + twoHundredFortyTicks, clientY: onHigh.clientY });
+      fireEvent.mouseUp(window, { clientX: onHighZoomed.clientX + twoHundredFortyTicks, clientY: onHigh.clientY });
     });
 
-    // 48 px at 0.2 px per tick is 240 ticks; the scroll in the middle changed nothing.
     expect(bridge.commands).toEqual([{ type: "moveNotes", notes: [ref(high)], deltaTicks: 240, deltaPitch: 0 }]);
-    expect(await tickAt(bridge, canvas, 0)).toBe(1_920);
+    expect(await tickANoteIsAddedAt(bridge, canvas, LEFT_EDGE)).toBe(1_920);
   });
 
   it("lets a note be dragged to beyond what is showing, as far as the project goes", async () => {
     const { bridge, canvas } = await renderApp();
-    await zoom(canvas, 0.5, 384); // ticks 1_920 to 5_760; `high` (at 3_840) now sits at grid x 384–480
+    await showTicks1920To5760(canvas);
 
-    // Drag it 400 px (2_000 ticks) to the right: past the right edge of the view (5_760), inside the project.
-    const onHighZoomed = { clientX: GUTTER + 420, clientY: onHigh.clientY };
-    await drag(canvas, onHighZoomed, { clientX: onHighZoomed.clientX + 400, clientY: onHigh.clientY });
+    const onHighAtGridX384To480 = { clientX: GUTTER + 420, clientY: onHigh.clientY };
+    const twoThousandTicksRightPastTheView = { clientX: onHighAtGridX384To480.clientX + 400, clientY: onHigh.clientY };
+    await drag(canvas, onHighAtGridX384To480, twoThousandTicksRightPastTheView);
 
     expect(bridge.commands).toEqual([{ type: "moveNotes", notes: [ref(high)], deltaTicks: 1_920, deltaPitch: 0 }]);
   });

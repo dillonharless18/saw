@@ -914,7 +914,11 @@ impl Session {
     }
 
     pub fn chat_context(&self, selection: &[NoteRef], track_in_editor: Option<TrackId>) -> String {
-        let mut text = self.project.describe_selection(selection);
+        self.context_after(self.project.describe_selection(selection), track_in_editor)
+    }
+
+    fn context_after(&self, selection_words: String, track_in_editor: Option<TrackId>) -> String {
+        let mut text = selection_words;
         text.push_str(&self.project.tracks_in_words(track_in_editor));
         let Some(proposal) = &self.proposal else {
             return text;

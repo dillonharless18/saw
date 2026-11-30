@@ -214,12 +214,12 @@ impl Sequence {
         let glide_frames_of = |track: u32| glide_frames.get(&track).copied().unwrap_or(0);
         let notes = notes_in_frames(&project.timeline_notes(), frame, slot_or_the_first, glide_frames_of);
         let regions = regions_in_frames(regions, frame, slot_if_listed);
-        let (loop_start, loop_end) = project.loop_range();
+        let (cycle_start, cycle_end) = project.loop_range();
         Self {
             notes,
             regions,
             track_levels,
-            cycle: Cycle::between(frame(loop_start), frame(loop_end)),
+            cycle: Cycle::between(frame(cycle_start), frame(cycle_end)),
             frames_per_tick: project.frames_per_tick(sample_rate),
         }
     }

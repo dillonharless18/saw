@@ -14,7 +14,7 @@ edits.
 
 - **The audio thread never touches the project.** The UI side turns the
   project into a `Sequence` (notes in frames, sorted by start, each
-  track's level, the loop, the frames a tick lasts) and hands it over.
+  track's level, the cycle, the frames a tick lasts) and hands it over.
   Nothing on the audio thread reads the project or a track. Its only
   musical-time maths divides by the sequence's own frames per tick, to
   report the playhead in ticks and to carry a position over to a new

@@ -48,9 +48,9 @@ mod tests {
 
     #[test]
     fn a_frame_at_or_past_the_cycles_end_is_reached_at_its_start() {
-        assert_eq!(from_100_to_1_000().reachable(999), 999);
-        assert_eq!(from_100_to_1_000().reachable(1_000), 100);
-        assert_eq!(from_100_to_1_000().reachable(10), 10);
+        assert_eq!(from_100_to_1_000().reachable(END - 1), END - 1);
+        assert_eq!(from_100_to_1_000().reachable(END), START);
+        assert_eq!(from_100_to_1_000().reachable(START - 90), START - 90);
     }
 
     #[test]
@@ -70,7 +70,7 @@ mod tests {
     }
 
     #[test]
-    fn with_the_cycle_off_every_frame_is_reached_playback_never_wraps_and_returns_to_the_first_frame() {
+    fn with_the_cycle_off_any_frame_is_reached_and_stepped_on_from_and_playback_returns_to_the_first_frame() {
         assert_eq!(Cycle::OFF.reachable(123_456_789), 123_456_789);
         assert_eq!(Cycle::OFF.after(123_456_789), Step::On(123_456_790));
         assert_eq!(Cycle::OFF.home(None), 0);

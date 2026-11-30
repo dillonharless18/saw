@@ -27,7 +27,9 @@ so far has it.
   touches many tests. They are to be renamed before clips get loops in
   the core, so that "loop" means one thing in the code too.
   `ProjectSettings::cycle` (a `CycleAsked`), what Claude asks for, says
-  cycle already.
+  cycle already. The engine's own cycle, the frames playback wraps
+  between, is a `Cycle` already: it holds the one rule for where a seek
+  may land, where Stop returns and where playback wraps.
 
 ## Consequences
 

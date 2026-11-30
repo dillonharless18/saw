@@ -56,11 +56,7 @@ fn ask_where_to_save(app: &AppHandle, window: &tauri::WebviewWindow, name: &str)
     let Some(chosen) = panel.blocking_save_file().and_then(|chosen| chosen.into_path().ok()) else {
         return Ok(None);
     };
-    match ending_given(chosen) {
-        ChosenFolder::AsTyped(folder) => Ok(Some(folder)),
-        ChosenFolder::EndingAdded(folder) if folder.exists() => Err(already_there_words(&folder)),
-        ChosenFolder::EndingAdded(folder) => Ok(Some(folder)),
-    }
+    folder_to_save_as_chosen(ending_given(chosen), Path::exists).map(Some)
 }
 
 fn made_if_missing(folder: &Path) -> bool {
@@ -85,6 +81,14 @@ fn ending_given(mut folder: PathBuf) -> ChosenFolder {
         ChosenFolder::EndingAdded(folder)
     } else {
         ChosenFolder::AsTyped(folder)
+    }
+}
+
+fn folder_to_save_as_chosen(chosen: ChosenFolder, is_there: impl Fn(&Path) -> bool) -> Result<PathBuf, String> {
+    match chosen {
+        ChosenFolder::AsTyped(folder) => Ok(folder),
+        ChosenFolder::EndingAdded(folder) if is_there(&folder) => Err(already_there_words(&folder)),
+        ChosenFolder::EndingAdded(folder) => Ok(folder),
     }
 }
 

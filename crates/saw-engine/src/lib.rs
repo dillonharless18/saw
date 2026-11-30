@@ -81,9 +81,11 @@ impl SequenceNote {
     }
 }
 
+const MS_A_SECOND: u64 = 1_000;
+
 fn frames_of_a_glide(glide: GlideTime, sample_rate: u32) -> u32 {
     let thousandths = u64::from(glide.ms()) * u64::from(sample_rate);
-    ((thousandths + 500) / 1000) as u32
+    ((thousandths + MS_A_SECOND / 2) / MS_A_SECOND) as u32
 }
 
 fn as_heard_one_note_at_a_time(mut notes: Vec<SequenceNote>) -> Vec<SequenceNote> {

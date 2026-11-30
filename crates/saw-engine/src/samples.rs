@@ -38,8 +38,12 @@ impl Reading {
         self.held && region.is_the_one_read_as(self.key, &self.buffer)
     }
 
+    fn reads_on_in(&self, region: &SequenceRegion) -> bool {
+        self.held && region.source_end() > self.read_at
+    }
+
     fn kept_as(&mut self, region: Option<&SequenceRegion>, slot_of_its_track: Option<usize>, levels_before: &[f32]) {
-        match region.filter(|region| self.held && region.source_end() > self.read_at) {
+        match region.filter(|region| self.reads_on_in(region)) {
             Some(region) => {
                 self.source_end = region.source_end();
                 self.route = self.route.moved_to(region.level_slot);

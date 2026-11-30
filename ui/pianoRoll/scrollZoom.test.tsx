@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { click, drag, GRID_STEP, GUTTER, onHigh, project, ref, high, tickANoteIsAddedAt, useFixedRollSize } from "../testing/rollFixture";
+import { click, drag, GUTTER, onHigh, project, ref, high, tickANoteIsAddedAt, useFixedRollSize } from "../testing/rollFixture";
 import { WHEEL_ZOOM_RATE } from "./PianoRoll";
 import { useCanvasStandIn } from "../testing/canvasStandIn";
 
@@ -14,11 +14,8 @@ afterEach(cleanup);
 const LEFT_EDGE = 0;
 const MIDDLE = 384;
 const RIGHT_EDGE = 767;
-const TICKS_A_PX_SHOWING_A_QUARTER = 2.5;
 const MOST_WHEEL_IN_ONE_TRACKPAD_EVENT = 50;
 const PINCH = { ctrlKey: true };
-
-const onTheStepAtOrBefore = (tick: number) => Math.floor(tick / GRID_STEP) * GRID_STEP;
 
 async function renderApp() {
   const bridge = createFakeBridge(project);
@@ -64,7 +61,8 @@ describe("zooming", () => {
     expect(pageLeftAlone).toBe(true);
     expect(await tickANoteIsAddedAt(bridge, canvas, LEFT_EDGE)).toBe(1_920);
     expect(await tickANoteIsAddedAt(bridge, canvas, MIDDLE)).toBe(3_840);
-    expect(await tickANoteIsAddedAt(bridge, canvas, RIGHT_EDGE)).toBe(onTheStepAtOrBefore(5_755));
+    const theRightEdgesTick5755SnappedDownToItsSixteenth = 5_520;
+    expect(await tickANoteIsAddedAt(bridge, canvas, RIGHT_EDGE)).toBe(theRightEdgesTick5755SnappedDownToItsSixteenth);
   });
 
   it("zooms on ⌘-scroll too, here around the left edge to ticks 0 to 3_840", async () => {
@@ -161,8 +159,10 @@ describe("following playback", () => {
     const pastTheView = 2_000;
     await act(async () => bridge.emitPlayhead(pastTheView));
 
-    expect(await tickANoteIsAddedAt(bridge, canvas, LEFT_EDGE)).toBe(onTheStepAtOrBefore(pastTheView));
-    expect(await tickANoteIsAddedAt(bridge, canvas, 100)).toBe(onTheStepAtOrBefore(pastTheView + 100 * TICKS_A_PX_SHOWING_A_QUARTER));
+    const pastTheViewSnappedDownToItsSixteenth = 1_920;
+    const tick2250SnappedDownToItsSixteenth = 2_160;
+    expect(await tickANoteIsAddedAt(bridge, canvas, LEFT_EDGE)).toBe(pastTheViewSnappedDownToItsSixteenth);
+    expect(await tickANoteIsAddedAt(bridge, canvas, 100)).toBe(tick2250SnappedDownToItsSixteenth);
   });
 
   it("pages back when the cycle wraps round", async () => {
@@ -175,7 +175,8 @@ describe("following playback", () => {
     const wrappedTo = 10;
     await act(async () => bridge.emitPlayhead(wrappedTo));
 
-    expect(await tickANoteIsAddedAt(bridge, canvas, 100)).toBe(onTheStepAtOrBefore(wrappedTo + 100 * TICKS_A_PX_SHOWING_A_QUARTER));
+    const tick260SnappedDownToItsSixteenth = 240;
+    expect(await tickANoteIsAddedAt(bridge, canvas, 100)).toBe(tick260SnappedDownToItsSixteenth);
   });
 
   it("leaves the view alone if you have scrolled away from the playhead", async () => {

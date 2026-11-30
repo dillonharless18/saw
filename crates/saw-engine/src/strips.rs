@@ -7,6 +7,7 @@ const LEVEL_ARRIVED: f32 = 1e-5;
 
 pub struct ChannelStrips {
     levels: [f32; LEVEL_SLOTS],
+    levels_before: [f32; LEVEL_SLOTS],
     signals: [Stereo; LEVEL_SLOTS],
     leftover: Stereo,
     glide: f32,
@@ -16,6 +17,7 @@ impl ChannelStrips {
     pub fn new(sample_rate: u32) -> Self {
         Self {
             levels: [0.0; LEVEL_SLOTS],
+            levels_before: [0.0; LEVEL_SLOTS],
             signals: [Stereo::SILENCE; LEVEL_SLOTS],
             leftover: Stereo::SILENCE,
             glide: 1.0 - (-1.0 / (LEVEL_GLIDE_SECONDS * sample_rate as f32)).exp(),
@@ -26,8 +28,12 @@ impl ChannelStrips {
         &self.levels
     }
 
-    pub fn set_levels(&mut self, levels: [f32; LEVEL_SLOTS]) {
-        self.levels = levels;
+    pub fn levels_before(&self) -> &[f32; LEVEL_SLOTS] {
+        &self.levels_before
+    }
+
+    pub fn carry_over_to(&mut self, levels: [f32; LEVEL_SLOTS]) {
+        self.levels_before = std::mem::replace(&mut self.levels, levels);
     }
 
     pub fn settle_at(&mut self, target_of: impl Fn(usize) -> f32) {

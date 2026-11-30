@@ -363,7 +363,6 @@ pub struct AudioProcessor {
     samples: SamplePlayer,
     auditioned: DrumKit,
     strips: ChannelStrips,
-    levels_before: [f32; LEVEL_SLOTS],
     playing: bool,
     fade_gain: f32,
     fade_step: f32,
@@ -396,7 +395,6 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             samples: SamplePlayer::new(sample_rate),
             auditioned: DrumKit::new(sample_rate),
             strips: ChannelStrips::new(sample_rate),
-            levels_before: [0.0; LEVEL_SLOTS],
             playing: false,
             fade_gain: 0.0,
             fade_step: 1.0 / (FADE_SECONDS * sample_rate as f32),
@@ -573,10 +571,11 @@ impl AudioProcessor {
         let place_of = |key: NoteKey| seq.place_of(key);
         let heard_at_the_playhead = |key: NoteKey| seq.place_heard_at(key, position);
         let slot_of = |track: u32| slot_among(&seq.track_levels, track);
-        self.synth.retain(place_of, slot_of, &self.levels_before);
-        self.one_note.retain(heard_at_the_playhead, slot_of, &self.levels_before);
-        self.drums.retain(slot_of, &self.levels_before);
-        self.samples.retain(&seq.regions, slot_of, &self.levels_before);
+        let levels_before = self.strips.levels_before();
+        self.synth.retain(place_of, slot_of, levels_before);
+        self.one_note.retain(heard_at_the_playhead, slot_of, levels_before);
+        self.drums.retain(slot_of, levels_before);
+        self.samples.retain(&seq.regions, slot_of, levels_before);
     }
 
     fn start_what_is_running_under_the_playhead(&mut self) {
@@ -609,9 +608,9 @@ impl AudioProcessor {
     }
 
     fn carry_levels_over_from(&mut self, old: &Sequence) {
-        let was = *self.strips.levels();
-        self.levels_before = was;
-        self.strips.set_levels(carried_levels(&self.sequence, old, &was, self.nothing_is_sounding()));
+        let was = self.strips.levels();
+        let carried = carried_levels(&self.sequence, old, was, self.nothing_is_sounding());
+        self.strips.carry_over_to(carried);
     }
 
     fn nothing_is_sounding(&self) -> bool {

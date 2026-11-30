@@ -2,13 +2,14 @@ use std::collections::HashSet;
 use std::fmt;
 use std::time::SystemTime;
 
+use crate::commands::split_in_words;
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
 use crate::bring_back::{BringBackError, BroughtBack, listed, rebuilt};
 use crate::set_aside::{SetAside, WhySetAside, kept_with_newest};
 use crate::notation::{SettingInWords, bars, bars_long, beat_name, quoted, quoted_name};
 use crate::{
-    ClipId, Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
+    ClipId, ClipPlacement, Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId,
     TrackSetting, Transform, TransformError, TransformTarget,
 };
@@ -774,6 +775,31 @@ impl fmt::Display for TrackChangeError {
 
 impl std::error::Error for TrackChangeError {}
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ClipChange<'a> {
+    Split { track: &'a str, bar: u32 },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ClipChangeError {
+    UnknownTrack { name: String, known: Vec<String> },
+    Refused(CommandError),
+}
+
+impl fmt::Display for ClipChangeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(NOTHING_CHANGED)?;
+        match self {
+            ClipChangeError::UnknownTrack { name, known } => {
+                write!(f, "there is no track named \"{name}\". The tracks are: {}.", quoted(known))
+            }
+            ClipChangeError::Refused(reason) => write!(f, "{reason}"),
+        }
+    }
+}
+
+impl std::error::Error for ClipChangeError {}
+
 struct TrackStep {
     command: Command,
     card: String,
@@ -1335,6 +1361,28 @@ impl Session {
             changes: vec![card],
             proposal_discarded: had_proposal && self.proposal.is_none(),
         }))
+    }
+
+    pub fn change_clip(&mut self, change: ClipChange) -> Result<SettingsChange, ClipChangeError> {
+        self.end_drag();
+        let ClipChange::Split { track, bar } = change;
+        let placement = self.clip_asked(track, bar)?;
+        let command = Command::SplitClip { clip: placement.clip, bar };
+        self.project.clone().apply(command.clone()).map_err(ClipChangeError::Refused)?;
+        let card = self.split_card(placement, bar);
+        let made = self.make_carded_step(command, card, WhySetAside::ClipChange).map_err(ClipChangeError::Refused)?;
+        Ok(made.expect("a split that applies is a step"))
+    }
+
+    fn clip_asked(&self, name: &str, bar: u32) -> Result<ClipPlacement, ClipChangeError> {
+        let track = self.track_or(name, |name, known| ClipChangeError::UnknownTrack { name, known })?;
+        let ticks_before = u64::from(bar.saturating_sub(1)) * self.project.time_signature().ticks_per_bar();
+        self.project.clip_at(track.id, ticks_before).map_err(ClipChangeError::Refused)
+    }
+
+    fn split_card(&self, placement: ClipPlacement, bar: u32) -> String {
+        let name = self.project.clip(placement.clip).map_or("", |clip| clip.name());
+        format!("Split \"{name}\" {}", split_in_words(&self.project.bars_played_by(placement), bar))
     }
 
     pub fn write_notes(&mut self, write: NotesWrite) -> Result<&Proposal, WriteError> {

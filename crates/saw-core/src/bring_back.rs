@@ -255,6 +255,7 @@ fn why_in_words(why: WhySetAside) -> &'static str {
         WhySetAside::Redo => "set aside by redo",
         WhySetAside::Replaced => "replaced by a newer proposal",
         WhySetAside::TrackChange => "set aside by a track change",
+        WhySetAside::ClipChange => "set aside by a clip change",
         WhySetAside::CutOff => "set aside when the project got too short for it",
     }
 }

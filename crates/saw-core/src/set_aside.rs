@@ -14,6 +14,7 @@ pub enum WhySetAside {
     Redo,
     Replaced,
     TrackChange,
+    ClipChange,
     CutOff,
 }
 

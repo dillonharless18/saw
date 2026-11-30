@@ -90,6 +90,10 @@ pub enum Command {
     RestoreNotes {
         notes: Vec<(NoteRef, Note)>,
     },
+    SplitClip {
+        clip: ClipId,
+        bar: u32,
+    },
 }
 
 impl Command {
@@ -148,6 +152,13 @@ pub enum CommandError {
         clips: Vec<BarSpan>,
     },
     UnknownNote(NoteRef),
+    UnknownClip(ClipId),
+    NotASplitPoint {
+        clip: String,
+        track: String,
+        bar: u32,
+        plays: BarSpan,
+    },
     NoteExists(NoteRef),
     OutOfRange(Option<NoteRef>),
     TooShort(Option<NoteRef>),
@@ -177,6 +188,8 @@ impl fmt::Display for CommandError {
         match self {
             CommandError::NoClipAt { name, gap, clips, .. } => f.write_str(&no_clip_words(name, gap, clips)),
             CommandError::UnknownNote(r) => write!(f, "no note {} in clip {}", r.note.0, r.clip.0),
+            CommandError::UnknownClip(clip) => write!(f, "there is no clip {}", clip.0),
+            CommandError::NotASplitPoint { clip, track, bar, plays } => f.write_str(&not_a_split_point_words(clip, track, *bar, plays)),
             CommandError::NoteExists(r) => write!(f, "note {} already exists in clip {}", r.note.0, r.clip.0),
             CommandError::OutOfRange(r) => f.write_str(&out_of_range_words(r)),
             CommandError::TooShort(r) => write!(f, "{} would be shorter than one tick", describe(r)),
@@ -246,6 +259,36 @@ fn no_clip_words(name: &str, gap: &BarSpan, clips: &[BarSpan]) -> String {
     }
     let (verb, noun) = if clips.len() == 1 { ("is", "clip") } else { ("are", "clips") };
     format!("\"{name}\" has no clip at {}. Its {noun} {verb} {}.", bars_words(std::slice::from_ref(gap)), bars_words(clips))
+}
+
+fn not_a_split_point_words(clip: &str, track: &str, bar: u32, plays: &BarSpan) -> String {
+    let the_clip = format!("the clip \"{clip}\" on \"{track}\"");
+    if plays.first == plays.last {
+        return format!("{the_clip} is one bar long (bar {}), so it cannot be split.", plays.first);
+    }
+    let where_it_can_be = format!("Split it at a bar from {} to {}.", plays.first + 1, plays.last);
+    if bar == plays.first {
+        return format!("{the_clip} starts at bar {bar}, so it cannot be split there. {where_it_can_be}");
+    }
+    format!("bar {bar} is not in {the_clip}, which plays {}. {where_it_can_be}", bars_words(std::slice::from_ref(plays)))
+}
+
+pub(crate) fn split_in_words(plays: &BarSpan, at_bar: u32) -> String {
+    let first = BarSpan { first: plays.first, last: at_bar - 1 };
+    let second = BarSpan { first: at_bar, last: plays.last };
+    let parts = if first.first == first.last || second.first == second.last {
+        format!("{} and {}", bars_words(std::slice::from_ref(&first)), bars_words(std::slice::from_ref(&second)))
+    } else {
+        bars_words(&[first, second])
+    };
+    format!("({}) into {parts}", bars_words(std::slice::from_ref(plays)))
+}
+
+fn with_part_after(placements: &[ClipPlacement], first: ClipId, second: ClipPlacement) -> Vec<ClipPlacement> {
+    placements
+        .iter()
+        .flat_map(|placed| if placed.clip == first { vec![*placed, second] } else { vec![*placed] })
+        .collect()
 }
 
 fn bars_words(spans: &[BarSpan]) -> String {
@@ -427,6 +470,7 @@ impl Project {
             } => Ok((Vec::new(), self.set_extent(bars, loop_range, clip_lengths))),
             Command::DeleteNotes { notes } => self.delete_notes(notes),
             Command::RestoreNotes { notes } => self.restore_notes(notes),
+            Command::SplitClip { clip, bar } => self.split_clip(clip, bar),
         }
     }
 
@@ -607,6 +651,47 @@ impl Project {
                 clips: previous_clips,
             },
         ))
+    }
+
+    fn split_clip(&mut self, clip: ClipId, bar: u32) -> Result<Applied, CommandError> {
+        let (track, placement) = self.placed_where(clip).ok_or(CommandError::UnknownClip(clip))?;
+        let whole = self.clip(clip).expect("a placed clip is in the list").clone();
+        let at_tick = self.tick_of_bar(bar);
+        let clip_tick = at_tick
+            .and_then(|tick| placement.to_clip(tick, whole.length_ticks))
+            .filter(|tick| *tick > 0)
+            .ok_or_else(|| self.not_a_split_point(track, placement, bar))?;
+        self.check_ids_left(1)?;
+        let (first, second) = whole.split_at(clip_tick);
+        let place = self.place_of_clip(clip).expect("a placed clip is in the list");
+        let second_part = ClipPlacement {
+            clip: ClipId(self.fresh_id()),
+            start_tick: placement.to_timeline(clip_tick),
+        };
+        let placements = with_part_after(&self.tracks[self.track_index(track)?].placements, clip, second_part);
+        self.restore_clips(vec![(track, placements)], vec![(place, clip, Some(first)), (place + 1, second_part.clip, Some(second))])
+    }
+
+    fn tick_of_bar(&self, bar: u32) -> Option<u64> {
+        bar.checked_sub(1).map(|before| u64::from(before) * self.time_signature.ticks_per_bar())
+    }
+
+    pub(crate) fn placed_where(&self, clip: ClipId) -> Option<(TrackId, ClipPlacement)> {
+        self.tracks.iter().find_map(|t| t.placements.iter().find(|p| p.clip == clip).map(|p| (t.id, *p)))
+    }
+
+    pub(crate) fn bars_played_by(&self, placement: ClipPlacement) -> BarSpan {
+        let length = self.clip(placement.clip).map_or(0, |clip| clip.length_ticks);
+        BarSpan::of(placement.start_tick..placement.to_timeline(length), self.time_signature.ticks_per_bar())
+    }
+
+    fn not_a_split_point(&self, track: TrackId, placement: ClipPlacement, bar: u32) -> CommandError {
+        CommandError::NotASplitPoint {
+            clip: self.clip(placement.clip).map_or_else(String::new, |clip| clip.name().to_string()),
+            track: self.track_with(track).map_or_else(String::new, |t| t.name.clone()),
+            bar,
+            plays: self.bars_played_by(placement),
+        }
     }
 
     fn plays_a_gone_clip(&self, tracks: &[TrackPlacements], ids: &[ClipId]) -> bool {

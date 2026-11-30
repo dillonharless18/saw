@@ -1,7 +1,7 @@
 use std::time::SystemTime;
 
 use saw_core::{
-    BarsCopied, BarsCopy, BringBackError, ClipId, CycleAsked, Key, KeyChange, MixChange, NoteRef, NotesWrite, ProjectSettings, Proposal, Session, SettingsChange, Track, TrackChange, TrackId, Transform,
+    BarsCopied, BarsCopy, BringBackError, ClipChange, ClipId, CycleAsked, Key, KeyChange, MixChange, NoteRef, NotesWrite, ProjectSettings, Proposal, Session, SettingsChange, Track, TrackChange, TrackId, Transform,
     TransformTarget, Variation,
 };
 use serde::{Deserialize, Serialize};
@@ -342,6 +342,40 @@ pub(crate) fn change_track(state: tauri::State<'_, AppState>, change: TrackChang
     play_session(&state, &session)?;
     let summary = track_change_summary(&made, change.adds_a_track());
     Ok(SettingsResult::of(summary, made, &session))
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub(crate) enum ClipChangeDto {
+    Split { track: String, bar: u32 },
+}
+
+impl ClipChangeDto {
+    fn as_asked(&self) -> ClipChange<'_> {
+        match self {
+            ClipChangeDto::Split { track, bar } => ClipChange::Split { track, bar: *bar },
+        }
+    }
+}
+
+const PROPOSAL_DISCARDED_BY_A_CLIP_CHANGE: &str =
+    " The change you had proposed was discarded by this change to the clips; propose it again if it is still wanted, \
+     and tell the user.";
+
+fn clip_change_summary(made: &SettingsChange) -> String {
+    let mut summary = done_words(&made.changes);
+    if made.proposal_discarded {
+        summary.push_str(PROPOSAL_DISCARDED_BY_A_CLIP_CHANGE);
+    }
+    summary
+}
+
+#[tauri::command]
+pub(crate) fn change_clip(state: tauri::State<'_, AppState>, change: ClipChangeDto) -> Result<SettingsResult, String> {
+    let mut session = lock(&state.session, "session")?;
+    let made = session.change_clip(change.as_asked()).map_err(|e| e.to_string())?;
+    play_session(&state, &session)?;
+    Ok(SettingsResult::of(clip_change_summary(&made), made, &session))
 }
 
 #[derive(Deserialize)]
@@ -935,6 +969,15 @@ mod tests {
     fn a_settings_answer_carries_the_changes_and_the_step() {
         let answer = SettingsResult::of("summary".to_string(), settings_change(&["Tempo 120 → 90 bpm"], false), &demo_session());
         assert_eq!((answer.summary.as_str(), answer.changes, answer.step), ("summary", vec!["Tempo 120 → 90 bpm".to_string()], 7));
+    }
+
+    #[test]
+    fn a_split_from_the_model_becomes_the_cores_and_its_summary_says_when_it_set_a_proposal_aside() {
+        let split: ClipChangeDto = serde_json::from_str(r#"{"type":"split","track":"Bass","bar":9}"#).expect("the model's words for a split");
+        assert_eq!(split.as_asked(), ClipChange::Split { track: "Bass", bar: 9 });
+        let card = "Split \"Bass\" (bars 1 to 16) into bars 1 to 8 and 9 to 16";
+        assert_eq!(clip_change_summary(&settings_change(&[card], false)), done_words(&[card.to_string()]));
+        assert!(clip_change_summary(&settings_change(&[card], true)).ends_with(PROPOSAL_DISCARDED_BY_A_CLIP_CHANGE));
     }
 
     fn track_change(json: &str) -> TrackChangeDto {

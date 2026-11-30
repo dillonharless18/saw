@@ -174,6 +174,19 @@ impl Clip {
         }
     }
 
+    pub(crate) fn split_at(&self, clip_tick: u64) -> (Clip, Clip) {
+        let (kept, moved): (Vec<(NoteId, Note)>, Vec<(NoteId, Note)>) =
+            self.notes().iter().copied().partition(|(_, note)| note.start_tick < clip_tick);
+        let first = Clip {
+            length_ticks: clip_tick,
+            content: ClipContent::Midi { notes: kept },
+            ..self.clone()
+        };
+        let moved_back = moved.into_iter().map(|(_, note)| Note { start_tick: note.start_tick - clip_tick, ..note }).collect();
+        let second = Clip::midi(self.length_ticks - clip_tick, moved_back).named(&self.name);
+        (first, second)
+    }
+
     pub(crate) fn has_a_note_id_left(&self) -> bool {
         self.next_note_id < MAX_COUNTER
     }
@@ -648,7 +661,7 @@ pub use notation::{BadLine, NotesError, RegionError};
 pub use scale::{Key, NoSuchKey, SCALES, Scale};
 pub use transform::{Transform, TransformError, TransformTarget};
 pub use session::{
-    BarsCopied, BarsCopy, CopyError, CycleAsked, Hearing, KeyChange, MAX_NOTES_GAINED, MAX_VARIATIONS, MixChange, MixError, NotesWrite, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
+    BarsCopied, BarsCopy, ClipChange, ClipChangeError, CopyError, CycleAsked, Hearing, KeyChange, MAX_NOTES_GAINED, MAX_VARIATIONS, MixChange, MixError, NotesWrite, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
     Part, Takes, TrackChange, TrackChangeError, Variation, WriteError,
 };
 pub use set_aside::{MAX_SET_ASIDE, MAX_SET_ASIDE_NOTES, SetAside, WhySetAside};

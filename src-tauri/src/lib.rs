@@ -150,6 +150,7 @@ enum WhySetAsideDto {
     Redo,
     Replaced,
     TrackChange,
+    ClipChange,
     CutOff,
 }
 
@@ -162,6 +163,7 @@ impl From<WhySetAside> for WhySetAsideDto {
             WhySetAside::Redo => WhySetAsideDto::Redo,
             WhySetAside::Replaced => WhySetAsideDto::Replaced,
             WhySetAside::TrackChange => WhySetAsideDto::TrackChange,
+            WhySetAside::ClipChange => WhySetAsideDto::ClipChange,
             WhySetAside::CutOff => WhySetAsideDto::CutOff,
         }
     }
@@ -570,6 +572,10 @@ enum CommandDto {
     SetTempo {
         bpm: f64,
     },
+    SplitClip {
+        clip_id: u32,
+        bar: u32,
+    },
 }
 
 #[derive(Deserialize)]
@@ -637,6 +643,7 @@ impl TryFrom<CommandDto> for Command {
                 track: TrackId(track_id),
                 sound: sound_called(&sound)?,
             },
+            CommandDto::SplitClip { clip_id, bar } => Command::SplitClip { clip: ClipId(clip_id), bar },
             CommandDto::SetKey { key: None } => Command::SetKey { key: None },
             CommandDto::SetKey {
                 key: Some(KeyDto { root, scale }),
@@ -1030,6 +1037,7 @@ pub fn run() {
             tools::chat_context,
             tools::clip_at,
             tools::change_track,
+            tools::change_clip,
             tools::write_notes,
             tools::copy_bars,
             tools::mix_track,
@@ -1112,6 +1120,7 @@ mod tests {
             })
         );
         assert_eq!(edit(r#"{"type":"removeTrack","trackId":4}"#), Ok(Command::RemoveTrack { track: TrackId(4) }));
+        assert_eq!(edit(r#"{"type":"splitClip","clipId":3,"bar":9}"#), Ok(Command::SplitClip { clip: ClipId(3), bar: 9 }));
         assert_eq!(edit(r#"{"type":"setKey","key":null}"#), Ok(Command::SetKey { key: None }));
     }
 
@@ -1386,6 +1395,7 @@ mod tests {
             (WhySetAside::Redo, "redo"),
             (WhySetAside::Replaced, "replaced"),
             (WhySetAside::TrackChange, "trackChange"),
+            (WhySetAside::ClipChange, "clipChange"),
             (WhySetAside::CutOff, "cutOff"),
         ];
         for (why, word) in named {

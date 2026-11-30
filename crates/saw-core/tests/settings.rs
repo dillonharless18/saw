@@ -1,7 +1,7 @@
 mod common;
 
 use common::{BAR, C4, project_with};
-use saw_core::{Command, Note, NotesWrite, ProjectSettings, Session, SettingsError};
+use saw_core::{Command, CycleAsked, Note, NotesWrite, ProjectSettings, Session, SettingsError};
 
 const QUARTER: u64 = 960;
 
@@ -14,7 +14,7 @@ fn length(bars: u32) -> ProjectSettings {
 }
 
 fn looping(first_bar: u32, last_bar: u32) -> ProjectSettings {
-    ProjectSettings { loop_bars: Some((first_bar, last_bar)), ..ProjectSettings::default() }
+    ProjectSettings { cycle: Some(CycleAsked::bars(first_bar, last_bar)), ..ProjectSettings::default() }
 }
 
 fn tempo(bpm: f64) -> ProjectSettings {
@@ -46,7 +46,7 @@ fn a_cycle_that_follows_a_change_of_length_is_reported_too() {
 #[test]
 fn several_settings_in_one_call_are_one_undo_step() {
     let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
-    let settings = ProjectSettings { length_bars: Some(8), loop_bars: Some((7, 8)), tempo_bpm: Some(90.0), key: None };
+    let settings = ProjectSettings { length_bars: Some(8), cycle: Some(CycleAsked::bars(7, 8)), tempo_bpm: Some(90.0), key: None };
 
     let change = s.set_project(settings).unwrap();
 
@@ -90,7 +90,7 @@ fn a_bad_value_changes_nothing_at_all_and_says_what_is_allowed() {
 #[test]
 fn settings_the_project_already_has_are_not_a_change() {
     let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
-    let same = ProjectSettings { length_bars: Some(4), loop_bars: Some((1, 4)), tempo_bpm: Some(120.0), key: None };
+    let same = ProjectSettings { length_bars: Some(4), cycle: Some(CycleAsked::bars(1, 4)), tempo_bpm: Some(120.0), key: None };
     assert_eq!(s.set_project(same).unwrap_err(), SettingsError::AlreadySo);
     assert_eq!(
         SettingsError::AlreadySo.to_string(),
@@ -157,7 +157,7 @@ const BAR_3: &str = "3.1.000 C4 1/4 v100\n3.2.000 E4 1/4 v100";
 fn a_change_of_loop_or_tempo_keeps_an_open_proposal() {
     let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     let id = s.write_notes(NotesWrite::new("Synth", 3, 3, BAR_3)).unwrap().id;
-    let settings = ProjectSettings { loop_bars: Some((3, 3)), tempo_bpm: Some(90.0), ..ProjectSettings::default() };
+    let settings = ProjectSettings { cycle: Some(CycleAsked::bars(3, 3)), tempo_bpm: Some(90.0), ..ProjectSettings::default() };
 
     let change = s.set_project(settings).unwrap();
 
@@ -248,7 +248,7 @@ fn a_change_that_only_makes_room_to_write_says_so() {
 #[test]
 fn a_length_out_of_range_is_refused_as_a_length_even_beside_a_loop() {
     let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
-    let refused = s.set_project(ProjectSettings { length_bars: Some(0), loop_bars: Some((1, 2)), ..ProjectSettings::default() }).unwrap_err();
+    let refused = s.set_project(ProjectSettings { length_bars: Some(0), cycle: Some(CycleAsked::bars(1, 2)), ..ProjectSettings::default() }).unwrap_err();
     assert_eq!(refused.to_string(), "nothing was changed: a project must be 1 to 999 bars long (got 0)");
 }
 

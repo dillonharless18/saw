@@ -22,10 +22,12 @@ so far has it.
 - **The saved file keeps the key `loop`,** so older files open as they
   are and no file version is spent on a name.
 - **The core and the engine keep their own names for now**
-  (`Project::loop_range`, `Command::SetLoop`, `CommandError::BadLoop`,
-  `ProjectSettings::loop_bars`). No one reads them, and renaming them
+  (`Project::loop_range`, `Command::SetLoop`, `CommandError::BadLoop`).
+  No one reads them, and renaming them
   touches many tests. They are to be renamed before clips get loops in
   the core, so that "loop" means one thing in the code too.
+  `ProjectSettings::cycle` (a `CycleAsked`), what Claude asks for, says
+  cycle already.
 
 ## Consequences
 

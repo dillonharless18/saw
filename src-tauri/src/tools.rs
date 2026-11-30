@@ -1,5 +1,5 @@
 use saw_core::{
-    BarsCopied, BarsCopy, Key, KeyChange, MixChange, NoteRef, NotesWrite, ProjectSettings, Proposal, Session, SettingsChange, Track, TrackChange, TrackId, Transform,
+    BarsCopied, BarsCopy, CycleAsked, Key, KeyChange, MixChange, NoteRef, NotesWrite, ProjectSettings, Proposal, Session, SettingsChange, Track, TrackChange, TrackId, Transform,
     TransformTarget, Variation,
 };
 use serde::{Deserialize, Serialize};
@@ -28,20 +28,20 @@ pub(crate) struct SettingsResult {
 
 impl ProjectSettingsDto {
     fn into_settings(self) -> Result<ProjectSettings, String> {
-        let loop_bars = cycle_bars_asked(self.cycle_start_bar, self.cycle_end_bar)?;
+        let cycle = cycle_asked(self.cycle_start_bar, self.cycle_end_bar)?;
         let key = key_change_asked(self.key, self.clear_key)?;
         Ok(ProjectSettings {
             length_bars: self.length_bars,
-            loop_bars,
+            cycle,
             tempo_bpm: self.tempo_bpm,
             key,
         })
     }
 }
 
-fn cycle_bars_asked(cycle_start_bar: Option<u32>, cycle_end_bar: Option<u32>) -> Result<Option<(u32, u32)>, String> {
+fn cycle_asked(cycle_start_bar: Option<u32>, cycle_end_bar: Option<u32>) -> Result<Option<CycleAsked>, String> {
     match (cycle_start_bar, cycle_end_bar) {
-        (Some(first), Some(last)) => Ok(Some((first, last))),
+        (Some(start_bar), Some(end_bar)) => Ok(Some(CycleAsked::bars(start_bar, end_bar))),
         (None, None) => Ok(None),
         _ => Err("nothing was changed: give both cycle_start_bar and cycle_end_bar, or neither".to_string()),
     }
@@ -664,7 +664,7 @@ mod tests {
             settings(r#"{"lengthBars":8,"cycleStartBar":1,"cycleEndBar":4,"tempoBpm":90.0,"key":{"root":9,"scale":"minor"},"clearKey":false}"#),
             Ok(ProjectSettings {
                 length_bars: Some(8),
-                loop_bars: Some((1, 4)),
+                cycle: Some(CycleAsked::bars(1, 4)),
                 tempo_bpm: Some(90.0),
                 key: Some(KeyChange::Set(Key::named(9, "minor").unwrap())),
             })

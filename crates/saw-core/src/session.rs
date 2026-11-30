@@ -6,7 +6,7 @@ use crate::history::apply_outside_history;
 use crate::notation::{SettingInWords, bars, bars_long, quoted, quoted_name};
 use crate::{
     Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Project, RegionError, SOUNDS, Sound,
-    REST_VOLUME, TimelineNote, Track, TrackId,
+    REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId,
     TrackSetting, Transform, TransformError, TransformTarget,
 };
 
@@ -298,14 +298,14 @@ impl std::error::Error for WriteError {}
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct ProjectSettings {
     pub length_bars: Option<u32>,
-    pub loop_bars: Option<(u32, u32)>,
+    pub cycle: Option<CycleAsked>,
     pub tempo_bpm: Option<f64>,
     pub key: Option<KeyChange>,
 }
 
 impl ProjectSettings {
     fn asks_nothing(&self) -> bool {
-        self.length_bars.is_none() && self.loop_bars.is_none() && self.tempo_bpm.is_none() && self.key.is_none()
+        self.length_bars.is_none() && self.cycle.is_none() && self.tempo_bpm.is_none() && self.key.is_none()
     }
 }
 
@@ -331,6 +331,31 @@ fn length_that_will_stand(bars: u32) -> Result<Command, SettingsError> {
         return Err(SettingsError::Refused(CommandError::BadLength { bars }));
     }
     Ok(Command::SetLength { bars })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CycleAsked {
+    pub start_bar: u32,
+    pub end_bar: u32,
+}
+
+impl CycleAsked {
+    pub fn bars(start_bar: u32, end_bar: u32) -> Self {
+        Self { start_bar, end_bar }
+    }
+
+    fn ticks_within(self, time_signature: TimeSignature, length_bars: u32) -> Result<(u64, u64), SettingsError> {
+        let Self { start_bar, end_bar } = self;
+        if !is_run_of_bars_within(start_bar, end_bar, length_bars) {
+            return Err(SettingsError::BadLoopBars {
+                first: start_bar,
+                last: end_bar,
+                length_bars,
+            });
+        }
+        let bar = time_signature.ticks_per_bar();
+        Ok(((start_bar as u64 - 1) * bar, end_bar as u64 * bar))
+    }
 }
 
 fn is_run_of_bars_within(first: u32, last: u32, length_bars: u32) -> bool {
@@ -957,21 +982,15 @@ impl Session {
     fn settings_commands(&self, settings: ProjectSettings) -> Result<Vec<Command>, SettingsError> {
         let length = settings.length_bars.map(length_that_will_stand).transpose()?;
         let length_after = settings.length_bars.unwrap_or(self.project.length_bars());
-        let looping = settings.loop_bars.map(|bars| self.loop_command(bars, length_after)).transpose()?;
+        let looping = settings.cycle.map(|cycle| self.loop_command(cycle, length_after)).transpose()?;
         let tempo = settings.tempo_bpm.map(|bpm| Command::SetTempo { bpm });
         let key = settings.key.map(|change| Command::SetKey { key: change.key() });
         Ok([length, looping, tempo, key].into_iter().flatten().collect())
     }
 
-    fn loop_command(&self, (first, last): (u32, u32), length_bars: u32) -> Result<Command, SettingsError> {
-        if !is_run_of_bars_within(first, last, length_bars) {
-            return Err(SettingsError::BadLoopBars { first, last, length_bars });
-        }
-        let bar = self.project.time_signature().ticks_per_bar();
-        Ok(Command::SetLoop {
-            start_tick: (first as u64 - 1) * bar,
-            end_tick: last as u64 * bar,
-        })
+    fn loop_command(&self, cycle: CycleAsked, length_bars: u32) -> Result<Command, SettingsError> {
+        let (start_tick, end_tick) = cycle.ticks_within(self.project.time_signature(), length_bars)?;
+        Ok(Command::SetLoop { start_tick, end_tick })
     }
 
     fn apply_as_new_step(&mut self, commands: Vec<Command>) -> Result<u64, SettingsError> {

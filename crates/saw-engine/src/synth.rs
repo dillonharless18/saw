@@ -293,8 +293,12 @@ impl Voice {
         self.opening_left = opening_from(opening_left, self.env);
     }
 
+    fn held_on(&self, track: u32) -> Option<NoteKey> {
+        Some(self.key).filter(|held| self.is_held() && held.track == track)
+    }
+
     fn can_glide_to(&self, key: NoteKey, patch: Patch) -> bool {
-        self.is_held() && self.key.track == key.track && self.patch == patch
+        self.held_on(key.track).is_some() && self.patch == patch
     }
 
     fn glide_to(&mut self, key: NoteKey, level_slot: usize, velocity: u8, end_frame: u64, steps: u32, sample_rate: f32) {
@@ -516,8 +520,7 @@ impl<const VOICES: usize> Synth<VOICES> {
 
     fn take_the_tracks_voice(&mut self, key: NoteKey, patch: Patch, level_slot: usize, velocity: u8, end_frame: u64) {
         let voice = &mut self.voices[voice_of_track(&self.voices, key.track)];
-        let held = Some(voice.key).filter(|held| voice.is_held() && held.track == key.track);
-        if takes_over(held, key) {
+        if takes_over(voice.held_on(key.track), key) {
             voice.take_over(key, patch, level_slot, velocity, end_frame, self.sample_rate);
         }
     }
@@ -525,7 +528,7 @@ impl<const VOICES: usize> Synth<VOICES> {
     pub fn glide_on(&mut self, key: NoteKey, patch: Patch, level_slot: usize, velocity: u8, end_frame: u64, glide_frames: u32) {
         let slot = voice_of_track(&self.voices, key.track);
         let voice = &self.voices[slot];
-        if self.voicing == Voicing::OneNotePerTrack && voice.can_glide_to(key, patch) && takes_over(Some(voice.key), key) {
+        if self.voicing == Voicing::OneNotePerTrack && voice.can_glide_to(key, patch) && takes_over(voice.held_on(key.track), key) {
             self.voices[slot].glide_to(key, level_slot, velocity, end_frame, glide_frames, self.sample_rate);
         } else {
             self.note_on(key, patch, level_slot, velocity, end_frame);

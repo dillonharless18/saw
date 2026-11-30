@@ -42,18 +42,20 @@ impl ProjectSettingsDto {
 
     fn cycle_asked(&self) -> Result<Option<CycleAsked>, String> {
         let (start_beat, end_beat) = (self.cycle_start_beat, self.cycle_end_beat);
-        match (self.cycle_start_bar, self.cycle_end_bar, start_beat.or(end_beat)) {
-            (Some(start_bar), Some(end_bar), _) => Ok(Some(CycleAsked { start_bar, start_beat, end_bar, end_beat })),
-            (None, None, None) => Ok(None),
-            (None, None, Some(_)) => Err(
-                "nothing was changed: cycle_start_beat and cycle_end_beat go with the cycle bars; give cycle_start_bar \
-                 and cycle_end_bar with them"
-                    .to_string(),
-            ),
-            _ => Err("nothing was changed: give both cycle_start_bar and cycle_end_bar, or neither".to_string()),
+        let beats_given = start_beat.is_some() || end_beat.is_some();
+        match (self.cycle_start_bar, self.cycle_end_bar) {
+            (Some(start_bar), Some(end_bar)) => Ok(Some(CycleAsked { start_bar, start_beat, end_bar, end_beat })),
+            (None, None) if beats_given => Err(CYCLE_BEATS_WITHOUT_ITS_BARS.to_string()),
+            (None, None) => Ok(None),
+            _ => Err(CYCLE_NEEDS_BOTH_BARS_OR_NEITHER.to_string()),
         }
     }
 }
+
+const CYCLE_BEATS_WITHOUT_ITS_BARS: &str =
+    "nothing was changed: cycle_start_beat and cycle_end_beat go with the cycle bars; give cycle_start_bar and cycle_end_bar with them";
+
+const CYCLE_NEEDS_BOTH_BARS_OR_NEITHER: &str = "nothing was changed: give both cycle_start_bar and cycle_end_bar, or neither";
 
 fn key_change_asked(key: Option<KeyDto>, clear_key: bool) -> Result<Option<KeyChange>, String> {
     match (key, clear_key) {

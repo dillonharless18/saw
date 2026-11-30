@@ -6,6 +6,7 @@ use rtrb::{Consumer, Producer, RingBuffer};
 use saw_core::{GlideTime, Pad, Project, Sound, TimelineNote};
 
 mod by_tick;
+mod cycle;
 mod drums;
 #[cfg(test)]
 mod each_track_on_its_own_strip;
@@ -23,6 +24,7 @@ pub use regions::{AudioRegion, SampleBuffer};
 pub use stereo::Stereo;
 
 use by_tick::starting_on;
+use cycle::{Cycle, Step};
 use drums::DrumKit;
 use regions::{SequenceRegion, regions_in_frames};
 use route::Route;
@@ -192,8 +194,7 @@ pub struct Sequence {
     notes: Vec<SequenceNote>,
     regions: Vec<SequenceRegion>,
     track_levels: Vec<(u32, f32)>,
-    loop_start: u64,
-    loop_end: u64,
+    cycle: Cycle,
     frames_per_tick: f64,
 }
 
@@ -218,8 +219,7 @@ impl Sequence {
             notes,
             regions,
             track_levels,
-            loop_start: frame(loop_start),
-            loop_end: frame(loop_end),
+            cycle: Cycle::between(frame(loop_start), frame(loop_end)),
             frames_per_tick: project.frames_per_tick(sample_rate),
         }
     }
@@ -229,8 +229,7 @@ impl Sequence {
             notes: Vec::new(),
             regions: Vec::new(),
             track_levels: Vec::new(),
-            loop_start: 0,
-            loop_end: u64::MAX,
+            cycle: Cycle::OFF,
             frames_per_tick: NOTHING_HAS_A_PLACE,
         }
     }
@@ -266,10 +265,6 @@ impl Sequence {
             return frame;
         }
         (frame as f64 / old.frames_per_tick * self.frames_per_tick).round() as u64
-    }
-
-    fn reachable(&self, frame: u64) -> u64 {
-        if frame < self.loop_end { frame } else { self.loop_start }
     }
 
     fn tick_at(&self, frame: u64) -> u64 {
@@ -533,7 +528,7 @@ impl AudioProcessor {
     }
 
     fn seek(&mut self, frame: u64) {
-        let frame = self.sequence.reachable(frame);
+        let frame = self.sequence.cycle.reachable(frame);
         self.cue = Some(frame);
         self.jump_to(frame);
     }
@@ -634,8 +629,7 @@ impl AudioProcessor {
     }
 
     fn home(&self) -> u64 {
-        let seq = &self.sequence;
-        self.cue.map_or(seq.loop_start, |cue| seq.reachable(cue))
+        self.sequence.cycle.home(self.cue)
     }
 
     fn advance_fade(&mut self) {
@@ -657,7 +651,7 @@ impl AudioProcessor {
         let hits = self.drums.next_samples();
         self.strips.take_all(chords.chain(one_note).chain(hits).chain(self.samples.next_samples()));
         let sample = self.strips.mixed();
-        self.step_on_and_wrap_at_the_loop_end();
+        self.step_on_round_the_cycle();
         sample
     }
 
@@ -695,10 +689,10 @@ impl AudioProcessor {
         self.strips.glide_to(|slot| seq.level_for(slot), seq.track_levels.len());
     }
 
-    fn step_on_and_wrap_at_the_loop_end(&mut self) {
-        self.position += 1;
-        if self.position >= self.sequence.loop_end {
-            self.jump_to(self.sequence.loop_start);
+    fn step_on_round_the_cycle(&mut self) {
+        match self.sequence.cycle.after(self.position) {
+            Step::On(next) => self.position = next,
+            Step::Wrap(start) => self.jump_to(start),
         }
     }
 
@@ -895,7 +889,7 @@ mod tests {
     }
 
     fn at(frames_per_tick: f64) -> Sequence {
-        Sequence { frames_per_tick, loop_start: 100, loop_end: 1_000, ..Sequence::empty() }
+        Sequence { frames_per_tick, ..Sequence::empty() }
     }
 
     #[test]
@@ -909,12 +903,5 @@ mod tests {
     fn an_empty_sequence_puts_every_frame_at_tick_zero() {
         assert_eq!(Sequence::empty().tick_at(123_456), 0);
         assert_eq!(at(25.0).tick_at(1_249), 49);
-    }
-
-    #[test]
-    fn a_frame_at_or_past_the_loops_end_is_reached_at_its_start() {
-        assert_eq!(at(25.0).reachable(999), 999);
-        assert_eq!(at(25.0).reachable(1_000), 100);
-        assert_eq!(at(25.0).reachable(10), 10);
     }
 }

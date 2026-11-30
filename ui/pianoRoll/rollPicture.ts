@@ -220,15 +220,18 @@ export interface NoteState {
 
 export const previewMovesNotes = (preview: DragDeltas) => Boolean(preview.move || preview.resize);
 
+const filledAt = (note: NoteLike, vp: Viewport) => noteFill(noteRect(note, vp));
+
+const isLeftBehind = (key: string, state: NoteState) => state.dragged.has(key) && previewMovesNotes(state.preview);
+
 export function notePaint(note: NoteView, state: NoteState, vp: Viewport): NotePaint {
   const key = noteKey(note);
   const removed = state.removed.has(key);
-  if (state.hearingProposal && removed) return { ghost: noteFill(noteRect(note, vp)), body: null, removalRing: null };
-  const leftBehind = state.dragged.has(key) && previewMovesNotes(state.preview);
-  const shown = leftBehind ? landed(note, state.preview, vp.rows) : note;
-  const r = noteRect(shown, vp);
+  if (state.hearingProposal && removed) return { ghost: filledAt(note, vp), body: null, removalRing: null };
+  const leftBehind = isLeftBehind(key, state);
+  const r = noteRect(leftBehind ? landed(note, state.preview, vp.rows) : note, vp);
   return {
-    ghost: leftBehind ? noteFill(noteRect(note, vp)) : null,
+    ghost: leftBehind ? filledAt(note, vp) : null,
     body: { colour: state.selected.has(key) ? "noteSelected" : "note", alpha: velocityAlpha(note.velocity), rect: noteFill(r) },
     removalRing: removed ? removalRing(r) : null,
   };
@@ -252,7 +255,7 @@ export function boxPaint(drag: Drag | null): BoxPaint | null {
 }
 
 export function drawnPaint(preview: DragDeltas, vp: Viewport): ShadedRect | null {
-  return preview.draw ? { alpha: velocityAlpha(NEW_NOTE_VELOCITY), rect: noteFill(noteRect(preview.draw, vp)) } : null;
+  return preview.draw ? { alpha: velocityAlpha(NEW_NOTE_VELOCITY), rect: filledAt(preview.draw, vp) } : null;
 }
 
 export function cycleFill(cycle: TickRange, vp: Viewport): Fill {

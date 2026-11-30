@@ -4,8 +4,8 @@ use std::thread;
 use std::time::Duration;
 
 use saw_core::{
-    ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Hearing, Key, Note, NoteId, NoteRef, PADS, Pad, Part, Project, REST_VOLUME, SCALES, SOUNDS, Session, Sound,
-    TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation,
+    ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Hearing, Key, Note, NoteId, NoteRef, PADS, Pad, Part, Project, REST_VOLUME, SCALES, SOUNDS, Session, SetAside, Sound,
+    TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
 use saw_engine::{EngineHandle, Sequence};
@@ -51,6 +51,7 @@ struct ProjectView {
     track_id: Option<u32>,
     notes: Vec<NoteView>,
     proposal: Option<ProposalView>,
+    set_aside: Vec<SetAsideView>,
     done_steps: Vec<u64>,
     redo_step: Option<u64>,
     unsaved: bool,
@@ -127,6 +128,89 @@ impl From<HearingDto> for Hearing {
         match hearing {
             HearingDto::Original => Hearing::Original,
             HearingDto::Proposal => Hearing::Proposal,
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SetAsideView {
+    id: u32,
+    why: WhySetAsideDto,
+    offers_bring_back: bool,
+    selected: usize,
+    variations: Vec<SetAsideVariationView>,
+}
+
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum WhySetAsideDto {
+    Rejected,
+    HandEdit,
+    Undo,
+    Redo,
+    Replaced,
+    TrackChange,
+    CutOff,
+}
+
+impl From<WhySetAside> for WhySetAsideDto {
+    fn from(why: WhySetAside) -> Self {
+        match why {
+            WhySetAside::Rejected => WhySetAsideDto::Rejected,
+            WhySetAside::HandEdit => WhySetAsideDto::HandEdit,
+            WhySetAside::Undo => WhySetAsideDto::Undo,
+            WhySetAside::Redo => WhySetAsideDto::Redo,
+            WhySetAside::Replaced => WhySetAsideDto::Replaced,
+            WhySetAside::TrackChange => WhySetAsideDto::TrackChange,
+            WhySetAside::CutOff => WhySetAsideDto::CutOff,
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SetAsideVariationView {
+    label: String,
+    tracks: Vec<TrackChangedView>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TrackChangedView {
+    name: String,
+    added: usize,
+    removed: usize,
+}
+
+impl SetAsideView {
+    fn of(kept: &SetAside) -> Self {
+        let proposal = &kept.proposal;
+        SetAsideView {
+            id: proposal.id,
+            why: kept.why.into(),
+            offers_bring_back: proposal.takes_only_bars(),
+            selected: proposal.selected,
+            variations: proposal.variations.iter().map(SetAsideVariationView::of).collect(),
+        }
+    }
+}
+
+impl SetAsideVariationView {
+    fn of(variation: &Variation) -> Self {
+        SetAsideVariationView {
+            label: variation.label.clone(),
+            tracks: variation.parts.iter().map(TrackChangedView::of).collect(),
+        }
+    }
+}
+
+impl TrackChangedView {
+    fn of(part: &Part) -> Self {
+        TrackChangedView {
+            name: part.track_name.clone(),
+            added: part.added.len(),
+            removed: part.removed.len(),
         }
     }
 }
@@ -402,6 +486,7 @@ impl ProjectView {
             track_id: project.tracks().first().map(|t| t.id.0),
             notes: project.timeline_notes().iter().map(NoteView::of).collect(),
             proposal: ProposalView::of(session),
+            set_aside: session.set_aside().iter().map(SetAsideView::of).collect(),
             done_steps: session.done_step_ids(),
             redo_step: session.redo_step_id(),
             unsaved: session.has_unsaved_changes(),
@@ -953,6 +1038,8 @@ pub fn run() {
             tools::transform_notes,
             tools::accept_proposal,
             tools::reject_proposal,
+            tools::bring_back,
+            tools::list_set_aside,
             tools::set_hearing,
             tools::select_variation,
             get_api_key,
@@ -1277,6 +1364,39 @@ mod tests {
     }
 
     #[test]
+    fn a_set_aside_proposal_is_shown_with_why_whether_it_can_come_back_and_a_row_per_track_by_its_name_when_proposed() {
+        let mut session = demo_session();
+        let first_track = session.project().tracks()[0].name.clone();
+        session.write_notes(NotesWrite::new(&first_track, 1, 1, DEMO_BAR_1_REWRITE)).unwrap();
+        session.reject();
+
+        let view = page_json(ProjectView::of(&session));
+
+        let kept = &view["setAside"][0];
+        assert_eq!(kept["why"], "rejected");
+        assert_eq!(kept["offersBringBack"], true);
+        assert_eq!(kept["selected"], 0);
+        assert_eq!(kept["variations"][0]["tracks"][0]["name"], first_track.as_str());
+        assert_eq!(kept["variations"][0]["tracks"][0]["added"], 2);
+    }
+
+    #[test]
+    fn every_why_is_named_for_the_page() {
+        let named = [
+            (WhySetAside::Rejected, "rejected"),
+            (WhySetAside::HandEdit, "handEdit"),
+            (WhySetAside::Undo, "undo"),
+            (WhySetAside::Redo, "redo"),
+            (WhySetAside::Replaced, "replaced"),
+            (WhySetAside::TrackChange, "trackChange"),
+            (WhySetAside::CutOff, "cutOff"),
+        ];
+        for (why, word) in named {
+            assert_eq!(page_json(WhySetAsideDto::from(why)), word);
+        }
+    }
+
+    #[test]
     fn a_variations_notes_are_counted_over_all_its_parts() {
         let part = |added: usize, removed: usize| Part {
             track: TrackId(1),
@@ -1285,6 +1405,7 @@ mod tests {
             takes: Takes::Bars,
             removed: (0..removed as u32).map(|n| note(1, n)).collect(),
             added: (0..added as u64).map(|n| Note::new(60, n * 240, 240, 100)).collect(),
+            track_name: "Synth".to_string(),
         };
         let variation = Variation {
             label: String::new(),

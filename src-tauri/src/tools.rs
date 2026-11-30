@@ -1,3 +1,5 @@
+use std::time::SystemTime;
+
 use saw_core::{
     BarsCopied, BarsCopy, ClipId, CycleAsked, Key, KeyChange, MixChange, NoteRef, NotesWrite, ProjectSettings, Proposal, Session, SettingsChange, Track, TrackChange, TrackId, Transform,
     TransformTarget, Variation,
@@ -589,6 +591,20 @@ pub(crate) fn reject_proposal(state: tauri::State<'_, AppState>) -> Result<Proje
     session.reject();
     play_session(&state, &session)?;
     Ok(ProjectView::of(&session))
+}
+
+#[tauri::command]
+pub(crate) fn bring_back(state: tauri::State<'_, AppState>, id: u32) -> Result<WriteResult, String> {
+    let mut session = lock(&state.session, "session")?;
+    let brought = session.bring_back(id).map_err(|e| e.to_string())?;
+    play_session(&state, &session)?;
+    Ok(WriteResult::of(brought.to_string(), &session))
+}
+
+#[tauri::command]
+pub(crate) fn list_set_aside(state: tauri::State<'_, AppState>) -> Result<String, String> {
+    let session = lock(&state.session, "session")?;
+    Ok(session.set_aside_in_words(SystemTime::now()))
 }
 
 #[tauri::command]

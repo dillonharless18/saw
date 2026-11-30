@@ -415,6 +415,10 @@ impl Project {
         id
     }
 
+    pub(crate) fn track_with(&self, id: TrackId) -> Option<&Track> {
+        self.tracks.iter().find(|t| t.id == id)
+    }
+
     pub(crate) fn with_bars_rewritten(&self, earlier: Part, later: Part) -> Part {
         let rewritten = later.start_tick..later.end_tick;
         let rewritten_notes = self.notes_starting_within(&rewritten);
@@ -423,8 +427,14 @@ impl Project {
         let mut added: Vec<Note> = earlier.added.into_iter().filter(|n| !rewritten.contains(&n.start_tick)).collect();
         added.extend(later.added);
         added.sort_by_key(|n| (n.start_tick, n.pitch));
-        let span = (earlier.start_tick.min(later.start_tick), earlier.end_tick.max(later.end_tick));
-        Part::taking_bars(later.track, span, removed, added)
+        Part {
+            start_tick: earlier.start_tick.min(later.start_tick),
+            end_tick: earlier.end_tick.max(later.end_tick),
+            takes: Takes::Bars,
+            removed,
+            added,
+            ..earlier
+        }
     }
 
     fn notes_starting_within(&self, ticks: &std::ops::Range<u64>) -> std::collections::HashSet<NoteRef> {
@@ -611,6 +621,7 @@ fn original_of_copy(name: &str) -> &str {
 
 pub(crate) const MIDI_MAX: u8 = 127;
 
+mod bring_back;
 mod commands;
 mod demo;
 mod drag;
@@ -626,6 +637,7 @@ mod set_aside;
 pub mod storage;
 mod transform;
 
+pub use bring_back::{BringBackError, BroughtBack};
 pub use commands::{BarSpan, Command, CommandError};
 pub use drag::LiveSetting;
 pub use glide::{GlideTime, MAX_GLIDE_MS};

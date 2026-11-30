@@ -1,0 +1,249 @@
+use std::fmt;
+use std::time::SystemTime;
+
+use crate::notation::{bars_long, quoted_name};
+use crate::session::{PLAIN, notes_starting_in};
+use crate::set_aside::{SetAside, WhySetAside};
+use crate::{Part, Project, Proposal, Takes, TimelineNote, Variation};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BringBackError {
+    NotKept { id: u32, kept: Vec<u32> },
+    ChangesNotesInPlace,
+    TrackGone { name: String },
+    PastTheEnd { first_bar: u32, last_bar: u32, length_bars: u32 },
+    WouldChangeNothing,
+    NoLongerApplies { label: String, reason: String },
+}
+
+impl fmt::Display for BringBackError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Can't bring back: ")?;
+        match self {
+            BringBackError::NotKept { kept, .. } if kept.is_empty() => f.write_str("no proposals are set aside."),
+            BringBackError::NotKept { id, kept } => {
+                let numbers: Vec<String> = kept.iter().map(u32::to_string).collect();
+                write!(f, "no proposal numbered {id} is set aside. The ones set aside are {}.", in_a_list(&numbers))
+            }
+            BringBackError::ChangesNotesInPlace => f.write_str("a transform's proposal can't be brought back"),
+            BringBackError::TrackGone { name } => write!(f, "the track “{name}” is gone"),
+            BringBackError::PastTheEnd { first_bar, last_bar, length_bars } => {
+                let are = match (first_bar == last_bar, first_bar > length_bars) {
+                    (true, true) => "is past",
+                    (true, false) => "reaches past",
+                    (false, true) => "are past",
+                    (false, false) => "reach past",
+                };
+                write!(f, "{} {are} the end of the project ({})", bar_span(*first_bar, *last_bar), bars_long(*length_bars))
+            }
+            BringBackError::WouldChangeNothing => f.write_str("it would change nothing now"),
+            BringBackError::NoLongerApplies { label, reason } if label.as_str() == PLAIN => f.write_str(reason),
+            BringBackError::NoLongerApplies { label, reason } => write!(f, "in variation “{label}”, {reason}"),
+        }
+    }
+}
+
+impl std::error::Error for BringBackError {}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BroughtBack {
+    pub from: u32,
+    pub id: u32,
+    pub set_aside: Option<u32>,
+}
+
+impl fmt::Display for BroughtBack {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "Brought back proposal {} as proposal {}, which is now open. The user hears it and decides whether to accept it; \
+             the music has not changed.",
+            self.from, self.id
+        )?;
+        if let Some(open) = self.set_aside {
+            write!(f, " The proposal that was open (number {open}) was set aside; the user can bring it back.")?;
+        }
+        Ok(())
+    }
+}
+
+pub(crate) fn refused_before_rebuilding(project: &Project, kept: &Proposal) -> Option<BringBackError> {
+    let parts: Vec<&Part> = kept.variations.iter().flat_map(|v| &v.parts).collect();
+    if parts.iter().any(|part| part.takes == Takes::Notes) {
+        return Some(BringBackError::ChangesNotesInPlace);
+    }
+    if let Some(gone) = parts.iter().find(|part| project.track_with(part.track).is_none()) {
+        return Some(BringBackError::TrackGone { name: gone.track_name.clone() });
+    }
+    let end = project.length_ticks();
+    let past = parts.iter().find(|part| part.end_tick > end)?;
+    let (first_bar, last_bar) = bars_of(past, project.time_signature().ticks_per_bar());
+    Some(BringBackError::PastTheEnd { first_bar, last_bar, length_bars: project.length_bars() })
+}
+
+pub(crate) fn rebuilt_variation(notes_now: &[TimelineNote], variation: &Variation) -> Variation {
+    Variation {
+        label: variation.label.clone(),
+        parts: variation.parts.iter().filter_map(|part| rebuilt_part(notes_now, part)).collect(),
+    }
+}
+
+fn rebuilt_part(notes_now: &[TimelineNote], part: &Part) -> Option<Part> {
+    let there_now = notes_starting_in(notes_now, part.track, (part.start_tick, part.end_tick));
+    if as_played(&there_now) == as_proposed(part) {
+        return None;
+    }
+    Some(Part {
+        removed: there_now.iter().map(|n| n.id).collect(),
+        ..part.clone()
+    })
+}
+
+type Played = (u64, u8, u64, u8);
+
+fn as_played(notes: &[TimelineNote]) -> Vec<Played> {
+    sorted(notes.iter().map(|n| (n.start_tick, n.pitch, n.duration_ticks, n.velocity)))
+}
+
+fn as_proposed(part: &Part) -> Vec<Played> {
+    sorted(part.added.iter().map(|n| (n.start_tick, n.pitch, n.duration_ticks, n.velocity)))
+}
+
+fn sorted(notes: impl Iterator<Item = Played>) -> Vec<Played> {
+    let mut notes: Vec<Played> = notes.collect();
+    notes.sort_unstable();
+    notes
+}
+
+fn bars_of(part: &Part, ticks_per_bar: u64) -> (u32, u32) {
+    let first = part.start_tick / ticks_per_bar + 1;
+    let last = part.end_tick.div_ceil(ticks_per_bar).max(first);
+    (first as u32, last as u32)
+}
+
+fn bar_span(first: u32, last: u32) -> String {
+    if first == last { format!("bar {first}") } else { format!("bars {first}–{last}") }
+}
+
+fn in_a_list(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [only] => only.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+pub(crate) fn listed(kept: &[SetAside], ticks_per_bar: u64, now: SystemTime) -> String {
+    if kept.is_empty() {
+        return "No proposals are set aside.".to_string();
+    }
+    let lines: Vec<String> = kept.iter().map(|entry| kept_in_words(entry, ticks_per_bar, now)).collect();
+    format!("Set aside, newest first:\n{}", lines.join("\n"))
+}
+
+fn kept_in_words(entry: &SetAside, ticks_per_bar: u64, now: SystemTime) -> String {
+    let proposal = &entry.proposal;
+    let parts: Vec<&Part> = proposal.variations.iter().flat_map(|v| &v.parts).collect();
+    let labels: Vec<String> = proposal.variations.iter().filter(|v| v.label != PLAIN).map(|v| quoted_name(&v.label)).collect();
+    let variations = if labels.is_empty() { String::new() } else { format!("{}, ", in_a_list(&labels)) };
+    let tracks = in_a_list(&first_seen(parts.iter().map(|part| quoted_name(&part.track_name))));
+    let bars = bar_spans_in_words(parts.iter().map(|part| bars_of(part, ticks_per_bar)).collect());
+    let why = why_in_words(entry.why);
+    let ago = ago_in_words(entry.set_aside_at, now);
+    format!("{}: {variations}{tracks}, {bars}; {why} {ago}", proposal.id)
+}
+
+fn first_seen(names: impl Iterator<Item = String>) -> Vec<String> {
+    names.fold(Vec::new(), |mut seen, name| {
+        if !seen.contains(&name) {
+            seen.push(name);
+        }
+        seen
+    })
+}
+
+fn bar_spans_in_words(mut spans: Vec<(u32, u32)>) -> String {
+    spans.sort_unstable();
+    let merged = spans.into_iter().fold(Vec::<(u32, u32)>::new(), |mut merged, (first, last)| {
+        match merged.last_mut() {
+            Some(previous) if first <= previous.1 + 1 => previous.1 = previous.1.max(last),
+            _ => merged.push((first, last)),
+        }
+        merged
+    });
+    match merged.as_slice() {
+        [(first, last)] => bar_span(*first, *last),
+        many => {
+            let each: Vec<String> =
+                many.iter().map(|(first, last)| if first == last { first.to_string() } else { format!("{first}–{last}") }).collect();
+            format!("bars {}", in_a_list(&each))
+        }
+    }
+}
+
+fn why_in_words(why: WhySetAside) -> &'static str {
+    match why {
+        WhySetAside::Rejected => "rejected",
+        WhySetAside::HandEdit => "set aside by a hand edit",
+        WhySetAside::Undo => "set aside by undo",
+        WhySetAside::Redo => "set aside by redo",
+        WhySetAside::Replaced => "replaced by a newer proposal",
+        WhySetAside::TrackChange => "set aside by a track change",
+        WhySetAside::CutOff => "set aside when the project got too short for it",
+    }
+}
+
+fn ago_in_words(then: SystemTime, now: SystemTime) -> String {
+    let seconds = now.duration_since(then).map_or(0, |since| since.as_secs());
+    let (count, unit) = match seconds {
+        0..60 => return "just now".to_string(),
+        60..3_600 => (seconds / 60, "minute"),
+        3_600..86_400 => (seconds / 3_600, "hour"),
+        _ => (seconds / 86_400, "day"),
+    };
+    if count == 1 { format!("1 {unit} ago") } else { format!("{count} {unit}s ago") }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, SystemTime};
+
+    use super::{ago_in_words, bar_spans_in_words, in_a_list};
+
+    fn after(seconds: u64) -> String {
+        ago_in_words(SystemTime::UNIX_EPOCH, SystemTime::UNIX_EPOCH + Duration::from_secs(seconds))
+    }
+
+    #[test]
+    fn how_long_ago_is_said_in_the_largest_whole_unit() {
+        assert_eq!(after(0), "just now");
+        assert_eq!(after(59), "just now");
+        assert_eq!(after(60), "1 minute ago");
+        assert_eq!(after(4 * 60 + 59), "4 minutes ago");
+        assert_eq!(after(3_600), "1 hour ago");
+        assert_eq!(after(3 * 3_600 + 1), "3 hours ago");
+        assert_eq!(after(86_400), "1 day ago");
+        assert_eq!(after(9 * 86_400), "9 days ago");
+    }
+
+    #[test]
+    fn a_time_after_now_is_just_now() {
+        assert_eq!(ago_in_words(SystemTime::UNIX_EPOCH + Duration::from_secs(60), SystemTime::UNIX_EPOCH), "just now");
+    }
+
+    #[test]
+    fn bars_that_touch_or_overlap_are_said_as_one_span_and_apart_ones_are_listed() {
+        assert_eq!(bar_spans_in_words(vec![(3, 3)]), "bar 3");
+        assert_eq!(bar_spans_in_words(vec![(3, 4), (1, 2)]), "bars 1–4");
+        assert_eq!(bar_spans_in_words(vec![(9, 12), (1, 4), (2, 3)]), "bars 1–4 and 9–12");
+        assert_eq!(bar_spans_in_words(vec![(6, 6), (1, 2), (9, 9)]), "bars 1–2, 6 and 9");
+    }
+
+    #[test]
+    fn a_list_is_joined_with_commas_and_a_last_and() {
+        let words = |items: &[&str]| in_a_list(&items.iter().map(|item| item.to_string()).collect::<Vec<_>>());
+        assert_eq!(words(&["7"]), "7");
+        assert_eq!(words(&["7", "5"]), "7 and 5");
+        assert_eq!(words(&["7", "5", "3"]), "7, 5 and 3");
+    }
+}

@@ -65,6 +65,7 @@ mod tests {
             takes: Takes::Bars,
             removed: (0..removed as u32).map(|n| NoteRef { clip: ClipId(2), note: NoteId(n) }).collect(),
             added: (0..added as u64).map(|n| Note::new(60, n, 1, 100)).collect(),
+            track_name: "Synth".to_string(),
         };
         let proposal = Proposal {
             id,

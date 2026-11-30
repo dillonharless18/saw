@@ -191,7 +191,8 @@ impl Project {
         let removed: Vec<NoteRef> = notes.iter().map(|n| n.id).collect();
         let starts_before_and_after = notes.iter().map(|n| n.start_tick).chain(added.iter().map(|n| n.start_tick));
         let bars = whole_bars_holding(starts_before_and_after, self.time_signature().ticks_per_bar());
-        let part = Part::taking_notes(track, bars, removed, added);
+        let on = self.track_with(track).expect("a targeted note is on one of the project's tracks");
+        let part = Part::taking_notes(on, bars, removed, added);
         Ok(Variation::of(PLAIN.to_string(), part))
     }
 

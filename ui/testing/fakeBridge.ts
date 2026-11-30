@@ -20,6 +20,7 @@ import type {
   ProposalPart,
   ProposalView,
   SavedChatEntry,
+  SetAsideView,
   SettingsResult,
   TimeSignature,
   PadView,
@@ -31,6 +32,7 @@ import type {
   StepUndoResult,
   TransportView,
   VariationView,
+  WhySetAside,
   WriteResult,
 } from "../bridge";
 
@@ -102,6 +104,7 @@ export const emptyProject: ProjectView = {
   trackId: 1,
   notes: [],
   proposal: null,
+  setAside: [],
   doneSteps: [],
   redoStep: null,
   unsaved: false,
@@ -128,6 +131,34 @@ function heedingWhetherTheMusicIsUnsaved(fake: { musicUnsaved: boolean } & Recor
       return answer instanceof Promise ? answer.then(heard) : answer;
     };
   }
+}
+
+function isAView(answer: unknown): answer is ProjectView {
+  return typeof answer === "object" && answer !== null && "setAside" in answer && "notes" in answer;
+}
+
+function withTheKeptList(answer: unknown, setAside: SetAsideView[]): unknown {
+  if (isAView(answer)) return answer.setAside === setAside ? answer : { ...answer, setAside };
+  if (typeof answer === "object" && answer !== null && "project" in answer && isAView(answer.project)) {
+    return answer.project.setAside === setAside ? answer : { ...answer, project: { ...answer.project, setAside } };
+  }
+  return answer;
+}
+
+function showingTheKeptList(fake: { setAside: SetAsideView[] } & Record<string, unknown>) {
+  for (const [name, method] of Object.entries(fake)) {
+    if (typeof method !== "function") continue;
+    fake[name] = (...args: unknown[]) => {
+      const answer = method(...args);
+      return answer instanceof Promise ? answer.then((settled) => withTheKeptList(settled, fake.setAside)) : answer;
+    };
+  }
+}
+
+interface Closed {
+  proposal: ProposalView;
+  partsOf: Map<string, ProposalPart[]>;
+  bars: boolean;
 }
 
 const isLabelled = (label: string) => label !== NO_LABEL;
@@ -308,7 +339,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.newProjectCalls.push(meter);
       savedIn(null);
       reportPlaying(false);
-      fake.openProposal = null;
+      forgetProposals();
       const ticksPerBeat = (960 * 4) / meter.denominator;
       const ticksPerBar = ticksPerBeat * meter.numerator;
       return {
@@ -331,7 +362,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.demoCalls += 1;
       savedIn(null);
       reportPlaying(false);
-      fake.openProposal = null;
+      forgetProposals();
       return fake.demo;
     },
     savedAs: null as string | null,
@@ -408,7 +439,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (fake.refuseOpen !== null) throw fake.refuseOpen;
       savedIn(fake.pickedInOpenPanel.name);
       reportPlaying(false);
-      fake.openProposal = null;
+      forgetProposals();
       return fake.pickedInOpenPanel;
     },
     async scales() {
@@ -573,7 +604,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       const label = write.variation ?? NO_LABEL;
       const part: ProposalPart = { ...fake.nextProposal, trackId: idOfTrackNamed(project, write.track) ?? fake.proposalTrack };
       const open = fake.openProposal;
-      fake.openProposal = open && write.into === open.id ? joined(open, label, part) : opened(label, part);
+      fake.openProposal = open && write.into === open.id ? joined(open, label, part) : opened(label, part, true);
       return { summary: `Proposed ${part.added.length} notes.`, project: { ...project, proposal: fake.openProposal } };
     },
     mixCalls: [] as MixChange[],
@@ -605,7 +636,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async transformNotes(request: NotesTransform): Promise<WriteResult> {
       fake.transformCalls.push(request);
       if (fake.refuseTransform !== null) throw fake.refuseTransform;
-      fake.openProposal = opened(NO_LABEL, { ...fake.nextProposal, trackId: fake.proposalTrack });
+      fake.openProposal = opened(NO_LABEL, { ...fake.nextProposal, trackId: fake.proposalTrack }, false);
       return { summary: "Proposed a transform.", project: { ...project, proposal: fake.openProposal } };
     },
     async acceptProposal(id: number): Promise<AcceptResult> {
@@ -620,9 +651,34 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     },
     async rejectProposal(): Promise<ProjectView> {
       fake.rejectCalls += 1;
-      fake.openProposal = null;
+      setOpenAside("rejected");
       return { ...project, proposal: null };
     },
+    setAside: project.setAside,
+    closed: new Map<number, Closed>(),
+    bringBackCalls: [] as number[],
+    refuseBringBack: null as string | null,
+    async bringBack(id: number): Promise<WriteResult> {
+      fake.bringBackCalls.push(id);
+      if (fake.refuseBringBack !== null) throw fake.refuseBringBack;
+      const kept = fake.closed.get(id);
+      if (!kept || !fake.setAside.some((each) => each.id === id)) throw `Can't bring back: no proposal numbered ${id} is set aside.`;
+      fake.setAside = fake.setAside.filter((each) => each.id !== id);
+      setOpenAside("replaced");
+      fake.proposalsOpened += 1;
+      fake.partsOf = kept.partsOf;
+      fake.openProposal = { ...kept.proposal, id: fake.proposalsOpened, hearing: "proposal" };
+      fake.openMadeByBars = kept.bars;
+      const summary = `Brought back proposal ${id} as proposal ${fake.proposalsOpened}, which is now open.`;
+      return { summary, project: { ...project, proposal: fake.openProposal } };
+    },
+    listCalls: 0,
+    async listSetAside(): Promise<string> {
+      fake.listCalls += 1;
+      if (fake.setAside.length === 0) return "No proposals are set aside.";
+      return fake.setAside.map((kept) => `${kept.id}: ${kept.why}`).join("\n");
+    },
+    openMadeByBars: true,
     async selectVariation(id: number, index: number): Promise<ProjectView> {
       fake.selectCalls.push(index);
       const open = fake.openProposal;
@@ -680,6 +736,27 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     },
   } satisfies Bridge & Record<string, unknown>;
   heedingWhetherTheMusicIsUnsaved(fake);
+  showingTheKeptList(fake);
+  function setOpenAside(why: WhySetAside) {
+    const open = fake.openProposal;
+    fake.openProposal = null;
+    if (!open) return;
+    fake.closed.set(open.id, { proposal: open, partsOf: fake.partsOf, bars: fake.openMadeByBars });
+    fake.setAside = [keptView(open, why), ...fake.setAside];
+  }
+  function keptView(open: ProposalView, why: WhySetAside): SetAsideView {
+    const nameOf = (trackId: number) => project.tracks.find((t) => t.id === trackId)?.name ?? `Track ${trackId}`;
+    const variations = open.variations.map(({ label }, index) => {
+      const parts = fake.partsOf.get(label) ?? (index === open.selected ? open.parts : []);
+      return { label, tracks: parts.map((part) => ({ name: nameOf(part.trackId), added: part.added.length, removed: part.removed.length })) };
+    });
+    return { id: open.id, why, offersBringBack: fake.openMadeByBars, selected: open.selected, variations };
+  }
+  function forgetProposals() {
+    fake.openProposal = null;
+    fake.setAside = [];
+    fake.closed.clear();
+  }
   function joined(open: ProposalView, label: string, part: ProposalPart): ProposalView {
     const refusal = mixedLabelRefusal(open, label);
     if (refusal !== null) throw refusal;
@@ -688,7 +765,9 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     const variations = withVariation(open.variations, counted(label, parts));
     return { ...open, variations, parts: fake.partsOf.get(open.variations[open.selected].label) ?? parts, notApplied: null };
   }
-  function opened(label: string, part: ProposalPart): ProposalView {
+  function opened(label: string, part: ProposalPart, bars: boolean): ProposalView {
+    setOpenAside("replaced");
+    fake.openMadeByBars = bars;
     fake.proposalsOpened += 1;
     fake.partsOf = new Map([[label, [part]]]);
     return newProposal(fake.proposalsOpened, label, part);

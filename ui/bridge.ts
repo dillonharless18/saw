@@ -42,6 +42,7 @@ export interface ProjectView {
   trackId: TrackId | null;
   notes: NoteView[];
   proposal: ProposalView | null;
+  setAside: SetAsideView[];
   doneSteps: StepId[];
   redoStep: StepId | null;
   unsaved: boolean;
@@ -195,6 +196,27 @@ export interface ProposalView {
 
 export type Hearing = "original" | "proposal";
 
+export type WhySetAside = "rejected" | "handEdit" | "undo" | "redo" | "replaced" | "trackChange" | "cutOff";
+
+export interface TrackChanged {
+  name: string;
+  added: number;
+  removed: number;
+}
+
+export interface SetAsideVariation {
+  label: string;
+  tracks: TrackChanged[];
+}
+
+export interface SetAsideView {
+  id: ProposalId;
+  why: WhySetAside;
+  offersBringBack: boolean;
+  selected: number;
+  variations: SetAsideVariation[];
+}
+
 export interface AcceptResult extends EditResult {
   accepted: boolean;
   variation: string | null;
@@ -343,6 +365,8 @@ export interface Bridge {
   transformNotes(request: NotesTransform): Promise<WriteResult>;
   acceptProposal(id: ProposalId): Promise<AcceptResult>;
   rejectProposal(): Promise<ProjectView>;
+  bringBack(id: ProposalId): Promise<WriteResult>;
+  listSetAside(): Promise<string>;
   selectVariation(id: ProposalId, index: number): Promise<ProjectView>;
   hear(side: Hearing): Promise<ProjectView>;
   getApiKey(): Promise<string | null>;
@@ -400,6 +424,8 @@ export const tauriBridge: Bridge = {
   mixTrack: (change) => invoke<WriteResult>("mix_track", { change }),
   acceptProposal: (id) => invoke<AcceptResult>("accept_proposal", { id }),
   rejectProposal: () => invoke<ProjectView>("reject_proposal"),
+  bringBack: (id) => invoke<WriteResult>("bring_back", { id }),
+  listSetAside: () => invoke<string>("list_set_aside"),
   selectVariation: (id, index) => invoke<ProjectView>("select_variation", { id, index }),
   hear: (side) => invoke<ProjectView>("set_hearing", { hearing: side }),
   getApiKey: () => invoke<string | null>("get_api_key"),

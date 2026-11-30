@@ -4,6 +4,7 @@ use std::time::SystemTime;
 
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
+use crate::bring_back::{BringBackError, BroughtBack, listed, rebuilt_variation, refused_before_rebuilding};
 use crate::set_aside::{SetAside, WhySetAside, kept_with_newest};
 use crate::notation::{SettingInWords, bars, bars_long, beat_name, quoted, quoted_name};
 use crate::{
@@ -30,15 +31,28 @@ pub struct Part {
     pub takes: Takes,
     pub removed: Vec<NoteRef>,
     pub added: Vec<Note>,
+    pub track_name: String,
 }
 
 impl Part {
-    pub(crate) fn taking_bars(track: TrackId, (start_tick, end_tick): (u64, u64), removed: Vec<NoteRef>, added: Vec<Note>) -> Part {
-        Part { track, start_tick, end_tick, takes: Takes::Bars, removed, added }
+    pub(crate) fn taking_bars(track: &Track, span: (u64, u64), removed: Vec<NoteRef>, added: Vec<Note>) -> Part {
+        Part::taking(Takes::Bars, track, span, removed, added)
     }
 
-    pub(crate) fn taking_notes(track: TrackId, (start_tick, end_tick): (u64, u64), removed: Vec<NoteRef>, added: Vec<Note>) -> Part {
-        Part { track, start_tick, end_tick, takes: Takes::Notes, removed, added }
+    pub(crate) fn taking_notes(track: &Track, span: (u64, u64), removed: Vec<NoteRef>, added: Vec<Note>) -> Part {
+        Part::taking(Takes::Notes, track, span, removed, added)
+    }
+
+    fn taking(takes: Takes, track: &Track, (start_tick, end_tick): (u64, u64), removed: Vec<NoteRef>, added: Vec<Note>) -> Part {
+        Part {
+            track: track.id,
+            start_tick,
+            end_tick,
+            takes,
+            removed,
+            added,
+            track_name: track.name.clone(),
+        }
     }
 
     fn notes_held(&self) -> usize {
@@ -115,6 +129,10 @@ impl Proposal {
 
     pub(crate) fn notes_held(&self) -> usize {
         self.variations.iter().flat_map(|v| &v.parts).map(Part::notes_held).sum()
+    }
+
+    pub fn takes_only_bars(&self) -> bool {
+        self.variations.iter().flat_map(|v| &v.parts).all(|part| part.takes == Takes::Bars)
     }
 }
 
@@ -221,6 +239,16 @@ impl From<NotProposed> for TransformError {
         match not_proposed {
             NotProposed::Refused(refusal) => refusal.into(),
             NotProposed::TooManyNotes { gained } => TransformError::TooManyNotes { gained, max: MAX_NOTES_GAINED },
+        }
+    }
+}
+
+fn no_longer_applies_words(not_proposed: NotProposed) -> String {
+    match not_proposed {
+        NotProposed::Refused(Refusal { position, reason }) if position.is_empty() => format!("it can no longer be applied ({reason})"),
+        NotProposed::Refused(Refusal { position, reason }) => format!("the note at {position} can no longer be placed ({reason})"),
+        NotProposed::TooManyNotes { gained } => {
+            format!("it would add {gained} notes more than it takes away, and a proposal adds at most {MAX_NOTES_GAINED}")
         }
     }
 }
@@ -605,7 +633,7 @@ fn spans_overlap((a_start, a_end): (u64, u64), (b_start, b_end): (u64, u64)) -> 
     a_start < b_end && b_start < a_end
 }
 
-fn notes_starting_in(notes: &[TimelineNote], track: TrackId, (start, end): (u64, u64)) -> Vec<TimelineNote> {
+pub(crate) fn notes_starting_in(notes: &[TimelineNote], track: TrackId, (start, end): (u64, u64)) -> Vec<TimelineNote> {
     notes.iter().filter(|n| n.track == track && (start..end).contains(&n.start_tick)).copied().collect()
 }
 
@@ -973,6 +1001,43 @@ impl Session {
             .as_ref()
             .filter(|refused| refused.still_holds_for(open))
             .map(|refused| refused.reason.as_str())
+    }
+
+    pub fn set_aside_in_words(&self, now: SystemTime) -> String {
+        listed(&self.set_aside, self.project.time_signature().ticks_per_bar(), now)
+    }
+
+    pub fn bring_back(&mut self, id: u32) -> Result<BroughtBack, BringBackError> {
+        self.end_drag();
+        let place = self.set_aside.iter().position(|kept| kept.proposal.id == id).ok_or_else(|| BringBackError::NotKept {
+            id,
+            kept: self.set_aside.iter().map(|kept| kept.proposal.id).collect(),
+        })?;
+        let variations = self.rebuilt(&self.set_aside[place].proposal)?;
+        let kept = self.set_aside.remove(place).proposal;
+        let set_aside = self.proposal.as_ref().map(|open| open.id);
+        let id = self.open_new_proposal(variations, kept.selected).id;
+        Ok(BroughtBack { from: kept.id, id, set_aside })
+    }
+
+    fn rebuilt(&self, kept: &Proposal) -> Result<Vec<Variation>, BringBackError> {
+        if let Some(refusal) = refused_before_rebuilding(&self.project, kept) {
+            return Err(refusal);
+        }
+        let notes_now = self.project.timeline_notes();
+        let rebuilt: Vec<Variation> = kept.variations.iter().map(|v| rebuilt_variation(&notes_now, v)).collect();
+        if rebuilt.iter().all(|v| v.parts.is_empty()) {
+            return Err(BringBackError::WouldChangeNothing);
+        }
+        rebuilt.into_iter().map(|variation| self.tried_again(variation)).collect()
+    }
+
+    fn tried_again(&self, variation: Variation) -> Result<Variation, BringBackError> {
+        let label = variation.label.clone();
+        self.tried(variation).map_err(|not_proposed| BringBackError::NoLongerApplies {
+            label,
+            reason: no_longer_applies_words(not_proposed),
+        })
     }
 
     pub fn chat_context(&self, selection: &[NoteRef], track_in_editor: Option<TrackId>) -> String {
@@ -1393,22 +1458,19 @@ impl Session {
         Ok(applied)
     }
 
-    fn copied_part(&self, track: TrackId, span: &CopySpan, proposed: &[TimelineNote], there_now: &[TimelineNote]) -> Option<CopiedPart> {
-        let added = span.copies_of(&notes_starting_in(proposed, track, span.from_ticks));
-        let removed: Vec<NoteRef> = notes_starting_in(there_now, track, span.to_ticks).iter().map(|n| n.id).collect();
-        let giving_way_as_proposed = notes_starting_in(proposed, track, span.to_ticks).len();
+    fn copied_part(&self, id: TrackId, span: &CopySpan, proposed: &[TimelineNote], there_now: &[TimelineNote]) -> Option<CopiedPart> {
+        let track = self.project.track_with(id)?;
+        let added = span.copies_of(&notes_starting_in(proposed, id, span.from_ticks));
+        let removed: Vec<NoteRef> = notes_starting_in(there_now, id, span.to_ticks).iter().map(|n| n.id).collect();
+        let giving_way_as_proposed = notes_starting_in(proposed, id, span.to_ticks).len();
         if added.is_empty() && giving_way_as_proposed == 0 && removed.is_empty() {
             return None;
         }
         Some(CopiedPart {
-            name: self.track_name(track),
+            name: track.name.clone(),
             replaced: giving_way_as_proposed.max(removed.len()),
             part: Part::taking_bars(track, span.to_ticks, removed, added),
         })
-    }
-
-    fn track_name(&self, id: TrackId) -> String {
-        self.project.tracks().iter().find(|t| t.id == id).map_or(String::new(), |t| t.name.clone())
     }
 
     fn open_to_join(&self, into: Option<u32>) -> Option<&Proposal> {
@@ -1456,15 +1518,15 @@ impl Session {
     }
 
     fn open_proposal(&mut self, variation: Variation) -> &Proposal {
+        self.open_new_proposal(vec![variation], 0)
+    }
+
+    fn open_new_proposal(&mut self, variations: Vec<Variation>, selected: usize) -> &Proposal {
         self.close_proposal(WhySetAside::Replaced);
         let id = self.next_proposal_id;
         self.next_proposal_id += 1;
         self.hearing = Hearing::Proposal;
-        self.proposal.insert(Proposal {
-            id,
-            variations: vec![variation],
-            selected: 0,
-        })
+        self.proposal.insert(Proposal { id, variations, selected })
     }
 
     pub fn transform_notes(&mut self, target: TransformTarget, transform: Transform) -> Result<&Proposal, TransformError> {
@@ -1497,7 +1559,7 @@ impl Session {
         if removed.is_empty() && added.is_empty() {
             return Err(WriteError::NothingToChange { bars: bars_in_words });
         }
-        let part = Part::taking_bars(track.id, ticks, removed, added);
+        let part = Part::taking_bars(track, ticks, removed, added);
         let variation = Variation::of(write.variation.unwrap_or(PLAIN).to_string(), part);
         Ok(self.tried(variation)?)
     }

@@ -1,0 +1,209 @@
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import App from "../App";
+import type { ProjectView } from "../bridge";
+import type { ToolCall } from "../model/provider";
+import { createFakeBridge, track } from "../testing/fakeBridge";
+import { renderLoaded } from "../testing/renderLoaded";
+import { low, project, ref, useFixedRollSize } from "../testing/rollFixture";
+import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
+
+beforeEach(useFixedRollSize);
+afterEach(cleanup);
+
+const BUSIER = "1.1.000 D3 1/8 v100\n1.1.480 F3 1/8 v90";
+const write = (id: string, onTrack = "Synth"): ToolCall => ({
+  id,
+  name: "write_notes",
+  input: { track: onTrack, start_bar: 1, end_bar: 1, notes: BUSIER, variation: "", extend: false },
+});
+const transform: ToolCall = {
+  id: "t1",
+  name: "transform_notes",
+  input: {
+    target: "bars",
+    track: "Synth",
+    start_bar: 1,
+    end_bar: 1,
+    operation: "transpose",
+    semitones: 2,
+    step: "none",
+    count: 0,
+    velocity: 0,
+    percent: 0,
+  },
+};
+const bringBackCall = (proposal: number): ToolCall => ({
+  id: "b1",
+  name: "set_aside_proposals",
+  input: { operation: "bring_back", proposal },
+});
+
+const proposes: Script[] = [asks(write("w1")), says("I doubled the rhythm in bar 1.")];
+const proposesAgain: Script[] = [asks(write("w2")), says("Here is another go.")];
+
+const withBass: ProjectView = { ...project, tracks: [track(1, "Synth"), track(2, "Bass")] };
+
+async function renderApp(scripts: Script[] = proposes, opened: ProjectView = project) {
+  const bridge = createFakeBridge(opened);
+  bridge.nextProposal = {
+    range: { startTick: 0, endTick: 3_840 },
+    removed: [ref(low)],
+    added: [
+      { pitch: 50, startTick: 0, durationTicks: 480, velocity: 100 },
+      { pitch: 53, startTick: 480, durationTicks: 480, velocity: 90 },
+    ],
+  };
+  const provider = createScriptedProvider(...scripts);
+  await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
+  return { bridge, provider, user: userEvent.setup() };
+}
+
+async function ask(user: ReturnType<typeof userEvent.setup>, question: string, reply: string) {
+  await user.click(await screen.findByLabelText("Ask Claude"));
+  await user.keyboard(`${question}{Enter}`);
+  await screen.findByText(reply);
+}
+
+const cards = () => screen.getAllByRole("group", { name: "Proposed change" });
+
+const entryHolding = (card: HTMLElement) => card.closest("[data-entry]") as HTMLElement;
+
+async function proposedAndRejected(user: ReturnType<typeof userEvent.setup>) {
+  await ask(user, "make this busier", "I doubled the rhythm in bar 1.");
+  const [card] = cards();
+  await user.click(within(card).getByRole("button", { name: "Reject" }));
+  await within(card).findByText("Rejected");
+  return card;
+}
+
+describe("a set-aside proposal's card", () => {
+  it("says it was rejected and offers Bring back", async () => {
+    const { user } = await renderApp();
+
+    const card = await proposedAndRejected(user);
+
+    expect(within(card).getByRole("button", { name: "Bring back" })).toBeTruthy();
+    expect(within(card).queryByRole("button", { name: "Accept" })).toBeNull();
+    expect(within(card).queryByText("Discarded")).toBeNull();
+  });
+
+  it("brings it back as a live card at the foot of the chat, under a notice, and the old card reads Brought back below", async () => {
+    const { bridge, user } = await renderApp();
+    const old = await proposedAndRejected(user);
+
+    await user.click(within(old).getByRole("button", { name: "Bring back" }));
+
+    expect(bridge.bringBackCalls).toEqual([1]);
+    expect(await within(old).findByText("Brought back below")).toBeTruthy();
+    expect(within(old).queryByRole("button")).toBeNull();
+    const live = cards().at(-1) as HTMLElement;
+    expect(live).not.toBe(old);
+    expect(within(live).getByRole("button", { name: "Accept" })).toBeTruthy();
+    const notice = entryHolding(live);
+    expect(notice.textContent).toContain("Brought back a proposal from earlier.");
+    const messages = notice.parentElement as HTMLElement;
+    expect(messages.lastElementChild).toBe(notice);
+  });
+
+  it("brings back a proposal the keys then act on like any open one", async () => {
+    const { bridge, user } = await renderApp();
+    const old = await proposedAndRejected(user);
+    await user.click(within(old).getByRole("button", { name: "Bring back" }));
+    const live = cards().at(-1) as HTMLElement;
+    await within(live).findByRole("button", { name: "Accept" });
+
+    fireEvent.keyDown(window, { key: "Enter" });
+
+    await waitFor(() => expect(bridge.acceptCalls).toEqual([2]));
+  });
+
+  it("sets aside a proposal that is open when another is brought back, and its card offers Bring back too", async () => {
+    const { user } = await renderApp([...proposes, ...proposesAgain]);
+    await ask(user, "make this busier", "I doubled the rhythm in bar 1.");
+    await ask(user, "try again", "Here is another go.");
+    const [first, second] = cards();
+    expect(within(first).getByText("Replaced by a newer proposal")).toBeTruthy();
+
+    await user.click(within(first).getByRole("button", { name: "Bring back" }));
+
+    expect(await within(second).findByText("Replaced by a newer proposal")).toBeTruthy();
+    expect(within(second).getByRole("button", { name: "Bring back" })).toBeTruthy();
+    expect(within(first).getByText("Brought back below")).toBeTruthy();
+  });
+
+  it("is left as it was when Bring back is refused, and the page says why", async () => {
+    const { bridge, user } = await renderApp();
+    const card = await proposedAndRejected(user);
+    const before = card.textContent;
+    bridge.refuseBringBack = "Can't bring back: the track “Bass” is gone";
+
+    await user.click(within(card).getByRole("button", { name: "Bring back" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Can't bring back: the track “Bass” is gone");
+    expect(card.textContent).toBe(before);
+    expect(within(card).getByRole("button", { name: "Bring back" })).toBeTruthy();
+    expect(cards()).toHaveLength(1);
+    expect(screen.queryByText("Brought back a proposal from earlier.")).toBeNull();
+  });
+
+  it("shows a row per track with its count and the total on its header, and keeps them when Bring back is refused", async () => {
+    const twoTracks: Script[] = [asks(write("w1"), write("w2", "Bass")), says("I doubled both.")];
+    const { bridge, user } = await renderApp(twoTracks, withBass);
+    await ask(user, "make both busier", "I doubled both.");
+    const [card] = cards();
+    await user.click(within(card).getByRole("button", { name: "Reject" }));
+    await within(card).findByText("Rejected");
+
+    const rows = () => within(card).getAllByRole("listitem").map((row) => row.textContent);
+    expect(within(card).getByText(/4 notes in place of 2, on 2 tracks/)).toBeTruthy();
+    expect(rows()).toEqual(["Synth: 2 notes in place of 1", "Bass: 2 notes in place of 1"]);
+
+    bridge.refuseBringBack = "Can't bring back: bars 9–12 are past the end of the project (8 bars)";
+    await user.click(within(card).getByRole("button", { name: "Bring back" }));
+    await screen.findByRole("alert");
+
+    expect(within(card).getByText(/4 notes in place of 2, on 2 tracks/)).toBeTruthy();
+    expect(rows()).toEqual(["Synth: 2 notes in place of 1", "Bass: 2 notes in place of 1"]);
+  });
+
+  it("reads Discarded with no button once the core no longer keeps it", async () => {
+    const { bridge, user } = await renderApp([...proposes, ...proposesAgain]);
+    const first = await proposedAndRejected(user);
+    bridge.setAside = [];
+
+    await ask(user, "try again", "Here is another go.");
+
+    expect(await within(first).findByText("Discarded")).toBeTruthy();
+    expect(within(first).queryByRole("button")).toBeNull();
+  });
+
+  it("says why but offers no Bring back for a transform's proposal", async () => {
+    const { user } = await renderApp([asks(transform), says("Up a tone.")]);
+    await ask(user, "up a tone", "Up a tone.");
+    const [card] = cards();
+
+    await user.click(within(card).getByRole("button", { name: "Reject" }));
+
+    expect(await within(card).findByText("Rejected")).toBeTruthy();
+    expect(within(card).queryByRole("button")).toBeNull();
+  });
+});
+
+describe("Claude bringing a proposal back", () => {
+  it("puts the live card under Claude's reply, as a write's is, and the old card reads Brought back below", async () => {
+    const { bridge, user } = await renderApp([...proposes, asks(bringBackCall(1)), says("It's back.")]);
+    const old = await proposedAndRejected(user);
+
+    await ask(user, "bring back the first one", "It's back.");
+
+    expect(bridge.bringBackCalls).toEqual([1]);
+    const live = cards().at(-1) as HTMLElement;
+    expect(entryHolding(live).textContent).toContain("It's back.");
+    expect(within(live).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(within(old).getByText("Brought back below")).toBeTruthy();
+    expect(screen.queryByText("Brought back a proposal from earlier.")).toBeNull();
+  });
+});

@@ -78,6 +78,8 @@ is `Takes::Bars`.
   not make the project unsaved. Nor is a set-aside one.
 - A new way of closing a proposal passes `close_proposal` its why. Nothing
   drops a proposal but a successful accept.
+- A set-aside proposal can be brought back, rebuilt against the music as it
+  is now and opened under a new id (ADR 19).
 - Anything that adds a way to propose must build a `Variation` and go
   through `Session`, never edit the project directly.
 - A new `Command` closes an open proposal unless

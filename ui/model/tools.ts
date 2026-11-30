@@ -21,6 +21,8 @@ import {
   NO_SOUND,
   OPERATIONS,
   readRegionRequest,
+  SET_ASIDE_OPERATIONS,
+  setAsideProposalsRequest,
   setNotesBehindRequest,
   setProjectRequest,
   setViewRequest,
@@ -623,8 +625,50 @@ export function setNotesBehindTool(onView: (change: ViewChange) => Promise<ViewC
   };
 }
 
+export function setAsideProposalsTool(
+  bridge: Pick<Bridge, "listSetAside" | "bringBack">,
+  onBroughtBack: (from: number, project: ProjectView) => void,
+): Tool {
+  return {
+    spec: {
+      name: "set_aside_proposals",
+      description:
+        "List or bring back the proposals of yours that are set aside. A proposal the user did not accept is set " +
+        "aside: one they rejected, one a newer proposal replaced, and one closed by an edit, an undo, a change to the " +
+        "tracks or a shorter project. It is kept so that it can be brought back, the 10 most recent at most. list " +
+        "gives them newest first, each by its number, with what it changed and why it was set aside. bring_back " +
+        "reopens one against the music as it is now (a write or a copy takes the place of whatever starts in its bars " +
+        "now) as a new proposal with a new number, which the user hears and accepts or rejects as usual; it sets " +
+        "aside the proposal that is open, if one is. It is refused, saying why, when the proposal cannot come back.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          operation: {
+            type: "string",
+            enum: [...SET_ASIDE_OPERATIONS],
+            description: "list: the proposals set aside, newest first. bring_back: reopen the one numbered proposal.",
+          },
+          proposal: {
+            type: "integer",
+            description: "For bring_back: the proposal's number, as list gives it. For list: 0.",
+          },
+        },
+        required: ["operation", "proposal"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      const asked = requested(setAsideProposalsRequest(input));
+      if (asked.operation === "list") return fromCore(bridge.listSetAside());
+      const result = await fromCore(bridge.bringBack(asked.proposal));
+      onBroughtBack(asked.proposal, result.project);
+      return result.summary;
+    },
+  };
+}
+
 export interface ToolWiring {
-  bridge: Pick<Bridge, "readRegion" | "writeNotes" | "copyBars" | "transformNotes" | "setProject" | "changeTrack" | "mixTrack">;
+  bridge: Pick<Bridge, "readRegion" | "writeNotes" | "copyBars" | "transformNotes" | "setProject" | "changeTrack" | "mixTrack" | "listSetAside" | "bringBack">;
   scales: readonly ScaleInfo[];
   sounds: readonly SoundView[];
   proposals: Proposals;
@@ -634,9 +678,10 @@ export interface ToolWiring {
   onMixed: (project: ProjectView) => void;
   onView: (change: ViewChange) => Promise<ViewChanged>;
   onSelected: (selection: Selected) => void;
+  onBroughtBack: (from: number, project: ProjectView) => void;
 }
 
-export function claudeTools({ bridge, scales, sounds, proposals, asked, onProposed, onApplied, onMixed, onView, onSelected }: ToolWiring): Tool[] {
+export function claudeTools({ bridge, scales, sounds, proposals, asked, onProposed, onApplied, onMixed, onView, onSelected, onBroughtBack }: ToolWiring): Tool[] {
   return [
     readRegionTool(bridge),
     writeNotesTool(bridge, onProposed, proposals),
@@ -647,5 +692,6 @@ export function claudeTools({ bridge, scales, sounds, proposals, asked, onPropos
     mixTrackTool(bridge, onMixed),
     setViewTool(onView, onSelected),
     setNotesBehindTool(onView),
+    setAsideProposalsTool(bridge, onBroughtBack),
   ];
 }

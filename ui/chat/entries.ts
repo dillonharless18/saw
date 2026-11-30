@@ -1,4 +1,4 @@
-import type { PastProposal, PastSettingsChange, ProposalView, SavedChatEntry } from "../bridge";
+import type { PastProposal, PastSettingsChange, ProposalView, SavedChatEntry, SetAsideView, TrackChanged, WhySetAside } from "../bridge";
 
 export type Speaker = SavedChatEntry["from"];
 
@@ -124,12 +124,45 @@ export function undoneWords(standing: Standing): string | null {
   return standing === "gone" ? "Undone" : null;
 }
 
-export type ProposalCardState = "open" | "not-applied" | "accepted" | "undone" | "discarded";
+export type ProposalCardState = "open" | "not-applied" | "accepted" | "undone" | "broughtBack" | "setAside" | "discarded";
 
-export function proposalCardState(open: ProposalView | null, accepted: AcceptedCard | undefined): ProposalCardState {
+export interface ClosedCard {
+  kept: SetAsideView | undefined;
+  broughtBack: boolean;
+}
+
+export const NOT_KEPT: ClosedCard = { kept: undefined, broughtBack: false };
+
+export function proposalCardState(open: ProposalView | null, accepted: AcceptedCard | undefined, closed: ClosedCard = NOT_KEPT): ProposalCardState {
   if (open) return open.notApplied === null ? "open" : "not-applied";
-  if (!accepted) return "discarded";
-  return inEffect(accepted.standing) ? "accepted" : "undone";
+  if (accepted) return inEffect(accepted.standing) ? "accepted" : "undone";
+  if (closed.broughtBack) return "broughtBack";
+  return closed.kept ? "setAside" : "discarded";
+}
+
+export const closedCardOf = (id: number, setAside: readonly SetAsideView[], broughtBack: ReadonlySet<number>): ClosedCard => ({
+  kept: setAside.find((kept) => kept.id === id),
+  broughtBack: broughtBack.has(id),
+});
+
+const WHY_IN_WORDS: Record<WhySetAside, string> = {
+  rejected: "Rejected",
+  handEdit: "Set aside by an edit",
+  undo: "Set aside by undo",
+  redo: "Set aside by redo",
+  replaced: "Replaced by a newer proposal",
+  trackChange: "Set aside by a track change",
+  cutOff: "Set aside: the project got too short for it",
+};
+
+export const whySetAsideInWords = (why: WhySetAside) => WHY_IN_WORDS[why];
+
+export const BROUGHT_BACK = "Brought back a proposal from earlier.";
+
+export const keptTracks = (kept: SetAsideView): readonly TrackChanged[] => kept.variations[kept.selected]?.tracks ?? [];
+
+export function keptTotals(tracks: readonly TrackChanged[]): { added: number; removed: number } {
+  return tracks.reduce((sum, row) => ({ added: sum.added + row.added, removed: sum.removed + row.removed }), { added: 0, removed: 0 });
 }
 
 export function hasNoCard(proposal: ProposalView, entries: readonly Entry[]): boolean {

@@ -1212,7 +1212,7 @@ mod tests {
             keys_of(&project),
             [
                 "cycleRange", "doneSteps", "key", "lengthBars", "lengthTicks", "notes", "othersShown", "pads", "proposal",
-                "redoStep", "restVolume", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "trackId",
+                "redoStep", "restVolume", "setAside", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "trackId",
                 "tracks", "unsaved",
             ]
         );

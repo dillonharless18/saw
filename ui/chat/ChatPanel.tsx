@@ -9,6 +9,7 @@ import {
   type ProposalView,
   type ScaleInfo,
   type Selected,
+  type SetAsideView,
   type SettingsResult,
   type SoundView,
 } from "../bridge";
@@ -19,12 +20,15 @@ import type { ModelMessage, ModelProvider } from "../model/provider";
 import { claudeTools } from "../model/tools";
 import {
   acceptedCardOf,
+  BROUGHT_BACK,
   claimCards,
+  closedCardOf,
   hasNoCard,
   standingOf,
   writtenButNotCarded,
   type AcceptedCard,
   type AcceptedProposal,
+  type ClosedCard,
   type Entry,
   type ProposalLink,
   type SettingsChange,
@@ -75,6 +79,8 @@ export interface ChatPanelProps {
   inputRef: RefObject<HTMLTextAreaElement | HTMLInputElement | null>;
   proposal: ProposalView | null;
   accepted: readonly AcceptedProposal[];
+  setAside: readonly SetAsideView[];
+  onBringBack(id: number): Promise<ProjectView | null>;
   doneSteps: readonly number[];
   redoStep: number | null;
   onUndoStep(step: number): void;
@@ -92,11 +98,13 @@ interface CurrentEntryProps {
   entry: Entry;
   open: ProposalView | null;
   acceptedCard(id: number): AcceptedCard | undefined;
+  closedCard(id: number): ClosedCard;
+  onBringBack(id: number): void;
   answers: ProposalAnswers;
   settingsCard(change: SettingsChange): ReactNode;
 }
 
-function CurrentEntry({ entry, open, acceptedCard, answers, settingsCard }: CurrentEntryProps) {
+function CurrentEntry({ entry, open, acceptedCard, closedCard, onBringBack, answers, settingsCard }: CurrentEntryProps) {
   const { proposal } = entry;
   return (
     <div data-entry className={`chat-entry from-${entry.from}`}>
@@ -105,6 +113,8 @@ function CurrentEntry({ entry, open, acceptedCard, answers, settingsCard }: Curr
         <ProposalCard
           open={open?.id === proposal.id ? open : null}
           accepted={acceptedCard(proposal.id)}
+          closed={closedCard(proposal.id)}
+          onBringBack={() => onBringBack(proposal.id)}
           {...answers}
         />
       )}
@@ -136,6 +146,8 @@ export function ChatPanel({
   inputRef,
   proposal,
   accepted,
+  setAside,
+  onBringBack,
   doneSteps,
   redoStep,
   onUndoStep,
@@ -152,6 +164,7 @@ export function ChatPanel({
   const [keyDraft, setKeyDraft] = useState("");
   const [keyError, setKeyError] = useState<string | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [broughtBack, setBroughtBack] = useState<ReadonlySet<number>>(new Set());
   const [confirmingClear, setConfirmingClear] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [draft, setDraft] = useState("");
@@ -236,6 +249,10 @@ export function ChatPanel({
       onMixed: (project) => reportProject.current(project),
       onView: (change) => changeView.current(change),
       onSelected: (selected) => (selectedAsked.current = selected),
+      onBroughtBack: (from, project) => {
+        setBroughtBack((already) => new Set(already).add(from));
+        onProposed(project);
+      },
     });
   }, [bridge, scales, sounds]);
 
@@ -260,6 +277,17 @@ export function ChatPanel({
     appliedThisAnswer.current = left.applied;
     if (cards.proposal) carded.current.add(cards.proposal.id);
     setEntries((all) => [...all, { id, from, text, proposal: cards.proposal, settings: cards.settings }]);
+  }
+
+  function bringBack(from: number) {
+    onBringBack(from).then((project) => {
+      const opened = project?.proposal;
+      if (!opened) return;
+      setBroughtBack((already) => new Set(already).add(from));
+      carded.current.add(opened.id);
+      const id = nextId.current++;
+      setEntries((all) => [...all, { id, from: "notice", text: BROUGHT_BACK, proposal: { id: opened.id } }]);
+    });
   }
 
   function onEvent(event: ChatEvent) {
@@ -362,6 +390,7 @@ export function ChatPanel({
   };
 
   const acceptedCard = (id: number) => acceptedCardOf(id, accepted, doneSteps, redoStep);
+  const closedCard = (id: number) => closedCardOf(id, setAside, broughtBack);
 
   const settingsCard = (change: SettingsChange) => (
     <SettingsCard
@@ -399,6 +428,8 @@ export function ChatPanel({
             entry={entry}
             open={proposal}
             acceptedCard={acceptedCard}
+            closedCard={closedCard}
+            onBringBack={bringBack}
             answers={answers}
             settingsCard={settingsCard}
           />

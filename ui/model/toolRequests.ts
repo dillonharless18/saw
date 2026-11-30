@@ -11,6 +11,7 @@ export type Joining<Request> = Omit<Request, "into"> & { readonly extend: boolea
 
 const MOST_A_BAR_NUMBER_HOLDS = 0xffff_ffff;
 const MOST_A_BEAT_NUMBER_HOLDS = 0xffff_ffff;
+const MOST_A_PROPOSAL_NUMBER_HOLDS = 0xffff_ffff;
 
 const NOT_IN_USE = 0;
 export const LEAVE_VOLUME = -1;
@@ -49,6 +50,8 @@ const wholeFromOneUpTo =
 const isBarNumber = wholeFromOneUpTo(MOST_A_BAR_NUMBER_HOLDS);
 
 const isBeatNumber = wholeFromOneUpTo(MOST_A_BEAT_NUMBER_HOLDS);
+
+const isProposalNumber = wholeFromOneUpTo(MOST_A_PROPOSAL_NUMBER_HOLDS);
 
 const TICKS_PER_QUARTER = 960;
 
@@ -509,4 +512,25 @@ export function setNotesBehindRequest(input: unknown): Checked<ViewChange> {
     );
   }
   return { request: { ...NO_VIEW_CHANGE, behindAll: all, behindTrack: track, onOthers: on_others, othersHere: others_here } };
+}
+
+export const SET_ASIDE_OPERATIONS = ["list", "bring_back"] as const;
+
+export type SetAsideRequest = { readonly operation: "list" } | { readonly operation: "bring_back"; readonly proposal: number };
+
+function setAsideAsked(operation: unknown, proposal: unknown): SetAsideRequest | null {
+  if (operation === "list" && proposal === null) return { operation };
+  return operation === "bring_back" && isProposalNumber(proposal) ? { operation, proposal } : null;
+}
+
+export function setAsideProposalsRequest(input: unknown): Checked<SetAsideRequest> {
+  const { operation, proposal } = fieldsInUse(input, { proposal: NOT_IN_USE });
+  const asked = setAsideAsked(operation, proposal);
+  if (!asked) {
+    return refused(
+      'INVALID_INPUT: set_aside_proposals needs operation "list" with proposal 0, or "bring_back" with proposal ' +
+        `(the number "list" gives, a whole number from 1). Got ${JSON.stringify(input)}`,
+    );
+  }
+  return { request: asked };
 }

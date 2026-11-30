@@ -193,7 +193,7 @@ describe("what Claude can do to the project", () => {
   it("is offered tools to read, to write and transform notes, to change settings and to change tracks, and none to save, open or create", async () => {
     const { provider, user } = await renderApp();
     await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
-    expect(provider.requests[0].tools.map((t) => t.name)).toEqual(["read_region", "write_notes", "copy_bars", "transform_notes", "set_project", "change_track", "mix_track", "set_view", "set_notes_behind"]);
+    expect(provider.requests[0].tools.map((t) => t.name)).toEqual(["read_region", "write_notes", "copy_bars", "transform_notes", "set_project", "change_track", "mix_track", "set_view", "set_notes_behind", "set_aside_proposals"]);
   });
 
   it("is offered tools that, taken together, are within what Anthropic's API will compile", async () => {
@@ -209,6 +209,7 @@ describe("what Claude can do to the project", () => {
     const ofMoreThanOneType = fields.filter((field) => Array.isArray(field.type) || field.anyOf !== undefined);
     const optional = schemas.flatMap((schema) => Object.keys(schema.properties).filter((name) => !schema.required.includes(name)));
 
+    expect(provider.requests[0].tools.map((tool) => tool.name)).toContain("set_aside_proposals");
     expect(schemas.length).toBeLessThanOrEqual(MOST_STRICT_TOOLS);
     expect(optional).toEqual([]);
     expect(ofMoreThanOneType.length).toBeLessThanOrEqual(MOST_FIELDS_OF_MORE_THAN_ONE_TYPE);
@@ -230,6 +231,14 @@ describe("what Claude can do to the project", () => {
   it("is told to count the cycle's beats as the meter does, with 0 for the bar line or the whole bar", () => {
     expect(SYSTEM_PROMPT).toContain("add cycle_start_beat, the beat of the first bar it starts on, and cycle_end_beat, the last beat of the last bar it plays, included");
     expect(SYSTEM_PROMPT).toContain("Count beats as the meter does (in 6/8 a bar has six beats, each an eighth note), and give 0 for the bar line or the whole bar");
+  });
+
+  it("is told it can bring back a proposal set aside, listing first and only when the user asks for it", () => {
+    expect(SYSTEM_PROMPT).toContain("A proposal of yours that the user did not accept is set aside, and the set_aside_proposals tool can bring it back");
+    expect(SYSTEM_PROMPT).toContain("Use it only when the user refers to an earlier proposal");
+    expect(SYSTEM_PROMPT).toContain("list them first to find its number");
+    expect(SYSTEM_PROMPT).toContain("bring one back only when the user asks for it");
+    expect(SYSTEM_PROMPT).toMatch(/comes back as a new proposal with a new number, which the user hears and accepts or rejects/);
   });
 
   it("is told what set_project does and what it cannot do", () => {

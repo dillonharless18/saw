@@ -1,5 +1,13 @@
-import type { Hearing, ProposalView } from "../bridge";
-import { proposalCardState, type AcceptedCard } from "./entries";
+import type { Hearing, ProposalView, SetAsideView } from "../bridge";
+import {
+  keptTotals,
+  keptTracks,
+  NOT_KEPT,
+  proposalCardState,
+  whySetAsideInWords,
+  type AcceptedCard,
+  type ClosedCard,
+} from "./entries";
 import { UndoneNote } from "./UndoneNote";
 
 export const plural = (count: number) => `${count} ${count === 1 ? "note" : "notes"}`;
@@ -18,6 +26,8 @@ export const NO_ANSWERS: ProposalAnswers = { onAccept: nothing, onReject: nothin
 interface ProposalCardProps extends ProposalAnswers {
   open: ProposalView | null;
   accepted: AcceptedCard | undefined;
+  closed?: ClosedCard;
+  onBringBack?(): void;
   past?: boolean;
 }
 
@@ -111,6 +121,45 @@ function OpenAnswers({ open, onAccept, onReject, onHear, onSelect }: { open: Pro
   );
 }
 
+function chosenInWords(kept: SetAsideView): string {
+  if (kept.variations.length < 2) return "";
+  return `variation “${kept.variations[kept.selected]?.label}” of ${kept.variations.length}, `;
+}
+
+function KeptSummary({ kept }: { kept: SetAsideView }) {
+  const tracks = keptTracks(kept);
+  const { added, removed } = keptTotals(tracks);
+  return (
+    <>
+      <p>
+        <strong>Proposed change:</strong> {chosenInWords(kept)}
+        {plural(added)} in place of {removed}
+        {onTracks(tracks.length)}.
+      </p>
+      <ul className="proposal-tracks" aria-label="Tracks">
+        {tracks.map((row) => (
+          <li key={row.name}>
+            {row.name}: {plural(row.added)} in place of {row.removed}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function KeptAnswers({ kept, onBringBack }: { kept: SetAsideView; onBringBack(): void }) {
+  return (
+    <div className="proposal-actions">
+      <span className="muted small">{whySetAsideInWords(kept.why)}</span>
+      {kept.offersBringBack && (
+        <button type="button" onClick={onBringBack}>
+          Bring back
+        </button>
+      )}
+    </div>
+  );
+}
+
 function AcceptedNote({ accepted, past }: { accepted: AcceptedCard; past: boolean }) {
   return (
     <p className="muted small">
@@ -120,23 +169,32 @@ function AcceptedNote({ accepted, past }: { accepted: AcceptedCard; past: boolea
   );
 }
 
-export function ProposalCard({ open, accepted, past = false, ...answers }: ProposalCardProps) {
-  const state = proposalCardState(open, accepted);
+export function ProposalCard({ open, accepted, closed = NOT_KEPT, onBringBack = nothing, past = false, ...answers }: ProposalCardProps) {
+  const state = proposalCardState(open, accepted, closed);
+  const kept = state === "setAside" ? closed.kept : undefined;
   return (
     <div role="group" aria-label="Proposed change" className={`proposal-card is-${state}`}>
-      {open ? (
+      {open && (
         <>
           <OpenSummary open={open} />
           {open.notApplied !== null && <NotApplied reason={open.notApplied} />}
           <OpenAnswers open={open} {...answers} />
         </>
-      ) : (
+      )}
+      {kept && (
+        <>
+          <KeptSummary kept={kept} />
+          <KeptAnswers kept={kept} onBringBack={onBringBack} />
+        </>
+      )}
+      {!open && !kept && (
         <p>
           <strong>Proposed change</strong>
         </p>
       )}
       {state === "accepted" && accepted && <AcceptedNote accepted={accepted} past={past} />}
       {state === "undone" && accepted && <UndoneNote standing={accepted.standing} />}
+      {state === "broughtBack" && <p className="muted small">Brought back below</p>}
       {state === "discarded" && <p className="muted small">Discarded</p>}
     </div>
   );

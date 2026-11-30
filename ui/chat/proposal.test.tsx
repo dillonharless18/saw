@@ -63,7 +63,7 @@ describe("an edit Claude makes", () => {
     expect(bridge.writeCalls).toEqual([
       { track: "Synth", startBar: 1, endBar: 1, notes: BUSIER, variation: null, into: null },
     ]);
-    expect(provider.requests[0].tools.map((t) => t.name)).toEqual(["read_region", "write_notes", "copy_bars", "transform_notes", "set_project", "change_track", "mix_track", "set_view", "set_notes_behind"]);
+    expect(provider.requests[0].tools.map((t) => t.name)).toEqual(["read_region", "write_notes", "copy_bars", "transform_notes", "set_project", "change_track", "mix_track", "set_view", "set_notes_behind", "set_aside_proposals"]);
     const toolResultsClaudeIsGiven = provider.requests[1].messages.at(-1);
     expect(toolResultsClaudeIsGiven).toEqual({
       role: "toolResults",
@@ -130,15 +130,15 @@ describe("an edit Claude makes", () => {
     expect(SYSTEM_PROMPT).toContain("propose it again against the notes as they are now, which replaces the open one");
   });
 
-  it("is dropped by the card's Reject button", async () => {
+  it("is set aside by the card's Reject button", async () => {
     const { bridge, user } = await renderApp();
     const card = await askForEdit(user);
 
     await user.click(within(card).getByRole("button", { name: "Reject" }));
 
     expect(bridge.rejectCalls).toBe(1);
-    expect(await within(card).findByText(/Discarded/)).toBeTruthy();
-    expect(within(card).queryByRole("button")).toBeNull();
+    expect(await within(card).findByText("Rejected")).toBeTruthy();
+    expect(within(card).getAllByRole("button").map((button) => button.textContent)).toEqual(["Bring back"]);
     expect(bridge.acceptCalls).toEqual([]);
   });
 
@@ -175,7 +175,7 @@ describe("accepting and rejecting from the keyboard", () => {
     const secondCard = await askForEdit(second.user);
     await second.user.keyboard("{Escape}");
     expect(second.bridge.rejectCalls).toBe(1);
-    expect(await within(secondCard).findByText(/Discarded/)).toBeTruthy();
+    expect(await within(secondCard).findByText("Rejected")).toBeTruthy();
   });
 
   it("still sends on Enter when there is text in the chat box", async () => {
@@ -500,7 +500,7 @@ describe("variations", () => {
     ]);
     const cards = screen.getAllByRole("group", { name: "Proposed change" });
     expect(cards).toHaveLength(2);
-    expect(within(firstCard).getByText(/Discarded/)).toBeTruthy();
+    expect(within(firstCard).getByText("Replaced by a newer proposal")).toBeTruthy();
     expect(tabs(cards[1]).map((tab) => tab.textContent)).toEqual(["1 busy", "2 calm"]);
   });
 });
@@ -654,7 +654,7 @@ describe("a proposal that is overtaken", () => {
     expect(bridge.acceptCalls).toEqual([]);
   });
 
-  it("is shown as discarded when Claude proposes again", async () => {
+  it("is shown as replaced when Claude proposes again", async () => {
     const again: ToolCall = { ...writeCall, id: "w2" };
     const { user } = await renderApp([...proposes, asks(again), says("Second try.")]);
     const firstCard = await askForEdit(user);
@@ -664,7 +664,7 @@ describe("a proposal that is overtaken", () => {
 
     const cards = screen.getAllByRole("group", { name: "Proposed change" });
     expect(cards).toHaveLength(2);
-    expect(within(firstCard).getByText(/Discarded/)).toBeTruthy();
+    expect(within(firstCard).getByText("Replaced by a newer proposal")).toBeTruthy();
     expect(within(cards[1]).getByRole("button", { name: "Accept" })).toBeTruthy();
   });
 

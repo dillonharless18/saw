@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Selected } from "../bridge";
 import { createFakeBridge, settingsAsked, SOUNDS } from "../testing/fakeBridge";
 import { NO_VIEW_CHANGE, type ViewChange } from "../viewChange";
-import { changeTrackTool, claudeTools, copyBarsTool, NO_PROPOSALS, mixTrackTool, readRegionTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
+import { changeTrackTool, claudeTools, copyBarsTool, NO_PROPOSALS, mixTrackTool, readRegionTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
 import { TRANSFORM_OPERATION_TABLE } from "./toolRequests";
 
 describe("the read_region tool", () => {
@@ -766,6 +766,11 @@ describe("every tool the model is offered", () => {
     onMixed: () => {},
     onView: async () => ({ done: [], selection: null }),
     onSelected: () => {},
+    onBroughtBack: () => {},
+  });
+
+  it("ends with the tool for proposals set aside", () => {
+    expect(tools.at(-1)?.spec.name).toBe("set_aside_proposals");
   });
 
   it.each(tools.map((tool) => [tool.spec.name, tool.spec.inputSchema] as const))(
@@ -1235,5 +1240,84 @@ describe("a field of a tool that is not in use", () => {
       "INVALID_INPUT",
     );
     expect(bridge.mixCalls).toEqual([]);
+  });
+});
+
+describe("the set_aside_proposals tool", () => {
+  const LIST = { operation: "list", proposal: 0 };
+  const bringBack = (proposal: unknown) => ({ operation: "bring_back", proposal });
+
+  async function setAsideTwice(bridge: ReturnType<typeof createFakeBridge>) {
+    for (const bar of [1, 2]) {
+      await bridge.writeNotes({ track: "Synth", startBar: bar, endBar: bar, notes: "", variation: null, into: null });
+      await bridge.rejectProposal();
+    }
+  }
+
+  function tool(bridge = createFakeBridge()) {
+    const broughtBack: [number, number | undefined][] = [];
+    const setAside = setAsideProposalsTool(bridge, (from, project) => broughtBack.push([from, project.proposal?.id]));
+    return { bridge, setAside, broughtBack };
+  }
+
+  it("says so when none are set aside, asking the core once", async () => {
+    const { bridge, setAside } = tool();
+
+    expect(await setAside.run(LIST)).toBe("No proposals are set aside.");
+    expect(bridge.listCalls).toBe(1);
+  });
+
+  it("lists the ones set aside in the core's words, newest first", async () => {
+    const { bridge, setAside } = tool();
+    await setAsideTwice(bridge);
+
+    expect(await setAside.run(LIST)).toBe("2: rejected\n1: rejected");
+    expect(bridge.bringBackCalls).toEqual([]);
+  });
+
+  it("brings back the one it names, reports it to the app open under its new number, and answers the core's summary", async () => {
+    const { bridge, setAside, broughtBack } = tool();
+    await setAsideTwice(bridge);
+
+    const answer = await setAside.run(bringBack(1));
+
+    expect(bridge.bringBackCalls).toEqual([1]);
+    expect(broughtBack).toEqual([[1, 3]]);
+    expect(answer).toBe("Brought back proposal 1 as proposal 3, which is now open.");
+  });
+
+  it("passes on the core's refusal of a number that is not set aside, and reports nothing to the app", async () => {
+    const { bridge, setAside, broughtBack } = tool();
+    await setAsideTwice(bridge);
+
+    await expect(setAside.run(bringBack(99))).rejects.toThrow("Can't bring back: no proposal numbered 99 is set aside.");
+    expect(broughtBack).toEqual([]);
+  });
+
+  it("passes on the core's reason a kept proposal cannot come back", async () => {
+    const { bridge, setAside, broughtBack } = tool();
+    await setAsideTwice(bridge);
+    bridge.refuseBringBack = "Can't bring back: the track \u201cBass\u201d is gone";
+
+    await expect(setAside.run(bringBack(1))).rejects.toThrow("Can't bring back: the track \u201cBass\u201d is gone");
+    expect(broughtBack).toEqual([]);
+  });
+
+  it("refuses input it cannot make sense of, without asking the core", async () => {
+    const { bridge, setAside } = tool();
+    const malformed = [{ proposal: 1 }, { operation: "forget", proposal: 1 }, { operation: "bring_back" }, bringBack(0), bringBack(-1), bringBack(1.5), null];
+
+    for (const input of malformed) await expect(setAside.run(input), JSON.stringify(input)).rejects.toThrow("INVALID_INPUT");
+    expect(bridge.bringBackCalls).toEqual([]);
+    expect(bridge.listCalls).toBe(0);
+  });
+
+  it("has a schema strict tool use accepts", () => {
+    const { inputSchema } = tool().setAside.spec;
+    expect(inputSchema).toMatchObject({
+      properties: { operation: { type: "string", enum: ["list", "bring_back"] }, proposal: { type: "integer" } },
+      required: ["operation", "proposal"],
+      additionalProperties: false,
+    });
   });
 });

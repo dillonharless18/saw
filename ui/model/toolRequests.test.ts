@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { NO_VIEW_CHANGE } from "../viewChange";
-import { changeTrackRequest, copyBarsRequest, idsWithNames, mixTrackRequest, readRegionRequest, setNotesBehindRequest, setProjectRequest, setViewRequest, transformNotesRequest, writeNotesRequest } from "./toolRequests";
+import { changeTrackRequest, copyBarsRequest, idsWithNames, mixTrackRequest, readRegionRequest, setAsideProposalsRequest, setNotesBehindRequest, setProjectRequest, setViewRequest, transformNotesRequest, writeNotesRequest } from "./toolRequests";
 
 const refusalOf = (checked: object) => ("refusal" in checked ? checked.refusal : null);
 
@@ -350,5 +350,39 @@ describe("what set_notes_behind's input asks for", () => {
     for (const wrong of [{}, { on_others: "on" }, { all: "on", track: "Bass" }, { all: "maybe" }]) {
       expect(refusalOf(setNotesBehindRequest({ ...LEAVE, ...wrong })), JSON.stringify(wrong)).toMatch(/^INVALID_INPUT: set_notes_behind needs at least one of all/);
     }
+  });
+});
+
+describe("what set_aside_proposals' input asks for", () => {
+  it("is the list, or the proposal it names to bring back", () => {
+    expect(setAsideProposalsRequest({ operation: "list", proposal: 0 })).toEqual({ request: { operation: "list" } });
+    expect(setAsideProposalsRequest({ operation: "bring_back", proposal: 7 })).toEqual({ request: { operation: "bring_back", proposal: 7 } });
+  });
+
+  it("takes a proposal left out, or null, as one not in use", () => {
+    expect(setAsideProposalsRequest({ operation: "list" })).toEqual({ request: { operation: "list" } });
+    expect(setAsideProposalsRequest({ operation: "list", proposal: null })).toEqual({ request: { operation: "list" } });
+  });
+
+  it("brings back only a proposal number its field can carry", () => {
+    expect(setAsideProposalsRequest({ operation: "bring_back", proposal: 0xffff_ffff })).toMatchObject({ request: { proposal: 0xffff_ffff } });
+    expect(refusalOf(setAsideProposalsRequest({ operation: "bring_back", proposal: 0x1_0000_0000 }))).not.toBeNull();
+  });
+
+  it("is refused for no operation, one it does not know, a proposal that is not a number from 1, or a proposal named with the list", () => {
+    for (const wrong of [
+      {},
+      { proposal: 7 },
+      { operation: "forget", proposal: 7 },
+      { operation: "bring_back" },
+      { operation: "bring_back", proposal: 0 },
+      { operation: "bring_back", proposal: -3 },
+      { operation: "bring_back", proposal: 2.5 },
+      { operation: "bring_back", proposal: "7" },
+      { operation: "list", proposal: 7 },
+    ]) {
+      expect(refusalOf(setAsideProposalsRequest(wrong)), JSON.stringify(wrong)).toMatch(/^INVALID_INPUT: set_aside_proposals needs operation/);
+    }
+    expect(refusalOf(setAsideProposalsRequest(undefined))).toMatch(/^INVALID_INPUT: set_aside_proposals needs operation/);
   });
 });

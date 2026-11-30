@@ -72,12 +72,15 @@ import {
   type ClipId,
   NOTHING_SELECTED,
   type Selected,
+  type SetAsideView,
 } from "./bridge";
 
 const DEFAULT_GRID = 240;
 
 const NOT_DUPLICATED = "Could not duplicate";
 const NOT_PASTED = "Could not paste";
+const CANT_BRING_BACK = "Can't bring back";
+const NONE_SET_ASIDE: SetAsideView[] = [];
 const TRACK_NOT_ADDED = "Could not add a track";
 const TRACK_NOT_RENAMED = "Could not rename the track";
 const TRACK_NOT_DELETED = "Could not delete the track";
@@ -667,6 +670,22 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       .catch((error) => console.error("reject failed:", error));
   }, [bridge, proposal]);
 
+  const bringBack = useCallback(
+    (id: number) =>
+      bridge.bringBack(id).then(
+        ({ project }) => {
+          setWhole(project);
+          setNotice(clearedIfStartsWith(CANT_BRING_BACK));
+          return project;
+        },
+        (error) => {
+          setNotice(messageOf(error));
+          return null;
+        },
+      ),
+    [bridge],
+  );
+
   const hear = useCallback(
     (side: Hearing) => {
       if (!proposal || proposal.hearing === side) return;
@@ -898,6 +917,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           inputRef={chatInput}
           proposal={proposal}
           accepted={acceptedProposals}
+          setAside={whole?.setAside ?? NONE_SET_ASIDE}
+          onBringBack={bringBack}
           {...undoHistoryOf(project)}
           onUndoStep={undoStep}
           onProject={setWhole}

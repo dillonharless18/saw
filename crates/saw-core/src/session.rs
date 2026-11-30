@@ -1322,14 +1322,19 @@ impl Session {
     }
 
     fn make_track_step(&mut self, step: TrackStep) -> Result<SettingsChange, TrackChangeError> {
+        self.make_carded_step(step.command, step.card, WhySetAside::TrackChange)
+            .map_err(TrackChangeError::Refused)?
+            .ok_or(TrackChangeError::AlreadySo)
+    }
+
+    fn make_carded_step(&mut self, command: Command, card: String, why: WhySetAside) -> Result<Option<SettingsChange>, CommandError> {
         let had_proposal = self.proposal.is_some();
-        self.edit_closing_for(vec![step.command], WhySetAside::TrackChange).map_err(TrackChangeError::Refused)?;
-        let undo_step = self.history.undo_step_id().ok_or(TrackChangeError::AlreadySo)?;
-        Ok(SettingsChange {
+        self.edit_closing_for(vec![command], why)?;
+        Ok(self.history.undo_step_id().map(|undo_step| SettingsChange {
             step: undo_step,
-            changes: vec![step.card],
+            changes: vec![card],
             proposal_discarded: had_proposal && self.proposal.is_none(),
-        })
+        }))
     }
 
     pub fn write_notes(&mut self, write: NotesWrite) -> Result<&Proposal, WriteError> {

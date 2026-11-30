@@ -802,7 +802,7 @@ impl Session {
     }
 
     pub fn drag(&mut self, setting: LiveSetting) -> Result<(), CommandError> {
-        if !self.drag.as_ref().is_some_and(|open| open.moves_the_same_control_as(setting)) {
+        if !self.open_drag_moves_the_same_control_as(setting) {
             self.end_drag();
         }
         let back_to_start = apply_outside_history(&mut self.project, vec![setting.command()])?;
@@ -811,6 +811,14 @@ impl Session {
             None => Drag::started_at(setting, back_to_start),
         });
         Ok(())
+    }
+
+    fn open_drag_moves_the_same_control_as(&self, setting: LiveSetting) -> bool {
+        self.drag.as_ref().is_some_and(|open| open.moves_the_same_control_as(setting))
+    }
+
+    fn open_drag_has_moved_from_its_start(&self) -> bool {
+        self.drag.as_ref().is_some_and(|open| open.has_moved_from_its_start(&self.project))
     }
 
     pub fn end_drag(&mut self) -> Option<u64> {
@@ -880,7 +888,7 @@ impl Session {
     }
 
     pub fn has_unsaved_changes(&self) -> bool {
-        self.point_as_it_stands() != self.saved_at || self.drag.as_ref().is_some_and(|open| open.has_moved_from_its_start(&self.project))
+        self.point_as_it_stands() != self.saved_at || self.open_drag_has_moved_from_its_start()
     }
 
     pub fn project(&self) -> &Project {

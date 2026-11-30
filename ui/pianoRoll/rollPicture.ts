@@ -49,25 +49,25 @@ export interface GridLine {
   alpha: number;
 }
 
+export interface ShadedRect {
+  alpha: number;
+  rect: Rect;
+}
+
 export interface NotePaint {
   ghost: Rect | null;
-  body: { colour: Colour; alpha: number; rect: Rect } | null;
+  body: (ShadedRect & { colour: Colour }) | null;
   removalRing: Rect | null;
 }
 
 export interface AddedPaint {
-  fill: { alpha: number; rect: Rect } | null;
-  outline: { alpha: number; rect: Rect };
+  fill: ShadedRect | null;
+  outline: ShadedRect;
 }
 
 export interface BoxPaint {
   fill: Rect;
   outline: Rect;
-}
-
-export interface DrawnPaint {
-  alpha: number;
-  rect: Rect;
 }
 
 export interface RollPicture {
@@ -82,7 +82,7 @@ export interface RollPicture {
   notes: NotePaint[];
   added: AddedPaint[];
   box: BoxPaint | null;
-  drawn: DrawnPaint | null;
+  drawn: ShadedRect | null;
   playheadX: number;
 }
 
@@ -246,7 +246,7 @@ export function boxPaint(drag: Drag | null): BoxPaint | null {
   return { fill: { x, y, width, height }, outline: { x: x + 0.5, y: y + 0.5, width, height } };
 }
 
-export function drawnPaint(preview: DragDeltas, vp: Viewport): DrawnPaint | null {
+export function drawnPaint(preview: DragDeltas, vp: Viewport): ShadedRect | null {
   return preview.draw ? { alpha: velocityAlpha(NEW_NOTE_VELOCITY), rect: noteFill(noteRect(preview.draw, vp)) } : null;
 }
 

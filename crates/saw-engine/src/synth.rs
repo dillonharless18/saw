@@ -209,7 +209,7 @@ impl Voice {
         }
     }
 
-    fn tune(&mut self, pitch: u8, patch: Patch, sample_rate: f32) {
+    fn tune(&mut self, pitch: f32, patch: Patch, sample_rate: f32) {
         let sr = sample_rate;
         let freq = hz_of(pitch);
         let (first, second) = oscillators_against_the_pitch(patch.wave);
@@ -248,7 +248,7 @@ impl Voice {
             vibrato_come_in: 0.0,
             ..*self
         };
-        self.tune(key.pitch, patch, sample_rate);
+        self.tune(key.pitch as f32, patch, sample_rate);
         self.strike(key, patch, velocity, sample_rate);
         (self.stage, self.env) = attack_from(loudness, self.velocity_gain);
         self.opening_left = opening_from(opening_left, self.env);
@@ -442,7 +442,7 @@ impl<const VOICES: usize> Synth<VOICES> {
             end_frame,
             ..Voice::IDLE
         };
-        voice.tune(key.pitch, patch, self.sample_rate);
+        voice.tune(key.pitch as f32, patch, self.sample_rate);
         voice.strike(key, patch, velocity, self.sample_rate);
     }
 
@@ -501,8 +501,8 @@ const A4_HZ: f32 = 440.0;
 const A4_PITCH: f32 = 69.0;
 const SEMITONES_AN_OCTAVE: f32 = 12.0;
 
-fn hz_of(pitch: u8) -> f32 {
-    A4_HZ * 2f32.powf((pitch as f32 - A4_PITCH) / SEMITONES_AN_OCTAVE)
+fn hz_of(pitch: f32) -> f32 {
+    A4_HZ * 2f32.powf((pitch - A4_PITCH) / SEMITONES_AN_OCTAVE)
 }
 
 const NO_SECOND_OSCILLATOR: f32 = 0.0;
@@ -696,14 +696,14 @@ mod tests {
     #[test]
     fn a_high_fm_note_is_bent_less_so_that_its_overtones_stop_at_the_ceiling() {
         let (depth, ratio, sample_rate) = (3.0, 4.0, 48_000.0);
-        let low = hz_of(57);
+        let low = hz_of(57.0);
         assert_eq!(fm_depth_within_the_ceiling(depth, ratio, low, sample_rate), depth);
-        let high = hz_of(96);
+        let high = hz_of(96.0);
         let bent = fm_depth_within_the_ceiling(depth, ratio, high, sample_rate);
         assert!(bent < depth);
         let highest_overtone = high * (1.0 + ratio * (bent + 1.0));
         assert!((highest_overtone / (FM_OVERTONE_CEILING_OF_RATE * sample_rate) - 1.0).abs() < 1e-5);
-        assert_eq!(fm_depth_within_the_ceiling(depth, ratio, hz_of(127), sample_rate), 0.0);
+        assert_eq!(fm_depth_within_the_ceiling(depth, ratio, hz_of(127.0), sample_rate), 0.0);
     }
 
     const HELD: NoteKey = NoteKey { track: 1, pitch: 40, start_tick: 960 };

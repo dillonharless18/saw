@@ -341,7 +341,12 @@ const CYCLE_LEFT: CycleAsked = { cycleStartBar: null, cycleEndBar: null, cycleSt
 
 const isBeatOrNone = (value: unknown): value is number | null => value === null || isBeatNumber(value);
 
-function cycleAsked(startBar: unknown, endBar: unknown, startBeat: unknown, endBeat: unknown): CycleAsked | null {
+function cycleAsked({
+  cycle_start_bar: startBar,
+  cycle_end_bar: endBar,
+  cycle_start_beat: startBeat,
+  cycle_end_beat: endBeat,
+}: Record<string, unknown>): CycleAsked | null {
   if (noneAsked(startBar, endBar, startBeat, endBeat)) return CYCLE_LEFT;
   if (!isBarNumber(startBar) || !isBarNumber(endBar) || !isBeatOrNone(startBeat) || !isBeatOrNone(endBeat)) return null;
   return { cycleStartBar: startBar, cycleEndBar: endBar, cycleStartBeat: startBeat, cycleEndBeat: endBeat };
@@ -375,26 +380,32 @@ const setProjectNeeds = (input: unknown) =>
   `key_scale "${UNCHANGED}"); 0 leaves a setting alone, and "${UNCHANGED}" leaves the key alone. ` +
   `Got ${JSON.stringify(input)}`;
 
-export function setProjectRequest(input: unknown, scales: readonly Listed[]): Checked<ProjectSettings> {
-  const { length_bars, cycle_start_bar, cycle_end_bar, cycle_start_beat, cycle_end_beat, tempo_bpm, key_root, key_scale } = fieldsInUse(input, {
-    length_bars: NOT_IN_USE,
-    cycle_start_bar: NOT_IN_USE,
-    cycle_end_bar: NOT_IN_USE,
-    cycle_start_beat: NOT_IN_USE,
-    cycle_end_beat: NOT_IN_USE,
-    tempo_bpm: NOT_IN_USE,
-    key_root: UNCHANGED,
-    key_scale: UNCHANGED,
-  });
-  const cycle = cycleAsked(cycle_start_bar, cycle_end_bar, cycle_start_beat, cycle_end_beat);
+const SET_PROJECT_UNUSED = {
+  length_bars: NOT_IN_USE,
+  cycle_start_bar: NOT_IN_USE,
+  cycle_end_bar: NOT_IN_USE,
+  cycle_start_beat: NOT_IN_USE,
+  cycle_end_beat: NOT_IN_USE,
+  tempo_bpm: NOT_IN_USE,
+  key_root: UNCHANGED,
+  key_scale: UNCHANGED,
+};
+
+function settingsAsked(asked: Record<string, unknown>): ProjectSettings | null {
+  const { length_bars, tempo_bpm, key_root, key_scale } = asked;
+  const cycle = cycleAsked(asked);
   const key = keyAsked(key_root, key_scale);
-  if (!isBarOrNone(length_bars) || !isTempoOrNone(tempo_bpm) || !cycle || !key) return refused(setProjectNeeds(input));
-  const settings: ProjectSettings = { lengthBars: length_bars, ...cycle, tempoBpm: tempo_bpm, ...key };
-  if (!asksForAnySetting(settings)) return refused(setProjectNeeds(input));
-  if (settings.key !== null && !isKnown(settings.key.scale, scales)) {
-    const scaleIds = scales.map((scale) => scale.id);
-    return refused(`INVALID_INPUT: there is no scale "${settings.key.scale}". The scales are ${scaleIds.join(", ")}.`);
-  }
+  if (!isBarOrNone(length_bars) || !isTempoOrNone(tempo_bpm) || !cycle || !key) return null;
+  return { lengthBars: length_bars, ...cycle, tempoBpm: tempo_bpm, ...key };
+}
+
+const noSuchScale = (scale: string, scales: readonly Listed[]) =>
+  `INVALID_INPUT: there is no scale "${scale}". The scales are ${scales.map((each) => each.id).join(", ")}.`;
+
+export function setProjectRequest(input: unknown, scales: readonly Listed[]): Checked<ProjectSettings> {
+  const settings = settingsAsked(fieldsInUse(input, SET_PROJECT_UNUSED));
+  if (!settings || !asksForAnySetting(settings)) return refused(setProjectNeeds(input));
+  if (settings.key !== null && !isKnown(settings.key.scale, scales)) return refused(noSuchScale(settings.key.scale, scales));
   return { request: settings };
 }
 

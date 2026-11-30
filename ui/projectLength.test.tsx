@@ -1,6 +1,3 @@
-// Seam: the project's length, set by hand in the header, through the UI.
-// The bridge is faked at the IPC boundary; `respond` plays the Rust core.
-
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -9,13 +6,12 @@ import App from "./App";
 import type { ProjectView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
-import { addNoteByHand, click, GUTTER, project, useFixedRollSize } from "./testing/rollFixture";
+import { addNoteByHand, click, GUTTER, onLow, project, useFixedRollSize } from "./testing/rollFixture";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
-/** The fixture project made `bars` long, as the core would return it. */
-const lengthened = (bars: number): ProjectView => ({
+const lengthenedAsTheCoreReturnsIt = (bars: number): ProjectView => ({
   ...project,
   lengthBars: bars,
   lengthTicks: bars * 3_840,
@@ -25,7 +21,7 @@ const lengthened = (bars: number): ProjectView => ({
 async function renderApp() {
   const bridge = createFakeBridge(project);
   bridge.respond = (command) => ({
-    project: command.type === "setLength" ? lengthened(command.bars) : project,
+    project: command.type === "setLength" ? lengthenedAsTheCoreReturnsIt(command.bars) : project,
     notes: [],
   });
   const canvas = await renderLoaded(<App bridge={bridge} />);
@@ -49,7 +45,7 @@ describe("the Bars field", () => {
     expect(bars.value).toBe("8");
   });
 
-  it("hands the keyboard back after Enter, so the change can be undone at once", async () => {
+  it("hands the keyboard back after Enter, so the change can be undone at once, sending one command for the one change", async () => {
     const { bridge, bars, user } = await renderApp();
     await user.clear(bars);
     await user.type(bars, "8{Enter}");
@@ -60,7 +56,6 @@ describe("the Bars field", () => {
 
     expect(bridge.undoCalls).toBe(1);
     expect(bridge.toggleCalls).toBe(1);
-    // One command for one change: pressing Enter and leaving the field are not two.
     expect(bridge.commands).toEqual([{ type: "setLength", bars: 8 }]);
   });
 
@@ -69,7 +64,8 @@ describe("the Bars field", () => {
     await user.clear(bars);
     await user.type(bars, "8{Enter}");
     expect(bars.value).toBe("8");
-    bridge.respondHistory = () => ({ project, notes: [] }); // the core puts 2 bars back
+    const theCorePutsTwoBarsBack = () => ({ project, notes: [] });
+    bridge.respondHistory = theCorePutsTwoBarsBack;
 
     await user.keyboard("{Meta>}z{/Meta}");
 
@@ -88,12 +84,12 @@ describe("the Bars field", () => {
     await waitFor(() => expect(bars.value).toBe("2"));
   });
 
-  it("sets the length on leaving the field", async () => {
+  it("sets the length on leaving the field, not while typing", async () => {
     const { bridge, bars, user } = await renderApp();
 
     await user.clear(bars);
     await user.type(bars, "4");
-    expect(bridge.commands).toEqual([]); // not while typing
+    expect(bridge.commands).toEqual([]);
     await user.tab();
 
     expect(bridge.commands).toEqual([{ type: "setLength", bars: 4 }]);
@@ -109,7 +105,7 @@ describe("the Bars field", () => {
     expect(bridge.commands).toEqual([]);
   });
 
-  it("snaps back from a value that is not 1 to 999 without asking the core", async () => {
+  it("snaps back from a value that is not 1 to 999 without asking the core, saying what is allowed until a good value is entered", async () => {
     const { bridge, bars, user } = await renderApp();
     for (const nonsense of ["0", "1000", "-3", "2.5", ""]) {
       await user.click(bars);
@@ -117,12 +113,10 @@ describe("the Bars field", () => {
       if (nonsense) await user.type(bars, nonsense);
       await user.keyboard("{Enter}");
       expect(bars.value).toBe("2");
-      // And it says what is allowed.
       expect(screen.getByRole("alert").textContent).toContain("1 to 999 bars");
     }
     expect(bridge.commands).toEqual([]);
 
-    // The hint goes once a good value is entered.
     await user.click(bars);
     await user.clear(bars);
     await user.type(bars, "4{Enter}");
@@ -139,7 +133,7 @@ describe("the Bars field", () => {
 
   it("does not play, delete or pick variations while you type in it", async () => {
     const { bridge, bars, canvas, user } = await renderApp();
-    await click(canvas, { clientX: 90, clientY: 430 }); // select a note
+    await click(canvas, onLow);
     await user.click(bars);
     await user.keyboard("{Backspace}1 2");
     expect(bridge.toggleCalls).toBe(0);
@@ -154,17 +148,17 @@ describe("the roll after the length changes", () => {
     await user.type(bars, "4{Enter}");
     await act(async () => {});
 
-    // 4 bars now cross the same 768 px: 0.05 px per tick. Grid x 600 is tick 12_000, in bar 4.
-    await addNoteByHand(canvas, { clientX: GUTTER + 600, clientY: 230 });
+    const pxPerTickWithFourBarsAcrossTheSame768Px = 768 / (4 * 3_840);
+    const atTick12000InBar4 = { clientX: GUTTER + 12_000 * pxPerTickWithFourBarsAcrossTheSame768Px, clientY: 230 };
+    await addNoteByHand(canvas, atTick12000InBar4);
 
     expect(bridge.commands.at(-1)).toMatchObject({ type: "addNote", startTick: 12_000 });
   });
 
-  it("spans the project even when the cycle covers only part of it", async () => {
-    const bridge = createFakeBridge({ ...lengthened(4), cycleRange: { startTick: 3_840, endTick: 7_680 } });
+  it("spans the project even when the cycle covers only part of it, its left edge the project's start and not the cycle's", async () => {
+    const bridge = createFakeBridge({ ...lengthenedAsTheCoreReturnsIt(4), cycleRange: { startTick: 3_840, endTick: 7_680 } });
     const canvas = await renderLoaded(<App bridge={bridge} />);
 
-    // Grid x 0 is the start of the project (tick 0), not the start of the cycle.
     await addNoteByHand(canvas, { clientX: GUTTER + 1, clientY: 230 });
 
     expect(bridge.commands.at(-1)).toMatchObject({ type: "addNote", startTick: 0 });

@@ -173,6 +173,13 @@ describe("the roll's drawing calls", () => {
     expect(frame).toMatchSnapshot();
   });
 
+  it("draws the note the pencil is drawing, from the cell pressed to the grid line nearest the pointer", async () => {
+    const canvas = renderRoll({ pencil: true });
+    await pressAndMove(canvas, { clientX: GUTTER + 250, clientY: 230 }, { clientX: GUTTER + 310, clientY: 150 });
+    expect(frame.slice(-11, -8)).toEqual(["globalAlpha = 0.9043307086614174", "fillStyle = note-selected", "fillRect(240.5, 221, 71, 18)"]);
+    expect(frame).toMatchSnapshot();
+  });
+
   it("draws a hit being moved on the step grid", async () => {
     const canvas = renderRoll({ project: beat, pads: PADS, playheadTick: 0 });
     await pressAndMove(canvas, { clientX: PAD_GUTTER + 10, clientY: 450 }, { clientX: PAD_GUTTER + 60, clientY: 390 });

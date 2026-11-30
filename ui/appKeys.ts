@@ -227,7 +227,7 @@ const escapePutsThePencilDown: Rule = (press, state) =>
 const answerProposal: Rule = (press, state) => {
   if (!state.proposal) return NEXT_RULE;
   if (press.key === "Enter" && !press.repeat && !press.target.control) return taken({ type: "acceptProposal" });
-  if (press.key === "Escape") return taken({ type: "rejectProposal" });
+  if (press.key === "Escape") return takenOnce(press, { type: "rejectProposal" });
   return NEXT_RULE;
 };
 

@@ -11,7 +11,7 @@ beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
 const emptyCell = { clientX: GUTTER + 250, clientY: 230 };
-const threeStepsOn = { clientX: GUTTER + 300, clientY: 230 };
+const threeStepsOn = { clientX: GUTTER + 310, clientY: 230 };
 const pencilButton = () => screen.getByRole("button", { name: "Pencil" });
 const pencilIsOn = () => pencilButton().getAttribute("aria-pressed") === "true";
 
@@ -47,9 +47,10 @@ describe("turning the pencil on and off", () => {
   it("is not toggled by ⌘P or any other modified P", async () => {
     await renderApp();
 
-    for (const modifier of ["metaKey", "shiftKey", "altKey", "ctrlKey"]) await pressKey("p", { [modifier]: true });
-
-    expect(pencilIsOn()).toBe(false);
+    for (const modifier of ["metaKey", "shiftKey", "altKey", "ctrlKey"]) {
+      await pressKey("p", { [modifier]: true });
+      expect(pencilIsOn()).toBe(false);
+    }
   });
 
   it("is toggled by the toolbar button, which shows it pressed", async () => {

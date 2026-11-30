@@ -230,7 +230,7 @@ const PENCIL_SVG =
   "<path d='M2 18l1.5-5L14 2.5l3.5 3.5L7 16.5z' fill='white' stroke='black' stroke-width='1.2' stroke-linejoin='round'/>" +
   "<path d='M2 18l1.5-5 3.5 3.5z' fill='black'/></svg>";
 
-export const PENCIL_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(PENCIL_SVG)}") 2 18, crosshair`;
+export const PENCIL_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(PENCIL_SVG)}") 2 18, crosshair` as const;
 
 export type Cursor = "pointer" | "default" | "crosshair" | "ew-resize" | "grab" | typeof PENCIL_CURSOR;
 

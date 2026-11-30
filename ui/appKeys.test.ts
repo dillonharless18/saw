@@ -94,6 +94,7 @@ describe("the app's keyboard", () => {
     ["a held Enter does not accept", held("Enter"), withProposal, LEFT_ALONE],
     ["Enter on a button keeps its own meaning", press("Enter", { target: ON_BUTTON }), withProposal, LEFT_ALONE],
     ["Escape rejects an open proposal", press("Escape"), withProposal, taken({ type: "rejectProposal" })],
+    ["a held Escape rejects once", held("Escape"), withProposal, taken(null)],
     ["Escape rejects an open proposal before letting the selection go", press("Escape"), { ...withProposal, ...withNotes }, taken({ type: "rejectProposal" })],
     ["Enter does nothing with no proposal", press("Enter"), {}, LEFT_ALONE],
     ["Up moves the selected notes a semitone", press("ArrowUp"), withNotes, taken({ type: "moveNotes", deltaTicks: 0, deltaPitch: 1 })],

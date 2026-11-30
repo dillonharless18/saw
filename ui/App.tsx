@@ -712,7 +712,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       undo: () => show(bridge.undo()),
       redo: () => show(bridge.redo()),
       clearSelection: () => setSelection([]),
-      togglePencil: () => togglePencil(),
+      togglePencil,
       pencilOff: () => setPencil(false),
       togglePlayback: () => toggle(),
     };

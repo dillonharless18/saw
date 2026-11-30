@@ -526,12 +526,7 @@ button:disabled {
   flex: 1;
 }
 
-.track-switch[aria-pressed="true"] {
-  color: var(--text);
-  border-color: var(--accent);
-  background: var(--lit-fill);
-}
-
+.track-switch[aria-pressed="true"],
 .toolbar-switch[aria-pressed="true"] {
   color: var(--text);
   border-color: var(--accent);

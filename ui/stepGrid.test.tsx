@@ -228,7 +228,7 @@ describe("the pencil on the step grid", () => {
     const { bridge, canvas } = await renderDrums();
     await pressKey("p");
 
-    await drag(canvas, cell(2, SNARE), cell(4, KICK));
+    await drag(canvas, cell(2, SNARE), { ...cell(4, KICK), clientX: PAD_GUTTER + 4.8 * STEP_PX });
 
     expect(bridge.commands).toEqual([addHit(2, SNARE, 3 * GRID_STEP)]);
     expect(selected()).toBeNull();

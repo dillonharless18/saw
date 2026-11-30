@@ -66,7 +66,7 @@ export function drawnNote(from: Cell, to: Cell, lengthTicks: number, rows: Rows,
   const pitch = pitchAt(from.row, rows);
   const startTick = snapDown(from.tick, grid);
   if (pitch === null || startTick < 0 || startTick >= lengthTicks) return null;
-  const endTick = Math.min(Math.max(snapDown(to.tick, grid), startTick) + grid, lengthTicks);
+  const endTick = Math.min(Math.max(Math.round(to.tick / grid) * grid, startTick + grid), lengthTicks);
   return { pitch, startTick, durationTicks: endTick - startTick };
 }
 
@@ -142,7 +142,7 @@ export function gestureOutcome(
   const clicked = isClick(done);
   const effect = dragPreview(done, project.lengthTicks, vp, grid);
   const refs = done.notes.map(refOf);
-  if (effect.draw !== undefined) return drawOutcome(effect.draw, project);
+  if (done.kind === "draw") return drawOutcome(effect.draw ?? null, project);
   if (clicked && done.grabbed) return { select: [refOf(done.grabbed)] };
   if (effect.move) return moveOutcome(refs, effect.move);
   if (effect.resize !== undefined) return resizeOutcome(refs, effect.resize);

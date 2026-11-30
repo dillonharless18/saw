@@ -311,11 +311,15 @@ describe("what a finished gesture does", () => {
     });
   });
 
-  it("draws a pencil drag's note from the snapped start to the end of the step let go in, on the row pressed", () => {
-    const draw = gesture("draw", { x: 50, y: 230 }, { x: 100, y: 150 });
+  it("draws a pencil drag's note from the snapped start to the grid line nearest where it is let go, on the row pressed", () => {
+    const draw = gesture("draw", { x: 50, y: 230 }, { x: 115, y: 150 });
+    const shortOfALine = gesture("draw", { x: 50, y: 230 }, { x: 107, y: 230 });
 
     expect(gestureOutcome(draw, project, [], view, SIXTEENTH)).toEqual({
       edit: { type: "addNote", trackId: 1, pitch: 60, startTick: 480, durationTicks: 720, velocity: 100 },
+    });
+    expect(gestureOutcome(shortOfALine, project, [], view, SIXTEENTH)).toEqual({
+      edit: { type: "addNote", trackId: 1, pitch: 60, startTick: 480, durationTicks: 480, velocity: 100 },
     });
   });
 
@@ -344,7 +348,7 @@ describe("what a finished gesture does", () => {
   });
 
   it("shows the note being drawn while the pencil drags, and moves no selected notes", () => {
-    const draw = gesture("draw", { x: 50, y: 230 }, { x: 100, y: 230 });
+    const draw = gesture("draw", { x: 50, y: 230 }, { x: 115, y: 230 });
 
     expect(dragPreview(draw, 7_680, view, SIXTEENTH)).toEqual({ draw: { pitch: 60, startTick: 480, durationTicks: 720 } });
     expect(dragEffect(draw, 7_680, view, SIXTEENTH)).toBeNull();

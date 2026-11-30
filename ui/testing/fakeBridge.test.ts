@@ -284,6 +284,35 @@ describe("the fake bridge's respondTrackChange", () => {
   });
 });
 
+describe("the fake bridge's respondSettings for a cycle", () => {
+  const cycle = (cycleStartBar: number, cycleEndBar: number, cycleStartBeat: number | null, cycleEndBeat: number | null) =>
+    createFakeBridge(emptyProject).respondSettings(settingsAsked({ cycleStartBar, cycleEndBar, cycleStartBeat, cycleEndBeat }));
+
+  it("words a cycle of whole bars by its bars alone, from the first bar's line to past the last bar", () => {
+    const result = cycle(1, 2, null, null);
+
+    expect(result.changes).toEqual(["Cycle → bars 1 to 2"]);
+    expect(result.project.cycleRange).toEqual({ startTick: 0, endTick: 7_680 });
+  });
+
+  it("words a cycle in beats with both beats, starting on its start beat and ending after its end beat", () => {
+    const result = cycle(2, 2, 3, 4);
+
+    expect(result.changes).toEqual(["Cycle → bars 2 to 2 beats 3 to 4"]);
+    expect(result.project.cycleRange).toEqual({ startTick: 3_840 + 2 * 960, endTick: 3_840 + 4 * 960 });
+  });
+
+  it("words a missing beat as 0, the bar line for a start and the whole bar for an end", () => {
+    const startsInside = cycle(2, 3, 2, null);
+    const endsInside = cycle(1, 2, null, 1);
+
+    expect(startsInside.changes).toEqual(["Cycle → bars 2 to 3 beats 2 to 0"]);
+    expect(startsInside.project.cycleRange).toEqual({ startTick: 3_840 + 960, endTick: 3 * 3_840 });
+    expect(endsInside.changes).toEqual(["Cycle → bars 1 to 2 beats 0 to 1"]);
+    expect(endsInside.project.cycleRange).toEqual({ startTick: 0, endTick: 3_840 + 960 });
+  });
+});
+
 describe("the fake bridge's copyBars", () => {
   const copy = { fromStartBar: 1, fromEndBar: 1, toStartBar: 2, times: 1, variation: null, into: null };
 

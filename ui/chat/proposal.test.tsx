@@ -1,9 +1,3 @@
-// Seam: an AI edit from prompt to proposal to accept or reject, through the UI.
-//
-// The bridge is faked at the IPC boundary (it plays the Rust core, which
-// holds the proposal) and the model provider is scripted. The tool loop, the
-// write_notes tool, the chat panel and the app's keys run for real.
-
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -24,20 +18,20 @@ const writeCall: ToolCall = {
   name: "write_notes",
   input: { track: "Synth", start_bar: 1, end_bar: 1, notes: BUSIER },
 };
-/** Claude writes notes, then says what it did. */
 const proposes: Script[] = [asks(writeCall), says("I doubled the rhythm in bar 1.")];
+
+const busierInTheCoreLowGoesAndTwoEighthsComeIn = () => ({
+  range: { startTick: 0, endTick: 3_840 },
+  removed: [ref(low)],
+  added: [
+    { pitch: 50, startTick: 0, durationTicks: 480, velocity: 100 },
+    { pitch: 53, startTick: 480, durationTicks: 480, velocity: 90 },
+  ],
+});
 
 async function renderApp(scripts: Script[] = proposes, scripted?: ModelProvider) {
   const bridge = createFakeBridge(project);
-  // What the core would make of BUSIER: `low` goes, two eighths come in.
-  bridge.nextProposal = {
-    range: { startTick: 0, endTick: 3_840 },
-    removed: [ref(low)],
-    added: [
-      { pitch: 50, startTick: 0, durationTicks: 480, velocity: 100 },
-      { pitch: 53, startTick: 480, durationTicks: 480, velocity: 90 },
-    ],
-  };
+  bridge.nextProposal = busierInTheCoreLowGoesAndTwoEighthsComeIn();
   const provider = createScriptedProvider(...scripts);
   const canvas = await renderLoaded(<App bridge={bridge} createProvider={() => scripted ?? provider} />);
   return { bridge, provider, canvas, user: userEvent.setup() };
@@ -45,7 +39,8 @@ async function renderApp(scripts: Script[] = proposes, scripted?: ModelProvider)
 
 const chatBox = () => screen.findByLabelText("Ask Claude") as Promise<HTMLTextAreaElement>;
 
-/** Ask for an edit and wait for Claude's reply and its proposal card. */
+const letTheAppTakeInTheNewState = () => act(async () => {});
+
 async function askForEdit(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await chatBox());
   await user.keyboard("make this busier{Enter}");
@@ -54,7 +49,7 @@ async function askForEdit(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("an edit Claude makes", () => {
-  it("arrives as a proposal card under the reply, with the music unchanged", async () => {
+  it("arrives as a proposal card under the reply that produced it, with the music unchanged and Claude told it was only proposed", async () => {
     const { bridge, provider, user } = await renderApp();
 
     const card = await askForEdit(user);
@@ -63,16 +58,16 @@ describe("an edit Claude makes", () => {
       { track: "Synth", startBar: 1, endBar: 1, notes: BUSIER, variation: null, into: null },
     ]);
     expect(provider.requests[0].tools.map((t) => t.name)).toEqual(["read_region", "write_notes", "copy_bars", "transform_notes", "set_project", "change_track", "mix_track", "set_view", "set_notes_behind"]);
-    // Claude is told it was only proposed.
-    expect(provider.requests[1].messages.at(-1)).toEqual({
+    const toolResultsClaudeIsGiven = provider.requests[1].messages.at(-1);
+    expect(toolResultsClaudeIsGiven).toEqual({
       role: "toolResults",
       results: [{ callId: "w1", content: "Proposed 2 notes.", isError: false }],
     });
     expect(within(card).getByText(/2 notes in place of 1/)).toBeTruthy();
     expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
     expect(within(card).getByRole("button", { name: "Reject" })).toBeTruthy();
-    // The card belongs to the reply that produced it.
-    expect(card.closest("[data-entry]")?.textContent).toContain("I doubled the rhythm in bar 1.");
+    const replyHoldingTheCard = card.closest("[data-entry]");
+    expect(replyHoldingTheCard?.textContent).toContain("I doubled the rhythm in bar 1.");
     expect(bridge.acceptCalls).toEqual([]);
     expect(bridge.commands).toEqual([]);
   });
@@ -118,7 +113,7 @@ describe("an edit Claude makes", () => {
 });
 
 describe("accepting and rejecting from the keyboard", () => {
-  it("accepts on Enter and rejects on Escape from the empty chat box", async () => {
+  it("accepts on Enter, sending nothing to Claude, and rejects on Escape from the empty chat box", async () => {
     const first = await renderApp();
     const card = await askForEdit(first.user);
     expect(document.activeElement).toBe(await chatBox());
@@ -127,7 +122,7 @@ describe("accepting and rejecting from the keyboard", () => {
 
     expect(first.bridge.acceptCalls).toEqual([1]);
     expect(await within(card).findByText(/Accepted/)).toBeTruthy();
-    expect(first.provider.requests).toHaveLength(2); // nothing was sent to Claude
+    expect(first.provider.requests).toHaveLength(2);
     cleanup();
 
     const second = await renderApp();
@@ -207,7 +202,7 @@ describe("hearing the original or the proposal", () => {
     expect(within(card).getByRole("button", { name: "Original" }).getAttribute("aria-pressed")).toBe("false");
   });
 
-  it("flips on the A key from the piano roll, and back again", async () => {
+  it("flips on the A key from the piano roll, and back again, deciding and editing nothing", async () => {
     const { bridge, user } = await renderApp();
     const card = await askForEdit(user);
     (document.activeElement as HTMLElement).blur();
@@ -215,28 +210,26 @@ describe("hearing the original or the proposal", () => {
     fireEvent.keyDown(window, { key: "a" });
     await waitFor(() => expect(hearing()).toMatch(/original/i));
     expect(within(card).getByRole("button", { name: "Original" }).getAttribute("aria-pressed")).toBe("true");
-    // Let the app take in which side is playing before the key is pressed again.
-    await act(async () => {});
+    await letTheAppTakeInTheNewState();
 
     fireEvent.keyDown(window, { key: "A" });
     await waitFor(() => expect(hearing()).toMatch(/proposal/i));
 
     expect(bridge.hearCalls).toEqual(["original", "proposal"]);
-    // Listening is not deciding, and it edits nothing.
     expect(bridge.acceptCalls).toEqual([]);
     expect(bridge.rejectCalls).toBe(0);
     expect(bridge.commands).toEqual([]);
     expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
   });
 
-  it("flips from the card, and only when picking the side not already playing", async () => {
+  it("flips from the card, and only when picking the side not already playing, so a double click cannot flip back", async () => {
     const { bridge, user } = await renderApp();
     const card = await askForEdit(user);
 
-    await user.click(within(card).getByRole("button", { name: "Proposal" })); // already playing
+    const proposalAlreadyPlaying = within(card).getByRole("button", { name: "Proposal" });
+    await user.click(proposalAlreadyPlaying);
     expect(bridge.hearCalls).toEqual([]);
 
-    // Each button names its side, so a double click cannot flip back.
     await user.dblClick(within(card).getByRole("button", { name: "Original" }));
     await waitFor(() => expect(hearing()).toMatch(/original/i));
     expect(new Set(bridge.hearCalls)).toEqual(new Set(["original"]));
@@ -293,7 +286,6 @@ describe("variations", () => {
     name: "write_notes",
     input: { track: "Synth", start_bar: 1, end_bar: 1, notes: BUSIER, variation: label },
   });
-  /** Claude offers three alternatives in one turn, then describes them. */
   const threeVariations: Script[] = [
     asks(variation("v1", "busy"), variation("v2", "sparse"), variation("v3", "high")),
     says("Here are three takes."),
@@ -353,8 +345,8 @@ describe("variations", () => {
     fireEvent.keyDown(window, { key: "Enter" });
 
     expect(await within(card).findByText(/Accepted variation “sparse”/)).toBeTruthy();
-    // One accept, of the one proposal: the core applies its selected variation.
-    expect(bridge.acceptCalls).toEqual([1]);
+    const theOneProposal = 1;
+    expect(bridge.acceptCalls).toEqual([theOneProposal]);
     expect(within(card).queryByRole("tab")).toBeNull();
   });
 
@@ -379,28 +371,27 @@ describe("variations", () => {
   it("names the variation the core applied, not the one the UI last showed", async () => {
     const { bridge, user } = await renderApp(threeVariations);
     const card = await askForVariations(user);
-    // The core had already moved to "high" when the accept arrived.
-    bridge.respondAccept = () => ({ project, notes: [ref(low)], accepted: true, variation: "high" });
+    const acceptedOnceTheCoreHadMovedToHigh = () => ({ project, notes: [ref(low)], accepted: true, variation: "high" });
+    bridge.respondAccept = acceptedOnceTheCoreHadMovedToHigh;
 
     await user.click(within(card).getByRole("button", { name: "Accept" }));
 
     expect(await within(card).findByText(/Accepted variation “high”: 1 note written/)).toBeTruthy();
   });
 
-  it("picking the variation already shown switches back to the proposal while the original plays", async () => {
+  it("picking the variation already shown does nothing while it plays, and switches back to the proposal while the original plays", async () => {
     const { bridge, user } = await renderApp(threeVariations);
     await askForVariations(user);
     (document.activeElement as HTMLElement).blur();
     const hearing = () => screen.getByRole("status", { name: "Now hearing" }).textContent;
 
-    fireEvent.keyDown(window, { key: "1" }); // already shown and playing: nothing to do
+    fireEvent.keyDown(window, { key: "1" });
     await act(async () => {});
     expect(bridge.selectCalls).toEqual([]);
 
     fireEvent.keyDown(window, { key: "a" });
     await waitFor(() => expect(hearing()).toMatch(/original/));
-    // Let the app re-register its key handler with the new state before the next key.
-    await act(async () => {});
+    await letTheAppTakeInTheNewState();
     fireEvent.keyDown(window, { key: "1" });
     await waitFor(() => expect(hearing()).toMatch(/proposal/));
     expect(bridge.selectCalls).toEqual([0]);
@@ -448,7 +439,7 @@ describe("variations", () => {
     expect(bridge.selectCalls).toEqual([]);
   });
 
-  it("starts a new proposal when variations are asked for again", async () => {
+  it("starts a new proposal when variations are asked for again, the new answer's first write joining none", async () => {
     const more: Script[] = [asks(variation("v4", "busy"), variation("v5", "calm")), says("Two more.")];
     const { bridge, user } = await renderApp([...threeVariations, ...more]);
     const firstCard = await askForVariations(user);
@@ -456,8 +447,8 @@ describe("variations", () => {
     await user.keyboard("two more{Enter}");
     await screen.findByText("Two more.");
 
-    // The first write of the new answer does not join the old proposal.
-    expect(bridge.writeCalls.slice(3).map((w) => [w.variation, w.into])).toEqual([
+    const theNewAnswersWrites = bridge.writeCalls.slice(3);
+    expect(theNewAnswersWrites.map((w) => [w.variation, w.into])).toEqual([
       ["busy", null],
       ["calm", 2],
     ]);
@@ -475,7 +466,7 @@ describe("adding to a set of variations later", () => {
     input: { track: "Synth", start_bar: 1, end_bar: 1, notes: BUSIER, variation: label, extend },
   });
 
-  it("puts a fourth variation in the same proposal and on the same card", async () => {
+  it("puts a fourth variation in the same proposal and on the same card, under the message that first produced it", async () => {
     const { bridge, user } = await renderApp([
       asks(labelled("v1", "busy", false), labelled("v2", "sparse", false), labelled("v3", "high", false)),
       says("Here are three takes."),
@@ -495,7 +486,6 @@ describe("adding to a set of variations later", () => {
       ["high", 1],
       ["low", 1],
     ]);
-    // Still one proposal, so still one card: under the message that first produced it.
     const cards = screen.getAllByRole("group", { name: "Proposed change" });
     expect(cards).toHaveLength(1);
     expect(cards[0].closest("[data-entry]")?.textContent).toContain("Here are three takes.");
@@ -509,7 +499,7 @@ describe("adding to a set of variations later", () => {
 });
 
 describe("while Claude is still replying", () => {
-  it("shows the proposal card as soon as the notes are written", async () => {
+  it("shows the proposal card to act on as soon as the notes are written, and keeps one card once the reply is finished", async () => {
     let finish = () => {};
     const finished = new Promise<void>((resolve) => (finish = resolve));
     let turns = 0;
@@ -530,15 +520,14 @@ describe("while Claude is still replying", () => {
     await user.click(await chatBox());
     await user.keyboard("make this busier{Enter}");
 
-    // The reply is not finished, but the proposal is already there to act on.
-    await screen.findByText("I doubled");
+    const unfinishedReply = "I doubled";
+    await screen.findByText(unfinishedReply);
     const card = await screen.findByRole("group", { name: "Proposed change" });
     expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
     expect(bridge.writeCalls).toHaveLength(1);
 
     await act(async () => finish());
     await screen.findByText("I doubled the rhythm.");
-    // One card, now with the finished reply.
     const cards = screen.getAllByRole("group", { name: "Proposed change" });
     expect(cards).toHaveLength(1);
     expect(cards[0].closest("[data-entry]")?.textContent).toContain("I doubled the rhythm.");
@@ -606,16 +595,14 @@ describe("keys that must not accept by accident", () => {
 });
 
 describe("a proposal that is overtaken", () => {
-  it("is shown as discarded once a hand edit has rejected it in the core", async () => {
+  it("is shown as discarded once any hand edit has rejected it in the core, and Enter no longer accepts it", async () => {
     const { bridge, canvas, user } = await renderApp();
     const card = await askForEdit(user);
 
-    // Any hand edit: the core rejects the proposal first, so the project comes back without it.
     await addNoteByHand(canvas, { clientX: GUTTER + 250, clientY: 230 });
 
     expect(bridge.commands).toHaveLength(1);
     expect(await within(card).findByText(/Discarded/)).toBeTruthy();
-    // Enter no longer accepts anything.
     fireEvent.keyDown(window, { key: "Enter" });
     await act(async () => {});
     expect(bridge.acceptCalls).toEqual([]);
@@ -669,7 +656,6 @@ describe("a section Claude writes and then lays out", () => {
 
     const card = await askForEdit(user);
 
-    // The copy was sent into the proposal the write had opened, so there is one proposal and one card.
     expect(bridge.copyCalls).toEqual([
       { track: null, fromStartBar: 1, fromEndBar: 1, toStartBar: 2, times: 1, variation: null, into: 1 },
     ]);

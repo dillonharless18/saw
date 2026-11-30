@@ -1330,3 +1330,43 @@ fn an_edit_that_adds_a_note_which_took_over_and_ended_before_the_playhead_lets_t
     assert!(peak(&after[..ONE_MS]) > INAUDIBLE, "the A1 dies away rather than stopping dead");
     assert_eq!(peak(&after[LONGER_THAN_THE_RELEASE..]), 0.0, "then the track is silent, as D2 took it over and ended");
 }
+
+const A2: u8 = 45;
+const GLIDE_FRAMES: usize = SAMPLE_RATE as usize / 20;
+
+fn a1_overlapped_on_beat_3_by_a2() -> Project {
+    on_a_bass(vec![bass_note(A1, 0, 4), bass_note(A2, 2, 2)])
+}
+
+#[test]
+fn seeking_onto_a_bass_note_that_overlaps_an_earlier_one_or_into_where_it_would_glide_plays_it_from_the_first_sample_with_no_glide() {
+    let a2_alone = on_a_bass(vec![bass_note(A2, 2, 2)]);
+    for (how, seek_to) in [("onto its start", frame_of_beat(2)), ("into where it would glide", frame_of_beat(2) + GLIDE_FRAMES as u64 / 2)] {
+        let heard = played_from(&a1_overlapped_on_beat_3_by_a2(), seek_to, BEAT_FRAMES);
+
+        let alone = played_from(&a2_alone, seek_to, BEAT_FRAMES);
+        assert!(peak(&alone) > CLEARLY_HEARD, "{how}: A2 alone is heard ({})", peak(&alone));
+        let apart = furthest_apart(&heard, &alone);
+        assert!(apart < THE_SAME, "{how}: it is A2 alone, at its pitch, from the first sample ({apart} apart)");
+    }
+}
+
+#[test]
+fn clicking_the_ruler_onto_a_bass_note_that_overlaps_an_earlier_one_while_playing_strikes_it_as_if_the_two_only_touched() {
+    let a1_touching_a2_on_beat_3 = on_a_bass(vec![bass_note(A1, 0, 2), bass_note(A2, 2, 2)]);
+    let clicked_onto_beat_3_from_beat_2 = |project: &Project| {
+        let (mut handle, mut processor) = playing_until(project, frame_of_beat(1));
+        handle.seek(frame_of_beat(2));
+        left(&mut processor, BEAT_FRAMES)
+    };
+
+    let heard = clicked_onto_beat_3_from_beat_2(&a1_overlapped_on_beat_3_by_a2());
+
+    let touching = clicked_onto_beat_3_from_beat_2(&a1_touching_a2_on_beat_3);
+    assert!(peak(&touching) > CLEARLY_HEARD, "A2 is heard ({})", peak(&touching));
+    let apart = furthest_apart(&heard, &touching);
+    assert!(apart < THE_SAME, "A2 is struck at its own pitch from the first sample, with no glide ({apart} apart)");
+    let played_through = |project: &Project| played_from(project, 0, frame_of_beat(3) as usize)[frame_of_beat(2) as usize..].to_vec();
+    let apart = furthest_apart(&played_through(&a1_overlapped_on_beat_3_by_a2()), &played_through(&a1_touching_a2_on_beat_3));
+    assert!(apart > CLEARLY_HEARD, "the measure tells a glide apart: played through, the overlap glides ({apart} apart)");
+}

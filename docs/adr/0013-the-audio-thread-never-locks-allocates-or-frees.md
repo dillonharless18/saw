@@ -20,9 +20,12 @@ edits.
   report the playhead in ticks and to carry a position over to a new
   tempo (ADR 8). Each note also carries the frame until which it is
   heard: its end, or, on a sound that plays one note at a time, the
-  start of the note that takes its track over if that comes first. The
-  UI side works it out once, so starting part-way on such a track asks
-  each note one comparison and needs no room per track.
+  start of the note that takes its track over if that comes first. On
+  such a sound it also carries whether it glides in: whether the note it
+  takes over is written to end after it starts. The UI side works both
+  out once, so starting part-way on such a track asks each note one
+  comparison, a note on time asks one flag, and neither needs room per
+  track.
 - **Everything is handed over through lock-free queues.** `EngineHandle`
   pushes commands (play, stop, load, seek, audition) on an `rtrb` ring
   buffer of 256; the processor applies all that are waiting at the

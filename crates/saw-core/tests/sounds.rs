@@ -458,7 +458,7 @@ fn the_context_lists_the_tracks_in_order_with_what_each_plays() {
 
     let synth = context.find("\"Synth\" (a synth)").expect(&context);
     let drums = context.find(&format!("\"Drums\" (a drum kit: {PAD_WORDS_CLAUDE_READS_AND_WRITES})")).expect(&context);
-    let bass = context.find("\"Low end\" (a bass that plays one note at a time)").expect(&context);
+    let bass = context.find("\"Low end\" (a bass that plays one note at a time and glides into a note that starts before the one before it ends)").expect(&context);
     assert!(synth < drums && drums < bass, "{context}");
 }
 
@@ -489,7 +489,7 @@ fn the_context_counts_the_notes_in_each_bar_of_each_track_leaving_out_empty_bars
 
     assert!(context.contains("\"Synth\" (a synth): one clip, \"Synth\" every bar; 3 notes, by bar 1:2 3:1\n"), "{context}");
     assert!(context.contains("): one clip, \"Drums\" every bar; 1 note, by bar 2:1\n"), "{context}");
-    assert!(context.contains("\"Low end\" (a bass that plays one note at a time): one clip, \"Low end\" every bar; no notes\n"), "{context}");
+    assert!(context.contains("\"Low end\" (a bass that plays one note at a time and glides into a note that starts before the one before it ends): one clip, \"Low end\" every bar; no notes\n"), "{context}");
     assert!(context.contains("by bar"), "{context}");
     assert!(context.contains("bar:notes"), "the counts are explained: {context}");
 }
@@ -654,7 +654,7 @@ fn claude_is_told_which_track_is_a_bass() {
 
     let read = s.project().read_region(1, 1).unwrap();
 
-    assert!(read.contains("Track \"Low end\" (a bass that plays one note at a time)"), "{read}");
+    assert!(read.contains("Track \"Low end\" (a bass that plays one note at a time and glides into a note that starts before the one before it ends)"), "{read}");
     assert!(!read.contains("Track \"Synth\" (a"), "{read}");
 }
 

@@ -41,6 +41,7 @@ struct SequenceNote {
     start_frame: u64,
     end_frame: u64,
     heard_until: u64,
+    glides_in: bool,
     velocity: u8,
 }
 
@@ -58,7 +59,7 @@ impl SequenceNote {
     }
 }
 
-fn each_heard_until_its_track_is_taken_over(mut notes: Vec<SequenceNote>) -> Vec<SequenceNote> {
+fn as_heard_one_note_at_a_time(mut notes: Vec<SequenceNote>) -> Vec<SequenceNote> {
     let mut holding: HashMap<u32, usize> = HashMap::new();
     for this in 0..notes.len() {
         let note = notes[this];
@@ -68,6 +69,7 @@ fn each_heard_until_its_track_is_taken_over(mut notes: Vec<SequenceNote>) -> Vec
         match holding.get(&note.key.track).copied() {
             Some(held) if !takes_over(Some(notes[held].key), note.key) => notes[this].heard_until = note.start_frame,
             Some(held) => {
+                notes[this].glides_in = notes[held].end_frame > note.start_frame;
                 notes[held].heard_until = notes[held].heard_until.min(note.start_frame);
                 holding.insert(note.key.track, this);
             }
@@ -149,11 +151,12 @@ impl Sequence {
                     start_frame: frame(n.start_tick),
                     end_frame,
                     heard_until: end_frame,
+                    glides_in: false,
                     velocity: n.velocity,
                 }
             })
             .collect();
-        let notes = each_heard_until_its_track_is_taken_over(notes);
+        let notes = as_heard_one_note_at_a_time(notes);
         let (loop_start, loop_end) = project.loop_range();
         Self {
             notes,
@@ -561,6 +564,9 @@ impl AudioProcessor {
         match note.played {
             Played::Hit(_) if self.sequence.is_silent(note.level_slot) => {}
             Played::Hit(pad) => self.drums.strike(pad, note.key, note.level_slot, note.velocity, self.strips.levels()),
+            Played::OneAtATime(patch) if note.glides_in => {
+                self.one_note.glide_on(note.key, patch, note.level_slot, note.velocity, note.end_frame)
+            }
             Played::Held(_) | Played::OneAtATime(_) => self.hold(note),
         }
     }
@@ -636,6 +642,7 @@ mod tests {
             start_frame: start,
             end_frame: end,
             heard_until: end,
+            glides_in: false,
             velocity: 100,
         }
     }
@@ -645,7 +652,7 @@ mod tests {
     }
 
     fn heard_until(notes: Vec<SequenceNote>) -> Vec<u64> {
-        each_heard_until_its_track_is_taken_over(notes).iter().map(|n| n.heard_until).collect()
+        as_heard_one_note_at_a_time(notes).iter().map(|n| n.heard_until).collect()
     }
 
     #[test]
@@ -679,6 +686,50 @@ mod tests {
         ];
 
         assert_eq!(heard_until(notes), vec![100, 100, 100, 50, 50, 50]);
+    }
+
+    fn glides_in(notes: Vec<SequenceNote>) -> Vec<bool> {
+        as_heard_one_note_at_a_time(notes).iter().map(|n| n.glides_in).collect()
+    }
+
+    #[test]
+    fn a_note_glides_in_only_when_the_note_it_takes_over_is_written_to_end_after_it_starts() {
+        let a1 = bass(BASS_TRACK, A1, 0, 20);
+        let d2_overlapping = bass(BASS_TRACK, D2, 10, 30);
+        let e2_touching = bass(BASS_TRACK, E2, 30, 40);
+        let a1_after_a_gap = bass(BASS_TRACK, A1, 50, 60);
+
+        assert_eq!(glides_in(vec![a1, d2_overlapping, e2_touching, a1_after_a_gap]), vec![false, true, false, false]);
+    }
+
+    #[test]
+    fn a_note_after_one_that_took_over_and_ended_does_not_glide_though_the_note_taken_over_is_written_to_run_on() {
+        let long_a1 = bass(BASS_TRACK, A1, 0, 100);
+        let d2_taking_over = bass(BASS_TRACK, D2, 10, 20);
+        let e2_after_d2_ended = bass(BASS_TRACK, E2, 30, 40);
+
+        assert_eq!(glides_in(vec![long_a1, d2_taking_over, e2_after_d2_ended]), vec![false, true, false]);
+    }
+
+    #[test]
+    fn of_a_chord_overlapping_the_note_before_only_its_lowest_glides_in() {
+        let chord_after_a1 = vec![bass(BASS_TRACK, A1, 0, 100), bass(BASS_TRACK, D2, 50, 100), bass(BASS_TRACK, E2, 50, 100)];
+
+        assert_eq!(glides_in(chord_after_a1), vec![false, true, false]);
+    }
+
+    #[test]
+    fn a_note_never_glides_from_another_tracks_and_notes_that_play_chords_or_hit_pads_never_glide() {
+        let notes = vec![
+            bass(BASS_TRACK, A1, 0, 100),
+            note(Played::Held(SYNTH), BASS_TRACK + 10, A1, 0, 100),
+            note(Played::Hit(Pad::Kick), BASS_TRACK + 11, Pad::Kick.pitch(), 0, 100),
+            bass(OTHER_BASS_TRACK, D2, 10, 50),
+            note(Played::Held(SYNTH), BASS_TRACK + 10, D2, 10, 50),
+            note(Played::Hit(Pad::Kick), BASS_TRACK + 11, Pad::Kick.pitch(), 10, 50),
+        ];
+
+        assert_eq!(glides_in(notes), vec![false; 6]);
     }
 
     #[test]

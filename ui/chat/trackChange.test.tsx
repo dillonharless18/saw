@@ -192,6 +192,19 @@ describe("what Claude is told about changing tracks", () => {
     expect(told).toContain("a note that starts before the one before it ends cuts that one short");
     expect(told).toContain("do not write chords on it");
   });
+
+  it("is that on such a track an overlapping note glides and a touching one does not, and how to write each", async () => {
+    const { provider, user } = await renderApp();
+
+    await askClaude(user, "I need a bass", "I added a bass track.");
+
+    const told = provider.requests[0].system;
+    expect(told).toContain("a note that starts before the one before it ends cuts that one short and is glided into");
+    expect(told).toContain("the pitch slides from the one before to it, and it is not struck again");
+    expect(told).toContain("Notes that only touch, one ending where the next starts, do not glide");
+    expect(told).toContain("To slide into a note, start it a little before the one before it ends");
+    expect(told).toContain("when no slide is wanted, end each note where the next one starts or before");
+  });
 });
 
 describe("a track Claude mutes", () => {

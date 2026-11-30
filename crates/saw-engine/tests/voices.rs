@@ -718,16 +718,16 @@ fn a_bass_note_beside_a_chord_on_every_synth_voice_is_heard_and_so_is_every_note
 }
 
 #[test]
-fn a_bass_note_taking_over_or_struck_after_another_does_not_click() {
+fn a_bass_note_gliding_in_or_struck_after_another_does_not_click() {
     let alone = |pitch: u8, start: u64, length: u64, velocity: u8, frames: usize| {
         max_step(&played_from_its_start(&playing(Sound::Bass, vec![Note::new(pitch, start, length, velocity)]), frames))
     };
     let cases = [
-        ("taking over", BEAT, TWO_BEATS, VELOCITY, VELOCITY),
+        ("gliding", BEAT, TWO_BEATS, VELOCITY, VELOCITY),
         ("touching", BEAT, BEAT, VELOCITY, VELOCITY),
         ("in the release tail", BEAT + A_RELEASE_TAIL_IN, BEAT, VELOCITY, VELOCITY),
-        ("taking over softer", BEAT, TWO_BEATS, HARD, SOFT),
-        ("taking over harder", BEAT, TWO_BEATS, SOFT, HARD),
+        ("gliding to a softer note", BEAT, TWO_BEATS, HARD, SOFT),
+        ("gliding to a harder note", BEAT, TWO_BEATS, SOFT, HARD),
     ];
     for (how, second_starts, first_length, first_velocity, second_velocity) in cases {
         let frames = frame_of(THREE_BEATS) + SECOND / 2;
@@ -903,4 +903,108 @@ fn holding_these(sound: Sound, notes: Vec<Note>) -> (Project, TrackId) {
     let track = p.add_track_playing("Track", sound);
     p.place_clip(track, clip, 0);
     (p, track)
+}
+
+const GLIDE_FRAMES: usize = SECOND / 20;
+const A2: u8 = 45;
+const A2_HZ: f32 = 110.0;
+const E3: u8 = 52;
+const E3_HZ: f32 = 164.81;
+const A_SEMITONE: f32 = 1.059_463;
+const SEMITONES_AN_OCTAVE: f32 = 12.0;
+const HALF_WAY: f32 = 0.5;
+const ABOUT: f32 = 0.15;
+const UNTIL_WELL_AFTER_THE_GLIDE: usize = GLIDE_FRAMES + SECOND / 10;
+
+fn from_beat_2_of(notes: Vec<Note>) -> Vec<f32> {
+    played_from_its_start(&playing(Sound::Bass, notes), frame_of(THREE_BEATS))[frame_of(BEAT)..].to_vec()
+}
+
+fn a2_overlapped_on_beat_2_by(pitch: u8) -> Vec<f32> {
+    from_beat_2_of(vec![Note::new(A2, 0, TWO_BEATS, VELOCITY), Note::new(pitch, BEAT, BEAT, VELOCITY)])
+}
+
+fn semitones_up_from_a2(hz: f32) -> f32 {
+    SEMITONES_AN_OCTAVE * (hz / A2_HZ).log2()
+}
+
+fn in_tune(hz: f32, wanted: f32) -> bool {
+    (hz - wanted).abs() < wanted * IN_TUNE
+}
+
+#[test]
+fn a_bass_note_overlapping_one_an_octave_below_glides_up_to_it_through_the_pitches_between() {
+    let heard = a2_overlapped_on_beat_2_by(A3);
+
+    let part_way = pitch_hz(&heard[GLIDE_FRAMES / 4..GLIDE_FRAMES * 3 / 4], (A2_HZ * A3_HZ).sqrt());
+    assert!(A2_HZ * A_SEMITONE < part_way && part_way < A3_HZ / A_SEMITONE, "part-way it is between A2 and A3 ({part_way} Hz)");
+    let after_the_glide = pitch_hz(&heard[GLIDE_FRAMES..UNTIL_WELL_AFTER_THE_GLIDE], A3_HZ);
+    assert!(in_tune(after_the_glide, A3_HZ), "after the glide time it is A3 ({after_the_glide} Hz)");
+}
+
+#[test]
+fn a_bass_glide_of_a_fifth_takes_as_long_as_one_of_an_octave() {
+    for (how, pitch, hz) in [("a fifth", E3, E3_HZ), ("an octave", A3, A3_HZ)] {
+        let heard = a2_overlapped_on_beat_2_by(pitch);
+
+        let interval = semitones_up_from_a2(hz);
+        let part_way = pitch_hz(&heard[GLIDE_FRAMES / 4..GLIDE_FRAMES * 3 / 4], A2_HZ * 2f32.powf(HALF_WAY * interval / SEMITONES_AN_OCTAVE));
+        let share = semitones_up_from_a2(part_way) / interval;
+        assert!((share - HALF_WAY).abs() < ABOUT, "{how}: half-way through the glide time it is half-way there ({share} of the way)");
+        let late_in_the_glide = pitch_hz(&heard[GLIDE_FRAMES / 2..GLIDE_FRAMES], hz);
+        assert!(!in_tune(late_in_the_glide, hz), "{how}: late in the glide time it is not yet there ({late_in_the_glide} Hz)");
+        let after_the_glide = pitch_hz(&heard[GLIDE_FRAMES..UNTIL_WELL_AFTER_THE_GLIDE], hz);
+        assert!(in_tune(after_the_glide, hz), "{how}: after the glide time it is there ({after_the_glide} Hz)");
+    }
+}
+
+#[test]
+fn a_bass_note_that_only_touches_the_one_before_or_comes_after_a_gap_is_at_its_pitch_at_once() {
+    for (how, starts) in [("touching", BEAT), ("after a gap", BEAT + BEAT / 4)] {
+        let notes = vec![Note::new(A2, 0, BEAT, VELOCITY), Note::new(A3, starts, BEAT, VELOCITY)];
+
+        let heard = played_from_its_start(&playing(Sound::Bass, notes), frame_of(THREE_BEATS));
+
+        let at_once = pitch_hz(&heard[frame_of(starts)..frame_of(starts) + GLIDE_FRAMES / 2], A3_HZ);
+        assert!(in_tune(at_once, A3_HZ), "{how}: in the first half of a glide time it is already A3 ({at_once} Hz)");
+    }
+    let overlapping = a2_overlapped_on_beat_2_by(A3);
+    let gliding = pitch_hz(&overlapping[..GLIDE_FRAMES / 2], A3_HZ);
+    assert!(!in_tune(gliding, A3_HZ), "the measure tells a glide apart: overlapping, it is not yet A3 ({gliding} Hz)");
+}
+
+#[test]
+fn a_bass_note_gliding_in_on_the_same_pitch_is_heard_as_one_long_note_neither_struck_nor_plucked_again() {
+    let overlapping = vec![Note::new(A2, 0, TWO_BEATS, VELOCITY), Note::new(A2, BEAT, TWO_BEATS, VELOCITY)];
+    let frames = frame_of(THREE_BEATS) + SECOND / 2;
+
+    let heard = played_from_its_start(&playing(Sound::Bass, overlapping), frames);
+
+    let one_long_note = played_from_its_start(&playing(Sound::Bass, vec![Note::new(A2, 0, THREE_BEATS, VELOCITY)]), frames);
+    assert!(peak(&heard[frame_of(BEAT)..]) > 0.1, "the note is heard after the overlap ({})", peak(&heard[frame_of(BEAT)..]));
+    let apart = furthest_apart(&heard, &one_long_note);
+    assert!(apart < THE_SAME, "no dip, no second strike and no second pluck: it is one long note ({apart} apart)");
+}
+
+#[test]
+fn a_harder_bass_note_gliding_in_on_the_same_pitch_eases_to_its_loudness_over_the_glide_time_without_a_click() {
+    let long = |velocity: u8| played_from_its_start(&playing(Sound::Bass, vec![Note::new(A2, 0, THREE_BEATS, velocity)]), frame_of(THREE_BEATS));
+    let (soft, hard) = (long(SOFT), long(HARD));
+    let notes = vec![Note::new(A2, 0, TWO_BEATS, SOFT), Note::new(A2, BEAT, TWO_BEATS, HARD)];
+
+    let heard = played_from_its_start(&playing(Sound::Bass, notes), frame_of(THREE_BEATS));
+
+    let starts = frame_of(BEAT);
+    let cycle = (SAMPLE_RATE as f32 / A2_HZ).round() as usize;
+    let loudness = |samples: &[f32], from: usize| rms(samples[from..from + cycle].iter().copied());
+    let (before, just_after) = (loudness(&heard, starts - cycle), loudness(&heard, starts));
+    assert!(just_after < 1.25 * before, "the cycle after it starts is {just_after} against {before} the cycle before: no jump");
+    let half_way = starts + GLIDE_FRAMES / 2;
+    let (eased, soft_there, hard_there) = (loudness(&heard, half_way), loudness(&soft, half_way), loudness(&hard, half_way));
+    assert!(1.2 * soft_there < eased && eased < 0.85 * hard_there, "half-way it is {eased}, between {soft_there} soft and {hard_there} hard");
+    let after_the_glide = starts + GLIDE_FRAMES;
+    let apart = furthest_apart(&heard[after_the_glide..], &hard[after_the_glide..]);
+    assert!(apart < THE_SAME, "after the glide time it is the hard note held all along ({apart} apart)");
+    let steepest = max_step(&heard);
+    assert!(steepest <= max_step(&hard), "a step of {steepest} against {} of the hard note alone", max_step(&hard));
 }

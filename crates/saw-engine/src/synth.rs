@@ -9,6 +9,38 @@ const SETTLED_BELOW: f32 = 1e-6;
 
 const FULL: f32 = 1.0;
 
+const GLIDE_SECONDS: f32 = 0.05;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Slide {
+    from: f32,
+    to: f32,
+    steps: u32,
+    taken: u32,
+}
+
+impl Slide {
+    const fn still(at: f32) -> Slide {
+        Slide { from: at, to: at, steps: 0, taken: 0 }
+    }
+
+    fn over(from: f32, to: f32, steps: u32) -> Slide {
+        Slide { from, to, steps, taken: 0 }
+    }
+
+    fn now(self) -> f32 {
+        if self.is_moving() { self.from + (self.to - self.from) * self.taken as f32 / self.steps as f32 } else { self.to }
+    }
+
+    fn is_moving(self) -> bool {
+        self.taken < self.steps
+    }
+
+    fn stepped(self) -> Slide {
+        Slide { taken: (self.taken + 1).min(self.steps), ..self }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Wave {
     Saw,
@@ -177,11 +209,12 @@ struct Voice {
     phase_step: f32,
     second_phase: f32,
     second_step: f32,
+    pitch: Slide,
     vibrato_phase: f32,
     vibrato_come_in: f32,
     breath_noise: u32,
     fm_depth: f32,
-    velocity_gain: f32,
+    velocity_gain: Slide,
     env: f32,
     lowpass: f32,
     patch: Patch,
@@ -226,7 +259,8 @@ impl Voice {
         let cutoff_coeff = lowpass_coeff_at(patch.settled_cutoff_hz, sr);
         self.stage = Stage::Attack;
         self.breath_noise = breath_seed(key);
-        self.velocity_gain = velocity as f32 / 127.0;
+        self.pitch = Slide::still(key.pitch as f32);
+        self.velocity_gain = Slide::still(velocity_gain_of(velocity));
         self.patch = patch;
         self.attack_step = 1.0 / (patch.attack_s * sr);
         self.decay_step = (1.0 - patch.sustain_level) / (patch.decay_s * sr);
@@ -238,7 +272,7 @@ impl Voice {
     }
 
     fn take_over(&mut self, key: NoteKey, patch: Patch, level_slot: usize, velocity: u8, end_frame: u64, sample_rate: f32) {
-        let loudness = self.env * self.velocity_gain;
+        let loudness = self.env * self.velocity_gain.now();
         let opening_left = self.opening_left;
         *self = Voice {
             key,
@@ -250,8 +284,32 @@ impl Voice {
         };
         self.tune(key.pitch as f32, patch, sample_rate);
         self.strike(key, patch, velocity, sample_rate);
-        (self.stage, self.env) = attack_from(loudness, self.velocity_gain);
+        (self.stage, self.env) = attack_from(loudness, self.velocity_gain.now());
         self.opening_left = opening_from(opening_left, self.env);
+    }
+
+    fn can_glide_to(&self, key: NoteKey, patch: Patch) -> bool {
+        self.is_held() && self.key.track == key.track && self.patch == patch
+    }
+
+    fn glide_to(&mut self, key: NoteKey, level_slot: usize, velocity: u8, end_frame: u64, sample_rate: f32) {
+        let steps = (GLIDE_SECONDS * sample_rate).round() as u32;
+        *self = Voice {
+            key,
+            route: Route::Track(level_slot),
+            end_frame,
+            pitch: Slide::over(self.pitch.now(), key.pitch as f32, steps),
+            velocity_gain: Slide::over(self.velocity_gain.now(), velocity_gain_of(velocity), steps),
+            ..*self
+        };
+    }
+
+    fn next_glide(&mut self, sample_rate: f32) {
+        if self.pitch.is_moving() {
+            self.pitch = self.pitch.stepped();
+            self.velocity_gain = self.velocity_gain.stepped();
+            self.tune(self.pitch.now(), self.patch, sample_rate);
+        }
     }
 
     fn next_sample(&mut self, frame: u64, sample_rate: f32) -> f32 {
@@ -266,6 +324,7 @@ impl Voice {
             return 0.0;
         };
         (self.stage, self.env) = (stage, env);
+        self.next_glide(sample_rate);
         let vibrato = self.next_vibrato_ratio(sample_rate);
         let (step, second_step) = (self.phase_step * vibrato, self.second_step * vibrato);
         let wave = self.wave(step, second_step);
@@ -274,7 +333,7 @@ impl Voice {
         let sine = sine_under_the_saw(self.phase, self.patch.sine_under);
         advance(&mut self.phase, step);
         self.next_lowpass(raw);
-        (self.lowpass + sine) * self.env * self.velocity_gain * self.patch.gain
+        (self.lowpass + sine) * self.env * self.velocity_gain.now() * self.patch.gain
     }
 
     fn next_envelope(&self) -> Option<(Stage, f32)> {
@@ -317,7 +376,7 @@ impl Voice {
     }
 
     fn fm_bend(&self) -> f32 {
-        self.fm_depth * self.velocity_gain * (FM_BEND_LEFT_ONCE_SETTLED + (1.0 - FM_BEND_LEFT_ONCE_SETTLED) * self.opening_left)
+        self.fm_depth * self.velocity_gain.now() * (FM_BEND_LEFT_ONCE_SETTLED + (1.0 - FM_BEND_LEFT_ONCE_SETTLED) * self.opening_left)
     }
 
     fn with_breath(&mut self, wave: f32) -> f32 {
@@ -346,11 +405,12 @@ impl Voice {
         phase_step: 0.0,
         second_phase: 0.0,
         second_step: 0.0,
+        pitch: Slide::still(0.0),
         vibrato_phase: 0.0,
         vibrato_come_in: 0.0,
         breath_noise: NEVER_ZERO,
         fm_depth: 0.0,
-        velocity_gain: 0.0,
+        velocity_gain: Slide::still(0.0),
         env: 0.0,
         lowpass: 0.0,
         patch: SYNTH,
@@ -371,6 +431,10 @@ fn missed_least(voices: &[Voice]) -> usize {
             a.how_missed().cmp(&b.how_missed()).then(a.env.total_cmp(&b.env))
         })
         .unwrap_or(0)
+}
+
+fn velocity_gain_of(velocity: u8) -> f32 {
+    velocity as f32 / 127.0
 }
 
 fn attack_from(loudness: f32, velocity_gain: f32) -> (Stage, f32) {
@@ -451,6 +515,16 @@ impl<const VOICES: usize> Synth<VOICES> {
         let held = Some(voice.key).filter(|held| voice.is_held() && held.track == key.track);
         if takes_over(held, key) {
             voice.take_over(key, patch, level_slot, velocity, end_frame, self.sample_rate);
+        }
+    }
+
+    pub fn glide_on(&mut self, key: NoteKey, patch: Patch, level_slot: usize, velocity: u8, end_frame: u64) {
+        let slot = voice_of_track(&self.voices, key.track);
+        let voice = &self.voices[slot];
+        if self.voicing == Voicing::OneNotePerTrack && voice.can_glide_to(key, patch) && takes_over(Some(voice.key), key) {
+            self.voices[slot].glide_to(key, level_slot, velocity, end_frame, self.sample_rate);
+        } else {
+            self.note_on(key, patch, level_slot, velocity, end_frame);
         }
     }
 
@@ -739,6 +813,49 @@ mod tests {
         assert_eq!(opening_from(0.0, 0.75), 0.25);
         assert_eq!(opening_from(0.5, 0.75), 0.5);
         assert_eq!(opening_from(0.0, 1.5), 0.0);
+    }
+
+    #[test]
+    fn a_slide_moves_evenly_one_step_at_a_time_and_lands_exactly_on_its_end() {
+        let steps: Vec<f32> = std::iter::successors(Some(Slide::over(1.0, 4.0, 3)), |s| Some(s.stepped())).take(5).map(Slide::now).collect();
+
+        assert_eq!(steps, vec![1.0, 2.0, 3.0, 4.0, 4.0]);
+        assert!(!Slide::over(1.0, 4.0, 3).stepped().stepped().stepped().is_moving());
+    }
+
+    #[test]
+    fn a_still_slide_and_a_slide_of_no_steps_are_where_they_end() {
+        assert_eq!(Slide::still(2.5).now(), 2.5);
+        assert_eq!(Slide::still(2.5).stepped(), Slide::still(2.5));
+        assert_eq!(Slide::over(1.0, 4.0, 0).now(), 4.0);
+        assert!(!Slide::over(1.0, 4.0, 0).is_moving());
+    }
+
+    #[test]
+    fn a_voice_gliding_to_a_note_keeps_its_envelope_and_filter_and_slides_its_pitch_and_velocity_over_the_glide_time() {
+        let sample_rate = 1_000.0;
+        let held = Voice { key: HELD, pitch: Slide::still(40.0), velocity_gain: Slide::still(0.5), opening_left: 0.25, ..voice(Stage::Sustain, 0.5) };
+        let to = NoteKey { pitch: 52, start_tick: 1_920, ..HELD };
+        let mut gliding = held;
+
+        gliding.glide_to(to, 3, 127, 99, sample_rate);
+
+        assert_eq!((gliding.stage, gliding.env, gliding.opening_left), (Stage::Sustain, 0.5, 0.25));
+        assert_eq!((gliding.key, gliding.route, gliding.end_frame), (to, Route::Track(3), 99));
+        assert_eq!(gliding.pitch, Slide::over(40.0, 52.0, 50));
+        assert_eq!(gliding.velocity_gain, Slide::over(0.5, 1.0, 50));
+    }
+
+    #[test]
+    fn a_voice_glides_only_from_a_note_it_holds_on_the_same_track_with_the_same_patch() {
+        let held = Voice { key: HELD, ..voice(Stage::Sustain, 0.5) };
+        let next = NoteKey { start_tick: 1_920, ..HELD };
+
+        assert!(held.can_glide_to(next, held.patch));
+        assert!(!held.can_glide_to(next, BASS));
+        assert!(!held.can_glide_to(NoteKey { track: 2, ..next }, held.patch));
+        assert!(!Voice { stage: Stage::Release, ..held }.can_glide_to(next, held.patch));
+        assert!(!Voice::IDLE.can_glide_to(next, held.patch));
     }
 
     #[test]

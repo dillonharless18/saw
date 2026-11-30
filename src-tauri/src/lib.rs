@@ -240,6 +240,14 @@ enum ClipKindView {
     Midi,
 }
 
+impl From<&ClipContent> for ClipKindView {
+    fn from(content: &ClipContent) -> Self {
+        match content {
+            ClipContent::Midi { .. } => ClipKindView::Midi,
+        }
+    }
+}
+
 impl ClipView {
     fn of(on: ClipOnTimeline) -> Self {
         ClipView {
@@ -248,9 +256,7 @@ impl ClipView {
             start_tick: on.placement.start_tick,
             length_ticks: on.clip.length_ticks,
             end_tick: on.heard.end,
-            kind: match on.clip.content {
-                ClipContent::Midi { .. } => ClipKindView::Midi,
-            },
+            kind: (&on.clip.content).into(),
         }
     }
 }

@@ -25,7 +25,7 @@ impl History {
         project: &mut Project,
         commands: Vec<Command>,
     ) -> Result<Vec<NoteRef>, CommandError> {
-        if !changes_something(project, &commands) {
+        if changes_nothing_at_all(project, &commands) {
             return Ok(Vec::new());
         }
         let (touched, inverse) = apply_all_or_nothing(project, commands)?;
@@ -34,7 +34,10 @@ impl History {
     }
 
     pub(crate) fn record(&mut self, project: &Project, reversed_by: Vec<Command>) -> Option<u64> {
-        changes_something(project, &reversed_by).then(|| self.push_step(reversed_by))
+        if changes_nothing_at_all(project, &reversed_by) {
+            return None;
+        }
+        Some(self.push_step(reversed_by))
     }
 
     fn push_step(&mut self, reversed_by: Vec<Command>) -> u64 {
@@ -99,8 +102,8 @@ fn move_latest_step(
     }
 }
 
-pub(crate) fn changes_something(project: &Project, commands: &[Command]) -> bool {
-    !commands.iter().all(|c| project.changes_nothing(c))
+pub(crate) fn changes_nothing_at_all(project: &Project, commands: &[Command]) -> bool {
+    commands.iter().all(|c| project.changes_nothing(c))
 }
 
 pub(crate) fn apply_outside_history(project: &mut Project, commands: Vec<Command>) -> Result<Vec<Command>, CommandError> {

@@ -1,6 +1,6 @@
 use crate::Command;
 use crate::Project;
-use crate::history::changes_something;
+use crate::history::changes_nothing_at_all;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum LiveSetting {
@@ -44,7 +44,7 @@ impl Drag {
     }
 
     pub(crate) fn has_moved_from_its_start(&self, project: &Project) -> bool {
-        changes_something(project, &self.back_to_start)
+        !changes_nothing_at_all(project, &self.back_to_start)
     }
 
     pub(crate) fn back_to_start(self) -> Vec<Command> {

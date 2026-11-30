@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use rtrb::{Consumer, Producer, RingBuffer};
 use saw_core::{GlideTime, Pad, Project, Sound, TimelineNote};
 
+mod by_tick;
 mod drums;
 #[cfg(test)]
 mod each_track_on_its_own_strip;
@@ -21,8 +22,9 @@ pub use offline::render_offline;
 pub use regions::{AudioRegion, SampleBuffer};
 pub use stereo::Stereo;
 
+use by_tick::starting_on;
 use drums::DrumKit;
-use regions::{SequenceRegion, regions_in_frames, starting_on};
+use regions::{SequenceRegion, regions_in_frames};
 use route::Route;
 use samples::SamplePlayer;
 use strips::ChannelStrips;

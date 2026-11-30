@@ -1,5 +1,5 @@
 import { noteKey, noteKeys, type NoteRef, type NoteView, type ProjectView } from "../bridge";
-import { dragPreview, landed, NEW_NOTE_VELOCITY, snapDown, type Drag, type DragDeltas } from "./editing";
+import { dragPreview, landed, MAX_VELOCITY, NEW_NOTE_VELOCITY, snapDown, type Drag, type DragDeltas } from "./editing";
 import { noteRect, pitchToY, rowHeight, tickSpan, tickToX, type NoteLike, type Rect, type RollRow, type RowMark, type TickRange, type Viewport } from "./geometry";
 
 export type Colour =
@@ -108,6 +108,10 @@ const LABEL_X = 6;
 const WEAK_BEAT_CELL_ALPHA = 0.55;
 const BEAT_LINE_ALPHA = 0.6;
 const ORIGINAL_HEARD_ADDED_ALPHA = 0.7;
+const SILENT_NOTE_ALPHA = 0.55;
+const NOTE_ALPHA_GAINED_AT_FULL_VELOCITY = 0.45;
+const SILENT_PROPOSED_ALPHA = 0.45;
+const PROPOSED_ALPHA_GAINED_AT_FULL_VELOCITY = 0.35;
 
 const KEY_FILL: Record<RollRow["band"], Colour> = { white: "keyWhite", black: "keyBlack", pad: "keyWhite" };
 const GUTTER_FILL: Record<RollRow["band"], Colour> = { white: "surface", black: "keyBlack", pad: "surface" };
@@ -202,8 +206,9 @@ export function gridLines(meter: Pick<ProjectView, "ticksPerBeat" | "ticksPerBar
   return lines;
 }
 
-export const velocityAlpha = (velocity: number) => 0.55 + 0.45 * (velocity / 127);
-export const proposedVelocityAlpha = (velocity: number) => 0.45 + 0.35 * (velocity / 127);
+export const velocityAlpha = (velocity: number) => SILENT_NOTE_ALPHA + NOTE_ALPHA_GAINED_AT_FULL_VELOCITY * (velocity / MAX_VELOCITY);
+export const proposedVelocityAlpha = (velocity: number) =>
+  SILENT_PROPOSED_ALPHA + PROPOSED_ALPHA_GAINED_AT_FULL_VELOCITY * (velocity / MAX_VELOCITY);
 
 export interface NoteState {
   selected: ReadonlySet<string>;

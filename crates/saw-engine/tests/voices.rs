@@ -932,6 +932,14 @@ fn a2_overlapped_on_beat_2_by(pitch: u8) -> Vec<f32> {
     from_beat_2_of(a2_and_on_beat_2_overlapping_it(pitch))
 }
 
+fn a2_cycle() -> usize {
+    (SAMPLE_RATE as f32 / A2_HZ).round() as usize
+}
+
+fn a2_cycle_loudness(samples: &[f32], from: usize) -> f32 {
+    rms(samples[from..from + a2_cycle()].iter().copied())
+}
+
 fn semitones_up_from_a2(hz: f32) -> f32 {
     SEMITONES_AN_OCTAVE * (hz / A2_HZ).log2()
 }
@@ -1003,12 +1011,10 @@ fn a_harder_bass_note_gliding_in_on_the_same_pitch_eases_to_its_loudness_over_th
     let heard = played_from_its_start(&playing(Sound::Bass, notes), frame_of(THREE_BEATS));
 
     let starts = frame_of(BEAT);
-    let cycle = (SAMPLE_RATE as f32 / A2_HZ).round() as usize;
-    let loudness = |samples: &[f32], from: usize| rms(samples[from..from + cycle].iter().copied());
-    let (before, just_after) = (loudness(&heard, starts - cycle), loudness(&heard, starts));
+    let (before, just_after) = (a2_cycle_loudness(&heard, starts - a2_cycle()), a2_cycle_loudness(&heard, starts));
     assert!(just_after < NO_JUMP * before, "the cycle after it starts is {just_after} against {before} the cycle before: no jump");
     let half_way = starts + GLIDE_FRAMES / 2;
-    let (eased, soft_there, hard_there) = (loudness(&heard, half_way), loudness(&soft, half_way), loudness(&hard, half_way));
+    let [eased, soft_there, hard_there] = [&heard, &soft, &hard].map(|samples| a2_cycle_loudness(samples, half_way));
     assert!(CLEARLY_LOUDER * soft_there < eased && eased < CLEARLY_SOFTER * hard_there, "half-way it is {eased}, between {soft_there} soft and {hard_there} hard");
     let after_the_glide = starts + GLIDE_FRAMES;
     let apart = furthest_apart(&heard[after_the_glide..], &hard[after_the_glide..]);
@@ -1035,10 +1041,8 @@ const A_SECOND_PLUCK: f32 = 1.1;
 const CYCLES_OF_A2_IN_100_MS: usize = 12;
 
 fn loudest_cycle_of_a2_in_100_ms_against_the_one_before(heard: &[f32], starts: usize) -> f32 {
-    let cycle = (SAMPLE_RATE as f32 / A2_HZ).round() as usize;
-    let loudness = |from: usize| rms(heard[from..from + cycle].iter().copied());
-    let before = loudness(starts - cycle);
-    (0..CYCLES_OF_A2_IN_100_MS).map(|n| loudness(starts + n * cycle) / before).fold(0.0, f32::max)
+    let before = a2_cycle_loudness(heard, starts - a2_cycle());
+    (0..CYCLES_OF_A2_IN_100_MS).map(|n| a2_cycle_loudness(heard, starts + n * a2_cycle()) / before).fold(0.0, f32::max)
 }
 
 #[test]

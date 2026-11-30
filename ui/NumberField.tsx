@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 
 type NoOneValue = null;
+type ShownInAnEmptyBoxForNoOneValue = string;
+type ChangesWheneverTheCoreHasAnswered = unknown;
+type WidthInCharacters = number;
 
 export interface NumberFieldProps {
   label: string;
   value: number | NoOneValue;
-  placeholder?: string;
-  revision: unknown;
+  placeholder?: ShownInAnEmptyBoxForNoOneValue;
+  revision: ChangesWheneverTheCoreHasAnswered;
   min: number;
   max: number;
   pattern: RegExp;
   range: string;
-  size: number;
+  size: WidthInCharacters;
   unit?: string;
   onChange(value: number): void;
 }
@@ -24,7 +27,7 @@ const numberTyped = (draft: string, pattern: RegExp) => (pattern.test(draft.trim
 
 const leaveGivingKeysBack = (input: HTMLInputElement) => input.blur();
 
-function useDraftFollowingTheCore(value: number | NoOneValue, revision: unknown) {
+function useDraftFollowingTheCore(value: number | NoOneValue, revision: ChangesWheneverTheCoreHasAnswered) {
   const [draft, setDraft] = useState(shown(value));
   const [refused, setRefused] = useState(false);
   const backToTheCoresValue = () => {

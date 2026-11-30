@@ -4,7 +4,7 @@ import type { RulerColour, RulerColours, RulerLine, RulerPicture, Triangle } fro
 
 const COLOUR_TOKENS: Record<RulerColour, string> = {
   surface: "--surface",
-  loopRegion: "--loop-region",
+  cycleRegion: "--cycle-region",
   accent: "--accent",
   textMuted: "--text-muted",
   gridBarLine: "--grid-bar-line",
@@ -49,8 +49,8 @@ export function paintRuler(ctx: Ctx, colours: RulerColours, picture: RulerPictur
   fill(ctx, colours.surface, picture.background);
   ctx.save();
   clipToGrid(ctx, picture.gutter, picture.gridArea);
-  fill(ctx, colours.loopRegion, picture.loopShade);
-  fill(ctx, colours.accent, picture.loopBar);
+  fill(ctx, colours.cycleRegion, picture.cycleShade);
+  fill(ctx, colours.accent, picture.cycleBar);
   ctx.font = LABEL_FONT;
   ctx.textBaseline = "top";
   for (const line of picture.lines) paintLine(ctx, colours, line);

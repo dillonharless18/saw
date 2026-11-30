@@ -326,13 +326,13 @@ export const idsWithNames = (items: readonly Listed[]) => items.map((item) => `$
 
 const isKnown = (id: string, known: readonly Listed[]) => known.length === 0 || known.some((each) => each.id === id);
 
-type LoopAsked = Pick<ProjectSettings, "loopStartBar" | "loopEndBar">;
+type CycleAsked = Pick<ProjectSettings, "cycleStartBar" | "cycleEndBar">;
 
-const LOOP_LEFT: LoopAsked = { loopStartBar: null, loopEndBar: null };
+const CYCLE_LEFT: CycleAsked = { cycleStartBar: null, cycleEndBar: null };
 
-function loopAsked(startBar: unknown, endBar: unknown): LoopAsked | null {
-  if (startBar === null && endBar === null) return LOOP_LEFT;
-  return isBarNumber(startBar) && isBarNumber(endBar) ? { loopStartBar: startBar, loopEndBar: endBar } : null;
+function cycleAsked(startBar: unknown, endBar: unknown): CycleAsked | null {
+  if (startBar === null && endBar === null) return CYCLE_LEFT;
+  return isBarNumber(startBar) && isBarNumber(endBar) ? { cycleStartBar: startBar, cycleEndBar: endBar } : null;
 }
 
 type KeyAsked = Pick<ProjectSettings, "key" | "clearKey">;
@@ -349,8 +349,8 @@ function keyAsked(root: unknown, scale: unknown): KeyAsked | null {
   return null;
 }
 
-const asksForAnySetting = ({ lengthBars, loopStartBar, tempoBpm, key, clearKey }: ProjectSettings) =>
-  lengthBars !== null || loopStartBar !== null || tempoBpm !== null || key !== null || clearKey;
+const asksForAnySetting = ({ lengthBars, cycleStartBar, tempoBpm, key, clearKey }: ProjectSettings) =>
+  lengthBars !== null || cycleStartBar !== null || tempoBpm !== null || key !== null || clearKey;
 
 const setProjectNeeds = (input: unknown) =>
   "INVALID_INPUT: set_project needs at least one of length_bars (a whole number from 1), " +
@@ -368,10 +368,10 @@ export function setProjectRequest(input: unknown, scales: readonly Listed[]): Ch
     key_root: UNCHANGED,
     key_scale: UNCHANGED,
   });
-  const loop = loopAsked(loop_start_bar, loop_end_bar);
+  const cycle = cycleAsked(loop_start_bar, loop_end_bar);
   const key = keyAsked(key_root, key_scale);
-  if (!isBarOrNone(length_bars) || !isTempoOrNone(tempo_bpm) || !loop || !key) return refused(setProjectNeeds(input));
-  const settings: ProjectSettings = { lengthBars: length_bars, ...loop, tempoBpm: tempo_bpm, ...key };
+  if (!isBarOrNone(length_bars) || !isTempoOrNone(tempo_bpm) || !cycle || !key) return refused(setProjectNeeds(input));
+  const settings: ProjectSettings = { lengthBars: length_bars, ...cycle, tempoBpm: tempo_bpm, ...key };
   if (!asksForAnySetting(settings)) return refused(setProjectNeeds(input));
   if (settings.key !== null && !isKnown(settings.key.scale, scales)) {
     const scaleIds = scales.map((scale) => scale.id);

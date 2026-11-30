@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`the ruler's drawing calls > draws a loop that runs past the view's right edge 1`] = `
+exports[`the ruler's drawing calls > draws a cycle that runs past the view's right edge 1`] = `
 [
   "setTransform(1, 0, 0, 1, 0, 0)",
   "fillStyle = surface",
@@ -10,7 +10,7 @@ exports[`the ruler's drawing calls > draws a loop that runs past the view's righ
   "beginPath()",
   "rect(0, 0, 768, 22)",
   "clip()",
-  "fillStyle = loop-region",
+  "fillStyle = cycle-region",
   "fillRect(384, 0, 1152, 22)",
   "fillStyle = accent",
   "fillRect(384, 19, 1152, 3)",
@@ -88,7 +88,7 @@ exports[`the ruler's drawing calls > draws a number on every bar and a tick on e
   "beginPath()",
   "rect(0, 0, 768, 22)",
   "clip()",
-  "fillStyle = loop-region",
+  "fillStyle = cycle-region",
   "fillRect(96, 0, 384, 22)",
   "fillStyle = accent",
   "fillRect(96, 19, 384, 3)",
@@ -166,7 +166,7 @@ exports[`the ruler's drawing calls > draws a number on every bar and no beat tic
   "beginPath()",
   "rect(0, 0, 768, 22)",
   "clip()",
-  "fillStyle = loop-region",
+  "fillStyle = cycle-region",
   "fillRect(0, 0, 153.60000000000002, 22)",
   "fillStyle = accent",
   "fillRect(0, 19, 153.60000000000002, 3)",
@@ -330,7 +330,7 @@ exports[`the ruler's drawing calls > draws a number on every bar and no beat tic
 ]
 `;
 
-exports[`the ruler's drawing calls > draws a scrolled view, with the loop and playhead left of the grid clipped off 1`] = `
+exports[`the ruler's drawing calls > draws a scrolled view, with the cycle and playhead left of the grid clipped off 1`] = `
 [
   "setTransform(1, 0, 0, 1, 0, 0)",
   "fillStyle = surface",
@@ -340,7 +340,7 @@ exports[`the ruler's drawing calls > draws a scrolled view, with the loop and pl
   "beginPath()",
   "rect(0, 0, 768, 22)",
   "clip()",
-  "fillStyle = loop-region",
+  "fillStyle = cycle-region",
   "fillRect(-190, 0, 288, 22)",
   "fillStyle = accent",
   "fillRect(-190, 19, 288, 3)",
@@ -411,7 +411,7 @@ exports[`the ruler's drawing calls > draws the playhead's marker at the middle o
   "beginPath()",
   "rect(0, 0, 768, 22)",
   "clip()",
-  "fillStyle = loop-region",
+  "fillStyle = cycle-region",
   "fillRect(96, 0, 384, 22)",
   "fillStyle = accent",
   "fillRect(96, 19, 384, 3)",
@@ -489,7 +489,7 @@ exports[`the ruler's drawing calls > numbers every 2nd bar when bars are narrow 
   "beginPath()",
   "rect(0, 0, 768, 22)",
   "clip()",
-  "fillStyle = loop-region",
+  "fillStyle = cycle-region",
   "fillRect(4.800000000000001, 0, 19.2, 22)",
   "fillStyle = accent",
   "fillRect(4.800000000000001, 19, 19.2, 3)",
@@ -663,7 +663,7 @@ exports[`the ruler's drawing calls > numbers every 4th bar when bars are narrowe
   "beginPath()",
   "rect(0, 0, 768, 22)",
   "clip()",
-  "fillStyle = loop-region",
+  "fillStyle = cycle-region",
   "fillRect(96, 0, 96, 22)",
   "fillStyle = accent",
   "fillRect(96, 19, 96, 3)",

@@ -38,7 +38,7 @@
   --note-behind: rgb(255 255 255 / 0.32);
   --note-proposed: #8fe388;
   --playhead: #ffd166;
-  --loop-region: rgb(255 92 138 / 0.12);
+  --cycle-region: rgb(255 92 138 / 0.12);
   /* The project's key on the piano roll: a marker beside each of its notes, and a line along its root's rows. */
   --scale-marker: #6ea8ff;
   --scale-root-line: rgb(110 168 255 / 0.55);
@@ -68,7 +68,7 @@
     --note-behind: rgb(0 0 0 / 0.38);
     --note-proposed: #2f9e44;
     --playhead: #c98a00;
-    --loop-region: rgb(214 51 108 / 0.1);
+    --cycle-region: rgb(214 51 108 / 0.1);
     --scale-marker: #2463eb;
     --scale-root-line: rgb(36 99 235 / 0.5);
   }

@@ -101,7 +101,7 @@ describe("following the playhead", () => {
     expect(follow(bars1to2, 2 * BAR, limits)).toEqual({ startTick: 2 * BAR, endTick: 4 * BAR });
   });
 
-  it("pages back when the playhead jumps to before the view (a loop wrapping round)", () => {
+  it("pages back when the playhead jumps to before the view (a cycle wrapping round)", () => {
     const later = { startTick: 4 * BAR, endTick: 6 * BAR };
     expect(follow(later, 0, limits)).toEqual({ startTick: 0, endTick: 2 * BAR });
   });

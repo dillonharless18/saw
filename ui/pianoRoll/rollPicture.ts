@@ -15,7 +15,7 @@ export type Colour =
   | "noteBehind"
   | "noteProposed"
   | "playhead"
-  | "loopRegion"
+  | "cycleRegion"
   | "scaleMarker"
   | "scaleRootLine";
 
@@ -70,7 +70,7 @@ export interface RollPicture {
   rows: RowPaint[];
   gutter: number;
   gridArea: Rect;
-  loop: Fill;
+  cycle: Fill;
   cells: CellColumn[] | null;
   lines: GridLine[];
   behind: Rect[];
@@ -88,7 +88,7 @@ export interface RollScene {
   selection: readonly NoteRef[];
   drag: Drag | null;
   grid: number;
-  loop: TickRange;
+  cycle: TickRange;
   rows: readonly RollRow[];
   gutter: number;
 }
@@ -240,9 +240,9 @@ export function boxPaint(drag: Drag | null): BoxPaint | null {
   return { fill: { x, y, width, height }, outline: { x: x + 0.5, y: y + 0.5, width, height } };
 }
 
-export function loopFill(loop: TickRange, vp: Viewport): Fill {
-  const x = tickToX(loop.startTick, vp);
-  return { colour: "loopRegion", rect: { x, y: 0, width: tickToX(loop.endTick, vp) - x, height: vp.height } };
+export function cycleFill(cycle: TickRange, vp: Viewport): Fill {
+  const x = tickToX(cycle.startTick, vp);
+  return { colour: "cycleRegion", rect: { x, y: 0, width: tickToX(cycle.endTick, vp) - x, height: vp.height } };
 }
 
 export function rollPicture(scene: RollScene): RollPicture {
@@ -263,7 +263,7 @@ export function rollPicture(scene: RollScene): RollPicture {
     rows: scene.rows.map((row) => rowPaint(row, vp, gutter)),
     gutter,
     gridArea: { x: 0, y: 0, width: vp.width, height: vp.height },
-    loop: loopFill(scene.loop, vp),
+    cycle: cycleFill(scene.cycle, vp),
     cells,
     lines: gridLines(project, vp, grid, cells !== null),
     behind: scene.behind.map((note) => behindOutline(noteRect(note, vp))),

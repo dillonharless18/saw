@@ -20,7 +20,7 @@ const THEME_TOKENS = [
   "--note-behind",
   "--note-proposed",
   "--playhead",
-  "--loop-region",
+  "--cycle-region",
   "--scale-marker",
   "--scale-root-line",
 ];
@@ -40,7 +40,7 @@ const inC: ProjectView = {
   ...project,
   notes: [low, middle, high],
   key: { root: 0, scale: "major", pitchClasses: [0, 2, 4, 5, 7, 9, 11] },
-  loopRange: { startTick: 960, endTick: 4_800 },
+  cycleRange: { startTick: 960, endTick: 4_800 },
 };
 
 function proposalHearing(hearing: ProposalView["hearing"]): ProposalView {
@@ -112,7 +112,7 @@ describe("the roll's drawing calls", () => {
     });
   }
 
-  it("draws notes in a key over the loop, with the other tracks' notes behind and the playhead", () => {
+  it("draws notes in a key over the cycle, with the other tracks' notes behind and the playhead", () => {
     renderRoll({ behind: [other] });
     expect(frame).toMatchSnapshot();
   });

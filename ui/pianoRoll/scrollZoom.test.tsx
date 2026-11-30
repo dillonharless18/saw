@@ -171,7 +171,7 @@ describe("following playback", () => {
     expect(await tickAt(bridge, canvas, 100)).toBe(2_160); // tick 2_250, snapped down
   });
 
-  it("pages back when the loop wraps round", async () => {
+  it("pages back when the cycle wraps round", async () => {
     const { bridge, canvas } = await renderApp();
     await zoom(canvas, 0.25, 767); // ticks 5_760 to 7_680
     await act(async () => bridge.emitPlayhead(7_000));

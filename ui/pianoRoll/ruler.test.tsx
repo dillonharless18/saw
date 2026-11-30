@@ -53,28 +53,28 @@ describe("the ruler", () => {
 const BAR_PX = 384;
 const BEAT_PX = 96;
 const at = (x: number) => ({ clientX: GUTTER + x });
-const setLoop = (startTick: number, endTick: number) => ({ type: "setLoop", startTick, endTick });
+const setCycle = (startTick: number, endTick: number) => ({ type: "setCycle", startTick, endTick });
 
-describe("setting the loop on the ruler", () => {
-  it("loops the bars a drag passes over", async () => {
+describe("setting the cycle on the ruler", () => {
+  it("sets the cycle to the bars a drag passes over", async () => {
     const { bridge, ruler } = await renderApp();
 
     // From inside bar 2 to further inside bar 2: all of bar 2.
     await drag(ruler, at(BAR_PX + 40), at(BAR_PX + 200));
 
-    expect(bridge.commands).toEqual([setLoop(3_840, 7_680)]);
+    expect(bridge.commands).toEqual([setCycle(3_840, 7_680)]);
     // A drag is not a click: the playhead stays where it was.
     expect(bridge.seekCalls).toEqual([]);
   });
 
   it("works the same dragged right to left, across a bar line", async () => {
     const { bridge, ruler } = await renderApp();
-    bridge.respond = () => ({ project: { ...project, loopRange: { startTick: 3_840, endTick: 7_680 } }, notes: [] });
+    bridge.respond = () => ({ project: { ...project, cycleRange: { startTick: 3_840, endTick: 7_680 } }, notes: [] });
     await drag(ruler, at(BAR_PX + 40), at(BAR_PX + 200));
 
     await drag(ruler, at(BAR_PX + 50), at(BAR_PX - 50));
 
-    expect(bridge.commands.at(-1)).toEqual(setLoop(0, 7_680));
+    expect(bridge.commands.at(-1)).toEqual(setCycle(0, 7_680));
   });
 
   it("snaps to beats instead of bars with Option held", async () => {
@@ -83,18 +83,18 @@ describe("setting the loop on the ruler", () => {
     // From inside beat 2 of bar 1 to inside beat 3: those two beats.
     await drag(ruler, at(BEAT_PX + 10), at(2 * BEAT_PX + 60), { altKey: true });
 
-    expect(bridge.commands).toEqual([setLoop(960, 2_880)]);
+    expect(bridge.commands).toEqual([setCycle(960, 2_880)]);
   });
 
-  it("keeps the loop inside the project when the drag runs past its end", async () => {
+  it("keeps the cycle inside the project when the drag runs past its end", async () => {
     const { bridge, ruler } = await renderApp();
     await drag(ruler, at(BAR_PX + 40), at(2 * BAR_PX + 500));
-    expect(bridge.commands).toEqual([setLoop(3_840, 7_680)]);
+    expect(bridge.commands).toEqual([setCycle(3_840, 7_680)]);
   });
 
-  it("sends nothing when the drag ends on the loop there already is", async () => {
+  it("sends nothing when the drag ends on the cycle there already is", async () => {
     const { bridge, ruler } = await renderApp();
-    await drag(ruler, at(40), at(BAR_PX + 200)); // both bars: the fixture's loop
+    await drag(ruler, at(40), at(BAR_PX + 200)); // both bars: the fixture's cycle
     expect(bridge.commands).toEqual([]);
   });
 
@@ -105,21 +105,21 @@ describe("setting the loop on the ruler", () => {
     expect(bridge.seekCalls).toEqual([2_400]);
   });
 
-  it("goes back to looping the whole project on a double-click", async () => {
+  it("sets the cycle back to the whole project on a double-click", async () => {
     const { bridge, ruler } = await renderApp();
-    bridge.respond = () => ({ project: { ...project, loopRange: { startTick: 3_840, endTick: 7_680 } }, notes: [] });
+    bridge.respond = () => ({ project: { ...project, cycleRange: { startTick: 3_840, endTick: 7_680 } }, notes: [] });
     await drag(ruler, at(BAR_PX + 40), at(BAR_PX + 200));
 
     await act(async () => {
       fireEvent.doubleClick(ruler, at(100));
     });
 
-    expect(bridge.commands.at(-1)).toEqual(setLoop(0, 7_680));
+    expect(bridge.commands.at(-1)).toEqual(setCycle(0, 7_680));
   });
 
-  it("leaves the loop alone on a double-click over the key gutter", async () => {
+  it("leaves the cycle alone on a double-click over the key gutter", async () => {
     const { bridge, ruler } = await renderApp();
-    bridge.respond = () => ({ project: { ...project, loopRange: { startTick: 3_840, endTick: 7_680 } }, notes: [] });
+    bridge.respond = () => ({ project: { ...project, cycleRange: { startTick: 3_840, endTick: 7_680 } }, notes: [] });
     await drag(ruler, at(BAR_PX + 40), at(BAR_PX + 200));
 
     await act(async () => {
@@ -148,7 +148,7 @@ describe("setting the loop on the ruler", () => {
     await act(async () => {
       fireEvent.mouseUp(window, { button: 0, ...at(BAR_PX + 100) });
     });
-    expect(bridge.commands).toEqual([setLoop(3_840, 7_680)]);
+    expect(bridge.commands).toEqual([setCycle(3_840, 7_680)]);
   });
 
   it("is abandoned with Escape", async () => {
@@ -163,9 +163,9 @@ describe("setting the loop on the ruler", () => {
     expect(bridge.seekCalls).toEqual([]);
   });
 
-  it("puts the playhead at the loop's start for a click past the loop's end", async () => {
+  it("puts the playhead at the cycle's start for a click past the cycle's end", async () => {
     // Playback could only wrap from there, so that is where the engine goes too.
-    const bridge = createFakeBridge({ ...project, loopRange: { startTick: 0, endTick: 3_840 } });
+    const bridge = createFakeBridge({ ...project, cycleRange: { startTick: 0, endTick: 3_840 } });
     await renderLoaded(<App bridge={bridge} />);
 
     await click(screen.getByLabelText("Ruler"), at(BAR_PX + 100));
@@ -173,7 +173,7 @@ describe("setting the loop on the ruler", () => {
     expect(bridge.seekCalls).toEqual([0]);
   });
 
-  it("does not start a loop from over the key gutter", async () => {
+  it("does not start a cycle from over the key gutter", async () => {
     const { bridge, ruler } = await renderApp();
     await drag(ruler, { clientX: GUTTER - 10 }, at(BAR_PX + 200));
     expect(bridge.commands).toEqual([]);

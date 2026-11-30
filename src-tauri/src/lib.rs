@@ -41,7 +41,7 @@ struct ProjectView {
     ticks_per_bar: u64,
     length_bars: u32,
     length_ticks: u64,
-    loop_range: TickRange,
+    cycle_range: TickRange,
     key: Option<KeyView>,
     tracks: Vec<TrackView>,
     others_shown: bool,
@@ -338,7 +338,7 @@ impl ProjectView {
             ticks_per_bar: ts.ticks_per_bar(),
             length_bars: project.length_bars(),
             length_ticks: project.length_ticks(),
-            loop_range: TickRange {
+            cycle_range: TickRange {
                 start_tick,
                 end_tick,
             },
@@ -460,7 +460,7 @@ enum CommandDto {
         track_id: u32,
         sound: String,
     },
-    SetLoop {
+    SetCycle {
         start_tick: u64,
         end_tick: u64,
     },
@@ -521,7 +521,7 @@ impl TryFrom<CommandDto> for Command {
                 notes: notes.into_iter().map(|n| (n.note.into(), n.velocity)).collect(),
             },
             CommandDto::SetLength { bars } => Command::SetLength { bars },
-            CommandDto::SetLoop { start_tick, end_tick } => Command::SetLoop { start_tick, end_tick },
+            CommandDto::SetCycle { start_tick, end_tick } => Command::SetLoop { start_tick, end_tick },
             CommandDto::SetTempo { bpm } => Command::SetTempo { bpm },
             CommandDto::RenameTrack { track_id, name } => Command::RenameTrack {
                 track: TrackId(track_id),
@@ -985,7 +985,7 @@ mod tests {
         );
         assert_eq!(edit(r#"{"type":"setLength","bars":16}"#), Ok(Command::SetLength { bars: 16 }));
         assert_eq!(
-            edit(r#"{"type":"setLoop","startTick":960,"endTick":7680}"#),
+            edit(r#"{"type":"setCycle","startTick":960,"endTick":7680}"#),
             Ok(Command::SetLoop {
                 start_tick: 960,
                 end_tick: 7680,
@@ -1097,13 +1097,13 @@ mod tests {
         assert_eq!(
             keys_of(&project),
             [
-                "doneSteps", "key", "lengthBars", "lengthTicks", "loopRange", "notes", "othersShown", "pads", "proposal",
+                "cycleRange", "doneSteps", "key", "lengthBars", "lengthTicks", "notes", "othersShown", "pads", "proposal",
                 "redoStep", "restVolume", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "trackId",
                 "tracks", "unsaved",
             ]
         );
         assert_eq!(keys_of(&project["timeSignature"]), ["denominator", "numerator"]);
-        assert_eq!(keys_of(&project["loopRange"]), ["endTick", "startTick"]);
+        assert_eq!(keys_of(&project["cycleRange"]), ["endTick", "startTick"]);
         assert_eq!(
             keys_of(&project["tracks"][0]),
             ["clips", "id", "muted", "name", "shownOnOthers", "showsOthers", "soloed", "sound", "volume"]
@@ -1308,7 +1308,7 @@ mod tests {
         assert!(!playhead.changed_to(0));
         assert!(playhead.changed_to(480));
         assert!(!playhead.changed_to(480));
-        assert!(playhead.changed_to(0), "back at the loop's start");
+        assert!(playhead.changed_to(0), "back at the cycle's start");
         assert_eq!(PLAYHEAD_EVENT, "playhead");
         assert_eq!(REPORT_INTERVAL, Duration::from_millis(33));
     }

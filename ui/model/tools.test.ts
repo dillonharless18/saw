@@ -179,7 +179,7 @@ describe("the set_project tool", () => {
 
     const result = await tool.run({ length_bars: 8, loop_start_bar: 7, loop_end_bar: 8, tempo_bpm: 97.5 });
 
-    expect(bridge.settingsCalls).toEqual([settingsAsked({ lengthBars: 8, loopStartBar: 7, loopEndBar: 8, tempoBpm: 97.5 })]);
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ lengthBars: 8, cycleStartBar: 7, cycleEndBar: 8, tempoBpm: 97.5 })]);
     const changes = ["Length 2 → 8 bars", "Loop → bars 7 to 8", "Tempo 120 → 97.5 bpm"];
     expect(result).toBe(`Done: ${changes.join("; ")}.`);
     expect(applied).toEqual([{ step: 1, changes }]);
@@ -1119,7 +1119,7 @@ describe("a field of a tool that is not in use", () => {
       { type: "rename", track: "Synth", name: "Lead" },
       { type: "delete", track: "Lead" },
     ]);
-    expect(bridge.settingsCalls).toEqual([settingsAsked({ loopStartBar: 1, loopEndBar: 2 })]);
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ cycleStartBar: 1, cycleEndBar: 2 })]);
   });
 
   it("is a word for a switch (on, off, unchanged) and -1 for a volume, 0 being silence", async () => {

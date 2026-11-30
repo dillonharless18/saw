@@ -10,7 +10,7 @@ const scene: RulerScene = {
   gutter: 44,
   meter: { ticksPerBeat: 960, ticksPerBar: 3_840 },
   playheadTick: 1_000,
-  loop: { startTick: 960, endTick: 4_800 },
+  cycle: { startTick: 960, endTick: 4_800 },
 };
 
 describe("the ruler's picture", () => {
@@ -21,15 +21,15 @@ describe("the ruler's picture", () => {
     expect(picture.gridArea).toEqual({ x: 0, y: 0, width: 768, height: RULER_HEIGHT });
   });
 
-  it("shades the loop the ruler's full height, with a 3 px bar along its bottom edge", () => {
+  it("shades the cycle the ruler's full height, with a 3 px bar along its bottom edge", () => {
     const picture = rulerPicture(scene);
-    expect(picture.loopShade).toEqual({ x: 96, y: 0, width: 384, height: 22 });
-    expect(picture.loopBar).toEqual({ x: 96, y: 19, width: 384, height: 3 });
+    expect(picture.cycleShade).toEqual({ x: 96, y: 0, width: 384, height: 22 });
+    expect(picture.cycleBar).toEqual({ x: 96, y: 19, width: 384, height: 3 });
   });
 
-  it("keeps a loop that starts left of the view at its true place, for the clip to cut", () => {
-    const picture = rulerPicture({ ...scene, viewport: { ...twoBars, startTick: 1_900, endTick: 9_580 }, loop: { startTick: 0, endTick: 2_880 } });
-    expect(picture.loopShade).toEqual({ x: -190, y: 0, width: 288, height: 22 });
+  it("keeps a cycle that starts left of the view at its true place, for the clip to cut", () => {
+    const picture = rulerPicture({ ...scene, viewport: { ...twoBars, startTick: 1_900, endTick: 9_580 }, cycle: { startTick: 0, endTick: 2_880 } });
+    expect(picture.cycleShade).toEqual({ x: -190, y: 0, width: 288, height: 22 });
   });
 
   it("draws a bar as a full-height line labelled 4 px right of it and 3 px down", () => {

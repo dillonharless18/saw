@@ -10,7 +10,7 @@ import {
   boxPaint,
   gridLines,
   gridLineStep,
-  loopFill,
+  cycleFill,
   noteFill,
   notePaint,
   removalRing,
@@ -233,10 +233,10 @@ describe("the box being dragged out", () => {
   });
 });
 
-describe("the loop", () => {
+describe("the cycle", () => {
   it("is shaded from its start to its end, top to bottom", () => {
-    expect(loopFill({ startTick: 960, endTick: 4_800 }, keys)).toEqual({
-      colour: "loopRegion",
+    expect(cycleFill({ startTick: 960, endTick: 4_800 }, keys)).toEqual({
+      colour: "cycleRegion",
       rect: { x: 96, y: 0, width: 384, height: 480 },
     });
   });

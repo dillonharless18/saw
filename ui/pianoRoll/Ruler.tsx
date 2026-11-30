@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import { gridPoint, loopFromDrag, rulerTick, xToTick, type Meter, type TickRange, type Viewport } from "./geometry";
+import { cycleFromDrag, gridPoint, rulerTick, xToTick, type Meter, type TickRange, type Viewport } from "./geometry";
 import { paintRuler, rulerColours } from "./paintRuler";
 import { RULER_HEIGHT, rulerPicture } from "./rulerPicture";
 
@@ -11,17 +11,17 @@ export interface RulerProps {
   gutter: number;
   meter: Meter;
   playheadTick: number;
-  loop: TickRange;
+  cycle: TickRange;
   lengthTicks: number;
   grid: number;
   themeVersion: number;
   onSeek(tick: number): void;
-  onLoopDrag(range: TickRange | null): void;
-  onLoop(range: TickRange): void;
+  onCycleDrag(range: TickRange | null): void;
+  onCycle(range: TickRange): void;
 }
 
 export function Ruler(props: RulerProps) {
-  const { viewport, gutter, meter, playheadTick, loop, lengthTicks, themeVersion, onLoop } = props;
+  const { viewport, gutter, meter, playheadTick, cycle, lengthTicks, themeVersion, onCycle } = props;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const latestProps = useRef(props);
   latestProps.current = props;
@@ -31,7 +31,7 @@ export function Ruler(props: RulerProps) {
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx || !viewport) return;
 
-    const picture = rulerPicture({ viewport, gutter, meter, playheadTick, loop });
+    const picture = rulerPicture({ viewport, gutter, meter, playheadTick, cycle });
     const dpr = window.devicePixelRatio || 1;
     canvas.width = picture.background.width * dpr;
     canvas.height = picture.background.height * dpr;
@@ -45,8 +45,8 @@ export function Ruler(props: RulerProps) {
     meter.ticksPerBeat,
     meter.ticksPerBar,
     playheadTick,
-    loop.startTick,
-    loop.endTick,
+    cycle.startTick,
+    cycle.endTick,
     themeVersion,
   ]);
 
@@ -67,32 +67,32 @@ export function Ruler(props: RulerProps) {
     const fromTick = xToTick(originX, viewport);
     let dragging = false;
 
-    function loopSoFar(pointer: MouseEvent): TickRange | null {
+    function cycleSoFar(pointer: MouseEvent): TickRange | null {
       const { viewport: view, meter: m, lengthTicks: length } = latestProps.current;
       if (!view) return null;
       const x = gridPoint(pointer, canvas, gutter).x;
       dragging ||= Math.abs(x - originX!) >= DRAG_START_PX;
       if (!dragging) return null;
       const unit = pointer.altKey ? m.ticksPerBeat : m.ticksPerBar;
-      return loopFromDrag(fromTick, xToTick(x, view), unit, length);
+      return cycleFromDrag(fromTick, xToTick(x, view), unit, length);
     }
     function onMove(pointer: MouseEvent) {
-      const range = loopSoFar(pointer);
-      if (range) latestProps.current.onLoopDrag(range);
+      const range = cycleSoFar(pointer);
+      if (range) latestProps.current.onCycleDrag(range);
     }
     function onUp(pointer: MouseEvent) {
       if (pointer.button !== 0) return;
-      const range = loopSoFar(pointer);
+      const range = cycleSoFar(pointer);
       stopGesture.current();
-      const { viewport: view, grid: step, onSeek, onLoop: setLoop } = latestProps.current;
-      if (range) setLoop(range);
+      const { viewport: view, grid: step, onSeek, onCycle: setCycle } = latestProps.current;
+      if (range) setCycle(range);
       else if (!dragging && !secondClickOfDouble && view) onSeek(rulerTick(originX!, view, step));
     }
     function onKey(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
       event.stopPropagation();
       stopGesture.current();
-      latestProps.current.onLoopDrag(null);
+      latestProps.current.onCycleDrag(null);
     }
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
@@ -106,7 +106,7 @@ export function Ruler(props: RulerProps) {
   }
 
   function onDoubleClick(event: React.MouseEvent<HTMLCanvasElement>) {
-    if (gridX(event, event.currentTarget) !== null) onLoop({ startTick: 0, endTick: lengthTicks });
+    if (gridX(event, event.currentTarget) !== null) onCycle({ startTick: 0, endTick: lengthTicks });
   }
 
   return (

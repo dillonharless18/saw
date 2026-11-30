@@ -19,7 +19,7 @@ const lengthened = (bars: number): ProjectView => ({
   ...project,
   lengthBars: bars,
   lengthTicks: bars * 3_840,
-  loopRange: { startTick: 0, endTick: bars * 3_840 },
+  cycleRange: { startTick: 0, endTick: bars * 3_840 },
 });
 
 async function renderApp() {
@@ -160,11 +160,11 @@ describe("the roll after the length changes", () => {
     expect(bridge.commands.at(-1)).toMatchObject({ type: "addNote", startTick: 12_000 });
   });
 
-  it("spans the project even when the loop covers only part of it", async () => {
-    const bridge = createFakeBridge({ ...lengthened(4), loopRange: { startTick: 3_840, endTick: 7_680 } });
+  it("spans the project even when the cycle covers only part of it", async () => {
+    const bridge = createFakeBridge({ ...lengthened(4), cycleRange: { startTick: 3_840, endTick: 7_680 } });
     const canvas = await renderLoaded(<App bridge={bridge} />);
 
-    // Grid x 0 is the start of the project (tick 0), not the start of the loop.
+    // Grid x 0 is the start of the project (tick 0), not the start of the cycle.
     await addNoteByHand(canvas, { clientX: GUTTER + 1, clientY: 230 });
 
     expect(bridge.commands.at(-1)).toMatchObject({ type: "addNote", startTick: 0 });

@@ -80,7 +80,7 @@ export const emptyProject: ProjectView = {
   ticksPerBar: 3_840,
   lengthBars: 2,
   lengthTicks: 7_680,
-  loopRange: { startTick: 0, endTick: 7_680 },
+  cycleRange: { startTick: 0, endTick: 7_680 },
   key: null,
   tracks: [track(1, "Synth")],
   othersShown: true,
@@ -224,8 +224,8 @@ const copyWrite = (copy: BarsCopy, track: string, into: number | null): NotesWri
 
 export const settingsAsked = (changed: Partial<ProjectSettings>): ProjectSettings => ({
   lengthBars: null,
-  loopStartBar: null,
-  loopEndBar: null,
+  cycleStartBar: null,
+  cycleEndBar: null,
   tempoBpm: null,
   key: null,
   clearKey: false,
@@ -276,7 +276,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         ticksPerBar,
         lengthBars: 4,
         lengthTicks: 4 * ticksPerBar,
-        loopRange: { startTick: 0, endTick: 4 * ticksPerBar },
+        cycleRange: { startTick: 0, endTick: 4 * ticksPerBar },
       };
     },
     demoCalls: 0,
@@ -457,13 +457,13 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         changes.push(`Length ${after.lengthBars} → ${settings.lengthBars} bars`);
         after = { ...after, lengthBars: settings.lengthBars, lengthTicks: settings.lengthBars * after.ticksPerBar };
       }
-      if (settings.loopStartBar !== null && settings.loopEndBar !== null) {
-        changes.push(`Loop → bars ${settings.loopStartBar} to ${settings.loopEndBar}`);
-        const loopRange = {
-          startTick: (settings.loopStartBar - 1) * after.ticksPerBar,
-          endTick: settings.loopEndBar * after.ticksPerBar,
+      if (settings.cycleStartBar !== null && settings.cycleEndBar !== null) {
+        changes.push(`Loop → bars ${settings.cycleStartBar} to ${settings.cycleEndBar}`);
+        const cycleRange = {
+          startTick: (settings.cycleStartBar - 1) * after.ticksPerBar,
+          endTick: settings.cycleEndBar * after.ticksPerBar,
         };
-        after = { ...after, loopRange };
+        after = { ...after, cycleRange };
       }
       if (settings.tempoBpm !== null) {
         changes.push(`Tempo ${after.tempoBpm} → ${settings.tempoBpm} bpm`);

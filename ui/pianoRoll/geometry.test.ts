@@ -20,7 +20,7 @@ import {
   type Viewport,
   rulerMarks,
   rulerTick,
-  loopFromDrag,
+  cycleFromDrag,
   rowInKey,
   semitoneRows,
 } from "./geometry";
@@ -50,7 +50,7 @@ describe("note rectangles", () => {
 describe("fitting the view to a clip", () => {
   const size = { width: 800, height: 600 };
 
-  it("frames the loop and the notes' pitch range with two semitones of margin", () => {
+  it("frames the cycle and the notes' pitch range with two semitones of margin", () => {
     const notes = [
       { pitch: 41, startTick: 0, durationTicks: 3_600 },
       { pitch: 69, startTick: 1_440, durationTicks: 420 },
@@ -212,32 +212,32 @@ describe("ruler clicks", () => {
   });
 });
 
-describe("the loop a drag on the ruler means", () => {
+describe("the cycle a drag on the ruler means", () => {
   const BAR = 3_840;
   const BEAT = 960;
   const EIGHT_BARS = 8 * BAR;
 
   it("covers every bar the drag touched", () => {
-    expect(loopFromDrag(2 * BAR + 100, 3 * BAR + 100, BAR, EIGHT_BARS)).toEqual({ startTick: 2 * BAR, endTick: 4 * BAR });
+    expect(cycleFromDrag(2 * BAR + 100, 3 * BAR + 100, BAR, EIGHT_BARS)).toEqual({ startTick: 2 * BAR, endTick: 4 * BAR });
   });
 
   it("is the same whichever way the drag went", () => {
-    expect(loopFromDrag(3 * BAR + 100, 2 * BAR + 100, BAR, EIGHT_BARS)).toEqual({ startTick: 2 * BAR, endTick: 4 * BAR });
+    expect(cycleFromDrag(3 * BAR + 100, 2 * BAR + 100, BAR, EIGHT_BARS)).toEqual({ startTick: 2 * BAR, endTick: 4 * BAR });
   });
 
   it("is one unit when the drag stays inside one", () => {
-    expect(loopFromDrag(BAR + 10, BAR + 900, BAR, EIGHT_BARS)).toEqual({ startTick: BAR, endTick: 2 * BAR });
-    expect(loopFromDrag(BAR + 10, BAR + 900, BEAT, EIGHT_BARS)).toEqual({ startTick: BAR, endTick: BAR + BEAT });
+    expect(cycleFromDrag(BAR + 10, BAR + 900, BAR, EIGHT_BARS)).toEqual({ startTick: BAR, endTick: 2 * BAR });
+    expect(cycleFromDrag(BAR + 10, BAR + 900, BEAT, EIGHT_BARS)).toEqual({ startTick: BAR, endTick: BAR + BEAT });
   });
 
   it("does not take in the next bar when the drag ends exactly on a bar line", () => {
-    expect(loopFromDrag(BAR + 10, 2 * BAR, BAR, EIGHT_BARS)).toEqual({ startTick: BAR, endTick: 2 * BAR });
+    expect(cycleFromDrag(BAR + 10, 2 * BAR, BAR, EIGHT_BARS)).toEqual({ startTick: BAR, endTick: 2 * BAR });
   });
 
   it("stays inside the project and is never empty", () => {
-    expect(loopFromDrag(7 * BAR + 10, 12 * BAR, BAR, EIGHT_BARS)).toEqual({ startTick: 7 * BAR, endTick: EIGHT_BARS });
-    expect(loopFromDrag(-500, BAR - 10, BAR, EIGHT_BARS)).toEqual({ startTick: 0, endTick: BAR });
-    expect(loopFromDrag(9 * BAR, 10 * BAR, BAR, EIGHT_BARS)).toEqual({ startTick: 7 * BAR, endTick: EIGHT_BARS });
+    expect(cycleFromDrag(7 * BAR + 10, 12 * BAR, BAR, EIGHT_BARS)).toEqual({ startTick: 7 * BAR, endTick: EIGHT_BARS });
+    expect(cycleFromDrag(-500, BAR - 10, BAR, EIGHT_BARS)).toEqual({ startTick: 0, endTick: BAR });
+    expect(cycleFromDrag(9 * BAR, 10 * BAR, BAR, EIGHT_BARS)).toEqual({ startTick: 7 * BAR, endTick: EIGHT_BARS });
   });
 });
 
@@ -354,23 +354,23 @@ describe("the viewport of a laid-out roll", () => {
   });
 });
 
-describe("a seek and the loop", () => {
-  const loop = { startTick: 960, endTick: 4_800 };
+describe("a seek and the cycle", () => {
+  const cycle = { startTick: 960, endTick: 4_800 };
 
-  it("goes to the tick asked for while it is before the loop's end", () => {
-    expect(reachableTick(0, loop)).toBe(0);
-    expect(reachableTick(4_799, loop)).toBe(4_799);
+  it("goes to the tick asked for while it is before the cycle's end", () => {
+    expect(reachableTick(0, cycle)).toBe(0);
+    expect(reachableTick(4_799, cycle)).toBe(4_799);
   });
 
-  it("goes to the loop's start from at or past its end, where the engine would play from at once", () => {
-    expect(reachableTick(4_800, loop)).toBe(960);
-    expect(reachableTick(7_000, loop)).toBe(960);
+  it("goes to the cycle's start from at or past its end, where the engine would play from at once", () => {
+    expect(reachableTick(4_800, cycle)).toBe(960);
+    expect(reachableTick(7_000, cycle)).toBe(960);
   });
 
-  it("is the same loop only when both ends match", () => {
-    expect(sameTickRange(loop, { startTick: 960, endTick: 4_800 })).toBe(true);
-    expect(sameTickRange(loop, { startTick: 960, endTick: 3_840 })).toBe(false);
-    expect(sameTickRange(loop, { startTick: 0, endTick: 4_800 })).toBe(false);
+  it("is the same cycle only when both ends match", () => {
+    expect(sameTickRange(cycle, { startTick: 960, endTick: 4_800 })).toBe(true);
+    expect(sameTickRange(cycle, { startTick: 960, endTick: 3_840 })).toBe(false);
+    expect(sameTickRange(cycle, { startTick: 0, endTick: 4_800 })).toBe(false);
   });
 });
 

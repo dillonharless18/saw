@@ -1,14 +1,14 @@
 import { rulerMarks, tickToX, type Meter, type Point, type Rect, type RulerMark, type TickRange, type Viewport } from "./geometry";
 
 export const RULER_HEIGHT = 22;
-const LOOP_BAR_HEIGHT = 3;
+const CYCLE_BAR_HEIGHT = 3;
 const BEAT_TICK_HEIGHT = 6;
 const LABEL_INSET = 4;
 const LABEL_TOP = 3;
 const PLAYHEAD_MARKER_HALF_WIDTH = 5;
 const PLAYHEAD_MARKER_HEIGHT = 8;
 
-export type RulerColour = "surface" | "loopRegion" | "accent" | "textMuted" | "gridBarLine" | "playhead";
+export type RulerColour = "surface" | "cycleRegion" | "accent" | "textMuted" | "gridBarLine" | "playhead";
 
 export type RulerColours = Record<RulerColour, string>;
 
@@ -17,7 +17,7 @@ export interface RulerScene {
   gutter: number;
   meter: Meter;
   playheadTick: number;
-  loop: TickRange;
+  cycle: TickRange;
 }
 
 export interface BarLabel {
@@ -40,8 +40,8 @@ export interface RulerPicture {
   background: Rect;
   gutter: number;
   gridArea: Rect;
-  loopShade: Rect;
-  loopBar: Rect;
+  cycleShade: Rect;
+  cycleBar: Rect;
   lines: RulerLine[];
   playheadMarker: Triangle;
 }
@@ -63,15 +63,15 @@ function playheadMarker(x: number): Triangle {
   ];
 }
 
-export function rulerPicture({ viewport, gutter, meter, playheadTick, loop }: RulerScene): RulerPicture {
-  const loopX = tickToX(loop.startTick, viewport);
-  const loopWidth = tickToX(loop.endTick, viewport) - loopX;
+export function rulerPicture({ viewport, gutter, meter, playheadTick, cycle }: RulerScene): RulerPicture {
+  const cycleX = tickToX(cycle.startTick, viewport);
+  const cycleWidth = tickToX(cycle.endTick, viewport) - cycleX;
   return {
     background: { x: 0, y: 0, width: viewport.width + gutter, height: RULER_HEIGHT },
     gutter,
     gridArea: { x: 0, y: 0, width: viewport.width, height: RULER_HEIGHT },
-    loopShade: { x: loopX, y: 0, width: loopWidth, height: RULER_HEIGHT },
-    loopBar: { x: loopX, y: RULER_HEIGHT - LOOP_BAR_HEIGHT, width: loopWidth, height: LOOP_BAR_HEIGHT },
+    cycleShade: { x: cycleX, y: 0, width: cycleWidth, height: RULER_HEIGHT },
+    cycleBar: { x: cycleX, y: RULER_HEIGHT - CYCLE_BAR_HEIGHT, width: cycleWidth, height: CYCLE_BAR_HEIGHT },
     lines: rulerMarks(viewport, meter).map(rulerLine),
     playheadMarker: playheadMarker(pixelCentred(tickToX(playheadTick, viewport))),
   };

@@ -274,7 +274,7 @@ describe("the fake bridge's respondTrackChange", () => {
 
   it("makes each change on top of the settings and earlier changes, counting steps with them", async () => {
     const fake = createFakeBridge(twoTracks);
-    await fake.setProject({ lengthBars: 8, loopStartBar: null, loopEndBar: null, tempoBpm: null, key: null, clearKey: false });
+    await fake.setProject({ lengthBars: 8, cycleStartBar: null, cycleEndBar: null, tempoBpm: null, key: null, clearKey: false });
 
     const result = fake.respondTrackChange({ type: "rename", track: "Synth", name: "Keys" });
 

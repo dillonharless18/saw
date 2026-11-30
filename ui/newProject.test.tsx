@@ -192,7 +192,7 @@ describe("a project in 3/4", () => {
     timeSignature: { numerator: 3, denominator: 4 },
     ticksPerBar: 2_880,
     lengthTicks: 5_760,
-    loopRange: { startTick: 0, endTick: 5_760 },
+    cycleRange: { startTick: 0, endTick: 5_760 },
     notes: [highRowSoTheRollShowsTheFixturePitches, lowRowOnBar2Beat1],
   };
 
@@ -202,10 +202,10 @@ describe("a project in 3/4", () => {
     expect(screen.getByRole("status", { name: "Selected notes" }).textContent).toBe("D3 · 2.1.000 · 1/4");
   });
 
-  it("loops whole three-beat bars from a drag on the ruler", async () => {
+  it("sets the cycle to whole three-beat bars from a drag on the ruler", async () => {
     const { bridge } = await renderApp(waltz);
     await drag(screen.getByLabelText("Ruler"), { clientX: GUTTER + BAR_PX + 30 }, { clientX: GUTTER + BAR_PX + 200 });
-    expect(bridge.commands).toEqual([{ type: "setLoop", startTick: 2_880, endTick: 5_760 }]);
+    expect(bridge.commands).toEqual([{ type: "setCycle", startTick: 2_880, endTick: 5_760 }]);
   });
 
   it("adds a note on the grid step that was clicked, in bar 2 beat 3", async () => {

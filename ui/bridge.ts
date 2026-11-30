@@ -32,7 +32,7 @@ export interface ProjectView {
   ticksPerBar: number;
   lengthBars: number;
   lengthTicks: Tick;
-  loopRange: { startTick: Tick; endTick: Tick };
+  cycleRange: { startTick: Tick; endTick: Tick };
   key: KeyView | null;
   tracks: TrackView[];
   othersShown: boolean;
@@ -109,8 +109,8 @@ export interface ScaleInfo {
 
 export interface ProjectSettings {
   lengthBars: number | LeftAsItIs;
-  loopStartBar: number | LeftAsItIs;
-  loopEndBar: number | LeftAsItIs;
+  cycleStartBar: number | LeftAsItIs;
+  cycleEndBar: number | LeftAsItIs;
   tempoBpm: number | LeftAsItIs;
   key: KeyChoice | LeftAsItIs;
   clearKey: boolean;
@@ -286,7 +286,7 @@ export type EditCommand =
   | { type: "quantiseNotes"; notes: NoteRef[]; stepTicks: Tick }
   | { type: "setVelocities"; notes: (NoteRef & { velocity: Velocity })[] }
   | { type: "setLength"; bars: number }
-  | { type: "setLoop"; startTick: Tick; endTick: Tick }
+  | { type: "setCycle"; startTick: Tick; endTick: Tick }
   | { type: "setKey"; key: KeyChoice | null }
   | { type: "renameTrack"; trackId: TrackId; name: string }
   | { type: "setTrackSound"; trackId: TrackId; sound: Sound }

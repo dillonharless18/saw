@@ -87,9 +87,9 @@ export function PianoRoll({
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [themeVersion, setThemeVersion] = useState(0);
   const [drag, setDrag] = useState<Drag | null>(null);
-  const [loopDrag, setLoopDrag] = useState<TickRange | null>(null);
-  const loop = loopDrag ?? project.loopRange;
-  useEffect(() => setLoopDrag(null), [project]);
+  const [cycleDrag, setCycleDrag] = useState<TickRange | null>(null);
+  const cycle = cycleDrag ?? project.cycleRange;
+  useEffect(() => setCycleDrag(null), [project]);
 
   const onPads = Boolean(pads);
   const [pianoRange, setPianoRange] = useState<PitchRange>(() => stablePitchRange(null, onPads ? [] : project.notes, home));
@@ -138,9 +138,9 @@ export function PianoRoll({
     canvas.width = size.width * dpr;
     canvas.height = size.height * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const picture = rollPicture({ project, behind, vp, playheadTick, selection, drag, grid, loop, rows: drawnRows, gutter });
+    const picture = rollPicture({ project, behind, vp, playheadTick, selection, drag, grid, cycle, rows: drawnRows, gutter });
     paintRoll(ctx, rollColours(), picture);
-  }, [project, behind, pads, playheadTick, size, pianoRange.lowPitch, pianoRange.highPitch, view, themeVersion, selection, drag, grid, loop.startTick, loop.endTick]);
+  }, [project, behind, pads, playheadTick, size, pianoRange.lowPitch, pianoRange.highPitch, view, themeVersion, selection, drag, grid, cycle.startTick, cycle.endTick]);
 
   const previewListener = useRef(onPreview);
   previewListener.current = onPreview;
@@ -233,12 +233,12 @@ export function PianoRoll({
   }
 
   function seekWithinReach(tick: number) {
-    onSeek(reachableTick(tick, project.loopRange));
+    onSeek(reachableTick(tick, project.cycleRange));
   }
 
-  function setLoop({ startTick, endTick }: TickRange) {
-    if (!sameTickRange({ startTick, endTick }, project.loopRange)) onEdit({ type: "setLoop", startTick, endTick });
-    else setLoopDrag(null);
+  function setCycle({ startTick, endTick }: TickRange) {
+    if (!sameTickRange({ startTick, endTick }, project.cycleRange)) onEdit({ type: "setCycle", startTick, endTick });
+    else setCycleDrag(null);
   }
 
   return (
@@ -248,13 +248,13 @@ export function PianoRoll({
         gutter={gutter}
         meter={project}
         playheadTick={playheadTick}
-        loop={loop}
+        cycle={cycle}
         lengthTicks={project.lengthTicks}
         grid={grid}
         themeVersion={themeVersion}
         onSeek={seekWithinReach}
-        onLoopDrag={setLoopDrag}
-        onLoop={setLoop}
+        onCycleDrag={setCycleDrag}
+        onCycle={setCycle}
       />
       <ClipStrip clips={clips} viewport={vp} gutter={gutter} ticksPerBar={project.ticksPerBar} />
       <div ref={containerRef} style={{ flex: 1, minHeight: 0, position: "relative" }}>

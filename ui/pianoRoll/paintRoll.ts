@@ -15,7 +15,7 @@ const COLOUR_TOKENS: Record<Colour, string> = {
   noteBehind: "--note-behind",
   noteProposed: "--note-proposed",
   playhead: "--playhead",
-  loopRegion: "--loop-region",
+  cycleRegion: "--cycle-region",
   scaleMarker: "--scale-marker",
   scaleRootLine: "--scale-root-line",
 };
@@ -132,7 +132,7 @@ export function paintRoll(ctx: Ctx, colours: Colours, picture: RollPicture) {
   for (const row of picture.rows) paintRow(ctx, colours, row);
   ctx.save();
   clipToGrid(ctx, picture.gutter, picture.gridArea);
-  fill(ctx, colours, picture.loop);
+  fill(ctx, colours, picture.cycle);
   paintCells(ctx, colours, picture.cells);
   paintGridLines(ctx, colours, picture.lines, picture.gridArea.height);
   paintBehind(ctx, colours, picture.behind);

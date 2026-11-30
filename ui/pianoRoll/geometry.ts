@@ -292,7 +292,7 @@ export interface TickRange {
   endTick: number;
 }
 
-export function loopFromDrag(fromTick: number, toTick: number, unit: number, lengthTicks: number): TickRange {
+export function cycleFromDrag(fromTick: number, toTick: number, unit: number, lengthTicks: number): TickRange {
   const lastUnitStart = Math.ceil(lengthTicks / unit) * unit - unit;
   const low = Math.min(fromTick, toTick);
   const high = Math.max(fromTick, toTick);
@@ -305,6 +305,6 @@ export function sameTickRange(a: TickRange, b: TickRange): boolean {
   return a.startTick === b.startTick && a.endTick === b.endTick;
 }
 
-export function reachableTick(tick: number, loop: TickRange): number {
-  return tick < loop.endTick ? tick : loop.startTick;
+export function reachableTick(tick: number, cycle: TickRange): number {
+  return tick < cycle.endTick ? tick : cycle.startTick;
 }

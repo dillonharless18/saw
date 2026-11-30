@@ -10,8 +10,8 @@ use crate::{AppState, EditResult, HearingDto, KeyDto, NoteRefDto, ProjectView, c
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ProjectSettingsDto {
     length_bars: Option<u32>,
-    loop_start_bar: Option<u32>,
-    loop_end_bar: Option<u32>,
+    cycle_start_bar: Option<u32>,
+    cycle_end_bar: Option<u32>,
     tempo_bpm: Option<f64>,
     key: Option<KeyDto>,
     clear_key: bool,
@@ -28,7 +28,7 @@ pub(crate) struct SettingsResult {
 
 impl ProjectSettingsDto {
     fn into_settings(self) -> Result<ProjectSettings, String> {
-        let loop_bars = loop_bars_asked(self.loop_start_bar, self.loop_end_bar)?;
+        let loop_bars = cycle_bars_asked(self.cycle_start_bar, self.cycle_end_bar)?;
         let key = key_change_asked(self.key, self.clear_key)?;
         Ok(ProjectSettings {
             length_bars: self.length_bars,
@@ -39,8 +39,8 @@ impl ProjectSettingsDto {
     }
 }
 
-fn loop_bars_asked(loop_start_bar: Option<u32>, loop_end_bar: Option<u32>) -> Result<Option<(u32, u32)>, String> {
-    match (loop_start_bar, loop_end_bar) {
+fn cycle_bars_asked(cycle_start_bar: Option<u32>, cycle_end_bar: Option<u32>) -> Result<Option<(u32, u32)>, String> {
+    match (cycle_start_bar, cycle_end_bar) {
         (Some(first), Some(last)) => Ok(Some((first, last))),
         (None, None) => Ok(None),
         _ => Err("nothing was changed: give both loop_start_bar and loop_end_bar, or neither".to_string()),
@@ -656,12 +656,12 @@ mod tests {
         serde_json::from_str::<ProjectSettingsDto>(json).expect("the model's words for settings").into_settings()
     }
 
-    const NO_SETTINGS: &str = r#""lengthBars":null,"loopStartBar":null,"loopEndBar":null,"tempoBpm":null"#;
+    const NO_SETTINGS: &str = r#""lengthBars":null,"cycleStartBar":null,"cycleEndBar":null,"tempoBpm":null"#;
 
     #[test]
     fn settings_from_the_model_become_the_cores() {
         assert_eq!(
-            settings(r#"{"lengthBars":8,"loopStartBar":1,"loopEndBar":4,"tempoBpm":90.0,"key":{"root":9,"scale":"minor"},"clearKey":false}"#),
+            settings(r#"{"lengthBars":8,"cycleStartBar":1,"cycleEndBar":4,"tempoBpm":90.0,"key":{"root":9,"scale":"minor"},"clearKey":false}"#),
             Ok(ProjectSettings {
                 length_bars: Some(8),
                 loop_bars: Some((1, 4)),
@@ -682,11 +682,11 @@ mod tests {
     #[test]
     fn a_loop_needs_both_its_bars_or_neither() {
         assert_eq!(
-            settings(r#"{"lengthBars":null,"loopStartBar":2,"loopEndBar":null,"tempoBpm":null,"key":null,"clearKey":false}"#),
+            settings(r#"{"lengthBars":null,"cycleStartBar":2,"cycleEndBar":null,"tempoBpm":null,"key":null,"clearKey":false}"#),
             Err("nothing was changed: give both loop_start_bar and loop_end_bar, or neither".to_string())
         );
         assert_eq!(
-            settings(r#"{"lengthBars":null,"loopStartBar":null,"loopEndBar":3,"tempoBpm":null,"key":null,"clearKey":true}"#),
+            settings(r#"{"lengthBars":null,"cycleStartBar":null,"cycleEndBar":3,"tempoBpm":null,"key":null,"clearKey":true}"#),
             Err("nothing was changed: give both loop_start_bar and loop_end_bar, or neither".to_string()),
             "the loop is checked before the key"
         );

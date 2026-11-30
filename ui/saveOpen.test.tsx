@@ -29,7 +29,7 @@ const waltz: NamedProject = {
     tempoBpm: 95,
     lengthBars: 3,
     lengthTicks: 3 * project.ticksPerBar,
-    loopRange: { startTick: 0, endTick: 3 * project.ticksPerBar },
+    cycleRange: { startTick: 0, endTick: 3 * project.ticksPerBar },
     notes: [project.notes[0]],
   } satisfies ProjectView,
 };

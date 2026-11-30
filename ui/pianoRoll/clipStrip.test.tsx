@@ -28,7 +28,7 @@ const twoClipsAndAGap: ProjectView = {
   ...emptyProject,
   lengthBars: BARS,
   lengthTicks: BARS * BAR,
-  loopRange: { startTick: 0, endTick: BARS * BAR },
+  cycleRange: { startTick: 0, endTick: BARS * BAR },
   tracks: [
     track(1, "Synth", { clips: [clip(11, "Intro", 1, 1), clip(12, "Verse", 3, 2)] }),
     track(2, "Bass", { sound: "bass", clips: [clip(21, "Bass", 1, BARS)] }),

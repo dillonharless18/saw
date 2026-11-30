@@ -60,6 +60,22 @@ impl SequenceNote {
         frame < self.heard_until
     }
 
+    fn plays_one_at_a_time(&self) -> bool {
+        matches!(self.played, Played::OneAtATime(_))
+    }
+
+    fn never_heard(&mut self) {
+        self.heard_until = self.start_frame;
+    }
+
+    fn cut_off_at(&mut self, frame: u64) {
+        self.heard_until = self.heard_until.min(frame);
+    }
+
+    fn is_written_past(&self, frame: u64) -> bool {
+        self.end_frame > frame
+    }
+
     fn place(&self) -> Option<(u64, usize, Patch)> {
         self.played.voiced_by().map(|patch| (self.end_frame, self.level_slot, patch))
     }
@@ -74,20 +90,19 @@ fn as_heard_one_note_at_a_time(mut notes: Vec<SequenceNote>) -> Vec<SequenceNote
     let mut holding: HashMap<u32, usize> = HashMap::new();
     for this in 0..notes.len() {
         let note = notes[this];
-        if !matches!(note.played, Played::OneAtATime(_)) {
+        if !note.plays_one_at_a_time() {
             continue;
         }
-        match holding.get(&note.key.track).copied() {
-            Some(held) if !takes_over(Some(notes[held].key), note.key) => notes[this].heard_until = note.start_frame,
-            Some(held) => {
-                notes[this].glides_in = notes[held].end_frame > note.start_frame;
-                notes[held].heard_until = notes[held].heard_until.min(note.start_frame);
-                holding.insert(note.key.track, this);
-            }
-            None => {
-                holding.insert(note.key.track, this);
-            }
+        let held = holding.get(&note.key.track).copied();
+        if !takes_over(held.map(|held| notes[held].key), note.key) {
+            notes[this].never_heard();
+            continue;
         }
+        if let Some(held) = held {
+            notes[this].glides_in = notes[held].is_written_past(note.start_frame);
+            notes[held].cut_off_at(note.start_frame);
+        }
+        holding.insert(note.key.track, this);
     }
     notes
 }

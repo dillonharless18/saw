@@ -162,6 +162,7 @@ const newProposal = (id: number, label: string, part: ProposalPart): ProposalVie
   selected: 0,
   parts: [part],
   hearing: "proposal",
+  notApplied: null,
 });
 
 interface TrackLists {
@@ -609,7 +610,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     },
     async acceptProposal(id: number): Promise<AcceptResult> {
       fake.acceptCalls.push(id);
-      if (fake.refuseAccept !== null) throw fake.refuseAccept;
+      if (fake.refuseAccept !== null) {
+        if (fake.openProposal?.id === id) fake.openProposal = { ...fake.openProposal, notApplied: fake.refuseAccept };
+        throw fake.refuseAccept;
+      }
       const result = fake.respondAccept();
       fake.openProposal = null;
       return result;
@@ -624,7 +628,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       const open = fake.openProposal;
       if (open && open.id === id && index < open.variations.length) {
         const parts = fake.partsOf.get(open.variations[index].label) ?? open.parts;
-        fake.openProposal = { ...open, selected: index, parts, hearing: "proposal" };
+        fake.openProposal = { ...open, selected: index, parts, hearing: "proposal", notApplied: null };
       }
       return { ...project, proposal: fake.openProposal };
     },
@@ -682,7 +686,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     const parts = withPartFor(fake.partsOf.get(label) ?? [], part);
     fake.partsOf.set(label, parts);
     const variations = withVariation(open.variations, counted(label, parts));
-    return { ...open, variations, parts: fake.partsOf.get(open.variations[open.selected].label) ?? parts };
+    return { ...open, variations, parts: fake.partsOf.get(open.variations[open.selected].label) ?? parts, notApplied: null };
   }
   function opened(label: string, part: ProposalPart): ProposalView {
     fake.proposalsOpened += 1;

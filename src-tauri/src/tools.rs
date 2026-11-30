@@ -539,8 +539,34 @@ fn variation_to_be_accepted(proposal: Option<&Proposal>, id: u32) -> Option<Stri
         .map(|p| p.chosen().label.clone())
 }
 
+#[cfg(debug_assertions)]
+const REFUSE_ONE_ACCEPT: &str = "SAW_REFUSE_ONE_ACCEPT";
+
+#[cfg(debug_assertions)]
+const REFUSED_FOR_A_HAND_CHECK: &str = "the app was started with SAW_REFUSE_ONE_ACCEPT, so it refused this accept once";
+
+#[cfg(debug_assertions)]
+static ONE_ACCEPT_REFUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(debug_assertions)]
+fn refused_for_a_hand_check(session: &mut Session, id: u32, asked: bool, spent: &std::sync::atomic::AtomicBool) -> Result<(), String> {
+    use std::sync::atomic::Ordering;
+    let refuses = asked && session.proposal().is_some_and(|open| open.id == id) && !spent.swap(true, Ordering::SeqCst);
+    if refuses && session.refuse_accept(id, REFUSED_FOR_A_HAND_CHECK) {
+        return Err(REFUSED_FOR_A_HAND_CHECK.to_string());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub(crate) fn accept_proposal(state: tauri::State<'_, AppState>, id: u32) -> Result<AcceptResult, String> {
+    #[cfg(debug_assertions)]
+    refused_for_a_hand_check(
+        &mut *lock(&state.session, "session")?,
+        id,
+        std::env::var_os(REFUSE_ONE_ACCEPT).is_some(),
+        &ONE_ACCEPT_REFUSED,
+    )?;
     let mut accepted = false;
     let mut variation = None;
     let edit = change(&state, |session| {
@@ -1157,6 +1183,22 @@ mod tests {
         let session = demo_session();
         assert_eq!(track_name(session.project().tracks(), session.project().tracks()[0].id), "Synth");
         assert_eq!(track_name(session.project().tracks(), TrackId(99)), "");
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn a_hand_check_refuses_one_accept_of_the_open_proposal_through_the_core_and_only_when_asked() {
+        let spent = std::sync::atomic::AtomicBool::new(false);
+        let mut session = demo_session();
+        let id = session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap().id;
+
+        assert_eq!(refused_for_a_hand_check(&mut session, id, false, &spent), Ok(()));
+        assert_eq!(refused_for_a_hand_check(&mut session, id + 1, true, &spent), Ok(()));
+        assert_eq!(session.not_applied(), None);
+        assert_eq!(refused_for_a_hand_check(&mut session, id, true, &spent), Err(REFUSED_FOR_A_HAND_CHECK.to_string()));
+        assert_eq!(session.not_applied(), Some(REFUSED_FOR_A_HAND_CHECK));
+        assert_eq!(refused_for_a_hand_check(&mut session, id, true, &spent), Ok(()));
+        assert!(session.accept(id).unwrap().is_some());
     }
 
     #[test]

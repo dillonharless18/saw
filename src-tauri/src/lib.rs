@@ -94,6 +94,7 @@ struct ProposalView {
     selected: usize,
     parts: Vec<PartView>,
     hearing: HearingDto,
+    not_applied: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -148,9 +149,10 @@ struct ProposedNote {
 }
 
 impl ProposalView {
-    fn of(proposal: &Proposal, hearing: Hearing) -> Self {
+    fn of(proposal: &Proposal, hearing: Hearing, not_applied: Option<&str>) -> Self {
         Self {
             hearing: hearing.into(),
+            not_applied: not_applied.map(str::to_string),
             id: proposal.id,
             variations: proposal.variations.iter().map(VariationView::of).collect(),
             selected: proposal.selected,
@@ -398,7 +400,7 @@ impl ProjectView {
             pads: PADS.iter().map(PadView::of).collect(),
             track_id: project.tracks().first().map(|t| t.id.0),
             notes: project.timeline_notes().iter().map(NoteView::of).collect(),
-            proposal: session.proposal().map(|p| ProposalView::of(p, session.hearing())),
+            proposal: session.proposal().map(|p| ProposalView::of(p, session.hearing(), session.not_applied())),
             done_steps: session.done_step_ids(),
             redo_step: session.redo_step_id(),
             unsaved: session.has_unsaved_changes(),
@@ -1238,6 +1240,19 @@ mod tests {
         );
     }
 
+    #[cfg(debug_assertions)]
+    #[test]
+    fn the_page_is_told_why_the_open_proposal_could_not_be_applied() {
+        let mut session = demo_session();
+        let id = session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap().id;
+        let not_applied = |session: &Session| page_json(ProjectView::of(session))["proposal"]["notApplied"].clone();
+        assert!(not_applied(&session).is_null());
+
+        session.refuse_accept(id, "a hand check");
+
+        assert_eq!(not_applied(&session), "a hand check");
+    }
+
     #[test]
     fn the_pages_words_for_a_key_carry_its_notes_so_the_page_needs_no_table_of_scales() {
         let key = page_json(KeyView::from(Key::named(9, "minor").unwrap()));
@@ -1251,7 +1266,7 @@ mod tests {
         session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap();
         let project = page_json(ProjectView::of(&session));
         let proposal = &project["proposal"];
-        assert_eq!(keys_of(proposal), ["hearing", "id", "parts", "selected", "variations"]);
+        assert_eq!(keys_of(proposal), ["hearing", "id", "notApplied", "parts", "selected", "variations"]);
         assert_eq!(proposal["hearing"], "proposal");
         assert_eq!(keys_of(&proposal["variations"][0]), ["added", "label", "removed"]);
         assert_eq!(keys_of(&proposal["parts"][0]), ["added", "range", "removed", "trackId"]);

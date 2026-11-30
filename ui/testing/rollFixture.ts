@@ -24,6 +24,7 @@ export const openProposal: ProposalView = {
   selected: 0,
   parts: [{ trackId: 1, range: { startTick: 0, endTick: 3_840 }, removed: [], added: [] }],
   hearing: "proposal",
+  notApplied: null,
 };
 
 export const ref = (n: NoteView): NoteRef => ({ clipId: n.clipId, noteId: n.noteId });

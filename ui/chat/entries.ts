@@ -124,10 +124,10 @@ export function undoneWords(standing: Standing): string | null {
   return standing === "gone" ? "Undone" : null;
 }
 
-export type ProposalCardState = "open" | "accepted" | "undone" | "discarded";
+export type ProposalCardState = "open" | "not-applied" | "accepted" | "undone" | "discarded";
 
 export function proposalCardState(open: ProposalView | null, accepted: AcceptedCard | undefined): ProposalCardState {
-  if (open) return "open";
+  if (open) return open.notApplied === null ? "open" : "not-applied";
   if (!accepted) return "discarded";
   return inEffect(accepted.standing) ? "accepted" : "undone";
 }

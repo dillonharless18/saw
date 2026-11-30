@@ -19,7 +19,7 @@ import {
 } from "./entries";
 
 const longer: SettingsChange = { step: 3, changes: ["Length 4 → 8 bars"] };
-const open = { id: 7 } as ProposalView;
+const open = { id: 7, notApplied: null } as ProposalView;
 
 describe("which cards a message carries", () => {
   it("leaves the cards for Claude's reply when the user speaks", () => {
@@ -130,6 +130,10 @@ describe("a proposal card's state", () => {
     expect(proposalCardState(null, acceptedWhile("latest"))).toBe("accepted");
     expect(proposalCardState(null, acceptedWhile("buried"))).toBe("accepted");
     expect(proposalCardState(null, undefined)).toBe("discarded");
+  });
+
+  it("could not be applied while the open proposal says why", () => {
+    expect(proposalCardState({ ...open, notApplied: "no note 4 in clip 2" }, undefined)).toBe("not-applied");
   });
 
   it("is undone while the acceptance is undone, whether or not it can be redone", () => {

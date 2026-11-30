@@ -190,6 +190,7 @@ export interface ProposalView {
   selected: number;
   parts: ProposalPart[];
   hearing: Hearing;
+  notApplied: string | null;
 }
 
 export type Hearing = "original" | "proposal";

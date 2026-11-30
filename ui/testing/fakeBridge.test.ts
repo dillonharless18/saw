@@ -53,6 +53,7 @@ describe("the fake bridge's writeNotes", () => {
       selected: 0,
       parts: [{ ...fake.nextProposal, trackId: 2 }],
       hearing: "proposal",
+      notApplied: null,
     });
     expect(fake.writeCalls).toEqual([write({ track: "Bass" })]);
   });
@@ -155,6 +156,19 @@ describe("the fake bridge's writeNotes", () => {
     await expect(fake.writeNotes(write())).rejects.toBe("no");
     expect(fake.writeCalls).toEqual([write()]);
     expect(fake.openProposal).toBeNull();
+  });
+});
+
+describe("the fake bridge's acceptProposal", () => {
+  it("keeps a proposal it refuses open, saying why, as the core does", async () => {
+    const fake = proposing(2, 1);
+    await fake.writeNotes(write({ track: "Bass" }));
+    const open = fake.openProposal;
+    fake.refuseAccept = "no note 4 in clip 2";
+
+    await expect(fake.acceptProposal(1)).rejects.toBe("no note 4 in clip 2");
+
+    expect(fake.openProposal).toEqual({ ...open, notApplied: "no note 4 in clip 2" });
   });
 });
 

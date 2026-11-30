@@ -43,6 +43,14 @@ function OpenSummary({ open }: { open: ProposalView }) {
   );
 }
 
+function NotApplied({ reason }: { reason: string }) {
+  return (
+    <p role="alert" className="small">
+      Could not be applied: {reason}
+    </p>
+  );
+}
+
 function VariationTabs({ open, onSelect }: { open: ProposalView; onSelect(index: number): void }) {
   return (
     <div className="proposal-tabs" role="tablist" aria-label="Variations">
@@ -119,6 +127,7 @@ export function ProposalCard({ open, accepted, past = false, ...answers }: Propo
       {open ? (
         <>
           <OpenSummary open={open} />
+          {open.notApplied !== null && <NotApplied reason={open.notApplied} />}
           <OpenAnswers open={open} {...answers} />
         </>
       ) : (

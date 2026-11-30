@@ -32,7 +32,11 @@ Accepting applies the selected variation as one batch, so it is one undo
 step, and only when the caller names the proposal it was shown. It applies
 first and closes the proposal only once the batch has gone in. If the batch
 is refused, the proposal stays open and unchanged, nothing is set aside, and
-the refusal is returned, so the page can say why it could not be applied. A hand
+the refusal is returned, so the page can say why it could not be applied.
+`Session::not_applied` keeps that reason while the same proposal stays open
+with the variation that was tried chosen, so its card and Claude's context
+can say so; choosing another variation, or a write joining the proposal,
+ends it, since what would be applied has not been tried. A hand
 edit, undo or redo closes the proposal first, before the step is taken and
 whether or not it then succeeds, since the proposal was written against
 the notes as they were. The one exception is a step of one or more

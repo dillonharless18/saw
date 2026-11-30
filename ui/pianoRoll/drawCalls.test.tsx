@@ -57,6 +57,7 @@ function proposalHearing(hearing: ProposalView["hearing"]): ProposalView {
       },
     ],
     hearing,
+    notApplied: null,
   };
 }
 

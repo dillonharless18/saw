@@ -8,6 +8,7 @@ import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { addNoteByHand, click, GUTTER, low, onLow, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, turn, type Script } from "../testing/scriptedProvider";
+import { SYSTEM_PROMPT } from "./systemPrompt";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -35,6 +36,11 @@ async function renderApp(scripts: Script[] = proposes, scripted?: ModelProvider)
   const provider = createScriptedProvider(...scripts);
   const canvas = await renderLoaded(<App bridge={bridge} createProvider={() => scripted ?? provider} />);
   return { bridge, provider, canvas, user: userEvent.setup() };
+}
+
+function theCoreRefusesTheAccept(bridge: ReturnType<typeof createFakeBridge>, reason: string) {
+  bridge.refuseAccept = reason;
+  bridge.getProject = async () => ({ ...project, proposal: bridge.openProposal });
 }
 
 const chatBox = () => screen.findByLabelText("Ask Claude") as Promise<HTMLTextAreaElement>;
@@ -84,19 +90,44 @@ describe("an edit Claude makes", () => {
     expect(bridge.rejectCalls).toBe(0);
   });
 
-  it("stays open when the core cannot apply it, and the page says why", async () => {
+  it("stays open when the core cannot apply it, and its card says so and why, with its count and its answers", async () => {
     const { bridge, user } = await renderApp();
     const card = await askForEdit(user);
-    bridge.refuseAccept = "no note 4 in clip 2";
-    const theCoreKeepsItOpen = bridge.openProposal;
-    bridge.getProject = async () => ({ ...project, proposal: theCoreKeepsItOpen });
+    theCoreRefusesTheAccept(bridge, "no note 4 in clip 2");
 
     await user.click(within(card).getByRole("button", { name: "Accept" }));
 
     expect(bridge.acceptCalls).toEqual([1]);
-    expect((await screen.findByRole("alert")).textContent).toBe("The proposal could not be applied: no note 4 in clip 2");
+    expect((await within(card).findByRole("alert")).textContent).toBe("Could not be applied: no note 4 in clip 2");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(card.className).toContain("is-not-applied");
+    expect(within(card).getByText(/2 notes in place of 1/)).toBeTruthy();
     expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(within(card).getByRole("button", { name: "Reject" })).toBeTruthy();
     expect(within(card).queryByText(/Accepted/)).toBeNull();
+  });
+
+  it("closes as accepted when Accept is tried again once the core can apply it", async () => {
+    const { bridge, user } = await renderApp();
+    const card = await askForEdit(user);
+    theCoreRefusesTheAccept(bridge, "no note 4 in clip 2");
+    await user.click(within(card).getByRole("button", { name: "Accept" }));
+    await within(card).findByRole("alert");
+    bridge.refuseAccept = null;
+
+    await user.click(within(card).getByRole("button", { name: "Accept" }));
+
+    expect(bridge.acceptCalls).toEqual([1, 1]);
+    expect(await within(card).findByText(/Accepted/)).toBeTruthy();
+    expect(within(card).queryByText(/Could not be applied/)).toBeNull();
+    expect(within(card).queryByRole("button")).toBeNull();
+  });
+
+  it("that could not be applied is explained to Claude, who is told it is still open and how to offer it again", () => {
+    expect(SYSTEM_PROMPT).toContain(
+      "The block also says when the user tried to accept the open change and it could not be applied, with the app's reason: the proposal is still open and the music is unchanged.",
+    );
+    expect(SYSTEM_PROMPT).toContain("propose it again against the notes as they are now, which replaces the open one");
   });
 
   it("is dropped by the card's Reject button", async () => {

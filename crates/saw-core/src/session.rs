@@ -794,10 +794,32 @@ fn changes_what_its_notes_mean(command: &Command, project: &Project, open: &Prop
 }
 
 #[derive(Debug)]
+struct RefusedAccept {
+    proposal: u32,
+    variation: Variation,
+    reason: String,
+}
+
+impl RefusedAccept {
+    fn of(open: &Proposal, reason: String) -> Self {
+        RefusedAccept {
+            proposal: open.id,
+            variation: open.chosen().clone(),
+            reason,
+        }
+    }
+
+    fn still_holds_for(&self, open: &Proposal) -> bool {
+        self.proposal == open.id && self.variation == *open.chosen()
+    }
+}
+
+#[derive(Debug)]
 pub struct Session {
     project: Project,
     history: History,
     proposal: Option<Proposal>,
+    refused_accept: Option<RefusedAccept>,
     set_aside: Vec<SetAside>,
     hearing: Hearing,
     next_proposal_id: u32,
@@ -825,6 +847,7 @@ impl Session {
             project,
             history: History::new(),
             proposal: None,
+            refused_accept: None,
             set_aside: Vec::new(),
             hearing: Hearing::Original,
             next_proposal_id: 1,
@@ -936,6 +959,14 @@ impl Session {
         &self.set_aside
     }
 
+    pub fn not_applied(&self) -> Option<&str> {
+        let open = self.proposal.as_ref()?;
+        self.refused_accept
+            .as_ref()
+            .filter(|refused| refused.still_holds_for(open))
+            .map(|refused| refused.reason.as_str())
+    }
+
     pub fn chat_context(&self, selection: &[NoteRef], track_in_editor: Option<TrackId>) -> String {
         self.context_after(self.project.describe_selection(selection), track_in_editor)
     }
@@ -951,6 +982,9 @@ impl Session {
             return text;
         };
         text.push_str("A change you proposed is still open: it has not been accepted or rejected, and the music is unchanged.");
+        if let Some(reason) = self.not_applied() {
+            text.push_str(&format!(" The user tried to accept it, and it could not be applied: {reason}."));
+        }
         let changed: Vec<String> = proposal
             .chosen()
             .parts
@@ -1526,9 +1560,26 @@ impl Session {
         let Some(open) = self.proposal.as_ref().filter(|open| open.id == id) else {
             return Ok(None);
         };
-        let added = self.history.apply(&mut self.project, open.chosen().commands())?;
-        self.take_open_proposal();
-        Ok(Some(added))
+        match self.history.apply(&mut self.project, open.chosen().commands()) {
+            Ok(added) => {
+                self.refused_accept = None;
+                self.take_open_proposal();
+                Ok(Some(added))
+            }
+            Err(refused) => {
+                self.refused_accept = Some(RefusedAccept::of(open, refused.to_string()));
+                Err(refused)
+            }
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    pub fn refuse_accept(&mut self, id: u32, reason: &str) -> bool {
+        let Some(open) = self.proposal.as_ref().filter(|open| open.id == id) else {
+            return false;
+        };
+        self.refused_accept = Some(RefusedAccept::of(open, reason.to_string()));
+        true
     }
 
     pub fn reject(&mut self) -> bool {
@@ -1540,16 +1591,40 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::{BarsCopy, CopyError, Hearing, NotesWrite, Session, WriteError};
-    use crate::{Command, CommandError, PPQ, Project, TimeSignature};
+    use crate::{Command, CommandError, Note, NoteRef, PPQ, Project, TimeSignature};
+
+    const C4: Note = Note { pitch: 60, start_tick: 0, duration_ticks: PPQ, velocity: 100 };
+
+    fn a_project_with_c4_at_the_start() -> (Project, NoteRef) {
+        let mut project = Project::empty(TimeSignature::new(4, 4));
+        let track = project.tracks()[0].id;
+        let Note { pitch, start_tick, duration_ticks, velocity } = C4;
+        let c4 = project.apply(Command::AddNote { track, pitch, start_tick, duration_ticks, velocity }).unwrap()[0];
+        (project, c4)
+    }
+
+    fn the_note_goes_from_under_the_proposal(s: &mut Session, note: NoteRef) {
+        s.project.apply(Command::DeleteNotes { notes: vec![note] }).unwrap();
+    }
+
+    fn the_note_comes_back(s: &mut Session, note: NoteRef) {
+        s.project.apply(Command::RestoreNotes { notes: vec![(note, C4)] }).unwrap();
+    }
+
+    fn variation(label: &'static str, into: Option<u32>) -> NotesWrite<'static> {
+        NotesWrite {
+            variation: Some(label),
+            into,
+            ..NotesWrite::new("Synth", 1, 1, "1.1.000 D4 1/4 v100")
+        }
+    }
 
     #[test]
     fn a_failed_accept_keeps_the_proposal_open_and_unchanged_sets_nothing_aside_and_says_why() {
-        let mut project = Project::empty(TimeSignature::new(4, 4));
-        let track = project.tracks()[0].id;
-        let c4 = project.apply(Command::AddNote { track, pitch: 60, start_tick: 0, duration_ticks: PPQ, velocity: 100 }).unwrap()[0];
+        let (project, c4) = a_project_with_c4_at_the_start();
         let mut s = Session::new(project);
         let open = s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 D4 1/4 v100")).unwrap().clone();
-        s.project.apply(Command::DeleteNotes { notes: vec![c4] }).unwrap();
+        the_note_goes_from_under_the_proposal(&mut s, c4);
 
         assert_eq!(s.accept(open.id), Err(CommandError::UnknownNote(c4)));
 
@@ -1558,6 +1633,105 @@ mod tests {
         assert_eq!(s.set_aside(), []);
         assert_eq!(s.done_step_ids(), Vec::<u64>::new());
         assert!(!s.has_unsaved_changes());
+    }
+
+    #[test]
+    fn a_proposal_that_could_not_be_applied_says_why_until_it_is_accepted() {
+        let (project, c4) = a_project_with_c4_at_the_start();
+        let mut s = Session::new(project);
+        let id = s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 D4 1/4 v100")).unwrap().id;
+        assert_eq!(s.not_applied(), None);
+        the_note_goes_from_under_the_proposal(&mut s, c4);
+
+        let refused = s.accept(id).unwrap_err();
+
+        assert_eq!(s.not_applied(), Some(refused.to_string().as_str()));
+        assert_eq!(s.not_applied(), Some(format!("no note {} in clip {}", c4.note.0, c4.clip.0).as_str()));
+        the_note_comes_back(&mut s, c4);
+        assert!(s.accept(id).unwrap().is_some());
+        assert_eq!(s.proposal(), None);
+        assert_eq!(s.not_applied(), None);
+        assert_eq!(s.set_aside(), []);
+        assert_eq!(s.done_step_ids().len(), 1);
+    }
+
+    #[test]
+    fn claude_is_told_that_the_open_proposal_could_not_be_applied_and_why() {
+        let (project, c4) = a_project_with_c4_at_the_start();
+        let mut s = Session::new(project);
+        let id = s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 D4 1/4 v100")).unwrap().id;
+        let told = |s: &Session| s.chat_context(&[], None);
+        assert!(!told(&s).contains("could not be applied"));
+        the_note_goes_from_under_the_proposal(&mut s, c4);
+
+        let reason = s.accept(id).unwrap_err().to_string();
+
+        assert!(told(&s).contains(&format!(
+            "A change you proposed is still open: it has not been accepted or rejected, and the music is unchanged. The user \
+             tried to accept it, and it could not be applied: {reason}."
+        )));
+    }
+
+    #[test]
+    fn another_variation_has_not_been_tried_so_choosing_it_ends_the_could_not_be_applied_until_the_tried_one_is_chosen_again() {
+        let (project, c4) = a_project_with_c4_at_the_start();
+        let mut s = Session::new(project);
+        let id = s.write_notes(variation("Busy", None)).unwrap().id;
+        s.write_notes(variation("Sparse", Some(id))).unwrap();
+        the_note_goes_from_under_the_proposal(&mut s, c4);
+        let tried = s.proposal().unwrap().selected;
+        let reason = s.accept(id).unwrap_err().to_string();
+
+        assert!(s.select_variation(id, 1 - tried));
+        assert_eq!(s.not_applied(), None);
+        assert!(s.select_variation(id, tried));
+        assert_eq!(s.not_applied(), Some(reason.as_str()));
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn a_write_that_joins_the_proposal_changes_what_would_be_applied_so_it_ends_the_could_not_be_applied() {
+        let (project, _) = a_project_with_c4_at_the_start();
+        let mut s = Session::new(project);
+        let id = s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 D4 1/4 v100")).unwrap().id;
+        assert!(s.refuse_accept(id, "a hand check"));
+
+        s.write_notes(NotesWrite { into: Some(id), ..NotesWrite::new("Synth", 2, 2, "2.1.000 E4 1/4 v100") }).unwrap();
+
+        assert_eq!(s.proposal().map(|open| open.id), Some(id));
+        assert_eq!(s.not_applied(), None);
+    }
+
+    #[test]
+    fn a_proposal_that_closes_after_it_could_not_be_applied_leaves_nothing_to_say() {
+        let (project, c4) = a_project_with_c4_at_the_start();
+        let mut s = Session::new(project);
+        let id = s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 D4 1/4 v100")).unwrap().id;
+        the_note_goes_from_under_the_proposal(&mut s, c4);
+        s.accept(id).unwrap_err();
+
+        assert!(s.reject());
+
+        assert_eq!(s.not_applied(), None);
+        assert!(!s.chat_context(&[], None).contains("could not be applied"));
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn a_hand_check_refuses_an_accept_as_a_failed_apply_does_and_the_next_accept_goes_through() {
+        let (project, _) = a_project_with_c4_at_the_start();
+        let mut s = Session::new(project);
+        let open = s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 D4 1/4 v100")).unwrap().clone();
+
+        assert!(!s.refuse_accept(open.id + 1, "a hand check"));
+        assert_eq!(s.not_applied(), None);
+        assert!(s.refuse_accept(open.id, "a hand check"));
+
+        assert_eq!(s.not_applied(), Some("a hand check"));
+        assert_eq!(s.proposal(), Some(&open));
+        assert_eq!(s.done_step_ids(), Vec::<u64>::new());
+        assert!(s.accept(open.id).unwrap().is_some());
+        assert_eq!(s.not_applied(), None);
     }
 
     #[test]

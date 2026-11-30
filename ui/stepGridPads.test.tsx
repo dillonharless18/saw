@@ -127,6 +127,7 @@ describe("what the step grid draws, by each pad's place in the kit's list", () =
       selected: 0,
       parts: [{ trackId: DRUMS, range: { startTick: 0, endTick: 3_840 }, removed: [], added: [hitAt(12, HIGH_TOM)] }],
       hearing: "proposal",
+      notApplied: null,
     };
     await renderDrums(
       kitWith([hitAt(10, CLOSED_HAT, DRUMS_2)], {

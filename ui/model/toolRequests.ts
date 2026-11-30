@@ -450,7 +450,13 @@ function gridAsked(grid: unknown): number | null | Malformed {
   return isStepName(grid) ? STEP_TICKS[grid] : MALFORMED;
 }
 
-function selectionAsked(select: unknown, picked: Bars | null | Malformed): ViewChange["select"] | Malformed {
+function clipAsked(atBar: unknown, endBar: unknown): ViewChange["select"] | Malformed {
+  return isBarNumber(atBar) && endBar === null ? { clipAtBar: atBar } : MALFORMED;
+}
+
+function selectionAsked(select: unknown, startBar: unknown, endBar: unknown): ViewChange["select"] | Malformed {
+  if (select === "clip") return clipAsked(startBar, endBar);
+  const picked = barsOf(startBar, endBar);
   if (select === "bars") return picked ?? MALFORMED;
   if (picked !== null) return MALFORMED;
   if (select === "none") return "none";
@@ -469,7 +475,7 @@ export function setViewRequest(input: unknown): Checked<ViewChange> {
   });
   const gridTicks = gridAsked(grid);
   const bars = barsOf(show_start_bar, show_end_bar);
-  const selection = selectionAsked(select, barsOf(select_start_bar, select_end_bar));
+  const selection = selectionAsked(select, select_start_bar, select_end_bar);
   if (
     !isNameOrNone(track) ||
     gridTicks === MALFORMED ||
@@ -480,8 +486,8 @@ export function setViewRequest(input: unknown): Checked<ViewChange> {
     return refused(
       "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid " +
         `(${Object.keys(STEP_TICKS).join(", ")}, or "${UNCHANGED}"), show_start_bar with show_end_bar (whole numbers from 1 ` +
-        `in order, or both 0), and select ("${UNCHANGED}", "none", or "bars" with select_start_bar and ` +
-        `select_end_bar). Got ${JSON.stringify(input)}`,
+        `in order, or both 0), and select ("${UNCHANGED}", "none", "bars" with select_start_bar and ` +
+        `select_end_bar, or "clip" with select_start_bar alone). Got ${JSON.stringify(input)}`,
     );
   }
   return { request: { ...NO_VIEW_CHANGE, track, gridTicks, bars, select: selection } };

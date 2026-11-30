@@ -38,6 +38,7 @@ export interface KeyState {
   grid: number;
   textSelectedOnPage: boolean;
   pencil: boolean;
+  clipSelected: boolean;
 }
 
 export type KeyAction =
@@ -197,13 +198,16 @@ const NOTE_KEYS: readonly Rule[] = [
   deleteNotes,
 ];
 
-type SelectionKind = "notes";
+type SelectionKind = "notes" | "clip";
+
+const CLIP_KEYS: readonly Rule[] = [];
 
 const KEYS_FOR_SELECTION: Record<SelectionKind, readonly Rule[]> = {
   notes: NOTE_KEYS,
+  clip: CLIP_KEYS,
 };
 
-const whatIsSelected = (): SelectionKind => "notes";
+const whatIsSelected = (state: KeyState): SelectionKind => (state.clipSelected ? "clip" : "notes");
 
 const firstOutcome = (rules: readonly Rule[], press: KeyPress, state: KeyState): KeyOutcome | null => {
   for (const rule of rules) {
@@ -213,7 +217,7 @@ const firstOutcome = (rules: readonly Rule[], press: KeyPress, state: KeyState):
   return NEXT_RULE;
 };
 
-const actOnSelection: Rule = (press, state) => firstOutcome(KEYS_FOR_SELECTION[whatIsSelected()], press, state);
+const actOnSelection: Rule = (press, state) => firstOutcome(KEYS_FOR_SELECTION[whatIsSelected(state)], press, state);
 
 const APP_COMMAND_LETTERS = new Map<string, Rule>([["a", () => taken({ type: "selectAll" })]]);
 

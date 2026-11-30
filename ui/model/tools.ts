@@ -1,4 +1,4 @@
-import type { Bridge, NoteRef, ProjectView, ScaleInfo, SettingsResult, SoundView } from "../bridge";
+import type { Bridge, NoteRef, ProjectView, ScaleInfo, Selected, SettingsResult, SoundView } from "../bridge";
 import { messageOf } from "../errors";
 import type { ViewChange, ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
@@ -517,7 +517,7 @@ const ONLY_THE_VIEW =
 
 export function setViewTool(
   onView: (change: ViewChange) => Promise<ViewChanged>,
-  onSelected: (selection: NoteRef[]) => void = () => {},
+  onSelected: (selection: Selected) => void = () => {},
 ): Tool {
   return {
     spec: {
@@ -525,13 +525,15 @@ export function setViewTool(
       description:
         "Change what the user is looking at in the editor, as they do by hand: which track is showing, the Grid " +
         "step (where their clicks land and how far the arrow keys move a note), which bars are in view (to zoom " +
-        "or scroll to a passage; every bar of the project to show it all), and which notes are selected. Give " +
-        `the ones to change and "", 0 or "${UNCHANGED}" for the rest. It changes nothing in the music and is not ` +
-        "a proposal. Use it when the user asks (\"show me the bass\", \"zoom in on bars 5 to 8\", \"select the " +
-        "last two bars\"). Do not change the track showing or the selection unasked: the user is working there, " +
-        "showing another track lets go of what they had selected, and what is selected is what their next key " +
-        "(Delete, the arrows) acts on. Selecting notes makes them the selection for transform_notes too. A " +
-        "proposal already brings a track it changes into view, so do not use this to show what you proposed.",
+        "or scroll to a passage; every bar of the project to show it all), and what is selected: some notes, " +
+        `or one clip. Give the ones to change and "", 0 or "${UNCHANGED}" for the rest. It changes nothing in the ` +
+        "music and is not a proposal. Use it when the user asks (\"show me the bass\", \"zoom in on bars 5 to 8\", " +
+        "\"select the last two bars\", \"select the verse clip\"). Select a clip or notes only when the user asks, " +
+        "and do not change the track showing unasked: the user is working there, showing another track lets go " +
+        "of what they had selected, and what is selected is what their next key (Delete, the arrows) acts on. " +
+        "Selecting a clip lets go of the notes selected, and selecting notes lets go of a clip. Selecting notes " +
+        "makes them the selection for transform_notes too. A proposal already brings a track it changes into " +
+        "view, so do not use this to show what you proposed.",
       inputSchema: {
         type: "object",
         properties: {
@@ -548,12 +550,16 @@ export function setViewTool(
           show_end_bar: { type: "integer", description: "Last bar to bring into view, inclusive, or 0. Give both or neither." },
           select: {
             type: "string",
-            enum: [UNCHANGED, "none", "bars"],
+            enum: [UNCHANGED, "none", "bars", "clip"],
             description:
               `"none" to select nothing; "bars" to select the notes that start in select_start_bar to ` +
-              `select_end_bar of the track showing (the one named in track, if you name one); or "${UNCHANGED}".`,
+              `select_end_bar of the track showing (the one named in track, if you name one); "clip" to select ` +
+              `the clip of that track playing in select_start_bar, which can be any bar it plays in; or "${UNCHANGED}".`,
           },
-          select_start_bar: { type: "integer", description: 'With select "bars": the first bar. Otherwise 0.' },
+          select_start_bar: {
+            type: "integer",
+            description: 'With select "bars": the first bar. With select "clip": a bar the clip plays in. Otherwise 0.',
+          },
           select_end_bar: { type: "integer", description: 'With select "bars": the last bar, inclusive. Otherwise 0.' },
         },
         required: ["track", "grid", "show_start_bar", "show_end_bar", "select", "select_start_bar", "select_end_bar"],
@@ -627,7 +633,7 @@ export interface ToolWiring {
   onApplied: (result: SettingsResult) => void;
   onMixed: (project: ProjectView) => void;
   onView: (change: ViewChange) => Promise<ViewChanged>;
-  onSelected: (selection: NoteRef[]) => void;
+  onSelected: (selection: Selected) => void;
 }
 
 export function claudeTools({ bridge, scales, sounds, proposals, asked, onProposed, onApplied, onMixed, onView, onSelected }: ToolWiring): Tool[] {

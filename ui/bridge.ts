@@ -270,6 +270,10 @@ export const noteKey = (r: NoteRef) => `${r.clipId}:${r.noteId}`;
 
 export const noteKeys = (refs: readonly NoteRef[]) => new Set(refs.map(noteKey));
 
+export type Selected = { notes: NoteRef[] } | { clip: ClipId };
+
+export const NOTHING_SELECTED: Selected = { notes: [] };
+
 export interface NoteView extends NoteRef {
   trackId: TrackId;
   pitch: Pitch;
@@ -330,7 +334,8 @@ export interface Bridge {
   setProject(settings: ProjectSettings): Promise<SettingsResult>;
   changeTrack(change: TrackChange): Promise<SettingsResult>;
   readRegion(startBar: number, endBar: number): Promise<string>;
-  chatContext(selection: NoteRef[], showing: TrackId | null): Promise<string>;
+  chatContext(selected: Selected, showing: TrackId | null): Promise<string>;
+  clipAt(trackId: TrackId, tick: Tick): Promise<ClipId>;
   writeNotes(write: NotesWrite): Promise<WriteResult>;
   mixTrack(change: MixChange): Promise<WriteResult>;
   copyBars(copy: BarsCopy): Promise<WriteResult>;
@@ -386,7 +391,8 @@ export const tauriBridge: Bridge = {
   setProject: (settings) => invoke<SettingsResult>("set_project", { settings }),
   changeTrack: (change) => invoke<SettingsResult>("change_track", { change }),
   readRegion: (startBar, endBar) => invoke<string>("read_region", { startBar, endBar }),
-  chatContext: (selection, showing) => invoke<string>("chat_context", { selection, showing }),
+  chatContext: (selected, showing) => invoke<string>("chat_context", { selected, showing }),
+  clipAt: (trackId, tick) => invoke<ClipId>("clip_at", { trackId, tick }),
   writeNotes: (write) => invoke<WriteResult>("write_notes", { write }),
   transformNotes: (request) => invoke<WriteResult>("transform_notes", { request }),
   copyBars: (copy) => invoke<WriteResult>("copy_bars", { copy }),

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { Selected } from "../bridge";
 import { createFakeBridge, settingsAsked, SOUNDS } from "../testing/fakeBridge";
 import { NO_VIEW_CHANGE, type ViewChange } from "../viewChange";
 import { changeTrackTool, claudeTools, copyBarsTool, NO_PROPOSALS, mixTrackTool, readRegionTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
@@ -935,7 +936,7 @@ describe("the set_view tool", () => {
     ...changed,
   });
   const EIGHTH_TICKS = 480;
-  const recording = (selection: { clipId: number; noteId: number }[] | null = null) => {
+  const recording = (selection: Selected | null = null) => {
     const asked: ViewChange[] = [];
     const onView = async (change: ViewChange) => {
       asked.push(change);
@@ -964,7 +965,7 @@ describe("the set_view tool", () => {
   });
 
   it("tells the chat the selection when it set one, and not when it did not", async () => {
-    const picked = [{ clipId: 1, noteId: 2 }];
+    const picked = { notes: [{ clipId: 1, noteId: 2 }] };
     const seen: unknown[] = [];
     await setViewTool(recording(picked).onView, (selection) => seen.push(selection)).run(
       call({ select: "bars", select_start_bar: 1, select_end_bar: 1 }),
@@ -972,6 +973,45 @@ describe("the set_view tool", () => {
     await setViewTool(recording(null).onView, (selection) => seen.push(selection)).run(call({ track: "Bass" }));
 
     expect(seen).toEqual([picked]);
+  });
+
+  it("takes every field as strict tool use sends it, selecting the clip in a bar with the rest left as stated", async () => {
+    const { asked, onView } = recording();
+    const LEAVE_THE_TRACK = "";
+    const NO_BAR = 0;
+
+    await setViewTool(onView).run({
+      track: LEAVE_THE_TRACK,
+      grid: "unchanged",
+      show_start_bar: NO_BAR,
+      show_end_bar: NO_BAR,
+      select: "clip",
+      select_start_bar: 3,
+      select_end_bar: NO_BAR,
+    });
+    await setViewTool(onView).run({
+      track: "Bass",
+      grid: "1/8",
+      show_start_bar: 1,
+      show_end_bar: 4,
+      select: "clip",
+      select_start_bar: 2,
+      select_end_bar: NO_BAR,
+    });
+
+    expect(asked).toEqual([
+      { ...NO_VIEW_CHANGE, select: { clipAtBar: 3 } },
+      { ...NO_VIEW_CHANGE, track: "Bass", gridTicks: EIGHTH_TICKS, bars: { startBar: 1, endBar: 4 }, select: { clipAtBar: 2 } },
+    ]);
+  });
+
+  it("offers clips to select, and says to select only when asked", () => {
+    const { spec } = setViewTool(recording().onView);
+    const select = (spec.inputSchema as { properties: { select: { enum: string[]; description: string } } }).properties.select;
+
+    expect(select.enum).toEqual(["unchanged", "none", "bars", "clip"]);
+    expect(select.description).toContain("any bar it plays in");
+    expect(spec.description).toContain("Select a clip or notes only when the user asks");
   });
 
   it("refuses malformed input without asking the app", async () => {
@@ -986,6 +1026,8 @@ describe("the set_view tool", () => {
       call({ select_start_bar: 1, select_end_bar: 2 }),
       call({ select: "bars" }),
       call({ select: "all" }),
+      call({ select: "clip" }),
+      call({ select: "clip", select_start_bar: 2, select_end_bar: 3 }),
     ];
 
     for (const input of malformed) await expect(tool.run(input), JSON.stringify(input)).rejects.toThrow("INVALID_INPUT");

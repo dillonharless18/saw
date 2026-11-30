@@ -1,16 +1,18 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
 
 import type { ViewChange, ViewChanged } from "../viewChange";
-import type {
-  Bridge,
-  Hearing,
-  NoteRef,
-  ProjectView,
-  ProposalView,
-  ScaleInfo,
-  SettingsResult,
-  SoundView,
+import {
+  NOTHING_SELECTED,
+  type Bridge,
+  type Hearing,
+  type ProjectView,
+  type ProposalView,
+  type ScaleInfo,
+  type Selected,
+  type SettingsResult,
+  type SoundView,
 } from "../bridge";
+import { notesIn } from "../selection";
 import { messageOf } from "../errors";
 import { ask, type ChatEvent } from "../model/chat";
 import type { ModelMessage, ModelProvider } from "../model/provider";
@@ -62,7 +64,7 @@ export interface ChatHandle {
 export interface ChatPanelProps {
   ref?: Ref<ChatHandle>;
   bridge: Bridge;
-  selection: readonly NoteRef[];
+  selected: Selected;
   showing: number | null;
   grid: string;
   inView: string | null;
@@ -123,7 +125,7 @@ function StillOpen({ proposal, answers }: { proposal: ProposalView; answers: Pro
 export function ChatPanel({
   ref,
   bridge,
-  selection,
+  selected,
   showing,
   grid,
   inView,
@@ -208,7 +210,7 @@ export function ChatPanel({
   openProposal.current = proposal;
   const appliedThisAnswer = useRef<SettingsChange[]>([]);
   const carded = useRef(new Set<number>());
-  const selectionAsked = useRef<readonly NoteRef[]>([]);
+  const selectionAsked = useRef<Selected>(NOTHING_SELECTED);
   const tools = useMemo(() => {
     const onProposed = (project: ProjectView) => {
       const opened = project.proposal;
@@ -228,7 +230,7 @@ export function ChatPanel({
       scales,
       sounds,
       proposals: joinable,
-      asked: () => selectionAsked.current,
+      asked: () => notesIn(selectionAsked.current),
       onProposed,
       onApplied,
       onMixed: (project) => reportProject.current(project),
@@ -291,12 +293,12 @@ export function ChatPanel({
   async function answer(question: string, provider: ModelProvider, signal: AbortSignal, stillLatest: () => boolean) {
     writtenThisAnswer.current = null;
     appliedThisAnswer.current = [];
-    selectionAsked.current = [...selection];
+    selectionAsked.current = selected;
     add("user", question);
     shownOfReply.current = "";
     setPending({ text: "", activity: null });
     try {
-      const told = await bridge.chatContext([...selectionAsked.current], showing);
+      const told = await bridge.chatContext(selectionAsked.current, showing);
       const context = questionContext({ told, grid, inView, earlierOnScreen });
       const setup = { provider, tools, system: SYSTEM_PROMPT };
       const result = await ask(setup, modelHistory.current, withContext(context, question), onEvent, signal);
@@ -427,7 +429,7 @@ export function ChatPanel({
       {key.status === "ready" && (
         <DraftBox
           inputRef={inputRef as RefObject<HTMLTextAreaElement | null>}
-          placeholder={draftPlaceholder(selection.length)}
+          placeholder={draftPlaceholder(notesIn(selected).length)}
           draft={draft}
           answering={answering}
           onDraft={setDraft}

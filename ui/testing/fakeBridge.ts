@@ -10,7 +10,7 @@ import type {
   FileMenuItem,
   Hearing,
   KeyChoice,
-  NoteRef,
+  Selected,
   NotesTransform,
   NoteView,
   NotesWrite,
@@ -615,7 +615,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async rejectProposal(): Promise<ProjectView> {
       fake.rejectCalls += 1;
       fake.openProposal = null;
-      return project;
+      return { ...project, proposal: null };
     },
     async selectVariation(id: number, index: number): Promise<ProjectView> {
       fake.selectCalls.push(index);
@@ -631,17 +631,26 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (fake.openProposal) fake.openProposal = { ...fake.openProposal, hearing: side };
       return { ...project, proposal: fake.openProposal };
     },
-    contextCalls: [] as NoteRef[][],
+    contextCalls: [] as Selected[],
     apiKey: "test-key" as string | null,
     async readRegion(startBar: number, endBar: number): Promise<string> {
       fake.regionCalls.push({ startBar, endBar });
       return fake.region(startBar, endBar);
     },
     contextShowing: [] as (number | null)[],
-    async chatContext(selection: NoteRef[], showing: number | null) {
-      fake.contextCalls.push(selection);
+    async chatContext(selected: Selected, showing: number | null) {
+      fake.contextCalls.push(selected);
       fake.contextShowing.push(showing);
-      return selection.length === 0 ? "Nothing is selected." : `Selected: ${selection.length} notes`;
+      if ("clip" in selected) return `Selected: clip ${selected.clip}`;
+      return selected.notes.length === 0 ? "Nothing is selected." : `Selected: ${selected.notes.length} notes`;
+    },
+    clipAtCalls: [] as { trackId: number; tick: number }[],
+    async clipAt(trackId: number, tick: number): Promise<number> {
+      fake.clipAtCalls.push({ trackId, tick });
+      const clips = afterSteps.tracks.find((each) => each.id === trackId)?.clips ?? [];
+      const playing = clips.find((clip) => clip.startTick <= tick && tick < clip.endTick);
+      if (!playing) throw `the fake core has no clip at tick ${tick} of track ${trackId}`;
+      return playing.id;
     },
     async getApiKey(): Promise<string | null> {
       return fake.apiKey;

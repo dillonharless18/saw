@@ -295,6 +295,23 @@ describe("what set_view's input asks for", () => {
     });
   });
 
+  it("selects the clip playing in a bar with select \"clip\", the bar in select_start_bar alone", () => {
+    expect(setViewRequest({ ...LEAVE, track: "Bass", select: "clip", select_start_bar: 3 })).toEqual({
+      request: { ...NO_VIEW_CHANGE, track: "Bass", select: { clipAtBar: 3 } },
+    });
+  });
+
+  it("is refused for a clip with no bar, with an end bar, or a bar that is not a whole number from 1", () => {
+    for (const wrong of [
+      { select: "clip" },
+      { select: "clip", select_start_bar: 3, select_end_bar: 4 },
+      { select: "clip", select_start_bar: -1 },
+      { select: "clip", select_start_bar: 2.5 },
+    ]) {
+      expect(refusalOf(setViewRequest({ ...LEAVE, ...wrong })), JSON.stringify(wrong)).toMatch(/^INVALID_INPUT: set_view takes at least one of track/);
+    }
+  });
+
   it("is refused when it asks for nothing, for bars out of order or with one end, or bars to select without \"bars\"", () => {
     for (const wrong of [
       {},

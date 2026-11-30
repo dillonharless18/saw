@@ -117,7 +117,7 @@ describe("starting a new project", () => {
     await user.keyboard("and now?{Enter}");
     await screen.findByText("Nothing yet.");
     expect(provider.requests[1].messages).toHaveLength(1);
-    expect(bridge.contextCalls.at(-1)).toEqual([]);
+    expect(bridge.contextCalls.at(-1)).toEqual({ notes: [] });
   });
 
   it("says that the chat and the undo history go with the old project", async () => {

@@ -19,8 +19,6 @@ import {
   notesSelectedWord,
   onlyNotesThere,
   readoutText,
-  selectedOnTrack,
-  selectionAfterChange,
   selectionKey,
   sharedVelocity,
   shiftedLater,
@@ -39,9 +37,10 @@ import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
 import { firstNotShowing, showTrack, trackToShowAfter } from "./tracks";
 import { commandStep, sendHandStep, type HandStep } from "./handStep";
-import { planView, type ViewChange, type ViewChanged, type ViewPlan } from "./viewChange";
+import { clipFound, clipToFind, planView, type ViewChange, type ViewChanged, type ViewPlan } from "./viewChange";
 import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
+import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
 import { acceptedStep } from "./chat/entries";
 import { createClaudeProvider } from "./model/claudeProvider";
@@ -69,6 +68,9 @@ import {
   type PadView,
   type ProjectView,
   type Bridge,
+  type ClipId,
+  NOTHING_SELECTED,
+  type Selected,
 } from "./bridge";
 
 const DEFAULT_GRID = 240;
@@ -187,8 +189,15 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const latest = useRef({ whole, shownTrack });
   latest.current = { whole, shownTrack };
   const [playheadTick, setPlayheadTick] = useState(0);
-  const [picked, setSelection] = useState<NoteRef[]>([]);
-  const selection = useMemo(() => selectedOnTrack(picked, project?.notes ?? null), [picked, project]);
+  const [picked, setPicked] = useState<Selected>(NOTHING_SELECTED);
+  const selectNotes = useCallback((notes: NoteRef[]) => setPicked({ notes }), []);
+  const selectClip = useCallback((clip: ClipId) => setPicked({ clip }), []);
+  const onScreenSelection = useMemo(
+    () => selectedOnScreen(picked, project?.notes ?? null, shown?.clips ?? []),
+    [picked, project, shown],
+  );
+  const selection = notesIn(onScreenSelection);
+  const selectedClip = clipIn(onScreenSelection);
   const chosenNotes = useMemo(() => onlyNotesThere(project?.notes ?? [], selection), [project, selection]);
   const [grid, setGrid] = useState(DEFAULT_GRID);
   const [pencil, setPencil] = useState(false);
@@ -215,7 +224,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const startOn = useCallback((opened: ProjectView) => {
     setWhole(opened);
     setWantedTrack(null);
-    setSelection([]);
+    setPicked(NOTHING_SELECTED);
     setPlayheadTick(0);
     setPlaying(false);
     setAcceptedProposals([]);
@@ -421,7 +430,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         if (next !== null) setWantedTrack(next);
         setNotice(clearedIfStartsWith(TRACK_DELETED));
         const selectedBeforeUndone = undone ? selectionBeforeStep.current.get(step) : undefined;
-        setSelection((current) => selectionAfterChange({ current, made: notes, selectedBeforeUndone, notesNow: project.notes }));
+        setPicked((current) => afterChange(current, { made: notes, selectedBeforeUndone, notesNow: project.notes }));
         after?.(made);
       })
       .catch((error) => {
@@ -433,7 +442,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const chooseTrack = useCallback((trackId: number) => {
     if (trackId === latest.current.shownTrack) return;
     setWantedTrack(trackId);
-    setSelection([]);
+    setPicked(NOTHING_SELECTED);
   }, []);
 
   const showOrSay = useCallback(
@@ -564,7 +573,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       if (plan.gridTicks !== null) setGrid(plan.gridTicks);
       const range = plan.range;
       if (range !== null) setViewRequest((last) => ({ serial: last.serial + 1, show: range }));
-      if (plan.selection !== null) setSelection(plan.selection);
+      if (plan.selection !== null) setPicked(plan.selection);
     },
     [chooseTrack],
   );
@@ -573,7 +582,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     async (change: ViewChange): Promise<ViewChanged> => {
       const { whole: now, shownTrack } = latest.current;
       if (!now) throw new Error("nothing was changed: no project is open");
-      const plan = planView(change, now, shownTrack, gridLabel);
+      const toFind = clipToFind(change, now, shownTrack);
+      const found = toFind && (await clipFound(toFind, bridge.clipAt));
+      const plan = planView(change, now, shownTrack, gridLabel, found);
       for (const set of settingsCallsFor(plan)) {
         try {
           setWhole(await set());
@@ -584,7 +595,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       showPlannedView(plan);
       return { done: plan.done, selection: plan.selection };
     },
-    [settingsCallsFor, showPlannedView],
+    [bridge, settingsCallsFor, showPlannedView],
   );
 
   const barsInView = useMemo(() => barsInViewText(inView, whole?.ticksPerBar ?? null), [inView, whole]);
@@ -696,7 +707,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       duplicate: () => duplicate(),
       selectAll: () => {
         window.getSelection()?.removeAllRanges();
-        setSelection(noteRefsOf(project?.notes ?? []));
+        selectNotes(noteRefsOf(project?.notes ?? []));
       },
       copy: () => void copy(),
       cut: () => {
@@ -714,7 +725,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       deleteNotes: () => edit({ type: "deleteNotes", notes: selection }),
       undo: () => show(handStep({ type: "undo" })),
       redo: () => show(handStep({ type: "redo" })),
-      clearSelection: () => setSelection([]),
+      clearSelection: () => setPicked(NOTHING_SELECTED),
       togglePencil,
       pencilOff: () => setPencil(false),
       togglePlayback: () => toggle(),
@@ -733,6 +744,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         grid,
         textSelectedOnPage: textIsSelectedOnPage(),
         pencil,
+        clipSelected: selectedClip !== null,
       });
       if (preventDefault) event.preventDefault();
       if (action) runKeyAction(handlers, action);
@@ -768,6 +780,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     open,
     pencil,
     togglePencil,
+    selectNotes,
+    selectedClip,
   ]);
 
   const selectedNotes = whereDraggedTo(chosenNotes, dragEffect?.landedNotes);
@@ -856,11 +870,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               home={shown.home}
               playheadTick={playheadTick}
               selection={selection}
+              selectedClip={selectedClip}
               grid={grid}
               pencil={pencil}
               onEdit={edit}
               onAudition={auditionPad}
-              onSelect={setSelection}
+              onSelect={selectNotes}
+              onSelectClip={selectClip}
               onSeek={seek}
               playing={playing}
               viewRequest={viewRequest}
@@ -876,7 +892,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           musicUnsaved={project?.unsaved ?? false}
           onWaitingForFirstSave={setConversationWaitingForFirstSave}
           bridge={bridge}
-          selection={selection}
+          selected={onScreenSelection}
           showing={shownTrack}
           grid={gridLabel(grid)}
           inView={barsInView}

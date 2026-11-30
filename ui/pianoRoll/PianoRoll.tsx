@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { ClipView, EditCommand, NoteRef, NoteView, PadView, ProjectView } from "../bridge";
+import type { ClipId, ClipView, EditCommand, NoteRef, NoteView, PadView, ProjectView } from "../bridge";
 import { ClipStrip } from "./ClipStrip";
 import { cursorAt } from "./cursor";
 import { dragEffect, gestureOutcome, isEmptyGridGesture, pressOutcome, type Drag, type DragEffect, type PressOutcome } from "./editing";
@@ -49,11 +49,13 @@ export interface PianoRollProps {
   home?: PitchRange | null;
   playheadTick: number;
   selection: readonly NoteRef[];
+  selectedClip?: ClipId | null;
   grid: number;
   pencil: boolean;
   onEdit(command: EditCommand): void;
   onAudition?(pitch: number): void;
   onSelect(selection: NoteRef[]): void;
+  onSelectClip?(clip: ClipId): void;
   onSeek(tick: number): void;
   playing: boolean;
   viewRequest: ViewRequest;
@@ -73,11 +75,13 @@ export function PianoRoll({
   home = null,
   playheadTick,
   selection,
+  selectedClip = null,
   grid,
   pencil,
   onEdit,
   onAudition,
   onSelect,
+  onSelectClip,
   onSeek,
   playing,
   viewRequest,
@@ -206,10 +210,16 @@ export function PianoRoll({
     else onEdit(outcome.edit);
   }
 
-  function takeThePress(event: React.MouseEvent<HTMLCanvasElement>) {
+  function takeThePress(event: React.MouseEvent<HTMLElement>) {
     event.preventDefault();
     blurFocusedField();
     clearPageSelection();
+  }
+
+  function pressClip(clip: ClipId, event: React.MouseEvent<HTMLElement>) {
+    if (event.button !== 0) return;
+    takeThePress(event);
+    onSelectClip?.(clip);
   }
 
   function onMouseDown(event: React.MouseEvent<HTMLCanvasElement>) {
@@ -258,7 +268,14 @@ export function PianoRoll({
         onCycleDrag={setCycleDrag}
         onCycle={setCycle}
       />
-      <ClipStrip clips={clips} viewport={vp} gutter={gutter} ticksPerBar={project.ticksPerBar} />
+      <ClipStrip
+        clips={clips}
+        viewport={vp}
+        gutter={gutter}
+        ticksPerBar={project.ticksPerBar}
+        selected={selectedClip}
+        onPress={pressClip}
+      />
       <div ref={containerRef} style={{ flex: 1, minHeight: 0, position: "relative" }}>
         <canvas
           ref={canvasRef}

@@ -1,11 +1,11 @@
-import { act, cleanup, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
-import { createFakeBridge, SOUNDS, track } from "../testing/fakeBridge";
+import { clipOverBars, createFakeBridge, SOUNDS, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { addNoteByHand, GUTTER, project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
@@ -356,6 +356,85 @@ describe("the view Claude changes", () => {
 
     expect(showing()).toBe("Bass");
     expect(screen.getByText("1 note selected")).toBeTruthy();
+  });
+
+  describe("a clip Claude selects", () => {
+    const BAR = project.ticksPerBar;
+    const BARS = 4;
+    const INTRO = 21;
+    const VERSE = 22;
+    const withBassClips = () =>
+      createFakeBridge({
+        ...project,
+        lengthBars: BARS,
+        lengthTicks: BARS * BAR,
+        cycleRange: { startTick: 0, endTick: BARS * BAR },
+        tracks: [
+          ...project.tracks,
+          track(BASS, "Bass", { sound: "bass", clips: [clipOverBars(INTRO, "Intro", 1, 1, BAR), clipOverBars(VERSE, "Verse", 3, 2, BAR)] }),
+        ],
+      });
+    const selectedBlocks = () =>
+      within(screen.getByRole("list", { name: "Clips" }))
+        .queryAllByRole("listitem", { current: true })
+        .map((block) => block.textContent);
+
+    it("is the clip playing in the bar asked for, on the track named, which the user sees selected", async () => {
+      const bridge = withBassClips();
+      const { provider, user } = await renderApp(
+        [asks(viewCall("v1", { track: "Bass", select: "clip", select_start_bar: 3, select_end_bar: 0 })), says("The verse.")],
+        bridge,
+      );
+
+      await askClaude(user, "select the bass verse", "The verse.");
+
+      expect(bridge.clipAtCalls).toEqual([{ trackId: BASS, tick: 2 * BAR }]);
+      expect(showing()).toBe("Bass");
+      expect(selectedBlocks()).toEqual(["Verse"]);
+      expect(provider.requests[1].messages.at(-1)).toMatchObject({
+        role: "toolResults",
+        results: [{ callId: "v1", content: expect.stringContaining('The clip "Verse" on "Bass", bars 3 to 4, is selected'), isError: false }],
+      });
+    });
+
+    it("is refused in clip_at's words at a bar with no clip, and nothing is selected", async () => {
+      const bridge = withBassClips();
+      const { provider, user } = await renderApp(
+        [asks(viewCall("v1", { track: "Bass", select: "clip", select_start_bar: 2, select_end_bar: 0 })), says("No clip there.")],
+        bridge,
+      );
+
+      await askClaude(user, "select the bass clip in bar 2", "No clip there.");
+
+      expect(provider.requests[1].messages.at(-1)).toEqual({
+        role: "toolResults",
+        results: [{ callId: "v1", content: `nothing was changed: the fake core has no clip at tick ${BAR} of track ${BASS}`, isError: true }],
+      });
+      expect(showing()).toBe("Synth");
+    });
+
+    it("is in what Claude is told with the next question, as is a clip the user selects", async () => {
+      const bridge = withBassClips();
+      const { user } = await renderApp(
+        [
+          asks(viewCall("v1", { track: "Bass", select: "clip", select_start_bar: 1, select_end_bar: 0 })),
+          says("The intro."),
+          says("The intro is selected."),
+          says("The verse is selected."),
+        ],
+        bridge,
+      );
+
+      await askClaude(user, "select the bass intro", "The intro.");
+      await askClaude(user, "what is selected?", "The intro is selected.");
+      expect(bridge.contextCalls.at(-1)).toEqual({ clip: INTRO });
+
+      await act(async () => {
+        fireEvent.mouseDown(screen.getByRole("listitem", { name: "Verse, bars 3 to 4" }), { button: 0 });
+      });
+      await askClaude(user, "and now?", "The verse is selected.");
+      expect(bridge.contextCalls.at(-1)).toEqual({ clip: VERSE });
+    });
   });
 
   it("tells Claude when the core refuses a switch, and does not say it was done", async () => {

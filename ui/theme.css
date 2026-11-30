@@ -631,3 +631,8 @@ button:disabled {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+
+.clip-block.is-selected {
+  border-color: var(--note-selected);
+  background: color-mix(in srgb, var(--note-selected) 32%, transparent);
+}

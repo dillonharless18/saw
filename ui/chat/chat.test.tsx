@@ -91,7 +91,7 @@ describe("asking about the music", () => {
     await send(user, "what is this?");
     await screen.findByText("One note.");
 
-    expect(bridge.contextCalls).toEqual([[{ clipId: 1, noteId: 1 }]]);
+    expect(bridge.contextCalls).toEqual([{ notes: [{ clipId: 1, noteId: 1 }] }]);
     const sent = provider.requests[0].messages[0];
     const whatTheCoreSays = "<project_context>\nSelected: 1 notes\n";
     const theGridStepAsTheAppStarts = "The user's Grid step is 1/16. ";

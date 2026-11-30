@@ -152,6 +152,24 @@ async function* modelEventsOf(stream: MessageStream): AsyncGenerator<ModelEvent,
   return await stream.finalMessage();
 }
 
+const asksAgainAfter = (error: unknown, brokenInputs: number) =>
+  isBrokenToolInput(error) && brokenInputs < MAX_BROKEN_INPUT_RETRIES_IN_A_ROW;
+
+const ASKING_AGAIN = null;
+
+async function* messageOrRestart(
+  stream: MessageStream,
+  brokenInputs: number,
+): AsyncGenerator<ModelEvent, BetaMessage | typeof ASKING_AGAIN> {
+  try {
+    return yield* modelEventsOf(stream);
+  } catch (error) {
+    if (!asksAgainAfter(error, brokenInputs)) throw toModelError(error);
+    yield { type: "restart" };
+    return ASKING_AGAIN;
+  }
+}
+
 export function createClaudeProvider(options: ClaudeProviderOptions): ModelProvider {
   const client = new Anthropic({
     apiKey: options.apiKey,
@@ -162,14 +180,8 @@ export function createClaudeProvider(options: ClaudeProviderOptions): ModelProvi
   async function* streamTurn(request: ModelRequest, signal?: AbortSignal): AsyncIterable<ModelEvent> {
     for (let brokenInputs = 0; ; brokenInputs += 1) {
       const stream = client.beta.messages.stream(paramsOf(request), { signal });
-      let message: BetaMessage;
-      try {
-        message = yield* modelEventsOf(stream);
-      } catch (error) {
-        if (!isBrokenToolInput(error) || brokenInputs >= MAX_BROKEN_INPUT_RETRIES_IN_A_ROW) throw toModelError(error);
-        yield { type: "restart" };
-        continue;
-      }
+      const message = yield* messageOrRestart(stream, brokenInputs);
+      if (message === ASKING_AGAIN) continue;
       yield { type: "turn", turn: toTurn(message) };
       return;
     }

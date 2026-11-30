@@ -563,17 +563,23 @@ impl AudioProcessor {
     }
 
     fn start_what_is_running_under_the_playhead(&mut self) {
-        let position = self.position;
+        self.hold_the_notes_running_at(self.position);
+        self.start_the_regions_running_at(self.position);
+    }
+
+    fn hold_the_notes_running_at(&mut self, frame: u64) {
         for n in 0..self.next_note {
             let note = self.sequence.notes[n];
-            if note.started_before_and_heard_at(position) {
+            if note.started_before_and_heard_at(frame) {
                 self.hold(note);
             }
         }
-        for region in &self.sequence.regions[..self.next_region] {
-            if region.started_before_and_plays_at(position) {
-                self.samples.start(region, position, self.strips.levels());
-            }
+    }
+
+    fn start_the_regions_running_at(&mut self, frame: u64) {
+        let running = self.sequence.regions[..self.next_region].iter().filter(|r| r.started_before_and_plays_at(frame));
+        for region in running {
+            self.samples.start(region, frame, self.strips.levels());
         }
     }
 

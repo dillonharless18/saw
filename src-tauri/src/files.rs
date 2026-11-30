@@ -109,7 +109,7 @@ fn where_to_save(known: Option<PathBuf>, save_as: bool) -> SaveTo {
     }
 }
 
-fn copy_to_save(session: &mut Session) -> (Project, SavePoint) {
+fn end_drag_and_copy_to_save(session: &mut Session) -> (Project, SavePoint) {
     let point = session.save_point();
     (session.project().clone(), point)
 }
@@ -129,7 +129,7 @@ pub(crate) fn save_project(
         return Ok(None);
     };
     let name = storage::project_name(&folder);
-    let (project, point) = copy_to_save(&mut *lock(&state.session, "session")?);
+    let (project, point) = end_drag_and_copy_to_save(&mut *lock(&state.session, "session")?);
     storage::save(&folder, &project).map_err(|e| could_not_save_words(&name, &e))?;
     remember_as_last(&app, &folder);
     let project = mark_saved_in(&state, point, folder)?;
@@ -491,7 +491,7 @@ mod tests {
     fn a_save_writes_the_project_as_the_user_sees_it() {
         let mut session = demo_session();
         session.edit(vec![Command::SetTempo { bpm: 90.0 }]).unwrap();
-        let (project, point) = copy_to_save(&mut session);
+        let (project, point) = end_drag_and_copy_to_save(&mut session);
         assert_eq!(&project, session.project());
         assert_eq!(point, session.save_point());
     }
@@ -500,7 +500,7 @@ mod tests {
     fn a_save_mid_drag_writes_the_drag_so_far_and_keeps_it_as_saved() {
         let mut session = demo_session();
         session.drag(LiveSetting::Tempo { bpm: 90.0 }).unwrap();
-        let (project, point) = copy_to_save(&mut session);
+        let (project, point) = end_drag_and_copy_to_save(&mut session);
         session.mark_saved(point);
         assert_eq!(project.tempo_bpm(), 90.0);
         assert!(!session.has_unsaved_changes());
@@ -511,7 +511,7 @@ mod tests {
     fn an_edit_made_while_the_disk_is_written_stays_unsaved() {
         let mut session = demo_session();
         session.edit(vec![Command::SetTempo { bpm: 90.0 }]).unwrap();
-        let (_, point) = copy_to_save(&mut session);
+        let (_, point) = end_drag_and_copy_to_save(&mut session);
         session.edit(vec![Command::SetTempo { bpm: 100.0 }]).unwrap();
         session.mark_saved(point);
         assert!(session.has_unsaved_changes());

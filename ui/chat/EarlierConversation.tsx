@@ -1,18 +1,9 @@
 import { memo } from "react";
 
-import type { PastProposal, PastSettingsChange, SavedChatEntry } from "../bridge";
-import type { AcceptedCard, Standing } from "./entries";
+import type { SavedChatEntry } from "../bridge";
+import { howAccepted, pastStanding } from "./entries";
 import { NO_ANSWERS, nothing, ProposalCard } from "./ProposalCard";
 import { SettingsCard } from "./SettingsCard";
-
-type PastAccepted = Extract<PastProposal, { outcome: "accepted" }>;
-
-export const pastStanding = ({ undone }: PastSettingsChange | PastAccepted): Standing => (undone ? "gone" : "buried");
-
-export const howAccepted = (proposal: PastProposal): AcceptedCard | undefined =>
-  proposal.outcome === "accepted"
-    ? { variation: proposal.variation, added: proposal.added, standing: pastStanding(proposal) }
-    : undefined;
 
 function EarlierEntry({ entry }: { entry: SavedChatEntry }) {
   const { proposal } = entry;

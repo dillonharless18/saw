@@ -1,4 +1,4 @@
-import type { ProposalView, SavedChatEntry } from "../bridge";
+import type { PastProposal, PastSettingsChange, ProposalView, SavedChatEntry } from "../bridge";
 
 export type Speaker = SavedChatEntry["from"];
 
@@ -52,32 +52,27 @@ export function claimCards(
   return { cards: { proposal, settings }, left: { written: null, applied: settings ? [] : applied } };
 }
 
-export const acceptanceOf = (id: number, accepted: readonly AcceptedProposal[]): AcceptedProposal | undefined =>
-  accepted.find((a) => a.id === id);
-
-export function acceptedStep(newestBefore: number | undefined, doneStepsAfter: readonly number[]): number | null {
-  const newestAfter = doneStepsAfter.at(-1);
-  return newestAfter === undefined || newestAfter === newestBefore ? null : newestAfter;
-}
-
 export function savedEntry(entry: Entry, accepted: readonly AcceptedProposal[], doneSteps: readonly number[]): SavedChatEntry {
   const saved: SavedChatEntry = { from: entry.from, text: entry.text };
-  if (entry.proposal) {
-    const accepting = acceptanceOf(entry.proposal.id, accepted);
-    saved.proposal = accepting
-      ? {
-          outcome: "accepted",
-          variation: accepting.variation,
-          added: accepting.added,
-          undone: acceptanceUndone(accepting.step, doneSteps),
-        }
-      : { outcome: "discarded" };
-  }
+  if (entry.proposal) saved.proposal = savedProposal(entry.proposal, accepted, doneSteps);
   if (entry.settings) {
-    saved.settings = entry.settings.map(({ step, changes }) => ({ changes, undone: !doneSteps.includes(step) }));
+    saved.settings = entry.settings.map(({ step, changes }) => ({ changes, undone: isUndone(step, doneSteps) }));
   }
   return saved;
 }
+
+function savedProposal(link: ProposalLink, accepted: readonly AcceptedProposal[], doneSteps: readonly number[]): PastProposal {
+  const accepting = acceptanceOf(link.id, accepted);
+  if (!accepting) return { outcome: "discarded" };
+  return {
+    outcome: "accepted",
+    variation: accepting.variation,
+    added: accepting.added,
+    undone: acceptanceUndone(accepting.step, doneSteps),
+  };
+}
+
+const isUndone = (step: number, doneSteps: readonly number[]) => !doneSteps.includes(step);
 
 export type Standing = "latest" | "buried" | "undone" | "gone";
 
@@ -87,8 +82,16 @@ export function standingOf(step: number, doneSteps: readonly number[], redoStep:
   return redoStep === step ? "undone" : "gone";
 }
 
+export const acceptanceOf = (id: number, accepted: readonly AcceptedProposal[]): AcceptedProposal | undefined =>
+  accepted.find((a) => a.id === id);
+
+export function acceptedStep(newestBefore: number | undefined, doneStepsAfter: readonly number[]): number | null {
+  const newestAfter = doneStepsAfter.at(-1);
+  return newestAfter === undefined || newestAfter === newestBefore ? null : newestAfter;
+}
+
 export const acceptanceUndone = (step: number | null, doneSteps: readonly number[]): boolean =>
-  step !== null && !doneSteps.includes(step);
+  step !== null && isUndone(step, doneSteps);
 
 export const acceptanceStanding = (step: number | null, doneSteps: readonly number[], redoStep: number | null): Standing =>
   step === null ? "buried" : standingOf(step, doneSteps, redoStep);
@@ -104,6 +107,15 @@ export function acceptedCardOf(
   const { variation, added, step } = accepting;
   return { variation, added, standing: acceptanceStanding(step, doneSteps, redoStep) };
 }
+
+type PastAccepted = Extract<PastProposal, { outcome: "accepted" }>;
+
+export const pastStanding = ({ undone }: PastSettingsChange | PastAccepted): Standing => (undone ? "gone" : "buried");
+
+export const howAccepted = (proposal: PastProposal): AcceptedCard | undefined =>
+  proposal.outcome === "accepted"
+    ? { variation: proposal.variation, added: proposal.added, standing: pastStanding(proposal) }
+    : undefined;
 
 export const inEffect = (standing: Standing) => standing === "latest" || standing === "buried";
 

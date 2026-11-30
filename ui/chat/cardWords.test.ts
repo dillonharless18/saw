@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { howAccepted, pastStanding } from "./EarlierConversation";
+import { howAccepted, pastStanding } from "./entries";
 import { onTracks, plural, tabText } from "./ProposalCard";
 
 describe("a proposal card's words", () => {

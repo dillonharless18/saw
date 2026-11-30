@@ -110,8 +110,8 @@ struct Hit {
     left_uncut: f32,
     cut: bool,
     last_sound: f32,
-    replaced_left: f32,
-    replaced_left_falls_by: f32,
+    replaced_sound: f32,
+    replaced_sound_falls_by: f32,
 }
 
 impl Hit {
@@ -132,8 +132,8 @@ impl Hit {
         left_uncut: 1.0,
         cut: false,
         last_sound: 0.0,
-        replaced_left: 0.0,
-        replaced_left_falls_by: 0.0,
+        replaced_sound: 0.0,
+        replaced_sound_falls_by: 0.0,
     };
 
     fn next_noise(&mut self) -> f32 {
@@ -210,8 +210,8 @@ impl Hit {
         Voiced { sound: HAT_MAKE_UP * twice, left: fall(t, decay) }
     }
 
-    fn left_in_the_mix(&self, levels: &[f32]) -> f32 {
-        if self.ringing { self.last_sound * self.route.level(levels) + self.replaced_left } else { 0.0 }
+    fn sound_in_the_mix(&self, levels: &[f32]) -> f32 {
+        if self.ringing { self.last_sound * self.route.level(levels) + self.replaced_sound } else { 0.0 }
     }
 
     fn struck_before_now(&self) -> bool {
@@ -228,11 +228,11 @@ impl Hit {
         if self.cut {
             self.left_uncut = (self.left_uncut - kit.cut_step).max(0.0);
         }
-        self.replaced_left = faded(self.replaced_left, self.replaced_left_falls_by);
+        self.replaced_sound = faded(self.replaced_sound, self.replaced_sound_falls_by);
         self.last_sound = sound * left * attack * self.left_uncut * self.strength;
         self.age_in_samples += 1;
-        let heard = [(self.route, self.last_sound), (Route::AS_HEARD, self.replaced_left)];
-        if is_over(left, self.left_uncut, self.replaced_left) {
+        let heard = [(self.route, self.last_sound), (Route::AS_HEARD, self.replaced_sound)];
+        if is_over(left, self.left_uncut, self.replaced_sound) {
             *self = Hit::NONE;
         }
         heard
@@ -257,12 +257,12 @@ fn clap_left(t: f32) -> f32 {
     }
 }
 
-fn faded(replaced_left: f32, step: f32) -> f32 {
-    if replaced_left.abs() <= step { 0.0 } else { replaced_left - replaced_left.signum() * step }
+fn faded(sound: f32, step: f32) -> f32 {
+    if sound.abs() <= step { 0.0 } else { sound - sound.signum() * step }
 }
 
-fn is_over(left: f32, left_uncut: f32, replaced_left: f32) -> bool {
-    (left < OVER_BELOW || left_uncut == 0.0) && replaced_left == 0.0
+fn is_over(left: f32, left_uncut: f32, replaced_sound: f32) -> bool {
+    (left < OVER_BELOW || left_uncut == 0.0) && replaced_sound == 0.0
 }
 
 fn place_for(hits: &[Hit; HITS], pad: Pad, track: u32) -> usize {
@@ -311,7 +311,7 @@ impl DrumKit {
             self.cut_the_open_hats_of(key.track);
         }
         let place = place_for(&self.hits, pad, key.track);
-        let replaced_left = self.hits[place].left_in_the_mix(levels);
+        let replaced_sound = self.hits[place].sound_in_the_mix(levels);
         self.hits[place] = Hit {
             ringing: true,
             pad,
@@ -319,8 +319,8 @@ impl DrumKit {
             route: Route::Track(level_slot),
             strength: loudness(pad) * velocity as f32 / 127.0,
             noise: SAME_NOISE_EVERY_STRIKE,
-            replaced_left,
-            replaced_left_falls_by: replaced_left.abs() * self.tuning.cut_step,
+            replaced_sound,
+            replaced_sound_falls_by: replaced_sound.abs() * self.tuning.cut_step,
             ..Hit::NONE
         };
     }
@@ -425,7 +425,7 @@ mod tests {
         let mut kit = DrumKit::new(48_000);
         kit.hits[0] = Hit { last_sound: LAST_SOUND, ..ringing(Pad::Kick, 1, 100) };
         kit.strike(Pad::Kick, NoteKey { track: 1, ..Hit::NONE.key }, 0, 100, &[TURNED_DOWN]);
-        let falls_by = kit.hits[0].replaced_left_falls_by;
+        let falls_by = kit.hits[0].replaced_sound_falls_by;
 
         let heard: Vec<(Route, Stereo)> = kit.next_samples().collect();
 

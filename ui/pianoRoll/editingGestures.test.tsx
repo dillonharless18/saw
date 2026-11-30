@@ -1,8 +1,3 @@
-// Seam: hand-editing gestures in the piano roll, end to end through the UI.
-//
-// The bridge is faked at the IPC boundary; `respond` plays the Rust core.
-// The roll is laid out and clicked through `testing/rollFixture.ts`.
-
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -35,15 +30,17 @@ async function renderApp(bridge = createFakeBridge(project)) {
   return { bridge, canvas };
 }
 
+const ROW_PX = 20;
+const EIGHTH = 480;
+const atTick2500OnPitch60 = { clientX: GUTTER + 250, clientY: 230 };
+
 describe("adding notes", () => {
   it("adds a one-step note on the grid cell clicked and selects it", async () => {
     const { bridge, canvas } = await renderApp();
     const added: NoteView = { clipId: 1, noteId: 3, trackId: 1, pitch: 60, startTick: 2_400, durationTicks: GRID_STEP, velocity: 100 };
     bridge.respond = () => ({ project: { ...project, notes: [low, high, added] }, notes: [ref(added)] });
 
-    // Grid x 250 = tick 2_500, snapped down to the 1/16 step at 2_400;
-    // y 230 is row 11 from the top: pitch 60.
-    await addNoteByHand(canvas, { clientX: GUTTER + 250, clientY: 230 });
+    await addNoteByHand(canvas, atTick2500OnPitch60);
 
     expect(bridge.commands).toEqual([
       { type: "addNote", trackId: 1, pitch: 60, startTick: 2_400, durationTicks: GRID_STEP, velocity: 100 },
@@ -56,7 +53,7 @@ describe("adding notes", () => {
     await click(canvas, onLow);
     expect(screen.getByText("1 note selected")).toBeTruthy();
 
-    await click(canvas, { clientX: GUTTER + 250, clientY: 230 }, { detail: 1 });
+    await click(canvas, atTick2500OnPitch60, { detail: 1 });
 
     expect(bridge.commands).toEqual([]);
     expect(screen.queryByText(/selected/)).toBeNull();
@@ -65,7 +62,7 @@ describe("adding notes", () => {
   it("adds one note a grid step long at the snapped cell double-clicked", async () => {
     const { bridge, canvas } = await renderApp();
 
-    await doubleClick(canvas, { clientX: GUTTER + 250, clientY: 230 });
+    await doubleClick(canvas, atTick2500OnPitch60);
 
     expect(bridge.commands).toEqual([
       { type: "addNote", trackId: 1, pitch: 60, startTick: 2_400, durationTicks: GRID_STEP, velocity: 100 },
@@ -97,8 +94,9 @@ describe("selecting notes", () => {
   it("box-selects the notes a drag over empty grid touches", async () => {
     const { bridge, canvas } = await renderApp();
 
-    // Grid x 300–500, y 0–100 covers `high` only.
-    await drag(canvas, { clientX: GUTTER + 300, clientY: 0 }, { clientX: GUTTER + 500, clientY: 100 });
+    const cornerOfABoxAroundHighOnly = { clientX: GUTTER + 300, clientY: 0 };
+    const itsOtherCorner = { clientX: GUTTER + 500, clientY: 100 };
+    await drag(canvas, cornerOfABoxAroundHighOnly, itsOtherCorner);
 
     expect(screen.getByText("1 note selected")).toBeTruthy();
     expect(bridge.commands).toEqual([]);
@@ -119,7 +117,7 @@ describe("selecting notes", () => {
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
 
-    await click(canvas, { clientX: GUTTER + 250, clientY: 230 }, { shiftKey: true });
+    await click(canvas, atTick2500OnPitch60, { shiftKey: true });
 
     expect(bridge.commands).toEqual([]);
     expect(screen.getByText("1 note selected")).toBeTruthy();
@@ -141,8 +139,8 @@ describe("moving, resizing and deleting", () => {
     await click(canvas, onLow);
     await click(canvas, onHigh, { shiftKey: true });
 
-    // 30 px right = 300 ticks, rounding to one 1/16 step; 2 rows up.
-    await drag(canvas, onHigh, { clientX: onHigh.clientX + 30, clientY: onHigh.clientY - 40 });
+    const threeHundredTicksRightAndTwoRowsUp = { clientX: onHigh.clientX + 30, clientY: onHigh.clientY - 2 * ROW_PX };
+    await drag(canvas, onHigh, threeHundredTicksRightAndTwoRowsUp);
 
     expect(bridge.commands).toEqual([
       { type: "moveNotes", notes: [ref(low), ref(high)], deltaTicks: GRID_STEP, deltaPitch: 2 },
@@ -161,10 +159,10 @@ describe("moving, resizing and deleting", () => {
   it("drags a note's right edge to resize it", async () => {
     const { bridge, canvas } = await renderApp();
 
-    // 50 px right = 500 ticks, rounding to two 1/16 steps.
-    await drag(canvas, highEnd, { clientX: highEnd.clientX + 50, clientY: highEnd.clientY });
+    const fiveHundredTicksRight = { clientX: highEnd.clientX + 50, clientY: highEnd.clientY };
+    await drag(canvas, highEnd, fiveHundredTicksRight);
 
-    expect(bridge.commands).toEqual([{ type: "resizeNotes", notes: [ref(high)], deltaTicks: 480 }]);
+    expect(bridge.commands).toEqual([{ type: "resizeNotes", notes: [ref(high)], deltaTicks: 2 * GRID_STEP }]);
   });
 
   it("sends no edit for a drag that rounds to no change", async () => {
@@ -188,15 +186,15 @@ describe("moving, resizing and deleting", () => {
     expect(screen.queryByText(/selected/)).toBeNull();
   });
 
-  it("uses the chosen grid size for new notes", async () => {
+  it("uses the chosen grid size for new notes, snapping to it and as long as it", async () => {
     const { bridge, canvas } = await renderApp();
 
-    fireEvent.change(screen.getByLabelText("Grid"), { target: { value: "480" } });
-    await addNoteByHand(canvas, { clientX: GUTTER + 300, clientY: 230 });
+    fireEvent.change(screen.getByLabelText("Grid"), { target: { value: String(EIGHTH) } });
+    const atTick3000 = { clientX: GUTTER + 300, clientY: 230 };
+    await addNoteByHand(canvas, atTick3000);
 
-    // Grid x 300 = tick 3_000, snapped down to 2_880 on the 1/8 grid; the note is 1/8 long.
     expect(bridge.commands).toEqual([
-      { type: "addNote", trackId: 1, pitch: 60, startTick: 2_880, durationTicks: 480, velocity: 100 },
+      { type: "addNote", trackId: 1, pitch: 60, startTick: 2_880, durationTicks: EIGHTH, velocity: 100 },
     ]);
   });
 });
@@ -209,8 +207,8 @@ describe("undo and redo", () => {
 
   it("undoes with ⌘Z, redraws from what the core returns and selects the notes that came back", async () => {
     const { bridge } = await renderApp(createFakeBridge({ ...project, notes: [high] }));
-    // The core undoes a delete: `low` is back.
-    bridge.respondHistory = () => ({ project, notes: [ref(low)] });
+    const undoingTheDeleteOfLow = () => ({ project, notes: [ref(low)] });
+    bridge.respondHistory = undoingTheDeleteOfLow;
 
     await pressZ();
 
@@ -222,8 +220,8 @@ describe("undo and redo", () => {
   it("redoes with ⇧⌘Z", async () => {
     const { bridge } = await renderApp();
 
-    // With Shift held the key reports itself as an upper-case Z.
-    await pressZ({ key: "Z", shiftKey: true });
+    const upperCaseZAsShiftReportsIt = { key: "Z", shiftKey: true };
+    await pressZ(upperCaseZAsShiftReportsIt);
 
     expect(bridge.redoCalls).toBe(1);
     expect(bridge.undoCalls).toBe(0);
@@ -233,8 +231,8 @@ describe("undo and redo", () => {
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
     await click(canvas, onHigh, { shiftKey: true });
-    // The core undoes the add of `high`.
-    bridge.respondHistory = () => ({ project: { ...project, notes: [low] }, notes: [] });
+    const undoingTheAddOfHigh = () => ({ project: { ...project, notes: [low] }, notes: [] });
+    bridge.respondHistory = undoingTheAddOfHigh;
 
     await pressZ();
 

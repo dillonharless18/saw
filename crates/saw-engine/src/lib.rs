@@ -317,7 +317,6 @@ fn slots_of(track_levels: &[(u32, f32)]) -> HashMap<u32, usize> {
 
 const SILENT: f32 = 0.0;
 
-const AS_WRITTEN: [f32; LEVEL_SLOTS] = [1.0; LEVEL_SLOTS];
 const AUDITION_SLOT: usize = 0;
 const AUDITION: NoteKey = NoteKey {
     track: 0,
@@ -362,6 +361,7 @@ pub struct AudioProcessor {
     drums: DrumKit,
     samples: SamplePlayer,
     auditioned: DrumKit,
+    auditioned_strips: ChannelStrips,
     strips: ChannelStrips,
     playing: bool,
     fade_gain: f32,
@@ -394,6 +394,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             drums: DrumKit::new(sample_rate),
             samples: SamplePlayer::new(sample_rate),
             auditioned: DrumKit::new(sample_rate),
+            auditioned_strips: ChannelStrips::as_written(sample_rate),
             strips: ChannelStrips::new(sample_rate),
             playing: false,
             fade_gain: 0.0,
@@ -495,7 +496,13 @@ impl AudioProcessor {
             self.rewind_when_silent();
             Stereo::SILENCE
         };
-        music + heard_as_written(self.auditioned.next_samples())
+        music + self.next_auditioned_sample()
+    }
+
+    fn next_auditioned_sample(&mut self) -> Stereo {
+        self.auditioned_strips.clear();
+        self.auditioned_strips.take_all(self.auditioned.next_samples());
+        self.auditioned_strips.mixed()
     }
 
     fn publish(&self) {
@@ -516,7 +523,10 @@ impl AudioProcessor {
             Command::Play => self.play(),
             Command::Stop => self.playing = false,
             Command::Load(sequence) => self.load(sequence),
-            Command::Audition(pad, velocity) => self.auditioned.strike(pad, AUDITION, AUDITION_SLOT, velocity, &AS_WRITTEN),
+            Command::Audition(pad, velocity) => {
+                let heard_at = |route| self.auditioned_strips.level_of(route);
+                self.auditioned.strike(pad, AUDITION, AUDITION_SLOT, velocity, heard_at)
+            }
             Command::Seek(frame) => self.seek(frame),
         }
     }
@@ -567,15 +577,14 @@ impl AudioProcessor {
     }
 
     fn keep_what_is_still_there(&mut self) {
-        let (seq, position) = (&self.sequence, self.position);
+        let (seq, position, strips) = (&self.sequence, self.position, &self.strips);
         let place_of = |key: NoteKey| seq.place_of(key);
         let heard_at_the_playhead = |key: NoteKey| seq.place_heard_at(key, position);
-        let slot_of = |track: u32| slot_among(&seq.track_levels, track);
-        let levels_before = self.strips.levels_before();
-        self.synth.retain(place_of, slot_of, levels_before);
-        self.one_note.retain(heard_at_the_playhead, slot_of, levels_before);
-        self.drums.retain(slot_of, levels_before);
-        self.samples.retain(&seq.regions, slot_of, levels_before);
+        let rerouted = |route: Route, track: u32| strips.after_a_load(route, slot_among(&seq.track_levels, track));
+        self.synth.retain(place_of, rerouted);
+        self.one_note.retain(heard_at_the_playhead, rerouted);
+        self.drums.retain(rerouted);
+        self.samples.retain(&seq.regions, rerouted);
     }
 
     fn start_what_is_running_under_the_playhead(&mut self) {
@@ -595,7 +604,7 @@ impl AudioProcessor {
     fn start_the_regions_running_at(&mut self, frame: u64) {
         let running = self.sequence.regions[..self.next_region].iter().filter(|r| r.started_before_and_plays_at(frame));
         for region in running {
-            self.samples.start(region, frame, self.strips.levels());
+            self.samples.start(region, frame, |route| self.strips.level_of(route));
         }
     }
 
@@ -689,7 +698,7 @@ impl AudioProcessor {
     fn start_due_regions(&mut self) {
         while let Some(region) = self.sequence.region_due(self.next_region, self.position) {
             if region.start_frame == self.position {
-                self.samples.start(region, self.position, self.strips.levels());
+                self.samples.start(region, self.position, |route| self.strips.level_of(route));
             }
             self.next_region += 1;
         }
@@ -698,7 +707,9 @@ impl AudioProcessor {
     fn start_note(&mut self, note: SequenceNote) {
         match note.played {
             Played::Hit(_) if self.sequence.is_silent(note.level_slot) => {}
-            Played::Hit(pad) => self.drums.strike(pad, note.key, note.level_slot, note.velocity, self.strips.levels()),
+            Played::Hit(pad) => {
+                self.drums.strike(pad, note.key, note.level_slot, note.velocity, |route| self.strips.level_of(route))
+            }
             Played::OneAtATime(patch) if note.glides_in => {
                 self.one_note.glide_on(note.key, patch, note.level_slot, note.velocity, note.end_frame, note.glide_frames)
             }
@@ -729,10 +740,6 @@ impl AudioProcessor {
             self.reset_every_source();
         }
     }
-}
-
-fn heard_as_written(routed: impl Iterator<Item = (Route, Stereo)>) -> Stereo {
-    routed.map(|(route, sample)| sample * route.level(&AS_WRITTEN)).sum()
 }
 
 fn carried_levels(new: &Sequence, old: &Sequence, was: &[f32; LEVEL_SLOTS], nothing_sounding: bool) -> [f32; LEVEL_SLOTS] {

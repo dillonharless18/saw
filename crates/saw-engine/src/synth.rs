@@ -544,8 +544,7 @@ impl<const VOICES: usize> Synth<VOICES> {
     pub fn retain(
         &mut self,
         place_of: impl Fn(NoteKey) -> Option<Place>,
-        slot_of: impl Fn(u32) -> Option<usize>,
-        levels_before: &[f32],
+        rerouted: impl Fn(Route, u32) -> Route,
     ) {
         for v in self.voices.iter_mut().filter(|v| v.stage != Stage::Idle) {
             match place_of(v.key).filter(|place| v.is_held() && place.patch == v.patch) {
@@ -555,7 +554,7 @@ impl<const VOICES: usize> Synth<VOICES> {
                 }
                 None => {
                     v.stage = Stage::Release;
-                    v.route = v.route.after_a_load(slot_of(v.key.track), levels_before);
+                    v.route = rerouted(v.route, v.key.track);
                 }
             }
         }

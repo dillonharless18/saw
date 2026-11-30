@@ -1,7 +1,7 @@
 use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature, TrackId, TrackSetting};
 
 use crate::stereo::Stereo;
-use crate::{AudioProcessor, EngineHandle, Sequence, create_engine};
+use crate::{AudioProcessor, AudioRegion, EngineHandle, SampleBuffer, Sequence, create_engine};
 
 const SAMPLE_RATE: u32 = 16_000;
 const HALF_A_SECOND: usize = SAMPLE_RATE as usize / 2;
@@ -27,6 +27,8 @@ const SIXTEENTH: u64 = BEAT / 4;
 const A_QUARTER_SECOND: usize = SAMPLE_RATE as usize / 4;
 const KICK_STRUCK_AGAIN_WHILE_THE_LEVEL_GLIDES: u64 = BEAT / 2 + SIXTEENTH / 24;
 const TURNED_DOWN_FURTHER: f32 = 0.3;
+const RAMP_FROM: f32 = 0.5;
+const EACH_FRAME_APART: f32 = 1e-6;
 
 struct Frame {
     out: Stereo,
@@ -72,8 +74,12 @@ fn with_muted(mut p: Project, track: TrackId) -> Project {
 }
 
 fn playing(p: &Project) -> (EngineHandle, AudioProcessor) {
+    playing_with_audio(p, &[])
+}
+
+fn playing_with_audio(p: &Project, regions: &[AudioRegion]) -> (EngineHandle, AudioProcessor) {
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
-    handle.load(Sequence::from_project(p, SAMPLE_RATE));
+    handle.load(Sequence::from_project_with_audio(p, SAMPLE_RATE, regions));
     handle.play();
     processor.apply_pending_commands();
     (handle, processor)
@@ -136,6 +142,47 @@ fn a_bass_tracks_one_note_voice_lands_only_in_its_own_strip() {
 #[test]
 fn a_drum_tracks_hits_and_a_synth_tracks_voices_each_land_only_in_their_own_strip() {
     each_strip_is_its_track_alone(Sound::DrumKit, Sound::Synth);
+}
+
+fn sides_apart_and_never_still(frames: usize) -> SampleBuffer {
+    let frame = |index: usize| {
+        let left = RAMP_FROM + index as f32 * EACH_FRAME_APART;
+        Stereo { left, right: -left / 2.0 }
+    };
+    SampleBuffer::new((0..frames).map(frame).collect::<Vec<Stereo>>())
+}
+
+fn a_synth_track_and_a_turned_down_audio_track() -> (Project, [TrackId; 2], Vec<AudioRegion>) {
+    let mut p = looping_two_bars();
+    let synth = add_track_playing(&mut p, Sound::Synth, notes_for(Sound::Synth));
+    let audio = p.add_track("Audio");
+    p.set_track_setting(audio, TrackSetting::Volume(TURNED_DOWN)).unwrap();
+    let buffer = sides_apart_and_never_still(2 * HALF_A_SECOND);
+    let region = AudioRegion {
+        track: audio,
+        start_tick: 0,
+        end_tick: TWO_BARS,
+        source_frames: buffer.frames().len(),
+        buffer,
+        source_start: 0,
+    };
+    (p, [synth, audio], vec![region])
+}
+
+#[test]
+fn an_audio_regions_left_and_right_land_only_in_its_own_tracks_strip_at_its_tracks_level() {
+    let (p, tracks, regions) = a_synth_track_and_a_turned_down_audio_track();
+    let both = frames(&mut playing_with_audio(&p, &regions).1, HALF_A_SECOND);
+
+    for (slot, other) in [(FIRST, tracks[SECOND]), (SECOND, tracks[FIRST])] {
+        let alone = frames(&mut playing_with_audio(&with_muted(p.clone(), other), &regions).1, HALF_A_SECOND);
+        assert!(peak(alone.iter().map(|f| f.out)) > CLEARLY_HEARD, "slot {slot} is heard alone");
+        for (at, (both, alone)) in both.iter().zip(&alone).enumerate().skip(PAST_THE_FADE_IN) {
+            assert_eq!(both.strips[slot], alone.out, "slot {slot} at frame {at}");
+        }
+    }
+    let audio = both[PAST_THE_FADE_IN].strips[SECOND];
+    assert!(apart(Stereo::centred(audio.left), audio) > CLEARLY_HEARD, "its sides stay apart: {audio:?}");
 }
 
 #[test]

@@ -31,6 +31,16 @@ impl Route {
 }
 
 #[cfg(test)]
+pub fn heard_at(levels: &[f32]) -> impl Fn(Route) -> f32 + Copy + '_ {
+    move |route| route.level(levels)
+}
+
+#[cfg(test)]
+pub fn rerouted(slot_of_its_track: Option<usize>, levels_before: &[f32]) -> impl Fn(Route, u32) -> Route + Copy + '_ {
+    move |route, _| route.after_a_load(slot_of_its_track, levels_before)
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

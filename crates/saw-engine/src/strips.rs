@@ -4,6 +4,7 @@ use crate::stereo::Stereo;
 
 const LEVEL_GLIDE_SECONDS: f32 = 0.01;
 const LEVEL_ARRIVED: f32 = 1e-5;
+const AS_WRITTEN: f32 = 1.0;
 
 pub struct ChannelStrips {
     levels: [f32; LEVEL_SLOTS],
@@ -24,12 +25,22 @@ impl ChannelStrips {
         }
     }
 
+    pub fn as_written(sample_rate: u32) -> Self {
+        let mut strips = Self::new(sample_rate);
+        strips.settle_at(|_| AS_WRITTEN);
+        strips
+    }
+
     pub fn levels(&self) -> &[f32; LEVEL_SLOTS] {
         &self.levels
     }
 
-    pub fn levels_before(&self) -> &[f32; LEVEL_SLOTS] {
-        &self.levels_before
+    pub fn level_of(&self, route: Route) -> f32 {
+        route.level(&self.levels)
+    }
+
+    pub fn after_a_load(&self, route: Route, slot_of_its_track: Option<usize>) -> Route {
+        route.after_a_load(slot_of_its_track, &self.levels_before)
     }
 
     pub fn carry_over_to(&mut self, levels: [f32; LEVEL_SLOTS]) {
@@ -131,6 +142,22 @@ mod tests {
         assert_eq!(strips.mixed(), Stereo { left: 1.25, right: 0.5 });
         strips.clear();
         assert_eq!(strips.mixed(), Stereo::SILENCE);
+    }
+
+    #[test]
+    fn a_tracks_route_is_heard_at_its_strips_level_now_and_a_leftover_at_its_own() {
+        let strips = at_levels(1.0, 0.5);
+        assert_eq!(strips.level_of(Route::Track(1)), 0.5);
+        assert_eq!(strips.level_of(Route::Leftover(0.25)), 0.25);
+    }
+
+    #[test]
+    fn after_a_load_a_route_finds_its_tracks_new_slot_else_keeps_the_level_its_slot_had_before_the_load() {
+        let mut strips = at_levels(1.0, 0.5);
+        strips.carry_over_to([0.75; LEVEL_SLOTS]);
+        assert_eq!(strips.after_a_load(Route::Track(1), Some(0)), Route::Track(0));
+        assert_eq!(strips.after_a_load(Route::Track(1), None), Route::Leftover(0.5));
+        assert_eq!(strips.after_a_load(Route::Leftover(0.25), None), Route::Leftover(0.25));
     }
 
     #[test]

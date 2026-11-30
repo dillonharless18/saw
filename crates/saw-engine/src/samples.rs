@@ -42,7 +42,7 @@ impl Reading {
         self.held && region.source_end() > self.read_at
     }
 
-    fn kept_as(&mut self, region: Option<&SequenceRegion>, slot_of_its_track: Option<usize>, levels_before: &[f32]) {
+    fn kept_as(&mut self, region: Option<&SequenceRegion>, rerouted: impl Fn(Route, u32) -> Route) {
         match region.filter(|region| self.reads_on_in(region)) {
             Some(region) => {
                 self.source_end = region.source_end();
@@ -50,7 +50,7 @@ impl Reading {
             }
             None => {
                 self.held = false;
-                self.route = self.route.after_a_load(slot_of_its_track, levels_before);
+                self.route = rerouted(self.route, self.key.track);
             }
         }
     }
@@ -89,8 +89,8 @@ impl Voice {
         self.reading.is_some() || self.replaced_left > GONE
     }
 
-    fn heard_in_the_mix(&self, levels: &[f32]) -> Stereo {
-        let reading = self.reading.as_ref().map_or(Stereo::SILENCE, |r| r.last * r.route.level(levels));
+    fn heard_in_the_mix(&self, heard_at: impl Fn(Route) -> f32) -> Stereo {
+        let reading = self.reading.as_ref().map_or(Stereo::SILENCE, |r| r.last * heard_at(r.route));
         reading + self.replaced * self.replaced_left
     }
 
@@ -102,9 +102,9 @@ impl Voice {
         })
     }
 
-    fn take_for(&mut self, region: &SequenceRegion, frame: u64, levels: &[f32]) {
+    fn take_for(&mut self, region: &SequenceRegion, frame: u64, heard_at: impl Fn(Route) -> f32) {
         *self = Voice {
-            replaced: self.heard_in_the_mix(levels),
+            replaced: self.heard_in_the_mix(heard_at),
             replaced_left: FULL,
             reading: Some(Reading::of(region, frame)),
         };
@@ -169,12 +169,12 @@ impl SamplePlayer {
         }
     }
 
-    pub fn start(&mut self, region: &SequenceRegion, frame: u64, levels: &[f32]) {
+    pub fn start(&mut self, region: &SequenceRegion, frame: u64, heard_at: impl Fn(Route) -> f32) {
         if self.holds(region) {
             return;
         }
         let place = self.voices.iter().position(|v| v.reading.is_none()).unwrap_or_else(|| missed_least(&self.voices));
-        self.voices[place].take_for(region, frame, levels);
+        self.voices[place].take_for(region, frame, heard_at);
     }
 
     fn holds(&self, region: &SequenceRegion) -> bool {
@@ -185,10 +185,10 @@ impl SamplePlayer {
         self.voices.iter_mut().filter_map(|v| v.reading.as_mut())
     }
 
-    pub fn retain(&mut self, regions: &[SequenceRegion], slot_of: impl Fn(u32) -> Option<usize>, levels_before: &[f32]) {
+    pub fn retain(&mut self, regions: &[SequenceRegion], rerouted: impl Fn(Route, u32) -> Route + Copy) {
         for reading in self.readings_mut() {
             let region = the_region_read_as(regions, reading.key, &reading.buffer);
-            reading.kept_as(region, slot_of(reading.key.track), levels_before);
+            reading.kept_as(region, rerouted);
         }
     }
 
@@ -212,6 +212,7 @@ impl SamplePlayer {
 mod tests {
     use super::*;
     use crate::regions::{AudioRegion, regions_in_frames};
+    use crate::route::{heard_at, rerouted};
     use saw_core::TrackId;
 
     const SAMPLE_RATE: u32 = 48_000;
@@ -245,7 +246,7 @@ mod tests {
     }
 
     fn mixed(player: &mut SamplePlayer) -> Stereo {
-        player.next_samples().map(|(route, sample)| sample * route.level(&AT_REST)).sum()
+        player.next_samples().map(|(route, sample)| sample * heard_at(&AT_REST)(route)).sum()
     }
 
     #[test]
@@ -297,8 +298,8 @@ mod tests {
         let buffer = loud();
         let regions = regions(1, &buffer);
         let mut player = SamplePlayer::new(SAMPLE_RATE);
-        player.start(&regions[0], 0, &AT_REST);
-        player.start(&regions[0], 0, &AT_REST);
+        player.start(&regions[0], 0, heard_at(&AT_REST));
+        player.start(&regions[0], 0, heard_at(&AT_REST));
 
         assert_eq!(player.voices.iter().filter(|v| v.reading.is_some()).count(), 1);
     }
@@ -309,7 +310,7 @@ mod tests {
         let regions = regions(SAMPLE_VOICES + 1, &buffer);
         let mut player = SamplePlayer::new(SAMPLE_RATE);
         for region in &regions[..SAMPLE_VOICES] {
-            player.start(region, region.start_frame, &AT_REST);
+            player.start(region, region.start_frame, heard_at(&AT_REST));
         }
         for _ in 0..LONG / 2 {
             mixed(&mut player);
@@ -317,7 +318,7 @@ mod tests {
         let full = SAMPLE_VOICES as f32 * LOUD;
         assert_eq!(mixed(&mut player), Stereo::centred(full));
 
-        player.start(&regions[SAMPLE_VOICES], regions[SAMPLE_VOICES].start_frame, &AT_REST);
+        player.start(&regions[SAMPLE_VOICES], regions[SAMPLE_VOICES].start_frame, heard_at(&AT_REST));
         let after: Vec<f32> = (0..2 * FADE).map(|_| mixed(&mut player).left).collect();
 
         assert_eq!(after[0], full);
@@ -332,9 +333,9 @@ mod tests {
         let buffer = loud();
         let regions = regions(1, &buffer);
         let mut player = SamplePlayer::new(SAMPLE_RATE);
-        player.start(&regions[0], 0, &AT_REST);
+        player.start(&regions[0], 0, heard_at(&AT_REST));
 
-        player.retain(&[], |_| None, &[0.5]);
+        player.retain(&[], rerouted(None, &[0.5]));
 
         let reading = player.voices[0].reading.as_ref().unwrap();
         assert_eq!((reading.held, reading.route), (false, Route::Leftover(0.5)));
@@ -345,14 +346,14 @@ mod tests {
         let buffer = loud();
         let mut regions = regions(1, &buffer);
         let mut player = SamplePlayer::new(SAMPLE_RATE);
-        player.start(&regions[0], 100, &AT_REST);
+        player.start(&regions[0], 100, heard_at(&AT_REST));
 
         regions[0].level_slot = 2;
         regions[0].end_frame = 500;
-        player.retain(&regions, |_| Some(2), &AT_REST);
+        player.retain(&regions, rerouted(Some(2), &AT_REST));
         let kept = player.voices[0].reading.as_ref().map(|r| (r.held, r.source_end, r.route));
         regions[0].end_frame = 100;
-        player.retain(&regions, |_| Some(2), &AT_REST);
+        player.retain(&regions, rerouted(Some(2), &AT_REST));
         let cut_short = player.voices[0].reading.as_ref().map(|r| r.held);
 
         assert_eq!(kept, Some((true, 500, Route::Track(2))));

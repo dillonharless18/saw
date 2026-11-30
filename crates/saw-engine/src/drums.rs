@@ -210,8 +210,8 @@ impl Hit {
         Voiced { sound: HAT_MAKE_UP * twice, left: fall(t, decay) }
     }
 
-    fn sound_in_the_mix(&self, levels: &[f32]) -> f32 {
-        if self.ringing { self.last_sound * self.route.level(levels) + self.replaced_sound } else { 0.0 }
+    fn sound_in_the_mix(&self, heard_at: impl Fn(Route) -> f32) -> f32 {
+        if self.ringing { self.last_sound * heard_at(self.route) + self.replaced_sound } else { 0.0 }
     }
 
     fn struck_before_now(&self) -> bool {
@@ -306,12 +306,12 @@ impl DrumKit {
         }
     }
 
-    pub fn strike(&mut self, pad: Pad, key: NoteKey, level_slot: usize, velocity: u8, levels: &[f32]) {
+    pub fn strike(&mut self, pad: Pad, key: NoteKey, level_slot: usize, velocity: u8, heard_at: impl Fn(Route) -> f32) {
         if pad == Pad::ClosedHat {
             self.cut_the_open_hats_of(key.track);
         }
         let place = place_for(&self.hits, pad, key.track);
-        let replaced_sound = self.hits[place].sound_in_the_mix(levels);
+        let replaced_sound = self.hits[place].sound_in_the_mix(heard_at);
         self.hits[place] = Hit {
             ringing: true,
             pad,
@@ -333,9 +333,9 @@ impl DrumKit {
         }
     }
 
-    pub fn retain(&mut self, slot_of: impl Fn(u32) -> Option<usize>, levels_before: &[f32]) {
+    pub fn retain(&mut self, rerouted: impl Fn(Route, u32) -> Route) {
         for hit in self.hits.iter_mut().filter(|hit| hit.ringing) {
-            hit.route = hit.route.after_a_load(slot_of(hit.key.track), levels_before);
+            hit.route = rerouted(hit.route, hit.key.track);
         }
     }
 
@@ -355,6 +355,7 @@ impl DrumKit {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::route::heard_at;
 
     fn ringing(pad: Pad, track: u32, age_in_samples: u32) -> Hit {
         Hit {
@@ -385,7 +386,7 @@ mod tests {
         kit.hits[1] = ringing(Pad::OpenHat, 1, 0);
         kit.hits[2] = ringing(Pad::OpenHat, 2, 100);
         kit.hits[3] = ringing(Pad::Snare, 1, 100);
-        kit.strike(Pad::ClosedHat, NoteKey { track: 1, ..Hit::NONE.key }, 0, 100, &[1.0]);
+        kit.strike(Pad::ClosedHat, NoteKey { track: 1, ..Hit::NONE.key }, 0, 100, heard_at(&[1.0]));
         let cut: Vec<bool> = kit.hits[..4].iter().map(|hit| hit.cut).collect();
         assert_eq!(cut, [true, false, false, false]);
     }
@@ -424,7 +425,7 @@ mod tests {
         const LAST_SOUND: f32 = 0.4;
         let mut kit = DrumKit::new(48_000);
         kit.hits[0] = Hit { last_sound: LAST_SOUND, ..ringing(Pad::Kick, 1, 100) };
-        kit.strike(Pad::Kick, NoteKey { track: 1, ..Hit::NONE.key }, 0, 100, &[TURNED_DOWN]);
+        kit.strike(Pad::Kick, NoteKey { track: 1, ..Hit::NONE.key }, 0, 100, heard_at(&[TURNED_DOWN]));
         let falls_by = kit.hits[0].replaced_sound_falls_by;
 
         let heard: Vec<(Route, Stereo)> = kit.next_samples().collect();
@@ -436,7 +437,7 @@ mod tests {
     #[test]
     fn a_struck_hit_starts_from_the_same_noise_every_time_and_never_zero() {
         let mut kit = DrumKit::new(48_000);
-        kit.strike(Pad::Snare, Hit::NONE.key, 0, 100, &[1.0]);
+        kit.strike(Pad::Snare, Hit::NONE.key, 0, 100, heard_at(&[1.0]));
         assert_eq!(kit.hits[0].noise, SAME_NOISE_EVERY_STRIKE);
         assert_ne!(SAME_NOISE_EVERY_STRIKE, 0);
     }

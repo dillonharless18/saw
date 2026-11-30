@@ -33,10 +33,18 @@ holds its slot.
   signal times its level, all added together, is what the processor
   plays; the fade, the pad preview and the channel layout come after it
   as before.
-- **The sources move over one at a time** (mixer tickets 1 to 3): first
+- **The sources moved over one at a time** (mixer tickets 1 to 3): first
   the synth and the one-note bass, then the drums, then the sample
-  player. Until each moves, it still takes its level from the strip bank
-  and is added the old way, so the golden render checks each step.
+  player, so the golden render checked each step.
+- **A source never reads a level.** Every sound source only writes into
+  a strip bank. Where it needs a loudness (what a replaced sound was
+  heard at), it asks the strip bank, `level_of(route)`; where a load
+  moves its track (or takes it away), the strip bank says where its
+  route goes, `after_a_load`, from the levels it kept from before the
+  load. The levels live in the strip bank alone.
+- **The pad preview plays through a strip bank of its own,** settled at
+  level 1 and never gliding. It stays outside the tracks' faders, mute
+  and the transport fade, and is added after them.
 
 ## Consequences
 

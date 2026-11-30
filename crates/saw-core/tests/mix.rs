@@ -1,10 +1,10 @@
 mod common;
 
-use common::{C4, SIXTEENTH};
+use common::{C4, SIXTEENTH, saved_json};
 use saw_core::{
     Command, CommandError, MixChange, MixError, NotesWrite, Project, REST_VOLUME, Session, Sound, TimeSignature, TrackId, TrackSetting,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 
 fn synth_bass_and_lead() -> (Session, [TrackId; 3]) {
     let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
@@ -230,10 +230,6 @@ fn the_switches_for_other_tracks_notes_are_kept_for_each_track_and_for_the_proje
     assert_eq!((tracks[0].shown_on_others, tracks[0].shows_others), (true, false));
     assert_eq!((tracks[1].shown_on_others, tracks[1].shows_others), (false, true));
     assert!(!s.project().others_shown());
-}
-
-fn saved_json(p: &Project) -> Value {
-    serde_json::from_str(&p.to_file_text()).unwrap()
 }
 
 #[test]

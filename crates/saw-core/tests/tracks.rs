@@ -1,6 +1,6 @@
 mod common;
 
-use common::{BAR, C4, E4, SIXTEENTH, clip_ids_in_list_order, glide_ms_of, summary};
+use common::{BAR, C4, E4, SIXTEENTH, clip_ids_in_list_order, clip_names, glide_ms_of, saved_json, summary};
 use saw_core::{Command, CommandError, History, NotesWrite, Project, Session, Sound, TimeSignature, TrackChange, TrackChangeError};
 
 fn empty() -> Project {
@@ -38,10 +38,6 @@ fn adding_a_track_puts_it_last_with_room_to_write_anywhere_in_the_project() {
     p.apply(Command::AddNote { track: bass, pitch: C4, start_tick: start_of_the_last_bar, duration_ticks: SIXTEENTH, velocity: 100 })
         .unwrap();
     assert_eq!(summary(&p), vec![(C4, start_of_the_last_bar, SIXTEENTH, 100)]);
-}
-
-fn clip_names(p: &Project) -> Vec<Vec<&str>> {
-    p.tracks().iter().map(|track| p.clips_on(track).iter().map(|on| on.clip.name()).collect()).collect()
 }
 
 #[test]
@@ -213,7 +209,7 @@ fn a_file_whose_tracks_share_a_name_or_have_none_is_damaged() {
     let mut p = Project::demo();
     p.apply(add("Bass")).unwrap();
     for bad in ["Synth", "", "  "] {
-        let mut file: serde_json::Value = serde_json::from_str(&p.to_file_text()).unwrap();
+        let mut file = saved_json(&p);
         file["tracks"][1]["name"] = serde_json::json!(bad);
 
         let refusal = Project::from_file_text(&file.to_string()).unwrap_err().to_string();

@@ -3,6 +3,7 @@
 pub mod counting;
 
 use saw_core::{Clip, ClipId, Command, Note, NoteId, NoteRef, Project, TimeSignature, TrackId};
+use serde_json::Value;
 
 pub const C4: u8 = 60;
 pub const E4: u8 = 64;
@@ -77,9 +78,25 @@ pub fn refs_of<const N: usize>(p: &Project) -> [NoteRef; N] {
     refs(p).try_into().unwrap_or_else(|found: Vec<NoteRef>| panic!("expected {N} notes, found {}", found.len()))
 }
 
+pub fn saved_json(p: &Project) -> Value {
+    serde_json::from_str(&p.to_file_text()).expect("a project file is JSON")
+}
+
+pub fn track_in(file: &mut Value, track: TrackId) -> &mut Value {
+    let tracks = file["tracks"].as_array_mut().expect("a project file lists its tracks");
+    tracks.iter_mut().find(|t| t["id"] == track.0).expect("the track is saved")
+}
+
+pub fn saved_track(p: &Project, track: TrackId) -> Value {
+    track_in(&mut saved_json(p), track).clone()
+}
+
+pub fn clip_names(p: &Project) -> Vec<Vec<String>> {
+    p.tracks().iter().map(|track| p.clips_on(track).iter().map(|on| on.clip.name().to_string()).collect()).collect()
+}
+
 pub fn clip_ids_in_list_order(p: &Project) -> Vec<ClipId> {
-    let file: serde_json::Value = serde_json::from_str(&p.to_file_text()).expect("a project file is JSON");
-    file["clips"]
+    saved_json(p)["clips"]
         .as_array()
         .expect("a project file lists its clips")
         .iter()
@@ -97,11 +114,9 @@ pub fn set_clip_length(p: &mut Project, clip: ClipId, ticks: u64) {
         .expect("a clip can be given any length");
 }
 
-pub fn reopened_with_glide_ms(p: &Project, track: TrackId, ms: serde_json::Value) -> Result<Project, String> {
-    let mut file: serde_json::Value = serde_json::from_str(&p.to_file_text()).unwrap();
-    let tracks = file["tracks"].as_array_mut().unwrap();
-    let saved = tracks.iter_mut().find(|t| t["id"] == track.0).expect("the track is saved");
-    saved["glide_ms"] = ms;
+pub fn reopened_with_glide_ms(p: &Project, track: TrackId, ms: Value) -> Result<Project, String> {
+    let mut file = saved_json(p);
+    track_in(&mut file, track)["glide_ms"] = ms;
     Project::from_file_text(&file.to_string()).map_err(|refused| refused.to_string())
 }
 

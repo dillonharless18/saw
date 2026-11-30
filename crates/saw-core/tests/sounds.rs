@@ -1,11 +1,11 @@
 mod common;
 
-use common::{C4, SIXTEENTH, gliding_for, summary};
+use common::{C4, SIXTEENTH, gliding_for, saved_json, summary};
 use saw_core::{
     Command, CommandError, NoteRef, NotesWrite, PADS, Pad, Project, SOUNDS, Session, Sound, TimeSignature, TrackId, TrackSetting, Transform,
     TransformError, TransformTarget,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 
 const HIT_VELOCITY: u8 = 100;
 const BASS_IN_WORDS: &str = "a bass that plays one note at a time and glides into a note that starts before the one before it ends";
@@ -36,10 +36,6 @@ fn note_at_the_start(s: &mut Session, track: TrackId, pitch: u8) -> Result<Vec<N
 
 fn drums_bar(n: u32) -> TransformTarget<'static> {
     TransformTarget::Bars { track: "Drums", start_bar: n, end_bar: n }
-}
-
-fn saved(p: &Project) -> Value {
-    serde_json::from_str(&p.to_file_text()).unwrap()
 }
 
 #[test]
@@ -295,7 +291,7 @@ fn a_tracks_sound_is_saved_with_the_project_and_comes_back() {
     let (mut s, drums) = new_synth_project_plus_drums();
     note_at_the_start(&mut s, drums, Pad::Clap.pitch()).unwrap();
 
-    let file = saved(s.project());
+    let file = saved_json(s.project());
     assert_eq!(file["tracks"][0]["sound"], json!("synth"));
     assert_eq!(file["tracks"][1]["sound"], json!("drums"));
 
@@ -306,7 +302,7 @@ fn a_tracks_sound_is_saved_with_the_project_and_comes_back() {
 #[test]
 fn a_file_from_before_tracks_had_sounds_opens_with_synth_tracks() {
     let (s, _) = new_synth_project_plus_drums();
-    let mut file = saved(s.project());
+    let mut file = saved_json(s.project());
     for track in file["tracks"].as_array_mut().unwrap() {
         track.as_object_mut().unwrap().remove("sound");
     }
@@ -321,13 +317,13 @@ fn a_file_with_a_sound_this_build_does_not_know_or_a_hit_on_no_pad_is_not_opened
     let (mut s, drums) = new_synth_project_plus_drums();
     note_at_the_start(&mut s, drums, Pad::Kick.pitch()).unwrap();
 
-    let mut unknown = saved(s.project());
+    let mut unknown = saved_json(s.project());
     unknown["tracks"][1]["sound"] = json!("theremin");
     assert!(Project::from_file_text(&unknown.to_string()).is_err());
 
     let synth = s.project().tracks()[0].id;
     note_at_the_start(&mut s, synth, C4).unwrap();
-    let mut synth_holding_a_note_on_no_pad_given_the_kit = saved(s.project());
+    let mut synth_holding_a_note_on_no_pad_given_the_kit = saved_json(s.project());
     synth_holding_a_note_on_no_pad_given_the_kit["tracks"][0]["sound"] = json!("drums");
     let refused = Project::from_file_text(&synth_holding_a_note_on_no_pad_given_the_kit.to_string()).unwrap_err();
     assert!(refused.to_string().contains("pad"), "{refused}");
@@ -640,7 +636,7 @@ fn a_changed_sound_is_saved_with_the_project_and_comes_back() {
     let track = s.project().tracks()[0].id;
     set_sound(&mut s, track, Sound::Bass).unwrap();
 
-    assert_eq!(saved(s.project())["tracks"][0]["sound"], json!("bass"));
+    assert_eq!(saved_json(s.project())["tracks"][0]["sound"], json!("bass"));
     let reopened = Project::from_file_text(&s.project().to_file_text()).unwrap();
     assert_eq!(reopened.tracks()[0].sound, Sound::Bass);
 }
@@ -710,7 +706,7 @@ fn every_sound_can_be_chosen_for_a_track_undone_saved_and_opened() {
 
         set_sound(&mut s, track, sound).unwrap();
         assert_eq!(sound_of(&s, track), sound);
-        assert_eq!(saved(s.project())["tracks"][0]["sound"], json!(sound.id()));
+        assert_eq!(saved_json(s.project())["tracks"][0]["sound"], json!(sound.id()));
         let reopened = Project::from_file_text(&s.project().to_file_text()).unwrap();
         assert_eq!(reopened.tracks()[0].sound, sound);
 

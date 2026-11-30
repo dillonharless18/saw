@@ -1,6 +1,6 @@
 mod common;
 
-use common::{C4, project_with};
+use common::{C4, project_with, saved_json};
 use saw_core::{
     Command, History, Key, KeyChange, Note, NotesWrite, Project, ProjectSettings, SCALES, Session, TimeSignature,
 };
@@ -138,18 +138,14 @@ fn a_change_of_key_keeps_an_open_proposal() {
     assert!(s.has_unsaved_changes(), "and it is a change to save");
 }
 
-fn saved_as_json(p: &Project) -> Value {
-    serde_json::from_str(&p.to_file_text()).unwrap()
-}
-
 #[test]
 fn the_key_is_saved_with_the_project_and_comes_back() {
     let mut p = Project::demo();
-    assert_eq!(saved_as_json(&p)["key"], Value::Null);
+    assert_eq!(saved_json(&p)["key"], Value::Null);
 
     p.apply(set(F, "lydian")).unwrap();
 
-    assert_eq!(saved_as_json(&p)["key"], json!({ "root": F, "scale": "lydian" }));
+    assert_eq!(saved_json(&p)["key"], json!({ "root": F, "scale": "lydian" }));
     let back = Project::from_file_text(&p.to_file_text()).unwrap();
     assert_eq!(back.key(), Some(key(F, "lydian")));
     assert_eq!(back, p);
@@ -157,7 +153,7 @@ fn the_key_is_saved_with_the_project_and_comes_back() {
 
 #[test]
 fn a_project_saved_before_there_were_keys_opens_with_none() {
-    let mut file = saved_as_json(&Project::demo());
+    let mut file = saved_json(&Project::demo());
     file.as_object_mut().unwrap().remove("key");
 
     let opened = Project::from_file_text(&file.to_string()).unwrap();
@@ -169,7 +165,7 @@ fn a_project_saved_before_there_were_keys_opens_with_none() {
 #[test]
 fn a_file_with_a_key_that_does_not_exist_is_damaged() {
     for bad in [json!({ "root": 12, "scale": "major" }), json!({ "root": 0, "scale": "blues" })] {
-        let mut file = saved_as_json(&Project::demo());
+        let mut file = saved_json(&Project::demo());
         file["key"] = bad.clone();
 
         let refusal = Project::from_file_text(&file.to_string()).unwrap_err().to_string();

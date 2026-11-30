@@ -3,7 +3,7 @@ mod common;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use common::{BAR, C4, E4, EIGHTH, glide_ms_of, gliding_for, reopened_with_glide_ms, summary};
+use common::{BAR, C4, E4, EIGHTH, clip_names, glide_ms_of, gliding_for, reopened_with_glide_ms, saved_json, saved_track, summary};
 use saw_core::storage::{self, StorageError};
 use saw_core::{Clip, Command, Key, MAX_CLIP_NAME_CHARS, Note, NotesWrite, Project, Session, Sound, TimeSignature, TrackId, TrackSetting};
 use serde_json::{Value, json};
@@ -101,7 +101,7 @@ fn the_cycle_is_saved_and_opened_under_the_files_old_key_loop() {
     p.apply(Command::SetLength { bars: 4 }).unwrap();
     p.apply(Command::SetLoop { start_tick: BAR, end_tick: 3 * BAR }).unwrap();
 
-    let file: Value = serde_json::from_str(&p.to_file_text()).unwrap();
+    let file = saved_json(&p);
     assert_eq!(file["loop"], json!({ "start_tick": BAR, "end_tick": 3 * BAR }));
     assert_eq!(file.get("cycle"), None);
 
@@ -165,10 +165,6 @@ fn a_version_1_file_opens_under_version_2_unchanged() {
     let opened = Project::from_file_text(include_str!("fixtures/project-version-1.json")).unwrap();
     assert_eq!(opened, project_with_every_field_set());
     assert_eq!(opened.to_file_text(), include_str!("fixtures/project.json"));
-}
-
-fn clip_names(p: &Project) -> Vec<Vec<String>> {
-    p.tracks().iter().map(|track| p.clips_on(track).iter().map(|on| on.clip.name().to_string()).collect()).collect()
 }
 
 #[test]
@@ -1068,11 +1064,6 @@ fn with_a_bass_track() -> (Project, TrackId) {
     let mut p = busy_project();
     let bass = p.add_track_playing("Low end", Sound::Bass);
     (p, bass)
-}
-
-fn saved_track(p: &Project, track: TrackId) -> Value {
-    let file: Value = serde_json::from_str(&p.to_file_text()).unwrap();
-    file["tracks"].as_array().unwrap().iter().find(|t| t["id"] == track.0).unwrap().clone()
 }
 
 #[test]

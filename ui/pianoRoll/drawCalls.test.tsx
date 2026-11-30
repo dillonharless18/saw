@@ -93,10 +93,12 @@ describe("the roll's drawing calls", () => {
         project={inC}
         playheadTick={1_000}
         selection={[]}
+        selectedClip={null}
         grid={GRID_STEP}
         pencil={false}
         onEdit={() => {}}
         onSelect={() => {}}
+        onSelectClip={() => {}}
         onSeek={() => {}}
         playing={false}
         viewRequest={NO_VIEW_REQUEST}

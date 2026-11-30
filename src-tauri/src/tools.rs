@@ -609,13 +609,14 @@ pub(crate) fn chat_context(state: tauri::State<'_, AppState>, selected: Selected
     Ok(context_for(&session, selected, showing.map(TrackId)))
 }
 
+fn clip_id_at(session: &Session, track: TrackId, tick: u64) -> Result<u32, String> {
+    session.project().clip_at(track, tick).map(|placement| placement.clip.0).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub(crate) fn clip_at(state: tauri::State<'_, AppState>, track_id: u32, tick: u64) -> Result<u32, String> {
-    lock(&state.session, "session")?
-        .project()
-        .clip_at(TrackId(track_id), tick)
-        .map(|placement| placement.clip.0)
-        .map_err(|e| e.to_string())
+    let session = lock(&state.session, "session")?;
+    clip_id_at(&session, TrackId(track_id), tick)
 }
 
 #[cfg(test)]
@@ -639,6 +640,20 @@ mod tests {
 
         assert!(for_a_clip.contains(&format!("Selected: clip \"{}\" on \"{}\"", session.project().clip(clip).expect("placed").name(), track.name)), "{for_a_clip}");
         assert!(for_no_notes.contains("Nothing is selected."), "{for_no_notes}");
+    }
+
+    #[test]
+    fn the_page_is_given_the_clip_at_a_tick_or_clip_ats_own_refusal() {
+        let session = demo_session();
+        let track = &session.project().tracks()[0];
+        let clip = track.placements[0].clip;
+        let past_the_project_end = session.project().length_ticks();
+
+        assert_eq!(clip_id_at(&session, track.id, 0), Ok(clip.0));
+        assert_eq!(
+            clip_id_at(&session, track.id, past_the_project_end),
+            Err(session.project().clip_at(track.id, past_the_project_end).expect_err("no clip past the end").to_string())
+        );
     }
 
     #[test]

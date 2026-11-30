@@ -49,13 +49,13 @@ export interface PianoRollProps {
   home?: PitchRange | null;
   playheadTick: number;
   selection: readonly NoteRef[];
-  selectedClip?: ClipId | null;
+  selectedClip: ClipId | null;
   grid: number;
   pencil: boolean;
   onEdit(command: EditCommand): void;
   onAudition?(pitch: number): void;
   onSelect(selection: NoteRef[]): void;
-  onSelectClip?(clip: ClipId): void;
+  onSelectClip(clip: ClipId): void;
   onSeek(tick: number): void;
   playing: boolean;
   viewRequest: ViewRequest;
@@ -75,7 +75,7 @@ export function PianoRoll({
   home = null,
   playheadTick,
   selection,
-  selectedClip = null,
+  selectedClip,
   grid,
   pencil,
   onEdit,
@@ -219,7 +219,7 @@ export function PianoRoll({
   function pressClip(clip: ClipId, event: React.MouseEvent<HTMLElement>) {
     if (event.button !== 0) return;
     takeThePress(event);
-    onSelectClip?.(clip);
+    onSelectClip(clip);
   }
 
   function onMouseDown(event: React.MouseEvent<HTMLCanvasElement>) {

@@ -37,7 +37,8 @@ import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
 import { firstNotShowing, showTrack, trackToShowAfter } from "./tracks";
 import { commandStep, sendHandStep, type HandStep } from "./handStep";
-import { clipFound, clipToFind, planView, type ViewChange, type ViewChanged, type ViewPlan } from "./viewChange";
+import { planView, type ViewChange, type ViewChanged, type ViewPlan } from "./viewChange";
+import { viewToPlan } from "./viewLookup";
 import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
@@ -582,9 +583,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     async (change: ViewChange): Promise<ViewChanged> => {
       const { whole: now, shownTrack } = latest.current;
       if (!now) throw new Error("nothing was changed: no project is open");
-      const toFind = clipToFind(change, now, shownTrack);
-      const found = toFind && (await clipFound(toFind, bridge.clipAt));
-      const plan = planView(change, now, shownTrack, gridLabel, found);
+      const plan = planView(await viewToPlan(change, now, shownTrack, bridge.clipAt), now, shownTrack, gridLabel);
       for (const set of settingsCallsFor(plan)) {
         try {
           setWhole(await set());

@@ -411,6 +411,7 @@ describe("the view Claude changes", () => {
         results: [{ callId: "v1", content: `nothing was changed: the fake core has no clip at tick ${BAR} of track ${BASS}`, isError: true }],
       });
       expect(showing()).toBe("Synth");
+      expect(selectedBlocks()).toEqual([]);
     });
 
     it("is in what Claude is told with the next question, as is a clip the user selects", async () => {

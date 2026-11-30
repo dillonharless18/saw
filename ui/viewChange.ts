@@ -1,7 +1,6 @@
-import { NOTHING_SELECTED, type Bridge, type ClipId, type LeftAsItIs, type ProjectView, type Selected, type Tick, type TrackId, type TrackSetting, type TrackView } from "./bridge";
-import { messageOf } from "./errors";
+import { NOTHING_SELECTED, type ClipId, type LeftAsItIs, type ProjectView, type Selected, type Tick, type TrackId, type TrackSetting, type TrackView } from "./bridge";
 import type { TickRange } from "./pianoRoll/geometry";
-import { barOf, barsText } from "./pianoRoll/noteText";
+import { barOf } from "./pianoRoll/noteText";
 
 export interface Bars {
   startBar: number;
@@ -14,16 +13,24 @@ export interface ClipAtBar {
   clipAtBar: number;
 }
 
-export interface ViewChange {
+export interface ChosenClip {
+  clip: ClipId;
+}
+
+export interface ViewChangeSelecting<Select> {
   track: TrackName | LeftAsItIs;
   gridTicks: Tick | LeftAsItIs;
   bars: Bars | LeftAsItIs;
-  select: "none" | Bars | ClipAtBar | LeftAsItIs;
+  select: "none" | Bars | Select | LeftAsItIs;
   behindAll: boolean | LeftAsItIs;
   behindTrack: TrackName | LeftAsItIs;
   onOthers: boolean | LeftAsItIs;
   othersHere: boolean | LeftAsItIs;
 }
+
+export type ViewChange = ViewChangeSelecting<ClipAtBar>;
+
+export type ViewToPlan = ViewChangeSelecting<ChosenClip>;
 
 export const NO_VIEW_CHANGE: ViewChange = {
   track: null,
@@ -122,11 +129,11 @@ interface ShownTrackPlan {
   part: PlanPart;
 }
 
-const trackInEditorAfter = (change: ViewChange, whole: ProjectView, showing: number | null): TrackView | null =>
-  change.track === null ? (whole.tracks.find((track) => track.id === showing) ?? null) : namedTrack(whole, change.track);
+const trackInEditorAfter = (track: TrackName | LeftAsItIs, whole: ProjectView, showing: number | null): TrackView | null =>
+  track === null ? (whole.tracks.find((each) => each.id === showing) ?? null) : namedTrack(whole, track);
 
-function shownTrackPart(change: ViewChange, whole: ProjectView, showing: number | null): ShownTrackPlan {
-  const onTrack = trackInEditorAfter(change, whole, showing);
+function shownTrackPart(change: ViewToPlan, whole: ProjectView, showing: number | null): ShownTrackPlan {
+  const onTrack = trackInEditorAfter(change.track, whole, showing);
   if (change.track === null || onTrack === null) return { onTrack, part: NOTHING_TO_DO };
   const done = [`The editor shows the track "${onTrack.name}"`];
   if (onTrack.id === showing) return { onTrack, part: { done } };
@@ -154,34 +161,28 @@ function trackToSelectOn(whole: ProjectView, onTrack: TrackView | null, what: st
   return onTrack;
 }
 
-const isClipAtBar = (select: ViewChange["select"]): select is ClipAtBar => typeof select === "object" && select !== null && "clipAtBar" in select;
+export const isClipAtBar = (select: ViewChange["select"]): select is ClipAtBar =>
+  typeof select === "object" && select !== null && "clipAtBar" in select;
 
-export function clipToFind(change: ViewChange, whole: ProjectView, showing: TrackId | null): ClipToFind | null {
-  const { select } = change;
-  if (!isClipAtBar(select)) return null;
-  const onTrack = trackToSelectOn(whole, trackInEditorAfter(change, whole, showing), "a clip");
-  const { startTick } = ticksOfBars(whole, { startBar: select.clipAtBar, endBar: select.clipAtBar });
+export function whereTheClipIs(change: ViewChange, whole: ProjectView, showing: TrackId | null, { clipAtBar }: ClipAtBar): ClipToFind {
+  const onTrack = trackToSelectOn(whole, trackInEditorAfter(change.track, whole, showing), "a clip");
+  const { startTick } = ticksOfBars(whole, { startBar: clipAtBar, endBar: clipAtBar });
   return { trackId: onTrack.id, tick: startTick };
 }
 
-export async function clipFound({ trackId, tick }: ClipToFind, clipAt: Bridge["clipAt"]): Promise<ClipId> {
-  try {
-    return await clipAt(trackId, tick);
-  } catch (refusal) {
-    throw new Error(`nothing was changed: ${messageOf(refusal)}`);
-  }
-}
-
-function clipBarsText(track: TrackView, clip: ClipId, ticksPerBar: number): string {
+function clipInWords(track: TrackView, clip: ClipId, ticksPerBar: number): string {
   const view = track.clips.find((each) => each.id === clip);
-  if (!view) throw new Error(`nothing was changed: clip ${clip} is not on "${track.name}".`);
-  return `"${view.name}" on "${track.name}", ${barsText(barOf(view.startTick, { ticksPerBar }), barOf(view.endTick - 1, { ticksPerBar }))}`;
+  if (!view) throw new Error(`nothing was changed: the clip found there is not one of "${track.name}"'s clips. Read the project again.`);
+  const bars = { startBar: barOf(view.startTick, { ticksPerBar }), endBar: barOf(view.endTick - 1, { ticksPerBar }) };
+  return `"${view.name}" on "${track.name}", ${inWords(bars)}`;
 }
 
-function clipSelectionPart(whole: ProjectView, onTrack: TrackView, found: ClipId | null): PlanPart {
-  if (found === null) throw new Error("nothing was changed: the clip to select was not looked up.");
-  return { selection: { clip: found }, done: [`The clip ${clipBarsText(onTrack, found, whole.ticksPerBar)}, is selected`] };
-}
+const isChosenClip = (select: ViewToPlan["select"]): select is ChosenClip => typeof select === "object" && select !== null && "clip" in select;
+
+const clipSelectionPart = (whole: ProjectView, onTrack: TrackView, { clip }: ChosenClip): PlanPart => ({
+  selection: { clip },
+  done: [`The clip ${clipInWords(onTrack, clip, whole.ticksPerBar)}, is selected`],
+});
 
 function notesSelectionPart(whole: ProjectView, onTrack: TrackView, bars: Bars): PlanPart {
   const there = notesStartingIn(whole, onTrack.id, ticksOfBars(whole, bars));
@@ -196,10 +197,10 @@ function notesSelectionPart(whole: ProjectView, onTrack: TrackView, bars: Bars):
   };
 }
 
-function selectionPart(select: ViewChange["select"], whole: ProjectView, onTrack: TrackView | null, found: ClipId | null): PlanPart {
+function selectionPart(select: ViewToPlan["select"], whole: ProjectView, onTrack: TrackView | null): PlanPart {
   if (select === null) return NOTHING_TO_DO;
   if (select === "none") return { selection: NOTHING_SELECTED, done: ["Nothing is selected"] };
-  if (isClipAtBar(select)) return clipSelectionPart(whole, trackToSelectOn(whole, onTrack, "a clip"), found);
+  if (isChosenClip(select)) return clipSelectionPart(whole, trackToSelectOn(whole, onTrack, "a clip"), select);
   return notesSelectionPart(whole, trackToSelectOn(whole, onTrack, "notes"), select);
 }
 
@@ -223,7 +224,7 @@ const switchPart = (track: TrackView, type: BehindSwitch, on: boolean | null): P
     ? NOTHING_TO_DO
     : { settings: [{ trackId: track.id, setting: { type, on } }], done: [SWITCH_WORDS[type](track.name, on)] };
 
-function trackSwitchParts({ behindTrack, onOthers, othersHere }: ViewChange, whole: ProjectView): PlanPart[] {
+function trackSwitchParts({ behindTrack, onOthers, othersHere }: ViewToPlan, whole: ProjectView): PlanPart[] {
   const switchAsked = onOthers !== null || othersHere !== null;
   if (behindTrack !== null && !switchAsked) {
     throw new Error(`nothing was changed: say what to set for "${behindTrack}": on_others, others_here, or both.`);
@@ -237,18 +238,17 @@ function trackSwitchParts({ behindTrack, onOthers, othersHere }: ViewChange, who
 }
 
 export function planView(
-  change: ViewChange,
+  change: ViewToPlan,
   whole: ProjectView,
   showing: TrackId | null,
   gridLabel: (ticks: Tick) => string,
-  found: ClipId | null,
 ): ViewPlan {
   const { onTrack, part: shown } = shownTrackPart(change, whole, showing);
   const plan = joined([
     shown,
     gridPart(change.gridTicks, gridLabel),
     inViewPart(change.bars, whole),
-    selectionPart(change.select, whole, onTrack, found),
+    selectionPart(change.select, whole, onTrack),
     behindAllPart(change.behindAll),
     ...trackSwitchParts(change, whole),
   ]);

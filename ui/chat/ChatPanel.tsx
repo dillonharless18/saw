@@ -210,7 +210,7 @@ export function ChatPanel({
   openProposal.current = proposal;
   const appliedThisAnswer = useRef<SettingsChange[]>([]);
   const carded = useRef(new Set<number>());
-  const selectionAsked = useRef<Selected>(NOTHING_SELECTED);
+  const selectedAsked = useRef<Selected>(NOTHING_SELECTED);
   const tools = useMemo(() => {
     const onProposed = (project: ProjectView) => {
       const opened = project.proposal;
@@ -230,12 +230,12 @@ export function ChatPanel({
       scales,
       sounds,
       proposals: joinable,
-      asked: () => notesIn(selectionAsked.current),
+      asked: () => notesIn(selectedAsked.current),
       onProposed,
       onApplied,
       onMixed: (project) => reportProject.current(project),
       onView: (change) => changeView.current(change),
-      onSelected: (selected) => (selectionAsked.current = selected),
+      onSelected: (selected) => (selectedAsked.current = selected),
     });
   }, [bridge, scales, sounds]);
 
@@ -293,12 +293,12 @@ export function ChatPanel({
   async function answer(question: string, provider: ModelProvider, signal: AbortSignal, stillLatest: () => boolean) {
     writtenThisAnswer.current = null;
     appliedThisAnswer.current = [];
-    selectionAsked.current = selected;
+    selectedAsked.current = selected;
     add("user", question);
     shownOfReply.current = "";
     setPending({ text: "", activity: null });
     try {
-      const told = await bridge.chatContext(selectionAsked.current, showing);
+      const told = await bridge.chatContext(selectedAsked.current, showing);
       const context = questionContext({ told, grid, inView, earlierOnScreen });
       const setup = { provider, tools, system: SYSTEM_PROMPT };
       const result = await ask(setup, modelHistory.current, withContext(context, question), onEvent, signal);

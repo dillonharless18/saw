@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { NoteView, ProjectView } from "./bridge";
 import { clipOverBars, track } from "./testing/fakeBridge";
 import { project } from "./testing/rollFixture";
-import { clipFound, clipToFind, NO_VIEW_CHANGE, planView, type ViewChange } from "./viewChange";
+import { NO_VIEW_CHANGE, planView, whereTheClipIs, type ClipAtBar, type ViewChange, type ViewToPlan } from "./viewChange";
 
 const SYNTH = 1;
 const BASS = 2;
@@ -21,10 +21,10 @@ const fixtureSynthInBars1And2WithABass: ProjectView = {
   notes: [...project.notes, bassNoteInBar2],
 };
 const gridLabel = (ticks: number) => `${ticks} ticks`;
-const NO_CLIP_FOUND = null;
-const plan = (change: Partial<ViewChange>, showing = SYNTH, found: number | null = NO_CLIP_FOUND) =>
-  planView({ ...NO_VIEW_CHANGE, ...change }, fixtureSynthInBars1And2WithABass, showing, gridLabel, found);
-const toFind = (change: Partial<ViewChange>, showing = SYNTH) => clipToFind({ ...NO_VIEW_CHANGE, ...change }, fixtureSynthInBars1And2WithABass, showing);
+const plan = (change: Partial<ViewToPlan>, showing = SYNTH) =>
+  planView({ ...NO_VIEW_CHANGE, select: null, ...change }, fixtureSynthInBars1And2WithABass, showing, gridLabel);
+const whereIs = (atBar: ClipAtBar, change: Partial<ViewChange> = {}, showing = SYNTH) =>
+  whereTheClipIs({ ...NO_VIEW_CHANGE, ...change, select: atBar }, fixtureSynthInBars1And2WithABass, showing, atBar);
 
 describe("a change of view Claude asks for", () => {
   it("shows a track by its name, letting go of a selection that was the other track's", () => {
@@ -183,38 +183,31 @@ describe("planView, every part at once and at its edges", () => {
 });
 
 describe("selecting a clip Claude asks for", () => {
-  it("looks for no clip unless one is to be selected", () => {
-    expect(toFind({ select: { startBar: 1, endBar: 1 } })).toBeNull();
-    expect(toFind({ track: "Bass" })).toBeNull();
-  });
-
   it("looks for the clip at the start of the bar, on the track showing or the one it is told to show", () => {
-    expect(toFind({ select: { clipAtBar: 2 } })).toEqual({ trackId: SYNTH, tick: BAR });
-    expect(toFind({ track: "Bass", select: { clipAtBar: 2 } })).toEqual({ trackId: BASS, tick: BAR });
+    expect(whereIs({ clipAtBar: 2 })).toEqual({ trackId: SYNTH, tick: BAR });
+    expect(whereIs({ clipAtBar: 2 }, { track: "Bass" })).toEqual({ trackId: BASS, tick: BAR });
   });
 
-  it("refuses a bar outside the project, or a clip with no track showing, before looking", () => {
-    expect(() => toFind({ select: { clipAtBar: 3 } })).toThrow(
-      "nothing was changed: bar 3 is not a run of bars in the project, which has bars 1 to 2.",
-    );
-    expect(() => toFind({ select: { clipAtBar: 1 } }, 99)).toThrow(
+  it("refuses a bar outside the project, an unknown track, or no track showing, before looking", () => {
+    expect(() => whereIs({ clipAtBar: 3 })).toThrow("nothing was changed: bar 3 is not a run of bars in the project, which has bars 1 to 2.");
+    expect(() => whereIs({ clipAtBar: 1 }, { track: "Keys" })).toThrow('there is no track named "Keys"');
+    expect(() => whereIs({ clipAtBar: 1 }, {}, 99)).toThrow(
       'nothing was changed: no track is showing to select a clip on. The tracks are: "Synth", "Bass".',
     );
   });
 
   it("selects the clip found, naming it, its track and its bars", () => {
-    expect(plan({ track: "Bass", select: { clipAtBar: 2 } }, SYNTH, BASS_VERSE)).toMatchObject({
+    expect(plan({ track: "Bass", select: { clip: BASS_VERSE } })).toMatchObject({
       showTrack: BASS,
       selection: { clip: BASS_VERSE },
       done: ['The editor shows the track "Bass"', 'The clip "Verse" on "Bass", bar 2, is selected'],
     });
+    expect(plan({ select: { clip: SYNTH_CLIP } }).done).toEqual(['The clip "Synth" on "Synth", bars 1 to 2, is selected']);
   });
 
-  it("asks the core for the clip, and says nothing was changed in the core's own words when it has none there", async () => {
-    const NO_CLIP_IN_THE_CORE = '"Bass" has no clip at bar 2. Its clip is bar 1.';
-    const clipAt = async (trackId: number, tick: number) => (trackId === BASS && tick === 0 ? BASS_INTRO : Promise.reject(NO_CLIP_IN_THE_CORE));
-
-    await expect(clipFound({ trackId: BASS, tick: 0 }, clipAt)).resolves.toBe(BASS_INTRO);
-    await expect(clipFound({ trackId: BASS, tick: BAR }, clipAt)).rejects.toThrow(`nothing was changed: ${NO_CLIP_IN_THE_CORE}`);
+  it("refuses a clip found that the page does not have on that track, in words for Claude", () => {
+    expect(() => plan({ select: { clip: BASS_INTRO } })).toThrow(
+      'nothing was changed: the clip found there is not one of "Synth"\'s clips. Read the project again.',
+    );
   });
 });

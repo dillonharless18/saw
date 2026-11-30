@@ -989,14 +989,23 @@ fn a_bass_note_that_only_touches_the_one_before_or_comes_after_a_gap_is_at_its_p
     assert!(!in_tune(gliding, A3_HZ), "the measure tells a glide apart: overlapping, it is not yet A3 ({gliding} Hz)");
 }
 
+fn a2_overlapped_by_itself_on_beat_2() -> Project {
+    playing(Sound::Bass, vec![Note::new(A2, 0, TWO_BEATS, VELOCITY), Note::new(A2, BEAT, TWO_BEATS, VELOCITY)])
+}
+
+fn one_long_a2() -> Project {
+    playing(Sound::Bass, vec![Note::new(A2, 0, THREE_BEATS, VELOCITY)])
+}
+
+fn heard_through_three_beats_and_their_ring(project: &Project) -> Vec<f32> {
+    played_from_its_start(project, frame_of(THREE_BEATS) + SECOND / 2)
+}
+
 #[test]
 fn a_bass_note_gliding_in_on_the_same_pitch_is_heard_as_one_long_note_neither_struck_nor_plucked_again() {
-    let overlapping = vec![Note::new(A2, 0, TWO_BEATS, VELOCITY), Note::new(A2, BEAT, TWO_BEATS, VELOCITY)];
-    let frames = frame_of(THREE_BEATS) + SECOND / 2;
+    let heard = heard_through_three_beats_and_their_ring(&a2_overlapped_by_itself_on_beat_2());
 
-    let heard = played_from_its_start(&playing(Sound::Bass, overlapping), frames);
-
-    let one_long_note = played_from_its_start(&playing(Sound::Bass, vec![Note::new(A2, 0, THREE_BEATS, VELOCITY)]), frames);
+    let one_long_note = heard_through_three_beats_and_their_ring(&one_long_a2());
     assert!(peak(&heard[frame_of(BEAT)..]) > 0.1, "the note is heard after the overlap ({})", peak(&heard[frame_of(BEAT)..]));
     let apart = furthest_apart(&heard, &one_long_note);
     assert!(apart < THE_SAME, "no dip, no second strike and no second pluck: it is one long note ({apart} apart)");
@@ -1061,12 +1070,9 @@ fn a_bass_track_with_a_glide_of_0_ms_is_at_an_overlapping_notes_pitch_at_once_wi
 
 #[test]
 fn a_bass_note_overlapping_another_on_a_track_with_a_glide_of_0_ms_is_neither_struck_nor_plucked_again() {
-    let overlapping = vec![Note::new(A2, 0, TWO_BEATS, VELOCITY), Note::new(A2, BEAT, TWO_BEATS, VELOCITY)];
-    let frames = frame_of(THREE_BEATS) + SECOND / 2;
+    let heard = heard_through_three_beats_and_their_ring(&gliding_for(&a2_overlapped_by_itself_on_beat_2(), 0));
 
-    let heard = played_from_its_start(&gliding_for(&playing(Sound::Bass, overlapping), 0), frames);
-
-    let one_long_note = played_from_its_start(&playing(Sound::Bass, vec![Note::new(A2, 0, THREE_BEATS, VELOCITY)]), frames);
+    let one_long_note = heard_through_three_beats_and_their_ring(&one_long_a2());
     let apart = furthest_apart(&heard, &one_long_note);
     assert!(apart < THE_SAME, "the envelope and the pluck carry on: it is one long note ({apart} apart)");
 }

@@ -913,7 +913,10 @@ const E3_HZ: f32 = 164.81;
 const A_SEMITONE: f32 = 1.059_463;
 const SEMITONES_AN_OCTAVE: f32 = 12.0;
 const HALF_WAY: f32 = 0.5;
-const ABOUT: f32 = 0.15;
+const ABOUT: f32 = 0.04;
+const NO_JUMP: f32 = 1.25;
+const CLEARLY_LOUDER: f32 = 1.2;
+const CLEARLY_SOFTER: f32 = 0.85;
 const UNTIL_WELL_AFTER_THE_GLIDE: usize = GLIDE_FRAMES + SECOND / 10;
 
 fn from_beat_2_of(notes: Vec<Note>) -> Vec<f32> {
@@ -950,7 +953,7 @@ fn a_bass_glide_of_a_fifth_takes_as_long_as_one_of_an_octave() {
         let interval = semitones_up_from_a2(hz);
         let part_way = pitch_hz(&heard[GLIDE_FRAMES / 4..GLIDE_FRAMES * 3 / 4], A2_HZ * 2f32.powf(HALF_WAY * interval / SEMITONES_AN_OCTAVE));
         let share = semitones_up_from_a2(part_way) / interval;
-        assert!((share - HALF_WAY).abs() < ABOUT, "{how}: half-way through the glide time it is half-way there ({share} of the way)");
+        assert!((share - HALF_WAY).abs() < ABOUT, "{how}: half-way through the glide time it is half-way there in semitones ({share} of the way)");
         let late_in_the_glide = pitch_hz(&heard[GLIDE_FRAMES / 2..GLIDE_FRAMES], hz);
         assert!(!in_tune(late_in_the_glide, hz), "{how}: late in the glide time it is not yet there ({late_in_the_glide} Hz)");
         let after_the_glide = pitch_hz(&heard[GLIDE_FRAMES..UNTIL_WELL_AFTER_THE_GLIDE], hz);
@@ -998,10 +1001,10 @@ fn a_harder_bass_note_gliding_in_on_the_same_pitch_eases_to_its_loudness_over_th
     let cycle = (SAMPLE_RATE as f32 / A2_HZ).round() as usize;
     let loudness = |samples: &[f32], from: usize| rms(samples[from..from + cycle].iter().copied());
     let (before, just_after) = (loudness(&heard, starts - cycle), loudness(&heard, starts));
-    assert!(just_after < 1.25 * before, "the cycle after it starts is {just_after} against {before} the cycle before: no jump");
+    assert!(just_after < NO_JUMP * before, "the cycle after it starts is {just_after} against {before} the cycle before: no jump");
     let half_way = starts + GLIDE_FRAMES / 2;
     let (eased, soft_there, hard_there) = (loudness(&heard, half_way), loudness(&soft, half_way), loudness(&hard, half_way));
-    assert!(1.2 * soft_there < eased && eased < 0.85 * hard_there, "half-way it is {eased}, between {soft_there} soft and {hard_there} hard");
+    assert!(CLEARLY_LOUDER * soft_there < eased && eased < CLEARLY_SOFTER * hard_there, "half-way it is {eased}, between {soft_there} soft and {hard_there} hard");
     let after_the_glide = starts + GLIDE_FRAMES;
     let apart = furthest_apart(&heard[after_the_glide..], &hard[after_the_glide..]);
     assert!(apart < THE_SAME, "after the glide time it is the hard note held all along ({apart} apart)");

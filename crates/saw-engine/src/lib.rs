@@ -630,6 +630,8 @@ mod tests {
 
     const BASS_TRACK: u32 = 1;
     const OTHER_BASS_TRACK: u32 = 2;
+    const SYNTH_TRACK: u32 = 11;
+    const KIT_TRACK: u32 = 12;
     const A1: u8 = 33;
     const D2: u8 = 38;
     const E2: u8 = 40;
@@ -678,11 +680,11 @@ mod tests {
     fn a_note_is_taken_over_only_on_its_own_track_and_notes_that_play_chords_or_hit_pads_are_heard_to_their_end() {
         let notes = vec![
             bass(BASS_TRACK, A1, 0, 100),
-            note(Played::Held(SYNTH), BASS_TRACK + 10, A1, 0, 100),
-            note(Played::Hit(Pad::Kick), BASS_TRACK + 11, Pad::Kick.pitch(), 0, 100),
+            note(Played::Held(SYNTH), SYNTH_TRACK, A1, 0, 100),
+            note(Played::Hit(Pad::Kick), KIT_TRACK, Pad::Kick.pitch(), 0, 100),
             bass(OTHER_BASS_TRACK, D2, 10, 50),
-            note(Played::Held(SYNTH), BASS_TRACK + 10, D2, 10, 50),
-            note(Played::Hit(Pad::Kick), BASS_TRACK + 11, Pad::Kick.pitch(), 10, 50),
+            note(Played::Held(SYNTH), SYNTH_TRACK, D2, 10, 50),
+            note(Played::Hit(Pad::Kick), KIT_TRACK, Pad::Kick.pitch(), 10, 50),
         ];
 
         assert_eq!(heard_until(notes), vec![100, 100, 100, 50, 50, 50]);
@@ -722,11 +724,11 @@ mod tests {
     fn a_note_never_glides_from_another_tracks_and_notes_that_play_chords_or_hit_pads_never_glide() {
         let notes = vec![
             bass(BASS_TRACK, A1, 0, 100),
-            note(Played::Held(SYNTH), BASS_TRACK + 10, A1, 0, 100),
-            note(Played::Hit(Pad::Kick), BASS_TRACK + 11, Pad::Kick.pitch(), 0, 100),
+            note(Played::Held(SYNTH), SYNTH_TRACK, A1, 0, 100),
+            note(Played::Hit(Pad::Kick), KIT_TRACK, Pad::Kick.pitch(), 0, 100),
             bass(OTHER_BASS_TRACK, D2, 10, 50),
-            note(Played::Held(SYNTH), BASS_TRACK + 10, D2, 10, 50),
-            note(Played::Hit(Pad::Kick), BASS_TRACK + 11, Pad::Kick.pitch(), 10, 50),
+            note(Played::Held(SYNTH), SYNTH_TRACK, D2, 10, 50),
+            note(Played::Hit(Pad::Kick), KIT_TRACK, Pad::Kick.pitch(), 10, 50),
         ];
 
         assert_eq!(glides_in(notes), vec![false; 6]);

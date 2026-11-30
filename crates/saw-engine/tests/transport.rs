@@ -1370,3 +1370,34 @@ fn clicking_the_ruler_onto_a_bass_note_that_overlaps_an_earlier_one_while_playin
     let apart = furthest_apart(&played_through(&a1_overlapped_on_beat_3_by_a2()), &played_through(&a1_touching_a2_on_beat_3));
     assert!(apart > CLEARLY_HEARD, "the measure tells a glide apart: played through, the overlap glides ({apart} apart)");
 }
+
+#[test]
+fn after_every_cycle_wrap_onto_a_bass_note_that_overlaps_an_earlier_one_it_is_struck_as_if_the_two_only_touched() {
+    let on_beats_3_to_5 = |notes| cycling_on_beats(on_a_bass(notes), 2, 5);
+    let passes = PASSES_OF_THE_CYCLE * 3 * BEAT_FRAMES;
+    let a2_then_d2_before_the_wrap = |a1_beats| vec![bass_note(A1, 0, a1_beats), bass_note(A2, 2, 2), bass_note(D2, 4, 1)];
+
+    let heard = played_from(&on_beats_3_to_5(a2_then_d2_before_the_wrap(4)), frame_of_beat(2), passes);
+
+    let touching = played_from(&on_beats_3_to_5(a2_then_d2_before_the_wrap(2)), frame_of_beat(2), passes);
+    assert!(peak(&touching[passes - BEAT_FRAMES..]) > CLEARLY_HEARD, "A2 still sounds in the last pass");
+    let apart = furthest_apart(&heard, &touching);
+    assert!(apart < THE_SAME, "every pass strikes A2 with no glide ({apart} apart)");
+}
+
+#[test]
+fn an_edit_landing_on_the_start_of_a_bass_note_that_overlaps_an_earlier_one_strikes_it_as_if_the_two_only_touched() {
+    let a1_touching_a2_on_beat_3 = on_a_bass(vec![bass_note(A1, 0, 2), bass_note(A2, 2, 2)]);
+    let edited_on_beat_3 = |project: &Project| {
+        let (mut handle, mut processor) = playing_until(project, frame_of_beat(2));
+        load_edit_as_the_ipc_layer_does(&mut handle, project);
+        left(&mut processor, BEAT_FRAMES)
+    };
+
+    let heard = edited_on_beat_3(&a1_overlapped_on_beat_3_by_a2());
+
+    let touching = edited_on_beat_3(&a1_touching_a2_on_beat_3);
+    assert!(peak(&touching) > CLEARLY_HEARD, "A2 is heard ({})", peak(&touching));
+    let apart = furthest_apart(&heard, &touching);
+    assert!(apart < THE_SAME, "A2 is struck at its own pitch from the first sample, with no glide ({apart} apart)");
+}

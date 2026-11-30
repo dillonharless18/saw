@@ -269,6 +269,7 @@ impl Voice {
         self.lowpass_opening_above_settled = lowpass_coeff_at(patch.opening_cutoff_hz, sr) - cutoff_coeff;
         self.opening_left = 1.0;
         self.opening_left_falls_by = (-1.0 / (patch.opening_fades_s * sr)).exp();
+        self.tune(key.pitch as f32, patch, sr);
     }
 
     fn take_over(&mut self, key: NoteKey, patch: Patch, level_slot: usize, velocity: u8, end_frame: u64, sample_rate: f32) {
@@ -282,7 +283,6 @@ impl Voice {
             vibrato_come_in: 0.0,
             ..*self
         };
-        self.tune(key.pitch as f32, patch, sample_rate);
         self.strike(key, patch, velocity, sample_rate);
         (self.stage, self.env) = attack_from(loudness, self.velocity_gain.now());
         self.opening_left = opening_from(opening_left, self.env);
@@ -305,9 +305,9 @@ impl Voice {
     }
 
     fn next_glide(&mut self, sample_rate: f32) {
+        self.velocity_gain = self.velocity_gain.stepped();
         if self.pitch.is_moving() {
             self.pitch = self.pitch.stepped();
-            self.velocity_gain = self.velocity_gain.stepped();
             self.tune(self.pitch.now(), self.patch, sample_rate);
         }
     }
@@ -506,7 +506,6 @@ impl<const VOICES: usize> Synth<VOICES> {
             end_frame,
             ..Voice::IDLE
         };
-        voice.tune(key.pitch as f32, patch, self.sample_rate);
         voice.strike(key, patch, velocity, self.sample_rate);
     }
 
@@ -844,6 +843,22 @@ mod tests {
         assert_eq!((gliding.key, gliding.route, gliding.end_frame), (to, Route::Track(3), 99));
         assert_eq!(gliding.pitch, Slide::over(40.0, 52.0, 50));
         assert_eq!(gliding.velocity_gain, Slide::over(0.5, 1.0, 50));
+    }
+
+    #[test]
+    fn a_voice_gliding_again_part_way_through_a_glide_slides_on_from_where_it_has_got_to() {
+        let half_way = |slide: Slide| (0..25).fold(slide, |slide, _| slide.stepped());
+        let mut gliding = Voice {
+            key: HELD,
+            pitch: half_way(Slide::over(40.0, 52.0, 50)),
+            velocity_gain: half_way(Slide::over(0.5, 1.0, 50)),
+            ..voice(Stage::Sustain, 0.5)
+        };
+
+        gliding.glide_to(NoteKey { pitch: 45, start_tick: 1_920, ..HELD }, 3, 0, 99, 1_000.0);
+
+        assert_eq!(gliding.pitch, Slide::over(46.0, 45.0, 50));
+        assert_eq!(gliding.velocity_gain, Slide::over(0.75, 0.0, 50));
     }
 
     #[test]

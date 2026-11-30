@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { cursorAt, PENCIL_CURSOR } from "./cursor";
 import {
-  cursorAt,
-  PENCIL_CURSOR,
   fitViewport,
   reachableTick,
   rollRows,

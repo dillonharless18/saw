@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 
 import type { ClipView, EditCommand, NoteRef, NoteView, PadView, ProjectView } from "../bridge";
 import { ClipStrip } from "./ClipStrip";
+import { cursorAt } from "./cursor";
 import { dragEffect, gestureOutcome, isEmptyGridGesture, pressOutcome, type Drag, type DragEffect, type PressOutcome } from "./editing";
 import {
-  cursorAt,
   gridPoint as pointOnGrid,
   reachableTick,
   rollRows,

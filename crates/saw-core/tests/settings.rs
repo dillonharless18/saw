@@ -345,6 +345,13 @@ fn beats_are_counted_as_the_meter_counts_them() {
 }
 
 #[test]
+fn a_cycle_in_beats_of_another_meter_reads_by_its_positions_on_the_card() {
+    let mut s = six_eight_bars(8);
+    let change = s.set_project(cycling_beats(2, 4, 2, 6)).unwrap();
+    assert_eq!(change.changes, ["Cycle bars 1 to 8 → 2.4.000 up to 3.1.000"]);
+}
+
+#[test]
 fn a_beat_past_the_meter_is_refused_in_words() {
     let mut s = six_eight_bars(8);
     for asked in [cycling_beats(1, 7, 2, 0), cycling_beats(1, 0, 2, 7)] {

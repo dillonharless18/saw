@@ -75,6 +75,10 @@ impl TimeSignature {
     pub fn ticks_per_bar(&self) -> u64 {
         self.ticks_per_beat() * self.numerator as u64
     }
+
+    pub fn beats_per_bar(&self) -> u32 {
+        self.numerator as u32
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

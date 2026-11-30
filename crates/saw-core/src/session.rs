@@ -5,7 +5,7 @@ use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
 use crate::notation::{SettingInWords, bars, bars_long, beat_name, quoted, quoted_name};
 use crate::{
-    Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Project, RegionError, SOUNDS, Sound,
+    Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId,
     TrackSetting, Transform, TransformError, TransformTarget,
 };
@@ -351,7 +351,7 @@ impl CycleAsked {
         }
     }
 
-    fn ticks_within(self, time_signature: TimeSignature, length_bars: u32) -> Result<(u64, u64), SettingsError> {
+    fn ticks_within(self, project: &Project, length_bars: u32) -> Result<(u64, u64), SettingsError> {
         let Self { start_bar, start_beat, end_bar, end_beat } = self;
         if !is_run_of_bars_within(start_bar, end_bar, length_bars) {
             return Err(SettingsError::BadLoopBars {
@@ -360,8 +360,9 @@ impl CycleAsked {
                 length_bars,
             });
         }
+        let time_signature = project.time_signature();
         let first_beat = start_beat.map_or(Ok(1), |beat| beat_within(beat, time_signature))?;
-        let last_beat = end_beat.map_or(Ok(time_signature.numerator as u32), |beat| beat_within(beat, time_signature))?;
+        let last_beat = end_beat.map_or(Ok(time_signature.beats_per_bar()), |beat| beat_within(beat, time_signature))?;
         if start_bar == end_bar && first_beat > last_beat {
             return Err(SettingsError::CycleStartsAfterItsEnd {
                 bar: start_bar,
@@ -369,17 +370,14 @@ impl CycleAsked {
                 end_beat: last_beat,
             });
         }
-        let bar = time_signature.ticks_per_bar();
-        let beat = time_signature.ticks_per_beat();
-        Ok((
-            (start_bar as u64 - 1) * bar + (first_beat as u64 - 1) * beat,
-            (end_bar as u64 - 1) * bar + last_beat as u64 * beat,
-        ))
+        let start_tick = project.tick_at(Position::new(start_bar, first_beat, 0));
+        let end_tick = project.tick_at(Position::new(end_bar, last_beat, 0)) + time_signature.ticks_per_beat();
+        Ok((start_tick, end_tick))
     }
 }
 
 fn beat_within(beat: u32, time_signature: TimeSignature) -> Result<u32, SettingsError> {
-    if (1..=time_signature.numerator as u32).contains(&beat) {
+    if (1..=time_signature.beats_per_bar()).contains(&beat) {
         Ok(beat)
     } else {
         Err(SettingsError::BeatPastTheMeter { beat, time_signature })
@@ -1030,7 +1028,7 @@ impl Session {
     }
 
     fn loop_command(&self, cycle: CycleAsked, length_bars: u32) -> Result<Command, SettingsError> {
-        let (start_tick, end_tick) = cycle.ticks_within(self.project.time_signature(), length_bars)?;
+        let (start_tick, end_tick) = cycle.ticks_within(&self.project, length_bars)?;
         Ok(Command::SetLoop { start_tick, end_tick })
     }
 

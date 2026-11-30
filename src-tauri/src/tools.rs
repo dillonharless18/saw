@@ -30,7 +30,7 @@ pub(crate) struct SettingsResult {
 
 impl ProjectSettingsDto {
     fn into_settings(self) -> Result<ProjectSettings, String> {
-        let cycle = cycle_asked((self.cycle_start_bar, self.cycle_end_bar), (self.cycle_start_beat, self.cycle_end_beat))?;
+        let cycle = self.cycle_asked()?;
         let key = key_change_asked(self.key, self.clear_key)?;
         Ok(ProjectSettings {
             length_bars: self.length_bars,
@@ -39,21 +39,19 @@ impl ProjectSettingsDto {
             key,
         })
     }
-}
 
-fn cycle_asked(
-    (start_bar, end_bar): (Option<u32>, Option<u32>),
-    (start_beat, end_beat): (Option<u32>, Option<u32>),
-) -> Result<Option<CycleAsked>, String> {
-    match (start_bar, end_bar, start_beat.or(end_beat)) {
-        (Some(start_bar), Some(end_bar), _) => Ok(Some(CycleAsked { start_bar, start_beat, end_bar, end_beat })),
-        (None, None, None) => Ok(None),
-        (None, None, Some(_)) => Err(
-            "nothing was changed: cycle_start_beat and cycle_end_beat go with the cycle bars; give cycle_start_bar \
-             and cycle_end_bar with them"
-                .to_string(),
-        ),
-        _ => Err("nothing was changed: give both cycle_start_bar and cycle_end_bar, or neither".to_string()),
+    fn cycle_asked(&self) -> Result<Option<CycleAsked>, String> {
+        let (start_beat, end_beat) = (self.cycle_start_beat, self.cycle_end_beat);
+        match (self.cycle_start_bar, self.cycle_end_bar, start_beat.or(end_beat)) {
+            (Some(start_bar), Some(end_bar), _) => Ok(Some(CycleAsked { start_bar, start_beat, end_bar, end_beat })),
+            (None, None, None) => Ok(None),
+            (None, None, Some(_)) => Err(
+                "nothing was changed: cycle_start_beat and cycle_end_beat go with the cycle bars; give cycle_start_bar \
+                 and cycle_end_bar with them"
+                    .to_string(),
+            ),
+            _ => Err("nothing was changed: give both cycle_start_bar and cycle_end_bar, or neither".to_string()),
+        }
     }
 }
 

@@ -9,6 +9,7 @@ import {
   rowsFor,
   samePitchRange,
   sameTickRange,
+  overlap,
   viewportOf,
   inGutter,
   padAt,
@@ -379,6 +380,18 @@ describe("a seek and the cycle", () => {
     expect(sameTickRange(cycle, { startTick: 960, endTick: 4_800 })).toBe(true);
     expect(sameTickRange(cycle, { startTick: 960, endTick: 3_840 })).toBe(false);
     expect(sameTickRange(cycle, { startTick: 0, endTick: 4_800 })).toBe(false);
+  });
+});
+
+describe("the overlap of two tick ranges", () => {
+  it("runs from the later start to the earlier end", () => {
+    expect(overlap({ startTick: 0, endTick: 3_840 }, { startTick: 960, endTick: 7_680 })).toEqual({ startTick: 960, endTick: 3_840 });
+    expect(overlap({ startTick: 960, endTick: 1_920 }, { startTick: 0, endTick: 7_680 })).toEqual({ startTick: 960, endTick: 1_920 });
+  });
+
+  it("is nothing for ranges that only touch or do not meet", () => {
+    expect(overlap({ startTick: 0, endTick: 960 }, { startTick: 960, endTick: 1_920 })).toBeNull();
+    expect(overlap({ startTick: 1_920, endTick: 3_840 }, { startTick: 0, endTick: 960 })).toBeNull();
   });
 });
 

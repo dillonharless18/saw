@@ -188,6 +188,17 @@ describe("what the Claude adapter reports", () => {
     expect(sent).toHaveLength(3);
   });
 
+  it("starts over once for each time it asks again, and not for the broken input it gives up on", async () => {
+    const { provider } = replaying(GARBLED_TOOL_INPUT, GARBLED_TOOL_INPUT, GARBLED_TOOL_INPUT);
+    const seen: ModelEvent[] = [];
+    const giving = (async () => {
+      for await (const event of provider.streamTurn(request(QUESTION))) seen.push(event);
+    })();
+
+    await expect(giving).rejects.toBeInstanceOf(ModelError);
+    expect(seen.filter((event) => event.type === "restart")).toHaveLength(2);
+  });
+
   it("turns a rejected API key into an error the UI can explain", async () => {
     const unauthorised = new Response(
       JSON.stringify({ type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } }),

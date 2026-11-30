@@ -20,6 +20,10 @@ export function snapDown(tick: number, grid: number): number {
   return Math.floor(tick / grid) * grid;
 }
 
+export function snapNearest(tick: number, grid: number): number {
+  return Math.round(tick / grid) * grid;
+}
+
 export interface Bounds {
   startTick: number;
   endTick: number;
@@ -43,7 +47,7 @@ export function moveDelta(selected: readonly NoteLike[], from: Cell, to: Cell, g
   const { low, high } = rowSpan(bounds.rows);
   const earliest = Math.ceil((bounds.startTick - lowest(starts)) / grid) * grid;
   const latest = Math.floor((bounds.endTick - 1 - highest(starts)) / grid) * grid;
-  const deltaTicks = clamp(Math.round((to.tick - from.tick) / grid) * grid, earliest, latest);
+  const deltaTicks = clamp(snapNearest(to.tick - from.tick, grid), earliest, latest);
   const deltaRows = clamp(to.row - from.row, low - lowest(rows), high - highest(rows));
   return { deltaTicks, deltaRows };
 }
@@ -66,7 +70,7 @@ export function drawnNote(from: Cell, to: Cell, lengthTicks: number, rows: Rows,
   const pitch = pitchAt(from.row, rows);
   const startTick = snapDown(from.tick, grid);
   if (pitch === null || startTick < 0 || startTick >= lengthTicks) return null;
-  const endTick = Math.min(Math.max(Math.round(to.tick / grid) * grid, startTick + grid), lengthTicks);
+  const endTick = clamp(snapNearest(to.tick, grid), startTick + grid, lengthTicks);
   return { pitch, startTick, durationTicks: endTick - startTick };
 }
 
@@ -226,7 +230,7 @@ export function resizeDelta(
 ): number {
   const end = grabbed.startTick + grabbed.durationTicks;
   const travel = toTick - fromTick;
-  let delta = Math.round((end + travel) / grid) * grid - end;
+  let delta = snapNearest(end + travel, grid) - end;
 
   const shortest = lowest(selected.map((n) => n.durationTicks));
   const shortfall = Math.min(grid, shortest) - (shortest + delta);

@@ -196,7 +196,7 @@ impl fmt::Display for CommandError {
                 start_tick,
                 end_tick,
                 length_ticks,
-            } => f.write_str(&bad_loop_words(*start_tick, *end_tick, *length_ticks)),
+            } => f.write_str(&bad_cycle_words(*start_tick, *end_tick, *length_ticks)),
         }
     }
 }
@@ -229,7 +229,7 @@ fn not_a_pad_words(r: &Option<NoteRef>) -> String {
     format!("{} would be on a drum track, which takes only hits on its pads: {}", describe(r), pads_with_pitches())
 }
 
-fn bad_loop_words(start_tick: u64, end_tick: u64, length_ticks: u64) -> String {
+fn bad_cycle_words(start_tick: u64, end_tick: u64, length_ticks: u64) -> String {
     format!(
         "a cycle must have its end after its start and lie inside the project \
          (ticks 0 to {length_ticks}); got {start_tick} to {end_tick}"
@@ -425,7 +425,7 @@ impl Project {
             Command::RestoreTrack { index, track, clips } => self.restore_track(index, track, clips),
             Command::RestoreClips { tracks, clips } => self.restore_clips(tracks, clips),
             Command::SetKey { key } => self.set_key(key),
-            Command::SetLoop { start_tick, end_tick } => self.change_loop(start_tick, end_tick),
+            Command::SetLoop { start_tick, end_tick } => self.change_cycle(start_tick, end_tick),
             Command::RestoreExtent {
                 bars,
                 loop_range,
@@ -440,9 +440,9 @@ impl Project {
         if !(1..=MAX_BARS).contains(&bars) {
             return Err(CommandError::BadLength { bars });
         }
-        let loop_range = self.loop_for_length(bars);
+        let cycle = self.cycle_for_length(bars);
         let grow = self.clips_to_grow(bars);
-        Ok((Vec::new(), self.set_extent(bars, loop_range, grow)))
+        Ok((Vec::new(), self.set_extent(bars, cycle, grow)))
     }
 
     fn set_tempo(&mut self, bpm: f64) -> Result<Applied, CommandError> {
@@ -654,7 +654,7 @@ impl Project {
         Ok((Vec::new(), Command::SetKey { key: was }))
     }
 
-    fn change_loop(&mut self, start_tick: u64, end_tick: u64) -> Result<Applied, CommandError> {
+    fn change_cycle(&mut self, start_tick: u64, end_tick: u64) -> Result<Applied, CommandError> {
         let length_ticks = self.length_ticks();
         if start_tick >= end_tick || end_tick > length_ticks {
             return Err(CommandError::BadLoop {
@@ -855,14 +855,14 @@ impl Project {
         inverse
     }
 
-    fn loop_for_length(&self, bars: u32) -> (u64, u64) {
+    fn cycle_for_length(&self, bars: u32) -> (u64, u64) {
         let end = bars as u64 * self.time_signature.ticks_per_bar();
-        let (start, loop_end) = self.loop_range;
+        let (start, cycle_end) = self.loop_range;
         let whole_project = self.loop_range == (0, self.length_ticks());
         if whole_project || start >= end {
             (0, end)
         } else {
-            (start, loop_end.min(end))
+            (start, cycle_end.min(end))
         }
     }
 

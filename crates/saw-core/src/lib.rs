@@ -341,10 +341,10 @@ impl Project {
             others_shown: true,
             next_id: 1,
         };
-        Self { loop_range: project.whole_project_loop(), ..project }
+        Self { loop_range: project.whole_project_cycle(), ..project }
     }
 
-    fn whole_project_loop(&self) -> (u64, u64) {
+    fn whole_project_cycle(&self) -> (u64, u64) {
         (0, self.length_ticks())
     }
 

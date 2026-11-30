@@ -314,7 +314,7 @@ impl Project {
         let bar = self.time_signature.ticks_per_bar();
         let (start, end) = self.loop_range;
         let on_bar_lines = start % bar == 0 && end % bar == 0;
-        let looped = if on_bar_lines {
+        let cycle = if on_bar_lines {
             bars((start / bar) as u32 + 1, (end / bar) as u32)
         } else {
             format!("{} up to {}", self.position_at(start), self.position_at(end))
@@ -327,7 +327,7 @@ impl Project {
             },
             SettingInWords {
                 name: "Cycle",
-                value: looped,
+                value: cycle,
                 unit: "",
             },
             SettingInWords {

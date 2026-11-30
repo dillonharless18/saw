@@ -1035,13 +1035,13 @@ impl Session {
     fn settings_commands(&self, settings: ProjectSettings) -> Result<Vec<Command>, SettingsError> {
         let length = settings.length_bars.map(length_that_will_stand).transpose()?;
         let length_after = settings.length_bars.unwrap_or(self.project.length_bars());
-        let looping = settings.cycle.map(|cycle| self.loop_command(cycle, length_after)).transpose()?;
+        let cycle = settings.cycle.map(|asked| self.cycle_command(asked, length_after)).transpose()?;
         let tempo = settings.tempo_bpm.map(|bpm| Command::SetTempo { bpm });
         let key = settings.key.map(|change| Command::SetKey { key: change.key() });
-        Ok([length, looping, tempo, key].into_iter().flatten().collect())
+        Ok([length, cycle, tempo, key].into_iter().flatten().collect())
     }
 
-    fn loop_command(&self, cycle: CycleAsked, length_bars: u32) -> Result<Command, SettingsError> {
+    fn cycle_command(&self, cycle: CycleAsked, length_bars: u32) -> Result<Command, SettingsError> {
         let (start_tick, end_tick) = cycle.ticks_within(&self.project, length_bars)?;
         Ok(Command::SetLoop { start_tick, end_tick })
     }

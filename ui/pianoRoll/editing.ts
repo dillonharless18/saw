@@ -63,7 +63,7 @@ export interface Drag {
   clicks: number;
 }
 
-export type EmptyGridKind = "box" | "draw";
+type EmptyGridKind = "box" | "draw";
 
 export function isEmptyGridGesture<G extends { kind: string }>(gesture: G): gesture is G & { kind: EmptyGridKind } {
   return gesture.kind === "box" || gesture.kind === "draw";

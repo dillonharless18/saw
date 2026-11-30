@@ -217,10 +217,6 @@ const actOnSelection: Rule = (press, state) => firstOutcome(KEYS_FOR_SELECTION[w
 
 const APP_COMMAND_LETTERS = new Map<string, Rule>([["a", () => taken({ type: "selectAll" })]]);
 
-const plainUnshifted = (press: KeyPress) => isPlain(press) && !press.shiftKey;
-
-const pencilKey: Rule = (press) => (plainUnshifted(press) && letterOf(press) === "p" ? takenOnce(press, { type: "togglePencil" }) : NEXT_RULE);
-
 const escapePutsThePencilDown: Rule = (press, state) =>
   state.pencil && press.key === "Escape" ? taken({ type: "pencilOff" }) : NEXT_RULE;
 
@@ -242,6 +238,7 @@ const pickVariation: Rule = (press, state) => {
 const APP_PLAIN_LETTERS = new Map<string, Rule>([
   ["f", (press) => takenOnce(press, { type: "fit" })],
   ["a", (press, state) => (state.proposal ? takenOnce(press, { type: "hear", side: otherSide(state.proposal.hearing) }) : NEXT_RULE)],
+  ["p", (press) => (press.shiftKey ? NEXT_RULE : takenOnce(press, { type: "togglePencil" }))],
 ]);
 
 const undoRedo: Rule = (press) =>
@@ -264,7 +261,6 @@ const RULES_IN_ORDER: readonly Rule[] = [
   lettersWhen(commandOnly, APP_COMMAND_LETTERS),
   pickVariation,
   lettersWhen(isPlain, APP_PLAIN_LETTERS),
-  pencilKey,
   undoRedo,
   escapeLetsGo,
   spacePlays,

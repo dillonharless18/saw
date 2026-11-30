@@ -1,7 +1,7 @@
 use std::time::SystemTime;
 
 use saw_core::{
-    BarsCopied, BarsCopy, ClipId, CycleAsked, Key, KeyChange, MixChange, NoteRef, NotesWrite, ProjectSettings, Proposal, Session, SettingsChange, Track, TrackChange, TrackId, Transform,
+    BarsCopied, BarsCopy, BringBackError, ClipId, CycleAsked, Key, KeyChange, MixChange, NoteRef, NotesWrite, ProjectSettings, Proposal, Session, SettingsChange, Track, TrackChange, TrackId, Transform,
     TransformTarget, Variation,
 };
 use serde::{Deserialize, Serialize};
@@ -594,11 +594,35 @@ pub(crate) fn reject_proposal(state: tauri::State<'_, AppState>) -> Result<Proje
 }
 
 #[tauri::command]
-pub(crate) fn bring_back(state: tauri::State<'_, AppState>, id: u32) -> Result<WriteResult, String> {
+pub(crate) fn bring_back(state: tauri::State<'_, AppState>, id: u32) -> Result<WriteResult, BringBackRefused> {
     let mut session = lock(&state.session, "session")?;
-    let brought = session.bring_back(id).map_err(|e| e.to_string())?;
+    let brought = session.bring_back(id).map_err(|refusal| BringBackRefused::of(&refusal))?;
     play_session(&state, &session)?;
     Ok(WriteResult::of(brought.to_string(), &session))
+}
+
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub(crate) struct BringBackRefused {
+    said: String,
+    shown: String,
+}
+
+impl BringBackRefused {
+    fn of(refusal: &BringBackError) -> Self {
+        BringBackRefused {
+            said: refusal.to_string(),
+            shown: refusal.shown(),
+        }
+    }
+}
+
+impl From<String> for BringBackRefused {
+    fn from(failure: String) -> Self {
+        BringBackRefused {
+            said: failure.clone(),
+            shown: failure,
+        }
+    }
 }
 
 #[tauri::command]
@@ -665,6 +689,16 @@ pub(crate) fn clip_at(state: tauri::State<'_, AppState>, track_id: u32, tick: u6
 mod tests {
     use super::*;
     use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json};
+
+    #[test]
+    fn a_refused_bring_back_gives_the_page_claudes_words_and_the_cards() {
+        let refusal = BringBackError::TrackGone { name: "<Bass>".to_string() };
+
+        let refused = page_json(BringBackRefused::of(&refusal));
+
+        assert_eq!(refused["said"], "Can't bring back: the track \"\\u003cBass\\u003e\" is gone");
+        assert_eq!(refused["shown"], "Can't bring back: the track “<Bass>” is gone");
+    }
 
     fn transform(json: &str) -> Transform {
         serde_json::from_str::<TransformDto>(json).expect("the page's words for a transform").into()

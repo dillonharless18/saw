@@ -29,10 +29,15 @@ it is now, with the pure functions in `crates/saw-core/src/bring_back.rs`.
 - **Whole or nothing.** It is refused, changing nothing, when a part's
   track is gone, when a part reaches past the end of the project, or when
   a rebuilt variation no longer applies (`tried` fails, as after a sound
-  change to the drum kit). Each refusal is worded once in the core, for
-  the card's notice and for Claude alike (ADR 3), and starts "Can't bring
-  back: ". A track is named as it was when the part was proposed: each
-  `Part` keeps its `track_name`, because the user knew it by that name.
+  change to the drum kit). Each refusal is worded in the core (ADR 3), from
+  one `BringBackError` in one function, in two ways that differ only in how
+  a name is said. Claude's words (`Display`) quote a track or variation
+  name with `quoted_name`, as its context does, so a name can never pass
+  for the app's own words. The card's words (`shown`) put the plain name in
+  “ ”. The shell sends both, and the tool reads one and the notice the
+  other. Both start "Can't bring back: ". A track is named as it was when
+  the part was proposed: each `Part` keeps its `track_name`, because the
+  user knew it by that name.
 - **A transform's part is not brought back yet.** `Takes::Notes` is refused
   and its card offers no Bring back, until the rule for it (keep each
   pair whose note still exists) is built.

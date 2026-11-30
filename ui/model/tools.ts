@@ -1,4 +1,4 @@
-import type { Bridge, NoteRef, ProjectView, ScaleInfo, Selected, SettingsResult, SoundView } from "../bridge";
+import { isBringBackRefused, type Bridge, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView } from "../bridge";
 import { messageOf } from "../errors";
 import type { ViewChange, ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
@@ -660,7 +660,9 @@ export function setAsideProposalsTool(
     async run(input) {
       const asked = requested(setAsideProposalsRequest(input));
       if (asked.operation === "list") return fromCore(bridge.listSetAside());
-      const result = await fromCore(bridge.bringBack(asked.proposal));
+      const result = await bridge.bringBack(asked.proposal).catch((error: unknown) => {
+        throw new Error(isBringBackRefused(error) ? error.said : messageOf(error));
+      });
       onBroughtBack(asked.proposal, result.project);
       return result.summary;
     },

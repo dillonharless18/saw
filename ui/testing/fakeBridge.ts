@@ -19,6 +19,7 @@ import type {
   ProjectView,
   ProposalPart,
   ProposalView,
+  BringBackRefused,
   SavedChatEntry,
   SetAsideView,
   SettingsResult,
@@ -657,17 +658,20 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     setAside: project.setAside,
     closed: new Map<number, Closed>(),
     bringBackCalls: [] as number[],
-    refuseBringBack: null as string | null,
+    refuseBringBack: null as BringBackRefused | null,
     async bringBack(id: number): Promise<WriteResult> {
       fake.bringBackCalls.push(id);
       if (fake.refuseBringBack !== null) throw fake.refuseBringBack;
       const kept = fake.closed.get(id);
-      if (!kept || !fake.setAside.some((each) => each.id === id)) throw `Can't bring back: no proposal numbered ${id} is set aside.`;
+      if (!kept || !fake.setAside.some((each) => each.id === id)) {
+        const notKept = `Can't bring back: no proposal numbered ${id} is set aside.`;
+        throw { said: notKept, shown: notKept } satisfies BringBackRefused;
+      }
       fake.setAside = fake.setAside.filter((each) => each.id !== id);
       setOpenAside("replaced");
       fake.proposalsOpened += 1;
       fake.partsOf = kept.partsOf;
-      fake.openProposal = { ...kept.proposal, id: fake.proposalsOpened, hearing: "proposal" };
+      fake.openProposal = { ...kept.proposal, id: fake.proposalsOpened, hearing: "proposal", notApplied: null };
       fake.openMadeByBars = kept.bars;
       const summary = `Brought back proposal ${id} as proposal ${fake.proposalsOpened}, which is now open.`;
       return { summary, project: { ...project, proposal: fake.openProposal } };

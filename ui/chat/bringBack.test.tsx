@@ -138,11 +138,11 @@ describe("a set-aside proposal's card", () => {
     const { bridge, user } = await renderApp();
     const card = await proposedAndRejected(user);
     const before = card.textContent;
-    bridge.refuseBringBack = "Can't bring back: the track “Bass” is gone";
+    bridge.refuseBringBack = { said: 'Can\'t bring back: the track "\\u003cBass\\u003e" is gone', shown: "Can't bring back: the track “<Bass>” is gone" };
 
     await user.click(within(card).getByRole("button", { name: "Bring back" }));
 
-    expect((await screen.findByRole("alert")).textContent).toBe("Can't bring back: the track “Bass” is gone");
+    expect((await screen.findByRole("alert")).textContent).toBe("Can't bring back: the track “<Bass>” is gone");
     expect(card.textContent).toBe(before);
     expect(within(card).getByRole("button", { name: "Bring back" })).toBeTruthy();
     expect(cards()).toHaveLength(1);
@@ -161,7 +161,8 @@ describe("a set-aside proposal's card", () => {
     expect(within(card).getByText(/4 notes in place of 2, on 2 tracks/)).toBeTruthy();
     expect(rows()).toEqual(["Synth: 2 notes in place of 1", "Bass: 2 notes in place of 1"]);
 
-    bridge.refuseBringBack = "Can't bring back: bars 9–12 are past the end of the project (8 bars)";
+    const pastTheEnd = "Can't bring back: bars 9–12 are past the end of the project (8 bars)";
+    bridge.refuseBringBack = { said: pastTheEnd, shown: pastTheEnd };
     await user.click(within(card).getByRole("button", { name: "Bring back" }));
     await screen.findByRole("alert");
 

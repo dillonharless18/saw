@@ -209,6 +209,14 @@ export interface SetAsideVariation {
   tracks: TrackChanged[];
 }
 
+export interface BringBackRefused {
+  said: string;
+  shown: string;
+}
+
+export const isBringBackRefused = (error: unknown): error is BringBackRefused =>
+  typeof error === "object" && error !== null && "said" in error && "shown" in error;
+
 export interface SetAsideView {
   id: ProposalId;
   why: WhySetAside;

@@ -16,17 +16,20 @@ pub enum BringBackError {
     NoLongerApplies { label: String, reason: String },
 }
 
-impl fmt::Display for BringBackError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("Can't bring back: ")?;
-        match self {
-            BringBackError::NotKept { kept, .. } if kept.is_empty() => f.write_str("no proposals are set aside."),
+impl BringBackError {
+    pub fn shown(&self) -> String {
+        self.worded(&|name: &str| format!("“{name}”"))
+    }
+
+    fn worded(&self, named: &dyn Fn(&str) -> String) -> String {
+        let reason = match self {
+            BringBackError::NotKept { kept, .. } if kept.is_empty() => "no proposals are set aside.".to_string(),
             BringBackError::NotKept { id, kept } => {
                 let numbers: Vec<String> = kept.iter().map(u32::to_string).collect();
-                write!(f, "no proposal numbered {id} is set aside. The ones set aside are {}.", join_with_and(&numbers))
+                format!("no proposal numbered {id} is set aside. The ones set aside are {}.", join_with_and(&numbers))
             }
-            BringBackError::ChangesNotesInPlace => f.write_str("a transform's proposal can't be brought back"),
-            BringBackError::TrackGone { name } => write!(f, "the track “{name}” is gone"),
+            BringBackError::ChangesNotesInPlace => "a transform's proposal can't be brought back".to_string(),
+            BringBackError::TrackGone { name } => format!("the track {} is gone", named(name)),
             BringBackError::PastTheEnd { first_bar, last_bar, length_bars } => {
                 let are = match (first_bar == last_bar, first_bar > length_bars) {
                     (true, true) => "is past",
@@ -34,12 +37,19 @@ impl fmt::Display for BringBackError {
                     (false, true) => "are past",
                     (false, false) => "reach past",
                 };
-                write!(f, "{} {are} the end of the project ({})", bar_span(*first_bar, *last_bar), bars_long(*length_bars))
+                format!("{} {are} the end of the project ({})", bar_span(*first_bar, *last_bar), bars_long(*length_bars))
             }
-            BringBackError::WouldChangeNothing => f.write_str("it would change nothing now"),
-            BringBackError::NoLongerApplies { label, reason } if label.as_str() == PLAIN => f.write_str(reason),
-            BringBackError::NoLongerApplies { label, reason } => write!(f, "in variation “{label}”, {reason}"),
-        }
+            BringBackError::WouldChangeNothing => "it would change nothing now".to_string(),
+            BringBackError::NoLongerApplies { label, reason } if label.as_str() == PLAIN => reason.clone(),
+            BringBackError::NoLongerApplies { label, reason } => format!("in variation {}, {reason}", named(label)),
+        };
+        format!("Can't bring back: {reason}")
+    }
+}
+
+impl fmt::Display for BringBackError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.worded(&|name: &str| quoted_name(name)))
     }
 }
 

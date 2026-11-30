@@ -1294,12 +1294,15 @@ describe("the set_aside_proposals tool", () => {
     expect(broughtBack).toEqual([]);
   });
 
-  it("passes on the core's reason a kept proposal cannot come back", async () => {
+  it("passes on the core's reason a kept proposal cannot come back, in the words for Claude", async () => {
     const { bridge, setAside, broughtBack } = tool();
     await setAsideTwice(bridge);
-    bridge.refuseBringBack = "Can't bring back: the track \u201cBass\u201d is gone";
+    bridge.refuseBringBack = {
+      said: 'Can\'t bring back: the track "\\u003cBass\\u003e" is gone',
+      shown: "Can't bring back: the track \u201c<Bass>\u201d is gone",
+    };
 
-    await expect(setAside.run(bringBack(1))).rejects.toThrow("Can't bring back: the track \u201cBass\u201d is gone");
+    await expect(setAside.run(bringBack(1))).rejects.toThrow('Can\'t bring back: the track "\\u003cBass\\u003e" is gone');
     expect(broughtBack).toEqual([]);
   });
 

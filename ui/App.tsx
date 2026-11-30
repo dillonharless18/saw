@@ -70,6 +70,7 @@ import {
   type ProjectView,
   type Bridge,
   type ClipId,
+  isBringBackRefused,
   NOTHING_SELECTED,
   type Selected,
   type SetAsideView,
@@ -679,7 +680,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           return project;
         },
         (error) => {
-          setNotice(messageOf(error));
+          setNotice(isBringBackRefused(error) ? error.shown : messageOf(error));
           return null;
         },
       ),

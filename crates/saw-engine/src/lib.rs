@@ -287,6 +287,14 @@ impl Sequence {
     fn first_region_at_or_after(&self, frame: u64) -> usize {
         self.regions.partition_point(|r| r.start_frame < frame)
     }
+
+    fn note_due(&self, next: usize, frame: u64) -> Option<SequenceNote> {
+        self.notes.get(next).copied().filter(|n| n.start_frame <= frame)
+    }
+
+    fn region_due(&self, next: usize, frame: u64) -> Option<&SequenceRegion> {
+        self.regions.get(next).filter(|r| r.start_frame <= frame)
+    }
 }
 
 fn slot_among(track_levels: &[(u32, f32)], track: u32) -> Option<usize> {
@@ -649,10 +657,7 @@ impl AudioProcessor {
     }
 
     fn start_due_notes(&mut self) {
-        while let Some(&note) = self.sequence.notes.get(self.next_note) {
-            if note.start_frame > self.position {
-                break;
-            }
+        while let Some(note) = self.sequence.note_due(self.next_note, self.position) {
             if note.start_frame == self.position {
                 self.start_note(note);
             }
@@ -661,10 +666,7 @@ impl AudioProcessor {
     }
 
     fn start_due_regions(&mut self) {
-        while let Some(region) = self.sequence.regions.get(self.next_region) {
-            if region.start_frame > self.position {
-                break;
-            }
+        while let Some(region) = self.sequence.region_due(self.next_region, self.position) {
             if region.start_frame == self.position {
                 self.samples.start(region, self.position, self.strips.levels());
             }

@@ -318,6 +318,12 @@ export function sameTickRange(a: TickRange, b: TickRange): boolean {
   return a.startTick === b.startTick && a.endTick === b.endTick;
 }
 
+export function overlap(a: TickRange, b: TickRange): TickRange | null {
+  const startTick = Math.max(a.startTick, b.startTick);
+  const endTick = Math.min(a.endTick, b.endTick);
+  return endTick <= startTick ? null : { startTick, endTick };
+}
+
 export function reachableTick(tick: number, cycle: TickRange): number {
   return tick < cycle.endTick ? tick : cycle.startTick;
 }

@@ -23,7 +23,7 @@ export function lengthName(ticks: number): string {
   return `${ticks}tk`;
 }
 
-const barOf = (tick: number, meter: Meter) => Math.floor(tick / meter.ticksPerBar) + 1;
+export const barOf = (tick: number, meter: Pick<Meter, "ticksPerBar">) => Math.floor(tick / meter.ticksPerBar) + 1;
 
 export function positionText(tick: number, meter: Meter): string {
   const inBar = tick % meter.ticksPerBar;

@@ -1,6 +1,6 @@
 import type { ClipId, ClipView } from "../bridge";
-import { tickToX, type TimeAxis } from "./geometry";
-import { barsText } from "./noteText";
+import { overlap, tickSpan, type TimeAxis } from "./geometry";
+import { barOf, barsText } from "./noteText";
 
 export interface ClipLabel {
   name: string;
@@ -14,20 +14,17 @@ export interface ClipBlock extends ClipLabel {
   width: number;
 }
 
-const barAt = (tick: number, ticksPerBar: number) => Math.floor(tick / ticksPerBar) + 1;
-
 function blockOf(clip: ClipView, view: TimeAxis, ticksPerBar: number): ClipBlock | null {
-  const shownFrom = Math.max(clip.startTick, view.startTick);
-  const shownTo = Math.min(clip.endTick, view.endTick);
-  if (shownTo <= shownFrom) return null;
-  const left = tickToX(shownFrom, view);
+  const shown = overlap(clip, view);
+  if (!shown) return null;
+  const { x: left, width } = tickSpan(shown, view);
   return {
     id: clip.id,
     name: clip.name,
     left,
-    width: tickToX(shownTo, view) - left,
-    firstBar: barAt(clip.startTick, ticksPerBar),
-    lastBar: barAt(clip.endTick - 1, ticksPerBar),
+    width,
+    firstBar: barOf(clip.startTick, { ticksPerBar }),
+    lastBar: barOf(clip.endTick - 1, { ticksPerBar }),
   };
 }
 

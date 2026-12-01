@@ -1,0 +1,83 @@
+# 21. A hum is heard off the audio thread and enters as a recorded pass
+
+## Context
+
+R with Voice records a hum: the user sings a melody, one note at a time,
+over the count-in, the click and the other tracks, and at stop the hum
+becomes notes on the track showing. The raw hum is not kept. Three rules
+already stand in the way of the obvious build. The audio thread never
+locks, allocates or frees (ADR 13), and finding pitches in a voice does
+all three and takes far longer than a block. The core has no audio code
+(ADR 6), and finding pitches is audio code. Only the project turns
+frames into ticks (ADR 8). The keyboard take (recording 13 to 23) has
+already settled count-in, cycle passes, undo and snapping, and a hum
+should behave the same.
+
+## Decision
+
+- **The mic has its own stream, opened per take.** R with Voice opens
+  the default input (`DefaultMic`, behind the `VoiceInput` seam) and
+  stop closes it. Its callback only mixes to mono and copies into a
+  fixed lock-free ring, with each block's capture moment beside it (ADR
+  13 says how). It is not folded into the output stream: the mic and
+  the speakers can be different devices, at different rates, on
+  different clocks. Opening it only for a take keeps the mic light off
+  the rest of the time, and makes macOS ask for the mic at the first R
+  with Voice, never at launch.
+- **Timing comes from moments, not sample counts.** Each mic block
+  carries the moment it was captured, and the output publishes the
+  moment its block will be heard and that block's first frame
+  (`WhenHeard`). A sung sample's place is the frame heard at the moment
+  it was captured (`WhenHeard::frame_at`), a pure step on whatever
+  thread reads it. Counting mic samples from R would drift whenever the
+  two clocks or rates differ and would ignore the output's latency; a
+  moment does neither, so a note lands where the user heard the music
+  they sang over.
+- **Two pure steps, one in each crate.** Hearing, mono samples and
+  their rate in and sung notes out (`saw_engine::hear`, a hand-written
+  YIN), lives in `saw-engine`, because it is audio code and ADR 6 keeps
+  that out of the core. Turning sung notes placed in project frames into
+  project notes (`saw_core::hummed_pass`: tuning offset, semitone or
+  key rounding, octave move into the track's home range, velocity from
+  loudness, ticks through `Project`) lives in `saw-core`, because it is
+  the project's rules and needs ticks (ADR 8). Each takes values and
+  returns values, and is tested on plain values.
+- **The finder runs on the recorder thread, once per pass.** The
+  shell's recorder thread drains the mic ring as the take runs and, at
+  each end of a pass, runs the hearing step on that whole pass. Nothing
+  is heard on the audio thread, and notes land at stop, not as the user
+  sings. The toolbar's readout hears only the last fraction of a second
+  (`hear_latest`), also off the audio thread.
+- **A hum enters as a recorded pass.** It runs on recording 15's R flow
+  and joins the track through recording 13's pass, one undo step a pass,
+  with 14's end-of-pass markers, the count-in, the cycle's passes and
+  23's Snap applying unchanged. Only 14's key stamping is skipped: during
+  a Voice take the keys still sound and are not recorded.
+
+## Consequences
+
+- A hum needs nothing new from the undo history, the cycle or the
+  count-in; a change to how a keyboard pass is kept changes a hummed one
+  too.
+- The recorder must drain the mic ring faster than it fills (about 8
+  seconds, ADR 13), or samples are dropped and counted.
+- A long cycle pass is heard all at once at its end. The finder's cost
+  grows with the pass's length, on the recorder thread, not the audio
+  thread.
+- Hearing is tested on sine tones, a synthetic phrase and the user's
+  recorded hum with a tolerance; the mic itself (`mic.rs`) and a refused
+  mic are checked by hand.
+
+## What would change this
+
+- **Spike 07 choosing live notes.** If the user takes notes appearing
+  as they sing, the finder runs continuously on the recorder thread and
+  the pass is built from notes already found; the end of a pass would no
+  longer be when hearing happens.
+- **Keeping the voice as audio** (v3's audio recording). The take would
+  then also keep its samples as an audio clip, and the mic might be
+  shared with that recorder rather than opened for a hum alone.
+- **Choosing the mic.** A picker for the input would replace the
+  default input, but not the stream per take.
+- **Beatbox to drums.** It would add a second hearing step that ends in
+  pads, entering the same way, on drum tracks.

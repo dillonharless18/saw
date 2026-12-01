@@ -788,18 +788,27 @@ fn sound_called(id: &str) -> Result<Sound, String> {
 fn add_track(state: tauri::State<'_, AppState>, sound: String) -> Result<EditResult, String> {
     let sound = sound_called(&sound)?;
     change(&state, |session| {
-        let name = session.project().next_track_name(sound.track_name());
-        session.edit(vec![Command::AddTrack { name, sound }])
+        let added = track_added(session.project(), sound);
+        session.edit(vec![added])
     })
+}
+
+fn track_added(project: &Project, sound: Sound) -> Command {
+    let name = project.next_track_name(sound.track_name());
+    Command::AddTrack { name, sound }
 }
 
 #[tauri::command]
 fn duplicate_track(state: tauri::State<'_, AppState>, track_id: u32) -> Result<EditResult, String> {
     change(&state, |session| {
-        let track = TrackId(track_id);
-        let name = copy_name(session.project(), track);
-        session.edit(vec![Command::DuplicateTrack { track, name }])
+        let duplicated = track_duplicated(session.project(), TrackId(track_id));
+        session.edit(vec![duplicated])
     })
+}
+
+fn track_duplicated(project: &Project, track: TrackId) -> Command {
+    let name = copy_name(project, track);
+    Command::DuplicateTrack { track, name }
 }
 
 fn copy_name(project: &Project, track: TrackId) -> String {

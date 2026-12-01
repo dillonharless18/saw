@@ -9,15 +9,9 @@ mod by_tick;
 mod capture;
 mod cycle;
 mod drums;
-#[cfg(test)]
-mod each_strip_pans;
-#[cfg(test)]
-mod each_track_on_its_own_strip;
 mod gains;
 mod hum;
 mod live;
-#[cfg(test)]
-mod live_notes;
 mod mic;
 mod midi;
 mod offline;
@@ -32,6 +26,13 @@ mod strips;
 mod synth;
 mod voice;
 mod when_heard;
+
+#[cfg(test)]
+mod each_strip_pans;
+#[cfg(test)]
+mod each_track_on_its_own_strip;
+#[cfg(test)]
+mod live_notes;
 
 pub use capture::{Capture, Captured, CapturedBlock, voice_ring};
 pub use hum::{Heard, SungNote, hear, hear_latest};

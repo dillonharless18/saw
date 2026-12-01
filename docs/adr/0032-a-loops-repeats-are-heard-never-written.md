@@ -1,4 +1,4 @@
-# 31. A loop's repeats are heard, never written
+# 32. A loop's repeats are heard, never written
 
 ## Context
 

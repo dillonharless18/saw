@@ -223,6 +223,20 @@ fn key_in_words(key: Option<Key>) -> String {
     }
 }
 
+pub(crate) fn kept_on_one_line_inside_the_context(text: &str) -> String {
+    text.chars().map(escaped_inside_the_context).collect()
+}
+
+fn escaped_inside_the_context(c: char) -> String {
+    match c {
+        '\n' => "\\n".to_string(),
+        '\r' => "\\r".to_string(),
+        '\t' => "\\t".to_string(),
+        c if c == '<' || c == '>' || c.is_control() => format!("\\u{:04x}", c as u32),
+        c => c.to_string(),
+    }
+}
+
 pub(crate) fn quoted_name(name: &str) -> String {
     let quoted = serde_json::to_string(name).expect("a name is plain text");
     quoted.replace('<', "\\u003c").replace('>', "\\u003e")

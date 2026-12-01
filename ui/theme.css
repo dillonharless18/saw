@@ -649,6 +649,7 @@ button:disabled {
   padding: 0;
   overflow: hidden;
   list-style: none;
+  cursor: crosshair;
 }
 
 .clip-block {
@@ -672,6 +673,13 @@ button:disabled {
 .clip-block.is-moving {
   z-index: 1;
   cursor: grabbing;
+}
+
+.clip-block.is-drawing {
+  z-index: 1;
+  border-style: dashed;
+  background: color-mix(in srgb, var(--note) 14%, transparent);
+  cursor: crosshair;
 }
 
 .clip-block.is-renaming {

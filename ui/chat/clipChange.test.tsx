@@ -116,6 +116,51 @@ describe("a clip Claude moves", () => {
   });
 });
 
+const createCall: ToolCall = {
+  id: "n1",
+  name: "change_clip",
+  input: { operation: "create", track: "Keys", bar: 0, name: "Bridge", to_bar: 0, start_bar: 17, end_bar: 24 },
+};
+const creates: Script[] = [asks(createCall), says("I made an empty bridge on Keys.")];
+const CREATE_STEP = 1;
+const MADE_OVER_ONE_LINES = ['Made an empty clip "Bridge" on "Keys", bars 17 to 24', 'It trimmed "Outro" to start at bar 25; its 2 notes in bars 21 to 24 are hidden'];
+
+describe("a clip Claude makes", () => {
+  it("is made at once, with the 'Project changed' card saying where, and undone by the card's Undo button", async () => {
+    const { bridge, user } = await renderApp(creates);
+
+    await askClaude(user, "lay out an 8 bar bridge on keys from bar 17", "I made an empty bridge on Keys.");
+
+    expect(bridge.clipChanges).toEqual([{ type: "create", track: "Keys", startBar: 17, endBar: 24, name: "Bridge" }]);
+    const shown = await card();
+    expect(within(shown).getByText('Made an empty clip on "Keys", bars 17 to 24')).toBeTruthy();
+
+    await user.click(within(shown).getByRole("button", { name: "Undo" }));
+
+    expect(bridge.stepUndoCalls).toEqual([CREATE_STEP]);
+  });
+
+  it("shows a line on the card for each clip it cut, and Claude is told them all", async () => {
+    const bridge = createFakeBridge(project);
+    bridge.respondClipChange = () => ({
+      summary: `Done: ${MADE_OVER_ONE_LINES.join("; ")}.`,
+      changes: MADE_OVER_ONE_LINES,
+      step: CREATE_STEP,
+      project: { ...project, doneSteps: [CREATE_STEP] },
+    });
+    const { provider, user } = await renderApp(creates, bridge);
+
+    await askClaude(user, "lay out an 8 bar bridge on keys from bar 17", "I made an empty bridge on Keys.");
+
+    const shown = await card();
+    for (const line of MADE_OVER_ONE_LINES) expect(within(shown).getByText(line)).toBeTruthy();
+    expect(provider.requests[1].messages.at(-1)).toEqual({
+      role: "toolResults",
+      results: [{ callId: "n1", content: `Done: ${MADE_OVER_ONE_LINES.join("; ")}.`, isError: false }],
+    });
+  });
+});
+
 const moveOperationWords = () => {
   const { spec } = transformNotesTool(createFakeBridge(), () => {}, () => []);
   return JSON.stringify(spec.inputSchema);
@@ -155,6 +200,14 @@ describe("what Claude is told about the clips it changes", () => {
     expect(spec.description).toContain("say what was cut");
     expect(spec.description).toContain("Never move a clip over another to make room unless the user asked for that");
     expect(spec.description).not.toContain("a move onto another clip is refused");
+  });
+
+  it("makes an empty clip named after its track unless named, cutting what it covers, only when asked", () => {
+    expect(SYSTEM_PROMPT).toContain("It also makes a new, empty clip on a track (create) over start_bar to end_bar, both included");
+    expect(SYSTEM_PROMPT).toContain('when name is "", after its track');
+    expect(SYSTEM_PROMPT).toContain("A clip made over other clips cuts them as a moved clip does");
+    expect(SYSTEM_PROMPT).toContain("never make one over another clip unless the user asked for that");
+    expect(SYSTEM_PROMPT).toContain("Split, rename, move or create a clip only when the user asks for it");
   });
 
   it("keeps notes inside their clip when it moves them, and writes them into another clip instead", () => {

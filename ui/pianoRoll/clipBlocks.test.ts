@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ClipView } from "../bridge";
 import { clipOverBars } from "../testing/fakeBridge";
-import { clipBlocks, clipBlockName, gapsBetween } from "./clipBlocks";
+import { clipBlocks, clipBlockName, drawnBlock, gapsBetween } from "./clipBlocks";
 
 const BAR = 3_840;
 const LENGTH = 8 * BAR;
@@ -91,5 +91,18 @@ describe("the gaps between a track's clips", () => {
 
   it("stop at the project's end, past which a clip may reach", () => {
     expect(gapsBetween([clip(1, 1, 2), clip(2, 8, 4)], LENGTH)).toEqual([{ startTick: 2 * BAR, endTick: 7 * BAR }]);
+  });
+});
+
+describe("the block of a clip being drawn", () => {
+  it("lines up with the bars drawn and is named as a new clip", () => {
+    const drawn = drawnBlock({ startTick: 2 * BAR, endTick: 4 * BAR }, fittedView, BAR);
+
+    expect(drawn).toEqual({ name: "New clip", left: 2 * PX_PER_BAR, width: 2 * PX_PER_BAR, firstBar: 3, lastBar: 4 });
+    expect(drawn && clipBlockName(drawn)).toBe("New clip, bars 3 to 4");
+  });
+
+  it("is left out while the bars drawn are out of view", () => {
+    expect(drawnBlock({ startTick: 2 * BAR, endTick: 4 * BAR }, { startTick: 5 * BAR, endTick: 7 * BAR, width: 800 }, BAR)).toBeNull();
   });
 });

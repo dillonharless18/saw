@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { AddNote, ClipView } from "./bridge";
-import { noteStep, oneEditOfNotes, splitAtThePlayhead } from "./clipCommands";
+import { emptyClipOver, noteStep, oneEditOfNotes, splitAtThePlayhead } from "./clipCommands";
 
 const BAR = 3_840;
 const VERSE = 4;
@@ -111,5 +111,17 @@ describe("the step that adds several notes by hand as one edit", () => {
 
   it("is an empty edit with no fill when there are no notes", () => {
     expect(oneEditOfNotes([], [], PROJECT_END)).toEqual({ type: "commands", commands: [] });
+  });
+});
+
+describe("an empty clip drawn on a track", () => {
+  it("is made over the bars drawn and left for the core to name after its track", () => {
+    expect(emptyClipOver(KEYS, { startTick: 8 * BAR, endTick: 12 * BAR })).toEqual({
+      type: "createClip",
+      trackId: KEYS,
+      startTick: 8 * BAR,
+      endTick: 12 * BAR,
+      name: "",
+    });
   });
 });

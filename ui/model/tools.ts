@@ -426,7 +426,10 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip">, onApplied: (r
         "sounding at the cut stays in the first part and plays its full length, so nothing heard changes. rename: give " +
         "the clip a track plays in a bar a new name. delete: remove the clip a track plays in a bar, with all its notes, " +
         "leaving those bars of the track empty; only when the user has asked, in so many words, for that clip to be " +
-        "deleted. move: move the clip a track plays in a bar along its track, by whole bars, so its first bar is " +
+        "deleted. create: make a new, empty clip on a track over start_bar to end_bar, both included, named name, or " +
+        "after its track when name is \"\"; it is for laying out a song's sections before writing them, as writing notes " +
+        "where a track has no clip already makes one. Made over other clips, it cuts them as a move does. " +
+        "move: move the clip a track plays in a bar along its track, by whole bars, so its first bar is " +
         "to_bar; its notes go with it. Moved over the end of another clip, it shortens that clip, whose notes in the " +
         "bars it covers are hidden, not deleted; moved over all of another, it takes that clip out with its notes; " +
         "landing inside another clip, it splits that clip around itself, the part after a clip of its own with the " +
@@ -434,10 +437,11 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip">, onApplied: (r
         "to start where the moved clip ends, its notes before there hidden, not deleted, and the rest heard where they were. " +
         "The result has a line for each clip cut: say " +
         "what was cut. Never move a clip over another to make room unless the user asked for that. A move must start " +
-        "inside the project; notes it carries past the project's end are kept but not heard. A " +
+        "inside the project; notes it carries past the project's end are kept but not heard. A new clip must lie " +
+        "inside the project. Never make a clip over another unless the user asked for that. A " +
         "clip is picked by its track and any bar it plays in, never by its name. One change per call. It " +
         "takes effect at once (it is not a proposal): the user sees what changed in the chat and can undo it there. A " +
-        "split, a delete or a move sets a proposal of yours that is still open aside (the user can bring it back), so " +
+        "split, a delete, a move or a create sets a proposal of yours that is still open aside (the user can bring it back), so " +
         "arrange the clips first and propose notes after; a rename keeps it open.",
       inputSchema: {
         type: "object",
@@ -447,7 +451,8 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip">, onApplied: (r
             enum: [...CLIP_OPERATIONS],
             description:
               "split: cut the clip into two at the start of bar. rename: give the clip playing in bar the name. delete: " +
-              "remove the clip playing in bar, with its notes. move: move the clip playing in bar so its first bar is to_bar.",
+              "remove the clip playing in bar, with its notes. move: move the clip playing in bar so its first bar is to_bar. " +
+              "create: make an empty clip over start_bar to end_bar.",
           },
           track: {
             type: "string",
@@ -457,19 +462,29 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip">, onApplied: (r
             type: "integer",
             description:
               "For split: the bar the second part starts at, counted from 1. The clip is the one playing in that bar, and " +
-              "the bar cannot be the clip's first. For rename, delete or move: any bar the clip plays in.",
+              "the bar cannot be the clip's first. For rename, delete or move: any bar the clip plays in. Otherwise 0.",
           },
           name: {
             type: "string",
-            description: 'For rename: the clip\'s new name, not empty and different from the one it has. Otherwise "".',
+            description:
+              'For rename: the clip\'s new name, not empty and different from the one it has. For create: the new clip\'s name, or "" to ' +
+              'name it after its track. Otherwise "".',
           },
           to_bar: {
             type: "integer",
             description:
               "For move: the bar the clip's first bar moves to, counted from 1, and not the bar it starts at now. Otherwise 0.",
           },
+          start_bar: {
+            type: "integer",
+            description: "For create: the new clip's first bar, counted from 1. Otherwise 0.",
+          },
+          end_bar: {
+            type: "integer",
+            description: "For create: the new clip's last bar, included, not before start_bar. Otherwise 0.",
+          },
         },
-        required: ["operation", "track", "bar", "name", "to_bar"],
+        required: ["operation", "track", "bar", "name", "to_bar", "start_bar", "end_bar"],
         additionalProperties: false,
       },
     },

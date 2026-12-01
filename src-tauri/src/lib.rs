@@ -610,6 +610,12 @@ enum CommandDto {
         clip_id: u32,
         start_tick: u64,
     },
+    CreateClip {
+        track_id: u32,
+        start_tick: u64,
+        end_tick: u64,
+        name: String,
+    },
     FillGaps {
         track_id: u32,
         start_tick: u64,
@@ -686,6 +692,12 @@ impl TryFrom<CommandDto> for Command {
             CommandDto::RenameClip { clip_id, name } => Command::RenameClip { clip: ClipId(clip_id), name },
             CommandDto::DeleteClip { clip_id } => Command::DeleteClip { clip: ClipId(clip_id) },
             CommandDto::MoveClip { clip_id, start_tick } => Command::MoveClip { clip: ClipId(clip_id), start_tick },
+            CommandDto::CreateClip { track_id, start_tick, end_tick, name } => Command::CreateClip {
+                track: TrackId(track_id),
+                start_tick,
+                end_tick,
+                name,
+            },
             CommandDto::FillGaps { track_id, start_tick, end_tick } => Command::FillGaps {
                 track: TrackId(track_id),
                 start_tick,
@@ -1241,6 +1253,15 @@ mod tests {
         assert_eq!(
             edit(r#"{"type":"moveClip","clipId":3,"startTick":30720}"#),
             Ok(Command::MoveClip { clip: ClipId(3), start_tick: 30720 })
+        );
+        assert_eq!(
+            edit(r#"{"type":"createClip","trackId":2,"startTick":30720,"endTick":46080,"name":""}"#),
+            Ok(Command::CreateClip {
+                track: TrackId(2),
+                start_tick: 30720,
+                end_tick: 46080,
+                name: String::new(),
+            })
         );
         assert_eq!(
             edit(r#"{"type":"fillGaps","trackId":2,"startTick":30720,"endTick":34560}"#),

@@ -8,29 +8,41 @@ export interface ClipLabel {
   lastBar: number;
 }
 
-export interface ClipBlock extends ClipLabel {
-  id: ClipId;
+export interface DrawnBlock extends ClipLabel {
   left: number;
   width: number;
 }
 
-function blockOf(clip: ClipView, view: TimeAxis, ticksPerBar: number): ClipBlock | null {
-  const shown = overlap(clip, view);
+export interface ClipBlock extends DrawnBlock {
+  id: ClipId;
+}
+
+export const NEW_CLIP = "New clip";
+
+function placedOn(name: string, span: TickRange, view: TimeAxis, ticksPerBar: number): DrawnBlock | null {
+  const shown = overlap(span, view);
   if (!shown) return null;
   const { x: left, width } = tickSpan(shown, view);
   return {
-    id: clip.id,
-    name: clip.name,
+    name,
     left,
     width,
-    firstBar: barOf(clip.startTick, { ticksPerBar }),
-    lastBar: barOf(clip.endTick - 1, { ticksPerBar }),
+    firstBar: barOf(span.startTick, { ticksPerBar }),
+    lastBar: barOf(span.endTick - 1, { ticksPerBar }),
   };
+}
+
+function blockOf(clip: ClipView, view: TimeAxis, ticksPerBar: number): ClipBlock | null {
+  const placed = placedOn(clip.name, clip, view, ticksPerBar);
+  return placed && { id: clip.id, ...placed };
 }
 
 export function clipBlocks(clips: readonly ClipView[], view: TimeAxis, ticksPerBar: number): ClipBlock[] {
   return clips.flatMap((clip) => blockOf(clip, view, ticksPerBar) ?? []);
 }
+
+export const drawnBlock = (drawn: TickRange, view: TimeAxis, ticksPerBar: number): DrawnBlock | null =>
+  placedOn(NEW_CLIP, drawn, view, ticksPerBar);
 
 export const clipBlockName = ({ name, firstBar, lastBar }: ClipLabel) => `${name}, ${barsText(firstBar, lastBar)}`;
 

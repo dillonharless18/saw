@@ -138,7 +138,8 @@ export type ClipChange =
   | { type: "split"; track: string; bar: number }
   | { type: "rename"; track: string; bar: number; name: string }
   | { type: "delete"; track: string; bar: number }
-  | { type: "move"; track: string; bar: number; toBar: number };
+  | { type: "move"; track: string; bar: number; toBar: number }
+  | { type: "create"; track: string; startBar: number; endBar: number; name: string };
 
 export interface SettingsResult {
   summary: string;
@@ -353,11 +354,14 @@ export type EditCommand =
   | { type: "renameClip"; clipId: ClipId; name: string }
   | { type: "deleteClip"; clipId: ClipId }
   | { type: "moveClip"; clipId: ClipId; startTick: Tick }
+  | { type: "createClip"; trackId: TrackId; startTick: Tick; endTick: Tick; name: string }
   | { type: "fillGaps"; trackId: TrackId; startTick: Tick; endTick: Tick };
 
 export type AddNote = Extract<EditCommand, { type: "addNote" }>;
 
 export type MoveClip = Extract<EditCommand, { type: "moveClip" }>;
+
+export type CreateClip = Extract<EditCommand, { type: "createClip" }>;
 
 export interface EditResult {
   project: ProjectView;

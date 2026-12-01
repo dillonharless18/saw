@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { keyOutcome, runKeyAction, type KeyHandlers } from "./appKeys";
-import { clipsOf, noteStep, oneEditOfNotes, splitAtThePlayhead } from "./clipCommands";
+import { clipsOf, emptyClipOver, noteStep, oneEditOfNotes, splitAtThePlayhead } from "./clipCommands";
 import {
   anyStartsFrom,
   barsInViewText,
@@ -60,7 +60,7 @@ import {
   type CopiedNote,
   type PlacedNote,
 } from "./pianoRoll/editing";
-import { edgeCrossed, edgeCrossedWords, PAST_THE_PROJECT_END } from "./pianoRoll/clipRoom";
+import { edgeCrossed, edgeCrossedWords, PAST_THE_PROJECT_END, type Span } from "./pianoRoll/clipRoom";
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
 import type { View } from "./pianoRoll/view";
 import {
@@ -97,6 +97,7 @@ const CLIP_NOT_SPLIT = "Could not split the clip";
 const CLIP_NOT_RENAMED = "Could not rename the clip";
 const CLIP_NOT_DELETED = "Could not delete the clip";
 const CLIP_NOT_MOVED = "Could not move the clip";
+const CLIP_NOT_MADE = "Could not make the clip";
 const NOTE_NOT_ADDED = "Could not add the note";
 const NOTES_NOT_MOVED = "Could not move the notes";
 const CANT_BRING_BACK = "Can't bring back";
@@ -730,6 +731,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const dropClip = useCallback((move: MoveClip) => editOrSay(move, CLIP_NOT_MOVED), [editOrSay]);
 
+  const drawClip = useCallback(
+    (drawn: Span) => {
+      if (shownTrack !== null) editOrSay(emptyClipOver(shownTrack, drawn), CLIP_NOT_MADE);
+    },
+    [editOrSay, shownTrack],
+  );
+
   const deleteClip = useCallback(() => {
     if (selectedClip !== null) editOrSay({ type: "deleteClip", clipId: selectedClip }, CLIP_NOT_DELETED);
   }, [editOrSay, selectedClip]);
@@ -1012,6 +1020,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               onSelectClip={selectClip}
               onRenameClip={renameClip}
               onDropClip={dropClip}
+              onDrawClip={drawClip}
               onSeek={seek}
               playing={playing}
               viewRequest={viewRequest}

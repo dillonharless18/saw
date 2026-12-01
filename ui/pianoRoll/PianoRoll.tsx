@@ -14,6 +14,7 @@ import {
   sameTickRange,
   stablePitchRange,
   viewportOf,
+  xToTick,
   type PitchRange,
   type Point,
   type TickRange,
@@ -24,6 +25,7 @@ import { rollPicture } from "./rollPicture";
 import { Ruler } from "./Ruler";
 import { useTimelineFrame, type GridSpot, type ViewRequest } from "./timelineFrame";
 import { useClipDrag } from "./useClipDrag";
+import { useClipDraw } from "./useClipDraw";
 import type { View, ViewLimits } from "./view";
 
 const KEY_GUTTER = 44;
@@ -70,6 +72,7 @@ export interface PianoRollProps {
   onSelectClip(clip: ClipId): void;
   onRenameClip(clip: ClipId, name: string): Promise<boolean>;
   onDropClip(move: MoveClip): void;
+  onDrawClip(drawn: TickRange): void;
   onSeek(tick: number): void;
   playing: boolean;
   viewRequest: ViewRequest;
@@ -98,6 +101,7 @@ export function PianoRoll({
   onSelectClip,
   onRenameClip,
   onDropClip,
+  onDrawClip,
   onSeek,
   playing,
   viewRequest,
@@ -127,6 +131,11 @@ export function PianoRoll({
     dragUnderway,
     context: () => ({ axis: vp, ticksPerBar: project.ticksPerBar, lengthTicks: project.lengthTicks }),
     onDrop: onDropClip,
+  });
+  const clipDraw = useClipDraw({
+    dragUnderway,
+    context: () => ({ ticksPerBar: project.ticksPerBar, lengthTicks: project.lengthTicks }),
+    onDraw: onDrawClip,
   });
 
   const latest = useRef({ vp, project, selection, grid, onEdit, onSelect });
@@ -240,6 +249,19 @@ export function PianoRoll({
     if (clip) clipDrag.start(clip, event);
   }
 
+  function pressEmptyStrip(event: React.MouseEvent<HTMLElement>) {
+    if (event.button !== 0) return;
+    const strip = event.currentTarget;
+    function tickAt(clientX: number) {
+      const { vp } = latest.current;
+      const { x } = pointOnGrid({ clientX, clientY: 0 }, strip, gutter);
+      return vp && x >= 0 ? xToTick(x, vp) : null;
+    }
+    if (tickAt(event.clientX) === null) return;
+    takeThePress(event);
+    clipDraw.start(event.clientX, tickAt);
+  }
+
   function onMouseDown(event: React.MouseEvent<HTMLCanvasElement>) {
     if (event.button !== 0 || !vp) return;
     const point = gridPoint(event);
@@ -289,11 +311,13 @@ export function PianoRoll({
       <ClipStrip
         clips={clipsWhileMoving(clips, clipDrag.moving)}
         moving={clipDrag.moving?.clipId ?? null}
+        drawing={clipDraw.drawing}
         viewport={vp}
         gutter={gutter}
         ticksPerBar={project.ticksPerBar}
         selected={selectedClip}
         onPress={pressClip}
+        onPressEmpty={pressEmptyStrip}
         onRename={onRenameClip}
       />
       <div ref={containerRef} style={{ flex: 1, minHeight: 0, position: "relative" }}>

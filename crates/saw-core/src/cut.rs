@@ -53,9 +53,24 @@ fn under_the_moving_clip(placement: ClipPlacement, length_ticks: u64, covered: &
     }
 }
 
-pub(crate) fn cuts_under(placed: &[(ClipPlacement, u64)], covered: Range<u64>, except: ClipPlacement) -> Result<Vec<Cut>, Vec<ClipPlacement>> {
-    let mut in_order: Vec<&(ClipPlacement, u64)> = placed.iter().filter(|(placement, _)| *placement != except).collect();
+fn in_start_order<'a>(placed: impl Iterator<Item = &'a (ClipPlacement, u64)>) -> Vec<&'a (ClipPlacement, u64)> {
+    let mut in_order: Vec<&(ClipPlacement, u64)> = placed.collect();
     in_order.sort_by_key(|(placement, _)| placement.start_tick);
+    in_order
+}
+
+pub(crate) fn cuts_over(placed: &[(ClipPlacement, u64)], covered: Range<u64>) -> Vec<Cut> {
+    in_start_order(placed.iter())
+        .into_iter()
+        .filter_map(|(placement, length_ticks)| match under(*placement, *length_ticks, &covered) {
+            Under::Cut(cut) => Some(cut),
+            Under::Untouched | Under::ItsOwn => None,
+        })
+        .collect()
+}
+
+pub(crate) fn cuts_under(placed: &[(ClipPlacement, u64)], covered: Range<u64>, except: ClipPlacement) -> Result<Vec<Cut>, Vec<ClipPlacement>> {
+    let in_order = in_start_order(placed.iter().filter(|(placement, _)| *placement != except));
     let mut cuts = Vec::new();
     let mut its_own = Vec::new();
     for (placement, length_ticks) in in_order {
@@ -139,6 +154,15 @@ mod tests {
             cuts_under(&placed, 50..450, moving),
             Ok(vec![Cut::Shortened { placement: first, ends_at: 50 }, Cut::TakenOut { placement: OTHER }])
         );
+    }
+
+    #[test]
+    fn a_span_with_nothing_excepted_cuts_every_clip_it_covers_in_the_order_they_start() {
+        let first = ClipPlacement::at(ClipId(2), 0);
+        let placed = [(OTHER, OTHER_LENGTH), (first, 100)];
+
+        assert_eq!(cuts_over(&placed, 50..150), vec![Cut::Shortened { placement: first, ends_at: 50 }, Cut::Trimmed { placement: OTHER, starts_at: 50 }]);
+        assert_eq!(cuts_over(&placed, 300..400), Vec::new());
     }
 
     #[test]

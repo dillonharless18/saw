@@ -1,4 +1,4 @@
-import type { AddNote, ClipId, ClipView, EditCommand, HandStep, ProjectView, Tick, TrackId } from "./bridge";
+import type { AddNote, ClipId, ClipView, CreateClip, EditCommand, HandStep, ProjectView, Tick, TrackId } from "./bridge";
 import { commandStep } from "./handStep";
 import { gapsBetween } from "./pianoRoll/clipBlocks";
 import type { Span } from "./pianoRoll/clipRoom";
@@ -8,6 +8,14 @@ export const splitAtThePlayhead = (clipId: ClipId, playheadTick: Tick, ticksPerB
   type: "splitClip",
   clipId,
   bar: barOf(playheadTick, { ticksPerBar }),
+});
+
+export const emptyClipOver = (trackId: TrackId, { startTick, endTick }: Span): CreateClip => ({
+  type: "createClip",
+  trackId,
+  startTick,
+  endTick,
+  name: "",
 });
 
 const reachesAGap = ({ startTick, endTick }: Span, clips: readonly ClipView[]) =>

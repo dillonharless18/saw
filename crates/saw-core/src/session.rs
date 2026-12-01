@@ -1019,6 +1019,7 @@ pub enum ClipChange<'a> {
     Rename { track: &'a str, bar: u32, name: &'a str },
     Delete { track: &'a str, bar: u32 },
     Move { track: &'a str, bar: u32, to_bar: u32 },
+    Create { track: &'a str, start_bar: u32, end_bar: u32, name: &'a str },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1027,6 +1028,7 @@ pub enum ClipChangeError {
     NoBarZero,
     AlreadyNamed { at: String, name: String },
     AlreadyStarts { clip: String, track: String, bar: u32 },
+    EndsBeforeItStarts { start_bar: u32, end_bar: u32 },
     Refused(CommandError),
 }
 
@@ -1041,6 +1043,9 @@ impl fmt::Display for ClipChangeError {
             ClipChangeError::AlreadyNamed { at, name } => write!(f, "{at} is already named {}", quoted_name(name)),
             ClipChangeError::AlreadyStarts { clip, track, bar } => {
                 write!(f, "the clip {} on {} already starts at bar {bar}", quoted_name(clip), quoted_name(track))
+            }
+            ClipChangeError::EndsBeforeItStarts { start_bar, end_bar } => {
+                write!(f, "a clip cannot end at bar {end_bar}, before it starts at bar {start_bar}; end it at bar {start_bar} or later")
             }
             ClipChangeError::Refused(reason) => write!(f, "{reason}"),
         }
@@ -1679,6 +1684,7 @@ impl Session {
             ClipChange::Rename { track, bar, name } => self.renaming_clip(track, bar, name),
             ClipChange::Delete { track, bar } => self.deleting_clip(track, bar),
             ClipChange::Move { track, bar, to_bar } => self.moving_clip(track, bar, to_bar),
+            ClipChange::Create { track, start_bar, end_bar, name } => self.creating_clip(track, start_bar..=end_bar, name),
         }
     }
 
@@ -1733,6 +1739,29 @@ impl Session {
         Ok(CardedStep {
             lines: std::iter::once(moved_line).chain(cut_lines).collect(),
             command: Command::MoveClip { clip: placement.clip, start_tick: moved.start_tick },
+        })
+    }
+
+    fn creating_clip(&self, track: &str, bars: std::ops::RangeInclusive<u32>, name: &str) -> Result<CardedStep, ClipChangeError> {
+        let on = self.track_or(track, |name, known| ClipChangeError::UnknownTrack { name, known })?;
+        let (first, last) = (*bars.start(), *bars.end());
+        let start_tick = self.project.tick_of_bar(first).ok_or(ClipChangeError::NoBarZero)?;
+        if last < first {
+            return Err(ClipChangeError::EndsBeforeItStarts { start_bar: first, end_bar: last });
+        }
+        let last_bar_starts = self.project.tick_of_bar(last).expect("the last bar is at or after the first, which counts from 1");
+        let end_tick = last_bar_starts + self.project.time_signature().ticks_per_bar();
+        let making = self.project.making(on.id, start_tick..end_tick, name).map_err(ClipChangeError::Refused)?;
+        let made_line = format!(
+            "Made an empty clip {} on {}, {}",
+            quoted_name(&making.name),
+            quoted_name(track),
+            span_words(&BarSpan { first, last })
+        );
+        let cut_lines = making.cuts.iter().map(|cut| self.project.cut_in_words(cut));
+        Ok(CardedStep {
+            lines: std::iter::once(made_line).chain(cut_lines).collect(),
+            command: Command::CreateClip { track: on.id, start_tick, end_tick, name: name.to_string() },
         })
     }
 

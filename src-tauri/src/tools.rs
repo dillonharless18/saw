@@ -363,6 +363,7 @@ pub(crate) enum ClipChangeDto {
     Rename { track: String, bar: u32, name: String },
     Delete { track: String, bar: u32 },
     Move { track: String, bar: u32, to_bar: u32 },
+    Create { track: String, start_bar: u32, end_bar: u32, name: String },
 }
 
 impl ClipChangeDto {
@@ -372,6 +373,12 @@ impl ClipChangeDto {
             ClipChangeDto::Rename { track, bar, name } => ClipChange::Rename { track, bar: *bar, name },
             ClipChangeDto::Delete { track, bar } => ClipChange::Delete { track, bar: *bar },
             ClipChangeDto::Move { track, bar, to_bar } => ClipChange::Move { track, bar: *bar, to_bar: *to_bar },
+            ClipChangeDto::Create { track, start_bar, end_bar, name } => ClipChange::Create {
+                track,
+                start_bar: *start_bar,
+                end_bar: *end_bar,
+                name,
+            },
         }
     }
 }
@@ -1063,6 +1070,13 @@ mod tests {
     fn a_move_from_the_model_becomes_the_cores() {
         let moved: ClipChangeDto = serde_json::from_str(r#"{"type":"move","track":"Bass","bar":2,"toBar":9}"#).expect("the model's words for a move");
         assert_eq!(moved.as_asked(), ClipChange::Move { track: "Bass", bar: 2, to_bar: 9 });
+    }
+
+    #[test]
+    fn a_create_from_the_model_becomes_the_cores() {
+        let created: ClipChangeDto = serde_json::from_str(r#"{"type":"create","track":"Keys","startBar":17,"endBar":24,"name":"Bridge"}"#)
+            .expect("the model's words for a create");
+        assert_eq!(created.as_asked(), ClipChange::Create { track: "Keys", start_bar: 17, end_bar: 24, name: "Bridge" });
     }
 
     fn track_change(json: &str) -> TrackChangeDto {

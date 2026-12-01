@@ -2,8 +2,8 @@ import { useState } from "react";
 
 import type { ClipId, ClipView } from "../bridge";
 import { NameBox, renamedUnlessKept } from "../NameBox";
-import { clipBlockName, clipBlocks, type ClipBlock } from "./clipBlocks";
-import type { Viewport } from "./geometry";
+import { clipBlockName, clipBlocks, drawnBlock, type ClipBlock } from "./clipBlocks";
+import type { TickRange, Viewport } from "./geometry";
 
 export interface ClipStripProps {
   clips: readonly ClipView[];
@@ -12,7 +12,9 @@ export interface ClipStripProps {
   ticksPerBar: number;
   selected: ClipId | null;
   moving: ClipId | null;
+  drawing: TickRange | null;
   onPress(clip: ClipId, event: React.MouseEvent<HTMLElement>): void;
+  onPressEmpty(event: React.MouseEvent<HTMLElement>): void;
   onRename(clip: ClipId, name: string): Promise<boolean>;
 }
 
@@ -38,12 +40,20 @@ function BlockName({ block, renaming, onRename, onRenamed }: BlockNameProps) {
   );
 }
 
-export function ClipStrip({ clips, viewport, gutter, ticksPerBar, selected, moving, onPress, onRename }: ClipStripProps) {
+const onABlock = (target: EventTarget) => target instanceof Element && target.closest(".clip-block") !== null;
+
+function DrawnClip({ drawing, viewport, ticksPerBar }: { drawing: TickRange | null; viewport: Viewport | null; ticksPerBar: number }) {
+  const drawn = drawing && viewport && drawnBlock(drawing, viewport, ticksPerBar);
+  if (!drawn) return null;
+  return <li className="clip-block is-drawing" aria-label={clipBlockName(drawn)} style={{ left: drawn.left, width: drawn.width }} />;
+}
+
+export function ClipStrip({ clips, viewport, gutter, ticksPerBar, selected, moving, drawing, onPress, onPressEmpty, onRename }: ClipStripProps) {
   const [renaming, setRenaming] = useState<ClipId | null>(null);
   const blocks = viewport ? clipBlocks(clips, viewport, ticksPerBar) : [];
   return (
-    <div className="clip-strip">
-      <ul className="clip-lane" role="list" aria-label="Clips" style={{ left: gutter }}>
+    <div className="clip-strip" onMouseDown={(event) => onABlock(event.target) || onPressEmpty(event)}>
+      <ul className="clip-lane" role="list" aria-label="Clips" title="Drag across bars to draw an empty clip." style={{ left: gutter }}>
         {blocks.map((block) => {
           const isRenaming = block.id === renaming;
           return (
@@ -61,6 +71,7 @@ export function ClipStrip({ clips, viewport, gutter, ticksPerBar, selected, movi
             </li>
           );
         })}
+        <DrawnClip drawing={drawing} viewport={viewport} ticksPerBar={ticksPerBar} />
       </ul>
     </div>
   );

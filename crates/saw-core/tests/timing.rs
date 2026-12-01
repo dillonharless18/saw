@@ -91,16 +91,22 @@ const CD_SAMPLE_RATE: u32 = 44_100;
 const SIXTEEN_BARS_OF_SIXTEENTHS: std::ops::Range<u64> = 0..16 * 16;
 const SIXTEENTH: u64 = TICKS_PER_QUARTER / 4;
 
+const SAMPLE_RATES: [u32; 2] = [SAMPLE_RATE, CD_SAMPLE_RATE];
+
 fn every_whole_tempo() -> impl Iterator<Item = f64> {
     (MIN_TEMPO as u32..=MAX_TEMPO as u32).map(f64::from)
 }
 
+fn sixteen_bars_of_sixteenths() -> impl Iterator<Item = u64> {
+    SIXTEEN_BARS_OF_SIXTEENTHS.map(|step| step * SIXTEENTH)
+}
+
 #[test]
 fn a_tick_turned_into_a_frame_turns_back_into_the_same_tick_at_every_whole_tempo() {
-    for sample_rate in [SAMPLE_RATE, CD_SAMPLE_RATE] {
+    for sample_rate in SAMPLE_RATES {
         for tempo_bpm in every_whole_tempo() {
             let clock = FrameClock::new(tempo_bpm, sample_rate);
-            for tick in SIXTEEN_BARS_OF_SIXTEENTHS.map(|step| step * SIXTEENTH) {
+            for tick in sixteen_bars_of_sixteenths() {
                 assert_eq!(clock.tick_at(clock.frame_at(tick)), tick, "{tempo_bpm} bpm at {sample_rate} Hz");
             }
         }
@@ -109,10 +115,10 @@ fn a_tick_turned_into_a_frame_turns_back_into_the_same_tick_at_every_whole_tempo
 
 #[test]
 fn the_frame_before_a_ticks_frame_still_belongs_to_the_tick_before() {
-    for sample_rate in [SAMPLE_RATE, CD_SAMPLE_RATE] {
+    for sample_rate in SAMPLE_RATES {
         for tempo_bpm in every_whole_tempo() {
             let clock = FrameClock::new(tempo_bpm, sample_rate);
-            for tick in SIXTEEN_BARS_OF_SIXTEENTHS.map(|step| step * SIXTEENTH).skip(1) {
+            for tick in sixteen_bars_of_sixteenths().skip(1) {
                 assert_eq!(clock.tick_at(clock.frame_at(tick) - 1), tick - 1, "{tempo_bpm} bpm at {sample_rate} Hz");
             }
         }
@@ -122,11 +128,11 @@ fn the_frame_before_a_ticks_frame_still_belongs_to_the_tick_before() {
 #[test]
 fn a_tick_carried_to_a_new_tempo_turns_back_into_the_same_tick() {
     let every_third_whole_tempo = || every_whole_tempo().step_by(3);
-    for sample_rate in [SAMPLE_RATE, CD_SAMPLE_RATE] {
+    for sample_rate in SAMPLE_RATES {
         for was_bpm in every_third_whole_tempo() {
             for now_bpm in every_third_whole_tempo() {
                 let (was, now) = (FrameClock::new(was_bpm, sample_rate), FrameClock::new(now_bpm, sample_rate));
-                for tick in SIXTEEN_BARS_OF_SIXTEENTHS.map(|step| step * SIXTEENTH) {
+                for tick in sixteen_bars_of_sixteenths() {
                     let carried = was.carried_to(now, was.frame_at(tick));
                     assert_eq!(now.tick_at(carried), tick, "{was_bpm} to {now_bpm} bpm at {sample_rate} Hz");
                 }

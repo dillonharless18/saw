@@ -23,6 +23,11 @@ impl Limiter {
         mix * self.gain()
     }
 
+    pub fn hearing(self, mix: Stereo) -> (Limiter, Stereo) {
+        let limiter = self.meeting(mix);
+        (limiter, limiter.applied_to(mix))
+    }
+
     fn gain(self) -> f32 {
         UNITY - self.reduction
     }

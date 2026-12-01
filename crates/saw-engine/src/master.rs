@@ -19,8 +19,8 @@ impl MasterBus {
     pub fn carrying(self, strips: Stereo, preview: Stereo, level: f32) -> (MasterBus, Stereo) {
         let gain = glided(self.gain, level, self.glide);
         let mix = strips * gain + preview;
-        let limiter = self.limiter.meeting(mix);
-        (MasterBus { gain, limiter, ..self }, limiter.applied_to(mix).within_full_scale())
+        let (limiter, limited) = self.limiter.hearing(mix);
+        (MasterBus { gain, limiter, ..self }, limited.within_full_scale())
     }
 }
 

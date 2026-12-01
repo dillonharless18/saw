@@ -24,7 +24,11 @@ impl BringBackError {
     }
 
     fn worded(&self, named: &dyn Fn(&str) -> String) -> String {
-        let reason = match self {
+        format!("Can't bring back: {}", self.reason_worded(named))
+    }
+
+    fn reason_worded(&self, named: &dyn Fn(&str) -> String) -> String {
+        match self {
             BringBackError::NotKept { kept, .. } if kept.is_empty() => "no proposals are set aside.".to_string(),
             BringBackError::NotKept { id, kept } => {
                 let numbers: Vec<String> = kept.iter().map(u32::to_string).collect();
@@ -44,8 +48,7 @@ impl BringBackError {
             BringBackError::WouldChangeNothing => "it would change nothing now".to_string(),
             BringBackError::NoLongerApplies { label, reason } if label.as_str() == PLAIN => reason.clone(),
             BringBackError::NoLongerApplies { label, reason } => format!("in variation {}, {reason}", named(label)),
-        };
-        format!("Can't bring back: {reason}")
+        }
     }
 }
 

@@ -36,6 +36,10 @@ fn claude_moves(keys: &mut Keys, bar: u32, to_bar: u32) -> Result<Vec<String>, S
         .map_err(|refusal| refusal.to_string())
 }
 
+fn the_line_on_the_clip_it_cut(keys: &mut Keys, bar: u32, to_bar: u32) -> Result<String, String> {
+    claude_moves(keys, bar, to_bar).map(|lines| lines[1].clone())
+}
+
 fn refs_of(p: &Project, clip: ClipId) -> Vec<NoteRef> {
     let held = p.clip(clip).expect("the clip is there");
     held.notes().iter().map(|(note, _)| NoteRef { clip, note: *note }).collect()
@@ -195,7 +199,7 @@ fn claudes_card_words_a_clip_cut_by_one_bar_or_with_no_notes_there_and_one_taken
 
     let mut empty_fill = intro_fill_and_chorus_holding(Vec::new(), Vec::new(), Vec::new());
     assert_eq!(
-        claude_moves(&mut empty_fill, 1, 5).map(|lines| lines[1].clone()),
+        the_line_on_the_clip_it_cut(&mut empty_fill, 1, 5),
         Ok("It took out \"Fill\" (bar 6), which had no notes".to_string())
     );
 }
@@ -207,7 +211,7 @@ fn claudes_card_counts_only_the_notes_the_cut_hides_not_those_hidden_before() {
     let mut keys = intro_fill_and_chorus_holding(Vec::new(), Vec::new(), chorus);
 
     assert_eq!(
-        claude_moves(&mut keys, 1, 13).map(|lines| lines[1].clone()),
+        the_line_on_the_clip_it_cut(&mut keys, 1, 13),
         Ok(format!("It cut \"Chorus\" (bars 9 to 16) to bars 9 to 12; its {CHORUS_NOTES_IN_BARS_13_TO_16} notes in 13 to 16 are hidden, not deleted"))
     );
 }
@@ -582,13 +586,13 @@ fn claudes_card_words_a_trim_of_one_bar_with_one_note_there_or_none() {
     let mut keys = intro_fill_and_chorus();
 
     assert_eq!(
-        claude_moves(&mut keys, 6, 9).map(|lines| lines[1].clone()),
+        the_line_on_the_clip_it_cut(&mut keys, 6, 9),
         Ok("It trimmed \"Chorus\" to start at bar 10; its 1 note in bar 9 is hidden".to_string())
     );
 
     let mut no_notes_there = intro_fill_and_chorus_holding(Vec::new(), Vec::new(), vec![quarter_note(C4, BAR)]);
     assert_eq!(
-        claude_moves(&mut no_notes_there, 6, 9).map(|lines| lines[1].clone()),
+        the_line_on_the_clip_it_cut(&mut no_notes_there, 6, 9),
         Ok("It trimmed \"Chorus\" to start at bar 10; it had no notes in bar 9".to_string())
     );
 }

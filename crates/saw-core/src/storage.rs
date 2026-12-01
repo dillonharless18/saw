@@ -1253,7 +1253,8 @@ fn holds_more_than_shown(items: usize, what: &str) -> Option<String> {
 
 fn within_what_the_conversation_leaves<'a>(entries: &[ChatEntry], set_aside: &'a [SetAside]) -> &'a [SetAside] {
     let left = MAX_CHAT_ITEMS - items_in(entries);
-    let fits = (0..=set_aside.len()).rev().find(|&newest| items_kept(&set_aside[..newest]) <= left).unwrap_or(0);
+    let mut kept = 0;
+    let fits = set_aside.iter().take_while(|one| { kept += items_held(one); kept <= left }).count();
     &set_aside[..fits]
 }
 

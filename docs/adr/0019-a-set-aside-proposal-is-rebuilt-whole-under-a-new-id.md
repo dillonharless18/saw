@@ -25,9 +25,9 @@ it is now, with the pure functions in `crates/saw-core/src/bring_back.rs`.
   bars between them, which none of them took.
 - **A part that takes notes is rebuilt by its pairs.** For
   `Takes::Notes` (a transform) `Part::paired` holds each note it changed
-  beside its proposed self. Every pair comes back, as the user asked at the
-  hand check of proposal-safety 07 ("if the notes are deleted I should be
-  able to bring them back"). A note still there is taken where it is now
+  beside its proposed self. Every pair comes back, as the user asked on
+  trying Bring back ("if the notes are deleted I should be able to bring
+  them back"). A note still there is taken where it is now
   and replaced by its proposed self: a note moved or changed by hand keeps
   its ref, so it is taken where it is now. A note deleted since is added
   back as its proposed self, so `removed` holds only the notes still there
@@ -60,7 +60,8 @@ it is now, with the pure functions in `crates/saw-core/src/bring_back.rs`.
 - **Whole or nothing.** It is refused, changing nothing, when a part's
   track is gone, when a part reaches past the end of the project (checked
   on the part as kept, so a transform cut off by a shorter project is
-  refused as past the end whatever its notes now), or when a rebuilt variation no longer applies (`tried` fails, as after a sound
+  refused as past the end whatever has become of its notes), or when a
+  rebuilt variation no longer applies (`tried` fails, as after a sound
   change to the drum kit). Each refusal is worded in the core (ADR 3), from
   one `BringBackError` in one function, in two ways that differ only in how
   a name is said. Claude's words (`Display`) quote a track or variation

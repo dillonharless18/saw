@@ -90,9 +90,9 @@ impl Part {
     fn clips_for_the_notes_brought_back(&self) -> Option<Command> {
         let taken: HashSet<&NoteRef> = self.removed.iter().collect();
         let starts = self.paired.iter().filter(|(note, _)| !taken.contains(note)).map(|(_, proposed)| proposed.start_tick);
-        let start_tick = starts.clone().min()?;
-        let end_tick = starts.max()? + 1;
-        Some(Command::FillGaps { track: self.track, start_tick, end_tick })
+        let first_start = starts.clone().min()?;
+        let last_start = starts.max()?;
+        Some(Command::FillGaps { track: self.track, start_tick: first_start, end_tick: last_start + 1 })
     }
 
     fn clips_needed(&self) -> Vec<Command> {

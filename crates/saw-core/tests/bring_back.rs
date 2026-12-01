@@ -597,6 +597,23 @@ fn a_transform_of_a_clip_placed_three_times_is_rebuilt_against_the_placement_it_
 }
 
 #[test]
+fn a_note_deleted_from_a_clip_placed_three_times_comes_back_into_that_clip_and_plays_at_every_placement() {
+    let OneClip { mut project, track: synth, clip } = one_clip_project(Clip::midi(FIXTURE_CLIP_LENGTH, c4_e4_g4_c5_on_the_beats()), 0);
+    project.place_clip(synth, clip, BAR_3);
+    project.place_clip(synth, clip, FIXTURE_CLIP_END);
+    let mut s = Session::new(project);
+    s.edit(vec![Command::SetLength { bars: 6 }]).unwrap();
+    let id = transformed_and_rejected(&mut s, UP_A_TONE);
+    delete_notes_at(&mut s, synth, &[BEAT_2]);
+
+    let back = s.bring_back(id).unwrap();
+    s.accept(back.id).unwrap();
+
+    let f_sharps: Vec<u64> = pitches_and_starts_on(&s, synth).into_iter().filter(|&(pitch, _)| pitch == F_SHARP_4).map(|(_, start)| start).collect();
+    assert_eq!(f_sharps, [QUARTER, BEAT_2, FIXTURE_CLIP_END + QUARTER]);
+}
+
+#[test]
 fn a_transform_cut_off_by_a_shorter_project_is_refused_as_past_the_end() {
     let Fixture { mut s, .. } = synth_with_c4_e4_g4_c5_on_the_beats_of_bar_3_beside_empty_keys();
     let id = transformed_and_rejected(&mut s, UP_A_TONE);

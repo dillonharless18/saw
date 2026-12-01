@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 
 use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, project_with};
 use saw_core::storage::{self, ChatEntry, PastProposal, PastSettingsChange, Speaker};
-use saw_core::{BarsCopy, Clip, Note, NotesWrite, Session, SetAside, Takes, TrackId, Transform, TransformTarget, WhySetAside};
+use saw_core::{BarsCopy, Clip, Command, Note, NotesWrite, Session, SetAside, Takes, TrackId, Transform, TransformTarget, WhySetAside};
 
 const AT: Duration = Duration::from_nanos(1_764_590_400_123_456_789);
 
@@ -96,6 +96,23 @@ fn set_aside_writes_copies_and_transforms_with_their_variations_and_picks_come_b
     assert_eq!(kept[0].proposal.variations.len(), 2);
 
     let opened = saved_and_opened("kept-round-trip", &[], &kept);
+
+    assert_eq!(opened.set_aside, kept);
+}
+
+#[test]
+fn a_transform_brought_back_with_a_note_deleted_since_is_saved_and_opened_with_its_pairs_whole() {
+    let SynthAndBass { mut session, .. } = synth_and_bass();
+    let id = transformed_and_rejected(&mut session);
+    let e4 = session.project().timeline_notes().into_iter().find(|n| n.pitch == E4).expect("E4 is there").id;
+    session.edit(vec![Command::DeleteNotes { notes: vec![e4] }]).unwrap();
+    session.bring_back(id).unwrap();
+    session.reject();
+    let kept = session.set_aside_to_save(SystemTime::UNIX_EPOCH + AT);
+    let part = &kept[0].proposal.variations[0].parts[0];
+    assert_eq!((part.removed.len(), part.added.len(), part.paired.len()), (1, 2, 2));
+
+    let opened = saved_and_opened("kept-pairs-whole", &[], &kept);
 
     assert_eq!(opened.set_aside, kept);
 }

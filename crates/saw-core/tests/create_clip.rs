@@ -55,6 +55,11 @@ fn all_but_the_id_counter(p: &Project) -> serde_json::Value {
     file
 }
 
+#[track_caller]
+fn assert_as_before_but_the_id_counter(p: &Project, before: &Project) {
+    assert_eq!(all_but_the_id_counter(p), all_but_the_id_counter(before));
+}
+
 fn open_proposal(keys: &mut Keys) -> saw_core::Proposal {
     open_proposal_on(&mut keys.session, "Keys", 1)
 }
@@ -94,7 +99,7 @@ fn undo_takes_a_drawn_clip_away_exactly_and_redo_makes_it_again_with_the_same_id
     let made = keys.session.project().clone();
 
     keys.session.undo().unwrap();
-    assert_eq!(all_but_the_id_counter(keys.session.project()), all_but_the_id_counter(&before));
+    assert_as_before_but_the_id_counter(keys.session.project(), &before);
 
     keys.session.redo().unwrap();
     assert_eq!(keys.session.project(), &made);
@@ -116,7 +121,7 @@ fn a_clip_drawn_over_others_cuts_them_as_a_move_would_and_one_undo_restores_them
     assert_eq!(keys.session.done_step_ids().len(), 1);
 
     keys.session.undo().unwrap();
-    assert_eq!(all_but_the_id_counter(keys.session.project()), all_but_the_id_counter(&before));
+    assert_as_before_but_the_id_counter(keys.session.project(), &before);
 
     keys.session.redo().unwrap();
     assert_eq!(keys.session.project(), &p);
@@ -139,7 +144,7 @@ fn a_clip_drawn_inside_another_splits_it_around_itself_and_one_undo_restores_it_
     assert_eq!(p.clip(after).map(|clip| clip.name()), Some("Chorus"));
 
     keys.session.undo().unwrap();
-    assert_eq!(all_but_the_id_counter(keys.session.project()), all_but_the_id_counter(&before));
+    assert_as_before_but_the_id_counter(keys.session.project(), &before);
 }
 
 #[test]
@@ -203,7 +208,7 @@ fn claudes_card_has_a_line_for_each_clip_it_cut() {
         ]
     );
     assert_eq!(keys.session.undo_step(made.step), Ok(true));
-    assert_eq!(all_but_the_id_counter(keys.session.project()), all_but_the_id_counter(&before));
+    assert_as_before_but_the_id_counter(keys.session.project(), &before);
 }
 
 #[test]

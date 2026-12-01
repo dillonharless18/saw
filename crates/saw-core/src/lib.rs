@@ -189,6 +189,10 @@ impl Clip {
         &self.name
     }
 
+    fn renamed(&mut self, name: String) -> String {
+        std::mem::replace(&mut self.name, name)
+    }
+
     pub fn notes(&self) -> &[(NoteId, Note)] {
         match &self.content {
             ClipContent::Midi { notes } => notes,

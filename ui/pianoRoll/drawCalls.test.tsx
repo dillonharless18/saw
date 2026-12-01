@@ -100,6 +100,7 @@ describe("the roll's drawing calls", () => {
         onEdit={() => {}}
         onSelect={() => {}}
         onSelectClip={() => {}}
+        onRenameClip={async () => true}
         onSeek={() => {}}
         playing={false}
         viewRequest={NO_VIEW_REQUEST}

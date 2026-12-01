@@ -244,6 +244,13 @@ describe("what change_track's input asks for", () => {
 describe("what change_clip's input asks for", () => {
   it("is a split of the clip a track plays in a bar, at that bar", () => {
     expect(changeClipRequest({ operation: "split", track: "Bass", bar: 9 })).toEqual({ request: { type: "split", track: "Bass", bar: 9 } });
+    expect(changeClipRequest({ operation: "split", track: "Bass", bar: 9, name: "" })).toEqual({ request: { type: "split", track: "Bass", bar: 9 } });
+  });
+
+  it("is a rename of the clip a track plays in a bar, with the name trimmed", () => {
+    expect(changeClipRequest({ operation: "rename", track: "Bass", bar: 5, name: "  Fill " })).toEqual({
+      request: { type: "rename", track: "Bass", bar: 5, name: "Fill" },
+    });
   });
 
   it("is refused for an operation without what it acts on, or a bar that is not a whole number from 1", () => {
@@ -254,6 +261,10 @@ describe("what change_clip's input asks for", () => {
       { operation: "split", track: "Bass", bar: 2.5 },
       { operation: "split", track: "Bass" },
       { operation: "merge", track: "Bass", bar: 9 },
+      { operation: "rename", track: "Bass", bar: 5, name: "" },
+      { operation: "rename", track: "Bass", bar: 5, name: "   " },
+      { operation: "rename", track: "Bass", bar: 0, name: "Fill" },
+      { operation: "rename", track: "", bar: 5, name: "Fill" },
     ];
     for (const input of malformed) expect(refusalOf(changeClipRequest(input)), JSON.stringify(input)).toMatch(/^INVALID_INPUT: change_clip needs operation/);
   });

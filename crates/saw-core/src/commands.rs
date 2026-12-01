@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use crate::{
     Clip, ClipAt, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, Track, TrackId,
-    clip_spans, in_order, track_name,
+    clip_name, clip_spans, in_order, track_name,
 };
 use crate::notation::{join_with_and, pads_with_pitches, quoted_name};
 use crate::sound::{kit_pitches, pad_stepped};
@@ -94,6 +94,10 @@ pub enum Command {
         clip: ClipId,
         bar: u32,
     },
+    RenameClip {
+        clip: ClipId,
+        name: String,
+    },
 }
 
 impl Command {
@@ -105,6 +109,7 @@ impl Command {
             | Command::RestoreExtent { .. }
             | Command::SetKey { .. }
             | Command::RenameTrack { .. }
+            | Command::RenameClip { .. }
             | Command::SetTrackSound { .. }
             | Command::DuplicateTrack { .. } => true,
             Command::AddNote { .. }
@@ -183,6 +188,7 @@ pub enum CommandError {
     BadTempo,
     NoStep,
     BadTrackName { name: String },
+    NoClipName,
     UnknownTrack(TrackId),
     TrackExists(TrackId),
     ClipsDoNotFit,
@@ -219,6 +225,7 @@ impl fmt::Display for CommandError {
             CommandError::NoStep => f.write_str("notes cannot be quantised to a step of no length"),
             CommandError::ClipsDoNotFit => f.write_str(CLIPS_DO_NOT_FIT),
             CommandError::BadTrackName { name } => f.write_str(&bad_track_name_words(name)),
+            CommandError::NoClipName => f.write_str("a clip needs a name"),
             CommandError::UnknownTrack(track) => write!(f, "there is no track {}", track.0),
             CommandError::TrackExists(track) => write!(f, "track {} is already there", track.0),
             CommandError::LastTrack => f.write_str("a project keeps at least one track"),
@@ -313,6 +320,18 @@ pub(crate) fn split_in_words(plays: &BarSpan, at_bar: u32) -> String {
         bars_words(&[first, second])
     };
     format!("({}) into {parts}", span_words(plays))
+}
+
+pub(crate) fn clip_at_bars_words(plays: &BarSpan, track: &str) -> String {
+    format!("the clip at {} of {}", span_words(plays), quoted_name(track))
+}
+
+fn usable_clip_name(name: &str) -> Result<String, CommandError> {
+    let wanted = clip_name(name.trim());
+    if wanted.is_empty() {
+        return Err(CommandError::NoClipName);
+    }
+    Ok(wanted)
 }
 
 fn with_part_after(placements: &[ClipPlacement], first: ClipId, second: ClipPlacement) -> Vec<ClipPlacement> {
@@ -551,6 +570,7 @@ impl Project {
             Command::DeleteNotes { notes } => self.delete_notes(notes),
             Command::RestoreNotes { notes } => self.restore_notes(notes),
             Command::SplitClip { clip, bar } => self.split_clip(clip, bar),
+            Command::RenameClip { clip, name } => self.rename_clip(clip, &name),
         }
     }
 
@@ -731,6 +751,13 @@ impl Project {
                 clips: previous_clips,
             },
         ))
+    }
+
+    fn rename_clip(&mut self, clip: ClipId, name: &str) -> Result<Applied, CommandError> {
+        let wanted = usable_clip_name(name)?;
+        let renamed = self.clip_mut(clip).ok_or(CommandError::UnknownClip(clip))?;
+        let was = renamed.renamed(wanted);
+        Ok((Vec::new(), Command::RenameClip { clip, name: was }))
     }
 
     fn split_clip(&mut self, clip: ClipId, bar: u32) -> Result<Applied, CommandError> {
@@ -1089,6 +1116,7 @@ impl Project {
                 self.tracks.iter().any(|t| t.id == *track && t.name == track_name(name.trim()))
             }
             Command::SetTrackSound { track, sound } => self.tracks.iter().any(|t| t.id == *track && t.sound == *sound),
+            Command::RenameClip { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == clip_name(name.trim())),
             Command::QuantiseNotes { notes, step_ticks } => {
                 *step_ticks != 0
                     && notes.iter().all(|r| {

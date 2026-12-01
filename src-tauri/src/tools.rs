@@ -348,12 +348,14 @@ pub(crate) fn change_track(state: tauri::State<'_, AppState>, change: TrackChang
 #[serde(tag = "type", rename_all = "camelCase")]
 pub(crate) enum ClipChangeDto {
     Split { track: String, bar: u32 },
+    Rename { track: String, bar: u32, name: String },
 }
 
 impl ClipChangeDto {
     fn as_asked(&self) -> ClipChange<'_> {
         match self {
             ClipChangeDto::Split { track, bar } => ClipChange::Split { track, bar: *bar },
+            ClipChangeDto::Rename { track, bar, name } => ClipChange::Rename { track, bar: *bar, name },
         }
     }
 }
@@ -974,6 +976,13 @@ mod tests {
         let card = "Split \"Bass\" (bars 1 to 16) into bars 1 to 8 and 9 to 16";
         assert_eq!(clip_change_summary(&settings_change(&[card], false)), done_words(&[card.to_string()]));
         assert!(clip_change_summary(&settings_change(&[card], true)).ends_with(&proposal_discarded_by_this_change_to("clips")));
+    }
+
+    #[test]
+    fn a_rename_from_the_model_becomes_the_cores() {
+        let rename: ClipChangeDto =
+            serde_json::from_str(r#"{"type":"rename","track":"Bass","bar":5,"name":"Fill"}"#).expect("the model's words for a rename");
+        assert_eq!(rename.as_asked(), ClipChange::Rename { track: "Bass", bar: 5, name: "Fill" });
     }
 
     fn track_change(json: &str) -> TrackChangeDto {

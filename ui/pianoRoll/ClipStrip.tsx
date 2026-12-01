@@ -1,5 +1,8 @@
+import { useState } from "react";
+
 import type { ClipId, ClipView } from "../bridge";
-import { clipBlockName, clipBlocks } from "./clipBlocks";
+import { NameBox, renamedUnlessKept } from "../NameBox";
+import { clipBlockName, clipBlocks, type ClipBlock } from "./clipBlocks";
 import type { Viewport } from "./geometry";
 
 export interface ClipStripProps {
@@ -9,27 +12,58 @@ export interface ClipStripProps {
   ticksPerBar: number;
   selected: ClipId | null;
   onPress(clip: ClipId, event: React.MouseEvent<HTMLElement>): void;
+  onRename(clip: ClipId, name: string): Promise<boolean>;
 }
 
-const blockClass = (selected: boolean) => (selected ? "clip-block is-selected" : "clip-block");
+const blockClass = (selected: boolean, renaming: boolean) =>
+  ["clip-block", selected && "is-selected", renaming && "is-renaming"].filter(Boolean).join(" ");
 
-export function ClipStrip({ clips, viewport, gutter, ticksPerBar, selected, onPress }: ClipStripProps) {
+interface BlockNameProps {
+  block: ClipBlock;
+  renaming: boolean;
+  onRename: ClipStripProps["onRename"];
+  onRenamed(): void;
+}
+
+function BlockName({ block, renaming, onRename, onRenamed }: BlockNameProps) {
+  if (!renaming) return block.name;
+  return (
+    <NameBox
+      name={block.name}
+      label="Clip name"
+      className="clip-name-box"
+      onDone={async (typed) => {
+        const kept = await renamedUnlessKept(block.name, (name) => onRename(block.id, name))(typed);
+        if (kept) onRenamed();
+        return kept;
+      }}
+    />
+  );
+}
+
+export function ClipStrip({ clips, viewport, gutter, ticksPerBar, selected, onPress, onRename }: ClipStripProps) {
+  const [renaming, setRenaming] = useState<ClipId | null>(null);
   const blocks = viewport ? clipBlocks(clips, viewport, ticksPerBar) : [];
   return (
     <div className="clip-strip">
       <ul className="clip-lane" role="list" aria-label="Clips" style={{ left: gutter }}>
-        {blocks.map((block) => (
-          <li
-            key={block.id}
-            className={blockClass(block.id === selected)}
-            aria-label={clipBlockName(block)}
-            aria-current={block.id === selected || undefined}
-            style={{ left: block.left, width: block.width }}
-            onMouseDown={(event) => onPress(block.id, event)}
-          >
-            {block.name}
-          </li>
-        ))}
+        {blocks.map((block) => {
+          const isRenaming = block.id === renaming;
+          return (
+            <li
+              key={block.id}
+              className={blockClass(block.id === selected, isRenaming)}
+              aria-label={clipBlockName(block)}
+              aria-current={block.id === selected || undefined}
+              title="Double-click to rename it."
+              style={{ left: block.left, width: block.width }}
+              onMouseDown={isRenaming ? undefined : (event) => onPress(block.id, event)}
+              onDoubleClick={() => setRenaming(block.id)}
+            >
+              <BlockName block={block} renaming={isRenaming} onRename={onRename} onRenamed={() => setRenaming(null)} />
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

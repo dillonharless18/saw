@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::fmt;
 use std::time::SystemTime;
 
-use crate::commands::split_in_words;
+use crate::commands::{clip_at_bars_words, split_in_words};
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
 use crate::bring_back::{BringBackError, BroughtBack, listed, rebuilt};
@@ -11,7 +11,7 @@ use crate::notation::{SettingInWords, bars, bars_long, beat_name, kept_on_one_li
 use crate::{
     ClipId, ClipPlacement, Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId,
-    TrackSetting, Transform, TransformError, TransformTarget, track_name,
+    TrackSetting, Transform, TransformError, TransformTarget, clip_name, track_name,
 };
 
 pub const MAX_VARIATIONS: usize = 9;
@@ -837,12 +837,14 @@ impl std::error::Error for TrackChangeError {}
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ClipChange<'a> {
     Split { track: &'a str, bar: u32 },
+    Rename { track: &'a str, bar: u32, name: &'a str },
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ClipChangeError {
     UnknownTrack { name: String, known: Vec<String> },
     NoBarZero,
+    AlreadyNamed { at: String, name: String },
     Refused(CommandError),
 }
 
@@ -854,6 +856,7 @@ impl fmt::Display for ClipChangeError {
                 write!(f, "there is no track named {}. The tracks are: {}.", quoted_name(name), quoted(known))
             }
             ClipChangeError::NoBarZero => f.write_str("bars count from 1, so there is no bar 0"),
+            ClipChangeError::AlreadyNamed { at, name } => write!(f, "{at} is already named {}", quoted_name(name)),
             ClipChangeError::Refused(reason) => write!(f, "{reason}"),
         }
     }
@@ -1466,7 +1469,25 @@ impl Session {
     fn clip_step(&self, change: ClipChange) -> Result<CardedStep, ClipChangeError> {
         match change {
             ClipChange::Split { track, bar } => self.splitting_clip(track, bar),
+            ClipChange::Rename { track, bar, name } => self.renaming_clip(track, bar, name),
         }
+    }
+
+    fn renaming_clip(&self, track: &str, bar: u32, name: &str) -> Result<CardedStep, ClipChangeError> {
+        let placement = self.clip_asked(track, bar)?;
+        let at = clip_at_bars_words(&self.project.bars_played_by(placement), track);
+        let command = Command::RenameClip {
+            clip: placement.clip,
+            name: name.to_string(),
+        };
+        let wanted = clip_name(name.trim());
+        if self.project.changes_nothing(&command) {
+            return Err(ClipChangeError::AlreadyNamed { at, name: wanted });
+        }
+        Ok(CardedStep {
+            card: format!("Renamed {at} to {}", quoted_name(&wanted)),
+            command,
+        })
     }
 
     fn splitting_clip(&self, track: &str, bar: u32) -> Result<CardedStep, ClipChangeError> {

@@ -580,6 +580,10 @@ enum CommandDto {
         clip_id: u32,
         bar: u32,
     },
+    RenameClip {
+        clip_id: u32,
+        name: String,
+    },
 }
 
 #[derive(Deserialize)]
@@ -648,6 +652,7 @@ impl TryFrom<CommandDto> for Command {
                 sound: sound_called(&sound)?,
             },
             CommandDto::SplitClip { clip_id, bar } => Command::SplitClip { clip: ClipId(clip_id), bar },
+            CommandDto::RenameClip { clip_id, name } => Command::RenameClip { clip: ClipId(clip_id), name },
             CommandDto::SetKey { key: None } => Command::SetKey { key: None },
             CommandDto::SetKey {
                 key: Some(KeyDto { root, scale }),
@@ -1168,6 +1173,13 @@ mod tests {
         );
         assert_eq!(edit(r#"{"type":"removeTrack","trackId":4}"#), Ok(Command::RemoveTrack { track: TrackId(4) }));
         assert_eq!(edit(r#"{"type":"splitClip","clipId":3,"bar":9}"#), Ok(Command::SplitClip { clip: ClipId(3), bar: 9 }));
+        assert_eq!(
+            edit(r#"{"type":"renameClip","clipId":3,"name":"Fill"}"#),
+            Ok(Command::RenameClip {
+                clip: ClipId(3),
+                name: "Fill".to_string(),
+            })
+        );
         assert_eq!(edit(r#"{"type":"setKey","key":null}"#), Ok(Command::SetKey { key: None }));
     }
 

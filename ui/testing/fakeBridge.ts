@@ -624,7 +624,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     clipChanges: [] as ClipChange[],
     refuseClipChange: null as string | null,
     respondClipChange: (change: ClipChange): SettingsResult => {
-      const line = `Split the clip on "${change.track}" at bar ${change.bar}`;
+      const line =
+        change.type === "split"
+          ? `Split the clip on "${change.track}" at bar ${change.bar}`
+          : `Renamed the clip at bar ${change.bar} of "${change.track}" to "${change.name}"`;
       stepsMade += 1;
       afterSteps = { ...afterSteps, doneSteps: [...afterSteps.doneSteps, stepsMade], redoStep: null };
       return { summary: `Done: ${line}.`, changes: [line], step: stepsMade, project: afterSteps };

@@ -84,6 +84,7 @@ const DEFAULT_GRID = 240;
 const NOT_DUPLICATED = "Could not duplicate";
 const NOT_PASTED = "Could not paste";
 const CLIP_NOT_SPLIT = "Could not split the clip";
+const CLIP_NOT_RENAMED = "Could not rename the clip";
 const NOTES_NOT_MOVED = "Could not move the notes";
 const CANT_BRING_BACK = "Can't bring back";
 const NONE_SET_ASIDE: SetAsideView[] = [];
@@ -507,6 +508,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const renameTrack = useCallback(
     (trackId: number, name: string) =>
       showOrSay(handStep(commandStep({ type: "renameTrack", trackId, name })), TRACK_NOT_RENAMED, () => {}),
+    [handStep, showOrSay],
+  );
+
+  const renameClip = useCallback(
+    (clipId: number, name: string) =>
+      showOrSay(handStep(commandStep({ type: "renameClip", clipId, name })), CLIP_NOT_RENAMED, () => {}),
     [handStep, showOrSay],
   );
 
@@ -938,6 +945,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               onAudition={auditionPad}
               onSelect={selectNotes}
               onSelectClip={selectClip}
+              onRenameClip={renameClip}
               onSeek={seek}
               playing={playing}
               viewRequest={viewRequest}

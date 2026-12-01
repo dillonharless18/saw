@@ -66,6 +66,7 @@ export interface PianoRollProps {
   onAudition?(pitch: number): void;
   onSelect(selection: NoteRef[]): void;
   onSelectClip(clip: ClipId): void;
+  onRenameClip(clip: ClipId, name: string): Promise<boolean>;
   onSeek(tick: number): void;
   playing: boolean;
   viewRequest: ViewRequest;
@@ -92,6 +93,7 @@ export function PianoRoll({
   onAudition,
   onSelect,
   onSelectClip,
+  onRenameClip,
   onSeek,
   playing,
   viewRequest,
@@ -280,6 +282,7 @@ export function PianoRoll({
         ticksPerBar={project.ticksPerBar}
         selected={selectedClip}
         onPress={pressClip}
+        onRename={onRenameClip}
       />
       <div ref={containerRef} style={{ flex: 1, minHeight: 0, position: "relative" }}>
         <canvas

@@ -635,9 +635,39 @@ describe("the change_clip tool", () => {
   it("splits the clip a track plays in a bar, taking every field as strict tool use sends it", async () => {
     const bridge = createFakeBridge();
 
-    await changeClipTool(bridge, () => {}).run({ operation: "split", track: "Bass", bar: 9 });
+    await changeClipTool(bridge, () => {}).run({ operation: "split", track: "Bass", bar: 9, name: "" });
 
     expect(bridge.clipChanges).toEqual([{ type: "split", track: "Bass", bar: 9 }]);
+  });
+
+  it("renames the clip a track plays in a bar, taking every field as strict tool use sends it", async () => {
+    const bridge = createFakeBridge();
+    const applied: string[][] = [];
+
+    const result = await changeClipTool(bridge, ({ changes }) => applied.push(changes)).run({ operation: "rename", track: "Bass", bar: 5, name: "Fill" });
+
+    expect(bridge.clipChanges).toEqual([{ type: "rename", track: "Bass", bar: 5, name: "Fill" }]);
+    expect(applied).toEqual([['Renamed the clip at bar 5 of "Bass" to "Fill"']]);
+    expect(result).toBe('Done: Renamed the clip at bar 5 of "Bass" to "Fill".');
+  });
+
+  it("refuses a rename to an empty or blank name without calling the core", async () => {
+    const bridge = createFakeBridge();
+    const run = changeClipTool(bridge, () => {}).run;
+
+    for (const name of ["", "  "]) {
+      await expect(run({ operation: "rename", track: "Bass", bar: 5, name }), JSON.stringify(name)).rejects.toThrow("INVALID_INPUT");
+    }
+    expect(bridge.clipChanges).toEqual([]);
+  });
+
+  it("passes on the core's refusal of the name the clip already has", async () => {
+    const bridge = createFakeBridge();
+    bridge.refuseClipChange = 'nothing was changed: the clip at bars 5 to 8 of "Bass" is already named "Fill"';
+
+    await expect(changeClipTool(bridge, () => {}).run({ operation: "rename", track: "Bass", bar: 5, name: "Fill" })).rejects.toThrow(
+      'is already named "Fill"',
+    );
   });
 
   it("reports what the core did to the app, and its summary to the model", async () => {
@@ -672,14 +702,15 @@ describe("the change_clip tool", () => {
     expect(applied).toEqual([]);
   });
 
-  it("offers one operation, split, with every field required and no field of more than one type", () => {
+  it("offers two operations, split and rename, with every field required and no field of more than one type", () => {
     const { inputSchema } = changeClipTool(createFakeBridge(), () => {}).spec;
     const { properties, required } = inputSchema as { properties: Record<string, { type: unknown; enum?: string[] }>; required: string[] };
 
-    expect(properties.operation).toMatchObject({ type: "string", enum: ["split"] });
+    expect(properties.operation).toMatchObject({ type: "string", enum: ["split", "rename"] });
     expect(properties.track.type).toBe("string");
     expect(properties.bar.type).toBe("integer");
-    expect(required).toEqual(["operation", "track", "bar"]);
+    expect(properties.name.type).toBe("string");
+    expect(required).toEqual(["operation", "track", "bar", "name"]);
     expect(inputSchema).toMatchObject({ additionalProperties: false });
   });
 });

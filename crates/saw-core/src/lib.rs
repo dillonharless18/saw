@@ -282,44 +282,44 @@ impl ClipPlacement {
         ClipPlacement { loop_ticks, ..self }
     }
 
-    pub(crate) fn to_timeline(&self, clip_tick: u64) -> u64 {
+    pub(crate) fn to_timeline(self, clip_tick: u64) -> u64 {
         (self.start_tick + clip_tick).saturating_sub(self.offset_ticks)
     }
 
-    pub(crate) fn clip_ticks(&self, length_ticks: u64) -> Range<u64> {
+    pub(crate) fn clip_ticks(self, length_ticks: u64) -> Range<u64> {
         self.offset_ticks..self.offset_ticks + length_ticks
     }
 
-    pub(crate) fn trimmed_to(&self, clip_tick: u64) -> Self {
-        ClipPlacement { start_tick: self.to_timeline(clip_tick), offset_ticks: clip_tick, ..*self }
+    pub(crate) fn trimmed_to(self, clip_tick: u64) -> Self {
+        ClipPlacement { start_tick: self.to_timeline(clip_tick), offset_ticks: clip_tick, ..self }
     }
 
-    pub(crate) fn ticks_played(&self, length_ticks: u64) -> Range<u64> {
+    pub(crate) fn ticks_played(self, length_ticks: u64) -> Range<u64> {
         let clip_ticks = self.clip_ticks(length_ticks);
         self.to_timeline(clip_ticks.start)..self.to_timeline(clip_ticks.end)
     }
 
-    pub(crate) fn ticks_covered(&self, length_ticks: u64) -> Range<u64> {
+    pub(crate) fn ticks_covered(self, length_ticks: u64) -> Range<u64> {
         let played = self.ticks_played(length_ticks);
         played.start..played.end.max(self.start_tick.saturating_add(self.loop_ticks))
     }
 
-    pub(crate) fn repeats(&self, length_ticks: u64) -> Range<u64> {
+    pub(crate) fn repeats(self, length_ticks: u64) -> Range<u64> {
         self.ticks_played(length_ticks).end..self.ticks_covered(length_ticks).end
     }
 
-    fn shifts_of_each_time_through(&self, length_ticks: u64, heard_until: u64) -> impl Iterator<Item = u64> + use<> {
+    fn shifts_of_each_time_through(self, length_ticks: u64, heard_until: u64) -> impl Iterator<Item = u64> + use<> {
         let room = heard_until.min(self.ticks_covered(length_ticks).end).saturating_sub(self.start_tick);
         let next_time = move |shift: &u64| Some(shift + length_ticks).filter(|next| length_ticks > 0 && *next < room);
         std::iter::successors(Some(0), next_time)
     }
 
-    fn heard_within(&self, clip_length: u64, project_end: u64) -> Range<u64> {
+    fn heard_within(self, clip_length: u64, project_end: u64) -> Range<u64> {
         let cut_at_the_end = self.ticks_played(clip_length).end.min(project_end);
         self.start_tick..cut_at_the_end.max(self.start_tick)
     }
 
-    pub(crate) fn to_clip(&self, tick: u64, reach_ticks: u64) -> Option<u64> {
+    pub(crate) fn to_clip(self, tick: u64, reach_ticks: u64) -> Option<u64> {
         let into_the_placement = tick.checked_sub(self.start_tick)?;
         (into_the_placement < reach_ticks).then_some(into_the_placement + self.offset_ticks)
     }

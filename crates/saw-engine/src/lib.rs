@@ -11,6 +11,7 @@ mod cycle;
 mod drums;
 mod gains;
 mod hum;
+mod keyboard;
 mod live;
 mod mic;
 mod midi;
@@ -36,6 +37,7 @@ mod live_notes;
 
 pub use capture::{Capture, Captured, CapturedBlock, voice_ring};
 pub use hum::{Heard, SungNote, hear, hear_latest};
+pub use keyboard::{FakeKeyboard, KeyboardInput, Keyboards, KeysRouted, KeysShowing, MidiInputs, Port, play_keys};
 pub use live::LiveKeys;
 pub use mic::DefaultMic;
 pub use midi::{KeyEvent, MidiReader};

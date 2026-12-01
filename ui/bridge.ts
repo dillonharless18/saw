@@ -366,6 +366,7 @@ export interface Bridge {
   toggle(): Promise<void>;
   seek(tick: Tick): Promise<void>;
   auditionPad(pitch: Pitch): Promise<void>;
+  trackShowing(trackId: TrackId | null): Promise<void>;
   getProject(): Promise<ProjectView>;
   newProject(meter: TimeSignature): Promise<ProjectView>;
   newFromDemo(): Promise<ProjectView>;
@@ -440,6 +441,7 @@ export const tauriBridge: Bridge = {
   toggle: () => invoke<void>("toggle_playback"),
   seek: (tick) => invoke<void>("seek", { tick }),
   auditionPad: (pitch) => invoke<void>("audition_pad", { pitch }),
+  trackShowing: (trackId) => invoke<void>("track_showing", { trackId }),
   getProject: () => invoke<ProjectView>("get_project"),
   newProject: (meter) => invoke<ProjectView>("new_project", { timeSignature: meter }),
   newFromDemo: () => invoke<ProjectView>("new_from_demo"),

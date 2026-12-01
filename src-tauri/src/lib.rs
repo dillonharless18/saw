@@ -8,7 +8,7 @@ use saw_core::{
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
-use saw_engine::{EngineHandle, Sequence};
+use saw_engine::{EngineHandle, Keyboards, KeysShowing, MidiInputs, Sequence, play_keys};
 use security_framework::passwords::{get_generic_password, set_generic_password};
 use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuEvent};
@@ -17,6 +17,7 @@ use where_saved::WhereSaved;
 
 mod asking;
 mod files;
+mod keyboard;
 mod menus;
 #[cfg(test)]
 mod mic_permission;
@@ -30,6 +31,7 @@ const REPORT_INTERVAL: Duration = Duration::from_millis(33);
 
 struct AppState {
     engine: Arc<Mutex<EngineHandle>>,
+    keys: KeysShowing,
     session: Arc<Mutex<Session>>,
     where_saved: Mutex<WhereSaved>,
     launch_notice: Mutex<Option<String>>,
@@ -1070,6 +1072,13 @@ fn output_words(info: &OutputInfo) -> String {
     )
 }
 
+fn keyboard_words(keyboards: &Keyboards) -> Vec<String> {
+    match keyboards.names() {
+        [] => vec!["midi input: none".to_string()],
+        names => names.iter().map(|name| format!("midi input: {name}")).collect(),
+    }
+}
+
 fn launch_project() -> Project {
     Project::empty(TimeSignature::new(4, 4))
 }
@@ -1081,9 +1090,13 @@ pub fn run() {
 
     let project = launch_project();
     handle.load(Sequence::from_project(&project, info.sample_rate));
+    let live_keys = handle.take_live_keys().expect("the live keys are handed out once, here");
+    let (keys, keyboards) = play_keys(MidiInputs, live_keys);
+    keyboard_words(&keyboards).iter().for_each(|words| eprintln!("{words}"));
 
     let state = AppState {
         engine: Arc::new(Mutex::new(handle)),
+        keys,
         session: Arc::new(Mutex::new(Session::new(project))),
         where_saved: Mutex::new(WhereSaved::NotYet),
         launch_notice: Mutex::new(None),
@@ -1124,6 +1137,7 @@ pub fn run() {
             add_track,
             duplicate_track,
             audition_pad,
+            keyboard::track_showing,
             apply_command,
             apply_commands,
             undo,
@@ -1157,6 +1171,8 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use saw_engine::{FakeKeyboard, KeyboardInput};
+
     use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json, rewrite_bar_1};
     use saw_core::{Clip, NotesWrite, TrackChange, Transform, TransformTarget};
 
@@ -1775,6 +1791,14 @@ mod tests {
         assert!(transport.changed_to(stopped));
         assert_eq!(TRANSPORT_EVENT, "transport");
         assert_eq!(page_json(playing), serde_json::json!({ "playing": true }));
+    }
+
+    #[test]
+    fn each_midi_input_opened_is_named_in_the_log_or_none_is_said() {
+        let opened = |names: &[&str]| keyboard_words(&FakeKeyboard::named(names).open(Arc::new(|_, _| {})));
+
+        assert_eq!(opened(&["Keystation 49", "SAW scale"]), ["midi input: Keystation 49", "midi input: SAW scale"]);
+        assert_eq!(opened(&[]), ["midi input: none"]);
     }
 
     #[test]

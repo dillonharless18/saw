@@ -461,6 +461,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async auditionPad(pitch: number) {
       fake.auditions.push(pitch);
     },
+    tracksShowing: [] as (number | null)[],
+    async trackShowing(trackId: number | null) {
+      fake.tracksShowing.push(trackId);
+    },
     async getProject() {
       fake.projectCalls += 1;
       return project;

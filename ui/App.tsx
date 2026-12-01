@@ -437,6 +437,10 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   useEffect(() => bridge.onTransport((transport) => setPlaying(transport.playing)), [bridge]);
 
+  useEffect(() => {
+    bridge.trackShowing(shownTrack).catch((error) => console.error("could not tell the keyboard which track shows:", error));
+  }, [bridge, shownTrack]);
+
   const toggle = useCallback(() => {
     bridge.toggle().catch((error) => console.error("could not start or stop playback:", error));
   }, [bridge]);

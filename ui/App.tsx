@@ -67,6 +67,7 @@ import {
   type Sound,
   type TrackSetting,
   type EditResult,
+  type HandStep,
   type Hearing,
   type NamedProject,
   type NoteRef,
@@ -528,9 +529,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [handStep, showOrSay, chooseTrack],
   );
 
-  const editOrSay = useCallback(
-    (command: EditCommand, refused: string) => showOrSay(handStep(commandStep(command)), refused, () => {}),
+  const stepOrSay = useCallback(
+    (step: HandStep, refused: string) => showOrSay(handStep(step), refused, () => {}),
     [handStep, showOrSay],
+  );
+  const editOrSay = useCallback(
+    (command: EditCommand, refused: string) => stepOrSay(commandStep(command), refused),
+    [stepOrSay],
   );
 
   const renameTrack = useCallback(

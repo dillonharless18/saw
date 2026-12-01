@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ToolCall } from "../model/provider";
+import { askClaudeAndLeaveTheBox } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { answerDiscardPrompt, discardPrompt, findDiscardPrompt } from "../testing/discardPrompt";
 import { renderLoaded } from "../testing/renderLoaded";
@@ -47,10 +48,7 @@ function theCoreSetsTheProposalAsideOnEachStep(bridge: Fake) {
 }
 
 async function askClaude(user: User, words: string, answer: string) {
-  await user.click(screen.getByLabelText("Ask Claude"));
-  await user.keyboard(`${words}{Enter}`);
-  await screen.findByText(answer);
-  (document.activeElement as HTMLElement).blur();
+  await askClaudeAndLeaveTheBox(user, words, answer);
   return screen.getAllByRole("group", { name: "Proposed change" }).at(-1) as HTMLElement;
 }
 

@@ -6,3 +6,8 @@ export async function askClaude(user: ReturnType<typeof userEvent.setup>, questi
   await user.keyboard(`${question}{Enter}`);
   await screen.findByText(reply);
 }
+
+export async function askClaudeAndLeaveTheBox(user: ReturnType<typeof userEvent.setup>, question: string, reply: string) {
+  await askClaude(user, question, reply);
+  (document.activeElement as HTMLElement).blur();
+}

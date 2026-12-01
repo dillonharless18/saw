@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ToolCall } from "../model/provider";
+import { askClaudeAndLeaveTheBox } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { answerDiscardPrompt, discardPrompt, findDiscardPrompt } from "../testing/discardPrompt";
 import { renderLoaded } from "../testing/renderLoaded";
@@ -42,18 +43,9 @@ async function renderApp(scripts: Script[] = proposes) {
   return { bridge, canvas, user: userEvent.setup() };
 }
 
-const chatBox = () => screen.findByLabelText("Ask Claude") as Promise<HTMLTextAreaElement>;
-
-async function ask(user: ReturnType<typeof userEvent.setup>, words: string, answer: string) {
-  await user.click(await chatBox());
-  await user.keyboard(`${words}{Enter}`);
-  await screen.findByText(answer);
-  (document.activeElement as HTMLElement).blur();
-}
-
 async function withAProposalOpen(scripts: Script[] = proposes) {
   const app = await renderApp(scripts);
-  await ask(app.user, "make this busier", WROTE);
+  await askClaudeAndLeaveTheBox(app.user, "make this busier", WROTE);
   const card = screen.getAllByRole("group", { name: "Proposed change" }).at(-1) as HTMLElement;
   return { ...app, card };
 }
@@ -147,8 +139,8 @@ describe("a hand edit that would set the open proposal aside", () => {
   it("asks on a chat card's Undo, and sends the undo of that step only on Discard proposal", async () => {
     const { bridge, user } = await renderApp([asks(settingsCall), says(SPED_UP), ...proposes]);
     theWriteKeepsTheSpeedUpDone(bridge);
-    await ask(user, "a bit faster", SPED_UP);
-    await ask(user, "make this busier", WROTE);
+    await askClaudeAndLeaveTheBox(user, "a bit faster", SPED_UP);
+    await askClaudeAndLeaveTheBox(user, "make this busier", WROTE);
     const settingsCard = await screen.findByRole("group", { name: "Project changed" });
 
     await user.click(within(settingsCard).getByRole("button", { name: "Undo" }));
@@ -244,7 +236,7 @@ describe("Claude replacing the open proposal", () => {
   it("asks nothing: the open proposal is set aside with no prompt", async () => {
     const { bridge, card, user } = await withAProposalOpen([...proposes, asks(writeCall("w2")), says(WROTE_AGAIN)]);
 
-    await ask(user, "try again", WROTE_AGAIN);
+    await askClaudeAndLeaveTheBox(user, "try again", WROTE_AGAIN);
 
     expect(discardPrompt()).toBeNull();
     expect(bridge.wouldSetAsideCalls).toEqual([]);

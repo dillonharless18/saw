@@ -277,10 +277,14 @@ fn a_write_of_two_stretches_into_one_proposal_fills_only_the_bars_written() {
     );
 }
 
+fn copy_of(track: Option<&str>, from: (u32, u32), to_start_bar: u32) -> BarsCopy<'_> {
+    BarsCopy { track, from_start_bar: from.0, from_end_bar: from.1, to_start_bar, times: 1, variation: None, into: None }
+}
+
 #[test]
 fn a_copy_into_empty_bars_makes_the_clip_there_too() {
     let mut keys = keys_without_the_hook();
-    let copy = BarsCopy { track: Some("Keys"), from_start_bar: 1, from_end_bar: 1, to_start_bar: 10, times: 1, variation: None, into: None };
+    let copy = copy_of(Some("Keys"), (1, 1), 10);
     let id = keys.session.copy_bars(copy).expect("a copy into empty bars is proposed").id;
 
     keys.session.accept(id).unwrap();
@@ -301,10 +305,6 @@ fn a_transform_across_a_gap_makes_no_clip_in_it() {
     keys.session.accept(id).unwrap();
 
     assert_eq!(placed(keys.session.project(), keys.track), before);
-}
-
-fn copy_of(track: Option<&str>, from: (u32, u32), to_start_bar: u32) -> BarsCopy<'_> {
-    BarsCopy { track, from_start_bar: from.0, from_end_bar: from.1, to_start_bar, times: 1, variation: None, into: None }
 }
 
 #[test]

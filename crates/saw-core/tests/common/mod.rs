@@ -173,10 +173,20 @@ pub fn a_note_not_in_the_clip_of(real: NoteRef) -> NoteRef {
     NoteRef { note: NoteId(99), ..real }
 }
 
+pub fn heard_from(p: &Project, clip: ClipId) -> Vec<(NoteRef, u64)> {
+    p.timeline_notes().iter().filter(|n| n.id.clip == clip).map(|n| (n.id, n.start_tick)).collect()
+}
+
+pub fn ticks_heard_from(p: &Project, clip: ClipId) -> Vec<u64> {
+    heard_from(p, clip).iter().map(|(_, tick)| *tick).collect()
+}
+
+pub fn lengthened(p: &Project, clip: ClipId, length_ticks: u64) -> Command {
+    Command::RestoreExtent { bars: p.length_bars(), loop_range: p.loop_range(), clip_lengths: vec![(clip, length_ticks)] }
+}
+
 pub fn set_clip_length(p: &mut Project, clip: ClipId, ticks: u64) {
-    let (bars, loop_range) = (p.length_bars(), p.loop_range());
-    p.apply(Command::RestoreExtent { bars, loop_range, clip_lengths: vec![(clip, ticks)] })
-        .expect("a clip can be given any length");
+    p.apply(lengthened(p, clip, ticks)).expect("a clip can be given any length");
 }
 
 pub fn reopened_with_glide_ms(p: &Project, track: TrackId, ms: Value) -> Result<Project, String> {

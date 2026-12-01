@@ -1,6 +1,6 @@
 mod common;
 
-use common::{clip_ids_in_list_order, four_four_bars_long, intro_fill_and_chorus_holding, placed, quarter_note, saved_json, IntroFillAndChorus, BAR, C4, E4, G4, QUARTER};
+use common::{clip_ids_in_list_order, four_four_bars_long, heard_from, intro_fill_and_chorus_holding, lengthened, placed, quarter_note, saved_json, ticks_heard_from, IntroFillAndChorus, BAR, C4, E4, G4, QUARTER};
 use saw_core::{Clip, ClipChange, ClipEdge, ClipId, ClipPlacement, Command, NoteRef, Project, Session, TrackId, Transform, TransformError, TransformTarget};
 
 const FOUR_BARS: u64 = 4 * BAR;
@@ -36,17 +36,9 @@ fn claude_moves(keys: &mut Keys, bar: u32, to_bar: u32) -> Result<Vec<String>, S
         .map_err(|refusal| refusal.to_string())
 }
 
-fn heard_from(p: &Project, clip: ClipId) -> Vec<(NoteRef, u64)> {
-    p.timeline_notes().iter().filter(|n| n.id.clip == clip).map(|n| (n.id, n.start_tick)).collect()
-}
-
 fn refs_of(p: &Project, clip: ClipId) -> Vec<NoteRef> {
     let held = p.clip(clip).expect("the clip is there");
     held.notes().iter().map(|(note, _)| NoteRef { clip, note: *note }).collect()
-}
-
-fn lengthened(p: &Project, clip: ClipId, length_ticks: u64) -> Command {
-    Command::RestoreExtent { bars: p.length_bars(), loop_range: p.loop_range(), clip_lengths: vec![(clip, length_ticks)] }
 }
 
 #[test]
@@ -59,9 +51,8 @@ fn a_move_over_the_end_of_another_clip_shortens_it_and_hides_the_notes_it_covers
     let p = keys.session.project();
     assert_eq!(placed(p, keys.track), vec![(keys.fill, BAR_6, BAR), (keys.chorus, BAR_9, FOUR_BARS), (keys.intro, BAR_13, FOUR_BARS)]);
     assert_eq!(refs_of(p, keys.chorus), chorus_refs, "the covered notes are kept in the clip");
-    let heard: Vec<u64> = heard_from(p, keys.chorus).iter().map(|(_, tick)| *tick).collect();
-    assert_eq!(heard, vec![BAR_9, BAR_10], "the notes in bars 13 to 16 are hidden");
-    assert_eq!(heard_from(p, keys.intro).first().map(|(_, tick)| *tick), Some(BAR_13));
+    assert_eq!(ticks_heard_from(p, keys.chorus), vec![BAR_9, BAR_10], "the notes in bars 13 to 16 are hidden");
+    assert_eq!(ticks_heard_from(p, keys.intro).first().copied(), Some(BAR_13));
 }
 
 #[test]
@@ -272,10 +263,8 @@ fn a_clip_moved_into_the_middle_of_another_leaves_three_clips_the_part_after_a_n
     assert_eq!(refs_of(p, pad.pad), pad_refs[..3].to_vec(), "the part before keeps its notes up to the moved clip's end, under their ids");
     assert_eq!(notes_held(p, pad.pad), vec![0, BAR_9, BAR_11]);
     assert_eq!(notes_held(p, after), vec![0, 2 * BAR + QUARTER], "the part after holds the notes from bar 13 on");
-    let heard_of_pad: Vec<u64> = heard_from(p, pad.pad).iter().map(|(_, tick)| *tick).collect();
-    assert_eq!(heard_of_pad, vec![0], "the notes the moved clip covers are hidden");
-    let heard_after: Vec<u64> = heard_from(p, after).iter().map(|(_, tick)| *tick).collect();
-    assert_eq!(heard_after, vec![BAR_13, BAR_15 + QUARTER], "the notes after the moved clip are heard where they were");
+    assert_eq!(ticks_heard_from(p, pad.pad), vec![0], "the notes the moved clip covers are hidden");
+    assert_eq!(ticks_heard_from(p, after), vec![BAR_13, BAR_15 + QUARTER], "the notes after the moved clip are heard where they were");
     assert_eq!(pad.session.done_step_ids().len(), 1, "the whole gesture is one step");
 }
 
@@ -379,10 +368,6 @@ const TWO_BARS: u64 = 2 * BAR;
 
 fn placement_of(p: &Project, clip: ClipId) -> ClipPlacement {
     p.tracks().iter().flat_map(|t| &t.placements).find(|placed| placed.clip == clip).copied().expect("the clip is placed")
-}
-
-fn ticks_heard_from(p: &Project, clip: ClipId) -> Vec<u64> {
-    heard_from(p, clip).iter().map(|(_, tick)| *tick).collect()
 }
 
 fn heard_from_on(before: &[(NoteRef, u64)], ticks: std::ops::Range<u64>) -> Vec<(NoteRef, u64)> {

@@ -1,6 +1,6 @@
 mod common;
 
-use common::{four_four_bars_long, placed, quarter_note, BAR, C4, E4, G4, QUARTER};
+use common::{four_four_bars_long, heard_from, placed, quarter_note, ticks_heard_from, BAR, C4, E4, G4, QUARTER};
 use saw_core::{Clip, ClipChange, ClipId, Command, HandStep, NoteRef, NotesWrite, Project, Session, TrackId, WhySetAside};
 
 const BARS: u32 = 16;
@@ -37,10 +37,6 @@ fn move_clip(session: &mut Session, clip: ClipId, start_tick: u64) -> Result<(),
         .edit(vec![Command::MoveClip { clip, start_tick }])
         .map(|notes| assert_eq!(notes, vec![], "a move reports no notes to select"))
         .map_err(|refusal| refusal.to_string())
-}
-
-fn heard_from(p: &Project, clip: ClipId) -> Vec<(NoteRef, u64)> {
-    p.timeline_notes().iter().filter(|n| n.id.clip == clip).map(|n| (n.id, n.start_tick)).collect()
 }
 
 fn placements_as_stored(p: &Project, track: TrackId) -> Vec<(ClipId, u64)> {
@@ -156,8 +152,7 @@ fn a_move_that_reaches_past_the_project_end_hides_the_notes_there() {
 
     move_clip(&mut keys.session, keys.chorus, BAR_15).unwrap();
 
-    let heard: Vec<u64> = heard_from(keys.session.project(), keys.chorus).iter().map(|(_, tick)| *tick).collect();
-    assert_eq!(heard, vec![BAR_15, BAR_15 + QUARTER], "the note in the clip's third bar lies past bar 16");
+    assert_eq!(ticks_heard_from(keys.session.project(), keys.chorus), vec![BAR_15, BAR_15 + QUARTER], "the note in the clip's third bar lies past bar 16");
     assert_eq!(keys.session.project().clip(keys.chorus).expect("the clip is there").notes().len(), 3, "and is kept");
 }
 

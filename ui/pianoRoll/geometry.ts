@@ -41,7 +41,17 @@ export interface NoteLike {
 
 export type RowMark = "root" | "scale" | "none";
 
-export function rowInKey(pitch: number, key: { root: number; pitchClasses: readonly number[] } | null): RowMark {
+interface RollKey {
+  root: number;
+  pitchClasses: readonly number[];
+}
+
+interface RollPad {
+  pitch: number;
+  name: string;
+}
+
+export function rowInKey(pitch: number, key: RollKey | null): RowMark {
   if (!key) return "none";
   const pitchClass = pitch % 12;
   if (pitchClass === key.root) return "root";
@@ -57,11 +67,11 @@ export interface RollRow {
   mark: RowMark;
 }
 
-function padRow(pad: { pitch: number; name: string }): RollRow {
+function padRow(pad: RollPad): RollRow {
   return { pitch: pad.pitch, label: pad.name, band: "pad", mark: "none" };
 }
 
-function keyRow(pitch: number, key: { root: number; pitchClasses: readonly number[] } | null): RollRow {
+function keyRow(pitch: number, key: RollKey | null): RollRow {
   return {
     pitch,
     label: pitch % 12 === 0 ? pitchName(pitch) : null,
@@ -72,8 +82,8 @@ function keyRow(pitch: number, key: { root: number; pitchClasses: readonly numbe
 
 export function rollRows(
   range: PitchRange,
-  key: { root: number; pitchClasses: readonly number[] } | null,
-  pads: readonly { pitch: number; name: string }[] | null,
+  key: RollKey | null,
+  pads: readonly RollPad[] | null,
 ): RollRow[] {
   if (pads) return [...pads].reverse().map(padRow);
   const rows: RollRow[] = [];

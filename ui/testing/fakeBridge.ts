@@ -834,7 +834,8 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async pickVariation(id: number, trackId: number | null, index: number): Promise<ProjectView> {
       fake.pickCalls.push({ trackId, index });
       const open = fake.openProposal;
-      if (open && open.id === id && index < open.variations.length) {
+      const onARow = trackId === null || open?.tracks.some((row) => row.trackId === trackId);
+      if (open && open.id === id && index < open.variations.length && onARow) {
         fake.picks = withPick(fake.picks, trackId, index);
         fake.openProposal = { ...open, ...picksShown(open.variations), hearing: "proposal", notApplied: null };
       }
@@ -847,7 +848,9 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       const open = fake.openProposal;
       const index = open?.variations.findIndex((v) => v.label === variation) ?? -1;
       if (!open || index < 0) throw `nothing was picked: the open proposal has no variation "${variation}".`;
-      const proposal = await fake.pickVariation(open.id, track === "" ? null : (idOfTrackNamed(project, track) ?? null), index);
+      const trackId = track === "" ? null : open.tracks.find((row) => row.name === track)?.trackId;
+      if (trackId === undefined) throw `nothing was picked: the open proposal does not change a track named "${track}".`;
+      const proposal = await fake.pickVariation(open.id, trackId, index);
       return { summary: `Picked variation "${variation}".`, project: proposal };
     },
     async hear(side: Hearing): Promise<ProjectView> {

@@ -213,6 +213,7 @@ pub enum CommandError {
         end_tick: u64,
         ticks_per_beat: u64,
     },
+    NothingPicked,
 }
 
 impl fmt::Display for CommandError {
@@ -250,6 +251,9 @@ impl fmt::Display for CommandError {
                 end_tick,
                 ticks_per_beat,
             } => write!(f, "a cycle must be at least one beat ({ticks_per_beat} ticks) long; got {start_tick} to {end_tick}"),
+            CommandError::NothingPicked => f.write_str(
+                "every track is picked from a variation that leaves it as it is, so accepting would change nothing; pick a variation that changes a track",
+            ),
         }
     }
 }

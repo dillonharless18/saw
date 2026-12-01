@@ -1,7 +1,7 @@
 mod common;
 
 use common::{C4, E4, QUARTER, project_with};
-use saw_core::{Command, Hearing, Note, NotesWrite, PickError, Picked, Session, Sound, TrackId};
+use saw_core::{Command, CommandError, Hearing, Note, NotesWrite, PickError, Picked, PickedRow, Session, Sound, TrackId};
 
 const G4: u8 = 67;
 
@@ -138,7 +138,8 @@ fn each_track_some_variation_changes_has_a_row_with_its_pick_and_its_picked_part
     s.pick_variation(id, Some(bass), 2);
 
     let open = s.proposal().unwrap();
-    let rows: Vec<(TrackId, &str, usize, usize)> = open.rows().iter().map(|row| (row.track, row.name, row.picked, row.notes_changed())).collect();
+    let notes_changed = |row: &PickedRow| row.part.map_or(0, |part| part.changed.notes);
+    let rows: Vec<(TrackId, &str, usize, usize)> = open.rows().iter().map(|row| (row.track, row.name, row.picked, notes_changed(row))).collect();
 
     assert_eq!(rows, [(synth, "Synth", 0, 2), (bass, "Bass", 2, 1), (drums, "Drums", 0, 1), (keys, "Keys", 0, 0)]);
 }
@@ -234,10 +235,9 @@ fn claude_is_told_what_was_picked_and_that_the_music_has_not_changed() {
 fn claude_s_pick_is_refused_saying_what_there_is_to_pick_from() {
     let FourTracks { mut s, .. } = three_variations_on_four_tracks();
 
-    assert_eq!(
-        s.pick_variation_named("Bass", "four"),
-        Err(PickError::UnknownVariation { label: "four".to_string(), labels: vec![ONE.to_string(), TWO.to_string(), THREE.to_string()] })
-    );
+    let unknown = s.pick_variation_named("Bass", "four").unwrap_err();
+    assert_eq!(unknown, PickError::UnknownVariation { label: "four".to_string(), labels: vec![ONE.to_string(), TWO.to_string(), THREE.to_string()] });
+    assert_eq!(unknown.to_string(), "nothing was picked: the open proposal has no variation \"four\". Its variations: \"one\", \"two\", \"three\".");
     let refused = s.pick_variation_named("Lead", ONE).unwrap_err();
     assert_eq!(refused, PickError::NotOnTheProposal { name: "Lead".to_string(), tracks: ["Synth", "Bass", "Drums", "Keys"].map(String::from).to_vec() });
     assert_eq!(
@@ -246,7 +246,12 @@ fn claude_s_pick_is_refused_saying_what_there_is_to_pick_from() {
          Name one of those, or give \"\" to pick for every track."
     );
     s.reject();
-    assert_eq!(s.pick_variation_named("Bass", ONE), Err(PickError::NothingOpen));
+    let nothing_open = s.pick_variation_named("Bass", ONE).unwrap_err();
+    assert_eq!(nothing_open, PickError::NothingOpen);
+    assert_eq!(
+        nothing_open.to_string(),
+        "nothing was picked: no proposal is open. There is nothing to pick from until you propose variations with write_notes."
+    );
 }
 
 #[test]
@@ -255,7 +260,51 @@ fn claude_cannot_pick_in_a_single_change_with_no_variations() {
     let mut s = Session::new(p);
     s.write_notes(NotesWrite::new("Synth", 3, 3, "3.1.000 E4 1/4 v100")).unwrap();
 
-    assert_eq!(s.pick_variation_named("Synth", ""), Err(PickError::NoVariations));
+    let refused = s.pick_variation_named("Synth", "").unwrap_err();
+    assert_eq!(refused, PickError::NoVariations);
+    assert_eq!(
+        refused.to_string(),
+        "nothing was picked: the open proposal is a single change with no variations to pick from. To offer a choice, propose \
+         variations, each with its own label."
+    );
+}
+
+#[test]
+fn a_track_no_variation_really_changes_has_no_row_and_cannot_be_picked_for() {
+    let (p, synth) = project_with(vec![Note::new(C4, 0, QUARTER, 100)]);
+    let mut s = Session::new(p);
+    s.edit(vec![Command::AddTrack { name: "Bass".to_string(), sound: Sound::Bass }]).unwrap();
+    let id = write(&mut s, "Synth", ONE, None, "3.1.000 C4 1/4 v100");
+    write(&mut s, "Bass", ONE, Some(id), &bass_line("C2"));
+    write(&mut s, "Bass", TWO, Some(id), &bass_line("D2"));
+
+    assert!(!s.pick_variation(id, Some(synth), 1));
+    assert_eq!(s.pick_variation_named("Synth", TWO), Err(PickError::NotOnTheProposal { name: "Synth".to_string(), tracks: vec!["Bass".to_string()] }));
+    assert_eq!(s.proposal().unwrap().rows().iter().map(|row| row.name).collect::<Vec<_>>(), ["Bass"]);
+}
+
+#[test]
+fn accepting_with_every_track_picked_from_a_variation_that_leaves_it_alone_is_refused_and_keeps_the_proposal_open() {
+    let (p, _) = project_with(vec![]);
+    let mut s = Session::new(p);
+    s.edit(vec![Command::AddTrack { name: "Bass".to_string(), sound: Sound::Bass }]).unwrap();
+    let bass = s.project().tracks()[1].id;
+    let synth = s.project().tracks()[0].id;
+    let id = write(&mut s, "Synth", ONE, None, "3.1.000 E4 1/4 v100");
+    write(&mut s, "Bass", TWO, Some(id), &bass_line("C2"));
+    s.pick_variation(id, Some(synth), 1);
+    s.pick_variation(id, Some(bass), 0);
+    let steps = s.done_step_ids();
+
+    let refused = s.accept(id).unwrap_err();
+
+    assert_eq!(refused, CommandError::NothingPicked);
+    assert_eq!(s.not_applied(), Some(refused.to_string().as_str()));
+    assert_eq!(s.proposal().map(|open| open.id), Some(id), "still open");
+    assert_eq!(s.done_step_ids(), steps, "no step");
+    assert!(s.set_aside().is_empty());
+    s.pick_variation(id, Some(bass), 1);
+    assert!(s.accept(id).unwrap().is_some());
 }
 
 #[test]

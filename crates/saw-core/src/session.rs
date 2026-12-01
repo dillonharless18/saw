@@ -167,12 +167,6 @@ pub struct PickedRow<'a> {
     pub part: Option<&'a Part>,
 }
 
-impl PickedRow<'_> {
-    pub fn notes_changed(&self) -> usize {
-        self.part.map_or(0, |part| part.changed.notes)
-    }
-}
-
 impl Proposal {
     pub fn tracks(&self) -> Vec<TrackId> {
         self.all_parts().fold(Vec::new(), |mut tracks, part| {
@@ -204,7 +198,15 @@ impl Proposal {
     }
 
     pub fn rows(&self) -> Vec<PickedRow<'_>> {
-        self.tracks().into_iter().filter(|&track| self.changes(track)).map(|track| self.row_of(track)).collect()
+        self.tracks_with_rows().into_iter().map(|track| self.row_of(track)).collect()
+    }
+
+    fn tracks_with_rows(&self) -> Vec<TrackId> {
+        self.tracks().into_iter().filter(|&track| self.changes(track)).collect()
+    }
+
+    pub fn offers_variations(&self) -> bool {
+        !self.variations.iter().any(|v| v.label == PLAIN)
     }
 
     fn changes(&self, track: TrackId) -> bool {
@@ -223,7 +225,7 @@ impl Proposal {
     }
 
     fn can_pick(&self, track: Option<TrackId>, variation: usize) -> bool {
-        variation < self.variations.len() && track.is_none_or(|track| self.tracks().contains(&track))
+        variation < self.variations.len() && track.is_none_or(|track| self.tracks_with_rows().contains(&track))
     }
 
     fn position_of(&self, label: &str) -> Option<usize> {
@@ -402,7 +404,7 @@ fn tracks_changed_in_words(changed: &[String]) -> String {
 }
 
 fn variations_offered_in_words(open: &Proposal, name_now: &dyn Fn(&PickedRow) -> String) -> String {
-    if open.variations.iter().any(|v| v.label == PLAIN) {
+    if !open.offers_variations() {
         return String::new();
     }
     let labels: Vec<String> = open.variations.iter().map(|v| quoted_name(&v.label)).collect();
@@ -457,8 +459,13 @@ pub enum PickError {
 impl fmt::Display for PickError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            PickError::NothingOpen => f.write_str("nothing was picked: no proposal is open."),
-            PickError::NoVariations => f.write_str("nothing was picked: the open proposal is a single change with no variations to pick from."),
+            PickError::NothingOpen => {
+                f.write_str("nothing was picked: no proposal is open. There is nothing to pick from until you propose variations with write_notes.")
+            }
+            PickError::NoVariations => f.write_str(
+                "nothing was picked: the open proposal is a single change with no variations to pick from. To offer a choice, propose \
+                 variations, each with its own label.",
+            ),
             PickError::UnknownVariation { label, labels } => write!(
                 f,
                 "nothing was picked: the open proposal has no variation {}. Its variations: {}.",
@@ -1917,7 +1924,7 @@ impl Session {
 
     pub fn pick_variation_named(&mut self, track: &str, label: &str) -> Result<Picked, PickError> {
         let open = self.proposal.as_ref().ok_or(PickError::NothingOpen)?;
-        if open.variations.iter().any(|v| v.label == PLAIN) {
+        if !open.offers_variations() {
             return Err(PickError::NoVariations);
         }
         let variation = open.position_of(label).ok_or_else(|| PickError::UnknownVariation {
@@ -1934,7 +1941,7 @@ impl Session {
         if name.is_empty() {
             return Ok(None);
         }
-        let tracks = open.tracks();
+        let tracks = open.tracks_with_rows();
         let named = self.project.tracks().iter().find(|track| track.name == name && tracks.contains(&track.id));
         named.map(|track| Some(track.id)).ok_or_else(|| PickError::NotOnTheProposal {
             name: name.to_string(),
@@ -1947,7 +1954,13 @@ impl Session {
         let Some(open) = self.proposal.as_ref().filter(|open| open.id == id) else {
             return Ok(None);
         };
-        match self.history.apply(&mut self.project, commands_of(open.picked())) {
+        let picked = open.picked();
+        if picked.is_empty() {
+            let refused = CommandError::NothingPicked;
+            self.refused_accept = Some(RefusedAccept::of(open, refused.to_string()));
+            return Err(refused);
+        }
+        match self.history.apply(&mut self.project, commands_of(picked)) {
             Ok(added) => {
                 self.refused_accept = None;
                 self.take_open_proposal();

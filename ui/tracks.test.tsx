@@ -486,6 +486,7 @@ describe("a proposal that changes several tracks", () => {
 
     expect(await within(card).findByText(/^Accepted: /)).toBeTruthy();
     expect(bridge.acceptCalls).toEqual([1]);
+    expect(within(card).getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Drums: 1 note · 1 new", "Bass: 1 note · 1 new"]);
   });
 
   it("picks one variation on every track from a tab, after rows were picked one by one", async () => {

@@ -1331,6 +1331,7 @@ describe("a field of a tool that is not in use", () => {
 describe("the pick_variation tool", () => {
   async function twoVariations() {
     const bridge = createFakeBridge();
+    bridge.nextProposal = { ...bridge.nextProposal, added: [{ pitch: 60, startTick: 0, durationTicks: 240, velocity: 100 }] };
     for (const variation of ["busy", "sparse"]) {
       await bridge.writeNotes({ track: "Synth", startBar: 1, endBar: 1, notes: "", variation, into: bridge.openProposal?.id ?? null });
     }

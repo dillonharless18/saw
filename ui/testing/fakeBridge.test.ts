@@ -212,6 +212,15 @@ describe("the fake bridge's pickVariation", () => {
     const picked = await fake.pickVariationNamed("Bass", "Busy");
     expect(picked.project.proposal?.tracks.map((row) => row.picked)).toEqual([1, 0]);
     await expect(fake.pickVariationNamed("Bass", "Loud")).rejects.toMatch(/no variation "Loud"/);
+    await expect(fake.pickVariationNamed("Drums", "Busy")).rejects.toMatch(/does not change a track named "Drums"/);
+  });
+
+  it("leaves the picks as they are for a track with no row", async () => {
+    const fake = await busyAndSparseOnBothTracks();
+
+    await fake.pickVariation(1, 9, 1);
+
+    expect(fake.openProposal?.pickedForAll).toBe(0);
   });
 });
 

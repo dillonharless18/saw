@@ -671,7 +671,7 @@ fn breath_seed(key: NoteKey) -> u32 {
 
 const NEVER_ZERO: u32 = 1;
 
-fn lowpass_coeff_at(hz: f32, sample_rate: f32) -> f32 {
+pub(crate) fn lowpass_coeff_at(hz: f32, sample_rate: f32) -> f32 {
     1.0 - (-TAU * hz / sample_rate).exp()
 }
 

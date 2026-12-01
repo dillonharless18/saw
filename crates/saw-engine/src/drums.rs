@@ -5,7 +5,7 @@ use saw_core::Pad;
 use crate::gains::Gains;
 use crate::route::Route;
 use crate::stereo::Stereo;
-use crate::synth::{NoteKey, TOP_VELOCITY};
+use crate::synth::{NoteKey, TOP_VELOCITY, lowpass_coeff_at};
 
 const HITS: usize = 16;
 const OVER_BELOW: f32 = 1e-4;
@@ -306,7 +306,7 @@ impl DrumKit {
             hits: [Hit::NONE; HITS],
             tuning: Tuning {
                 sample_rate: sr,
-                snare_low: 1.0 - (-TAU * SNARE_NOISE_ABOVE_HZ / sr).exp(),
+                snare_low: lowpass_coeff_at(SNARE_NOISE_ABOVE_HZ, sr),
                 clap_band: StateVariableFilter::new(CLAP_HZ, CLAP_RESONANCE, sr),
                 hat_high: StateVariableFilter::new(HAT_ABOVE_HZ.min(HIGHEST_FILTER_SHARE_OF_RATE * sr), HAT_RESONANCE, sr),
                 attack_step: 1.0 / (ATTACK_S * sr),

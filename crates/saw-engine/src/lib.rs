@@ -11,6 +11,7 @@ mod cycle;
 mod drums;
 #[cfg(test)]
 mod each_track_on_its_own_strip;
+mod hum;
 mod mic;
 mod offline;
 pub mod output;
@@ -25,6 +26,7 @@ mod voice;
 mod when_heard;
 
 pub use capture::{Capture, Captured, CapturedBlock, voice_ring};
+pub use hum::{Heard, SungNote, hear, hear_latest};
 pub use mic::DefaultMic;
 pub use offline::{RENDER_SAMPLE_RATE, Render, render_offline, render_to_the_end};
 pub use refused::MicState;

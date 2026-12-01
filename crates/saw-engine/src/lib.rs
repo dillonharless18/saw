@@ -9,6 +9,7 @@ mod by_tick;
 mod capture;
 mod cycle;
 mod drums;
+mod effect;
 mod gains;
 mod hum;
 mod keyboard;
@@ -40,6 +41,7 @@ mod live_notes;
 mod the_strips_meet_on_the_master_bus;
 
 pub use capture::{Capture, Captured, CapturedBlock, voice_ring};
+pub use effect::Effect;
 pub use hum::{Heard, SungNote, hear, hear_latest};
 pub use keyboard::{FakeKeyboard, KeyboardInput, Keyboards, KeysHeard, KeysRouted, KeysShowing, MidiInputs, Port, play_keys};
 pub use live::LiveKeys;

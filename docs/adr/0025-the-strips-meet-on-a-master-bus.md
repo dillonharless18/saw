@@ -18,6 +18,7 @@ click to plug in. Nothing heard may change: the golden render pins it.
   master gain, the limiter and the clamp. The processor holds the bus in
   place of its limiter; `fill` still writes what comes out to the
   output channels.
+  Since ADR 26 the bus runs the limiter as an effect.
 - **The bus is a value with one pure step,** `carrying(strips, preview,
   level)`, which returns the next bus and the frame heard, as the
   limiter does. Its state (the gain and the limiter's reduction) lives

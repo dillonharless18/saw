@@ -19,6 +19,8 @@ did: the demo's loudest side is about 0.30, and the golden render pins it.
   the same frame, so they are limited too.
   Since ADR 25 the limiter and the clamp are the last stages of the
   master bus, after its master gain.
+  Since ADR 26 the limiter is the first effect of the engine's one
+  effect shape.
 - **Threshold and ceiling are full scale.** At unity gain a frame within
   ±1.0 is multiplied by exactly 1.0, so anything that never reached the
   clamp before passes bit for bit. No headroom is kept for peaks between

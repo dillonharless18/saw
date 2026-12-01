@@ -1,3 +1,4 @@
+use crate::effect::through;
 use crate::gains::{glided, level_glide};
 use crate::limiter::Limiter;
 use crate::stereo::Stereo;
@@ -19,7 +20,8 @@ impl MasterBus {
     pub fn carrying(self, strips: Stereo, preview: Stereo, level: f32) -> (MasterBus, Stereo) {
         let gain = glided(self.gain, level, self.glide);
         let mix = strips * gain + preview;
-        let (limiter, limited) = self.limiter.hearing(mix);
+        let mut limiter = self.limiter;
+        let limited = through(&mut limiter, mix);
         (MasterBus { gain, limiter, ..self }, limited.within_full_scale())
     }
 }

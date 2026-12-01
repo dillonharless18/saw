@@ -23,3 +23,9 @@ _Avoid_: Live note event, MIDI note, input note
 **MIDI keyboard**:
 Any MIDI input SAW opened at launch, a virtual one included, whose keys play as live keys. The toolbar names it; the code calls the inputs opened `Keyboards` and the launch log says `midi input`.
 _Avoid_: MIDI device, controller, port
+
+### Mixing
+
+**Effect**:
+A stage the stereo sound passes through and is changed by, such as the master limiter, and later the reverb. It is made when the engine starts, with all the memory it needs, so it never allocates while it plays. The code's shape for it is `Effect` in `saw-engine`.
+_Avoid_: FX, processor, plugin (a plugin is one kind of effect)

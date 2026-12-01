@@ -514,23 +514,26 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [handStep, showOrSay, chooseTrack],
   );
 
-  const renameTrack = useCallback(
-    (trackId: number, name: string) =>
-      showOrSay(handStep(commandStep({ type: "renameTrack", trackId, name })), TRACK_NOT_RENAMED, () => {}),
+  const editOrSay = useCallback(
+    (command: EditCommand, refused: string) => showOrSay(handStep(commandStep(command)), refused, () => {}),
     [handStep, showOrSay],
   );
 
+  const renameTrack = useCallback(
+    (trackId: number, name: string) => editOrSay({ type: "renameTrack", trackId, name }, TRACK_NOT_RENAMED),
+    [editOrSay],
+  );
+
   const renameClip = useCallback(
-    (clipId: number, name: string) =>
-      showOrSay(handStep(commandStep({ type: "renameClip", clipId, name })), CLIP_NOT_RENAMED, () => {}),
-    [handStep, showOrSay],
+    (clipId: number, name: string) => editOrSay({ type: "renameClip", clipId, name }, CLIP_NOT_RENAMED),
+    [editOrSay],
   );
 
   const setTrackSound = useCallback(
     (trackId: number, sound: Sound) => {
-      showOrSay(handStep(commandStep({ type: "setTrackSound", trackId, sound })), SOUND_NOT_CHANGED, () => {});
+      editOrSay({ type: "setTrackSound", trackId, sound }, SOUND_NOT_CHANGED);
     },
-    [handStep, showOrSay],
+    [editOrSay],
   );
 
   const duplicateTrack = useCallback(
@@ -687,8 +690,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     const ticksPerBar = latest.current.whole?.ticksPerBar;
     if (selectedClip === null || ticksPerBar === undefined) return;
     const split = splitAtThePlayhead(selectedClip, latestPlayhead.current, ticksPerBar);
-    showOrSay(handStep(commandStep(split)), CLIP_NOT_SPLIT, () => {});
-  }, [handStep, selectedClip, showOrSay]);
+    editOrSay(split, CLIP_NOT_SPLIT);
+  }, [editOrSay, selectedClip]);
 
   const moveSelection = useCallback(
     (deltaTicks: number, deltaPitch: number) => {

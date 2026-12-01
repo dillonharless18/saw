@@ -13,6 +13,7 @@ mod gains;
 mod hum;
 mod keyboard;
 mod limiter;
+mod master;
 mod live;
 mod mic;
 mod midi;
@@ -35,6 +36,8 @@ mod each_strip_pans;
 mod each_track_on_its_own_strip;
 #[cfg(test)]
 mod live_notes;
+#[cfg(test)]
+mod the_strips_meet_on_the_master_bus;
 
 pub use capture::{Capture, Captured, CapturedBlock, voice_ring};
 pub use hum::{Heard, SungNote, hear, hear_latest};
@@ -53,7 +56,7 @@ use by_tick::starting_on;
 use cycle::{Cycle, Step};
 use drums::DrumKit;
 use gains::Gains;
-use limiter::Limiter;
+use master::MasterBus;
 use live::{LiveKey, LiveVoices, Press, live_key_queue};
 use pan::{Pan, PanLaw};
 use regions::{SequenceRegion, regions_in_frames};
@@ -72,6 +75,7 @@ const FADE_SECONDS: f32 = 0.02;
 const LEVEL_SLOTS: usize = 64;
 const LAST_SLOT: usize = LEVEL_SLOTS - 1;
 const FULL_LEVEL: f32 = 1.0;
+const MASTER_LEVEL_AS_WRITTEN: f32 = 1.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct SequenceNote {
@@ -460,7 +464,7 @@ pub struct AudioProcessor {
     auditioned_strips: ChannelStrips,
     live: LiveVoices,
     strips: ChannelStrips,
-    limiter: Limiter,
+    master: MasterBus,
     playing: bool,
     fade_gain: f32,
     fade_step: f32,
@@ -499,7 +503,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             auditioned_strips: ChannelStrips::as_written(sample_rate),
             live: LiveVoices::new(sample_rate),
             strips: ChannelStrips::new(sample_rate),
-            limiter: Limiter::new(sample_rate),
+            master: MasterBus::new(sample_rate),
             playing: false,
             fade_gain: 0.0,
             fade_step: 1.0 / (FADE_SECONDS * sample_rate as f32),
@@ -618,17 +622,10 @@ impl AudioProcessor {
             self.fill_the_strips_from_the_sequence();
         }
         self.strips.take_all(self.live.next_samples());
-        let mix = self.mixed_with_the_audition();
-        self.limited(mix).within_full_scale()
-    }
-
-    fn limited(&mut self, mix: Stereo) -> Stereo {
-        self.limiter = self.limiter.meeting(mix);
-        self.limiter.applied_to(mix)
-    }
-
-    fn mixed_with_the_audition(&mut self) -> Stereo {
-        self.strips.mixed() + self.next_auditioned_sample()
+        let preview = self.next_auditioned_sample();
+        let (master, heard) = self.master.carrying(self.strips.mixed(), preview, MASTER_LEVEL_AS_WRITTEN);
+        self.master = master;
+        heard
     }
 
     fn next_auditioned_sample(&mut self) -> Stereo {

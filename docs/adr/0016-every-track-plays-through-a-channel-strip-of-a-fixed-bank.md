@@ -36,6 +36,7 @@ holds its slot.
 - **The mix is every strip heard plus the leftover.** Each strip's
   signal times its level, all added together, is what the processor
   plays; the pad preview and the channel layout come after it as before.
+  Since ADR 25 that mix meets the pad preview on the master bus.
   Since ADR 23 the transport fade scales the sequence's sources on their
   way into the strips instead, so that live keys can share the strips
   unfaded.

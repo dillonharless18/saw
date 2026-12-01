@@ -34,6 +34,14 @@ _Avoid_: Loop, lap, round
 A stage the stereo sound passes through and is changed by, such as the master limiter, and later the reverb. It is made when the engine starts, with all the memory it needs, so it never allocates while it plays. The code's shape for it is `Effect` in `saw-engine`.
 _Avoid_: FX, processor, plugin (a plugin is one kind of effect)
 
+**Reverb**:
+The one shared room every track can be sent to, an effect on its own bus whose sound joins the mix before the master volume. Its size is how long it rings; its mix is how loud it is heard. Its tail rings on after Stop.
+_Avoid_: room, echo (an echo is a delay), FX return
+
+**Send**:
+How much of a track's sound goes to the reverb, taken after its fader, so a muted, silenced or turned-down track sends less or nothing, and before its pan.
+_Avoid_: aux, wet amount
+
 ### Export
 
 **Stem**:

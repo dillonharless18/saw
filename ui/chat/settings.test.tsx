@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
-import type { ToolCall } from "../model/provider";
+import type { ToolCall, ToolSpec } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge, settingsAsked } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
@@ -28,6 +28,18 @@ async function renderApp(scripts: Script[] = longerAndFaster, bridge = createFak
   const provider = createScriptedProvider(...scripts);
   await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
   return { bridge, provider, user: userEvent.setup() };
+}
+
+type OfferedSchema = { properties: Record<string, { type?: unknown; anyOf?: unknown }>; required: string[] };
+
+function whatTheApiCounts(tools: readonly ToolSpec[]) {
+  const schemas = tools.map((tool) => tool.inputSchema as OfferedSchema);
+  const fields = schemas.flatMap((schema) => Object.values(schema.properties));
+  return {
+    tools: schemas.length,
+    optional: schemas.flatMap((schema) => Object.keys(schema.properties).filter((name) => !schema.required.includes(name))),
+    ofMoreThanOneType: fields.filter((field) => Array.isArray(field.type) || field.anyOf !== undefined).length,
+  };
 }
 
 const card = () => screen.findByRole("group", { name: "Project changed" });
@@ -202,18 +214,13 @@ describe("what Claude can do to the project", () => {
     const { provider, user } = await renderApp();
     await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
 
-    const schemas = provider.requests[0].tools.map(
-      (tool) => tool.inputSchema as { properties: Record<string, { type?: unknown; anyOf?: unknown }>; required: string[] },
-    );
-    const fields = schemas.flatMap((schema) => Object.values(schema.properties));
-    const ofMoreThanOneType = fields.filter((field) => Array.isArray(field.type) || field.anyOf !== undefined);
-    const optional = schemas.flatMap((schema) => Object.keys(schema.properties).filter((name) => !schema.required.includes(name)));
+    const offered = whatTheApiCounts(provider.requests[0].tools);
 
     expect(provider.requests[0].tools.map((tool) => tool.name)).toContain("set_aside_proposals");
-    expect(schemas).toHaveLength(12);
-    expect(schemas.length).toBeLessThanOrEqual(MOST_STRICT_TOOLS);
-    expect(optional).toEqual([]);
-    expect(ofMoreThanOneType.length).toBeLessThanOrEqual(MOST_FIELDS_OF_MORE_THAN_ONE_TYPE);
+    expect(offered.tools).toBe(12);
+    expect(offered.tools).toBeLessThanOrEqual(MOST_STRICT_TOOLS);
+    expect(offered.optional).toEqual([]);
+    expect(offered.ofMoreThanOneType).toBeLessThanOrEqual(MOST_FIELDS_OF_MORE_THAN_ONE_TYPE);
   });
 
   it("is told, in the prompt and in every tool, that a proposal it closes is set aside, never that it is discarded or replaced", async () => {

@@ -230,10 +230,10 @@ fn whether_in_words(can_bring_back: &Result<(), BringBackError>) -> String {
     }
 }
 
-fn first_seen(names: impl Iterator<Item = String>) -> Vec<String> {
-    names.fold(Vec::new(), |mut seen, name| {
-        if !seen.contains(&name) {
-            seen.push(name);
+pub(crate) fn first_seen<T: PartialEq>(items: impl Iterator<Item = T>) -> Vec<T> {
+    items.fold(Vec::new(), |mut seen, item| {
+        if !seen.contains(&item) {
+            seen.push(item);
         }
         seen
     })

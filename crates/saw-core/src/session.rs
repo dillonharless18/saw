@@ -6,7 +6,7 @@ use crate::commands::{BarSpan, clip_at_bars_words, clip_name_as_given, span_word
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
 use crate::change::rows_in_words;
-use crate::bring_back::{BringBackError, BroughtBack, listed, rebuilt};
+use crate::bring_back::{BringBackError, BroughtBack, first_seen, listed, rebuilt};
 use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
 use crate::notation::{SettingInWords, bars, bars_long, beat_name, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
 use crate::{
@@ -195,12 +195,7 @@ pub struct PickedRow<'a> {
 
 impl Proposal {
     pub fn tracks(&self) -> Vec<TrackId> {
-        self.all_parts().fold(Vec::new(), |mut tracks, part| {
-            if !tracks.contains(&part.track) {
-                tracks.push(part.track);
-            }
-            tracks
-        })
+        first_seen(self.all_parts().map(|part| part.track))
     }
 
     pub(crate) fn all_parts(&self) -> impl Iterator<Item = &Part> + Clone {

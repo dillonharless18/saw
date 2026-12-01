@@ -176,8 +176,9 @@ export function transformNotesTool(
       description:
         "Change notes that are already there, all in the same way, without writing them out: transpose them, " +
         "quantise their starts to the grid, move them earlier or later, change their length, or change how hard " +
-        'they are played ("softer", "harder", "play less hard"; a plain "quieter" or "louder" about a track or the ' +
-        'mix is its fader, with mix_track, not velocity). Use it in place of write_notes ' +
+        'they are played ("softer", "harder", "play less hard"; a plain "quieter" or "louder", "turn it down" or ' +
+        '"turn it up", about a track or the mix means the fader, with mix_track, not velocity). Use it in place of ' +
+        "write_notes " +
         "whenever the request is to move, tighten or re-weight existing notes and not to change which notes " +
         "there are: it is exact, and it leaves every other note untouched. Like write_notes it changes nothing: " +
         "it opens a proposal the user hears and accepts or rejects, setting aside one that is still open, and it " +
@@ -549,8 +550,9 @@ export function mixTrackTool(bridge: Pick<Bridge, "mixTrack">, onChanged: (proje
         "the project but, unlike your other changes, it is not an undo step: to take it back, set it back. A muted " +
         "track is silent. While any track is soloed, only soloed tracks are heard. The volume only turns a track " +
         `down: ${FULL_VOLUME} is the top of the fader, where the track plays as written, and 0 is silent. ` +
-        'A plain "quieter" or "louder", "turn it down" or "turn it up", about a track or the mix means its fader, ' +
-        "set here, and not the velocity of its notes: that is the user asking for it. A track already at the top " +
+        'A plain "quieter" or "louder", "turn it down" or "turn it up", about a track means its fader and about the ' +
+        "mix every track's fader, set here, not the velocity of the notes, and it counts as the user asking for it. " +
+        "A track already at the top " +
         "cannot be made louder: say so, and turn the others down only when the user asks for that. " +
         "The user's message says how each track is set where that is not as it starts (unmuted, not soloed, " +
         "volume 100).",

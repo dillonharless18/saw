@@ -501,7 +501,7 @@ describe("the transform_notes tool", () => {
         "quantise with step (1/4, 1/8, 1/16, 1/32), snap_ends with step (1/4, 1/8, 1/16, 1/32), " +
         "set_velocity with velocity (1 to 127), " +
         "scale_velocity with percent (a whole number above 0), change_velocity with velocity (a whole number, " +
-        "not 0, at most 126 either way, negative for quieter), move with step and count (a whole number, not " +
+        "not 0, at most 126 either way, negative for softer), move with step and count (a whole number, not " +
         "0, negative for earlier), set_length with step and count (a whole number from 1), change_length " +
         "with step and count (a whole number, not 0, negative for shorter), scale_length with percent (a " +
         "whole number above 0), or shift_pad with count (a whole number, not 0, negative for down); count is " +
@@ -849,7 +849,7 @@ describe("the transform_notes tool moving notes, changing their length, moving h
     };
 
     expect(properties.velocity.description).toMatch(/For set_velocity: 1 \(softest\) to 127 \(hardest\)/);
-    expect(properties.velocity.description).toMatch(/For change_velocity: how much louder or, negative, quieter[^.]*not 0[^.]*126 either way/);
+    expect(properties.velocity.description).toMatch(/For change_velocity: how much harder or, negative, softer[^.]*not 0[^.]*126 either way/);
     expect(properties.operation.description).toMatch(/change_velocity: [^.]*keeping their differences[^.]*1 or 127/);
   });
 

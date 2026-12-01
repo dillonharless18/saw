@@ -133,7 +133,7 @@ export const TRANSFORM_OPERATION_TABLE: Record<(typeof OPERATIONS)[number], Tran
       ({ velocity }) => ({ type: "changeVelocity", amount: velocity }),
       ({ velocity }) => velocity !== 0 && Math.abs(velocity) <= MAX_VELOCITY_CHANGE,
     ),
-    values: `a whole number, not 0, at most ${MAX_VELOCITY_CHANGE} either way, negative for quieter`,
+    values: `a whole number, not 0, at most ${MAX_VELOCITY_CHANGE} either way, negative for softer`,
   },
   move: {
     ...transformOperation({ step: "needed", count: "needed" }, ({ step, count }) => ({ type: "move", ticks: count * STEP_TICKS[step] }), isCountEitherWay),

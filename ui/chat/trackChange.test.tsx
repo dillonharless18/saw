@@ -323,19 +323,19 @@ describe("what Claude is told about the mix", () => {
     expect(told).toContain("Do not mute, solo or turn down a track the user did not ask about");
   });
 
-  it("is that a plain quieter or louder about a track or the mix is its fader, and that is the user asking", async () => {
+  it("is that a plain quieter or louder is a track's fader, or every track's for the mix, and counts as the user asking", async () => {
     const { provider, user } = await renderApp();
 
     await askClaude(user, "I need a bass", "I added a bass track.");
 
     const mixing = offeredTool(provider.requests[0], "mix_track").description;
     expect(mixing).toContain(
-      'and 0 is silent. A plain "quieter" or "louder", "turn it down" or "turn it up", about a track or the mix means its fader, set here, and not the velocity of its notes: that is the user asking for it.',
+      'and 0 is silent. A plain "quieter" or "louder", "turn it down" or "turn it up", about a track means its fader and about the mix every track\'s fader, set here, not the velocity of the notes, and it counts as the user asking for it.',
     );
     expect(mixing).not.toContain("which is for the user to ask for");
     const told = provider.requests[0].system;
     expect(told).toContain(
-      'A plain "quieter" or "louder", "turn it down" or "turn it up", about a track or the mix means its fader, and that is the user asking for it.',
+      'A plain "quieter" or "louder", "turn it down" or "turn it up", about a track means its fader and about the mix every track\'s fader, and it counts as the user asking for it.',
     );
   });
 });

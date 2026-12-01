@@ -48,14 +48,14 @@ describe("what Claude is told a change of velocity is for", () => {
 
     const transforming = offeredTool(provider.requests[0], "transform_notes").description;
     expect(transforming).toContain(
-      'change how hard they are played ("softer", "harder", "play less hard"; a plain "quieter" or "louder" about a track or the mix is its fader, with mix_track, not velocity)',
+      'change how hard they are played ("softer", "harder", "play less hard"; a plain "quieter" or "louder", "turn it down" or "turn it up", about a track or the mix means the fader, with mix_track, not velocity)',
     );
     expect(transforming).toContain("(up a fifth and softer)");
-    expect(transforming).not.toMatch(/quieter\)/);
+    expect(transforming).not.toContain("and quieter)");
     const told = provider.requests[0].system;
     expect(told).toContain("or changing their velocity (softer, harder, all the same)");
     expect(told).toContain(
-      'Velocity is for "softer", "harder" or "play less hard", not for a plain "quieter" or "louder": that is the track\'s fader, with mix_track.',
+      'Velocity is for "softer", "harder" or "play less hard", not for a plain "quieter" or "louder", "turn it down" or "turn it up": that is the fader, with mix_track.',
     );
   });
 });

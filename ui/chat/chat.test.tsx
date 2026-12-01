@@ -250,6 +250,36 @@ describe("the API key", () => {
     expect(keysUsed).toEqual(["sk-new-key"]);
   });
 
+  it("asks for a key and says why when the Keychain cannot be read", async () => {
+    const bridge = createFakeBridge(project);
+    bridge.getApiKey = async () => {
+      throw "the Keychain is locked";
+    };
+    await renderApp([], { bridge });
+
+    expect(await screen.findByLabelText("Anthropic API key")).toBeTruthy();
+    expect(screen.getByText("the Keychain is locked")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Keep the current key" })).toBeNull();
+    expect(screen.queryByLabelText("Ask Claude")).toBeNull();
+  });
+
+  it("keeps asking for the key and says why when it cannot be saved", async () => {
+    const bridge = createFakeBridge(project);
+    bridge.apiKey = null;
+    bridge.setApiKey = async () => {
+      throw new Error("the Keychain refused it");
+    };
+    const { user } = await renderApp([], { bridge });
+
+    const field = await screen.findByLabelText("Anthropic API key");
+    await user.type(field, "sk-new-key");
+    await user.click(screen.getByRole("button", { name: "Save key" }));
+
+    expect(await screen.findByText("the Keychain refused it")).toBeTruthy();
+    expect((screen.getByLabelText("Anthropic API key") as HTMLInputElement).value).toBe("sk-new-key");
+    expect(screen.queryByLabelText("Ask Claude")).toBeNull();
+  });
+
   it("offers to replace the key when Anthropic rejects it", async () => {
     const { user } = await renderApp([new ModelError("auth", "Anthropic rejected the API key.")]);
 

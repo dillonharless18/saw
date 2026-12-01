@@ -395,10 +395,14 @@ fn taken_out_words(name: &str, plays: &BarSpan, notes: usize) -> String {
 pub(crate) fn split_in_words(plays: &BarSpan, at_bar: u32) -> String {
     let first = BarSpan { first: plays.first, last: at_bar - 1 };
     let second = BarSpan { first: at_bar, last: plays.last };
+    into_parts_words(plays, &first, &second)
+}
+
+fn into_parts_words(plays: &BarSpan, first: &BarSpan, second: &BarSpan) -> String {
     let parts = if first.is_one_bar() || second.is_one_bar() {
-        format!("{} and {}", span_words(&first), span_words(&second))
+        format!("{} and {}", span_words(first), span_words(second))
     } else {
-        bars_words(&[first, second])
+        bars_words(&[first.clone(), second.clone()])
     };
     format!("({}) into {parts}", span_words(plays))
 }

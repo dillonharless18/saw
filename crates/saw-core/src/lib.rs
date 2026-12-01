@@ -383,6 +383,13 @@ fn is_heard(note: &Note, clip: &Clip, placement: &ClipPlacement, project_end: u6
     placement.clip_ticks(clip.length_ticks).contains(&note.start_tick) && placement.to_timeline(note.start_tick) < project_end
 }
 
+fn played_once<'a>(track: &'a Track, placement: &'a ClipPlacement, clip: &'a Clip, project_end: u64) -> impl Iterator<Item = TimelineNote> + 'a {
+    clip.notes()
+        .iter()
+        .filter(move |(_, n)| is_heard(n, clip, placement, project_end))
+        .map(move |(id, n)| TimelineNote::placed(track, placement, *id, n))
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Project {
     tempo_bpm: f64,
@@ -592,15 +599,7 @@ impl Project {
 
     pub fn timeline_notes(&self) -> Vec<TimelineNote> {
         let project_end = self.length_ticks();
-        let mut notes: Vec<TimelineNote> = self
-            .placed_clips()
-            .flat_map(|(track, placement, clip)| {
-                clip.notes()
-                    .iter()
-                    .filter(move |(_, n)| is_heard(n, clip, placement, project_end))
-                    .map(move |(id, n)| TimelineNote::placed(track, placement, *id, n))
-            })
-            .collect();
+        let mut notes: Vec<TimelineNote> = self.placed_clips().flat_map(|(track, placement, clip)| played_once(track, placement, clip, project_end)).collect();
         notes.sort_by_key(TimelineNote::timeline_order);
         notes
     }

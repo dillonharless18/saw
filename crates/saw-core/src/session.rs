@@ -1195,6 +1195,11 @@ impl Session {
         self.proposal.as_ref().is_some_and(|open| keeps_an_open_proposal(step, &self.project, open))
     }
 
+    fn closes_the_proposal(&self, step: Option<&[Command]>, why: WhySetAside) -> Option<WhySetAside> {
+        let kept = step.is_some_and(|step| self.keeps_the_proposal(step));
+        (!kept).then_some(why)
+    }
+
     fn take_step<T>(
         &mut self,
         closes_the_proposal: Option<WhySetAside>,
@@ -1214,20 +1219,20 @@ impl Session {
 
     fn edit_closing_for(&mut self, commands: Vec<Command>, why_it_closes: WhySetAside) -> Result<Vec<NoteRef>, CommandError> {
         self.end_drag();
-        let closes_the_proposal = (!self.keeps_the_proposal(&commands)).then_some(why_it_closes);
-        self.take_step(closes_the_proposal, |history, project| history.apply(project, commands))
+        let closes = self.closes_the_proposal(Some(commands.as_slice()), why_it_closes);
+        self.take_step(closes, |history, project| history.apply(project, commands))
     }
 
     pub fn undo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {
         self.end_drag();
-        let keeps_the_proposal = self.history.next_undo().is_some_and(|step| self.keeps_the_proposal(step));
-        self.take_step((!keeps_the_proposal).then_some(WhySetAside::Undo), |history, project| history.undo(project))
+        let closes = self.closes_the_proposal(self.history.next_undo(), WhySetAside::Undo);
+        self.take_step(closes, |history, project| history.undo(project))
     }
 
     pub fn redo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {
         self.end_drag();
-        let keeps_the_proposal = self.history.next_redo().is_some_and(|step| self.keeps_the_proposal(step));
-        self.take_step((!keeps_the_proposal).then_some(WhySetAside::Redo), |history, project| history.redo(project))
+        let closes = self.closes_the_proposal(self.history.next_redo(), WhySetAside::Redo);
+        self.take_step(closes, |history, project| history.redo(project))
     }
 
     pub fn done_step_ids(&self) -> Vec<u64> {

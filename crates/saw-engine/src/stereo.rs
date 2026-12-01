@@ -41,7 +41,7 @@ impl Stereo {
         }
     }
 
-    fn mixed_down(self) -> f32 {
+    pub(crate) fn mixed_down(self) -> f32 {
         (self.left + self.right) * HALF
     }
 }

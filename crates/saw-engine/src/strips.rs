@@ -1,11 +1,12 @@
 use crate::LEVEL_SLOTS;
-use crate::gains::{Gains, level_glide};
+use crate::gains::{Gains, glided, level_glide};
 use crate::route::Route;
 use crate::stereo::Stereo;
 
 pub struct ChannelStrips {
     gains: [Gains; LEVEL_SLOTS],
     gains_before: [Gains; LEVEL_SLOTS],
+    sends: [f32; LEVEL_SLOTS],
     signals: [Stereo; LEVEL_SLOTS],
     leftover: Stereo,
     glide: f32,
@@ -16,6 +17,7 @@ impl ChannelStrips {
         Self {
             gains: [Gains::SILENT; LEVEL_SLOTS],
             gains_before: [Gains::SILENT; LEVEL_SLOTS],
+            sends: [NOTHING_SENT; LEVEL_SLOTS],
             signals: [Stereo::SILENCE; LEVEL_SLOTS],
             leftover: Stereo::SILENCE,
             glide: level_glide(sample_rate),
@@ -30,6 +32,10 @@ impl ChannelStrips {
 
     pub fn gains(&self) -> &[Gains; LEVEL_SLOTS] {
         &self.gains
+    }
+
+    pub fn sends(&self) -> &[f32; LEVEL_SLOTS] {
+        &self.sends
     }
 
     pub fn gains_of(&self, route: Route) -> Gains {
@@ -48,17 +54,26 @@ impl ChannelStrips {
         self.gains_before = std::mem::replace(&mut self.gains, gains);
     }
 
+    pub fn carry_sends_over_to(&mut self, sends: [f32; LEVEL_SLOTS]) {
+        self.sends = sends;
+    }
+
     pub fn settle_at(&mut self, target_of: impl Fn(usize) -> Gains) {
-        for (slot, gains) in self.gains.iter_mut().enumerate() {
-            *gains = target_of(slot);
-        }
+        settle_each(&mut self.gains, target_of);
+    }
+
+    pub fn settle_sends_at(&mut self, target_of: impl Fn(usize) -> f32) {
+        settle_each(&mut self.sends, target_of);
     }
 
     pub fn glide_to(&mut self, target_of: impl Fn(usize) -> Gains, slots: usize) {
         let glide = self.glide;
-        for (slot, gains) in self.gains.iter_mut().take(slots).enumerate() {
-            *gains = gains.glided_to(target_of(slot), glide);
-        }
+        glide_each(&mut self.gains, slots, |slot, gains: Gains| gains.glided_to(target_of(slot), glide));
+    }
+
+    pub fn glide_sends_to(&mut self, target_of: impl Fn(usize) -> f32, slots: usize) {
+        let glide = self.glide;
+        glide_each(&mut self.sends, slots, |slot, send| glided(send, target_of(slot), glide));
     }
 
     pub fn clear(&mut self) {
@@ -89,6 +104,28 @@ impl ChannelStrips {
 
     pub fn mixed(&self) -> Stereo {
         (0..LEVEL_SLOTS).map(|slot| self.heard(slot)).sum::<Stereo>() + self.leftover()
+    }
+
+    pub fn sent_from(&self, slot: usize) -> f32 {
+        self.signals[slot].mixed_down() * self.sends[slot]
+    }
+
+    pub fn sent(&self) -> f32 {
+        (0..LEVEL_SLOTS).map(|slot| self.sent_from(slot)).sum()
+    }
+}
+
+pub const NOTHING_SENT: f32 = 0.0;
+
+fn settle_each<T>(each_slot: &mut [T], target_of: impl Fn(usize) -> T) {
+    for (slot, value) in each_slot.iter_mut().enumerate() {
+        *value = target_of(slot);
+    }
+}
+
+fn glide_each<T: Copy>(each_slot: &mut [T], slots: usize, glided: impl Fn(usize, T) -> T) {
+    for (slot, value) in each_slot.iter_mut().take(slots).enumerate() {
+        *value = glided(slot, *value);
     }
 }
 
@@ -171,6 +208,51 @@ mod tests {
         assert_eq!(strips.gains()[1], Gains::UNITY);
         strips.settle_at(|_| Gains::both(0.25));
         assert!(strips.gains().iter().all(|gains| *gains == Gains::both(0.25)));
+    }
+
+    fn sending(first: f32, second: f32) -> ChannelStrips {
+        let mut strips = at_gains(Gains::UNITY, PANNED_LEFT);
+        strips.settle_sends_at(|slot| [first, second].get(slot).copied().unwrap_or(NOTHING_SENT));
+        strips
+    }
+
+    #[test]
+    fn a_strip_sends_its_signal_mixed_down_to_one_side_at_its_send_whatever_its_pan() {
+        let mut strips = sending(0.5, 0.25);
+        strips.take(Route::Track(0), SIDES_APART);
+        strips.take(Route::Track(1), SIDES_APART);
+        assert_eq!(strips.sent_from(0), SIDES_APART.mixed_down() * 0.5);
+        assert_eq!(strips.sent_from(1), SIDES_APART.mixed_down() * 0.25);
+        assert_eq!(strips.sent(), SIDES_APART.mixed_down() * 0.75);
+    }
+
+    #[test]
+    fn a_strip_that_sends_nothing_and_the_leftover_path_send_nothing() {
+        let mut strips = sending(NOTHING_SENT, 1.0);
+        strips.take(Route::Track(0), SIDES_APART);
+        strips.take(Route::Leftover(Gains::UNITY), SIDES_APART);
+        assert_eq!(strips.sent(), 0.0);
+        strips.take(Route::Track(1), SIDES_APART);
+        strips.clear();
+        assert_eq!(strips.sent(), 0.0);
+    }
+
+    #[test]
+    fn sends_glide_like_gains_only_in_the_slots_in_use_settle_in_every_slot_and_are_carried_over_as_given() {
+        let mut strips = sending(1.0, 1.0);
+        strips.glide_sends_to(|_| 0.0, 1);
+        assert!(0.0 < strips.sends()[0] && strips.sends()[0] < 1.0);
+        assert_eq!(strips.sends()[1], 1.0);
+        strips.settle_sends_at(|_| 0.25);
+        assert!(strips.sends().iter().all(|send| *send == 0.25));
+        strips.carry_sends_over_to([0.5; LEVEL_SLOTS]);
+        assert!(strips.sends().iter().all(|send| *send == 0.5));
+    }
+
+    #[test]
+    fn new_strips_send_nothing() {
+        assert!(ChannelStrips::new(SAMPLE_RATE).sends().iter().all(|send| *send == NOTHING_SENT));
+        assert!(ChannelStrips::as_written(SAMPLE_RATE).sends().iter().all(|send| *send == NOTHING_SENT));
     }
 
     #[test]

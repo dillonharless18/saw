@@ -24,6 +24,7 @@ mod pan;
 mod recording;
 mod refused;
 mod regions;
+mod reverb;
 mod route;
 mod samples;
 mod stereo;
@@ -33,6 +34,9 @@ mod voice;
 mod when_heard;
 
 #[cfg(test)]
+#[path = "../tests/counting/mod.rs"]
+mod counting;
+#[cfg(test)]
 mod each_strip_pans;
 #[cfg(test)]
 mod each_track_on_its_own_strip;
@@ -40,6 +44,8 @@ mod each_track_on_its_own_strip;
 mod live_notes;
 #[cfg(test)]
 mod recording_stamps_what_is_played;
+#[cfg(test)]
+mod the_reverb_on_the_send_bus;
 #[cfg(test)]
 mod the_strips_meet_on_the_master_bus;
 
@@ -61,15 +67,17 @@ pub use when_heard::{Moment, OutputTimestamp, WhenHeard};
 use by_tick::starting_on;
 use cycle::{Cycle, Step};
 use drums::DrumKit;
+use effect::through;
 use gains::Gains;
 use master::MasterBus;
 use live::{LiveKey, LiveVoices, Press, live_key_queue};
 use pan::{Pan, PanLaw};
 use recording::{HeardPlayhead, HeldStarts, Recorder, Recording, recorded_queue};
 use regions::{SequenceRegion, regions_in_frames};
+use reverb::{Reverb, ReverbSetting};
 use route::Route;
 use samples::SamplePlayer;
-use strips::ChannelStrips;
+use strips::{ChannelStrips, NOTHING_SENT};
 use synth::{
     ALTO_SAX, BARITONE_SAX, BASS, BELL, BRASS, CHORD_VOICES, ELECTRIC_PIANO, FLUTE, LEAD, NoteKey, ORGAN, PLUCK, Patch, Place,
     STRINGS, SUB_BASS, SYNTH, Synth, TENOR_SAX, Voicing, WARM_PAD, takes_over,
@@ -236,15 +244,20 @@ struct TrackMix {
     level: f32,
     law: PanLaw,
     panning: Gains,
+    send: f32,
 }
 
 impl TrackMix {
     fn centred(track: u32, level: f32, law: PanLaw) -> TrackMix {
-        TrackMix { track, level, law, panning: law.gains(Pan::CENTRE) }
+        TrackMix { track, level, law, panning: law.gains(Pan::CENTRE), send: NOTHING_SENT }
     }
 
     fn gains(&self) -> Gains {
         self.panning * self.level
+    }
+
+    fn sent(&self) -> f32 {
+        self.level * self.send
     }
 }
 
@@ -261,6 +274,7 @@ pub struct Sequence {
     regions: Vec<SequenceRegion>,
     tracks: Vec<TrackMix>,
     sounds: Vec<TrackSound>,
+    reverb: ReverbSetting,
     cycle: Cycle,
     clock: Option<FrameClock>,
 }
@@ -307,6 +321,7 @@ impl Sequence {
             regions,
             tracks,
             sounds,
+            reverb: ReverbSetting::AT_REST,
             cycle,
             clock: Some(clock).filter(FrameClock::has_frames),
         }
@@ -318,6 +333,7 @@ impl Sequence {
             regions: Vec::new(),
             tracks: Vec::new(),
             sounds: Vec::new(),
+            reverb: ReverbSetting::AT_REST,
             cycle: Cycle::OFF,
             clock: None,
         }
@@ -356,12 +372,29 @@ impl Sequence {
         self.tracks.get(slot).map_or(Gains::SILENT, TrackMix::gains)
     }
 
+    fn send_for(&self, slot: usize) -> f32 {
+        self.tracks.get(slot).map_or(NOTHING_SENT, TrackMix::sent)
+    }
+
     #[cfg(test)]
     fn panned(mut self, track: saw_core::TrackId, pan: Pan) -> Self {
         for mix in self.tracks.iter_mut().filter(|mix| mix.track == track.0) {
             mix.panning = mix.law.gains(pan);
         }
         self
+    }
+
+    #[cfg(test)]
+    fn sending(mut self, track: saw_core::TrackId, send: f32) -> Self {
+        for mix in self.tracks.iter_mut().filter(|mix| mix.track == track.0) {
+            mix.send = send;
+        }
+        self
+    }
+
+    #[cfg(test)]
+    fn with_reverb(self, reverb: ReverbSetting) -> Self {
+        Self { reverb, ..self }
     }
 
     fn is_silent(&self, slot: usize) -> bool {
@@ -472,6 +505,7 @@ pub struct AudioProcessor {
     auditioned_strips: ChannelStrips,
     live: LiveVoices,
     strips: ChannelStrips,
+    reverb: Reverb,
     master: MasterBus,
     playing: bool,
     fade_gain: f32,
@@ -517,6 +551,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             auditioned_strips: ChannelStrips::as_written(sample_rate),
             live: LiveVoices::new(sample_rate),
             strips: ChannelStrips::new(sample_rate),
+            reverb: Reverb::new(sample_rate),
             master: MasterBus::new(sample_rate),
             playing: false,
             fade_gain: 0.0,
@@ -652,9 +687,15 @@ impl AudioProcessor {
         }
         self.strips.take_all(self.live.next_samples());
         let preview = self.next_auditioned_sample();
-        let (master, heard) = self.master.carrying(self.strips.mixed(), preview, MasterBus::LEVEL_AS_WRITTEN);
+        let returned = self.next_reverb_return();
+        let (master, heard) = self.master.carrying(self.strips.mixed() + returned, preview, MasterBus::LEVEL_AS_WRITTEN);
         self.master = master;
         heard
+    }
+
+    fn next_reverb_return(&mut self) -> Stereo {
+        self.reverb.aim_at(self.sequence.reverb);
+        through(&mut self.reverb, Stereo::centred(self.strips.sent()))
     }
 
     fn next_auditioned_sample(&mut self) -> Stereo {
@@ -875,8 +916,11 @@ impl AudioProcessor {
 
     fn carry_gains_over_from(&mut self, old: &Sequence) {
         let seq = &self.sequence;
-        let gains = carried(seq, old, self.strips.gains(), self.nothing_is_sounding(), |slot| seq.gains_for(slot));
+        let nothing_sounding = self.nothing_is_sounding();
+        let gains = carried(seq, old, self.strips.gains(), nothing_sounding, |slot| seq.gains_for(slot));
+        let sends = carried(seq, old, self.strips.sends(), nothing_sounding, |slot| seq.send_for(slot));
         self.strips.carry_over_to(gains);
+        self.strips.carry_sends_over_to(sends);
     }
 
     fn music_is_silent(&self) -> bool {
@@ -890,6 +934,7 @@ impl AudioProcessor {
     fn settle_gains(&mut self) {
         let seq = &self.sequence;
         self.strips.settle_at(|slot| seq.gains_for(slot));
+        self.strips.settle_sends_at(|slot| seq.send_for(slot));
     }
 
     fn move_to(&mut self, frame: u64) {
@@ -981,6 +1026,7 @@ impl AudioProcessor {
     fn glide_gains(&mut self) {
         let seq = &self.sequence;
         self.strips.glide_to(|slot| seq.gains_for(slot), seq.tracks.len());
+        self.strips.glide_sends_to(|slot| seq.send_for(slot), seq.tracks.len());
     }
 
     fn step_on_round_the_cycle(&mut self) {
@@ -1186,6 +1232,20 @@ mod tests {
         assert_eq!(sounding[..3], [Gains { left: 0.3, right: 0.15 }, Gains::both(0.25), Gains::SILENT]);
         let silent = carried(&new, &old, &was, true, |slot| new.gains_for(slot));
         assert_eq!(silent[..3], [Gains::both(0.5), Gains::both(0.25), Gains::SILENT]);
+    }
+
+    #[test]
+    fn a_track_keeps_the_send_it_was_at_in_its_new_slot_while_sounding_and_takes_its_level_times_its_send_when_silent() {
+        let old = with_levels(&[(7, 1.0), (8, 0.5)]);
+        let mut new = with_levels(&[(8, 0.5), (9, 0.25)]);
+        new.tracks[1].send = 0.5;
+        let mut was = [NOTHING_SENT; LEVEL_SLOTS];
+        was[..2].copy_from_slice(&[0.9, 0.3]);
+
+        let sounding = carried(&new, &old, &was, false, |slot| new.send_for(slot));
+        assert_eq!(sounding[..3], [0.3, 0.125, NOTHING_SENT]);
+        let silent = carried(&new, &old, &was, true, |slot| new.send_for(slot));
+        assert_eq!(silent[..3], [NOTHING_SENT, 0.125, NOTHING_SENT]);
     }
 
     #[test]

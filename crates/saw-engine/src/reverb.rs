@@ -1,0 +1,371 @@
+use crate::effect::Effect;
+use crate::gains::{glided, level_glide};
+use crate::stereo::Stereo;
+
+const TUNED_AT_SAMPLE_RATE: f32 = 44_100.0;
+const COMB_FRAMES_AS_TUNED: [usize; 8] = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617];
+const ALLPASS_FRAMES_AS_TUNED: [usize; 4] = [556, 441, 341, 225];
+const RIGHT_SIDE_LONGER_BY_AS_TUNED: usize = 23;
+const SHORTEST_LINE: usize = 1;
+const INPUT_GAIN: f32 = 0.015;
+const DAMPING: f32 = 0.2;
+const ALLPASS_FEEDBACK: f32 = 0.5;
+const FEEDBACK_AT_THE_SMALLEST_SIZE: f32 = 0.7;
+const FEEDBACK_GAINED_ACROSS_THE_SIZES: f32 = 0.28;
+const RETURN_AT_FULL_MIX: f32 = 2.0;
+const FLUSHED_BELOW: f32 = 1e-20;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ReverbSetting {
+    pub size: f32,
+    pub mix: f32,
+}
+
+impl ReverbSetting {
+    pub const AT_REST: ReverbSetting = ReverbSetting { size: 0.5, mix: 0.5 };
+
+    fn glided_to(self, aim: ReverbSetting, glide: f32) -> ReverbSetting {
+        ReverbSetting { size: glided(self.size, aim.size, glide), mix: glided(self.mix, aim.mix, glide) }
+    }
+
+    fn feedback(self) -> f32 {
+        FEEDBACK_AT_THE_SMALLEST_SIZE + FEEDBACK_GAINED_ACROSS_THE_SIZES * self.size
+    }
+
+    fn return_gain(self) -> f32 {
+        RETURN_AT_FULL_MIX * self.mix
+    }
+}
+
+pub struct Reverb {
+    left: Tank,
+    right: Tank,
+    now: ReverbSetting,
+    aim: ReverbSetting,
+    glide: f32,
+}
+
+impl Reverb {
+    pub fn new(sample_rate: u32) -> Self {
+        Self {
+            left: Tank::new(sample_rate, 0),
+            right: Tank::new(sample_rate, RIGHT_SIDE_LONGER_BY_AS_TUNED),
+            now: ReverbSetting::AT_REST,
+            aim: ReverbSetting::AT_REST,
+            glide: level_glide(sample_rate),
+        }
+    }
+
+    pub fn aim_at(&mut self, setting: ReverbSetting) {
+        self.aim = setting;
+    }
+
+    fn next(&mut self, sent: Stereo) -> Stereo {
+        self.now = self.now.glided_to(self.aim, self.glide);
+        let input = heard_in(sent);
+        let feedback = self.now.feedback();
+        let tank = Stereo { left: self.left.next(input, feedback), right: self.right.next(input, feedback) };
+        tank * self.now.return_gain()
+    }
+}
+
+impl Effect for Reverb {
+    fn process(&mut self, audio: &mut [Stereo]) {
+        for frame in audio {
+            *frame = self.next(*frame);
+        }
+    }
+
+    fn reset(&mut self) {
+        self.left.clear();
+        self.right.clear();
+        self.now = self.aim;
+    }
+}
+
+fn heard_in(sent: Stereo) -> f32 {
+    let summed = (sent.left + sent.right) * INPUT_GAIN;
+    if summed.is_finite() { summed } else { 0.0 }
+}
+
+fn frames_at(as_tuned: usize, sample_rate: u32) -> usize {
+    let scaled = (as_tuned as f32 * sample_rate as f32 / TUNED_AT_SAMPLE_RATE).round() as usize;
+    scaled.max(SHORTEST_LINE)
+}
+
+fn flushed(value: f32) -> f32 {
+    if value.abs() < FLUSHED_BELOW { 0.0 } else { value }
+}
+
+struct Comb {
+    line: DelayLine,
+    filtered: f32,
+}
+
+impl Comb {
+    fn next(&mut self, input: f32, feedback: f32) -> f32 {
+        let (out, filtered, stored) = comb_step(self.line.delayed(), self.filtered, input, feedback);
+        self.filtered = flushed(filtered);
+        self.line.store(stored);
+        out
+    }
+}
+
+fn comb_step(delayed: f32, filtered: f32, input: f32, feedback: f32) -> (f32, f32, f32) {
+    let filtered = delayed * (1.0 - DAMPING) + filtered * DAMPING;
+    (delayed, filtered, input + filtered * feedback)
+}
+
+struct Allpass {
+    line: DelayLine,
+}
+
+impl Allpass {
+    fn next(&mut self, input: f32) -> f32 {
+        let (out, stored) = allpass_step(self.line.delayed(), input);
+        self.line.store(stored);
+        out
+    }
+}
+
+fn allpass_step(delayed: f32, input: f32) -> (f32, f32) {
+    (delayed - input, input + delayed * ALLPASS_FEEDBACK)
+}
+
+struct Tank {
+    combs: [Comb; COMB_FRAMES_AS_TUNED.len()],
+    allpasses: [Allpass; ALLPASS_FRAMES_AS_TUNED.len()],
+}
+
+impl Tank {
+    fn new(sample_rate: u32, longer_by_as_tuned: usize) -> Self {
+        let line = |as_tuned: usize| DelayLine::new(frames_at(as_tuned + longer_by_as_tuned, sample_rate));
+        Self {
+            combs: COMB_FRAMES_AS_TUNED.map(|frames| Comb { line: line(frames), filtered: 0.0 }),
+            allpasses: ALLPASS_FRAMES_AS_TUNED.map(|frames| Allpass { line: line(frames) }),
+        }
+    }
+
+    fn next(&mut self, input: f32, feedback: f32) -> f32 {
+        let combed = self.combs.iter_mut().map(|comb| comb.next(input, feedback)).sum();
+        self.allpasses.iter_mut().fold(combed, |sound, allpass| allpass.next(sound))
+    }
+
+    fn clear(&mut self) {
+        for comb in &mut self.combs {
+            comb.line.clear();
+            comb.filtered = 0.0;
+        }
+        for allpass in &mut self.allpasses {
+            allpass.line.clear();
+        }
+    }
+
+    #[cfg(test)]
+    fn comb_lengths(&self) -> Vec<usize> {
+        self.combs.iter().map(|comb| comb.line.frames.len()).collect()
+    }
+}
+
+struct DelayLine {
+    frames: Box<[f32]>,
+    at: usize,
+}
+
+impl DelayLine {
+    fn new(length: usize) -> Self {
+        Self { frames: vec![0.0; length].into_boxed_slice(), at: 0 }
+    }
+
+    fn delayed(&self) -> f32 {
+        self.frames[self.at]
+    }
+
+    fn store(&mut self, value: f32) {
+        self.frames[self.at] = flushed(value);
+        self.at += 1;
+        if self.at == self.frames.len() {
+            self.at = 0;
+        }
+    }
+
+    fn clear(&mut self) {
+        self.frames.fill(0.0);
+        self.at = 0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::effect::through;
+
+    const SAMPLE_RATE: u32 = 16_000;
+    const A_SECOND: usize = SAMPLE_RATE as usize;
+    const A_TENTH: usize = A_SECOND / 10;
+    const IMPULSE: Stereo = Stereo { left: 1.0, right: 1.0 };
+    const HEARD: f32 = 1e-3;
+    const BELOW_HEARING: f32 = 1e-5;
+    const SMALL: ReverbSetting = ReverbSetting { size: 0.0, mix: 0.5 };
+    const LARGE: ReverbSetting = ReverbSetting { size: 1.0, mix: 0.5 };
+    const SILENT_MIX: ReverbSetting = ReverbSetting { size: 0.5, mix: 0.0 };
+    const SMOOTH: f32 = 1e-3;
+    const STEP_MARGIN: f32 = 1.05;
+    const ROUNDING: f32 = 1e-6;
+
+    fn at(setting: ReverbSetting) -> Reverb {
+        let mut reverb = Reverb::new(SAMPLE_RATE);
+        reverb.aim_at(setting);
+        reverb.reset();
+        reverb
+    }
+
+    fn tail_of_an_impulse(reverb: &mut Reverb, frames: usize) -> Vec<Stereo> {
+        let mut audio = vec![Stereo::SILENCE; frames];
+        audio[0] = IMPULSE;
+        reverb.process(&mut audio);
+        audio
+    }
+
+    fn peak(audio: &[Stereo]) -> f32 {
+        audio.iter().fold(0.0, |m, s| m.max(s.left.abs()).max(s.right.abs()))
+    }
+
+    fn peak_of(audio: &[Stereo], side: impl Fn(Stereo) -> f32) -> f32 {
+        audio.iter().fold(0.0, |m, &s| m.max(side(s).abs()))
+    }
+
+    fn last_heard(audio: &[Stereo]) -> usize {
+        audio.iter().rposition(|s| s.left.abs().max(s.right.abs()) > HEARD).unwrap_or(0)
+    }
+
+    fn largest_step(audio: &[Stereo]) -> f32 {
+        audio.windows(2).fold(0.0, |m, pair| m.max((pair[1].left - pair[0].left).abs()).max((pair[1].right - pair[0].right).abs()))
+    }
+
+    fn apart(a: &[Stereo], b: &[Stereo]) -> Vec<Stereo> {
+        a.iter().zip(b).map(|(a, b)| Stereo { left: a.left - b.left, right: a.right - b.right }).collect()
+    }
+
+    #[test]
+    fn silence_in_gives_exact_silence_out() {
+        let mut audio = vec![Stereo::SILENCE; A_SECOND];
+        at(ReverbSetting::AT_REST).process(&mut audio);
+        assert!(audio.iter().all(|frame| *frame == Stereo::SILENCE));
+    }
+
+    #[test]
+    fn an_impulse_leaves_a_tail_on_both_sides_that_differ_and_die_away() {
+        let tail = tail_of_an_impulse(&mut at(ReverbSetting::AT_REST), 4 * A_SECOND);
+        let first_half_second = &tail[..A_SECOND / 2];
+        assert!(peak_of(first_half_second, |s| s.left) > HEARD, "the left rings");
+        assert!(peak_of(first_half_second, |s| s.right) > HEARD, "the right rings");
+        assert!(first_half_second.iter().any(|s| (s.left - s.right).abs() > HEARD), "the sides differ");
+        assert!(peak(&tail[A_SECOND..2 * A_SECOND]) < peak(first_half_second), "it decays");
+        assert!(peak(&tail[3 * A_SECOND..]) < BELOW_HEARING, "it dies away below hearing");
+    }
+
+    #[test]
+    fn nothing_comes_out_before_the_shortest_comb_has_passed_the_impulse_on() {
+        let tail = tail_of_an_impulse(&mut at(ReverbSetting::AT_REST), A_TENTH);
+        let shortest = frames_at(COMB_FRAMES_AS_TUNED[0], SAMPLE_RATE);
+        assert!(tail[..shortest].iter().all(|frame| *frame == Stereo::SILENCE));
+        assert!(peak(&tail[shortest..]) > 0.0);
+    }
+
+    #[test]
+    fn a_larger_size_rings_longer() {
+        let small = tail_of_an_impulse(&mut at(SMALL), 8 * A_SECOND);
+        let large = tail_of_an_impulse(&mut at(LARGE), 8 * A_SECOND);
+        assert!(last_heard(&large) > 2 * last_heard(&small), "{} against {}", last_heard(&large), last_heard(&small));
+    }
+
+    #[test]
+    fn at_mix_zero_nothing_at_all_is_heard() {
+        let tail = tail_of_an_impulse(&mut at(SILENT_MIX), A_SECOND);
+        assert!(tail.iter().all(|frame| frame.left == 0.0 && frame.right == 0.0));
+    }
+
+    #[test]
+    fn the_return_is_the_mix_times_the_tank() {
+        let half = tail_of_an_impulse(&mut at(ReverbSetting::AT_REST), A_TENTH);
+        let full = tail_of_an_impulse(&mut at(ReverbSetting { mix: 1.0, ..ReverbSetting::AT_REST }), A_TENTH);
+        assert!(half.iter().zip(&full).all(|(half, full)| *full == *half * 2.0));
+    }
+
+    fn ringing_then_changed(to: ReverbSetting) -> (Vec<Stereo>, Vec<Stereo>) {
+        let mut unchanged = at(ReverbSetting::AT_REST);
+        let mut changed = at(ReverbSetting::AT_REST);
+        tail_of_an_impulse(&mut unchanged, A_TENTH);
+        tail_of_an_impulse(&mut changed, A_TENTH);
+        changed.aim_at(to);
+        let mut heard_unchanged = vec![Stereo::SILENCE; A_TENTH];
+        let mut heard_changed = vec![Stereo::SILENCE; A_TENTH];
+        unchanged.process(&mut heard_unchanged);
+        changed.process(&mut heard_changed);
+        (heard_unchanged, heard_changed)
+    }
+
+    #[test]
+    fn a_change_of_size_or_mix_while_ringing_glides_with_no_jump() {
+        for to in [SMALL, LARGE, SILENT_MIX, ReverbSetting { size: 1.0, mix: 1.0 }] {
+            let (unchanged, changed) = ringing_then_changed(to);
+            let difference = apart(&changed, &unchanged);
+            assert!(peak(&difference) > HEARD, "{to:?} is heard");
+            assert!(difference[0].left.abs().max(difference[0].right.abs()) < SMOOTH, "{to:?} starts from where it was");
+            let steps_allowed = largest_step(&unchanged) * (to.mix / ReverbSetting::AT_REST.mix).max(1.0) * STEP_MARGIN;
+        assert!(largest_step(&changed) <= steps_allowed, "{to:?} steps by {} against {steps_allowed}", largest_step(&changed));
+        }
+    }
+
+    #[test]
+    fn a_reset_clears_the_tail_and_takes_the_aim_at_once() {
+        let mut reverb = at(ReverbSetting::AT_REST);
+        tail_of_an_impulse(&mut reverb, A_TENTH);
+        reverb.aim_at(LARGE);
+        reverb.reset();
+        let mut audio = vec![Stereo::SILENCE; A_SECOND];
+        reverb.process(&mut audio);
+        assert!(audio.iter().all(|frame| *frame == Stereo::SILENCE));
+        assert_eq!(reverb.now, LARGE);
+    }
+
+    #[test]
+    fn a_side_that_is_not_a_finite_number_is_taken_as_silence_and_the_tail_stays_finite() {
+        let mut reverb = at(ReverbSetting::AT_REST);
+        for side in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            through(&mut reverb, Stereo { left: side, right: 0.5 });
+        }
+        let tail = tail_of_an_impulse(&mut reverb, A_SECOND);
+        assert!(tail.iter().all(|frame| frame.left.is_finite() && frame.right.is_finite()));
+        assert!(peak(&tail) > HEARD);
+    }
+
+    #[test]
+    fn a_long_tail_ends_in_exact_silence_rather_than_running_on_in_ever_smaller_numbers() {
+        let tail = tail_of_an_impulse(&mut at(SMALL), 20 * A_SECOND);
+        assert!(tail[19 * A_SECOND..].iter().all(|frame| *frame == Stereo::SILENCE));
+    }
+
+    #[test]
+    fn the_lines_are_tuned_at_44_1_khz_and_scaled_to_the_sample_rate_the_right_side_longer() {
+        let at_44_1 = Reverb::new(44_100);
+        assert_eq!(at_44_1.left.comb_lengths(), COMB_FRAMES_AS_TUNED.to_vec());
+        assert_eq!(at_44_1.right.comb_lengths(), COMB_FRAMES_AS_TUNED.map(|frames| frames + RIGHT_SIDE_LONGER_BY_AS_TUNED).to_vec());
+        assert_eq!(Reverb::new(88_200).left.comb_lengths(), COMB_FRAMES_AS_TUNED.map(|frames| 2 * frames).to_vec());
+        assert_eq!(frames_at(ALLPASS_FRAMES_AS_TUNED[3], 1), SHORTEST_LINE);
+    }
+
+    #[test]
+    fn a_comb_passes_on_what_it_delayed_and_stores_the_input_with_its_damped_feedback() {
+        let (out, filtered, stored) = comb_step(1.0, 0.5, 0.25, 0.5);
+        assert_eq!(out, 1.0);
+        assert!((filtered - 0.9).abs() < ROUNDING, "{filtered}");
+        assert!((stored - 0.7).abs() < ROUNDING, "{stored}");
+    }
+
+    #[test]
+    fn an_allpass_passes_on_what_it_delayed_less_the_input_and_stores_the_input_with_half_the_delayed() {
+        assert_eq!(allpass_step(1.0, 0.25), (0.75, 0.75));
+    }
+}

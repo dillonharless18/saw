@@ -1,0 +1,243 @@
+use saw_core::{Pad, Project, Sound, TrackId, TrackSetting};
+
+use crate::counting::allocations_and_frees_while;
+use crate::each_track_on_its_own_strip::{
+    A_QUARTER_SECOND, BEAT, HALF_A_SECOND, HEARD, SAMPLE_RATE, TWO_CHANNELS, add_track_playing, hits, looping_two_bars, notes_for, peak,
+    with_muted,
+};
+use crate::reverb::ReverbSetting;
+use crate::stereo::Stereo;
+use crate::{AudioProcessor, EngineHandle, Sequence, create_engine};
+
+const A_SECOND: usize = SAMPLE_RATE as usize;
+const A_TENTH: usize = A_SECOND / 10;
+const PAST_THE_STOP_FADE: usize = A_SECOND / 20;
+const SENDING_ALL: f32 = 1.0;
+const BELOW_HEARING: f32 = 1e-5;
+const BELOW_FULL_SCALE: f32 = 1.0;
+const SMOOTH: f32 = 1e-3;
+const STEP_MARGIN: f32 = 1.05;
+const SMALL: ReverbSetting = ReverbSetting { size: 0.0, mix: 0.5 };
+const LARGE: ReverbSetting = ReverbSetting { size: 1.0, mix: 0.5 };
+const SILENT_MIX: ReverbSetting = ReverbSetting { size: 0.5, mix: 0.0 };
+const LARGE_AND_LOUD: ReverbSetting = ReverbSetting { size: 1.0, mix: 1.0 };
+const THREE_AND_A_HALF_BEATS_IN: u64 = 7 * BEAT;
+const TWO_SECONDS_IN: u64 = 2 * SAMPLE_RATE as u64;
+
+type Engine = (EngineHandle, AudioProcessor);
+
+fn a_snare_at(start: u64) -> (Project, TrackId) {
+    let mut p = looping_two_bars();
+    let track = add_track_playing(&mut p, Sound::DrumKit, hits(&[(Pad::Snare, start)]));
+    (p, track)
+}
+
+fn sequence_of(p: &Project) -> Sequence {
+    Sequence::from_project(p, SAMPLE_RATE)
+}
+
+fn settled_then_playing(sequence: Sequence) -> Engine {
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    handle.load(sequence);
+    processor.apply_pending_commands();
+    played(&mut processor, A_QUARTER_SECOND);
+    handle.play();
+    processor.apply_pending_commands();
+    (handle, processor)
+}
+
+fn played(processor: &mut AudioProcessor, frames: usize) -> Vec<Stereo> {
+    (0..frames).map(|_| processor.next_frame()).collect()
+}
+
+fn told(engine: &mut Engine, tell: impl FnOnce(&mut EngineHandle)) {
+    tell(&mut engine.0);
+    engine.1.apply_pending_commands();
+}
+
+struct Twins {
+    wet: Engine,
+    dry: Engine,
+}
+
+impl Twins {
+    fn of(wet: Sequence, dry: Sequence) -> Twins {
+        Twins { wet: settled_then_playing(wet), dry: settled_then_playing(dry) }
+    }
+
+    fn sending_against_not(sequence: Sequence, track: TrackId) -> Twins {
+        Twins::of(sequence.clone().sending(track, SENDING_ALL), sequence)
+    }
+
+    fn told(&mut self, tell: impl Fn(&mut EngineHandle)) {
+        told(&mut self.wet, &tell);
+        told(&mut self.dry, &tell);
+    }
+
+    fn returned(&mut self, frames: usize) -> Vec<Stereo> {
+        let wet = played(&mut self.wet.1, frames);
+        let dry = played(&mut self.dry.1, frames);
+        assert!(peak(wet.iter().copied()) < BELOW_FULL_SCALE, "the limiter stays out of the way");
+        wet.iter().zip(&dry).map(|(wet, dry)| Stereo { left: wet.left - dry.left, right: wet.right - dry.right }).collect()
+    }
+}
+
+fn peak_of(audio: &[Stereo]) -> f32 {
+    peak(audio.iter().copied())
+}
+
+fn last_heard(audio: &[Stereo]) -> usize {
+    audio.iter().rposition(|s| s.left.abs().max(s.right.abs()) > HEARD).unwrap_or(0)
+}
+
+fn largest_step(audio: &[Stereo]) -> f32 {
+    audio.windows(2).fold(0.0, |m, pair| m.max((pair[1].left - pair[0].left).abs()).max((pair[1].right - pair[0].right).abs()))
+}
+
+fn louder_by(from: ReverbSetting, to: ReverbSetting) -> f32 {
+    (to.mix / from.mix).max(1.0)
+}
+
+fn apart(a: &[Stereo], b: &[Stereo]) -> Vec<Stereo> {
+    a.iter().zip(b).map(|(a, b)| Stereo { left: a.left - b.left, right: a.right - b.right }).collect()
+}
+
+fn assert_sends_nothing_and_is_heard_dry(processor: &mut AudioProcessor, frames: usize, label: &str) {
+    for at in 0..frames {
+        let out = processor.next_frame();
+        assert_eq!(processor.strips.sent(), 0.0, "{label}: frame {at} sends nothing");
+        assert_eq!(out, processor.strips.mixed(), "{label}: frame {at} is the strips alone");
+    }
+}
+
+#[test]
+fn a_hit_on_a_track_sending_all_of_it_leaves_a_decaying_tail_on_both_channels() {
+    let (p, track) = a_snare_at(0);
+    let returned = Twins::sending_against_not(sequence_of(&p), track).returned(3 * A_SECOND);
+
+    let first_second = &returned[..A_SECOND];
+    assert!(peak(first_second.iter().map(|s| Stereo { right: 0.0, ..*s })) > HEARD, "the left rings");
+    assert!(peak(first_second.iter().map(|s| Stereo { left: 0.0, ..*s })) > HEARD, "the right rings");
+    assert!(first_second.iter().any(|s| (s.left - s.right).abs() > HEARD), "the two channels differ");
+    assert!(peak_of(&returned[A_SECOND..2 * A_SECOND]) < peak_of(first_second) / 4.0, "it decays");
+    assert!(peak_of(&returned[2 * A_SECOND..]) < peak_of(&returned[A_SECOND..2 * A_SECOND]), "and goes on decaying");
+}
+
+#[test]
+fn with_every_send_at_zero_the_send_bus_stays_silent_and_the_output_is_the_strips_alone() {
+    let (p, _) = a_snare_at(0);
+    assert_sends_nothing_and_is_heard_dry(&mut settled_then_playing(sequence_of(&p)).1, A_SECOND, "send 0");
+}
+
+#[test]
+fn a_larger_size_gives_a_longer_tail() {
+    let (p, track) = a_snare_at(0);
+    let sending = sequence_of(&p).sending(track, SENDING_ALL);
+    let small = Twins::of(sending.clone().with_reverb(SMALL), sequence_of(&p)).returned(3 * A_SECOND);
+    let large = Twins::of(sending.with_reverb(LARGE), sequence_of(&p)).returned(3 * A_SECOND);
+    assert!(last_heard(&large) > 2 * last_heard(&small), "{} frames against {}", last_heard(&large), last_heard(&small));
+}
+
+#[test]
+fn at_mix_zero_no_reverb_is_heard_at_all() {
+    let (p, track) = a_snare_at(0);
+    let silent_mix = sequence_of(&p).sending(track, SENDING_ALL).with_reverb(SILENT_MIX);
+    let returned = Twins::of(silent_mix, sequence_of(&p)).returned(A_SECOND);
+    assert!(returned.iter().all(|s| s.left == 0.0 && s.right == 0.0));
+}
+
+#[test]
+fn a_muted_track_sends_nothing_to_the_reverb() {
+    let mut p = looping_two_bars();
+    let track = add_track_playing(&mut p, Sound::Synth, notes_for(Sound::Synth));
+    let muted = with_muted(p.clone(), track);
+    assert_sends_nothing_and_is_heard_dry(&mut settled_then_playing(sequence_of(&muted).sending(track, SENDING_ALL)).1, HALF_A_SECOND, "muted");
+    let unmuted = Twins::sending_against_not(sequence_of(&p), track).returned(HALF_A_SECOND);
+    assert!(peak_of(&unmuted) > HEARD, "unmuted, it sends");
+}
+
+#[test]
+fn a_track_silenced_by_another_tracks_solo_sends_nothing_to_the_reverb() {
+    let mut p = looping_two_bars();
+    let silenced = add_track_playing(&mut p, Sound::Synth, notes_for(Sound::Synth));
+    let soloed = add_track_playing(&mut p, Sound::Bass, notes_for(Sound::Bass));
+    p.set_track_setting(soloed, TrackSetting::Soloed(true)).unwrap();
+    let mut engine = settled_then_playing(sequence_of(&p).sending(silenced, SENDING_ALL));
+    for at in 0..HALF_A_SECOND {
+        engine.1.next_frame();
+        assert_eq!(engine.1.strips.sent(), 0.0, "frame {at}");
+    }
+}
+
+#[test]
+fn the_tail_still_sounds_just_after_stop_then_dies_away_below_hearing() {
+    let (p, track) = a_snare_at(0);
+    let mut engine = settled_then_playing(sequence_of(&p).sending(track, SENDING_ALL));
+    played(&mut engine.1, A_TENTH);
+    told(&mut engine, EngineHandle::stop);
+    played(&mut engine.1, PAST_THE_STOP_FADE);
+
+    let after_stop = played(&mut engine.1, 4 * A_SECOND);
+    assert_eq!(engine.1.strips.mixed(), Stereo::SILENCE, "the music itself has stopped");
+    assert!(peak_of(&after_stop[..A_TENTH]) > HEARD, "the tail still sounds just after Stop");
+    assert!(peak_of(&after_stop[3 * A_SECOND..]) < BELOW_HEARING, "then dies away below hearing");
+}
+
+#[test]
+fn the_tail_rings_on_across_a_seek() {
+    let (p, track) = a_snare_at(0);
+    let mut twins = Twins::sending_against_not(sequence_of(&p), track);
+    twins.returned(A_TENTH);
+    twins.told(|handle| handle.seek(TWO_SECONDS_IN));
+    assert!(peak_of(&twins.returned(A_TENTH)) > HEARD);
+}
+
+#[test]
+fn the_tail_rings_on_across_the_cycle_wrap() {
+    let (p, track) = a_snare_at(THREE_AND_A_HALF_BEATS_IN);
+    let mut twins = Twins::sending_against_not(sequence_of(&p), track);
+    let beats_to_the_wrap = 8 * BEAT;
+    let frames_to_the_wrap = p.frame_at_tick(beats_to_the_wrap, SAMPLE_RATE) as usize;
+    twins.returned(frames_to_the_wrap);
+    assert!(twins.wet.1.position < frames_to_the_wrap as u64 / 2, "the cycle has wrapped");
+    assert!(peak_of(&twins.returned(A_TENTH)) > HEARD);
+}
+
+fn ringing_then_loaded(sending: &Sequence, changed: &Sequence) -> (Vec<Stereo>, Vec<Stereo>) {
+    let mut unchanged_engine = settled_then_playing(sending.clone());
+    let mut changed_engine = settled_then_playing(sending.clone());
+    played(&mut unchanged_engine.1, A_TENTH);
+    played(&mut changed_engine.1, A_TENTH);
+    told(&mut unchanged_engine, |handle| handle.load(sending.clone()));
+    told(&mut changed_engine, |handle| handle.load(changed.clone()));
+    (played(&mut unchanged_engine.1, A_TENTH), played(&mut changed_engine.1, A_TENTH))
+}
+
+#[test]
+fn changing_size_or_mix_while_playing_makes_no_jump_in_the_output() {
+    let (p, track) = a_snare_at(0);
+    let sending = sequence_of(&p).sending(track, SENDING_ALL);
+    for setting in [SMALL, LARGE, SILENT_MIX, LARGE_AND_LOUD] {
+        let (unchanged, changed) = ringing_then_loaded(&sending, &sending.clone().with_reverb(setting));
+        let difference = apart(&changed, &unchanged);
+        assert!(peak_of(&difference) > HEARD, "{setting:?} is heard");
+        assert!(peak_of(&difference[..1]) < SMOOTH, "{setting:?} starts from where it was");
+        let steps_allowed = largest_step(&unchanged) * louder_by(ReverbSetting::AT_REST, setting) * STEP_MARGIN;
+        assert!(largest_step(&changed) <= steps_allowed, "{setting:?} steps by {} against {steps_allowed}", largest_step(&changed));
+    }
+}
+
+#[test]
+fn changing_size_or_mix_while_playing_allocates_nothing_on_the_audio_thread() {
+    let (p, track) = a_snare_at(0);
+    let sending = sequence_of(&p).sending(track, SENDING_ALL);
+    let (mut handle, mut processor) = settled_then_playing(sending.clone());
+    let mut out = vec![0.0; A_TENTH * TWO_CHANNELS];
+    for setting in [SMALL, LARGE, SILENT_MIX, LARGE_AND_LOUD] {
+        handle.load(sending.clone().with_reverb(setting));
+        let counted = allocations_and_frees_while(|| processor.process(&mut out, TWO_CHANNELS));
+        assert_eq!(counted, 0, "{setting:?}");
+        handle.free_what_the_audio_thread_handed_back();
+    }
+}
+

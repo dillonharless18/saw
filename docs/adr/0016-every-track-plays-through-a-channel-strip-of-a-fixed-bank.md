@@ -19,6 +19,8 @@ holds its slot.
   of `AudioProcessor`, made by `create_engine`, and holds only arrays.
 - **The strips own the level.** A strip glides to its track's level and
   applies it; the processor no longer keeps the levels or the glide.
+  Since ADR 22 that level is a gain for each side, the track's panning
+  times its level.
 - **A sound writes into its strip unscaled.** Where a sound goes is its
   `Route`: its track's slot, or the leftover path.
 - **The leftover path carries what lost its track.** A sound whose track
@@ -40,7 +42,7 @@ holds its slot.
   player, so the golden render checked each step.
 - **A source never reads a level.** Every sound source only writes into
   a strip bank. Where it needs a loudness (what a replaced sound was
-  heard at), it asks the strip bank, `level_of(route)`; where a load
+  heard at), it asks the strip bank, `gains_of(route)`; where a load
   moves its track (or takes it away), the strip bank says where its
   route goes, `after_a_load`, from the levels it kept from before the
   load. The levels live in the strip bank alone.

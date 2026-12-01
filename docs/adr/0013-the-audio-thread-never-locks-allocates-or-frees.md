@@ -14,7 +14,7 @@ edits.
 
 - **The audio thread never touches the project.** The UI side turns the
   project into a `Sequence` (notes in frames, sorted by start, each
-  track's level, the cycle, the project's `FrameClock`) and hands it
+  track's level and panning, the cycle, the project's `FrameClock`) and hands it
   over. Nothing on the audio thread reads the project or a track. Its
   only musical-time maths asks that clock: `tick_at` to report the
   playhead in ticks, and `carried_to` to carry a position over to a new

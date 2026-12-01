@@ -212,10 +212,15 @@ impl Played {
 struct TrackMix {
     track: u32,
     level: f32,
+    law: PanLaw,
     panning: Gains,
 }
 
 impl TrackMix {
+    fn centred(track: u32, level: f32, law: PanLaw) -> TrackMix {
+        TrackMix { track, level, law, panning: law.gains(Pan::CENTRE) }
+    }
+
     fn gains(&self) -> Gains {
         self.panning * self.level
     }
@@ -250,8 +255,12 @@ impl Sequence {
     fn with_cycle(project: &Project, sample_rate: u32, regions: &[AudioRegion], cycle: Cycle) -> Self {
         let clock = project.clock(sample_rate);
         let frame = |tick| clock.frame_at(tick);
-        let levels = project.track_levels();
-        let slots = slots_of(levels.iter().map(|(id, _)| id.0));
+        let tracks: Vec<TrackMix> = project
+            .track_levels()
+            .iter()
+            .map(|(id, level)| TrackMix::centred(id.0, *level, pan_law_of(id.0, regions)))
+            .collect();
+        let slots = slots_of(&tracks);
         let slot_or_the_first = |track: u32| slots.get(&track).copied().unwrap_or(0);
         let slot_if_listed = |track: u32| slots.get(&track).copied();
         let glide_frames: HashMap<u32, u32> =
@@ -259,8 +268,6 @@ impl Sequence {
         let glide_frames_of = |track: u32| glide_frames.get(&track).copied().unwrap_or(0);
         let notes = notes_in_frames(&project.timeline_notes(), frame, slot_or_the_first, glide_frames_of);
         let regions = regions_in_frames(regions, frame, slot_if_listed);
-        let centred = |track: u32| pan_law_of(track, &regions).gains(Pan::CENTRE);
-        let tracks = levels.iter().map(|(id, level)| TrackMix { track: id.0, level: *level, panning: centred(id.0) }).collect();
         Self {
             notes,
             regions,
@@ -303,9 +310,8 @@ impl Sequence {
 
     #[cfg(test)]
     fn panned(mut self, track: saw_core::TrackId, pan: Pan) -> Self {
-        let panning = pan_law_of(track.0, &self.regions).gains(pan);
         for mix in self.tracks.iter_mut().filter(|mix| mix.track == track.0) {
-            mix.panning = panning;
+            mix.panning = mix.law.gains(pan);
         }
         self
     }
@@ -347,14 +353,14 @@ fn slot_among(tracks: &[TrackMix], track: u32) -> Option<usize> {
     Some(place.min(LAST_SLOT))
 }
 
-fn pan_law_of(track: u32, regions: &[SequenceRegion]) -> PanLaw {
-    if regions.iter().any(|region| region.key.track == track) { PanLaw::Balance } else { PanLaw::ConstantPower }
+fn pan_law_of(track: u32, regions: &[AudioRegion]) -> PanLaw {
+    if regions.iter().any(|region| region.track.0 == track) { PanLaw::Balance } else { PanLaw::ConstantPower }
 }
 
-fn slots_of(tracks: impl ExactSizeIterator<Item = u32>) -> HashMap<u32, usize> {
+fn slots_of(tracks: &[TrackMix]) -> HashMap<u32, usize> {
     let mut slots = HashMap::with_capacity(tracks.len());
-    for (place, track) in tracks.enumerate() {
-        slots.entry(track).or_insert(place.min(LAST_SLOT));
+    for (place, mix) in tracks.iter().enumerate() {
+        slots.entry(mix.track).or_insert(place.min(LAST_SLOT));
     }
     slots
 }
@@ -596,14 +602,14 @@ impl AudioProcessor {
         }
         self.playing = true;
         if self.nothing_is_sounding() {
-            self.settle_levels();
+            self.settle_gains();
         }
         self.sound_what_is_under_the_playhead();
     }
 
     fn load(&mut self, sequence: Box<Sequence>) {
         let old = std::mem::replace(&mut self.sequence, sequence);
-        self.carry_levels_over_from(&old);
+        self.carry_gains_over_from(&old);
         self.position = self.sequence.carried_from(&old, self.position);
         self.cue = self.cue.map(|cue| self.sequence.carried_from(&old, cue));
         self.hand_back_to_be_freed(old);
@@ -675,7 +681,7 @@ impl AudioProcessor {
         }
     }
 
-    fn carry_levels_over_from(&mut self, old: &Sequence) {
+    fn carry_gains_over_from(&mut self, old: &Sequence) {
         let was = self.strips.gains();
         let carried = carried_gains(&self.sequence, old, was, self.nothing_is_sounding());
         self.strips.carry_over_to(carried);
@@ -685,7 +691,7 @@ impl AudioProcessor {
         self.fade_gain == 0.0
     }
 
-    fn settle_levels(&mut self) {
+    fn settle_gains(&mut self) {
         let seq = &self.sequence;
         self.strips.settle_at(|slot| seq.gains_for(slot));
     }
@@ -734,7 +740,7 @@ impl AudioProcessor {
     fn next_sequence_sample(&mut self) -> Stereo {
         self.start_due_notes();
         self.start_due_regions();
-        self.glide_levels();
+        self.glide_gains();
         let position = self.position;
         let chords = self.synth.next_samples(position);
         let one_note = self.one_note.next_samples(position);
@@ -776,7 +782,7 @@ impl AudioProcessor {
         }
     }
 
-    fn glide_levels(&mut self) {
+    fn glide_gains(&mut self) {
         let seq = &self.sequence;
         self.strips.glide_to(|slot| seq.gains_for(slot), seq.tracks.len());
     }
@@ -958,7 +964,7 @@ mod tests {
     }
 
     fn mixes(levels: &[(u32, f32)]) -> Vec<TrackMix> {
-        levels.iter().map(|&(track, level)| TrackMix { track, level, panning: Gains::UNITY }).collect()
+        levels.iter().map(|&(track, level)| TrackMix::centred(track, level, PanLaw::ConstantPower)).collect()
     }
 
     #[test]
@@ -975,10 +981,32 @@ mod tests {
     }
 
     #[test]
+    fn a_track_audio_regions_play_on_is_balanced_even_while_its_audio_has_no_frames_and_any_other_pans_with_constant_power() {
+        let mut p = Project::new(120.0, saw_core::TimeSignature::new(4, 4));
+        let audio = p.add_track("Audio");
+        let instrument = p.add_track("Synth");
+        let no_frames_yet = AudioRegion {
+            track: audio,
+            start_tick: 0,
+            end_tick: 960,
+            buffer: SampleBuffer::new(Vec::<Stereo>::new()),
+            source_start: 0,
+            source_frames: 0,
+        };
+        let sequence = Sequence::from_project_with_audio(&p, SAMPLE_RATE, &[no_frames_yet])
+            .panned(audio, Pan::HARD_RIGHT)
+            .panned(instrument, Pan::HARD_RIGHT);
+
+        assert!(sequence.regions.is_empty());
+        assert_eq!(sequence.tracks[0].panning, PanLaw::Balance.gains(Pan::HARD_RIGHT));
+        assert_eq!(sequence.tracks[1].panning, PanLaw::ConstantPower.gains(Pan::HARD_RIGHT));
+    }
+
+    #[test]
     fn every_track_beyond_the_last_level_slot_shares_it() {
         let levels: Vec<(u32, f32)> = (0..LEVEL_SLOTS as u32 + 3).map(|id| (id + 10, 1.0)).collect();
         let tracks = mixes(&levels);
-        let slots = slots_of(tracks.iter().map(|mix| mix.track));
+        let slots = slots_of(&tracks);
         assert_eq!(slot_among(&tracks, 10), Some(0));
         assert_eq!(slot_among(&tracks, 10 + LEVEL_SLOTS as u32 + 2), Some(LAST_SLOT));
         assert_eq!(slots[&(10 + LEVEL_SLOTS as u32 + 2)], LAST_SLOT);

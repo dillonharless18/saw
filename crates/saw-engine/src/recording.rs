@@ -85,27 +85,30 @@ impl HeldStart {
 }
 
 pub(crate) struct HeldStarts {
+    track: TrackId,
     held: [Option<HeldStart>; PITCHES],
 }
 
 impl HeldStarts {
-    pub fn new() -> Self {
-        Self { held: [None; PITCHES] }
+    pub fn on(track: TrackId) -> Self {
+        Self { track, held: [None; PITCHES] }
     }
 
-    pub fn down(&mut self, track: TrackId, pitch: u8, velocity: u8, tick: u64) -> Option<RecordedNote> {
+    pub fn down(&mut self, pitch: u8, velocity: u8, tick: u64) -> Option<RecordedNote> {
+        let track = self.track;
         let held = self.held.get_mut(usize::from(pitch))?;
         let ended = held.map(|start| start.ended_at(track, pitch, tick));
         *held = Some(HeldStart { start_tick: tick, velocity });
         ended
     }
 
-    pub fn up(&mut self, track: TrackId, pitch: u8, tick: u64) -> Option<RecordedNote> {
+    pub fn up(&mut self, pitch: u8, tick: u64) -> Option<RecordedNote> {
         let held = self.held.get_mut(usize::from(pitch))?.take()?;
-        Some(held.ended_at(track, pitch, tick))
+        Some(held.ended_at(self.track, pitch, tick))
     }
 
-    pub fn all_ended_at(&mut self, track: TrackId, tick: u64) -> impl Iterator<Item = RecordedNote> + '_ {
+    pub fn all_ended_at(&mut self, tick: u64) -> impl Iterator<Item = RecordedNote> + '_ {
+        let track = self.track;
         (0..=u8::MAX).zip(self.held.iter_mut()).filter_map(move |(pitch, held)| Some(held.take()?.ended_at(track, pitch, tick)))
     }
 }
@@ -141,29 +144,25 @@ pub(crate) struct HeardPlayhead {
 }
 
 impl HeardPlayhead {
-    pub fn from(rendered: u64, frame: u64) -> Self {
+    pub fn began_at(rendered: u64, frame: u64) -> Self {
         Self { heard: Stretch { rendered_from: rendered, frame, ends_a_pass_at: None }, waiting: [None; STRETCHES_WAITING_TO_BE_HEARD] }
     }
 
     pub fn wrapped(&mut self, rendered: u64, to_frame: u64, pass_ends_at_tick: u64) {
-        self.rendered(Stretch { rendered_from: rendered, frame: to_frame, ends_a_pass_at: Some(pass_ends_at_tick) });
+        self.wait_to_be_heard(Stretch { rendered_from: rendered, frame: to_frame, ends_a_pass_at: Some(pass_ends_at_tick) });
     }
 
     pub fn jumped(&mut self, rendered: u64, to_frame: u64) {
         let jump = Stretch { rendered_from: rendered, frame: to_frame, ends_a_pass_at: None };
         if !self.newest().runs_on_into(jump) {
-            self.rendered(jump);
+            self.wait_to_be_heard(jump);
         }
     }
 
-    fn rendered(&mut self, stretch: Stretch) {
-        match self.waiting.iter_mut().find(|waiting| waiting.is_none()) {
-            Some(room) => *room = Some(stretch),
-            None => {
-                let newest = self.waiting.last_mut().and_then(Option::as_mut).expect("a full queue has a newest stretch");
-                *newest = newest.merged_into(stretch);
-            }
-        }
+    fn wait_to_be_heard(&mut self, stretch: Stretch) {
+        let room = self.waiting.iter().position(Option::is_none).unwrap_or(STRETCHES_WAITING_TO_BE_HEARD - 1);
+        let place = &mut self.waiting[room];
+        *place = Some(place.map_or(stretch, |newest| newest.merged_into(stretch)));
     }
 
     fn newest(&self) -> Stretch {
@@ -175,8 +174,8 @@ impl HeardPlayhead {
         waiting_heard.copied().unwrap_or(self.heard).frame_heard_at(rendered)
     }
 
-    pub fn passes_ended_by(&mut self, rendered: u64) -> impl Iterator<Item = u64> + '_ {
-        std::iter::from_fn(move || self.take_up_the_oldest_heard_by(rendered)).filter_map(|stretch| stretch.ends_a_pass_at)
+    pub fn next_pass_ended_by(&mut self, rendered: u64) -> Option<u64> {
+        std::iter::from_fn(|| self.take_up_the_oldest_heard_by(rendered)).find_map(|stretch| stretch.ends_a_pass_at)
     }
 
     fn take_up_the_oldest_heard_by(&mut self, rendered: u64) -> Option<Stretch> {
@@ -188,8 +187,8 @@ impl HeardPlayhead {
     }
 
     pub fn carried(&mut self, rendered: u64, carry: impl Fn(u64) -> u64) {
-        let heard_now = self.frame_heard_at(rendered);
-        self.heard = Stretch { rendered_from: rendered, frame: carry(heard_now), ends_a_pass_at: None };
+        let from = rendered.max(self.heard.rendered_from);
+        self.heard = Stretch { rendered_from: from, frame: carry(self.frame_heard_at(from)), ends_a_pass_at: None };
         for stretch in self.waiting.iter_mut().flatten() {
             stretch.frame = carry(stretch.frame);
         }
@@ -197,8 +196,18 @@ impl HeardPlayhead {
 }
 
 pub(crate) struct Recording {
-    pub track: TrackId,
     pub heard: HeardPlayhead,
+    pub held: HeldStarts,
+}
+
+impl Recording {
+    pub fn of(track: TrackId, rendered: u64, frame: u64) -> Self {
+        Self { heard: HeardPlayhead::began_at(rendered, frame), held: HeldStarts::on(track) }
+    }
+
+    pub fn is_of(&self, track: TrackId) -> bool {
+        self.held.track == track
+    }
 }
 
 #[cfg(test)]
@@ -218,48 +227,48 @@ mod tests {
 
     #[test]
     fn a_key_down_then_up_is_a_note_from_one_to_the_other_at_the_velocity_it_went_down_with() {
-        let mut held = HeldStarts::new();
-        assert_eq!(held.down(TRACK, C4, SOFT, BEAT), None);
-        assert_eq!(held.up(TRACK, C4, 3 * BEAT), Some(note(C4, SOFT, BEAT, 2 * BEAT)));
-        assert_eq!(held.up(TRACK, C4, 4 * BEAT), None, "let go once");
+        let mut held = HeldStarts::on(TRACK);
+        assert_eq!(held.down(C4, SOFT, BEAT), None);
+        assert_eq!(held.up(C4, 3 * BEAT), Some(note(C4, SOFT, BEAT, 2 * BEAT)));
+        assert_eq!(held.up(C4, 4 * BEAT), None, "let go once");
     }
 
     #[test]
     fn a_second_key_down_on_a_held_pitch_ends_the_first_there() {
-        let mut held = HeldStarts::new();
-        held.down(TRACK, C4, LOUD, 0);
-        assert_eq!(held.down(TRACK, C4, SOFT, BEAT), Some(note(C4, LOUD, 0, BEAT)));
-        assert_eq!(held.up(TRACK, C4, 2 * BEAT), Some(note(C4, SOFT, BEAT, BEAT)));
+        let mut held = HeldStarts::on(TRACK);
+        held.down(C4, LOUD, 0);
+        assert_eq!(held.down(C4, SOFT, BEAT), Some(note(C4, LOUD, 0, BEAT)));
+        assert_eq!(held.up(C4, 2 * BEAT), Some(note(C4, SOFT, BEAT, BEAT)));
     }
 
     #[test]
     fn a_key_up_on_a_pitch_not_held_or_past_the_last_pitch_is_nothing() {
-        let mut held = HeldStarts::new();
-        held.down(TRACK, C4, LOUD, 0);
-        assert_eq!(held.up(TRACK, E4, BEAT), None);
-        assert_eq!(held.down(TRACK, u8::MAX, LOUD, 0), None);
-        assert_eq!(held.up(TRACK, u8::MAX, BEAT), None);
+        let mut held = HeldStarts::on(TRACK);
+        held.down(C4, LOUD, 0);
+        assert_eq!(held.up(E4, BEAT), None);
+        assert_eq!(held.down(u8::MAX, LOUD, 0), None);
+        assert_eq!(held.up(u8::MAX, BEAT), None);
     }
 
     #[test]
     fn ending_every_held_note_ends_each_there_from_the_lowest_and_leaves_none_held() {
-        let mut held = HeldStarts::new();
-        held.down(TRACK, E4, LOUD, BEAT);
-        held.down(TRACK, C4, SOFT, 0);
+        let mut held = HeldStarts::on(TRACK);
+        held.down(E4, LOUD, BEAT);
+        held.down(C4, SOFT, 0);
 
-        let ended: Vec<RecordedNote> = held.all_ended_at(TRACK, 2 * BEAT).collect();
+        let ended: Vec<RecordedNote> = held.all_ended_at(2 * BEAT).collect();
 
         assert_eq!(ended, vec![note(C4, SOFT, 0, 2 * BEAT), note(E4, LOUD, BEAT, BEAT)]);
-        assert_eq!(held.all_ended_at(TRACK, 3 * BEAT).count(), 0);
+        assert_eq!(held.all_ended_at(3 * BEAT).count(), 0);
     }
 
     #[test]
     fn a_note_is_at_least_one_tick_long() {
-        let mut held = HeldStarts::new();
-        held.down(TRACK, C4, LOUD, BEAT);
-        assert_eq!(held.up(TRACK, C4, BEAT), Some(note(C4, LOUD, BEAT, 1)));
-        held.down(TRACK, C4, LOUD, BEAT);
-        assert_eq!(held.up(TRACK, C4, BEAT - 10), Some(note(C4, LOUD, BEAT, 1)));
+        let mut held = HeldStarts::on(TRACK);
+        held.down(C4, LOUD, BEAT);
+        assert_eq!(held.up(C4, BEAT), Some(note(C4, LOUD, BEAT, 1)));
+        held.down(C4, LOUD, BEAT);
+        assert_eq!(held.up(C4, BEAT - 10), Some(note(C4, LOUD, BEAT, 1)));
     }
 
     const BEGAN_AT: u64 = 1_000;
@@ -272,18 +281,18 @@ mod tests {
     const NO_PASS_ENDED: Vec<u64> = Vec::new();
 
     fn passes_ended(heard: &mut HeardPlayhead, rendered: u64) -> Vec<u64> {
-        heard.passes_ended_by(rendered).collect()
+        std::iter::from_fn(|| heard.next_pass_ended_by(rendered)).collect()
     }
 
     fn wrapping() -> HeardPlayhead {
-        let mut heard = HeardPlayhead::from(BEGAN_AT, FROM_FRAME);
+        let mut heard = HeardPlayhead::began_at(BEGAN_AT, FROM_FRAME);
         heard.wrapped(WRAP_RENDERED_AT, CYCLE_START, CYCLE_END_TICK);
         heard
     }
 
     #[test]
     fn the_frame_heard_runs_on_from_where_recording_began_and_is_where_it_began_before_that_is_heard() {
-        let heard = HeardPlayhead::from(BEGAN_AT, FROM_FRAME);
+        let heard = HeardPlayhead::began_at(BEGAN_AT, FROM_FRAME);
         assert_eq!(heard.frame_heard_at(BEGAN_AT + 10), FROM_FRAME + 10);
         assert_eq!(heard.frame_heard_at(BEGAN_AT - 10), FROM_FRAME);
     }
@@ -307,7 +316,7 @@ mod tests {
 
     #[test]
     fn a_jump_is_a_new_stretch_that_ends_no_pass_and_one_that_runs_on_is_no_jump() {
-        let mut heard = HeardPlayhead::from(BEGAN_AT, FROM_FRAME);
+        let mut heard = HeardPlayhead::began_at(BEGAN_AT, FROM_FRAME);
         heard.jumped(BEGAN_AT + 10, FROM_FRAME + 10);
         assert_eq!(heard.newest(), heard.heard, "ran on");
 
@@ -331,8 +340,19 @@ mod tests {
     }
 
     #[test]
+    fn carrying_before_where_recording_began_is_heard_keeps_it_where_it_began() {
+        let mut heard = HeardPlayhead::began_at(BEGAN_AT, FROM_FRAME);
+        let twice_as_slow = |frame: u64| frame * 2;
+
+        heard.carried(BEGAN_AT - 100, twice_as_slow);
+
+        assert_eq!(heard.frame_heard_at(BEGAN_AT - 50), 2 * FROM_FRAME);
+        assert_eq!(heard.frame_heard_at(BEGAN_AT + 10), 2 * FROM_FRAME + 10);
+    }
+
+    #[test]
     fn with_every_place_waiting_taken_a_new_stretch_takes_the_newest_place_and_keeps_its_pass_end() {
-        let mut heard = HeardPlayhead::from(0, 0);
+        let mut heard = HeardPlayhead::began_at(0, 0);
         for n in 1..=STRETCHES_WAITING_TO_BE_HEARD as u64 {
             heard.wrapped(n * 10, 0, n);
         }

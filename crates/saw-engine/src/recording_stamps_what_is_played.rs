@@ -22,6 +22,7 @@ const SOFT: u8 = 40;
 const C4: u8 = 60;
 const E4: u8 = 64;
 const SLOWER_BPM: f64 = 60.0;
+const FRAMES_A_TICK_AT_THE_SLOWER_TEMPO: u64 = 2 * FRAMES_A_TICK as u64;
 
 struct Take {
     handle: EngineHandle,
@@ -282,6 +283,26 @@ fn a_load_while_recording_keeps_a_held_notes_start() {
     take.up(track, C4);
 
     assert_eq!(take.so_far(), vec![note(track, C4, BEAT, 2 * BEAT)]);
+}
+
+#[test]
+fn a_load_at_a_new_tempo_while_recording_with_latency_keeps_a_held_notes_start_and_ends_it_at_the_tick_heard_at_the_new_tempo() {
+    let (mut p, track) = with_a_track(2, Sound::Synth);
+    let mut take = Take::of(&p, A_LATENCY_OF_25_MS);
+    take.sent(|handle| handle.record(track));
+    take.run(A_BEAT_OF_FRAMES);
+    take.down(track, C4);
+    take.run(A_BEAT_OF_FRAMES);
+
+    p.apply(Command::SetTempo { bpm: SLOWER_BPM }).unwrap();
+    take.sent(|handle| handle.load(sequence_of(&p)));
+    take.run(2 * A_BEAT_OF_FRAMES);
+    take.up(track, C4);
+
+    let start = BEAT - LATENCY_TICKS;
+    let heard_at_the_slower_tempo = (2 * A_BEAT_OF_FRAMES - LATENCY_FRAMES) as u64 / FRAMES_A_TICK_AT_THE_SLOWER_TEMPO;
+    let end = 2 * BEAT + heard_at_the_slower_tempo;
+    assert_eq!(take.so_far(), vec![note(track, C4, start, end - start)]);
 }
 
 #[test]

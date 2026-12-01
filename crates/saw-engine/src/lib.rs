@@ -476,10 +476,9 @@ pub struct AudioProcessor {
     playing: bool,
     fade_gain: f32,
     fade_step: f32,
-    rendered: u64,
+    frames_rendered: u64,
     latency_frames: u64,
     recording: Option<Recording>,
-    held: HeldStarts,
     recorder: Recorder,
 }
 
@@ -522,10 +521,9 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             playing: false,
             fade_gain: 0.0,
             fade_step: 1.0 / (FADE_SECONDS * sample_rate as f32),
-            rendered: 0,
+            frames_rendered: 0,
             latency_frames: 0,
             recording: None,
-            held: HeldStarts::new(),
             recorder,
         },
     )
@@ -643,7 +641,7 @@ impl AudioProcessor {
     }
 
     fn next_frame(&mut self) -> Stereo {
-        self.rendered += 1;
+        self.frames_rendered += 1;
         self.strips.clear();
         self.advance_fade();
         if self.music_is_silent() {
@@ -687,12 +685,12 @@ impl AudioProcessor {
             LiveKey::Key { track, event: KeyEvent::Down { pitch, velocity } } => {
                 if let Some(press) = self.sequence.press(track, pitch, velocity) {
                     self.live.down(press, self.strips.heard_at());
-                    self.stamp_a_key_down(TrackId(track), pitch, velocity);
+                    self.stamp(TrackId(track), |held, tick| held.down(pitch, velocity, tick));
                 }
             }
             LiveKey::Key { track, event: KeyEvent::Up { pitch } } => {
                 self.live.up(track, pitch);
-                self.stamp_a_key_up(TrackId(track), pitch);
+                self.stamp(TrackId(track), |held, tick| held.up(pitch, tick));
             }
             LiveKey::AllUp => {
                 self.live.all_up();
@@ -704,7 +702,7 @@ impl AudioProcessor {
     }
 
     fn rendered_frame_heard_now(&self) -> u64 {
-        self.rendered.saturating_sub(self.latency_frames)
+        self.frames_rendered.saturating_sub(self.latency_frames)
     }
 
     fn tick_heard_while_recording(&self) -> Option<u64> {
@@ -712,30 +710,28 @@ impl AudioProcessor {
         Some(self.sequence.tick_at(recording.heard.frame_heard_at(self.rendered_frame_heard_now())))
     }
 
-    fn tick_heard_recording_onto(&self, track: TrackId) -> Option<u64> {
-        self.recording.as_ref().filter(|recording| recording.track == track)?;
-        self.tick_heard_while_recording()
-    }
-
-    fn stamp_a_key_down(&mut self, track: TrackId, pitch: u8, velocity: u8) {
-        let Some(tick) = self.tick_heard_recording_onto(track) else { return };
-        if let Some(ended) = self.held.down(track, pitch, velocity, tick) {
-            self.recorder.send(Recorded::Note(ended));
-        }
-    }
-
-    fn stamp_a_key_up(&mut self, track: TrackId, pitch: u8) {
-        let Some(tick) = self.tick_heard_recording_onto(track) else { return };
-        if let Some(ended) = self.held.up(track, pitch, tick) {
-            self.recorder.send(Recorded::Note(ended));
-        }
+    fn stamp(&mut self, track: TrackId, stamped: impl FnOnce(&mut HeldStarts, u64) -> Option<RecordedNote>) {
+        let Some(tick) = self.tick_heard_while_recording() else { return };
+        let Some(recording) = self.recording.as_mut().filter(|recording| recording.is_of(track)) else { return };
+        let ended = stamped(&mut recording.held, tick);
+        self.send_notes(ended);
     }
 
     fn end_every_held_note_at(&mut self, tick: u64) {
-        let Some(track) = self.recording.as_ref().map(|recording| recording.track) else { return };
-        for ended in self.held.all_ended_at(track, tick) {
+        let Some(recording) = self.recording.as_mut() else { return };
+        for ended in recording.held.all_ended_at(tick) {
             self.recorder.send(Recorded::Note(ended));
         }
+    }
+
+    fn send_notes(&mut self, notes: impl IntoIterator<Item = RecordedNote>) {
+        for note in notes {
+            self.recorder.send(Recorded::Note(note));
+        }
+    }
+
+    fn heard_playhead(&mut self) -> Option<&mut HeardPlayhead> {
+        self.recording.as_mut().map(|recording| &mut recording.heard)
     }
 
     fn end_the_pass_at(&mut self, tick: u64) {
@@ -745,7 +741,7 @@ impl AudioProcessor {
 
     fn end_the_passes_heard(&mut self) {
         let heard_now = self.rendered_frame_heard_now();
-        while let Some(tick) = self.recording.as_mut().and_then(|recording| recording.heard.passes_ended_by(heard_now).next()) {
+        while let Some(tick) = self.heard_playhead().and_then(|heard| heard.next_pass_ended_by(heard_now)) {
             self.end_the_pass_at(tick);
         }
     }
@@ -755,7 +751,7 @@ impl AudioProcessor {
             return;
         }
         self.play();
-        self.recording = Some(Recording { track, heard: HeardPlayhead::from(self.rendered, self.position) });
+        self.recording = Some(Recording::of(track, self.frames_rendered, self.position));
     }
 
     fn stop(&mut self) {
@@ -803,7 +799,7 @@ impl AudioProcessor {
     }
 
     fn carry_the_recording_over_from(&mut self, old: &Sequence) {
-        let (heard_now, rendered, position) = (self.rendered_frame_heard_now(), self.rendered, self.position);
+        let (heard_now, rendered, position) = (self.rendered_frame_heard_now(), self.frames_rendered, self.position);
         let Some(recording) = self.recording.as_mut() else { return };
         recording.heard.carried(heard_now, |frame| self.sequence.carried_from(old, frame));
         recording.heard.jumped(rendered, position);
@@ -819,8 +815,9 @@ impl AudioProcessor {
         let frame = self.sequence.cycle.reachable(frame);
         self.cue = Some(frame);
         self.jump_to(frame);
-        if let Some(recording) = self.recording.as_mut() {
-            recording.heard.jumped(self.rendered, frame);
+        let rendered = self.frames_rendered;
+        if let Some(heard) = self.heard_playhead() {
+            heard.jumped(rendered, frame);
         }
     }
 
@@ -991,9 +988,9 @@ impl AudioProcessor {
             Step::On(next) => self.position = next,
             Step::Wrap(start) => {
                 self.jump_to(start);
-                if let Some(recording) = self.recording.as_mut() {
-                    let pass_ends_at = self.sequence.tick_at(self.sequence.cycle.end());
-                    recording.heard.wrapped(self.rendered, start, pass_ends_at);
+                let (rendered, pass_ends_at) = (self.frames_rendered, self.sequence.tick_at(self.sequence.cycle.end()));
+                if let Some(heard) = self.heard_playhead() {
+                    heard.wrapped(rendered, start, pass_ends_at);
                 }
             }
             Step::End(next) => {

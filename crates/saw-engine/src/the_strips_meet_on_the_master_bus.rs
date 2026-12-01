@@ -2,17 +2,12 @@ use saw_core::{Pad, Sound};
 
 use crate::each_track_on_its_own_strip::{
     A_QUARTER_SECOND, FIRST, Frame, HALF_A_SECOND, HEARD, LOUD, SECOND, apart, frames, on_two_channels, peak,
-    playing_sequence, sequence_of, the_few_ms_after_removing, two_tracks,
+    playing_sequence, right_side, sequence_of, the_few_ms_after_removing, the_strips_summed, two_tracks,
 };
 use crate::pan::Pan;
-use crate::stereo::Stereo;
 use crate::Sequence;
 
 const TOWARDS_THE_RIGHT: f32 = 0.5;
-
-fn the_strips_summed(frame: &Frame) -> Stereo {
-    frame.strips[FIRST] + frame.strips[SECOND] + frame.leftover
-}
 
 fn assert_the_bus_carries_the_strips_summed(played: &[Frame]) {
     for (at, frame) in played.iter().enumerate() {
@@ -31,7 +26,7 @@ fn the_master_bus_carries_the_sum_of_the_strips_on_both_channels() {
     let channels = on_two_channels(&mut playing_sequence(panned_apart()).1, HALF_A_SECOND);
 
     assert!(peak(played.iter().map(|f| f.strips[FIRST])) > HEARD, "the first strip is heard");
-    assert!(peak(played.iter().map(|f| Stereo { left: 0.0, right: f.strips[SECOND].right })) > HEARD, "the second is heard on the right");
+    assert!(peak(played.iter().map(|f| right_side(f.strips[SECOND]))) > HEARD, "the second is heard on the right");
     assert!(played.iter().any(|f| apart(f.strips[FIRST], f.strips[SECOND]) > HEARD), "the strips differ");
     assert!(played.iter().any(|f| (f.out.left - f.out.right).abs() > HEARD), "the two channels differ");
     assert_the_bus_carries_the_strips_summed(&played);

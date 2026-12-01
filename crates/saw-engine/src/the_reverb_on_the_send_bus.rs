@@ -2,8 +2,8 @@ use saw_core::{Pad, Project, Sound, TrackId, TrackSetting};
 
 use crate::counting::allocations_and_frees_while;
 use crate::each_track_on_its_own_strip::{
-    A_QUARTER_SECOND, BEAT, HALF_A_SECOND, HEARD, SAMPLE_RATE, TWO_CHANNELS, add_track_playing, hits, looping_two_bars, notes_for, peak,
-    sequence_of, with_muted,
+    A_QUARTER_SECOND, BEAT, HALF_A_SECOND, HEARD, SAMPLE_RATE, TWO_CHANNELS, add_track_playing, hits, left_side, looping_two_bars, notes_for, peak,
+    right_side, sequence_of, with_muted,
 };
 use crate::reverb::ReverbSetting;
 use crate::reverb::given::{BELOW_HEARING, LARGE, LARGE_AND_LOUD, SILENT_MIX, SMALL, SMOOTH, apart, last_heard, largest_step, steps_allowed_after_a_change};
@@ -90,8 +90,8 @@ fn a_hit_on_a_track_sending_all_of_it_leaves_a_decaying_tail_on_both_channels() 
     let returned = Twins::sending_against_not(sequence_of(&p), track).returned(3 * A_SECOND);
 
     let first_second = &returned[..A_SECOND];
-    assert!(peak(first_second.iter().map(|s| Stereo { right: 0.0, ..*s })) > HEARD, "the left rings");
-    assert!(peak(first_second.iter().map(|s| Stereo { left: 0.0, ..*s })) > HEARD, "the right rings");
+    assert!(peak(first_second.iter().copied().map(left_side)) > HEARD, "the left rings");
+    assert!(peak(first_second.iter().copied().map(right_side)) > HEARD, "the right rings");
     assert!(first_second.iter().any(|s| (s.left - s.right).abs() > HEARD), "the two channels differ");
     assert!(peak_of(&returned[A_SECOND..2 * A_SECOND]) < peak_of(first_second) / 4.0, "it decays");
     assert!(peak_of(&returned[2 * A_SECOND..]) < peak_of(&returned[A_SECOND..2 * A_SECOND]), "and goes on decaying");

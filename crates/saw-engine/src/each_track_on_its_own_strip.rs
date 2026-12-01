@@ -131,6 +131,18 @@ pub(super) fn apart(a: Stereo, b: Stereo) -> f32 {
     (a.left - b.left).abs().max((a.right - b.right).abs())
 }
 
+pub(super) fn left_side(s: Stereo) -> Stereo {
+    Stereo { left: s.left, right: 0.0 }
+}
+
+pub(super) fn right_side(s: Stereo) -> Stereo {
+    Stereo { left: 0.0, right: s.right }
+}
+
+pub(super) fn the_strips_summed(frame: &Frame) -> Stereo {
+    frame.strips[FIRST] + frame.strips[SECOND] + frame.leftover
+}
+
 pub(super) fn peak(sides: impl Iterator<Item = Stereo>) -> f32 {
     sides.fold(0.0, |m, s| m.max(s.left.abs()).max(s.right.abs()))
 }
@@ -229,7 +241,7 @@ fn the_strips_added_together_are_the_render_before_the_strips_and_what_the_engin
     assert_eq!(before.len(), now.len());
 
     for (at, (frame, before)) in now.iter().zip(before).enumerate().skip(PAST_THE_FADE_IN) {
-        let added = frame.strips[FIRST] + frame.strips[SECOND] + frame.leftover;
+        let added = the_strips_summed(frame);
         assert!(apart(added, before) <= ROUNDING, "frame {at}: {added:?} against {before:?} before the strips");
         assert!(apart(added, frame.out) <= ROUNDING, "frame {at}: {added:?} against {:?} played", frame.out);
     }

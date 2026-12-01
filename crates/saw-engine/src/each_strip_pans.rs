@@ -5,7 +5,7 @@ use saw_core::{Pad, Project, Sound, TrackId};
 use crate::each_track_on_its_own_strip::{
     A_QUARTER_SECOND, BEAT, FIRST, Frame, HALF_A_SECOND, HEARD, PAST_THE_FADE_IN, ROUNDING, SAMPLE_RATE,
     SECOND, SIXTEENTH, SYNTH_AND_STRINGS_RENDERED_BEFORE_THE_STRIPS, TURNED_DOWN, on_two_channels, add_track_playing, add_turned_down_audio_track, apart, frames,
-    hits, looping_two_bars, notes_for, peak, playing_sequence, reloaded, rendered_before_the_strips, sequence_of,
+    hits, left_side, looping_two_bars, notes_for, peak, playing_sequence, reloaded, rendered_before_the_strips, right_side, sequence_of,
     the_few_ms_after_removing, two_tracks, with_muted,
 };
 use crate::gains::Gains;
@@ -38,11 +38,11 @@ fn outs(frames: &[Frame]) -> impl Iterator<Item = Stereo> + '_ {
 }
 
 fn lefts(frames: &[Frame]) -> impl Iterator<Item = Stereo> + '_ {
-    outs(frames).map(|out| Stereo { left: out.left, right: 0.0 })
+    outs(frames).map(left_side)
 }
 
 fn rights(frames: &[Frame]) -> impl Iterator<Item = Stereo> + '_ {
-    outs(frames).map(|out| Stereo { left: 0.0, right: out.right })
+    outs(frames).map(right_side)
 }
 
 fn assert_three_db_up_on(own_side: impl Fn(Stereo) -> f32, panned: &[Frame], centre: &[Frame]) {
@@ -142,7 +142,7 @@ fn a_stereo_region_on_an_audio_track_panned_right_keeps_its_right_side_as_record
         assert!(apart(centre, Stereo::centred(centre.left)) > HEARD, "frame {at}: the region's sides differ");
         assert_eq!(towards.right, centre.right, "frame {at}: the right side as recorded");
         assert!((towards.left - centre.left * far_side).abs() <= ROUNDING, "frame {at}: the left turned down");
-        assert_eq!(hard.strips[FIRST], Stereo { left: 0.0, right: centre.right }, "frame {at}: hard right");
+        assert_eq!(hard.strips[FIRST], right_side(centre), "frame {at}: hard right");
     }
 }
 

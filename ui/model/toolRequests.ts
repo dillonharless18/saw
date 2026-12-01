@@ -477,13 +477,15 @@ function clipAsked(atBar: unknown, endBar: unknown): ViewChange["select"] | Malf
   return isBarNumber(atBar) && endBar === null ? { clipAtBar: atBar } : MALFORMED;
 }
 
+const isNoneOrLeft = (value: unknown): value is "none" | null => value === null || value === "none";
+
+const barsNamed = (startBar: unknown, endBar: unknown) => startBar !== null || endBar !== null;
+
 function selectionAsked(select: unknown, startBar: unknown, endBar: unknown): ViewChange["select"] | Malformed {
   if (select === "clip") return clipAsked(startBar, endBar);
-  const picked = barsOf(startBar, endBar);
-  if (select === "bars") return picked ?? MALFORMED;
-  if (picked !== null) return MALFORMED;
-  if (select === "none") return "none";
-  return select === null ? null : MALFORMED;
+  if (select === "bars") return barsOf(startBar, endBar) ?? MALFORMED;
+  if (barsNamed(startBar, endBar)) return MALFORMED;
+  return isNoneOrLeft(select) ? select : MALFORMED;
 }
 
 export function setViewRequest(input: unknown): Checked<ViewChange> {

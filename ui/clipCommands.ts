@@ -13,10 +13,13 @@ export const splitAtThePlayhead = (clipId: ClipId, playheadTick: Tick, ticksPerB
 const reachesAGap = ({ startTick, endTick }: Span, clips: readonly ClipView[]) =>
   gapsBetween(clips, endTick).some((gap) => gap.endTick > startTick);
 
+const fillsFor = (trackId: TrackId, span: Span, clips: readonly ClipView[]): EditCommand[] =>
+  reachesAGap(span, clips) ? [{ type: "fillGaps", trackId, ...span }] : [];
+
 export function noteStep(add: AddNote, clips: readonly ClipView[]): HandStep {
-  const plays = { startTick: add.startTick, endTick: add.startTick + add.durationTicks };
-  if (!reachesAGap(plays, clips)) return commandStep(add);
-  return { type: "commands", commands: [{ type: "fillGaps", trackId: add.trackId, ...plays }, add] };
+  const fills = fillsFor(add.trackId, { startTick: add.startTick, endTick: add.startTick + add.durationTicks }, clips);
+  if (fills.length === 0) return commandStep(add);
+  return { type: "commands", commands: [...fills, add] };
 }
 
 const NO_CLIPS: readonly ClipView[] = [];

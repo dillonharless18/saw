@@ -176,14 +176,15 @@ export function transformNotesTool(
       description:
         "Change notes that are already there, all in the same way, without writing them out: transpose them, " +
         "quantise their starts to the grid, move them earlier or later, change their length, or change how hard " +
-        "they are played. Use it in place of write_notes " +
+        'they are played ("softer", "harder", "play less hard"; a plain "quieter" or "louder" about a track or the ' +
+        'mix is its fader, with mix_track, not velocity). Use it in place of write_notes ' +
         "whenever the request is to move, tighten or re-weight existing notes and not to change which notes " +
         "there are: it is exact, and it leaves every other note untouched. Like write_notes it changes nothing: " +
         "it opens a proposal the user hears and accepts or rejects, setting aside one that is still open, and it " +
         "cannot be one of several variations. Act on the user's selection, or on every note of a track that " +
         "starts in a range of bars. One operation per call, and calls do not add up: each is worked out from " +
         "the music as it is and sets the proposal before it aside. For two kinds of change at once (up a fifth " +
-        "and quieter), write the result out with write_notes instead.",
+        "and softer), write the result out with write_notes instead.",
       inputSchema: {
         type: "object",
         properties: {
@@ -220,7 +221,7 @@ export function transformNotesTool(
               "quantise: move every start to the nearest step (lengths are kept). set_velocity: play every note " +
               "at velocity. scale_velocity: play every note percent per cent as hard as now, keeping them in " +
               "proportion. change_velocity: make every note velocity " +
-              "louder or (negative velocity) quieter, keeping their differences; each note stops at " +
+              "harder or (negative velocity) softer, keeping their differences; each note stops at " +
               `${MIN_VELOCITY} or ${MAX_VELOCITY}.`,
           },
           semitones: {
@@ -248,7 +249,7 @@ export function transformNotesTool(
             type: "integer",
             description:
               `For set_velocity: ${MIN_VELOCITY} (softest) to ${MAX_VELOCITY} (hardest). For change_velocity: how much ` +
-              `louder or, negative, quieter, not 0 and at most ${MAX_VELOCITY_CHANGE} either way (10 is one press of ` +
+              `harder or, negative, softer, not 0 and at most ${MAX_VELOCITY_CHANGE} either way (10 is one press of ` +
               "Option-Up or Option-Down). Otherwise 0.",
           },
           percent: {
@@ -547,8 +548,10 @@ export function mixTrackTool(bridge: Pick<Bridge, "mixTrack">, onChanged: (proje
         "It takes effect at once (it is not a proposal) and the user sees it in the track list. It is saved with " +
         "the project but, unlike your other changes, it is not an undo step: to take it back, set it back. A muted " +
         "track is silent. While any track is soloed, only soloed tracks are heard. The volume only turns a track " +
-        `down: ${FULL_VOLUME} is the top of the fader, where the track plays as written, and 0 is silent. A track ` +
-        "already at the top cannot be made louder; the others can be turned down, which is for the user to ask for. " +
+        `down: ${FULL_VOLUME} is the top of the fader, where the track plays as written, and 0 is silent. ` +
+        'A plain "quieter" or "louder", "turn it down" or "turn it up", about a track or the mix means its fader, ' +
+        "set here, and not the velocity of its notes: that is the user asking for it. A track already at the top " +
+        "cannot be made louder: say so, and turn the others down only when the user asks for that. " +
         "The user's message says how each track is set where that is not as it starts (unmuted, not soloed, " +
         "volume 100).",
       inputSchema: {

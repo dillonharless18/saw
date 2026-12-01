@@ -7,7 +7,7 @@ import type { ModelEvent, ModelProvider, ToolCall } from "../model/provider";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { click, high, low, onHigh, onLow, project, ref, useFixedRollSize } from "../testing/rollFixture";
-import { asks, createScriptedProvider, says, turn, type Script } from "../testing/scriptedProvider";
+import { asks, createScriptedProvider, offeredTool, says, turn, type Script } from "../testing/scriptedProvider";
 import { SYSTEM_PROMPT } from "./systemPrompt";
 
 beforeEach(useFixedRollSize);
@@ -38,6 +38,27 @@ async function ask(user: ReturnType<typeof userEvent.setup>, question: string) {
   await user.click(await screen.findByLabelText("Ask Claude"));
   await user.keyboard(`${question}{Enter}`);
 }
+
+describe("what Claude is told a change of velocity is for", () => {
+  it("is softer or harder playing, not a plain quieter, which is the fader", async () => {
+    const { provider, user } = await renderApp();
+
+    await ask(user, "up a fifth");
+    await screen.findByText("I moved them up a fifth.");
+
+    const transforming = offeredTool(provider.requests[0], "transform_notes").description;
+    expect(transforming).toContain(
+      'change how hard they are played ("softer", "harder", "play less hard"; a plain "quieter" or "louder" about a track or the mix is its fader, with mix_track, not velocity)',
+    );
+    expect(transforming).toContain("(up a fifth and softer)");
+    expect(transforming).not.toMatch(/quieter\)/);
+    const told = provider.requests[0].system;
+    expect(told).toContain("or changing their velocity (softer, harder, all the same)");
+    expect(told).toContain(
+      'Velocity is for "softer", "harder" or "play less hard", not for a plain "quieter" or "louder": that is the track\'s fader, with mix_track.',
+    );
+  });
+});
 
 describe("a transform Claude makes", () => {
   it("is offered as a tool, between writing notes and changing the project", async () => {

@@ -28,15 +28,23 @@ function noLongerFitted(frame: FrameState): FrameState {
   return frame.fitted ? { ...frame, fitted: false } : frame;
 }
 
+function viewShown(show: "all" | View, limits: ViewLimits): View {
+  return show === "all" ? fitted(limits) : showing(show, limits);
+}
+
+function pagedToPlayhead(frame: FrameState, fromTick: number, toTick: number, limits: ViewLimits): FrameState {
+  if (!ranOffView(frame.view, fromTick, toTick)) return frame;
+  return withView(noLongerFitted(frame), follow(frame.view, toTick, limits));
+}
+
 export function frameAfter(frame: FrameState, change: FrameChange, limits: ViewLimits): FrameState {
   switch (change.kind) {
     case "wheel":
       return framed(wheelView(frame.view, change.wheel, change.width, limits), limits);
     case "show":
-      return framed(change.show === "all" ? fitted(limits) : showing(change.show, limits), limits);
+      return framed(viewShown(change.show, limits), limits);
     case "playheadMoved":
-      if (!ranOffView(frame.view, change.fromTick, change.toTick)) return frame;
-      return withView(noLongerFitted(frame), follow(frame.view, change.toTick, limits));
+      return pagedToPlayhead(frame, change.fromTick, change.toTick, limits);
     case "playing":
       return withView(frame, follow(frame.view, change.playheadTick, limits));
     case "limits":

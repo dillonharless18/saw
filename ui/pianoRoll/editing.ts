@@ -128,7 +128,8 @@ function addOutcome(click: Drag, project: Editing, vp: Viewport, grid: number): 
   const from = pointToCell(click.origin, vp);
   const pitch = pitchAt(from.row, vp.rows);
   if (project.trackId === null || pitch === null) return null;
-  return { edit: newNote(project.trackId, pitch, snapDown(from.tick, grid), grid) };
+  const startTick = snapDown(from.tick, grid);
+  return { edit: newNote(project.trackId, pitch, startTick, grid) };
 }
 
 function clickOutcome(click: Drag, project: Editing, vp: Viewport, grid: number): GestureOutcome {

@@ -275,7 +275,7 @@ fn no_clip_words(name: &str, gap: &BarSpan, clips: &[BarSpan]) -> String {
     format!(
         "{} has no clip at {}. Its {noun} {verb} {}.",
         quoted_name(name),
-        bars_words(std::slice::from_ref(gap)),
+        span_words(gap),
         bars_words(clips)
     )
 }
@@ -289,18 +289,18 @@ fn not_a_split_point_words(clip: &str, track: &str, bar: u32, plays: &BarSpan) -
     if bar == plays.first {
         return format!("{the_clip} starts at bar {bar}, so it cannot be split there. {where_it_can_be}");
     }
-    format!("bar {bar} is not in {the_clip}, which plays {}. {where_it_can_be}", bars_words(std::slice::from_ref(plays)))
+    format!("bar {bar} is not in {the_clip}, which plays {}. {where_it_can_be}", span_words(plays))
 }
 
 pub(crate) fn split_in_words(plays: &BarSpan, at_bar: u32) -> String {
     let first = BarSpan { first: plays.first, last: at_bar - 1 };
     let second = BarSpan { first: at_bar, last: plays.last };
     let parts = if first.is_one_bar() || second.is_one_bar() {
-        format!("{} and {}", bars_words(std::slice::from_ref(&first)), bars_words(std::slice::from_ref(&second)))
+        format!("{} and {}", span_words(&first), span_words(&second))
     } else {
         bars_words(&[first, second])
     };
-    format!("({}) into {parts}", bars_words(std::slice::from_ref(plays)))
+    format!("({}) into {parts}", span_words(plays))
 }
 
 fn with_part_after(placements: &[ClipPlacement], first: ClipId, second: ClipPlacement) -> Vec<ClipPlacement> {
@@ -308,6 +308,10 @@ fn with_part_after(placements: &[ClipPlacement], first: ClipId, second: ClipPlac
         .iter()
         .flat_map(|placed| if placed.clip == first { vec![*placed, second] } else { vec![*placed] })
         .collect()
+}
+
+fn span_words(span: &BarSpan) -> String {
+    bars_words(std::slice::from_ref(span))
 }
 
 fn bars_words(spans: &[BarSpan]) -> String {

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
-import type { ChatSaved, NamedProject, ProjectView, SavedChatEntry } from "../bridge";
+import type { ChatSaved, NamedProject, ProjectView, SavedChatEntry, SetAsideView } from "../bridge";
 import type { ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
@@ -41,7 +41,7 @@ const ASKED = "rewrite bar 1";
 const REWROTE = "I rewrote bar 1.";
 const proposedAndSaved: SavedChatEntry[] = [
   { from: "user", text: ASKED },
-  { from: "claude", text: REWROTE, proposal: { outcome: "discarded" } },
+  { from: "claude", text: REWROTE, proposal: { outcome: "setaside", id: 1 } },
 ];
 
 function inSongWhereAcceptingEdits(bridge: Fake) {
@@ -92,13 +92,36 @@ async function openedAnotherAndCameBack({ bridge, user }: Running, unsaved: "Don
 const cards = (name: "Proposed change" | "Project changed") => screen.queryAllByRole("group", { name });
 
 describe("after Don't Save, the chat rolls back to what was saved", () => {
-  it("has no Accepted card for a proposal accepted after the save", async () => {
+  it("has no Accepted card for a proposal accepted after the save, but the card it was saved with, which brings it back", async () => {
     const app = await acceptedAProposal();
     await openedAnotherAndCameBack(app, "Don't Save");
 
     await screen.findByText(REWROTE);
-    expect(cards("Proposed change").map((card) => card.textContent)).toEqual([expect.stringContaining("Discarded")]);
+    const [card] = cards("Proposed change");
+    expect(card.textContent).toContain("Set aside when the project was closed");
     expect(app.bridge.chats[SONG]).toEqual(proposedAndSaved);
+    await app.user.click(within(card).getByRole("button", { name: "Bring back" }));
+    await screen.findByText("Brought back a proposal from earlier.");
+    expect(app.bridge.bringBackCalls).toEqual([1]);
+  });
+
+  it("keeps the set-aside proposals last written, not those set aside since", async () => {
+    const keptWhenSaved: SetAsideView = { id: 1, why: "saved", pickedForAll: 0, variations: [{ label: "" }], tracks: [], cantBringBack: null };
+    const app = await renderApp([asks({ ...writeCall, id: "w2" }), says("Another go.")], (b) => {
+      b.savedAs = SONG;
+      b.chats[SONG] = proposedAndSaved;
+      b.keptIn[SONG] = { setAside: [keptWhenSaved], closed: new Map() };
+    }, { ...edited, setAside: [keptWhenSaved] });
+    await askClaude(app.user, "try again", "Another go.");
+    await app.user.click(screen.getByRole("button", { name: "Reject" }));
+    await waitFor(() => expect(app.bridge.setAside.map((kept) => kept.id)).toEqual([2, 1]));
+
+    await openedAnotherAndCameBack(app, "Don't Save");
+
+    await screen.findByText(REWROTE);
+    expect(screen.queryByText("Another go.")).toBeNull();
+    expect(app.bridge.setAside).toEqual([keptWhenSaved]);
+    expect(cards("Proposed change").map((card) => card.textContent)).toEqual([expect.stringContaining("Set aside when the project was closed")]);
   });
 
   it("has no card for a setting Claude changed after the save, but keeps the question asked before it", async () => {

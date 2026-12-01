@@ -110,14 +110,16 @@ describe("saving the conversation", () => {
     expect(shownAsEdited()).toBe(false);
   });
 
-  it("saves a proposal as discarded while it is open and as accepted once it is", async () => {
+  it("saves a proposal as set aside while it is open, keeping it open, and as accepted once it is", async () => {
     const { bridge, user } = await renderApp([asks(writeCall), says("I rewrote bar 1.")], inSong);
     await askClaude(user, "rewrite bar 1", "I rewrote bar 1.");
     await waitFor(() => expect(bridge.chats[SONG]?.[1]).toEqual({
       from: "claude",
       text: "I rewrote bar 1.",
-      proposal: { outcome: "discarded" },
+      proposal: { outcome: "setaside", id: 1 },
     }));
+    expect(bridge.keptIn[SONG].setAside.map(({ id, why }) => ({ id, why }))).toEqual([{ id: 1, why: "saved" }]);
+    expect(screen.getByRole("button", { name: "Accept" })).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Accept" }));
     await waitFor(() =>
@@ -192,6 +194,30 @@ describe("reopening a project with a saved conversation", () => {
     expect(kept.textContent).toContain("Length 4 → 8 bars");
     expect(undone.textContent).toContain("Undone");
     for (const name of ["Accept", "Reject", "Undo"]) expect(screen.queryByRole("button", { name })).toBeNull();
+  });
+
+  it("offers Bring back on an earlier card whose proposal was saved set aside, and brings it back below", async () => {
+    const { bridge, user } = await renderApp([asks(writeCall), says("I rewrote bar 1.")], inSong);
+    await askClaude(user, "rewrite bar 1", "I rewrote bar 1.");
+    await user.click(screen.getByRole("button", { name: "Reject" }));
+    await waitFor(() => expect(bridge.keptIn[SONG]?.setAside.map(({ id, why }) => ({ id, why }))).toEqual([{ id: 1, why: "rejected" }]));
+    bridge.pickedInOpenPanel = { name: "Waltz", project };
+    await user.keyboard("{Meta>}o{/Meta}");
+    await waitFor(() => expect(shownName()).toBe("Waltz"));
+    bridge.pickedInOpenPanel = { name: SONG, project };
+    await user.keyboard("{Meta>}o{/Meta}");
+    await waitFor(() => expect(shownName()).toBe(SONG));
+
+    const [card] = await screen.findAllByRole("group", { name: "Proposed change" });
+    expect(card.closest(".is-earlier")).not.toBeNull();
+    expect(card.textContent).toContain("Rejected");
+    await user.click(within(card).getByRole("button", { name: "Bring back" }));
+
+    await screen.findByText("Brought back a proposal from earlier.");
+    expect(bridge.bringBackCalls).toEqual([1]);
+    expect(card.textContent).toContain("Brought back below");
+    const live = screen.getAllByRole("group", { name: "Proposed change" }).at(-1)!;
+    expect(within(live).getByRole("button", { name: "Accept" })).toBeTruthy();
   });
 
   it("sends the first question to Claude without the earlier conversation, and saves it after it", async () => {

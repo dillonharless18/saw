@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
 
 import type { ViewChange, ViewChanged } from "../viewChange";
 import {
@@ -37,9 +37,10 @@ import {
   type ProposalLink,
   type RowsSeen,
   type SettingsChange,
+  whatIsKeptWithTheChat,
 } from "./entries";
 import { ChatHeader, ClearConfirm, DraftBox, EarlierDivider, EmptyHint, KeyForm, LiveReply } from "./ChatParts";
-import { EarlierConversation } from "./EarlierConversation";
+import { EarlierConversation, type KeptFromEarlier } from "./EarlierConversation";
 import { nothing, ProposalCard, type ProposalAnswers } from "./ProposalCard";
 import { SettingsCard } from "./SettingsCard";
 import { draftKey, draftPlaceholder, keepsEnterOutOfTheBox, type DraftKeyAction } from "./draftKeys";
@@ -204,6 +205,7 @@ export function ChatPanel({
     entries,
     accepted,
     doneSteps,
+    kept: whatIsKeptWithTheChat(proposal, setAside),
     musicUnsaved,
     onWaitingForFirstSave,
   });
@@ -402,6 +404,11 @@ export function ChatPanel({
     none: nothing,
   };
 
+  const latestBringBack = useRef(bringBack);
+  latestBringBack.current = bringBack;
+  const bringBackFromEarlier = useCallback((from: number) => latestBringBack.current(from), []);
+  const keptFromEarlier: KeptFromEarlier = { setAside, broughtBack, seen, onBringBack: bringBackFromEarlier };
+
   const acceptedCard = (id: number) => acceptedCardOf(id, accepted, doneSteps, redoStep);
   const closedCard = (id: number) => closedCardOf(id, setAside, broughtBack, seen);
 
@@ -432,7 +439,7 @@ export function ChatPanel({
             {storageError}
           </p>
         )}
-        <EarlierConversation earlier={earlier} kinds={kindsOfChange} />
+        <EarlierConversation earlier={earlier} kinds={kindsOfChange} kept={keptFromEarlier} />
         {earlierOnScreen && <EarlierDivider />}
         {showsEmptyHint(panel) && <EmptyHint />}
         {entries.map((entry) => (

@@ -209,6 +209,13 @@ interface Closed {
   picks: FakePicks;
 }
 
+interface KeptInTheChatFile {
+  setAside: SetAsideView[];
+  closed: Map<number, Closed>;
+}
+
+const MOST_KEPT = 10;
+
 const isLabelled = (label: string) => label !== NO_LABEL;
 
 const named = (name: string) => (t: TrackView) => t.name === name;
@@ -500,6 +507,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       return { name, project: fake.afterSave };
     },
     chats: {} as Record<string, SavedChatEntry[]>,
+    keptIn: {} as Record<string, KeptInTheChatFile>,
     chatSaves: [] as SavedChatEntry[][],
     conversationWaiting: false,
     musicUnsaved: project.unsaved,
@@ -516,6 +524,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       }
       if (fake.musicUnsaved) return "waitingForMusicSave";
       fake.chats[fake.savedAs] = entries;
+      fake.keptIn[fake.savedAs] = keptToSave();
       return "written";
     },
     notReopened: null as string | null,
@@ -575,6 +584,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       savedIn(fake.pickedInOpenPanel.name);
       reportPlaying(false);
       forgetProposals();
+      keepWhatTheChatFileKept(fake.pickedInOpenPanel.name);
       return fake.pickedInOpenPanel;
     },
     async scales() {
@@ -744,7 +754,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     picks: PICK_THE_FIRST,
     openProposal: null as ProposalView | null,
     hearCalls: [] as Hearing[],
-    proposalsOpened: 0,
+    proposalsOpened: Math.max(0, ...project.setAside.map((kept) => kept.id)),
     refuseWrite: null as string | null,
     acceptCalls: [] as number[],
     refuseAccept: null as string | null,
@@ -932,6 +942,20 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.picks,
       nameOf,
     );
+  }
+  function keptToSave(): KeptInTheChatFile {
+    const open = fake.openProposal;
+    const closed = new Map(fake.closed);
+    if (!open) return { setAside: fake.setAside.slice(0, MOST_KEPT), closed };
+    closed.set(open.id, { proposal: open, partsOf: new Map(fake.partsOf), picks: fake.picks });
+    return { setAside: [keptView(open, "saved"), ...fake.setAside].slice(0, MOST_KEPT), closed };
+  }
+  function keepWhatTheChatFileKept(name: string) {
+    const kept = fake.keptIn[name];
+    if (!kept) return;
+    fake.setAside = [...kept.setAside];
+    kept.closed.forEach((closed, id) => fake.closed.set(id, closed));
+    fake.proposalsOpened = Math.max(fake.proposalsOpened, ...kept.setAside.map((each) => each.id));
   }
   function forgetProposals() {
     fake.openProposal = null;

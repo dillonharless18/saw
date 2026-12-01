@@ -1,9 +1,9 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { KindOfChangeView, PickRow, ProposalView, SavedChatEntry, SetAsideView, TrackRow } from "../bridge";
 import { KINDS_OF_CHANGE } from "../testing/fakeBridge";
-import { EarlierConversation, sameKinds } from "./EarlierConversation";
+import { EarlierConversation, NOTHING_KEPT, sameKinds } from "./EarlierConversation";
 import { NO_ROWS_SEEN, notesChanged, rowsSeen, savedEntry, type AcceptedCard, type ClosedCard } from "./entries";
 import { kindsInWords, NO_ANSWERS, ProposalCard, wordingOf } from "./ProposalCard";
 
@@ -233,7 +233,7 @@ describe("a saved card's rows", () => {
   const earlier = (proposal: SavedChatEntry["proposal"]): SavedChatEntry[] => [{ from: "claude", text: "Done.", proposal }];
 
   it("are shown again when the conversation is opened", () => {
-    render(<EarlierConversation earlier={earlier({ outcome: "accepted", variation: null, added: 6, undone: false, tracks: BUSY })} kinds={KINDS_OF_CHANGE} />);
+    render(<EarlierConversation earlier={earlier({ outcome: "accepted", variation: null, added: 6, undone: false, tracks: BUSY })} kinds={KINDS_OF_CHANGE} kept={NOTHING_KEPT} />);
     const card = screen.getByRole("group", { name: "Proposed change" });
 
     expect(header(card)).toBe("Proposed change: 6 notes changed, on 2 tracks.");
@@ -241,12 +241,34 @@ describe("a saved card's rows", () => {
   });
 
   it("are not in a version-1 file, whose card shows its total only", () => {
-    render(<EarlierConversation earlier={earlier({ outcome: "accepted", variation: null, added: 2, undone: false })} kinds={KINDS_OF_CHANGE} />);
+    render(<EarlierConversation earlier={earlier({ outcome: "accepted", variation: null, added: 2, undone: false })} kinds={KINDS_OF_CHANGE} kept={NOTHING_KEPT} />);
     const card = screen.getByRole("group", { name: "Proposed change" });
 
     expect(header(card)).toBe("Proposed change");
     expect(rows(card)).toEqual([]);
     expect(card.textContent).toContain("Accepted: 2 notes written");
+  });
+
+  it("are shown on a set-aside card from an earlier session while its proposal is kept, which offers Bring back", () => {
+    const broughtBack: number[] = [];
+    const kept = { ...NOTHING_KEPT, setAside: [{ ...keptOffering(0), id: 7, why: "saved" as const }], onBringBack: (id: number) => broughtBack.push(id) };
+    render(<EarlierConversation earlier={earlier({ outcome: "setaside", id: 7 })} kinds={KINDS_OF_CHANGE} kept={kept} />);
+    const card = screen.getByRole("group", { name: "Proposed change" });
+
+    expect(rows(card)).toEqual(BUSY_ROWS);
+    expect(card.textContent).toContain("Set aside when the project was closed");
+    fireEvent.click(within(card).getByRole("button", { name: "Bring back" }));
+    expect(broughtBack).toEqual([7]);
+  });
+
+  it("are not shown on a set-aside card whose proposal is no longer kept, which reads Discarded", () => {
+    render(<EarlierConversation earlier={earlier({ outcome: "setaside", id: 7 })} kinds={KINDS_OF_CHANGE} kept={NOTHING_KEPT} />);
+    const card = screen.getByRole("group", { name: "Proposed change" });
+
+    expect(header(card)).toBe("Proposed change");
+    expect(rows(card)).toEqual([]);
+    expect(card.textContent).toContain("Discarded");
+    expect(within(card).queryByRole("button")).toBeNull();
   });
 
   it("are drawn again only when the list of kinds says something new", () => {

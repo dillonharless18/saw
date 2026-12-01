@@ -17,7 +17,10 @@ interface HeldWrite {
 interface Shown {
   entries: Entry[];
   musicUnsaved: boolean;
+  kept?: string;
 }
+
+const NOTHING_KEPT = "[]";
 
 const MUSIC_SAVED = false;
 const MUSIC_UNSAVED = true;
@@ -33,12 +36,27 @@ async function renderHoldingEveryWrite(first: Shown) {
   const waitingForFirstSave: boolean[] = [];
   const onWaitingForFirstSave = (waiting: boolean) => void waitingForFirstSave.push(waiting);
   const view = renderHook(
-    (shown: Shown) => useSavedConversation({ bridge, accepted: [], doneSteps: [], onWaitingForFirstSave, ...shown }),
+    (shown: Shown) => useSavedConversation({ bridge, accepted: [], doneSteps: [], onWaitingForFirstSave, kept: NOTHING_KEPT, ...shown }),
     { initialProps: first },
   );
   await waitFor(() => expect(held).toHaveLength(1));
   return { ...view, held, waitingForFirstSave };
 }
+
+describe("what is kept with the conversation", () => {
+  it("is written when it changes though the conversation has not", async () => {
+    const { rerender, held } = await renderHoldingEveryWrite({ entries: said("a"), musicUnsaved: MUSIC_SAVED });
+    await act(async () => held[0].answer("written"));
+
+    rerender({ entries: said("a"), musicUnsaved: MUSIC_SAVED, kept: "[1]" });
+    await waitFor(() => expect(held).toHaveLength(2));
+    expect(held[1].entries).toEqual(saved("a"));
+
+    rerender({ entries: said("a"), musicUnsaved: MUSIC_SAVED, kept: "[1]" });
+    await act(async () => {});
+    expect(held).toHaveLength(2);
+  });
+});
 
 describe("writes of the conversation under way at once", () => {
   it("keep the answer of the write started last, though an older write is answered after it", async () => {

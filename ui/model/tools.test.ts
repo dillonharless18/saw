@@ -1464,6 +1464,24 @@ describe("the set_aside_proposals tool", () => {
     expect(answer).toBe("Brought back proposal 1 as proposal 2, which is now open.");
   });
 
+  it("lists and brings back the proposals saved with the project in an earlier session, by the numbers they were saved under", async () => {
+    const { bridge, setAside, broughtBack } = tool();
+    bridge.savedAs = "Song";
+    await setAsideTwice(bridge);
+    await bridge.saveChat([]);
+    bridge.pickedInOpenPanel = { name: "Waltz", project: bridge.demo };
+    await bridge.openProject();
+    expect(await setAside.run(LIST)).toBe("No proposals are set aside.");
+    bridge.pickedInOpenPanel = { name: "Song", project: bridge.demo };
+    await bridge.openProject();
+
+    expect(await setAside.run(LIST)).toBe("2: rejected; can be brought back\n1: rejected; can be brought back");
+    const answer = await setAside.run(bringBack(2));
+
+    expect(broughtBack).toEqual([[2, 3]]);
+    expect(answer).toBe("Brought back proposal 2 as proposal 3, which is now open.");
+  });
+
   it("passes on the core's refusal of a number that is not set aside, and reports nothing to the app", async () => {
     const { bridge, setAside, broughtBack } = tool();
     await setAsideTwice(bridge);

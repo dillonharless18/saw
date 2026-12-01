@@ -164,6 +164,7 @@ export interface SavedChatEntry {
 
 export type PastProposal =
   | { outcome: "accepted"; variation: string | null; added: number; undone: boolean; tracks?: TrackRow[] }
+  | { outcome: "setaside"; id: ProposalId }
   | { outcome: "discarded" };
 
 export interface TrackRow {
@@ -222,7 +223,7 @@ export interface ProposalView {
 
 export type Hearing = "original" | "proposal";
 
-export type WhySetAside = "rejected" | "handEdit" | "undo" | "redo" | "replaced" | "trackChange" | "clipChange" | "cutOff";
+export type WhySetAside = "rejected" | "handEdit" | "undo" | "redo" | "replaced" | "trackChange" | "clipChange" | "cutOff" | "saved";
 
 export interface BringBackRefused {
   said: string;

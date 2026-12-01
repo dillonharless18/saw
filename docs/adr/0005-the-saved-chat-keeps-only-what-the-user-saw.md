@@ -15,9 +15,22 @@ user, Claude, or a notice, which is the app's own voice), its text, and
 the cards it carried as they stood when the chat was saved: how a proposal
 ended, with whether an accepted one was undone, and the settings changes
 with whether each was undone. The model's
-tool calls and context are not kept. A proposal still open when the chat
-is saved is saved as discarded, since an open proposal is not saved with
-the project.
+tool calls and context are not kept.
+
+The chat file also keeps the proposals set aside (proposal-safety 13), so
+they can be brought back after the project is reopened. A card for a
+proposal not accepted saves as set aside, by its number. A proposal still
+open when the chat is saved is saved as set aside, with the why "Set aside
+when the project was closed", and stays open in the session. The file
+keeps at most the 10 newest and 20,000 notes among them, the same caps as
+in the session, and a proposal too big for that is not saved, so its card
+reads "Discarded" after a reopen, as does any card whose proposal the file
+no longer keeps. Each kept proposal carries its variations, what was
+picked, each part's notes and how it takes them, and the row its card
+shows per track (name, count and kinds). The page still sends the
+entries; the shell adds the kept proposals under the session lock and
+writes one file. Opening a project from its folder hands them to the new
+session, which numbers new proposals after every number the file names.
 
 ## Consequences
 
@@ -43,9 +56,25 @@ the project.
   in each kind. A version-1 file reads with no rows, and its cards show
   their totals only. Each row and each kind counts toward the items SAW
   shows.
+- Version 2 is also where proposal-safety 13 adds the `setaside` outcome
+  and the top-level `set_aside` list, so no second bump was needed. A
+  version-1 file opens with nothing kept.
+- Each kept note (an added note, a removed note, or a pair a transform
+  made) counts as one item toward the 50,000 SAW shows, so the cap still
+  says what the whole file holds and a file over it is refused on open.
+  Kept proposals fill only what the conversation leaves: before writing,
+  the oldest are left out until the file fits, and the conversation is
+  never refused for their sake.
+- The page writes the chat again when what is kept changes (which
+  proposals, why, what is picked), not only when the conversation does, so
+  a card rejected after it was first saved keeps "Rejected" across a
+  reopen. Whether a kept proposal can come back is worked out afresh, so
+  it is not saved.
 - In a saved project the chat file is written only while the music matches
   the saved project file (dont-lose-work 06). While the music is unsaved
   the conversation waits in the page, and it is written once the music is
   saved again, by Save or by undo back to the saved state. So Don't Save
   leaves the conversation as it stood when the music was last saved, and a
   force quit or crash with unsaved music loses the conversation since then.
+  The set-aside proposals are in the same file, so they roll back and are
+  lost the same way.

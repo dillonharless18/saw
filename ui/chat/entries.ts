@@ -69,7 +69,7 @@ export function savedEntry(entry: Entry, accepted: readonly AcceptedProposal[], 
 
 function savedProposal(link: ProposalLink, accepted: readonly AcceptedProposal[], doneSteps: readonly number[]): PastProposal {
   const accepting = acceptanceOf(link.id, accepted);
-  if (!accepting) return { outcome: "discarded" };
+  if (!accepting) return { outcome: "setaside", id: link.id };
   return {
     outcome: "accepted",
     variation: accepting.variation,
@@ -176,6 +176,7 @@ const WHY_IN_WORDS: Record<WhySetAside, string> = {
   trackChange: "Set aside by a track change",
   clipChange: "Set aside by a clip change",
   cutOff: "Set aside: the project got too short for it",
+  saved: "Set aside when the project was closed",
 };
 
 export const whySetAsideInWords = (why: WhySetAside) => WHY_IN_WORDS[why];
@@ -214,6 +215,16 @@ export function hasNoCard(proposal: ProposalView, entries: readonly Entry[]): bo
 export function writtenButNotCarded(proposal: ProposalView, written: ProposalLink | null, carded: ReadonlySet<number>): boolean {
   return written?.id === proposal.id && !carded.has(proposal.id);
 }
+
+const keptAsSaved = ({ id, pickedForAll, variations, tracks }: ProposalView | SetAsideView) => [
+  id,
+  pickedForAll,
+  variations.map((variation) => variation.label),
+  tracks.map(({ trackId, picked, name, notes, kinds }) => [trackId, picked, name, notes, kinds]),
+];
+
+export const whatIsKeptWithTheChat = (open: ProposalView | null, setAside: readonly SetAsideView[]): string =>
+  JSON.stringify([open && keptAsSaved(open), setAside.map((kept) => [kept.why, keptAsSaved(kept)])]);
 
 export type WhenToWrite = "onceLoaded" | "notNow" | "now";
 

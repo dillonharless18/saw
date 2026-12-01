@@ -12,6 +12,7 @@ import {
   savedEntry,
   standingOf,
   undoneWords,
+  whatIsKeptWithTheChat,
   whenToWrite,
   writtenButNotCarded,
   type Entry,
@@ -50,6 +51,30 @@ describe("which cards a message carries", () => {
   });
 });
 
+describe("what is kept with the chat", () => {
+  const kept: SetAsideView = { id: 3, why: "rejected", pickedForAll: 0, variations: [{ label: "" }], tracks: [], cantBringBack: null };
+
+  it("changes with which proposals are kept, why, and what is picked", () => {
+    const now = whatIsKeptWithTheChat(null, [kept]);
+
+    expect(whatIsKeptWithTheChat(null, [{ ...kept, why: "saved" }])).not.toBe(now);
+    expect(whatIsKeptWithTheChat(null, [{ ...kept, id: 4 }])).not.toBe(now);
+    expect(whatIsKeptWithTheChat(null, [{ ...kept, pickedForAll: 1 }])).not.toBe(now);
+    expect(whatIsKeptWithTheChat(null, [])).not.toBe(now);
+  });
+
+  it("does not change with whether a kept one can come back now, which is worked out afresh", () => {
+    expect(whatIsKeptWithTheChat(null, [{ ...kept, cantBringBack: "Can't bring back: the track “Bass” is gone" }])).toBe(whatIsKeptWithTheChat(null, [kept]));
+  });
+
+  it("holds the open proposal, which is saved set aside, but not what plays or a failed accept", () => {
+    const open: ProposalView = { id: 5, variations: [{ label: "" }], pickedForAll: 0, tracks: [], parts: [], hearing: "proposal", notApplied: null };
+
+    expect(whatIsKeptWithTheChat(open, [])).not.toBe(whatIsKeptWithTheChat(null, []));
+    expect(whatIsKeptWithTheChat({ ...open, hearing: "original", notApplied: "the note is gone" }, [])).toBe(whatIsKeptWithTheChat(open, []));
+  });
+});
+
 describe("a message as it is saved with the project", () => {
   const entry = (more: Partial<Entry>): Entry => ({ id: 1, from: "claude", text: "Done.", ...more });
 
@@ -81,9 +106,10 @@ describe("a message as it is saved with the project", () => {
     expect(savedEntry(entry({ proposal: { id: 7 } }), accepted, []).proposal).toMatchObject({ undone: false });
   });
 
-  it("saves a proposal still open as discarded, since an open one is not saved with the project", () => {
+  it("saves a proposal not accepted, open or set aside, as set aside by its number, so it can come back after a reopen", () => {
     expect(savedEntry(entry({ proposal: { id: 7 } }), [{ id: 8, variation: null, added: 1, step: 1, tracks: [] }], []).proposal).toEqual({
-      outcome: "discarded",
+      outcome: "setaside",
+      id: 7,
     });
   });
 

@@ -646,19 +646,24 @@ describe("the change_track tool", () => {
 });
 
 describe("the change_clip tool", () => {
-  it("splits the clip a track plays in a bar, taking every field as strict tool use sends it", async () => {
-    const bridge = createFakeBridge();
+  const strictCall = (fields: object) => ({ bar: 0, name: "", to_bar: 0, start_bar: 0, end_bar: 0, ...fields });
+  const tool = (bridge = createFakeBridge()) => {
+    const applied: string[][] = [];
+    return { bridge, applied, run: changeClipTool(bridge, ({ changes }) => applied.push(changes)).run };
+  };
 
-    await changeClipTool(bridge, () => {}).run({ operation: "split", track: "Bass", bar: 9, name: "", to_bar: 0, start_bar: 0, end_bar: 0 });
+  it("splits the clip a track plays in a bar, taking every field as strict tool use sends it", async () => {
+    const { bridge, run } = tool();
+
+    await run(strictCall({ operation: "split", track: "Bass", bar: 9 }));
 
     expect(bridge.clipChanges).toEqual([{ type: "split", track: "Bass", bar: 9 }]);
   });
 
   it("renames the clip a track plays in a bar, taking every field as strict tool use sends it", async () => {
-    const bridge = createFakeBridge();
-    const applied: string[][] = [];
+    const { bridge, applied, run } = tool();
 
-    const result = await changeClipTool(bridge, ({ changes }) => applied.push(changes)).run({ operation: "rename", track: "Bass", bar: 5, name: "Fill", to_bar: 0, start_bar: 0, end_bar: 0 });
+    const result = await run(strictCall({ operation: "rename", track: "Bass", bar: 5, name: "Fill" }));
 
     expect(bridge.clipChanges).toEqual([{ type: "rename", track: "Bass", bar: 5, name: "Fill" }]);
     expect(applied).toEqual([['Renamed the clip at bar 5 of "Bass" to "Fill"']]);
@@ -666,10 +671,9 @@ describe("the change_clip tool", () => {
   });
 
   it("deletes the clip a track plays in a bar, taking every field as strict tool use sends it", async () => {
-    const bridge = createFakeBridge();
-    const applied: string[][] = [];
+    const { bridge, applied, run } = tool();
 
-    const result = await changeClipTool(bridge, ({ changes }) => applied.push(changes)).run({ operation: "delete", track: "Drums", bar: 9, name: "", to_bar: 0, start_bar: 0, end_bar: 0 });
+    const result = await run(strictCall({ operation: "delete", track: "Drums", bar: 9 }));
 
     expect(bridge.clipChanges).toEqual([{ type: "delete", track: "Drums", bar: 9 }]);
     expect(applied).toEqual([['Deleted the clip at bar 9 of "Drums"']]);
@@ -677,10 +681,9 @@ describe("the change_clip tool", () => {
   });
 
   it("moves the clip a track plays in a bar so it starts at to_bar, taking every field as strict tool use sends it", async () => {
-    const bridge = createFakeBridge();
-    const applied: string[][] = [];
+    const { bridge, applied, run } = tool();
 
-    const result = await changeClipTool(bridge, ({ changes }) => applied.push(changes)).run({ operation: "move", track: "Bass", bar: 2, name: "", to_bar: 9, start_bar: 0, end_bar: 0 });
+    const result = await run(strictCall({ operation: "move", track: "Bass", bar: 2, to_bar: 9 }));
 
     expect(bridge.clipChanges).toEqual([{ type: "move", track: "Bass", bar: 2, toBar: 9 }]);
     expect(applied).toEqual([['Moved the clip at bar 2 of "Bass" to bar 9']]);
@@ -701,18 +704,9 @@ describe("the change_clip tool", () => {
   });
 
   it("makes an empty clip on a track over start_bar to end_bar, taking every field as strict tool use sends it", async () => {
-    const bridge = createFakeBridge();
-    const applied: string[][] = [];
+    const { bridge, applied, run } = tool();
 
-    const result = await changeClipTool(bridge, ({ changes }) => applied.push(changes)).run({
-      operation: "create",
-      track: "Keys",
-      bar: 0,
-      name: " Bridge ",
-      to_bar: 0,
-      start_bar: 17,
-      end_bar: 24,
-    });
+    const result = await run(strictCall({ operation: "create", track: "Keys", name: " Bridge ", start_bar: 17, end_bar: 24 }));
 
     expect(bridge.clipChanges).toEqual([{ type: "create", track: "Keys", startBar: 17, endBar: 24, name: "Bridge" }]);
     expect(applied).toEqual([['Made an empty clip "Bridge" on "Keys", bars 17 to 24']]);
@@ -720,11 +714,10 @@ describe("the change_clip tool", () => {
   });
 
   it("makes a one-bar clip, and with an empty name leaves the naming to the core, which gives it the track's name", async () => {
-    const bridge = createFakeBridge();
-    const run = changeClipTool(bridge, () => {}).run;
+    const { bridge, run } = tool();
 
-    await run({ operation: "create", track: "Keys", bar: 0, name: "", to_bar: 0, start_bar: 9, end_bar: 9 });
-    await run({ operation: "create", track: "Keys", bar: 0, name: "  ", to_bar: 0, start_bar: 9, end_bar: 9 });
+    await run(strictCall({ operation: "create", track: "Keys", start_bar: 9, end_bar: 9 }));
+    await run(strictCall({ operation: "create", track: "Keys", name: "  ", start_bar: 9, end_bar: 9 }));
 
     expect(bridge.clipChanges).toEqual([
       { type: "create", track: "Keys", startBar: 9, endBar: 9, name: "" },
@@ -733,9 +726,8 @@ describe("the change_clip tool", () => {
   });
 
   it("refuses a create that ends before it starts, starts or ends at bar 0, or has no track, without calling the core", async () => {
-    const bridge = createFakeBridge();
-    const run = changeClipTool(bridge, () => {}).run;
-    const create = (fields: object) => ({ operation: "create", track: "Keys", bar: 0, name: "", to_bar: 0, start_bar: 9, end_bar: 12, ...fields });
+    const { bridge, run } = tool();
+    const create = (fields: object) => strictCall({ operation: "create", track: "Keys", start_bar: 9, end_bar: 12, ...fields });
 
     for (const input of [create({ start_bar: 12, end_bar: 9 }), create({ start_bar: 0 }), create({ end_bar: 0 }), create({ track: "" })]) {
       await expect(run(input), JSON.stringify(input)).rejects.toThrow("INVALID_INPUT");
@@ -747,9 +739,9 @@ describe("the change_clip tool", () => {
     const bridge = createFakeBridge();
     bridge.refuseClipChange = "nothing was changed: the project is 16 bars long, so a clip cannot end at bar 20; end it at bar 16 or earlier";
 
-    await expect(
-      changeClipTool(bridge, () => {}).run({ operation: "create", track: "Keys", bar: 0, name: "", to_bar: 0, start_bar: 13, end_bar: 20 }),
-    ).rejects.toThrow("end it at bar 16 or earlier");
+    await expect(tool(bridge).run(strictCall({ operation: "create", track: "Keys", start_bar: 13, end_bar: 20 }))).rejects.toThrow(
+      "end it at bar 16 or earlier",
+    );
   });
 
   it("passes on the core's refusal of a move to where the clip already starts", async () => {

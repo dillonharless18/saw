@@ -365,25 +365,28 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge],
   );
 
-  const saveThenLeave = useCallback(async () => {
-    if (!leaving) return;
+  const saveBeforeLeaving = useCallback(async (): Promise<NamedProject | null> => {
     if (projectWorkUnderWay.current) {
       setLeaveError("Another save or open has not finished yet. Try again in a moment.");
-      return;
+      return null;
     }
     projectWorkUnderWay.current = true;
     setLeaveError(null);
     setSavingToLeave(true);
-    let saved;
     try {
-      saved = await bridge.saveProject(false);
+      return await bridge.saveProject(false);
     } catch (error) {
       setLeaveError(messageOf(error));
-      return;
+      return null;
     } finally {
       projectWorkUnderWay.current = false;
       setSavingToLeave(false);
     }
+  }, [bridge]);
+
+  const saveThenLeave = useCallback(async () => {
+    if (!leaving) return;
+    const saved = await saveBeforeLeaving();
     if (saved === null) return;
     const whyConversationNotWritten = await showSaved(saved);
     if (whyConversationNotWritten !== null) {
@@ -393,7 +396,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     if (saved.project.unsaved) return;
     setLeaving(null);
     leaving.then();
-  }, [bridge, leaving, showSaved]);
+  }, [leaving, saveBeforeLeaving, showSaved]);
 
   const leaveWithoutSaving = useCallback(() => {
     if (!leaving) return;

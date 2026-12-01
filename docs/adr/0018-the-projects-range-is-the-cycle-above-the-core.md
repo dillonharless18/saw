@@ -33,6 +33,10 @@ so far has it.
   the project's end plays with the cycle off up to that end
   (`Cycle::off_to`): it runs from bar 1, releases every held note at the
   end instead of wrapping, and runs on while the notes ring out.
+  Playback with the cycle off (`Cycle::stopping_at`) runs to the same
+  end, releases every held note there and stops as Stop does. A seek
+  at or past that end lands on bar 1, and a Play there starts from
+  where play last started.
 
 ## Consequences
 

@@ -1,6 +1,7 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AtTheEnd {
     WrapToTheStart,
+    Stop,
     RunOn,
 }
 
@@ -16,6 +17,7 @@ pub enum Step {
     On(u64),
     Wrap(u64),
     End(u64),
+    Stop(u64),
 }
 
 impl Cycle {
@@ -27,6 +29,10 @@ impl Cycle {
 
     pub const fn off_to(end: u64) -> Cycle {
         Cycle { start: 0, end, at_the_end: AtTheEnd::RunOn }
+    }
+
+    pub fn stopping_at(end: u64) -> Cycle {
+        Cycle { start: 0, end, at_the_end: AtTheEnd::Stop }
     }
 
     pub fn end(self) -> u64 {
@@ -41,6 +47,13 @@ impl Cycle {
         cue.map_or(self.start, |cue| self.reachable(cue))
     }
 
+    pub fn play_from(self, frame: u64, cue: Option<u64>) -> u64 {
+        match self.at_the_end {
+            AtTheEnd::Stop if !self.plays_at(frame) => self.home(cue),
+            _ => frame,
+        }
+    }
+
     pub fn after(self, frame: u64) -> Step {
         let next = frame + 1;
         if self.plays_at(next) {
@@ -48,6 +61,7 @@ impl Cycle {
         }
         match self.at_the_end {
             AtTheEnd::WrapToTheStart => Step::Wrap(self.start),
+            AtTheEnd::Stop => Step::Stop(next),
             AtTheEnd::RunOn if next == self.end => Step::End(next),
             AtTheEnd::RunOn => Step::On(next),
         }
@@ -118,5 +132,42 @@ mod tests {
         assert_eq!(to_the_end.home(None), 0);
         assert_eq!(to_the_end.home(Some(START)), START);
         assert_eq!(to_the_end.home(Some(END)), 0);
+    }
+
+    #[test]
+    fn with_the_cycle_off_for_playback_it_steps_on_to_the_end_and_stops_there_and_at_every_frame_past_it() {
+        let to_the_end = Cycle::stopping_at(END);
+        assert_eq!(to_the_end.after(START), Step::On(START + 1));
+        assert_eq!(to_the_end.after(END - 2), Step::On(END - 1));
+        assert_eq!(to_the_end.after(END - 1), Step::Stop(END));
+        assert_eq!(to_the_end.after(END), Step::Stop(END + 1));
+        assert_eq!(to_the_end.after(END + 5), Step::Stop(END + 6));
+    }
+
+    #[test]
+    fn with_the_cycle_off_for_playback_any_frame_before_the_end_is_reached_and_playback_returns_to_the_cue_or_the_first_frame() {
+        let to_the_end = Cycle::stopping_at(END);
+        assert_eq!(to_the_end.reachable(START - 90), START - 90);
+        assert_eq!(to_the_end.reachable(END - 1), END - 1);
+        assert_eq!(to_the_end.reachable(END), 0);
+        assert_eq!(to_the_end.home(None), 0);
+        assert_eq!(to_the_end.home(Some(START)), START);
+        assert_eq!(to_the_end.home(Some(END)), 0);
+        assert_eq!(to_the_end.end(), END);
+    }
+
+    #[test]
+    fn with_the_cycle_off_for_playback_play_from_the_end_or_past_it_starts_from_home_and_anywhere_else_from_where_it_is() {
+        let to_the_end = Cycle::stopping_at(END);
+        assert_eq!(to_the_end.play_from(START, None), START);
+        assert_eq!(to_the_end.play_from(END - 1, Some(START)), END - 1);
+        assert_eq!(to_the_end.play_from(END, Some(START)), START);
+        assert_eq!(to_the_end.play_from(END + 5, None), 0);
+    }
+
+    #[test]
+    fn with_a_cycle_or_for_a_render_play_starts_from_where_it_is() {
+        assert_eq!(from_100_to_1_000().play_from(END + 5, Some(START)), END + 5);
+        assert_eq!(Cycle::off_to(END).play_from(END + 5, Some(START)), END + 5);
     }
 }

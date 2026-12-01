@@ -268,6 +268,16 @@ struct TrackSound {
     glide_frames: u32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cycling {
+    On,
+    Off,
+}
+
+fn end_frame_of(project: &Project, sample_rate: u32) -> u64 {
+    project.clock(sample_rate).frame_at(project.length_ticks())
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sequence {
     notes: Vec<SequenceNote>,
@@ -285,15 +295,23 @@ impl Sequence {
     }
 
     pub fn from_project_with_audio(project: &Project, sample_rate: u32, regions: &[AudioRegion]) -> Self {
-        let clock = project.clock(sample_rate);
-        let frame = |tick| clock.frame_at(tick);
-        let (cycle_start, cycle_end) = project.loop_range();
-        Self::with_cycle(project, sample_rate, regions, Cycle::between(frame(cycle_start), frame(cycle_end)))
+        Self::from_project_cycling(project, sample_rate, regions, Cycling::On)
+    }
+
+    pub fn from_project_cycling(project: &Project, sample_rate: u32, regions: &[AudioRegion], cycling: Cycling) -> Self {
+        let cycle = match cycling {
+            Cycling::On => {
+                let clock = project.clock(sample_rate);
+                let (cycle_start, cycle_end) = project.loop_range();
+                Cycle::between(clock.frame_at(cycle_start), clock.frame_at(cycle_end))
+            }
+            Cycling::Off => Cycle::stopping_at(end_frame_of(project, sample_rate)),
+        };
+        Self::with_cycle(project, sample_rate, regions, cycle)
     }
 
     fn to_the_end_of(project: &Project, sample_rate: u32, regions: &[AudioRegion]) -> Self {
-        let end = project.clock(sample_rate).frame_at(project.length_ticks());
-        Self::with_cycle(project, sample_rate, regions, Cycle::off_to(end))
+        Self::with_cycle(project, sample_rate, regions, Cycle::off_to(end_frame_of(project, sample_rate)))
     }
 
     fn with_cycle(project: &Project, sample_rate: u32, regions: &[AudioRegion], cycle: Cycle) -> Self {
@@ -459,13 +477,26 @@ const AUDITION: NoteKey = NoteKey {
     start_tick: 0,
 };
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct PlayNumber(u64);
+
+impl PlayNumber {
+    fn next(self) -> PlayNumber {
+        PlayNumber(self.0 + 1)
+    }
+}
+
 enum Command {
-    Play,
+    Play(PlayNumber),
     Stop,
     Load(Box<Sequence>),
     Seek(u64),
     Audition(Pad, u8),
-    Record(TrackId),
+    Record(TrackId, PlayNumber),
+}
+
+fn still_plays_as_asked(asked_to_play: bool, last_play_sent: PlayNumber, ran_to_the_end: PlayNumber) -> bool {
+    asked_to_play && ran_to_the_end != last_play_sent
 }
 
 #[derive(Default)]
@@ -473,6 +504,7 @@ struct Published {
     playhead_frame: AtomicU64,
     playhead_tick: AtomicU64,
     playing: AtomicBool,
+    ran_to_the_end: AtomicU64,
     when_heard: HeardLatest,
 }
 
@@ -481,6 +513,7 @@ pub struct EngineHandle {
     handed_back: Consumer<Box<Sequence>>,
     published: Arc<Published>,
     asked_to_play: bool,
+    last_play_sent: PlayNumber,
     buffers_kept: Vec<SampleBuffer>,
     live_keys: Option<LiveKeys>,
     recorded: Option<RecordedNotes>,
@@ -508,6 +541,8 @@ pub struct AudioProcessor {
     reverb: Reverb,
     master: MasterBus,
     playing: bool,
+    play_in_progress: PlayNumber,
+    ran_to_the_end: PlayNumber,
     fade_gain: f32,
     fade_step: f32,
     frames_rendered: u64,
@@ -528,6 +563,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             handed_back: handed_back_rx,
             published: Arc::clone(&published),
             asked_to_play: false,
+            last_play_sent: PlayNumber::default(),
             buffers_kept: Vec::new(),
             live_keys: Some(live_keys),
             recorded: Some(recorded),
@@ -554,6 +590,8 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             reverb: Reverb::new(sample_rate),
             master: MasterBus::new(sample_rate),
             playing: false,
+            play_in_progress: PlayNumber::default(),
+            ran_to_the_end: PlayNumber::default(),
             fade_gain: 0.0,
             fade_step: 1.0 / (FADE_SECONDS * sample_rate as f32),
             frames_rendered: 0,
@@ -566,8 +604,14 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
 
 impl EngineHandle {
     pub fn play(&mut self) {
+        let play = self.ask_to_play();
+        self.send(Command::Play(play));
+    }
+
+    fn ask_to_play(&mut self) -> PlayNumber {
         self.asked_to_play = true;
-        self.send(Command::Play);
+        self.last_play_sent = self.last_play_sent.next();
+        self.last_play_sent
     }
 
     pub fn stop(&mut self) {
@@ -576,12 +620,13 @@ impl EngineHandle {
     }
 
     pub fn record(&mut self, track: TrackId) {
-        self.asked_to_play = true;
-        self.send(Command::Record(track));
+        let play = self.ask_to_play();
+        self.send(Command::Record(track, play));
     }
 
     pub fn toggle(&mut self) {
-        if self.asked_to_play {
+        let ran_to_the_end = PlayNumber(self.published.ran_to_the_end.load(Ordering::Relaxed));
+        if still_plays_as_asked(self.asked_to_play, self.last_play_sent, ran_to_the_end) {
             self.stop();
         } else {
             self.play();
@@ -709,6 +754,7 @@ impl AudioProcessor {
         published.playhead_frame.store(self.position, Ordering::Relaxed);
         published.playhead_tick.store(self.sequence.tick_at(self.position), Ordering::Relaxed);
         published.playing.store(self.playing, Ordering::Relaxed);
+        published.ran_to_the_end.store(self.ran_to_the_end.0, Ordering::Relaxed);
     }
 
     fn apply_pending_commands(&mut self) {
@@ -805,9 +851,15 @@ impl AudioProcessor {
 
     fn apply(&mut self, command: Command) {
         match command {
-            Command::Play => self.play(),
+            Command::Play(play) => {
+                self.play_in_progress = play;
+                self.play();
+            }
             Command::Stop => self.stop(),
-            Command::Record(track) => self.record(track),
+            Command::Record(track, play) => {
+                self.play_in_progress = play;
+                self.record(track);
+            }
             Command::Load(sequence) => self.load(sequence),
             Command::Audition(pad, velocity) => {
                 self.auditioned.strike(pad, AUDITION, AUDITION_SLOT, velocity, self.auditioned_strips.heard_at())
@@ -821,6 +873,10 @@ impl AudioProcessor {
             return;
         }
         self.playing = true;
+        let from = self.sequence.cycle.play_from(self.position, self.cue);
+        if from != self.position {
+            self.move_to(from);
+        }
         if self.nothing_is_sounding() {
             self.settle_the_mix();
         }
@@ -1034,6 +1090,15 @@ impl AudioProcessor {
             Step::On(next) => self.position = next,
             Step::Wrap(start) => self.wrap_to(start),
             Step::End(next) => self.run_on_past_the_end(next),
+            Step::Stop(next) => self.stop_at_the_end(next),
+        }
+    }
+
+    fn stop_at_the_end(&mut self, next: u64) {
+        self.run_on_past_the_end(next);
+        if self.playing {
+            self.ran_to_the_end = self.play_in_progress;
+            self.stop();
         }
     }
 
@@ -1082,6 +1147,16 @@ fn what_it_had<T: Copy>(old: &Sequence, was: &[T; LEVEL_SLOTS], track: u32) -> O
 mod tests {
     use super::*;
     use saw_core::{PADS, SOUNDS};
+
+    #[test]
+    fn the_engine_still_plays_as_asked_until_stopped_or_until_the_play_last_sent_runs_to_the_end() {
+        let (first, second) = (PlayNumber(1), PlayNumber(2));
+        assert!(!still_plays_as_asked(false, PlayNumber::default(), PlayNumber::default()));
+        assert!(still_plays_as_asked(true, first, PlayNumber::default()));
+        assert!(!still_plays_as_asked(true, first, first));
+        assert!(still_plays_as_asked(true, second, first));
+        assert!(!still_plays_as_asked(false, second, first));
+    }
 
     #[test]
     fn every_sound_the_core_lists_is_played_with_a_voice_or_a_pad() {

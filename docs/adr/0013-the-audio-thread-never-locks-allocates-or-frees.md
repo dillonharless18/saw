@@ -38,8 +38,10 @@ edits.
   buffer of 256; the processor applies all that are waiting at the
   start of each block. A full queue means the audio thread has stalled,
   and the command is dropped rather than block the UI. The playhead, in
-  frames and in ticks, and whether the audio thread is playing come back
-  through atomics. Live keys come on a ring of their own, of 1,024,
+  frames and in ticks, whether the audio thread is playing, and the
+  number of the last play that ran to the project's end come back
+  through atomics. Each play the handle sends carries its number, so
+  toggle can tell that the play it asked for has stopped by itself. Live keys come on a ring of their own, of 1,024,
   which the thread reading the keyboard pushes to (ADR 23). A recording's
   finished notes and end-of-pass markers go back on a ring of 4,096; a
   full ring drops and counts rather than waits (ADR 27).

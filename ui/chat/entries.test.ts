@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import type { ProposalView } from "../bridge";
+import type { ProposalView, SetAsideView } from "../bridge";
 import {
   claimCards,
   hasNoCard,
   inEffect,
+  NOT_KEPT,
   acceptanceStanding,
   acceptedStep,
   proposalCardState,
@@ -139,6 +140,22 @@ describe("a proposal card's state", () => {
   it("is undone while the acceptance is undone, whether or not it can be redone", () => {
     expect(proposalCardState(null, acceptedWhile("undone"))).toBe("undone");
     expect(proposalCardState(null, acceptedWhile("gone"))).toBe("undone");
+  });
+
+  it("is brought back once brought back, set aside while kept, and discarded otherwise, once it is closed", () => {
+    const kept = { id: 7 } as SetAsideView;
+    expect(proposalCardState(null, undefined, { kept, broughtBack: true })).toBe("broughtBack");
+    expect(proposalCardState(null, undefined, { kept: undefined, broughtBack: true })).toBe("broughtBack");
+    expect(proposalCardState(null, undefined, { kept, broughtBack: false })).toBe("setAside");
+    expect(proposalCardState(null, undefined, NOT_KEPT)).toBe("discarded");
+  });
+
+  it("is open, or accepted or undone, whatever is kept or brought back", () => {
+    const closed = { kept: { id: 7 } as SetAsideView, broughtBack: true };
+    expect(proposalCardState(open, undefined, closed)).toBe("open");
+    expect(proposalCardState({ ...open, notApplied: "no note 4 in clip 2" }, undefined, closed)).toBe("not-applied");
+    expect(proposalCardState(null, acceptedWhile("latest"), closed)).toBe("accepted");
+    expect(proposalCardState(null, acceptedWhile("gone"), closed)).toBe("undone");
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { NoteView, NotesWrite, ProposedNote, SavedChatEntry } from "../bridge";
+import type { EditResult, NoteView, NotesWrite, ProposedNote, SavedChatEntry } from "../bridge";
 import { createFakeBridge, emptyProject, settingsAsked, track } from "./fakeBridge";
 
 const note = (pitch: number): ProposedNote => ({ pitch, startTick: 0, durationTicks: 240, velocity: 100 });
@@ -298,6 +298,45 @@ describe("the fake bridge's respondTrackChange", () => {
   });
 });
 
+describe("the fake bridge's respondSettings", () => {
+  it("words each setting asked, length, cycle, tempo, key, then no key, and makes them all as one step", () => {
+    const result = createFakeBridge(emptyProject).respondSettings(
+      settingsAsked({ lengthBars: 4, cycleStartBar: 1, cycleEndBar: 1, tempoBpm: 90, key: { root: 2, scale: "minor" }, clearKey: true }),
+    );
+
+    const changes = ["Length 2 → 4 bars", "Cycle → bars 1 to 1", "Tempo 120 → 90 bpm", "Key → root 2, minor", "Key → none"];
+    expect(result.changes).toEqual(changes);
+    expect(result.summary).toBe(`Done: ${changes.join("; ")}.`);
+    expect(result.step).toBe(1);
+    expect(result.project).toMatchObject({
+      lengthBars: 4,
+      lengthTicks: 15_360,
+      cycleRange: { startTick: 0, endTick: 3_840 },
+      tempoBpm: 90,
+      key: null,
+      doneSteps: [1],
+      redoStep: null,
+    });
+  });
+
+  it("sets a key asked for with no pitch classes of its own", () => {
+    const result = createFakeBridge(emptyProject).respondSettings(settingsAsked({ key: { root: 9, scale: "major" } }));
+
+    expect(result.changes).toEqual(["Key → root 9, major"]);
+    expect(result.project.key).toEqual({ root: 9, scale: "major", pitchClasses: [] });
+  });
+
+  it("still makes a step when nothing is asked, saying nothing was done", () => {
+    const fake = createFakeBridge(emptyProject);
+    fake.respondSettings(settingsAsked({ tempoBpm: 100 }));
+
+    const result = fake.respondSettings(settingsAsked({}));
+
+    expect(result).toMatchObject({ summary: "Done: .", changes: [], step: 2 });
+    expect(result.project).toMatchObject({ tempoBpm: 100, doneSteps: [1, 2] });
+  });
+});
+
 describe("the fake bridge's respondSettings for a cycle", () => {
   const cycle = (cycleStartBar: number, cycleEndBar: number, cycleStartBeat: number | null, cycleEndBeat: number | null) =>
     createFakeBridge(emptyProject).respondSettings(settingsAsked({ cycleStartBar, cycleEndBar, cycleStartBeat, cycleEndBeat }));
@@ -518,5 +557,22 @@ describe("the fake bridge's kept list and whether each can come back", () => {
       "Can't bring back: bars 9–12 are past the end of the project (8 bars)",
     ]);
     expect(await fake.listSetAside()).toBe("1: rejected; can't be brought back: bars 9–12 are past the end of the project (8 bars)");
+  });
+
+  it("gives a view answered on its own the reasons too, judged by that view", async () => {
+    const fake = await rejectedOnce();
+    fake.cantBringBackBecause = (now) => `the project is ${now.lengthBars} bars`;
+
+    expect((await fake.getProject()).setAside.map((kept) => kept.cantBringBack)).toEqual(["Can't bring back: the project is 12 bars"]);
+    expect(await fake.listSetAside()).toBe("1: rejected; can't be brought back: the project is 12 bars");
+  });
+
+  it("leaves an answer whose project is not a view as it is", async () => {
+    const fake = await rejectedOnce();
+    fake.cantBringBackBecause = () => "never";
+    const notAView = { project: { lengthBars: 8 }, notes: [] } as unknown as EditResult;
+    fake.respond = () => notAView;
+
+    expect(await fake.applyCommand({ type: "setLength", bars: 8 })).toBe(notAView);
   });
 });

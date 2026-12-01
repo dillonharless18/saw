@@ -330,6 +330,27 @@ describe("what set_view's input asks for", () => {
     }
   });
 
+  it("is refused for bars to select with select left as it is, or with a choice it has not got", () => {
+    for (const wrong of [
+      { select_start_bar: 1, select_end_bar: 2 },
+      { select: null, select_start_bar: 2 },
+      { select: "none", select_end_bar: 2 },
+      { select: "all", select_start_bar: 1, select_end_bar: 1 },
+    ]) {
+      expect(refusalOf(setViewRequest({ ...LEAVE, ...wrong })), JSON.stringify(wrong)).toMatch(/^INVALID_INPUT: set_view takes at least one of track/);
+    }
+  });
+
+  it("is refused for bars to select out of order or with one end", () => {
+    for (const wrong of [
+      { select: "bars", select_start_bar: 3, select_end_bar: 2 },
+      { select: "bars", select_start_bar: 2 },
+      { select: "bars", select_end_bar: 2 },
+    ]) {
+      expect(refusalOf(setViewRequest({ ...LEAVE, ...wrong })), JSON.stringify(wrong)).toMatch(/^INVALID_INPUT: set_view takes at least one of track/);
+    }
+  });
+
   it("is refused when it asks for nothing, for bars out of order or with one end, or bars to select without \"bars\"", () => {
     for (const wrong of [
       {},

@@ -87,12 +87,27 @@ impl Part {
             .collect()
     }
 
+    fn clips_for_the_notes_brought_back(&self) -> Option<Command> {
+        let taken: HashSet<&NoteRef> = self.removed.iter().collect();
+        let starts = self.paired.iter().filter(|(note, _)| !taken.contains(note)).map(|(_, proposed)| proposed.start_tick);
+        let start_tick = starts.clone().min()?;
+        let end_tick = starts.max()? + 1;
+        Some(Command::FillGaps { track: self.track, start_tick, end_tick })
+    }
+
+    fn clips_needed(&self) -> Vec<Command> {
+        match self.takes {
+            Takes::Bars => self.clips_for_the_bars_taken(),
+            Takes::Notes => self.clips_for_the_notes_brought_back().into_iter().collect(),
+        }
+    }
+
     fn notes_held(&self) -> usize {
         self.added.len() + self.removed.len()
     }
 
     fn commands(&self) -> Vec<Command> {
-        let mut commands = self.clips_for_the_bars_taken();
+        let mut commands = self.clips_needed();
         if !self.removed.is_empty() {
             commands.push(Command::DeleteNotes {
                 notes: self.removed.clone(),

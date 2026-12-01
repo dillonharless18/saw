@@ -1158,7 +1158,7 @@ pub fn run() {
 mod tests {
     use super::*;
     use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json};
-    use saw_core::{Clip, NotesWrite, TrackChange};
+    use saw_core::{Clip, NotesWrite, TrackChange, Transform, TransformTarget};
 
     fn edit(json: &str) -> Result<Command, String> {
         Command::try_from(serde_json::from_str::<CommandDto>(json).expect("the page's words for an edit"))
@@ -1559,6 +1559,23 @@ mod tests {
         let view = page_json(ProjectView::of(&session));
 
         assert_eq!(view["setAside"][0]["cantBringBack"], "Can't bring back: bar 2 is past the end of the project (1 bar)");
+    }
+
+    #[test]
+    fn a_set_aside_transform_whose_notes_were_all_deleted_is_shown_as_able_to_come_back() {
+        let mut session = demo_session();
+        let first_track = session.project().tracks()[0].clone();
+        let bar_1 = TransformTarget::Bars { track: &first_track.name, start_bar: 1, end_bar: 1 };
+        session.transform_notes(bar_1, Transform::Transpose { semitones: 2 }).unwrap();
+        session.reject();
+        let bar_length = session.project().time_signature().ticks_per_bar();
+        let notes: Vec<NoteRef> = session.project().timeline_notes().into_iter().filter(|n| n.track == first_track.id && n.start_tick < bar_length).map(|n| n.id).collect();
+        assert!(!notes.is_empty(), "the transform changed notes in bar 1");
+        session.edit(vec![Command::DeleteNotes { notes }]).unwrap();
+
+        let view = page_json(ProjectView::of(&session));
+
+        assert_eq!(view["setAside"][0]["cantBringBack"], serde_json::Value::Null);
     }
 
     #[test]

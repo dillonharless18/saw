@@ -3,7 +3,7 @@ mod common;
 use std::time::Duration;
 
 use common::{
-    BAR, C4, C5, E4, EIGHTH, FIXTURE_CLIP_END, FIXTURE_CLIP_LENGTH, FIXTURE_CLIP_START, G4, OneClip, QUARTER, add_sixteenth, one_clip_project,
+    BAR, C4, C5, E4, EIGHTH, FIXTURE_CLIP_END, FIXTURE_CLIP_LENGTH, FIXTURE_CLIP_START, G4, OneClip, QUARTER, add_sixteenth, clip_names, one_clip_project,
     project_with, refs, summary,
 };
 use saw_core::{
@@ -376,28 +376,37 @@ fn open_parts(s: &Session) -> Vec<Part> {
     s.proposal().expect("a proposal is open").picked().into_iter().cloned().collect()
 }
 
-fn each_note_as_it_is_now_and_as_the_open_change_leaves_it(s: &Session) -> Vec<(PitchAt, PitchAt)> {
+fn each_note_as_it_is_now_and_as_the_open_change_leaves_it(s: &Session) -> Vec<(Option<PitchAt>, PitchAt)> {
     let now = s.project().timeline_notes();
     let [part] = &open_parts(s)[..] else { panic!("the open change has one part") };
     assert_eq!(part.takes, Takes::Notes);
-    assert_eq!(part.removed.len(), part.added.len(), "a transform's part pairs each note it takes with its proposed self");
-    let as_it_is = |taken: &NoteRef| {
-        let note = now.iter().find(|n| n.id == *taken).expect("a note the change takes is there now");
-        (note.pitch, note.start_tick)
+    let proposed: Vec<Note> = part.paired.iter().map(|(_, proposed)| *proposed).collect();
+    assert_eq!(part.added, proposed, "a transform's part adds the proposed self of every note it changed");
+    let as_it_is = |note: &NoteRef| {
+        let taken = part.removed.contains(note).then(|| now.iter().find(|n| n.id == *note).expect("a note the change takes is there now"));
+        taken.map(|n| (n.pitch, n.start_tick))
     };
-    part.removed.iter().zip(&part.added).map(|(taken, proposed)| (as_it_is(taken), (proposed.pitch, proposed.start_tick))).collect()
+    part.paired.iter().map(|(note, proposed)| (as_it_is(note), (proposed.pitch, proposed.start_tick))).collect()
 }
 
 fn pitches_the_open_change_moves(s: &Session) -> Vec<u8> {
     each_note_as_it_is_now_and_as_the_open_change_leaves_it(s)
         .into_iter()
-        .filter(|((_, start_now), (_, start_proposed))| start_now != start_proposed)
-        .map(|((pitch_now, _), _)| pitch_now)
+        .filter_map(|(now, (_, start_proposed))| now.filter(|&(_, start_now)| start_now != start_proposed))
+        .map(|(pitch_now, _)| pitch_now)
         .collect()
 }
 
+const F_SHARP_4: u8 = F4 + 1;
+const ALL_FOUR_UP_A_TONE: [PitchAt; 4] = [(D4, BAR_3), (F_SHARP_4, BEAT_2), (A4, BEAT_3), (D5, BEAT_4)];
+const EVERY_BEAT: [u64; 4] = [BAR_3, BEAT_2, BEAT_3, BEAT_4];
+
+fn each_brought_back_untaken(proposed: [PitchAt; 4]) -> Vec<(Option<PitchAt>, PitchAt)> {
+    proposed.iter().map(|&proposed| (None, proposed)).collect()
+}
+
 #[test]
-fn a_transform_brings_back_only_the_notes_it_changed_that_are_still_there_and_leaves_a_note_added_since_alone() {
+fn a_transform_brings_back_a_note_deleted_since_as_it_proposed_it_and_leaves_a_note_added_since_alone() {
     let Fixture { mut s, synth, .. } = synth_with_c4_e4_g4_c5_on_the_beats_of_bar_3_beside_empty_keys();
     let id = transformed_and_rejected(&mut s, UP_A_TONE);
     delete_notes_at(&mut s, synth, &[BEAT_2]);
@@ -407,12 +416,123 @@ fn a_transform_brings_back_only_the_notes_it_changed_that_are_still_there_and_le
 
     assert_eq!(
         each_note_as_it_is_now_and_as_the_open_change_leaves_it(&s),
-        [((C4, BAR_3), (D4, BAR_3)), ((G4, BEAT_3), (A4, BEAT_3)), ((C5, BEAT_4), (D5, BEAT_4))]
+        [
+            (Some((C4, BAR_3)), (D4, BAR_3)),
+            (None, (F_SHARP_4, BEAT_2)),
+            (Some((G4, BEAT_3)), (A4, BEAT_3)),
+            (Some((C5, BEAT_4)), (D5, BEAT_4))
+        ]
     );
     assert_ne!(back.id, id);
     assert_eq!(s.hearing(), Hearing::Proposal);
     s.accept(back.id).unwrap();
-    assert_eq!(pitches_and_starts_on(&s, synth), [(D4, BAR_3), (F4, BEAT_2 + EIGHTH), (A4, BEAT_3), (D5, BEAT_4)]);
+    assert_eq!(pitches_and_starts_on(&s, synth), [(D4, BAR_3), (F_SHARP_4, BEAT_2), (F4, BEAT_2 + EIGHTH), (A4, BEAT_3), (D5, BEAT_4)]);
+}
+
+#[test]
+fn a_transpose_of_four_notes_all_deleted_since_brings_back_the_four_transposed_as_one_proposal_heard_and_accepted() {
+    let Fixture { mut s, synth, .. } = synth_with_c4_e4_g4_c5_on_the_beats_of_bar_3_beside_empty_keys();
+    let id = transformed_and_rejected(&mut s, UP_A_TONE);
+    delete_notes_at(&mut s, synth, &EVERY_BEAT);
+
+    let back = s.bring_back(id).unwrap();
+
+    assert_eq!(each_note_as_it_is_now_and_as_the_open_change_leaves_it(&s), each_brought_back_untaken(ALL_FOUR_UP_A_TONE));
+    let kinds: Vec<(&str, usize)> = open_parts(&s)[0].changed.kinds.iter().map(|count| (count.kind.name, count.notes)).collect();
+    assert_eq!(kinds, [("new", 4)], "to the music now, each is a new note");
+    assert_eq!(s.proposal().map(|open| open.id), Some(back.id));
+    assert!(!ids_set_aside(&s).contains(&id));
+    assert_eq!(s.hearing(), Hearing::Proposal);
+    assert_eq!(pitches_and_starts_on(&s, synth), [], "the music is unchanged until it is accepted");
+    s.accept(back.id).unwrap();
+    assert_eq!(pitches_and_starts_on(&s, synth), ALL_FOUR_UP_A_TONE);
+}
+
+#[test]
+fn of_four_notes_one_deleted_comes_back_transposed_one_moved_is_taken_where_it_is_and_the_others_are_changed_as_before() {
+    let Fixture { mut s, synth, .. } = synth_with_c4_e4_g4_c5_on_the_beats_of_bar_3_beside_empty_keys();
+    let id = transformed_and_rejected(&mut s, UP_A_TONE);
+    delete_notes_at(&mut s, synth, &[BEAT_2]);
+    move_note_at(&mut s, synth, BAR_3, EIGHTH as i64, 1);
+
+    let back = s.bring_back(id).unwrap();
+
+    assert_eq!(
+        each_note_as_it_is_now_and_as_the_open_change_leaves_it(&s),
+        [
+            (Some((C4 + 1, BAR_3 + EIGHTH)), (D4, BAR_3)),
+            (None, (F_SHARP_4, BEAT_2)),
+            (Some((G4, BEAT_3)), (A4, BEAT_3)),
+            (Some((C5, BEAT_4)), (D5, BEAT_4))
+        ]
+    );
+    s.accept(back.id).unwrap();
+    assert_eq!(pitches_and_starts_on(&s, synth), ALL_FOUR_UP_A_TONE);
+}
+
+#[test]
+fn a_transform_whose_notes_were_deleted_is_still_refused_once_its_track_is_gone_and_nothing_changes() {
+    let Fixture { mut s, synth, .. } = synth_with_c4_e4_g4_c5_on_the_beats_of_bar_3_beside_empty_keys();
+    let id = transformed_and_rejected(&mut s, UP_A_TONE);
+    delete_notes_at(&mut s, synth, &EVERY_BEAT);
+    s.edit(vec![Command::RemoveTrack { track: synth }]).unwrap();
+
+    let refusal = refusal_and_nothing_changed(&mut s, id);
+
+    assert_eq!(refusal, BringBackError::TrackGone { name: "Synth".to_string() });
+    assert_eq!(refusal.shown(), "Can't bring back: the track “Synth” is gone");
+}
+
+#[test]
+fn notes_deleted_with_their_clip_come_back_in_a_clip_made_for_them_on_accept_and_none_is_made_on_reject() {
+    let Fixture { mut s, synth, .. } = synth_with_c4_e4_g4_c5_on_the_beats_of_bar_3_beside_empty_keys();
+    let id = transformed_and_rejected(&mut s, UP_A_TONE);
+    let clip = ref_of_note_at(&s, synth, BAR_3).clip;
+    s.edit(vec![Command::DeleteClip { clip }]).unwrap();
+    let synth_clips = |s: &Session| clip_names(s.project())[0].clone();
+    assert_eq!(synth_clips(&s), Vec::<String>::new());
+
+    let back = s.bring_back(id).unwrap();
+    s.reject();
+
+    assert_eq!(synth_clips(&s), Vec::<String>::new(), "rejected, it makes no clip");
+    let again = s.bring_back(back.id).unwrap();
+    s.accept(again.id).unwrap();
+    assert_eq!(pitches_and_starts_on(&s, synth), ALL_FOUR_UP_A_TONE);
+    assert_eq!(synth_clips(&s), ["Synth"]);
+    let heard: Vec<std::ops::Range<u64>> = s.project().clips_on(&s.project().tracks()[0]).iter().map(|on| on.heard.clone()).collect();
+    assert_eq!(heard, [BAR_3..BAR_4], "one clip over the bar the notes come back to");
+}
+
+#[test]
+fn notes_brought_back_after_being_deleted_still_come_back_when_set_aside_and_brought_back_again() {
+    let Fixture { mut s, synth, .. } = synth_with_c4_e4_g4_c5_on_the_beats_of_bar_3_beside_empty_keys();
+    let id = transformed_and_rejected(&mut s, UP_A_TONE);
+    delete_notes_at(&mut s, synth, &EVERY_BEAT);
+    let back = s.bring_back(id).unwrap();
+    s.reject();
+
+    let again = s.bring_back(back.id).unwrap();
+
+    assert_eq!(each_note_as_it_is_now_and_as_the_open_change_leaves_it(&s), each_brought_back_untaken(ALL_FOUR_UP_A_TONE));
+    s.accept(again.id).unwrap();
+    assert_eq!(pitches_and_starts_on(&s, synth), ALL_FOUR_UP_A_TONE);
+}
+
+#[test]
+fn a_note_deleted_and_put_back_by_undo_is_taken_again_not_doubled() {
+    let Fixture { mut s, synth, .. } = synth_with_c4_e4_g4_c5_on_the_beats_of_bar_3_beside_empty_keys();
+    let id = transformed_and_rejected(&mut s, UP_A_TONE);
+    delete_notes_at(&mut s, synth, &EVERY_BEAT);
+    let back = s.bring_back(id).unwrap();
+    s.reject();
+    s.undo().unwrap();
+
+    let again = s.bring_back(back.id).unwrap();
+
+    assert!(each_note_as_it_is_now_and_as_the_open_change_leaves_it(&s).iter().all(|(now, _)| now.is_some()));
+    s.accept(again.id).unwrap();
+    assert_eq!(pitches_and_starts_on(&s, synth), ALL_FOUR_UP_A_TONE);
 }
 
 #[test]
@@ -477,7 +597,7 @@ fn a_transform_of_a_clip_placed_three_times_is_rebuilt_against_the_placement_it_
 }
 
 #[test]
-fn a_transform_cut_off_by_a_shorter_project_is_refused_as_past_the_end_not_as_gone() {
+fn a_transform_cut_off_by_a_shorter_project_is_refused_as_past_the_end() {
     let Fixture { mut s, .. } = synth_with_c4_e4_g4_c5_on_the_beats_of_bar_3_beside_empty_keys();
     let id = transformed_and_rejected(&mut s, UP_A_TONE);
     s.edit(vec![Command::SetLength { bars: 2 }]).unwrap();
@@ -488,14 +608,15 @@ fn a_transform_cut_off_by_a_shorter_project_is_refused_as_past_the_end_not_as_go
 }
 
 #[test]
-fn a_transform_whose_notes_are_all_gone_is_refused_and_nothing_changes() {
+fn a_transform_whose_notes_were_all_deleted_can_come_back_and_claudes_list_says_so() {
     let Fixture { mut s, synth, .. } = synth_with_c4_e4_g4_c5_on_the_beats_of_bar_3_beside_empty_keys();
     let id = transformed_and_rejected(&mut s, UP_A_TONE);
-    delete_notes_at(&mut s, synth, &[BAR_3, BEAT_2, BEAT_3, BEAT_4]);
+    delete_notes_at(&mut s, synth, &EVERY_BEAT);
+    let set_aside_at = s.set_aside()[0].set_aside_at;
 
-    let refusal = refused_and_nothing_changed(&mut s, id);
-
-    assert_eq!(refusal, "Can't bring back: the notes it changed are no longer there");
+    assert_eq!(whether_each_can_come_back(&s), [(id, Ok(()))]);
+    let listed = s.set_aside_in_words(set_aside_at);
+    assert!(listed.ends_with("; can be brought back"), "{listed}");
 }
 
 #[test]
@@ -526,25 +647,26 @@ fn a_transform_with_a_write_joined_on_another_track_comes_back_with_its_part_by_
     let parts = open_parts(&s);
     let kinds: Vec<(TrackId, Takes)> = parts.iter().map(|part| (part.track, part.takes)).collect();
     assert_eq!(kinds, [(synth, Takes::Notes), (keys, Takes::Bars)]);
-    assert_eq!(parts[0].removed.len(), 3, "the synth's part keeps the pairs whose note is still there");
+    assert_eq!(parts[0].removed.len(), 3, "the synth's part takes the notes still there");
+    assert_eq!(parts[0].added.len(), 4, "and brings back the one deleted since");
     assert_eq!(parts[1].removed, [keys_hand_note], "the keys' part takes what starts in its bars now");
     s.accept(back.id).unwrap();
-    assert_eq!(pitches_and_starts_on(&s, synth), [(D4, BAR_3), (F4, BEAT_2 + EIGHTH), (A4, BEAT_3), (D5, BEAT_4)]);
+    assert_eq!(pitches_and_starts_on(&s, synth), [(D4, BAR_3), (F_SHARP_4, BEAT_2), (F4, BEAT_2 + EIGHTH), (A4, BEAT_3), (D5, BEAT_4)]);
     assert_eq!(pitches_and_starts_on(&s, keys), [(C4, BAR_3)]);
 }
 
 #[test]
-fn a_transform_whose_notes_are_all_gone_comes_back_as_the_write_joined_to_it() {
+fn a_transform_whose_notes_were_all_deleted_comes_back_whole_with_the_write_joined_to_it() {
     let Fixture { mut s, synth, keys } = synth_with_c4_e4_g4_c5_on_the_beats_of_bar_3_beside_empty_keys();
     let id = s.transform_notes(TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 3 }, UP_A_TONE).unwrap().id;
     written(&mut s, joining("Keys", 3, 3, "3.1.000 C4 1/4 v100", id));
     s.reject();
-    delete_notes_at(&mut s, synth, &[BAR_3, BEAT_2, BEAT_3, BEAT_4]);
+    delete_notes_at(&mut s, synth, &EVERY_BEAT);
 
     s.bring_back(id).unwrap();
 
     let tracks: Vec<TrackId> = open_parts(&s).iter().map(|part| part.track).collect();
-    assert_eq!(tracks, [keys]);
+    assert_eq!(tracks, [synth, keys]);
 }
 
 #[test]

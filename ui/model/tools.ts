@@ -696,7 +696,7 @@ export function setAsideProposalsTool(
         "gives them newest first, each by its number, with what it changed, why it was set aside, and whether it can be " +
         "brought back as the music is now or, if not, why not. bring_back " +
         "reopens one against the music as it is now (a write or a copy takes the place of whatever starts in its bars " +
-        "now; a transform is made again on those of its notes that are still there, and leaves notes added since alone) as a new proposal with a new number, which the user hears and accepts or rejects as usual; it sets " +
+        "now; a transform brings back each note it changed as it proposed it, one deleted since included, and leaves notes added since alone) as a new proposal with a new number, which the user hears and accepts or rejects as usual; it sets " +
         "aside the proposal that is open, if one is. It is refused, saying why, when the proposal cannot come back: when list " +
         "says one can't be brought back, tell the user why instead of trying.",
       inputSchema: {

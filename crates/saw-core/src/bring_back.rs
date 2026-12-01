@@ -11,7 +11,6 @@ use crate::{Note, NoteRef, Part, Project, Proposal, Takes, TimelineNote, Variati
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BringBackError {
     NotKept { id: u32, kept: Vec<u32> },
-    NotesGone,
     TrackGone { name: String },
     PastTheEnd { first_bar: u32, last_bar: u32, length_bars: u32 },
     WouldChangeNothing,
@@ -30,7 +29,6 @@ impl BringBackError {
     fn reason_worded(&self, named: &dyn Fn(&str) -> String) -> String {
         match self {
             BringBackError::NotKept { id, kept } => not_kept_words(*id, kept),
-            BringBackError::NotesGone => "the notes it changed are no longer there".to_string(),
             BringBackError::TrackGone { name } => format!("the track {} is gone", named(name)),
             BringBackError::PastTheEnd { first_bar, last_bar, length_bars } => past_the_end_words(*first_bar, *last_bar, *length_bars),
             BringBackError::WouldChangeNothing => "it would change nothing now".to_string(),
@@ -99,10 +97,7 @@ pub(crate) fn rebuilt(project: &Project, kept: &Proposal) -> Result<Vec<Variatio
         return Err(refusal);
     }
     let now = NotesNow::of(project);
-    let repaired: Vec<Vec<Repaired>> = kept.variations.iter().map(|v| v.parts.iter().filter_map(|part| now.repaired(part)).collect()).collect();
-    if repaired.iter().all(Vec::is_empty) {
-        return Err(BringBackError::NotesGone);
-    }
+    let repaired: Vec<Vec<Repaired>> = kept.variations.iter().map(|v| v.parts.iter().map(|part| now.repaired(part)).collect()).collect();
     let rebuilt: Vec<Variation> = kept
         .variations
         .iter()
@@ -155,10 +150,10 @@ impl NotesNow {
         on_its_track.clone().find(in_its_bars).or_else(|| on_its_track.clone().next())
     }
 
-    fn repaired(&self, part: &Part) -> Option<Repaired> {
+    fn repaired(&self, part: &Part) -> Repaired {
         match part.takes {
-            Takes::Bars => Some(self.over_its_bars(part)),
-            Takes::Notes => self.with_the_pairs_still_there(part),
+            Takes::Bars => self.over_its_bars(part),
+            Takes::Notes => self.by_its_pairs(part),
         }
     }
 
@@ -171,18 +166,14 @@ impl NotesNow {
         Repaired { part: Part { removed, paired, ..part.clone() }.retallied(&taken_now), taken_now }
     }
 
-    fn with_the_pairs_still_there(&self, part: &Part) -> Option<Repaired> {
-        let (taken_now, proposed): (Vec<TimelineNote>, Vec<Note>) =
-            part.paired.iter().filter_map(|(note, proposed)| Some((self.first_heard(note, part)?, *proposed))).unzip();
-        if taken_now.is_empty() {
-            return None;
-        }
+    fn by_its_pairs(&self, part: &Part) -> Repaired {
+        let taken_now: Vec<TimelineNote> = part.paired.iter().filter_map(|(note, _)| self.first_heard(note, part)).collect();
+        let proposed: Vec<Note> = part.paired.iter().map(|(_, proposed)| *proposed).collect();
         let starts = taken_now.iter().map(|n| n.start_tick).chain(proposed.iter().map(|n| n.start_tick));
         let (start_tick, end_tick) = whole_bars_holding(starts, self.ticks_per_bar);
         let removed: Vec<NoteRef> = taken_now.iter().map(|n| n.id).collect();
-        let paired = removed.iter().copied().zip(proposed.iter().copied()).collect();
-        let part = Part { start_tick, end_tick, removed, added: proposed, paired, ..part.clone() };
-        Some(Repaired { part: part.retallied(&taken_now), taken_now })
+        let part = Part { start_tick, end_tick, removed, added: proposed, ..part.clone() };
+        Repaired { part: part.retallied(&taken_now), taken_now }
     }
 }
 
@@ -375,11 +366,7 @@ mod tests {
     }
 
     #[test]
-    fn notes_gone_and_a_change_of_nothing_are_refused_in_the_same_words_for_claude_and_the_card() {
-        assert_eq!(
-            for_claude_and_on_the_card(BringBackError::NotesGone),
-            the_same_for_both("Can't bring back: the notes it changed are no longer there")
-        );
+    fn a_change_of_nothing_is_refused_in_the_same_words_for_claude_and_the_card() {
         assert_eq!(
             for_claude_and_on_the_card(BringBackError::WouldChangeNothing),
             the_same_for_both("Can't bring back: it would change nothing now")

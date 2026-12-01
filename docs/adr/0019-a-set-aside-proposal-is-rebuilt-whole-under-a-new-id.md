@@ -23,25 +23,32 @@ it is now, with the pure functions in `crates/saw-core/src/bring_back.rs`.
   A part made of joined writes or copies keeps the bars each of them took
   (`Part::bars_taken`), and is rebuilt over those bars alone, not over the
   bars between them, which none of them took.
-- **A part that takes notes is rebuilt by its pairs.** For `Takes::Notes`
-  (a transform) `removed[i]` and `added[i]` are a note and its proposed
-  self. The part keeps each pair whose note still exists, in order, and
-  drops the rest. A note deleted since is left out. A note added since is
-  named by no pair, so it is left alone. A note moved or changed by hand
-  keeps its ref, so it is taken where it is now and replaced by its
-  proposed self. A note in a clip that plays in several places is taken,
-  as the transform took it (ADR 11), where it is first heard on the part's
-  track within the part's bars, or else where it is first heard on that
-  track. The part's range becomes the whole bars holding the kept
-  notes' starts now and their proposed starts, as the transform worked it
-  out. So the rebuilt pairs are the notes as they are now beside what the
-  change makes of them, and anything read from the part (its counts, its
-  kinds of change) reads what the rebuilt change would do. When no part of
-  the proposal has anything left (every part takes notes and none of its
-  notes is there), it is refused: "the notes it changed are no longer
-  there". A transform with a write joined on another track comes back
-  with each part rebuilt by its own rule, so with its notes gone it comes
-  back as the write alone.
+- **A part that takes notes is rebuilt by its pairs.** For
+  `Takes::Notes` (a transform) `Part::paired` holds each note it changed
+  beside its proposed self. Every pair comes back, as the user asked at the
+  hand check of proposal-safety 07 ("if the notes are deleted I should be
+  able to bring them back"). A note still there is taken where it is now
+  and replaced by its proposed self: a note moved or changed by hand keeps
+  its ref, so it is taken where it is now. A note deleted since is added
+  back as its proposed self, so `removed` holds only the notes still there
+  while `added` holds every proposed self, and the two are no longer in
+  step by index: `paired` is what pairs them, and it is kept whole, so a
+  deleted note comes back however often the proposal is set aside and
+  brought back, and is taken again, not doubled, if an undo puts it back.
+  A note added since is named by no pair, so it is left alone. A note in a
+  clip that plays in several places is taken, as the transform took it
+  (ADR 11), where it is first heard on the part's track within the part's
+  bars, or else where it is first heard on that track. The part's range
+  becomes the whole bars holding the taken notes' starts now and every
+  proposed start. A note deleted with its clip would have nowhere to go,
+  so the part's commands start with a `FillGaps` over the bars its
+  brought-back notes start in, which makes a clip only where there is
+  none, on accept, as a write into empty bars does; a part straight from a
+  transform takes every note it pairs and makes no clip. So the rebuilt
+  part reads as what the rebuilt change would do: its counts and kinds of
+  change count a note brought back as new. A transform is never refused
+  because its notes are gone; a transform with a write joined on another
+  track comes back with each part rebuilt by its own rule.
 - **A part that would change nothing is dropped.** That is one whose
   notes taken, as they are now, are exactly the notes it adds: a write's
   bars that hold just what it writes, or a transform's notes that are each
@@ -52,9 +59,8 @@ it is now, with the pure functions in `crates/saw-core/src/bring_back.rs`.
   from before (`Proposal::picks`).
 - **Whole or nothing.** It is refused, changing nothing, when a part's
   track is gone, when a part reaches past the end of the project (checked
-  on the part as kept, so a transform cut off by a shorter project says
-  so rather than that its notes are gone),
-  or when a rebuilt variation no longer applies (`tried` fails, as after a sound
+  on the part as kept, so a transform cut off by a shorter project is
+  refused as past the end whatever its notes now), or when a rebuilt variation no longer applies (`tried` fails, as after a sound
   change to the drum kit). Each refusal is worded in the core (ADR 3), from
   one `BringBackError` in one function, in two ways that differ only in how
   a name is said. Claude's words (`Display`) quote a track or variation

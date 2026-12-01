@@ -1,8 +1,9 @@
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ProjectView } from "../bridge";
+import { blockNamed, pressBlock } from "../testing/clipStrip";
 import { clipOverBars, createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { click, onLow, openProposal, pressKey, project, useFixedRollSize } from "../testing/rollFixture";
@@ -24,17 +25,9 @@ async function renderApp(start: ProjectView = twoClips) {
   return { bridge, canvas };
 }
 
-const block = (name: string) => within(screen.getByRole("list", { name: "Clips" })).getByRole("listitem", { name: new RegExp(`^${name},`) });
-const isSelected = (name: string) => block(name).getAttribute("aria-current") === "true";
+const isSelected = (name: string) => blockNamed(name).getAttribute("aria-current") === "true";
 const selectedBlocks = () => ["Verse", "Outro"].filter(isSelected);
 const notesSelectedText = () => screen.queryByText(/notes? selected$/)?.textContent ?? null;
-
-async function pressBlock(name: string) {
-  await act(async () => {
-    fireEvent.mouseDown(block(name), { button: 0 });
-    fireEvent.mouseUp(block(name), { button: 0 });
-  });
-}
 
 describe("selecting a clip by hand", () => {
   it("selects a clip when its block is pressed, and highlights only that block", async () => {

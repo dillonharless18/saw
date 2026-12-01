@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -6,6 +6,7 @@ import App from "../App";
 import type { EditCommand, ProjectView } from "../bridge";
 import type { ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
+import { blocksInTheStrip, pressBlock } from "../testing/clipStrip";
 import { answerDiscardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
@@ -32,16 +33,6 @@ const BAR_PX = (FIXED_ROLL_WIDTH - GUTTER) / BARS;
 const BAR_3_LINE_PX = 2 * BAR_PX;
 const A_HAIR_PAST_PX = 2;
 const REFUSAL = 'the clip "Verse" on "Synth" starts at bar 1, so it cannot be split there. Split it at a bar from 2 to 4.';
-
-const blocks = () => within(screen.getByRole("list", { name: "Clips" })).getAllByRole("listitem");
-const block = (name: string) => blocks().find((each) => each.getAttribute("aria-label")?.startsWith(`${name},`)) as HTMLElement;
-
-async function pressBlock(name: string) {
-  await act(async () => {
-    fireEvent.mouseDown(block(name), { button: 0 });
-    fireEvent.mouseUp(block(name), { button: 0 });
-  });
-}
 
 async function playheadAt(bridge: ReturnType<typeof createFakeBridge>, tick: number) {
   await act(async () => bridge.emitPlayhead(tick));
@@ -97,9 +88,9 @@ describe("splitting a clip by hand", () => {
 
     await pressKey("t", { metaKey: true });
 
-    await waitFor(() => expect(blocks()).toHaveLength(2));
-    expect(blocks().map((each) => each.getAttribute("aria-label")?.split(",")[0])).toEqual(["Verse", "Verse"]);
-    expect(blocks().map((each) => each.getAttribute("aria-current"))).toEqual(["true", null]);
+    await waitFor(() => expect(blocksInTheStrip()).toHaveLength(2));
+    expect(blocksInTheStrip().map((each) => each.getAttribute("aria-label")?.split(",")[0])).toEqual(["Verse", "Verse"]);
+    expect(blocksInTheStrip().map((each) => each.getAttribute("aria-current"))).toEqual(["true", null]);
   });
 
   it("says why when the core refuses the split, naming the bars", async () => {

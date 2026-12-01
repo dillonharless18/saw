@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -6,6 +6,7 @@ import App from "../App";
 import type { EditCommand, ProjectView } from "../bridge";
 import type { ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
+import { blocksInTheStrip, pressBlock } from "../testing/clipStrip";
 import { answerDiscardPrompt, discardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
@@ -24,16 +25,6 @@ const twoClips: ProjectView = {
 };
 const outroGone: ProjectView = { ...twoClips, tracks: [track(1, "Synth", { clips: [clipOverBars(VERSE, "Verse", 1, 1, BAR)] })], doneSteps: [1] };
 const REFUSED = "there is no clip 2";
-
-const blocks = () => within(screen.getByRole("list", { name: "Clips" })).queryAllByRole("listitem");
-const block = (name: string) => blocks().find((each) => each.getAttribute("aria-label")?.startsWith(`${name},`)) as HTMLElement;
-
-async function pressBlock(name: string) {
-  await act(async () => {
-    fireEvent.mouseDown(block(name), { button: 0 });
-    fireEvent.mouseUp(block(name), { button: 0 });
-  });
-}
 
 const deletesSent = (bridge: ReturnType<typeof createFakeBridge>) => bridge.commands.filter((command: EditCommand) => command.type === "deleteClip");
 
@@ -72,8 +63,8 @@ describe("deleting a clip by hand", () => {
 
     await pressKey("Delete");
 
-    expect(blocks().map((each) => each.getAttribute("aria-label")?.split(",")[0])).toEqual(["Verse"]);
-    expect(blocks().map((each) => each.getAttribute("aria-current"))).toEqual([null]);
+    expect(blocksInTheStrip().map((each) => each.getAttribute("aria-label")?.split(",")[0])).toEqual(["Verse"]);
+    expect(blocksInTheStrip().map((each) => each.getAttribute("aria-current"))).toEqual([null]);
   });
 
   it("says why when the core refuses the delete", async () => {
@@ -109,7 +100,7 @@ describe("deleting a clip by hand with a proposal open", () => {
     expect(discardPrompt()).toBeNull();
     expect(deletesSent(bridge)).toEqual([]);
     expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
-    expect(blocks()).toHaveLength(2);
+    expect(blocksInTheStrip()).toHaveLength(2);
   });
 
   it("sends the delete through the gate on Discard proposal, and the proposal the core sets aside offers Bring back on its card", async () => {

@@ -1,9 +1,10 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ProjectView } from "../bridge";
+import { blocksInTheStrip } from "../testing/clipStrip";
 import { clipOverBars, createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
@@ -22,7 +23,6 @@ const verseAndFill: ProjectView = {
 };
 const REFUSAL = "a clip needs a name";
 
-const blocks = () => within(screen.getByRole("list", { name: "Clips" })).getAllByRole("listitem");
 const nameBox = () => screen.queryByRole("textbox", { name: "Clip name" });
 
 async function renderApp(start: ProjectView = verseAndFill) {
@@ -32,7 +32,7 @@ async function renderApp(start: ProjectView = verseAndFill) {
 }
 
 async function openTheNameBoxOf(user: ReturnType<typeof userEvent.setup>, block: number) {
-  await user.dblClick(blocks()[block]);
+  await user.dblClick(blocksInTheStrip()[block]);
   const box = nameBox();
   if (!box) throw new Error("no name box opened");
   return box;
@@ -60,7 +60,7 @@ describe("renaming a clip by hand", () => {
 
     expect(bridge.commands).toEqual([]);
     await waitFor(() => expect(nameBox()).toBeNull());
-    expect(blocks()[0].textContent).toBe("Verse");
+    expect(blocksInTheStrip()[0].textContent).toBe("Verse");
   });
 
   it("sends nothing for the name the clip has, even with spaces around it", async () => {
@@ -101,6 +101,6 @@ describe("renaming a clip by hand", () => {
     await user.clear(box);
     await user.type(box, "Fill{Enter}");
 
-    await waitFor(() => expect(blocks().map((each) => each.textContent)).toEqual(["Verse", "Fill"]));
+    await waitFor(() => expect(blocksInTheStrip().map((each) => each.textContent)).toEqual(["Verse", "Fill"]));
   });
 });

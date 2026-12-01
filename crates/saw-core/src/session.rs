@@ -2278,24 +2278,40 @@ mod tests {
         assert_eq!(s.not_applied(), None);
     }
 
-    #[test]
-    fn a_copy_joining_a_variation_that_no_longer_applies_is_refused_with_no_position() {
+    struct NoLongerApplies {
+        session: Session,
+        id: u32,
+        gone: NoteRef,
+    }
+
+    fn a_proposal_whose_note_was_deleted_under_it(variation: Option<&str>) -> NoLongerApplies {
         let mut project = Project::empty(TimeSignature::new(4, 4));
         let track = project.tracks()[0].id;
-        let c4 = project.apply(Command::AddNote { track, pitch: 60, start_tick: 0, duration_ticks: PPQ, velocity: 100 }).unwrap()[0];
-        let mut s = Session::new(project);
-        let id = s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 D4 1/4 v100")).unwrap().id;
-        s.project.apply(Command::DeleteNotes { notes: vec![c4] }).unwrap();
+        let gone = project.apply(Command::AddNote { track, pitch: 60, start_tick: 0, duration_ticks: PPQ, velocity: 100 }).unwrap()[0];
+        let mut session = Session::new(project);
+        let rewrite = NotesWrite { variation, ..NotesWrite::new("Synth", 1, 1, "1.1.000 D4 1/4 v100") };
+        let id = session.write_notes(rewrite).unwrap().id;
+        session.project.apply(Command::DeleteNotes { notes: vec![gone] }).unwrap();
+        NoLongerApplies { session, id, gone }
+    }
 
-        let copy = BarsCopy {
+    fn copy_bar_1_to_bar_2_joining(id: u32, variation: Option<&str>) -> BarsCopy<'_> {
+        BarsCopy {
             track: Some("Synth"),
             from_start_bar: 1,
             from_end_bar: 1,
             to_start_bar: 2,
             times: 1,
-            variation: None,
+            variation,
             into: Some(id),
-        };
+        }
+    }
+
+    #[test]
+    fn a_copy_joining_a_variation_that_no_longer_applies_is_refused_with_no_position() {
+        let NoLongerApplies { session: mut s, id, gone: c4 } = a_proposal_whose_note_was_deleted_under_it(None);
+
+        let copy = copy_bar_1_to_bar_2_joining(id, None);
 
         assert_eq!(
             s.copy_bars(copy),

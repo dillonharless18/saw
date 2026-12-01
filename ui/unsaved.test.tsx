@@ -214,6 +214,21 @@ describe("leaving a project with unsaved changes", () => {
     expect(bridge.saveCalls).toEqual([false]);
   });
 
+  it("stays and says so if Save is pressed while another save is still being written", async () => {
+    const { bridge, user } = await renderApp();
+    let release = () => {};
+    bridge.saveGate = new Promise<void>((resolve) => (release = resolve));
+    await user.keyboard(SAVE);
+    await act(async () => bridge.requestQuit());
+    await answer(user, "Save");
+
+    const alert = await within(prompt()!).findByRole("alert");
+    expect(alert.textContent).toBe("Another save or open has not finished yet. Try again in a moment.");
+    expect(bridge.saveCalls).toEqual([false]);
+    expect(bridge.quitCalls).toBe(0);
+    await act(async () => release());
+  });
+
   it("is taken over by a request to quit, and hides the New dialog behind it", async () => {
     const { bridge, user } = await renderApp(edited, (b) => (b.pickedInOpenPanel = waltz));
     await user.keyboard(OPEN);

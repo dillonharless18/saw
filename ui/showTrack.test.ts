@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { NoteView, ProjectView } from "./bridge";
 import { emptyProject, PADS, SOUNDS, track } from "./testing/fakeBridge";
 import { low, project } from "./testing/rollFixture";
-import { changedTracks, firstNotShowing, showTrack, trackToShowAfter } from "./tracks";
+import { changedTracks, firstNotShowing, neighbourOf, showTrack, trackToShowAfter } from "./tracks";
 
 const SYNTH = 1;
 const DRUMS = 2;
@@ -119,6 +119,19 @@ describe("the track shown after a change", () => {
     const was = onTracks(1, 2, 3);
     expect(trackToShowAfter(was, onTracks(1, 3), 2, false)).toBe(3);
     expect(trackToShowAfter(was, onTracks(1, 3), 2, true)).toBe(1);
+  });
+
+  it("is the nearest one left on the side asked for, then the nearest on the other side", () => {
+    const was = onTracks(1, 2, 3, 4, 5);
+    expect(neighbourOf(was, onTracks(1, 5), 3)).toBe(5);
+    expect(neighbourOf(was, onTracks(1, 5), 3, "before")).toBe(1);
+    expect(neighbourOf(was, onTracks(1, 2), 3)).toBe(2);
+    expect(neighbourOf(was, onTracks(4, 5), 3, "before")).toBe(4);
+  });
+
+  it("is none when no other track is left", () => {
+    expect(neighbourOf(onTracks(1, 2), onTracks(), 1)).toBeNull();
+    expect(neighbourOf(onTracks(1, 2), onTracks(), 2, "before")).toBeNull();
   });
 
   it("is a track that has appeared, before anything else", () => {

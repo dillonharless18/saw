@@ -64,6 +64,8 @@ describe("the app's keyboard", () => {
     ["⌘N puts up the New dialog", cmd("n"), {}, taken({ type: "newProject" })],
     ["a held ⌘N is kept from the browser and does nothing more", cmd("n", { repeat: true }), {}, taken(null)],
     ["⇧⌘N is not New", cmd("N", { shiftKey: true }), {}, LEFT_ALONE],
+    ["⌥⌘N and ⌃⌘N are New all the same", cmd("n", { altKey: true, ctrlKey: true }), {}, taken({ type: "newProject" })],
+    ["⌥⌘S saves all the same", cmd("s", { altKey: true }), {}, taken({ type: "save", saveAs: false })],
     ["⌘S saves", cmd("s"), {}, taken({ type: "save", saveAs: false })],
     ["⇧⌘S saves under a new name", cmd("S", { shiftKey: true }), {}, taken({ type: "save", saveAs: true })],
     ["⌘S saves from a text field", cmd("s", { target: IN_TEXT }), {}, taken({ type: "save", saveAs: false })],
@@ -223,6 +225,9 @@ describe("how far an arrow moves the selected notes", () => {
     ["ArrowLeft", false, { deltaTicks: -GRID, deltaPitch: 0 }],
     ["ArrowLeft", true, null],
     ["Enter", false, null],
+    ["ArrowDown", true, { deltaTicks: 0, deltaPitch: -12 }],
+    ["ArrowRight", true, null],
+    ["Enter", true, null],
   ] as const)("%s with Shift %s", (key, shift, expected) => {
     expect(arrowMove(key, shift, GRID)).toEqual(expected);
   });

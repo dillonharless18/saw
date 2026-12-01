@@ -151,3 +151,20 @@ fn an_edit_of_nothing_at_all_still_rejects_an_open_proposal() {
     s.edit(Vec::new()).unwrap();
     assert!(s.proposal().is_none());
 }
+
+#[test]
+fn a_cycle_shorter_than_a_beat_is_refused_and_one_a_beat_long_is_set() {
+    let mut p = four_bars_looped_whole();
+    for end in [BAR + 1, BAR + BEAT - 1] {
+        assert_eq!(
+            p.apply(set_loop(BAR, end)),
+            Err(CommandError::CycleShorterThanABeat { start_tick: BAR, end_tick: end, ticks_per_beat: BEAT })
+        );
+    }
+    assert_eq!(p.loop_range(), (0, 4 * BAR));
+    let error = p.apply(set_loop(BAR, BAR + 1)).unwrap_err();
+    assert_eq!(error.to_string(), "a cycle must be at least one beat (960 ticks) long; got 3840 to 3841");
+
+    p.apply(set_loop(BAR, BAR + BEAT)).unwrap();
+    assert_eq!(p.loop_range(), (BAR, BAR + BEAT));
+}

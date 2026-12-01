@@ -326,3 +326,14 @@ fn a_loop_wholly_past_the_end_is_ignored() {
     p.set_loop(5 * BAR, 6 * BAR);
     assert_eq!(p.loop_range(), (BAR, 4 * BAR));
 }
+
+#[test]
+fn a_new_end_that_would_leave_less_than_a_beat_of_the_loop_makes_the_loop_the_whole_project() {
+    let mut p = two_notes_in_bars_3_and_4();
+    let just_before_bar_3 = 2 * BAR - 1;
+    p.apply(Command::SetLoop { start_tick: just_before_bar_3, end_tick: 3 * BAR }).unwrap();
+
+    p.apply(set_length(2)).unwrap();
+
+    assert_eq!(p.loop_range(), (0, 2 * BAR));
+}

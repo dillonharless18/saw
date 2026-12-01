@@ -524,7 +524,7 @@ impl ProjectFile {
         check_tempo(self.tempo_bpm)?;
         check_length(self.length_bars)?;
         let loop_range = self.loop_range.inside(project_length_ticks(self.length_bars, time_signature))?;
-        check_cycle_length(loop_range, time_signature.ticks_per_beat())?;
+        check_cycle_length(loop_range, time_signature)?;
 
         check_id_counter(self.next_id)?;
         check_track_count(self.tracks.len())?;
@@ -594,11 +594,12 @@ impl LoopFile {
     }
 }
 
-fn check_cycle_length((start_tick, end_tick): (u64, u64), ticks_per_beat: u64) -> Result<(), StorageError> {
-    let length = end_tick - start_tick;
-    if length < ticks_per_beat {
+fn check_cycle_length(cycle @ (start_tick, end_tick): (u64, u64), time_signature: TimeSignature) -> Result<(), StorageError> {
+    if !time_signature.holds_a_beat(cycle) {
         return Err(damaged(format!(
-            "the cycle is {length} ticks long; it must be at least one beat ({ticks_per_beat} ticks)"
+            "the cycle is {} ticks long; it must be at least one beat ({} ticks)",
+            end_tick - start_tick,
+            time_signature.ticks_per_beat()
         )));
     }
     Ok(())

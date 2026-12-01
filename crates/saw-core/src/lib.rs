@@ -72,6 +72,10 @@ impl TimeSignature {
         PPQ * 4 / self.denominator as u64
     }
 
+    pub(crate) fn holds_a_beat(&self, (start_tick, end_tick): (u64, u64)) -> bool {
+        end_tick.saturating_sub(start_tick) >= self.ticks_per_beat()
+    }
+
     pub fn ticks_per_bar(&self) -> u64 {
         self.ticks_per_beat() * self.numerator as u64
     }

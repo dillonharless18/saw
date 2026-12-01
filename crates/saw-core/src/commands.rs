@@ -181,6 +181,11 @@ pub enum CommandError {
         end_tick: u64,
         length_ticks: u64,
     },
+    CycleShorterThanABeat {
+        start_tick: u64,
+        end_tick: u64,
+        ticks_per_beat: u64,
+    },
 }
 
 impl fmt::Display for CommandError {
@@ -212,6 +217,11 @@ impl fmt::Display for CommandError {
                 end_tick,
                 length_ticks,
             } => f.write_str(&bad_cycle_words(*start_tick, *end_tick, *length_ticks)),
+            CommandError::CycleShorterThanABeat {
+                start_tick,
+                end_tick,
+                ticks_per_beat,
+            } => write!(f, "a cycle must be at least one beat ({ticks_per_beat} ticks) long; got {start_tick} to {end_tick}"),
         }
     }
 }
@@ -792,6 +802,13 @@ impl Project {
                 length_ticks,
             });
         }
+        if !self.time_signature.holds_a_beat((start_tick, end_tick)) {
+            return Err(CommandError::CycleShorterThanABeat {
+                start_tick,
+                end_tick,
+                ticks_per_beat: self.time_signature.ticks_per_beat(),
+            });
+        }
         let (was_start, was_end) = std::mem::replace(&mut self.loop_range, (start_tick, end_tick));
         let inverse = Command::SetLoop {
             start_tick: was_start,
@@ -1017,11 +1034,8 @@ impl Project {
         let end = bars as u64 * self.time_signature.ticks_per_bar();
         let (start, cycle_end) = self.loop_range;
         let whole_project = self.loop_range == (0, self.length_ticks());
-        if whole_project || start >= end {
-            (0, end)
-        } else {
-            (start, cycle_end.min(end))
-        }
+        let kept = (start, cycle_end.min(end));
+        if whole_project || !self.time_signature.holds_a_beat(kept) { (0, end) } else { kept }
     }
 
     fn track_index(&self, track: TrackId) -> Result<usize, CommandError> {

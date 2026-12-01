@@ -8,7 +8,7 @@ use saw_core::{
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
-use saw_engine::{EngineHandle, Keyboards, KeysShowing, MidiInputs, Sequence, play_keys};
+use saw_engine::{EngineHandle, Keyboards, KeysShowing, Sequence};
 use security_framework::passwords::{get_generic_password, set_generic_password};
 use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuEvent};
@@ -1085,8 +1085,7 @@ pub fn run() {
     let project = launch_project();
     handle.load(Sequence::from_project(&project, info.sample_rate));
     let live_keys = handle.take_live_keys().expect("the live keys are handed out once, here");
-    let (keys, keyboards) = play_keys(MidiInputs, live_keys);
-    keyboard::keyboard_words(keyboards.names()).iter().for_each(|words| eprintln!("{words}"));
+    let (keys, keyboards) = keyboard::open_keyboards(live_keys);
 
     let state = AppState {
         engine: Arc::new(Mutex::new(handle)),

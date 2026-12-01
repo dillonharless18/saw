@@ -1,5 +1,5 @@
 use saw_core::{Session, TrackId};
-use saw_engine::{Keyboards, KeysShowing};
+use saw_engine::{Keyboards, KeysShowing, LiveKeys, MidiInputs, play_keys};
 
 use crate::{AppState, lock};
 
@@ -18,7 +18,13 @@ fn names_opened(keyboards: &Keyboards) -> Vec<String> {
     keyboards.names().to_vec()
 }
 
-pub(crate) fn keyboard_words(names: &[String]) -> Vec<String> {
+pub(crate) fn open_keyboards(live_keys: LiveKeys) -> (KeysShowing, Keyboards) {
+    let (keys, keyboards) = play_keys(MidiInputs, live_keys);
+    keyboard_words(keyboards.names()).iter().for_each(|words| eprintln!("{words}"));
+    (keys, keyboards)
+}
+
+fn keyboard_words(names: &[String]) -> Vec<String> {
     match names {
         [] => vec!["midi input: none".to_string()],
         names => names.iter().map(|name| format!("midi input: {name}")).collect(),

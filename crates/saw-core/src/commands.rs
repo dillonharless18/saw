@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use crate::{
     Clip, ClipAt, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, Track, TrackId,
-    clip_spans, in_order,
+    clip_spans, in_order, track_name,
 };
 use crate::notation::{join_with_and, pads_with_pitches};
 use crate::sound::{kit_pitches, pad_stepped};
@@ -243,7 +243,7 @@ fn out_of_range_words(r: &Option<NoteRef>) -> String {
 }
 
 fn bad_track_name_words(name: &str) -> String {
-    let wanted = name.trim();
+    let wanted = track_name(name.trim());
     if wanted.is_empty() {
         return "a track needs a name".to_string();
     }
@@ -552,7 +552,7 @@ impl Project {
         let room_clips = 1;
         self.check_ids_left(ids_for_a_track_with(room_clips))?;
         let room = Clip::midi(self.length_ticks(), Vec::new());
-        let track = self.add_track_holding(wanted, sound, room);
+        let track = self.add_track_holding(&wanted, sound, room);
         Ok((Vec::new(), Command::RemoveTrack { track }))
     }
 
@@ -566,7 +566,7 @@ impl Project {
         let id = TrackId(self.fresh_id());
         let copy = Track {
             id,
-            name: wanted.to_string(),
+            name: wanted,
             placements,
             ..original
         };
@@ -614,12 +614,12 @@ impl Project {
     fn rename_track(&mut self, track: TrackId, name: String) -> Result<Applied, CommandError> {
         let index = self.track_index(track)?;
         let wanted = self.usable_track_name(&name, Some(track))?;
-        let was = std::mem::replace(&mut self.tracks[index].name, wanted.to_string());
+        let was = std::mem::replace(&mut self.tracks[index].name, wanted);
         Ok((Vec::new(), Command::RenameTrack { track, name: was }))
     }
 
-    fn usable_track_name<'n>(&self, name: &'n str, renaming: Option<TrackId>) -> Result<&'n str, CommandError> {
-        let wanted = name.trim();
+    fn usable_track_name(&self, name: &str, renaming: Option<TrackId>) -> Result<String, CommandError> {
+        let wanted = track_name(name.trim());
         let taken = self.tracks.iter().any(|t| Some(t.id) != renaming && t.name == wanted);
         if wanted.is_empty() || taken {
             return Err(CommandError::BadTrackName { name: name.to_string() });
@@ -1053,7 +1053,7 @@ impl Project {
             Command::SetTempo { bpm } => *bpm == self.tempo_bpm,
             Command::SetKey { key } => *key == self.key,
             Command::RenameTrack { track, name } => {
-                self.tracks.iter().any(|t| t.id == *track && t.name == name.trim())
+                self.tracks.iter().any(|t| t.id == *track && t.name == track_name(name.trim()))
             }
             Command::SetTrackSound { track, sound } => self.tracks.iter().any(|t| t.id == *track && t.sound == *sound),
             Command::QuantiseNotes { notes, step_ticks } => {

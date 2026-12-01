@@ -11,6 +11,8 @@ pub const MAX_TRACKS: usize = 1000;
 
 pub const MAX_CLIP_NAME_CHARS: usize = 64;
 
+pub const MAX_TRACK_NAME_CHARS: usize = 64;
+
 pub(crate) const MAX_TICKS: u64 = 1 << 40;
 
 pub(crate) const MAX_COUNTER: u32 = 1 << 31;
@@ -141,6 +143,15 @@ pub struct Clip {
 
 pub(crate) fn clip_name(text: &str) -> String {
     text.chars().take(MAX_CLIP_NAME_CHARS).collect()
+}
+
+pub(crate) fn track_name(text: &str) -> String {
+    track_name_ending_with(text, "")
+}
+
+fn track_name_ending_with(start: &str, ending: &str) -> String {
+    let room = MAX_TRACK_NAME_CHARS.saturating_sub(ending.chars().count());
+    start.chars().take(room).chain(ending.chars()).collect()
 }
 
 impl Clip {
@@ -467,18 +478,20 @@ impl Project {
     }
 
     pub fn next_track_name(&self, kind: &str) -> String {
-        let taken = |name: &str| self.tracks.iter().any(|t| t.name == name);
-        if !taken(kind) {
-            return kind.to_string();
-        }
-        (2u32..)
-            .map(|n| format!("{kind} {n}"))
-            .find(|name| !taken(name))
-            .expect("there are more numbers than tracks")
+        self.next_free_track_name(kind, "")
     }
 
     pub fn next_copy_name(&self, of: &str) -> String {
-        self.next_track_name(&format!("{}{COPY_SUFFIX}", original_of_copy(of)))
+        self.next_free_track_name(original_of_copy(of), COPY_SUFFIX)
+    }
+
+    fn next_free_track_name(&self, start: &str, ending: &str) -> String {
+        let taken = |name: &str| self.tracks.iter().any(|t| t.name == name);
+        std::iter::once(ending.to_string())
+            .chain((2u32..).map(|n| format!("{ending} {n}")))
+            .map(|ending| track_name_ending_with(start, &ending))
+            .find(|name| !taken(name))
+            .expect("there are more numbers than tracks")
     }
 
     pub fn clip(&self, id: ClipId) -> Option<&Clip> {

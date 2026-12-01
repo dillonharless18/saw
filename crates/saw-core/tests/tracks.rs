@@ -1047,3 +1047,36 @@ fn changing_a_tracks_sound_to_one_that_plays_chords_and_back_and_undoing_each_ke
     assert_eq!(p.tracks()[1].sound, Sound::Bass);
     assert_eq!(glide_ms_of(&p, bass), A_GLIDE_OF_ITS_OWN_MS, "the first change undone");
 }
+
+const LONGEST_NAME: usize = saw_core::MAX_TRACK_NAME_CHARS;
+
+#[test]
+fn a_track_name_longer_than_a_track_name_may_be_is_cut_to_fit_when_added_renamed_or_duplicated() {
+    let mut p = empty();
+    let long = "ü".repeat(LONGEST_NAME + 10);
+    let cut = "ü".repeat(LONGEST_NAME);
+
+    p.apply(add(&long)).unwrap();
+    let added = p.tracks()[1].id;
+    assert_eq!(names(&p)[1], cut);
+    p.apply(Command::RenameTrack { track: p.tracks()[0].id, name: format!("  {}x  ", "a".repeat(LONGEST_NAME)) }).unwrap();
+    assert_eq!(names(&p)[0], "a".repeat(LONGEST_NAME));
+    p.apply(Command::DuplicateTrack { track: added, name: p.next_copy_name(&cut) }).unwrap();
+    p.apply(Command::DuplicateTrack { track: added, name: p.next_copy_name(&cut) }).unwrap();
+
+    assert!(names(&p).iter().all(|name| name.chars().count() <= LONGEST_NAME), "{:?}", names(&p));
+    let copies = [format!("{} copy", "ü".repeat(LONGEST_NAME - 5)), format!("{} copy 2", "ü".repeat(LONGEST_NAME - 7))];
+    assert!(copies.iter().all(|copy| names(&p).contains(&copy.as_str())), "{:?}", names(&p));
+    assert_eq!(p.apply(add(&format!("{cut}more"))), Err(CommandError::BadTrackName { name: format!("{cut}more") }));
+}
+
+#[test]
+fn claude_adding_a_track_with_a_name_longer_than_a_track_name_may_be_is_told_the_name_it_was_given() {
+    let mut s = Session::new(empty());
+    let long = "b".repeat(LONGEST_NAME + 1);
+
+    let change = s.change_track(TrackChange::Add { name: Some(&long), sound: "bass" }).unwrap();
+
+    assert_eq!(s.project().tracks()[1].name, "b".repeat(LONGEST_NAME));
+    assert_eq!(change.changes, [format!("Added the track \"{}\" (Bass)", "b".repeat(LONGEST_NAME))]);
+}

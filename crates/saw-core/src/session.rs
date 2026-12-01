@@ -11,7 +11,7 @@ use crate::notation::{SettingInWords, bars, bars_long, beat_name, kept_on_one_li
 use crate::{
     ClipId, ClipPlacement, Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId,
-    TrackSetting, Transform, TransformError, TransformTarget,
+    TrackSetting, Transform, TransformError, TransformTarget, track_name,
 };
 
 pub const MAX_VARIATIONS: usize = 9;
@@ -1280,7 +1280,7 @@ impl Session {
 
     fn adding_track(&self, name: Option<&str>, word: &str) -> Result<TrackStep, TrackChangeError> {
         let sound = sound_called(word)?;
-        let name = name.map_or_else(|| self.project.next_track_name(sound.track_name()), |name| name.trim().to_string());
+        let name = name.map_or_else(|| self.project.next_track_name(sound.track_name()), |name| track_name(name.trim()));
         let card = format!("Added the track \"{name}\" ({})", sound.track_name());
         Ok(TrackStep {
             command: Command::AddTrack { name, sound },
@@ -1290,7 +1290,7 @@ impl Session {
 
     fn duplicating_track(&self, of: &str, name: Option<&str>) -> Result<TrackStep, TrackChangeError> {
         let original = self.track_for_change(of)?;
-        let name = name.map_or_else(|| self.project.next_copy_name(of), |name| name.trim().to_string());
+        let name = name.map_or_else(|| self.project.next_copy_name(of), |name| track_name(name.trim()));
         let with = duplicated_with(all_notes_on(&self.project, original));
         let card = format!("Duplicated the track \"{of}\" as \"{name}\" ({with})");
         Ok(TrackStep {
@@ -1306,7 +1306,7 @@ impl Session {
                 track,
                 name: name.to_string(),
             },
-            card: format!("Renamed the track \"{old}\" to \"{}\"", name.trim()),
+            card: format!("Renamed the track \"{old}\" to \"{}\"", track_name(name.trim())),
         })
     }
 

@@ -702,6 +702,7 @@ fn into_tracks(tracks: Vec<TrackFile>, clips: &[(ClipId, Clip)]) -> Result<Vec<T
     let mut names = HashSet::with_capacity(tracks.len());
     let mut done: Vec<Track> = Vec::with_capacity(tracks.len());
     for track in tracks {
+        let track = TrackFile { name: crate::track_name(&track.name), ..track };
         track.check_name_tells_it_apart(&names)?;
         let track = track.into_track(&clips)?;
         names.insert(track.name.clone());

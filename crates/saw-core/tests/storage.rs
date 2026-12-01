@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use common::{BAR, C4, E4, EIGHTH, clip_names, glide_ms_of, gliding_for, reopened_with_glide_ms, saved_json, saved_track, summary};
 use saw_core::storage::{self, StorageError};
-use saw_core::{Clip, Command, Key, MAX_CLIP_NAME_CHARS, Note, NotesWrite, Project, Session, Sound, TimeSignature, TrackId, TrackSetting};
+use saw_core::{Clip, Command, Key, MAX_CLIP_NAME_CHARS, MAX_TRACK_NAME_CHARS, Note, NotesWrite, Project, Session, Sound, TimeSignature, TrackId, TrackSetting};
 use serde_json::{Value, json};
 
 const NEWEST_PROJECT_VERSION: u64 = 2;
@@ -1186,4 +1186,27 @@ fn a_file_whose_cycle_is_one_beat_long_opens_with_that_cycle() {
     let opened = Project::from_file_text(&file.to_string()).unwrap();
 
     assert_eq!(opened.loop_range(), (2_880, 2_880 + beat));
+}
+
+#[test]
+fn an_over_long_track_name_is_cut_to_the_longest_a_track_name_may_be_on_opening_and_claude_reads_it_cut() {
+    let mut file = saved();
+    file["tracks"][1]["name"] = json!("<".repeat(1 << 20));
+    let cut = "<".repeat(MAX_TRACK_NAME_CHARS);
+
+    let opened = Project::from_file_text(&file.to_string()).unwrap();
+
+    assert_eq!(opened.tracks()[1].name, cut);
+    let told = Session::new(opened.clone()).chat_context(&[], Some(opened.tracks()[1].id));
+    assert!(told.len() < 4_096, "the context is {} bytes", told.len());
+}
+
+#[test]
+fn a_file_of_two_tracks_whose_names_are_the_same_once_cut_is_damaged() {
+    let mut file = saved();
+    let same_start = "n".repeat(MAX_TRACK_NAME_CHARS);
+    file["tracks"][0]["name"] = json!(format!("{same_start}1"));
+    file["tracks"][1]["name"] = json!(format!("{same_start}2"));
+
+    assert_eq!(refusal(&file), format!("it is damaged: two tracks are called \"{same_start}\""));
 }

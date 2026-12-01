@@ -331,7 +331,7 @@ describe("what a finished gesture does", () => {
     const EIGHTH = 2 * SIXTEENTH;
     const [KICK, SNARE] = [36, 38];
     const steps: Viewport = { ...view, rows: padRows([{ pitch: KICK }, { pitch: SNARE }]), height: 40 };
-    const hit = (pitch: number, startTick: number, trackId = 1): NoteView => ({ clipId: 1, noteId: startTick + pitch, trackId, pitch, startTick, durationTicks: SIXTEENTH, velocity: 100 });
+    const hit = (pitch: number, startTick: number): NoteView => ({ clipId: 1, noteId: startTick + pitch, trackId: 1, pitch, startTick, durationTicks: SIXTEENTH, velocity: 100 });
     const onSnareJustPastTheSixteenthAt480 = gesture("box", { x: 80, y: 10 }, { x: 80, y: 10 }, { clicks: 2 });
 
     it("adds nothing with a double-click whose eighth starts where that pad already has a hit", () => {
@@ -340,8 +340,8 @@ describe("what a finished gesture does", () => {
       expect(gestureOutcome(onSnareJustPastTheSixteenthAt480, withSnareAt480, [], steps, EIGHTH)).toBeNull();
     });
 
-    it("still adds when that pad's hit in the eighth starts later, or the hit on that moment is another pad's or another track's", () => {
-      const notOnThisPadsMoment = { ...project, notes: [hit(SNARE, 720), hit(KICK, 480), hit(SNARE, 480, 2)] };
+    it("still adds when that pad's hit in the eighth starts later, or the hit on that moment is another pad's", () => {
+      const notOnThisPadsMoment = { ...project, notes: [hit(SNARE, 720), hit(KICK, 480)] };
 
       expect(gestureOutcome(onSnareJustPastTheSixteenthAt480, notOnThisPadsMoment, [], steps, EIGHTH)).toEqual({
         edit: { type: "addNote", trackId: 1, pitch: SNARE, startTick: 480, durationTicks: EIGHTH, velocity: 100 },

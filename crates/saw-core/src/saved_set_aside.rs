@@ -120,19 +120,22 @@ impl KeptFile {
         }
     }
 
-    fn into_kept(self) -> Result<SetAside, String> {
-        if self.id > MAX_COUNTER {
-            return Err(format!("keeps a proposal numbered {}, larger than SAW numbers them", self.id));
-        }
-        if !(1..=MAX_VARIATIONS).contains(&self.variations.len()) {
-            return Err(format!("keeps proposal {} with {} variations; a proposal has from 1 to {MAX_VARIATIONS}", self.id, self.variations.len()));
-        }
+    fn fault(&self) -> Option<String> {
         let variations = self.variations.len();
-        if let Some(pick) = std::iter::once(self.picked).chain(self.picked_by_track.iter().map(|pick| pick.variation)).find(|&pick| pick >= variations) {
-            return Err(format!("keeps proposal {} with variation {} picked, of {variations}", self.id, pick + 1));
-        }
-        if let Some(fault) = self.variations.iter().flat_map(|v| &v.parts).find_map(PartFile::fault) {
-            return Err(format!("keeps proposal {} with {fault}", self.id));
+        let mut picks = std::iter::once(self.picked).chain(self.picked_by_track.iter().map(|pick| pick.variation));
+        (self.id > MAX_COUNTER)
+            .then(|| format!("keeps a proposal numbered {}, larger than SAW numbers them", self.id))
+            .or_else(|| {
+                (!(1..=MAX_VARIATIONS).contains(&variations))
+                    .then(|| format!("keeps proposal {} with {variations} variations; a proposal has from 1 to {MAX_VARIATIONS}", self.id))
+            })
+            .or_else(|| picks.find(|&pick| pick >= variations).map(|pick| format!("keeps proposal {} with variation {} picked, of {variations}", self.id, pick + 1)))
+            .or_else(|| self.variations.iter().flat_map(|v| &v.parts).find_map(PartFile::fault).map(|fault| format!("keeps proposal {} with {fault}", self.id)))
+    }
+
+    fn into_kept(self) -> Result<SetAside, String> {
+        if let Some(fault) = self.fault() {
+            return Err(fault);
         }
         let picks = self.picked_by_track.iter().fold(Picks::every_track(self.picked), |picks, pick| picks.with(Some(TrackId(pick.track)), pick.variation));
         let proposal = Proposal { id: self.id, variations: self.variations.into_iter().map(VariationFile::into_variation).collect(), picks };

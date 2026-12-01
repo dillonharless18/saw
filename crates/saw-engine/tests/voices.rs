@@ -23,6 +23,7 @@ const SLOW_TO_COME_IN_SECONDS: f32 = 0.1;
 const DIED_AWAY: f32 = 0.02;
 const HOLLOW: f32 = 0.2;
 const FULL: f32 = 0.5;
+const FULL_SCALE: f32 = 1.0;
 const TWO_BEATS: u64 = 2 * BEAT;
 const THREE_BEATS: u64 = 3 * BEAT;
 const BEAT_FRAMES: usize = SECOND / 2;
@@ -699,7 +700,7 @@ fn a_bass_note_beside_a_chord_on_every_synth_voice_is_heard_and_so_is_every_note
     let with = |chord: bool, bass: bool| {
         let mut p = Project::new(120.0, TimeSignature::new(4, 4));
         p.set_loop(0, TWO_BAR_LOOP_TICKS);
-        let on_every_voice = (0..EVERY_VOICE).map(|n| Note::new(A3 + n, 0, TWO_BAR_LOOP_TICKS, VELOCITY));
+        let on_every_voice = (0..EVERY_VOICE).map(|n| Note::new(A3 + n, 0, TWO_BAR_LOOP_TICKS, SOFT));
         let clip = p.add_clip(Clip::midi(TWO_BAR_LOOP_TICKS, if chord { on_every_voice.collect() } else { Vec::new() }));
         let synth = p.add_track_playing("Synth", Sound::Synth);
         p.place_clip(synth, clip, 0);
@@ -713,6 +714,7 @@ fn a_bass_note_beside_a_chord_on_every_synth_voice_is_heard_and_so_is_every_note
 
     let each_alone: Vec<f32> = chord_alone.iter().zip(&bass_alone).map(|(c, b)| c + b).collect();
     assert!(peak(&bass_alone) > 0.1, "the bass alone is heard ({})", peak(&bass_alone));
+    assert!(peak(&each_alone) < FULL_SCALE, "the two alone sum within full scale ({})", peak(&each_alone));
     let apart = furthest_apart(&together, &each_alone);
     assert!(apart < THE_SAME, "together they are the chord and the bass each as it is alone ({apart} apart)");
 }

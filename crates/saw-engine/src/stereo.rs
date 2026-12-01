@@ -5,6 +5,7 @@ const LEFT: usize = 0;
 const RIGHT: usize = 1;
 const ONE_CHANNEL: usize = 1;
 const HALF: f32 = 0.5;
+const FULL_SCALE: f32 = 1.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Stereo {
@@ -17,6 +18,10 @@ impl Stereo {
 
     pub fn centred(sample: f32) -> Stereo {
         Stereo { left: sample, right: sample }
+    }
+
+    pub fn within_full_scale(self) -> Stereo {
+        Stereo { left: within_full_scale(self.left), right: within_full_scale(self.right) }
     }
 
     pub fn write_to(self, frame: &mut [f32], channels: usize) {
@@ -39,6 +44,10 @@ impl Stereo {
     fn mixed_down(self) -> f32 {
         (self.left + self.right) * HALF
     }
+}
+
+fn within_full_scale(sample: f32) -> f32 {
+    if sample.is_finite() { sample.clamp(-FULL_SCALE, FULL_SCALE) } else { 0.0 }
 }
 
 impl Add for Stereo {
@@ -105,6 +114,16 @@ mod tests {
         let voices = [SIDES_APART, Stereo::centred(0.5), Stereo { left: 0.0, right: 0.25 }];
         assert_eq!(voices.into_iter().sum::<Stereo>(), Stereo { left: 0.75, right: 0.0 });
         assert_eq!(std::iter::empty().sum::<Stereo>(), Stereo::SILENCE);
+    }
+
+    #[test]
+    fn each_side_is_held_within_full_scale_and_one_that_is_not_a_number_is_silent() {
+        let sides = |left, right| Stereo { left, right }.within_full_scale();
+        assert_eq!(sides(0.25, -0.75), Stereo { left: 0.25, right: -0.75 });
+        assert_eq!(sides(1.0, -1.0), Stereo { left: 1.0, right: -1.0 });
+        assert_eq!(sides(40.0, -5310.0), Stereo { left: 1.0, right: -1.0 });
+        assert_eq!(sides(f32::INFINITY, f32::NEG_INFINITY), Stereo::SILENCE);
+        assert_eq!(sides(f32::NAN, 0.5), Stereo { left: 0.0, right: 0.5 });
     }
 
     #[test]

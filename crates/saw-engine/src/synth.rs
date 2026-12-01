@@ -278,7 +278,7 @@ impl Voice {
     }
 
     fn take_over(&mut self, key: NoteKey, patch: Patch, level_slot: usize, velocity: u8, end_frame: u64, sample_rate: f32) {
-        let loudness = self.env * self.velocity_gain.now();
+        let loudness = (self.env * self.velocity_gain.now()).min(FULL);
         let opening_left = self.opening_left;
         *self = Voice {
             key,
@@ -302,12 +302,14 @@ impl Voice {
     }
 
     fn glide_to(&mut self, key: NoteKey, level_slot: usize, velocity: u8, end_frame: u64, steps: u32, sample_rate: f32) {
+        let (env, gain) = envelope_within_full(self.env, self.velocity_gain.now());
         *self = Voice {
             key,
             route: Route::Track(level_slot),
             end_frame,
+            env,
             pitch: Slide::over(self.pitch.now(), key.pitch as f32, steps),
-            velocity_gain: Slide::over(self.velocity_gain.now(), velocity_gain_of(velocity), steps),
+            velocity_gain: Slide::over(gain, velocity_gain_of(velocity), steps),
             ..*self
         };
         self.tune(self.pitch.now(), self.patch, sample_rate);
@@ -451,6 +453,10 @@ fn velocity_gain_of(velocity: u8) -> f32 {
 fn attack_from(loudness: f32, velocity_gain: f32) -> (Stage, f32) {
     let env = if velocity_gain > 0.0 { loudness / velocity_gain } else { 0.0 };
     if env >= FULL { (Stage::Decay, env) } else { (Stage::Attack, env) }
+}
+
+fn envelope_within_full(env: f32, velocity_gain: f32) -> (f32, f32) {
+    if env > FULL { (FULL, (env * velocity_gain).min(FULL)) } else { (env, velocity_gain) }
 }
 
 fn opening_from(opening_left: f32, env: f32) -> f32 {
@@ -815,6 +821,14 @@ mod tests {
         assert_eq!(attack_from(0.4, 0.4), (Stage::Decay, 1.0));
         assert_eq!(attack_from(0.6, 0.4), (Stage::Decay, 1.5));
         assert_eq!(attack_from(0.4, 0.0), (Stage::Attack, 0.0));
+    }
+
+    #[test]
+    fn an_envelope_over_full_goes_into_the_velocity_gain_before_a_glide_and_the_loudness_never_passes_full() {
+        assert_eq!(envelope_within_full(0.5, 0.8), (0.5, 0.8));
+        assert_eq!(envelope_within_full(1.0, 0.8), (1.0, 0.8));
+        assert_eq!(envelope_within_full(2.0, 0.25), (1.0, 0.5));
+        assert_eq!(envelope_within_full(102.0, 1.0), (1.0, 1.0));
     }
 
     #[test]

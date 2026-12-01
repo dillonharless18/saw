@@ -496,7 +496,7 @@ impl AudioProcessor {
             self.rewind_when_silent();
             Stereo::SILENCE
         };
-        music + self.next_auditioned_sample()
+        (music + self.next_auditioned_sample()).within_full_scale()
     }
 
     fn next_auditioned_sample(&mut self) -> Stereo {

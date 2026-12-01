@@ -87,6 +87,7 @@ mod tests {
     const FIRM: u8 = 100;
     const KEYS: &str = "Keys";
     const KEYSTATION: &str = "Keystation 49";
+    const SAW_SCALE: &str = "SAW scale";
 
     fn opened(keyboard: FakeKeyboard) -> Keyboards {
         let (mut handle, _processor) = create_engine(SAMPLE_RATE);
@@ -190,7 +191,7 @@ mod tests {
     fn each_midi_input_opened_is_named_in_the_log_or_none_is_said() {
         let opened = |names: &[&str]| keyboard_words(&opened(FakeKeyboard::named(names)).names());
 
-        assert_eq!(opened(&["Keystation 49", "SAW scale"]), ["midi input: Keystation 49", "midi input: SAW scale"]);
+        assert_eq!(opened(&[KEYSTATION, SAW_SCALE]), ["midi input: Keystation 49", "midi input: SAW scale"]);
         assert_eq!(opened(&[]), ["midi input: none"]);
     }
 
@@ -198,15 +199,15 @@ mod tests {
     fn the_keyboards_sent_name_each_input_opened_in_the_order_opened() {
         let sent = |names: &[&str]| opened(FakeKeyboard::named(names)).names();
 
-        assert_eq!(sent(&["Keystation 49", "SAW scale"]), ["Keystation 49", "SAW scale"]);
+        assert_eq!(sent(&[KEYSTATION, SAW_SCALE]), [KEYSTATION, SAW_SCALE]);
         assert_eq!(sent(&[]), Vec::<String>::new());
     }
 
     #[test]
     fn an_input_that_would_not_open_is_not_among_the_keyboards_sent() {
-        let one_refusing = FakeKeyboard::named(&["Keystation 49", "Broken", "SAW scale"]).refusing(&["Broken"]);
+        let one_refusing = FakeKeyboard::named(&[KEYSTATION, "Broken", SAW_SCALE]).refusing(&["Broken"]);
 
-        assert_eq!(opened(one_refusing).names(), ["Keystation 49", "SAW scale"]);
+        assert_eq!(opened(one_refusing).names(), [KEYSTATION, SAW_SCALE]);
     }
 
     fn named(names: &[&str]) -> Vec<String> {

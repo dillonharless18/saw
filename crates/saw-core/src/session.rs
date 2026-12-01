@@ -789,7 +789,7 @@ impl fmt::Display for CopyError {
                 f,
                 "nothing was copied: {} can no longer be applied to the music as it is now ({}), so its notes cannot be \
                  copied. If the change is still wanted, propose it again against the notes as they are now with extend \
-                 false, which sets the open one aside.",
+                 false.",
                 joined_in_words(label),
                 reason.to_string().trim_end_matches('.')
             ),
@@ -2029,10 +2029,10 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::{
-        BarsCopy, CopyError, Hearing, NotProposed, NotesWrite, PickedRow, Refusal, Session, no_longer_applies_words, not_applied_words,
+        BarsCopy, CopyError, Hearing, NotProposed, NotesWrite, PLAIN, PickedRow, Refusal, Session, no_longer_applies_words, not_applied_words,
         stretches_joined, tracks_changed_in_words, variations_offered_in_words,
     };
-    use crate::{BarSpan, Changed, Command, CommandError, Note, NoteRef, PPQ, Part, Picks, Project, Proposal, Takes, TimeSignature, TrackId, Variation};
+    use crate::{Changed, Command, CommandError, Note, NoteRef, PPQ, Part, Picks, Project, Proposal, Takes, TimeSignature, TrackId, Variation};
 
     fn names(names: &[&str]) -> Vec<String> {
         names.iter().map(|name| name.to_string()).collect()
@@ -2293,9 +2293,16 @@ mod tests {
         session: Session,
         id: u32,
         gone: NoteRef,
+        variation: Option<&'static str>,
     }
 
-    fn a_proposal_whose_note_was_deleted_under_it(variation: Option<&str>) -> NoLongerApplies {
+    impl NoLongerApplies {
+        fn copy_bar_1_to_bar_2_joining_it(&self) -> BarsCopy<'static> {
+            copy_bar_1_to_bar_2_joining(self.id, self.variation)
+        }
+    }
+
+    fn a_proposal_whose_note_was_deleted_under_it(variation: Option<&'static str>) -> NoLongerApplies {
         let mut project = Project::empty(TimeSignature::new(4, 4));
         let track = project.tracks()[0].id;
         let gone = project.apply(Command::AddNote { track, pitch: 60, start_tick: 0, duration_ticks: PPQ, velocity: 100 }).unwrap()[0];
@@ -2303,7 +2310,7 @@ mod tests {
         let rewrite = NotesWrite { variation, ..NotesWrite::new("Synth", 1, 1, "1.1.000 D4 1/4 v100") };
         let id = session.write_notes(rewrite).unwrap().id;
         session.project.apply(Command::DeleteNotes { notes: vec![gone] }).unwrap();
-        NoLongerApplies { session, id, gone }
+        NoLongerApplies { session, id, gone, variation }
     }
 
     fn copy_bar_1_to_bar_2_joining(id: u32, variation: Option<&str>) -> BarsCopy<'_> {
@@ -2319,61 +2326,49 @@ mod tests {
     }
 
     #[test]
-    fn a_copy_joining_a_variation_that_no_longer_applies_is_refused_as_no_longer_applying_with_its_reason() {
-        let NoLongerApplies { session: mut s, id, gone } = a_proposal_whose_note_was_deleted_under_it(None);
+    fn a_copy_joining_a_proposal_that_no_longer_applies_is_refused_as_no_longer_applying_with_its_reason() {
+        let mut stale = a_proposal_whose_note_was_deleted_under_it(None);
 
         assert_eq!(
-            s.copy_bars(copy_bar_1_to_bar_2_joining(id, None)),
+            stale.session.copy_bars(stale.copy_bar_1_to_bar_2_joining_it()),
             Err(CopyError::JoinedNoLongerApplies {
-                label: String::new(),
-                reason: CommandError::UnknownNote(gone),
+                label: PLAIN.to_string(),
+                reason: CommandError::UnknownNote(stale.gone),
             })
         );
     }
 
     #[test]
     fn claude_is_told_a_copy_from_an_open_proposal_that_no_longer_applies_was_refused_and_why() {
-        let NoLongerApplies { session: mut s, id, gone } = a_proposal_whose_note_was_deleted_under_it(None);
+        let mut stale = a_proposal_whose_note_was_deleted_under_it(None);
 
-        let refused = s.copy_bars(copy_bar_1_to_bar_2_joining(id, None)).unwrap_err().to_string();
+        let refused = stale.session.copy_bars(stale.copy_bar_1_to_bar_2_joining_it()).unwrap_err().to_string();
 
         assert_eq!(
             refused,
             format!(
                 "nothing was copied: the open proposal can no longer be applied to the music as it is now (no note {} in clip {}), \
                  so its notes cannot be copied. If the change is still wanted, propose it again against the notes as they are \
-                 now with extend false, which sets the open one aside.",
-                gone.note.0, gone.clip.0
+                 now with extend false.",
+                stale.gone.note.0, stale.gone.clip.0
             )
         );
     }
 
     #[test]
     fn claude_is_told_which_variation_of_the_open_proposal_no_longer_applies() {
-        let NoLongerApplies { session: mut s, id, gone } = a_proposal_whose_note_was_deleted_under_it(Some("Busy <b>"));
+        let mut stale = a_proposal_whose_note_was_deleted_under_it(Some("Busy <b>"));
 
-        let refused = s.copy_bars(copy_bar_1_to_bar_2_joining(id, Some("Busy <b>"))).unwrap_err().to_string();
+        let refused = stale.session.copy_bars(stale.copy_bar_1_to_bar_2_joining_it()).unwrap_err().to_string();
 
-        assert!(
-            refused.starts_with(&format!(
+        assert_eq!(
+            refused,
+            format!(
                 "nothing was copied: variation \"Busy \\u003cb\\u003e\" of the open proposal can no longer be applied to the \
-                 music as it is now (no note {} in clip {}), so its notes cannot be copied.",
-                gone.note.0, gone.clip.0
-            )),
-            "{refused}"
+                 music as it is now (no note {} in clip {}), so its notes cannot be copied. If the change is still wanted, \
+                 propose it again against the notes as they are now with extend false.",
+                stale.gone.note.0, stale.gone.clip.0
+            )
         );
-    }
-
-    #[test]
-    fn a_reason_that_ends_in_a_full_stop_loses_it_inside_the_brackets() {
-        let no_clips = CommandError::NoClipAt { track: TrackId(1), name: "Bass".into(), gap: BarSpan { first: 1, last: 1 }, clips: vec![] };
-
-        let refused = CopyError::JoinedNoLongerApplies { label: String::new(), reason: no_clips }.to_string();
-
-        assert!(
-            refused.starts_with("nothing was copied: the open proposal can no longer be applied to the music as it is now (\"Bass\" has no clips), so"),
-            "{refused}"
-        );
-        assert!(!refused.contains("Notes can only go where the track has a clip"), "{refused}");
     }
 }

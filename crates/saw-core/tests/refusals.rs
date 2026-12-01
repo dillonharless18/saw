@@ -297,6 +297,26 @@ fn a_copy_with_a_label_beside_a_plain_proposal_says_to_copy_with_variation_null(
 }
 
 #[test]
+fn a_copy_joining_a_proposal_that_no_longer_applies_says_so_and_why_with_no_position() {
+    assert_eq!(
+        CopyError::JoinedNoLongerApplies { label: String::new(), reason: CommandError::UnknownNote(NOTE_3_IN_CLIP_2) }.to_string(),
+        "nothing was copied: the open proposal can no longer be applied to the music as it is now (no note 3 in clip 2), so its \
+         notes cannot be copied. If the change is still wanted, propose it again against the notes as they are now with extend false."
+    );
+}
+
+#[test]
+fn a_copy_joining_a_variation_that_no_longer_applies_names_it_and_keeps_no_full_stop_of_the_reason_inside_the_brackets() {
+    let gap = CommandError::NoClipAt { track: TrackId(1), name: "Bass".into(), gap: BarSpan { first: 9, last: 12 }, clips: vec![BarSpan { first: 1, last: 8 }] };
+    assert_eq!(
+        CopyError::JoinedNoLongerApplies { label: "busy".into(), reason: gap }.to_string(),
+        "nothing was copied: variation \"busy\" of the open proposal can no longer be applied to the music as it is now \
+         (\"Bass\" has no clip at bars 9 to 12. Its clip is bars 1 to 8), so its notes cannot be copied. If the change is \
+         still wanted, propose it again against the notes as they are now with extend false."
+    );
+}
+
+#[test]
 fn a_copy_the_proposal_refuses_says_what_the_write_refusal_says() {
     let full = WriteError::TooManyVariations { max: 9 };
     assert_eq!(CopyError::Proposal(full.clone()).to_string(), full.to_string());

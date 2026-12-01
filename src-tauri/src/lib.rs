@@ -1502,6 +1502,17 @@ mod tests {
     }
 
     #[test]
+    fn a_track_row_is_written_for_the_page_with_its_keys_in_this_order() {
+        let mut session = demo_session();
+        session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap();
+        let rows = rows_of(session.proposal().unwrap());
+        assert_eq!(
+            serde_json::to_string(&rows).unwrap(),
+            r#"[{"trackId":2,"picked":0,"name":"Synth","notes":11,"kinds":[{"kind":"new","notes":2},{"kind":"removed","notes":9}]}]"#
+        );
+    }
+
+    #[test]
     fn a_set_aside_proposal_is_shown_with_why_and_a_row_per_track_by_its_name_when_proposed() {
         let mut session = demo_session();
         let first_track = session.project().tracks()[0].name.clone();

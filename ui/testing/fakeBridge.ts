@@ -431,6 +431,8 @@ function cannedClipChangeLine(change: ClipChange): string {
       return `Renamed the clip at bar ${change.bar} of "${change.track}" to "${change.name}"`;
     case "delete":
       return `Deleted the clip at bar ${change.bar} of "${change.track}"`;
+    case "move":
+      return `Moved the clip at bar ${change.bar} of "${change.track}" to bar ${change.toBar}`;
   }
 }
 

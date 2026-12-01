@@ -108,6 +108,7 @@ describe("the roll's drawing calls", () => {
         onSelect={() => {}}
         onSelectClip={() => {}}
         onRenameClip={async () => true}
+        onMoveClip={() => {}}
         onSeek={() => {}}
         playing={false}
         viewRequest={NO_VIEW_REQUEST}

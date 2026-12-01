@@ -357,11 +357,12 @@ pub(crate) fn change_track(state: tauri::State<'_, AppState>, change: TrackChang
 }
 
 #[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub(crate) enum ClipChangeDto {
     Split { track: String, bar: u32 },
     Rename { track: String, bar: u32, name: String },
     Delete { track: String, bar: u32 },
+    Move { track: String, bar: u32, to_bar: u32 },
 }
 
 impl ClipChangeDto {
@@ -370,6 +371,7 @@ impl ClipChangeDto {
             ClipChangeDto::Split { track, bar } => ClipChange::Split { track, bar: *bar },
             ClipChangeDto::Rename { track, bar, name } => ClipChange::Rename { track, bar: *bar, name },
             ClipChangeDto::Delete { track, bar } => ClipChange::Delete { track, bar: *bar },
+            ClipChangeDto::Move { track, bar, to_bar } => ClipChange::Move { track, bar: *bar, to_bar: *to_bar },
         }
     }
 }
@@ -1055,6 +1057,12 @@ mod tests {
     fn a_delete_from_the_model_becomes_the_cores() {
         let delete: ClipChangeDto = serde_json::from_str(r#"{"type":"delete","track":"Drums","bar":9}"#).expect("the model's words for a delete");
         assert_eq!(delete.as_asked(), ClipChange::Delete { track: "Drums", bar: 9 });
+    }
+
+    #[test]
+    fn a_move_from_the_model_becomes_the_cores() {
+        let moved: ClipChangeDto = serde_json::from_str(r#"{"type":"move","track":"Bass","bar":2,"toBar":9}"#).expect("the model's words for a move");
+        assert_eq!(moved.as_asked(), ClipChange::Move { track: "Bass", bar: 2, to_bar: 9 });
     }
 
     fn track_change(json: &str) -> TrackChangeDto {

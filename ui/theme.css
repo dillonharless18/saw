@@ -666,6 +666,12 @@ button:disabled {
   line-height: 16px;
   white-space: nowrap;
   text-overflow: ellipsis;
+  cursor: grab;
+}
+
+.clip-block.is-moving {
+  z-index: 1;
+  cursor: grabbing;
 }
 
 .clip-block.is-renaming {

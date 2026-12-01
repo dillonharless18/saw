@@ -105,6 +105,10 @@ pub enum Command {
     DeleteClip {
         clip: ClipId,
     },
+    MoveClip {
+        clip: ClipId,
+        start_tick: u64,
+    },
     FillGaps {
         track: TrackId,
         start_tick: u64,
@@ -139,6 +143,7 @@ impl Command {
             | Command::RestoreNotes { .. }
             | Command::SplitClip { .. }
             | Command::DeleteClip { .. }
+            | Command::MoveClip { .. }
             | Command::FillGaps { .. } => false,
         }
     }
@@ -195,6 +200,16 @@ pub enum CommandError {
         bar: u32,
         plays: BarSpan,
     },
+    StartsPastTheEnd {
+        bar: u32,
+        length_bars: u32,
+    },
+    LandsOnClips {
+        clip: String,
+        track: String,
+        to: BarSpan,
+        on: Vec<(String, BarSpan)>,
+    },
     NoteExists(NoteRef),
     OutOfRange(Option<NoteRef>),
     TooShort(Option<NoteRef>),
@@ -233,6 +248,10 @@ impl fmt::Display for CommandError {
             CommandError::UnknownNote(r) => write!(f, "no note {} in clip {}", r.note.0, r.clip.0),
             CommandError::UnknownClip(clip) => write!(f, "there is no clip {}", clip.0),
             CommandError::NotASplitPoint { clip, track, bar, plays } => f.write_str(&not_a_split_point_words(clip, track, *bar, plays)),
+            CommandError::StartsPastTheEnd { bar, length_bars } => {
+                write!(f, "the project is {length_bars} bars long, so a clip cannot start at bar {bar}")
+            }
+            CommandError::LandsOnClips { clip, track, to, on } => f.write_str(&lands_on_clips_words(clip, track, to, on)),
             CommandError::NoteExists(r) => write!(f, "note {} already exists in clip {}", r.note.0, r.clip.0),
             CommandError::OutOfRange(r) => f.write_str(&out_of_range_words(r)),
             CommandError::TooShort(r) => write!(f, "{} would be shorter than one tick", describe(r)),
@@ -330,6 +349,18 @@ fn not_a_split_point_words(clip: &str, track: &str, bar: u32, plays: &BarSpan) -
     format!("bar {bar} is not in {the_clip}, which plays {}. {where_it_can_be}", span_words(plays))
 }
 
+fn lands_on_clips_words(clip: &str, track: &str, to: &BarSpan, on: &[(String, BarSpan)]) -> String {
+    let noun = if on.len() == 1 { "clip" } else { "clips" };
+    let named: Vec<String> = on.iter().map(|(name, plays)| format!("{} ({})", quoted_name(name), span_words(plays))).collect();
+    format!(
+        "the clip {} on {} cannot move to {}: it would land on the {noun} {}. Move it into bars the track has no clip in.",
+        quoted_name(clip),
+        quoted_name(track),
+        span_words(to),
+        join_with_and(&named)
+    )
+}
+
 pub(crate) fn split_in_words(plays: &BarSpan, at_bar: u32) -> String {
     let first = BarSpan { first: plays.first, last: at_bar - 1 };
     let second = BarSpan { first: at_bar, last: plays.last };
@@ -392,6 +423,11 @@ fn whole_bars_within(span: Range<u64>, ticks_per_bar: u64) -> Option<Range<u64>>
     let start = span.start.next_multiple_of(ticks_per_bar);
     let end = span.end - span.end % ticks_per_bar;
     (start < end).then_some(start..end)
+}
+
+fn without_placement(placements: &[ClipPlacement], gone: ClipPlacement) -> Vec<ClipPlacement> {
+    let at = placements.iter().position(|placed| *placed == gone);
+    placements.iter().enumerate().filter(|(n, _)| Some(*n) != at).map(|(_, placed)| *placed).collect()
 }
 
 fn without_clip(placements: &[ClipPlacement], clip: ClipId) -> Vec<ClipPlacement> {
@@ -630,6 +666,7 @@ impl Project {
             Command::RenameClip { clip, name } => self.rename_clip(clip, &name),
             Command::RestoreClipName { clip, name } => self.restore_clip_name(clip, name),
             Command::DeleteClip { clip } => self.delete_clip(clip),
+            Command::MoveClip { clip, start_tick } => self.move_clip(clip, start_tick),
             Command::FillGaps { track, start_tick, end_tick } => self.fill_gaps(track, start_tick..end_tick),
         }
     }
@@ -836,6 +873,50 @@ impl Project {
     fn delete_clip(&mut self, clip: ClipId) -> Result<Applied, CommandError> {
         let place = self.place_of_clip(clip).ok_or(CommandError::UnknownClip(clip))?;
         self.restore_clips(self.placements_without(clip), vec![(place, clip, None)])
+    }
+
+    fn move_clip(&mut self, clip: ClipId, start_tick: u64) -> Result<Applied, CommandError> {
+        let (track, placement) = self.placed_where(clip).ok_or(CommandError::UnknownClip(clip))?;
+        if start_tick >= self.length_ticks() {
+            return Err(self.starts_past_the_end(start_tick));
+        }
+        let moved = ClipPlacement { clip, start_tick };
+        let index = self.track_index(track)?;
+        let landed_on = self.clips_under(index, placement, self.ticks_played_by(moved));
+        if !landed_on.is_empty() {
+            return Err(self.lands_on_clips(index, placement, moved, landed_on));
+        }
+        let others = without_placement(&self.tracks[index].placements, placement);
+        self.restore_clips(vec![(track, with_placements_in_order(&others, &[moved]))], Vec::new())
+    }
+
+    fn starts_past_the_end(&self, start_tick: u64) -> CommandError {
+        CommandError::StartsPastTheEnd {
+            bar: bar_number(start_tick, self.time_signature.ticks_per_bar()),
+            length_bars: self.length_bars,
+        }
+    }
+
+    fn clips_under(&self, index: usize, moving: ClipPlacement, lands: Range<u64>) -> Vec<ClipPlacement> {
+        self.tracks[index]
+            .placements
+            .iter()
+            .filter(|placed| **placed != moving)
+            .filter(|placed| {
+                let span = self.ticks_played_by(**placed);
+                span.start < lands.end && lands.start < span.end
+            })
+            .copied()
+            .collect()
+    }
+
+    fn lands_on_clips(&self, index: usize, moving: ClipPlacement, moved: ClipPlacement, landed_on: Vec<ClipPlacement>) -> CommandError {
+        CommandError::LandsOnClips {
+            clip: self.clip_name(moving.clip),
+            track: self.tracks[index].name.clone(),
+            to: self.bars_played_by(moved),
+            on: landed_on.into_iter().map(|placed| (self.clip_name(placed.clip), self.bars_played_by(placed))).collect(),
+        }
     }
 
     fn fill_gaps(&mut self, track: TrackId, wanted: Range<u64>) -> Result<Applied, CommandError> {
@@ -1215,6 +1296,7 @@ impl Project {
             Command::SetTrackSound { track, sound } => self.tracks.iter().any(|t| t.id == *track && t.sound == *sound),
             Command::RenameClip { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == clip_name_as_given(name)),
             Command::RestoreClipName { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == name),
+            Command::MoveClip { clip, start_tick } => self.placed_where(*clip).is_some_and(|(_, placed)| placed.start_tick == *start_tick),
             Command::FillGaps { track, start_tick, end_tick } => {
                 self.track_index(*track).is_ok_and(|index| self.gaps_on(index, *start_tick..*end_tick).is_empty())
             }

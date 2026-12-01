@@ -649,7 +649,7 @@ describe("the change_clip tool", () => {
   it("splits the clip a track plays in a bar, taking every field as strict tool use sends it", async () => {
     const bridge = createFakeBridge();
 
-    await changeClipTool(bridge, () => {}).run({ operation: "split", track: "Bass", bar: 9, name: "" });
+    await changeClipTool(bridge, () => {}).run({ operation: "split", track: "Bass", bar: 9, name: "", to_bar: 0 });
 
     expect(bridge.clipChanges).toEqual([{ type: "split", track: "Bass", bar: 9 }]);
   });
@@ -658,7 +658,7 @@ describe("the change_clip tool", () => {
     const bridge = createFakeBridge();
     const applied: string[][] = [];
 
-    const result = await changeClipTool(bridge, ({ changes }) => applied.push(changes)).run({ operation: "rename", track: "Bass", bar: 5, name: "Fill" });
+    const result = await changeClipTool(bridge, ({ changes }) => applied.push(changes)).run({ operation: "rename", track: "Bass", bar: 5, name: "Fill", to_bar: 0 });
 
     expect(bridge.clipChanges).toEqual([{ type: "rename", track: "Bass", bar: 5, name: "Fill" }]);
     expect(applied).toEqual([['Renamed the clip at bar 5 of "Bass" to "Fill"']]);
@@ -669,11 +669,44 @@ describe("the change_clip tool", () => {
     const bridge = createFakeBridge();
     const applied: string[][] = [];
 
-    const result = await changeClipTool(bridge, ({ changes }) => applied.push(changes)).run({ operation: "delete", track: "Drums", bar: 9, name: "" });
+    const result = await changeClipTool(bridge, ({ changes }) => applied.push(changes)).run({ operation: "delete", track: "Drums", bar: 9, name: "", to_bar: 0 });
 
     expect(bridge.clipChanges).toEqual([{ type: "delete", track: "Drums", bar: 9 }]);
     expect(applied).toEqual([['Deleted the clip at bar 9 of "Drums"']]);
     expect(result).toBe('Done: Deleted the clip at bar 9 of "Drums".');
+  });
+
+  it("moves the clip a track plays in a bar so it starts at to_bar, taking every field as strict tool use sends it", async () => {
+    const bridge = createFakeBridge();
+    const applied: string[][] = [];
+
+    const result = await changeClipTool(bridge, ({ changes }) => applied.push(changes)).run({ operation: "move", track: "Bass", bar: 2, name: "", to_bar: 9 });
+
+    expect(bridge.clipChanges).toEqual([{ type: "move", track: "Bass", bar: 2, toBar: 9 }]);
+    expect(applied).toEqual([['Moved the clip at bar 2 of "Bass" to bar 9']]);
+    expect(result).toBe('Done: Moved the clip at bar 2 of "Bass" to bar 9.');
+  });
+
+  it("refuses a move to bar 0, or with no to_bar, without calling the core", async () => {
+    const bridge = createFakeBridge();
+    const run = changeClipTool(bridge, () => {}).run;
+
+    for (const input of [
+      { operation: "move", track: "Bass", bar: 2, name: "", to_bar: 0 },
+      { operation: "move", track: "Bass", bar: 2, name: "" },
+    ]) {
+      await expect(run(input), JSON.stringify(input)).rejects.toThrow("INVALID_INPUT");
+    }
+    expect(bridge.clipChanges).toEqual([]);
+  });
+
+  it("passes on the core's refusal of a move to where the clip already starts", async () => {
+    const bridge = createFakeBridge();
+    bridge.refuseClipChange = 'nothing was changed: the clip "Verse" on "Bass" already starts at bar 9';
+
+    await expect(changeClipTool(bridge, () => {}).run({ operation: "move", track: "Bass", bar: 10, name: "", to_bar: 9 })).rejects.toThrow(
+      "already starts at bar 9",
+    );
   });
 
   it("passes on the core's refusal of a delete in a bar no clip plays, which names the track's clips", async () => {
@@ -738,15 +771,16 @@ describe("the change_clip tool", () => {
     expect(applied).toEqual([]);
   });
 
-  it("offers three operations, split, rename and delete, with every field required and no field of more than one type", () => {
+  it("offers four operations, split, rename, delete and move, with every field required and no field of more than one type", () => {
     const { inputSchema } = changeClipTool(createFakeBridge(), () => {}).spec;
     const { properties, required } = inputSchema as { properties: Record<string, { type: unknown; enum?: string[] }>; required: string[] };
 
-    expect(properties.operation).toMatchObject({ type: "string", enum: ["split", "rename", "delete"] });
+    expect(properties.operation).toMatchObject({ type: "string", enum: ["split", "rename", "delete", "move"] });
     expect(properties.track.type).toBe("string");
     expect(properties.bar.type).toBe("integer");
     expect(properties.name.type).toBe("string");
-    expect(required).toEqual(["operation", "track", "bar", "name"]);
+    expect(properties.to_bar.type).toBe("integer");
+    expect(required).toEqual(["operation", "track", "bar", "name", "to_bar"]);
     expect(inputSchema).toMatchObject({ additionalProperties: false });
   });
 });

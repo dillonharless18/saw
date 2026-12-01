@@ -79,6 +79,7 @@ import {
   type ProjectView,
   type Bridge,
   type ClipId,
+  type MoveClip,
   isBringBackRefused,
   NOTHING_SELECTED,
   type Selected,
@@ -93,6 +94,7 @@ const NOT_PASTED = "Could not paste";
 const CLIP_NOT_SPLIT = "Could not split the clip";
 const CLIP_NOT_RENAMED = "Could not rename the clip";
 const CLIP_NOT_DELETED = "Could not delete the clip";
+const CLIP_NOT_MOVED = "Could not move the clip";
 const NOTE_NOT_ADDED = "Could not add the note";
 const NOTES_NOT_MOVED = "Could not move the notes";
 const CANT_BRING_BACK = "Can't bring back";
@@ -704,6 +706,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     editOrSay(split, CLIP_NOT_SPLIT);
   }, [editOrSay, selectedClip]);
 
+  const moveClip = useCallback((move: MoveClip) => editOrSay(move, CLIP_NOT_MOVED), [editOrSay]);
+
   const deleteClip = useCallback(() => {
     if (selectedClip !== null) editOrSay({ type: "deleteClip", clipId: selectedClip }, CLIP_NOT_DELETED);
   }, [editOrSay, selectedClip]);
@@ -984,6 +988,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               onSelect={selectNotes}
               onSelectClip={selectClip}
               onRenameClip={renameClip}
+              onMoveClip={moveClip}
               onSeek={seek}
               playing={playing}
               viewRequest={viewRequest}

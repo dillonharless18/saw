@@ -1018,6 +1018,7 @@ pub enum ClipChange<'a> {
     Split { track: &'a str, bar: u32 },
     Rename { track: &'a str, bar: u32, name: &'a str },
     Delete { track: &'a str, bar: u32 },
+    Move { track: &'a str, bar: u32, to_bar: u32 },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1025,6 +1026,7 @@ pub enum ClipChangeError {
     UnknownTrack { name: String, known: Vec<String> },
     NoBarZero,
     AlreadyNamed { at: String, name: String },
+    AlreadyStarts { clip: String, track: String, bar: u32 },
     Refused(CommandError),
 }
 
@@ -1037,6 +1039,9 @@ impl fmt::Display for ClipChangeError {
             }
             ClipChangeError::NoBarZero => f.write_str("bars count from 1, so there is no bar 0"),
             ClipChangeError::AlreadyNamed { at, name } => write!(f, "{at} is already named {}", quoted_name(name)),
+            ClipChangeError::AlreadyStarts { clip, track, bar } => {
+                write!(f, "the clip {} on {} already starts at bar {bar}", quoted_name(clip), quoted_name(track))
+            }
             ClipChangeError::Refused(reason) => write!(f, "{reason}"),
         }
     }
@@ -1673,6 +1678,7 @@ impl Session {
             ClipChange::Split { track, bar } => self.splitting_clip(track, bar),
             ClipChange::Rename { track, bar, name } => self.renaming_clip(track, bar, name),
             ClipChange::Delete { track, bar } => self.deleting_clip(track, bar),
+            ClipChange::Move { track, bar, to_bar } => self.moving_clip(track, bar, to_bar),
         }
     }
 
@@ -1699,6 +1705,31 @@ impl Session {
         Ok(CardedStep {
             card: deleted_clip_card(clip.name(), &self.project.bars_played_by(placement), track, clip.notes().len()),
             command: Command::DeleteClip { clip: placement.clip },
+        })
+    }
+
+    fn moving_clip(&self, track: &str, bar: u32, to_bar: u32) -> Result<CardedStep, ClipChangeError> {
+        let placement = self.clip_asked(track, bar)?;
+        let plays = self.project.bars_played_by(placement);
+        let name = self.project.clip_name(placement.clip);
+        let to_tick = self.project.tick_of_bar(to_bar).ok_or(ClipChangeError::NoBarZero)?;
+        if to_bar == plays.first {
+            return Err(ClipChangeError::AlreadyStarts { clip: name, track: track.to_string(), bar: to_bar });
+        }
+        let first_bar_starts = self.project.tick_of_bar(plays.first).expect("a clip's first bar counts from 1");
+        let moved = ClipPlacement {
+            start_tick: to_tick + (placement.start_tick - first_bar_starts),
+            ..placement
+        };
+        Ok(CardedStep {
+            card: format!(
+                "Moved {} on {} from {} to {}",
+                quoted_name(&name),
+                quoted_name(track),
+                span_words(&plays),
+                span_words(&self.project.bars_played_by(moved))
+            ),
+            command: Command::MoveClip { clip: placement.clip, start_tick: moved.start_tick },
         })
     }
 

@@ -257,6 +257,16 @@ describe("what change_clip's input asks for", () => {
     expect(changeClipRequest({ operation: "delete", track: "Drums", bar: 9, name: "" })).toEqual({ request: { type: "delete", track: "Drums", bar: 9 } });
   });
 
+  it("is a move of the clip a track plays in a bar to start at to_bar, its unused name left out", () => {
+    expect(changeClipRequest({ operation: "move", track: "Bass", bar: 2, name: "", to_bar: 9 })).toEqual({
+      request: { type: "move", track: "Bass", bar: 2, toBar: 9 },
+    });
+  });
+
+  it("is a split, rename or delete with to_bar left out when it is not in use", () => {
+    expect(changeClipRequest({ operation: "split", track: "Bass", bar: 9, name: "", to_bar: 0 })).toEqual({ request: { type: "split", track: "Bass", bar: 9 } });
+  });
+
   it("is refused for an operation without what it acts on, or a bar that is not a whole number from 1", () => {
     const malformed = [
       null,
@@ -267,6 +277,10 @@ describe("what change_clip's input asks for", () => {
       { operation: "split", track: "Bass", bar: 0 },
       { operation: "split", track: "Bass", bar: 2.5 },
       { operation: "split", track: "Bass" },
+      { operation: "move", track: "Bass", bar: 2, name: "", to_bar: 0 },
+      { operation: "move", track: "Bass", bar: 0, name: "", to_bar: 9 },
+      { operation: "move", track: "Bass", bar: 2, name: "", to_bar: 1.5 },
+      { operation: "move", track: "", bar: 2, name: "", to_bar: 9 },
       { operation: "merge", track: "Bass", bar: 9 },
       { operation: "rename", track: "Bass", bar: 5, name: "" },
       { operation: "rename", track: "Bass", bar: 5, name: "   " },

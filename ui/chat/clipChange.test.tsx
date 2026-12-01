@@ -70,6 +70,26 @@ describe("a clip Claude splits", () => {
   });
 });
 
+const moveCall: ToolCall = { id: "m1", name: "change_clip", input: { operation: "move", track: "Synth", bar: 1, name: "", to_bar: 2 } };
+const moves: Script[] = [asks(moveCall), says("I moved the clip to bar 2.")];
+const MOVE_STEP = 1;
+
+describe("a clip Claude moves", () => {
+  it("is moved at once, with the 'Project changed' card saying where it went, and undone by the card's Undo button", async () => {
+    const { bridge, user } = await renderApp(moves);
+
+    await askClaude(user, "move the clip to bar 2", "I moved the clip to bar 2.");
+
+    expect(bridge.clipChanges).toEqual([{ type: "move", track: "Synth", bar: 1, toBar: 2 }]);
+    const shown = await card();
+    expect(within(shown).getByText('Moved the clip at bar 1 of "Synth" to bar 2')).toBeTruthy();
+
+    await user.click(within(shown).getByRole("button", { name: "Undo" }));
+
+    expect(bridge.stepUndoCalls).toEqual([MOVE_STEP]);
+  });
+});
+
 const moveOperationWords = () => {
   const { spec } = transformNotesTool(createFakeBridge(), () => {}, () => []);
   return JSON.stringify(spec.inputSchema);
@@ -80,6 +100,11 @@ describe("what Claude is told about the clips it changes", () => {
     expect(SYSTEM_PROMPT).toContain("The change_clip tool splits a clip in two");
     expect(SYSTEM_PROMPT).toContain("Pick the clip by its track and any bar it plays in");
     expect(SYSTEM_PROMPT).toContain("so arrange the clips first and propose notes after");
+  });
+
+  it("moves a clip by whole bars into bars the track has no clip in, its notes going with it", () => {
+    expect(SYSTEM_PROMPT).toContain("moves one along its track by whole bars, its notes going with it");
+    expect(SYSTEM_PROMPT).toContain("it must land in bars the track has no clip in");
   });
 
   it("keeps notes inside their clip when it moves them, and writes them into another clip instead", () => {

@@ -11,12 +11,13 @@ export interface ClipStripProps {
   gutter: number;
   ticksPerBar: number;
   selected: ClipId | null;
+  moving: ClipId | null;
   onPress(clip: ClipId, event: React.MouseEvent<HTMLElement>): void;
   onRename(clip: ClipId, name: string): Promise<boolean>;
 }
 
-const blockClass = (selected: boolean, renaming: boolean) =>
-  ["clip-block", selected && "is-selected", renaming && "is-renaming"].filter(Boolean).join(" ");
+const blockClass = (selected: boolean, renaming: boolean, moving: boolean) =>
+  ["clip-block", selected && "is-selected", renaming && "is-renaming", moving && "is-moving"].filter(Boolean).join(" ");
 
 interface BlockNameProps {
   block: ClipBlock;
@@ -37,7 +38,7 @@ function BlockName({ block, renaming, onRename, onRenamed }: BlockNameProps) {
   );
 }
 
-export function ClipStrip({ clips, viewport, gutter, ticksPerBar, selected, onPress, onRename }: ClipStripProps) {
+export function ClipStrip({ clips, viewport, gutter, ticksPerBar, selected, moving, onPress, onRename }: ClipStripProps) {
   const [renaming, setRenaming] = useState<ClipId | null>(null);
   const blocks = viewport ? clipBlocks(clips, viewport, ticksPerBar) : [];
   return (
@@ -48,10 +49,10 @@ export function ClipStrip({ clips, viewport, gutter, ticksPerBar, selected, onPr
           return (
             <li
               key={block.id}
-              className={blockClass(block.id === selected, isRenaming)}
+              className={blockClass(block.id === selected, isRenaming, block.id === moving)}
               aria-label={clipBlockName(block)}
               aria-current={block.id === selected || undefined}
-              title="Double-click to rename it."
+              title="Drag to move it. Double-click to rename it."
               style={{ left: block.left, width: block.width }}
               onMouseDown={isRenaming ? undefined : (event) => onPress(block.id, event)}
               onDoubleClick={() => setRenaming(block.id)}

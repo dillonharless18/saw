@@ -197,24 +197,26 @@ const TRACK_OPERATION_TABLE: Record<(typeof TRACK_OPERATIONS)[number], Operation
   set_sound: trackOperation({ track: "needed", sound: "needed" }, ({ track, sound }) => ({ type: "setSound", track, sound })),
 };
 
-export const CLIP_OPERATIONS = ["split", "rename", "delete"] as const;
+export const CLIP_OPERATIONS = ["split", "rename", "delete", "move"] as const;
 
-const clipOperation = operationsChecking({ track: isName, bar: isBarNumber, name: isName });
+const clipOperation = operationsChecking({ track: isName, bar: isBarNumber, name: isName, to_bar: isBarNumber });
 
 const CLIP_OPERATION_TABLE: Record<(typeof CLIP_OPERATIONS)[number], Operation<ClipChange>> = {
   split: clipOperation({ track: "needed", bar: "needed" }, ({ track, bar }) => ({ type: "split", track, bar })),
   rename: clipOperation({ track: "needed", bar: "needed", name: "needed" }, ({ track, bar, name }) => ({ type: "rename", track, bar, name: name.trim() })),
   delete: clipOperation({ track: "needed", bar: "needed" }, ({ track, bar }) => ({ type: "delete", track, bar })),
+  move: clipOperation({ track: "needed", bar: "needed", to_bar: "needed" }, ({ track, bar, to_bar }) => ({ type: "move", track, bar, toBar: to_bar })),
 };
 
 export function changeClipRequest(input: unknown): Checked<ClipChange> {
-  const { operation, ...fields } = fieldsInUse(input, { track: "", bar: NOT_IN_USE, name: "" });
+  const { operation, ...fields } = fieldsInUse(input, { track: "", bar: NOT_IN_USE, name: "", to_bar: NOT_IN_USE });
   const change = changeFrom(CLIP_OPERATION_TABLE, operation, fields);
   if (!change) {
     return refused(
       "INVALID_INPUT: change_clip needs operation with what it acts on: split with track (its name) and bar " +
         "(a whole number from 1, the bar the second part starts at), rename with track, bar (any bar the clip plays) " +
-        `and name (not empty), or delete with track and bar (any bar the clip plays). Got ${JSON.stringify(input)}`,
+        `and name (not empty), delete with track and bar (any bar the clip plays), or move with track, bar (any bar the clip ` +
+        `plays) and to_bar (a whole number from 1, the bar its first bar moves to). Got ${JSON.stringify(input)}`,
     );
   }
   return { request: change };

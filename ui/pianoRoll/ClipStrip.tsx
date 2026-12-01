@@ -42,7 +42,7 @@ function BlockName({ block, renaming, onRename, onRenamed }: BlockNameProps) {
 
 const onABlock = (target: EventTarget) => target instanceof Element && target.closest(".clip-block") !== null;
 
-function DrawnClip({ drawing, viewport, ticksPerBar }: { drawing: TickRange | null; viewport: Viewport | null; ticksPerBar: number }) {
+function DrawnClip({ drawing, viewport, ticksPerBar }: Pick<ClipStripProps, "drawing" | "viewport" | "ticksPerBar">) {
   const drawn = drawing && viewport && drawnBlock(drawing, viewport, ticksPerBar);
   if (!drawn) return null;
   return <li className="clip-block is-drawing" aria-label={clipBlockName(drawn)} style={{ left: drawn.left, width: drawn.width }} />;

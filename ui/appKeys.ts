@@ -133,14 +133,13 @@ const newDialogOwnsKeys: Rule = (press, state) => {
   return passedOn(press.key === "Escape" && !state.opening ? { type: "closeNewDialog" } : null);
 };
 
-const projectFiles: Rule = (press) => {
-  if (!press.metaKey) return NEXT_RULE;
-  const letter = letterOf(press);
-  if (letter === "n" && !press.shiftKey) return takenOnce(press, { type: "newProject" });
-  if (letter === "s") return takenOnce(press, { type: "save", saveAs: press.shiftKey });
-  if (letter === "o" && !press.shiftKey) return takenOnce(press, { type: "open" });
-  return NEXT_RULE;
-};
+const PROJECT_FILE_LETTERS = new Map<string, Rule>([
+  ["n", (press) => (press.shiftKey ? NEXT_RULE : takenOnce(press, { type: "newProject" }))],
+  ["s", (press) => takenOnce(press, { type: "save", saveAs: press.shiftKey })],
+  ["o", (press) => (press.shiftKey ? NEXT_RULE : takenOnce(press, { type: "open" }))],
+]);
+
+const projectFiles = lettersWhen((press) => press.metaKey, PROJECT_FILE_LETTERS);
 
 const toChat: Rule = (press) => {
   const commandK = press.metaKey && letterOf(press) === "k";

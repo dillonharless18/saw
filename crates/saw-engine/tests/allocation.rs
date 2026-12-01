@@ -37,6 +37,14 @@ fn synth_bass_and_drums() -> Project {
     p
 }
 
+fn a_block() -> Vec<f32> {
+    vec![0.0; BLOCK_FRAMES * CHANNELS]
+}
+
+fn sequence_of(p: &Project) -> Sequence {
+    Sequence::from_project(p, SAMPLE_RATE)
+}
+
 fn processed(processor: &mut AudioProcessor, buffer: &mut [f32]) -> usize {
     allocations_and_frees_while(|| {
         for _ in 0..BLOCKS {
@@ -54,13 +62,13 @@ fn the_count_sees_an_allocation_and_its_free_on_this_thread() {
 fn the_audio_thread_neither_allocates_nor_frees_through_play_load_seek_delete_and_stop() {
     let mut p = synth_bass_and_drums();
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
-    let mut buffer = vec![0.0; BLOCK_FRAMES * CHANNELS];
+    let mut buffer = a_block();
 
-    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    handle.load(sequence_of(&p));
     handle.play();
     assert_eq!(processed(&mut processor, &mut buffer), 0, "play");
 
-    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    handle.load(sequence_of(&p));
     assert_eq!(processed(&mut processor, &mut buffer), 0, "load");
 
     handle.seek(A_SECOND_IN);
@@ -68,7 +76,7 @@ fn the_audio_thread_neither_allocates_nor_frees_through_play_load_seek_delete_an
 
     let sounding = p.tracks()[0].id;
     p.apply(Command::RemoveTrack { track: sounding }).unwrap();
-    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    handle.load(sequence_of(&p));
     assert_eq!(processed(&mut processor, &mut buffer), 0, "a sounding track deleted");
 
     handle.stop();
@@ -96,7 +104,7 @@ fn the_audio_thread_neither_allocates_nor_frees_with_audio_through_play_load_tem
     let regions = audio_on_every_track(&p);
     let with_audio = |p: &Project| Sequence::from_project_with_audio(p, SAMPLE_RATE, &regions);
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
-    let mut buffer = vec![0.0; BLOCK_FRAMES * CHANNELS];
+    let mut buffer = a_block();
 
     handle.load(with_audio(&p));
     handle.play();
@@ -116,7 +124,7 @@ fn the_audio_thread_neither_allocates_nor_frees_with_audio_through_play_load_tem
         assert_eq!(processed(&mut processor, &mut buffer), 0, "towards the wrap, {pass}");
     }
 
-    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    handle.load(sequence_of(&p));
     assert_eq!(processed(&mut processor, &mut buffer), 0, "the audio taken away");
 
     handle.stop();
@@ -127,9 +135,9 @@ fn the_audio_thread_neither_allocates_nor_frees_with_audio_through_play_load_tem
 fn what_the_audio_thread_handed_back_is_freed_when_the_handle_is_asked_with_nothing_sent() {
     let p = synth_bass_and_drums();
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
-    let mut buffer = vec![0.0; BLOCK_FRAMES * CHANNELS];
-    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
-    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    let mut buffer = a_block();
+    handle.load(sequence_of(&p));
+    handle.load(sequence_of(&p));
     processed(&mut processor, &mut buffer);
 
     assert!(allocations_and_frees_while(|| handle.free_what_the_audio_thread_handed_back()) > 0);
@@ -140,8 +148,8 @@ fn what_the_audio_thread_handed_back_is_freed_when_the_handle_is_asked_with_noth
 fn publishing_when_each_block_is_heard_neither_allocates_nor_frees() {
     let p = synth_bass_and_drums();
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
-    let mut buffer = vec![0.0; BLOCK_FRAMES * CHANNELS];
-    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    let mut buffer = a_block();
+    handle.load(sequence_of(&p));
     handle.play();
     processed(&mut processor, &mut buffer);
 
@@ -187,8 +195,8 @@ fn live_keys_neither_allocate_nor_free_when_pressed_or_played_stopped_or_playing
     let tracks: Vec<TrackId> = p.tracks().iter().map(|track| track.id).collect();
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
     let mut keys = handle.take_live_keys().unwrap();
-    let mut buffer = vec![0.0; BLOCK_FRAMES * CHANNELS];
-    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    let mut buffer = a_block();
+    handle.load(sequence_of(&p));
     processed(&mut processor, &mut buffer);
 
     for playing in STOPPED_AND_PLAYING {
@@ -229,8 +237,8 @@ fn recording_heard_late_neither_allocates_nor_frees_through_record_keys_a_wrap_a
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
     let mut keys = handle.take_live_keys().unwrap();
     let mut recorded = handle.take_recorded().unwrap();
-    let mut buffer = vec![0.0; BLOCK_FRAMES * CHANNELS];
-    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    let mut buffer = a_block();
+    handle.load(sequence_of(&p));
     processed_heard_late(&mut processor, &mut buffer);
 
     handle.record(recorded_track);
@@ -249,7 +257,7 @@ fn recording_heard_late_neither_allocates_nor_frees_through_record_keys_a_wrap_a
 
     keys.key(recorded_track, KeyEvent::Down { pitch: A4, velocity: LOUD });
     p.apply(Command::SetTempo { bpm: SLOWER_BPM }).unwrap();
-    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    handle.load(sequence_of(&p));
     assert_eq!(processed_heard_late(&mut processor, &mut buffer), 0, "a load at a new tempo");
 
     keys.all_keys_up();

@@ -39,7 +39,8 @@ edits.
   start of each block. A full queue means the audio thread has stalled,
   and the command is dropped rather than block the UI. The playhead, in
   frames and in ticks, and whether the audio thread is playing come back
-  through atomics.
+  through atomics. Live keys come on a ring of their own, of 1,024,
+  which the thread reading the keyboard pushes to (ADR 23).
 - **The audio thread does not free what it is handed.** A sequence that
   a load replaces goes back to the UI side on a second ring buffer of
   16, and the handle frees what is waiting there each time it sends,
@@ -69,8 +70,9 @@ edits.
   else the hit that has rung longest. The sample player has 32 voices;
   a region beyond them takes the voice fading out with least left, else
   the first held one, whose last sound then fades out on the leftover
-  path. There are 64 level slots, and any track beyond
-  shares the last one. Nothing on the audio thread grows a `Vec` or a
+  path. Live keys have pools of their own of the same sizes: 16 chord
+  voices, 64 one-note voices and a kit of 16 hits (ADR 23). There are
+  64 level slots, and any track beyond shares the last one. Nothing on the audio thread grows a `Vec` or a
   map.
 - **Starting, stopping and every change are eased.** A start or stop
   fades over 20 ms, a track's level glides to a new one over about
@@ -82,7 +84,8 @@ edits.
   was, even at a new tempo: audio plays at its own speed. A seek or a
   wrap while nothing is heard (stopped, the fade done) silences every
   voice at once instead of releasing it, so nothing from where the
-  playhead was waits to be heard on the next Play.
+  playhead was waits to be heard on the next Play. None of this touches
+  a live key's voice, which only its key-up or all-keys-up releases.
 
 - **The mic's thread only copies.** A take opens the default input
   for its length (`DefaultMic`, behind the `VoiceInput` seam). Its

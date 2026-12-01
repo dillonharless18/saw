@@ -13,3 +13,9 @@ _Avoid_: Vocal, voice recording, singing take
 **Sung note**:
 One note heard in a hum, with a pitch that need not be a whole semitone and a loudness. It is not yet a note in the project.
 _Avoid_: Detected note, pitch event, hummed note
+
+### Playing live
+
+**Live key**:
+A key pressed or let go on a keyboard, for one track, heard at once through that track's sound and strip whether the transport is stopped or playing. It sounds until its key-up and is not a note in the project.
+_Avoid_: Live note event, MIDI note, input note

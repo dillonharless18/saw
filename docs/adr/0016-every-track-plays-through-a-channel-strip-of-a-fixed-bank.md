@@ -35,8 +35,10 @@ holds its slot.
   at when it was struck, so a strip must not scale it again.
 - **The mix is every strip heard plus the leftover.** Each strip's
   signal times its level, all added together, is what the processor
-  plays; the fade, the pad preview and the channel layout come after it
-  as before.
+  plays; the pad preview and the channel layout come after it as before.
+  Since ADR 23 the transport fade scales the sequence's sources on their
+  way into the strips instead, so that live keys can share the strips
+  unfaded.
 - **The sources moved over one at a time** (mixer tickets 1 to 3): first
   the synth and the one-note bass, then the drums, then the sample
   player, so the golden render checked each step.

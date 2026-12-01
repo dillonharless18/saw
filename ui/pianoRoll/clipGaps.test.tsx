@@ -9,7 +9,7 @@ import { askClaude } from "../testing/askClaude";
 import { answerDiscardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { addNoteByHand, click, drag, GRID_STEP, GUTTER, low, pressKey, useFixedRollSize } from "../testing/rollFixture";
+import { addNoteByHand, click, drag, FIXED_ROLL_WIDTH, GRID_STEP, GUTTER, low, pressKey, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
@@ -17,7 +17,7 @@ afterEach(cleanup);
 
 const BAR = emptyProject.ticksPerBar;
 const BARS = 4;
-const TICKS_PER_PX = (BARS * BAR) / 768;
+const TICKS_PER_PX = (BARS * BAR) / (FIXED_ROLL_WIDTH - GUTTER);
 const SYNTH = 1;
 const VERSE = 1;
 const NOT_PLACED = '"Synth" has no clip at bar 3. Its clip is bar 1.';
@@ -42,10 +42,7 @@ async function renderApp(scripts: Script[] = []) {
   return { bridge, canvas, user: userEvent.setup() };
 }
 
-const fillUnder = (add: EditCommand): EditCommand => {
-  if (add.type !== "addNote") throw new Error(`a fill goes under an added note, not a ${add.type}`);
-  return { type: "fillGaps", trackId: add.trackId, startTick: add.startTick, endTick: add.startTick + add.durationTicks };
-};
+const fillOver = (startTick: number, endTick: number): EditCommand => ({ type: "fillGaps", trackId: SYNTH, startTick, endTick });
 
 function theOneBatch(bridge: ReturnType<typeof createFakeBridge>): EditCommand[] {
   expect(bridge.commands).toEqual([]);
@@ -61,7 +58,7 @@ describe("adding a note by hand in bars with no clip", () => {
 
     const [fill, add] = theOneBatch(bridge);
     expect(add).toMatchObject({ type: "addNote", trackId: SYNTH, startTick: IN_BAR_3, durationTicks: GRID_STEP });
-    expect(fill).toEqual(fillUnder(add));
+    expect(fill).toEqual(fillOver(IN_BAR_3, IN_BAR_3 + GRID_STEP));
   });
 
   it("sends the note alone on a double-click inside a clip", async () => {
@@ -90,7 +87,7 @@ describe("adding a note by hand in bars with no clip", () => {
 
     const [fill, add] = theOneBatch(bridge);
     expect(add).toMatchObject({ type: "addNote", startTick: IN_BAR_3, durationTicks: GRID_STEP });
-    expect(fill).toEqual(fillUnder(add));
+    expect(fill).toEqual(fillOver(IN_BAR_3, IN_BAR_3 + GRID_STEP));
   });
 
   it("sends a fill over the bars a pencil drag reaches from a clip into the empty bars after it, then the note", async () => {
@@ -101,7 +98,7 @@ describe("adding a note by hand in bars with no clip", () => {
 
     const [fill, add] = theOneBatch(bridge);
     expect(add).toMatchObject({ type: "addNote", startTick: IN_BAR_1, durationTicks: IN_BAR_3 - IN_BAR_1 });
-    expect(fill).toEqual({ type: "fillGaps", trackId: SYNTH, startTick: IN_BAR_1, endTick: IN_BAR_3 });
+    expect(fill).toEqual(fillOver(IN_BAR_1, IN_BAR_3));
   });
 
   it("sends the note alone for a pencil drag that stays inside a clip", async () => {

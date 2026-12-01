@@ -1,7 +1,7 @@
 mod common;
 
-use common::{add_sixteenth, clip_ids_in_list_order, four_four, set_clip_length, BAR, C4, E4, QUARTER};
-use saw_core::{BarsCopy, Clip, ClipId, Command, CommandError, Hearing, Note, NotesWrite, Project, Session, TrackId, Transform, TransformTarget};
+use common::{BAR, C4, E4, QUARTER, add_sixteenth, clip_ids_in_list_order, four_four, set_clip_length};
+use saw_core::{BarsCopy, Clip, ClipId, ClipOnTimeline, Command, CommandError, Hearing, Note, NotesWrite, Project, Session, TrackId, Transform, TransformTarget};
 
 const BARS: u32 = 16;
 const BAR_9: u64 = 8 * BAR;
@@ -48,9 +48,13 @@ fn fill(track: TrackId, start_tick: u64, end_tick: u64) -> Command {
     Command::FillGaps { track, start_tick, end_tick }
 }
 
-fn placed(p: &Project, track: TrackId) -> Vec<(u64, u64, String)> {
+fn clips_on(p: &Project, track: TrackId) -> Vec<ClipOnTimeline<'_>> {
     let track = p.tracks().iter().find(|t| t.id == track).expect("the track is there");
     p.clips_on(track)
+}
+
+fn placed(p: &Project, track: TrackId) -> Vec<(u64, u64, String)> {
+    clips_on(p, track)
         .iter()
         .map(|on| (on.placement.start_tick, on.clip.length_ticks, on.clip.name().to_string()))
         .collect()
@@ -61,8 +65,7 @@ fn named(start_tick: u64, length_ticks: u64, name: &str) -> (u64, u64, String) {
 }
 
 fn clip_ids_on(p: &Project, track: TrackId) -> Vec<ClipId> {
-    let track = p.tracks().iter().find(|t| t.id == track).expect("the track is there");
-    p.clips_on(track).iter().map(|on| on.placement.clip).collect()
+    clips_on(p, track).iter().map(|on| on.placement.clip).collect()
 }
 
 fn as_it_plays(p: &Project) -> (Vec<ClipId>, Vec<Vec<(u64, u64, String)>>, Vec<(u8, u64, ClipId)>) {

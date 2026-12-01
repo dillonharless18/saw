@@ -1,6 +1,6 @@
 mod common;
 
-use common::{BAR, C4, add_sixteenth, E4, G4, SIXTEENTH, clip_ids_in_list_order, clip_names, glide_ms_of, saved_json, summary};
+use common::{BAR, C4, E4, G4, SIXTEENTH, add_sixteenth, clip_ids_in_list_order, clip_names, glide_ms_of, saved_json, summary};
 use saw_core::{
     BarsCopy, Clip, ClipChange, Command, CommandError, History, MixChange, NotesWrite, Project, Session, Sound, TimeSignature, TrackChange, TrackChangeError,
     Transform, TransformTarget,

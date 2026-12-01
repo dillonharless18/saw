@@ -425,6 +425,51 @@ impl NoteChange {
     }
 }
 
+#[derive(Debug)]
+pub(crate) struct ClipLookup {
+    by_start: HashMap<TrackId, Option<SpansInOrder>>,
+    sounds: HashMap<ClipId, Sound>,
+}
+
+impl ClipLookup {
+    fn of(project: &Project) -> ClipLookup {
+        let mut by_start = HashMap::with_capacity(project.tracks.len());
+        for track in &project.tracks {
+            by_start.entry(track.id).or_insert_with(|| placements_by_start(project, track));
+        }
+        ClipLookup {
+            by_start,
+            sounds: project.sounds_of_clips(),
+        }
+    }
+
+    fn placement_at(&self, track: TrackId, tick: u64) -> Option<ClipPlacement> {
+        let spans = self.by_start.get(&track)?.as_ref()?;
+        let up_to_tick = spans.partition_point(|(span, _)| span.start <= tick);
+        let (span, placement) = spans[..up_to_tick].last()?;
+        span.contains(&tick).then_some(*placement)
+    }
+
+    fn sound_of(&self, clip: ClipId) -> Sound {
+        self.sounds.get(&clip).copied().unwrap_or_default()
+    }
+}
+
+fn placements_by_start(project: &Project, track: &Track) -> Option<SpansInOrder> {
+    let mut spans = Vec::with_capacity(track.placements.len());
+    for placed in &track.placements {
+        let Some(clip) = project.clip(placed.clip) else { continue };
+        let span = placed.start_tick..placed.start_tick.checked_add(clip.length_ticks)?;
+        if !span.is_empty() {
+            spans.push((span, *placed));
+        }
+    }
+    spans.sort_unstable_by_key(|(span, _)| span.start);
+    let overlapping = spans.windows(2).any(|pair| pair[1].0.start < pair[0].0.end);
+    (!overlapping).then_some(spans)
+}
+
+type SpansInOrder = Vec<(Range<u64>, ClipPlacement)>;
 type Applied = (Vec<NoteRef>, Command);
 type MaybeClipAt = (usize, ClipId, Option<Clip>);
 type TrackPlacements = (TrackId, Vec<ClipPlacement>);
@@ -699,6 +744,7 @@ impl Project {
     }
 
     fn plays_a_gone_clip(&self, tracks: &[TrackPlacements], ids: &[ClipId]) -> bool {
+        let ids: HashSet<ClipId> = ids.iter().copied().collect();
         self.tracks
             .iter()
             .any(|t| placements_once_set(t, tracks).iter().any(|p| !ids.contains(&p.clip)))
@@ -754,18 +800,47 @@ impl Project {
         Ok((Vec::new(), inverse))
     }
 
+    pub(crate) fn apply_in_a_run(&mut self, command: Command, lookup: &mut Option<ClipLookup>) -> Result<Applied, CommandError> {
+        match command {
+            Command::AddNote {
+                track,
+                pitch,
+                start_tick,
+                duration_ticks,
+                velocity,
+            } => {
+                let lookup = lookup.get_or_insert_with(|| ClipLookup::of(self));
+                let placement = match lookup.placement_at(track, start_tick) {
+                    Some(placement) => placement,
+                    None => self.clip_at(track, start_tick)?,
+                };
+                let sound = lookup.sound_of(placement.clip);
+                self.add_note_in(placement, sound, Note::new(pitch, start_tick, duration_ticks, velocity))
+            }
+            command @ Command::DeleteNotes { .. } => self.apply_invertibly(command),
+            command => {
+                *lookup = None;
+                self.apply_invertibly(command)
+            }
+        }
+    }
+
     fn add_note(&mut self, track: TrackId, pitch: u8, start_tick: u64, duration_ticks: u64, velocity: u8) -> Result<Applied, CommandError> {
         let placement = self.clip_at(track, start_tick)?;
-        if start_tick >= self.length_ticks() {
+        let sound = self.sound_of_clip(placement.clip);
+        self.add_note_in(placement, sound, Note::new(pitch, start_tick, duration_ticks, velocity))
+    }
+
+    fn add_note_in(&mut self, placement: ClipPlacement, sound: Sound, on_timeline: Note) -> Result<Applied, CommandError> {
+        if on_timeline.start_tick >= self.length_ticks() {
             return Err(CommandError::OutOfRange(None));
         }
-        let sound = self.sound_of_clip(placement.clip);
         let clip = self.clip_mut(placement.clip).expect("placement found its clip");
         if !clip.has_a_note_id_left() {
             return Err(CommandError::NoIdsLeft);
         }
-        let clip_start = placement.to_clip(start_tick, clip.length_ticks).expect("clip_at found the tick inside its clip");
-        let note = Note::new(pitch, clip_start, duration_ticks, velocity);
+        let clip_start = placement.to_clip(on_timeline.start_tick, clip.length_ticks).expect("clip_at found the tick inside its clip");
+        let note = Note { start_tick: clip_start, ..on_timeline };
         let id = clip.insert_note(keep_note_rules(note, clip.length_ticks, sound, None, NoteChange::Add)?);
         let added = vec![NoteRef {
             clip: placement.clip,

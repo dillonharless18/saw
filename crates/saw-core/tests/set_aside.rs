@@ -2,9 +2,9 @@ mod common;
 
 use std::time::SystemTime;
 
-use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, add_sixteenth, project_with};
+use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, add_sixteenth, four_four, project_with};
 use saw_core::{
-    BarsCopy, Command, Hearing, MAX_SET_ASIDE, Note, NotesWrite, Proposal, ProjectSettings, Session, Takes, TrackChange, TrackId,
+    BarsCopy, Clip, Command, Hearing, MAX_SET_ASIDE, Note, NotesWrite, Project, Proposal, ProjectSettings, Session, Takes, TrackChange, TrackId,
     Transform, TransformTarget, WhySetAside,
 };
 
@@ -291,4 +291,51 @@ fn a_write_merged_into_a_transforms_part_on_the_same_track_takes_bars() {
     let part = &merged.chosen().parts[..];
     assert_eq!(part.len(), 1, "the write joined the transform's part on the same track");
     assert_eq!((part[0].takes, part[0].start_tick, part[0].end_tick), (Takes::Bars, BAR_3, BAR_4 + BAR));
+}
+
+fn a_saved_bar_of_synth_after_many_clips_past_the_end(clips: u64) -> Session {
+    let mut p = four_four();
+    let track = p.add_track("Synth");
+    let end = p.length_ticks();
+    for n in 0..clips {
+        let one_tick = p.add_clip(Clip::midi(1, Vec::new()));
+        p.place_clip(track, one_tick, end + n);
+    }
+    let real = p.add_clip(Clip::midi(BAR, Vec::new()));
+    p.place_clip(track, real, 0);
+    Session::new(Project::from_file_text(&p.to_file_text()).expect("the project opens again"))
+}
+
+fn notes_across_bar_1(count: usize) -> String {
+    (0..count).map(|n| format!("1.1.{:03} C4 1/16 v100\n", n % 960)).collect()
+}
+
+#[test]
+fn a_write_among_many_clips_past_the_end_is_heard_and_kept_aside_without_stalling() {
+    let notes = 2_048;
+    let mut s = a_saved_bar_of_synth_after_many_clips_past_the_end(50_000);
+    let budget = std::time::Duration::from_secs(5);
+
+    let started = std::time::Instant::now();
+    let id = s.write_notes(NotesWrite::new("Synth", 1, 1, &notes_across_bar_1(notes))).unwrap().id;
+    let proposed = started.elapsed();
+    s.hear(Hearing::Proposal);
+    let started = std::time::Instant::now();
+    let heard = s.audible();
+    let open_listed = s.set_aside_now().len();
+    let while_open = started.elapsed();
+    assert!(s.reject());
+    let started = std::time::Instant::now();
+    let kept: Vec<(u32, bool)> = s.set_aside_now().iter().map(|now| (now.kept.proposal.id, now.can_bring_back.is_ok())).collect();
+    let heard_after = s.audible();
+    let once_aside = started.elapsed();
+
+    assert!(
+        proposed < budget && while_open < budget && once_aside < budget,
+        "proposed {proposed:?}, while open {while_open:?}, once set aside {once_aside:?}"
+    );
+    assert_eq!(heard.timeline_notes().len(), notes);
+    assert_eq!(open_listed, 0);
+    assert_eq!(kept, vec![(id, true)]);
+    assert!(heard_after.timeline_notes().is_empty());
 }

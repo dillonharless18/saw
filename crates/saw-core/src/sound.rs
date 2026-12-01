@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use crate::{ClipId, Project, SYNTH_TRACK_NAME};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -206,6 +208,19 @@ impl Project {
             .map(|track| track.sound);
         Sound::strictest_of(sounds)
     }
+
+    pub(crate) fn sounds_of_clips(&self) -> HashMap<ClipId, Sound> {
+        let mut sounds: HashMap<ClipId, Sound> = HashMap::new();
+        for track in self.tracks() {
+            for placed in &track.placements {
+                sounds
+                    .entry(placed.clip)
+                    .and_modify(|held| *held = Sound::strictest_of([*held, track.sound].into_iter()))
+                    .or_insert(track.sound);
+            }
+        }
+        sounds
+    }
 }
 
 impl Sound {
@@ -287,6 +302,40 @@ mod tests {
     #[test]
     fn a_clip_on_several_tracks_of_pitches_is_played_with_the_first_ones_sound() {
         assert_eq!(a_clip_on_tracks_playing(&[Sound::Organ, Sound::Bass]), Sound::Organ);
+    }
+
+    #[test]
+    fn every_clips_sound_found_at_once_is_the_sound_found_for_it_alone() {
+        let lists: [&[Sound]; 6] = [
+            &[],
+            &[Sound::Bass],
+            &[Sound::Organ, Sound::Bass],
+            &[Sound::Bass, Sound::DrumKit],
+            &[Sound::DrumKit, Sound::Bass],
+            &[Sound::Bass, Sound::Organ, Sound::DrumKit],
+        ];
+        let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+        let mut clips = Vec::new();
+        for sounds in lists {
+            let clip = p.add_clip(Clip::midi(p.length_ticks(), Vec::new()));
+            for sound in sounds {
+                let track = p.add_track_playing("Track", *sound);
+                p.place_clip(track, clip, 0);
+            }
+            clips.push(clip);
+        }
+        let shared = p.add_clip(Clip::midi(p.length_ticks(), Vec::new()));
+        let tracks: Vec<_> = p.tracks().iter().map(|t| t.id).collect();
+        for track in tracks {
+            p.place_clip(track, shared, 0);
+        }
+        clips.push(shared);
+
+        let at_once = p.sounds_of_clips();
+
+        for clip in clips {
+            assert_eq!(at_once.get(&clip).copied().unwrap_or_default(), p.sound_of_clip(clip), "clip {}", clip.0);
+        }
     }
 
     #[test]

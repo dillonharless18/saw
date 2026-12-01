@@ -1,7 +1,7 @@
 mod common;
 
-use common::{BAR, C4, E4, FIXTURE_CLIP_START, project_with, refs, summary};
-use saw_core::{BarsCopy, Command, CopyError, Hearing, Note, NotesWrite, Proposal, RegionError, Session, Sound, TrackId, WriteError};
+use common::{BAR, C4, E4, FIXTURE_CLIP_START, four_four, project_with, refs, summary};
+use saw_core::{BarsCopy, Clip, Command, CopyError, Hearing, Note, NotesWrite, Proposal, RegionError, Session, Sound, TrackId, WriteError};
 
 const G4: u8 = 67;
 const QUARTER: u64 = 960;
@@ -1344,4 +1344,27 @@ fn a_copy_may_add_as_many_notes_as_a_proposal_may_and_no_more() {
     assert!(s.proposal().is_none());
 
     assert!(s.copy_bars(copy(Some("Bass"), (3, 3), 4, 800)).is_ok());
+}
+
+#[test]
+fn a_proposed_note_where_clips_overlap_lands_in_the_clip_listed_first_as_a_note_added_by_hand_does() {
+    let mut p = four_four();
+    let track = p.add_track("Synth");
+    let listed_first = p.add_clip(Clip::midi(2 * BAR, Vec::new()));
+    let listed_second = p.add_clip(Clip::midi(2 * BAR, Vec::new()));
+    p.place_clip(track, listed_first, 0);
+    p.place_clip(track, listed_second, BAR);
+    let mut by_hand = p.clone();
+    by_hand
+        .apply(Command::AddNote { track, pitch: C4, start_tick: BAR, duration_ticks: QUARTER, velocity: 100 })
+        .unwrap();
+    let mut s = Session::new(p);
+
+    s.write_notes(NotesWrite::new("Synth", 2, 2, "2.1.000 C4 1/4 v100")).unwrap();
+    s.hear(Hearing::Proposal);
+    let heard = s.audible();
+
+    let notes_in = |p: &saw_core::Project| [listed_first, listed_second].map(|clip| p.clip(clip).unwrap().notes().len());
+    assert_eq!(notes_in(&by_hand), [1, 0]);
+    assert_eq!(notes_in(&heard), notes_in(&by_hand));
 }

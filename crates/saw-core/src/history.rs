@@ -116,8 +116,9 @@ fn apply_all_or_nothing(
 ) -> Result<(Vec<NoteRef>, Vec<Command>), CommandError> {
     let mut touched: Vec<NoteRef> = Vec::new();
     let mut inverse = Vec::with_capacity(commands.len());
+    let mut lookup = None;
     for command in commands {
-        match project.apply_invertibly(command) {
+        match project.apply_in_a_run(command, &mut lookup) {
             Ok((notes, undo)) => {
                 touched.extend(notes);
                 inverse.push(undo);

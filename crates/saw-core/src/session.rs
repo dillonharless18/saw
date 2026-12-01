@@ -1509,9 +1509,10 @@ impl Session {
 
     fn with_variation_applied(&self, variation: &Variation) -> Result<Project, Refusal> {
         let mut applied = self.project.clone();
+        let mut lookup = None;
         for command in variation.commands() {
             let added_at = tick_of_note_added(&command);
-            applied.apply(command).map_err(|reason| Refusal { position: self.position_of_note_added(added_at), reason })?;
+            applied.apply_in_a_run(command, &mut lookup).map_err(|reason| Refusal { position: self.position_of_note_added(added_at), reason })?;
         }
         Ok(applied)
     }

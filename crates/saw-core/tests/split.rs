@@ -294,3 +294,48 @@ fn claude_is_refused_a_split_at_bar_0() {
 
     assert_eq!(change_clip(&mut bass, "Bass", 0), Err("nothing was changed: bars count from 1, so there is no bar 0".to_string()));
 }
+
+fn a_saved_bass_of_two_bars_among_many_clips(clips: u64) -> Bass {
+    let mut project = four_four();
+    let track = project.add_track("Bass");
+    for n in 0..clips {
+        let one_tick = project.add_clip(Clip::midi(1, Vec::new()));
+        project.place_clip(track, one_tick, 2 * BAR + n);
+    }
+    let clip = project.add_clip(Clip::midi(2 * BAR, vec![note(C4, IN_BAR_2, QUARTER)]).named("Bass"));
+    project.place_clip(track, clip, 0);
+    let reopened = Project::from_file_text(&project.to_file_text()).expect("the project opens again");
+    Bass { session: Session::new(reopened), track, clip }
+}
+
+fn placements_on(p: &Project, track: TrackId) -> usize {
+    p.tracks().iter().find(|t| t.id == track).map_or(0, |t| t.placements.len())
+}
+
+#[test]
+fn claudes_split_among_many_clips_is_made_undone_and_redone_without_stalling() {
+    let clips = 100_000;
+    let mut bass = a_saved_bass_of_two_bars_among_many_clips(clips);
+    let before = bass.session.project().clone();
+
+    let started = std::time::Instant::now();
+    bass.session.change_clip(ClipChange::Split { track: "Bass", bar: 2 }).unwrap();
+    let split_took = started.elapsed();
+    let after_split = bass.session.project().clone();
+    let started = std::time::Instant::now();
+    bass.session.undo().unwrap();
+    let undo_took = started.elapsed();
+    let undone = bass.session.project().clone();
+    let started = std::time::Instant::now();
+    bass.session.redo().unwrap();
+    let redo_took = started.elapsed();
+
+    let budget = std::time::Duration::from_secs(5);
+    assert!(split_took < budget && undo_took < budget && redo_took < budget, "split {split_took:?}, undo {undo_took:?}, redo {redo_took:?}");
+    assert_eq!(placements_on(&after_split, bass.track), clips as usize + 2);
+    assert_eq!(after_split.clip(bass.clip).map(|c| c.length_ticks), Some(BAR));
+    assert_eq!(undone.tracks(), before.tracks());
+    assert_eq!(undone.clip(bass.clip), before.clip(bass.clip));
+    assert_eq!(clip_ids_in_list_order(&undone), clip_ids_in_list_order(&before));
+    assert_eq!(bass.session.project(), &after_split);
+}

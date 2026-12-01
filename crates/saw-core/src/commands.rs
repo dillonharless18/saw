@@ -844,7 +844,7 @@ impl Project {
         self.check_ids_left(gaps.len())?;
         let name = self.tracks[index].name.clone();
         let first_place = self.clips.len();
-        let made: Vec<(ClipPlacement, MaybeClipAt)> = gaps
+        let (placed, clips): (Vec<ClipPlacement>, Vec<MaybeClipAt>) = gaps
             .into_iter()
             .enumerate()
             .map(|(n, gap)| {
@@ -852,8 +852,7 @@ impl Project {
                 let empty = Clip::midi(gap.end - gap.start, Vec::new()).named(&name);
                 (ClipPlacement { clip, start_tick: gap.start }, (first_place + n, clip, Some(empty)))
             })
-            .collect();
-        let (placed, clips): (Vec<ClipPlacement>, Vec<MaybeClipAt>) = made.into_iter().unzip();
+            .unzip();
         let placements = with_placements_in_order(&self.tracks[index].placements, &placed);
         self.restore_clips(vec![(track, placements)], clips)
     }

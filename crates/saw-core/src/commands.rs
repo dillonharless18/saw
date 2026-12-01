@@ -986,8 +986,7 @@ impl Project {
         }
         let to = ClipPlacement { start_tick, ..from };
         let on = &self.tracks[self.track_index(track)?];
-        let cuts = self
-            .cut_under(on, self.ticks_played_by(to), from)
+        let cuts = cuts_under(&self.placed_on(on), self.ticks_played_by(to), from)
             .map_err(|its_own| self.covers_itself(on, from, to, its_own))?;
         Ok(Landing { track, from, to, cuts })
     }
@@ -1026,10 +1025,6 @@ impl Project {
             bar: bar_number(start_tick, self.time_signature.ticks_per_bar()),
             length_bars: self.length_bars,
         }
-    }
-
-    fn cut_under(&self, track: &Track, covered: Range<u64>, except: ClipPlacement) -> Result<Vec<Cut>, Vec<ClipPlacement>> {
-        cuts_under(&self.placed_on(track), covered, except)
     }
 
     fn placed_on(&self, track: &Track) -> Vec<(ClipPlacement, u64)> {

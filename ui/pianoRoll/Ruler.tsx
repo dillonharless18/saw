@@ -66,27 +66,28 @@ export function Ruler(props: RulerProps) {
     const fromTick = xToTick(originX, viewport);
     let dragging = false;
 
-    function cycleSoFar(pointer: MouseEvent): TickRange | null {
+    const cycleSoFar = (pointer: MouseEvent): TickRange | null => {
       const { viewport: view, meter: m, lengthTicks: length } = latestProps.current;
       if (!view) return null;
       const x = gridPoint(pointer, canvas, gutter).x;
-      dragging ||= Math.abs(x - originX!) >= DRAG_START_PX;
+      dragging ||= Math.abs(x - originX) >= DRAG_START_PX;
       if (!dragging) return null;
       const unit = pointer.altKey ? m.ticksPerBeat : m.ticksPerBar;
       return unitsSpanned(fromTick, xToTick(x, view), unit, length);
-    }
+    };
     function onMove(pointer: MouseEvent) {
       const range = cycleSoFar(pointer);
       if (range) latestProps.current.onCycleDrag(range);
     }
-    function onUp(pointer: MouseEvent) {
+    const onUp = (pointer: MouseEvent) => {
       if (pointer.button !== 0) return;
       const range = cycleSoFar(pointer);
       stopGesture.current();
+      const aPlainClick = !dragging && !secondClickOfDouble;
       const { viewport: view, grid: step, onSeek, onCycle: setCycle } = latestProps.current;
       if (range) setCycle(range);
-      else if (!dragging && !secondClickOfDouble && view) onSeek(rulerTick(originX!, view, step));
-    }
+      else if (aPlainClick && view) onSeek(rulerTick(originX, view, step));
+    };
     function onKey(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
       event.stopPropagation();

@@ -1,7 +1,7 @@
 mod common;
 
-use common::{four_four_bars_long, heard_from, placed, quarter_note, ticks_heard_from, BAR, C4, E4, G4, QUARTER};
-use saw_core::{Clip, ClipChange, ClipId, Command, HandStep, NoteRef, NotesWrite, Project, Session, TrackId, WhySetAside};
+use common::{four_four_bars_long, heard_from, newest_set_aside, open_proposal_on, placed, quarter_note, ticks_heard_from, BAR, C4, E4, G4, QUARTER};
+use saw_core::{Clip, ClipChange, ClipId, Command, HandStep, NoteRef, Project, Session, TrackId, WhySetAside};
 
 const BARS: u32 = 16;
 const FOUR_BARS: u64 = 4 * BAR;
@@ -52,7 +52,7 @@ fn change_clip(keys: &mut Keys, bar: u32, to_bar: u32) -> Result<String, String>
 }
 
 fn open_proposal(keys: &mut Keys) -> saw_core::Proposal {
-    keys.session.write_notes(NotesWrite::new("Keys", 3, 3, "3.1.000 C3 1/4 v100")).unwrap().clone()
+    open_proposal_on(&mut keys.session, "Keys", 3)
 }
 
 #[test]
@@ -242,6 +242,5 @@ fn claudes_move_sets_an_open_proposal_aside_as_a_clip_change() {
     let made = keys.session.change_clip(ClipChange::Move { track: "Keys", bar: 9, to_bar: 5 }).unwrap();
 
     assert_eq!(made.proposal_set_aside, Some(open.id));
-    let newest = &keys.session.set_aside()[0];
-    assert_eq!((&newest.proposal, newest.why), (&open, WhySetAside::ClipChange));
+    assert_eq!(newest_set_aside(&keys.session), (&open, WhySetAside::ClipChange));
 }

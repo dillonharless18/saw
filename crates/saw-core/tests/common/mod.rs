@@ -2,7 +2,7 @@
 
 pub mod counting;
 
-use saw_core::{Clip, ClipId, ClipOnTimeline, Command, Note, NoteId, NoteRef, NotesWrite, Part, Project, Session, TimeSignature, TrackId};
+use saw_core::{Clip, ClipId, ClipOnTimeline, Command, Note, NoteId, NoteRef, NotesWrite, Part, Project, Proposal, Session, TimeSignature, TrackId, WhySetAside};
 use serde_json::Value;
 
 pub const C4: u8 = 60;
@@ -102,6 +102,16 @@ pub fn kinds(part: &Part) -> Kinds {
 
 pub fn labelled<'a>(track: &'a str, notes: &'a str, label: &'a str, into: Option<u32>) -> NotesWrite<'a> {
     NotesWrite { variation: Some(label), into, ..NotesWrite::new(track, 3, 3, notes) }
+}
+
+pub fn open_proposal_on(s: &mut Session, track: &str, bar: u32) -> Proposal {
+    let one_note = format!("{bar}.1.000 C3 1/4 v100");
+    s.write_notes(NotesWrite::new(track, bar, bar, &one_note)).unwrap().clone()
+}
+
+pub fn newest_set_aside(s: &Session) -> (&Proposal, WhySetAside) {
+    let newest = &s.set_aside()[0];
+    (&newest.proposal, newest.why)
 }
 
 pub fn ids_set_aside(s: &Session) -> Vec<u32> {

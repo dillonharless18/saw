@@ -1,7 +1,7 @@
 mod common;
 
-use common::{intro_fill_and_chorus_holding, placed, quarter_note, saved_json, IntroFillAndChorus, BAR, C4, E4, G4, QUARTER};
-use saw_core::{ClipChange, ClipId, Command, HandStep, NotesWrite, Project, TrackId, WhySetAside};
+use common::{intro_fill_and_chorus_holding, newest_set_aside, open_proposal_on, placed, quarter_note, saved_json, IntroFillAndChorus, BAR, C4, E4, G4, QUARTER};
+use saw_core::{ClipChange, ClipId, Command, HandStep, Project, TrackId, WhySetAside};
 
 const PROJECT_END: u64 = 16 * BAR;
 const ONE_BAR: u64 = BAR;
@@ -56,7 +56,7 @@ fn all_but_the_id_counter(p: &Project) -> serde_json::Value {
 }
 
 fn open_proposal(keys: &mut Keys) -> saw_core::Proposal {
-    keys.session.write_notes(NotesWrite::new("Keys", 1, 1, "1.1.000 C3 1/4 v100")).unwrap().clone()
+    open_proposal_on(&mut keys.session, "Keys", 1)
 }
 
 #[test]
@@ -234,6 +234,5 @@ fn claudes_create_sets_an_open_proposal_aside_as_a_clip_change() {
     let made = keys.session.change_clip(ClipChange::Create { track: "Keys", start_bar: 7, end_bar: 8, name: "" }).unwrap();
 
     assert_eq!(made.proposal_set_aside, Some(open.id));
-    let newest = &keys.session.set_aside()[0];
-    assert_eq!((&newest.proposal, newest.why), (&open, WhySetAside::ClipChange));
+    assert_eq!(newest_set_aside(&keys.session), (&open, WhySetAside::ClipChange));
 }

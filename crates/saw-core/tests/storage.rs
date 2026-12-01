@@ -1113,3 +1113,65 @@ fn a_glide_time_outside_0_to_1000_ms_is_refused_as_damaged() {
         assert!(said.starts_with("it is damaged: the project file is not laid out as expected ("), "{not_a_whole_number_of_ms}: {said}");
     }
 }
+
+fn plant_a_folder(at: &Path) {
+    fs::create_dir_all(at).unwrap();
+    fs::write(at.join("inside.txt"), "left alone\n").unwrap();
+}
+
+fn left_alone(at: &Path) -> bool {
+    fs::read_to_string(at.join("inside.txt")).is_ok_and(|text| text == "left alone\n")
+}
+
+#[test]
+fn a_save_steps_past_a_folder_at_its_unfinished_name_and_leaves_that_folder_alone() {
+    let folder = song_folder("unfinished-name-is-a-folder");
+    storage::save(&folder, &busy_project()).unwrap();
+    let in_the_way = ["project.json.saving", "chat.json.saving"].map(|name| folder.join(name));
+    in_the_way.iter().for_each(|at| plant_a_folder(at));
+    let conversation = vec![storage::ChatEntry { from: storage::Speaker::User, text: "Kept?".to_string(), proposal: None, settings: Vec::new() }];
+
+    storage::save(&folder, &busy_project()).unwrap();
+    storage::save_chat(&folder, &conversation).unwrap();
+
+    assert_eq!(storage::open(&folder).unwrap(), busy_project());
+    assert_eq!(storage::open_chat(&folder).unwrap(), conversation);
+    assert!(in_the_way.iter().all(|at| left_alone(at)));
+    assert_eq!(file_names_in(&folder), ["chat.json", "chat.json.saving", "project.json", "project.json.saving"]);
+}
+
+#[test]
+fn a_save_onto_a_folder_at_the_files_own_name_is_refused_naming_the_folder_in_the_way() {
+    let folder = song_folder("file-name-is-a-folder");
+    storage::save(&folder, &busy_project()).unwrap();
+    plant_a_folder(&folder.join("chat.json"));
+
+    let error = storage::save_chat(&folder, &[]).unwrap_err();
+
+    assert_eq!(
+        error.to_string(),
+        "it could not be written: a folder named chat.json is in the way in the project folder; move it and save again"
+    );
+    assert!(left_alone(&folder.join("chat.json")));
+    assert_eq!(file_names_in(&folder), ["chat.json", "project.json"]);
+}
+
+#[test]
+fn a_save_with_folders_at_every_unfinished_name_it_tries_is_refused_saying_so_and_keeps_the_file_it_had() {
+    let folder = song_folder("every-unfinished-name-is-a-folder");
+    storage::save(&folder, &busy_project()).unwrap();
+    let in_the_way: Vec<PathBuf> = std::iter::once("project.json.saving".to_string())
+        .chain((1..8).map(|n| format!("project.json.saving-{n}")))
+        .map(|name| folder.join(name))
+        .collect();
+    in_the_way.iter().for_each(|at| plant_a_folder(at));
+
+    let error = storage::save(&folder, &Project::new(90.0, TimeSignature::new(3, 4))).unwrap_err();
+
+    assert_eq!(
+        error.to_string(),
+        "it could not be written: folders named project.json.saving are in the way in the project folder; move them and save again"
+    );
+    assert_eq!(storage::open(&folder).unwrap(), busy_project());
+    assert!(in_the_way.iter().all(|at| left_alone(at)));
+}

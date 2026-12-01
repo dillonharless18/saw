@@ -912,14 +912,38 @@ fn write_whole(folder: &Path, file_name: &str, text: &str, kind: &FileKind) -> R
         ));
     }
     fs::create_dir_all(folder).map_err(not_written)?;
-    let unfinished = folder.join(format!("{file_name}{UNFINISHED_SUFFIX}"));
-    write_beside_then_move_into_place(&unfinished, &folder.join(file_name), text).map_err(|e| {
+    let finished = folder.join(file_name);
+    if is_a_folder(&finished) {
+        return Err(StorageError::NotWritten(format!(
+            "a folder named {file_name} is in the way in the project folder; move it and save again"
+        )));
+    }
+    let unfinished = unfinished_name_clear_of_folders(folder, file_name)?;
+    write_beside_then_move_into_place(&unfinished, &finished, text).map_err(|e| {
         let _ = fs::remove_file(&unfinished);
         not_written(e)
     })
 }
 
 const UNFINISHED_SUFFIX: &str = ".saving";
+const UNFINISHED_NAMES_TRIED: usize = 8;
+
+fn is_a_folder(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|found| found.is_dir())
+}
+
+fn unfinished_name_clear_of_folders(folder: &Path, file_name: &str) -> Result<PathBuf, StorageError> {
+    let unfinished = format!("{file_name}{UNFINISHED_SUFFIX}");
+    std::iter::once(unfinished.clone())
+        .chain((1..UNFINISHED_NAMES_TRIED).map(|n| format!("{unfinished}-{n}")))
+        .map(|name| folder.join(name))
+        .find(|path| !is_a_folder(path))
+        .ok_or_else(|| {
+            StorageError::NotWritten(format!(
+                "folders named {unfinished} are in the way in the project folder; move them and save again"
+            ))
+        })
+}
 
 fn is_taken_by_a_file(folder: &Path) -> bool {
     folder.exists() && !folder.is_dir()

@@ -890,6 +890,34 @@ fn the_chat_context_names_every_track_an_open_proposal_changes() {
     assert!(context.contains("It changes the tracks \"Drums\" and \"Bass\"."), "{context}");
 }
 
+const STILL_OPEN: &str = "A change you proposed is still open: it has not been accepted or rejected, and the music is unchanged.";
+
+#[test]
+fn the_chat_context_ends_with_one_line_naming_three_changed_tracks_as_a_list_ending_in_and() {
+    let (mut s, _, _) = fixture_with_empty_bass_and_drums();
+    let id = write_bar_3_of(&mut s, "Drums", None, None, BEAT).unwrap().id;
+    write_bar_3_of(&mut s, "Bass", None, Some(id), BASS_LINE).unwrap();
+    write_bar_3_of(&mut s, "Synth", None, Some(id), BAR_3_REWRITE).unwrap();
+
+    let context = s.chat_context(&[], None);
+
+    let line = format!("{STILL_OPEN} It changes the tracks \"Drums\", \"Bass\" and \"Synth\".\n");
+    assert!(context.ends_with(&line), "{context}");
+}
+
+#[test]
+fn the_chat_context_ends_with_one_line_naming_the_track_the_variations_and_the_one_selected() {
+    let (mut s, id) = three_variations_of_bar_3_and_their_proposal_id();
+    s.select_variation(id, 1);
+
+    let context = s.chat_context(&[], None);
+
+    let line = format!(
+        "{STILL_OPEN} It changes the track \"Synth\". It offers variations \"busy\", \"sparse\", \"high\"; the user has selected \"sparse\".\n"
+    );
+    assert!(context.ends_with(&line), "{context}");
+}
+
 #[test]
 fn shortening_the_project_under_any_part_of_a_proposal_discards_all_of_it() {
     let (mut s, _, _) = fixture_with_empty_bass_and_drums();

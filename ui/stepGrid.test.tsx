@@ -259,14 +259,25 @@ describe("the Grid setting", () => {
     expect(bridge.commands).toEqual([{ ...addHit(2, SNARE), durationTicks: EIGHTH }]);
   });
 
-  it("leaves the hits there as they are: a sixteenth is still a sixteenth wide on a grid of eighths, so a click just past one adds a second hit on its moment, at the start of the eighth", async () => {
+  it("adds no second hit on a pad's moment: a sixteenth is still a sixteenth wide on a grid of eighths, and a double-click just past one, inside its eighth, sends nothing", async () => {
     const { bridge, canvas } = await renderDrums();
     await setGrid(EIGHTH);
 
     const emptyGridJustPastKick4 = middleOfCell(5, KICK);
     await addNoteByHand(canvas, emptyGridJustPastKick4);
 
-    expect(bridge.commands).toEqual([{ ...addHit(4, KICK), durationTicks: EIGHTH }]);
+    expect(bridge.commands).toEqual([]);
+    expect(bridge.batches).toEqual([]);
+  });
+
+  it("still adds a hit there on a pad with no hit on that moment, though other pads have one", async () => {
+    const { bridge, canvas } = await renderDrums();
+    await setGrid(EIGHTH);
+
+    const openHatBesideKick4AndSnare4 = middleOfCell(5, OPEN_HAT);
+    await addNoteByHand(canvas, openHatBesideKick4AndSnare4);
+
+    expect(bridge.commands).toEqual([addHit(4, OPEN_HAT, EIGHTH)]);
   });
 
   it("still shows a hit that falls between the new columns, where it can be selected", async () => {

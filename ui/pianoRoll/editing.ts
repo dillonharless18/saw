@@ -124,11 +124,16 @@ function drawOutcome(drawn: NoteLike | null | undefined, project: Editing): Gest
   return { edit: newNote(project.trackId, drawn.pitch, drawn.startTick, drawn.durationTicks) };
 }
 
+function padIsHitAt(notes: readonly NoteView[], trackId: number, pitch: number, startTick: number): boolean {
+  return notes.some((n) => n.trackId === trackId && n.pitch === pitch && n.startTick === startTick);
+}
+
 function addOutcome(click: Drag, project: Editing, vp: Viewport, grid: number): GestureOutcome {
   const from = pointToCell(click.origin, vp);
   const pitch = pitchAt(from.row, vp.rows);
   if (project.trackId === null || pitch === null) return null;
   const startTick = snapDown(from.tick, grid);
+  if (vp.rows.kind === "pads" && padIsHitAt(project.notes, project.trackId, pitch, startTick)) return null;
   return { edit: newNote(project.trackId, pitch, startTick, grid) };
 }
 

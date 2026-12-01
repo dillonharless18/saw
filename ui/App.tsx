@@ -48,6 +48,7 @@ import { afterSavingToLeave, SOMETHING_CHANGED_WHILE_SAVING } from "./leavingAft
 import { DiscardProposalDialog } from "./DiscardProposalDialog";
 import { useAskingSwitch } from "./useAskingSwitch";
 import { useDiscardQuestion } from "./useDiscardQuestion";
+import { useOpenedKeyboards } from "./useOpenedKeyboards";
 import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
 import { acceptedStep, isPickedAlready, pickedTracks } from "./chat/entries";
@@ -73,7 +74,6 @@ import {
   type EditResult,
   type HandStep,
   type Hearing,
-  type KeyboardName,
   type MoveClip,
   type NamedProject,
   type NoteRef,
@@ -228,7 +228,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const [pencil, setPencil] = useState(false);
   const togglePencil = useCallback(() => setPencil((on) => !on), []);
   const [scales, setScales] = useState<ScaleInfo[]>([]);
-  const [keyboards, setKeyboards] = useState<KeyboardName[] | null>(null);
   const [coreAnswers, setCoreAnswers] = useState(0);
   const [viewRequest, setViewRequest] = useState<ViewRequest>(NO_VIEW_REQUEST);
   const [inView, setInView] = useState<View | null>(null);
@@ -441,20 +440,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   useEffect(() => bridge.onTransport((transport) => setPlaying(transport.playing)), [bridge]);
 
-  useEffect(() => {
-    let listHeard = false;
-    const unsubscribe = bridge.onKeyboards((opened) => {
-      listHeard = true;
-      setKeyboards(opened);
-    });
-    bridge
-      .keyboards()
-      .then((opened) => {
-        if (!listHeard) setKeyboards(opened);
-      })
-      .catch((error) => console.error("could not list the MIDI keyboards:", error));
-    return unsubscribe;
-  }, [bridge]);
+  const keyboards = useOpenedKeyboards(bridge);
 
   useEffect(() => {
     bridge.trackShowing(shownTrack).catch((error) => console.error("could not tell the keyboard which track shows:", error));

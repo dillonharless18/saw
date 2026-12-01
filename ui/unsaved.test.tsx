@@ -488,3 +488,78 @@ describe("launching", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
+
+describe("Save from the prompt in a saved project with unsaved music", () => {
+  const SAVED_AS = "Song";
+  const EARLIER: SavedChatEntry[] = [{ from: "user", text: "an earlier question" }];
+  const QUESTION = "what is here?";
+  const REPLY = "Two notes, a D and an A.";
+  const conversation: SavedChatEntry[] = [...EARLIER, { from: "user", text: QUESTION }, { from: "claude", text: REPLY }];
+  const lateEdit: ProjectView = { ...project, unsaved: true, tempoBpm: 130 };
+
+  const talkedTo = async () => {
+    const app = await renderApp(edited, (b) => {
+      b.savedAs = SAVED_AS;
+      b.chats[SAVED_AS] = EARLIER;
+    }, [says(REPLY)]);
+    await askClaude(app.user, QUESTION, REPLY);
+    await waitFor(() => expect(app.bridge.chatSaves.at(-1)).toEqual(conversation));
+    expect(app.bridge.chats[SAVED_AS]).toEqual(EARLIER);
+    return app;
+  };
+
+  const editedJustAfterTheFirstSave = (bridge: ReturnType<typeof createFakeBridge>) => {
+    const saveProject = bridge.saveProject;
+    let saves = 0;
+    bridge.saveProject = async (saveAs) => {
+      const saved = await saveProject(saveAs);
+      saves += 1;
+      if (saves === 1) {
+        bridge.getProject = async () => lateEdit;
+        bridge.musicUnsaved = (await bridge.getProject()).unsaved;
+      }
+      return saved;
+    };
+  };
+
+  it("saves both and quits at once when nothing changes while it saves", async () => {
+    const { bridge, user } = await talkedTo();
+    await act(async () => bridge.requestQuit());
+    await answer(user, "Save");
+
+    await waitFor(() => expect(bridge.quitCalls).toBe(1));
+    expect(bridge.saveCalls).toEqual([false]);
+    expect(bridge.chats[SAVED_AS]).toEqual(conversation);
+  });
+
+  it("stays, says to save again, and keeps the title Edited when the music is edited between its save and the conversation's", async () => {
+    const { bridge, user } = await talkedTo();
+    editedJustAfterTheFirstSave(bridge);
+    await act(async () => bridge.requestQuit());
+    await answer(user, "Save");
+
+    const alert = await within(prompt()!).findByRole("alert");
+    expect(alert.textContent).toBe("Something changed while saving. Save again.");
+    expect(bridge.quitCalls).toBe(0);
+    await untilShownAsEdited();
+    expect(tempo()).toBe("130");
+    expect(bridge.chats[SAVED_AS]).toEqual(EARLIER);
+
+    await answer(user, "Save");
+    await waitFor(() => expect(bridge.quitCalls).toBe(1));
+    expect(bridge.saveCalls).toEqual([false, false]);
+    expect(bridge.chats[SAVED_AS]).toEqual(conversation);
+  });
+
+  it("stays and says to save again when the music is edited while the project itself is saved", async () => {
+    const { bridge, user } = await talkedTo();
+    bridge.afterSave = lateEdit;
+    await act(async () => bridge.requestQuit());
+    await answer(user, "Save");
+
+    const alert = await within(prompt()!).findByRole("alert");
+    expect(alert.textContent).toBe("Something changed while saving. Save again.");
+    expect(bridge.quitCalls).toBe(0);
+    expect(shownAsEdited()).toBe(true);
+  });
+});

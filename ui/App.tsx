@@ -43,6 +43,7 @@ import { planView, type ViewChange, type ViewChanged, type ViewPlan } from "./vi
 import { viewToPlan } from "./viewLookup";
 import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
+import { afterSavingToLeave, SOMETHING_CHANGED_WHILE_SAVING } from "./leavingAfterSave";
 import { DiscardProposalDialog } from "./DiscardProposalDialog";
 import { useAskingSwitch } from "./useAskingSwitch";
 import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
@@ -312,7 +313,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     setSavedAs(saved.name);
     setWhole(saved.project);
     setNotice(null);
-    return (await chat.current?.save()) ?? null;
+    return (await chat.current?.save()) ?? "notNow";
   }, []);
 
   const save = useCallback(
@@ -402,14 +403,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     if (!leaving) return;
     const saved = await saveBeforeLeaving();
     if (saved === null) return;
-    const whyConversationNotWritten = await showSaved(saved);
-    if (whyConversationNotWritten !== null) {
-      setLeaveError(whyConversationNotWritten);
-      return;
-    }
-    if (saved.project.unsaved) return;
-    goAhead();
-  }, [leaving, saveBeforeLeaving, showSaved, goAhead]);
+    const after = afterSavingToLeave(saved.project.unsaved, await showSaved(saved));
+    if (after === "goAhead") return goAhead();
+    if (typeof after === "object") return setLeaveError(after.failed);
+    setLeaveError(SOMETHING_CHANGED_WHILE_SAVING);
+    bridge.getProject().then(setWhole);
+  }, [bridge, leaving, saveBeforeLeaving, showSaved, goAhead]);
 
   const leaveWithoutSaving = goAhead;
 

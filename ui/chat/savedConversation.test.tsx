@@ -101,3 +101,23 @@ describe("a write that fails while what waited for the music waits on it", () =>
     expect(held[2].entries).toEqual(saved("a", "b"));
   });
 });
+
+describe("what save answers", () => {
+  it("tells a write that waits for the music apart from one that was written, and says why one failed", async () => {
+    const { result, held } = await renderHoldingEveryWrite({ entries: said("a"), musicUnsaved: MUSIC_UNSAVED });
+    await act(async () => held[0].answer("waitingForMusicSave"));
+
+    const answers: unknown[] = [];
+    for (const answer of [
+      (write: HeldWrite) => write.answer("waitingForMusicSave"),
+      (write: HeldWrite) => write.answer("written"),
+      (write: HeldWrite) => write.fail("the disk is full"),
+    ]) {
+      const saving = result.current.save().then((saved) => answers.push(saved));
+      await waitFor(() => expect(held.length).toBeGreaterThan(answers.length + 1));
+      await act(async () => answer(held.at(-1)!));
+      await act(async () => saving);
+    }
+    expect(answers).toEqual(["waitingForMusicSave", "written", { failed: "the disk is full" }]);
+  });
+});

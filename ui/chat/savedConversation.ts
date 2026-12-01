@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Bridge, ChatSaved, SavedChatEntry } from "../bridge";
 import { messageOf } from "../errors";
-import { savedEntry, whenToWrite, type AcceptedProposal, type Entry } from "./entries";
+import { savedEntry, whenToWrite, type AcceptedProposal, type Entry, type WhenToWrite } from "./entries";
 import { isWaitingForFirstSave } from "./waitingForFirstSave";
 import { whenToWriteWhatWaited } from "./waitingForMusicSave";
 import {
@@ -13,7 +13,7 @@ import {
   whatWaitedIsDue,
 } from "./writesInFlight";
 
-export type WhyNotSaved = string | null;
+export type ConversationSaved = ChatSaved | Exclude<WhenToWrite, "now"> | { failed: string };
 
 export interface SavedConversationInputs {
   bridge: Bridge;
@@ -30,7 +30,7 @@ export interface SavedConversation {
   earlierOnScreen: boolean;
   storageError: string | null;
   conversationLength: number;
-  save(): Promise<WhyNotSaved>;
+  save(): Promise<ConversationSaved>;
   forget(): void;
 }
 
@@ -90,13 +90,13 @@ export function useSavedConversation({
   const waitingForFirstSave = isWaitingForFirstSave(latestWriteOutcome, conversation);
   useEffect(() => onWaitingForFirstSave(waitingForFirstSave), [onWaitingForFirstSave, waitingForFirstSave]);
 
-  function write(): Promise<WhyNotSaved> {
+  function write(): Promise<ConversationSaved> {
     const when = whenToWrite(loaded, unreadableOnDisk.current, conversation.length);
     if (when === "onceLoaded") writeAskedBeforeLoaded.current = true;
-    return when === "now" ? writeNow() : Promise.resolve(null);
+    return when === "now" ? writeNow() : Promise.resolve(when);
   }
 
-  async function writeNow(): Promise<WhyNotSaved> {
+  async function writeNow(): Promise<ConversationSaved> {
     const [started, thisWrite] = aWriteStarts(writes.current);
     writes.current = started;
     lastSent.current = conversationText;
@@ -108,11 +108,11 @@ export function useSavedConversation({
       writes.current = answered;
       if (latest) setLatestWriteOutcome(outcome);
       setStorageError(null);
-      return null;
+      return outcome;
     } catch (error) {
       const why = messageOf(error);
       setStorageError(why);
-      return why;
+      return { failed: why };
     } finally {
       const [ended, due] = aWriteEnds(writes.current);
       writes.current = ended;

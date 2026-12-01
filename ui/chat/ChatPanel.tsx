@@ -47,12 +47,12 @@ import { draftKey, draftPlaceholder, keepsEnterOutOfTheBox, type DraftKeyAction 
 import { canClear, showsEmptyHint, type PanelState } from "./panelRules";
 import { questionContext } from "./questionContext";
 import { failureSaid, outcomeSaid } from "./replyOutcome";
-import { useSavedConversation, type WhyNotSaved } from "./savedConversation";
+import { useSavedConversation, type ConversationSaved } from "./savedConversation";
 import { SYSTEM_PROMPT, withContext } from "./systemPrompt";
 import { describeToolCall } from "./toolActivity";
 
 export type { AcceptedProposal } from "./entries";
-export type { WhyNotSaved } from "./savedConversation";
+export type { ConversationSaved } from "./savedConversation";
 
 interface Pending {
   text: string;
@@ -67,7 +67,7 @@ interface Reply {
 type ApiKey = { status: "loading" } | { status: "entering"; current: string | null } | { status: "ready"; value: string };
 
 export interface ChatHandle {
-  save(): Promise<WhyNotSaved>;
+  save(): Promise<ConversationSaved>;
   stop(): void;
 }
 

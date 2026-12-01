@@ -6,6 +6,12 @@ pub const MAX_SET_ASIDE: usize = 10;
 
 pub const MAX_SET_ASIDE_NOTES: usize = 20_000;
 
+pub fn open_proposal_set_aside_in_words(set_aside: Option<u32>) -> String {
+    set_aside
+        .map(|id| format!(" The proposal that was open (number {id}) was set aside; the user can bring it back."))
+        .unwrap_or_default()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WhySetAside {
     Rejected,

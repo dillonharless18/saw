@@ -4,7 +4,7 @@ use std::time::SystemTime;
 
 use crate::notation::{bars_long, join_with_and, quoted_name};
 use crate::session::PLAIN;
-use crate::set_aside::{KeptNow, WhySetAside};
+use crate::set_aside::{KeptNow, WhySetAside, open_proposal_set_aside_in_words};
 use crate::transform::whole_bars_holding;
 use crate::{Note, NoteRef, Part, Project, Proposal, Takes, TimelineNote, Variation};
 
@@ -86,10 +86,7 @@ impl fmt::Display for BroughtBack {
              the music has not changed.",
             self.from, self.id
         )?;
-        if let Some(open) = self.set_aside {
-            write!(f, " The proposal that was open (number {open}) was set aside; the user can bring it back.")?;
-        }
-        Ok(())
+        f.write_str(&open_proposal_set_aside_in_words(self.set_aside))
     }
 }
 

@@ -2,7 +2,7 @@ use std::time::SystemTime;
 
 use saw_core::{
     BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, CycleAsked, Key, KeyChange, MixChange, NoteRef, NotesWrite, ProjectSettings, Proposal, Session, SettingsChange, Track, TrackChange, TrackId, Transform,
-    TransformTarget, Variation, quoted_name,
+    TransformTarget, Variation, open_proposal_set_aside_in_words, quoted_name,
 };
 use serde::{Deserialize, Serialize};
 
@@ -77,12 +77,6 @@ fn done_words(changes: &[String]) -> String {
     )
 }
 
-fn set_aside_in_words(set_aside: Option<u32>) -> String {
-    set_aside
-        .map(|id| format!(" The proposal that was open (number {id}) was set aside; the user can bring it back."))
-        .unwrap_or_default()
-}
-
 fn cut_off_in_words(set_aside: Option<u32>) -> String {
     set_aside
         .map(|id| {
@@ -96,6 +90,15 @@ fn cut_off_in_words(set_aside: Option<u32>) -> String {
 
 fn set_aside_by_proposing(open_before: Option<u32>, open_now: Option<&Proposal>) -> Option<u32> {
     open_before.filter(|before| open_now.map(|now| now.id) != Some(*before))
+}
+
+fn proposed_telling_what_was_set_aside(
+    session: &mut Session,
+    propose: impl FnOnce(&mut Session) -> Result<String, String>,
+) -> Result<String, String> {
+    let open_before = session.proposal().map(|open| open.id);
+    let summary = propose(session)?;
+    Ok(summary + &open_proposal_set_aside_in_words(set_aside_by_proposing(open_before, session.proposal())))
 }
 
 fn settings_summary(change: &SettingsChange, key: Option<KeyChange>) -> String {
@@ -275,10 +278,10 @@ fn transform_summary(proposed: &Variation, done: &str) -> String {
 }
 
 fn notes_transformed(session: &mut Session, chosen: &NotesToTransform, transform: Transform) -> Result<String, String> {
-    let open_before = session.proposal().map(|open| open.id);
-    let proposed = session.transform_notes(chosen.target(), transform).map_err(|e| e.to_string())?;
-    let summary = transform_summary(proposed.chosen(), &what_the_transform_did(transform));
-    Ok(summary + &set_aside_in_words(set_aside_by_proposing(open_before, session.proposal())))
+    proposed_telling_what_was_set_aside(session, |session| {
+        let proposed = session.transform_notes(chosen.target(), transform).map_err(|e| e.to_string())?;
+        Ok(transform_summary(proposed.chosen(), &what_the_transform_did(transform)))
+    })
 }
 
 #[tauri::command]
@@ -337,7 +340,7 @@ fn track_change_summary(made: &SettingsChange, added_a_track: bool) -> String {
     if added_a_track {
         summary.push_str(NEW_TRACK_HAS_NO_NOTES);
     }
-    summary + &set_aside_in_words(made.proposal_set_aside)
+    summary + &open_proposal_set_aside_in_words(made.proposal_set_aside)
 }
 
 fn track_changed(session: &mut Session, change: &TrackChangeDto) -> Result<(String, SettingsChange), String> {
@@ -370,7 +373,7 @@ impl ClipChangeDto {
 }
 
 fn clip_change_summary(made: &SettingsChange) -> String {
-    done_words(&made.changes) + &set_aside_in_words(made.proposal_set_aside)
+    done_words(&made.changes) + &open_proposal_set_aside_in_words(made.proposal_set_aside)
 }
 
 #[tauri::command]
@@ -474,11 +477,10 @@ fn copy_summary(copied: &BarsCopied) -> String {
 }
 
 fn bars_copied(session: &mut Session, copy: &BarsCopyDto) -> Result<String, String> {
-    let open_before = session.proposal().map(|open| open.id);
-    let copied = session.copy_bars(copy.as_copy()).map_err(|e| e.to_string())?;
-    Ok(copy_summary(&copied)
-        + &copied_on_the_card(session.proposal(), copy.variation.as_deref())
-        + &set_aside_in_words(set_aside_by_proposing(open_before, session.proposal())))
+    proposed_telling_what_was_set_aside(session, |session| {
+        let copied = session.copy_bars(copy.as_copy()).map_err(|e| e.to_string())?;
+        Ok(copy_summary(&copied) + &copied_on_the_card(session.proposal(), copy.variation.as_deref()))
+    })
 }
 
 #[tauri::command]
@@ -576,10 +578,10 @@ fn write_summary(proposal: Option<&Proposal>, tracks: &[Track], write: &NotesWri
 }
 
 fn notes_written(session: &mut Session, write: &NotesWriteDto) -> Result<String, String> {
-    let open_before = session.proposal().map(|open| open.id);
-    session.write_notes(write.as_write()).map_err(|e| e.to_string())?;
-    let summary = write_summary(session.proposal(), session.project().tracks(), write)?;
-    Ok(summary + &set_aside_in_words(set_aside_by_proposing(open_before, session.proposal())))
+    proposed_telling_what_was_set_aside(session, |session| {
+        session.write_notes(write.as_write()).map_err(|e| e.to_string())?;
+        write_summary(session.proposal(), session.project().tracks(), write)
+    })
 }
 
 #[tauri::command]
@@ -960,9 +962,7 @@ mod tests {
         );
     }
 
-    const SET_ASIDE: u32 = 6;
-
-    const SIX_SET_ASIDE: &str = " The proposal that was open (number 6) was set aside; the user can bring it back.";
+    const SET_ASIDE_ID: u32 = 6;
 
     fn settings_change(changes: &[&str], proposal_set_aside: Option<u32>) -> SettingsChange {
         SettingsChange {
@@ -997,7 +997,7 @@ mod tests {
     #[test]
     fn a_settings_summary_tells_the_model_which_proposal_past_the_new_end_was_set_aside_and_when_it_can_come_back() {
         assert_eq!(
-            settings_summary(&settings_change(&["Length 8 → 4 bars"], Some(SET_ASIDE)), None),
+            settings_summary(&settings_change(&["Length 8 → 4 bars"], Some(SET_ASIDE_ID)), None),
             "Done: Length 8 → 4 bars. It took effect at once; the user sees it in the chat and can undo it. \
              The proposal that was open (number 6) was set aside, because it reached beyond the project's new end; \
              the user can bring it back once the project is long enough again."
@@ -1016,7 +1016,10 @@ mod tests {
         assert_eq!(split.as_asked(), ClipChange::Split { track: "Bass", bar: 9 });
         let card = "Split \"Bass\" (bars 1 to 16) into bars 1 to 8 and 9 to 16";
         assert_eq!(clip_change_summary(&settings_change(&[card], None)), done_words(&[card.to_string()]));
-        assert_eq!(clip_change_summary(&settings_change(&[card], Some(SET_ASIDE))), done_words(&[card.to_string()]) + SIX_SET_ASIDE);
+        assert_eq!(
+            clip_change_summary(&settings_change(&[card], Some(SET_ASIDE_ID))),
+            done_words(&[card.to_string()]) + &open_proposal_set_aside_in_words(Some(SET_ASIDE_ID))
+        );
     }
 
     #[test]
@@ -1062,7 +1065,7 @@ mod tests {
     #[test]
     fn a_track_change_summary_says_which_proposal_the_change_set_aside() {
         assert_eq!(
-            track_change_summary(&settings_change(&["Added the track \"Bass\""], Some(SET_ASIDE)), true),
+            track_change_summary(&settings_change(&["Added the track \"Bass\""], Some(SET_ASIDE_ID)), true),
             "Done: Added the track \"Bass\". It took effect at once; the user sees it in the chat and can undo it. \
              It has no notes yet: propose some with write_notes, naming the track as it is named here. \
              The proposal that was open (number 6) was set aside; the user can bring it back."
@@ -1148,7 +1151,7 @@ mod tests {
         let over = transpose_bar_1(&mut session).unwrap();
 
         assert!(!alone.contains("was set aside"), "{alone}");
-        assert_eq!(over, alone + &format!(" The proposal that was open (number {open}) was set aside; the user can bring it back."));
+        assert_eq!(over, alone + &open_proposal_set_aside_in_words(Some(open)));
     }
 
     #[test]
@@ -1329,7 +1332,7 @@ mod tests {
     }
 
     fn says_it_set_aside(told: &str, open: u32) -> bool {
-        told.ends_with(&format!(" The proposal that was open (number {open}) was set aside; the user can bring it back."))
+        told.ends_with(&open_proposal_set_aside_in_words(Some(open)))
     }
 
     #[test]
@@ -1343,7 +1346,7 @@ mod tests {
 
         assert!(!first.contains("set aside"), "{first}");
         assert!(!joined.contains("set aside"), "{joined}");
-        assert_eq!(started, first + &format!(" The proposal that was open (number {open}) was set aside; the user can bring it back."));
+        assert_eq!(started, first + &open_proposal_set_aside_in_words(Some(open)));
     }
 
     fn copy_bar_1_to_bar_2(into: Option<u32>) -> BarsCopyDto {

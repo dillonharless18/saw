@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
-use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, project_with};
+use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, kinds, project_with};
 use saw_core::storage::{self, ChatEntry, PastProposal, PastSettingsChange, Speaker};
 use saw_core::{BarsCopy, Clip, Command, Note, NotesWrite, Project, Session, SetAside, Takes, TimelineNote, TrackId, Transform, TransformTarget, WhySetAside};
 
@@ -126,8 +126,8 @@ fn a_set_aside_proposals_rows_keep_each_tracks_name_count_and_kinds() {
         kept.iter()
             .map(|kept| {
                 kept.proposal.rows().iter().map(|row| {
-                    let changed = &row.part.expect("a row has its part").changed;
-                    (row.name.to_string(), changed.notes, changed.kinds.iter().map(|count| (count.kind.name, count.notes)).collect())
+                    let part = row.part.expect("a row has its part");
+                    (row.name.to_string(), part.changed.notes, kinds(part))
                 })
                 .collect()
             })
@@ -257,7 +257,7 @@ fn a_kind_of_change_this_saw_does_not_know_is_left_out_of_the_row() {
     })
     .unwrap();
 
-    let kinds: Vec<(&str, usize)> = opened.set_aside[2].proposal.variations[0].parts[0].changed.kinds.iter().map(|count| (count.kind.name, count.notes)).collect();
+    let kinds = kinds(&opened.set_aside[2].proposal.variations[0].parts[0]);
     assert_eq!(kinds, [("transposed", 2)]);
 }
 

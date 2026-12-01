@@ -1,15 +1,9 @@
 mod common;
 
-use common::{BAR, C4, C5, E4, EIGHTH, FIXTURE_CLIP_LENGTH, G4, OneClip, QUARTER, add_sixteenth, one_clip_project, project_with};
+use common::{BAR, C4, C5, E4, EIGHTH, FIXTURE_CLIP_LENGTH, G4, Kinds, OneClip, QUARTER, add_sixteenth, kinds, one_clip_project, project_with};
 use saw_core::{
-    BarsCopy, Clip, Command, Note, NoteRef, NotesWrite, Pad, Part, Session, Sound, TrackChange, TrackId, Transform, TransformTarget, Variation,
+    BarsCopy, Clip, Command, Note, NoteRef, NotesWrite, Pad, Session, Sound, TrackChange, TrackId, Transform, TransformTarget, Variation,
 };
-
-type Kinds = Vec<(&'static str, usize)>;
-
-fn kinds(part: &Part) -> Kinds {
-    part.changed.kinds.iter().map(|count| (count.kind.name, count.notes)).collect()
-}
 
 fn rows(variation: &Variation) -> Vec<(String, usize, Kinds)> {
     variation.parts_changed().map(|part| (part.track_name.clone(), part.changed.notes, kinds(part))).collect()

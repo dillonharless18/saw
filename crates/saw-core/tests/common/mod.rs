@@ -2,7 +2,7 @@
 
 pub mod counting;
 
-use saw_core::{Clip, ClipId, Command, Note, NoteId, NoteRef, Project, Session, TimeSignature, TrackId};
+use saw_core::{Clip, ClipId, Command, Note, NoteId, NoteRef, Part, Project, Session, TimeSignature, TrackId};
 use serde_json::Value;
 
 pub const C4: u8 = 60;
@@ -62,6 +62,12 @@ pub fn add_sixteenth(track: TrackId, pitch: u8, start_tick: u64) -> Command {
 }
 
 pub type PitchStartDurationVelocity = (u8, u64, u64, u8);
+
+pub type Kinds = Vec<(&'static str, usize)>;
+
+pub fn kinds(part: &Part) -> Kinds {
+    part.changed.kinds.iter().map(|count| (count.kind.name, count.notes)).collect()
+}
 
 pub fn add_a_quarter_by_hand(s: &mut Session, track: TrackId, pitch: u8, start_tick: u64) {
     let end_tick = start_tick + QUARTER;

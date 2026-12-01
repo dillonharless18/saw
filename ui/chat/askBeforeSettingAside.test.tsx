@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { ToolCall } from "../model/provider";
 import { createFakeBridge } from "../testing/fakeBridge";
-import { answerDiscardPrompt, discardPrompt } from "../testing/discardPrompt";
+import { answerDiscardPrompt, discardPrompt, findDiscardPrompt } from "../testing/discardPrompt";
 import { renderLoaded } from "../testing/renderLoaded";
 import { addNoteByHand, click, drag, GUTTER, onHigh, pressKey, project, ref, low, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
@@ -93,7 +93,7 @@ describe("a hand edit that would set the open proposal aside", () => {
 
     await addNoteByHand(canvas, EMPTY_SPACE);
 
-    const prompt = await screen.findByRole("alertdialog", { name: "Discard the proposal?" });
+    const prompt = await findDiscardPrompt();
     expect(within(prompt).getByText("You can bring it back from its card in the chat.")).toBeTruthy();
     expect(bridge.commands).toEqual([]);
     expect(bridge.wouldSetAsideCalls).toEqual([{ type: "command", command: expect.objectContaining({ type: "addNote" }) }]);
@@ -179,12 +179,12 @@ describe("the discard prompt's keys", () => {
     const { bridge, canvas, card, user } = await withAProposalOpen();
 
     await addNoteByHand(canvas, EMPTY_SPACE);
-    await screen.findByRole("alertdialog", { name: "Discard the proposal?" });
+    await findDiscardPrompt();
     await user.keyboard("{Enter}");
     expect(discardPrompt()).toBeNull();
 
     await addNoteByHand(canvas, EMPTY_SPACE);
-    await screen.findByRole("alertdialog", { name: "Discard the proposal?" });
+    await findDiscardPrompt();
     await user.keyboard("{Escape}");
     expect(discardPrompt()).toBeNull();
 
@@ -198,7 +198,7 @@ describe("the discard prompt's keys", () => {
     const { bridge, canvas, card } = await withAProposalOpen();
 
     await addNoteByHand(canvas, EMPTY_SPACE);
-    const prompt = await screen.findByRole("alertdialog", { name: "Discard the proposal?" });
+    const prompt = await findDiscardPrompt();
     within(prompt).getByRole("button", { name: "Discard proposal" }).focus();
     await act(async () => {
       fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Enter" });

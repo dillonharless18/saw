@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { ToolCall } from "../model/provider";
 import { createFakeBridge } from "../testing/fakeBridge";
-import { answerDiscardPrompt, discardPrompt } from "../testing/discardPrompt";
+import { answerDiscardPrompt, discardPrompt, findDiscardPrompt } from "../testing/discardPrompt";
 import { renderLoaded } from "../testing/renderLoaded";
 import { addNoteByHand, GUTTER, low, project, ref, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says } from "../testing/scriptedProvider";
@@ -59,7 +59,7 @@ const stillOpen = (card: HTMLElement) => within(card).queryByRole("button", { na
 const addNotesSent = (bridge: Fake) => bridge.commands.filter(({ type }) => type === "addNote").length;
 
 async function dontAskAgainBox() {
-  const prompt = await screen.findByRole("alertdialog", { name: "Discard the proposal?" });
+  const prompt = await findDiscardPrompt();
   return within(prompt).getByRole("checkbox", { name: DONT_ASK_AGAIN }) as HTMLInputElement;
 }
 
@@ -140,7 +140,7 @@ describe("the Edit menu's Ask Before Discarding a Proposal", () => {
     act(() => bridge.chooseAskingFromMenu(true));
     await addNoteByHand(canvas, EMPTY_SPACE);
 
-    expect(await screen.findByRole("alertdialog", { name: "Discard the proposal?" })).toBeTruthy();
+    expect(await findDiscardPrompt()).toBeTruthy();
     expect(bridge.commands).toEqual([]);
     await answerDiscardPrompt(user, "Cancel");
     expect(stillOpen(card)).toBe(true);

@@ -535,20 +535,14 @@ impl Project {
     }
 
     fn put_clips_back(&mut self, clips: Vec<ClipAt>) {
-        if !clips.windows(2).all(|pair| pair[0].0 < pair[1].0) {
+        if !in_place_order(&clips) {
             for (place, id, clip) in clips {
                 self.put_clip_at(place, id, clip);
             }
             return;
         }
         let kept = std::mem::take(&mut self.clips);
-        let mut merged = Vec::with_capacity(kept.len() + clips.len());
-        let (mut kept, mut back) = (kept.into_iter(), clips.into_iter().peekable());
-        while let Some(next) = back.next_if(|(place, _, _)| *place == merged.len()).map(|(_, id, clip)| (id, clip)).or_else(|| kept.next()) {
-            merged.push(next);
-        }
-        merged.extend(back.map(|(_, id, clip)| (id, clip)));
-        self.clips = merged;
+        self.clips = slotted_in_at_their_places(kept, clips);
         self.clip_places = places_of(&self.clips);
     }
 
@@ -630,6 +624,24 @@ fn merged_in_id_order(a: Vec<(NoteId, Note)>, b: Vec<(NoteId, Note)>) -> Vec<(No
 }
 
 pub(crate) type ClipAt = (usize, ClipId, Clip);
+
+fn in_place_order(clips: &[ClipAt]) -> bool {
+    clips.windows(2).all(|pair| pair[0].0 < pair[1].0)
+}
+
+fn slotted_in_at_their_places(kept: Vec<(ClipId, Clip)>, back: Vec<ClipAt>) -> Vec<(ClipId, Clip)> {
+    let mut slotted = Vec::with_capacity(kept.len() + back.len());
+    let (mut kept, mut back) = (kept.into_iter(), back.into_iter().peekable());
+    while let Some(next) = back.next_if(|(place, _, _)| *place == slotted.len()).map(without_its_place).or_else(|| kept.next()) {
+        slotted.push(next);
+    }
+    slotted.extend(back.map(without_its_place));
+    slotted
+}
+
+fn without_its_place((_, id, clip): ClipAt) -> (ClipId, Clip) {
+    (id, clip)
+}
 
 pub(crate) fn places_of(clips: &[(ClipId, Clip)]) -> HashMap<ClipId, usize> {
     clips.iter().enumerate().map(|(place, (id, _))| (*id, place)).collect()

@@ -5,11 +5,12 @@ use std::time::SystemTime;
 use crate::commands::{clip_at_bars_words, clip_name_as_given, split_in_words};
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
+use crate::change::rows_in_words;
 use crate::bring_back::{BringBackError, BroughtBack, listed, rebuilt};
 use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_with_newest};
 use crate::notation::{SettingInWords, bars, bars_long, beat_name, kept_on_one_line_inside_the_context, quoted, quoted_name};
 use crate::{
-    ClipId, ClipPlacement, Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
+    Changed, ClipId, ClipPlacement, Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId,
     TrackSetting, Transform, TransformError, TransformTarget, track_name,
 };
@@ -34,6 +35,7 @@ pub struct Part {
     pub removed: Vec<NoteRef>,
     pub added: Vec<Note>,
     pub track_name: String,
+    pub changed: Changed,
 }
 
 impl Part {
@@ -46,9 +48,9 @@ impl Part {
     }
 
     fn taking(takes: Takes, track: &Track, (start_tick, end_tick): (u64, u64), taken: &[TimelineNote], added: Vec<Note>) -> Part {
-        let bars_taken = match takes {
-            Takes::Bars => vec![(start_tick, end_tick)],
-            Takes::Notes => Vec::new(),
+        let (bars_taken, changed) = match takes {
+            Takes::Bars => (vec![(start_tick, end_tick)], Changed::over_bars(taken, &added)),
+            Takes::Notes => (Vec::new(), Changed::paired(taken, &added)),
         };
         Part {
             track: track.id,
@@ -59,6 +61,7 @@ impl Part {
             removed: taken.iter().map(|n| n.id).collect(),
             added,
             track_name: track.name.clone(),
+            changed,
         }
     }
 
@@ -116,6 +119,18 @@ impl Variation {
 
     pub(crate) fn with_parts(&self, parts: impl Iterator<Item = Part>) -> Variation {
         Variation { label: self.label.clone(), parts: parts.collect() }
+    }
+
+    pub fn parts_changed(&self) -> impl Iterator<Item = &Part> {
+        self.parts.iter().filter(|part| part.changed.notes > 0)
+    }
+
+    pub fn notes_changed(&self) -> usize {
+        self.parts.iter().map(|part| part.changed.notes).sum()
+    }
+
+    pub fn changes_in_words(&self) -> String {
+        rows_in_words(self.parts_changed())
     }
 
     fn commands(&self) -> Vec<Command> {

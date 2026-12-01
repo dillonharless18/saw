@@ -6,7 +6,7 @@ use crate::notation::{bars_long, join_with_and, quoted_name};
 use crate::session::PLAIN;
 use crate::set_aside::{KeptNow, WhySetAside};
 use crate::transform::whole_bars_holding;
-use crate::{Note, NoteRef, Part, Project, Proposal, Takes, TimelineNote, Variation};
+use crate::{Changed, Note, NoteRef, Part, Project, Proposal, Takes, TimelineNote, Variation};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BringBackError {
@@ -168,7 +168,8 @@ impl NotesNow {
     fn over_its_bars(&self, part: &Part) -> Repaired {
         let in_its_bars = |n: &&TimelineNote| part.bars_taken.iter().any(|&(start, end)| (start..end).contains(&n.start_tick));
         let taken_now: Vec<TimelineNote> = self.notes.iter().filter(|n| n.track == part.track).filter(in_its_bars).copied().collect();
-        Repaired { part: Part { removed: taken_now.iter().map(|n| n.id).collect(), ..part.clone() }, taken_now }
+        let changed = Changed::over_bars(&taken_now, &part.added);
+        Repaired { part: Part { removed: taken_now.iter().map(|n| n.id).collect(), changed, ..part.clone() }, taken_now }
     }
 
     fn with_the_pairs_still_there(&self, part: &Part) -> Option<Repaired> {
@@ -184,7 +185,8 @@ impl NotesNow {
         let starts = taken_now.iter().map(|n| n.start_tick).chain(proposed.iter().map(|n| n.start_tick));
         let (start_tick, end_tick) = whole_bars_holding(starts, self.ticks_per_bar);
         let removed = taken_now.iter().map(|n| n.id).collect();
-        Some(Repaired { part: Part { start_tick, end_tick, removed, added: proposed, ..part.clone() }, taken_now })
+        let changed = Changed::paired(&taken_now, &proposed);
+        Some(Repaired { part: Part { start_tick, end_tick, removed, added: proposed, changed, ..part.clone() }, taken_now })
     }
 }
 

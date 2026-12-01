@@ -100,7 +100,7 @@ impl Position {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Note {
     pub pitch: u8,
     pub start_tick: u64,
@@ -471,6 +471,7 @@ impl Project {
         let mut added: Vec<Note> = earlier.added.into_iter().filter(|n| !rewritten.contains(&n.start_tick)).collect();
         added.extend(later.added);
         added.sort_by_key(|n| (n.start_tick, n.pitch));
+        let changed = Changed::over_bars(&self.first_heard(&removed), &added);
         Part {
             start_tick: earlier.start_tick.min(later.start_tick),
             end_tick: earlier.end_tick.max(later.end_tick),
@@ -478,8 +479,17 @@ impl Project {
             bars_taken,
             removed,
             added,
+            changed,
             ..earlier
         }
+    }
+
+    fn first_heard(&self, notes: &[NoteRef]) -> Vec<TimelineNote> {
+        let mut heard: HashMap<NoteRef, TimelineNote> = HashMap::new();
+        self.timeline_notes().into_iter().for_each(|note| {
+            heard.entry(note.id).or_insert(note);
+        });
+        notes.iter().filter_map(|note| heard.get(note).copied()).collect()
     }
 
     fn notes_starting_within(&self, ticks: &std::ops::Range<u64>) -> std::collections::HashSet<NoteRef> {
@@ -676,6 +686,7 @@ fn original_of_copy(name: &str) -> &str {
 pub(crate) const MIDI_MAX: u8 = 127;
 
 mod bring_back;
+mod change;
 mod commands;
 mod demo;
 mod drag;
@@ -692,6 +703,7 @@ pub mod storage;
 mod transform;
 
 pub use bring_back::{BringBackError, BroughtBack};
+pub use change::{Changed, KINDS_OF_CHANGE, KindCount, KindOfChange, NoteChange, kind_named};
 pub use commands::{BarSpan, Command, CommandError};
 pub use drag::LiveSetting;
 pub use glide::{GlideTime, MAX_GLIDE_MS};

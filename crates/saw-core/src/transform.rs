@@ -431,7 +431,7 @@ pub(crate) fn whole_bars_holding(starts: impl Iterator<Item = u64> + Clone, bar:
     (first - first % bar, last - last % bar + bar)
 }
 
-fn as_it_is(note: &TimelineNote) -> Note {
+pub(crate) fn as_it_is(note: &TimelineNote) -> Note {
     Note::new(note.pitch, note.start_tick, note.duration_ticks, note.velocity)
 }
 

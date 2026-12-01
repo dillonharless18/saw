@@ -62,7 +62,7 @@ mod tests {
     use std::time::SystemTime;
 
     use super::{MAX_SET_ASIDE, MAX_SET_ASIDE_NOTES, SetAside, WhySetAside, kept_with_newest};
-    use crate::{ClipId, Note, NoteId, NoteRef, Part, Proposal, Takes, TrackId, Variation};
+    use crate::{Changed, ClipId, Note, NoteId, NoteRef, Part, Proposal, Takes, TrackId, Variation};
 
     fn adding_and_removing(id: u32, added: usize, removed: usize) -> SetAside {
         let part = Part {
@@ -74,6 +74,7 @@ mod tests {
             removed: (0..removed as u32).map(|n| NoteRef { clip: ClipId(2), note: NoteId(n) }).collect(),
             added: (0..added as u64).map(|n| Note::new(60, n, 1, 100)).collect(),
             track_name: "Synth".to_string(),
+            changed: Changed::default(),
         };
         let proposal = Proposal {
             id,

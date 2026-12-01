@@ -24,15 +24,17 @@ const reachesAGap = ({ startTick, endTick }: Span, clips: readonly ClipView[]) =
 const fillsFor = (trackId: TrackId, span: Span, clips: readonly ClipView[]): EditCommand[] =>
   reachesAGap(span, clips) ? [{ type: "fillGaps", trackId, ...span }] : [];
 
+const endOf = (add: AddNote): Tick => add.startTick + add.durationTicks;
+
 export function noteStep(add: AddNote, clips: readonly ClipView[]): HandStep {
-  const fills = fillsFor(add.trackId, { startTick: add.startTick, endTick: add.startTick + add.durationTicks }, clips);
+  const fills = fillsFor(add.trackId, { startTick: add.startTick, endTick: endOf(add) }, clips);
   if (fills.length === 0) return commandStep(add);
   return { type: "commands", commands: [...fills, add] };
 }
 
 const spanInTheProject = (adds: readonly AddNote[], lengthTicks: Tick): Span => ({
   startTick: Math.min(...adds.map((add) => add.startTick)),
-  endTick: Math.min(lengthTicks, Math.max(...adds.map((add) => add.startTick + add.durationTicks))),
+  endTick: Math.min(lengthTicks, Math.max(...adds.map(endOf))),
 });
 
 export function oneEditOfNotes(adds: readonly AddNote[], clips: readonly ClipView[], lengthTicks: Tick): HandStep {

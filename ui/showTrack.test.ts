@@ -146,24 +146,29 @@ describe("the tracks whose notes changed", () => {
 describe("a crowded project", () => {
   const MANY_TRACKS = 1_000;
   const MANY_NOTES = 200_000;
-  const WITHIN = 500;
+  const SHOWN_WITHIN = 150;
+  const FOUND_WITHIN = 500;
   const crowded = (): ProjectView => {
     const tracks = Array.from({ length: MANY_TRACKS }, (_, n) => track(n + 1, `Track ${n + 1}`));
-    const notes = Array.from({ length: MANY_NOTES }, (_, n) => note(2 + (n % 2), n + 1));
+    const notes = Array.from({ length: MANY_NOTES }, (_, n) => note(MANY_TRACKS - 1 - (n % 2), n + 1));
     return { ...emptyProject, tracks, notes, trackId: 1 };
   };
 
   it("is shown, and the track to show after an edit found, within a moment", () => {
     const was = crowded();
     const now: ProjectView = { ...was, notes: [...was.notes, note(MANY_TRACKS, MANY_NOTES + 1)] };
-    const started = performance.now();
+    const timed = <T,>(work: () => T): [T, number] => {
+      const started = performance.now();
+      const done = work();
+      return [done, performance.now() - started];
+    };
 
-    const shown = showTrack(was, 1);
-    const after = trackToShowAfter(was, now, 1, false);
+    const [shown, shownIn] = timed(() => showTrack(was, 1));
+    const [after, foundIn] = timed(() => trackToShowAfter(was, now, 1, false));
 
-    const took = performance.now() - started;
     expect(shown.behind).toHaveLength(MANY_NOTES);
     expect(after).toBe(MANY_TRACKS);
-    expect(took).toBeLessThan(WITHIN);
+    expect(shownIn).toBeLessThan(SHOWN_WITHIN);
+    expect(foundIn).toBeLessThan(FOUND_WITHIN);
   });
 });

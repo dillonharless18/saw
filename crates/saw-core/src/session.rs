@@ -1382,7 +1382,7 @@ impl Session {
     fn track_change_refusal(&self, reason: CommandError) -> TrackChangeError {
         match reason {
             CommandError::BadTrackName { name } if !name.trim().is_empty() => TrackChangeError::NameTaken {
-                name: name.trim().to_string(),
+                name: track_name(name.trim()),
                 known: self.project.tracks().iter().map(|t| t.name.clone()).collect(),
             },
             CommandError::SoundChangeNeedsNoNotes { .. } => TrackChangeError::HasNotes,
@@ -1826,7 +1826,7 @@ mod tests {
     }
 
     #[test]
-    fn why_an_accept_failed_reaches_claude_escaped_so_it_cannot_end_the_context_or_start_a_line() {
+    fn why_an_accept_failed_reaches_claude_on_one_line_with_angle_brackets_escaped() {
         let (project, _) = a_project_with_c4_at_the_start();
         let mut s = Session::new(project);
         let open = s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 D4 1/4 v100")).unwrap().clone();

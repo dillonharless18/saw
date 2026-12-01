@@ -54,9 +54,12 @@ fn a_bass_line_of_quieter_notes_taken_over_and_louder_ones_gliding_in_never_pass
 }
 
 #[test]
-fn one_such_group_in_a_one_bar_cycle_stays_within_full_scale_pass_after_pass() {
+fn one_such_group_in_a_one_bar_cycle_stays_within_full_scale_and_its_loudest_note_pass_after_pass() {
     let samples = heard(&bass_line(quiet_touching_then_loud_overlapping(1, 1, 127), 1), 16);
-    assert_within_full_scale(&samples, "sixteen passes of the cycle");
+    assert_within_full_scale(&samples, "eight passes of the cycle");
+    let held_alone = peak(&heard(&bass_line(vec![Note::new(A1, 0, BAR, 127)], 1), 16));
+    let line = peak(&samples);
+    assert!(line <= AS_LOUD_ALLOWING_THE_FILTER_OPENING_AGAIN * held_alone, "a peak of {line} against {held_alone} held alone");
 }
 
 fn peak(samples: &[f32]) -> f32 {

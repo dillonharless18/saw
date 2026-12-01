@@ -151,7 +151,19 @@ pub(crate) fn track_name(text: &str) -> String {
 
 fn track_name_ending_with(start: &str, ending: &str) -> String {
     let room = MAX_TRACK_NAME_CHARS.saturating_sub(ending.chars().count());
-    start.chars().take(room).chain(ending.chars()).collect()
+    if start.chars().count() <= room {
+        return format!("{start}{ending}");
+    }
+    let cut: String = start.chars().take(room).collect();
+    format!("{}{ending}", cut.trim_end())
+}
+
+pub(crate) fn first_free_track_name(start: &str, ending: &str, taken: impl Fn(&str) -> bool) -> String {
+    std::iter::once(ending.to_string())
+        .chain((2u32..).map(|n| format!("{ending} {n}")))
+        .map(|ending| track_name_ending_with(start, &ending))
+        .find(|name| !taken(name))
+        .expect("there are more numbers than tracks")
 }
 
 impl Clip {
@@ -411,7 +423,7 @@ impl Project {
 
     pub fn set_loop(&mut self, start_tick: u64, end_tick: u64) {
         let end_tick = end_tick.min(self.length_ticks());
-        if end_tick > start_tick {
+        if self.time_signature.holds_a_beat((start_tick, end_tick)) {
             self.loop_range = (start_tick, end_tick);
         }
     }
@@ -488,12 +500,7 @@ impl Project {
     }
 
     fn next_free_track_name(&self, start: &str, ending: &str) -> String {
-        let taken = |name: &str| self.tracks.iter().any(|t| t.name == name);
-        std::iter::once(ending.to_string())
-            .chain((2u32..).map(|n| format!("{ending} {n}")))
-            .map(|ending| track_name_ending_with(start, &ending))
-            .find(|name| !taken(name))
-            .expect("there are more numbers than tracks")
+        first_free_track_name(start, ending, |name| self.tracks.iter().any(|t| t.name == name))
     }
 
     pub fn clip(&self, id: ClipId) -> Option<&Clip> {

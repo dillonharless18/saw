@@ -697,12 +697,21 @@ fn into_clips(clips: Vec<ClipFile>, track_names: &HashMap<u32, &str>) -> Result<
         .collect()
 }
 
+fn kept_apart_once_cut(name: &str, earlier: &HashSet<String>) -> String {
+    let cut = crate::track_name(name);
+    if cut == name {
+        return cut;
+    }
+    crate::first_free_track_name(name, "", |name| earlier.contains(name))
+}
+
 fn into_tracks(tracks: Vec<TrackFile>, clips: &[(ClipId, Clip)]) -> Result<Vec<Track>, StorageError> {
     let clips: HashMap<u32, &Clip> = clips.iter().map(|(id, clip)| (id.0, clip)).collect();
     let mut names = HashSet::with_capacity(tracks.len());
     let mut done: Vec<Track> = Vec::with_capacity(tracks.len());
     for track in tracks {
-        let track = TrackFile { name: crate::track_name(&track.name), ..track };
+        let name = kept_apart_once_cut(&track.name, &names);
+        let track = TrackFile { name, ..track };
         track.check_name_tells_it_apart(&names)?;
         let track = track.into_track(&clips)?;
         names.insert(track.name.clone());
@@ -953,7 +962,8 @@ fn unfinished_name_clear_of_folders(folder: &Path, file_name: &str) -> Result<Pa
         .find(|path| !is_a_folder(path))
         .ok_or_else(|| {
             StorageError::NotWritten(format!(
-                "folders named {unfinished} are in the way in the project folder; move them and save again"
+                "folders named {unfinished} and {unfinished}-1 to -{} are in the way in the project folder; move them and save again",
+                UNFINISHED_NAMES_TRIED - 1
             ))
         })
 }

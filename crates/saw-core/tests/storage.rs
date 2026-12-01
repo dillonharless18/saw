@@ -1171,7 +1171,7 @@ fn a_save_with_folders_at_every_unfinished_name_it_tries_is_refused_saying_so_an
 
     assert_eq!(
         error.to_string(),
-        "it could not be written: folders named project.json.saving are in the way in the project folder; move them and save again"
+        "it could not be written: folders named project.json.saving and project.json.saving-1 to -7 are in the way in the project folder; move them and save again"
     );
     assert_eq!(storage::open(&folder).unwrap(), busy_project());
     assert!(in_the_way.iter().all(|at| left_alone(at)));
@@ -1202,11 +1202,16 @@ fn an_over_long_track_name_is_cut_to_the_longest_a_track_name_may_be_on_opening_
 }
 
 #[test]
-fn a_file_of_two_tracks_whose_names_are_the_same_once_cut_is_damaged() {
+fn a_file_of_two_tracks_whose_names_are_the_same_once_cut_opens_with_the_later_one_kept_apart_and_saves_again() {
     let mut file = saved();
     let same_start = "n".repeat(MAX_TRACK_NAME_CHARS);
     file["tracks"][0]["name"] = json!(format!("{same_start}1"));
-    file["tracks"][1]["name"] = json!(format!("{same_start}2"));
+    file["tracks"][1]["name"] = json!(format!("{same_start} and more"));
 
-    assert_eq!(refusal(&file), format!("it is damaged: two tracks are called \"{same_start}\""));
+    let opened = Project::from_file_text(&file.to_string()).unwrap();
+
+    let kept_apart = format!("{} 2", "n".repeat(MAX_TRACK_NAME_CHARS - 2));
+    assert_eq!(opened.tracks().iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), [same_start.as_str(), kept_apart.as_str()]);
+    assert_eq!(Project::from_file_text(&opened.to_file_text()).unwrap(), opened);
 }
+

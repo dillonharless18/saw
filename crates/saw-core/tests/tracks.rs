@@ -1207,3 +1207,25 @@ fn claude_adding_a_track_with_a_name_longer_than_a_track_name_may_be_is_told_the
     assert_eq!(s.project().tracks()[1].name, "b".repeat(LONGEST_NAME));
     assert_eq!(change.changes, [format!("Added the track \"{}\" (Bass)", "b".repeat(LONGEST_NAME))]);
 }
+
+#[test]
+fn claude_renaming_a_track_to_a_long_name_taken_once_cut_is_told_the_name_as_it_would_be_kept() {
+    let mut s = Session::new(empty());
+    let taken = "t".repeat(LONGEST_NAME);
+    s.change_track(TrackChange::Add { name: Some(&taken), sound: "bass" }).unwrap();
+
+    let refusal = s.change_track(TrackChange::Rename { track: "Synth", name: &format!("{taken} too") }).unwrap_err();
+
+    assert!(matches!(&refusal, TrackChangeError::NameTaken { name, .. } if *name == taken), "{refusal:?}");
+}
+
+#[test]
+fn a_long_name_cut_where_a_space_falls_keeps_no_space_at_its_end() {
+    let mut p = empty();
+    let synth = p.tracks()[0].id;
+
+    p.apply(Command::RenameTrack { track: synth, name: format!("{} b", "a".repeat(LONGEST_NAME - 1)) }).unwrap();
+
+    assert_eq!(names(&p)[0], "a".repeat(LONGEST_NAME - 1));
+    assert_eq!(p.next_copy_name(&names(&p)[0].to_string()), format!("{} copy", "a".repeat(LONGEST_NAME - 5)));
+}

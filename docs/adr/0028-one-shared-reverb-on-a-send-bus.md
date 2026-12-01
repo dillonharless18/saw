@@ -56,6 +56,6 @@ reset.
   holds.
 - A sound on the leftover path (a deleted track's die-away, a replaced
   hit's or region's fade-out) sends nothing, so its share of the
-  reverb's input stops at once (bug 46).
+  reverb's input stops at once (bug 47).
 - Running the reverb every frame costs 24 delay-line steps a frame even
   when nothing is sent.

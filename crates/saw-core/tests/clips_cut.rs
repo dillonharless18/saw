@@ -384,6 +384,12 @@ fn chorus_trimmed_to_bar_11() -> Keys {
     keys
 }
 
+fn ticks_heard_in_order(p: &Project, clips: [ClipId; 2]) -> Vec<u64> {
+    let mut heard: Vec<u64> = clips.iter().flat_map(|clip| ticks_heard_from(p, *clip)).collect();
+    heard.sort();
+    heard
+}
+
 fn heard_note_at(p: &Project, clip: ClipId, tick: u64) -> NoteRef {
     heard_from(p, clip).into_iter().find(|(_, at)| *at == tick).map(|(note, _)| note).expect("a note is heard there")
 }
@@ -538,7 +544,7 @@ fn a_trimmed_clip_shortened_by_a_move_over_its_end_keeps_its_notes_where_they_so
 }
 
 #[test]
-fn a_trimmed_clip_split_at_a_bar_or_by_a_move_inside_it_keeps_its_notes_where_they_sound() {
+fn a_trimmed_clip_split_at_a_bar_keeps_its_notes_where_they_sound() {
     let mut keys = chorus_trimmed_to_bar_11();
     let heard_trimmed = ticks_heard_from(keys.session.project(), keys.chorus);
 
@@ -547,20 +553,21 @@ fn a_trimmed_clip_split_at_a_bar_or_by_a_move_inside_it_keeps_its_notes_where_th
     let p = keys.session.project();
     let part_after = placed(p, keys.track)[3].0;
     assert_eq!(placed(p, keys.track)[2..], [(keys.chorus, BAR_11, 3 * BAR), (part_after, BAR_14, 3 * BAR)]);
-    let mut heard: Vec<u64> = [keys.chorus, part_after].iter().flat_map(|clip| ticks_heard_from(p, *clip)).collect();
-    heard.sort();
-    assert_eq!(heard, heard_trimmed);
+    assert_eq!(ticks_heard_in_order(p, [keys.chorus, part_after]), heard_trimmed);
+}
 
+#[test]
+fn a_trimmed_clip_split_by_a_move_inside_it_keeps_its_notes_where_they_sound_but_under_the_moved_clip() {
     let mut moved_inside = chorus_trimmed_to_bar_11();
+    let heard_trimmed = ticks_heard_from(moved_inside.session.project(), moved_inside.chorus);
+
     move_clip(&mut moved_inside.session, moved_inside.fill, BAR_15).unwrap();
 
     let p = moved_inside.session.project();
     let part_after = placed(p, moved_inside.track)[3].0;
     assert_eq!(placed(p, moved_inside.track)[1..], [(moved_inside.chorus, BAR_11, FOUR_BARS), (moved_inside.fill, BAR_15, BAR), (part_after, BAR_16, BAR)]);
-    let mut heard: Vec<u64> = [moved_inside.chorus, part_after].iter().flat_map(|clip| ticks_heard_from(p, *clip)).collect();
-    heard.sort();
     let not_under_the_fill: Vec<u64> = heard_trimmed.into_iter().filter(|tick| !(BAR_15..BAR_16).contains(tick)).collect();
-    assert_eq!(heard, not_under_the_fill);
+    assert_eq!(ticks_heard_in_order(p, [moved_inside.chorus, part_after]), not_under_the_fill);
 }
 
 #[test]

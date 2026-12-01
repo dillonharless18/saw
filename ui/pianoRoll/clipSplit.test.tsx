@@ -1,17 +1,16 @@
-import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { EditCommand, ProjectView } from "../bridge";
-import type { ToolCall } from "../model/provider";
-import { askClaude } from "../testing/askClaude";
+import { expectSetAsideByAnEdit, openBarOneProposal, PROPOSES_BAR_1 } from "../testing/barOneProposal";
 import { blocksInTheStrip, pressBlock } from "../testing/clipStrip";
 import { answerDiscardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { click, FIXED_ROLL_WIDTH, GUTTER, pressKey, project, useFixedRollSize } from "../testing/rollFixture";
-import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
+import { createScriptedProvider, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -107,18 +106,10 @@ describe("splitting a clip by hand", () => {
   });
 });
 
-const write: ToolCall = {
-  id: "w1",
-  name: "write_notes",
-  input: { track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 D3 1/8 v100", variation: "", extend: false },
-};
-const proposes: Script[] = [asks(write), says("I wrote bar 1.")];
-
 describe("splitting a clip by hand with a proposal open", () => {
   it("asks first, sends the split through the gate on Discard proposal, and the proposal the core sets aside offers Bring back on its card", async () => {
-    const { bridge, user } = await renderApp(oneVerse, proposes);
-    await askClaude(user, "write bar 1", "I wrote bar 1.");
-    const card = screen.getByRole("group", { name: "Proposed change" });
+    const { bridge, user } = await renderApp(oneVerse, PROPOSES_BAR_1);
+    const card = await openBarOneProposal(user);
     bridge.respond = () => {
       bridge.setOpenProposalAside("handEdit");
       return { project: splitInTwo, notes: [] };
@@ -130,7 +121,6 @@ describe("splitting a clip by hand with a proposal open", () => {
     await answerDiscardPrompt(user, "Discard proposal");
 
     expect(splitsSent(bridge)).toEqual([{ type: "splitClip", clipId: VERSE, bar: 3 }]);
-    expect(await within(card).findByRole("button", { name: "Bring back" })).toBeTruthy();
-    expect(within(card).getByText("Set aside by an edit")).toBeTruthy();
+    await expectSetAsideByAnEdit(card);
   });
 });

@@ -4,13 +4,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { EditCommand, ProjectView } from "../bridge";
-import type { ToolCall } from "../model/provider";
-import { askClaude } from "../testing/askClaude";
+import { askForBarOne, PROPOSES_BAR_1 } from "../testing/barOneProposal";
 import { answerDiscardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { addNoteByHand, click, drag, FIXED_ROLL_WIDTH, GRID_STEP, GUTTER, low, pressKey, useFixedRollSize } from "../testing/rollFixture";
-import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
+import { createScriptedProvider, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -123,17 +122,10 @@ describe("adding a note by hand in bars with no clip", () => {
   });
 });
 
-const write: ToolCall = {
-  id: "w1",
-  name: "write_notes",
-  input: { track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 D3 1/8 v100", variation: "", extend: false },
-};
-const proposes: Script[] = [asks(write), says("I wrote bar 1.")];
-
 describe("adding a note by hand in a gap with a proposal open", () => {
   it("asks first, and on Cancel sends neither the fill nor the note", async () => {
-    const { bridge, canvas, user } = await renderApp(proposes);
-    await askClaude(user, "write bar 1", "I wrote bar 1.");
+    const { bridge, canvas, user } = await renderApp(PROPOSES_BAR_1);
+    await askForBarOne(user);
 
     await addNoteByHand(canvas, atTick(IN_BAR_3));
     await answerDiscardPrompt(user, "Cancel");
@@ -143,8 +135,8 @@ describe("adding a note by hand in a gap with a proposal open", () => {
   });
 
   it("asks first, and on Discard proposal sends the fill and the note as one edit", async () => {
-    const { bridge, canvas, user } = await renderApp(proposes);
-    await askClaude(user, "write bar 1", "I wrote bar 1.");
+    const { bridge, canvas, user } = await renderApp(PROPOSES_BAR_1);
+    await askForBarOne(user);
 
     await addNoteByHand(canvas, atTick(IN_BAR_3));
     await answerDiscardPrompt(user, "Discard proposal");

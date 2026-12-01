@@ -4,13 +4,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { EditCommand, NoteView, ProjectView } from "../bridge";
-import type { ToolCall } from "../model/provider";
-import { askClaude } from "../testing/askClaude";
+import { expectSetAsideByAnEdit, openBarOneProposal, PROPOSES_BAR_1 } from "../testing/barOneProposal";
 import { answerDiscardPrompt, discardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { click, GUTTER, high, low, onHigh, onLow, pressKey, project, useFixedRollSize } from "../testing/rollFixture";
-import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
+import { createScriptedProvider, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -99,18 +98,10 @@ describe("duplicating notes into bars with no clip", () => {
   });
 });
 
-const write: ToolCall = {
-  id: "w1",
-  name: "write_notes",
-  input: { track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 D3 1/8 v100", variation: "", extend: false },
-};
-const proposes: Script[] = [asks(write), says("I wrote bar 1.")];
-
 describe("pasting into bars with no clip with a proposal open", () => {
   it("asks first, and on Cancel sends neither the fill nor the notes and leaves the proposal open", async () => {
-    const { bridge, canvas, user } = await renderApp(proposes);
-    await askClaude(user, "write bar 1", "I wrote bar 1.");
-    const card = screen.getByRole("group", { name: "Proposed change" });
+    const { bridge, canvas, user } = await renderApp(PROPOSES_BAR_1);
+    const card = await openBarOneProposal(user);
 
     await copyLowAndPasteAt(bridge, canvas, BAR);
     await answerDiscardPrompt(user, "Cancel");
@@ -121,9 +112,8 @@ describe("pasting into bars with no clip with a proposal open", () => {
   });
 
   it("asks first, and on Discard proposal sends the fill and the notes as one edit, and the card offers Bring back", async () => {
-    const { bridge, canvas, user } = await renderApp(proposes);
-    await askClaude(user, "write bar 1", "I wrote bar 1.");
-    const card = screen.getByRole("group", { name: "Proposed change" });
+    const { bridge, canvas, user } = await renderApp(PROPOSES_BAR_1);
+    const card = await openBarOneProposal(user);
     bridge.respondBatch = () => {
       bridge.setOpenProposalAside("handEdit");
       return { project: verseInBar1Only, notes: [] };
@@ -133,7 +123,6 @@ describe("pasting into bars with no clip with a proposal open", () => {
     await answerDiscardPrompt(user, "Discard proposal");
 
     expect(bridge.batches).toEqual([[fillOver(BAR, BAR + low.durationTicks), lowAt(BAR)]]);
-    expect(await within(card).findByRole("button", { name: "Bring back" })).toBeTruthy();
-    expect(within(card).getByText("Set aside by an edit")).toBeTruthy();
+    await expectSetAsideByAnEdit(card);
   });
 });

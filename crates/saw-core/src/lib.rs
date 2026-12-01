@@ -706,7 +706,7 @@ pub use set_aside::{KeptNow, MAX_SET_ASIDE, MAX_SET_ASIDE_NOTES, SetAside, WhySe
 
 #[cfg(test)]
 mod tests {
-    use super::{Clip, ClipId, ClipPlacement, Command, Key, MAX_CLIP_NAME_CHARS, Note, NoteId, PPQ, Project, TimeSignature, TrackId, any_overlap, clip_name, clip_spans, in_order};
+    use super::{Clip, ClipId, ClipPlacement, Command, Key, MAX_CLIP_NAME_CHARS, Note, NoteId, PPQ, Project, TimeSignature, TrackId, any_overlap, clip_name, clip_spans, in_order, in_place_order, slotted_in_at_their_places};
 
     const BAR: u64 = 4 * PPQ;
     const BEAT: u64 = PPQ;
@@ -894,5 +894,34 @@ mod tests {
         assert!(any_overlap(&[0..BAR, BAR - 1..2 * BAR]));
         assert!(any_overlap(&[0..2 * BAR, BEAT..BAR]));
         assert!(!any_overlap(&[]));
+    }
+
+    fn ids_once_slotted(kept: &[u32], back: &[(usize, u32)]) -> Vec<u32> {
+        let room = || Clip::midi(BAR, Vec::new());
+        let kept = kept.iter().map(|id| (ClipId(*id), room())).collect();
+        let back = back.iter().map(|(place, id)| (*place, ClipId(*id), room())).collect();
+        slotted_in_at_their_places(kept, back).into_iter().map(|(id, _)| id.0).collect()
+    }
+
+    #[test]
+    fn clips_handed_back_in_place_order_are_slotted_in_among_the_kept_ones_each_at_its_place() {
+        assert_eq!(ids_once_slotted(&[1, 2, 3], &[(0, 10), (2, 11), (5, 12)]), [10, 1, 11, 2, 3, 12]);
+        assert_eq!(ids_once_slotted(&[1, 2], &[]), [1, 2]);
+        assert_eq!(ids_once_slotted(&[], &[(0, 10), (1, 11)]), [10, 11]);
+    }
+
+    #[test]
+    fn clips_handed_back_at_places_past_the_end_follow_the_kept_ones_in_their_order() {
+        assert_eq!(ids_once_slotted(&[1], &[(3, 10), (7, 11)]), [1, 10, 11]);
+    }
+
+    #[test]
+    fn clips_are_in_place_order_only_when_each_place_is_past_the_one_before() {
+        let at = |places: &[usize]| places.iter().map(|place| (*place, ClipId(1), Clip::midi(BAR, Vec::new()))).collect::<Vec<_>>();
+        assert!(in_place_order(&at(&[])));
+        assert!(in_place_order(&at(&[4])));
+        assert!(in_place_order(&at(&[0, 2, 5])));
+        assert!(!in_place_order(&at(&[0, 0])));
+        assert!(!in_place_order(&at(&[2, 1])));
     }
 }

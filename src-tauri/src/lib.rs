@@ -1416,14 +1416,8 @@ mod tests {
         assert_eq!(project["sounds"].as_array().map(Vec::len), Some(SOUNDS.len()));
         assert_eq!(project["pads"][0], serde_json::json!({ "pitch": 36, "name": "kick" }));
         assert_eq!(project["pads"].as_array().map(Vec::len), Some(PADS.len()));
-        let kinds: Vec<(String, String)> = KINDS_OF_CHANGE.iter().map(|kind| (kind.name.to_string(), kind.wording.to_string())).collect();
-        let kinds_sent: Vec<(String, String)> = project["kindsOfChange"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|kind| (kind["kind"].as_str().unwrap().to_string(), kind["wording"].as_str().unwrap().to_string()))
-            .collect();
-        assert_eq!(kinds_sent, kinds);
+        let kinds: Vec<serde_json::Value> = KINDS_OF_CHANGE.iter().map(|kind| serde_json::json!({ "kind": kind.name, "wording": kind.wording })).collect();
+        assert_eq!(project["kindsOfChange"], serde_json::Value::from(kinds));
         assert_eq!(
             project["notes"][0],
             serde_json::json!({ "clipId": 1, "noteId": 1, "trackId": 2, "pitch": 45, "startTick": 0, "durationTicks": 3600, "velocity": 90 })

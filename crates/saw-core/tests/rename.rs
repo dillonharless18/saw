@@ -1,7 +1,7 @@
 mod common;
 
 use common::{four_four, BAR, C4, QUARTER};
-use saw_core::{Clip, ClipChange, ClipId, Command, Note, NotesWrite, Project, Session, TrackId, MAX_CLIP_NAME_CHARS};
+use saw_core::{Clip, ClipChange, ClipId, Command, HandStep, Note, NotesWrite, Project, Session, TrackId, MAX_CLIP_NAME_CHARS};
 
 const BARS: u32 = 8;
 const BAR_5: u64 = 4 * BAR;
@@ -136,6 +136,19 @@ fn a_rename_by_hand_keeps_an_open_proposal_open_and_so_do_its_undo_and_redo() {
     bass.session.redo().unwrap();
     assert_eq!(bass.session.proposal(), Some(&open));
     assert!(bass.session.set_aside().is_empty());
+}
+
+#[test]
+fn the_gate_does_not_ask_before_a_rename_by_hand_or_its_undo_and_redo_with_a_proposal_open() {
+    let mut bass = bass_in_two_clips();
+    open_proposal(&mut bass);
+    let renaming = Command::RenameClip { clip: bass.verse, name: "Verse".to_string() };
+
+    assert!(!bass.session.would_set_aside(&HandStep::Edit(vec![renaming])));
+    rename(&mut bass.session, bass.verse, "Verse").unwrap();
+    assert!(!bass.session.would_set_aside(&HandStep::Undo));
+    bass.session.undo().unwrap();
+    assert!(!bass.session.would_set_aside(&HandStep::Redo));
 }
 
 #[test]

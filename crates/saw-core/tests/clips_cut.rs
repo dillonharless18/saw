@@ -1,6 +1,6 @@
 mod common;
 
-use common::{clip_ids_in_list_order, four_four, placed, saved_json, BAR, C4, E4, G4, QUARTER};
+use common::{clip_ids_in_list_order, four_four_bars_long, placed, quarter_note, saved_json, BAR, C4, E4, G4, QUARTER};
 use saw_core::{Clip, ClipChange, ClipEdge, ClipId, ClipPlacement, Command, Note, NoteRef, Project, Session, TrackId, Transform, TransformError, TransformTarget};
 
 const BARS: u32 = 16;
@@ -25,13 +25,8 @@ struct Keys {
     chorus: ClipId,
 }
 
-fn note(pitch: u8, start_tick: u64) -> Note {
-    Note::new(pitch, start_tick, QUARTER, 100)
-}
-
 fn keys_with(intro: Vec<Note>, fill: Vec<Note>, chorus: Vec<Note>) -> Keys {
-    let mut project = four_four();
-    project.apply(Command::SetLength { bars: BARS }).expect("an empty project can be lengthened");
+    let mut project = four_four_bars_long(BARS);
     let track = project.add_track("Keys");
     let intro = project.add_clip(Clip::midi(FOUR_BARS, intro).named("Intro"));
     let fill = project.add_clip(Clip::midi(BAR, fill).named("Fill"));
@@ -43,9 +38,9 @@ fn keys_with(intro: Vec<Note>, fill: Vec<Note>, chorus: Vec<Note>) -> Keys {
 }
 
 fn intro_fill_and_chorus() -> Keys {
-    let intro = vec![note(C4, 0), note(E4, BAR_3)];
-    let fill = vec![note(C4, 0), note(G4, QUARTER)];
-    let chorus = vec![note(C4, 0), note(E4, BAR), note(G4, 4 * BAR), note(C4, 5 * BAR), note(E4, 7 * BAR)];
+    let intro = vec![quarter_note(C4, 0), quarter_note(E4, BAR_3)];
+    let fill = vec![quarter_note(C4, 0), quarter_note(G4, QUARTER)];
+    let chorus = vec![quarter_note(C4, 0), quarter_note(E4, BAR), quarter_note(G4, 4 * BAR), quarter_note(C4, 5 * BAR), quarter_note(E4, 7 * BAR)];
     keys_with(intro, fill, chorus)
 }
 
@@ -215,7 +210,7 @@ fn claudes_card_has_one_line_per_clip_cut_in_the_order_they_play() {
 
 #[test]
 fn claudes_card_words_a_clip_cut_by_one_bar_or_with_no_notes_there_and_one_taken_out_with_one_note_or_none() {
-    let mut keys = keys_with(Vec::new(), vec![note(C4, 0)], vec![note(C4, 0)]);
+    let mut keys = keys_with(Vec::new(), vec![quarter_note(C4, 0)], vec![quarter_note(C4, 0)]);
 
     assert_eq!(
         claude_moves(&mut keys, 9, 4),
@@ -235,8 +230,8 @@ fn claudes_card_words_a_clip_cut_by_one_bar_or_with_no_notes_there_and_one_taken
 
 #[test]
 fn claudes_card_counts_only_the_notes_the_cut_hides_not_those_hidden_before() {
-    let already_past_its_end = note(G4, EIGHT_BARS + QUARTER);
-    let chorus = vec![note(C4, 0), note(G4, 4 * BAR), note(C4, 5 * BAR), note(E4, 7 * BAR), already_past_its_end];
+    let already_past_its_end = quarter_note(G4, EIGHT_BARS + QUARTER);
+    let chorus = vec![quarter_note(C4, 0), quarter_note(G4, 4 * BAR), quarter_note(C4, 5 * BAR), quarter_note(E4, 7 * BAR), already_past_its_end];
     let mut keys = keys_with(Vec::new(), Vec::new(), chorus);
 
     assert_eq!(
@@ -259,12 +254,11 @@ struct Pad {
 }
 
 fn pad_and_lead(pad_length: u64, lead_length: u64) -> Pad {
-    let mut project = four_four();
-    project.apply(Command::SetLength { bars: PAD_BARS }).expect("an empty project can be lengthened");
+    let mut project = four_four_bars_long(PAD_BARS);
     let track = project.add_track("Keys");
-    let pad_notes = vec![note(C4, 0), note(E4, BAR_9), note(G4, BAR_11), note(C4, BAR_13), note(E4, BAR_15 + QUARTER)];
+    let pad_notes = vec![quarter_note(C4, 0), quarter_note(E4, BAR_9), quarter_note(G4, BAR_11), quarter_note(C4, BAR_13), quarter_note(E4, BAR_15 + QUARTER)];
     let pad = project.add_clip(Clip::midi(pad_length, pad_notes.into_iter().filter(|n| n.start_tick < pad_length).collect()).named("Pad"));
-    let lead = project.add_clip(Clip::midi(lead_length, vec![note(G4, 0)]).named("Lead"));
+    let lead = project.add_clip(Clip::midi(lead_length, vec![quarter_note(G4, 0)]).named("Lead"));
     project.place_clip(track, pad, 0);
     project.place_clip(track, lead, BAR_17);
     Pad { session: Session::new(project), track, pad, lead }
@@ -626,7 +620,7 @@ fn claudes_card_words_a_trim_of_one_bar_with_one_note_there_or_none() {
         Ok("It trimmed \"Chorus\" to start at bar 10; its 1 note in bar 9 is hidden".to_string())
     );
 
-    let mut no_notes_there = keys_with(Vec::new(), Vec::new(), vec![note(C4, BAR)]);
+    let mut no_notes_there = keys_with(Vec::new(), Vec::new(), vec![quarter_note(C4, BAR)]);
     assert_eq!(
         claude_moves(&mut no_notes_there, 6, 9).map(|lines| lines[1].clone()),
         Ok("It trimmed \"Chorus\" to start at bar 10; it had no notes in bar 9".to_string())

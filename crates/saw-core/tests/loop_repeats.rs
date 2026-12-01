@@ -1,7 +1,7 @@
 mod common;
 
-use common::{BAR, C4, E4, QUARTER, add_sixteenth, four_four};
-use saw_core::{BarsCopy, Clip, ClipId, ClipPlacement, Command, CommandError, CopyError, HeardNote, Note, NoteRef, NotesWrite, Project, Session, TrackId, WriteError};
+use common::{BAR, C4, E4, QUARTER, add_sixteenth, four_four_bars_long, quarter_note};
+use saw_core::{BarsCopy, Clip, ClipId, ClipPlacement, Command, CommandError, CopyError, HeardNote, NoteRef, NotesWrite, Project, Session, TrackId, WriteError};
 
 const BARS: u32 = 16;
 const BAR_3: u64 = 2 * BAR;
@@ -18,24 +18,14 @@ struct Looped {
     riff: ClipId,
 }
 
-fn note(pitch: u8, start_tick: u64) -> Note {
-    Note::new(pitch, start_tick, QUARTER, 100)
-}
-
-fn sixteen_bars() -> Project {
-    let mut p = four_four();
-    p.apply(Command::SetLength { bars: BARS }).expect("an empty project can be lengthened");
-    p
-}
-
 fn place_looping(p: &mut Project, track: TrackId, clip: ClipId, start_tick: u64, loop_ticks: u64) {
     p.place(track, ClipPlacement::at(clip, start_tick).looping_over(loop_ticks));
 }
 
 fn a_one_bar_riff_on_bar_3_looping_over(loop_ticks: u64) -> Looped {
-    let mut p = sixteen_bars();
+    let mut p = four_four_bars_long(BARS);
     let track = p.add_track("Keys");
-    let riff = p.add_clip(Clip::midi(BAR, vec![note(C4, 0), note(E4, LAST_QUARTER)]).named("Riff"));
+    let riff = p.add_clip(Clip::midi(BAR, vec![quarter_note(C4, 0), quarter_note(E4, LAST_QUARTER)]).named("Riff"));
     place_looping(&mut p, track, riff, BAR_3, loop_ticks);
     Looped { session: Session::new(p), track, riff }
 }

@@ -22,6 +22,16 @@ pub fn four_four() -> Project {
     Project::new(120.0, TimeSignature::new(4, 4))
 }
 
+pub fn four_four_bars_long(bars: u32) -> Project {
+    let mut project = four_four();
+    project.apply(Command::SetLength { bars }).expect("an empty project can be lengthened");
+    project
+}
+
+pub fn quarter_note(pitch: u8, start_tick: u64) -> Note {
+    Note::new(pitch, start_tick, QUARTER, 100)
+}
+
 pub struct OneClip {
     pub project: Project,
     pub track: TrackId,
@@ -46,8 +56,7 @@ pub const GAP_FIXTURE_SECOND_CLIP_START: u64 = 6 * BAR;
 pub const GAP_FIXTURE_CLIP_NAMES: [&str; 2] = ["Verse", "Chorus"];
 
 pub fn two_clips_with_a_gap(first: Vec<Note>, second: Vec<Note>) -> (Project, TrackId) {
-    let mut project = four_four();
-    project.apply(Command::SetLength { bars: GAP_FIXTURE_BARS }).expect("an empty project can be lengthened");
+    let mut project = four_four_bars_long(GAP_FIXTURE_BARS);
     let track = project.add_track("Synth");
     let clips = [(first, FIXTURE_CLIP_START), (second, GAP_FIXTURE_SECOND_CLIP_START)];
     for ((notes, at_tick), name) in clips.into_iter().zip(GAP_FIXTURE_CLIP_NAMES) {

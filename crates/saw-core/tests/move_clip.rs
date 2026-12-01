@@ -1,7 +1,7 @@
 mod common;
 
-use common::{four_four, placed, BAR, C4, E4, G4, QUARTER};
-use saw_core::{Clip, ClipChange, ClipId, Command, HandStep, Note, NoteRef, NotesWrite, Project, Session, TrackId, WhySetAside};
+use common::{four_four_bars_long, placed, quarter_note, BAR, C4, E4, G4, QUARTER};
+use saw_core::{Clip, ClipChange, ClipId, Command, HandStep, NoteRef, NotesWrite, Project, Session, TrackId, WhySetAside};
 
 const BARS: u32 = 16;
 const FOUR_BARS: u64 = 4 * BAR;
@@ -21,16 +21,11 @@ struct Keys {
     chorus: ClipId,
 }
 
-fn note(pitch: u8, start_tick: u64) -> Note {
-    Note::new(pitch, start_tick, QUARTER, 100)
-}
-
 fn verse_then_a_gap_then_chorus() -> Keys {
-    let mut project = four_four();
-    project.apply(Command::SetLength { bars: BARS }).expect("an empty project can be lengthened");
+    let mut project = four_four_bars_long(BARS);
     let track = project.add_track("Keys");
-    let verse = project.add_clip(Clip::midi(FOUR_BARS, vec![note(C4, 0)]).named("Verse"));
-    let chorus_notes = vec![note(C4, 0), note(E4, QUARTER), note(G4, THIRD_BAR_OF_THE_CLIP)];
+    let verse = project.add_clip(Clip::midi(FOUR_BARS, vec![quarter_note(C4, 0)]).named("Verse"));
+    let chorus_notes = vec![quarter_note(C4, 0), quarter_note(E4, QUARTER), quarter_note(G4, THIRD_BAR_OF_THE_CLIP)];
     let chorus = project.add_clip(Clip::midi(FOUR_BARS, chorus_notes).named("Chorus"));
     project.place_clip(track, verse, 0);
     project.place_clip(track, chorus, BAR_9);
@@ -233,8 +228,7 @@ fn claudes_move_of_a_one_bar_clip_names_its_bars_singly() {
 
 #[test]
 fn claudes_move_keeps_a_clip_off_the_bar_line_off_it_by_as_much() {
-    let mut project = four_four();
-    project.apply(Command::SetLength { bars: BARS }).unwrap();
+    let mut project = four_four_bars_long(BARS);
     let track = project.add_track("Keys");
     let clip = project.add_clip(Clip::midi(BAR, Vec::new()).named("Pickup"));
     project.place_clip(track, clip, BAR_9 + QUARTER);

@@ -1,7 +1,7 @@
 mod common;
 
-use common::{four_four, placed, saved_json, BAR, C4, E4, G4, QUARTER};
-use saw_core::{Clip, ClipChange, ClipId, Command, HandStep, Note, NotesWrite, Project, Session, TrackId, WhySetAside};
+use common::{four_four_bars_long, placed, quarter_note, saved_json, BAR, C4, E4, G4, QUARTER};
+use saw_core::{Clip, ClipChange, ClipId, Command, HandStep, NotesWrite, Project, Session, TrackId, WhySetAside};
 
 const BARS: u32 = 16;
 const PROJECT_END: u64 = 16 * BAR;
@@ -25,17 +25,12 @@ struct Keys {
     chorus: ClipId,
 }
 
-fn note(pitch: u8, start_tick: u64) -> Note {
-    Note::new(pitch, start_tick, QUARTER, 100)
-}
-
 fn intro_fill_and_chorus() -> Keys {
-    let mut project = four_four();
-    project.apply(Command::SetLength { bars: BARS }).expect("an empty project can be lengthened");
+    let mut project = four_four_bars_long(BARS);
     let track = project.add_track("Keys");
-    let intro = project.add_clip(Clip::midi(FOUR_BARS, vec![note(C4, 0), note(E4, BAR_3)]).named("Intro"));
-    let fill = project.add_clip(Clip::midi(ONE_BAR, vec![note(C4, 0), note(G4, QUARTER)]).named("Fill"));
-    let chorus = project.add_clip(Clip::midi(EIGHT_BARS, vec![note(C4, 0), note(E4, BAR), note(G4, 4 * BAR), note(C4, 5 * BAR)]).named("Chorus"));
+    let intro = project.add_clip(Clip::midi(FOUR_BARS, vec![quarter_note(C4, 0), quarter_note(E4, BAR_3)]).named("Intro"));
+    let fill = project.add_clip(Clip::midi(ONE_BAR, vec![quarter_note(C4, 0), quarter_note(G4, QUARTER)]).named("Fill"));
+    let chorus = project.add_clip(Clip::midi(EIGHT_BARS, vec![quarter_note(C4, 0), quarter_note(E4, BAR), quarter_note(G4, 4 * BAR), quarter_note(C4, 5 * BAR)]).named("Chorus"));
     project.place_clip(track, intro, 0);
     project.place_clip(track, fill, BAR_6);
     project.place_clip(track, chorus, BAR_9);

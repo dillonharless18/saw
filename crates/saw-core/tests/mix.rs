@@ -77,7 +77,7 @@ fn volume_only_turns_a_track_down_from_silent_up_to_as_written_at_the_top_of_the
     assert_eq!(REST_VOLUME, 1.0, "a fader rests at its top");
 
     set(&mut s, synth, TrackSetting::Volume(0.0));
-    set(&mut s, bass, TrackSetting::Volume(0.5));
+    set(&mut s, bass, TrackSetting::Volume(HALF_WAY_UP_THE_FADER));
     set(&mut s, lead, TrackSetting::Volume(0.9));
     set(&mut s, lead, TrackSetting::Volume(1.0));
 
@@ -114,7 +114,7 @@ fn a_setting_is_not_an_undo_step_and_undo_does_not_touch_it() {
         .unwrap();
 
     set(&mut s, bass, TrackSetting::Muted(true));
-    set(&mut s, bass, TrackSetting::Volume(0.5));
+    set(&mut s, bass, TrackSetting::Volume(HALF_WAY_UP_THE_FADER));
     s.set_others_shown(false);
     assert_eq!(s.done_step_ids().len(), steps.len() + 1, "only the note is a step");
 
@@ -456,30 +456,34 @@ fn a_volume_past_the_top_is_said_before_settings_the_track_already_has() {
     assert_eq!(refused, MixError::BadVolume { percent: 101 });
 }
 
+const TWO_OCTAVES: u8 = 24;
+const HALF_WAY_UP_THE_FADER: f32 = 0.5;
+const A_QUARTER_OF_FULL_LEVEL: f32 = 0.25;
+
 fn bass_and_keys_each_with_a_note() -> (Project, TrackId, TrackId) {
     let mut p = Project::new(120.0, TimeSignature::new(4, 4));
     let bass = p.add_track_playing("Bass", Sound::Bass);
     let keys = p.add_track_playing("Keys", Sound::ElectricPiano);
-    for (track, pitch) in [(bass, C4 - 24), (keys, C4)] {
+    for (track, pitch) in [(bass, C4 - TWO_OCTAVES), (keys, C4)] {
         let clip = p.add_clip(Clip::midi(SIXTEENTH, vec![Note::new(pitch, 0, SIXTEENTH, 100)]));
         p.place_clip(track, clip, 0);
     }
     (p, bass, keys)
 }
 
-fn setting(p: &mut Project, track: TrackId, setting: TrackSetting) {
+fn set_on_project(p: &mut Project, track: TrackId, setting: TrackSetting) {
     p.set_track_setting(track, setting).expect("the setting is one a track can have");
 }
 
 #[test]
 fn a_track_alone_is_the_project_with_only_that_track_and_its_notes_heard_at_its_volume_whatever_its_mute() {
     let (mut p, bass, keys) = bass_and_keys_each_with_a_note();
-    setting(&mut p, keys, TrackSetting::Muted(true));
-    setting(&mut p, keys, TrackSetting::Volume(0.5));
+    set_on_project(&mut p, keys, TrackSetting::Muted(true));
+    set_on_project(&mut p, keys, TrackSetting::Volume(HALF_WAY_UP_THE_FADER));
 
     let alone = p.track_alone(keys);
 
-    assert_eq!(alone.track_levels(), vec![(keys, 0.25)], "a half-way fader plays at a quarter, as in playback");
+    assert_eq!(alone.track_levels(), vec![(keys, A_QUARTER_OF_FULL_LEVEL)], "a half-way fader plays at a quarter, as in playback");
     let notes = alone.timeline_notes();
     assert_eq!(notes.len(), 1);
     assert_eq!((notes[0].track, notes[0].pitch), (keys, C4));
@@ -491,7 +495,7 @@ fn a_track_alone_is_the_project_with_only_that_track_and_its_notes_heard_at_its_
 #[test]
 fn a_track_alone_is_heard_when_another_track_is_soloed_and_when_it_is_soloed_itself() {
     let (mut p, bass, keys) = bass_and_keys_each_with_a_note();
-    setting(&mut p, bass, TrackSetting::Soloed(true));
+    set_on_project(&mut p, bass, TrackSetting::Soloed(true));
 
     assert_eq!(p.track_alone(keys).track_levels(), vec![(keys, 1.0)]);
     assert_eq!(p.track_alone(bass).track_levels(), vec![(bass, 1.0)]);

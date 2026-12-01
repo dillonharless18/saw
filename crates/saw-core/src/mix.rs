@@ -15,6 +15,10 @@ impl Track {
     pub(crate) fn volume_percent(&self) -> u8 {
         (self.volume / REST_VOLUME * 100.0).round() as u8
     }
+
+    fn heard_alone(&self) -> Track {
+        Track { muted: false, soloed: false, ..self.clone() }
+    }
 }
 
 impl Project {
@@ -60,13 +64,9 @@ impl Project {
     }
 
     pub fn track_alone(&self, track: TrackId) -> Project {
-        let tracks = self.tracks.iter().filter(|t| t.id == track).map(heard_alone).collect();
+        let tracks = self.tracks.iter().filter(|t| t.id == track).map(Track::heard_alone).collect();
         Project { tracks, ..self.clone() }
     }
-}
-
-fn heard_alone(track: &Track) -> Track {
-    Track { muted: false, soloed: false, ..track.clone() }
 }
 
 fn set_reporting_change<T: PartialEq>(slot: &mut T, value: T) -> bool {

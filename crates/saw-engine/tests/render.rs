@@ -160,7 +160,7 @@ fn the_stems_of_three_tracks_below_full_scale_sum_to_the_whole_render() {
     assert_eq!(heard_from(synth_stem, frame_of_bar(4), BAR_FRAMES_AT_120_BPM), 0.0, "the synth's stem holds no kick");
 }
 
-fn set(project: &mut Project, track: TrackId, setting: TrackSetting) {
+fn set_on_project(project: &mut Project, track: TrackId, setting: TrackSetting) {
     project.set_track_setting(track, setting).expect("the setting is one a track can have");
 }
 
@@ -169,10 +169,10 @@ fn a_muted_tracks_stem_is_heard_as_if_unmuted_and_soloing_another_track_does_not
     let ThreeTracks { mut project, synth, drums, .. } = synth_bass_and_drums_well_below_full_scale();
     let unmuted = render_stem(&project, synth, &[]);
 
-    set(&mut project, synth, TrackSetting::Muted(true));
+    set_on_project(&mut project, synth, TrackSetting::Muted(true));
     let muted = render_stem(&project, synth, &[]);
-    set(&mut project, synth, TrackSetting::Muted(false));
-    set(&mut project, drums, TrackSetting::Soloed(true));
+    set_on_project(&mut project, synth, TrackSetting::Muted(false));
+    set_on_project(&mut project, drums, TrackSetting::Soloed(true));
     let another_soloed = render_stem(&project, synth, &[]);
 
     assert!(heard_from(&unmuted, 0, QUARTER_FRAMES_AT_120_BPM) > AUDIBLE);
@@ -187,11 +187,11 @@ const A_QUARTER_OF_FULL_LEVEL: f32 = 0.25;
 fn a_track_half_way_up_its_fader_is_heard_in_its_stem_at_the_level_playback_gives_it() {
     let ThreeTracks { mut project, synth, bass, drums } = synth_bass_and_drums_well_below_full_scale();
     let at_the_top = render_stem(&project, synth, &[]);
-    set(&mut project, synth, TrackSetting::Volume(HALF_WAY_UP_THE_FADER));
+    set_on_project(&mut project, synth, TrackSetting::Volume(HALF_WAY_UP_THE_FADER));
 
     let stem = render_stem(&project, synth, &[]);
-    set(&mut project, bass, TrackSetting::Muted(true));
-    set(&mut project, drums, TrackSetting::Muted(true));
+    set_on_project(&mut project, bass, TrackSetting::Muted(true));
+    set_on_project(&mut project, drums, TrackSetting::Muted(true));
     let played_with_the_others_muted = render_to_the_end(&project, &[]);
 
     let frames = stem.frames.len().max(played_with_the_others_muted.frames.len());
@@ -234,4 +234,19 @@ fn the_stem_of_a_track_playing_a_full_scale_tone_twice_over_is_held_within_full_
 
 fn average_level(frames: &[Stereo]) -> f32 {
     frames.iter().map(|frame| frame.left.abs() + frame.right.abs()).sum::<f32>() / (2 * frames.len()) as f32
+}
+
+#[test]
+fn a_stem_holds_no_audio_of_another_track_handed_in_with_its_own() {
+    let mut project = eight_bars_at_120_bpm_cycling(1, 3);
+    let (imported, other) = (project.add_track("Imported"), project.add_track("Other"));
+    let tone = full_scale_tone(BAR_FRAMES_AT_120_BPM);
+    let its_own = the_tone_from_bar_1(imported, &tone, 0);
+    let every_tracks = [its_own.clone(), the_tone_from_bar_1(other, &tone, A_FRAME_LATER_IN_THE_TONE)];
+
+    let stem = render_stem(&project, imported, &every_tracks);
+
+    assert_eq!(stem, render_stem(&project, imported, &[its_own]));
+    let the_others_stem = render_stem(&project, other, &every_tracks);
+    assert!(heard_from(&the_others_stem, 0, QUARTER_FRAMES_AT_120_BPM) > AUDIBLE, "the other's audio is there to leave out");
 }

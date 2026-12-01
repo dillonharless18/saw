@@ -232,9 +232,14 @@ fn escaped_inside_the_context(c: char) -> String {
         '\n' => "\\n".to_string(),
         '\r' => "\\r".to_string(),
         '\t' => "\\t".to_string(),
-        c if c == '<' || c == '>' || c.is_control() => format!("\\u{:04x}", c as u32),
+        '<' | '>' => by_its_code_point(c),
+        c if c.is_control() => by_its_code_point(c),
         c => c.to_string(),
     }
+}
+
+fn by_its_code_point(c: char) -> String {
+    format!("\\u{:04x}", c as u32)
 }
 
 pub fn quoted_name(name: &str) -> String {

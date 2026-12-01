@@ -317,7 +317,7 @@ export interface TickRange {
   endTick: number;
 }
 
-export function cycleFromDrag(fromTick: number, toTick: number, unit: number, lengthTicks: number): TickRange {
+export function unitsSpanned(fromTick: number, toTick: number, unit: number, lengthTicks: number): TickRange {
   const lastUnitStart = Math.ceil(lengthTicks / unit) * unit - unit;
   const low = Math.min(fromTick, toTick);
   const high = Math.max(fromTick, toTick);

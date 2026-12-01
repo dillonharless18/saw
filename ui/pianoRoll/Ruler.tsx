@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import { cycleFromDrag, gridPoint, rulerTick, xToTick, type Meter, type TickRange, type Viewport } from "./geometry";
+import { unitsSpanned, gridPoint, rulerTick, xToTick, type Meter, type TickRange, type Viewport } from "./geometry";
 import { paintRuler, rulerColours } from "./paintRuler";
 import { RULER_HEIGHT, rulerPicture } from "./rulerPicture";
 
@@ -74,7 +74,7 @@ export function Ruler(props: RulerProps) {
       dragging ||= Math.abs(x - originX!) >= DRAG_START_PX;
       if (!dragging) return null;
       const unit = pointer.altKey ? m.ticksPerBeat : m.ticksPerBar;
-      return cycleFromDrag(fromTick, xToTick(x, view), unit, length);
+      return unitsSpanned(fromTick, xToTick(x, view), unit, length);
     }
     function onMove(pointer: MouseEvent) {
       const range = cycleSoFar(pointer);

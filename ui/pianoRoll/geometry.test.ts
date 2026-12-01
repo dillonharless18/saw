@@ -21,7 +21,7 @@ import {
   type Viewport,
   rulerMarks,
   rulerTick,
-  cycleFromDrag,
+  unitsSpanned,
   rowInKey,
   semitoneRows,
 } from "./geometry";
@@ -219,26 +219,26 @@ describe("the cycle a drag on the ruler means", () => {
   const EIGHT_BARS = 8 * BAR;
 
   it("covers every bar the drag touched", () => {
-    expect(cycleFromDrag(2 * BAR + 100, 3 * BAR + 100, BAR, EIGHT_BARS)).toEqual({ startTick: 2 * BAR, endTick: 4 * BAR });
+    expect(unitsSpanned(2 * BAR + 100, 3 * BAR + 100, BAR, EIGHT_BARS)).toEqual({ startTick: 2 * BAR, endTick: 4 * BAR });
   });
 
   it("is the same whichever way the drag went", () => {
-    expect(cycleFromDrag(3 * BAR + 100, 2 * BAR + 100, BAR, EIGHT_BARS)).toEqual({ startTick: 2 * BAR, endTick: 4 * BAR });
+    expect(unitsSpanned(3 * BAR + 100, 2 * BAR + 100, BAR, EIGHT_BARS)).toEqual({ startTick: 2 * BAR, endTick: 4 * BAR });
   });
 
   it("is one unit when the drag stays inside one", () => {
-    expect(cycleFromDrag(BAR + 10, BAR + 900, BAR, EIGHT_BARS)).toEqual({ startTick: BAR, endTick: 2 * BAR });
-    expect(cycleFromDrag(BAR + 10, BAR + 900, BEAT, EIGHT_BARS)).toEqual({ startTick: BAR, endTick: BAR + BEAT });
+    expect(unitsSpanned(BAR + 10, BAR + 900, BAR, EIGHT_BARS)).toEqual({ startTick: BAR, endTick: 2 * BAR });
+    expect(unitsSpanned(BAR + 10, BAR + 900, BEAT, EIGHT_BARS)).toEqual({ startTick: BAR, endTick: BAR + BEAT });
   });
 
   it("does not take in the next bar when the drag ends exactly on a bar line", () => {
-    expect(cycleFromDrag(BAR + 10, 2 * BAR, BAR, EIGHT_BARS)).toEqual({ startTick: BAR, endTick: 2 * BAR });
+    expect(unitsSpanned(BAR + 10, 2 * BAR, BAR, EIGHT_BARS)).toEqual({ startTick: BAR, endTick: 2 * BAR });
   });
 
   it("stays inside the project and is never empty", () => {
-    expect(cycleFromDrag(7 * BAR + 10, 12 * BAR, BAR, EIGHT_BARS)).toEqual({ startTick: 7 * BAR, endTick: EIGHT_BARS });
-    expect(cycleFromDrag(-500, BAR - 10, BAR, EIGHT_BARS)).toEqual({ startTick: 0, endTick: BAR });
-    expect(cycleFromDrag(9 * BAR, 10 * BAR, BAR, EIGHT_BARS)).toEqual({ startTick: 7 * BAR, endTick: EIGHT_BARS });
+    expect(unitsSpanned(7 * BAR + 10, 12 * BAR, BAR, EIGHT_BARS)).toEqual({ startTick: 7 * BAR, endTick: EIGHT_BARS });
+    expect(unitsSpanned(-500, BAR - 10, BAR, EIGHT_BARS)).toEqual({ startTick: 0, endTick: BAR });
+    expect(unitsSpanned(9 * BAR, 10 * BAR, BAR, EIGHT_BARS)).toEqual({ startTick: 7 * BAR, endTick: EIGHT_BARS });
   });
 });
 

@@ -1,0 +1,43 @@
+# 28. A placement plays its clip from an offset
+
+## Context
+
+Clips ticket 29: a clip moved over the start of another trims that
+clip's start, and the notes it still plays must sound where they did.
+Its notes are kept, the covered ones hidden, as a shortened clip keeps
+the notes past its end (clips ticket 03). Trimming a clip's start by
+hand (clips ticket 32) and splitting an audio clip (clips ticket 57)
+need the same thing: a clip heard from part way in.
+
+## Decision
+
+- **The offset is on the placement.** `ClipPlacement` (ADR 7) holds
+  `offset_ticks`, the clip tick it starts playing from, beside the
+  timeline tick it starts at. The notes keep their clip ticks.
+- **A clip's length stays how long it plays.** A placement plays the
+  clip ticks `offset..offset + length` at the timeline ticks
+  `start..start + length`. `ClipPlacement::clip_ticks` and
+  `ClipPlacement::ticks_played` give these two ranges, and every caller
+  asks them rather than counting from clip tick 0 or adding the length
+  to the start itself. `to_timeline` and `to_clip` shift by the offset.
+- **A trim changes the clip and its placement in one step.** The
+  placement moves to where the moved clip ends and its offset grows by
+  as much; the clip's length shrinks by the same. One `RestoreClips`
+  carries both, so one undo puts both back.
+- **Notes before the offset are hidden, as notes past the end are.** A
+  note may not be added, moved or quantised into either part, but one
+  already hidden may stay hidden, and undo may put one back there.
+- **Saved within version 2.** A placement's `offset_ticks` is written
+  only when it is not 0, so a file with no trimmed clip is saved byte
+  for byte as before, and a version 2 file without it opens with every
+  offset 0.
+
+## Consequences
+
+- A clip moved again keeps its offset, so it plays the same notes.
+- A clip placed twice shares one length between its placements, so a
+  trim of one placement shortens what the other plays. Only a
+  hand-made file places a clip twice (bugs 42, 45 and 46).
+- A note hidden before the offset has no place on the timeline;
+  `to_timeline` stops at 0 rather than going below it, and the callers
+  that could meet such a note leave it where it is.

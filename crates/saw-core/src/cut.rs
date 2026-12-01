@@ -7,12 +7,13 @@ pub(crate) enum Cut {
     Shortened { placement: ClipPlacement, ends_at: u64 },
     TakenOut { placement: ClipPlacement },
     Split { placement: ClipPlacement, ends_at: u64, after_starts: u64 },
+    Trimmed { placement: ClipPlacement, starts_at: u64 },
 }
 
 impl Cut {
     pub(crate) fn placement(&self) -> ClipPlacement {
         match self {
-            Cut::Shortened { placement, .. } | Cut::TakenOut { placement } | Cut::Split { placement, .. } => *placement,
+            Cut::Shortened { placement, .. } | Cut::TakenOut { placement } | Cut::Split { placement, .. } | Cut::Trimmed { placement, .. } => *placement,
         }
     }
 
@@ -25,7 +26,7 @@ impl Cut {
 enum Under {
     Untouched,
     Cut(Cut),
-    NotYet,
+    ItsOwn,
 }
 
 fn under(placement: ClipPlacement, length_ticks: u64, covered: &Range<u64>) -> Under {
@@ -41,14 +42,14 @@ fn under(placement: ClipPlacement, length_ticks: u64, covered: &Range<u64>) -> U
         (None, None) => Under::Cut(Cut::TakenOut { placement }),
         (Some(ends_at), None) => Under::Cut(Cut::Shortened { placement, ends_at }),
         (Some(ends_at), Some(after_starts)) => Under::Cut(Cut::Split { placement, ends_at, after_starts }),
-        (None, Some(_)) => Under::NotYet,
+        (None, Some(starts_at)) => Under::Cut(Cut::Trimmed { placement, starts_at }),
     }
 }
 
 fn under_the_moving_clip(placement: ClipPlacement, length_ticks: u64, covered: &Range<u64>) -> Under {
     match under(placement, length_ticks, covered) {
         Under::Untouched => Under::Untouched,
-        Under::Cut(_) | Under::NotYet => Under::NotYet,
+        Under::Cut(_) | Under::ItsOwn => Under::ItsOwn,
     }
 }
 
@@ -56,16 +57,16 @@ pub(crate) fn cuts_under(placed: &[(ClipPlacement, u64)], covered: Range<u64>, e
     let mut in_order: Vec<&(ClipPlacement, u64)> = placed.iter().filter(|(placement, _)| *placement != except).collect();
     in_order.sort_by_key(|(placement, _)| placement.start_tick);
     let mut cuts = Vec::new();
-    let mut not_yet = Vec::new();
+    let mut its_own = Vec::new();
     for (placement, length_ticks) in in_order {
         let judged = if placement.clip == except.clip { under_the_moving_clip } else { under };
         match judged(*placement, *length_ticks, &covered) {
             Under::Untouched => {}
             Under::Cut(cut) => cuts.push(cut),
-            Under::NotYet => not_yet.push(*placement),
+            Under::ItsOwn => its_own.push(*placement),
         }
     }
-    if not_yet.is_empty() { Ok(cuts) } else { Err(not_yet) }
+    if its_own.is_empty() { Ok(cuts) } else { Err(its_own) }
 }
 
 #[cfg(test)]
@@ -109,9 +110,23 @@ mod tests {
     }
 
     #[test]
-    fn a_span_over_a_clips_start_cannot_cut_it_yet() {
-        assert_eq!(under_other(50..150), Under::NotYet);
-        assert_eq!(under_other(100..150), Under::NotYet);
+    fn a_span_over_a_clips_start_trims_it_to_start_where_the_span_ends_even_when_their_starts_meet_exactly() {
+        let trimmed = Under::Cut(Cut::Trimmed { placement: OTHER, starts_at: 50 });
+
+        assert_eq!(under_other(50..150), trimmed);
+        assert_eq!(under_other(100..150), trimmed);
+        assert_eq!(under_other(0..199), Under::Cut(Cut::Trimmed { placement: OTHER, starts_at: 99 }));
+    }
+
+    #[test]
+    fn a_clip_played_from_further_in_is_cut_at_the_clip_ticks_it_plays_there() {
+        let played_from_30 = ClipPlacement { offset_ticks: 30, ..OTHER };
+        let under_it = |covered: Range<u64>| under(played_from_30, OTHER_LENGTH, &covered);
+
+        assert_eq!(under_it(150..300), Under::Cut(Cut::Shortened { placement: played_from_30, ends_at: 80 }));
+        assert_eq!(under_it(120..180), Under::Cut(Cut::Split { placement: played_from_30, ends_at: 50, after_starts: 110 }));
+        assert_eq!(under_it(50..150), Under::Cut(Cut::Trimmed { placement: played_from_30, starts_at: 80 }));
+        assert_eq!(under_it(100..200), Under::Cut(Cut::TakenOut { placement: played_from_30 }));
     }
 
     #[test]
@@ -134,13 +149,6 @@ mod tests {
         assert_eq!(cuts_under(&placed, 150..250, moving), Err(vec![OTHER]));
         assert_eq!(cuts_under(&placed, 0..300, moving), Err(vec![OTHER]));
         assert_eq!(cuts_under(&placed, 120..180, moving), Err(vec![OTHER]));
-    }
-
-    #[test]
-    fn any_clip_that_cannot_be_cut_yet_is_named_instead_of_the_cuts() {
-        let placed = [(OTHER, OTHER_LENGTH)];
-        let moving = ClipPlacement::at(ClipId(3), 400);
-
         assert_eq!(cuts_under(&placed, 50..150, moving), Err(vec![OTHER]));
     }
 }

@@ -205,11 +205,11 @@ pub enum CommandError {
         bar: u32,
         length_bars: u32,
     },
-    LandsOnClips {
+    CoversItself {
         clip: String,
         track: String,
         to: BarSpan,
-        on: Vec<(String, BarSpan)>,
+        also_plays: Vec<BarSpan>,
     },
     NoteExists(NoteRef),
     OutOfRange(Option<NoteRef>),
@@ -252,7 +252,7 @@ impl fmt::Display for CommandError {
             CommandError::StartsPastTheEnd { bar, length_bars } => {
                 write!(f, "the project is {length_bars} bars long, so a clip cannot start at bar {bar}; start it at bar {length_bars} or earlier")
             }
-            CommandError::LandsOnClips { clip, track, to, on } => f.write_str(&lands_on_clips_words(clip, track, to, on)),
+            CommandError::CoversItself { clip, track, to, also_plays } => f.write_str(&covers_itself_words(clip, track, to, also_plays)),
             CommandError::NoteExists(r) => write!(f, "note {} already exists in clip {}", r.note.0, r.clip.0),
             CommandError::OutOfRange(r) => f.write_str(&out_of_range_words(r)),
             CommandError::TooShort(r) => write!(f, "{} would be shorter than one tick", describe(r)),
@@ -350,16 +350,13 @@ fn not_a_split_point_words(clip: &str, track: &str, bar: u32, plays: &BarSpan) -
     format!("bar {bar} is not in {the_clip}, which plays {}. {where_it_can_be}", span_words(plays))
 }
 
-fn lands_on_clips_words(clip: &str, track: &str, to: &BarSpan, on: &[(String, BarSpan)]) -> String {
-    let noun = if on.len() == 1 { "clip" } else { "clips" };
-    let named: Vec<String> = on.iter().map(|(name, plays)| format!("{} ({})", quoted_name(name), span_words(plays))).collect();
+fn covers_itself_words(clip: &str, track: &str, to: &BarSpan, also_plays: &[BarSpan]) -> String {
     format!(
-        "the clip {} on {} cannot move to {}: it would cover the start of the {noun} {}. \
-         A moved clip can cover the end of another clip, or all of it, land inside it, or go into bars with no clip.",
+        "the clip {} on {} cannot move to {}: it would cover itself, where the same clip also plays in {}",
         quoted_name(clip),
         quoted_name(track),
         span_words(to),
-        join_with_and(&named)
+        bars_words(also_plays)
     )
 }
 
@@ -370,13 +367,27 @@ struct Shortened {
 }
 
 fn shortened_words(name: &str, plays: &BarSpan, shortened: &Shortened) -> String {
-    let in_bars = bars_without_the_word(&shortened.hidden_in);
-    let hidden = match shortened.hidden {
-        0 => format!("it had no notes in {in_bars}"),
-        1 => format!("its 1 note in {in_bars} is hidden, not deleted"),
-        many => format!("its {many} notes in {in_bars} are hidden, not deleted"),
-    };
+    let hidden = hidden_words(shortened.hidden, &bars_without_the_word(&shortened.hidden_in), ", not deleted");
     format!("It cut {} ({}) to {}; {hidden}", quoted_name(name), span_words(plays), span_words(&shortened.to))
+}
+
+struct Trimmed {
+    starts_at_bar: u32,
+    hidden_in: BarSpan,
+    hidden: usize,
+}
+
+fn trimmed_words(name: &str, trimmed: &Trimmed) -> String {
+    let hidden = hidden_words(trimmed.hidden, &span_words(&trimmed.hidden_in), "");
+    format!("It trimmed {} to start at bar {}; {hidden}", quoted_name(name), trimmed.starts_at_bar)
+}
+
+fn hidden_words(hidden: usize, in_bars: &str, and_then: &str) -> String {
+    match hidden {
+        0 => format!("it had no notes in {in_bars}"),
+        1 => format!("its 1 note in {in_bars} is hidden{and_then}"),
+        many => format!("its {many} notes in {in_bars} are hidden{and_then}"),
+    }
 }
 
 fn bars_without_the_word(span: &BarSpan) -> String {
@@ -946,7 +957,7 @@ impl Project {
         let on = &self.tracks[self.track_index(track)?];
         let cuts = self
             .cut_under(on, self.ticks_played_by(to), from)
-            .map_err(|not_yet| self.lands_on_clips(on, from, to, not_yet))?;
+            .map_err(|its_own| self.covers_itself(on, from, to, its_own))?;
         Ok(Landing { track, from, to, cuts })
     }
 
@@ -997,6 +1008,12 @@ impl Project {
                     let after_placed = ClipPlacement::at(after_id, placement.to_timeline(after_starts));
                     placements = with_placements_in_order(&placements, &[after_placed]);
                 }
+                Cut::Trimmed { placement, starts_at } => {
+                    let (place, clip) = self.place_and_clip(placement.clip);
+                    let played = placement.clip_ticks(clip.length_ticks);
+                    changed.push((place, placement.clip, Some(Clip { length_ticks: played.end - starts_at, ..clip.clone() })));
+                    placements = with_placements_in_order(&without_placement(&placements, placement), &[placement.trimmed_to(starts_at)]);
+                }
             }
         }
         let gone = taken_out
@@ -1038,6 +1055,14 @@ impl Project {
                 let after = self.bars_within(placement, after_starts..played.end);
                 split_around_words(clip.name(), &plays, &before, &after)
             }
+            Cut::Trimmed { starts_at, .. } => {
+                let trimmed = Trimmed {
+                    starts_at_bar: self.bars_within(placement, starts_at..played.end).first,
+                    hidden_in: self.bars_within(placement, played.start..starts_at),
+                    hidden: clip.notes_starting_within(played.start..starts_at),
+                };
+                trimmed_words(clip.name(), &trimmed)
+            }
         }
     }
 
@@ -1045,12 +1070,12 @@ impl Project {
         self.bars_of(placement.to_timeline(clip_ticks.start)..placement.to_timeline(clip_ticks.end))
     }
 
-    fn lands_on_clips(&self, track: &Track, moving: ClipPlacement, moved: ClipPlacement, landed_on: Vec<ClipPlacement>) -> CommandError {
-        CommandError::LandsOnClips {
+    fn covers_itself(&self, track: &Track, moving: ClipPlacement, moved: ClipPlacement, its_own: Vec<ClipPlacement>) -> CommandError {
+        CommandError::CoversItself {
             clip: self.clip_name(moving.clip),
             track: track.name.clone(),
             to: self.bars_played_by(moved),
-            on: landed_on.into_iter().map(|placed| (self.clip_name(placed.clip), self.bars_played_by(placed))).collect(),
+            also_plays: its_own.into_iter().map(|placed| self.bars_played_by(placed)).collect(),
         }
     }
 
@@ -1345,7 +1370,11 @@ impl Project {
 
     fn quantised_start(&self, r: NoteRef, clip_start: u64, step: u64) -> u64 {
         let placed = self.first_placement_or_at_tick_0(r.clip);
-        let reach = reach_in_clip(clip_start, &self.clip_ticks_of(r.clip));
+        let clip_ticks = self.clip_ticks_of(r.clip);
+        if clip_start < clip_ticks.start {
+            return clip_start;
+        }
+        let reach = reach_in_clip(clip_start, &clip_ticks);
         let start = placed.to_timeline(clip_start);
         let end = quantise_end(start, placed.to_timeline(reach), self.length_ticks());
         let target = nearest_step_within(start, step, placed.start_tick..end);

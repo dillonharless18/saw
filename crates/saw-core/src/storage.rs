@@ -136,6 +136,12 @@ fn glide_ms_is_at_rest(glide_ms: &u64) -> bool {
 struct PlacementFile {
     clip: u32,
     start_tick: u64,
+    #[serde(default, skip_serializing_if = "plays_from_the_clips_start")]
+    offset_ticks: u64,
+}
+
+fn plays_from_the_clips_start(offset_ticks: &u64) -> bool {
+    *offset_ticks == 0
 }
 
 #[derive(Serialize, Deserialize)]
@@ -229,6 +235,7 @@ impl From<&ClipPlacement> for PlacementFile {
         PlacementFile {
             clip: placement.clip.0,
             start_tick: placement.start_tick,
+            offset_ticks: placement.offset_ticks,
         }
     }
 }
@@ -622,7 +629,7 @@ fn check_track_count(tracks: usize) -> Result<(), StorageError> {
 }
 
 fn check_ticks_within_reach(tracks: &[TrackFile], clips: &[ClipFile]) -> Result<(), StorageError> {
-    let placed = tracks.iter().flat_map(|t| &t.placements).map(|p| p.start_tick);
+    let placed = tracks.iter().flat_map(|t| &t.placements).flat_map(|p| [p.start_tick, p.offset_ticks]);
     let clip_lengths = clips.iter().map(|c| c.length_ticks);
     if placed.chain(clip_lengths).any(|ticks| ticks > MAX_TICKS) {
         return Err(damaged("a clip is placed too late or is too long"));
@@ -817,7 +824,10 @@ fn volume_in_range(volume: f32) -> bool {
 
 impl From<&PlacementFile> for ClipPlacement {
     fn from(placement: &PlacementFile) -> Self {
-        ClipPlacement::at(ClipId(placement.clip), placement.start_tick)
+        ClipPlacement {
+            offset_ticks: placement.offset_ticks,
+            ..ClipPlacement::at(ClipId(placement.clip), placement.start_tick)
+        }
     }
 }
 

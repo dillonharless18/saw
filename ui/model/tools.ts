@@ -430,7 +430,8 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip">, onApplied: (r
         "to_bar; its notes go with it. Moved over the end of another clip, it shortens that clip, whose notes in the " +
         "bars it covers are hidden, not deleted; moved over all of another, it takes that clip out with its notes; " +
         "landing inside another clip, it splits that clip around itself, the part after a clip of its own with the " +
-        "same name, holding the notes from the moved clip's end on; a move over another clip's start is refused. " +
+        "same name, holding the notes from the moved clip's end on; moved over another clip's start, it trims that clip " +
+        "to start where the moved clip ends, its notes before there hidden, not deleted, and the rest heard where they were. " +
         "The result has a line for each clip cut: say " +
         "what was cut. Never move a clip over another to make room unless the user asked for that. A move must start " +
         "inside the project; notes it carries past the project's end are kept but not heard. A " +

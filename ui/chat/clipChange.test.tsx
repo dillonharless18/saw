@@ -138,7 +138,8 @@ describe("what Claude is told about the clips it changes", () => {
     expect(SYSTEM_PROMPT).toContain("takes that one out, notes and all");
     expect(SYSTEM_PROMPT).toContain("A clip moved inside another splits that one around itself");
     expect(SYSTEM_PROMPT).toContain("the part after is a clip of its own with the same name, holding the notes from the moved clip's end on");
-    expect(SYSTEM_PROMPT).toContain("A move that would cover the start of another clip is refused for now");
+    expect(SYSTEM_PROMPT).toContain("A clip moved over the start of another trims that one to start where the moved clip ends");
+    expect(SYSTEM_PROMPT).not.toContain("refused for now");
     expect(SYSTEM_PROMPT).toContain("tell the user what was cut");
     expect(SYSTEM_PROMPT).toContain("Never move a clip over another to make room for it unless the user asked for that");
     expect(SYSTEM_PROMPT).not.toContain("it must land in bars the track has no clip in");
@@ -149,7 +150,8 @@ describe("what Claude is told about the clips it changes", () => {
 
     expect(spec.description).toContain("Moved over the end of another clip, it shortens that clip");
     expect(spec.description).toContain("landing inside another clip, it splits that clip around itself, the part after a clip of its own");
-    expect(spec.description).toContain("a move over another clip's start is refused");
+    expect(spec.description).toContain("moved over another clip's start, it trims that clip to start where the moved clip ends");
+    expect(spec.description).not.toContain("a move over another clip's start is refused");
     expect(spec.description).toContain("say what was cut");
     expect(spec.description).toContain("Never move a clip over another to make room unless the user asked for that");
     expect(spec.description).not.toContain("a move onto another clip is refused");

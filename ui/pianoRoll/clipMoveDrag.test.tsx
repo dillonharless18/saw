@@ -159,19 +159,12 @@ describe("moving a clip by dragging its block", () => {
     expect(bridge.commands).toEqual([{ type: "moveClip", clipId: CHORUS, startTick: BAR }]);
   });
 
-  it("sends nothing for a drop over another clip's start, says why, and the block springs back", async () => {
+  it("sends the move for a drop over another clip's start, which the core trims", async () => {
     const { bridge } = await renderApp();
 
     await dragTheVerseBy(3 * PX_PER_BAR);
 
-    expect(bridge.commands).toEqual([]);
-    expect(blockNamed("Verse").getAttribute("aria-label")).toBe("Verse, bars 1 to 2");
-    expect(
-      screen.getByText(
-        'Could not move the clip: it would cover the start of the clip "Chorus" (bars 5 to 6). ' +
-          "A moved clip can cover the end of another clip, or all of it, land inside it, or go into bars with no clip.",
-      ),
-    ).toBeTruthy();
+    expect(bridge.commands).toEqual([{ type: "moveClip", clipId: VERSE, startTick: 3 * BAR }]);
   });
 
   it("heeds the wheel again after Escape", async () => {

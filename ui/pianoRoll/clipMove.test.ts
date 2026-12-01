@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { clipOverBars } from "../testing/fakeBridge";
-import { barsTravelled, clipDrop, clipsWhileMoving, landsOnClipsWords, movedStart } from "./clipMove";
+import { barsTravelled, clipDrop, clipsWhileMoving, movedStart } from "./clipMove";
 
 const BAR = 3_840;
 const BEAT = BAR / 4;
@@ -51,62 +51,22 @@ describe("where a dragged clip starts", () => {
 });
 
 describe("what a clip dropped means", () => {
+  const moveOf = (clip: typeof chorus, startTick: number) => ({ type: "moveClip", clipId: clip.id, startTick });
+
   it("is a move into empty bars", () => {
-    expect(clipDrop(chorus, 4 * BAR, clips)).toEqual({ kind: "move", command: { type: "moveClip", clipId: chorus.id, startTick: 4 * BAR } });
+    expect(clipDrop(chorus, 4 * BAR)).toEqual(moveOf(chorus, 4 * BAR));
   });
 
   it("is nothing on its own bars", () => {
-    expect(clipDrop(chorus, chorus.startTick, clips)).toEqual({ kind: "stay" });
+    expect(clipDrop(chorus, chorus.startTick)).toBeNull();
   });
 
-  it("is a move over the end of another clip, which the core cuts", () => {
-    expect(clipDrop(chorus, 3 * BAR, clips)).toEqual({ kind: "move", command: { type: "moveClip", clipId: chorus.id, startTick: 3 * BAR } });
-  });
-
-  it("is a move over all of another clip, which the core takes out", () => {
-    expect(clipDrop(chorus, 0, clips)).toEqual({ kind: "move", command: { type: "moveClip", clipId: chorus.id, startTick: 0 } });
-  });
-
-  it("is a move landing inside another clip, which the core splits around it", () => {
-    expect(clipDrop(fill, 9 * BAR, [...clips, fill])).toEqual({ kind: "move", command: { type: "moveClip", clipId: fill.id, startTick: 9 * BAR } });
-  });
-
-  it("is held back where it starts where another clip starts and ends inside it", () => {
-    expect(clipDrop(fill, 8 * BAR, [...clips, fill])).toEqual({ kind: "landsOnClips", on: [chorus] });
-  });
-
-  it("is held back where it would cover the start of another clip, naming only the clips it cannot cut", () => {
-    expect(clipDrop(verse, 5 * BAR, [...clips, fill])).toEqual({ kind: "landsOnClips", on: [chorus] });
-  });
-
-  it("judges a clip reaching past the project's end by all its bars, as the core does", () => {
-    const outro = { ...clipOverBars(5, "Outro", 13, 8, BAR), endTick: LENGTH };
-
-    expect(clipDrop(verse, 12 * BAR, [verse, outro])).toEqual({ kind: "landsOnClips", on: [outro] });
-  });
-
-  it("may overlap the bars it leaves", () => {
-    expect(clipDrop(chorus, 10 * BAR, clips)).toEqual({ kind: "move", command: { type: "moveClip", clipId: chorus.id, startTick: 10 * BAR } });
-  });
-
-  it("may touch the clip before it", () => {
-    expect(clipDrop(chorus, verse.endTick, clips).kind).toBe("move");
-  });
-});
-
-describe("why a drop on other clips is held back", () => {
-  it("names the clip and its bars, and says where a clip can go", () => {
-    expect(landsOnClipsWords([verse], BAR)).toBe(
-      'it would cover the start of the clip "Verse" (bars 1 to 4). ' +
-        "A moved clip can cover the end of another clip, or all of it, land inside it, or go into bars with no clip.",
-    );
-  });
-
-  it("names each of several clips", () => {
-    expect(landsOnClipsWords([verse, fill], BAR)).toBe(
-      'it would cover the start of the clips "Verse" (bars 1 to 4) and "Fill" (bar 6). ' +
-        "A moved clip can cover the end of another clip, or all of it, land inside it, or go into bars with no clip.",
-    );
+  it("is a move over another clip's end, all of it, inside it or over its start: the core cuts each", () => {
+    expect(clipDrop(chorus, 3 * BAR)).toEqual(moveOf(chorus, 3 * BAR));
+    expect(clipDrop(chorus, 0)).toEqual(moveOf(chorus, 0));
+    expect(clipDrop(fill, 9 * BAR)).toEqual(moveOf(fill, 9 * BAR));
+    expect(clipDrop(fill, 8 * BAR)).toEqual(moveOf(fill, 8 * BAR));
+    expect(clipDrop(verse, 5 * BAR)).toEqual(moveOf(verse, 5 * BAR));
   });
 });
 

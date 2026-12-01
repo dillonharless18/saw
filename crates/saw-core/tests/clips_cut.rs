@@ -1,7 +1,7 @@
 mod common;
 
 use common::{clip_ids_in_list_order, four_four, placed, saved_json, BAR, C4, E4, G4, QUARTER};
-use saw_core::{Clip, ClipChange, ClipId, Command, Note, NoteRef, Project, Session, TrackId};
+use saw_core::{Clip, ClipChange, ClipId, ClipPlacement, Command, Note, NoteRef, Project, Session, TrackId};
 
 const BARS: u32 = 16;
 const FOUR_BARS: u64 = 4 * BAR;
@@ -12,8 +12,10 @@ const BAR_6: u64 = 5 * BAR;
 const BAR_9: u64 = 8 * BAR;
 const BAR_10: u64 = 9 * BAR;
 const BAR_13: u64 = 12 * BAR;
+const BAR_7: u64 = 6 * BAR;
+const BAR_11: u64 = 10 * BAR;
+const BAR_16: u64 = 15 * BAR;
 const CHORUS_NOTES_IN_BARS_13_TO_16: usize = 3;
-const WHERE_A_CLIP_CAN_GO: &str = "A moved clip can cover the end of another clip, or all of it, land inside it, or go into bars with no clip.";
 
 struct Keys {
     session: Session,
@@ -150,31 +152,6 @@ fn a_move_that_touches_another_clip_cuts_nothing() {
 }
 
 #[test]
-fn a_move_starting_where_another_clip_starts_covers_its_start_and_is_still_refused_changing_nothing() {
-    let mut keys = intro_fill_and_chorus();
-    let before = keys.session.project().clone();
-
-    assert_eq!(
-        move_clip(&mut keys.session, keys.fill, BAR_9),
-        Err(format!("the clip \"Fill\" on \"Keys\" cannot move to bar 9: it would cover the start of the clip \"Chorus\" (bars 9 to 16). {WHERE_A_CLIP_CAN_GO}"))
-    );
-    assert_eq!(keys.session.project(), &before);
-    assert_eq!(keys.session.done_step_ids(), Vec::<u64>::new());
-}
-
-#[test]
-fn a_move_over_the_start_of_another_clip_is_still_refused_naming_only_that_clip() {
-    let mut keys = intro_fill_and_chorus();
-    let before = keys.session.project().clone();
-
-    assert_eq!(
-        move_clip(&mut keys.session, keys.intro, BAR_6),
-        Err(format!("the clip \"Intro\" on \"Keys\" cannot move to bars 6 to 9: it would cover the start of the clip \"Chorus\" (bars 9 to 16). {WHERE_A_CLIP_CAN_GO}"))
-    );
-    assert_eq!(keys.session.project(), &before, "the Fill it would cover is not taken out either");
-}
-
-#[test]
 fn a_clip_another_track_also_plays_loses_only_the_placement_covered() {
     let keys = intro_fill_and_chorus();
     let mut project = keys.session.project().clone();
@@ -257,17 +234,6 @@ fn claudes_card_words_a_clip_cut_by_one_bar_or_with_no_notes_there_and_one_taken
 }
 
 #[test]
-fn claudes_move_over_the_start_of_another_clip_is_refused_in_words_and_leaves_the_proposal_alone() {
-    let mut keys = intro_fill_and_chorus();
-
-    assert_eq!(
-        claude_moves(&mut keys, 6, 9),
-        Err(format!("nothing was changed: the clip \"Fill\" on \"Keys\" cannot move to bar 9: it would cover the start of the clip \"Chorus\" (bars 9 to 16). {WHERE_A_CLIP_CAN_GO}"))
-    );
-    assert_eq!(keys.session.done_step_ids(), Vec::<u64>::new());
-}
-
-#[test]
 fn claudes_card_counts_only_the_notes_the_cut_hides_not_those_hidden_before() {
     let already_past_its_end = note(G4, EIGHT_BARS + QUARTER);
     let chorus = vec![note(C4, 0), note(G4, 4 * BAR), note(C4, 5 * BAR), note(E4, 7 * BAR), already_past_its_end];
@@ -281,7 +247,6 @@ fn claudes_card_counts_only_the_notes_the_cut_hides_not_those_hidden_before() {
 
 const PAD_BARS: u32 = 20;
 const SIXTEEN_BARS: u64 = 16 * BAR;
-const BAR_11: u64 = 10 * BAR;
 const BAR_14: u64 = 13 * BAR;
 const BAR_15: u64 = 14 * BAR;
 const BAR_17: u64 = 16 * BAR;
@@ -431,5 +396,215 @@ fn claudes_card_names_a_one_bar_part_as_a_bar() {
     assert_eq!(
         pad.session.change_clip(ClipChange::Move { track: "Keys", bar: 17, to_bar: 2 }).map(|made| made.changes[1].clone()),
         Ok("It split \"Pad\" (bars 1 to 3) into bar 1 and bar 3".to_string())
+    );
+}
+
+const SIX_BARS: u64 = 6 * BAR;
+const TWO_BARS: u64 = 2 * BAR;
+
+fn placement_of(p: &Project, clip: ClipId) -> ClipPlacement {
+    p.tracks().iter().flat_map(|t| &t.placements).find(|placed| placed.clip == clip).copied().expect("the clip is placed")
+}
+
+fn ticks_heard_from(p: &Project, clip: ClipId) -> Vec<u64> {
+    heard_from(p, clip).iter().map(|(_, tick)| *tick).collect()
+}
+
+fn heard_from_on(before: &[(NoteRef, u64)], ticks: std::ops::Range<u64>) -> Vec<(NoteRef, u64)> {
+    before.iter().filter(|(_, tick)| ticks.contains(tick)).copied().collect()
+}
+
+fn chorus_trimmed_to_bar_11() -> Keys {
+    let mut keys = intro_fill_and_chorus();
+    move_clip(&mut keys.session, keys.intro, BAR_7).unwrap();
+    keys
+}
+
+fn heard_note_at(p: &Project, clip: ClipId, tick: u64) -> NoteRef {
+    heard_from(p, clip).into_iter().find(|(_, at)| *at == tick).map(|(note, _)| note).expect("a note is heard there")
+}
+
+#[test]
+fn a_move_over_the_start_of_another_clip_trims_it_and_its_notes_still_sound_where_they_did() {
+    let mut keys = intro_fill_and_chorus();
+    let chorus_refs = refs_of(keys.session.project(), keys.chorus);
+    let heard_before = heard_from(keys.session.project(), keys.chorus);
+
+    move_clip(&mut keys.session, keys.intro, BAR_7).unwrap();
+
+    let p = keys.session.project();
+    assert_eq!(placed(p, keys.track), vec![(keys.fill, BAR_6, BAR), (keys.intro, BAR_7, FOUR_BARS), (keys.chorus, BAR_11, SIX_BARS)]);
+    assert_eq!(placement_of(p, keys.chorus).offset_ticks, TWO_BARS, "the chorus now plays from its third bar");
+    assert_eq!(refs_of(p, keys.chorus), chorus_refs, "the covered notes are kept in the clip, every note under its id");
+    assert_eq!(heard_from(p, keys.chorus), heard_from_on(&heard_before, BAR_11..BAR_17), "the notes from bar 11 on sound at the same ticks");
+    assert_eq!(keys.session.done_step_ids().len(), 1, "the whole gesture is one step");
+}
+
+#[test]
+fn a_move_starting_where_another_clip_starts_and_ending_inside_it_trims_it() {
+    let mut keys = intro_fill_and_chorus();
+    let heard_before = heard_from(keys.session.project(), keys.chorus);
+
+    move_clip(&mut keys.session, keys.fill, BAR_9).unwrap();
+
+    let p = keys.session.project();
+    assert_eq!(placed(p, keys.track)[1..], [(keys.fill, BAR_9, BAR), (keys.chorus, BAR_10, EIGHT_BARS - BAR)]);
+    assert_eq!(heard_from(p, keys.chorus), heard_from_on(&heard_before, BAR_10..BAR_17));
+}
+
+#[test]
+fn one_undo_restores_a_trimmed_clip_exactly_and_redo_trims_it_again() {
+    let mut keys = intro_fill_and_chorus();
+    let before = keys.session.project().clone();
+    move_clip(&mut keys.session, keys.intro, BAR_7).unwrap();
+    let trimmed = keys.session.project().clone();
+
+    keys.session.undo().unwrap();
+
+    assert_eq!(keys.session.project(), &before);
+    assert_eq!(placement_of(keys.session.project(), keys.chorus).offset_ticks, 0);
+
+    keys.session.redo().unwrap();
+
+    assert_eq!(keys.session.project(), &trimmed);
+}
+
+#[test]
+fn a_note_added_moved_resized_quantised_and_deleted_in_a_trimmed_clip_sounds_where_it_is_put_and_each_undoes() {
+    let mut keys = chorus_trimmed_to_bar_11();
+    let trimmed = keys.session.project().clone();
+    let off_the_grid = BAR_11 + QUARTER + 7;
+
+    let added = keys.session.edit(vec![Command::AddNote { track: keys.track, pitch: G4, start_tick: off_the_grid, duration_ticks: QUARTER, velocity: 90 }]).unwrap();
+    assert_eq!(heard_from(keys.session.project(), keys.chorus)[0], (added[0], off_the_grid));
+
+    keys.session.edit(vec![Command::QuantiseNotes { notes: added.clone(), step_ticks: QUARTER }]).unwrap();
+    assert_eq!(heard_from(keys.session.project(), keys.chorus)[0], (added[0], BAR_11 + QUARTER));
+
+    keys.session.edit(vec![Command::MoveNotes { notes: added.clone(), delta_ticks: -(QUARTER as i64), delta_pitch: 0 }]).unwrap();
+    assert_eq!(heard_from(keys.session.project(), keys.chorus)[0], (added[0], BAR_11), "a note can be moved to the trimmed clip's first tick");
+
+    keys.session.edit(vec![Command::ResizeNotes { notes: added.clone(), delta_ticks: QUARTER as i64 }]).unwrap();
+    let resized = keys.session.project().timeline_notes().into_iter().find(|n| n.id == added[0]).expect("the note is heard");
+    assert_eq!((resized.start_tick, resized.duration_ticks), (BAR_11, 2 * QUARTER));
+
+    keys.session.edit(vec![Command::DeleteNotes { notes: added.clone() }]).unwrap();
+    assert_eq!(heard_from(keys.session.project(), keys.chorus)[0].1, BAR_13);
+
+    for _ in 0..5 {
+        keys.session.undo().unwrap();
+    }
+    let p = keys.session.project();
+    assert_eq!(p.timeline_notes(), trimmed.timeline_notes());
+    assert_eq!(p.clip(keys.chorus).map(Clip::notes), trimmed.clip(keys.chorus).map(Clip::notes), "the note ids are kept, the counter is not wound back");
+    assert_eq!(p.tracks(), trimmed.tracks());
+}
+
+#[test]
+fn a_note_in_a_trimmed_clip_cannot_be_moved_into_the_part_trimmed_off() {
+    let mut keys = chorus_trimmed_to_bar_11();
+    let trimmed = keys.session.project().clone();
+    let at_bar_13 = heard_note_at(&trimmed, keys.chorus, BAR_13);
+
+    let refused = keys.session.edit(vec![Command::MoveNotes { notes: vec![at_bar_13], delta_ticks: -((TWO_BARS + 1) as i64), delta_pitch: 0 }]);
+
+    assert!(refused.is_err(), "{refused:?}");
+    assert_eq!(keys.session.project(), &trimmed);
+}
+
+#[test]
+fn a_trimmed_clip_moved_again_takes_its_notes_with_it() {
+    let mut keys = chorus_trimmed_to_bar_11();
+    let heard_trimmed = ticks_heard_from(keys.session.project(), keys.chorus);
+
+    move_clip(&mut keys.session, keys.chorus, BAR_13).unwrap();
+
+    let two_bars_later: Vec<u64> = heard_trimmed.iter().map(|tick| tick + TWO_BARS).filter(|tick| *tick < BAR_17).collect();
+    assert_eq!(ticks_heard_from(keys.session.project(), keys.chorus), two_bars_later);
+    assert_eq!(placement_of(keys.session.project(), keys.chorus).offset_ticks, TWO_BARS);
+}
+
+#[test]
+fn a_trimmed_clip_trimmed_again_keeps_its_notes_where_they_sound() {
+    let mut keys = chorus_trimmed_to_bar_11();
+    let heard_trimmed = heard_from(keys.session.project(), keys.chorus);
+
+    move_clip(&mut keys.session, keys.intro, BAR_9).unwrap();
+
+    let p = keys.session.project();
+    assert_eq!(placed(p, keys.track)[2], (keys.chorus, BAR_13, FOUR_BARS));
+    assert_eq!(placement_of(p, keys.chorus).offset_ticks, FOUR_BARS);
+    assert_eq!(heard_from(p, keys.chorus), heard_from_on(&heard_trimmed, BAR_13..BAR_17));
+}
+
+#[test]
+fn a_trimmed_clip_shortened_by_a_move_over_its_end_keeps_its_notes_where_they_sound() {
+    let mut keys = chorus_trimmed_to_bar_11();
+    let heard_trimmed = heard_from(keys.session.project(), keys.chorus);
+
+    move_clip(&mut keys.session, keys.fill, BAR_16).unwrap();
+
+    let p = keys.session.project();
+    assert_eq!(placed(p, keys.track)[1], (keys.chorus, BAR_11, 5 * BAR));
+    assert_eq!(heard_from(p, keys.chorus), heard_from_on(&heard_trimmed, BAR_11..BAR_16));
+}
+
+#[test]
+fn a_trimmed_clip_split_at_a_bar_or_by_a_move_inside_it_keeps_its_notes_where_they_sound() {
+    let mut keys = chorus_trimmed_to_bar_11();
+    let heard_trimmed = ticks_heard_from(keys.session.project(), keys.chorus);
+
+    keys.session.edit(vec![Command::SplitClip { clip: keys.chorus, bar: 14 }]).unwrap();
+
+    let p = keys.session.project();
+    let part_after = placed(p, keys.track)[3].0;
+    assert_eq!(placed(p, keys.track)[2..], [(keys.chorus, BAR_11, 3 * BAR), (part_after, BAR_14, 3 * BAR)]);
+    let mut heard: Vec<u64> = [keys.chorus, part_after].iter().flat_map(|clip| ticks_heard_from(p, *clip)).collect();
+    heard.sort();
+    assert_eq!(heard, heard_trimmed);
+
+    let mut moved_inside = chorus_trimmed_to_bar_11();
+    move_clip(&mut moved_inside.session, moved_inside.fill, BAR_15).unwrap();
+
+    let p = moved_inside.session.project();
+    let part_after = placed(p, moved_inside.track)[3].0;
+    assert_eq!(placed(p, moved_inside.track)[1..], [(moved_inside.chorus, BAR_11, FOUR_BARS), (moved_inside.fill, BAR_15, BAR), (part_after, BAR_16, BAR)]);
+    let mut heard: Vec<u64> = [moved_inside.chorus, part_after].iter().flat_map(|clip| ticks_heard_from(p, *clip)).collect();
+    heard.sort();
+    let not_under_the_fill: Vec<u64> = heard_trimmed.into_iter().filter(|tick| !(BAR_15..BAR_16).contains(tick)).collect();
+    assert_eq!(heard, not_under_the_fill);
+}
+
+#[test]
+fn claudes_card_says_which_clip_was_trimmed_where_it_now_starts_and_how_many_notes_are_hidden() {
+    let mut keys = intro_fill_and_chorus();
+    let before = keys.session.project().clone();
+
+    let made = keys.session.change_clip(ClipChange::Move { track: "Keys", bar: 1, to_bar: 7 }).unwrap();
+
+    assert_eq!(
+        made.changes,
+        vec![
+            "Moved \"Intro\" on \"Keys\" from bars 1 to 4 to bars 7 to 10".to_string(),
+            "It trimmed \"Chorus\" to start at bar 11; its 2 notes in bars 9 to 10 are hidden".to_string(),
+        ]
+    );
+    assert_eq!(keys.session.undo_step(made.step), Ok(true));
+    assert_eq!(keys.session.project(), &before);
+}
+
+#[test]
+fn claudes_card_words_a_trim_of_one_bar_with_one_note_there_or_none() {
+    let mut keys = intro_fill_and_chorus();
+
+    assert_eq!(
+        claude_moves(&mut keys, 6, 9).map(|lines| lines[1].clone()),
+        Ok("It trimmed \"Chorus\" to start at bar 10; its 1 note in bar 9 is hidden".to_string())
+    );
+
+    let mut no_notes_there = keys_with(Vec::new(), Vec::new(), vec![note(C4, BAR)]);
+    assert_eq!(
+        claude_moves(&mut no_notes_there, 6, 9).map(|lines| lines[1].clone()),
+        Ok("It trimmed \"Chorus\" to start at bar 10; it had no notes in bar 9".to_string())
     );
 }

@@ -5,8 +5,8 @@ use saw_core::{Clip, ClipChange, ClipId, Command, HandStep, Note, NoteRef, Notes
 
 const BARS: u32 = 16;
 const FOUR_BARS: u64 = 4 * BAR;
+const BAR_3: u64 = 2 * BAR;
 const BAR_5: u64 = 4 * BAR;
-const BAR_7: u64 = 6 * BAR;
 const BAR_9: u64 = 8 * BAR;
 const BAR_13: u64 = 12 * BAR;
 const BAR_15: u64 = 14 * BAR;
@@ -125,17 +125,21 @@ fn the_track_keeps_its_placements_in_the_order_they_start() {
     assert_eq!(placements_as_stored(keys.session.project(), keys.track), vec![(keys.chorus, BAR_9), (keys.verse, BAR_13)]);
 }
 
+fn verse_placed_again_at_bar_5() -> Keys {
+    let keys = verse_then_a_gap_then_chorus();
+    let mut project = keys.session.project().clone();
+    project.place_clip(keys.track, keys.verse, BAR_5);
+    Keys { session: Session::new(project), ..keys }
+}
+
+const COVERS_ITSELF: &str = "the clip \"Verse\" on \"Keys\" cannot move to bars 3 to 6: it would cover itself, where the same clip also plays in bars 5 to 8";
+
 #[test]
-fn a_move_over_the_start_of_another_clip_is_refused_in_words_and_changes_nothing() {
-    let mut keys = verse_then_a_gap_then_chorus();
+fn a_move_over_another_place_the_same_clip_plays_is_refused_in_words_and_changes_nothing() {
+    let mut keys = verse_placed_again_at_bar_5();
     let before = keys.session.project().clone();
 
-    assert_eq!(
-        move_clip(&mut keys.session, keys.verse, BAR_7),
-        Err("the clip \"Verse\" on \"Keys\" cannot move to bars 7 to 10: it would cover the start of the clip \"Chorus\" \
-             (bars 9 to 12). A moved clip can cover the end of another clip, or all of it, land inside it, or go into bars with no clip."
-            .to_string())
-    );
+    assert_eq!(move_clip(&mut keys.session, keys.verse, BAR_3), Err(COVERS_ITSELF.to_string()));
     assert_eq!(keys.session.project(), &before);
     assert_eq!(keys.session.done_step_ids(), Vec::<u64>::new());
 }
@@ -204,15 +208,10 @@ fn claudes_move_to_where_the_clip_already_starts_is_refused_and_leaves_a_proposa
 }
 
 #[test]
-fn claudes_move_over_the_start_of_another_clip_is_refused_in_words() {
-    let mut keys = verse_then_a_gap_then_chorus();
+fn claudes_move_over_another_place_the_same_clip_plays_is_refused_in_words() {
+    let mut keys = verse_placed_again_at_bar_5();
 
-    assert_eq!(
-        change_clip(&mut keys, 1, 7),
-        Err("nothing was changed: the clip \"Verse\" on \"Keys\" cannot move to bars 7 to 10: it would cover the start of \
-             the clip \"Chorus\" (bars 9 to 12). A moved clip can cover the end of another clip, or all of it, land inside it, or go into bars with no clip."
-            .to_string())
-    );
+    assert_eq!(change_clip(&mut keys, 1, 3), Err(format!("nothing was changed: {COVERS_ITSELF}")));
 }
 
 #[test]

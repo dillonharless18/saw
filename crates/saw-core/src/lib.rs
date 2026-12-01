@@ -269,19 +269,24 @@ pub struct TrackId(pub u32);
 pub struct ClipPlacement {
     pub clip: ClipId,
     pub start_tick: u64,
+    pub offset_ticks: u64,
 }
 
 impl ClipPlacement {
     pub const fn at(clip: ClipId, start_tick: u64) -> Self {
-        ClipPlacement { clip, start_tick }
+        ClipPlacement { clip, start_tick, offset_ticks: 0 }
     }
 
     pub(crate) fn to_timeline(&self, clip_tick: u64) -> u64 {
-        self.start_tick + clip_tick
+        (self.start_tick + clip_tick).saturating_sub(self.offset_ticks)
     }
 
     pub(crate) fn clip_ticks(&self, length_ticks: u64) -> Range<u64> {
-        0..length_ticks
+        self.offset_ticks..self.offset_ticks + length_ticks
+    }
+
+    pub(crate) fn trimmed_to(&self, clip_tick: u64) -> Self {
+        ClipPlacement { start_tick: self.to_timeline(clip_tick), offset_ticks: clip_tick, ..*self }
     }
 
     pub(crate) fn ticks_played(&self, length_ticks: u64) -> Range<u64> {
@@ -295,8 +300,8 @@ impl ClipPlacement {
     }
 
     pub(crate) fn to_clip(&self, tick: u64, reach_ticks: u64) -> Option<u64> {
-        let clip_tick = tick.checked_sub(self.start_tick)?;
-        (clip_tick < reach_ticks).then_some(clip_tick)
+        let into_the_placement = tick.checked_sub(self.start_tick)?;
+        (into_the_placement < reach_ticks).then_some(into_the_placement + self.offset_ticks)
     }
 }
 
@@ -796,6 +801,30 @@ mod tests {
 
         assert_eq!(placed.to_clip(13 * BAR, u64::MAX), Some(10 * BAR));
         assert_eq!(placed.to_clip(3 * BAR - 1, u64::MAX), None, "before the clip starts");
+    }
+
+    #[test]
+    fn a_placement_played_from_further_into_its_clip_maps_that_clip_tick_to_where_it_starts() {
+        let placed = ClipPlacement { offset_ticks: 2 * BAR, ..ClipPlacement::at(ClipId(1), 10 * BAR) };
+        let length = 4 * BAR;
+
+        assert_eq!(placed.to_timeline(2 * BAR), 10 * BAR);
+        assert_eq!(placed.to_timeline(3 * BAR + BEAT), 11 * BAR + BEAT);
+        assert_eq!(placed.to_clip(10 * BAR, length), Some(2 * BAR));
+        assert_eq!(placed.to_clip(14 * BAR - 1, length), Some(6 * BAR - 1));
+        assert_eq!(placed.to_clip(14 * BAR, length), None, "at the end of what it plays");
+        assert_eq!(placed.clip_ticks(length), 2 * BAR..6 * BAR);
+        assert_eq!(placed.ticks_played(length), 10 * BAR..14 * BAR);
+    }
+
+    #[test]
+    fn a_placement_trimmed_to_a_clip_tick_starts_where_that_tick_sounds_and_plays_from_it() {
+        let placed = ClipPlacement { offset_ticks: BAR, ..ClipPlacement::at(ClipId(1), 8 * BAR) };
+
+        let trimmed = placed.trimmed_to(3 * BAR);
+
+        assert_eq!(trimmed, ClipPlacement { offset_ticks: 3 * BAR, ..ClipPlacement::at(ClipId(1), 10 * BAR) });
+        assert_eq!(trimmed.to_timeline(4 * BAR), placed.to_timeline(4 * BAR));
     }
 
     #[test]

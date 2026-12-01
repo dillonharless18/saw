@@ -350,6 +350,7 @@ fn a_damaged_file_is_refused_saying_what_is_wrong() {
         ("note order", |f| f["clips"][0]["notes"][1]["id"] = json!(1), "the notes of clip 1 are not in order of their ids"),
         ("late clip", |f| f["tracks"][0]["placements"][0]["start_tick"] = json!(u64::MAX), "a clip is placed too late or is too long"),
         ("long clip", |f| f["clips"][0]["length_ticks"] = json!(u64::MAX), "a clip is placed too late or is too long"),
+        ("far offset", |f| f["tracks"][0]["placements"][0]["offset_ticks"] = json!(u64::MAX), "a clip is placed too late or is too long"),
         ("long note", |f| f["clips"][0]["notes"][0]["duration_ticks"] = json!(u64::MAX), "a note in clip 1 has a length that is too long"),
         ("big counter", |f| f["next_id"] = json!(u32::MAX), "its id counter is too large"),
         ("big note counter", |f| f["clips"][0]["next_note_id"] = json!(u32::MAX), "the note counter of clip 1 is too large"),
@@ -1391,3 +1392,50 @@ fn a_file_of_two_tracks_whose_names_are_the_same_once_cut_opens_with_the_later_o
     assert_eq!(Project::from_file_text(&opened.to_file_text()).unwrap(), opened);
 }
 
+
+fn with_a_clip_trimmed_by_a_bar() -> (Project, TrackId) {
+    let mut p = Project::empty(TimeSignature::new(4, 4));
+    p.apply(Command::SetLength { bars: 8 }).unwrap();
+    let keys = p.add_track("Keys");
+    let verse = p.add_clip(Clip::midi(2 * BAR, vec![Note::new(C4, 0, EIGHTH, 90)]).named("Verse"));
+    let chorus = p.add_clip(Clip::midi(4 * BAR, vec![Note::new(C4, 0, EIGHTH, 90), Note::new(E4, 3 * BAR, EIGHTH, 90)]).named("Chorus"));
+    p.place_clip(keys, verse, 0);
+    p.place_clip(keys, chorus, 4 * BAR);
+    p.apply(Command::MoveClip { clip: verse, start_tick: 3 * BAR }).unwrap();
+    (p, keys)
+}
+
+#[test]
+fn a_placements_offset_is_saved_and_comes_back() {
+    let (p, keys) = with_a_clip_trimmed_by_a_bar();
+
+    let back = Project::from_file_text(&p.to_file_text()).unwrap();
+
+    assert_eq!(back, p);
+    assert_eq!(saved_track(&p, keys)["placements"][1]["offset_ticks"], json!(BAR));
+    assert_eq!(back.timeline_notes().iter().map(|n| n.start_tick).collect::<Vec<_>>(), [3 * BAR, 7 * BAR]);
+}
+
+#[test]
+fn a_placement_playing_its_clip_from_the_start_is_saved_without_an_offset() {
+    let (p, keys) = with_a_clip_trimmed_by_a_bar();
+
+    assert_eq!(saved_track(&p, keys)["placements"][0].get("offset_ticks"), None);
+    assert_eq!(p.to_file_text().matches("offset_ticks").count(), 1);
+}
+
+#[test]
+fn a_version_2_file_without_offsets_opens_with_every_placement_playing_its_clip_from_its_start() {
+    let (p, _) = with_a_clip_trimmed_by_a_bar();
+    let mut file = saved_json(&p);
+    for track in file["tracks"].as_array_mut().unwrap() {
+        for placement in track["placements"].as_array_mut().unwrap() {
+            placement.as_object_mut().unwrap().remove("offset_ticks");
+        }
+    }
+
+    let opened = Project::from_file_text(&file.to_string()).unwrap();
+
+    assert!(opened.tracks().iter().flat_map(|t| &t.placements).all(|placed| placed.offset_ticks == 0));
+    assert_eq!(opened.timeline_notes().iter().map(|n| n.start_tick).collect::<Vec<_>>(), [3 * BAR, 5 * BAR]);
+}

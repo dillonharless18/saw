@@ -59,7 +59,11 @@ fn ring_out_until_silent(frames: &mut Vec<Stereo>, mut render_block: impl FnMut(
 }
 
 fn is_silent(block: &[Stereo]) -> bool {
-    block.iter().all(|frame| frame.left.abs() < ROUNDS_TO_ZERO_IN_24_BITS && frame.right.abs() < ROUNDS_TO_ZERO_IN_24_BITS)
+    block.iter().all(|frame| rounds_to_zero_in_24_bits(frame.left) && rounds_to_zero_in_24_bits(frame.right))
+}
+
+fn rounds_to_zero_in_24_bits(sample: f32) -> bool {
+    sample.abs() < ROUNDS_TO_ZERO_IN_24_BITS
 }
 
 #[cfg(test)]

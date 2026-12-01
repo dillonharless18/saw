@@ -1,9 +1,9 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 
 import type { ClipView, MoveClip, Tick } from "../bridge";
 import { barsTravelled, clipDrop, movedStart, type Moving } from "./clipMove";
 import type { TimeAxis } from "./geometry";
-import { usePointerDrag } from "./pointerDrag";
+import { useFollowedValue } from "./pointerDrag";
 
 export interface ClipDragContext {
   axis: TimeAxis | null;
@@ -23,10 +23,9 @@ export interface ClipDrag {
 }
 
 export function useClipDrag({ dragUnderway, context, onDrop }: ClipDragOptions): ClipDrag {
-  const [moving, setMoving] = useState<Moving | null>(null);
   const latest = useRef({ context, onDrop });
   latest.current = { context, onDrop };
-  const follow = usePointerDrag(dragUnderway);
+  const followed = useFollowedValue<Moving>(dragUnderway);
 
   function start(clip: ClipView, { clientX: originX }: { clientX: number }) {
     function startAt(pointer: MouseEvent): Tick | null {
@@ -34,19 +33,18 @@ export function useClipDrag({ dragUnderway, context, onDrop }: ClipDragOptions):
       if (!axis) return null;
       return movedStart(clip, barsTravelled(pointer.clientX - originX, axis, ticksPerBar), ticksPerBar, lengthTicks);
     }
-    follow(originX, {
-      onDrag(pointer) {
+    followed.follow(
+      originX,
+      (pointer) => {
         const startTick = startAt(pointer);
-        if (startTick !== null) setMoving({ clipId: clip.id, startTick });
+        return startTick === null ? null : { clipId: clip.id, startTick };
       },
-      onDrop(pointer) {
-        const startTick = startAt(pointer);
-        const move = startTick === null ? null : clipDrop(clip, startTick);
+      (moving) => {
+        const move = clipDrop(clip, moving.startTick);
         if (move !== null) latest.current.onDrop(move);
       },
-      onEnd: () => setMoving(null),
-    });
+    );
   }
 
-  return { moving, start };
+  return { moving: followed.shown, start };
 }

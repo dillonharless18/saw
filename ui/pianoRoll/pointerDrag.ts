@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const DRAG_START_PX = 3;
 
@@ -46,4 +46,30 @@ export function usePointerDrag(dragUnderway: { current: boolean }): FollowPointe
       stopGesture.current = () => {};
     };
   };
+}
+
+export interface FollowedValue<T> {
+  shown: T | null;
+  follow(originX: number, valueAt: (pointer: MouseEvent) => T | null, onDrop: (value: T) => void): void;
+}
+
+export function useFollowedValue<T>(dragUnderway: { current: boolean }): FollowedValue<T> {
+  const [shown, setShown] = useState<T | null>(null);
+  const followPointer = usePointerDrag(dragUnderway);
+
+  function follow(originX: number, valueAt: (pointer: MouseEvent) => T | null, onDrop: (value: T) => void) {
+    followPointer(originX, {
+      onDrag(pointer) {
+        const value = valueAt(pointer);
+        if (value !== null) setShown(value);
+      },
+      onDrop(pointer) {
+        const value = valueAt(pointer);
+        if (value !== null) onDrop(value);
+      },
+      onEnd: () => setShown(null),
+    });
+  }
+
+  return { shown, follow };
 }

@@ -46,6 +46,7 @@ import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { afterSavingToLeave, SOMETHING_CHANGED_WHILE_SAVING } from "./leavingAfterSave";
 import { DiscardProposalDialog } from "./DiscardProposalDialog";
 import { useAskingSwitch } from "./useAskingSwitch";
+import { useDiscardQuestion } from "./useDiscardQuestion";
 import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
 import { acceptedStep, isPickedAlready, pickedTracks } from "./chat/entries";
@@ -496,17 +497,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [show],
   );
 
-  const [discardAnswer, setDiscardAnswer] = useState<((discard: boolean) => void) | null>(null);
-  const askToDiscard = useCallback(
-    () =>
-      new Promise<boolean>((answer) =>
-        setDiscardAnswer(() => (discard: boolean) => {
-          setDiscardAnswer(null);
-          answer(discard);
-        }),
-      ),
-    [],
-  );
+  const { discardAnswer, askToDiscard } = useDiscardQuestion();
   const { askingIsOn, stopAsking } = useAskingSwitch(bridge);
   const handStep = useMemo(
     () =>

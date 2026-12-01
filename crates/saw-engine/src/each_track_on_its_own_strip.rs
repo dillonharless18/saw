@@ -84,6 +84,10 @@ pub(super) fn playing_with_audio(p: &Project, regions: &[AudioRegion]) -> (Engin
     playing_sequence(Sequence::from_project_with_audio(p, SAMPLE_RATE, regions))
 }
 
+pub(super) fn sequence_of(p: &Project) -> Sequence {
+    Sequence::from_project(p, SAMPLE_RATE)
+}
+
 pub(super) fn playing_sequence(sequence: Sequence) -> (EngineHandle, AudioProcessor) {
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
     handle.load(sequence);
@@ -227,7 +231,7 @@ fn a_deleted_tracks_voice_dies_away_on_the_leftover_path(deleted: Sound) {
     frames(&mut processor, HALF_A_SECOND);
 
     p.apply(Command::RemoveTrack { track: tracks[FIRST] }).unwrap();
-    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    handle.load(sequence_of(&p));
     processor.apply_pending_commands();
     let after = frames(&mut processor, A_FEW_MS);
 
@@ -270,7 +274,7 @@ fn drums_turned_down_and_down_again_while_they_ring() -> Vec<Frame> {
     let (mut handle, mut processor) = playing(&p);
     let mut played = frames(&mut processor, A_QUARTER_SECOND);
     p.set_track_setting(track, TrackSetting::Volume(TURNED_DOWN_FURTHER)).unwrap();
-    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    handle.load(sequence_of(&p));
     processor.apply_pending_commands();
     played.extend(frames(&mut processor, A_QUARTER_SECOND));
     played

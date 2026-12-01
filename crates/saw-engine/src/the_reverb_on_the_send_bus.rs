@@ -3,7 +3,7 @@ use saw_core::{Pad, Project, Sound, TrackId, TrackSetting};
 use crate::counting::allocations_and_frees_while;
 use crate::each_track_on_its_own_strip::{
     A_QUARTER_SECOND, BEAT, HALF_A_SECOND, HEARD, SAMPLE_RATE, TWO_CHANNELS, add_track_playing, hits, looping_two_bars, notes_for, peak,
-    with_muted,
+    sequence_of, with_muted,
 };
 use crate::reverb::ReverbSetting;
 use crate::reverb::given::{BELOW_HEARING, LARGE, LARGE_AND_LOUD, SILENT_MIX, SMALL, SMOOTH, apart, last_heard, largest_step, steps_allowed_after_a_change};
@@ -24,10 +24,6 @@ fn a_snare_at(start: u64) -> (Project, TrackId) {
     let mut p = looping_two_bars();
     let track = add_track_playing(&mut p, Sound::DrumKit, hits(&[(Pad::Snare, start)]));
     (p, track)
-}
-
-fn sequence_of(p: &Project) -> Sequence {
-    Sequence::from_project(p, SAMPLE_RATE)
 }
 
 fn settled_then_playing(sequence: Sequence) -> Engine {

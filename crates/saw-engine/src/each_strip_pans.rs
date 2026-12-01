@@ -5,7 +5,7 @@ use saw_core::{Command, Pad, Project, Sound, TrackId};
 use crate::each_track_on_its_own_strip::{
     A_FEW_MS, A_QUARTER_SECOND, BEAT, FIRST, Frame, HALF_A_SECOND, HEARD, PAST_THE_FADE_IN, ROUNDING, SAMPLE_RATE,
     SECOND, SIXTEENTH, SYNTH_AND_STRINGS_RENDERED_BEFORE_THE_STRIPS, TURNED_DOWN, on_two_channels, add_track_playing, add_turned_down_audio_track, apart, frames,
-    hits, looping_two_bars, notes_for, peak, playing_sequence, rendered_before_the_strips, two_tracks, with_muted,
+    hits, looping_two_bars, notes_for, peak, playing_sequence, rendered_before_the_strips, sequence_of, two_tracks, with_muted,
 };
 use crate::gains::Gains;
 use crate::pan::Pan;
@@ -28,7 +28,7 @@ fn one_synth_track() -> (Project, TrackId) {
 }
 
 fn played_panned(p: &Project, track: TrackId, pan: Pan) -> Vec<Frame> {
-    let sequence = Sequence::from_project(p, SAMPLE_RATE).panned(track, pan);
+    let sequence = sequence_of(p).panned(track, pan);
     frames(&mut playing_sequence(sequence).1, HALF_A_SECOND)
 }
 
@@ -76,7 +76,7 @@ fn an_instrument_track_panned_hard_right_is_silent_on_the_left_and_three_db_up_o
 #[test]
 fn tracks_at_centre_sound_on_both_sides_alike_and_as_they_did_before_the_strips() {
     let (p, tracks) = two_tracks(Sound::Synth, Sound::Strings);
-    let sequence = Sequence::from_project(&p, SAMPLE_RATE).panned(tracks[FIRST], Pan::CENTRE).panned(tracks[SECOND], Pan::CENTRE);
+    let sequence = sequence_of(&p).panned(tracks[FIRST], Pan::CENTRE).panned(tracks[SECOND], Pan::CENTRE);
     let now = frames(&mut playing_sequence(sequence).1, HALF_A_SECOND);
     let before = rendered_before_the_strips(SYNTH_AND_STRINGS_RENDERED_BEFORE_THE_STRIPS);
     assert_eq!(before.len(), now.len());
@@ -103,11 +103,11 @@ fn largest_side_step(from: Gains, to: Gains) -> f32 {
 #[test]
 fn a_pan_change_during_a_held_note_glides_its_gains_over_the_glide_time_with_no_jump() {
     let (p, track) = one_synth_track();
-    let (mut handle, mut processor) = playing_sequence(Sequence::from_project(&p, SAMPLE_RATE));
+    let (mut handle, mut processor) = playing_sequence(sequence_of(&p));
     frames(&mut processor, PAST_THE_FADE_IN);
     let at_centre = processor.strips.gains()[FIRST];
 
-    handle.load(Sequence::from_project(&p, SAMPLE_RATE).panned(track, Pan::HARD_RIGHT));
+    handle.load(sequence_of(&p).panned(track, Pan::HARD_RIGHT));
     processor.apply_pending_commands();
     let gliding = first_strips_gains_each_frame(&mut processor, SETTLED_AFTER_THE_GLIDE);
 
@@ -149,7 +149,7 @@ fn a_stereo_region_on_an_audio_track_panned_right_keeps_its_right_side_as_record
 #[test]
 fn a_one_channel_output_gets_the_average_of_the_two_sides() {
     let (p, track) = one_synth_track();
-    let panned = || Sequence::from_project(&p, SAMPLE_RATE).panned(track, Pan::new(-TOWARDS_THE_RIGHT));
+    let panned = || sequence_of(&p).panned(track, Pan::new(-TOWARDS_THE_RIGHT));
     let mut one = vec![0.0; HALF_A_SECOND];
     playing_sequence(panned()).1.process(&mut one, ONE_CHANNEL);
     let sides = on_two_channels(&mut playing_sequence(panned()).1, HALF_A_SECOND);
@@ -164,7 +164,7 @@ fn a_hard_left_drum_track_struck_again_while_it_rings_never_sounds_on_the_right(
     let struck = hits(&[(Pad::Kick, 0), (Pad::OpenHat, 0), (Pad::Kick, SIXTEENTH), (Pad::OpenHat, SIXTEENTH), (Pad::Snare, BEAT / 2)]);
     let mut p = looping_two_bars();
     let track = add_track_playing(&mut p, Sound::DrumKit, struck);
-    let sequence = Sequence::from_project(&p, SAMPLE_RATE).panned(track, Pan::HARD_LEFT);
+    let sequence = sequence_of(&p).panned(track, Pan::HARD_LEFT);
     let played = frames(&mut playing_sequence(sequence).1, A_QUARTER_SECOND);
 
     assert!(peak(played.iter().map(|f| f.leftover)) > HEARD, "a replaced hit fades out on the leftover path");
@@ -175,11 +175,11 @@ fn a_hard_left_drum_track_struck_again_while_it_rings_never_sounds_on_the_right(
 fn a_deleted_hard_left_tracks_voice_dies_away_on_the_left_only() {
     let (p, tracks) = two_tracks(Sound::Synth, Sound::Strings);
     let mut p = with_muted(p, tracks[SECOND]);
-    let (mut handle, mut processor) = playing_sequence(Sequence::from_project(&p, SAMPLE_RATE).panned(tracks[FIRST], Pan::HARD_LEFT));
+    let (mut handle, mut processor) = playing_sequence(sequence_of(&p).panned(tracks[FIRST], Pan::HARD_LEFT));
     frames(&mut processor, HALF_A_SECOND);
 
     p.apply(Command::RemoveTrack { track: tracks[FIRST] }).unwrap();
-    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    handle.load(sequence_of(&p));
     processor.apply_pending_commands();
     let after = frames(&mut processor, A_FEW_MS);
 

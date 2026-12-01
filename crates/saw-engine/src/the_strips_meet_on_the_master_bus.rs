@@ -1,8 +1,8 @@
 use saw_core::{Command, Pad, Sound};
 
 use crate::each_track_on_its_own_strip::{
-    A_FEW_MS, A_QUARTER_SECOND, FIRST, Frame, HALF_A_SECOND, HEARD, LOUD, SAMPLE_RATE, SECOND, apart, frames, on_two_channels, peak,
-    playing_sequence, two_tracks,
+    A_FEW_MS, A_QUARTER_SECOND, FIRST, Frame, HALF_A_SECOND, HEARD, LOUD, SECOND, apart, frames, on_two_channels, peak,
+    playing_sequence, sequence_of, two_tracks,
 };
 use crate::pan::Pan;
 use crate::stereo::Stereo;
@@ -22,7 +22,7 @@ fn assert_the_bus_carries_the_strips_summed(played: &[Frame]) {
 
 fn panned_apart() -> Sequence {
     let (p, tracks) = two_tracks(Sound::Synth, Sound::Strings);
-    Sequence::from_project(&p, SAMPLE_RATE).panned(tracks[FIRST], Pan::HARD_LEFT).panned(tracks[SECOND], Pan::new(TOWARDS_THE_RIGHT))
+    sequence_of(&p).panned(tracks[FIRST], Pan::HARD_LEFT).panned(tracks[SECOND], Pan::new(TOWARDS_THE_RIGHT))
 }
 
 #[test]
@@ -41,11 +41,11 @@ fn the_master_bus_carries_the_sum_of_the_strips_on_both_channels() {
 #[test]
 fn the_master_bus_carries_the_leftover_path_with_the_strips() {
     let (mut p, tracks) = two_tracks(Sound::Synth, Sound::Strings);
-    let (mut handle, mut processor) = playing_sequence(Sequence::from_project(&p, SAMPLE_RATE));
+    let (mut handle, mut processor) = playing_sequence(sequence_of(&p));
     frames(&mut processor, HALF_A_SECOND);
 
     p.apply(Command::RemoveTrack { track: tracks[FIRST] }).unwrap();
-    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    handle.load(sequence_of(&p));
     processor.apply_pending_commands();
     let after = frames(&mut processor, A_FEW_MS);
 

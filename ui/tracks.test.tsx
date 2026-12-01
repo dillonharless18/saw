@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import type { NoteView, ProjectView, TrackView } from "./bridge";
+import type { ToolCall } from "./model/provider";
 import { rowsOn } from "./testing/cardRows";
 import { createFakeBridge, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
@@ -356,24 +357,25 @@ describe("duplicating a track", () => {
 describe("a proposal that changes several tracks", () => {
   const DRUMS = 3;
   const withDrums = { ...twoTracks, tracks: [...twoTracks.tracks, track(DRUMS, "Drums", { sound: "drums" })] };
-  const writes = (track: string, id: string) => ({
+  const writes = (track: string, id: string, variation: string | null = null) => ({
     id,
     name: "write_notes",
-    input: { track, start_bar: 1, end_bar: 1, notes: "", variation: null, extend: false },
+    input: { track, start_bar: 1, end_bar: 1, notes: "", variation, extend: false },
   });
   const tracksMarkedAsChangedByTheProposal = () =>
     within(trackList())
       .queryAllByRole("img", { name: /the open proposal changes this track/ })
       .map((mark) => mark.getAttribute("aria-label")?.split(":")[0]);
 
-  async function askFor(...tracks: string[]) {
+  async function renderAsking(...calls: ToolCall[]) {
     const bridge = createFakeBridge(withDrums);
     bridge.nextProposal = { ...bridge.nextProposal, added: [{ pitch: 36, startTick: 0, durationTicks: 240, velocity: 100 }] };
-    const provider = createScriptedProvider(...tracks.map((name, n) => asks(writes(name, `w${n}`))), says("A groove."));
+    const provider = createScriptedProvider(...calls.map((call) => asks(call)), says("A groove."));
     await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
     const user = userEvent.setup();
     return { bridge, user };
   }
+  const askFor = (...tracks: string[]) => renderAsking(...tracks.map((name, n) => writes(name, `w${n}`)));
   async function ask(user: ReturnType<typeof userEvent.setup>) {
     await user.click(await screen.findByLabelText("Ask Claude"));
     await user.keyboard("a groove{Enter}");
@@ -411,16 +413,11 @@ describe("a proposal that changes several tracks", () => {
   });
 
   it("does not move the editor when another of its variations, changing other tracks, is chosen: the bass's mark goes and the bass stays showing", async () => {
-    const labelled = (track: string, label: string, id: string) => ({
-      id,
-      name: "write_notes",
-      input: { track, start_bar: 1, end_bar: 1, notes: "", variation: label, extend: false },
-    });
     const bridge = createFakeBridge(withDrums);
     const provider = createScriptedProvider(
-      asks(labelled("Drums", "1", "a")),
-      asks(labelled("Bass", "1", "b")),
-      asks(labelled("Drums", "2", "c")),
+      asks(writes("Drums", "a", "1")),
+      asks(writes("Bass", "b", "1")),
+      asks(writes("Drums", "c", "2")),
       says("A groove."),
     );
     await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
@@ -437,21 +434,7 @@ describe("a proposal that changes several tracks", () => {
   });
 
   async function busyAndSparseOnDrumsAndBass() {
-    const labelled = (track: string, label: string, id: string) => ({
-      id,
-      name: "write_notes",
-      input: { track, start_bar: 1, end_bar: 1, notes: "", variation: label, extend: false },
-    });
-    const bridge = createFakeBridge(withDrums);
-    bridge.nextProposal = { ...bridge.nextProposal, added: [{ pitch: 36, startTick: 0, durationTicks: 240, velocity: 100 }] };
-    const provider = createScriptedProvider(
-      asks(labelled("Drums", "busy", "a")),
-      asks(labelled("Bass", "busy", "b")),
-      asks(labelled("Drums", "sparse", "c")),
-      says("A groove."),
-    );
-    await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
-    const user = userEvent.setup();
+    const { bridge, user } = await renderAsking(writes("Drums", "a", "busy"), writes("Bass", "b", "busy"), writes("Drums", "c", "sparse"));
     await ask(user);
     return { bridge, user, card: screen.getByRole("group", { name: "Proposed change" }) };
   }

@@ -1,6 +1,6 @@
 use saw_core::{Clip, Note, Project, TimeSignature};
 use saw_engine::{
-    AudioProcessor, CapturedBlock, EngineHandle, FakeVoice, InputInfo, MicState, Moment, PreparedBlock, Sequence, VoiceInput, WhenHeard, create_engine,
+    AudioProcessor, CapturedBlock, EngineHandle, FakeVoice, InputInfo, MicState, Moment, OutputTimestamp, PreparedBlock, Sequence, VoiceInput, WhenHeard, create_engine,
 };
 
 const MIC_RATE: u32 = 16_000;
@@ -22,6 +22,10 @@ fn fake(channels: u16, capacity: usize, blocks: Vec<PreparedBlock>) -> FakeVoice
 
 fn at(nanos: u64) -> Moment {
     Moment::from_nanos(nanos)
+}
+
+fn heard_at(nanos: u64) -> OutputTimestamp {
+    OutputTimestamp { callback: at(nanos), playback: at(nanos) }
 }
 
 fn counting_block(from: usize, at_nanos: u64) -> PreparedBlock {
@@ -142,10 +146,10 @@ fn the_output_publishes_when_each_block_will_be_heard_and_its_frame() {
     let (handle, mut processor, mut block) = playing_a_bar_of_a4();
     assert_eq!(handle.when_heard(), None);
 
-    processor.process_heard_at(&mut block, OUTPUT_CHANNELS, at(2_000 * A_MILLISECOND));
+    processor.process_heard_at(&mut block, OUTPUT_CHANNELS, heard_at(2_000 * A_MILLISECOND));
     assert_eq!(handle.when_heard(), Some(WhenHeard { at: at(2_000 * A_MILLISECOND), frame: 0, sample_rate: OUTPUT_RATE }));
 
-    processor.process_heard_at(&mut block, OUTPUT_CHANNELS, at(2_003 * A_MILLISECOND));
+    processor.process_heard_at(&mut block, OUTPUT_CHANNELS, heard_at(2_003 * A_MILLISECOND));
     let after_one_block = WhenHeard { at: at(2_003 * A_MILLISECOND), frame: BLOCK_FRAMES as u64, sample_rate: OUTPUT_RATE };
     assert_eq!(handle.when_heard(), Some(after_one_block));
 }
@@ -155,7 +159,7 @@ fn the_frame_published_is_where_the_block_starts_after_a_seek_sent_before_it() {
     let (mut handle, mut processor, mut block) = playing_a_bar_of_a4();
 
     handle.seek(12_000);
-    processor.process_heard_at(&mut block, OUTPUT_CHANNELS, at(7));
+    processor.process_heard_at(&mut block, OUTPUT_CHANNELS, heard_at(7));
 
     assert_eq!(handle.when_heard().map(|heard| heard.frame), Some(12_000));
 }
@@ -164,7 +168,7 @@ fn the_frame_published_is_where_the_block_starts_after_a_seek_sent_before_it() {
 fn a_hummed_sample_maps_to_the_frame_heard_when_it_was_sung() {
     let (mut handle, mut processor, mut block) = playing_a_bar_of_a4();
     handle.seek(OUTPUT_RATE as u64);
-    processor.process_heard_at(&mut block, OUTPUT_CHANNELS, at(3_000 * A_MILLISECOND));
+    processor.process_heard_at(&mut block, OUTPUT_CHANNELS, heard_at(3_000 * A_MILLISECOND));
     let mut listening = fake(1, ROOMY, vec![counting_block(0, 2_990 * A_MILLISECOND)]).open().unwrap();
 
     let sung = &listening.read()[0];

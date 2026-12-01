@@ -2,7 +2,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature, TrackId};
-use saw_engine::{AudioProcessor, AudioRegion, KeyEvent, LiveKeys, Moment, SampleBuffer, Sequence, Stereo, create_engine, voice_ring};
+use saw_engine::{AudioProcessor, AudioRegion, KeyEvent, LiveKeys, Moment, OutputTimestamp, SampleBuffer, Sequence, Stereo, create_engine, voice_ring};
 
 struct CountedOnThisThread;
 
@@ -184,7 +184,8 @@ fn publishing_when_each_block_is_heard_neither_allocates_nor_frees() {
 
     let heard_at = allocations_and_frees_while(|| {
         for block in 0..BLOCKS as u64 {
-            processor.process_heard_at(&mut buffer, CHANNELS, Moment::from_nanos(block * 10_000_000));
+            let at = Moment::from_nanos(block * 10_000_000);
+            processor.process_heard_at(&mut buffer, CHANNELS, OutputTimestamp { callback: at, playback: at });
         }
     });
 

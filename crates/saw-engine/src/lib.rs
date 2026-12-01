@@ -52,7 +52,7 @@ pub use refused::MicState;
 pub use regions::{AudioRegion, SampleBuffer};
 pub use stereo::Stereo;
 pub use voice::{FakeVoice, InputInfo, Listening, PreparedBlock, VoiceInput};
-pub use when_heard::{Moment, WhenHeard};
+pub use when_heard::{Moment, OutputTimestamp, WhenHeard};
 
 use by_tick::starting_on;
 use cycle::{Cycle, Step};
@@ -588,9 +588,9 @@ impl AudioProcessor {
         self.fill(out, channels);
     }
 
-    pub fn process_heard_at(&mut self, out: &mut [f32], channels: usize, at: Moment) {
+    pub fn process_heard_at(&mut self, out: &mut [f32], channels: usize, timestamp: OutputTimestamp) {
         self.apply_pending_commands();
-        self.published.when_heard.write(WhenHeard { at, frame: self.position, sample_rate: self.sample_rate });
+        self.published.when_heard.write(WhenHeard { at: timestamp.playback, frame: self.position, sample_rate: self.sample_rate });
         self.fill(out, channels);
     }
 

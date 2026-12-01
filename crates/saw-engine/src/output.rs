@@ -66,7 +66,7 @@ fn open_stream() -> Result<(cpal::Stream, EngineHandle, OutputInfo), String> {
         .build_output_stream(
             config,
             move |data: &mut [f32], info: &cpal::OutputCallbackInfo| {
-                processor.process_heard_at(data, channels as usize, info.timestamp().playback.into());
+                processor.process_heard_at(data, channels as usize, info.timestamp().into());
             },
             |err| eprintln!("audio stream error: {err}"),
             None,

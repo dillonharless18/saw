@@ -33,6 +33,18 @@ impl From<cpal::StreamInstant> for Moment {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OutputTimestamp {
+    pub callback: Moment,
+    pub playback: Moment,
+}
+
+impl From<cpal::OutputStreamTimestamp> for OutputTimestamp {
+    fn from(timestamp: cpal::OutputStreamTimestamp) -> Self {
+        Self { callback: timestamp.callback.into(), playback: timestamp.playback.into() }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WhenHeard {
     pub at: Moment,
     pub frame: u64,

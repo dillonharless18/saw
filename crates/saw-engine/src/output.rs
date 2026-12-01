@@ -77,13 +77,14 @@ fn open_stream() -> Result<(cpal::Stream, EngineHandle, OutputInfo), String> {
         .map_err(|e| format!("failed to start output stream: {e}"))?;
 
     let info = OutputInfo {
-        device_name: device
-            .description()
-            .map(|d| d.name().to_string())
-            .unwrap_or_else(|_| "unknown".into()),
+        device_name: name_of(&device),
         sample_rate,
         channels,
         buffer_size: format!("{:?}", supported.buffer_size()),
     };
     Ok((stream, handle, info))
+}
+
+pub(crate) fn name_of(device: &cpal::Device) -> String {
+    device.description().map(|d| d.name().to_string()).unwrap_or_else(|_| "unknown".into())
 }

@@ -1141,6 +1141,35 @@ mod tests {
         assert!(!renamed.contains("set aside"), "{renamed}");
     }
 
+    fn clip_changed_over_an_open_proposal(change: &str) -> (u32, Result<String, String>) {
+        let mut session = demo_session();
+        let open = rewrite_bar_1(&mut session);
+        let made = session.change_clip(clip_change(change).as_asked()).map_err(|e| e.to_string());
+        (open, made.map(|made| clip_change_summary(&made)))
+    }
+
+    #[test]
+    fn claudes_clip_split_or_deleted_over_an_open_proposal_says_it_set_that_one_aside_and_a_rename_says_nothing() {
+        for change in [r#"{"type":"split","track":"Synth","bar":2}"#, r#"{"type":"delete","track":"Synth","bar":1}"#] {
+            let (open, told) = clip_changed_over_an_open_proposal(change);
+            let told = told.unwrap();
+            assert!(says_it_set_aside(&told, open), "{told}");
+        }
+        let (_, renamed) = clip_changed_over_an_open_proposal(r#"{"type":"rename","track":"Synth","bar":1,"name":"Fill"}"#);
+        assert_eq!(
+            renamed,
+            Ok("Done: Renamed the clip at bars 1 to 2 of \"Synth\" to \"Fill\". \
+                It took effect at once; the user sees it in the chat and can undo it."
+                .to_string())
+        );
+    }
+
+    #[test]
+    fn claudes_clip_change_on_a_track_the_project_does_not_have_is_refused_in_the_cores_words() {
+        let (_, refused) = clip_changed_over_an_open_proposal(r#"{"type":"rename","track":"Nope","bar":1,"name":"Fill"}"#);
+        assert_eq!(refused, Err("nothing was changed: there is no track named \"Nope\". The tracks are: \"Synth\".".to_string()));
+    }
+
     fn notes_to_transform(json: &str) -> Result<NotesToTransform, String> {
         let NotesTransformDto {
             notes,

@@ -1031,7 +1031,7 @@ impl Project {
         track
             .placements
             .iter()
-            .map(|placed| (*placed, self.clip(placed.clip).map_or(0, |clip| clip.length_ticks)))
+            .map(|placed| (*placed, self.length_of(placed.clip).unwrap_or(0)))
             .collect()
     }
 
@@ -1157,7 +1157,7 @@ impl Project {
     }
 
     fn gaps_on(&self, index: usize, wanted: Range<u64>) -> Vec<Range<u64>> {
-        let spans = clip_spans(&self.tracks[index].placements, |clip| Some(self.clip(clip)?.length_ticks));
+        let spans = self.spans_on(&self.tracks[index]);
         gaps_to_fill(&spans, wanted, self.time_signature.ticks_per_bar(), self.length_ticks())
     }
 
@@ -1206,8 +1206,16 @@ impl Project {
     }
 
     fn ticks_played_by(&self, placement: ClipPlacement) -> Range<u64> {
-        let length = self.clip(placement.clip).map_or(0, |clip| clip.length_ticks);
+        let length = self.length_of(placement.clip).unwrap_or(0);
         placement.ticks_played(length)
+    }
+
+    fn length_of(&self, clip: ClipId) -> Option<u64> {
+        Some(self.clip(clip)?.length_ticks)
+    }
+
+    fn spans_on(&self, track: &Track) -> Vec<Range<u64>> {
+        clip_spans(&track.placements, |clip| self.length_of(clip))
     }
 
     fn bars_of(&self, ticks: Range<u64>) -> BarSpan {
@@ -1482,7 +1490,7 @@ impl Project {
     fn swap_clip_lengths(&mut self, clip_lengths: Vec<(ClipId, u64)>) -> Vec<(ClipId, u64)> {
         let replaced = clip_lengths
             .iter()
-            .filter_map(|(id, _)| Some((*id, self.clip(*id)?.length_ticks)))
+            .filter_map(|(id, _)| Some((*id, self.length_of(*id)?)))
             .collect();
         for (id, length_ticks) in clip_lengths {
             if let Some(clip) = self.clip_mut(id) {
@@ -1552,7 +1560,7 @@ impl Project {
     }
 
     fn placement_where(&self, track: &Track, wanted: impl Fn(&ClipPlacement, u64) -> bool) -> Option<ClipPlacement> {
-        track.placements.iter().find(|placed| self.clip(placed.clip).is_some_and(|clip| wanted(placed, clip.length_ticks))).copied()
+        track.placements.iter().find(|placed| self.length_of(placed.clip).is_some_and(|length_ticks| wanted(placed, length_ticks))).copied()
     }
 
     fn in_repeats(&self, track: &Track, tick: u64) -> CommandError {
@@ -1564,7 +1572,7 @@ impl Project {
     }
 
     fn no_clip_at(&self, track: &Track, tick: u64) -> CommandError {
-        let spans = clip_spans(&track.placements, |clip| Some(self.clip(clip)?.length_ticks));
+        let spans = self.spans_on(track);
         let gap = gap_around(tick, &spans, self.length_ticks());
         let ticks_per_bar = self.time_signature.ticks_per_bar();
         CommandError::NoClipAt {

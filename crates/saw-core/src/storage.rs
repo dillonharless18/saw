@@ -1085,10 +1085,12 @@ pub fn forget_last(marker: &Path) {
 
 pub const CHAT_FILE: &str = "chat.json";
 
+const CHAT_VERSION: u64 = 1;
+
 const CHAT_KIND: FileKind = FileKind {
     called: "chat file",
     format: "saw-chat",
-    newest_version: 1,
+    newest_version: CHAT_VERSION,
     largest_bytes: 16 * MIB,
     refusal_when_not_this_format: || damaged("the chat file is not a SAW chat file"),
 };

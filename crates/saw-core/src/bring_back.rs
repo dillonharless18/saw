@@ -170,7 +170,7 @@ impl NotesNow {
         let taken_now: Vec<TimelineNote> = part.paired.iter().filter_map(|(note, _)| self.first_heard(note, part)).collect();
         let proposed: Vec<Note> = part.paired.iter().map(|(_, proposed)| *proposed).collect();
         let starts = taken_now.iter().map(|n| n.start_tick).chain(proposed.iter().map(|n| n.start_tick));
-        let (start_tick, end_tick) = whole_bars_holding(starts, self.ticks_per_bar);
+        let (start_tick, end_tick) = whole_bars_holding(starts, self.ticks_per_bar).unwrap_or((part.start_tick, part.end_tick));
         let removed: Vec<NoteRef> = taken_now.iter().map(|n| n.id).collect();
         let part = Part { start_tick, end_tick, removed, added: proposed, ..part.clone() };
         Repaired { part: part.retallied(&taken_now), taken_now }

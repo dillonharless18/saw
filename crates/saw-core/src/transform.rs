@@ -211,7 +211,7 @@ impl Project {
             return Err(TransformError::NothingToChange);
         }
         let starts_before_and_after = notes.iter().map(|n| n.start_tick).chain(added.iter().map(|n| n.start_tick));
-        let bars = whole_bars_holding(starts_before_and_after, self.time_signature().ticks_per_bar());
+        let bars = whole_bars_holding(starts_before_and_after, self.time_signature().ticks_per_bar()).ok_or(TransformError::NothingToChange)?;
         let on = self.track_with(track).expect("a targeted note is on one of the project's tracks");
         let part = Part::taking_notes(on, bars, &notes, added);
         Ok(Variation::of(PLAIN.to_string(), part))
@@ -425,10 +425,10 @@ fn keep_where_first_heard(notes: &mut Vec<TimelineNote>) {
     notes.retain(|n| seen.insert(n.id));
 }
 
-pub(crate) fn whole_bars_holding(starts: impl Iterator<Item = u64> + Clone, bar: u64) -> (u64, u64) {
-    let first = starts.clone().min().expect("there is at least one note");
-    let last = starts.max().expect("there is at least one note");
-    (first - first % bar, last - last % bar + bar)
+pub(crate) fn whole_bars_holding(starts: impl Iterator<Item = u64> + Clone, bar: u64) -> Option<(u64, u64)> {
+    let first = starts.clone().min()?;
+    let last = starts.max()?;
+    Some((first - first % bar, last - last % bar + bar))
 }
 
 pub(crate) fn as_it_is(note: &TimelineNote) -> Note {
@@ -555,9 +555,10 @@ mod tests {
     }
 
     #[test]
-    fn a_transform_spans_whole_bars_from_the_earliest_start_to_the_latest() {
-        assert_eq!(whole_bars_holding([2 * BAR + 5, 100].into_iter(), BAR), (0, 3 * BAR));
-        assert_eq!(whole_bars_holding([BAR].into_iter(), BAR), (BAR, 2 * BAR));
-        assert_eq!(whole_bars_holding([2 * BAR - 1, BAR].into_iter(), BAR), (BAR, 2 * BAR));
+    fn a_transform_spans_whole_bars_from_the_earliest_start_to_the_latest_and_no_notes_span_no_bars() {
+        assert_eq!(whole_bars_holding([2 * BAR + 5, 100].into_iter(), BAR), Some((0, 3 * BAR)));
+        assert_eq!(whole_bars_holding([BAR].into_iter(), BAR), Some((BAR, 2 * BAR)));
+        assert_eq!(whole_bars_holding([2 * BAR - 1, BAR].into_iter(), BAR), Some((BAR, 2 * BAR)));
+        assert_eq!(whole_bars_holding(std::iter::empty(), BAR), None);
     }
 }

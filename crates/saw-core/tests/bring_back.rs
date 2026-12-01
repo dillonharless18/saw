@@ -306,6 +306,24 @@ fn a_proposal_whose_every_part_would_now_change_nothing_is_refused_and_nothing_c
 }
 
 #[test]
+fn a_kept_part_taking_notes_with_none_paired_would_change_nothing_and_is_listed_and_refused_as_such() {
+    let Fixture { mut s, .. } = synth_with_c4_e4_g4_c5_on_the_beats_of_bar_3_beside_empty_keys();
+    let id = transformed_and_rejected(&mut s, Transform::Transpose { semitones: 2 });
+    let mut kept = s.set_aside_to_save(std::time::SystemTime::UNIX_EPOCH);
+    let part = &mut kept[0].proposal.variations[0].parts[0];
+    assert_eq!(part.takes, Takes::Notes);
+    (part.paired, part.removed, part.added) = (Vec::new(), Vec::new(), Vec::new());
+    let mut opened = Session::new(s.project().clone());
+    opened.keep_set_aside(kept, []);
+
+    let listed: Vec<(u32, Result<(), BringBackError>)> = opened.set_aside_now().into_iter().map(|now| (now.kept.proposal.id, now.can_bring_back)).collect();
+    let refusal = refusal_and_nothing_changed(&mut opened, id);
+
+    assert_eq!(listed, [(id, Err(BringBackError::WouldChangeNothing))]);
+    assert_eq!(refusal, BringBackError::WouldChangeNothing);
+}
+
+#[test]
 fn a_write_whose_notes_are_there_now_would_change_nothing() {
     let Fixture { mut s, .. } = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4_beside_empty_keys();
     let first = written_and_rejected(&mut s, NotesWrite::new("Synth", 3, 3, BAR_3_REWRITE));

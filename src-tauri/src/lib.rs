@@ -721,11 +721,11 @@ fn get_project(state: tauri::State<'_, AppState>) -> Result<ProjectView, String>
     Ok(ProjectView::of(&*lock(&state.session, "session")?))
 }
 
-fn replace_project(state: &AppState, project: Project, folder: Option<PathBuf>) -> Result<ProjectView, String> {
+fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBuf>) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
     let mut where_saved = lock(&state.where_saved, "where saved")?;
     let mut engine = lock(&state.engine, "engine")?;
-    *session = Session::new(project);
+    *session = replacement;
     *where_saved = WhereSaved::from(folder);
     engine.stop();
     engine.load(Sequence::from_project(&session.audible(), state.sample_rate));
@@ -735,7 +735,7 @@ fn replace_project(state: &AppState, project: Project, folder: Option<PathBuf>) 
 
 #[tauri::command]
 fn new_project(state: tauri::State<'_, AppState>, time_signature: TimeSignatureDto) -> Result<ProjectView, String> {
-    replace_project(&state, Project::empty(time_signature.asked()?), None)
+    replace_session(&state, Session::new(Project::empty(time_signature.asked()?)), None)
 }
 
 impl TimeSignatureDto {
@@ -746,7 +746,7 @@ impl TimeSignatureDto {
 
 #[tauri::command]
 fn new_from_demo(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
-    replace_project(&state, Project::demo(), None)
+    replace_session(&state, Session::new(Project::demo()), None)
 }
 
 #[derive(Debug, PartialEq)]

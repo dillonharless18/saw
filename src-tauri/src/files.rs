@@ -9,7 +9,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::menus;
 use crate::where_saved::{ConversationWaits, Music, WhereSaved};
-use crate::{AppState, ProjectView, lock, replace_project};
+use crate::{AppState, ProjectView, lock, replace_session};
 
 const PROJECTS_FOLDER_IN_MUSIC: &str = "SAW";
 const UNTITLED: &str = "Untitled";
@@ -191,7 +191,7 @@ pub(crate) fn open_saved_project(
     let name = storage::project_name(&folder);
     let project = storage::open(&folder).map_err(|e| could_not_open_words(&name, &e))?;
     remember_as_last(&app, &folder);
-    let project = replace_project(&state, project, Some(folder))?;
+    let project = replace_session(&state, Session::new(project), Some(folder))?;
     Ok(Some(NamedProject { project, name }))
 }
 
@@ -280,7 +280,7 @@ pub(crate) fn reopen_last_project(app: &AppHandle, state: &AppState) {
     let name = storage::project_name(&folder);
     let reopened = storage::open(&folder)
         .map_err(|e| why_not_reopened(e, &folder, || folder.exists()))
-        .and_then(|project| replace_project(state, project, Some(folder.clone())));
+        .and_then(|project| replace_session(state, Session::new(project), Some(folder.clone())));
     if let Err(why) = reopened {
         storage::forget_last(&marker);
         if let Ok(mut notice) = state.launch_notice.lock() {

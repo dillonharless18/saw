@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use crate::scale::NOTES_IN_AN_OCTAVE;
 use crate::{ClipId, Project, SYNTH_TRACK_NAME};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -65,7 +66,7 @@ impl Row {
     }
 }
 
-const NOTES_IN_TWO_OCTAVES: u8 = 24;
+const NOTES_IN_TWO_OCTAVES: u8 = 2 * NOTES_IN_AN_OCTAVE;
 
 const fn two_octaves_up_from(lowest: u8) -> (u8, u8) {
     (lowest, lowest + NOTES_IN_TWO_OCTAVES - 1)

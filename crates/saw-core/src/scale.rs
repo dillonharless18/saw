@@ -19,7 +19,7 @@ pub const SCALES: &[Scale] = &[
     Scale { id: "minor-pentatonic", name: "Minor pentatonic", steps: &[0, 3, 5, 7, 10] },
 ];
 
-const NOTES_IN_AN_OCTAVE: u8 = 12;
+pub(crate) const NOTES_IN_AN_OCTAVE: u8 = 12;
 
 fn is_a_root(note: u8) -> bool {
     note < NOTES_IN_AN_OCTAVE

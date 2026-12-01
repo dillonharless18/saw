@@ -1,0 +1,273 @@
+mod common;
+
+use std::fs;
+use std::path::PathBuf;
+use std::time::{Duration, SystemTime};
+
+use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, project_with};
+use saw_core::storage::{self, ChatEntry, PastProposal, PastSettingsChange, Speaker};
+use saw_core::{BarsCopy, Clip, Note, NotesWrite, Session, SetAside, Takes, TrackId, Transform, TransformTarget, WhySetAside};
+
+const AT: Duration = Duration::from_nanos(1_764_590_400_123_456_789);
+
+fn song_folder(test: &str) -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("saw-kept-{}-{test}", std::process::id()));
+    let _ = fs::remove_dir_all(&folder);
+    folder.join("Song.saw")
+}
+
+fn says(from: Speaker, text: &str) -> ChatEntry {
+    ChatEntry { from, text: text.to_string(), proposal: None, settings: Vec::new() }
+}
+
+fn carding(proposal: PastProposal) -> ChatEntry {
+    ChatEntry { proposal: Some(proposal), ..says(Speaker::Claude, "Here.") }
+}
+
+struct SynthAndBass {
+    session: Session,
+    bass: TrackId,
+}
+
+fn synth_and_bass() -> SynthAndBass {
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, QUARTER, 100), Note::new(E4, QUARTER, QUARTER, 100), Note::new(G4, BAR, QUARTER, 100)]);
+    let bass = p.add_track("Bass");
+    let clip = p.add_clip(Clip::midi(2 * BAR, vec![Note::new(36, 0, QUARTER, 100)]));
+    p.place_clip(bass, clip, FIXTURE_CLIP_START);
+    SynthAndBass { session: Session::new(p), bass }
+}
+
+fn written_and_rejected(s: &mut Session, track: &str, notes: &str) -> u32 {
+    let id = s.write_notes(NotesWrite::new(track, 3, 3, notes)).unwrap().id;
+    s.reject();
+    id
+}
+
+fn copied_and_rejected(s: &mut Session) -> u32 {
+    let copy = BarsCopy { track: Some("Synth"), from_start_bar: 3, from_end_bar: 3, to_start_bar: 4, times: 1, variation: None, into: None };
+    let id = s.copy_bars(copy).unwrap().id;
+    s.reject();
+    id
+}
+
+fn transformed_and_rejected(s: &mut Session) -> u32 {
+    let bar_3 = TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 3 };
+    let id = s.transform_notes(bar_3, Transform::Transpose { semitones: 2 }).unwrap().id;
+    s.reject();
+    id
+}
+
+fn labelled<'a>(track: &'a str, notes: &'a str, label: &'a str, into: Option<u32>) -> NotesWrite<'a> {
+    NotesWrite { variation: Some(label), into, ..NotesWrite::new(track, 3, 3, notes) }
+}
+
+fn two_variations_on_two_tracks_with_bass_picked_apart(fixture: &mut SynthAndBass) -> u32 {
+    let s = &mut fixture.session;
+    let id = s.write_notes(labelled("Synth", "3.1.000 C4 1/8 v100", "Busy", None)).unwrap().id;
+    s.write_notes(labelled("Synth", "3.2.000 E4 1/4 v90", "Sparse", Some(id))).unwrap();
+    s.write_notes(labelled("Bass", "3.1.000 C2 1/2 v100", "Busy", Some(id))).unwrap();
+    s.write_notes(labelled("Bass", "3.3.000 G1 1/4 v80", "Sparse", Some(id))).unwrap();
+    assert!(s.pick_variation(id, None, 1));
+    assert!(s.pick_variation(id, Some(fixture.bass), 0));
+    id
+}
+
+fn every_kind_set_aside() -> Vec<SetAside> {
+    let mut fixture = synth_and_bass();
+    let s = &mut fixture.session;
+    written_and_rejected(s, "Synth", "3.1.000 C4 1/8 v100\n3.2.000 E4 1/4 v100");
+    copied_and_rejected(s);
+    transformed_and_rejected(s);
+    two_variations_on_two_tracks_with_bass_picked_apart(&mut fixture);
+    fixture.session.set_aside_to_save(SystemTime::UNIX_EPOCH + AT)
+}
+
+fn saved_and_opened(test: &str, entries: &[ChatEntry], kept: &[SetAside]) -> storage::SavedChat {
+    let folder = song_folder(test);
+    storage::save_chat(&folder, entries, kept).unwrap();
+    storage::open_chat(&folder).unwrap()
+}
+
+#[test]
+fn set_aside_writes_copies_and_transforms_with_their_variations_and_picks_come_back_exactly() {
+    let kept = every_kind_set_aside();
+    let takes: Vec<Vec<Takes>> = kept.iter().map(|kept| kept.proposal.variations[0].parts.iter().map(|part| part.takes).collect()).collect();
+    assert_eq!(takes, [vec![Takes::Bars, Takes::Bars], vec![Takes::Notes], vec![Takes::Bars], vec![Takes::Bars]]);
+    assert_eq!(kept[0].proposal.variations.len(), 2);
+
+    let opened = saved_and_opened("kept-round-trip", &[], &kept);
+
+    assert_eq!(opened.set_aside, kept);
+}
+
+type Row = (String, usize, Vec<(&'static str, usize)>);
+
+#[test]
+fn a_set_aside_proposals_rows_keep_each_tracks_name_count_and_kinds() {
+    let kept = every_kind_set_aside();
+    let rows = |kept: &[SetAside]| -> Vec<Vec<Row>> {
+        kept.iter()
+            .map(|kept| {
+                kept.proposal.rows().iter().map(|row| {
+                    let changed = &row.part.expect("a row has its part").changed;
+                    (row.name.to_string(), changed.notes, changed.kinds.iter().map(|count| (count.kind.name, count.notes)).collect())
+                })
+                .collect()
+            })
+            .collect()
+    };
+
+    let opened = saved_and_opened("kept-rows", &[], &kept);
+
+    assert_eq!(rows(&opened.set_aside), rows(&kept));
+    assert!(rows(&kept).iter().flatten().any(|(_, _, kinds)| kinds.contains(&("transposed", 2))), "{:?}", rows(&kept));
+    assert_eq!(rows(&kept)[0].iter().map(|(name, _, _)| name.as_str()).collect::<Vec<_>>(), ["Synth", "Bass"]);
+}
+
+#[test]
+fn a_set_aside_card_saves_its_number_and_reads_as_discarded_once_its_proposal_is_not_kept() {
+    let kept = every_kind_set_aside();
+    let kept_id = kept[1].proposal.id;
+    let entries = [carding(PastProposal::SetAside { id: kept_id }), carding(PastProposal::SetAside { id: 99 })];
+    let folder = song_folder("kept-cards");
+
+    storage::save_chat(&folder, &entries, &kept).unwrap();
+
+    let text = fs::read_to_string(folder.join("chat.json")).unwrap();
+    assert!(text.contains(&format!("\"proposal\": {{\n        \"outcome\": \"setaside\",\n        \"id\": {kept_id}\n      }}")), "{text}");
+    let opened = storage::open_chat(&folder).unwrap();
+    assert_eq!(opened.entries, [carding(PastProposal::SetAside { id: kept_id }), carding(PastProposal::Discarded)]);
+    assert_eq!(opened.ids_named, [kept_id, 99]);
+}
+
+#[test]
+fn a_set_aside_card_without_its_number_or_with_one_larger_than_saw_gives_is_damage() {
+    let folder = song_folder("kept-card-without-id");
+    fs::create_dir_all(&folder).unwrap();
+    for card in [r#"{"outcome": "setaside"}"#, &format!(r#"{{"outcome": "setaside", "id": {}}}"#, u32::MAX)] {
+        let file = format!(r#"{{"format": "saw-chat", "version": 2, "entries": [{{"from": "claude", "text": "Here.", "proposal": {card}}}]}}"#);
+        fs::write(folder.join("chat.json"), file).unwrap();
+
+        let error = storage::open_chat(&folder).unwrap_err().to_string();
+
+        assert!(error.starts_with("it is damaged: the chat file is not laid out as expected ("), "{card}: {error}");
+    }
+}
+
+fn conversation_of(items: usize) -> Vec<ChatEntry> {
+    let the_entry_and_its_card = 2;
+    let card = PastSettingsChange { changes: vec![String::new(); items - the_entry_and_its_card], undone: false };
+    vec![ChatEntry { settings: vec![card], ..says(Speaker::Claude, "") }]
+}
+
+fn ten_new_notes() -> String {
+    (0..10).map(|n| format!("3.1.{:03} C4 1/16 v100\n", n * 10)).collect()
+}
+
+fn three_kept_of_ten_notes_each() -> Vec<SetAside> {
+    let (p, _) = project_with(Vec::new());
+    let mut s = Session::new(p);
+    for _ in 0..3 {
+        s.write_notes(NotesWrite::new("Synth", 3, 3, &ten_new_notes())).unwrap();
+        s.reject();
+    }
+    let kept = s.set_aside().to_vec();
+    assert!(kept.iter().all(|kept| kept.proposal.variations[0].parts[0].added.len() == 10 && kept.proposal.variations[0].parts[0].removed.is_empty()));
+    kept
+}
+
+#[test]
+fn kept_proposals_fill_only_what_the_conversation_leaves_newest_first_and_the_conversation_is_saved_whole() {
+    let kept = three_kept_of_ten_notes_each();
+    let conversation = conversation_of(storage::MAX_CHAT_ITEMS - 10);
+
+    let opened = saved_and_opened("kept-fill-what-is-left", &conversation, &kept);
+
+    assert_eq!(opened.entries, conversation);
+    assert_eq!(opened.set_aside, kept[..1]);
+}
+
+#[test]
+fn with_no_room_left_the_conversation_is_saved_with_nothing_kept() {
+    let conversation = conversation_of(storage::MAX_CHAT_ITEMS);
+
+    let opened = saved_and_opened("kept-no-room", &conversation, &three_kept_of_ten_notes_each());
+
+    assert_eq!((opened.entries, opened.set_aside), (conversation, Vec::new()));
+}
+
+#[test]
+fn a_file_whose_kept_notes_take_it_over_what_saw_shows_is_refused_on_open() {
+    let folder = song_folder("kept-over-the-cap");
+    let kept = three_kept_of_ten_notes_each();
+    storage::save_chat(&folder, &conversation_of(storage::MAX_CHAT_ITEMS - 10), &kept[..1]).unwrap();
+    assert!(storage::open_chat(&folder).is_ok());
+    let text = fs::read_to_string(folder.join("chat.json")).unwrap();
+
+    fs::write(folder.join("chat.json"), text.replacen("\"entries\": [", "\"entries\": [{\"from\": \"user\", \"text\": \"\"},", 1)).unwrap();
+
+    assert_eq!(
+        storage::open_chat(&folder).unwrap_err().to_string(),
+        "it could not be read: the chat file holds more than the 50000 messages, cards, changes and notes SAW shows"
+    );
+}
+
+#[test]
+fn a_version_1_chat_file_opens_with_nothing_kept() {
+    let folder = song_folder("kept-version-1");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("chat.json"), include_str!("fixtures/chat.json")).unwrap();
+
+    let opened = storage::open_chat(&folder).unwrap();
+
+    assert_eq!((opened.set_aside, opened.ids_named), (Vec::new(), Vec::new()));
+    assert!(!opened.entries.is_empty());
+}
+
+fn opened_with_kept_edited(test: &str, edit: impl FnOnce(&mut serde_json::Value)) -> Result<storage::SavedChat, storage::StorageError> {
+    let folder = song_folder(test);
+    storage::save_chat(&folder, &[], &every_kind_set_aside()).unwrap();
+    let mut file: serde_json::Value = serde_json::from_str(&fs::read_to_string(folder.join("chat.json")).unwrap()).unwrap();
+    edit(&mut file["set_aside"]);
+    fs::write(folder.join("chat.json"), file.to_string()).unwrap();
+    storage::open_chat(&folder)
+}
+
+#[test]
+fn a_kind_of_change_this_saw_does_not_know_is_left_out_of_the_row() {
+    let opened = opened_with_kept_edited("kept-unknown-kind", |kept| {
+        kept[2]["variations"][0]["parts"][0]["kinds"] = serde_json::json!([{"kind": "sparkly", "notes": 2}, {"kind": "transposed", "notes": 2}]);
+    })
+    .unwrap();
+
+    let kinds: Vec<(&str, usize)> = opened.set_aside[2].proposal.variations[0].parts[0].changed.kinds.iter().map(|count| (count.kind.name, count.notes)).collect();
+    assert_eq!(kinds, [("transposed", 2)]);
+}
+
+#[test]
+fn a_kept_list_that_keeps_one_proposal_twice_or_one_with_no_or_too_many_variations_is_damage() {
+    let twice = opened_with_kept_edited("kept-twice", |kept| kept[1]["id"] = kept[0]["id"].clone()).unwrap_err();
+    let none = opened_with_kept_edited("kept-no-variations", |kept| kept[0]["variations"] = serde_json::json!([])).unwrap_err();
+    let too_many = opened_with_kept_edited("kept-too-many-variations", |kept| {
+        let one = kept[0]["variations"][0].clone();
+        kept[0]["variations"] = serde_json::Value::Array(vec![one; 10]);
+    })
+    .unwrap_err();
+    let too_large = opened_with_kept_edited("kept-too-large-a-number", |kept| kept[0]["id"] = serde_json::json!(u32::MAX)).unwrap_err();
+
+    assert!(twice.to_string().starts_with("it is damaged: the chat file keeps proposal "), "{twice}");
+    assert!(none.to_string().contains(" with 0 variations; a proposal has from 1 to 9"), "{none}");
+    assert!(too_many.to_string().contains(" with 10 variations; a proposal has from 1 to 9"), "{too_many}");
+    assert_eq!(too_large.to_string(), format!("it is damaged: the chat file keeps a proposal numbered {}, larger than SAW numbers them", u32::MAX));
+}
+
+#[test]
+fn the_reason_a_proposal_was_set_aside_and_when_come_back() {
+    let mut fixture = synth_and_bass();
+    two_variations_on_two_tracks_with_bass_picked_apart(&mut fixture);
+    let saved = fixture.session.set_aside_to_save(SystemTime::UNIX_EPOCH + AT);
+
+    let opened = saved_and_opened("kept-why-and-when", &[], &saved);
+
+    assert_eq!((opened.set_aside[0].why, opened.set_aside[0].set_aside_at), (WhySetAside::Saved, SystemTime::UNIX_EPOCH + AT));
+}

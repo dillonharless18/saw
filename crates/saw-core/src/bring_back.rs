@@ -289,6 +289,7 @@ fn why_in_words(why: WhySetAside) -> &'static str {
         WhySetAside::TrackChange => "set aside by a track change",
         WhySetAside::ClipChange => "set aside by a clip change",
         WhySetAside::CutOff => "set aside when the project got too short for it",
+        WhySetAside::Saved => "set aside when the project was closed",
     }
 }
 
@@ -322,6 +323,7 @@ mod tests {
             (WhySetAside::TrackChange, "set aside by a track change"),
             (WhySetAside::ClipChange, "set aside by a clip change"),
             (WhySetAside::CutOff, "set aside when the project got too short for it"),
+            (WhySetAside::Saved, "set aside when the project was closed"),
         ];
 
         for (why, words) in said {

@@ -160,6 +160,7 @@ enum WhySetAsideDto {
     TrackChange,
     ClipChange,
     CutOff,
+    Saved,
 }
 
 impl From<WhySetAside> for WhySetAsideDto {
@@ -173,6 +174,7 @@ impl From<WhySetAside> for WhySetAsideDto {
             WhySetAside::TrackChange => WhySetAsideDto::TrackChange,
             WhySetAside::ClipChange => WhySetAsideDto::ClipChange,
             WhySetAside::CutOff => WhySetAsideDto::CutOff,
+            WhySetAside::Saved => WhySetAsideDto::Saved,
         }
     }
 }
@@ -1552,6 +1554,7 @@ mod tests {
             (WhySetAside::TrackChange, "trackChange"),
             (WhySetAside::ClipChange, "clipChange"),
             (WhySetAside::CutOff, "cutOff"),
+            (WhySetAside::Saved, "saved"),
         ];
         for (why, word) in named {
             assert_eq!(page_json(WhySetAsideDto::from(why)), word);

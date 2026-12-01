@@ -4,7 +4,7 @@ use std::time::SystemTime;
 
 use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, add_sixteenth, four_four, project_with};
 use saw_core::{
-    BarsCopy, Clip, Command, Hearing, MAX_SET_ASIDE, Note, NotesWrite, Project, Proposal, ProjectSettings, Session, Takes, TrackChange, TrackId,
+    BarsCopy, Clip, Command, Hearing, MAX_SET_ASIDE, MAX_SET_ASIDE_NOTES, Note, NotesWrite, Project, Proposal, ProjectSettings, Session, Takes, TrackChange, TrackId,
     Transform, TransformTarget, WhySetAside,
 };
 
@@ -338,4 +338,100 @@ fn a_write_among_many_clips_past_the_end_is_heard_and_kept_aside_without_stallin
     assert_eq!(open_listed, 0);
     assert_eq!(kept, vec![(id, true)]);
     assert!(heard_after.timeline_notes().is_empty());
+}
+
+fn ids_of(kept: &[saw_core::SetAside]) -> Vec<u32> {
+    kept.iter().map(|kept| kept.proposal.id).collect()
+}
+
+fn written_and_rejected_in_turn(s: &mut Session, times: usize) -> Vec<u32> {
+    (0..times)
+        .map(|_| {
+            let id = write_bar_3(s).id;
+            s.reject();
+            id
+        })
+        .collect()
+}
+
+fn notes_across_bar_3(count: usize) -> String {
+    (0..count).map(|n| format!("3.1.{:03} C4 1/16 v100\n", n % 960)).collect()
+}
+
+#[test]
+fn the_open_proposal_is_saved_as_set_aside_newest_and_stays_open() {
+    let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let rejected = written_and_rejected_in_turn(&mut s, 2);
+    let open = write_bar_4(&mut s);
+    let at = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_800_000_000);
+
+    let to_save = s.set_aside_to_save(at);
+
+    assert_eq!(ids_of(&to_save), [open.id, rejected[1], rejected[0]]);
+    assert_eq!((&to_save[0].proposal, to_save[0].why, to_save[0].set_aside_at), (&open, WhySetAside::Saved, at));
+    assert_eq!(s.proposal(), Some(&open));
+    assert_eq!(ids_set_aside(&s), [rejected[1], rejected[0]]);
+}
+
+#[test]
+fn what_is_saved_holds_the_ten_newest_with_the_open_one() {
+    let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let rejected = written_and_rejected_in_turn(&mut s, MAX_SET_ASIDE);
+    let open = write_bar_4(&mut s);
+
+    let to_save = s.set_aside_to_save(SystemTime::now());
+
+    let newest: Vec<u32> = std::iter::once(open.id).chain(rejected.iter().rev().take(MAX_SET_ASIDE - 1).copied()).collect();
+    assert_eq!(ids_of(&to_save), newest);
+    assert_eq!(s.set_aside().len(), MAX_SET_ASIDE);
+}
+
+#[test]
+fn a_proposal_too_big_to_save_is_left_out_of_what_is_saved() {
+    let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let too_big = s.write_notes(NotesWrite::new("Synth", 3, 3, &notes_across_bar_3(MAX_SET_ASIDE_NOTES))).unwrap().id;
+
+    assert_eq!(ids_of(&s.set_aside_to_save(SystemTime::now())), Vec::<u32>::new());
+    s.reject();
+    assert_eq!((ids_set_aside(&s), s.set_aside()[0].too_big_to_save), (vec![too_big], true));
+    assert_eq!(ids_of(&s.set_aside_to_save(SystemTime::now())), Vec::<u32>::new());
+
+    let open = write_bar_4(&mut s);
+    assert_eq!(ids_of(&s.set_aside_to_save(SystemTime::now())), [open.id]);
+}
+
+#[test]
+fn a_kept_list_from_an_earlier_session_is_kept_and_new_proposals_are_numbered_after_it() {
+    let (mut earlier, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let saved_ids = written_and_rejected_in_turn(&mut earlier, 3);
+    let saved = earlier.set_aside().to_vec();
+    let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+
+    s.keep_set_aside(saved.clone(), []);
+
+    assert_eq!(s.set_aside(), saved.as_slice());
+    assert_eq!(write_bar_4(&mut s).id, saved_ids[2] + 1);
+}
+
+#[test]
+fn new_proposals_are_numbered_after_every_number_the_saved_chat_names() {
+    let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+
+    s.keep_set_aside(Vec::new(), [4, 17, 9]);
+
+    assert_eq!(write_bar_3(&mut s).id, 18);
+}
+
+#[test]
+fn a_kept_list_longer_than_the_cap_keeps_its_newest() {
+    let (mut earlier, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    written_and_rejected_in_turn(&mut earlier, 2);
+    let mut saved = earlier.set_aside().to_vec();
+    let one = saved[0].clone();
+    saved.extend((0..MAX_SET_ASIDE).map(|n| saw_core::SetAside { proposal: Proposal { id: 100 + n as u32, ..one.proposal.clone() }, ..one.clone() }));
+    let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+
+    s.keep_set_aside(saved.clone(), []);
+
+    assert_eq!(ids_set_aside(&s), ids_of(&saved[..MAX_SET_ASIDE]));
 }

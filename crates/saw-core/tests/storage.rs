@@ -552,7 +552,11 @@ fn an_empty_marker_names_no_project() {
 
 mod chat {
     use super::*;
+    use std::time::{Duration, SystemTime};
+
+    use common::QUARTER;
     use saw_core::storage::{ChatEntry, PastKindOfChange, PastProposal, PastSettingsChange, PastTrackChange, Speaker};
+    use saw_core::{SetAside, Transform, TransformTarget};
 
     fn says(from: Speaker, text: &str) -> ChatEntry {
         ChatEntry { from, text: text.to_string(), proposal: None, settings: Vec::new() }
@@ -601,16 +605,16 @@ mod chat {
     fn a_conversation_is_saved_beside_the_project_and_comes_back_exactly_leaving_the_project_alone() {
         let folder = song_folder("chat-round-trip");
         storage::save(&folder, &busy_project()).unwrap();
-        storage::save_chat(&folder, &conversation_with_every_kind_of_entry_and_card()).unwrap();
+        storage::save_chat(&folder, &conversation_with_every_kind_of_entry_and_card(), &[]).unwrap();
 
-        assert_eq!(storage::open_chat(&folder).unwrap(), conversation_with_every_kind_of_entry_and_card());
+        assert_eq!(storage::open_chat(&folder).unwrap().entries, conversation_with_every_kind_of_entry_and_card());
         assert_eq!(storage::open(&folder).unwrap(), busy_project());
     }
 
     #[test]
     fn the_chat_file_is_readable_text_that_names_its_format_and_version() {
         let folder = song_folder("chat-text");
-        storage::save_chat(&folder, &conversation_with_every_kind_of_entry_and_card()).unwrap();
+        storage::save_chat(&folder, &conversation_with_every_kind_of_entry_and_card(), &[]).unwrap();
         let text = fs::read_to_string(folder.join("chat.json")).unwrap();
         assert!(text.starts_with("{\n  \"format\": \"saw-chat\",\n  \"version\": 2,\n"), "{text}");
         assert!(text.contains("\"from\": \"user\""), "{text}");
@@ -619,10 +623,31 @@ mod chat {
         assert!(text.contains("Tempo 120 → 126 bpm"), "{text}");
     }
 
+    fn kept_for_the_fixture() -> Vec<SetAside> {
+        let (p, _) = common::project_with(vec![Note::new(C4, 0, QUARTER, 100), Note::new(E4, QUARTER, QUARTER, 100)]);
+        let mut s = Session::new(p);
+        s.transform_notes(TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 3 }, Transform::Transpose { semitones: 2 }).unwrap();
+        s.reject();
+        let busy = NotesWrite { variation: Some("Busy"), ..NotesWrite::new("Synth", 4, 4, "4.1.000 G4 1/8 v100") };
+        let id = s.write_notes(busy).unwrap().id;
+        s.write_notes(NotesWrite { variation: Some("Sparse"), into: Some(id), ..NotesWrite::new("Synth", 4, 4, "4.3.000 C5 1/4 v80") }).unwrap();
+        assert!(s.pick_variation(id, None, 1));
+        let when = SystemTime::UNIX_EPOCH + Duration::from_secs(1_764_590_400);
+        s.set_aside_to_save(when).into_iter().map(|kept| SetAside { set_aside_at: when, ..kept }).collect()
+    }
+
+    fn conversation_with_a_card_whose_proposal_is_kept(kept: &[SetAside]) -> Vec<ChatEntry> {
+        let mut conversation = conversation_with_every_kind_of_entry_and_card();
+        let card = PastProposal::SetAside { id: kept[0].proposal.id };
+        conversation.push(ChatEntry { proposal: Some(card), ..says(Speaker::Claude, "Two takes on bar 4.") });
+        conversation
+    }
+
     #[test]
     fn the_chat_file_text_is_unchanged_byte_for_byte() {
         let folder = song_folder("chat-bytes");
-        storage::save_chat(&folder, &conversation_with_every_kind_of_entry_and_card()).unwrap();
+        let kept = kept_for_the_fixture();
+        storage::save_chat(&folder, &conversation_with_a_card_whose_proposal_is_kept(&kept), &kept).unwrap();
         assert_eq!(fs::read_to_string(folder.join("chat.json")).unwrap(), include_str!("fixtures/chat-v2.json"));
     }
 
@@ -634,7 +659,7 @@ mod chat {
     fn opened_from(name: &str, text: &str) -> Result<Vec<ChatEntry>, StorageError> {
         let folder = song_folder(name);
         chat_file_written_as(&folder, text);
-        storage::open_chat(&folder)
+        storage::open_chat(&folder).map(|saved| saved.entries)
     }
 
     #[test]
@@ -695,15 +720,15 @@ mod chat {
     fn a_project_with_no_chat_file_has_an_empty_conversation() {
         let folder = song_folder("chat-none");
         storage::save(&folder, &busy_project()).unwrap();
-        assert_eq!(storage::open_chat(&folder).unwrap(), Vec::new());
+        assert_eq!(storage::open_chat(&folder).unwrap().entries, Vec::new());
     }
 
     #[test]
     fn saving_an_empty_conversation_empties_the_saved_one() {
         let folder = song_folder("chat-cleared");
-        storage::save_chat(&folder, &conversation_with_every_kind_of_entry_and_card()).unwrap();
-        storage::save_chat(&folder, &[]).unwrap();
-        assert_eq!(storage::open_chat(&folder).unwrap(), Vec::new());
+        storage::save_chat(&folder, &conversation_with_every_kind_of_entry_and_card(), &[]).unwrap();
+        storage::save_chat(&folder, &[], &[]).unwrap();
+        assert_eq!(storage::open_chat(&folder).unwrap().entries, Vec::new());
     }
 
     fn one_card_of(changes: usize) -> Vec<ChatEntry> {
@@ -716,7 +741,7 @@ mod chat {
         chat_file_written_as(folder, &serde_json::to_string(&file).unwrap());
     }
 
-    const HELD: &str = "it could not be read: the chat file holds more than the 50000 messages, cards and changes SAW shows";
+    const HELD: &str = "it could not be read: the chat file holds more than the 50000 messages, cards, changes and notes SAW shows";
 
     #[test]
     fn a_chat_file_holding_more_than_saw_shows_is_refused_and_one_holding_as_much_opens() {
@@ -724,7 +749,7 @@ mod chat {
         let the_entry_and_its_card = 2;
         let as_much = one_card_of(storage::MAX_CHAT_ITEMS - the_entry_and_its_card);
         written_by_hand(&folder, &as_much);
-        assert_eq!(storage::open_chat(&folder).unwrap(), as_much);
+        assert_eq!(storage::open_chat(&folder).unwrap().entries, as_much);
 
         written_by_hand(&folder, &one_card_of(storage::MAX_CHAT_ITEMS - the_entry_and_its_card + 1));
         assert_eq!(storage::open_chat(&folder).unwrap_err().to_string(), HELD);
@@ -747,7 +772,7 @@ mod chat {
         let the_entry = 1;
         let as_much_in_rows = one_accepted_card_of(storage::MAX_CHAT_ITEMS - the_entry, 0);
         written_by_hand(&folder, &as_much_in_rows);
-        assert_eq!(storage::open_chat(&folder).unwrap(), as_much_in_rows);
+        assert_eq!(storage::open_chat(&folder).unwrap().entries, as_much_in_rows);
 
         written_by_hand(&folder, &one_accepted_card_of(storage::MAX_CHAT_ITEMS - the_entry + 1, 0));
         assert_eq!(storage::open_chat(&folder).unwrap_err().to_string(), HELD);
@@ -760,12 +785,12 @@ mod chat {
     #[test]
     fn a_chat_holding_more_than_saw_shows_is_not_saved_and_the_saved_one_is_kept() {
         let folder = song_folder("chat-too-many-to-save");
-        storage::save_chat(&folder, &conversation_with_every_kind_of_entry_and_card()).unwrap();
+        storage::save_chat(&folder, &conversation_with_every_kind_of_entry_and_card(), &[]).unwrap();
         let kept = fs::read(folder.join("chat.json")).unwrap();
 
-        let error = storage::save_chat(&folder, &one_card_of(storage::MAX_CHAT_ITEMS)).unwrap_err();
+        let error = storage::save_chat(&folder, &one_card_of(storage::MAX_CHAT_ITEMS), &[]).unwrap_err();
 
-        assert_eq!(error.to_string(), "it could not be written: the conversation holds more than the 50000 messages, cards and changes SAW shows");
+        assert_eq!(error.to_string(), "it could not be written: the conversation holds more than the 50000 messages, cards, changes and notes SAW shows");
         assert_eq!(fs::read(folder.join("chat.json")).unwrap(), kept);
         assert_eq!(file_names_in(&folder), ["chat.json"]);
     }
@@ -802,7 +827,7 @@ mod chat {
         ]}"#;
         fs::write(folder.join("chat.json"), before_undone).unwrap();
         assert_eq!(
-            storage::open_chat(&folder).unwrap(),
+            storage::open_chat(&folder).unwrap().entries,
             vec![ChatEntry {
                 proposal: Some(PastProposal::Accepted { variation: None, added: 2, undone: false, tracks: Vec::new() }),
                 ..says(Speaker::Claude, "Here.")
@@ -851,13 +876,13 @@ fn link_beside_the_folder(folder: &Path, entry: &str, outside: &str) -> PathBuf 
 fn a_save_writes_inside_the_folder_whatever_is_left_at_its_unfinished_name() {
     let folder = song_folder("unfinished-name-is-a-link");
     storage::save(&folder, &busy_project()).unwrap();
-    storage::save_chat(&folder, &[]).unwrap();
+    storage::save_chat(&folder, &[], &[]).unwrap();
     let kept = link_beside_the_folder(&folder, "project.json.saving", "kept.txt");
     fs::write(&kept, "left alone\n").unwrap();
     let never_made = link_beside_the_folder(&folder, "chat.json.saving", "never-made.txt");
 
     storage::save(&folder, &busy_project()).unwrap();
-    storage::save_chat(&folder, &[]).unwrap();
+    storage::save_chat(&folder, &[], &[]).unwrap();
 
     assert_eq!(fs::read_to_string(&kept).unwrap(), "left alone\n");
     assert!(!never_made.exists());
@@ -919,14 +944,14 @@ fn a_project_or_chat_file_that_links_to_a_device_is_refused() {
 fn a_project_or_chat_file_that_links_to_an_ordinary_file_in_its_folder_opens_as_before() {
     let folder = song_folder("file-links-to-a-file");
     storage::save(&folder, &busy_project()).unwrap();
-    storage::save_chat(&folder, &[]).unwrap();
+    storage::save_chat(&folder, &[], &[]).unwrap();
     fs::create_dir_all(folder.join("kept")).unwrap();
     for file in ["project.json", "chat.json"] {
         fs::rename(folder.join(file), folder.join("kept").join(file)).unwrap();
         std::os::unix::fs::symlink(Path::new("kept").join(file), folder.join(file)).unwrap();
     }
     assert_eq!(storage::open(&folder).unwrap(), busy_project());
-    assert_eq!(storage::open_chat(&folder).unwrap(), []);
+    assert_eq!(storage::open_chat(&folder).unwrap().entries, []);
 }
 
 #[cfg(unix)]
@@ -934,11 +959,11 @@ fn a_project_or_chat_file_that_links_to_an_ordinary_file_in_its_folder_opens_as_
 fn a_project_folder_reached_through_a_link_opens_as_before() {
     let folder = song_folder("folder-through-a-link");
     storage::save(&folder, &busy_project()).unwrap();
-    storage::save_chat(&folder, &[]).unwrap();
+    storage::save_chat(&folder, &[], &[]).unwrap();
     let linked = folder.parent().unwrap().join("Linked.saw");
     std::os::unix::fs::symlink("Song.saw", &linked).unwrap();
     assert_eq!(storage::open(&linked).unwrap(), busy_project());
-    assert_eq!(storage::open_chat(&linked).unwrap(), []);
+    assert_eq!(storage::open_chat(&linked).unwrap().entries, []);
 }
 
 #[cfg(unix)]
@@ -950,7 +975,7 @@ fn a_project_or_chat_file_that_links_out_of_its_folder_is_not_read_and_a_save_ke
     theirs.apply(Command::AddTrack { name: "Private".to_string(), sound: Sound::Synth }).unwrap();
     storage::save(&other, &theirs).unwrap();
     let private = vec![storage::ChatEntry { from: storage::Speaker::User, text: "my own words".to_string(), proposal: None, settings: Vec::new() }];
-    storage::save_chat(&other, &private).unwrap();
+    storage::save_chat(&other, &private, &[]).unwrap();
     let kept = (fs::read(other.join("project.json")).unwrap(), fs::read(other.join("chat.json")).unwrap());
     let shared = root.join("Shared.saw");
     fs::create_dir_all(&shared).unwrap();
@@ -961,7 +986,7 @@ fn a_project_or_chat_file_that_links_out_of_its_folder_is_not_read_and_a_save_ke
     assert_eq!(storage::open(&shared).unwrap_err().to_string(), "it could not be read: the project file lies outside the project folder");
     assert_eq!(storage::open_chat(&shared).unwrap_err().to_string(), "it could not be read: the chat file lies outside the project folder");
 
-    storage::save_chat(&shared, &[]).unwrap();
+    storage::save_chat(&shared, &[], &[]).unwrap();
     storage::save(&shared, &busy_project()).unwrap();
     for file in ["project.json", "chat.json"] {
         assert!(fs::symlink_metadata(shared.join(file)).unwrap().is_file());
@@ -991,11 +1016,11 @@ fn a_project_or_chat_file_larger_than_saw_reads_is_refused_before_it_is_read() {
 #[test]
 fn a_chat_too_large_to_read_again_is_not_saved_and_the_saved_one_is_kept() {
     let folder = song_folder("chat-too-large-to-save");
-    storage::save_chat(&folder, &[]).unwrap();
+    storage::save_chat(&folder, &[], &[]).unwrap();
     let kept = fs::read(folder.join("chat.json")).unwrap();
     let long = storage::ChatEntry { from: storage::Speaker::User, text: "a".repeat(16 << 20), proposal: None, settings: Vec::new() };
 
-    let error = storage::save_chat(&folder, &[long]).unwrap_err();
+    let error = storage::save_chat(&folder, &[long], &[]).unwrap_err();
 
     assert!(matches!(error, StorageError::NotWritten(_)), "{error:?}");
     assert_eq!(fs::read(folder.join("chat.json")).unwrap(), kept);
@@ -1241,10 +1266,10 @@ fn a_save_steps_past_a_folder_at_its_unfinished_name_and_leaves_that_folder_alon
     let conversation = vec![storage::ChatEntry { from: storage::Speaker::User, text: "Kept?".to_string(), proposal: None, settings: Vec::new() }];
 
     storage::save(&folder, &busy_project()).unwrap();
-    storage::save_chat(&folder, &conversation).unwrap();
+    storage::save_chat(&folder, &conversation, &[]).unwrap();
 
     assert_eq!(storage::open(&folder).unwrap(), busy_project());
-    assert_eq!(storage::open_chat(&folder).unwrap(), conversation);
+    assert_eq!(storage::open_chat(&folder).unwrap().entries, conversation);
     assert!(in_the_way.iter().all(|at| left_alone(at)));
     assert_eq!(file_names_in(&folder), ["chat.json", "chat.json.saving", "project.json", "project.json.saving"]);
 }
@@ -1255,7 +1280,7 @@ fn a_save_onto_a_folder_at_the_files_own_name_is_refused_naming_the_folder_in_th
     storage::save(&folder, &busy_project()).unwrap();
     plant_a_folder(&folder.join("chat.json"));
 
-    let error = storage::save_chat(&folder, &[]).unwrap_err();
+    let error = storage::save_chat(&folder, &[], &[]).unwrap_err();
 
     assert_eq!(
         error.to_string(),

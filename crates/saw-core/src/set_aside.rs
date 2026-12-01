@@ -22,6 +22,7 @@ pub enum WhySetAside {
     TrackChange,
     ClipChange,
     CutOff,
+    Saved,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -56,6 +57,18 @@ pub(crate) fn kept_with_newest(newest: SetAside, older: Vec<SetAside>) -> Vec<Se
         kept.pop();
     }
     kept
+}
+
+pub(crate) fn kept_in_turn(newest_first: Vec<SetAside>) -> Vec<SetAside> {
+    newest_first.into_iter().rev().fold(Vec::new(), |kept, newest| kept_with_newest(newest, kept))
+}
+
+pub(crate) fn to_save(open: Option<&Proposal>, kept: &[SetAside], now: SystemTime) -> Vec<SetAside> {
+    let savable: Vec<SetAside> = kept.iter().filter(|kept| !kept.too_big_to_save).cloned().collect();
+    match open.map(|open| SetAside::new(open.clone(), WhySetAside::Saved, now)).filter(|open| !open.too_big_to_save) {
+        Some(open) => kept_with_newest(open, savable),
+        None => savable,
+    }
 }
 
 fn over_a_cap(kept: &[SetAside]) -> bool {

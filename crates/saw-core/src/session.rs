@@ -7,7 +7,7 @@ use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
 use crate::change::rows_in_words;
 use crate::bring_back::{BringBackError, BroughtBack, listed, rebuilt};
-use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_with_newest};
+use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
 use crate::notation::{SettingInWords, bars, bars_long, beat_name, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
 use crate::{
     Changed, ClipId, ClipPlacement, Picks, Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
@@ -1263,6 +1263,19 @@ impl Session {
 
     pub fn set_aside(&self) -> &[SetAside] {
         &self.set_aside
+    }
+
+    pub fn set_aside_to_save(&self, now: SystemTime) -> Vec<SetAside> {
+        to_save(self.proposal.as_ref(), &self.set_aside, now)
+    }
+
+    pub fn keep_set_aside(&mut self, saved: Vec<SetAside>, ids_in_the_chat: impl IntoIterator<Item = u32>) {
+        let newest_first = std::mem::take(&mut self.set_aside).into_iter().chain(saved).collect();
+        self.set_aside = kept_in_turn(newest_first);
+        let largest = self.set_aside.iter().map(|kept| kept.proposal.id).chain(ids_in_the_chat).max();
+        if let Some(largest) = largest {
+            self.next_proposal_id = self.next_proposal_id.max(largest.saturating_add(1));
+        }
     }
 
     pub fn not_applied(&self) -> Option<&str> {

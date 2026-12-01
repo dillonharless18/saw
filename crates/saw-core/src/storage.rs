@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
+use crate::set_aside::SetAside;
 use crate::{
     Clip, ClipContent, ClipId, ClipPlacement, GlideTime, Key, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
     Project, REST_VOLUME, Sound, TimeSignature, Track, TrackId,
@@ -1123,6 +1125,9 @@ pub enum PastProposal {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         tracks: Vec<PastTrackChange>,
     },
+    SetAside {
+        id: u32,
+    },
     Discarded,
 }
 
@@ -1143,6 +1148,7 @@ pub struct PastKindOfChange {
 #[serde(rename_all = "lowercase")]
 enum Outcome {
     Accepted,
+    SetAside,
     Discarded,
 }
 
@@ -1155,6 +1161,7 @@ struct PastProposalFile {
     undone: bool,
     #[serde(default)]
     tracks: Vec<PastTrackChange>,
+    id: Option<u32>,
 }
 
 impl TryFrom<PastProposalFile> for PastProposal {
@@ -1168,6 +1175,10 @@ impl TryFrom<PastProposalFile> for PastProposal {
                 undone: file.undone,
                 tracks: file.tracks,
             }),
+            Outcome::SetAside => match file.id.ok_or("missing field `id`")? {
+                id if id > MAX_COUNTER => Err("a proposal number larger than SAW numbers them"),
+                id => Ok(PastProposal::SetAside { id }),
+            },
             Outcome::Discarded => Ok(PastProposal::Discarded),
         }
     }
@@ -1184,11 +1195,22 @@ struct ChatFileOut<'a> {
     format: &'static str,
     version: u64,
     entries: &'a [ChatEntry],
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    set_aside: Vec<KeptFile>,
 }
 
 #[derive(Deserialize)]
 struct ChatFileIn {
     entries: Vec<ChatEntry>,
+    #[serde(default)]
+    set_aside: Vec<KeptFile>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SavedChat {
+    pub entries: Vec<ChatEntry>,
+    pub set_aside: Vec<SetAside>,
+    pub ids_named: Vec<u32>,
 }
 
 pub const MAX_CHAT_ITEMS: usize = 50_000;
@@ -1202,40 +1224,67 @@ fn items_in(entries: &[ChatEntry]) -> usize {
 fn rows_and_kinds_in(proposal: &PastProposal) -> usize {
     match proposal {
         PastProposal::Accepted { tracks, .. } => tracks.iter().map(|row| 1 + row.kinds.len()).sum(),
-        PastProposal::Discarded => 0,
+        PastProposal::SetAside { .. } | PastProposal::Discarded => 0,
     }
 }
 
-fn holds_more_than_shown(entries: &[ChatEntry], what: &str) -> Option<String> {
-    (items_in(entries) > MAX_CHAT_ITEMS).then(|| format!("{what} holds more than the {MAX_CHAT_ITEMS} messages, cards and changes SAW shows"))
+fn items_kept(set_aside: &[SetAside]) -> usize {
+    set_aside.iter().map(items_held).sum()
 }
 
-pub fn save_chat(folder: &Path, entries: &[ChatEntry]) -> Result<(), StorageError> {
-    if let Some(why) = holds_more_than_shown(entries, "the conversation") {
+fn holds_more_than_shown(items: usize, what: &str) -> Option<String> {
+    (items > MAX_CHAT_ITEMS).then(|| format!("{what} holds more than the {MAX_CHAT_ITEMS} messages, cards, changes and notes SAW shows"))
+}
+
+fn within_what_the_conversation_leaves<'a>(entries: &[ChatEntry], set_aside: &'a [SetAside]) -> &'a [SetAside] {
+    let left = MAX_CHAT_ITEMS - items_in(entries);
+    let fits = (0..=set_aside.len()).rev().find(|&newest| items_kept(&set_aside[..newest]) <= left).unwrap_or(0);
+    &set_aside[..fits]
+}
+
+pub fn save_chat(folder: &Path, entries: &[ChatEntry], set_aside: &[SetAside]) -> Result<(), StorageError> {
+    if let Some(why) = holds_more_than_shown(items_in(entries), "the conversation") {
         return Err(StorageError::NotWritten(why));
     }
-    write_whole(folder, CHAT_FILE, &chat_file_text(entries), &CHAT_KIND)
+    let set_aside = within_what_the_conversation_leaves(entries, set_aside);
+    write_whole(folder, CHAT_FILE, &chat_file_text(entries, set_aside), &CHAT_KIND)
 }
 
-fn chat_file_text(entries: &[ChatEntry]) -> String {
+fn chat_file_text(entries: &[ChatEntry], set_aside: &[SetAside]) -> String {
     let file = ChatFileOut {
         format: CHAT_KIND.format,
         version: CHAT_KIND.newest_version,
         entries,
+        set_aside: set_aside.iter().map(KeptFile::of).collect(),
     };
     file_text(&file, &CHAT_KIND)
 }
 
-pub fn open_chat(folder: &Path) -> Result<Vec<ChatEntry>, StorageError> {
+pub fn open_chat(folder: &Path) -> Result<SavedChat, StorageError> {
     let Some(bytes) = read_if_there(folder, CHAT_FILE, &CHAT_KIND)? else {
-        return Ok(Vec::new());
+        return Ok(SavedChat { entries: Vec::new(), set_aside: Vec::new(), ids_named: Vec::new() });
     };
     let file: ChatFileIn = parse_file(&as_text(bytes, &CHAT_KIND)?, &CHAT_KIND)?;
-    if let Some(why) = holds_more_than_shown(&file.entries, &format!("the {}", CHAT_KIND.called)) {
+    let set_aside = kept_from_files(file.set_aside).map_err(|why| damaged(format!("the {} {why}", CHAT_KIND.called)))?;
+    if let Some(why) = holds_more_than_shown(items_in(&file.entries) + items_kept(&set_aside), &format!("the {}", CHAT_KIND.called)) {
         return Err(StorageError::NotRead(why));
     }
-    CHAT_KIND.check_saves_again(&chat_file_text(&file.entries))?;
-    Ok(file.entries)
+    CHAT_KIND.check_saves_again(&chat_file_text(&file.entries, &set_aside))?;
+    let ids_named = file.entries.iter().filter_map(id_named).collect();
+    let entries = file.entries.into_iter().map(|entry| with_a_card_not_kept_as_discarded(entry, &set_aside)).collect();
+    Ok(SavedChat { entries, set_aside, ids_named })
+}
+
+fn id_named(entry: &ChatEntry) -> Option<u32> {
+    match entry.proposal {
+        Some(PastProposal::SetAside { id }) => Some(id),
+        _ => None,
+    }
+}
+
+fn with_a_card_not_kept_as_discarded(entry: ChatEntry, set_aside: &[SetAside]) -> ChatEntry {
+    let not_kept = id_named(&entry).is_some_and(|id| set_aside.iter().all(|kept| kept.proposal.id != id));
+    if not_kept { ChatEntry { proposal: Some(PastProposal::Discarded), ..entry } } else { entry }
 }
 
 fn read_if_there(folder: &Path, file_name: &str, kind: &FileKind) -> Result<Option<Vec<u8>>, StorageError> {

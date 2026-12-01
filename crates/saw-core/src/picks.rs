@@ -11,6 +11,14 @@ impl Picks {
         Picks { every_track: variation, by_track: Vec::new() }
     }
 
+    pub fn for_every_track(&self) -> usize {
+        self.every_track
+    }
+
+    pub fn by_track(&self) -> &[(TrackId, usize)] {
+        &self.by_track
+    }
+
     pub fn of(&self, track: TrackId) -> usize {
         self.by_track.iter().find(|(picked, _)| *picked == track).map_or(self.every_track, |&(_, variation)| variation)
     }
@@ -39,6 +47,15 @@ mod tests {
     const DRUMS: TrackId = TrackId(1);
     const BASS: TrackId = TrackId(2);
     const KEYS: TrackId = TrackId(3);
+
+    #[test]
+    fn picks_read_back_through_for_every_track_and_by_track_are_made_again_the_same() {
+        let picks = Picks::every_track(1).with(Some(BASS), 2).with(Some(DRUMS), 0);
+
+        let again = picks.by_track().iter().fold(Picks::every_track(picks.for_every_track()), |made, &(track, variation)| made.with(Some(track), variation));
+
+        assert_eq!(again, picks);
+    }
 
     #[test]
     fn every_track_takes_the_first_variation_until_one_is_picked() {

@@ -706,6 +706,7 @@ mod picks;
 mod quantise;
 mod scale;
 mod session;
+mod saved_set_aside;
 mod set_aside;
 pub mod storage;
 mod transform;

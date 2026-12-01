@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use saw_core::storage::{self, ChatEntry, StorageError};
-use saw_core::{Project, SavePoint, Session};
+use saw_core::{Project, SavePoint, Session, SetAside};
 use serde::Serialize;
 use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, Manager};
@@ -191,7 +192,7 @@ pub(crate) fn open_saved_project(
     let name = storage::project_name(&folder);
     let project = storage::open(&folder).map_err(|e| could_not_open_words(&name, &e))?;
     remember_as_last(&app, &folder);
-    let project = replace_session(&state, Session::new(project), Some(folder))?;
+    let project = replace_session(&state, session_opened_from(project, &folder), Some(folder))?;
     Ok(Some(NamedProject { project, name }))
 }
 
@@ -206,12 +207,20 @@ fn could_not_open_words(name: &str, error: &StorageError) -> String {
     format!("Could not open “{name}”: {error}{hint}")
 }
 
+fn session_opened_from(project: Project, folder: &Path) -> Session {
+    let mut session = Session::new(project);
+    if let Ok(saved) = storage::open_chat(folder) {
+        session.keep_set_aside(saved.set_aside, saved.ids_named);
+    }
+    session
+}
+
 #[tauri::command]
 pub(crate) fn load_chat(state: tauri::State<'_, AppState>) -> Result<Vec<ChatEntry>, String> {
     let Some(folder) = known_folder(&state)? else {
         return Ok(Vec::new());
     };
-    storage::open_chat(&folder).map_err(|e| chat_not_shown_words(&e))
+    storage::open_chat(&folder).map(|saved| saved.entries).map_err(|e| chat_not_shown_words(&e))
 }
 
 #[derive(Serialize)]
@@ -233,22 +242,38 @@ impl From<ConversationWaits> for ChatSaved {
 
 #[tauri::command]
 pub(crate) fn save_chat(state: tauri::State<'_, AppState>, entries: Vec<ChatEntry>) -> Result<ChatSaved, String> {
-    let folder = match where_the_conversation_sent_goes(&state, &entries)? {
-        Ok(folder) => folder,
+    let chat = match where_the_conversation_sent_goes(&state, &entries)? {
+        Ok(chat) => chat,
         Err(waits) => return Ok(waits.into()),
     };
-    storage::save_chat(&folder, &entries).map_err(|e| chat_not_saved_words(&e))?;
+    chat.write(&entries)?;
     Ok(ChatSaved::Written)
+}
+
+struct ChatToWrite {
+    folder: PathBuf,
+    kept: Vec<SetAside>,
+}
+
+impl ChatToWrite {
+    fn of(session: &Session, where_saved: &WhereSaved, now: SystemTime) -> Result<ChatToWrite, ConversationWaits> {
+        let folder = where_saved.conversation_goes(Music::of(session))?.to_path_buf();
+        Ok(ChatToWrite { folder, kept: session.set_aside_to_save(now) })
+    }
+
+    fn write(&self, entries: &[ChatEntry]) -> Result<(), String> {
+        storage::save_chat(&self.folder, entries, &self.kept).map_err(|e| chat_not_saved_words(&e))
+    }
 }
 
 fn where_the_conversation_sent_goes(
     state: &AppState,
     conversation: &[ChatEntry],
-) -> Result<Result<PathBuf, ConversationWaits>, String> {
+) -> Result<Result<ChatToWrite, ConversationWaits>, String> {
     let session = lock(&state.session, "session")?;
     let mut where_saved = lock(&state.where_saved, "where saved")?;
     *where_saved = std::mem::take(&mut *where_saved).with_conversation_sent(conversation);
-    Ok(where_saved.conversation_goes(Music::of(&session)).map(Path::to_path_buf))
+    Ok(ChatToWrite::of(&session, &where_saved, SystemTime::now()))
 }
 
 fn chat_not_shown_words(error: &StorageError) -> String {
@@ -280,7 +305,7 @@ pub(crate) fn reopen_last_project(app: &AppHandle, state: &AppState) {
     let name = storage::project_name(&folder);
     let reopened = storage::open(&folder)
         .map_err(|e| why_not_reopened(e, &folder, || folder.exists()))
-        .and_then(|project| replace_session(state, Session::new(project), Some(folder.clone())));
+        .and_then(|project| replace_session(state, session_opened_from(project, &folder), Some(folder.clone())));
     if let Err(why) = reopened {
         storage::forget_last(&marker);
         if let Ok(mut notice) = state.launch_notice.lock() {
@@ -350,8 +375,9 @@ fn all_but_the_foot_separator<T>(items: &[T]) -> &[T] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{demo_session, keys_of, page_json};
-    use saw_core::{Command, LiveSetting};
+    use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, keys_of, page_json};
+    use saw_core::storage::{PastProposal, Speaker};
+    use saw_core::{Command, LiveSetting, MAX_SET_ASIDE_NOTES, NotesWrite, WhySetAside};
 
     #[test]
     fn the_pages_words_for_a_saved_or_opened_project_are_the_ones_written_here() {
@@ -535,5 +561,97 @@ mod tests {
         assert!(session.has_unsaved_changes());
         session.undo().unwrap();
         assert!(!session.has_unsaved_changes(), "undone back to what was written");
+    }
+
+    fn song_in_scratch(test: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("saw-shell-{}-{test}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        folder.join("Song.saw")
+    }
+
+    fn a_card_for(id: u32) -> Vec<ChatEntry> {
+        vec![ChatEntry { from: Speaker::Claude, text: "Here.".to_string(), proposal: Some(PastProposal::SetAside { id }), settings: Vec::new() }]
+    }
+
+    fn rewrite_bar_1(session: &mut Session) -> u32 {
+        session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap().id
+    }
+
+    fn kept_in(folder: &Path) -> Vec<(u32, WhySetAside)> {
+        storage::open_chat(folder).unwrap().set_aside.iter().map(|kept| (kept.proposal.id, kept.why)).collect()
+    }
+
+    fn written_from(session: &Session, folder: &Path, entries: &[ChatEntry]) {
+        let saved = WhereSaved::In(folder.to_path_buf());
+        ChatToWrite::of(session, &saved, SystemTime::now()).expect("the music is saved").write(entries).unwrap();
+    }
+
+    #[test]
+    fn the_chat_is_written_with_the_sessions_set_aside_proposals_and_the_open_one_as_saved_which_stays_open() {
+        let mut session = demo_session();
+        let rejected = rewrite_bar_1(&mut session);
+        session.reject();
+        let open = rewrite_bar_1(&mut session);
+        let folder = song_in_scratch("chat-with-kept");
+
+        written_from(&session, &folder, &a_card_for(open));
+
+        assert_eq!(kept_in(&folder), [(open, WhySetAside::Saved), (rejected, WhySetAside::Rejected)]);
+        assert_eq!(storage::open_chat(&folder).unwrap().entries, a_card_for(open));
+        assert_eq!(session.proposal().map(|open| open.id), Some(open));
+    }
+
+    #[test]
+    fn a_proposal_too_big_to_save_is_left_out_of_the_chat_written() {
+        let mut session = demo_session();
+        let notes: String = (0..MAX_SET_ASIDE_NOTES).map(|n| format!("1.1.{:03} C4 1/16 v100\n", n % 960)).collect();
+        session.write_notes(NotesWrite::new("Synth", 1, 1, &notes)).unwrap();
+        let folder = song_in_scratch("chat-too-big-to-keep");
+
+        written_from(&session, &folder, &[]);
+        session.reject();
+        let kept_one_too_big = session.set_aside().iter().map(|kept| kept.too_big_to_save).collect::<Vec<_>>();
+        written_from(&session, &folder, &[]);
+
+        assert_eq!(kept_one_too_big, [true]);
+        assert_eq!(kept_in(&folder), []);
+    }
+
+    #[test]
+    fn the_chat_waits_with_nothing_written_while_the_music_is_unsaved() {
+        let mut session = demo_session();
+        session.edit(vec![Command::SetTempo { bpm: 90.0 }]).unwrap();
+        let saved = WhereSaved::In(song_in_scratch("chat-waits"));
+
+        assert!(matches!(ChatToWrite::of(&session, &saved, SystemTime::now()), Err(ConversationWaits::ForMusicSave)));
+    }
+
+    #[test]
+    fn a_project_opened_from_its_folder_shows_what_its_chat_kept_and_numbers_new_proposals_after_it() {
+        let mut earlier = demo_session();
+        let rejected = rewrite_bar_1(&mut earlier);
+        earlier.reject();
+        let open = rewrite_bar_1(&mut earlier);
+        let folder = song_in_scratch("opened-with-kept");
+        written_from(&earlier, &folder, &[a_card_for(open), a_card_for(open + 5)].concat());
+
+        let mut session = session_opened_from(Project::demo(), &folder);
+
+        let view = page_json(ProjectView::of(&session));
+        let shown: Vec<(u64, &str)> = view["setAside"].as_array().unwrap().iter().map(|kept| (kept["id"].as_u64().unwrap(), kept["why"].as_str().unwrap())).collect();
+        assert_eq!(shown, [(u64::from(open), "saved"), (u64::from(rejected), "rejected")]);
+        assert_eq!(rewrite_bar_1(&mut session), open + 6, "after every number the chat names");
+    }
+
+    #[test]
+    fn a_project_whose_chat_cannot_be_read_opens_with_nothing_kept() {
+        let folder = song_in_scratch("opened-with-a-damaged-chat");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(storage::CHAT_FILE), "{ not a chat").unwrap();
+
+        let mut session = session_opened_from(Project::demo(), &folder);
+
+        assert_eq!(session.set_aside(), []);
+        assert_eq!(rewrite_bar_1(&mut session), 1);
     }
 }

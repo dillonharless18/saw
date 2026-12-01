@@ -37,15 +37,15 @@ pub struct Part {
 }
 
 impl Part {
-    pub(crate) fn taking_bars(track: &Track, span: (u64, u64), removed: Vec<NoteRef>, added: Vec<Note>) -> Part {
-        Part::taking(Takes::Bars, track, span, removed, added)
+    pub(crate) fn taking_bars(track: &Track, span: (u64, u64), taken: &[TimelineNote], added: Vec<Note>) -> Part {
+        Part::taking(Takes::Bars, track, span, taken, added)
     }
 
-    pub(crate) fn taking_notes(track: &Track, span: (u64, u64), removed: Vec<NoteRef>, added: Vec<Note>) -> Part {
-        Part::taking(Takes::Notes, track, span, removed, added)
+    pub(crate) fn taking_notes(track: &Track, span: (u64, u64), taken: &[TimelineNote], added: Vec<Note>) -> Part {
+        Part::taking(Takes::Notes, track, span, taken, added)
     }
 
-    fn taking(takes: Takes, track: &Track, (start_tick, end_tick): (u64, u64), removed: Vec<NoteRef>, added: Vec<Note>) -> Part {
+    fn taking(takes: Takes, track: &Track, (start_tick, end_tick): (u64, u64), taken: &[TimelineNote], added: Vec<Note>) -> Part {
         let bars_taken = match takes {
             Takes::Bars => vec![(start_tick, end_tick)],
             Takes::Notes => Vec::new(),
@@ -56,7 +56,7 @@ impl Part {
             end_tick,
             takes,
             bars_taken,
-            removed,
+            removed: taken.iter().map(|n| n.id).collect(),
             added,
             track_name: track.name.clone(),
         }
@@ -1631,15 +1631,15 @@ impl Session {
     fn copied_part(&self, id: TrackId, span: &CopySpan, proposed: &[TimelineNote], there_now: &[TimelineNote]) -> Option<CopiedPart> {
         let track = self.project.track_with(id)?;
         let added = span.copies_of(&notes_starting_in(proposed, id, span.from_ticks));
-        let removed: Vec<NoteRef> = notes_starting_in(there_now, id, span.to_ticks).iter().map(|n| n.id).collect();
+        let taken = notes_starting_in(there_now, id, span.to_ticks);
         let giving_way_as_proposed = notes_starting_in(proposed, id, span.to_ticks).len();
-        if added.is_empty() && giving_way_as_proposed == 0 && removed.is_empty() {
+        if added.is_empty() && giving_way_as_proposed == 0 && taken.is_empty() {
             return None;
         }
         Some(CopiedPart {
             name: track.name.clone(),
-            replaced: giving_way_as_proposed.max(removed.len()),
-            part: Part::taking_bars(track, span.to_ticks, removed, added),
+            replaced: giving_way_as_proposed.max(taken.len()),
+            part: Part::taking_bars(track, span.to_ticks, &taken, added),
         })
     }
 
@@ -1725,11 +1725,11 @@ impl Session {
                 bars: bars_in_words,
             });
         }
-        let removed: Vec<NoteRef> = notes_starting_in(&self.project.timeline_notes(), track.id, ticks).iter().map(|n| n.id).collect();
-        if removed.is_empty() && added.is_empty() {
+        let taken = notes_starting_in(&self.project.timeline_notes(), track.id, ticks);
+        if taken.is_empty() && added.is_empty() {
             return Err(WriteError::NothingToChange { bars: bars_in_words });
         }
-        let part = Part::taking_bars(track, ticks, removed, added);
+        let part = Part::taking_bars(track, ticks, &taken, added);
         let variation = Variation::of(write.variation.unwrap_or(PLAIN).to_string(), part);
         Ok(self.tried(variation)?)
     }

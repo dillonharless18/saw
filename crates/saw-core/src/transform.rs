@@ -210,11 +210,10 @@ impl Project {
         if added.iter().zip(&notes).all(|(after, before)| *after == as_it_is(before)) {
             return Err(TransformError::NothingToChange);
         }
-        let removed: Vec<NoteRef> = notes.iter().map(|n| n.id).collect();
         let starts_before_and_after = notes.iter().map(|n| n.start_tick).chain(added.iter().map(|n| n.start_tick));
         let bars = whole_bars_holding(starts_before_and_after, self.time_signature().ticks_per_bar());
         let on = self.track_with(track).expect("a targeted note is on one of the project's tracks");
-        let part = Part::taking_notes(on, bars, removed, added);
+        let part = Part::taking_notes(on, bars, &notes, added);
         Ok(Variation::of(PLAIN.to_string(), part))
     }
 

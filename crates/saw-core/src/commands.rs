@@ -126,6 +126,10 @@ impl BarSpan {
             last: bar_number(last_tick, ticks_per_bar),
         }
     }
+
+    fn is_one_bar(&self) -> bool {
+        self.first == self.last
+    }
 }
 
 fn bar_number(tick: u64, ticks_per_bar: u64) -> u32 {
@@ -278,7 +282,7 @@ fn no_clip_words(name: &str, gap: &BarSpan, clips: &[BarSpan]) -> String {
 
 fn not_a_split_point_words(clip: &str, track: &str, bar: u32, plays: &BarSpan) -> String {
     let the_clip = format!("the clip {} on {}", quoted_name(clip), quoted_name(track));
-    if plays.first == plays.last {
+    if plays.is_one_bar() {
         return format!("{the_clip} is one bar long (bar {}), so it cannot be split.", plays.first);
     }
     let where_it_can_be = format!("Split it at a bar from {} to {}.", plays.first + 1, plays.last);
@@ -291,7 +295,7 @@ fn not_a_split_point_words(clip: &str, track: &str, bar: u32, plays: &BarSpan) -
 pub(crate) fn split_in_words(plays: &BarSpan, at_bar: u32) -> String {
     let first = BarSpan { first: plays.first, last: at_bar - 1 };
     let second = BarSpan { first: at_bar, last: plays.last };
-    let parts = if first.first == first.last || second.first == second.last {
+    let parts = if first.is_one_bar() || second.is_one_bar() {
         format!("{} and {}", bars_words(std::slice::from_ref(&first)), bars_words(std::slice::from_ref(&second)))
     } else {
         bars_words(&[first, second])
@@ -308,12 +312,12 @@ fn with_part_after(placements: &[ClipPlacement], first: ClipId, second: ClipPlac
 
 fn bars_words(spans: &[BarSpan]) -> String {
     let word = match spans {
-        [BarSpan { first, last }] if first == last => "bar",
+        [only] if only.is_one_bar() => "bar",
         _ => "bars",
     };
     let parts: Vec<String> = spans
         .iter()
-        .map(|span| if span.first == span.last { span.first.to_string() } else { format!("{} to {}", span.first, span.last) })
+        .map(|span| if span.is_one_bar() { span.first.to_string() } else { format!("{} to {}", span.first, span.last) })
         .collect();
     format!("{word} {}", join_with_and(&parts))
 }

@@ -7,6 +7,8 @@ export const GUTTER = 44;
 const GRID_WIDTH = 768;
 const ROWS = 24;
 const ROW_HEIGHT = 20;
+const MIDDLE_OF_THE_GRID = 384;
+const PINCH_IN = { deltaY: -200, ctrlKey: true, clientY: 200 };
 export const FIXED_ROLL_WIDTH = GUTTER + GRID_WIDTH;
 export const FIXED_ROLL_HEIGHT = ROWS * ROW_HEIGHT;
 export const GRID_STEP = emptyProject.ticksPerBeat / 4;
@@ -58,6 +60,14 @@ export async function doubleClick(canvas: HTMLElement, at: object, init: object 
 }
 
 export const addNoteByHand = doubleClick;
+
+export async function pinchOver(canvas: HTMLElement): Promise<boolean> {
+  let leftToThePage = true;
+  await act(async () => {
+    leftToThePage = fireEvent.wheel(canvas, { clientX: GUTTER + MIDDLE_OF_THE_GRID, ...PINCH_IN });
+  });
+  return leftToThePage;
+}
 
 export async function sentDuring(bridge: ReturnType<typeof createFakeBridge>, gesture: () => Promise<void>): Promise<EditCommand[]> {
   const [commandsBefore, batchesBefore] = [bridge.commands.length, bridge.batches.length];

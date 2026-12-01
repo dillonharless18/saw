@@ -1,15 +1,15 @@
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { EditCommand, ProjectView } from "../bridge";
 import { expectSetAsideByAnEdit, openBarOneProposal, PROPOSES_BAR_1 } from "../testing/barOneProposal";
-import { blockNamed, blocksInTheStrip } from "../testing/clipStrip";
+import { blockNamed, blocksInTheStrip, letGoAt, moveThePointerTo, pressInTheStrip } from "../testing/clipStrip";
 import { answerDiscardPrompt, discardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { GUTTER, pressKey, tickANoteIsAddedAt, useFixedRollSize } from "../testing/rollFixture";
+import { GUTTER, pinchOver, pressKey, tickANoteIsAddedAt, useFixedRollSize } from "../testing/rollFixture";
 import { createScriptedProvider, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
@@ -21,10 +21,8 @@ const PX_PER_BAR = 768 / BARS;
 const SYNTH = 1;
 const VERSE = 1;
 const CHORUS = 2;
-const MIDDLE_OF_THE_GRID = 384;
 const A_QUARTER_OF_THE_WAY = 192;
 const TOO_LITTLE_TO_BE_A_DRAG = 2;
-const PINCH_IN = { deltaY: -200, ctrlKey: true, clientY: 200 };
 const REFUSED = "the project is 16 bars long, so a clip cannot end at bar 17; end it at bar 16 or earlier";
 
 const inBar = (bar: number) => GUTTER + (bar - 0.5) * PX_PER_BAR;
@@ -68,23 +66,7 @@ async function renderApp(scripts: Script[] = []) {
   return { bridge, canvas, user: userEvent.setup() };
 }
 
-async function pressTheStripAt(clientX: number) {
-  await act(async () => {
-    fireEvent.mouseDown(theStrip(), { button: 0, clientX, clientY: 30 });
-  });
-}
-
-async function moveThePointerTo(clientX: number) {
-  await act(async () => {
-    fireEvent.mouseMove(window, { clientX, clientY: 30 });
-  });
-}
-
-async function letGoAt(clientX: number) {
-  await act(async () => {
-    fireEvent.mouseUp(window, { button: 0, clientX, clientY: 30 });
-  });
-}
+const pressTheStripAt = (clientX: number) => pressInTheStrip(theStrip(), clientX);
 
 async function drawFrom(from: number, to: number) {
   await pressTheStripAt(from);
@@ -183,9 +165,7 @@ describe("drawing an empty clip across the strip", () => {
   it("moves a block, rather than drawing, when the drag starts on it", async () => {
     const { bridge } = await renderApp();
 
-    await act(async () => {
-      fireEvent.mouseDown(blockNamed("Chorus"), { button: 0, clientX: IN_THE_CHORUS, clientY: 30 });
-    });
+    await pressInTheStrip(blockNamed("Chorus"), IN_THE_CHORUS);
     await moveThePointerTo(IN_THE_CHORUS - 4 * PX_PER_BAR);
     await letGoAt(IN_THE_CHORUS - 4 * PX_PER_BAR);
 
@@ -197,10 +177,7 @@ describe("drawing an empty clip across the strip", () => {
     await pressTheStripAt(inBar(9));
     await moveThePointerTo(inBar(12));
 
-    let leftToThePage = true;
-    await act(async () => {
-      leftToThePage = fireEvent.wheel(canvas, { clientX: GUTTER + MIDDLE_OF_THE_GRID, ...PINCH_IN });
-    });
+    const leftToThePage = await pinchOver(canvas);
     await letGoAt(inBar(12));
 
     expect(leftToThePage).toBe(false);

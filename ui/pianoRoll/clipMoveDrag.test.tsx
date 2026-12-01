@@ -1,15 +1,15 @@
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { EditCommand, ProjectView } from "../bridge";
 import { expectSetAsideByAnEdit, openBarOneProposal, PROPOSES_BAR_1 } from "../testing/barOneProposal";
-import { blockNamed, blocksInTheStrip } from "../testing/clipStrip";
+import { blockNamed, blocksInTheStrip, letGoAt, moveThePointerTo, pressInTheStrip } from "../testing/clipStrip";
 import { answerDiscardPrompt, discardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { GUTTER, pressKey, tickANoteIsAddedAt, useFixedRollSize } from "../testing/rollFixture";
+import { GUTTER, pinchOver, pressKey, tickANoteIsAddedAt, useFixedRollSize } from "../testing/rollFixture";
 import { createScriptedProvider, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
@@ -22,11 +22,9 @@ const VERSE = 1;
 const CHORUS = 2;
 const IN_THE_VERSE = GUTTER + 10;
 const IN_THE_CHORUS = GUTTER + 4 * PX_PER_BAR + 10;
-const MIDDLE_OF_THE_GRID = 384;
 const A_QUARTER_OF_THE_WAY = 192;
 const NOT_QUITE_TWO_BARS_LEFT = -1.8 * PX_PER_BAR;
 const TOO_LITTLE_TO_BE_A_DRAG = 2;
-const PINCH_IN = { deltaY: -200, ctrlKey: true, clientY: 200 };
 const REFUSED = "the clip \"Chorus\" on \"Synth\" cannot move to bars 3 to 4";
 
 const clipsAt = (chorusFirstBar: number) => [clipOverBars(VERSE, "Verse", 1, 2, BAR), clipOverBars(CHORUS, "Chorus", chorusFirstBar, 2, BAR)];
@@ -54,25 +52,13 @@ async function renderApp(scripts: Script[] = []) {
   return { bridge, canvas, user: userEvent.setup() };
 }
 
-async function pressTheBlock(name: string, from: number) {
-  await act(async () => {
-    fireEvent.mouseDown(blockNamed(name), { button: 0, clientX: from, clientY: 30 });
-  });
-}
+const pressTheBlock = (name: string, from: number) => pressInTheStrip(blockNamed(name), from);
 
 const pressTheChorus = () => pressTheBlock("Chorus", IN_THE_CHORUS);
 
-async function moveThePointerBy(travel: number, from = IN_THE_CHORUS) {
-  await act(async () => {
-    fireEvent.mouseMove(window, { clientX: from + travel, clientY: 30 });
-  });
-}
+const moveThePointerBy = (travel: number, from = IN_THE_CHORUS) => moveThePointerTo(from + travel);
 
-async function letGoAfter(travel: number, from = IN_THE_CHORUS) {
-  await act(async () => {
-    fireEvent.mouseUp(window, { button: 0, clientX: from + travel, clientY: 30 });
-  });
-}
+const letGoAfter = (travel: number, from = IN_THE_CHORUS) => letGoAt(from + travel);
 
 async function dragTheChorusBy(travel: number) {
   await pressTheChorus();
@@ -84,14 +70,6 @@ async function dragTheVerseBy(travel: number) {
   await pressTheBlock("Verse", IN_THE_VERSE);
   await moveThePointerBy(travel, IN_THE_VERSE);
   await letGoAfter(travel, IN_THE_VERSE);
-}
-
-async function pinchOver(canvas: HTMLElement) {
-  let leftToThePage = true;
-  await act(async () => {
-    leftToThePage = fireEvent.wheel(canvas, { clientX: GUTTER + MIDDLE_OF_THE_GRID, ...PINCH_IN });
-  });
-  return leftToThePage;
 }
 
 describe("moving a clip by dragging its block", () => {

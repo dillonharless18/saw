@@ -387,12 +387,17 @@ fn clip_change_summary(made: &SettingsChange) -> String {
     done_words(&made.changes) + &open_proposal_set_aside_in_words(made.proposal_set_aside)
 }
 
+fn clip_changed(session: &mut Session, change: &ClipChangeDto) -> Result<(String, SettingsChange), String> {
+    let made = session.change_clip(change.as_asked()).map_err(|e| e.to_string())?;
+    Ok((clip_change_summary(&made), made))
+}
+
 #[tauri::command]
 pub(crate) fn change_clip(state: tauri::State<'_, AppState>, change: ClipChangeDto) -> Result<SettingsResult, String> {
     let mut session = lock(&state.session, "session")?;
-    let made = session.change_clip(change.as_asked()).map_err(|e| e.to_string())?;
+    let (summary, made) = clip_changed(&mut session, &change)?;
     play_session(&state, &session)?;
-    Ok(SettingsResult::of(clip_change_summary(&made), made, &session))
+    Ok(SettingsResult::of(summary, made, &session))
 }
 
 #[derive(Deserialize)]
@@ -1144,8 +1149,7 @@ mod tests {
     fn clip_changed_over_an_open_proposal(change: &str) -> (u32, Result<String, String>) {
         let mut session = demo_session();
         let open = rewrite_bar_1(&mut session);
-        let made = session.change_clip(clip_change(change).as_asked()).map_err(|e| e.to_string());
-        (open, made.map(|made| clip_change_summary(&made)))
+        (open, clip_changed(&mut session, &clip_change(change)).map(|(summary, _)| summary))
     }
 
     #[test]

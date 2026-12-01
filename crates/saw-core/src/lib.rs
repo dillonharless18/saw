@@ -205,15 +205,15 @@ impl Clip {
         }
     }
 
-    pub(crate) fn split_at(&self, clip_tick: u64) -> (Clip, Clip) {
+    pub(crate) fn split_at(&self, played: Range<u64>, clip_tick: u64) -> (Clip, Clip) {
         let (kept, moved): (Vec<_>, Vec<_>) = self.notes().iter().copied().partition(|(_, note)| note.start_tick < clip_tick);
         let first = Clip {
-            length_ticks: clip_tick,
+            length_ticks: clip_tick - played.start,
             content: ClipContent::Midi { notes: kept },
             ..self.clone()
         };
         let moved_back = moved.into_iter().map(|(_, note)| Note { start_tick: note.start_tick - clip_tick, ..note }).collect();
-        let second = Clip::midi(self.length_ticks - clip_tick, moved_back).named(&self.name);
+        let second = Clip::midi(played.end - clip_tick, moved_back).named(&self.name);
         (first, second)
     }
 
@@ -272,12 +272,25 @@ pub struct ClipPlacement {
 }
 
 impl ClipPlacement {
+    pub const fn at(clip: ClipId, start_tick: u64) -> Self {
+        ClipPlacement { clip, start_tick }
+    }
+
     pub(crate) fn to_timeline(&self, clip_tick: u64) -> u64 {
         self.start_tick + clip_tick
     }
 
+    pub(crate) fn clip_ticks(&self, length_ticks: u64) -> Range<u64> {
+        0..length_ticks
+    }
+
+    pub(crate) fn ticks_played(&self, length_ticks: u64) -> Range<u64> {
+        let clip_ticks = self.clip_ticks(length_ticks);
+        self.to_timeline(clip_ticks.start)..self.to_timeline(clip_ticks.end)
+    }
+
     fn heard_within(&self, clip_length: u64, project_end: u64) -> Range<u64> {
-        let cut_at_the_end = self.to_timeline(clip_length).min(project_end);
+        let cut_at_the_end = self.ticks_played(clip_length).end.min(project_end);
         self.start_tick..cut_at_the_end.max(self.start_tick)
     }
 
@@ -362,7 +375,7 @@ impl TimelineNote {
 }
 
 fn is_heard(note: &Note, clip: &Clip, placement: &ClipPlacement, project_end: u64) -> bool {
-    note.start_tick < clip.length_ticks && placement.to_timeline(note.start_tick) < project_end
+    placement.clip_ticks(clip.length_ticks).contains(&note.start_tick) && placement.to_timeline(note.start_tick) < project_end
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -568,7 +581,7 @@ impl Project {
 
     pub fn place_clip(&mut self, track: TrackId, clip: ClipId, start_tick: u64) {
         if let Some(t) = self.tracks.iter_mut().find(|t| t.id == track) {
-            t.placements.push(ClipPlacement { clip, start_tick });
+            t.placements.push(ClipPlacement::at(clip, start_tick));
         }
     }
 
@@ -752,7 +765,7 @@ mod tests {
 
     #[test]
     fn a_clip_tick_maps_to_the_timeline_from_where_the_clip_starts() {
-        let placed = ClipPlacement { clip: ClipId(1), start_tick: 3 * BAR };
+        let placed = ClipPlacement::at(ClipId(1), 3 * BAR);
 
         assert_eq!(placed.to_timeline(0), 3 * BAR);
         assert_eq!(placed.to_timeline(BEAT), 3 * BAR + BEAT);
@@ -760,7 +773,7 @@ mod tests {
 
     #[test]
     fn a_timeline_tick_maps_back_to_the_clip_only_inside_it() {
-        let placed = ClipPlacement { clip: ClipId(1), start_tick: 3 * BAR };
+        let placed = ClipPlacement::at(ClipId(1), 3 * BAR);
         let length = 2 * BAR;
 
         assert_eq!(placed.to_clip(3 * BAR, length), Some(0));
@@ -771,7 +784,7 @@ mod tests {
 
     #[test]
     fn a_clip_at_tick_zero_maps_ticks_as_they_are() {
-        let placed = ClipPlacement { clip: ClipId(1), start_tick: 0 };
+        let placed = ClipPlacement::at(ClipId(1), 0);
 
         assert_eq!(placed.to_timeline(BEAT), BEAT);
         assert_eq!(placed.to_clip(BEAT, BAR), Some(BEAT));
@@ -779,7 +792,7 @@ mod tests {
 
     #[test]
     fn a_timeline_tick_maps_into_the_clip_as_far_as_any_reach_given_even_past_its_end() {
-        let placed = ClipPlacement { clip: ClipId(1), start_tick: 3 * BAR };
+        let placed = ClipPlacement::at(ClipId(1), 3 * BAR);
 
         assert_eq!(placed.to_clip(13 * BAR, u64::MAX), Some(10 * BAR));
         assert_eq!(placed.to_clip(3 * BAR - 1, u64::MAX), None, "before the clip starts");
@@ -894,7 +907,7 @@ mod tests {
 
     #[test]
     fn a_clips_span_runs_from_where_it_is_placed_for_its_length_and_a_clip_not_found_has_none() {
-        let placements = [ClipPlacement { clip: ClipId(1), start_tick: BAR }, ClipPlacement { clip: ClipId(2), start_tick: 0 }];
+        let placements = [ClipPlacement::at(ClipId(1), BAR), ClipPlacement::at(ClipId(2), 0)];
         let length_of = |clip: ClipId| (clip == ClipId(1)).then_some(2 * BAR);
 
         assert_eq!(clip_spans(&placements, length_of), vec![BAR..3 * BAR]);

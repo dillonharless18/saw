@@ -817,10 +817,7 @@ fn volume_in_range(volume: f32) -> bool {
 
 impl From<&PlacementFile> for ClipPlacement {
     fn from(placement: &PlacementFile) -> Self {
-        ClipPlacement {
-            clip: ClipId(placement.clip),
-            start_tick: placement.start_tick,
-        }
+        ClipPlacement::at(ClipId(placement.clip), placement.start_tick)
     }
 }
 

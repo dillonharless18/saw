@@ -569,8 +569,8 @@ fn by_clip<T>(entries: impl IntoIterator<Item = (NoteRef, T)>) -> HashMap<ClipId
     grouped
 }
 
-fn keep_note_rules(note: Note, clip_length: u64, sound: Sound, named: Option<NoteRef>, change: NoteChange) -> Result<Note, CommandError> {
-    if !starts_where_allowed(note.start_tick, clip_length, change) || !within_midi(&note) {
+fn keep_note_rules(note: Note, clip_ticks: &Range<u64>, sound: Sound, named: Option<NoteRef>, change: NoteChange) -> Result<Note, CommandError> {
+    if !starts_where_allowed(note.start_tick, clip_ticks, change) || !within_midi(&note) {
         return Err(CommandError::OutOfRange(named));
     }
     if !sound.plays(note.pitch) {
@@ -585,17 +585,17 @@ fn keep_note_rules(note: Note, clip_length: u64, sound: Sound, named: Option<Not
     Ok(note)
 }
 
-fn starts_where_allowed(start_tick: u64, clip_length: u64, change: NoteChange) -> bool {
-    start_tick < clip_length || (change.may_be_hidden(clip_length) && start_tick <= MAX_TICKS)
+fn starts_where_allowed(start_tick: u64, clip_ticks: &Range<u64>, change: NoteChange) -> bool {
+    clip_ticks.contains(&start_tick) || (change.may_be_hidden(clip_ticks) && start_tick <= MAX_TICKS)
 }
 
 fn within_midi(note: &Note) -> bool {
     note.pitch <= MIDI_MAX && note.velocity <= MIDI_MAX
 }
 
-fn reach_in_clip(clip_start: u64, clip_length: u64) -> u64 {
-    let hidden_past_its_clip = clip_start >= clip_length;
-    if hidden_past_its_clip { MAX_TICKS + 1 } else { clip_length }
+fn reach_in_clip(clip_start: u64, clip_ticks: &Range<u64>) -> u64 {
+    let hidden_past_its_clip = clip_start >= clip_ticks.end;
+    if hidden_past_its_clip { MAX_TICKS + 1 } else { clip_ticks.end }
 }
 
 fn quantise_end(start: u64, clip_end: u64, project_end: u64) -> u64 {
@@ -611,10 +611,10 @@ enum NoteChange {
 }
 
 impl NoteChange {
-    fn may_be_hidden(self, clip_length: u64) -> bool {
+    fn may_be_hidden(self, clip_ticks: &Range<u64>) -> bool {
         match self {
             NoteChange::Add => false,
-            NoteChange::Edit { was } => was.start_tick >= clip_length,
+            NoteChange::Edit { was } => !clip_ticks.contains(&was.start_tick),
             NoteChange::PutBack => true,
         }
     }
@@ -800,10 +800,7 @@ impl Project {
                     copy
                 }
             };
-            copied.push(ClipPlacement {
-                clip: copy,
-                start_tick: placed.start_tick,
-            });
+            copied.push(ClipPlacement { clip: copy, ..*placed });
         }
         copied
     }
@@ -923,7 +920,7 @@ impl Project {
             .split_point_in(placement, whole.length_ticks, bar)
             .ok_or_else(|| self.not_a_split_point(track, placement, bar))?;
         self.check_ids_left(1)?;
-        self.put_in_two_parts(track, placement, whole.split_at(clip_tick), clip_tick)
+        self.put_in_two_parts(track, placement, whole.split_at(placement.clip_ticks(whole.length_ticks), clip_tick), clip_tick)
     }
 
     fn delete_clip(&mut self, clip: ClipId) -> Result<Applied, CommandError> {
@@ -945,7 +942,7 @@ impl Project {
         if start_tick >= self.length_ticks() {
             return Err(self.starts_past_the_end(start_tick));
         }
-        let to = ClipPlacement { clip, start_tick };
+        let to = ClipPlacement { start_tick, ..from };
         let on = &self.tracks[self.track_index(track)?];
         let cuts = self
             .cut_under(on, self.ticks_played_by(to), from)
@@ -981,20 +978,23 @@ impl Project {
         let mut ids_after = parts_after.iter().copied();
         for cut in cuts {
             match *cut {
-                Cut::Shortened { placement, length_ticks } => {
+                Cut::Shortened { placement, ends_at } => {
                     let (place, clip) = self.place_and_clip(placement.clip);
-                    changed.push((place, placement.clip, Some(Clip { length_ticks, ..clip.clone() })));
+                    let played = placement.clip_ticks(clip.length_ticks);
+                    changed.push((place, placement.clip, Some(Clip { length_ticks: ends_at - played.start, ..clip.clone() })));
                 }
                 Cut::TakenOut { placement } => {
                     placements = without_placement(&placements, placement);
                     taken_out.push(placement.clip);
                 }
-                Cut::Split { placement, length_ticks, after_starts } => {
+                Cut::Split { placement, ends_at, after_starts } => {
                     let after_id = ids_after.next().expect("an id is drawn for each part after");
                     let (place, clip) = self.place_and_clip(placement.clip);
-                    let (before, after) = clip.split_at(after_starts);
-                    changed.extend(two_parts_in_the_list(place, (placement.clip, Clip { length_ticks, ..before }), (after_id, after)));
-                    let after_placed = ClipPlacement { clip: after_id, start_tick: placement.to_timeline(after_starts) };
+                    let played = placement.clip_ticks(clip.length_ticks);
+                    let (before, after) = clip.split_at(played.clone(), after_starts);
+                    let before = Clip { length_ticks: ends_at - played.start, ..before };
+                    changed.extend(two_parts_in_the_list(place, (placement.clip, before), (after_id, after)));
+                    let after_placed = ClipPlacement::at(after_id, placement.to_timeline(after_starts));
                     placements = with_placements_in_order(&placements, &[after_placed]);
                 }
             }
@@ -1021,20 +1021,21 @@ impl Project {
         let placement = cut.placement();
         let Some(clip) = self.clip(placement.clip) else { return String::new() };
         let plays = self.bars_played_by(placement);
+        let played = placement.clip_ticks(clip.length_ticks);
         match *cut {
-            Cut::Shortened { length_ticks, .. } => {
-                let hidden = clip.notes_starting_within(length_ticks..clip.length_ticks);
+            Cut::Shortened { ends_at, .. } => {
+                let hidden = clip.notes_starting_within(ends_at..played.end);
                 let shortened = Shortened {
-                    to: self.bars_within(placement, 0..length_ticks),
-                    hidden_in: self.bars_within(placement, length_ticks..clip.length_ticks),
+                    to: self.bars_within(placement, played.start..ends_at),
+                    hidden_in: self.bars_within(placement, ends_at..played.end),
                     hidden,
                 };
                 shortened_words(clip.name(), &plays, &shortened)
             }
             Cut::TakenOut { .. } => taken_out_words(clip.name(), &plays, clip.notes().len()),
-            Cut::Split { length_ticks, after_starts, .. } => {
-                let before = self.bars_within(placement, 0..length_ticks);
-                let after = self.bars_within(placement, after_starts..clip.length_ticks);
+            Cut::Split { ends_at, after_starts, .. } => {
+                let before = self.bars_within(placement, played.start..ends_at);
+                let after = self.bars_within(placement, after_starts..played.end);
                 split_around_words(clip.name(), &plays, &before, &after)
             }
         }
@@ -1065,7 +1066,7 @@ impl Project {
             .map(|(n, gap)| {
                 let clip = ClipId(self.fresh_id());
                 let empty = Clip::midi(gap.end - gap.start, Vec::new()).named(&name);
-                (ClipPlacement { clip, start_tick: gap.start }, (first_place + n, clip, Some(empty)))
+                (ClipPlacement::at(clip, gap.start), (first_place + n, clip, Some(empty)))
             })
             .unzip();
         let placements = with_placements_in_order(&self.tracks[index].placements, &placed);
@@ -1087,17 +1088,14 @@ impl Project {
 
     fn split_point_in(&self, placement: ClipPlacement, length_ticks: u64, bar: u32) -> Option<u64> {
         let clip_tick = placement.to_clip(self.tick_of_bar(bar)?, length_ticks)?;
-        let after_its_start = clip_tick > 0;
+        let after_its_start = clip_tick > placement.clip_ticks(length_ticks).start;
         after_its_start.then_some(clip_tick)
     }
 
     fn put_in_two_parts(&mut self, track: TrackId, placement: ClipPlacement, (first, second): (Clip, Clip), clip_tick: u64) -> Result<Applied, CommandError> {
         let clip = placement.clip;
         let place = self.place_of_clip(clip).expect("a placed clip is in the list");
-        let second_part = ClipPlacement {
-            clip: ClipId(self.fresh_id()),
-            start_tick: placement.to_timeline(clip_tick),
-        };
+        let second_part = ClipPlacement::at(ClipId(self.fresh_id()), placement.to_timeline(clip_tick));
         let placements = with_part_after(&self.tracks[self.track_index(track)?].placements, clip, second_part);
         self.restore_clips(vec![(track, placements)], two_parts_in_the_list(place, (clip, first), (second_part.clip, second)).to_vec())
     }
@@ -1120,7 +1118,7 @@ impl Project {
 
     fn ticks_played_by(&self, placement: ClipPlacement) -> Range<u64> {
         let length = self.clip(placement.clip).map_or(0, |clip| clip.length_ticks);
-        placement.start_tick..placement.to_timeline(length)
+        placement.ticks_played(length)
     }
 
     fn bars_of(&self, ticks: Range<u64>) -> BarSpan {
@@ -1241,7 +1239,7 @@ impl Project {
         }
         let clip_start = placement.to_clip(on_timeline.start_tick, clip.length_ticks).expect("clip_at found the tick inside its clip");
         let note = Note { start_tick: clip_start, ..on_timeline };
-        let id = clip.insert_note(keep_note_rules(note, clip.length_ticks, sound, None, NoteChange::Add)?);
+        let id = clip.insert_note(keep_note_rules(note, &placement.clip_ticks(clip.length_ticks), sound, None, NoteChange::Add)?);
         let added = vec![NoteRef {
             clip: placement.clip,
             note: id,
@@ -1347,12 +1345,11 @@ impl Project {
 
     fn quantised_start(&self, r: NoteRef, clip_start: u64, step: u64) -> u64 {
         let placed = self.first_placement_or_at_tick_0(r.clip);
-        let clip_length = self.clip(r.clip).expect("the note's clip exists").length_ticks;
-        let reach = reach_in_clip(clip_start, clip_length);
+        let reach = reach_in_clip(clip_start, &self.clip_ticks_of(r.clip));
         let start = placed.to_timeline(clip_start);
         let end = quantise_end(start, placed.to_timeline(reach), self.length_ticks());
         let target = nearest_step_within(start, step, placed.start_tick..end);
-        placed.to_clip(target, reach).expect("the target lies within the note's reach")
+        placed.to_clip(target, u64::MAX).expect("the target lies after the clip's start")
     }
 
     pub(crate) fn quantise_shift(&self, r: NoteRef, step: u64) -> Option<i64> {
@@ -1371,7 +1368,7 @@ impl Project {
     }
 
     fn first_placement_or_at_tick_0(&self, clip: ClipId) -> ClipPlacement {
-        self.placements_of(clip).min_by_key(|p| p.start_tick).copied().unwrap_or(ClipPlacement { clip, start_tick: 0 })
+        self.placements_of(clip).min_by_key(|p| p.start_tick).copied().unwrap_or(ClipPlacement::at(clip, 0))
     }
 
     fn placements_of(&self, clip: ClipId) -> impl Iterator<Item = &ClipPlacement> {
@@ -1498,8 +1495,12 @@ impl Project {
     }
 
     fn check_note(&self, r: NoteRef, note: Note, change: NoteChange) -> Result<Note, CommandError> {
-        let clip_length = self.clip(r.clip).expect("the note's clip exists").length_ticks;
-        keep_note_rules(note, clip_length, self.sound_of_clip(r.clip), Some(r), change)
+        keep_note_rules(note, &self.clip_ticks_of(r.clip), self.sound_of_clip(r.clip), Some(r), change)
+    }
+
+    fn clip_ticks_of(&self, clip: ClipId) -> Range<u64> {
+        let length = self.clip(clip).expect("the note's clip exists").length_ticks;
+        self.first_placement_or_at_tick_0(clip).clip_ticks(length)
     }
 
     pub(crate) fn note_ids_in(&self, clip: ClipId) -> HashSet<NoteId> {

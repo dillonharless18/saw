@@ -500,8 +500,8 @@ fn undoing_a_clip_change_across_tracks_puts_back_every_clip_id_and_note_id() {
     let y = next_clip_id(&p);
     let change = Command::RestoreClips {
         tracks: vec![
-            (bass, vec![ClipPlacement { clip: x, start_tick: 0 }]),
-            (lead, vec![ClipPlacement { clip: y, start_tick: BAR }]),
+            (bass, vec![ClipPlacement::at(x, 0)]),
+            (lead, vec![ClipPlacement::at(y, BAR)]),
             (pad, Vec::new()),
         ],
         clips: vec![
@@ -548,12 +548,12 @@ fn a_track_listed_twice_ends_with_its_last_listing_and_undo_puts_back_its_first(
     let emptied_then_given_x_at_bar_2 = Command::RestoreClips {
         tracks: vec![
             (bass, Vec::new()),
-            (bass, vec![ClipPlacement { clip: x, start_tick: BAR }]),
+            (bass, vec![ClipPlacement::at(x, BAR)]),
         ],
         clips: Vec::new(),
     };
     history.apply(&mut p, vec![emptied_then_given_x_at_bar_2]).unwrap();
-    assert_eq!(p.tracks()[0].placements, vec![ClipPlacement { clip: x, start_tick: BAR }]);
+    assert_eq!(p.tracks()[0].placements, vec![ClipPlacement::at(x, BAR)]);
 
     history.undo(&mut p).unwrap().expect("there was a step to undo");
     assert_eq!(p, before, "bass has its first placements back, at bar 1");

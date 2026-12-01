@@ -346,9 +346,10 @@ impl Project {
         let clip_length = self.clip(note.id.clip).ok_or(TransformError::NotThere)?.length_ticks;
         let placed = self.placement_hearing(note, clip_length).ok_or(TransformError::NotThere)?;
         let start_in_clip = placed.to_clip(note.start_tick, clip_length).ok_or(TransformError::NotThere)?;
-        let edge = match start_in_clip.checked_add_signed(ticks) {
+        let clip_ticks = placed.clip_ticks(clip_length);
+        let edge = match start_in_clip.checked_add_signed(ticks).filter(|moved| *moved >= clip_ticks.start) {
             None => ClipEdge::Start { bar: self.bars_played_by(placed).first },
-            Some(moved) if moved >= clip_length => ClipEdge::End { bar: self.bars_played_by(placed).last },
+            Some(moved) if moved >= clip_ticks.end => ClipEdge::End { bar: self.bars_played_by(placed).last },
             Some(_) => return Ok(None),
         };
         Ok(Some(edge))

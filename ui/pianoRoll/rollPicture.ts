@@ -228,15 +228,12 @@ const onlyItsGhost = (note: NoteView, vp: Viewport): NotePaint => ({ ghost: fill
 
 const bodyColour = (key: string, state: NoteState): Colour => (state.selected.has(key) ? "noteSelected" : "note");
 
-const rectWhereItIsShown = (note: NoteView, leftBehind: boolean, state: NoteState, vp: Viewport) =>
-  noteRect(leftBehind ? landed(note, state.preview, vp.rows) : note, vp);
-
 export function notePaint(note: NoteView, state: NoteState, vp: Viewport): NotePaint {
   const key = noteKey(note);
   const removed = state.removed.has(key);
   if (state.hearingProposal && removed) return onlyItsGhost(note, vp);
   const leftBehind = isLeftBehind(key, state);
-  const r = rectWhereItIsShown(note, leftBehind, state, vp);
+  const r = noteRect(leftBehind ? landed(note, state.preview, vp.rows) : note, vp);
   return {
     ghost: leftBehind ? filledAt(note, vp) : null,
     body: { colour: bodyColour(key, state), alpha: velocityAlpha(note.velocity), rect: noteFill(r) },

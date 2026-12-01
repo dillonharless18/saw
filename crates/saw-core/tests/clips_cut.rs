@@ -108,7 +108,7 @@ fn a_cut_clip_lengthened_again_plays_its_hidden_notes_again() {
     move_clip(&mut keys.session, keys.intro, 0).unwrap();
     let lengthen = lengthened(keys.session.project(), keys.chorus, EIGHT_BARS);
 
-    keys.session.edit(vec![lengthen]).unwrap();
+    edit(&mut keys.session, lengthen);
 
     assert_eq!(heard_from(keys.session.project(), keys.chorus), before);
 }
@@ -390,6 +390,14 @@ fn ticks_heard_in_order(p: &Project, clips: [ClipId; 2]) -> Vec<u64> {
     heard
 }
 
+fn edit(session: &mut Session, command: Command) -> Vec<NoteRef> {
+    session.edit(vec![command]).unwrap()
+}
+
+fn first_heard_of_the_chorus(keys: &Keys) -> (NoteRef, u64) {
+    heard_from(keys.session.project(), keys.chorus)[0]
+}
+
 fn heard_note_at(p: &Project, clip: ClipId, tick: u64) -> NoteRef {
     heard_from(p, clip).into_iter().find(|(_, at)| *at == tick).map(|(note, _)| note).expect("a note is heard there")
 }
@@ -445,25 +453,25 @@ fn a_note_added_moved_resized_quantised_and_deleted_in_a_trimmed_clip_sounds_whe
     let off_the_grid = BAR_11 + QUARTER + 7;
     let mut heard_before_each_edit = vec![keys.session.project().timeline_notes()];
 
-    let added = keys.session.edit(vec![Command::AddNote { track: keys.track, pitch: G4, start_tick: off_the_grid, duration_ticks: QUARTER, velocity: 90 }]).unwrap();
-    assert_eq!(heard_from(keys.session.project(), keys.chorus)[0], (added[0], off_the_grid));
+    let added = edit(&mut keys.session, Command::AddNote { track: keys.track, pitch: G4, start_tick: off_the_grid, duration_ticks: QUARTER, velocity: 90 });
+    assert_eq!(first_heard_of_the_chorus(&keys), (added[0], off_the_grid));
     heard_before_each_edit.push(keys.session.project().timeline_notes());
 
-    keys.session.edit(vec![Command::QuantiseNotes { notes: added.clone(), step_ticks: QUARTER }]).unwrap();
-    assert_eq!(heard_from(keys.session.project(), keys.chorus)[0], (added[0], BAR_11 + QUARTER));
+    edit(&mut keys.session, Command::QuantiseNotes { notes: added.clone(), step_ticks: QUARTER });
+    assert_eq!(first_heard_of_the_chorus(&keys), (added[0], BAR_11 + QUARTER));
     heard_before_each_edit.push(keys.session.project().timeline_notes());
 
-    keys.session.edit(vec![Command::MoveNotes { notes: added.clone(), delta_ticks: -(QUARTER as i64), delta_pitch: 0 }]).unwrap();
-    assert_eq!(heard_from(keys.session.project(), keys.chorus)[0], (added[0], BAR_11), "a note can be moved to the trimmed clip's first tick");
+    edit(&mut keys.session, Command::MoveNotes { notes: added.clone(), delta_ticks: -(QUARTER as i64), delta_pitch: 0 });
+    assert_eq!(first_heard_of_the_chorus(&keys), (added[0], BAR_11), "a note can be moved to the trimmed clip's first tick");
     heard_before_each_edit.push(keys.session.project().timeline_notes());
 
-    keys.session.edit(vec![Command::ResizeNotes { notes: added.clone(), delta_ticks: QUARTER as i64 }]).unwrap();
+    edit(&mut keys.session, Command::ResizeNotes { notes: added.clone(), delta_ticks: QUARTER as i64 });
     let resized = keys.session.project().timeline_notes().into_iter().find(|n| n.id == added[0]).expect("the note is heard");
     assert_eq!((resized.start_tick, resized.duration_ticks), (BAR_11, 2 * QUARTER));
     heard_before_each_edit.push(keys.session.project().timeline_notes());
 
-    keys.session.edit(vec![Command::DeleteNotes { notes: added.clone() }]).unwrap();
-    assert_eq!(heard_from(keys.session.project(), keys.chorus)[0].1, BAR_13);
+    edit(&mut keys.session, Command::DeleteNotes { notes: added.clone() });
+    assert_eq!(first_heard_of_the_chorus(&keys).1, BAR_13);
 
     while let Some(heard_before) = heard_before_each_edit.pop() {
         keys.session.undo().unwrap();
@@ -476,7 +484,7 @@ fn a_note_added_moved_resized_quantised_and_deleted_in_a_trimmed_clip_sounds_whe
 fn a_note_added_at_a_trimmed_clips_first_tick_is_held_as_far_into_the_clip_as_it_plays_from() {
     let mut keys = chorus_trimmed_to_bar_11();
 
-    let added = keys.session.edit(vec![Command::AddNote { track: keys.track, pitch: G4, start_tick: BAR_11, duration_ticks: QUARTER, velocity: 90 }]).unwrap();
+    let added = edit(&mut keys.session, Command::AddNote { track: keys.track, pitch: G4, start_tick: BAR_11, duration_ticks: QUARTER, velocity: 90 });
 
     let held = keys.session.project().clip(keys.chorus).and_then(|chorus| chorus.notes().iter().find(|(id, _)| *id == added[0].note).map(|(_, n)| n.start_tick));
     assert_eq!(held, Some(TWO_BARS));
@@ -548,7 +556,7 @@ fn a_trimmed_clip_split_at_a_bar_keeps_its_notes_where_they_sound() {
     let mut keys = chorus_trimmed_to_bar_11();
     let heard_trimmed = ticks_heard_from(keys.session.project(), keys.chorus);
 
-    keys.session.edit(vec![Command::SplitClip { clip: keys.chorus, bar: 14 }]).unwrap();
+    edit(&mut keys.session, Command::SplitClip { clip: keys.chorus, bar: 14 });
 
     let p = keys.session.project();
     let part_after = placed(p, keys.track)[3].0;

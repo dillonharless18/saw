@@ -117,10 +117,11 @@ fn pairs_taken_and_added(paired: &[(NoteRef, Note)], taken: &[TimelineNote], add
     paired
         .iter()
         .filter_map(|(old, new)| {
-            let left = unclaimed.get_mut(new).filter(|left| **left > 0)?;
-            let before = unpaired.remove(old)?;
-            *left -= 1;
-            Some((before, *new))
+            let before = *unpaired.get(old)?;
+            claimed(&mut unclaimed, new).then(|| {
+                unpaired.remove(old);
+                (before, *new)
+            })
         })
         .collect()
 }
@@ -139,11 +140,20 @@ fn counted(notes: impl Iterator<Item = Note>) -> HashMap<Note, usize> {
     })
 }
 
+fn claimed(counts: &mut HashMap<Note, usize>, note: &Note) -> bool {
+    match counts.get_mut(note) {
+        Some(left) if *left > 0 => {
+            *left -= 1;
+            true
+        }
+        _ => false,
+    }
+}
+
 fn in_both(before: &[TimelineNote], after: &[Note]) -> HashMap<Note, usize> {
     let mut unclaimed = counted(before.iter().map(as_it_is));
     after.iter().fold(HashMap::new(), |mut both, note| {
-        if let Some(left) = unclaimed.get_mut(note).filter(|left| **left > 0) {
-            *left -= 1;
+        if claimed(&mut unclaimed, note) {
             *both.entry(*note).or_default() += 1;
         }
         both
@@ -151,13 +161,7 @@ fn in_both(before: &[TimelineNote], after: &[Note]) -> HashMap<Note, usize> {
 }
 
 fn unmatched<T>(notes: &[T], played: fn(&T) -> Note, mut to_cancel: HashMap<Note, usize>) -> impl Iterator<Item = &T> {
-    notes.iter().filter(move |note| match to_cancel.get_mut(&played(note)) {
-        Some(left) if *left > 0 => {
-            *left -= 1;
-            false
-        }
-        _ => true,
-    })
+    notes.iter().filter(move |note| !claimed(&mut to_cancel, &played(note)))
 }
 
 pub(crate) fn rows_in_words<'a>(parts: impl Iterator<Item = &'a Part>) -> String {

@@ -16,7 +16,7 @@ impl Cut {
         }
     }
 
-    pub(crate) fn makes_a_clip(&self) -> bool {
+    pub(crate) fn adds_a_part(&self) -> bool {
         matches!(self, Cut::Split { .. })
     }
 }

@@ -434,8 +434,12 @@ fn with_part_after(placements: &[ClipPlacement], first: ClipId, second: ClipPlac
         .collect()
 }
 
-fn from_the_highest_place_down(mut clips: Vec<MaybeClipAt>) -> Vec<MaybeClipAt> {
-    clips.sort_by_key(|(place, _, _)| std::cmp::Reverse(*place));
+fn two_parts_in_the_list(place: usize, (before_id, before): (ClipId, Clip), (after_id, after): (ClipId, Clip)) -> [MaybeClipAt; 2] {
+    [(place, before_id, Some(before)), (place + 1, after_id, Some(after))]
+}
+
+fn in_the_order_to_apply(mut clips: Vec<MaybeClipAt>, new: &[ClipId]) -> Vec<MaybeClipAt> {
+    clips.sort_by_key(|(place, id, _)| (std::cmp::Reverse(*place), new.contains(id)));
     clips
 }
 
@@ -930,7 +934,7 @@ impl Project {
     fn move_clip(&mut self, clip: ClipId, start_tick: u64) -> Result<Applied, CommandError> {
         let landing = self.landing(clip, start_tick)?;
         let index = self.track_index(landing.track)?;
-        let parts_after = self.fresh_clip_ids(landing.cuts.iter().filter(|cut| cut.makes_a_clip()).count())?;
+        let parts_after = self.fresh_clip_ids(landing.cuts.iter().filter(|cut| cut.adds_a_part()).count())?;
         let (cut, clips) = self.after_cuts(&self.tracks[index], &landing.cuts, parts_after);
         let others = without_placement(&cut, landing.from);
         self.restore_clips(vec![(landing.track, with_placements_in_order(&others, &[landing.to]))], clips)
@@ -974,7 +978,7 @@ impl Project {
         let mut placements = track.placements.clone();
         let mut changed = Vec::new();
         let mut taken_out = Vec::new();
-        let mut parts_after = parts_after.into_iter();
+        let mut ids_after = parts_after.iter().copied();
         for cut in cuts {
             match *cut {
                 Cut::Shortened { placement, length_ticks } => {
@@ -986,12 +990,11 @@ impl Project {
                     taken_out.push(placement.clip);
                 }
                 Cut::Split { placement, length_ticks, after_starts } => {
-                    let after = parts_after.next().expect("an id is drawn for each part after");
+                    let after_id = ids_after.next().expect("an id is drawn for each part after");
                     let (place, clip) = self.place_and_clip(placement.clip);
-                    let (before, rest) = clip.split_at(after_starts);
-                    changed.push((place, placement.clip, Some(Clip { length_ticks, ..before })));
-                    changed.push((place + 1, after, Some(rest)));
-                    let after_placed = ClipPlacement { clip: after, start_tick: placement.to_timeline(after_starts) };
+                    let (before, after) = clip.split_at(after_starts);
+                    changed.extend(two_parts_in_the_list(place, (placement.clip, Clip { length_ticks, ..before }), (after_id, after)));
+                    let after_placed = ClipPlacement { clip: after_id, start_tick: placement.to_timeline(after_starts) };
                     placements = with_placements_in_order(&placements, &[after_placed]);
                 }
             }
@@ -1000,7 +1003,7 @@ impl Project {
             .into_iter()
             .filter(|clip| !self.still_placed(*clip, track.id, &placements))
             .filter_map(|clip| self.place_of_clip(clip).map(|place| (place, clip, None)));
-        let clips = from_the_highest_place_down(changed.into_iter().chain(gone).collect());
+        let clips = in_the_order_to_apply(changed.into_iter().chain(gone).collect(), &parts_after);
         (placements, clips)
     }
 
@@ -1022,19 +1025,23 @@ impl Project {
             Cut::Shortened { length_ticks, .. } => {
                 let hidden = clip.notes_starting_within(length_ticks..clip.length_ticks);
                 let shortened = Shortened {
-                    to: self.bars_of(placement.start_tick..placement.to_timeline(length_ticks)),
-                    hidden_in: self.bars_of(placement.to_timeline(length_ticks)..placement.to_timeline(clip.length_ticks)),
+                    to: self.bars_within(placement, 0..length_ticks),
+                    hidden_in: self.bars_within(placement, length_ticks..clip.length_ticks),
                     hidden,
                 };
                 shortened_words(clip.name(), &plays, &shortened)
             }
             Cut::TakenOut { .. } => taken_out_words(clip.name(), &plays, clip.notes().len()),
             Cut::Split { length_ticks, after_starts, .. } => {
-                let before = self.bars_of(placement.start_tick..placement.to_timeline(length_ticks));
-                let after = self.bars_of(placement.to_timeline(after_starts)..placement.to_timeline(clip.length_ticks));
+                let before = self.bars_within(placement, 0..length_ticks);
+                let after = self.bars_within(placement, after_starts..clip.length_ticks);
                 split_around_words(clip.name(), &plays, &before, &after)
             }
         }
+    }
+
+    fn bars_within(&self, placement: ClipPlacement, clip_ticks: Range<u64>) -> BarSpan {
+        self.bars_of(placement.to_timeline(clip_ticks.start)..placement.to_timeline(clip_ticks.end))
     }
 
     fn lands_on_clips(&self, track: &Track, moving: ClipPlacement, moved: ClipPlacement, landed_on: Vec<ClipPlacement>) -> CommandError {
@@ -1092,7 +1099,7 @@ impl Project {
             start_tick: placement.to_timeline(clip_tick),
         };
         let placements = with_part_after(&self.tracks[self.track_index(track)?].placements, clip, second_part);
-        self.restore_clips(vec![(track, placements)], vec![(place, clip, Some(first)), (place + 1, second_part.clip, Some(second))])
+        self.restore_clips(vec![(track, placements)], two_parts_in_the_list(place, (clip, first), (second_part.clip, second)).to_vec())
     }
 
     pub(crate) fn tick_of_bar(&self, bar: u32) -> Option<u64> {
@@ -1512,14 +1519,24 @@ impl Project {
 mod tests {
     use std::ops::Range;
 
-    use super::{BarSpan, CommandError, gap_around, gaps_to_fill, moved};
-    use crate::{ClipId, Note, NoteId, NoteRef};
+    use super::{BarSpan, CommandError, gap_around, gaps_to_fill, in_the_order_to_apply, moved};
+    use crate::{Clip, ClipId, Note, NoteId, NoteRef};
 
     const BAR: u64 = 3840;
     const BAR_1: Range<u64> = 0..BAR;
     const BAR_3: Range<u64> = 2 * BAR..3 * BAR;
 
     const THIS_FILE: &str = include_str!("commands.rs");
+
+    #[test]
+    fn clip_list_entries_apply_from_the_highest_place_down_a_new_part_after_the_clip_already_at_its_place() {
+        let new = ClipId(9);
+        let entries = vec![(1, ClipId(1), Some(Clip::midi(BAR, Vec::new()))), (2, new, Some(Clip::midi(BAR, Vec::new()))), (2, ClipId(2), None), (4, ClipId(4), None)];
+
+        let order: Vec<(usize, ClipId)> = in_the_order_to_apply(entries, &[new]).into_iter().map(|(place, id, _)| (place, id)).collect();
+
+        assert_eq!(order, vec![(4, ClipId(4)), (2, ClipId(2)), (2, new), (1, ClipId(1))]);
+    }
 
     fn text_between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
         let from = text.find(start).expect("the start is in the file") + start.len();

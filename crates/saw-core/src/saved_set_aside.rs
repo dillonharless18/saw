@@ -185,6 +185,9 @@ impl PartFile {
     fn takes_fault(&self) -> Option<String> {
         match self.takes {
             TakesFile::Notes if self.paired.is_empty() => Some("a part taking notes with none paired".to_string()),
+            TakesFile::Bars if self.bars_taken.iter().any(|ticks| ticks.start_tick < self.start_tick || ticks.end_tick > self.end_tick) => {
+                Some("a part taking bars outside its own".to_string())
+            }
             TakesFile::Notes | TakesFile::Bars => None,
         }
     }

@@ -288,7 +288,7 @@ type EditOfTheKeptList = fn(&mut serde_json::Value);
 
 #[test]
 fn a_kept_note_or_span_a_project_could_not_hold_or_a_pick_past_the_variations_is_damage() {
-    let edits: [(&str, EditOfTheKeptList); 8] = [
+    let edits: [(&str, EditOfTheKeptList); 10] = [
         ("a note of pitch 200", |kept| kept[0]["variations"][0]["parts"][0]["added"][0]["pitch"] = serde_json::json!(200)),
         ("a note of velocity 128", |kept| kept[0]["variations"][0]["parts"][0]["added"][0]["velocity"] = serde_json::json!(128)),
         ("a note of no length", |kept| kept[0]["variations"][0]["parts"][0]["added"][0]["duration_ticks"] = serde_json::json!(0)),
@@ -297,6 +297,8 @@ fn a_kept_note_or_span_a_project_could_not_hold_or_a_pick_past_the_variations_is
         ("a part over ticks", |kept| kept[0]["variations"][0]["parts"][0]["bars_taken"][0]["end_tick"] = serde_json::json!(0)),
         ("with variation 3 picked, of 2", |kept| kept[0]["picked"] = serde_json::json!(2)),
         ("a part taking notes with none paired", |kept| kept[1]["variations"][0]["parts"][0]["paired"] = serde_json::json!([])),
+        ("a part taking bars outside its own", |kept| kept[0]["variations"][0]["parts"][0]["bars_taken"][0]["end_tick"] = serde_json::json!(11_521)),
+        ("a part taking bars outside its own", |kept| kept[0]["variations"][0]["parts"][0]["bars_taken"][0]["start_tick"] = serde_json::json!(7_679)),
     ];
 
     for (n, (words, edit)) in edits.into_iter().enumerate() {
@@ -362,4 +364,14 @@ fn a_kept_part_brought_back_counts_on_its_card_every_note_its_accept_takes_away_
     assert_eq!((before, left), (18, 1));
     assert_eq!(counted, before, "{in_words}");
     assert_eq!(in_words, "\"Synth\": 18 note(s) (17 removed, 1 louder)");
+}
+
+#[test]
+fn a_kept_part_taking_bars_past_its_own_end_is_damage_on_open() {
+    let project = saw_core::Project::demo();
+    let part = kept_bars_part_of(&project, 3, (0, project.length_ticks() + BAR));
+
+    let error = chat_keeping("kept-bars-past-the-part", part).unwrap_err().to_string();
+
+    assert_eq!(error, "it is damaged: the chat file keeps proposal 1 with a part taking bars outside its own");
 }

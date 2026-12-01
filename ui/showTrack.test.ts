@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { NoteView, ProjectView } from "./bridge";
 import { emptyProject, PADS, SOUNDS, track } from "./testing/fakeBridge";
 import { low, project } from "./testing/rollFixture";
-import { firstNotShowing, showTrack, trackToShowAfter } from "./tracks";
+import { changedTracks, firstNotShowing, showTrack, trackToShowAfter } from "./tracks";
 
 const SYNTH = 1;
 const DRUMS = 2;
@@ -124,5 +124,46 @@ describe("the track shown after a change", () => {
   it("is a track that has appeared, before anything else", () => {
     const was = onTracks(1, 2);
     expect(trackToShowAfter(was, withNoteOn(onTracks(1, 2, 3), 2), 1, false)).toBe(3);
+  });
+});
+
+describe("the tracks whose notes changed", () => {
+  it("counts a track whose notes changed order, and a deleted track that held notes, and keeps the order the tracks are listed in", () => {
+    const was: ProjectView = { ...onTracks(1, 2, 3), notes: [note(1, 1), note(1, 2), note(3, 1)] };
+    const now: ProjectView = { ...onTracks(2, 1), notes: [note(1, 2), note(1, 1), note(2, 1)] };
+
+    expect(changedTracks(was, now)).toEqual([2, 1, 3]);
+  });
+
+  it("leaves out a track whose notes are the same, and notes of a track in neither project", () => {
+    const was: ProjectView = { ...onTracks(1, 2), notes: [note(1, 1), note(9, 1)] };
+    const now: ProjectView = { ...onTracks(1, 2), notes: [note(1, 1), note(9, 2)] };
+
+    expect(changedTracks(was, now)).toEqual([]);
+  });
+});
+
+describe("a crowded project", () => {
+  const MANY_TRACKS = 1_000;
+  const MANY_NOTES = 200_000;
+  const WITHIN = 500;
+  const crowded = (): ProjectView => {
+    const tracks = Array.from({ length: MANY_TRACKS }, (_, n) => track(n + 1, `Track ${n + 1}`));
+    const notes = Array.from({ length: MANY_NOTES }, (_, n) => note(2 + (n % 2), n + 1));
+    return { ...emptyProject, tracks, notes, trackId: 1 };
+  };
+
+  it("is shown, and the track to show after an edit found, within a moment", () => {
+    const was = crowded();
+    const now: ProjectView = { ...was, notes: [...was.notes, note(MANY_TRACKS, MANY_NOTES + 1)] };
+    const started = performance.now();
+
+    const shown = showTrack(was, 1);
+    const after = trackToShowAfter(was, now, 1, false);
+
+    const took = performance.now() - started;
+    expect(shown.behind).toHaveLength(MANY_NOTES);
+    expect(after).toBe(MANY_TRACKS);
+    expect(took).toBeLessThan(WITHIN);
   });
 });

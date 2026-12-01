@@ -48,11 +48,19 @@ function notesBehind(whole: ProjectView, showing: TrackView | undefined, trackId
   if (!showsOthersHere(whole, showing)) return [];
   const kit = soundOfTrack(whole, showing)?.kit;
   const isSameKindOfNotes = (other: TrackView | undefined) => soundOfTrack(whole, other)?.kit === kit;
-  const drawnBehind = (id: TrackId) => {
+  const drawnBehind = onceForEach((id: TrackId) => {
     const other = trackOf(whole, id);
     return isShownOnOthers(other) && isSameKindOfNotes(other);
-  };
+  });
   return whole.notes.filter((note) => note.trackId !== trackId && drawnBehind(note.trackId));
+}
+
+function onceForEach<K, V>(work: (key: K) => V): (key: K) => V {
+  const done = new Map<K, V>();
+  return (key) => {
+    if (!done.has(key)) done.set(key, work(key));
+    return done.get(key) as V;
+  };
 }
 
 function withOnlyItsPartFor(proposal: ProposalView | null, trackId: TrackId | null): ProposalView | null {
@@ -61,10 +69,20 @@ function withOnlyItsPartFor(proposal: ProposalView | null, trackId: TrackId | nu
 }
 
 export function changedTracks(before: ProjectView, after: ProjectView): TrackId[] {
-  const notesOf = (project: ProjectView, trackId: TrackId) =>
-    JSON.stringify(project.notes.filter((note) => note.trackId === trackId));
+  const [notesBefore, notesAfter] = [notesByTrack(before), notesByTrack(after)];
+  const notesOf = (notes: Map<TrackId, NoteView[]>, trackId: TrackId) => JSON.stringify(notes.get(trackId) ?? []);
   const ids = [...after.tracks, ...before.tracks].map((track) => track.id);
-  return [...new Set(ids)].filter((id) => notesOf(before, id) !== notesOf(after, id));
+  return [...new Set(ids)].filter((id) => notesOf(notesBefore, id) !== notesOf(notesAfter, id));
+}
+
+function notesByTrack(project: ProjectView): Map<TrackId, NoteView[]> {
+  const byTrack = new Map<TrackId, NoteView[]>();
+  for (const note of project.notes) {
+    const notes = byTrack.get(note.trackId);
+    if (notes) notes.push(note);
+    else byTrack.set(note.trackId, [note]);
+  }
+  return byTrack;
 }
 
 export function appearedTrack(before: ProjectView, after: ProjectView): TrackId | null {

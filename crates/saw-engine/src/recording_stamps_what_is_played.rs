@@ -98,15 +98,20 @@ fn with_a_track(bars: u64, sound: Sound) -> (Project, TrackId) {
     (p, track)
 }
 
+fn recording_a_synth_track(bars: u64, latency_nanos: u64) -> (Take, TrackId) {
+    let (p, track) = with_a_track(bars, Sound::Synth);
+    let mut take = Take::of(&p, latency_nanos);
+    take.sent(|handle| handle.record(track));
+    (take, track)
+}
+
 fn note(track: TrackId, pitch: u8, start_tick: u64, duration_ticks: u64) -> Recorded {
     Recorded::Note(RecordedNote { track, pitch, velocity: LOUD, start_tick, duration_ticks })
 }
 
 #[test]
 fn a_key_held_from_beat_1_to_beat_2_while_recording_comes_back_as_one_note_a_beat_long_at_beat_1() {
-    let (p, track) = with_a_track(2, Sound::Synth);
-    let mut take = Take::of(&p, NO_LATENCY);
-    take.sent(|handle| handle.record(track));
+    let (mut take, track) = recording_a_synth_track(2, NO_LATENCY);
 
     take.down(track, C4);
     take.run(A_BEAT_OF_FRAMES);
@@ -118,9 +123,7 @@ fn a_key_held_from_beat_1_to_beat_2_while_recording_comes_back_as_one_note_a_bea
 
 #[test]
 fn a_note_keeps_the_velocity_its_key_went_down_with() {
-    let (p, track) = with_a_track(2, Sound::Synth);
-    let mut take = Take::of(&p, NO_LATENCY);
-    take.sent(|handle| handle.record(track));
+    let (mut take, track) = recording_a_synth_track(2, NO_LATENCY);
 
     take.down_at(track, C4, SOFT);
     take.run(A_BEAT_OF_FRAMES);
@@ -130,9 +133,7 @@ fn a_note_keeps_the_velocity_its_key_went_down_with() {
 }
 
 fn a_beat_held_from_beat_3(latency_nanos: u64) -> (TrackId, Vec<Recorded>) {
-    let (p, track) = with_a_track(2, Sound::Synth);
-    let mut take = Take::of(&p, latency_nanos);
-    take.sent(|handle| handle.record(track));
+    let (mut take, track) = recording_a_synth_track(2, latency_nanos);
     take.run(2 * A_BEAT_OF_FRAMES);
     take.down(track, C4);
     take.run(A_BEAT_OF_FRAMES);
@@ -151,9 +152,7 @@ fn with_an_output_latency_the_stamp_is_that_many_frames_earlier() {
 
 #[test]
 fn a_key_pressed_before_anything_recorded_is_heard_is_stamped_where_recording_began() {
-    let (p, track) = with_a_track(2, Sound::Synth);
-    let mut take = Take::of(&p, A_LATENCY_OF_25_MS);
-    take.sent(|handle| handle.record(track));
+    let (mut take, track) = recording_a_synth_track(2, A_LATENCY_OF_25_MS);
     let before_it_is_heard = LATENCY_FRAMES / 2;
     take.run(before_it_is_heard);
 
@@ -166,9 +165,7 @@ fn a_key_pressed_before_anything_recorded_is_heard_is_stamped_where_recording_be
 
 #[test]
 fn a_note_held_over_a_wrap_ends_at_the_cycles_end_and_an_end_of_pass_marker_follows() {
-    let (p, track) = with_a_track(1, Sound::Synth);
-    let mut take = Take::of(&p, NO_LATENCY);
-    take.sent(|handle| handle.record(track));
+    let (mut take, track) = recording_a_synth_track(1, NO_LATENCY);
     take.run(3 * A_BEAT_OF_FRAMES);
 
     take.down(track, C4);
@@ -181,9 +178,7 @@ fn a_note_held_over_a_wrap_ends_at_the_cycles_end_and_an_end_of_pass_marker_foll
 
 #[test]
 fn each_wrap_sends_a_marker_and_notes_of_the_next_pass_are_stamped_from_the_cycles_start() {
-    let (p, track) = with_a_track(1, Sound::Synth);
-    let mut take = Take::of(&p, NO_LATENCY);
-    take.sent(|handle| handle.record(track));
+    let (mut take, track) = recording_a_synth_track(1, NO_LATENCY);
     take.run(A_BAR_OF_FRAMES + A_BEAT_OF_FRAMES);
 
     take.down(track, E4);
@@ -196,9 +191,7 @@ fn each_wrap_sends_a_marker_and_notes_of_the_next_pass_are_stamped_from_the_cycl
 
 #[test]
 fn a_key_heard_just_before_a_wrap_belongs_to_the_pass_heard_and_the_marker_waits_until_the_wrap_is_heard() {
-    let (p, track) = with_a_track(1, Sound::Synth);
-    let mut take = Take::of(&p, A_LATENCY_OF_25_MS);
-    take.sent(|handle| handle.record(track));
+    let (mut take, track) = recording_a_synth_track(1, A_LATENCY_OF_25_MS);
     let after_the_wrap_is_rendered = LATENCY_FRAMES / 2;
     take.run(A_BAR_OF_FRAMES + after_the_wrap_is_rendered);
 
@@ -214,9 +207,7 @@ fn a_key_heard_just_before_a_wrap_belongs_to_the_pass_heard_and_the_marker_waits
 
 #[test]
 fn stop_ends_held_notes_where_it_is_heard_and_sends_the_marker() {
-    let (p, track) = with_a_track(2, Sound::Synth);
-    let mut take = Take::of(&p, A_LATENCY_OF_25_MS);
-    take.sent(|handle| handle.record(track));
+    let (mut take, track) = recording_a_synth_track(2, A_LATENCY_OF_25_MS);
     take.run(A_BEAT_OF_FRAMES);
 
     take.down(track, C4);
@@ -314,11 +305,12 @@ fn keys_on_another_track_and_a_drum_tracks_keys_on_no_pad_are_not_stamped() {
 
     let kick = Pad::Kick.pitch();
     let no_pad = kick - 1;
-    for (track, pitch) in [(other, C4), (drums, no_pad), (drums, kick)] {
+    let pressed = [(other, C4), (drums, no_pad), (drums, kick)];
+    for (track, pitch) in pressed {
         take.down(track, pitch);
     }
     take.run(A_BEAT_OF_FRAMES);
-    for (track, pitch) in [(other, C4), (drums, no_pad), (drums, kick)] {
+    for (track, pitch) in pressed {
         take.up(track, pitch);
     }
 
@@ -327,9 +319,7 @@ fn keys_on_another_track_and_a_drum_tracks_keys_on_no_pad_are_not_stamped() {
 
 #[test]
 fn a_key_let_go_in_the_block_it_went_down_is_a_note_one_tick_long() {
-    let (p, track) = with_a_track(2, Sound::Synth);
-    let mut take = Take::of(&p, NO_LATENCY);
-    take.sent(|handle| handle.record(track));
+    let (mut take, track) = recording_a_synth_track(2, NO_LATENCY);
     take.run(A_BEAT_OF_FRAMES);
 
     take.down(track, C4);
@@ -340,9 +330,7 @@ fn a_key_let_go_in_the_block_it_went_down_is_a_note_one_tick_long() {
 
 #[test]
 fn a_full_ring_drops_notes_and_counts_them_and_keeps_room_for_the_marker() {
-    let (p, track) = with_a_track(2, Sound::Synth);
-    let mut take = Take::of(&p, NO_LATENCY);
-    take.sent(|handle| handle.record(track));
+    let (mut take, track) = recording_a_synth_track(2, NO_LATENCY);
     let pressed = RECORDED_QUEUE_CAPACITY + 10;
 
     for _ in 0..pressed {

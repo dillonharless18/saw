@@ -8,7 +8,7 @@ import { askClaude } from "../testing/askClaude";
 import { createFakeBridge, settingsAsked } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
-import { asks, createScriptedProvider, offeredTool, says, type Script } from "../testing/scriptedProvider";
+import { asks, createScriptedProvider, offeredTool, says, toolNamesOffered, TOOLS_OFFERED_IN_ORDER, type Script } from "../testing/scriptedProvider";
 import { SYSTEM_PROMPT } from "./systemPrompt";
 
 beforeEach(useFixedRollSize);
@@ -193,7 +193,7 @@ describe("what Claude can do to the project", () => {
   it("is offered tools to read, to write and transform notes, to change settings and to change tracks, and none to save, open or create", async () => {
     const { provider, user } = await renderApp();
     await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
-    expect(provider.requests[0].tools.map((t) => t.name)).toEqual(["read_region", "write_notes", "copy_bars", "transform_notes", "set_project", "change_track", "change_clip", "mix_track", "set_view", "set_notes_behind", "pick_variation", "set_aside_proposals"]);
+    expect(toolNamesOffered(provider.requests[0])).toEqual(TOOLS_OFFERED_IN_ORDER);
   });
 
   it("is offered tools that, taken together, are within what Anthropic's API will compile", async () => {

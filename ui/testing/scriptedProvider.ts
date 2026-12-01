@@ -36,6 +36,23 @@ export function offeredTool(request: ModelRequest, name: string): ToolSpec {
   return tool;
 }
 
+export const TOOLS_OFFERED_IN_ORDER = [
+  "read_region",
+  "write_notes",
+  "copy_bars",
+  "transform_notes",
+  "set_project",
+  "change_track",
+  "change_clip",
+  "mix_track",
+  "set_view",
+  "set_notes_behind",
+  "pick_variation",
+  "set_aside_proposals",
+];
+
+export const toolNamesOffered = (request: ModelRequest) => request.tools.map((tool) => tool.name);
+
 const asSent = (request: ModelRequest): ModelRequest => ({ ...request, messages: [...request.messages] });
 
 export function createScriptedProvider(...scripts: Script[]) {

@@ -8,7 +8,7 @@ import { createFakeBridge } from "../testing/fakeBridge";
 import { answerDiscardPrompt } from "../testing/discardPrompt";
 import { renderLoaded } from "../testing/renderLoaded";
 import { addNoteByHand, click, GUTTER, low, onLow, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
-import { asks, createScriptedProvider, says, turn, type Script } from "../testing/scriptedProvider";
+import { asks, createScriptedProvider, says, toolNamesOffered, TOOLS_OFFERED_IN_ORDER, turn, type Script } from "../testing/scriptedProvider";
 import { SYSTEM_PROMPT } from "./systemPrompt";
 
 beforeEach(useFixedRollSize);
@@ -64,7 +64,7 @@ describe("an edit Claude makes", () => {
     expect(bridge.writeCalls).toEqual([
       { track: "Synth", startBar: 1, endBar: 1, notes: BUSIER, variation: null, into: null },
     ]);
-    expect(provider.requests[0].tools.map((t) => t.name)).toEqual(["read_region", "write_notes", "copy_bars", "transform_notes", "set_project", "change_track", "change_clip", "mix_track", "set_view", "set_notes_behind", "pick_variation", "set_aside_proposals"]);
+    expect(toolNamesOffered(provider.requests[0])).toEqual(TOOLS_OFFERED_IN_ORDER);
     const toolResultsClaudeIsGiven = provider.requests[1].messages.at(-1);
     expect(toolResultsClaudeIsGiven).toEqual({
       role: "toolResults",

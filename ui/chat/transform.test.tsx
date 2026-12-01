@@ -7,7 +7,7 @@ import type { ModelEvent, ModelProvider, ToolCall } from "../model/provider";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { click, high, low, onHigh, onLow, project, ref, useFixedRollSize } from "../testing/rollFixture";
-import { asks, createScriptedProvider, offeredTool, says, turn, type Script } from "../testing/scriptedProvider";
+import { asks, createScriptedProvider, offeredTool, says, toolNamesOffered, TOOLS_OFFERED_IN_ORDER, turn, type Script } from "../testing/scriptedProvider";
 import { SYSTEM_PROMPT } from "./systemPrompt";
 
 beforeEach(useFixedRollSize);
@@ -67,7 +67,7 @@ describe("a transform Claude makes", () => {
     await ask(user, "up a fifth");
     await screen.findByText("I moved them up a fifth.");
 
-    expect(provider.requests[0].tools.map((t) => t.name)).toEqual(["read_region", "write_notes", "copy_bars", "transform_notes", "set_project", "change_track", "change_clip", "mix_track", "set_view", "set_notes_behind", "pick_variation", "set_aside_proposals"]);
+    expect(toolNamesOffered(provider.requests[0])).toEqual(TOOLS_OFFERED_IN_ORDER);
   });
 
   it("acts on the selected notes and arrives as a proposal card under the reply", async () => {

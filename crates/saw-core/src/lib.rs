@@ -202,8 +202,7 @@ impl Clip {
     }
 
     pub(crate) fn split_at(&self, clip_tick: u64) -> (Clip, Clip) {
-        let (kept, moved): (Vec<(NoteId, Note)>, Vec<(NoteId, Note)>) =
-            self.notes().iter().copied().partition(|(_, note)| note.start_tick < clip_tick);
+        let (kept, moved): (Vec<_>, Vec<_>) = self.notes().iter().copied().partition(|(_, note)| note.start_tick < clip_tick);
         let first = Clip {
             length_ticks: clip_tick,
             content: ClipContent::Midi { notes: kept },

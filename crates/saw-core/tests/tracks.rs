@@ -1227,5 +1227,5 @@ fn a_long_name_cut_where_a_space_falls_keeps_no_space_at_its_end() {
     p.apply(Command::RenameTrack { track: synth, name: format!("{} b", "a".repeat(LONGEST_NAME - 1)) }).unwrap();
 
     assert_eq!(names(&p)[0], "a".repeat(LONGEST_NAME - 1));
-    assert_eq!(p.next_copy_name(&names(&p)[0].to_string()), format!("{} copy", "a".repeat(LONGEST_NAME - 5)));
+    assert_eq!(p.next_copy_name(names(&p)[0]), format!("{} copy", "a".repeat(LONGEST_NAME - 5)));
 }

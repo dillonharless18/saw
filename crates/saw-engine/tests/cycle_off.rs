@@ -10,6 +10,8 @@ const BAR_FRAMES: usize = 2 * SAMPLE_RATE as usize;
 const PROJECT_BARS: u64 = 4;
 const PROJECT_END_FRAME: usize = PROJECT_BARS as usize * BAR_FRAMES;
 const CYCLE_END_FRAME: usize = 2 * BAR_FRAMES;
+const IN_BAR_3: u64 = CYCLE_END_FRAME as u64 + 10_000;
+const PAST_THE_PROJECTS_END: u64 = 500_000;
 const BLOCK: usize = 512;
 const LONGER_THAN_ANY_FADE: usize = SAMPLE_RATE as usize / 10;
 const LONGEST_EDGE_FADE: usize = SAMPLE_RATE as usize / 200;
@@ -40,6 +42,14 @@ fn engine_with(sequence: Sequence) -> (EngineHandle, AudioProcessor) {
     let (mut handle, processor) = create_engine(SAMPLE_RATE);
     handle.load(sequence);
     (handle, processor)
+}
+
+fn bar_3s_held_note_with_the_cycle_off() -> (EngineHandle, AudioProcessor) {
+    engine_with(with_the_cycle_off(&a_note_in_bar_3_held_to_the_end(), &[]))
+}
+
+fn nothing_with_the_cycle_off() -> (EngineHandle, AudioProcessor) {
+    engine_with(with_the_cycle_off(&cycling_bars_1_and_2_of_4(), &[]))
 }
 
 fn render(processor: &mut AudioProcessor, frames: usize) -> Vec<Stereo> {
@@ -74,7 +84,7 @@ fn the_test_project_is_four_bars_of_two_seconds_cycling_the_first_two() {
 #[test]
 fn with_the_cycle_off_playback_runs_past_the_cycles_end_to_the_projects_end_then_stops_back_where_it_started() {
     for (cue, home) in [(Some(BAR_1_BEAT_3), BAR_1_BEAT_3), (None, 0)] {
-        let (mut handle, mut processor) = engine_with(with_the_cycle_off(&a_note_in_bar_3_held_to_the_end(), &[]));
+        let (mut handle, mut processor) = bar_3s_held_note_with_the_cycle_off();
         if let Some(cue) = cue {
             handle.seek(cue);
         }
@@ -97,7 +107,7 @@ fn with_the_cycle_off_playback_runs_past_the_cycles_end_to_the_projects_end_then
 
 #[test]
 fn with_the_cycle_off_the_stop_at_the_end_is_published_in_the_block_that_reaches_it() {
-    let (mut handle, mut processor) = engine_with(with_the_cycle_off(&a_note_in_bar_3_held_to_the_end(), &[]));
+    let (mut handle, mut processor) = bar_3s_held_note_with_the_cycle_off();
     handle.play();
     render(&mut processor, PROJECT_END_FRAME - BLOCK);
     assert!(handle.is_playing());
@@ -109,10 +119,9 @@ fn with_the_cycle_off_the_stop_at_the_end_is_published_in_the_block_that_reaches
 
 #[test]
 fn with_the_cycle_off_a_seek_past_the_cycles_end_lands_there_and_one_at_or_past_the_projects_end_lands_at_the_start() {
-    let (mut handle, mut processor) = engine_with(with_the_cycle_off(&cycling_bars_1_and_2_of_4(), &[]));
-    let in_bar_3 = CYCLE_END_FRAME as u64 + 10_000;
+    let (mut handle, mut processor) = nothing_with_the_cycle_off();
 
-    for (seek, lands) in [(in_bar_3, in_bar_3), (PROJECT_END_FRAME as u64, 0), (500_000, 0), (in_bar_3 + 1, in_bar_3 + 1)] {
+    for (seek, lands) in [(IN_BAR_3, IN_BAR_3), (PROJECT_END_FRAME as u64, 0), (PAST_THE_PROJECTS_END, 0), (IN_BAR_3 + 1, IN_BAR_3 + 1)] {
         handle.seek(seek);
         render(&mut processor, BLOCK);
         assert_eq!(handle.playhead_frame(), lands, "seek to {seek}");
@@ -121,15 +130,14 @@ fn with_the_cycle_off_a_seek_past_the_cycles_end_lands_there_and_one_at_or_past_
 
 #[test]
 fn with_the_cycle_off_play_from_a_seek_past_the_cycles_end_runs_on_from_there() {
-    let (mut handle, mut processor) = engine_with(with_the_cycle_off(&cycling_bars_1_and_2_of_4(), &[]));
-    let in_bar_3 = CYCLE_END_FRAME as u64 + 10_000;
-    handle.seek(in_bar_3);
+    let (mut handle, mut processor) = nothing_with_the_cycle_off();
+    handle.seek(IN_BAR_3);
     handle.play();
 
     render(&mut processor, BAR_FRAMES);
 
     assert!(handle.is_playing());
-    assert_eq!(handle.playhead_frame(), in_bar_3 + BAR_FRAMES as u64);
+    assert_eq!(handle.playhead_frame(), IN_BAR_3 + BAR_FRAMES as u64);
 }
 
 fn every_frame_different(frames: usize) -> SampleBuffer {
@@ -168,7 +176,7 @@ fn with_the_cycle_off_a_sample_region_plays_on_through_the_cycles_end() {
 
 #[test]
 fn after_the_engine_stops_by_itself_at_the_end_one_toggle_plays_again() {
-    let (mut handle, mut processor) = engine_with(with_the_cycle_off(&a_note_in_bar_3_held_to_the_end(), &[]));
+    let (mut handle, mut processor) = bar_3s_held_note_with_the_cycle_off();
     handle.toggle();
     render(&mut processor, PROJECT_END_FRAME + LONGER_THAN_ANY_FADE);
     assert!(!handle.is_playing());
@@ -187,7 +195,7 @@ fn after_the_engine_stops_by_itself_at_the_end_one_toggle_plays_again() {
 
 #[test]
 fn two_toggles_before_the_audio_thread_runs_play_and_then_stop() {
-    let (mut handle, mut processor) = engine_with(with_the_cycle_off(&a_note_in_bar_3_held_to_the_end(), &[]));
+    let (mut handle, mut processor) = bar_3s_held_note_with_the_cycle_off();
     handle.toggle();
     handle.toggle();
 
@@ -198,7 +206,7 @@ fn two_toggles_before_the_audio_thread_runs_play_and_then_stop() {
 
 #[test]
 fn play_sent_in_the_fade_after_the_end_plays_from_where_stop_returns_to() {
-    let (mut handle, mut processor) = engine_with(with_the_cycle_off(&a_note_in_bar_3_held_to_the_end(), &[]));
+    let (mut handle, mut processor) = bar_3s_held_note_with_the_cycle_off();
     handle.seek(BAR_1_BEAT_3);
     handle.play();
     render(&mut processor, PROJECT_END_FRAME - BAR_1_BEAT_3 as usize);
@@ -213,7 +221,7 @@ fn play_sent_in_the_fade_after_the_end_plays_from_where_stop_returns_to() {
 
 #[test]
 fn an_end_reached_by_an_earlier_play_leaves_toggle_stopping_the_play_after_it() {
-    let (mut handle, mut processor) = engine_with(with_the_cycle_off(&a_note_in_bar_3_held_to_the_end(), &[]));
+    let (mut handle, mut processor) = bar_3s_held_note_with_the_cycle_off();
     handle.play();
     render(&mut processor, PROJECT_END_FRAME);
     assert!(!handle.is_playing());

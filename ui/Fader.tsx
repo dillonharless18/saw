@@ -9,10 +9,10 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 
+import { nearestStep, stepForKey, stepUnderPointer } from "./sliderSteps";
+
 /** A fader runs over this many steps, from silent at 0. */
 const FADER_STEPS = 100;
-/** How many steps an arrow key moves it with Shift held. */
-const BIG_STEP = 10;
 /**
  * Half the thumb's width, in pixels: the thumb's centre stops this far short
  * of each end of the fader, so that all of the thumb is inside it and takes
@@ -20,8 +20,7 @@ const BIG_STEP = 10;
  */
 export const FADER_END_INSET = 7;
 
-/** The nearest step there is to `wanted`. */
-const toStep = (wanted: number) => Math.max(0, Math.min(FADER_STEPS, Math.round(wanted)));
+const FADER_RANGE = { min: 0, max: FADER_STEPS };
 
 interface FaderProps {
   /** Its name to assistive technology. */
@@ -52,7 +51,7 @@ export function Fader({ name, title, volume, restVolume, onVolume }: FaderProps)
   const dragging = useRef(false);
   const latestAsk = useRef<Promise<void> | null>(null);
   const endDrag = useRef<(() => void) | null>(null);
-  const steps = put ?? toStep((volume / restVolume) * FADER_STEPS);
+  const steps = put ?? nearestStep(FADER_RANGE, (volume / restVolume) * FADER_STEPS);
 
   /** Once the project has caught up and nothing is held, show what the project holds. */
   const followProjectWhenCaughtUp = () => {
@@ -80,9 +79,8 @@ export function Fader({ name, title, volume, restVolume, onVolume }: FaderProps)
       return;
     }
     const { left, width } = event.currentTarget.getBoundingClientRect();
-    const travel = width - 2 * FADER_END_INSET;
-    const stepAt = (clientX: number) =>
-      toStep(travel > 0 ? ((clientX - left - FADER_END_INSET) / travel) * FADER_STEPS : 0);
+    const travel = { left, width, endInset: FADER_END_INSET };
+    const stepAt = (clientX: number) => stepUnderPointer(FADER_RANGE, travel, clientX);
     let last = stepAt(event.clientX);
     putAt(last);
 
@@ -122,18 +120,10 @@ export function Fader({ name, title, volume, restVolume, onVolume }: FaderProps)
   useEffect(() => () => endDrag.current?.(), []);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const by = event.shiftKey ? BIG_STEP : 1;
-    const to: Record<string, number> = {
-      ArrowUp: steps + by,
-      ArrowRight: steps + by,
-      ArrowDown: steps - by,
-      ArrowLeft: steps - by,
-      Home: 0,
-      End: FADER_STEPS,
-    };
-    if (!(event.key in to) || event.metaKey || event.ctrlKey || event.altKey) return;
+    const to = stepForKey(FADER_RANGE, steps, event);
+    if (to === null) return;
     event.preventDefault();
-    putAt(toStep(to[event.key]));
+    putAt(to);
   };
 
   return (

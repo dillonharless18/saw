@@ -85,6 +85,29 @@ export function nextAfter({ turn, textSoFar }: StreamedTurn, userStopped: boolea
   return asksForTools(turn) ? { kind: "runTools", turn } : { kind: "answered", turn };
 }
 
+const abandonedExchange = (history: readonly ModelMessage[], outcome: Outcome): Exchange => ({ outcome, history: [...history] });
+
+const stoppedExchange = (messages: readonly ModelMessage[], text: string): Exchange => ({
+  outcome: { status: "stopped", text },
+  history: [...messages, { role: "user", text: stoppedNote(text) }],
+});
+
+const answeredExchange = (messages: readonly ModelMessage[], turn: ModelTurn): Exchange => ({
+  outcome: { status: "answered", text: turn.text },
+  history: [...messages, { role: "assistant", turn }],
+});
+
+function exchangeEndedBy(next: EndingTurn, history: readonly ModelMessage[], messages: readonly ModelMessage[]): Exchange {
+  switch (next.kind) {
+    case "stopped":
+      return stoppedExchange(messages, next.text);
+    case "abandoned":
+      return abandonedExchange(history, next.outcome);
+    case "answered":
+      return answeredExchange(messages, next.turn);
+  }
+}
+
 const notRun = (call: ToolCall): ToolResult => ({ callId: call.id, content: NOT_RUN, isError: true });
 
 async function runTool(tools: Tool[], call: ToolCall): Promise<ToolResult> {
@@ -143,32 +166,12 @@ export async function ask(
   signal?: AbortSignal,
 ): Promise<Exchange> {
   const messages: ModelMessage[] = [...history, { role: "user", text: question }];
-  const abandoned = (outcome: Outcome): Exchange => ({ outcome, history: [...history] });
-  const stopped = (text: string): Exchange => ({
-    outcome: { status: "stopped", text },
-    history: [...messages, { role: "user", text: stoppedNote(text) }],
-  });
-  const answered = (turn: ModelTurn): Exchange => ({
-    outcome: { status: "answered", text: turn.text },
-    history: [...messages, { role: "assistant", turn }],
-  });
-  const endedBy = (next: EndingTurn): Exchange => {
-    switch (next.kind) {
-      case "stopped":
-        return stopped(next.text);
-      case "abandoned":
-        return abandoned(next.outcome);
-      case "answered":
-        return answered(next.turn);
-    }
-  };
-
   for (let turns = 0; turns < MAX_TURNS; turns++) {
-    if (isStopped(signal)) return stopped("");
+    if (isStopped(signal)) return stoppedExchange(messages, "");
     const next = nextAfter(await streamOneTurn(setup, messages, onEvent, signal), isStopped(signal));
-    if (next.kind !== "runTools") return endedBy(next);
+    if (next.kind !== "runTools") return exchangeEndedBy(next, history, messages);
     messages.push({ role: "assistant", turn: next.turn });
     messages.push({ role: "toolResults", results: await runCalls(setup.tools, next.turn.toolCalls, onEvent, signal) });
   }
-  return isStopped(signal) ? stopped("") : abandoned({ status: "gaveUp" });
+  return isStopped(signal) ? stoppedExchange(messages, "") : abandonedExchange(history, { status: "gaveUp" });
 }

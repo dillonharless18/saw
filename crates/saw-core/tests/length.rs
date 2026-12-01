@@ -1,6 +1,6 @@
 mod common;
 
-use common::{BAR, C4, E4, G4, QUARTER, OneClip, one_clip_project, project_with, refs, refs_of, summary};
+use common::{BAR, C4, E4, G4, QUARTER, OneClip, one_clip_project, placed, project_with, refs, refs_of, summary};
 use saw_core::{Clip, ClipId, Command, CommandError, History, Note, NoteRef, NotesWrite, Project, ProjectSettings, Session, TimeSignature, TrackId, WriteError};
 
 fn set_length(bars: u32) -> Command {
@@ -24,11 +24,7 @@ fn a_new_project_is_four_bars_of_its_own_meter_long() {
 }
 
 fn clips_of(p: &Project) -> Vec<(ClipId, u64, u64)> {
-    p.tracks()
-        .iter()
-        .flat_map(|track| p.clips_on(track))
-        .map(|on| (on.placement.clip, on.placement.start_tick, on.clip.length_ticks))
-        .collect()
+    p.tracks().iter().flat_map(|t| placed(p, t.id)).collect()
 }
 
 fn a_clip_over_the_whole_of_an_8_bar_project() -> (Project, TrackId, ClipId) {

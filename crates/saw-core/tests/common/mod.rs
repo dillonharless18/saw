@@ -2,7 +2,7 @@
 
 pub mod counting;
 
-use saw_core::{Clip, ClipId, Command, Note, NoteId, NoteRef, NotesWrite, Part, Project, Session, TimeSignature, TrackId};
+use saw_core::{Clip, ClipId, ClipOnTimeline, Command, Note, NoteId, NoteRef, NotesWrite, Part, Project, Session, TimeSignature, TrackId};
 use serde_json::Value;
 
 pub const C4: u8 = 60;
@@ -118,6 +118,15 @@ pub fn saved_track(p: &Project, track: TrackId) -> Value {
 
 pub fn clip_names(p: &Project) -> Vec<Vec<String>> {
     p.tracks().iter().map(|track| p.clips_on(track).iter().map(|on| on.clip.name().to_string()).collect()).collect()
+}
+
+pub fn clips_on_track(p: &Project, track: TrackId) -> Vec<ClipOnTimeline<'_>> {
+    let track = p.tracks().iter().find(|t| t.id == track).expect("the track is there");
+    p.clips_on(track)
+}
+
+pub fn placed(p: &Project, track: TrackId) -> Vec<(ClipId, u64, u64)> {
+    clips_on_track(p, track).iter().map(|on| (on.placement.clip, on.placement.start_tick, on.clip.length_ticks)).collect()
 }
 
 pub fn clip_ids_in_list_order(p: &Project) -> Vec<ClipId> {

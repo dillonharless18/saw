@@ -1,6 +1,6 @@
 mod common;
 
-use common::{clip_ids_in_list_order, four_four, summary, BAR, C4, E4, G4, QUARTER};
+use common::{clip_ids_in_list_order, four_four, placed, summary, BAR, C4, E4, G4, QUARTER};
 use saw_core::{BarSpan, Clip, ClipChange, ClipId, Command, CommandError, Note, NoteId, NoteRef, NotesWrite, Project, Session, TrackId, WhySetAside};
 
 const BARS: u32 = 16;
@@ -44,11 +44,6 @@ fn sixteen_bars_of_bass() -> Bass {
 fn split(bass: &mut Bass, bar: u32) -> Result<Vec<NoteRef>, String> {
     let clip = bass.clip;
     bass.session.edit(vec![Command::SplitClip { clip, bar }]).map_err(|refusal| refusal.to_string())
-}
-
-fn placed(p: &Project, track: TrackId) -> Vec<(ClipId, u64, u64)> {
-    let track = p.tracks().iter().find(|t| t.id == track).expect("the track is there");
-    p.clips_on(track).iter().map(|on| (on.placement.clip, on.placement.start_tick, on.clip.length_ticks)).collect()
 }
 
 fn notes_of(p: &Project, clip: ClipId) -> Vec<(NoteId, Note)> {

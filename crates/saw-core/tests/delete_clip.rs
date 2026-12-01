@@ -1,6 +1,6 @@
 mod common;
 
-use common::{add_sixteenth, clip_ids_in_list_order, four_four, BAR, C4, E4, G4, QUARTER};
+use common::{add_sixteenth, clip_ids_in_list_order, four_four, placed, BAR, C4, E4, G4, QUARTER};
 use saw_core::{Clip, ClipChange, ClipId, Command, CommandError, HandStep, Note, NoteId, NotesWrite, Project, Session, TrackId, WhySetAside};
 
 const BARS: u32 = 16;
@@ -49,11 +49,6 @@ fn delete(session: &mut Session, clip: ClipId) -> Result<(), String> {
         .edit(vec![Command::DeleteClip { clip }])
         .map(|notes| assert_eq!(notes, vec![], "a delete reports no notes to select"))
         .map_err(|refusal| refusal.to_string())
-}
-
-fn placed(p: &Project, track: TrackId) -> Vec<(ClipId, u64, u64)> {
-    let track = p.tracks().iter().find(|t| t.id == track).expect("the track is there");
-    p.clips_on(track).iter().map(|on| (on.placement.clip, on.placement.start_tick, on.clip.length_ticks)).collect()
 }
 
 fn heard_from(p: &Project, clip: ClipId) -> usize {

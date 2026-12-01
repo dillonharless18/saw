@@ -102,6 +102,9 @@ pub enum Command {
         clip: ClipId,
         name: String,
     },
+    DeleteClip {
+        clip: ClipId,
+    },
 }
 
 impl Command {
@@ -129,7 +132,8 @@ impl Command {
             | Command::RestoreTrack { .. }
             | Command::RestoreClips { .. }
             | Command::RestoreNotes { .. }
-            | Command::SplitClip { .. } => false,
+            | Command::SplitClip { .. }
+            | Command::DeleteClip { .. } => false,
         }
     }
 }
@@ -354,7 +358,11 @@ fn with_part_after(placements: &[ClipPlacement], first: ClipId, second: ClipPlac
         .collect()
 }
 
-fn span_words(span: &BarSpan) -> String {
+fn without_clip(placements: &[ClipPlacement], clip: ClipId) -> Vec<ClipPlacement> {
+    placements.iter().filter(|placed| placed.clip != clip).copied().collect()
+}
+
+pub(crate) fn span_words(span: &BarSpan) -> String {
     bars_words(std::slice::from_ref(span))
 }
 
@@ -585,6 +593,7 @@ impl Project {
             Command::SplitClip { clip, bar } => self.split_clip(clip, bar),
             Command::RenameClip { clip, name } => self.rename_clip(clip, &name),
             Command::RestoreClipName { clip, name } => self.restore_clip_name(clip, name),
+            Command::DeleteClip { clip } => self.delete_clip(clip),
         }
     }
 
@@ -786,6 +795,19 @@ impl Project {
             .ok_or_else(|| self.not_a_split_point(track, placement, bar))?;
         self.check_ids_left(1)?;
         self.put_in_two_parts(track, placement, whole.split_at(clip_tick), clip_tick)
+    }
+
+    fn delete_clip(&mut self, clip: ClipId) -> Result<Applied, CommandError> {
+        let place = self.place_of_clip(clip).ok_or(CommandError::UnknownClip(clip))?;
+        self.restore_clips(self.placements_without(clip), vec![(place, clip, None)])
+    }
+
+    fn placements_without(&self, clip: ClipId) -> Vec<TrackPlacements> {
+        self.tracks
+            .iter()
+            .filter(|t| t.placements.iter().any(|placed| placed.clip == clip))
+            .map(|t| (t.id, without_clip(&t.placements, clip)))
+            .collect()
     }
 
     fn split_point_in(&self, placement: ClipPlacement, length_ticks: u64, bar: u32) -> Option<u64> {
@@ -1079,6 +1101,7 @@ impl Project {
             .iter()
             .filter_map(|t| t.placements.iter().max_by_key(|p| p.start_tick))
             .filter(|last| self.placements_of(last.clip).count() == 1)
+            .filter(|last| self.reaches_the_end(**last))
             .filter_map(|last| {
                 let unbounded = u64::MAX;
                 let length_reaching_the_end = last.to_clip(end, unbounded).unwrap_or(0);
@@ -1086,6 +1109,10 @@ impl Project {
                 (clip.length_ticks < length_reaching_the_end).then_some((last.clip, length_reaching_the_end))
             })
             .collect()
+    }
+
+    fn reaches_the_end(&self, placement: ClipPlacement) -> bool {
+        self.clip(placement.clip).is_some_and(|clip| placement.to_timeline(clip.length_ticks) >= self.length_ticks())
     }
 
     fn set_extent(&mut self, bars: u32, loop_range: (u64, u64), clip_lengths: Vec<(ClipId, u64)>) -> Command {

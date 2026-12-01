@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ClipView } from "../bridge";
 import { clipOverBars } from "../testing/fakeBridge";
-import { clipBlocks, clipBlockName } from "./clipBlocks";
+import { clipBlocks, clipBlockName, gapsBetween } from "./clipBlocks";
 
 const BAR = 3_840;
 const LENGTH = 8 * BAR;
@@ -69,5 +69,27 @@ describe("a clip block's name", () => {
 
   it("carries the clip's name", () => {
     expect(blocksOf([{ ...clip(1, 3, 2), name: "Chorus" }])[0]).toMatchObject({ name: "Chorus" });
+  });
+});
+
+describe("the gaps between a track's clips", () => {
+  it("are the bars of the project no clip covers, in order, whatever order the clips come in", () => {
+    expect(gapsBetween([clip(2, 6, 1), clip(1, 3, 2)], LENGTH)).toEqual([
+      { startTick: 0, endTick: 2 * BAR },
+      { startTick: 4 * BAR, endTick: 5 * BAR },
+      { startTick: 6 * BAR, endTick: LENGTH },
+    ]);
+  });
+
+  it("are none when the clips cover the project, touching end to start", () => {
+    expect(gapsBetween([clip(1, 1, 4), clip(2, 5, 4)], LENGTH)).toEqual([]);
+  });
+
+  it("are the whole project when the track has no clips", () => {
+    expect(gapsBetween([], LENGTH)).toEqual([{ startTick: 0, endTick: LENGTH }]);
+  });
+
+  it("stop at the project's end, past which a clip may reach", () => {
+    expect(gapsBetween([clip(1, 1, 2), clip(2, 8, 4)], LENGTH)).toEqual([{ startTick: 2 * BAR, endTick: 7 * BAR }]);
   });
 });

@@ -251,7 +251,7 @@ fn a_change_of_length_by_hand_treats_an_open_proposal_the_same_way() {
 }
 
 #[test]
-fn a_change_that_only_makes_room_to_write_says_so() {
+fn the_length_the_project_has_makes_no_room_for_a_last_clip_short_of_the_end_so_nothing_changes() {
     let (mut project, _) = project_with(Vec::new());
     let one_bar_clip = project.add_clip(saw_core::Clip::midi(BAR, Vec::new()));
     let bass_shorter_than_the_project = project.add_track("Bass");
@@ -259,9 +259,10 @@ fn a_change_that_only_makes_room_to_write_says_so() {
     let mut s = Session::new(project);
     let the_length_it_already_has = length(4);
 
-    let change = s.set_project(the_length_it_already_has).unwrap();
+    let refused = s.set_project(the_length_it_already_has).unwrap_err();
 
-    assert_eq!(change.changes, ["Room made to write up to the end of the project"]);
+    assert_eq!(refused, SettingsError::AlreadySo);
+    assert_eq!(s.project().clip(one_bar_clip).map(|clip| clip.length_ticks), Some(BAR));
 }
 
 #[test]

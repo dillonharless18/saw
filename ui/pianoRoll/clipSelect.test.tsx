@@ -5,7 +5,7 @@ import App from "../App";
 import type { ProjectView } from "../bridge";
 import { clipOverBars, createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { click, low, onLow, openProposal, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
+import { click, onLow, openProposal, pressKey, project, useFixedRollSize } from "../testing/rollFixture";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -67,18 +67,6 @@ describe("selecting a clip by hand", () => {
     await pressKey("Escape");
 
     expect(selectedBlocks()).toEqual([]);
-  });
-
-  it("leaves Delete to the notes: with notes selected after a clip, Delete deletes them", async () => {
-    const { bridge, canvas } = await renderApp();
-    await pressBlock("Verse");
-    await pressKey("Delete");
-    expect(bridge.commands).toEqual([]);
-
-    await click(canvas, onLow);
-    await pressKey("Delete");
-
-    expect(bridge.commands).toEqual([{ type: "deleteNotes", notes: [ref(low)] }]);
   });
 
   it("rejects an open proposal on Escape and keeps the clip selected, then lets the clip go on a second Escape", async () => {

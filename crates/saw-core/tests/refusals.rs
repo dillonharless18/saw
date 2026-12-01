@@ -163,12 +163,28 @@ fn a_write_with_notes_outside_its_bars_lists_them() {
 }
 
 #[test]
-fn a_write_the_project_refuses_names_the_note_and_the_reason() {
-    let reason = CommandError::NoClipAt { track: TrackId(1), name: "Bass".into(), gap: BarSpan { first: 1, last: 1 }, clips: vec![] };
-    let refused = WriteError::Refused { position: "1.1.000".into(), reason };
+fn a_write_into_bars_with_no_clip_names_the_note_and_says_where_the_clips_are() {
+    let no_clips = CommandError::NoClipAt { track: TrackId(1), name: "Bass".into(), gap: BarSpan { first: 1, last: 1 }, clips: vec![] };
+    let refused = WriteError::Refused { position: "1.1.000".into(), reason: no_clips };
     assert_eq!(
         refused.to_string(),
-        "nothing was written: the note at 1.1.000 cannot be placed (\"Bass\" has no clips.). Notes can only go where the track has a clip."
+        "nothing was written: the note at 1.1.000 cannot be placed: \"Bass\" has no clips. Notes can only go where the track has a clip."
+    );
+    let gap = CommandError::NoClipAt { track: TrackId(1), name: "Bass".into(), gap: BarSpan { first: 9, last: 12 }, clips: vec![BarSpan { first: 1, last: 8 }] };
+    let refused = WriteError::Refused { position: "9.1.000".into(), reason: gap };
+    assert_eq!(
+        refused.to_string(),
+        "nothing was written: the note at 9.1.000 cannot be placed: \"Bass\" has no clip at bars 9 to 12. Its clip is bars 1 to 8. \
+         Notes can only go where the track has a clip."
+    );
+}
+
+#[test]
+fn a_write_the_project_refuses_for_another_reason_names_the_note_and_the_reason() {
+    let refused = WriteError::Refused { position: "1.1.000".into(), reason: CommandError::BadTempo };
+    assert_eq!(
+        refused.to_string(),
+        "nothing was written: the note at 1.1.000 cannot be placed (the tempo must be 20 to 300 bpm). Notes can only go where the track has a clip."
     );
 }
 

@@ -1,4 +1,5 @@
 import { noteKey, noteKeys, type NoteRef, type NoteView, type ProjectView } from "../bridge";
+import { gapsBetween } from "./clipBlocks";
 import { dragPreview, landed, MAX_VELOCITY, NEW_NOTE_VELOCITY, snapDown, type Drag, type DragDeltas } from "./editing";
 import { noteRect, pitchToY, rowHeight, tickSpan, tickToX, type NoteLike, type Rect, type RollRow, type RowMark, type TickRange, type Viewport } from "./geometry";
 
@@ -16,6 +17,7 @@ export type Colour =
   | "noteProposed"
   | "playhead"
   | "cycleRegion"
+  | "clipGap"
   | "scaleMarker"
   | "scaleRootLine";
 
@@ -75,6 +77,7 @@ export interface RollPicture {
   rows: RowPaint[];
   gutter: number;
   gridArea: Rect;
+  gaps: Fill[];
   cycle: Fill;
   cells: CellColumn[] | null;
   lines: GridLine[];
@@ -267,6 +270,20 @@ export function cycleFill(cycle: TickRange, vp: Viewport): Fill {
   return { colour: "cycleRegion", rect: { x, y: 0, width, height: vp.height } };
 }
 
+export function gapFills(gaps: readonly TickRange[], vp: Viewport): Fill[] {
+  return gaps.map((gap) => {
+    const { x, width } = tickSpan(gap, vp);
+    return { colour: "clipGap", rect: { x, y: 0, width, height: vp.height } };
+  });
+}
+
+const shownClips = (project: ProjectView) => project.tracks.find((track) => track.id === project.trackId)?.clips;
+
+function gapsOnTheShownTrack(project: ProjectView): TickRange[] {
+  const clips = shownClips(project);
+  return clips ? gapsBetween(clips, project.lengthTicks) : [];
+}
+
 export function rollPicture(scene: RollScene): RollPicture {
   const { project, vp, drag, grid, gutter } = scene;
   const cells = stepCells(project, vp, grid, scene.rows);
@@ -285,6 +302,7 @@ export function rollPicture(scene: RollScene): RollPicture {
     rows: scene.rows.map((row) => rowPaint(row, vp, gutter)),
     gutter,
     gridArea: { x: 0, y: 0, width: vp.width, height: vp.height },
+    gaps: gapFills(gapsOnTheShownTrack(project), vp),
     cycle: cycleFill(scene.cycle, vp),
     cells,
     lines: gridLines(project, vp, grid, cells !== null),

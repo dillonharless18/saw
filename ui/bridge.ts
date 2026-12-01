@@ -132,7 +132,10 @@ export type TrackChange =
   | { type: "delete"; track: string }
   | { type: "setSound"; track: string; sound: Sound };
 
-export type ClipChange = { type: "split"; track: string; bar: number } | { type: "rename"; track: string; bar: number; name: string };
+export type ClipChange =
+  | { type: "split"; track: string; bar: number }
+  | { type: "rename"; track: string; bar: number; name: string }
+  | { type: "delete"; track: string; bar: number };
 
 export interface SettingsResult {
   summary: string;
@@ -343,7 +346,8 @@ export type EditCommand =
   | { type: "removeTrack"; trackId: TrackId }
   | { type: "setTempo"; bpm: number }
   | { type: "splitClip"; clipId: ClipId; bar: number }
-  | { type: "renameClip"; clipId: ClipId; name: string };
+  | { type: "renameClip"; clipId: ClipId; name: string }
+  | { type: "deleteClip"; clipId: ClipId };
 
 export interface EditResult {
   project: ProjectView;

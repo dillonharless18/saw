@@ -66,6 +66,7 @@ export type KeyAction =
   | { type: "hear"; side: Hearing }
   | { type: "deleteNotes" }
   | { type: "splitClip" }
+  | { type: "deleteClip" }
   | { type: "undo" }
   | { type: "redo" }
   | { type: "clearSelection" }
@@ -217,7 +218,9 @@ const AS_WITH_NOTHING_SELECTED: readonly Rule[] = NOTE_KEYS;
 
 const CLIP_COMMAND_LETTERS = new Map<string, Rule>([["t", (press) => takenOnce(press, { type: "splitClip" })]]);
 
-const CLIP_KEYS: readonly Rule[] = [lettersWhen(commandOnly, CLIP_COMMAND_LETTERS), ...AS_WITH_NOTHING_SELECTED];
+const deleteClip: Rule = (press) => (isDeleteKey(press.key) && noModifier(press) ? takenOnce(press, { type: "deleteClip" }) : NEXT_RULE);
+
+const CLIP_KEYS: readonly Rule[] = [lettersWhen(commandOnly, CLIP_COMMAND_LETTERS), deleteClip, ...AS_WITH_NOTHING_SELECTED];
 
 const KEYS_FOR_SELECTION: Record<SelectionKind, readonly Rule[]> = {
   notes: NOTE_KEYS,

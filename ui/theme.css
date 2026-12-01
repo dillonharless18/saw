@@ -25,6 +25,7 @@
   --note-proposed: #8fe388;
   --playhead: #ffd166;
   --cycle-region: rgb(255 92 138 / 0.12);
+  --clip-gap: rgb(0 0 0 / 0.38);
   --scale-marker: #6ea8ff;
   --scale-root-line: rgb(110 168 255 / 0.55);
 }
@@ -54,6 +55,7 @@
     --note-proposed: #2f9e44;
     --playhead: #c98a00;
     --cycle-region: rgb(214 51 108 / 0.1);
+    --clip-gap: rgb(20 22 28 / 0.14);
     --scale-marker: #2463eb;
     --scale-root-line: rgb(36 99 235 / 0.5);
   }

@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { NoteRef, NoteView, ProjectView, ProposalView } from "../bridge";
 import { useCanvasStandIn } from "../testing/canvasStandIn";
-import { PADS } from "../testing/fakeBridge";
-import { GRID_STEP, GUTTER, high, low, project, ref, useFixedRollSize } from "../testing/rollFixture";
+import { clipOverBars, PADS, track } from "../testing/fakeBridge";
+import { FIXED_ROLL_HEIGHT, FIXED_ROLL_WIDTH, GRID_STEP, GUTTER, high, low, project, ref, useFixedRollSize } from "../testing/rollFixture";
 import { NO_VIEW_REQUEST, PAD_GUTTER, PianoRoll, type PianoRollProps } from "./PianoRoll";
 
 const THEME_TOKENS = [
@@ -21,6 +21,7 @@ const THEME_TOKENS = [
   "--note-proposed",
   "--playhead",
   "--cycle-region",
+  "--clip-gap",
   "--scale-marker",
   "--scale-root-line",
 ];
@@ -34,10 +35,15 @@ afterEach(() => {
   for (const token of THEME_TOKENS) document.documentElement.style.removeProperty(token);
 });
 
+const BAR = project.ticksPerBar;
+const FIXED_ROLL_GRID_WIDTH = FIXED_ROLL_WIDTH - GUTTER;
+const coveredByOneClip = [track(1, "Synth", { clips: [clipOverBars(1, "Synth", 1, project.lengthBars, BAR)] })];
+const withAGapInBar2 = [track(1, "Synth", { clips: [clipOverBars(1, "Synth", 1, 1, BAR)] })];
 const middle: NoteView = { clipId: 1, noteId: 3, trackId: 1, pitch: 60, startTick: 1_920, durationTicks: 480, velocity: 40 };
 const other: NoteView = { clipId: 9, noteId: 1, trackId: 2, pitch: 55, startTick: 960, durationTicks: 1_920, velocity: 100 };
 const inC: ProjectView = {
   ...project,
+  tracks: coveredByOneClip,
   notes: [low, middle, high],
   key: { root: 0, scale: "major", pitchClasses: [0, 2, 4, 5, 7, 9, 11] },
   cycleRange: { startTick: 960, endTick: 4_800 },
@@ -71,7 +77,7 @@ const hit = (noteId: number, pitch: number, startTick: number): NoteView => ({
   durationTicks: GRID_STEP,
   velocity: 100,
 });
-const beat: ProjectView = { ...project, notes: [hit(1, 36, 0), hit(2, 38, 960), hit(3, 42, 1_200)] };
+const beat: ProjectView = { ...project, tracks: coveredByOneClip, notes: [hit(1, 36, 0), hit(2, 38, 960), hit(3, 42, 1_200)] };
 
 describe("the roll's drawing calls", () => {
   let frame: string[] = [];
@@ -121,6 +127,20 @@ describe("the roll's drawing calls", () => {
   it("draws notes in a key over the cycle, with the other tracks' notes behind and the playhead", () => {
     renderRoll({ behind: [other] });
     expect(frame).toMatchSnapshot();
+  });
+
+  it("shades the bars of the shown track no clip covers, under the cycle", () => {
+    renderRoll({ project: { ...inC, tracks: withAGapInBar2 } });
+    const gapAt = frame.indexOf("fillStyle = clip-gap");
+    expect(gapAt).toBeGreaterThan(-1);
+    expect(frame[gapAt + 1]).toBe(`fillRect(${FIXED_ROLL_GRID_WIDTH / 2}, 0, ${FIXED_ROLL_GRID_WIDTH / 2}, ${FIXED_ROLL_HEIGHT})`);
+    expect(frame.indexOf("fillStyle = cycle-region")).toBeGreaterThan(gapAt);
+    expect(frame.filter((call) => call === "fillStyle = clip-gap")).toHaveLength(1);
+  });
+
+  it("shades nothing where the shown track's clips cover the project", () => {
+    renderRoll();
+    expect(frame).not.toContain("fillStyle = clip-gap");
   });
 
   it("draws a selected note in its own colour", () => {

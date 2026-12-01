@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::fmt;
 use std::time::SystemTime;
 
-use crate::commands::{clip_at_bars_words, clip_name_as_given, split_in_words};
+use crate::commands::{BarSpan, clip_at_bars_words, clip_name_as_given, span_words, split_in_words};
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
 use crate::change::rows_in_words;
@@ -513,6 +513,14 @@ impl fmt::Display for WriteError {
                  but these do not: {}. Widen the range or move the notes.",
                 positions.join(", ")
             ),
+            WriteError::Refused {
+                position,
+                reason: reason @ CommandError::NoClipAt { .. },
+            } => write!(
+                f,
+                "nothing was written: the note at {position} cannot be placed: {reason} \
+                 Notes can only go where the track has a clip."
+            ),
             WriteError::Refused { position, reason } => write!(
                 f,
                 "nothing was written: the note at {position} cannot be placed ({reason}). \
@@ -982,6 +990,7 @@ impl std::error::Error for TrackChangeError {}
 pub enum ClipChange<'a> {
     Split { track: &'a str, bar: u32 },
     Rename { track: &'a str, bar: u32, name: &'a str },
+    Delete { track: &'a str, bar: u32 },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1040,6 +1049,15 @@ fn deleted_card(name: &str, notes: usize) -> String {
         1 => format!("Deleted the track {} and its 1 note", quoted_name(name)),
         many => format!("Deleted the track {} and its {many} notes", quoted_name(name)),
     }
+}
+
+fn deleted_clip_card(name: &str, plays: &BarSpan, track: &str, notes: usize) -> String {
+    let with = match notes {
+        0 => ", which had no notes".to_string(),
+        1 => ", with its 1 note".to_string(),
+        many => format!(", with its {many} notes"),
+    };
+    format!("Deleted the clip {} ({}) on {}{with}", quoted_name(name), span_words(plays), quoted_name(track))
 }
 
 fn tick_of_note_added(command: &Command) -> Option<u64> {
@@ -1615,6 +1633,7 @@ impl Session {
         match change {
             ClipChange::Split { track, bar } => self.splitting_clip(track, bar),
             ClipChange::Rename { track, bar, name } => self.renaming_clip(track, bar, name),
+            ClipChange::Delete { track, bar } => self.deleting_clip(track, bar),
         }
     }
 
@@ -1632,6 +1651,15 @@ impl Session {
         Ok(CardedStep {
             card: format!("Renamed {at} to {}", quoted_name(&wanted)),
             command,
+        })
+    }
+
+    fn deleting_clip(&self, track: &str, bar: u32) -> Result<CardedStep, ClipChangeError> {
+        let placement = self.clip_asked(track, bar)?;
+        let clip = self.project.clip(placement.clip).expect("a placed clip is in the list");
+        Ok(CardedStep {
+            card: deleted_clip_card(clip.name(), &self.project.bars_played_by(placement), track, clip.notes().len()),
+            command: Command::DeleteClip { clip: placement.clip },
         })
     }
 

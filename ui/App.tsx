@@ -88,6 +88,9 @@ const NOT_DUPLICATED = "Could not duplicate";
 const NOT_PASTED = "Could not paste";
 const CLIP_NOT_SPLIT = "Could not split the clip";
 const CLIP_NOT_RENAMED = "Could not rename the clip";
+const CLIP_NOT_DELETED = "Could not delete the clip";
+const NOTE_NOT_ADDED = "Could not add the note";
+const ROLL_REFUSALS: Partial<Record<EditCommand["type"], string>> = { addNote: NOTE_NOT_ADDED };
 const NOTES_NOT_MOVED = "Could not move the notes";
 const CANT_BRING_BACK = "Can't bring back";
 const NONE_SET_ASIDE: SetAsideView[] = [];
@@ -693,6 +696,19 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     editOrSay(split, CLIP_NOT_SPLIT);
   }, [editOrSay, selectedClip]);
 
+  const deleteClip = useCallback(() => {
+    if (selectedClip !== null) editOrSay({ type: "deleteClip", clipId: selectedClip }, CLIP_NOT_DELETED);
+  }, [editOrSay, selectedClip]);
+
+  const editOnRoll = useCallback(
+    (command: EditCommand) => {
+      const refused = ROLL_REFUSALS[command.type];
+      if (refused === undefined) edit(command);
+      else editOrSay(command, refused);
+    },
+    [edit, editOrSay],
+  );
+
   const moveSelection = useCallback(
     (deltaTicks: number, deltaPitch: number) => {
       const edge = project && edgeCrossed(chosenNotes, deltaTicks, project);
@@ -800,6 +816,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       hear: ({ side }) => hear(side),
       deleteNotes: () => edit({ type: "deleteNotes", notes: selection }),
       splitClip: () => splitClip(),
+      deleteClip: () => deleteClip(),
       undo: () => show(handStep({ type: "undo" })),
       redo: () => show(handStep({ type: "redo" })),
       clearSelection: () => setPicked(NOTHING_SELECTED),
@@ -861,6 +878,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     selectNotes,
     selectedClip,
     splitClip,
+    deleteClip,
     moveSelection,
     discardAnswer,
   ]);
@@ -954,7 +972,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               selectedClip={selectedClip}
               grid={grid}
               pencil={pencil}
-              onEdit={edit}
+              onEdit={editOnRoll}
               onAudition={auditionPad}
               onSelect={selectNotes}
               onSelectClip={selectClip}

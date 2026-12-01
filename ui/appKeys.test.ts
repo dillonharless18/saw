@@ -198,6 +198,12 @@ describe("the app's keyboard", () => {
     ["⌘T with notes selected is left to the page", cmd("t"), withNotes, LEFT_ALONE],
     ["⌘T with nothing selected is left to the page", cmd("t"), {}, LEFT_ALONE],
     ["⇧⌘T is not a split", cmd("t", { shiftKey: true }), withClip, LEFT_ALONE],
+    ["Delete deletes a selected clip", press("Delete"), withClip, taken({ type: "deleteClip" })],
+    ["Backspace deletes a selected clip", press("Backspace"), withClip, taken({ type: "deleteClip" })],
+    ["Delete deletes a selected clip with a proposal open, leaving the asking to the gate", press("Delete"), { ...withClip, ...withProposal }, taken({ type: "deleteClip" })],
+    ["Delete held down deletes the clip once", held("Delete"), withClip, taken(null)],
+    ["Delete with notes selected deletes the notes", press("Delete"), withNotes, taken({ type: "deleteNotes" })],
+    ["⌘Delete is not a clip's delete", cmd("Delete"), withClip, LEFT_ALONE],
     ["any other key is left alone", press("w"), withNotes, LEFT_ALONE],
   ];
 
@@ -208,8 +214,6 @@ describe("the app's keyboard", () => {
 
 describe("the keys with a clip selected that do not act on a clip", () => {
   const keysOnASelection = [
-    press("Delete"),
-    press("Backspace"),
     press("ArrowRight"),
     press("ArrowUp", { shiftKey: true }),
     press("ArrowDown", { altKey: true }),

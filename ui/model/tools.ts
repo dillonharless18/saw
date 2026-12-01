@@ -419,17 +419,21 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip">, onApplied: (r
         "Change the project's clips. split: cut the clip a track plays in a bar into two at the start of that bar; the " +
         "second part is a clip of its own, with the same name, holding the notes from that bar on, and a note still " +
         "sounding at the cut stays in the first part and plays its full length, so nothing heard changes. rename: give " +
-        "the clip a track plays in a bar a new name. A clip is picked by its track and any bar it plays in, never by its " +
-        "name. One change per call. It takes effect at once (it is not a proposal): the user sees what changed in the " +
-        "chat and can undo it there. A split sets a proposal of yours that is still open aside (the user can bring it back), so split the clips first " +
-        "and propose notes after; a rename keeps it open.",
+        "the clip a track plays in a bar a new name. delete: remove the clip a track plays in a bar, with all its notes, " +
+        "leaving those bars of the track empty; only when the user has asked, in so many words, for that clip to be " +
+        "deleted. A clip is picked by its track and any bar it plays in, never by its name. One change per call. It " +
+        "takes effect at once (it is not a proposal): the user sees what changed in the chat and can undo it there. A " +
+        "split or a delete sets a proposal of yours that is still open aside (the user can bring it back), so arrange " +
+        "the clips first and propose notes after; a rename keeps it open.",
       inputSchema: {
         type: "object",
         properties: {
           operation: {
             type: "string",
             enum: [...CLIP_OPERATIONS],
-            description: "split: cut the clip into two at the start of bar. rename: give the clip playing in bar the name.",
+            description:
+              "split: cut the clip into two at the start of bar. rename: give the clip playing in bar the name. delete: " +
+              "remove the clip playing in bar, with its notes.",
           },
           track: {
             type: "string",
@@ -439,7 +443,7 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip">, onApplied: (r
             type: "integer",
             description:
               "For split: the bar the second part starts at, counted from 1. The clip is the one playing in that bar, and " +
-              "the bar cannot be the clip's first. For rename: any bar the clip plays in.",
+              "the bar cannot be the clip's first. For rename or delete: any bar the clip plays in.",
           },
           name: {
             type: "string",

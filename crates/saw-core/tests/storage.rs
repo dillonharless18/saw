@@ -21,7 +21,8 @@ fn busy_project() -> Project {
     p.apply(note(E4, hidden_beyond_the_shortened_end)).unwrap();
     p.apply(Command::DeleteNotes { notes: deleted_so_the_ids_have_a_gap }).unwrap();
     let bass = p.add_track("Bass");
-    let clip = p.add_clip(Clip::midi(bar, vec![Note::new(36, 0, bar, 110)]).named("Bass"));
+    let to_the_end_of_bar_3 = 2 * bar;
+    let clip = p.add_clip(Clip::midi(to_the_end_of_bar_3, vec![Note::new(36, 0, bar, 110)]).named("Bass"));
     p.place_clip(bass, clip, bar);
     p.apply(Command::SetLength { bars: 3 }).unwrap();
     p.apply(Command::SetLoop { start_tick: bar, end_tick: 2 * bar }).unwrap();

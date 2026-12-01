@@ -651,6 +651,28 @@ describe("the change_clip tool", () => {
     expect(result).toBe('Done: Renamed the clip at bar 5 of "Bass" to "Fill".');
   });
 
+  it("deletes the clip a track plays in a bar, taking every field as strict tool use sends it", async () => {
+    const bridge = createFakeBridge();
+    const applied: string[][] = [];
+
+    const result = await changeClipTool(bridge, ({ changes }) => applied.push(changes)).run({ operation: "delete", track: "Drums", bar: 9, name: "" });
+
+    expect(bridge.clipChanges).toEqual([{ type: "delete", track: "Drums", bar: 9 }]);
+    expect(applied).toEqual([['Deleted the clip at bar 9 of "Drums"']]);
+    expect(result).toBe('Done: Deleted the clip at bar 9 of "Drums".');
+  });
+
+  it("passes on the core's refusal of a delete in a bar no clip plays, which names the track's clips", async () => {
+    const bridge = createFakeBridge();
+    bridge.refuseClipChange = 'nothing was changed: "Drums" has no clip at bars 9 to 12. Its clips are bars 1 to 8 and 13 to 16.';
+    const applied: unknown[] = [];
+
+    await expect(changeClipTool(bridge, (result) => applied.push(result)).run({ operation: "delete", track: "Drums", bar: 10, name: "" })).rejects.toThrow(
+      "Its clips are bars 1 to 8 and 13 to 16.",
+    );
+    expect(applied).toEqual([]);
+  });
+
   it("refuses a rename to an empty or blank name without calling the core", async () => {
     const bridge = createFakeBridge();
     const run = changeClipTool(bridge, () => {}).run;
@@ -702,11 +724,11 @@ describe("the change_clip tool", () => {
     expect(applied).toEqual([]);
   });
 
-  it("offers two operations, split and rename, with every field required and no field of more than one type", () => {
+  it("offers three operations, split, rename and delete, with every field required and no field of more than one type", () => {
     const { inputSchema } = changeClipTool(createFakeBridge(), () => {}).spec;
     const { properties, required } = inputSchema as { properties: Record<string, { type: unknown; enum?: string[] }>; required: string[] };
 
-    expect(properties.operation).toMatchObject({ type: "string", enum: ["split", "rename"] });
+    expect(properties.operation).toMatchObject({ type: "string", enum: ["split", "rename", "delete"] });
     expect(properties.track.type).toBe("string");
     expect(properties.bar.type).toBe("integer");
     expect(properties.name.type).toBe("string");

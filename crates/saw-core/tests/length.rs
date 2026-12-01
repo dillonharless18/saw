@@ -1,7 +1,7 @@
 mod common;
 
 use common::{BAR, C4, E4, G4, QUARTER, OneClip, one_clip_project, project_with, refs, refs_of, summary};
-use saw_core::{Clip, Command, CommandError, History, Note, NoteRef, NotesWrite, Project, Session, TimeSignature, TrackId, WriteError};
+use saw_core::{Clip, Command, CommandError, DEFAULT_BARS, History, Note, NoteRef, NotesWrite, Project, Session, TimeSignature, TrackId, WriteError};
 
 fn set_length(bars: u32) -> Command {
     Command::SetLength { bars }
@@ -264,30 +264,42 @@ fn add_in_bar_3(track: TrackId) -> Command {
     add_g4_quarter(track, 2 * BAR)
 }
 
+fn a_clip_over_the_whole_project() -> (Project, TrackId) {
+    let whole = DEFAULT_BARS * BAR;
+    let OneClip { project: p, track, .. } = one_clip_project(Clip::midi(whole, vec![Note::new(C4, 0, QUARTER, 100)]), 0);
+    (p, track)
+}
+
+fn add_in_bar_6(track: TrackId) -> Command {
+    add_g4_quarter(track, 5 * BAR)
+}
+
 #[test]
 fn undoing_a_lengthening_also_takes_back_the_room_it_made() {
-    let (mut p, track) = a_clip_over_bar_1_only();
+    let (mut p, track) = a_clip_over_the_whole_project();
     let mut history = History::new();
-    assert!(p.apply(add_in_bar_3(track)).is_err());
+    assert!(p.apply(add_in_bar_6(track)).is_err());
 
     history.apply(&mut p, vec![set_length(8)]).unwrap();
     history.undo(&mut p).unwrap();
 
-    assert!(matches!(p.apply(add_in_bar_3(track)), Err(CommandError::NoClipAt { .. })));
+    assert!(matches!(p.apply(add_in_bar_6(track)), Err(CommandError::NoClipAt { .. })));
 
     history.redo(&mut p).unwrap();
-    p.apply(add_in_bar_3(track)).unwrap();
+    p.apply(add_in_bar_6(track)).unwrap();
 }
 
 #[test]
-fn setting_the_same_length_is_a_step_when_it_grows_a_short_clip_to_the_end() {
+fn a_last_clip_short_of_the_end_is_not_grown_so_setting_the_same_length_is_no_step() {
     let (mut p, track) = a_clip_over_bar_1_only();
     let mut history = History::new();
+
     history.apply(&mut p, vec![set_length(4)]).unwrap();
-    p.apply(add_in_bar_3(track)).unwrap();
-    p.apply(Command::DeleteNotes { notes: vec![refs(&p)[1]] }).unwrap();
-    assert_eq!(history.undo(&mut p).unwrap(), Some(vec![]));
-    assert!(p.apply(add_in_bar_3(track)).is_err());
+    history.apply(&mut p, vec![set_length(8)]).unwrap();
+
+    assert!(matches!(p.apply(add_in_bar_3(track)), Err(CommandError::NoClipAt { .. })));
+    history.undo(&mut p).unwrap();
+    assert_eq!(history.undo(&mut p).unwrap(), None, "only the lengthening to 8 bars was a step");
 }
 
 #[test]

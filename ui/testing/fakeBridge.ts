@@ -409,6 +409,17 @@ function keepsAProposalOpen(step: HandStep): boolean {
   return commands !== null && commands.length > 0 && commands.every(({ type }) => COMMANDS_THE_CORE_KEEPS_A_PROPOSAL_FOR.has(type));
 }
 
+function cannedClipChangeLine(change: ClipChange): string {
+  switch (change.type) {
+    case "split":
+      return `Split the clip on "${change.track}" at bar ${change.bar}`;
+    case "rename":
+      return `Renamed the clip at bar ${change.bar} of "${change.track}" to "${change.name}"`;
+    case "delete":
+      return `Deleted the clip at bar ${change.bar} of "${change.track}"`;
+  }
+}
+
 export function createFakeBridge(project: ProjectView = emptyProject) {
   let playing = false;
   let afterSteps = project;
@@ -694,10 +705,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     clipChanges: [] as ClipChange[],
     refuseClipChange: null as string | null,
     respondClipChange: (change: ClipChange): SettingsResult => {
-      const line =
-        change.type === "split"
-          ? `Split the clip on "${change.track}" at bar ${change.bar}`
-          : `Renamed the clip at bar ${change.bar} of "${change.track}" to "${change.name}"`;
+      const line = cannedClipChangeLine(change);
       stepsMade += 1;
       afterSteps = { ...afterSteps, doneSteps: [...afterSteps.doneSteps, stepsMade], redoStep: null };
       return { summary: `Done: ${line}.`, changes: [line], step: stepsMade, project: afterSteps };

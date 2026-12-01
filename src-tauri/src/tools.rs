@@ -361,6 +361,7 @@ pub(crate) fn change_track(state: tauri::State<'_, AppState>, change: TrackChang
 pub(crate) enum ClipChangeDto {
     Split { track: String, bar: u32 },
     Rename { track: String, bar: u32, name: String },
+    Delete { track: String, bar: u32 },
 }
 
 impl ClipChangeDto {
@@ -368,6 +369,7 @@ impl ClipChangeDto {
         match self {
             ClipChangeDto::Split { track, bar } => ClipChange::Split { track, bar: *bar },
             ClipChangeDto::Rename { track, bar, name } => ClipChange::Rename { track, bar: *bar, name },
+            ClipChangeDto::Delete { track, bar } => ClipChange::Delete { track, bar: *bar },
         }
     }
 }
@@ -1047,6 +1049,12 @@ mod tests {
         let rename: ClipChangeDto =
             serde_json::from_str(r#"{"type":"rename","track":"Bass","bar":5,"name":"Fill"}"#).expect("the model's words for a rename");
         assert_eq!(rename.as_asked(), ClipChange::Rename { track: "Bass", bar: 5, name: "Fill" });
+    }
+
+    #[test]
+    fn a_delete_from_the_model_becomes_the_cores() {
+        let delete: ClipChangeDto = serde_json::from_str(r#"{"type":"delete","track":"Drums","bar":9}"#).expect("the model's words for a delete");
+        assert_eq!(delete.as_asked(), ClipChange::Delete { track: "Drums", bar: 9 });
     }
 
     fn track_change(json: &str) -> TrackChangeDto {

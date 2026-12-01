@@ -1,5 +1,5 @@
 import type { ClipId, ClipView } from "../bridge";
-import { overlap, tickSpan, type TimeAxis } from "./geometry";
+import { overlap, tickSpan, type TickRange, type TimeAxis } from "./geometry";
 import { barOf, barsText } from "./noteText";
 
 export interface ClipLabel {
@@ -33,3 +33,16 @@ export function clipBlocks(clips: readonly ClipView[], view: TimeAxis, ticksPerB
 }
 
 export const clipBlockName = ({ name, firstBar, lastBar }: ClipLabel) => `${name}, ${barsText(firstBar, lastBar)}`;
+
+const byStart = (a: ClipView, b: ClipView) => a.startTick - b.startTick;
+
+export function gapsBetween(clips: readonly ClipView[], lengthTicks: number): TickRange[] {
+  const gaps: TickRange[] = [];
+  let covered = 0;
+  for (const clip of [...clips].sort(byStart)) {
+    if (clip.startTick > covered) gaps.push({ startTick: covered, endTick: Math.min(clip.startTick, lengthTicks) });
+    covered = Math.max(covered, clip.endTick);
+  }
+  if (covered < lengthTicks) gaps.push({ startTick: covered, endTick: lengthTicks });
+  return gaps.filter((gap) => gap.startTick < gap.endTick);
+}

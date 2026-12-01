@@ -607,6 +607,9 @@ enum CommandDto {
         clip_id: u32,
         name: String,
     },
+    DeleteClip {
+        clip_id: u32,
+    },
 }
 
 #[derive(Deserialize)]
@@ -676,6 +679,7 @@ impl TryFrom<CommandDto> for Command {
             },
             CommandDto::SplitClip { clip_id, bar } => Command::SplitClip { clip: ClipId(clip_id), bar },
             CommandDto::RenameClip { clip_id, name } => Command::RenameClip { clip: ClipId(clip_id), name },
+            CommandDto::DeleteClip { clip_id } => Command::DeleteClip { clip: ClipId(clip_id) },
             CommandDto::SetKey { key: None } => Command::SetKey { key: None },
             CommandDto::SetKey {
                 key: Some(KeyDto { root, scale }),
@@ -1211,6 +1215,7 @@ mod tests {
                 name: "Fill".to_string(),
             })
         );
+        assert_eq!(edit(r#"{"type":"deleteClip","clipId":3}"#), Ok(Command::DeleteClip { clip: ClipId(3) }));
         assert_eq!(edit(r#"{"type":"setKey","key":null}"#), Ok(Command::SetKey { key: None }));
     }
 

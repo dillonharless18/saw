@@ -253,9 +253,16 @@ describe("what change_clip's input asks for", () => {
     });
   });
 
+  it("is a delete of the clip a track plays in a bar, its unused name left out", () => {
+    expect(changeClipRequest({ operation: "delete", track: "Drums", bar: 9, name: "" })).toEqual({ request: { type: "delete", track: "Drums", bar: 9 } });
+  });
+
   it("is refused for an operation without what it acts on, or a bar that is not a whole number from 1", () => {
     const malformed = [
       null,
+      { operation: "delete", track: "", bar: 9, name: "" },
+      { operation: "delete", track: "Drums", bar: 0, name: "" },
+      { operation: "delete", track: "Drums", name: "" },
       { operation: "split", track: "", bar: 9 },
       { operation: "split", track: "Bass", bar: 0 },
       { operation: "split", track: "Bass", bar: 2.5 },

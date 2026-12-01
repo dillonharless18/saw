@@ -12,6 +12,7 @@ import {
   gridLineStep,
   cycleFill,
   drawnPaint,
+  gapFills,
   noteFill,
   notePaint,
   removalRing,
@@ -257,5 +258,14 @@ describe("the cycle", () => {
       colour: "cycleRegion",
       rect: { x: 96, y: 0, width: 384, height: 480 },
     });
+  });
+});
+
+describe("the bars no clip covers", () => {
+  it("are shaded over the roll's whole height, each from where its gap starts to where it ends", () => {
+    expect(gapFills([{ startTick: 0, endTick: 960 }, { startTick: 3_840, endTick: 7_680 }], keys)).toEqual([
+      { colour: "clipGap", rect: { x: 0, y: 0, width: 96, height: 480 } },
+      { colour: "clipGap", rect: { x: 384, y: 0, width: 384, height: 480 } },
+    ]);
   });
 });

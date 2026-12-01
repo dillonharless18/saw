@@ -256,7 +256,7 @@ describe("the Grid setting", () => {
     const sixteenth3InTheSecondEighth = middleOfCell(3, SNARE);
     await addNoteByHand(canvas, sixteenth3InTheSecondEighth);
 
-    expect(bridge.commands).toEqual([{ ...addHit(2, SNARE), durationTicks: EIGHTH }]);
+    expect(bridge.commands).toEqual([addHit(2, SNARE, EIGHTH)]);
   });
 
   it("adds no second hit on a pad's moment: a sixteenth is still a sixteenth wide on a grid of eighths, and a double-click just past one, inside its eighth, sends nothing", async () => {

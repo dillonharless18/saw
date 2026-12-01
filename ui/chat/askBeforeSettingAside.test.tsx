@@ -84,6 +84,7 @@ function theWriteKeepsTheSpeedUpDone(bridge: Fake) {
 const stillOpen = (card: HTMLElement) => within(card).queryByRole("button", { name: "Accept" }) !== null;
 const readout = () => screen.queryByRole("status", { name: "Selected notes" })?.textContent ?? null;
 const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
+const barsField = () => field("Bars");
 
 describe("a hand edit that would set the open proposal aside", () => {
   it("asks first, from a double-click on empty space, and Discard proposal sends the note and sets the proposal aside", async () => {
@@ -162,15 +163,14 @@ describe("a hand edit that would set the open proposal aside", () => {
   it("asks when a length would cut the proposal off, and Cancel puts the field back to the project's length", async () => {
     const { bridge, user } = await withAProposalOpen();
     bridge.respondWouldSetAside = (step) => step.type === "command" && step.command.type === "setLength";
-    const bars = field("Bars");
-    const lengthNow = bars.value;
+    const lengthNow = barsField().value;
 
-    await user.clear(bars);
-    await user.type(bars, "1{Enter}");
+    await user.clear(barsField());
+    await user.type(barsField(), "1{Enter}");
     await answerDiscardPrompt(user, "Cancel");
 
     expect(bridge.commands).toEqual([]);
-    expect(field("Bars").value).toBe(lengthNow);
+    expect(barsField().value).toBe(lengthNow);
   });
 });
 

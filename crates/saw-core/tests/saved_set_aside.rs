@@ -320,6 +320,33 @@ fn the_reason_a_proposal_was_set_aside_and_when_come_back() {
     assert_eq!((opened.set_aside[0].why, opened.set_aside[0].set_aside_at), (WhySetAside::Saved, SystemTime::UNIX_EPOCH + AT));
 }
 
+#[test]
+fn every_reason_a_proposal_was_set_aside_comes_back_from_its_file_as_it_went_in() {
+    let reasons = [
+        (WhySetAside::Rejected, "rejected"),
+        (WhySetAside::HandEdit, "hand_edit"),
+        (WhySetAside::Undo, "undo"),
+        (WhySetAside::Redo, "redo"),
+        (WhySetAside::Replaced, "replaced"),
+        (WhySetAside::TrackChange, "track_change"),
+        (WhySetAside::ClipChange, "clip_change"),
+        (WhySetAside::CutOff, "cut_off"),
+        (WhySetAside::Saved, "saved"),
+    ];
+    let one = every_kind_set_aside().swap_remove(0);
+
+    for (why, word) in reasons {
+        let kept = SetAside { why, ..one.clone() };
+        let folder = song_folder(&format!("kept-why-{word}"));
+        storage::save_chat(&folder, &[], std::slice::from_ref(&kept)).unwrap();
+        let file: serde_json::Value = serde_json::from_str(&fs::read_to_string(folder.join("chat.json")).unwrap()).unwrap();
+        let opened = storage::open_chat(&folder).unwrap();
+
+        assert_eq!(file["set_aside"][0]["why"], word, "{why:?}");
+        assert_eq!(opened.set_aside, [kept], "{why:?}");
+    }
+}
+
 fn kept_bars_part_of(project: &Project, made_louder: usize, bars_taken: (u64, u64)) -> serde_json::Value {
     let notes = project.timeline_notes();
     let as_file = |n: &TimelineNote, velocity: u8| serde_json::json!({"pitch": n.pitch, "start_tick": n.start_tick, "duration_ticks": n.duration_ticks, "velocity": velocity});

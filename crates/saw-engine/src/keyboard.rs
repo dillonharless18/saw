@@ -234,20 +234,20 @@ impl KeysRouted {
     }
 
     fn routed(&mut self, event: KeyEvent, showing: Option<TrackId>) -> Vec<(TrackId, KeyEvent)> {
-        match event {
-            KeyEvent::Down { pitch, .. } => match showing {
-                Some(track) => {
-                    let let_go_elsewhere = self.held.insert(pitch, track).filter(|held_on| *held_on != track);
-                    let_go_elsewhere
-                        .map(|held_on| (held_on, KeyEvent::Up { pitch }))
-                        .into_iter()
-                        .chain([(track, event)])
-                        .collect()
-                }
-                None => Vec::new(),
-            },
-            KeyEvent::Up { pitch } => self.held.remove(&pitch).map(|held_on| (held_on, event)).into_iter().collect(),
+        match (event, showing) {
+            (KeyEvent::Down { pitch, .. }, Some(track)) => self.pressed_on(track, pitch, event),
+            (KeyEvent::Down { .. }, None) => Vec::new(),
+            (KeyEvent::Up { pitch }, _) => self.held.remove(&pitch).map(|held_on| (held_on, event)).into_iter().collect(),
         }
+    }
+
+    fn pressed_on(&mut self, track: TrackId, pitch: u8, event: KeyEvent) -> Vec<(TrackId, KeyEvent)> {
+        let let_go_elsewhere = self.held.insert(pitch, track).filter(|held_on| *held_on != track);
+        let_go_elsewhere
+            .map(|held_on| (held_on, KeyEvent::Up { pitch }))
+            .into_iter()
+            .chain([(track, event)])
+            .collect()
     }
 }
 

@@ -2,9 +2,8 @@ import { useEffect, useRef } from "react";
 
 import { unitsSpanned, gridPoint, rulerTick, xToTick, type Meter, type TickRange, type Viewport } from "./geometry";
 import { paintRuler, rulerColours } from "./paintRuler";
+import { DRAG_START_PX } from "./pointerDrag";
 import { RULER_HEIGHT, rulerPicture } from "./rulerPicture";
-
-const DRAG_START_PX = 3;
 
 export interface RulerProps {
   viewport: Viewport | null;

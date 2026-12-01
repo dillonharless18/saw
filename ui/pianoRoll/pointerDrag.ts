@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-const DRAG_START_PX = 3;
+export const DRAG_START_PX = 3;
 
 export interface PointerDrag {
   onDrag(pointer: MouseEvent): void;

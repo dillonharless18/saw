@@ -43,16 +43,19 @@ fn rung_out(mut render_block: impl FnMut(&mut [Stereo]), end: usize, cap: usize)
     for block in frames.chunks_mut(OFFLINE_BLOCK_FRAMES) {
         render_block(block);
     }
-    let last = end + cap;
+    ring_out_until_silent(&mut frames, render_block, end + cap);
+    frames
+}
+
+fn ring_out_until_silent(frames: &mut Vec<Stereo>, mut render_block: impl FnMut(&mut [Stereo]), last: usize) {
     while frames.len() < last {
         let from = frames.len();
         frames.resize(last.min(from + OFFLINE_BLOCK_FRAMES), Stereo::SILENCE);
         render_block(&mut frames[from..]);
         if is_silent(&frames[from..]) {
-            break;
+            return;
         }
     }
-    frames
 }
 
 fn is_silent(block: &[Stereo]) -> bool {

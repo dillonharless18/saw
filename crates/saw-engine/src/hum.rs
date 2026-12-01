@@ -9,15 +9,16 @@ const QUIETEST_DBFS: f32 = -60.0;
 const QUIET_DB_BELOW_LOUDEST: f32 = 25.0;
 const EAR_CORNER_HZ: f32 = 130.0;
 const DIP_DB: f32 = 2.0;
-const DIP_REACH: usize = 15;
-const DIP_SPACING: usize = 15;
-const BRIDGED_GAP: usize = 2;
-const HOLD: usize = 8;
-const ATTACK: usize = 20;
-const NEW_PITCH: f32 = 0.75;
-const HELD_BAND: f32 = 0.35;
-const SHORTEST_NOTE: usize = 5;
-const MEDIAN_REACH: usize = 2;
+const DIP_REACH_FRAMES: usize = 15;
+const DIP_SPACING_FRAMES: usize = 15;
+const BRIDGED_GAP_FRAMES: usize = 2;
+const HOLD_FRAMES: usize = 8;
+const ATTACK_FRAMES: usize = 20;
+const ATTACK_REACH_SEMITONES: f32 = 1.5;
+const NEW_PITCH_SEMITONES: f32 = 0.75;
+const HELD_BAND_SEMITONES: f32 = 0.35;
+const SHORTEST_NOTE_FRAMES: usize = 5;
+const MEDIAN_REACH_FRAMES: usize = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SungNote {
@@ -160,17 +161,19 @@ fn yin_period(window: &[f32], lags: Lags) -> Option<f32> {
 }
 
 fn cumulative_mean_normalised(difference: &[f32]) -> Vec<f32> {
-    let mut running = 0.0;
-    difference
-        .iter()
-        .enumerate()
-        .map(|(lag, d)| {
-            if lag == 0 {
-                return 1.0;
-            }
-            running += d;
-            if running <= 0.0 { 1.0 } else { d * lag as f32 / running }
-        })
+    let running_sums = difference.iter().skip(1).scan(0.0, |sum, d| {
+        *sum += d;
+        Some(*sum)
+    });
+    std::iter::once(1.0)
+        .chain(
+            difference
+                .iter()
+                .skip(1)
+                .zip(running_sums)
+                .enumerate()
+                .map(|(n, (d, sum))| if sum <= 0.0 { 1.0 } else { d * (n + 1) as f32 / sum }),
+        )
         .collect()
 }
 
@@ -194,8 +197,14 @@ fn parabolic_offset(values: &[f32], at: usize) -> f32 {
 }
 
 fn quiet_level(frames: &[Frame]) -> f32 {
-    let loudest = frames.iter().map(|frame| frame.level).fold(0.0, f32::max);
-    (decibels(loudest) - QUIET_DB_BELOW_LOUDEST).max(QUIETEST_DBFS)
+    let pitched: Vec<f32> = frames.iter().map(|frame| if frame.pitch.is_some() { frame.level } else { 0.0 }).collect();
+    let loudest_held =
+        (0..pitched.len()).map(|n| median(around(&pitched, n, HOLD_FRAMES / 2).to_vec())).fold(0.0, f32::max);
+    (decibels(loudest_held) - QUIET_DB_BELOW_LOUDEST).max(QUIETEST_DBFS)
+}
+
+fn around<T>(values: &[T], at: usize, reach: usize) -> &[T] {
+    &values[at.saturating_sub(reach)..(at + reach + 1).min(values.len())]
 }
 
 fn sung_pitches(frames: &[Frame]) -> Vec<Option<f32>> {
@@ -208,7 +217,7 @@ fn sounds(sung: &[Option<f32>]) -> Vec<Range<usize>> {
     let mut sounds: Vec<Range<usize>> = Vec::new();
     for n in voiced {
         match sounds.last_mut() {
-            Some(sound) if n - sound.end <= BRIDGED_GAP => sound.end = n + 1,
+            Some(sound) if n - sound.end <= BRIDGED_GAP_FRAMES => sound.end = n + 1,
             _ => sounds.push(n..n + 1),
         }
     }
@@ -229,24 +238,24 @@ fn notes_in(frames: &[Frame], sung: &[Option<f32>], sound: Range<usize>) -> Vec<
 fn smoothed(values: &[f32]) -> Vec<f32> {
     (0..values.len())
         .map(|n| {
-            let near = &values[n.saturating_sub(1)..(n + 2).min(values.len())];
+            let near = around(values, n, 1);
             near.iter().sum::<f32>() / near.len() as f32
         })
         .collect()
 }
 
 fn deep_dips(contour: &[f32]) -> Vec<usize> {
-    let candidates: Vec<(usize, f32)> = (DIP_SPACING..contour.len().saturating_sub(DIP_SPACING))
+    let candidates: Vec<(usize, f32)> = (DIP_SPACING_FRAMES..contour.len().saturating_sub(DIP_SPACING_FRAMES))
         .filter(|&n| contour[n] < contour[n - 1] && contour[n] <= contour[n + 1])
         .map(|n| (n, dip_depth(contour, n)))
         .filter(|&(_, depth)| depth >= DIP_DB)
         .collect();
-    strongest_apart(candidates, DIP_SPACING)
+    strongest_apart(candidates, DIP_SPACING_FRAMES)
 }
 
 fn dip_depth(contour: &[f32], at: usize) -> f32 {
-    let before = contour[at.saturating_sub(DIP_REACH)..=at].iter().copied().fold(f32::MIN, f32::max);
-    let after = contour[at..(at + DIP_REACH + 1).min(contour.len())].iter().copied().fold(f32::MIN, f32::max);
+    let before = contour[at.saturating_sub(DIP_REACH_FRAMES)..=at].iter().copied().fold(f32::MIN, f32::max);
+    let after = contour[at..(at + DIP_REACH_FRAMES + 1).min(contour.len())].iter().copied().fold(f32::MIN, f32::max);
     before.min(after) - contour[at]
 }
 
@@ -254,31 +263,37 @@ fn median_filtered(pitches: &[Option<f32>]) -> Vec<Option<f32>> {
     (0..pitches.len())
         .map(|n| {
             pitches[n]?;
-            let mut near: Vec<f32> = pitches[n.saturating_sub(MEDIAN_REACH)..(n + MEDIAN_REACH + 1).min(pitches.len())]
-                .iter()
-                .flatten()
-                .copied()
-                .collect();
-            Some(median(&mut near))
+            Some(median(voiced(around(pitches, n, MEDIAN_REACH_FRAMES))))
         })
         .collect()
 }
 
-fn median(values: &mut [f32]) -> f32 {
+fn median(mut values: Vec<f32>) -> f32 {
     values.sort_by(f32::total_cmp);
     values[values.len() / 2]
 }
 
-fn mean_of(pitches: &[Option<f32>]) -> Option<f32> {
-    let voiced: Vec<f32> = pitches.iter().flatten().copied().collect();
-    (voiced.len() * 2 >= pitches.len().max(1)).then(|| voiced.iter().sum::<f32>() / voiced.len() as f32)
+fn voiced(pitches: &[Option<f32>]) -> Vec<f32> {
+    pitches.iter().flatten().copied().collect()
+}
+
+fn mean(values: &[f32]) -> Option<f32> {
+    (!values.is_empty()).then(|| values.iter().sum::<f32>() / values.len() as f32)
+}
+
+fn mostly_voiced_mean(pitches: &[Option<f32>]) -> Option<f32> {
+    let voiced = voiced(pitches);
+    if voiced.len() * 2 < pitches.len().max(1) {
+        return None;
+    }
+    mean(&voiced)
 }
 
 fn pitch_change_at(pitches: &[Option<f32>], at: usize) -> f32 {
-    if at < HOLD || at + HOLD > pitches.len() {
+    if at < HOLD_FRAMES || at + HOLD_FRAMES > pitches.len() {
         return 0.0;
     }
-    match (mean_of(&pitches[at - HOLD..at]), mean_of(&pitches[at..at + HOLD])) {
+    match (mostly_voiced_mean(&pitches[at - HOLD_FRAMES..at]), mostly_voiced_mean(&pitches[at..at + HOLD_FRAMES])) {
         (Some(before), Some(after)) => after - before,
         _ => 0.0,
     }
@@ -287,13 +302,11 @@ fn pitch_change_at(pitches: &[Option<f32>], at: usize) -> f32 {
 fn pitch_changes(pitches: &[Option<f32>]) -> Vec<usize> {
     let change: Vec<f32> = (0..pitches.len()).map(|n| pitch_change_at(pitches, n).abs()).collect();
     let candidates: Vec<(usize, f32)> = (0..change.len())
-        .filter(|&n| change[n] >= NEW_PITCH)
-        .filter(|&n| {
-            change[n.saturating_sub(HOLD / 2)..(n + HOLD / 2 + 1).min(change.len())].iter().all(|&c| c <= change[n])
-        })
+        .filter(|&n| change[n] >= NEW_PITCH_SEMITONES)
+        .filter(|&n| around(&change, n, HOLD_FRAMES / 2).iter().all(|&c| c <= change[n]))
         .map(|n| (n, change[n]))
         .collect();
-    strongest_apart(candidates, HOLD)
+    strongest_apart(candidates, HOLD_FRAMES)
 }
 
 fn strongest_apart(mut candidates: Vec<(usize, f32)>, spacing: usize) -> Vec<usize> {
@@ -314,6 +327,12 @@ enum Onset {
     NewPitch,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Cut {
+    at: usize,
+    onset: Onset,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Segment {
     frames: Range<usize>,
@@ -321,25 +340,30 @@ struct Segment {
     onset: Onset,
 }
 
-fn cuts(dips: Vec<usize>, changes: Vec<usize>) -> Vec<(usize, Onset)> {
-    let near =
-        |at: usize, others: &[usize]| others.iter().copied().filter(|other| at.abs_diff(*other) < DIP_SPACING).min();
-    let articulations =
-        dips.iter().map(|&dip| (near(dip, &changes).map_or(dip, |change| change.min(dip)), Onset::Articulated));
-    let lone_changes =
-        changes.iter().copied().filter(|&change| near(change, &dips).is_none()).map(|change| (change, Onset::NewPitch));
-    let mut cuts: Vec<(usize, Onset)> = articulations.chain(lone_changes).collect();
-    cuts.sort_unstable_by_key(|&(at, _)| at);
-    cuts.dedup_by_key(|&mut (at, _)| at);
+fn cuts(dips: Vec<usize>, changes: Vec<usize>) -> Vec<Cut> {
+    let near = |at: usize, others: &[usize]| {
+        others.iter().copied().filter(|other| at.abs_diff(*other) < DIP_SPACING_FRAMES).min()
+    };
+    let articulations = dips
+        .iter()
+        .map(|&dip| Cut { at: near(dip, &changes).map_or(dip, |change| change.min(dip)), onset: Onset::Articulated });
+    let lone_changes = changes
+        .iter()
+        .copied()
+        .filter(|&change| near(change, &dips).is_none())
+        .map(|change| Cut { at: change, onset: Onset::NewPitch });
+    let mut cuts: Vec<Cut> = articulations.chain(lone_changes).collect();
+    cuts.sort_unstable_by_key(|cut| cut.at);
+    cuts.dedup_by_key(|cut| cut.at);
     cuts
 }
 
-fn segments_between(length: usize, cuts: Vec<(usize, Onset)>) -> Vec<Segment> {
-    let mut starts: Vec<(usize, Onset)> = std::iter::once((0, Onset::Articulated)).chain(cuts).collect();
-    starts.push((length, Onset::Articulated));
+fn segments_between(length: usize, cuts: Vec<Cut>) -> Vec<Segment> {
+    let mut starts: Vec<Cut> = std::iter::once(Cut { at: 0, onset: Onset::Articulated }).chain(cuts).collect();
+    starts.push(Cut { at: length, onset: Onset::Articulated });
     starts
         .windows(2)
-        .map(|pair| Segment { frames: pair[0].0..pair[1].0, settled: pair[0].0..pair[1].0, onset: pair[0].1 })
+        .map(|pair| Segment { frames: pair[0].at..pair[1].at, settled: pair[0].at..pair[1].at, onset: pair[0].onset })
         .filter(|segment| !segment.frames.is_empty())
         .collect()
 }
@@ -347,7 +371,7 @@ fn segments_between(length: usize, cuts: Vec<(usize, Onset)>) -> Vec<Segment> {
 fn joined(pitches: &[Option<f32>], segments: Vec<Segment>) -> Vec<Segment> {
     let led_in = merged_into_last(
         segments,
-        |last, next| next.onset == Onset::NewPitch && leads_in(pitches, last),
+        |last, next| next.onset == Onset::NewPitch && leads_in(pitches, last, next),
         |last, next| Segment {
             frames: last.frames.start..next.frames.end,
             settled: next.settled.clone(),
@@ -384,39 +408,48 @@ fn merged_into_last(
     })
 }
 
-fn leads_in(pitches: &[Option<f32>], segment: &Segment) -> bool {
-    !is_held(pitches, &segment.settled) || (segment.onset == Onset::Articulated && segment.frames.len() < ATTACK)
+fn leads_in(pitches: &[Option<f32>], last: &Segment, next: &Segment) -> bool {
+    !is_held(pitches, &last.settled) || is_attack_on(pitches, last, next)
+}
+
+fn is_attack_on(pitches: &[Option<f32>], last: &Segment, next: &Segment) -> bool {
+    last.onset == Onset::Articulated
+        && last.frames.len() < ATTACK_FRAMES
+        && within(pitches, last, next, ATTACK_REACH_SEMITONES)
 }
 
 fn same_pitch(pitches: &[Option<f32>], last: &Segment, next: &Segment) -> bool {
+    within(pitches, last, next, NEW_PITCH_SEMITONES)
+}
+
+fn within(pitches: &[Option<f32>], last: &Segment, next: &Segment, semitones: f32) -> bool {
     match (settled_pitch(pitches, &last.settled), settled_pitch(pitches, &next.settled)) {
-        (Some(last), Some(next)) => (last - next).abs() < NEW_PITCH,
+        (Some(last), Some(next)) => (last - next).abs() < semitones,
         _ => false,
     }
 }
 
 fn settled_pitch(pitches: &[Option<f32>], settled: &Range<usize>) -> Option<f32> {
-    let held = held_pitches(&pitches[settled.clone()]);
-    (!held.is_empty()).then(|| held.iter().sum::<f32>() / held.len() as f32)
+    mean(&held_pitches(&pitches[settled.clone()]))
 }
 
 fn is_held(pitches: &[Option<f32>], frames: &Range<usize>) -> bool {
-    held_pitches(&pitches[frames.clone()]).len() >= HOLD
+    held_pitches(&pitches[frames.clone()]).len() >= HOLD_FRAMES
 }
 
 fn held_pitches(pitches: &[Option<f32>]) -> Vec<f32> {
-    let mut voiced: Vec<f32> = pitches.iter().flatten().copied().collect();
+    let mut voiced = voiced(pitches);
     if voiced.is_empty() {
         return voiced;
     }
-    let centre = median(&mut voiced.clone());
-    voiced.retain(|pitch| (pitch - centre).abs() <= HELD_BAND);
+    let centre = median(voiced.clone());
+    voiced.retain(|pitch| (pitch - centre).abs() <= HELD_BAND_SEMITONES);
     voiced
 }
 
 fn held_in(pitches: &[Option<f32>], segment: Segment) -> Option<Held> {
     let voiced: Vec<usize> = segment.frames.clone().filter(|&n| pitches[n].is_some()).collect();
-    if voiced.len() < SHORTEST_NOTE {
+    if voiced.len() < SHORTEST_NOTE_FRAMES {
         return None;
     }
     let pitch = settled_pitch(pitches, &segment.settled)?;
@@ -565,23 +598,24 @@ mod tests {
             silence(0.3),
         ];
         let expected = [
-            (0.2, 60.0),
-            (0.6, 62.0),
-            (1.0, 64.0),
-            (1.65, 67.0),
-            (2.06, 69.0),
-            (2.77, 65.0),
-            (3.82, 62.0),
-            (4.21, 62.0),
+            (0.2, 0.6, 60.0),
+            (0.6, 1.0, 62.0),
+            (1.0, 1.4, 64.0),
+            (1.65, 2.06, 67.0),
+            (2.06, 2.52, 69.0),
+            (2.77, 3.57, 65.0),
+            (3.82, 4.17, 62.0),
+            (4.21, 4.56, 62.0),
         ];
 
         let notes = hear(&voiced(&parts, rate, 5), rate);
 
-        let heard = starts_and_pitches(&notes, rate);
-        assert_eq!(heard.len(), expected.len(), "{heard:?}");
-        for ((start, pitch), (expected_start, expected_pitch)) in heard.iter().zip(expected) {
-            assert!((pitch - expected_pitch).abs() <= 0.15, "{pitch} for {expected_pitch} in {heard:?}");
-            assert!((start - expected_start).abs() <= 0.07, "{start} for {expected_start} in {heard:?}");
+        assert_eq!(notes.len(), expected.len(), "{notes:?}");
+        for (note, (expected_start, expected_end, expected_pitch)) in notes.iter().zip(expected) {
+            let (start, end) = (note.start as f32 / rate as f32, (note.start + note.length) as f32 / rate as f32);
+            assert!((note.pitch - expected_pitch).abs() <= 0.15, "{note:?} for {expected_pitch}");
+            assert!((start - expected_start).abs() <= 0.07, "{start} for {expected_start}: {note:?}");
+            assert!((end - expected_end).abs() <= 0.07, "{end} for {expected_end}: {note:?}");
         }
     }
 
@@ -612,6 +646,32 @@ mod tests {
 
         let pitches: Vec<f32> = notes.iter().map(|note| note.pitch.round()).collect();
         assert_eq!(pitches, vec![60.0], "{notes:?}");
+    }
+
+    #[test]
+    fn a_short_first_note_slurred_into_a_new_pitch_is_kept() {
+        let parts = [silence(0.2), held(60.0, 0.12), held(64.0, 0.4), held(67.0, 0.4), silence(0.2)];
+
+        let notes = hear(&voiced(&parts, RATE, 5), RATE);
+
+        let heard = starts_and_pitches(&notes, RATE);
+        let pitches: Vec<f32> = heard.iter().map(|(_, pitch)| pitch.round()).collect();
+        assert_eq!(pitches, vec![60.0, 64.0, 67.0], "{heard:?}");
+        assert!((heard[1].0 - 0.32).abs() <= 0.04, "{heard:?}");
+    }
+
+    #[test]
+    fn a_loud_click_does_not_make_a_quiet_take_quiet() {
+        let mut samples = voiced(&[silence(0.2), Part { level: 0.01, ..held(57.0, 1.0) }, silence(0.2)], RATE, 5);
+        let click_at = RATE as usize / 10;
+        samples[click_at..click_at + RATE as usize / 40].iter_mut().enumerate().for_each(|(n, sample)| {
+            *sample = if n % 3 == 0 { 0.9 } else { -0.45 };
+        });
+
+        let notes = hear(&samples, RATE);
+
+        let pitches: Vec<f32> = notes.iter().map(|note| note.pitch.round()).collect();
+        assert_eq!(pitches, vec![57.0], "{notes:?}");
     }
 
     #[test]

@@ -55,12 +55,12 @@ fn mono_16_bit(path: &str) -> (Vec<f32>, u32) {
     (samples, field(4, 4))
 }
 
-struct Heard {
+struct HeardTake {
     notes: Vec<SungNote>,
     rate: u32,
 }
 
-impl Heard {
+impl HeardTake {
     fn of(path: &str) -> Self {
         let (samples, rate) = mono_16_bit(path);
         Self { notes: hear(&samples, rate), rate }
@@ -91,7 +91,7 @@ fn offset_from_the_tune(matched: &[(f32, f32)]) -> f32 {
 
 #[test]
 fn the_recorded_hum_gives_twinkle_twinkle_with_90_percent_of_its_notes_on_time_and_in_tune() {
-    let heard = Heard::of(THE_HUM);
+    let heard = HeardTake::of(THE_HUM);
 
     let matched: Vec<(f32, f32)> = heard.against(&TWINKLE, &HUMMED_ONSETS_MS).into_iter().flatten().collect();
     let offset = offset_from_the_tune(&matched);
@@ -112,7 +112,7 @@ fn the_recorded_hum_gives_twinkle_twinkle_with_90_percent_of_its_notes_on_time_a
 
 #[test]
 fn the_sung_take_is_heard_and_its_notes_printed_for_the_report() {
-    let heard = Heard::of(THE_SUNG_TAKE);
+    let heard = HeardTake::of(THE_SUNG_TAKE);
 
     for note in &heard.notes {
         eprintln!(

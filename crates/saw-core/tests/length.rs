@@ -1,7 +1,7 @@
 mod common;
 
 use common::{BAR, C4, E4, G4, QUARTER, OneClip, one_clip_project, project_with, refs, refs_of, summary};
-use saw_core::{Clip, ClipId, Command, CommandError, History, Note, NoteRef, NotesWrite, Project, Session, TimeSignature, TrackId, WriteError};
+use saw_core::{Clip, ClipId, Command, CommandError, History, Note, NoteRef, NotesWrite, Project, ProjectSettings, Session, TimeSignature, TrackId, WriteError};
 
 fn set_length(bars: u32) -> Command {
     Command::SetLength { bars }
@@ -55,7 +55,7 @@ fn lengthening_from_8_to_12_bars_changes_no_clip() {
 }
 
 #[test]
-fn undoing_a_step_recorded_when_lengthening_still_grew_clips_restores_their_lengths() {
+fn a_restore_extent_with_clip_lengths_as_a_lengthening_once_recorded_undoes_and_redoes_them_exactly() {
     let (mut p, _, clip) = a_clip_over_the_whole_of_an_8_bar_project();
     let mut history = History::new();
     let a_lengthening_to_12_bars_as_it_was_recorded_before =
@@ -281,6 +281,22 @@ fn claude_cannot_write_beyond_the_end_and_is_told_how_long_the_project_is() {
 }
 
 #[test]
+fn claude_lengthens_then_writes_in_a_new_bar_and_accepting_makes_one_clip_over_that_bar() {
+    let mut s = Session::new(project_with(Vec::new()).0);
+    let before = clips_of(s.project());
+    s.set_project(ProjectSettings { length_bars: Some(8), ..ProjectSettings::default() }).unwrap();
+    assert_eq!(clips_of(s.project()), before);
+
+    let id = s.write_notes(NotesWrite::new("Synth", 7, 7, "7.1.000 C4 1/4 v100")).unwrap().id;
+    s.accept(id).unwrap();
+
+    let clips = clips_of(s.project());
+    assert_eq!(clips[..1], before[..]);
+    assert_eq!(clips.iter().map(|&(_, start, length)| (start, length)).collect::<Vec<_>>()[1..], [(6 * BAR, BAR)]);
+    assert_eq!(summary(s.project()), [(C4, 6 * BAR, QUARTER, 100)]);
+}
+
+#[test]
 fn changing_the_length_by_hand_discards_an_open_proposal_only_if_it_cuts_it_off() {
     let mut s = Session::new(two_notes_in_bars_3_and_4());
     s.write_notes(NotesWrite::new("Synth", 3, 3, "3.1.000 G4 1/4 v100")).unwrap();
@@ -300,7 +316,7 @@ fn add_in_bar_3(track: TrackId) -> Command {
 }
 
 #[test]
-fn a_last_clip_short_of_the_end_is_not_grown_and_setting_the_same_length_is_no_step() {
+fn setting_the_same_length_after_a_lengthening_is_no_step() {
     let (mut p, track) = a_clip_over_bar_1_only();
     let mut history = History::new();
 

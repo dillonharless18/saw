@@ -1,6 +1,6 @@
 mod common;
 
-use common::{BAR, C4, E4, FIXTURE_CLIP_START, four_four, project_with, refs, summary};
+use common::{BAR, C4, E4, FIXTURE_CLIP_START, add_a_quarter_by_hand, four_four, project_with, refs, summary};
 use saw_core::{BarsCopy, Clip, Command, CopyError, Hearing, Note, NotesWrite, Proposal, RegionError, Session, Sound, TrackId, WriteError};
 
 const G4: u8 = 67;
@@ -933,13 +933,6 @@ fn fixture_8_bars_long_with_empty_bass_and_drums() -> (Session, TrackId, TrackId
     let (mut s, bass, drums) = fixture_with_empty_bass_and_drums();
     s.edit(vec![Command::SetLength { bars: 8 }]).unwrap();
     (s, bass, drums)
-}
-
-fn add_a_quarter_by_hand(s: &mut Session, track: TrackId, pitch: u8, start_tick: u64) {
-    let end_tick = start_tick + QUARTER;
-    let fill_where_no_clip_is = Command::FillGaps { track, start_tick, end_tick };
-    let add = Command::AddNote { track, pitch, start_tick, duration_ticks: QUARTER, velocity: 100 };
-    s.edit(vec![fill_where_no_clip_is, add]).unwrap();
 }
 
 fn copy(

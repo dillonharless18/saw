@@ -264,10 +264,12 @@ type PickedView = Pick<ProposalView, "pickedForAll" | "tracks" | "parts">;
 
 const NO_CHANGE = { notes: 0, kinds: [] };
 
+const changesNotes = ({ added, removed }: ProposalPart) => added.length + removed.length > 0;
+
 function pickedView(byVariation: readonly (readonly ProposalPart[])[], picks: FakePicks, nameOf: NameOf): PickedView {
   const trackIds = [...new Set(byVariation.flat().map((part) => part.trackId))];
   const partOn = (trackId: number) => byVariation[pickOn(picks, trackId)]?.find((part) => part.trackId === trackId);
-  const changes = (trackId: number) => byVariation.flat().some((part) => part.trackId === trackId && rowOf("", part).notes > 0);
+  const changes = (trackId: number) => byVariation.flat().some((part) => part.trackId === trackId && changesNotes(part));
   const rowOn = (trackId: number): PickRow => {
     const part = partOn(trackId);
     const row = part ? rowOf(nameOf(trackId), part) : { name: nameOf(trackId), ...NO_CHANGE };

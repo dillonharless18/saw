@@ -274,10 +274,11 @@ function pickedView(byVariation: readonly (readonly ProposalPart[])[], picks: Fa
     return { ...row, trackId, picked: pickOn(picks, trackId) };
   };
   const each = trackIds.map((trackId) => pickOn(picks, trackId));
+  const first = each[0] ?? picks.every;
   return {
     parts: trackIds.flatMap((trackId) => partOn(trackId) ?? []),
     tracks: trackIds.filter(changes).map(rowOn),
-    pickedForAll: each.every((index) => index === (each[0] ?? picks.every)) ? (each[0] ?? picks.every) : null,
+    pickedForAll: each.every((index) => index === first) ? first : null,
   };
 }
 

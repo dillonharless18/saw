@@ -42,7 +42,17 @@ const settingsCall: ToolCall = {
 
 const earlier: SavedChatEntry[] = [
   { from: "user", text: "make it busier" },
-  { from: "claude", text: "Two takes for you.", proposal: { outcome: "accepted", variation: "Busy", added: 12, undone: false } },
+  {
+    from: "claude",
+    text: "Two takes for you.",
+    proposal: {
+      outcome: "accepted",
+      variation: "Busy",
+      added: 12,
+      undone: false,
+      tracks: [{ name: "Bass", notes: 12, kinds: [{ kind: "new", notes: 12 }] }],
+    },
+  },
   { from: "claude", text: "Another go.", proposal: { outcome: "discarded" } },
   {
     from: "claude",

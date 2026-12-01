@@ -24,10 +24,23 @@ the project.
 - A reopened conversation is shown as the user saw it, but nothing in the
   file can give the model back its earlier tool calls or context.
 - The chat file has its own format and version, apart from the project
-  file, and its bytes are pinned by `crates/saw-core/tests/fixtures/chat.json`.
+  file. The bytes a save writes are pinned by
+  `crates/saw-core/tests/fixtures/chat-v2.json`, and
+  `crates/saw-core/tests/fixtures/chat.json` is a version-1 file that must
+  still open to the same entries.
 - An accepted proposal's `undone` was added after the format's first
   version (dont-lose-work 07). A file without it reads as not undone, and
-  an older SAW ignores it, so the version stayed 1.
+  an older SAW ignores it, so the version stayed 1 then.
+- The version is now 2 (proposal-safety 09). Proposals that are set aside
+  are to be saved as a new outcome (proposal-safety 13), and an older SAW
+  would read an outcome it does not know as damage. At version 2 it says
+  instead that the file was made by a newer version of SAW. The bump comes
+  first and on its own, so the layout changes in one version. Version 2
+  also gives an accepted card its rows, one per track: the track's name
+  when it was proposed, how many notes changed on it, and how many changed
+  in each kind. A version-1 file reads with no rows, and its cards show
+  their totals only. Each row and each kind counts toward the items SAW
+  shows.
 - In a saved project the chat file is written only while the music matches
   the saved project file (dont-lose-work 06). While the music is unsaved
   the conversation waits in the page, and it is written once the music is

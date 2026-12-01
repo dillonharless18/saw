@@ -1085,7 +1085,7 @@ pub fn forget_last(marker: &Path) {
 
 pub const CHAT_FILE: &str = "chat.json";
 
-const CHAT_VERSION: u64 = 1;
+const CHAT_VERSION: u64 = 2;
 
 const CHAT_KIND: FileKind = FileKind {
     called: "chat file",
@@ -1116,8 +1116,27 @@ pub struct ChatEntry {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "outcome", rename_all = "lowercase", try_from = "PastProposalFile")]
 pub enum PastProposal {
-    Accepted { variation: Option<String>, added: u32, undone: bool },
+    Accepted {
+        variation: Option<String>,
+        added: u32,
+        undone: bool,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        tracks: Vec<PastTrackChange>,
+    },
     Discarded,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PastTrackChange {
+    pub name: String,
+    pub notes: u32,
+    pub kinds: Vec<PastKindOfChange>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PastKindOfChange {
+    pub kind: String,
+    pub notes: u32,
 }
 
 #[derive(Deserialize)]
@@ -1134,6 +1153,8 @@ struct PastProposalFile {
     added: Option<u32>,
     #[serde(default)]
     undone: bool,
+    #[serde(default)]
+    tracks: Vec<PastTrackChange>,
 }
 
 impl TryFrom<PastProposalFile> for PastProposal {
@@ -1145,6 +1166,7 @@ impl TryFrom<PastProposalFile> for PastProposal {
                 variation: file.variation,
                 added: file.added.ok_or("missing field `added`")?,
                 undone: file.undone,
+                tracks: file.tracks,
             }),
             Outcome::Discarded => Ok(PastProposal::Discarded),
         }
@@ -1173,7 +1195,15 @@ pub const MAX_CHAT_ITEMS: usize = 50_000;
 
 fn items_in(entries: &[ChatEntry]) -> usize {
     let cards_and_changes: usize = entries.iter().flat_map(|e| &e.settings).map(|card| 1 + card.changes.len()).sum();
-    entries.len() + cards_and_changes
+    let rows_and_kinds: usize = entries.iter().flat_map(|e| &e.proposal).map(rows_and_kinds_in).sum();
+    entries.len() + cards_and_changes + rows_and_kinds
+}
+
+fn rows_and_kinds_in(proposal: &PastProposal) -> usize {
+    match proposal {
+        PastProposal::Accepted { tracks, .. } => tracks.iter().map(|row| 1 + row.kinds.len()).sum(),
+        PastProposal::Discarded => 0,
+    }
 }
 
 fn holds_more_than_shown(entries: &[ChatEntry], what: &str) -> Option<String> {

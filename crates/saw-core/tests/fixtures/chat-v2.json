@@ -1,0 +1,81 @@
+{
+  "format": "saw-chat",
+  "version": 2,
+  "entries": [
+    {
+      "from": "user",
+      "text": "make it busier\nand a bit faster"
+    },
+    {
+      "from": "claude",
+      "text": "Here are two takes; “quoted” text survives.",
+      "proposal": {
+        "outcome": "accepted",
+        "variation": "Busy",
+        "added": 12,
+        "undone": false,
+        "tracks": [
+          {
+            "name": "Bass “low”",
+            "notes": 8,
+            "kinds": [
+              {
+                "kind": "new",
+                "notes": 8
+              }
+            ]
+          },
+          {
+            "name": "Drums",
+            "notes": 4,
+            "kinds": [
+              {
+                "kind": "moved",
+                "notes": 3
+              },
+              {
+                "kind": "louder",
+                "notes": 2
+              }
+            ]
+          }
+        ]
+      },
+      "settings": [
+        {
+          "changes": [
+            "Tempo 120 → 126 bpm"
+          ],
+          "undone": false
+        },
+        {
+          "changes": [
+            "Length 4 → 8 bars"
+          ],
+          "undone": true
+        }
+      ]
+    },
+    {
+      "from": "claude",
+      "text": "Another go.",
+      "proposal": {
+        "outcome": "discarded"
+      }
+    },
+    {
+      "from": "claude",
+      "text": "One note.",
+      "proposal": {
+        "outcome": "accepted",
+        "variation": null,
+        "added": 1,
+        "undone": true
+      }
+    },
+    {
+      "from": "notice",
+      "text": "The reply was cut off before it finished."
+    }
+  ]
+}

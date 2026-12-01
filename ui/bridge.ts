@@ -154,8 +154,19 @@ export interface SavedChatEntry {
 }
 
 export type PastProposal =
-  | { outcome: "accepted"; variation: string | null; added: number; undone: boolean }
+  | { outcome: "accepted"; variation: string | null; added: number; undone: boolean; tracks?: PastTrackChange[] }
   | { outcome: "discarded" };
+
+export interface PastTrackChange {
+  name: string;
+  notes: number;
+  kinds: PastKindOfChange[];
+}
+
+export interface PastKindOfChange {
+  kind: string;
+  notes: number;
+}
 
 export interface PastSettingsChange {
   changes: string[];

@@ -551,17 +551,36 @@ fn an_empty_marker_names_no_project() {
 
 mod chat {
     use super::*;
-    use saw_core::storage::{ChatEntry, PastProposal, PastSettingsChange, Speaker};
+    use saw_core::storage::{ChatEntry, PastKindOfChange, PastProposal, PastSettingsChange, PastTrackChange, Speaker};
 
     fn says(from: Speaker, text: &str) -> ChatEntry {
         ChatEntry { from, text: text.to_string(), proposal: None, settings: Vec::new() }
     }
 
+    fn kind(kind: &str, notes: u32) -> PastKindOfChange {
+        PastKindOfChange { kind: kind.to_string(), notes }
+    }
+
+    fn rows_of_the_busy_take() -> Vec<PastTrackChange> {
+        vec![
+            PastTrackChange { name: "Bass “low”".to_string(), notes: 8, kinds: vec![kind("new", 8)] },
+            PastTrackChange { name: "Drums".to_string(), notes: 4, kinds: vec![kind("moved", 3), kind("louder", 2)] },
+        ]
+    }
+
     fn conversation_with_every_kind_of_entry_and_card() -> Vec<ChatEntry> {
+        with_the_busy_take_broken_down_as(rows_of_the_busy_take())
+    }
+
+    fn as_version_1_saved_it() -> Vec<ChatEntry> {
+        with_the_busy_take_broken_down_as(Vec::new())
+    }
+
+    fn with_the_busy_take_broken_down_as(tracks: Vec<PastTrackChange>) -> Vec<ChatEntry> {
         vec![
             says(Speaker::User, "make it busier\nand a bit faster"),
             ChatEntry {
-                proposal: Some(PastProposal::Accepted { variation: Some("Busy".to_string()), added: 12, undone: false }),
+                proposal: Some(PastProposal::Accepted { variation: Some("Busy".to_string()), added: 12, undone: false, tracks }),
                 settings: vec![
                     PastSettingsChange { changes: vec!["Tempo 120 → 126 bpm".to_string()], undone: false },
                     PastSettingsChange { changes: vec!["Length 4 → 8 bars".to_string()], undone: true },
@@ -570,7 +589,7 @@ mod chat {
             },
             ChatEntry { proposal: Some(PastProposal::Discarded), ..says(Speaker::Claude, "Another go.") },
             ChatEntry {
-                proposal: Some(PastProposal::Accepted { variation: None, added: 1, undone: true }),
+                proposal: Some(PastProposal::Accepted { variation: None, added: 1, undone: true, tracks: Vec::new() }),
                 ..says(Speaker::Claude, "One note.")
             },
             says(Speaker::Notice, "The reply was cut off before it finished."),
@@ -592,7 +611,7 @@ mod chat {
         let folder = song_folder("chat-text");
         storage::save_chat(&folder, &conversation_with_every_kind_of_entry_and_card()).unwrap();
         let text = fs::read_to_string(folder.join("chat.json")).unwrap();
-        assert!(text.starts_with("{\n  \"format\": \"saw-chat\",\n  \"version\": 1,\n"), "{text}");
+        assert!(text.starts_with("{\n  \"format\": \"saw-chat\",\n  \"version\": 2,\n"), "{text}");
         assert!(text.contains("\"from\": \"user\""), "{text}");
         assert!(text.contains("\"outcome\": \"accepted\""), "{text}");
         assert!(text.contains("\"outcome\": \"discarded\""), "{text}");
@@ -603,7 +622,68 @@ mod chat {
     fn the_chat_file_text_is_unchanged_byte_for_byte() {
         let folder = song_folder("chat-bytes");
         storage::save_chat(&folder, &conversation_with_every_kind_of_entry_and_card()).unwrap();
-        assert_eq!(fs::read_to_string(folder.join("chat.json")).unwrap(), include_str!("fixtures/chat.json"));
+        assert_eq!(fs::read_to_string(folder.join("chat.json")).unwrap(), include_str!("fixtures/chat-v2.json"));
+    }
+
+    fn opened_from(name: &str, text: &str) -> Result<Vec<ChatEntry>, StorageError> {
+        let folder = song_folder(name);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("chat.json"), text).unwrap();
+        storage::open_chat(&folder)
+    }
+
+    #[test]
+    fn a_version_1_chat_file_opens_to_the_same_entries() {
+        assert_eq!(opened_from("chat-version-1", include_str!("fixtures/chat.json")).unwrap(), as_version_1_saved_it());
+    }
+
+    #[test]
+    fn a_version_1_card_reads_without_rows_as_its_total_only() {
+        let opened = opened_from("chat-version-1-card", include_str!("fixtures/chat.json")).unwrap();
+        let Some(PastProposal::Accepted { added, tracks, .. }) = &opened[1].proposal else {
+            panic!("{opened:?}")
+        };
+        assert_eq!((*added, tracks.as_slice()), (12, [].as_slice()));
+    }
+
+    #[test]
+    fn a_version_2_card_keeps_each_tracks_name_as_proposed_and_its_kinds_of_change() {
+        let opened = opened_from("chat-version-2-card", include_str!("fixtures/chat-v2.json")).unwrap();
+        let Some(PastProposal::Accepted { tracks, .. }) = &opened[1].proposal else {
+            panic!("{opened:?}")
+        };
+        assert_eq!(tracks, &rows_of_the_busy_take());
+    }
+
+    #[test]
+    fn a_row_without_its_name_count_or_kinds_is_damage() {
+        let card = |row: &str| {
+            format!(
+                r#"{{"format": "saw-chat", "version": 2, "entries": [
+                    {{"from": "claude", "text": "Here.", "proposal": {{"outcome": "accepted", "variation": null, "added": 2, "undone": false, "tracks": [{row}]}}}}
+                ]}}"#
+            )
+        };
+        let whole = r#"{"name": "Bass", "notes": 2, "kinds": [{"kind": "new", "notes": 2}]}"#;
+        assert!(opened_from("chat-whole-row", &card(whole)).is_ok());
+        for half in [
+            r#"{"notes": 2, "kinds": []}"#,
+            r#"{"name": "Bass", "kinds": []}"#,
+            r#"{"name": "Bass", "notes": 2}"#,
+            r#"{"name": "Bass", "notes": 2, "kinds": [{"kind": "new"}]}"#,
+        ] {
+            let error = opened_from("chat-half-row", &card(half)).unwrap_err();
+            assert!(error.to_string().starts_with("it is damaged: the chat file is not laid out as expected ("), "{half}: {error}");
+        }
+    }
+
+    #[test]
+    fn a_chat_file_from_a_newer_saw_is_refused_with_the_newer_version_words() {
+        let error = opened_from("chat-version-3", r#"{"format": "saw-chat", "version": 3, "entries": []}"#).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "it was made by a newer version of SAW (file format 3; this version reads up to 2)"
+        );
     }
 
     #[test]
@@ -627,7 +707,7 @@ mod chat {
     }
 
     fn written_by_hand(folder: &Path, entries: &[ChatEntry]) {
-        let file = json!({ "format": "saw-chat", "version": 1, "entries": entries });
+        let file = json!({ "format": "saw-chat", "version": 2, "entries": entries });
         fs::create_dir_all(folder).unwrap();
         fs::write(folder.join("chat.json"), serde_json::to_string(&file).unwrap()).unwrap();
     }
@@ -646,6 +726,30 @@ mod chat {
         assert_eq!(storage::open_chat(&folder).unwrap_err().to_string(), HELD);
 
         written_by_hand(&folder, &vec![says(Speaker::User, ""); storage::MAX_CHAT_ITEMS + 1]);
+        assert_eq!(storage::open_chat(&folder).unwrap_err().to_string(), HELD);
+    }
+
+    fn one_accepted_card_of(rows: usize, kinds_in_the_first: usize) -> Vec<ChatEntry> {
+        let row = PastTrackChange { name: String::new(), notes: 0, kinds: Vec::new() };
+        let mut tracks = vec![row; rows];
+        tracks[0].kinds = vec![kind("new", 0); kinds_in_the_first];
+        let proposal = PastProposal::Accepted { variation: None, added: 0, undone: false, tracks };
+        vec![ChatEntry { proposal: Some(proposal), ..says(Speaker::Claude, "") }]
+    }
+
+    #[test]
+    fn each_row_of_a_card_and_each_kind_in_it_counts_toward_what_saw_shows() {
+        let folder = song_folder("chat-too-many-rows");
+        let the_entry = 1;
+        let as_much_in_rows = one_accepted_card_of(storage::MAX_CHAT_ITEMS - the_entry, 0);
+        written_by_hand(&folder, &as_much_in_rows);
+        assert_eq!(storage::open_chat(&folder).unwrap(), as_much_in_rows);
+
+        written_by_hand(&folder, &one_accepted_card_of(storage::MAX_CHAT_ITEMS - the_entry + 1, 0));
+        assert_eq!(storage::open_chat(&folder).unwrap_err().to_string(), HELD);
+
+        let the_entry_and_its_row = 2;
+        written_by_hand(&folder, &one_accepted_card_of(1, storage::MAX_CHAT_ITEMS - the_entry_and_its_row + 1));
         assert_eq!(storage::open_chat(&folder).unwrap_err().to_string(), HELD);
     }
 
@@ -679,7 +783,7 @@ mod chat {
         );
         assert_eq!(
             with_file(r#"{"format": "saw-chat", "version": 3, "entries": "whatever"}"#),
-            StorageError::NewerVersion { found: 3, supported: 1 }
+            StorageError::NewerVersion { found: 3, supported: 2 }
         );
         let odd = with_file(r#"{"format": "saw-chat", "version": 1, "entries": [{"from": "nobody", "text": "hi"}]}"#);
         assert!(odd.to_string().starts_with("it is damaged: the chat file is not laid out as expected ("), "{odd}");
@@ -696,7 +800,7 @@ mod chat {
         assert_eq!(
             storage::open_chat(&folder).unwrap(),
             vec![ChatEntry {
-                proposal: Some(PastProposal::Accepted { variation: None, added: 2, undone: false }),
+                proposal: Some(PastProposal::Accepted { variation: None, added: 2, undone: false, tracks: Vec::new() }),
                 ..says(Speaker::Claude, "Here.")
             }]
         );

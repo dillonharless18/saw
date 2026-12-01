@@ -39,7 +39,7 @@ fn a_file_padded_with_values_saw_does_not_read_opens_without_holding_them_all_in
     let said = vec![ChatEntry {
         from: Speaker::Claude,
         text: "Here.".to_string(),
-        proposal: Some(PastProposal::Accepted { variation: None, added: 1, undone: false }),
+        proposal: Some(PastProposal::Accepted { variation: None, added: 1, undone: false, tracks: Vec::new() }),
         settings: Vec::new(),
     }];
     storage::save_chat(&folder, &said).unwrap();

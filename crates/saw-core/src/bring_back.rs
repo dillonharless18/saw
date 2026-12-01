@@ -172,12 +172,8 @@ impl NotesNow {
     }
 
     fn with_the_pairs_still_there(&self, part: &Part) -> Option<Repaired> {
-        let (taken_now, proposed): (Vec<TimelineNote>, Vec<Note>) = part
-            .removed
-            .iter()
-            .zip(&part.added)
-            .filter_map(|(note, proposed)| Some((self.first_heard(note, part)?, *proposed)))
-            .unzip();
+        let (taken_now, proposed): (Vec<TimelineNote>, Vec<Note>) =
+            part.paired.iter().filter_map(|(note, proposed)| Some((self.first_heard(note, part)?, *proposed))).unzip();
         if taken_now.is_empty() {
             return None;
         }

@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 
 import type { Hearing, KindCount, KindOfChangeView, PickRow, ProposalView, SetAsideView, TrackId, TrackRow, VariationView } from "../bridge";
 import {
@@ -65,17 +65,23 @@ function Total({ tracks, lead = "" }: { tracks: readonly TrackRow[]; lead?: stri
   );
 }
 
+function TrackList({ count, children }: { count: number; children: ReactNode }) {
+  return count > 0 ? (
+    <ul className="proposal-tracks" aria-label="Tracks">
+      {children}
+    </ul>
+  ) : null;
+}
+
 function ChangeSummary({ tracks, kinds, lead = "" }: { tracks: readonly TrackRow[]; kinds: readonly KindOfChangeView[]; lead?: string }) {
   return (
     <>
       <Total tracks={tracks} lead={lead} />
-      {tracks.length > 0 && (
-        <ul className="proposal-tracks" aria-label="Tracks">
-          {tracks.map((row, place) => (
-            <li key={place}>{rowInWords(kinds, row)}</li>
-          ))}
-        </ul>
-      )}
+      <TrackList count={tracks.length}>
+        {tracks.map((row, place) => (
+          <li key={place}>{rowInWords(kinds, row)}</li>
+        ))}
+      </TrackList>
     </>
   );
 }
@@ -103,16 +109,14 @@ function PickedSummary({ open, kinds, onPick }: { open: ProposalView; kinds: rea
   return (
     <>
       <Total tracks={open.tracks} />
-      {open.tracks.length > 0 && (
-        <ul className="proposal-tracks" aria-label="Tracks">
-          {open.tracks.map((row) => (
-            <li key={row.trackId}>
-              <span>{rowInWords(kinds, row)}</span>
-              {offered && <RowPicks row={row} variations={open.variations} onPick={onPick} />}
-            </li>
-          ))}
-        </ul>
-      )}
+      <TrackList count={open.tracks.length}>
+        {open.tracks.map((row) => (
+          <li key={row.trackId}>
+            <span>{rowInWords(kinds, row)}</span>
+            {offered && <RowPicks row={row} variations={open.variations} onPick={onPick} />}
+          </li>
+        ))}
+      </TrackList>
     </>
   );
 }

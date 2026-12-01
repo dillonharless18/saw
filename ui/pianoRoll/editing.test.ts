@@ -23,6 +23,7 @@ import {
 import { padRows, semitoneRows, type Viewport } from "./geometry";
 
 const SIXTEENTH = 240;
+const inTheProject = { lengthTicks: 7_680 };
 
 describe("snapping a click to the grid", () => {
   it("lands at the start of the grid step the click falls in", () => {
@@ -195,27 +196,27 @@ describe("what a drag in progress would do", () => {
   });
 
   it("moves by the grid steps and rows the pointer has travelled", () => {
-    expect(dragPreview(dragOf("move", { x: 148, y: 190 }), 7_680, view, SIXTEENTH)).toEqual({
+    expect(dragPreview(dragOf("move", { x: 148, y: 190 }), inTheProject, view, SIXTEENTH)).toEqual({
       move: { deltaTicks: 480, deltaRows: 2 },
     });
   });
 
   it("resizes the grabbed note's end to the grid line nearest the pointer", () => {
-    expect(dragPreview(dragOf("resize", { x: 124, y: 230 }), 7_680, view, SIXTEENTH)).toEqual({ resize: 240 });
+    expect(dragPreview(dragOf("resize", { x: 124, y: 230 }), inTheProject, view, SIXTEENTH)).toEqual({ resize: 240 });
   });
 
   it("tells where each dragged note would land, and nothing for a box or with no drag", () => {
-    expect(dragEffect(dragOf("move", { x: 148, y: 190 }), 7_680, view, SIXTEENTH)).toEqual({
+    expect(dragEffect(dragOf("move", { x: 148, y: 190 }), inTheProject, view, SIXTEENTH)).toEqual({
       landedNotes: [{ ...note, startTick: 1_440, pitch: 62 }],
     });
-    expect(dragEffect(dragOf("box", { x: 148, y: 190 }), 7_680, view, SIXTEENTH)).toBeNull();
-    expect(dragEffect(null, 7_680, view, SIXTEENTH)).toBeNull();
-    expect(dragEffect(dragOf("move", { x: 148, y: 190 }), 7_680, null, SIXTEENTH)).toBeNull();
+    expect(dragEffect(dragOf("box", { x: 148, y: 190 }), inTheProject, view, SIXTEENTH)).toBeNull();
+    expect(dragEffect(null, inTheProject, view, SIXTEENTH)).toBeNull();
+    expect(dragEffect(dragOf("move", { x: 148, y: 190 }), inTheProject, null, SIXTEENTH)).toBeNull();
   });
 
   it("does nothing for a resize with no grabbed note, or a box", () => {
-    expect(dragPreview({ ...dragOf("resize", { x: 124, y: 230 }), grabbed: undefined }, 7_680, view, SIXTEENTH)).toEqual({});
-    expect(dragPreview(dragOf("box", { x: 300, y: 300 }), 7_680, view, SIXTEENTH)).toEqual({});
+    expect(dragPreview({ ...dragOf("resize", { x: 124, y: 230 }), grabbed: undefined }, inTheProject, view, SIXTEENTH)).toEqual({});
+    expect(dragPreview(dragOf("box", { x: 300, y: 300 }), inTheProject, view, SIXTEENTH)).toEqual({});
   });
 });
 
@@ -350,8 +351,8 @@ describe("what a finished gesture does", () => {
   it("shows the note being drawn while the pencil drags, and moves no selected notes", () => {
     const draw = gesture("draw", { x: 50, y: 230 }, { x: 115, y: 230 });
 
-    expect(dragPreview(draw, 7_680, view, SIXTEENTH)).toEqual({ draw: { pitch: 60, startTick: 480, durationTicks: 720 } });
-    expect(dragEffect(draw, 7_680, view, SIXTEENTH)).toBeNull();
+    expect(dragPreview(draw, inTheProject, view, SIXTEENTH)).toEqual({ draw: { pitch: 60, startTick: 480, durationTicks: 720 } });
+    expect(dragEffect(draw, inTheProject, view, SIXTEENTH)).toBeNull();
   });
 
   it("adds a shift-dragged box's notes to the selection, after the ones kept", () => {

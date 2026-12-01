@@ -274,7 +274,7 @@ export function rollPicture(scene: RollScene): RollPicture {
     removed: noteKeys(proposed?.removed ?? []),
     dragged: noteKeys(drag?.notes ?? []),
     hearingProposal,
-    preview: drag ? dragPreview(drag, project.lengthTicks, vp, grid) : {},
+    preview: drag ? dragPreview(drag, project, vp, grid) : {},
   };
   return {
     clearArea: { x: 0, y: 0, width: vp.width + gutter, height: vp.height },

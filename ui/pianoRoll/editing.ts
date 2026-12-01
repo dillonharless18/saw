@@ -83,11 +83,13 @@ export function drawnNote(from: Cell, to: Cell, lengthTicks: number, rows: Rows,
   return { pitch, startTick, durationTicks: endTick - startTick };
 }
 
-export function dragPreview(drag: Drag, lengthTicks: number, vp: Viewport, grid: number): DragDeltas {
+export type Timeline = Pick<ProjectView, "lengthTicks">;
+
+export function dragPreview(drag: Drag, timeline: Timeline, vp: Viewport, grid: number): DragDeltas {
   const from = pointToCell(drag.origin, vp);
   const to = pointToCell(drag.current, vp);
-  if (drag.kind === "draw") return { draw: drawnNote(from, to, lengthTicks, vp.rows, grid) };
-  if (drag.kind === "move") return { move: moveDelta(drag.notes, from, to, grid, moveBounds(lengthTicks, vp)) };
+  if (drag.kind === "draw") return { draw: drawnNote(from, to, timeline.lengthTicks, vp.rows, grid) };
+  if (drag.kind === "move") return { move: moveDelta(drag.notes, from, to, grid, moveBounds(timeline.lengthTicks, vp)) };
   if (drag.kind === "resize" && drag.grabbed) {
     return { resize: resizeDelta(drag.notes, drag.grabbed, from.tick, to.tick, grid) };
   }
@@ -152,7 +154,7 @@ export function gestureOutcome(
   vp: Viewport,
   grid: number,
 ): GestureOutcome {
-  const effect = dragPreview(done, project.lengthTicks, vp, grid);
+  const effect = dragPreview(done, project, vp, grid);
   if (done.kind === "draw") return drawOutcome(effect.draw, project);
   const clicked = isClick(done);
   if (clicked && done.grabbed) return { select: [refOf(done.grabbed)] };
@@ -218,9 +220,9 @@ export interface DragEffect {
   landedNotes: NoteView[];
 }
 
-export function dragEffect(drag: Drag | null, lengthTicks: number, vp: Viewport | null, grid: number): DragEffect | null {
+export function dragEffect(drag: Drag | null, timeline: Timeline, vp: Viewport | null, grid: number): DragEffect | null {
   if (!drag || isEmptyGridGesture(drag) || !vp) return null;
-  const effect = dragPreview(drag, lengthTicks, vp, grid);
+  const effect = dragPreview(drag, timeline, vp, grid);
   return { landedNotes: drag.notes.map((note) => landed(note, effect, vp.rows)) };
 }
 

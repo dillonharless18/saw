@@ -159,7 +159,7 @@ export function PianoRoll({
   }
   useEffect(() => {
     const { vp, project, grid } = latest.current;
-    reportPreview(dragEffect(drag, project.lengthTicks, vp, grid));
+    reportPreview(dragEffect(drag, project, vp, grid));
   }, [drag]);
   useEffect(() => () => reportPreview(null), []);
 

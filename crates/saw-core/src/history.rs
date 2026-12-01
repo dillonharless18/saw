@@ -58,6 +58,10 @@ impl History {
         self.undo.last().map(|step| step.id)
     }
 
+    pub(crate) fn undoes_next(&self, id: u64) -> bool {
+        self.undo_step_id() == Some(id)
+    }
+
     pub fn done_step_ids(&self) -> Vec<u64> {
         self.undo.iter().map(|step| step.id).collect()
     }

@@ -43,12 +43,16 @@ and canvas included, without starting the shell or the audio device.
 - A new command is a method on `Bridge`, a line in `tauriBridge`, a
   command in the shell, and a method in the fake.
 - A hand change that makes a step in the history leaves the page
-  through one gate, `handStep` in `ui/App.tsx`, which sends it with
-  `sendHandStep` (`ui/handStep.ts`). A new such command is also a kind
-  of `HandStep` and a case in `sendHandStep`. `ui/handStep.test.ts`
-  reads the page's sources and fails when anything else calls those
-  methods, so that one place can ask first before a hand change sets
-  an open proposal aside.
+  through one gate, `handStep` in `ui/App.tsx`, built by `askingFirst`
+  (`ui/handStep.ts`), which sends it with `sendHandStep`. A new such
+  command is also a kind of `HandStep`, a case in `sendHandStep` and one
+  in the shell's `hand_step`. `ui/handStep.test.ts` reads the page's
+  sources and fails when anything else calls those methods. While a
+  proposal is open the gate asks the core `wouldSetAside` first, and on a
+  yes asks the user. When the user keeps the proposal it sends nothing
+  and rejects with `KEPT_THE_PROPOSAL`, which is not a refusal: `show`
+  and `showOrSay` take it as nothing changed, and a new caller of the
+  gate must too.
 - The fake's answers are stand-ins, not the core's rules: where a test
   needs the core's own words or behaviour, the fake copies them, and
   the core's tests are what pin them. `ui/testing/fakeBridge.test.ts`

@@ -1212,7 +1212,7 @@ impl Session {
             HandStep::Edit(commands) => self.step_would_set_aside(open, Some(commands)),
             HandStep::Undo => self.step_would_set_aside(open, self.history.next_undo()),
             HandStep::Redo => self.step_would_set_aside(open, self.history.next_redo()),
-            HandStep::UndoStep(id) => self.history.undo_step_id() == Some(*id) && self.step_would_set_aside(open, self.history.next_undo()),
+            HandStep::UndoStep(id) => self.history.undoes_next(*id) && self.step_would_set_aside(open, self.history.next_undo()),
         }
     }
 
@@ -1282,7 +1282,7 @@ impl Session {
 
     pub fn undo_step(&mut self, id: u64) -> Result<bool, CommandError> {
         self.end_drag();
-        if self.history.undo_step_id() != Some(id) {
+        if !self.history.undoes_next(id) {
             return Ok(false);
         }
         self.undo().map(|undone| undone.is_some())

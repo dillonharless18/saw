@@ -20,9 +20,9 @@ so without help it would hang.
   `listed` and `open`; the real one lists through one midir client kept
   for the app's life and opens each input through a fresh client found
   by its port id, and the fake lists what a test plugs in.
-- **Inputs are told apart by port id, not by name,** so two keyboards of
-  the same model both open. A pure `plugged` step says what appeared and
-  what went. What went is dropped, which closes its connection. What
+- **Inputs are told apart by port id (`InputId`), not by name,** so two
+  keyboards of the same model both open. A pure `plugged` step says what
+  appeared and what went. What went is dropped, which closes its connection. What
   appeared is opened on a port number never used before, so a new input
   never takes on a gone one's half-read message or running status.
 - **An input that went while open sends all-keys-up.** The engine lets
@@ -31,8 +31,10 @@ so without help it would hang.
   later key-up goes nowhere. A key held on another keyboard at that
   moment is let go too: the router keys held notes by pitch, not by
   keyboard, and the case is rare.
-- **A refused input is not tried again until it goes and comes back,**
-  so a broken input does not fill the log every second.
+- **An input that would not open is tried again at each look,** so a
+  keyboard that failed to open just as it was plugged in still comes,
+  and a port number is used up only by an input that opened. Its
+  failure is logged once, not every second.
 - **The first MIDI client is made on the main thread at launch,** before
   the window. CoreMIDI refreshes its list of sources on the run loop of
   the thread that made the process's first client, and the main thread
@@ -46,5 +48,8 @@ so without help it would hang.
   to open it.
 - The `keyboards` lock is held while inputs are listed and opened, and
   the keys' lock is taken under it for all-keys-up (ADR 9).
-- Listing every second costs a call into CoreMIDI per source. If midir
+- Listing every second costs a call into CoreMIDI per source, and an
+  input that keeps refusing makes a midir client at each look. If midir
   gains a hot-plug callback, the watcher can go.
+- A keyboard pulled out and plugged back in within one look may keep its
+  CoreMIDI id and so is never seen to go: no all-keys-up is sent for it.

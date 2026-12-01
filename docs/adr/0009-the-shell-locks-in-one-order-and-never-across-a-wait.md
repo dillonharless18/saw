@@ -28,7 +28,7 @@ wait on any of this.
   MIDI input's own thread takes only the keyboard's lock, and never holds
   it across anything but pushing the keys, so it waits on no other lock.
 - The lock on the MIDI inputs opened (`keyboards`, which holds them open)
-  comes before the keyboard's lock and is taken with no other: the
+  is taken before the keyboard's lock and with no other lock: the
   `keyboards` command holds it only to copy their names, and the
   keyboard watcher (ADR 30) holds it while it lists and opens inputs and
   takes the keyboard's lock under it only to send all-keys-up.

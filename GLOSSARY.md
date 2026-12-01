@@ -21,7 +21,7 @@ A key pressed or let go on a keyboard, for one track, heard at once through that
 _Avoid_: Live note event, MIDI note, input note
 
 **MIDI keyboard**:
-Any MIDI input SAW opened at launch, a virtual one included, whose keys play as live keys. The toolbar names it; the code calls the inputs opened `Keyboards` and the launch log says `midi input`.
+Any MIDI input SAW has open, a virtual one included, whose keys play as live keys: those there at launch, and any plugged in since, until it is pulled out. The toolbar names it; the code calls the inputs opened `Keyboards` and the log says `midi input`.
 _Avoid_: MIDI device, controller, port
 
 **Pass**:

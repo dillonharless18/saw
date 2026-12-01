@@ -17,9 +17,12 @@ pub type KeysHeard = Arc<dyn Fn(Port, &[u8]) + Send + Sync>;
 
 pub type KeptOpen = Box<dyn Send>;
 
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct InputId(pub String);
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listed {
-    pub id: String,
+    pub id: InputId,
     pub name: String,
 }
 
@@ -29,8 +32,7 @@ pub trait KeyboardInput: Send {
 }
 
 struct Opened {
-    id: String,
-    name: String,
+    input: Listed,
     _kept_open: KeptOpen,
 }
 
@@ -39,35 +41,38 @@ pub struct Keyboards {
     heard: KeysHeard,
     keys: KeysShowing,
     open: Vec<Opened>,
-    refused: Vec<String>,
+    refused: Vec<InputId>,
     next_port: Port,
 }
 
 impl Keyboards {
     pub fn names(&self) -> Vec<String> {
-        self.open.iter().map(|opened| opened.name.clone()).collect()
+        self.open.iter().map(|opened| opened.input.name.clone()).collect()
     }
 
     pub fn look_again(&mut self) -> Option<Vec<String>> {
         let before = self.names();
-        let open = self.open.iter().map(|opened| opened.id.as_str()).collect::<Vec<_>>();
-        let Plugged { appeared, gone, lets_go } = plugged(&open, &self.refused, &self.input.listed());
-        self.open.retain(|opened| !gone.contains(&opened.id));
-        self.refused.retain(|id| !gone.contains(id));
-        if lets_go {
+        let open = self.open.iter().map(|opened| &opened.input.id).collect::<Vec<_>>();
+        let Plugged { appeared, gone } = plugged(&open, &self.input.listed());
+        self.open.retain(|opened| !gone.contains(&opened.input.id));
+        if !gone.is_empty() {
             self.keys.all_up();
         }
-        appeared.into_iter().for_each(|input| self.open_one(input));
+        let refused_before = mem::take(&mut self.refused);
+        appeared.into_iter().for_each(|input| self.open_one(input, &refused_before));
         Some(self.names()).filter(|names| *names != before)
     }
 
-    fn open_one(&mut self, input: Listed) {
-        let port = self.next_port;
-        self.next_port += 1;
-        match self.input.open(&input, port, Arc::clone(&self.heard)) {
-            Ok(kept_open) => self.open.push(Opened { id: input.id, name: input.name, _kept_open: kept_open }),
+    fn open_one(&mut self, input: Listed, refused_before: &[InputId]) {
+        match self.input.open(&input, self.next_port, Arc::clone(&self.heard)) {
+            Ok(kept_open) => {
+                self.next_port += 1;
+                self.open.push(Opened { input, _kept_open: kept_open });
+            }
             Err(error) => {
-                eprintln!("midi input {} left closed: {error}", input.name);
+                if !refused_before.contains(&input.id) {
+                    eprintln!("midi input {} left closed, to be tried again: {error}", input.name);
+                }
                 self.refused.push(input.id);
             }
         }
@@ -77,19 +82,14 @@ impl Keyboards {
 #[derive(Debug, PartialEq)]
 struct Plugged {
     appeared: Vec<Listed>,
-    gone: Vec<String>,
-    lets_go: bool,
+    gone: Vec<InputId>,
 }
 
-fn plugged(open: &[&str], refused: &[String], listed: &[Listed]) -> Plugged {
-    let still_listed = |id: &str| listed.iter().any(|input| input.id == id);
-    let known = |id: &str| open.contains(&id) || refused.iter().any(|refused| refused == id);
-    let gone_open = open.iter().filter(|id| !still_listed(id)).map(|id| id.to_string()).collect::<Vec<_>>();
-    let gone_refused = refused.iter().filter(|id| !still_listed(id)).cloned();
+fn plugged(open: &[&InputId], listed: &[Listed]) -> Plugged {
+    let still_listed = |id: &InputId| listed.iter().any(|input| input.id == *id);
     Plugged {
-        appeared: listed.iter().filter(|input| !known(&input.id)).cloned().collect(),
-        lets_go: !gone_open.is_empty(),
-        gone: gone_open.into_iter().chain(gone_refused).collect(),
+        appeared: listed.iter().filter(|input| !open.contains(&&input.id)).cloned().collect(),
+        gone: open.iter().filter(|id| !still_listed(id)).map(|id| (*id).clone()).collect(),
     }
 }
 
@@ -115,13 +115,13 @@ impl KeyboardInput for MidiInputs {
         client
             .ports()
             .iter()
-            .filter_map(|input| client.port_name(input).ok().map(|name| Listed { id: input.id(), name }))
+            .filter_map(|input| client.port_name(input).ok().map(|name| Listed { id: InputId(input.id()), name }))
             .collect()
     }
 
     fn open(&mut self, input: &Listed, port: Port, heard: KeysHeard) -> Result<KeptOpen, String> {
         let midi = MidiInput::new(CLIENT_NAME).map_err(|e| e.to_string())?;
-        let found = midi.find_port_by_id(&input.id).ok_or_else(|| format!("{} is no longer there", input.name))?;
+        let found = midi.find_port_by_id(&input.id.0).ok_or_else(|| format!("{} is no longer there", input.name))?;
         let connection = midi
             .connect(&found, INPUT_NAME, move |_stamp, bytes, _| heard(port, bytes), ())
             .map_err(|e| e.to_string())?;
@@ -131,11 +131,22 @@ impl KeyboardInput for MidiInputs {
 
 #[derive(Default)]
 struct FakeInputs {
-    listed: Vec<String>,
+    listed: Vec<Listed>,
+    plugged_in: usize,
     refusing: Vec<String>,
-    opened: BTreeMap<String, Port>,
-    tries: BTreeMap<String, usize>,
+    opened: BTreeMap<InputId, Port>,
     heard: Option<KeysHeard>,
+}
+
+impl FakeInputs {
+    fn plug_in(&mut self, name: &str) {
+        self.plugged_in += 1;
+        self.listed.push(Listed { id: InputId(format!("fake input {}", self.plugged_in)), name: name.to_string() });
+    }
+
+    fn first_named(&self, name: &str) -> Option<&Listed> {
+        self.listed.iter().find(|input| input.name == name)
+    }
 }
 
 #[derive(Clone, Default)]
@@ -143,7 +154,9 @@ pub struct FakeKeyboard(Arc<Mutex<FakeInputs>>);
 
 impl FakeKeyboard {
     pub fn named(names: &[&str]) -> Self {
-        FakeKeyboard(Arc::new(Mutex::new(FakeInputs { listed: owned(names), ..FakeInputs::default() })))
+        let keyboard = FakeKeyboard::default();
+        names.iter().for_each(|name| keyboard.plug_in(name));
+        keyboard
     }
 
     pub fn refusing(self, names: &[&str]) -> Self {
@@ -151,24 +164,27 @@ impl FakeKeyboard {
         self
     }
 
+    pub fn no_longer_refusing(&self, name: &str) {
+        locked(&self.0).refusing.retain(|refusing| refusing != name);
+    }
+
     pub fn plug_in(&self, name: &str) {
-        locked(&self.0).listed.push(name.to_string());
+        locked(&self.0).plug_in(name);
     }
 
     pub fn pull_out(&self, name: &str) {
         let mut inputs = locked(&self.0);
-        inputs.listed.retain(|listed| listed != name);
-        inputs.opened.remove(name);
-    }
-
-    pub fn tries_to_open(&self, name: &str) -> usize {
-        locked(&self.0).tries.get(name).copied().unwrap_or(0)
+        if let Some(gone) = inputs.first_named(name).map(|input| input.id.clone()) {
+            inputs.listed.retain(|input| input.id != gone);
+            inputs.opened.remove(&gone);
+        }
     }
 
     pub fn send(&self, name: &str, bytes: &[u8]) {
         let sent_to = {
             let inputs = locked(&self.0);
-            inputs.opened.get(name).copied().zip(inputs.heard.clone())
+            let port = inputs.first_named(name).and_then(|input| inputs.opened.get(&input.id).copied());
+            port.zip(inputs.heard.clone())
         };
         if let Some((port, heard)) = sent_to {
             heard(port, bytes);
@@ -178,16 +194,15 @@ impl FakeKeyboard {
 
 impl KeyboardInput for FakeKeyboard {
     fn listed(&mut self) -> Vec<Listed> {
-        locked(&self.0).listed.iter().map(|name| Listed { id: name.clone(), name: name.clone() }).collect()
+        locked(&self.0).listed.clone()
     }
 
     fn open(&mut self, input: &Listed, port: Port, heard: KeysHeard) -> Result<KeptOpen, String> {
         let mut inputs = locked(&self.0);
-        *inputs.tries.entry(input.name.clone()).or_default() += 1;
         if inputs.refusing.contains(&input.name) {
             return Err(format!("{} would not open", input.name));
         }
-        inputs.opened.insert(input.name.clone(), port);
+        inputs.opened.insert(input.id.clone(), port);
         inputs.heard = Some(heard);
         Ok(Box::new(()))
     }

@@ -448,7 +448,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     });
     bridge
       .keyboards()
-      .then((opened) => listHeard || setKeyboards(opened))
+      .then((opened) => {
+        if (!listHeard) setKeyboards(opened);
+      })
       .catch((error) => console.error("could not list the MIDI keyboards:", error));
     return unsubscribe;
   }, [bridge]);

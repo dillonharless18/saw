@@ -152,16 +152,24 @@ fn the_keyboards_keep_their_order_as_others_come_and_go() {
 }
 
 #[test]
-fn an_input_that_would_not_open_is_tried_again_only_once_it_comes_back() {
+fn an_input_that_would_not_open_is_tried_again_and_named_once_it_opens() {
     let keyboard = FakeKeyboard::named(&["Keystation 49", "Broken"]).refusing(&["Broken"]);
     let mut keyboards = watching(&keyboard);
-
     assert_eq!(keyboards.look_again(), None);
-    assert_eq!(keyboard.tries_to_open("Broken"), 1, "not tried again while it stays");
 
-    keyboard.pull_out("Broken");
-    assert_eq!(keyboards.look_again(), None, "its going changes no name");
-    keyboard.plug_in("Broken");
-    assert_eq!(keyboards.look_again(), None);
-    assert_eq!(keyboard.tries_to_open("Broken"), 2, "tried again once it came back");
+    keyboard.no_longer_refusing("Broken");
+
+    assert_eq!(keyboards.look_again(), Some(named(&["Keystation 49", "Broken"])));
+}
+
+#[test]
+fn two_keyboards_of_the_same_name_both_open_and_one_pulled_out_leaves_the_other() {
+    let keyboard = FakeKeyboard::named(&["Keystation 49"]);
+    let mut keyboards = watching(&keyboard);
+
+    keyboard.plug_in("Keystation 49");
+    assert_eq!(keyboards.look_again(), Some(named(&["Keystation 49", "Keystation 49"])));
+
+    keyboard.pull_out("Keystation 49");
+    assert_eq!(keyboards.look_again(), Some(named(&["Keystation 49"])));
 }

@@ -38,7 +38,10 @@ pub(crate) fn spawn_keyboard_watcher(app: AppHandle) {
                     let _ = app.emit(KEYBOARDS_EVENT, names);
                 }
                 Ok(None) => {}
-                Err(_) => return,
+                Err(error) => {
+                    eprintln!("midi inputs no longer looked for: {error}");
+                    return;
+                }
             }
         }
     });

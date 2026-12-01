@@ -51,6 +51,10 @@ fn delete(session: &mut Session, clip: ClipId) -> Result<(), String> {
         .map_err(|refusal| refusal.to_string())
 }
 
+fn note_ids_of(p: &Project, clip: ClipId) -> Vec<NoteId> {
+    p.clip(clip).expect("the clip is there").notes().iter().map(|(id, _)| *id).collect()
+}
+
 fn heard_from(p: &Project, clip: ClipId) -> usize {
     p.timeline_notes().iter().filter(|n| n.id.clip == clip).count()
 }
@@ -80,7 +84,7 @@ fn a_delete_by_hand_takes_the_clip_its_placement_and_its_notes_as_one_step() {
 fn undo_brings_the_clip_back_at_its_place_in_the_list_and_on_the_track_with_its_note_ids_and_redo_deletes_it_again() {
     let mut keys = keys();
     let before = keys.session.project().clone();
-    let ids_before: Vec<NoteId> = before.clip(keys.fill).unwrap().notes().iter().map(|(id, _)| *id).collect();
+    let ids_before = note_ids_of(&before, keys.fill);
     delete(&mut keys.session, keys.fill).unwrap();
 
     keys.session.undo().unwrap();
@@ -89,8 +93,7 @@ fn undo_brings_the_clip_back_at_its_place_in_the_list_and_on_the_track_with_its_
     assert_eq!(p, &before);
     assert_eq!(placed(p, keys.track)[1], (keys.fill, BAR_9, FOUR_BARS), "second on the track, as it was");
     assert_eq!(clip_ids_in_list_order(p), vec![keys.verse, keys.fill, keys.outro]);
-    let ids_after: Vec<NoteId> = p.clip(keys.fill).unwrap().notes().iter().map(|(id, _)| *id).collect();
-    assert_eq!(ids_after, ids_before);
+    assert_eq!(note_ids_of(p, keys.fill), ids_before);
     assert_eq!(heard_from(p, keys.fill), 3);
 
     keys.session.redo().unwrap();

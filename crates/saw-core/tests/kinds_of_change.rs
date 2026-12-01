@@ -1,8 +1,8 @@
 mod common;
 
-use common::{BAR, C4, C5, E4, EIGHTH, FIXTURE_CLIP_LENGTH, G4, Kinds, OneClip, QUARTER, add_sixteenth, kinds, one_clip_project, project_with};
+use common::{BAR, C4, C5, E4, EIGHTH, FIXTURE_CLIP_LENGTH, G4, Kinds, OneClip, QUARTER, add_sixteenth, kinds, one_clip_project, project_with, ref_of_note_at};
 use saw_core::{
-    BarsCopy, Clip, Command, Note, NoteRef, NotesWrite, Pad, Session, Sound, TrackChange, TrackId, Transform, TransformTarget, Variation,
+    BarsCopy, Clip, Command, Note, NotesWrite, Pad, Session, Sound, TrackChange, Transform, TransformTarget, Variation,
 };
 
 fn rows(variation: &Variation) -> Vec<(String, usize, Kinds)> {
@@ -24,10 +24,6 @@ fn synth_with_c4_and_e4_in_bar_3_and_g4_in_bar_4() -> Session {
 
 fn bar_3_of(track: &str) -> TransformTarget<'_> {
     TransformTarget::Bars { track, start_bar: 3, end_bar: 3 }
-}
-
-fn ref_of_note_at(s: &Session, track: TrackId, start_tick: u64) -> NoteRef {
-    s.project().timeline_notes().iter().find(|n| n.track == track && n.start_tick == start_tick).expect("a note starts there").id
 }
 
 const BAR_3: u64 = 2 * BAR;

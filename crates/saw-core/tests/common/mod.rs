@@ -2,7 +2,7 @@
 
 pub mod counting;
 
-use saw_core::{Clip, ClipId, Command, Note, NoteId, NoteRef, Part, Project, Session, TimeSignature, TrackId};
+use saw_core::{Clip, ClipId, Command, Note, NoteId, NoteRef, NotesWrite, Part, Project, Session, TimeSignature, TrackId};
 use serde_json::Value;
 
 pub const C4: u8 = 60;
@@ -67,6 +67,18 @@ pub type Kinds = Vec<(&'static str, usize)>;
 
 pub fn kinds(part: &Part) -> Kinds {
     part.changed.kinds.iter().map(|count| (count.kind.name, count.notes)).collect()
+}
+
+pub fn labelled<'a>(track: &'a str, notes: &'a str, label: &'a str, into: Option<u32>) -> NotesWrite<'a> {
+    NotesWrite { variation: Some(label), into, ..NotesWrite::new(track, 3, 3, notes) }
+}
+
+pub fn ids_set_aside(s: &Session) -> Vec<u32> {
+    s.set_aside().iter().map(|kept| kept.proposal.id).collect()
+}
+
+pub fn ref_of_note_at(s: &Session, track: TrackId, start_tick: u64) -> NoteRef {
+    s.project().timeline_notes().iter().find(|n| n.track == track && n.start_tick == start_tick).expect("a note starts there").id
 }
 
 pub fn add_a_quarter_by_hand(s: &mut Session, track: TrackId, pitch: u8, start_tick: u64) {

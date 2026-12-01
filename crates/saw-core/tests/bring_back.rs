@@ -3,8 +3,8 @@ mod common;
 use std::time::Duration;
 
 use common::{
-    BAR, C4, C5, E4, EIGHTH, FIXTURE_CLIP_END, FIXTURE_CLIP_LENGTH, FIXTURE_CLIP_START, G4, OneClip, QUARTER, add_sixteenth, clip_names, kinds,
-    one_clip_project, project_with, refs, summary,
+    BAR, C4, C5, E4, EIGHTH, FIXTURE_CLIP_END, FIXTURE_CLIP_LENGTH, FIXTURE_CLIP_START, G4, OneClip, QUARTER, add_sixteenth, clip_names, ids_set_aside, kinds,
+    labelled, one_clip_project, project_with, ref_of_note_at, refs, summary,
 };
 use saw_core::{
     BarsCopy, BringBackError, Clip, Command, Hearing, Note, NoteRef, NotesWrite, Part, Proposal, Session, Sound, Takes, TrackId, Transform,
@@ -50,10 +50,6 @@ fn written(s: &mut Session, write: NotesWrite) -> Proposal {
     s.write_notes(write).unwrap().clone()
 }
 
-fn labelled<'a>(track: &'a str, notes: &'a str, label: &'a str, into: Option<u32>) -> NotesWrite<'a> {
-    NotesWrite { variation: Some(label), into, ..NotesWrite::new(track, 3, 3, notes) }
-}
-
 fn joining<'a>(track: &'a str, start_bar: u32, end_bar: u32, notes: &'a str, into: u32) -> NotesWrite<'a> {
     NotesWrite { into: Some(into), ..NotesWrite::new(track, start_bar, end_bar, notes) }
 }
@@ -62,14 +58,6 @@ fn written_and_rejected(s: &mut Session, write: NotesWrite) -> Proposal {
     let open = written(s, write);
     s.reject();
     open
-}
-
-fn ids_set_aside(s: &Session) -> Vec<u32> {
-    s.set_aside().iter().map(|kept| kept.proposal.id).collect()
-}
-
-fn ref_of_note_at(s: &Session, track: TrackId, start_tick: u64) -> NoteRef {
-    s.project().timeline_notes().iter().find(|n| n.track == track && n.start_tick == start_tick).expect("a note starts there").id
 }
 
 type AsItStands = (Vec<(u8, u64, u64, u8)>, Option<Proposal>, Vec<u32>, Vec<u64>, Hearing);

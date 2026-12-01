@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
-use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, kinds, project_with};
+use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, kinds, labelled, project_with};
 use saw_core::storage::{self, ChatEntry, PastProposal, PastSettingsChange, Speaker};
 use saw_core::{BarsCopy, Clip, Command, Note, NotesWrite, Project, Session, SetAside, Takes, TimelineNote, TrackId, Transform, TransformTarget, WhySetAside};
 
@@ -55,10 +55,6 @@ fn transformed_and_rejected(s: &mut Session) -> u32 {
     let id = s.transform_notes(bar_3, Transform::Transpose { semitones: 2 }).unwrap().id;
     s.reject();
     id
-}
-
-fn labelled<'a>(track: &'a str, notes: &'a str, label: &'a str, into: Option<u32>) -> NotesWrite<'a> {
-    NotesWrite { variation: Some(label), into, ..NotesWrite::new(track, 3, 3, notes) }
 }
 
 fn two_variations_on_two_tracks_with_bass_picked_apart(fixture: &mut SynthAndBass) -> u32 {

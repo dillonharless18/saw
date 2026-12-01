@@ -2,7 +2,7 @@ mod common;
 
 use std::time::SystemTime;
 
-use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, add_sixteenth, four_four, project_with};
+use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, add_sixteenth, four_four, ids_set_aside, project_with};
 use saw_core::{
     BarsCopy, Clip, Command, Hearing, MAX_SET_ASIDE, MAX_SET_ASIDE_NOTES, Note, NotesWrite, Project, Proposal, ProjectSettings, Session, Takes, TrackChange, TrackId,
     Transform, TransformTarget, WhySetAside,
@@ -50,10 +50,6 @@ fn copy_bar_3_to_bar_4() -> BarsCopy<'static> {
 fn newest_set_aside(s: &Session) -> (&Proposal, WhySetAside) {
     let newest = s.set_aside().first().expect("a proposal was set aside");
     (&newest.proposal, newest.why)
-}
-
-fn ids_set_aside(s: &Session) -> Vec<u32> {
-    s.set_aside().iter().map(|kept| kept.proposal.id).collect()
 }
 
 #[test]

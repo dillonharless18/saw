@@ -234,17 +234,20 @@ describe("a saved card's rows", () => {
 
   const earlier = (proposal: SavedChatEntry["proposal"]): SavedChatEntry[] => [{ from: "claude", text: "Done.", proposal }];
 
+  const shownEarlier = (proposal: SavedChatEntry["proposal"], kept: KeptFromEarlier = NOTHING_KEPT) => {
+    render(<EarlierConversation earlier={earlier(proposal)} kinds={KINDS_OF_CHANGE} kept={kept} />);
+    return screen.getByRole("group", { name: "Proposed change" });
+  };
+
   it("are shown again when the conversation is opened", () => {
-    render(<EarlierConversation earlier={earlier({ outcome: "accepted", variation: null, added: 6, undone: false, tracks: BUSY })} kinds={KINDS_OF_CHANGE} kept={NOTHING_KEPT} />);
-    const card = screen.getByRole("group", { name: "Proposed change" });
+    const card = shownEarlier({ outcome: "accepted", variation: null, added: 6, undone: false, tracks: BUSY });
 
     expect(header(card)).toBe("Proposed change: 6 notes changed, on 2 tracks.");
     expect(rows(card)).toEqual(BUSY_ROWS);
   });
 
   it("are not in a version-1 file, whose card shows its total only", () => {
-    render(<EarlierConversation earlier={earlier({ outcome: "accepted", variation: null, added: 2, undone: false })} kinds={KINDS_OF_CHANGE} kept={NOTHING_KEPT} />);
-    const card = screen.getByRole("group", { name: "Proposed change" });
+    const card = shownEarlier({ outcome: "accepted", variation: null, added: 2, undone: false });
 
     expect(header(card)).toBe("Proposed change");
     expect(rows(card)).toEqual([]);
@@ -254,8 +257,7 @@ describe("a saved card's rows", () => {
   it("are shown on a set-aside card from an earlier session while its proposal is kept, which offers Bring back", () => {
     const broughtBack: number[] = [];
     const kept = { ...NOTHING_KEPT, setAside: [{ ...keptOffering(0), id: 7, why: "saved" as const }], onBringBack: (id: number) => broughtBack.push(id) };
-    render(<EarlierConversation earlier={earlier({ outcome: "setaside", id: 7 })} kinds={KINDS_OF_CHANGE} kept={kept} />);
-    const card = screen.getByRole("group", { name: "Proposed change" });
+    const card = shownEarlier({ outcome: "setaside", id: 7 }, kept);
 
     expect(rows(card)).toEqual(BUSY_ROWS);
     expect(card.textContent).toContain("Set aside when the project was closed");
@@ -264,8 +266,7 @@ describe("a saved card's rows", () => {
   });
 
   it("are not shown on a set-aside card whose proposal is no longer kept, which reads Discarded", () => {
-    render(<EarlierConversation earlier={earlier({ outcome: "setaside", id: 7 })} kinds={KINDS_OF_CHANGE} kept={NOTHING_KEPT} />);
-    const card = screen.getByRole("group", { name: "Proposed change" });
+    const card = shownEarlier({ outcome: "setaside", id: 7 });
 
     expect(header(card)).toBe("Proposed change");
     expect(rows(card)).toEqual([]);

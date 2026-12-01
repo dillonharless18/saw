@@ -10,7 +10,7 @@ use crate::each_track_on_its_own_strip::{
 use crate::gains::Gains;
 use crate::pan::Pan;
 use crate::stereo::Stereo;
-use crate::Sequence;
+use crate::{AudioProcessor, Sequence};
 
 const ONE_CHANNEL: usize = 1;
 const TWO_CHANNELS: usize = 2;
@@ -88,6 +88,19 @@ fn tracks_at_centre_sound_on_both_sides_alike_and_as_they_did_before_the_strips(
     }
 }
 
+fn first_strips_gains_each_frame(processor: &mut AudioProcessor, count: usize) -> Vec<Gains> {
+    (0..count)
+        .map(|_| {
+            processor.next_frame();
+            processor.strips.gains()[FIRST]
+        })
+        .collect()
+}
+
+fn largest_side_step(from: Gains, to: Gains) -> f32 {
+    (to.left - from.left).abs().max((to.right - from.right).abs())
+}
+
 #[test]
 fn a_pan_change_during_a_held_note_glides_its_gains_over_the_glide_time_with_no_jump() {
     let (p, track) = one_synth_track();
@@ -97,16 +110,11 @@ fn a_pan_change_during_a_held_note_glides_its_gains_over_the_glide_time_with_no_
 
     handle.load(Sequence::from_project(&p, SAMPLE_RATE).panned(track, Pan::HARD_RIGHT));
     processor.apply_pending_commands();
-    let gliding: Vec<Gains> = (0..SETTLED_AFTER_THE_GLIDE)
-        .map(|_| {
-            processor.next_frame();
-            processor.strips.gains()[FIRST]
-        })
-        .collect();
+    let gliding = first_strips_gains_each_frame(&mut processor, SETTLED_AFTER_THE_GLIDE);
 
     let steps = std::iter::once(at_centre).chain(gliding.iter().copied()).collect::<Vec<_>>();
     for (at, pair) in steps.windows(2).enumerate() {
-        let moved = (pair[1].left - pair[0].left).abs().max((pair[1].right - pair[0].right).abs());
+        let moved = largest_side_step(pair[0], pair[1]);
         assert!(moved <= A_GLIDES_SHARE_OF_THE_WAY_EACH_FRAME * at_centre.left, "frame {at}: moved {moved} in one frame");
     }
     let after_one_glide = gliding[A_GLIDE - 1].left / at_centre.left;

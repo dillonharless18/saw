@@ -1,7 +1,7 @@
 mod common;
 
-use common::{BAR, C4, E4, QUARTER, add_sixteenth, four_four_bars_long, quarter_note};
-use saw_core::{BarsCopy, Clip, ClipId, ClipPlacement, Command, CommandError, CopyError, HeardNote, NoteRef, NotesWrite, Project, Session, TrackId, WriteError};
+use common::{BAR, C4, E4, QUARTER, add_sixteenth, four_four_bars_long, quarter_note, refs};
+use saw_core::{BarsCopy, Clip, ClipId, ClipPlacement, Command, CommandError, CopyError, HeardNote, NotesWrite, Project, Session, TrackId, WriteError};
 
 const BARS: u32 = 16;
 const BAR_3: u64 = 2 * BAR;
@@ -69,7 +69,7 @@ fn a_one_bar_loop_over_eight_bars_is_heard_eight_times_while_timeline_notes_hold
 fn every_repeat_of_a_note_is_that_note_of_the_clip_with_its_own_length_and_velocity() {
     let looped = looping_over_eight_bars();
     let p = looped.session.project();
-    let source: Vec<NoteRef> = p.timeline_notes().iter().map(|n| n.id).collect();
+    let source = refs(p);
 
     let repeats: Vec<HeardNote> = p.heard_notes().into_iter().filter(|heard| heard.repeat).collect();
 

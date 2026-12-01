@@ -1,6 +1,6 @@
 mod common;
 
-use common::{C4, SIXTEENTH, saved_json};
+use common::{C4, SIXTEENTH, four_four, saved_json};
 use saw_core::{
     Clip, Command, CommandError, MixChange, MixError, Note, NotesWrite, Project, REST_VOLUME, Session, Sound, TimeSignature, TrackId,
     TrackSetting,
@@ -461,7 +461,7 @@ const HALF_WAY_UP_THE_FADER: f32 = 0.5;
 const A_QUARTER_OF_FULL_LEVEL: f32 = 0.25;
 
 fn bass_and_keys_each_with_a_note() -> (Project, TrackId, TrackId) {
-    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    let mut p = four_four();
     let bass = p.add_track_playing("Bass", Sound::Bass);
     let keys = p.add_track_playing("Keys", Sound::ElectricPiano);
     for (track, pitch) in [(bass, C4 - TWO_OCTAVES), (keys, C4)] {

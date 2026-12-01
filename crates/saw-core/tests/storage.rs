@@ -3,7 +3,7 @@ mod common;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use common::{BAR, C4, E4, EIGHTH, clip_names, glide_ms_of, gliding_for, reopened_with_glide_ms, saved_json, saved_track, summary, track_in};
+use common::{BAR, C4, E4, EIGHTH, clip_names, four_four, glide_ms_of, gliding_for, reopened_with_glide_ms, saved_json, saved_track, summary, track_in};
 use saw_core::storage::{self, StorageError};
 use saw_core::{Clip, ClipPlacement, Command, Key, MAX_CLIP_NAME_CHARS, MAX_TRACK_NAME_CHARS, Note, NotesWrite, Project, Session, Sound, TimeSignature, TrackId, TrackSetting};
 use serde_json::{Value, json};
@@ -1103,7 +1103,7 @@ fn a_project_that_would_not_open_again_is_not_saved_and_the_saved_one_is_kept() 
     let folder = song_folder("would-not-open-again");
     storage::save(&folder, &busy_project()).unwrap();
     let kept = fs::read(folder.join("project.json")).unwrap();
-    let mut unopenable = Project::new(120.0, TimeSignature::new(4, 4));
+    let mut unopenable = four_four();
     let track = unopenable.add_track("Synth");
     let clip = unopenable.add_clip(Clip::midi(BAR, vec![Note::new(C4, 0, (1 << 40) + 1, 96)]));
     unopenable.place_clip(track, clip, 0);
@@ -1442,7 +1442,7 @@ fn a_version_2_file_without_offsets_opens_with_every_placement_playing_its_clip_
 }
 
 fn with_a_verse_looping_up_to_the_chorus() -> (Project, TrackId) {
-    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    let mut p = four_four();
     let keys = p.add_track("Keys");
     let verse = p.add_clip(Clip::midi(BAR, vec![Note::new(C4, 0, EIGHTH, 90)]).named("Verse"));
     let chorus = p.add_clip(Clip::midi(BAR, vec![Note::new(E4, 0, EIGHTH, 90)]).named("Chorus"));

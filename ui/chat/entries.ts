@@ -47,10 +47,14 @@ export function claimCards(
 ): { cards: Cards; left: UnclaimedCards } {
   if (from === "user") return { cards: { proposal: undefined, settings: undefined }, left: unclaimed };
   const { written, applied } = unclaimed;
-  const proposal = written && !carded.has(written.id) ? written : undefined;
-  const settings = applied.length === 0 ? undefined : applied;
-  return { cards: { proposal, settings }, left: { written: null, applied: settings ? [] : applied } };
+  return {
+    cards: { proposal: notYetCarded(written, carded), settings: applied.length === 0 ? undefined : applied },
+    left: { written: null, applied: [] },
+  };
 }
+
+const notYetCarded = (written: ProposalLink | null, carded: ReadonlySet<number>): ProposalLink | undefined =>
+  written !== null && !carded.has(written.id) ? written : undefined;
 
 export function savedEntry(entry: Entry, accepted: readonly AcceptedProposal[], doneSteps: readonly number[]): SavedChatEntry {
   const saved: SavedChatEntry = { from: entry.from, text: entry.text };

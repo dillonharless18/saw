@@ -134,7 +134,6 @@ impl Proposal {
     pub(crate) fn notes_held(&self) -> usize {
         self.variations.iter().flat_map(|v| &v.parts).map(Part::notes_held).sum()
     }
-
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

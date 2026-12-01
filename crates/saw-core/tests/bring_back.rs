@@ -2,7 +2,10 @@ mod common;
 
 use std::time::Duration;
 
-use common::{BAR, C4, C5, E4, EIGHTH, FIXTURE_CLIP_LENGTH, FIXTURE_CLIP_START, G4, QUARTER, add_sixteenth, project_with, refs, summary};
+use common::{
+    BAR, C4, C5, E4, EIGHTH, FIXTURE_CLIP_END, FIXTURE_CLIP_LENGTH, FIXTURE_CLIP_START, G4, OneClip, QUARTER, add_sixteenth, one_clip_project,
+    project_with, refs, summary,
+};
 use saw_core::{
     BarsCopy, BringBackError, Clip, Command, Hearing, Note, NoteRef, NotesWrite, Part, Proposal, Session, Sound, Takes, TrackId, Transform,
     TransformTarget,
@@ -28,7 +31,11 @@ fn synth_with_c4_e4_in_bar_3_and_g4_in_bar_4_beside_empty_keys() -> Fixture {
 }
 
 fn synth_with_c4_e4_g4_c5_on_the_beats_of_bar_3_beside_empty_keys() -> Fixture {
-    synth_beside_empty_keys([C4, E4, G4, C5].iter().zip(0..).map(|(&pitch, beat)| Note::new(pitch, beat * QUARTER, QUARTER, 100)).collect())
+    synth_beside_empty_keys(c4_e4_g4_c5_on_the_beats())
+}
+
+fn c4_e4_g4_c5_on_the_beats() -> Vec<Note> {
+    [C4, E4, G4, C5].iter().zip(0..).map(|(&pitch, beat)| Note::new(pitch, beat * QUARTER, QUARTER, 100)).collect()
 }
 
 fn synth_beside_empty_keys(synth_notes: Vec<Note>) -> Fixture {
@@ -452,6 +459,32 @@ fn a_note_moved_by_hand_to_where_a_move_would_put_it_is_not_moved_by_the_rebuilt
     s.bring_back(id).unwrap();
 
     assert_eq!(pitches_the_open_change_moves(&s), [E4, G4, C5]);
+}
+
+#[test]
+fn a_transform_of_a_clip_placed_three_times_is_rebuilt_against_the_placement_it_changed() {
+    let OneClip { mut project, track: synth, clip } = one_clip_project(Clip::midi(FIXTURE_CLIP_LENGTH, c4_e4_g4_c5_on_the_beats()), 0);
+    project.place_clip(synth, clip, BAR_3);
+    project.place_clip(synth, clip, FIXTURE_CLIP_END);
+    let mut s = Session::new(project);
+    s.edit(vec![Command::SetLength { bars: 6 }]).unwrap();
+    let id = transformed_and_rejected(&mut s, UP_A_TONE);
+
+    s.bring_back(id).unwrap();
+
+    let [part] = &open_parts(&s)[..] else { panic!("the open change has one part") };
+    assert_eq!((part.start_tick, part.end_tick), (BAR_3, BAR_4));
+}
+
+#[test]
+fn a_transform_cut_off_by_a_shorter_project_is_refused_as_past_the_end_not_as_gone() {
+    let Fixture { mut s, .. } = synth_with_c4_e4_g4_c5_on_the_beats_of_bar_3_beside_empty_keys();
+    let id = transformed_and_rejected(&mut s, UP_A_TONE);
+    s.edit(vec![Command::SetLength { bars: 2 }]).unwrap();
+
+    let refusal = refused_and_nothing_changed(&mut s, id);
+
+    assert_eq!(refusal, "Can't bring back: bar 3 is past the end of the project (2 bars)");
 }
 
 #[test]

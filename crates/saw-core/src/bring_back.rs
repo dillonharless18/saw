@@ -84,16 +84,20 @@ pub(crate) fn rebuilt(project: &Project, kept: &Proposal) -> Result<Vec<Variatio
     if let Some(gone) = parts.clone().find(|part| project.track_with(part.track).is_none()) {
         return Err(BringBackError::TrackGone { name: gone.track_name.clone() });
     }
-    let now = NotesNow::of(project);
-    let repaired: Vec<Variation> = kept.variations.iter().map(|v| v.with_parts(v.parts.iter().filter_map(|part| now.repaired(part)))).collect();
-    if repaired.iter().all(|v| v.parts.is_empty()) {
-        return Err(BringBackError::NotesGone);
-    }
-    if let Some(refusal) = past_the_end(project, repaired.iter().flat_map(|v| &v.parts)) {
+    if let Some(refusal) = past_the_end(project, parts) {
         return Err(refusal);
     }
-    let rebuilt: Vec<Variation> =
-        repaired.iter().map(|v| v.with_parts(v.parts.iter().filter(|part| !now.changes_nothing(part)).cloned())).collect();
+    let now = NotesNow::of(project);
+    let repaired: Vec<Vec<Repaired>> = kept.variations.iter().map(|v| v.parts.iter().filter_map(|part| now.repaired(part)).collect()).collect();
+    if repaired.iter().all(Vec::is_empty) {
+        return Err(BringBackError::NotesGone);
+    }
+    let rebuilt: Vec<Variation> = kept
+        .variations
+        .iter()
+        .zip(repaired)
+        .map(|(kept, parts)| kept.with_parts(parts.into_iter().filter(|r| !r.changes_nothing()).map(|r| r.part)))
+        .collect();
     if rebuilt.iter().all(|v| v.parts.is_empty()) {
         return Err(BringBackError::WouldChangeNothing);
     }
@@ -107,53 +111,65 @@ fn past_the_end<'a>(project: &Project, mut parts: impl Iterator<Item = &'a Part>
     Some(BringBackError::PastTheEnd { first_bar, last_bar, length_bars: project.length_bars() })
 }
 
+struct Repaired {
+    part: Part,
+    taken_now: Vec<TimelineNote>,
+}
+
+impl Repaired {
+    fn changes_nothing(&self) -> bool {
+        as_played(&self.taken_now) == as_proposed(&self.part)
+    }
+}
+
 struct NotesNow {
     notes: Vec<TimelineNote>,
-    places: HashMap<NoteRef, usize>,
+    heard_at: HashMap<NoteRef, Vec<usize>>,
     ticks_per_bar: u64,
 }
 
 impl NotesNow {
     fn of(project: &Project) -> NotesNow {
         let notes = project.timeline_notes();
-        let places = notes.iter().enumerate().map(|(place, n)| (n.id, place)).collect();
-        NotesNow { notes, places, ticks_per_bar: project.time_signature().ticks_per_bar() }
+        let mut heard_at: HashMap<NoteRef, Vec<usize>> = HashMap::new();
+        for (place, note) in notes.iter().enumerate() {
+            heard_at.entry(note.id).or_default().push(place);
+        }
+        NotesNow { notes, heard_at, ticks_per_bar: project.time_signature().ticks_per_bar() }
     }
 
-    fn named(&self, note: &NoteRef) -> Option<&TimelineNote> {
-        self.places.get(note).map(|&place| &self.notes[place])
+    fn first_heard(&self, note: &NoteRef, part: &Part) -> Option<TimelineNote> {
+        let on_its_track = self.heard_at.get(note)?.iter().map(|&place| self.notes[place]).filter(|n| n.track == part.track);
+        let in_its_bars = |n: &TimelineNote| (part.start_tick..part.end_tick).contains(&n.start_tick);
+        on_its_track.clone().find(in_its_bars).or_else(|| on_its_track.clone().next())
     }
 
-    fn repaired(&self, part: &Part) -> Option<Part> {
+    fn repaired(&self, part: &Part) -> Option<Repaired> {
         match part.takes {
             Takes::Bars => Some(self.over_its_bars(part)),
             Takes::Notes => self.with_the_pairs_still_there(part),
         }
     }
 
-    fn over_its_bars(&self, part: &Part) -> Part {
-        let there_now = notes_starting_in(&self.notes, part.track, (part.start_tick, part.end_tick));
-        Part { removed: there_now.iter().map(|n| n.id).collect(), ..part.clone() }
+    fn over_its_bars(&self, part: &Part) -> Repaired {
+        let taken_now = notes_starting_in(&self.notes, part.track, (part.start_tick, part.end_tick));
+        Repaired { part: Part { removed: taken_now.iter().map(|n| n.id).collect(), ..part.clone() }, taken_now }
     }
 
-    fn with_the_pairs_still_there(&self, part: &Part) -> Option<Part> {
-        let (taken, proposed): (Vec<&TimelineNote>, Vec<Note>) = part
+    fn with_the_pairs_still_there(&self, part: &Part) -> Option<Repaired> {
+        let (taken_now, proposed): (Vec<TimelineNote>, Vec<Note>) = part
             .removed
             .iter()
             .zip(&part.added)
-            .filter_map(|(note, proposed)| Some((self.named(note)?, *proposed)))
+            .filter_map(|(note, proposed)| Some((self.first_heard(note, part)?, *proposed)))
             .unzip();
-        if taken.is_empty() {
+        if taken_now.is_empty() {
             return None;
         }
-        let starts = taken.iter().map(|n| n.start_tick).chain(proposed.iter().map(|n| n.start_tick));
+        let starts = taken_now.iter().map(|n| n.start_tick).chain(proposed.iter().map(|n| n.start_tick));
         let (start_tick, end_tick) = whole_bars_holding(starts, self.ticks_per_bar);
-        Some(Part { start_tick, end_tick, removed: taken.iter().map(|n| n.id).collect(), added: proposed, ..part.clone() })
-    }
-
-    fn changes_nothing(&self, part: &Part) -> bool {
-        let taken: Vec<TimelineNote> = part.removed.iter().filter_map(|note| self.named(note)).copied().collect();
-        as_played(&taken) == as_proposed(part)
+        let removed = taken_now.iter().map(|n| n.id).collect();
+        Some(Repaired { part: Part { start_tick, end_tick, removed, added: proposed, ..part.clone() }, taken_now })
     }
 }
 

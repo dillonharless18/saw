@@ -26,7 +26,10 @@ it is now, with the pure functions in `crates/saw-core/src/bring_back.rs`.
   drops the rest. A note deleted since is left out. A note added since is
   named by no pair, so it is left alone. A note moved or changed by hand
   keeps its ref, so it is taken where it is now and replaced by its
-  proposed self. The part's range becomes the whole bars holding the kept
+  proposed self. A note in a clip that plays in several places is taken,
+  as the transform took it (ADR 11), where it is first heard on the part's
+  track within the part's bars, or else where it is first heard on that
+  track. The part's range becomes the whole bars holding the kept
   notes' starts now and their proposed starts, as the transform worked it
   out. So the rebuilt pairs are the notes as they are now beside what the
   change makes of them, and anything read from the part (its counts, its
@@ -44,7 +47,9 @@ it is now, with the pure functions in `crates/saw-core/src/bring_back.rs`.
   would change nothing now". A variation left with no part stays, so every
   variation comes back with the same one selected.
 - **Whole or nothing.** It is refused, changing nothing, when a part's
-  track is gone, when a rebuilt part reaches past the end of the project,
+  track is gone, when a part reaches past the end of the project (checked
+  on the part as kept, so a transform cut off by a shorter project says
+  so rather than that its notes are gone),
   or when a rebuilt variation no longer applies (`tried` fails, as after a sound
   change to the drum kit). Each refusal is worded in the core (ADR 3), from
   one `BringBackError` in one function, in two ways that differ only in how

@@ -207,13 +207,19 @@ export interface Hit<T> {
   part: "body" | "end";
 }
 
+function isOverNote(point: Point, r: Rect): boolean {
+  return point.x >= r.x && point.x <= r.x + r.width && point.y >= r.y && point.y < r.y + r.height;
+}
+
+function partUnder(point: Point, r: Rect): Hit<NoteLike>["part"] {
+  const handle = Math.min(RESIZE_HANDLE_PX, r.width / 3);
+  return point.x >= r.x + r.width - handle ? "end" : "body";
+}
+
 export function hitTest<T extends NoteLike>(notes: readonly T[], point: Point, vp: Viewport): Hit<T> | null {
   for (let i = notes.length - 1; i >= 0; i--) {
     const r = noteRect(notes[i], vp);
-    const inside = point.x >= r.x && point.x <= r.x + r.width && point.y >= r.y && point.y < r.y + r.height;
-    if (!inside) continue;
-    const handle = Math.min(RESIZE_HANDLE_PX, r.width / 3);
-    return { note: notes[i], part: point.x >= r.x + r.width - handle ? "end" : "body" };
+    if (isOverNote(point, r)) return { note: notes[i], part: partUnder(point, r) };
   }
   return null;
 }

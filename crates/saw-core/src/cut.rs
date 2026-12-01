@@ -22,35 +22,21 @@ impl Cut {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Under {
-    Untouched,
-    Cut(Cut),
-    ItsOwn,
-}
-
-fn under(placement: ClipPlacement, length_ticks: u64, covered: &Range<u64>) -> Under {
+fn under(placement: ClipPlacement, length_ticks: u64, covered: &Range<u64>) -> Option<Cut> {
     let plays = placement.ticks_played(length_ticks);
     let overlaps = plays.start < covered.end && covered.start < plays.end;
     if !overlaps {
-        return Under::Untouched;
+        return None;
     }
     let its_start = placement.clip_ticks(length_ticks).start;
     let ends_at = placement.to_clip(covered.start, length_ticks).filter(|ends_at| *ends_at > its_start);
     let resumes = placement.to_clip(covered.end, length_ticks);
-    match (ends_at, resumes) {
-        (None, None) => Under::Cut(Cut::TakenOut { placement }),
-        (Some(ends_at), None) => Under::Cut(Cut::Shortened { placement, ends_at }),
-        (Some(ends_at), Some(after_starts)) => Under::Cut(Cut::Split { placement, ends_at, after_starts }),
-        (None, Some(starts_at)) => Under::Cut(Cut::Trimmed { placement, starts_at }),
-    }
-}
-
-fn under_the_moving_clip(placement: ClipPlacement, length_ticks: u64, covered: &Range<u64>) -> Under {
-    match under(placement, length_ticks, covered) {
-        Under::Untouched => Under::Untouched,
-        Under::Cut(_) | Under::ItsOwn => Under::ItsOwn,
-    }
+    Some(match (ends_at, resumes) {
+        (None, None) => Cut::TakenOut { placement },
+        (Some(ends_at), None) => Cut::Shortened { placement, ends_at },
+        (Some(ends_at), Some(after_starts)) => Cut::Split { placement, ends_at, after_starts },
+        (None, Some(starts_at)) => Cut::Trimmed { placement, starts_at },
+    })
 }
 
 fn in_start_order<'a>(placed: impl Iterator<Item = &'a (ClipPlacement, u64)>) -> Vec<&'a (ClipPlacement, u64)> {
@@ -62,10 +48,7 @@ fn in_start_order<'a>(placed: impl Iterator<Item = &'a (ClipPlacement, u64)>) ->
 pub(crate) fn cuts_over(placed: &[(ClipPlacement, u64)], covered: Range<u64>) -> Vec<Cut> {
     in_start_order(placed.iter())
         .into_iter()
-        .filter_map(|(placement, length_ticks)| match under(*placement, *length_ticks, &covered) {
-            Under::Cut(cut) => Some(cut),
-            Under::Untouched | Under::ItsOwn => None,
-        })
+        .filter_map(|(placement, length_ticks)| under(*placement, *length_ticks, &covered))
         .collect()
 }
 
@@ -74,12 +57,8 @@ pub(crate) fn cuts_under(placed: &[(ClipPlacement, u64)], covered: Range<u64>, e
     let mut cuts = Vec::new();
     let mut its_own = Vec::new();
     for (placement, length_ticks) in in_order {
-        let judged = if placement.clip == except.clip { under_the_moving_clip } else { under };
-        match judged(*placement, *length_ticks, &covered) {
-            Under::Untouched => {}
-            Under::Cut(cut) => cuts.push(cut),
-            Under::ItsOwn => its_own.push(*placement),
-        }
+        let Some(cut) = under(*placement, *length_ticks, &covered) else { continue };
+        if placement.clip == except.clip { its_own.push(*placement) } else { cuts.push(cut) }
     }
     if its_own.is_empty() { Ok(cuts) } else { Err(its_own) }
 }
@@ -92,19 +71,19 @@ mod tests {
     const OTHER: ClipPlacement = ClipPlacement::at(ClipId(1), 100);
     const OTHER_LENGTH: u64 = 100;
 
-    fn under_other(covered: Range<u64>) -> Under {
+    fn under_other(covered: Range<u64>) -> Option<Cut> {
         under(OTHER, OTHER_LENGTH, &covered)
     }
 
     #[test]
     fn a_span_that_only_touches_a_clip_leaves_it_alone() {
-        assert_eq!(under_other(0..100), Under::Untouched);
-        assert_eq!(under_other(200..300), Under::Untouched);
+        assert_eq!(under_other(0..100), None);
+        assert_eq!(under_other(200..300), None);
     }
 
     #[test]
     fn a_span_from_inside_a_clip_to_its_end_or_past_shortens_it_to_where_the_span_starts() {
-        let shortened = Under::Cut(Cut::Shortened { placement: OTHER, ends_at: 50 });
+        let shortened = Some(Cut::Shortened { placement: OTHER, ends_at: 50 });
 
         assert_eq!(under_other(150..200), shortened);
         assert_eq!(under_other(150..300), shortened);
@@ -112,7 +91,7 @@ mod tests {
 
     #[test]
     fn a_span_over_all_of_a_clip_takes_it_out_even_when_their_ends_meet_exactly() {
-        let taken_out = Under::Cut(Cut::TakenOut { placement: OTHER });
+        let taken_out = Some(Cut::TakenOut { placement: OTHER });
 
         assert_eq!(under_other(100..200), taken_out);
         assert_eq!(under_other(0..300), taken_out);
@@ -120,17 +99,17 @@ mod tests {
 
     #[test]
     fn a_span_inside_a_clip_splits_it_the_part_before_up_to_the_span_and_the_part_after_from_its_end() {
-        assert_eq!(under_other(120..180), Under::Cut(Cut::Split { placement: OTHER, ends_at: 20, after_starts: 80 }));
-        assert_eq!(under_other(101..199), Under::Cut(Cut::Split { placement: OTHER, ends_at: 1, after_starts: 99 }));
+        assert_eq!(under_other(120..180), Some(Cut::Split { placement: OTHER, ends_at: 20, after_starts: 80 }));
+        assert_eq!(under_other(101..199), Some(Cut::Split { placement: OTHER, ends_at: 1, after_starts: 99 }));
     }
 
     #[test]
     fn a_span_over_a_clips_start_trims_it_to_start_where_the_span_ends_even_when_their_starts_meet_exactly() {
-        let trimmed = Under::Cut(Cut::Trimmed { placement: OTHER, starts_at: 50 });
+        let trimmed = Some(Cut::Trimmed { placement: OTHER, starts_at: 50 });
 
         assert_eq!(under_other(50..150), trimmed);
         assert_eq!(under_other(100..150), trimmed);
-        assert_eq!(under_other(0..199), Under::Cut(Cut::Trimmed { placement: OTHER, starts_at: 99 }));
+        assert_eq!(under_other(0..199), Some(Cut::Trimmed { placement: OTHER, starts_at: 99 }));
     }
 
     #[test]
@@ -138,10 +117,10 @@ mod tests {
         let played_from_30 = ClipPlacement { offset_ticks: 30, ..OTHER };
         let under_it = |covered: Range<u64>| under(played_from_30, OTHER_LENGTH, &covered);
 
-        assert_eq!(under_it(150..300), Under::Cut(Cut::Shortened { placement: played_from_30, ends_at: 80 }));
-        assert_eq!(under_it(120..180), Under::Cut(Cut::Split { placement: played_from_30, ends_at: 50, after_starts: 110 }));
-        assert_eq!(under_it(50..150), Under::Cut(Cut::Trimmed { placement: played_from_30, starts_at: 80 }));
-        assert_eq!(under_it(100..200), Under::Cut(Cut::TakenOut { placement: played_from_30 }));
+        assert_eq!(under_it(150..300), Some(Cut::Shortened { placement: played_from_30, ends_at: 80 }));
+        assert_eq!(under_it(120..180), Some(Cut::Split { placement: played_from_30, ends_at: 50, after_starts: 110 }));
+        assert_eq!(under_it(50..150), Some(Cut::Trimmed { placement: played_from_30, starts_at: 80 }));
+        assert_eq!(under_it(100..200), Some(Cut::TakenOut { placement: played_from_30 }));
     }
 
     #[test]

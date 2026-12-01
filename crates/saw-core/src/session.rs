@@ -1632,6 +1632,10 @@ impl Session {
         self.track_or(name, |name, known| TrackChangeError::UnknownTrack { name, known })
     }
 
+    fn track_for_clip_change(&self, name: &str) -> Result<&Track, ClipChangeError> {
+        self.track_or(name, |name, known| ClipChangeError::UnknownTrack { name, known })
+    }
+
     fn refused_on_a_copy(&self, command: &Command) -> Result<(), CommandError> {
         self.project.clone().apply(command.clone()).map(|_| ())
     }
@@ -1743,7 +1747,7 @@ impl Session {
     }
 
     fn creating_clip(&self, track: &str, bars: std::ops::RangeInclusive<u32>, name: &str) -> Result<CardedStep, ClipChangeError> {
-        let on = self.track_or(track, |name, known| ClipChangeError::UnknownTrack { name, known })?;
+        let on = self.track_for_clip_change(track)?;
         let (first, last) = (*bars.start(), *bars.end());
         let ticks = self.project.ticks_of_bars(first, last).ok_or(ClipChangeError::NoBarZero)?;
         if last < first {
@@ -1775,7 +1779,7 @@ impl Session {
     }
 
     fn clip_asked(&self, name: &str, bar: u32) -> Result<ClipPlacement, ClipChangeError> {
-        let track = self.track_or(name, |name, known| ClipChangeError::UnknownTrack { name, known })?;
+        let track = self.track_for_clip_change(name)?;
         let tick = self.project.tick_of_bar(bar).ok_or(ClipChangeError::NoBarZero)?;
         self.project.clip_at(track.id, tick).map_err(ClipChangeError::Refused)
     }

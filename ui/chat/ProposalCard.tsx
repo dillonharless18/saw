@@ -9,6 +9,7 @@ import {
   whySetAsideInWords,
   type AcceptedCard,
   type ClosedCard,
+  type ProposalCardState,
 } from "./entries";
 import { UndoneNote } from "./UndoneNote";
 
@@ -235,29 +236,50 @@ function ClosedSummary({ tracks, kinds }: { tracks: readonly TrackRow[] | undefi
   );
 }
 
+interface WhatWasProposedProps {
+  kinds: readonly KindOfChangeView[];
+  open: ProposalView | null;
+  kept: SetAsideView | undefined;
+  seen: readonly TrackRow[] | undefined;
+  onBringBack(): void;
+  answers: ProposalAnswers;
+}
+
+function WhatWasProposed({ kinds, open, kept, seen, onBringBack, answers }: WhatWasProposedProps) {
+  if (open)
+    return (
+      <>
+        <PickedSummary open={open} kinds={kinds} onPick={answers.onPick} />
+        {open.notApplied !== null && <NotApplied reason={open.notApplied} />}
+        <OpenAnswers open={open} {...answers} />
+      </>
+    );
+  if (kept)
+    return (
+      <>
+        <ChangeSummary tracks={keptTracks(kept)} kinds={kinds} lead={chosenInWords(kept)} />
+        <KeptAnswers kept={kept} onBringBack={onBringBack} />
+      </>
+    );
+  return <ClosedSummary tracks={seen} kinds={kinds} />;
+}
+
+function WhatBecameOfIt({ state, accepted, past }: { state: ProposalCardState; accepted: AcceptedCard | undefined; past: boolean }) {
+  if (state === "accepted" && accepted) return <AcceptedNote accepted={accepted} past={past} />;
+  if (state === "undone" && accepted) return <UndoneNote standing={accepted.standing} />;
+  if (state === "broughtBack") return <p className="muted small">Brought back below</p>;
+  if (state === "discarded") return <p className="muted small">Discarded</p>;
+  return null;
+}
+
 export function ProposalCard({ kinds, open, accepted, closed = NOT_KEPT, onBringBack = nothing, past = false, ...answers }: ProposalCardProps) {
   const state = proposalCardState(open, accepted, closed);
   const kept = state === "setAside" ? closed.kept : undefined;
+  const seen = accepted ? accepted.tracks : closed.seen;
   return (
     <div role="group" aria-label="Proposed change" className={`proposal-card is-${state}`}>
-      {open && (
-        <>
-          <PickedSummary open={open} kinds={kinds} onPick={answers.onPick} />
-          {open.notApplied !== null && <NotApplied reason={open.notApplied} />}
-          <OpenAnswers open={open} {...answers} />
-        </>
-      )}
-      {kept && (
-        <>
-          <ChangeSummary tracks={keptTracks(kept)} kinds={kinds} lead={chosenInWords(kept)} />
-          <KeptAnswers kept={kept} onBringBack={onBringBack} />
-        </>
-      )}
-      {!open && !kept && <ClosedSummary tracks={accepted ? accepted.tracks : closed.seen} kinds={kinds} />}
-      {state === "accepted" && accepted && <AcceptedNote accepted={accepted} past={past} />}
-      {state === "undone" && accepted && <UndoneNote standing={accepted.standing} />}
-      {state === "broughtBack" && <p className="muted small">Brought back below</p>}
-      {state === "discarded" && <p className="muted small">Discarded</p>}
+      <WhatWasProposed kinds={kinds} open={open} kept={kept} seen={seen} onBringBack={onBringBack} answers={answers} />
+      <WhatBecameOfIt state={state} accepted={accepted} past={past} />
     </div>
   );
 }

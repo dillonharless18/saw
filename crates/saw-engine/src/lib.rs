@@ -10,11 +10,15 @@ mod capture;
 mod cycle;
 mod drums;
 #[cfg(test)]
+mod each_strip_pans;
+#[cfg(test)]
 mod each_track_on_its_own_strip;
+mod gains;
 mod hum;
 mod mic;
 mod offline;
 pub mod output;
+mod pan;
 mod refused;
 mod regions;
 mod route;
@@ -38,6 +42,8 @@ pub use when_heard::{Moment, WhenHeard};
 use by_tick::starting_on;
 use cycle::{Cycle, Step};
 use drums::DrumKit;
+use gains::Gains;
+use pan::{Pan, PanLaw};
 use regions::{SequenceRegion, regions_in_frames};
 use route::Route;
 use samples::SamplePlayer;
@@ -206,6 +212,13 @@ impl Played {
 struct TrackMix {
     track: u32,
     level: f32,
+    panning: Gains,
+}
+
+impl TrackMix {
+    fn gains(&self) -> Gains {
+        self.panning * self.level
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -237,9 +250,8 @@ impl Sequence {
     fn with_cycle(project: &Project, sample_rate: u32, regions: &[AudioRegion], cycle: Cycle) -> Self {
         let clock = project.clock(sample_rate);
         let frame = |tick| clock.frame_at(tick);
-        let tracks: Vec<TrackMix> =
-            project.track_levels().iter().map(|(id, level)| TrackMix { track: id.0, level: *level }).collect();
-        let slots = slots_of(&tracks);
+        let levels = project.track_levels();
+        let slots = slots_of(levels.iter().map(|(id, _)| id.0));
         let slot_or_the_first = |track: u32| slots.get(&track).copied().unwrap_or(0);
         let slot_if_listed = |track: u32| slots.get(&track).copied();
         let glide_frames: HashMap<u32, u32> =
@@ -247,6 +259,8 @@ impl Sequence {
         let glide_frames_of = |track: u32| glide_frames.get(&track).copied().unwrap_or(0);
         let notes = notes_in_frames(&project.timeline_notes(), frame, slot_or_the_first, glide_frames_of);
         let regions = regions_in_frames(regions, frame, slot_if_listed);
+        let centred = |track: u32| pan_law_of(track, &regions).gains(Pan::CENTRE);
+        let tracks = levels.iter().map(|(id, level)| TrackMix { track: id.0, level: *level, panning: centred(id.0) }).collect();
         Self {
             notes,
             regions,
@@ -281,6 +295,19 @@ impl Sequence {
 
     fn level_for(&self, slot: usize) -> f32 {
         self.tracks.get(slot).map_or(SILENT, |mix| mix.level)
+    }
+
+    fn gains_for(&self, slot: usize) -> Gains {
+        self.tracks.get(slot).map_or(Gains::SILENT, TrackMix::gains)
+    }
+
+    #[cfg(test)]
+    fn panned(mut self, track: saw_core::TrackId, pan: Pan) -> Self {
+        let panning = pan_law_of(track.0, &self.regions).gains(pan);
+        for mix in self.tracks.iter_mut().filter(|mix| mix.track == track.0) {
+            mix.panning = panning;
+        }
+        self
     }
 
     fn is_silent(&self, slot: usize) -> bool {
@@ -320,10 +347,14 @@ fn slot_among(tracks: &[TrackMix], track: u32) -> Option<usize> {
     Some(place.min(LAST_SLOT))
 }
 
-fn slots_of(tracks: &[TrackMix]) -> HashMap<u32, usize> {
+fn pan_law_of(track: u32, regions: &[SequenceRegion]) -> PanLaw {
+    if regions.iter().any(|region| region.key.track == track) { PanLaw::Balance } else { PanLaw::ConstantPower }
+}
+
+fn slots_of(tracks: impl ExactSizeIterator<Item = u32>) -> HashMap<u32, usize> {
     let mut slots = HashMap::with_capacity(tracks.len());
-    for (place, mix) in tracks.iter().enumerate() {
-        slots.entry(mix.track).or_insert(place.min(LAST_SLOT));
+    for (place, track) in tracks.enumerate() {
+        slots.entry(track).or_insert(place.min(LAST_SLOT));
     }
     slots
 }
@@ -645,8 +676,8 @@ impl AudioProcessor {
     }
 
     fn carry_levels_over_from(&mut self, old: &Sequence) {
-        let was = self.strips.levels();
-        let carried = carried_levels(&self.sequence, old, was, self.nothing_is_sounding());
+        let was = self.strips.gains();
+        let carried = carried_gains(&self.sequence, old, was, self.nothing_is_sounding());
         self.strips.carry_over_to(carried);
     }
 
@@ -656,7 +687,7 @@ impl AudioProcessor {
 
     fn settle_levels(&mut self) {
         let seq = &self.sequence;
-        self.strips.settle_at(|slot| seq.level_for(slot));
+        self.strips.settle_at(|slot| seq.gains_for(slot));
     }
 
     fn move_to(&mut self, frame: u64) {
@@ -747,7 +778,7 @@ impl AudioProcessor {
 
     fn glide_levels(&mut self) {
         let seq = &self.sequence;
-        self.strips.glide_to(|slot| seq.level_for(slot), seq.tracks.len());
+        self.strips.glide_to(|slot| seq.gains_for(slot), seq.tracks.len());
     }
 
     fn step_on_round_the_cycle(&mut self) {
@@ -770,15 +801,15 @@ impl AudioProcessor {
     }
 }
 
-fn carried_levels(new: &Sequence, old: &Sequence, was: &[f32; LEVEL_SLOTS], nothing_sounding: bool) -> [f32; LEVEL_SLOTS] {
+fn carried_gains(new: &Sequence, old: &Sequence, was: &[Gains; LEVEL_SLOTS], nothing_sounding: bool) -> [Gains; LEVEL_SLOTS] {
     std::array::from_fn(|slot| {
-        let target = new.level_for(slot);
-        let before = new.tracks.get(slot).and_then(|mix| level_it_had(old, was, mix.track));
+        let target = new.gains_for(slot);
+        let before = new.tracks.get(slot).and_then(|mix| gains_it_had(old, was, mix.track));
         if nothing_sounding { target } else { before.unwrap_or(target) }
     })
 }
 
-fn level_it_had(old: &Sequence, was: &[f32; LEVEL_SLOTS], track: u32) -> Option<f32> {
+fn gains_it_had(old: &Sequence, was: &[Gains; LEVEL_SLOTS], track: u32) -> Option<Gains> {
     let old_slot = old.tracks.iter().position(|mix| mix.track == track)?;
     (old_slot < LEVEL_SLOTS).then(|| was[old_slot])
 }
@@ -927,27 +958,27 @@ mod tests {
     }
 
     fn mixes(levels: &[(u32, f32)]) -> Vec<TrackMix> {
-        levels.iter().map(|&(track, level)| TrackMix { track, level }).collect()
+        levels.iter().map(|&(track, level)| TrackMix { track, level, panning: Gains::UNITY }).collect()
     }
 
     #[test]
     fn a_track_keeps_the_level_it_was_at_in_its_new_slot_while_sounding_and_takes_its_own_when_silent() {
         let old = with_levels(&[(7, 1.0), (8, 0.5)]);
         let new = with_levels(&[(8, 0.5), (9, 0.25)]);
-        let mut was = [0.0; LEVEL_SLOTS];
-        was[..2].copy_from_slice(&[0.9, 0.3]);
+        let mut was = [Gains::SILENT; LEVEL_SLOTS];
+        was[..2].copy_from_slice(&[Gains::both(0.9), Gains { left: 0.3, right: 0.15 }]);
 
-        let sounding = carried_levels(&new, &old, &was, false);
-        assert_eq!(sounding[..3], [0.3, 0.25, SILENT]);
-        let silent = carried_levels(&new, &old, &was, true);
-        assert_eq!(silent[..3], [0.5, 0.25, SILENT]);
+        let sounding = carried_gains(&new, &old, &was, false);
+        assert_eq!(sounding[..3], [Gains { left: 0.3, right: 0.15 }, Gains::both(0.25), Gains::SILENT]);
+        let silent = carried_gains(&new, &old, &was, true);
+        assert_eq!(silent[..3], [Gains::both(0.5), Gains::both(0.25), Gains::SILENT]);
     }
 
     #[test]
     fn every_track_beyond_the_last_level_slot_shares_it() {
         let levels: Vec<(u32, f32)> = (0..LEVEL_SLOTS as u32 + 3).map(|id| (id + 10, 1.0)).collect();
         let tracks = mixes(&levels);
-        let slots = slots_of(&tracks);
+        let slots = slots_of(tracks.iter().map(|mix| mix.track));
         assert_eq!(slot_among(&tracks, 10), Some(0));
         assert_eq!(slot_among(&tracks, 10 + LEVEL_SLOTS as u32 + 2), Some(LAST_SLOT));
         assert_eq!(slots[&(10 + LEVEL_SLOTS as u32 + 2)], LAST_SLOT);

@@ -25,6 +25,8 @@ holds its slot.
   went away with a load takes the level its slot had at that load and
   keeps it. It is written to one shared leftover sum, scaled by that
   level, and never through the strip of the track that took the slot.
+  Since ADR 22 a strip's level and this leftover level are a gain for
+  each side, so a sound keeps its pan too.
 - **What is already at its loudness in the mix goes on the leftover
   path at level 1** (`Route::AS_HEARD`). The fade-out of a drum hit
   that another hit replaced carries the level the replaced hit was heard

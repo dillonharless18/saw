@@ -4,40 +4,40 @@ use crate::route::Route;
 use crate::stereo::Stereo;
 use crate::{AudioProcessor, AudioRegion, EngineHandle, SampleBuffer, Sequence, create_engine};
 
-const SAMPLE_RATE: u32 = 16_000;
-const HALF_A_SECOND: usize = SAMPLE_RATE as usize / 2;
-const PAST_THE_FADE_IN: usize = SAMPLE_RATE as usize / 10;
-const A_FEW_MS: usize = SAMPLE_RATE as usize / 200;
-const TWO_BARS: u64 = 7_680;
-const BEAT: u64 = 960;
-const LOUD: u8 = 110;
+pub(super) const SAMPLE_RATE: u32 = 16_000;
+pub(super) const HALF_A_SECOND: usize = SAMPLE_RATE as usize / 2;
+pub(super) const PAST_THE_FADE_IN: usize = SAMPLE_RATE as usize / 10;
+pub(super) const A_FEW_MS: usize = SAMPLE_RATE as usize / 200;
+pub(super) const TWO_BARS: u64 = 7_680;
+pub(super) const BEAT: u64 = 960;
+pub(super) const LOUD: u8 = 110;
 const C4: u8 = 60;
 const E4: u8 = 64;
 const G4: u8 = 67;
 const A1: u8 = 33;
 const E2: u8 = 40;
-const TURNED_DOWN: f32 = 0.6;
-const ROUNDING: f32 = 1e-6;
-const HEARD: f32 = 1e-3;
-const CLEARLY_HEARD: f32 = 0.05;
-const FIRST: usize = 0;
-const SECOND: usize = 1;
-const SYNTH_AND_STRINGS_RENDERED_BEFORE_THE_STRIPS: &[u8] = include_bytes!("../tests/golden/two_tracks_before_the_strips.f32");
+pub(super) const TURNED_DOWN: f32 = 0.6;
+pub(super) const ROUNDING: f32 = 1e-6;
+pub(super) const HEARD: f32 = 1e-3;
+pub(super) const CLEARLY_HEARD: f32 = 0.05;
+pub(super) const FIRST: usize = 0;
+pub(super) const SECOND: usize = 1;
+pub(super) const SYNTH_AND_STRINGS_RENDERED_BEFORE_THE_STRIPS: &[u8] = include_bytes!("../tests/golden/two_tracks_before_the_strips.f32");
 const DRUMS_TURNED_DOWN_RENDERED_BEFORE_THE_STRIPS: &[u8] = include_bytes!("../tests/golden/drums_turned_down_before_the_strips.f32");
-const SIXTEENTH: u64 = BEAT / 4;
-const A_QUARTER_SECOND: usize = SAMPLE_RATE as usize / 4;
+pub(super) const SIXTEENTH: u64 = BEAT / 4;
+pub(super) const A_QUARTER_SECOND: usize = SAMPLE_RATE as usize / 4;
 const KICK_STRUCK_AGAIN_WHILE_THE_LEVEL_GLIDES: u64 = BEAT / 2 + SIXTEENTH / 24;
 const TURNED_DOWN_FURTHER: f32 = 0.3;
 const RAMP_FROM: f32 = 0.5;
 const EACH_FRAME_APART: f32 = 1e-6;
 
-struct Frame {
-    out: Stereo,
-    strips: [Stereo; 2],
-    leftover: Stereo,
+pub(super) struct Frame {
+    pub(super) out: Stereo,
+    pub(super) strips: [Stereo; 2],
+    pub(super) leftover: Stereo,
 }
 
-fn notes_for(sound: Sound) -> Vec<Note> {
+pub(super) fn notes_for(sound: Sound) -> Vec<Note> {
     match sound {
         Sound::Bass => vec![Note::new(A1, 0, BEAT, LOUD), Note::new(E2, BEAT / 2, BEAT, LOUD)],
         Sound::DrumKit => hits(&[(Pad::Kick, 0), (Pad::Snare, BEAT / 4), (Pad::ClosedHat, BEAT / 2), (Pad::LowTom, 3 * BEAT / 4)]),
@@ -45,40 +45,40 @@ fn notes_for(sound: Sound) -> Vec<Note> {
     }
 }
 
-fn hits(struck: &[(Pad, u64)]) -> Vec<Note> {
+pub(super) fn hits(struck: &[(Pad, u64)]) -> Vec<Note> {
     struck.iter().map(|&(pad, start)| Note::new(pad.pitch(), start, SIXTEENTH, LOUD)).collect()
 }
 
-fn looping_two_bars() -> Project {
+pub(super) fn looping_two_bars() -> Project {
     let mut p = Project::new(120.0, TimeSignature::new(4, 4));
     p.set_loop(0, TWO_BARS);
     p
 }
 
-fn add_track_playing(p: &mut Project, sound: Sound, notes: Vec<Note>) -> TrackId {
+pub(super) fn add_track_playing(p: &mut Project, sound: Sound, notes: Vec<Note>) -> TrackId {
     let clip = p.add_clip(Clip::midi(TWO_BARS, notes));
     let track = p.add_track_playing("Track", sound);
     p.place_clip(track, clip, 0);
     track
 }
 
-fn two_tracks(first: Sound, second: Sound) -> (Project, [TrackId; 2]) {
+pub(super) fn two_tracks(first: Sound, second: Sound) -> (Project, [TrackId; 2]) {
     let mut p = looping_two_bars();
     let tracks = [first, second].map(|sound| add_track_playing(&mut p, sound, notes_for(sound)));
     p.set_track_setting(tracks[SECOND], TrackSetting::Volume(TURNED_DOWN)).unwrap();
     (p, tracks)
 }
 
-fn with_muted(mut p: Project, track: TrackId) -> Project {
+pub(super) fn with_muted(mut p: Project, track: TrackId) -> Project {
     p.set_track_setting(track, TrackSetting::Muted(true)).unwrap();
     p
 }
 
-fn playing(p: &Project) -> (EngineHandle, AudioProcessor) {
+pub(super) fn playing(p: &Project) -> (EngineHandle, AudioProcessor) {
     playing_with_audio(p, &[])
 }
 
-fn playing_with_audio(p: &Project, regions: &[AudioRegion]) -> (EngineHandle, AudioProcessor) {
+pub(super) fn playing_with_audio(p: &Project, regions: &[AudioRegion]) -> (EngineHandle, AudioProcessor) {
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
     handle.load(Sequence::from_project_with_audio(p, SAMPLE_RATE, regions));
     handle.play();
@@ -86,7 +86,7 @@ fn playing_with_audio(p: &Project, regions: &[AudioRegion]) -> (EngineHandle, Au
     (handle, processor)
 }
 
-fn frames(processor: &mut AudioProcessor, count: usize) -> Vec<Frame> {
+pub(super) fn frames(processor: &mut AudioProcessor, count: usize) -> Vec<Frame> {
     (0..count)
         .map(|_| {
             let out = processor.next_frame();
@@ -100,15 +100,15 @@ fn played(p: &Project) -> Vec<Frame> {
     frames(&mut playing(p).1, HALF_A_SECOND)
 }
 
-fn apart(a: Stereo, b: Stereo) -> f32 {
+pub(super) fn apart(a: Stereo, b: Stereo) -> f32 {
     (a.left - b.left).abs().max((a.right - b.right).abs())
 }
 
-fn peak(sides: impl Iterator<Item = Stereo>) -> f32 {
+pub(super) fn peak(sides: impl Iterator<Item = Stereo>) -> f32 {
     sides.fold(0.0, |m, s| m.max(s.left.abs()).max(s.right.abs()))
 }
 
-fn rendered_before_the_strips(recorded: &[u8]) -> Vec<Stereo> {
+pub(super) fn rendered_before_the_strips(recorded: &[u8]) -> Vec<Stereo> {
     recorded
         .as_chunks::<{ size_of::<f32>() }>()
         .0
@@ -145,7 +145,7 @@ fn a_drum_tracks_hits_and_a_synth_tracks_voices_each_land_only_in_their_own_stri
     each_strip_is_its_track_alone(Sound::DrumKit, Sound::Synth);
 }
 
-fn sides_apart_and_never_still(frames: usize) -> SampleBuffer {
+pub(super) fn sides_apart_and_never_still(frames: usize) -> SampleBuffer {
     let frame = |index: usize| {
         let left = RAMP_FROM + index as f32 * EACH_FRAME_APART;
         Stereo { left, right: -left / 2.0 }
@@ -175,10 +175,10 @@ fn an_audio_regions_left_and_right_land_only_in_its_own_tracks_strip_at_its_trac
     let (p, tracks, regions) = a_synth_track_and_a_turned_down_audio_track();
     let (_handle, mut processor) = playing_with_audio(&p, &regions);
     let both = frames(&mut processor, HALF_A_SECOND);
-    let its_level = processor.strips.level_of(Route::Track(SECOND));
+    let its_gains = processor.strips.gains_of(Route::Track(SECOND));
     let written = regions[0].buffer.frames();
     for (at, frame) in both.iter().enumerate().skip(PAST_THE_FADE_IN) {
-        assert_eq!(frame.strips[SECOND], written[at] * its_level, "written unscaled and heard once at its level, frame {at}");
+        assert_eq!(frame.strips[SECOND], written[at] * its_gains, "written unscaled and heard once at its gains, frame {at}");
     }
 
     for (slot, other) in [(FIRST, tracks[SECOND]), (SECOND, tracks[FIRST])] {

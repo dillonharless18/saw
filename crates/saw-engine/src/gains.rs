@@ -1,0 +1,83 @@
+use std::ops::Mul;
+
+use crate::stereo::Stereo;
+
+const ARRIVED: f32 = 1e-5;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Gains {
+    pub left: f32,
+    pub right: f32,
+}
+
+impl Gains {
+    pub const SILENT: Gains = Gains::both(0.0);
+    pub const UNITY: Gains = Gains::both(1.0);
+
+    pub const fn both(gain: f32) -> Gains {
+        Gains { left: gain, right: gain }
+    }
+
+    pub fn glided_to(self, target: Gains, glide: f32) -> Gains {
+        Gains { left: glided(self.left, target.left, glide), right: glided(self.right, target.right, glide) }
+    }
+
+    pub fn each_side(self, side: impl Fn(f32) -> f32) -> Gains {
+        Gains { left: side(self.left), right: side(self.right) }
+    }
+}
+
+impl Mul<f32> for Gains {
+    type Output = Gains;
+
+    fn mul(self, level: f32) -> Gains {
+        self.each_side(|side| side * level)
+    }
+}
+
+impl Mul<Gains> for Stereo {
+    type Output = Stereo;
+
+    fn mul(self, gains: Gains) -> Stereo {
+        Stereo { left: self.left * gains.left, right: self.right * gains.right }
+    }
+}
+
+fn glided(gain: f32, target: f32, glide: f32) -> f32 {
+    let apart = target - gain;
+    if apart.abs() < ARRIVED { target } else { gain + apart * glide }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SIDES_APART: Stereo = Stereo { left: 0.5, right: -0.25 };
+
+    #[test]
+    fn a_gain_glides_by_its_share_of_the_way_and_arrives_once_nearer_than_the_threshold() {
+        assert_eq!(glided(1.0, 0.0, 0.25), 0.75);
+        assert_eq!(glided(ARRIVED, 0.0, 0.25), ARRIVED * 0.75);
+        assert_eq!(glided(ARRIVED / 2.0, 0.0, 0.25), 0.0);
+    }
+
+    #[test]
+    fn each_side_glides_on_its_own() {
+        let gliding = Gains { left: 1.0, right: 0.0 }.glided_to(Gains { left: 0.0, right: 1.0 }, 0.25);
+        assert_eq!(gliding, Gains { left: 0.75, right: 0.25 });
+        assert_eq!(Gains::UNITY.glided_to(Gains::UNITY, 0.25), Gains::UNITY);
+    }
+
+    #[test]
+    fn a_sample_is_scaled_side_by_side_and_unity_leaves_it_exactly_as_it_was() {
+        assert_eq!(SIDES_APART * Gains { left: 2.0, right: 0.0 }, Stereo { left: 1.0, right: 0.0 });
+        assert_eq!(SIDES_APART * Gains::UNITY, SIDES_APART);
+        assert_eq!(SIDES_APART * Gains::both(0.5), SIDES_APART * 0.5);
+    }
+
+    #[test]
+    fn a_level_scales_both_sides() {
+        assert_eq!(Gains { left: 1.0, right: 0.5 } * 0.5, Gains { left: 0.5, right: 0.25 });
+        assert_eq!(Gains::UNITY * 0.3, Gains::both(0.3));
+    }
+}

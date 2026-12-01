@@ -1,3 +1,4 @@
+use crate::gains::Gains;
 use crate::regions::{RegionKey, SampleBuffer, SequenceRegion, the_region_read_as};
 use crate::route::Route;
 use crate::stereo::Stereo;
@@ -89,7 +90,7 @@ impl Voice {
         self.reading.is_some() || self.replaced_left > GONE
     }
 
-    fn heard_in_the_mix(&self, heard_at: impl Fn(Route) -> f32) -> Stereo {
+    fn heard_in_the_mix(&self, heard_at: impl Fn(Route) -> Gains) -> Stereo {
         let reading = self.reading.as_ref().map_or(Stereo::SILENCE, |r| r.last * heard_at(r.route));
         reading + self.replaced * self.replaced_left
     }
@@ -102,7 +103,7 @@ impl Voice {
         })
     }
 
-    fn take_for(&mut self, region: &SequenceRegion, frame: u64, heard_at: impl Fn(Route) -> f32) {
+    fn take_for(&mut self, region: &SequenceRegion, frame: u64, heard_at: impl Fn(Route) -> Gains) {
         *self = Voice {
             replaced: self.heard_in_the_mix(heard_at),
             replaced_left: FULL,
@@ -169,7 +170,7 @@ impl SamplePlayer {
         }
     }
 
-    pub fn start(&mut self, region: &SequenceRegion, frame: u64, heard_at: impl Fn(Route) -> f32) {
+    pub fn start(&mut self, region: &SequenceRegion, frame: u64, heard_at: impl Fn(Route) -> Gains) {
         if self.holds(region) {
             return;
         }
@@ -246,7 +247,7 @@ mod tests {
     }
 
     fn mixed(player: &mut SamplePlayer) -> Stereo {
-        player.next_samples().map(|(route, sample)| sample * route.level(&AT_REST)).sum()
+        player.next_samples().map(|(route, sample)| sample * heard_at(&AT_REST)(route)).sum()
     }
 
     #[test]
@@ -335,10 +336,10 @@ mod tests {
         let mut player = SamplePlayer::new(SAMPLE_RATE);
         player.start(&regions[0], 0, heard_at(&AT_REST));
 
-        player.retain(&[], every_track_rerouted(None, &[0.5]));
+        player.retain(&[], every_track_rerouted(None, &[Gains::both(0.5)]));
 
         let reading = player.voices[0].reading.as_ref().unwrap();
-        assert_eq!((reading.held, reading.route), (false, Route::Leftover(0.5)));
+        assert_eq!((reading.held, reading.route), (false, Route::Leftover(Gains::both(0.5))));
     }
 
     #[test]
@@ -350,10 +351,10 @@ mod tests {
 
         regions[0].level_slot = 2;
         regions[0].end_frame = 500;
-        player.retain(&regions, every_track_rerouted(Some(2), &AT_REST));
+        player.retain(&regions, every_track_rerouted(Some(2), &[Gains::UNITY]));
         let kept = player.voices[0].reading.as_ref().map(|r| (r.held, r.source_end, r.route));
         regions[0].end_frame = 100;
-        player.retain(&regions, every_track_rerouted(Some(2), &AT_REST));
+        player.retain(&regions, every_track_rerouted(Some(2), &[Gains::UNITY]));
         let cut_short = player.voices[0].reading.as_ref().map(|r| r.held);
 
         assert_eq!(kept, Some((true, 500, Route::Track(2))));

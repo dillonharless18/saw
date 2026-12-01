@@ -287,3 +287,10 @@ fn claudes_split_sets_an_open_proposal_aside_as_a_clip_change() {
     let newest = &bass.session.set_aside()[0];
     assert_eq!((&newest.proposal, newest.why), (&open, WhySetAside::ClipChange));
 }
+
+#[test]
+fn claude_is_refused_a_split_at_bar_0() {
+    let mut bass = sixteen_bars_of_bass();
+
+    assert_eq!(change_clip(&mut bass, "Bass", 0), Err("nothing was changed: bars count from 1, so there is no bar 0".to_string()));
+}

@@ -320,9 +320,9 @@ impl TrackChangeDto {
 
 const NEW_TRACK_HAS_NO_NOTES: &str =
     " It has no notes yet: propose some with write_notes, naming the track as it is named here.";
-const PROPOSAL_DISCARDED_BY_A_TRACK_CHANGE: &str =
-    " The change you had proposed was discarded by this change to the tracks; propose it again if it \
-             is still wanted, and tell the user.";
+fn proposal_discarded_by_this_change_to(what: &str) -> String {
+    format!(" The change you had proposed was discarded by this change to the {what}; propose it again if it is still wanted, and tell the user.")
+}
 
 fn track_change_summary(made: &SettingsChange, added_a_track: bool) -> String {
     let mut summary = done_words(&made.changes);
@@ -330,7 +330,7 @@ fn track_change_summary(made: &SettingsChange, added_a_track: bool) -> String {
         summary.push_str(NEW_TRACK_HAS_NO_NOTES);
     }
     if made.proposal_discarded {
-        summary.push_str(PROPOSAL_DISCARDED_BY_A_TRACK_CHANGE);
+        summary.push_str(&proposal_discarded_by_this_change_to("tracks"));
     }
     summary
 }
@@ -358,14 +358,10 @@ impl ClipChangeDto {
     }
 }
 
-const PROPOSAL_DISCARDED_BY_A_CLIP_CHANGE: &str =
-    " The change you had proposed was discarded by this change to the clips; propose it again if it is still wanted, \
-     and tell the user.";
-
 fn clip_change_summary(made: &SettingsChange) -> String {
     let mut summary = done_words(&made.changes);
     if made.proposal_discarded {
-        summary.push_str(PROPOSAL_DISCARDED_BY_A_CLIP_CHANGE);
+        summary.push_str(&proposal_discarded_by_this_change_to("clips"));
     }
     summary
 }
@@ -977,7 +973,7 @@ mod tests {
         assert_eq!(split.as_asked(), ClipChange::Split { track: "Bass", bar: 9 });
         let card = "Split \"Bass\" (bars 1 to 16) into bars 1 to 8 and 9 to 16";
         assert_eq!(clip_change_summary(&settings_change(&[card], false)), done_words(&[card.to_string()]));
-        assert!(clip_change_summary(&settings_change(&[card], true)).ends_with(PROPOSAL_DISCARDED_BY_A_CLIP_CHANGE));
+        assert!(clip_change_summary(&settings_change(&[card], true)).ends_with(&proposal_discarded_by_this_change_to("clips")));
     }
 
     fn track_change(json: &str) -> TrackChangeDto {

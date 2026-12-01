@@ -672,7 +672,7 @@ impl Project {
         self.restore_clips(vec![(track, placements)], vec![(place, clip, Some(first)), (place + 1, second_part.clip, Some(second))])
     }
 
-    fn tick_of_bar(&self, bar: u32) -> Option<u64> {
+    pub(crate) fn tick_of_bar(&self, bar: u32) -> Option<u64> {
         bar.checked_sub(1).map(|before| u64::from(before) * self.time_signature.ticks_per_bar())
     }
 

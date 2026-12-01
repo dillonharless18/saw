@@ -783,6 +783,7 @@ pub enum ClipChange<'a> {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ClipChangeError {
     UnknownTrack { name: String, known: Vec<String> },
+    NoBarZero,
     Refused(CommandError),
 }
 
@@ -793,6 +794,7 @@ impl fmt::Display for ClipChangeError {
             ClipChangeError::UnknownTrack { name, known } => {
                 write!(f, "there is no track named \"{name}\". The tracks are: {}.", quoted(known))
             }
+            ClipChangeError::NoBarZero => f.write_str("bars count from 1, so there is no bar 0"),
             ClipChangeError::Refused(reason) => write!(f, "{reason}"),
         }
     }
@@ -1328,8 +1330,12 @@ impl Session {
         self.track_or(name, |name, known| TrackChangeError::UnknownTrack { name, known })
     }
 
+    fn refused_on_a_copy(&self, command: &Command) -> Result<(), CommandError> {
+        self.project.clone().apply(command.clone()).map(|_| ())
+    }
+
     fn check_on_a_copy(&self, command: &Command) -> Result<(), TrackChangeError> {
-        self.project.clone().apply(command.clone()).map_err(|reason| self.track_change_refusal(reason))?;
+        self.refused_on_a_copy(command).map_err(|reason| self.track_change_refusal(reason))?;
         if self.project.changes_nothing(command) {
             return Err(TrackChangeError::AlreadySo);
         }
@@ -1368,7 +1374,7 @@ impl Session {
         let ClipChange::Split { track, bar } = change;
         let placement = self.clip_asked(track, bar)?;
         let command = Command::SplitClip { clip: placement.clip, bar };
-        self.project.clone().apply(command.clone()).map_err(ClipChangeError::Refused)?;
+        self.refused_on_a_copy(&command).map_err(ClipChangeError::Refused)?;
         let card = self.split_card(placement, bar);
         let made = self.make_carded_step(command, card, WhySetAside::ClipChange).map_err(ClipChangeError::Refused)?;
         Ok(made.expect("a split that applies is a step"))
@@ -1376,8 +1382,8 @@ impl Session {
 
     fn clip_asked(&self, name: &str, bar: u32) -> Result<ClipPlacement, ClipChangeError> {
         let track = self.track_or(name, |name, known| ClipChangeError::UnknownTrack { name, known })?;
-        let ticks_before = u64::from(bar.saturating_sub(1)) * self.project.time_signature().ticks_per_bar();
-        self.project.clip_at(track.id, ticks_before).map_err(ClipChangeError::Refused)
+        let tick = self.project.tick_of_bar(bar).ok_or(ClipChangeError::NoBarZero)?;
+        self.project.clip_at(track.id, tick).map_err(ClipChangeError::Refused)
     }
 
     fn split_card(&self, placement: ClipPlacement, bar: u32) -> String {

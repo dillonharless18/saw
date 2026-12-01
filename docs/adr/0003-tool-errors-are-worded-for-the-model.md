@@ -12,7 +12,7 @@ programmer leaves it guessing, retrying the same call or giving up.
 
 Each tool's refusal is an error type of its own in
 `crates/saw-core/src/session.rs` (`WriteError`, `CopyError`,
-`SettingsError`, `MixError`, `TrackChangeError`), and the shell hands its
+`SettingsError`, `MixError`, `TrackChangeError`, `ClipChangeError`), and the shell hands its
 `Display` text to the model as the tool's answer. The text is written for
 the model to act on. It says that nothing was changed ("nothing was
 written:", "nothing was copied:", "nothing was changed:"), says why in the

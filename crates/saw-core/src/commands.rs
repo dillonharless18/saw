@@ -267,7 +267,7 @@ impl fmt::Display for CommandError {
             CommandError::EndsPastTheEnd { bar, length_bars } => {
                 write!(f, "the project is {length_bars} bars long, so a clip cannot end at bar {bar}; end it at bar {length_bars} or earlier")
             }
-            CommandError::NoClipSpan => f.write_str("a clip must end after it starts"),
+            CommandError::NoClipSpan => f.write_str("a clip must end after it starts; make it at least one bar long"),
             CommandError::CoversItself { clip, track, to, also_plays } => f.write_str(&covers_itself_words(clip, track, to, also_plays)),
             CommandError::NoteExists(r) => write!(f, "note {} already exists in clip {}", r.note.0, r.clip.0),
             CommandError::OutOfRange(r) => f.write_str(&out_of_range_words(r)),
@@ -989,14 +989,13 @@ impl Project {
     fn create_clip(&mut self, track: TrackId, span: Range<u64>, name: &str) -> Result<Applied, CommandError> {
         let making = self.making(track, span, name)?;
         let index = self.track_index(track)?;
-        let mut ids = self.fresh_clip_ids(1 + making.cuts.iter().filter(|cut| cut.adds_a_part()).count())?;
-        let made = ids.remove(0);
-        let (cut, mut clips) = self.after_cuts(&self.tracks[index], &making.cuts, ids.clone());
+        let mut parts_after = self.fresh_clip_ids(1 + making.cuts.iter().filter(|cut| cut.adds_a_part()).count())?;
+        let made = parts_after.remove(0);
+        let (cut, clips) = self.after_cuts(&self.tracks[index], &making.cuts, parts_after);
         let empty = Clip::midi(making.span.end - making.span.start, Vec::new()).named(&making.name);
-        clips.push((self.clips.len(), made, Some(empty)));
-        ids.push(made);
+        let made_before_the_cuts = std::iter::once((self.clips.len(), made, Some(empty))).chain(clips).collect();
         let placements = with_placements_in_order(&cut, &[ClipPlacement::at(made, making.span.start)]);
-        self.restore_clips(vec![(track, placements)], in_the_order_to_apply(clips, &ids))
+        self.restore_clips(vec![(track, placements)], made_before_the_cuts)
     }
 
     pub(crate) fn making(&self, track: TrackId, span: Range<u64>, name: &str) -> Result<Making, CommandError> {
@@ -1185,6 +1184,12 @@ impl Project {
 
     pub(crate) fn tick_of_bar(&self, bar: u32) -> Option<u64> {
         bar.checked_sub(1).map(|before| u64::from(before) * self.time_signature.ticks_per_bar())
+    }
+
+    pub(crate) fn ticks_of_bars(&self, first: u32, last: u32) -> Option<Range<u64>> {
+        let start = self.tick_of_bar(first)?;
+        let end = self.tick_of_bar(last)? + self.time_signature.ticks_per_bar();
+        Some(start..end)
     }
 
     pub(crate) fn placed_where(&self, clip: ClipId) -> Option<(TrackId, ClipPlacement)> {

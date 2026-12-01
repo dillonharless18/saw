@@ -250,16 +250,11 @@ export function PianoRoll({
   }
 
   function pressEmptyStrip(event: React.MouseEvent<HTMLElement>) {
-    if (event.button !== 0) return;
     const strip = event.currentTarget;
-    function tickAt(clientX: number) {
-      const { vp } = latest.current;
-      const { x } = pointOnGrid({ clientX, clientY: 0 }, strip, gutter);
-      return vp && x >= 0 ? xToTick(x, vp) : null;
-    }
-    if (tickAt(event.clientX) === null) return;
+    const stripX = (clientX: number) => pointOnGrid({ clientX, clientY: 0 }, strip, gutter).x;
+    if (event.button !== 0 || !vp || stripX(event.clientX) < 0) return;
     takeThePress(event);
-    clipDraw.start(event.clientX, tickAt);
+    clipDraw.start({ originX: event.clientX, tickAt: (clientX) => latest.current.vp && xToTick(stripX(clientX), latest.current.vp) });
   }
 
   function onMouseDown(event: React.MouseEvent<HTMLCanvasElement>) {

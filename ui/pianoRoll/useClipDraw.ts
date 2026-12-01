@@ -15,9 +15,14 @@ export interface ClipDrawOptions {
   onDraw(drawn: TickRange): void;
 }
 
+export interface DrawPress {
+  originX: number;
+  tickAt(clientX: number): Tick | null;
+}
+
 export interface ClipDraw {
   drawing: TickRange | null;
-  start(originX: number, tickAt: (clientX: number) => Tick | null): void;
+  start(press: DrawPress): void;
 }
 
 export function useClipDraw({ dragUnderway, context, onDraw }: ClipDrawOptions): ClipDraw {
@@ -26,12 +31,12 @@ export function useClipDraw({ dragUnderway, context, onDraw }: ClipDrawOptions):
   latest.current = { context, onDraw };
   const follow = usePointerDrag(dragUnderway);
 
-  function start(originX: number, tickAt: (clientX: number) => Tick | null) {
+  function start({ originX, tickAt }: DrawPress) {
     const fromTick = tickAt(originX);
-    if (fromTick !== null) drawFrom(fromTick, originX, tickAt);
+    if (fromTick !== null) drawFrom(fromTick, { originX, tickAt });
   }
 
-  function drawFrom(fromTick: Tick, originX: number, tickAt: (clientX: number) => Tick | null) {
+  function drawFrom(fromTick: Tick, { originX, tickAt }: DrawPress) {
     function drawnTo(pointer: MouseEvent): TickRange | null {
       const toTick = tickAt(pointer.clientX);
       if (toTick === null) return null;

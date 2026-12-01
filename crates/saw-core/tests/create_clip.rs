@@ -172,8 +172,8 @@ fn a_clip_that_would_end_before_it_starts_start_or_end_past_the_project_or_go_on
     assert_eq!(
         refusals,
         [
-            Err("a clip must end after it starts".to_string()),
-            Err("a clip must end after it starts".to_string()),
+            Err("a clip must end after it starts; make it at least one bar long".to_string()),
+            Err("a clip must end after it starts; make it at least one bar long".to_string()),
             Err("the project is 16 bars long, so a clip cannot start at bar 17; start it at bar 16 or earlier".to_string()),
             Err("the project is 16 bars long, so a clip cannot end at bar 20; end it at bar 16 or earlier".to_string()),
             Err("there is no track 999".to_string()),

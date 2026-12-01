@@ -8,14 +8,14 @@ export interface ClipLabel {
   lastBar: number;
 }
 
-export interface DrawnBlock extends ClipLabel {
+export type DrawnBlock = ClipLabel & {
   left: number;
   width: number;
-}
+};
 
-export interface ClipBlock extends DrawnBlock {
+export type ClipBlock = DrawnBlock & {
   id: ClipId;
-}
+};
 
 export const NEW_CLIP = "New clip";
 

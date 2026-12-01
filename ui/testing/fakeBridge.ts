@@ -435,7 +435,7 @@ function cannedClipChangeLine(change: ClipChange): string {
     case "move":
       return `Moved the clip at bar ${change.bar} of "${change.track}" to bar ${change.toBar}`;
     case "create":
-      return `Made an empty clip on "${change.track}", bars ${change.startBar} to ${change.endBar}`;
+      return `Made an empty clip "${change.name || change.track}" on "${change.track}", bars ${change.startBar} to ${change.endBar}`;
   }
 }
 

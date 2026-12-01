@@ -715,8 +715,8 @@ describe("the change_clip tool", () => {
     });
 
     expect(bridge.clipChanges).toEqual([{ type: "create", track: "Keys", startBar: 17, endBar: 24, name: "Bridge" }]);
-    expect(applied).toEqual([['Made an empty clip on "Keys", bars 17 to 24']]);
-    expect(result).toBe('Done: Made an empty clip on "Keys", bars 17 to 24.');
+    expect(applied).toEqual([['Made an empty clip "Bridge" on "Keys", bars 17 to 24']]);
+    expect(result).toBe('Done: Made an empty clip "Bridge" on "Keys", bars 17 to 24.');
   });
 
   it("makes a one-bar clip, and with an empty name leaves the naming to the core, which gives it the track's name", async () => {

@@ -52,7 +52,12 @@ export function ClipStrip({ clips, viewport, gutter, ticksPerBar, selected, movi
   const [renaming, setRenaming] = useState<ClipId | null>(null);
   const blocks = viewport ? clipBlocks(clips, viewport, ticksPerBar) : [];
   return (
-    <div className="clip-strip" onMouseDown={(event) => onABlock(event.target) || onPressEmpty(event)}>
+    <div
+      className="clip-strip"
+      onMouseDown={(event) => {
+        if (!onABlock(event.target)) onPressEmpty(event);
+      }}
+    >
       <ul className="clip-lane" role="list" aria-label="Clips" title="Drag across bars to draw an empty clip." style={{ left: gutter }}>
         {blocks.map((block) => {
           const isRenaming = block.id === renaming;

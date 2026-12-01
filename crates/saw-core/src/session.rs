@@ -1745,13 +1745,11 @@ impl Session {
     fn creating_clip(&self, track: &str, bars: std::ops::RangeInclusive<u32>, name: &str) -> Result<CardedStep, ClipChangeError> {
         let on = self.track_or(track, |name, known| ClipChangeError::UnknownTrack { name, known })?;
         let (first, last) = (*bars.start(), *bars.end());
-        let start_tick = self.project.tick_of_bar(first).ok_or(ClipChangeError::NoBarZero)?;
+        let ticks = self.project.ticks_of_bars(first, last).ok_or(ClipChangeError::NoBarZero)?;
         if last < first {
             return Err(ClipChangeError::EndsBeforeItStarts { start_bar: first, end_bar: last });
         }
-        let last_bar_starts = self.project.tick_of_bar(last).expect("the last bar is at or after the first, which counts from 1");
-        let end_tick = last_bar_starts + self.project.time_signature().ticks_per_bar();
-        let making = self.project.making(on.id, start_tick..end_tick, name).map_err(ClipChangeError::Refused)?;
+        let making = self.project.making(on.id, ticks.clone(), name).map_err(ClipChangeError::Refused)?;
         let made_line = format!(
             "Made an empty clip {} on {}, {}",
             quoted_name(&making.name),
@@ -1761,7 +1759,7 @@ impl Session {
         let cut_lines = making.cuts.iter().map(|cut| self.project.cut_in_words(cut));
         Ok(CardedStep {
             lines: std::iter::once(made_line).chain(cut_lines).collect(),
-            command: Command::CreateClip { track: on.id, start_tick, end_tick, name: name.to_string() },
+            command: Command::CreateClip { track: on.id, start_tick: ticks.start, end_tick: ticks.end, name: name.to_string() },
         })
     }
 

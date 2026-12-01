@@ -133,7 +133,7 @@ describe("a clip Claude makes", () => {
 
     expect(bridge.clipChanges).toEqual([{ type: "create", track: "Keys", startBar: 17, endBar: 24, name: "Bridge" }]);
     const shown = await card();
-    expect(within(shown).getByText('Made an empty clip on "Keys", bars 17 to 24')).toBeTruthy();
+    expect(within(shown).getByText('Made an empty clip "Bridge" on "Keys", bars 17 to 24')).toBeTruthy();
 
     await user.click(within(shown).getByRole("button", { name: "Undo" }));
 

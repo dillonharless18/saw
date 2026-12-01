@@ -29,6 +29,7 @@ const REFUSED = "the project is 16 bars long, so a clip cannot end at bar 17; en
 
 const inBar = (bar: number) => GUTTER + (bar - 0.5) * PX_PER_BAR;
 const IN_THE_CHORUS = inBar(13);
+const PAST_THE_GRID = GUTTER + 768 + 100;
 
 const verseAndChorusWithBars5To12Empty: ProjectView = {
   ...emptyProject,
@@ -124,6 +125,30 @@ describe("drawing an empty clip across the strip", () => {
 
     expect(theDrawnClip()).toBeNull();
     expect(blockNamed("Synth").getAttribute("aria-label")).toBe("Synth, bars 9 to 12");
+  });
+
+  it("draws from the first bar when dragged left past the grid's edge into the keys", async () => {
+    const { bridge } = await renderApp();
+
+    await drawFrom(inBar(6), GUTTER / 2);
+
+    expect(bridge.commands).toEqual([createsForBars(1, 6)]);
+  });
+
+  it("stops at the project's last bar when dragged past its end", async () => {
+    const { bridge } = await renderApp();
+
+    await drawFrom(inBar(9), PAST_THE_GRID);
+
+    expect(bridge.commands).toEqual([createsForBars(9, BARS)]);
+  });
+
+  it("draws nothing for a press in the keys beside the strip", async () => {
+    const { bridge } = await renderApp();
+
+    await drawFrom(GUTTER / 2, inBar(3));
+
+    expect(bridge.commands).toEqual([]);
   });
 
   it("sends the create for a drag over another clip, which the core cuts", async () => {

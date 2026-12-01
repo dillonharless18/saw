@@ -6,6 +6,7 @@ use saw_core::{Clip, ClipChange, ClipId, Command, HandStep, Note, NoteRef, Notes
 const BARS: u32 = 16;
 const FOUR_BARS: u64 = 4 * BAR;
 const BAR_5: u64 = 4 * BAR;
+const BAR_7: u64 = 6 * BAR;
 const BAR_9: u64 = 8 * BAR;
 const BAR_13: u64 = 12 * BAR;
 const BAR_15: u64 = 14 * BAR;
@@ -125,34 +126,18 @@ fn the_track_keeps_its_placements_in_the_order_they_start() {
 }
 
 #[test]
-fn a_move_onto_another_clip_is_refused_in_words_and_changes_nothing() {
+fn a_move_over_the_start_of_another_clip_is_refused_in_words_and_changes_nothing() {
     let mut keys = verse_then_a_gap_then_chorus();
     let before = keys.session.project().clone();
 
     assert_eq!(
-        move_clip(&mut keys.session, keys.chorus, 2 * BAR),
-        Err("the clip \"Chorus\" on \"Keys\" cannot move to bars 3 to 6: it would land on the clip \"Verse\" (bars 1 to 4). \
-             Move it into bars the track has no clip in."
+        move_clip(&mut keys.session, keys.verse, BAR_7),
+        Err("the clip \"Verse\" on \"Keys\" cannot move to bars 7 to 10: it would land inside, or over the start of, the clip \"Chorus\" \
+             (bars 9 to 12). A moved clip can cover the end of another clip, or all of it, or go into bars with no clip."
             .to_string())
     );
     assert_eq!(keys.session.project(), &before);
     assert_eq!(keys.session.done_step_ids(), Vec::<u64>::new());
-}
-
-#[test]
-fn a_move_onto_two_clips_names_both() {
-    let keys = verse_then_a_gap_then_chorus();
-    let mut project = keys.session.project().clone();
-    let fill = project.add_clip(Clip::midi(BAR, Vec::new()).named("Fill"));
-    project.place_clip(keys.track, fill, BAR_5 + BAR);
-    let mut session = Session::new(project);
-
-    assert_eq!(
-        move_clip(&mut session, keys.chorus, 3 * BAR),
-        Err("the clip \"Chorus\" on \"Keys\" cannot move to bars 4 to 7: it would land on the clips \"Verse\" (bars 1 to 4) \
-             and \"Fill\" (bar 6). Move it into bars the track has no clip in."
-            .to_string())
-    );
 }
 
 #[test]
@@ -219,13 +204,13 @@ fn claudes_move_to_where_the_clip_already_starts_is_refused_and_leaves_a_proposa
 }
 
 #[test]
-fn claudes_move_onto_another_clip_is_refused_in_words() {
+fn claudes_move_over_the_start_of_another_clip_is_refused_in_words() {
     let mut keys = verse_then_a_gap_then_chorus();
 
     assert_eq!(
-        change_clip(&mut keys, 9, 2),
-        Err("nothing was changed: the clip \"Chorus\" on \"Keys\" cannot move to bars 2 to 5: it would land on the clip \"Verse\" (bars 1 to 4). \
-             Move it into bars the track has no clip in."
+        change_clip(&mut keys, 1, 7),
+        Err("nothing was changed: the clip \"Verse\" on \"Keys\" cannot move to bars 7 to 10: it would land inside, or over the start of, \
+             the clip \"Chorus\" (bars 9 to 12). A moved clip can cover the end of another clip, or all of it, or go into bars with no clip."
             .to_string())
     );
 }

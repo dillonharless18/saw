@@ -20,6 +20,7 @@ const BARS = 8;
 const PX_PER_BAR = 768 / BARS;
 const VERSE = 1;
 const CHORUS = 2;
+const IN_THE_VERSE = GUTTER + 10;
 const IN_THE_CHORUS = GUTTER + 4 * PX_PER_BAR + 10;
 const MIDDLE_OF_THE_GRID = 384;
 const A_QUARTER_OF_THE_WAY = 192;
@@ -53,21 +54,23 @@ async function renderApp(scripts: Script[] = []) {
   return { bridge, canvas, user: userEvent.setup() };
 }
 
-async function pressTheChorus() {
+async function pressTheBlock(name: string, from: number) {
   await act(async () => {
-    fireEvent.mouseDown(blockNamed("Chorus"), { button: 0, clientX: IN_THE_CHORUS, clientY: 30 });
+    fireEvent.mouseDown(blockNamed(name), { button: 0, clientX: from, clientY: 30 });
   });
 }
 
-async function moveThePointerBy(travel: number) {
+const pressTheChorus = () => pressTheBlock("Chorus", IN_THE_CHORUS);
+
+async function moveThePointerBy(travel: number, from = IN_THE_CHORUS) {
   await act(async () => {
-    fireEvent.mouseMove(window, { clientX: IN_THE_CHORUS + travel, clientY: 30 });
+    fireEvent.mouseMove(window, { clientX: from + travel, clientY: 30 });
   });
 }
 
-async function letGoAfter(travel: number) {
+async function letGoAfter(travel: number, from = IN_THE_CHORUS) {
   await act(async () => {
-    fireEvent.mouseUp(window, { button: 0, clientX: IN_THE_CHORUS + travel, clientY: 30 });
+    fireEvent.mouseUp(window, { button: 0, clientX: from + travel, clientY: 30 });
   });
 }
 
@@ -75,6 +78,12 @@ async function dragTheChorusBy(travel: number) {
   await pressTheChorus();
   await moveThePointerBy(travel);
   await letGoAfter(travel);
+}
+
+async function dragTheVerseBy(travel: number) {
+  await pressTheBlock("Verse", IN_THE_VERSE);
+  await moveThePointerBy(travel, IN_THE_VERSE);
+  await letGoAfter(travel, IN_THE_VERSE);
 }
 
 async function pinchOver(canvas: HTMLElement) {
@@ -142,15 +151,26 @@ describe("moving a clip by dragging its block", () => {
     expect(await tickANoteIsAddedAt(bridge, canvas, A_QUARTER_OF_THE_WAY)).toBeGreaterThan(2 * BAR);
   });
 
-  it("sends nothing for a drop on another clip, says why, and the block springs back", async () => {
+  it("sends the move for a drop onto another clip's end, which the core cuts", async () => {
     const { bridge } = await renderApp();
 
     await dragTheChorusBy(-3 * PX_PER_BAR);
 
+    expect(bridge.commands).toEqual([{ type: "moveClip", clipId: CHORUS, startTick: BAR }]);
+  });
+
+  it("sends nothing for a drop over another clip's start, says why, and the block springs back", async () => {
+    const { bridge } = await renderApp();
+
+    await dragTheVerseBy(3 * PX_PER_BAR);
+
     expect(bridge.commands).toEqual([]);
-    expect(barsOfTheChorus()).toBe("Chorus, bars 5 to 6");
+    expect(blockNamed("Verse").getAttribute("aria-label")).toBe("Verse, bars 1 to 2");
     expect(
-      screen.getByText('Could not move the clip: it would land on the clip "Verse" (bars 1 to 2). Move it into bars the track has no clip in.'),
+      screen.getByText(
+        'Could not move the clip: it would land inside, or over the start of, the clip "Chorus" (bars 5 to 6). ' +
+          "A moved clip can cover the end of another clip, or all of it, or go into bars with no clip.",
+      ),
     ).toBeTruthy();
   });
 

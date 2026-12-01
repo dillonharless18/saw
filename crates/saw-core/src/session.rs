@@ -1721,14 +1721,17 @@ impl Session {
             start_tick: to_tick + (placement.start_tick - first_bar_starts),
             ..placement
         };
+        let landing = self.project.landing(placement.clip, moved.start_tick).map_err(ClipChangeError::Refused)?;
+        let moved_line = format!(
+            "Moved {} on {} from {} to {}",
+            quoted_name(&name),
+            quoted_name(track),
+            span_words(&plays),
+            span_words(&self.project.bars_played_by(moved))
+        );
+        let cut_lines = landing.cuts.iter().map(|cut| self.project.cut_in_words(cut));
         Ok(CardedStep {
-            lines: vec![format!(
-                "Moved {} on {} from {} to {}",
-                quoted_name(&name),
-                quoted_name(track),
-                span_words(&plays),
-                span_words(&self.project.bars_played_by(moved))
-            )],
+            lines: std::iter::once(moved_line).chain(cut_lines).collect(),
             command: Command::MoveClip { clip: placement.clip, start_tick: moved.start_tick },
         })
     }

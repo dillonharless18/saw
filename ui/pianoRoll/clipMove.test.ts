@@ -12,6 +12,7 @@ const fittedView = { startTick: 0, endTick: LENGTH, width: 16 * PX_PER_BAR };
 const verse = clipOverBars(1, "Verse", 1, 4, BAR);
 const chorus = clipOverBars(2, "Chorus", 9, 4, BAR);
 const clips = [verse, chorus];
+const fill = clipOverBars(4, "Fill", 6, 1, BAR);
 const offTheBarLine = { ...clipOverBars(3, "Pickup", 9, 1, BAR), startTick: 8 * BAR + BEAT, endTick: 9 * BAR + BEAT };
 
 describe("how far a clip drag has gone", () => {
@@ -58,14 +59,20 @@ describe("what a clip dropped means", () => {
     expect(clipDrop(chorus, chorus.startTick, clips)).toEqual({ kind: "stay" });
   });
 
-  it("is refused where it would land on another clip, even by a bar", () => {
-    expect(clipDrop(chorus, 3 * BAR, clips)).toEqual({ kind: "landsOnClips", on: [verse] });
+  it("is a move over the end of another clip, which the core cuts", () => {
+    expect(clipDrop(chorus, 3 * BAR, clips)).toEqual({ kind: "move", command: { type: "moveClip", clipId: chorus.id, startTick: 3 * BAR } });
   });
 
-  it("names every clip it would land on", () => {
-    const fill = clipOverBars(4, "Fill", 6, 1, BAR);
+  it("is a move over all of another clip, which the core takes out", () => {
+    expect(clipDrop(chorus, 0, clips)).toEqual({ kind: "move", command: { type: "moveClip", clipId: chorus.id, startTick: 0 } });
+  });
 
-    expect(clipDrop(chorus, 3 * BAR, [...clips, fill])).toEqual({ kind: "landsOnClips", on: [verse, fill] });
+  it("is held back where it would land inside another clip", () => {
+    expect(clipDrop(fill, 9 * BAR, [...clips, fill])).toEqual({ kind: "landsOnClips", on: [chorus] });
+  });
+
+  it("is held back where it would cover the start of another clip, naming only the clips it cannot cut", () => {
+    expect(clipDrop(verse, 5 * BAR, [...clips, fill])).toEqual({ kind: "landsOnClips", on: [chorus] });
   });
 
   it("may overlap the bars it leaves", () => {
@@ -79,14 +86,16 @@ describe("what a clip dropped means", () => {
 
 describe("why a drop on other clips is held back", () => {
   it("names the clip and its bars, and says where a clip can go", () => {
-    expect(landsOnClipsWords([verse], BAR)).toBe('it would land on the clip "Verse" (bars 1 to 4). Move it into bars the track has no clip in.');
+    expect(landsOnClipsWords([verse], BAR)).toBe(
+      'it would land inside, or over the start of, the clip "Verse" (bars 1 to 4). ' +
+        "A moved clip can cover the end of another clip, or all of it, or go into bars with no clip.",
+    );
   });
 
   it("names each of several clips", () => {
-    const fill = clipOverBars(4, "Fill", 6, 1, BAR);
-
     expect(landsOnClipsWords([verse, fill], BAR)).toBe(
-      'it would land on the clips "Verse" (bars 1 to 4) and "Fill" (bar 6). Move it into bars the track has no clip in.',
+      'it would land inside, or over the start of, the clips "Verse" (bars 1 to 4) and "Fill" (bar 6). ' +
+        "A moved clip can cover the end of another clip, or all of it, or go into bars with no clip.",
     );
   });
 });

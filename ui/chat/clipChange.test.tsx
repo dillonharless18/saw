@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ToolCall } from "../model/provider";
-import { transformNotesTool } from "../model/tools";
+import { changeClipTool, transformNotesTool } from "../model/tools";
 import { SYSTEM_PROMPT } from "./systemPrompt";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
@@ -73,6 +73,12 @@ describe("a clip Claude splits", () => {
 const moveCall: ToolCall = { id: "m1", name: "change_clip", input: { operation: "move", track: "Synth", bar: 1, name: "", to_bar: 2 } };
 const moves: Script[] = [asks(moveCall), says("I moved the clip to bar 2.")];
 const MOVE_STEP = 1;
+const MOVED_OVER_TWO_LINES = [
+  'Moved "Chorus" on "Synth" from bars 9 to 16 to bars 3 to 10',
+  'It cut "Intro" (bars 1 to 4) to bars 1 to 2; its 1 note in 3 to 4 is hidden, not deleted',
+  'It took out "Fill" (bar 6) with its 2 notes',
+];
+const MOVED_OVER_TWO = MOVED_OVER_TWO_LINES.join("; ");
 
 describe("a clip Claude moves", () => {
   it("is moved at once, with the 'Project changed' card saying where it went, and undone by the card's Undo button", async () => {
@@ -88,6 +94,26 @@ describe("a clip Claude moves", () => {
 
     expect(bridge.stepUndoCalls).toEqual([MOVE_STEP]);
   });
+
+  it("shows a line on the card for each clip the move cut, and Claude is told them all", async () => {
+    const bridge = createFakeBridge(project);
+    bridge.respondClipChange = () => ({
+      summary: `Done: ${MOVED_OVER_TWO}.`,
+      changes: MOVED_OVER_TWO_LINES,
+      step: MOVE_STEP,
+      project: { ...project, doneSteps: [MOVE_STEP] },
+    });
+    const { provider, user } = await renderApp(moves, bridge);
+
+    await askClaude(user, "move the clip to bar 2", "I moved the clip to bar 2.");
+
+    const shown = await card();
+    for (const line of MOVED_OVER_TWO_LINES) expect(within(shown).getByText(line)).toBeTruthy();
+    expect(provider.requests[1].messages.at(-1)).toEqual({
+      role: "toolResults",
+      results: [{ callId: "m1", content: `Done: ${MOVED_OVER_TWO}.`, isError: false }],
+    });
+  });
 });
 
 const moveOperationWords = () => {
@@ -102,9 +128,27 @@ describe("what Claude is told about the clips it changes", () => {
     expect(SYSTEM_PROMPT).toContain("so arrange the clips first and propose notes after");
   });
 
-  it("moves a clip by whole bars into bars the track has no clip in, its notes going with it", () => {
+  it("moves a clip by whole bars, its notes going with it", () => {
     expect(SYSTEM_PROMPT).toContain("moves one along its track by whole bars, its notes going with it");
-    expect(SYSTEM_PROMPT).toContain("it must land in bars the track has no clip in");
+  });
+
+  it("states that a moved clip cuts the clips it covers, says what it cut, and never cuts one to make room unasked", () => {
+    expect(SYSTEM_PROMPT).toContain("clips on a track cut each other");
+    expect(SYSTEM_PROMPT).toContain("shortens that one, whose notes in the bars it covers are hidden, not deleted");
+    expect(SYSTEM_PROMPT).toContain("takes that one out, notes and all");
+    expect(SYSTEM_PROMPT).toContain("A move that would land inside another clip, or over its start, is refused for now");
+    expect(SYSTEM_PROMPT).toContain("tell the user what was cut");
+    expect(SYSTEM_PROMPT).toContain("Never move a clip over another to make room for it unless the user asked for that");
+    expect(SYSTEM_PROMPT).not.toContain("it must land in bars the track has no clip in");
+  });
+
+  it("tells Claude in the tool what a move cuts and to say so", () => {
+    const { spec } = changeClipTool(createFakeBridge(), () => {});
+
+    expect(spec.description).toContain("Moved over the end of another clip, it shortens that clip");
+    expect(spec.description).toContain("say what was cut");
+    expect(spec.description).toContain("Never move a clip over another to make room unless the user asked for that");
+    expect(spec.description).not.toContain("a move onto another clip is refused");
   });
 
   it("keeps notes inside their clip when it moves them, and writes them into another clip instead", () => {

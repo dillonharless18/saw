@@ -694,6 +694,7 @@ mod bring_back;
 mod change;
 mod clock;
 mod commands;
+mod cut;
 mod demo;
 mod drag;
 mod glide;

@@ -26,13 +26,16 @@ export function movedStart(clip: Pick<ClipView, "startTick">, bars: number, tick
 
 const movedTo = (clip: ClipView, startTick: Tick): ClipView => ({ ...clip, startTick, endTick: startTick + clip.lengthTicks });
 
-const overlaps = (a: Pick<ClipView, "startTick" | "endTick">, b: Pick<ClipView, "startTick" | "endTick">) =>
-  a.startTick < b.endTick && b.startTick < a.endTick;
+type Span = Pick<ClipView, "startTick" | "endTick">;
+
+const overlaps = (a: Span, b: Span) => a.startTick < b.endTick && b.startTick < a.endTick;
+
+const cannotCutYet = (landed: Span, other: Span) => overlaps(other, landed) && landed.endTick < other.endTick;
 
 export function clipDrop(clip: ClipView, startTick: Tick, clips: readonly ClipView[]): ClipDrop {
   if (startTick === clip.startTick) return { kind: "stay" };
   const landed = movedTo(clip, startTick);
-  const on = clips.filter((other) => other.id !== clip.id && overlaps(other, landed));
+  const on = clips.filter((other) => other.id !== clip.id && cannotCutYet(landed, other));
   if (on.length > 0) return { kind: "landsOnClips", on };
   return { kind: "move", command: { type: "moveClip", clipId: clip.id, startTick } };
 }
@@ -43,7 +46,10 @@ const clipWithItsBars = (clip: ClipView, ticksPerBar: Tick) =>
 export function landsOnClipsWords(on: readonly ClipView[], ticksPerBar: Tick): string {
   const named = on.map((clip) => clipWithItsBars(clip, ticksPerBar));
   const list = named.length === 1 ? named[0] : `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}`;
-  return `it would land on the ${named.length === 1 ? "clip" : "clips"} ${list}. Move it into bars the track has no clip in.`;
+  return (
+    `it would land inside, or over the start of, the ${named.length === 1 ? "clip" : "clips"} ${list}. ` +
+    "A moved clip can cover the end of another clip, or all of it, or go into bars with no clip."
+  );
 }
 
 export function clipsWhileMoving(clips: readonly ClipView[], moving: Moving | null): readonly ClipView[] {

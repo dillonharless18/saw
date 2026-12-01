@@ -6,6 +6,7 @@ use crate::{
     Clip, ClipAt, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, Track, TrackId,
     clip_name, clip_spans, in_order, track_name,
 };
+use crate::cut::{Cut, cuts_under};
 use crate::notation::{join_with_and, pads_with_pitches, quoted_name};
 use crate::sound::{kit_pitches, pad_stepped};
 use crate::quantise::nearest_step_within;
@@ -353,12 +354,32 @@ fn lands_on_clips_words(clip: &str, track: &str, to: &BarSpan, on: &[(String, Ba
     let noun = if on.len() == 1 { "clip" } else { "clips" };
     let named: Vec<String> = on.iter().map(|(name, plays)| format!("{} ({})", quoted_name(name), span_words(plays))).collect();
     format!(
-        "the clip {} on {} cannot move to {}: it would land on the {noun} {}. Move it into bars the track has no clip in.",
+        "the clip {} on {} cannot move to {}: it would land inside, or over the start of, the {noun} {}. \
+         A moved clip can cover the end of another clip, or all of it, or go into bars with no clip.",
         quoted_name(clip),
         quoted_name(track),
         span_words(to),
         join_with_and(&named)
     )
+}
+
+fn shortened_words(name: &str, plays: &BarSpan, to: &BarSpan, hidden_in: &BarSpan, hidden: usize) -> String {
+    let in_bars = if hidden_in.is_one_bar() { format!("bar {}", hidden_in.first) } else { format!("{} to {}", hidden_in.first, hidden_in.last) };
+    let hidden = match hidden {
+        0 => format!("it had no notes in {in_bars}"),
+        1 => format!("its 1 note in {in_bars} is hidden, not deleted"),
+        many => format!("its {many} notes in {in_bars} are hidden, not deleted"),
+    };
+    format!("It cut {} ({}) to {}; {hidden}", quoted_name(name), span_words(plays), span_words(to))
+}
+
+fn taken_out_words(name: &str, plays: &BarSpan, notes: usize) -> String {
+    let with = match notes {
+        0 => ", which had no notes".to_string(),
+        1 => " with its 1 note".to_string(),
+        many => format!(" with its {many} notes"),
+    };
+    format!("It took out {} ({}){with}", quoted_name(name), span_words(plays))
 }
 
 pub(crate) fn split_in_words(plays: &BarSpan, at_bar: u32) -> String {
@@ -617,6 +638,14 @@ fn placements_by_start(project: &Project, track: &Track) -> Option<SpansInOrder>
 }
 
 type SpansInOrder = Vec<(Range<u64>, ClipPlacement)>;
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Landing {
+    track: TrackId,
+    from: ClipPlacement,
+    to: ClipPlacement,
+    pub(crate) cuts: Vec<Cut>,
+}
 type Applied = (Vec<NoteRef>, Command);
 type MaybeClipAt = (usize, ClipId, Option<Clip>);
 type TrackPlacements = (TrackId, Vec<ClipPlacement>);
@@ -876,18 +905,24 @@ impl Project {
     }
 
     fn move_clip(&mut self, clip: ClipId, start_tick: u64) -> Result<Applied, CommandError> {
-        let (track, placement) = self.placed_where(clip).ok_or(CommandError::UnknownClip(clip))?;
+        let landing = self.landing(clip, start_tick)?;
+        let index = self.track_index(landing.track)?;
+        let (cut, clips) = self.after_cuts(&self.tracks[index], &landing.cuts);
+        let others = without_placement(&cut, landing.from);
+        self.restore_clips(vec![(landing.track, with_placements_in_order(&others, &[landing.to]))], clips)
+    }
+
+    pub(crate) fn landing(&self, clip: ClipId, start_tick: u64) -> Result<Landing, CommandError> {
+        let (track, from) = self.placed_where(clip).ok_or(CommandError::UnknownClip(clip))?;
         if start_tick >= self.length_ticks() {
             return Err(self.starts_past_the_end(start_tick));
         }
-        let moved = ClipPlacement { clip, start_tick };
-        let index = self.track_index(track)?;
-        let landed_on = self.clips_under(index, placement, self.ticks_played_by(moved));
-        if !landed_on.is_empty() {
-            return Err(self.lands_on_clips(index, placement, moved, landed_on));
-        }
-        let others = without_placement(&self.tracks[index].placements, placement);
-        self.restore_clips(vec![(track, with_placements_in_order(&others, &[moved]))], Vec::new())
+        let to = ClipPlacement { clip, start_tick };
+        let on = &self.tracks[self.track_index(track)?];
+        let cuts = self
+            .cut_under(on, self.ticks_played_by(to), from)
+            .map_err(|not_yet| self.lands_on_clips(on, from, to, not_yet))?;
+        Ok(Landing { track, from, to, cuts })
     }
 
     fn starts_past_the_end(&self, start_tick: u64) -> CommandError {
@@ -897,23 +932,63 @@ impl Project {
         }
     }
 
-    fn clips_under(&self, index: usize, moving: ClipPlacement, lands: Range<u64>) -> Vec<ClipPlacement> {
-        self.tracks[index]
-            .placements
-            .iter()
-            .filter(|placed| **placed != moving)
-            .filter(|placed| {
-                let span = self.ticks_played_by(**placed);
-                span.start < lands.end && lands.start < span.end
-            })
-            .copied()
-            .collect()
+    fn cut_under(&self, track: &Track, covered: Range<u64>, except: ClipPlacement) -> Result<Vec<Cut>, Vec<ClipPlacement>> {
+        let placed: Vec<(ClipPlacement, Range<u64>)> = track.placements.iter().map(|placed| (*placed, self.ticks_played_by(*placed))).collect();
+        cuts_under(&placed, covered, except)
     }
 
-    fn lands_on_clips(&self, index: usize, moving: ClipPlacement, moved: ClipPlacement, landed_on: Vec<ClipPlacement>) -> CommandError {
+    fn after_cuts(&self, track: &Track, cuts: &[Cut]) -> (Vec<ClipPlacement>, Vec<MaybeClipAt>) {
+        let mut placements = track.placements.clone();
+        let mut shortened = Vec::new();
+        let mut taken_out = Vec::new();
+        for cut in cuts {
+            match *cut {
+                Cut::Shortened { placement, length_ticks } => {
+                    let Some(place) = self.place_of_clip(placement.clip) else { continue };
+                    let clip = self.clip(placement.clip).expect("a placed clip is in the list");
+                    shortened.push((place, placement.clip, Some(Clip { length_ticks, ..clip.clone() })));
+                }
+                Cut::TakenOut { placement } => {
+                    placements = without_placement(&placements, placement);
+                    taken_out.push(placement.clip);
+                }
+            }
+        }
+        let mut gone: Vec<MaybeClipAt> = taken_out
+            .into_iter()
+            .filter(|clip| !self.still_played_once(*clip, track.id, &placements))
+            .filter_map(|clip| self.place_of_clip(clip).map(|place| (place, clip, None)))
+            .collect();
+        gone.sort_by_key(|(place, _, _)| std::cmp::Reverse(*place));
+        (placements, shortened.into_iter().chain(gone).collect())
+    }
+
+    fn still_played_once(&self, clip: ClipId, track: TrackId, its_placements: &[ClipPlacement]) -> bool {
+        let elsewhere = self.tracks.iter().filter(|t| t.id != track).flat_map(|t| &t.placements);
+        its_placements.iter().chain(elsewhere).any(|placed| placed.clip == clip)
+    }
+
+    pub(crate) fn cut_in_words(&self, cut: &Cut) -> String {
+        let placement = cut.placement();
+        let name = self.clip_name(placement.clip);
+        let plays = self.bars_played_by(placement);
+        let notes = self.clip(placement.clip).map_or(&[][..], |clip| clip.notes());
+        match *cut {
+            Cut::Shortened { length_ticks, .. } => {
+                let was = self.clip(placement.clip).map_or(length_ticks, |clip| clip.length_ticks);
+                let hidden = notes.iter().filter(|(_, note)| (length_ticks..was).contains(&note.start_tick)).count();
+                let to = self.bars_of(placement.start_tick..placement.to_timeline(length_ticks));
+                let hidden_in = self.bars_of(placement.to_timeline(length_ticks)..placement.to_timeline(was));
+                shortened_words(&name, &plays, &to, &hidden_in, hidden)
+            }
+            Cut::TakenOut { .. } => taken_out_words(&name, &plays, notes.len()),
+        }
+    }
+
+    fn lands_on_clips(&self, track: &Track, moving: ClipPlacement, moved: ClipPlacement, landed_on: Vec<ClipPlacement>) -> CommandError {
         CommandError::LandsOnClips {
             clip: self.clip_name(moving.clip),
-            track: self.tracks[index].name.clone(),
+            track: track.name.clone(),
             to: self.bars_played_by(moved),
             on: landed_on.into_iter().map(|placed| (self.clip_name(placed.clip), self.bars_played_by(placed))).collect(),
         }

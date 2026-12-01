@@ -2,7 +2,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature};
-use saw_engine::{AudioProcessor, AudioRegion, SampleBuffer, Sequence, Stereo, create_engine};
+use saw_engine::{AudioProcessor, AudioRegion, Moment, SampleBuffer, Sequence, Stereo, create_engine, voice_ring};
 
 struct CountedOnThisThread;
 
@@ -171,4 +171,37 @@ fn what_the_audio_thread_handed_back_is_freed_when_the_handle_is_asked_with_noth
 
     assert!(allocations_and_frees_while(|| handle.free_what_the_audio_thread_handed_back()) > 0);
     assert_eq!(allocations_and_frees_while(|| handle.free_what_the_audio_thread_handed_back()), 0);
+}
+
+#[test]
+fn publishing_when_each_block_is_heard_neither_allocates_nor_frees() {
+    let p = synth_bass_and_drums();
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut buffer = vec![0.0; BLOCK_FRAMES * CHANNELS];
+    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    handle.play();
+    processed(&mut processor, &mut buffer);
+
+    let heard_at = allocations_and_frees_while(|| {
+        for block in 0..BLOCKS as u64 {
+            processor.process_heard_at(&mut buffer, CHANNELS, Moment::from_nanos(block * 10_000_000));
+        }
+    });
+
+    assert_eq!(heard_at, 0);
+}
+
+#[test]
+fn the_mic_callback_neither_allocates_nor_frees_with_room_in_the_ring_or_none() {
+    let (mut capture, _heard) = voice_ring(SAMPLE_RATE as usize, SAMPLE_RATE);
+    let stereo_block = vec![0.25; BLOCK_FRAMES * CHANNELS];
+
+    let with_room = allocations_and_frees_while(|| capture.take(&stereo_block, CHANNELS, Moment::from_nanos(1)));
+    let filling_and_full = allocations_and_frees_while(|| {
+        for block in 0..BLOCKS as u64 * 10 {
+            capture.take(&stereo_block, CHANNELS, Moment::from_nanos(block));
+        }
+    });
+
+    assert_eq!((with_room, filling_and_full), (0, 0));
 }

@@ -1,0 +1,27 @@
+const CONFIG: &str = include_str!("../tauri.conf.json");
+const INFO_PLIST: &str = include_str!("../Info.plist");
+const ENTITLEMENTS: &str = include_str!("../Entitlements.plist");
+const USAGE: &str = "SAW listens to the microphone only while you record a hum, to turn it into notes.";
+
+fn value_after(plist: &str, key: &str) -> Option<String> {
+    let after_key = plist.split(&format!("<key>{key}</key>")).nth(1)?;
+    let value = after_key.trim_start().split('\n').next()?;
+    Some(value.trim().to_string())
+}
+
+fn mac_bundle_setting(name: &str) -> Option<String> {
+    let config: serde_json::Value = serde_json::from_str(CONFIG).ok()?;
+    config["bundle"]["macOS"][name].as_str().map(str::to_string)
+}
+
+#[test]
+fn the_bundle_says_why_saw_asks_for_the_mic() {
+    assert_eq!(value_after(INFO_PLIST, "NSMicrophoneUsageDescription"), Some(format!("<string>{USAGE}</string>")));
+    assert_eq!(mac_bundle_setting("infoPlist").as_deref(), Some("./Info.plist"));
+}
+
+#[test]
+fn the_bundle_is_entitled_to_audio_input() {
+    assert_eq!(value_after(ENTITLEMENTS, "com.apple.security.device.audio-input").as_deref(), Some("<true/>"));
+    assert_eq!(mac_bundle_setting("entitlements").as_deref(), Some("./Entitlements.plist"));
+}

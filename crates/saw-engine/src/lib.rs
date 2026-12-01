@@ -6,22 +6,32 @@ use rtrb::{Consumer, Producer, RingBuffer};
 use saw_core::{GlideTime, Pad, Project, Sound, TimelineNote};
 
 mod by_tick;
+mod capture;
 mod cycle;
 mod drums;
 #[cfg(test)]
 mod each_track_on_its_own_strip;
 mod offline;
+mod mic;
 pub mod output;
+mod refused;
 mod regions;
 mod route;
 mod samples;
 mod stereo;
 mod strips;
 mod synth;
+mod voice;
+mod when_heard;
 
+pub use capture::{Capture, CapturedBlock, Heard, voice_ring};
+pub use mic::DefaultMic;
 pub use offline::{RENDER_SAMPLE_RATE, Render, render_offline, render_to_the_end};
+pub use refused::MicState;
 pub use regions::{AudioRegion, SampleBuffer};
 pub use stereo::Stereo;
+pub use voice::{FakeVoice, InputInfo, Listening, PreparedBlock, VoiceInput};
+pub use when_heard::{Moment, WhenHeard};
 
 use by_tick::starting_on;
 use cycle::{Cycle, Step};
@@ -30,6 +40,7 @@ use regions::{SequenceRegion, regions_in_frames};
 use route::Route;
 use samples::SamplePlayer;
 use strips::ChannelStrips;
+use when_heard::HeardLatest;
 use synth::{
     ALTO_SAX, BARITONE_SAX, BASS, BELL, BRASS, CHORD_VOICES, ELECTRIC_PIANO, FLUTE, LEAD, NoteKey, ORGAN, PLUCK, Patch, Place,
     STRINGS, SUB_BASS, SYNTH, Synth, TENOR_SAX, Voicing, WARM_PAD, takes_over,
@@ -337,6 +348,7 @@ struct Published {
     playhead_frame: AtomicU64,
     playhead_tick: AtomicU64,
     playing: AtomicBool,
+    when_heard: HeardLatest,
 }
 
 pub struct EngineHandle {
@@ -351,6 +363,7 @@ pub struct AudioProcessor {
     commands: Consumer<Command>,
     handed_back: Producer<Box<Sequence>>,
     published: Arc<Published>,
+    sample_rate: u32,
     sequence: Box<Sequence>,
     next_note: usize,
     next_region: usize,
@@ -384,6 +397,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             commands: command_rx,
             handed_back: handed_back_tx,
             published,
+            sample_rate,
             sequence: Box::new(Sequence::empty()),
             next_note: 0,
             next_region: 0,
@@ -455,6 +469,10 @@ impl EngineHandle {
         self.published.playing.load(Ordering::Relaxed)
     }
 
+    pub fn when_heard(&self) -> Option<WhenHeard> {
+        self.published.when_heard.read()
+    }
+
     fn send(&mut self, command: Command) {
         self.free_what_the_audio_thread_handed_back();
         let _dropped_if_the_audio_thread_has_stalled = self.commands.push(command);
@@ -468,7 +486,16 @@ impl EngineHandle {
 impl AudioProcessor {
     pub fn process(&mut self, out: &mut [f32], channels: usize) {
         self.apply_pending_commands();
+        self.fill(out, channels);
+    }
 
+    pub fn process_heard_at(&mut self, out: &mut [f32], channels: usize, at: Moment) {
+        self.apply_pending_commands();
+        self.published.when_heard.write(WhenHeard { at, frame: self.position, sample_rate: self.sample_rate });
+        self.fill(out, channels);
+    }
+
+    fn fill(&mut self, out: &mut [f32], channels: usize) {
         for frame in out.chunks_mut(channels) {
             self.next_frame().write_to(frame, channels);
         }

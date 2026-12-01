@@ -75,11 +75,6 @@ mod tests {
         Limiter::new(SAMPLE_RATE)
     }
 
-    fn heard(limiter: Limiter, mix: Stereo) -> (Limiter, Stereo) {
-        let limiter = limiter.meeting(mix);
-        (limiter, limiter.applied_to(mix))
-    }
-
     fn after_frames_of_silence(mut limiter: Limiter, frames: usize) -> Limiter {
         for _ in 0..frames {
             limiter = limiter.meeting(Stereo::SILENCE);
@@ -91,13 +86,13 @@ mod tests {
     fn a_frame_within_full_scale_passes_exactly_as_it_is() {
         for side in [0.0, 0.3, -0.999_999_94, 1.0, -1.0, f32::MIN_POSITIVE, 1.0e-30] {
             let mix = Stereo { left: side, right: -side / 3.0 };
-            assert_eq!(heard(fresh(), mix), (fresh(), mix));
+            assert_eq!(fresh().hearing(mix), (fresh(), mix));
         }
     }
 
     #[test]
     fn a_frame_over_full_scale_is_brought_to_full_scale_at_once_with_both_sides_by_the_same_gain() {
-        let (_, limited) = heard(fresh(), TWICE_FULL_SCALE);
+        let (_, limited) = fresh().hearing(TWICE_FULL_SCALE);
         assert_eq!(limited, Stereo { left: 1.0, right: -0.25 });
     }
 
@@ -125,7 +120,7 @@ mod tests {
     #[test]
     fn a_louder_frame_while_releasing_pulls_the_gain_further_and_a_quieter_one_leaves_the_release_alone() {
         let releasing = after_frames_of_silence(fresh().meeting(TWICE_FULL_SCALE), 100);
-        let (_, louder) = heard(releasing, Stereo::centred(4.0));
+        let (_, louder) = releasing.hearing(Stereo::centred(4.0));
         assert_eq!(louder, Stereo::centred(1.0));
         let quieter = Stereo::centred(1.5);
         assert!(releasing.gain() * 1.5 < FULL_SCALE);

@@ -444,8 +444,7 @@ fn a_transpose_of_four_notes_all_deleted_since_brings_back_the_four_transposed_a
     let back = s.bring_back(id).unwrap();
 
     assert_eq!(each_note_as_it_is_now_and_as_the_open_change_leaves_it(&s), each_brought_back_untaken(ALL_FOUR_UP_A_TONE));
-    let kinds = kinds(&open_parts(&s)[0]);
-    assert_eq!(kinds, [("new", 4)], "to the music now, each is a new note");
+    assert_eq!(kinds(&open_parts(&s)[0]), [("new", 4)], "to the music now, each is a new note");
     assert_eq!(s.proposal().map(|open| open.id), Some(back.id));
     assert!(!ids_set_aside(&s).contains(&id));
     assert_eq!(s.hearing(), Hearing::Proposal);

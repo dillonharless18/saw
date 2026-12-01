@@ -253,8 +253,7 @@ fn a_kind_of_change_this_saw_does_not_know_is_left_out_of_the_row() {
     })
     .unwrap();
 
-    let kinds = kinds(&opened.set_aside[2].proposal.variations[0].parts[0]);
-    assert_eq!(kinds, [("transposed", 2)]);
+    assert_eq!(kinds(&opened.set_aside[2].proposal.variations[0].parts[0]), [("transposed", 2)]);
 }
 
 #[test]

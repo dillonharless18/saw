@@ -88,7 +88,6 @@ fn sample_frames_convert_back_to_ticks_at_the_project_tempo_rounding_partial_tic
 }
 
 const CD_SAMPLE_RATE: u32 = 44_100;
-const SIXTEEN_BARS_OF_SIXTEENTHS: std::ops::Range<u64> = 0..16 * 16;
 const SIXTEENTH: u64 = TICKS_PER_QUARTER / 4;
 
 const SAMPLE_RATES: [u32; 2] = [SAMPLE_RATE, CD_SAMPLE_RATE];
@@ -98,7 +97,7 @@ fn every_whole_tempo() -> impl Iterator<Item = f64> {
 }
 
 fn sixteen_bars_of_sixteenths() -> impl Iterator<Item = u64> {
-    SIXTEEN_BARS_OF_SIXTEENTHS.map(|step| step * SIXTEENTH)
+    (0..16 * 16).map(|step| step * SIXTEENTH)
 }
 
 #[test]

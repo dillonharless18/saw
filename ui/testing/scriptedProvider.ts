@@ -36,7 +36,7 @@ export function offeredTool(request: ModelRequest, name: string): ToolSpec {
   return tool;
 }
 
-export const TOOLS_OFFERED_IN_ORDER = [
+export const TOOLS_OFFERED_IN_ORDER: readonly string[] = [
   "read_region",
   "write_notes",
   "copy_bars",

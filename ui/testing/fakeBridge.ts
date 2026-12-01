@@ -139,23 +139,26 @@ function isAView(answer: unknown): answer is ProjectView {
   return typeof answer === "object" && answer !== null && "setAside" in answer && "notes" in answer;
 }
 
-export type CantBringBackRule = (now: ProjectView, kept: SetAsideView) => string | null;
+export type CantBringBackReason = (now: ProjectView, kept: SetAsideView) => string | null;
 
 interface KeepingAList {
   setAside: SetAsideView[];
-  cantBringBackWhen: CantBringBackRule | null;
-  lastView: ProjectView;
+  cantBringBackBecause: CantBringBackReason | null;
+  viewLastAnswered: ProjectView;
 }
 
 function keptAsThingsStand(fake: KeepingAList, now: ProjectView): SetAsideView[] {
-  const rule = fake.cantBringBackWhen;
-  if (rule === null) return fake.setAside;
-  return fake.setAside.map((kept) => ({ ...kept, cantBringBack: rule(now, kept) }));
+  const because = fake.cantBringBackBecause;
+  if (because === null) return fake.setAside;
+  return fake.setAside.map((kept) => {
+    const reason = because(now, kept);
+    return { ...kept, cantBringBack: reason === null ? null : `Can't bring back: ${reason}` };
+  });
 }
 
 function withTheKeptList(answer: unknown, fake: KeepingAList): unknown {
   if (isAView(answer)) {
-    fake.lastView = answer;
+    fake.viewLastAnswered = answer;
     const setAside = keptAsThingsStand(fake, answer);
     return answer.setAside === setAside ? answer : { ...answer, setAside };
   }
@@ -176,11 +179,9 @@ function showingTheKeptList(fake: KeepingAList & Record<string, unknown>) {
   }
 }
 
-const CANT_BRING_BACK = "Can't bring back: ";
-
-function whetherInWords(kept: SetAsideView): string {
-  if (kept.cantBringBack === null) return "can be brought back";
-  return `can't be brought back: ${kept.cantBringBack.replace(CANT_BRING_BACK, "")}`;
+function whetherInWords(fake: KeepingAList, kept: SetAsideView): string {
+  const reason = fake.cantBringBackBecause?.(fake.viewLastAnswered, kept) ?? null;
+  return reason === null ? "can be brought back" : `can't be brought back: ${reason}`;
 }
 
 interface Closed {
@@ -695,8 +696,8 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       return { ...project, proposal: null };
     },
     setAside: project.setAside,
-    cantBringBackWhen: null as CantBringBackRule | null,
-    lastView: project,
+    cantBringBackBecause: null as CantBringBackReason | null,
+    viewLastAnswered: project,
     closed: new Map<number, Closed>(),
     bringBackCalls: [] as number[],
     refuseBringBack: null as BringBackRefused | null,
@@ -720,9 +721,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async listSetAside(): Promise<string> {
       fake.listCalls += 1;
       if (fake.setAside.length === 0) return "No proposals are set aside.";
-      return keptAsThingsStand(fake, fake.lastView)
-        .map((kept) => `${kept.id}: ${kept.why}; ${whetherInWords(kept)}`)
-        .join("\n");
+      return fake.setAside.map((kept) => `${kept.id}: ${kept.why}; ${whetherInWords(fake, kept)}`).join("\n");
     },
     async selectVariation(id: number, index: number): Promise<ProjectView> {
       fake.selectCalls.push(index);

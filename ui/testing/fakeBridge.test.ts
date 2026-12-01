@@ -491,3 +491,32 @@ describe("the fake bridge's conversation in a saved project, held while the musi
     expect(fake.chats.Song).toEqual(question);
   });
 });
+
+describe("the fake bridge's kept list and whether each can come back", () => {
+  async function rejectedOnce() {
+    const fake = createFakeBridge({ ...emptyProject, lengthBars: 12 });
+    await fake.writeNotes(write());
+    await fake.rejectProposal();
+    return fake;
+  }
+
+  it("says each can come back while no reason is given", async () => {
+    const fake = await rejectedOnce();
+
+    expect((await fake.getProject()).setAside.map((kept) => kept.cantBringBack)).toEqual([null]);
+    expect(await fake.listSetAside()).toBe("1: rejected; can be brought back");
+  });
+
+  it("gives the card the reason as a refusal, and the list the reason after the view it answered last", async () => {
+    const fake = await rejectedOnce();
+    fake.cantBringBackBecause = (now) => (now.lengthBars < 12 ? "bars 9–12 are past the end of the project (8 bars)" : null);
+    fake.respond = () => ({ project: { ...emptyProject, lengthBars: 8 }, notes: [] });
+
+    const shortened = await fake.applyCommand({ type: "setLength", bars: 8 });
+
+    expect(shortened.project.setAside.map((kept) => kept.cantBringBack)).toEqual([
+      "Can't bring back: bars 9–12 are past the end of the project (8 bars)",
+    ]);
+    expect(await fake.listSetAside()).toBe("1: rejected; can't be brought back: bars 9–12 are past the end of the project (8 bars)");
+  });
+});

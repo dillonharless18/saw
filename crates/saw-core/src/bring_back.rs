@@ -210,15 +210,15 @@ pub(crate) fn listed(kept: &[KeptNow], ticks_per_bar: u64, now: SystemTime) -> S
     format!("Set aside, newest first:\n{}", lines.join("\n"))
 }
 
-fn kept_in_words(KeptNow { kept: entry, can_bring_back }: &KeptNow, ticks_per_bar: u64, now: SystemTime) -> String {
-    let proposal = &entry.proposal;
+fn kept_in_words(KeptNow { kept, can_bring_back }: &KeptNow, ticks_per_bar: u64, now: SystemTime) -> String {
+    let proposal = &kept.proposal;
     let parts: Vec<&Part> = proposal.variations.iter().flat_map(|v| &v.parts).collect();
     let labels: Vec<String> = proposal.variations.iter().filter(|v| v.label != PLAIN).map(|v| quoted_name(&v.label)).collect();
     let variations = if labels.is_empty() { String::new() } else { format!("{}, ", join_with_and(&labels)) };
     let tracks = join_with_and(&first_seen(parts.iter().map(|part| quoted_name(&part.track_name))));
     let bars = bar_spans_in_words(parts.iter().map(|part| bars_of(part, ticks_per_bar)).collect());
-    let why = why_in_words(entry.why);
-    let ago = ago_in_words(entry.set_aside_at, now);
+    let why = why_in_words(kept.why);
+    let ago = ago_in_words(kept.set_aside_at, now);
     let whether = whether_in_words(can_bring_back);
     format!("{}: {variations}{tracks}, {bars}; {why} {ago}; {whether}", proposal.id)
 }

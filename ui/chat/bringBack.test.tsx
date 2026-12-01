@@ -200,12 +200,13 @@ describe("a set-aside proposal's card", () => {
 
 describe("a set-aside proposal that can't come back as the music is now", () => {
   const twelveBars: ProjectView = { ...withBass, lengthBars: 12, lengthTicks: 12 * 3_840 };
-  const PAST_THE_END = "Can't bring back: bars 9–12 are past the end of the project (8 bars)";
+  const PAST_THE_END_BECAUSE = "bars 9–12 are past the end of the project (8 bars)";
+  const PAST_THE_END = `Can't bring back: ${PAST_THE_END_BECAUSE}`;
   const twoTracks: Script[] = [asks(write("w1"), write("w2", "Bass")), says("I doubled both.")];
 
   async function rejectedThenShortened() {
     const app = await renderApp(twoTracks, twelveBars);
-    app.bridge.cantBringBackWhen = (now) => (now.lengthBars < 12 ? PAST_THE_END : null);
+    app.bridge.cantBringBackBecause = (now) => (now.lengthBars < 12 ? PAST_THE_END_BECAUSE : null);
     await ask(app.user, "make both busier", "I doubled both.");
     const [card] = cards();
     await app.user.click(within(card).getByRole("button", { name: "Reject" }));

@@ -152,23 +152,19 @@ function KeptSummary({ kept }: { kept: SetAsideView }) {
 
 function KeptAnswers({ kept, onBringBack }: { kept: SetAsideView; onBringBack(): void }) {
   const reasonId = useId();
-  const cantBringBack = kept.cantBringBack;
+  const reason = kept.cantBringBack;
+  const refused = reason !== null;
   return (
     <>
       <div className="proposal-actions">
         <span className="muted small">{whySetAsideInWords(kept.why)}</span>
-        <button
-          type="button"
-          onClick={onBringBack}
-          disabled={cantBringBack !== null}
-          aria-describedby={cantBringBack === null ? undefined : reasonId}
-        >
+        <button type="button" onClick={onBringBack} disabled={refused} aria-describedby={refused ? reasonId : undefined}>
           Bring back
         </button>
       </div>
-      {cantBringBack !== null && (
+      {refused && (
         <p id={reasonId} className="muted small">
-          {cantBringBack}
+          {reason}
         </p>
       )}
     </>

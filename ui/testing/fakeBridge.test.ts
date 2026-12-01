@@ -319,7 +319,7 @@ describe("the fake bridge's respondTrackChange", () => {
     expect(result.project.tracks.map((t) => t.name)).toEqual(["Synth", "Low"]);
   });
 
-  it("deletes a track, naming how many notes went with it, and keeps the notes in the project", () => {
+  it("deletes a track, naming how many notes went with it, and takes those notes out of the project, as the core does", () => {
     const fake = createFakeBridge({ ...twoTracks, tracks: [...twoTracks.tracks, track(3, "Empty")] });
 
     const many = fake.respondTrackChange({ type: "delete", track: "Synth" });
@@ -329,8 +329,9 @@ describe("the fake bridge's respondTrackChange", () => {
     expect(many.changes).toEqual(['Deleted the track "Synth" and its 2 notes']);
     expect(one.changes).toEqual(['Deleted the track "Bass" and its 1 note']);
     expect(none.changes).toEqual(['Deleted the track "Empty", which had no notes']);
+    expect(many.project.notes.map((note) => note.trackId)).toEqual([2]);
     expect(none.project.tracks).toEqual([]);
-    expect(none.project.notes).toEqual(twoTracks.notes);
+    expect(none.project.notes).toEqual([]);
   });
 
   it("words a delete of a track that is not there as one with no notes, and changes no track", () => {

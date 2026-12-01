@@ -865,6 +865,14 @@ mod chat {
 }
 
 #[cfg(unix)]
+fn saved_with_an_empty_chat(test: &str) -> PathBuf {
+    let folder = song_folder(test);
+    storage::save(&folder, &busy_project()).unwrap();
+    storage::save_chat(&folder, &[], &[]).unwrap();
+    folder
+}
+
+#[cfg(unix)]
 fn link_beside_the_folder(folder: &Path, entry: &str, outside: &str) -> PathBuf {
     let target = folder.parent().unwrap().join(outside);
     std::os::unix::fs::symlink(Path::new("..").join(outside), folder.join(entry)).unwrap();
@@ -874,9 +882,7 @@ fn link_beside_the_folder(folder: &Path, entry: &str, outside: &str) -> PathBuf 
 #[cfg(unix)]
 #[test]
 fn a_save_writes_inside_the_folder_whatever_is_left_at_its_unfinished_name() {
-    let folder = song_folder("unfinished-name-is-a-link");
-    storage::save(&folder, &busy_project()).unwrap();
-    storage::save_chat(&folder, &[], &[]).unwrap();
+    let folder = saved_with_an_empty_chat("unfinished-name-is-a-link");
     let kept = link_beside_the_folder(&folder, "project.json.saving", "kept.txt");
     fs::write(&kept, "left alone\n").unwrap();
     let never_made = link_beside_the_folder(&folder, "chat.json.saving", "never-made.txt");
@@ -942,9 +948,7 @@ fn a_project_or_chat_file_that_links_to_a_device_is_refused() {
 #[cfg(unix)]
 #[test]
 fn a_project_or_chat_file_that_links_to_an_ordinary_file_in_its_folder_opens_as_before() {
-    let folder = song_folder("file-links-to-a-file");
-    storage::save(&folder, &busy_project()).unwrap();
-    storage::save_chat(&folder, &[], &[]).unwrap();
+    let folder = saved_with_an_empty_chat("file-links-to-a-file");
     fs::create_dir_all(folder.join("kept")).unwrap();
     for file in ["project.json", "chat.json"] {
         fs::rename(folder.join(file), folder.join("kept").join(file)).unwrap();
@@ -957,9 +961,7 @@ fn a_project_or_chat_file_that_links_to_an_ordinary_file_in_its_folder_opens_as_
 #[cfg(unix)]
 #[test]
 fn a_project_folder_reached_through_a_link_opens_as_before() {
-    let folder = song_folder("folder-through-a-link");
-    storage::save(&folder, &busy_project()).unwrap();
-    storage::save_chat(&folder, &[], &[]).unwrap();
+    let folder = saved_with_an_empty_chat("folder-through-a-link");
     let linked = folder.parent().unwrap().join("Linked.saw");
     std::os::unix::fs::symlink("Song.saw", &linked).unwrap();
     assert_eq!(storage::open(&linked).unwrap(), busy_project());

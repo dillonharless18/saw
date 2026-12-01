@@ -506,8 +506,8 @@ fn notes_deleted_with_their_clip_come_back_in_a_clip_made_for_them_on_accept_and
     s.accept(again.id).unwrap();
     assert_eq!(pitches_and_starts_on(&s, synth), ALL_FOUR_UP_A_TONE);
     assert_eq!(synth_clips(&s), ["Synth"]);
-    let heard: Vec<std::ops::Range<u64>> = s.project().clips_on(&s.project().tracks()[0]).iter().map(|on| on.heard.clone()).collect();
-    assert_eq!(heard, [BAR_3..BAR_4], "one clip over the bar the notes come back to");
+    let heard: Vec<(u64, u64)> = s.project().clips_on(&s.project().tracks()[0]).iter().map(|on| (on.heard.start, on.heard.end)).collect();
+    assert_eq!(heard, [(BAR_3, BAR_4)], "one clip over the bar the notes come back to");
 }
 
 #[test]

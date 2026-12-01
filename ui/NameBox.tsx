@@ -49,6 +49,9 @@ export function NameBox({ name, label, className, onDone }: NameBoxProps) {
 const isSameName = (typed: string, name: string) => typed.trim() === name;
 
 export const renamedUnlessKept =
-  (name: string, rename: (typed: string) => Promise<boolean>) =>
-  async (typed: Typed): Promise<boolean> =>
-    typed === null || isSameName(typed, name) || rename(typed);
+  (name: string, rename: (typed: string) => Promise<boolean>, whenDone: () => void) =>
+  async (typed: Typed): Promise<boolean> => {
+    const done = typed === null || isSameName(typed, name) || (await rename(typed));
+    if (done) whenDone();
+    return done;
+  };

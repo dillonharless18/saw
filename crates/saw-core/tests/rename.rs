@@ -67,6 +67,25 @@ fn undo_gives_the_clip_its_old_name_back_and_redo_the_new_one() {
 }
 
 #[test]
+fn undo_puts_back_a_name_the_rename_would_not_take_exactly_as_it_was() {
+    for old in [Clip::midi(BAR, vec![]), Clip::midi(BAR, vec![]).named(" Verse ")] {
+        let mut project = four_four();
+        let track = project.add_track("Bass");
+        let clip = project.add_clip(old);
+        project.place_clip(track, clip, 0);
+        let before = project.clone();
+        let mut session = Session::new(project);
+        rename(&mut session, clip, "Fill").unwrap();
+
+        session.undo().unwrap();
+        assert_eq!(session.project(), &before);
+
+        session.redo().unwrap();
+        assert_eq!(session.project().clip(clip).map(Clip::name), Some("Fill"));
+    }
+}
+
+#[test]
 fn renaming_a_clip_to_the_name_it_has_is_no_step() {
     let mut bass = bass_in_two_clips();
 

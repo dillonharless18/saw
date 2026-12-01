@@ -98,6 +98,10 @@ pub enum Command {
         clip: ClipId,
         name: String,
     },
+    RestoreClipName {
+        clip: ClipId,
+        name: String,
+    },
 }
 
 impl Command {
@@ -110,6 +114,7 @@ impl Command {
             | Command::SetKey { .. }
             | Command::RenameTrack { .. }
             | Command::RenameClip { .. }
+            | Command::RestoreClipName { .. }
             | Command::SetTrackSound { .. }
             | Command::DuplicateTrack { .. } => true,
             Command::AddNote { .. }
@@ -326,8 +331,12 @@ pub(crate) fn clip_at_bars_words(plays: &BarSpan, track: &str) -> String {
     format!("the clip at {} of {}", span_words(plays), quoted_name(track))
 }
 
+pub(crate) fn clip_name_as_given(name: &str) -> String {
+    clip_name(name.trim())
+}
+
 fn usable_clip_name(name: &str) -> Result<String, CommandError> {
-    let wanted = clip_name(name.trim());
+    let wanted = clip_name_as_given(name);
     if wanted.is_empty() {
         return Err(CommandError::NoClipName);
     }
@@ -571,6 +580,7 @@ impl Project {
             Command::RestoreNotes { notes } => self.restore_notes(notes),
             Command::SplitClip { clip, bar } => self.split_clip(clip, bar),
             Command::RenameClip { clip, name } => self.rename_clip(clip, &name),
+            Command::RestoreClipName { clip, name } => self.restore_clip_name(clip, name),
         }
     }
 
@@ -755,9 +765,13 @@ impl Project {
 
     fn rename_clip(&mut self, clip: ClipId, name: &str) -> Result<Applied, CommandError> {
         let wanted = usable_clip_name(name)?;
+        self.restore_clip_name(clip, wanted)
+    }
+
+    fn restore_clip_name(&mut self, clip: ClipId, name: String) -> Result<Applied, CommandError> {
         let renamed = self.clip_mut(clip).ok_or(CommandError::UnknownClip(clip))?;
-        let was = renamed.renamed(wanted);
-        Ok((Vec::new(), Command::RenameClip { clip, name: was }))
+        let was = renamed.replace_name(name);
+        Ok((Vec::new(), Command::RestoreClipName { clip, name: was }))
     }
 
     fn split_clip(&mut self, clip: ClipId, bar: u32) -> Result<Applied, CommandError> {
@@ -1116,7 +1130,8 @@ impl Project {
                 self.tracks.iter().any(|t| t.id == *track && t.name == track_name(name.trim()))
             }
             Command::SetTrackSound { track, sound } => self.tracks.iter().any(|t| t.id == *track && t.sound == *sound),
-            Command::RenameClip { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == clip_name(name.trim())),
+            Command::RenameClip { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == clip_name_as_given(name)),
+            Command::RestoreClipName { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == name),
             Command::QuantiseNotes { notes, step_ticks } => {
                 *step_ticks != 0
                     && notes.iter().all(|r| {

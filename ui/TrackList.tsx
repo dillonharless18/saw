@@ -130,11 +130,7 @@ function TrackName({ track, isShown, isRenaming, onShow, onStartRename, onRename
         name={track.name}
         label="Track name"
         className="track-name-box"
-        onDone={async (typed) => {
-          const kept = await renamedUnlessKept(track.name, (name) => onRename(track.id, name))(typed);
-          if (kept) onRenamed();
-          return kept;
-        }}
+        onDone={renamedUnlessKept(track.name, (name) => onRename(track.id, name), onRenamed)}
       />
     );
   }

@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::fmt;
 use std::time::SystemTime;
 
-use crate::commands::{clip_at_bars_words, split_in_words};
+use crate::commands::{clip_at_bars_words, clip_name_as_given, split_in_words};
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
 use crate::bring_back::{BringBackError, BroughtBack, listed, rebuilt};
@@ -11,7 +11,7 @@ use crate::notation::{SettingInWords, bars, bars_long, beat_name, kept_on_one_li
 use crate::{
     ClipId, ClipPlacement, Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId,
-    TrackSetting, Transform, TransformError, TransformTarget, clip_name, track_name,
+    TrackSetting, Transform, TransformError, TransformTarget, track_name,
 };
 
 pub const MAX_VARIATIONS: usize = 9;
@@ -1480,7 +1480,7 @@ impl Session {
             clip: placement.clip,
             name: name.to_string(),
         };
-        let wanted = clip_name(name.trim());
+        let wanted = clip_name_as_given(name);
         if self.project.changes_nothing(&command) {
             return Err(ClipChangeError::AlreadyNamed { at, name: wanted });
         }

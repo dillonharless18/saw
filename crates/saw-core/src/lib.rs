@@ -189,7 +189,7 @@ impl Clip {
         &self.name
     }
 
-    fn renamed(&mut self, name: String) -> String {
+    fn replace_name(&mut self, name: String) -> String {
         std::mem::replace(&mut self.name, name)
     }
 

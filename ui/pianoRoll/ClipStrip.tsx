@@ -32,11 +32,7 @@ function BlockName({ block, renaming, onRename, onRenamed }: BlockNameProps) {
       name={block.name}
       label="Clip name"
       className="clip-name-box"
-      onDone={async (typed) => {
-        const kept = await renamedUnlessKept(block.name, (name) => onRename(block.id, name))(typed);
-        if (kept) onRenamed();
-        return kept;
-      }}
+      onDone={renamedUnlessKept(block.name, (name) => onRename(block.id, name), onRenamed)}
     />
   );
 }

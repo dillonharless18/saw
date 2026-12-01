@@ -874,9 +874,9 @@ impl AudioProcessor {
     }
 
     fn carry_gains_over_from(&mut self, old: &Sequence) {
-        let was = self.strips.gains();
-        let carried = carried_gains(&self.sequence, old, was, self.nothing_is_sounding());
-        self.strips.carry_over_to(carried);
+        let seq = &self.sequence;
+        let gains = carried(seq, old, self.strips.gains(), self.nothing_is_sounding(), |slot| seq.gains_for(slot));
+        self.strips.carry_over_to(gains);
     }
 
     fn music_is_silent(&self) -> bool {
@@ -1009,15 +1009,21 @@ impl AudioProcessor {
     }
 }
 
-fn carried_gains(new: &Sequence, old: &Sequence, was: &[Gains; LEVEL_SLOTS], nothing_sounding: bool) -> [Gains; LEVEL_SLOTS] {
+fn carried<T: Copy>(
+    new: &Sequence,
+    old: &Sequence,
+    was: &[T; LEVEL_SLOTS],
+    nothing_sounding: bool,
+    target_of: impl Fn(usize) -> T,
+) -> [T; LEVEL_SLOTS] {
     std::array::from_fn(|slot| {
-        let target = new.gains_for(slot);
-        let before = new.tracks.get(slot).and_then(|mix| gains_it_had(old, was, mix.track));
+        let target = target_of(slot);
+        let before = new.tracks.get(slot).and_then(|mix| what_it_had(old, was, mix.track));
         if nothing_sounding { target } else { before.unwrap_or(target) }
     })
 }
 
-fn gains_it_had(old: &Sequence, was: &[Gains; LEVEL_SLOTS], track: u32) -> Option<Gains> {
+fn what_it_had<T: Copy>(old: &Sequence, was: &[T; LEVEL_SLOTS], track: u32) -> Option<T> {
     let old_slot = old.tracks.iter().position(|mix| mix.track == track)?;
     (old_slot < LEVEL_SLOTS).then(|| was[old_slot])
 }
@@ -1176,9 +1182,9 @@ mod tests {
         let mut was = [Gains::SILENT; LEVEL_SLOTS];
         was[..2].copy_from_slice(&[Gains::both(0.9), Gains { left: 0.3, right: 0.15 }]);
 
-        let sounding = carried_gains(&new, &old, &was, false);
+        let sounding = carried(&new, &old, &was, false, |slot| new.gains_for(slot));
         assert_eq!(sounding[..3], [Gains { left: 0.3, right: 0.15 }, Gains::both(0.25), Gains::SILENT]);
-        let silent = carried_gains(&new, &old, &was, true);
+        let silent = carried(&new, &old, &was, true, |slot| new.gains_for(slot));
         assert_eq!(silent[..3], [Gains::both(0.5), Gains::both(0.25), Gains::SILENT]);
     }
 

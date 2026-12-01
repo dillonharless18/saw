@@ -1,0 +1,181 @@
+use saw_engine::{KeyEvent, MidiReader};
+
+const NOTE_ON: u8 = 0x90;
+const NOTE_OFF: u8 = 0x80;
+const POLY_AFTERTOUCH: u8 = 0xA0;
+const CONTROLLER: u8 = 0xB0;
+const PROGRAM_CHANGE: u8 = 0xC0;
+const CHANNEL_PRESSURE: u8 = 0xD0;
+const PITCH_BEND: u8 = 0xE0;
+const SYSEX: u8 = 0xF0;
+const SONG_POSITION: u8 = 0xF2;
+const END_OF_SYSEX: u8 = 0xF7;
+const CLOCK: u8 = 0xF8;
+const ACTIVE_SENSING: u8 = 0xFE;
+
+const CHANNEL_10: u8 = 9;
+const CHANNEL_16: u8 = 15;
+
+const MIDDLE_C: u8 = 60;
+const D: u8 = 62;
+const E: u8 = 64;
+const KICK: u8 = 36;
+const FIRM: u8 = 100;
+const SOFT: u8 = 40;
+const RELEASE: u8 = 64;
+const SILENT: u8 = 0;
+const SUSTAIN_PEDAL: u8 = 64;
+const PEDAL_DOWN: u8 = 127;
+
+fn read(bytes: &[u8]) -> Vec<KeyEvent> {
+    MidiReader::default().read(bytes).1
+}
+
+fn down(pitch: u8, velocity: u8) -> KeyEvent {
+    KeyEvent::Down { pitch, velocity }
+}
+
+fn up(pitch: u8) -> KeyEvent {
+    KeyEvent::Up { pitch }
+}
+
+#[test]
+fn a_note_on_is_a_key_down_with_its_pitch_and_velocity() {
+    assert_eq!(read(&[NOTE_ON, MIDDLE_C, FIRM]), [down(MIDDLE_C, FIRM)]);
+}
+
+#[test]
+fn a_note_off_is_a_key_up_with_its_pitch() {
+    assert_eq!(read(&[NOTE_OFF, MIDDLE_C, RELEASE]), [up(MIDDLE_C)]);
+}
+
+#[test]
+fn a_note_on_at_velocity_0_is_a_key_up() {
+    assert_eq!(read(&[NOTE_ON, MIDDLE_C, FIRM, NOTE_ON, MIDDLE_C, SILENT]), [down(MIDDLE_C, FIRM), up(MIDDLE_C)]);
+}
+
+#[test]
+fn running_status_reads_each_pair_after_one_status_as_another_note() {
+    assert_eq!(
+        read(&[NOTE_ON, MIDDLE_C, FIRM, E, SOFT, MIDDLE_C, SILENT, E, SILENT]),
+        [down(MIDDLE_C, FIRM), down(E, SOFT), up(MIDDLE_C), up(E)]
+    );
+}
+
+#[test]
+fn running_status_follows_note_offs_too() {
+    assert_eq!(read(&[NOTE_OFF, MIDDLE_C, RELEASE, E, RELEASE]), [up(MIDDLE_C), up(E)]);
+}
+
+#[test]
+fn notes_on_channel_10_are_read_as_on_channel_1() {
+    assert_eq!(
+        read(&[NOTE_ON | CHANNEL_10, KICK, FIRM, NOTE_OFF | CHANNEL_10, KICK, RELEASE]),
+        [down(KICK, FIRM), up(KICK)]
+    );
+}
+
+#[test]
+fn notes_on_every_channel_are_merged() {
+    assert_eq!(
+        read(&[NOTE_ON, MIDDLE_C, FIRM, NOTE_ON | CHANNEL_16, E, SOFT, NOTE_ON | CHANNEL_10, MIDDLE_C, SILENT]),
+        [down(MIDDLE_C, FIRM), down(E, SOFT), up(MIDDLE_C)]
+    );
+}
+
+#[test]
+fn a_sysex_between_notes_is_skipped() {
+    assert_eq!(
+        read(&[NOTE_ON, MIDDLE_C, FIRM, SYSEX, 0x7E, 0x7F, 0x09, 0x01, END_OF_SYSEX, NOTE_OFF, MIDDLE_C, RELEASE]),
+        [down(MIDDLE_C, FIRM), up(MIDDLE_C)]
+    );
+}
+
+#[test]
+fn a_sysex_cut_short_by_a_note_on_gives_way_to_it() {
+    assert_eq!(read(&[SYSEX, 0x41, 0x10, NOTE_ON, MIDDLE_C, FIRM]), [down(MIDDLE_C, FIRM)]);
+}
+
+#[test]
+fn data_after_a_sysex_with_no_new_status_is_not_read_as_notes() {
+    assert_eq!(read(&[NOTE_ON, MIDDLE_C, FIRM, SYSEX, 0x01, END_OF_SYSEX, E, SOFT]), [down(MIDDLE_C, FIRM)]);
+}
+
+#[test]
+fn a_clock_byte_between_notes_is_skipped() {
+    assert_eq!(
+        read(&[NOTE_ON, MIDDLE_C, FIRM, CLOCK, NOTE_OFF, MIDDLE_C, RELEASE]),
+        [down(MIDDLE_C, FIRM), up(MIDDLE_C)]
+    );
+}
+
+#[test]
+fn a_clock_byte_inside_a_note_leaves_the_note_and_the_running_status_whole() {
+    assert_eq!(
+        read(&[NOTE_ON, CLOCK, MIDDLE_C, ACTIVE_SENSING, FIRM, CLOCK, E, CLOCK, SOFT]),
+        [down(MIDDLE_C, FIRM), down(E, SOFT)]
+    );
+}
+
+#[test]
+fn controllers_pitch_bend_and_aftertouch_between_notes_are_skipped() {
+    assert_eq!(
+        read(&[
+            NOTE_ON, MIDDLE_C, FIRM,
+            CONTROLLER, SUSTAIN_PEDAL, PEDAL_DOWN,
+            PITCH_BEND, 0x00, 0x40,
+            POLY_AFTERTOUCH, MIDDLE_C, SOFT,
+            PROGRAM_CHANGE, 0x05,
+            CHANNEL_PRESSURE, SOFT,
+            NOTE_OFF, MIDDLE_C, RELEASE,
+        ]),
+        [down(MIDDLE_C, FIRM), up(MIDDLE_C)]
+    );
+}
+
+#[test]
+fn running_status_on_a_controller_is_not_read_as_notes() {
+    assert_eq!(
+        read(&[CONTROLLER, SUSTAIN_PEDAL, PEDAL_DOWN, SUSTAIN_PEDAL, SILENT, NOTE_ON, D, FIRM]),
+        [down(D, FIRM)]
+    );
+}
+
+#[test]
+fn running_status_on_one_byte_messages_is_not_read_as_notes() {
+    assert_eq!(read(&[PROGRAM_CHANGE, 0x05, 0x06, MIDDLE_C, CHANNEL_PRESSURE, SOFT, FIRM, MIDDLE_C]), []);
+}
+
+#[test]
+fn a_song_position_between_notes_is_skipped_with_its_data() {
+    assert_eq!(
+        read(&[NOTE_ON, MIDDLE_C, FIRM, SONG_POSITION, E, SOFT, NOTE_OFF, MIDDLE_C, RELEASE]),
+        [down(MIDDLE_C, FIRM), up(MIDDLE_C)]
+    );
+}
+
+#[test]
+fn data_with_no_status_before_it_is_dropped() {
+    assert_eq!(read(&[MIDDLE_C, FIRM, NOTE_ON, E, SOFT]), [down(E, SOFT)]);
+}
+
+#[test]
+fn a_note_split_across_two_reads_comes_out_whole() {
+    let (reader, first) = MidiReader::default().read(&[NOTE_ON, MIDDLE_C]);
+    let (_, second) = reader.read(&[FIRM]);
+    assert_eq!((first, second), (vec![], vec![down(MIDDLE_C, FIRM)]));
+}
+
+#[test]
+fn running_status_carries_from_one_read_to_the_next() {
+    let (reader, first) = MidiReader::default().read(&[NOTE_ON, MIDDLE_C, FIRM]);
+    let (_, second) = reader.read(&[MIDDLE_C, SILENT]);
+    assert_eq!((first, second), (vec![down(MIDDLE_C, FIRM)], vec![up(MIDDLE_C)]));
+}
+
+#[test]
+fn a_sysex_split_across_reads_is_still_skipped() {
+    let (reader, first) = MidiReader::default().read(&[SYSEX, 0x7E, MIDDLE_C]);
+    let (_, second) = reader.read(&[FIRM, END_OF_SYSEX, NOTE_ON, E, SOFT]);
+    assert_eq!((first, second), (vec![], vec![down(E, SOFT)]));
+}

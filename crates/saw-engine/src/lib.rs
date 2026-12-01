@@ -12,6 +12,7 @@ mod drums;
 mod gains;
 mod hum;
 mod keyboard;
+mod limiter;
 mod live;
 mod mic;
 mod midi;
@@ -52,6 +53,7 @@ use by_tick::starting_on;
 use cycle::{Cycle, Step};
 use drums::DrumKit;
 use gains::Gains;
+use limiter::Limiter;
 use live::{LiveKey, LiveVoices, Press, live_key_queue};
 use pan::{Pan, PanLaw};
 use regions::{SequenceRegion, regions_in_frames};
@@ -458,6 +460,7 @@ pub struct AudioProcessor {
     auditioned_strips: ChannelStrips,
     live: LiveVoices,
     strips: ChannelStrips,
+    limiter: Limiter,
     playing: bool,
     fade_gain: f32,
     fade_step: f32,
@@ -496,6 +499,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             auditioned_strips: ChannelStrips::as_written(sample_rate),
             live: LiveVoices::new(sample_rate),
             strips: ChannelStrips::new(sample_rate),
+            limiter: Limiter::new(sample_rate),
             playing: false,
             fade_gain: 0.0,
             fade_step: 1.0 / (FADE_SECONDS * sample_rate as f32),
@@ -614,7 +618,13 @@ impl AudioProcessor {
             self.fill_the_strips_from_the_sequence();
         }
         self.strips.take_all(self.live.next_samples());
-        self.mixed_with_the_audition().within_full_scale()
+        let mix = self.mixed_with_the_audition();
+        self.limited(mix).within_full_scale()
+    }
+
+    fn limited(&mut self, mix: Stereo) -> Stereo {
+        self.limiter = self.limiter.meeting(mix);
+        self.limiter.applied_to(mix)
     }
 
     fn mixed_with_the_audition(&mut self) -> Stereo {

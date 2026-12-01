@@ -1,5 +1,5 @@
 use saw_core::{Clip, Note, Project, Sound, TimeSignature};
-use saw_engine::{Sequence, create_engine};
+use saw_engine::{AudioRegion, SampleBuffer, Sequence, Stereo, create_engine};
 
 const SAMPLE_RATE: u32 = 48_000;
 const CHANNELS: usize = 2;
@@ -19,8 +19,12 @@ fn bass_line(notes: Vec<Note>, bars: u64) -> Project {
 }
 
 fn heard(project: &Project, seconds: usize) -> Vec<f32> {
+    heard_with_audio(project, &[], seconds)
+}
+
+fn heard_with_audio(project: &Project, regions: &[AudioRegion], seconds: usize) -> Vec<f32> {
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
-    handle.load(Sequence::from_project(project, SAMPLE_RATE));
+    handle.load(Sequence::from_project_with_audio(project, SAMPLE_RATE, regions));
     handle.play();
     let mut buffer = vec![f32::NAN; seconds * SECOND * CHANNELS];
     processor.process(&mut buffer, CHANNELS);
@@ -82,7 +86,7 @@ fn a_bass_line_of_quieter_notes_taken_over_and_louder_ones_gliding_in_is_never_l
 }
 
 #[test]
-fn a_mix_of_more_tracks_than_full_scale_holds_reaches_the_output_held_at_full_scale() {
+fn a_mix_of_more_tracks_than_full_scale_holds_reaches_the_output_held_at_full_scale_by_the_limiter() {
     let mut p = bass_line(vec![Note::new(A1, 0, BAR, 127)], 1);
     for n in 0..8 {
         let clip = p.add_clip(Clip::midi(BAR, vec![Note::new(A1, 0, BAR, 127)]));
@@ -91,5 +95,59 @@ fn a_mix_of_more_tracks_than_full_scale_holds_reaches_the_output_held_at_full_sc
     }
     let samples = heard(&p, 1);
     assert_within_full_scale(&samples, "nine loud bass tracks");
-    assert_eq!(peak(&samples), FULL_SCALE, "the mix is loud enough to reach full scale");
+    assert!(peak(&samples) >= FULL_SCALE - ROUNDING, "the mix is loud enough to reach full scale, at {}", peak(&samples));
+}
+
+const ROUNDING: f32 = 1e-6;
+const DEMO_SECONDS: usize = 4;
+const TONE_HZ: f32 = 220.0;
+
+fn full_scale_tone(seconds: usize) -> SampleBuffer {
+    let frames = seconds * SECOND;
+    let at = |frame: usize| (std::f32::consts::TAU * TONE_HZ * frame as f32 / SAMPLE_RATE as f32).sin();
+    SampleBuffer::new((0..frames).map(|frame| Stereo::centred(at(frame))).collect::<Vec<Stereo>>())
+}
+
+fn the_demo_with_a_full_scale_tone_beside_it(tone: &SampleBuffer) -> (Project, Vec<AudioRegion>) {
+    let mut project = Project::demo();
+    let track = project.add_track("Imported");
+    let (start_tick, end_tick) = project.loop_range();
+    let region = AudioRegion { track, start_tick, end_tick, buffer: tone.clone(), source_start: 0, source_frames: tone.frames().len() };
+    (project, vec![region])
+}
+
+fn the_sum_unlimited(demo: &[f32], tone: &SampleBuffer) -> Vec<f32> {
+    let tone_interleaved = tone.frames().iter().flat_map(|frame| [frame.left, frame.right]);
+    demo.iter().zip(tone_interleaved).map(|(demo, tone)| demo + tone).collect()
+}
+
+fn touching_full_scale(samples: &[f32]) -> usize {
+    samples.iter().filter(|sample| sample.abs() >= FULL_SCALE - ROUNDING).count()
+}
+
+#[test]
+fn a_full_scale_region_summed_with_the_demo_stays_within_full_scale() {
+    let tone = full_scale_tone(DEMO_SECONDS);
+    let (project, regions) = the_demo_with_a_full_scale_tone_beside_it(&tone);
+
+    let heard = heard_with_audio(&project, &regions, DEMO_SECONDS);
+
+    let unlimited = the_sum_unlimited(&heard_with_audio(&Project::demo(), &[], DEMO_SECONDS), &tone);
+    assert!(peak(&unlimited) > FULL_SCALE, "the sum goes over full scale unlimited, to {}", peak(&unlimited));
+    assert_within_full_scale(&heard, "a full-scale tone summed with the demo");
+}
+
+const FAR_FEWER: usize = 10;
+
+#[test]
+fn a_full_scale_region_summed_with_the_demo_is_held_down_not_clipped() {
+    let tone = full_scale_tone(DEMO_SECONDS);
+    let (project, regions) = the_demo_with_a_full_scale_tone_beside_it(&tone);
+
+    let limited = touching_full_scale(&heard_with_audio(&project, &regions, DEMO_SECONDS));
+
+    let unlimited = the_sum_unlimited(&heard_with_audio(&Project::demo(), &[], DEMO_SECONDS), &tone);
+    let clipped = touching_full_scale(&unlimited.iter().map(|sample| sample.clamp(-FULL_SCALE, FULL_SCALE)).collect::<Vec<f32>>());
+    assert!(limited * FAR_FEWER < clipped, "{limited} samples at full scale limited, against {clipped} clipped");
+    assert!(limited > 0, "the limiter holds the loudest peaks at full scale");
 }

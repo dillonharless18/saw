@@ -168,8 +168,8 @@ describe("moving a clip by dragging its block", () => {
     expect(blockNamed("Verse").getAttribute("aria-label")).toBe("Verse, bars 1 to 2");
     expect(
       screen.getByText(
-        'Could not move the clip: it would land inside, or over the start of, the clip "Chorus" (bars 5 to 6). ' +
-          "A moved clip can cover the end of another clip, or all of it, or go into bars with no clip.",
+        'Could not move the clip: it would cover the start of the clip "Chorus" (bars 5 to 6). ' +
+          "A moved clip can cover the end of another clip, or all of it, land inside it, or go into bars with no clip.",
       ),
     ).toBeTruthy();
   });

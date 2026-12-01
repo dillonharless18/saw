@@ -6,13 +6,18 @@ use crate::ClipPlacement;
 pub(crate) enum Cut {
     Shortened { placement: ClipPlacement, length_ticks: u64 },
     TakenOut { placement: ClipPlacement },
+    Split { placement: ClipPlacement, length_ticks: u64, after_starts: u64 },
 }
 
 impl Cut {
     pub(crate) fn placement(&self) -> ClipPlacement {
         match self {
-            Cut::Shortened { placement, .. } | Cut::TakenOut { placement } => *placement,
+            Cut::Shortened { placement, .. } | Cut::TakenOut { placement } | Cut::Split { placement, .. } => *placement,
         }
+    }
+
+    pub(crate) fn makes_a_clip(&self) -> bool {
+        matches!(self, Cut::Split { .. })
     }
 }
 
@@ -29,12 +34,13 @@ fn under(placement: ClipPlacement, length_ticks: u64, covered: &Range<u64>) -> U
     if !overlaps {
         return Under::Untouched;
     }
-    let covers_its_end = plays.end <= covered.end;
     let kept = placement.to_clip(covered.start, length_ticks).filter(|kept| *kept > 0);
-    match (kept, covers_its_end) {
-        (None, true) => Under::Cut(Cut::TakenOut { placement }),
-        (Some(length_ticks), true) => Under::Cut(Cut::Shortened { placement, length_ticks }),
-        (_, false) => Under::NotYet,
+    let resumes = placement.to_clip(covered.end, length_ticks);
+    match (kept, resumes) {
+        (None, None) => Under::Cut(Cut::TakenOut { placement }),
+        (Some(length_ticks), None) => Under::Cut(Cut::Shortened { placement, length_ticks }),
+        (Some(length_ticks), Some(after_starts)) => Under::Cut(Cut::Split { placement, length_ticks, after_starts }),
+        (None, Some(_)) => Under::NotYet,
     }
 }
 
@@ -96,8 +102,13 @@ mod tests {
     }
 
     #[test]
-    fn a_span_inside_a_clip_or_over_its_start_cannot_cut_it_yet() {
-        assert_eq!(under_other(120..180), Under::NotYet);
+    fn a_span_inside_a_clip_splits_it_the_part_before_up_to_the_span_and_the_part_after_from_its_end() {
+        assert_eq!(under_other(120..180), Under::Cut(Cut::Split { placement: OTHER, length_ticks: 20, after_starts: 80 }));
+        assert_eq!(under_other(101..199), Under::Cut(Cut::Split { placement: OTHER, length_ticks: 1, after_starts: 99 }));
+    }
+
+    #[test]
+    fn a_span_over_a_clips_start_cannot_cut_it_yet() {
         assert_eq!(under_other(50..150), Under::NotYet);
         assert_eq!(under_other(100..150), Under::NotYet);
     }
@@ -121,6 +132,7 @@ mod tests {
 
         assert_eq!(cuts_under(&placed, 150..250, moving), Err(vec![OTHER]));
         assert_eq!(cuts_under(&placed, 0..300, moving), Err(vec![OTHER]));
+        assert_eq!(cuts_under(&placed, 120..180, moving), Err(vec![OTHER]));
     }
 
     #[test]

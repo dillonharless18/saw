@@ -428,8 +428,10 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip">, onApplied: (r
         "leaving those bars of the track empty; only when the user has asked, in so many words, for that clip to be " +
         "deleted. move: move the clip a track plays in a bar along its track, by whole bars, so its first bar is " +
         "to_bar; its notes go with it. Moved over the end of another clip, it shortens that clip, whose notes in the " +
-        "bars it covers are hidden, not deleted; moved over all of another, it takes that clip out with its notes; a " +
-        "move landing inside another clip or over its start is refused. The result has a line for each clip cut: say " +
+        "bars it covers are hidden, not deleted; moved over all of another, it takes that clip out with its notes; " +
+        "landing inside another clip, it splits that clip around itself, the part after a clip of its own with the " +
+        "same name, holding the notes from the moved clip's end on; a move over another clip's start is refused. " +
+        "The result has a line for each clip cut: say " +
         "what was cut. Never move a clip over another to make room unless the user asked for that. A move must start " +
         "inside the project; notes it carries past the project's end are kept but not heard. A " +
         "clip is picked by its track and any bar it plays in, never by its name. One change per call. It " +

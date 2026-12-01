@@ -1,6 +1,6 @@
 mod common;
 
-use common::{four_four, placed, BAR, C4, E4, G4, QUARTER};
+use common::{clip_ids_in_list_order, four_four, placed, saved_json, BAR, C4, E4, G4, QUARTER};
 use saw_core::{Clip, ClipChange, ClipId, Command, Note, NoteRef, Project, Session, TrackId};
 
 const BARS: u32 = 16;
@@ -13,6 +13,7 @@ const BAR_9: u64 = 8 * BAR;
 const BAR_10: u64 = 9 * BAR;
 const BAR_13: u64 = 12 * BAR;
 const CHORUS_NOTES_IN_BARS_13_TO_16: usize = 3;
+const WHERE_A_CLIP_CAN_GO: &str = "A moved clip can cover the end of another clip, or all of it, land inside it, or go into bars with no clip.";
 
 struct Keys {
     session: Session,
@@ -149,15 +150,13 @@ fn a_move_that_touches_another_clip_cuts_nothing() {
 }
 
 #[test]
-fn a_move_landing_inside_another_clip_is_still_refused_and_changes_nothing() {
+fn a_move_starting_where_another_clip_starts_covers_its_start_and_is_still_refused_changing_nothing() {
     let mut keys = intro_fill_and_chorus();
     let before = keys.session.project().clone();
 
     assert_eq!(
-        move_clip(&mut keys.session, keys.fill, BAR_10),
-        Err("the clip \"Fill\" on \"Keys\" cannot move to bar 10: it would land inside, or over the start of, the clip \"Chorus\" \
-             (bars 9 to 16). A moved clip can cover the end of another clip, or all of it, or go into bars with no clip."
-            .to_string())
+        move_clip(&mut keys.session, keys.fill, BAR_9),
+        Err(format!("the clip \"Fill\" on \"Keys\" cannot move to bar 9: it would cover the start of the clip \"Chorus\" (bars 9 to 16). {WHERE_A_CLIP_CAN_GO}"))
     );
     assert_eq!(keys.session.project(), &before);
     assert_eq!(keys.session.done_step_ids(), Vec::<u64>::new());
@@ -170,9 +169,7 @@ fn a_move_over_the_start_of_another_clip_is_still_refused_naming_only_that_clip(
 
     assert_eq!(
         move_clip(&mut keys.session, keys.intro, BAR_6),
-        Err("the clip \"Intro\" on \"Keys\" cannot move to bars 6 to 9: it would land inside, or over the start of, the clip \"Chorus\" \
-             (bars 9 to 16). A moved clip can cover the end of another clip, or all of it, or go into bars with no clip."
-            .to_string())
+        Err(format!("the clip \"Intro\" on \"Keys\" cannot move to bars 6 to 9: it would cover the start of the clip \"Chorus\" (bars 9 to 16). {WHERE_A_CLIP_CAN_GO}"))
     );
     assert_eq!(keys.session.project(), &before, "the Fill it would cover is not taken out either");
 }
@@ -260,14 +257,12 @@ fn claudes_card_words_a_clip_cut_by_one_bar_or_with_no_notes_there_and_one_taken
 }
 
 #[test]
-fn claudes_move_landing_inside_another_clip_is_refused_in_words_and_leaves_the_proposal_alone() {
+fn claudes_move_over_the_start_of_another_clip_is_refused_in_words_and_leaves_the_proposal_alone() {
     let mut keys = intro_fill_and_chorus();
 
     assert_eq!(
-        claude_moves(&mut keys, 6, 12),
-        Err("nothing was changed: the clip \"Fill\" on \"Keys\" cannot move to bar 12: it would land inside, or over the start of, \
-             the clip \"Chorus\" (bars 9 to 16). A moved clip can cover the end of another clip, or all of it, or go into bars with no clip."
-            .to_string())
+        claude_moves(&mut keys, 6, 9),
+        Err(format!("nothing was changed: the clip \"Fill\" on \"Keys\" cannot move to bar 9: it would cover the start of the clip \"Chorus\" (bars 9 to 16). {WHERE_A_CLIP_CAN_GO}"))
     );
     assert_eq!(keys.session.done_step_ids(), Vec::<u64>::new());
 }
@@ -281,5 +276,160 @@ fn claudes_card_counts_only_the_notes_the_cut_hides_not_those_hidden_before() {
     assert_eq!(
         claude_moves(&mut keys, 1, 13).map(|lines| lines[1].clone()),
         Ok(format!("It cut \"Chorus\" (bars 9 to 16) to bars 9 to 12; its {CHORUS_NOTES_IN_BARS_13_TO_16} notes in 13 to 16 are hidden, not deleted"))
+    );
+}
+
+const PAD_BARS: u32 = 20;
+const SIXTEEN_BARS: u64 = 16 * BAR;
+const BAR_11: u64 = 10 * BAR;
+const BAR_14: u64 = 13 * BAR;
+const BAR_15: u64 = 14 * BAR;
+const BAR_17: u64 = 16 * BAR;
+
+struct Pad {
+    session: Session,
+    track: TrackId,
+    pad: ClipId,
+    lead: ClipId,
+}
+
+fn pad_and_lead(pad_length: u64, lead_length: u64) -> Pad {
+    let mut project = four_four();
+    project.apply(Command::SetLength { bars: PAD_BARS }).expect("an empty project can be lengthened");
+    let track = project.add_track("Keys");
+    let pad_notes = vec![note(C4, 0), note(E4, BAR_9), note(G4, BAR_11), note(C4, BAR_13), note(E4, BAR_15 + QUARTER)];
+    let pad = project.add_clip(Clip::midi(pad_length, pad_notes.into_iter().filter(|n| n.start_tick < pad_length).collect()).named("Pad"));
+    let lead = project.add_clip(Clip::midi(lead_length, vec![note(G4, 0)]).named("Lead"));
+    project.place_clip(track, pad, 0);
+    project.place_clip(track, lead, BAR_17);
+    Pad { session: Session::new(project), track, pad, lead }
+}
+
+fn sixteen_bars_of_pad() -> Pad {
+    pad_and_lead(SIXTEEN_BARS, FOUR_BARS)
+}
+
+fn part_after(p: &Project, track: TrackId) -> ClipId {
+    placed(p, track)[2].0
+}
+
+fn notes_held(p: &Project, clip: ClipId) -> Vec<u64> {
+    p.clip(clip).expect("the clip is there").notes().iter().map(|(_, n)| n.start_tick).collect()
+}
+
+#[test]
+fn a_clip_moved_into_the_middle_of_another_leaves_three_clips_the_part_after_a_new_one_from_the_moved_clips_end() {
+    let mut pad = sixteen_bars_of_pad();
+    let pad_refs = refs_of(pad.session.project(), pad.pad);
+
+    move_clip(&mut pad.session, pad.lead, BAR_9).unwrap();
+
+    let p = pad.session.project();
+    let after = part_after(p, pad.track);
+    assert_eq!(placed(p, pad.track), vec![(pad.pad, 0, EIGHT_BARS), (pad.lead, BAR_9, FOUR_BARS), (after, BAR_13, FOUR_BARS)]);
+    assert!(after != pad.pad && after != pad.lead, "the part after is a clip of its own");
+    assert_eq!(p.clip(after).map(Clip::name), Some("Pad"));
+    assert_eq!(refs_of(p, pad.pad), pad_refs[..3].to_vec(), "the part before keeps its notes up to the moved clip's end, under their ids");
+    assert_eq!(notes_held(p, pad.pad), vec![0, BAR_9, BAR_11]);
+    assert_eq!(notes_held(p, after), vec![0, 2 * BAR + QUARTER], "the part after holds the notes from bar 13 on");
+    let heard_of_pad: Vec<u64> = heard_from(p, pad.pad).iter().map(|(_, tick)| *tick).collect();
+    assert_eq!(heard_of_pad, vec![0], "the notes the moved clip covers are hidden");
+    let heard_after: Vec<u64> = heard_from(p, after).iter().map(|(_, tick)| *tick).collect();
+    assert_eq!(heard_after, vec![BAR_13, BAR_15 + QUARTER], "the notes after the moved clip are heard where they were");
+    assert_eq!(pad.session.done_step_ids().len(), 1, "the whole gesture is one step");
+}
+
+#[test]
+fn the_part_after_is_independent_of_the_part_before() {
+    let mut pad = sixteen_bars_of_pad();
+    move_clip(&mut pad.session, pad.lead, BAR_9).unwrap();
+    let after = part_after(pad.session.project(), pad.track);
+    let before = pad.session.project().clip(pad.pad).cloned();
+
+    pad.session
+        .edit(vec![
+            Command::AddNote { track: pad.track, pitch: G4, start_tick: BAR_14, duration_ticks: QUARTER, velocity: 90 },
+            Command::RenameClip { clip: after, name: "Pad end".to_string() },
+        ])
+        .unwrap();
+
+    let p = pad.session.project();
+    assert_eq!(p.clip(pad.pad).cloned(), before);
+    assert_eq!(notes_held(p, after), vec![0, 2 * BAR + QUARTER, BAR]);
+}
+
+#[test]
+fn one_undo_restores_the_clip_split_exactly_ids_included_and_redo_gives_the_part_after_the_same_id() {
+    let mut pad = sixteen_bars_of_pad();
+    let before = pad.session.project().clone();
+    move_clip(&mut pad.session, pad.lead, BAR_9).unwrap();
+    let split = pad.session.project().clone();
+    let after = part_after(&split, pad.track);
+
+    pad.session.undo().unwrap();
+
+    let p = pad.session.project();
+    assert_eq!(p.tracks(), before.tracks());
+    assert_eq!(p.clip(pad.pad), before.clip(pad.pad));
+    assert_eq!(p.clip(pad.lead), before.clip(pad.lead));
+    assert_eq!(p.clip(after), None);
+    assert_eq!(clip_ids_in_list_order(p), vec![pad.pad, pad.lead]);
+    assert_eq!(refs_of(p, pad.pad), refs_of(&before, pad.pad));
+
+    pad.session.redo().unwrap();
+
+    assert_eq!(pad.session.project(), &split);
+}
+
+#[test]
+fn the_part_after_is_listed_right_after_the_part_before() {
+    let mut pad = sixteen_bars_of_pad();
+
+    move_clip(&mut pad.session, pad.lead, BAR_9).unwrap();
+
+    let p = pad.session.project();
+    assert_eq!(clip_ids_in_list_order(p), vec![pad.pad, part_after(p, pad.track), pad.lead]);
+}
+
+#[test]
+fn a_move_into_another_clip_with_no_ids_left_is_refused_and_changes_nothing() {
+    let pad = sixteen_bars_of_pad();
+    let mut file = saved_json(pad.session.project());
+    file["next_id"] = serde_json::json!(1u32 << 31);
+    let mut session = Session::new(Project::from_file_text(&file.to_string()).expect("the file opens"));
+    let before = session.project().clone();
+
+    assert_eq!(
+        move_clip(&mut session, pad.lead, BAR_9),
+        Err("there are no ids left to number it with: the clip has numbered as many notes as it can, or the project as many tracks and clips".to_string())
+    );
+    assert_eq!(session.project(), &before);
+}
+
+#[test]
+fn claudes_card_says_which_clip_was_split_and_into_which_bars() {
+    let mut pad = sixteen_bars_of_pad();
+    let before = pad.session.project().clone();
+
+    let made = pad.session.change_clip(ClipChange::Move { track: "Keys", bar: 17, to_bar: 9 }).unwrap();
+
+    assert_eq!(
+        made.changes,
+        vec![
+            "Moved \"Lead\" on \"Keys\" from bars 17 to 20 to bars 9 to 12".to_string(),
+            "It split \"Pad\" (bars 1 to 16) into bars 1 to 8 and 13 to 16".to_string(),
+        ]
+    );
+    assert_eq!(pad.session.undo_step(made.step), Ok(true));
+    assert_eq!(pad.session.project().tracks(), before.tracks());
+}
+
+#[test]
+fn claudes_card_names_a_one_bar_part_as_a_bar() {
+    let mut pad = pad_and_lead(3 * BAR, BAR);
+
+    assert_eq!(
+        pad.session.change_clip(ClipChange::Move { track: "Keys", bar: 17, to_bar: 2 }).map(|made| made.changes[1].clone()),
+        Ok("It split \"Pad\" (bars 1 to 3) into bar 1 and bar 3".to_string())
     );
 }

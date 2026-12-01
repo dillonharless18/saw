@@ -354,8 +354,8 @@ fn lands_on_clips_words(clip: &str, track: &str, to: &BarSpan, on: &[(String, Ba
     let noun = if on.len() == 1 { "clip" } else { "clips" };
     let named: Vec<String> = on.iter().map(|(name, plays)| format!("{} ({})", quoted_name(name), span_words(plays))).collect();
     format!(
-        "the clip {} on {} cannot move to {}: it would land inside, or over the start of, the {noun} {}. \
-         A moved clip can cover the end of another clip, or all of it, or go into bars with no clip.",
+        "the clip {} on {} cannot move to {}: it would cover the start of the {noun} {}. \
+         A moved clip can cover the end of another clip, or all of it, land inside it, or go into bars with no clip.",
         quoted_name(clip),
         quoted_name(track),
         span_words(to),
@@ -390,6 +390,10 @@ fn taken_out_words(name: &str, plays: &BarSpan, notes: usize) -> String {
         many => format!(" with its {many} notes"),
     };
     format!("It took out {} ({}){with}", quoted_name(name), span_words(plays))
+}
+
+fn split_around_words(name: &str, plays: &BarSpan, before: &BarSpan, after: &BarSpan) -> String {
+    format!("It split {} {}", quoted_name(name), into_parts_words(plays, before, after))
 }
 
 pub(crate) fn split_in_words(plays: &BarSpan, at_bar: u32) -> String {
@@ -428,6 +432,11 @@ fn with_part_after(placements: &[ClipPlacement], first: ClipId, second: ClipPlac
         .iter()
         .flat_map(|placed| if placed.clip == first { vec![*placed, second] } else { vec![*placed] })
         .collect()
+}
+
+fn from_the_highest_place_down(mut clips: Vec<MaybeClipAt>) -> Vec<MaybeClipAt> {
+    clips.sort_by_key(|(place, _, _)| std::cmp::Reverse(*place));
+    clips
 }
 
 fn with_placements_in_order(placements: &[ClipPlacement], added: &[ClipPlacement]) -> Vec<ClipPlacement> {
@@ -921,7 +930,8 @@ impl Project {
     fn move_clip(&mut self, clip: ClipId, start_tick: u64) -> Result<Applied, CommandError> {
         let landing = self.landing(clip, start_tick)?;
         let index = self.track_index(landing.track)?;
-        let (cut, clips) = self.after_cuts(&self.tracks[index], &landing.cuts);
+        let parts_after = self.fresh_clip_ids(landing.cuts.iter().filter(|cut| cut.makes_a_clip()).count())?;
+        let (cut, clips) = self.after_cuts(&self.tracks[index], &landing.cuts, parts_after);
         let others = without_placement(&cut, landing.from);
         self.restore_clips(vec![(landing.track, with_placements_in_order(&others, &[landing.to]))], clips)
     }
@@ -955,30 +965,48 @@ impl Project {
         cuts_under(&placed, covered, except)
     }
 
-    fn after_cuts(&self, track: &Track, cuts: &[Cut]) -> (Vec<ClipPlacement>, Vec<MaybeClipAt>) {
+    fn fresh_clip_ids(&mut self, count: usize) -> Result<Vec<ClipId>, CommandError> {
+        self.check_ids_left(count)?;
+        Ok((0..count).map(|_| ClipId(self.fresh_id())).collect())
+    }
+
+    fn after_cuts(&self, track: &Track, cuts: &[Cut], parts_after: Vec<ClipId>) -> (Vec<ClipPlacement>, Vec<MaybeClipAt>) {
         let mut placements = track.placements.clone();
-        let mut shortened = Vec::new();
+        let mut changed = Vec::new();
         let mut taken_out = Vec::new();
+        let mut parts_after = parts_after.into_iter();
         for cut in cuts {
             match *cut {
                 Cut::Shortened { placement, length_ticks } => {
-                    let place = self.place_of_clip(placement.clip).expect("a placed clip is in the list");
-                    let clip = self.clip(placement.clip).expect("a placed clip is in the list");
-                    shortened.push((place, placement.clip, Some(Clip { length_ticks, ..clip.clone() })));
+                    let (place, clip) = self.place_and_clip(placement.clip);
+                    changed.push((place, placement.clip, Some(Clip { length_ticks, ..clip.clone() })));
                 }
                 Cut::TakenOut { placement } => {
                     placements = without_placement(&placements, placement);
                     taken_out.push(placement.clip);
                 }
+                Cut::Split { placement, length_ticks, after_starts } => {
+                    let after = parts_after.next().expect("an id is drawn for each part after");
+                    let (place, clip) = self.place_and_clip(placement.clip);
+                    let (before, rest) = clip.split_at(after_starts);
+                    changed.push((place, placement.clip, Some(Clip { length_ticks, ..before })));
+                    changed.push((place + 1, after, Some(rest)));
+                    let after_placed = ClipPlacement { clip: after, start_tick: placement.to_timeline(after_starts) };
+                    placements = with_placements_in_order(&placements, &[after_placed]);
+                }
             }
         }
-        let mut gone: Vec<MaybeClipAt> = taken_out
+        let gone = taken_out
             .into_iter()
             .filter(|clip| !self.still_placed(*clip, track.id, &placements))
-            .filter_map(|clip| self.place_of_clip(clip).map(|place| (place, clip, None)))
-            .collect();
-        gone.sort_by_key(|(place, _, _)| std::cmp::Reverse(*place));
-        (placements, shortened.into_iter().chain(gone).collect())
+            .filter_map(|clip| self.place_of_clip(clip).map(|place| (place, clip, None)));
+        let clips = from_the_highest_place_down(changed.into_iter().chain(gone).collect());
+        (placements, clips)
+    }
+
+    fn place_and_clip(&self, clip: ClipId) -> (usize, &Clip) {
+        let place = self.place_of_clip(clip).expect("a placed clip is in the list");
+        (place, self.clip(clip).expect("a placed clip is in the list"))
     }
 
     fn still_placed(&self, clip: ClipId, track: TrackId, its_placements: &[ClipPlacement]) -> bool {
@@ -1001,6 +1029,11 @@ impl Project {
                 shortened_words(clip.name(), &plays, &shortened)
             }
             Cut::TakenOut { .. } => taken_out_words(clip.name(), &plays, clip.notes().len()),
+            Cut::Split { length_ticks, after_starts, .. } => {
+                let before = self.bars_of(placement.start_tick..placement.to_timeline(length_ticks));
+                let after = self.bars_of(placement.to_timeline(after_starts)..placement.to_timeline(clip.length_ticks));
+                split_around_words(clip.name(), &plays, &before, &after)
+            }
         }
     }
 

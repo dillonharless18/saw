@@ -132,8 +132,8 @@ fn a_move_over_the_start_of_another_clip_is_refused_in_words_and_changes_nothing
 
     assert_eq!(
         move_clip(&mut keys.session, keys.verse, BAR_7),
-        Err("the clip \"Verse\" on \"Keys\" cannot move to bars 7 to 10: it would land inside, or over the start of, the clip \"Chorus\" \
-             (bars 9 to 12). A moved clip can cover the end of another clip, or all of it, or go into bars with no clip."
+        Err("the clip \"Verse\" on \"Keys\" cannot move to bars 7 to 10: it would cover the start of the clip \"Chorus\" \
+             (bars 9 to 12). A moved clip can cover the end of another clip, or all of it, land inside it, or go into bars with no clip."
             .to_string())
     );
     assert_eq!(keys.session.project(), &before);
@@ -209,8 +209,8 @@ fn claudes_move_over_the_start_of_another_clip_is_refused_in_words() {
 
     assert_eq!(
         change_clip(&mut keys, 1, 7),
-        Err("nothing was changed: the clip \"Verse\" on \"Keys\" cannot move to bars 7 to 10: it would land inside, or over the start of, \
-             the clip \"Chorus\" (bars 9 to 12). A moved clip can cover the end of another clip, or all of it, or go into bars with no clip."
+        Err("nothing was changed: the clip \"Verse\" on \"Keys\" cannot move to bars 7 to 10: it would cover the start of \
+             the clip \"Chorus\" (bars 9 to 12). A moved clip can cover the end of another clip, or all of it, land inside it, or go into bars with no clip."
             .to_string())
     );
 }

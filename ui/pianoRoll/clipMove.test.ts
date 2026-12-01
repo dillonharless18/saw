@@ -67,8 +67,12 @@ describe("what a clip dropped means", () => {
     expect(clipDrop(chorus, 0, clips)).toEqual({ kind: "move", command: { type: "moveClip", clipId: chorus.id, startTick: 0 } });
   });
 
-  it("is held back where it would land inside another clip", () => {
-    expect(clipDrop(fill, 9 * BAR, [...clips, fill])).toEqual({ kind: "landsOnClips", on: [chorus] });
+  it("is a move landing inside another clip, which the core splits around it", () => {
+    expect(clipDrop(fill, 9 * BAR, [...clips, fill])).toEqual({ kind: "move", command: { type: "moveClip", clipId: fill.id, startTick: 9 * BAR } });
+  });
+
+  it("is held back where it starts where another clip starts and ends inside it", () => {
+    expect(clipDrop(fill, 8 * BAR, [...clips, fill])).toEqual({ kind: "landsOnClips", on: [chorus] });
   });
 
   it("is held back where it would cover the start of another clip, naming only the clips it cannot cut", () => {
@@ -78,7 +82,7 @@ describe("what a clip dropped means", () => {
   it("judges a clip reaching past the project's end by all its bars, as the core does", () => {
     const outro = { ...clipOverBars(5, "Outro", 13, 8, BAR), endTick: LENGTH };
 
-    expect(clipDrop(verse, 14 * BAR, [verse, outro])).toEqual({ kind: "landsOnClips", on: [outro] });
+    expect(clipDrop(verse, 12 * BAR, [verse, outro])).toEqual({ kind: "landsOnClips", on: [outro] });
   });
 
   it("may overlap the bars it leaves", () => {
@@ -93,15 +97,15 @@ describe("what a clip dropped means", () => {
 describe("why a drop on other clips is held back", () => {
   it("names the clip and its bars, and says where a clip can go", () => {
     expect(landsOnClipsWords([verse], BAR)).toBe(
-      'it would land inside, or over the start of, the clip "Verse" (bars 1 to 4). ' +
-        "A moved clip can cover the end of another clip, or all of it, or go into bars with no clip.",
+      'it would cover the start of the clip "Verse" (bars 1 to 4). ' +
+        "A moved clip can cover the end of another clip, or all of it, land inside it, or go into bars with no clip.",
     );
   });
 
   it("names each of several clips", () => {
     expect(landsOnClipsWords([verse, fill], BAR)).toBe(
-      'it would land inside, or over the start of, the clips "Verse" (bars 1 to 4) and "Fill" (bar 6). ' +
-        "A moved clip can cover the end of another clip, or all of it, or go into bars with no clip.",
+      'it would cover the start of the clips "Verse" (bars 1 to 4) and "Fill" (bar 6). ' +
+        "A moved clip can cover the end of another clip, or all of it, land inside it, or go into bars with no clip.",
     );
   });
 });

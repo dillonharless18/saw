@@ -210,7 +210,7 @@ describe("what Claude can do to the project", () => {
     const optional = schemas.flatMap((schema) => Object.keys(schema.properties).filter((name) => !schema.required.includes(name)));
 
     expect(provider.requests[0].tools.map((tool) => tool.name)).toContain("set_aside_proposals");
-    expect(schemas).toHaveLength(11);
+    expect(schemas).toHaveLength(12);
     expect(schemas.length).toBeLessThanOrEqual(MOST_STRICT_TOOLS);
     expect(optional).toEqual([]);
     expect(ofMoreThanOneType.length).toBeLessThanOrEqual(MOST_FIELDS_OF_MORE_THAN_ONE_TYPE);

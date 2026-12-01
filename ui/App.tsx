@@ -37,7 +37,7 @@ import { KeyPicker } from "./KeyPicker";
 import { keyPressOf, textIsSelectedOnPage } from "./keyPress";
 import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
-import { firstNotShowing, showTrack, trackToShowAfter, type TrackToShow } from "./tracks";
+import { firstNotShowing, neighbourOf, showTrack, trackToShowAfter, type TrackToShow } from "./tracks";
 import { askingFirst, commandStep, keptTheProposal } from "./handStep";
 import { planView, type ViewChange, type ViewChanged, type ViewPlan } from "./viewChange";
 import { viewToPlan } from "./viewLookup";
@@ -462,6 +462,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         bridge.getProject().then(setWhole);
       });
   }, [bridge, followChange]);
+
+  const showClaudesChange = useCallback((project: ProjectView) => followChange(project, neighbourOf), [followChange]);
 
   const chooseTrack = useCallback((trackId: number) => {
     if (trackId === latest.current.shownTrack) return;
@@ -1010,7 +1012,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           onBringBack={bringBack}
           {...undoHistoryOf(project)}
           onUndoStep={undoStep}
-          onProject={setWhole}
+          onProject={showClaudesChange}
           onAccept={acceptProposal}
           onReject={rejectProposal}
           onHear={hear}

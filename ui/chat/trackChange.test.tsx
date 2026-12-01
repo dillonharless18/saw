@@ -128,6 +128,50 @@ describe("the other changes Claude makes to the tracks", () => {
   });
 });
 
+describe("a track Claude deletes", () => {
+  const threeTracks = { ...project, tracks: [track(1, "Synth"), track(2, "Bass"), track(3, "Lead")] };
+  const deletes = (name: string): Script[] => [asks(trackCall("t1", { operation: "delete", track: name })), says("Deleted it.")];
+  const showing = () => within(screen.getByRole("navigation", { name: "Tracks" })).getByRole("button", { current: true }).textContent;
+
+  async function claudeDeletes(name: string, showingFirst: string) {
+    const opened = await renderApp(deletes(name), createFakeBridge(threeTracks));
+    await opened.user.click(screen.getByRole("button", { name: showingFirst }));
+    await askClaude(opened.user, `delete the ${name} track`, "Deleted it.");
+    return opened;
+  }
+
+  it("shows the track after it, when it was the one showing", async () => {
+    await claudeDeletes("Bass", "Bass");
+
+    expect(trackNames()).toEqual(["Synth", "Lead"]);
+    expect(showing()).toBe("Lead");
+  });
+
+  it("shows the track before it, when it was last and showing", async () => {
+    await claudeDeletes("Lead", "Lead");
+
+    expect(trackNames()).toEqual(["Synth", "Bass"]);
+    expect(showing()).toBe("Bass");
+  });
+
+  it("leaves the track showing where it is, when it was not the one showing", async () => {
+    await claudeDeletes("Synth", "Lead");
+
+    expect(trackNames()).toEqual(["Bass", "Lead"]);
+    expect(showing()).toBe("Lead");
+  });
+
+  it("comes back and shows again when the card's Undo is pressed, as after a hand undo", async () => {
+    const { bridge, user } = await claudeDeletes("Bass", "Bass");
+
+    await user.click(within(await card()).getByRole("button", { name: "Undo" }));
+
+    expect(bridge.stepUndoCalls).toEqual([FIRST_STEP]);
+    expect(trackNames()).toEqual(["Synth", "Bass", "Lead"]);
+    expect(showing()).toBe("Bass");
+  });
+});
+
 describe("a part asked for that there is no track for", () => {
   it("gets its track, and then its notes as a proposal on that track, in one reply", async () => {
     const addsThenWrites: Script[] = [

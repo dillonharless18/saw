@@ -44,8 +44,12 @@ impl Mul<Gains> for Stereo {
     }
 }
 
+pub(crate) fn kept_each_frame(seconds: f32, sample_rate: f32) -> f32 {
+    (-1.0 / (seconds * sample_rate)).exp()
+}
+
 pub(crate) fn level_glide(sample_rate: u32) -> f32 {
-    1.0 - (-1.0 / (LEVEL_GLIDE_SECONDS * sample_rate as f32)).exp()
+    1.0 - kept_each_frame(LEVEL_GLIDE_SECONDS, sample_rate as f32)
 }
 
 pub(crate) fn glided(gain: f32, target: f32, glide: f32) -> f32 {

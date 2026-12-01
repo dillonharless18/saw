@@ -2,6 +2,7 @@ use std::f32::consts::TAU;
 
 use saw_core::MIDI_MAX;
 
+use crate::gains::kept_each_frame;
 use crate::route::Route;
 use crate::stereo::Stereo;
 
@@ -279,7 +280,7 @@ impl Voice {
         self.settled_lowpass_coeff = cutoff_coeff;
         self.lowpass_opening_above_settled = lowpass_coeff_at(patch.opening_cutoff_hz, sr) - cutoff_coeff;
         self.opening_left = 1.0;
-        self.opening_left_falls_by = (-1.0 / (patch.opening_fades_s * sr)).exp();
+        self.opening_left_falls_by = kept_each_frame(patch.opening_fades_s, sr);
         self.tune(key.pitch as f32, patch, sr);
     }
 

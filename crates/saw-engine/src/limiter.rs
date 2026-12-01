@@ -1,4 +1,5 @@
 use crate::effect::Effect;
+use crate::gains::kept_each_frame;
 use crate::stereo::{FULL_SCALE, Stereo};
 
 const UNITY: f32 = 1.0;
@@ -13,7 +14,7 @@ pub struct Limiter {
 
 impl Limiter {
     pub fn new(sample_rate: u32) -> Self {
-        Self { reduction: NO_REDUCTION, reduction_kept_each_frame: (-1.0 / (RELEASE_SECONDS * sample_rate as f32)).exp() }
+        Self { reduction: NO_REDUCTION, reduction_kept_each_frame: kept_each_frame(RELEASE_SECONDS, sample_rate as f32) }
     }
 
     pub fn meeting(self, mix: Stereo) -> Limiter {

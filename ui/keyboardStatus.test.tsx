@@ -67,4 +67,16 @@ describe("the toolbar follows keyboards plugged in or out", () => {
 
     expect(screen.getByRole("status", { name: "MIDI keyboard" }).textContent).toBe("SAW scale");
   });
+
+  it("shows no keyboard status while the first list fails, then the list the bridge sends", async () => {
+    const bridge = createFakeBridge(project);
+    bridge.keyboards = () => Promise.reject("no MIDI service");
+    const provider = createScriptedProvider();
+    await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
+
+    expect(screen.queryByRole("status", { name: "MIDI keyboard" })).toBeNull();
+
+    act(() => bridge.emitKeyboards(["SAW scale"]));
+    expect(screen.getByRole("status", { name: "MIDI keyboard" }).textContent).toBe("SAW scale");
+  });
 });

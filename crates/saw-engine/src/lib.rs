@@ -11,8 +11,8 @@ mod cycle;
 mod drums;
 #[cfg(test)]
 mod each_track_on_its_own_strip;
-mod offline;
 mod mic;
+mod offline;
 pub mod output;
 mod refused;
 mod regions;
@@ -24,7 +24,7 @@ mod synth;
 mod voice;
 mod when_heard;
 
-pub use capture::{Capture, CapturedBlock, Heard, voice_ring};
+pub use capture::{Capture, Captured, CapturedBlock, voice_ring};
 pub use mic::DefaultMic;
 pub use offline::{RENDER_SAMPLE_RATE, Render, render_offline, render_to_the_end};
 pub use refused::MicState;
@@ -40,11 +40,11 @@ use regions::{SequenceRegion, regions_in_frames};
 use route::Route;
 use samples::SamplePlayer;
 use strips::ChannelStrips;
-use when_heard::HeardLatest;
 use synth::{
     ALTO_SAX, BARITONE_SAX, BASS, BELL, BRASS, CHORD_VOICES, ELECTRIC_PIANO, FLUTE, LEAD, NoteKey, ORGAN, PLUCK, Patch, Place,
     STRINGS, SUB_BASS, SYNTH, Synth, TENOR_SAX, Voicing, WARM_PAD, takes_over,
 };
+use when_heard::HeardLatest;
 
 const COMMAND_QUEUE_CAPACITY: usize = 256;
 const HANDED_BACK_QUEUE_CAPACITY: usize = 16;

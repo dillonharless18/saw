@@ -193,7 +193,7 @@ fn publishing_when_each_block_is_heard_neither_allocates_nor_frees() {
 
 #[test]
 fn the_mic_callback_neither_allocates_nor_frees_with_room_in_the_ring_or_none() {
-    let (mut capture, _heard) = voice_ring(SAMPLE_RATE as usize, SAMPLE_RATE);
+    let (mut capture, captured) = voice_ring(SAMPLE_RATE as usize, SAMPLE_RATE);
     let stereo_block = vec![0.25; BLOCK_FRAMES * CHANNELS];
 
     let with_room = allocations_and_frees_while(|| capture.take(&stereo_block, CHANNELS, Moment::from_nanos(1)));
@@ -204,4 +204,5 @@ fn the_mic_callback_neither_allocates_nor_frees_with_room_in_the_ring_or_none() 
     });
 
     assert_eq!((with_room, filling_and_full), (0, 0));
+    assert!(captured.dropped() > 0, "the ring filled");
 }

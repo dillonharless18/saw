@@ -1,4 +1,4 @@
-use crate::capture::{CapturedBlock, Heard, voice_ring};
+use crate::capture::{Captured, CapturedBlock, voice_ring};
 use crate::refused::MicState;
 use crate::when_heard::Moment;
 
@@ -15,13 +15,13 @@ pub trait VoiceInput {
 
 pub struct Listening {
     info: InputInfo,
-    heard: Heard,
-    stream: Option<cpal::Stream>,
+    captured: Captured,
+    _kept_open_until_dropped: Box<dyn Send>,
 }
 
 impl Listening {
-    pub(crate) fn new(info: InputInfo, heard: Heard, stream: Option<cpal::Stream>) -> Self {
-        Self { info, heard, stream }
+    pub(crate) fn new(info: InputInfo, captured: Captured, kept_open: Box<dyn Send>) -> Self {
+        Self { info, captured, _kept_open_until_dropped: kept_open }
     }
 
     pub fn info(&self) -> &InputInfo {
@@ -29,20 +29,18 @@ impl Listening {
     }
 
     pub fn read(&mut self) -> Vec<CapturedBlock> {
-        self.heard.read()
+        self.captured.read()
     }
 
     pub fn dropped(&self) -> u64 {
-        self.heard.dropped()
+        self.captured.dropped()
     }
 
     pub fn mic(&self) -> MicState {
-        self.heard.mic()
+        self.captured.mic()
     }
 
-    pub fn close(self) {
-        drop(self.stream);
-    }
+    pub fn close(self) {}
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -60,10 +58,10 @@ pub struct FakeVoice {
 
 impl VoiceInput for FakeVoice {
     fn open(&mut self) -> Result<Listening, String> {
-        let (mut capture, heard) = voice_ring(self.capacity, self.info.sample_rate);
+        let (mut capture, captured) = voice_ring(self.capacity, self.info.sample_rate);
         for block in &self.blocks {
             capture.take(&block.interleaved, usize::from(self.info.channels), block.at);
         }
-        Ok(Listening::new(self.info.clone(), heard, None))
+        Ok(Listening::new(self.info.clone(), captured, Box::new(())))
     }
 }

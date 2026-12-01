@@ -12,7 +12,7 @@ impl Moment {
         Self { nanos }
     }
 
-    pub const fn nanos(self) -> u64 {
+    const fn nanos(self) -> u64 {
         self.nanos
     }
 
@@ -69,7 +69,7 @@ impl HeardLatest {
         let before = self.writes.load(Ordering::Relaxed);
         self.writes.store(before.wrapping_add(1), Ordering::Relaxed);
         fence(Ordering::Release);
-        self.at.store(heard.at.nanos, Ordering::Relaxed);
+        self.at.store(heard.at.nanos(), Ordering::Relaxed);
         self.frame.store(heard.frame, Ordering::Relaxed);
         self.sample_rate.store(heard.sample_rate, Ordering::Relaxed);
         self.writes.store(before.wrapping_add(2), Ordering::Release);

@@ -28,7 +28,7 @@ impl VoiceInput for DefaultMic {
         let config: cpal::StreamConfig = supported.config();
         let (sample_rate, channels) = (config.sample_rate, config.channels);
         let capacity = sample_rate as usize * self.seconds_kept.max(1) as usize;
-        let (mut capture, heard) = voice_ring(capacity, sample_rate);
+        let (mut capture, captured) = voice_ring(capacity, sample_rate);
 
         let stream = device
             .build_input_stream(
@@ -43,6 +43,6 @@ impl VoiceInput for DefaultMic {
         stream.play().map_err(|e| format!("failed to start input stream: {e}"))?;
 
         let info = InputInfo { device_name: name_of(&device), sample_rate, channels };
-        Ok(Listening::new(info, heard, Some(stream)))
+        Ok(Listening::new(info, captured, Box::new(stream)))
     }
 }

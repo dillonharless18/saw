@@ -26,20 +26,20 @@ pub struct Capture {
     dropped: Arc<AtomicU64>,
 }
 
-pub struct Heard {
+pub struct Captured {
     samples: Consumer<f32>,
     stamps: Consumer<Stamp>,
     dropped: Arc<AtomicU64>,
     refusal: RefusalCheck,
 }
 
-pub fn voice_ring(capacity: usize, sample_rate: u32) -> (Capture, Heard) {
+pub fn voice_ring(capacity: usize, sample_rate: u32) -> (Capture, Captured) {
     let (samples_in, samples_out) = RingBuffer::new(capacity);
     let (stamps_in, stamps_out) = RingBuffer::new(capacity.div_ceil(FRAMES_A_BLOCK_AT_LEAST).max(1));
     let dropped = Arc::new(AtomicU64::new(0));
     (
         Capture { samples: samples_in, stamps: stamps_in, dropped: Arc::clone(&dropped) },
-        Heard { samples: samples_out, stamps: stamps_out, dropped, refusal: RefusalCheck::at(sample_rate) },
+        Captured { samples: samples_out, stamps: stamps_out, dropped, refusal: RefusalCheck::at(sample_rate) },
     )
 }
 
@@ -72,7 +72,7 @@ impl Capture {
     }
 }
 
-impl Heard {
+impl Captured {
     pub fn read(&mut self) -> Vec<CapturedBlock> {
         let mut blocks = Vec::with_capacity(self.stamps.slots());
         while let Ok(stamp) = self.stamps.pop() {
@@ -108,89 +108,89 @@ mod tests {
         Moment::from_nanos(nanos)
     }
 
-    fn samples_read(heard: &mut Heard) -> Vec<f32> {
-        heard.read().into_iter().flat_map(|block| block.samples).collect()
+    fn samples_read(captured: &mut Captured) -> Vec<f32> {
+        captured.read().into_iter().flat_map(|block| block.samples).collect()
     }
 
     #[test]
     fn each_frame_of_a_stereo_block_is_the_mean_of_its_two_sides() {
-        let (mut capture, mut heard) = voice_ring(64, RATE);
+        let (mut capture, mut captured) = voice_ring(64, RATE);
 
         capture.take(&[0.5, 0.25, -1.0, 1.0, 0.0, -0.5], STEREO, at(7));
 
-        assert_eq!(heard.read(), vec![CapturedBlock { captured_at: at(7), samples: vec![0.375, 0.0, -0.25] }]);
+        assert_eq!(captured.read(), vec![CapturedBlock { captured_at: at(7), samples: vec![0.375, 0.0, -0.25] }]);
     }
 
     #[test]
     fn a_frame_short_of_its_channels_at_the_end_of_a_block_is_left_out() {
-        let (mut capture, mut heard) = voice_ring(64, RATE);
+        let (mut capture, mut captured) = voice_ring(64, RATE);
 
         capture.take(&[0.5, 0.5, 0.25], STEREO, at(7));
 
-        assert_eq!(samples_read(&mut heard), vec![0.5]);
+        assert_eq!(samples_read(&mut captured), vec![0.5]);
     }
 
     #[test]
     fn a_full_ring_keeps_what_fits_and_counts_the_rest_as_dropped() {
-        let (mut capture, mut heard) = voice_ring(64, RATE);
+        let (mut capture, mut captured) = voice_ring(64, RATE);
         let block: Vec<f32> = (0..40).map(|n| n as f32).collect();
 
         capture.take(&block, MONO, at(1));
         capture.take(&block, MONO, at(2));
         capture.take(&block, MONO, at(3));
 
-        let blocks = heard.read();
+        let blocks = captured.read();
         assert_eq!(blocks.len(), 2);
         assert_eq!(blocks[0].samples, block);
         assert_eq!(blocks[1], CapturedBlock { captured_at: at(2), samples: block[..24].to_vec() });
-        assert_eq!(heard.dropped(), 16 + 40);
+        assert_eq!(captured.dropped(), 16 + 40);
     }
 
     #[test]
     fn a_ring_read_from_has_room_again() {
-        let (mut capture, mut heard) = voice_ring(64, RATE);
+        let (mut capture, mut captured) = voice_ring(64, RATE);
         let block = vec![0.5; 64];
 
         capture.take(&block, MONO, at(1));
-        assert_eq!(heard.read().len(), 1);
+        assert_eq!(captured.read().len(), 1);
         capture.take(&block, MONO, at(2));
 
-        assert_eq!(heard.read(), vec![CapturedBlock { captured_at: at(2), samples: block }]);
-        assert_eq!(heard.dropped(), 0);
+        assert_eq!(captured.read(), vec![CapturedBlock { captured_at: at(2), samples: block }]);
+        assert_eq!(captured.dropped(), 0);
     }
 
     #[test]
     fn with_no_room_left_to_stamp_a_block_the_whole_block_is_dropped() {
-        let (mut capture, mut heard) = voice_ring(64, RATE);
+        let (mut capture, mut captured) = voice_ring(64, RATE);
 
         for n in 0..5 {
             capture.take(&[n as f32], MONO, at(n));
         }
 
-        assert_eq!(samples_read(&mut heard), vec![0.0, 1.0, 2.0, 3.0]);
-        assert_eq!(heard.dropped(), 1);
+        assert_eq!(samples_read(&mut captured), vec![0.0, 1.0, 2.0, 3.0]);
+        assert_eq!(captured.dropped(), 1);
     }
 
     #[test]
     fn a_ring_nobody_reads_never_holds_up_the_capture() {
-        let (mut capture, heard) = voice_ring(256, RATE);
+        let (mut capture, captured) = voice_ring(256, RATE);
         let block = vec![0.25; 512];
 
         for n in 0..10_000 {
             capture.take(&block, STEREO, at(n));
         }
 
-        assert_eq!(heard.dropped(), 10_000 * 256 - 256);
+        assert_eq!(captured.dropped(), 10_000 * 256 - 256);
     }
 
     #[test]
     fn what_is_read_is_heard_for_a_refused_mic() {
-        let (mut capture, mut heard) = voice_ring(16_000, RATE);
+        let (mut capture, mut captured) = voice_ring(16_000, RATE);
         capture.take(&vec![0.0; 8_000], MONO, at(0));
-        assert_eq!(heard.mic(), MicState::StillListening);
+        assert_eq!(captured.mic(), MicState::StillListening);
 
-        heard.read();
+        captured.read();
 
-        assert_eq!(heard.mic(), MicState::Refused);
+        assert_eq!(captured.mic(), MicState::Refused);
     }
 }

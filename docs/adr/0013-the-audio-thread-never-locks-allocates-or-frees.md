@@ -81,6 +81,20 @@ edits.
   voice at once instead of releasing it, so nothing from where the
   playhead was waits to be heard on the next Play.
 
+- **The mic's thread only copies.** A take opens the default input
+  for its length (`DefaultMic`, behind the `VoiceInput` seam). Its
+  callback mixes each frame to mono and writes it into a fixed `rtrb`
+  ring of samples, then a stamp of the block's capture moment and how
+  many samples it kept into a second ring. With no room it keeps what
+  fits and counts the rest as dropped; with no room for a stamp it
+  drops the whole block. It never waits.
+- **The output says when each block is heard through atomics.** Once a
+  block, after its commands, the processor publishes the moment its
+  first frame will be heard and that frame (`WhenHeard`), as a seqlock
+  over atomics: the audio thread writes without waiting, and a reader
+  that catches a write half done reads again. A mic moment becomes the
+  frame heard then by a pure step, on whatever thread reads it.
+
 ## Consequences
 
 - An edit is heard from the next block, not at once: the processor
@@ -88,6 +102,10 @@ edits.
   engine's own count, in the tempo it is playing (ADR 9).
 - Many loads taken up in one block can leak sequences. It needs more
   than 16 loads between two blocks, which only a test does.
-- `output.rs` opens the real device and is the one part with no
-  automated test; everything it calls is behind `AudioProcessor`, which
-  the tests drive block by block with no device.
+- `output.rs` and `mic.rs` open the real devices and are the parts with
+  no automated test. Everything `output.rs` calls is behind
+  `AudioProcessor`, which the tests drive block by block with no
+  device; everything `mic.rs` calls is `Capture::take`, which a fake
+  input drives the same way.
+- A take's recorder must read the mic's ring before it fills (about 8
+  seconds), or samples are dropped and counted.

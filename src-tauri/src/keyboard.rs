@@ -1,3 +1,4 @@
+use std::convert::Infallible;
 use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
@@ -30,21 +31,19 @@ pub(crate) fn open_keyboards(live_keys: LiveKeys) -> (KeysShowing, Keyboards) {
 
 pub(crate) fn spawn_keyboard_watcher(app: AppHandle) {
     thread::spawn(move || {
-        loop {
-            thread::sleep(LOOK_AGAIN_EVERY);
-            match look_again(&app.state::<AppState>().keyboards) {
-                Ok(Some(names)) => {
-                    log_keyboards(&names);
-                    let _ = app.emit(KEYBOARDS_EVENT, names);
-                }
-                Ok(None) => {}
-                Err(error) => {
-                    eprintln!("midi inputs no longer looked for: {error}");
-                    return;
-                }
-            }
-        }
+        let Err(error) = watch_keyboards(&app);
+        eprintln!("midi inputs no longer looked for: {error}");
     });
+}
+
+fn watch_keyboards(app: &AppHandle) -> Result<Infallible, String> {
+    loop {
+        thread::sleep(LOOK_AGAIN_EVERY);
+        if let Some(names) = look_again(&app.state::<AppState>().keyboards)? {
+            log_keyboards(&names);
+            let _ = app.emit(KEYBOARDS_EVENT, names);
+        }
+    }
 }
 
 fn look_again(keyboards: &Mutex<Keyboards>) -> Result<Option<Vec<String>>, String> {

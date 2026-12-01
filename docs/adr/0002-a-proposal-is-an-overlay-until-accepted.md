@@ -94,5 +94,5 @@ bars each of them took, so the bars between them stay the user's.
 - Whether a hand step would set the open proposal aside is answered by
   `Session::would_set_aside`, by the same rule the step then follows, a
   length that cuts the proposal off worked out on a copy. The page asks it
-  before each hand step while a proposal is open, and asks the user first
-  when the answer is yes. Claude's steps never ask.
+  before each hand step while a proposal is open and asking is on (ADR
+  10), and asks the user first when the answer is yes. Claude's steps never ask.

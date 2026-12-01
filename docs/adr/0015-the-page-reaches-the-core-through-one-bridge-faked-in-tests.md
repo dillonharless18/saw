@@ -48,8 +48,9 @@ and canvas included, without starting the shell or the audio device.
   command is also a kind of `HandStep`, a case in `sendHandStep` and one
   in the shell's `hand_step`. `ui/handStep.test.ts` reads the page's
   sources and fails when anything else calls those methods. While a
-  proposal is open the gate asks the core `wouldSetAside` first, and on a
-  yes asks the user. When the user keeps the proposal it sends nothing
+  proposal is open and asking is on (ADR 10's Edit menu item), the gate
+  asks the core `wouldSetAside` first, and on a yes asks the user. With
+  asking off it sends the step and the core sets the proposal aside. When the user keeps the proposal it sends nothing
   and rejects with `KEPT_THE_PROPOSAL`, which is not a refusal: `show`
   and `showOrSay` take it as nothing changed, and a new caller of the
   gate must too.

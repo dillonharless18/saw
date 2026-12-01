@@ -24,6 +24,16 @@ either side.
   `quit` command once the user has answered its prompt. If that event
   cannot be sent, no one could answer the prompt, so the shell quits at
   once, unsaved work and all.
+- The Edit menu ends with the shell's checkable **Ask Before Discarding a
+  Proposal** (`askBeforeDiscardingAProposal`), after a separator, or sits
+  in an Edit menu of its own after File. It is app-wide, not per project,
+  and kept in `settings.json` in the app's config folder, beside the
+  last-project marker; a missing or unreadable file means on. Its tick is
+  the setting for a launch: choosing it writes the file and emits
+  `asking-before-discarding` with the new value, and the page reads the
+  tick at start (`asking_before_discarding`) and turns it off from the
+  prompt's Don't ask again (`set_asking_before_discarding`). Claude has no
+  way to change it (the user, Q16), an exemption from Claude's version.
 - If the stock menu does not have the shape expected (a Tauri upgrade can
   change it), the shell prints a warning at launch, because a missed
   replacement would only show as lost work.

@@ -861,7 +861,7 @@ impl fmt::Display for ClipChangeError {
 
 impl std::error::Error for ClipChangeError {}
 
-struct TrackStep {
+struct CardedStep {
     command: Command,
     card: String,
 }
@@ -1346,7 +1346,7 @@ impl Session {
         self.make_track_step(step)
     }
 
-    fn track_step(&self, change: TrackChange) -> Result<TrackStep, TrackChangeError> {
+    fn track_step(&self, change: TrackChange) -> Result<CardedStep, TrackChangeError> {
         match change {
             TrackChange::Add { name, sound } => self.adding_track(name, sound),
             TrackChange::Duplicate { track, name } => self.duplicating_track(track, name),
@@ -1356,30 +1356,30 @@ impl Session {
         }
     }
 
-    fn adding_track(&self, name: Option<&str>, word: &str) -> Result<TrackStep, TrackChangeError> {
+    fn adding_track(&self, name: Option<&str>, word: &str) -> Result<CardedStep, TrackChangeError> {
         let sound = sound_called(word)?;
         let name = name.map_or_else(|| self.project.next_track_name(sound.track_name()), |name| track_name(name.trim()));
         let card = format!("Added the track {} ({})", quoted_name(&name), sound.track_name());
-        Ok(TrackStep {
+        Ok(CardedStep {
             command: Command::AddTrack { name, sound },
             card,
         })
     }
 
-    fn duplicating_track(&self, of: &str, name: Option<&str>) -> Result<TrackStep, TrackChangeError> {
+    fn duplicating_track(&self, of: &str, name: Option<&str>) -> Result<CardedStep, TrackChangeError> {
         let original = self.track_for_change(of)?;
         let name = name.map_or_else(|| self.project.next_copy_name(of), |name| track_name(name.trim()));
         let with = duplicated_with(all_notes_on(&self.project, original));
         let card = format!("Duplicated the track {} as {} ({with})", quoted_name(of), quoted_name(&name));
-        Ok(TrackStep {
+        Ok(CardedStep {
             command: Command::DuplicateTrack { track: original.id, name },
             card,
         })
     }
 
-    fn renaming_track(&self, old: &str, name: &str) -> Result<TrackStep, TrackChangeError> {
+    fn renaming_track(&self, old: &str, name: &str) -> Result<CardedStep, TrackChangeError> {
         let track = self.track_for_change(old)?.id;
-        Ok(TrackStep {
+        Ok(CardedStep {
             command: Command::RenameTrack {
                 track,
                 name: name.to_string(),
@@ -1388,21 +1388,21 @@ impl Session {
         })
     }
 
-    fn deleting_track(&self, name: &str) -> Result<TrackStep, TrackChangeError> {
+    fn deleting_track(&self, name: &str) -> Result<CardedStep, TrackChangeError> {
         let doomed = self.track_for_change(name)?;
         if self.project.tracks().len() == 1 {
             return Err(TrackChangeError::LastTrack { name: name.to_string() });
         }
-        Ok(TrackStep {
+        Ok(CardedStep {
             command: Command::RemoveTrack { track: doomed.id },
             card: deleted_card(name, all_notes_on(&self.project, doomed)),
         })
     }
 
-    fn setting_sound(&self, name: &str, word: &str) -> Result<TrackStep, TrackChangeError> {
+    fn setting_sound(&self, name: &str, word: &str) -> Result<CardedStep, TrackChangeError> {
         let was = self.track_for_change(name)?;
         let now = sound_called(word)?;
-        Ok(TrackStep {
+        Ok(CardedStep {
             command: Command::SetTrackSound { track: was.id, sound: now },
             card: format!("The track {} plays {} (it played {})", quoted_name(name), now.track_name(), was.sound.track_name()),
         })
@@ -1439,7 +1439,7 @@ impl Session {
         }
     }
 
-    fn make_track_step(&mut self, step: TrackStep) -> Result<SettingsChange, TrackChangeError> {
+    fn make_track_step(&mut self, step: CardedStep) -> Result<SettingsChange, TrackChangeError> {
         self.make_carded_step(step.command, step.card, WhySetAside::TrackChange)
             .map_err(TrackChangeError::Refused)?
             .ok_or(TrackChangeError::AlreadySo)
@@ -1457,13 +1457,24 @@ impl Session {
 
     pub fn change_clip(&mut self, change: ClipChange) -> Result<SettingsChange, ClipChangeError> {
         self.end_drag();
-        let ClipChange::Split { track, bar } = change;
+        let step = self.clip_step(change)?;
+        self.refused_on_a_copy(&step.command).map_err(ClipChangeError::Refused)?;
+        let made = self.make_carded_step(step.command, step.card, WhySetAside::ClipChange).map_err(ClipChangeError::Refused)?;
+        Ok(made.expect("a clip change that applies is a step"))
+    }
+
+    fn clip_step(&self, change: ClipChange) -> Result<CardedStep, ClipChangeError> {
+        match change {
+            ClipChange::Split { track, bar } => self.splitting_clip(track, bar),
+        }
+    }
+
+    fn splitting_clip(&self, track: &str, bar: u32) -> Result<CardedStep, ClipChangeError> {
         let placement = self.clip_asked(track, bar)?;
-        let command = Command::SplitClip { clip: placement.clip, bar };
-        self.refused_on_a_copy(&command).map_err(ClipChangeError::Refused)?;
-        let card = self.split_card(placement, bar);
-        let made = self.make_carded_step(command, card, WhySetAside::ClipChange).map_err(ClipChangeError::Refused)?;
-        Ok(made.expect("a split that applies is a step"))
+        Ok(CardedStep {
+            command: Command::SplitClip { clip: placement.clip, bar },
+            card: self.split_card(placement, bar),
+        })
     }
 
     fn clip_asked(&self, name: &str, bar: u32) -> Result<ClipPlacement, ClipChangeError> {

@@ -191,8 +191,8 @@ pub(crate) fn open_saved_project(
     };
     let name = storage::project_name(&folder);
     let project = storage::open(&folder).map_err(|e| could_not_open_words(&name, &e))?;
+    let project = replace_session(&state, session_opened_from(project, &folder), Some(folder.clone()))?;
     remember_as_last(&app, &folder);
-    let project = replace_session(&state, session_opened_from(project, &folder), Some(folder))?;
     Ok(Some(NamedProject { project, name }))
 }
 
@@ -299,18 +299,28 @@ pub(crate) fn reopen_last_project(app: &AppHandle, state: &AppState) {
     let Some(marker) = last_project_marker(app) else {
         return;
     };
-    let Some(folder) = storage::last_project(&marker) else {
-        return;
+    let reopen = |folder: &Path| {
+        storage::open(folder)
+            .map_err(|e| why_not_reopened(e, folder, || folder.exists()))
+            .and_then(|project| replace_session(state, session_opened_from(project, folder), Some(folder.to_path_buf())))
+            .map(drop)
     };
-    let name = storage::project_name(&folder);
-    let reopened = storage::open(&folder)
-        .map_err(|e| why_not_reopened(e, &folder, || folder.exists()))
-        .and_then(|project| replace_session(state, session_opened_from(project, &folder), Some(folder.clone())));
-    if let Err(why) = reopened {
-        storage::forget_last(&marker);
-        if let Ok(mut notice) = state.launch_notice.lock() {
-            *notice = Some(not_reopened_notice(&name, &why));
+    if let Some(not_reopened) = reopened_as_noted(&marker, reopen)
+        && let Ok(mut notice) = state.launch_notice.lock()
+    {
+        *notice = Some(not_reopened);
+    }
+}
+
+fn reopened_as_noted(marker: &Path, reopen: impl FnOnce(&Path) -> Result<(), String>) -> Option<String> {
+    let folder = storage::last_project(marker)?;
+    storage::forget_last(marker);
+    match reopen(&folder) {
+        Ok(()) => {
+            storage::remember_last(marker, &folder);
+            None
         }
+        Err(why) => Some(not_reopened_notice(&storage::project_name(&folder), &why)),
     }
 }
 
@@ -510,6 +520,47 @@ mod tests {
             not_reopened_notice("Song", "it is no longer at /Music/SAW/Song.saw"),
             "Could not reopen “Song”: it is no longer at /Music/SAW/Song.saw. A new project was started instead."
         );
+    }
+
+    fn marker_noting_a_song(test: &str) -> (PathBuf, PathBuf) {
+        let song = song_in_scratch(test);
+        let marker = song.with_file_name(LAST_PROJECT_MARKER);
+        storage::remember_last(&marker, &song);
+        (marker, song)
+    }
+
+    #[test]
+    fn a_last_project_reopened_stays_the_last_project() {
+        let (marker, song) = marker_noting_a_song("reopened-kept");
+
+        let notice = reopened_as_noted(&marker, |folder| {
+            assert_eq!(folder, song);
+            Ok(())
+        });
+
+        assert_eq!((notice, storage::last_project(&marker)), (None, Some(song)));
+    }
+
+    #[test]
+    fn a_last_project_not_reopened_is_forgotten_and_told() {
+        let (marker, _) = marker_noting_a_song("reopened-refused");
+
+        let notice = reopened_as_noted(&marker, |_| Err("it is not a SAW project".to_string()));
+
+        assert_eq!(
+            (notice, storage::last_project(&marker)),
+            (Some("Could not reopen “Song”: it is not a SAW project. A new project was started instead.".to_string()), None)
+        );
+    }
+
+    #[test]
+    fn a_last_project_whose_reopening_never_finishes_is_not_reopened_at_the_next_launch() {
+        let (marker, _) = marker_noting_a_song("reopened-stopped");
+
+        let stopped = std::panic::catch_unwind(|| reopened_as_noted(&marker, |_| panic!("stopped while reopening")));
+
+        assert!(stopped.is_err());
+        assert_eq!(storage::last_project(&marker), None);
     }
 
     #[test]

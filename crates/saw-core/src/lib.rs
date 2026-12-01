@@ -612,18 +612,20 @@ impl Project {
             + position.tick
     }
 
+    pub fn clock(&self, sample_rate: u32) -> FrameClock {
+        FrameClock::new(self.tempo_bpm, sample_rate)
+    }
+
     pub fn frames_per_tick(&self, sample_rate: u32) -> f64 {
-        sample_rate as f64 * 60.0 / (self.tempo_bpm * PPQ as f64)
+        self.clock(sample_rate).frames_per_tick()
     }
 
     pub fn frame_at_tick(&self, tick: u64, sample_rate: u32) -> u64 {
-        let seconds = tick as f64 / PPQ as f64 * 60.0 / self.tempo_bpm;
-        (seconds * sample_rate as f64).round() as u64
+        self.clock(sample_rate).frame_at(tick)
     }
 
     pub fn tick_at_frame(&self, frame: u64, sample_rate: u32) -> u64 {
-        let seconds = frame as f64 / sample_rate as f64;
-        (seconds * self.tempo_bpm / 60.0 * PPQ as f64).floor() as u64
+        self.clock(sample_rate).tick_at(frame)
     }
 }
 
@@ -690,6 +692,7 @@ pub(crate) const MIDI_MAX: u8 = 127;
 
 mod bring_back;
 mod change;
+mod clock;
 mod commands;
 mod demo;
 mod drag;
@@ -708,6 +711,7 @@ mod transform;
 
 pub use bring_back::{BringBackError, BroughtBack};
 pub use change::{Changed, KINDS_OF_CHANGE, KindCount, KindOfChange};
+pub use clock::FrameClock;
 pub use commands::{BarSpan, Command, CommandError};
 pub use drag::LiveSetting;
 pub use glide::{GlideTime, MAX_GLIDE_MS};

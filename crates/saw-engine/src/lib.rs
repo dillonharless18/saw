@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use rtrb::{Consumer, Producer, RingBuffer};
-use saw_core::{GlideTime, Pad, Project, Sound, TimelineNote};
+use saw_core::{FrameClock, GlideTime, Pad, Project, Sound, TimelineNote};
 
 mod by_tick;
 mod capture;
@@ -53,8 +53,8 @@ const HANDED_BACK_QUEUE_CAPACITY: usize = 16;
 const FADE_SECONDS: f32 = 0.02;
 const LEVEL_SLOTS: usize = 64;
 const LAST_SLOT: usize = LEVEL_SLOTS - 1;
-const NOTHING_HAS_A_PLACE: f64 = 0.0;
 const FULL_LEVEL: f32 = 1.0;
+const NOTHING_HAS_A_PLACE: f64 = 0.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct SequenceNote {
@@ -209,7 +209,7 @@ pub struct Sequence {
     regions: Vec<SequenceRegion>,
     track_levels: Vec<(u32, f32)>,
     cycle: Cycle,
-    frames_per_tick: f64,
+    clock: Option<FrameClock>,
 }
 
 impl Sequence {
@@ -244,7 +244,7 @@ impl Sequence {
             regions,
             track_levels,
             cycle,
-            frames_per_tick: project.frames_per_tick(sample_rate),
+            clock: Some(project.clock(sample_rate)),
         }
     }
 
@@ -254,12 +254,12 @@ impl Sequence {
             regions: Vec::new(),
             track_levels: Vec::new(),
             cycle: Cycle::OFF,
-            frames_per_tick: NOTHING_HAS_A_PLACE,
+            clock: None,
         }
     }
 
     fn has_no_places(&self) -> bool {
-        self.frames_per_tick <= 0.0
+        self.clock.is_none()
     }
 
     fn note_of(&self, key: NoteKey) -> Option<&SequenceNote> {
@@ -283,19 +283,23 @@ impl Sequence {
         self.level_for(slot) == SILENT
     }
 
+    fn frames_per_tick(&self) -> f64 {
+        self.clock.map_or(NOTHING_HAS_A_PLACE, |clock| clock.frames_per_tick())
+    }
+
     fn carried_from(&self, old: &Sequence, frame: u64) -> u64 {
-        let same_tempo = old.frames_per_tick == self.frames_per_tick;
+        let same_tempo = old.frames_per_tick() == self.frames_per_tick();
         if same_tempo || old.has_no_places() {
             return frame;
         }
-        (frame as f64 / old.frames_per_tick * self.frames_per_tick).round() as u64
+        (frame as f64 / old.frames_per_tick() * self.frames_per_tick()).round() as u64
     }
 
     fn tick_at(&self, frame: u64) -> u64 {
         if self.has_no_places() {
             return 0;
         }
-        (frame as f64 / self.frames_per_tick).floor() as u64
+        (frame as f64 / self.frames_per_tick()).floor() as u64
     }
 
     fn first_note_at_or_after(&self, frame: u64) -> usize {
@@ -949,20 +953,24 @@ mod tests {
         assert_eq!(slot_among(&track_levels, 3), None);
     }
 
-    fn at(frames_per_tick: f64) -> Sequence {
-        Sequence { frames_per_tick, ..Sequence::empty() }
+    const SAMPLE_RATE: u32 = 48_000;
+    const BPM_OF_25_FRAMES_A_TICK: f64 = 120.0;
+    const BPM_OF_50_FRAMES_A_TICK: f64 = 60.0;
+
+    fn at(tempo_bpm: f64) -> Sequence {
+        Sequence { clock: Some(FrameClock::new(tempo_bpm, SAMPLE_RATE)), ..Sequence::empty() }
     }
 
     #[test]
     fn a_frame_is_carried_to_the_same_tick_at_a_new_tempo_and_kept_from_an_empty_sequence() {
-        assert_eq!(at(50.0).carried_from(&at(25.0), 1_000), 2_000);
-        assert_eq!(at(25.0).carried_from(&at(25.0), 1_001), 1_001);
-        assert_eq!(at(50.0).carried_from(&Sequence::empty(), 1_001), 1_001);
+        assert_eq!(at(BPM_OF_50_FRAMES_A_TICK).carried_from(&at(BPM_OF_25_FRAMES_A_TICK), 1_000), 2_000);
+        assert_eq!(at(BPM_OF_25_FRAMES_A_TICK).carried_from(&at(BPM_OF_25_FRAMES_A_TICK), 1_001), 1_001);
+        assert_eq!(at(BPM_OF_50_FRAMES_A_TICK).carried_from(&Sequence::empty(), 1_001), 1_001);
     }
 
     #[test]
     fn an_empty_sequence_puts_every_frame_at_tick_zero() {
         assert_eq!(Sequence::empty().tick_at(123_456), 0);
-        assert_eq!(at(25.0).tick_at(1_249), 49);
+        assert_eq!(at(BPM_OF_25_FRAMES_A_TICK).tick_at(1_249), 49);
     }
 }

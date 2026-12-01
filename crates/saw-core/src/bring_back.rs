@@ -251,23 +251,29 @@ fn first_seen(names: impl Iterator<Item = String>) -> Vec<String> {
     })
 }
 
-fn bar_spans_in_words(mut spans: Vec<(u32, u32)>) -> String {
-    spans.sort_unstable();
-    let merged = spans.into_iter().fold(Vec::<(u32, u32)>::new(), |mut merged, (first, last)| {
-        match merged.last_mut() {
-            Some(previous) if first <= previous.1 + 1 => previous.1 = previous.1.max(last),
-            _ => merged.push((first, last)),
-        }
-        merged
-    });
-    match merged.as_slice() {
+fn bar_spans_in_words(spans: Vec<(u32, u32)>) -> String {
+    match touching_spans_joined(spans).as_slice() {
         [(first, last)] => bar_span(*first, *last),
         many => {
-            let each: Vec<String> =
-                many.iter().map(|(first, last)| if first == last { first.to_string() } else { format!("{first}–{last}") }).collect();
+            let each: Vec<String> = many.iter().map(|&(first, last)| bar_numbers(first, last)).collect();
             format!("bars {}", join_with_and(&each))
         }
     }
+}
+
+fn touching_spans_joined(mut spans: Vec<(u32, u32)>) -> Vec<(u32, u32)> {
+    spans.sort_unstable();
+    spans.into_iter().fold(Vec::new(), |mut joined: Vec<(u32, u32)>, (first, last)| {
+        match joined.last_mut() {
+            Some(previous) if first <= previous.1 + 1 => previous.1 = previous.1.max(last),
+            _ => joined.push((first, last)),
+        }
+        joined
+    })
+}
+
+fn bar_numbers(first: u32, last: u32) -> String {
+    if first == last { first.to_string() } else { format!("{first}–{last}") }
 }
 
 fn why_in_words(why: WhySetAside) -> &'static str {

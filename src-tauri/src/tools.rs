@@ -6,7 +6,7 @@ use saw_core::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{AppState, EditResult, HearingDto, KeyDto, NoteRefDto, ProjectView, change, lock, notes_added, play_session, refs};
+use crate::{AppState, EditResult, HearingDto, KeyDto, NoteRefDto, ProjectView, change, lock, play_session, refs};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -253,12 +253,13 @@ const TRANSFORM_REPLACED_THE_OPEN_PROPOSAL: &str =
     " It took the place of the proposal that was open, whatever that held: write again anything of it that \
              is still wanted (write_notes calls made after this one join it).";
 
-fn transform_summary(notes_proposed: usize, done: &str, replaced_a_proposal: bool) -> String {
+fn transform_summary(proposed: &Variation, done: &str, replaced_a_proposal: bool) -> String {
     let mut summary = format!(
-        "Proposed: {} note(s) {done}; every other note is untouched. The user sees the proposal in their editor, \
+        "Proposed: {} note(s) {done}; every other note is untouched.{} The user sees the proposal in their editor, \
          can hear it, and decides whether to accept it. The music has not changed, so another \
          transform_notes call would start again from the music as it is and replace this proposal.",
-        notes_proposed,
+        proposed.notes_changed(),
+        on_the_card(proposed),
     );
     if replaced_a_proposal {
         summary.push_str(TRANSFORM_REPLACED_THE_OPEN_PROPOSAL);
@@ -281,7 +282,7 @@ pub(crate) fn transform_notes(state: tauri::State<'_, AppState>, request: NotesT
     let mut session = lock(&state.session, "session")?;
     let replaced = session.proposal().is_some();
     let proposal = session.transform_notes(chosen.target(), transform).map_err(|e| e.to_string())?;
-    let summary = transform_summary(notes_added(proposal.chosen()), &done, replaced);
+    let summary = transform_summary(proposal.chosen(), &done, replaced);
     play_session(&state, &session)?;
     Ok(WriteResult::of(summary, &session))
 }
@@ -438,6 +439,14 @@ impl BarsCopyDto {
     }
 }
 
+fn on_the_card(variation: &Variation) -> String {
+    format!(" The card shows: {}.", variation.changes_in_words())
+}
+
+fn copied_on_the_card(proposal: Option<&Proposal>, variation: &Option<String>) -> String {
+    proposal.map(|open| on_the_card(variation_written(open, label_of(variation)))).unwrap_or_default()
+}
+
 fn copy_summary(copied: &BarsCopied) -> String {
     let filled: Vec<String> = copied.filled.iter().map(|(track, notes)| format!("{} ({notes} note(s))", quoted_name(track))).collect();
     let cleared: Vec<String> = copied.cleared.iter().map(|track| quoted_name(track)).collect();
@@ -464,7 +473,7 @@ fn copy_summary(copied: &BarsCopied) -> String {
 pub(crate) fn copy_bars(state: tauri::State<'_, AppState>, copy: BarsCopyDto) -> Result<WriteResult, String> {
     let mut session = lock(&state.session, "session")?;
     let copied = session.copy_bars(copy.as_copy()).map_err(|e| e.to_string())?;
-    let summary = copy_summary(&copied);
+    let summary = copy_summary(&copied) + &copied_on_the_card(session.proposal(), &copy.variation);
     play_session(&state, &session)?;
     Ok(WriteResult::of(summary, &session))
 }
@@ -493,8 +502,12 @@ impl NotesWriteDto {
     }
 
     fn variation_label(&self) -> &str {
-        self.variation.as_deref().map(str::trim).unwrap_or("")
+        label_of(&self.variation)
     }
+}
+
+fn label_of(variation: &Option<String>) -> &str {
+    variation.as_deref().map(str::trim).unwrap_or("")
 }
 
 fn variation_written<'a>(proposal: &'a Proposal, label: &str) -> &'a Variation {
@@ -543,10 +556,11 @@ fn write_summary(proposal: Option<&Proposal>, tracks: &[Track], write: &NotesWri
     let with_others = with_other_tracks(written, tracks);
     Ok(format!(
         "Proposed on the track {}: {} note(s) in place of the {} that start there now.{with_others} \
-         {what_the_user_has} The music has not changed.",
+         {what_the_user_has} The music has not changed.{}",
         quoted_name(&write.track),
         part.added.len(),
-        part.removed.len()
+        part.removed.len(),
+        on_the_card(written)
     ))
 }
 
@@ -1064,14 +1078,18 @@ mod tests {
 
     #[test]
     fn a_transform_summary_says_what_was_done_and_that_another_call_starts_again() {
-        let done = what_the_transform_did(serde_json::from_str::<TransformDto>(r#"{"type":"transpose","semitones":-3}"#).unwrap().into());
+        let transform: Transform = serde_json::from_str::<TransformDto>(r#"{"type":"transpose","semitones":-3}"#).unwrap().into();
+        let done = what_the_transform_did(transform);
+        let mut session = demo_session();
+        let bar_1 = TransformTarget::Bars { track: "Synth", start_bar: 1, end_bar: 1 };
+        let proposed = session.transform_notes(bar_1, transform).unwrap().chosen().clone();
         assert_eq!(
-            transform_summary(4, &done, false),
-            "Proposed: 4 note(s) transposed down by 3 semitone(s); every other note is untouched. The user sees the \
-             proposal in their editor, can hear it, and decides whether to accept it. The music has not changed, so \
+            transform_summary(&proposed, &done, false),
+            "Proposed: 9 note(s) transposed down by 3 semitone(s); every other note is untouched. The card shows: \
+             \"Synth\": 9 note(s) (9 transposed). The user sees the proposal in their editor, can hear it, and decides whether to accept it. The music has not changed, so \
              another transform_notes call would start again from the music as it is and replace this proposal."
         );
-        assert!(transform_summary(4, &done, true).ends_with(
+        assert!(transform_summary(&proposed, &done, true).ends_with(
             " It took the place of the proposal that was open, whatever that held: write again anything of it that \
              is still wanted (write_notes calls made after this one join it)."
         ));
@@ -1217,7 +1235,8 @@ mod tests {
         assert_eq!(
             written(&mut session, &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, None, None)),
             Ok("Proposed on the track \"Synth\": 2 note(s) in place of the 9 that start there now. The user sees the \
-                proposal in their editor, can hear it, and decides whether to accept it. The music has not changed."
+                proposal in their editor, can hear it, and decides whether to accept it. The music has not changed. The \
+                card shows: \"Synth\": 11 note(s) (2 new, 9 removed)."
                 .to_string())
         );
     }
@@ -1232,13 +1251,13 @@ mod tests {
             first,
             "Proposed on the track \"Synth\": 2 note(s) in place of the 9 that start there now. It is variation \"Busy\" of \
              1 in the proposal so far; the user switches between the variations, hears each, and decides whether to \
-             accept one. The music has not changed."
+             accept one. The music has not changed. The card shows: \"Synth\": 11 note(s) (2 new, 9 removed)."
         );
         assert_eq!(
             second,
             "Proposed on the track \"Synth\": 1 note(s) in place of the 9 that start there now. It is variation \"Sparse\" \
              of 2 in the proposal so far; the user switches between the variations, hears each, and decides whether to \
-             accept one. The music has not changed."
+             accept one. The music has not changed. The card shows: \"Synth\": 10 note(s) (1 new, 9 removed)."
         );
     }
 
@@ -1252,9 +1271,22 @@ mod tests {
             written(&mut session, &notes_write("Bass", 1, "1.1.000 A1 1/1 v100", None, Some(id))),
             Ok("Proposed on the track \"Bass\": 1 note(s) in place of the 0 that start there now. It is one with what is \
                 already proposed for other tracks: together they change \"Synth\", \"Bass\". The user sees the proposal \
-                in their editor, can hear it, and decides whether to accept it. The music has not changed."
+                in their editor, can hear it, and decides whether to accept it. The music has not changed. The card \
+                shows: \"Synth\": 11 note(s) (2 new, 9 removed); \"Bass\": 1 note(s) (1 new)."
                 .to_string())
         );
+    }
+
+    #[test]
+    fn a_copy_is_told_what_the_card_shows_for_the_variation_it_joins() {
+        let mut session = demo_session();
+        let copy = |variation| BarsCopy { track: Some("Synth"), from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, variation, into: None };
+        session.copy_bars(copy(None)).unwrap();
+
+        let told = copied_on_the_card(session.proposal(), &None);
+
+        assert_eq!(told, " The card shows: \"Synth\": 18 note(s) (9 new, 9 removed).");
+        assert_eq!(copied_on_the_card(None, &None), "");
     }
 
     const ODD_TRACK: &str = "Lead \"x\"\n<y>";

@@ -4,7 +4,7 @@ use std::thread;
 use std::time::Duration;
 
 use saw_core::{
-    BringBackError, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, HandStep, Hearing, Key, KeptNow, Note, NoteId, NoteRef, PADS, Pad, Part, Project, REST_VOLUME, SCALES, SOUNDS, Session, Sound,
+    BringBackError, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Note, NoteId, NoteRef, PADS, Pad, Part, Project, REST_VOLUME, SCALES, SOUNDS, Session, Sound,
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
@@ -50,6 +50,7 @@ struct ProjectView {
     rest_volume: f32,
     sounds: Vec<SoundView>,
     pads: Vec<PadView>,
+    kinds_of_change: Vec<KindOfChangeView>,
     track_id: Option<u32>,
     notes: Vec<NoteView>,
     proposal: Option<ProposalView>,
@@ -176,15 +177,24 @@ impl From<WhySetAside> for WhySetAsideDto {
 #[serde(rename_all = "camelCase")]
 struct SetAsideVariationView {
     label: String,
-    tracks: Vec<TrackChangedView>,
+    tracks: Vec<TrackRowView>,
 }
 
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct TrackChangedView {
+struct TrackRowView {
     name: String,
-    added: usize,
-    removed: usize,
+    notes: usize,
+    kinds: Vec<KindCountView>,
+}
+
+#[derive(Serialize)]
+struct KindCountView {
+    kind: &'static str,
+    notes: usize,
+}
+
+fn rows_of(variation: &Variation) -> Vec<TrackRowView> {
+    variation.parts_changed().map(TrackRowView::of).collect()
 }
 
 impl SetAsideView {
@@ -204,17 +214,17 @@ impl SetAsideVariationView {
     fn of(variation: &Variation) -> Self {
         SetAsideVariationView {
             label: variation.label.clone(),
-            tracks: variation.parts.iter().map(TrackChangedView::of).collect(),
+            tracks: rows_of(variation),
         }
     }
 }
 
-impl TrackChangedView {
+impl TrackRowView {
     fn of(part: &Part) -> Self {
-        TrackChangedView {
+        TrackRowView {
             name: part.track_name.clone(),
-            added: part.added.len(),
-            removed: part.removed.len(),
+            notes: part.changed.notes,
+            kinds: part.changed.kinds.iter().map(|count| KindCountView { kind: count.kind.name, notes: count.notes }).collect(),
         }
     }
 }
@@ -223,8 +233,7 @@ impl TrackChangedView {
 #[serde(rename_all = "camelCase")]
 struct VariationView {
     label: String,
-    added: usize,
-    removed: usize,
+    tracks: Vec<TrackRowView>,
 }
 
 #[derive(Serialize)]
@@ -254,8 +263,7 @@ impl VariationView {
     fn of(variation: &Variation) -> Self {
         VariationView {
             label: variation.label.clone(),
-            added: notes_added(variation),
-            removed: notes_removed(variation),
+            tracks: rows_of(variation),
         }
     }
 }
@@ -283,14 +291,6 @@ impl ProposedNote {
             velocity: note.velocity,
         }
     }
-}
-
-fn notes_added(variation: &Variation) -> usize {
-    variation.parts.iter().map(|part| part.added.len()).sum()
-}
-
-fn notes_removed(variation: &Variation) -> usize {
-    variation.parts.iter().map(|part| part.removed.len()).sum()
 }
 
 #[derive(Serialize)]
@@ -408,6 +408,21 @@ impl PadView {
     }
 }
 
+#[derive(Serialize)]
+struct KindOfChangeView {
+    kind: &'static str,
+    wording: &'static str,
+}
+
+impl KindOfChangeView {
+    fn of(kind: &KindOfChange) -> Self {
+        KindOfChangeView {
+            kind: kind.name,
+            wording: kind.wording,
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 enum TrackSettingDto {
@@ -487,6 +502,7 @@ impl ProjectView {
             rest_volume: REST_VOLUME,
             sounds: SOUNDS.iter().map(SoundView::of).collect(),
             pads: PADS.iter().map(PadView::of).collect(),
+            kinds_of_change: KINDS_OF_CHANGE.iter().map(KindOfChangeView::of).collect(),
             track_id: project.tracks().first().map(|t| t.id.0),
             notes: project.timeline_notes().iter().map(NoteView::of).collect(),
             proposal: ProposalView::of(session),
@@ -1111,7 +1127,7 @@ pub fn run() {
 mod tests {
     use super::*;
     use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json};
-    use saw_core::{Clip, NotesWrite, Takes, TrackChange};
+    use saw_core::{Clip, NotesWrite, TrackChange};
 
     fn edit(json: &str) -> Result<Command, String> {
         Command::try_from(serde_json::from_str::<CommandDto>(json).expect("the page's words for an edit"))
@@ -1277,7 +1293,7 @@ mod tests {
         assert_eq!(
             keys_of(&project),
             [
-                "cycleRange", "doneSteps", "key", "lengthBars", "lengthTicks", "notes", "othersShown", "pads", "proposal",
+                "cycleRange", "doneSteps", "key", "kindsOfChange", "lengthBars", "lengthTicks", "notes", "othersShown", "pads", "proposal",
                 "redoStep", "restVolume", "setAside", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "trackId",
                 "tracks", "unsaved",
             ]
@@ -1365,6 +1381,14 @@ mod tests {
         assert_eq!(project["sounds"].as_array().map(Vec::len), Some(SOUNDS.len()));
         assert_eq!(project["pads"][0], serde_json::json!({ "pitch": 36, "name": "kick" }));
         assert_eq!(project["pads"].as_array().map(Vec::len), Some(PADS.len()));
+        let kinds: Vec<(String, String)> = KINDS_OF_CHANGE.iter().map(|kind| (kind.name.to_string(), kind.wording.to_string())).collect();
+        let kinds_sent: Vec<(String, String)> = project["kindsOfChange"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|kind| (kind["kind"].as_str().unwrap().to_string(), kind["wording"].as_str().unwrap().to_string()))
+            .collect();
+        assert_eq!(kinds_sent, kinds);
         assert_eq!(
             project["notes"][0],
             serde_json::json!({ "clipId": 1, "noteId": 1, "trackId": 2, "pitch": 45, "startTick": 0, "durationTicks": 3600, "velocity": 90 })
@@ -1379,7 +1403,12 @@ mod tests {
         session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap();
         let proposal = page_json(ProjectView::of(&session))["proposal"].clone();
         assert_eq!((proposal["id"].clone(), proposal["selected"].clone()), (serde_json::json!(1), serde_json::json!(0)));
-        assert_eq!(proposal["variations"], serde_json::json!([{ "label": "", "added": 2, "removed": 9 }]));
+        assert_eq!(
+            proposal["variations"],
+            serde_json::json!([{ "label": "", "tracks": [
+                { "name": "Synth", "notes": 11, "kinds": [{ "kind": "new", "notes": 2 }, { "kind": "removed", "notes": 9 }] },
+            ] }])
+        );
         let part = &proposal["parts"][0];
         assert_eq!(part["trackId"], 2);
         assert_eq!(part["range"], serde_json::json!({ "startTick": 0, "endTick": 3840 }));
@@ -1422,7 +1451,9 @@ mod tests {
         let proposal = &project["proposal"];
         assert_eq!(keys_of(proposal), ["hearing", "id", "notApplied", "parts", "selected", "variations"]);
         assert_eq!(proposal["hearing"], "proposal");
-        assert_eq!(keys_of(&proposal["variations"][0]), ["added", "label", "removed"]);
+        assert_eq!(keys_of(&proposal["variations"][0]), ["label", "tracks"]);
+        assert_eq!(keys_of(&proposal["variations"][0]["tracks"][0]), ["kinds", "name", "notes"]);
+        assert_eq!(keys_of(&proposal["variations"][0]["tracks"][0]["kinds"][0]), ["kind", "notes"]);
         assert_eq!(keys_of(&proposal["parts"][0]), ["added", "range", "removed", "trackId"]);
         assert_eq!(keys_of(&proposal["parts"][0]["added"][0]), ["durationTicks", "pitch", "startTick", "velocity"]);
         assert_eq!(keys_of(&proposal["parts"][0]["removed"][0]), ["clipId", "noteId"]);
@@ -1442,8 +1473,23 @@ mod tests {
         assert_eq!(kept["why"], "rejected");
         assert_eq!(kept["selected"], 0);
         assert_eq!(kept["variations"][0]["tracks"][0]["name"], first_track.as_str());
-        assert_eq!(kept["variations"][0]["tracks"][0]["added"], 2);
+        assert_eq!(kept["variations"][0]["tracks"][0]["notes"], 11);
+        assert_eq!(kept["variations"][0]["tracks"][0]["kinds"][0], serde_json::json!({ "kind": "new", "notes": 2 }));
         assert_eq!(kept["cantBringBack"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn each_variation_is_shown_with_its_own_rows() {
+        let mut session = demo_session();
+        let busy = NotesWrite { variation: Some("Busy"), ..NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE) };
+        let id = session.write_notes(busy).unwrap().id;
+        let sparse = NotesWrite { variation: Some("Sparse"), into: Some(id), ..NotesWrite::new("Synth", 1, 1, "") };
+        session.write_notes(sparse).unwrap();
+
+        let variations = page_json(ProjectView::of(&session))["proposal"]["variations"].clone();
+
+        assert_eq!(variations[0]["tracks"][0]["notes"], 11);
+        assert_eq!(variations[1]["tracks"], serde_json::json!([{ "name": "Synth", "notes": 9, "kinds": [{ "kind": "removed", "notes": 9 }] }]));
     }
 
     #[test]
@@ -1474,25 +1520,6 @@ mod tests {
         for (why, word) in named {
             assert_eq!(page_json(WhySetAsideDto::from(why)), word);
         }
-    }
-
-    #[test]
-    fn a_variations_notes_are_counted_over_all_its_parts() {
-        let part = |added: usize, removed: usize| Part {
-            track: TrackId(1),
-            start_tick: 0,
-            end_tick: 3840,
-            takes: Takes::Bars,
-            bars_taken: vec![(0, 3840)],
-            removed: (0..removed as u32).map(|n| note(1, n)).collect(),
-            added: (0..added as u64).map(|n| Note::new(60, n * 240, 240, 100)).collect(),
-            track_name: "Synth".to_string(),
-        };
-        let variation = Variation {
-            label: String::new(),
-            parts: vec![part(2, 1), part(3, 4)],
-        };
-        assert_eq!((notes_added(&variation), notes_removed(&variation)), (5, 5));
     }
 
     #[test]

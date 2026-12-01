@@ -37,11 +37,12 @@ import { keyPressOf, textIsSelectedOnPage } from "./keyPress";
 import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
 import { firstNotShowing, showTrack, trackToShowAfter } from "./tracks";
-import { commandStep, sendHandStep, type HandStep } from "./handStep";
+import { askingFirst, commandStep, keptTheProposal } from "./handStep";
 import { planView, type ViewChange, type ViewChanged, type ViewPlan } from "./viewChange";
 import { viewToPlan } from "./viewLookup";
 import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
+import { DiscardProposalDialog } from "./DiscardProposalDialog";
 import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
 import { acceptedStep } from "./chat/entries";
@@ -446,6 +447,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         after?.(made);
       })
       .catch((error) => {
+        if (keptTheProposal(error)) return;
         console.error("edit rejected:", error);
         bridge.getProject().then(setWhole);
       });
@@ -466,7 +468,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       return result.then(
         () => true,
         (error) => {
-          setNotice(`${refused}: ${messageOf(error)}`);
+          if (!keptTheProposal(error)) setNotice(`${refused}: ${messageOf(error)}`);
           return false;
         },
       );
@@ -474,7 +476,21 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [show],
   );
 
-  const handStep = useCallback((step: HandStep) => sendHandStep(bridge, step), [bridge]);
+  const [discardAnswer, setDiscardAnswer] = useState<((discard: boolean) => void) | null>(null);
+  const askToDiscard = useCallback(
+    () =>
+      new Promise<boolean>((answer) =>
+        setDiscardAnswer(() => (discard: boolean) => {
+          setDiscardAnswer(null);
+          answer(discard);
+        }),
+      ),
+    [],
+  );
+  const handStep = useMemo(
+    () => askingFirst(bridge, { proposalOpen: () => Boolean(latest.current.whole?.proposal), toDiscard: askToDiscard }),
+    [bridge, askToDiscard],
+  );
   const edit = useCallback((command: EditCommand) => show(handStep(commandStep(command))), [handStep, show]);
   const undoStep = useCallback((step: number) => show(handStep({ type: "undoStep", step })), [handStep, show]);
 
@@ -737,6 +753,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   useEffect(() => {
     const handlers: KeyHandlers = {
       stopClaude: () => chat.current?.stop(),
+      keepProposal: () => discardAnswer?.(false),
       cancelLeaving: () => setLeaving(null),
       closeNewDialog: () => setCreating(false),
       newProject: () => openNewDialog(),
@@ -772,6 +789,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     };
     function onKeyDown(event: KeyboardEvent) {
       const { preventDefault, action } = keyOutcome(keyPressOf(event), {
+        askingToDiscard: discardAnswer !== null,
         leaving: leaving !== null,
         savingToLeave,
         creating,
@@ -824,11 +842,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     selectedClip,
     splitClip,
     moveSelection,
+    discardAnswer,
   ]);
 
   const selectedNotes = whereDraggedTo(chosenNotes, dragEffect?.landedNotes);
 
-  const dialogIsUp = creating || leaving !== null;
+  const dialogIsUp = creating || leaving !== null || discardAnswer !== null;
 
   return (
     <main style={{ display: "flex", flexDirection: "column", height: "100%" }}>
@@ -965,6 +984,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           onCancel={() => opening || setCreating(false)}
         />
       )}
+      {discardAnswer && <DiscardProposalDialog onDiscard={() => discardAnswer(true)} onCancel={() => discardAnswer(false)} />}
       {leaving && (
         <UnsavedChangesDialog
           name={projectName}

@@ -376,6 +376,7 @@ export interface Bridge {
   undo(): Promise<EditResult>;
   redo(): Promise<EditResult>;
   undoStep(step: StepId): Promise<StepUndoResult>;
+  wouldSetAside(step: HandStep): Promise<boolean>;
   setProject(settings: ProjectSettings): Promise<SettingsResult>;
   changeTrack(change: TrackChange): Promise<SettingsResult>;
   changeClip(change: ClipChange): Promise<SettingsResult>;
@@ -401,6 +402,15 @@ export interface Bridge {
 export interface TransportView {
   playing: boolean;
 }
+
+export type HandStep =
+  | { type: "command"; command: EditCommand }
+  | { type: "commands"; commands: EditCommand[] }
+  | { type: "undo" }
+  | { type: "redo" }
+  | { type: "undoStep"; step: StepId }
+  | { type: "addTrack"; sound: Sound }
+  | { type: "duplicateTrack"; trackId: TrackId };
 
 function subscribe<Payload>(event: string, onPayload: (payload: Payload) => void): Unsubscribe {
   const unlisten = listen<Payload>(event, (heard) => onPayload(heard.payload));
@@ -436,6 +446,7 @@ export const tauriBridge: Bridge = {
   undo: () => invoke<EditResult>("undo"),
   redo: () => invoke<EditResult>("redo"),
   undoStep: (step) => invoke<StepUndoResult>("undo_step", { step }),
+  wouldSetAside: (step) => invoke<boolean>("would_set_aside", { step }),
   setProject: (settings) => invoke<SettingsResult>("set_project", { settings }),
   changeTrack: (change) => invoke<SettingsResult>("change_track", { change }),
   changeClip: (change) => invoke<SettingsResult>("change_clip", { change }),

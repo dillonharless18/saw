@@ -26,6 +26,7 @@ export interface OpenProposal {
 }
 
 export interface KeyState {
+  askingToDiscard: boolean;
   leaving: boolean;
   savingToLeave: boolean;
   creating: boolean;
@@ -43,6 +44,7 @@ export interface KeyState {
 
 export type KeyAction =
   | { type: "stopClaude" }
+  | { type: "keepProposal" }
   | { type: "cancelLeaving" }
   | { type: "closeNewDialog" }
   | { type: "newProject" }
@@ -123,6 +125,11 @@ export function arrowMove(key: string, shift: boolean, gridTicks: number): { del
 
 const stopClaude: Rule = (press) => (press.metaKey && press.key === "." ? taken({ type: "stopClaude" }) : NEXT_RULE);
 
+const discardPromptOwnsKeys: Rule = (press, state) => {
+  if (!state.askingToDiscard) return NEXT_RULE;
+  return press.key === "Enter" || press.key === "Escape" ? taken({ type: "keepProposal" }) : passedOn(null);
+};
+
 const unsavedPromptOwnsKeys: Rule = (press, state) => {
   if (!state.leaving) return NEXT_RULE;
   return passedOn(press.key === "Escape" && !state.savingToLeave ? { type: "cancelLeaving" } : null);
@@ -150,7 +157,6 @@ const toChat: Rule = (press) => {
 const typingKeepsTheRest: Rule = (press) => (press.target.textEntry ? LEFT_ALONE : NEXT_RULE);
 
 const notesSelected = (state: KeyState) => state.selected > 0;
-const notesEditable = (state: KeyState) => notesSelected(state) && !state.proposal;
 
 const copyOrCutNotes =
   (type: "copy" | "cut"): Rule =>
@@ -165,7 +171,7 @@ const NOTE_COMMAND_LETTERS = new Map<string, Rule>([
 ]);
 
 const moveNotes: Rule = (press, state) => {
-  const move = isPlain(press) && notesEditable(state) ? arrowMove(press.key, press.shiftKey, state.grid) : null;
+  const move = isPlain(press) && notesSelected(state) ? arrowMove(press.key, press.shiftKey, state.grid) : null;
   if (!move) return NEXT_RULE;
   const octaveOffThePads = state.onDrumTrack && press.shiftKey && move.deltaPitch !== 0;
   return taken(octaveOffThePads ? null : { type: "moveNotes", ...move });
@@ -179,7 +185,7 @@ const VELOCITY_KEYS = new Map([
 const changeLoudness: Rule = (press, state) => {
   const step = VELOCITY_KEYS.get(press.key);
   const notes = state.chosenNotes;
-  const applies = optionOnly(press) && step !== undefined && !press.target.keyedControl && notes.length > 0 && !state.proposal;
+  const applies = optionOnly(press) && step !== undefined && !press.target.keyedControl && notes.length > 0;
   if (!applies) return NEXT_RULE;
   const velocities = louder(notes, step);
   const anyChanged = velocities.some((velocity, index) => velocity !== notes[index].velocity);
@@ -187,7 +193,7 @@ const changeLoudness: Rule = (press, state) => {
 };
 
 const NOTE_PLAIN_LETTERS = new Map<string, Rule>([
-  ["q", (press, state) => (notesEditable(state) ? takenOnce(press, { type: "quantise", stepTicks: state.grid }) : NEXT_RULE)],
+  ["q", (press, state) => (notesSelected(state) ? takenOnce(press, { type: "quantise", stepTicks: state.grid }) : NEXT_RULE)],
 ]);
 
 const isDeleteKey = (key: string) => key === "Delete" || key === "Backspace";
@@ -265,6 +271,7 @@ const spacePlays: Rule = (press) => (press.code === "Space" ? takenOnce(press, {
 
 const RULES_IN_ORDER: readonly Rule[] = [
   stopClaude,
+  discardPromptOwnsKeys,
   unsavedPromptOwnsKeys,
   newDialogOwnsKeys,
   projectFiles,

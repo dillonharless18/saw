@@ -4,7 +4,7 @@ use std::thread;
 use std::time::Duration;
 
 use saw_core::{
-    BringBackError, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Hearing, Key, KeptNow, Note, NoteId, NoteRef, PADS, Pad, Part, Project, REST_VOLUME, SCALES, SOUNDS, Session, Sound,
+    BringBackError, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, HandStep, Hearing, Key, KeptNow, Note, NoteId, NoteRef, PADS, Pad, Part, Project, REST_VOLUME, SCALES, SOUNDS, Session, Sound,
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
@@ -871,6 +871,37 @@ fn redo(state: tauri::State<'_, AppState>) -> Result<EditResult, String> {
     change(&state, |session| Ok(session.redo()?.unwrap_or_default()))
 }
 
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+enum HandStepDto {
+    Command { command: CommandDto },
+    Commands { commands: Vec<CommandDto> },
+    Undo,
+    Redo,
+    UndoStep { step: u64 },
+    AddTrack { sound: String },
+    DuplicateTrack { track_id: u32 },
+}
+
+fn hand_step(project: &Project, step: HandStepDto) -> Result<HandStep, String> {
+    Ok(match step {
+        HandStepDto::Command { command } => HandStep::Edit(vec![Command::try_from(command)?]),
+        HandStepDto::Commands { commands } => HandStep::Edit(commands.into_iter().map(Command::try_from).collect::<Result<_, _>>()?),
+        HandStepDto::Undo => HandStep::Undo,
+        HandStepDto::Redo => HandStep::Redo,
+        HandStepDto::UndoStep { step } => HandStep::UndoStep(step),
+        HandStepDto::AddTrack { sound } => HandStep::Edit(vec![track_added(project, sound_called(&sound)?)]),
+        HandStepDto::DuplicateTrack { track_id } => HandStep::Edit(vec![track_duplicated(project, TrackId(track_id))]),
+    })
+}
+
+#[tauri::command]
+fn would_set_aside(state: tauri::State<'_, AppState>, step: HandStepDto) -> Result<bool, String> {
+    let session = lock(&state.session, "session")?;
+    let step = hand_step(session.project(), step)?;
+    Ok(session.would_set_aside(&step))
+}
+
 #[tauri::command]
 fn undo_step(state: tauri::State<'_, AppState>, step: u64) -> Result<StepUndoResult, String> {
     let mut undone = false;
@@ -1047,6 +1078,7 @@ pub fn run() {
             undo,
             redo,
             undo_step,
+            would_set_aside,
             tools::set_project,
             tools::read_region,
             tools::chat_context,
@@ -1493,6 +1525,55 @@ mod tests {
         let mut session = demo_session();
         let refusal = session.edit(vec![Command::RemoveTrack { track: TrackId(99) }]).unwrap_err();
         assert_eq!(EditResult::after(&session, Err(refusal.clone())).map(|_| ()), Err(refusal.to_string()));
+    }
+
+    fn hand_step_read(project: &Project, json: &str) -> Result<HandStep, String> {
+        hand_step(project, serde_json::from_str::<HandStepDto>(json).expect("the page's words for a hand step"))
+    }
+
+    #[test]
+    fn the_pages_words_for_each_hand_step_are_the_ones_read_here() {
+        let session = demo_session();
+        let project = session.project();
+        let synth = project.tracks()[0].id;
+        let tempo = Command::SetTempo { bpm: 96.0 };
+        let tempo_json = r#"{"type":"setTempo","bpm":96}"#;
+
+        assert_eq!(hand_step_read(project, &format!(r#"{{"type":"command","command":{tempo_json}}}"#)), Ok(HandStep::Edit(vec![tempo.clone()])));
+        assert_eq!(
+            hand_step_read(project, &format!(r#"{{"type":"commands","commands":[{tempo_json},{tempo_json}]}}"#)),
+            Ok(HandStep::Edit(vec![tempo.clone(), tempo]))
+        );
+        assert_eq!(hand_step_read(project, r#"{"type":"undo"}"#), Ok(HandStep::Undo));
+        assert_eq!(hand_step_read(project, r#"{"type":"redo"}"#), Ok(HandStep::Redo));
+        assert_eq!(hand_step_read(project, r#"{"type":"undoStep","step":7}"#), Ok(HandStep::UndoStep(7)));
+        assert_eq!(hand_step_read(project, r#"{"type":"addTrack","sound":"bass"}"#), Ok(HandStep::Edit(vec![track_added(project, Sound::Bass)])));
+        assert_eq!(
+            hand_step_read(project, &format!(r#"{{"type":"duplicateTrack","trackId":{}}}"#, synth.0)),
+            Ok(HandStep::Edit(vec![track_duplicated(project, synth)]))
+        );
+    }
+
+    #[test]
+    fn a_hand_step_to_a_sound_there_is_no_word_for_is_refused_naming_the_word() {
+        let session = demo_session();
+
+        assert_eq!(
+            hand_step_read(session.project(), r#"{"type":"addTrack","sound":"kazoo"}"#),
+            Err("there is no sound called \"kazoo\"".to_string())
+        );
+    }
+
+    #[test]
+    fn a_hand_step_is_asked_about_as_the_step_the_edit_would_take() {
+        let mut session = demo_session();
+        session.write_notes(saw_core::NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap();
+        let synth = session.project().tracks()[0].id;
+        let asked = |session: &Session, json: &str| session.would_set_aside(&hand_step_read(session.project(), json).unwrap());
+
+        assert!(asked(&session, r#"{"type":"addTrack","sound":"bass"}"#));
+        assert!(!asked(&session, &format!(r#"{{"type":"duplicateTrack","trackId":{}}}"#, synth.0)));
+        assert!(!asked(&session, r#"{"type":"command","command":{"type":"setTempo","bpm":96}}"#));
     }
 
     #[test]

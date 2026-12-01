@@ -9,6 +9,7 @@ import type {
   EditCommand,
   EditResult,
   FileMenuItem,
+  HandStep,
   Hearing,
   KeyChoice,
   Selected,
@@ -336,6 +337,27 @@ export const settingsAsked = (changed: Partial<ProjectSettings>): ProjectSetting
   ...changed,
 });
 
+const COMMANDS_THE_CORE_KEEPS_A_PROPOSAL_FOR: ReadonlySet<EditCommand["type"]> = new Set([
+  "setLength",
+  "setCycle",
+  "setKey",
+  "renameTrack",
+  "setTrackSound",
+  "setTempo",
+]);
+
+function commandsOf(step: HandStep): EditCommand[] | null {
+  if (step.type === "command") return [step.command];
+  if (step.type === "commands") return step.commands;
+  return null;
+}
+
+function keepsAProposalOpen(step: HandStep): boolean {
+  if (step.type === "duplicateTrack") return true;
+  const commands = commandsOf(step);
+  return commands !== null && commands.length > 0 && commands.every(({ type }) => COMMANDS_THE_CORE_KEEPS_A_PROPOSAL_FOR.has(type));
+}
+
 export function createFakeBridge(project: ProjectView = emptyProject) {
   let playing = false;
   let afterSteps = project;
@@ -622,6 +644,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.stepUndoCalls.push(step);
       afterSteps = project;
       return fake.respondStepUndo(step);
+    },
+    wouldSetAsideCalls: [] as HandStep[],
+    respondWouldSetAside: (step: HandStep): boolean => !keepsAProposalOpen(step),
+    async wouldSetAside(step: HandStep): Promise<boolean> {
+      fake.wouldSetAsideCalls.push(step);
+      return fake.respondWouldSetAside(step);
     },
     regionCalls: [] as { startBar: number; endBar: number }[],
     region: (startBar: number, endBar: number): string => `notes in bars ${startBar} to ${endBar}`,

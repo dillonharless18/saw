@@ -25,6 +25,7 @@ const cmd = (key: string, extra: Partial<KeyPress> = {}) => press(key, { metaKey
 const held = (key: string, extra: Partial<KeyPress> = {}) => press(key, { repeat: true, ...extra });
 
 const idle: KeyState = {
+  askingToDiscard: false,
   leaving: false,
   savingToLeave: false,
   creating: false,
@@ -43,6 +44,7 @@ const withNotes: Partial<KeyState> = { selected: 2, chosenNotes: [loud, soft] };
 const withProposal: Partial<KeyState> = { proposal: { hearing: "proposal", variations: 3 } };
 const withPencil: Partial<KeyState> = { pencil: true };
 const withClip: Partial<KeyState> = { clipSelected: true };
+const askingToDiscard: Partial<KeyState> = { ...withProposal, askingToDiscard: true };
 
 const taken = (action: KeyAction | null) => ({ preventDefault: true, action });
 const passedOn = (action: KeyAction) => ({ preventDefault: false, action });
@@ -54,6 +56,12 @@ describe("the app's keyboard", () => {
   const rows: Row[] = [
     ["⌘. stops Claude, even with the unsaved prompt up", cmd("."), { leaving: true }, taken({ type: "stopClaude" })],
     ["⌘. stops Claude while typing", cmd(".", { target: IN_TEXT }), {}, taken({ type: "stopClaude" })],
+    ["Escape keeps the proposal while asked whether to discard it, before rejecting it", press("Escape"), askingToDiscard, taken({ type: "keepProposal" })],
+    ["Enter keeps the proposal while asked whether to discard it, before accepting it", press("Enter"), askingToDiscard, taken({ type: "keepProposal" })],
+    ["Enter on the prompt's own buttons keeps the proposal too", press("Enter", { target: ON_BUTTON }), askingToDiscard, taken({ type: "keepProposal" })],
+    ["the discard prompt comes before the pencil's Escape", press("Escape"), { ...askingToDiscard, ...withPencil }, taken({ type: "keepProposal" })],
+    ["the discard prompt keeps every other key from the app", press("ArrowUp"), { ...askingToDiscard, ...withNotes }, LEFT_ALONE],
+    ["the discard prompt keeps ⌘Z from the app", cmd("z"), askingToDiscard, LEFT_ALONE],
     ["Escape cancels the unsaved prompt", press("Escape"), { leaving: true }, passedOn({ type: "cancelLeaving" })],
     ["Escape leaves the unsaved prompt up while its save is under way", press("Escape"), { leaving: true, savingToLeave: true }, LEFT_ALONE],
     ["the unsaved prompt keeps every other key from the app", cmd("s"), { leaving: true }, LEFT_ALONE],
@@ -109,7 +117,7 @@ describe("the app's keyboard", () => {
     ["Up on a drum track goes to the next pad", press("ArrowUp"), { ...withNotes, onDrumTrack: true }, taken({ type: "moveNotes", deltaTicks: 0, deltaPitch: 1 })],
     ["⇧Up on a drum track is kept from the page and asks for nothing", press("ArrowUp", { shiftKey: true }), { ...withNotes, onDrumTrack: true }, taken(null)],
     ["arrows move nothing with nothing selected", press("ArrowUp"), {}, LEFT_ALONE],
-    ["arrows move nothing while a proposal is open", press("ArrowUp"), { ...withNotes, ...withProposal }, LEFT_ALONE],
+    ["arrows move the notes while a proposal is open, leaving the asking to the gate", press("ArrowUp"), { ...withNotes, ...withProposal }, taken({ type: "moveNotes", deltaTicks: 0, deltaPitch: 1 })],
     ["arrows on a menu or slider are its own", press("ArrowUp", { target: ON_MENU }), withNotes, LEFT_ALONE],
     ["⌃Up is not a move", press("ArrowUp", { ctrlKey: true }), withNotes, LEFT_ALONE],
     [
@@ -130,7 +138,12 @@ describe("the app's keyboard", () => {
       { selected: 1, chosenNotes: [{ ...loud, velocity: 127 }] },
       taken(null),
     ],
-    ["⌥Up is inert while a proposal is open", press("ArrowUp", { altKey: true }), { ...withNotes, ...withProposal }, LEFT_ALONE],
+    [
+      "⌥Up changes the velocities while a proposal is open, leaving the asking to the gate",
+      press("ArrowUp", { altKey: true }),
+      { ...withNotes, ...withProposal },
+      taken({ type: "setVelocities", notes: [{ ...loud, velocity: 127 }, { ...soft, velocity: 50 }] }),
+    ],
     ["⌥Up on a slider is the slider's", press("ArrowUp", { altKey: true, target: ON_MENU }), withNotes, LEFT_ALONE],
     ["⌥⇧Up is not louder", press("ArrowUp", { altKey: true, shiftKey: true }), withNotes, LEFT_ALONE],
     ["2 picks the second variation", press("2"), withProposal, taken({ type: "selectVariation", index: 1 })],
@@ -142,7 +155,7 @@ describe("the app's keyboard", () => {
     ["⇧Q quantises too", press("Q", { shiftKey: true }), withNotes, taken({ type: "quantise", stepTicks: GRID })],
     ["a held Q quantises once", held("q"), withNotes, taken(null)],
     ["Q is nothing with nothing selected", press("q"), {}, LEFT_ALONE],
-    ["Q is inert while a proposal is open", press("q"), { ...withNotes, ...withProposal }, LEFT_ALONE],
+    ["Q quantises while a proposal is open, leaving the asking to the gate", press("q"), { ...withNotes, ...withProposal }, taken({ type: "quantise", stepTicks: GRID })],
     ["F shows the whole project", press("f"), {}, taken({ type: "fit" })],
     ["a held F fits once", held("f"), {}, taken(null)],
     ["F typed at a menu is the menu's", press("f", { target: ON_MENU }), {}, LEFT_ALONE],

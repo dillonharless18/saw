@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { ModelEvent, ModelProvider, ToolCall } from "../model/provider";
 import { createFakeBridge } from "../testing/fakeBridge";
+import { answerDiscardPrompt } from "../testing/discardPrompt";
 import { renderLoaded } from "../testing/renderLoaded";
 import { addNoteByHand, click, GUTTER, low, onLow, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, turn, type Script } from "../testing/scriptedProvider";
@@ -625,7 +626,7 @@ describe("keys that must not accept by accident", () => {
     expect(within(card).queryByText(/Accepted/)).toBeNull();
   });
 
-  it("looks at the project again when a hand edit is refused, since the core dropped the proposal first", async () => {
+  it("looks at the project again when a hand edit the user let discard it is refused, since the core dropped the proposal first", async () => {
     const { bridge, canvas, user } = await renderApp();
     const card = await askForEdit(user);
     const fetchedBefore = bridge.projectCalls;
@@ -634,6 +635,7 @@ describe("keys that must not accept by accident", () => {
     };
 
     await addNoteByHand(canvas, { clientX: GUTTER + 250, clientY: 230 });
+    await answerDiscardPrompt(user, "Discard proposal");
 
     expect(await within(card).findByText(/Discarded/)).toBeTruthy();
     expect(bridge.projectCalls).toBe(fetchedBefore + 1);
@@ -641,11 +643,12 @@ describe("keys that must not accept by accident", () => {
 });
 
 describe("a proposal that is overtaken", () => {
-  it("is shown as discarded once any hand edit has rejected it in the core, and Enter no longer accepts it", async () => {
+  it("is shown as discarded once a hand edit the user let discard it has rejected it in the core, and Enter no longer accepts it", async () => {
     const { bridge, canvas, user } = await renderApp();
     const card = await askForEdit(user);
 
     await addNoteByHand(canvas, { clientX: GUTTER + 250, clientY: 230 });
+    await answerDiscardPrompt(user, "Discard proposal");
 
     expect(bridge.commands).toHaveLength(1);
     expect(await within(card).findByText(/Discarded/)).toBeTruthy();

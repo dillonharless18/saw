@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { EditCommand } from "./bridge";
-import { commandStep, sendHandStep } from "./handStep";
+import { askingFirst, commandStep, KEPT_THE_PROPOSAL, sendHandStep, type AskFirst } from "./handStep";
 import { createFakeBridge, emptyProject, track } from "./testing/fakeBridge";
 
 const twoTracks = { ...emptyProject, tracks: [track(1, "Synth"), track(2, "Bass", { sound: "bass" })] };
@@ -61,6 +61,81 @@ describe("a hand step leaves the page through the bridge call its path has alway
 
     expect(bridge.addTrackSounds).toEqual(["bass"]);
     expect(bridge.duplicateCalls).toEqual([2]);
+  });
+});
+
+const addNote: EditCommand = { type: "addNote", trackId: 1, pitch: 60, startTick: 0, durationTicks: 240, velocity: 100 };
+
+function userWho(answers: "discards" | "cancels", proposalOpen = true) {
+  const asked: true[] = [];
+  const ask: AskFirst = {
+    proposalOpen: () => proposalOpen,
+    toDiscard: async () => {
+      asked.push(true);
+      return answers === "discards";
+    },
+  };
+  return { ask, asked };
+}
+
+describe("a hand step with a proposal open asks first, when the core says it would set the proposal aside", () => {
+  it("asks neither the core nor the user with no proposal open, and sends the step", async () => {
+    const bridge = createFakeBridge(twoTracks);
+    const { ask, asked } = userWho("cancels", false);
+
+    await askingFirst(bridge, ask)(commandStep(addNote));
+
+    expect(bridge.wouldSetAsideCalls).toEqual([]);
+    expect(asked).toEqual([]);
+    expect(bridge.commands).toEqual([addNote]);
+  });
+
+  it("asks the core about the step, and on its yes asks the user; Discard proposal sends the step", async () => {
+    const bridge = createFakeBridge(twoTracks);
+    const answer = { project: twoTracks, notes: [] };
+    bridge.respond = () => answer;
+    const { ask, asked } = userWho("discards");
+
+    const made = await askingFirst(bridge, ask)(commandStep(addNote));
+
+    expect(bridge.wouldSetAsideCalls).toEqual([commandStep(addNote)]);
+    expect(asked).toEqual([true]);
+    expect(bridge.commands).toEqual([addNote]);
+    expect(made).toBe(answer);
+  });
+
+  it("sends nothing on Cancel, and says so by KEPT_THE_PROPOSAL", async () => {
+    const bridge = createFakeBridge(twoTracks);
+    const { ask } = userWho("cancels");
+
+    await expect(askingFirst(bridge, ask)({ type: "undo" })).rejects.toBe(KEPT_THE_PROPOSAL);
+
+    expect(bridge.wouldSetAsideCalls).toEqual([{ type: "undo" }]);
+    expect(bridge.undoCalls).toBe(0);
+  });
+
+  it("asks the user nothing when the core says the step keeps the proposal open", async () => {
+    const bridge = createFakeBridge(twoTracks);
+    bridge.respondWouldSetAside = () => false;
+    const { ask, asked } = userWho("cancels");
+
+    await askingFirst(bridge, ask)(commandStep(tempo));
+
+    expect(asked).toEqual([]);
+    expect(bridge.commands).toEqual([tempo]);
+  });
+
+  it("sends nothing when the core cannot be asked, and passes its failure on", async () => {
+    const bridge = createFakeBridge(twoTracks);
+    bridge.respondWouldSetAside = () => {
+      throw "the session could not be locked";
+    };
+    const { ask, asked } = userWho("discards");
+
+    await expect(askingFirst(bridge, ask)(commandStep(addNote))).rejects.toBe("the session could not be locked");
+
+    expect(asked).toEqual([]);
+    expect(bridge.commands).toEqual([]);
   });
 });
 

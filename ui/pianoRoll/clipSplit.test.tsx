@@ -6,6 +6,7 @@ import App from "../App";
 import type { EditCommand, ProjectView } from "../bridge";
 import type { ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
+import { answerDiscardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { pressKey, project, useFixedRollSize } from "../testing/rollFixture";
@@ -107,7 +108,7 @@ const write: ToolCall = {
 const proposes: Script[] = [asks(write), says("I wrote bar 1.")];
 
 describe("splitting a clip by hand with a proposal open", () => {
-  it("sends the split through the gate, and the proposal the core sets aside offers Bring back on its card", async () => {
+  it("asks first, sends the split through the gate on Discard proposal, and the proposal the core sets aside offers Bring back on its card", async () => {
     const { bridge, user } = await renderApp(oneVerse, proposes);
     await askClaude(user, "write bar 1", "I wrote bar 1.");
     const card = screen.getByRole("group", { name: "Proposed change" });
@@ -119,6 +120,7 @@ describe("splitting a clip by hand with a proposal open", () => {
     await playheadAt(bridge, INSIDE_BAR_3);
 
     await pressKey("t", { metaKey: true });
+    await answerDiscardPrompt(user, "Discard proposal");
 
     expect(splitsSent(bridge)).toEqual([{ type: "splitClip", clipId: VERSE, bar: 3 }]);
     expect(await within(card).findByRole("button", { name: "Bring back" })).toBeTruthy();

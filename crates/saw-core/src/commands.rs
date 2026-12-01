@@ -98,17 +98,29 @@ pub enum Command {
 
 impl Command {
     pub(crate) fn leaves_the_notes_alone(&self) -> bool {
-        matches!(
-            self,
+        match self {
             Command::SetLoop { .. }
-                | Command::SetTempo { .. }
-                | Command::SetLength { .. }
-                | Command::RestoreExtent { .. }
-                | Command::SetKey { .. }
-                | Command::RenameTrack { .. }
-                | Command::SetTrackSound { .. }
-                | Command::DuplicateTrack { .. }
-        )
+            | Command::SetTempo { .. }
+            | Command::SetLength { .. }
+            | Command::RestoreExtent { .. }
+            | Command::SetKey { .. }
+            | Command::RenameTrack { .. }
+            | Command::SetTrackSound { .. }
+            | Command::DuplicateTrack { .. } => true,
+            Command::AddNote { .. }
+            | Command::MoveNotes { .. }
+            | Command::ResizeNotes { .. }
+            | Command::DeleteNotes { .. }
+            | Command::QuantiseNotes { .. }
+            | Command::RestoreStarts { .. }
+            | Command::SetVelocities { .. }
+            | Command::AddTrack { .. }
+            | Command::RemoveTrack { .. }
+            | Command::RestoreTrack { .. }
+            | Command::RestoreClips { .. }
+            | Command::RestoreNotes { .. }
+            | Command::SplitClip { .. } => false,
+        }
     }
 }
 
@@ -1168,6 +1180,40 @@ mod tests {
     const BAR: u64 = 3840;
     const BAR_1: Range<u64> = 0..BAR;
     const BAR_3: Range<u64> = 2 * BAR..3 * BAR;
+
+    const THIS_FILE: &str = include_str!("commands.rs");
+
+    fn text_between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
+        let from = text.find(start).expect("the start is in the file") + start.len();
+        let to = text[from..].find(end).expect("the end follows the start");
+        &text[from..from + to]
+    }
+
+    fn every_command_variant() -> Vec<&'static str> {
+        text_between(THIS_FILE, "pub enum Command {\n", "\n}\n")
+            .lines()
+            .filter_map(|line| line.strip_prefix("    "))
+            .filter(|line| line.starts_with(|c: char| c.is_ascii_uppercase()))
+            .map(|line| line.split([' ', '{', '(', ',']).next().expect("a variant has a name"))
+            .collect()
+    }
+
+    #[test]
+    fn whether_a_command_leaves_the_notes_alone_is_said_for_each_command_with_no_catch_all() {
+        let answer = text_between(THIS_FILE, "pub(crate) fn leaves_the_notes_alone(&self) -> bool {", "\n    }\n");
+        let variants = every_command_variant();
+
+        let arms = answer.lines().map(str::trim).filter(|line| !line.is_empty() && *line != "}");
+
+        assert!(variants.len() > 20, "the enum's variants were read: {variants:?}");
+        assert!(answer.trim_start().starts_with("match self {"), "it is a match");
+        for arm in arms.skip(1) {
+            assert!(arm.starts_with("Command::") || arm.starts_with("| Command::"), "no arm catches what it does not name: {arm}");
+        }
+        for variant in variants {
+            assert!(answer.contains(&format!("Command::{variant} ")), "Command::{variant} is not named");
+        }
+    }
 
     #[test]
     fn a_gap_runs_from_the_end_of_the_clip_before_to_the_start_of_the_clip_after() {

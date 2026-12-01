@@ -286,6 +286,14 @@ pub(crate) fn too_many_notes_words(gained: usize, max: usize) -> String {
     )
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub enum HandStep {
+    Edit(Vec<Command>),
+    Undo,
+    Redo,
+    UndoStep(u64),
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hearing {
     Original,
@@ -894,6 +902,10 @@ fn tick_of_note_added(command: &Command) -> Option<u64> {
     }
 }
 
+fn cut_off_by(project: &Project, open: &Proposal) -> bool {
+    open.reaches_past(project.length_ticks())
+}
+
 fn keeps_an_open_proposal(step: &[Command], project: &Project, open: &Proposal) -> bool {
     !step.is_empty()
         && step
@@ -1188,18 +1200,41 @@ impl Session {
     }
 
     fn close_proposal_if_cut_off(&mut self) -> bool {
-        let end = self.project.length_ticks();
-        let cut_off = self.proposal.as_ref().is_some_and(|open| open.reaches_past(end));
+        let cut_off = self.proposal.as_ref().is_some_and(|open| cut_off_by(&self.project, open));
         cut_off && self.close_proposal(WhySetAside::CutOff)
+    }
+
+    pub fn would_set_aside(&self, step: &HandStep) -> bool {
+        let Some(open) = &self.proposal else {
+            return false;
+        };
+        match step {
+            HandStep::Edit(commands) => self.step_would_set_aside(open, Some(commands)),
+            HandStep::Undo => self.step_would_set_aside(open, self.history.next_undo()),
+            HandStep::Redo => self.step_would_set_aside(open, self.history.next_redo()),
+            HandStep::UndoStep(id) => self.history.undo_step_id() == Some(*id) && self.step_would_set_aside(open, self.history.next_undo()),
+        }
+    }
+
+    fn step_would_set_aside(&self, open: &Proposal, step: Option<&[Command]>) -> bool {
+        !self.step_keeps_the_proposal(step) || step.is_some_and(|commands| self.would_cut_off(open, commands))
+    }
+
+    fn would_cut_off(&self, open: &Proposal, commands: &[Command]) -> bool {
+        let mut copy = self.project.clone();
+        apply_outside_history(&mut copy, commands.to_vec()).is_ok() && cut_off_by(&copy, open)
     }
 
     fn keeps_the_proposal(&self, step: &[Command]) -> bool {
         self.proposal.as_ref().is_some_and(|open| keeps_an_open_proposal(step, &self.project, open))
     }
 
+    fn step_keeps_the_proposal(&self, step: Option<&[Command]>) -> bool {
+        step.is_some_and(|step| self.keeps_the_proposal(step))
+    }
+
     fn closes_the_proposal(&self, step: Option<&[Command]>, why: WhySetAside) -> Option<WhySetAside> {
-        let kept = step.is_some_and(|step| self.keeps_the_proposal(step));
-        (!kept).then_some(why)
+        (!self.step_keeps_the_proposal(step)).then_some(why)
     }
 
     fn take_step<T>(

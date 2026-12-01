@@ -85,7 +85,14 @@ bars each of them took, so the bars between them stay the user's.
 - Anything that adds a way to propose must build a `Variation` and go
   through `Session`, never edit the project directly.
 - A new `Command` closes an open proposal unless
-  `Command::leaves_the_notes_alone` lists it. A listed command that can
+  `Command::leaves_the_notes_alone` lists it. That function is a match that
+  names every command, with no catch-all, so a new command must say whether
+  it leaves the notes alone; a test fails on an arm that names none.
+- Whether a hand step would set the open proposal aside is answered by
+  `Session::would_set_aside`, by the same rule the step then follows, a
+  length that cuts the proposal off worked out on a copy. The page asks it
+  before each hand step while a proposal is open, and asks the user first
+  when the answer is yes. Claude's steps never ask. A listed command that can
   still change what an open proposal's notes mean is caught as well, in
   `changes_what_its_notes_mean` in `session.rs`, which sees the project and
   the proposal.

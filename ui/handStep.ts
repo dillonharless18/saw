@@ -1,13 +1,4 @@
-import type { Bridge, EditCommand, EditResult, Sound, StepId, TrackId } from "./bridge";
-
-export type HandStep =
-  | { type: "command"; command: EditCommand }
-  | { type: "commands"; commands: EditCommand[] }
-  | { type: "undo" }
-  | { type: "redo" }
-  | { type: "undoStep"; step: StepId }
-  | { type: "addTrack"; sound: Sound }
-  | { type: "duplicateTrack"; trackId: TrackId };
+import type { Bridge, EditCommand, EditResult, HandStep } from "./bridge";
 
 export const commandStep = (command: EditCommand): HandStep => ({ type: "command", command });
 
@@ -29,3 +20,22 @@ export function sendHandStep(bridge: Bridge, step: HandStep): Promise<EditResult
       return bridge.duplicateTrack(step.trackId);
   }
 }
+
+export interface AskFirst {
+  proposalOpen(): boolean;
+  toDiscard(): Promise<boolean>;
+}
+
+export const KEPT_THE_PROPOSAL: unknown = Object.freeze(new Error("the user kept the open proposal, so the step was not sent"));
+
+export const keptTheProposal = (error: unknown): boolean => error === KEPT_THE_PROPOSAL;
+
+const wouldSetItAside = async (bridge: Bridge, step: HandStep, ask: AskFirst) =>
+  ask.proposalOpen() && (await bridge.wouldSetAside(step));
+
+export const askingFirst =
+  (bridge: Bridge, ask: AskFirst) =>
+  async (step: HandStep): Promise<EditResult> => {
+    if ((await wouldSetItAside(bridge, step, ask)) && !(await ask.toDiscard())) throw KEPT_THE_PROPOSAL;
+    return sendHandStep(bridge, step);
+  };

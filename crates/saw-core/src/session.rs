@@ -73,7 +73,7 @@ impl Part {
         Part { changed, ..self }
     }
 
-    pub(crate) fn changes_notes(&self) -> bool {
+    fn changes_notes(&self) -> bool {
         self.changed.notes > 0
     }
 

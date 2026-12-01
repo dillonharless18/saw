@@ -100,7 +100,7 @@ pub(crate) fn rebuilt(project: &Project, kept: &Proposal) -> Result<Vec<Variatio
     let rebuilt: Vec<Variation> = kept
         .variations
         .iter()
-        .map(|kept| kept.with_parts(kept.parts.iter().map(|part| now.repaired(part)).filter(|r| !r.changes_nothing()).map(|r| r.part)))
+        .map(|variation| variation.with_parts(variation.parts.iter().map(|part| now.repaired(part)).filter(|r| !r.changes_nothing()).map(|r| r.part)))
         .collect();
     if rebuilt.iter().all(|v| v.parts.is_empty()) {
         return Err(BringBackError::WouldChangeNothing);

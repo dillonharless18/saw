@@ -59,6 +59,15 @@ async function fromCore<T>(call: Promise<T>): Promise<T> {
   }
 }
 
+async function summaryOnceDone<Result extends { summary: string }>(
+  call: Promise<Result>,
+  done: (result: Result) => void,
+): Promise<string> {
+  const result = await fromCore(call);
+  done(result);
+  return result.summary;
+}
+
 export function readRegionTool(bridge: Pick<Bridge, "readRegion">): Tool {
   return {
     spec: {
@@ -160,9 +169,9 @@ export function writeNotesTool(
     },
     async run(input) {
       const { extend, ...write } = requested(writeNotesRequest(input));
-      const result = await fromCore(bridge.writeNotes({ ...write, into: joinedProposal(proposals, extend) }));
-      onProposed(result.project);
-      return result.summary;
+      return summaryOnceDone(bridge.writeNotes({ ...write, into: joinedProposal(proposals, extend) }), ({ project }) =>
+        onProposed(project),
+      );
     },
   };
 }
@@ -270,9 +279,7 @@ export function transformNotesTool(
     },
     async run(input) {
       const transform = requested(transformNotesRequest(input, selected()));
-      const result = await fromCore(bridge.transformNotes(transform));
-      onProposed(result.project);
-      return result.summary;
+      return summaryOnceDone(bridge.transformNotes(transform), ({ project }) => onProposed(project));
     },
   };
 }
@@ -349,9 +356,7 @@ export function setProjectTool(
       },
     },
     async run(input) {
-      const result = await fromCore(bridge.setProject(requested(setProjectRequest(input, scales))));
-      onApplied(result);
-      return result.summary;
+      return summaryOnceDone(bridge.setProject(requested(setProjectRequest(input, scales))), onApplied);
     },
   };
 }
@@ -414,9 +419,7 @@ export function changeTrackTool(
       },
     },
     async run(input) {
-      const result = await fromCore(bridge.changeTrack(requested(changeTrackRequest(input, sounds))));
-      onApplied(result);
-      return result.summary;
+      return summaryOnceDone(bridge.changeTrack(requested(changeTrackRequest(input, sounds))), onApplied);
     },
   };
 }
@@ -495,9 +498,7 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip">, onApplied: (r
       },
     },
     async run(input) {
-      const result = await fromCore(bridge.changeClip(requested(changeClipRequest(input))));
-      onApplied(result);
-      return result.summary;
+      return summaryOnceDone(bridge.changeClip(requested(changeClipRequest(input))), onApplied);
     },
   };
 }
@@ -568,9 +569,9 @@ export function copyBarsTool(
     },
     async run(input) {
       const { extend, ...copy } = requested(copyBarsRequest(input));
-      const result = await fromCore(bridge.copyBars({ ...copy, into: joinedProposal(proposals, extend) }));
-      onProposed(result.project);
-      return result.summary;
+      return summaryOnceDone(bridge.copyBars({ ...copy, into: joinedProposal(proposals, extend) }), ({ project }) =>
+        onProposed(project),
+      );
     },
   };
 }
@@ -609,9 +610,7 @@ export function mixTrackTool(bridge: Pick<Bridge, "mixTrack">, onChanged: (proje
       },
     },
     async run(input) {
-      const result = await fromCore(bridge.mixTrack(requested(mixTrackRequest(input))));
-      onChanged(result.project);
-      return result.summary;
+      return summaryOnceDone(bridge.mixTrack(requested(mixTrackRequest(input))), ({ project }) => onChanged(project));
     },
   };
 }
@@ -802,9 +801,7 @@ export function pickVariationTool(bridge: Pick<Bridge, "pickVariationNamed">, on
     },
     async run(input) {
       const { track, variation } = requested(pickVariationRequest(input));
-      const result = await fromCore(bridge.pickVariationNamed(track, variation));
-      onPicked(result.project);
-      return result.summary;
+      return summaryOnceDone(bridge.pickVariationNamed(track, variation), ({ project }) => onPicked(project));
     },
   };
 }
@@ -812,7 +809,7 @@ export function pickVariationTool(bridge: Pick<Bridge, "pickVariationNamed">, on
 export interface ToolWiring {
   bridge: Pick<
     Bridge,
-        | "readRegion"
+    | "readRegion"
     | "writeNotes"
     | "copyBars"
     | "transformNotes"

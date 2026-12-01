@@ -112,13 +112,13 @@ impl Changed {
 }
 
 fn pairs_taken_and_added(paired: &[(NoteRef, Note)], taken: &[TimelineNote], added: &[Note]) -> Vec<(TimelineNote, Note)> {
-    let mut untaken: HashMap<NoteRef, TimelineNote> = taken.iter().map(|note| (note.id, *note)).collect();
+    let mut unpaired: HashMap<NoteRef, TimelineNote> = taken.iter().map(|note| (note.id, *note)).collect();
     let mut unclaimed = counted(added.iter().copied());
     paired
         .iter()
         .filter_map(|(old, new)| {
             let left = unclaimed.get_mut(new).filter(|left| **left > 0)?;
-            let before = untaken.remove(old)?;
+            let before = unpaired.remove(old)?;
             *left -= 1;
             Some((before, *new))
         })

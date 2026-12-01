@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 
 use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, project_with};
 use saw_core::storage::{self, ChatEntry, PastProposal, PastSettingsChange, Speaker};
-use saw_core::{BarsCopy, Clip, Command, Note, NotesWrite, Session, SetAside, Takes, TrackId, Transform, TransformTarget, WhySetAside};
+use saw_core::{BarsCopy, Clip, Command, Note, NotesWrite, Project, Session, SetAside, Takes, TimelineNote, TrackId, Transform, TransformTarget, WhySetAside};
 
 const AT: Duration = Duration::from_nanos(1_764_590_400_123_456_789);
 
@@ -287,7 +287,7 @@ fn a_kept_list_that_keeps_one_proposal_twice_or_one_with_no_or_too_many_variatio
 type EditOfTheKeptList = fn(&mut serde_json::Value);
 
 #[test]
-fn a_kept_note_or_span_a_project_could_not_hold_or_a_pick_past_the_variations_is_damage() {
+fn a_kept_note_span_or_part_a_project_could_not_hold_or_saw_could_not_write_or_a_pick_past_the_variations_is_damage() {
     let edits: [(&str, EditOfTheKeptList); 10] = [
         ("a note of pitch 200", |kept| kept[0]["variations"][0]["parts"][0]["added"][0]["pitch"] = serde_json::json!(200)),
         ("a note of velocity 128", |kept| kept[0]["variations"][0]["parts"][0]["added"][0]["velocity"] = serde_json::json!(128)),
@@ -297,8 +297,8 @@ fn a_kept_note_or_span_a_project_could_not_hold_or_a_pick_past_the_variations_is
         ("a part over ticks", |kept| kept[0]["variations"][0]["parts"][0]["bars_taken"][0]["end_tick"] = serde_json::json!(0)),
         ("with variation 3 picked, of 2", |kept| kept[0]["picked"] = serde_json::json!(2)),
         ("a part taking notes with none paired", |kept| kept[1]["variations"][0]["parts"][0]["paired"] = serde_json::json!([])),
-        ("a part taking bars outside its own", |kept| kept[0]["variations"][0]["parts"][0]["bars_taken"][0]["end_tick"] = serde_json::json!(11_521)),
-        ("a part taking bars outside its own", |kept| kept[0]["variations"][0]["parts"][0]["bars_taken"][0]["start_tick"] = serde_json::json!(7_679)),
+        ("a part taking bars outside its own", |kept| kept[0]["variations"][0]["parts"][0]["bars_taken"][0]["end_tick"] = serde_json::json!(3 * BAR + 1)),
+        ("a part taking bars outside its own", |kept| kept[0]["variations"][0]["parts"][0]["bars_taken"][0]["start_tick"] = serde_json::json!(2 * BAR - 1)),
     ];
 
     for (n, (words, edit)) in edits.into_iter().enumerate() {
@@ -320,10 +320,10 @@ fn the_reason_a_proposal_was_set_aside_and_when_come_back() {
     assert_eq!((opened.set_aside[0].why, opened.set_aside[0].set_aside_at), (WhySetAside::Saved, SystemTime::UNIX_EPOCH + AT));
 }
 
-fn kept_bars_part_of(project: &saw_core::Project, made_louder: usize, bars_taken: (u64, u64)) -> serde_json::Value {
+fn kept_bars_part_of(project: &Project, made_louder: usize, bars_taken: (u64, u64)) -> serde_json::Value {
     let notes = project.timeline_notes();
-    let as_file = |n: &saw_core::TimelineNote, velocity: u8| serde_json::json!({"pitch": n.pitch, "start_tick": n.start_tick, "duration_ticks": n.duration_ticks, "velocity": velocity});
-    let louder = |place: usize, n: &saw_core::TimelineNote| if place == made_louder { n.velocity + 1 } else { n.velocity };
+    let as_file = |n: &TimelineNote, velocity: u8| serde_json::json!({"pitch": n.pitch, "start_tick": n.start_tick, "duration_ticks": n.duration_ticks, "velocity": velocity});
+    let louder = |place: usize, n: &TimelineNote| if place == made_louder { n.velocity + 1 } else { n.velocity };
     let paired: Vec<serde_json::Value> = notes
         .iter()
         .enumerate()
@@ -348,7 +348,7 @@ fn chat_keeping(test: &str, part: serde_json::Value) -> Result<storage::SavedCha
 
 #[test]
 fn a_kept_part_brought_back_counts_on_its_card_every_note_its_accept_takes_away_or_changes() {
-    let project = saw_core::Project::demo();
+    let project = Project::demo();
     let before = project.timeline_notes().len();
     let part = kept_bars_part_of(&project, 3, (0, project.length_ticks()));
     let mut session = Session::new(project);
@@ -361,14 +361,14 @@ fn a_kept_part_brought_back_counts_on_its_card_every_note_its_accept_takes_away_
     session.accept(id).unwrap();
     let left = session.project().timeline_notes().len();
 
-    assert_eq!((before, left), (18, 1));
+    assert_eq!(left, 1);
     assert_eq!(counted, before, "{in_words}");
-    assert_eq!(in_words, "\"Synth\": 18 note(s) (17 removed, 1 louder)");
+    assert_eq!(in_words, format!("\"Synth\": {before} note(s) ({} removed, 1 louder)", before - 1));
 }
 
 #[test]
 fn a_kept_part_taking_bars_past_its_own_end_is_damage_on_open() {
-    let project = saw_core::Project::demo();
+    let project = Project::demo();
     let part = kept_bars_part_of(&project, 3, (0, project.length_ticks() + BAR));
 
     let error = chat_keeping("kept-bars-past-the-part", part).unwrap_err().to_string();

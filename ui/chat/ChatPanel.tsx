@@ -409,7 +409,7 @@ export function ChatPanel({
   const keptFromEarlier: KeptFromEarlier = { setAside, broughtBack, seen, onBringBack: bringBackFromEarlier };
 
   const acceptedCard = (id: number) => acceptedCardOf(id, accepted, doneSteps, redoStep);
-  const closedCard = (id: number) => closedCardOf(id, setAside, broughtBack, seen);
+  const closedCard = (id: number) => closedCardOf(id, keptFromEarlier);
 
   const settingsCard = (change: SettingsChange) => (
     <SettingsCard

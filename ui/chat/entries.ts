@@ -156,12 +156,13 @@ export function proposalCardState(open: ProposalView | null, accepted: AcceptedC
   return closedCardState(closed);
 }
 
-export const closedCardOf = (
-  id: number,
-  setAside: readonly SetAsideView[],
-  broughtBack: ReadonlySet<number>,
-  seen: RowsSeen = NO_ROWS_SEEN,
-): ClosedCard => ({
+export interface KeptCards {
+  setAside: readonly SetAsideView[];
+  broughtBack: ReadonlySet<number>;
+  seen: RowsSeen;
+}
+
+export const closedCardOf = (id: number, { setAside, broughtBack, seen }: KeptCards): ClosedCard => ({
   kept: setAside.find((kept) => kept.id === id),
   broughtBack: broughtBack.has(id),
   seen: seen.get(id),

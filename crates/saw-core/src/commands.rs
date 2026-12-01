@@ -6,7 +6,7 @@ use crate::{
     Clip, ClipAt, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, Track, TrackId,
     clip_name, clip_spans, in_order, track_name,
 };
-use crate::cut::{Cut, cuts_over, cuts_under};
+use crate::cut::{Cut, cuts_over, cuts_under, parts_added};
 use crate::notation::{join_with_and, pads_with_pitches, quoted_name};
 use crate::sound::{kit_pitches, pad_stepped};
 use crate::quantise::nearest_step_within;
@@ -973,7 +973,7 @@ impl Project {
     fn move_clip(&mut self, clip: ClipId, start_tick: u64) -> Result<Applied, CommandError> {
         let landing = self.landing(clip, start_tick)?;
         let index = self.track_index(landing.track)?;
-        let parts_after = self.fresh_clip_ids(landing.cuts.iter().filter(|cut| cut.adds_a_part()).count())?;
+        let parts_after = self.fresh_clip_ids(parts_added(&landing.cuts))?;
         let (cut, clips) = self.after_cuts(&self.tracks[index], &landing.cuts, parts_after);
         let others = without_placement(&cut, landing.from);
         self.restore_clips(vec![(landing.track, with_placements_in_order(&others, &[landing.to]))], clips)
@@ -995,7 +995,7 @@ impl Project {
     fn create_clip(&mut self, track: TrackId, span: Range<u64>, name: &str) -> Result<Applied, CommandError> {
         let making = self.making(track, span, name)?;
         let index = self.track_index(track)?;
-        let mut parts_after = self.fresh_clip_ids(1 + making.cuts.iter().filter(|cut| cut.adds_a_part()).count())?;
+        let mut parts_after = self.fresh_clip_ids(1 + parts_added(&making.cuts))?;
         let made = parts_after.remove(0);
         let (cut, clips) = self.after_cuts(&self.tracks[index], &making.cuts, parts_after);
         let empty = Clip::midi(making.span.end - making.span.start, Vec::new()).named(&making.name);

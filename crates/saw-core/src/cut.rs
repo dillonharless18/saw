@@ -39,6 +39,10 @@ fn under(placement: ClipPlacement, length_ticks: u64, covered: &Range<u64>) -> O
     })
 }
 
+pub(crate) fn parts_added(cuts: &[Cut]) -> usize {
+    cuts.iter().filter(|cut| cut.adds_a_part()).count()
+}
+
 fn in_start_order<'a>(placed: impl Iterator<Item = &'a (ClipPlacement, u64)>) -> Vec<&'a (ClipPlacement, u64)> {
     let mut in_order: Vec<&(ClipPlacement, u64)> = placed.collect();
     in_order.sort_by_key(|(placement, _)| placement.start_tick);

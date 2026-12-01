@@ -16,7 +16,6 @@ import {
   type TrackId,
 } from "../bridge";
 import { notesIn } from "../selection";
-import { messageOf } from "../errors";
 import { ask, type ChatEvent } from "../model/chat";
 import type { ModelMessage, ModelProvider } from "../model/provider";
 import { claudeTools } from "../model/tools";
@@ -50,6 +49,7 @@ import { failureSaid, outcomeSaid } from "./replyOutcome";
 import { useSavedConversation, type ConversationSaved } from "./savedConversation";
 import { SYSTEM_PROMPT, withContext } from "./systemPrompt";
 import { describeToolCall } from "./toolActivity";
+import { useApiKey } from "./useApiKey";
 
 export type { AcceptedProposal } from "./entries";
 
@@ -62,8 +62,6 @@ interface Reply {
   stop(): void;
   settled: Promise<void>;
 }
-
-type ApiKey = { status: "loading" } | { status: "entering"; current: string | null } | { status: "ready"; value: string };
 
 export interface ChatHandle {
   save(): Promise<ConversationSaved>;
@@ -169,9 +167,7 @@ export function ChatPanel({
   onHear,
   onPickVariation,
 }: ChatPanelProps) {
-  const [key, setKey] = useState<ApiKey>({ status: "loading" });
-  const [keyDraft, setKeyDraft] = useState("");
-  const [keyError, setKeyError] = useState<string | null>(null);
+  const { key, apiKey, keyDraft, keyError, setKeyDraft, saveKey, keepKey, changeKey, askForAnotherKey } = useApiKey(bridge);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [broughtBack, setBroughtBack] = useState<ReadonlySet<number>>(new Set());
   const [lastSeen, setLastSeen] = useState<RowsSeen>(NO_ROWS_SEEN);
@@ -183,21 +179,6 @@ export function ChatPanel({
   const modelHistory = useRef<ModelMessage[]>([]);
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    let current = true;
-    bridge
-      .getApiKey()
-      .then((value) => current && setKey(value ? { status: "ready", value } : { status: "entering", current: null }))
-      .catch((error) => {
-        if (!current) return;
-        setKey({ status: "entering", current: null });
-        setKeyError(messageOf(error));
-      });
-    return () => {
-      current = false;
-    };
-  }, [bridge]);
 
   const { earlier, earlierOnScreen, storageError, conversationLength, save, forget } = useSavedConversation({
     bridge,
@@ -225,7 +206,6 @@ export function ChatPanel({
     setConfirmingClear(false);
   }
 
-  const apiKey = key.status === "ready" ? key.value : null;
   const provider = useMemo(() => (apiKey ? createProvider(apiKey) : null), [apiKey, createProvider]);
   const writtenThisAnswer = useRef<ProposalLink | null>(null);
   const reportProject = useRef(onProject);
@@ -349,36 +329,13 @@ export function ChatPanel({
     } catch (error) {
       const failure = failureSaid(error);
       add("notice", failure.notice);
-      if (failure.askForAnotherKey) setKey({ status: "entering", current: null });
+      if (failure.askForAnotherKey) askForAnotherKey();
     } finally {
       if (stillLatest()) {
         inFlight.current = null;
         setPending(null);
       }
     }
-  }
-
-  async function saveKey() {
-    const value = keyDraft.trim();
-    if (!value) return;
-    try {
-      await bridge.setApiKey(value);
-      setKeyDraft("");
-      setKeyError(null);
-      setKey({ status: "ready", value });
-    } catch (error) {
-      setKeyError(messageOf(error));
-    }
-  }
-
-  function keepKey(current: string) {
-    setKeyDraft("");
-    setKeyError(null);
-    setKey({ status: "ready", value: current });
-  }
-
-  function changeKey() {
-    if (key.status === "ready") setKey({ status: "entering", current: key.value });
   }
 
   function stopAndReturnToTheBox() {

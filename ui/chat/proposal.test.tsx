@@ -45,6 +45,8 @@ function theCoreRefusesTheAccept(bridge: ReturnType<typeof createFakeBridge>, re
   bridge.getProject = async () => ({ ...project, proposal: bridge.openProposal });
 }
 
+const variationsPicked = (bridge: ReturnType<typeof createFakeBridge>) => bridge.pickCalls.map((pick) => pick.index);
+
 const chatBox = () => screen.findByLabelText("Ask Claude") as Promise<HTMLTextAreaElement>;
 
 const letTheAppTakeInTheNewState = () => act(async () => {});
@@ -400,7 +402,7 @@ describe("variations", () => {
     await user.click(within(card).getByRole("tab", { name: "3 high" }));
     await waitFor(() => expect(selectedTab(card)).toBe("3 high"));
 
-    expect(bridge.pickCalls.map((pick) => pick.index)).toEqual([1, 2]);
+    expect(variationsPicked(bridge)).toEqual([1, 2]);
     expect(bridge.acceptCalls).toEqual([]);
     expect(bridge.rejectCalls).toBe(0);
     expect(bridge.commands).toEqual([]);
@@ -458,14 +460,14 @@ describe("variations", () => {
 
     fireEvent.keyDown(window, { key: "1" });
     await act(async () => {});
-    expect(bridge.pickCalls.map((pick) => pick.index)).toEqual([]);
+    expect(variationsPicked(bridge)).toEqual([]);
 
     fireEvent.keyDown(window, { key: "a" });
     await waitFor(() => expect(hearing()).toMatch(/original/));
     await letTheAppTakeInTheNewState();
     fireEvent.keyDown(window, { key: "1" });
     await waitFor(() => expect(hearing()).toMatch(/proposal/));
-    expect(bridge.pickCalls.map((pick) => pick.index)).toEqual([0]);
+    expect(variationsPicked(bridge)).toEqual([0]);
   });
 
   it("leaves digits and A to the Grid menu when it has focus", async () => {
@@ -478,7 +480,7 @@ describe("variations", () => {
     fireEvent.keyDown(grid, { key: "a" });
     await act(async () => {});
 
-    expect(bridge.pickCalls.map((pick) => pick.index)).toEqual([]);
+    expect(variationsPicked(bridge)).toEqual([]);
     expect(bridge.hearCalls).toEqual([]);
   });
 
@@ -495,7 +497,7 @@ describe("variations", () => {
     fireEvent.keyDown(window, { key: "2", metaKey: true });
     await act(async () => {});
 
-    expect(bridge.pickCalls.map((pick) => pick.index)).toEqual([]);
+    expect(variationsPicked(bridge)).toEqual([]);
   });
 
   it("shows no tabs for a proposal with a single variation, and 1 does nothing", async () => {
@@ -507,7 +509,7 @@ describe("variations", () => {
     (document.activeElement as HTMLElement).blur();
     fireEvent.keyDown(window, { key: "1" });
     await act(async () => {});
-    expect(bridge.pickCalls.map((pick) => pick.index)).toEqual([]);
+    expect(variationsPicked(bridge)).toEqual([]);
   });
 
   it("starts a new proposal when variations are asked for again, the new answer's first write joining none", async () => {

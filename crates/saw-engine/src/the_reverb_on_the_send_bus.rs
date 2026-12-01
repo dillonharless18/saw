@@ -14,6 +14,7 @@ const A_SECOND: usize = SAMPLE_RATE as usize;
 const A_TENTH: usize = A_SECOND / 10;
 const PAST_THE_STOP_FADE: usize = A_SECOND / 20;
 const SENDING_ALL: f32 = 1.0;
+const EVERY_SETTING_CHANGED_TO: [ReverbSetting; 4] = [SMALL, LARGE, SILENT_MIX, LARGE_AND_LOUD];
 const BELOW_FULL_SCALE: f32 = 1.0;
 const THREE_AND_A_HALF_BEATS_IN: u64 = 7 * BEAT;
 const TWO_SECONDS_IN: u64 = 2 * SAMPLE_RATE as u64;
@@ -24,6 +25,10 @@ fn a_snare_at(start: u64) -> (Project, TrackId) {
     let mut p = looping_two_bars();
     let track = add_track_playing(&mut p, Sound::DrumKit, hits(&[(Pad::Snare, start)]));
     (p, track)
+}
+
+fn sending_all(p: &Project, track: TrackId) -> Sequence {
+    sequence_of(p).sending(track, SENDING_ALL)
 }
 
 fn settled_then_playing(sequence: Sequence) -> Engine {
@@ -106,7 +111,7 @@ fn with_every_send_at_zero_the_send_bus_stays_silent_and_the_output_is_the_strip
 #[test]
 fn a_larger_size_gives_a_longer_tail() {
     let (p, track) = a_snare_at(0);
-    let sending = sequence_of(&p).sending(track, SENDING_ALL);
+    let sending = sending_all(&p, track);
     let small = Twins::of(sending.clone().with_reverb(SMALL), sequence_of(&p)).returned(3 * A_SECOND);
     let large = Twins::of(sending.with_reverb(LARGE), sequence_of(&p)).returned(3 * A_SECOND);
     assert!(last_heard(&large) > 2 * last_heard(&small), "{} frames against {}", last_heard(&large), last_heard(&small));
@@ -115,7 +120,7 @@ fn a_larger_size_gives_a_longer_tail() {
 #[test]
 fn at_mix_zero_no_reverb_is_heard_at_all() {
     let (p, track) = a_snare_at(0);
-    let silent_mix = sequence_of(&p).sending(track, SENDING_ALL).with_reverb(SILENT_MIX);
+    let silent_mix = sending_all(&p, track).with_reverb(SILENT_MIX);
     let returned = Twins::of(silent_mix, sequence_of(&p)).returned(A_SECOND);
     assert!(returned.iter().all(|s| s.left == 0.0 && s.right == 0.0));
 }
@@ -125,7 +130,7 @@ fn a_muted_track_sends_nothing_to_the_reverb() {
     let mut p = looping_two_bars();
     let track = add_track_playing(&mut p, Sound::Synth, notes_for(Sound::Synth));
     let muted = with_muted(p.clone(), track);
-    assert_sends_nothing_and_is_heard_dry(&mut settled_then_playing(sequence_of(&muted).sending(track, SENDING_ALL)).1, HALF_A_SECOND, "muted");
+    assert_sends_nothing_and_is_heard_dry(&mut settled_then_playing(sending_all(&muted, track)).1, HALF_A_SECOND, "muted");
     let unmuted = Twins::sending_against_not(sequence_of(&p), track).returned(HALF_A_SECOND);
     assert!(peak_of(&unmuted) > HEARD, "unmuted, it sends");
 }
@@ -136,7 +141,7 @@ fn a_track_silenced_by_another_tracks_solo_sends_nothing_to_the_reverb() {
     let silenced = add_track_playing(&mut p, Sound::Synth, notes_for(Sound::Synth));
     let soloed = add_track_playing(&mut p, Sound::Bass, notes_for(Sound::Bass));
     p.set_track_setting(soloed, TrackSetting::Soloed(true)).unwrap();
-    let mut engine = settled_then_playing(sequence_of(&p).sending(silenced, SENDING_ALL));
+    let mut engine = settled_then_playing(sending_all(&p, silenced));
     for at in 0..HALF_A_SECOND {
         engine.1.next_frame();
         assert_eq!(engine.1.strips.sent(), 0.0, "frame {at}");
@@ -148,7 +153,7 @@ fn a_track_silenced_by_another_tracks_solo_sends_nothing_to_the_reverb() {
 #[test]
 fn the_tail_still_sounds_just_after_stop_then_dies_away_below_hearing() {
     let (p, track) = a_snare_at(0);
-    let mut engine = settled_then_playing(sequence_of(&p).sending(track, SENDING_ALL));
+    let mut engine = settled_then_playing(sending_all(&p, track));
     played(&mut engine.1, A_TENTH);
     told(&mut engine, EngineHandle::stop);
     played(&mut engine.1, PAST_THE_STOP_FADE);
@@ -195,8 +200,8 @@ fn ringing_then_loaded(sending: &Sequence, changed: &Sequence) -> (Vec<Stereo>, 
 #[test]
 fn changing_size_or_mix_while_playing_makes_no_jump_in_the_output() {
     let (p, track) = a_snare_at(0);
-    let sending = sequence_of(&p).sending(track, SENDING_ALL);
-    for setting in [SMALL, LARGE, SILENT_MIX, LARGE_AND_LOUD] {
+    let sending = sending_all(&p, track);
+    for setting in EVERY_SETTING_CHANGED_TO {
         let (unchanged, changed) = ringing_then_loaded(&sending, &sending.clone().with_reverb(setting));
         let difference = apart(&changed, &unchanged);
         assert!(peak_of(&difference) > HEARD, "{setting:?} is heard");
@@ -209,10 +214,10 @@ fn changing_size_or_mix_while_playing_makes_no_jump_in_the_output() {
 #[test]
 fn changing_size_or_mix_while_playing_allocates_nothing_on_the_audio_thread() {
     let (p, track) = a_snare_at(0);
-    let sending = sequence_of(&p).sending(track, SENDING_ALL);
+    let sending = sending_all(&p, track);
     let (mut handle, mut processor) = settled_then_playing(sending.clone());
     let mut out = vec![0.0; A_TENTH * TWO_CHANNELS];
-    for setting in [SMALL, LARGE, SILENT_MIX, LARGE_AND_LOUD] {
+    for setting in EVERY_SETTING_CHANGED_TO {
         handle.load(sending.clone().with_reverb(setting));
         let counted = allocations_and_frees_while(|| processor.process(&mut out, TWO_CHANNELS));
         assert_eq!(counted, 0, "{setting:?}");

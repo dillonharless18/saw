@@ -118,3 +118,36 @@ fn the_frame_before_a_ticks_frame_still_belongs_to_the_tick_before() {
         }
     }
 }
+
+#[test]
+fn a_tick_carried_to_a_new_tempo_turns_back_into_the_same_tick() {
+    let every_third_whole_tempo = || every_whole_tempo().step_by(3);
+    for sample_rate in [SAMPLE_RATE, CD_SAMPLE_RATE] {
+        for was_bpm in every_third_whole_tempo() {
+            for now_bpm in every_third_whole_tempo() {
+                let (was, now) = (FrameClock::new(was_bpm, sample_rate), FrameClock::new(now_bpm, sample_rate));
+                for tick in SIXTEEN_BARS_OF_SIXTEENTHS.map(|step| step * SIXTEENTH) {
+                    let carried = was.carried_to(now, was.frame_at(tick));
+                    assert_eq!(now.tick_at(carried), tick, "{was_bpm} to {now_bpm} bpm at {sample_rate} Hz");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_frame_carried_to_a_new_tempo_keeps_how_far_into_its_tick_it_was() {
+    let (twenty_five_frames_a_tick, fifty_frames_a_tick) = (FrameClock::new(120.0, SAMPLE_RATE), FrameClock::new(60.0, SAMPLE_RATE));
+    let ten_frames_into_tick_40 = 40 * 25 + 10;
+
+    assert_eq!(twenty_five_frames_a_tick.carried_to(fifty_frames_a_tick, ten_frames_into_tick_40), 40 * 50 + 20);
+    assert_eq!(twenty_five_frames_a_tick.carried_to(twenty_five_frames_a_tick, 1_001), 1_001);
+}
+
+#[test]
+fn a_clock_at_a_sample_rate_of_nothing_has_no_frames() {
+    let no_device_rate = 0;
+
+    assert!(!FrameClock::new(120.0, no_device_rate).has_frames());
+    assert!(FrameClock::new(120.0, SAMPLE_RATE).has_frames());
+}

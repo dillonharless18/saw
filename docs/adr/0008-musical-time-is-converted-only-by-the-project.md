@@ -23,14 +23,16 @@ where in the piece it is asked.
 - The shell asks the project for frames. The engine asks the project for
   frames when it builds a sequence and keeps the project's `FrameClock`.
   It asks the clock to turn a frame back into a tick for the playhead it
-  reports, and divides by the clock's `frames_per_tick` to carry a
-  position over to a new tempo. A tempo map changes the clock and that
-  carry too.
+  reports, and to carry a position over to a new tempo (`carried_to`:
+  the same tick, and as far into it as before). A tempo map changes the
+  clock.
 - `FrameClock::tick_at` is the exact inverse of `frame_at`: it gives the
   latest tick whose frame is at or before the given frame, found against
   `frame_at` itself rather than by dividing. Dividing and flooring gave
   back one tick less at many tempos (bar 3 at 90 bpm and 48 kHz came back
   as the last tick of bar 2), and the page splits a clip at the bar of the
-  playhead the engine reports (bugs 29).
+  playhead the engine reports (bugs 29). A carry to a new tempo goes
+  through the tick for the same reason: scaling the frame by the ratio of
+  frames per tick put a bar line one tick early again.
 - `frame_at_tick` keeps its own order of floating-point steps, apart from
   `frames_per_tick`: changing it could round some frames differently.

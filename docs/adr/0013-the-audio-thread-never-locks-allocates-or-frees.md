@@ -14,11 +14,14 @@ edits.
 
 - **The audio thread never touches the project.** The UI side turns the
   project into a `Sequence` (notes in frames, sorted by start, each
-  track's level, the cycle, the frames a tick lasts) and hands it over.
-  Nothing on the audio thread reads the project or a track. Its only
-  musical-time maths divides by the sequence's own frames per tick, to
-  report the playhead in ticks and to carry a position over to a new
-  tempo (ADR 8). Each note also carries the frame until which it is
+  track's level, the cycle, the project's `FrameClock`) and hands it
+  over. Nothing on the audio thread reads the project or a track. Its
+  only musical-time maths asks that clock: `tick_at` to report the
+  playhead in ticks, and `carried_to` to carry a position over to a new
+  tempo (ADR 8). `tick_at` steps from one tick before its estimate to
+  the first tick that starts after the frame, a few steps at any tempo
+  and sample rate the app allows, on the stack, with no lock. A sequence
+  whose clock has no frames (a sample rate of 0) keeps no clock. Each note also carries the frame until which it is
   heard: its end, or, on a sound that plays one note at a time, the
   start of the note that takes its track over if that comes first. On
   such a sound it also carries whether it glides in: whether the note it

@@ -9,7 +9,7 @@ import { askClaude } from "../testing/askClaude";
 import { answerDiscardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { click, GUTTER, pressKey, project, useFixedRollSize } from "../testing/rollFixture";
+import { click, FIXED_ROLL_WIDTH, GUTTER, pressKey, project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
@@ -28,7 +28,8 @@ const splitInTwo: ProjectView = {
 };
 const INSIDE_BAR_3 = 2 * BAR + BAR / 4;
 const BAR_3 = 2 * BAR;
-const BAR_3_LINE_PX = 384;
+const BAR_PX = (FIXED_ROLL_WIDTH - GUTTER) / BARS;
+const BAR_3_LINE_PX = 2 * BAR_PX;
 const A_HAIR_PAST_PX = 2;
 const REFUSAL = 'the clip "Verse" on "Synth" starts at bar 1, so it cannot be split there. Split it at a bar from 2 to 4.';
 

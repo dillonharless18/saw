@@ -54,7 +54,6 @@ const FADE_SECONDS: f32 = 0.02;
 const LEVEL_SLOTS: usize = 64;
 const LAST_SLOT: usize = LEVEL_SLOTS - 1;
 const FULL_LEVEL: f32 = 1.0;
-const NOTHING_HAS_A_PLACE: f64 = 0.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct SequenceNote {
@@ -218,18 +217,20 @@ impl Sequence {
     }
 
     pub fn from_project_with_audio(project: &Project, sample_rate: u32, regions: &[AudioRegion]) -> Self {
-        let frame = |tick| project.frame_at_tick(tick, sample_rate);
+        let clock = project.clock(sample_rate);
+        let frame = |tick| clock.frame_at(tick);
         let (cycle_start, cycle_end) = project.loop_range();
         Self::with_cycle(project, sample_rate, regions, Cycle::between(frame(cycle_start), frame(cycle_end)))
     }
 
     fn to_the_end_of(project: &Project, sample_rate: u32, regions: &[AudioRegion]) -> Self {
-        let end = project.frame_at_tick(project.length_ticks(), sample_rate);
+        let end = project.clock(sample_rate).frame_at(project.length_ticks());
         Self::with_cycle(project, sample_rate, regions, Cycle::off_to(end))
     }
 
     fn with_cycle(project: &Project, sample_rate: u32, regions: &[AudioRegion], cycle: Cycle) -> Self {
-        let frame = |tick| project.frame_at_tick(tick, sample_rate);
+        let clock = project.clock(sample_rate);
+        let frame = |tick| clock.frame_at(tick);
         let track_levels: Vec<(u32, f32)> = project.track_levels().iter().map(|(id, level)| (id.0, *level)).collect();
         let slots = slots_of(&track_levels);
         let slot_or_the_first = |track: u32| slots.get(&track).copied().unwrap_or(0);
@@ -244,7 +245,7 @@ impl Sequence {
             regions,
             track_levels,
             cycle,
-            clock: Some(project.clock(sample_rate)),
+            clock: Some(clock).filter(FrameClock::has_frames),
         }
     }
 
@@ -256,10 +257,6 @@ impl Sequence {
             cycle: Cycle::OFF,
             clock: None,
         }
-    }
-
-    fn has_no_places(&self) -> bool {
-        self.clock.is_none()
     }
 
     fn note_of(&self, key: NoteKey) -> Option<&SequenceNote> {
@@ -283,16 +280,11 @@ impl Sequence {
         self.level_for(slot) == SILENT
     }
 
-    fn frames_per_tick(&self) -> f64 {
-        self.clock.map_or(NOTHING_HAS_A_PLACE, |clock| clock.frames_per_tick())
-    }
-
     fn carried_from(&self, old: &Sequence, frame: u64) -> u64 {
-        let same_tempo = old.frames_per_tick() == self.frames_per_tick();
-        if same_tempo || old.has_no_places() {
-            return frame;
+        match (old.clock, self.clock) {
+            (Some(was), Some(now)) => was.carried_to(now, frame),
+            _ => frame,
         }
-        (frame as f64 / old.frames_per_tick() * self.frames_per_tick()).round() as u64
     }
 
     fn tick_at(&self, frame: u64) -> u64 {

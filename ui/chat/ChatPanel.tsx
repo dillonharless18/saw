@@ -52,7 +52,6 @@ import { SYSTEM_PROMPT, withContext } from "./systemPrompt";
 import { describeToolCall } from "./toolActivity";
 
 export type { AcceptedProposal } from "./entries";
-export type { ConversationSaved } from "./savedConversation";
 
 interface Pending {
   text: string;

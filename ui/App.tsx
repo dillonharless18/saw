@@ -405,7 +405,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     if (saved === null) return;
     const after = afterSavingToLeave(saved.project.unsaved, await showSaved(saved));
     if (after === "goAhead") return goAhead();
-    if (typeof after === "object") return setLeaveError(after.failed);
+    if (after !== "somethingChanged") return setLeaveError(after.failed);
     setLeaveError(SOMETHING_CHANGED_WHILE_SAVING);
     bridge.getProject().then(setWhole);
   }, [bridge, leaving, saveBeforeLeaving, showSaved, goAhead]);

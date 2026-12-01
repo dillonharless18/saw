@@ -13,7 +13,13 @@ import {
   whatWaitedIsDue,
 } from "./writesInFlight";
 
-export type ConversationSaved = ChatSaved | Exclude<WhenToWrite, "now"> | { failed: string };
+export interface ConversationNotWritten {
+  failed: string;
+}
+
+export type ConversationSaved = ChatSaved | Exclude<WhenToWrite, "now"> | ConversationNotWritten;
+
+export const notWritten = (saved: ConversationSaved): saved is ConversationNotWritten => typeof saved === "object";
 
 export interface SavedConversationInputs {
   bridge: Bridge;

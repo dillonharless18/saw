@@ -161,7 +161,7 @@ fn a_move_to_start_at_or_past_the_project_end_is_refused() {
 
     assert_eq!(
         move_clip(&mut keys.session, keys.chorus, BAR_17),
-        Err("the project is 16 bars long, so a clip cannot start at bar 17".to_string())
+        Err("the project is 16 bars long, so a clip cannot start at bar 17; start it at bar 16 or earlier".to_string())
     );
     assert_eq!(keys.session.done_step_ids(), Vec::<u64>::new());
 }
@@ -234,7 +234,7 @@ fn claudes_move_onto_another_clip_is_refused_in_words() {
 fn claudes_move_past_the_end_or_to_bar_zero_is_refused() {
     let mut keys = verse_then_a_gap_then_chorus();
 
-    assert_eq!(change_clip(&mut keys, 9, 17), Err("nothing was changed: the project is 16 bars long, so a clip cannot start at bar 17".to_string()));
+    assert_eq!(change_clip(&mut keys, 9, 17), Err("nothing was changed: the project is 16 bars long, so a clip cannot start at bar 17; start it at bar 16 or earlier".to_string()));
     assert_eq!(change_clip(&mut keys, 9, 0), Err("nothing was changed: bars count from 1, so there is no bar 0".to_string()));
     assert_eq!(keys.session.done_step_ids(), Vec::<u64>::new());
 }

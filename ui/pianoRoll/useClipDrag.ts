@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { ClipView, MoveClip, Tick } from "../bridge";
-import { barsTravelled, clipDrop, movedStart, type Moving } from "./clipMove";
+import type { ClipView, Tick } from "../bridge";
+import { barsTravelled, clipDrop, movedStart, type ClipDropped, type Moving } from "./clipMove";
 import type { TimeAxis } from "./geometry";
 
 const DRAG_START_PX = 3;
@@ -16,7 +16,7 @@ export interface ClipDragContext {
 export interface ClipDragOptions {
   dragUnderway: { current: boolean };
   context(): ClipDragContext;
-  onMove(move: MoveClip): void;
+  onDrop(drop: ClipDropped): void;
 }
 
 export interface ClipDrag {
@@ -24,10 +24,10 @@ export interface ClipDrag {
   start(clip: ClipView, event: { clientX: number }): void;
 }
 
-export function useClipDrag({ dragUnderway, context, onMove }: ClipDragOptions): ClipDrag {
+export function useClipDrag({ dragUnderway, context, onDrop }: ClipDragOptions): ClipDrag {
   const [moving, setMoving] = useState<Moving | null>(null);
-  const latest = useRef({ context, onMove });
-  latest.current = { context, onMove };
+  const latest = useRef({ context, onDrop });
+  latest.current = { context, onDrop };
   const stopGesture = useRef<() => void>(() => {});
   useEffect(() => () => stopGesture.current(), []);
 
@@ -52,7 +52,7 @@ export function useClipDrag({ dragUnderway, context, onMove }: ClipDragOptions):
       stopGesture.current();
       if (startTick === null) return;
       const drop = clipDrop(clip, startTick, latest.current.context().clips);
-      if (drop.kind === "move") latest.current.onMove(drop.command);
+      if (drop.kind !== "stay") latest.current.onDrop(drop);
     }
     function onKey(event: KeyboardEvent) {
       if (event.key !== "Escape") return;

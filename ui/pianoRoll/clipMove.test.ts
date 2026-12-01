@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { clipOverBars } from "../testing/fakeBridge";
-import { barsTravelled, clipDrop, clipsWhileMoving, movedStart } from "./clipMove";
+import { barsTravelled, clipDrop, clipsWhileMoving, landsOnClipsWords, movedStart } from "./clipMove";
 
 const BAR = 3_840;
 const BEAT = BAR / 4;
@@ -59,7 +59,13 @@ describe("what a clip dropped means", () => {
   });
 
   it("is refused where it would land on another clip, even by a bar", () => {
-    expect(clipDrop(chorus, 3 * BAR, clips)).toEqual({ kind: "landsOnAClip" });
+    expect(clipDrop(chorus, 3 * BAR, clips)).toEqual({ kind: "landsOnClips", on: [verse] });
+  });
+
+  it("names every clip it would land on", () => {
+    const fill = clipOverBars(4, "Fill", 6, 1, BAR);
+
+    expect(clipDrop(chorus, 3 * BAR, [...clips, fill])).toEqual({ kind: "landsOnClips", on: [verse, fill] });
   });
 
   it("may overlap the bars it leaves", () => {
@@ -68,6 +74,20 @@ describe("what a clip dropped means", () => {
 
   it("may touch the clip before it", () => {
     expect(clipDrop(chorus, verse.endTick, clips).kind).toBe("move");
+  });
+});
+
+describe("why a drop on other clips is held back", () => {
+  it("names the clip and its bars, and says where a clip can go", () => {
+    expect(landsOnClipsWords([verse], BAR)).toBe('it would land on the clip "Verse" (bars 1 to 4). Move it into bars the track has no clip in.');
+  });
+
+  it("names each of several clips", () => {
+    const fill = clipOverBars(4, "Fill", 6, 1, BAR);
+
+    expect(landsOnClipsWords([verse, fill], BAR)).toBe(
+      'it would land on the clips "Verse" (bars 1 to 4) and "Fill" (bar 6). Move it into bars the track has no clip in.',
+    );
   });
 });
 

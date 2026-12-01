@@ -142,13 +142,27 @@ describe("moving a clip by dragging its block", () => {
     expect(await tickANoteIsAddedAt(bridge, canvas, A_QUARTER_OF_THE_WAY)).toBeGreaterThan(2 * BAR);
   });
 
-  it("sends nothing for a drop on another clip, and the block springs back", async () => {
+  it("sends nothing for a drop on another clip, says why, and the block springs back", async () => {
     const { bridge } = await renderApp();
 
     await dragTheChorusBy(-3 * PX_PER_BAR);
 
     expect(bridge.commands).toEqual([]);
     expect(barsOfTheChorus()).toBe("Chorus, bars 5 to 6");
+    expect(
+      screen.getByText('Could not move the clip: it would land on the clip "Verse" (bars 1 to 2). Move it into bars the track has no clip in.'),
+    ).toBeTruthy();
+  });
+
+  it("heeds the wheel again after Escape", async () => {
+    const { bridge, canvas } = await renderApp();
+    await pressTheChorus();
+    await moveThePointerBy(NOT_QUITE_TWO_BARS_LEFT);
+    await pressKey("Escape");
+
+    await pinchOver(canvas);
+
+    expect(await tickANoteIsAddedAt(bridge, canvas, A_QUARTER_OF_THE_WAY)).toBeGreaterThan(2 * BAR);
   });
 
   it("sends nothing for a drop on its own bars", async () => {

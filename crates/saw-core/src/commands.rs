@@ -249,7 +249,7 @@ impl fmt::Display for CommandError {
             CommandError::UnknownClip(clip) => write!(f, "there is no clip {}", clip.0),
             CommandError::NotASplitPoint { clip, track, bar, plays } => f.write_str(&not_a_split_point_words(clip, track, *bar, plays)),
             CommandError::StartsPastTheEnd { bar, length_bars } => {
-                write!(f, "the project is {length_bars} bars long, so a clip cannot start at bar {bar}")
+                write!(f, "the project is {length_bars} bars long, so a clip cannot start at bar {bar}; start it at bar {length_bars} or earlier")
             }
             CommandError::LandsOnClips { clip, track, to, on } => f.write_str(&lands_on_clips_words(clip, track, to, on)),
             CommandError::NoteExists(r) => write!(f, "note {} already exists in clip {}", r.note.0, r.clip.0),

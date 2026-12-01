@@ -60,6 +60,7 @@ import {
   type PlacedNote,
 } from "./pianoRoll/editing";
 import { edgeCrossed, edgeCrossedWords, PAST_THE_PROJECT_END } from "./pianoRoll/clipRoom";
+import { landsOnClipsWords, type ClipDropped } from "./pianoRoll/clipMove";
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
 import type { View } from "./pianoRoll/view";
 import {
@@ -79,7 +80,6 @@ import {
   type ProjectView,
   type Bridge,
   type ClipId,
-  type MoveClip,
   isBringBackRefused,
   NOTHING_SELECTED,
   type Selected,
@@ -706,7 +706,14 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     editOrSay(split, CLIP_NOT_SPLIT);
   }, [editOrSay, selectedClip]);
 
-  const moveClip = useCallback((move: MoveClip) => editOrSay(move, CLIP_NOT_MOVED), [editOrSay]);
+  const dropClip = useCallback(
+    (drop: ClipDropped) => {
+      if (drop.kind === "move") return editOrSay(drop.command, CLIP_NOT_MOVED);
+      const ticksPerBar = latest.current.whole?.ticksPerBar;
+      if (ticksPerBar !== undefined) setNotice(`${CLIP_NOT_MOVED}: ${landsOnClipsWords(drop.on, ticksPerBar)}`);
+    },
+    [editOrSay],
+  );
 
   const deleteClip = useCallback(() => {
     if (selectedClip !== null) editOrSay({ type: "deleteClip", clipId: selectedClip }, CLIP_NOT_DELETED);
@@ -988,7 +995,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               onSelect={selectNotes}
               onSelectClip={selectClip}
               onRenameClip={renameClip}
-              onMoveClip={moveClip}
+              onDropClip={dropClip}
               onSeek={seek}
               playing={playing}
               viewRequest={viewRequest}

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { ClipId, ClipView, EditCommand, MoveClip, NoteRef, NoteView, PadView, ProjectView } from "../bridge";
+import type { ClipId, ClipView, EditCommand, NoteRef, NoteView, PadView, ProjectView } from "../bridge";
 import { ClipStrip } from "./ClipStrip";
-import { clipsWhileMoving } from "./clipMove";
+import { clipsWhileMoving, type ClipDropped } from "./clipMove";
 import { cursorAt } from "./cursor";
 import { dragEffect, gestureOutcome, isEmptyGridGesture, pressOutcome, type Drag, type DragEffect, type PressOutcome } from "./editing";
 import {
@@ -69,7 +69,7 @@ export interface PianoRollProps {
   onSelect(selection: NoteRef[]): void;
   onSelectClip(clip: ClipId): void;
   onRenameClip(clip: ClipId, name: string): Promise<boolean>;
-  onMoveClip(move: MoveClip): void;
+  onDropClip(drop: ClipDropped): void;
   onSeek(tick: number): void;
   playing: boolean;
   viewRequest: ViewRequest;
@@ -97,7 +97,7 @@ export function PianoRoll({
   onSelect,
   onSelectClip,
   onRenameClip,
-  onMoveClip,
+  onDropClip,
   onSeek,
   playing,
   viewRequest,
@@ -126,7 +126,7 @@ export function PianoRoll({
   const clipDrag = useClipDrag({
     dragUnderway,
     context: () => ({ axis: vp, clips, ticksPerBar: project.ticksPerBar, lengthTicks: project.lengthTicks }),
-    onMove: onMoveClip,
+    onDrop: onDropClip,
   });
 
   const latest = useRef({ vp, project, selection, grid, onEdit, onSelect });

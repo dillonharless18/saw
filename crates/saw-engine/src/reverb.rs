@@ -252,6 +252,16 @@ mod tests {
         audio
     }
 
+    fn silence_through(reverb: &mut Reverb, frames: usize) -> Vec<Stereo> {
+        let mut audio = vec![Stereo::SILENCE; frames];
+        reverb.process(&mut audio);
+        audio
+    }
+
+    fn is_exact_silence(audio: &[Stereo]) -> bool {
+        audio.iter().all(|frame| *frame == Stereo::SILENCE)
+    }
+
     fn peak(audio: &[Stereo]) -> f32 {
         audio.iter().fold(0.0, |m, s| m.max(s.left.abs()).max(s.right.abs()))
     }
@@ -262,9 +272,7 @@ mod tests {
 
     #[test]
     fn silence_in_gives_exact_silence_out() {
-        let mut audio = vec![Stereo::SILENCE; A_SECOND];
-        at(ReverbSetting::AT_REST).process(&mut audio);
-        assert!(audio.iter().all(|frame| *frame == Stereo::SILENCE));
+        assert!(is_exact_silence(&silence_through(&mut at(ReverbSetting::AT_REST), A_SECOND)));
     }
 
     #[test]
@@ -282,7 +290,7 @@ mod tests {
     fn nothing_comes_out_before_the_shortest_comb_has_passed_the_impulse_on() {
         let tail = tail_of_an_impulse(&mut at(ReverbSetting::AT_REST), A_TENTH);
         let shortest = frames_at(COMB_FRAMES_AS_TUNED[0], SAMPLE_RATE);
-        assert!(tail[..shortest].iter().all(|frame| *frame == Stereo::SILENCE));
+        assert!(is_exact_silence(&tail[..shortest]));
         assert!(peak(&tail[shortest..]) > 0.0);
     }
 
@@ -296,7 +304,7 @@ mod tests {
     #[test]
     fn at_mix_zero_nothing_at_all_is_heard() {
         let tail = tail_of_an_impulse(&mut at(SILENT_MIX), A_SECOND);
-        assert!(tail.iter().all(|frame| frame.left == 0.0 && frame.right == 0.0));
+        assert!(is_exact_silence(&tail));
     }
 
     #[test]
@@ -312,10 +320,8 @@ mod tests {
         tail_of_an_impulse(&mut unchanged, A_TENTH);
         tail_of_an_impulse(&mut changed, A_TENTH);
         changed.aim_at(to);
-        let mut heard_unchanged = vec![Stereo::SILENCE; A_TENTH];
-        let mut heard_changed = vec![Stereo::SILENCE; A_TENTH];
-        unchanged.process(&mut heard_unchanged);
-        changed.process(&mut heard_changed);
+        let heard_unchanged = silence_through(&mut unchanged, A_TENTH);
+        let heard_changed = silence_through(&mut changed, A_TENTH);
         (heard_unchanged, heard_changed)
     }
 
@@ -327,7 +333,7 @@ mod tests {
             assert!(peak(&difference) > HEARD, "{to:?} is heard");
             assert!(difference[0].left.abs().max(difference[0].right.abs()) < SMOOTH, "{to:?} starts from where it was");
             let steps_allowed = steps_allowed_after_a_change(&unchanged, ReverbSetting::AT_REST, to);
-        assert!(largest_step(&changed) <= steps_allowed, "{to:?} steps by {} against {steps_allowed}", largest_step(&changed));
+            assert!(largest_step(&changed) <= steps_allowed, "{to:?} steps by {} against {steps_allowed}", largest_step(&changed));
         }
     }
 
@@ -337,9 +343,7 @@ mod tests {
         tail_of_an_impulse(&mut reverb, A_TENTH);
         reverb.aim_at(LARGE);
         reverb.reset();
-        let mut audio = vec![Stereo::SILENCE; A_SECOND];
-        reverb.process(&mut audio);
-        assert!(audio.iter().all(|frame| *frame == Stereo::SILENCE));
+        assert!(is_exact_silence(&silence_through(&mut reverb, A_SECOND)));
         assert_eq!(reverb.now, LARGE);
     }
 
@@ -357,7 +361,7 @@ mod tests {
     #[test]
     fn a_long_tail_ends_in_exact_silence_rather_than_running_on_in_ever_smaller_numbers() {
         let tail = tail_of_an_impulse(&mut at(SMALL), 20 * A_SECOND);
-        assert!(tail[19 * A_SECOND..].iter().all(|frame| *frame == Stereo::SILENCE));
+        assert!(is_exact_silence(&tail[19 * A_SECOND..]));
     }
 
     #[test]

@@ -95,7 +95,7 @@ struct PairFile {
 }
 
 pub(crate) fn items_held(kept: &SetAside) -> usize {
-    kept.proposal.variations.iter().flat_map(|v| &v.parts).map(|part| part.added.len() + part.removed.len() + part.paired.len()).sum()
+    kept.proposal.all_parts().map(|part| part.added.len() + part.removed.len() + part.paired.len()).sum()
 }
 
 pub(crate) fn kept_from_files(files: Vec<KeptFile>) -> Result<Vec<SetAside>, String> {

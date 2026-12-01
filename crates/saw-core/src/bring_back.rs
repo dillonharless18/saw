@@ -89,7 +89,7 @@ impl fmt::Display for BroughtBack {
 }
 
 pub(crate) fn rebuilt(project: &Project, kept: &Proposal) -> Result<Vec<Variation>, BringBackError> {
-    let parts = kept.variations.iter().flat_map(|v| &v.parts);
+    let parts = kept.all_parts();
     if let Some(gone) = parts.clone().find(|part| project.track_with(part.track).is_none()) {
         return Err(BringBackError::TrackGone { name: gone.track_name.clone() });
     }
@@ -211,7 +211,7 @@ pub(crate) fn listed(kept: &[KeptNow], ticks_per_bar: u64, now: SystemTime) -> S
 
 fn kept_in_words(KeptNow { kept, can_bring_back }: &KeptNow, ticks_per_bar: u64, now: SystemTime) -> String {
     let proposal = &kept.proposal;
-    let parts: Vec<&Part> = proposal.variations.iter().flat_map(|v| &v.parts).collect();
+    let parts: Vec<&Part> = proposal.all_parts().collect();
     let labels: Vec<String> = proposal.variations.iter().filter(|v| v.label != PLAIN).map(|v| quoted_name(&v.label)).collect();
     let variations = if labels.is_empty() { String::new() } else { format!("{}, ", join_with_and(&labels)) };
     let tracks = join_with_and(&first_seen(parts.iter().map(|part| quoted_name(&part.track_name))));

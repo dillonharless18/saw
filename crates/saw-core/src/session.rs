@@ -199,7 +199,7 @@ impl Proposal {
         })
     }
 
-    fn all_parts(&self) -> impl Iterator<Item = &Part> + Clone {
+    pub(crate) fn all_parts(&self) -> impl Iterator<Item = &Part> + Clone {
         self.variations.iter().flat_map(|v| &v.parts)
     }
 
@@ -259,15 +259,15 @@ impl Proposal {
     }
 
     fn reaches_past(&self, end_tick: u64) -> bool {
-        self.variations.iter().flat_map(|v| &v.parts).any(|part| part.end_tick > end_tick)
+        self.all_parts().any(|part| part.end_tick > end_tick)
     }
 
     fn writes_to(&self, track: TrackId) -> bool {
-        self.variations.iter().flat_map(|v| &v.parts).any(|part| part.track == track)
+        self.all_parts().any(|part| part.track == track)
     }
 
     pub(crate) fn notes_held(&self) -> usize {
-        self.variations.iter().flat_map(|v| &v.parts).map(Part::notes_held).sum()
+        self.all_parts().map(Part::notes_held).sum()
     }
 }
 

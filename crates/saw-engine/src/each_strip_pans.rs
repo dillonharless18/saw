@@ -45,6 +45,12 @@ fn rights(frames: &[Frame]) -> impl Iterator<Item = Stereo> + '_ {
     outs(frames).map(|out| Stereo { left: 0.0, right: out.right })
 }
 
+fn assert_three_db_up_on(own_side: impl Fn(Stereo) -> f32, panned: &[Frame], centre: &[Frame]) {
+    for (at, (panned, centre)) in panned.iter().zip(centre).enumerate() {
+        assert!((own_side(panned.out) - own_side(centre.out) * SQRT_2).abs() <= ROUNDING, "frame {at}: {:?}", panned.out);
+    }
+}
+
 #[test]
 fn an_instrument_track_panned_hard_left_is_silent_on_the_right_and_three_db_up_on_the_left() {
     let (p, track) = one_synth_track();
@@ -54,9 +60,7 @@ fn an_instrument_track_panned_hard_left_is_silent_on_the_right_and_three_db_up_o
 
     assert_eq!(peak(rights(&hard_left)), 0.0, "the right channel is silent");
     assert!(peak(lefts(&hard_left)) > HEARD, "the left channel is heard");
-    for (at, (hard_left, centre)) in hard_left.iter().zip(&centre).enumerate() {
-        assert!((hard_left.out.left - centre.out.left * SQRT_2).abs() <= ROUNDING, "frame {at}: {:?}", hard_left.out);
-    }
+    assert_three_db_up_on(|out| out.left, &hard_left, &centre);
 }
 
 #[test]
@@ -67,9 +71,7 @@ fn an_instrument_track_panned_hard_right_is_silent_on_the_left_and_three_db_up_o
 
     assert_eq!(peak(lefts(&hard_right)), 0.0, "the left channel is silent");
     assert!(peak(rights(&hard_right)) > HEARD, "the right channel is heard");
-    for (at, (hard_right, centre)) in hard_right.iter().zip(&centre).enumerate() {
-        assert!((hard_right.out.right - centre.out.right * SQRT_2).abs() <= ROUNDING, "frame {at}: {:?}", hard_right.out);
-    }
+    assert_three_db_up_on(|out| out.right, &hard_right, &centre);
 }
 
 #[test]

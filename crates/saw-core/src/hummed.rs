@@ -10,17 +10,18 @@ const SOFTEST_VELOCITY: u8 = 60;
 const LOUDEST_VELOCITY: u8 = 110;
 const EVEN_VELOCITY: u8 = 85;
 const SILENCE_DB: f64 = -120.0;
+const LOUDER_THAN_ANY_DB: f64 = 120.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct SungNote {
+pub struct PlacedSungNote {
     pub start_frame: u64,
     pub end_frame: u64,
     pub pitch: f32,
     pub loudness: f32,
 }
 
-pub fn hummed_pass(sung: &[SungNote], frames_a_second: u32, project: &Project, track: &Track, key_snap: bool) -> Vec<Note> {
-    let timed = long_enough(ended_before_the_next(long_enough(in_ticks(sung, frames_a_second, project))));
+pub fn hummed_pass(sung: &[PlacedSungNote], sample_rate: u32, project: &Project, track: &Track, key_snap: bool) -> Vec<Note> {
+    let timed = long_enough(ended_before_the_next(long_enough(in_ticks(sung, sample_rate, project))));
     let tuning = tuning_offset(&timed);
     let key = project.key().filter(|_| key_snap);
     let rounded = timed.iter().map(|note| nearest_note(note.pitch - tuning, key)).collect();
@@ -48,19 +49,19 @@ impl Timed {
     }
 }
 
-fn in_ticks(sung: &[SungNote], frames_a_second: u32, project: &Project) -> Vec<Timed> {
-    let mut timed: Vec<Timed> = sung
+fn in_ticks(sung: &[PlacedSungNote], sample_rate: u32, project: &Project) -> Vec<Timed> {
+    let mut in_order = sung.to_vec();
+    in_order.sort_by_key(|note| note.start_frame);
+    in_order
         .iter()
         .filter(|note| note.pitch.is_finite())
         .map(|note| Timed {
-            start_tick: project.tick_at_frame(note.start_frame, frames_a_second),
-            end_tick: project.tick_at_frame(note.end_frame, frames_a_second),
+            start_tick: project.tick_at_frame(note.start_frame, sample_rate),
+            end_tick: project.tick_at_frame(note.end_frame, sample_rate),
             pitch: note.pitch as f64,
             loudness: note.loudness as f64,
         })
-        .collect();
-    timed.sort_by_key(|note| note.start_tick);
-    timed
+        .collect()
 }
 
 fn long_enough(notes: Vec<Timed>) -> Vec<Timed> {
@@ -85,6 +86,7 @@ fn nearest_note(pitch: f64, key: Option<Key>) -> u8 {
     match key {
         None => pitch.round().clamp(0.0, MIDI_MAX as f64) as u8,
         Some(key) => (0..=MIDI_MAX)
+            .rev()
             .filter(|&note| key.contains(note))
             .min_by(|a, b| (pitch - *a as f64).abs().total_cmp(&(pitch - *b as f64).abs()))
             .unwrap_or(0),
@@ -116,20 +118,18 @@ fn velocities(notes: &[Timed]) -> Vec<u8> {
     let spread = (LOUDEST_VELOCITY - SOFTEST_VELOCITY) as f64;
     levels
         .into_iter()
-        .map(|level| match loudest > quietest {
-            true => SOFTEST_VELOCITY + ((level - quietest) / (loudest - quietest) * spread).round() as u8,
-            false => EVEN_VELOCITY,
-        })
+        .map(|level| if loudest > quietest { SOFTEST_VELOCITY + ((level - quietest) / (loudest - quietest) * spread).round() as u8 } else { EVEN_VELOCITY })
         .collect()
 }
 
 fn decibels(loudness: f64) -> f64 {
-    (20.0 * loudness.log10()).max(SILENCE_DB)
+    let level = 20.0 * loudness.log10();
+    if level.is_nan() { SILENCE_DB } else { level.clamp(SILENCE_DB, LOUDER_THAN_ANY_DB) }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{SungNote, hummed_pass};
+    use super::{PlacedSungNote, hummed_pass};
     use crate::{Command, Key, Note, PPQ, Project, Sound, TimeSignature, Track};
 
     const FRAMES_A_SECOND: u32 = 48_000;
@@ -141,15 +141,15 @@ mod tests {
     const C_SHARP_4: u8 = 61;
     const D4: u8 = 62;
 
-    fn sung(pitch: f32, from_beat: u64, beats: u64) -> SungNote {
+    fn sung(pitch: f32, from_beat: u64, beats: u64) -> PlacedSungNote {
         sung_at(pitch, from_beat * FRAMES_A_BEAT, (from_beat + beats) * FRAMES_A_BEAT, EVEN)
     }
 
-    fn sung_at(pitch: f32, start_frame: u64, end_frame: u64, loudness: f32) -> SungNote {
-        SungNote { start_frame, end_frame, pitch, loudness }
+    fn sung_at(pitch: f32, start_frame: u64, end_frame: u64, loudness: f32) -> PlacedSungNote {
+        PlacedSungNote { start_frame, end_frame, pitch, loudness }
     }
 
-    fn one_after_another(pitches: &[f32]) -> Vec<SungNote> {
+    fn one_after_another(pitches: &[f32]) -> Vec<PlacedSungNote> {
         (0..).zip(pitches).map(|(beat, &pitch)| sung(pitch, beat, 1)).collect()
     }
 
@@ -169,7 +169,7 @@ mod tests {
         project.track_with(id).unwrap().clone()
     }
 
-    fn pass(sung: &[SungNote], project: &Project, sound: Sound, key_snap: bool) -> Vec<Note> {
+    fn pass(sung: &[PlacedSungNote], project: &Project, sound: Sound, key_snap: bool) -> Vec<Note> {
         hummed_pass(sung, FRAMES_A_SECOND, project, &track_playing(sound), key_snap)
     }
 
@@ -226,9 +226,9 @@ mod tests {
     }
 
     #[test]
-    fn a_pitch_halfway_between_two_notes_of_the_key_snaps_to_the_lower() {
+    fn a_pitch_halfway_between_two_notes_of_the_key_snaps_up_as_a_halfway_semitone_rounds_up() {
         let only_c_sharps = one_after_another(&[61.0, 61.0]);
-        assert_eq!(pitches(&pass(&only_c_sharps, &in_c_major(), Sound::Synth, true)), [C4, C4]);
+        assert_eq!(pitches(&pass(&only_c_sharps, &in_c_major(), Sound::Synth, true)), [D4, D4]);
     }
 
     #[test]
@@ -264,10 +264,23 @@ mod tests {
     #[test]
     fn the_loudest_note_gets_110_and_the_quietest_60() {
         let loudnesses = [0.1, 0.4, 1.0, 0.2];
-        let sung: Vec<SungNote> = (0..).zip(loudnesses).map(|(beat, loudness)| sung_at(60.0, beat * FRAMES_A_BEAT, (beat + 1) * FRAMES_A_BEAT, loudness)).collect();
+        let sung: Vec<PlacedSungNote> = (0..).zip(loudnesses).map(|(beat, loudness)| sung_at(60.0, beat * FRAMES_A_BEAT, (beat + 1) * FRAMES_A_BEAT, loudness)).collect();
         let velocities = velocities(&pass(&sung, &project(), Sound::Synth, false));
         assert_eq!((velocities[0], velocities[2]), (60, 110));
         assert!(velocities[3] > 60 && velocities[3] < velocities[1] && velocities[1] < 110, "{velocities:?}");
+    }
+
+    #[test]
+    fn velocity_follows_loudness_in_decibels_so_a_note_halfway_in_decibels_gets_85() {
+        let ten_decibels_apart = [0.1, 0.316_227_77, 1.0];
+        let sung: Vec<PlacedSungNote> = (0..).zip(ten_decibels_apart).map(|(beat, loudness)| sung_at(60.0, beat * FRAMES_A_BEAT, (beat + 1) * FRAMES_A_BEAT, loudness)).collect();
+        assert_eq!(velocities(&pass(&sung, &project(), Sound::Synth, false)), [60, 85, 110]);
+    }
+
+    #[test]
+    fn a_note_of_endless_loudness_is_the_loudest_and_the_rest_still_scale() {
+        let sung = [sung_at(60.0, 0, FRAMES_A_BEAT, 0.5), sung_at(62.0, FRAMES_A_BEAT, 2 * FRAMES_A_BEAT, f32::INFINITY)];
+        assert_eq!(velocities(&pass(&sung, &project(), Sound::Synth, false)), [60, 110]);
     }
 
     #[test]
@@ -288,12 +301,29 @@ mod tests {
     }
 
     #[test]
+    fn a_note_of_no_loudness_or_less_than_none_counts_as_silent() {
+        let sung = [sung_at(60.0, 0, FRAMES_A_BEAT, f32::NAN), sung_at(62.0, FRAMES_A_BEAT, 2 * FRAMES_A_BEAT, -0.5), sung_at(64.0, 2 * FRAMES_A_BEAT, 3 * FRAMES_A_BEAT, 0.5)];
+        assert_eq!(velocities(&pass(&sung, &project(), Sound::Synth, false)), [60, 60, 110]);
+    }
+
+    #[test]
     fn frames_become_the_ticks_the_project_gives() {
         let project = project();
         let (start_frame, end_frame) = (30_001, 77_777);
         let notes = pass(&[sung_at(60.0, start_frame, end_frame, EVEN)], &project, Sound::Synth, false);
         let start_tick = project.tick_at_frame(start_frame, FRAMES_A_SECOND);
         let end_tick = project.tick_at_frame(end_frame, FRAMES_A_SECOND);
+        assert_eq!(notes, [Note::new(60, start_tick, end_tick - start_tick, 85)]);
+    }
+
+    #[test]
+    fn frames_become_the_ticks_the_project_gives_at_its_own_tempo() {
+        let slower = Project::new(90.0, TimeSignature::new(3, 4));
+        let (start_frame, end_frame) = (30_001, 77_777);
+        let notes = pass(&[sung_at(60.0, start_frame, end_frame, EVEN)], &slower, Sound::Synth, false);
+        let start_tick = slower.tick_at_frame(start_frame, FRAMES_A_SECOND);
+        let end_tick = slower.tick_at_frame(end_frame, FRAMES_A_SECOND);
+        assert_eq!((start_tick, end_tick), (900, 2333));
         assert_eq!(notes, [Note::new(60, start_tick, end_tick - start_tick, 85)]);
     }
 
@@ -320,10 +350,11 @@ mod tests {
     }
 
     #[test]
-    fn a_note_cut_shorter_than_a_32nd_by_the_next_is_dropped() {
+    fn a_note_cut_shorter_than_a_32nd_by_the_next_is_dropped_whatever_order_they_come_in() {
         let starting_together = [sung_at(60.0, 0, FRAMES_A_BEAT, EVEN), sung_at(62.0, 10, FRAMES_A_BEAT, EVEN)];
-        let notes = pass(&starting_together, &project(), Sound::Synth, false);
-        assert_eq!(pitches(&notes), [62]);
+        let given_backwards = [starting_together[1], starting_together[0]];
+        assert_eq!(pitches(&pass(&starting_together, &project(), Sound::Synth, false)), [62]);
+        assert_eq!(pitches(&pass(&given_backwards, &project(), Sound::Synth, false)), [62]);
     }
 
     #[test]

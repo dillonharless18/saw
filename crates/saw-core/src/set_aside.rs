@@ -73,6 +73,7 @@ mod tests {
             bars_taken: vec![(0, 3_840)],
             removed: (0..removed as u32).map(|n| NoteRef { clip: ClipId(2), note: NoteId(n) }).collect(),
             added: (0..added as u64).map(|n| Note::new(60, n, 1, 100)).collect(),
+            paired: Vec::new(),
             track_name: "Synth".to_string(),
             changed: Changed::default(),
         };

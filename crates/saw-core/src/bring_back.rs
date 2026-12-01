@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::time::SystemTime;
 
@@ -6,7 +6,7 @@ use crate::notation::{bars_long, join_with_and, quoted_name};
 use crate::session::PLAIN;
 use crate::set_aside::{KeptNow, WhySetAside};
 use crate::transform::whole_bars_holding;
-use crate::{Changed, Note, NoteRef, Part, Project, Proposal, Takes, TimelineNote, Variation};
+use crate::{Note, NoteRef, Part, Project, Proposal, Takes, TimelineNote, Variation};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BringBackError {
@@ -168,8 +168,10 @@ impl NotesNow {
     fn over_its_bars(&self, part: &Part) -> Repaired {
         let in_its_bars = |n: &&TimelineNote| part.bars_taken.iter().any(|&(start, end)| (start..end).contains(&n.start_tick));
         let taken_now: Vec<TimelineNote> = self.notes.iter().filter(|n| n.track == part.track).filter(in_its_bars).copied().collect();
-        let changed = Changed::over_bars(&taken_now, &part.added);
-        Repaired { part: Part { removed: taken_now.iter().map(|n| n.id).collect(), changed, ..part.clone() }, taken_now }
+        let removed: Vec<NoteRef> = taken_now.iter().map(|n| n.id).collect();
+        let still_there: HashSet<NoteRef> = removed.iter().copied().collect();
+        let paired = part.paired.iter().filter(|(old, _)| still_there.contains(old)).copied().collect();
+        Repaired { part: Part { removed, paired, ..part.clone() }.retallied(&taken_now), taken_now }
     }
 
     fn with_the_pairs_still_there(&self, part: &Part) -> Option<Repaired> {
@@ -184,9 +186,10 @@ impl NotesNow {
         }
         let starts = taken_now.iter().map(|n| n.start_tick).chain(proposed.iter().map(|n| n.start_tick));
         let (start_tick, end_tick) = whole_bars_holding(starts, self.ticks_per_bar);
-        let removed = taken_now.iter().map(|n| n.id).collect();
-        let changed = Changed::paired(&taken_now, &proposed);
-        Some(Repaired { part: Part { start_tick, end_tick, removed, added: proposed, changed, ..part.clone() }, taken_now })
+        let removed: Vec<NoteRef> = taken_now.iter().map(|n| n.id).collect();
+        let paired = removed.iter().copied().zip(proposed.iter().copied()).collect();
+        let part = Part { start_tick, end_tick, removed, added: proposed, paired, ..part.clone() };
+        Some(Repaired { part: part.retallied(&taken_now), taken_now })
     }
 }
 
@@ -234,7 +237,8 @@ fn kept_in_words(KeptNow { kept, can_bring_back }: &KeptNow, ticks_per_bar: u64,
     let why = why_in_words(kept.why);
     let ago = ago_in_words(kept.set_aside_at, now);
     let whether = whether_in_words(can_bring_back);
-    format!("{}: {variations}{tracks}, {bars}; {why} {ago}; {whether}", proposal.id)
+    let shown = proposal.chosen().changes_in_words();
+    format!("{}: {variations}{tracks}, {bars}; the card shows {shown}; {why} {ago}; {whether}", proposal.id)
 }
 
 fn whether_in_words(can_bring_back: &Result<(), BringBackError>) -> String {

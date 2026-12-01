@@ -208,3 +208,35 @@ fn a_proposal_that_changes_nothing_says_so_in_words() {
 
     assert_eq!(s.proposal().unwrap().chosen().changes_in_words(), "no note changes");
 }
+
+#[test]
+fn a_write_joining_a_transform_keeps_the_transformed_notes_paired_with_their_old_selves() {
+    let mut s = synth_with_c4_and_e4_in_bar_3_and_g4_in_bar_4();
+    let id = s.transform_notes(bar_3_of("Synth"), Transform::Transpose { semitones: 2 }).unwrap().id;
+
+    s.write_notes(NotesWrite { into: Some(id), ..NotesWrite::new("Synth", 4, 4, "") }).unwrap();
+
+    assert_eq!(open_rows(&s), [row("Synth", 3, &[("removed", 1), ("transposed", 2)])]);
+}
+
+#[test]
+fn a_joined_transform_brought_back_keeps_its_notes_paired() {
+    let mut s = synth_with_c4_and_e4_in_bar_3_and_g4_in_bar_4();
+    let id = s.transform_notes(bar_3_of("Synth"), Transform::Transpose { semitones: 2 }).unwrap().id;
+    s.write_notes(NotesWrite { into: Some(id), ..NotesWrite::new("Synth", 4, 4, "") }).unwrap();
+    s.reject();
+
+    s.bring_back(id).unwrap();
+
+    assert_eq!(open_rows(&s), [row("Synth", 3, &[("removed", 1), ("transposed", 2)])]);
+}
+
+#[test]
+fn the_cycle_adds_no_repeats_to_count() {
+    let mut s = synth_with_c4_and_e4_in_bar_3_and_g4_in_bar_4();
+    s.edit(vec![Command::SetLoop { start_tick: BAR_3, end_tick: BAR_3 + BAR }]).unwrap();
+
+    s.transform_notes(TransformTarget::Bars { track: "Synth", start_bar: 1, end_bar: 4 }, Transform::ChangeVelocity { amount: 10 }).unwrap();
+
+    assert_eq!(open_rows(&s), [row("Synth", 3, &[("louder", 3)])]);
+}

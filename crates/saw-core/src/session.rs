@@ -34,6 +34,7 @@ pub struct Part {
     pub bars_taken: Vec<(u64, u64)>,
     pub removed: Vec<NoteRef>,
     pub added: Vec<Note>,
+    pub paired: Vec<(NoteRef, Note)>,
     pub track_name: String,
     pub changed: Changed,
 }
@@ -48,9 +49,9 @@ impl Part {
     }
 
     fn taking(takes: Takes, track: &Track, (start_tick, end_tick): (u64, u64), taken: &[TimelineNote], added: Vec<Note>) -> Part {
-        let (bars_taken, changed) = match takes {
-            Takes::Bars => (vec![(start_tick, end_tick)], Changed::over_bars(taken, &added)),
-            Takes::Notes => (Vec::new(), Changed::paired(taken, &added)),
+        let (bars_taken, paired) = match takes {
+            Takes::Bars => (vec![(start_tick, end_tick)], Vec::new()),
+            Takes::Notes => (Vec::new(), taken.iter().map(|n| n.id).zip(added.iter().copied()).collect()),
         };
         Part {
             track: track.id,
@@ -60,9 +61,16 @@ impl Part {
             bars_taken,
             removed: taken.iter().map(|n| n.id).collect(),
             added,
+            paired,
             track_name: track.name.clone(),
-            changed,
+            changed: Changed::default(),
         }
+        .retallied(taken)
+    }
+
+    pub(crate) fn retallied(self, taken: &[TimelineNote]) -> Part {
+        let changed = Changed::tallied(&self.paired, taken, &self.added);
+        Part { changed, ..self }
     }
 
     pub(crate) fn stretches_rewritten(&self) -> Vec<(u64, u64)> {

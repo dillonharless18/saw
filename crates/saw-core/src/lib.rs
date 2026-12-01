@@ -471,7 +471,9 @@ impl Project {
         let mut added: Vec<Note> = earlier.added.into_iter().filter(|n| !rewritten.contains(&n.start_tick)).collect();
         added.extend(later.added);
         added.sort_by_key(|n| (n.start_tick, n.pitch));
-        let changed = Changed::over_bars(&self.first_heard(&removed), &added);
+        let still_paired = |(old, new): &(NoteRef, Note)| !rewritten_notes.contains(old) && !rewritten.contains(&new.start_tick);
+        let paired: Vec<(NoteRef, Note)> = earlier.paired.iter().filter(|pair| still_paired(pair)).chain(&later.paired).copied().collect();
+        let taken = self.first_heard(&removed);
         Part {
             start_tick: earlier.start_tick.min(later.start_tick),
             end_tick: earlier.end_tick.max(later.end_tick),
@@ -479,9 +481,10 @@ impl Project {
             bars_taken,
             removed,
             added,
-            changed,
+            paired,
             ..earlier
         }
+        .retallied(&taken)
     }
 
     fn first_heard(&self, notes: &[NoteRef]) -> Vec<TimelineNote> {
@@ -703,7 +706,7 @@ pub mod storage;
 mod transform;
 
 pub use bring_back::{BringBackError, BroughtBack};
-pub use change::{Changed, KINDS_OF_CHANGE, KindCount, KindOfChange, NoteChange, kind_named};
+pub use change::{Changed, KINDS_OF_CHANGE, KindCount, KindOfChange};
 pub use commands::{BarSpan, Command, CommandError};
 pub use drag::LiveSetting;
 pub use glide::{GlideTime, MAX_GLIDE_MS};

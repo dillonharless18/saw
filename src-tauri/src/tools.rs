@@ -1,7 +1,7 @@
 use std::time::SystemTime;
 
 use saw_core::{
-    BarsCopied, BarsCopy, BringBackError, ClipChange, ClipId, CycleAsked, Key, KeyChange, MixChange, NoteRef, NotesWrite, ProjectSettings, Proposal, Session, SettingsChange, Track, TrackChange, TrackId, Transform,
+    BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, CycleAsked, Key, KeyChange, MixChange, NoteRef, NotesWrite, ProjectSettings, Proposal, Session, SettingsChange, Track, TrackChange, TrackId, Transform,
     TransformTarget, Variation, quoted_name,
 };
 use serde::{Deserialize, Serialize};
@@ -443,7 +443,7 @@ fn on_the_card(variation: &Variation) -> String {
     format!(" The card shows: {}.", variation.changes_in_words())
 }
 
-fn copied_on_the_card(proposal: Option<&Proposal>, variation: &Option<String>) -> String {
+fn copied_on_the_card(proposal: Option<&Proposal>, variation: Option<&str>) -> String {
     proposal.map(|open| on_the_card(variation_written(open, label_of(variation)))).unwrap_or_default()
 }
 
@@ -473,7 +473,7 @@ fn copy_summary(copied: &BarsCopied) -> String {
 pub(crate) fn copy_bars(state: tauri::State<'_, AppState>, copy: BarsCopyDto) -> Result<WriteResult, String> {
     let mut session = lock(&state.session, "session")?;
     let copied = session.copy_bars(copy.as_copy()).map_err(|e| e.to_string())?;
-    let summary = copy_summary(&copied) + &copied_on_the_card(session.proposal(), &copy.variation);
+    let summary = copy_summary(&copied) + &copied_on_the_card(session.proposal(), copy.variation.as_deref());
     play_session(&state, &session)?;
     Ok(WriteResult::of(summary, &session))
 }
@@ -502,12 +502,12 @@ impl NotesWriteDto {
     }
 
     fn variation_label(&self) -> &str {
-        label_of(&self.variation)
+        label_of(self.variation.as_deref())
     }
 }
 
-fn label_of(variation: &Option<String>) -> &str {
-    variation.as_deref().map(str::trim).unwrap_or("")
+fn label_of(variation: Option<&str>) -> &str {
+    variation.map(str::trim).unwrap_or("")
 }
 
 fn variation_written<'a>(proposal: &'a Proposal, label: &str) -> &'a Variation {
@@ -643,8 +643,13 @@ pub(crate) fn reject_proposal(state: tauri::State<'_, AppState>) -> Result<Proje
 pub(crate) fn bring_back(state: tauri::State<'_, AppState>, id: u32) -> Result<WriteResult, BringBackRefused> {
     let mut session = lock(&state.session, "session")?;
     let brought = session.bring_back(id).map_err(|refusal| BringBackRefused::of(&refusal))?;
+    let summary = brought_back_summary(&brought, session.proposal());
     play_session(&state, &session)?;
-    Ok(WriteResult::of(brought.to_string(), &session))
+    Ok(WriteResult::of(summary, &session))
+}
+
+fn brought_back_summary(brought: &BroughtBack, open: Option<&Proposal>) -> String {
+    brought.to_string() + &open.map(|open| on_the_card(open.chosen())).unwrap_or_default()
 }
 
 #[derive(Serialize, Debug, PartialEq, Eq)]
@@ -1283,10 +1288,23 @@ mod tests {
         let copy = |variation| BarsCopy { track: Some("Synth"), from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, variation, into: None };
         session.copy_bars(copy(None)).unwrap();
 
-        let told = copied_on_the_card(session.proposal(), &None);
+        let told = copied_on_the_card(session.proposal(), None);
 
         assert_eq!(told, " The card shows: \"Synth\": 18 note(s) (9 new, 9 removed).");
-        assert_eq!(copied_on_the_card(None, &None), "");
+        assert_eq!(copied_on_the_card(None, None), "");
+    }
+
+    #[test]
+    fn a_proposal_brought_back_is_told_with_what_its_card_shows() {
+        let mut session = demo_session();
+        let id = session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap().id;
+        session.reject();
+        let brought = session.bring_back(id).unwrap();
+
+        let told = brought_back_summary(&brought, session.proposal());
+
+        assert_eq!(told, format!("{brought} The card shows: \"Synth\": 11 note(s) (2 new, 9 removed)."));
+        assert_eq!(brought_back_summary(&brought, None), brought.to_string());
     }
 
     const ODD_TRACK: &str = "Lead \"x\"\n<y>";

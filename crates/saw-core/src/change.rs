@@ -1,12 +1,12 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use crate::notation::quoted_name;
 use crate::transform::as_it_is;
-use crate::{Note, Part, TimelineNote};
+use crate::{Note, NoteRef, Part, TimelineNote};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NoteChange {
+pub struct NoteBeforeAndAfter {
     pub before: Option<TimelineNote>,
     pub after: Option<Note>,
 }
@@ -14,7 +14,7 @@ pub struct NoteChange {
 pub struct KindOfChange {
     pub name: &'static str,
     pub wording: &'static str,
-    pub test: fn(&NoteChange) -> bool,
+    pub test: fn(&NoteBeforeAndAfter) -> bool,
 }
 
 impl PartialEq for KindOfChange {
@@ -42,39 +42,39 @@ pub const KINDS_OF_CHANGE: [KindOfChange; 8] = [
     KindOfChange { name: "quieter", wording: "quieter", test: is_quieter },
 ];
 
-fn is_new(change: &NoteChange) -> bool {
+fn is_new(change: &NoteBeforeAndAfter) -> bool {
     change.before.is_none() && change.after.is_some()
 }
 
-fn is_removed(change: &NoteChange) -> bool {
+fn is_removed(change: &NoteBeforeAndAfter) -> bool {
     change.before.is_some() && change.after.is_none()
 }
 
-fn kept_but(change: &NoteChange, differs: fn(&TimelineNote, &Note) -> bool) -> bool {
+fn kept_but(change: &NoteBeforeAndAfter, differs: fn(&TimelineNote, &Note) -> bool) -> bool {
     change.before.zip(change.after).is_some_and(|(before, after)| differs(&before, &after))
 }
 
-fn is_moved(change: &NoteChange) -> bool {
+fn is_moved(change: &NoteBeforeAndAfter) -> bool {
     kept_but(change, |before, after| before.start_tick != after.start_tick)
 }
 
-fn is_transposed(change: &NoteChange) -> bool {
+fn is_transposed(change: &NoteBeforeAndAfter) -> bool {
     kept_but(change, |before, after| !before.sound.is_kit() && before.pitch != after.pitch)
 }
 
-fn is_on_another_pad(change: &NoteChange) -> bool {
+fn is_on_another_pad(change: &NoteBeforeAndAfter) -> bool {
     kept_but(change, |before, after| before.sound.is_kit() && before.pitch != after.pitch)
 }
 
-fn is_longer_or_shorter(change: &NoteChange) -> bool {
+fn is_longer_or_shorter(change: &NoteBeforeAndAfter) -> bool {
     kept_but(change, |before, after| before.duration_ticks != after.duration_ticks)
 }
 
-fn is_louder(change: &NoteChange) -> bool {
+fn is_louder(change: &NoteBeforeAndAfter) -> bool {
     kept_but(change, |before, after| after.velocity > before.velocity)
 }
 
-fn is_quieter(change: &NoteChange) -> bool {
+fn is_quieter(change: &NoteBeforeAndAfter) -> bool {
     kept_but(change, |before, after| after.velocity < before.velocity)
 }
 
@@ -91,7 +91,7 @@ pub struct Changed {
 }
 
 impl Changed {
-    pub(crate) fn of(changes: impl IntoIterator<Item = NoteChange>) -> Changed {
+    pub(crate) fn of(changes: impl IntoIterator<Item = NoteBeforeAndAfter>) -> Changed {
         let (notes, counts) = changes.into_iter().fold((0, [0; KINDS_OF_CHANGE.len()]), |(notes, mut counts), change| {
             let kinds: Vec<usize> = KINDS_OF_CHANGE.iter().enumerate().filter(|(_, kind)| (kind.test)(&change)).map(|(place, _)| place).collect();
             kinds.iter().for_each(|&place| counts[place] += 1);
@@ -101,21 +101,33 @@ impl Changed {
         Changed { notes, kinds }
     }
 
-    pub(crate) fn paired(before: &[TimelineNote], after: &[Note]) -> Changed {
-        Changed::of(before.iter().zip(after).map(|(before, after)| NoteChange { before: Some(*before), after: Some(*after) }))
-    }
-
-    pub(crate) fn over_bars(before: &[TimelineNote], after: &[Note]) -> Changed {
-        let staying = in_both(before, after);
-        let gone = unmatched(before, as_it_is, staying.clone()).map(|before| NoteChange { before: Some(*before), after: None });
-        let new = unmatched(after, |note| *note, staying).map(|after| NoteChange { before: None, after: Some(*after) });
-        Changed::of(gone.chain(new))
+    pub(crate) fn tallied(paired: &[(NoteRef, Note)], taken: &[TimelineNote], added: &[Note]) -> Changed {
+        let taken_by_ref: HashMap<NoteRef, TimelineNote> = taken.iter().map(|note| (note.id, *note)).collect();
+        let pairs: Vec<(TimelineNote, Note)> = paired.iter().filter_map(|(old, new)| Some((*taken_by_ref.get(old)?, *new))).collect();
+        let paired_old: HashSet<NoteRef> = pairs.iter().map(|(old, _)| old.id).collect();
+        let unpaired_old: Vec<TimelineNote> = taken.iter().filter(|note| !paired_old.contains(&note.id)).copied().collect();
+        let unpaired_new: Vec<Note> = unmatched(added, |note| *note, counted(pairs.iter().map(|(_, new)| *new))).copied().collect();
+        let kept = pairs.iter().map(|(before, after)| NoteBeforeAndAfter { before: Some(*before), after: Some(*after) });
+        Changed::of(kept.chain(over_bars(&unpaired_old, &unpaired_new)))
     }
 }
 
+fn over_bars(before: &[TimelineNote], after: &[Note]) -> Vec<NoteBeforeAndAfter> {
+    let staying = in_both(before, after);
+    let gone = unmatched(before, as_it_is, staying.clone()).map(|before| NoteBeforeAndAfter { before: Some(*before), after: None });
+    let new = unmatched(after, |note| *note, staying).map(|after| NoteBeforeAndAfter { before: None, after: Some(*after) });
+    gone.chain(new).collect()
+}
+
+fn counted(notes: impl Iterator<Item = Note>) -> HashMap<Note, usize> {
+    notes.fold(HashMap::new(), |mut counts, note| {
+        *counts.entry(note).or_default() += 1;
+        counts
+    })
+}
+
 fn in_both(before: &[TimelineNote], after: &[Note]) -> HashMap<Note, usize> {
-    let mut unclaimed: HashMap<Note, usize> = HashMap::new();
-    before.iter().for_each(|note| *unclaimed.entry(as_it_is(note)).or_default() += 1);
+    let mut unclaimed = counted(before.iter().map(as_it_is));
     after.iter().fold(HashMap::new(), |mut both, note| {
         if let Some(left) = unclaimed.get_mut(note).filter(|left| **left > 0) {
             *left -= 1;
@@ -135,10 +147,6 @@ fn unmatched<T>(notes: &[T], played: fn(&T) -> Note, mut to_cancel: HashMap<Note
     })
 }
 
-pub fn kind_named(name: &str) -> Option<&'static KindOfChange> {
-    KINDS_OF_CHANGE.iter().find(|kind| kind.name == name)
-}
-
 pub(crate) fn rows_in_words<'a>(parts: impl Iterator<Item = &'a Part>) -> String {
     let rows: Vec<String> = parts.map(row_in_words).collect();
     if rows.is_empty() { "no note changes".to_string() } else { rows.join("; ") }
@@ -151,8 +159,17 @@ fn row_in_words(part: &Part) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Changed, KINDS_OF_CHANGE, NoteChange, kind_named};
+    use super::{Changed, KINDS_OF_CHANGE, NoteBeforeAndAfter};
     use crate::{ClipId, Note, NoteId, NoteRef, Sound, TimelineNote, TrackId};
+
+    fn paired(before: &[TimelineNote], after: &[Note]) -> Changed {
+        let pairs: Vec<(NoteRef, Note)> = before.iter().map(|note| note.id).zip(after.iter().copied()).collect();
+        Changed::tallied(&pairs, before, after)
+    }
+
+    fn over_bars(before: &[TimelineNote], after: &[Note]) -> Changed {
+        Changed::tallied(&[], before, after)
+    }
 
     const C4: u8 = 60;
     const KICK: u8 = 36;
@@ -184,7 +201,7 @@ mod tests {
     }
 
     fn kinds_of(before: Option<TimelineNote>, after: Option<Note>) -> Vec<&'static str> {
-        let change = NoteChange { before, after };
+        let change = NoteBeforeAndAfter { before, after };
         KINDS_OF_CHANGE.iter().filter(|kind| (kind.test)(&change)).map(|kind| kind.name).collect()
     }
 
@@ -198,12 +215,6 @@ mod tests {
         assert_eq!(names, ["new", "removed", "moved", "transposed", "pad", "length", "louder", "quieter"]);
         assert_eq!(unique.len(), names.len());
         assert!(KINDS_OF_CHANGE.iter().all(|kind| !kind.wording.is_empty()));
-    }
-
-    #[test]
-    fn a_kind_is_found_by_the_name_saved_for_it() {
-        assert_eq!(kind_named("pad").map(|kind| kind.wording), Some("on another pad"));
-        assert_eq!(kind_named("sideways"), None);
     }
 
     #[test]
@@ -254,7 +265,7 @@ mod tests {
         let before = [synth(1, C4, 0)];
         let after = [Note::new(C4 + 1, BEAT, BEAT, 120)];
 
-        let changed = Changed::paired(&before, &after);
+        let changed = paired(&before, &after);
 
         assert_eq!(changed.notes, 1);
         assert_eq!(kinds(&changed), [("moved", 1), ("transposed", 1), ("louder", 1)]);
@@ -265,7 +276,7 @@ mod tests {
         let before = [synth(1, C4, 0), synth(2, C4, BEAT), synth(3, C4, 2 * BEAT)];
         let after = [played(&before[0]), Note::new(C4, BEAT, BEAT, 90), played(&before[2])];
 
-        let changed = Changed::paired(&before, &after);
+        let changed = paired(&before, &after);
 
         assert_eq!(changed.notes, 1);
         assert_eq!(kinds(&changed), [("quieter", 1)]);
@@ -276,7 +287,7 @@ mod tests {
         let before = [synth(1, C4, 0), synth(2, C4, BEAT)];
         let after = [Note::new(C4, 0, BEAT, 120), Note::new(C4, 2 * BEAT, BEAT, 100)];
 
-        assert_eq!(kinds(&Changed::paired(&before, &after)), [("moved", 1), ("louder", 1)]);
+        assert_eq!(kinds(&paired(&before, &after)), [("moved", 1), ("louder", 1)]);
     }
 
     #[test]
@@ -284,7 +295,7 @@ mod tests {
         let before = [synth(1, C4, 0), synth(2, C4, BEAT)];
         let after = [Note::new(C4 + 4, 0, BEAT, 100)];
 
-        let changed = Changed::over_bars(&before, &after);
+        let changed = over_bars(&before, &after);
 
         assert_eq!(changed.notes, 3);
         assert_eq!(kinds(&changed), [("new", 1), ("removed", 2)]);
@@ -295,7 +306,7 @@ mod tests {
         let before = [synth(1, C4, 0), synth(2, C4, BEAT)];
         let after = [played(&before[0]), played(&before[1]), Note::new(C4, 2 * BEAT, BEAT, 100)];
 
-        let changed = Changed::over_bars(&before, &after);
+        let changed = over_bars(&before, &after);
 
         assert_eq!(changed.notes, 1);
         assert_eq!(kinds(&changed), [("new", 1)]);
@@ -306,14 +317,34 @@ mod tests {
         let before = [synth(1, C4, 0)];
         let after = [played(&before[0]), played(&before[0])];
 
-        assert_eq!(kinds(&Changed::over_bars(&before, &after)), [("new", 1)]);
+        assert_eq!(kinds(&over_bars(&before, &after)), [("new", 1)]);
+    }
+
+    #[test]
+    fn a_pair_whose_old_note_is_not_taken_leaves_its_new_note_new() {
+        let gone = synth(9, C4, 0);
+        let pairs = [(gone.id, Note::new(C4 + 2, 0, BEAT, 100))];
+
+        assert_eq!(kinds(&Changed::tallied(&pairs, &[], &[pairs[0].1])), [("new", 1)]);
+    }
+
+    #[test]
+    fn paired_notes_and_notes_over_bars_are_tallied_together() {
+        let before = [synth(1, C4, 0), synth(2, C4, BEAT)];
+        let after = [Note::new(C4 + 2, 0, BEAT, 100)];
+        let pairs = [(before[0].id, after[0])];
+
+        let changed = Changed::tallied(&pairs, &before, &after);
+
+        assert_eq!(changed.notes, 2);
+        assert_eq!(kinds(&changed), [("removed", 1), ("transposed", 1)]);
     }
 
     #[test]
     fn nothing_changed_has_no_notes_and_no_kinds() {
         let before = [synth(1, C4, 0)];
 
-        assert_eq!(Changed::over_bars(&before, &[played(&before[0])]), Changed::default());
-        assert_eq!(Changed::paired(&before, &[played(&before[0])]), Changed::default());
+        assert_eq!(over_bars(&before, &[played(&before[0])]), Changed::default());
+        assert_eq!(paired(&before, &[played(&before[0])]), Changed::default());
     }
 }

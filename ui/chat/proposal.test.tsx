@@ -145,7 +145,7 @@ describe("an edit Claude makes", () => {
   });
 
   it("is summed up by Claude from the counts its card shows", () => {
-    expect(SYSTEM_PROMPT).toContain("ends with what the user's card shows");
+    expect(SYSTEM_PROMPT).toContain("and of bringing a proposal back, ends with what the user's card shows");
     expect(SYSTEM_PROMPT).toContain("use those counts, so your words match the card");
   });
 

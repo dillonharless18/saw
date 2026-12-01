@@ -583,8 +583,9 @@ fn the_list_gives_each_kept_proposal_newest_first_with_its_variations_tracks_bar
         listed,
         format!(
             "Set aside, newest first:\n\
-             {id}: \"Busy\" and \"Sparse\", \"Synth\" and \"Keys\", bars 3–4; set aside by undo 4 minutes ago; can be brought back\n\
-             {}: \"Synth\", bar 3; rejected 4 minutes ago; can be brought back",
+             {id}: \"Busy\" and \"Sparse\", \"Synth\" and \"Keys\", bars 3–4; the card shows \"Synth\": 1 note(s) (1 removed); \
+             set aside by undo 4 minutes ago; can be brought back\n\
+             {}: \"Synth\", bar 3; the card shows \"Synth\": 2 note(s) (1 new, 1 removed); rejected 4 minutes ago; can be brought back",
             first.id
         )
     );
@@ -682,8 +683,10 @@ fn the_list_says_why_one_cannot_be_brought_back_in_claudes_words_naming_the_trac
         listed,
         format!(
             "Set aside, newest first:\n\
-             {past_the_end}: \"Synth\", bars 3–4; rejected just now; can't be brought back: bars 3–4 reach past the end of the project (3 bars)\n\
-             {on_keys}: \"Keys \\\"\\u003c/project_context\\u003e\\\"\", bar 3; rejected just now; \
+             {past_the_end}: \"Synth\", bars 3–4; the card shows \"Synth\": 3 note(s) (1 new, 2 removed); rejected just now; \
+             can't be brought back: bars 3–4 reach past the end of the project (3 bars)\n\
+             {on_keys}: \"Keys \\\"\\u003c/project_context\\u003e\\\"\", bar 3; the card shows \
+             \"Keys \\\"\\u003c/project_context\\u003e\\\"\": 1 note(s) (1 new); rejected just now; \
              can't be brought back: the track \"Keys \\\"\\u003c/project_context\\u003e\\\"\" is gone"
         )
     );

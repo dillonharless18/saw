@@ -20,11 +20,15 @@ card, the saved chat and Claude's tool results must all say the same.
   wherever its notes are set anew: a later write that joins it
   (`Project::with_bars_rewritten`) and Bring back's rebuild
   (`bring_back.rs`). Each is a struct update of an older part, so each
-  sets the tally itself rather than carry the old one over.
-- **A transform pairs notes; a write or a copy does not.** A transform's
-  note i before is compared with note i after, and a note it leaves as
-  it is has no kind. In a write or a copy a new note the same as one it
-  replaces cancels it out, and the rest are new or removed.
+  ends in `Part::retallied`, the one place a tally is made, rather than
+  carry the old one over.
+- **A transform pairs notes; a write or a copy does not.** A part keeps
+  its transform's pairs (`Part::paired`, an old note's ref and its new
+  self), and a pair is compared note against note, so a note left as it
+  is has no kind. The pairs outlive a later write that joins the part,
+  for the notes that write leaves alone, and Bring back. Every other
+  note is unpaired: a new note the same as one it replaces cancels it
+  out, and the rest are new or removed.
 - **A note is counted once in its part's total,** even when it is under
   two kinds. A track whose part changes no note has no row; the part is
   still in the proposal.
@@ -37,3 +41,6 @@ card, the saved chat and Claude's tool results must all say the same.
   the session; the chat file keeps rows only for accepted cards (ADR 5).
 - "removed" is a kind, beside the spec's list, so a write that only
   clears notes still shows what it changes.
+- Claude is told the same rows, in words from the same list, after a
+  write, a copy, a transform and a Bring back, and in the list of
+  proposals set aside.

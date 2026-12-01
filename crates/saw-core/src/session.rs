@@ -80,12 +80,19 @@ impl Part {
         }
     }
 
+    fn clips_for_the_bars_taken(&self) -> Vec<Command> {
+        self.bars_taken
+            .iter()
+            .map(|&(start_tick, end_tick)| Command::FillGaps { track: self.track, start_tick, end_tick })
+            .collect()
+    }
+
     fn notes_held(&self) -> usize {
         self.added.len() + self.removed.len()
     }
 
     fn commands(&self) -> Vec<Command> {
-        let mut commands = Vec::new();
+        let mut commands = self.clips_for_the_bars_taken();
         if !self.removed.is_empty() {
             commands.push(Command::DeleteNotes {
                 notes: self.removed.clone(),
@@ -516,11 +523,7 @@ impl fmt::Display for WriteError {
             WriteError::Refused {
                 position,
                 reason: reason @ CommandError::NoClipAt { .. },
-            } => write!(
-                f,
-                "nothing was written: the note at {position} cannot be placed: {reason} \
-                 Notes can only go where the track has a clip."
-            ),
+            } => write!(f, "nothing was written: the note at {position} cannot be placed: {reason}"),
             WriteError::Refused { position, reason } => write!(
                 f,
                 "nothing was written: the note at {position} cannot be placed ({reason})."

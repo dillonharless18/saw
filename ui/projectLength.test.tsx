@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
-import type { ProjectView } from "./bridge";
+import type { ClipView, ProjectView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
 import { addNoteByHand, click, GUTTER, onLow, project, useFixedRollSize } from "./testing/rollFixture";
@@ -11,11 +11,14 @@ import { addNoteByHand, click, GUTTER, onLow, project, useFixedRollSize } from "
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
+const grownToTheEnd = (clip: ClipView, endTick: number): ClipView => ({ ...clip, lengthTicks: endTick - clip.startTick, endTick });
+
 const lengthenedAsTheCoreReturnsIt = (bars: number): ProjectView => ({
   ...project,
   lengthBars: bars,
   lengthTicks: bars * 3_840,
   cycleRange: { startTick: 0, endTick: bars * 3_840 },
+  tracks: project.tracks.map((each) => ({ ...each, clips: each.clips.map((clip) => grownToTheEnd(clip, bars * 3_840)) })),
 });
 
 async function renderApp() {

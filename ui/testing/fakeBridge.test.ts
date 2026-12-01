@@ -277,7 +277,11 @@ describe("the fake bridge's respondTrackChange", () => {
     const result = fake.respondTrackChange({ type: "duplicate", track: "Synth", name: null });
 
     expect(result.changes).toEqual(['Duplicated the track "Synth" as "Synth copy" (with its 2 notes)']);
-    expect(result.project.tracks).toEqual([track(1, "Synth"), track(3, "Synth copy"), track(2, "Bass", { sound: "bass" })]);
+    expect(result.project.tracks.map(({ id, name, sound }) => ({ id, name, sound }))).toEqual([
+      { id: 1, name: "Synth", sound: "synth" },
+      { id: 3, name: "Synth copy", sound: "synth" },
+      { id: 2, name: "Bass", sound: "bass" },
+    ]);
     expect(result.project.notes).toEqual([...twoTracks.notes, onTrack(3, 1, 3), onTrack(3, 2, 3)]);
   });
 

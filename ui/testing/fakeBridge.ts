@@ -78,6 +78,9 @@ export const SOUNDS: SoundView[] = [
   { id: "drums", name: "Drums", kit: true, oneNoteAtATime: false, lowPitch: 36, highPitch: 43 },
 ];
 
+const FAKE_PROJECT_BARS = 2;
+const FAKE_TICKS_PER_BAR = 3_840;
+
 export function track(id: number, name: string, settings: Partial<TrackView> = {}): TrackView {
   return {
     id,
@@ -88,7 +91,7 @@ export function track(id: number, name: string, settings: Partial<TrackView> = {
     volume: REST_VOLUME,
     shownOnOthers: true,
     showsOthers: true,
-    clips: [],
+    clips: [clipOverBars(id, name, 1, FAKE_PROJECT_BARS, FAKE_TICKS_PER_BAR)],
     ...settings,
   };
 }
@@ -108,10 +111,10 @@ export const emptyProject: ProjectView = {
   tempoBpm: 120,
   timeSignature: { numerator: 4, denominator: 4 },
   ticksPerBeat: 960,
-  ticksPerBar: 3_840,
-  lengthBars: 2,
-  lengthTicks: 7_680,
-  cycleRange: { startTick: 0, endTick: 7_680 },
+  ticksPerBar: FAKE_TICKS_PER_BAR,
+  lengthBars: FAKE_PROJECT_BARS,
+  lengthTicks: FAKE_PROJECT_BARS * FAKE_TICKS_PER_BAR,
+  cycleRange: { startTick: 0, endTick: FAKE_PROJECT_BARS * FAKE_TICKS_PER_BAR },
   key: null,
   tracks: [track(1, "Synth")],
   othersShown: true,

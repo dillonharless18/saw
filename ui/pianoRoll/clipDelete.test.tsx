@@ -9,7 +9,7 @@ import { askClaude } from "../testing/askClaude";
 import { answerDiscardPrompt, discardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { addNoteByHand, click, FIXED_ROLL_WIDTH, GUTTER, low, onLow, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
+import { click, low, onLow, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
@@ -24,8 +24,6 @@ const twoClips: ProjectView = {
 };
 const outroGone: ProjectView = { ...twoClips, tracks: [track(1, "Synth", { clips: [clipOverBars(VERSE, "Verse", 1, 1, BAR)] })], doneSteps: [1] };
 const REFUSED = "there is no clip 2";
-const NO_CLIP_IN_BAR_2 = '"Synth" has no clip at bar 2. Its clip is bar 1.';
-const IN_BAR_2 = { clientX: GUTTER + ((FIXED_ROLL_WIDTH - GUTTER) * 3) / 4, clientY: 200 };
 
 const blocks = () => within(screen.getByRole("list", { name: "Clips" })).queryAllByRole("listitem");
 const block = (name: string) => blocks().find((each) => each.getAttribute("aria-label")?.startsWith(`${name},`)) as HTMLElement;
@@ -88,20 +86,6 @@ describe("deleting a clip by hand", () => {
     await pressKey("Delete");
 
     expect(await screen.findByText(`Could not delete the clip: ${REFUSED}`)).toBeTruthy();
-  });
-});
-
-describe("adding a note in bars with no clip", () => {
-  it("says which bars have no clip and where the track's clips are, in the core's words", async () => {
-    const { bridge, canvas } = await renderApp(outroGone);
-    bridge.respond = () => {
-      throw NO_CLIP_IN_BAR_2;
-    };
-
-    await addNoteByHand(canvas, IN_BAR_2);
-
-    expect(bridge.commands.map((command) => command.type)).toEqual(["addNote"]);
-    expect(await screen.findByText(`Could not add the note: ${NO_CLIP_IN_BAR_2}`)).toBeTruthy();
   });
 });
 

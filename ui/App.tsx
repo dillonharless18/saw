@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { keyOutcome, runKeyAction, type KeyHandlers } from "./appKeys";
-import { splitAtThePlayhead } from "./clipCommands";
+import { clipsOf, noteStep, splitAtThePlayhead } from "./clipCommands";
 import {
   anyStartsFrom,
   barsInViewText,
@@ -718,10 +718,10 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const editOnRoll = useCallback(
     (command: EditCommand) => {
-      if (command.type === "addNote") editOrSay(command, NOTE_NOT_ADDED);
+      if (command.type === "addNote") stepOrSay(noteStep(command, clipsOf(latest.current.whole, command.trackId)), NOTE_NOT_ADDED);
       else edit(command);
     },
-    [edit, editOrSay],
+    [edit, stepOrSay],
   );
 
   const moveSelection = useCallback(

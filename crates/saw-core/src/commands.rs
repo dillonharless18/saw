@@ -105,6 +105,11 @@ pub enum Command {
     DeleteClip {
         clip: ClipId,
     },
+    FillGaps {
+        track: TrackId,
+        start_tick: u64,
+        end_tick: u64,
+    },
 }
 
 impl Command {
@@ -133,7 +138,8 @@ impl Command {
             | Command::RestoreClips { .. }
             | Command::RestoreNotes { .. }
             | Command::SplitClip { .. }
-            | Command::DeleteClip { .. } => false,
+            | Command::DeleteClip { .. }
+            | Command::FillGaps { .. } => false,
         }
     }
 }
@@ -356,6 +362,36 @@ fn with_part_after(placements: &[ClipPlacement], first: ClipId, second: ClipPlac
         .iter()
         .flat_map(|placed| if placed.clip == first { vec![*placed, second] } else { vec![*placed] })
         .collect()
+}
+
+fn with_placements_in_order(placements: &[ClipPlacement], added: &[ClipPlacement]) -> Vec<ClipPlacement> {
+    let mut all = placements.to_vec();
+    for placed in added {
+        let before = all.iter().position(|other| other.start_tick > placed.start_tick).unwrap_or(all.len());
+        all.insert(before, *placed);
+    }
+    all
+}
+
+pub(crate) fn gaps_to_fill(clips: &[Range<u64>], wanted: Range<u64>, ticks_per_bar: u64, project_end: u64) -> Vec<Range<u64>> {
+    let end = wanted.end.next_multiple_of(ticks_per_bar).min(project_end);
+    let mut from = wanted.start - wanted.start % ticks_per_bar;
+    let mut gaps = Vec::new();
+    for clip in in_order(clips.to_vec()) {
+        if clip.start >= end {
+            break;
+        }
+        gaps.extend(whole_bars_within(from..clip.start, ticks_per_bar));
+        from = from.max(clip.end);
+    }
+    gaps.extend(whole_bars_within(from..end, ticks_per_bar));
+    gaps
+}
+
+fn whole_bars_within(span: Range<u64>, ticks_per_bar: u64) -> Option<Range<u64>> {
+    let start = span.start.next_multiple_of(ticks_per_bar);
+    let end = span.end - span.end % ticks_per_bar;
+    (start < end).then_some(start..end)
 }
 
 fn without_clip(placements: &[ClipPlacement], clip: ClipId) -> Vec<ClipPlacement> {
@@ -594,6 +630,7 @@ impl Project {
             Command::RenameClip { clip, name } => self.rename_clip(clip, &name),
             Command::RestoreClipName { clip, name } => self.restore_clip_name(clip, name),
             Command::DeleteClip { clip } => self.delete_clip(clip),
+            Command::FillGaps { track, start_tick, end_tick } => self.fill_gaps(track, start_tick..end_tick),
         }
     }
 
@@ -800,6 +837,31 @@ impl Project {
     fn delete_clip(&mut self, clip: ClipId) -> Result<Applied, CommandError> {
         let place = self.place_of_clip(clip).ok_or(CommandError::UnknownClip(clip))?;
         self.restore_clips(self.placements_without(clip), vec![(place, clip, None)])
+    }
+
+    fn fill_gaps(&mut self, track: TrackId, wanted: Range<u64>) -> Result<Applied, CommandError> {
+        let index = self.track_index(track)?;
+        let gaps = self.gaps_on(index, wanted);
+        self.check_ids_left(gaps.len())?;
+        let name = self.tracks[index].name.clone();
+        let first_place = self.clips.len();
+        let made: Vec<(ClipPlacement, MaybeClipAt)> = gaps
+            .into_iter()
+            .enumerate()
+            .map(|(n, gap)| {
+                let clip = ClipId(self.fresh_id());
+                let empty = Clip::midi(gap.end - gap.start, Vec::new()).named(&name);
+                (ClipPlacement { clip, start_tick: gap.start }, (first_place + n, clip, Some(empty)))
+            })
+            .collect();
+        let (placed, clips): (Vec<ClipPlacement>, Vec<MaybeClipAt>) = made.into_iter().unzip();
+        let placements = with_placements_in_order(&self.tracks[index].placements, &placed);
+        self.restore_clips(vec![(track, placements)], clips)
+    }
+
+    fn gaps_on(&self, index: usize, wanted: Range<u64>) -> Vec<Range<u64>> {
+        let spans = clip_spans(&self.tracks[index].placements, |clip| Some(self.clip(clip)?.length_ticks));
+        gaps_to_fill(&spans, wanted, self.time_signature.ticks_per_bar(), self.length_ticks())
     }
 
     fn placements_without(&self, clip: ClipId) -> Vec<TrackPlacements> {
@@ -1163,6 +1225,9 @@ impl Project {
             Command::SetTrackSound { track, sound } => self.tracks.iter().any(|t| t.id == *track && t.sound == *sound),
             Command::RenameClip { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == clip_name_as_given(name)),
             Command::RestoreClipName { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == name),
+            Command::FillGaps { track, start_tick, end_tick } => {
+                self.track_index(*track).is_ok_and(|index| self.gaps_on(index, *start_tick..*end_tick).is_empty())
+            }
             Command::QuantiseNotes { notes, step_ticks } => {
                 *step_ticks != 0
                     && notes.iter().all(|r| {
@@ -1248,7 +1313,7 @@ impl Project {
 mod tests {
     use std::ops::Range;
 
-    use super::{BarSpan, CommandError, gap_around, moved};
+    use super::{BarSpan, CommandError, gap_around, gaps_to_fill, moved};
     use crate::{ClipId, Note, NoteId, NoteRef};
 
     const BAR: u64 = 3840;
@@ -1303,6 +1368,18 @@ mod tests {
     #[test]
     fn a_gap_with_no_clip_before_runs_from_the_start() {
         assert_eq!(gap_around(0, &[BAR_3], 4 * BAR), 0..2 * BAR);
+    }
+
+    #[test]
+    fn the_gaps_to_fill_skip_clips_before_the_range_and_clips_overlapping_its_start() {
+        let clips = [0..2 * BAR, 3 * BAR..5 * BAR];
+
+        assert_eq!(gaps_to_fill(&clips, 4 * BAR..7 * BAR, BAR, 16 * BAR), vec![5 * BAR..7 * BAR]);
+    }
+
+    #[test]
+    fn a_range_with_no_ticks_on_a_bar_line_has_no_gap_to_fill() {
+        assert_eq!(gaps_to_fill(&[], 2 * BAR..2 * BAR, BAR, 16 * BAR), Vec::<Range<u64>>::new());
     }
 
     #[test]

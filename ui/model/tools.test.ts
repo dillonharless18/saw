@@ -43,6 +43,14 @@ describe("the read_region tool", () => {
 });
 
 describe("the write_notes tool", () => {
+  it("says a write into bars with no clip makes a clip over them when accepted", () => {
+    const { description } = writeNotesTool(createFakeBridge(), () => {}).spec;
+
+    expect(description).toContain(
+      "Where the track has no clip in the bars you name, accepting makes one clip over each stretch of them that has none",
+    );
+  });
+
   const INPUT = { track: "Synth", start_bar: 1, end_bar: 2, notes: "1.1.000 C4 1/4 v100" };
   const OPEN_FROM_BEFORE = 7;
 

@@ -1,6 +1,6 @@
 mod common;
 
-use common::{BAR, C4, E4, G4, SIXTEENTH, clip_ids_in_list_order, clip_names, glide_ms_of, saved_json, summary};
+use common::{BAR, C4, add_sixteenth, E4, G4, SIXTEENTH, clip_ids_in_list_order, clip_names, glide_ms_of, saved_json, summary};
 use saw_core::{
     BarsCopy, Clip, ClipChange, Command, CommandError, History, MixChange, NotesWrite, Project, Session, Sound, TimeSignature, TrackChange, TrackChangeError,
     Transform, TransformTarget,
@@ -1037,7 +1037,10 @@ fn every_refusal_for_a_track_not_there_says_the_name_asked_and_the_tracks_there_
 fn a_note_where_a_track_has_no_clip_is_refused_naming_the_track_as_one_escaped_string() {
     let mut s = a_session_with_an_odd_track_holding_an_odd_clip_over_two_bars();
 
-    let refused = s.write_notes(NotesWrite::new(ODD_TRACK, 4, 4, "4.1.000 C4 1/16 v100")).unwrap_err().to_string();
+    let odd = s.project().tracks().iter().find(|t| t.name == ODD_TRACK).expect("the odd track is there").id;
+    let in_bar_4 = 3 * BAR;
+
+    let refused = s.edit(vec![add_sixteenth(odd, C4, in_bar_4)]).unwrap_err().to_string();
 
     assert!(refused.contains("has no clip at"), "{refused}");
     holds_each_only_as_one_escaped_string(&refused, &[ODD_TRACK], &[ODD_TRACK_QUOTED]);

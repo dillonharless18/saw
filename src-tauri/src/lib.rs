@@ -612,6 +612,11 @@ enum CommandDto {
     DeleteClip {
         clip_id: u32,
     },
+    FillGaps {
+        track_id: u32,
+        start_tick: u64,
+        end_tick: u64,
+    },
 }
 
 #[derive(Deserialize)]
@@ -682,6 +687,11 @@ impl TryFrom<CommandDto> for Command {
             CommandDto::SplitClip { clip_id, bar } => Command::SplitClip { clip: ClipId(clip_id), bar },
             CommandDto::RenameClip { clip_id, name } => Command::RenameClip { clip: ClipId(clip_id), name },
             CommandDto::DeleteClip { clip_id } => Command::DeleteClip { clip: ClipId(clip_id) },
+            CommandDto::FillGaps { track_id, start_tick, end_tick } => Command::FillGaps {
+                track: TrackId(track_id),
+                start_tick,
+                end_tick,
+            },
             CommandDto::SetKey { key: None } => Command::SetKey { key: None },
             CommandDto::SetKey {
                 key: Some(KeyDto { root, scale }),
@@ -1218,6 +1228,14 @@ mod tests {
             })
         );
         assert_eq!(edit(r#"{"type":"deleteClip","clipId":3}"#), Ok(Command::DeleteClip { clip: ClipId(3) }));
+        assert_eq!(
+            edit(r#"{"type":"fillGaps","trackId":2,"startTick":30720,"endTick":34560}"#),
+            Ok(Command::FillGaps {
+                track: TrackId(2),
+                start_tick: 30720,
+                end_tick: 34560,
+            })
+        );
         assert_eq!(edit(r#"{"type":"setKey","key":null}"#), Ok(Command::SetKey { key: None }));
     }
 

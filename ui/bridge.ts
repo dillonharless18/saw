@@ -348,7 +348,10 @@ export type EditCommand =
   | { type: "setTempo"; bpm: number }
   | { type: "splitClip"; clipId: ClipId; bar: number }
   | { type: "renameClip"; clipId: ClipId; name: string }
-  | { type: "deleteClip"; clipId: ClipId };
+  | { type: "deleteClip"; clipId: ClipId }
+  | { type: "fillGaps"; trackId: TrackId; startTick: Tick; endTick: Tick };
+
+export type AddNote = Extract<EditCommand, { type: "addNote" }>;
 
 export interface EditResult {
   project: ProjectView;

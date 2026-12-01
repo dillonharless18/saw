@@ -87,4 +87,13 @@ describe("what Claude is told about the clips it changes", () => {
     expect(SYSTEM_PROMPT).toContain("write them there with write_notes");
     expect(moveOperationWords()).toContain("a note must stay inside its clip and the project");
   });
+
+  it("makes a clip over bars with none when a write into them is accepted, and none when it is rejected", () => {
+    expect(SYSTEM_PROMPT).toContain(
+      "A write into bars where the track has no clip makes a clip over those bars when the user accepts it",
+    );
+    expect(SYSTEM_PROMPT).toContain("a deleted clip's bars are left with no clip until notes are written there");
+    expect(SYSTEM_PROMPT).not.toContain("Notes go only where a track has a clip");
+    expect(SYSTEM_PROMPT).not.toContain("so notes cannot be written there");
+  });
 });

@@ -117,7 +117,9 @@ export function writeNotesTool(
         "variation can itself change several tracks, and the user picks one. Calls with a label and calls " +
         "without are never mixed in one proposal: mixing them is refused. Read the " +
         "bars first (the user's message or read_region) so you know what is there. Notes use the same line " +
-        "format read_region returns.",
+        "format read_region returns. Where the track has no clip in the bars you name, accepting makes one clip over " +
+        "each stretch of them that has none, named after the track and leaving the clips beside it as they are; " +
+        "rejecting makes none.",
       inputSchema: {
         type: "object",
         properties: {

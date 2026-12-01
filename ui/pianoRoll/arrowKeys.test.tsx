@@ -48,7 +48,6 @@ describe("moving the selection with the arrow keys", () => {
     ["ArrowUp", { shiftKey: true }, moved(0, OCTAVE)],
     ["ArrowDown", { shiftKey: true }, moved(0, -OCTAVE)],
     ["ArrowRight", {}, moved(GRID_STEP, 0)],
-    ["ArrowLeft", {}, moved(-GRID_STEP, 0)],
   ])("%s %o moves it, and the page does not scroll as well", async (key, init, command) => {
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
@@ -56,6 +55,16 @@ describe("moving the selection with the arrow keys", () => {
     const event = await pressKey(key, init);
 
     expect(bridge.commands).toEqual([command]);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("ArrowLeft moves a note a grid step earlier inside its clip, and the page does not scroll as well", async () => {
+    const { bridge, canvas } = await renderApp();
+    await click(canvas, onHigh);
+
+    const event = await pressKey("ArrowLeft");
+
+    expect(bridge.commands).toEqual([moved(-GRID_STEP, 0, [ref(high)])]);
     expect(event.defaultPrevented).toBe(true);
   });
 

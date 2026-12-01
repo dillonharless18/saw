@@ -227,16 +227,15 @@ fn claudes_delete_sets_an_open_proposal_aside_as_a_clip_change() {
 }
 
 #[test]
-fn a_write_into_the_gap_a_delete_left_is_refused_naming_the_bars_and_the_tracks_clips() {
+fn a_write_into_the_gap_a_delete_left_makes_a_clip_there_on_accept() {
     let mut keys = keys();
     delete(&mut keys.session, keys.fill).unwrap();
 
-    let refused = keys.session.write_notes(NotesWrite::new("Keys", 10, 10, "10.1.000 C3 1/4 v100")).map(|_| ()).map_err(|e| e.to_string());
+    let id = keys.session.write_notes(NotesWrite::new("Keys", 10, 10, "10.1.000 C3 1/4 v100")).expect("a write into a gap is proposed").id;
+    keys.session.accept(id).unwrap();
 
-    assert_eq!(
-        refused,
-        Err("nothing was written: the note at 10.1.000 cannot be placed: \"Keys\" has no clip at bars 9 to 12. \
-             Its clips are bars 1 to 8 and 13 to 16. Notes can only go where the track has a clip."
-            .to_string())
-    );
+    let p = keys.session.project();
+    let made = placed(p, keys.track)[1];
+    assert_eq!((made.1, made.2), (BAR_9 + BAR, BAR), "a clip of bar 10, the bar written");
+    assert_eq!(heard_from(p, made.0), 1);
 }

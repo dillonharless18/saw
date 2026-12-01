@@ -201,10 +201,6 @@ fn a_write_that_cannot_be_used_explains_itself_and_changes_nothing() {
     let message = outside.to_string();
     assert!(message.contains("4.1.000") && message.contains("bar 3"), "{message}");
 
-    let no_clip = write_over_bars(&mut s, "Synth", 1, 1, "1.1.000 C4 1/4 v100").unwrap_err();
-    assert!(matches!(no_clip, WriteError::Refused { .. }), "bars where the track has no clip to hold notes");
-    assert!(no_clip.to_string().contains("1.1.000"), "{no_clip}");
-
     assert_eq!(summary(s.project()), before);
     assert_eq!(s.proposal(), Some(&open));
 }

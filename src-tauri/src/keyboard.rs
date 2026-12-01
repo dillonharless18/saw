@@ -137,11 +137,23 @@ mod tests {
         }
 
         fn loudest_while_a_key_is_held_on(&mut self, keyboard: &str) -> f32 {
-            self.keyboard.send(keyboard, &[NOTE_ON, MIDDLE_C, FIRM]);
+            self.press(keyboard);
             let loudest = self.loudest_over(A_TENTH_OF_A_SECOND);
-            self.keyboard.send(keyboard, &[NOTE_OFF, MIDDLE_C, 0]);
-            self.loudest_over(PAST_A_RELEASE);
+            self.let_go(keyboard);
+            self.let_the_release_ring_out();
             loudest
+        }
+
+        fn press(&self, keyboard: &str) {
+            self.keyboard.send(keyboard, &[NOTE_ON, MIDDLE_C, FIRM]);
+        }
+
+        fn let_go(&self, keyboard: &str) {
+            self.keyboard.send(keyboard, &[NOTE_OFF, MIDDLE_C, 0]);
+        }
+
+        fn let_the_release_ring_out(&mut self) {
+            self.loudest_over(PAST_A_RELEASE);
         }
 
         fn loudest_over(&mut self, frames: usize) -> f32 {
@@ -216,13 +228,13 @@ mod tests {
     fn a_keyboard_pulled_out_while_a_key_is_held_lets_the_note_go_and_is_no_longer_named() {
         let mut playing = Playing::with_muted(1);
         playing.show_track(0);
-        playing.keyboard.send(KEYS, &[NOTE_ON, MIDDLE_C, FIRM]);
+        playing.press(KEYS);
         playing.keyboard.pull_out(KEYS);
         assert!(playing.loudest_over(PAST_A_RELEASE) > HEARD, "held until the keyboards are looked at again");
 
         assert_eq!(playing.look_again(), Some(Vec::new()));
 
-        playing.loudest_over(PAST_A_RELEASE);
+        playing.let_the_release_ring_out();
         assert_eq!(playing.loudest_over(A_TENTH_OF_A_SECOND), 0.0);
     }
 

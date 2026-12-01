@@ -27,6 +27,9 @@ wait on any of this.
   session while it checks the track, then takes the keyboard's lock. The
   MIDI input's own thread takes only the keyboard's lock, and never holds
   it across anything but pushing the keys, so it waits on no other lock.
+- The lock on the MIDI inputs opened (`keyboards`, which holds them open)
+  is taken alone: the `keyboards` command holds it only to copy their
+  names, and takes no other lock with it.
 - No lock is held across a wait. Saving and opening are async commands,
   because their panels block: they never run on the main thread and never
   hold a lock while a panel is up. A save copies the project and its save

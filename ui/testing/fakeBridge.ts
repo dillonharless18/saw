@@ -11,6 +11,7 @@ import type {
   FileMenuItem,
   HandStep,
   Hearing,
+  KeyboardName,
   KeyChoice,
   KindOfChangeView,
   Selected,
@@ -464,6 +465,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     tracksShowing: [] as (number | null)[],
     async trackShowing(trackId: number | null) {
       fake.tracksShowing.push(trackId);
+    },
+    keyboardsOpened: [] as KeyboardName[],
+    async keyboards(): Promise<KeyboardName[]> {
+      return fake.keyboardsOpened;
     },
     async getProject() {
       fake.projectCalls += 1;

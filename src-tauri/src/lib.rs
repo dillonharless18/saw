@@ -8,7 +8,7 @@ use saw_core::{
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
-use saw_engine::{EngineHandle, KeysShowing, MidiInputs, Sequence, play_keys};
+use saw_engine::{EngineHandle, Keyboards, KeysShowing, MidiInputs, Sequence, play_keys};
 use security_framework::passwords::{get_generic_password, set_generic_password};
 use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuEvent};
@@ -32,6 +32,7 @@ const REPORT_INTERVAL: Duration = Duration::from_millis(33);
 struct AppState {
     engine: Arc<Mutex<EngineHandle>>,
     keys: KeysShowing,
+    keyboards: Mutex<Keyboards>,
     session: Arc<Mutex<Session>>,
     where_saved: Mutex<WhereSaved>,
     launch_notice: Mutex<Option<String>>,
@@ -1090,6 +1091,7 @@ pub fn run() {
     let state = AppState {
         engine: Arc::new(Mutex::new(handle)),
         keys,
+        keyboards: Mutex::new(keyboards),
         session: Arc::new(Mutex::new(Session::new(project))),
         where_saved: Mutex::new(WhereSaved::NotYet),
         launch_notice: Mutex::new(None),
@@ -1131,6 +1133,7 @@ pub fn run() {
             duplicate_track,
             audition_pad,
             keyboard::track_showing,
+            keyboard::keyboards,
             apply_command,
             apply_commands,
             undo,

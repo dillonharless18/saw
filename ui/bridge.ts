@@ -21,6 +21,8 @@ export type Velocity = number;
 
 export type FaderLevel = number;
 
+export type KeyboardName = string;
+
 export type LeftAsItIs = null;
 
 export type Unsubscribe = () => void;
@@ -367,6 +369,7 @@ export interface Bridge {
   seek(tick: Tick): Promise<void>;
   auditionPad(pitch: Pitch): Promise<void>;
   trackShowing(trackId: TrackId | null): Promise<void>;
+  keyboards(): Promise<KeyboardName[]>;
   getProject(): Promise<ProjectView>;
   newProject(meter: TimeSignature): Promise<ProjectView>;
   newFromDemo(): Promise<ProjectView>;
@@ -442,6 +445,7 @@ export const tauriBridge: Bridge = {
   seek: (tick) => invoke<void>("seek", { tick }),
   auditionPad: (pitch) => invoke<void>("audition_pad", { pitch }),
   trackShowing: (trackId) => invoke<void>("track_showing", { trackId }),
+  keyboards: () => invoke<KeyboardName[]>("keyboards"),
   getProject: () => invoke<ProjectView>("get_project"),
   newProject: (meter) => invoke<ProjectView>("new_project", { timeSignature: meter }),
   newFromDemo: () => invoke<ProjectView>("new_from_demo"),

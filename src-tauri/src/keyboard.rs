@@ -1,5 +1,5 @@
 use saw_core::{Session, TrackId};
-use saw_engine::KeysShowing;
+use saw_engine::{Keyboards, KeysShowing};
 
 use crate::{AppState, lock};
 
@@ -7,6 +7,15 @@ use crate::{AppState, lock};
 pub(crate) fn track_showing(state: tauri::State<'_, AppState>, track_id: Option<u32>) -> Result<(), String> {
     keys_follow(&*lock(&state.session, "session")?, &state.keys, track_id);
     Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn keyboards(state: tauri::State<'_, AppState>) -> Result<Vec<String>, String> {
+    Ok(keyboards_named(&*lock(&state.keyboards, "keyboards")?))
+}
+
+fn keyboards_named(keyboards: &Keyboards) -> Vec<String> {
+    keyboards.names().to_vec()
 }
 
 pub(crate) fn keyboard_words(names: &[String]) -> Vec<String> {
@@ -118,6 +127,18 @@ mod tests {
 
         assert_eq!(opened(&["Keystation 49", "SAW scale"]), ["midi input: Keystation 49", "midi input: SAW scale"]);
         assert_eq!(opened(&[]), ["midi input: none"]);
+    }
+
+    #[test]
+    fn the_keyboards_sent_name_each_input_opened_in_the_order_opened() {
+        let sent = |names: &[&str]| {
+            let (mut handle, _processor) = create_engine(SAMPLE_RATE);
+            let (_keys, opened) = play_keys(FakeKeyboard::named(names), handle.take_live_keys().unwrap());
+            keyboards_named(&opened)
+        };
+
+        assert_eq!(sent(&["Keystation 49", "SAW scale"]), ["Keystation 49", "SAW scale"]);
+        assert_eq!(sent(&[]), Vec::<String>::new());
     }
 
     #[test]

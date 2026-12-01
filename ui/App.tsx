@@ -34,6 +34,7 @@ import { BarsField } from "./BarsField";
 import { messageOf } from "./errors";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { KeyPicker } from "./KeyPicker";
+import { KeyboardStatus } from "./KeyboardStatus";
 import { keyPressOf, textIsSelectedOnPage } from "./keyPress";
 import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
@@ -73,6 +74,7 @@ import {
   type EditResult,
   type HandStep,
   type Hearing,
+  type KeyboardName,
   type NamedProject,
   type NoteRef,
   type NoteView,
@@ -225,6 +227,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const [pencil, setPencil] = useState(false);
   const togglePencil = useCallback(() => setPencil((on) => !on), []);
   const [scales, setScales] = useState<ScaleInfo[]>([]);
+  const [keyboards, setKeyboards] = useState<KeyboardName[] | null>(null);
   const [coreAnswers, setCoreAnswers] = useState(0);
   const [viewRequest, setViewRequest] = useState<ViewRequest>(NO_VIEW_REQUEST);
   const [inView, setInView] = useState<View | null>(null);
@@ -436,6 +439,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   }, [bridge]);
 
   useEffect(() => bridge.onTransport((transport) => setPlaying(transport.playing)), [bridge]);
+
+  useEffect(() => {
+    bridge
+      .keyboards()
+      .then(setKeyboards)
+      .catch((error) => console.error("could not list the MIDI keyboards:", error));
+  }, [bridge]);
 
   useEffect(() => {
     bridge.trackShowing(shownTrack).catch((error) => console.error("could not tell the keyboard which track shows:", error));
@@ -952,6 +962,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           </select>
         </label>
         {project && <ProjectFields project={project} scales={scales} revision={coreAnswers} onEdit={edit} />}
+        {keyboards && <KeyboardStatus opened={keyboards} />}
       </header>
       {notice && (
         <div className="app-notice" inert={dialogIsUp}>

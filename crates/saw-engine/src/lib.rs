@@ -1032,18 +1032,22 @@ impl AudioProcessor {
     fn step_on_round_the_cycle(&mut self) {
         match self.sequence.cycle.after(self.position) {
             Step::On(next) => self.position = next,
-            Step::Wrap(start) => {
-                self.jump_to(start);
-                let (rendered, pass_ends_at) = (self.frames_rendered, self.sequence.tick_at(self.sequence.cycle.end()));
-                if let Some(heard) = self.heard_playhead() {
-                    heard.wrapped(rendered, start, pass_ends_at);
-                }
-            }
-            Step::End(next) => {
-                self.release_every_held_voice();
-                self.position = next;
-            }
+            Step::Wrap(start) => self.wrap_to(start),
+            Step::End(next) => self.run_on_past_the_end(next),
         }
+    }
+
+    fn wrap_to(&mut self, start: u64) {
+        self.jump_to(start);
+        let (rendered, pass_ends_at) = (self.frames_rendered, self.sequence.tick_at(self.sequence.cycle.end()));
+        if let Some(heard) = self.heard_playhead() {
+            heard.wrapped(rendered, start, pass_ends_at);
+        }
+    }
+
+    fn run_on_past_the_end(&mut self, next: u64) {
+        self.release_every_held_voice();
+        self.position = next;
     }
 
     fn rewind_when_silent(&mut self) {

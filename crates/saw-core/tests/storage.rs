@@ -334,6 +334,7 @@ fn a_damaged_file_is_refused_saying_what_is_wrong() {
         ("length", |f| f["length_bars"] = json!(0), "the length is 0 bars; it must be 1 to 999"),
         ("loop", |f| f["loop"]["end_tick"] = json!(1_000_000), "the cycle does not lie inside the project"),
         ("empty loop", |f| f["loop"]["end_tick"] = json!(0), "the cycle does not lie inside the project"),
+        ("short loop", |f| f["loop"]["end_tick"] = json!(3_359), "the cycle is 479 ticks long; it must be at least one beat (480 ticks)"),
         ("same id", |f| f["tracks"][1]["id"] = f["tracks"][0]["id"].clone(), "two tracks or clips share the id"),
         ("next id", |f| f["next_id"] = json!(1), "its id counter would give out an id already in use"),
         ("lost clip", |f| f["tracks"][0]["placements"][0]["clip"] = json!(99), "track \"Synth\" places clip 99, which is not in the file"),
@@ -1174,4 +1175,15 @@ fn a_save_with_folders_at_every_unfinished_name_it_tries_is_refused_saying_so_an
     );
     assert_eq!(storage::open(&folder).unwrap(), busy_project());
     assert!(in_the_way.iter().all(|at| left_alone(at)));
+}
+
+#[test]
+fn a_file_whose_cycle_is_one_beat_long_opens_with_that_cycle() {
+    let mut file = saved();
+    let beat = busy_project().time_signature().ticks_per_beat();
+    file["loop"]["end_tick"] = json!(2_880 + beat);
+
+    let opened = Project::from_file_text(&file.to_string()).unwrap();
+
+    assert_eq!(opened.loop_range(), (2_880, 2_880 + beat));
 }

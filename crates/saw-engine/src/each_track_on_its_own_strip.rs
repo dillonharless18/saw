@@ -117,17 +117,20 @@ pub(super) fn rendered_before_the_strips(recorded: &[u8]) -> Vec<Stereo> {
         .collect()
 }
 
+fn assert_each_strip_is_its_track_alone(both: &[Frame], p: &Project, tracks: [TrackId; 2], regions: &[AudioRegion], label: &str) {
+    for (slot, other) in [(FIRST, tracks[SECOND]), (SECOND, tracks[FIRST])] {
+        let alone = frames(&mut playing_with_audio(&with_muted(p.clone(), other), regions).1, HALF_A_SECOND);
+        assert!(peak(alone.iter().map(|f| f.out)) > CLEARLY_HEARD, "{label}slot {slot} is heard alone");
+        for (at, (both, alone)) in both.iter().zip(&alone).enumerate().skip(PAST_THE_FADE_IN) {
+            assert_eq!(both.strips[slot], alone.out, "{label}slot {slot} at frame {at}");
+        }
+    }
+}
+
 fn each_strip_is_its_track_alone(first: Sound, second: Sound) {
     let (p, tracks) = two_tracks(first, second);
     let both = played(&p);
-
-    for (slot, other) in [(FIRST, tracks[SECOND]), (SECOND, tracks[FIRST])] {
-        let alone = played(&with_muted(p.clone(), other));
-        assert!(peak(alone.iter().map(|f| f.out)) > CLEARLY_HEARD, "{first:?} and {second:?}: slot {slot} is heard alone");
-        for (at, (both, alone)) in both.iter().zip(&alone).enumerate().skip(PAST_THE_FADE_IN) {
-            assert_eq!(both.strips[slot], alone.out, "{first:?} and {second:?}: slot {slot} at frame {at}");
-        }
-    }
+    assert_each_strip_is_its_track_alone(&both, &p, tracks, &[], &format!("{first:?} and {second:?}: "));
 }
 
 #[test]
@@ -181,13 +184,7 @@ fn an_audio_regions_left_and_right_land_only_in_its_own_tracks_strip_at_its_trac
         assert_eq!(frame.strips[SECOND], written[at] * its_gains, "written unscaled and heard once at its gains, frame {at}");
     }
 
-    for (slot, other) in [(FIRST, tracks[SECOND]), (SECOND, tracks[FIRST])] {
-        let alone = frames(&mut playing_with_audio(&with_muted(p.clone(), other), &regions).1, HALF_A_SECOND);
-        assert!(peak(alone.iter().map(|f| f.out)) > CLEARLY_HEARD, "slot {slot} is heard alone");
-        for (at, (both, alone)) in both.iter().zip(&alone).enumerate().skip(PAST_THE_FADE_IN) {
-            assert_eq!(both.strips[slot], alone.out, "slot {slot} at frame {at}");
-        }
-    }
+    assert_each_strip_is_its_track_alone(&both, &p, tracks, &regions, "");
     let audio = both[PAST_THE_FADE_IN].strips[SECOND];
     assert!(apart(Stereo::centred(audio.left), audio) > CLEARLY_HEARD, "its sides stay apart: {audio:?}");
 }

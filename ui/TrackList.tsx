@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 
-import type { LeftAsItIs, Sound, SoundView, TrackSetting, TrackView } from "./bridge";
+import type { Sound, SoundView, TrackSetting, TrackView } from "./bridge";
 import { Fader } from "./Fader";
+import { NameBox, renamedUnlessKept } from "./NameBox";
 
 export interface TrackListProps {
   tracks: readonly TrackView[];
@@ -74,48 +75,6 @@ const choiceGivingKeysBack = (action: (chosen: string) => void) => (event: React
   action(event.target.value);
 };
 
-const KEY_CODE_WHILE_COMPOSING = 229;
-
-const isComposing = (event: React.KeyboardEvent) =>
-  event.nativeEvent.isComposing || event.keyCode === KEY_CODE_WHILE_COMPOSING;
-
-interface NameBoxProps {
-  name: string;
-  onDone(typed: string | LeftAsItIs): Promise<boolean>;
-}
-
-function NameBox({ name, onDone }: NameBoxProps) {
-  const [draft, setDraft] = useState(name);
-  const box = useRef<HTMLInputElement>(null);
-  const typingOver = useRef(false);
-  const finish = async (typed: string | LeftAsItIs) => {
-    if (typingOver.current) return;
-    typingOver.current = true;
-    if (await onDone(typed)) return;
-    typingOver.current = false;
-    box.current?.focus();
-  };
-  return (
-    <input
-      ref={box}
-      className="track-name-box"
-      aria-label="Track name"
-      autoFocus
-      onFocus={(event) => event.currentTarget.select()}
-      value={draft}
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={() => finish(draft)}
-      onKeyDown={(event) => {
-        if (isComposing(event)) return;
-        if (event.key === "Enter") finish(draft);
-        else if (event.key === "Escape") finish(null);
-      }}
-    />
-  );
-}
-
-const isSameName = (typed: string, name: string) => typed.trim() === name;
-
 const showTitle = (name: string, isShown: boolean) =>
   `${isShown ? `${name} is showing in the editor` : `Show ${name} in the editor`}. Double-click to rename it.`;
 
@@ -169,8 +128,10 @@ function TrackName({ track, isShown, isRenaming, onShow, onStartRename, onRename
     return (
       <NameBox
         name={track.name}
+        label="Track name"
+        className="track-name-box"
         onDone={async (typed) => {
-          const kept = typed === null || isSameName(typed, track.name) || (await onRename(track.id, typed));
+          const kept = await renamedUnlessKept(track.name, (name) => onRename(track.id, name))(typed);
           if (kept) onRenamed();
           return kept;
         }}

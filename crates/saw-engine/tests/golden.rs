@@ -32,10 +32,7 @@ fn to_i16_bytes(samples: &[f32]) -> Vec<u8> {
 }
 
 fn from_i16_bytes(bytes: &[u8]) -> Vec<f32> {
-    bytes
-        .chunks_exact(2)
-        .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / i16::MAX as f32)
-        .collect()
+    bytes.as_chunks::<2>().0.iter().map(|pair| i16::from_le_bytes(*pair) as f32 / i16::MAX as f32).collect()
 }
 
 #[test]

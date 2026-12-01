@@ -13,6 +13,9 @@ const PROJECT_END: u64 = BARS as u64 * BAR;
 const NOT_A_TRACK: TrackId = TrackId(99);
 const BARS_9_TO_12: &str = "9.1.000 C4 1/4 v100\n12.4.000 E4 1/4 v100";
 
+type PlacedClip = (u64, u64, String);
+type HeardNote = (u8, u64, ClipId);
+
 struct Keys {
     session: Session,
     track: TrackId,
@@ -48,14 +51,14 @@ fn fill(track: TrackId, start_tick: u64, end_tick: u64) -> Command {
     Command::FillGaps { track, start_tick, end_tick }
 }
 
-fn placed(p: &Project, track: TrackId) -> Vec<(u64, u64, String)> {
+fn placed(p: &Project, track: TrackId) -> Vec<PlacedClip> {
     clips_on_track(p, track)
         .iter()
         .map(|on| (on.placement.start_tick, on.clip.length_ticks, on.clip.name().to_string()))
         .collect()
 }
 
-fn named(start_tick: u64, length_ticks: u64, name: &str) -> (u64, u64, String) {
+fn named(start_tick: u64, length_ticks: u64, name: &str) -> PlacedClip {
     (start_tick, length_ticks, name.to_string())
 }
 
@@ -63,13 +66,13 @@ fn clip_ids_on(p: &Project, track: TrackId) -> Vec<ClipId> {
     clips_on_track(p, track).iter().map(|on| on.placement.clip).collect()
 }
 
-fn as_it_plays(p: &Project) -> (Vec<ClipId>, Vec<Vec<(u64, u64, String)>>, Vec<(u8, u64, ClipId)>) {
+fn as_it_plays(p: &Project) -> (Vec<ClipId>, Vec<Vec<PlacedClip>>, Vec<HeardNote>) {
     let tracks = p.tracks().iter().map(|t| placed(p, t.id)).collect();
     let notes = p.timeline_notes().iter().map(|n| (n.pitch, n.start_tick, n.id.clip)).collect();
     (clip_ids_in_list_order(p), tracks, notes)
 }
 
-fn notes_heard_in(p: &Project, track: TrackId) -> Vec<(u8, u64, ClipId)> {
+fn notes_heard_in(p: &Project, track: TrackId) -> Vec<HeardNote> {
     p.timeline_notes().iter().filter(|n| n.track == track).map(|n| (n.pitch, n.start_tick, n.id.clip)).collect()
 }
 

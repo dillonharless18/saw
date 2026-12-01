@@ -8,7 +8,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
-import { createFakeBridge } from "../testing/fakeBridge";
+import { clipOverBars, createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import {
   click,
@@ -133,6 +133,38 @@ describe("moving the selection with the arrow keys", () => {
     expect(screen.getByLabelText("Selected notes").textContent).toBe(before);
     // The app looks again at what the core holds rather than assume.
     expect(bridge.projectCalls).toBe(asked + 1);
+  });
+});
+
+describe("an arrow move that would take a note out of its clip", () => {
+  const BAR = project.ticksPerBar;
+  const verse = clipOverBars(1, "Verse", 1, 1, BAR);
+  const lastOfTheVerse = { ...low, startTick: BAR - GRID_STEP };
+  const verseThenNothing = { ...project, notes: [lastOfTheVerse], tracks: [track(1, "Synth", { clips: [verse] })] };
+
+  it("sends nothing and says which edge of which clip is in the way", async () => {
+    const bridge = createFakeBridge(verseThenNothing);
+    await renderApp(bridge);
+    await pressKey("a", { metaKey: true });
+
+    await pressKey("ArrowRight");
+
+    expect(bridge.commands).toEqual([]);
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Could not move the notes: a note would leave the clip \u201cVerse\u201d, which ends at bar 1.",
+    );
+  });
+
+  it("goes through, and takes the notice away, when it keeps the note inside", async () => {
+    const bridge = createFakeBridge(verseThenNothing);
+    await renderApp(bridge);
+    await pressKey("a", { metaKey: true });
+    await pressKey("ArrowRight");
+
+    await pressKey("ArrowLeft");
+
+    expect(bridge.commands).toEqual([moved(-GRID_STEP, 0, [ref(lastOfTheVerse)])]);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 

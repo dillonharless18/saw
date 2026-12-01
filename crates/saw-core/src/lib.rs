@@ -659,7 +659,7 @@ pub use mix::{REST_VOLUME, TrackSetting};
 pub use sound::{PADS, Pad, SOUNDS, Sound};
 pub use notation::{BadLine, NotesError, RegionError};
 pub use scale::{Key, NoSuchKey, SCALES, Scale};
-pub use transform::{Transform, TransformError, TransformTarget};
+pub use transform::{ClipEdge, Transform, TransformError, TransformTarget};
 pub use session::{
     BarsCopied, BarsCopy, ClipChange, ClipChangeError, CopyError, CycleAsked, Hearing, KeyChange, MAX_NOTES_GAINED, MAX_VARIATIONS, MixChange, MixError, NotesWrite, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
     Part, Takes, TrackChange, TrackChangeError, Variation, WriteError,

@@ -1,11 +1,13 @@
 use std::collections::HashSet;
 use std::fmt;
 
-use crate::notation::{bars, bars_long, pad_hit_or_else_pitch, pad_word, pitch_name, quoted};
+use crate::notation::{bars, bars_long, pad_hit_or_else_pitch, pad_word, pitch_name, quoted, quoted_name};
 use crate::quantise::nearest_step_within;
 use crate::session::PLAIN;
 use crate::sound::{kit_pitches, pad_stepped};
-use crate::{CommandError, MIDI_MAX, Note, NoteRef, PADS, Part, Project, RegionError, Sound, TimelineNote, TrackId, Variation};
+use crate::{
+    ClipPlacement, CommandError, MIDI_MAX, Note, NoteRef, PADS, Part, Project, RegionError, Sound, TimelineNote, TrackId, Variation,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TransformTarget<'a> {
@@ -73,12 +75,27 @@ pub enum TransformError {
     BadLengthPercent,
     BeforeTheStart { position: String },
     PastTheEnd { position: String, length_bars: u32 },
-    OutOfItsClip { position: String },
+    OutOfItsClip { position: String, clip: String, edge: ClipEdge },
     TooShort { position: String },
     LengthOnDrums,
     NothingToChange,
     Refused { position: String, reason: CommandError },
     TooManyNotes { gained: usize, max: usize },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClipEdge {
+    Start { bar: u32 },
+    End { bar: u32 },
+}
+
+impl fmt::Display for ClipEdge {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ClipEdge::Start { bar } => write!(f, "starts at bar {bar}"),
+            ClipEdge::End { bar } => write!(f, "ends at bar {bar}"),
+        }
+    }
 }
 
 const NOTHING_PROPOSED: &str = "nothing was proposed: ";
@@ -152,10 +169,11 @@ impl fmt::Display for TransformError {
                  or make the project longer with set_project first.",
                 bars_long(*length_bars)
             ),
-            TransformError::OutOfItsClip { position } => write!(
+            TransformError::OutOfItsClip { position, clip, edge } => write!(
                 f,
-                "that would move the note at {position} out of the clip it is in. Move by less, or write the notes \
-                 where they should go with write_notes."
+                "the note at {position} would leave the clip {}, which {edge}. Move by less, or write the notes \
+                 where they should go with write_notes.",
+                quoted_name(clip)
             ),
             TransformError::TooShort { position } => write!(
                 f,
@@ -311,16 +329,26 @@ impl Project {
                 length_bars: self.length_bars(),
             });
         }
-        if !self.stays_in_its_clip(note.id, ticks)? {
-            return Err(TransformError::OutOfItsClip { position: self.position_of(note) });
+        if let Some(edge) = self.clip_edge_crossed(note, ticks)? {
+            return Err(TransformError::OutOfItsClip {
+                position: self.position_of(note),
+                clip: self.clip(note.id.clip).map_or_else(String::new, |clip| clip.name().to_string()),
+                edge,
+            });
         }
         Ok(Note { start_tick, ..as_it_is(note) })
     }
 
-    fn stays_in_its_clip(&self, note: NoteRef, ticks: i64) -> Result<bool, TransformError> {
-        let start_in_clip = self.note(note).ok_or(TransformError::NotThere)?.start_tick;
-        let clip_length = self.clip(note.clip).ok_or(TransformError::NotThere)?.length_ticks;
-        Ok(start_in_clip.checked_add_signed(ticks).is_some_and(|moved| moved < clip_length))
+    fn clip_edge_crossed(&self, note: &TimelineNote, ticks: i64) -> Result<Option<ClipEdge>, TransformError> {
+        let start_in_clip = self.note(note.id).ok_or(TransformError::NotThere)?.start_tick;
+        let clip_length = self.clip(note.id.clip).ok_or(TransformError::NotThere)?.length_ticks;
+        let placed = ClipPlacement { clip: note.id.clip, start_tick: note.start_tick - start_in_clip };
+        let plays = self.bars_played_by(placed);
+        Ok(match start_in_clip.checked_add_signed(ticks) {
+            None => Some(ClipEdge::Start { bar: plays.first }),
+            Some(moved) if moved >= clip_length => Some(ClipEdge::End { bar: plays.last }),
+            Some(_) => None,
+        })
     }
 
     fn lengthened(&self, note: &TimelineNote, ticks: i64) -> Result<Note, TransformError> {

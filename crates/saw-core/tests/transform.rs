@@ -1,7 +1,7 @@
 mod common;
 
-use common::{BAR, C4, E4, FIXTURE_CLIP_START, SIXTEENTH, project_with, refs, summary};
-use saw_core::{Clip, Command, CommandError, Note, NoteRef, RegionError, Session, Transform, TransformError, TransformTarget};
+use common::{BAR, C4, E4, FIXTURE_CLIP_START, SIXTEENTH, project_with, refs, summary, two_clips_with_a_gap};
+use saw_core::{Clip, ClipEdge, Command, CommandError, Note, NoteRef, RegionError, Session, Transform, TransformError, TransformTarget};
 
 const G4: u8 = 67;
 const QUARTER: u64 = 960;
@@ -385,8 +385,47 @@ fn a_move_that_would_take_a_note_out_of_its_clip_is_refused_in_words_the_model_c
         .transform_notes(bar(3), Transform::Move { ticks: a_quarter_before_the_clip_at_bar_3_still_in_the_project })
         .unwrap_err();
 
-    assert_eq!(refused, TransformError::OutOfItsClip { position: "3.1.000".to_string() });
-    assert!(refused.to_string().contains("out of the clip it is in. Move by less"), "{refused}");
+    assert_eq!(
+        refused,
+        TransformError::OutOfItsClip { position: at_3_1(), clip: String::new(), edge: ClipEdge::Start { bar: 3 } }
+    );
+    assert!(refused.to_string().contains("would leave the clip \"\", which starts at bar 3. Move by less"), "{refused}");
+}
+
+fn verse_in_bars_3_and_4_and_chorus_in_bars_7_and_8() -> Session {
+    let (project, _) = two_clips_with_a_gap(vec![Note::new(C4, BAR, QUARTER, 100)], vec![Note::new(E4, 0, QUARTER, 80)]);
+    Session::new(project)
+}
+
+#[test]
+fn a_move_past_the_end_of_its_clip_is_refused_naming_the_clip_and_its_last_bar() {
+    let mut s = verse_in_bars_3_and_4_and_chorus_in_bars_7_and_8();
+    let a_bar_later_into_the_gap = BAR as i64;
+
+    let refused = s.transform_notes(bar(4), Transform::Move { ticks: a_bar_later_into_the_gap }).unwrap_err();
+
+    assert_eq!(
+        refused,
+        TransformError::OutOfItsClip { position: "4.1.000".into(), clip: "Verse".into(), edge: ClipEdge::End { bar: 4 } }
+    );
+    assert_eq!(
+        refused.to_string(),
+        "nothing was proposed: the note at 4.1.000 would leave the clip \"Verse\", which ends at bar 4. Move by less, or \
+         write the notes where they should go with write_notes."
+    );
+}
+
+#[test]
+fn a_move_before_the_start_of_its_clip_is_refused_naming_the_clip_and_its_first_bar() {
+    let mut s = verse_in_bars_3_and_4_and_chorus_in_bars_7_and_8();
+    let a_sixteenth_earlier_into_the_gap = -(SIXTEENTH as i64);
+
+    let refused = s.transform_notes(bar(7), Transform::Move { ticks: a_sixteenth_earlier_into_the_gap }).unwrap_err();
+
+    assert_eq!(
+        refused,
+        TransformError::OutOfItsClip { position: "7.1.000".into(), clip: "Chorus".into(), edge: ClipEdge::Start { bar: 7 } }
+    );
 }
 
 #[test]
@@ -600,9 +639,14 @@ fn every_refusal_of_a_note_that_would_not_fit_is_worded_exactly() {
          less, or make the project longer with set_project first."
     );
     assert_eq!(
-        words(TransformError::OutOfItsClip { position: at_3_1() }),
-        "nothing was proposed: that would move the note at 3.1.000 out of the clip it is in. Move by less, or write the notes \
-         where they should go with write_notes."
+        words(TransformError::OutOfItsClip { position: at_3_1(), clip: "Verse".into(), edge: ClipEdge::End { bar: 8 } }),
+        "nothing was proposed: the note at 3.1.000 would leave the clip \"Verse\", which ends at bar 8. Move by less, or \
+         write the notes where they should go with write_notes."
+    );
+    assert_eq!(
+        words(TransformError::OutOfItsClip { position: at_3_1(), clip: "Verse".into(), edge: ClipEdge::Start { bar: 5 } }),
+        "nothing was proposed: the note at 3.1.000 would leave the clip \"Verse\", which starts at bar 5. Move by less, or \
+         write the notes where they should go with write_notes."
     );
     assert_eq!(
         words(TransformError::PastTheLastPad {

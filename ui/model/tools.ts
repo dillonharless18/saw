@@ -206,7 +206,7 @@ export function transformNotesTool(
               "pitches: use shift_pad there). shift_pad: move every hit on a drum kit's track count pads up the " +
               "kit's list of pads or (negative count) down, keeping when and how hard it is hit; refused on a track " +
               "of pitches, and for a hit it would take past the top or bottom pad. move: shift every start by count steps of step, later or (negative count) earlier; " +
-              "lengths are kept, and a note must stay inside the project. For whole bars work the count out from " +
+              "lengths are kept, and a note must stay inside its clip and the project. For whole bars work the count out from " +
               "the time signature (in 4/4 a bar is 4 of 1/4; in 6/8 it is 6 of 1/8). set_length: make every note " +
               "count steps of step long. change_length: make every note count steps of step longer or (negative " +
               "count) shorter, each from its own length. scale_length: make every note percent per cent as long " +

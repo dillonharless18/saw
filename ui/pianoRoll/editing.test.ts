@@ -13,6 +13,7 @@ import {
   moveBounds,
   moveDelta,
   pasteAt,
+  refOf,
   pressOutcome,
   selectedNotes,
   toggled,
@@ -20,10 +21,12 @@ import {
   snapDown,
   type Drag,
 } from "./editing";
+import { clipOverBars, track } from "../testing/fakeBridge";
+import { roomWithin } from "./clipRoom";
 import { padRows, semitoneRows, type Viewport } from "./geometry";
 
 const SIXTEENTH = 240;
-const inTheProject = { lengthTicks: 7_680 };
+const inTheProject = { lengthTicks: 7_680, tracks: [] };
 
 describe("snapping a click to the grid", () => {
   it("lands at the start of the grid step the click falls in", () => {
@@ -34,11 +37,11 @@ describe("snapping a click to the grid", () => {
 });
 
 describe("dragging notes to move them", () => {
-  const bounds = { startTick: 0, endTick: 7_680, rows: semitoneRows({ lowPitch: 48, highPitch: 71 }) };
   const selected = [
     { pitch: 60, startTick: 960, durationTicks: 240 },
     { pitch: 64, startTick: 1_920, durationTicks: 240 },
   ];
+  const bounds = { room: roomWithin(selected, { startTick: 0, endTick: 7_680 }), rows: semitoneRows({ lowPitch: 48, highPitch: 71 }) };
 
   it("moves by whole grid steps and whole semitones", () => {
     const from = { tick: 1_000, row: 60 };
@@ -168,7 +171,7 @@ describe("a note that is already beyond what the keys can reach", () => {
 
 describe("a selection of a million notes", () => {
   const notes = Array.from({ length: 1_000_000 }, (_, i) => ({ pitch: 60 + (i % 2), startTick: 960 + (i % 960), durationTicks: 240, velocity: 100 }));
-  const bounds = { startTick: 0, endTick: 7_680, rows: semitoneRows({ lowPitch: 48, highPitch: 71 }) };
+  const bounds = { room: roomWithin(notes, { startTick: 0, endTick: 7_680 }), rows: semitoneRows({ lowPitch: 48, highPitch: 71 }) };
 
   it("is moved, resized, duplicated and copied like any other", () => {
     expect(moveDelta(notes, { tick: 0, row: 0 }, { tick: -9_600, row: 0 }, 240, bounds).deltaTicks).toBe(-960);
@@ -191,8 +194,8 @@ describe("what a drag in progress would do", () => {
     clicks: 1,
   });
 
-  it("may move notes anywhere in the project, within the rows shown", () => {
-    expect(moveBounds(7_680, view)).toEqual({ startTick: 0, endTick: 7_680, rows: view.rows });
+  it("may move notes anywhere in the project, within the rows shown, when the project lists no clip for them", () => {
+    expect(moveBounds([note], inTheProject, view)).toEqual({ room: { back: -960, ahead: 7_680 - 1 - 960 }, rows: view.rows });
   });
 
   it("moves by the grid steps and rows the pointer has travelled", () => {
@@ -220,11 +223,43 @@ describe("what a drag in progress would do", () => {
   });
 });
 
+describe("a drag of notes in a 4-bar clip of an 8-bar project", () => {
+  const BAR = 3_840;
+  const verse = clipOverBars(1, "Verse", 1, 4, BAR);
+  const eightBars = { lengthTicks: 8 * BAR, tracks: [track(1, "Synth", { clips: [verse] })] };
+  const wholeProjectInView: Viewport = { startTick: 0, endTick: 8 * BAR, rows: semitoneRows({ lowPitch: 48, highPitch: 71 }), width: 768, height: 480 };
+  const atBar4: NoteView = { clipId: verse.id, noteId: 1, trackId: 1, pitch: 60, startTick: 3 * BAR, durationTicks: 240, velocity: 100 };
+  const farIntoBar8 = { x: 700, y: 230 };
+  const dragged = (to: { x: number; y: number }): Drag => ({
+    kind: "move",
+    origin: { x: 290, y: 230 },
+    current: to,
+    notes: [atBar4],
+    grabbed: atBar4,
+    additive: false,
+    clicks: 1,
+  });
+
+  it("shows the notes landing no later than the last step of the clip, where the core will take them", () => {
+    const lastSixteenthOfTheVerse = 4 * BAR - SIXTEENTH;
+
+    expect(dragEffect(dragged(farIntoBar8), eightBars, wholeProjectInView, SIXTEENTH)).toEqual({
+      landedNotes: [{ ...atBar4, startTick: lastSixteenthOfTheVerse }],
+    });
+  });
+
+  it("moves them there and no further when let go", () => {
+    const outcome = gestureOutcome(dragged(farIntoBar8), { ...eightBars, trackId: 1, notes: [atBar4] }, [], wholeProjectInView, SIXTEENTH);
+
+    expect(outcome).toEqual({ edit: { type: "moveNotes", notes: [refOf(atBar4)], deltaTicks: BAR - SIXTEENTH, deltaPitch: 0 } });
+  });
+});
+
 describe("what a finished gesture does", () => {
   const view: Viewport = { startTick: 0, endTick: 7_680, rows: semitoneRows({ lowPitch: 48, highPitch: 71 }), width: 768, height: 480 };
   const a: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch: 60, startTick: 960, durationTicks: 480, velocity: 100 };
   const b: NoteView = { clipId: 1, noteId: 2, trackId: 1, pitch: 64, startTick: 3_840, durationTicks: 480, velocity: 100 };
-  const project = { lengthTicks: 7_680, trackId: 1, notes: [a, b] };
+  const project = { ...inTheProject, trackId: 1, notes: [a, b] };
   const refA = { clipId: 1, noteId: 1 };
   const refB = { clipId: 1, noteId: 2 };
   const gesture = (kind: Drag["kind"], origin: { x: number; y: number }, current: { x: number; y: number }, more: Partial<Drag> = {}): Drag => ({

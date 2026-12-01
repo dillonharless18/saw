@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ToolCall } from "../model/provider";
+import { transformNotesTool } from "../model/tools";
 import { SYSTEM_PROMPT } from "./systemPrompt";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
@@ -69,10 +70,21 @@ describe("a clip Claude splits", () => {
   });
 });
 
+const moveOperationWords = () => {
+  const { spec } = transformNotesTool(createFakeBridge(), () => {}, () => []);
+  return JSON.stringify(spec.inputSchema);
+};
+
 describe("what Claude is told about the clips it changes", () => {
   it("picks a clip by its track and any bar, and arranges before it proposes notes", () => {
     expect(SYSTEM_PROMPT).toContain("The change_clip tool splits a clip in two");
     expect(SYSTEM_PROMPT).toContain("Pick the clip by its track and any bar it plays in");
     expect(SYSTEM_PROMPT).toContain("so arrange the clips first and propose notes after");
+  });
+
+  it("keeps notes inside their clip when it moves them, and writes them into another clip instead", () => {
+    expect(SYSTEM_PROMPT).toContain("Notes stay inside their clip");
+    expect(SYSTEM_PROMPT).toContain("write them there with write_notes");
+    expect(moveOperationWords()).toContain("a note must stay inside its clip and the project");
   });
 });

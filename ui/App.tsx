@@ -54,6 +54,7 @@ import {
   type CopiedNote,
   type PlacedNote,
 } from "./pianoRoll/editing";
+import { edgeCrossed, leavingTheClipWords } from "./pianoRoll/clipRoom";
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
 import type { View } from "./pianoRoll/view";
 import {
@@ -82,6 +83,7 @@ const DEFAULT_GRID = 240;
 const NOT_DUPLICATED = "Could not duplicate";
 const NOT_PASTED = "Could not paste";
 const CLIP_NOT_SPLIT = "Could not split the clip";
+const NOTES_NOT_MOVED = "Could not move the notes";
 const CANT_BRING_BACK = "Can't bring back";
 const NONE_SET_ASIDE: SetAsideView[] = [];
 const TRACK_NOT_ADDED = "Could not add a track";
@@ -653,6 +655,16 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     showOrSay(handStep(commandStep(split)), CLIP_NOT_SPLIT, () => {});
   }, [handStep, selectedClip, showOrSay]);
 
+  const moveSelection = useCallback(
+    (deltaTicks: number, deltaPitch: number) => {
+      const edge = project && edgeCrossed(chosenNotes, deltaTicks, project);
+      if (project && edge) return setNotice(`${NOTES_NOT_MOVED}: ${leavingTheClipWords(edge, project.ticksPerBar)}`);
+      setNotice(clearedIfStartsWith(NOTES_NOT_MOVED));
+      edit({ type: "moveNotes", notes: selection, deltaTicks, deltaPitch });
+    },
+    [chosenNotes, edit, project, selection],
+  );
+
   const auditionPad = useCallback((pitch: number) => void bridge.auditionPad(pitch).catch(console.error), [bridge]);
 
   const setVelocities = useCallback(
@@ -740,7 +752,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       paste: () => paste(),
       acceptProposal: () => acceptProposal(),
       rejectProposal: () => rejectProposal(),
-      moveNotes: ({ deltaTicks, deltaPitch }) => edit({ type: "moveNotes", notes: selection, deltaTicks, deltaPitch }),
+      moveNotes: ({ deltaTicks, deltaPitch }) => moveSelection(deltaTicks, deltaPitch),
       setVelocities: ({ notes }) => setVelocities(notes),
       selectVariation: ({ index }) => selectVariation(index),
       quantise: ({ stepTicks }) => edit({ type: "quantiseNotes", notes: selection, stepTicks }),
@@ -808,6 +820,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     selectNotes,
     selectedClip,
     splitClip,
+    moveSelection,
   ]);
 
   const selectedNotes = whereDraggedTo(chosenNotes, dragEffect?.landedNotes);

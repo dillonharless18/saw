@@ -1,4 +1,5 @@
 import { noteKey, noteKeys, sameNote, type EditCommand, type NoteRef, type NoteView, type ProjectView } from "../bridge";
+import { roomToMove, type Room, type Timeline } from "./clipRoom";
 import { clamp, highest, lowest } from "./extent";
 import {
   hitTest,
@@ -25,9 +26,10 @@ export function snapNearest(tick: number, grid: number): number {
   return Math.round(tick / grid) * grid;
 }
 
+export type { Timeline };
+
 export interface Bounds {
-  startTick: number;
-  endTick: number;
+  room: Room;
   rows: Rows;
 }
 
@@ -43,11 +45,10 @@ export interface DragDeltas {
 }
 
 export function moveDelta(selected: readonly NoteLike[], from: Cell, to: Cell, grid: number, bounds: Bounds): MoveDelta {
-  const starts = selected.map((n) => n.startTick);
   const rows = selected.map((n) => rowOf(n.pitch, bounds.rows));
   const { low, high } = rowSpan(bounds.rows);
-  const earliest = Math.ceil((bounds.startTick - lowest(starts)) / grid) * grid;
-  const latest = Math.floor((bounds.endTick - 1 - highest(starts)) / grid) * grid;
+  const earliest = Math.ceil(bounds.room.back / grid) * grid;
+  const latest = Math.floor(bounds.room.ahead / grid) * grid;
   const deltaTicks = clamp(snapNearest(to.tick - from.tick, grid), earliest, latest);
   const deltaRows = clamp(to.row - from.row, low - lowest(rows), high - highest(rows));
   return { deltaTicks, deltaRows };
@@ -71,8 +72,8 @@ export function isEmptyGridGesture<G extends { kind: string }>(gesture: G): gest
 
 const isDoubleClick = (click: Pick<Drag, "clicks">) => click.clicks > 1;
 
-export function moveBounds(lengthTicks: number, vp: Viewport): Bounds {
-  return { startTick: 0, endTick: lengthTicks, rows: vp.rows };
+export function moveBounds(notes: readonly NoteView[], timeline: Timeline, vp: Viewport): Bounds {
+  return { room: roomToMove(notes, timeline), rows: vp.rows };
 }
 
 export function drawnNote(from: Cell, to: Cell, lengthTicks: number, rows: Rows, grid: number): NoteLike | null {
@@ -83,13 +84,11 @@ export function drawnNote(from: Cell, to: Cell, lengthTicks: number, rows: Rows,
   return { pitch, startTick, durationTicks: endTick - startTick };
 }
 
-export type Timeline = Pick<ProjectView, "lengthTicks">;
-
 export function dragPreview(drag: Drag, timeline: Timeline, vp: Viewport, grid: number): DragDeltas {
   const from = pointToCell(drag.origin, vp);
   const to = pointToCell(drag.current, vp);
   if (drag.kind === "draw") return { draw: drawnNote(from, to, timeline.lengthTicks, vp.rows, grid) };
-  if (drag.kind === "move") return { move: moveDelta(drag.notes, from, to, grid, moveBounds(timeline.lengthTicks, vp)) };
+  if (drag.kind === "move") return { move: moveDelta(drag.notes, from, to, grid, moveBounds(drag.notes, timeline, vp)) };
   if (drag.kind === "resize" && drag.grabbed) {
     return { resize: resizeDelta(drag.notes, drag.grabbed, from.tick, to.tick, grid) };
   }
@@ -111,7 +110,7 @@ export function isClick(drag: Drag): boolean {
 
 export type GestureOutcome = { select: NoteRef[] } | { edit: EditCommand } | null;
 
-type Editing = Pick<ProjectView, "lengthTicks" | "trackId" | "notes">;
+type Editing = Pick<ProjectView, "lengthTicks" | "tracks" | "trackId" | "notes">;
 
 function moveOutcome(notes: NoteRef[], { deltaTicks, deltaRows }: MoveDelta): GestureOutcome {
   if (deltaTicks === 0 && deltaRows === 0) return null;

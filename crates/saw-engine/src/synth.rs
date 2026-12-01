@@ -1,5 +1,7 @@
 use std::f32::consts::TAU;
 
+use saw_core::MIDI_MAX;
+
 use crate::route::Route;
 use crate::stereo::Stereo;
 
@@ -444,7 +446,7 @@ fn missed_least(voices: &[Voice]) -> usize {
         .unwrap_or(0)
 }
 
-pub const TOP_VELOCITY: f32 = 127.0;
+pub const TOP_VELOCITY: f32 = MIDI_MAX as f32;
 
 fn velocity_gain_of(velocity: u8) -> f32 {
     velocity as f32 / TOP_VELOCITY

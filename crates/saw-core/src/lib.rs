@@ -688,7 +688,7 @@ fn original_of_copy(name: &str) -> &str {
     without_copy_number(name).strip_suffix(COPY_SUFFIX).filter(|rest| !rest.is_empty()).unwrap_or(name)
 }
 
-pub(crate) const MIDI_MAX: u8 = 127;
+pub const MIDI_MAX: u8 = 127;
 
 mod bring_back;
 mod change;

@@ -38,6 +38,7 @@ import type {
   TrackView,
   StepUndoResult,
   TransportView,
+  Unsubscribe,
   VariationView,
   WhySetAside,
   WriteResult,
@@ -440,6 +441,15 @@ function cannedClipChangeLine(change: ClipChange): string {
   }
 }
 
+const NOBODY_LISTENING = () => {};
+
+function listenedBy<T>(setEmit: (emit: (value: T) => void) => void) {
+  return (callback: (value: T) => void): Unsubscribe => {
+    setEmit(callback);
+    return () => setEmit(NOBODY_LISTENING);
+  };
+}
+
 export function createFakeBridge(project: ProjectView = emptyProject) {
   let playing = false;
   let afterSteps = project;
@@ -562,12 +572,9 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.quitCalls += 1;
     },
     requestQuit: () => {},
-    onQuitRequested(callback: () => void) {
-      fake.requestQuit = callback;
-      return () => {
-        fake.requestQuit = () => {};
-      };
-    },
+    onQuitRequested: listenedBy<void>((emit) => {
+      fake.requestQuit = emit;
+    }),
     asking: true,
     async askingBeforeDiscarding(): Promise<boolean> {
       return fake.asking;
@@ -588,12 +595,9 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       };
     },
     chooseFromFileMenu: (_item: FileMenuItem) => {},
-    onFileMenu(callback: (item: FileMenuItem) => void) {
-      fake.chooseFromFileMenu = callback;
-      return () => {
-        fake.chooseFromFileMenu = () => {};
-      };
-    },
+    onFileMenu: listenedBy<FileMenuItem>((emit) => {
+      fake.chooseFromFileMenu = emit;
+    }),
     openCalls: 0,
     pickedInOpenPanel: null as NamedProject | null,
     refuseOpen: null as string | null,
@@ -926,26 +930,17 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     },
     setOpenProposalAside: (why: WhySetAside) => setOpenAside(why),
     emitPlayhead: (_tick: number) => {},
-    onPlayhead(callback: (tick: number) => void) {
-      fake.emitPlayhead = callback;
-      return () => {
-        fake.emitPlayhead = () => {};
-      };
-    },
+    onPlayhead: listenedBy<number>((emit) => {
+      fake.emitPlayhead = emit;
+    }),
     emitTransport: (_transport: TransportView) => {},
-    onTransport(callback: (transport: TransportView) => void) {
-      fake.emitTransport = callback;
-      return () => {
-        fake.emitTransport = () => {};
-      };
-    },
+    onTransport: listenedBy<TransportView>((emit) => {
+      fake.emitTransport = emit;
+    }),
     emitKeyboards: (_opened: KeyboardName[]) => {},
-    onKeyboards(callback: (opened: KeyboardName[]) => void) {
-      fake.emitKeyboards = callback;
-      return () => {
-        fake.emitKeyboards = () => {};
-      };
-    },
+    onKeyboards: listenedBy<KeyboardName[]>((emit) => {
+      fake.emitKeyboards = emit;
+    }),
   } satisfies Bridge & Record<string, unknown>;
   heedingWhetherTheMusicIsUnsaved(fake);
   showingTheKeptList(fake);

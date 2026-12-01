@@ -265,16 +265,17 @@ export function drawnPaint(preview: DragDeltas, vp: Viewport): ShadedRect | null
   return preview.draw ? { alpha: velocityAlpha(NEW_NOTE_VELOCITY), rect: filledAt(preview.draw, vp) } : null;
 }
 
+const fullHeightFill = (colour: Colour, range: TickRange, vp: Viewport): Fill => {
+  const { x, width } = tickSpan(range, vp);
+  return { colour, rect: { x, y: 0, width, height: vp.height } };
+};
+
 export function cycleFill(cycle: TickRange, vp: Viewport): Fill {
-  const { x, width } = tickSpan(cycle, vp);
-  return { colour: "cycleRegion", rect: { x, y: 0, width, height: vp.height } };
+  return fullHeightFill("cycleRegion", cycle, vp);
 }
 
 export function gapFills(gaps: readonly TickRange[], vp: Viewport): Fill[] {
-  return gaps.map((gap) => {
-    const { x, width } = tickSpan(gap, vp);
-    return { colour: "clipGap", rect: { x, y: 0, width, height: vp.height } };
-  });
+  return gaps.map((gap) => fullHeightFill("clipGap", gap, vp));
 }
 
 const shownClips = (project: ProjectView) => project.tracks.find((track) => track.id === project.trackId)?.clips;

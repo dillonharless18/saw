@@ -1741,9 +1741,47 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::{
-        BarsCopy, CopyError, Hearing, NotProposed, NotesWrite, Refusal, Session, WriteError, no_longer_applies_words, stretches_joined,
+        BarsCopy, CopyError, Hearing, NotProposed, NotesWrite, Refusal, Session, WriteError, no_longer_applies_words, not_applied_words,
+        stretches_joined, tracks_changed_in_words, variations_offered_in_words,
     };
-    use crate::{Command, CommandError, Note, NoteRef, PPQ, Project, TimeSignature};
+    use crate::{Command, CommandError, Note, NoteRef, PPQ, Project, Proposal, TimeSignature, Variation};
+
+    fn names(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| name.to_string()).collect()
+    }
+
+    #[test]
+    fn the_tracks_an_open_proposal_changes_are_said_as_one_track_or_a_list_ending_in_and() {
+        assert_eq!(tracks_changed_in_words(&[]), "");
+        assert_eq!(tracks_changed_in_words(&names(&["\"Bass\""])), " It changes the track \"Bass\".");
+        assert_eq!(tracks_changed_in_words(&names(&["\"Drums\"", "\"Bass\""])), " It changes the tracks \"Drums\" and \"Bass\".");
+        assert_eq!(
+            tracks_changed_in_words(&names(&["\"Drums\"", "\"Bass\"", "\"Keys\""])),
+            " It changes the tracks \"Drums\", \"Bass\" and \"Keys\"."
+        );
+    }
+
+    fn offering(labels: &[&str], selected: usize) -> Proposal {
+        let variations = labels.iter().map(|label| Variation { label: label.to_string(), parts: vec![] }).collect();
+        Proposal { id: 1, variations, selected }
+    }
+
+    #[test]
+    fn variations_are_offered_by_their_quoted_labels_with_the_one_selected_and_a_plain_proposal_offers_none() {
+        assert_eq!(variations_offered_in_words(&offering(&[""], 0)), "");
+        assert_eq!(
+            variations_offered_in_words(&offering(&["Busy", "<b>"], 1)),
+            " It offers variations \"Busy\", \"\\u003cb\\u003e\"; the user has selected \"\\u003cb\\u003e\"."
+        );
+    }
+
+    #[test]
+    fn why_an_accept_failed_is_said_after_the_open_proposal_on_one_line() {
+        assert_eq!(
+            not_applied_words("no note 1 in clip 2"),
+            " The user tried to accept it, and it could not be applied: no note 1 in clip 2."
+        );
+    }
 
     fn refused_at(position: &str) -> NotProposed {
         NotProposed::Refused(Refusal { position: position.to_string(), reason: CommandError::BadTempo })

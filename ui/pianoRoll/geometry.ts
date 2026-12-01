@@ -1,5 +1,6 @@
-import { highest, lowest } from "./extent";
+import { clamp, highest, lowest } from "./extent";
 import { pitchName } from "./noteText";
+import { snapDown, snapNearest, snapUp } from "./snap";
 
 export interface Viewport {
   startTick: number;
@@ -282,7 +283,7 @@ function markStep(meter: Meter, barsPerLabel: number, pxPerTick: number): number
 
 function stepsInView(vp: Viewport, step: number): number[] {
   const ticks: number[] = [];
-  for (let tick = Math.ceil(vp.startTick / step) * step; tick <= vp.endTick; tick += step) ticks.push(tick);
+  for (let tick = snapUp(vp.startTick, step); tick <= vp.endTick; tick += step) ticks.push(tick);
   return ticks;
 }
 
@@ -305,11 +306,11 @@ export function rulerMarks(vp: Viewport, meter: Meter): RulerMark[] {
 }
 
 export function rulerTick(x: number, vp: Viewport, grid: number): number {
-  const snapped = Math.round(xToTick(x, vp) / grid) * grid;
-  const firstStepInView = Math.ceil(vp.startTick / grid) * grid;
-  const lastStepInView = Math.ceil(vp.endTick / grid) * grid - grid;
+  const snapped = snapNearest(xToTick(x, vp), grid);
+  const firstStepInView = snapUp(vp.startTick, grid);
+  const lastStepInView = snapUp(vp.endTick, grid) - grid;
   if (firstStepInView > lastStepInView) return vp.startTick;
-  return Math.min(Math.max(snapped, firstStepInView), lastStepInView);
+  return clamp(snapped, firstStepInView, lastStepInView);
 }
 
 export interface TickRange {
@@ -318,11 +319,11 @@ export interface TickRange {
 }
 
 export function unitsSpanned(fromTick: number, toTick: number, unit: number, lengthTicks: number): TickRange {
-  const lastUnitStart = Math.ceil(lengthTicks / unit) * unit - unit;
+  const lastUnitStart = snapUp(lengthTicks, unit) - unit;
   const low = Math.min(fromTick, toTick);
   const high = Math.max(fromTick, toTick);
-  const startTick = Math.min(Math.max(Math.floor(low / unit) * unit, 0), lastUnitStart);
-  const endTick = Math.max(Math.ceil(high / unit) * unit, startTick + unit);
+  const startTick = clamp(snapDown(low, unit), 0, lastUnitStart);
+  const endTick = Math.max(snapUp(high, unit), startTick + unit);
   return { startTick, endTick: Math.min(endTick, lengthTicks) };
 }
 

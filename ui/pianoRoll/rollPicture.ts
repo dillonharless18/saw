@@ -1,7 +1,8 @@
 import { noteKey, noteKeys, type NoteRef, type NoteView, type ProjectView } from "../bridge";
 import { gapsBetween } from "./clipBlocks";
-import { dragPreview, landed, MAX_VELOCITY, NEW_NOTE_VELOCITY, snapDown, type Drag, type DragDeltas } from "./editing";
+import { dragPreview, landed, MAX_VELOCITY, NEW_NOTE_VELOCITY, type Drag, type DragDeltas } from "./editing";
 import { noteRect, pitchToY, rowHeight, tickSpan, tickToX, type NoteLike, type Rect, type RollRow, type RowMark, type TickRange, type Viewport } from "./geometry";
+import { snapDown, snapUp } from "./snap";
 
 export type Colour =
   | "surface"
@@ -197,7 +198,7 @@ export function gridLineStep(meter: Pick<ProjectView, "ticksPerBeat">, vp: Viewp
 export function gridLines(meter: Pick<ProjectView, "ticksPerBeat" | "ticksPerBar">, vp: Viewport, grid: number, cells: boolean): GridLine[] {
   const step = gridLineStep(meter, vp, grid, cells);
   const lines: GridLine[] = [];
-  for (let tick = Math.ceil(vp.startTick / step) * step; tick <= vp.endTick; tick += step) {
+  for (let tick = snapUp(vp.startTick, step); tick <= vp.endTick; tick += step) {
     const onBar = tick % meter.ticksPerBar === 0;
     const onBeat = tick % meter.ticksPerBeat === 0;
     lines.push({

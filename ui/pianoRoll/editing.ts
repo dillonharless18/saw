@@ -17,14 +17,7 @@ import {
   type Rows,
   type Viewport,
 } from "./geometry";
-
-export function snapDown(tick: number, grid: number): number {
-  return Math.floor(tick / grid) * grid;
-}
-
-export function snapNearest(tick: number, grid: number): number {
-  return Math.round(tick / grid) * grid;
-}
+import { snapDown, snapNearest, snapUp } from "./snap";
 
 export interface Bounds {
   room: Room;
@@ -45,8 +38,8 @@ export interface DragDeltas {
 export function moveDelta(selected: readonly NoteLike[], from: Cell, to: Cell, grid: number, bounds: Bounds): MoveDelta {
   const rows = selected.map((n) => rowOf(n.pitch, bounds.rows));
   const { low, high } = rowSpan(bounds.rows);
-  const earliest = Math.ceil(bounds.room.back / grid) * grid;
-  const latest = Math.floor(bounds.room.ahead / grid) * grid;
+  const earliest = snapUp(bounds.room.back, grid);
+  const latest = snapDown(bounds.room.ahead, grid);
   const deltaTicks = clamp(snapNearest(to.tick - from.tick, grid), earliest, latest);
   const deltaRows = clamp(to.row - from.row, low - lowest(rows), high - highest(rows));
   return { deltaTicks, deltaRows };
@@ -252,7 +245,7 @@ export function resizeDelta(
 
   const shortest = lowest(selected.map((n) => n.durationTicks));
   const shortfall = Math.min(grid, shortest) - (shortest + delta);
-  if (shortfall > 0) delta += Math.ceil(shortfall / grid) * grid;
+  if (shortfall > 0) delta += snapUp(shortfall, grid);
 
   const againstTheDrag = Math.sign(delta) !== Math.sign(travel);
   return againstTheDrag ? 0 : delta;

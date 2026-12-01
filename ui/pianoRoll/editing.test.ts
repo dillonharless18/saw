@@ -18,12 +18,12 @@ import {
   selectedNotes,
   toggled,
   resizeDelta,
-  snapDown,
   type Drag,
 } from "./editing";
 import { clipOverBars, track } from "../testing/fakeBridge";
 import { roomWithin } from "./clipRoom";
 import { padRows, semitoneRows, type Viewport } from "./geometry";
+import { snapDown } from "./snap";
 
 const SIXTEENTH = 240;
 const inTheProject = { lengthTicks: 7_680, tracks: [] };

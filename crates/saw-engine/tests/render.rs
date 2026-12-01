@@ -5,6 +5,11 @@ const BAR: u64 = 3_840;
 const QUARTER: u64 = BAR / 4;
 const EIGHT_BARS: u32 = 8;
 const FULL: u8 = 127;
+const A1: u8 = 33;
+const C2: u8 = 36;
+const A4: u8 = 69;
+const C5: u8 = 72;
+const C_SHARP_5: u8 = 73;
 const AUDIBLE: f32 = 1e-2;
 const BAR_FRAMES_AT_120_BPM: usize = 2 * RENDER_SAMPLE_RATE as usize;
 const QUARTER_FRAMES_AT_120_BPM: usize = BAR_FRAMES_AT_120_BPM / 4;
@@ -50,9 +55,13 @@ fn heard_from(render: &Render, frame: usize, frames: usize) -> f32 {
     peak(&render.frames[frame..frame + frames])
 }
 
+fn sounds_in_its_first_quarter(render: &Render) -> bool {
+    heard_from(render, 0, QUARTER_FRAMES_AT_120_BPM) > AUDIBLE
+}
+
 #[test]
 fn a_project_cycling_bars_1_to_2_of_8_renders_all_8_bars_with_the_notes_after_the_cycle_heard() {
-    let synth_notes_past_the_cycle = vec![Note::new(69, bar(3), QUARTER, FULL), Note::new(72, bar(8), QUARTER, FULL)];
+    let synth_notes_past_the_cycle = vec![Note::new(A4, bar(3), QUARTER, FULL), Note::new(C5, bar(8), QUARTER, FULL)];
     let project = with_notes(eight_bars_at_120_bpm_cycling(1, 3), Sound::Synth, synth_notes_past_the_cycle);
 
     let render = render_to_the_end(&project, &[]);
@@ -77,7 +86,7 @@ fn assert_released_at_the_end_and_rung_out_within(render: &Render, release_frame
 
 #[test]
 fn a_synth_note_held_past_the_projects_end_is_released_there_and_the_render_stops_once_its_tail_is_silent() {
-    let held_from_bar_8_for_four_bars = vec![Note::new(69, bar(8), 4 * BAR, FULL)];
+    let held_from_bar_8_for_four_bars = vec![Note::new(A4, bar(8), 4 * BAR, FULL)];
     let project = with_notes(eight_bars_at_120_bpm_cycling(1, 3), Sound::Synth, held_from_bar_8_for_four_bars);
 
     assert_released_at_the_end_and_rung_out_within(&render_to_the_end(&project, &[]), SYNTH_RELEASE_FRAMES);
@@ -85,7 +94,7 @@ fn a_synth_note_held_past_the_projects_end_is_released_there_and_the_render_stop
 
 #[test]
 fn a_bass_note_played_one_at_a_time_and_held_past_the_projects_end_is_released_there_too() {
-    let held_from_bar_8_for_four_bars = vec![Note::new(33, bar(8), 4 * BAR, FULL)];
+    let held_from_bar_8_for_four_bars = vec![Note::new(A1, bar(8), 4 * BAR, FULL)];
     let project = with_notes(eight_bars_at_120_bpm_cycling(1, 3), Sound::Bass, held_from_bar_8_for_four_bars);
 
     assert_released_at_the_end_and_rung_out_within(&render_to_the_end(&project, &[]), BASS_RELEASE_FRAMES);
@@ -120,9 +129,9 @@ struct ThreeTracks {
 
 fn synth_bass_and_drums_well_below_full_scale() -> ThreeTracks {
     let mut project = eight_bars_at_120_bpm_cycling(1, 3);
-    let synth_chord_in_bar_1 = vec![Note::new(69, bar(1), BAR, MODERATE), Note::new(73, bar(1), BAR, MODERATE)];
+    let synth_chord_in_bar_1 = vec![Note::new(A4, bar(1), BAR, MODERATE), Note::new(C_SHARP_5, bar(1), BAR, MODERATE)];
     let synth = add_track_with_notes(&mut project, Sound::Synth, synth_chord_in_bar_1);
-    let bass_in_bar_1_and_held_past_the_end = vec![Note::new(33, bar(1), 2 * QUARTER, MODERATE), Note::new(36, bar(8), 4 * BAR, MODERATE)];
+    let bass_in_bar_1_and_held_past_the_end = vec![Note::new(A1, bar(1), 2 * QUARTER, MODERATE), Note::new(C2, bar(8), 4 * BAR, MODERATE)];
     let bass = add_track_with_notes(&mut project, Sound::Bass, bass_in_bar_1_and_held_past_the_end);
     let kicks_through_bars_4_and_5 = (0..8).map(|beat| Note::new(Pad::Kick.pitch(), bar(4) + beat * QUARTER, QUARTER, MODERATE)).collect();
     let drums = add_track_with_notes(&mut project, Sound::DrumKit, kicks_through_bars_4_and_5);
@@ -154,8 +163,8 @@ fn the_stems_of_three_tracks_below_full_scale_sum_to_the_whole_render() {
     let apart = furthest_apart(&summed, &padded_to(&whole, frames));
     assert!(apart < ROUNDING, "the stems summed are {apart} from the whole render at most");
     let [synth_stem, bass_stem, drum_stem] = &stems;
-    assert!(heard_from(synth_stem, 0, QUARTER_FRAMES_AT_120_BPM) > AUDIBLE);
-    assert!(heard_from(bass_stem, 0, QUARTER_FRAMES_AT_120_BPM) > AUDIBLE);
+    assert!(sounds_in_its_first_quarter(synth_stem));
+    assert!(sounds_in_its_first_quarter(bass_stem));
     assert_eq!(heard_from(drum_stem, 0, frame_of_bar(4)), 0.0, "the drums' stem holds no synth or bass");
     assert_eq!(heard_from(synth_stem, frame_of_bar(4), BAR_FRAMES_AT_120_BPM), 0.0, "the synth's stem holds no kick");
 }
@@ -175,7 +184,7 @@ fn a_muted_tracks_stem_is_heard_as_if_unmuted_and_soloing_another_track_does_not
     set_on_project(&mut project, drums, TrackSetting::Soloed(true));
     let another_soloed = render_stem(&project, synth, &[]);
 
-    assert!(heard_from(&unmuted, 0, QUARTER_FRAMES_AT_120_BPM) > AUDIBLE);
+    assert!(sounds_in_its_first_quarter(&unmuted));
     assert_eq!(muted, unmuted, "muted");
     assert_eq!(another_soloed, unmuted, "the drums soloed");
 }
@@ -248,5 +257,5 @@ fn a_stem_holds_no_audio_of_another_track_handed_in_with_its_own() {
 
     assert_eq!(stem, render_stem(&project, imported, &[its_own]));
     let the_others_stem = render_stem(&project, other, &every_tracks);
-    assert!(heard_from(&the_others_stem, 0, QUARTER_FRAMES_AT_120_BPM) > AUDIBLE, "the other's audio is there to leave out");
+    assert!(sounds_in_its_first_quarter(&the_others_stem), "the other's audio is there to leave out");
 }

@@ -22,6 +22,17 @@ export function noteStep(add: AddNote, clips: readonly ClipView[]): HandStep {
   return { type: "commands", commands: [...fills, add] };
 }
 
+const spanInTheProject = (adds: readonly AddNote[], lengthTicks: Tick): Span => ({
+  startTick: Math.min(...adds.map((add) => add.startTick)),
+  endTick: Math.min(lengthTicks, Math.max(...adds.map((add) => add.startTick + add.durationTicks))),
+});
+
+export function notesStep(adds: readonly AddNote[], clips: readonly ClipView[], lengthTicks: Tick): HandStep {
+  const [first] = adds;
+  const fills = first === undefined ? [] : fillsFor(first.trackId, spanInTheProject(adds, lengthTicks), clips);
+  return { type: "commands", commands: [...fills, ...adds] };
+}
+
 const NO_CLIPS: readonly ClipView[] = [];
 
 export const clipsOf = (project: Pick<ProjectView, "tracks"> | null, trackId: TrackId): readonly ClipView[] =>

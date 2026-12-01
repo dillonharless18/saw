@@ -936,6 +936,14 @@ describe("the copy_bars tool when asked to extend", () => {
 });
 
 describe("the copy_bars tool", () => {
+  it("says a copy into bars with no clip makes a clip over them on each track copied when accepted", () => {
+    const { description } = copyBarsTool(createFakeBridge(), () => {}).spec;
+
+    expect(description).toContain(
+      "Where a track copied has no clip in the bars copied to, accepting makes one clip over each stretch of them that has none",
+    );
+  });
+
   const INPUT = {
     track: "Synth",
     every_track: false,

@@ -304,3 +304,103 @@ fn a_transform_across_a_gap_makes_no_clip_in_it() {
 
     assert_eq!(placed(keys.session.project(), keys.track), before);
 }
+
+fn copy_of(track: Option<&str>, from: (u32, u32), to_start_bar: u32) -> BarsCopy<'_> {
+    BarsCopy { track, from_start_bar: from.0, from_end_bar: from.1, to_start_bar, times: 1, variation: None, into: None }
+}
+
+#[test]
+fn a_copy_into_bars_9_to_12_around_a_clip_on_bar_11_accepted_makes_one_clip_over_each_gap() {
+    let mut keys = keys_with_a_hook_on_bar_11();
+    let id = keys.session.copy_bars(copy_of(Some("Keys"), (1, 4), 9)).expect("a copy into bars 9 to 12 is proposed").id;
+
+    keys.session.accept(id).unwrap();
+
+    let p = keys.session.project();
+    assert_eq!(
+        placed(p, keys.track),
+        vec![
+            named(0, BAR_9, "Verse"),
+            named(BAR_9, 2 * BAR, "Keys"),
+            named(BAR_11, BAR, "Hook"),
+            named(BAR_12, BAR, "Keys"),
+            named(BAR_13, 4 * BAR, "Outro"),
+        ]
+    );
+    assert!(notes_heard_in(p, keys.track).contains(&(C4, BAR_9, clip_ids_on(p, keys.track)[1])));
+}
+
+struct Band {
+    session: Session,
+    keys: TrackId,
+    bass: TrackId,
+    pads: TrackId,
+}
+
+fn band_playing_bars_1_to_8_only() -> Band {
+    let mut project = four_four();
+    project.apply(Command::SetLength { bars: BARS }).expect("an empty project can be lengthened");
+    let mut track_over_bars_1_to_8 = |name: &str, notes: Vec<Note>| {
+        let track = project.add_track(name);
+        let clip = project.add_clip(Clip::midi(BAR_9, notes).named(name));
+        project.place_clip(track, clip, 0);
+        track
+    };
+    let keys = track_over_bars_1_to_8("Keys", vec![note(C4, 0)]);
+    let bass = track_over_bars_1_to_8("Bass", vec![note(E4, QUARTER)]);
+    let pads = track_over_bars_1_to_8("Pads", vec![]);
+    Band { session: Session::new(project), keys, bass, pads }
+}
+
+fn copy_bar_1_of_every_track_to_bar_10(band: &mut Band) -> u32 {
+    band.session.copy_bars(copy_of(None, (1, 1), 10)).expect("a copy of every track into empty bars is proposed").id
+}
+
+#[test]
+fn a_copy_of_every_track_into_empty_bars_accepted_makes_one_clip_on_each_track_it_copies_and_none_on_a_silent_one() {
+    let mut band = band_playing_bars_1_to_8_only();
+    let id = copy_bar_1_of_every_track_to_bar_10(&mut band);
+
+    band.session.accept(id).unwrap();
+
+    let p = band.session.project();
+    assert_eq!(placed(p, band.keys), vec![named(0, BAR_9, "Keys"), named(BAR_10, BAR, "Keys")]);
+    assert_eq!(placed(p, band.bass), vec![named(0, BAR_9, "Bass"), named(BAR_10, BAR, "Bass")]);
+    assert_eq!(placed(p, band.pads), vec![named(0, BAR_9, "Pads")], "a track silent in both places needs no clip");
+    assert_eq!(notes_heard_in(p, band.keys)[1], (C4, BAR_10, clip_ids_on(p, band.keys)[1]));
+    assert_eq!(notes_heard_in(p, band.bass)[1], (E4, BAR_10 + QUARTER, clip_ids_on(p, band.bass)[1]));
+}
+
+#[test]
+fn undoing_an_accepted_copy_of_every_track_into_empty_bars_takes_its_clips_and_notes_away_together() {
+    let mut band = band_playing_bars_1_to_8_only();
+    let before = band.session.project().clone();
+    let id = copy_bar_1_of_every_track_to_bar_10(&mut band);
+    band.session.accept(id).unwrap();
+
+    band.session.undo().unwrap();
+
+    assert_eq!(as_it_plays(band.session.project()), as_it_plays(&before));
+}
+
+#[test]
+fn notes_pasted_by_hand_after_one_fill_over_their_span_are_one_step_in_one_clip_and_undo_takes_them_all_away() {
+    let mut keys = keys_without_the_hook();
+    let before = keys.session.project().clone();
+    let pasted = vec![
+        fill(keys.track, BAR_11 + QUARTER, BAR_12 + QUARTER),
+        add_sixteenth(keys.track, C4, BAR_11 + QUARTER),
+        add_sixteenth(keys.track, E4, BAR_12),
+    ];
+
+    keys.session.edit(pasted).unwrap();
+
+    let p = keys.session.project();
+    assert_eq!(placed(p, keys.track)[1], named(BAR_11, 2 * BAR, "Keys"), "one clip over the bars the notes span");
+    let new_clip = clip_ids_on(p, keys.track)[1];
+    assert_eq!(notes_heard_in(p, keys.track)[1..], [(C4, BAR_11 + QUARTER, new_clip), (E4, BAR_12, new_clip)]);
+
+    keys.session.undo().unwrap();
+
+    assert_eq!(as_it_plays(keys.session.project()), as_it_plays(&before));
+}

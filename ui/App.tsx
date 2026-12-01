@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { keyOutcome, runKeyAction, type KeyHandlers } from "./appKeys";
-import { clipsOf, noteStep, splitAtThePlayhead } from "./clipCommands";
+import { clipsOf, notesStep, noteStep, splitAtThePlayhead } from "./clipCommands";
 import {
   anyStartsFrom,
   barsInViewText,
@@ -62,6 +62,7 @@ import { edgeCrossed, edgeCrossedWords, PAST_THE_PROJECT_END } from "./pianoRoll
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
 import type { View } from "./pianoRoll/view";
 import {
+  type AddNote,
   type EditCommand,
   type FileMenuItem,
   type ScaleInfo,
@@ -672,8 +673,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         setNotice(`${refused}: ${PAST_THE_PROJECT_END}`);
         return;
       }
-      const commands: EditCommand[] = notes.map((note) => ({ type: "addNote", trackId, ...note }));
-      const result = handStep({ type: "commands", commands });
+      const adds: AddNote[] = notes.map((note) => ({ type: "addNote", trackId, ...note }));
+      const result = handStep(notesStep(adds, clipsOf(latest.current.whole, trackId), lengthTicks));
       const remember = (made: EditResult) => {
         const step = made.project.doneSteps.at(-1);
         if (step !== undefined) selectionBeforeStep.current.set(step, selection);

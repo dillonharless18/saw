@@ -484,7 +484,9 @@ export function copyBarsTool(
         "It can copy notes you have proposed in this same answer (write a section with write_notes, then lay it " +
         "out with copy_bars), and to make a copy differ, write_notes the bars that should differ afterwards. The " +
         "copies must not land on the bars being copied, and must fit in the project: make it longer with " +
-        "set_project first if they do not.",
+        "set_project first if they do not. Where a track copied has no clip in the bars copied to, accepting makes " +
+        "one clip over each stretch of them that has none, named after the track and leaving the clips beside it as " +
+        "they are; a track silent in the bars copied from and to gets none, and rejecting makes none.",
       inputSchema: {
         type: "object",
         properties: {

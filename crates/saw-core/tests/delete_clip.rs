@@ -150,13 +150,14 @@ fn a_deleted_tail_stays_a_gap_when_the_project_is_lengthened() {
 }
 
 #[test]
-fn a_last_clip_that_reaches_the_end_still_grows_with_the_project() {
+fn a_last_clip_that_reaches_the_end_is_not_grown_with_the_project() {
     let mut keys = keys();
 
     keys.session.edit(vec![Command::SetLength { bars: LONGER }]).unwrap();
 
-    let grown = u64::from(LONGER) * BAR - BAR_13;
-    assert_eq!(placed(keys.session.project(), keys.track)[2], (keys.outro, BAR_13, grown));
+    let p = keys.session.project();
+    assert_eq!(placed(p, keys.track)[2], (keys.outro, BAR_13, FOUR_BARS));
+    assert!(matches!(p.clone().apply(add_sixteenth(keys.track, C4, BAR_13 + FOUR_BARS)), Err(CommandError::NoClipAt { .. })));
 }
 
 #[test]

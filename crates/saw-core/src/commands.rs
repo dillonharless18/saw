@@ -639,8 +639,7 @@ impl Project {
             return Err(CommandError::BadLength { bars });
         }
         let cycle = self.cycle_for_length(bars);
-        let grow = self.clips_to_grow(bars);
-        Ok((Vec::new(), self.set_extent(bars, cycle, grow)))
+        Ok((Vec::new(), self.set_extent(bars, cycle, Vec::new())))
     }
 
     fn set_tempo(&mut self, bpm: f64) -> Result<Applied, CommandError> {
@@ -1157,26 +1156,6 @@ impl Project {
         self.tracks.iter().flat_map(|t| &t.placements).filter(move |p| p.clip == clip)
     }
 
-    fn clips_to_grow(&self, bars: u32) -> Vec<(ClipId, u64)> {
-        let end = bars as u64 * self.time_signature.ticks_per_bar();
-        self.tracks
-            .iter()
-            .filter_map(|t| t.placements.iter().max_by_key(|p| p.start_tick))
-            .filter(|last| self.placements_of(last.clip).count() == 1)
-            .filter(|last| self.reaches_the_end(**last))
-            .filter_map(|last| {
-                let unbounded = u64::MAX;
-                let length_reaching_the_end = last.to_clip(end, unbounded).unwrap_or(0);
-                let clip = self.clip(last.clip)?;
-                (clip.length_ticks < length_reaching_the_end).then_some((last.clip, length_reaching_the_end))
-            })
-            .collect()
-    }
-
-    fn reaches_the_end(&self, placement: ClipPlacement) -> bool {
-        self.clip(placement.clip).is_some_and(|clip| placement.to_timeline(clip.length_ticks) >= self.length_ticks())
-    }
-
     fn set_extent(&mut self, bars: u32, loop_range: (u64, u64), clip_lengths: Vec<(ClipId, u64)>) -> Command {
         let inverse = Command::RestoreExtent {
             bars: self.length_bars,
@@ -1219,7 +1198,7 @@ impl Project {
 
     pub(crate) fn changes_nothing(&self, command: &Command) -> bool {
         match command {
-            Command::SetLength { bars } => *bars == self.length_bars && self.clips_to_grow(*bars).is_empty(),
+            Command::SetLength { bars } => *bars == self.length_bars,
             Command::SetLoop { start_tick, end_tick } => (*start_tick, *end_tick) == self.loop_range,
             Command::SetTempo { bpm } => *bpm == self.tempo_bpm,
             Command::SetKey { key } => *key == self.key,

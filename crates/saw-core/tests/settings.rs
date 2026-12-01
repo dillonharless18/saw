@@ -231,7 +231,13 @@ fn undoing_and_redoing_a_change_of_length_keeps_a_proposal_that_still_fits() {
 fn undoing_a_change_of_length_discards_a_proposal_written_in_the_bars_that_go() {
     let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     let change = s.set_project(length(8)).unwrap();
-    s.edit(vec![Command::AddNote { track: saw_core::TrackId(s.project().tracks()[0].id.0), pitch: C4, start_tick: 6 * BAR, duration_ticks: QUARTER, velocity: 100 }]).unwrap();
+    let track = s.project().tracks()[0].id;
+    let (start_tick, end_tick) = (6 * BAR, 6 * BAR + QUARTER);
+    s.edit(vec![
+        Command::FillGaps { track, start_tick, end_tick },
+        Command::AddNote { track, pitch: C4, start_tick, duration_ticks: QUARTER, velocity: 100 },
+    ])
+    .unwrap();
     s.undo().unwrap();
     s.write_notes(NotesWrite::new("Synth", 7, 7, "7.1.000 C4 1/4 v100")).unwrap();
 
@@ -251,7 +257,7 @@ fn a_change_of_length_by_hand_treats_an_open_proposal_the_same_way() {
 }
 
 #[test]
-fn the_length_the_project_has_makes_no_room_for_a_last_clip_short_of_the_end_so_nothing_changes() {
+fn the_length_the_project_has_is_already_so_and_a_last_clip_short_of_the_end_stays_short() {
     let (mut project, _) = project_with(Vec::new());
     let one_bar_clip = project.add_clip(saw_core::Clip::midi(BAR, Vec::new()));
     let bass_shorter_than_the_project = project.add_track("Bass");

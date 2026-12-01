@@ -3,28 +3,25 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
-import type { ClipView, ProjectView } from "./bridge";
+import type { ProjectView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
-import { addNoteByHand, click, GUTTER, onLow, project, useFixedRollSize } from "./testing/rollFixture";
+import { addNoteByHand, click, GRID_STEP, GUTTER, onLow, project, useFixedRollSize } from "./testing/rollFixture";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
-const grownToTheEnd = (clip: ClipView, endTick: number): ClipView => ({ ...clip, lengthTicks: endTick - clip.startTick, endTick });
-
-const lengthenedAsTheCoreReturnsIt = (bars: number): ProjectView => ({
+const lengthenedAsTheCoreReturnsItWithItsClipsUnchanged = (bars: number): ProjectView => ({
   ...project,
   lengthBars: bars,
   lengthTicks: bars * 3_840,
   cycleRange: { startTick: 0, endTick: bars * 3_840 },
-  tracks: project.tracks.map((each) => ({ ...each, clips: each.clips.map((clip) => grownToTheEnd(clip, bars * 3_840)) })),
 });
 
 async function renderApp() {
   const bridge = createFakeBridge(project);
   bridge.respond = (command) => ({
-    project: command.type === "setLength" ? lengthenedAsTheCoreReturnsIt(command.bars) : project,
+    project: command.type === "setLength" ? lengthenedAsTheCoreReturnsItWithItsClipsUnchanged(command.bars) : project,
     notes: [],
   });
   const canvas = await renderLoaded(<App bridge={bridge} />);
@@ -145,7 +142,7 @@ describe("the Bars field", () => {
 });
 
 describe("the roll after the length changes", () => {
-  it("spans the whole project, so a click lands in the new bars", async () => {
+  it("spans the whole project, and a note added in a new bar, where no clip is, comes with a clip over it in one edit", async () => {
     const { bridge, bars, canvas, user } = await renderApp();
     await user.clear(bars);
     await user.type(bars, "4{Enter}");
@@ -155,11 +152,14 @@ describe("the roll after the length changes", () => {
     const atTick12000InBar4 = { clientX: GUTTER + 12_000 * pxPerTickWithFourBarsAcrossTheSame768Px, clientY: 230 };
     await addNoteByHand(canvas, atTick12000InBar4);
 
-    expect(bridge.commands.at(-1)).toMatchObject({ type: "addNote", startTick: 12_000 });
+    expect(bridge.commands).toEqual([{ type: "setLength", bars: 4 }]);
+    const [fill, add] = bridge.batches.at(-1) ?? [];
+    expect(add).toMatchObject({ type: "addNote", trackId: 1, startTick: 12_000, durationTicks: GRID_STEP });
+    expect(fill).toEqual({ type: "fillGaps", trackId: 1, startTick: 12_000, endTick: 12_000 + GRID_STEP });
   });
 
   it("spans the project even when the cycle covers only part of it, its left edge the project's start and not the cycle's", async () => {
-    const bridge = createFakeBridge({ ...lengthenedAsTheCoreReturnsIt(4), cycleRange: { startTick: 3_840, endTick: 7_680 } });
+    const bridge = createFakeBridge({ ...lengthenedAsTheCoreReturnsItWithItsClipsUnchanged(4), cycleRange: { startTick: 3_840, endTick: 7_680 } });
     const canvas = await renderLoaded(<App bridge={bridge} />);
 
     await addNoteByHand(canvas, { clientX: GUTTER + 1, clientY: 230 });

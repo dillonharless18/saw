@@ -935,6 +935,13 @@ fn fixture_8_bars_long_with_empty_bass_and_drums() -> (Session, TrackId, TrackId
     (s, bass, drums)
 }
 
+fn add_a_quarter_by_hand(s: &mut Session, track: TrackId, pitch: u8, start_tick: u64) {
+    let end_tick = start_tick + QUARTER;
+    let fill_where_no_clip_is = Command::FillGaps { track, start_tick, end_tick };
+    let add = Command::AddNote { track, pitch, start_tick, duration_ticks: QUARTER, velocity: 100 };
+    s.edit(vec![fill_where_no_clip_is, add]).unwrap();
+}
+
 fn copy(
     track_or_every_track: Option<&'static str>,
     from_first_and_last_bar: (u32, u32),
@@ -1024,7 +1031,7 @@ fn with_no_track_named_every_tracks_bars_are_copied_and_a_silent_track_stays_sil
     let stray_bass_note_in_bar_6_where_the_copy_lands = (bass, C2, 5 * BAR);
     let drum_hit_in_bar_5_where_the_copy_lands = (drums, C2, 4 * BAR);
     for (track, pitch, start_tick) in [bass_line_in_bar_3, stray_bass_note_in_bar_6_where_the_copy_lands, drum_hit_in_bar_5_where_the_copy_lands] {
-        s.edit(vec![Command::AddNote { track, pitch, start_tick, duration_ticks: QUARTER, velocity: 100 }]).unwrap();
+        add_a_quarter_by_hand(&mut s, track, pitch, start_tick);
     }
 
     let id = s.copy_bars(copy(None, (3, 4), 5, 1)).unwrap().id;
@@ -1135,7 +1142,7 @@ fn a_copy_of_silent_bars_clears_what_was_only_proposed_where_it_goes() {
 #[test]
 fn a_copy_says_what_it_filled_what_it_cleared_and_what_gave_way() {
     let (mut s, bass, _) = fixture_8_bars_long_with_empty_bass_and_drums();
-    s.edit(vec![Command::AddNote { track: bass, pitch: C2, start_tick: 4 * BAR, duration_ticks: QUARTER, velocity: 100 }]).unwrap();
+    add_a_quarter_by_hand(&mut s, bass, C2, 4 * BAR);
 
     let copied = s.copy_bars(copy(None, (3, 4), 5, 2)).unwrap();
 

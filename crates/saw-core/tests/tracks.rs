@@ -82,18 +82,20 @@ fn notes_on_different_tracks_are_kept_apart() {
 }
 
 #[test]
-fn a_track_added_after_the_project_was_lengthened_reaches_its_end_and_grows_with_it() {
+fn a_track_added_after_the_project_was_lengthened_starts_with_one_clip_to_its_end_which_a_later_lengthening_leaves_alone() {
     let mut p = empty();
     p.apply(Command::SetLength { bars: 8 }).unwrap();
     p.apply(add("Bass")).unwrap();
-    let bass = p.tracks()[1].id;
-    let in_bar = |bar: u64| Command::AddNote { track: bass, pitch: C4, start_tick: (bar - 1) * BAR, duration_ticks: SIXTEENTH, velocity: 100 };
+    let bass = &p.tracks()[1];
+    let (bass_id, clips) = (bass.id, p.clips_on(bass).iter().map(|on| (on.placement.start_tick, on.clip.length_ticks)).collect::<Vec<_>>());
+    assert_eq!(clips, [(0, 8 * BAR)]);
+    let in_bar = |bar: u64| Command::AddNote { track: bass_id, pitch: C4, start_tick: (bar - 1) * BAR, duration_ticks: SIXTEENTH, velocity: 100 };
 
     p.apply(in_bar(8)).unwrap();
     p.apply(Command::SetLength { bars: 12 }).unwrap();
-    p.apply(in_bar(12)).unwrap();
 
-    assert_eq!(summary(&p).len(), 2);
+    assert!(matches!(p.apply(in_bar(12)), Err(CommandError::NoClipAt { .. })));
+    assert_eq!(summary(&p).len(), 1);
 }
 
 #[test]

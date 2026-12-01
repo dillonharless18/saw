@@ -608,8 +608,6 @@ impl KeyChange {
     }
 }
 
-const ROOM_MADE_TO_WRITE: &str = "Room made to write up to the end of the project";
-
 fn length_that_will_stand(bars: u32) -> Result<Command, SettingsError> {
     if !(1..=MAX_BARS).contains(&bars) {
         return Err(SettingsError::Refused(CommandError::BadLength { bars }));
@@ -1539,13 +1537,12 @@ impl Session {
     }
 
     fn settings_changed_since(&self, before: [SettingInWords; 4]) -> Vec<String> {
-        let changes: Vec<String> = before
+        before
             .into_iter()
             .zip(self.project.settings_in_words())
             .filter(|(was, is)| was != is)
             .map(|(was, is)| was.changed_to(&is))
-            .collect();
-        if changes.is_empty() { vec![ROOM_MADE_TO_WRITE.to_string()] } else { changes }
+            .collect()
     }
 
     pub fn change_track(&mut self, change: TrackChange) -> Result<SettingsChange, TrackChangeError> {

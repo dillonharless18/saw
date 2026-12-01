@@ -1,7 +1,7 @@
 mod common;
 
 use common::{BAR, C4, E4, G4, QUARTER, OneClip, one_clip_project, project_with, refs, refs_of, summary};
-use saw_core::{Clip, Command, CommandError, DEFAULT_BARS, History, Note, NoteRef, NotesWrite, Project, Session, TimeSignature, TrackId, WriteError};
+use saw_core::{Clip, ClipId, Command, CommandError, History, Note, NoteRef, NotesWrite, Project, Session, TimeSignature, TrackId, WriteError};
 
 fn set_length(bars: u32) -> Command {
     Command::SetLength { bars }
@@ -23,17 +23,52 @@ fn a_new_project_is_four_bars_of_its_own_meter_long() {
     assert_eq!(Project::new(120.0, TimeSignature::new(6, 8)).length_ticks(), 4 * 2_880);
 }
 
-#[test]
-fn lengthening_makes_room_to_write_in_the_new_bars() {
-    let (mut p, track) = project_with(vec![Note::new(C4, 0, QUARTER, 100)]);
-    let in_bar_7 = add_g4_quarter(track, 6 * BAR);
-    assert!(matches!(p.apply(in_bar_7.clone()), Err(CommandError::NoClipAt { .. } | CommandError::OutOfRange(_))));
+fn clips_of(p: &Project) -> Vec<(ClipId, u64, u64)> {
+    p.tracks()
+        .iter()
+        .flat_map(|track| p.clips_on(track))
+        .map(|on| (on.placement.clip, on.placement.start_tick, on.clip.length_ticks))
+        .collect()
+}
 
+fn a_clip_over_the_whole_of_an_8_bar_project() -> (Project, TrackId, ClipId) {
+    let OneClip { project: mut p, track, clip } = one_clip_project(Clip::midi(8 * BAR, vec![Note::new(C4, 0, QUARTER, 100)]), 0);
     p.apply(set_length(8)).unwrap();
+    (p, track, clip)
+}
 
-    assert_eq!(p.length_bars(), 8);
-    p.apply(in_bar_7).unwrap();
-    assert_eq!(summary(&p), [(C4, 2 * BAR, QUARTER, 100), (G4, 6 * BAR, QUARTER, 100)]);
+#[test]
+fn lengthening_from_8_to_12_bars_changes_no_clip() {
+    let (mut p, track, clip) = a_clip_over_the_whole_of_an_8_bar_project();
+    let mut history = History::new();
+    let before = clips_of(&p);
+    assert_eq!(before, [(clip, 0, 8 * BAR)]);
+
+    history.apply(&mut p, vec![set_length(12)]).unwrap();
+
+    assert_eq!(p.length_bars(), 12);
+    assert_eq!(clips_of(&p), before);
+    let in_bar_10 = add_g4_quarter(track, 9 * BAR);
+    assert!(matches!(p.clone().apply(in_bar_10), Err(CommandError::NoClipAt { .. })));
+    history.undo(&mut p).unwrap();
+    assert_eq!((p.length_bars(), clips_of(&p)), (8, before));
+}
+
+#[test]
+fn undoing_a_step_recorded_when_lengthening_still_grew_clips_restores_their_lengths() {
+    let (mut p, _, clip) = a_clip_over_the_whole_of_an_8_bar_project();
+    let mut history = History::new();
+    let a_lengthening_to_12_bars_as_it_was_recorded_before =
+        Command::RestoreExtent { bars: 12, loop_range: (0, 12 * BAR), clip_lengths: vec![(clip, 12 * BAR)] };
+
+    history.apply(&mut p, vec![a_lengthening_to_12_bars_as_it_was_recorded_before]).unwrap();
+    assert_eq!(clips_of(&p), [(clip, 0, 12 * BAR)]);
+
+    history.undo(&mut p).unwrap();
+    assert_eq!((p.length_bars(), p.loop_range(), clips_of(&p)), (8, (0, 8 * BAR), vec![(clip, 0, 8 * BAR)]));
+
+    history.redo(&mut p).unwrap();
+    assert_eq!((p.length_bars(), clips_of(&p)), (12, vec![(clip, 0, 12 * BAR)]));
 }
 
 #[test]
@@ -264,33 +299,8 @@ fn add_in_bar_3(track: TrackId) -> Command {
     add_g4_quarter(track, 2 * BAR)
 }
 
-fn a_clip_over_the_whole_project() -> (Project, TrackId) {
-    let whole = DEFAULT_BARS * BAR;
-    let OneClip { project: p, track, .. } = one_clip_project(Clip::midi(whole, vec![Note::new(C4, 0, QUARTER, 100)]), 0);
-    (p, track)
-}
-
-fn add_in_bar_6(track: TrackId) -> Command {
-    add_g4_quarter(track, 5 * BAR)
-}
-
 #[test]
-fn undoing_a_lengthening_also_takes_back_the_room_it_made() {
-    let (mut p, track) = a_clip_over_the_whole_project();
-    let mut history = History::new();
-    assert!(p.apply(add_in_bar_6(track)).is_err());
-
-    history.apply(&mut p, vec![set_length(8)]).unwrap();
-    history.undo(&mut p).unwrap();
-
-    assert!(matches!(p.apply(add_in_bar_6(track)), Err(CommandError::NoClipAt { .. })));
-
-    history.redo(&mut p).unwrap();
-    p.apply(add_in_bar_6(track)).unwrap();
-}
-
-#[test]
-fn a_last_clip_short_of_the_end_is_not_grown_so_setting_the_same_length_is_no_step() {
+fn a_last_clip_short_of_the_end_is_not_grown_and_setting_the_same_length_is_no_step() {
     let (mut p, track) = a_clip_over_bar_1_only();
     let mut history = History::new();
 
@@ -311,17 +321,6 @@ fn setting_the_same_length_again_records_nothing_alone_or_in_a_batch() {
     history.apply(&mut p, vec![set_length(4), set_length(4)]).unwrap();
     history.undo(&mut p).unwrap();
     assert_eq!(history.undo(&mut p).unwrap(), None);
-}
-
-#[test]
-fn a_clip_placed_more_than_once_is_left_alone_when_the_project_grows_so_its_copies_do_not_overlap() {
-    let OneClip { project: mut p, track, clip } = one_clip_project(Clip::midi(BAR, vec![Note::new(C4, 0, QUARTER, 100)]), 0);
-    p.place_clip(track, clip, BAR);
-
-    p.apply(set_length(8)).unwrap();
-
-    assert_eq!(summary(&p), [(C4, 0, QUARTER, 100), (C4, BAR, QUARTER, 100)]);
-    assert!(matches!(p.apply(add_in_bar_3(track)), Err(CommandError::NoClipAt { .. })));
 }
 
 #[test]

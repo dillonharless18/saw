@@ -244,6 +244,11 @@ describe("what Claude can do to the project", () => {
     expect(SYSTEM_PROMPT).not.toMatch(/bars that loop|the loop\b|, loop,/i);
   });
 
+  it("is told to make the project longer before writing past its end, and that lengthening makes no clip", () => {
+    expect(SYSTEM_PROMPT).toContain("If notes the user asks for need bars beyond the end of the project, make it longer first, then write, and say that you did.");
+    expect(SYSTEM_PROMPT).toContain("Lengthening changes no clip: the new bars have no clip until notes are written there.");
+  });
+
   it("is told to count the cycle's beats as the meter does, with 0 for the bar line or the whole bar", () => {
     expect(SYSTEM_PROMPT).toContain("add cycle_start_beat, the beat of the first bar it starts on, and cycle_end_beat, the last beat of the last bar it plays, included");
     expect(SYSTEM_PROMPT).toContain("Count beats as the meter does (in 6/8 a bar has six beats, each an eighth note), and give 0 for the bar line or the whole bar");

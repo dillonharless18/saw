@@ -181,6 +181,12 @@ describe("the write_notes tool", () => {
 describe("the set_project tool", () => {
   const NOTHING = { length_bars: null, cycle_start_bar: null, cycle_end_bar: null, tempo_bpm: null };
 
+  it("says lengthening changes no clip, so the new bars have none until notes are written there", () => {
+    const { description } = setProjectTool(createFakeBridge(), () => {}).spec;
+
+    expect(description).toContain("Lengthening changes no clip: the new bars have no clip until notes are written there.");
+  });
+
   it("changes the settings the model names and reports what the core did", async () => {
     const bridge = createFakeBridge();
     const applied: { step: number; changes: string[] }[] = [];

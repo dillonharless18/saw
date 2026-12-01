@@ -286,7 +286,8 @@ export function setProjectTool(
         "It takes effect at once (it is not a proposal): the user hears it, sees what changed in the chat, " +
         "and can undo it there. Length, then cycle, then tempo are applied in that order, so the cycle may " +
         "name bars that only exist at the new length. Shortening the project hides the notes beyond the new " +
-        "end without deleting them; lengthening brings them back. The current values are in the user's " +
+        "end without deleting them; lengthening brings them back. Lengthening changes no clip: the new bars " +
+        "have no clip until notes are written there. The current values are in the user's " +
         `message. Limits: 1 to ${MAX_BARS} bars; ${MIN_TEMPO} to ${MAX_TEMPO} bpm. The key is a guide for the user ` +
         "and for you (its notes are marked on the piano roll); setting it changes no notes.",
       inputSchema: {

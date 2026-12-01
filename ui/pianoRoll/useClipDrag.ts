@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import type { ClipView, MoveClip, Tick } from "../bridge";
 import { barsTravelled, clipDrop, movedStart, type Moving } from "./clipMove";
 import type { TimeAxis } from "./geometry";
-
-const DRAG_START_PX = 3;
+import { usePointerDrag } from "./pointerDrag";
 
 export interface ClipDragContext {
   axis: TimeAxis | null;
@@ -27,49 +26,26 @@ export function useClipDrag({ dragUnderway, context, onDrop }: ClipDragOptions):
   const [moving, setMoving] = useState<Moving | null>(null);
   const latest = useRef({ context, onDrop });
   latest.current = { context, onDrop };
-  const stopGesture = useRef<() => void>(() => {});
-  useEffect(() => () => stopGesture.current(), []);
+  const follow = usePointerDrag(dragUnderway);
 
   function start(clip: ClipView, { clientX: originX }: { clientX: number }) {
-    stopGesture.current();
-    let dragging = false;
-
-    function startSoFar(pointer: MouseEvent): Tick | null {
+    function startAt(pointer: MouseEvent): Tick | null {
       const { axis, ticksPerBar, lengthTicks } = latest.current.context();
-      const travel = pointer.clientX - originX;
-      dragging ||= Math.abs(travel) >= DRAG_START_PX;
-      if (!dragging || !axis) return null;
-      return movedStart(clip, barsTravelled(travel, axis, ticksPerBar), ticksPerBar, lengthTicks);
+      if (!axis) return null;
+      return movedStart(clip, barsTravelled(pointer.clientX - originX, axis, ticksPerBar), ticksPerBar, lengthTicks);
     }
-    function onPointerMove(pointer: MouseEvent) {
-      const startTick = startSoFar(pointer);
-      if (startTick !== null) setMoving({ clipId: clip.id, startTick });
-    }
-    function onUp(pointer: MouseEvent) {
-      if (pointer.button !== 0) return;
-      const startTick = startSoFar(pointer);
-      stopGesture.current();
-      if (startTick === null) return;
-      const move = clipDrop(clip, startTick);
-      if (move !== null) latest.current.onDrop(move);
-    }
-    function onKey(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      event.stopPropagation();
-      stopGesture.current();
-    }
-    window.addEventListener("mousemove", onPointerMove);
-    window.addEventListener("mouseup", onUp);
-    window.addEventListener("keydown", onKey, true);
-    dragUnderway.current = true;
-    stopGesture.current = () => {
-      window.removeEventListener("mousemove", onPointerMove);
-      window.removeEventListener("mouseup", onUp);
-      window.removeEventListener("keydown", onKey, true);
-      dragUnderway.current = false;
-      setMoving(null);
-      stopGesture.current = () => {};
-    };
+    follow(originX, {
+      onDrag(pointer) {
+        const startTick = startAt(pointer);
+        if (startTick !== null) setMoving({ clipId: clip.id, startTick });
+      },
+      onDrop(pointer) {
+        const startTick = startAt(pointer);
+        const move = startTick === null ? null : clipDrop(clip, startTick);
+        if (move !== null) latest.current.onDrop(move);
+      },
+      onEnd: () => setMoving(null),
+    });
   }
 
   return { moving, start };

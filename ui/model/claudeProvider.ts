@@ -114,11 +114,11 @@ type StreamParams = Parameters<Anthropic["beta"]["messages"]["stream"]>[0];
 type MessageStream = ReturnType<Anthropic["beta"]["messages"]["stream"]>;
 type StreamEvent = Anthropic.Beta.BetaRawMessageStreamEvent;
 
-const toolParam = (tool: ToolSpec): Anthropic.Beta.BetaToolUnion => ({
+export const toolParam = (tool: ToolSpec): Anthropic.Beta.BetaToolUnion => ({
   name: tool.name,
   description: tool.description,
   input_schema: tool.inputSchema as Anthropic.Beta.BetaTool.InputSchema,
-  strict: true,
+  strict: tool.strict,
   eager_input_streaming: true,
 });
 

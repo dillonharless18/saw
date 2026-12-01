@@ -6,6 +6,7 @@ export interface ToolSpec {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  strict: boolean;
 }
 
 /** The model asking for a tool to be run. `input` is unvalidated model output. */

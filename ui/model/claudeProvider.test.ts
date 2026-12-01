@@ -14,6 +14,7 @@ const READ_REGION: ToolSpec = {
     required: ["start_bar", "end_bar"],
     additionalProperties: false,
   },
+  strict: true,
 };
 
 interface Sent {
@@ -87,6 +88,17 @@ describe("what the Claude adapter sends", () => {
         strict: true,
         eager_input_streaming: true,
       },
+    ]);
+  });
+
+  it("holds a tool to its schema only when the tool says so", async () => {
+    const { provider, sent } = replaying(TEXT_REPLY);
+    const looser: ToolSpec = { ...READ_REGION, name: "set_view", strict: false };
+    await run(provider.streamTurn({ ...request(QUESTION), tools: [READ_REGION, looser] }));
+
+    expect(sent[0].body.tools.map((tool: { name: string; strict: boolean }) => [tool.name, tool.strict])).toEqual([
+      ["read_region", true],
+      ["set_view", false],
     ]);
   });
 

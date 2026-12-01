@@ -18,13 +18,13 @@ The definition of done: every acceptance criterion is met by a passing test, or 
 
 Anything the user can do by hand, the in-app Claude can also do. It is built in the same ticket, never later. That means a tool or a tool operation, guidance in the system prompt, and tests. Three things are exempt: play, stop and the playhead; undo and redo; and saving, opening or creating projects.
 
-Claude's tools are strict, and Anthropic's API compiles strict tools only within limits. Across all the tools together:
+A tool whose call changes the project at once, with no proposal in between, is strict; the others are not (ADR 31). Anthropic's API compiles the strict tools into one grammar only within limits. Across the strict tools together:
 
-- there are at most 20 tools;
+- there are at most 20 of them;
 - at most 16 fields can be of more than one type;
-- no field is optional. The API's third limit is 24 optional fields, and the tools keep it by having none.
+- their schemas, without descriptions, come to at most 2,500 characters. The API's own limit on the grammar's size is unpublished: the twelve tools were refused at 4,467.
 
-A field that is not in use takes a stated empty value (`0`, `""`, `"unchanged"` or `-1`), never null. The test "within what Anthropic's API will compile" in `ui/chat/settings.test.tsx` counts all of this.
+No field of any tool is optional (the API's third limit is 24). A field that is not in use takes a stated empty value (`0`, `""`, `"unchanged"` or `-1`), never null. The test "within what Anthropic's API will compile" in `ui/chat/settings.test.tsx` counts all of this.
 
 The tests talk to a scripted provider, never the real API. So if the chat was not tried against the real API, the report says so.
 

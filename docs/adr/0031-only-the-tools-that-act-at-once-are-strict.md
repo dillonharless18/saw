@@ -1,0 +1,57 @@
+# 31. Only the tools that act at once are strict
+
+## Context
+
+Every tool Claude was offered was strict (`strict: true`), so its input
+was guaranteed to match its schema. Anthropic compiles every strict
+schema in a request into one grammar. Its structured-outputs page
+(https://platform.claude.com/docs/en/build-with-claude/structured-outputs,
+"Schema complexity limits", read 2026-12-01) publishes three limits
+across all strict schemas (20 strict tools, 24 optional parameters, 16
+parameters with union types) and says there are "additional internal
+limits on the compiled grammar size", with no number. When the twelve
+tools reached 64 fields the API refused every request: "The compiled
+grammar is too large … reduce the number of strict tools" (bugs 49).
+The page's first tip is to "mark only critical tools as strict … reserve
+strict tool use for those where schema violations cause real problems".
+It also says changing only a tool's name or description does not change
+its grammar.
+
+## Decision
+
+- **A tool is strict when its call changes the project at once,** with no
+  proposal for the user to hear and reject: `set_project`,
+  `change_track`, `change_clip` and `mix_track` (which is not even an
+  undo step). Each tool's `ToolSpec` says `strict`, and the provider
+  sends it as it is.
+- **The rest are not strict.** `write_notes`, `copy_bars` and
+  `transform_notes` open a proposal the user accepts or rejects;
+  `read_region`, `set_view`, `set_notes_behind`, `pick_variation` and
+  `set_aside_proposals` change no music.
+- **Every tool still checks its own input** in a pure function
+  (`ui/model/toolRequests.ts`) and refuses anything malformed in words
+  the model can correct. A field left out counts as not in use, as its
+  stated empty value does. So a tool that is not strict trades the
+  guarantee for a refusal and a second try, never a wrong change.
+- **Every field of every tool stays required,** with a stated empty
+  value, strict or not.
+- **The strict schemas have a budget of 2,500 characters,** counted as
+  their JSON with every description removed, since descriptions are not
+  part of the grammar. The test "within what Anthropic's API will
+  compile" (`ui/chat/settings.test.tsx`) measures what the provider would
+  send. The twelve strict tools measured 4,467 and were refused; the set
+  before clips 26 measured 4,332 and compiled, as far as the user saw.
+  The four strict tools measure about 1,770.
+
+## Consequences
+
+- The tools that write notes, copy bars or transform them can be given
+  more fields without nearing the grammar limit. A new tool, or a new
+  field on a strict tool, is counted against the budget; one that would
+  pass it is either made not strict, if it does not act at once, or the
+  schemas are made smaller.
+- The budget is a margin under an unpublished limit, not the limit. A
+  test can only catch growth toward the size seen refused; a 400 from
+  the API is still possible, and the chat shows it as before.
+- No request retries without strict after this 400: a retry would hide
+  the next breach instead of letting a test catch it.

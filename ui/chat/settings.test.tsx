@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
+import { toolParam } from "../model/claudeProvider";
 import type { ToolCall, ToolSpec } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge, settingsAsked } from "../testing/fakeBridge";
@@ -31,16 +32,32 @@ async function renderApp(scripts: Script[] = longerAndFaster, bridge = createFak
 }
 
 type OfferedSchema = { properties: Record<string, { type?: unknown; anyOf?: unknown }>; required: string[] };
+type SentTool = { name: string; strict?: boolean; input_schema: OfferedSchema };
+
+const withoutWords = (schema: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(schema)
+      .filter(([key]) => key !== "description")
+      .map(([key, value]) =>
+        key === "properties"
+          ? [key, Object.fromEntries(Object.entries(value as Record<string, Record<string, unknown>>).map(([name, field]) => [name, withoutWords(field)]))]
+          : [key, value],
+      ),
+  );
 
 function whatTheApiCounts(tools: readonly ToolSpec[]) {
-  const schemas = tools.map((tool) => tool.inputSchema as OfferedSchema);
-  const fields = schemas.flatMap((schema) => Object.values(schema.properties));
+  const sent = tools.map((tool) => toolParam(tool) as SentTool);
+  const strict = sent.filter((tool) => tool.strict === true);
+  const strictFields = strict.flatMap((tool) => Object.values(tool.input_schema.properties));
   return {
-    tools: schemas.length,
-    optional: schemas.flatMap((schema) => Object.keys(schema.properties).filter((name) => !schema.required.includes(name))),
-    ofMoreThanOneType: fields.filter((field) => Array.isArray(field.type) || field.anyOf !== undefined).length,
+    strictTools: strict.map((tool) => tool.name),
+    optional: sent.flatMap(({ input_schema: schema }) => Object.keys(schema.properties).filter((name) => !schema.required.includes(name))),
+    ofMoreThanOneType: strictFields.filter((field) => Array.isArray(field.type) || field.anyOf !== undefined).length,
+    grammarCharacters: strict.reduce((sum, tool) => sum + JSON.stringify(withoutWords(tool.input_schema)).length, 0),
   };
 }
+
+const THE_CORES_SCALES = ["major", "minor", "dorian", "phrygian", "lydian", "mixolydian", "locrian", "major-pentatonic", "minor-pentatonic"];
 
 const card = () => screen.findByRole("group", { name: "Project changed" });
 const field = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
@@ -211,16 +228,27 @@ describe("what Claude can do to the project", () => {
   it("is offered tools that, taken together, are within what Anthropic's API will compile", async () => {
     const MOST_STRICT_TOOLS = 20;
     const MOST_FIELDS_OF_MORE_THAN_ONE_TYPE = 16;
-    const { provider, user } = await renderApp();
+    const MOST_STRICT_GRAMMAR_CHARACTERS = 2_500;
+    const bridge = createFakeBridge(project);
+    bridge.scales = async () => THE_CORES_SCALES.map((id) => ({ id, name: id }));
+    const { provider, user } = await renderApp(longerAndFaster, bridge);
     await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
 
     const offered = whatTheApiCounts(provider.requests[0].tools);
 
     expect(provider.requests[0].tools.map((tool) => tool.name)).toContain("set_aside_proposals");
-    expect(offered.tools).toBe(12);
-    expect(offered.tools).toBeLessThanOrEqual(MOST_STRICT_TOOLS);
+    expect(provider.requests[0].tools).toHaveLength(12);
+    expect(offered.strictTools.length).toBeLessThanOrEqual(MOST_STRICT_TOOLS);
     expect(offered.optional).toEqual([]);
     expect(offered.ofMoreThanOneType).toBeLessThanOrEqual(MOST_FIELDS_OF_MORE_THAN_ONE_TYPE);
+    expect(offered.grammarCharacters).toBeLessThanOrEqual(MOST_STRICT_GRAMMAR_CHARACTERS);
+  });
+
+  it("is held to its tools' schemas only where a call changes the project at once, with no proposal in between", async () => {
+    const { provider, user } = await renderApp();
+    await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
+
+    expect(whatTheApiCounts(provider.requests[0].tools).strictTools).toEqual(["set_project", "change_track", "change_clip", "mix_track"]);
   });
 
   it("is told, in the prompt and in every tool, that a proposal it closes is set aside, never that it is discarded or replaced", async () => {

@@ -63,6 +63,7 @@ export function readRegionTool(bridge: Pick<Bridge, "readRegion">): Tool {
   return {
     spec: {
       name: "read_region",
+      strict: false,
       description:
         "Read the notes that start in a range of bars, on every track, as text: under each track's name, one " +
         "note per line with its position (bar.beat.tick), pitch, length and velocity (on a drum kit's track " +
@@ -103,6 +104,7 @@ export function writeNotesTool(
   return {
     spec: {
       name: "write_notes",
+      strict: false,
       description:
         "Propose new notes for a range of bars on one track. Every note on that track that starts in those bars " +
         "is replaced by the notes you give, so include the notes that should stay as well as the ones you change " +
@@ -173,6 +175,7 @@ export function transformNotesTool(
   return {
     spec: {
       name: "transform_notes",
+      strict: false,
       description:
         "Change notes that are already there, all in the same way, without writing them out: transpose them, " +
         "quantise their starts to the grid, move them earlier or later, change their length, or change how hard " +
@@ -282,6 +285,7 @@ export function setProjectTool(
   return {
     spec: {
       name: "set_project",
+      strict: true,
       description:
         "Change the project's settings: its length in bars, the bars the cycle plays (or the beats of them), the tempo, and the key. Give the ones " +
         `to change and 0 for the rest ("${UNCHANGED}" for the key); any combination in one call is one step for the user to undo. ` +
@@ -360,6 +364,7 @@ export function changeTrackTool(
   return {
     spec: {
       name: "change_track",
+      strict: true,
       description:
         "Change the project's tracks: add one, duplicate one, rename one, delete one, or change what one plays. One change per " +
         "call. It takes effect at once (it is not a proposal): the user sees what changed in the chat and can undo " +
@@ -420,6 +425,7 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip">, onApplied: (r
   return {
     spec: {
       name: "change_clip",
+      strict: true,
       description:
         "Change the project's clips. split: cut the clip a track plays in a bar into two at the start of that bar; the " +
         "second part is a clip of its own, with the same name, holding the notes from that bar on, and a note still " +
@@ -504,6 +510,7 @@ export function copyBarsTool(
   return {
     spec: {
       name: "copy_bars",
+      strict: false,
       description:
         "Copy the notes of a range of bars to another place, once or several times in a row, without writing them " +
         "out: what Duplicate and copy and paste are to the user. Use it to repeat a bar or a section, and to lay a " +
@@ -572,6 +579,7 @@ export function mixTrackTool(bridge: Pick<Bridge, "mixTrack">, onChanged: (proje
   return {
     spec: {
       name: "mix_track",
+      strict: true,
       description:
         "Set how a track is heard: mute it, solo it, or set its volume, as the user does with the M and S " +
         `switches and the fader on each track. Give the ones to change, and "${UNCHANGED}" (${LEAVE_VOLUME} for the volume) for the rest; one track per call. ` +
@@ -618,6 +626,7 @@ export function setViewTool(
   return {
     spec: {
       name: "set_view",
+      strict: false,
       description:
         "Change what the user is looking at in the editor, as they do by hand: which track is showing, the Grid " +
         "step (where their clicks land and how far the arrow keys move a note), which bars are in view (to zoom " +
@@ -675,6 +684,7 @@ export function setNotesBehindTool(onView: (change: ViewChange) => Promise<ViewC
   return {
     spec: {
       name: "set_notes_behind",
+      strict: false,
       description:
         "Set whether other tracks' notes are drawn faintly behind the track the user is editing: the switches in " +
         "their track list. `all` is the switch for every track at once (\"Show other tracks\"). For one track, " +
@@ -726,6 +736,7 @@ export function setAsideProposalsTool(
   return {
     spec: {
       name: "set_aside_proposals",
+      strict: false,
       description:
         "List or bring back the proposals of yours that are set aside. A proposal the user did not accept is set " +
         "aside: one they rejected, one a newer proposal replaced, and one closed by an edit, an undo, a change to the " +
@@ -769,6 +780,7 @@ export function pickVariationTool(bridge: Pick<Bridge, "pickVariationNamed">, on
   return {
     spec: {
       name: "pick_variation",
+      strict: false,
       description:
         "Pick which of the open proposal's variations a track takes, as the user does with the buttons on each " +
         "track's row of the proposal card: the drums from one variation, the bass from another. Give a track's name to " +

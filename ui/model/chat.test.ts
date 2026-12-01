@@ -8,7 +8,7 @@ const SYSTEM = "You are a test.";
 
 function echoTool(calls: unknown[] = []): Tool {
   return {
-    spec: { name: "echo", description: "Echo", inputSchema: { type: "object" } },
+    spec: { name: "echo", description: "Echo", inputSchema: { type: "object" }, strict: false },
     async run(input) {
       calls.push(input);
       if ((input as { fail?: boolean }).fail) throw new Error("echo refused");

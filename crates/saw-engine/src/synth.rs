@@ -239,6 +239,10 @@ impl Voice {
         !matches!(self.stage, Stage::Idle | Stage::Release)
     }
 
+    fn is_idle(&self) -> bool {
+        self.stage == Stage::Idle
+    }
+
     fn how_missed(&self) -> Missed {
         if self.stage == Stage::Sustain && self.env <= 0.0 {
             Missed::FadedOutWhileHeld
@@ -326,7 +330,7 @@ impl Voice {
     }
 
     fn next_sample(&mut self, frame: u64, sample_rate: f32) -> f32 {
-        if self.stage == Stage::Idle {
+        if self.is_idle() {
             return 0.0;
         }
         if frame >= self.end_frame {
@@ -476,8 +480,8 @@ pub fn takes_over(held: Option<NoteKey>, new: NoteKey) -> bool {
 fn voice_of_track(voices: &[Voice], track: u32) -> usize {
     voices
         .iter()
-        .position(|v| v.stage != Stage::Idle && v.key.track == track)
-        .or_else(|| voices.iter().position(|v| v.stage == Stage::Idle))
+        .position(|v| !v.is_idle() && v.key.track == track)
+        .or_else(|| voices.iter().position(Voice::is_idle))
         .unwrap_or_else(|| missed_least(voices))
 }
 
@@ -516,7 +520,7 @@ impl<const VOICES: usize> Synth<VOICES> {
         let slot = self
             .voices
             .iter()
-            .position(|v| v.stage == Stage::Idle)
+            .position(Voice::is_idle)
             .unwrap_or_else(|| missed_least(&self.voices));
         let voice = &mut self.voices[slot];
         *voice = Voice {
@@ -554,7 +558,7 @@ impl<const VOICES: usize> Synth<VOICES> {
         place_of: impl Fn(NoteKey) -> Option<Place>,
         rerouted: impl Fn(Route, u32) -> Route,
     ) {
-        for v in self.voices.iter_mut().filter(|v| v.stage != Stage::Idle) {
+        for v in self.sounding_mut() {
             match place_of(v.key).filter(|place| v.is_held() && place.patch == v.patch) {
                 Some(place) => {
                     v.end_frame = place.end_frame;
@@ -575,22 +579,22 @@ impl<const VOICES: usize> Synth<VOICES> {
     }
 
     pub fn reroute(&mut self, rerouted: impl Fn(Route, u32) -> Route) {
-        for v in self.voices.iter_mut().filter(|v| v.stage != Stage::Idle) {
+        for v in self.sounding_mut() {
             v.route = rerouted(v.route, v.key.track);
         }
     }
 
     pub fn is_silent(&self) -> bool {
-        self.voices.iter().all(|v| v.stage == Stage::Idle)
+        self.voices.iter().all(Voice::is_idle)
     }
 
     #[cfg(test)]
     pub fn pitches_on(&self, track: u32) -> impl Iterator<Item = f32> + '_ {
-        self.voices.iter().filter(move |v| v.stage != Stage::Idle && v.key.track == track).map(|v| v.pitch.now())
+        self.voices.iter().filter(move |v| !v.is_idle() && v.key.track == track).map(|v| v.pitch.now())
     }
 
     pub fn release_all(&mut self) {
-        for v in self.voices.iter_mut().filter(|v| v.stage != Stage::Idle) {
+        for v in self.sounding_mut() {
             v.stage = Stage::Release;
         }
     }
@@ -601,10 +605,11 @@ impl<const VOICES: usize> Synth<VOICES> {
 
     pub fn next_samples(&mut self, frame: u64) -> impl Iterator<Item = (Route, Stereo)> + '_ {
         let sample_rate = self.sample_rate;
-        self.voices
-            .iter_mut()
-            .filter(|v| v.stage != Stage::Idle)
-            .map(move |voice| (voice.route, Stereo::centred(voice.next_sample(frame, sample_rate))))
+        self.sounding_mut().map(move |voice| (voice.route, Stereo::centred(voice.next_sample(frame, sample_rate))))
+    }
+
+    fn sounding_mut(&mut self) -> impl Iterator<Item = &mut Voice> + '_ {
+        self.voices.iter_mut().filter(|v| !v.is_idle())
     }
 }
 

@@ -900,8 +900,16 @@ impl Project {
     }
 
     pub(crate) fn bars_played_by(&self, placement: ClipPlacement) -> BarSpan {
+        self.bars_of(self.ticks_played_by(placement))
+    }
+
+    fn ticks_played_by(&self, placement: ClipPlacement) -> Range<u64> {
         let length = self.clip(placement.clip).map_or(0, |clip| clip.length_ticks);
-        BarSpan::of(placement.start_tick..placement.to_timeline(length), self.time_signature.ticks_per_bar())
+        placement.start_tick..placement.to_timeline(length)
+    }
+
+    fn bars_of(&self, ticks: Range<u64>) -> BarSpan {
+        BarSpan::of(ticks, self.time_signature.ticks_per_bar())
     }
 
     fn not_a_split_point(&self, track: TrackId, placement: ClipPlacement, bar: u32) -> CommandError {

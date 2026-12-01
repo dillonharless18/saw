@@ -115,10 +115,6 @@ async function runCalls(
   return results;
 }
 
-function throwUnlessStopped(error: unknown, signal?: AbortSignal): void {
-  if (!isStopped(signal)) throw error;
-}
-
 async function streamOneTurn(
   setup: ChatSetup,
   messages: readonly ModelMessage[],
@@ -134,7 +130,7 @@ async function streamOneTurn(
       if (isStopped(signal)) break;
     }
   } catch (error) {
-    throwUnlessStopped(error, signal);
+    if (!isStopped(signal)) throw error;
   }
   return streamed;
 }

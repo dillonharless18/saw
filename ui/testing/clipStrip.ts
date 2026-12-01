@@ -3,7 +3,7 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 export const blocksInTheStrip = () => within(screen.getByRole("list", { name: "Clips" })).queryAllByRole("listitem");
 
 export const blockNamed = (name: string) =>
-  blocksInTheStrip().find((each) => each.getAttribute("aria-label")?.startsWith(`${name},`)) as HTMLElement;
+  within(screen.getByRole("list", { name: "Clips" })).getByRole("listitem", { name: new RegExp(`^${name},`) });
 
 export async function pressBlock(name: string) {
   await act(async () => {

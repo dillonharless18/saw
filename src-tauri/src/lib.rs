@@ -1107,6 +1107,7 @@ pub fn run() {
         .setup(move |app| {
             files::reopen_last_project(app.handle(), &app.state::<AppState>());
             spawn_engine_reporter(app.handle().clone(), engine);
+            keyboard::spawn_keyboard_watcher(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

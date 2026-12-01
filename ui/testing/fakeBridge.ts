@@ -936,6 +936,13 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         fake.emitTransport = () => {};
       };
     },
+    emitKeyboards: (_opened: KeyboardName[]) => {},
+    onKeyboards(callback: (opened: KeyboardName[]) => void) {
+      fake.emitKeyboards = callback;
+      return () => {
+        fake.emitKeyboards = () => {};
+      };
+    },
   } satisfies Bridge & Record<string, unknown>;
   heedingWhetherTheMusicIsUnsaved(fake);
   showingTheKeptList(fake);

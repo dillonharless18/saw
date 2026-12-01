@@ -1,4 +1,4 @@
-import { cleanup, screen } from "@testing-library/react";
+import { act, cleanup, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
@@ -11,8 +11,7 @@ import { createScriptedProvider } from "./testing/scriptedProvider";
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
-async function renderWithKeyboards(opened: KeyboardName[]) {
-  const bridge = createFakeBridge(project);
+async function renderWithKeyboards(opened: KeyboardName[], bridge = createFakeBridge(project)) {
   bridge.keyboardsOpened = opened;
   const provider = createScriptedProvider();
   await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
@@ -39,5 +38,33 @@ describe("the toolbar names the MIDI keyboard", () => {
 
     expect(status.textContent).toBe("No MIDI keyboard");
     expect(status.hasAttribute("title")).toBe(false);
+  });
+});
+
+describe("the toolbar follows keyboards plugged in or out", () => {
+  it("shows each new list the bridge sends, down to none", async () => {
+    const bridge = createFakeBridge(project);
+    const status = await renderWithKeyboards(["Keystation 49"], bridge);
+
+    act(() => bridge.emitKeyboards(["Keystation 49", "SAW scale"]));
+    expect(status.textContent).toBe("Keystation 49 + 1 more");
+    expect(status.title).toBe("MIDI keyboards: Keystation 49, SAW scale");
+
+    act(() => bridge.emitKeyboards([]));
+    expect(status.textContent).toBe("No MIDI keyboard");
+    expect(status.hasAttribute("title")).toBe(false);
+  });
+
+  it("keeps a list heard before the first answer comes rather than that older answer", async () => {
+    const bridge = createFakeBridge(project);
+    let answer: (opened: KeyboardName[]) => void = () => {};
+    bridge.keyboards = () => new Promise((resolve) => (answer = resolve));
+    const provider = createScriptedProvider();
+    await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
+
+    act(() => bridge.emitKeyboards(["SAW scale"]));
+    await act(async () => answer([]));
+
+    expect(screen.getByRole("status", { name: "MIDI keyboard" }).textContent).toBe("SAW scale");
   });
 });

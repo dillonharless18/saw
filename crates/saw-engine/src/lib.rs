@@ -52,7 +52,7 @@ mod the_strips_meet_on_the_master_bus;
 pub use capture::{Capture, Captured, CapturedBlock, voice_ring};
 pub use effect::Effect;
 pub use hum::{Heard, SungNote, hear, hear_latest};
-pub use keyboard::{FakeKeyboard, KeyboardInput, Keyboards, KeysHeard, KeysRouted, KeysShowing, MidiInputs, Port, play_keys};
+pub use keyboard::{FakeKeyboard, KeptOpen, KeyboardInput, Keyboards, KeysHeard, KeysRouted, KeysShowing, Listed, MidiInputs, Port, play_keys};
 pub use live::LiveKeys;
 pub use mic::DefaultMic;
 pub use midi::{KeyEvent, MidiReader};

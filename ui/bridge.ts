@@ -418,6 +418,7 @@ export interface Bridge {
   setApiKey(key: string): Promise<void>;
   onPlayhead(callback: (tick: Tick) => void): Unsubscribe;
   onTransport(callback: (transport: TransportView) => void): Unsubscribe;
+  onKeyboards(callback: (opened: KeyboardName[]) => void): Unsubscribe;
 }
 
 export interface TransportView {
@@ -494,4 +495,5 @@ export const tauriBridge: Bridge = {
   setApiKey: (key) => invoke<void>("set_api_key", { key }),
   onPlayhead: (callback) => subscribe<Tick>("playhead", callback),
   onTransport: (callback) => subscribe<TransportView>("transport", callback),
+  onKeyboards: (callback) => subscribe<KeyboardName[]>("keyboards", callback),
 };

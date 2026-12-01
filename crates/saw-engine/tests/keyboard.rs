@@ -1,5 +1,5 @@
 use saw_core::TrackId;
-use saw_engine::{KeyEvent, KeysRouted, Port};
+use saw_engine::{FakeKeyboard, KeyEvent, Keyboards, KeysRouted, Port, create_engine, play_keys};
 
 const NOTE_ON: u8 = 0x90;
 const NOTE_OFF: u8 = 0x80;
@@ -41,6 +41,20 @@ impl Played {
         self.sent.extend(sent);
         self
     }
+
+    fn all_up(mut self) -> Self {
+        self.routed = self.routed.all_up();
+        self
+    }
+}
+
+fn watching(keyboard: &FakeKeyboard) -> Keyboards {
+    let (mut handle, _processor) = create_engine(48_000);
+    play_keys(keyboard.clone(), handle.take_live_keys().unwrap()).1
+}
+
+fn named(names: &[&str]) -> Vec<String> {
+    names.iter().map(|name| name.to_string()).collect()
 }
 
 #[test]
@@ -109,4 +123,45 @@ fn each_port_keeps_its_own_running_status_and_half_read_message() {
         played.sent,
         vec![(SYNTH, down(MIDDLE_C, FIRM)), (SYNTH, down(E, SOFT)), (SYNTH, down(G, SOFT))]
     );
+}
+
+#[test]
+fn after_all_keys_up_a_key_that_was_held_goes_nowhere_when_let_go() {
+    let played = Played::new()
+        .heard(FIRST_PORT, &[NOTE_ON, MIDDLE_C, FIRM], Some(SYNTH))
+        .all_up()
+        .heard(FIRST_PORT, &[NOTE_OFF, MIDDLE_C, RELEASE], Some(SYNTH))
+        .heard(SECOND_PORT, &[NOTE_ON, E, SOFT], Some(SYNTH));
+
+    assert_eq!(played.sent, vec![(SYNTH, down(MIDDLE_C, FIRM)), (SYNTH, down(E, SOFT))]);
+}
+
+#[test]
+fn the_keyboards_keep_their_order_as_others_come_and_go() {
+    let keyboard = FakeKeyboard::named(&["Keystation 49", "SAW scale"]);
+    let mut keyboards = watching(&keyboard);
+
+    keyboard.plug_in("IAC Bus 1");
+    assert_eq!(keyboards.look_again(), Some(named(&["Keystation 49", "SAW scale", "IAC Bus 1"])));
+
+    keyboard.pull_out("Keystation 49");
+    assert_eq!(keyboards.look_again(), Some(named(&["SAW scale", "IAC Bus 1"])));
+
+    keyboard.plug_in("Keystation 49");
+    assert_eq!(keyboards.look_again(), Some(named(&["SAW scale", "IAC Bus 1", "Keystation 49"])));
+}
+
+#[test]
+fn an_input_that_would_not_open_is_tried_again_only_once_it_comes_back() {
+    let keyboard = FakeKeyboard::named(&["Keystation 49", "Broken"]).refusing(&["Broken"]);
+    let mut keyboards = watching(&keyboard);
+
+    assert_eq!(keyboards.look_again(), None);
+    assert_eq!(keyboard.tries_to_open("Broken"), 1, "not tried again while it stays");
+
+    keyboard.pull_out("Broken");
+    assert_eq!(keyboards.look_again(), None, "its going changes no name");
+    keyboard.plug_in("Broken");
+    assert_eq!(keyboards.look_again(), None);
+    assert_eq!(keyboard.tries_to_open("Broken"), 2, "tried again once it came back");
 }

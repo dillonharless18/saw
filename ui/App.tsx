@@ -441,10 +441,16 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   useEffect(() => bridge.onTransport((transport) => setPlaying(transport.playing)), [bridge]);
 
   useEffect(() => {
+    let listHeard = false;
+    const unsubscribe = bridge.onKeyboards((opened) => {
+      listHeard = true;
+      setKeyboards(opened);
+    });
     bridge
       .keyboards()
-      .then(setKeyboards)
+      .then((opened) => listHeard || setKeyboards(opened))
       .catch((error) => console.error("could not list the MIDI keyboards:", error));
+    return unsubscribe;
   }, [bridge]);
 
   useEffect(() => {

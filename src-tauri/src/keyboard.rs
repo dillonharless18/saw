@@ -1,7 +1,15 @@
+use std::sync::Mutex;
+use std::thread;
+use std::time::Duration;
+
 use saw_core::{Session, TrackId};
 use saw_engine::{Keyboards, KeysShowing, LiveKeys, MidiInputs, play_keys};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::{AppState, lock};
+
+const LOOK_AGAIN_EVERY: Duration = Duration::from_secs(1);
+const KEYBOARDS_EVENT: &str = "keyboards";
 
 #[tauri::command]
 pub(crate) fn track_showing(state: tauri::State<'_, AppState>, track_id: Option<u32>) -> Result<(), String> {
@@ -11,17 +19,37 @@ pub(crate) fn track_showing(state: tauri::State<'_, AppState>, track_id: Option<
 
 #[tauri::command]
 pub(crate) fn keyboards(state: tauri::State<'_, AppState>) -> Result<Vec<String>, String> {
-    Ok(names_opened(&*lock(&state.keyboards, "keyboards")?))
-}
-
-fn names_opened(keyboards: &Keyboards) -> Vec<String> {
-    keyboards.names().to_vec()
+    Ok(lock(&state.keyboards, "keyboards")?.names())
 }
 
 pub(crate) fn open_keyboards(live_keys: LiveKeys) -> (KeysShowing, Keyboards) {
-    let (keys, keyboards) = play_keys(MidiInputs, live_keys);
-    keyboard_words(keyboards.names()).iter().for_each(|words| eprintln!("{words}"));
+    let (keys, keyboards) = play_keys(MidiInputs::started(), live_keys);
+    log_keyboards(&keyboards.names());
     (keys, keyboards)
+}
+
+pub(crate) fn spawn_keyboard_watcher(app: AppHandle) {
+    thread::spawn(move || {
+        loop {
+            thread::sleep(LOOK_AGAIN_EVERY);
+            match look_again(&app.state::<AppState>().keyboards) {
+                Ok(Some(names)) => {
+                    log_keyboards(&names);
+                    let _ = app.emit(KEYBOARDS_EVENT, names);
+                }
+                Ok(None) => {}
+                Err(_) => return,
+            }
+        }
+    });
+}
+
+fn look_again(keyboards: &Mutex<Keyboards>) -> Result<Option<Vec<String>>, String> {
+    Ok(lock(keyboards, "keyboards")?.look_again())
+}
+
+fn log_keyboards(names: &[String]) {
+    keyboard_words(names).iter().for_each(|words| eprintln!("{words}"));
 }
 
 fn keyboard_words(names: &[String]) -> Vec<String> {
@@ -42,7 +70,7 @@ fn keys_go_to(session: &Session, track_id: Option<u32>) -> Option<TrackId> {
 #[cfg(test)]
 mod tests {
     use saw_core::{Project, Sound, TimeSignature, TrackSetting};
-    use saw_engine::{AudioProcessor, FakeKeyboard, Port, Sequence, create_engine, play_keys};
+    use saw_engine::{AudioProcessor, FakeKeyboard, Sequence, create_engine, play_keys};
 
     use super::*;
 
@@ -55,7 +83,8 @@ mod tests {
     const NOTE_OFF: u8 = 0x80;
     const MIDDLE_C: u8 = 60;
     const FIRM: u8 = 100;
-    const KEYBOARD: Port = 0;
+    const KEYS: &str = "Keys";
+    const KEYSTATION: &str = "Keystation 49";
 
     fn opened(keyboard: FakeKeyboard) -> Keyboards {
         let (mut handle, _processor) = create_engine(SAMPLE_RATE);
@@ -67,20 +96,29 @@ mod tests {
         processor: AudioProcessor,
         keys: KeysShowing,
         keyboard: FakeKeyboard,
+        keyboards: Mutex<Keyboards>,
         tracks: [TrackId; 2],
     }
 
     impl Playing {
         fn with_muted(muted: usize) -> Playing {
+            Playing::with_keyboards(muted, &[KEYS])
+        }
+
+        fn with_keyboards(muted: usize, names: &[&str]) -> Playing {
             let mut project = Project::new(120.0, TimeSignature::new(4, 4));
             let tracks = [project.add_track_playing("One", Sound::Synth), project.add_track_playing("Two", Sound::Synth)];
             let mut session = Session::new(project);
             session.set_track_setting(tracks[muted], TrackSetting::Muted(true)).unwrap();
             let (mut handle, processor) = create_engine(SAMPLE_RATE);
             handle.load(Sequence::from_project(&session.audible(), SAMPLE_RATE));
-            let keyboard = FakeKeyboard::named(&["Keys"]);
-            let (keys, _opened) = play_keys(keyboard.clone(), handle.take_live_keys().unwrap());
-            Playing { session, processor, keys, keyboard, tracks }
+            let keyboard = FakeKeyboard::named(names);
+            let (keys, keyboards) = play_keys(keyboard.clone(), handle.take_live_keys().unwrap());
+            Playing { session, processor, keys, keyboard, keyboards: Mutex::new(keyboards), tracks }
+        }
+
+        fn look_again(&self) -> Option<Vec<String>> {
+            look_again(&self.keyboards).unwrap()
         }
 
         fn show(&mut self, track: Option<u32>) -> &mut Self {
@@ -93,9 +131,13 @@ mod tests {
         }
 
         fn loudest_while_a_key_is_held(&mut self) -> f32 {
-            self.keyboard.send(KEYBOARD, &[NOTE_ON, MIDDLE_C, FIRM]);
+            self.loudest_while_a_key_is_held_on(KEYS)
+        }
+
+        fn loudest_while_a_key_is_held_on(&mut self, keyboard: &str) -> f32 {
+            self.keyboard.send(keyboard, &[NOTE_ON, MIDDLE_C, FIRM]);
             let loudest = self.loudest_over(A_TENTH_OF_A_SECOND);
-            self.keyboard.send(KEYBOARD, &[NOTE_OFF, MIDDLE_C, 0]);
+            self.keyboard.send(keyboard, &[NOTE_OFF, MIDDLE_C, 0]);
             self.loudest_over(PAST_A_RELEASE);
             loudest
         }
@@ -132,7 +174,7 @@ mod tests {
 
     #[test]
     fn each_midi_input_opened_is_named_in_the_log_or_none_is_said() {
-        let opened = |names: &[&str]| keyboard_words(opened(FakeKeyboard::named(names)).names());
+        let opened = |names: &[&str]| keyboard_words(&opened(FakeKeyboard::named(names)).names());
 
         assert_eq!(opened(&["Keystation 49", "SAW scale"]), ["midi input: Keystation 49", "midi input: SAW scale"]);
         assert_eq!(opened(&[]), ["midi input: none"]);
@@ -140,7 +182,7 @@ mod tests {
 
     #[test]
     fn the_keyboards_sent_name_each_input_opened_in_the_order_opened() {
-        let sent = |names: &[&str]| names_opened(&opened(FakeKeyboard::named(names)));
+        let sent = |names: &[&str]| opened(FakeKeyboard::named(names)).names();
 
         assert_eq!(sent(&["Keystation 49", "SAW scale"]), ["Keystation 49", "SAW scale"]);
         assert_eq!(sent(&[]), Vec::<String>::new());
@@ -150,7 +192,56 @@ mod tests {
     fn an_input_that_would_not_open_is_not_among_the_keyboards_sent() {
         let one_refusing = FakeKeyboard::named(&["Keystation 49", "Broken", "SAW scale"]).refusing(&["Broken"]);
 
-        assert_eq!(names_opened(&opened(one_refusing)), ["Keystation 49", "SAW scale"]);
+        assert_eq!(opened(one_refusing).names(), ["Keystation 49", "SAW scale"]);
+    }
+
+    fn named(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| name.to_string()).collect()
+    }
+
+    #[test]
+    fn a_keyboard_plugged_in_after_launch_is_opened_named_and_played() {
+        let mut playing = Playing::with_keyboards(1, &[]);
+        playing.show_track(0);
+
+        playing.keyboard.plug_in(KEYSTATION);
+
+        assert_eq!(playing.look_again(), Some(named(&[KEYSTATION])));
+        assert!(playing.loudest_while_a_key_is_held_on(KEYSTATION) > HEARD);
+    }
+
+    #[test]
+    fn a_keyboard_pulled_out_while_a_key_is_held_lets_the_note_go_and_is_no_longer_named() {
+        let mut playing = Playing::with_muted(1);
+        playing.show_track(0);
+        playing.keyboard.send(KEYS, &[NOTE_ON, MIDDLE_C, FIRM]);
+        playing.keyboard.pull_out(KEYS);
+        assert!(playing.loudest_over(PAST_A_RELEASE) > HEARD, "held until the keyboards are looked at again");
+
+        assert_eq!(playing.look_again(), Some(Vec::new()));
+
+        playing.loudest_over(PAST_A_RELEASE);
+        assert_eq!(playing.loudest_over(A_TENTH_OF_A_SECOND), 0.0);
+    }
+
+    #[test]
+    fn looking_again_with_nothing_plugged_in_or_out_sends_no_list() {
+        let playing = Playing::with_muted(1);
+
+        assert_eq!(playing.look_again(), None);
+    }
+
+    #[test]
+    fn a_keyboard_pulled_out_and_plugged_back_in_plays_again() {
+        let mut playing = Playing::with_muted(1);
+        playing.show_track(0);
+        playing.keyboard.pull_out(KEYS);
+        playing.look_again();
+
+        playing.keyboard.plug_in(KEYS);
+
+        assert_eq!(playing.look_again(), Some(named(&[KEYS])));
+        assert!(playing.loudest_while_a_key_is_held() > HEARD);
     }
 
     #[test]

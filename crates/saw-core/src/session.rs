@@ -3,6 +3,7 @@ use std::fmt;
 use std::time::SystemTime;
 
 use crate::commands::{BarSpan, clip_at_bars_words, clip_name_as_given, span_words, split_in_words};
+use crate::cut::Cut;
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
 use crate::change::rows_in_words;
@@ -1735,9 +1736,8 @@ impl Session {
             span_words(&plays),
             span_words(&self.project.bars_played_by(moved))
         );
-        let cut_lines = landing.cuts.iter().map(|cut| self.project.cut_in_words(cut));
         Ok(CardedStep {
-            lines: std::iter::once(moved_line).chain(cut_lines).collect(),
+            lines: self.with_cut_lines(moved_line, &landing.cuts),
             command: Command::MoveClip { clip: placement.clip, start_tick: moved.start_tick },
         })
     }
@@ -1756,11 +1756,14 @@ impl Session {
             quoted_name(track),
             span_words(&BarSpan { first, last })
         );
-        let cut_lines = making.cuts.iter().map(|cut| self.project.cut_in_words(cut));
         Ok(CardedStep {
-            lines: std::iter::once(made_line).chain(cut_lines).collect(),
+            lines: self.with_cut_lines(made_line, &making.cuts),
             command: Command::CreateClip { track: on.id, start_tick: ticks.start, end_tick: ticks.end, name: name.to_string() },
         })
+    }
+
+    fn with_cut_lines(&self, first: String, cuts: &[Cut]) -> Vec<String> {
+        std::iter::once(first).chain(cuts.iter().map(|cut| self.project.cut_in_words(cut))).collect()
     }
 
     fn splitting_clip(&self, track: &str, bar: u32) -> Result<CardedStep, ClipChangeError> {

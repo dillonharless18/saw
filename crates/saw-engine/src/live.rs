@@ -50,6 +50,10 @@ pub(crate) struct Press {
     pub glide_frames: u32,
 }
 
+fn key_of_press(track: u32, pitch: u8, press_number: u64) -> NoteKey {
+    NoteKey { track, pitch, start_tick: press_number }
+}
+
 pub(crate) struct LiveVoices {
     chords: Synth<CHORD_VOICES>,
     one_note: Synth<LEVEL_SLOTS>,
@@ -68,7 +72,7 @@ impl LiveVoices {
     }
 
     pub fn down(&mut self, press: Press, heard_at: impl Fn(Route) -> Gains) {
-        let key = self.next_key(press.track, press.pitch);
+        let key = key_of_press(press.track, press.pitch, self.next_press_number());
         let (slot, velocity) = (press.level_slot, press.velocity);
         match press.played {
             Played::Hit(pad) => self.drums.strike(pad, key, slot, velocity, heard_at),
@@ -79,10 +83,10 @@ impl LiveVoices {
         }
     }
 
-    fn next_key(&mut self, track: u32, pitch: u8) -> NoteKey {
-        let key = NoteKey { track, pitch, start_tick: self.presses };
+    fn next_press_number(&mut self) -> u64 {
+        let number = self.presses;
         self.presses += 1;
-        key
+        number
     }
 
     pub fn up(&mut self, track: u32, pitch: u8) {
@@ -98,7 +102,7 @@ impl LiveVoices {
     pub fn reroute(&mut self, rerouted: impl Fn(Route, u32) -> Route + Copy) {
         self.chords.reroute(rerouted);
         self.one_note.reroute(rerouted);
-        self.drums.retain(rerouted);
+        self.drums.reroute(rerouted);
     }
 
     pub fn is_silent(&self) -> bool {

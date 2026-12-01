@@ -1,17 +1,13 @@
-use saw_core::{Command, Pad, Project, Sound, TimeSignature, TrackId};
+use saw_core::{Command, Pad, Project, Sound, TimeSignature, TrackId, TrackSetting};
 
 use crate::each_track_on_its_own_strip::{
-    A_FEW_MS, A_QUARTER_SECOND, BEAT, FIRST, Frame, HALF_A_SECOND, HEARD, LOUD, SAMPLE_RATE, SECOND, frames, peak, with_muted,
+    A_FEW_MS, A_QUARTER_SECOND, A1, BEAT, C4, E2, E4, FIRST, Frame, G4, HALF_A_SECOND, HEARD, LOUD, SAMPLE_RATE, SECOND, frames, peak,
+    with_muted,
 };
 use crate::pan::Pan;
 use crate::stereo::Stereo;
 use crate::{AudioProcessor, EngineHandle, KeyEvent, LiveKeys, Sequence, create_engine};
 
-const C4: u8 = 60;
-const E4: u8 = 64;
-const G4: u8 = 67;
-const A1: u8 = 33;
-const E2: u8 = 40;
 const A_LISTEN: usize = SAMPLE_RATE as usize / 50;
 const PAST_A_RELEASE: usize = A_QUARTER_SECOND;
 const A_GLIDE_AT_REST: usize = SAMPLE_RATE as usize / 20;
@@ -156,6 +152,39 @@ fn a_muted_tracks_live_notes_are_silent_and_a_load_that_unmutes_it_lets_them_be_
 
     live.sent(|handle| handle.load(sequence_of(&p)));
     assert!(live.loudest_after(A_QUARTER_SECOND) > HEARD, "unmuted, the held key is heard");
+}
+
+#[test]
+fn a_held_live_note_whose_track_a_load_takes_away_rings_on_off_its_strip_until_its_key_up() {
+    let mut p = cycling_one_beat();
+    let track = p.add_track_playing("Taken away", Sound::Synth);
+    p.add_track_playing("Kept", Sound::Synth);
+    let mut live = Live::of(sequence_of(&p), true);
+    live.down(track, C4);
+    live.frames(A_FEW_MS);
+
+    p.apply(Command::RemoveTrack { track }).unwrap();
+    live.sent(|handle| handle.load(sequence_of(&p)));
+    let after = live.frames(PAST_A_RELEASE);
+
+    assert!(peak(after.iter().rev().take(A_LISTEN).map(|frame| frame.leftover)) > HEARD, "it rings on, on the leftover path");
+    assert_eq!(peak(after.iter().map(|frame| frame.strips[FIRST])), 0.0, "never through the strip its track's slot went to");
+    live.up(track, C4);
+    assert_eq!(live.loudest_after(PAST_A_RELEASE), 0.0, "released by its key-up");
+}
+
+#[test]
+fn a_live_note_on_a_track_a_solo_elsewhere_silences_is_silent_and_on_the_soloed_track_is_heard() {
+    let (mut p, track) = with_a_track(Sound::Synth);
+    let soloed = p.add_track_playing("Soloed", Sound::Synth);
+    p.set_track_setting(soloed, TrackSetting::Soloed(true)).unwrap();
+    let mut live = Live::of(sequence_of(&p), false);
+
+    live.down(track, C4);
+    assert_eq!(live.loudest_after(A_QUARTER_SECOND), 0.0, "silenced by the solo");
+
+    live.down(soloed, C4);
+    assert!(live.loudest_after(0) > HEARD, "the soloed track is heard");
 }
 
 #[test]

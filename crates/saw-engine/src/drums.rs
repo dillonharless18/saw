@@ -342,7 +342,7 @@ impl DrumKit {
         }
     }
 
-    pub fn retain(&mut self, rerouted: impl Fn(Route, u32) -> Route) {
+    pub fn reroute(&mut self, rerouted: impl Fn(Route, u32) -> Route) {
         for hit in self.hits.iter_mut().filter(|hit| hit.ringing) {
             hit.route = rerouted(hit.route, hit.key.track);
         }

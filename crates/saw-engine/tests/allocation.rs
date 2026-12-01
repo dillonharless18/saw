@@ -207,6 +207,8 @@ fn the_mic_callback_neither_allocates_nor_frees_with_room_in_the_ring_or_none() 
     assert!(captured.dropped() > 0, "the ring filled");
 }
 
+const STOPPED_AND_PLAYING: [bool; 2] = [false, true];
+
 fn keys_on_every_track(keys: &mut LiveKeys, tracks: &[TrackId], event: KeyEvent) -> usize {
     allocations_and_frees_while(|| {
         for &track in tracks {
@@ -225,7 +227,7 @@ fn live_keys_neither_allocate_nor_free_when_pressed_or_played_stopped_or_playing
     handle.load(Sequence::from_project(&p, SAMPLE_RATE));
     processed(&mut processor, &mut buffer);
 
-    for playing in [false, true] {
+    for playing in STOPPED_AND_PLAYING {
         if playing {
             handle.play();
         }

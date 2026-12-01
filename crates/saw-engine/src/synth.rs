@@ -937,10 +937,13 @@ mod tests {
         assert!(!Voice::IDLE.can_glide_to(next, held.patch));
     }
 
+    const HELD_UNTIL_LET_GO: u64 = u64::MAX;
+    const MIDDLING: u8 = 100;
+
     fn holding(keys: &[NoteKey]) -> Synth<4> {
         let mut synth = Synth::new(SAMPLE_RATE as u32, Voicing::Chords);
         for &key in keys {
-            synth.note_on(key, SYNTH, 0, 100, u64::MAX);
+            synth.note_on(key, SYNTH, 0, MIDDLING, HELD_UNTIL_LET_GO);
         }
         synth
     }
@@ -972,7 +975,7 @@ mod tests {
         let routes: Vec<Route> = synth.voices.iter().take(2).map(|v| v.route).collect();
         assert_eq!(routes, vec![Route::AS_HEARD, Route::Track(3)]);
         assert_eq!(synth.voices[2].route, Route::Track(0), "an idle voice is left alone");
-        assert!(Synth::<4>::new(48_000, Voicing::Chords).is_silent());
+        assert!(Synth::<4>::new(SAMPLE_RATE as u32, Voicing::Chords).is_silent());
     }
 
     #[test]

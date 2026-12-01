@@ -713,7 +713,7 @@ impl AudioProcessor {
         let rerouted = rerouted_after_a_load(seq, &self.strips);
         self.synth.retain(place_of, rerouted);
         self.one_note.retain(heard_at_the_playhead, rerouted);
-        self.drums.retain(rerouted);
+        self.drums.reroute(rerouted);
         self.samples.retain(&seq.regions, rerouted);
     }
 
@@ -1116,7 +1116,9 @@ mod tests {
     #[test]
     fn a_key_glides_by_its_own_tracks_glide_time() {
         let (mut sequence, [synth, bass, _]) = synth_bass_and_drums();
-        sequence.sounds[1].glide_frames = A_SLOW_GLIDE;
+        for sound in sequence.sounds.iter_mut().filter(|sound| sound.track == bass) {
+            sound.glide_frames = A_SLOW_GLIDE;
+        }
         assert_eq!(sequence.press(bass, C4, LOUD).map(|press| press.glide_frames), Some(A_SLOW_GLIDE));
         assert_eq!(sequence.press(synth, C4, LOUD).map(|press| press.glide_frames), Some(A_GLIDE_AT_REST));
     }

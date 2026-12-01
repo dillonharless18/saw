@@ -926,14 +926,16 @@ fn spawn_engine_reporter(app: AppHandle, engine: Arc<Mutex<EngineHandle>>) {
             let Some((tick, transport_now)) = report_once(&engine) else {
                 return;
             };
-            if transport.changed_to(transport_now) {
-                let _ = app.emit(TRANSPORT_EVENT, transport_now);
-            }
-            if playhead.changed_to(tick) {
-                let _ = app.emit(PLAYHEAD_EVENT, tick);
-            }
+            emit_if_changed(&app, TRANSPORT_EVENT, &mut transport, transport_now);
+            emit_if_changed(&app, PLAYHEAD_EVENT, &mut playhead, tick);
         }
     });
+}
+
+fn emit_if_changed<T: PartialEq + Copy + Serialize>(app: &AppHandle, event: &str, last: &mut LastSent<T>, now: T) {
+    if last.changed_to(now) {
+        let _ = app.emit(event, now);
+    }
 }
 
 const PLAYHEAD_EVENT: &str = "playhead";

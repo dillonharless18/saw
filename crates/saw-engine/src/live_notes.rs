@@ -2,7 +2,7 @@ use saw_core::{Command, Pad, Project, Sound, TimeSignature, TrackId, TrackSettin
 
 use crate::each_track_on_its_own_strip::{
     A_FEW_MS, A_QUARTER_SECOND, A1, BEAT, C4, E2, E4, FIRST, Frame, G4, HALF_A_SECOND, HEARD, LOUD, SAMPLE_RATE, SECOND, frames, peak,
-    with_muted,
+    sequence_of, with_muted,
 };
 use crate::pan::Pan;
 use crate::stereo::Stereo;
@@ -72,10 +72,6 @@ fn with_a_track(sound: Sound) -> (Project, TrackId) {
     let mut p = cycling_one_beat();
     let track = p.add_track_playing("Live", sound);
     (p, track)
-}
-
-fn sequence_of(p: &Project) -> Sequence {
-    Sequence::from_project(p, SAMPLE_RATE)
 }
 
 const STOPPED_AND_PLAYING: [bool; 2] = [false, true];

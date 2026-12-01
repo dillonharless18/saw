@@ -614,7 +614,11 @@ impl AudioProcessor {
             self.fill_the_strips_from_the_sequence();
         }
         self.strips.take_all(self.live.next_samples());
-        (self.strips.mixed() + self.next_auditioned_sample()).within_full_scale()
+        self.mixed_with_the_audition().within_full_scale()
+    }
+
+    fn mixed_with_the_audition(&mut self) -> Stereo {
+        self.strips.mixed() + self.next_auditioned_sample()
     }
 
     fn next_auditioned_sample(&mut self) -> Stereo {

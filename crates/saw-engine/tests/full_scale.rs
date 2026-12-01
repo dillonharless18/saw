@@ -40,7 +40,7 @@ fn quiet_touching_then_loud_overlapping(groups: u64, quiet: u8, loud: u8) -> Vec
 fn assert_within_full_scale(samples: &[f32], how: &str) {
     let not_finite = samples.iter().filter(|s| !s.is_finite()).count();
     assert_eq!(not_finite, 0, "{how}: every sample is a number");
-    let peak = samples.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    let peak = peak(samples);
     assert!(peak <= FULL_SCALE, "{how}: the peak is {peak}, over full scale");
 }
 

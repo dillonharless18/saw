@@ -35,8 +35,8 @@ A clip placed to play again and again from where it starts, over a span set on i
 _Avoid_: Repeat (for the whole), cycle, pass
 
 **Repeat**:
-One more time through a looped clip after its first, heard as an echo of the clip's notes. It holds no notes of its own: changing the clip changes every repeat, and nothing can be written into one. `Project::heard_notes` gives every time through with each repeat marked; `Project::timeline_notes` gives a clip's notes once.
-_Avoid_: Copy, ghost, pass
+One more time through a looped clip after its first, heard as the clip's own notes again. It holds no notes of its own: changing the clip changes every repeat, and nothing can be written into one. `Project::heard_notes` gives every time through with each repeat marked; `Project::timeline_notes` gives a clip's notes once.
+_Avoid_: Copy, ghost, echo (an echo is a delay), pass
 
 ### Mixing
 

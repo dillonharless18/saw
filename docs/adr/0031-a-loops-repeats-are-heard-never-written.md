@@ -2,8 +2,8 @@
 
 ## Context
 
-Clips ticket 40: a clip can loop, and its repeats are read-only echoes
-of the clip (the clips plan, decision 3 of the second breakdown). A
+Clips ticket 40: a clip can loop, and its repeats play the clip's
+notes again and cannot be written into (the clips plan, decision 3 of the second breakdown). A
 repeat plays the clip's own notes again, so it shares their `NoteRef`s.
 Every path that edits notes, or makes a clip where a track has none,
 works from note references and from where clips lie. If repeats reached

@@ -308,7 +308,7 @@ impl ClipPlacement {
         self.ticks_played(length_ticks).end..self.ticks_covered(length_ticks).end
     }
 
-    fn times_through(&self, length_ticks: u64, heard_until: u64) -> impl Iterator<Item = u64> + use<> {
+    fn shifts_of_each_time_through(&self, length_ticks: u64, heard_until: u64) -> impl Iterator<Item = u64> + use<> {
         let room = heard_until.min(self.ticks_covered(length_ticks).end).saturating_sub(self.start_tick);
         let next_time = move |shift: &u64| Some(shift + length_ticks).filter(|next| length_ticks > 0 && *next < room);
         std::iter::successors(Some(0), next_time)
@@ -423,7 +423,7 @@ fn played_once<'a>(track: &'a Track, placement: &'a ClipPlacement, clip: &'a Cli
 fn played_with_repeats<'a>(track: &'a Track, placement: &'a ClipPlacement, clip: &'a Clip, project_end: u64) -> impl Iterator<Item = HeardNote> + 'a {
     let heard_until = placement.ticks_covered(clip.length_ticks).end.min(project_end);
     let once: Vec<TimelineNote> = played_once(track, placement, clip, project_end).collect();
-    placement.times_through(clip.length_ticks, heard_until).flat_map(move |shift| {
+    placement.shifts_of_each_time_through(clip.length_ticks, heard_until).flat_map(move |shift| {
         once
             .clone()
             .into_iter()
@@ -877,15 +877,15 @@ mod tests {
         assert_eq!(looped.ticks_played(BAR), 3 * BAR..4 * BAR);
         assert_eq!(looped.ticks_covered(BAR), 3 * BAR..11 * BAR);
         assert_eq!(looped.repeats(BAR), 4 * BAR..11 * BAR);
-        assert_eq!(looped.times_through(BAR, u64::MAX).collect::<Vec<_>>(), (0..8).map(|time| time * BAR).collect::<Vec<_>>());
+        assert_eq!(looped.shifts_of_each_time_through(BAR, u64::MAX).collect::<Vec<_>>(), (0..8).map(|time| time * BAR).collect::<Vec<_>>());
     }
 
     #[test]
-    fn the_times_through_a_loop_stop_where_it_stops_being_heard() {
+    fn the_shifts_of_a_loop_stop_where_it_stops_being_heard() {
         let looped = ClipPlacement::at(ClipId(1), 3 * BAR).looping_over(1 << 40);
 
-        assert_eq!(looped.times_through(BAR, 6 * BAR).collect::<Vec<_>>(), [0, BAR, 2 * BAR]);
-        assert_eq!(looped.times_through(BAR, BAR).collect::<Vec<_>>(), [0], "a placement starting after it stops being heard is played through once");
+        assert_eq!(looped.shifts_of_each_time_through(BAR, 6 * BAR).collect::<Vec<_>>(), [0, BAR, 2 * BAR]);
+        assert_eq!(looped.shifts_of_each_time_through(BAR, BAR).collect::<Vec<_>>(), [0], "a placement starting after it stops being heard is played through once");
     }
 
     #[test]
@@ -895,7 +895,6 @@ mod tests {
 
             assert_eq!(placed.ticks_covered(BAR), 3 * BAR..4 * BAR);
             assert!(placed.repeats(BAR).is_empty());
-            assert_eq!(placed.times_through(BAR, u64::MAX).collect::<Vec<_>>(), [0]);
         }
     }
 
@@ -903,14 +902,7 @@ mod tests {
     fn a_loop_of_a_clip_with_no_length_goes_through_it_once() {
         let placed = ClipPlacement::at(ClipId(1), 0).looping_over(BAR);
 
-        assert_eq!(placed.times_through(0, u64::MAX).collect::<Vec<_>>(), [0]);
-    }
-
-    #[test]
-    fn a_last_time_through_that_starts_inside_the_loop_is_played_even_if_it_does_not_fit() {
-        let placed = ClipPlacement::at(ClipId(1), 0).looping_over(2 * BAR + BEAT);
-
-        assert_eq!(placed.times_through(BAR, u64::MAX).collect::<Vec<_>>(), [0, BAR, 2 * BAR]);
+        assert_eq!(placed.shifts_of_each_time_through(0, u64::MAX).collect::<Vec<_>>(), [0]);
     }
 
     #[test]

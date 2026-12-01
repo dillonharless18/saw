@@ -1469,8 +1469,8 @@ mod tests {
         let mut project = Project::new(120.0, TimeSignature::new(4, 4));
         let track = project.add_track("Synth");
         let bar = project.time_signature().ticks_per_bar();
-        let beat = project.add_clip(Clip::midi(bar, vec![Note::new(60, 0, bar / 4, 100)]).named("Beat"));
-        project.place(track, ClipPlacement::at(beat, bar).looping_over(3 * bar));
+        let riff = project.add_clip(Clip::midi(bar, vec![Note::new(60, 0, bar / 4, 100)]).named("Riff"));
+        project.place(track, ClipPlacement::at(riff, bar).looping_over(3 * bar));
 
         let view = page_json(ProjectView::of(&Session::new(project)));
 
@@ -1479,7 +1479,7 @@ mod tests {
         let source = &view["notes"][0];
         let repeat_at = |start_tick: u64| {
             serde_json::json!({
-                "clipId": beat.0,
+                "clipId": riff.0,
                 "trackId": track.0,
                 "pitch": source["pitch"],
                 "startTick": start_tick,

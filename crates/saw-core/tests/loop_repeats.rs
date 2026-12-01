@@ -15,7 +15,7 @@ const LAST_QUARTER: u64 = 3 * QUARTER;
 struct Looped {
     session: Session,
     track: TrackId,
-    beat: ClipId,
+    riff: ClipId,
 }
 
 fn note(pitch: u8, start_tick: u64) -> Note {
@@ -32,16 +32,16 @@ fn place_looping(p: &mut Project, track: TrackId, clip: ClipId, start_tick: u64,
     p.place(track, ClipPlacement::at(clip, start_tick).looping_over(loop_ticks));
 }
 
-fn a_one_bar_beat_on_bar_3_looping_over(loop_ticks: u64) -> Looped {
+fn a_one_bar_riff_on_bar_3_looping_over(loop_ticks: u64) -> Looped {
     let mut p = sixteen_bars();
     let track = p.add_track("Keys");
-    let beat = p.add_clip(Clip::midi(BAR, vec![note(C4, 0), note(E4, LAST_QUARTER)]).named("Beat"));
-    place_looping(&mut p, track, beat, BAR_3, loop_ticks);
-    Looped { session: Session::new(p), track, beat }
+    let riff = p.add_clip(Clip::midi(BAR, vec![note(C4, 0), note(E4, LAST_QUARTER)]).named("Riff"));
+    place_looping(&mut p, track, riff, BAR_3, loop_ticks);
+    Looped { session: Session::new(p), track, riff }
 }
 
 fn looping_over_eight_bars() -> Looped {
-    a_one_bar_beat_on_bar_3_looping_over(EIGHT_BARS)
+    a_one_bar_riff_on_bar_3_looping_over(EIGHT_BARS)
 }
 
 fn starts_heard(p: &Project) -> Vec<(u8, u64, bool)> {
@@ -84,20 +84,20 @@ fn every_repeat_of_a_note_is_that_note_of_the_clip_with_its_own_length_and_veloc
     let repeats: Vec<HeardNote> = p.heard_notes().into_iter().filter(|heard| heard.repeat).collect();
 
     assert_eq!(repeats.len(), 14);
-    assert!(repeats.iter().all(|heard| source.contains(&heard.note.id) && heard.note.id.clip == looped.beat));
+    assert!(repeats.iter().all(|heard| source.contains(&heard.note.id) && heard.note.id.clip == looped.riff));
     assert!(repeats.iter().all(|heard| heard.note.duration_ticks == QUARTER && heard.note.velocity == 100 && heard.note.track == looped.track));
 }
 
 #[test]
 fn a_last_time_through_that_does_not_fit_is_heard_up_to_where_the_loop_ends() {
-    let looped = a_one_bar_beat_on_bar_3_looping_over(BAR + 2 * QUARTER);
+    let looped = a_one_bar_riff_on_bar_3_looping_over(BAR + 2 * QUARTER);
 
     assert_eq!(starts_heard(looped.session.project()), [(C4, BAR_3, false), (E4, BAR_3 + LAST_QUARTER, false), (C4, BAR_3 + BAR, true)]);
 }
 
 #[test]
 fn repeats_stop_at_the_projects_end() {
-    let looped = a_one_bar_beat_on_bar_3_looping_over(100 * BAR);
+    let looped = a_one_bar_riff_on_bar_3_looping_over(100 * BAR);
 
     let heard = starts_heard(looped.session.project());
 
@@ -108,7 +108,7 @@ fn repeats_stop_at_the_projects_end() {
 #[test]
 fn a_loop_no_longer_than_its_clip_has_no_repeats() {
     for loop_ticks in [0, BAR / 2, BAR] {
-        let looped = a_one_bar_beat_on_bar_3_looping_over(loop_ticks);
+        let looped = a_one_bar_riff_on_bar_3_looping_over(loop_ticks);
 
         assert_eq!(starts_heard(looped.session.project()), each_time_through_from(BAR_3, 1), "looping over {loop_ticks} ticks");
     }
@@ -118,7 +118,7 @@ fn a_loop_no_longer_than_its_clip_has_no_repeats() {
 fn moving_the_looped_clip_moves_its_repeats_with_it() {
     let mut looped = looping_over_eight_bars();
 
-    looped.session.edit(vec![Command::MoveClip { clip: looped.beat, start_tick: BAR_5 }]).expect("the clip can move to bar 5");
+    looped.session.edit(vec![Command::MoveClip { clip: looped.riff, start_tick: BAR_5 }]).expect("the clip can move to bar 5");
 
     assert_eq!(starts_heard(looped.session.project()), each_time_through_from(BAR_5, 8));
 }
@@ -213,7 +213,7 @@ fn the_clip_at_a_bar_it_first_plays_is_the_looped_clip() {
 
     let found = looped.session.project().clip_at(looped.track, BAR_3 + QUARTER).expect("bar 3 plays the clip");
 
-    assert_eq!(found.clip, looped.beat);
+    assert_eq!(found.clip, looped.riff);
 }
 
 #[test]

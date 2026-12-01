@@ -1219,6 +1219,17 @@ mod tests {
         note(Played::OneAtATime(BASS), track, pitch, start, end)
     }
 
+    fn two_bass_tracks_beside_a_synth_and_a_kit() -> Vec<SequenceNote> {
+        vec![
+            bass(BASS_TRACK, A1, 0, 100),
+            note(Played::Held(SYNTH), SYNTH_TRACK, A1, 0, 100),
+            note(Played::Hit(Pad::Kick), KIT_TRACK, Pad::Kick.pitch(), 0, 100),
+            bass(OTHER_BASS_TRACK, D2, 10, 50),
+            note(Played::Held(SYNTH), SYNTH_TRACK, D2, 10, 50),
+            note(Played::Hit(Pad::Kick), KIT_TRACK, Pad::Kick.pitch(), 10, 50),
+        ]
+    }
+
     fn heard_until(notes: Vec<SequenceNote>) -> Vec<u64> {
         as_heard_one_note_at_a_time(notes).iter().map(|n| n.heard_until).collect()
     }
@@ -1244,16 +1255,7 @@ mod tests {
 
     #[test]
     fn a_note_is_taken_over_only_on_its_own_track_and_notes_that_play_chords_or_hit_pads_are_heard_to_their_end() {
-        let notes = vec![
-            bass(BASS_TRACK, A1, 0, 100),
-            note(Played::Held(SYNTH), SYNTH_TRACK, A1, 0, 100),
-            note(Played::Hit(Pad::Kick), KIT_TRACK, Pad::Kick.pitch(), 0, 100),
-            bass(OTHER_BASS_TRACK, D2, 10, 50),
-            note(Played::Held(SYNTH), SYNTH_TRACK, D2, 10, 50),
-            note(Played::Hit(Pad::Kick), KIT_TRACK, Pad::Kick.pitch(), 10, 50),
-        ];
-
-        assert_eq!(heard_until(notes), vec![100, 100, 100, 50, 50, 50]);
+        assert_eq!(heard_until(two_bass_tracks_beside_a_synth_and_a_kit()), vec![100, 100, 100, 50, 50, 50]);
     }
 
     #[test]
@@ -1298,16 +1300,7 @@ mod tests {
 
     #[test]
     fn a_note_never_glides_from_another_tracks_and_notes_that_play_chords_or_hit_pads_never_glide() {
-        let notes = vec![
-            bass(BASS_TRACK, A1, 0, 100),
-            note(Played::Held(SYNTH), SYNTH_TRACK, A1, 0, 100),
-            note(Played::Hit(Pad::Kick), KIT_TRACK, Pad::Kick.pitch(), 0, 100),
-            bass(OTHER_BASS_TRACK, D2, 10, 50),
-            note(Played::Held(SYNTH), SYNTH_TRACK, D2, 10, 50),
-            note(Played::Hit(Pad::Kick), KIT_TRACK, Pad::Kick.pitch(), 10, 50),
-        ];
-
-        assert_eq!(glides_in(notes), vec![false; 6]);
+        assert_eq!(glides_in(two_bass_tracks_beside_a_synth_and_a_kit()), vec![false; 6]);
     }
 
     #[test]

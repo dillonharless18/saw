@@ -5,12 +5,12 @@ use saw_core::{Command, Pad, Project, Sound, TrackId};
 use crate::each_track_on_its_own_strip::{
     A_FEW_MS, A_QUARTER_SECOND, BEAT, FIRST, Frame, HALF_A_SECOND, HEARD, PAST_THE_FADE_IN, ROUNDING, SAMPLE_RATE,
     SECOND, SIXTEENTH, SYNTH_AND_STRINGS_RENDERED_BEFORE_THE_STRIPS, TURNED_DOWN, add_track_playing, add_turned_down_audio_track, apart, frames,
-    hits, looping_two_bars, notes_for, peak, rendered_before_the_strips, two_tracks, with_muted,
+    hits, looping_two_bars, notes_for, peak, playing_sequence, rendered_before_the_strips, two_tracks, with_muted,
 };
 use crate::gains::Gains;
 use crate::pan::Pan;
 use crate::stereo::Stereo;
-use crate::{AudioProcessor, EngineHandle, Sequence, create_engine};
+use crate::Sequence;
 
 const ONE_CHANNEL: usize = 1;
 const TWO_CHANNELS: usize = 2;
@@ -26,14 +26,6 @@ fn one_synth_track() -> (Project, TrackId) {
     let track = add_track_playing(&mut p, Sound::Synth, notes_for(Sound::Synth));
     p.set_track_setting(track, saw_core::TrackSetting::Volume(TURNED_DOWN)).unwrap();
     (p, track)
-}
-
-fn playing_sequence(sequence: Sequence) -> (EngineHandle, AudioProcessor) {
-    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
-    handle.load(sequence);
-    handle.play();
-    processor.apply_pending_commands();
-    (handle, processor)
 }
 
 fn played_panned(p: &Project, track: TrackId, pan: Pan) -> Vec<Frame> {

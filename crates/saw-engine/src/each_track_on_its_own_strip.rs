@@ -79,8 +79,12 @@ pub(super) fn playing(p: &Project) -> (EngineHandle, AudioProcessor) {
 }
 
 pub(super) fn playing_with_audio(p: &Project, regions: &[AudioRegion]) -> (EngineHandle, AudioProcessor) {
+    playing_sequence(Sequence::from_project_with_audio(p, SAMPLE_RATE, regions))
+}
+
+pub(super) fn playing_sequence(sequence: Sequence) -> (EngineHandle, AudioProcessor) {
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
-    handle.load(Sequence::from_project_with_audio(p, SAMPLE_RATE, regions));
+    handle.load(sequence);
     handle.play();
     processor.apply_pending_commands();
     (handle, processor)

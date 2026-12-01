@@ -288,7 +288,7 @@ type EditOfTheKeptList = fn(&mut serde_json::Value);
 
 #[test]
 fn a_kept_note_or_span_a_project_could_not_hold_or_a_pick_past_the_variations_is_damage() {
-    let edits: [(&str, EditOfTheKeptList); 7] = [
+    let edits: [(&str, EditOfTheKeptList); 8] = [
         ("a note of pitch 200", |kept| kept[0]["variations"][0]["parts"][0]["added"][0]["pitch"] = serde_json::json!(200)),
         ("a note of velocity 128", |kept| kept[0]["variations"][0]["parts"][0]["added"][0]["velocity"] = serde_json::json!(128)),
         ("a note of no length", |kept| kept[0]["variations"][0]["parts"][0]["added"][0]["duration_ticks"] = serde_json::json!(0)),
@@ -296,6 +296,7 @@ fn a_kept_note_or_span_a_project_could_not_hold_or_a_pick_past_the_variations_is
         ("a part over ticks", |kept| kept[0]["variations"][0]["parts"][0]["start_tick"] = serde_json::json!(u64::MAX)),
         ("a part over ticks", |kept| kept[0]["variations"][0]["parts"][0]["bars_taken"][0]["end_tick"] = serde_json::json!(0)),
         ("with variation 3 picked, of 2", |kept| kept[0]["picked"] = serde_json::json!(2)),
+        ("a part taking notes with none paired", |kept| kept[1]["variations"][0]["parts"][0]["paired"] = serde_json::json!([])),
     ];
 
     for (n, (words, edit)) in edits.into_iter().enumerate() {

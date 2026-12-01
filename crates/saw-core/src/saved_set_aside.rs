@@ -175,7 +175,18 @@ impl PartFile {
     fn fault(&self) -> Option<String> {
         let spans = std::iter::once((self.start_tick, self.end_tick)).chain(self.bars_taken.iter().map(|ticks| (ticks.start_tick, ticks.end_tick)));
         let notes = self.added.iter().chain(self.paired.iter().map(|pair| &pair.becomes));
-        spans.into_iter().find_map(|(start, end)| span_fault(start, end)).or_else(|| notes.into_iter().find_map(NoteFile::fault))
+        spans
+            .into_iter()
+            .find_map(|(start, end)| span_fault(start, end))
+            .or_else(|| notes.into_iter().find_map(NoteFile::fault))
+            .or_else(|| self.takes_fault())
+    }
+
+    fn takes_fault(&self) -> Option<String> {
+        match self.takes {
+            TakesFile::Notes if self.paired.is_empty() => Some("a part taking notes with none paired".to_string()),
+            TakesFile::Notes | TakesFile::Bars => None,
+        }
     }
 
     fn of(part: &Part) -> PartFile {

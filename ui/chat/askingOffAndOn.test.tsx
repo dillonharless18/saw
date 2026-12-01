@@ -3,10 +3,19 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
-import type { ToolCall } from "../model/provider";
 import { askClaudeAndLeaveTheBox } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
-import { answerDiscardPrompt, discardPrompt, findDiscardPrompt } from "../testing/discardPrompt";
+import {
+  answerDiscardPrompt,
+  discardPrompt,
+  EMPTY_SPACE,
+  findDiscardPrompt,
+  letTheAppTakeInTheAnswer,
+  stillOpen,
+  WROTE,
+  WROTE_AGAIN,
+  writeCall,
+} from "../testing/discardPrompt";
 import { renderLoaded } from "../testing/renderLoaded";
 import { addNoteByHand, GUTTER, low, project, ref, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says } from "../testing/scriptedProvider";
@@ -14,15 +23,6 @@ import { asks, createScriptedProvider, says } from "../testing/scriptedProvider"
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
-const WROTE = "I doubled the rhythm in bar 1.";
-const WROTE_AGAIN = "Second try.";
-const writeCall = (id: string): ToolCall => ({
-  id,
-  name: "write_notes",
-  input: { track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 D3 1/8 v100\n1.1.480 F3 1/8 v90" },
-});
-
-const EMPTY_SPACE = { clientX: GUTTER + 250, clientY: 230 };
 const OTHER_EMPTY_SPACE = { clientX: GUTTER + 330, clientY: 230 };
 const DONT_ASK_AGAIN = "Don't ask again";
 
@@ -52,8 +52,6 @@ async function askClaude(user: User, words: string, answer: string) {
   return screen.getAllByRole("group", { name: "Proposed change" }).at(-1) as HTMLElement;
 }
 
-const letTheAppTakeInTheAnswer = () => act(async () => {});
-const stillOpen = (card: HTMLElement) => within(card).queryByRole("button", { name: "Accept" }) !== null;
 const addNotesSent = (bridge: Fake) => bridge.commands.filter(({ type }) => type === "addNote").length;
 
 async function dontAskAgainBox() {

@@ -6,7 +6,17 @@ import App from "../App";
 import type { ToolCall } from "../model/provider";
 import { askClaudeAndLeaveTheBox } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
-import { answerDiscardPrompt, discardPrompt, findDiscardPrompt } from "../testing/discardPrompt";
+import {
+  answerDiscardPrompt,
+  discardPrompt,
+  EMPTY_SPACE,
+  findDiscardPrompt,
+  letTheAppTakeInTheAnswer,
+  stillOpen,
+  WROTE,
+  WROTE_AGAIN,
+  writeCall,
+} from "../testing/discardPrompt";
 import { renderLoaded } from "../testing/renderLoaded";
 import { addNoteByHand, click, drag, GUTTER, onHigh, pressKey, project, ref, low, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
@@ -14,13 +24,6 @@ import { asks, createScriptedProvider, says, type Script } from "../testing/scri
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
-const WROTE = "I doubled the rhythm in bar 1.";
-const WROTE_AGAIN = "Second try.";
-const writeCall = (id: string): ToolCall => ({
-  id,
-  name: "write_notes",
-  input: { track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 D3 1/8 v100\n1.1.480 F3 1/8 v90" },
-});
 const proposes: Script[] = [asks(writeCall("w1")), says(WROTE)];
 const settingsCall: ToolCall = {
   id: "s1",
@@ -30,7 +33,6 @@ const settingsCall: ToolCall = {
 const SPED_UP = "A little faster now.";
 const SPED_UP_STEP = 1;
 
-const EMPTY_SPACE = { clientX: GUTTER + 250, clientY: 230 };
 const RULER_BAR_1 = { from: { clientX: GUTTER + 30 }, to: { clientX: GUTTER + 200 } };
 
 type Fake = ReturnType<typeof createFakeBridge>;
@@ -63,8 +65,6 @@ function theCoreKeepsTheProposalOpen(bridge: Fake) {
   bridge.respond = () => ({ project: { ...project, proposal: bridge.openProposal }, notes: [] });
 }
 
-const letTheAppTakeInTheAnswer = () => act(async () => {});
-
 function theWriteKeepsTheSpeedUpDone(bridge: Fake) {
   const write = bridge.writeNotes;
   bridge.writeNotes = async (asked) => {
@@ -73,7 +73,6 @@ function theWriteKeepsTheSpeedUpDone(bridge: Fake) {
   };
 }
 
-const stillOpen = (card: HTMLElement) => within(card).queryByRole("button", { name: "Accept" }) !== null;
 const readout = () => screen.queryByRole("status", { name: "Selected notes" })?.textContent ?? null;
 const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
 const barsField = () => field("Bars");

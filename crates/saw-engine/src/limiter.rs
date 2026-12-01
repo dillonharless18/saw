@@ -63,6 +63,7 @@ fn louder_side(mix: Stereo) -> f32 {
 mod tests {
     use super::*;
     use crate::effect::through;
+    use crate::stereo::bits_of;
 
     const SAMPLE_RATE: u32 = 48_000;
     const RELEASED_WITHIN_TWO_SECONDS: usize = 2 * SAMPLE_RATE as usize;
@@ -165,16 +166,12 @@ mod tests {
         (limiter, audio)
     }
 
-    fn bits(audio: &[Stereo]) -> Vec<(u32, u32)> {
-        audio.iter().map(|frame| (frame.left.to_bits(), frame.right.to_bits())).collect()
-    }
-
     #[test]
     fn as_an_effect_a_block_processed_in_place_is_heard_frame_for_frame_as_by_its_pure_step() {
         let (by_step, heard) = heard_frame_by_frame(fresh(), &A_BLOCK_RISING_THEN_RELEASING);
         let (in_place, processed) = processed(fresh(), &A_BLOCK_RISING_THEN_RELEASING);
         assert_eq!(in_place, by_step);
-        assert_eq!(bits(&processed), bits(&heard));
+        assert_eq!(bits_of(&processed), bits_of(&heard));
     }
 
     #[test]
@@ -186,7 +183,7 @@ mod tests {
             let (end, rest) = processed(part_way, after);
             split.extend(rest);
             assert_eq!(end, whole, "split at {at}");
-            assert_eq!(bits(&split), bits(&heard), "split at {at}");
+            assert_eq!(bits_of(&split), bits_of(&heard), "split at {at}");
         }
     }
 
@@ -213,7 +210,7 @@ mod tests {
             let mut limiter = releasing;
             let out = through(&mut limiter, mix);
             assert_eq!(limiter, by_step);
-            assert_eq!(bits(&[out]), bits(&[heard]));
+            assert_eq!(bits_of(&[out]), bits_of(&[heard]));
         }
     }
 }

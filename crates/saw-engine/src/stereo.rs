@@ -46,6 +46,11 @@ impl Stereo {
     }
 }
 
+#[cfg(test)]
+pub(crate) fn bits_of(audio: &[Stereo]) -> Vec<(u32, u32)> {
+    audio.iter().map(|frame| (frame.left.to_bits(), frame.right.to_bits())).collect()
+}
+
 fn within_full_scale(sample: f32) -> f32 {
     if sample.is_finite() { sample.clamp(-FULL_SCALE, FULL_SCALE) } else { 0.0 }
 }

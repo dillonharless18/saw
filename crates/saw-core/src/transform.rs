@@ -368,9 +368,14 @@ impl Project {
 }
 
 fn refused_for_its_sound(sound: Sound, transform: Transform) -> Option<TransformError> {
-    if !sound.is_kit() {
-        return matches!(transform, Transform::ShiftPad { .. }).then_some(TransformError::PadsOnPitches);
-    }
+    if sound.is_kit() { refused_on_a_kit(transform) } else { refused_on_pitches(transform) }
+}
+
+fn refused_on_pitches(transform: Transform) -> Option<TransformError> {
+    matches!(transform, Transform::ShiftPad { .. }).then_some(TransformError::PadsOnPitches)
+}
+
+fn refused_on_a_kit(transform: Transform) -> Option<TransformError> {
     match transform {
         Transform::Transpose { .. } => Some(TransformError::DrumTrack),
         _ if transform.is_of_length() => Some(TransformError::LengthOnDrums),

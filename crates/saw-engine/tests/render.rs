@@ -1,5 +1,5 @@
-use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature, TrackId};
-use saw_engine::{RENDER_SAMPLE_RATE, Render, Stereo, render_to_the_end};
+use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature, TrackId, TrackSetting};
+use saw_engine::{AudioRegion, RENDER_SAMPLE_RATE, Render, SampleBuffer, Stereo, render_stem, render_to_the_end};
 
 const BAR: u64 = 3_840;
 const QUARTER: u64 = BAR / 4;
@@ -105,4 +105,133 @@ fn the_render_starts_at_frame_0_of_bar_1_unfaded_whatever_the_cycle_and_is_stere
     assert!(peak(first_kick) > AUDIBLE);
     assert_eq!(first_kick, kick_on_bar_3, "the kick on bar 1 is neither skipped nor faded in");
     assert!(first_kick.iter().all(|frame| frame.left == frame.right), "a centred kick is on both channels");
+}
+
+const MODERATE: u8 = 64;
+const ROUNDING: f32 = 1e-5;
+const FULL_SCALE: f32 = 1.0;
+
+struct ThreeTracks {
+    project: Project,
+    synth: TrackId,
+    bass: TrackId,
+    drums: TrackId,
+}
+
+fn synth_bass_and_drums_well_below_full_scale() -> ThreeTracks {
+    let mut project = eight_bars_at_120_bpm_cycling(1, 3);
+    let synth_chord_in_bar_1 = vec![Note::new(69, bar(1), BAR, MODERATE), Note::new(73, bar(1), BAR, MODERATE)];
+    let synth = add_track_with_notes(&mut project, Sound::Synth, synth_chord_in_bar_1);
+    let bass_in_bar_1_and_held_past_the_end = vec![Note::new(33, bar(1), 2 * QUARTER, MODERATE), Note::new(36, bar(8), 4 * BAR, MODERATE)];
+    let bass = add_track_with_notes(&mut project, Sound::Bass, bass_in_bar_1_and_held_past_the_end);
+    let kicks_through_bars_4_and_5 = (0..8).map(|beat| Note::new(Pad::Kick.pitch(), bar(4) + beat * QUARTER, QUARTER, MODERATE)).collect();
+    let drums = add_track_with_notes(&mut project, Sound::DrumKit, kicks_through_bars_4_and_5);
+    ThreeTracks { project, synth, bass, drums }
+}
+
+fn padded_to(render: &Render, frames: usize) -> Vec<Stereo> {
+    let mut padded = render.frames.clone();
+    padded.resize(frames, Stereo::SILENCE);
+    padded
+}
+
+fn furthest_apart(a: &[Stereo], b: &[Stereo]) -> f32 {
+    assert_eq!(a.len(), b.len(), "the two renders are the same length");
+    a.iter().zip(b).fold(0.0f32, |most, (a, b)| most.max((a.left - b.left).abs()).max((a.right - b.right).abs()))
+}
+
+#[test]
+fn the_stems_of_three_tracks_below_full_scale_sum_to_the_whole_render() {
+    let ThreeTracks { project, synth, bass, drums } = synth_bass_and_drums_well_below_full_scale();
+
+    let whole = render_to_the_end(&project, &[]);
+    let stems = [synth, bass, drums].map(|track| render_stem(&project, track, &[]));
+
+    assert!(peak(&whole.frames) < FULL_SCALE, "the limiter leaves the mix alone at {}", peak(&whole.frames));
+    let frames = stems.iter().map(|stem| stem.frames.len()).chain([whole.frames.len()]).max().unwrap_or(0);
+    let padded = stems.each_ref().map(|stem| padded_to(stem, frames));
+    let summed: Vec<Stereo> = (0..frames).map(|frame| padded.iter().map(|stem| stem[frame]).sum()).collect();
+    let apart = furthest_apart(&summed, &padded_to(&whole, frames));
+    assert!(apart < ROUNDING, "the stems summed are {apart} from the whole render at most");
+    let [synth_stem, bass_stem, drum_stem] = &stems;
+    assert!(heard_from(synth_stem, 0, QUARTER_FRAMES_AT_120_BPM) > AUDIBLE);
+    assert!(heard_from(bass_stem, 0, QUARTER_FRAMES_AT_120_BPM) > AUDIBLE);
+    assert_eq!(heard_from(drum_stem, 0, frame_of_bar(4)), 0.0, "the drums' stem holds no synth or bass");
+    assert_eq!(heard_from(synth_stem, frame_of_bar(4), BAR_FRAMES_AT_120_BPM), 0.0, "the synth's stem holds no kick");
+}
+
+fn set(project: &mut Project, track: TrackId, setting: TrackSetting) {
+    project.set_track_setting(track, setting).expect("the setting is one a track can have");
+}
+
+#[test]
+fn a_muted_tracks_stem_is_heard_as_if_unmuted_and_soloing_another_track_does_not_silence_it() {
+    let ThreeTracks { mut project, synth, drums, .. } = synth_bass_and_drums_well_below_full_scale();
+    let unmuted = render_stem(&project, synth, &[]);
+
+    set(&mut project, synth, TrackSetting::Muted(true));
+    let muted = render_stem(&project, synth, &[]);
+    set(&mut project, synth, TrackSetting::Muted(false));
+    set(&mut project, drums, TrackSetting::Soloed(true));
+    let another_soloed = render_stem(&project, synth, &[]);
+
+    assert!(heard_from(&unmuted, 0, QUARTER_FRAMES_AT_120_BPM) > AUDIBLE);
+    assert_eq!(muted, unmuted, "muted");
+    assert_eq!(another_soloed, unmuted, "the drums soloed");
+}
+
+const HALF_WAY_UP_THE_FADER: f32 = 0.5;
+const A_QUARTER_OF_FULL_LEVEL: f32 = 0.25;
+
+#[test]
+fn a_track_half_way_up_its_fader_is_heard_in_its_stem_at_the_level_playback_gives_it() {
+    let ThreeTracks { mut project, synth, bass, drums } = synth_bass_and_drums_well_below_full_scale();
+    let at_the_top = render_stem(&project, synth, &[]);
+    set(&mut project, synth, TrackSetting::Volume(HALF_WAY_UP_THE_FADER));
+
+    let stem = render_stem(&project, synth, &[]);
+    set(&mut project, bass, TrackSetting::Muted(true));
+    set(&mut project, drums, TrackSetting::Muted(true));
+    let played_with_the_others_muted = render_to_the_end(&project, &[]);
+
+    let frames = stem.frames.len().max(played_with_the_others_muted.frames.len());
+    let apart = furthest_apart(&padded_to(&stem, frames), &padded_to(&played_with_the_others_muted, frames));
+    assert!(apart < ROUNDING, "the stem is {apart} from playback at most");
+    let quarter_of_the_top = A_QUARTER_OF_FULL_LEVEL * peak(&at_the_top.frames);
+    assert!((peak(&stem.frames) - quarter_of_the_top).abs() < ROUNDING, "a peak of {} against {quarter_of_the_top}", peak(&stem.frames));
+}
+
+const TONE_HZ: f32 = 220.0;
+const A_FRAME_LATER_IN_THE_TONE: usize = 1;
+
+fn full_scale_tone(frames: usize) -> SampleBuffer {
+    let at = |frame: usize| (std::f32::consts::TAU * TONE_HZ * frame as f32 / RENDER_SAMPLE_RATE as f32).sin();
+    SampleBuffer::new((0..frames).map(|frame| Stereo::centred(at(frame))).collect::<Vec<Stereo>>())
+}
+
+fn the_tone_from_bar_1(track: TrackId, tone: &SampleBuffer, source_start: usize) -> AudioRegion {
+    let source_frames = tone.frames().len() - source_start;
+    AudioRegion { track, start_tick: bar(1), end_tick: bar(2), buffer: tone.clone(), source_start, source_frames }
+}
+
+#[test]
+fn the_stem_of_a_track_playing_a_full_scale_tone_twice_over_is_held_within_full_scale() {
+    let mut project = eight_bars_at_120_bpm_cycling(1, 3);
+    let imported = project.add_track("Imported");
+    let tone = full_scale_tone(BAR_FRAMES_AT_120_BPM);
+    let twice_over = [the_tone_from_bar_1(imported, &tone, 0), the_tone_from_bar_1(imported, &tone, A_FRAME_LATER_IN_THE_TONE)];
+
+    let stem = render_stem(&project, imported, &twice_over);
+
+    let unlimited = 2.0 * peak(tone.frames());
+    assert!(unlimited > FULL_SCALE, "unlimited, the track reaches {unlimited}");
+    assert!(stem.frames.iter().all(|frame| frame.left.is_finite() && frame.right.is_finite()));
+    assert!(peak(&stem.frames) <= FULL_SCALE, "the stem peaks at {}", peak(&stem.frames));
+    assert!(peak(&stem.frames) >= FULL_SCALE - ROUNDING, "the limiter holds the stem at full scale, not below it");
+    let (heard, alone) = (average_level(&stem.frames[..BAR_FRAMES_AT_120_BPM]), average_level(tone.frames()));
+    assert!(heard > alone, "both regions are heard: on average {heard} against {alone} for the tone once");
+}
+
+fn average_level(frames: &[Stereo]) -> f32 {
+    frames.iter().map(|frame| frame.left.abs() + frame.right.abs()).sum::<f32>() / (2 * frames.len()) as f32
 }

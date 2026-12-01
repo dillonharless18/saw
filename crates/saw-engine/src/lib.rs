@@ -47,7 +47,7 @@ pub use keyboard::{FakeKeyboard, KeyboardInput, Keyboards, KeysHeard, KeysRouted
 pub use live::LiveKeys;
 pub use mic::DefaultMic;
 pub use midi::{KeyEvent, MidiReader};
-pub use offline::{RENDER_SAMPLE_RATE, Render, render_offline, render_to_the_end};
+pub use offline::{RENDER_SAMPLE_RATE, Render, render_offline, render_stem, render_to_the_end};
 pub use refused::MicState;
 pub use regions::{AudioRegion, SampleBuffer};
 pub use stereo::Stereo;

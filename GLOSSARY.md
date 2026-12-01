@@ -29,3 +29,9 @@ _Avoid_: MIDI device, controller, port
 **Effect**:
 A stage the stereo sound passes through and is changed by, such as the master limiter, and later the reverb. It is made when the engine starts, with all the memory it needs, so it never allocates while it plays. The code's shape for it is `Effect` in `saw-engine`.
 _Avoid_: FX, processor, plugin (a plugin is one kind of effect)
+
+### Export
+
+**Stem**:
+One track rendered by itself, from bar 1 to the project's end and its ring-out, with no other track's notes or audio. It is heard at the track's own volume, as in playback, whatever its mute and solo and every other track's, and goes through the master's limiter. The code renders it with `render_stem`, from `Project::track_alone`.
+_Avoid_: Track bounce, track export, solo render

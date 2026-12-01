@@ -2,7 +2,8 @@ mod common;
 
 use common::{C4, SIXTEENTH, saved_json};
 use saw_core::{
-    Command, CommandError, MixChange, MixError, NotesWrite, Project, REST_VOLUME, Session, Sound, TimeSignature, TrackId, TrackSetting,
+    Clip, Command, CommandError, MixChange, MixError, Note, NotesWrite, Project, REST_VOLUME, Session, Sound, TimeSignature, TrackId,
+    TrackSetting,
 };
 use serde_json::json;
 
@@ -453,4 +454,56 @@ fn a_volume_past_the_top_is_said_before_settings_the_track_already_has() {
     let refused = s.mix_track(MixChange { muted: Some(false), volume_percent: Some(101), ..asking_nothing_of("Bass") }).unwrap_err();
 
     assert_eq!(refused, MixError::BadVolume { percent: 101 });
+}
+
+fn bass_and_keys_each_with_a_note() -> (Project, TrackId, TrackId) {
+    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    let bass = p.add_track_playing("Bass", Sound::Bass);
+    let keys = p.add_track_playing("Keys", Sound::ElectricPiano);
+    for (track, pitch) in [(bass, C4 - 24), (keys, C4)] {
+        let clip = p.add_clip(Clip::midi(SIXTEENTH, vec![Note::new(pitch, 0, SIXTEENTH, 100)]));
+        p.place_clip(track, clip, 0);
+    }
+    (p, bass, keys)
+}
+
+fn setting(p: &mut Project, track: TrackId, setting: TrackSetting) {
+    p.set_track_setting(track, setting).expect("the setting is one a track can have");
+}
+
+#[test]
+fn a_track_alone_is_the_project_with_only_that_track_and_its_notes_heard_at_its_volume_whatever_its_mute() {
+    let (mut p, bass, keys) = bass_and_keys_each_with_a_note();
+    setting(&mut p, keys, TrackSetting::Muted(true));
+    setting(&mut p, keys, TrackSetting::Volume(0.5));
+
+    let alone = p.track_alone(keys);
+
+    assert_eq!(alone.track_levels(), vec![(keys, 0.25)], "a half-way fader plays at a quarter, as in playback");
+    let notes = alone.timeline_notes();
+    assert_eq!(notes.len(), 1);
+    assert_eq!((notes[0].track, notes[0].pitch), (keys, C4));
+    assert_eq!(alone.length_ticks(), p.length_ticks());
+    assert_eq!(alone.tempo_bpm(), p.tempo_bpm());
+    assert!(p.track_alone(bass).tracks().iter().all(|track| track.id == bass && track.name == "Bass"));
+}
+
+#[test]
+fn a_track_alone_is_heard_when_another_track_is_soloed_and_when_it_is_soloed_itself() {
+    let (mut p, bass, keys) = bass_and_keys_each_with_a_note();
+    setting(&mut p, bass, TrackSetting::Soloed(true));
+
+    assert_eq!(p.track_alone(keys).track_levels(), vec![(keys, 1.0)]);
+    assert_eq!(p.track_alone(bass).track_levels(), vec![(bass, 1.0)]);
+    assert!(p.track_alone(bass).tracks().iter().all(|track| !track.soloed && !track.muted));
+}
+
+#[test]
+fn a_track_not_in_the_project_alone_leaves_no_track_and_no_note() {
+    let (p, _, _) = bass_and_keys_each_with_a_note();
+
+    let alone = p.track_alone(TrackId(u32::MAX));
+
+    assert!(alone.tracks().is_empty());
+    assert!(alone.timeline_notes().is_empty());
 }

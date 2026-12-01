@@ -58,6 +58,15 @@ impl Project {
             })
             .collect()
     }
+
+    pub fn track_alone(&self, track: TrackId) -> Project {
+        let tracks = self.tracks.iter().filter(|t| t.id == track).map(heard_alone).collect();
+        Project { tracks, ..self.clone() }
+    }
+}
+
+fn heard_alone(track: &Track) -> Track {
+    Track { muted: false, soloed: false, ..track.clone() }
 }
 
 fn set_reporting_change<T: PartialEq>(slot: &mut T, value: T) -> bool {

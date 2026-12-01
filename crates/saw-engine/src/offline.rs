@@ -1,4 +1,4 @@
-use saw_core::Project;
+use saw_core::{Project, TrackId};
 
 use crate::{AudioRegion, Sequence, Stereo, create_engine};
 
@@ -36,6 +36,10 @@ pub fn render_to_the_end(project: &Project, regions: &[AudioRegion]) -> Render {
     let end = sequence.cycle.end() as usize;
     processor.play_at_full_level(sequence);
     Render { sample_rate, frames: rung_out(|block| processor.render(block), end, RING_OUT_CAP) }
+}
+
+pub fn render_stem(project: &Project, track: TrackId, regions: &[AudioRegion]) -> Render {
+    render_to_the_end(&project.track_alone(track), regions)
 }
 
 fn rung_out(mut render_block: impl FnMut(&mut [Stereo]), end: usize, cap: usize) -> Vec<Stereo> {

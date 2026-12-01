@@ -1204,10 +1204,10 @@ impl Session {
 
     fn take_step<T>(
         &mut self,
-        closes_the_proposal: Option<WhySetAside>,
+        set_aside_first: Option<WhySetAside>,
         step: impl FnOnce(&mut History, &mut Project) -> Result<T, CommandError>,
     ) -> Result<T, CommandError> {
-        if let Some(why) = closes_the_proposal {
+        if let Some(why) = set_aside_first {
             self.close_proposal(why);
         }
         let taken = step(&mut self.history, &mut self.project)?;

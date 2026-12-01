@@ -317,19 +317,11 @@ impl Sequence {
     fn with_cycle(project: &Project, sample_rate: u32, regions: &[AudioRegion], cycle: Cycle) -> Self {
         let clock = project.clock(sample_rate);
         let frame = |tick| clock.frame_at(tick);
-        let tracks: Vec<TrackMix> = project
-            .track_levels()
-            .iter()
-            .map(|(id, level)| TrackMix::centred(id.0, *level, pan_law_of(id.0, regions)))
-            .collect();
+        let tracks = mixes_of(project, regions);
         let slots = slots_of(&tracks);
         let slot_or_the_first = |track: u32| slots.get(&track).copied().unwrap_or(0);
         let slot_if_listed = |track: u32| slots.get(&track).copied();
-        let sounds: Vec<TrackSound> = project
-            .tracks()
-            .iter()
-            .map(|track| TrackSound { track: track.id.0, sound: track.sound, glide_frames: frames_of_a_glide(track.glide_time, sample_rate) })
-            .collect();
+        let sounds = sounds_of(project, sample_rate);
         let glide_frames: HashMap<u32, u32> = sounds.iter().map(|sound| (sound.track, sound.glide_frames)).collect();
         let glide_frames_of = |track: u32| glide_frames.get(&track).copied().unwrap_or(0);
         let heard: Vec<TimelineNote> = project.heard_notes().into_iter().map(|heard| heard.note).collect();
@@ -457,8 +449,24 @@ fn rerouted_after_a_load<'a>(sequence: &'a Sequence, strips: &'a ChannelStrips) 
     |route, track| strips.after_a_load(route, slot_among(&sequence.tracks, track))
 }
 
+fn mixes_of(project: &Project, regions: &[AudioRegion]) -> Vec<TrackMix> {
+    project
+        .track_levels()
+        .iter()
+        .map(|(id, level)| TrackMix::centred(id.0, *level, pan_law_of(id.0, regions)))
+        .collect()
+}
+
 fn pan_law_of(track: u32, regions: &[AudioRegion]) -> PanLaw {
     if regions.iter().any(|region| region.track.0 == track) { PanLaw::Balance } else { PanLaw::ConstantPower }
+}
+
+fn sounds_of(project: &Project, sample_rate: u32) -> Vec<TrackSound> {
+    project
+        .tracks()
+        .iter()
+        .map(|track| TrackSound { track: track.id.0, sound: track.sound, glide_frames: frames_of_a_glide(track.glide_time, sample_rate) })
+        .collect()
 }
 
 fn slots_of(tracks: &[TrackMix]) -> HashMap<u32, usize> {

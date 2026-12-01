@@ -46,6 +46,10 @@ fn create(track: TrackId, ticks: std::ops::Range<u64>, name: &str) -> Command {
     Command::CreateClip { track, start_tick: ticks.start, end_tick: ticks.end, name: name.to_string() }
 }
 
+fn ending_before_it_starts(start_tick: u64, end_tick: u64) -> std::ops::Range<u64> {
+    start_tick..end_tick
+}
+
 fn draw(keys: &mut Keys, ticks: std::ops::Range<u64>, name: &str) -> Result<(), String> {
     keys.session.edit(vec![create(keys.track, ticks, name)]).map(|_| ()).map_err(|refusal| refusal.to_string())
 }
@@ -163,7 +167,7 @@ fn a_clip_that_would_end_before_it_starts_start_or_end_past_the_project_or_go_on
 
     let refusals = [
         draw(&mut keys, BAR_7..BAR_7, ""),
-        draw(&mut keys, BAR_9..BAR_7, ""),
+        draw(&mut keys, ending_before_it_starts(BAR_9, BAR_7), ""),
         draw(&mut keys, PROJECT_END..PROJECT_END + BAR, ""),
         draw(&mut keys, BAR_13..PROJECT_END + 4 * BAR, ""),
         keys.session.edit(vec![create(no_track, BAR_7..BAR_9, "")]).map(|_| ()).map_err(|refusal| refusal.to_string()),

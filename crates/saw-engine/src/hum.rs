@@ -497,7 +497,7 @@ mod tests {
         440.0 * 2f32.powf((midi - 69.0) / 12.0)
     }
 
-    fn voiced(parts: &[Part], rate: u32, harmonics: usize) -> Vec<f32> {
+    fn sung(parts: &[Part], rate: u32, harmonics: usize) -> Vec<f32> {
         let mut phase = 0.0_f64;
         let mut level = 0.0_f32;
         let mut samples = Vec::new();
@@ -571,7 +571,7 @@ mod tests {
     fn a_sine_sweep_between_two_held_pitches_gives_just_those_two_notes() {
         let parts = [silence(0.2), held(57.0, 0.4), slide(57.0, 69.0, 1.0), held(69.0, 0.4), silence(0.2)];
 
-        let notes = hear(&voiced(&parts, RATE, 1), RATE);
+        let notes = hear(&sung(&parts, RATE, 1), RATE);
 
         let pitches: Vec<f32> = notes.iter().map(|note| note.pitch.round()).collect();
         assert_eq!(pitches, vec![57.0, 69.0], "{notes:?}");
@@ -608,7 +608,7 @@ mod tests {
             (4.21, 4.56, 62.0),
         ];
 
-        let notes = hear(&voiced(&parts, rate, 5), rate);
+        let notes = hear(&sung(&parts, rate, 5), rate);
 
         assert_eq!(notes.len(), expected.len(), "{notes:?}");
         for (note, (expected_start, expected_end, expected_pitch)) in notes.iter().zip(expected) {
@@ -621,7 +621,7 @@ mod tests {
 
     #[test]
     fn vibrato_is_one_note_at_its_average_pitch() {
-        let notes = hear(&voiced(&[silence(0.1), with_vibrato(57.0, 0.4, 1.5), silence(0.1)], RATE, 5), RATE);
+        let notes = hear(&sung(&[silence(0.1), with_vibrato(57.0, 0.4, 1.5), silence(0.1)], RATE, 5), RATE);
 
         assert_eq!(notes.len(), 1, "{notes:?}");
         assert!((notes[0].pitch - 57.0).abs() <= 0.1, "{notes:?}");
@@ -631,7 +631,7 @@ mod tests {
     fn a_repeated_pitch_with_a_dip_between_is_two_notes() {
         let parts = [silence(0.1), held(55.0, 0.3), dip(55.0, 0.04), held(55.0, 0.3), silence(0.1)];
 
-        let notes = hear(&voiced(&parts, RATE, 5), RATE);
+        let notes = hear(&sung(&parts, RATE, 5), RATE);
 
         let heard = starts_and_pitches(&notes, RATE);
         assert_eq!(heard.len(), 2, "{heard:?}");
@@ -642,7 +642,7 @@ mod tests {
     fn a_new_pitch_held_for_less_than_80_ms_is_not_a_note() {
         let parts = [silence(0.1), held(60.0, 0.4), held(64.0, 0.05), held(60.0, 0.4), silence(0.1)];
 
-        let notes = hear(&voiced(&parts, RATE, 5), RATE);
+        let notes = hear(&sung(&parts, RATE, 5), RATE);
 
         let pitches: Vec<f32> = notes.iter().map(|note| note.pitch.round()).collect();
         assert_eq!(pitches, vec![60.0], "{notes:?}");
@@ -652,7 +652,7 @@ mod tests {
     fn a_short_first_note_slurred_into_a_new_pitch_is_kept() {
         let parts = [silence(0.2), held(60.0, 0.12), held(64.0, 0.4), held(67.0, 0.4), silence(0.2)];
 
-        let notes = hear(&voiced(&parts, RATE, 5), RATE);
+        let notes = hear(&sung(&parts, RATE, 5), RATE);
 
         let heard = starts_and_pitches(&notes, RATE);
         let pitches: Vec<f32> = heard.iter().map(|(_, pitch)| pitch.round()).collect();
@@ -662,7 +662,7 @@ mod tests {
 
     #[test]
     fn a_loud_click_does_not_make_a_quiet_take_quiet() {
-        let mut samples = voiced(&[silence(0.2), Part { level: 0.01, ..held(57.0, 1.0) }, silence(0.2)], RATE, 5);
+        let mut samples = sung(&[silence(0.2), Part { level: 0.01, ..held(57.0, 1.0) }, silence(0.2)], RATE, 5);
         let click_at = RATE as usize / 10;
         samples[click_at..click_at + RATE as usize / 40].iter_mut().enumerate().for_each(|(n, sample)| {
             *sample = if n % 3 == 0 { 0.9 } else { -0.45 };

@@ -42,6 +42,15 @@ const switchSays = (word: unknown) => (isSwitchWord(word) ? SWITCH_SAYS[word] : 
 
 const isWhole = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value);
 
+const isText = (value: unknown): value is string => typeof value === "string";
+
+const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
+
+const orNull =
+  <T>(is: (value: unknown) => value is T) =>
+  (value: unknown): value is T | null =>
+    value === null || is(value);
+
 const wholeFromOneUpTo =
   (most: number) =>
   (value: unknown): value is number =>
@@ -250,7 +259,7 @@ export function readRegionRequest(input: unknown): Checked<Bars> {
   return { request: { startBar: start_bar, endBar: end_bar } };
 }
 
-const isLabelOrNone = (value: unknown): value is string | null => value === null || typeof value === "string";
+const isLabelOrNone = orNull(isText);
 
 export function writeNotesRequest(input: unknown): Checked<Joining<NotesWrite>> {
   const { track, start_bar, end_bar, notes, variation, extend = false } = fieldsInUse(input, { variation: "" });
@@ -356,9 +365,9 @@ export function transformNotesRequest(input: unknown, selected: readonly NoteRef
   return { request: { notes: [...selected], track: null, startBar: null, endBar: null, transform } };
 }
 
-const isBarOrNone = (value: unknown): value is number | null => value === null || isBarNumber(value);
+const isBarOrNone = orNull(isBarNumber);
 
-const isTempoOrNone = (value: unknown): value is number | null => value === null || isNumber(value);
+const isTempoOrNone = orNull(isNumber);
 
 export interface Listed {
   readonly id: string;
@@ -375,7 +384,7 @@ type CycleAsked = Pick<ProjectSettings, "cycleStartBar" | "cycleEndBar" | "cycle
 
 const CYCLE_LEFT: CycleAsked = { cycleStartBar: null, cycleEndBar: null, cycleStartBeat: null, cycleEndBeat: null };
 
-const isBeatOrNone = (value: unknown): value is number | null => value === null || isBeatNumber(value);
+const isBeatOrNone = orNull(isBeatNumber);
 
 function cycleAsked({
   cycle_start_bar: startBar,
@@ -462,10 +471,11 @@ export function changeTrackRequest(input: unknown, sounds: readonly Listed[]): C
   return { request: change };
 }
 
-const isSwitchOrLeft = (value: unknown): value is boolean | null => value === null || typeof value === "boolean";
+const isSwitchOrLeft = orNull(isBoolean);
 
-const isVolumeOrLeft = (value: unknown): value is number | null =>
-  value === null || (isWhole(value) && value >= 0 && value <= MOST_A_VOLUME_HOLDS);
+const isVolume = (value: unknown): value is number => isWhole(value) && value >= 0 && value <= MOST_A_VOLUME_HOLDS;
+
+const isVolumeOrLeft = orNull(isVolume);
 
 export function mixTrackRequest(input: unknown): Checked<MixChange> {
   const { track, muted, soloed, volume } = fieldsInUse(input, { volume: LEAVE_VOLUME }, ["muted", "soloed"]);
@@ -479,7 +489,7 @@ export function mixTrackRequest(input: unknown): Checked<MixChange> {
   return { request: { track, muted, soloed, volumePercent: volume } };
 }
 
-const isNameOrNone = (value: unknown): value is string | null => value === null || isName(value);
+const isNameOrNone = orNull(isName);
 
 function gridAsked(grid: unknown): number | null | Malformed {
   if (grid === null) return null;
@@ -490,7 +500,9 @@ function clipAsked(atBar: unknown, endBar: unknown): ViewChange["select"] | Malf
   return isBarNumber(atBar) && endBar === null ? { clipAtBar: atBar } : MALFORMED;
 }
 
-const isNoneOrLeft = (value: unknown): value is "none" | null => value === null || value === "none";
+const isNoneWord = (value: unknown): value is "none" => value === "none";
+
+const isNoneOrLeft = orNull(isNoneWord);
 
 function selectionAsked(select: unknown, startBar: unknown, endBar: unknown): ViewChange["select"] | Malformed {
   if (select === "clip") return clipAsked(startBar, endBar);

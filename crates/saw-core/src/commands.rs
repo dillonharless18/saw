@@ -716,13 +716,21 @@ impl Project {
     fn split_clip(&mut self, clip: ClipId, bar: u32) -> Result<Applied, CommandError> {
         let (track, placement) = self.placed_where(clip).ok_or(CommandError::UnknownClip(clip))?;
         let whole = self.clip(clip).expect("a placed clip is in the list").clone();
-        let at_tick = self.tick_of_bar(bar);
-        let clip_tick = at_tick
-            .and_then(|tick| placement.to_clip(tick, whole.length_ticks))
-            .filter(|tick| *tick > 0)
+        let clip_tick = self
+            .split_point_in(placement, whole.length_ticks, bar)
             .ok_or_else(|| self.not_a_split_point(track, placement, bar))?;
         self.check_ids_left(1)?;
-        let (first, second) = whole.split_at(clip_tick);
+        self.put_in_two_parts(track, placement, whole.split_at(clip_tick), clip_tick)
+    }
+
+    fn split_point_in(&self, placement: ClipPlacement, length_ticks: u64, bar: u32) -> Option<u64> {
+        let clip_tick = placement.to_clip(self.tick_of_bar(bar)?, length_ticks)?;
+        let after_its_start = clip_tick > 0;
+        after_its_start.then_some(clip_tick)
+    }
+
+    fn put_in_two_parts(&mut self, track: TrackId, placement: ClipPlacement, (first, second): (Clip, Clip), clip_tick: u64) -> Result<Applied, CommandError> {
+        let clip = placement.clip;
         let place = self.place_of_clip(clip).expect("a placed clip is in the list");
         let second_part = ClipPlacement {
             clip: ClipId(self.fresh_id()),

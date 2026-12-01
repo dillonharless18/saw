@@ -392,6 +392,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     }
   }, [bridge]);
 
+  const goAhead = useCallback(() => {
+    if (!leaving) return;
+    setLeaving(null);
+    leaving.then();
+  }, [leaving]);
+
   const saveThenLeave = useCallback(async () => {
     if (!leaving) return;
     const saved = await saveBeforeLeaving();
@@ -402,15 +408,10 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       return;
     }
     if (saved.project.unsaved) return;
-    setLeaving(null);
-    leaving.then();
-  }, [leaving, saveBeforeLeaving, showSaved]);
+    goAhead();
+  }, [leaving, saveBeforeLeaving, showSaved, goAhead]);
 
-  const leaveWithoutSaving = useCallback(() => {
-    if (!leaving) return;
-    setLeaving(null);
-    leaving.then();
-  }, [leaving]);
+  const leaveWithoutSaving = goAhead;
 
   const seek = useCallback(
     (tick: number) => {

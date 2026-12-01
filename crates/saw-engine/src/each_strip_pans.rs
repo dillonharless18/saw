@@ -125,14 +125,14 @@ fn a_stereo_region_on_an_audio_track_panned_right_keeps_its_right_side_as_record
     let centre = an_audio_track_panned(Pan::CENTRE);
     let towards_the_right = an_audio_track_panned(Pan::new(TOWARDS_THE_RIGHT));
     let hard_right = an_audio_track_panned(Pan::HARD_RIGHT);
-    let far_side = |frames: &[Frame]| frames[PAST_THE_FADE_IN].strips[FIRST].left / centre[PAST_THE_FADE_IN].strips[FIRST].left;
-    assert!(0.0 < far_side(&towards_the_right) && far_side(&towards_the_right) < 1.0 - HEARD, "turned down part of the way");
+    let far_side = towards_the_right[PAST_THE_FADE_IN].strips[FIRST].left / centre[PAST_THE_FADE_IN].strips[FIRST].left;
+    assert!(0.0 < far_side && far_side < 1.0 - HEARD, "turned down part of the way");
 
     for (at, ((centre, towards), hard)) in centre.iter().zip(&towards_the_right).zip(&hard_right).enumerate().skip(PAST_THE_FADE_IN) {
         let (centre, towards) = (centre.strips[FIRST], towards.strips[FIRST]);
         assert!(apart(centre, Stereo::centred(centre.left)) > HEARD, "frame {at}: the region's sides differ");
         assert_eq!(towards.right, centre.right, "frame {at}: the right side as recorded");
-        assert!((towards.left - centre.left * far_side(&towards_the_right)).abs() <= ROUNDING, "frame {at}: the left turned down");
+        assert!((towards.left - centre.left * far_side).abs() <= ROUNDING, "frame {at}: the left turned down");
         assert_eq!(hard.strips[FIRST], Stereo { left: 0.0, right: centre.right }, "frame {at}: hard right");
     }
 }

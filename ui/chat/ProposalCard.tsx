@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 import type { Hearing, ProposalView, SetAsideView } from "../bridge";
 import {
   keptTotals,
@@ -149,13 +151,27 @@ function KeptSummary({ kept }: { kept: SetAsideView }) {
 }
 
 function KeptAnswers({ kept, onBringBack }: { kept: SetAsideView; onBringBack(): void }) {
+  const reasonId = useId();
+  const cantBringBack = kept.cantBringBack;
   return (
-    <div className="proposal-actions">
-      <span className="muted small">{whySetAsideInWords(kept.why)}</span>
-      <button type="button" onClick={onBringBack}>
-        Bring back
-      </button>
-    </div>
+    <>
+      <div className="proposal-actions">
+        <span className="muted small">{whySetAsideInWords(kept.why)}</span>
+        <button
+          type="button"
+          onClick={onBringBack}
+          disabled={cantBringBack !== null}
+          aria-describedby={cantBringBack === null ? undefined : reasonId}
+        >
+          Bring back
+        </button>
+      </div>
+      {cantBringBack !== null && (
+        <p id={reasonId} className="muted small">
+          {cantBringBack}
+        </p>
+      )}
+    </>
   );
 }
 

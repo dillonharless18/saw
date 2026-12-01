@@ -664,7 +664,7 @@ pub use session::{
     BarsCopied, BarsCopy, ClipChange, ClipChangeError, CopyError, CycleAsked, Hearing, KeyChange, MAX_NOTES_GAINED, MAX_VARIATIONS, MixChange, MixError, NotesWrite, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
     Part, Takes, TrackChange, TrackChangeError, Variation, WriteError,
 };
-pub use set_aside::{MAX_SET_ASIDE, MAX_SET_ASIDE_NOTES, SetAside, WhySetAside};
+pub use set_aside::{KeptNow, MAX_SET_ASIDE, MAX_SET_ASIDE_NOTES, SetAside, WhySetAside};
 
 #[cfg(test)]
 mod tests {

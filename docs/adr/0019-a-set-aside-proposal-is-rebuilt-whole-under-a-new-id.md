@@ -73,7 +73,14 @@ it is now, with the pure functions in `crates/saw-core/src/bring_back.rs`.
 - Its card is a new card: at the foot of the chat under a notice when the
   user brings it back, or under Claude's reply when Claude does.
 - What the rebuild refuses is worked out from the kept proposal and the
-  project alone, so the same functions can say ahead of a press whether a
-  proposal can come back.
+  project alone, so the same functions say ahead of a press whether a
+  proposal can come back. `Session::set_aside_now()` runs the rebuild that
+  `bring_back` runs for each kept proposal and keeps only its answer. The
+  shell puts the card's words for a refusal in every project view, so a
+  card's Bring back is disabled with its reason while the music stays as it
+  is, and comes back on when it changes. `list` ends each line with "can be
+  brought back" or "can't be brought back: <reason>", in Claude's words.
+  The rebuild runs for every view, which the caps of ADR 2 (10 proposals,
+  20,000 notes) keep small.
 - Claude's context says nothing about set-aside proposals. Claude asks for
   the list with `set_aside_proposals`, whose words are the core's.

@@ -198,6 +198,72 @@ describe("a set-aside proposal's card", () => {
   });
 });
 
+describe("a set-aside proposal that can't come back as the music is now", () => {
+  const twelveBars: ProjectView = { ...withBass, lengthBars: 12, lengthTicks: 12 * 3_840 };
+  const PAST_THE_END = "Can't bring back: bars 9–12 are past the end of the project (8 bars)";
+  const twoTracks: Script[] = [asks(write("w1"), write("w2", "Bass")), says("I doubled both.")];
+
+  async function rejectedThenShortened() {
+    const app = await renderApp(twoTracks, twelveBars);
+    app.bridge.cantBringBackWhen = (now) => (now.lengthBars < 12 ? PAST_THE_END : null);
+    await ask(app.user, "make both busier", "I doubled both.");
+    const [card] = cards();
+    await app.user.click(within(card).getByRole("button", { name: "Reject" }));
+    await within(card).findByText("Rejected");
+    expect(within(card).getByRole<HTMLButtonElement>("button", { name: "Bring back" }).disabled).toBe(false);
+
+    app.bridge.respond = () => ({ project: { ...twelveBars, lengthBars: 8, lengthTicks: 8 * 3_840, doneSteps: [1] }, notes: [] });
+    const bars = screen.getByLabelText("Bars");
+    await app.user.clear(bars);
+    await app.user.type(bars, "8{Enter}");
+    await within(card).findByText(PAST_THE_END);
+    return { ...app, card };
+  }
+
+  const bringBackOn = (card: HTMLElement) => within(card).getByRole<HTMLButtonElement>("button", { name: "Bring back" });
+
+  it("has its Bring back disabled, described by the reason beside it", async () => {
+    const { card } = await rejectedThenShortened();
+
+    const button = bringBackOn(card);
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute("aria-describedby")).toBe(within(card).getByText(PAST_THE_END).id);
+  });
+
+  it("still shows its total and a row per track while disabled", async () => {
+    const { card } = await rejectedThenShortened();
+
+    expect(within(card).getByText(/4 notes in place of 2, on 2 tracks/)).toBeTruthy();
+    expect(within(card).getAllByRole("listitem").map((row) => row.textContent)).toEqual([
+      "Synth: 2 notes in place of 1",
+      "Bass: 2 notes in place of 1",
+    ]);
+    expect(within(card).getByText("Rejected")).toBeTruthy();
+  });
+
+  it("is not asked to come back by a press on its disabled button", async () => {
+    const { bridge, card, user } = await rejectedThenShortened();
+
+    await user.click(bringBackOn(card));
+
+    expect(bridge.bringBackCalls).toEqual([]);
+  });
+
+  it("offers Bring back again once the change is undone, and then brings it back", async () => {
+    const { bridge, card, user } = await rejectedThenShortened();
+
+    bridge.respondHistory = () => ({ project: { ...twelveBars, redoStep: 1 }, notes: [] });
+    await user.click(screen.getByLabelText("Piano roll"));
+    await user.keyboard("{Meta>}z{/Meta}");
+
+    await waitFor(() => expect(bringBackOn(card).disabled).toBe(false));
+    expect(within(card).queryByText(PAST_THE_END)).toBeNull();
+    expect(bringBackOn(card).hasAttribute("aria-describedby")).toBe(false);
+    await user.click(bringBackOn(card));
+    expect(bridge.bringBackCalls).toEqual([1]);
+  });
+});
+
 describe("Claude bringing a proposal back", () => {
   it("puts the live card under Claude's reply, as a write's is, and the old card reads Brought back below", async () => {
     const { bridge, user } = await renderApp([...proposes, asks(bringBackCall(1)), says("It's back.")]);

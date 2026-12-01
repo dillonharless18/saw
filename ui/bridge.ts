@@ -224,6 +224,7 @@ export interface SetAsideView {
   why: WhySetAside;
   selected: number;
   variations: SetAsideVariation[];
+  cantBringBack: string | null;
 }
 
 export interface AcceptResult extends EditResult {

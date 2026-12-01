@@ -1,6 +1,6 @@
 use std::time::SystemTime;
 
-use crate::Proposal;
+use crate::{BringBackError, Proposal};
 
 pub const MAX_SET_ASIDE: usize = 10;
 
@@ -36,6 +36,12 @@ impl SetAside {
             too_big_to_save,
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct KeptNow<'a> {
+    pub kept: &'a SetAside,
+    pub can_bring_back: Result<(), BringBackError>,
 }
 
 pub(crate) fn kept_with_newest(newest: SetAside, older: Vec<SetAside>) -> Vec<SetAside> {

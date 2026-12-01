@@ -4,7 +4,7 @@ use std::thread;
 use std::time::Duration;
 
 use saw_core::{
-    ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Hearing, Key, Note, NoteId, NoteRef, PADS, Pad, Part, Project, REST_VOLUME, SCALES, SOUNDS, Session, SetAside, Sound,
+    BringBackError, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Hearing, Key, KeptNow, Note, NoteId, NoteRef, PADS, Pad, Part, Project, REST_VOLUME, SCALES, SOUNDS, Session, Sound,
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
@@ -139,6 +139,7 @@ struct SetAsideView {
     why: WhySetAsideDto,
     selected: usize,
     variations: Vec<SetAsideVariationView>,
+    cant_bring_back: Option<String>,
 }
 
 #[derive(Serialize, Debug, PartialEq, Eq)]
@@ -185,13 +186,14 @@ struct TrackChangedView {
 }
 
 impl SetAsideView {
-    fn of(kept: &SetAside) -> Self {
+    fn of(KeptNow { kept, can_bring_back }: &KeptNow) -> Self {
         let proposal = &kept.proposal;
         SetAsideView {
             id: proposal.id,
             why: kept.why.into(),
             selected: proposal.selected,
             variations: proposal.variations.iter().map(SetAsideVariationView::of).collect(),
+            cant_bring_back: can_bring_back.as_ref().err().map(BringBackError::shown),
         }
     }
 }
@@ -486,7 +488,7 @@ impl ProjectView {
             track_id: project.tracks().first().map(|t| t.id.0),
             notes: project.timeline_notes().iter().map(NoteView::of).collect(),
             proposal: ProposalView::of(session),
-            set_aside: session.set_aside().iter().map(SetAsideView::of).collect(),
+            set_aside: session.set_aside_now().iter().map(SetAsideView::of).collect(),
             done_steps: session.done_step_ids(),
             redo_step: session.redo_step_id(),
             unsaved: session.has_unsaved_changes(),
@@ -1384,6 +1386,20 @@ mod tests {
         assert_eq!(kept["selected"], 0);
         assert_eq!(kept["variations"][0]["tracks"][0]["name"], first_track.as_str());
         assert_eq!(kept["variations"][0]["tracks"][0]["added"], 2);
+        assert_eq!(kept["cantBringBack"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn a_set_aside_proposal_that_cannot_come_back_is_shown_with_the_cards_words_for_why() {
+        let mut session = demo_session();
+        let first_track = session.project().tracks()[0].name.clone();
+        session.write_notes(NotesWrite::new(&first_track, 2, 2, "2.1.000 C4 1/4 v100")).unwrap();
+        session.reject();
+        session.edit(vec![Command::SetLength { bars: 1 }]).unwrap();
+
+        let view = page_json(ProjectView::of(&session));
+
+        assert_eq!(view["setAside"][0]["cantBringBack"], "Can't bring back: bar 2 is past the end of the project (1 bar)");
     }
 
     #[test]

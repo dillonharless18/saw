@@ -1324,7 +1324,18 @@ describe("the set_aside_proposals tool", () => {
     const { bridge, setAside } = tool();
     await setAsideTwice(bridge);
 
-    expect(await setAside.run(LIST)).toBe("2: rejected\n1: rejected");
+    expect(await setAside.run(LIST)).toBe("2: rejected; can be brought back\n1: rejected; can be brought back");
+    expect(bridge.bringBackCalls).toEqual([]);
+  });
+
+  it("lists whether each can be brought back now, and why not, in the core's words", async () => {
+    const { bridge, setAside } = tool();
+    await setAsideTwice(bridge);
+    bridge.cantBringBackWhen = (_now, kept) => (kept.id === 1 ? "Can't bring back: bar 1 is past the end of the project (0 bars)" : null);
+
+    expect(await setAside.run(LIST)).toBe(
+      "2: rejected; can be brought back\n1: rejected; can't be brought back: bar 1 is past the end of the project (0 bars)",
+    );
     expect(bridge.bringBackCalls).toEqual([]);
   });
 
@@ -1378,6 +1389,13 @@ describe("the set_aside_proposals tool", () => {
     for (const input of malformed) await expect(setAside.run(input), JSON.stringify(input)).rejects.toThrow("INVALID_INPUT");
     expect(bridge.bringBackCalls).toEqual([]);
     expect(bridge.listCalls).toBe(0);
+  });
+
+  it("tells Claude that list says whether each can come back, and to say why rather than try one that can't", () => {
+    const { description } = tool().setAside.spec;
+
+    expect(description).toContain("whether it can be brought back as the music is now or, if not, why not");
+    expect(description).toContain("when list says one can't be brought back, tell the user why instead of trying");
   });
 
   it("has a schema strict tool use accepts", () => {

@@ -4,7 +4,7 @@ use std::time::SystemTime;
 
 use crate::notation::{bars_long, join_with_and, quoted_name};
 use crate::session::{PLAIN, notes_starting_in};
-use crate::set_aside::{SetAside, WhySetAside};
+use crate::set_aside::{KeptNow, WhySetAside};
 use crate::transform::whole_bars_holding;
 use crate::{Note, NoteRef, Part, Project, Proposal, Takes, TimelineNote, Variation};
 
@@ -202,15 +202,15 @@ fn bar_span(first: u32, last: u32) -> String {
     if first == last { format!("bar {first}") } else { format!("bars {first}–{last}") }
 }
 
-pub(crate) fn listed(kept: &[SetAside], ticks_per_bar: u64, now: SystemTime) -> String {
+pub(crate) fn listed(kept: &[KeptNow], ticks_per_bar: u64, now: SystemTime) -> String {
     if kept.is_empty() {
         return "No proposals are set aside.".to_string();
     }
-    let lines: Vec<String> = kept.iter().map(|entry| kept_in_words(entry, ticks_per_bar, now)).collect();
+    let lines: Vec<String> = kept.iter().map(|each| kept_in_words(each, ticks_per_bar, now)).collect();
     format!("Set aside, newest first:\n{}", lines.join("\n"))
 }
 
-fn kept_in_words(entry: &SetAside, ticks_per_bar: u64, now: SystemTime) -> String {
+fn kept_in_words(KeptNow { kept: entry, can_bring_back }: &KeptNow, ticks_per_bar: u64, now: SystemTime) -> String {
     let proposal = &entry.proposal;
     let parts: Vec<&Part> = proposal.variations.iter().flat_map(|v| &v.parts).collect();
     let labels: Vec<String> = proposal.variations.iter().filter(|v| v.label != PLAIN).map(|v| quoted_name(&v.label)).collect();
@@ -219,7 +219,15 @@ fn kept_in_words(entry: &SetAside, ticks_per_bar: u64, now: SystemTime) -> Strin
     let bars = bar_spans_in_words(parts.iter().map(|part| bars_of(part, ticks_per_bar)).collect());
     let why = why_in_words(entry.why);
     let ago = ago_in_words(entry.set_aside_at, now);
-    format!("{}: {variations}{tracks}, {bars}; {why} {ago}", proposal.id)
+    let whether = whether_in_words(can_bring_back);
+    format!("{}: {variations}{tracks}, {bars}; {why} {ago}; {whether}", proposal.id)
+}
+
+fn whether_in_words(can_bring_back: &Result<(), BringBackError>) -> String {
+    match can_bring_back {
+        Ok(()) => "can be brought back".to_string(),
+        Err(refusal) => format!("can't be brought back: {}", refusal.reason_worded(&|name: &str| quoted_name(name))),
+    }
 }
 
 fn first_seen(names: impl Iterator<Item = String>) -> Vec<String> {

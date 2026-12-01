@@ -139,22 +139,48 @@ function isAView(answer: unknown): answer is ProjectView {
   return typeof answer === "object" && answer !== null && "setAside" in answer && "notes" in answer;
 }
 
-function withTheKeptList(answer: unknown, setAside: SetAsideView[]): unknown {
-  if (isAView(answer)) return answer.setAside === setAside ? answer : { ...answer, setAside };
+export type CantBringBackRule = (now: ProjectView, kept: SetAsideView) => string | null;
+
+interface KeepingAList {
+  setAside: SetAsideView[];
+  cantBringBackWhen: CantBringBackRule | null;
+  lastView: ProjectView;
+}
+
+function keptAsThingsStand(fake: KeepingAList, now: ProjectView): SetAsideView[] {
+  const rule = fake.cantBringBackWhen;
+  if (rule === null) return fake.setAside;
+  return fake.setAside.map((kept) => ({ ...kept, cantBringBack: rule(now, kept) }));
+}
+
+function withTheKeptList(answer: unknown, fake: KeepingAList): unknown {
+  if (isAView(answer)) {
+    fake.lastView = answer;
+    const setAside = keptAsThingsStand(fake, answer);
+    return answer.setAside === setAside ? answer : { ...answer, setAside };
+  }
   if (typeof answer === "object" && answer !== null && "project" in answer && isAView(answer.project)) {
-    return answer.project.setAside === setAside ? answer : { ...answer, project: { ...answer.project, setAside } };
+    const project = withTheKeptList(answer.project, fake);
+    return project === answer.project ? answer : { ...answer, project };
   }
   return answer;
 }
 
-function showingTheKeptList(fake: { setAside: SetAsideView[] } & Record<string, unknown>) {
+function showingTheKeptList(fake: KeepingAList & Record<string, unknown>) {
   for (const [name, method] of Object.entries(fake)) {
     if (typeof method !== "function") continue;
     fake[name] = (...args: unknown[]) => {
       const answer = method(...args);
-      return answer instanceof Promise ? answer.then((settled) => withTheKeptList(settled, fake.setAside)) : answer;
+      return answer instanceof Promise ? answer.then((settled) => withTheKeptList(settled, fake)) : answer;
     };
   }
+}
+
+const CANT_BRING_BACK = "Can't bring back: ";
+
+function whetherInWords(kept: SetAsideView): string {
+  if (kept.cantBringBack === null) return "can be brought back";
+  return `can't be brought back: ${kept.cantBringBack.replace(CANT_BRING_BACK, "")}`;
 }
 
 interface Closed {
@@ -669,6 +695,8 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       return { ...project, proposal: null };
     },
     setAside: project.setAside,
+    cantBringBackWhen: null as CantBringBackRule | null,
+    lastView: project,
     closed: new Map<number, Closed>(),
     bringBackCalls: [] as number[],
     refuseBringBack: null as BringBackRefused | null,
@@ -692,7 +720,9 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async listSetAside(): Promise<string> {
       fake.listCalls += 1;
       if (fake.setAside.length === 0) return "No proposals are set aside.";
-      return fake.setAside.map((kept) => `${kept.id}: ${kept.why}`).join("\n");
+      return keptAsThingsStand(fake, fake.lastView)
+        .map((kept) => `${kept.id}: ${kept.why}; ${whetherInWords(kept)}`)
+        .join("\n");
     },
     async selectVariation(id: number, index: number): Promise<ProjectView> {
       fake.selectCalls.push(index);
@@ -766,7 +796,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       const parts = fake.partsOf.get(label) ?? (index === open.selected ? open.parts : []);
       return { label, tracks: parts.map((part) => ({ name: nameOf(part.trackId), added: part.added.length, removed: part.removed.length })) };
     });
-    return { id: open.id, why, selected: open.selected, variations };
+    return { id: open.id, why, selected: open.selected, variations, cantBringBack: null };
   }
   function forgetProposals() {
     fake.openProposal = null;

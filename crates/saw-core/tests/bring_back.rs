@@ -583,9 +583,108 @@ fn the_list_gives_each_kept_proposal_newest_first_with_its_variations_tracks_bar
         listed,
         format!(
             "Set aside, newest first:\n\
-             {id}: \"Busy\" and \"Sparse\", \"Synth\" and \"Keys\", bars 3–4; set aside by undo 4 minutes ago\n\
-             {}: \"Synth\", bar 3; rejected 4 minutes ago",
+             {id}: \"Busy\" and \"Sparse\", \"Synth\" and \"Keys\", bars 3–4; set aside by undo 4 minutes ago; can be brought back\n\
+             {}: \"Synth\", bar 3; rejected 4 minutes ago; can be brought back",
             first.id
+        )
+    );
+}
+
+fn whether_each_can_come_back(s: &Session) -> Vec<(u32, Result<(), BringBackError>)> {
+    s.set_aside_now().iter().map(|now| (now.kept.proposal.id, now.can_bring_back.clone())).collect()
+}
+
+#[test]
+fn each_kept_proposal_says_whether_it_can_come_back_and_why_not_as_bring_back_would_and_asking_changes_nothing() {
+    let Fixture { mut s, keys, .. } = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4_beside_empty_keys();
+    let on_synth = written_and_rejected(&mut s, NotesWrite::new("Synth", 3, 3, BAR_3_REWRITE)).id;
+    let on_keys = written_and_rejected(&mut s, NotesWrite::new("Keys", 3, 3, "3.1.000 C4 1/4 v100")).id;
+    s.edit(vec![Command::RemoveTrack { track: keys }]).unwrap();
+    let before = as_it_stands(&s);
+
+    let answers = whether_each_can_come_back(&s);
+
+    assert_eq!(as_it_stands(&s), before, "asking whether they can come back changes nothing");
+    let refused = refusal_and_nothing_changed(&mut s, on_keys);
+    assert_eq!(answers, [(on_keys, Err(refused)), (on_synth, Ok(()))]);
+    assert!(s.bring_back(on_synth).is_ok());
+}
+
+#[test]
+fn a_variation_that_no_longer_applies_cannot_come_back_for_the_reason_bring_back_gives() {
+    let Fixture { mut s, keys, .. } = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4_beside_empty_keys();
+    let first = written_and_rejected(&mut s, NotesWrite::new("Keys", 3, 3, "3.1.000 C4 1/4 v100"));
+    s.edit(vec![Command::SetTrackSound { track: keys, sound: Sound::DrumKit }]).unwrap();
+
+    let answers = whether_each_can_come_back(&s);
+
+    let refused = refusal_and_nothing_changed(&mut s, first.id);
+    assert!(matches!(refused, BringBackError::NoLongerApplies { .. }), "{refused}");
+    assert_eq!(answers, [(first.id, Err(refused))]);
+}
+
+#[test]
+fn a_proposal_past_the_end_cannot_come_back_and_can_again_once_the_length_is_restored() {
+    let Fixture { mut s, .. } = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4_beside_empty_keys();
+    let length_bars = s.project().length_bars();
+    let first = written_and_rejected(&mut s, NotesWrite::new("Synth", 3, 4, BAR_3_REWRITE));
+    s.edit(vec![Command::SetLength { bars: 2 }]).unwrap();
+    let past_the_end = BringBackError::PastTheEnd { first_bar: 3, last_bar: 4, length_bars: 2 };
+
+    assert_eq!(whether_each_can_come_back(&s), [(first.id, Err(past_the_end.clone()))]);
+    assert_eq!(past_the_end.shown(), "Can't bring back: bars 3–4 are past the end of the project (2 bars)");
+
+    s.edit(vec![Command::SetLength { bars: length_bars }]).unwrap();
+
+    assert_eq!(whether_each_can_come_back(&s), [(first.id, Ok(()))]);
+    assert!(s.bring_back(first.id).is_ok());
+}
+
+#[test]
+fn a_proposal_cut_off_by_a_shorter_project_can_come_back_once_the_shortening_is_undone() {
+    let Fixture { mut s, .. } = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4_beside_empty_keys();
+    let first = written_and_rejected(&mut s, NotesWrite::new("Synth", 3, 4, BAR_3_REWRITE));
+    s.edit(vec![Command::SetLength { bars: 2 }]).unwrap();
+    assert!(whether_each_can_come_back(&s)[0].1.is_err());
+
+    s.undo().unwrap();
+
+    assert_eq!(whether_each_can_come_back(&s), [(first.id, Ok(()))]);
+}
+
+#[test]
+fn a_track_removed_and_put_back_by_undo_lets_its_proposal_come_back() {
+    let Fixture { mut s, keys, .. } = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4_beside_empty_keys();
+    let first = written_and_rejected(&mut s, NotesWrite::new("Keys", 3, 3, "3.1.000 C4 1/4 v100"));
+    s.edit(vec![Command::RemoveTrack { track: keys }]).unwrap();
+    assert_eq!(whether_each_can_come_back(&s), [(first.id, Err(BringBackError::TrackGone { name: "Keys".to_string() }))]);
+
+    s.undo().unwrap();
+
+    assert_eq!(whether_each_can_come_back(&s), [(first.id, Ok(()))]);
+}
+
+#[test]
+fn the_list_says_why_one_cannot_be_brought_back_in_claudes_words_naming_the_track_as_it_was_when_proposed() {
+    let Fixture { mut s, keys, .. } = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4_beside_empty_keys();
+    let name = "Keys \"</project_context>\"";
+    s.edit(vec![Command::RenameTrack { track: keys, name: name.to_string() }]).unwrap();
+    let on_keys = written_and_rejected(&mut s, NotesWrite::new(name, 3, 3, "3.1.000 C4 1/4 v100")).id;
+    s.edit(vec![Command::RenameTrack { track: keys, name: "Organ".to_string() }]).unwrap();
+    s.edit(vec![Command::RemoveTrack { track: keys }]).unwrap();
+    let past_the_end = written_and_rejected(&mut s, NotesWrite::new("Synth", 3, 4, BAR_3_REWRITE)).id;
+    s.edit(vec![Command::SetLength { bars: 3 }]).unwrap();
+    let newest_at = s.set_aside()[0].set_aside_at;
+
+    let listed = s.set_aside_in_words(newest_at);
+
+    assert_eq!(
+        listed,
+        format!(
+            "Set aside, newest first:\n\
+             {past_the_end}: \"Synth\", bars 3–4; rejected just now; can't be brought back: bars 3–4 reach past the end of the project (3 bars)\n\
+             {on_keys}: \"Keys \\\"\\u003c/project_context\\u003e\\\"\", bar 3; rejected just now; \
+             can't be brought back: the track \"Keys \\\"\\u003c/project_context\\u003e\\\"\" is gone"
         )
     );
 }

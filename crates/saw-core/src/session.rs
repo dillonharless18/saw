@@ -6,7 +6,7 @@ use crate::commands::split_in_words;
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
 use crate::bring_back::{BringBackError, BroughtBack, listed, rebuilt};
-use crate::set_aside::{SetAside, WhySetAside, kept_with_newest};
+use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_with_newest};
 use crate::notation::{SettingInWords, bars, bars_long, beat_name, quoted, quoted_name};
 use crate::{
     ClipId, ClipPlacement, Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
@@ -1031,8 +1031,15 @@ impl Session {
             .map(|refused| refused.reason.as_str())
     }
 
+    pub fn set_aside_now(&self) -> Vec<KeptNow<'_>> {
+        self.set_aside
+            .iter()
+            .map(|kept| KeptNow { kept, can_bring_back: self.rebuilt(&kept.proposal).map(drop) })
+            .collect()
+    }
+
     pub fn set_aside_in_words(&self, now: SystemTime) -> String {
-        listed(&self.set_aside, self.project.time_signature().ticks_per_bar(), now)
+        listed(&self.set_aside_now(), self.project.time_signature().ticks_per_bar(), now)
     }
 
     pub fn bring_back(&mut self, id: u32) -> Result<BroughtBack, BringBackError> {

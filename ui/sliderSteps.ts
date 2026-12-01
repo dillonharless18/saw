@@ -3,10 +3,13 @@ export interface StepRange {
   max: number;
 }
 
-export const BIG_STEP = 10;
+const BIG_STEP = 10;
 
 export const nearestStep = ({ min, max }: StepRange, wanted: number) =>
   Math.max(min, Math.min(max, Math.round(wanted)));
+
+export const percentAlong = ({ min, max }: StepRange, at: number) =>
+  max > min ? (100 * (at - min)) / (max - min) : 0;
 
 export interface Travel {
   left: number;

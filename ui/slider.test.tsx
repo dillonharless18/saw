@@ -86,6 +86,8 @@ describe("a slider from -100 to 100 resting at 0", () => {
     expect(position()).toBe(-30);
     expect(slider().getAttribute("aria-valuetext")).toBe("L30");
     expect(slider().getAttribute("title")).toBe("Pan: L30");
+    expect(slider().querySelector<HTMLElement>(".slider-fill")?.style.width).toBe("35%");
+    expect(slider().querySelector<HTMLElement>(".slider-thumb")?.style.left).toBe("35%");
   });
 
   it("goes to its rest point on an Option-click, which is no drag", async () => {

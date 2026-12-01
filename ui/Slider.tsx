@@ -7,7 +7,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 
-import { nearestStep, stepForKey, stepUnderPointer, type StepRange } from "./sliderSteps";
+import { nearestStep, percentAlong, stepForKey, stepUnderPointer } from "./sliderSteps";
 
 export const SLIDER_END_INSET = 7;
 
@@ -29,29 +29,27 @@ const PRIMARY_BUTTON_HELD = 1;
 
 const opensAMenu = (event: ReactMouseEvent) => event.button !== PRIMARY_BUTTON || event.ctrlKey;
 
-const fillPercent = ({ min, max }: StepRange, at: number) => (max > min ? ((at - min) / (max - min)) * 100 : 0);
-
 export function Slider(props: SliderProps) {
   const { name, min, max, rest, value, readout, title } = props;
   const range = { min, max };
-  const [putAt, setPutAt] = useState<number | null>(null);
+  const [pending, setPending] = useState<number | null>(null);
   const [held, setHeld] = useState(false);
   const dragging = useRef(false);
   const latestAsk = useRef<Promise<void> | null>(null);
   const endUnfinishedDrag = useRef<(() => void) | null>(null);
   const latestProps = useRef(props);
   latestProps.current = props;
-  const shown = putAt ?? nearestStep(range, value);
+  const shown = pending ?? nearestStep(range, value);
 
   const showProjectOnceCaughtUp = () => {
     const ask = latestAsk.current;
     void ask?.then(() => {
-      if (latestAsk.current === ask && !dragging.current) setPutAt(null);
+      if (latestAsk.current === ask && !dragging.current) setPending(null);
     });
   };
 
   const put = (step: number) => {
-    setPutAt(step);
+    setPending(step);
     latestAsk.current = latestProps.current.onChange(step);
     showProjectOnceCaughtUp();
   };
@@ -117,7 +115,7 @@ export function Slider(props: SliderProps) {
   };
 
   const shownReadout = readout(shown);
-  const filled = `${fillPercent(range, shown)}%`;
+  const filled = `${percentAlong(range, shown)}%`;
 
   return (
     <div

@@ -7,7 +7,7 @@ use crate::{
     clip_name, clip_spans, in_order, track_name,
 };
 use crate::cut::{Cut, cuts_over, cuts_under, parts_added};
-use crate::notation::{join_with_and, pads_with_pitches, quoted_name};
+use crate::notation::{its_notes, join_with_and, pads_with_pitches, quoted_name};
 use crate::sound::{kit_pitches, pad_stepped};
 use crate::quantise::nearest_step_within;
 
@@ -417,11 +417,7 @@ fn bars_without_the_word(span: &BarSpan) -> String {
 }
 
 fn taken_out_words(name: &str, plays: &BarSpan, notes: usize) -> String {
-    let with = match notes {
-        0 => ", which had no notes".to_string(),
-        1 => " with its 1 note".to_string(),
-        many => format!(" with its {many} notes"),
-    };
+    let with = if notes == 0 { ", which had no notes".to_string() } else { format!(" with {}", its_notes(notes)) };
     format!("It took out {} ({}){with}", quoted_name(name), span_words(plays))
 }
 

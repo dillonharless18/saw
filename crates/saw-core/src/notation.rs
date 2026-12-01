@@ -309,6 +309,10 @@ fn count(notes: usize) -> String {
     if notes == 1 { "1 note".to_string() } else { format!("{notes} notes") }
 }
 
+pub(crate) fn its_notes(notes: usize) -> String {
+    format!("its {}", count(notes))
+}
+
 #[derive(Debug, PartialEq)]
 pub(crate) struct SettingInWords {
     name: &'static str,

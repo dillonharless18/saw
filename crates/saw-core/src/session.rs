@@ -9,7 +9,7 @@ use crate::history::apply_outside_history;
 use crate::change::rows_in_words;
 use crate::bring_back::{BringBackError, BroughtBack, first_seen, listed, rebuilt};
 use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
-use crate::notation::{SettingInWords, bars, bars_long, beat_name, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
+use crate::notation::{SettingInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
 use crate::{
     Changed, ClipId, ClipPlacement, Picks, Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId,
@@ -1074,27 +1074,19 @@ fn all_notes_on(project: &Project, track: &Track) -> usize {
 }
 
 fn duplicated_with(notes: usize) -> String {
-    match notes {
-        0 => "it has no notes".to_string(),
-        1 => "with its 1 note".to_string(),
-        many => format!("with its {many} notes"),
-    }
+    if notes == 0 { "it has no notes".to_string() } else { format!("with {}", its_notes(notes)) }
 }
 
 fn deleted_card(name: &str, notes: usize) -> String {
-    match notes {
-        0 => format!("Deleted the track {}, which had no notes", quoted_name(name)),
-        1 => format!("Deleted the track {} and its 1 note", quoted_name(name)),
-        many => format!("Deleted the track {} and its {many} notes", quoted_name(name)),
+    if notes == 0 {
+        format!("Deleted the track {}, which had no notes", quoted_name(name))
+    } else {
+        format!("Deleted the track {} and {}", quoted_name(name), its_notes(notes))
     }
 }
 
 fn deleted_clip_card(name: &str, plays: &BarSpan, track: &str, notes: usize) -> String {
-    let with = match notes {
-        0 => ", which had no notes".to_string(),
-        1 => ", with its 1 note".to_string(),
-        many => format!(", with its {many} notes"),
-    };
+    let with = if notes == 0 { ", which had no notes".to_string() } else { format!(", with {}", its_notes(notes)) };
     format!("Deleted the clip {} ({}) on {}{with}", quoted_name(name), span_words(plays), quoted_name(track))
 }
 

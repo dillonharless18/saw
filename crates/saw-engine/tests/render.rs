@@ -1,4 +1,4 @@
-use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature};
+use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature, TrackId};
 use saw_engine::{RENDER_SAMPLE_RATE, Render, Stereo, render_to_the_end};
 
 const BAR: u64 = 3_840;
@@ -31,10 +31,15 @@ fn eight_bars_at_120_bpm_cycling(first_bar: u32, bar_after: u32) -> Project {
 }
 
 fn with_notes(mut p: Project, sound: Sound, notes: Vec<Note>) -> Project {
+    add_track_with_notes(&mut p, sound, notes);
+    p
+}
+
+fn add_track_with_notes(p: &mut Project, sound: Sound, notes: Vec<Note>) -> TrackId {
     let clip = p.add_clip(Clip::midi(bar(EIGHT_BARS + 1), notes));
     let track = p.add_track_playing("Track", sound);
     p.place_clip(track, clip, 0);
-    p
+    track
 }
 
 fn peak(frames: &[Stereo]) -> f32 {

@@ -1,5 +1,5 @@
 use saw_core::{Session, TrackId};
-use saw_engine::{Keyboards, KeysShowing};
+use saw_engine::KeysShowing;
 
 use crate::{AppState, lock};
 
@@ -9,8 +9,8 @@ pub(crate) fn track_showing(state: tauri::State<'_, AppState>, track_id: Option<
     Ok(())
 }
 
-pub(crate) fn keyboard_words(keyboards: &Keyboards) -> Vec<String> {
-    match keyboards.names() {
+pub(crate) fn keyboard_words(names: &[String]) -> Vec<String> {
+    match names {
         [] => vec!["midi input: none".to_string()],
         names => names.iter().map(|name| format!("midi input: {name}")).collect(),
     }
@@ -114,7 +114,7 @@ mod tests {
 
     #[test]
     fn each_midi_input_opened_is_named_in_the_log_or_none_is_said() {
-        let opened = |names: &[&str]| keyboard_words(&FakeKeyboard::named(names).open(Arc::new(|_, _| {})));
+        let opened = |names: &[&str]| keyboard_words(FakeKeyboard::named(names).open(Arc::new(|_, _| {})).names());
 
         assert_eq!(opened(&["Keystation 49", "SAW scale"]), ["midi input: Keystation 49", "midi input: SAW scale"]);
         assert_eq!(opened(&[]), ["midi input: none"]);

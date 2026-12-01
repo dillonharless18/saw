@@ -1085,7 +1085,7 @@ pub fn run() {
     handle.load(Sequence::from_project(&project, info.sample_rate));
     let live_keys = handle.take_live_keys().expect("the live keys are handed out once, here");
     let (keys, keyboards) = play_keys(MidiInputs, live_keys);
-    keyboard::keyboard_words(&keyboards).iter().for_each(|words| eprintln!("{words}"));
+    keyboard::keyboard_words(keyboards.names()).iter().for_each(|words| eprintln!("{words}"));
 
     let state = AppState {
         engine: Arc::new(Mutex::new(handle)),

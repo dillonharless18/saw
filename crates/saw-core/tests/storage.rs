@@ -70,6 +70,10 @@ fn song_folder(test: &str) -> PathBuf {
     scratch(test).join("Song.saw")
 }
 
+fn says(from: storage::Speaker, text: &str) -> storage::ChatEntry {
+    storage::ChatEntry { from, text: text.to_string(), proposal: None, settings: Vec::new() }
+}
+
 fn file_names_in(folder: &Path) -> Vec<String> {
     let mut names: Vec<String> =
         fs::read_dir(folder).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
@@ -558,10 +562,6 @@ mod chat {
     use saw_core::storage::{ChatEntry, PastKindOfChange, PastProposal, PastSettingsChange, PastTrackChange, Speaker};
     use saw_core::{SetAside, Transform, TransformTarget};
 
-    fn says(from: Speaker, text: &str) -> ChatEntry {
-        ChatEntry { from, text: text.to_string(), proposal: None, settings: Vec::new() }
-    }
-
     fn kind(kind: &str, notes: u32) -> PastKindOfChange {
         PastKindOfChange { kind: kind.to_string(), notes }
     }
@@ -974,7 +974,7 @@ fn a_project_or_chat_file_that_links_out_of_its_folder_is_not_read_and_a_save_ke
     let mut theirs = busy_project();
     theirs.apply(Command::AddTrack { name: "Private".to_string(), sound: Sound::Synth }).unwrap();
     storage::save(&other, &theirs).unwrap();
-    let private = vec![storage::ChatEntry { from: storage::Speaker::User, text: "my own words".to_string(), proposal: None, settings: Vec::new() }];
+    let private = vec![says(storage::Speaker::User, "my own words")];
     storage::save_chat(&other, &private, &[]).unwrap();
     let kept = (fs::read(other.join("project.json")).unwrap(), fs::read(other.join("chat.json")).unwrap());
     let shared = root.join("Shared.saw");
@@ -1018,7 +1018,7 @@ fn a_chat_too_large_to_read_again_is_not_saved_and_the_saved_one_is_kept() {
     let folder = song_folder("chat-too-large-to-save");
     storage::save_chat(&folder, &[], &[]).unwrap();
     let kept = fs::read(folder.join("chat.json")).unwrap();
-    let long = storage::ChatEntry { from: storage::Speaker::User, text: "a".repeat(16 << 20), proposal: None, settings: Vec::new() };
+    let long = says(storage::Speaker::User, &"a".repeat(16 << 20));
 
     let error = storage::save_chat(&folder, &[long], &[]).unwrap_err();
 
@@ -1182,8 +1182,8 @@ fn a_project_file_that_would_save_larger_than_saw_reads_is_refused_when_opened()
 #[test]
 fn a_chat_file_that_would_save_larger_than_saw_reads_is_refused_when_opened() {
     let folder = song_folder("chat-opens-so-saves");
-    let mut entries = vec![storage::ChatEntry { from: storage::Speaker::User, text: "a".repeat(29 << 19), proposal: None, settings: Vec::new() }];
-    entries.extend((0..40_000).map(|_| storage::ChatEntry { from: storage::Speaker::User, text: String::new(), proposal: None, settings: Vec::new() }));
+    let mut entries = vec![says(storage::Speaker::User, &"a".repeat(29 << 19))];
+    entries.extend((0..40_000).map(|_| says(storage::Speaker::User, "")));
     let compact = serde_json::to_string(&json!({ "format": "saw-chat", "version": 1, "entries": entries })).unwrap();
     assert!(compact.len() < 16 << 20);
     fs::create_dir_all(&folder).unwrap();
@@ -1263,7 +1263,7 @@ fn a_save_steps_past_a_folder_at_its_unfinished_name_and_leaves_that_folder_alon
     storage::save(&folder, &busy_project()).unwrap();
     let in_the_way = ["project.json.saving", "chat.json.saving"].map(|name| folder.join(name));
     in_the_way.iter().for_each(|at| plant_a_folder(at));
-    let conversation = vec![storage::ChatEntry { from: storage::Speaker::User, text: "Kept?".to_string(), proposal: None, settings: Vec::new() }];
+    let conversation = vec![says(storage::Speaker::User, "Kept?")];
 
     storage::save(&folder, &busy_project()).unwrap();
     storage::save_chat(&folder, &conversation, &[]).unwrap();

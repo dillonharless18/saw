@@ -104,14 +104,21 @@ const lettersWhen =
     guard(press) ? (letters.get(letterOf(press))?.(press, state) ?? NEXT_RULE) : NEXT_RULE;
 const otherSide = (hearing: Hearing): Hearing => (hearing === "proposal" ? "original" : "proposal");
 
+const PITCH_ARROWS = new Map([
+  ["ArrowUp", 1],
+  ["ArrowDown", -1],
+]);
+const TIME_ARROWS = new Map([
+  ["ArrowRight", 1],
+  ["ArrowLeft", -1],
+]);
+
 export function arrowMove(key: string, shift: boolean, gridTicks: number): { deltaTicks: number; deltaPitch: number } | null {
-  const pitchStep = shift ? OCTAVE : 1;
-  if (key === "ArrowUp") return { deltaTicks: 0, deltaPitch: pitchStep };
-  if (key === "ArrowDown") return { deltaTicks: 0, deltaPitch: -pitchStep };
-  if (shift) return null;
-  if (key === "ArrowRight") return { deltaTicks: gridTicks, deltaPitch: 0 };
-  if (key === "ArrowLeft") return { deltaTicks: -gridTicks, deltaPitch: 0 };
-  return null;
+  const pitchWay = PITCH_ARROWS.get(key);
+  if (pitchWay !== undefined) return { deltaTicks: 0, deltaPitch: pitchWay * (shift ? OCTAVE : 1) };
+  const timeWay = TIME_ARROWS.get(key);
+  if (timeWay === undefined || shift) return null;
+  return { deltaTicks: timeWay * gridTicks, deltaPitch: 0 };
 }
 
 const stopClaude: Rule = (press) => (press.metaKey && press.key === "." ? taken({ type: "stopClaude" }) : NEXT_RULE);

@@ -694,6 +694,10 @@ impl TryFrom<CommandDto> for Command {
     }
 }
 
+fn commands_read(commands: Vec<CommandDto>) -> Result<Vec<Command>, String> {
+    commands.into_iter().map(Command::try_from).collect()
+}
+
 #[derive(Serialize)]
 struct EditResult {
     project: ProjectView,
@@ -897,7 +901,7 @@ fn scales() -> Vec<ScaleView> {
 
 #[tauri::command]
 fn apply_commands(state: tauri::State<'_, AppState>, commands: Vec<CommandDto>) -> Result<EditResult, String> {
-    let commands = commands.into_iter().map(Command::try_from).collect::<Result<Vec<_>, _>>()?;
+    let commands = commands_read(commands)?;
     change(&state, |session| session.edit(commands))
 }
 
@@ -926,7 +930,7 @@ enum HandStepDto {
 fn hand_step(project: &Project, step: HandStepDto) -> Result<HandStep, String> {
     Ok(match step {
         HandStepDto::Command { command } => HandStep::Edit(vec![Command::try_from(command)?]),
-        HandStepDto::Commands { commands } => HandStep::Edit(commands.into_iter().map(Command::try_from).collect::<Result<_, _>>()?),
+        HandStepDto::Commands { commands } => HandStep::Edit(commands_read(commands)?),
         HandStepDto::Undo => HandStep::Undo,
         HandStepDto::Redo => HandStep::Redo,
         HandStepDto::UndoStep { step } => HandStep::UndoStep(step),

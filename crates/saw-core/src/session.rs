@@ -536,7 +536,7 @@ fn is_run_of_bars_within(first: u32, last: u32, length_bars: u32) -> bool {
 pub struct SettingsChange {
     pub step: u64,
     pub changes: Vec<String>,
-    pub proposal_set_aside: bool,
+    pub proposal_set_aside: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1216,18 +1216,17 @@ impl Session {
         self.proposal.take()
     }
 
-    fn close_proposal(&mut self, why: WhySetAside) -> bool {
-        let Some(closed) = self.take_open_proposal() else {
-            return false;
-        };
+    fn close_proposal(&mut self, why: WhySetAside) -> Option<u32> {
+        let closed = self.take_open_proposal()?;
+        let id = closed.id;
         let older = std::mem::take(&mut self.set_aside);
         self.set_aside = kept_with_newest(SetAside::new(closed, why, SystemTime::now()), older);
-        true
+        Some(id)
     }
 
-    fn close_proposal_if_cut_off(&mut self) -> bool {
+    fn close_proposal_if_cut_off(&mut self) -> Option<u32> {
         let cut_off = self.proposal.as_ref().is_some_and(|open| cut_off_by(&self.project, open));
-        cut_off && self.close_proposal(WhySetAside::CutOff)
+        if cut_off { self.close_proposal(WhySetAside::CutOff) } else { None }
     }
 
     pub fn would_set_aside(&self, step: &HandStep) -> bool {
@@ -1472,12 +1471,12 @@ impl Session {
     }
 
     fn make_carded_step(&mut self, command: Command, card: String, why: WhySetAside) -> Result<Option<SettingsChange>, CommandError> {
-        let had_proposal = self.proposal.is_some();
+        let open = self.proposal.as_ref().map(|open| open.id);
         self.edit_closing_for(vec![command], why)?;
         Ok(self.history.undo_step_id().map(|undo_step| SettingsChange {
             step: undo_step,
             changes: vec![card],
-            proposal_set_aside: had_proposal && self.proposal.is_none(),
+            proposal_set_aside: open.filter(|_| self.proposal.is_none()),
         }))
     }
 
@@ -1831,7 +1830,7 @@ impl Session {
 
     pub fn reject(&mut self) -> bool {
         self.end_drag();
-        self.close_proposal(WhySetAside::Rejected)
+        self.close_proposal(WhySetAside::Rejected).is_some()
     }
 }
 

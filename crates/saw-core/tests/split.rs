@@ -230,7 +230,7 @@ fn claude_splits_a_clip_picked_by_track_and_bar_and_the_card_says_what_became_of
 
     assert_eq!(made.changes, vec!["Split \"Bass\" (bars 1 to 16) into bars 1 to 8 and 9 to 16".to_string()]);
     assert_eq!(bass.session.done_step_ids(), vec![made.step]);
-    assert!(!made.proposal_set_aside);
+    assert_eq!(made.proposal_set_aside, None);
     assert_eq!(placed(bass.session.project(), bass.track).len(), 2);
 }
 
@@ -283,7 +283,7 @@ fn claudes_split_sets_an_open_proposal_aside_as_a_clip_change() {
 
     let made = bass.session.change_clip(ClipChange::Split { track: "Bass", bar: 9 }).unwrap();
 
-    assert!(made.proposal_set_aside);
+    assert_eq!(made.proposal_set_aside, Some(open.id));
     let newest = &bass.session.set_aside()[0];
     assert_eq!((&newest.proposal, newest.why), (&open, WhySetAside::ClipChange));
 }

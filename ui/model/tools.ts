@@ -110,7 +110,8 @@ export function writeNotesTool(
         "one message are collected into one proposal, which the user hears, accepts or rejects as a whole. A " +
         "further call for a track already in it adds to that track's part: the bars you name are rewritten, and " +
         "what you proposed for its other bars stays, so a long part can be written a stretch at a time. The " +
-        "first call of an answer replaces a proposal left open by an earlier message, unless extend is true. To " +
+        "first call of an answer sets aside a proposal left open by an earlier message (the user can bring it back), " +
+        "unless extend is true. To " +
         "offer alternatives, give each a different `variation` label, on every call that belongs to it: each " +
         "variation can itself change several tracks, and the user picks one. Calls with a label and calls " +
         "without are never mixed in one proposal: mixing them is refused. Read the " +
@@ -144,8 +145,8 @@ export function writeNotesTool(
             description:
               "Whether to add to the proposal that is already open from an earlier message (the user's message " +
               "says when one is). true keeps it and adds this to it: another track's notes, one more variation, " +
-              "or a variation redone; use it when the user asks for that. false starts a new proposal, discarding " +
-              "an open one. Within one answer your calls are collected whatever this says.",
+              "or a variation redone; use it when the user asks for that. false starts a new proposal, setting " +
+              "an open one aside (the user can bring it back). Within one answer your calls are collected whatever this says.",
           },
         },
         required: ["track", "start_bar", "end_bar", "notes", "variation", "extend"],
@@ -175,10 +176,10 @@ export function transformNotesTool(
         "they are played. Use it in place of write_notes " +
         "whenever the request is to move, tighten or re-weight existing notes and not to change which notes " +
         "there are: it is exact, and it leaves every other note untouched. Like write_notes it changes nothing: " +
-        "it opens a proposal the user hears and accepts or rejects, in place of one that is still open, and it " +
+        "it opens a proposal the user hears and accepts or rejects, setting aside one that is still open, and it " +
         "cannot be one of several variations. Act on the user's selection, or on every note of a track that " +
         "starts in a range of bars. One operation per call, and calls do not add up: each is worked out from " +
-        "the music as it is and replaces the proposal before it. For two kinds of change at once (up a fifth " +
+        "the music as it is and sets the proposal before it aside. For two kinds of change at once (up a fifth " +
         "and quieter), write the result out with write_notes instead.",
       inputSchema: {
         type: "object",
@@ -362,8 +363,8 @@ export function changeTrackTool(
         "track deletes its notes with it, so delete only when the user has asked, in so many words, for that track " +
         "to be deleted: never to tidy up, to make room, or because it is empty. A " +
         "track that has notes cannot be changed to or from the drum kit (its notes would mean something else): add " +
-        "a new track with the sound wanted instead. Adding or deleting a track discards a proposal of yours that is " +
-        "still open, and so does changing a track that proposal writes to into or out of the drum kit. A rename, a " +
+        "a new track with the sound wanted instead. Adding or deleting a track sets a proposal of yours that is " +
+        "still open aside (the user can bring it back), and so does changing a track that proposal writes to into or out of the drum kit. A rename, a " +
         "duplicate or any other change of sound keeps it open.",
       inputSchema: {
         type: "object",
@@ -419,7 +420,7 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip">, onApplied: (r
         "sounding at the cut stays in the first part and plays its full length, so nothing heard changes. rename: give " +
         "the clip a track plays in a bar a new name. A clip is picked by its track and any bar it plays in, never by its " +
         "name. One change per call. It takes effect at once (it is not a proposal): the user sees what changed in the " +
-        "chat and can undo it there. A split discards a proposal of yours that is still open, so split the clips first " +
+        "chat and can undo it there. A split sets a proposal of yours that is still open aside (the user can bring it back), so split the clips first " +
         "and propose notes after; a rename keeps it open.",
       inputSchema: {
         type: "object",

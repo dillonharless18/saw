@@ -472,20 +472,18 @@ fn a_change_that_would_change_nothing_is_refused_and_is_not_an_undo_step() {
 }
 
 #[test]
-fn a_change_to_the_tracks_says_when_it_discarded_an_open_proposal_and_a_rename_does_not() {
+fn a_change_to_the_tracks_names_the_open_proposal_it_set_aside_and_a_rename_sets_none_aside() {
     let mut s = just_synth();
-    let proposed = |s: &mut Session| {
-        s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 C4 1/4 v100")).unwrap();
-    };
+    let proposed = |s: &mut Session| s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 C4 1/4 v100")).unwrap().id;
 
-    proposed(&mut s);
+    let first = proposed(&mut s);
     let added = s.change_track(TrackChange::Add { name: None, sound: "bass" }).unwrap();
-    assert!(added.proposal_set_aside);
+    assert_eq!(added.proposal_set_aside, Some(first));
     assert!(s.proposal().is_none());
 
     proposed(&mut s);
     let renamed = s.change_track(TrackChange::Rename { track: "Bass", name: "Low end" }).unwrap();
-    assert!(!renamed.proposal_set_aside);
+    assert_eq!(renamed.proposal_set_aside, None);
     assert!(s.proposal().is_some());
 }
 
@@ -668,26 +666,26 @@ fn duplicating_the_track_a_proposal_writes_to_keeps_it_open_and_accepting_it_wri
 }
 
 #[test]
-fn the_model_duplicating_a_track_or_changing_its_sound_keeps_an_open_proposal_and_says_none_was_discarded() {
+fn the_model_duplicating_a_track_or_changing_its_sound_keeps_an_open_proposal_and_sets_none_aside() {
     let (mut s, _) = synth_bass_lead_with_the_bass_muted_at_half_volume_holding_c4_and_e4();
     let id = s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 G4 1/4 v100")).unwrap().id;
 
     let duplicated = s.change_track(TrackChange::Duplicate { track: "Synth", name: None }).unwrap();
     let sound_changed = s.change_track(TrackChange::SetSound { track: "Synth", sound: "organ" }).unwrap();
 
-    assert!(!duplicated.proposal_set_aside);
-    assert!(!sound_changed.proposal_set_aside);
+    assert_eq!(duplicated.proposal_set_aside, None);
+    assert_eq!(sound_changed.proposal_set_aside, None);
     assert_eq!(s.proposal().map(|p| p.id), Some(id));
 }
 
 #[test]
-fn the_model_is_told_when_a_change_to_or_from_the_kit_discarded_a_proposal_for_that_track() {
+fn the_model_is_told_which_proposal_for_the_track_a_change_to_or_from_the_kit_set_aside() {
     let mut s = just_synth();
-    s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 C4 1/4 v100")).unwrap();
+    let id = s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 C4 1/4 v100")).unwrap().id;
 
     let changed = s.change_track(TrackChange::SetSound { track: "Synth", sound: "drums" }).unwrap();
 
-    assert!(changed.proposal_set_aside);
+    assert_eq!(changed.proposal_set_aside, Some(id));
     assert!(s.proposal().is_none());
 }
 

@@ -141,7 +141,7 @@ describe("an edit Claude makes", () => {
     expect(SYSTEM_PROMPT).toContain(
       "The block also says when the user tried to accept the open change and it could not be applied, with the app's reason: the proposal is still open and the music is unchanged.",
     );
-    expect(SYSTEM_PROMPT).toContain("propose it again against the notes as they are now, which replaces the open one");
+    expect(SYSTEM_PROMPT).toContain("propose it again against the notes as they are now, which sets the open one aside");
   });
 
   it("is summed up by Claude from the counts its card shows", () => {

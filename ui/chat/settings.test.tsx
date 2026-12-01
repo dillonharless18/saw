@@ -210,9 +210,25 @@ describe("what Claude can do to the project", () => {
     const optional = schemas.flatMap((schema) => Object.keys(schema.properties).filter((name) => !schema.required.includes(name)));
 
     expect(provider.requests[0].tools.map((tool) => tool.name)).toContain("set_aside_proposals");
+    expect(schemas).toHaveLength(11);
     expect(schemas.length).toBeLessThanOrEqual(MOST_STRICT_TOOLS);
     expect(optional).toEqual([]);
     expect(ofMoreThanOneType.length).toBeLessThanOrEqual(MOST_FIELDS_OF_MORE_THAN_ONE_TYPE);
+  });
+
+  it("is told, in the prompt and in every tool, that a proposal it closes is set aside, never that it is discarded or replaced", async () => {
+    const { provider, user } = await renderApp();
+    await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
+    const everyToolInWords = provider.requests[0].tools.map((tool) => JSON.stringify(tool));
+
+    for (const guidance of [SYSTEM_PROMPT, ...everyToolInWords]) {
+      expect(guidance).not.toMatch(/discard/i);
+      expect(guidance).not.toMatch(/replaces? (a|the) proposal|replaces the open one|replace this proposal|in place of one that is still open/i);
+    }
+    expect(SYSTEM_PROMPT).toContain("call write_notes again; the new proposal sets the open one aside (the user can bring it back)");
+    expect(SYSTEM_PROMPT).toContain("Set extend to false to start a new proposal, which sets the open one aside (the user can bring it back)");
+    expect(SYSTEM_PROMPT).toContain("Adding or deleting a track sets a proposal of yours that is still open aside (the user can bring it back)");
+    expect(SYSTEM_PROMPT).toContain("A split sets a proposal of yours that is still open aside (the user can bring it back)");
   });
 
   it("is told about the key: to stay in it, and that it can set it", () => {

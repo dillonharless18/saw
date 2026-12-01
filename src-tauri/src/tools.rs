@@ -77,18 +77,33 @@ fn done_words(changes: &[String]) -> String {
     )
 }
 
-const PROPOSAL_PAST_THE_NEW_END_DISCARDED: &str =
-    " The change you had proposed was discarded, because it reached beyond the project's new end; tell the user.";
+fn set_aside_in_words(set_aside: Option<u32>) -> String {
+    set_aside
+        .map(|id| format!(" The proposal that was open (number {id}) was set aside; the user can bring it back."))
+        .unwrap_or_default()
+}
+
+fn cut_off_in_words(set_aside: Option<u32>) -> String {
+    set_aside
+        .map(|id| {
+            format!(
+                " The proposal that was open (number {id}) was set aside, because it reached beyond the project's new \
+                 end; the user can bring it back once the project is long enough again."
+            )
+        })
+        .unwrap_or_default()
+}
+
+fn set_aside_by_proposing(open_before: Option<u32>, open_now: Option<&Proposal>) -> Option<u32> {
+    open_before.filter(|before| open_now.map(|now| now.id) != Some(*before))
+}
 
 fn settings_summary(change: &SettingsChange, key: Option<KeyChange>) -> String {
     let mut summary = done_words(&change.changes);
     if let Some(KeyChange::Set(key)) = key {
         summary.push_str(&format!(" The project is in {}.", key.described()));
     }
-    if change.proposal_set_aside {
-        summary.push_str(PROPOSAL_PAST_THE_NEW_END_DISCARDED);
-    }
-    summary
+    summary + &cut_off_in_words(change.proposal_set_aside)
 }
 
 impl SettingsResult {
@@ -249,22 +264,21 @@ impl NotesToTransform {
     }
 }
 
-const TRANSFORM_REPLACED_THE_OPEN_PROPOSAL: &str =
-    " It took the place of the proposal that was open, whatever that held: write again anything of it that \
-             is still wanted (write_notes calls made after this one join it).";
-
-fn transform_summary(proposed: &Variation, done: &str, replaced_a_proposal: bool) -> String {
-    let mut summary = format!(
+fn transform_summary(proposed: &Variation, done: &str) -> String {
+    format!(
         "Proposed: {} note(s) {done}; every other note is untouched.{} The user sees the proposal in their editor, \
          can hear it, and decides whether to accept it. The music has not changed, so another \
-         transform_notes call would start again from the music as it is and replace this proposal.",
+         transform_notes call would start again from the music as it is and set this proposal aside.",
         proposed.notes_changed(),
         on_the_card(proposed),
-    );
-    if replaced_a_proposal {
-        summary.push_str(TRANSFORM_REPLACED_THE_OPEN_PROPOSAL);
-    }
-    summary
+    )
+}
+
+fn notes_transformed(session: &mut Session, chosen: &NotesToTransform, transform: Transform) -> Result<String, String> {
+    let open_before = session.proposal().map(|open| open.id);
+    let proposed = session.transform_notes(chosen.target(), transform).map_err(|e| e.to_string())?;
+    let summary = transform_summary(proposed.chosen(), &what_the_transform_did(transform));
+    Ok(summary + &set_aside_in_words(set_aside_by_proposing(open_before, session.proposal())))
 }
 
 #[tauri::command]
@@ -277,12 +291,8 @@ pub(crate) fn transform_notes(state: tauri::State<'_, AppState>, request: NotesT
         transform,
     } = request;
     let chosen = NotesToTransform::asked(notes, track, start_bar, end_bar)?;
-    let transform = Transform::from(transform);
-    let done = what_the_transform_did(transform);
     let mut session = lock(&state.session, "session")?;
-    let replaced = session.proposal().is_some();
-    let proposal = session.transform_notes(chosen.target(), transform).map_err(|e| e.to_string())?;
-    let summary = transform_summary(proposal.chosen(), &done, replaced);
+    let summary = notes_transformed(&mut session, &chosen, Transform::from(transform))?;
     play_session(&state, &session)?;
     Ok(WriteResult::of(summary, &session))
 }
@@ -321,27 +331,25 @@ impl TrackChangeDto {
 
 const NEW_TRACK_HAS_NO_NOTES: &str =
     " It has no notes yet: propose some with write_notes, naming the track as it is named here.";
-fn proposal_discarded_by_this_change_to(what: &str) -> String {
-    format!(" The change you had proposed was discarded by this change to the {what}; propose it again if it is still wanted, and tell the user.")
-}
 
 fn track_change_summary(made: &SettingsChange, added_a_track: bool) -> String {
     let mut summary = done_words(&made.changes);
     if added_a_track {
         summary.push_str(NEW_TRACK_HAS_NO_NOTES);
     }
-    if made.proposal_set_aside {
-        summary.push_str(&proposal_discarded_by_this_change_to("tracks"));
-    }
-    summary
+    summary + &set_aside_in_words(made.proposal_set_aside)
+}
+
+fn track_changed(session: &mut Session, change: &TrackChangeDto) -> Result<(String, SettingsChange), String> {
+    let made = session.change_track(change.as_asked()).map_err(|e| e.to_string())?;
+    Ok((track_change_summary(&made, change.adds_a_track()), made))
 }
 
 #[tauri::command]
 pub(crate) fn change_track(state: tauri::State<'_, AppState>, change: TrackChangeDto) -> Result<SettingsResult, String> {
     let mut session = lock(&state.session, "session")?;
-    let made = session.change_track(change.as_asked()).map_err(|e| e.to_string())?;
+    let (summary, made) = track_changed(&mut session, &change)?;
     play_session(&state, &session)?;
-    let summary = track_change_summary(&made, change.adds_a_track());
     Ok(SettingsResult::of(summary, made, &session))
 }
 
@@ -362,11 +370,7 @@ impl ClipChangeDto {
 }
 
 fn clip_change_summary(made: &SettingsChange) -> String {
-    let mut summary = done_words(&made.changes);
-    if made.proposal_set_aside {
-        summary.push_str(&proposal_discarded_by_this_change_to("clips"));
-    }
-    summary
+    done_words(&made.changes) + &set_aside_in_words(made.proposal_set_aside)
 }
 
 #[tauri::command]
@@ -469,11 +473,18 @@ fn copy_summary(copied: &BarsCopied) -> String {
     summary
 }
 
+fn bars_copied(session: &mut Session, copy: &BarsCopyDto) -> Result<String, String> {
+    let open_before = session.proposal().map(|open| open.id);
+    let copied = session.copy_bars(copy.as_copy()).map_err(|e| e.to_string())?;
+    Ok(copy_summary(&copied)
+        + &copied_on_the_card(session.proposal(), copy.variation.as_deref())
+        + &set_aside_in_words(set_aside_by_proposing(open_before, session.proposal())))
+}
+
 #[tauri::command]
 pub(crate) fn copy_bars(state: tauri::State<'_, AppState>, copy: BarsCopyDto) -> Result<WriteResult, String> {
     let mut session = lock(&state.session, "session")?;
-    let copied = session.copy_bars(copy.as_copy()).map_err(|e| e.to_string())?;
-    let summary = copy_summary(&copied) + &copied_on_the_card(session.proposal(), copy.variation.as_deref());
+    let summary = bars_copied(&mut session, &copy)?;
     play_session(&state, &session)?;
     Ok(WriteResult::of(summary, &session))
 }
@@ -564,11 +575,17 @@ fn write_summary(proposal: Option<&Proposal>, tracks: &[Track], write: &NotesWri
     ))
 }
 
+fn notes_written(session: &mut Session, write: &NotesWriteDto) -> Result<String, String> {
+    let open_before = session.proposal().map(|open| open.id);
+    session.write_notes(write.as_write()).map_err(|e| e.to_string())?;
+    let summary = write_summary(session.proposal(), session.project().tracks(), write)?;
+    Ok(summary + &set_aside_in_words(set_aside_by_proposing(open_before, session.proposal())))
+}
+
 #[tauri::command]
 pub(crate) fn write_notes(state: tauri::State<'_, AppState>, write: NotesWriteDto) -> Result<WriteResult, String> {
     let mut session = lock(&state.session, "session")?;
-    session.write_notes(write.as_write()).map_err(|e| e.to_string())?;
-    let summary = write_summary(session.proposal(), session.project().tracks(), &write)?;
+    let summary = notes_written(&mut session, &write)?;
     play_session(&state, &session)?;
     Ok(WriteResult::of(summary, &session))
 }
@@ -943,7 +960,11 @@ mod tests {
         );
     }
 
-    fn settings_change(changes: &[&str], proposal_set_aside: bool) -> SettingsChange {
+    const SET_ASIDE: u32 = 6;
+
+    const SIX_SET_ASIDE: &str = " The proposal that was open (number 6) was set aside; the user can bring it back.";
+
+    fn settings_change(changes: &[&str], proposal_set_aside: Option<u32>) -> SettingsChange {
         SettingsChange {
             step: 7,
             changes: changes.iter().map(|c| c.to_string()).collect(),
@@ -954,11 +975,11 @@ mod tests {
     #[test]
     fn a_settings_summary_lists_the_changes_and_says_they_can_be_undone() {
         assert_eq!(
-            settings_summary(&settings_change(&["Length 4 → 8 bars", "Tempo 120 → 90 bpm"], false), None),
+            settings_summary(&settings_change(&["Length 4 → 8 bars", "Tempo 120 → 90 bpm"], None), None),
             "Done: Length 4 → 8 bars; Tempo 120 → 90 bpm. It took effect at once; the user sees it in the chat and can undo it."
         );
         assert_eq!(
-            settings_summary(&settings_change(&["No key"], false), Some(KeyChange::Clear)),
+            settings_summary(&settings_change(&["No key"], None), Some(KeyChange::Clear)),
             "Done: No key. It took effect at once; the user sees it in the chat and can undo it."
         );
     }
@@ -967,34 +988,35 @@ mod tests {
     fn a_key_just_set_is_spelt_out_so_the_notes_written_next_are_written_from_it_not_from_memory() {
         let a_minor = Key::named(9, "minor").unwrap();
         assert_eq!(
-            settings_summary(&settings_change(&["Key A minor"], false), Some(KeyChange::Set(a_minor))),
+            settings_summary(&settings_change(&["Key A minor"], None), Some(KeyChange::Set(a_minor))),
             "Done: Key A minor. It took effect at once; the user sees it in the chat and can undo it. \
              The project is in A minor (C D E F G A B)."
         );
     }
 
     #[test]
-    fn a_settings_summary_tells_the_model_its_proposal_past_the_new_end_was_discarded() {
+    fn a_settings_summary_tells_the_model_which_proposal_past_the_new_end_was_set_aside_and_when_it_can_come_back() {
         assert_eq!(
-            settings_summary(&settings_change(&["Length 8 → 4 bars"], true), None),
+            settings_summary(&settings_change(&["Length 8 → 4 bars"], Some(SET_ASIDE)), None),
             "Done: Length 8 → 4 bars. It took effect at once; the user sees it in the chat and can undo it. \
-             The change you had proposed was discarded, because it reached beyond the project's new end; tell the user."
+             The proposal that was open (number 6) was set aside, because it reached beyond the project's new end; \
+             the user can bring it back once the project is long enough again."
         );
     }
 
     #[test]
     fn a_settings_answer_carries_the_changes_and_the_step() {
-        let answer = SettingsResult::of("summary".to_string(), settings_change(&["Tempo 120 → 90 bpm"], false), &demo_session());
+        let answer = SettingsResult::of("summary".to_string(), settings_change(&["Tempo 120 → 90 bpm"], None), &demo_session());
         assert_eq!((answer.summary.as_str(), answer.changes, answer.step), ("summary", vec!["Tempo 120 → 90 bpm".to_string()], 7));
     }
 
     #[test]
-    fn a_split_from_the_model_becomes_the_cores_and_its_summary_says_when_it_set_a_proposal_aside() {
+    fn a_split_from_the_model_becomes_the_cores_and_its_summary_says_which_proposal_it_set_aside() {
         let split: ClipChangeDto = serde_json::from_str(r#"{"type":"split","track":"Bass","bar":9}"#).expect("the model's words for a split");
         assert_eq!(split.as_asked(), ClipChange::Split { track: "Bass", bar: 9 });
         let card = "Split \"Bass\" (bars 1 to 16) into bars 1 to 8 and 9 to 16";
-        assert_eq!(clip_change_summary(&settings_change(&[card], false)), done_words(&[card.to_string()]));
-        assert!(clip_change_summary(&settings_change(&[card], true)).ends_with(&proposal_discarded_by_this_change_to("clips")));
+        assert_eq!(clip_change_summary(&settings_change(&[card], None)), done_words(&[card.to_string()]));
+        assert_eq!(clip_change_summary(&settings_change(&[card], Some(SET_ASIDE))), done_words(&[card.to_string()]) + SIX_SET_ASIDE);
     }
 
     #[test]
@@ -1027,25 +1049,41 @@ mod tests {
     #[test]
     fn a_track_change_summary_says_a_new_track_has_no_notes_yet() {
         assert_eq!(
-            track_change_summary(&settings_change(&["Added the track \"Bass\""], false), true),
+            track_change_summary(&settings_change(&["Added the track \"Bass\""], None), true),
             "Done: Added the track \"Bass\". It took effect at once; the user sees it in the chat and can undo it. \
              It has no notes yet: propose some with write_notes, naming the track as it is named here."
         );
         assert_eq!(
-            track_change_summary(&settings_change(&["Renamed"], false), false),
+            track_change_summary(&settings_change(&["Renamed"], None), false),
             "Done: Renamed. It took effect at once; the user sees it in the chat and can undo it."
         );
     }
 
     #[test]
-    fn a_track_change_summary_says_when_the_change_discarded_the_proposal() {
+    fn a_track_change_summary_says_which_proposal_the_change_set_aside() {
         assert_eq!(
-            track_change_summary(&settings_change(&["Added the track \"Bass\""], true), true),
+            track_change_summary(&settings_change(&["Added the track \"Bass\""], Some(SET_ASIDE)), true),
             "Done: Added the track \"Bass\". It took effect at once; the user sees it in the chat and can undo it. \
              It has no notes yet: propose some with write_notes, naming the track as it is named here. \
-             The change you had proposed was discarded by this change to the tracks; propose it again if it \
-             is still wanted, and tell the user."
+             The proposal that was open (number 6) was set aside; the user can bring it back."
         );
+    }
+
+    fn track_changed_over_an_open_proposal(change: &str) -> (u32, String) {
+        let mut session = demo_session();
+        session.change_track(TrackChange::Add { name: None, sound: "bass" }).unwrap();
+        let open = session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap().id;
+        (open, track_changed(&mut session, &track_change(change)).unwrap().0)
+    }
+
+    #[test]
+    fn claudes_track_added_or_deleted_over_an_open_proposal_says_it_set_that_one_aside_and_a_rename_says_nothing() {
+        for change in [r#"{"type":"add","name":null,"sound":"organ"}"#, r#"{"type":"delete","track":"Bass"}"#] {
+            let (open, told) = track_changed_over_an_open_proposal(change);
+            assert!(says_it_set_aside(&told, open), "{told}");
+        }
+        let (_, renamed) = track_changed_over_an_open_proposal(r#"{"type":"rename","track":"Bass","name":"Low end"}"#);
+        assert!(!renamed.contains("set aside"), "{renamed}");
     }
 
     fn notes_to_transform(json: &str) -> Result<NotesToTransform, String> {
@@ -1089,15 +1127,28 @@ mod tests {
         let bar_1 = TransformTarget::Bars { track: "Synth", start_bar: 1, end_bar: 1 };
         let proposed = session.transform_notes(bar_1, transform).unwrap().chosen().clone();
         assert_eq!(
-            transform_summary(&proposed, &done, false),
+            transform_summary(&proposed, &done),
             "Proposed: 9 note(s) transposed down by 3 semitone(s); every other note is untouched. The card shows: \
              \"Synth\": 9 note(s) (9 transposed). The user sees the proposal in their editor, can hear it, and decides whether to accept it. The music has not changed, so \
-             another transform_notes call would start again from the music as it is and replace this proposal."
+             another transform_notes call would start again from the music as it is and set this proposal aside."
         );
-        assert!(transform_summary(&proposed, &done, true).ends_with(
-            " It took the place of the proposal that was open, whatever that held: write again anything of it that \
-             is still wanted (write_notes calls made after this one join it)."
-        ));
+    }
+
+    fn transpose_bar_1(session: &mut Session) -> Result<String, String> {
+        let up = Transform::Transpose { semitones: 2 };
+        notes_transformed(session, &NotesToTransform::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1 }, up)
+    }
+
+    #[test]
+    fn a_transform_over_an_open_proposal_says_it_set_that_one_aside_and_one_with_none_open_says_nothing() {
+        let mut session = demo_session();
+        let alone = transpose_bar_1(&mut session).unwrap();
+        let open = session.proposal().unwrap().id;
+
+        let over = transpose_bar_1(&mut session).unwrap();
+
+        assert!(!alone.contains("was set aside"), "{alone}");
+        assert_eq!(over, alone + &format!(" The proposal that was open (number {open}) was set aside; the user can bring it back."));
     }
 
     #[test]
@@ -1208,11 +1259,6 @@ mod tests {
         }
     }
 
-    fn written(session: &mut Session, write: &NotesWriteDto) -> Result<String, String> {
-        session.write_notes(write.as_write()).map_err(|e| e.to_string())?;
-        write_summary(session.proposal(), session.project().tracks(), write)
-    }
-
     #[test]
     fn the_models_words_for_a_write_are_the_ones_read_here() {
         let write: NotesWriteDto = serde_json::from_str(
@@ -1238,7 +1284,7 @@ mod tests {
     fn a_write_summary_counts_the_notes_written_and_those_they_replace() {
         let mut session = demo_session();
         assert_eq!(
-            written(&mut session, &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, None, None)),
+            notes_written(&mut session, &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, None, None)),
             Ok("Proposed on the track \"Synth\": 2 note(s) in place of the 9 that start there now. The user sees the \
                 proposal in their editor, can hear it, and decides whether to accept it. The music has not changed. The \
                 card shows: \"Synth\": 11 note(s) (2 new, 9 removed)."
@@ -1249,9 +1295,9 @@ mod tests {
     #[test]
     fn a_write_summary_names_the_variation_written_by_its_trimmed_label() {
         let mut session = demo_session();
-        let first = written(&mut session, &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, Some("Busy"), None)).unwrap();
+        let first = notes_written(&mut session, &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, Some("Busy"), None)).unwrap();
         let id = session.proposal().unwrap().id;
-        let second = written(&mut session, &notes_write("Synth", 1, "1.1.000 A3 1/1 v80", Some(" Sparse "), Some(id))).unwrap();
+        let second = notes_written(&mut session, &notes_write("Synth", 1, "1.1.000 A3 1/1 v80", Some(" Sparse "), Some(id))).unwrap();
         assert_eq!(
             first,
             "Proposed on the track \"Synth\": 2 note(s) in place of the 9 that start there now. It is variation \"Busy\" of \
@@ -1270,16 +1316,61 @@ mod tests {
     fn a_write_joining_another_tracks_proposal_names_every_track_the_variation_changes() {
         let mut session = demo_session();
         session.change_track(TrackChange::Add { name: None, sound: "bass" }).unwrap();
-        written(&mut session, &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, None, None)).unwrap();
+        notes_written(&mut session, &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, None, None)).unwrap();
         let id = session.proposal().unwrap().id;
         assert_eq!(
-            written(&mut session, &notes_write("Bass", 1, "1.1.000 A1 1/1 v100", None, Some(id))),
+            notes_written(&mut session, &notes_write("Bass", 1, "1.1.000 A1 1/1 v100", None, Some(id))),
             Ok("Proposed on the track \"Bass\": 1 note(s) in place of the 0 that start there now. It is one with what is \
                 already proposed for other tracks: together they change \"Synth\", \"Bass\". The user sees the proposal \
                 in their editor, can hear it, and decides whether to accept it. The music has not changed. The card \
                 shows: \"Synth\": 11 note(s) (2 new, 9 removed); \"Bass\": 1 note(s) (1 new)."
                 .to_string())
         );
+    }
+
+    fn says_it_set_aside(told: &str, open: u32) -> bool {
+        told.ends_with(&format!(" The proposal that was open (number {open}) was set aside; the user can bring it back."))
+    }
+
+    #[test]
+    fn a_write_that_starts_a_new_proposal_over_an_open_one_says_it_set_that_one_aside_and_one_that_joins_says_nothing() {
+        let mut session = demo_session();
+        let first = notes_written(&mut session, &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, None, None)).unwrap();
+        let open = session.proposal().unwrap().id;
+
+        let joined = notes_written(&mut session, &notes_write("Synth", 2, "2.1.000 G4 1/4 v100", None, Some(open))).unwrap();
+        let started = notes_written(&mut session, &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, None, None)).unwrap();
+
+        assert!(!first.contains("set aside"), "{first}");
+        assert!(!joined.contains("set aside"), "{joined}");
+        assert_eq!(started, first + &format!(" The proposal that was open (number {open}) was set aside; the user can bring it back."));
+    }
+
+    fn copy_bar_1_to_bar_2(into: Option<u32>) -> BarsCopyDto {
+        BarsCopyDto {
+            track: Some("Synth".to_string()),
+            from_start_bar: 1,
+            from_end_bar: 1,
+            to_start_bar: 2,
+            times: 1,
+            variation: None,
+            into,
+        }
+    }
+
+    #[test]
+    fn a_copy_that_starts_a_new_proposal_over_an_open_one_says_it_set_that_one_aside_and_one_that_joins_says_nothing() {
+        let mut session = demo_session();
+        let alone = bars_copied(&mut session, &copy_bar_1_to_bar_2(None)).unwrap();
+        let open = session.proposal().unwrap().id;
+
+        let joined = bars_copied(&mut session, &copy_bar_1_to_bar_2(Some(open))).unwrap();
+        let started = bars_copied(&mut session, &copy_bar_1_to_bar_2(None)).unwrap();
+
+        assert!(!alone.contains("set aside"), "{alone}");
+        assert!(!joined.contains("set aside"), "{joined}");
+        assert!(says_it_set_aside(&started, open), "{started}");
+        assert_eq!(session.proposal().map(|now| now.id), Some(open + 1));
     }
 
     #[test]
@@ -1337,10 +1428,10 @@ mod tests {
         let mut session = demo_session();
         session.change_track(TrackChange::Rename { track: "Synth", name: ODD_TRACK }).unwrap();
         session.change_track(TrackChange::Add { name: Some(ODD_OTHER), sound: "bass" }).unwrap();
-        written(&mut session, &notes_write(ODD_TRACK, 1, DEMO_BAR_1_REWRITE, Some(ODD_LABEL), None)).unwrap();
+        notes_written(&mut session, &notes_write(ODD_TRACK, 1, DEMO_BAR_1_REWRITE, Some(ODD_LABEL), None)).unwrap();
         let id = session.proposal().unwrap().id;
 
-        let summary = written(&mut session, &notes_write(ODD_OTHER, 1, "1.1.000 A1 1/1 v100", Some(ODD_LABEL), Some(id))).unwrap();
+        let summary = notes_written(&mut session, &notes_write(ODD_OTHER, 1, "1.1.000 A1 1/1 v100", Some(ODD_LABEL), Some(id))).unwrap();
 
         assert!(summary.starts_with(&format!("Proposed on the track {ODD_OTHER_QUOTED}: ")), "{summary}");
         assert!(summary.contains(&format!("together they change {ODD_TRACK_QUOTED}, {ODD_OTHER_QUOTED}.")), "{summary}");
@@ -1394,10 +1485,10 @@ mod tests {
     fn an_accept_names_the_selected_variation_only_when_the_open_proposal_offers_a_choice() {
         let mut session = demo_session();
         assert_eq!(variation_to_be_accepted(session.proposal(), 1), None);
-        written(&mut session, &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, Some("Busy"), None)).unwrap();
+        notes_written(&mut session, &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, Some("Busy"), None)).unwrap();
         let id = session.proposal().unwrap().id;
         assert_eq!(variation_to_be_accepted(session.proposal(), id), None, "one variation is no choice");
-        written(&mut session, &notes_write("Synth", 1, "1.1.000 A3 1/1 v80", Some("Sparse"), Some(id))).unwrap();
+        notes_written(&mut session, &notes_write("Synth", 1, "1.1.000 A3 1/1 v80", Some("Sparse"), Some(id))).unwrap();
         assert_eq!(variation_to_be_accepted(session.proposal(), id), Some("Busy".to_string()));
         session.select_variation(id, 1);
         assert_eq!(variation_to_be_accepted(session.proposal(), id), Some("Sparse".to_string()));

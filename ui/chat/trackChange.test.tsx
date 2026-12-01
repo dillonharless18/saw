@@ -7,7 +7,7 @@ import type { ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
 import { clipOverBars, createFakeBridge, SOUNDS, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { addNoteByHand, GUTTER, project, useFixedRollSize } from "../testing/rollFixture";
+import { addNoteByHand, click, GUTTER, onLow, project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
@@ -169,6 +169,19 @@ describe("a track Claude deletes", () => {
     expect(bridge.stepUndoCalls).toEqual([FIRST_STEP]);
     expect(trackNames()).toEqual(["Synth", "Bass", "Lead"]);
     expect(showing()).toBe("Bass");
+  });
+
+  it("lets go of its selected notes, as a hand delete does, so the card's Undo does not bring them back selected", async () => {
+    const { user } = await renderApp(deletes("Synth"), createFakeBridge(threeTracks));
+    await click(screen.getByLabelText("Piano roll"), onLow);
+    expect(screen.getByText("1 note selected")).toBeTruthy();
+    await askClaude(user, "delete the Synth track", "Deleted it.");
+    expect(showing()).toBe("Bass");
+
+    await user.click(within(await card()).getByRole("button", { name: "Undo" }));
+
+    expect(showing()).toBe("Synth");
+    expect(screen.queryByText("1 note selected")).toBeNull();
   });
 });
 

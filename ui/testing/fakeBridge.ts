@@ -322,7 +322,8 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
     const gone = tracks.find(named(change.track));
     const count = notes.filter((note) => note.trackId === gone?.id).length;
     const withIt = count === 0 ? ", which had no notes" : ` and its ${notesCounted(count)}`;
-    return { tracks: tracks.filter((t) => t !== gone), notes, line: `Deleted the track "${change.track}"${withIt}` };
+    const kept = notes.filter((note) => note.trackId !== gone?.id);
+    return { tracks: tracks.filter((t) => t !== gone), notes: kept, line: `Deleted the track "${change.track}"${withIt}` };
   },
   setSound: ({ tracks, notes }, change) => ({
     tracks: tracks.map((t) => (named(change.track)(t) ? { ...t, sound: change.sound } : t)),

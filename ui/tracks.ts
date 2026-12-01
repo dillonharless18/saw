@@ -112,6 +112,8 @@ export const firstNotShowing = (tracks: readonly TrackId[], showing: TrackId | n
 
 export type TrackToShow = (was: ProjectView, now: ProjectView, shownTrack: TrackId | null) => TrackId | null;
 
+export const neighbourAfter: TrackToShow = (was, now, shownTrack) => neighbourOf(was, now, shownTrack, "after");
+
 export function trackToShowAfter(was: ProjectView, now: ProjectView, shownTrack: TrackId | null, undone: boolean): TrackId | null {
   const stillThere = changedTracks(was, now).filter((id) => now.tracks.some((track) => track.id === id));
   return (

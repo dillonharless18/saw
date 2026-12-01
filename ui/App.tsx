@@ -37,7 +37,7 @@ import { KeyPicker } from "./KeyPicker";
 import { keyPressOf, textIsSelectedOnPage } from "./keyPress";
 import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
-import { firstNotShowing, neighbourOf, showTrack, trackToShowAfter, type TrackToShow } from "./tracks";
+import { firstNotShowing, neighbourAfter, showTrack, trackToShowAfter, type TrackToShow } from "./tracks";
 import { askingFirst, commandStep, keptTheProposal } from "./handStep";
 import { planView, type ViewChange, type ViewChanged, type ViewPlan } from "./viewChange";
 import { viewToPlan } from "./viewLookup";
@@ -436,10 +436,10 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     bridge.toggle().catch((error) => console.error("could not start or stop playback:", error));
   }, [bridge]);
 
-  const followChange = useCallback((project: ProjectView, trackToShow: TrackToShow) => {
+  const followChange = useCallback((project: ProjectView, pickTrack: TrackToShow) => {
     const { whole: was, shownTrack } = latest.current;
     setWhole(project);
-    const next = was ? trackToShow(was, project, shownTrack) : null;
+    const next = was ? pickTrack(was, project, shownTrack) : null;
     if (next !== null) setWantedTrack(next);
   }, []);
 
@@ -463,7 +463,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       });
   }, [bridge, followChange]);
 
-  const showClaudesChange = useCallback((project: ProjectView) => followChange(project, neighbourOf), [followChange]);
+  const showClaudesChange = useCallback(
+    (project: ProjectView) => {
+      followChange(project, neighbourAfter);
+      setPicked((current) => afterChange(current, { made: [], selectedBeforeUndone: undefined, notesNow: project.notes }));
+    },
+    [followChange],
+  );
 
   const chooseTrack = useCallback((trackId: number) => {
     if (trackId === latest.current.shownTrack) return;

@@ -780,7 +780,7 @@ pub(crate) fn clip_at(state: tauri::State<'_, AppState>, track_id: u32, tick: u6
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json};
+    use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json, rewrite_bar_1};
 
     #[test]
     fn a_refused_bring_back_gives_the_page_claudes_words_and_the_cards() {
@@ -1103,7 +1103,7 @@ mod tests {
     fn track_changed_over_an_open_proposal(change: &str) -> (u32, String) {
         let mut session = demo_session();
         session.change_track(TrackChange::Add { name: None, sound: "bass" }).unwrap();
-        let open = session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap().id;
+        let open = rewrite_bar_1(&mut session);
         (open, track_changed(&mut session, &track_change(change)).unwrap().0)
     }
 
@@ -1419,7 +1419,7 @@ mod tests {
     #[test]
     fn a_proposal_brought_back_is_told_with_what_its_card_shows() {
         let mut session = demo_session();
-        let id = session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap().id;
+        let id = rewrite_bar_1(&mut session);
         session.reject();
         let brought = session.bring_back(id).unwrap();
 
@@ -1482,7 +1482,7 @@ mod tests {
     #[test]
     fn known_bug_12_a_write_summary_with_no_part_for_the_written_track_is_an_error_though_the_write_was_made() {
         let mut session = demo_session();
-        session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap();
+        rewrite_bar_1(&mut session);
         assert_eq!(
             write_summary(session.proposal(), session.project().tracks(), &notes_write("Bass", 1, DEMO_BAR_1_REWRITE, None, None)),
             Err("the write left no part for its track".to_string())
@@ -1501,7 +1501,7 @@ mod tests {
     fn a_hand_check_refuses_one_accept_of_the_open_proposal_through_the_core_and_only_when_asked() {
         let spent = std::sync::atomic::AtomicBool::new(false);
         let mut session = demo_session();
-        let id = session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap().id;
+        let id = rewrite_bar_1(&mut session);
 
         assert_eq!(refused_for_a_hand_check(&mut session, id, false, &spent), Ok(()));
         assert_eq!(refused_for_a_hand_check(&mut session, id + 1, true, &spent), Ok(()));

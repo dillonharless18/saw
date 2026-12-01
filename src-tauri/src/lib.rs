@@ -1152,7 +1152,7 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json};
+    use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json, rewrite_bar_1};
     use saw_core::{Clip, NotesWrite, TrackChange, Transform, TransformTarget};
 
     fn edit(json: &str) -> Result<Command, String> {
@@ -1429,7 +1429,7 @@ mod tests {
     #[test]
     fn the_page_is_given_a_proposals_variations_parts_and_added_notes_with_their_own_values() {
         let mut session = demo_session();
-        session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap();
+        rewrite_bar_1(&mut session);
         let proposal = page_json(ProjectView::of(&session))["proposal"].clone();
         assert_eq!((proposal["id"].clone(), proposal["pickedForAll"].clone()), (serde_json::json!(1), serde_json::json!(0)));
         assert_eq!(proposal["variations"], serde_json::json!([{ "label": "" }]));
@@ -1457,7 +1457,7 @@ mod tests {
     #[test]
     fn the_page_is_told_why_the_open_proposal_could_not_be_applied() {
         let mut session = demo_session();
-        let id = session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap().id;
+        let id = rewrite_bar_1(&mut session);
         let not_applied = |session: &Session| page_json(ProjectView::of(session))["proposal"]["notApplied"].clone();
         assert!(not_applied(&session).is_null());
 
@@ -1476,7 +1476,7 @@ mod tests {
     #[test]
     fn the_pages_words_for_a_proposal_are_the_ones_written_here() {
         let mut session = demo_session();
-        session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap();
+        rewrite_bar_1(&mut session);
         let project = page_json(ProjectView::of(&session));
         let proposal = &project["proposal"];
         assert_eq!(keys_of(proposal), ["hearing", "id", "notApplied", "parts", "pickedForAll", "tracks", "variations"]);
@@ -1493,7 +1493,7 @@ mod tests {
     #[test]
     fn a_track_row_is_written_for_the_page_with_its_keys_in_this_order() {
         let mut session = demo_session();
-        session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap();
+        rewrite_bar_1(&mut session);
         let rows = rows_of(session.proposal().unwrap());
         assert_eq!(
             serde_json::to_string(&rows).unwrap(),
@@ -1681,7 +1681,7 @@ mod tests {
     #[test]
     fn a_hand_step_is_asked_about_as_the_step_the_edit_would_take() {
         let mut session = demo_session();
-        session.write_notes(saw_core::NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap();
+        rewrite_bar_1(&mut session);
         let synth = session.project().tracks()[0].id;
         let asked = |session: &Session, json: &str| session.would_set_aside(&hand_step_read(session.project(), json).unwrap());
 
@@ -1787,7 +1787,7 @@ mod tests {
     #[test]
     fn a_refused_edit_still_closes_the_open_proposal_so_what_sounds_can_change() {
         let mut session = demo_session();
-        session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap();
+        rewrite_bar_1(&mut session);
         let refused = session.edit(vec![Command::RemoveTrack { track: TrackId(99) }]);
         assert!(refused.is_err());
         assert!(session.proposal().is_none());

@@ -1,9 +1,13 @@
-use saw_core::{ClipId, NoteId, NoteRef, Project, Session};
+use saw_core::{ClipId, NoteId, NoteRef, NotesWrite, Project, Session};
 use serde::Serialize;
 
 use crate::{EditResult, NoteRefDto, ProjectView};
 
 pub(crate) const DEMO_BAR_1_REWRITE: &str = "1.1.000 C4 1/4 v100\n1.2.000 E4 1/4 v90";
+
+pub(crate) fn rewrite_bar_1(session: &mut Session) -> u32 {
+    session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap().id
+}
 
 pub(crate) fn keys_of(value: &serde_json::Value) -> Vec<&str> {
     value.as_object().expect("an object").keys().map(String::as_str).collect()

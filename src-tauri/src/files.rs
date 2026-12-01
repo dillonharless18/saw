@@ -385,7 +385,7 @@ fn all_but_the_foot_separator<T>(items: &[T]) -> &[T] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, keys_of, page_json};
+    use crate::testing::{demo_session, keys_of, page_json, rewrite_bar_1};
     use saw_core::storage::{PastProposal, Speaker};
     use saw_core::{Command, LiveSetting, MAX_SET_ASIDE_NOTES, NotesWrite, WhySetAside};
 
@@ -622,10 +622,6 @@ mod tests {
 
     fn a_card_for(id: u32) -> Vec<ChatEntry> {
         vec![ChatEntry { from: Speaker::Claude, text: "Here.".to_string(), proposal: Some(PastProposal::SetAside { id }), settings: Vec::new() }]
-    }
-
-    fn rewrite_bar_1(session: &mut Session) -> u32 {
-        session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap().id
     }
 
     fn kept_in(folder: &Path) -> Vec<(u32, WhySetAside)> {

@@ -11,10 +11,14 @@ import { createScriptedProvider } from "./testing/scriptedProvider";
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
-async function renderWithKeyboards(opened: KeyboardName[], bridge = createFakeBridge(project)) {
-  bridge.keyboardsOpened = opened;
+async function renderApp(bridge: ReturnType<typeof createFakeBridge>) {
   const provider = createScriptedProvider();
   await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
+}
+
+async function renderWithKeyboards(opened: KeyboardName[], bridge = createFakeBridge(project)) {
+  bridge.keyboardsOpened = opened;
+  await renderApp(bridge);
   return screen.findByRole("status", { name: "MIDI keyboard" });
 }
 
@@ -59,8 +63,7 @@ describe("the toolbar follows keyboards plugged in or out", () => {
     const bridge = createFakeBridge(project);
     let answer: (opened: KeyboardName[]) => void = () => {};
     bridge.keyboards = () => new Promise((resolve) => (answer = resolve));
-    const provider = createScriptedProvider();
-    await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
+    await renderApp(bridge);
 
     act(() => bridge.emitKeyboards(["SAW scale"]));
     await act(async () => answer([]));
@@ -71,8 +74,7 @@ describe("the toolbar follows keyboards plugged in or out", () => {
   it("shows no keyboard status while the first list fails, then the list the bridge sends", async () => {
     const bridge = createFakeBridge(project);
     bridge.keyboards = () => Promise.reject("no MIDI service");
-    const provider = createScriptedProvider();
-    await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
+    await renderApp(bridge);
 
     expect(screen.queryByRole("status", { name: "MIDI keyboard" })).toBeNull();
 

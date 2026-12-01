@@ -57,23 +57,27 @@ export interface RollRow {
   mark: RowMark;
 }
 
+function padRow(pad: { pitch: number; name: string }): RollRow {
+  return { pitch: pad.pitch, label: pad.name, band: "pad", mark: "none" };
+}
+
+function keyRow(pitch: number, key: { root: number; pitchClasses: readonly number[] } | null): RollRow {
+  return {
+    pitch,
+    label: pitch % 12 === 0 ? pitchName(pitch) : null,
+    band: BLACK_KEYS.has(pitch % 12) ? "black" : "white",
+    mark: rowInKey(pitch, key),
+  };
+}
+
 export function rollRows(
   range: PitchRange,
   key: { root: number; pitchClasses: readonly number[] } | null,
   pads: readonly { pitch: number; name: string }[] | null,
 ): RollRow[] {
-  if (pads) {
-    return [...pads].reverse().map((pad) => ({ pitch: pad.pitch, label: pad.name, band: "pad", mark: "none" }));
-  }
+  if (pads) return [...pads].reverse().map(padRow);
   const rows: RollRow[] = [];
-  for (let pitch = range.highPitch; pitch >= range.lowPitch; pitch--) {
-    rows.push({
-      pitch,
-      label: pitch % 12 === 0 ? pitchName(pitch) : null,
-      band: BLACK_KEYS.has(pitch % 12) ? "black" : "white",
-      mark: rowInKey(pitch, key),
-    });
-  }
+  for (let pitch = range.highPitch; pitch >= range.lowPitch; pitch--) rows.push(keyRow(pitch, key));
   return rows;
 }
 

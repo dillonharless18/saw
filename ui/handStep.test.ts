@@ -66,9 +66,10 @@ describe("a hand step leaves the page through the bridge call its path has alway
 
 const addNote: EditCommand = { type: "addNote", trackId: 1, pitch: 60, startTick: 0, durationTicks: 240, velocity: 100 };
 
-function userWho(answers: "discards" | "cancels", proposalOpen = true) {
+function userWho(answers: "discards" | "cancels", { proposalOpen = true, askingIsOn = true } = {}) {
   const asked: true[] = [];
   const ask: AskFirst = {
+    askingIsOn: () => askingIsOn,
     proposalOpen: () => proposalOpen,
     toDiscard: async () => {
       asked.push(true);
@@ -81,7 +82,18 @@ function userWho(answers: "discards" | "cancels", proposalOpen = true) {
 describe("a hand step with a proposal open asks first, when the core says it would set the proposal aside", () => {
   it("asks neither the core nor the user with no proposal open, and sends the step", async () => {
     const bridge = createFakeBridge(twoTracks);
-    const { ask, asked } = userWho("cancels", false);
+    const { ask, asked } = userWho("cancels", { proposalOpen: false });
+
+    await askingFirst(bridge, ask)(commandStep(addNote));
+
+    expect(bridge.wouldSetAsideCalls).toEqual([]);
+    expect(asked).toEqual([]);
+    expect(bridge.commands).toEqual([addNote]);
+  });
+
+  it("asks neither the core nor the user with asking turned off, and sends the step", async () => {
+    const bridge = createFakeBridge(twoTracks);
+    const { ask, asked } = userWho("cancels", { askingIsOn: false });
 
     await askingFirst(bridge, ask)(commandStep(addNote));
 

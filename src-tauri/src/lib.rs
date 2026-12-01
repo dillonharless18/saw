@@ -15,6 +15,7 @@ use tauri::menu::{Menu, MenuEvent};
 use tauri::{AppHandle, Emitter, Manager};
 use where_saved::WhereSaved;
 
+mod asking;
 mod files;
 mod menus;
 #[cfg(test)]
@@ -743,6 +744,7 @@ fn new_from_demo(state: tauri::State<'_, AppState>) -> Result<ProjectView, Strin
 enum MenuChoice<'a> {
     Quit,
     FileItem(&'a str),
+    AskingSwitch,
     NotOurs,
 }
 
@@ -751,6 +753,8 @@ fn menu_choice(id: &str) -> MenuChoice<'_> {
         MenuChoice::Quit
     } else if files::FILE_MENU_ITEMS.iter().any(|(item, _, _)| *item == id) {
         MenuChoice::FileItem(id)
+    } else if id == asking::MENU_ID {
+        MenuChoice::AskingSwitch
     } else {
         MenuChoice::NotOurs
     }
@@ -760,6 +764,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     match menu_choice(event.id().as_ref()) {
         MenuChoice::Quit => quit::quit_or_ask(app),
         MenuChoice::FileItem(id) => files::file_item_chosen(app, id),
+        MenuChoice::AskingSwitch => asking::asking_item_chosen(app),
         MenuChoice::NotOurs => {}
     }
 }
@@ -767,6 +772,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
 fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
     files::add_file_items(app, &menu)?;
+    asking::add_asking_item(app, &menu)?;
     quit::use_own_quit_item(app, &menu)?;
     Ok(menu)
 }
@@ -1089,6 +1095,8 @@ pub fn run() {
             files::launch_notice,
             files::set_window_title,
             quit::quit,
+            asking::asking_before_discarding,
+            asking::set_asking_before_discarding,
             scales,
             set_track_setting,
             set_others_shown,
@@ -1544,11 +1552,12 @@ mod tests {
     }
 
     #[test]
-    fn each_menu_id_is_ours_to_quit_or_a_file_item_or_not_ours() {
+    fn each_menu_id_is_ours_to_quit_a_file_item_the_asking_switch_or_not_ours() {
         assert_eq!(menu_choice("quit"), MenuChoice::Quit);
         for (id, _, _) in files::FILE_MENU_ITEMS {
             assert_eq!(menu_choice(id), MenuChoice::FileItem(id));
         }
+        assert_eq!(menu_choice("askBeforeDiscardingAProposal"), MenuChoice::AskingSwitch);
         assert_eq!(menu_choice("about"), MenuChoice::NotOurs);
         assert_eq!(menu_choice(""), MenuChoice::NotOurs);
     }

@@ -1,9 +1,12 @@
+import { useState } from "react";
+
 export interface DiscardProposalDialogProps {
-  onDiscard(): void;
+  onDiscard(dontAskAgain: boolean): void;
   onCancel(): void;
 }
 
 export function DiscardProposalDialog({ onDiscard, onCancel }: DiscardProposalDialogProps) {
+  const [dontAskAgain, setDontAskAgain] = useState(false);
   return (
     <div className="dialog-backdrop">
       <form
@@ -18,8 +21,12 @@ export function DiscardProposalDialog({ onDiscard, onCancel }: DiscardProposalDi
       >
         <strong>Discard the proposal?</strong>
         <p className="muted small">You can bring it back from its card in the chat.</p>
+        <label className="dialog-check small">
+          <input type="checkbox" checked={dontAskAgain} onChange={(event) => setDontAskAgain(event.target.checked)} />
+          Don't ask again
+        </label>
         <div className="dialog-actions">
-          <button type="button" onClick={onDiscard}>
+          <button type="button" onClick={() => onDiscard(dontAskAgain)}>
             Discard proposal
           </button>
           <button type="submit" className="primary" autoFocus>

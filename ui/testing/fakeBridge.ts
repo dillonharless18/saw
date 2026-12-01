@@ -500,6 +500,25 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         fake.requestQuit = () => {};
       };
     },
+    asking: true,
+    async askingBeforeDiscarding(): Promise<boolean> {
+      return fake.asking;
+    },
+    settingAskingCalls: [] as boolean[],
+    async setAskingBeforeDiscarding(asking: boolean): Promise<void> {
+      fake.settingAskingCalls.push(asking);
+      fake.asking = asking;
+    },
+    chooseAskingFromMenu: (_asking: boolean) => {},
+    onAskingBeforeDiscarding(callback: (asking: boolean) => void) {
+      fake.chooseAskingFromMenu = (asking) => {
+        fake.asking = asking;
+        callback(asking);
+      };
+      return () => {
+        fake.chooseAskingFromMenu = () => {};
+      };
+    },
     chooseFromFileMenu: (_item: FileMenuItem) => {},
     onFileMenu(callback: (item: FileMenuItem) => void) {
       fake.chooseFromFileMenu = callback;

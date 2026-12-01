@@ -489,8 +489,31 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       ),
     [],
   );
+  const asking = useRef(true);
+  useEffect(() => {
+    bridge
+      .askingBeforeDiscarding()
+      .then((on) => {
+        asking.current = on;
+      })
+      .catch((error) => console.error("could not read whether to ask before discarding a proposal:", error));
+    return bridge.onAskingBeforeDiscarding((on) => {
+      asking.current = on;
+    });
+  }, [bridge]);
+  const stopAsking = useCallback(() => {
+    asking.current = false;
+    bridge
+      .setAskingBeforeDiscarding(false)
+      .catch((error) => console.error("could not turn off asking before discarding a proposal:", error));
+  }, [bridge]);
   const handStep = useMemo(
-    () => askingFirst(bridge, { proposalOpen: () => Boolean(latest.current.whole?.proposal), toDiscard: askToDiscard }),
+    () =>
+      askingFirst(bridge, {
+        askingIsOn: () => asking.current,
+        proposalOpen: () => Boolean(latest.current.whole?.proposal),
+        toDiscard: askToDiscard,
+      }),
     [bridge, askToDiscard],
   );
   const edit = useCallback((command: EditCommand) => show(handStep(commandStep(command))), [handStep, show]);
@@ -995,7 +1018,15 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           onCancel={() => opening || setCreating(false)}
         />
       )}
-      {discardAnswer && <DiscardProposalDialog onDiscard={() => discardAnswer(true)} onCancel={() => discardAnswer(false)} />}
+      {discardAnswer && (
+        <DiscardProposalDialog
+          onDiscard={(dontAskAgain) => {
+            if (dontAskAgain) stopAsking();
+            discardAnswer(true);
+          }}
+          onCancel={() => discardAnswer(false)}
+        />
+      )}
       {leaving && (
         <UnsavedChangesDialog
           name={projectName}

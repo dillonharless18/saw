@@ -22,6 +22,7 @@ export function sendHandStep(bridge: Bridge, step: HandStep): Promise<EditResult
 }
 
 export interface AskFirst {
+  askingIsOn(): boolean;
   proposalOpen(): boolean;
   toDiscard(): Promise<boolean>;
 }
@@ -31,7 +32,7 @@ export const KEPT_THE_PROPOSAL: unknown = Object.freeze(new Error("the user kept
 export const keptTheProposal = (error: unknown): boolean => error === KEPT_THE_PROPOSAL;
 
 const wouldSetItAside = async (bridge: Bridge, step: HandStep, ask: AskFirst) =>
-  ask.proposalOpen() && (await bridge.wouldSetAside(step));
+  ask.askingIsOn() && ask.proposalOpen() && (await bridge.wouldSetAside(step));
 
 export const askingFirst =
   (bridge: Bridge, ask: AskFirst) =>

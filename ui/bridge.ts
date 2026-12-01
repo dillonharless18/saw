@@ -366,6 +366,9 @@ export interface Bridge {
   quit(): Promise<void>;
   onQuitRequested(callback: () => void): Unsubscribe;
   onFileMenu(callback: (item: FileMenuItem) => void): Unsubscribe;
+  askingBeforeDiscarding(): Promise<boolean>;
+  setAskingBeforeDiscarding(asking: boolean): Promise<void>;
+  onAskingBeforeDiscarding(callback: (asking: boolean) => void): Unsubscribe;
   scales(): Promise<ScaleInfo[]>;
   setTrackSetting(trackId: TrackId, setting: TrackSetting): Promise<ProjectView>;
   setOthersShown(shown: boolean): Promise<ProjectView>;
@@ -436,6 +439,9 @@ export const tauriBridge: Bridge = {
   quit: () => invoke<void>("quit"),
   onQuitRequested: (callback) => subscribe("quit-requested", () => callback()),
   onFileMenu: (callback) => subscribe<FileMenuItem>("file-menu", callback),
+  askingBeforeDiscarding: () => invoke<boolean>("asking_before_discarding"),
+  setAskingBeforeDiscarding: (asking) => invoke<void>("set_asking_before_discarding", { asking }),
+  onAskingBeforeDiscarding: (callback) => subscribe<boolean>("asking-before-discarding", callback),
   scales: () => invoke<ScaleInfo[]>("scales"),
   setTrackSetting: (trackId, setting) => invoke<ProjectView>("set_track_setting", { trackId, setting }),
   setOthersShown: (shown) => invoke<ProjectView>("set_others_shown", { shown }),

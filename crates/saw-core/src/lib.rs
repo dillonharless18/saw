@@ -217,6 +217,10 @@ impl Clip {
         (first, second)
     }
 
+    pub(crate) fn notes_starting_within(&self, clip_ticks: Range<u64>) -> usize {
+        self.notes().iter().filter(|(_, note)| clip_ticks.contains(&note.start_tick)).count()
+    }
+
     pub(crate) fn has_a_note_id_left(&self) -> bool {
         self.next_note_id < MAX_COUNTER
     }

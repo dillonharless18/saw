@@ -30,7 +30,12 @@ type Span = Pick<ClipView, "startTick" | "endTick">;
 
 const overlaps = (a: Span, b: Span) => a.startTick < b.endTick && b.startTick < a.endTick;
 
-const cannotCutYet = (landed: Span, other: Span) => overlaps(other, landed) && landed.endTick < other.endTick;
+const playedInFull = (clip: ClipView): Span => ({ startTick: clip.startTick, endTick: clip.startTick + clip.lengthTicks });
+
+const cannotCutYet = (landed: Span, other: ClipView) => {
+  const plays = playedInFull(other);
+  return overlaps(plays, landed) && landed.endTick < plays.endTick;
+};
 
 export function clipDrop(clip: ClipView, startTick: Tick, clips: readonly ClipView[]): ClipDrop {
   if (startTick === clip.startTick) return { kind: "stay" };

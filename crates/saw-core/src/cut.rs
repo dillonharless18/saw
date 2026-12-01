@@ -23,30 +23,36 @@ enum Under {
     NotYet,
 }
 
-fn under(placement: ClipPlacement, plays: &Range<u64>, covered: &Range<u64>) -> Under {
+fn under(placement: ClipPlacement, length_ticks: u64, covered: &Range<u64>) -> Under {
+    let plays = placement.start_tick..placement.to_timeline(length_ticks);
     let overlaps = plays.start < covered.end && covered.start < plays.end;
     if !overlaps {
         return Under::Untouched;
     }
-    let covers_its_start = covered.start <= plays.start;
     let covers_its_end = plays.end <= covered.end;
-    match (covers_its_start, covers_its_end) {
-        (true, true) => Under::Cut(Cut::TakenOut { placement }),
-        (false, true) => Under::Cut(Cut::Shortened {
-            placement,
-            length_ticks: covered.start - plays.start,
-        }),
+    let kept = placement.to_clip(covered.start, length_ticks).filter(|kept| *kept > 0);
+    match (kept, covers_its_end) {
+        (None, true) => Under::Cut(Cut::TakenOut { placement }),
+        (Some(length_ticks), true) => Under::Cut(Cut::Shortened { placement, length_ticks }),
         (_, false) => Under::NotYet,
     }
 }
 
-pub(crate) fn cuts_under(placed: &[(ClipPlacement, Range<u64>)], covered: Range<u64>, except: ClipPlacement) -> Result<Vec<Cut>, Vec<ClipPlacement>> {
-    let mut in_order: Vec<&(ClipPlacement, Range<u64>)> = placed.iter().filter(|(placement, _)| *placement != except).collect();
+fn under_the_moving_clip(placement: ClipPlacement, length_ticks: u64, covered: &Range<u64>) -> Under {
+    match under(placement, length_ticks, covered) {
+        Under::Untouched => Under::Untouched,
+        Under::Cut(_) | Under::NotYet => Under::NotYet,
+    }
+}
+
+pub(crate) fn cuts_under(placed: &[(ClipPlacement, u64)], covered: Range<u64>, except: ClipPlacement) -> Result<Vec<Cut>, Vec<ClipPlacement>> {
+    let mut in_order: Vec<&(ClipPlacement, u64)> = placed.iter().filter(|(placement, _)| *placement != except).collect();
     in_order.sort_by_key(|(placement, _)| placement.start_tick);
     let mut cuts = Vec::new();
     let mut not_yet = Vec::new();
-    for (placement, plays) in in_order {
-        match under(*placement, plays, &covered) {
+    for (placement, length_ticks) in in_order {
+        let judged = if placement.clip == except.clip { under_the_moving_clip } else { under };
+        match judged(*placement, *length_ticks, &covered) {
             Under::Untouched => {}
             Under::Cut(cut) => cuts.push(cut),
             Under::NotYet => not_yet.push(*placement),
@@ -61,10 +67,10 @@ mod tests {
     use crate::ClipId;
 
     const OTHER: ClipPlacement = ClipPlacement { clip: ClipId(1), start_tick: 100 };
-    const OTHER_PLAYS: Range<u64> = 100..200;
+    const OTHER_LENGTH: u64 = 100;
 
     fn under_other(covered: Range<u64>) -> Under {
-        under(OTHER, &OTHER_PLAYS, &covered)
+        under(OTHER, OTHER_LENGTH, &covered)
     }
 
     #[test]
@@ -100,7 +106,7 @@ mod tests {
     fn the_cuts_are_in_the_order_the_clips_start_and_leave_out_the_clip_excepted() {
         let first = ClipPlacement { clip: ClipId(2), start_tick: 0 };
         let moving = ClipPlacement { clip: ClipId(3), start_tick: 400 };
-        let placed = [(OTHER, OTHER_PLAYS), (moving, 400..500), (first, 0..100)];
+        let placed = [(OTHER, OTHER_LENGTH), (moving, 100), (first, 100)];
 
         assert_eq!(
             cuts_under(&placed, 50..450, moving),
@@ -109,8 +115,17 @@ mod tests {
     }
 
     #[test]
+    fn a_span_never_cuts_another_placement_of_the_clip_excepted() {
+        let moving = ClipPlacement { clip: OTHER.clip, start_tick: 400 };
+        let placed = [(OTHER, OTHER_LENGTH), (moving, OTHER_LENGTH)];
+
+        assert_eq!(cuts_under(&placed, 150..250, moving), Err(vec![OTHER]));
+        assert_eq!(cuts_under(&placed, 0..300, moving), Err(vec![OTHER]));
+    }
+
+    #[test]
     fn any_clip_that_cannot_be_cut_yet_is_named_instead_of_the_cuts() {
-        let placed = [(OTHER, OTHER_PLAYS)];
+        let placed = [(OTHER, OTHER_LENGTH)];
         let moving = ClipPlacement { clip: ClipId(3), start_tick: 400 };
 
         assert_eq!(cuts_under(&placed, 50..150, moving), Err(vec![OTHER]));

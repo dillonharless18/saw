@@ -75,6 +75,12 @@ describe("what a clip dropped means", () => {
     expect(clipDrop(verse, 5 * BAR, [...clips, fill])).toEqual({ kind: "landsOnClips", on: [chorus] });
   });
 
+  it("judges a clip reaching past the project's end by all its bars, as the core does", () => {
+    const outro = { ...clipOverBars(5, "Outro", 13, 8, BAR), endTick: LENGTH };
+
+    expect(clipDrop(verse, 14 * BAR, [verse, outro])).toEqual({ kind: "landsOnClips", on: [outro] });
+  });
+
   it("may overlap the bars it leaves", () => {
     expect(clipDrop(chorus, 10 * BAR, clips)).toEqual({ kind: "move", command: { type: "moveClip", clipId: chorus.id, startTick: 10 * BAR } });
   });

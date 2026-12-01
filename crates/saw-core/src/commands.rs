@@ -363,14 +363,24 @@ fn lands_on_clips_words(clip: &str, track: &str, to: &BarSpan, on: &[(String, Ba
     )
 }
 
-fn shortened_words(name: &str, plays: &BarSpan, to: &BarSpan, hidden_in: &BarSpan, hidden: usize) -> String {
-    let in_bars = if hidden_in.is_one_bar() { format!("bar {}", hidden_in.first) } else { format!("{} to {}", hidden_in.first, hidden_in.last) };
-    let hidden = match hidden {
+struct Shortened {
+    to: BarSpan,
+    hidden_in: BarSpan,
+    hidden: usize,
+}
+
+fn shortened_words(name: &str, plays: &BarSpan, shortened: &Shortened) -> String {
+    let in_bars = bars_without_the_word(&shortened.hidden_in);
+    let hidden = match shortened.hidden {
         0 => format!("it had no notes in {in_bars}"),
         1 => format!("its 1 note in {in_bars} is hidden, not deleted"),
         many => format!("its {many} notes in {in_bars} are hidden, not deleted"),
     };
-    format!("It cut {} ({}) to {}; {hidden}", quoted_name(name), span_words(plays), span_words(to))
+    format!("It cut {} ({}) to {}; {hidden}", quoted_name(name), span_words(plays), span_words(&shortened.to))
+}
+
+fn bars_without_the_word(span: &BarSpan) -> String {
+    if span.is_one_bar() { format!("bar {}", span.first) } else { format!("{} to {}", span.first, span.last) }
 }
 
 fn taken_out_words(name: &str, plays: &BarSpan, notes: usize) -> String {
@@ -593,6 +603,14 @@ impl NoteChange {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Landing {
+    track: TrackId,
+    from: ClipPlacement,
+    to: ClipPlacement,
+    pub(crate) cuts: Vec<Cut>,
+}
+
 #[derive(Debug)]
 pub(crate) struct ClipLookup {
     by_start: HashMap<TrackId, Option<SpansInOrder>>,
@@ -638,14 +656,6 @@ fn placements_by_start(project: &Project, track: &Track) -> Option<SpansInOrder>
 }
 
 type SpansInOrder = Vec<(Range<u64>, ClipPlacement)>;
-
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Landing {
-    track: TrackId,
-    from: ClipPlacement,
-    to: ClipPlacement,
-    pub(crate) cuts: Vec<Cut>,
-}
 type Applied = (Vec<NoteRef>, Command);
 type MaybeClipAt = (usize, ClipId, Option<Clip>);
 type TrackPlacements = (TrackId, Vec<ClipPlacement>);
@@ -933,7 +943,11 @@ impl Project {
     }
 
     fn cut_under(&self, track: &Track, covered: Range<u64>, except: ClipPlacement) -> Result<Vec<Cut>, Vec<ClipPlacement>> {
-        let placed: Vec<(ClipPlacement, Range<u64>)> = track.placements.iter().map(|placed| (*placed, self.ticks_played_by(*placed))).collect();
+        let placed: Vec<(ClipPlacement, u64)> = track
+            .placements
+            .iter()
+            .map(|placed| (*placed, self.clip(placed.clip).map_or(0, |clip| clip.length_ticks)))
+            .collect();
         cuts_under(&placed, covered, except)
     }
 
@@ -944,7 +958,7 @@ impl Project {
         for cut in cuts {
             match *cut {
                 Cut::Shortened { placement, length_ticks } => {
-                    let Some(place) = self.place_of_clip(placement.clip) else { continue };
+                    let place = self.place_of_clip(placement.clip).expect("a placed clip is in the list");
                     let clip = self.clip(placement.clip).expect("a placed clip is in the list");
                     shortened.push((place, placement.clip, Some(Clip { length_ticks, ..clip.clone() })));
                 }
@@ -956,32 +970,33 @@ impl Project {
         }
         let mut gone: Vec<MaybeClipAt> = taken_out
             .into_iter()
-            .filter(|clip| !self.still_played_once(*clip, track.id, &placements))
+            .filter(|clip| !self.still_placed(*clip, track.id, &placements))
             .filter_map(|clip| self.place_of_clip(clip).map(|place| (place, clip, None)))
             .collect();
         gone.sort_by_key(|(place, _, _)| std::cmp::Reverse(*place));
         (placements, shortened.into_iter().chain(gone).collect())
     }
 
-    fn still_played_once(&self, clip: ClipId, track: TrackId, its_placements: &[ClipPlacement]) -> bool {
+    fn still_placed(&self, clip: ClipId, track: TrackId, its_placements: &[ClipPlacement]) -> bool {
         let elsewhere = self.tracks.iter().filter(|t| t.id != track).flat_map(|t| &t.placements);
         its_placements.iter().chain(elsewhere).any(|placed| placed.clip == clip)
     }
 
     pub(crate) fn cut_in_words(&self, cut: &Cut) -> String {
         let placement = cut.placement();
-        let name = self.clip_name(placement.clip);
+        let Some(clip) = self.clip(placement.clip) else { return String::new() };
         let plays = self.bars_played_by(placement);
-        let notes = self.clip(placement.clip).map_or(&[][..], |clip| clip.notes());
         match *cut {
             Cut::Shortened { length_ticks, .. } => {
-                let was = self.clip(placement.clip).map_or(length_ticks, |clip| clip.length_ticks);
-                let hidden = notes.iter().filter(|(_, note)| (length_ticks..was).contains(&note.start_tick)).count();
-                let to = self.bars_of(placement.start_tick..placement.to_timeline(length_ticks));
-                let hidden_in = self.bars_of(placement.to_timeline(length_ticks)..placement.to_timeline(was));
-                shortened_words(&name, &plays, &to, &hidden_in, hidden)
+                let hidden = clip.notes_starting_within(length_ticks..clip.length_ticks);
+                let shortened = Shortened {
+                    to: self.bars_of(placement.start_tick..placement.to_timeline(length_ticks)),
+                    hidden_in: self.bars_of(placement.to_timeline(length_ticks)..placement.to_timeline(clip.length_ticks)),
+                    hidden,
+                };
+                shortened_words(clip.name(), &plays, &shortened)
             }
-            Cut::TakenOut { .. } => taken_out_words(&name, &plays, notes.len()),
+            Cut::TakenOut { .. } => taken_out_words(clip.name(), &plays, clip.notes().len()),
         }
     }
 

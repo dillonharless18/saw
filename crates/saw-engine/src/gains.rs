@@ -3,6 +3,7 @@ use std::ops::Mul;
 use crate::stereo::Stereo;
 
 const ARRIVED: f32 = 1e-5;
+const LEVEL_GLIDE_SECONDS: f32 = 0.01;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Gains {
@@ -43,7 +44,11 @@ impl Mul<Gains> for Stereo {
     }
 }
 
-fn glided(gain: f32, target: f32, glide: f32) -> f32 {
+pub(crate) fn level_glide(sample_rate: u32) -> f32 {
+    1.0 - (-1.0 / (LEVEL_GLIDE_SECONDS * sample_rate as f32)).exp()
+}
+
+pub(crate) fn glided(gain: f32, target: f32, glide: f32) -> f32 {
     let apart = target - gain;
     if apart.abs() < ARRIVED { target } else { gain + apart * glide }
 }

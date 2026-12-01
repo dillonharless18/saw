@@ -1,9 +1,7 @@
 use crate::LEVEL_SLOTS;
-use crate::gains::Gains;
+use crate::gains::{Gains, level_glide};
 use crate::route::Route;
 use crate::stereo::Stereo;
-
-const LEVEL_GLIDE_SECONDS: f32 = 0.01;
 
 pub struct ChannelStrips {
     gains: [Gains; LEVEL_SLOTS],
@@ -20,7 +18,7 @@ impl ChannelStrips {
             gains_before: [Gains::SILENT; LEVEL_SLOTS],
             signals: [Stereo::SILENCE; LEVEL_SLOTS],
             leftover: Stereo::SILENCE,
-            glide: 1.0 - (-1.0 / (LEVEL_GLIDE_SECONDS * sample_rate as f32)).exp(),
+            glide: level_glide(sample_rate),
         }
     }
 

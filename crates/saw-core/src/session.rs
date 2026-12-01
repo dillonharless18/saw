@@ -1051,7 +1051,7 @@ impl std::error::Error for ClipChangeError {}
 
 struct CardedStep {
     command: Command,
-    card: String,
+    lines: Vec<String>,
 }
 
 fn sound_called(word: &str) -> Result<Sound, TrackChangeError> {
@@ -1572,7 +1572,7 @@ impl Session {
         let card = format!("Added the track {} ({})", quoted_name(&name), sound.track_name());
         Ok(CardedStep {
             command: Command::AddTrack { name, sound },
-            card,
+            lines: vec![card],
         })
     }
 
@@ -1583,7 +1583,7 @@ impl Session {
         let card = format!("Duplicated the track {} as {} ({with})", quoted_name(of), quoted_name(&name));
         Ok(CardedStep {
             command: Command::DuplicateTrack { track: original.id, name },
-            card,
+            lines: vec![card],
         })
     }
 
@@ -1594,7 +1594,7 @@ impl Session {
                 track,
                 name: name.to_string(),
             },
-            card: format!("Renamed the track {} to {}", quoted_name(old), quoted_name(&track_name(name.trim()))),
+            lines: vec![format!("Renamed the track {} to {}", quoted_name(old), quoted_name(&track_name(name.trim())))],
         })
     }
 
@@ -1605,7 +1605,7 @@ impl Session {
         }
         Ok(CardedStep {
             command: Command::RemoveTrack { track: doomed.id },
-            card: deleted_card(name, all_notes_on(&self.project, doomed)),
+            lines: vec![deleted_card(name, all_notes_on(&self.project, doomed))],
         })
     }
 
@@ -1614,7 +1614,7 @@ impl Session {
         let now = sound_called(word)?;
         Ok(CardedStep {
             command: Command::SetTrackSound { track: was.id, sound: now },
-            card: format!("The track {} plays {} (it played {})", quoted_name(name), now.track_name(), was.sound.track_name()),
+            lines: vec![format!("The track {} plays {} (it played {})", quoted_name(name), now.track_name(), was.sound.track_name())],
         })
     }
 
@@ -1650,17 +1650,17 @@ impl Session {
     }
 
     fn make_track_step(&mut self, step: CardedStep) -> Result<SettingsChange, TrackChangeError> {
-        self.make_carded_step(step.command, step.card, WhySetAside::TrackChange)
+        self.make_carded_step(step.command, step.lines, WhySetAside::TrackChange)
             .map_err(TrackChangeError::Refused)?
             .ok_or(TrackChangeError::AlreadySo)
     }
 
-    fn make_carded_step(&mut self, command: Command, card: String, why: WhySetAside) -> Result<Option<SettingsChange>, CommandError> {
+    fn make_carded_step(&mut self, command: Command, lines: Vec<String>, why: WhySetAside) -> Result<Option<SettingsChange>, CommandError> {
         let open = self.proposal.as_ref().map(|open| open.id);
         self.edit_closing_for(vec![command], why)?;
         Ok(self.history.undo_step_id().map(|undo_step| SettingsChange {
             step: undo_step,
-            changes: vec![card],
+            changes: lines,
             proposal_set_aside: open.filter(|_| self.proposal.is_none()),
         }))
     }
@@ -1669,7 +1669,7 @@ impl Session {
         self.end_drag();
         let step = self.clip_step(change)?;
         self.refused_on_a_copy(&step.command).map_err(ClipChangeError::Refused)?;
-        let made = self.make_carded_step(step.command, step.card, WhySetAside::ClipChange).map_err(ClipChangeError::Refused)?;
+        let made = self.make_carded_step(step.command, step.lines, WhySetAside::ClipChange).map_err(ClipChangeError::Refused)?;
         Ok(made.expect("a clip change that applies is a step"))
     }
 
@@ -1694,7 +1694,7 @@ impl Session {
             return Err(ClipChangeError::AlreadyNamed { at, name: wanted });
         }
         Ok(CardedStep {
-            card: format!("Renamed {at} to {}", quoted_name(&wanted)),
+            lines: vec![format!("Renamed {at} to {}", quoted_name(&wanted))],
             command,
         })
     }
@@ -1703,7 +1703,7 @@ impl Session {
         let placement = self.clip_asked(track, bar)?;
         let clip = self.project.clip(placement.clip).expect("a placed clip is in the list");
         Ok(CardedStep {
-            card: deleted_clip_card(clip.name(), &self.project.bars_played_by(placement), track, clip.notes().len()),
+            lines: vec![deleted_clip_card(clip.name(), &self.project.bars_played_by(placement), track, clip.notes().len())],
             command: Command::DeleteClip { clip: placement.clip },
         })
     }
@@ -1722,13 +1722,13 @@ impl Session {
             ..placement
         };
         Ok(CardedStep {
-            card: format!(
+            lines: vec![format!(
                 "Moved {} on {} from {} to {}",
                 quoted_name(&name),
                 quoted_name(track),
                 span_words(&plays),
                 span_words(&self.project.bars_played_by(moved))
-            ),
+            )],
             command: Command::MoveClip { clip: placement.clip, start_tick: moved.start_tick },
         })
     }
@@ -1737,7 +1737,7 @@ impl Session {
         let placement = self.clip_asked(track, bar)?;
         Ok(CardedStep {
             command: Command::SplitClip { clip: placement.clip, bar },
-            card: self.split_card(placement, bar),
+            lines: vec![self.split_card(placement, bar)],
         })
     }
 

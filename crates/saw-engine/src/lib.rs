@@ -1030,12 +1030,8 @@ impl AudioProcessor {
     }
 
     fn advance_fade(&mut self) {
-        let target = if self.playing { FULL_LEVEL } else { 0.0 };
-        if self.fade_gain < target {
-            self.fade_gain = (self.fade_gain + self.fade_step).min(target);
-        } else if self.fade_gain > target {
-            self.fade_gain = (self.fade_gain - self.fade_step).max(target);
-        }
+        let target = if self.playing { FULL_LEVEL } else { SILENT };
+        self.fade_gain = faded_towards(self.fade_gain, target, self.fade_step);
     }
 
     fn fill_the_strips_from_the_sequence(&mut self) {
@@ -1130,6 +1126,16 @@ impl AudioProcessor {
             self.place_at(home);
             self.reset_every_source();
         }
+    }
+}
+
+fn faded_towards(gain: f32, target: f32, step: f32) -> f32 {
+    if gain < target {
+        (gain + step).min(target)
+    } else if gain > target {
+        (gain - step).max(target)
+    } else {
+        gain
     }
 }
 

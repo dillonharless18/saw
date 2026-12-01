@@ -148,7 +148,7 @@ fn a_drum_tracks_hits_and_a_synth_tracks_voices_each_land_only_in_their_own_stri
     each_strip_is_its_track_alone(Sound::DrumKit, Sound::Synth);
 }
 
-pub(super) fn sides_apart_and_never_still(frames: usize) -> SampleBuffer {
+fn sides_apart_and_never_still(frames: usize) -> SampleBuffer {
     let frame = |index: usize| {
         let left = RAMP_FROM + index as f32 * EACH_FRAME_APART;
         Stereo { left, right: -left / 2.0 }
@@ -156,9 +156,7 @@ pub(super) fn sides_apart_and_never_still(frames: usize) -> SampleBuffer {
     SampleBuffer::new((0..frames).map(frame).collect::<Vec<Stereo>>())
 }
 
-fn a_synth_track_and_a_turned_down_audio_track() -> (Project, [TrackId; 2], Vec<AudioRegion>) {
-    let mut p = looping_two_bars();
-    let synth = add_track_playing(&mut p, Sound::Synth, notes_for(Sound::Synth));
+pub(super) fn add_turned_down_audio_track(p: &mut Project) -> (TrackId, AudioRegion) {
     let audio = p.add_track("Audio");
     p.set_track_setting(audio, TrackSetting::Volume(TURNED_DOWN)).unwrap();
     let buffer = sides_apart_and_never_still(2 * HALF_A_SECOND);
@@ -170,6 +168,13 @@ fn a_synth_track_and_a_turned_down_audio_track() -> (Project, [TrackId; 2], Vec<
         buffer,
         source_start: 0,
     };
+    (audio, region)
+}
+
+fn a_synth_track_and_a_turned_down_audio_track() -> (Project, [TrackId; 2], Vec<AudioRegion>) {
+    let mut p = looping_two_bars();
+    let synth = add_track_playing(&mut p, Sound::Synth, notes_for(Sound::Synth));
+    let (audio, region) = add_turned_down_audio_track(&mut p);
     (p, [synth, audio], vec![region])
 }
 

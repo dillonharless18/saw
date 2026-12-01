@@ -4,13 +4,13 @@ use saw_core::{Command, Pad, Project, Sound, TrackId};
 
 use crate::each_track_on_its_own_strip::{
     A_FEW_MS, A_QUARTER_SECOND, BEAT, FIRST, Frame, HALF_A_SECOND, HEARD, PAST_THE_FADE_IN, ROUNDING, SAMPLE_RATE,
-    SECOND, SIXTEENTH, SYNTH_AND_STRINGS_RENDERED_BEFORE_THE_STRIPS, TURNED_DOWN, TWO_BARS, add_track_playing, apart, frames,
-    hits, looping_two_bars, notes_for, peak, rendered_before_the_strips, sides_apart_and_never_still, two_tracks, with_muted,
+    SECOND, SIXTEENTH, SYNTH_AND_STRINGS_RENDERED_BEFORE_THE_STRIPS, TURNED_DOWN, add_track_playing, add_turned_down_audio_track, apart, frames,
+    hits, looping_two_bars, notes_for, peak, rendered_before_the_strips, two_tracks, with_muted,
 };
 use crate::gains::Gains;
 use crate::pan::Pan;
 use crate::stereo::Stereo;
-use crate::{AudioProcessor, AudioRegion, EngineHandle, Sequence, create_engine};
+use crate::{AudioProcessor, EngineHandle, Sequence, create_engine};
 
 const ONE_CHANNEL: usize = 1;
 const TWO_CHANNELS: usize = 2;
@@ -123,18 +123,8 @@ fn a_pan_change_during_a_held_note_glides_its_gains_over_the_glide_time_with_no_
 
 fn an_audio_track_panned(pan: Pan) -> Vec<Frame> {
     let mut p = looping_two_bars();
-    let audio = p.add_track("Audio");
-    p.set_track_setting(audio, saw_core::TrackSetting::Volume(TURNED_DOWN)).unwrap();
-    let buffer = sides_apart_and_never_still(2 * HALF_A_SECOND);
-    let regions = vec![AudioRegion {
-        track: audio,
-        start_tick: 0,
-        end_tick: TWO_BARS,
-        source_frames: buffer.frames().len(),
-        buffer,
-        source_start: 0,
-    }];
-    let sequence = Sequence::from_project_with_audio(&p, SAMPLE_RATE, &regions).panned(audio, pan);
+    let (audio, region) = add_turned_down_audio_track(&mut p);
+    let sequence = Sequence::from_project_with_audio(&p, SAMPLE_RATE, &[region]).panned(audio, pan);
     frames(&mut playing_sequence(sequence).1, HALF_A_SECOND)
 }
 

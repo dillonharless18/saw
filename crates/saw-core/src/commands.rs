@@ -680,6 +680,10 @@ impl Project {
         self.tracks.iter().find_map(|t| t.placements.iter().find(|p| p.clip == clip).map(|p| (t.id, *p)))
     }
 
+    pub(crate) fn clip_name(&self, clip: ClipId) -> String {
+        self.clip(clip).map_or_else(String::new, |clip| clip.name().to_string())
+    }
+
     pub(crate) fn bars_played_by(&self, placement: ClipPlacement) -> BarSpan {
         let length = self.clip(placement.clip).map_or(0, |clip| clip.length_ticks);
         BarSpan::of(placement.start_tick..placement.to_timeline(length), self.time_signature.ticks_per_bar())
@@ -687,7 +691,7 @@ impl Project {
 
     fn not_a_split_point(&self, track: TrackId, placement: ClipPlacement, bar: u32) -> CommandError {
         CommandError::NotASplitPoint {
-            clip: self.clip(placement.clip).map_or_else(String::new, |clip| clip.name().to_string()),
+            clip: self.clip_name(placement.clip),
             track: self.track_with(track).map_or_else(String::new, |t| t.name.clone()),
             bar,
             plays: self.bars_played_by(placement),

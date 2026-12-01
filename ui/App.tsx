@@ -54,7 +54,7 @@ import {
   type CopiedNote,
   type PlacedNote,
 } from "./pianoRoll/editing";
-import { edgeCrossed, leavingTheClipWords } from "./pianoRoll/clipRoom";
+import { edgeCrossed, edgeCrossedWords, PAST_THE_PROJECT_END } from "./pianoRoll/clipRoom";
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
 import type { View } from "./pianoRoll/view";
 import {
@@ -612,7 +612,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       if (!project || project.trackId === null) return;
       const { trackId, lengthTicks } = project;
       if (anyStartsFrom(notes, lengthTicks)) {
-        setNotice(`${refused}: a note would start beyond the end of the project. Make the project longer first.`);
+        setNotice(`${refused}: ${PAST_THE_PROJECT_END}`);
         return;
       }
       const commands: EditCommand[] = notes.map((note) => ({ type: "addNote", trackId, ...note }));
@@ -658,7 +658,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const moveSelection = useCallback(
     (deltaTicks: number, deltaPitch: number) => {
       const edge = project && edgeCrossed(chosenNotes, deltaTicks, project);
-      if (project && edge) return setNotice(`${NOTES_NOT_MOVED}: ${leavingTheClipWords(edge, project.ticksPerBar)}`);
+      if (project && edge) return setNotice(`${NOTES_NOT_MOVED}: ${edgeCrossedWords(edge, project.ticksPerBar)}`);
       setNotice(clearedIfStartsWith(NOTES_NOT_MOVED));
       edit({ type: "moveNotes", notes: selection, deltaTicks, deltaPitch });
     },

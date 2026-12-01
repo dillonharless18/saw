@@ -53,5 +53,13 @@ and canvas included, without starting the shell or the audio device.
   needs the core's own words or behaviour, the fake copies them, and
   the core's tests are what pin them. `ui/testing/fakeBridge.test.ts`
   pins what the fake itself answers.
+- The page may hold back a hand change it can see from the
+  `ProjectView` the core would refuse, and say why in its own words:
+  a paste that would start a note past the project's end, or an arrow
+  nudge that would take a note out of its clip (the clips each track
+  lists). Nothing is sent, so nothing changes. The core keeps the rule
+  and refuses the change if it comes some other way, and a drag's
+  preview stops at the same bound so it never shows a landing the core
+  would refuse.
 - No page test runs `tauriBridge`. A wrong command name or argument
   key there is caught only when the app runs.

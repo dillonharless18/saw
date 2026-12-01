@@ -26,8 +26,6 @@ export function snapNearest(tick: number, grid: number): number {
   return Math.round(tick / grid) * grid;
 }
 
-export type { Timeline };
-
 export interface Bounds {
   room: Room;
   rows: Rows;

@@ -31,13 +31,18 @@ export function clipHolding(note: Placed, timeline: Pick<ProjectView, "tracks">)
 
 const wholeProject = (timeline: Timeline): Span => ({ startTick: 0, endTick: timeline.lengthTicks });
 
+const roomIn = (span: Span, note: Pick<NoteLike, "startTick">): Room => ({
+  back: span.startTick - note.startTick,
+  ahead: span.endTick - 1 - note.startTick,
+});
+
 function roomAmong<T extends NoteLike>(notes: readonly T[], spanOf: (note: T) => Span): Room {
   let back = -Infinity;
   let ahead = Infinity;
   for (const note of notes) {
-    const span = spanOf(note);
-    back = Math.max(back, span.startTick - note.startTick);
-    ahead = Math.min(ahead, span.endTick - 1 - note.startTick);
+    const room = roomIn(spanOf(note), note);
+    back = Math.max(back, room.back);
+    ahead = Math.min(ahead, room.ahead);
   }
   return { back, ahead };
 }
@@ -50,9 +55,9 @@ export const roomToMove = (notes: readonly (NoteLike & Placed)[], timeline: Time
 function edgeOf(note: Placed, deltaTicks: number, timeline: Timeline): ClipEdge | null {
   const clip = clipHolding(note, timeline);
   if (!clip) return null;
-  const landing = note.startTick + deltaTicks;
-  if (landing < clip.startTick) return { clip, side: "start" };
-  if (landing >= clip.endTick) return { clip, side: "end" };
+  const room = roomIn(clip, note);
+  if (deltaTicks < room.back) return { clip, side: "start" };
+  if (deltaTicks > room.ahead) return { clip, side: "end" };
   return null;
 }
 
@@ -67,5 +72,13 @@ export function edgeCrossed(notes: readonly Placed[], deltaTicks: number, timeli
 const barOfEdge = ({ clip, side }: ClipEdge, ticksPerBar: number) =>
   side === "end" ? `ends at bar ${barOf(clip.endTick - 1, { ticksPerBar })}` : `starts at bar ${barOf(clip.startTick, { ticksPerBar })}`;
 
-export const leavingTheClipWords = (edge: ClipEdge, ticksPerBar: number) =>
-  `a note would leave the clip “${edge.clip.name}”, which ${barOfEdge(edge, ticksPerBar)}.`;
+const theClipCalled = (name: string) => (name === "" ? "its clip" : `the clip \u201c${name}\u201d`);
+
+const isCutByTheProjectEnd = (clip: ClipView) => clip.startTick + clip.lengthTicks > clip.endTick;
+
+export const PAST_THE_PROJECT_END = "a note would start beyond the end of the project. Make the project longer first.";
+
+export function edgeCrossedWords(edge: ClipEdge, ticksPerBar: number): string {
+  if (edge.side === "end" && isCutByTheProjectEnd(edge.clip)) return PAST_THE_PROJECT_END;
+  return `a note would leave ${theClipCalled(edge.clip.name)}, which ${barOfEdge(edge, ticksPerBar)}.`;
+}

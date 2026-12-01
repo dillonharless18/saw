@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { NoteView, ProjectView } from "../bridge";
 import { clipOverBars, emptyProject, track } from "../testing/fakeBridge";
-import { edgeCrossed, leavingTheClipWords, roomToMove, roomWithin } from "./clipRoom";
+import { edgeCrossed, edgeCrossedWords, PAST_THE_PROJECT_END, roomToMove, roomWithin } from "./clipRoom";
 
 const BAR = emptyProject.ticksPerBar;
 const SIXTEENTH = 240;
@@ -64,11 +64,33 @@ describe("the clip edge a sideways nudge would cross", () => {
   });
 
   it("is said with the clip's name and the bar it ends or starts at", () => {
-    expect(leavingTheClipWords({ clip: VERSE, side: "end" }, BAR)).toBe(
-      "a note would leave the clip “Verse”, which ends at bar 4.",
+    expect(edgeCrossedWords({ clip: VERSE, side: "end" }, BAR)).toBe(
+      "a note would leave the clip \u201cVerse\u201d, which ends at bar 4.",
     );
-    expect(leavingTheClipWords({ clip: CHORUS, side: "start" }, BAR)).toBe(
-      "a note would leave the clip “Chorus”, which starts at bar 5.",
+    expect(edgeCrossedWords({ clip: CHORUS, side: "start" }, BAR)).toBe(
+      "a note would leave the clip \u201cChorus\u201d, which starts at bar 5.",
     );
+  });
+
+  it("is said without a name for a clip that has none", () => {
+    expect(edgeCrossedWords({ clip: { ...VERSE, name: "" }, side: "end" }, BAR)).toBe("a note would leave its clip, which ends at bar 4.");
+  });
+
+  it("is said as the project's end for a clip the project's end cuts short, as a paste past it is", () => {
+    const runningPastTheEnd = { ...CHORUS, lengthTicks: 8 * BAR, endTick: 8 * BAR };
+
+    expect(edgeCrossedWords({ clip: runningPastTheEnd, side: "end" }, BAR)).toBe(PAST_THE_PROJECT_END);
+    expect(edgeCrossedWords({ clip: runningPastTheEnd, side: "start" }, BAR)).toBe(
+      "a note would leave the clip \u201cChorus\u201d, which starts at bar 5.",
+    );
+  });
+
+  it("is the edge of the place a note is heard in, for a clip heard in two places", () => {
+    const secondHearing = { ...VERSE, startTick: 4 * BAR, endTick: 8 * BAR };
+    const twice: ProjectView = { ...eightBars, tracks: [track(1, "Synth", { clips: [VERSE, secondHearing] })] };
+    const atTheSecondStart = noteAt(VERSE.id, 1, 4 * BAR);
+
+    expect(edgeCrossed([atTheSecondStart], -SIXTEENTH, twice)).toEqual({ clip: secondHearing, side: "start" });
+    expect(roomToMove([atTheSecondStart], twice)).toEqual({ back: 0, ahead: 4 * BAR - 1 });
   });
 });

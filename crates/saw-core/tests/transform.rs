@@ -389,7 +389,7 @@ fn a_move_that_would_take_a_note_out_of_its_clip_is_refused_in_words_the_model_c
         refused,
         TransformError::OutOfItsClip { position: at_3_1(), clip: String::new(), edge: ClipEdge::Start { bar: 3 } }
     );
-    assert!(refused.to_string().contains("would leave the clip \"\", which starts at bar 3. Move by less"), "{refused}");
+    assert!(refused.to_string().contains("the note at 3.1.000 would leave its clip, which starts at bar 3. Move by less"), "{refused}");
 }
 
 fn verse_in_bars_3_and_4_and_chorus_in_bars_7_and_8() -> Session {
@@ -647,6 +647,11 @@ fn every_refusal_of_a_note_that_would_not_fit_is_worded_exactly() {
         words(TransformError::OutOfItsClip { position: at_3_1(), clip: "Verse".into(), edge: ClipEdge::Start { bar: 5 } }),
         "nothing was proposed: the note at 3.1.000 would leave the clip \"Verse\", which starts at bar 5. Move by less, or \
          write the notes where they should go with write_notes."
+    );
+    assert_eq!(
+        words(TransformError::OutOfItsClip { position: at_3_1(), clip: String::new(), edge: ClipEdge::End { bar: 4 } }),
+        "nothing was proposed: the note at 3.1.000 would leave its clip, which ends at bar 4. Move by less, or write the \
+         notes where they should go with write_notes."
     );
     assert_eq!(
         words(TransformError::PastTheLastPad {

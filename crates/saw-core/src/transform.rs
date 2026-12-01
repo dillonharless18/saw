@@ -104,6 +104,10 @@ fn beyond_the_range(above: bool) -> (&'static str, String) {
     if above { ("above the highest note", pitch_name(MIDI_MAX)) } else { ("below the lowest note", pitch_name(0)) }
 }
 
+fn the_clip_called(name: &str) -> String {
+    if name.is_empty() { "its clip".to_string() } else { format!("the clip {}", quoted_name(name)) }
+}
+
 fn past_the_last_pad(above: bool) -> (&'static str, String) {
     if above { ("top", pad_word(PADS[PADS.len() - 1])) } else { ("bottom", pad_word(PADS[0])) }
 }
@@ -171,9 +175,9 @@ impl fmt::Display for TransformError {
             ),
             TransformError::OutOfItsClip { position, clip, edge } => write!(
                 f,
-                "the note at {position} would leave the clip {}, which {edge}. Move by less, or write the notes \
-                 where they should go with write_notes.",
-                quoted_name(clip)
+                "the note at {position} would leave {}, which {edge}. Move by less, or write the notes where they \
+                 should go with write_notes.",
+                the_clip_called(clip)
             ),
             TransformError::TooShort { position } => write!(
                 f,
@@ -332,7 +336,7 @@ impl Project {
         if let Some(edge) = self.clip_edge_crossed(note, ticks)? {
             return Err(TransformError::OutOfItsClip {
                 position: self.position_of(note),
-                clip: self.clip(note.id.clip).map_or_else(String::new, |clip| clip.name().to_string()),
+                clip: self.clip_name(note.id.clip),
                 edge,
             });
         }
@@ -340,15 +344,20 @@ impl Project {
     }
 
     fn clip_edge_crossed(&self, note: &TimelineNote, ticks: i64) -> Result<Option<ClipEdge>, TransformError> {
-        let start_in_clip = self.note(note.id).ok_or(TransformError::NotThere)?.start_tick;
         let clip_length = self.clip(note.id.clip).ok_or(TransformError::NotThere)?.length_ticks;
-        let placed = ClipPlacement { clip: note.id.clip, start_tick: note.start_tick - start_in_clip };
-        let plays = self.bars_played_by(placed);
-        Ok(match start_in_clip.checked_add_signed(ticks) {
-            None => Some(ClipEdge::Start { bar: plays.first }),
-            Some(moved) if moved >= clip_length => Some(ClipEdge::End { bar: plays.last }),
-            Some(_) => None,
-        })
+        let placed = self.placement_hearing(note, clip_length).ok_or(TransformError::NotThere)?;
+        let start_in_clip = placed.to_clip(note.start_tick, clip_length).ok_or(TransformError::NotThere)?;
+        let edge = match start_in_clip.checked_add_signed(ticks) {
+            None => ClipEdge::Start { bar: self.bars_played_by(placed).first },
+            Some(moved) if moved >= clip_length => ClipEdge::End { bar: self.bars_played_by(placed).last },
+            Some(_) => return Ok(None),
+        };
+        Ok(Some(edge))
+    }
+
+    fn placement_hearing(&self, note: &TimelineNote, clip_length: u64) -> Option<ClipPlacement> {
+        let track = self.track_with(note.track)?;
+        track.placements.iter().find(|p| p.clip == note.id.clip && p.to_clip(note.start_tick, clip_length).is_some()).copied()
     }
 
     fn lengthened(&self, note: &TimelineNote, ticks: i64) -> Result<Note, TransformError> {

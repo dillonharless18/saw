@@ -9,7 +9,7 @@ import { askClaude } from "../testing/askClaude";
 import { answerDiscardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { pressKey, project, useFixedRollSize } from "../testing/rollFixture";
+import { click, GUTTER, pressKey, project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
@@ -27,6 +27,9 @@ const splitInTwo: ProjectView = {
   doneSteps: [1],
 };
 const INSIDE_BAR_3 = 2 * BAR + BAR / 4;
+const BAR_3 = 2 * BAR;
+const BAR_3_LINE_PX = 384;
+const A_HAIR_PAST_PX = 2;
 const REFUSAL = 'the clip "Verse" on "Synth" starts at bar 1, so it cannot be split there. Split it at a bar from 2 to 4.';
 
 const blocks = () => within(screen.getByRole("list", { name: "Clips" })).getAllByRole("listitem");
@@ -62,6 +65,18 @@ describe("splitting a clip by hand", () => {
 
     expect(splitsSent(bridge)).toEqual([{ type: "splitClip", clipId: VERSE, bar: 3 }]);
     expect(bridge.batches).toEqual([]);
+  });
+
+  it("splits at bar 3 after a ruler click on bar 3's line, once the engine reports the tick it was sent to", async () => {
+    const { bridge } = await renderApp();
+    await pressBlock("Verse");
+    await click(screen.getByLabelText("Ruler"), { clientX: GUTTER + BAR_3_LINE_PX + A_HAIR_PAST_PX });
+    expect(bridge.seekCalls).toEqual([BAR_3]);
+    await playheadAt(bridge, BAR_3);
+
+    await pressKey("t", { metaKey: true });
+
+    expect(splitsSent(bridge)).toEqual([{ type: "splitClip", clipId: VERSE, bar: 3 }]);
   });
 
   it("sends nothing on ⌘T with no clip selected", async () => {

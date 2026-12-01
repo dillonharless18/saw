@@ -730,6 +730,18 @@ fn the_playhead_is_reported_in_ticks_that_do_not_jump_at_a_tempo_change() {
 }
 
 #[test]
+fn a_stopped_engine_reports_the_tick_it_was_sent_to_even_where_the_tempo_makes_frames_fall_between_ticks() {
+    let bar_2 = 3_840;
+    let ninety_bpm_where_bar_2_falls_a_hair_short_of_a_whole_tick = at_tempo(sustained_a4(), 90.0);
+    let (mut handle, mut processor) = engine_with(&ninety_bpm_where_bar_2_falls_a_hair_short_of_a_whole_tick);
+
+    handle.seek(ninety_bpm_where_bar_2_falls_a_hair_short_of_a_whole_tick.frame_at_tick(bar_2, SAMPLE_RATE));
+    render_interleaved(&mut processor, 512);
+
+    assert_eq!(handle.playhead_tick(), bar_2, "the page splits a clip at the bar of the tick reported here");
+}
+
+#[test]
 fn notes_on_every_track_are_heard() {
     const QUARTER: u64 = 960;
     const BEAT_FRAMES: usize = QUARTER_NOTE_FRAMES;

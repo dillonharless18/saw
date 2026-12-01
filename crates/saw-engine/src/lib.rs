@@ -296,10 +296,7 @@ impl Sequence {
     }
 
     fn tick_at(&self, frame: u64) -> u64 {
-        if self.has_no_places() {
-            return 0;
-        }
-        (frame as f64 / self.frames_per_tick()).floor() as u64
+        self.clock.map_or(0, |clock| clock.tick_at(frame))
     }
 
     fn first_note_at_or_after(&self, frame: u64) -> usize {

@@ -1,4 +1,4 @@
-use saw_core::{Clip, Command, Note, Position, Project, TimeSignature};
+use saw_core::{Clip, Command, FrameClock, MAX_TEMPO, MIN_TEMPO, Note, Position, Project, TimeSignature};
 
 const TICKS_PER_QUARTER: u64 = 960;
 const EIGHTH: u64 = TICKS_PER_QUARTER / 2;
@@ -85,4 +85,36 @@ fn sample_frames_convert_back_to_ticks_at_the_project_tempo_rounding_partial_tic
     let frames_per_tick_at_120_bpm = 24_000 / TICKS_PER_QUARTER;
     assert_eq!(frames_per_tick_at_120_bpm, 25);
     assert_eq!(p.tick_at_frame(24_049, SAMPLE_RATE), 961);
+}
+
+const CD_SAMPLE_RATE: u32 = 44_100;
+const SIXTEEN_BARS_OF_SIXTEENTHS: std::ops::Range<u64> = 0..16 * 16;
+const SIXTEENTH: u64 = TICKS_PER_QUARTER / 4;
+
+fn every_whole_tempo() -> impl Iterator<Item = f64> {
+    (MIN_TEMPO as u32..=MAX_TEMPO as u32).map(f64::from)
+}
+
+#[test]
+fn a_tick_turned_into_a_frame_turns_back_into_the_same_tick_at_every_whole_tempo() {
+    for sample_rate in [SAMPLE_RATE, CD_SAMPLE_RATE] {
+        for tempo_bpm in every_whole_tempo() {
+            let clock = FrameClock::new(tempo_bpm, sample_rate);
+            for tick in SIXTEEN_BARS_OF_SIXTEENTHS.map(|step| step * SIXTEENTH) {
+                assert_eq!(clock.tick_at(clock.frame_at(tick)), tick, "{tempo_bpm} bpm at {sample_rate} Hz");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_frame_before_a_ticks_frame_still_belongs_to_the_tick_before() {
+    for sample_rate in [SAMPLE_RATE, CD_SAMPLE_RATE] {
+        for tempo_bpm in every_whole_tempo() {
+            let clock = FrameClock::new(tempo_bpm, sample_rate);
+            for tick in SIXTEEN_BARS_OF_SIXTEENTHS.map(|step| step * SIXTEENTH).skip(1) {
+                assert_eq!(clock.tick_at(clock.frame_at(tick) - 1), tick - 1, "{tempo_bpm} bpm at {sample_rate} Hz");
+            }
+        }
+    }
 }

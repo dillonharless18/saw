@@ -21,7 +21,14 @@ impl FrameClock {
     }
 
     pub fn tick_at(&self, frame: u64) -> u64 {
-        let seconds = frame as f64 / self.sample_rate as f64;
-        (seconds * self.tempo_bpm / 60.0 * PPQ as f64).floor() as u64
+        let first_tick_after = (self.a_tick_not_after(frame)..)
+            .find(|&tick| self.frame_at(tick) > frame)
+            .expect("ticks run on past any frame");
+        first_tick_after - 1
+    }
+
+    fn a_tick_not_after(&self, frame: u64) -> u64 {
+        let near = (frame as f64 / self.frames_per_tick()).floor() as u64;
+        near.saturating_sub(1)
     }
 }

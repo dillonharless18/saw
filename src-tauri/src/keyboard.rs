@@ -1,5 +1,5 @@
 use saw_core::{Session, TrackId};
-use saw_engine::KeysShowing;
+use saw_engine::{Keyboards, KeysShowing};
 
 use crate::{AppState, lock};
 
@@ -7,6 +7,13 @@ use crate::{AppState, lock};
 pub(crate) fn track_showing(state: tauri::State<'_, AppState>, track_id: Option<u32>) -> Result<(), String> {
     keys_follow(&*lock(&state.session, "session")?, &state.keys, track_id);
     Ok(())
+}
+
+pub(crate) fn keyboard_words(keyboards: &Keyboards) -> Vec<String> {
+    match keyboards.names() {
+        [] => vec!["midi input: none".to_string()],
+        names => names.iter().map(|name| format!("midi input: {name}")).collect(),
+    }
 }
 
 fn keys_follow(session: &Session, keys: &KeysShowing, track_id: Option<u32>) {
@@ -19,8 +26,10 @@ fn keys_go_to(session: &Session, track_id: Option<u32>) -> Option<TrackId> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use saw_core::{Project, Sound, TimeSignature, TrackSetting};
-    use saw_engine::{AudioProcessor, FakeKeyboard, Sequence, create_engine, play_keys};
+    use saw_engine::{AudioProcessor, FakeKeyboard, KeyboardInput, Port, Sequence, create_engine, play_keys};
 
     use super::*;
 
@@ -33,7 +42,7 @@ mod tests {
     const NOTE_OFF: u8 = 0x80;
     const MIDDLE_C: u8 = 60;
     const FIRM: u8 = 100;
-    const KEYBOARD: usize = 0;
+    const KEYBOARD: Port = 0;
 
     struct Playing {
         session: Session,
@@ -101,6 +110,14 @@ mod tests {
         let mut playing = Playing::with_muted(1);
 
         assert_eq!(playing.show_track(0).show(None).loudest_while_a_key_is_held(), 0.0);
+    }
+
+    #[test]
+    fn each_midi_input_opened_is_named_in_the_log_or_none_is_said() {
+        let opened = |names: &[&str]| keyboard_words(&FakeKeyboard::named(names).open(Arc::new(|_, _| {})));
+
+        assert_eq!(opened(&["Keystation 49", "SAW scale"]), ["midi input: Keystation 49", "midi input: SAW scale"]);
+        assert_eq!(opened(&[]), ["midi input: none"]);
     }
 
     #[test]

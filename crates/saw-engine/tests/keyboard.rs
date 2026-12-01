@@ -1,5 +1,5 @@
 use saw_core::TrackId;
-use saw_engine::{KeyEvent, KeysRouted};
+use saw_engine::{KeyEvent, KeysRouted, Port};
 
 const NOTE_ON: u8 = 0x90;
 const NOTE_OFF: u8 = 0x80;
@@ -11,8 +11,8 @@ const FIRM: u8 = 100;
 const SOFT: u8 = 40;
 const RELEASE: u8 = 64;
 
-const FIRST_PORT: usize = 0;
-const SECOND_PORT: usize = 1;
+const FIRST_PORT: Port = 0;
+const SECOND_PORT: Port = 1;
 
 const SYNTH: TrackId = TrackId(1);
 const BASS: TrackId = TrackId(2);
@@ -35,7 +35,7 @@ impl Played {
         Played { routed: KeysRouted::default(), sent: Vec::new() }
     }
 
-    fn heard(mut self, port: usize, bytes: &[u8], showing: Option<TrackId>) -> Self {
+    fn heard(mut self, port: Port, bytes: &[u8], showing: Option<TrackId>) -> Self {
         let (routed, sent) = self.routed.after(port, bytes, showing);
         self.routed = routed;
         self.sent.extend(sent);

@@ -13,10 +13,10 @@ const INPUT_NAME: &str = "SAW keys";
 
 pub type Port = usize;
 
-pub type Heard = Arc<dyn Fn(Port, &[u8]) + Send + Sync>;
+pub type KeysHeard = Arc<dyn Fn(Port, &[u8]) + Send + Sync>;
 
 pub trait KeyboardInput {
-    fn open(self, heard: Heard) -> Keyboards;
+    fn open(self, heard: KeysHeard) -> Keyboards;
 }
 
 pub struct Keyboards {
@@ -33,7 +33,7 @@ impl Keyboards {
 pub struct MidiInputs;
 
 impl KeyboardInput for MidiInputs {
-    fn open(self, heard: Heard) -> Keyboards {
+    fn open(self, heard: KeysHeard) -> Keyboards {
         let listed = match MidiInput::new(CLIENT_NAME) {
             Ok(listed) => listed,
             Err(error) => {
@@ -57,7 +57,7 @@ impl KeyboardInput for MidiInputs {
     }
 }
 
-fn connect(port: Port, input: &midir::MidiInputPort, heard: Heard) -> Result<(String, Box<dyn Send>), String> {
+fn connect(port: Port, input: &midir::MidiInputPort, heard: KeysHeard) -> Result<(String, Box<dyn Send>), String> {
     let midi = MidiInput::new(CLIENT_NAME).map_err(|e| e.to_string())?;
     let name = midi.port_name(input).map_err(|e| e.to_string())?;
     let connection = midi
@@ -69,7 +69,7 @@ fn connect(port: Port, input: &midir::MidiInputPort, heard: Heard) -> Result<(St
 #[derive(Clone, Default)]
 pub struct FakeKeyboard {
     names: Vec<String>,
-    heard: Arc<Mutex<Option<Heard>>>,
+    heard: Arc<Mutex<Option<KeysHeard>>>,
 }
 
 impl FakeKeyboard {
@@ -85,7 +85,7 @@ impl FakeKeyboard {
 }
 
 impl KeyboardInput for FakeKeyboard {
-    fn open(self, heard: Heard) -> Keyboards {
+    fn open(self, heard: KeysHeard) -> Keyboards {
         *locked(&self.heard) = Some(heard);
         Keyboards { names: self.names, _kept_open: Vec::new() }
     }

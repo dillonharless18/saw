@@ -22,6 +22,11 @@ wait on any of this.
   is saved, then the engine. `replace_session` (new, demo, open, reopen at launch) takes
   all three before it changes anything, so a failed lock never leaves a
   project half replaced.
+- The keyboard's lock (`KeysShowing`, the track the keys play and the
+  live-key queue) comes after the session: `track_showing` holds the
+  session while it checks the track, then takes the keyboard's lock. The
+  MIDI input's own thread takes only the keyboard's lock, and never holds
+  it across anything but pushing the keys, so it waits on no other lock.
 - No lock is held across a wait. Saving and opening are async commands,
   because their panels block: they never run on the main thread and never
   hold a lock while a panel is up. A save copies the project and its save

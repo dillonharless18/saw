@@ -544,6 +544,14 @@ mod tests {
         notes.iter().map(|note| (note.start as f32 / rate as f32, note.pitch)).collect()
     }
 
+    fn rounded_pitches(notes: &[SungNote]) -> Vec<f32> {
+        notes.iter().map(|note| note.pitch.round()).collect()
+    }
+
+    fn cents_out(pitch: f32, hz: f32) -> f32 {
+        (pitch - midi_of(hz)) * 100.0
+    }
+
     #[test]
     fn steady_sines_from_80_to_800_hz_are_each_one_note_within_10_cents() {
         for rate in [16_000, 44_100, 48_000] {
@@ -551,7 +559,7 @@ mod tests {
                 let notes = hear(&sine(hz, 0.5, 0.5, rate), rate);
 
                 assert_eq!(notes.len(), 1, "{hz} Hz at {rate}: {notes:?}");
-                let cents = (notes[0].pitch - midi_of(hz)) * 100.0;
+                let cents = cents_out(notes[0].pitch, hz);
                 assert!(cents.abs() <= 10.0, "{hz} Hz at {rate} is {cents} cents out");
             }
         }
@@ -573,8 +581,7 @@ mod tests {
 
         let notes = hear(&sung(&parts, RATE, 1), RATE);
 
-        let pitches: Vec<f32> = notes.iter().map(|note| note.pitch.round()).collect();
-        assert_eq!(pitches, vec![57.0, 69.0], "{notes:?}");
+        assert_eq!(rounded_pitches(&notes), vec![57.0, 69.0], "{notes:?}");
     }
 
     #[test]
@@ -644,8 +651,7 @@ mod tests {
 
         let notes = hear(&sung(&parts, RATE, 5), RATE);
 
-        let pitches: Vec<f32> = notes.iter().map(|note| note.pitch.round()).collect();
-        assert_eq!(pitches, vec![60.0], "{notes:?}");
+        assert_eq!(rounded_pitches(&notes), vec![60.0], "{notes:?}");
     }
 
     #[test]
@@ -670,8 +676,7 @@ mod tests {
 
         let notes = hear(&samples, RATE);
 
-        let pitches: Vec<f32> = notes.iter().map(|note| note.pitch.round()).collect();
-        assert_eq!(pitches, vec![57.0], "{notes:?}");
+        assert_eq!(rounded_pitches(&notes), vec![57.0], "{notes:?}");
     }
 
     #[test]
@@ -695,7 +700,7 @@ mod tests {
         for rate in [16_000, 48_000] {
             let heard = hear_latest(&sine(330.0, 0.25, 0.4, rate), rate);
 
-            let cents = (heard.pitch.unwrap() - midi_of(330.0)) * 100.0;
+            let cents = cents_out(heard.pitch.unwrap(), 330.0);
             assert!(cents.abs() <= 10.0, "{cents} cents at {rate}");
             assert!((heard.level - 0.4 / 2f32.sqrt()).abs() < 0.01, "level {} at {rate}", heard.level);
         }

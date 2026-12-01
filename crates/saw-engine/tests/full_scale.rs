@@ -7,6 +7,8 @@ const SECOND: usize = SAMPLE_RATE as usize;
 const BAR: u64 = 3_840;
 const EIGHTH: u64 = 240;
 const A1: u8 = 33;
+const LOUDEST: u8 = 127;
+const QUIET_THEN_LOUD_GROUPS: [(u64, u8, u8); 4] = [(1, 1, LOUDEST), (3, 1, LOUDEST), (8, 60, 120), (24, 60, 120)];
 const FULL_SCALE: f32 = 1.0;
 const ROUNDING: f32 = 1e-6;
 const DEMO_SECONDS: usize = 4;
@@ -45,6 +47,14 @@ fn quiet_touching_then_loud_overlapping(groups: u64, quiet: u8, loud: u8) -> Vec
     notes
 }
 
+fn bars_holding(groups: u64) -> u64 {
+    (EIGHTH + groups * 2 * EIGHTH).div_ceil(BAR)
+}
+
+fn a1_held(ticks: u64, velocity: u8) -> Vec<Note> {
+    vec![Note::new(A1, 0, ticks, velocity)]
+}
+
 fn assert_within_full_scale(samples: &[f32], how: &str) {
     let not_finite = samples.iter().filter(|s| !s.is_finite()).count();
     assert_eq!(not_finite, 0, "{how}: every sample is a number");
@@ -54,8 +64,8 @@ fn assert_within_full_scale(samples: &[f32], how: &str) {
 
 #[test]
 fn a_bass_line_of_quieter_notes_taken_over_and_louder_ones_gliding_in_never_passes_full_scale() {
-    for (groups, quiet, loud) in [(1, 1, 127), (3, 1, 127), (8, 60, 120), (24, 60, 120)] {
-        let bars = (EIGHTH + groups * 2 * EIGHTH).div_ceil(BAR);
+    for (groups, quiet, loud) in QUIET_THEN_LOUD_GROUPS {
+        let bars = bars_holding(groups);
         let samples = heard(&bass_line(quiet_touching_then_loud_overlapping(groups, quiet, loud), bars), 4);
         assert_within_full_scale(&samples, &format!("{groups} groups of v{quiet} then v{loud}"));
     }
@@ -63,9 +73,9 @@ fn a_bass_line_of_quieter_notes_taken_over_and_louder_ones_gliding_in_never_pass
 
 #[test]
 fn one_such_group_in_a_one_bar_cycle_stays_within_full_scale_and_its_loudest_note_pass_after_pass() {
-    let samples = heard(&bass_line(quiet_touching_then_loud_overlapping(1, 1, 127), 1), 16);
+    let samples = heard(&bass_line(quiet_touching_then_loud_overlapping(1, 1, LOUDEST), 1), 16);
     assert_within_full_scale(&samples, "eight passes of the cycle");
-    let held_alone = peak(&heard(&bass_line(vec![Note::new(A1, 0, BAR, 127)], 1), 16));
+    let held_alone = peak(&heard(&bass_line(a1_held(BAR, LOUDEST), 1), 16));
     let line = peak(&samples);
     assert!(line <= AS_LOUD_ALLOWING_THE_FILTER_OPENING_AGAIN * held_alone, "a peak of {line} against {held_alone} held alone");
 }
@@ -78,10 +88,10 @@ const AS_LOUD_ALLOWING_THE_FILTER_OPENING_AGAIN: f32 = 1.25;
 
 #[test]
 fn a_bass_line_of_quieter_notes_taken_over_and_louder_ones_gliding_in_is_never_louder_than_its_loudest_note_held_alone() {
-    for (groups, quiet, loud) in [(1, 1, 127), (3, 1, 127), (8, 60, 120), (24, 60, 120)] {
-        let bars = (EIGHTH + groups * 2 * EIGHTH).div_ceil(BAR);
+    for (groups, quiet, loud) in QUIET_THEN_LOUD_GROUPS {
+        let bars = bars_holding(groups);
         let line = peak(&heard(&bass_line(quiet_touching_then_loud_overlapping(groups, quiet, loud), bars), 4));
-        let held_alone = peak(&heard(&bass_line(vec![Note::new(A1, 0, bars * BAR, loud)], bars), 4));
+        let held_alone = peak(&heard(&bass_line(a1_held(bars * BAR, loud), bars), 4));
         assert!(
             line <= AS_LOUD_ALLOWING_THE_FILTER_OPENING_AGAIN * held_alone,
             "{groups} groups of v{quiet} then v{loud}: a peak of {line} against {held_alone} for v{loud} held alone"
@@ -91,9 +101,9 @@ fn a_bass_line_of_quieter_notes_taken_over_and_louder_ones_gliding_in_is_never_l
 
 #[test]
 fn a_mix_of_more_tracks_than_full_scale_holds_reaches_the_output_held_at_full_scale_by_the_limiter() {
-    let mut p = bass_line(vec![Note::new(A1, 0, BAR, 127)], 1);
+    let mut p = bass_line(a1_held(BAR, LOUDEST), 1);
     for n in 0..8 {
-        let clip = p.add_clip(Clip::midi(BAR, vec![Note::new(A1, 0, BAR, 127)]));
+        let clip = p.add_clip(Clip::midi(BAR, a1_held(BAR, LOUDEST)));
         let track = p.add_track_playing(&format!("Bass {n}"), Sound::Bass);
         p.place_clip(track, clip, 0);
     }

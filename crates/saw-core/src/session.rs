@@ -73,6 +73,10 @@ impl Part {
         Part { changed, ..self }
     }
 
+    pub(crate) fn changes_notes(&self) -> bool {
+        self.changed.notes > 0
+    }
+
     pub(crate) fn stretches_rewritten(&self) -> Vec<(u64, u64)> {
         match self.takes {
             Takes::Bars => self.bars_taken.clone(),
@@ -156,7 +160,7 @@ impl Variation {
     }
 
     pub fn parts_changed(&self) -> impl Iterator<Item = &Part> {
-        self.parts.iter().filter(|part| part.changed.notes > 0)
+        self.parts.iter().filter(|part| part.changes_notes())
     }
 
     pub fn notes_changed(&self) -> usize {
@@ -232,7 +236,7 @@ impl Proposal {
     }
 
     fn changes(&self, track: TrackId) -> bool {
-        self.all_parts().any(|part| part.track == track && part.changed.notes > 0)
+        self.all_parts().any(|part| part.track == track && part.changes_notes())
     }
 
     fn row_of(&self, track: TrackId) -> PickedRow<'_> {
@@ -243,7 +247,7 @@ impl Proposal {
     }
 
     pub fn picked_in_words(&self) -> String {
-        rows_in_words(self.picked().into_iter().filter(|part| part.changed.notes > 0))
+        rows_in_words(self.picked().into_iter().filter(|part| part.changes_notes()))
     }
 
     fn can_pick(&self, track: Option<TrackId>, variation: usize) -> bool {

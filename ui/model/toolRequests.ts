@@ -7,6 +7,8 @@ export type Checked<Request> = { readonly request: Request } | { readonly refusa
 
 const refused = (refusal: string) => ({ refusal });
 
+const refusedQuoting = (input: unknown, needs: string) => refused(`${needs} Got ${JSON.stringify(input)}`);
+
 export type Joining<Request> = Omit<Request, "into"> & { readonly extend: boolean };
 
 const MOST_A_BAR_NUMBER_HOLDS = 0xffff_ffff;
@@ -226,12 +228,13 @@ export function changeClipRequest(input: unknown): Checked<ClipChange> {
   const { operation, ...fields } = fieldsInUse(input, { track: "", bar: NOT_IN_USE, name: "", to_bar: NOT_IN_USE, start_bar: NOT_IN_USE, end_bar: NOT_IN_USE });
   const change = changeFrom(CLIP_OPERATION_TABLE, operation, fields);
   if (!change) {
-    return refused(
+    return refusedQuoting(
+      input,
       "INVALID_INPUT: change_clip needs operation with what it acts on: split with track (its name) and bar " +
         "(a whole number from 1, the bar the second part starts at), rename with track, bar (any bar the clip plays) " +
         `and name (not empty), delete with track and bar (any bar the clip plays), move with track, bar (any bar the clip ` +
         `plays) and to_bar (a whole number from 1, the bar its first bar moves to), or create with track, start_bar and ` +
-        `end_bar (whole numbers from 1, the end not before the start) and name ("" for the track's name). Got ${JSON.stringify(input)}`,
+        `end_bar (whole numbers from 1, the end not before the start) and name ("" for the track's name).`,
     );
   }
   return { request: change };
@@ -271,10 +274,10 @@ export function writeNotesRequest(input: unknown): Checked<Joining<NotesWrite>> 
     !isLabelOrNone(variation) ||
     typeof extend !== "boolean"
   ) {
-    return refused(
+    return refusedQuoting(
+      input,
       "INVALID_INPUT: write_notes needs track (text), start_bar and end_bar (whole numbers from 1), " +
-        "notes (text, one note per line), variation (a short label, or empty for none) and extend (true or false). " +
-        `Got ${JSON.stringify(input)}`,
+        "notes (text, one note per line), variation (a short label, or empty for none) and extend (true or false).",
     );
   }
   return { request: { track, startBar: start_bar, endBar: end_bar, notes, variation: trimmed(variation), extend } };
@@ -305,10 +308,11 @@ export function copyBarsRequest(input: unknown): Checked<Joining<BarsCopy>> {
     !isLabelOrNone(variation) ||
     typeof extend !== "boolean"
   ) {
-    return refused(
+    return refusedQuoting(
+      input,
       'INVALID_INPUT: copy_bars needs track (its name) with every_track false, or track "" with every_track true; from_start_bar, from_end_bar ' +
         `and to_start_bar (whole numbers from 1), times (a whole number from 1 to ${MAX_BARS}), variation (a ` +
-        `label, or empty for none) and extend (true or false). Got ${JSON.stringify(input)}`,
+        `label, or empty for none) and extend (true or false).`,
     );
   }
   return {
@@ -349,10 +353,10 @@ export function transformNotesRequest(input: unknown, selected: readonly NoteRef
   const transform = changeFrom(TRANSFORM_OPERATION_TABLE, operation, fields);
   const targeted = notesTargeted(target, track, start_bar, end_bar);
   if (!transform || !targeted) {
-    return refused(
+    return refusedQuoting(
+      input,
       'INVALID_INPUT: transform_notes needs target ("selection", or "bars" with track, start_bar and end_bar), ' +
-        `and operation with its own value: ${OPERATIONS_SAID}; count is at most ${MAX_STEPS} either way. ` +
-        `Got ${JSON.stringify(input)}`,
+        `and operation with its own value: ${OPERATIONS_SAID}; count is at most ${MAX_STEPS} either way.`,
     );
   }
   if (targeted !== "selection") return { request: { notes: null, ...targeted, transform } };
@@ -417,13 +421,12 @@ function keyAsked(root: unknown, scale: unknown): KeyAsked | null {
 const asksForAnySetting = ({ lengthBars, cycleStartBar, tempoBpm, key, clearKey }: ProjectSettings) =>
   lengthBars !== null || cycleStartBar !== null || tempoBpm !== null || key !== null || clearKey;
 
-const setProjectNeeds = (input: unknown) =>
+const SET_PROJECT_NEEDS =
   "INVALID_INPUT: set_project needs at least one of length_bars (a whole number from 1), " +
   "cycle_start_bar with cycle_end_bar (whole numbers from 1, both or neither; with them, cycle_start_beat and " +
   "cycle_end_beat, whole numbers from 1, for a cycle that starts or ends inside a bar), tempo_bpm (a number) and " +
   `the key (key_root, one of ${NOTE_NAMES.join(" ")}, with key_scale; or key_root "${NO_KEY}" with ` +
-  `key_scale "${UNCHANGED}"); 0 leaves a setting alone, and "${UNCHANGED}" leaves the key alone. ` +
-  `Got ${JSON.stringify(input)}`;
+  `key_scale "${UNCHANGED}"); 0 leaves a setting alone, and "${UNCHANGED}" leaves the key alone.`;
 
 const SET_PROJECT_UNUSED = {
   length_bars: NOT_IN_USE,
@@ -449,7 +452,7 @@ const noSuchScale = (scale: string, scales: readonly Listed[]) =>
 
 export function setProjectRequest(input: unknown, scales: readonly Listed[]): Checked<ProjectSettings> {
   const settings = settingsAsked(fieldsInUse(input, SET_PROJECT_UNUSED));
-  if (!settings || !asksForAnySetting(settings)) return refused(setProjectNeeds(input));
+  if (!settings || !asksForAnySetting(settings)) return refusedQuoting(input, SET_PROJECT_NEEDS);
   if (settings.key !== null && !isKnown(settings.key.scale, scales)) return refused(noSuchScale(settings.key.scale, scales));
   return { request: settings };
 }
@@ -458,11 +461,11 @@ export function changeTrackRequest(input: unknown, sounds: readonly Listed[]): C
   const { operation, ...fields } = fieldsInUse(input, { track: "", name: "", sound: NO_SOUND });
   const change = changeFrom(TRACK_OPERATION_TABLE, operation, fields);
   if (!change) {
-    return refused(
+    return refusedQuoting(
+      input,
       "INVALID_INPUT: change_track needs operation with what it acts on: add with sound (and name, or empty to have it named for its sound), " +
         "duplicate with track (and name, or empty to have it named after the original), " +
-        "rename with track and name, delete with track, or set_sound with track and sound. " +
-        `Got ${JSON.stringify(input)}`,
+        "rename with track and name, delete with track, or set_sound with track and sound.",
     );
   }
   if ("sound" in change && !isKnown(change.sound, sounds)) {
@@ -480,10 +483,10 @@ const isVolumeOrLeft = orNull(isVolume);
 export function mixTrackRequest(input: unknown): Checked<MixChange> {
   const { track, muted, soloed, volume } = fieldsInUse(input, { volume: LEAVE_VOLUME }, ["muted", "soloed"]);
   if (!isName(track) || !isSwitchOrLeft(muted) || !isSwitchOrLeft(soloed) || !isVolumeOrLeft(volume) || noneAsked(muted, soloed, volume)) {
-    return refused(
+    return refusedQuoting(
+      input,
       'INVALID_INPUT: mix_track needs track (its name) and at least one of muted ("on" or "off"), soloed ("on" ' +
-        `or "off") and volume (a whole number from 0 to ${FULL_VOLUME}); "${UNCHANGED}" leaves a switch as it is, and ${LEAVE_VOLUME} the volume. ` +
-        `Got ${JSON.stringify(input)}`,
+        `or "off") and volume (a whole number from 0 to ${FULL_VOLUME}); "${UNCHANGED}" leaves a switch as it is, and ${LEAVE_VOLUME} the volume.`,
     );
   }
   return { request: { track, muted, soloed, volumePercent: volume } };
@@ -531,11 +534,12 @@ export function setViewRequest(input: unknown): Checked<ViewChange> {
     selection === MALFORMED ||
     noneAsked(track, gridTicks, bars, selection)
   ) {
-    return refused(
+    return refusedQuoting(
+      input,
       "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid " +
         `(${Object.keys(STEP_TICKS).join(", ")}, or "${UNCHANGED}"), show_start_bar with show_end_bar (whole numbers from 1 ` +
         `in order, or both 0), and select ("${UNCHANGED}", "none", "bars" with select_start_bar and ` +
-        `select_end_bar, or "clip" with select_start_bar alone). Got ${JSON.stringify(input)}`,
+        `select_end_bar, or "clip" with select_start_bar alone).`,
     );
   }
   return { request: { ...NO_VIEW_CHANGE, track, gridTicks, bars, select: selection } };
@@ -551,9 +555,10 @@ export function setNotesBehindRequest(input: unknown): Checked<ViewChange> {
     !isTrackIfNeeded(track, forATrack) ||
     noneAsked(all, on_others, others_here)
   ) {
-    return refused(
+    return refusedQuoting(
+      input,
       'INVALID_INPUT: set_notes_behind needs at least one of all ("on" or "off"), or track (its name) with ' +
-        `on_others and others_here ("on", "off", or "${UNCHANGED}" to leave one). Got ${JSON.stringify(input)}`,
+        `on_others and others_here ("on", "off", or "${UNCHANGED}" to leave one).`,
     );
   }
   return { request: { ...NO_VIEW_CHANGE, behindAll: all, behindTrack: track, onOthers: on_others, othersHere: others_here } };
@@ -572,9 +577,10 @@ export function setAsideProposalsRequest(input: unknown): Checked<SetAsideReques
   const { operation, proposal } = fieldsInUse(input, { proposal: NOT_IN_USE });
   const asked = setAsideAsked(operation, proposal);
   if (!asked) {
-    return refused(
+    return refusedQuoting(
+      input,
       'INVALID_INPUT: set_aside_proposals needs operation "list" with proposal 0, or "bring_back" with proposal ' +
-        `(the number "list" gives, a whole number from 1). Got ${JSON.stringify(input)}`,
+        `(the number "list" gives, a whole number from 1).`,
     );
   }
   return { request: asked };
@@ -588,9 +594,10 @@ export interface VariationPick {
 export function pickVariationRequest(input: unknown): Checked<VariationPick> {
   const { track, variation } = fieldsInUse(input, { track: "" });
   if (!isNameOrNone(track) || !isName(variation)) {
-    return refused(
+    return refusedQuoting(
+      input,
       "INVALID_INPUT: pick_variation needs variation (the label of one of the open proposal's variations) and track " +
-        `(the name of a track the proposal changes, or "" to pick it for every track). Got ${JSON.stringify(input)}`,
+        `(the name of a track the proposal changes, or "" to pick it for every track).`,
     );
   }
   return { request: { track: track ?? "", variation: variation.trim() } };

@@ -48,19 +48,19 @@ export interface MoreReplyText {
   delta: string;
 }
 
-export interface DropTheTextStreamedSoFar {
+export interface RestartedTurn {
   type: "restart";
 }
 
-export interface FinishedTurnComesLast {
+export interface FinishedTurn {
   type: "turn";
   turn: ModelTurn;
 }
 
-export type ModelEvent = MoreReplyText | DropTheTextStreamedSoFar | FinishedTurnComesLast;
+export type ModelEvent = MoreReplyText | RestartedTurn | FinishedTurn;
 
 export interface ModelProvider {
-  streamTurn(request: ModelRequest, dropTheRequestOn?: AbortSignal): AsyncIterable<ModelEvent>;
+  streamTurn(request: ModelRequest, signal?: AbortSignal): AsyncIterable<ModelEvent>;
 }
 
 export type ModelErrorKind = "auth" | "rateLimit" | "network" | "other";

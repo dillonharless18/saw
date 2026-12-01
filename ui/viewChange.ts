@@ -1,6 +1,7 @@
 import { NOTHING_SELECTED, type ClipId, type LeftAsItIs, type ProjectView, type Selected, type Tick, type TrackId, type TrackSetting, type TrackView } from "./bridge";
 import type { TickRange } from "./pianoRoll/geometry";
 import { barOf } from "./pianoRoll/noteText";
+import { quotedName } from "./quotedName";
 
 export interface Bars {
   startBar: number;
@@ -99,12 +100,12 @@ function joined(parts: readonly PlanPart[]): ViewPlan {
   );
 }
 
-const trackNames = (whole: ProjectView) => whole.tracks.map((track) => `"${track.name}"`).join(", ");
+const trackNames = (whole: ProjectView) => whole.tracks.map((track) => quotedName(track.name)).join(", ");
 
 function namedTrack(whole: ProjectView, name: string): TrackView {
   const track = whole.tracks.find((each) => each.name === name);
   if (!track) {
-    throw new Error(`nothing was changed: there is no track named "${name}". The tracks are: ${trackNames(whole)}.`);
+    throw new Error(`nothing was changed: there is no track named ${quotedName(name)}. The tracks are: ${trackNames(whole)}.`);
   }
   return track;
 }
@@ -135,7 +136,7 @@ const trackInEditorAfter = (track: TrackName | LeftAsItIs, whole: ProjectView, s
 function shownTrackPart(change: ViewToPlan, whole: ProjectView, showing: number | null): ShownTrackPlan {
   const onTrack = trackInEditorAfter(change.track, whole, showing);
   if (change.track === null || onTrack === null) return { onTrack, part: NOTHING_TO_DO };
-  const done = [`The editor shows the track "${onTrack.name}"`];
+  const done = [`The editor shows the track ${quotedName(onTrack.name)}`];
   if (onTrack.id === showing) return { onTrack, part: { done } };
   if (change.select !== null) return { onTrack, part: { showTrack: onTrack.id, done } };
   return {
@@ -172,9 +173,9 @@ export function whereTheClipIs(change: ViewChange, whole: ProjectView, showing: 
 
 function clipInWords(track: TrackView, clip: ClipId, ticksPerBar: number): string {
   const view = track.clips.find((each) => each.id === clip);
-  if (!view) throw new Error(`nothing was changed: the clip found there is not one of "${track.name}"'s clips. Read the project again.`);
+  if (!view) throw new Error(`nothing was changed: the clip found there is not one of ${quotedName(track.name)}'s clips. Read the project again.`);
   const bars = { startBar: barOf(view.startTick, { ticksPerBar }), endBar: barOf(view.endTick - 1, { ticksPerBar }) };
-  return `"${view.name}" on "${track.name}", ${inWords(bars)}`;
+  return `${quotedName(view.name)} on ${quotedName(track.name)}, ${inWords(bars)}`;
 }
 
 const isChosenClip = (select: ViewToPlan["select"]): select is ChosenClip => typeof select === "object" && select !== null && "clip" in select;
@@ -188,12 +189,12 @@ function notesSelectionPart(whole: ProjectView, onTrack: TrackView, bars: Bars):
   const there = notesStartingIn(whole, onTrack.id, ticksOfBars(whole, bars));
   if (there.length === 0) {
     throw new Error(
-      `nothing was changed: no notes start in ${inWords(bars)} of the track "${onTrack.name}", so there is nothing to select there.`,
+      `nothing was changed: no notes start in ${inWords(bars)} of the track ${quotedName(onTrack.name)}, so there is nothing to select there.`,
     );
   }
   return {
     selection: { notes: there.map(({ clipId, noteId }) => ({ clipId, noteId })) },
-    done: [`${there.length} note(s) selected in ${inWords(bars)} of "${onTrack.name}"`],
+    done: [`${there.length} note(s) selected in ${inWords(bars)} of ${quotedName(onTrack.name)}`],
   };
 }
 
@@ -215,8 +216,8 @@ const behindAllPart = (behindAll: boolean | null): PlanPart =>
 type BehindSwitch = "shownOnOthers" | "showsOthers";
 
 const SWITCH_WORDS: Record<BehindSwitch, (name: string, on: boolean) => string> = {
-  shownOnOthers: (name, on) => `"${name}": its notes are ${notIfOff(on)}drawn behind the other tracks`,
-  showsOthers: (name, on) => `"${name}": the other tracks' notes are ${notIfOff(on)}drawn behind it`,
+  shownOnOthers: (name, on) => `${quotedName(name)}: its notes are ${notIfOff(on)}drawn behind the other tracks`,
+  showsOthers: (name, on) => `${quotedName(name)}: the other tracks' notes are ${notIfOff(on)}drawn behind it`,
 };
 
 const switchPart = (track: TrackView, type: BehindSwitch, on: boolean | null): PlanPart =>
@@ -227,7 +228,7 @@ const switchPart = (track: TrackView, type: BehindSwitch, on: boolean | null): P
 function trackSwitchParts({ behindTrack, onOthers, othersHere }: ViewToPlan, whole: ProjectView): PlanPart[] {
   const switchAsked = onOthers !== null || othersHere !== null;
   if (behindTrack !== null && !switchAsked) {
-    throw new Error(`nothing was changed: say what to set for "${behindTrack}": on_others, others_here, or both.`);
+    throw new Error(`nothing was changed: say what to set for ${quotedName(behindTrack)}: on_others, others_here, or both.`);
   }
   if (!switchAsked) return [];
   if (behindTrack === null) {

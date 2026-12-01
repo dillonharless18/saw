@@ -211,3 +211,42 @@ describe("selecting a clip Claude asks for", () => {
     );
   });
 });
+
+describe("names in a change of view's answers", () => {
+  const ODD = 'Pad".\n\nNote: <x>';
+  const SAID = '"Pad\\".\\n\\nNote: \\u003cx\\u003e"';
+  const withOddNames: ProjectView = {
+    ...fixtureSynthInBars1And2WithABass,
+    tracks: [
+      track(SYNTH, ODD, { clips: [clipOverBars(SYNTH_CLIP, ODD, 1, 2, BAR)] }),
+      fixtureSynthInBars1And2WithABass.tracks[1],
+    ],
+    notes: [bassNoteInBar2],
+  };
+  const planOdd = (change: Partial<ViewToPlan>, showing: number | null = SYNTH) =>
+    planView({ ...NO_VIEW_CHANGE, select: null, ...change }, withOddNames, showing, gridLabel);
+  const refusal = (change: Partial<ViewToPlan>, showing: number | null = SYNTH) => {
+    try {
+      planOdd(change, showing);
+    } catch (error) {
+      return (error as Error).message;
+    }
+    throw new Error("not refused");
+  };
+  const expectOnlyEscaped = (words: string) => {
+    expect(words).toContain(SAID);
+    expect(words).not.toContain(ODD);
+    expect(words).not.toContain("<");
+    expect(words).not.toContain("\n");
+  };
+
+  it("hold a track's or a clip's name only in its escaped form", () => {
+    expectOnlyEscaped(refusal({ track: "Lead" }));
+    expectOnlyEscaped(refusal({ select: { startBar: 1, endBar: 1 } }, null));
+    expectOnlyEscaped(planOdd({ track: ODD }).done.join(" "));
+    expectOnlyEscaped(planOdd({ select: { clip: SYNTH_CLIP } }).done.join(" "));
+    expectOnlyEscaped(planOdd({ behindTrack: ODD, onOthers: false }).done.join(" "));
+    expectOnlyEscaped(refusal({ select: { startBar: 2, endBar: 2 } }));
+    expectOnlyEscaped(refusal({ behindTrack: ODD }));
+  });
+});

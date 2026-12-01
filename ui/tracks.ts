@@ -98,9 +98,13 @@ export function neighbourOf(
   const place = before.tracks.findIndex((track) => track.id === trackId);
   const still = (track: { id: TrackId }) => after.tracks.some((kept) => kept.id === track.id);
   if (place < 0 || still(before.tracks[place])) return null;
-  const later = before.tracks.slice(place + 1).find(still);
-  const earlier = before.tracks.slice(0, place).reverse().find(still);
-  return (prefer === "after" ? (later ?? earlier) : (earlier ?? later))?.id ?? null;
+  return nearestFirst(before.tracks, place, prefer).find(still)?.id ?? null;
+}
+
+function nearestFirst<T>(tracks: readonly T[], place: number, prefer: "after" | "before"): T[] {
+  const later = tracks.slice(place + 1);
+  const earlier = tracks.slice(0, place).reverse();
+  return prefer === "after" ? [...later, ...earlier] : [...earlier, ...later];
 }
 
 export const firstNotShowing = (tracks: readonly TrackId[], showing: TrackId | null): TrackId | null =>

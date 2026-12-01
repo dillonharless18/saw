@@ -1,11 +1,12 @@
 use std::f32::consts::SQRT_2;
 
-use saw_core::{Command, Pad, Project, Sound, TrackId};
+use saw_core::{Pad, Project, Sound, TrackId};
 
 use crate::each_track_on_its_own_strip::{
-    A_FEW_MS, A_QUARTER_SECOND, BEAT, FIRST, Frame, HALF_A_SECOND, HEARD, PAST_THE_FADE_IN, ROUNDING, SAMPLE_RATE,
+    A_QUARTER_SECOND, BEAT, FIRST, Frame, HALF_A_SECOND, HEARD, PAST_THE_FADE_IN, ROUNDING, SAMPLE_RATE,
     SECOND, SIXTEENTH, SYNTH_AND_STRINGS_RENDERED_BEFORE_THE_STRIPS, TURNED_DOWN, on_two_channels, add_track_playing, add_turned_down_audio_track, apart, frames,
-    hits, looping_two_bars, notes_for, peak, playing_sequence, rendered_before_the_strips, sequence_of, two_tracks, with_muted,
+    hits, looping_two_bars, notes_for, peak, playing_sequence, reloaded, rendered_before_the_strips, sequence_of,
+    the_few_ms_after_removing, two_tracks, with_muted,
 };
 use crate::gains::Gains;
 use crate::pan::Pan;
@@ -107,8 +108,7 @@ fn a_pan_change_during_a_held_note_glides_its_gains_over_the_glide_time_with_no_
     frames(&mut processor, PAST_THE_FADE_IN);
     let at_centre = processor.strips.gains()[FIRST];
 
-    handle.load(sequence_of(&p).panned(track, Pan::HARD_RIGHT));
-    processor.apply_pending_commands();
+    reloaded(&mut handle, &mut processor, sequence_of(&p).panned(track, Pan::HARD_RIGHT));
     let gliding = first_strips_gains_each_frame(&mut processor, SETTLED_AFTER_THE_GLIDE);
 
     let steps = std::iter::once(at_centre).chain(gliding.iter().copied()).collect::<Vec<_>>();
@@ -178,10 +178,7 @@ fn a_deleted_hard_left_tracks_voice_dies_away_on_the_left_only() {
     let (mut handle, mut processor) = playing_sequence(sequence_of(&p).panned(tracks[FIRST], Pan::HARD_LEFT));
     frames(&mut processor, HALF_A_SECOND);
 
-    p.apply(Command::RemoveTrack { track: tracks[FIRST] }).unwrap();
-    handle.load(sequence_of(&p));
-    processor.apply_pending_commands();
-    let after = frames(&mut processor, A_FEW_MS);
+    let after = the_few_ms_after_removing(&mut p, tracks[FIRST], &mut handle, &mut processor);
 
     assert!(peak(after.iter().map(|f| f.leftover)) > HEARD, "it dies away on the leftover path");
     assert_eq!(peak(rights(&after)), 0.0, "where it was panned, not at the centre");

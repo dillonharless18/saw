@@ -88,6 +88,17 @@ pub(super) fn sequence_of(p: &Project) -> Sequence {
     Sequence::from_project(p, SAMPLE_RATE)
 }
 
+pub(super) fn reloaded(handle: &mut EngineHandle, processor: &mut AudioProcessor, sequence: Sequence) {
+    handle.load(sequence);
+    processor.apply_pending_commands();
+}
+
+pub(super) fn the_few_ms_after_removing(p: &mut Project, track: TrackId, handle: &mut EngineHandle, processor: &mut AudioProcessor) -> Vec<Frame> {
+    p.apply(Command::RemoveTrack { track }).unwrap();
+    reloaded(handle, processor, sequence_of(p));
+    frames(processor, A_FEW_MS)
+}
+
 pub(super) fn playing_sequence(sequence: Sequence) -> (EngineHandle, AudioProcessor) {
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
     handle.load(sequence);
@@ -230,10 +241,7 @@ fn a_deleted_tracks_voice_dies_away_on_the_leftover_path(deleted: Sound) {
     let (mut handle, mut processor) = playing(&p);
     frames(&mut processor, HALF_A_SECOND);
 
-    p.apply(Command::RemoveTrack { track: tracks[FIRST] }).unwrap();
-    handle.load(sequence_of(&p));
-    processor.apply_pending_commands();
-    let after = frames(&mut processor, A_FEW_MS);
+    let after = the_few_ms_after_removing(&mut p, tracks[FIRST], &mut handle, &mut processor);
 
     assert!(peak(after.iter().map(|f| f.leftover)) > HEARD, "{deleted:?}: it dies away on the leftover path");
     assert_eq!(peak(after.iter().map(|f| f.strips[FIRST])), 0.0, "{deleted:?}: the muted track now in its slot carries none of it");
@@ -274,8 +282,7 @@ fn drums_turned_down_and_down_again_while_they_ring() -> Vec<Frame> {
     let (mut handle, mut processor) = playing(&p);
     let mut played = frames(&mut processor, A_QUARTER_SECOND);
     p.set_track_setting(track, TrackSetting::Volume(TURNED_DOWN_FURTHER)).unwrap();
-    handle.load(sequence_of(&p));
-    processor.apply_pending_commands();
+    reloaded(&mut handle, &mut processor, sequence_of(&p));
     played.extend(frames(&mut processor, A_QUARTER_SECOND));
     played
 }

@@ -1,8 +1,8 @@
-use saw_core::{Command, Pad, Sound};
+use saw_core::{Pad, Sound};
 
 use crate::each_track_on_its_own_strip::{
-    A_FEW_MS, A_QUARTER_SECOND, FIRST, Frame, HALF_A_SECOND, HEARD, LOUD, SECOND, apart, frames, on_two_channels, peak,
-    playing_sequence, sequence_of, two_tracks,
+    A_QUARTER_SECOND, FIRST, Frame, HALF_A_SECOND, HEARD, LOUD, SECOND, apart, frames, on_two_channels, peak,
+    playing_sequence, sequence_of, the_few_ms_after_removing, two_tracks,
 };
 use crate::pan::Pan;
 use crate::stereo::Stereo;
@@ -44,10 +44,7 @@ fn the_master_bus_carries_the_leftover_path_with_the_strips() {
     let (mut handle, mut processor) = playing_sequence(sequence_of(&p));
     frames(&mut processor, HALF_A_SECOND);
 
-    p.apply(Command::RemoveTrack { track: tracks[FIRST] }).unwrap();
-    handle.load(sequence_of(&p));
-    processor.apply_pending_commands();
-    let after = frames(&mut processor, A_FEW_MS);
+    let after = the_few_ms_after_removing(&mut p, tracks[FIRST], &mut handle, &mut processor);
 
     assert!(peak(after.iter().map(|f| f.leftover)) > HEARD, "the deleted track dies away on the leftover path");
     assert_the_bus_carries_the_strips_summed(&after);

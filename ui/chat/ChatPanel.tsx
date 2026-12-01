@@ -5,6 +5,7 @@ import {
   NOTHING_SELECTED,
   type Bridge,
   type Hearing,
+  type KindOfChangeView,
   type ProjectView,
   type ProposalView,
   type ScaleInfo,
@@ -24,6 +25,8 @@ import {
   claimCards,
   closedCardOf,
   hasNoCard,
+  NO_ROWS_SEEN,
+  rowsSeen,
   standingOf,
   writtenButNotCarded,
   type AcceptedCard,
@@ -31,6 +34,7 @@ import {
   type ClosedCard,
   type Entry,
   type ProposalLink,
+  type RowsSeen,
   type SettingsChange,
 } from "./entries";
 import { ChatHeader, ClearConfirm, DraftBox, EarlierDivider, EmptyHint, KeyForm, LiveReply } from "./ChatParts";
@@ -76,6 +80,7 @@ export interface ChatPanelProps {
   createProvider(apiKey: string): ModelProvider;
   scales: readonly ScaleInfo[];
   sounds: readonly SoundView[];
+  kindsOfChange: readonly KindOfChangeView[];
   inputRef: RefObject<HTMLTextAreaElement | HTMLInputElement | null>;
   proposal: ProposalView | null;
   accepted: readonly AcceptedProposal[];
@@ -95,6 +100,7 @@ export interface ChatPanelProps {
 }
 
 interface CurrentEntryProps {
+  kinds: readonly KindOfChangeView[];
   entry: Entry;
   open: ProposalView | null;
   acceptedCard(id: number): AcceptedCard | undefined;
@@ -104,13 +110,14 @@ interface CurrentEntryProps {
   settingsCard(change: SettingsChange): ReactNode;
 }
 
-function CurrentEntry({ entry, open, acceptedCard, closedCard, onBringBack, answers, settingsCard }: CurrentEntryProps) {
+function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBack, answers, settingsCard }: CurrentEntryProps) {
   const { proposal } = entry;
   return (
     <div data-entry className={`chat-entry from-${entry.from}`}>
       {entry.text}
       {proposal && (
         <ProposalCard
+          kinds={kinds}
           open={open?.id === proposal.id ? open : null}
           accepted={acceptedCard(proposal.id)}
           closed={closedCard(proposal.id)}
@@ -123,11 +130,11 @@ function CurrentEntry({ entry, open, acceptedCard, closedCard, onBringBack, answ
   );
 }
 
-function StillOpen({ proposal, answers }: { proposal: ProposalView; answers: ProposalAnswers }) {
+function StillOpen({ kinds, proposal, answers }: { kinds: readonly KindOfChangeView[]; proposal: ProposalView; answers: ProposalAnswers }) {
   return (
     <div data-entry className="chat-entry from-notice">
       This proposal is still open.
-      <ProposalCard open={proposal} accepted={undefined} {...answers} />
+      <ProposalCard kinds={kinds} open={proposal} accepted={undefined} {...answers} />
     </div>
   );
 }
@@ -143,6 +150,7 @@ export function ChatPanel({
   createProvider,
   scales,
   sounds,
+  kindsOfChange,
   inputRef,
   proposal,
   accepted,
@@ -165,6 +173,9 @@ export function ChatPanel({
   const [keyError, setKeyError] = useState<string | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [broughtBack, setBroughtBack] = useState<ReadonlySet<number>>(new Set());
+  const [lastSeen, setLastSeen] = useState<RowsSeen>(NO_ROWS_SEEN);
+  const seen = rowsSeen(lastSeen, proposal, setAside);
+  if (seen !== lastSeen) setLastSeen(seen);
   const [confirmingClear, setConfirmingClear] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [draft, setDraft] = useState("");
@@ -390,7 +401,7 @@ export function ChatPanel({
   };
 
   const acceptedCard = (id: number) => acceptedCardOf(id, accepted, doneSteps, redoStep);
-  const closedCard = (id: number) => closedCardOf(id, setAside, broughtBack);
+  const closedCard = (id: number) => closedCardOf(id, setAside, broughtBack, seen);
 
   const settingsCard = (change: SettingsChange) => (
     <SettingsCard
@@ -419,12 +430,13 @@ export function ChatPanel({
             {storageError}
           </p>
         )}
-        <EarlierConversation earlier={earlier} />
+        <EarlierConversation earlier={earlier} kinds={kindsOfChange} />
         {earlierOnScreen && <EarlierDivider />}
         {showsEmptyHint(panel) && <EmptyHint />}
         {entries.map((entry) => (
           <CurrentEntry
             key={entry.id}
+            kinds={kindsOfChange}
             entry={entry}
             open={proposal}
             acceptedCard={acceptedCard}
@@ -434,11 +446,11 @@ export function ChatPanel({
             settingsCard={settingsCard}
           />
         ))}
-        {proposal && !pending && hasNoCard(proposal, entries) && <StillOpen proposal={proposal} answers={answers} />}
+        {proposal && !pending && hasNoCard(proposal, entries) && <StillOpen kinds={kindsOfChange} proposal={proposal} answers={answers} />}
         {pending && (
           <LiveReply text={pending.text} activity={pending.activity}>
             {proposal && writtenButNotCarded(proposal, writtenThisAnswer.current, carded.current) && (
-              <ProposalCard open={proposal} accepted={undefined} {...answers} />
+              <ProposalCard kinds={kindsOfChange} open={proposal} accepted={undefined} {...answers} />
             )}
             {appliedThisAnswer.current.map(settingsCard)}
           </LiveReply>

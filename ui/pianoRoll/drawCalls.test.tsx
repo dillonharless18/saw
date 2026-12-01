@@ -46,7 +46,7 @@ const inC: ProjectView = {
 function proposalHearing(hearing: ProposalView["hearing"]): ProposalView {
   return {
     id: 1,
-    variations: [{ label: "", added: 1, removed: 1 }],
+    variations: [{ label: "", tracks: [] }],
     selected: 0,
     parts: [
       {

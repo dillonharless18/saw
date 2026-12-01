@@ -123,7 +123,7 @@ describe("what the step grid draws, by each pad's place in the kit's list", () =
   it("draws another kit's hits behind on their pads' rows, and a proposed hit on its pad's row", async () => {
     const proposal: ProposalView = {
       id: 1,
-      variations: [{ label: "", added: 1, removed: 0 }],
+      variations: [{ label: "", tracks: [] }],
       selected: 0,
       parts: [{ trackId: DRUMS, range: { startTick: 0, endTick: 3_840 }, removed: [], added: [hitAt(12, HIGH_TOM)] }],
       hearing: "proposal",

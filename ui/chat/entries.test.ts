@@ -58,30 +58,31 @@ describe("a message as it is saved with the project", () => {
   });
 
   it("says how its proposal was accepted", () => {
-    expect(savedEntry(entry({ proposal: { id: 7 } }), [{ id: 7, variation: "Busy", added: 12, step: 2 }], [2])).toEqual({
+    expect(savedEntry(entry({ proposal: { id: 7 } }), [{ id: 7, variation: "Busy", added: 12, step: 2, tracks: [] }], [2])).toEqual({
       from: "claude",
       text: "Done.",
-      proposal: { outcome: "accepted", variation: "Busy", added: 12, undone: false },
+      proposal: { outcome: "accepted", variation: "Busy", added: 12, undone: false, tracks: [] },
     });
   });
 
   it("says an accepted proposal is undone while the step that accepted it is not done", () => {
-    const accepted = [{ id: 7, variation: null, added: 1, step: 2 }];
+    const accepted = [{ id: 7, variation: null, added: 1, step: 2, tracks: [] }];
     expect(savedEntry(entry({ proposal: { id: 7 } }), accepted, [1]).proposal).toEqual({
       outcome: "accepted",
       variation: null,
       added: 1,
       undone: true,
+      tracks: [],
     });
   });
 
   it("never says undone of an accepted proposal that made no step, since there was nothing to undo", () => {
-    const accepted = [{ id: 7, variation: null, added: 0, step: null }];
+    const accepted = [{ id: 7, variation: null, added: 0, step: null, tracks: [] }];
     expect(savedEntry(entry({ proposal: { id: 7 } }), accepted, []).proposal).toMatchObject({ undone: false });
   });
 
   it("saves a proposal still open as discarded, since an open one is not saved with the project", () => {
-    expect(savedEntry(entry({ proposal: { id: 7 } }), [{ id: 8, variation: null, added: 1, step: 1 }], []).proposal).toEqual({
+    expect(savedEntry(entry({ proposal: { id: 7 } }), [{ id: 8, variation: null, added: 1, step: 1, tracks: [] }], []).proposal).toEqual({
       outcome: "discarded",
     });
   });
@@ -124,7 +125,7 @@ describe("where a settings card's step stands", () => {
 });
 
 describe("a proposal card's state", () => {
-  const acceptedWhile = (standing: Standing) => ({ variation: null, added: 1, standing });
+  const acceptedWhile = (standing: Standing) => ({ variation: null, added: 1, standing, tracks: undefined });
 
   it("is open while the proposal is, accepted once it is, and discarded otherwise", () => {
     expect(proposalCardState(open, undefined)).toBe("open");
@@ -144,14 +145,14 @@ describe("a proposal card's state", () => {
 
   it("is brought back once brought back, set aside while kept, and discarded otherwise, once it is closed", () => {
     const kept = { id: 7 } as SetAsideView;
-    expect(proposalCardState(null, undefined, { kept, broughtBack: true })).toBe("broughtBack");
-    expect(proposalCardState(null, undefined, { kept: undefined, broughtBack: true })).toBe("broughtBack");
-    expect(proposalCardState(null, undefined, { kept, broughtBack: false })).toBe("setAside");
+    expect(proposalCardState(null, undefined, { kept, broughtBack: true, seen: undefined })).toBe("broughtBack");
+    expect(proposalCardState(null, undefined, { kept: undefined, broughtBack: true, seen: undefined })).toBe("broughtBack");
+    expect(proposalCardState(null, undefined, { kept, broughtBack: false, seen: undefined })).toBe("setAside");
     expect(proposalCardState(null, undefined, NOT_KEPT)).toBe("discarded");
   });
 
   it("is open, or accepted or undone, whatever is kept or brought back", () => {
-    const closed = { kept: { id: 7 } as SetAsideView, broughtBack: true };
+    const closed = { kept: { id: 7 } as SetAsideView, broughtBack: true, seen: undefined };
     expect(proposalCardState(open, undefined, closed)).toBe("open");
     expect(proposalCardState({ ...open, notApplied: "no note 4 in clip 2" }, undefined, closed)).toBe("not-applied");
     expect(proposalCardState(null, acceptedWhile("latest"), closed)).toBe("accepted");

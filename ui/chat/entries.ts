@@ -1,4 +1,4 @@
-import type { PastProposal, PastSettingsChange, ProposalView, SavedChatEntry, SetAsideView, TrackChanged, WhySetAside } from "../bridge";
+import type { PastProposal, PastSettingsChange, ProposalView, SavedChatEntry, SetAsideView, TrackRow, WhySetAside } from "../bridge";
 
 export type Speaker = SavedChatEntry["from"];
 
@@ -16,12 +16,14 @@ export interface AcceptedProposal {
   variation: string | null;
   added: number;
   step: number | null;
+  tracks: readonly TrackRow[];
 }
 
 export interface AcceptedCard {
   variation: string | null;
   added: number;
   standing: Standing;
+  tracks: readonly TrackRow[] | undefined;
 }
 
 export interface Cards {
@@ -73,6 +75,7 @@ function savedProposal(link: ProposalLink, accepted: readonly AcceptedProposal[]
     variation: accepting.variation,
     added: accepting.added,
     undone: acceptanceUndone(accepting.step, doneSteps),
+    tracks: [...accepting.tracks],
   };
 }
 
@@ -108,8 +111,8 @@ export function acceptedCardOf(
 ): AcceptedCard | undefined {
   const accepting = acceptanceOf(id, accepted);
   if (!accepting) return undefined;
-  const { variation, added, step } = accepting;
-  return { variation, added, standing: acceptanceStanding(step, doneSteps, redoStep) };
+  const { variation, added, step, tracks } = accepting;
+  return { variation, added, standing: acceptanceStanding(step, doneSteps, redoStep), tracks };
 }
 
 type PastAccepted = Extract<PastProposal, { outcome: "accepted" }>;
@@ -118,7 +121,7 @@ export const pastStanding = ({ undone }: PastSettingsChange | PastAccepted): Sta
 
 export const howAccepted = (proposal: PastProposal): AcceptedCard | undefined =>
   proposal.outcome === "accepted"
-    ? { variation: proposal.variation, added: proposal.added, standing: pastStanding(proposal) }
+    ? { variation: proposal.variation, added: proposal.added, standing: pastStanding(proposal), tracks: proposal.tracks }
     : undefined;
 
 export const inEffect = (standing: Standing) => standing === "latest" || standing === "buried";
@@ -133,9 +136,10 @@ export type ProposalCardState = "open" | "not-applied" | "accepted" | "undone" |
 export interface ClosedCard {
   kept: SetAsideView | undefined;
   broughtBack: boolean;
+  seen: readonly TrackRow[] | undefined;
 }
 
-export const NOT_KEPT: ClosedCard = { kept: undefined, broughtBack: false };
+export const NOT_KEPT: ClosedCard = { kept: undefined, broughtBack: false, seen: undefined };
 
 const openCardState = ({ notApplied }: ProposalView): ProposalCardState => (notApplied === null ? "open" : "not-applied");
 
@@ -152,9 +156,15 @@ export function proposalCardState(open: ProposalView | null, accepted: AcceptedC
   return closedCardState(closed);
 }
 
-export const closedCardOf = (id: number, setAside: readonly SetAsideView[], broughtBack: ReadonlySet<number>): ClosedCard => ({
+export const closedCardOf = (
+  id: number,
+  setAside: readonly SetAsideView[],
+  broughtBack: ReadonlySet<number>,
+  seen: RowsSeen = NO_ROWS_SEEN,
+): ClosedCard => ({
   kept: setAside.find((kept) => kept.id === id),
   broughtBack: broughtBack.has(id),
+  seen: seen.get(id),
 });
 
 const WHY_IN_WORDS: Record<WhySetAside, string> = {
@@ -172,10 +182,23 @@ export const whySetAsideInWords = (why: WhySetAside) => WHY_IN_WORDS[why];
 
 export const BROUGHT_BACK = "Brought back a proposal from earlier.";
 
-export const keptTracks = (kept: SetAsideView): readonly TrackChanged[] => kept.variations[kept.selected]?.tracks ?? [];
+export const keptTracks = (kept: SetAsideView): readonly TrackRow[] => kept.variations[kept.selected]?.tracks ?? [];
 
-export function keptTotals(tracks: readonly TrackChanged[]): { added: number; removed: number } {
-  return tracks.reduce((sum, row) => ({ added: sum.added + row.added, removed: sum.removed + row.removed }), { added: 0, removed: 0 });
+export const chosenTracks = (open: ProposalView): readonly TrackRow[] => open.variations[open.selected]?.tracks ?? [];
+
+export const notesChanged = (tracks: readonly TrackRow[]): number => tracks.reduce((sum, row) => sum + row.notes, 0);
+
+export type RowsSeen = ReadonlyMap<number, readonly TrackRow[]>;
+
+export const NO_ROWS_SEEN: RowsSeen = new Map();
+
+const sameRows = (a: readonly TrackRow[] | undefined, b: readonly TrackRow[]) => JSON.stringify(a) === JSON.stringify(b);
+
+export function rowsSeen(seen: RowsSeen, open: ProposalView | null, setAside: readonly SetAsideView[]): RowsSeen {
+  const shown: [number, readonly TrackRow[]][] = setAside.map((kept) => [kept.id, keptTracks(kept)]);
+  if (open) shown.push([open.id, chosenTracks(open)]);
+  const changed = shown.filter(([id, rows]) => !sameRows(seen.get(id), rows));
+  return changed.length === 0 ? seen : new Map([...seen, ...changed]);
 }
 
 export function hasNoCard(proposal: ProposalView, entries: readonly Entry[]): boolean {

@@ -66,7 +66,7 @@ describe("a transform Claude makes", () => {
       results: [{ callId: "t1", content: "Proposed a transform.", isError: false }],
     });
     const card = await screen.findByRole("group", { name: "Proposed change" });
-    expect(within(card).getByText(/1 note in place of 1/)).toBeTruthy();
+    expect(within(card).getByText(/2 notes changed\./)).toBeTruthy();
     expect(card.closest("[data-entry]")?.textContent).toContain("I moved them up a fifth.");
   });
 

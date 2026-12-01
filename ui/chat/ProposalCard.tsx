@@ -1,10 +1,11 @@
 import { useId } from "react";
 
-import type { Hearing, ProposalView, SetAsideView } from "../bridge";
+import type { Hearing, KindCount, KindOfChangeView, ProposalView, SetAsideView, TrackRow } from "../bridge";
 import {
-  keptTotals,
+  chosenTracks,
   keptTracks,
   NOT_KEPT,
+  notesChanged,
   proposalCardState,
   whySetAsideInWords,
   type AcceptedCard,
@@ -26,6 +27,7 @@ export const nothing = () => {};
 export const NO_ANSWERS: ProposalAnswers = { onAccept: nothing, onReject: nothing, onHear: nothing, onSelect: nothing };
 
 interface ProposalCardProps extends ProposalAnswers {
+  kinds: readonly KindOfChangeView[];
   open: ProposalView | null;
   accepted: AcceptedCard | undefined;
   closed?: ClosedCard;
@@ -45,13 +47,28 @@ export function tabText(index: number, label: string): string {
 
 export const onTracks = (parts: number) => (parts > 1 ? `, on ${parts} tracks` : "");
 
-function OpenSummary({ open }: { open: ProposalView }) {
-  const chosen = open.variations[open.selected];
+export const wordingOf = (kinds: readonly KindOfChangeView[], kind: string) => kinds.find((each) => each.kind === kind)?.wording ?? kind;
+
+export const kindsInWords = (kinds: readonly KindOfChangeView[], counts: readonly KindCount[]) =>
+  counts.map((count) => `${count.notes} ${wordingOf(kinds, count.kind)}`).join(", ");
+
+function ChangeSummary({ tracks, kinds, lead = "" }: { tracks: readonly TrackRow[]; kinds: readonly KindOfChangeView[]; lead?: string }) {
   return (
-    <p>
-      <strong>Proposed change:</strong> {plural(chosen.added)} in place of {chosen.removed}
-      {onTracks(open.parts.length)}.
-    </p>
+    <>
+      <p>
+        <strong>Proposed change:</strong> {lead}
+        {plural(notesChanged(tracks))} changed{onTracks(tracks.length)}.
+      </p>
+      {tracks.length > 0 && (
+        <ul className="proposal-tracks" aria-label="Tracks">
+          {tracks.map((row, place) => (
+            <li key={place}>
+              {row.name}: {plural(row.notes)} · {kindsInWords(kinds, row.kinds)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 
@@ -129,27 +146,6 @@ function chosenInWords(kept: SetAsideView): string {
   return `variation “${chosen.label}” of ${kept.variations.length}, `;
 }
 
-function KeptSummary({ kept }: { kept: SetAsideView }) {
-  const tracks = keptTracks(kept);
-  const { added, removed } = keptTotals(tracks);
-  return (
-    <>
-      <p>
-        <strong>Proposed change:</strong> {chosenInWords(kept)}
-        {plural(added)} in place of {removed}
-        {onTracks(tracks.length)}.
-      </p>
-      <ul className="proposal-tracks" aria-label="Tracks">
-        {tracks.map((row, place) => (
-          <li key={place}>
-            {row.name}: {plural(row.added)} in place of {row.removed}
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
-
 function KeptAnswers({ kept, onBringBack }: { kept: SetAsideView; onBringBack(): void }) {
   const reasonId = useId();
   const reason = kept.cantBringBack;
@@ -180,29 +176,34 @@ function AcceptedNote({ accepted, past }: { accepted: AcceptedCard; past: boolea
   );
 }
 
-export function ProposalCard({ open, accepted, closed = NOT_KEPT, onBringBack = nothing, past = false, ...answers }: ProposalCardProps) {
+function ClosedSummary({ tracks, kinds }: { tracks: readonly TrackRow[] | undefined; kinds: readonly KindOfChangeView[] }) {
+  if (tracks) return <ChangeSummary tracks={tracks} kinds={kinds} />;
+  return (
+    <p>
+      <strong>Proposed change</strong>
+    </p>
+  );
+}
+
+export function ProposalCard({ kinds, open, accepted, closed = NOT_KEPT, onBringBack = nothing, past = false, ...answers }: ProposalCardProps) {
   const state = proposalCardState(open, accepted, closed);
   const kept = state === "setAside" ? closed.kept : undefined;
   return (
     <div role="group" aria-label="Proposed change" className={`proposal-card is-${state}`}>
       {open && (
         <>
-          <OpenSummary open={open} />
+          <ChangeSummary tracks={chosenTracks(open)} kinds={kinds} />
           {open.notApplied !== null && <NotApplied reason={open.notApplied} />}
           <OpenAnswers open={open} {...answers} />
         </>
       )}
       {kept && (
         <>
-          <KeptSummary kept={kept} />
+          <ChangeSummary tracks={keptTracks(kept)} kinds={kinds} lead={chosenInWords(kept)} />
           <KeptAnswers kept={kept} onBringBack={onBringBack} />
         </>
       )}
-      {!open && !kept && (
-        <p>
-          <strong>Proposed change</strong>
-        </p>
-      )}
+      {!open && !kept && <ClosedSummary tracks={accepted ? accepted.tracks : closed.seen} kinds={kinds} />}
       {state === "accepted" && accepted && <AcceptedNote accepted={accepted} past={past} />}
       {state === "undone" && accepted && <UndoneNote standing={accepted.standing} />}
       {state === "broughtBack" && <p className="muted small">Brought back below</p>}

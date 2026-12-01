@@ -1,4 +1,4 @@
-import { noteKey, noteKeys, type NoteRef, type PadView, type ProjectView, type ProposalView, type SoundView } from "./bridge";
+import { noteKey, noteKeys, type KindOfChangeView, type NoteRef, type PadView, type ProjectView, type ProposalView, type SoundView } from "./bridge";
 import type { PlacedNote } from "./pianoRoll/editing";
 import { barsText, noteText, spanText, type Meter } from "./pianoRoll/noteText";
 import type { View } from "./pianoRoll/view";
@@ -124,6 +124,10 @@ const NO_DONE_STEPS_BEFORE_LOAD: readonly number[] = [];
 const NO_SOUNDS_BEFORE_LOAD: SoundView[] = [];
 
 export const soundsOf = (whole: ProjectView | null): SoundView[] => whole?.sounds ?? NO_SOUNDS_BEFORE_LOAD;
+
+const NO_KINDS_BEFORE_LOAD: KindOfChangeView[] = [];
+
+export const kindsOf = (whole: ProjectView | null): KindOfChangeView[] => whole?.kindsOfChange ?? NO_KINDS_BEFORE_LOAD;
 
 export const undoHistoryOf = (project: ProjectView | null) => ({
   doneSteps: project?.doneSteps ?? NO_DONE_STEPS_BEFORE_LOAD,

@@ -70,7 +70,8 @@ describe("an edit Claude makes", () => {
       role: "toolResults",
       results: [{ callId: "w1", content: "Proposed 2 notes.", isError: false }],
     });
-    expect(within(card).getByText(/2 notes in place of 1/)).toBeTruthy();
+    expect(within(card).getByText(/3 notes changed\./)).toBeTruthy();
+    expect(within(card).getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
     expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
     expect(within(card).getByRole("button", { name: "Reject" })).toBeTruthy();
     const replyHoldingTheCard = card.closest("[data-entry]");
@@ -91,6 +92,17 @@ describe("an edit Claude makes", () => {
     expect(bridge.rejectCalls).toBe(0);
   });
 
+  it("keeps its total and rows once accepted", async () => {
+    const { user } = await renderApp();
+    const card = await askForEdit(user);
+
+    await user.click(within(card).getByRole("button", { name: "Accept" }));
+    await within(card).findByText(/Accepted/);
+
+    expect(within(card).getByText(/3 notes changed\./)).toBeTruthy();
+    expect(within(card).getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
+  });
+
   it("stays open when the core cannot apply it, and its card says so and why, with its count and its answers", async () => {
     const { bridge, user } = await renderApp();
     const card = await askForEdit(user);
@@ -102,7 +114,8 @@ describe("an edit Claude makes", () => {
     expect((await within(card).findByRole("alert")).textContent).toBe("Could not be applied: no note 4 in clip 2");
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(card.className).toContain("is-not-applied");
-    expect(within(card).getByText(/2 notes in place of 1/)).toBeTruthy();
+    expect(within(card).getByText(/3 notes changed\./)).toBeTruthy();
+    expect(within(card).getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
     expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
     expect(within(card).getByRole("button", { name: "Reject" })).toBeTruthy();
     expect(within(card).queryByText(/Accepted/)).toBeNull();
@@ -129,6 +142,11 @@ describe("an edit Claude makes", () => {
       "The block also says when the user tried to accept the open change and it could not be applied, with the app's reason: the proposal is still open and the music is unchanged.",
     );
     expect(SYSTEM_PROMPT).toContain("propose it again against the notes as they are now, which replaces the open one");
+  });
+
+  it("is summed up by Claude from the counts its card shows", () => {
+    expect(SYSTEM_PROMPT).toContain("ends with what the user's card shows");
+    expect(SYSTEM_PROMPT).toContain("use those counts, so your words match the card");
   });
 
   it("is set aside by the card's Reject button", async () => {

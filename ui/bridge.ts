@@ -39,6 +39,7 @@ export interface ProjectView {
   restVolume: FaderLevel;
   sounds: SoundView[];
   pads: PadView[];
+  kindsOfChange: KindOfChangeView[];
   trackId: TrackId | null;
   notes: NoteView[];
   proposal: ProposalView | null;
@@ -60,6 +61,11 @@ export interface SoundView {
 export interface PadView {
   pitch: Pitch;
   name: string;
+}
+
+export interface KindOfChangeView {
+  kind: string;
+  wording: string;
 }
 
 export interface TrackView {
@@ -154,16 +160,16 @@ export interface SavedChatEntry {
 }
 
 export type PastProposal =
-  | { outcome: "accepted"; variation: string | null; added: number; undone: boolean; tracks?: PastTrackChange[] }
+  | { outcome: "accepted"; variation: string | null; added: number; undone: boolean; tracks?: TrackRow[] }
   | { outcome: "discarded" };
 
-export interface PastTrackChange {
+export interface TrackRow {
   name: string;
   notes: number;
-  kinds: PastKindOfChange[];
+  kinds: KindCount[];
 }
 
-export interface PastKindOfChange {
+export interface KindCount {
   kind: string;
   notes: number;
 }
@@ -187,8 +193,7 @@ export interface ProposedNote {
 
 export interface VariationView {
   label: string;
-  added: number;
-  removed: number;
+  tracks: TrackRow[];
 }
 
 export interface ProposalPart {
@@ -211,15 +216,9 @@ export type Hearing = "original" | "proposal";
 
 export type WhySetAside = "rejected" | "handEdit" | "undo" | "redo" | "replaced" | "trackChange" | "clipChange" | "cutOff";
 
-export interface TrackChanged {
-  name: string;
-  added: number;
-  removed: number;
-}
-
 export interface SetAsideVariation {
   label: string;
-  tracks: TrackChanged[];
+  tracks: TrackRow[];
 }
 
 export interface BringBackRefused {

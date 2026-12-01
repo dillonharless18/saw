@@ -107,7 +107,7 @@ describe("an accepted proposal's card while its change is undone", () => {
 
     await user.keyboard(SAVE);
     await waitFor(() =>
-      expect(bridge.chats[SONG][1].proposal).toEqual({ outcome: "accepted", variation: null, added: 0, undone: true }),
+      expect(bridge.chats[SONG][1].proposal).toEqual({ outcome: "accepted", variation: null, added: 0, undone: true, tracks: [] }),
     );
     const other: NamedProject = { name: "Waltz", project: { ...project, tempoBpm: 95 } };
     bridge.pickedInOpenPanel = other;

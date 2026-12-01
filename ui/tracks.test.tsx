@@ -367,6 +367,7 @@ describe("a proposal that changes several tracks", () => {
 
   async function askFor(...tracks: string[]) {
     const bridge = createFakeBridge(withDrums);
+    bridge.nextProposal = { ...bridge.nextProposal, added: [{ pitch: 36, startTick: 0, durationTicks: 240, velocity: 100 }] };
     const provider = createScriptedProvider(...tracks.map((name, n) => asks(writes(name, `w${n}`))), says("A groove."));
     await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
     const user = userEvent.setup();

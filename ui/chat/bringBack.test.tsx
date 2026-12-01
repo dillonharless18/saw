@@ -108,6 +108,18 @@ describe("a set-aside proposal's card", () => {
     expect(messages.lastElementChild).toBe(notice);
   });
 
+  it("keeps its rows once brought back, and the brought-back proposal's card shows them too", async () => {
+    const { user } = await renderApp();
+    const old = await proposedAndRejected(user);
+
+    await user.click(within(old).getByRole("button", { name: "Bring back" }));
+    await within(old).findByText("Brought back below");
+
+    const rowsOn = (card: HTMLElement) => within(card).getAllByRole("listitem").map((row) => row.textContent);
+    expect(rowsOn(old)).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
+    expect(rowsOn(cards().at(-1) as HTMLElement)).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
+  });
+
   it("brings back a proposal the keys then act on like any open one", async () => {
     const { bridge, user } = await renderApp();
     const old = await proposedAndRejected(user);
@@ -158,16 +170,16 @@ describe("a set-aside proposal's card", () => {
     await within(card).findByText("Rejected");
 
     const rows = () => within(card).getAllByRole("listitem").map((row) => row.textContent);
-    expect(within(card).getByText(/4 notes in place of 2, on 2 tracks/)).toBeTruthy();
-    expect(rows()).toEqual(["Synth: 2 notes in place of 1", "Bass: 2 notes in place of 1"]);
+    expect(within(card).getByText(/6 notes changed, on 2 tracks\./)).toBeTruthy();
+    expect(rows()).toEqual(["Synth: 3 notes · 2 new, 1 removed", "Bass: 3 notes · 2 new, 1 removed"]);
 
     const pastTheEnd = "Can't bring back: bars 9–12 are past the end of the project (8 bars)";
     bridge.refuseBringBack = { said: pastTheEnd, shown: pastTheEnd };
     await user.click(within(card).getByRole("button", { name: "Bring back" }));
     await screen.findByRole("alert");
 
-    expect(within(card).getByText(/4 notes in place of 2, on 2 tracks/)).toBeTruthy();
-    expect(rows()).toEqual(["Synth: 2 notes in place of 1", "Bass: 2 notes in place of 1"]);
+    expect(within(card).getByText(/6 notes changed, on 2 tracks\./)).toBeTruthy();
+    expect(rows()).toEqual(["Synth: 3 notes · 2 new, 1 removed", "Bass: 3 notes · 2 new, 1 removed"]);
   });
 
   it("reads Discarded with no button once the core no longer keeps it", async () => {
@@ -234,10 +246,10 @@ describe("a set-aside proposal that can't come back as the music is now", () => 
   it("still shows its total and a row per track while disabled", async () => {
     const { card } = await rejectedThenShortened();
 
-    expect(within(card).getByText(/4 notes in place of 2, on 2 tracks/)).toBeTruthy();
+    expect(within(card).getByText(/6 notes changed, on 2 tracks\./)).toBeTruthy();
     expect(within(card).getAllByRole("listitem").map((row) => row.textContent)).toEqual([
-      "Synth: 2 notes in place of 1",
-      "Bass: 2 notes in place of 1",
+      "Synth: 3 notes · 2 new, 1 removed",
+      "Bass: 3 notes · 2 new, 1 removed",
     ]);
     expect(within(card).getByText("Rejected")).toBeTruthy();
   });

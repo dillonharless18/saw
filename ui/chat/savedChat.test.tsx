@@ -121,7 +121,7 @@ describe("saving the conversation", () => {
 
     await user.click(screen.getByRole("button", { name: "Accept" }));
     await waitFor(() =>
-      expect(bridge.chats[SONG][1].proposal).toEqual({ outcome: "accepted", variation: null, added: 0, undone: false }),
+      expect(bridge.chats[SONG][1].proposal).toEqual({ outcome: "accepted", variation: null, added: 0, undone: false, tracks: [] }),
     );
   });
 

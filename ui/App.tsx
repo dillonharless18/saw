@@ -12,6 +12,7 @@ import {
   onScreenOf,
   proposedTracksOf,
   soundsOf,
+  kindsOf,
   undoHistoryOf,
   GRID_OPTIONS,
   gridLabel,
@@ -45,7 +46,7 @@ import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { DiscardProposalDialog } from "./DiscardProposalDialog";
 import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
-import { acceptedStep } from "./chat/entries";
+import { acceptedStep, chosenTracks } from "./chat/entries";
 import { createClaudeProvider } from "./model/claudeProvider";
 import type { ModelProvider } from "./model/provider";
 import {
@@ -702,11 +703,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const acceptProposal = useCallback(() => {
     if (!proposal) return;
     const { id } = proposal;
+    const tracks = chosenTracks(proposal);
     const newestStepBefore = stepAnUndoWouldUndo.current;
     show(bridge.acceptProposal(id), ({ accepted, variation, notes, project }) => {
       if (!accepted) return;
       const step = acceptedStep(newestStepBefore, project.doneSteps);
-      setAcceptedProposals((all) => [...all, { id, variation, added: notes.length, step }]);
+      setAcceptedProposals((all) => [...all, { id, variation, added: notes.length, step, tracks }]);
     });
   }, [bridge, proposal, show]);
 
@@ -967,6 +969,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           inView={barsInView}
           onView={changeView}
           sounds={soundsOf(whole)}
+          kindsOfChange={kindsOf(whole)}
           createProvider={createProvider}
           scales={scales}
           inputRef={chatInput}

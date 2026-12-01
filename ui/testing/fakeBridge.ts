@@ -12,6 +12,7 @@ import type {
   HandStep,
   Hearing,
   KeyChoice,
+  KindOfChangeView,
   Selected,
   NotesTransform,
   NoteView,
@@ -30,6 +31,7 @@ import type {
   Sound,
   SoundView,
   TrackChange,
+  TrackRow,
   TrackSetting,
   TrackView,
   StepUndoResult,
@@ -40,6 +42,17 @@ import type {
 } from "../bridge";
 
 export const REST_VOLUME = 1;
+
+export const KINDS_OF_CHANGE: KindOfChangeView[] = [
+  { kind: "new", wording: "new" },
+  { kind: "removed", wording: "removed" },
+  { kind: "moved", wording: "moved" },
+  { kind: "transposed", wording: "transposed" },
+  { kind: "pad", wording: "on another pad" },
+  { kind: "length", wording: "longer or shorter" },
+  { kind: "louder", wording: "louder" },
+  { kind: "quieter", wording: "quieter" },
+];
 
 export const PADS: PadView[] = ["kick", "snare", "clap", "low tom", "mid tom", "high tom", "closed hat", "open hat"].map(
   (name, place) => ({ pitch: 36 + place, name }),
@@ -104,6 +117,7 @@ export const emptyProject: ProjectView = {
   restVolume: REST_VOLUME,
   sounds: SOUNDS,
   pads: PADS,
+  kindsOfChange: KINDS_OF_CHANGE,
   trackId: 1,
   notes: [],
   proposal: null,
@@ -208,20 +222,30 @@ function mixedLabelRefusal(open: ProposalView, label: string): string | null {
 
 const withPartFor = (parts: ProposalPart[], part: ProposalPart) => [...parts.filter((each) => each.trackId !== part.trackId), part];
 
-const counted = (label: string, parts: ProposalPart[]): VariationView => ({
-  label,
-  added: parts.reduce((sum, each) => sum + each.added.length, 0),
-  removed: parts.reduce((sum, each) => sum + each.removed.length, 0),
+type NameOf = (trackId: number) => string;
+
+const rowOf = (name: string, { added, removed }: ProposalPart): TrackRow => ({
+  name,
+  notes: added.length + removed.length,
+  kinds: [
+    { kind: "new", notes: added.length },
+    { kind: "removed", notes: removed.length },
+  ].filter((count) => count.notes > 0),
 });
+
+export const rowsOf = (nameOf: NameOf, parts: readonly ProposalPart[]): TrackRow[] =>
+  parts.map((part) => rowOf(nameOf(part.trackId), part)).filter((row) => row.notes > 0);
+
+const counted = (label: string, parts: ProposalPart[], nameOf: NameOf): VariationView => ({ label, tracks: rowsOf(nameOf, parts) });
 
 const withVariation = (variations: VariationView[], variation: VariationView) =>
   variations.some((v) => v.label === variation.label)
     ? variations.map((v) => (v.label === variation.label ? variation : v))
     : [...variations, variation];
 
-const newProposal = (id: number, label: string, part: ProposalPart): ProposalView => ({
+const newProposal = (id: number, label: string, part: ProposalPart, nameOf: NameOf): ProposalView => ({
   id,
-  variations: [{ label, added: part.added.length, removed: part.removed.length }],
+  variations: [counted(label, [part], nameOf)],
   selected: 0,
   parts: [part],
   hearing: "proposal",
@@ -823,11 +847,13 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     fake.closed.set(open.id, { proposal: open, partsOf: fake.partsOf });
     fake.setAside = [keptView(open, why), ...fake.setAside];
   }
+  function nameOf(trackId: number) {
+    return project.tracks.find((t) => t.id === trackId)?.name ?? `Track ${trackId}`;
+  }
   function keptView(open: ProposalView, why: WhySetAside): SetAsideView {
-    const nameOf = (trackId: number) => project.tracks.find((t) => t.id === trackId)?.name ?? `Track ${trackId}`;
     const variations = open.variations.map(({ label }, index) => {
       const parts = fake.partsOf.get(label) ?? (index === open.selected ? open.parts : []);
-      return { label, tracks: parts.map((part) => ({ name: nameOf(part.trackId), added: part.added.length, removed: part.removed.length })) };
+      return counted(label, parts, nameOf);
     });
     return { id: open.id, why, selected: open.selected, variations, cantBringBack: null };
   }
@@ -841,14 +867,14 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     if (refusal !== null) throw refusal;
     const parts = withPartFor(fake.partsOf.get(label) ?? [], part);
     fake.partsOf.set(label, parts);
-    const variations = withVariation(open.variations, counted(label, parts));
+    const variations = withVariation(open.variations, counted(label, parts, nameOf));
     return { ...open, variations, parts: fake.partsOf.get(open.variations[open.selected].label) ?? parts, notApplied: null };
   }
   function opened(label: string, part: ProposalPart): ProposalView {
     setOpenAside("replaced");
     fake.proposalsOpened += 1;
     fake.partsOf = new Map([[label, [part]]]);
-    return newProposal(fake.proposalsOpened, label, part);
+    return newProposal(fake.proposalsOpened, label, part, nameOf);
   }
   async function writeEach(tracks: string[], copy: BarsCopy): Promise<ProjectView | null> {
     let proposed: ProjectView | null = null;

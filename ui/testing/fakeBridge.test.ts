@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { EditResult, NoteView, NotesWrite, ProposedNote, SavedChatEntry } from "../bridge";
+import type { EditResult, NoteView, NotesWrite, ProposedNote, SavedChatEntry, VariationView } from "../bridge";
 import { createFakeBridge, emptyProject, settingsAsked, track } from "./fakeBridge";
 
 const note = (pitch: number): ProposedNote => ({ pitch, startTick: 0, durationTicks: 240, velocity: 100 });
@@ -19,6 +19,12 @@ const twoTracks = {
   notes: [onTrack(1, 1), onTrack(1, 2), onTrack(2, 3)],
 };
 const write = (asked: Partial<NotesWrite> = {}): NotesWrite => ({ track: "Synth", startBar: 1, endBar: 1, notes: "", ...asked });
+
+const notesOfKind = (variation: VariationView, kind: string) =>
+  variation.tracks.flatMap((row) => row.kinds).reduce((sum, count) => sum + (count.kind === kind ? count.notes : 0), 0);
+
+const counts = (variations: readonly VariationView[] | undefined) =>
+  variations?.map((variation) => ({ label: variation.label, added: notesOfKind(variation, "new"), removed: notesOfKind(variation, "removed") }));
 
 function refusalOf(call: () => unknown): unknown {
   try {
@@ -49,7 +55,7 @@ describe("the fake bridge's writeNotes", () => {
     expect(result.project).toEqual({ ...twoTracks, proposal: fake.openProposal });
     expect(fake.openProposal).toEqual({
       id: 1,
-      variations: [{ label: "", added: 2, removed: 1 }],
+      variations: [{ label: "", tracks: [{ name: "Bass", notes: 3, kinds: [{ kind: "new", notes: 2 }, { kind: "removed", notes: 1 }] }] }],
       selected: 0,
       parts: [{ ...fake.nextProposal, trackId: 2 }],
       hearing: "proposal",
@@ -83,7 +89,7 @@ describe("the fake bridge's writeNotes", () => {
 
     await fake.writeNotes(write({ track: "Bass", into: 1 }));
 
-    expect(fake.openProposal?.variations).toEqual([{ label: "", added: 4, removed: 2 }]);
+    expect(counts(fake.openProposal?.variations)).toEqual([{ label: "", added: 4, removed: 2 }]);
     expect(fake.openProposal?.parts.map((part) => part.trackId)).toEqual([1, 2]);
   });
 
@@ -94,7 +100,7 @@ describe("the fake bridge's writeNotes", () => {
 
     await fake.writeNotes(write({ into: 1 }));
 
-    expect(fake.openProposal?.variations).toEqual([{ label: "", added: 1, removed: 0 }]);
+    expect(counts(fake.openProposal?.variations)).toEqual([{ label: "", added: 1, removed: 0 }]);
     expect(fake.openProposal?.parts).toEqual([{ ...fake.nextProposal, trackId: 1 }]);
   });
 
@@ -105,7 +111,7 @@ describe("the fake bridge's writeNotes", () => {
 
     await fake.writeNotes(write({ variation: "B", into: 1 }));
 
-    expect(fake.openProposal?.variations).toEqual([
+    expect(counts(fake.openProposal?.variations)).toEqual([
       { label: "A", added: 1, removed: 0 },
       { label: "B", added: 2, removed: 0 },
     ]);
@@ -121,7 +127,7 @@ describe("the fake bridge's writeNotes", () => {
 
     await fake.writeNotes(write({ variation: "A", into: 1 }));
 
-    expect(fake.openProposal?.variations).toEqual([
+    expect(counts(fake.openProposal?.variations)).toEqual([
       { label: "A", added: 3, removed: 0 },
       { label: "B", added: 1, removed: 0 },
     ]);
@@ -179,7 +185,7 @@ describe("the fake bridge's transformNotes", () => {
     await fake.transformNotes({ notes: null, track: "Synth", startBar: 1, endBar: 1, transform: { type: "transpose", semitones: 1 } });
     await fake.writeNotes(write({ track: "Bass", into: 1 }));
 
-    expect(fake.openProposal?.variations).toEqual([{ label: "", added: 2, removed: 0 }]);
+    expect(counts(fake.openProposal?.variations)).toEqual([{ label: "", added: 2, removed: 0 }]);
     expect(fake.openProposal?.parts.map((part) => part.trackId)).toEqual([1, 2]);
   });
 });

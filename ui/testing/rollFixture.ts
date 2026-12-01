@@ -20,7 +20,7 @@ export const highEnd = { clientX: 474, clientY: 50 };
 
 export const openProposal: ProposalView = {
   id: 1,
-  variations: [{ label: "", added: 0, removed: 0 }],
+  variations: [{ label: "", tracks: [] }],
   selected: 0,
   parts: [{ trackId: 1, range: { startTick: 0, endTick: 3_840 }, removed: [], added: [] }],
   hearing: "proposal",

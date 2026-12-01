@@ -287,8 +287,131 @@ fn ago_in_words(then: SystemTime, now: SystemTime) -> String {
 mod tests {
     use std::time::{Duration, SystemTime};
 
-    use super::{ago_in_words, bar_spans_in_words};
+    use super::{BringBackError, BroughtBack, ago_in_words, bar_spans_in_words, why_in_words};
     use crate::notation::join_with_and;
+    use crate::set_aside::WhySetAside;
+
+    #[test]
+    fn each_reason_for_setting_aside_is_said_in_its_own_words() {
+        let said = [
+            (WhySetAside::Rejected, "rejected"),
+            (WhySetAside::HandEdit, "set aside by a hand edit"),
+            (WhySetAside::Undo, "set aside by undo"),
+            (WhySetAside::Redo, "set aside by redo"),
+            (WhySetAside::Replaced, "replaced by a newer proposal"),
+            (WhySetAside::TrackChange, "set aside by a track change"),
+            (WhySetAside::ClipChange, "set aside by a clip change"),
+            (WhySetAside::CutOff, "set aside when the project got too short for it"),
+        ];
+
+        for (why, words) in said {
+            assert_eq!(why_in_words(why), words, "{why:?}");
+        }
+    }
+
+    #[test]
+    fn a_proposal_brought_back_says_its_old_and_new_numbers_and_that_the_music_has_not_changed() {
+        let brought = BroughtBack { from: 3, id: 7, set_aside: None };
+
+        assert_eq!(
+            brought.to_string(),
+            "Brought back proposal 3 as proposal 7, which is now open. The user hears it and decides whether to accept it; \
+             the music has not changed."
+        );
+    }
+
+    #[test]
+    fn a_proposal_brought_back_in_place_of_an_open_one_says_that_one_was_set_aside() {
+        let brought = BroughtBack { from: 3, id: 7, set_aside: Some(6) };
+
+        assert_eq!(
+            brought.to_string(),
+            "Brought back proposal 3 as proposal 7, which is now open. The user hears it and decides whether to accept it; \
+             the music has not changed. The proposal that was open (number 6) was set aside; the user can bring it back."
+        );
+    }
+
+    fn for_claude_and_on_the_card(refusal: BringBackError) -> (String, String) {
+        (refusal.to_string(), refusal.shown())
+    }
+
+    fn the_same_for_both(words: &str) -> (String, String) {
+        (words.to_string(), words.to_string())
+    }
+
+    #[test]
+    fn a_number_not_kept_is_refused_with_the_numbers_kept_or_saying_none_are() {
+        let none = BringBackError::NotKept { id: 4, kept: vec![] };
+        let one = BringBackError::NotKept { id: 4, kept: vec![2] };
+        let many = BringBackError::NotKept { id: 4, kept: vec![5, 3, 2] };
+
+        assert_eq!(for_claude_and_on_the_card(none), the_same_for_both("Can't bring back: no proposals are set aside."));
+        assert_eq!(
+            for_claude_and_on_the_card(one),
+            the_same_for_both("Can't bring back: no proposal numbered 4 is set aside. The ones set aside are 2.")
+        );
+        assert_eq!(
+            for_claude_and_on_the_card(many),
+            the_same_for_both("Can't bring back: no proposal numbered 4 is set aside. The ones set aside are 5, 3 and 2.")
+        );
+    }
+
+    #[test]
+    fn notes_gone_and_a_change_of_nothing_are_refused_in_the_same_words_for_claude_and_the_card() {
+        assert_eq!(
+            for_claude_and_on_the_card(BringBackError::NotesGone),
+            the_same_for_both("Can't bring back: the notes it changed are no longer there")
+        );
+        assert_eq!(
+            for_claude_and_on_the_card(BringBackError::WouldChangeNothing),
+            the_same_for_both("Can't bring back: it would change nothing now")
+        );
+    }
+
+    #[test]
+    fn a_gone_track_is_quoted_for_claude_and_put_in_curly_quotes_on_the_card() {
+        let gone = BringBackError::TrackGone { name: "Lead <b>".to_string() };
+
+        assert_eq!(
+            for_claude_and_on_the_card(gone),
+            (
+                "Can't bring back: the track \"Lead \\u003cb\\u003e\" is gone".to_string(),
+                "Can't bring back: the track “Lead <b>” is gone".to_string()
+            )
+        );
+    }
+
+    fn past_the_end(first_bar: u32, last_bar: u32, length_bars: u32) -> String {
+        BringBackError::PastTheEnd { first_bar, last_bar, length_bars }.to_string()
+    }
+
+    #[test]
+    fn bars_past_the_end_say_whether_they_are_one_or_many_and_whether_they_start_past_it_or_reach_past_it() {
+        assert_eq!(past_the_end(3, 3, 2), "Can't bring back: bar 3 is past the end of the project (2 bars)");
+        assert_eq!(past_the_end(2, 2, 2), "Can't bring back: bar 2 reaches past the end of the project (2 bars)");
+        assert_eq!(past_the_end(3, 4, 2), "Can't bring back: bars 3–4 are past the end of the project (2 bars)");
+        assert_eq!(past_the_end(1, 2, 1), "Can't bring back: bars 1–2 reach past the end of the project (1 bar)");
+    }
+
+    #[test]
+    fn a_plain_proposal_that_no_longer_applies_gives_the_reason_alone_and_a_variation_is_named() {
+        let reason = "the note at 3.1.000 can no longer be placed (no note 1 in clip 2)".to_string();
+        let plain = BringBackError::NoLongerApplies { label: String::new(), reason: reason.clone() };
+        let labelled = BringBackError::NoLongerApplies { label: "Busy <b>".to_string(), reason };
+
+        assert_eq!(
+            for_claude_and_on_the_card(plain),
+            the_same_for_both("Can't bring back: the note at 3.1.000 can no longer be placed (no note 1 in clip 2)")
+        );
+        assert_eq!(
+            for_claude_and_on_the_card(labelled),
+            (
+                "Can't bring back: in variation \"Busy \\u003cb\\u003e\", the note at 3.1.000 can no longer be placed (no note 1 in clip 2)"
+                    .to_string(),
+                "Can't bring back: in variation “Busy <b>”, the note at 3.1.000 can no longer be placed (no note 1 in clip 2)".to_string()
+            )
+        );
+    }
 
     fn after(seconds: u64) -> String {
         ago_in_words(SystemTime::UNIX_EPOCH, SystemTime::UNIX_EPOCH + Duration::from_secs(seconds))

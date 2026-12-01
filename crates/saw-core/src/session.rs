@@ -1733,8 +1733,28 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
-    use super::{BarsCopy, CopyError, Hearing, NotesWrite, Session, WriteError, stretches_joined};
+    use super::{
+        BarsCopy, CopyError, Hearing, NotProposed, NotesWrite, Refusal, Session, WriteError, no_longer_applies_words, stretches_joined,
+    };
     use crate::{Command, CommandError, Note, NoteRef, PPQ, Project, TimeSignature};
+
+    fn refused_at(position: &str) -> NotProposed {
+        NotProposed::Refused(Refusal { position: position.to_string(), reason: CommandError::BadTempo })
+    }
+
+    #[test]
+    fn a_variation_that_no_longer_applies_says_where_it_was_refused_or_that_it_can_no_longer_be_applied() {
+        assert_eq!(no_longer_applies_words(refused_at("3.1.000")), "the note at 3.1.000 can no longer be placed (the tempo must be 20 to 300 bpm)");
+        assert_eq!(no_longer_applies_words(refused_at("")), "it can no longer be applied (the tempo must be 20 to 300 bpm)");
+    }
+
+    #[test]
+    fn a_variation_that_would_now_gain_too_many_notes_says_how_many_and_the_most_a_proposal_adds() {
+        assert_eq!(
+            no_longer_applies_words(NotProposed::TooManyNotes { gained: 20_001 }),
+            "it would add 20001 notes more than it takes away, and a proposal adds at most 20000"
+        );
+    }
 
     const C4: Note = Note { pitch: 60, start_tick: 0, duration_ticks: PPQ, velocity: 100 };
 

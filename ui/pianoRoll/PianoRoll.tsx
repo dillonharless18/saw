@@ -41,6 +41,16 @@ function clearPageSelection() {
   window.getSelection()?.removeAllRanges();
 }
 
+function useSteadyPianoRange(onPads: boolean, notes: readonly NoteView[], home: PitchRange | null): PitchRange {
+  const [pianoRange, setPianoRange] = useState<PitchRange>(() => stablePitchRange(null, onPads ? [] : notes, home));
+  const [fittedHome, setFittedHome] = useState(home);
+  const elsewhere = !samePitchRange(fittedHome, home);
+  if (elsewhere) setFittedHome(home);
+  const nextRange = onPads ? pianoRange : stablePitchRange(elsewhere ? null : pianoRange, notes, home);
+  if (!samePitchRange(nextRange, pianoRange)) setPianoRange(nextRange);
+  return pianoRange;
+}
+
 export interface PianoRollProps {
   project: ProjectView;
   behind?: readonly NoteView[];
@@ -98,12 +108,7 @@ export function PianoRoll({
   useEffect(() => setCycleDrag(null), [project]);
 
   const onPads = Boolean(pads);
-  const [pianoRange, setPianoRange] = useState<PitchRange>(() => stablePitchRange(null, onPads ? [] : project.notes, home));
-  const [fittedHome, setFittedHome] = useState(home);
-  const elsewhere = !samePitchRange(fittedHome, home);
-  if (elsewhere) setFittedHome(home);
-  const nextRange = onPads ? pianoRange : stablePitchRange(elsewhere ? null : pianoRange, project.notes, home);
-  if (!samePitchRange(nextRange, pianoRange)) setPianoRange(nextRange);
+  const pianoRange = useSteadyPianoRange(onPads, project.notes, home);
   const rows = rowsFor(pads, pianoRange);
   const drawnRows = rollRows(pianoRange, project.key, pads);
   const gutter = onPads ? PAD_GUTTER : KEY_GUTTER;

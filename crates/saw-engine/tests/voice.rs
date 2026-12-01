@@ -11,6 +11,10 @@ const A_MILLISECOND: u64 = 1_000_000;
 const TEN_MS: u64 = 10 * A_MILLISECOND;
 const HALF_A_SECOND_OF_BLOCKS: usize = MIC_RATE as usize / 2 / BLOCK_FRAMES;
 const ROOMY: usize = MIC_RATE as usize * 4;
+const A4: u8 = 69;
+const A_BAR: u64 = 3_840;
+const TEN_MS_OF_OUTPUT: i64 = 480;
+const FIVE_MS_OF_OUTPUT: i64 = 240;
 
 fn mic(channels: u16) -> InputInfo {
     InputInfo { device_name: "Fake mic".into(), sample_rate: MIC_RATE, channels }
@@ -28,8 +32,12 @@ fn heard_at(nanos: u64) -> OutputTimestamp {
     OutputTimestamp { callback: at(nanos), playback: at(nanos) }
 }
 
+fn counted(n: usize) -> f32 {
+    n as f32 / 10_000.0
+}
+
 fn counting_block(from: usize, at_nanos: u64) -> PreparedBlock {
-    PreparedBlock { interleaved: (from..from + BLOCK_FRAMES).map(|n| n as f32 / 10_000.0).collect(), at: at(at_nanos) }
+    PreparedBlock { interleaved: (from..from + BLOCK_FRAMES).map(counted).collect(), at: at(at_nanos) }
 }
 
 fn blocks_of(sample: f32, count: usize) -> Vec<PreparedBlock> {
@@ -53,7 +61,7 @@ fn samples_come_out_in_order_each_block_with_its_capture_time() {
     let times: Vec<Moment> = heard.iter().map(|block| block.captured_at).collect();
     assert_eq!(times, vec![at(1_000 * A_MILLISECOND), at(1_010 * A_MILLISECOND), at(1_020 * A_MILLISECOND)]);
     let samples: Vec<f32> = heard.into_iter().flat_map(|block| block.samples).collect();
-    let in_order: Vec<f32> = (0..3 * BLOCK_FRAMES).map(|n| n as f32 / 10_000.0).collect();
+    let in_order: Vec<f32> = (0..3 * BLOCK_FRAMES).map(counted).collect();
     assert_eq!(samples, in_order);
     assert_eq!(listening.dropped(), 0);
 }
@@ -127,7 +135,7 @@ fn less_than_half_a_second_of_zeros_says_nothing_yet() {
 
 fn a_bar_of_a4() -> Project {
     let mut p = Project::new(120.0, TimeSignature::new(4, 4));
-    let clip = p.add_clip(Clip::midi(3_840, vec![Note::new(69, 0, 3_840, 100)]));
+    let clip = p.add_clip(Clip::midi(A_BAR, vec![Note::new(A4, 0, A_BAR, 100)]));
     let track = p.add_track("Synth");
     p.place_clip(track, clip, 0);
     p
@@ -174,6 +182,6 @@ fn a_hummed_sample_maps_to_the_frame_heard_when_it_was_sung() {
     let sung = &listening.read()[0];
     let heard = handle.when_heard().unwrap();
 
-    assert_eq!(heard.frame_at(sung.captured_at), 48_000 - 480);
-    assert_eq!(heard.frame_at(sung.captured_at.after_samples(80, MIC_RATE)), 48_000 - 480 + 240);
+    assert_eq!(heard.frame_at(sung.captured_at), OUTPUT_RATE as i64 - TEN_MS_OF_OUTPUT);
+    assert_eq!(heard.frame_at(sung.captured_at.after_samples(80, MIC_RATE)), OUTPUT_RATE as i64 - TEN_MS_OF_OUTPUT + FIVE_MS_OF_OUTPUT);
 }

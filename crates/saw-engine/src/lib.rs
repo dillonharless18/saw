@@ -1174,6 +1174,15 @@ mod tests {
     }
 
     #[test]
+    fn the_fade_steps_towards_its_target_never_past_it_and_stays_once_there() {
+        assert_eq!(faded_towards(SILENT, FULL_LEVEL, 0.25), 0.25);
+        assert_eq!(faded_towards(0.9, FULL_LEVEL, 0.25), FULL_LEVEL);
+        assert_eq!(faded_towards(0.5, SILENT, 0.25), 0.25);
+        assert_eq!(faded_towards(0.1, SILENT, 0.25), SILENT);
+        assert_eq!(faded_towards(0.5, 0.5, 0.25), 0.5);
+    }
+
+    #[test]
     fn a_looped_clip_is_played_once_for_each_time_through_its_loop() {
         const A_BAR: u64 = 4 * PPQ;
         const A4: u8 = 69;

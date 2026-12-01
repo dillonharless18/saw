@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ModelEvent, ModelProvider, ToolCall } from "../model/provider";
+import { rowsOn } from "../testing/cardRows";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { answerDiscardPrompt } from "../testing/discardPrompt";
 import { renderLoaded } from "../testing/renderLoaded";
@@ -71,7 +72,7 @@ describe("an edit Claude makes", () => {
       results: [{ callId: "w1", content: "Proposed 2 notes.", isError: false }],
     });
     expect(within(card).getByText(/3 notes changed\./)).toBeTruthy();
-    expect(within(card).getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
+    expect(rowsOn(card)).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
     expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
     expect(within(card).getByRole("button", { name: "Reject" })).toBeTruthy();
     const replyHoldingTheCard = card.closest("[data-entry]");
@@ -100,7 +101,7 @@ describe("an edit Claude makes", () => {
     await within(card).findByText(/Accepted/);
 
     expect(within(card).getByText(/3 notes changed\./)).toBeTruthy();
-    expect(within(card).getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
+    expect(rowsOn(card)).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
   });
 
   it("stays open when the core cannot apply it, and its card says so and why, with its count and its answers", async () => {
@@ -115,7 +116,7 @@ describe("an edit Claude makes", () => {
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(card.className).toContain("is-not-applied");
     expect(within(card).getByText(/3 notes changed\./)).toBeTruthy();
-    expect(within(card).getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
+    expect(rowsOn(card)).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
     expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
     expect(within(card).getByRole("button", { name: "Reject" })).toBeTruthy();
     expect(within(card).queryByText(/Accepted/)).toBeNull();

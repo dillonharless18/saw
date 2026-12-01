@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { ProjectView } from "../bridge";
 import type { ToolCall } from "../model/provider";
+import { rowsOn } from "../testing/cardRows";
 import { createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { low, project, ref, useFixedRollSize } from "../testing/rollFixture";
@@ -115,7 +116,6 @@ describe("a set-aside proposal's card", () => {
     await user.click(within(old).getByRole("button", { name: "Bring back" }));
     await within(old).findByText("Brought back below");
 
-    const rowsOn = (card: HTMLElement) => within(card).getAllByRole("listitem").map((row) => row.textContent);
     expect(rowsOn(old)).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
     expect(rowsOn(cards().at(-1) as HTMLElement)).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
   });
@@ -169,9 +169,8 @@ describe("a set-aside proposal's card", () => {
     await user.click(within(card).getByRole("button", { name: "Reject" }));
     await within(card).findByText("Rejected");
 
-    const rows = () => within(card).getAllByRole("listitem").map((row) => row.textContent);
     expect(within(card).getByText(/6 notes changed, on 2 tracks\./)).toBeTruthy();
-    expect(rows()).toEqual(["Synth: 3 notes · 2 new, 1 removed", "Bass: 3 notes · 2 new, 1 removed"]);
+    expect(rowsOn(card)).toEqual(["Synth: 3 notes · 2 new, 1 removed", "Bass: 3 notes · 2 new, 1 removed"]);
 
     const pastTheEnd = "Can't bring back: bars 9–12 are past the end of the project (8 bars)";
     bridge.refuseBringBack = { said: pastTheEnd, shown: pastTheEnd };
@@ -179,7 +178,7 @@ describe("a set-aside proposal's card", () => {
     await screen.findByRole("alert");
 
     expect(within(card).getByText(/6 notes changed, on 2 tracks\./)).toBeTruthy();
-    expect(rows()).toEqual(["Synth: 3 notes · 2 new, 1 removed", "Bass: 3 notes · 2 new, 1 removed"]);
+    expect(rowsOn(card)).toEqual(["Synth: 3 notes · 2 new, 1 removed", "Bass: 3 notes · 2 new, 1 removed"]);
   });
 
   it("reads Discarded with no button once the core no longer keeps it", async () => {
@@ -247,10 +246,7 @@ describe("a set-aside proposal that can't come back as the music is now", () => 
     const { card } = await rejectedThenShortened();
 
     expect(within(card).getByText(/6 notes changed, on 2 tracks\./)).toBeTruthy();
-    expect(within(card).getAllByRole("listitem").map((row) => row.textContent)).toEqual([
-      "Synth: 3 notes · 2 new, 1 removed",
-      "Bass: 3 notes · 2 new, 1 removed",
-    ]);
+    expect(rowsOn(card)).toEqual(["Synth: 3 notes · 2 new, 1 removed", "Bass: 3 notes · 2 new, 1 removed"]);
     expect(within(card).getByText("Rejected")).toBeTruthy();
   });
 

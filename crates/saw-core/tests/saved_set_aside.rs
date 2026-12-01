@@ -317,3 +317,49 @@ fn the_reason_a_proposal_was_set_aside_and_when_come_back() {
 
     assert_eq!((opened.set_aside[0].why, opened.set_aside[0].set_aside_at), (WhySetAside::Saved, SystemTime::UNIX_EPOCH + AT));
 }
+
+fn kept_bars_part_of(project: &saw_core::Project, made_louder: usize, bars_taken: (u64, u64)) -> serde_json::Value {
+    let notes = project.timeline_notes();
+    let as_file = |n: &saw_core::TimelineNote, velocity: u8| serde_json::json!({"pitch": n.pitch, "start_tick": n.start_tick, "duration_ticks": n.duration_ticks, "velocity": velocity});
+    let louder = |place: usize, n: &saw_core::TimelineNote| if place == made_louder { n.velocity + 1 } else { n.velocity };
+    let paired: Vec<serde_json::Value> = notes
+        .iter()
+        .enumerate()
+        .map(|(place, n)| serde_json::json!({"note": {"clip": n.id.clip.0, "note": n.id.note.0}, "becomes": as_file(n, louder(place, n))}))
+        .collect();
+    serde_json::json!({
+        "track": notes[made_louder].track.0, "start_tick": 0, "end_tick": project.length_ticks(), "takes": "bars",
+        "bars_taken": [{"start_tick": bars_taken.0, "end_tick": bars_taken.1}],
+        "removed": [], "added": [as_file(&notes[made_louder], notes[made_louder].velocity + 1)], "paired": paired,
+        "name": "Synth", "notes": 1, "kinds": [{"kind": "louder", "notes": 1}]
+    })
+}
+
+fn chat_keeping(test: &str, part: serde_json::Value) -> Result<storage::SavedChat, storage::StorageError> {
+    let folder = song_folder(test);
+    fs::create_dir_all(&folder).unwrap();
+    let kept = serde_json::json!({"id": 1, "why": "rejected", "set_aside_at": 0, "picked": 0, "variations": [{"label": "", "parts": [part]}]});
+    let file = serde_json::json!({"format": "saw-chat", "version": 2, "entries": [], "set_aside": [kept]});
+    fs::write(folder.join("chat.json"), file.to_string()).unwrap();
+    storage::open_chat(&folder)
+}
+
+#[test]
+fn a_kept_part_brought_back_counts_on_its_card_every_note_its_accept_takes_away_or_changes() {
+    let project = saw_core::Project::demo();
+    let before = project.timeline_notes().len();
+    let part = kept_bars_part_of(&project, 3, (0, project.length_ticks()));
+    let mut session = Session::new(project);
+    session.keep_set_aside(chat_keeping("kept-pairs-not-added", part).unwrap().set_aside, []);
+
+    let id = session.bring_back(1).unwrap().id;
+    let card = session.proposal().unwrap();
+    let counted: usize = card.picked().iter().map(|part| part.changed.notes).sum();
+    let in_words = card.picked_in_words();
+    session.accept(id).unwrap();
+    let left = session.project().timeline_notes().len();
+
+    assert_eq!((before, left), (18, 1));
+    assert_eq!(counted, before, "{in_words}");
+    assert_eq!(in_words, "\"Synth\": 18 note(s) (17 removed, 1 louder)");
+}

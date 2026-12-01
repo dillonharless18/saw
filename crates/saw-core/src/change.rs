@@ -102,14 +102,27 @@ impl Changed {
     }
 
     pub(crate) fn tallied(paired: &[(NoteRef, Note)], taken: &[TimelineNote], added: &[Note]) -> Changed {
-        let taken_by_ref: HashMap<NoteRef, TimelineNote> = taken.iter().map(|note| (note.id, *note)).collect();
-        let pairs: Vec<(TimelineNote, Note)> = paired.iter().filter_map(|(old, new)| Some((*taken_by_ref.get(old)?, *new))).collect();
+        let pairs = pairs_taken_and_added(paired, taken, added);
         let paired_old: HashSet<NoteRef> = pairs.iter().map(|(old, _)| old.id).collect();
         let unpaired_old: Vec<TimelineNote> = taken.iter().filter(|note| !paired_old.contains(&note.id)).copied().collect();
         let unpaired_new: Vec<Note> = unmatched(added, |note| *note, counted(pairs.iter().map(|(_, new)| *new))).copied().collect();
         let kept = pairs.iter().map(|(before, after)| NoteBeforeAndAfter { before: Some(*before), after: Some(*after) });
         Changed::of(kept.chain(over_bars(&unpaired_old, &unpaired_new)))
     }
+}
+
+fn pairs_taken_and_added(paired: &[(NoteRef, Note)], taken: &[TimelineNote], added: &[Note]) -> Vec<(TimelineNote, Note)> {
+    let mut untaken: HashMap<NoteRef, TimelineNote> = taken.iter().map(|note| (note.id, *note)).collect();
+    let mut unclaimed = counted(added.iter().copied());
+    paired
+        .iter()
+        .filter_map(|(old, new)| {
+            let left = unclaimed.get_mut(new).filter(|left| **left > 0)?;
+            let before = untaken.remove(old)?;
+            *left -= 1;
+            Some((before, *new))
+        })
+        .collect()
 }
 
 fn over_bars(before: &[TimelineNote], after: &[Note]) -> Vec<NoteBeforeAndAfter> {

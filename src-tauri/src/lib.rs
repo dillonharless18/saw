@@ -16,6 +16,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use where_saved::WhereSaved;
 
 mod files;
+mod menus;
 #[cfg(test)]
 mod mic_permission;
 mod quit;

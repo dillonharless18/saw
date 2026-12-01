@@ -3,10 +3,11 @@ use std::path::{Path, PathBuf};
 use saw_core::storage::{self, ChatEntry, StorageError};
 use saw_core::{Project, SavePoint, Session};
 use serde::Serialize;
-use tauri::menu::{IsMenuItem, Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
+use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::menus;
 use crate::where_saved::{ConversationWaits, Music, WhereSaved};
 use crate::{AppState, ProjectView, lock, replace_project};
 
@@ -307,9 +308,15 @@ pub(crate) fn add_file_items(app: &AppHandle, menu: &Menu<tauri::Wry>) -> tauri:
     let (after_open, after_save) = two_separators(app)?;
     let items: [&dyn IsMenuItem<tauri::Wry>; 6] = [&new, &open, &after_open, &save, &save_as, &after_save];
 
-    match stock_file_menu(menu)? {
+    match menus::submenu_titled(menu, FILE_MENU_TITLE)? {
         Some(file) => file.prepend_items(&items),
-        None => insert_own_file_menu(app, menu, all_but_the_foot_separator(&items)),
+        None => menus::insert_own_submenu(
+            app,
+            menu,
+            FILE_MENU_TITLE,
+            FILE_MENU_POSITION_AFTER_THE_APP_MENU,
+            all_but_the_foot_separator(&items),
+        ),
     }
 }
 
@@ -329,22 +336,8 @@ fn two_separators(app: &AppHandle) -> tauri::Result<(PredefinedMenuItem<tauri::W
     Ok((PredefinedMenuItem::separator(app)?, PredefinedMenuItem::separator(app)?))
 }
 
-fn insert_own_file_menu(app: &AppHandle, menu: &Menu<tauri::Wry>, items: &[&dyn IsMenuItem<tauri::Wry>]) -> tauri::Result<()> {
-    menu.insert(
-        &Submenu::with_items(app, FILE_MENU_TITLE, true, items)?,
-        FILE_MENU_POSITION_AFTER_THE_APP_MENU,
-    )
-}
-
 const FILE_MENU_TITLE: &str = "File";
 const FILE_MENU_POSITION_AFTER_THE_APP_MENU: usize = 1;
-
-fn stock_file_menu(menu: &Menu<tauri::Wry>) -> tauri::Result<Option<Submenu<tauri::Wry>>> {
-    Ok(menu.items()?.into_iter().find_map(|item| match item {
-        MenuItemKind::Submenu(submenu) if submenu.text().is_ok_and(|text| text == FILE_MENU_TITLE) => Some(submenu),
-        _ => None,
-    }))
-}
 
 fn all_but_the_foot_separator<T>(items: &[T]) -> &[T] {
     &items[..items.len() - 1]

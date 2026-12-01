@@ -6,7 +6,7 @@ use crate::{
     Clip, ClipAt, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, Track, TrackId,
     clip_spans, in_order, track_name,
 };
-use crate::notation::{join_with_and, pads_with_pitches};
+use crate::notation::{join_with_and, pads_with_pitches, quoted_name};
 use crate::sound::{kit_pitches, pad_stepped};
 use crate::quantise::nearest_step_within;
 
@@ -247,7 +247,7 @@ fn bad_track_name_words(name: &str) -> String {
     if wanted.is_empty() {
         return "a track needs a name".to_string();
     }
-    format!("there is already a track called \"{wanted}\"")
+    format!("there is already a track called {}", quoted_name(&wanted))
 }
 
 fn not_a_pad_words(r: &Option<NoteRef>) -> String {
@@ -265,14 +265,19 @@ impl std::error::Error for CommandError {}
 
 fn no_clip_words(name: &str, gap: &BarSpan, clips: &[BarSpan]) -> String {
     if clips.is_empty() {
-        return format!("\"{name}\" has no clips.");
+        return format!("{} has no clips.", quoted_name(name));
     }
     let (verb, noun) = if clips.len() == 1 { ("is", "clip") } else { ("are", "clips") };
-    format!("\"{name}\" has no clip at {}. Its {noun} {verb} {}.", bars_words(std::slice::from_ref(gap)), bars_words(clips))
+    format!(
+        "{} has no clip at {}. Its {noun} {verb} {}.",
+        quoted_name(name),
+        bars_words(std::slice::from_ref(gap)),
+        bars_words(clips)
+    )
 }
 
 fn not_a_split_point_words(clip: &str, track: &str, bar: u32, plays: &BarSpan) -> String {
-    let the_clip = format!("the clip \"{clip}\" on \"{track}\"");
+    let the_clip = format!("the clip {} on {}", quoted_name(clip), quoted_name(track));
     if plays.first == plays.last {
         return format!("{the_clip} is one bar long (bar {}), so it cannot be split.", plays.first);
     }

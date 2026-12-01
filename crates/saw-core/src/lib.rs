@@ -674,7 +674,7 @@ pub use glide::{GlideTime, MAX_GLIDE_MS};
 pub use history::History;
 pub use mix::{REST_VOLUME, TrackSetting};
 pub use sound::{PADS, Pad, SOUNDS, Sound};
-pub use notation::{BadLine, NotesError, RegionError};
+pub use notation::{BadLine, NotesError, RegionError, quoted_name};
 pub use scale::{Key, NoSuchKey, SCALES, Scale};
 pub use transform::{ClipEdge, Transform, TransformError, TransformTarget};
 pub use session::{

@@ -2,7 +2,7 @@ use std::time::SystemTime;
 
 use saw_core::{
     BarsCopied, BarsCopy, BringBackError, ClipChange, ClipId, CycleAsked, Key, KeyChange, MixChange, NoteRef, NotesWrite, ProjectSettings, Proposal, Session, SettingsChange, Track, TrackChange, TrackId, Transform,
-    TransformTarget, Variation,
+    TransformTarget, Variation, quoted_name,
 };
 use serde::{Deserialize, Serialize};
 
@@ -437,8 +437,8 @@ impl BarsCopyDto {
 }
 
 fn copy_summary(copied: &BarsCopied) -> String {
-    let filled: Vec<String> = copied.filled.iter().map(|(track, notes)| format!("\"{track}\" ({notes} note(s))")).collect();
-    let cleared: Vec<String> = copied.cleared.iter().map(|track| format!("\"{track}\"")).collect();
+    let filled: Vec<String> = copied.filled.iter().map(|(track, notes)| format!("{} ({notes} note(s))", quoted_name(track))).collect();
+    let cleared: Vec<String> = copied.cleared.iter().map(|track| quoted_name(track)).collect();
     let mut summary = format!("Proposed: copied to {}", copied.to);
     if !filled.is_empty() {
         summary.push_str(&format!(" on {}", filled.join(", ")));
@@ -508,9 +508,9 @@ fn what_the_user_has(written: &Variation, variations: usize) -> String {
         "The user sees the proposal in their editor, can hear it, and decides whether to accept it.".to_string()
     } else {
         format!(
-            "It is variation \"{}\" of {variations} in the proposal so far; the user switches between the variations, \
+            "It is variation {} of {variations} in the proposal so far; the user switches between the variations, \
              hears each, and decides whether to accept one.",
-            written.label
+            quoted_name(&written.label)
         )
     }
 }
@@ -523,7 +523,7 @@ fn with_other_tracks(written: &Variation, tracks: &[Track]) -> String {
     match written.parts.len() {
         1 => String::new(),
         _ => {
-            let names: Vec<String> = written.parts.iter().map(|part| format!("\"{}\"", track_name(tracks, part.track))).collect();
+            let names: Vec<String> = written.parts.iter().map(|part| quoted_name(track_name(tracks, part.track))).collect();
             format!(" It is one with what is already proposed for other tracks: together they change {}.", names.join(", "))
         }
     }
@@ -540,9 +540,9 @@ fn write_summary(proposal: Option<&Proposal>, tracks: &[Track], write: &NotesWri
         .ok_or("the write left no part for its track")?;
     let with_others = with_other_tracks(written, tracks);
     Ok(format!(
-        "Proposed on the track \"{}\": {} note(s) in place of the {} that start there now.{with_others} \
+        "Proposed on the track {}: {} note(s) in place of the {} that start there now.{with_others} \
          {what_the_user_has} The music has not changed.",
-        write.track,
+        quoted_name(&write.track),
         part.added.len(),
         part.removed.len()
     ))
@@ -1246,6 +1246,47 @@ mod tests {
                 in their editor, can hear it, and decides whether to accept it. The music has not changed."
                 .to_string())
         );
+    }
+
+    const ODD_TRACK: &str = "Lead \"x\"\n<y>";
+    const ODD_TRACK_QUOTED: &str = r#""Lead \"x\"\n\u003cy\u003e""#;
+    const ODD_OTHER: &str = "Keys \"k\"\n<v>";
+    const ODD_OTHER_QUOTED: &str = r#""Keys \"k\"\n\u003cv\u003e""#;
+    const ODD_LABEL: &str = "Busy \"b\"\n<u>";
+    const ODD_LABEL_QUOTED: &str = r#""Busy \"b\"\n\u003cu\u003e""#;
+
+    fn holds_each_only_as_one_escaped_string(told: &str, raw: &[&str], quoted: &[&str]) {
+        for name in quoted {
+            assert!(told.contains(name), "{name} in {told}");
+        }
+        for name in raw {
+            assert!(!told.contains(name), "{told}");
+        }
+        assert!(!told.contains('<') && !told.contains('>'), "{told}");
+    }
+
+    #[test]
+    fn a_copy_summary_names_each_track_filled_or_cleared_as_one_escaped_string() {
+        let summary = copy_summary(&copied(&[(ODD_TRACK, 8)], &[ODD_OTHER], 2));
+
+        assert!(summary.contains(&format!("on {ODD_TRACK_QUOTED} (8 note(s)); nothing to copy on {ODD_OTHER_QUOTED},")), "{summary}");
+        holds_each_only_as_one_escaped_string(&summary, &[ODD_TRACK, ODD_OTHER], &[ODD_TRACK_QUOTED, ODD_OTHER_QUOTED]);
+    }
+
+    #[test]
+    fn a_write_summary_names_the_track_the_variation_and_the_tracks_it_joins_each_as_one_escaped_string() {
+        let mut session = demo_session();
+        session.change_track(TrackChange::Rename { track: "Synth", name: ODD_TRACK }).unwrap();
+        session.change_track(TrackChange::Add { name: Some(ODD_OTHER), sound: "bass" }).unwrap();
+        written(&mut session, &notes_write(ODD_TRACK, 1, DEMO_BAR_1_REWRITE, Some(ODD_LABEL), None)).unwrap();
+        let id = session.proposal().unwrap().id;
+
+        let summary = written(&mut session, &notes_write(ODD_OTHER, 1, "1.1.000 A1 1/1 v100", Some(ODD_LABEL), Some(id))).unwrap();
+
+        assert!(summary.starts_with(&format!("Proposed on the track {ODD_OTHER_QUOTED}: ")), "{summary}");
+        assert!(summary.contains(&format!("together they change {ODD_TRACK_QUOTED}, {ODD_OTHER_QUOTED}.")), "{summary}");
+        assert!(summary.contains(&format!("It is variation {ODD_LABEL_QUOTED} of 1")), "{summary}");
+        holds_each_only_as_one_escaped_string(&summary, &[ODD_TRACK, ODD_OTHER, ODD_LABEL], &[ODD_TRACK_QUOTED, ODD_OTHER_QUOTED, ODD_LABEL_QUOTED]);
     }
 
     #[test]

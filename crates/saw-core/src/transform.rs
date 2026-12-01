@@ -122,7 +122,7 @@ impl fmt::Display for TransformError {
             ),
             TransformError::SeveralTracks => f.write_str("those notes are on more than one track; change one track at a time"),
             TransformError::UnknownTrack { name, known } => {
-                write!(f, "there is no track named \"{name}\". Tracks: {}.", quoted(known))
+                write!(f, "there is no track named {}. Tracks: {}.", quoted_name(name), quoted(known))
             }
             TransformError::Region(e) => write!(f, "{e}"),
             TransformError::BeyondProject { bars, length_bars } => {

@@ -270,7 +270,7 @@ pub enum Hearing {
 const NOTHING_CHANGED: &str = "nothing was changed: ";
 
 fn on_which_track(track: Option<&str>) -> String {
-    track.map_or("on any track".to_string(), |name| format!("on the track \"{name}\""))
+    track.map_or("on any track".to_string(), |name| format!("on the track {}", quoted_name(name)))
 }
 
 fn muted_in_words(muted: bool) -> &'static str {
@@ -303,7 +303,9 @@ pub enum WriteError {
 impl fmt::Display for WriteError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            WriteError::UnknownTrack { name, known } => write!(f, "there is no track named \"{name}\". Tracks: {}.", quoted(known)),
+            WriteError::UnknownTrack { name, known } => {
+                write!(f, "there is no track named {}. Tracks: {}.", quoted_name(name), quoted(known))
+            }
             WriteError::Region(e) => write!(f, "{e}"),
             WriteError::Notes(e) => write!(f, "{e}"),
             WriteError::OutsideBars { positions, bars } => write!(
@@ -536,7 +538,7 @@ impl fmt::Display for CopyError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             CopyError::UnknownTrack { name, known } => {
-                write!(f, "nothing was copied: there is no track named \"{name}\". The tracks are: {}.", quoted(known))
+                write!(f, "nothing was copied: there is no track named {}. The tracks are: {}.", quoted_name(name), quoted(known))
             }
             CopyError::Region(e) => write!(f, "nothing was copied: {e}"),
             CopyError::NoTimes => write!(f, "nothing was copied: times must be at least 1 (copy the bars at least once)"),
@@ -697,7 +699,7 @@ impl fmt::Display for MixError {
         f.write_str(NOTHING_CHANGED)?;
         match self {
             MixError::UnknownTrack { name, known } => {
-                write!(f, "there is no track named \"{name}\". The tracks are: {}.", quoted(known))
+                write!(f, "there is no track named {}. The tracks are: {}.", quoted_name(name), quoted(known))
             }
             MixError::NothingAsked => write!(f, "give at least one of muted, soloed and volume"),
             MixError::BadVolume { percent } => write!(
@@ -747,20 +749,22 @@ impl fmt::Display for TrackChangeError {
         f.write_str(NOTHING_CHANGED)?;
         match self {
             TrackChangeError::UnknownTrack { name, known } => {
-                write!(f, "there is no track named \"{name}\". The tracks are: {}.", quoted(known))
+                write!(f, "there is no track named {}. The tracks are: {}.", quoted_name(name), quoted(known))
             }
             TrackChangeError::UnknownSound { word } => {
                 write!(f, "there is no sound \"{word}\". The sounds are: {}.", sounds_in_words())
             }
             TrackChangeError::NameTaken { name, known } => write!(
                 f,
-                "there is already a track called \"{name}\". The tracks are: {}. Choose a name none of them has.",
+                "there is already a track called {}. The tracks are: {}. Choose a name none of them has.",
+                quoted_name(name),
                 quoted(known)
             ),
             TrackChangeError::LastTrack { name } => write!(
                 f,
-                "\"{name}\" is the only track, and a project keeps at least one. Add the track that is wanted first, \
-                 or change what this one plays."
+                "{} is the only track, and a project keeps at least one. Add the track that is wanted first, \
+                 or change what this one plays.",
+                quoted_name(name)
             ),
             TrackChangeError::HasNotes => write!(
                 f,
@@ -792,7 +796,7 @@ impl fmt::Display for ClipChangeError {
         f.write_str(NOTHING_CHANGED)?;
         match self {
             ClipChangeError::UnknownTrack { name, known } => {
-                write!(f, "there is no track named \"{name}\". The tracks are: {}.", quoted(known))
+                write!(f, "there is no track named {}. The tracks are: {}.", quoted_name(name), quoted(known))
             }
             ClipChangeError::NoBarZero => f.write_str("bars count from 1, so there is no bar 0"),
             ClipChangeError::Refused(reason) => write!(f, "{reason}"),
@@ -830,9 +834,9 @@ fn duplicated_with(notes: usize) -> String {
 
 fn deleted_card(name: &str, notes: usize) -> String {
     match notes {
-        0 => format!("Deleted the track \"{name}\", which had no notes"),
-        1 => format!("Deleted the track \"{name}\" and its 1 note"),
-        many => format!("Deleted the track \"{name}\" and its {many} notes"),
+        0 => format!("Deleted the track {}, which had no notes", quoted_name(name)),
+        1 => format!("Deleted the track {} and its 1 note", quoted_name(name)),
+        many => format!("Deleted the track {} and its {many} notes", quoted_name(name)),
     }
 }
 
@@ -987,7 +991,7 @@ impl Session {
             .into_iter()
             .filter_map(|(setting, said)| {
                 let changed = self.set_track_setting(id, setting).expect("the track is there and the volume is one a fader has");
-                changed.then(|| format!("\"{name}\" {said}"))
+                changed.then(|| format!("{} {said}", quoted_name(name)))
             })
             .collect()
     }
@@ -1099,11 +1103,11 @@ impl Session {
             [first @ .., last] => text.push_str(&format!(" It changes the tracks {} and {last}.", first.join(", "))),
         }
         if proposal.variations.iter().all(|v| v.label != PLAIN) {
-            let labels: Vec<String> = proposal.variations.iter().map(|v| format!("\"{}\"", v.label)).collect();
+            let labels: Vec<String> = proposal.variations.iter().map(|v| quoted_name(&v.label)).collect();
             text.push_str(&format!(
-                " It offers variations {}; the user has selected \"{}\".",
+                " It offers variations {}; the user has selected {}.",
                 labels.join(", "),
-                proposal.chosen().label
+                quoted_name(&proposal.chosen().label)
             ));
         }
         text.push('\n');
@@ -1281,7 +1285,7 @@ impl Session {
     fn adding_track(&self, name: Option<&str>, word: &str) -> Result<TrackStep, TrackChangeError> {
         let sound = sound_called(word)?;
         let name = name.map_or_else(|| self.project.next_track_name(sound.track_name()), |name| track_name(name.trim()));
-        let card = format!("Added the track \"{name}\" ({})", sound.track_name());
+        let card = format!("Added the track {} ({})", quoted_name(&name), sound.track_name());
         Ok(TrackStep {
             command: Command::AddTrack { name, sound },
             card,
@@ -1292,7 +1296,7 @@ impl Session {
         let original = self.track_for_change(of)?;
         let name = name.map_or_else(|| self.project.next_copy_name(of), |name| track_name(name.trim()));
         let with = duplicated_with(all_notes_on(&self.project, original));
-        let card = format!("Duplicated the track \"{of}\" as \"{name}\" ({with})");
+        let card = format!("Duplicated the track {} as {} ({with})", quoted_name(of), quoted_name(&name));
         Ok(TrackStep {
             command: Command::DuplicateTrack { track: original.id, name },
             card,
@@ -1306,7 +1310,7 @@ impl Session {
                 track,
                 name: name.to_string(),
             },
-            card: format!("Renamed the track \"{old}\" to \"{}\"", track_name(name.trim())),
+            card: format!("Renamed the track {} to {}", quoted_name(old), quoted_name(&track_name(name.trim()))),
         })
     }
 
@@ -1326,7 +1330,7 @@ impl Session {
         let now = sound_called(word)?;
         Ok(TrackStep {
             command: Command::SetTrackSound { track: was.id, sound: now },
-            card: format!("The track \"{name}\" plays {} (it played {})", now.track_name(), was.sound.track_name()),
+            card: format!("The track {} plays {} (it played {})", quoted_name(name), now.track_name(), was.sound.track_name()),
         })
     }
 
@@ -1396,7 +1400,7 @@ impl Session {
 
     fn split_card(&self, placement: ClipPlacement, bar: u32) -> String {
         let name = self.project.clip(placement.clip).map_or("", |clip| clip.name());
-        format!("Split \"{name}\" {}", split_in_words(&self.project.bars_played_by(placement), bar))
+        format!("Split {} {}", quoted_name(name), split_in_words(&self.project.bars_played_by(placement), bar))
     }
 
     pub fn write_notes(&mut self, write: NotesWrite) -> Result<&Proposal, WriteError> {

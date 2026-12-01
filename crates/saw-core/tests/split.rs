@@ -1,7 +1,7 @@
 mod common;
 
 use common::{clip_ids_in_list_order, four_four, summary, BAR, C4, E4, G4, QUARTER};
-use saw_core::{Clip, ClipChange, ClipId, Command, Note, NoteId, NoteRef, NotesWrite, Project, Session, TrackId, WhySetAside};
+use saw_core::{BarSpan, Clip, ClipChange, ClipId, Command, CommandError, Note, NoteId, NoteRef, NotesWrite, Project, Session, TrackId, WhySetAside};
 
 const BARS: u32 = 16;
 const BAR_9: u64 = 8 * BAR;
@@ -293,6 +293,61 @@ fn claude_is_refused_a_split_at_bar_0() {
     let mut bass = sixteen_bars_of_bass();
 
     assert_eq!(change_clip(&mut bass, "Bass", 0), Err("nothing was changed: bars count from 1, so there is no bar 0".to_string()));
+}
+
+const ODD_TRACK: &str = "Lead \"x\"\n<y>";
+const ODD_TRACK_QUOTED: &str = r#""Lead \"x\"\n\u003cy\u003e""#;
+const ODD_CLIP: &str = "Riff \"r\"\n<z>";
+const ODD_CLIP_QUOTED: &str = r#""Riff \"r\"\n\u003cz\u003e""#;
+
+fn an_odd_track_holding_an_odd_clip(bars: u32) -> Bass {
+    let mut project = four_four();
+    project.apply(Command::SetLength { bars: BARS }).expect("an empty project can be lengthened");
+    let track = project.add_track(ODD_TRACK);
+    let clip = project.add_clip(Clip::midi(u64::from(bars) * BAR, vec![]).named(ODD_CLIP));
+    project.place_clip(track, clip, 0);
+    Bass { session: Session::new(project), track, clip }
+}
+
+fn holds_both_names_only_as_escaped_strings(told: &str) {
+    for quoted in [ODD_TRACK_QUOTED, ODD_CLIP_QUOTED] {
+        assert!(told.contains(quoted), "{quoted} in {told}");
+    }
+    assert!(!told.contains(ODD_TRACK) && !told.contains(ODD_CLIP), "{told}");
+    assert!(!told.contains('<') && !told.contains('>'), "{told}");
+}
+
+#[test]
+fn the_split_card_holds_the_clips_name_as_one_escaped_string() {
+    let mut odd = an_odd_track_holding_an_odd_clip(BARS);
+
+    let card = change_clip(&mut odd, ODD_TRACK, 9).unwrap();
+
+    assert_eq!(card, format!("Split {ODD_CLIP_QUOTED} (bars 1 to 16) into bars 1 to 8 and 9 to 16"));
+}
+
+#[test]
+fn a_split_refused_at_a_clips_first_bar_or_in_a_one_bar_clip_names_the_clip_and_track_as_escaped_strings() {
+    let mut odd = an_odd_track_holding_an_odd_clip(BARS);
+    holds_both_names_only_as_escaped_strings(&change_clip(&mut odd, ODD_TRACK, 1).unwrap_err());
+
+    let mut one_bar = an_odd_track_holding_an_odd_clip(1);
+    holds_both_names_only_as_escaped_strings(&change_clip(&mut one_bar, ODD_TRACK, 1).unwrap_err());
+
+    let plays = BarSpan { first: 3, last: 5 };
+    let outside = CommandError::NotASplitPoint { clip: ODD_CLIP.to_string(), track: ODD_TRACK.to_string(), bar: 7, plays };
+    holds_both_names_only_as_escaped_strings(&outside.to_string());
+}
+
+#[test]
+fn a_split_refused_where_the_track_has_no_clip_names_the_track_as_one_escaped_string() {
+    let mut odd = an_odd_track_holding_an_odd_clip(8);
+
+    let refused = change_clip(&mut odd, ODD_TRACK, 12).unwrap_err();
+
+    assert_eq!(refused, format!("nothing was changed: {ODD_TRACK_QUOTED} has no clip at bars 9 to 16. Its clip is bars 1 to 8."));
+    let none = CommandError::NoClipAt { track: odd.track, name: ODD_TRACK.to_string(), gap: BarSpan { first: 1, last: 1 }, clips: vec![] };
+    assert_eq!(none.to_string(), format!("{ODD_TRACK_QUOTED} has no clips."));
 }
 
 fn a_saved_bass_of_two_bars_among_many_clips(clips: u64) -> Bass {

@@ -237,7 +237,7 @@ fn escaped_inside_the_context(c: char) -> String {
     }
 }
 
-pub(crate) fn quoted_name(name: &str) -> String {
+pub fn quoted_name(name: &str) -> String {
     let quoted = serde_json::to_string(name).expect("a name is plain text");
     quoted.replace('<', "\\u003c").replace('>', "\\u003e")
 }
@@ -272,7 +272,7 @@ pub(crate) fn join_with_and(parts: &[String]) -> String {
 }
 
 pub(crate) fn quoted(names: &[String]) -> String {
-    names.iter().map(|name| format!("\"{name}\"")).collect::<Vec<_>>().join(", ")
+    names.iter().map(|name| quoted_name(name)).collect::<Vec<_>>().join(", ")
 }
 
 pub(crate) fn bars_long(length_bars: u32) -> String {

@@ -1,7 +1,10 @@
 mod common;
 
 use common::{BAR, C4, E4, G4, SIXTEENTH, clip_ids_in_list_order, clip_names, glide_ms_of, saved_json, summary};
-use saw_core::{Command, CommandError, History, NotesWrite, Project, Session, Sound, TimeSignature, TrackChange, TrackChangeError};
+use saw_core::{
+    BarsCopy, Clip, ClipChange, Command, CommandError, History, MixChange, NotesWrite, Project, Session, Sound, TimeSignature, TrackChange, TrackChangeError,
+    Transform, TransformTarget,
+};
 
 fn empty() -> Project {
     Project::empty(TimeSignature::new(4, 4))
@@ -943,6 +946,130 @@ fn a_track_name_reaches_claude_only_as_one_quoted_string() {
     for told in [&context, &region] {
         assert!(!told.contains(name) && !told.contains('<') && !told.contains('>'), "{told}");
     }
+}
+
+const ODD_TRACK: &str = "Lead \"x\"\n<y>";
+const ODD_TRACK_QUOTED: &str = r#""Lead \"x\"\n\u003cy\u003e""#;
+const ODD_CLIP: &str = "Riff \"r\"\n<z>";
+const ODD_ASKED: &str = "Gone \"g\"\n<w>";
+const ODD_ASKED_QUOTED: &str = r#""Gone \"g\"\n\u003cw\u003e""#;
+
+fn a_session_with_an_odd_track_holding_an_odd_clip_over_two_bars() -> Session {
+    let mut p = empty();
+    let odd = p.add_track(ODD_TRACK);
+    let clip = p.add_clip(Clip::midi(2 * BAR, Vec::new()).named(ODD_CLIP));
+    p.place_clip(odd, clip, 0);
+    Session::new(p)
+}
+
+fn holds_each_only_as_one_escaped_string(told: &str, raw: &[&str], quoted: &[&str]) {
+    for name in quoted {
+        assert!(told.contains(name), "{name} in {told}");
+    }
+    for name in raw {
+        assert!(!told.contains(name), "{told}");
+    }
+    assert!(!told.contains('<') && !told.contains('>'), "{told}");
+}
+
+#[test]
+fn every_refusal_for_a_track_not_there_says_the_name_asked_and_the_tracks_there_are_each_as_one_escaped_string() {
+    let refusals = [
+        a_session_with_an_odd_track_holding_an_odd_clip_over_two_bars()
+            .write_notes(NotesWrite::new(ODD_ASKED, 1, 1, ""))
+            .unwrap_err()
+            .to_string(),
+        a_session_with_an_odd_track_holding_an_odd_clip_over_two_bars()
+            .copy_bars(BarsCopy { track: Some(ODD_ASKED), from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, variation: None, into: None })
+            .unwrap_err()
+            .to_string(),
+        a_session_with_an_odd_track_holding_an_odd_clip_over_two_bars()
+            .mix_track(MixChange { track: ODD_ASKED, muted: Some(true), soloed: None, volume_percent: None })
+            .unwrap_err()
+            .to_string(),
+        a_session_with_an_odd_track_holding_an_odd_clip_over_two_bars()
+            .change_track(TrackChange::Rename { track: ODD_ASKED, name: "Plain" })
+            .unwrap_err()
+            .to_string(),
+        a_session_with_an_odd_track_holding_an_odd_clip_over_two_bars()
+            .change_clip(ClipChange::Split { track: ODD_ASKED, bar: 2 })
+            .unwrap_err()
+            .to_string(),
+        a_session_with_an_odd_track_holding_an_odd_clip_over_two_bars()
+            .transform_notes(TransformTarget::Bars { track: ODD_ASKED, start_bar: 1, end_bar: 1 }, Transform::Transpose { semitones: 1 })
+            .unwrap_err()
+            .to_string(),
+    ];
+
+    for refused in refusals {
+        holds_each_only_as_one_escaped_string(&refused, &[ODD_TRACK, ODD_ASKED], &[ODD_TRACK_QUOTED, ODD_ASKED_QUOTED]);
+    }
+}
+
+#[test]
+fn a_note_where_a_track_has_no_clip_is_refused_naming_the_track_as_one_escaped_string() {
+    let mut s = a_session_with_an_odd_track_holding_an_odd_clip_over_two_bars();
+
+    let refused = s.write_notes(NotesWrite::new(ODD_TRACK, 4, 4, "4.1.000 C4 1/16 v100")).unwrap_err().to_string();
+
+    assert!(refused.contains("has no clip at"), "{refused}");
+    holds_each_only_as_one_escaped_string(&refused, &[ODD_TRACK], &[ODD_TRACK_QUOTED]);
+}
+
+#[test]
+fn a_taken_name_and_the_last_track_are_refused_naming_the_tracks_each_as_one_escaped_string() {
+    let mut s = a_session_with_an_odd_track_holding_an_odd_clip_over_two_bars();
+    let taken = s.change_track(TrackChange::Rename { track: "Synth", name: ODD_TRACK }).unwrap_err().to_string();
+    holds_each_only_as_one_escaped_string(&taken, &[ODD_TRACK], &[ODD_TRACK_QUOTED]);
+
+    s.change_track(TrackChange::Delete { track: "Synth" }).unwrap();
+    let last = s.change_track(TrackChange::Delete { track: ODD_TRACK }).unwrap_err().to_string();
+    holds_each_only_as_one_escaped_string(&last, &[ODD_TRACK], &[ODD_TRACK_QUOTED]);
+
+    let in_the_cores_words = CommandError::BadTrackName { name: ODD_TRACK.to_string() }.to_string();
+    holds_each_only_as_one_escaped_string(&in_the_cores_words, &[ODD_TRACK], &[ODD_TRACK_QUOTED]);
+}
+
+#[test]
+fn every_card_for_a_change_to_a_track_holds_its_name_as_one_escaped_string() {
+    let changes = [
+        TrackChange::Add { name: Some(ODD_ASKED), sound: "synth" },
+        TrackChange::Duplicate { track: ODD_TRACK, name: Some(ODD_ASKED) },
+        TrackChange::Duplicate { track: ODD_TRACK, name: None },
+        TrackChange::Rename { track: ODD_TRACK, name: ODD_ASKED },
+        TrackChange::Delete { track: ODD_TRACK },
+        TrackChange::SetSound { track: ODD_TRACK, sound: "bass" },
+    ];
+
+    for change in changes {
+        let cards = a_session_with_an_odd_track_holding_an_odd_clip_over_two_bars().change_track(change).unwrap().changes.join("\n");
+        let quoted: &[&str] = match change {
+            TrackChange::Add { .. } => &[ODD_ASKED_QUOTED],
+            TrackChange::Duplicate { name: Some(_), .. } | TrackChange::Rename { .. } => &[ODD_TRACK_QUOTED, ODD_ASKED_QUOTED],
+            _ => &[ODD_TRACK_QUOTED],
+        };
+        holds_each_only_as_one_escaped_string(&cards, &[ODD_TRACK, ODD_ASKED], quoted);
+    }
+}
+
+#[test]
+fn what_a_mix_changed_names_the_track_as_one_escaped_string() {
+    let mut s = a_session_with_an_odd_track_holding_an_odd_clip_over_two_bars();
+
+    let said = s.mix_track(MixChange { track: ODD_TRACK, muted: Some(true), soloed: Some(true), volume_percent: Some(50) }).unwrap().join("\n");
+
+    holds_each_only_as_one_escaped_string(&said, &[ODD_TRACK], &[&format!("{ODD_TRACK_QUOTED} muted"), &format!("{ODD_TRACK_QUOTED} soloed")]);
+}
+
+#[test]
+fn the_variations_of_an_open_proposal_reach_claude_each_as_one_escaped_string() {
+    let mut s = Session::new(empty());
+    s.write_notes(NotesWrite { variation: Some(ODD_ASKED), ..NotesWrite::new("Synth", 1, 1, "1.1.000 C4 1/16 v100") }).unwrap();
+
+    let context = s.chat_context(&[], None);
+
+    assert!(context.contains(&format!("It offers variations {ODD_ASKED_QUOTED}; the user has selected {ODD_ASKED_QUOTED}.")), "{context}");
+    assert!(!context.contains(ODD_ASKED), "{context}");
 }
 
 #[test]

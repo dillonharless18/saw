@@ -44,8 +44,9 @@ did: the demo's loudest side is about 0.30, and the golden render pins it.
   Once the gain is down the wave keeps its shape: in the test of a
   full-scale tone beside the demo, about a thirteenth as many samples
   touch full scale as when clipped.
-- A loud event leaves the mix a little quieter for about the next
-  second while the gain recovers.
+- A loud event leaves the mix audibly quieter for about a third of a
+  second while the gain recovers, and the gain is back at exactly unity
+  within about 1.6 s at 48 kHz.
 - The pads were kept quiet partly for this reason. Raising them is now
   safe, but it would change how today's projects sound, so it is not
   done here.

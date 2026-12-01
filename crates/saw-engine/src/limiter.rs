@@ -1,18 +1,18 @@
-use crate::stereo::Stereo;
+use crate::stereo::{FULL_SCALE, Stereo};
 
-const FULL_SCALE: f32 = 1.0;
 const UNITY: f32 = 1.0;
+const NO_REDUCTION: f32 = 0.0;
 const RELEASE_SECONDS: f32 = 0.1;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Limiter {
     reduction: f32,
-    reduction_kept: f32,
+    reduction_kept_each_frame: f32,
 }
 
 impl Limiter {
     pub fn new(sample_rate: u32) -> Self {
-        Self { reduction: 0.0, reduction_kept: (-1.0 / (RELEASE_SECONDS * sample_rate as f32)).exp() }
+        Self { reduction: NO_REDUCTION, reduction_kept_each_frame: (-1.0 / (RELEASE_SECONDS * sample_rate as f32)).exp() }
     }
 
     pub fn meeting(self, mix: Stereo) -> Limiter {
@@ -28,8 +28,8 @@ impl Limiter {
     }
 
     fn released(self) -> f32 {
-        let reduction = self.reduction * self.reduction_kept;
-        if UNITY - reduction == UNITY { 0.0 } else { reduction }
+        let reduction = self.reduction * self.reduction_kept_each_frame;
+        if UNITY - reduction == UNITY { NO_REDUCTION } else { reduction }
     }
 }
 
@@ -48,6 +48,7 @@ mod tests {
     const SAMPLE_RATE: u32 = 48_000;
     const RELEASED_WITHIN_TWO_SECONDS: usize = 2 * SAMPLE_RATE as usize;
     const TWICE_FULL_SCALE: Stereo = Stereo { left: 2.0, right: -0.5 };
+    const REDUCTION_HOLDING_TWICE_FULL_SCALE: f32 = 0.5;
 
     fn fresh() -> Limiter {
         Limiter::new(SAMPLE_RATE)
@@ -96,7 +97,7 @@ mod tests {
     #[test]
     fn the_release_takes_back_about_two_thirds_of_the_reduction_in_its_tenth_of_a_second() {
         let limiter = after_frames_of_silence(fresh().meeting(TWICE_FULL_SCALE), SAMPLE_RATE as usize / 10);
-        let left_of_the_reduction = (UNITY - limiter.gain()) / 0.5;
+        let left_of_the_reduction = (UNITY - limiter.gain()) / REDUCTION_HOLDING_TWICE_FULL_SCALE;
         assert!((left_of_the_reduction - (-1.0f32).exp()).abs() < 1e-3, "{left_of_the_reduction} of the reduction left");
     }
 

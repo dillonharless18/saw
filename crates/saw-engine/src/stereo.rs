@@ -5,7 +5,7 @@ const LEFT: usize = 0;
 const RIGHT: usize = 1;
 const ONE_CHANNEL: usize = 1;
 const HALF: f32 = 0.5;
-const FULL_SCALE: f32 = 1.0;
+pub(crate) const FULL_SCALE: f32 = 1.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Stereo {

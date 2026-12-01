@@ -667,7 +667,7 @@ fn check_ids_given_out_once(ids: impl Iterator<Item = u32>, next_id: u32) -> Res
 
 fn check_placements(tracks: &[Track], clips: &[(ClipId, Clip)]) -> Result<(), StorageError> {
     check_each_clip_placed_once(tracks)?;
-    let lengths: HashMap<ClipId, u64> = clips.iter().map(|(id, clip)| (*id, clip.length_ticks)).collect();
+    let lengths = clip_lengths(clips);
     for track in tracks {
         check_clips_do_not_overlap(track, &lengths)?;
     }
@@ -675,13 +675,17 @@ fn check_placements(tracks: &[Track], clips: &[(ClipId, Clip)]) -> Result<(), St
 }
 
 fn check_looping_clips_last_a_beat_at_least(tracks: &[Track], clips: &[(ClipId, Clip)], time_signature: TimeSignature) -> Result<(), StorageError> {
-    let lengths: HashMap<ClipId, u64> = clips.iter().map(|(id, clip)| (*id, clip.length_ticks)).collect();
+    let lengths = clip_lengths(clips);
     let beat = time_signature.ticks_per_beat();
     let mut looped = tracks.iter().flat_map(|t| &t.placements).filter(|placed| placed.loop_ticks > 0);
     match looped.find(|placed| lengths.get(&placed.clip).is_some_and(|length| *length < beat)) {
         Some(placed) => Err(damaged(format!("clip {} loops, and is shorter than a beat", placed.clip.0))),
         None => Ok(()),
     }
+}
+
+fn clip_lengths(clips: &[(ClipId, Clip)]) -> HashMap<ClipId, u64> {
+    clips.iter().map(|(id, clip)| (*id, clip.length_ticks)).collect()
 }
 
 fn check_each_clip_placed_once(tracks: &[Track]) -> Result<(), StorageError> {

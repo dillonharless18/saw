@@ -523,8 +523,7 @@ impl fmt::Display for WriteError {
             ),
             WriteError::Refused { position, reason } => write!(
                 f,
-                "nothing was written: the note at {position} cannot be placed ({reason}). \
-                 Notes can only go where the track has a clip."
+                "nothing was written: the note at {position} cannot be placed ({reason})."
             ),
             WriteError::BeyondProject { bars, length_bars } => write!(
                 f,

@@ -90,7 +90,6 @@ const CLIP_NOT_SPLIT = "Could not split the clip";
 const CLIP_NOT_RENAMED = "Could not rename the clip";
 const CLIP_NOT_DELETED = "Could not delete the clip";
 const NOTE_NOT_ADDED = "Could not add the note";
-const ROLL_REFUSALS: Partial<Record<EditCommand["type"], string>> = { addNote: NOTE_NOT_ADDED };
 const NOTES_NOT_MOVED = "Could not move the notes";
 const CANT_BRING_BACK = "Can't bring back";
 const NONE_SET_ASIDE: SetAsideView[] = [];
@@ -702,9 +701,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const editOnRoll = useCallback(
     (command: EditCommand) => {
-      const refused = ROLL_REFUSALS[command.type];
-      if (refused === undefined) edit(command);
-      else editOrSay(command, refused);
+      if (command.type === "addNote") editOrSay(command, NOTE_NOT_ADDED);
+      else edit(command);
     },
     [edit, editOrSay],
   );

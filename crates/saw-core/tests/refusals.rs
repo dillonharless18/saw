@@ -180,11 +180,12 @@ fn a_write_into_bars_with_no_clip_names_the_note_and_says_where_the_clips_are() 
 }
 
 #[test]
-fn a_write_the_project_refuses_for_another_reason_names_the_note_and_the_reason() {
-    let refused = WriteError::Refused { position: "1.1.000".into(), reason: CommandError::BadTempo };
+fn a_write_the_project_refuses_for_another_reason_names_the_note_and_the_reason_and_no_clip() {
+    let refused = WriteError::Refused { position: "1.1.000".into(), reason: CommandError::OutOfRange(None) };
     assert_eq!(
         refused.to_string(),
-        "nothing was written: the note at 1.1.000 cannot be placed (the tempo must be 20 to 300 bpm). Notes can only go where the track has a clip."
+        "nothing was written: the note at 1.1.000 cannot be placed (the new note would start outside its clip or the project, \
+         or leave MIDI's 0–127 pitch/velocity range)."
     );
 }
 

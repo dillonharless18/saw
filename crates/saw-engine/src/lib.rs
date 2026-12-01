@@ -559,7 +559,8 @@ impl AudioProcessor {
         self.strips.clear();
         self.advance_fade();
         let music = if self.fade_gain > 0.0 {
-            self.next_sequence_sample() * self.fade_gain
+            self.fill_the_strips_from_the_sequence();
+            self.strips.mixed() * self.fade_gain
         } else {
             self.rewind_when_silent();
             Stereo::SILENCE
@@ -603,7 +604,7 @@ impl AudioProcessor {
             return;
         }
         self.playing = true;
-        if self.nothing_is_sounding() {
+        if self.music_is_silent() {
             self.settle_gains();
         }
         self.sound_what_is_under_the_playhead();
@@ -685,11 +686,11 @@ impl AudioProcessor {
 
     fn carry_gains_over_from(&mut self, old: &Sequence) {
         let was = self.strips.gains();
-        let carried = carried_gains(&self.sequence, old, was, self.nothing_is_sounding());
+        let carried = carried_gains(&self.sequence, old, was, self.music_is_silent());
         self.strips.carry_over_to(carried);
     }
 
-    fn nothing_is_sounding(&self) -> bool {
+    fn music_is_silent(&self) -> bool {
         self.fade_gain == 0.0
     }
 
@@ -700,7 +701,7 @@ impl AudioProcessor {
 
     fn move_to(&mut self, frame: u64) {
         self.place_at(frame);
-        if self.nothing_is_sounding() {
+        if self.music_is_silent() {
             self.reset_every_source();
         } else {
             self.release_every_held_voice();
@@ -739,7 +740,7 @@ impl AudioProcessor {
         }
     }
 
-    fn next_sequence_sample(&mut self) -> Stereo {
+    fn fill_the_strips_from_the_sequence(&mut self) {
         self.start_due_notes();
         self.start_due_regions();
         self.glide_gains();
@@ -748,9 +749,7 @@ impl AudioProcessor {
         let one_note = self.one_note.next_samples(position);
         let hits = self.drums.next_samples();
         self.strips.take_all(chords.chain(one_note).chain(hits).chain(self.samples.next_samples()));
-        let sample = self.strips.mixed();
         self.step_on_round_the_cycle();
-        sample
     }
 
     fn start_due_notes(&mut self) {

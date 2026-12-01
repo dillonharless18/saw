@@ -41,8 +41,9 @@ edits.
   frames and in ticks, whether the audio thread is playing, and the
   number of the last play that ran to the project's end come back
   through atomics. Each play the handle sends carries its number, so
-  toggle can tell that the play it asked for has stopped by itself. Live keys come on a ring of their own, of 1,024,
-  which the thread reading the keyboard pushes to (ADR 23). A recording's
+  toggle can tell that the play it asked for has stopped by itself.
+  Live keys come on a ring of their own, of 1,024, which the thread
+  reading the keyboard pushes to (ADR 23). A recording's
   finished notes and end-of-pass markers go back on a ring of 4,096; a
   full ring drops and counts rather than waits (ADR 27).
 - **The audio thread does not free what it is handed.** A sequence that

@@ -31,12 +31,12 @@ so far has it.
   between, is a `Cycle` already: it holds the one rule for where a seek
   may land, where Stop returns and where playback wraps. The render to
   the project's end plays with the cycle off up to that end
-  (`Cycle::off_to`): it runs from bar 1, releases every held note at the
+  (`Cycle::running_on_to`): it runs from bar 1, releases every held note at the
   end instead of wrapping, and runs on while the notes ring out.
   Playback with the cycle off (`Cycle::stopping_at`) runs to the same
   end, releases every held note there and stops as Stop does. A seek
-  at or past that end lands on bar 1, and a Play there starts from
-  where play last started.
+  at or past that end lands on bar 1, and a Play there starts where
+  Stop returns to: where the playhead was last put, or bar 1.
 
 ## Consequences
 

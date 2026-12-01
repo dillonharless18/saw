@@ -21,13 +21,13 @@ pub enum Step {
 }
 
 impl Cycle {
-    pub const OFF: Cycle = Cycle::off_to(u64::MAX);
+    pub const OFF: Cycle = Cycle::running_on_to(u64::MAX);
 
     pub fn between(start: u64, end: u64) -> Cycle {
         Cycle { start, end, at_the_end: AtTheEnd::WrapToTheStart }
     }
 
-    pub const fn off_to(end: u64) -> Cycle {
+    pub const fn running_on_to(end: u64) -> Cycle {
         Cycle { start: 0, end, at_the_end: AtTheEnd::RunOn }
     }
 
@@ -116,7 +116,7 @@ mod tests {
 
     #[test]
     fn with_the_cycle_off_up_to_an_end_playback_steps_on_to_it_reaches_the_end_once_and_runs_on_past_it() {
-        let to_the_end = Cycle::off_to(END);
+        let to_the_end = Cycle::running_on_to(END);
         assert_eq!(to_the_end.after(10), Step::On(11));
         assert_eq!(to_the_end.after(END - 2), Step::On(END - 1));
         assert_eq!(to_the_end.after(END - 1), Step::End(END));
@@ -126,7 +126,7 @@ mod tests {
 
     #[test]
     fn with_the_cycle_off_up_to_an_end_playback_runs_from_the_first_frame_to_the_end() {
-        let to_the_end = Cycle::off_to(END);
+        let to_the_end = Cycle::running_on_to(END);
         assert_eq!(to_the_end.reachable(END - 1), END - 1);
         assert_eq!(to_the_end.reachable(END), 0);
         assert_eq!(to_the_end.home(None), 0);
@@ -168,6 +168,6 @@ mod tests {
     #[test]
     fn with_a_cycle_or_for_a_render_play_starts_from_where_it_is() {
         assert_eq!(from_100_to_1_000().play_from(END + 5, Some(START)), END + 5);
-        assert_eq!(Cycle::off_to(END).play_from(END + 5, Some(START)), END + 5);
+        assert_eq!(Cycle::running_on_to(END).play_from(END + 5, Some(START)), END + 5);
     }
 }

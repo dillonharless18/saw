@@ -1,4 +1,4 @@
-use saw_core::{Clip, Note, PPQ, Project, TimeSignature};
+use saw_core::{Clip, Command, Note, PPQ, Project, TimeSignature};
 use saw_engine::{AudioProcessor, AudioRegion, Cycling, EngineHandle, SampleBuffer, Sequence, Stereo, create_engine};
 
 const SAMPLE_RATE: u32 = 48_000;
@@ -197,7 +197,7 @@ fn two_toggles_before_the_audio_thread_runs_play_and_then_stop() {
 }
 
 #[test]
-fn play_sent_in_the_fade_after_the_end_plays_from_where_play_started() {
+fn play_sent_in_the_fade_after_the_end_plays_from_where_stop_returns_to() {
     let (mut handle, mut processor) = engine_with(with_the_cycle_off(&a_note_in_bar_3_held_to_the_end(), &[]));
     handle.seek(BAR_1_BEAT_3);
     handle.play();
@@ -226,6 +226,27 @@ fn an_end_reached_by_an_earlier_play_leaves_toggle_stopping_the_play_after_it() 
     render(&mut processor, BLOCK);
 
     assert!(!handle.is_playing());
+}
+
+#[test]
+fn a_project_shortened_to_before_the_playhead_while_playing_stops_there_and_one_toggle_plays_again() {
+    let mut project = a_note_in_bar_3_held_to_the_end();
+    let (mut handle, mut processor) = engine_with(with_the_cycle_off(&project, &[]));
+    handle.toggle();
+    render(&mut processor, CYCLE_END_FRAME + BAR_FRAMES / 2);
+    assert!(handle.is_playing());
+
+    project.apply(Command::SetLength { bars: 2 }).expect("two bars is a valid length");
+    handle.load(with_the_cycle_off(&project, &[]));
+    render(&mut processor, BLOCK);
+    assert!(!handle.is_playing(), "stops at once");
+
+    render(&mut processor, LONGER_THAN_ANY_FADE);
+    handle.toggle();
+    render(&mut processor, BLOCK);
+
+    assert!(handle.is_playing());
+    assert_eq!(handle.playhead_frame(), BLOCK as u64);
 }
 
 #[test]

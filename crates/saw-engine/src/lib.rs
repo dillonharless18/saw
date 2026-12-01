@@ -311,7 +311,7 @@ impl Sequence {
     }
 
     fn to_the_end_of(project: &Project, sample_rate: u32, regions: &[AudioRegion]) -> Self {
-        Self::with_cycle(project, sample_rate, regions, Cycle::off_to(end_frame_of(project, sample_rate)))
+        Self::with_cycle(project, sample_rate, regions, Cycle::running_on_to(end_frame_of(project, sample_rate)))
     }
 
     fn with_cycle(project: &Project, sample_rate: u32, regions: &[AudioRegion], cycle: Cycle) -> Self {
@@ -499,6 +499,16 @@ fn still_plays_as_asked(asked_to_play: bool, last_play_sent: PlayNumber, ran_to_
     asked_to_play && ran_to_the_end != last_play_sent
 }
 
+impl Published {
+    fn ran_to_the_end(&self) -> PlayNumber {
+        PlayNumber(self.ran_to_the_end.load(Ordering::Relaxed))
+    }
+
+    fn publish_ran_to_the_end(&self, play: PlayNumber) {
+        self.ran_to_the_end.store(play.0, Ordering::Relaxed);
+    }
+}
+
 #[derive(Default)]
 struct Published {
     playhead_frame: AtomicU64,
@@ -625,8 +635,7 @@ impl EngineHandle {
     }
 
     pub fn toggle(&mut self) {
-        let ran_to_the_end = PlayNumber(self.published.ran_to_the_end.load(Ordering::Relaxed));
-        if still_plays_as_asked(self.asked_to_play, self.last_play_sent, ran_to_the_end) {
+        if still_plays_as_asked(self.asked_to_play, self.last_play_sent, self.published.ran_to_the_end()) {
             self.stop();
         } else {
             self.play();
@@ -754,7 +763,7 @@ impl AudioProcessor {
         published.playhead_frame.store(self.position, Ordering::Relaxed);
         published.playhead_tick.store(self.sequence.tick_at(self.position), Ordering::Relaxed);
         published.playing.store(self.playing, Ordering::Relaxed);
-        published.ran_to_the_end.store(self.ran_to_the_end.0, Ordering::Relaxed);
+        published.publish_ran_to_the_end(self.ran_to_the_end);
     }
 
     fn apply_pending_commands(&mut self) {
@@ -851,15 +860,9 @@ impl AudioProcessor {
 
     fn apply(&mut self, command: Command) {
         match command {
-            Command::Play(play) => {
-                self.play_in_progress = play;
-                self.play();
-            }
+            Command::Play(play) => self.numbered(play).play(),
             Command::Stop => self.stop(),
-            Command::Record(track, play) => {
-                self.play_in_progress = play;
-                self.record(track);
-            }
+            Command::Record(track, play) => self.numbered(play).record(track),
             Command::Load(sequence) => self.load(sequence),
             Command::Audition(pad, velocity) => {
                 self.auditioned.strike(pad, AUDITION, AUDITION_SLOT, velocity, self.auditioned_strips.heard_at())
@@ -1092,6 +1095,11 @@ impl AudioProcessor {
             Step::End(next) => self.run_on_past_the_end(next),
             Step::Stop(next) => self.stop_at_the_end(next),
         }
+    }
+
+    fn numbered(&mut self, play: PlayNumber) -> &mut Self {
+        self.play_in_progress = play;
+        self
     }
 
     fn stop_at_the_end(&mut self, next: u64) {

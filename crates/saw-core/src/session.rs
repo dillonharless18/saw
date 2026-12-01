@@ -1095,15 +1095,17 @@ impl Session {
 
     pub fn bring_back(&mut self, id: u32) -> Result<BroughtBack, BringBackError> {
         self.end_drag();
-        let place = self.set_aside.iter().position(|kept| kept.proposal.id == id).ok_or_else(|| BringBackError::NotKept {
-            id,
-            kept: self.set_aside.iter().map(|kept| kept.proposal.id).collect(),
-        })?;
+        let place = self.place_set_aside(id)?;
         let variations = self.rebuilt(&self.set_aside[place].proposal)?;
         let kept = self.set_aside.remove(place).proposal;
         let set_aside = self.proposal.as_ref().map(|open| open.id);
         let id = self.open_new_proposal(variations, kept.selected).id;
         Ok(BroughtBack { from: kept.id, id, set_aside })
+    }
+
+    fn place_set_aside(&self, id: u32) -> Result<usize, BringBackError> {
+        let not_kept = || BringBackError::NotKept { id, kept: self.set_aside.iter().map(|kept| kept.proposal.id).collect() };
+        self.set_aside.iter().position(|kept| kept.proposal.id == id).ok_or_else(not_kept)
     }
 
     fn rebuilt(&self, kept: &Proposal) -> Result<Vec<Variation>, BringBackError> {

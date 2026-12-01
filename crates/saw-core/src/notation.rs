@@ -750,7 +750,7 @@ impl Project {
 
 #[cfg(test)]
 mod tests {
-    use super::{HeardClip, bar_counts, beat_name, clips_in_words, pad_called, two_words_meant_as_a_pad};
+    use super::{HeardClip, bar_counts, beat_name, clips_in_words, kept_on_one_line_inside_the_context, pad_called, two_words_meant_as_a_pad};
     use crate::{Clip, Note, PPQ, Pad, Project, Sound, TimeSignature, TrackId, TrackSetting};
 
     const BAR: u64 = 4 * PPQ;
@@ -856,6 +856,22 @@ mod tests {
             "3 clips, \"Verse\" bars 1-4, \"Chorus\" bars 5-6, \"Verse\" bars 7-8"
         );
         assert_eq!(named_clips(&[("Intro", 0..EIGHT_BARS)]), "one clip, \"Intro\" every bar");
+    }
+
+    #[test]
+    fn a_line_break_a_carriage_return_and_a_tab_are_kept_on_one_line_by_their_short_escapes() {
+        assert_eq!(kept_on_one_line_inside_the_context("a\nb\rc\td"), "a\\nb\\rc\\td");
+    }
+
+    #[test]
+    fn the_angle_brackets_and_every_other_control_character_are_kept_inside_the_context_by_their_code_points() {
+        assert_eq!(kept_on_one_line_inside_the_context("<b>"), "\\u003cb\\u003e");
+        assert_eq!(kept_on_one_line_inside_the_context("\u{0}\u{7}\u{1b}\u{7f}\u{85}"), "\\u0000\\u0007\\u001b\\u007f\\u0085");
+    }
+
+    #[test]
+    fn plain_text_quotes_and_letters_beyond_ascii_are_kept_as_they_are_inside_the_context() {
+        assert_eq!(kept_on_one_line_inside_the_context("Bass \"Ré\" \\ 音"), "Bass \"Ré\" \\ 音");
     }
 
     #[test]

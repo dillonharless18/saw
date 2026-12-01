@@ -823,6 +823,35 @@ fn a_track_to_restore_that_fits_goes_back_with_its_clips_where_they_were_put() {
 }
 
 #[test]
+fn a_track_to_restore_with_clips_in_place_order_has_each_slotted_in_among_the_clips_there_at_its_place() {
+    let mut p = empty();
+    let synths_clip = p.tracks()[0].placements[0].clip;
+    let room = || saw_core::Clip::midi(BAR, Vec::new());
+    let (kept_1, kept_2) = (p.add_clip(room()), p.add_clip(room()));
+    let other = a_track_called("Other", &p.tracks()[0]);
+    let (first, middle, last) = (saw_core::ClipId(901), saw_core::ClipId(902), saw_core::ClipId(903));
+
+    p.apply(restore(1, other, vec![(0, first, room()), (2, middle, room()), (5, last, room())])).unwrap();
+
+    assert_eq!(clip_ids_in_list_order(&p), [first, synths_clip, middle, kept_1, kept_2, last]);
+    assert!([first, middle, last].iter().all(|id| p.clip(*id).is_some()), "each restored clip is found by its id");
+}
+
+#[test]
+fn a_track_to_restore_with_clips_out_of_place_order_has_them_put_back_one_after_another_each_at_its_place() {
+    let mut p = empty();
+    let synths_clip = p.tracks()[0].placements[0].clip;
+    let room = || saw_core::Clip::midi(BAR, Vec::new());
+    let other = a_track_called("Other", &p.tracks()[0]);
+    let (later, earlier, same_place) = (saw_core::ClipId(901), saw_core::ClipId(902), saw_core::ClipId(903));
+
+    p.apply(restore(1, other, vec![(1, later, room()), (0, earlier, room()), (0, same_place, room())])).unwrap();
+
+    assert_eq!(clip_ids_in_list_order(&p), [same_place, earlier, synths_clip, later]);
+    assert!([later, earlier, same_place].iter().all(|id| p.clip(*id).is_some()), "each restored clip is found by its id");
+}
+
+#[test]
 fn removing_a_track_keeps_a_clip_another_track_plays_too() {
     let mut p = Project::new(120.0, TimeSignature::new(4, 4));
     let bass = p.add_track("Bass");

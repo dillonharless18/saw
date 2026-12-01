@@ -180,13 +180,6 @@ impl From<WhySetAside> for WhySetAsideDto {
 }
 
 #[derive(Serialize)]
-struct TrackRowView {
-    name: String,
-    notes: usize,
-    kinds: Vec<KindCountView>,
-}
-
-#[derive(Serialize)]
 struct KindCountView {
     kind: &'static str,
     notes: usize,
@@ -197,8 +190,9 @@ struct KindCountView {
 struct PickRowView {
     track_id: u32,
     picked: usize,
-    #[serde(flatten)]
-    row: TrackRowView,
+    name: String,
+    notes: usize,
+    kinds: Vec<KindCountView>,
 }
 
 fn rows_of(proposal: &Proposal) -> Vec<PickRowView> {
@@ -207,10 +201,13 @@ fn rows_of(proposal: &Proposal) -> Vec<PickRowView> {
 
 impl PickRowView {
     fn of(row: &PickedRow) -> Self {
+        let changed = row.part.map(|part| &part.changed);
         PickRowView {
             track_id: row.track.0,
             picked: row.picked,
-            row: TrackRowView::of(row.name, row.part.map(|part| &part.changed)),
+            name: row.name.to_string(),
+            notes: changed.map_or(0, |changed| changed.notes),
+            kinds: changed.map_or(Vec::new(), KindCountView::all_of),
         }
     }
 }
@@ -229,15 +226,9 @@ impl SetAsideView {
     }
 }
 
-impl TrackRowView {
-    fn of(name: &str, changed: Option<&Changed>) -> Self {
-        TrackRowView {
-            name: name.to_string(),
-            notes: changed.map_or(0, |changed| changed.notes),
-            kinds: changed.map_or(Vec::new(), |changed| {
-                changed.kinds.iter().map(|count| KindCountView { kind: count.kind.name, notes: count.notes }).collect()
-            }),
-        }
+impl KindCountView {
+    fn all_of(changed: &Changed) -> Vec<Self> {
+        changed.kinds.iter().map(|count| KindCountView { kind: count.kind.name, notes: count.notes }).collect()
     }
 }
 

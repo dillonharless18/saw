@@ -443,8 +443,7 @@ impl Project {
             .tracks
             .iter()
             .find_map(|track| Some((track, self.clips_on(track).into_iter().find(|on| on.placement.clip == clip)?)))?;
-        let start = on.placement.start_tick;
-        let (first, last) = bars_covered(&(start..start + on.clip.length_ticks), self.time_signature.ticks_per_bar());
+        let (first, last) = bars_covered(&on.placement.ticks_played(on.clip.length_ticks), self.time_signature.ticks_per_bar());
         let covered = bars(first as u32, last as u32);
         Some(format!("clip {} on {}, {covered}", quoted_name(on.clip.name()), quoted_name(&track.name)))
     }

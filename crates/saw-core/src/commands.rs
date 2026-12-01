@@ -382,11 +382,11 @@ fn trimmed_words(name: &str, trimmed: &Trimmed) -> String {
     format!("It trimmed {} to start at bar {}; {hidden}", quoted_name(name), trimmed.starts_at_bar)
 }
 
-fn hidden_words(hidden: usize, in_bars: &str, and_then: &str) -> String {
+fn hidden_words(hidden: usize, in_bars: &str, ending: &str) -> String {
     match hidden {
         0 => format!("it had no notes in {in_bars}"),
-        1 => format!("its 1 note in {in_bars} is hidden{and_then}"),
-        many => format!("its {many} notes in {in_bars} are hidden{and_then}"),
+        1 => format!("its 1 note in {in_bars} is hidden{ending}"),
+        many => format!("its {many} notes in {in_bars} are hidden{ending}"),
     }
 }
 
@@ -673,7 +673,8 @@ fn placements_by_start(project: &Project, track: &Track) -> Option<SpansInOrder>
     let mut spans = Vec::with_capacity(track.placements.len());
     for placed in &track.placements {
         let Some(clip) = project.clip(placed.clip) else { continue };
-        let span = placed.start_tick..placed.start_tick.checked_add(clip.length_ticks)?;
+        placed.start_tick.checked_add(clip.length_ticks)?;
+        let span = placed.ticks_played(clip.length_ticks);
         if !span.is_empty() {
             spans.push((span, *placed));
         }

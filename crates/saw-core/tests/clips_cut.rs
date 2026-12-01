@@ -1,7 +1,7 @@
 mod common;
 
 use common::{clip_ids_in_list_order, four_four, placed, saved_json, BAR, C4, E4, G4, QUARTER};
-use saw_core::{Clip, ClipChange, ClipId, ClipPlacement, Command, Note, NoteRef, Project, Session, TrackId};
+use saw_core::{Clip, ClipChange, ClipEdge, ClipId, ClipPlacement, Command, Note, NoteRef, Project, Session, TrackId, Transform, TransformError, TransformTarget};
 
 const BARS: u32 = 16;
 const FOUR_BARS: u64 = 4 * BAR;
@@ -472,32 +472,56 @@ fn one_undo_restores_a_trimmed_clip_exactly_and_redo_trims_it_again() {
 #[test]
 fn a_note_added_moved_resized_quantised_and_deleted_in_a_trimmed_clip_sounds_where_it_is_put_and_each_undoes() {
     let mut keys = chorus_trimmed_to_bar_11();
-    let trimmed = keys.session.project().clone();
     let off_the_grid = BAR_11 + QUARTER + 7;
+    let mut heard_before_each_edit = vec![keys.session.project().timeline_notes()];
 
     let added = keys.session.edit(vec![Command::AddNote { track: keys.track, pitch: G4, start_tick: off_the_grid, duration_ticks: QUARTER, velocity: 90 }]).unwrap();
     assert_eq!(heard_from(keys.session.project(), keys.chorus)[0], (added[0], off_the_grid));
+    heard_before_each_edit.push(keys.session.project().timeline_notes());
 
     keys.session.edit(vec![Command::QuantiseNotes { notes: added.clone(), step_ticks: QUARTER }]).unwrap();
     assert_eq!(heard_from(keys.session.project(), keys.chorus)[0], (added[0], BAR_11 + QUARTER));
+    heard_before_each_edit.push(keys.session.project().timeline_notes());
 
     keys.session.edit(vec![Command::MoveNotes { notes: added.clone(), delta_ticks: -(QUARTER as i64), delta_pitch: 0 }]).unwrap();
     assert_eq!(heard_from(keys.session.project(), keys.chorus)[0], (added[0], BAR_11), "a note can be moved to the trimmed clip's first tick");
+    heard_before_each_edit.push(keys.session.project().timeline_notes());
 
     keys.session.edit(vec![Command::ResizeNotes { notes: added.clone(), delta_ticks: QUARTER as i64 }]).unwrap();
     let resized = keys.session.project().timeline_notes().into_iter().find(|n| n.id == added[0]).expect("the note is heard");
     assert_eq!((resized.start_tick, resized.duration_ticks), (BAR_11, 2 * QUARTER));
+    heard_before_each_edit.push(keys.session.project().timeline_notes());
 
     keys.session.edit(vec![Command::DeleteNotes { notes: added.clone() }]).unwrap();
     assert_eq!(heard_from(keys.session.project(), keys.chorus)[0].1, BAR_13);
 
-    for _ in 0..5 {
+    while let Some(heard_before) = heard_before_each_edit.pop() {
         keys.session.undo().unwrap();
+        assert_eq!(keys.session.project().timeline_notes(), heard_before);
     }
-    let p = keys.session.project();
-    assert_eq!(p.timeline_notes(), trimmed.timeline_notes());
-    assert_eq!(p.clip(keys.chorus).map(Clip::notes), trimmed.clip(keys.chorus).map(Clip::notes), "the note ids are kept, the counter is not wound back");
-    assert_eq!(p.tracks(), trimmed.tracks());
+    assert_eq!(keys.session.project().tracks(), chorus_trimmed_to_bar_11().session.project().tracks());
+}
+
+#[test]
+fn a_note_added_at_a_trimmed_clips_first_tick_is_held_as_far_into_the_clip_as_it_plays_from() {
+    let mut keys = chorus_trimmed_to_bar_11();
+
+    let added = keys.session.edit(vec![Command::AddNote { track: keys.track, pitch: G4, start_tick: BAR_11, duration_ticks: QUARTER, velocity: 90 }]).unwrap();
+
+    let held = keys.session.project().clip(keys.chorus).and_then(|chorus| chorus.notes().iter().find(|(id, _)| *id == added[0].note).map(|(_, n)| n.start_tick));
+    assert_eq!(held, Some(TWO_BARS));
+}
+
+#[test]
+fn claude_may_move_a_note_in_a_trimmed_clip_to_its_first_tick_but_not_into_the_part_trimmed_off() {
+    let mut keys = chorus_trimmed_to_bar_11();
+    let bar_13 = TransformTarget::Bars { track: "Keys", start_bar: 13, end_bar: 13 };
+
+    assert_eq!(
+        keys.session.transform_notes(bar_13, Transform::Move { ticks: -((TWO_BARS + 1) as i64) }).unwrap_err(),
+        TransformError::OutOfItsClip { position: "13.1.000".into(), clip: "Chorus".into(), edge: ClipEdge::Start { bar: 11 } }
+    );
+    assert!(keys.session.transform_notes(bar_13, Transform::Move { ticks: -(TWO_BARS as i64) }).is_ok());
 }
 
 #[test]

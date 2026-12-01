@@ -688,7 +688,7 @@ pub(crate) fn places_of(clips: &[(ClipId, Clip)]) -> HashMap<ClipId, usize> {
 }
 
 pub(crate) fn clip_spans(placements: &[ClipPlacement], length_of: impl Fn(ClipId) -> Option<u64>) -> Vec<Range<u64>> {
-    placements.iter().filter_map(|p| Some(p.start_tick..p.start_tick + length_of(p.clip)?)).collect()
+    placements.iter().filter_map(|p| Some(p.ticks_played(length_of(p.clip)?))).collect()
 }
 
 pub(crate) fn in_order(mut spans: Vec<Range<u64>>) -> Vec<Range<u64>> {

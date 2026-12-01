@@ -36,8 +36,11 @@ need the same thing: a clip heard from part way in.
 
 - A clip moved again keeps its offset, so it plays the same notes.
 - A clip placed twice shares one length between its placements, so a
-  trim of one placement shortens what the other plays. Only a
-  hand-made file places a clip twice (bugs 42, 45 and 46).
-- A note hidden before the offset has no place on the timeline;
-  `to_timeline` stops at 0 rather than going below it, and the callers
-  that could meet such a note leave it where it is.
+  trim of one placement shortens what the other plays. Only the core's
+  own `Project::place_clip` places a clip twice today; a file that does
+  is refused as damaged (bugs 42, 45, 46 and 47).
+- A note hidden before the offset is never heard: `is_heard` checks the
+  clip ticks first. `to_timeline` of such a tick gives a tick before
+  the placement's start, floored at 0, and the callers that could meet
+  one (quantising, and the check that an edit keeps a note inside the
+  project) leave it where it is or compare it harmlessly.

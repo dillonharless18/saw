@@ -11,10 +11,10 @@ pub(crate) fn track_showing(state: tauri::State<'_, AppState>, track_id: Option<
 
 #[tauri::command]
 pub(crate) fn keyboards(state: tauri::State<'_, AppState>) -> Result<Vec<String>, String> {
-    Ok(keyboards_named(&*lock(&state.keyboards, "keyboards")?))
+    Ok(names_opened(&*lock(&state.keyboards, "keyboards")?))
 }
 
-fn keyboards_named(keyboards: &Keyboards) -> Vec<String> {
+fn names_opened(keyboards: &Keyboards) -> Vec<String> {
     keyboards.names().to_vec()
 }
 
@@ -35,10 +35,8 @@ fn keys_go_to(session: &Session, track_id: Option<u32>) -> Option<TrackId> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use saw_core::{Project, Sound, TimeSignature, TrackSetting};
-    use saw_engine::{AudioProcessor, FakeKeyboard, KeyboardInput, Port, Sequence, create_engine, play_keys};
+    use saw_engine::{AudioProcessor, FakeKeyboard, Port, Sequence, create_engine, play_keys};
 
     use super::*;
 
@@ -52,6 +50,11 @@ mod tests {
     const MIDDLE_C: u8 = 60;
     const FIRM: u8 = 100;
     const KEYBOARD: Port = 0;
+
+    fn opened(keyboard: FakeKeyboard) -> Keyboards {
+        let (mut handle, _processor) = create_engine(SAMPLE_RATE);
+        play_keys(keyboard, handle.take_live_keys().unwrap()).1
+    }
 
     struct Playing {
         session: Session,
@@ -123,7 +126,7 @@ mod tests {
 
     #[test]
     fn each_midi_input_opened_is_named_in_the_log_or_none_is_said() {
-        let opened = |names: &[&str]| keyboard_words(FakeKeyboard::named(names).open(Arc::new(|_, _| {})).names());
+        let opened = |names: &[&str]| keyboard_words(opened(FakeKeyboard::named(names)).names());
 
         assert_eq!(opened(&["Keystation 49", "SAW scale"]), ["midi input: Keystation 49", "midi input: SAW scale"]);
         assert_eq!(opened(&[]), ["midi input: none"]);
@@ -131,14 +134,17 @@ mod tests {
 
     #[test]
     fn the_keyboards_sent_name_each_input_opened_in_the_order_opened() {
-        let sent = |names: &[&str]| {
-            let (mut handle, _processor) = create_engine(SAMPLE_RATE);
-            let (_keys, opened) = play_keys(FakeKeyboard::named(names), handle.take_live_keys().unwrap());
-            keyboards_named(&opened)
-        };
+        let sent = |names: &[&str]| names_opened(&opened(FakeKeyboard::named(names)));
 
         assert_eq!(sent(&["Keystation 49", "SAW scale"]), ["Keystation 49", "SAW scale"]);
         assert_eq!(sent(&[]), Vec::<String>::new());
+    }
+
+    #[test]
+    fn an_input_that_would_not_open_is_not_among_the_keyboards_sent() {
+        let one_refusing = FakeKeyboard::named(&["Keystation 49", "Broken", "SAW scale"]).refusing(&["Broken"]);
+
+        assert_eq!(names_opened(&opened(one_refusing)), ["Keystation 49", "SAW scale"]);
     }
 
     #[test]

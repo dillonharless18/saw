@@ -19,3 +19,7 @@ _Avoid_: Detected note, pitch event, hummed note
 **Live key**:
 A key pressed or let go on a keyboard, for one track, heard at once through that track's sound and strip whether the transport is stopped or playing. It sounds until its key-up and is not a note in the project.
 _Avoid_: Live note event, MIDI note, input note
+
+**MIDI keyboard**:
+Any MIDI input SAW opened at launch, a virtual one included, whose keys play as live keys. The toolbar names it; the code calls the inputs opened `Keyboards` and the launch log says `midi input`.
+_Avoid_: MIDI device, controller, port

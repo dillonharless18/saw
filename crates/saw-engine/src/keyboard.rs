@@ -19,14 +19,25 @@ pub trait KeyboardInput {
     fn open(self, heard: KeysHeard) -> Keyboards;
 }
 
+type KeptOpen = Box<dyn Send>;
+
+type Opening = Result<(String, KeptOpen), String>;
+
 pub struct Keyboards {
     names: Vec<String>,
-    _kept_open: Vec<Box<dyn Send>>,
+    _kept_open: Vec<KeptOpen>,
 }
 
 impl Keyboards {
     pub fn names(&self) -> &[String] {
         &self.names
+    }
+
+    fn of_openings(openings: impl IntoIterator<Item = (Port, Opening)>) -> (Keyboards, Vec<(Port, String)>) {
+        let (opened, refused): (Vec<_>, Vec<_>) = openings.into_iter().partition(|(_, opening)| opening.is_ok());
+        let (names, kept_open) = opened.into_iter().filter_map(|(_, opening)| opening.ok()).unzip();
+        let refused = refused.into_iter().filter_map(|(port, opening)| opening.err().map(|error| (port, error))).collect();
+        (Keyboards { names, _kept_open: kept_open }, refused)
     }
 }
 
@@ -41,23 +52,14 @@ impl KeyboardInput for MidiInputs {
                 return Keyboards { names: Vec::new(), _kept_open: Vec::new() };
             }
         };
-        let (names, kept_open) = listed
-            .ports()
-            .iter()
-            .enumerate()
-            .filter_map(|(port, input)| match connect(port, input, Arc::clone(&heard)) {
-                Ok(opened) => Some(opened),
-                Err(error) => {
-                    eprintln!("midi input {port} left closed: {error}");
-                    None
-                }
-            })
-            .unzip();
-        Keyboards { names, _kept_open: kept_open }
+        let openings = listed.ports().iter().enumerate().map(|(port, input)| (port, connect(port, input, Arc::clone(&heard)))).collect::<Vec<_>>();
+        let (keyboards, refused) = Keyboards::of_openings(openings);
+        refused.iter().for_each(|(port, error)| eprintln!("midi input {port} left closed: {error}"));
+        keyboards
     }
 }
 
-fn connect(port: Port, input: &midir::MidiInputPort, heard: KeysHeard) -> Result<(String, Box<dyn Send>), String> {
+fn connect(port: Port, input: &midir::MidiInputPort, heard: KeysHeard) -> Opening {
     let midi = MidiInput::new(CLIENT_NAME).map_err(|e| e.to_string())?;
     let name = midi.port_name(input).map_err(|e| e.to_string())?;
     let connection = midi
@@ -69,12 +71,25 @@ fn connect(port: Port, input: &midir::MidiInputPort, heard: KeysHeard) -> Result
 #[derive(Clone, Default)]
 pub struct FakeKeyboard {
     names: Vec<String>,
+    refusing: Vec<String>,
     heard: Arc<Mutex<Option<KeysHeard>>>,
 }
 
 impl FakeKeyboard {
     pub fn named(names: &[&str]) -> Self {
-        FakeKeyboard { names: names.iter().map(|name| name.to_string()).collect(), heard: Arc::default() }
+        FakeKeyboard { names: owned(names), refusing: Vec::new(), heard: Arc::default() }
+    }
+
+    pub fn refusing(self, names: &[&str]) -> Self {
+        FakeKeyboard { refusing: owned(names), ..self }
+    }
+
+    fn opening(&self, name: String) -> Opening {
+        if self.refusing.contains(&name) {
+            Err(format!("{name} would not open"))
+        } else {
+            Ok((name, Box::new(())))
+        }
     }
 
     pub fn send(&self, port: Port, bytes: &[u8]) {
@@ -87,8 +102,13 @@ impl FakeKeyboard {
 impl KeyboardInput for FakeKeyboard {
     fn open(self, heard: KeysHeard) -> Keyboards {
         *locked(&self.heard) = Some(heard);
-        Keyboards { names: self.names, _kept_open: Vec::new() }
+        let openings = self.names.iter().cloned().enumerate().map(|(port, name)| (port, self.opening(name))).collect::<Vec<_>>();
+        Keyboards::of_openings(openings).0
     }
+}
+
+fn owned(names: &[&str]) -> Vec<String> {
+    names.iter().map(|name| name.to_string()).collect()
 }
 
 #[derive(Debug, Clone, Default)]

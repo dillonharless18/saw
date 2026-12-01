@@ -224,8 +224,10 @@ const MALFORMED = "malformed";
 
 type Malformed = typeof MALFORMED;
 
+const barsNamed = (startBar: unknown, endBar: unknown) => startBar !== null || endBar !== null;
+
 function barsOf(startBar: unknown, endBar: unknown): Bars | null | Malformed {
-  if (startBar === null && endBar === null) return null;
+  if (!barsNamed(startBar, endBar)) return null;
   return isBarNumber(startBar) && isBarNumber(endBar) && startBar <= endBar ? { startBar, endBar } : MALFORMED;
 }
 
@@ -478,8 +480,6 @@ function clipAsked(atBar: unknown, endBar: unknown): ViewChange["select"] | Malf
 }
 
 const isNoneOrLeft = (value: unknown): value is "none" | null => value === null || value === "none";
-
-const barsNamed = (startBar: unknown, endBar: unknown) => startBar !== null || endBar !== null;
 
 function selectionAsked(select: unknown, startBar: unknown, endBar: unknown): ViewChange["select"] | Malformed {
   if (select === "clip") return clipAsked(startBar, endBar);

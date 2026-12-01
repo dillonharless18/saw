@@ -1,4 +1,4 @@
-# 26. A recorded key is stamped with the tick heard, and a pass ends when its wrap is heard
+# 27. A recorded key is stamped with the tick heard, and a pass ends when its wrap is heard
 
 ## Context
 

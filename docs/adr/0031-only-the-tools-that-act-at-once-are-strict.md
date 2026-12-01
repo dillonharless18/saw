@@ -27,7 +27,10 @@ its grammar.
 - **The rest are not strict.** `write_notes`, `copy_bars` and
   `transform_notes` open a proposal the user accepts or rejects;
   `read_region`, `set_view`, `set_notes_behind`, `pick_variation` and
-  `set_aside_proposals` change no music.
+  `set_aside_proposals` change no music. The three smallest of these
+  (`read_region`, `pick_variation`, `set_aside_proposals`, about 490
+  characters together) would fit the budget too, and are left out so
+  that the room goes to the strict tools the clips work keeps growing.
 - **Every tool still checks its own input** in a pure function
   (`ui/model/toolRequests.ts`) and refuses anything malformed in words
   the model can correct. A field left out counts as not in use, as its

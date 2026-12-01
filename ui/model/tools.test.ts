@@ -1306,28 +1306,27 @@ describe("a field of a tool that is not in use", () => {
 
   it("can be left out of a call to a tool that is not strict, which then does what the fields given ask", async () => {
     const bridge = createFakeBridge();
-    const onView = async () => ({ done: ["Grid 1/8"], selection: null });
-    const notStrict = [
-      writeNotesTool(bridge, () => {}),
-      copyBarsTool(bridge, () => {}),
-      transformNotesTool(bridge, () => {}, () => [{ clipId: 1, noteId: 1 }]),
-      setViewTool(onView),
-      setNotesBehindTool(onView),
-      setAsideProposalsTool(bridge, () => {}),
-    ];
-    const [write, copy, transform, view, behind, setAside] = notStrict;
-    expect(notStrict.map((tool) => tool.spec.strict)).toEqual([false, false, false, false, false, false]);
+    const viewsAsked: ViewChange[] = [];
+    const onView = async (change: ViewChange) => {
+      viewsAsked.push(change);
+      return { done: ["changed"], selection: null };
+    };
 
-    await write.run({ track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 C4 1/4 v100" });
-    await copy.run({ track: "Synth", from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1 });
-    await transform.run({ target: "selection", operation: "transpose", semitones: 12 });
-    await view.run({ grid: "1/8" });
-    await behind.run({ all: "on" });
-    await setAside.run({ operation: "list" });
+    await writeNotesTool(bridge, () => {}).run({ track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 C4 1/4 v100" });
+    await copyBarsTool(bridge, () => {}).run({ track: "Synth", from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1 });
+    await transformNotesTool(bridge, () => {}, () => [{ clipId: 1, noteId: 1 }]).run({ target: "selection", operation: "transpose", semitones: 12 });
+    await setViewTool(onView).run({ grid: "1/8" });
+    await setNotesBehindTool(onView).run({ all: "on" });
+    const listed = await setAsideProposalsTool(bridge, () => {}).run({ operation: "list" });
 
     expect(bridge.writeCalls).toEqual([expect.objectContaining({ track: "Synth", variation: null, into: null })]);
     expect(bridge.copyCalls).toEqual([expect.objectContaining({ track: "Synth", fromStartBar: 1, toStartBar: 2, times: 1, variation: null, into: null })]);
     expect(bridge.transformCalls).toEqual([expect.objectContaining({ transform: { type: "transpose", semitones: 12 } })]);
+    expect(viewsAsked).toEqual([
+      { ...NO_VIEW_CHANGE, gridTicks: 480 },
+      { ...NO_VIEW_CHANGE, behindAll: true },
+    ]);
+    expect(listed).toBe(await bridge.listSetAside());
   });
 
   it("is 0 for a bar, a count or a tempo, and an empty text for a track or a name", async () => {

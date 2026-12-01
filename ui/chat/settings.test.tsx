@@ -34,13 +34,13 @@ async function renderApp(scripts: Script[] = longerAndFaster, bridge = createFak
 type OfferedSchema = { properties: Record<string, { type?: unknown; anyOf?: unknown }>; required: string[] };
 type SentTool = { name: string; strict?: boolean; input_schema: OfferedSchema };
 
-const withoutWords = (schema: Record<string, unknown>): Record<string, unknown> =>
+const withoutDescriptions = (schema: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(
     Object.entries(schema)
       .filter(([key]) => key !== "description")
       .map(([key, value]) =>
         key === "properties"
-          ? [key, Object.fromEntries(Object.entries(value as Record<string, Record<string, unknown>>).map(([name, field]) => [name, withoutWords(field)]))]
+          ? [key, Object.fromEntries(Object.entries(value as Record<string, Record<string, unknown>>).map(([name, field]) => [name, withoutDescriptions(field)]))]
           : [key, value],
       ),
   );
@@ -53,7 +53,7 @@ function whatTheApiCounts(tools: readonly ToolSpec[]) {
     strictTools: strict.map((tool) => tool.name),
     optional: sent.flatMap(({ input_schema: schema }) => Object.keys(schema.properties).filter((name) => !schema.required.includes(name))),
     ofMoreThanOneType: strictFields.filter((field) => Array.isArray(field.type) || field.anyOf !== undefined).length,
-    grammarCharacters: strict.reduce((sum, tool) => sum + JSON.stringify(withoutWords(tool.input_schema)).length, 0),
+    grammarCharacters: strict.reduce((sum, tool) => sum + JSON.stringify(withoutDescriptions(tool.input_schema)).length, 0),
   };
 }
 

@@ -58,6 +58,7 @@ struct ProjectView {
     kinds_of_change: Vec<KindOfChangeView>,
     track_id: Option<u32>,
     notes: Vec<NoteView>,
+    repeats: Vec<RepeatView>,
     proposal: Option<ProposalView>,
     set_aside: Vec<SetAsideView>,
     done_steps: Vec<u64>,
@@ -474,6 +475,30 @@ impl NoteView {
     }
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RepeatView {
+    clip_id: u32,
+    track_id: u32,
+    pitch: u8,
+    start_tick: u64,
+    duration_ticks: u64,
+    velocity: u8,
+}
+
+impl RepeatView {
+    fn of(note: &TimelineNote) -> Self {
+        RepeatView {
+            clip_id: note.id.clip.0,
+            track_id: note.track.0,
+            pitch: note.pitch,
+            start_tick: note.start_tick,
+            duration_ticks: note.duration_ticks,
+            velocity: note.velocity,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Copy)]
 struct TimeSignatureDto {
     numerator: u8,
@@ -508,6 +533,7 @@ impl ProjectView {
             kinds_of_change: KINDS_OF_CHANGE.iter().map(KindOfChangeView::of).collect(),
             track_id: project.tracks().first().map(|t| t.id.0),
             notes: project.timeline_notes().iter().map(NoteView::of).collect(),
+            repeats: project.heard_notes().iter().filter(|heard| heard.repeat).map(|heard| RepeatView::of(&heard.note)).collect(),
             proposal: ProposalView::of(session),
             set_aside: session.set_aside_now().iter().map(SetAsideView::of).collect(),
             done_steps: session.done_step_ids(),
@@ -1180,7 +1206,7 @@ pub fn run() {
 mod tests {
     use super::*;
     use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json, rewrite_bar_1};
-    use saw_core::{Clip, NotesWrite, TrackChange, Transform, TransformTarget};
+    use saw_core::{Clip, ClipPlacement, NotesWrite, TrackChange, Transform, TransformTarget};
 
     fn edit(json: &str) -> Result<Command, String> {
         Command::try_from(serde_json::from_str::<CommandDto>(json).expect("the page's words for an edit"))
@@ -1369,7 +1395,7 @@ mod tests {
             keys_of(&project),
             [
                 "cycleRange", "doneSteps", "key", "kindsOfChange", "lengthBars", "lengthTicks", "notes", "othersShown", "pads", "proposal",
-                "redoStep", "restVolume", "setAside", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "trackId",
+                "redoStep", "repeats", "restVolume", "setAside", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "trackId",
                 "tracks", "unsaved",
             ]
         );
@@ -1436,6 +1462,37 @@ mod tests {
                 { "id": past_the_end.0, "name": "Outro", "startTick": 5 * bar, "lengthTicks": bar, "endTick": 5 * bar, "kind": "midi" },
             ])
         );
+    }
+
+    #[test]
+    fn a_loops_repeats_reach_the_page_as_their_own_list_with_no_note_id_while_its_notes_are_played_once() {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        let track = project.add_track("Synth");
+        let bar = project.time_signature().ticks_per_bar();
+        let beat = project.add_clip(Clip::midi(bar, vec![Note::new(60, 0, bar / 4, 100)]).named("Beat"));
+        project.place(track, ClipPlacement::at(beat, bar).looping_over(3 * bar));
+
+        let view = page_json(ProjectView::of(&Session::new(project)));
+
+        assert_eq!(view["notes"].as_array().map(Vec::len), Some(1));
+        assert_eq!(view["notes"][0]["startTick"], bar);
+        let source = &view["notes"][0];
+        let repeat_at = |start_tick: u64| {
+            serde_json::json!({
+                "clipId": beat.0,
+                "trackId": track.0,
+                "pitch": source["pitch"],
+                "startTick": start_tick,
+                "durationTicks": source["durationTicks"],
+                "velocity": source["velocity"],
+            })
+        };
+        assert_eq!(view["repeats"], serde_json::json!([repeat_at(2 * bar), repeat_at(3 * bar)]));
+    }
+
+    #[test]
+    fn a_project_with_no_loops_sends_the_page_no_repeats() {
+        assert_eq!(page_json(ProjectView::of(&demo_session()))["repeats"], serde_json::json!([]));
     }
 
     #[test]

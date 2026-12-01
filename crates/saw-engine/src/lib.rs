@@ -332,7 +332,8 @@ impl Sequence {
             .collect();
         let glide_frames: HashMap<u32, u32> = sounds.iter().map(|sound| (sound.track, sound.glide_frames)).collect();
         let glide_frames_of = |track: u32| glide_frames.get(&track).copied().unwrap_or(0);
-        let notes = notes_in_frames(&project.timeline_notes(), frame, slot_or_the_first, glide_frames_of);
+        let heard: Vec<TimelineNote> = project.heard_notes().into_iter().map(|heard| heard.note).collect();
+        let notes = notes_in_frames(&heard, frame, slot_or_the_first, glide_frames_of);
         let regions = regions_in_frames(regions, frame, slot_if_listed);
         Self {
             notes,
@@ -1154,7 +1155,7 @@ fn what_it_had<T: Copy>(old: &Sequence, was: &[T; LEVEL_SLOTS], track: u32) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
-    use saw_core::{PADS, SOUNDS};
+    use saw_core::{Clip, ClipPlacement, Note, PADS, PPQ, SOUNDS, TimeSignature};
 
     #[test]
     fn the_engine_still_plays_as_asked_until_stopped_or_until_the_play_last_sent_runs_to_the_end() {
@@ -1164,6 +1165,21 @@ mod tests {
         assert!(!still_plays_as_asked(true, first, first));
         assert!(still_plays_as_asked(true, second, first));
         assert!(!still_plays_as_asked(false, second, first));
+    }
+
+    #[test]
+    fn a_looped_clip_is_played_once_for_each_time_through_its_loop() {
+        const A_BAR: u64 = 4 * PPQ;
+        const A4: u8 = 69;
+        let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+        let track = p.add_track("Synth");
+        let clip = p.add_clip(Clip::midi(A_BAR, vec![Note::new(A4, 0, PPQ, 100)]));
+        p.place(track, ClipPlacement::at(clip, 0).looping_over(4 * A_BAR));
+
+        let sequence = Sequence::from_project(&p, 48_000);
+
+        let starts: Vec<u64> = sequence.notes.iter().map(|n| n.key.start_tick).collect();
+        assert_eq!(starts, [0, A_BAR, 2 * A_BAR, 3 * A_BAR]);
     }
 
     #[test]

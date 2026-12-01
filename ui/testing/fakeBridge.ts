@@ -125,6 +125,7 @@ export const emptyProject: ProjectView = {
   kindsOfChange: KINDS_OF_CHANGE,
   trackId: 1,
   notes: [],
+  repeats: [],
   proposal: null,
   setAside: [],
   doneSteps: [],

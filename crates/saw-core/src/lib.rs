@@ -270,11 +270,16 @@ pub struct ClipPlacement {
     pub clip: ClipId,
     pub start_tick: u64,
     pub offset_ticks: u64,
+    pub loop_ticks: u64,
 }
 
 impl ClipPlacement {
     pub const fn at(clip: ClipId, start_tick: u64) -> Self {
-        ClipPlacement { clip, start_tick, offset_ticks: 0 }
+        ClipPlacement { clip, start_tick, offset_ticks: 0, loop_ticks: 0 }
+    }
+
+    pub const fn looping_over(self, loop_ticks: u64) -> Self {
+        ClipPlacement { loop_ticks, ..self }
     }
 
     pub(crate) fn to_timeline(&self, clip_tick: u64) -> u64 {
@@ -294,6 +299,21 @@ impl ClipPlacement {
         self.to_timeline(clip_ticks.start)..self.to_timeline(clip_ticks.end)
     }
 
+    pub(crate) fn ticks_covered(&self, length_ticks: u64) -> Range<u64> {
+        let played = self.ticks_played(length_ticks);
+        played.start..played.end.max(self.start_tick.saturating_add(self.loop_ticks))
+    }
+
+    pub(crate) fn repeats(&self, length_ticks: u64) -> Range<u64> {
+        self.ticks_played(length_ticks).end..self.ticks_covered(length_ticks).end
+    }
+
+    fn times_through(&self, length_ticks: u64, heard_until: u64) -> impl Iterator<Item = u64> + use<> {
+        let room = heard_until.min(self.ticks_covered(length_ticks).end).saturating_sub(self.start_tick);
+        let next_time = move |shift: &u64| Some(shift + length_ticks).filter(|next| length_ticks > 0 && *next < room);
+        std::iter::successors(Some(0), next_time)
+    }
+
     fn heard_within(&self, clip_length: u64, project_end: u64) -> Range<u64> {
         let cut_at_the_end = self.ticks_played(clip_length).end.min(project_end);
         self.start_tick..cut_at_the_end.max(self.start_tick)
@@ -303,6 +323,12 @@ impl ClipPlacement {
         let into_the_placement = tick.checked_sub(self.start_tick)?;
         (into_the_placement < reach_ticks).then_some(into_the_placement + self.offset_ticks)
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeardNote {
+    pub note: TimelineNote,
+    pub repeat: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -377,6 +403,10 @@ impl TimelineNote {
     fn timeline_order(&self) -> (u64, u8) {
         (self.start_tick, self.pitch)
     }
+
+    fn later_by(self, ticks: u64) -> Self {
+        TimelineNote { start_tick: self.start_tick + ticks, ..self }
+    }
 }
 
 fn is_heard(note: &Note, clip: &Clip, placement: &ClipPlacement, project_end: u64) -> bool {
@@ -388,6 +418,19 @@ fn played_once<'a>(track: &'a Track, placement: &'a ClipPlacement, clip: &'a Cli
         .iter()
         .filter(move |(_, n)| is_heard(n, clip, placement, project_end))
         .map(move |(id, n)| TimelineNote::placed(track, placement, *id, n))
+}
+
+fn played_with_repeats<'a>(track: &'a Track, placement: &'a ClipPlacement, clip: &'a Clip, project_end: u64) -> impl Iterator<Item = HeardNote> + 'a {
+    let heard_until = placement.ticks_covered(clip.length_ticks).end.min(project_end);
+    let once: Vec<TimelineNote> = played_once(track, placement, clip, project_end).collect();
+    placement.times_through(clip.length_ticks, heard_until).flat_map(move |shift| {
+        once
+            .clone()
+            .into_iter()
+            .map(move |note| note.later_by(shift))
+            .filter(move |note| note.start_tick < heard_until)
+            .map(move |note| HeardNote { note, repeat: shift > 0 })
+    })
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -592,8 +635,12 @@ impl Project {
     }
 
     pub fn place_clip(&mut self, track: TrackId, clip: ClipId, start_tick: u64) {
+        self.place(track, ClipPlacement::at(clip, start_tick));
+    }
+
+    pub fn place(&mut self, track: TrackId, placement: ClipPlacement) {
         if let Some(t) = self.tracks.iter_mut().find(|t| t.id == track) {
-            t.placements.push(ClipPlacement::at(clip, start_tick));
+            t.placements.push(placement);
         }
     }
 
@@ -602,6 +649,13 @@ impl Project {
         let mut notes: Vec<TimelineNote> = self.placed_clips().flat_map(|(track, placement, clip)| played_once(track, placement, clip, project_end)).collect();
         notes.sort_by_key(TimelineNote::timeline_order);
         notes
+    }
+
+    pub fn heard_notes(&self) -> Vec<HeardNote> {
+        let project_end = self.length_ticks();
+        let mut heard: Vec<HeardNote> = self.placed_clips().flat_map(|(track, placement, clip)| played_with_repeats(track, placement, clip, project_end)).collect();
+        heard.sort_by_key(|heard| heard.note.timeline_order());
+        heard
     }
 
     pub fn clips_on<'a>(&'a self, track: &'a Track) -> Vec<ClipOnTimeline<'a>> {
@@ -687,7 +741,7 @@ pub(crate) fn places_of(clips: &[(ClipId, Clip)]) -> HashMap<ClipId, usize> {
 }
 
 pub(crate) fn clip_spans(placements: &[ClipPlacement], length_of: impl Fn(ClipId) -> Option<u64>) -> Vec<Range<u64>> {
-    placements.iter().filter_map(|p| Some(p.ticks_played(length_of(p.clip)?))).collect()
+    placements.iter().filter_map(|p| Some(p.ticks_covered(length_of(p.clip)?))).collect()
 }
 
 pub(crate) fn in_order(mut spans: Vec<Range<u64>>) -> Vec<Range<u64>> {
@@ -817,6 +871,49 @@ mod tests {
     }
 
     #[test]
+    fn a_looping_placement_covers_its_loop_from_where_it_starts_and_repeats_from_where_it_first_ends() {
+        let looped = ClipPlacement::at(ClipId(1), 3 * BAR).looping_over(8 * BAR);
+
+        assert_eq!(looped.ticks_played(BAR), 3 * BAR..4 * BAR);
+        assert_eq!(looped.ticks_covered(BAR), 3 * BAR..11 * BAR);
+        assert_eq!(looped.repeats(BAR), 4 * BAR..11 * BAR);
+        assert_eq!(looped.times_through(BAR, u64::MAX).collect::<Vec<_>>(), (0..8).map(|time| time * BAR).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn the_times_through_a_loop_stop_where_it_stops_being_heard() {
+        let looped = ClipPlacement::at(ClipId(1), 3 * BAR).looping_over(1 << 40);
+
+        assert_eq!(looped.times_through(BAR, 6 * BAR).collect::<Vec<_>>(), [0, BAR, 2 * BAR]);
+        assert_eq!(looped.times_through(BAR, BAR).collect::<Vec<_>>(), [0], "a placement starting after it stops being heard is played through once");
+    }
+
+    #[test]
+    fn a_placement_whose_loop_is_no_longer_than_its_clip_covers_the_clip_once_and_repeats_nowhere() {
+        for loop_ticks in [0, BEAT, BAR] {
+            let placed = ClipPlacement::at(ClipId(1), 3 * BAR).looping_over(loop_ticks);
+
+            assert_eq!(placed.ticks_covered(BAR), 3 * BAR..4 * BAR);
+            assert!(placed.repeats(BAR).is_empty());
+            assert_eq!(placed.times_through(BAR, u64::MAX).collect::<Vec<_>>(), [0]);
+        }
+    }
+
+    #[test]
+    fn a_loop_of_a_clip_with_no_length_goes_through_it_once() {
+        let placed = ClipPlacement::at(ClipId(1), 0).looping_over(BAR);
+
+        assert_eq!(placed.times_through(0, u64::MAX).collect::<Vec<_>>(), [0]);
+    }
+
+    #[test]
+    fn a_last_time_through_that_starts_inside_the_loop_is_played_even_if_it_does_not_fit() {
+        let placed = ClipPlacement::at(ClipId(1), 0).looping_over(2 * BAR + BEAT);
+
+        assert_eq!(placed.times_through(BAR, u64::MAX).collect::<Vec<_>>(), [0, BAR, 2 * BAR]);
+    }
+
+    #[test]
     fn a_placement_trimmed_to_a_clip_tick_starts_where_that_tick_sounds_and_plays_from_it() {
         let placed = ClipPlacement { offset_ticks: BAR, ..ClipPlacement::at(ClipId(1), 8 * BAR) };
 
@@ -939,6 +1036,13 @@ mod tests {
         let length_of = |clip: ClipId| (clip == ClipId(1)).then_some(2 * BAR);
 
         assert_eq!(clip_spans(&placements, length_of), vec![BAR..3 * BAR]);
+    }
+
+    #[test]
+    fn a_looping_clips_span_reaches_the_end_of_its_repeats() {
+        let placements = [ClipPlacement::at(ClipId(1), BAR).looping_over(8 * BAR)];
+
+        assert_eq!(clip_spans(&placements, |_| Some(2 * BAR)), vec![BAR..9 * BAR]);
     }
 
     #[test]

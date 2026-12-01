@@ -138,10 +138,16 @@ struct PlacementFile {
     start_tick: u64,
     #[serde(default, skip_serializing_if = "plays_from_the_clips_start")]
     offset_ticks: u64,
+    #[serde(default, skip_serializing_if = "does_not_loop")]
+    loop_ticks: u64,
 }
 
 fn plays_from_the_clips_start(offset_ticks: &u64) -> bool {
     *offset_ticks == 0
+}
+
+fn does_not_loop(loop_ticks: &u64) -> bool {
+    *loop_ticks == 0
 }
 
 #[derive(Serialize, Deserialize)]
@@ -236,6 +242,7 @@ impl From<&ClipPlacement> for PlacementFile {
             clip: placement.clip.0,
             start_tick: placement.start_tick,
             offset_ticks: placement.offset_ticks,
+            loop_ticks: placement.loop_ticks,
         }
     }
 }
@@ -542,6 +549,7 @@ impl ProjectFile {
         let clips = into_clips(self.clips, &track_names_by_clip(&self.tracks))?;
         let tracks = into_tracks(self.tracks, &clips)?;
         check_placements(&tracks, &clips)?;
+        check_looping_clips_last_a_beat_at_least(&tracks, &clips, time_signature)?;
         let key = self.key.map(KeyFile::into_key).transpose()?;
 
         Ok(Project {
@@ -629,7 +637,7 @@ fn check_track_count(tracks: usize) -> Result<(), StorageError> {
 }
 
 fn check_ticks_within_reach(tracks: &[TrackFile], clips: &[ClipFile]) -> Result<(), StorageError> {
-    let placed = tracks.iter().flat_map(|t| &t.placements).flat_map(|p| [p.start_tick, p.offset_ticks]);
+    let placed = tracks.iter().flat_map(|t| &t.placements).flat_map(|p| [p.start_tick, p.offset_ticks, p.loop_ticks]);
     let clip_lengths = clips.iter().map(|c| c.length_ticks);
     if placed.chain(clip_lengths).any(|ticks| ticks > MAX_TICKS) {
         return Err(damaged("a clip is placed too late or is too long"));
@@ -664,6 +672,16 @@ fn check_placements(tracks: &[Track], clips: &[(ClipId, Clip)]) -> Result<(), St
         check_clips_do_not_overlap(track, &lengths)?;
     }
     check_each_clip_placed(tracks, clips)
+}
+
+fn check_looping_clips_last_a_beat_at_least(tracks: &[Track], clips: &[(ClipId, Clip)], time_signature: TimeSignature) -> Result<(), StorageError> {
+    let lengths: HashMap<ClipId, u64> = clips.iter().map(|(id, clip)| (*id, clip.length_ticks)).collect();
+    let beat = time_signature.ticks_per_beat();
+    let mut looped = tracks.iter().flat_map(|t| &t.placements).filter(|placed| placed.loop_ticks > 0);
+    match looped.find(|placed| lengths.get(&placed.clip).is_some_and(|length| *length < beat)) {
+        Some(placed) => Err(damaged(format!("clip {} loops, and is shorter than a beat", placed.clip.0))),
+        None => Ok(()),
+    }
 }
 
 fn check_each_clip_placed_once(tracks: &[Track]) -> Result<(), StorageError> {
@@ -826,7 +844,7 @@ impl From<&PlacementFile> for ClipPlacement {
     fn from(placement: &PlacementFile) -> Self {
         ClipPlacement {
             offset_ticks: placement.offset_ticks,
-            ..ClipPlacement::at(ClipId(placement.clip), placement.start_tick)
+            ..ClipPlacement::at(ClipId(placement.clip), placement.start_tick).looping_over(placement.loop_ticks)
         }
     }
 }

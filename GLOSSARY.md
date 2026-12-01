@@ -28,6 +28,16 @@ _Avoid_: MIDI device, controller, port
 One run through the music while recording, from where recording began or the cycle's start to the cycle's end (a wrap) or to Stop. The engine ends each pass when it is heard and sends an end-of-pass marker after its notes.
 _Avoid_: Loop, lap, round
 
+### Clips
+
+**Loop**:
+A clip placed to play again and again from where it starts, over a span set on its placement that includes its first time through. What it plays after that first time are its repeats. The code holds the span as a placement's `loop_ticks`. The project's playback range is the cycle, never a loop.
+_Avoid_: Repeat (for the whole), cycle, pass
+
+**Repeat**:
+One more time through a looped clip after its first, heard as an echo of the clip's notes. It holds no notes of its own: changing the clip changes every repeat, and nothing can be written into one. `Project::heard_notes` gives every time through with each repeat marked; `Project::timeline_notes` gives a clip's notes once.
+_Avoid_: Copy, ghost, pass
+
 ### Mixing
 
 **Effect**:

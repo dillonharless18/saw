@@ -3,9 +3,9 @@ mod common;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use common::{BAR, C4, E4, EIGHTH, clip_names, glide_ms_of, gliding_for, reopened_with_glide_ms, saved_json, saved_track, summary};
+use common::{BAR, C4, E4, EIGHTH, clip_names, glide_ms_of, gliding_for, reopened_with_glide_ms, saved_json, saved_track, summary, track_in};
 use saw_core::storage::{self, StorageError};
-use saw_core::{Clip, Command, Key, MAX_CLIP_NAME_CHARS, MAX_TRACK_NAME_CHARS, Note, NotesWrite, Project, Session, Sound, TimeSignature, TrackId, TrackSetting};
+use saw_core::{Clip, ClipPlacement, Command, Key, MAX_CLIP_NAME_CHARS, MAX_TRACK_NAME_CHARS, Note, NotesWrite, Project, Session, Sound, TimeSignature, TrackId, TrackSetting};
 use serde_json::{Value, json};
 
 const NEWEST_PROJECT_VERSION: u64 = 2;
@@ -351,6 +351,7 @@ fn a_damaged_file_is_refused_saying_what_is_wrong() {
         ("late clip", |f| f["tracks"][0]["placements"][0]["start_tick"] = json!(u64::MAX), "a clip is placed too late or is too long"),
         ("long clip", |f| f["clips"][0]["length_ticks"] = json!(u64::MAX), "a clip is placed too late or is too long"),
         ("far offset", |f| f["tracks"][0]["placements"][0]["offset_ticks"] = json!(u64::MAX), "a clip is placed too late or is too long"),
+        ("far loop", |f| f["tracks"][0]["placements"][0]["loop_ticks"] = json!(u64::MAX), "a clip is placed too late or is too long"),
         ("long note", |f| f["clips"][0]["notes"][0]["duration_ticks"] = json!(u64::MAX), "a note in clip 1 has a length that is too long"),
         ("big counter", |f| f["next_id"] = json!(u32::MAX), "its id counter is too large"),
         ("big note counter", |f| f["clips"][0]["next_note_id"] = json!(u32::MAX), "the note counter of clip 1 is too large"),
@@ -1438,4 +1439,76 @@ fn a_version_2_file_without_offsets_opens_with_every_placement_playing_its_clip_
 
     assert!(opened.tracks().iter().flat_map(|t| &t.placements).all(|placed| placed.offset_ticks == 0));
     assert_eq!(opened.timeline_notes().iter().map(|n| n.start_tick).collect::<Vec<_>>(), [3 * BAR, 5 * BAR]);
+}
+
+fn with_a_verse_looping_up_to_the_chorus() -> (Project, TrackId) {
+    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    let keys = p.add_track("Keys");
+    let verse = p.add_clip(Clip::midi(BAR, vec![Note::new(C4, 0, EIGHTH, 90)]).named("Verse"));
+    let chorus = p.add_clip(Clip::midi(BAR, vec![Note::new(E4, 0, EIGHTH, 90)]).named("Chorus"));
+    p.place(keys, ClipPlacement::at(verse, 0).looping_over(3 * BAR));
+    p.place_clip(keys, chorus, 3 * BAR);
+    (p, keys)
+}
+
+fn repeats_heard(p: &Project) -> Vec<u64> {
+    p.heard_notes().iter().filter(|heard| heard.repeat).map(|heard| heard.note.start_tick).collect()
+}
+
+#[test]
+fn a_looping_placement_is_saved_with_its_loop_and_comes_back_looping() {
+    let (p, keys) = with_a_verse_looping_up_to_the_chorus();
+
+    let back = Project::from_file_text(&p.to_file_text()).unwrap();
+
+    assert_eq!(back, p);
+    assert_eq!(saved_track(&p, keys)["placements"][0]["loop_ticks"], json!(3 * BAR));
+    assert_eq!(repeats_heard(&back), [BAR, 2 * BAR]);
+}
+
+#[test]
+fn a_placement_that_does_not_loop_is_saved_without_a_loop() {
+    let (p, keys) = with_a_verse_looping_up_to_the_chorus();
+
+    assert_eq!(saved_track(&p, keys)["placements"][1].get("loop_ticks"), None);
+    assert_eq!(p.to_file_text().matches("loop_ticks").count(), 1);
+}
+
+#[test]
+fn a_version_2_file_without_loops_opens_with_no_placement_looping() {
+    let (p, keys) = with_a_verse_looping_up_to_the_chorus();
+    let mut file = saved_json(&p);
+    track_in(&mut file, keys)["placements"][0].as_object_mut().unwrap().remove("loop_ticks");
+
+    let opened = Project::from_file_text(&file.to_string()).unwrap();
+
+    assert!(opened.tracks().iter().flat_map(|t| &t.placements).all(|placed| placed.loop_ticks == 0));
+    assert!(repeats_heard(&opened).is_empty());
+}
+
+#[test]
+fn a_looping_clip_shorter_than_a_beat_is_damaged_and_one_a_beat_long_opens() {
+    let (p, keys) = with_a_verse_looping_up_to_the_chorus();
+    let beat = p.time_signature().ticks_per_beat();
+    let verse = saved_track(&p, keys)["placements"][0]["clip"].clone();
+    let opened_with_the_verse = |length_ticks: u64| {
+        let mut file = saved_json(&p);
+        let clips = file["clips"].as_array_mut().unwrap();
+        clips.iter_mut().find(|clip| clip["id"] == verse).unwrap()["length_ticks"] = json!(length_ticks);
+        Project::from_file_text(&file.to_string()).map_err(|refused| refused.to_string())
+    };
+
+    assert_eq!(opened_with_the_verse(beat - 1), Err(format!("it is damaged: clip {verse} loops, and is shorter than a beat")));
+    assert!(opened_with_the_verse(beat).is_ok());
+}
+
+#[test]
+fn a_loop_that_runs_over_the_next_clip_is_damaged() {
+    let (p, keys) = with_a_verse_looping_up_to_the_chorus();
+    let mut file = saved_json(&p);
+    track_in(&mut file, keys)["placements"][0]["loop_ticks"] = json!(3 * BAR + 1);
+
+    let refused = Project::from_file_text(&file.to_string()).unwrap_err();
+
+    assert_eq!(refused.to_string(), "it is damaged: track \"Keys\" has clips that overlap");
 }

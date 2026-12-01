@@ -44,6 +44,7 @@ export interface ProjectView {
   kindsOfChange: KindOfChangeView[];
   trackId: TrackId | null;
   notes: NoteView[];
+  repeats: RepeatView[];
   proposal: ProposalView | null;
   setAside: SetAsideView[];
   doneSteps: StepId[];
@@ -327,6 +328,15 @@ export type Selected = { notes: NoteRef[] } | { clip: ClipId };
 export const NOTHING_SELECTED: Selected = { notes: [] };
 
 export interface NoteView extends NoteRef {
+  trackId: TrackId;
+  pitch: Pitch;
+  startTick: Tick;
+  durationTicks: Tick;
+  velocity: Velocity;
+}
+
+export interface RepeatView {
+  clipId: ClipId;
   trackId: TrackId;
   pitch: Pitch;
   startTick: Tick;

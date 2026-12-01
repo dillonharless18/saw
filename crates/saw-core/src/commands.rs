@@ -200,6 +200,11 @@ pub enum CommandError {
         gap: BarSpan,
         clips: Vec<BarSpan>,
     },
+    InRepeats {
+        track: TrackId,
+        name: String,
+        bar: u32,
+    },
     UnknownNote(NoteRef),
     UnknownClip(ClipId),
     NotASplitPoint {
@@ -258,6 +263,7 @@ impl fmt::Display for CommandError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             CommandError::NoClipAt { name, gap, clips, .. } => f.write_str(&no_clip_words(name, gap, clips)),
+            CommandError::InRepeats { name, bar, .. } => write!(f, "bar {bar} of {} is a repeat of a looped clip, and a repeat cannot be written into", quoted_name(name)),
             CommandError::UnknownNote(r) => write!(f, "no note {} in clip {}", r.note.0, r.clip.0),
             CommandError::UnknownClip(clip) => write!(f, "there is no clip {}", clip.0),
             CommandError::NotASplitPoint { clip, track, bar, plays } => f.write_str(&not_a_split_point_words(clip, track, *bar, plays)),
@@ -1539,12 +1545,27 @@ impl Project {
 
     pub fn clip_at(&self, track: TrackId, tick: u64) -> Result<ClipPlacement, CommandError> {
         let track = self.tracks.iter().find(|t| t.id == track).ok_or(CommandError::UnknownTrack(track))?;
-        track
-            .placements
-            .iter()
-            .find(|pl| self.clip(pl.clip).is_some_and(|c| pl.to_clip(tick, c.length_ticks).is_some()))
-            .copied()
-            .ok_or_else(|| self.no_clip_at(track, tick))
+        let playing_at = |placement: &ClipPlacement, length_ticks: u64| placement.to_clip(tick, length_ticks).is_some();
+        if let Some(found) = self.placement_where(track, playing_at) {
+            return Ok(found);
+        }
+        let repeating_at = |placement: &ClipPlacement, length_ticks: u64| placement.repeats(length_ticks).contains(&tick);
+        match self.placement_where(track, repeating_at) {
+            Some(_) => Err(self.in_repeats(track, tick)),
+            None => Err(self.no_clip_at(track, tick)),
+        }
+    }
+
+    fn placement_where(&self, track: &Track, wanted: impl Fn(&ClipPlacement, u64) -> bool) -> Option<ClipPlacement> {
+        track.placements.iter().find(|placed| self.clip(placed.clip).is_some_and(|clip| wanted(placed, clip.length_ticks))).copied()
+    }
+
+    fn in_repeats(&self, track: &Track, tick: u64) -> CommandError {
+        CommandError::InRepeats {
+            track: track.id,
+            name: track.name.clone(),
+            bar: bar_number(tick, self.time_signature.ticks_per_bar()),
+        }
     }
 
     fn no_clip_at(&self, track: &Track, tick: u64) -> CommandError {

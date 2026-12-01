@@ -8,7 +8,7 @@ import { askClaude } from "../testing/askClaude";
 import { clipOverBars, createFakeBridge, SOUNDS, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { addNoteByHand, click, GUTTER, onLow, project, useFixedRollSize } from "../testing/rollFixture";
-import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
+import { asks, createScriptedProvider, offeredTool, says, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -54,7 +54,7 @@ describe("a track Claude adds", () => {
 
     await askClaude(user, "I need a bass", "I added a bass track.");
 
-    const offered = provider.requests[0].tools.find((tool) => tool.name === "change_track")?.inputSchema as {
+    const offered = offeredTool(provider.requests[0], "change_track").inputSchema as {
       properties: { sound: { enum: unknown[] } };
     };
     expect(offered.properties.sound.enum).toEqual([...SOUNDS.map((sound) => sound.id), "none"]);

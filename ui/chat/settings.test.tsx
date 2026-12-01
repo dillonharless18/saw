@@ -8,7 +8,7 @@ import { askClaude } from "../testing/askClaude";
 import { createFakeBridge, settingsAsked } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
-import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
+import { asks, createScriptedProvider, offeredTool, says, type Script } from "../testing/scriptedProvider";
 import { SYSTEM_PROMPT } from "./systemPrompt";
 
 beforeEach(useFixedRollSize);
@@ -45,7 +45,7 @@ describe("a change of key Claude makes", () => {
     expect((screen.getByLabelText("Key") as HTMLSelectElement).selectedOptions[0].textContent).toBe("A");
     expect((screen.getByLabelText("Scale") as HTMLSelectElement).selectedOptions[0].textContent).toBe("Minor");
     expect(within(await card()).getByText("Key → root 9, minor")).toBeTruthy();
-    const offered = provider.requests[0].tools.find((t) => t.name === "set_project")?.inputSchema as {
+    const offered = offeredTool(provider.requests[0], "set_project").inputSchema as {
       properties: { key_scale: { enum: unknown[] } };
     };
     expect(offered.properties.key_scale.enum).toEqual(["major", "minor", "dorian", "unchanged"]);

@@ -1,4 +1,4 @@
-import type { ModelEvent, ModelProvider, ModelRequest, ModelTurn, StopReason, ToolCall } from "../model/provider";
+import type { ModelEvent, ModelProvider, ModelRequest, ModelTurn, StopReason, ToolCall, ToolSpec } from "../model/provider";
 
 export type Script = ModelEvent[] | Error | ((signal?: AbortSignal) => AsyncIterable<ModelEvent>);
 
@@ -28,6 +28,12 @@ export function stalls(...pieces: string[]): Script {
       else signal?.addEventListener("abort", cut, { once: true });
     });
   };
+}
+
+export function offeredTool(request: ModelRequest, name: string): ToolSpec {
+  const tool = request.tools.find((offered) => offered.name === name);
+  if (!tool) throw new Error(`Claude was not offered ${name}`);
+  return tool;
 }
 
 const asSent = (request: ModelRequest): ModelRequest => ({ ...request, messages: [...request.messages] });

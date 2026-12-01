@@ -28,6 +28,26 @@ async function renderApp(scripts: Script[] = splits, bridge = createFakeBridge(p
 
 const card = () => screen.findByRole("group", { name: "Project changed" });
 
+function bridgeSaying(lines: string[], step: number) {
+  const bridge = createFakeBridge(project);
+  bridge.respondClipChange = () => ({
+    summary: `Done: ${lines.join("; ")}.`,
+    changes: lines,
+    step,
+    project: { ...project, doneSteps: [step] },
+  });
+  return bridge;
+}
+
+async function expectEachLineShownAndToldToClaude(lines: string[], provider: ReturnType<typeof createScriptedProvider>, callId: string) {
+  const shown = await card();
+  for (const line of lines) expect(within(shown).getByText(line)).toBeTruthy();
+  expect(provider.requests[1].messages.at(-1)).toEqual({
+    role: "toolResults",
+    results: [{ callId, content: `Done: ${lines.join("; ")}.`, isError: false }],
+  });
+}
+
 describe("a clip Claude splits", () => {
   it("is split at once, with the 'Project changed' card under the reply saying what became of it", async () => {
     const { bridge, provider, user } = await renderApp();
@@ -78,7 +98,6 @@ const MOVED_OVER_TWO_LINES = [
   'It cut "Intro" (bars 1 to 4) to bars 1 to 2; its 1 note in 3 to 4 is hidden, not deleted',
   'It took out "Fill" (bar 6) with its 2 notes',
 ];
-const MOVED_OVER_TWO = MOVED_OVER_TWO_LINES.join("; ");
 
 describe("a clip Claude moves", () => {
   it("is moved at once, with the 'Project changed' card saying where it went, and undone by the card's Undo button", async () => {
@@ -96,23 +115,11 @@ describe("a clip Claude moves", () => {
   });
 
   it("shows a line on the card for each clip the move cut, and Claude is told them all", async () => {
-    const bridge = createFakeBridge(project);
-    bridge.respondClipChange = () => ({
-      summary: `Done: ${MOVED_OVER_TWO}.`,
-      changes: MOVED_OVER_TWO_LINES,
-      step: MOVE_STEP,
-      project: { ...project, doneSteps: [MOVE_STEP] },
-    });
-    const { provider, user } = await renderApp(moves, bridge);
+    const { provider, user } = await renderApp(moves, bridgeSaying(MOVED_OVER_TWO_LINES, MOVE_STEP));
 
     await askClaude(user, "move the clip to bar 2", "I moved the clip to bar 2.");
 
-    const shown = await card();
-    for (const line of MOVED_OVER_TWO_LINES) expect(within(shown).getByText(line)).toBeTruthy();
-    expect(provider.requests[1].messages.at(-1)).toEqual({
-      role: "toolResults",
-      results: [{ callId: "m1", content: `Done: ${MOVED_OVER_TWO}.`, isError: false }],
-    });
+    await expectEachLineShownAndToldToClaude(MOVED_OVER_TWO_LINES, provider, "m1");
   });
 });
 
@@ -141,23 +148,11 @@ describe("a clip Claude makes", () => {
   });
 
   it("shows a line on the card for each clip it cut, and Claude is told them all", async () => {
-    const bridge = createFakeBridge(project);
-    bridge.respondClipChange = () => ({
-      summary: `Done: ${MADE_OVER_ONE_LINES.join("; ")}.`,
-      changes: MADE_OVER_ONE_LINES,
-      step: CREATE_STEP,
-      project: { ...project, doneSteps: [CREATE_STEP] },
-    });
-    const { provider, user } = await renderApp(creates, bridge);
+    const { provider, user } = await renderApp(creates, bridgeSaying(MADE_OVER_ONE_LINES, CREATE_STEP));
 
     await askClaude(user, "lay out an 8 bar bridge on keys from bar 17", "I made an empty bridge on Keys.");
 
-    const shown = await card();
-    for (const line of MADE_OVER_ONE_LINES) expect(within(shown).getByText(line)).toBeTruthy();
-    expect(provider.requests[1].messages.at(-1)).toEqual({
-      role: "toolResults",
-      results: [{ callId: "n1", content: `Done: ${MADE_OVER_ONE_LINES.join("; ")}.`, isError: false }],
-    });
+    await expectEachLineShownAndToldToClaude(MADE_OVER_ONE_LINES, provider, "n1");
   });
 });
 

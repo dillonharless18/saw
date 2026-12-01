@@ -3,24 +3,27 @@
 ## Context
 
 R with Voice records a hum: the user sings a melody, one note at a time,
-over the count-in, the click and the other tracks, and at stop the hum
-becomes notes on the track showing. The raw hum is not kept. Three rules
-already stand in the way of the obvious build. The audio thread never
-locks, allocates or frees (ADR 13), and finding pitches in a voice does
-all three and takes far longer than a block. The core has no audio code
-(ADR 6), and finding pitches is audio code. Only the project turns
-frames into ticks (ADR 8). The keyboard take (recording 13 to 23) has
-already settled count-in, cycle passes, undo and snapping, and a hum
-should behave the same.
+over the count-in, the click and the other tracks, and at the end of
+each pass the hum becomes notes on the track being recorded. The raw hum
+is not kept. Three rules stand in the way of the obvious build. The
+audio thread never locks, allocates or frees (ADR 13), and hearing a
+voice does all three and takes far longer than a block. The core has no
+audio code (ADR 6), and hearing is audio code. Only the project turns
+frames into ticks (ADR 8). The keyboard take, planned in recording
+tickets 13 to 23 and not yet built, settles count-in, cycle passes, undo
+and snapping, and a hum should behave the same.
 
 ## Decision
 
+The mic, the two pure steps and the moments they use are built. The
+shell's side (R with Voice, the recorder thread, the toolbar's readout)
+is decided here and not yet built.
+
 - **The mic has its own stream, opened per take.** R with Voice opens
   the default input (`DefaultMic`, behind the `VoiceInput` seam) and
-  stop closes it. Its callback only mixes to mono and copies into a
-  fixed lock-free ring, with each block's capture moment beside it (ADR
-  13 says how). It is not folded into the output stream: the mic and
-  the speakers can be different devices, at different rates, on
+  stop closes it. Its callback only copies into a fixed lock-free ring
+  (ADR 13 says how). It is not folded into the output stream: the mic
+  and the speakers can be different devices, at different rates, on
   different clocks. Opening it only for a take keeps the mic light off
   the rest of the time, and makes macOS ask for the mic at the first R
   with Voice, never at launch.
@@ -30,7 +33,7 @@ should behave the same.
   (`WhenHeard`). A sung sample's place is the frame heard at the moment
   it was captured (`WhenHeard::frame_at`), a pure step on whatever
   thread reads it. Counting mic samples from R would drift whenever the
-  two clocks or rates differ and would ignore the output's latency; a
+  two clocks or rates differ and would ignore the output's latency. A
   moment does neither, so a note lands where the user heard the music
   they sang over.
 - **Two pure steps, one in each crate.** Hearing, mono samples and
@@ -42,42 +45,41 @@ should behave the same.
   loudness, ticks through `Project`) lives in `saw-core`, because it is
   the project's rules and needs ticks (ADR 8). Each takes values and
   returns values, and is tested on plain values.
-- **The finder runs on the recorder thread, once per pass.** The
-  shell's recorder thread drains the mic ring as the take runs and, at
-  each end of a pass, runs the hearing step on that whole pass. Nothing
-  is heard on the audio thread, and notes land at stop, not as the user
-  sings. The toolbar's readout hears only the last fraction of a second
+- **Hearing runs on the recorder thread, once per pass.** The shell's
+  recorder thread drains the mic ring as the take runs. At each end of
+  a pass it runs the hearing step on that whole pass. Nothing is heard
+  on the audio thread, and notes land when a pass ends (at stop, or at
+  each wrap with the cycle on), never while the user sings. The
+  toolbar's readout hears only the last fraction of a second
   (`hear_latest`), also off the audio thread.
-- **A hum enters as a recorded pass.** It runs on recording 15's R flow
-  and joins the track through recording 13's pass, one undo step a pass,
-  with 14's end-of-pass markers, the count-in, the cycle's passes and
-  23's Snap applying unchanged. Only 14's key stamping is skipped: during
-  a Voice take the keys still sound and are not recorded.
+- **A hum enters as a recorded pass.** It runs on recording ticket 15's
+  R flow and joins the track through recording ticket 13's pass, one
+  undo step a pass, with ticket 14's end-of-pass markers, the count-in,
+  the cycle's passes and ticket 23's Snap applying unchanged. Only ticket
+  14's key stamping is skipped: during a Voice take the keys still sound
+  and are not recorded, and ticket 18's "No MIDI keyboard" refusal
+  applies only when R records keys.
 
 ## Consequences
 
 - A hum needs nothing new from the undo history, the cycle or the
-  count-in; a change to how a keyboard pass is kept changes a hummed one
+  count-in. A change to how a keyboard pass is kept changes a hummed one
   too.
-- The recorder must drain the mic ring faster than it fills (about 8
-  seconds, ADR 13), or samples are dropped and counted.
-- A long cycle pass is heard all at once at its end. The finder's cost
-  grows with the pass's length, on the recorder thread, not the audio
-  thread.
+- A long cycle pass is heard all at once at its end. The hearing step's
+  cost grows with the pass's length, on the recorder thread, not the
+  audio thread.
 - Hearing is tested on sine tones, a synthetic phrase and the user's
-  recorded hum with a tolerance; the mic itself (`mic.rs`) and a refused
-  mic are checked by hand.
-
-## What would change this
-
-- **Spike 07 choosing live notes.** If the user takes notes appearing
-  as they sing, the finder runs continuously on the recorder thread and
-  the pass is built from notes already found; the end of a pass would no
-  longer be when hearing happens.
-- **Keeping the voice as audio** (v3's audio recording). The take would
-  then also keep its samples as an audio clip, and the mic might be
-  shared with that recorder rather than opened for a hum alone.
-- **Choosing the mic.** A picker for the input would replace the
-  default input, but not the stream per take.
-- **Beatbox to drums.** It would add a second hearing step that ends in
-  pads, entering the same way, on drum tracks.
+  recorded hum with a tolerance. Telling a refused mic by its exact
+  silence is tested; the system's own refusal is checked by hand.
+- This changes if:
+  - **spike 07 leads to live notes.** If the user takes notes appearing
+    as they sing, hearing runs continuously on the recorder thread and
+    the pass is built from notes already found. The end of a pass would
+    no longer be when hearing happens.
+  - **the voice is kept as audio** (v3's audio recording). The take
+    would then also keep its samples as an audio clip, and the mic might
+    be shared with that recorder rather than opened for a hum alone.
+  - **the user can choose the mic.** A picker would replace the default
+    input, but not the stream per take.
+  - **beatbox to drums is built.** It would likely add a second hearing
+    step that ends in pads; its own plan decides how it enters.

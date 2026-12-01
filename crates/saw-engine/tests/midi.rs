@@ -12,6 +12,7 @@ const SONG_POSITION: u8 = 0xF2;
 const END_OF_SYSEX: u8 = 0xF7;
 const CLOCK: u8 = 0xF8;
 const ACTIVE_SENSING: u8 = 0xFE;
+const SYSTEM_RESET: u8 = 0xFF;
 
 const CHANNEL_10: u8 = 9;
 const CHANNEL_16: u8 = 15;
@@ -115,6 +116,16 @@ fn a_clock_byte_inside_a_note_leaves_the_note_and_the_running_status_whole() {
         read(&[NOTE_ON, CLOCK, MIDDLE_C, ACTIVE_SENSING, FIRM, CLOCK, E, CLOCK, SOFT]),
         [down(MIDDLE_C, FIRM), down(E, SOFT)]
     );
+}
+
+#[test]
+fn a_system_reset_ends_the_running_status() {
+    assert_eq!(read(&[NOTE_ON, MIDDLE_C, FIRM, SYSTEM_RESET, E, SOFT]), [down(MIDDLE_C, FIRM)]);
+}
+
+#[test]
+fn a_system_reset_inside_a_note_drops_the_half_read_note() {
+    assert_eq!(read(&[NOTE_ON, MIDDLE_C, SYSTEM_RESET, FIRM, NOTE_ON, E, SOFT]), [down(E, SOFT)]);
 }
 
 #[test]

@@ -28,8 +28,12 @@ fn projects_folder(app: &AppHandle) -> Option<PathBuf> {
     app.path().audio_dir().ok().map(|music| projects_folder_in(&music))
 }
 
+pub(crate) fn config_folder(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok()
+}
+
 fn last_project_marker(app: &AppHandle) -> Option<PathBuf> {
-    app.path().app_config_dir().ok().map(|config| last_project_marker_in(&config))
+    config_folder(app).map(|config| last_project_marker_in(&config))
 }
 
 fn remember_as_last(app: &AppHandle, folder: &Path) {

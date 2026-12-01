@@ -3,9 +3,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use tauri::menu::{CheckMenuItem, Menu, PredefinedMenuItem};
-use tauri::{AppHandle, Emitter, Manager, Wry};
+use tauri::{AppHandle, Emitter, Wry};
 
-use crate::menus;
+use crate::{files, menus};
 
 const SETTINGS_FILE: &str = "settings.json";
 const ASKING_BY_DEFAULT: bool = true;
@@ -32,7 +32,7 @@ fn settings_file_in(config: &Path) -> PathBuf {
 }
 
 fn settings_file(app: &AppHandle) -> Option<PathBuf> {
-    app.path().app_config_dir().ok().map(|config| settings_file_in(&config))
+    files::config_folder(app).map(|config| settings_file_in(&config))
 }
 
 fn asking_from(text: &str) -> bool {
@@ -43,7 +43,7 @@ fn asking_in(file: &Path) -> bool {
     fs::read_to_string(file).map_or(ASKING_BY_DEFAULT, |text| asking_from(&text))
 }
 
-fn keep_asking(file: &Path, asking: bool) -> std::io::Result<()> {
+fn save_asking_to(file: &Path, asking: bool) -> std::io::Result<()> {
     if let Some(folder) = file.parent() {
         fs::create_dir_all(folder)?;
     }
@@ -55,11 +55,11 @@ fn asking_on_disk(app: &AppHandle) -> bool {
     settings_file(app).map_or(ASKING_BY_DEFAULT, |file| asking_in(&file))
 }
 
-fn kept(app: &AppHandle, asking: bool) {
+fn save_asking_for_the_next_launch(app: &AppHandle, asking: bool) {
     let Some(file) = settings_file(app) else {
         return;
     };
-    if let Err(error) = keep_asking(&file, asking) {
+    if let Err(error) = save_asking_to(&file, asking) {
         eprintln!("warning: whether to ask before discarding a proposal was not kept for the next launch: {error}");
     }
 }
@@ -85,7 +85,7 @@ fn asking_now(app: &AppHandle) -> bool {
 
 pub(crate) fn asking_item_chosen(app: &AppHandle) {
     let asking = asking_now(app);
-    kept(app, asking);
+    save_asking_for_the_next_launch(app, asking);
     if let Err(error) = app.emit(ASKING_CHANGED, asking) {
         eprintln!("warning: the Edit menu's {MENU_TEXT} did not reach the window: {error}");
     }
@@ -98,11 +98,11 @@ pub(crate) fn asking_before_discarding(app: AppHandle) -> bool {
 
 #[tauri::command]
 pub(crate) fn set_asking_before_discarding(app: AppHandle, asking: bool) -> Result<(), String> {
-    if let Some(item) = asking_item(&app) {
-        item.set_checked(asking).map_err(|e| e.to_string())?;
+    save_asking_for_the_next_launch(&app, asking);
+    match asking_item(&app) {
+        Some(item) => item.set_checked(asking).map_err(|e| e.to_string()),
+        None => Ok(()),
     }
-    kept(&app, asking);
-    Ok(())
 }
 
 #[cfg(test)]
@@ -116,7 +116,7 @@ mod tests {
     }
 
     #[test]
-    fn the_settings_file_sits_beside_the_last_project_marker() {
+    fn the_settings_file_is_settings_json_in_the_app_config_folder() {
         assert_eq!(settings_file_in(Path::new("/config")), PathBuf::from("/config/settings.json"));
     }
 
@@ -153,16 +153,16 @@ mod tests {
     fn asking_reads_back_what_was_written_making_the_folder_if_need_be() {
         let file = settings_file_in(&scratch("written").join("not yet made"));
 
-        keep_asking(&file, false).unwrap();
+        save_asking_to(&file, false).unwrap();
         assert!(!asking_in(&file));
         assert_eq!(fs::read_to_string(&file).unwrap(), r#"{"askBeforeDiscardingAProposal":false}"#);
 
-        keep_asking(&file, true).unwrap();
+        save_asking_to(&file, true).unwrap();
         assert!(asking_in(&file));
     }
 
     #[test]
-    fn the_edit_menus_item_reads_as_the_user_knows_it_and_reaches_the_page_by_its_event() {
+    fn the_edit_menus_item_and_its_event_are_named_as_the_user_and_the_page_know_them() {
         assert_eq!((MENU_ID, MENU_TEXT), ("askBeforeDiscardingAProposal", "Ask Before Discarding a Proposal"));
         assert_eq!((EDIT_MENU_TITLE, EDIT_MENU_POSITION_AFTER_FILE), ("Edit", 2));
         assert_eq!(ASKING_CHANGED, "asking-before-discarding");

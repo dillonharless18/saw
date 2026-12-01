@@ -44,6 +44,7 @@ import { viewToPlan } from "./viewLookup";
 import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { DiscardProposalDialog } from "./DiscardProposalDialog";
+import { useAskingSwitch } from "./useAskingSwitch";
 import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
 import { acceptedStep, chosenTracks } from "./chat/entries";
@@ -489,32 +490,15 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       ),
     [],
   );
-  const asking = useRef(true);
-  useEffect(() => {
-    bridge
-      .askingBeforeDiscarding()
-      .then((on) => {
-        asking.current = on;
-      })
-      .catch((error) => console.error("could not read whether to ask before discarding a proposal:", error));
-    return bridge.onAskingBeforeDiscarding((on) => {
-      asking.current = on;
-    });
-  }, [bridge]);
-  const stopAsking = useCallback(() => {
-    asking.current = false;
-    bridge
-      .setAskingBeforeDiscarding(false)
-      .catch((error) => console.error("could not turn off asking before discarding a proposal:", error));
-  }, [bridge]);
+  const { askingIsOn, stopAsking } = useAskingSwitch(bridge);
   const handStep = useMemo(
     () =>
       askingFirst(bridge, {
-        askingIsOn: () => asking.current,
+        askingIsOn,
         proposalOpen: () => Boolean(latest.current.whole?.proposal),
         toDiscard: askToDiscard,
       }),
-    [bridge, askToDiscard],
+    [bridge, askToDiscard, askingIsOn],
   );
   const edit = useCallback((command: EditCommand) => show(handStep(commandStep(command))), [handStep, show]);
   const undoStep = useCallback((step: number) => show(handStep({ type: "undoStep", step })), [handStep, show]);

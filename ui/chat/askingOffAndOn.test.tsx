@@ -28,9 +28,10 @@ const DONT_ASK_AGAIN = "Don't ask again";
 type Fake = ReturnType<typeof createFakeBridge>;
 type User = ReturnType<typeof userEvent.setup>;
 
-async function renderApp({ asking }: { asking: boolean }) {
+async function renderApp({ asking, firstRead }: { asking: boolean; firstRead?: Promise<boolean> }) {
   const bridge = createFakeBridge(project);
   bridge.asking = asking;
+  if (firstRead) bridge.askingBeforeDiscarding = () => firstRead;
   bridge.nextProposal = { range: { startTick: 0, endTick: 3_840 }, removed: [ref(low)], added: [] };
   const provider = createScriptedProvider(asks(writeCall("w1")), says(WROTE), asks(writeCall("w2")), says(WROTE_AGAIN));
   const canvas = await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
@@ -57,9 +58,13 @@ const letTheAppTakeInTheAnswer = () => act(async () => {});
 const stillOpen = (card: HTMLElement) => within(card).queryByRole("button", { name: "Accept" }) !== null;
 const addNotesSent = (bridge: Fake) => bridge.commands.filter(({ type }) => type === "addNote").length;
 
-async function tickDontAskAgain(user: User) {
+async function dontAskAgainBox() {
   const prompt = await screen.findByRole("alertdialog", { name: "Discard the proposal?" });
-  await user.click(within(prompt).getByRole("checkbox", { name: DONT_ASK_AGAIN }));
+  return within(prompt).getByRole("checkbox", { name: DONT_ASK_AGAIN }) as HTMLInputElement;
+}
+
+async function tickDontAskAgain(user: User) {
+  await user.click(await dontAskAgainBox());
 }
 
 describe("with asking turned off", () => {
@@ -85,8 +90,7 @@ describe("the dialog's Don't ask again box", () => {
 
     await addNoteByHand(canvas, EMPTY_SPACE);
 
-    const prompt = await screen.findByRole("alertdialog", { name: "Discard the proposal?" });
-    expect((within(prompt).getByRole("checkbox", { name: DONT_ASK_AGAIN }) as HTMLInputElement).checked).toBe(false);
+    expect((await dontAskAgainBox()).checked).toBe(false);
   });
 
   it("with Discard proposal makes the change and turns asking off, so the next edit asks nothing", async () => {
@@ -124,8 +128,7 @@ describe("the dialog's Don't ask again box", () => {
 
     await addNoteByHand(canvas, EMPTY_SPACE);
 
-    const prompt = await screen.findByRole("alertdialog", { name: "Discard the proposal?" });
-    expect((within(prompt).getByRole("checkbox", { name: DONT_ASK_AGAIN }) as HTMLInputElement).checked).toBe(false);
+    expect((await dontAskAgainBox()).checked).toBe(false);
   });
 });
 
@@ -148,6 +151,25 @@ describe("the Edit menu's Ask Before Discarding a Proposal", () => {
     await askClaude(user, "make this busier", WROTE);
 
     act(() => bridge.chooseAskingFromMenu(false));
+    await addNoteByHand(canvas, EMPTY_SPACE);
+    await letTheAppTakeInTheAnswer();
+
+    expect(discardPrompt()).toBeNull();
+    expect(bridge.commands).toEqual([expect.objectContaining({ type: "addNote" })]);
+  });
+});
+
+describe("the page's first read of the switch", () => {
+  it("gives way to the Edit menu when the menu is heard before the read comes back", async () => {
+    let answerTheRead: (on: boolean) => void = () => {};
+    const firstRead = new Promise<boolean>((answer) => {
+      answerTheRead = answer;
+    });
+    const { bridge, canvas, user } = await renderApp({ asking: true, firstRead });
+    await askClaude(user, "make this busier", WROTE);
+
+    act(() => bridge.chooseAskingFromMenu(false));
+    await act(async () => answerTheRead(true));
     await addNoteByHand(canvas, EMPTY_SPACE);
     await letTheAppTakeInTheAnswer();
 

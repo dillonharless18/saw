@@ -50,10 +50,10 @@ and canvas included, without starting the shell or the audio device.
   sources and fails when anything else calls those methods. While a
   proposal is open and asking is on (ADR 10's Edit menu item), the gate
   asks the core `wouldSetAside` first, and on a yes asks the user. With
-  asking off it sends the step and the core sets the proposal aside. When the user keeps the proposal it sends nothing
-  and rejects with `KEPT_THE_PROPOSAL`, which is not a refusal: `show`
-  and `showOrSay` take it as nothing changed, and a new caller of the
-  gate must too.
+  asking off it sends the step and the core sets the proposal aside.
+  When the user keeps the proposal it sends nothing and rejects with
+  `KEPT_THE_PROPOSAL`, which is not a refusal: `show` and `showOrSay`
+  take it as nothing changed, and a new caller of the gate must too.
 - The fake's answers are stand-ins, not the core's rules: where a test
   needs the core's own words or behaviour, the fake copies them, and
   the core's tests are what pin them. `ui/testing/fakeBridge.test.ts`

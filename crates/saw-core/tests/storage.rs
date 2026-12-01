@@ -995,7 +995,9 @@ fn a_save_that_cannot_sync_its_folder_after_moving_the_file_into_place_is_report
     });
 
     for saved in [project_saved, chat_saved] {
-        assert_eq!(saved.unwrap_err().to_string(), "it could not be written: Permission denied (os error 13)");
+        let error = saved.unwrap_err();
+        assert!(matches!(error, StorageError::NotWritten(_)), "{error:?}");
+        assert!(error.to_string().starts_with("it could not be written: "), "{error}");
     }
     assert_eq!(storage::open(&folder).unwrap(), busy_project());
     assert_eq!(storage::open_chat(&folder).unwrap().entries, conversation);

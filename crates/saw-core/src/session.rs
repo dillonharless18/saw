@@ -30,6 +30,7 @@ pub struct Part {
     pub start_tick: u64,
     pub end_tick: u64,
     pub takes: Takes,
+    pub bars_taken: Vec<(u64, u64)>,
     pub removed: Vec<NoteRef>,
     pub added: Vec<Note>,
     pub track_name: String,
@@ -45,14 +46,26 @@ impl Part {
     }
 
     fn taking(takes: Takes, track: &Track, (start_tick, end_tick): (u64, u64), removed: Vec<NoteRef>, added: Vec<Note>) -> Part {
+        let bars_taken = match takes {
+            Takes::Bars => vec![(start_tick, end_tick)],
+            Takes::Notes => Vec::new(),
+        };
         Part {
             track: track.id,
             start_tick,
             end_tick,
             takes,
+            bars_taken,
             removed,
             added,
             track_name: track.name.clone(),
+        }
+    }
+
+    pub(crate) fn stretches_rewritten(&self) -> Vec<(u64, u64)> {
+        match self.takes {
+            Takes::Bars => self.bars_taken.clone(),
+            Takes::Notes => vec![(self.start_tick, self.end_tick)],
         }
     }
 
@@ -76,6 +89,18 @@ impl Part {
         }));
         commands
     }
+}
+
+pub(crate) fn stretches_joined(earlier: &[(u64, u64)], later: &[(u64, u64)]) -> Vec<(u64, u64)> {
+    let mut all: Vec<(u64, u64)> = earlier.iter().chain(later).copied().collect();
+    all.sort_unstable();
+    all.into_iter().fold(Vec::new(), |mut joined: Vec<(u64, u64)>, (start, end)| {
+        match joined.last_mut() {
+            Some(previous) if start <= previous.1 => previous.1 = previous.1.max(end),
+            _ => joined.push((start, end)),
+        }
+        joined
+    })
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1708,7 +1733,7 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
-    use super::{BarsCopy, CopyError, Hearing, NotesWrite, Session, WriteError};
+    use super::{BarsCopy, CopyError, Hearing, NotesWrite, Session, WriteError, stretches_joined};
     use crate::{Command, CommandError, Note, NoteRef, PPQ, Project, TimeSignature};
 
     const C4: Note = Note { pitch: 60, start_tick: 0, duration_ticks: PPQ, velocity: 100 };
@@ -1735,6 +1760,16 @@ mod tests {
             into,
             ..NotesWrite::new("Synth", 1, 1, "1.1.000 D4 1/4 v100")
         }
+    }
+
+    #[test]
+    fn stretches_joined_keep_apart_ones_apart_and_make_touching_or_overlapping_ones_one() {
+        assert_eq!(stretches_joined(&[(0, 3_840)], &[(11_520, 15_360)]), [(0, 3_840), (11_520, 15_360)]);
+        assert_eq!(stretches_joined(&[(11_520, 15_360)], &[(0, 3_840)]), [(0, 3_840), (11_520, 15_360)]);
+        assert_eq!(stretches_joined(&[(0, 3_840)], &[(3_840, 7_680)]), [(0, 7_680)]);
+        assert_eq!(stretches_joined(&[(0, 7_680)], &[(3_840, 11_520)]), [(0, 11_520)]);
+        assert_eq!(stretches_joined(&[(0, 3_840), (11_520, 15_360)], &[(3_840, 11_520)]), [(0, 15_360)]);
+        assert_eq!(stretches_joined(&[(0, 15_360)], &[(3_840, 7_680)]), [(0, 15_360)]);
     }
 
     #[test]

@@ -1426,6 +1426,7 @@ mod tests {
             start_tick: 0,
             end_tick: 3840,
             takes: Takes::Bars,
+            bars_taken: vec![(0, 3840)],
             removed: (0..removed as u32).map(|n| note(1, n)).collect(),
             added: (0..added as u64).map(|n| Note::new(60, n * 240, 240, 100)).collect(),
             track_name: "Synth".to_string(),

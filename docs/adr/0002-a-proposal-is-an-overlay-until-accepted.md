@@ -70,7 +70,9 @@ Each `Part` says how it takes notes: `Takes::Bars` for a write or a copy,
 which replaces whatever starts in its bars, and `Takes::Notes` for a
 transform, which replaces exactly the notes it names. A write merged into a
 transform's part on the same track rewrites whole bars, so the merged part
-is `Takes::Bars`.
+is `Takes::Bars`. A part of joined writes or copies on one track spans from
+the first bar any of them took to the last, and keeps in `bars_taken` the
+bars each of them took, so the bars between them stay the user's.
 
 ## Consequences
 

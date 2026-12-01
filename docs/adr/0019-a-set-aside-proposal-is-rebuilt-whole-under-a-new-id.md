@@ -20,6 +20,9 @@ it is now, with the pure functions in `crates/saw-core/src/bring_back.rs`.
   `added` notes, and `removed` becomes the notes that start in that range
   on that track now, hand edits included. So it comes back as the same
   notes over the same bars, taking the place of whatever is there now.
+  A part made of joined writes or copies keeps the bars each of them took
+  (`Part::bars_taken`), and is rebuilt over those bars alone, not over the
+  bars between them, which none of them took.
 - **A part that takes notes is rebuilt by its pairs.** For `Takes::Notes`
   (a transform) `removed[i]` and `added[i]` are a note and its proposed
   self. The part keeps each pair whose note still exists, in order, and

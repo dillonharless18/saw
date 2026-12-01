@@ -688,3 +688,52 @@ fn the_list_says_why_one_cannot_be_brought_back_in_claudes_words_naming_the_trac
         )
     );
 }
+
+fn four_bar_clip_with_a_note_in_bar_2_and_one_in_bar_3() -> Session {
+    let notes = vec![Note::new(E4, BAR, QUARTER, 90), Note::new(G4, 2 * BAR, QUARTER, 90)];
+    Session::new(one_clip_project(Clip::midi(4 * BAR, notes), 0).project)
+}
+
+fn bars_2_and_3(s: &Session) -> Vec<(u8, u64, u64, u8)> {
+    summary(s.project()).into_iter().filter(|n| (BAR..3 * BAR).contains(&n.1)).collect()
+}
+
+#[test]
+fn a_brought_back_proposal_of_writes_on_bars_1_and_4_takes_only_those_bars_and_keeps_bars_2_and_3() {
+    let mut s = four_bar_clip_with_a_note_in_bar_2_and_one_in_bar_3();
+    let kept_between = bars_2_and_3(&s);
+    let first = written(&mut s, NotesWrite::new("Synth", 1, 1, "1.1.000 C4 1/4 v100")).id;
+    let joined = written(&mut s, joining("Synth", 4, 4, "4.1.000 C5 1/4 v100", first));
+    let open_part = &joined.chosen().parts[0];
+    assert_eq!((open_part.start_tick, open_part.end_tick), (0, 4 * BAR), "the part's range is still both writes and what lies between");
+    assert!(open_part.removed.is_empty(), "the open proposal takes no note between its writes");
+    s.reject();
+
+    let id = s.bring_back(joined.id).unwrap().id;
+    let brought = s.proposal().expect("it is open again").chosen().parts[0].clone();
+    assert!(brought.removed.is_empty(), "the brought-back proposal takes no note between its writes");
+    s.accept(id).unwrap();
+
+    assert_eq!(bars_2_and_3(&s), kept_between);
+    assert!(summary(s.project()).contains(&(C4, 0, QUARTER, 100)));
+    assert!(summary(s.project()).contains(&(C5, 3 * BAR, QUARTER, 100)));
+}
+
+#[test]
+fn a_brought_back_write_joined_by_a_copy_takes_only_the_bars_written_and_copied_to() {
+    let mut s = four_bar_clip_with_a_note_in_bar_2_and_one_in_bar_3();
+    let kept_between = bars_2_and_3(&s);
+    let first = written(&mut s, NotesWrite::new("Synth", 1, 1, "1.1.000 C4 1/4 v100")).id;
+    let copy = BarsCopy { track: Some("Synth"), from_start_bar: 2, from_end_bar: 2, to_start_bar: 4, times: 1, variation: None, into: Some(first) };
+    s.copy_bars(copy).unwrap();
+    let joined = s.proposal().unwrap().clone();
+    assert!(joined.chosen().parts[0].removed.is_empty(), "the open proposal takes no note between its bars");
+    s.reject();
+
+    let id = s.bring_back(joined.id).unwrap().id;
+    s.accept(id).unwrap();
+
+    assert_eq!(bars_2_and_3(&s), kept_between);
+    assert!(summary(s.project()).contains(&(C4, 0, QUARTER, 100)));
+    assert!(summary(s.project()).contains(&(E4, 3 * BAR, QUARTER, 90)));
+}

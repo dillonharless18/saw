@@ -3,7 +3,7 @@ use std::fmt;
 use std::time::SystemTime;
 
 use crate::notation::{bars_long, join_with_and, quoted_name};
-use crate::session::{PLAIN, notes_starting_in};
+use crate::session::PLAIN;
 use crate::set_aside::{KeptNow, WhySetAside};
 use crate::transform::whole_bars_holding;
 use crate::{Note, NoteRef, Part, Project, Proposal, Takes, TimelineNote, Variation};
@@ -155,7 +155,8 @@ impl NotesNow {
     }
 
     fn over_its_bars(&self, part: &Part) -> Repaired {
-        let taken_now = notes_starting_in(&self.notes, part.track, (part.start_tick, part.end_tick));
+        let in_its_bars = |n: &&TimelineNote| part.bars_taken.iter().any(|&(start, end)| (start..end).contains(&n.start_tick));
+        let taken_now: Vec<TimelineNote> = self.notes.iter().filter(|n| n.track == part.track).filter(in_its_bars).copied().collect();
         Repaired { part: Part { removed: taken_now.iter().map(|n| n.id).collect(), ..part.clone() }, taken_now }
     }
 

@@ -967,6 +967,42 @@ fn a_project_folder_reached_through_a_link_opens_as_before() {
 }
 
 #[cfg(unix)]
+fn set_mode(folder: &Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
+}
+
+#[cfg(unix)]
+fn done_in_a_folder_that_can_be_written_but_not_opened<T>(folder: &Path, work: impl FnOnce() -> T) -> T {
+    const WRITE_AND_SEARCH_BUT_NOT_READ: u32 = 0o300;
+    const OWNER_MAY_DO_ANYTHING: u32 = 0o700;
+    set_mode(folder, WRITE_AND_SEARCH_BUT_NOT_READ);
+    let done = work();
+    set_mode(folder, OWNER_MAY_DO_ANYTHING);
+    done
+}
+
+#[cfg(unix)]
+#[test]
+fn a_save_that_cannot_sync_its_folder_after_moving_the_file_into_place_is_reported_as_not_written() {
+    let folder = song_folder("folder-cannot-be-synced");
+    storage::save(&folder, &Project::new(90.0, TimeSignature::new(3, 4))).unwrap();
+    storage::save_chat(&folder, &[], &[]).unwrap();
+    let conversation = [says(storage::Speaker::User, "Synced?")];
+
+    let [project_saved, chat_saved] = done_in_a_folder_that_can_be_written_but_not_opened(&folder, || {
+        [storage::save(&folder, &busy_project()), storage::save_chat(&folder, &conversation, &[])]
+    });
+
+    for saved in [project_saved, chat_saved] {
+        assert_eq!(saved.unwrap_err().to_string(), "it could not be written: Permission denied (os error 13)");
+    }
+    assert_eq!(storage::open(&folder).unwrap(), busy_project());
+    assert_eq!(storage::open_chat(&folder).unwrap().entries, conversation);
+    assert_eq!(file_names_in(&folder), ["chat.json", "project.json"]);
+}
+
+#[cfg(unix)]
 #[test]
 fn a_project_or_chat_file_that_links_out_of_its_folder_is_not_read_and_a_save_keeps_none_of_it() {
     let root = scratch("links-out-of-the-folder");

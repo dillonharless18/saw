@@ -947,7 +947,7 @@ fn write_whole(folder: &Path, file_name: &str, text: &str, kind: &FileKind) -> R
         )));
     }
     let unfinished = unfinished_name_clear_of_folders(folder, file_name)?;
-    write_beside_then_move_into_place(&unfinished, &finished, text).map_err(|e| {
+    write_beside_then_move_into_place(folder, &unfinished, &finished, text).map_err(|e| {
         let _ = fs::remove_file(&unfinished);
         not_written(e)
     })
@@ -978,9 +978,20 @@ fn is_taken_by_a_file(folder: &Path) -> bool {
     folder.exists() && !folder.is_dir()
 }
 
-fn write_beside_then_move_into_place(unfinished: &Path, finished: &Path, text: &str) -> std::io::Result<()> {
+fn write_beside_then_move_into_place(folder: &Path, unfinished: &Path, finished: &Path, text: &str) -> std::io::Result<()> {
     write_and_flush_to_disk(unfinished, text)?;
-    fs::rename(unfinished, finished)
+    fs::rename(unfinished, finished)?;
+    flush_folder_to_disk(folder)
+}
+
+#[cfg(unix)]
+fn flush_folder_to_disk(folder: &Path) -> std::io::Result<()> {
+    File::open(folder)?.sync_all()
+}
+
+#[cfg(not(unix))]
+fn flush_folder_to_disk(_folder: &Path) -> std::io::Result<()> {
+    Ok(())
 }
 
 fn write_and_flush_to_disk(path: &Path, text: &str) -> std::io::Result<()> {

@@ -102,6 +102,10 @@ impl Part {
     }
 }
 
+fn commands_of<'a>(parts: impl IntoIterator<Item = &'a Part>) -> Vec<Command> {
+    parts.into_iter().flat_map(Part::commands).collect()
+}
+
 pub(crate) fn stretches_joined(earlier: &[(u64, u64)], later: &[(u64, u64)]) -> Vec<(u64, u64)> {
     let mut all: Vec<(u64, u64)> = earlier.iter().chain(later).copied().collect();
     all.sort_unstable();
@@ -139,10 +143,6 @@ impl Variation {
 
     pub fn changes_in_words(&self) -> String {
         rows_in_words(self.parts_changed())
-    }
-
-    fn commands(&self) -> Vec<Command> {
-        self.parts.iter().flat_map(Part::commands).collect()
     }
 
     fn notes_gained(&self) -> usize {
@@ -1206,7 +1206,7 @@ impl Session {
 
     pub fn audible(&self) -> Project {
         match (self.hearing, &self.proposal) {
-            (Hearing::Proposal, Some(proposal)) => self.with_variation_applied(proposal.chosen()).unwrap_or_else(|_| self.project.clone()),
+            (Hearing::Proposal, Some(proposal)) => self.with_parts_applied(&proposal.chosen().parts).unwrap_or_else(|_| self.project.clone()),
             _ => self.project.clone(),
         }
     }
@@ -1596,7 +1596,7 @@ impl Session {
         let Some(variation) = joined else {
             return Ok(self.project.clone());
         };
-        self.with_variation_applied(variation).map_err(|Refusal { reason, .. }| {
+        self.with_parts_applied(&variation.parts).map_err(|Refusal { reason, .. }| {
             CopyError::Proposal(WriteError::Refused {
                 position: String::new(),
                 reason,
@@ -1640,10 +1640,10 @@ impl Session {
         })
     }
 
-    fn with_variation_applied(&self, variation: &Variation) -> Result<Project, Refusal> {
+    fn with_parts_applied<'a>(&self, parts: impl IntoIterator<Item = &'a Part>) -> Result<Project, Refusal> {
         let mut applied = self.project.clone();
         let mut lookup = None;
-        for command in variation.commands() {
+        for command in commands_of(parts) {
             let added_at = tick_of_note_added(&command);
             applied.apply_in_a_run(command, &mut lookup).map_err(|reason| Refusal { position: self.position_of_note_added(added_at), reason })?;
         }
@@ -1781,7 +1781,7 @@ impl Session {
         if gained > MAX_NOTES_GAINED {
             return Err(NotProposed::TooManyNotes { gained });
         }
-        self.with_variation_applied(&variation)?;
+        self.with_parts_applied(&variation.parts)?;
         Ok(variation)
     }
 
@@ -1806,7 +1806,7 @@ impl Session {
         let Some(open) = self.proposal.as_ref().filter(|open| open.id == id) else {
             return Ok(None);
         };
-        match self.history.apply(&mut self.project, open.chosen().commands()) {
+        match self.history.apply(&mut self.project, commands_of(&open.chosen().parts)) {
             Ok(added) => {
                 self.refused_accept = None;
                 self.take_open_proposal();

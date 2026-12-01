@@ -2,8 +2,6 @@ use crate::gains::{glided, level_glide};
 use crate::limiter::Limiter;
 use crate::stereo::Stereo;
 
-const AS_WRITTEN: f32 = 1.0;
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MasterBus {
     gain: f32,
@@ -12,8 +10,10 @@ pub struct MasterBus {
 }
 
 impl MasterBus {
+    pub const LEVEL_AS_WRITTEN: f32 = 1.0;
+
     pub fn new(sample_rate: u32) -> Self {
-        Self { gain: AS_WRITTEN, glide: level_glide(sample_rate), limiter: Limiter::new(sample_rate) }
+        Self { gain: Self::LEVEL_AS_WRITTEN, glide: level_glide(sample_rate), limiter: Limiter::new(sample_rate) }
     }
 
     pub fn carrying(self, strips: Stereo, preview: Stereo, level: f32) -> (MasterBus, Stereo) {
@@ -51,7 +51,7 @@ mod tests {
     #[test]
     fn at_its_level_as_written_the_bus_carries_the_sum_of_the_strips_exactly_on_each_side() {
         for strips in [SIDES_APART, Stereo::centred(1.0), Stereo { left: -1.0, right: f32::MIN_POSITIVE }, Stereo::SILENCE] {
-            assert_eq!(fresh().carrying(strips, Stereo::SILENCE, AS_WRITTEN), (fresh(), strips));
+            assert_eq!(fresh().carrying(strips, Stereo::SILENCE, MasterBus::LEVEL_AS_WRITTEN), (fresh(), strips));
         }
     }
 
@@ -80,7 +80,7 @@ mod tests {
 
     #[test]
     fn the_pad_preview_joins_the_strips_after_the_master_gain_and_is_not_scaled_by_it() {
-        assert_eq!(fresh().carrying(SIDES_APART, PREVIEW, AS_WRITTEN).1, SIDES_APART + PREVIEW);
+        assert_eq!(fresh().carrying(SIDES_APART, PREVIEW, MasterBus::LEVEL_AS_WRITTEN).1, SIDES_APART + PREVIEW);
         assert_eq!(settled_at(0.0).carrying(SIDES_APART, PREVIEW, 0.0).1, PREVIEW);
     }
 
@@ -93,14 +93,14 @@ mod tests {
 
     #[test]
     fn a_sum_over_full_scale_with_the_preview_is_held_at_full_scale() {
-        let (_, out) = fresh().carrying(Stereo::centred(0.75), Stereo::centred(0.75), AS_WRITTEN);
+        let (_, out) = fresh().carrying(Stereo::centred(0.75), Stereo::centred(0.75), MasterBus::LEVEL_AS_WRITTEN);
         assert_eq!(out, Stereo::centred(1.0));
     }
 
     #[test]
     fn a_side_that_is_not_a_finite_number_is_silenced_and_the_other_side_carried() {
         for side in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-            assert_eq!(heard(fresh(), Stereo { left: side, right: 0.5 }, AS_WRITTEN), Stereo { left: 0.0, right: 0.5 });
+            assert_eq!(heard(fresh(), Stereo { left: side, right: 0.5 }, MasterBus::LEVEL_AS_WRITTEN), Stereo { left: 0.0, right: 0.5 });
         }
     }
 }

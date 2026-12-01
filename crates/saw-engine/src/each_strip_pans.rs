@@ -4,7 +4,7 @@ use saw_core::{Command, Pad, Project, Sound, TrackId};
 
 use crate::each_track_on_its_own_strip::{
     A_FEW_MS, A_QUARTER_SECOND, BEAT, FIRST, Frame, HALF_A_SECOND, HEARD, PAST_THE_FADE_IN, ROUNDING, SAMPLE_RATE,
-    SECOND, SIXTEENTH, SYNTH_AND_STRINGS_RENDERED_BEFORE_THE_STRIPS, TURNED_DOWN, add_track_playing, add_turned_down_audio_track, apart, frames,
+    SECOND, SIXTEENTH, SYNTH_AND_STRINGS_RENDERED_BEFORE_THE_STRIPS, TURNED_DOWN, on_two_channels, add_track_playing, add_turned_down_audio_track, apart, frames,
     hits, looping_two_bars, notes_for, peak, playing_sequence, rendered_before_the_strips, two_tracks, with_muted,
 };
 use crate::gains::Gains;
@@ -13,7 +13,6 @@ use crate::stereo::Stereo;
 use crate::{AudioProcessor, Sequence};
 
 const ONE_CHANNEL: usize = 1;
-const TWO_CHANNELS: usize = 2;
 const A_GLIDE: usize = SAMPLE_RATE as usize / 100;
 const SETTLED_AFTER_THE_GLIDE: usize = 15 * A_GLIDE;
 const A_GLIDES_SHARE_OF_THE_WAY_EACH_FRAME: f32 = 1.0 / A_GLIDE as f32;
@@ -152,11 +151,8 @@ fn a_one_channel_output_gets_the_average_of_the_two_sides() {
     let (p, track) = one_synth_track();
     let panned = || Sequence::from_project(&p, SAMPLE_RATE).panned(track, Pan::new(-TOWARDS_THE_RIGHT));
     let mut one = vec![0.0; HALF_A_SECOND];
-    let mut two = vec![0.0; HALF_A_SECOND * TWO_CHANNELS];
     playing_sequence(panned()).1.process(&mut one, ONE_CHANNEL);
-    playing_sequence(panned()).1.process(&mut two, TWO_CHANNELS);
-
-    let sides: Vec<Stereo> = two.chunks(TWO_CHANNELS).map(|frame| Stereo { left: frame[0], right: frame[1] }).collect();
+    let sides = on_two_channels(&mut playing_sequence(panned()).1, HALF_A_SECOND);
     assert!(sides.iter().any(|side| (side.left - side.right).abs() > HEARD), "the two sides differ");
     for (at, (mono, side)) in one.iter().zip(&sides).enumerate() {
         assert_eq!(*mono, (side.left + side.right) / 2.0, "frame {at}");

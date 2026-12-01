@@ -13,8 +13,8 @@ mod gains;
 mod hum;
 mod keyboard;
 mod limiter;
-mod master;
 mod live;
+mod master;
 mod mic;
 mod midi;
 mod offline;
@@ -75,7 +75,6 @@ const FADE_SECONDS: f32 = 0.02;
 const LEVEL_SLOTS: usize = 64;
 const LAST_SLOT: usize = LEVEL_SLOTS - 1;
 const FULL_LEVEL: f32 = 1.0;
-const MASTER_LEVEL_AS_WRITTEN: f32 = 1.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct SequenceNote {
@@ -623,7 +622,7 @@ impl AudioProcessor {
         }
         self.strips.take_all(self.live.next_samples());
         let preview = self.next_auditioned_sample();
-        let (master, heard) = self.master.carrying(self.strips.mixed(), preview, MASTER_LEVEL_AS_WRITTEN);
+        let (master, heard) = self.master.carrying(self.strips.mixed(), preview, MasterBus::LEVEL_AS_WRITTEN);
         self.master = master;
         heard
     }

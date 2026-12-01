@@ -31,6 +31,8 @@ const TURNED_DOWN_FURTHER: f32 = 0.3;
 const RAMP_FROM: f32 = 0.5;
 const EACH_FRAME_APART: f32 = 1e-6;
 
+pub(super) const TWO_CHANNELS: usize = 2;
+
 pub(super) struct Frame {
     pub(super) out: Stereo,
     pub(super) strips: [Stereo; 2],
@@ -98,6 +100,12 @@ pub(super) fn frames(processor: &mut AudioProcessor, count: usize) -> Vec<Frame>
             Frame { out, strips: [strips.heard(FIRST), strips.heard(SECOND)], leftover: strips.leftover() }
         })
         .collect()
+}
+
+pub(super) fn on_two_channels(processor: &mut AudioProcessor, count: usize) -> Vec<Stereo> {
+    let mut out = vec![0.0; count * TWO_CHANNELS];
+    processor.process(&mut out, TWO_CHANNELS);
+    out.chunks(TWO_CHANNELS).map(|frame| Stereo { left: frame[0], right: frame[1] }).collect()
 }
 
 fn played(p: &Project) -> Vec<Frame> {

@@ -1,13 +1,13 @@
-use saw_core::{Command, Sound};
+use saw_core::{Command, Pad, Sound};
 
 use crate::each_track_on_its_own_strip::{
-    A_FEW_MS, FIRST, Frame, HALF_A_SECOND, HEARD, SAMPLE_RATE, SECOND, apart, frames, peak, playing_sequence, two_tracks,
+    A_FEW_MS, A_QUARTER_SECOND, FIRST, Frame, HALF_A_SECOND, HEARD, LOUD, SAMPLE_RATE, SECOND, apart, frames, on_two_channels, peak,
+    playing_sequence, two_tracks,
 };
 use crate::pan::Pan;
 use crate::stereo::Stereo;
-use crate::{AudioProcessor, Sequence};
+use crate::Sequence;
 
-const TWO_CHANNELS: usize = 2;
 const TOWARDS_THE_RIGHT: f32 = 0.5;
 
 fn the_strips_summed(frame: &Frame) -> Stereo {
@@ -23,12 +23,6 @@ fn assert_the_bus_carries_the_strips_summed(played: &[Frame]) {
 fn panned_apart() -> Sequence {
     let (p, tracks) = two_tracks(Sound::Synth, Sound::Strings);
     Sequence::from_project(&p, SAMPLE_RATE).panned(tracks[FIRST], Pan::HARD_LEFT).panned(tracks[SECOND], Pan::new(TOWARDS_THE_RIGHT))
-}
-
-fn on_two_channels(processor: &mut AudioProcessor, count: usize) -> Vec<Stereo> {
-    let mut out = vec![0.0; count * TWO_CHANNELS];
-    processor.process(&mut out, TWO_CHANNELS);
-    out.chunks(TWO_CHANNELS).map(|frame| Stereo { left: frame[0], right: frame[1] }).collect()
 }
 
 #[test]
@@ -57,4 +51,21 @@ fn the_master_bus_carries_the_leftover_path_with_the_strips() {
 
     assert!(peak(after.iter().map(|f| f.leftover)) > HEARD, "the deleted track dies away on the leftover path");
     assert_the_bus_carries_the_strips_summed(&after);
+}
+
+#[test]
+fn the_pad_preview_joins_the_strips_sum_on_the_master_bus() {
+    let (mut handle, mut processor) = playing_sequence(panned_apart());
+    handle.audition(Pad::Snare, LOUD);
+    processor.apply_pending_commands();
+
+    let mut previews = Vec::new();
+    for at in 0..A_QUARTER_SECOND {
+        let out = processor.next_frame();
+        let strips = &processor.strips;
+        let preview = processor.auditioned_strips.mixed();
+        assert_eq!(out, strips.heard(FIRST) + strips.heard(SECOND) + strips.leftover() + preview, "frame {at}");
+        previews.push(preview);
+    }
+    assert!(peak(previews.into_iter()) > HEARD, "the preview is heard");
 }

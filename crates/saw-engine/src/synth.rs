@@ -568,6 +568,27 @@ impl<const VOICES: usize> Synth<VOICES> {
         }
     }
 
+    pub fn release_key(&mut self, track: u32, pitch: u8) {
+        for v in self.voices.iter_mut().filter(|v| v.is_held() && v.key.track == track && v.key.pitch == pitch) {
+            v.stage = Stage::Release;
+        }
+    }
+
+    pub fn reroute(&mut self, rerouted: impl Fn(Route, u32) -> Route) {
+        for v in self.voices.iter_mut().filter(|v| v.stage != Stage::Idle) {
+            v.route = rerouted(v.route, v.key.track);
+        }
+    }
+
+    pub fn is_silent(&self) -> bool {
+        self.voices.iter().all(|v| v.stage == Stage::Idle)
+    }
+
+    #[cfg(test)]
+    pub fn pitches_on(&self, track: u32) -> impl Iterator<Item = f32> + '_ {
+        self.voices.iter().filter(move |v| v.stage != Stage::Idle && v.key.track == track).map(|v| v.pitch.now())
+    }
+
     pub fn release_all(&mut self) {
         for v in self.voices.iter_mut().filter(|v| v.stage != Stage::Idle) {
             v.stage = Stage::Release;
@@ -914,6 +935,44 @@ mod tests {
         assert!(!held.can_glide_to(NoteKey { track: 2, ..next }, held.patch));
         assert!(!Voice { stage: Stage::Release, ..held }.can_glide_to(next, held.patch));
         assert!(!Voice::IDLE.can_glide_to(next, held.patch));
+    }
+
+    fn holding(keys: &[NoteKey]) -> Synth<4> {
+        let mut synth = Synth::new(SAMPLE_RATE as u32, Voicing::Chords);
+        for &key in keys {
+            synth.note_on(key, SYNTH, 0, 100, u64::MAX);
+        }
+        synth
+    }
+
+    fn stages(synth: &Synth<4>) -> Vec<Stage> {
+        synth.voices.iter().map(|v| v.stage).collect()
+    }
+
+    #[test]
+    fn a_key_up_releases_only_the_voices_held_for_its_pitch_on_its_track() {
+        let pressed_again = NoteKey { start_tick: 2_000, ..HELD };
+        let other_pitch = NoteKey { pitch: 41, ..HELD };
+        let other_track = NoteKey { track: 2, ..HELD };
+        let mut synth = holding(&[HELD, pressed_again, other_pitch, other_track]);
+
+        synth.release_key(HELD.track, HELD.pitch);
+
+        assert_eq!(stages(&synth), vec![Stage::Release, Stage::Release, Stage::Attack, Stage::Attack]);
+        assert!(!synth.is_silent());
+    }
+
+    #[test]
+    fn rerouting_moves_every_sounding_voice_and_a_synth_with_no_voice_sounding_is_silent() {
+        let mut synth = holding(&[HELD, NoteKey { track: 2, ..HELD }]);
+        synth.release_key(HELD.track, HELD.pitch);
+
+        synth.reroute(|route, track| if track == HELD.track { Route::AS_HEARD } else { route.moved_to(3) });
+
+        let routes: Vec<Route> = synth.voices.iter().take(2).map(|v| v.route).collect();
+        assert_eq!(routes, vec![Route::AS_HEARD, Route::Track(3)]);
+        assert_eq!(synth.voices[2].route, Route::Track(0), "an idle voice is left alone");
+        assert!(Synth::<4>::new(48_000, Voicing::Chords).is_silent());
     }
 
     #[test]

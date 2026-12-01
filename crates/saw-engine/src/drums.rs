@@ -348,6 +348,10 @@ impl DrumKit {
         }
     }
 
+    pub fn is_silent(&self) -> bool {
+        self.hits.iter().all(|hit| !hit.ringing)
+    }
+
     pub fn reset(&mut self) {
         self.hits = [Hit::NONE; HITS];
     }

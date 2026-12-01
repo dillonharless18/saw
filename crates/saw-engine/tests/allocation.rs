@@ -1,8 +1,8 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
-use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature};
-use saw_engine::{AudioProcessor, AudioRegion, Moment, SampleBuffer, Sequence, Stereo, create_engine, voice_ring};
+use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature, TrackId};
+use saw_engine::{AudioProcessor, AudioRegion, KeyEvent, LiveKeys, Moment, SampleBuffer, Sequence, Stereo, create_engine, voice_ring};
 
 struct CountedOnThisThread;
 
@@ -205,4 +205,39 @@ fn the_mic_callback_neither_allocates_nor_frees_with_room_in_the_ring_or_none() 
 
     assert_eq!((with_room, filling_and_full), (0, 0));
     assert!(captured.dropped() > 0, "the ring filled");
+}
+
+fn keys_on_every_track(keys: &mut LiveKeys, tracks: &[TrackId], event: KeyEvent) -> usize {
+    allocations_and_frees_while(|| {
+        for &track in tracks {
+            keys.key(track, event);
+        }
+    })
+}
+
+#[test]
+fn live_keys_neither_allocate_nor_free_when_pressed_or_played_stopped_or_playing() {
+    let p = synth_bass_and_drums();
+    let tracks: Vec<TrackId> = p.tracks().iter().map(|track| track.id).collect();
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut keys = handle.take_live_keys().unwrap();
+    let mut buffer = vec![0.0; BLOCK_FRAMES * CHANNELS];
+    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    processed(&mut processor, &mut buffer);
+
+    for playing in [false, true] {
+        if playing {
+            handle.play();
+        }
+        for pitch in [A1, Pad::Kick.pitch(), A4] {
+            assert_eq!(keys_on_every_track(&mut keys, &tracks, KeyEvent::Down { pitch, velocity: LOUD }), 0, "{playing}: pressed");
+        }
+        assert_eq!(processed(&mut processor, &mut buffer), 0, "{playing}: key-downs");
+
+        assert_eq!(keys_on_every_track(&mut keys, &tracks, KeyEvent::Up { pitch: A4 }), 0, "{playing}: let go");
+        assert_eq!(processed(&mut processor, &mut buffer), 0, "{playing}: key-ups");
+
+        assert_eq!(allocations_and_frees_while(|| keys.all_keys_up()), 0, "{playing}: all keys up sent");
+        assert_eq!(processed(&mut processor, &mut buffer), 0, "{playing}: all keys up");
+    }
 }

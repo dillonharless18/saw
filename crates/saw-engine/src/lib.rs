@@ -15,6 +15,9 @@ mod each_strip_pans;
 mod each_track_on_its_own_strip;
 mod gains;
 mod hum;
+mod live;
+#[cfg(test)]
+mod live_notes;
 mod mic;
 mod midi;
 mod offline;
@@ -32,6 +35,7 @@ mod when_heard;
 
 pub use capture::{Capture, Captured, CapturedBlock, voice_ring};
 pub use hum::{Heard, SungNote, hear, hear_latest};
+pub use live::LiveKeys;
 pub use mic::DefaultMic;
 pub use midi::{KeyEvent, MidiReader};
 pub use offline::{RENDER_SAMPLE_RATE, Render, render_offline, render_to_the_end};
@@ -45,6 +49,7 @@ use by_tick::starting_on;
 use cycle::{Cycle, Step};
 use drums::DrumKit;
 use gains::Gains;
+use live::{LiveKey, LiveVoices, Press, live_key_queue};
 use pan::{Pan, PanLaw};
 use regions::{SequenceRegion, regions_in_frames};
 use route::Route;
@@ -228,11 +233,19 @@ impl TrackMix {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct TrackSound {
+    track: u32,
+    sound: Sound,
+    glide_frames: u32,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sequence {
     notes: Vec<SequenceNote>,
     regions: Vec<SequenceRegion>,
     tracks: Vec<TrackMix>,
+    sounds: Vec<TrackSound>,
     cycle: Cycle,
     clock: Option<FrameClock>,
 }
@@ -265,8 +278,12 @@ impl Sequence {
         let slots = slots_of(&tracks);
         let slot_or_the_first = |track: u32| slots.get(&track).copied().unwrap_or(0);
         let slot_if_listed = |track: u32| slots.get(&track).copied();
-        let glide_frames: HashMap<u32, u32> =
-            project.tracks().iter().map(|track| (track.id.0, frames_of_a_glide(track.glide_time, sample_rate))).collect();
+        let sounds: Vec<TrackSound> = project
+            .tracks()
+            .iter()
+            .map(|track| TrackSound { track: track.id.0, sound: track.sound, glide_frames: frames_of_a_glide(track.glide_time, sample_rate) })
+            .collect();
+        let glide_frames: HashMap<u32, u32> = sounds.iter().map(|sound| (sound.track, sound.glide_frames)).collect();
         let glide_frames_of = |track: u32| glide_frames.get(&track).copied().unwrap_or(0);
         let notes = notes_in_frames(&project.timeline_notes(), frame, slot_or_the_first, glide_frames_of);
         let regions = regions_in_frames(regions, frame, slot_if_listed);
@@ -274,6 +291,7 @@ impl Sequence {
             notes,
             regions,
             tracks,
+            sounds,
             cycle,
             clock: Some(clock).filter(FrameClock::has_frames),
         }
@@ -284,6 +302,7 @@ impl Sequence {
             notes: Vec::new(),
             regions: Vec::new(),
             tracks: Vec::new(),
+            sounds: Vec::new(),
             cycle: Cycle::OFF,
             clock: None,
         }
@@ -300,6 +319,18 @@ impl Sequence {
 
     fn place_heard_at(&self, key: NoteKey, frame: u64) -> Option<Place> {
         self.note_of(key).filter(|n| n.is_heard_at(frame)).and_then(SequenceNote::place)
+    }
+
+    fn press(&self, track: u32, pitch: u8, velocity: u8) -> Option<Press> {
+        let sound = self.sounds.iter().find(|sound| sound.track == track)?;
+        Some(Press {
+            track,
+            pitch,
+            velocity,
+            level_slot: slot_among(&self.tracks, track)?,
+            played: Played::of(sound.sound, pitch)?,
+            glide_frames: sound.glide_frames,
+        })
     }
 
     fn level_for(&self, slot: usize) -> f32 {
@@ -355,6 +386,10 @@ fn slot_among(tracks: &[TrackMix], track: u32) -> Option<usize> {
     Some(place.min(LAST_SLOT))
 }
 
+fn rerouted_after_a_load<'a>(sequence: &'a Sequence, strips: &'a ChannelStrips) -> impl Fn(Route, u32) -> Route + Copy + 'a {
+    |route, track| strips.after_a_load(route, slot_among(&sequence.tracks, track))
+}
+
 fn pan_law_of(track: u32, regions: &[AudioRegion]) -> PanLaw {
     if regions.iter().any(|region| region.track.0 == track) { PanLaw::Balance } else { PanLaw::ConstantPower }
 }
@@ -398,10 +433,12 @@ pub struct EngineHandle {
     published: Arc<Published>,
     asked_to_play: bool,
     buffers_kept: Vec<SampleBuffer>,
+    live_keys: Option<LiveKeys>,
 }
 
 pub struct AudioProcessor {
     commands: Consumer<Command>,
+    live_keys: Consumer<LiveKey>,
     handed_back: Producer<Box<Sequence>>,
     published: Arc<Published>,
     sample_rate: u32,
@@ -416,6 +453,7 @@ pub struct AudioProcessor {
     samples: SamplePlayer,
     auditioned: DrumKit,
     auditioned_strips: ChannelStrips,
+    live: LiveVoices,
     strips: ChannelStrips,
     playing: bool,
     fade_gain: f32,
@@ -426,6 +464,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
     let (command_tx, command_rx) = RingBuffer::new(COMMAND_QUEUE_CAPACITY);
     let (handed_back_tx, handed_back_rx) = RingBuffer::new(HANDED_BACK_QUEUE_CAPACITY);
     let published = Arc::new(Published::default());
+    let (live_keys, played_live) = live_key_queue();
     (
         EngineHandle {
             commands: command_tx,
@@ -433,9 +472,11 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             published: Arc::clone(&published),
             asked_to_play: false,
             buffers_kept: Vec::new(),
+            live_keys: Some(live_keys),
         },
         AudioProcessor {
             commands: command_rx,
+            live_keys: played_live,
             handed_back: handed_back_tx,
             published,
             sample_rate,
@@ -450,6 +491,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             samples: SamplePlayer::new(sample_rate),
             auditioned: DrumKit::new(sample_rate),
             auditioned_strips: ChannelStrips::as_written(sample_rate),
+            live: LiveVoices::new(sample_rate),
             strips: ChannelStrips::new(sample_rate),
             playing: false,
             fade_gain: 0.0,
@@ -496,6 +538,10 @@ impl EngineHandle {
 
     pub fn audition(&mut self, pad: Pad, velocity: u8) {
         self.send(Command::Audition(pad, velocity));
+    }
+
+    pub fn take_live_keys(&mut self) -> Option<LiveKeys> {
+        self.live_keys.take()
     }
 
     pub fn playhead_frame(&self) -> u64 {
@@ -558,14 +604,14 @@ impl AudioProcessor {
     fn next_frame(&mut self) -> Stereo {
         self.strips.clear();
         self.advance_fade();
-        let music = if self.fade_gain > 0.0 {
-            self.fill_the_strips_from_the_sequence();
-            self.strips.mixed() * self.fade_gain
-        } else {
+        if self.music_is_silent() {
             self.rewind_when_silent();
-            Stereo::SILENCE
-        };
-        (music + self.next_auditioned_sample()).within_full_scale()
+            self.glide_gains();
+        } else {
+            self.fill_the_strips_from_the_sequence();
+        }
+        self.strips.take_all(self.live.next_samples());
+        (self.strips.mixed() + self.next_auditioned_sample()).within_full_scale()
     }
 
     fn next_auditioned_sample(&mut self) -> Stereo {
@@ -584,6 +630,21 @@ impl AudioProcessor {
     fn apply_pending_commands(&mut self) {
         while let Ok(command) = self.commands.pop() {
             self.apply(command);
+        }
+        while let Ok(key) = self.live_keys.pop() {
+            self.play_live(key);
+        }
+    }
+
+    fn play_live(&mut self, key: LiveKey) {
+        match key {
+            LiveKey::Key { track, event: KeyEvent::Down { pitch, velocity } } => {
+                if let Some(press) = self.sequence.press(track, pitch, velocity) {
+                    self.live.down(press, self.strips.heard_at());
+                }
+            }
+            LiveKey::Key { track, event: KeyEvent::Up { pitch } } => self.live.up(track, pitch),
+            LiveKey::AllUp => self.live.all_up(),
         }
     }
 
@@ -604,7 +665,7 @@ impl AudioProcessor {
             return;
         }
         self.playing = true;
-        if self.music_is_silent() {
+        if self.nothing_is_sounding() {
             self.settle_gains();
         }
         self.sound_what_is_under_the_playhead();
@@ -613,6 +674,7 @@ impl AudioProcessor {
     fn load(&mut self, sequence: Box<Sequence>) {
         let old = std::mem::replace(&mut self.sequence, sequence);
         self.carry_gains_over_from(&old);
+        self.live.reroute(rerouted_after_a_load(&self.sequence, &self.strips));
         self.position = self.sequence.carried_from(&old, self.position);
         self.cue = self.cue.map(|cue| self.sequence.carried_from(&old, cue));
         self.hand_back_to_be_freed(old);
@@ -645,10 +707,10 @@ impl AudioProcessor {
     }
 
     fn keep_what_is_still_there(&mut self) {
-        let (seq, position, strips) = (&self.sequence, self.position, &self.strips);
+        let (seq, position) = (&self.sequence, self.position);
         let place_of = |key: NoteKey| seq.place_of(key);
         let heard_at_the_playhead = |key: NoteKey| seq.place_heard_at(key, position);
-        let rerouted = |route: Route, track: u32| strips.after_a_load(route, slot_among(&seq.tracks, track));
+        let rerouted = rerouted_after_a_load(seq, &self.strips);
         self.synth.retain(place_of, rerouted);
         self.one_note.retain(heard_at_the_playhead, rerouted);
         self.drums.retain(rerouted);
@@ -686,12 +748,16 @@ impl AudioProcessor {
 
     fn carry_gains_over_from(&mut self, old: &Sequence) {
         let was = self.strips.gains();
-        let carried = carried_gains(&self.sequence, old, was, self.music_is_silent());
+        let carried = carried_gains(&self.sequence, old, was, self.nothing_is_sounding());
         self.strips.carry_over_to(carried);
     }
 
     fn music_is_silent(&self) -> bool {
         self.fade_gain == 0.0
+    }
+
+    fn nothing_is_sounding(&self) -> bool {
+        self.music_is_silent() && self.live.is_silent()
     }
 
     fn settle_gains(&mut self) {
@@ -748,7 +814,9 @@ impl AudioProcessor {
         let chords = self.synth.next_samples(position);
         let one_note = self.one_note.next_samples(position);
         let hits = self.drums.next_samples();
-        self.strips.take_all(chords.chain(one_note).chain(hits).chain(self.samples.next_samples()));
+        let fade = self.fade_gain;
+        let sources = chords.chain(one_note).chain(hits).chain(self.samples.next_samples());
+        self.strips.take_all(sources.map(|(route, sample)| (route, sample * fade)));
         self.step_on_round_the_cycle();
     }
 
@@ -1015,6 +1083,44 @@ mod tests {
     }
 
     const SAMPLE_RATE: u32 = 48_000;
+    const A_GLIDE_AT_REST: u32 = SAMPLE_RATE / 20;
+    const A_SLOW_GLIDE: u32 = SAMPLE_RATE;
+    const C4: u8 = 60;
+    const LOUD: u8 = 110;
+
+    fn synth_bass_and_drums() -> (Sequence, [u32; 3]) {
+        let mut p = Project::new(120.0, saw_core::TimeSignature::new(4, 4));
+        let tracks = [Sound::Synth, Sound::Bass, Sound::DrumKit].map(|sound| p.add_track_playing("Track", sound).0);
+        (Sequence::from_project(&p, SAMPLE_RATE), tracks)
+    }
+
+    #[test]
+    fn a_key_pressed_on_a_track_plays_its_sound_in_its_strip_with_its_glide_time() {
+        let (sequence, [synth, bass, drums]) = synth_bass_and_drums();
+        let press = |track, played, level_slot| Some(Press { track, pitch: C4, velocity: LOUD, level_slot, played, glide_frames: A_GLIDE_AT_REST });
+
+        assert_eq!(sequence.press(synth, C4, LOUD), press(synth, Played::Held(SYNTH), 0));
+        assert_eq!(sequence.press(bass, C4, LOUD), press(bass, Played::OneAtATime(BASS), 1));
+        let kick = Pad::Kick.pitch();
+        assert_eq!(sequence.press(drums, kick, LOUD), Some(Press { pitch: kick, ..press(drums, Played::Hit(Pad::Kick), 2).unwrap() }));
+    }
+
+    #[test]
+    fn a_key_on_a_drum_track_that_is_no_pad_or_on_a_track_the_sequence_does_not_list_plays_nothing() {
+        let (sequence, [_, _, drums]) = synth_bass_and_drums();
+        assert_eq!(sequence.press(drums, Pad::Kick.pitch() - 1, LOUD), None);
+        assert_eq!(sequence.press(drums + 1, C4, LOUD), None);
+        assert_eq!(Sequence::empty().press(0, C4, LOUD), None);
+    }
+
+    #[test]
+    fn a_key_glides_by_its_own_tracks_glide_time() {
+        let (mut sequence, [synth, bass, _]) = synth_bass_and_drums();
+        sequence.sounds[1].glide_frames = A_SLOW_GLIDE;
+        assert_eq!(sequence.press(bass, C4, LOUD).map(|press| press.glide_frames), Some(A_SLOW_GLIDE));
+        assert_eq!(sequence.press(synth, C4, LOUD).map(|press| press.glide_frames), Some(A_GLIDE_AT_REST));
+    }
+
     const BPM_OF_25_FRAMES_A_TICK: f64 = 120.0;
     const BPM_OF_50_FRAMES_A_TICK: f64 = 60.0;
 

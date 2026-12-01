@@ -811,20 +811,12 @@ impl AudioProcessor {
         let Some(tick) = self.tick_heard_while_recording() else { return };
         let Some(recording) = self.recording.as_mut().filter(|recording| recording.is_of(track)) else { return };
         let ended = stamped(&mut recording.held, tick);
-        self.send_notes(ended);
+        self.recorder.send_notes(ended);
     }
 
     fn end_every_held_note_at(&mut self, tick: u64) {
         let Some(recording) = self.recording.as_mut() else { return };
-        for ended in recording.held.all_ended_at(tick) {
-            self.recorder.send(Recorded::Note(ended));
-        }
-    }
-
-    fn send_notes(&mut self, notes: impl IntoIterator<Item = RecordedNote>) {
-        for note in notes {
-            self.recorder.send(Recorded::Note(note));
-        }
+        self.recorder.send_notes(recording.held.all_ended_at(tick));
     }
 
     fn heard_playhead(&mut self) -> Option<&mut HeardPlayhead> {

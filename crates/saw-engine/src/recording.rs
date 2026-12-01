@@ -56,6 +56,12 @@ impl Recorder {
             self.dropped.fetch_add(1, Ordering::Relaxed);
         }
     }
+
+    pub fn send_notes(&mut self, notes: impl IntoIterator<Item = RecordedNote>) {
+        for note in notes {
+            self.send(Recorded::Note(note));
+        }
+    }
 }
 
 fn room_needed_for(recorded: Recorded) -> usize {
@@ -364,9 +370,7 @@ mod tests {
     }
 
     fn filled_with_notes(recorder: &mut Recorder, notes: usize) {
-        for _ in 0..notes {
-            recorder.send(Recorded::Note(note(C4, LOUD, 0, BEAT)));
-        }
+        recorder.send_notes(std::iter::repeat_n(note(C4, LOUD, 0, BEAT), notes));
     }
 
     #[test]

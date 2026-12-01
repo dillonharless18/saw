@@ -156,17 +156,20 @@ function keptAsThingsStand(fake: KeepingAList, now: ProjectView): SetAsideView[]
   });
 }
 
+const holdsAView = (answer: unknown): answer is { project: ProjectView } =>
+  typeof answer === "object" && answer !== null && "project" in answer && isAView(answer.project);
+
+function viewWithTheKeptList(view: ProjectView, fake: KeepingAList): ProjectView {
+  fake.viewLastAnswered = view;
+  const setAside = keptAsThingsStand(fake, view);
+  return view.setAside === setAside ? view : { ...view, setAside };
+}
+
 function withTheKeptList(answer: unknown, fake: KeepingAList): unknown {
-  if (isAView(answer)) {
-    fake.viewLastAnswered = answer;
-    const setAside = keptAsThingsStand(fake, answer);
-    return answer.setAside === setAside ? answer : { ...answer, setAside };
-  }
-  if (typeof answer === "object" && answer !== null && "project" in answer && isAView(answer.project)) {
-    const project = withTheKeptList(answer.project, fake);
-    return project === answer.project ? answer : { ...answer, project };
-  }
-  return answer;
+  if (isAView(answer)) return viewWithTheKeptList(answer, fake);
+  if (!holdsAView(answer)) return answer;
+  const project = viewWithTheKeptList(answer.project, fake);
+  return project === answer.project ? answer : { ...answer, project };
 }
 
 function showingTheKeptList(fake: KeepingAList & Record<string, unknown>) {

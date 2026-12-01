@@ -625,10 +625,14 @@ mod chat {
         assert_eq!(fs::read_to_string(folder.join("chat.json")).unwrap(), include_str!("fixtures/chat-v2.json"));
     }
 
+    fn chat_file_written_as(folder: &Path, text: &str) {
+        fs::create_dir_all(folder).unwrap();
+        fs::write(folder.join("chat.json"), text).unwrap();
+    }
+
     fn opened_from(name: &str, text: &str) -> Result<Vec<ChatEntry>, StorageError> {
         let folder = song_folder(name);
-        fs::create_dir_all(&folder).unwrap();
-        fs::write(folder.join("chat.json"), text).unwrap();
+        chat_file_written_as(&folder, text);
         storage::open_chat(&folder)
     }
 
@@ -708,8 +712,7 @@ mod chat {
 
     fn written_by_hand(folder: &Path, entries: &[ChatEntry]) {
         let file = json!({ "format": "saw-chat", "version": 2, "entries": entries });
-        fs::create_dir_all(folder).unwrap();
-        fs::write(folder.join("chat.json"), serde_json::to_string(&file).unwrap()).unwrap();
+        chat_file_written_as(folder, &serde_json::to_string(&file).unwrap());
     }
 
     const HELD: &str = "it could not be read: the chat file holds more than the 50000 messages, cards and changes SAW shows";

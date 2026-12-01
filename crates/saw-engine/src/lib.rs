@@ -202,11 +202,17 @@ impl Played {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct TrackMix {
+    track: u32,
+    level: f32,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sequence {
     notes: Vec<SequenceNote>,
     regions: Vec<SequenceRegion>,
-    track_levels: Vec<(u32, f32)>,
+    tracks: Vec<TrackMix>,
     cycle: Cycle,
     clock: Option<FrameClock>,
 }
@@ -231,8 +237,9 @@ impl Sequence {
     fn with_cycle(project: &Project, sample_rate: u32, regions: &[AudioRegion], cycle: Cycle) -> Self {
         let clock = project.clock(sample_rate);
         let frame = |tick| clock.frame_at(tick);
-        let track_levels: Vec<(u32, f32)> = project.track_levels().iter().map(|(id, level)| (id.0, *level)).collect();
-        let slots = slots_of(&track_levels);
+        let tracks: Vec<TrackMix> =
+            project.track_levels().iter().map(|(id, level)| TrackMix { track: id.0, level: *level }).collect();
+        let slots = slots_of(&tracks);
         let slot_or_the_first = |track: u32| slots.get(&track).copied().unwrap_or(0);
         let slot_if_listed = |track: u32| slots.get(&track).copied();
         let glide_frames: HashMap<u32, u32> =
@@ -243,7 +250,7 @@ impl Sequence {
         Self {
             notes,
             regions,
-            track_levels,
+            tracks,
             cycle,
             clock: Some(clock).filter(FrameClock::has_frames),
         }
@@ -253,7 +260,7 @@ impl Sequence {
         Self {
             notes: Vec::new(),
             regions: Vec::new(),
-            track_levels: Vec::new(),
+            tracks: Vec::new(),
             cycle: Cycle::OFF,
             clock: None,
         }
@@ -273,7 +280,7 @@ impl Sequence {
     }
 
     fn level_for(&self, slot: usize) -> f32 {
-        self.track_levels.get(slot).map_or(SILENT, |(_, level)| *level)
+        self.tracks.get(slot).map_or(SILENT, |mix| mix.level)
     }
 
     fn is_silent(&self, slot: usize) -> bool {
@@ -308,15 +315,15 @@ impl Sequence {
     }
 }
 
-fn slot_among(track_levels: &[(u32, f32)], track: u32) -> Option<usize> {
-    let place = track_levels.iter().position(|(id, _)| *id == track)?;
+fn slot_among(tracks: &[TrackMix], track: u32) -> Option<usize> {
+    let place = tracks.iter().position(|mix| mix.track == track)?;
     Some(place.min(LAST_SLOT))
 }
 
-fn slots_of(track_levels: &[(u32, f32)]) -> HashMap<u32, usize> {
-    let mut slots = HashMap::with_capacity(track_levels.len());
-    for (place, (track, _)) in track_levels.iter().enumerate() {
-        slots.entry(*track).or_insert(place.min(LAST_SLOT));
+fn slots_of(tracks: &[TrackMix]) -> HashMap<u32, usize> {
+    let mut slots = HashMap::with_capacity(tracks.len());
+    for (place, mix) in tracks.iter().enumerate() {
+        slots.entry(mix.track).or_insert(place.min(LAST_SLOT));
     }
     slots
 }
@@ -601,7 +608,7 @@ impl AudioProcessor {
         let (seq, position, strips) = (&self.sequence, self.position, &self.strips);
         let place_of = |key: NoteKey| seq.place_of(key);
         let heard_at_the_playhead = |key: NoteKey| seq.place_heard_at(key, position);
-        let rerouted = |route: Route, track: u32| strips.after_a_load(route, slot_among(&seq.track_levels, track));
+        let rerouted = |route: Route, track: u32| strips.after_a_load(route, slot_among(&seq.tracks, track));
         self.synth.retain(place_of, rerouted);
         self.one_note.retain(heard_at_the_playhead, rerouted);
         self.drums.retain(rerouted);
@@ -740,7 +747,7 @@ impl AudioProcessor {
 
     fn glide_levels(&mut self) {
         let seq = &self.sequence;
-        self.strips.glide_to(|slot| seq.level_for(slot), seq.track_levels.len());
+        self.strips.glide_to(|slot| seq.level_for(slot), seq.tracks.len());
     }
 
     fn step_on_round_the_cycle(&mut self) {
@@ -766,13 +773,13 @@ impl AudioProcessor {
 fn carried_levels(new: &Sequence, old: &Sequence, was: &[f32; LEVEL_SLOTS], nothing_sounding: bool) -> [f32; LEVEL_SLOTS] {
     std::array::from_fn(|slot| {
         let target = new.level_for(slot);
-        let before = new.track_levels.get(slot).and_then(|(track, _)| level_it_had(old, was, *track));
+        let before = new.tracks.get(slot).and_then(|mix| level_it_had(old, was, mix.track));
         if nothing_sounding { target } else { before.unwrap_or(target) }
     })
 }
 
 fn level_it_had(old: &Sequence, was: &[f32; LEVEL_SLOTS], track: u32) -> Option<f32> {
-    let old_slot = old.track_levels.iter().position(|(id, _)| *id == track)?;
+    let old_slot = old.tracks.iter().position(|mix| mix.track == track)?;
     (old_slot < LEVEL_SLOTS).then(|| was[old_slot])
 }
 
@@ -915,8 +922,12 @@ mod tests {
         assert_eq!(Played::of(Sound::DrumKit, Pad::OpenHat.pitch() + 1), None);
     }
 
-    fn with_levels(track_levels: &[(u32, f32)]) -> Sequence {
-        Sequence { track_levels: track_levels.to_vec(), ..Sequence::empty() }
+    fn with_levels(levels: &[(u32, f32)]) -> Sequence {
+        Sequence { tracks: mixes(levels), ..Sequence::empty() }
+    }
+
+    fn mixes(levels: &[(u32, f32)]) -> Vec<TrackMix> {
+        levels.iter().map(|&(track, level)| TrackMix { track, level }).collect()
     }
 
     #[test]
@@ -934,12 +945,13 @@ mod tests {
 
     #[test]
     fn every_track_beyond_the_last_level_slot_shares_it() {
-        let track_levels: Vec<(u32, f32)> = (0..LEVEL_SLOTS as u32 + 3).map(|id| (id + 10, 1.0)).collect();
-        let slots = slots_of(&track_levels);
-        assert_eq!(slot_among(&track_levels, 10), Some(0));
-        assert_eq!(slot_among(&track_levels, 10 + LEVEL_SLOTS as u32 + 2), Some(LAST_SLOT));
+        let levels: Vec<(u32, f32)> = (0..LEVEL_SLOTS as u32 + 3).map(|id| (id + 10, 1.0)).collect();
+        let tracks = mixes(&levels);
+        let slots = slots_of(&tracks);
+        assert_eq!(slot_among(&tracks, 10), Some(0));
+        assert_eq!(slot_among(&tracks, 10 + LEVEL_SLOTS as u32 + 2), Some(LAST_SLOT));
         assert_eq!(slots[&(10 + LEVEL_SLOTS as u32 + 2)], LAST_SLOT);
-        assert_eq!(slot_among(&track_levels, 3), None);
+        assert_eq!(slot_among(&tracks, 3), None);
     }
 
     const SAMPLE_RATE: u32 = 48_000;

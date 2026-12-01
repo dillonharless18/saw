@@ -133,11 +133,19 @@ export interface ClosedCard {
 
 export const NOT_KEPT: ClosedCard = { kept: undefined, broughtBack: false };
 
+const openCardState = ({ notApplied }: ProposalView): ProposalCardState => (notApplied === null ? "open" : "not-applied");
+
+const acceptedCardState = ({ standing }: AcceptedCard): ProposalCardState => (inEffect(standing) ? "accepted" : "undone");
+
+function closedCardState({ kept, broughtBack }: ClosedCard): ProposalCardState {
+  if (broughtBack) return "broughtBack";
+  return kept ? "setAside" : "discarded";
+}
+
 export function proposalCardState(open: ProposalView | null, accepted: AcceptedCard | undefined, closed: ClosedCard = NOT_KEPT): ProposalCardState {
-  if (open) return open.notApplied === null ? "open" : "not-applied";
-  if (accepted) return inEffect(accepted.standing) ? "accepted" : "undone";
-  if (closed.broughtBack) return "broughtBack";
-  return closed.kept ? "setAside" : "discarded";
+  if (open) return openCardState(open);
+  if (accepted) return acceptedCardState(accepted);
+  return closedCardState(closed);
 }
 
 export const closedCardOf = (id: number, setAside: readonly SetAsideView[], broughtBack: ReadonlySet<number>): ClosedCard => ({

@@ -1,3 +1,5 @@
+use std::cmp::Ordering;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AtTheEnd {
     WrapToTheStart,
@@ -43,13 +45,11 @@ impl Cycle {
 
     pub fn after(self, frame: u64) -> Step {
         let next = frame + 1;
-        if self.plays_at(next) {
-            return Step::On(next);
-        }
-        match self.at_the_end {
-            AtTheEnd::WrapToTheStart => Step::Wrap(self.start),
-            AtTheEnd::RunOn if next == self.end => Step::End(next),
-            AtTheEnd::RunOn => Step::On(next),
+        match (next.cmp(&self.end), self.at_the_end) {
+            (Ordering::Less, _) => Step::On(next),
+            (_, AtTheEnd::WrapToTheStart) => Step::Wrap(self.start),
+            (Ordering::Equal, AtTheEnd::RunOn) => Step::End(next),
+            (Ordering::Greater, AtTheEnd::RunOn) => Step::On(next),
         }
     }
 

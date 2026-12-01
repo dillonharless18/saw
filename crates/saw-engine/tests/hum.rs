@@ -70,11 +70,15 @@ impl HeardTake {
         note.start as f32 * 1_000.0 / self.rate as f32
     }
 
+    fn ms_from(&self, note: &SungNote, onset_ms: f32) -> f32 {
+        (self.onset_ms(note) - onset_ms).abs()
+    }
+
     fn at(&self, onset_ms: f32) -> Option<&SungNote> {
         self.notes
             .iter()
-            .filter(|note| (self.onset_ms(note) - onset_ms).abs() <= ONSET_TOLERANCE_MS)
-            .min_by(|a, b| (self.onset_ms(a) - onset_ms).abs().total_cmp(&(self.onset_ms(b) - onset_ms).abs()))
+            .filter(|note| self.ms_from(note, onset_ms) <= ONSET_TOLERANCE_MS)
+            .min_by(|a, b| self.ms_from(a, onset_ms).total_cmp(&self.ms_from(b, onset_ms)))
     }
 
     fn against(&self, tune: &[f32], onsets_ms: &[f32]) -> Vec<Option<(f32, f32)>> {
@@ -101,7 +105,7 @@ fn the_recorded_hum_gives_twinkle_twinkle_with_90_percent_of_its_notes_on_time_a
     let on_a_tune_note = heard
         .notes
         .iter()
-        .filter(|note| HUMMED_ONSETS_MS.iter().any(|onset| (heard.onset_ms(note) - onset).abs() <= ONSET_TOLERANCE_MS))
+        .filter(|note| HUMMED_ONSETS_MS.iter().any(|onset| heard.ms_from(note, *onset) <= ONSET_TOLERANCE_MS))
         .count();
     assert!(
         on_a_tune_note * 10 >= heard.notes.len() * 9,

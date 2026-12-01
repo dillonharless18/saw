@@ -1052,11 +1052,7 @@ impl Project {
         let mut ids_after = parts_after.iter().copied();
         for cut in cuts {
             match *cut {
-                Cut::Shortened { placement, ends_at } => {
-                    let (place, clip) = self.place_and_clip(placement.clip);
-                    let played = placement.clip_ticks(clip.length_ticks);
-                    changed.push((place, placement.clip, Some(Clip { length_ticks: ends_at - played.start, ..clip.clone() })));
-                }
+                Cut::Shortened { placement, ends_at } => changed.push(self.cut_down_to(placement, |played| played.start..ends_at)),
                 Cut::TakenOut { placement } => {
                     placements = without_placement(&placements, placement);
                     taken_out.push(placement.clip);
@@ -1072,9 +1068,7 @@ impl Project {
                     placements = with_placements_in_order(&placements, &[after_placed]);
                 }
                 Cut::Trimmed { placement, starts_at } => {
-                    let (place, clip) = self.place_and_clip(placement.clip);
-                    let played = placement.clip_ticks(clip.length_ticks);
-                    changed.push((place, placement.clip, Some(Clip { length_ticks: played.end - starts_at, ..clip.clone() })));
+                    changed.push(self.cut_down_to(placement, |played| starts_at..played.end));
                     placements = with_placements_in_order(&without_placement(&placements, placement), &[placement.trimmed_to(starts_at)]);
                 }
             }
@@ -1090,6 +1084,12 @@ impl Project {
     fn place_and_clip(&self, clip: ClipId) -> (usize, &Clip) {
         let place = self.place_of_clip(clip).expect("a placed clip is in the list");
         (place, self.clip(clip).expect("a placed clip is in the list"))
+    }
+
+    fn cut_down_to(&self, placement: ClipPlacement, kept: impl FnOnce(Range<u64>) -> Range<u64>) -> MaybeClipAt {
+        let (place, clip) = self.place_and_clip(placement.clip);
+        let kept = kept(placement.clip_ticks(clip.length_ticks));
+        (place, placement.clip, Some(Clip { length_ticks: kept.end - kept.start, ..clip.clone() }))
     }
 
     fn still_placed(&self, clip: ClipId, track: TrackId, its_placements: &[ClipPlacement]) -> bool {

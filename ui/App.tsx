@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { keyOutcome, runKeyAction, type KeyHandlers } from "./appKeys";
-import { clipsOf, notesStep, noteStep, splitAtThePlayhead } from "./clipCommands";
+import { clipsOf, noteStep, oneEditOfNotes, splitAtThePlayhead } from "./clipCommands";
 import {
   anyStartsFrom,
   barsInViewText,
@@ -674,7 +674,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         return;
       }
       const adds: AddNote[] = notes.map((note) => ({ type: "addNote", trackId, ...note }));
-      const result = handStep(notesStep(adds, clipsOf(latest.current.whole, trackId), lengthTicks));
+      const result = handStep(oneEditOfNotes(adds, clipsOf(latest.current.whole, trackId), lengthTicks));
       const remember = (made: EditResult) => {
         const step = made.project.doneSteps.at(-1);
         if (step !== undefined) selectionBeforeStep.current.set(step, selection);

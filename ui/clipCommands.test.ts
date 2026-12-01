@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { AddNote, ClipView } from "./bridge";
-import { notesStep, noteStep, splitAtThePlayhead } from "./clipCommands";
+import { noteStep, oneEditOfNotes, splitAtThePlayhead } from "./clipCommands";
 
 const BAR = 3_840;
 const VERSE = 4;
@@ -73,13 +73,13 @@ describe("the step that adds several notes by hand as one edit", () => {
   it("is the notes alone when a clip holds every tick they play", () => {
     const adds = [addAt(0), addAt(7 * BAR + 3 * QUARTER)];
 
-    expect(notesStep(adds, verseAndOutro, PROJECT_END)).toEqual({ type: "commands", commands: adds });
+    expect(oneEditOfNotes(adds, verseAndOutro, PROJECT_END)).toEqual({ type: "commands", commands: adds });
   });
 
   it("first fills the gaps over the span from the first note's start to the last one's end when it reaches bars with no clip", () => {
     const adds = [addAt(9 * BAR + QUARTER, 2 * QUARTER), addAt(9 * BAR)];
 
-    expect(notesStep(adds, verseAndOutro, PROJECT_END)).toEqual({
+    expect(oneEditOfNotes(adds, verseAndOutro, PROJECT_END)).toEqual({
       type: "commands",
       commands: [{ type: "fillGaps", trackId: KEYS, startTick: 9 * BAR, endTick: 9 * BAR + 3 * QUARTER }, ...adds],
     });
@@ -88,7 +88,7 @@ describe("the step that adds several notes by hand as one edit", () => {
   it("fills over the whole span when its notes sit in the clips on either side of a gap", () => {
     const adds = [addAt(7 * BAR), addAt(12 * BAR)];
 
-    expect(notesStep(adds, verseAndOutro, PROJECT_END)).toEqual({
+    expect(oneEditOfNotes(adds, verseAndOutro, PROJECT_END)).toEqual({
       type: "commands",
       commands: [{ type: "fillGaps", trackId: KEYS, startTick: 7 * BAR, endTick: 12 * BAR + QUARTER }, ...adds],
     });
@@ -97,19 +97,19 @@ describe("the step that adds several notes by hand as one edit", () => {
   it("is the notes alone when the last one rings on past the end of the project from a clip that reaches it", () => {
     const adds = [addAt(PROJECT_END - QUARTER, 2 * QUARTER)];
 
-    expect(notesStep(adds, verseAndOutro, PROJECT_END)).toEqual({ type: "commands", commands: adds });
+    expect(oneEditOfNotes(adds, verseAndOutro, PROJECT_END)).toEqual({ type: "commands", commands: adds });
   });
 
   it("fills only up to the end of the project", () => {
     const adds = [addAt(9 * BAR, 8 * BAR)];
 
-    expect(notesStep(adds, verseAndOutro, PROJECT_END)).toEqual({
+    expect(oneEditOfNotes(adds, verseAndOutro, PROJECT_END)).toEqual({
       type: "commands",
       commands: [{ type: "fillGaps", trackId: KEYS, startTick: 9 * BAR, endTick: PROJECT_END }, ...adds],
     });
   });
 
   it("is an empty edit with no fill when there are no notes", () => {
-    expect(notesStep([], [], PROJECT_END)).toEqual({ type: "commands", commands: [] });
+    expect(oneEditOfNotes([], [], PROJECT_END)).toEqual({ type: "commands", commands: [] });
   });
 });

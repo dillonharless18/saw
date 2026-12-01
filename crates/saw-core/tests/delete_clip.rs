@@ -221,7 +221,7 @@ fn claudes_delete_sets_an_open_proposal_aside_as_a_clip_change() {
 
     let made = keys.session.change_clip(ClipChange::Delete { track: "Keys", bar: 9 }).unwrap();
 
-    assert!(made.proposal_discarded);
+    assert_eq!(made.proposal_set_aside, Some(open.id));
     let newest = &keys.session.set_aside()[0];
     assert_eq!((&newest.proposal, newest.why), (&open, WhySetAside::ClipChange));
 }

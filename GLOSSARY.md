@@ -31,7 +31,7 @@ _Avoid_: Loop, lap, round
 ### Mixing
 
 **Effect**:
-A stage the stereo sound passes through and is changed by, such as the master limiter, and later the reverb. It is made when the engine starts, with all the memory it needs, so it never allocates while it plays. The code's shape for it is `Effect` in `saw-engine`.
+A stage the stereo sound passes through and is changed by, such as the master limiter and the reverb. It is made when the engine starts, with all the memory it needs, so it never allocates while it plays. The code's shape for it is `Effect` in `saw-engine`.
 _Avoid_: FX, processor, plugin (a plugin is one kind of effect)
 
 **Reverb**:

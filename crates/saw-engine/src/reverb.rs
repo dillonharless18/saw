@@ -196,7 +196,39 @@ impl DelayLine {
 }
 
 #[cfg(test)]
+pub(crate) mod given {
+    use super::ReverbSetting;
+    use crate::stereo::Stereo;
+
+    pub const HEARD: f32 = 1e-3;
+    pub const BELOW_HEARING: f32 = 1e-5;
+    pub const SMOOTH: f32 = 1e-3;
+    pub const STEP_MARGIN: f32 = 1.05;
+    pub const SMALL: ReverbSetting = ReverbSetting { size: 0.0, mix: 0.5 };
+    pub const LARGE: ReverbSetting = ReverbSetting { size: 1.0, mix: 0.5 };
+    pub const SILENT_MIX: ReverbSetting = ReverbSetting { size: 0.5, mix: 0.0 };
+    pub const LARGE_AND_LOUD: ReverbSetting = ReverbSetting { size: 1.0, mix: 1.0 };
+
+    pub fn last_heard(audio: &[Stereo]) -> usize {
+        audio.iter().rposition(|s| s.left.abs().max(s.right.abs()) > HEARD).unwrap_or(0)
+    }
+
+    pub fn largest_step(audio: &[Stereo]) -> f32 {
+        audio.windows(2).fold(0.0, |m, pair| m.max((pair[1].left - pair[0].left).abs()).max((pair[1].right - pair[0].right).abs()))
+    }
+
+    pub fn apart(a: &[Stereo], b: &[Stereo]) -> Vec<Stereo> {
+        a.iter().zip(b).map(|(a, b)| Stereo { left: a.left - b.left, right: a.right - b.right }).collect()
+    }
+
+    pub fn steps_allowed_after_a_change(unchanged: &[Stereo], from: ReverbSetting, to: ReverbSetting) -> f32 {
+        largest_step(unchanged) * (to.mix / from.mix).max(1.0) * STEP_MARGIN
+    }
+}
+
+#[cfg(test)]
 mod tests {
+    use super::given::*;
     use super::*;
     use crate::effect::through;
 
@@ -204,13 +236,6 @@ mod tests {
     const A_SECOND: usize = SAMPLE_RATE as usize;
     const A_TENTH: usize = A_SECOND / 10;
     const IMPULSE: Stereo = Stereo { left: 1.0, right: 1.0 };
-    const HEARD: f32 = 1e-3;
-    const BELOW_HEARING: f32 = 1e-5;
-    const SMALL: ReverbSetting = ReverbSetting { size: 0.0, mix: 0.5 };
-    const LARGE: ReverbSetting = ReverbSetting { size: 1.0, mix: 0.5 };
-    const SILENT_MIX: ReverbSetting = ReverbSetting { size: 0.5, mix: 0.0 };
-    const SMOOTH: f32 = 1e-3;
-    const STEP_MARGIN: f32 = 1.05;
     const ROUNDING: f32 = 1e-6;
 
     fn at(setting: ReverbSetting) -> Reverb {
@@ -233,18 +258,6 @@ mod tests {
 
     fn peak_of(audio: &[Stereo], side: impl Fn(Stereo) -> f32) -> f32 {
         audio.iter().fold(0.0, |m, &s| m.max(side(s).abs()))
-    }
-
-    fn last_heard(audio: &[Stereo]) -> usize {
-        audio.iter().rposition(|s| s.left.abs().max(s.right.abs()) > HEARD).unwrap_or(0)
-    }
-
-    fn largest_step(audio: &[Stereo]) -> f32 {
-        audio.windows(2).fold(0.0, |m, pair| m.max((pair[1].left - pair[0].left).abs()).max((pair[1].right - pair[0].right).abs()))
-    }
-
-    fn apart(a: &[Stereo], b: &[Stereo]) -> Vec<Stereo> {
-        a.iter().zip(b).map(|(a, b)| Stereo { left: a.left - b.left, right: a.right - b.right }).collect()
     }
 
     #[test]
@@ -308,12 +321,12 @@ mod tests {
 
     #[test]
     fn a_change_of_size_or_mix_while_ringing_glides_with_no_jump() {
-        for to in [SMALL, LARGE, SILENT_MIX, ReverbSetting { size: 1.0, mix: 1.0 }] {
+        for to in [SMALL, LARGE, SILENT_MIX, LARGE_AND_LOUD] {
             let (unchanged, changed) = ringing_then_changed(to);
             let difference = apart(&changed, &unchanged);
             assert!(peak(&difference) > HEARD, "{to:?} is heard");
             assert!(difference[0].left.abs().max(difference[0].right.abs()) < SMOOTH, "{to:?} starts from where it was");
-            let steps_allowed = largest_step(&unchanged) * (to.mix / ReverbSetting::AT_REST.mix).max(1.0) * STEP_MARGIN;
+            let steps_allowed = steps_allowed_after_a_change(&unchanged, ReverbSetting::AT_REST, to);
         assert!(largest_step(&changed) <= steps_allowed, "{to:?} steps by {} against {steps_allowed}", largest_step(&changed));
         }
     }

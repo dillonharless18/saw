@@ -681,7 +681,7 @@ impl AudioProcessor {
         self.advance_fade();
         if self.music_is_silent() {
             self.rewind_when_silent();
-            self.glide_gains();
+            self.glide_the_mix();
         } else {
             self.fill_the_strips_from_the_sequence();
         }
@@ -822,14 +822,14 @@ impl AudioProcessor {
         }
         self.playing = true;
         if self.nothing_is_sounding() {
-            self.settle_gains();
+            self.settle_the_mix();
         }
         self.sound_what_is_under_the_playhead();
     }
 
     fn load(&mut self, sequence: Box<Sequence>) {
         let old = std::mem::replace(&mut self.sequence, sequence);
-        self.carry_gains_over_from(&old);
+        self.carry_the_mix_over_from(&old);
         self.live.reroute(rerouted_after_a_load(&self.sequence, &self.strips));
         self.position = self.sequence.carried_from(&old, self.position);
         self.cue = self.cue.map(|cue| self.sequence.carried_from(&old, cue));
@@ -914,7 +914,7 @@ impl AudioProcessor {
         }
     }
 
-    fn carry_gains_over_from(&mut self, old: &Sequence) {
+    fn carry_the_mix_over_from(&mut self, old: &Sequence) {
         let seq = &self.sequence;
         let nothing_sounding = self.nothing_is_sounding();
         let gains = carried(seq, old, self.strips.gains(), nothing_sounding, |slot| seq.gains_for(slot));
@@ -931,7 +931,7 @@ impl AudioProcessor {
         self.music_is_silent() && self.live.is_silent()
     }
 
-    fn settle_gains(&mut self) {
+    fn settle_the_mix(&mut self) {
         let seq = &self.sequence;
         self.strips.settle_at(|slot| seq.gains_for(slot));
         self.strips.settle_sends_at(|slot| seq.send_for(slot));
@@ -981,7 +981,7 @@ impl AudioProcessor {
     fn fill_the_strips_from_the_sequence(&mut self) {
         self.start_due_notes();
         self.start_due_regions();
-        self.glide_gains();
+        self.glide_the_mix();
         let position = self.position;
         let chords = self.synth.next_samples(position);
         let one_note = self.one_note.next_samples(position);
@@ -1023,7 +1023,7 @@ impl AudioProcessor {
         }
     }
 
-    fn glide_gains(&mut self) {
+    fn glide_the_mix(&mut self) {
         let seq = &self.sequence;
         self.strips.glide_to(|slot| seq.gains_for(slot), seq.tracks.len());
         self.strips.glide_sends_to(|slot| seq.send_for(slot), seq.tracks.len());

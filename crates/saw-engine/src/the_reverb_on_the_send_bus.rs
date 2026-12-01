@@ -6,6 +6,7 @@ use crate::each_track_on_its_own_strip::{
     with_muted,
 };
 use crate::reverb::ReverbSetting;
+use crate::reverb::given::{BELOW_HEARING, LARGE, LARGE_AND_LOUD, SILENT_MIX, SMALL, SMOOTH, apart, last_heard, largest_step, steps_allowed_after_a_change};
 use crate::stereo::Stereo;
 use crate::{AudioProcessor, EngineHandle, Sequence, create_engine};
 
@@ -13,14 +14,7 @@ const A_SECOND: usize = SAMPLE_RATE as usize;
 const A_TENTH: usize = A_SECOND / 10;
 const PAST_THE_STOP_FADE: usize = A_SECOND / 20;
 const SENDING_ALL: f32 = 1.0;
-const BELOW_HEARING: f32 = 1e-5;
 const BELOW_FULL_SCALE: f32 = 1.0;
-const SMOOTH: f32 = 1e-3;
-const STEP_MARGIN: f32 = 1.05;
-const SMALL: ReverbSetting = ReverbSetting { size: 0.0, mix: 0.5 };
-const LARGE: ReverbSetting = ReverbSetting { size: 1.0, mix: 0.5 };
-const SILENT_MIX: ReverbSetting = ReverbSetting { size: 0.5, mix: 0.0 };
-const LARGE_AND_LOUD: ReverbSetting = ReverbSetting { size: 1.0, mix: 1.0 };
 const THREE_AND_A_HALF_BEATS_IN: u64 = 7 * BEAT;
 const TWO_SECONDS_IN: u64 = 2 * SAMPLE_RATE as u64;
 
@@ -78,28 +72,12 @@ impl Twins {
         let wet = played(&mut self.wet.1, frames);
         let dry = played(&mut self.dry.1, frames);
         assert!(peak(wet.iter().copied()) < BELOW_FULL_SCALE, "the limiter stays out of the way");
-        wet.iter().zip(&dry).map(|(wet, dry)| Stereo { left: wet.left - dry.left, right: wet.right - dry.right }).collect()
+        apart(&wet, &dry)
     }
 }
 
 fn peak_of(audio: &[Stereo]) -> f32 {
     peak(audio.iter().copied())
-}
-
-fn last_heard(audio: &[Stereo]) -> usize {
-    audio.iter().rposition(|s| s.left.abs().max(s.right.abs()) > HEARD).unwrap_or(0)
-}
-
-fn largest_step(audio: &[Stereo]) -> f32 {
-    audio.windows(2).fold(0.0, |m, pair| m.max((pair[1].left - pair[0].left).abs()).max((pair[1].right - pair[0].right).abs()))
-}
-
-fn louder_by(from: ReverbSetting, to: ReverbSetting) -> f32 {
-    (to.mix / from.mix).max(1.0)
-}
-
-fn apart(a: &[Stereo], b: &[Stereo]) -> Vec<Stereo> {
-    a.iter().zip(b).map(|(a, b)| Stereo { left: a.left - b.left, right: a.right - b.right }).collect()
 }
 
 fn assert_sends_nothing_and_is_heard_dry(processor: &mut AudioProcessor, frames: usize, label: &str) {
@@ -167,6 +145,8 @@ fn a_track_silenced_by_another_tracks_solo_sends_nothing_to_the_reverb() {
         engine.1.next_frame();
         assert_eq!(engine.1.strips.sent(), 0.0, "frame {at}");
     }
+    let soloed_sending = Twins::sending_against_not(sequence_of(&p), soloed).returned(HALF_A_SECOND);
+    assert!(peak_of(&soloed_sending) > HEARD, "the soloed track sends");
 }
 
 #[test]
@@ -177,8 +157,11 @@ fn the_tail_still_sounds_just_after_stop_then_dies_away_below_hearing() {
     told(&mut engine, EngineHandle::stop);
     played(&mut engine.1, PAST_THE_STOP_FADE);
 
-    let after_stop = played(&mut engine.1, 4 * A_SECOND);
-    assert_eq!(engine.1.strips.mixed(), Stereo::SILENCE, "the music itself has stopped");
+    let mut after_stop = Vec::new();
+    for at in 0..4 * A_SECOND {
+        after_stop.push(engine.1.next_frame());
+        assert_eq!(engine.1.strips.mixed(), Stereo::SILENCE, "frame {at}: the music itself has stopped");
+    }
     assert!(peak_of(&after_stop[..A_TENTH]) > HEARD, "the tail still sounds just after Stop");
     assert!(peak_of(&after_stop[3 * A_SECOND..]) < BELOW_HEARING, "then dies away below hearing");
 }
@@ -222,7 +205,7 @@ fn changing_size_or_mix_while_playing_makes_no_jump_in_the_output() {
         let difference = apart(&changed, &unchanged);
         assert!(peak_of(&difference) > HEARD, "{setting:?} is heard");
         assert!(peak_of(&difference[..1]) < SMOOTH, "{setting:?} starts from where it was");
-        let steps_allowed = largest_step(&unchanged) * louder_by(ReverbSetting::AT_REST, setting) * STEP_MARGIN;
+        let steps_allowed = steps_allowed_after_a_change(&unchanged, ReverbSetting::AT_REST, setting);
         assert!(largest_step(&changed) <= steps_allowed, "{setting:?} steps by {} against {steps_allowed}", largest_step(&changed));
     }
 }

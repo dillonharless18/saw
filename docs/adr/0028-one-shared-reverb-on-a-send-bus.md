@@ -18,7 +18,11 @@ reset.
 - **One reverb, on one send bus.** `Reverb`
   (`crates/saw-engine/src/reverb.rs`) is the second `Effect`. Its return
   joins the strips' sum on the master bus before the master gain; the
-  pad preview stays dry.
+  pad preview stays dry. The send bus is no more than the sum of the
+  strips' sends (`ChannelStrips::sent`), so the processor runs the
+  reverb on it (`next_reverb_return`): this amends ADR 26's "run by the
+  bus it sits on", since a bus value holding the reverb would only pass
+  the call on.
 - **The send is one gain per strip, after the fader and before the pan.**
   Each strip mixes its signal down to one side (`(left + right) / 2`)
   and sends it at a gain gliding to `level · send` with the strips'

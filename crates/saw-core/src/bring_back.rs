@@ -29,27 +29,38 @@ impl BringBackError {
 
     fn reason_worded(&self, named: &dyn Fn(&str) -> String) -> String {
         match self {
-            BringBackError::NotKept { kept, .. } if kept.is_empty() => "no proposals are set aside.".to_string(),
-            BringBackError::NotKept { id, kept } => {
-                let numbers: Vec<String> = kept.iter().map(u32::to_string).collect();
-                format!("no proposal numbered {id} is set aside. The ones set aside are {}.", join_with_and(&numbers))
-            }
+            BringBackError::NotKept { id, kept } => not_kept_words(*id, kept),
             BringBackError::NotesGone => "the notes it changed are no longer there".to_string(),
             BringBackError::TrackGone { name } => format!("the track {} is gone", named(name)),
-            BringBackError::PastTheEnd { first_bar, last_bar, length_bars } => {
-                let are = match (first_bar == last_bar, first_bar > length_bars) {
-                    (true, true) => "is past",
-                    (true, false) => "reaches past",
-                    (false, true) => "are past",
-                    (false, false) => "reach past",
-                };
-                format!("{} {are} the end of the project ({})", bar_span(*first_bar, *last_bar), bars_long(*length_bars))
-            }
+            BringBackError::PastTheEnd { first_bar, last_bar, length_bars } => past_the_end_words(*first_bar, *last_bar, *length_bars),
             BringBackError::WouldChangeNothing => "it would change nothing now".to_string(),
-            BringBackError::NoLongerApplies { label, reason } if label.as_str() == PLAIN => reason.clone(),
-            BringBackError::NoLongerApplies { label, reason } => format!("in variation {}, {reason}", named(label)),
+            BringBackError::NoLongerApplies { label, reason } => in_its_variation(label, reason, named),
         }
     }
+}
+
+fn not_kept_words(id: u32, kept: &[u32]) -> String {
+    if kept.is_empty() {
+        return "no proposals are set aside.".to_string();
+    }
+    let numbers: Vec<String> = kept.iter().map(u32::to_string).collect();
+    format!("no proposal numbered {id} is set aside. The ones set aside are {}.", join_with_and(&numbers))
+}
+
+fn past_the_end_words(first_bar: u32, last_bar: u32, length_bars: u32) -> String {
+    let one_bar = first_bar == last_bar;
+    let starts_past_the_end = first_bar > length_bars;
+    let are = match (one_bar, starts_past_the_end) {
+        (true, true) => "is past",
+        (true, false) => "reaches past",
+        (false, true) => "are past",
+        (false, false) => "reach past",
+    };
+    format!("{} {are} the end of the project ({})", bar_span(first_bar, last_bar), bars_long(length_bars))
+}
+
+fn in_its_variation(label: &str, reason: &str, named: &dyn Fn(&str) -> String) -> String {
+    if label == PLAIN { reason.to_string() } else { format!("in variation {}, {reason}", named(label)) }
 }
 
 impl fmt::Display for BringBackError {

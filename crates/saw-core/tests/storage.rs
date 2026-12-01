@@ -865,6 +865,9 @@ mod chat {
 }
 
 #[cfg(unix)]
+const BOTH_FILES: [&str; 2] = ["project.json", "chat.json"];
+
+#[cfg(unix)]
 fn saved_with_an_empty_chat(test: &str) -> PathBuf {
     let folder = song_folder(test);
     storage::save(&folder, &busy_project()).unwrap();
@@ -892,7 +895,7 @@ fn a_save_writes_inside_the_folder_whatever_is_left_at_its_unfinished_name() {
 
     assert_eq!(fs::read_to_string(&kept).unwrap(), "left alone\n");
     assert!(!never_made.exists());
-    for file in ["project.json", "chat.json"] {
+    for file in BOTH_FILES {
         assert!(fs::symlink_metadata(folder.join(file)).unwrap().file_type().is_file(), "{file}");
     }
     assert_eq!(storage::open(&folder).unwrap(), busy_project());
@@ -938,7 +941,7 @@ fn a_project_or_chat_file_that_is_a_pipe_is_refused_without_waiting() {
 fn a_project_or_chat_file_that_links_to_a_device_is_refused() {
     let folder = song_folder("file-links-to-a-device");
     fs::create_dir_all(&folder).unwrap();
-    for file in ["project.json", "chat.json"] {
+    for file in BOTH_FILES {
         std::os::unix::fs::symlink("/dev/null", folder.join(file)).unwrap();
     }
     assert!(matches!(storage::open(&folder), Err(StorageError::NotRead(_))));
@@ -950,7 +953,7 @@ fn a_project_or_chat_file_that_links_to_a_device_is_refused() {
 fn a_project_or_chat_file_that_links_to_an_ordinary_file_in_its_folder_opens_as_before() {
     let folder = saved_with_an_empty_chat("file-links-to-a-file");
     fs::create_dir_all(folder.join("kept")).unwrap();
-    for file in ["project.json", "chat.json"] {
+    for file in BOTH_FILES {
         fs::rename(folder.join(file), folder.join("kept").join(file)).unwrap();
         std::os::unix::fs::symlink(Path::new("kept").join(file), folder.join(file)).unwrap();
     }
@@ -1019,7 +1022,7 @@ fn a_project_or_chat_file_that_links_out_of_its_folder_is_not_read_and_a_save_ke
     let kept = (fs::read(other.join("project.json")).unwrap(), fs::read(other.join("chat.json")).unwrap());
     let shared = root.join("Shared.saw");
     fs::create_dir_all(&shared).unwrap();
-    for file in ["project.json", "chat.json"] {
+    for file in BOTH_FILES {
         std::os::unix::fs::symlink(Path::new("..").join("Other.saw").join(file), shared.join(file)).unwrap();
     }
 
@@ -1028,7 +1031,7 @@ fn a_project_or_chat_file_that_links_out_of_its_folder_is_not_read_and_a_save_ke
 
     storage::save_chat(&shared, &[], &[]).unwrap();
     storage::save(&shared, &busy_project()).unwrap();
-    for file in ["project.json", "chat.json"] {
+    for file in BOTH_FILES {
         assert!(fs::symlink_metadata(shared.join(file)).unwrap().is_file());
         let text = fs::read_to_string(shared.join(file)).unwrap();
         assert!(!text.contains("Private") && !text.contains("my own words"), "{text}");

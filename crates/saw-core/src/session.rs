@@ -294,6 +294,28 @@ pub enum Hearing {
 
 const NOTHING_CHANGED: &str = "nothing was changed: ";
 
+const STILL_OPEN: &str = "A change you proposed is still open: it has not been accepted or rejected, and the music is unchanged.";
+
+fn not_applied_words(reason: &str) -> String {
+    format!(" The user tried to accept it, and it could not be applied: {}.", kept_on_one_line_inside_the_context(reason))
+}
+
+fn tracks_changed_in_words(changed: &[String]) -> String {
+    match changed {
+        [] => String::new(),
+        [only] => format!(" It changes the track {only}."),
+        [first @ .., last] => format!(" It changes the tracks {} and {last}.", first.join(", ")),
+    }
+}
+
+fn variations_offered_in_words(open: &Proposal) -> String {
+    if open.variations.iter().any(|v| v.label == PLAIN) {
+        return String::new();
+    }
+    let labels: Vec<String> = open.variations.iter().map(|v| quoted_name(&v.label)).collect();
+    format!(" It offers variations {}; the user has selected {}.", labels.join(", "), quoted_name(&open.chosen().label))
+}
+
 fn on_which_track(track: Option<&str>) -> String {
     track.map_or("on any track".to_string(), |name| format!("on the track {}", quoted_name(name)))
 }
@@ -1105,38 +1127,23 @@ impl Session {
     }
 
     fn context_after(&self, selection_words: String, track_in_editor: Option<TrackId>) -> String {
-        let mut text = selection_words;
-        text.push_str(&self.project.tracks_in_words(track_in_editor));
-        let Some(proposal) = &self.proposal else {
-            return text;
-        };
-        text.push_str("A change you proposed is still open: it has not been accepted or rejected, and the music is unchanged.");
-        if let Some(reason) = self.not_applied() {
-            let reason = kept_on_one_line_inside_the_context(reason);
-            text.push_str(&format!(" The user tried to accept it, and it could not be applied: {reason}."));
-        }
-        let changed: Vec<String> = proposal
+        let tracks = self.project.tracks_in_words(track_in_editor);
+        let open = self.proposal.as_ref().map(|open| self.open_proposal_in_words(open)).unwrap_or_default();
+        format!("{selection_words}{tracks}{open}")
+    }
+
+    fn open_proposal_in_words(&self, open: &Proposal) -> String {
+        let not_applied = self.not_applied().map(not_applied_words).unwrap_or_default();
+        let changed: Vec<String> = open
             .chosen()
             .parts
             .iter()
-            .filter_map(|part| self.project.tracks().iter().find(|t| t.id == part.track))
+            .filter_map(|part| self.project.track_with(part.track))
             .map(|track| quoted_name(&track.name))
             .collect();
-        match changed.as_slice() {
-            [] => {}
-            [only] => text.push_str(&format!(" It changes the track {only}.")),
-            [first @ .., last] => text.push_str(&format!(" It changes the tracks {} and {last}.", first.join(", "))),
-        }
-        if proposal.variations.iter().all(|v| v.label != PLAIN) {
-            let labels: Vec<String> = proposal.variations.iter().map(|v| quoted_name(&v.label)).collect();
-            text.push_str(&format!(
-                " It offers variations {}; the user has selected {}.",
-                labels.join(", "),
-                quoted_name(&proposal.chosen().label)
-            ));
-        }
-        text.push('\n');
-        text
+        let changed = tracks_changed_in_words(&changed);
+        let offered = variations_offered_in_words(open);
+        format!("{STILL_OPEN}{not_applied}{changed}{offered}\n")
     }
 
     pub fn hearing(&self) -> Hearing {

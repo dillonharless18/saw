@@ -68,7 +68,7 @@ mod tests {
     use std::time::SystemTime;
 
     use super::{MAX_SET_ASIDE, MAX_SET_ASIDE_NOTES, SetAside, WhySetAside, kept_with_newest};
-    use crate::{Changed, ClipId, Note, NoteId, NoteRef, Part, Proposal, Takes, TrackId, Variation};
+    use crate::{Changed, ClipId, Note, NoteId, NoteRef, Part, Picks, Proposal, Takes, TrackId, Variation};
 
     fn adding_and_removing(id: u32, added: usize, removed: usize) -> SetAside {
         let part = Part {
@@ -86,7 +86,7 @@ mod tests {
         let proposal = Proposal {
             id,
             variations: vec![Variation { label: String::new(), parts: vec![part] }],
-            selected: 0,
+            picks: Picks::default(),
         };
         SetAside::new(proposal, WhySetAside::Rejected, SystemTime::UNIX_EPOCH)
     }

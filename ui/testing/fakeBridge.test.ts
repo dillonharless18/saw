@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { EditResult, NoteView, NotesWrite, ProposedNote, SavedChatEntry, VariationView } from "../bridge";
+import type { EditResult, NoteView, NotesWrite, ProposalPart, ProposedNote, SavedChatEntry } from "../bridge";
 import { createFakeBridge, emptyProject, settingsAsked, track } from "./fakeBridge";
 
 const note = (pitch: number): ProposedNote => ({ pitch, startTick: 0, durationTicks: 240, velocity: 100 });
@@ -20,11 +20,15 @@ const twoTracks = {
 };
 const write = (asked: Partial<NotesWrite> = {}): NotesWrite => ({ track: "Synth", startBar: 1, endBar: 1, notes: "", ...asked });
 
-const notesOfKind = (variation: VariationView, kind: string) =>
-  variation.tracks.flatMap((row) => row.kinds).reduce((sum, count) => sum + (count.kind === kind ? count.notes : 0), 0);
+type Fake = ReturnType<typeof createFakeBridge>;
 
-const counts = (variations: readonly VariationView[] | undefined) =>
-  variations?.map((variation) => ({ label: variation.label, added: notesOfKind(variation, "new"), removed: notesOfKind(variation, "removed") }));
+const sumOf = (parts: readonly ProposalPart[], count: (part: ProposalPart) => number) => parts.reduce((sum, part) => sum + count(part), 0);
+
+const counts = (fake: Fake) =>
+  fake.openProposal?.variations.map(({ label }) => {
+    const parts = fake.partsOf.get(label) ?? [];
+    return { label, added: sumOf(parts, (part) => part.added.length), removed: sumOf(parts, (part) => part.removed.length) };
+  });
 
 function refusalOf(call: () => unknown): unknown {
   try {
@@ -55,8 +59,9 @@ describe("the fake bridge's writeNotes", () => {
     expect(result.project).toEqual({ ...twoTracks, proposal: fake.openProposal });
     expect(fake.openProposal).toEqual({
       id: 1,
-      variations: [{ label: "", tracks: [{ name: "Bass", notes: 3, kinds: [{ kind: "new", notes: 2 }, { kind: "removed", notes: 1 }] }] }],
-      selected: 0,
+      variations: [{ label: "" }],
+      pickedForAll: 0,
+      tracks: [{ trackId: 2, picked: 0, name: "Bass", notes: 3, kinds: [{ kind: "new", notes: 2 }, { kind: "removed", notes: 1 }] }],
       parts: [{ ...fake.nextProposal, trackId: 2 }],
       hearing: "proposal",
       notApplied: null,
@@ -89,7 +94,7 @@ describe("the fake bridge's writeNotes", () => {
 
     await fake.writeNotes(write({ track: "Bass", into: 1 }));
 
-    expect(counts(fake.openProposal?.variations)).toEqual([{ label: "", added: 4, removed: 2 }]);
+    expect(counts(fake)).toEqual([{ label: "", added: 4, removed: 2 }]);
     expect(fake.openProposal?.parts.map((part) => part.trackId)).toEqual([1, 2]);
   });
 
@@ -100,7 +105,7 @@ describe("the fake bridge's writeNotes", () => {
 
     await fake.writeNotes(write({ into: 1 }));
 
-    expect(counts(fake.openProposal?.variations)).toEqual([{ label: "", added: 1, removed: 0 }]);
+    expect(counts(fake)).toEqual([{ label: "", added: 1, removed: 0 }]);
     expect(fake.openProposal?.parts).toEqual([{ ...fake.nextProposal, trackId: 1 }]);
   });
 
@@ -111,7 +116,7 @@ describe("the fake bridge's writeNotes", () => {
 
     await fake.writeNotes(write({ variation: "B", into: 1 }));
 
-    expect(counts(fake.openProposal?.variations)).toEqual([
+    expect(counts(fake)).toEqual([
       { label: "A", added: 1, removed: 0 },
       { label: "B", added: 2, removed: 0 },
     ]);
@@ -127,7 +132,7 @@ describe("the fake bridge's writeNotes", () => {
 
     await fake.writeNotes(write({ variation: "A", into: 1 }));
 
-    expect(counts(fake.openProposal?.variations)).toEqual([
+    expect(counts(fake)).toEqual([
       { label: "A", added: 3, removed: 0 },
       { label: "B", added: 1, removed: 0 },
     ]);
@@ -165,6 +170,51 @@ describe("the fake bridge's writeNotes", () => {
   });
 });
 
+describe("the fake bridge's pickVariation", () => {
+  async function busyAndSparseOnBothTracks() {
+    const fake = proposing(1);
+    for (const [variation, track, added] of [
+      ["Busy", "Synth", [note(60), note(62)]],
+      ["Busy", "Bass", [note(40)]],
+      ["Sparse", "Synth", [note(64)]],
+      ["Sparse", "Bass", []],
+    ] as const) {
+      fake.nextProposal = { ...fake.nextProposal, added: [...added] };
+      await fake.writeNotes(write({ track, variation, into: fake.openProposal?.id ?? null }));
+    }
+    return fake;
+  }
+
+  it("takes a track's part from the variation picked for it and leaves the other tracks' parts", async () => {
+    const fake = await busyAndSparseOnBothTracks();
+
+    await fake.pickVariation(1, 2, 1);
+
+    expect(fake.openProposal?.parts.map((part) => [part.trackId, part.added.length])).toEqual([
+      [1, 2],
+      [2, 0],
+    ]);
+    expect(fake.openProposal?.tracks.map(({ trackId, picked, notes }) => [trackId, picked, notes])).toEqual([
+      [1, 0, 2],
+      [2, 1, 0],
+    ]);
+    expect(fake.openProposal?.pickedForAll).toBeNull();
+    expect(fake.pickCalls).toEqual([{ trackId: 2, index: 1 }]);
+  });
+
+  it("picks for every track with no track, and by names through pickVariationNamed", async () => {
+    const fake = await busyAndSparseOnBothTracks();
+    await fake.pickVariation(1, 2, 1);
+
+    await fake.pickVariation(1, null, 1);
+    expect(fake.openProposal?.pickedForAll).toBe(1);
+
+    const picked = await fake.pickVariationNamed("Bass", "Busy");
+    expect(picked.project.proposal?.tracks.map((row) => row.picked)).toEqual([1, 0]);
+    await expect(fake.pickVariationNamed("Bass", "Loud")).rejects.toMatch(/no variation "Loud"/);
+  });
+});
+
 describe("the fake bridge's acceptProposal", () => {
   it("keeps a proposal it refuses open, saying why, as the core does", async () => {
     const fake = proposing(2, 1);
@@ -185,7 +235,7 @@ describe("the fake bridge's transformNotes", () => {
     await fake.transformNotes({ notes: null, track: "Synth", startBar: 1, endBar: 1, transform: { type: "transpose", semitones: 1 } });
     await fake.writeNotes(write({ track: "Bass", into: 1 }));
 
-    expect(counts(fake.openProposal?.variations)).toEqual([{ label: "", added: 2, removed: 0 }]);
+    expect(counts(fake)).toEqual([{ label: "", added: 2, removed: 0 }]);
     expect(fake.openProposal?.parts.map((part) => part.trackId)).toEqual([1, 2]);
   });
 });

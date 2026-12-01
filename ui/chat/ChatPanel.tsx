@@ -13,6 +13,7 @@ import {
   type SetAsideView,
   type SettingsResult,
   type SoundView,
+  type TrackId,
 } from "../bridge";
 import { notesIn } from "../selection";
 import { messageOf } from "../errors";
@@ -96,7 +97,7 @@ export interface ChatPanelProps {
   onAccept(): void;
   onReject(): void;
   onHear(side: Hearing): void;
-  onSelectVariation(index: number): void;
+  onPickVariation(trackId: TrackId | null, index: number): void;
 }
 
 interface CurrentEntryProps {
@@ -166,7 +167,7 @@ export function ChatPanel({
   onAccept,
   onReject,
   onHear,
-  onSelectVariation,
+  onPickVariation,
 }: ChatPanelProps) {
   const [key, setKey] = useState<ApiKey>({ status: "loading" });
   const [keyDraft, setKeyDraft] = useState("");
@@ -264,6 +265,7 @@ export function ChatPanel({
         setBroughtBack((already) => new Set(already).add(from));
         onProposed(project);
       },
+      onPicked: (project) => reportProject.current(project),
     });
   }, [bridge, scales, sounds]);
 
@@ -389,7 +391,7 @@ export function ChatPanel({
     conversationLength,
     keyReady: key.status === "ready",
   };
-  const answers: ProposalAnswers = { onAccept, onReject, onHear, onSelect: onSelectVariation };
+  const answers: ProposalAnswers = { onAccept, onReject, onHear, onPick: onPickVariation };
   const runDraftKey: Record<DraftKeyAction, (box: HTMLTextAreaElement) => void> = {
     send: () => send(),
     acceptProposal: () => onAccept(),

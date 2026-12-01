@@ -1,7 +1,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { KindOfChangeView, ProposalView, SavedChatEntry, SetAsideView, TrackRow } from "../bridge";
+import type { KindOfChangeView, PickRow, ProposalView, SavedChatEntry, SetAsideView, TrackRow } from "../bridge";
 import { KINDS_OF_CHANGE } from "../testing/fakeBridge";
 import { EarlierConversation, sameKinds } from "./EarlierConversation";
 import { NO_ROWS_SEEN, notesChanged, rowsSeen, savedEntry, type AcceptedCard, type ClosedCard } from "./entries";
@@ -15,25 +15,34 @@ const BUSY: TrackRow[] = [
 ];
 const SPARSE: TrackRow[] = [{ name: "Bass", notes: 1, kinds: [{ kind: "removed", notes: 1 }] }];
 
-const offering = (selected: number): ProposalView => ({
+const BASS = 2;
+const DRUMS = 3;
+const picked = (row: TrackRow, trackId: number, index: number): PickRow => ({ ...row, trackId, picked: index });
+const DRUMS_UNCHANGED: TrackRow = { name: "Drums", notes: 0, kinds: [] };
+const PICKS: Record<string, { pickedForAll: number | null; tracks: PickRow[] }> = {
+  busy: { pickedForAll: 0, tracks: [picked(BUSY[0], BASS, 0), picked(BUSY[1], DRUMS, 0)] },
+  sparse: { pickedForAll: 1, tracks: [picked(SPARSE[0], BASS, 1), picked(DRUMS_UNCHANGED, DRUMS, 1)] },
+  mixed: { pickedForAll: null, tracks: [picked(BUSY[0], BASS, 0), picked(DRUMS_UNCHANGED, DRUMS, 1)] },
+};
+const PICKED_BY_TAB = ["busy", "sparse"];
+
+const offeringPicked = (picks: keyof typeof PICKS): ProposalView => ({
   id: 1,
-  variations: [
-    { label: "Busy", tracks: BUSY },
-    { label: "Sparse", tracks: SPARSE },
-  ],
-  selected,
+  variations: [{ label: "Busy" }, { label: "Sparse" }],
+  ...PICKS[picks],
   parts: [],
   hearing: "proposal",
   notApplied: null,
 });
 
-const keptOffering = (selected: number): SetAsideView => ({
-  id: 1,
-  why: "rejected",
-  selected,
-  variations: offering(selected).variations,
-  cantBringBack: null,
-});
+const offering = (tab: number): ProposalView => offeringPicked(PICKED_BY_TAB[tab]);
+
+const keptPicked = (picks: keyof typeof PICKS): SetAsideView => {
+  const { id, variations, pickedForAll, tracks } = offeringPicked(picks);
+  return { id, why: "rejected", variations, pickedForAll, tracks, cantBringBack: null };
+};
+
+const keptOffering = (tab: number): SetAsideView => keptPicked(PICKED_BY_TAB[tab]);
 
 const accepted = (standing: AcceptedCard["standing"], tracks: readonly TrackRow[] | undefined): AcceptedCard => ({
   variation: null,
@@ -51,7 +60,7 @@ function shown(card: Partial<Parameters<typeof ProposalCard>[0]>, kinds: readonl
 
 const header = (card: HTMLElement) => card.querySelector("p")?.textContent;
 
-const rows = (card: HTMLElement) => within(card).queryAllByRole("listitem").map((row) => row.textContent);
+const rows = (card: HTMLElement) => within(card).queryAllByRole("listitem").map((row) => (row.querySelector("span") ?? row).textContent);
 
 const BUSY_ROWS = ["Bass: 4 notes · 3 moved, 2 louder", "Drums: 2 notes · 2 on another pad"];
 
@@ -63,11 +72,25 @@ describe("a proposal card's rows", () => {
     expect(rows(card)).toEqual(BUSY_ROWS);
   });
 
-  it("shows the rows and total of the variation whose tab is chosen", () => {
+  it("shows the rows and total of the variation whose tab is chosen, a track it leaves alone as unchanged", () => {
     const card = shown({ open: offering(1) });
 
     expect(header(card)).toBe("Proposed change: 1 note changed.");
-    expect(rows(card)).toEqual(["Bass: 1 note · 1 removed"]);
+    expect(rows(card)).toEqual(["Bass: 1 note · 1 removed", "Drums: unchanged"]);
+  });
+
+  it("totals the parts picked track by track, counting only the tracks they change", () => {
+    const card = shown({ open: offeringPicked("mixed") });
+
+    expect(header(card)).toBe("Proposed change: 4 notes changed.");
+    expect(rows(card)).toEqual(["Bass: 4 notes · 3 moved, 2 louder", "Drums: unchanged"]);
+  });
+
+  it("shows a set-aside proposal picked track by track as picked by track, with the rows it changes", () => {
+    const card = shown({ closed: { kept: keptPicked("mixed"), broughtBack: false, seen: undefined } });
+
+    expect(header(card)).toBe("Proposed change: variations picked by track from 2, 4 notes changed.");
+    expect(rows(card)).toEqual(["Bass: 4 notes · 3 moved, 2 louder"]);
   });
 
   it("shows a set-aside proposal's chosen variation's rows", () => {
@@ -128,12 +151,59 @@ describe("a proposal card's rows", () => {
   });
 });
 
+describe("picking a variation on a proposal card", () => {
+  const picksOn = (card: HTMLElement, name: string) => within(card).getByRole("group", { name: `Variation for ${name}` });
+  const pressed = (group: HTMLElement) =>
+    within(group)
+      .getAllByRole("button")
+      .filter((button) => button.getAttribute("aria-pressed") === "true")
+      .map((button) => button.textContent);
+
+  it("gives each track's row a button per variation, labelled as the tabs are, the one picked for it pressed", () => {
+    const card = shown({ open: offeringPicked("mixed") });
+
+    expect(within(picksOn(card, "Bass")).getAllByRole("button").map((button) => button.textContent)).toEqual(["1 Busy", "2 Sparse"]);
+    expect([pressed(picksOn(card, "Bass")), pressed(picksOn(card, "Drums"))]).toEqual([["1 Busy"], ["2 Sparse"]]);
+  });
+
+  it("picks for that track from a row, and for every track from a tab", async () => {
+    const picks: [number | null, number][] = [];
+    const card = shown({ open: offeringPicked("mixed"), onPick: (trackId, index) => picks.push([trackId, index]) });
+
+    within(picksOn(card, "Drums")).getByRole("button", { name: "1 Busy" }).click();
+    within(card).getByRole("tab", { name: "2 Sparse" }).click();
+
+    expect(picks).toEqual([
+      [DRUMS, 0],
+      [null, 1],
+    ]);
+  });
+
+  it("selects a tab only while every track takes that variation", () => {
+    const selected = (card: HTMLElement) => within(card).getAllByRole("tab").map((tab) => tab.getAttribute("aria-selected"));
+
+    expect(selected(shown({ open: offeringPicked("mixed") }))).toEqual(["false", "false"]);
+    cleanup();
+    expect(selected(shown({ open: offering(1) }))).toEqual(["false", "true"]);
+  });
+
+  it("has no buttons on its rows when it offers no variations", () => {
+    const plain: ProposalView = { ...offering(0), variations: [{ label: "" }] };
+
+    expect(within(shown({ open: plain })).queryAllByRole("group", { name: /^Variation for/ })).toEqual([]);
+  });
+});
+
 describe("the rows last seen for each proposal", () => {
   it("are the open proposal's chosen variation's and each set-aside one's", () => {
     const seen = rowsSeen(NO_ROWS_SEEN, offering(0), [{ ...keptOffering(1), id: 2 }]);
 
     expect(seen.get(1)).toEqual(BUSY);
     expect(seen.get(2)).toEqual(SPARSE);
+  });
+
+  it("are the rows the picks change, without the picks", () => {
+    expect(rowsSeen(NO_ROWS_SEEN, offeringPicked("mixed"), []).get(1)).toEqual([BUSY[0]]);
   });
 
   it("follow the chosen tab, and stay once the proposal is no longer shown", () => {

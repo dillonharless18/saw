@@ -1,0 +1,88 @@
+use crate::TrackId;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Picks {
+    every_track: usize,
+    by_track: Vec<(TrackId, usize)>,
+}
+
+impl Picks {
+    pub fn every_track(variation: usize) -> Picks {
+        Picks { every_track: variation, by_track: Vec::new() }
+    }
+
+    pub fn of(&self, track: TrackId) -> usize {
+        self.by_track.iter().find(|(picked, _)| *picked == track).map_or(self.every_track, |&(_, variation)| variation)
+    }
+
+    pub fn with(self, track: Option<TrackId>, variation: usize) -> Picks {
+        let Some(track) = track else {
+            return Picks::every_track(variation);
+        };
+        let others = self.by_track.into_iter().filter(|(picked, _)| *picked != track);
+        let own = (variation != self.every_track).then_some((track, variation));
+        Picks { every_track: self.every_track, by_track: others.chain(own).collect() }
+    }
+
+    pub fn shared_by(&self, tracks: &[TrackId]) -> Option<usize> {
+        let mut picked = tracks.iter().map(|&track| self.of(track));
+        let first = picked.next().unwrap_or(self.every_track);
+        picked.all(|variation| variation == first).then_some(first)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Picks;
+    use crate::TrackId;
+
+    const DRUMS: TrackId = TrackId(1);
+    const BASS: TrackId = TrackId(2);
+    const KEYS: TrackId = TrackId(3);
+
+    #[test]
+    fn every_track_takes_the_first_variation_until_one_is_picked() {
+        let picks = Picks::default();
+
+        assert_eq!((picks.of(DRUMS), picks.of(BASS)), (0, 0));
+        assert_eq!(picks.shared_by(&[DRUMS, BASS]), Some(0));
+    }
+
+    #[test]
+    fn a_pick_on_one_track_changes_only_that_track() {
+        let picks = Picks::default().with(Some(BASS), 2);
+
+        assert_eq!((picks.of(DRUMS), picks.of(BASS), picks.of(KEYS)), (0, 2, 0));
+        assert_eq!(picks.shared_by(&[DRUMS, BASS]), None);
+        assert_eq!(picks.shared_by(&[BASS]), Some(2));
+    }
+
+    #[test]
+    fn a_pick_for_every_track_replaces_each_track_s_own() {
+        let picks = Picks::default().with(Some(BASS), 2).with(Some(DRUMS), 1).with(None, 1);
+
+        assert_eq!(picks, Picks::every_track(1));
+    }
+
+    #[test]
+    fn a_track_picked_back_to_what_every_track_takes_keeps_no_pick_of_its_own() {
+        let picks = Picks::every_track(1).with(Some(BASS), 2).with(Some(BASS), 1);
+
+        assert_eq!(picks, Picks::every_track(1));
+    }
+
+    #[test]
+    fn a_track_picked_again_keeps_only_its_latest_pick() {
+        let picks = Picks::default().with(Some(BASS), 2).with(Some(BASS), 1);
+
+        assert_eq!(picks.of(BASS), 1);
+        assert_eq!(picks.shared_by(&[DRUMS, BASS, KEYS]), None);
+    }
+
+    #[test]
+    fn a_track_added_later_takes_what_every_track_takes() {
+        let picks = Picks::every_track(2).with(Some(DRUMS), 0);
+
+        assert_eq!(picks.of(KEYS), 2);
+    }
+}

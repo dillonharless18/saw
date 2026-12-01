@@ -37,19 +37,19 @@ fn writing_notes_opens_a_proposal_and_leaves_the_project_alone() {
 
     assert_eq!(summary(s.project()), before);
     assert_eq!(
-        proposal.chosen().parts[0].removed,
+        proposal.picked()[0].removed,
         refs(s.project())[..2],
         "it would replace the two notes that start in bar 3, and nothing in bar 4"
     );
     assert_eq!(
-        proposal.chosen().parts[0].added,
+        proposal.picked()[0].added,
         [
             Note::new(C4, BAR_3, 480, 100),
             Note::new(62, BAR_3 + 480, 480, 90),
             Note::new(E4, BAR_3 + QUARTER, QUARTER, 100),
         ]
     );
-    assert_eq!((proposal.chosen().parts[0].start_tick, proposal.chosen().parts[0].end_tick), (BAR_3, BAR_3 + BAR));
+    assert_eq!((proposal.picked()[0].start_tick, proposal.picked()[0].end_tick), (BAR_3, BAR_3 + BAR));
     assert_eq!(s.proposal(), Some(&proposal));
 }
 
@@ -166,8 +166,8 @@ fn a_new_proposal_replaces_the_open_one_under_a_new_id() {
 fn writing_no_notes_proposes_clearing_the_bars() {
     let mut s = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
     let proposal = write_over_bars(&mut s, "Synth", 3, 4, "").unwrap().clone();
-    assert_eq!(proposal.chosen().parts[0].removed.len(), 3);
-    assert_eq!(proposal.chosen().parts[0].added, []);
+    assert_eq!(proposal.picked()[0].removed.len(), 3);
+    assert_eq!(proposal.picked()[0].added, []);
     s.accept(proposal.id).unwrap();
     assert_eq!(summary(s.project()), []);
 
@@ -379,7 +379,7 @@ fn an_unlabelled_write_is_a_proposal_with_one_variation() {
     let mut s = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
     let proposal = write_over_bars(&mut s, "Synth", 3, 3, BAR_3_REWRITE).unwrap();
     assert_eq!(proposal.variations.len(), 1);
-    assert_eq!(proposal.selected, 0);
+    assert_eq!(proposal.picked_for_every_track(), Some(0));
 }
 
 #[test]
@@ -389,7 +389,7 @@ fn labelled_writes_into_the_open_proposal_collect_as_its_variations() {
 
     assert_eq!(proposal.id, id);
     assert_eq!(labels(&s), ["busy", "sparse", "high"]);
-    assert_eq!(proposal.selected, 0, "the first stays selected while the others arrive");
+    assert_eq!(proposal.picked_for_every_track(), Some(0), "the first stays selected while the others arrive");
     assert_eq!(s.hearing(), Hearing::Proposal);
     assert_eq!(
         summary(&s.audible()),
@@ -408,12 +408,12 @@ fn selecting_a_variation_changes_what_is_shown_and_heard_but_not_the_project() {
     let (mut s, id) = three_variations_of_bar_3_and_their_proposal_id();
     let original = summary(s.project());
 
-    assert!(s.select_variation(id, 1));
-    assert_eq!(s.proposal().unwrap().selected, 1);
+    assert!(s.pick_variation(id, None, 1));
+    assert_eq!(s.proposal().unwrap().picked_for_every_track(), Some(1));
     assert_eq!(summary(&s.audible()), fixture_with_bar_3_replaced_by(vec![(C4, BAR_3, 2 * QUARTER, 100)]));
 
     s.hear(Hearing::Original);
-    assert!(s.select_variation(id, 2));
+    assert!(s.pick_variation(id, None, 2));
     assert_eq!(s.hearing(), Hearing::Proposal, "picking one while listening to the original switches to the proposal");
     assert_eq!(summary(&s.audible()), fixture_with_bar_3_replaced_by(vec![(72, BAR_3, QUARTER, 100)]));
 
@@ -426,20 +426,20 @@ fn selecting_a_variation_that_is_not_there_changes_nothing() {
     let (mut s, id) = three_variations_of_bar_3_and_their_proposal_id();
     s.hear(Hearing::Original);
 
-    assert!(!s.select_variation(id, 3));
-    assert!(!s.select_variation(id + 1, 1), "a pick meant for a proposal that is no longer the open one");
-    assert_eq!(s.proposal().unwrap().selected, 0);
+    assert!(!s.pick_variation(id, None, 3));
+    assert!(!s.pick_variation(id + 1, None, 1), "a pick meant for a proposal that is no longer the open one");
+    assert_eq!(s.proposal().unwrap().picked_for_every_track(), Some(0));
     assert_eq!(s.hearing(), Hearing::Original);
 
     let mut none = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
-    assert!(!none.select_variation(1, 0));
+    assert!(!none.pick_variation(1, None, 0));
 }
 
 #[test]
 fn accepting_applies_only_the_selected_variation_as_one_undo_step() {
     let (mut s, id) = three_variations_of_bar_3_and_their_proposal_id();
     let original = summary(s.project());
-    s.select_variation(id, 1);
+    s.pick_variation(id, None, 1);
 
     s.accept(id).unwrap().expect("the proposal was open");
 
@@ -453,25 +453,25 @@ fn accepting_applies_only_the_selected_variation_as_one_undo_step() {
 #[test]
 fn writing_a_label_again_replaces_that_variation_in_place() {
     let (mut s, id) = three_variations_of_bar_3_and_their_proposal_id();
-    s.select_variation(id, 1);
+    s.pick_variation(id, None, 1);
 
     write_variation_of_synth_bar_3(&mut s, "sparse", Some(id), "3.1.000 E4 1/1 v100").unwrap();
 
     assert_eq!(labels(&s), ["busy", "sparse", "high"]);
-    assert_eq!(s.proposal().unwrap().selected, 1);
+    assert_eq!(s.proposal().unwrap().picked_for_every_track(), Some(1));
     assert_eq!(s.proposal().unwrap().variations[1].parts[0].added, [Note::new(E4, BAR_3, 4 * QUARTER, 100)]);
 }
 
 #[test]
 fn a_variation_for_a_proposal_that_is_not_open_starts_a_new_one() {
     let (mut s, old) = three_variations_of_bar_3_and_their_proposal_id();
-    s.select_variation(old, 2);
+    s.pick_variation(old, None, 2);
     s.hear(Hearing::Original);
 
     let fresh = write_variation_of_synth_bar_3(&mut s, "again", None, SPARSE).unwrap().clone();
     assert_ne!(fresh.id, old, "no target at all: a fresh proposal");
     assert_eq!(labels(&s), ["again"]);
-    assert_eq!(fresh.selected, 0);
+    assert_eq!(fresh.picked_for_every_track(), Some(0));
     assert_eq!(s.hearing(), Hearing::Proposal);
 
     let newer = write_variation_of_synth_bar_3(&mut s, "b", Some(old), BUSY).unwrap().id;
@@ -499,7 +499,7 @@ fn a_write_with_no_label_is_not_put_among_variations_and_the_model_is_told_their
 #[test]
 fn a_variation_that_cannot_be_used_leaves_the_others_as_they_were() {
     let (mut s, id) = three_variations_of_bar_3_and_their_proposal_id();
-    s.select_variation(id, 1);
+    s.pick_variation(id, None, 1);
     let before = s.proposal().unwrap().clone();
 
     write_variation_of_synth_bar_3(&mut s, "broken", Some(id), "3.1.000 H4 1/4 v100").unwrap_err();
@@ -534,7 +534,7 @@ fn variations_can_cover_different_bars() {
     })
     .unwrap();
 
-    s.select_variation(id, 1);
+    s.pick_variation(id, None, 1);
     s.accept(id).unwrap();
 
     assert_eq!(
@@ -598,7 +598,7 @@ fn the_chat_context_says_nothing_about_proposals_when_none_is_open() {
 #[test]
 fn the_chat_context_names_the_open_variations_and_the_one_selected() {
     let (mut s, id) = three_variations_of_bar_3_and_their_proposal_id();
-    s.select_variation(id, 1);
+    s.pick_variation(id, None, 1);
     let selection = [refs(s.project())[0]];
 
     let context = s.chat_context(&selection, None);
@@ -652,7 +652,7 @@ fn note_counts_of_bass_and_drums(s: &Session, bass: TrackId, drums: TrackId) -> 
 }
 
 fn tracks_the_selected_variation_changes(s: &Session) -> Vec<TrackId> {
-    s.proposal().unwrap().chosen().parts.iter().map(|part| part.track).collect()
+    s.proposal().unwrap().picked().iter().map(|part| part.track).collect()
 }
 
 #[test]
@@ -754,7 +754,7 @@ fn a_second_write_for_the_same_bars_of_a_track_takes_the_place_of_the_first() {
 
     assert_eq!(again.id, id);
     assert_eq!(tracks_the_selected_variation_changes(&s), [drums, bass], "each track once, in the order they came");
-    let bass_part = &s.proposal().unwrap().chosen().parts[1];
+    let bass_part = s.proposal().unwrap().picked()[1];
     assert_eq!(bass_part.added, [Note::new(C2, BAR_3, 4 * QUARTER, 100)]);
 }
 
@@ -769,7 +769,7 @@ fn a_part_written_a_stretch_at_a_time_keeps_every_stretch() {
     })
     .unwrap();
 
-    let part = &s.proposal().unwrap().chosen().parts[0];
+    let part = s.proposal().unwrap().picked()[0];
     assert_eq!((part.start_tick, part.end_tick), (BAR_3, BAR_3 + 2 * BAR), "bar 4 written after bar 3 keeps the first stretch: it covers both bars");
     assert_eq!(part.added.len(), 3, "the two notes of bar 3 and the one of bar 4");
     s.accept(id).unwrap();
@@ -848,7 +848,7 @@ fn each_variation_can_span_tracks_and_the_one_selected_is_the_one_applied() {
     let parts: Vec<usize> = s.proposal().unwrap().variations.iter().map(|v| v.parts.len()).collect();
     assert_eq!(parts, [2, 2]);
 
-    assert!(s.select_variation(id, 1));
+    assert!(s.pick_variation(id, None, 1));
     assert_eq!(tracks_the_selected_variation_changes(&s), [drums, bass]);
     s.accept(id).unwrap();
     assert_eq!(note_counts_of_bass_and_drums(&s, bass, drums), (1, 1), "the sparse one, on both tracks");
@@ -864,7 +864,7 @@ fn rewriting_one_track_of_a_variation_keeps_its_other_tracks() {
 
     assert_eq!(labels(&s), ["busy"]);
     assert_eq!(tracks_the_selected_variation_changes(&s), [drums, bass]);
-    let added: Vec<usize> = s.proposal().unwrap().chosen().parts.iter().map(|part| part.added.len()).collect();
+    let added: Vec<usize> = s.proposal().unwrap().picked().iter().map(|part| part.added.len()).collect();
     assert_eq!(added, [1, 2]);
 }
 
@@ -908,7 +908,7 @@ fn the_chat_context_ends_with_one_line_naming_three_changed_tracks_as_a_list_end
 #[test]
 fn the_chat_context_ends_with_one_line_naming_the_track_the_variations_and_the_one_selected() {
     let (mut s, id) = three_variations_of_bar_3_and_their_proposal_id();
-    s.select_variation(id, 1);
+    s.pick_variation(id, None, 1);
 
     let context = s.chat_context(&[], None);
 
@@ -973,7 +973,7 @@ fn bars_are_copied_to_another_place_as_a_proposal() {
     assert_eq!((copied.to.as_str(), copied.filled.as_slice(), copied.replaced), ("bars 5 to 6", [("Synth".to_string(), 3)].as_slice(), 0));
 
     assert_eq!(summary(s.project()), before, "nothing changes until it is accepted");
-    let part = &proposal.chosen().parts[0];
+    let part = proposal.picked()[0];
     assert_eq!((part.track, part.start_tick, part.end_tick), (synth, 4 * BAR, 6 * BAR));
     assert_eq!(
         part.added,
@@ -1011,7 +1011,7 @@ fn what_was_in_the_bars_copied_to_gives_way() {
     let id = s.copy_bars(copy(Some("Synth"), (4, 4), 3, 1)).unwrap().id;
 
     assert_eq!(
-        s.proposal().unwrap().chosen().parts[0].removed.len(),
+        s.proposal().unwrap().picked()[0].removed.len(),
         2,
         "bar 4's one note over bar 3's two: the two give way"
     );
@@ -1048,7 +1048,7 @@ fn a_section_just_proposed_can_be_laid_out_in_the_same_proposal() {
     let laid_out = s.copy_bars(BarsCopy { into: Some(id), ..copy(Some("Bass"), (3, 3), 4, 5) }).unwrap();
 
     assert_eq!(laid_out.id, id, "one proposal");
-    assert_eq!(s.proposal().unwrap().chosen().parts.len(), 1);
+    assert_eq!(s.proposal().unwrap().picked().len(), 1);
     s.accept(id).unwrap();
     assert_eq!(
         bar_from_1_each_note_starts_in(&s, bass),
@@ -1068,7 +1068,7 @@ fn a_copy_within_a_variation_copies_that_variations_notes() {
     s.copy_bars(BarsCopy { variation: Some("sparse"), into: Some(id), ..copy(Some("Bass"), (3, 3), 4, 1) }).unwrap();
 
     assert_eq!(labels(&s), ["busy", "sparse"]);
-    assert!(s.select_variation(id, 1));
+    assert!(s.pick_variation(id, None, 1));
     s.accept(id).unwrap();
     assert_eq!(bar_from_1_each_note_starts_in(&s, bass), [3, 4], "the sparse variation's one note, in both bars");
 }
@@ -1187,7 +1187,7 @@ fn a_note_that_rings_past_the_bars_copied_is_copied_whole() {
 
     let id = s.copy_bars(copy(Some("Bass"), (3, 3), 6, 1)).unwrap().id;
 
-    assert_eq!(s.proposal().unwrap().chosen().parts[0].added, [Note::new(C2, 5 * BAR, 2 * BAR, 100)]);
+    assert_eq!(s.proposal().unwrap().picked()[0].added, [Note::new(C2, 5 * BAR, 2 * BAR, 100)]);
     assert_eq!(id, s.proposal().unwrap().id);
 }
 

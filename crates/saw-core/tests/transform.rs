@@ -39,7 +39,7 @@ fn transposing_the_notes_of_a_bar_proposes_them_moved_and_changes_nothing_yet() 
 
     let proposal = s.transform_notes(bar(3), Transform::Transpose { semitones: A_FIFTH_IN_SEMITONES }).unwrap();
 
-    let variation = proposal.chosen();
+    let variation = &proposal.variations[0];
     assert_eq!((variation.parts[0].removed.len(), variation.parts[0].added.len()), (2, 2), "the two notes of bar 3");
     assert_eq!(summary(s.project()), before, "the project is as it was");
     assert_eq!(
@@ -101,7 +101,7 @@ fn every_note_asked_for_is_in_the_proposal_so_accepting_hands_them_all_back() {
     let mut s = session_with(only_the_e4_off_the_grid);
 
     let proposal = s.transform_notes(bar(3), Transform::Quantise { step_ticks: SIXTEENTH }).unwrap();
-    assert_eq!((proposal.chosen().parts[0].removed.len(), proposal.chosen().parts[0].added.len()), (3, 3));
+    assert_eq!((proposal.picked()[0].removed.len(), proposal.picked()[0].added.len()), (3, 3));
     let id = proposal.id;
 
     let accepted = s.accept(id).unwrap().expect("the proposal was the open one");

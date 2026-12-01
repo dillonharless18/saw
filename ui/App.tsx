@@ -47,7 +47,7 @@ import { DiscardProposalDialog } from "./DiscardProposalDialog";
 import { useAskingSwitch } from "./useAskingSwitch";
 import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
-import { acceptedStep, chosenTracks } from "./chat/entries";
+import { acceptedStep, isPickedAlready, pickedTracks } from "./chat/entries";
 import { createClaudeProvider } from "./model/claudeProvider";
 import type { ModelProvider } from "./model/provider";
 import {
@@ -79,6 +79,7 @@ import {
   NOTHING_SELECTED,
   type Selected,
   type SetAsideView,
+  type TrackId,
 } from "./bridge";
 
 const DEFAULT_GRID = 240;
@@ -710,7 +711,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const acceptProposal = useCallback(() => {
     if (!proposal) return;
     const { id } = proposal;
-    const tracks = chosenTracks(proposal);
+    const tracks = pickedTracks(proposal);
     const newestStepBefore = stepAnUndoWouldUndo.current;
     show(bridge.acceptProposal(id), ({ accepted, variation, notes, project }) => {
       if (!accepted) return;
@@ -754,12 +755,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge, proposal],
   );
 
-  const selectVariation = useCallback(
-    (index: number) => {
+  const pickVariation = useCallback(
+    (trackId: TrackId | null, index: number) => {
       if (!proposal || index >= proposal.variations.length) return;
-      if (index === proposal.selected && proposal.hearing === "proposal") return;
+      if (isPickedAlready(proposal, trackId, index) && proposal.hearing === "proposal") return;
       bridge
-        .selectVariation(proposal.id, index)
+        .pickVariation(proposal.id, trackId, index)
         .then(setWhole)
         .catch((error) => console.error("could not switch variation:", error));
     },
@@ -790,7 +791,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       rejectProposal: () => rejectProposal(),
       moveNotes: ({ deltaTicks, deltaPitch }) => moveSelection(deltaTicks, deltaPitch),
       setVelocities: ({ notes }) => setVelocities(notes),
-      selectVariation: ({ index }) => selectVariation(index),
+      selectVariation: ({ index }) => pickVariation(null, index),
       quantise: ({ stepTicks }) => edit({ type: "quantiseNotes", notes: selection, stepTicks }),
       fit: () => fit(),
       hear: ({ side }) => hear(side),
@@ -843,7 +844,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     acceptProposal,
     rejectProposal,
     hear,
-    selectVariation,
+    pickVariation,
     fit,
     creating,
     leaving,
@@ -990,7 +991,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           onAccept={acceptProposal}
           onReject={rejectProposal}
           onHear={hear}
-          onSelectVariation={selectVariation}
+          onPickVariation={pickVariation}
         />
       </div>
       {creating && !leaving && (

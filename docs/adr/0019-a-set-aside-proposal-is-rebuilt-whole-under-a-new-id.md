@@ -48,7 +48,8 @@ it is now, with the pure functions in `crates/saw-core/src/bring_back.rs`.
   already their proposed selves. The rest of the proposal still comes
   back. When every part of every variation is dropped, it is refused: "it
   would change nothing now". A variation left with no part stays, so every
-  variation comes back with the same one selected.
+  variation comes back, and every track takes the variation it was picked
+  from before (`Proposal::picks`).
 - **Whole or nothing.** It is refused, changing nothing, when a part's
   track is gone, when a part reaches past the end of the project (checked
   on the part as kept, so a transform cut off by a shorter project says

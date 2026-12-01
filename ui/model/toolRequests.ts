@@ -558,3 +558,19 @@ export function setAsideProposalsRequest(input: unknown): Checked<SetAsideReques
   }
   return { request: asked };
 }
+
+export interface VariationPick {
+  readonly track: string;
+  readonly variation: string;
+}
+
+export function pickVariationRequest(input: unknown): Checked<VariationPick> {
+  const { track, variation } = fieldsInUse(input, { track: "" });
+  if (!isNameOrNone(track) || !isName(variation)) {
+    return refused(
+      "INVALID_INPUT: pick_variation needs variation (the label of one of the open proposal's variations) and track " +
+        `(the name of a track the proposal changes, or "" to pick it for every track). Got ${JSON.stringify(input)}`,
+    );
+  }
+  return { request: { track: track ?? "", variation: variation.trim() } };
+}

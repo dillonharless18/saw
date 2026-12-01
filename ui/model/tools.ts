@@ -22,6 +22,7 @@ import {
   NO_KEY,
   NO_SOUND,
   OPERATIONS,
+  pickVariationRequest,
   readRegionRequest,
   SET_ASIDE_OPERATIONS,
   setAsideProposalsRequest,
@@ -721,10 +722,52 @@ export function setAsideProposalsTool(
   };
 }
 
+export function pickVariationTool(bridge: Pick<Bridge, "pickVariationNamed">, onPicked: (project: ProjectView) => void): Tool {
+  return {
+    spec: {
+      name: "pick_variation",
+      description:
+        "Pick which of the open proposal's variations a track takes, as the user does with the buttons on each " +
+        "track's row of the proposal card: the drums from one variation, the bass from another. Give a track's name to " +
+        'pick for that track only, or "" to pick the variation for every track, as the user does with the number keys. ' +
+        "A variation with no notes for a track leaves that track as it is. It changes nothing in the music: the user " +
+        "hears every track's picked part together and accepts or rejects them as one change. Pick only when the user asks.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          track: {
+            type: "string",
+            description: 'The name of a track the open proposal changes, as the user\'s message lists it, or "" for every track.',
+          },
+          variation: { type: "string", description: "The variation's label, as <project_context> gives it." },
+        },
+        required: ["track", "variation"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      const { track, variation } = requested(pickVariationRequest(input));
+      const result = await fromCore(bridge.pickVariationNamed(track, variation));
+      onPicked(result.project);
+      return result.summary;
+    },
+  };
+}
+
 export interface ToolWiring {
   bridge: Pick<
     Bridge,
-    "readRegion" | "writeNotes" | "copyBars" | "transformNotes" | "setProject" | "changeTrack" | "changeClip" | "mixTrack" | "listSetAside" | "bringBack"
+        | "readRegion"
+    | "writeNotes"
+    | "copyBars"
+    | "transformNotes"
+    | "setProject"
+    | "changeTrack"
+    | "changeClip"
+    | "mixTrack"
+    | "listSetAside"
+    | "bringBack"
+    | "pickVariationNamed"
   >;
   scales: readonly ScaleInfo[];
   sounds: readonly SoundView[];
@@ -736,9 +779,23 @@ export interface ToolWiring {
   onView: (change: ViewChange) => Promise<ViewChanged>;
   onSelected: (selection: Selected) => void;
   onBroughtBack: (from: number, project: ProjectView) => void;
+  onPicked: (project: ProjectView) => void;
 }
 
-export function claudeTools({ bridge, scales, sounds, proposals, asked, onProposed, onApplied, onMixed, onView, onSelected, onBroughtBack }: ToolWiring): Tool[] {
+export function claudeTools({
+  bridge,
+  scales,
+  sounds,
+  proposals,
+  asked,
+  onProposed,
+  onApplied,
+  onMixed,
+  onView,
+  onSelected,
+  onBroughtBack,
+  onPicked,
+}: ToolWiring): Tool[] {
   return [
     readRegionTool(bridge),
     writeNotesTool(bridge, onProposed, proposals),
@@ -750,6 +807,7 @@ export function claudeTools({ bridge, scales, sounds, proposals, asked, onPropos
     mixTrackTool(bridge, onMixed),
     setViewTool(onView, onSelected),
     setNotesBehindTool(onView),
+    pickVariationTool(bridge, onPicked),
     setAsideProposalsTool(bridge, onBroughtBack),
   ];
 }

@@ -108,10 +108,10 @@ fn a_rejected_write_comes_back_in_place_of_a_note_added_by_hand_since_under_a_ne
     let open = s.proposal().expect("it is open again").clone();
     assert_ne!(open.id, first.id, "it comes back under a new id");
     assert_eq!((brought.from, brought.id), (first.id, open.id));
-    let part = &open.chosen().parts[0];
+    let part = open.picked()[0];
     assert!(part.removed.contains(&hand_note), "the hand note gives way");
     assert_eq!(part.removed, there_now);
-    assert_eq!(part.added, first.chosen().parts[0].added, "the same notes over the same bars");
+    assert_eq!(part.added, first.picked()[0].added, "the same notes over the same bars");
     assert_eq!(s.hearing(), Hearing::Proposal);
     assert!(summary(&s.audible()).contains(&(C4, BAR_3, QUARTER / 2, 100)));
     assert!(!summary(&s.audible()).contains(&(C5, BAR_3 + 3 * QUARTER, QUARTER / 4, 100)));
@@ -144,9 +144,9 @@ fn a_copy_brought_back_after_its_bars_changed_replaces_what_starts_there_now() {
 
     s.bring_back(copied).unwrap();
 
-    let part = &s.proposal().unwrap().chosen().parts[0];
+    let part = s.proposal().unwrap().picked()[0];
     assert_eq!(part.removed, [new_note]);
-    assert_eq!(part.added, first.chosen().parts[0].added);
+    assert_eq!(part.added, first.picked()[0].added);
     assert_eq!((part.start_tick, part.end_tick), (BAR_4, BAR_4 + BAR));
 }
 
@@ -156,7 +156,7 @@ fn every_variation_comes_back_with_the_same_one_selected() {
     let id = written(&mut s, labelled("Synth", "3.1.000 C4 1/4 v100", "A", None)).id;
     written(&mut s, labelled("Synth", "3.1.000 E4 1/4 v100", "B", Some(id)));
     written(&mut s, labelled("Synth", "3.1.000 G4 1/4 v100", "C", Some(id)));
-    s.select_variation(id, 1);
+    s.pick_variation(id, None, 1);
     s.reject();
 
     s.bring_back(id).unwrap();
@@ -164,8 +164,8 @@ fn every_variation_comes_back_with_the_same_one_selected() {
     let open = s.proposal().unwrap();
     let labels: Vec<&str> = open.variations.iter().map(|v| v.label.as_str()).collect();
     assert_eq!(labels, ["A", "B", "C"]);
-    assert_eq!(open.selected, 1);
-    assert_eq!(open.chosen().parts[0].added, [Note::new(E4, BAR_3, QUARTER, 100)]);
+    assert_eq!(open.picked_for_every_track(), Some(1));
+    assert_eq!(open.picked()[0].added, [Note::new(E4, BAR_3, QUARTER, 100)]);
 }
 
 #[test]
@@ -288,7 +288,7 @@ fn a_part_that_would_now_change_nothing_is_dropped() {
 
     s.bring_back(id).unwrap();
 
-    let tracks: Vec<TrackId> = s.proposal().unwrap().chosen().parts.iter().map(|p| p.track).collect();
+    let tracks: Vec<TrackId> = s.proposal().unwrap().picked().iter().map(|p| p.track).collect();
     let synth = s.project().tracks()[0].id;
     assert_eq!(tracks, [synth]);
 }
@@ -373,7 +373,7 @@ fn move_note_at(s: &mut Session, track: TrackId, start: u64, delta_ticks: i64, d
 }
 
 fn open_parts(s: &Session) -> Vec<Part> {
-    s.proposal().expect("a proposal is open").chosen().parts.clone()
+    s.proposal().expect("a proposal is open").picked().into_iter().cloned().collect()
 }
 
 fn each_note_as_it_is_now_and_as_the_open_change_leaves_it(s: &Session) -> Vec<(PitchAt, PitchAt)> {
@@ -554,7 +554,7 @@ fn a_part_keeps_the_name_its_track_had_when_proposed() {
     s.edit(vec![Command::RenameTrack { track: keys, name: "Bass".to_string() }]).unwrap();
     written(&mut s, joining("Bass", 3, 3, "3.1.000 E4 1/4 v100", id));
 
-    let names: Vec<&str> = s.proposal().unwrap().chosen().parts.iter().map(|p| p.track_name.as_str()).collect();
+    let names: Vec<&str> = s.proposal().unwrap().picked().iter().map(|p| p.track_name.as_str()).collect();
 
     assert_eq!(names, ["Keys"]);
 }
@@ -707,13 +707,13 @@ fn a_brought_back_proposal_of_writes_on_bars_1_and_4_takes_only_those_bars_and_k
     let kept_between = bars_2_and_3(&s);
     let first = written(&mut s, NotesWrite::new("Synth", 1, 1, "1.1.000 C4 1/4 v100")).id;
     let joined = written(&mut s, joining("Synth", 4, 4, "4.1.000 C5 1/4 v100", first));
-    let open_part = &joined.chosen().parts[0];
+    let open_part = joined.picked()[0];
     assert_eq!((open_part.start_tick, open_part.end_tick), (0, 4 * BAR), "the part's range is still both writes and what lies between");
     assert!(open_part.removed.is_empty(), "the open proposal takes no note between its writes");
     s.reject();
 
     let id = s.bring_back(joined.id).unwrap().id;
-    let brought = s.proposal().expect("it is open again").chosen().parts[0].clone();
+    let brought = s.proposal().expect("it is open again").picked()[0].clone();
     assert!(brought.removed.is_empty(), "the brought-back proposal takes no note between its writes");
     s.accept(id).unwrap();
 
@@ -730,7 +730,7 @@ fn a_brought_back_write_joined_by_a_copy_takes_only_the_bars_written_and_copied_
     let copy = BarsCopy { track: Some("Synth"), from_start_bar: 2, from_end_bar: 2, to_start_bar: 4, times: 1, variation: None, into: Some(first) };
     s.copy_bars(copy).unwrap();
     let joined = s.proposal().unwrap().clone();
-    assert!(joined.chosen().parts[0].removed.is_empty(), "the open proposal takes no note between its bars");
+    assert!(joined.picked()[0].removed.is_empty(), "the open proposal takes no note between its bars");
     s.reject();
 
     let id = s.bring_back(joined.id).unwrap().id;

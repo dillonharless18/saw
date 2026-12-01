@@ -267,10 +267,22 @@ button:disabled {
   border-color: var(--note-proposed);
 }
 
-.proposal-tabs {
+.proposal-tracks li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.proposal-tabs,
+.proposal-row-picks {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.proposal-row-picks {
+  gap: 4px;
 }
 
 .proposal-tabs button {
@@ -278,7 +290,13 @@ button:disabled {
   font-size: 12px;
 }
 
-.proposal-tabs button.is-chosen {
+.proposal-row-picks button {
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+.proposal-tabs button.is-chosen,
+.proposal-row-picks button.is-chosen {
   border-color: var(--note-proposed);
   color: var(--text);
   font-weight: 600;

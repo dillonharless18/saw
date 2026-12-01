@@ -193,7 +193,11 @@ export interface ProposedNote {
 
 export interface VariationView {
   label: string;
-  tracks: TrackRow[];
+}
+
+export interface PickRow extends TrackRow {
+  trackId: TrackId;
+  picked: number;
 }
 
 export interface ProposalPart {
@@ -206,7 +210,8 @@ export interface ProposalPart {
 export interface ProposalView {
   id: ProposalId;
   variations: VariationView[];
-  selected: number;
+  pickedForAll: number | null;
+  tracks: PickRow[];
   parts: ProposalPart[];
   hearing: Hearing;
   notApplied: string | null;
@@ -215,11 +220,6 @@ export interface ProposalView {
 export type Hearing = "original" | "proposal";
 
 export type WhySetAside = "rejected" | "handEdit" | "undo" | "redo" | "replaced" | "trackChange" | "clipChange" | "cutOff";
-
-export interface SetAsideVariation {
-  label: string;
-  tracks: TrackRow[];
-}
 
 export interface BringBackRefused {
   said: string;
@@ -232,8 +232,9 @@ export const isBringBackRefused = (error: unknown): error is BringBackRefused =>
 export interface SetAsideView {
   id: ProposalId;
   why: WhySetAside;
-  selected: number;
-  variations: SetAsideVariation[];
+  pickedForAll: number | null;
+  variations: VariationView[];
+  tracks: PickRow[];
   cantBringBack: string | null;
 }
 
@@ -394,7 +395,8 @@ export interface Bridge {
   rejectProposal(): Promise<ProjectView>;
   bringBack(id: ProposalId): Promise<WriteResult>;
   listSetAside(): Promise<string>;
-  selectVariation(id: ProposalId, index: number): Promise<ProjectView>;
+  pickVariation(id: ProposalId, track: TrackId | null, index: number): Promise<ProjectView>;
+  pickVariationNamed(track: string, variation: string): Promise<WriteResult>;
   hear(side: Hearing): Promise<ProjectView>;
   getApiKey(): Promise<string | null>;
   setApiKey(key: string): Promise<void>;
@@ -467,7 +469,8 @@ export const tauriBridge: Bridge = {
   rejectProposal: () => invoke<ProjectView>("reject_proposal"),
   bringBack: (id) => invoke<WriteResult>("bring_back", { id }),
   listSetAside: () => invoke<string>("list_set_aside"),
-  selectVariation: (id, index) => invoke<ProjectView>("select_variation", { id, index }),
+  pickVariation: (id, track, index) => invoke<ProjectView>("pick_variation", { id, track, index }),
+  pickVariationNamed: (track, variation) => invoke<WriteResult>("pick_variation_named", { track, variation }),
   hear: (side) => invoke<ProjectView>("set_hearing", { hearing: side }),
   getApiKey: () => invoke<string | null>("get_api_key"),
   setApiKey: (key) => invoke<void>("set_api_key", { key }),

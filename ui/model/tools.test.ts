@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Selected } from "../bridge";
 import { createFakeBridge, settingsAsked, SOUNDS } from "../testing/fakeBridge";
 import { NO_VIEW_CHANGE, type ViewChange } from "../viewChange";
-import { changeClipTool, changeTrackTool, claudeTools, copyBarsTool, NO_PROPOSALS, mixTrackTool, readRegionTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
+import { changeClipTool, changeTrackTool, claudeTools, copyBarsTool, NO_PROPOSALS, mixTrackTool, pickVariationTool, readRegionTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
 import { TRANSFORM_OPERATION_TABLE } from "./toolRequests";
 
 describe("the read_region tool", () => {
@@ -851,6 +851,7 @@ describe("every tool the model is offered", () => {
     onView: async () => ({ done: [], selection: null }),
     onSelected: () => {},
     onBroughtBack: () => {},
+    onPicked: () => {},
   });
 
   it("ends with the tool for proposals set aside", () => {
@@ -1324,6 +1325,53 @@ describe("a field of a tool that is not in use", () => {
       "INVALID_INPUT",
     );
     expect(bridge.mixCalls).toEqual([]);
+  });
+});
+
+describe("the pick_variation tool", () => {
+  async function twoVariations() {
+    const bridge = createFakeBridge();
+    for (const variation of ["busy", "sparse"]) {
+      await bridge.writeNotes({ track: "Synth", startBar: 1, endBar: 1, notes: "", variation, into: bridge.openProposal?.id ?? null });
+    }
+    const picked: (number | null | undefined)[] = [];
+    const pick = pickVariationTool(bridge, (project) => picked.push(project.proposal?.pickedForAll));
+    return { bridge, pick, picked };
+  }
+
+  it("asks the core to pick by the track's name and the variation's label, reports the project to the app, and answers the core's summary", async () => {
+    const { bridge, pick, picked } = await twoVariations();
+
+    const answer = await pick.run({ track: "Synth", variation: " sparse " });
+
+    expect(bridge.pickNamedCalls).toEqual([{ track: "Synth", variation: "sparse" }]);
+    expect(picked).toEqual([1]);
+    expect(answer).toBe('Picked variation "sparse".');
+  });
+
+  it('picks for every track with track ""', async () => {
+    const { bridge, pick } = await twoVariations();
+
+    await pick.run({ track: "", variation: "sparse" });
+
+    expect(bridge.pickNamedCalls).toEqual([{ track: "", variation: "sparse" }]);
+    expect(bridge.pickCalls).toEqual([{ trackId: null, index: 1 }]);
+  });
+
+  it("refuses with no label or a track that is not a name, asking the core nothing", async () => {
+    const { bridge, pick } = await twoVariations();
+
+    await expect(pick.run({ track: "Synth", variation: " " })).rejects.toThrow(/INVALID_INPUT: pick_variation needs variation/);
+    await expect(pick.run({ track: 3, variation: "busy" })).rejects.toThrow(/INVALID_INPUT/);
+    expect(bridge.pickNamedCalls).toEqual([]);
+  });
+
+  it("passes on the core's refusal and reports nothing to the app", async () => {
+    const { bridge, pick, picked } = await twoVariations();
+    bridge.refusePick = 'nothing was picked: the open proposal has no variation "loud".';
+
+    await expect(pick.run({ track: "Synth", variation: "loud" })).rejects.toThrow('nothing was picked: the open proposal has no variation "loud".');
+    expect(picked).toEqual([]);
   });
 });
 

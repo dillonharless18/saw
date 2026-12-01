@@ -4,7 +4,7 @@ use std::thread;
 use std::time::Duration;
 
 use saw_core::{
-    BringBackError, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Note, NoteId, NoteRef, PADS, Pad, Part, Project, REST_VOLUME, SCALES, SOUNDS, Session, Sound,
+    BringBackError, Changed, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, Sound,
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
@@ -97,7 +97,8 @@ struct KeyDto {
 struct ProposalView {
     id: u32,
     variations: Vec<VariationView>,
-    selected: usize,
+    picked_for_all: Option<usize>,
+    tracks: Vec<PickRowView>,
     parts: Vec<PartView>,
     hearing: HearingDto,
     not_applied: Option<String>,
@@ -142,8 +143,9 @@ impl From<HearingDto> for Hearing {
 struct SetAsideView {
     id: u32,
     why: WhySetAsideDto,
-    selected: usize,
-    variations: Vec<SetAsideVariationView>,
+    picked_for_all: Option<usize>,
+    variations: Vec<VariationView>,
+    tracks: Vec<PickRowView>,
     cant_bring_back: Option<String>,
 }
 
@@ -176,13 +178,6 @@ impl From<WhySetAside> for WhySetAsideDto {
 }
 
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct SetAsideVariationView {
-    label: String,
-    tracks: Vec<TrackRowView>,
-}
-
-#[derive(Serialize)]
 struct TrackRowView {
     name: String,
     notes: usize,
@@ -195,8 +190,27 @@ struct KindCountView {
     notes: usize,
 }
 
-fn rows_of(variation: &Variation) -> Vec<TrackRowView> {
-    variation.parts_changed().map(TrackRowView::of).collect()
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PickRowView {
+    track_id: u32,
+    picked: usize,
+    #[serde(flatten)]
+    row: TrackRowView,
+}
+
+fn rows_of(proposal: &Proposal) -> Vec<PickRowView> {
+    proposal.rows().iter().map(PickRowView::of).collect()
+}
+
+impl PickRowView {
+    fn of(row: &PickedRow) -> Self {
+        PickRowView {
+            track_id: row.track.0,
+            picked: row.picked,
+            row: TrackRowView::of(row.name, row.part.map(|part| &part.changed)),
+        }
+    }
 }
 
 impl SetAsideView {
@@ -205,28 +219,22 @@ impl SetAsideView {
         SetAsideView {
             id: proposal.id,
             why: kept.why.into(),
-            selected: proposal.selected,
-            variations: proposal.variations.iter().map(SetAsideVariationView::of).collect(),
+            picked_for_all: proposal.picked_for_every_track(),
+            variations: proposal.variations.iter().map(VariationView::of).collect(),
+            tracks: rows_of(proposal),
             cant_bring_back: can_bring_back.as_ref().err().map(BringBackError::shown),
         }
     }
 }
 
-impl SetAsideVariationView {
-    fn of(variation: &Variation) -> Self {
-        SetAsideVariationView {
-            label: variation.label.clone(),
-            tracks: rows_of(variation),
-        }
-    }
-}
-
 impl TrackRowView {
-    fn of(part: &Part) -> Self {
+    fn of(name: &str, changed: Option<&Changed>) -> Self {
         TrackRowView {
-            name: part.track_name.clone(),
-            notes: part.changed.notes,
-            kinds: part.changed.kinds.iter().map(|count| KindCountView { kind: count.kind.name, notes: count.notes }).collect(),
+            name: name.to_string(),
+            notes: changed.map_or(0, |changed| changed.notes),
+            kinds: changed.map_or(Vec::new(), |changed| {
+                changed.kinds.iter().map(|count| KindCountView { kind: count.kind.name, notes: count.notes }).collect()
+            }),
         }
     }
 }
@@ -235,7 +243,6 @@ impl TrackRowView {
 #[serde(rename_all = "camelCase")]
 struct VariationView {
     label: String,
-    tracks: Vec<TrackRowView>,
 }
 
 #[derive(Serialize)]
@@ -255,18 +262,16 @@ impl ProposalView {
             not_applied: session.not_applied().map(str::to_string),
             id: proposal.id,
             variations: proposal.variations.iter().map(VariationView::of).collect(),
-            selected: proposal.selected,
-            parts: proposal.chosen().parts.iter().map(PartView::of).collect(),
+            picked_for_all: proposal.picked_for_every_track(),
+            tracks: rows_of(proposal),
+            parts: proposal.picked().into_iter().map(PartView::of).collect(),
         })
     }
 }
 
 impl VariationView {
     fn of(variation: &Variation) -> Self {
-        VariationView {
-            label: variation.label.clone(),
-            tracks: rows_of(variation),
-        }
+        VariationView { label: variation.label.clone() }
     }
 }
 
@@ -1124,7 +1129,8 @@ pub fn run() {
             tools::bring_back,
             tools::list_set_aside,
             tools::set_hearing,
-            tools::select_variation,
+            tools::pick_variation,
+            tools::pick_variation_named,
             get_api_key,
             set_api_key
         ])
@@ -1411,12 +1417,13 @@ mod tests {
         let mut session = demo_session();
         session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap();
         let proposal = page_json(ProjectView::of(&session))["proposal"].clone();
-        assert_eq!((proposal["id"].clone(), proposal["selected"].clone()), (serde_json::json!(1), serde_json::json!(0)));
+        assert_eq!((proposal["id"].clone(), proposal["pickedForAll"].clone()), (serde_json::json!(1), serde_json::json!(0)));
+        assert_eq!(proposal["variations"], serde_json::json!([{ "label": "" }]));
         assert_eq!(
-            proposal["variations"],
-            serde_json::json!([{ "label": "", "tracks": [
-                { "name": "Synth", "notes": 11, "kinds": [{ "kind": "new", "notes": 2 }, { "kind": "removed", "notes": 9 }] },
-            ] }])
+            proposal["tracks"],
+            serde_json::json!([
+                { "trackId": 2, "picked": 0, "name": "Synth", "notes": 11, "kinds": [{ "kind": "new", "notes": 2 }, { "kind": "removed", "notes": 9 }] },
+            ])
         );
         let part = &proposal["parts"][0];
         assert_eq!(part["trackId"], 2);
@@ -1458,11 +1465,11 @@ mod tests {
         session.write_notes(NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE)).unwrap();
         let project = page_json(ProjectView::of(&session));
         let proposal = &project["proposal"];
-        assert_eq!(keys_of(proposal), ["hearing", "id", "notApplied", "parts", "selected", "variations"]);
+        assert_eq!(keys_of(proposal), ["hearing", "id", "notApplied", "parts", "pickedForAll", "tracks", "variations"]);
         assert_eq!(proposal["hearing"], "proposal");
-        assert_eq!(keys_of(&proposal["variations"][0]), ["label", "tracks"]);
-        assert_eq!(keys_of(&proposal["variations"][0]["tracks"][0]), ["kinds", "name", "notes"]);
-        assert_eq!(keys_of(&proposal["variations"][0]["tracks"][0]["kinds"][0]), ["kind", "notes"]);
+        assert_eq!(keys_of(&proposal["variations"][0]), ["label"]);
+        assert_eq!(keys_of(&proposal["tracks"][0]), ["kinds", "name", "notes", "picked", "trackId"]);
+        assert_eq!(keys_of(&proposal["tracks"][0]["kinds"][0]), ["kind", "notes"]);
         assert_eq!(keys_of(&proposal["parts"][0]), ["added", "range", "removed", "trackId"]);
         assert_eq!(keys_of(&proposal["parts"][0]["added"][0]), ["durationTicks", "pitch", "startTick", "velocity"]);
         assert_eq!(keys_of(&proposal["parts"][0]["removed"][0]), ["clipId", "noteId"]);
@@ -1480,25 +1487,40 @@ mod tests {
 
         let kept = &view["setAside"][0];
         assert_eq!(kept["why"], "rejected");
-        assert_eq!(kept["selected"], 0);
-        assert_eq!(kept["variations"][0]["tracks"][0]["name"], first_track.as_str());
-        assert_eq!(kept["variations"][0]["tracks"][0]["notes"], 11);
-        assert_eq!(kept["variations"][0]["tracks"][0]["kinds"][0], serde_json::json!({ "kind": "new", "notes": 2 }));
+        assert_eq!(kept["pickedForAll"], 0);
+        assert_eq!(kept["tracks"][0]["name"], first_track.as_str());
+        assert_eq!(kept["tracks"][0]["notes"], 11);
+        assert_eq!(kept["tracks"][0]["kinds"][0], serde_json::json!({ "kind": "new", "notes": 2 }));
         assert_eq!(kept["cantBringBack"], serde_json::Value::Null);
     }
 
     #[test]
-    fn each_variation_is_shown_with_its_own_rows() {
+    fn each_track_row_shows_the_variation_picked_for_it_and_that_variation_s_part() {
         let mut session = demo_session();
+        session.edit(vec![Command::AddTrack { name: "Bass".to_string(), sound: Sound::Bass }]).unwrap();
+        let bass = session.project().tracks()[1].id;
         let busy = NotesWrite { variation: Some("Busy"), ..NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE) };
         let id = session.write_notes(busy).unwrap().id;
+        let busy_bass = NotesWrite { variation: Some("Busy"), into: Some(id), ..NotesWrite::new("Bass", 1, 1, "1.1.000 C2 1/4 v100") };
+        session.write_notes(busy_bass).unwrap();
         let sparse = NotesWrite { variation: Some("Sparse"), into: Some(id), ..NotesWrite::new("Synth", 1, 1, "") };
         session.write_notes(sparse).unwrap();
 
-        let variations = page_json(ProjectView::of(&session))["proposal"]["variations"].clone();
+        session.pick_variation(id, Some(bass), 1);
+        let proposal = page_json(ProjectView::of(&session))["proposal"].clone();
 
-        assert_eq!(variations[0]["tracks"][0]["notes"], 11);
-        assert_eq!(variations[1]["tracks"], serde_json::json!([{ "name": "Synth", "notes": 9, "kinds": [{ "kind": "removed", "notes": 9 }] }]));
+        assert_eq!(proposal["pickedForAll"], serde_json::Value::Null);
+        assert_eq!(
+            proposal["tracks"],
+            serde_json::json!([
+                { "trackId": 2, "picked": 0, "name": "Synth", "notes": 11, "kinds": [{ "kind": "new", "notes": 2 }, { "kind": "removed", "notes": 9 }] },
+                { "trackId": bass.0, "picked": 1, "name": "Bass", "notes": 0, "kinds": [] },
+            ])
+        );
+        assert_eq!(proposal["parts"].as_array().map(Vec::len), Some(1), "Sparse leaves the bass as it is");
+        session.reject();
+        let kept = page_json(ProjectView::of(&session))["setAside"][0].clone();
+        assert_eq!((kept["pickedForAll"].clone(), kept["tracks"][1]["picked"].clone()), (serde_json::Value::Null, serde_json::json!(1)));
     }
 
     #[test]

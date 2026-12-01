@@ -1,4 +1,4 @@
-import type { PastProposal, PastSettingsChange, ProposalView, SavedChatEntry, SetAsideView, TrackRow, WhySetAside } from "../bridge";
+import type { PastProposal, PastSettingsChange, PickRow, ProposalView, SavedChatEntry, SetAsideView, TrackId, TrackRow, WhySetAside } from "../bridge";
 
 export type Speaker = SavedChatEntry["from"];
 
@@ -182,9 +182,15 @@ export const whySetAsideInWords = (why: WhySetAside) => WHY_IN_WORDS[why];
 
 export const BROUGHT_BACK = "Brought back a proposal from earlier.";
 
-export const keptTracks = (kept: SetAsideView): readonly TrackRow[] => kept.variations[kept.selected]?.tracks ?? [];
+export const changedRows = (rows: readonly PickRow[]): TrackRow[] =>
+  rows.filter((row) => row.notes > 0).map(({ name, notes, kinds }) => ({ name, notes, kinds }));
 
-export const chosenTracks = (open: ProposalView): readonly TrackRow[] => open.variations[open.selected]?.tracks ?? [];
+export const keptTracks = (kept: SetAsideView): readonly TrackRow[] => changedRows(kept.tracks);
+
+export const pickedTracks = (open: ProposalView): readonly TrackRow[] => changedRows(open.tracks);
+
+export const isPickedAlready = (open: ProposalView, trackId: TrackId | null, index: number): boolean =>
+  trackId === null ? open.pickedForAll === index : open.tracks.some((row) => row.trackId === trackId && row.picked === index);
 
 export const notesChanged = (tracks: readonly TrackRow[]): number => tracks.reduce((sum, row) => sum + row.notes, 0);
 
@@ -196,7 +202,7 @@ const sameRows = (a: readonly TrackRow[] | undefined, b: readonly TrackRow[]) =>
 
 export function rowsSeen(seen: RowsSeen, open: ProposalView | null, setAside: readonly SetAsideView[]): RowsSeen {
   const shown: [number, readonly TrackRow[]][] = setAside.map((kept) => [kept.id, keptTracks(kept)]);
-  if (open) shown.push([open.id, chosenTracks(open)]);
+  if (open) shown.push([open.id, pickedTracks(open)]);
   const changed = shown.filter(([id, rows]) => !sameRows(seen.get(id), rows));
   return changed.length === 0 ? seen : new Map([...seen, ...changed]);
 }

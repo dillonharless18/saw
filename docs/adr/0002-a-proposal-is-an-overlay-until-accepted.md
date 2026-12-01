@@ -16,27 +16,35 @@ history and at most one open `Proposal`, and hands the project out only as
 `&Project`. Every change to the music goes through it.
 
 A proposal is never applied to the project while it is open. It holds one
-or more `Variation`s, one of them selected, each made of `Part`s: what it
-would take away from and put on one track. A variation does not say who or
+or more `Variation`s, each made of `Part`s: what it would take away from and
+put on one track. Each track the proposal writes to takes its part from one
+variation, picked for that track (`Proposal::picks`, in `picks.rs`): the
+first variation until the user picks another, on a track's row of the card
+or for every track at once. A track picked from a variation that has no part
+for it is left as it is. `Proposal::picked` is the part each track takes, and
+every use of "what the proposal would do" goes through it. A variation does not say who or
 what made it: a write, a copy and a transform all make the same type, and a
 plain write may join a transform's proposal.
 
 What is heard is `Session::audible`: the project, or, while the user hears
 the proposal side (`Hearing::Proposal`, the B of an A/B), the project with
-the selected variation applied to a copy. The engine plays this, so an
+each track's picked part applied to a copy. The engine plays this, so an
 audition goes the same way as any playback, through the same mute, solo
 and volume. A variation is tried on a copy when it is proposed, so applying
-it cannot fail later; should it fail anyway, the original is played.
+it cannot fail later; parts on different tracks take and add different
+notes, so a mix of parts picked from several variations applies as each did
+in its own. Should it fail anyway, the original is played.
 
-Accepting applies the selected variation as one batch, so it is one undo
+Accepting applies each track's picked part as one batch, so it is one undo
 step, and only when the caller names the proposal it was shown. It applies
 first and closes the proposal only once the batch has gone in. If the batch
 is refused, the proposal stays open and unchanged, nothing is set aside, and
 the refusal is returned, so the page can say why it could not be applied.
 `Session::not_applied` keeps that reason while the same proposal stays open
-with the variation that was tried chosen, so its card and Claude's context
-can say so; choosing another variation, or a write that changes the chosen
-one, ends it, since what would be applied has not been tried. A failed apply
+with every track picked from the variation it was tried with, so its card and
+Claude's context can say so; picking another variation for any track, or a
+write that changes a picked part, ends it, since what would be applied has
+not been tried. A failed apply
 can't be brought about from the app, so for a hand check a debug build
 started with `SAW_REFUSE_ONE_ACCEPT` refuses one accept through
 `Session::refuse_accept`, which records it just as a failed apply does;

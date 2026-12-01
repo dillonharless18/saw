@@ -8,9 +8,9 @@ use crate::history::apply_outside_history;
 use crate::change::rows_in_words;
 use crate::bring_back::{BringBackError, BroughtBack, listed, rebuilt};
 use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_with_newest};
-use crate::notation::{SettingInWords, bars, bars_long, beat_name, kept_on_one_line_inside_the_context, quoted, quoted_name};
+use crate::notation::{SettingInWords, bars, bars_long, beat_name, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
 use crate::{
-    Changed, ClipId, ClipPlacement, Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
+    Changed, ClipId, ClipPlacement, Picks, Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId,
     TrackSetting, Transform, TransformError, TransformTarget, track_name,
 };
@@ -156,12 +156,74 @@ impl Variation {
 pub struct Proposal {
     pub id: u32,
     pub variations: Vec<Variation>,
-    pub selected: usize,
+    pub picks: Picks,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PickedRow<'a> {
+    pub track: TrackId,
+    pub name: &'a str,
+    pub picked: usize,
+    pub part: Option<&'a Part>,
+}
+
+impl PickedRow<'_> {
+    pub fn notes_changed(&self) -> usize {
+        self.part.map_or(0, |part| part.changed.notes)
+    }
 }
 
 impl Proposal {
-    pub fn chosen(&self) -> &Variation {
-        &self.variations[self.selected]
+    pub fn tracks(&self) -> Vec<TrackId> {
+        self.all_parts().fold(Vec::new(), |mut tracks, part| {
+            if !tracks.contains(&part.track) {
+                tracks.push(part.track);
+            }
+            tracks
+        })
+    }
+
+    fn all_parts(&self) -> impl Iterator<Item = &Part> + Clone {
+        self.variations.iter().flat_map(|v| &v.parts)
+    }
+
+    fn part_of(&self, variation: usize, track: TrackId) -> Option<&Part> {
+        self.variations.get(variation)?.parts.iter().find(|part| part.track == track)
+    }
+
+    pub fn picked(&self) -> Vec<&Part> {
+        self.tracks().into_iter().filter_map(|track| self.part_of(self.picks.of(track), track)).collect()
+    }
+
+    fn picks_by_track(&self) -> Vec<(TrackId, usize)> {
+        self.tracks().into_iter().map(|track| (track, self.picks.of(track))).collect()
+    }
+
+    pub fn picked_for_every_track(&self) -> Option<usize> {
+        self.picks.shared_by(&self.tracks())
+    }
+
+    pub fn rows(&self) -> Vec<PickedRow<'_>> {
+        self.tracks().into_iter().filter(|&track| self.changes(track)).map(|track| self.row_of(track)).collect()
+    }
+
+    fn changes(&self, track: TrackId) -> bool {
+        self.all_parts().any(|part| part.track == track && part.changed.notes > 0)
+    }
+
+    fn row_of(&self, track: TrackId) -> PickedRow<'_> {
+        let picked = self.picks.of(track);
+        let part = self.part_of(picked, track);
+        let name = self.all_parts().find(|part| part.track == track).map_or("", |part| part.track_name.as_str());
+        PickedRow { track, name, picked, part }
+    }
+
+    pub fn picked_in_words(&self) -> String {
+        rows_in_words(self.picked().into_iter().filter(|part| part.changed.notes > 0))
+    }
+
+    fn can_pick(&self, track: Option<TrackId>, variation: usize) -> bool {
+        variation < self.variations.len() && track.is_none_or(|track| self.tracks().contains(&track))
     }
 
     fn position_of(&self, label: &str) -> Option<usize> {
@@ -339,12 +401,20 @@ fn tracks_changed_in_words(changed: &[String]) -> String {
     }
 }
 
-fn variations_offered_in_words(open: &Proposal) -> String {
+fn variations_offered_in_words(open: &Proposal, name_now: &dyn Fn(&PickedRow) -> String) -> String {
     if open.variations.iter().any(|v| v.label == PLAIN) {
         return String::new();
     }
     let labels: Vec<String> = open.variations.iter().map(|v| quoted_name(&v.label)).collect();
-    format!(" It offers variations {}; the user has selected {}.", labels.join(", "), quoted_name(&open.chosen().label))
+    let label_of = |variation: usize| quoted_name(&open.variations[variation].label);
+    let picked = match open.picked_for_every_track() {
+        Some(variation) => format!("selected {}", label_of(variation)),
+        None => {
+            let each: Vec<String> = open.rows().iter().map(|row| format!("{} for {}", label_of(row.picked), quoted_name(&name_now(row)))).collect();
+            format!("picked {}", join_with_and(&each))
+        }
+    };
+    format!(" It offers variations {}; the user has {picked}.", labels.join(", "))
 }
 
 fn on_which_track(track: Option<&str>) -> String {
@@ -362,6 +432,50 @@ fn soloed_in_words(soloed: bool) -> &'static str {
 fn sounds_in_words() -> String {
     SOUNDS.iter().map(|sound| format!("{} ({})", sound.id(), sound.track_name())).collect::<Vec<_>>().join(", ")
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Picked {
+    pub label: String,
+    pub track: Option<String>,
+}
+
+impl fmt::Display for Picked {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let on = self.track.as_deref().map_or("every track".to_string(), |name| format!("the track {}", quoted_name(name)));
+        write!(f, "Picked variation {} for {on}. The user hears it and decides whether to accept; the music has not changed.", quoted_name(&self.label))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PickError {
+    NothingOpen,
+    NoVariations,
+    UnknownVariation { label: String, labels: Vec<String> },
+    NotOnTheProposal { name: String, tracks: Vec<String> },
+}
+
+impl fmt::Display for PickError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            PickError::NothingOpen => f.write_str("nothing was picked: no proposal is open."),
+            PickError::NoVariations => f.write_str("nothing was picked: the open proposal is a single change with no variations to pick from."),
+            PickError::UnknownVariation { label, labels } => write!(
+                f,
+                "nothing was picked: the open proposal has no variation {}. Its variations: {}.",
+                quoted_name(label),
+                quoted(labels)
+            ),
+            PickError::NotOnTheProposal { name, tracks } => write!(
+                f,
+                "nothing was picked: the open proposal does not change a track named {}. It changes {}. Name one of those, or give \"\" to pick for every track.",
+                quoted_name(name),
+                quoted(tracks)
+            ),
+        }
+    }
+}
+
+impl std::error::Error for PickError {}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum WriteError {
@@ -949,7 +1063,8 @@ fn changes_what_its_notes_mean(command: &Command, project: &Project, open: &Prop
 #[derive(Debug)]
 struct RefusedAccept {
     proposal: u32,
-    variation: Variation,
+    picks: Vec<(TrackId, usize)>,
+    tried: Vec<Part>,
     reason: String,
 }
 
@@ -957,13 +1072,14 @@ impl RefusedAccept {
     fn of(open: &Proposal, reason: String) -> Self {
         RefusedAccept {
             proposal: open.id,
-            variation: open.chosen().clone(),
+            picks: open.picks_by_track(),
+            tried: open.picked().into_iter().cloned().collect(),
             reason,
         }
     }
 
     fn still_holds_for(&self, open: &Proposal) -> bool {
-        self.proposal == open.id && self.variation == *open.chosen()
+        self.proposal == open.id && open.picks_by_track() == self.picks && open.picked().into_iter().eq(&self.tried)
     }
 }
 
@@ -1137,7 +1253,7 @@ impl Session {
         let variations = self.rebuilt(&self.set_aside[place].proposal)?;
         let kept = self.set_aside.remove(place).proposal;
         let set_aside = self.proposal.as_ref().map(|open| open.id);
-        let id = self.open_new_proposal(variations, kept.selected).id;
+        let id = self.open_new_proposal(variations, kept.picks).id;
         Ok(BroughtBack { from: kept.id, id, set_aside })
     }
 
@@ -1175,14 +1291,14 @@ impl Session {
     fn open_proposal_in_words(&self, open: &Proposal) -> String {
         let not_applied = self.not_applied().map(not_applied_words).unwrap_or_default();
         let changed: Vec<String> = open
-            .chosen()
-            .parts
-            .iter()
+            .picked()
+            .into_iter()
             .filter_map(|part| self.project.track_with(part.track))
             .map(|track| quoted_name(&track.name))
             .collect();
         let changed = tracks_changed_in_words(&changed);
-        let offered = variations_offered_in_words(open);
+        let name_now = |row: &PickedRow| self.project.track_with(row.track).map_or(row.name, |track| track.name.as_str()).to_string();
+        let offered = variations_offered_in_words(open, &name_now);
         format!("{STILL_OPEN}{not_applied}{changed}{offered}\n")
     }
 
@@ -1206,7 +1322,7 @@ impl Session {
 
     pub fn audible(&self) -> Project {
         match (self.hearing, &self.proposal) {
-            (Hearing::Proposal, Some(proposal)) => self.with_parts_applied(&proposal.chosen().parts).unwrap_or_else(|_| self.project.clone()),
+            (Hearing::Proposal, Some(proposal)) => self.with_parts_applied(proposal.picked()).unwrap_or_else(|_| self.project.clone()),
             _ => self.project.clone(),
         }
     }
@@ -1710,15 +1826,15 @@ impl Session {
     }
 
     fn open_proposal(&mut self, variation: Variation) -> &Proposal {
-        self.open_new_proposal(vec![variation], 0)
+        self.open_new_proposal(vec![variation], Picks::default())
     }
 
-    fn open_new_proposal(&mut self, variations: Vec<Variation>, selected: usize) -> &Proposal {
+    fn open_new_proposal(&mut self, variations: Vec<Variation>, picks: Picks) -> &Proposal {
         self.close_proposal(WhySetAside::Replaced);
         let id = self.next_proposal_id;
         self.next_proposal_id += 1;
         self.hearing = Hearing::Proposal;
-        self.proposal.insert(Proposal { id, variations, selected })
+        self.proposal.insert(Proposal { id, variations, picks })
     }
 
     pub fn transform_notes(&mut self, target: TransformTarget, transform: Transform) -> Result<&Proposal, TransformError> {
@@ -1789,16 +1905,41 @@ impl Session {
         added_at.map(|start_tick| self.project.position_at(start_tick).to_string()).unwrap_or_default()
     }
 
-    pub fn select_variation(&mut self, id: u32, index: usize) -> bool {
+    pub fn pick_variation(&mut self, id: u32, track: Option<TrackId>, variation: usize) -> bool {
         self.end_drag();
-        match &mut self.proposal {
-            Some(proposal) if proposal.id == id && index < proposal.variations.len() => {
-                proposal.selected = index;
-                self.hearing = Hearing::Proposal;
-                true
-            }
-            _ => false,
+        let Some(open) = self.proposal.as_mut().filter(|open| open.id == id && open.can_pick(track, variation)) else {
+            return false;
+        };
+        open.picks = std::mem::take(&mut open.picks).with(track, variation);
+        self.hearing = Hearing::Proposal;
+        true
+    }
+
+    pub fn pick_variation_named(&mut self, track: &str, label: &str) -> Result<Picked, PickError> {
+        let open = self.proposal.as_ref().ok_or(PickError::NothingOpen)?;
+        if open.variations.iter().any(|v| v.label == PLAIN) {
+            return Err(PickError::NoVariations);
         }
+        let variation = open.position_of(label).ok_or_else(|| PickError::UnknownVariation {
+            label: label.to_string(),
+            labels: open.variations.iter().map(|v| v.label.clone()).collect(),
+        })?;
+        let picked_track = self.track_picked(open, track)?;
+        let id = open.id;
+        self.pick_variation(id, picked_track, variation);
+        Ok(Picked { label: label.to_string(), track: picked_track.map(|_| track.to_string()) })
+    }
+
+    fn track_picked(&self, open: &Proposal, name: &str) -> Result<Option<TrackId>, PickError> {
+        if name.is_empty() {
+            return Ok(None);
+        }
+        let tracks = open.tracks();
+        let named = self.project.tracks().iter().find(|track| track.name == name && tracks.contains(&track.id));
+        named.map(|track| Some(track.id)).ok_or_else(|| PickError::NotOnTheProposal {
+            name: name.to_string(),
+            tracks: tracks.iter().filter_map(|&id| self.project.track_with(id)).map(|track| track.name.clone()).collect(),
+        })
     }
 
     pub fn accept(&mut self, id: u32) -> Result<Option<Vec<NoteRef>>, CommandError> {
@@ -1806,7 +1947,7 @@ impl Session {
         let Some(open) = self.proposal.as_ref().filter(|open| open.id == id) else {
             return Ok(None);
         };
-        match self.history.apply(&mut self.project, commands_of(&open.chosen().parts)) {
+        match self.history.apply(&mut self.project, commands_of(open.picked())) {
             Ok(added) => {
                 self.refused_accept = None;
                 self.take_open_proposal();
@@ -1837,10 +1978,10 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::{
-        BarsCopy, CopyError, Hearing, NotProposed, NotesWrite, Refusal, Session, WriteError, no_longer_applies_words, not_applied_words,
+        BarsCopy, CopyError, Hearing, NotProposed, NotesWrite, PickedRow, Refusal, Session, WriteError, no_longer_applies_words, not_applied_words,
         stretches_joined, tracks_changed_in_words, variations_offered_in_words,
     };
-    use crate::{Command, CommandError, Note, NoteRef, PPQ, Project, Proposal, TimeSignature, Variation};
+    use crate::{Changed, Command, CommandError, Note, NoteRef, PPQ, Part, Picks, Project, Proposal, Takes, TimeSignature, TrackId, Variation};
 
     fn names(names: &[&str]) -> Vec<String> {
         names.iter().map(|name| name.to_string()).collect()
@@ -1857,17 +1998,49 @@ mod tests {
         );
     }
 
-    fn offering(labels: &[&str], selected: usize) -> Proposal {
+    fn offering(labels: &[&str], picks: Picks) -> Proposal {
         let variations = labels.iter().map(|label| Variation { label: label.to_string(), parts: vec![] }).collect();
-        Proposal { id: 1, variations, selected }
+        Proposal { id: 1, variations, picks }
+    }
+
+    fn a_note_on(track: TrackId, name: &str) -> Part {
+        let changed = Changed::tallied(&[], &[], &[Note::new(60, 0, PPQ, 100)]);
+        Part {
+            track,
+            start_tick: 0,
+            end_tick: 4 * PPQ,
+            takes: Takes::Bars,
+            bars_taken: vec![(0, 4 * PPQ)],
+            removed: Vec::new(),
+            added: vec![Note::new(60, 0, PPQ, 100)],
+            paired: Vec::new(),
+            track_name: name.to_string(),
+            changed,
+        }
+    }
+
+    fn named_as_proposed(row: &PickedRow) -> String {
+        row.name.to_string()
     }
 
     #[test]
     fn variations_are_offered_by_their_quoted_labels_with_the_one_selected_and_a_plain_proposal_offers_none() {
-        assert_eq!(variations_offered_in_words(&offering(&[""], 0)), "");
+        assert_eq!(variations_offered_in_words(&offering(&[""], Picks::default()), &named_as_proposed), "");
         assert_eq!(
-            variations_offered_in_words(&offering(&["Busy", "<b>"], 1)),
+            variations_offered_in_words(&offering(&["Busy", "<b>"], Picks::every_track(1)), &named_as_proposed),
             " It offers variations \"Busy\", \"\\u003cb\\u003e\"; the user has selected \"\\u003cb\\u003e\"."
+        );
+    }
+
+    #[test]
+    fn variations_picked_track_by_track_are_said_with_the_track_each_is_picked_for() {
+        let (drums, bass) = (TrackId(1), TrackId(2));
+        let both = |label: &str| Variation { label: label.to_string(), parts: vec![a_note_on(drums, "Drums"), a_note_on(bass, "Bass")] };
+        let open = Proposal { id: 1, variations: vec![both("Busy"), both("Sparse")], picks: Picks::default().with(Some(bass), 1) };
+
+        assert_eq!(
+            variations_offered_in_words(&open, &named_as_proposed),
+            " It offers variations \"Busy\", \"Sparse\"; the user has picked \"Busy\" for \"Drums\" and \"Sparse\" for \"Bass\"."
         );
     }
 
@@ -2010,12 +2183,12 @@ mod tests {
         let id = s.write_notes(variation("Busy", None)).unwrap().id;
         s.write_notes(variation("Sparse", Some(id))).unwrap();
         the_note_goes_from_under_the_proposal(&mut s, c4);
-        let tried = s.proposal().unwrap().selected;
+        let tried = s.proposal().unwrap().picked_for_every_track().unwrap();
         let reason = s.accept(id).unwrap_err().to_string();
 
-        assert!(s.select_variation(id, 1 - tried));
+        assert!(s.pick_variation(id, None, 1 - tried));
         assert_eq!(s.not_applied(), None);
-        assert!(s.select_variation(id, tried));
+        assert!(s.pick_variation(id, None, tried));
         assert_eq!(s.not_applied(), Some(reason.as_str()));
     }
 

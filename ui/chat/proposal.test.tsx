@@ -64,7 +64,7 @@ describe("an edit Claude makes", () => {
     expect(bridge.writeCalls).toEqual([
       { track: "Synth", startBar: 1, endBar: 1, notes: BUSIER, variation: null, into: null },
     ]);
-    expect(provider.requests[0].tools.map((t) => t.name)).toEqual(["read_region", "write_notes", "copy_bars", "transform_notes", "set_project", "change_track", "change_clip", "mix_track", "set_view", "set_notes_behind", "set_aside_proposals"]);
+    expect(provider.requests[0].tools.map((t) => t.name)).toEqual(["read_region", "write_notes", "copy_bars", "transform_notes", "set_project", "change_track", "change_clip", "mix_track", "set_view", "set_notes_behind", "pick_variation", "set_aside_proposals"]);
     const toolResultsClaudeIsGiven = provider.requests[1].messages.at(-1);
     expect(toolResultsClaudeIsGiven).toEqual({
       role: "toolResults",
@@ -145,8 +145,13 @@ describe("an edit Claude makes", () => {
   });
 
   it("is summed up by Claude from the counts its card shows", () => {
-    expect(SYSTEM_PROMPT).toContain("and of bringing a proposal back, ends with what the user's card shows");
+    expect(SYSTEM_PROMPT).toContain("of bringing a proposal back and of pick_variation, ends with what the user's card shows");
     expect(SYSTEM_PROMPT).toContain("use those counts, so your words match the card");
+  });
+
+  it("tells Claude the user can pick a variation for each track, and to pick one only when asked, with pick_variation", () => {
+    expect(SYSTEM_PROMPT).toContain("picks one for every track, or a different one for each track");
+    expect(SYSTEM_PROMPT).toContain("when they ask you to pick (\"take the bass from the second one\"), use the pick_variation tool");
   });
 
   it("is set aside by the card's Reject button", async () => {
@@ -394,7 +399,7 @@ describe("variations", () => {
     await user.click(within(card).getByRole("tab", { name: "3 high" }));
     await waitFor(() => expect(selectedTab(card)).toBe("3 high"));
 
-    expect(bridge.selectCalls).toEqual([1, 2]);
+    expect(bridge.pickCalls.map((pick) => pick.index)).toEqual([1, 2]);
     expect(bridge.acceptCalls).toEqual([]);
     expect(bridge.rejectCalls).toBe(0);
     expect(bridge.commands).toEqual([]);
@@ -452,14 +457,14 @@ describe("variations", () => {
 
     fireEvent.keyDown(window, { key: "1" });
     await act(async () => {});
-    expect(bridge.selectCalls).toEqual([]);
+    expect(bridge.pickCalls.map((pick) => pick.index)).toEqual([]);
 
     fireEvent.keyDown(window, { key: "a" });
     await waitFor(() => expect(hearing()).toMatch(/original/));
     await letTheAppTakeInTheNewState();
     fireEvent.keyDown(window, { key: "1" });
     await waitFor(() => expect(hearing()).toMatch(/proposal/));
-    expect(bridge.selectCalls).toEqual([0]);
+    expect(bridge.pickCalls.map((pick) => pick.index)).toEqual([0]);
   });
 
   it("leaves digits and A to the Grid menu when it has focus", async () => {
@@ -472,7 +477,7 @@ describe("variations", () => {
     fireEvent.keyDown(grid, { key: "a" });
     await act(async () => {});
 
-    expect(bridge.selectCalls).toEqual([]);
+    expect(bridge.pickCalls.map((pick) => pick.index)).toEqual([]);
     expect(bridge.hearCalls).toEqual([]);
   });
 
@@ -489,7 +494,7 @@ describe("variations", () => {
     fireEvent.keyDown(window, { key: "2", metaKey: true });
     await act(async () => {});
 
-    expect(bridge.selectCalls).toEqual([]);
+    expect(bridge.pickCalls.map((pick) => pick.index)).toEqual([]);
   });
 
   it("shows no tabs for a proposal with a single variation, and 1 does nothing", async () => {
@@ -501,7 +506,7 @@ describe("variations", () => {
     (document.activeElement as HTMLElement).blur();
     fireEvent.keyDown(window, { key: "1" });
     await act(async () => {});
-    expect(bridge.selectCalls).toEqual([]);
+    expect(bridge.pickCalls.map((pick) => pick.index)).toEqual([]);
   });
 
   it("starts a new proposal when variations are asked for again, the new answer's first write joining none", async () => {

@@ -435,6 +435,74 @@ describe("a proposal that changes several tracks", () => {
     expect(showing()).toBe("Bass");
   });
 
+  async function busyAndSparseOnDrumsAndBass() {
+    const labelled = (track: string, label: string, id: string) => ({
+      id,
+      name: "write_notes",
+      input: { track, start_bar: 1, end_bar: 1, notes: "", variation: label, extend: false },
+    });
+    const bridge = createFakeBridge(withDrums);
+    bridge.nextProposal = { ...bridge.nextProposal, added: [{ pitch: 36, startTick: 0, durationTicks: 240, velocity: 100 }] };
+    const provider = createScriptedProvider(
+      asks(labelled("Drums", "busy", "a")),
+      asks(labelled("Bass", "busy", "b")),
+      asks(labelled("Drums", "sparse", "c")),
+      says("A groove."),
+    );
+    await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
+    const user = userEvent.setup();
+    await ask(user);
+    return { bridge, user, card: screen.getByRole("group", { name: "Proposed change" }) };
+  }
+  const rowPicks = (card: HTMLElement, name: string) => within(card).getByRole("group", { name: `Variation for ${name}` });
+  const pressed = (group: HTMLElement) =>
+    within(group)
+      .getAllByRole("button")
+      .filter((button) => button.getAttribute("aria-pressed") === "true")
+      .map((button) => button.textContent);
+
+  it("lets each track's row pick its own variation, changing only that track's part, marks and what plays", async () => {
+    const { bridge, user, card } = await busyAndSparseOnDrumsAndBass();
+    expect([pressed(rowPicks(card, "Drums")), pressed(rowPicks(card, "Bass"))]).toEqual([["1 busy"], ["1 busy"]]);
+
+    await user.click(within(rowPicks(card, "Bass")).getByRole("button", { name: "2 sparse" }));
+    await act(async () => {});
+
+    expect(bridge.pickCalls).toEqual([{ trackId: BASS, index: 1 }]);
+    expect([pressed(rowPicks(card, "Drums")), pressed(rowPicks(card, "Bass"))]).toEqual([["1 busy"], ["2 sparse"]]);
+    expect(tracksMarkedAsChangedByTheProposal()).toEqual(["Drums"]);
+    expect(bridge.openProposal?.parts.map((part) => part.trackId)).toEqual([DRUMS]);
+    expect(bridge.openProposal?.hearing).toBe("proposal");
+    expect(within(card).getAllByRole("tab").filter((tab) => tab.getAttribute("aria-selected") === "true")).toEqual([]);
+    expect(within(card).getByText("Bass: unchanged")).toBeTruthy();
+  });
+
+  it("accepts each track's picked part, and the card names no one variation when the picks differ", async () => {
+    const { bridge, user, card } = await busyAndSparseOnDrumsAndBass();
+    await user.click(within(rowPicks(card, "Drums")).getByRole("button", { name: "2 sparse" }));
+    await act(async () => {});
+
+    await user.click(within(card).getByRole("button", { name: "Accept" }));
+
+    expect(await within(card).findByText(/^Accepted: /)).toBeTruthy();
+    expect(bridge.acceptCalls).toEqual([1]);
+  });
+
+  it("picks one variation on every track from a tab, after rows were picked one by one", async () => {
+    const { bridge, user, card } = await busyAndSparseOnDrumsAndBass();
+    await user.click(within(rowPicks(card, "Drums")).getByRole("button", { name: "2 sparse" }));
+    await act(async () => {});
+
+    await user.click(within(card).getByRole("tab", { name: "1 busy" }));
+    await act(async () => {});
+
+    expect(bridge.pickCalls).toEqual([
+      { trackId: DRUMS, index: 1 },
+      { trackId: null, index: 0 },
+    ]);
+    expect([pressed(rowPicks(card, "Drums")), pressed(rowPicks(card, "Bass"))]).toEqual([["1 busy"], ["1 busy"]]);
+  });
+
   it("loses its marks when it is rejected", async () => {
     const { user } = await askFor("Drums", "Bass");
     await ask(user);

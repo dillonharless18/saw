@@ -1,7 +1,7 @@
 use std::time::SystemTime;
 
 use saw_core::{
-    BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, CycleAsked, Key, KeyChange, MixChange, NoteRef, NotesWrite, ProjectSettings, Proposal, Session, SettingsChange, Track, TrackChange, TrackId, Transform,
+    BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, CycleAsked, Key, KeyChange, MixChange, NoteRef, NotesWrite, Picked, ProjectSettings, Proposal, Session, SettingsChange, Track, TrackChange, TrackId, Transform,
     TransformTarget, Variation, open_proposal_set_aside_in_words, quoted_name,
 };
 use serde::{Deserialize, Serialize};
@@ -280,7 +280,7 @@ fn transform_summary(proposed: &Variation, done: &str) -> String {
 fn notes_transformed(session: &mut Session, chosen: &NotesToTransform, transform: Transform) -> Result<String, String> {
     proposed_telling_what_was_set_aside(session, |session| {
         let proposed = session.transform_notes(chosen.target(), transform).map_err(|e| e.to_string())?;
-        Ok(transform_summary(proposed.chosen(), &what_the_transform_did(transform)))
+        Ok(transform_summary(&proposed.variations[0], &what_the_transform_did(transform)))
     })
 }
 
@@ -447,7 +447,15 @@ impl BarsCopyDto {
 }
 
 fn on_the_card(variation: &Variation) -> String {
-    format!(" The card shows: {}.", variation.changes_in_words())
+    card_shows(&variation.changes_in_words())
+}
+
+fn card_shows(rows: &str) -> String {
+    format!(" The card shows: {rows}.")
+}
+
+fn as_picked_on_the_card(open: Option<&Proposal>) -> String {
+    open.map(|open| card_shows(&open.picked_in_words())).unwrap_or_default()
 }
 
 fn copied_on_the_card(proposal: Option<&Proposal>, variation: Option<&str>) -> String {
@@ -528,7 +536,7 @@ fn variation_written<'a>(proposal: &'a Proposal, label: &str) -> &'a Variation {
         .variations
         .iter()
         .find(|v| v.label == label)
-        .unwrap_or(proposal.chosen())
+        .unwrap_or(&proposal.variations[0])
 }
 
 fn what_the_user_has(written: &Variation, variations: usize) -> String {
@@ -601,9 +609,8 @@ pub(crate) struct AcceptResult {
 }
 
 fn variation_to_be_accepted(proposal: Option<&Proposal>, id: u32) -> Option<String> {
-    proposal
-        .filter(|p| p.id == id && p.variations.len() > 1)
-        .map(|p| p.chosen().label.clone())
+    let open = proposal.filter(|p| p.id == id && p.variations.len() > 1)?;
+    open.picked_for_every_track().map(|picked| open.variations[picked].label.clone())
 }
 
 #[cfg(debug_assertions)]
@@ -668,7 +675,7 @@ pub(crate) fn bring_back(state: tauri::State<'_, AppState>, id: u32) -> Result<W
 }
 
 fn brought_back_summary(brought: &BroughtBack, open: Option<&Proposal>) -> String {
-    brought.to_string() + &open.map(|open| on_the_card(open.chosen())).unwrap_or_default()
+    brought.to_string() + &as_picked_on_the_card(open)
 }
 
 #[derive(Serialize, Debug, PartialEq, Eq)]
@@ -702,11 +709,24 @@ pub(crate) fn list_set_aside(state: tauri::State<'_, AppState>) -> Result<String
 }
 
 #[tauri::command]
-pub(crate) fn select_variation(state: tauri::State<'_, AppState>, id: u32, index: usize) -> Result<ProjectView, String> {
+pub(crate) fn pick_variation(state: tauri::State<'_, AppState>, id: u32, track: Option<u32>, index: usize) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
-    session.select_variation(id, index);
+    session.pick_variation(id, track.map(TrackId), index);
     play_session(&state, &session)?;
     Ok(ProjectView::of(&session))
+}
+
+#[tauri::command]
+pub(crate) fn pick_variation_named(state: tauri::State<'_, AppState>, track: String, variation: String) -> Result<WriteResult, String> {
+    let mut session = lock(&state.session, "session")?;
+    let picked = session.pick_variation_named(&track, &variation).map_err(|e| e.to_string())?;
+    let summary = picked_summary(&picked, session.proposal());
+    play_session(&state, &session)?;
+    Ok(WriteResult::of(summary, &session))
+}
+
+fn picked_summary(picked: &Picked, open: Option<&Proposal>) -> String {
+    picked.to_string() + &as_picked_on_the_card(open)
 }
 
 #[tauri::command]
@@ -1128,7 +1148,7 @@ mod tests {
         let done = what_the_transform_did(transform);
         let mut session = demo_session();
         let bar_1 = TransformTarget::Bars { track: "Synth", start_bar: 1, end_bar: 1 };
-        let proposed = session.transform_notes(bar_1, transform).unwrap().chosen().clone();
+        let proposed = session.transform_notes(bar_1, transform).unwrap().variations[0].clone();
         assert_eq!(
             transform_summary(&proposed, &done),
             "Proposed: 9 note(s) transposed down by 3 semitone(s); every other note is untouched. The card shows: \
@@ -1493,8 +1513,42 @@ mod tests {
         assert_eq!(variation_to_be_accepted(session.proposal(), id), None, "one variation is no choice");
         notes_written(&mut session, &notes_write("Synth", 1, "1.1.000 A3 1/1 v80", Some("Sparse"), Some(id))).unwrap();
         assert_eq!(variation_to_be_accepted(session.proposal(), id), Some("Busy".to_string()));
-        session.select_variation(id, 1);
+        session.pick_variation(id, None, 1);
         assert_eq!(variation_to_be_accepted(session.proposal(), id), Some("Sparse".to_string()));
         assert_eq!(variation_to_be_accepted(session.proposal(), id + 1), None, "a proposal no longer open");
+    }
+
+    fn busy_and_sparse_on_synth_and_bass() -> (Session, u32, TrackId) {
+        let mut session = demo_session();
+        session.edit(vec![saw_core::Command::AddTrack { name: "Bass".to_string(), sound: saw_core::Sound::Bass }]).unwrap();
+        let bass = session.project().tracks()[1].id;
+        let labelled = |track, notes, label, into| NotesWrite { variation: Some(label), into, ..NotesWrite::new(track, 1, 1, notes) };
+        let id = session.write_notes(labelled("Synth", DEMO_BAR_1_REWRITE, "Busy", None)).unwrap().id;
+        session.write_notes(labelled("Bass", "1.1.000 C2 1/4 v100", "Busy", Some(id))).unwrap();
+        session.write_notes(labelled("Synth", "1.1.000 A3 1/1 v80", "Sparse", Some(id))).unwrap();
+        session.write_notes(labelled("Bass", "1.1.000 D2 1/2 v90", "Sparse", Some(id))).unwrap();
+        (session, id, bass)
+    }
+
+    #[test]
+    fn an_accept_of_variations_picked_track_by_track_names_no_one_variation() {
+        let (mut session, id, bass) = busy_and_sparse_on_synth_and_bass();
+
+        session.pick_variation(id, Some(bass), 1);
+
+        assert_eq!(variation_to_be_accepted(session.proposal(), id), None);
+    }
+
+    #[test]
+    fn claude_s_pick_is_answered_with_what_was_picked_and_what_the_card_shows_now() {
+        let (mut session, _, _) = busy_and_sparse_on_synth_and_bass();
+
+        let picked = session.pick_variation_named("Bass", "Sparse").unwrap();
+
+        assert_eq!(
+            picked_summary(&picked, session.proposal()),
+            "Picked variation \"Sparse\" for the track \"Bass\". The user hears it and decides whether to accept; the music has not changed. \
+             The card shows: \"Synth\": 11 note(s) (2 new, 9 removed); \"Bass\": 1 note(s) (1 new)."
+        );
     }
 }

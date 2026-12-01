@@ -1,8 +1,7 @@
 import { useId } from "react";
 
-import type { Hearing, KindCount, KindOfChangeView, ProposalView, SetAsideView, TrackRow } from "../bridge";
+import type { Hearing, KindCount, KindOfChangeView, PickRow, ProposalView, SetAsideView, TrackId, TrackRow, VariationView } from "../bridge";
 import {
-  chosenTracks,
   keptTracks,
   NOT_KEPT,
   notesChanged,
@@ -19,12 +18,12 @@ export interface ProposalAnswers {
   onAccept(): void;
   onReject(): void;
   onHear(side: Hearing): void;
-  onSelect(index: number): void;
+  onPick(trackId: TrackId | null, index: number): void;
 }
 
 export const nothing = () => {};
 
-export const NO_ANSWERS: ProposalAnswers = { onAccept: nothing, onReject: nothing, onHear: nothing, onSelect: nothing };
+export const NO_ANSWERS: ProposalAnswers = { onAccept: nothing, onReject: nothing, onHear: nothing, onPick: nothing };
 
 interface ProposalCardProps extends ProposalAnswers {
   kinds: readonly KindOfChangeView[];
@@ -52,18 +51,64 @@ export const wordingOf = (kinds: readonly KindOfChangeView[], kind: string) => k
 export const kindsInWords = (kinds: readonly KindOfChangeView[], counts: readonly KindCount[]) =>
   counts.map((count) => `${count.notes} ${wordingOf(kinds, count.kind)}`).join(", ");
 
+const rowInWords = (kinds: readonly KindOfChangeView[], row: TrackRow) =>
+  row.notes === 0 ? `${row.name}: unchanged` : `${row.name}: ${plural(row.notes)} · ${kindsInWords(kinds, row.kinds)}`;
+
+const tracksChanged = (tracks: readonly TrackRow[]) => tracks.filter((row) => row.notes > 0).length;
+
+function Total({ tracks, lead = "" }: { tracks: readonly TrackRow[]; lead?: string }) {
+  return (
+    <p>
+      <strong>Proposed change:</strong> {lead}
+      {plural(notesChanged(tracks))} changed{onTracks(tracksChanged(tracks))}.
+    </p>
+  );
+}
+
 function ChangeSummary({ tracks, kinds, lead = "" }: { tracks: readonly TrackRow[]; kinds: readonly KindOfChangeView[]; lead?: string }) {
   return (
     <>
-      <p>
-        <strong>Proposed change:</strong> {lead}
-        {plural(notesChanged(tracks))} changed{onTracks(tracks.length)}.
-      </p>
+      <Total tracks={tracks} lead={lead} />
       {tracks.length > 0 && (
         <ul className="proposal-tracks" aria-label="Tracks">
           {tracks.map((row, place) => (
-            <li key={place}>
-              {row.name}: {plural(row.notes)} · {kindsInWords(kinds, row.kinds)}
+            <li key={place}>{rowInWords(kinds, row)}</li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function RowPicks({ row, variations, onPick }: { row: PickRow; variations: readonly VariationView[]; onPick: ProposalAnswers["onPick"] }) {
+  return (
+    <span className="proposal-row-picks" role="group" aria-label={`Variation for ${row.name}`}>
+      {variations.map((variation, index) => (
+        <button
+          key={variation.label}
+          type="button"
+          aria-pressed={index === row.picked}
+          className={index === row.picked ? "is-chosen" : undefined}
+          onClick={() => onPick(row.trackId, index)}
+        >
+          {tabText(index, variation.label)}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+function PickedSummary({ open, kinds, onPick }: { open: ProposalView; kinds: readonly KindOfChangeView[]; onPick: ProposalAnswers["onPick"] }) {
+  const offered = open.variations.length > 1;
+  return (
+    <>
+      <Total tracks={open.tracks} />
+      {open.tracks.length > 0 && (
+        <ul className="proposal-tracks" aria-label="Tracks">
+          {open.tracks.map((row) => (
+            <li key={row.trackId}>
+              <span>{rowInWords(kinds, row)}</span>
+              {offered && <RowPicks row={row} variations={open.variations} onPick={onPick} />}
             </li>
           ))}
         </ul>
@@ -80,7 +125,7 @@ function NotApplied({ reason }: { reason: string }) {
   );
 }
 
-function VariationTabs({ open, onSelect }: { open: ProposalView; onSelect(index: number): void }) {
+function VariationTabs({ open, onPick }: { open: ProposalView; onPick: ProposalAnswers["onPick"] }) {
   return (
     <div className="proposal-tabs" role="tablist" aria-label="Variations">
       {open.variations.map((variation, index) => (
@@ -88,9 +133,9 @@ function VariationTabs({ open, onSelect }: { open: ProposalView; onSelect(index:
           key={variation.label}
           type="button"
           role="tab"
-          aria-selected={index === open.selected}
-          className={index === open.selected ? "is-chosen" : undefined}
-          onClick={() => onSelect(index)}
+          aria-selected={index === open.pickedForAll}
+          className={index === open.pickedForAll ? "is-chosen" : undefined}
+          onClick={() => onPick(null, index)}
         >
           {tabText(index, variation.label)}
         </button>
@@ -118,11 +163,11 @@ function HearingSwitch({ hearing, onHear }: { hearing: Hearing; onHear(side: Hea
   );
 }
 
-function OpenAnswers({ open, onAccept, onReject, onHear, onSelect }: { open: ProposalView } & ProposalAnswers) {
+function OpenAnswers({ open, onAccept, onReject, onHear, onPick }: { open: ProposalView } & ProposalAnswers) {
   const variations = open.variations.length;
   return (
     <>
-      {variations > 1 && <VariationTabs open={open} onSelect={onSelect} />}
+      {variations > 1 && <VariationTabs open={open} onPick={onPick} />}
       <HearingSwitch hearing={open.hearing} onHear={onHear} />
       <div className="proposal-actions">
         <button type="button" className="primary" onClick={onAccept}>
@@ -134,15 +179,16 @@ function OpenAnswers({ open, onAccept, onReject, onHear, onSelect }: { open: Pro
       </div>
       <p className="muted small">
         Enter accepts · Esc rejects · A switches what plays
-        {variations > 1 && ` · 1–${variations} pick a variation`} (keys work outside this chat box)
+        {variations > 1 && ` · 1–${variations} pick a variation for every track`} (keys work outside this chat box)
       </p>
     </>
   );
 }
 
 function chosenInWords(kept: SetAsideView): string {
-  const chosen = kept.variations[kept.selected];
-  if (!chosen || kept.variations.length < 2) return "";
+  if (kept.variations.length < 2) return "";
+  const chosen = kept.pickedForAll === null ? undefined : kept.variations[kept.pickedForAll];
+  if (!chosen) return `variations picked by track from ${kept.variations.length}, `;
   return `variation “${chosen.label}” of ${kept.variations.length}, `;
 }
 
@@ -192,7 +238,7 @@ export function ProposalCard({ kinds, open, accepted, closed = NOT_KEPT, onBring
     <div role="group" aria-label="Proposed change" className={`proposal-card is-${state}`}>
       {open && (
         <>
-          <ChangeSummary tracks={chosenTracks(open)} kinds={kinds} />
+          <PickedSummary open={open} kinds={kinds} onPick={answers.onPick} />
           {open.notApplied !== null && <NotApplied reason={open.notApplied} />}
           <OpenAnswers open={open} {...answers} />
         </>

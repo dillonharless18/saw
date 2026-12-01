@@ -16,7 +16,7 @@ fn rows(variation: &Variation) -> Vec<(String, usize, Kinds)> {
 }
 
 fn open_rows(s: &Session) -> Vec<(String, usize, Kinds)> {
-    rows(s.proposal().expect("a proposal is open").chosen())
+    rows(&s.proposal().expect("a proposal is open").variations[0])
 }
 
 fn row(name: &str, notes: usize, kinds: &[(&'static str, usize)]) -> (String, usize, Kinds) {
@@ -146,7 +146,7 @@ fn a_track_with_no_real_change_has_no_row_but_its_part_is_kept() {
 
     s.write_notes(NotesWrite { into: Some(id), ..NotesWrite::new("Keys", 3, 3, "3.1.000 C5 1/4 v100") }).unwrap();
 
-    let chosen = s.proposal().unwrap().chosen();
+    let chosen = &s.proposal().unwrap().variations[0];
     assert_eq!(chosen.parts.len(), 2);
     assert_eq!(rows(chosen), [row("Keys", 1, &[("new", 1)])]);
     assert_eq!(chosen.notes_changed(), 1);
@@ -198,7 +198,7 @@ fn claude_reads_the_rows_in_words_from_the_same_list_as_the_card() {
     let mut s = synth_with_c4_and_e4_in_bar_3_and_g4_in_bar_4();
     s.write_notes(NotesWrite::new("Synth", 3, 3, "3.1.000 C4 1/4 v100\n3.3.000 G4 1/4 v100")).unwrap();
 
-    assert_eq!(s.proposal().unwrap().chosen().changes_in_words(), "\"Synth\": 2 note(s) (1 new, 1 removed)");
+    assert_eq!(s.proposal().unwrap().picked_in_words(), "\"Synth\": 2 note(s) (1 new, 1 removed)");
 }
 
 #[test]
@@ -206,7 +206,7 @@ fn a_proposal_that_changes_nothing_says_so_in_words() {
     let mut s = synth_with_c4_and_e4_in_bar_3_and_g4_in_bar_4();
     s.write_notes(NotesWrite::new("Synth", 3, 3, "3.1.000 C4 1/4 v100\n3.2.000 E4 1/4 v90")).unwrap();
 
-    assert_eq!(s.proposal().unwrap().chosen().changes_in_words(), "no note changes");
+    assert_eq!(s.proposal().unwrap().picked_in_words(), "no note changes");
 }
 
 #[test]

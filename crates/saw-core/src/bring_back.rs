@@ -234,7 +234,7 @@ fn kept_in_words(KeptNow { kept, can_bring_back }: &KeptNow, ticks_per_bar: u64,
     let why = why_in_words(kept.why);
     let ago = ago_in_words(kept.set_aside_at, now);
     let whether = whether_in_words(can_bring_back);
-    let shown = proposal.chosen().changes_in_words();
+    let shown = proposal.picked_in_words();
     format!("{}: {variations}{tracks}, {bars}; the card shows {shown}; {why} {ago}; {whether}", proposal.id)
 }
 

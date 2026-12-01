@@ -702,6 +702,7 @@ mod hummed;
 mod mix;
 mod sound;
 mod notation;
+mod picks;
 mod quantise;
 mod scale;
 mod session;
@@ -719,11 +720,12 @@ pub use history::History;
 pub use hummed::{PlacedSungNote, hummed_pass};
 pub use mix::{REST_VOLUME, TrackSetting};
 pub use sound::{PADS, Pad, SOUNDS, Sound};
+pub use picks::Picks;
 pub use notation::{BadLine, NotesError, RegionError, quoted_name};
 pub use scale::{Key, NoSuchKey, SCALES, Scale};
 pub use transform::{ClipEdge, Transform, TransformError, TransformTarget};
 pub use session::{
-    BarsCopied, BarsCopy, ClipChange, ClipChangeError, CopyError, CycleAsked, HandStep, Hearing, KeyChange, MAX_NOTES_GAINED, MAX_VARIATIONS, MixChange, MixError, NotesWrite, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
+    BarsCopied, BarsCopy, ClipChange, ClipChangeError, CopyError, CycleAsked, HandStep, Hearing, KeyChange, MAX_NOTES_GAINED, MAX_VARIATIONS, MixChange, MixError, NotesWrite, PickError, Picked, PickedRow, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
     Part, Takes, TrackChange, TrackChangeError, Variation, WriteError,
 };
 pub use set_aside::{KeptNow, MAX_SET_ASIDE, MAX_SET_ASIDE_NOTES, SetAside, WhySetAside, open_proposal_set_aside_in_words};

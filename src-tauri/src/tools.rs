@@ -1041,9 +1041,13 @@ mod tests {
         assert_eq!((answer.summary.as_str(), answer.changes, answer.step), ("summary", vec!["Tempo 120 → 90 bpm".to_string()], 7));
     }
 
+    fn clip_change(json: &str) -> ClipChangeDto {
+        serde_json::from_str(json).expect("the model's words for a change to a clip")
+    }
+
     #[test]
     fn a_split_from_the_model_becomes_the_cores_and_its_summary_says_which_proposal_it_set_aside() {
-        let split: ClipChangeDto = serde_json::from_str(r#"{"type":"split","track":"Bass","bar":9}"#).expect("the model's words for a split");
+        let split = clip_change(r#"{"type":"split","track":"Bass","bar":9}"#);
         assert_eq!(split.as_asked(), ClipChange::Split { track: "Bass", bar: 9 });
         let card = "Split \"Bass\" (bars 1 to 16) into bars 1 to 8 and 9 to 16";
         assert_eq!(clip_change_summary(&settings_change(&[card], None)), done_words(&[card.to_string()]));
@@ -1055,27 +1059,25 @@ mod tests {
 
     #[test]
     fn a_rename_from_the_model_becomes_the_cores() {
-        let rename: ClipChangeDto =
-            serde_json::from_str(r#"{"type":"rename","track":"Bass","bar":5,"name":"Fill"}"#).expect("the model's words for a rename");
+        let rename = clip_change(r#"{"type":"rename","track":"Bass","bar":5,"name":"Fill"}"#);
         assert_eq!(rename.as_asked(), ClipChange::Rename { track: "Bass", bar: 5, name: "Fill" });
     }
 
     #[test]
     fn a_delete_from_the_model_becomes_the_cores() {
-        let delete: ClipChangeDto = serde_json::from_str(r#"{"type":"delete","track":"Drums","bar":9}"#).expect("the model's words for a delete");
+        let delete = clip_change(r#"{"type":"delete","track":"Drums","bar":9}"#);
         assert_eq!(delete.as_asked(), ClipChange::Delete { track: "Drums", bar: 9 });
     }
 
     #[test]
     fn a_move_from_the_model_becomes_the_cores() {
-        let moved: ClipChangeDto = serde_json::from_str(r#"{"type":"move","track":"Bass","bar":2,"toBar":9}"#).expect("the model's words for a move");
+        let moved = clip_change(r#"{"type":"move","track":"Bass","bar":2,"toBar":9}"#);
         assert_eq!(moved.as_asked(), ClipChange::Move { track: "Bass", bar: 2, to_bar: 9 });
     }
 
     #[test]
     fn a_create_from_the_model_becomes_the_cores() {
-        let created: ClipChangeDto = serde_json::from_str(r#"{"type":"create","track":"Keys","startBar":17,"endBar":24,"name":"Bridge"}"#)
-            .expect("the model's words for a create");
+        let created = clip_change(r#"{"type":"create","track":"Keys","startBar":17,"endBar":24,"name":"Bridge"}"#);
         assert_eq!(created.as_asked(), ClipChange::Create { track: "Keys", start_bar: 17, end_bar: 24, name: "Bridge" });
     }
 

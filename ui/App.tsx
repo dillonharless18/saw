@@ -37,7 +37,7 @@ import { KeyPicker } from "./KeyPicker";
 import { keyPressOf, textIsSelectedOnPage } from "./keyPress";
 import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
-import { firstNotShowing, showTrack, trackToShowAfter } from "./tracks";
+import { firstNotShowing, showTrack, trackToShowAfter, type TrackToShow } from "./tracks";
 import { askingFirst, commandStep, keptTheProposal } from "./handStep";
 import { planView, type ViewChange, type ViewChanged, type ViewPlan } from "./viewChange";
 import { viewToPlan } from "./viewLookup";
@@ -436,17 +436,21 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     bridge.toggle().catch((error) => console.error("could not start or stop playback:", error));
   }, [bridge]);
 
+  const followChange = useCallback((project: ProjectView, trackToShow: TrackToShow) => {
+    const { whole: was, shownTrack } = latest.current;
+    setWhole(project);
+    const next = was ? trackToShow(was, project, shownTrack) : null;
+    if (next !== null) setWantedTrack(next);
+  }, []);
+
   const show = useCallback(<Made extends EditResult>(result: Promise<Made>, after?: (made: Made) => void) => {
     result
       .finally(() => setCoreAnswers((count) => count + 1))
       .then((made) => {
         const { project, notes } = made;
-        setWhole(project);
-        const { whole: was, shownTrack } = latest.current;
         const step = stepAnUndoWouldUndo.current;
         const undone = tookBackStep(step, project.doneSteps);
-        const next = was ? trackToShowAfter(was, project, shownTrack, undone) : null;
-        if (next !== null) setWantedTrack(next);
+        followChange(project, (was, now, shownTrack) => trackToShowAfter(was, now, shownTrack, undone));
         setNotice(clearedIfStartsWith(TRACK_DELETED));
         const selectedBeforeUndone = undone ? selectionBeforeStep.current.get(step) : undefined;
         setPicked((current) => afterChange(current, { made: notes, selectedBeforeUndone, notesNow: project.notes }));
@@ -457,7 +461,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         console.error("edit rejected:", error);
         bridge.getProject().then(setWhole);
       });
-  }, [bridge]);
+  }, [bridge, followChange]);
 
   const chooseTrack = useCallback((trackId: number) => {
     if (trackId === latest.current.shownTrack) return;

@@ -110,6 +110,8 @@ function nearestFirst<T>(tracks: readonly T[], place: number, prefer: "after" | 
 export const firstNotShowing = (tracks: readonly TrackId[], showing: TrackId | null): TrackId | null =>
   tracks.length > 0 && (showing === null || !tracks.includes(showing)) ? tracks[0] : null;
 
+export type TrackToShow = (was: ProjectView, now: ProjectView, shownTrack: TrackId | null) => TrackId | null;
+
 export function trackToShowAfter(was: ProjectView, now: ProjectView, shownTrack: TrackId | null, undone: boolean): TrackId | null {
   const stillThere = changedTracks(was, now).filter((id) => now.tracks.some((track) => track.id === id));
   return (

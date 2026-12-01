@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use rtrb::{Consumer, Producer, RingBuffer};
-use saw_core::{FrameClock, GlideTime, Pad, Project, Sound, TimelineNote};
+use saw_core::{FrameClock, GlideTime, Pad, Project, Sound, TimelineNote, TrackId};
 
 mod by_tick;
 mod capture;
@@ -21,6 +21,7 @@ mod midi;
 mod offline;
 pub mod output;
 mod pan;
+mod recording;
 mod refused;
 mod regions;
 mod route;
@@ -38,6 +39,8 @@ mod each_track_on_its_own_strip;
 #[cfg(test)]
 mod live_notes;
 #[cfg(test)]
+mod recording_stamps_what_is_played;
+#[cfg(test)]
 mod the_strips_meet_on_the_master_bus;
 
 pub use capture::{Capture, Captured, CapturedBlock, voice_ring};
@@ -48,6 +51,7 @@ pub use live::LiveKeys;
 pub use mic::DefaultMic;
 pub use midi::{KeyEvent, MidiReader};
 pub use offline::{RENDER_SAMPLE_RATE, Render, render_offline, render_stem, render_to_the_end};
+pub use recording::{Recorded, RecordedNote, RecordedNotes};
 pub use refused::MicState;
 pub use regions::{AudioRegion, SampleBuffer};
 pub use stereo::Stereo;
@@ -61,6 +65,7 @@ use gains::Gains;
 use master::MasterBus;
 use live::{LiveKey, LiveVoices, Press, live_key_queue};
 use pan::{Pan, PanLaw};
+use recording::{HeardPlayhead, HeldStarts, Recorder, Recording, recorded_queue};
 use regions::{SequenceRegion, regions_in_frames};
 use route::Route;
 use samples::SamplePlayer;
@@ -427,6 +432,7 @@ enum Command {
     Load(Box<Sequence>),
     Seek(u64),
     Audition(Pad, u8),
+    Record(TrackId),
 }
 
 #[derive(Default)]
@@ -444,6 +450,7 @@ pub struct EngineHandle {
     asked_to_play: bool,
     buffers_kept: Vec<SampleBuffer>,
     live_keys: Option<LiveKeys>,
+    recorded: Option<RecordedNotes>,
 }
 
 pub struct AudioProcessor {
@@ -469,6 +476,11 @@ pub struct AudioProcessor {
     playing: bool,
     fade_gain: f32,
     fade_step: f32,
+    rendered: u64,
+    latency_frames: u64,
+    recording: Option<Recording>,
+    held: HeldStarts,
+    recorder: Recorder,
 }
 
 pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
@@ -476,6 +488,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
     let (handed_back_tx, handed_back_rx) = RingBuffer::new(HANDED_BACK_QUEUE_CAPACITY);
     let published = Arc::new(Published::default());
     let (live_keys, played_live) = live_key_queue();
+    let (recorder, recorded) = recorded_queue();
     (
         EngineHandle {
             commands: command_tx,
@@ -484,6 +497,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             asked_to_play: false,
             buffers_kept: Vec::new(),
             live_keys: Some(live_keys),
+            recorded: Some(recorded),
         },
         AudioProcessor {
             commands: command_rx,
@@ -508,6 +522,11 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             playing: false,
             fade_gain: 0.0,
             fade_step: 1.0 / (FADE_SECONDS * sample_rate as f32),
+            rendered: 0,
+            latency_frames: 0,
+            recording: None,
+            held: HeldStarts::new(),
+            recorder,
         },
     )
 }
@@ -521,6 +540,11 @@ impl EngineHandle {
     pub fn stop(&mut self) {
         self.asked_to_play = false;
         self.send(Command::Stop);
+    }
+
+    pub fn record(&mut self, track: TrackId) {
+        self.asked_to_play = true;
+        self.send(Command::Record(track));
     }
 
     pub fn toggle(&mut self) {
@@ -556,6 +580,10 @@ impl EngineHandle {
         self.live_keys.take()
     }
 
+    pub fn take_recorded(&mut self) -> Option<RecordedNotes> {
+        self.recorded.take()
+    }
+
     pub fn playhead_frame(&self) -> u64 {
         self.published.playhead_frame.load(Ordering::Relaxed)
     }
@@ -589,6 +617,7 @@ impl AudioProcessor {
     }
 
     pub fn process_heard_at(&mut self, out: &mut [f32], channels: usize, timestamp: OutputTimestamp) {
+        self.latency_frames = timestamp.latency_frames(self.sample_rate);
         self.apply_pending_commands();
         self.published.when_heard.write(WhenHeard { at: timestamp.playback, frame: self.position, sample_rate: self.sample_rate });
         self.fill(out, channels);
@@ -614,6 +643,7 @@ impl AudioProcessor {
     }
 
     fn next_frame(&mut self) -> Stereo {
+        self.rendered += 1;
         self.strips.clear();
         self.advance_fade();
         if self.music_is_silent() {
@@ -643,6 +673,7 @@ impl AudioProcessor {
     }
 
     fn apply_pending_commands(&mut self) {
+        self.end_the_passes_heard();
         while let Ok(command) = self.commands.pop() {
             self.apply(command);
         }
@@ -656,17 +687,90 @@ impl AudioProcessor {
             LiveKey::Key { track, event: KeyEvent::Down { pitch, velocity } } => {
                 if let Some(press) = self.sequence.press(track, pitch, velocity) {
                     self.live.down(press, self.strips.heard_at());
+                    self.stamp_a_key_down(TrackId(track), pitch, velocity);
                 }
             }
-            LiveKey::Key { track, event: KeyEvent::Up { pitch } } => self.live.up(track, pitch),
-            LiveKey::AllUp => self.live.all_up(),
+            LiveKey::Key { track, event: KeyEvent::Up { pitch } } => {
+                self.live.up(track, pitch);
+                self.stamp_a_key_up(TrackId(track), pitch);
+            }
+            LiveKey::AllUp => {
+                self.live.all_up();
+                if let Some(tick) = self.tick_heard_while_recording() {
+                    self.end_every_held_note_at(tick);
+                }
+            }
         }
+    }
+
+    fn rendered_frame_heard_now(&self) -> u64 {
+        self.rendered.saturating_sub(self.latency_frames)
+    }
+
+    fn tick_heard_while_recording(&self) -> Option<u64> {
+        let recording = self.recording.as_ref()?;
+        Some(self.sequence.tick_at(recording.heard.frame_heard_at(self.rendered_frame_heard_now())))
+    }
+
+    fn tick_heard_recording_onto(&self, track: TrackId) -> Option<u64> {
+        self.recording.as_ref().filter(|recording| recording.track == track)?;
+        self.tick_heard_while_recording()
+    }
+
+    fn stamp_a_key_down(&mut self, track: TrackId, pitch: u8, velocity: u8) {
+        let Some(tick) = self.tick_heard_recording_onto(track) else { return };
+        if let Some(ended) = self.held.down(track, pitch, velocity, tick) {
+            self.recorder.send(Recorded::Note(ended));
+        }
+    }
+
+    fn stamp_a_key_up(&mut self, track: TrackId, pitch: u8) {
+        let Some(tick) = self.tick_heard_recording_onto(track) else { return };
+        if let Some(ended) = self.held.up(track, pitch, tick) {
+            self.recorder.send(Recorded::Note(ended));
+        }
+    }
+
+    fn end_every_held_note_at(&mut self, tick: u64) {
+        let Some(track) = self.recording.as_ref().map(|recording| recording.track) else { return };
+        for ended in self.held.all_ended_at(track, tick) {
+            self.recorder.send(Recorded::Note(ended));
+        }
+    }
+
+    fn end_the_pass_at(&mut self, tick: u64) {
+        self.end_every_held_note_at(tick);
+        self.recorder.send(Recorded::EndOfPass);
+    }
+
+    fn end_the_passes_heard(&mut self) {
+        let heard_now = self.rendered_frame_heard_now();
+        while let Some(tick) = self.recording.as_mut().and_then(|recording| recording.heard.passes_ended_by(heard_now).next()) {
+            self.end_the_pass_at(tick);
+        }
+    }
+
+    fn record(&mut self, track: TrackId) {
+        if self.recording.is_some() {
+            return;
+        }
+        self.play();
+        self.recording = Some(Recording { track, heard: HeardPlayhead::from(self.rendered, self.position) });
+    }
+
+    fn stop(&mut self) {
+        if let Some(tick) = self.tick_heard_while_recording() {
+            self.end_the_pass_at(tick);
+        }
+        self.recording = None;
+        self.playing = false;
     }
 
     fn apply(&mut self, command: Command) {
         match command {
             Command::Play => self.play(),
-            Command::Stop => self.playing = false,
+            Command::Stop => self.stop(),
+            Command::Record(track) => self.record(track),
             Command::Load(sequence) => self.load(sequence),
             Command::Audition(pad, velocity) => {
                 self.auditioned.strike(pad, AUDITION, AUDITION_SLOT, velocity, self.auditioned_strips.heard_at())
@@ -692,9 +796,17 @@ impl AudioProcessor {
         self.live.reroute(rerouted_after_a_load(&self.sequence, &self.strips));
         self.position = self.sequence.carried_from(&old, self.position);
         self.cue = self.cue.map(|cue| self.sequence.carried_from(&old, cue));
+        self.carry_the_recording_over_from(&old);
         self.hand_back_to_be_freed(old);
         self.place_at(self.position);
         self.sound_what_is_under_the_playhead();
+    }
+
+    fn carry_the_recording_over_from(&mut self, old: &Sequence) {
+        let (heard_now, rendered, position) = (self.rendered_frame_heard_now(), self.rendered, self.position);
+        let Some(recording) = self.recording.as_mut() else { return };
+        recording.heard.carried(heard_now, |frame| self.sequence.carried_from(old, frame));
+        recording.heard.jumped(rendered, position);
     }
 
     fn hand_back_to_be_freed(&mut self, old: Box<Sequence>) {
@@ -707,6 +819,9 @@ impl AudioProcessor {
         let frame = self.sequence.cycle.reachable(frame);
         self.cue = Some(frame);
         self.jump_to(frame);
+        if let Some(recording) = self.recording.as_mut() {
+            recording.heard.jumped(self.rendered, frame);
+        }
     }
 
     fn jump_to(&mut self, frame: u64) {
@@ -874,7 +989,13 @@ impl AudioProcessor {
     fn step_on_round_the_cycle(&mut self) {
         match self.sequence.cycle.after(self.position) {
             Step::On(next) => self.position = next,
-            Step::Wrap(start) => self.jump_to(start),
+            Step::Wrap(start) => {
+                self.jump_to(start);
+                if let Some(recording) = self.recording.as_mut() {
+                    let pass_ends_at = self.sequence.tick_at(self.sequence.cycle.end());
+                    recording.heard.wrapped(self.rendered, start, pass_ends_at);
+                }
+            }
             Step::End(next) => {
                 self.release_every_held_voice();
                 self.position = next;

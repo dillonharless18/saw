@@ -24,6 +24,10 @@ _Avoid_: Live note event, MIDI note, input note
 Any MIDI input SAW opened at launch, a virtual one included, whose keys play as live keys. The toolbar names it; the code calls the inputs opened `Keyboards` and the launch log says `midi input`.
 _Avoid_: MIDI device, controller, port
 
+**Pass**:
+One run through the music while recording, from where recording began or the cycle's start to the cycle's end (a wrap) or to Stop. The engine ends each pass when it is heard and sends an end-of-pass marker after its notes.
+_Avoid_: Loop, lap, round
+
 ### Mixing
 
 **Effect**:

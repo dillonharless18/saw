@@ -40,7 +40,9 @@ edits.
   and the command is dropped rather than block the UI. The playhead, in
   frames and in ticks, and whether the audio thread is playing come back
   through atomics. Live keys come on a ring of their own, of 1,024,
-  which the thread reading the keyboard pushes to (ADR 23).
+  which the thread reading the keyboard pushes to (ADR 23). A recording's
+  finished notes and end-of-pass markers go back on a ring of 4,096; a
+  full ring drops and counts rather than waits (ADR 26).
 - **The audio thread does not free what it is handed.** A sequence that
   a load replaces goes back to the UI side on a second ring buffer of
   16, and the handle frees what is waiting there each time it sends,
@@ -72,7 +74,9 @@ edits.
   the first held one, whose last sound then fades out on the leftover
   path. Live keys have pools of their own of the same sizes: 16 chord
   voices, 64 one-note voices and a kit of 16 hits (ADR 23). There are
-  64 level slots, and any track beyond shares the last one. Nothing on the audio thread grows a `Vec` or a
+  64 level slots, and any track beyond shares the last one. A
+  recording's held starts are a table of 128, one per pitch, and the
+  stretches waiting to be heard a queue of 16 (ADR 26). Nothing on the audio thread grows a `Vec` or a
   map.
 - **Starting, stopping and every change are eased.** A start or stop
   fades over 20 ms, a track's level glides to a new one over about

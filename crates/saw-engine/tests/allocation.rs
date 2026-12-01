@@ -244,3 +244,45 @@ fn live_keys_neither_allocate_nor_free_when_pressed_or_played_stopped_or_playing
         assert_eq!(processed(&mut processor, &mut buffer), 0, "{playing}: all keys up");
     }
 }
+
+const PASSES_PAST_THE_CYCLE_END: usize = TWO_BARS_OF_FRAMES / (BLOCK_FRAMES * BLOCKS) + 1;
+
+#[test]
+fn recording_neither_allocates_nor_frees_through_record_keys_a_wrap_a_load_and_stop() {
+    let mut p = synth_bass_and_drums();
+    let recorded_track = p.tracks()[0].id;
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut keys = handle.take_live_keys().unwrap();
+    let mut recorded = handle.take_recorded().unwrap();
+    let mut buffer = vec![0.0; BLOCK_FRAMES * CHANNELS];
+    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    processed(&mut processor, &mut buffer);
+
+    handle.record(recorded_track);
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "record");
+
+    for pitch in [A4, C5] {
+        keys.key(recorded_track, KeyEvent::Down { pitch, velocity: LOUD });
+    }
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "key-downs");
+    keys.key(recorded_track, KeyEvent::Up { pitch: A4 });
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a key-up");
+
+    for pass in 0..PASSES_PAST_THE_CYCLE_END {
+        assert_eq!(processed(&mut processor, &mut buffer), 0, "over the wrap, {pass}");
+    }
+
+    keys.key(recorded_track, KeyEvent::Down { pitch: A4, velocity: LOUD });
+    p.apply(Command::SetTempo { bpm: SLOWER_BPM }).unwrap();
+    handle.load(Sequence::from_project(&p, SAMPLE_RATE));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a load at a new tempo");
+
+    keys.all_keys_up();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "all keys up");
+
+    keys.key(recorded_track, KeyEvent::Down { pitch: A4, velocity: LOUD });
+    handle.stop();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
+
+    assert!(recorded.by_ref().count() > 0, "the take came back");
+}

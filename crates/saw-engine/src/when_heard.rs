@@ -38,6 +38,13 @@ pub struct OutputTimestamp {
     pub playback: Moment,
 }
 
+impl OutputTimestamp {
+    pub fn latency_frames(&self, sample_rate: u32) -> u64 {
+        let frames = nanos_as_frames(self.playback.nanos_since(self.callback), sample_rate);
+        u64::try_from(frames).unwrap_or(0)
+    }
+}
+
 impl From<cpal::OutputStreamTimestamp> for OutputTimestamp {
     fn from(timestamp: cpal::OutputStreamTimestamp) -> Self {
         Self { callback: timestamp.callback.into(), playback: timestamp.playback.into() }
@@ -169,6 +176,23 @@ mod tests {
         assert_eq!(anchor.frame_at(Moment::from_nanos(A_SECOND).after_samples(44_100, 44_100)), 48_000);
         assert_eq!(anchor.frame_at(Moment::from_nanos(A_SECOND).after_samples(441, 44_100)), 480);
         assert_eq!(anchor.frame_at(Moment::from_nanos(A_SECOND).after_samples(1, 44_100)), 1);
+    }
+
+    fn timestamp(callback_nanos: u64, playback_nanos: u64) -> OutputTimestamp {
+        OutputTimestamp { callback: Moment::from_nanos(callback_nanos), playback: Moment::from_nanos(playback_nanos) }
+    }
+
+    #[test]
+    fn the_latency_is_how_long_after_the_callback_its_block_is_heard_in_frames_to_the_nearest() {
+        assert_eq!(timestamp(A_SECOND, A_SECOND + 10 * A_MILLISECOND).latency_frames(48_000), 480);
+        assert_eq!(timestamp(A_SECOND, A_SECOND + 10 * A_MILLISECOND).latency_frames(44_100), 441);
+        assert_eq!(timestamp(0, 5_208_333).latency_frames(48_000), 250);
+        assert_eq!(timestamp(A_SECOND, A_SECOND).latency_frames(48_000), 0);
+    }
+
+    #[test]
+    fn a_block_said_to_be_heard_before_its_callback_has_no_latency() {
+        assert_eq!(timestamp(A_SECOND, A_SECOND - A_MILLISECOND).latency_frames(48_000), 0);
     }
 
     #[test]

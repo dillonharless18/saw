@@ -1,0 +1,62 @@
+# 26. A recorded key is stamped with the tick heard, and a pass ends when its wrap is heard
+
+## Context
+
+Recording ticket 14 makes the engine record a track's live keys. The
+user plays along with what they hear, and what they hear was rendered a
+few milliseconds earlier: the output's latency. Stamping a key with the
+playhead the processor is rendering puts every note late by that much.
+Near the cycle's end it is worse: the processor has already wrapped to
+the cycle's start while the user still hears the last beat of the pass,
+so the note would land at the start of the next pass. The audio thread
+never allocates (ADR 13), so held keys and whatever comes back must fit
+in fixed room, and a load (an edit, a reload after a pass) must not lose
+a held key's start.
+
+## Decision
+
+- **The latency is cpal's two moments apart.** Each output callback
+  gives the moment it runs and the moment its block will be heard
+  (`OutputTimestamp`). Their gap, in frames, is the latency, taken again
+  each block. The processor counts every frame it renders; the frame
+  heard now is the one rendered that many frames ago.
+- **Where the heard frame is comes from stretches.** A pure
+  `HeardPlayhead` (`crates/saw-engine/src/recording.rs`) keeps the
+  stretch being heard and those rendered but not yet heard, each the
+  count it was rendered at and the frame it began on. Recording begins
+  one; each wrap, seek and load that moves the playhead begins another.
+  The frame heard at a count is the newest stretch begun by then, run
+  on. A key is stamped, at its block's start, with the tick of that
+  frame. A key pressed before anything recorded is heard is stamped
+  where recording began.
+- **A pass ends when its wrap is heard.** A wrap's stretch carries the
+  tick of the cycle's end, worked out when it is rendered. When it is
+  heard, at a block's start before the keys, every held note ends at
+  that tick and an end-of-pass marker follows. Stop ends every held note
+  at the tick heard then and sends the marker; a wrap rendered and not
+  yet heard is dropped. A note held over a wrap does not start again in
+  the next pass.
+- **Held starts are a table of 128, one per pitch,** in the processor
+  and not the sequence, holding each held key's start tick and velocity.
+  Ticks do not change at a load, so a held start needs nothing then; the
+  stretches' frames are carried to a new tempo as the playhead is.
+- **Finished notes and markers go back on a ring of 4,096**
+  (`RecordedNotes`, handed out once, like the live keys). A note needs
+  two free places and a marker one, so a full ring drops notes before
+  it drops a marker. Every drop is counted and the count is read beside
+  the ring.
+
+## Consequences
+
+- A take lines up with what was heard, by the output's own account of
+  its latency. Input latency (the keyboard and its driver) is not
+  counted; it is small for MIDI and no timestamp for it is used.
+- Keys are stamped to the block, a few milliseconds.
+- A load at a new tempo while frames rendered at the old one are still
+  unheard reads those frames at the new tempo: an error of the latency
+  times the change in tempo.
+- At most 16 stretches wait to be heard. Past that, which needs more
+  wraps, seeks or tempo changes within one latency than any real cycle
+  gives, a new stretch takes the newest place and keeps its pass end.
+- A seek while recording keeps held starts and sends no marker; whether
+  a seek may happen while recording is for the recording UI to settle.

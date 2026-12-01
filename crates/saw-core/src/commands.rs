@@ -1178,23 +1178,27 @@ impl Project {
     }
 
     fn set_extent(&mut self, bars: u32, loop_range: (u64, u64), clip_lengths: Vec<(ClipId, u64)>) -> Command {
-        let previous_lengths = clip_lengths
-            .iter()
-            .filter_map(|(id, _)| Some((*id, self.clip(*id)?.length_ticks)))
-            .collect();
         let inverse = Command::RestoreExtent {
             bars: self.length_bars,
             loop_range: self.loop_range,
-            clip_lengths: previous_lengths,
+            clip_lengths: self.swap_clip_lengths(clip_lengths),
         };
         self.length_bars = bars;
         self.loop_range = loop_range;
+        inverse
+    }
+
+    fn swap_clip_lengths(&mut self, clip_lengths: Vec<(ClipId, u64)>) -> Vec<(ClipId, u64)> {
+        let replaced = clip_lengths
+            .iter()
+            .filter_map(|(id, _)| Some((*id, self.clip(*id)?.length_ticks)))
+            .collect();
         for (id, length_ticks) in clip_lengths {
             if let Some(clip) = self.clip_mut(id) {
                 clip.length_ticks = length_ticks;
             }
         }
-        inverse
+        replaced
     }
 
     fn cycle_for_length(&self, bars: u32) -> (u64, u64) {

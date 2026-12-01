@@ -97,12 +97,10 @@ pub(crate) fn rebuilt(project: &Project, kept: &Proposal) -> Result<Vec<Variatio
         return Err(refusal);
     }
     let now = NotesNow::of(project);
-    let repaired: Vec<Vec<Repaired>> = kept.variations.iter().map(|v| v.parts.iter().map(|part| now.repaired(part)).collect()).collect();
     let rebuilt: Vec<Variation> = kept
         .variations
         .iter()
-        .zip(repaired)
-        .map(|(kept, parts)| kept.with_parts(parts.into_iter().filter(|r| !r.changes_nothing()).map(|r| r.part)))
+        .map(|kept| kept.with_parts(kept.parts.iter().map(|part| now.repaired(part)).filter(|r| !r.changes_nothing()).map(|r| r.part)))
         .collect();
     if rebuilt.iter().all(|v| v.parts.is_empty()) {
         return Err(BringBackError::WouldChangeNothing);

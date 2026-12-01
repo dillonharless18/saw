@@ -549,9 +549,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const duplicateTrack = useCallback(
     (trackId: number) => {
-      showOrSay(handStep({ type: "duplicateTrack", trackId }), TRACK_NOT_DUPLICATED, () => {});
+      stepOrSay({ type: "duplicateTrack", trackId }, TRACK_NOT_DUPLICATED);
     },
-    [handStep, showOrSay],
+    [stepOrSay],
   );
 
   const deleteTrack = useCallback(

@@ -480,12 +480,12 @@ fn a_change_to_the_tracks_says_when_it_discarded_an_open_proposal_and_a_rename_d
 
     proposed(&mut s);
     let added = s.change_track(TrackChange::Add { name: None, sound: "bass" }).unwrap();
-    assert!(added.proposal_discarded);
+    assert!(added.proposal_set_aside);
     assert!(s.proposal().is_none());
 
     proposed(&mut s);
     let renamed = s.change_track(TrackChange::Rename { track: "Bass", name: "Low end" }).unwrap();
-    assert!(!renamed.proposal_discarded);
+    assert!(!renamed.proposal_set_aside);
     assert!(s.proposal().is_some());
 }
 
@@ -675,8 +675,8 @@ fn the_model_duplicating_a_track_or_changing_its_sound_keeps_an_open_proposal_an
     let duplicated = s.change_track(TrackChange::Duplicate { track: "Synth", name: None }).unwrap();
     let sound_changed = s.change_track(TrackChange::SetSound { track: "Synth", sound: "organ" }).unwrap();
 
-    assert!(!duplicated.proposal_discarded);
-    assert!(!sound_changed.proposal_discarded);
+    assert!(!duplicated.proposal_set_aside);
+    assert!(!sound_changed.proposal_set_aside);
     assert_eq!(s.proposal().map(|p| p.id), Some(id));
 }
 
@@ -687,7 +687,7 @@ fn the_model_is_told_when_a_change_to_or_from_the_kit_discarded_a_proposal_for_t
 
     let changed = s.change_track(TrackChange::SetSound { track: "Synth", sound: "drums" }).unwrap();
 
-    assert!(changed.proposal_discarded);
+    assert!(changed.proposal_set_aside);
     assert!(s.proposal().is_none());
 }
 

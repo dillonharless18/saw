@@ -176,7 +176,7 @@ fn claude_renames_the_clip_a_track_plays_in_a_bar_and_the_card_names_its_bars() 
 
     assert_eq!(made.changes, vec!["Renamed the clip at bars 5 to 8 of \"Bass\" to \"Fill\"".to_string()]);
     assert_eq!(bass.session.done_step_ids(), vec![made.step]);
-    assert!(!made.proposal_discarded);
+    assert!(!made.proposal_set_aside);
     assert_eq!(name_of(&bass, bass.fill), "Fill");
     assert_eq!(name_of(&bass, bass.verse), "Bass");
 }
@@ -210,7 +210,7 @@ fn claudes_rename_keeps_an_open_proposal_open() {
 
     let made = bass.session.change_clip(ClipChange::Rename { track: "Bass", bar: 3, name: "Verse" }).unwrap();
 
-    assert!(!made.proposal_discarded);
+    assert!(!made.proposal_set_aside);
     assert_eq!(bass.session.proposal(), Some(&open));
     assert!(bass.session.set_aside().is_empty());
 }

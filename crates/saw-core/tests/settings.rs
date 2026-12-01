@@ -180,7 +180,7 @@ fn a_change_of_loop_or_tempo_keeps_an_open_proposal() {
 
     let change = s.set_project(settings).unwrap();
 
-    assert!(!change.proposal_discarded);
+    assert!(!change.proposal_set_aside);
     assert_eq!(s.proposal().map(|p| p.id), Some(id));
 }
 
@@ -189,8 +189,8 @@ fn a_change_of_length_keeps_an_open_proposal_that_still_fits() {
     let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
     let id = s.write_notes(NotesWrite::new("Synth", 3, 3, BAR_3)).unwrap().id;
 
-    assert!(!s.set_project(length(8)).unwrap().proposal_discarded, "longer");
-    assert!(!s.set_project(length(3)).unwrap().proposal_discarded, "shorter but still covering bar 3");
+    assert!(!s.set_project(length(8)).unwrap().proposal_set_aside, "longer");
+    assert!(!s.set_project(length(3)).unwrap().proposal_set_aside, "shorter but still covering bar 3");
 
     assert_eq!(s.proposal().map(|p| p.id), Some(id));
     assert!(s.accept(id).unwrap().is_some(), "and it can still be accepted");
@@ -203,7 +203,7 @@ fn a_change_of_length_discards_an_open_proposal_that_reaches_past_the_new_end() 
 
     let change = s.set_project(length(2)).unwrap();
 
-    assert!(change.proposal_discarded);
+    assert!(change.proposal_set_aside);
     assert!(s.proposal().is_none());
 }
 

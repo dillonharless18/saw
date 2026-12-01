@@ -536,7 +536,7 @@ fn is_run_of_bars_within(first: u32, last: u32, length_bars: u32) -> bool {
 pub struct SettingsChange {
     pub step: u64,
     pub changes: Vec<String>,
-    pub proposal_discarded: bool,
+    pub proposal_set_aside: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1322,11 +1322,11 @@ impl Session {
         let commands = self.settings_commands(settings)?;
         let before = self.project.settings_in_words();
         let step = self.apply_as_new_step(commands)?;
-        let proposal_discarded = self.close_proposal_if_cut_off();
+        let proposal_set_aside = self.close_proposal_if_cut_off();
         Ok(SettingsChange {
             step,
             changes: self.settings_changed_since(before),
-            proposal_discarded,
+            proposal_set_aside,
         })
     }
 
@@ -1477,7 +1477,7 @@ impl Session {
         Ok(self.history.undo_step_id().map(|undo_step| SettingsChange {
             step: undo_step,
             changes: vec![card],
-            proposal_discarded: had_proposal && self.proposal.is_none(),
+            proposal_set_aside: had_proposal && self.proposal.is_none(),
         }))
     }
 

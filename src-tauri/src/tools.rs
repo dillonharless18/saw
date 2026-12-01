@@ -85,7 +85,7 @@ fn settings_summary(change: &SettingsChange, key: Option<KeyChange>) -> String {
     if let Some(KeyChange::Set(key)) = key {
         summary.push_str(&format!(" The project is in {}.", key.described()));
     }
-    if change.proposal_discarded {
+    if change.proposal_set_aside {
         summary.push_str(PROPOSAL_PAST_THE_NEW_END_DISCARDED);
     }
     summary
@@ -330,7 +330,7 @@ fn track_change_summary(made: &SettingsChange, added_a_track: bool) -> String {
     if added_a_track {
         summary.push_str(NEW_TRACK_HAS_NO_NOTES);
     }
-    if made.proposal_discarded {
+    if made.proposal_set_aside {
         summary.push_str(&proposal_discarded_by_this_change_to("tracks"));
     }
     summary
@@ -363,7 +363,7 @@ impl ClipChangeDto {
 
 fn clip_change_summary(made: &SettingsChange) -> String {
     let mut summary = done_words(&made.changes);
-    if made.proposal_discarded {
+    if made.proposal_set_aside {
         summary.push_str(&proposal_discarded_by_this_change_to("clips"));
     }
     summary
@@ -943,11 +943,11 @@ mod tests {
         );
     }
 
-    fn settings_change(changes: &[&str], proposal_discarded: bool) -> SettingsChange {
+    fn settings_change(changes: &[&str], proposal_set_aside: bool) -> SettingsChange {
         SettingsChange {
             step: 7,
             changes: changes.iter().map(|c| c.to_string()).collect(),
-            proposal_discarded,
+            proposal_set_aside,
         }
     }
 

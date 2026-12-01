@@ -162,7 +162,7 @@ fn claudes_track_change_sets_the_proposal_aside() {
 
     let change = s.change_track(TrackChange::Add { name: Some("Bass"), sound: "bass" }).unwrap();
 
-    assert!(change.proposal_discarded);
+    assert!(change.proposal_set_aside);
     assert_eq!(newest_set_aside(&s), (&open, WhySetAside::TrackChange));
 }
 
@@ -194,7 +194,7 @@ fn claudes_length_that_cuts_the_proposal_off_sets_it_aside() {
 
     let change = s.set_project(ProjectSettings { length_bars: Some(3), ..ProjectSettings::default() }).unwrap();
 
-    assert!(change.proposal_discarded);
+    assert!(change.proposal_set_aside);
     assert_eq!(newest_set_aside(&s), (&open, WhySetAside::CutOff));
 }
 

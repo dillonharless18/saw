@@ -75,6 +75,9 @@ export async function sentDuring(bridge: ReturnType<typeof createFakeBridge>, ge
   return [...bridge.commands.slice(commandsBefore), ...bridge.batches.slice(batchesBefore).flat()];
 }
 
+export const sentOfType = (bridge: ReturnType<typeof createFakeBridge>, type: EditCommand["type"]): EditCommand[] =>
+  bridge.commands.filter((command) => command.type === type);
+
 export async function tickANoteIsAddedAt(bridge: ReturnType<typeof createFakeBridge>, canvas: HTMLElement, gridX: number) {
   const sent = await sentDuring(bridge, () => addNoteByHand(canvas, { clientX: GUTTER + gridX, clientY: 230 }));
   const added = sent.find((command) => command.type === "addNote");

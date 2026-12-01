@@ -3,13 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
-import type { EditCommand, ProjectView } from "../bridge";
+import type { ProjectView } from "../bridge";
 import { expectSetAsideByAnEdit, openBarOneProposal, PROPOSES_BAR_1 } from "../testing/barOneProposal";
 import { blocksInTheStrip, pressBlock } from "../testing/clipStrip";
 import { answerDiscardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { click, FIXED_ROLL_WIDTH, GUTTER, pressKey, project, useFixedRollSize } from "../testing/rollFixture";
+import { click, FIXED_ROLL_WIDTH, GUTTER, pressKey, project, sentOfType, useFixedRollSize } from "../testing/rollFixture";
 import { createScriptedProvider, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
@@ -37,8 +37,6 @@ async function playheadAt(bridge: ReturnType<typeof createFakeBridge>, tick: num
   await act(async () => bridge.emitPlayhead(tick));
 }
 
-const splitsSent = (bridge: ReturnType<typeof createFakeBridge>) => bridge.commands.filter((command: EditCommand) => command.type === "splitClip");
-
 async function renderApp(start: ProjectView = oneVerse, scripts: Script[] = []) {
   const bridge = createFakeBridge(start);
   const provider = createScriptedProvider(...scripts);
@@ -54,7 +52,7 @@ describe("splitting a clip by hand", () => {
 
     await pressKey("t", { metaKey: true });
 
-    expect(splitsSent(bridge)).toEqual([{ type: "splitClip", clipId: VERSE, bar: 3 }]);
+    expect(sentOfType(bridge, "splitClip")).toEqual([{ type: "splitClip", clipId: VERSE, bar: 3 }]);
     expect(bridge.batches).toEqual([]);
   });
 
@@ -67,7 +65,7 @@ describe("splitting a clip by hand", () => {
 
     await pressKey("t", { metaKey: true });
 
-    expect(splitsSent(bridge)).toEqual([{ type: "splitClip", clipId: VERSE, bar: 3 }]);
+    expect(sentOfType(bridge, "splitClip")).toEqual([{ type: "splitClip", clipId: VERSE, bar: 3 }]);
   });
 
   it("sends nothing on ⌘T with no clip selected", async () => {
@@ -102,7 +100,7 @@ describe("splitting a clip by hand", () => {
     await pressKey("t", { metaKey: true });
 
     expect(await screen.findByText(`Could not split the clip: ${REFUSAL}`)).toBeTruthy();
-    expect(splitsSent(bridge)).toEqual([{ type: "splitClip", clipId: VERSE, bar: 1 }]);
+    expect(sentOfType(bridge, "splitClip")).toEqual([{ type: "splitClip", clipId: VERSE, bar: 1 }]);
   });
 });
 
@@ -120,7 +118,7 @@ describe("splitting a clip by hand with a proposal open", () => {
     await pressKey("t", { metaKey: true });
     await answerDiscardPrompt(user, "Discard proposal");
 
-    expect(splitsSent(bridge)).toEqual([{ type: "splitClip", clipId: VERSE, bar: 3 }]);
+    expect(sentOfType(bridge, "splitClip")).toEqual([{ type: "splitClip", clipId: VERSE, bar: 3 }]);
     await expectSetAsideByAnEdit(card);
   });
 });

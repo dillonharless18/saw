@@ -9,7 +9,7 @@ import { blockNamed, blocksInTheStrip, letGoAt, moveThePointerTo, pressInTheStri
 import { answerDiscardPrompt, discardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { GUTTER, pinchOver, pressKey, tickANoteIsAddedAt, useFixedRollSize } from "../testing/rollFixture";
+import { GUTTER, pinchOver, pressKey, sentOfType, tickANoteIsAddedAt, useFixedRollSize } from "../testing/rollFixture";
 import { createScriptedProvider, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
@@ -54,8 +54,6 @@ const createsForBars = (first: number, last: number): EditCommand => ({
   endTick: last * BAR,
   name: "",
 });
-
-const createsSent = (bridge: ReturnType<typeof createFakeBridge>) => bridge.commands.filter((command: EditCommand) => command.type === "createClip");
 
 const theStrip = () => screen.getByRole("list", { name: "Clips" });
 
@@ -181,7 +179,7 @@ describe("drawing an empty clip across the strip", () => {
     await letGoAt(inBar(12));
 
     expect(leftToThePage).toBe(false);
-    expect(createsSent(bridge)).toEqual([createsForBars(9, 12)]);
+    expect(sentOfType(bridge, "createClip")).toEqual([createsForBars(9, 12)]);
     expect(await tickANoteIsAddedAt(bridge, canvas, A_QUARTER_OF_THE_WAY)).toBe(4 * BAR);
   });
 
@@ -206,7 +204,7 @@ describe("drawing an empty clip with a proposal open", () => {
     await answerDiscardPrompt(user, "Cancel");
 
     expect(discardPrompt()).toBeNull();
-    expect(createsSent(bridge)).toEqual([]);
+    expect(sentOfType(bridge, "createClip")).toEqual([]);
     expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
     expect(blocksInTheStrip()).toHaveLength(2);
   });
@@ -222,7 +220,7 @@ describe("drawing an empty clip with a proposal open", () => {
     await drawFrom(inBar(9), inBar(12));
     await answerDiscardPrompt(user, "Discard proposal");
 
-    expect(createsSent(bridge)).toEqual([createsForBars(9, 12)]);
+    expect(sentOfType(bridge, "createClip")).toEqual([createsForBars(9, 12)]);
     await expectSetAsideByAnEdit(card);
   });
 });

@@ -3,13 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
-import type { EditCommand, ProjectView } from "../bridge";
+import type { ProjectView } from "../bridge";
 import { expectSetAsideByAnEdit, openBarOneProposal, PROPOSES_BAR_1 } from "../testing/barOneProposal";
 import { blocksInTheStrip, pressBlock } from "../testing/clipStrip";
 import { answerDiscardPrompt, discardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { click, low, onLow, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
+import { click, low, onLow, pressKey, project, ref, sentOfType, useFixedRollSize } from "../testing/rollFixture";
 import { createScriptedProvider, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
@@ -24,8 +24,6 @@ const twoClips: ProjectView = {
 };
 const outroGone: ProjectView = { ...twoClips, tracks: [track(1, "Synth", { clips: [clipOverBars(VERSE, "Verse", 1, 1, BAR)] })], doneSteps: [1] };
 const REFUSED = "there is no clip 2";
-
-const deletesSent = (bridge: ReturnType<typeof createFakeBridge>) => bridge.commands.filter((command: EditCommand) => command.type === "deleteClip");
 
 async function renderApp(start: ProjectView = twoClips, scripts: Script[] = []) {
   const bridge = createFakeBridge(start);
@@ -89,7 +87,7 @@ describe("deleting a clip by hand with a proposal open", () => {
     await answerDiscardPrompt(user, "Cancel");
 
     expect(discardPrompt()).toBeNull();
-    expect(deletesSent(bridge)).toEqual([]);
+    expect(sentOfType(bridge, "deleteClip")).toEqual([]);
     expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
     expect(blocksInTheStrip()).toHaveLength(2);
   });
@@ -106,7 +104,7 @@ describe("deleting a clip by hand with a proposal open", () => {
     await pressKey("Delete");
     await answerDiscardPrompt(user, "Discard proposal");
 
-    expect(deletesSent(bridge)).toEqual([{ type: "deleteClip", clipId: OUTRO }]);
+    expect(sentOfType(bridge, "deleteClip")).toEqual([{ type: "deleteClip", clipId: OUTRO }]);
     await expectSetAsideByAnEdit(card);
   });
 });

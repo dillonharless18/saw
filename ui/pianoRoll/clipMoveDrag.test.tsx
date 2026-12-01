@@ -3,13 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
-import type { EditCommand, ProjectView } from "../bridge";
+import type { ProjectView } from "../bridge";
 import { expectSetAsideByAnEdit, openBarOneProposal, PROPOSES_BAR_1 } from "../testing/barOneProposal";
 import { blockNamed, blocksInTheStrip, letGoAt, moveThePointerTo, pressInTheStrip } from "../testing/clipStrip";
 import { answerDiscardPrompt, discardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { GUTTER, pinchOver, pressKey, tickANoteIsAddedAt, useFixedRollSize } from "../testing/rollFixture";
+import { GUTTER, pinchOver, pressKey, sentOfType, tickANoteIsAddedAt, useFixedRollSize } from "../testing/rollFixture";
 import { createScriptedProvider, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
@@ -40,8 +40,6 @@ const withChorusAt = (chorusFirstBar: number, doneSteps: number[] = []): Project
 
 const verseThenChorusAtBar5 = withChorusAt(5);
 const chorusMovedToBar3 = withChorusAt(3, [1]);
-
-const movesSent = (bridge: ReturnType<typeof createFakeBridge>) => bridge.commands.filter((command: EditCommand) => command.type === "moveClip");
 
 const barsOfTheChorus = () => blockNamed("Chorus").getAttribute("aria-label");
 
@@ -121,7 +119,7 @@ describe("moving a clip by dragging its block", () => {
     await letGoAfter(NOT_QUITE_TWO_BARS_LEFT);
 
     expect(leftToThePage).toBe(false);
-    expect(movesSent(bridge)).toEqual([{ type: "moveClip", clipId: CHORUS, startTick: 2 * BAR }]);
+    expect(sentOfType(bridge, "moveClip")).toEqual([{ type: "moveClip", clipId: CHORUS, startTick: 2 * BAR }]);
     expect(await tickANoteIsAddedAt(bridge, canvas, A_QUARTER_OF_THE_WAY)).toBe(2 * BAR);
 
     await pinchOver(canvas);
@@ -194,7 +192,7 @@ describe("moving a clip by hand with a proposal open", () => {
     await answerDiscardPrompt(user, "Cancel");
 
     expect(discardPrompt()).toBeNull();
-    expect(movesSent(bridge)).toEqual([]);
+    expect(sentOfType(bridge, "moveClip")).toEqual([]);
     expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
     expect(barsOfTheChorus()).toBe("Chorus, bars 5 to 6");
     expect(blocksInTheStrip()).toHaveLength(2);
@@ -211,7 +209,7 @@ describe("moving a clip by hand with a proposal open", () => {
     await dragTheChorusBy(NOT_QUITE_TWO_BARS_LEFT);
     await answerDiscardPrompt(user, "Discard proposal");
 
-    expect(movesSent(bridge)).toEqual([{ type: "moveClip", clipId: CHORUS, startTick: 2 * BAR }]);
+    expect(sentOfType(bridge, "moveClip")).toEqual([{ type: "moveClip", clipId: CHORUS, startTick: 2 * BAR }]);
     await expectSetAsideByAnEdit(card);
   });
 });

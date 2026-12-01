@@ -1,8 +1,3 @@
-// Seam: moving the selection with the arrow keys, end to end through the UI.
-//
-// The bridge is faked at the IPC boundary; `respond` plays the Rust core,
-// which is where a move that cannot be made is refused.
-
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -28,13 +23,16 @@ beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
 const SEMITONE = 1;
-// Written out, not imported: the expectation stands apart from the code.
-const OCTAVE = 12;
+const OCTAVE = 12 * SEMITONE;
 
 async function renderApp(bridge = createFakeBridge(project)) {
   const canvas = await renderLoaded(<App bridge={bridge} />);
   return { bridge, canvas };
 }
+
+const refusedAsTauriRefuses = (commandErrorText: string): never => {
+  throw commandErrorText;
+};
 
 const moved = (deltaTicks: number, deltaPitch: number, notes = [ref(low)]) => ({
   type: "moveNotes",
@@ -51,14 +49,13 @@ describe("moving the selection with the arrow keys", () => {
     ["ArrowDown", { shiftKey: true }, moved(0, -OCTAVE)],
     ["ArrowRight", {}, moved(GRID_STEP, 0)],
     ["ArrowLeft", {}, moved(-GRID_STEP, 0)],
-  ])("%s %o moves it", async (key, init, command) => {
+  ])("%s %o moves it, and the page does not scroll as well", async (key, init, command) => {
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
 
     const event = await pressKey(key, init);
 
     expect(bridge.commands).toEqual([command]);
-    // The page does not scroll as well.
     expect(event.defaultPrevented).toBe(true);
   });
 
@@ -115,23 +112,19 @@ describe("moving the selection with the arrow keys", () => {
     expect(bridge.commands).toHaveLength(2);
   });
 
-  it("leaves every note where it was when the core refuses the move", async () => {
+  it("leaves every note where it was when the core refuses the move, and asks the core again what it holds", async () => {
     const bridge = createFakeBridge(project);
     const { canvas } = await renderApp(bridge);
     await click(canvas, onLow);
     await click(canvas, onHigh, { shiftKey: true });
     const before = screen.getByLabelText("Selected notes").textContent;
     const asked = bridge.projectCalls;
-    bridge.respond = () => {
-      // As Tauri does: the command's error text.
-      throw "note 1 would be out of range";
-    };
+    bridge.respond = () => refusedAsTauriRefuses("note 1 would be out of range");
 
     await pressKey("ArrowDown", { shiftKey: true });
 
     expect(screen.getByText("2 notes selected")).toBeTruthy();
     expect(screen.getByLabelText("Selected notes").textContent).toBe(before);
-    // The app looks again at what the core holds rather than assume.
     expect(bridge.projectCalls).toBe(asked + 1);
   });
 });
@@ -178,8 +171,7 @@ describe("arrow keys that are not for the notes", () => {
     expect(event.defaultPrevented).toBe(false);
   });
 
-  // (Option-Up and Option-Down change velocity: see velocity.test.tsx.)
-  it("do nothing sideways with Option held", async () => {
+  it("do nothing sideways with Option held, where Up and Down are the velocity's", async () => {
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
 

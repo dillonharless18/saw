@@ -3,11 +3,13 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { KindOfChangeView, PickRow, ProposalView, SavedChatEntry, SetAsideView, TrackRow } from "../bridge";
 import { KINDS_OF_CHANGE } from "../testing/fakeBridge";
-import { EarlierConversation, NOTHING_KEPT, sameKinds } from "./EarlierConversation";
+import { EarlierConversation, sameKinds, type KeptFromEarlier } from "./EarlierConversation";
 import { NO_ROWS_SEEN, notesChanged, rowsSeen, savedEntry, type AcceptedCard, type ClosedCard } from "./entries";
-import { kindsInWords, NO_ANSWERS, ProposalCard, wordingOf } from "./ProposalCard";
+import { kindsInWords, NO_ANSWERS, nothing, ProposalCard, wordingOf } from "./ProposalCard";
 
 afterEach(cleanup);
+
+const NOTHING_KEPT: KeptFromEarlier = { setAside: [], broughtBack: new Set(), seen: NO_ROWS_SEEN, onBringBack: nothing };
 
 const BUSY: TrackRow[] = [
   { name: "Bass", notes: 4, kinds: [{ kind: "moved", notes: 3 }, { kind: "louder", notes: 2 }] },

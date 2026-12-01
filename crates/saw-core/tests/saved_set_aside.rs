@@ -254,11 +254,39 @@ fn a_kept_list_that_keeps_one_proposal_twice_or_one_with_no_or_too_many_variatio
     })
     .unwrap_err();
     let too_large = opened_with_kept_edited("kept-too-large-a-number", |kept| kept[0]["id"] = serde_json::json!(u32::MAX)).unwrap_err();
+    let too_many_notes = opened_with_kept_edited("kept-too-many-notes", |kept| {
+        let note = kept[0]["variations"][0]["parts"][0]["added"][0].clone();
+        kept[0]["variations"][0]["parts"][0]["added"] = serde_json::Value::Array(vec![note; saw_core::MAX_SET_ASIDE_NOTES + 1]);
+    })
+    .unwrap_err();
 
     assert!(twice.to_string().starts_with("it is damaged: the chat file keeps proposal "), "{twice}");
     assert!(none.to_string().contains(" with 0 variations; a proposal has from 1 to 9"), "{none}");
     assert!(too_many.to_string().contains(" with 10 variations; a proposal has from 1 to 9"), "{too_many}");
+    assert!(too_many_notes.to_string().contains("of more than 20000 notes"), "{too_many_notes}");
     assert_eq!(too_large.to_string(), format!("it is damaged: the chat file keeps a proposal numbered {}, larger than SAW numbers them", u32::MAX));
+}
+
+type EditOfTheKeptList = fn(&mut serde_json::Value);
+
+#[test]
+fn a_kept_note_or_span_a_project_could_not_hold_or_a_pick_past_the_variations_is_damage() {
+    let edits: [(&str, EditOfTheKeptList); 7] = [
+        ("a note of pitch 200", |kept| kept[0]["variations"][0]["parts"][0]["added"][0]["pitch"] = serde_json::json!(200)),
+        ("a note of velocity 128", |kept| kept[0]["variations"][0]["parts"][0]["added"][0]["velocity"] = serde_json::json!(128)),
+        ("a note of no length", |kept| kept[0]["variations"][0]["parts"][0]["added"][0]["duration_ticks"] = serde_json::json!(0)),
+        ("a note starting at tick", |kept| kept[0]["variations"][0]["parts"][0]["added"][0]["start_tick"] = serde_json::json!(u64::MAX)),
+        ("a part over ticks", |kept| kept[0]["variations"][0]["parts"][0]["start_tick"] = serde_json::json!(u64::MAX)),
+        ("a part over ticks", |kept| kept[0]["variations"][0]["parts"][0]["bars_taken"][0]["end_tick"] = serde_json::json!(0)),
+        ("with variation 3 picked, of 2", |kept| kept[0]["picked"] = serde_json::json!(2)),
+    ];
+
+    for (n, (words, edit)) in edits.into_iter().enumerate() {
+        let error = opened_with_kept_edited(&format!("kept-bad-{n}"), edit).unwrap_err().to_string();
+
+        assert!(error.starts_with("it is damaged: the chat file keeps proposal "), "{words}: {error}");
+        assert!(error.contains(words), "{words}: {error}");
+    }
 }
 
 #[test]

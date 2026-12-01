@@ -20,7 +20,7 @@ export interface SavedConversationInputs {
   entries: readonly Entry[];
   accepted: readonly AcceptedProposal[];
   doneSteps: readonly number[];
-  kept: string;
+  keptKey: string;
   musicUnsaved: boolean;
   onWaitingForFirstSave(waiting: boolean): void;
 }
@@ -39,16 +39,16 @@ export function useSavedConversation({
   entries,
   accepted,
   doneSteps,
-  kept,
+  keptKey,
   musicUnsaved,
   onWaitingForFirstSave,
 }: SavedConversationInputs): SavedConversation {
   const [earlier, setEarlier] = useState<SavedChatEntry[] | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
   const lastSent = useRef<string | null>(null);
-  const keptNow = useRef(kept);
-  keptNow.current = kept;
-  const keptLastSent = useRef(kept);
+  const keptNow = useRef(keptKey);
+  keptNow.current = keptKey;
+  const keptLastSent = useRef(keptKey);
   const unreadableOnDisk = useRef(false);
 
   useEffect(function loadTheSavedConversation() {
@@ -100,7 +100,7 @@ export function useSavedConversation({
     const [started, thisWrite] = aWriteStarts(writes.current);
     writes.current = started;
     lastSent.current = conversationText;
-    keptLastSent.current = kept;
+    keptLastSent.current = keptKey;
     try {
       const outcome = await bridge.saveChat(conversation);
       if (outcome === "written") unreadableOnDisk.current = false;
@@ -125,11 +125,11 @@ export function useSavedConversation({
 
   useEffect(function keepTheSavedConversationCurrent() {
     if (!loaded) return;
-    if (conversationText !== lastSent.current || kept !== keptLastSent.current || writeAskedBeforeLoaded.current) {
+    if (conversationText !== lastSent.current || keptKey !== keptLastSent.current || writeAskedBeforeLoaded.current) {
       writeAskedBeforeLoaded.current = false;
       latestWrite.current();
     }
-  }, [loaded, conversationText, kept]);
+  }, [loaded, conversationText, keptKey]);
 
   useEffect(function writeWhatWaitedOnceTheMusicIsSaved() {
     const when = whenToWriteWhatWaited(musicUnsaved, latestWriteOutcome, writes.current.stillOpen);

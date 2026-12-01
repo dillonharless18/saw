@@ -955,7 +955,8 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     if (!kept) return;
     fake.setAside = [...kept.setAside];
     kept.closed.forEach((closed, id) => fake.closed.set(id, closed));
-    fake.proposalsOpened = Math.max(fake.proposalsOpened, ...kept.setAside.map((each) => each.id));
+    const named = (fake.chats[name] ?? []).flatMap(({ proposal }) => (proposal?.outcome === "setaside" ? [proposal.id] : []));
+    fake.proposalsOpened = Math.max(fake.proposalsOpened, ...kept.setAside.map((each) => each.id), ...named);
   }
   function forgetProposals() {
     fake.openProposal = null;

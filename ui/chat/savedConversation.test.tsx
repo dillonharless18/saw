@@ -17,10 +17,10 @@ interface HeldWrite {
 interface Shown {
   entries: Entry[];
   musicUnsaved: boolean;
-  kept?: string;
+  keptKey?: string;
 }
 
-const NOTHING_KEPT = "[]";
+const NOTHING_KEPT_YET = "[]";
 
 const MUSIC_SAVED = false;
 const MUSIC_UNSAVED = true;
@@ -36,7 +36,7 @@ async function renderHoldingEveryWrite(first: Shown) {
   const waitingForFirstSave: boolean[] = [];
   const onWaitingForFirstSave = (waiting: boolean) => void waitingForFirstSave.push(waiting);
   const view = renderHook(
-    (shown: Shown) => useSavedConversation({ bridge, accepted: [], doneSteps: [], onWaitingForFirstSave, kept: NOTHING_KEPT, ...shown }),
+    (shown: Shown) => useSavedConversation({ bridge, accepted: [], doneSteps: [], onWaitingForFirstSave, keptKey: NOTHING_KEPT_YET, ...shown }),
     { initialProps: first },
   );
   await waitFor(() => expect(held).toHaveLength(1));
@@ -48,11 +48,11 @@ describe("what is kept with the conversation", () => {
     const { rerender, held } = await renderHoldingEveryWrite({ entries: said("a"), musicUnsaved: MUSIC_SAVED });
     await act(async () => held[0].answer("written"));
 
-    rerender({ entries: said("a"), musicUnsaved: MUSIC_SAVED, kept: "[1]" });
+    rerender({ entries: said("a"), musicUnsaved: MUSIC_SAVED, keptKey: "[1]" });
     await waitFor(() => expect(held).toHaveLength(2));
     expect(held[1].entries).toEqual(saved("a"));
 
-    rerender({ entries: said("a"), musicUnsaved: MUSIC_SAVED, kept: "[1]" });
+    rerender({ entries: said("a"), musicUnsaved: MUSIC_SAVED, keptKey: "[1]" });
     await act(async () => {});
     expect(held).toHaveLength(2);
   });

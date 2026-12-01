@@ -3,9 +3,9 @@ use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
-use crate::set_aside::{SetAside, WhySetAside};
-use crate::storage::PastKindOfChange;
-use crate::{Changed, ClipId, KINDS_OF_CHANGE, KindCount, MAX_COUNTER, MAX_VARIATIONS, Note, NoteId, NoteRef, Part, Picks, Proposal, Takes, TrackId, Variation};
+use crate::set_aside::{MAX_SET_ASIDE_NOTES, SetAside, WhySetAside};
+use crate::storage::{PastKindOfChange, note_fault};
+use crate::{Changed, ClipId, KINDS_OF_CHANGE, KindCount, MAX_COUNTER, MAX_TICKS, MAX_VARIATIONS, Note, NoteId, NoteRef, Part, Picks, Proposal, Takes, TrackId, Variation};
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct KeptFile {
@@ -127,9 +127,20 @@ impl KeptFile {
         if !(1..=MAX_VARIATIONS).contains(&self.variations.len()) {
             return Err(format!("keeps proposal {} with {} variations; a proposal has from 1 to {MAX_VARIATIONS}", self.id, self.variations.len()));
         }
+        let variations = self.variations.len();
+        if let Some(pick) = std::iter::once(self.picked).chain(self.picked_by_track.iter().map(|pick| pick.variation)).find(|&pick| pick >= variations) {
+            return Err(format!("keeps proposal {} with variation {} picked, of {variations}", self.id, pick + 1));
+        }
+        if let Some(fault) = self.variations.iter().flat_map(|v| &v.parts).find_map(PartFile::fault) {
+            return Err(format!("keeps proposal {} with {fault}", self.id));
+        }
         let picks = self.picked_by_track.iter().fold(Picks::every_track(self.picked), |picks, pick| picks.with(Some(TrackId(pick.track)), pick.variation));
         let proposal = Proposal { id: self.id, variations: self.variations.into_iter().map(VariationFile::into_variation).collect(), picks };
-        Ok(SetAside::new(proposal, self.why.into(), SystemTime::UNIX_EPOCH + Duration::from_nanos(self.set_aside_at)))
+        let kept = SetAside::new(proposal, self.why.into(), SystemTime::UNIX_EPOCH + Duration::from_nanos(self.set_aside_at));
+        if kept.too_big_to_save {
+            return Err(format!("keeps proposal {} of more than {MAX_SET_ASIDE_NOTES} notes", self.id));
+        }
+        Ok(kept)
     }
 }
 
@@ -147,7 +158,26 @@ impl VariationFile {
     }
 }
 
+fn span_fault(start_tick: u64, end_tick: u64) -> Option<String> {
+    (start_tick > end_tick || end_tick > MAX_TICKS).then(|| format!("a part over ticks {start_tick} to {end_tick}"))
+}
+
+impl NoteFile {
+    fn fault(&self) -> Option<String> {
+        if self.start_tick > MAX_TICKS {
+            return Some(format!("a note starting at tick {}", self.start_tick));
+        }
+        note_fault(self.pitch, self.velocity, self.duration_ticks).map(|fault| format!("a note of {fault}"))
+    }
+}
+
 impl PartFile {
+    fn fault(&self) -> Option<String> {
+        let spans = std::iter::once((self.start_tick, self.end_tick)).chain(self.bars_taken.iter().map(|ticks| (ticks.start_tick, ticks.end_tick)));
+        let notes = self.added.iter().chain(self.paired.iter().map(|pair| &pair.becomes));
+        spans.into_iter().find_map(|(start, end)| span_fault(start, end)).or_else(|| notes.into_iter().find_map(NoteFile::fault))
+    }
+
     fn of(part: &Part) -> PartFile {
         PartFile {
             track: part.track.0,

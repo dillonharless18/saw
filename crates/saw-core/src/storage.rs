@@ -893,24 +893,28 @@ impl NoteFile {
     }
 
     fn fault(&self) -> Option<String> {
-        if self.pitch > MIDI_MAX {
-            return Some(format!("pitch {}", self.pitch));
-        }
-        if self.velocity > MIDI_MAX {
-            return Some(format!("velocity {}", self.velocity));
-        }
-        if self.duration_ticks < 1 {
-            return Some("no length".to_string());
-        }
-        if self.duration_ticks > MAX_TICKS {
-            return Some("a length that is too long".to_string());
-        }
-        None
+        note_fault(self.pitch, self.velocity, self.duration_ticks)
     }
 
     fn starts_within_reach(&self) -> bool {
         self.start_tick_in_clip <= MAX_TICKS
     }
+}
+
+pub(crate) fn note_fault(pitch: u8, velocity: u8, duration_ticks: u64) -> Option<String> {
+    if pitch > MIDI_MAX {
+        return Some(format!("pitch {pitch}"));
+    }
+    if velocity > MIDI_MAX {
+        return Some(format!("velocity {velocity}"));
+    }
+    if duration_ticks < 1 {
+        return Some("no length".to_string());
+    }
+    if duration_ticks > MAX_TICKS {
+        return Some("a length that is too long".to_string());
+    }
+    None
 }
 
 pub fn save(folder: &Path, project: &Project) -> Result<(), StorageError> {

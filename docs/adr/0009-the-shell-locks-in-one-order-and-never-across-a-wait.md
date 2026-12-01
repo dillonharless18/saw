@@ -19,7 +19,7 @@ wait on any of this.
   what the session should sound like, the project or the proposal being
   auditioned over it, and it takes effect from the next audio block.
 - The locks are taken in one order: the session, then where the project
-  is saved, then the engine. `replace_project` (new, demo, open, reopen at launch) takes
+  is saved, then the engine. `replace_session` (new, demo, open, reopen at launch) takes
   all three before it changes anything, so a failed lock never leaves a
   project half replaced.
 - No lock is held across a wait. Saving and opening are async commands,

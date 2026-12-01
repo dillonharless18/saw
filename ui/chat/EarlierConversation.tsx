@@ -1,7 +1,7 @@
 import { memo } from "react";
 
 import type { KindOfChangeView, PastProposal, SavedChatEntry, SetAsideView } from "../bridge";
-import { closedCardOf, howAccepted, NO_ROWS_SEEN, NOT_KEPT, pastStanding, type ClosedCard, type RowsSeen } from "./entries";
+import { closedCardOf, howAccepted, NOT_KEPT, pastStanding, type ClosedCard, type RowsSeen } from "./entries";
 import { NO_ANSWERS, nothing, ProposalCard } from "./ProposalCard";
 import { SettingsCard } from "./SettingsCard";
 
@@ -11,8 +11,6 @@ export interface KeptFromEarlier {
   seen: RowsSeen;
   onBringBack(id: number): void;
 }
-
-export const NOTHING_KEPT: KeptFromEarlier = { setAside: [], broughtBack: new Set(), seen: NO_ROWS_SEEN, onBringBack: nothing };
 
 const closedCardFor = (proposal: PastProposal, kept: KeptFromEarlier): ClosedCard =>
   proposal.outcome === "setaside" ? closedCardOf(proposal.id, kept.setAside, kept.broughtBack, kept.seen) : NOT_KEPT;

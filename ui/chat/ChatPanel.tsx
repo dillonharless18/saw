@@ -205,7 +205,7 @@ export function ChatPanel({
     entries,
     accepted,
     doneSteps,
-    kept: whatIsKeptWithTheChat(proposal, setAside),
+    keptKey: whatIsKeptWithTheChat(proposal, setAside),
     musicUnsaved,
     onWaitingForFirstSave,
   });

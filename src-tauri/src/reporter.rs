@@ -1,0 +1,102 @@
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+use saw_engine::EngineHandle;
+use serde::Serialize;
+use tauri::{AppHandle, Emitter};
+
+pub(crate) const REPORT_INTERVAL: Duration = Duration::from_millis(33);
+
+fn report_once(engine: &Mutex<EngineHandle>) -> Option<(u64, TransportView)> {
+    let mut engine = engine.lock().ok()?;
+    engine.free_what_the_audio_thread_handed_back();
+    Some((engine.playhead_tick(), TransportView::of(&engine)))
+}
+
+pub(crate) fn spawn_engine_reporter(app: AppHandle, engine: Arc<Mutex<EngineHandle>>) {
+    thread::spawn(move || {
+        let mut playhead = LastSent::default();
+        let mut transport = LastSent::default();
+        loop {
+            thread::sleep(REPORT_INTERVAL);
+            let Some((tick, transport_now)) = report_once(&engine) else {
+                return;
+            };
+            emit_if_changed(&app, TRANSPORT_EVENT, &mut transport, transport_now);
+            emit_if_changed(&app, PLAYHEAD_EVENT, &mut playhead, tick);
+        }
+    });
+}
+
+fn emit_if_changed<T: PartialEq + Copy + Serialize>(app: &AppHandle, event: &str, last: &mut LastSent<T>, now: T) {
+    if last.changed_to(now) {
+        let _ = app.emit(event, now);
+    }
+}
+
+const PLAYHEAD_EVENT: &str = "playhead";
+const TRANSPORT_EVENT: &str = "transport";
+
+#[derive(Serialize, Clone, Copy, PartialEq)]
+struct TransportView {
+    playing: bool,
+}
+
+impl TransportView {
+    fn of(engine: &EngineHandle) -> Self {
+        Self { playing: engine.is_playing() }
+    }
+}
+
+struct LastSent<T> {
+    last: Option<T>,
+}
+
+impl<T> Default for LastSent<T> {
+    fn default() -> Self {
+        Self { last: None }
+    }
+}
+
+impl<T: PartialEq> LastSent<T> {
+    fn changed_to(&mut self, value: T) -> bool {
+        if self.last.as_ref() == Some(&value) {
+            return false;
+        }
+        self.last = Some(value);
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::page_json;
+
+    #[test]
+    fn the_playhead_is_sent_to_the_page_only_when_it_moves() {
+        let mut playhead = LastSent::default();
+        assert!(playhead.changed_to(0), "the first tick is news");
+        assert!(!playhead.changed_to(0));
+        assert!(playhead.changed_to(480));
+        assert!(!playhead.changed_to(480));
+        assert!(playhead.changed_to(0), "back at the cycle's start");
+        assert_eq!(PLAYHEAD_EVENT, "playhead");
+        assert_eq!(REPORT_INTERVAL, Duration::from_millis(33));
+    }
+
+    #[test]
+    fn whether_the_engine_plays_is_sent_to_the_page_once_at_first_and_then_only_when_it_changes() {
+        let stopped = TransportView { playing: false };
+        let playing = TransportView { playing: true };
+        let mut transport = LastSent::default();
+        assert!(transport.changed_to(stopped), "the page hears where the engine starts");
+        assert!(!transport.changed_to(stopped));
+        assert!(transport.changed_to(playing));
+        assert!(!transport.changed_to(playing));
+        assert!(transport.changed_to(stopped));
+        assert_eq!(TRANSPORT_EVENT, "transport");
+        assert_eq!(page_json(playing), serde_json::json!({ "playing": true }));
+    }
+}

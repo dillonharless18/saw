@@ -1,7 +1,5 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::thread;
-use std::time::Duration;
 
 use saw_core::{
     BringBackError, Changed, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, Sound, TrackKind,
@@ -12,7 +10,7 @@ use saw_engine::{EngineHandle, Keyboards, KeysShowing, Sequence};
 use security_framework::passwords::{get_generic_password, set_generic_password};
 use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuEvent};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 use where_saved::WhereSaved;
 
 mod asking;
@@ -22,12 +20,12 @@ mod menus;
 #[cfg(test)]
 mod mic_permission;
 mod quit;
+mod reporter;
 #[cfg(test)]
 mod testing;
 mod tools;
 mod where_saved;
 
-const REPORT_INTERVAL: Duration = Duration::from_millis(33);
 
 struct AppState {
     engine: Arc<Mutex<EngineHandle>>,
@@ -1047,67 +1045,6 @@ fn api_key_to_save(key: &str) -> Result<&str, String> {
     Ok(key)
 }
 
-fn report_once(engine: &Mutex<EngineHandle>) -> Option<(u64, TransportView)> {
-    let mut engine = engine.lock().ok()?;
-    engine.free_what_the_audio_thread_handed_back();
-    Some((engine.playhead_tick(), TransportView::of(&engine)))
-}
-
-fn spawn_engine_reporter(app: AppHandle, engine: Arc<Mutex<EngineHandle>>) {
-    thread::spawn(move || {
-        let mut playhead = LastSent::default();
-        let mut transport = LastSent::default();
-        loop {
-            thread::sleep(REPORT_INTERVAL);
-            let Some((tick, transport_now)) = report_once(&engine) else {
-                return;
-            };
-            emit_if_changed(&app, TRANSPORT_EVENT, &mut transport, transport_now);
-            emit_if_changed(&app, PLAYHEAD_EVENT, &mut playhead, tick);
-        }
-    });
-}
-
-fn emit_if_changed<T: PartialEq + Copy + Serialize>(app: &AppHandle, event: &str, last: &mut LastSent<T>, now: T) {
-    if last.changed_to(now) {
-        let _ = app.emit(event, now);
-    }
-}
-
-const PLAYHEAD_EVENT: &str = "playhead";
-const TRANSPORT_EVENT: &str = "transport";
-
-#[derive(Serialize, Clone, Copy, PartialEq)]
-struct TransportView {
-    playing: bool,
-}
-
-impl TransportView {
-    fn of(engine: &EngineHandle) -> Self {
-        Self { playing: engine.is_playing() }
-    }
-}
-
-struct LastSent<T> {
-    last: Option<T>,
-}
-
-impl<T> Default for LastSent<T> {
-    fn default() -> Self {
-        Self { last: None }
-    }
-}
-
-impl<T: PartialEq> LastSent<T> {
-    fn changed_to(&mut self, value: T) -> bool {
-        if self.last.as_ref() == Some(&value) {
-            return false;
-        }
-        self.last = Some(value);
-        true
-    }
-}
-
 fn output_words(info: &OutputInfo) -> String {
     format!(
         "audio output: {} @ {} Hz, {} ch, buffer {}",
@@ -1148,7 +1085,7 @@ pub fn run() {
         .on_window_event(quit::on_window_event)
         .setup(move |app| {
             files::reopen_last_project(app.handle(), &app.state::<AppState>());
-            spawn_engine_reporter(app.handle().clone(), engine);
+            reporter::spawn_engine_reporter(app.handle().clone(), engine);
             keyboard::spawn_keyboard_watcher(app.handle().clone());
             Ok(())
         })
@@ -1862,32 +1799,6 @@ mod tests {
     }
 
     #[test]
-    fn the_playhead_is_sent_to_the_page_only_when_it_moves() {
-        let mut playhead = LastSent::default();
-        assert!(playhead.changed_to(0), "the first tick is news");
-        assert!(!playhead.changed_to(0));
-        assert!(playhead.changed_to(480));
-        assert!(!playhead.changed_to(480));
-        assert!(playhead.changed_to(0), "back at the cycle's start");
-        assert_eq!(PLAYHEAD_EVENT, "playhead");
-        assert_eq!(REPORT_INTERVAL, Duration::from_millis(33));
-    }
-
-    #[test]
-    fn whether_the_engine_plays_is_sent_to_the_page_once_at_first_and_then_only_when_it_changes() {
-        let stopped = TransportView { playing: false };
-        let playing = TransportView { playing: true };
-        let mut transport = LastSent::default();
-        assert!(transport.changed_to(stopped), "the page hears where the engine starts");
-        assert!(!transport.changed_to(stopped));
-        assert!(transport.changed_to(playing));
-        assert!(!transport.changed_to(playing));
-        assert!(transport.changed_to(stopped));
-        assert_eq!(TRANSPORT_EVENT, "transport");
-        assert_eq!(page_json(playing), serde_json::json!({ "playing": true }));
-    }
-
-    #[test]
     fn the_output_device_is_named_in_the_log_with_what_it_gave() {
         let info = OutputInfo {
             device_name: "MacBook Pro Speakers".to_string(),
@@ -1916,7 +1827,7 @@ mod tests {
     fn a_poisoned_lock_is_an_error_for_the_page_naming_the_lock() {
         let folder = Arc::new(Mutex::new(None::<PathBuf>));
         let poisoner = Arc::clone(&folder);
-        let _ = thread::spawn(move || {
+        let _ = std::thread::spawn(move || {
             let _held = poisoner.lock().unwrap();
             panic!("poison the folder's lock");
         })

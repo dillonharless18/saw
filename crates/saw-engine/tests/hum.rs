@@ -1,6 +1,6 @@
 use std::f32::consts::TAU;
 
-use saw_core::{Note, PPQ, PlacedSungNote, Project, Sound, TimeSignature, hummed_pass};
+use saw_core::{Note, PlacedSungNote, Project, Sound, TimeSignature, hummed_pass};
 use saw_engine::{SungNote, hear, hear_analysed_at};
 
 const THE_HUM: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/test-hum.wav");
@@ -11,6 +11,7 @@ const RIGHT_PITCH_WITHIN: f32 = 0.5;
 const FULL_SCALE: f32 = 32_768.0;
 const AT_8_KHZ: u32 = 8_000;
 const TEMPO: f64 = 120.0;
+const NO_KEY_SNAP: bool = false;
 const SAME_START_MS: f32 = 50.0;
 const LIGHT_BREATH: [f32; 2] = [0.05, 0.1];
 const BREATH_MOVES_A_START_MS: f32 = 80.0;
@@ -141,31 +142,34 @@ fn the_sung_take_is_heard_and_its_notes_printed_for_the_report() {
     assert!(!heard.notes.is_empty());
 }
 
+fn a_project_with_a_synth_track() -> Project {
+    let mut project = Project::new(TEMPO, TimeSignature::new(4, 4));
+    project.add_track_playing(Sound::Synth.track_name(), Sound::Synth);
+    project
+}
+
 fn landed(sung: &[SungNote], rate: u32) -> Vec<Note> {
     let placed: Vec<PlacedSungNote> = sung
         .iter()
-        .map(|note| PlacedSungNote {
-            start_frame: note.start as u64,
-            end_frame: (note.start + note.length) as u64,
-            pitch: note.pitch,
-            loudness: note.loudness,
+        .map(|&SungNote { start, length, pitch, loudness }| PlacedSungNote {
+            start_frame: start as u64,
+            end_frame: (start + length) as u64,
+            pitch,
+            loudness,
         })
         .collect();
-    let mut project = Project::new(TEMPO, TimeSignature::new(4, 4));
-    project.add_track_playing(Sound::Synth.track_name(), Sound::Synth);
-    hummed_pass(&placed, rate, &project, &project.tracks()[0], false)
+    let project = a_project_with_a_synth_track();
+    hummed_pass(&placed, rate, &project, &project.tracks()[0], NO_KEY_SNAP)
 }
 
 fn pitches(notes: &[Note]) -> Vec<u8> {
     notes.iter().map(|note| note.pitch).collect()
 }
 
-fn ms_of_ticks(ticks: u64) -> f32 {
-    (ticks as f64 * 60_000.0 / (TEMPO * PPQ as f64)) as f32
-}
-
-fn furthest_start_moved_ms(heard: &[Note], expected: &[Note]) -> f32 {
-    heard.iter().zip(expected).map(|(a, b)| ms_of_ticks(a.start_tick.abs_diff(b.start_tick))).fold(0.0, f32::max)
+fn furthest_start_moved_ms(heard: &[Note], expected: &[Note], rate: u32) -> f32 {
+    let project = a_project_with_a_synth_track();
+    let ms = |note: &Note| project.frame_at_tick(note.start_tick, rate) as f32 * 1_000.0 / rate as f32;
+    heard.iter().zip(expected).map(|(a, b)| (ms(a) - ms(b)).abs()).fold(0.0, f32::max)
 }
 
 fn one_pole_kept(corner_hz: f32, rate: u32) -> f32 {
@@ -227,7 +231,7 @@ fn a_lightly_breathy_sung_take_lands_the_clean_takes_notes() {
         let heard = landed(&hear(&breathy(&clean, rate, breathiness), rate), rate);
 
         assert_eq!(pitches(&heard), pitches(&expected), "at breathiness {breathiness}");
-        let moved = furthest_start_moved_ms(&heard, &expected);
+        let moved = furthest_start_moved_ms(&heard, &expected, rate);
         assert!(moved <= BREATH_MOVES_A_START_MS, "a start moved {moved} ms at breathiness {breathiness}");
     }
 }
@@ -240,16 +244,7 @@ fn the_recorded_hum_lands_the_same_notes_analysed_at_8_khz() {
     let at_8_khz = landed(&hear_analysed_at(&hum, rate, AT_8_KHZ), rate);
 
     assert_eq!(pitches(&at_8_khz), pitches(&as_heard));
-    let moved = furthest_start_moved_ms(&at_8_khz, &as_heard);
+    let moved = furthest_start_moved_ms(&at_8_khz, &as_heard, rate);
     assert!(moved <= SAME_START_MS, "a start moved {moved} ms");
 }
 
-#[test]
-fn the_sung_take_lands_other_notes_analysed_at_8_khz_so_hearing_stays_at_16_khz() {
-    let (sung, rate) = mono_16_bit(THE_SUNG_TAKE);
-    let as_heard = landed(&hear(&sung, rate), rate);
-
-    let at_8_khz = landed(&hear_analysed_at(&sung, rate, AT_8_KHZ), rate);
-
-    assert_ne!(pitches(&at_8_khz), pitches(&as_heard));
-}

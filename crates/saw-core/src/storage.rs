@@ -313,7 +313,7 @@ impl From<&ClipPlacement> for PlacementFile {
 
 impl From<&(ClipId, Clip)> for ClipFile {
     fn from((id, clip): &(ClipId, Clip)) -> Self {
-        let named = ClipFile {
+        let common_to_every_kind = ClipFile {
             id: id.0,
             name: Some(clip.name().to_string()),
             kind: ClipKindFile::Midi,
@@ -329,7 +329,7 @@ impl From<&(ClipId, Clip)> for ClipFile {
             ClipContent::Midi { notes } => ClipFile {
                 notes: Some(notes.iter().map(NoteFile::from).collect()),
                 next_note_id: Some(clip.next_note_id),
-                ..named
+                ..common_to_every_kind
             },
             ClipContent::Audio(source) => ClipFile {
                 kind: ClipKindFile::Audio,
@@ -337,7 +337,7 @@ impl From<&(ClipId, Clip)> for ClipFile {
                 start_frame: Some(source.start_frame),
                 frames: Some(source.frames),
                 rate: Some(source.rate),
-                ..named
+                ..common_to_every_kind
             },
         }
     }
@@ -938,7 +938,7 @@ impl TrackFile {
 
     fn check_kind_holds_its_clips(&self, kind: TrackKind, placed: &[&Clip]) -> Result<(), StorageError> {
         match kind {
-            TrackKind::Instrument(_) if let Some(audio) = placed.iter().find(|clip| clip.audio_source().is_some()) => Err(damaged(format!(
+            TrackKind::Instrument(_) if let Some(audio) = placed.iter().find(|clip| clip.is_audio()) => Err(damaged(format!(
                 "instrument track \"{}\" places the audio clip \"{}\"",
                 self.name,
                 audio.name()

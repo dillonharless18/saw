@@ -1133,7 +1133,7 @@ impl Project {
             let (clip, track) = names();
             return Err(CommandError::NotesOnAudio { clip, track });
         };
-        if moving.audio_source().is_some() {
+        if moving.is_audio() {
             let (clip, track) = names();
             return Err(CommandError::AudioOnAnInstrument { clip, track });
         }

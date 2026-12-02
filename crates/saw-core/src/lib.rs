@@ -208,6 +208,10 @@ impl Clip {
         }
     }
 
+    pub fn is_audio(&self) -> bool {
+        self.audio_source().is_some()
+    }
+
     pub fn named(self, name: &str) -> Self {
         Self { name: clip_name(name), ..self }
     }

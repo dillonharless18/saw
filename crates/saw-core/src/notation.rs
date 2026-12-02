@@ -150,13 +150,13 @@ struct HeardClip<'a> {
     audio: bool,
 }
 
-const UNHEARD_BY_CLAUDE: &str = "(you cannot hear or read audio)";
+fn said_of_audio(said_of_the_clip: String) -> String {
+    format!("audio {said_of_the_clip} (you cannot hear or read audio)")
+}
 
-fn audio_clip_bars_in_words(span: &Range<u64>, ticks_per_bar: u64) -> String {
-    match bars_covered(span, ticks_per_bar) {
-        (first, last) if first == last => format!("plays bar {first}"),
-        (first, last) => format!("plays bars {first} to {last}"),
-    }
+fn covered_bars(span: &Range<u64>, ticks_per_bar: u64) -> String {
+    let (first, last) = bars_covered(span, ticks_per_bar);
+    bars(first as u32, last as u32)
 }
 
 impl HeardClip<'_> {
@@ -167,7 +167,7 @@ impl HeardClip<'_> {
 
 fn clip_in_words(clip: &HeardClip, ticks_per_bar: u64) -> String {
     if clip.audio {
-        return format!("audio clip {} {} {UNHEARD_BY_CLAUDE}", quoted_name(clip.name), audio_clip_bars_in_words(&clip.heard, ticks_per_bar));
+        return said_of_audio(format!("clip {} plays {}", quoted_name(clip.name), covered_bars(&clip.heard, ticks_per_bar)));
     }
     format!("{} {}", quoted_name(clip.name), clip_bars_in_words(&clip.heard, ticks_per_bar))
 }
@@ -475,10 +475,9 @@ impl Project {
             .tracks
             .iter()
             .find_map(|track| Some((track, self.clips_on(track).into_iter().find(|on| on.placement.clip == clip)?)))?;
-        let (first, last) = bars_covered(&on.placement.ticks_played(on.clip.length_ticks), self.time_signature.ticks_per_bar());
-        let covered = bars(first as u32, last as u32);
-        let (kind, unheard) = if on.clip.audio_source().is_some() { ("audio clip", format!(" {UNHEARD_BY_CLAUDE}")) } else { ("clip", String::new()) };
-        Some(format!("{kind} {} on {}, {covered}{unheard}", quoted_name(on.clip.name()), quoted_name(&track.name)))
+        let covered = covered_bars(&on.placement.ticks_played(on.clip.length_ticks), self.time_signature.ticks_per_bar());
+        let said = format!("clip {} on {}, {covered}", quoted_name(on.clip.name()), quoted_name(&track.name));
+        Some(if on.clip.is_audio() { said_of_audio(said) } else { said })
     }
 
     fn by_track(&self, notes: &[TimelineNote], scope: &str) -> String {
@@ -553,7 +552,7 @@ impl Project {
         let clips: Vec<HeardClip> = self
             .clips_on(track)
             .into_iter()
-            .map(|on| HeardClip { name: on.clip.name(), heard: on.heard, audio: on.clip.audio_source().is_some() })
+            .map(|on| HeardClip { name: on.clip.name(), heard: on.heard, audio: on.clip.is_audio() })
             .filter(|clip| clip.reaches_into(&touching))
             .collect();
         clips_in_words(&clips, self.time_signature.ticks_per_bar(), self.length_ticks())

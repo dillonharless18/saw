@@ -90,26 +90,30 @@ fn emit_handed_over(app: &AppHandle, handed_over: HandedOver) {
 }
 
 fn takes_handed_over(state: &AppState, gathering: &mut Vec<RecordedNote>, recorded: &mut RecordedNotes) -> Result<Vec<HandedOver>, String> {
-    let heard = listen(state)?.map(HandedOver::MicHeard);
+    listen(state)?;
+    let heard = mic_readout(state)?.map(HandedOver::MicHeard);
     let (still_gathering, ended) = takes_ended(std::mem::take(gathering), recorded.by_ref());
     *gathering = still_gathering;
     let joined: Vec<Option<HandedOver>> = ended.iter().map(|take| take_joined(state, take)).collect::<Result<_, _>>()?;
     Ok(heard.into_iter().chain(joined.into_iter().flatten()).collect())
 }
 
-fn listen(state: &AppState) -> Result<Option<MicHeard>, String> {
+fn listen(state: &AppState) -> Result<(), String> {
     let anchor = {
         let engine = lock(&state.engine, "engine")?;
         engine.when_heard().filter(|_| engine.is_recording())
     };
-    let (heard, lately) = {
-        let mut voice = lock(&state.voice, "voice")?;
-        (voice.hear(anchor), voice.heard_lately())
-    };
-    if heard == Heard::RefusedJustNow {
+    if lock(&state.voice, "voice")?.hear(anchor) == Heard::RefusedJustNow {
         lock(&state.engine, "engine")?.stop();
     }
-    let Some(lately) = lately else { return Ok(None) };
+    Ok(())
+}
+
+fn mic_readout(state: &AppState) -> Result<Option<MicHeard>, String> {
+    if !lock(&state.engine, "engine")?.is_recording() {
+        return Ok(None);
+    }
+    let Some(lately) = lock(&state.voice, "voice")?.heard_lately() else { return Ok(None) };
     Ok(Some(mic_heard(lately, lock(&state.session, "session")?.project())))
 }
 
@@ -561,7 +565,6 @@ mod tests {
 
         let while_humming = recording.readouts();
         recording.stop();
-        recording.hand_over();
         let after_stop = recording.readouts();
 
         assert_eq!(while_humming.iter().map(|heard| heard.pitch).collect::<Vec<_>>(), vec![Some(A4)]);

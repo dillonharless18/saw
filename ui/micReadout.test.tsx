@@ -58,11 +58,11 @@ describe("the mic readout", () => {
     expect(noteHeard()).toBeNull();
   });
 
-  it("does not carry the last take's note into the next take", async () => {
+  it("does not carry a note heard after stop into the next take", async () => {
     const { bridge, user } = await renderApp();
     await user.keyboard("r");
-    await act(async () => bridge.emitMicHeard({ level: SUNG_LEVEL, pitch: A4 }));
     await user.click(screen.getByRole("button", { name: "Stop" }));
+    await act(async () => bridge.emitMicHeard({ level: SUNG_LEVEL, pitch: A4 }));
 
     await user.keyboard("r");
 

@@ -90,18 +90,20 @@ is decided here and not yet built.
 - Key snap (ticket 06) is passed as off; the count-in (ticket 17) is
   not built.
 
-## As built (plugins-and-voice 05, 2026-12-02)
+## As built (plugins-and-voice 05, 2026-12-01)
 
 - **The readout rides the recorder's interval.** Each time the recorder
   gathers the mic's blocks (every 33 ms), it hears the last tenth of a
   second (`saw_engine::heard_lately`, over `hear_latest`) and names the
-  note with `saw_core::heard_note`: the take's rounding, with key snap,
-  but no tuning offset and no octave move. It sends `mic-heard`
-  (`{ level, pitch }`, the pitch as a MIDI number) only while a hum
-  runs, so there is none while stopped. The voice lock is let go before
+  note with `saw_core::heard_note`: the take's rounding, with the same
+  key snap setting the take gets (off until ticket 06), but no tuning
+  offset and no octave move. It sends `mic-heard` (`{ level, pitch }`,
+  the pitch as a MIDI number) only while a hum runs and the transport
+  is recording, so none is sent from the tick that stops the take. The voice lock is let go before
   the session lock is taken for the key (ADR 9).
-- The page names the pitch with the piano roll's `pitchName` and hides
-  the readout when the transport stops recording.
+- The page names the pitch with the piano roll's `pitchName`, listens
+  only while the transport is recording, and hides the readout and
+  forgets it when recording stops.
 
 ## Consequences
 

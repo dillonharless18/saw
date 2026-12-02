@@ -48,7 +48,10 @@ wait on any of this.
   it takes the voice's lock to gather the mic, and lets that go before
   it stops a take the mic refused. When a hum ends, the recorder takes
   it out under the voice's lock alone, copies the project under the
-  session alone, and hears the hum holding neither. `record` and
+  session alone, and hears the hum holding neither. For the toolbar's
+  readout (plugins-and-voice 05) it asks the engine whether it is
+  recording, hears the last tenth of a second under the voice's lock
+  alone, and names the note under the session's alone. `record` and
   `mic_name` hold it while the device is opened or named, which is
   short; whether macOS's first mic prompt blocks the open is a hand check.
 - No lock is held across a wait. Saving and opening are async commands,

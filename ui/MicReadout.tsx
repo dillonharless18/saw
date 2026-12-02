@@ -13,8 +13,10 @@ export const levelShown = (level: number): number => {
 export function MicReadout({ bridge, recording }: { bridge: Pick<Bridge, "onMicHeard">; recording: boolean }) {
   const [heard, setHeard] = useState<MicHeardView | null>(null);
 
-  useEffect(() => bridge.onMicHeard(setHeard), [bridge]);
-  useEffect(() => setHeard(null), [recording]);
+  useEffect(() => {
+    setHeard(null);
+    return recording ? bridge.onMicHeard(setHeard) : undefined;
+  }, [bridge, recording]);
 
   if (!recording || heard === null) return null;
   return (

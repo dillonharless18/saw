@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use saw_core::{Note, Project, RecordInput, Track, TrackId, heard_note, hummed_pass};
-use saw_engine::{CapturedBlock, Listening, MicState, VoiceInput, WhenHeard, heard_lately, sung_in_frames};
+use saw_engine::{CapturedBlock, Heard as HeardLately, Listening, MicState, VoiceInput, WhenHeard, heard_lately, sung_in_frames};
 use serde::Serialize;
 
 const KEY_SNAP: bool = false;
@@ -88,7 +88,7 @@ impl Voice {
         Heard::RefusedJustNow
     }
 
-    pub(crate) fn heard_lately(&self) -> Option<saw_engine::Heard> {
+    pub(crate) fn heard_lately(&self) -> Option<HeardLately> {
         let hum = self.take.as_ref().filter(|hum| !hum.refused)?;
         Some(heard_lately(&hum.blocks, hum.listening.info().sample_rate))
     }
@@ -112,7 +112,7 @@ impl Hum {
     }
 }
 
-pub(crate) fn mic_heard(lately: saw_engine::Heard, project: &Project) -> MicHeard {
+pub(crate) fn mic_heard(lately: HeardLately, project: &Project) -> MicHeard {
     MicHeard { level: lately.level, pitch: lately.pitch.map(|pitch| heard_note(pitch, project, KEY_SNAP)) }
 }
 

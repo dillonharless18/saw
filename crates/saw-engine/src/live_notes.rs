@@ -2,10 +2,9 @@ use saw_core::{Command, Pad, Project, Sound, TimeSignature, TrackId, TrackSettin
 
 use crate::each_track_on_its_own_strip::{
     A_FEW_MS, A_QUARTER_SECOND, A1, BEAT, C4, E2, E4, FIRST, Frame, G4, HALF_A_SECOND, HEARD, LOUD, SAMPLE_RATE, SECOND, frames, peak,
-    sequence_of, with_muted,
+    left_side, right_side, sequence_of, with_muted,
 };
 use crate::pan::Pan;
-use crate::stereo::Stereo;
 use crate::{AudioProcessor, EngineHandle, KeyEvent, LiveKeys, Sequence, create_engine};
 
 const A_LISTEN: usize = SAMPLE_RATE as usize / 50;
@@ -206,8 +205,8 @@ fn a_live_note_on_a_track_panned_hard_left_is_silent_on_the_right() {
         live.down(track, C4);
         let heard = live.frames(HALF_A_SECOND);
 
-        assert_eq!(peak(heard.iter().map(|frame| Stereo { left: 0.0, ..frame.out })), 0.0, "playing {playing}: the right");
-        assert!(peak(heard.iter().map(|frame| Stereo { right: 0.0, ..frame.out })) > HEARD, "playing {playing}: the left");
+        assert_eq!(peak(heard.iter().map(|frame| right_side(frame.out))), 0.0, "playing {playing}: the right");
+        assert!(peak(heard.iter().map(|frame| left_side(frame.out))) > HEARD, "playing {playing}: the left");
     }
 }
 

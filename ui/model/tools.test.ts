@@ -691,8 +691,7 @@ describe("the change_clip tool", () => {
   });
 
   it("refuses a move to bar 0, or with no to_bar, without calling the core", async () => {
-    const bridge = createFakeBridge();
-    const run = changeClipTool(bridge, () => {}).run;
+    const { bridge, run } = tool();
 
     for (const input of [
       { operation: "move", track: "Bass", bar: 2, name: "", to_bar: 0 },
@@ -748,7 +747,7 @@ describe("the change_clip tool", () => {
     const bridge = createFakeBridge();
     bridge.refuseClipChange = 'nothing was changed: the clip "Verse" on "Bass" already starts at bar 9';
 
-    await expect(changeClipTool(bridge, () => {}).run({ operation: "move", track: "Bass", bar: 10, name: "", to_bar: 9 })).rejects.toThrow(
+    await expect(tool(bridge).run({ operation: "move", track: "Bass", bar: 10, name: "", to_bar: 9 })).rejects.toThrow(
       "already starts at bar 9",
     );
   });
@@ -756,17 +755,16 @@ describe("the change_clip tool", () => {
   it("passes on the core's refusal of a delete in a bar no clip plays, which names the track's clips", async () => {
     const bridge = createFakeBridge();
     bridge.refuseClipChange = 'nothing was changed: "Drums" has no clip at bars 9 to 12. Its clips are bars 1 to 8 and 13 to 16.';
-    const applied: unknown[] = [];
+    const { applied, run } = tool(bridge);
 
-    await expect(changeClipTool(bridge, (result) => applied.push(result)).run({ operation: "delete", track: "Drums", bar: 10, name: "" })).rejects.toThrow(
+    await expect(run({ operation: "delete", track: "Drums", bar: 10, name: "" })).rejects.toThrow(
       "Its clips are bars 1 to 8 and 13 to 16.",
     );
     expect(applied).toEqual([]);
   });
 
   it("refuses a rename to an empty or blank name without calling the core", async () => {
-    const bridge = createFakeBridge();
-    const run = changeClipTool(bridge, () => {}).run;
+    const { bridge, run } = tool();
 
     for (const name of ["", "  "]) {
       await expect(run({ operation: "rename", track: "Bass", bar: 5, name }), JSON.stringify(name)).rejects.toThrow("INVALID_INPUT");
@@ -778,24 +776,20 @@ describe("the change_clip tool", () => {
     const bridge = createFakeBridge();
     bridge.refuseClipChange = 'nothing was changed: the clip at bars 5 to 8 of "Bass" is already named "Fill"';
 
-    await expect(changeClipTool(bridge, () => {}).run({ operation: "rename", track: "Bass", bar: 5, name: "Fill" })).rejects.toThrow(
-      'is already named "Fill"',
-    );
+    await expect(tool(bridge).run({ operation: "rename", track: "Bass", bar: 5, name: "Fill" })).rejects.toThrow('is already named "Fill"');
   });
 
   it("reports what the core did to the app, and its summary to the model", async () => {
-    const bridge = createFakeBridge();
-    const applied: string[][] = [];
+    const { applied, run } = tool();
 
-    const result = await changeClipTool(bridge, ({ changes }) => applied.push(changes)).run({ operation: "split", track: "Bass", bar: 9 });
+    const result = await run({ operation: "split", track: "Bass", bar: 9 });
 
     expect(applied).toEqual([['Split the clip on "Bass" at bar 9']]);
     expect(result).toBe('Done: Split the clip on "Bass" at bar 9.');
   });
 
   it("refuses malformed input without calling the core", async () => {
-    const bridge = createFakeBridge();
-    const run = changeClipTool(bridge, () => {}).run;
+    const { bridge, run } = tool();
 
     for (const input of [null, { operation: "split", track: "Bass", bar: 0 }, { operation: "split", track: "", bar: 3 }]) {
       await expect(run(input), JSON.stringify(input)).rejects.toThrow("INVALID_INPUT");
@@ -807,11 +801,9 @@ describe("the change_clip tool", () => {
     const bridge = createFakeBridge();
     bridge.refuseClipChange =
       'nothing was changed: the clip "Bass" on "Bass" starts at bar 1, so it cannot be split there. Split it at a bar from 2 to 16.';
-    const applied: unknown[] = [];
+    const { applied, run } = tool(bridge);
 
-    await expect(changeClipTool(bridge, (result) => applied.push(result)).run({ operation: "split", track: "Bass", bar: 1 })).rejects.toThrow(
-      "Split it at a bar from 2 to 16.",
-    );
+    await expect(run({ operation: "split", track: "Bass", bar: 1 })).rejects.toThrow("Split it at a bar from 2 to 16.");
     expect(applied).toEqual([]);
   });
 

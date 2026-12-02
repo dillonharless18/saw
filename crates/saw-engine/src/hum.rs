@@ -35,7 +35,11 @@ pub struct Heard {
 }
 
 pub fn hear(samples: &[f32], sample_rate: u32) -> Vec<SungNote> {
-    let analysis = Analysis::at(sample_rate);
+    hear_analysed_at(samples, sample_rate, ANALYSIS_RATE)
+}
+
+pub(crate) fn hear_analysed_at(samples: &[f32], sample_rate: u32, analysis_rate: u32) -> Vec<SungNote> {
+    let analysis = Analysis::at(sample_rate, analysis_rate);
     let frames = analysis.frames(samples);
     let sung = sung_pitches(&frames);
     sounds(&sung)
@@ -46,7 +50,7 @@ pub fn hear(samples: &[f32], sample_rate: u32) -> Vec<SungNote> {
 }
 
 pub fn hear_latest(samples: &[f32], sample_rate: u32) -> Heard {
-    let analysis = Analysis::at(sample_rate);
+    let analysis = Analysis::at(sample_rate, ANALYSIS_RATE);
     let latest = &samples[samples.len().saturating_sub(analysis.window() * analysis.factor)..];
     let level = rms(latest);
     let frame = analysis.frames(latest).last().copied();
@@ -80,8 +84,8 @@ struct Analysis {
 }
 
 impl Analysis {
-    fn at(sample_rate: u32) -> Self {
-        let factor = (sample_rate / ANALYSIS_RATE).max(1) as usize;
+    fn at(sample_rate: u32, analysis_rate: u32) -> Self {
+        let factor = (sample_rate / analysis_rate).max(1) as usize;
         let rate = sample_rate / factor as u32;
         let shortest = ((rate as f32 / HIGHEST_HZ).floor() as usize).max(2);
         let longest = (rate as f32 / LOWEST_HZ).ceil() as usize;

@@ -50,6 +50,7 @@ import { useAskingSwitch } from "./useAskingSwitch";
 import { useDiscardQuestion } from "./useDiscardQuestion";
 import { useOpenedKeyboards } from "./useOpenedKeyboards";
 import { RECORDING_REFUSALS, whyRecordingIsRefused } from "./recordRefusal";
+import { MicReadout } from "./MicReadout";
 import { RecordInputSwitch } from "./RecordInputSwitch";
 import { MIC_REFUSED, NO_MICROPHONE, USE_HEADPHONES, VOICE_NOTICES, forgetHeadphonesTold, headphonesTold, rememberHeadphonesTold } from "./voiceNotices";
 import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
@@ -1015,6 +1016,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         {whole && takesARecordInput(whole, shownTrack, onDrumTrack) && (
           <RecordInputSwitch bridge={bridge} input={whole.recordInput} onPick={pickRecordInput} />
         )}
+        <MicReadout bridge={bridge} recording={recording} />
         <SelectedCount count={selection.length} />
         {project && <SelectionReadout notes={selectedNotes} meter={project} pads={pads} />}
         <SelectionVelocity notes={chosenNotes} revision={coreAnswers} onChange={setVelocities} />

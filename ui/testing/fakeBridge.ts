@@ -22,6 +22,7 @@ import type {
   NoteRef,
   ProjectSettings,
   ProjectView,
+  MicHeardView,
   RecordAnswer,
   RecordInput,
   RecordedView,
@@ -980,6 +981,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     emitMicRefused: () => {},
     onMicRefused: listenedBy<void>((emit) => {
       fake.emitMicRefused = () => emit(undefined);
+    }),
+    emitMicHeard: (_heard: MicHeardView) => {},
+    onMicHeard: listenedBy<MicHeardView>((emit) => {
+      fake.emitMicHeard = emit;
     }),
     onRecorded: listenedBy<RecordedView>((emit) => {
       fake.emitRecorded = emit;

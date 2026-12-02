@@ -63,7 +63,7 @@ pub use refused::MicState;
 pub use regions::{AudioRegion, SampleBuffer};
 pub use stereo::Stereo;
 pub use voice::{FakeVoice, InputInfo, Listening, PreparedBlock, VoiceInput};
-pub use voice_take::sung_in_frames;
+pub use voice_take::{heard_lately, sung_in_frames};
 pub use when_heard::{Moment, OutputTimestamp, WhenHeard};
 
 use by_tick::starting_on;

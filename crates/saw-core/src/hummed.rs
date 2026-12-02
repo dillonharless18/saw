@@ -38,6 +38,10 @@ pub fn hummed_pass(sung: &[PlacedSungNote], sample_rate: u32, project: &Project,
         .collect()
 }
 
+pub fn heard_note(pitch: f32, project: &Project, key_snap: bool) -> u8 {
+    nearest_note(pitch as f64, project.key().filter(|_| key_snap))
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Timed {
     start_tick: u64,
@@ -132,7 +136,7 @@ fn decibels(loudness: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{PlacedSungNote, hummed_pass};
+    use super::{PlacedSungNote, heard_note, hummed_pass};
     use crate::{Command, Key, Note, PPQ, Project, Sound, TimeSignature, Track};
 
     const FRAMES_A_SECOND: u32 = 48_000;
@@ -226,6 +230,19 @@ mod tests {
     fn with_key_snap_on_and_no_key_a_pitch_nearest_c_sharp_lands_on_c_sharp() {
         assert_eq!(snapped(60.7, &project(), true), C_SHARP_4);
         assert_eq!(snapped(61.3, &project(), true), C_SHARP_4);
+    }
+
+    #[test]
+    fn a_heard_note_rounds_to_the_nearest_semitone_and_stays_in_the_octave_sung() {
+        assert_eq!(heard_note(60.7, &in_c_major(), false), C_SHARP_4);
+        assert_eq!(heard_note(36.2, &project(), false), 36);
+    }
+
+    #[test]
+    fn a_heard_note_snaps_to_the_key_as_a_hummed_take_does() {
+        assert_eq!(heard_note(60.7, &in_c_major(), true), snapped(60.7, &in_c_major(), true));
+        assert_eq!(heard_note(61.3, &in_c_major(), true), D4);
+        assert_eq!(heard_note(61.3, &project(), true), C_SHARP_4);
     }
 
     #[test]

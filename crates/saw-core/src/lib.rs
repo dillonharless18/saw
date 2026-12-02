@@ -816,7 +816,7 @@ pub use commands::{BarSpan, Command, CommandError, NoNotesOnAudio};
 pub use drag::LiveSetting;
 pub use glide::{GlideTime, MAX_GLIDE_MS};
 pub use history::History;
-pub use hummed::{PlacedSungNote, hummed_pass};
+pub use hummed::{PlacedSungNote, heard_note, hummed_pass};
 pub use mix::{REST_VOLUME, TrackSetting};
 pub use sound::{AUDIO_WORD, PADS, Pad, SOUNDS, Sound, TrackKind};
 pub use picks::Picks;

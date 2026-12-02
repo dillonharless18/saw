@@ -1,7 +1,10 @@
 use std::ops::Range;
 
-use saw_core::{Note, Project, RecordInput, Track, TrackId, hummed_pass};
-use saw_engine::{CapturedBlock, Listening, MicState, VoiceInput, WhenHeard, sung_in_frames};
+use saw_core::{Note, Project, RecordInput, Track, TrackId, heard_note, hummed_pass};
+use saw_engine::{CapturedBlock, Listening, MicState, VoiceInput, WhenHeard, heard_lately, sung_in_frames};
+use serde::Serialize;
+
+const KEY_SNAP: bool = false;
 
 pub(crate) struct Voice {
     input: Box<dyn VoiceInput + Send>,
@@ -25,6 +28,13 @@ pub(crate) enum Heard {
 pub(crate) enum HumEnded {
     Sung(Vec<Note>),
     Refused,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MicHeard {
+    pub(crate) level: f32,
+    pub(crate) pitch: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,6 +88,11 @@ impl Voice {
         Heard::RefusedJustNow
     }
 
+    pub(crate) fn heard_lately(&self) -> Option<saw_engine::Heard> {
+        let hum = self.take.as_ref().filter(|hum| !hum.refused)?;
+        Some(heard_lately(&hum.blocks, hum.listening.info().sample_rate))
+    }
+
     pub(crate) fn end(&mut self) -> Option<Hum> {
         self.take.take()
     }
@@ -93,8 +108,12 @@ impl Hum {
         }
         let passes = sung_in_frames(&self.blocks, mic_rate, &self.anchors, cycle_frames(project, sample_rate));
         let Some(track) = track_of(project, track) else { return HumEnded::Sung(Vec::new()) };
-        HumEnded::Sung(passes.iter().flat_map(|sung| hummed_pass(sung, sample_rate, project, track, false)).collect())
+        HumEnded::Sung(passes.iter().flat_map(|sung| hummed_pass(sung, sample_rate, project, track, KEY_SNAP)).collect())
     }
+}
+
+pub(crate) fn mic_heard(lately: saw_engine::Heard, project: &Project) -> MicHeard {
+    MicHeard { level: lately.level, pitch: lately.pitch.map(|pitch| heard_note(pitch, project, KEY_SNAP)) }
 }
 
 fn cycle_frames(project: &Project, sample_rate: u32) -> Range<u64> {

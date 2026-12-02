@@ -35,6 +35,11 @@ export type RecordInput = "keys" | "voice";
 
 export type RecordAnswer = "recording" | "noMicrophone";
 
+export interface MicHeardView {
+  level: number;
+  pitch: Pitch | null;
+}
+
 export interface ProjectView {
   tempoBpm: number;
   timeSignature: TimeSignature;
@@ -447,6 +452,7 @@ export interface Bridge {
   onTransport(callback: (transport: TransportView) => void): Unsubscribe;
   onRecorded(callback: (recorded: RecordedView) => void): Unsubscribe;
   onMicRefused(callback: () => void): Unsubscribe;
+  onMicHeard(callback: (heard: MicHeardView) => void): Unsubscribe;
   onKeyboards(callback: (opened: KeyboardName[]) => void): Unsubscribe;
 }
 
@@ -536,5 +542,6 @@ export const tauriBridge: Bridge = {
   onTransport: (callback) => subscribe<TransportView>("transport", callback),
   onRecorded: (callback) => subscribe<RecordedView>("recorded", callback),
   onMicRefused: (callback) => subscribe("mic-refused", () => callback()),
+  onMicHeard: (callback) => subscribe<MicHeardView>("mic-heard", callback),
   onKeyboards: (callback) => subscribe<KeyboardName[]>("keyboards", callback),
 };

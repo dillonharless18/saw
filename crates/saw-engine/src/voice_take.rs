@@ -3,10 +3,11 @@ use std::ops::Range;
 use saw_core::PlacedSungNote;
 
 use crate::capture::CapturedBlock;
-use crate::hum::{SungNote, hear};
+use crate::hum::{Heard, SungNote, hear, hear_latest};
 use crate::when_heard::{Moment, WhenHeard};
 
 const PASS_BREAK_DIVISOR: u64 = 10;
+const LATELY_DIVISOR: u32 = 10;
 
 #[derive(Debug, Clone, PartialEq)]
 struct Pass {
@@ -18,6 +19,13 @@ pub fn sung_in_frames(blocks: &[CapturedBlock], mic_rate: u32, anchors: &[WhenHe
     let Some(output_rate) = anchors.first().map(|anchor| anchor.sample_rate) else { return Vec::new() };
     let rates = Rates { mic: mic_rate, output: output_rate };
     passes(blocks, anchors, &cycle, rates).iter().map(|pass| placed(pass, rates)).collect()
+}
+
+pub fn heard_lately(blocks: &[CapturedBlock], mic_rate: u32) -> Heard {
+    let wanted = (mic_rate / LATELY_DIVISOR) as usize;
+    let mut lately: Vec<f32> = blocks.iter().rev().flat_map(|block| block.samples.iter().rev()).take(wanted).copied().collect();
+    lately.reverse();
+    hear_latest(&lately, mic_rate)
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -168,6 +176,28 @@ mod tests {
 
         assert_eq!(sung.len(), 1, "{sung:?}");
         assert_near(&sung[0], output_frames(0.5), A3);
+    }
+
+    #[test]
+    fn what_was_heard_lately_is_the_last_pitch_sung_and_its_level() {
+        let take = [sine(A3_HZ, 0.5), sine(E4_HZ, 0.3)].concat();
+
+        let heard = heard_lately(&in_blocks(&take), MIC_RATE);
+
+        assert!((heard.pitch.expect("a pitch") - E4).abs() < 0.5, "{heard:?}");
+        assert!((heard.level - LOUD / 2f32.sqrt()).abs() < 0.05, "{heard:?}");
+    }
+
+    #[test]
+    fn after_singing_stops_what_was_heard_lately_has_no_pitch() {
+        let take = [sine(A3_HZ, 0.5), silence(0.3)].concat();
+
+        assert_eq!(heard_lately(&in_blocks(&take), MIC_RATE).pitch, None);
+    }
+
+    #[test]
+    fn with_nothing_captured_nothing_was_heard_lately() {
+        assert_eq!(heard_lately(&[], MIC_RATE), Heard { pitch: None, level: 0.0 });
     }
 
     #[test]

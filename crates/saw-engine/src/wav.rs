@@ -2,14 +2,13 @@ use std::io::{Cursor, Read};
 
 use hound::{SampleFormat, WavReader, WavSpec, WavWriter};
 
-use crate::offline::Render;
 use crate::stereo::Stereo;
 
 const STEREO: u16 = 2;
 const WRITTEN_BITS: u16 = 24;
-const STEPS_TO_FULL_SCALE_IN_24_BITS: f32 = 8_388_608.0;
-const LOWEST_24_BIT_SAMPLE: i32 = -8_388_608;
-const HIGHEST_24_BIT_SAMPLE: i32 = 8_388_607;
+const STEPS_TO_FULL_SCALE_IN_24_BITS: i32 = 1 << (WRITTEN_BITS - 1);
+const LOWEST_24_BIT_SAMPLE: i32 = -STEPS_TO_FULL_SCALE_IN_24_BITS;
+const HIGHEST_24_BIT_SAMPLE: i32 = STEPS_TO_FULL_SCALE_IN_24_BITS - 1;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Decoded {
@@ -54,16 +53,20 @@ fn as_stereo(frame: &[f32]) -> Stereo {
     }
 }
 
-pub fn wav_file(render: &Render) -> Vec<u8> {
-    let spec = WavSpec { channels: STEREO, sample_rate: render.sample_rate, bits_per_sample: WRITTEN_BITS, sample_format: SampleFormat::Int };
+pub fn wav_file(frames: &[Stereo], sample_rate: u32) -> Vec<u8> {
     let mut bytes = Cursor::new(Vec::new());
-    let mut writer = WavWriter::new(&mut bytes, spec).expect("writing to memory cannot fail");
-    for frame in &render.frames {
-        writer.write_sample(in_24_bits(frame.left)).expect("writing to memory cannot fail");
-        writer.write_sample(in_24_bits(frame.right)).expect("writing to memory cannot fail");
-    }
-    writer.finalize().expect("writing to memory cannot fail");
+    write_24_bit_stereo(&mut bytes, frames, sample_rate).expect("writing to memory cannot fail");
     bytes.into_inner()
+}
+
+fn write_24_bit_stereo(bytes: &mut Cursor<Vec<u8>>, frames: &[Stereo], sample_rate: u32) -> hound::Result<()> {
+    let spec = WavSpec { channels: STEREO, sample_rate, bits_per_sample: WRITTEN_BITS, sample_format: SampleFormat::Int };
+    let mut writer = WavWriter::new(bytes, spec)?;
+    for frame in frames {
+        writer.write_sample(in_24_bits(frame.left))?;
+        writer.write_sample(in_24_bits(frame.right))?;
+    }
+    writer.finalize()
 }
 
 pub(crate) fn rounds_to_zero_in_24_bits(sample: f32) -> bool {
@@ -71,7 +74,7 @@ pub(crate) fn rounds_to_zero_in_24_bits(sample: f32) -> bool {
 }
 
 fn in_24_bits(sample: f32) -> i32 {
-    ((sample * STEPS_TO_FULL_SCALE_IN_24_BITS).round() as i32).clamp(LOWEST_24_BIT_SAMPLE, HIGHEST_24_BIT_SAMPLE)
+    ((sample * STEPS_TO_FULL_SCALE_IN_24_BITS as f32).round() as i32).clamp(LOWEST_24_BIT_SAMPLE, HIGHEST_24_BIT_SAMPLE)
 }
 
 fn cannot_decode(error: hound::Error) -> ReadError {

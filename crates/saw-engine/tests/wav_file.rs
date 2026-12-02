@@ -1,14 +1,14 @@
 use std::io::Cursor;
 
 use hound::{SampleFormat, WavReader};
-use saw_engine::{RENDER_SAMPLE_RATE, Render, Stereo, wav_file};
+use saw_engine::{RENDER_SAMPLE_RATE, Stereo, wav_file};
 
 const ONE_24_BIT_STEP: f32 = 1.0 / 8_388_608.0;
 const HIGHEST_24_BIT: i32 = 8_388_607;
 const LOWEST_24_BIT: i32 = -8_388_608;
 
-fn render_of(frames: Vec<Stereo>) -> Render {
-    Render { sample_rate: RENDER_SAMPLE_RATE, frames }
+fn rendered(frames: &[Stereo]) -> Vec<u8> {
+    wav_file(frames, RENDER_SAMPLE_RATE)
 }
 
 fn read_back(bytes: Vec<u8>) -> (hound::WavSpec, Vec<i32>) {
@@ -30,7 +30,7 @@ fn a_render_is_written_as_a_48_khz_24_bit_stereo_wav_that_reads_back_within_one_
         })
         .collect();
 
-    let (spec, samples) = read_back(wav_file(&render_of(frames.clone())));
+    let (spec, samples) = read_back(rendered(&frames));
 
     assert_eq!(spec.sample_rate, 48_000);
     assert_eq!(spec.bits_per_sample, 24);
@@ -48,14 +48,14 @@ fn a_render_is_written_as_a_48_khz_24_bit_stereo_wav_that_reads_back_within_one_
 fn full_scale_is_written_as_the_24_bit_limits_without_wrapping() {
     let frames = vec![Stereo { left: 1.0, right: -1.0 }, Stereo { left: 1.5, right: -1.5 }, Stereo { left: 0.0, right: 0.0 }];
 
-    let (_, samples) = read_back(wav_file(&render_of(frames)));
+    let (_, samples) = read_back(rendered(&frames));
 
     assert_eq!(samples, vec![HIGHEST_24_BIT, LOWEST_24_BIT, HIGHEST_24_BIT, LOWEST_24_BIT, 0, 0]);
 }
 
 #[test]
 fn an_empty_render_is_a_wav_with_no_samples() {
-    let (spec, samples) = read_back(wav_file(&render_of(Vec::new())));
+    let (spec, samples) = read_back(rendered(&[]));
 
     assert_eq!(spec.channels, 2);
     assert!(samples.is_empty());

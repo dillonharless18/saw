@@ -208,6 +208,10 @@ impl Clip {
     }
 
     pub(crate) fn split_at(&self, played: Range<u64>, clip_tick: u64) -> (Clip, Clip) {
+        self.split_notes_at(played, clip_tick)
+    }
+
+    fn split_notes_at(&self, played: Range<u64>, clip_tick: u64) -> (Clip, Clip) {
         let (kept, moved): (Vec<_>, Vec<_>) = self.notes().iter().copied().partition(|(_, note)| note.start_tick < clip_tick);
         let first = Clip {
             length_ticks: clip_tick - played.start,

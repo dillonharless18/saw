@@ -935,14 +935,8 @@ impl ClipFile {
         if self.length_ticks < 1 {
             return Err(damaged(format!("clip {clip} has no length")));
         }
-        let mut last_id = 0;
-        let mut notes = Vec::with_capacity(self.notes.len());
-        for note in self.notes {
-            let (id, note) = note.into_note(clip, last_id)?;
-            last_id = id.0;
-            notes.push((id, note));
-        }
-        check_note_counter(clip, self.next_note_id, last_id)?;
+        let notes = notes_in_order(clip, self.notes)?;
+        check_note_counter(clip, self.next_note_id, notes.last().map_or(0, |(id, _)| id.0))?;
         Ok(Clip {
             name: crate::clip_name(saved_name_or(self.name.as_deref(), its_track)),
             length_ticks: self.length_ticks,
@@ -950,6 +944,17 @@ impl ClipFile {
             next_note_id: self.next_note_id,
         })
     }
+}
+
+fn notes_in_order(clip: u32, saved: Vec<NoteFile>) -> Result<Vec<(NoteId, Note)>, StorageError> {
+    let mut last_id = 0;
+    let mut notes = Vec::with_capacity(saved.len());
+    for note in saved {
+        let (id, note) = note.into_note(clip, last_id)?;
+        last_id = id.0;
+        notes.push((id, note));
+    }
+    Ok(notes)
 }
 
 fn saved_name_or<'a>(saved: Option<&'a str>, its_track: &'a str) -> &'a str {

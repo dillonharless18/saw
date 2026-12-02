@@ -115,6 +115,7 @@ pub enum Command {
     MoveClip {
         clip: ClipId,
         start_tick: u64,
+        to_track: Option<TrackId>,
     },
     DuplicateClip {
         clip: ClipId,
@@ -278,6 +279,8 @@ pub enum CommandError {
     },
     NothingPicked,
     AudioTrack(NoNotesOnAudio),
+    NotesOnAudio { clip: String, track: String },
+    NotesOffTheKit { clip: String, track: String },
     AudioTrackHasNoSound { name: String },
     NoGlide { name: String, plays: Option<Sound> },
     BadGlideTime { ms: u64 },
@@ -355,6 +358,20 @@ impl fmt::Display for CommandError {
                 "every track is picked from a variation that leaves it as it is, so accepting would change nothing; pick a variation that changes a track",
             ),
             CommandError::AudioTrack(refusal) => write!(f, "{refusal}"),
+            CommandError::NotesOnAudio { clip, track } => write!(
+                f,
+                "the clip {} holds notes, and {} is an audio track, which holds audio alone; move it to a track that plays notes",
+                quoted_name(clip),
+                quoted_name(track)
+            ),
+            CommandError::NotesOffTheKit { clip, track } => write!(
+                f,
+                "the clip {} holds notes that are none of the drum kit's pads, counting those hidden past its end, so it cannot go on \
+                 the drum track {}, which takes only hits on its pads: {}. Move it to a track that plays pitches",
+                quoted_name(clip),
+                quoted_name(track),
+                pads_with_pitches()
+            ),
             CommandError::AudioTrackHasNoSound { name } => write!(f, "{} is an audio track, so it has no sound to change", quoted_name(name)),
             CommandError::NoGlide { name, plays } => f.write_str(&no_glide_words(name, *plays)),
             CommandError::BadGlideTime { ms } => {
@@ -725,6 +742,7 @@ impl NoteChange {
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Landing {
+    leaves: TrackId,
     track: TrackId,
     from: ClipPlacement,
     to: ClipPlacement,
@@ -843,7 +861,7 @@ impl Project {
             Command::RenameClip { clip, name } => self.rename_clip(clip, &name),
             Command::RestoreClipName { clip, name } => self.restore_clip_name(clip, name),
             Command::DeleteClip { clip } => self.delete_clip(clip),
-            Command::MoveClip { clip, start_tick } => self.move_clip(clip, start_tick),
+            Command::MoveClip { clip, start_tick, to_track } => self.move_clip(clip, start_tick, to_track),
             Command::DuplicateClip { clip, start_tick } => self.duplicate_clip(clip, start_tick),
             Command::ResizeClip { clip, start_tick, end_tick } => self.resize_clip(clip, start_tick..end_tick),
             Command::CreateClip { track, start_tick, end_tick, name } => self.create_clip(track, start_tick..end_tick, &name),
@@ -1078,30 +1096,54 @@ impl Project {
         self.restore_clips(self.placements_without(clip), vec![(place, clip, None)])
     }
 
-    fn move_clip(&mut self, clip: ClipId, start_tick: u64) -> Result<Applied, CommandError> {
-        let landing = self.landing(clip, start_tick)?;
+    fn move_clip(&mut self, clip: ClipId, start_tick: u64, to_track: Option<TrackId>) -> Result<Applied, CommandError> {
+        let landing = self.landing(clip, start_tick, to_track)?;
         let index = self.track_index(landing.track)?;
         let parts_after = self.fresh_clip_ids(parts_added(&landing.cuts))?;
         let (cut, clips) = self.after_cuts(&self.tracks[index], &landing.cuts, parts_after);
-        let others = without_placement(&cut, landing.from);
-        self.restore_clips(vec![(landing.track, with_placements_in_order(&others, &[landing.to]))], clips)
+        let landed = (landing.track, with_placements_in_order(&without_placement(&cut, landing.from), &[landing.to]));
+        let left = (landing.leaves != landing.track).then(|| self.track_left(landing.leaves, landing.from)).transpose()?;
+        self.restore_clips(left.into_iter().chain([landed]).collect(), clips)
     }
 
-    pub(crate) fn landing(&self, clip: ClipId, start_tick: u64) -> Result<Landing, CommandError> {
-        let (on, from, to) = self.placed_again_at(clip, start_tick)?;
-        self.landing_on(on, from, to)
+    fn track_left(&self, track: TrackId, from: ClipPlacement) -> Result<TrackPlacements, CommandError> {
+        Ok((track, without_placement(&self.tracks[self.track_index(track)?].placements, from)))
+    }
+
+    pub(crate) fn landing(&self, clip: ClipId, start_tick: u64, to_track: Option<TrackId>) -> Result<Landing, CommandError> {
+        let (leaves, from, to) = self.placed_again_at(clip, start_tick)?;
+        let on = match to_track {
+            Some(other) if other != leaves.id => self.track_taking(clip, other)?,
+            _ => leaves,
+        };
+        Ok(Landing { leaves: leaves.id, ..self.landing_on(on, from, to)? })
+    }
+
+    fn track_taking(&self, clip: ClipId, track: TrackId) -> Result<&Track, CommandError> {
+        let on = &self.tracks[self.track_index(track)?];
+        let moving = self.clip(clip).ok_or(CommandError::UnknownClip(clip))?;
+        let names = || (moving.name().to_string(), on.name.clone());
+        let Some(sound) = on.sound() else {
+            let (clip, track) = names();
+            return Err(CommandError::NotesOnAudio { clip, track });
+        };
+        if !moving.notes().iter().all(|(_, note)| sound.plays(note.pitch)) {
+            let (clip, track) = names();
+            return Err(CommandError::NotesOffTheKit { clip, track });
+        }
+        Ok(on)
     }
 
     fn landing_on(&self, on: &Track, from: ClipPlacement, to: ClipPlacement) -> Result<Landing, CommandError> {
         let cuts = cuts_under(&self.placed_on(on), self.ticks_played_by(to), from)
             .map_err(|its_own| self.covers_itself(on, from, to, its_own))?;
-        Ok(Landing { track: on.id, from, to, cuts })
+        Ok(Landing { leaves: on.id, track: on.id, from, to, cuts })
     }
 
     pub(crate) fn landing_of_a_copy(&self, clip: ClipId, start_tick: u64) -> Result<Landing, CommandError> {
         let (on, from, to) = self.placed_again_at(clip, start_tick)?;
         let cuts = cuts_over(&self.placed_on(on), self.ticks_played_by(to));
-        Ok(Landing { track: on.id, from, to, cuts })
+        Ok(Landing { leaves: on.id, track: on.id, from, to, cuts })
     }
 
     fn placed_again_at(&self, clip: ClipId, start_tick: u64) -> Result<(&Track, ClipPlacement, ClipPlacement), CommandError> {
@@ -1749,7 +1791,9 @@ impl Project {
             Command::SetGlideTime { track, ms } => self.tracks.iter().any(|t| t.id == *track && u64::from(t.glide_time.ms()) == *ms),
             Command::RenameClip { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == clip_name_as_given(name)),
             Command::RestoreClipName { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == name),
-            Command::MoveClip { clip, start_tick } => self.placed_where(*clip).is_some_and(|(_, placed)| placed.start_tick == *start_tick),
+            Command::MoveClip { clip, start_tick, to_track } => self
+                .placed_where(*clip)
+                .is_some_and(|(on, placed)| placed.start_tick == *start_tick && to_track.is_none_or(|to| to == on)),
             Command::ResizeClip { clip, start_tick, end_tick } => {
                 self.placed_where(*clip).is_some_and(|(_, placed)| self.ticks_played_by(placed) == (*start_tick..*end_tick))
             }

@@ -1405,7 +1405,7 @@ fn with_a_clip_trimmed_by_a_bar() -> (Project, TrackId) {
     let chorus = p.add_clip(Clip::midi(4 * BAR, vec![Note::new(C4, 0, EIGHTH, 90), Note::new(E4, 3 * BAR, EIGHTH, 90)]).named("Chorus"));
     p.place_clip(keys, verse, 0);
     p.place_clip(keys, chorus, 4 * BAR);
-    p.apply(Command::MoveClip { clip: verse, start_tick: 3 * BAR }).unwrap();
+    p.apply(Command::MoveClip { clip: verse, start_tick: 3 * BAR, to_track: None }).unwrap();
     (p, keys)
 }
 

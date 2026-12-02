@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+
+import { AUDIO } from "../bridge";
+import { clipOverBars, track } from "../testing/fakeBridge";
+import { movedToTrack, tracksToMoveTo } from "./clipToTrack";
+
+const BAR = 3840;
+
+describe("the tracks a clip can move to", () => {
+  it("are the other tracks that play notes, drum tracks among them, in the order they are listed", () => {
+    const tracks = [track(1, "Synth"), track(2, "Vox", { sound: AUDIO }), track(3, "Drums", { sound: "drums" }), track(4, "Lead")];
+
+    expect(tracksToMoveTo(tracks, 1)).toEqual([
+      { id: 3, name: "Drums" },
+      { id: 4, name: "Lead" },
+    ]);
+  });
+
+  it("are none when no other track plays notes", () => {
+    expect(tracksToMoveTo([track(1, "Synth"), track(2, "Vox", { sound: AUDIO })], 1)).toEqual([]);
+  });
+});
+
+describe("a clip moved to another track", () => {
+  it("keeps its start and names the track it moves to", () => {
+    expect(movedToTrack(clipOverBars(7, "Fill", 5, 2, BAR), 4)).toEqual({ type: "moveClip", clipId: 7, startTick: 4 * BAR, toTrackId: 4 });
+  });
+});

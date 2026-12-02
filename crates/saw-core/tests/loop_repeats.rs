@@ -108,7 +108,7 @@ fn a_loop_no_longer_than_its_clip_has_no_repeats() {
 fn moving_the_looped_clip_moves_its_repeats_with_it() {
     let mut looped = looping_over_eight_bars();
 
-    looped.session.edit(vec![Command::MoveClip { clip: looped.riff, start_tick: BAR_5 }]).expect("the clip can move to bar 5");
+    looped.session.edit(vec![Command::MoveClip { clip: looped.riff, start_tick: BAR_5, to_track: None }]).expect("the clip can move to bar 5");
 
     assert_eq!(starts_heard(looped.session.project()), each_time_through_from(BAR_5, 8));
 }

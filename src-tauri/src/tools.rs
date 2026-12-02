@@ -369,7 +369,7 @@ pub(crate) enum ClipChangeDto {
     Split { track: String, bar: u32 },
     Rename { track: String, bar: u32, name: String },
     Delete { track: String, bar: u32 },
-    Move { track: String, bar: u32, to_bar: u32 },
+    Move { track: String, bar: u32, to_bar: u32, to_track: Option<String> },
     Duplicate { track: String, bar: u32, to_bar: Option<u32> },
     Resize { track: String, bar: u32, start_bar: Option<u32>, end_bar: Option<u32> },
     Create { track: String, start_bar: u32, end_bar: u32, name: String },
@@ -381,7 +381,12 @@ impl ClipChangeDto {
             ClipChangeDto::Split { track, bar } => ClipChange::Split { track, bar: *bar },
             ClipChangeDto::Rename { track, bar, name } => ClipChange::Rename { track, bar: *bar, name },
             ClipChangeDto::Delete { track, bar } => ClipChange::Delete { track, bar: *bar },
-            ClipChangeDto::Move { track, bar, to_bar } => ClipChange::Move { track, bar: *bar, to_bar: *to_bar },
+            ClipChangeDto::Move { track, bar, to_bar, to_track } => ClipChange::Move {
+                track,
+                bar: *bar,
+                to_bar: *to_bar,
+                to_track: to_track.as_deref(),
+            },
             ClipChangeDto::Duplicate { track, bar, to_bar } => ClipChange::Duplicate { track, bar: *bar, to_bar: *to_bar },
             ClipChangeDto::Resize { track, bar, start_bar, end_bar } => ClipChange::Resize {
                 track,
@@ -1178,8 +1183,10 @@ mod tests {
 
     #[test]
     fn a_move_from_the_model_becomes_the_cores() {
-        let moved = clip_change(r#"{"type":"move","track":"Bass","bar":2,"toBar":9}"#);
-        assert_eq!(moved.as_asked(), ClipChange::Move { track: "Bass", bar: 2, to_bar: 9 });
+        let moved = clip_change(r#"{"type":"move","track":"Bass","bar":2,"toBar":9,"toTrack":null}"#);
+        assert_eq!(moved.as_asked(), ClipChange::Move { track: "Bass", bar: 2, to_bar: 9, to_track: None });
+        let to_lead = clip_change(r#"{"type":"move","track":"Bass","bar":2,"toBar":2,"toTrack":"Lead"}"#);
+        assert_eq!(to_lead.as_asked(), ClipChange::Move { track: "Bass", bar: 2, to_bar: 2, to_track: Some("Lead") });
     }
 
     #[test]

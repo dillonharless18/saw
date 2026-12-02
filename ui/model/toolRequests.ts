@@ -215,13 +215,27 @@ const TRACK_OPERATION_TABLE: Record<(typeof TRACK_OPERATIONS)[number], Operation
 
 export const CLIP_OPERATIONS = ["split", "rename", "delete", "move", "duplicate", "resize", "create"] as const;
 
-const clipOperation = operationsChecking({ track: isName, bar: isBarNumber, name: isName, to_bar: isBarNumber, start_bar: isBarNumber, end_bar: isBarNumber });
+const clipOperation = operationsChecking({
+  track: isName,
+  bar: isBarNumber,
+  name: isName,
+  to_bar: isBarNumber,
+  start_bar: isBarNumber,
+  end_bar: isBarNumber,
+  to_track: isName,
+});
 
 const CLIP_OPERATION_TABLE: Record<(typeof CLIP_OPERATIONS)[number], Operation<ClipChange>> = {
   split: clipOperation({ track: "needed", bar: "needed" }, ({ track, bar }) => ({ type: "split", track, bar })),
   rename: clipOperation({ track: "needed", bar: "needed", name: "needed" }, ({ track, bar, name }) => ({ type: "rename", track, bar, name: name.trim() })),
   delete: clipOperation({ track: "needed", bar: "needed" }, ({ track, bar }) => ({ type: "delete", track, bar })),
-  move: clipOperation({ track: "needed", bar: "needed", to_bar: "needed" }, ({ track, bar, to_bar }) => ({ type: "move", track, bar, toBar: to_bar })),
+  move: clipOperation({ track: "needed", bar: "needed", to_bar: "needed", to_track: "optional" }, ({ track, bar, to_bar, to_track }) => ({
+    type: "move",
+    track,
+    bar,
+    toBar: to_bar,
+    toTrack: trimmed(to_track),
+  })),
   duplicate: clipOperation({ track: "needed", bar: "needed", to_bar: "optional" }, ({ track, bar, to_bar }) => ({ type: "duplicate", track, bar, toBar: to_bar })),
   resize: clipOperation(
     { track: "needed", bar: "needed", start_bar: "optional", end_bar: "optional" },
@@ -235,7 +249,15 @@ const CLIP_OPERATION_TABLE: Record<(typeof CLIP_OPERATIONS)[number], Operation<C
 };
 
 export function changeClipRequest(input: unknown): Checked<ClipChange> {
-  const { operation, ...fields } = fieldsInUse(input, { track: "", bar: NOT_IN_USE, name: "", to_bar: NOT_IN_USE, start_bar: NOT_IN_USE, end_bar: NOT_IN_USE });
+  const { operation, ...fields } = fieldsInUse(input, {
+    track: "",
+    bar: NOT_IN_USE,
+    name: "",
+    to_bar: NOT_IN_USE,
+    start_bar: NOT_IN_USE,
+    end_bar: NOT_IN_USE,
+    to_track: "",
+  });
   const change = changeFrom(CLIP_OPERATION_TABLE, operation, fields);
   if (!change) {
     return refusedQuoting(
@@ -243,7 +265,7 @@ export function changeClipRequest(input: unknown): Checked<ClipChange> {
       "INVALID_INPUT: change_clip needs operation with what it acts on: split with track (its name) and bar " +
         "(a whole number from 1, the bar the second part starts at), rename with track, bar (any bar the clip plays) " +
         `and name (not empty), delete with track and bar (any bar the clip plays), move with track, bar (any bar the clip ` +
-        `plays) and to_bar (a whole number from 1, the bar its first bar moves to), duplicate with track, bar (any bar the ` +
+        `plays), to_bar (a whole number from 1, the bar its first bar moves to) and to_track (the track it moves to, or "" for its own), duplicate with track, bar (any bar the ` +
         `clip plays) and to_bar (the copy's first bar, or 0 for straight after the clip), resize with track, bar (any bar ` +
         `the clip plays), start_bar (its new first bar, or 0 to keep its start) and end_bar (its new last bar, or 0 to keep its end), or ` +
         `create with track, start_bar and ` +

@@ -1,7 +1,9 @@
 import { useState } from "react";
 
-import type { ClipId, ClipView } from "../bridge";
+import type { ClipId, ClipView, MoveClip } from "../bridge";
 import { NameBox, renamedUnlessKept } from "../NameBox";
+import { ClipMenu, type ClipMenuAt } from "./ClipMenu";
+import { movedToTrack, type TrackChoice } from "./clipToTrack";
 import { clipBlockName, clipBlocks, drawnBlock, proposedBlock, type ClipBlock, type DrawnBlock } from "./clipBlocks";
 import type { TickRange, Viewport } from "./geometry";
 
@@ -20,6 +22,25 @@ export interface ClipStripProps {
   onPressEnd(clip: ClipId, event: React.MouseEvent<HTMLElement>): void;
   onPressEmpty(event: React.MouseEvent<HTMLElement>): void;
   onRename(clip: ClipId, name: string): Promise<boolean>;
+  tracksToMoveTo: readonly TrackChoice[];
+  onMoveToTrack(move: MoveClip): void;
+}
+
+interface OpenMenu {
+  clip: ClipId;
+  at: ClipMenuAt;
+}
+
+function MenuOf({ open, clips, tracks, onMoveToTrack, onClose }: {
+  open: OpenMenu | null;
+  clips: readonly ClipView[];
+  tracks: readonly TrackChoice[];
+  onMoveToTrack: ClipStripProps["onMoveToTrack"];
+  onClose(): void;
+}) {
+  const clip = open && clips.find((each) => each.id === open.clip);
+  if (!open || !clip) return null;
+  return <ClipMenu at={open.at} tracks={tracks} onMoveToTrack={(track) => onMoveToTrack(movedToTrack(clip, track))} onClose={onClose} />;
 }
 
 const blockClass = (selected: boolean, renaming: boolean, moving: boolean, resizing: boolean) =>
@@ -103,8 +124,11 @@ export function ClipStrip({
   onPressEnd,
   onPressEmpty,
   onRename,
+  tracksToMoveTo,
+  onMoveToTrack,
 }: ClipStripProps) {
   const [renaming, setRenaming] = useState<ClipId | null>(null);
+  const [menu, setMenu] = useState<OpenMenu | null>(null);
   const blocks = viewport ? clipBlocks(clips, viewport, ticksPerBar) : [];
   return (
     <div
@@ -122,10 +146,14 @@ export function ClipStrip({
               className={blockClass(block.id === selected, isRenaming, block.id === moving, block.id === resizing)}
               aria-label={clipBlockName(block)}
               aria-current={block.id === selected || undefined}
-              title="Drag to move it. Double-click to rename it."
+              title="Drag to move it. Double-click to rename it. Right-click for more."
               style={{ left: block.left, width: block.width }}
               onMouseDown={isRenaming ? undefined : (event) => onPress(block.id, event)}
               onDoubleClick={() => setRenaming(block.id)}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                setMenu({ clip: block.id, at: { x: event.clientX, y: event.clientY } });
+              }}
             >
               <BlockName block={block} renaming={isRenaming} onRename={onRename} onRenamed={() => setRenaming(null)} />
               {!isRenaming && (
@@ -150,6 +178,7 @@ export function ClipStrip({
         <ProposedClips proposed={proposed} viewport={viewport} ticksPerBar={ticksPerBar} />
         <DrawnClip drawing={drawing} viewport={viewport} ticksPerBar={ticksPerBar} />
       </ul>
+      <MenuOf open={menu} clips={clips} tracks={tracksToMoveTo} onMoveToTrack={onMoveToTrack} onClose={() => setMenu(null)} />
     </div>
   );
 }

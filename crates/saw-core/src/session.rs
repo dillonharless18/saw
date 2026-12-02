@@ -1030,7 +1030,7 @@ pub enum ClipChange<'a> {
     Split { track: &'a str, bar: u32 },
     Rename { track: &'a str, bar: u32, name: &'a str },
     Delete { track: &'a str, bar: u32 },
-    Move { track: &'a str, bar: u32, to_bar: u32 },
+    Move { track: &'a str, bar: u32, to_bar: u32, to_track: Option<&'a str> },
     Duplicate { track: &'a str, bar: u32, to_bar: Option<u32> },
     Resize { track: &'a str, bar: u32, start_bar: Option<u32>, end_bar: Option<u32> },
     Create { track: &'a str, start_bar: u32, end_bar: u32, name: &'a str },
@@ -1123,6 +1123,15 @@ fn deleted_card(name: &str, notes: usize) -> String {
 fn deleted_clip_card(name: &str, plays: &BarSpan, track: &str, notes: usize) -> String {
     let with = if notes == 0 { ", which had no notes".to_string() } else { format!(", with {}", its_notes(notes)) };
     format!("Deleted the clip {} ({}) on {}{with}", quoted_name(name), span_words(plays), quoted_name(track))
+}
+
+fn moved_clip_card(name: &str, (from, plays): (&str, &BarSpan), (to, lands): (Option<&str>, &BarSpan)) -> String {
+    let (clip, from) = (quoted_name(name), quoted_name(from));
+    match to.map(quoted_name) {
+        None => format!("Moved {clip} on {from} from {} to {}", span_words(plays), span_words(lands)),
+        Some(to) if plays == lands => format!("Moved {clip} from {from} to {to}, {}", span_words(lands)),
+        Some(to) => format!("Moved {clip} from {from}, {}, to {to}, {}", span_words(plays), span_words(lands)),
+    }
 }
 
 fn tick_of_note_added(command: &Command) -> Option<u64> {
@@ -1747,7 +1756,7 @@ impl Session {
             ClipChange::Split { track, bar } => self.splitting_clip(track, bar),
             ClipChange::Rename { track, bar, name } => self.renaming_clip(track, bar, name),
             ClipChange::Delete { track, bar } => self.deleting_clip(track, bar),
-            ClipChange::Move { track, bar, to_bar } => self.moving_clip(track, bar, to_bar),
+            ClipChange::Move { track, bar, to_bar, to_track } => self.moving_clip(track, bar, to_bar, to_track),
             ClipChange::Duplicate { track, bar, to_bar } => self.duplicating_clip(track, bar, to_bar),
             ClipChange::Resize { track, bar, start_bar, end_bar } => self.resizing_clip(track, bar, start_bar, end_bar),
             ClipChange::Create { track, start_bar, end_bar, name } => self.creating_clip(track, start_bar..=end_bar, name),
@@ -1780,26 +1789,26 @@ impl Session {
         })
     }
 
-    fn moving_clip(&self, track: &str, bar: u32, to_bar: u32) -> Result<CardedStep, ClipChangeError> {
+    fn moving_clip(&self, track: &str, bar: u32, to_bar: u32, to_track: Option<&str>) -> Result<CardedStep, ClipChangeError> {
         let placement = self.clip_asked(track, bar)?;
+        let from = self.track_for_clip_change(track)?;
+        let to = match to_track {
+            Some(name) => Some(self.track_for_clip_change(name)?).filter(|to| to.id != from.id),
+            None => None,
+        };
         let plays = self.project.bars_played_by(placement);
         let name = self.project.clip_name(placement.clip);
         let start_tick = self.start_shifted_to_bar(placement, to_bar)?;
-        if to_bar == plays.first {
-            return Err(ClipChangeError::AlreadyStarts { clip: name, track: track.to_string(), bar: to_bar });
+        if to.is_none() && to_bar == plays.first {
+            return Err(ClipChangeError::AlreadyStarts { clip: name, track: from.name.clone(), bar: to_bar });
         }
         let moved = ClipPlacement { start_tick, ..placement };
-        let landing = self.project.landing(placement.clip, moved.start_tick).map_err(ClipChangeError::Refused)?;
-        let moved_line = format!(
-            "Moved {} on {} from {} to {}",
-            quoted_name(&name),
-            quoted_name(track),
-            span_words(&plays),
-            span_words(&self.project.bars_played_by(moved))
-        );
+        let to_track = to.map(|to| to.id);
+        let landing = self.project.landing(placement.clip, moved.start_tick, to_track).map_err(ClipChangeError::Refused)?;
+        let moved_line = moved_clip_card(&name, (&from.name, &plays), (to.map(|to| to.name.as_str()), &self.project.bars_played_by(moved)));
         Ok(CardedStep {
             lines: self.with_cut_lines(moved_line, &landing.cuts),
-            command: Command::MoveClip { clip: placement.clip, start_tick: moved.start_tick },
+            command: Command::MoveClip { clip: placement.clip, start_tick: moved.start_tick, to_track },
         })
     }
 

@@ -22,12 +22,12 @@ fn intro_fill_and_chorus() -> Keys {
 }
 
 fn move_clip(session: &mut Session, clip: ClipId, start_tick: u64) -> Result<(), String> {
-    session.edit(vec![Command::MoveClip { clip, start_tick }]).map(|_| ()).map_err(|refusal| refusal.to_string())
+    session.edit(vec![Command::MoveClip { clip, start_tick, to_track: None }]).map(|_| ()).map_err(|refusal| refusal.to_string())
 }
 
 fn claude_moves(keys: &mut Keys, bar: u32, to_bar: u32) -> Result<Vec<String>, String> {
     keys.session
-        .change_clip(ClipChange::Move { track: "Keys", bar, to_bar })
+        .change_clip(ClipChange::Move { track: "Keys", bar, to_bar, to_track: None })
         .map(|made| made.changes)
         .map_err(|refusal| refusal.to_string())
 }
@@ -166,7 +166,7 @@ fn claudes_card_has_one_line_per_clip_cut_in_the_order_they_play() {
     let mut keys = intro_fill_and_chorus();
     let before = keys.session.project().clone();
 
-    let made = keys.session.change_clip(ClipChange::Move { track: "Keys", bar: 9, to_bar: 3 }).unwrap();
+    let made = keys.session.change_clip(ClipChange::Move { track: "Keys", bar: 9, to_bar: 3, to_track: None }).unwrap();
 
     assert_eq!(
         made.changes,
@@ -340,7 +340,7 @@ fn claudes_card_says_which_clip_was_split_and_into_which_bars() {
     let mut pad = sixteen_bars_of_pad();
     let before = pad.session.project().clone();
 
-    let made = pad.session.change_clip(ClipChange::Move { track: "Keys", bar: 17, to_bar: 9 }).unwrap();
+    let made = pad.session.change_clip(ClipChange::Move { track: "Keys", bar: 17, to_bar: 9, to_track: None }).unwrap();
 
     assert_eq!(
         made.changes,
@@ -358,7 +358,7 @@ fn claudes_card_names_a_one_bar_part_as_a_bar() {
     let mut pad = pad_and_lead(3 * BAR, BAR);
 
     assert_eq!(
-        pad.session.change_clip(ClipChange::Move { track: "Keys", bar: 17, to_bar: 2 }).map(|made| made.changes[1].clone()),
+        pad.session.change_clip(ClipChange::Move { track: "Keys", bar: 17, to_bar: 2, to_track: None }).map(|made| made.changes[1].clone()),
         Ok("It split \"Pad\" (bars 1 to 3) into bar 1 and bar 3".to_string())
     );
 }
@@ -579,7 +579,7 @@ fn claudes_card_says_which_clip_was_trimmed_where_it_now_starts_and_how_many_not
     let mut keys = intro_fill_and_chorus();
     let before = keys.session.project().clone();
 
-    let made = keys.session.change_clip(ClipChange::Move { track: "Keys", bar: 1, to_bar: 7 }).unwrap();
+    let made = keys.session.change_clip(ClipChange::Move { track: "Keys", bar: 1, to_bar: 7, to_track: None }).unwrap();
 
     assert_eq!(
         made.changes,

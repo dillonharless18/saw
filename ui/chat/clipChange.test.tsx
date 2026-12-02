@@ -105,7 +105,7 @@ describe("a clip Claude moves", () => {
 
     await askClaude(user, "move the clip to bar 2", "I moved the clip to bar 2.");
 
-    expect(bridge.clipChanges).toEqual([{ type: "move", track: "Synth", bar: 1, toBar: 2 }]);
+    expect(bridge.clipChanges).toEqual([{ type: "move", track: "Synth", bar: 1, toBar: 2, toTrack: null }]);
     const shown = await card();
     expect(within(shown).getByText('Moved the clip at bar 1 of "Synth" to bar 2')).toBeTruthy();
 

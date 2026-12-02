@@ -646,6 +646,8 @@ enum CommandDto {
     MoveClip {
         clip_id: u32,
         start_tick: u64,
+        #[serde(default)]
+        to_track_id: Option<u32>,
     },
     DuplicateClip {
         clip_id: u32,
@@ -738,7 +740,11 @@ impl TryFrom<CommandDto> for Command {
             CommandDto::SplitClip { clip_id, bar } => Command::SplitClip { clip: ClipId(clip_id), bar },
             CommandDto::RenameClip { clip_id, name } => Command::RenameClip { clip: ClipId(clip_id), name },
             CommandDto::DeleteClip { clip_id } => Command::DeleteClip { clip: ClipId(clip_id) },
-            CommandDto::MoveClip { clip_id, start_tick } => Command::MoveClip { clip: ClipId(clip_id), start_tick },
+            CommandDto::MoveClip { clip_id, start_tick, to_track_id } => Command::MoveClip {
+                clip: ClipId(clip_id),
+                start_tick,
+                to_track: to_track_id.map(TrackId),
+            },
             CommandDto::DuplicateClip { clip_id, start_tick } => Command::DuplicateClip { clip: ClipId(clip_id), start_tick },
             CommandDto::ResizeClip { clip_id, start_tick, end_tick } => Command::ResizeClip {
                 clip: ClipId(clip_id),
@@ -1279,7 +1285,11 @@ mod tests {
         assert_eq!(edit(r#"{"type":"deleteClip","clipId":3}"#), Ok(Command::DeleteClip { clip: ClipId(3) }));
         assert_eq!(
             edit(r#"{"type":"moveClip","clipId":3,"startTick":30720}"#),
-            Ok(Command::MoveClip { clip: ClipId(3), start_tick: 30720 })
+            Ok(Command::MoveClip { clip: ClipId(3), start_tick: 30720, to_track: None })
+        );
+        assert_eq!(
+            edit(r#"{"type":"moveClip","clipId":3,"startTick":30720,"toTrackId":2}"#),
+            Ok(Command::MoveClip { clip: ClipId(3), start_tick: 30720, to_track: Some(TrackId(2)) })
         );
         assert_eq!(
             edit(r#"{"type":"duplicateClip","clipId":3,"startTick":15360}"#),

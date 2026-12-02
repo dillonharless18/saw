@@ -159,7 +159,7 @@ export type ClipChange =
   | { type: "split"; track: string; bar: number }
   | { type: "rename"; track: string; bar: number; name: string }
   | { type: "delete"; track: string; bar: number }
-  | { type: "move"; track: string; bar: number; toBar: number }
+  | { type: "move"; track: string; bar: number; toBar: number; toTrack: string | null }
   | { type: "duplicate"; track: string; bar: number; toBar: number | null }
   | { type: "resize"; track: string; bar: number; startBar: number | null; endBar: number | null }
   | { type: "create"; track: string; startBar: number; endBar: number; name: string };
@@ -386,7 +386,7 @@ export type EditCommand =
   | { type: "splitClip"; clipId: ClipId; bar: number }
   | { type: "renameClip"; clipId: ClipId; name: string }
   | { type: "deleteClip"; clipId: ClipId }
-  | { type: "moveClip"; clipId: ClipId; startTick: Tick }
+  | { type: "moveClip"; clipId: ClipId; startTick: Tick; toTrackId?: TrackId }
   | { type: "duplicateClip"; clipId: ClipId; startTick: Tick }
   | { type: "resizeClip"; clipId: ClipId; startTick: Tick; endTick: Tick }
   | { type: "createClip"; trackId: TrackId; startTick: Tick; endTick: Tick; name: string }

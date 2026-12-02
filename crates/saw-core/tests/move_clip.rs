@@ -34,7 +34,7 @@ fn verse_then_a_gap_then_chorus() -> Keys {
 
 fn move_clip(session: &mut Session, clip: ClipId, start_tick: u64) -> Result<(), String> {
     session
-        .edit(vec![Command::MoveClip { clip, start_tick }])
+        .edit(vec![Command::MoveClip { clip, start_tick, to_track: None }])
         .map(|notes| assert_eq!(notes, vec![], "a move reports no notes to select"))
         .map_err(|refusal| refusal.to_string())
 }
@@ -46,7 +46,7 @@ fn placements_as_stored(p: &Project, track: TrackId) -> Vec<(ClipId, u64)> {
 
 fn change_clip(keys: &mut Keys, bar: u32, to_bar: u32) -> Result<String, String> {
     keys.session
-        .change_clip(ClipChange::Move { track: "Keys", bar, to_bar })
+        .change_clip(ClipChange::Move { track: "Keys", bar, to_bar, to_track: None })
         .map(|made| made.changes.join("\n"))
         .map_err(|refusal| refusal.to_string())
 }
@@ -168,7 +168,7 @@ fn the_gate_asks_before_a_move_by_hand_with_a_proposal_open() {
     let mut keys = verse_then_a_gap_then_chorus();
     open_proposal(&mut keys);
 
-    assert!(keys.session.would_set_aside(&HandStep::Edit(vec![Command::MoveClip { clip: keys.chorus, start_tick: BAR_5 }])));
+    assert!(keys.session.would_set_aside(&HandStep::Edit(vec![Command::MoveClip { clip: keys.chorus, start_tick: BAR_5, to_track: None }])));
 }
 
 #[test]
@@ -176,7 +176,7 @@ fn claudes_move_names_the_clip_its_track_and_its_bars_before_and_after_and_its_c
     let mut keys = verse_then_a_gap_then_chorus();
     let before = keys.session.project().clone();
 
-    let made = keys.session.change_clip(ClipChange::Move { track: "Keys", bar: 10, to_bar: 5 }).unwrap();
+    let made = keys.session.change_clip(ClipChange::Move { track: "Keys", bar: 10, to_bar: 5, to_track: None }).unwrap();
 
     assert_eq!(made.changes, vec!["Moved \"Chorus\" on \"Keys\" from bars 9 to 12 to bars 5 to 8".to_string()]);
     assert_eq!(placed(keys.session.project(), keys.track)[1], (keys.chorus, BAR_5, FOUR_BARS));
@@ -229,7 +229,7 @@ fn claudes_move_keeps_a_clip_off_the_bar_line_off_it_by_as_much() {
     project.place_clip(track, clip, BAR_9 + QUARTER);
     let mut session = Session::new(project);
 
-    session.change_clip(ClipChange::Move { track: "Keys", bar: 10, to_bar: 5 }).unwrap();
+    session.change_clip(ClipChange::Move { track: "Keys", bar: 10, to_bar: 5, to_track: None }).unwrap();
 
     assert_eq!(placed(session.project(), track), vec![(clip, BAR_5 + QUARTER, BAR)]);
 }
@@ -239,7 +239,7 @@ fn claudes_move_sets_an_open_proposal_aside_as_a_clip_change() {
     let mut keys = verse_then_a_gap_then_chorus();
     let open = open_proposal(&mut keys);
 
-    let made = keys.session.change_clip(ClipChange::Move { track: "Keys", bar: 9, to_bar: 5 }).unwrap();
+    let made = keys.session.change_clip(ClipChange::Move { track: "Keys", bar: 9, to_bar: 5, to_track: None }).unwrap();
 
     assert_eq!(made.proposal_set_aside, Some(open.id));
     assert_eq!(newest_set_aside(&keys.session), (&open, WhySetAside::ClipChange));

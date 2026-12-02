@@ -731,7 +731,7 @@ describe("the change_track tool", () => {
 });
 
 describe("the change_clip tool", () => {
-  const strictCall = (fields: object) => ({ bar: 0, name: "", to_bar: 0, start_bar: 0, end_bar: 0, ...fields });
+  const strictCall = (fields: object) => ({ bar: 0, name: "", to_bar: 0, start_bar: 0, end_bar: 0, to_track: "", ...fields });
   const tool = (bridge = createFakeBridge()) => {
     const applied: string[][] = [];
     return { bridge, applied, run: changeClipTool(bridge, ({ changes }) => applied.push(changes)).run };
@@ -770,9 +770,19 @@ describe("the change_clip tool", () => {
 
     const result = await run(strictCall({ operation: "move", track: "Bass", bar: 2, to_bar: 9 }));
 
-    expect(bridge.clipChanges).toEqual([{ type: "move", track: "Bass", bar: 2, toBar: 9 }]);
+    expect(bridge.clipChanges).toEqual([{ type: "move", track: "Bass", bar: 2, toBar: 9, toTrack: null }]);
     expect(applied).toEqual([['Moved the clip at bar 2 of "Bass" to bar 9']]);
     expect(result).toBe('Done: Moved the clip at bar 2 of "Bass" to bar 9.');
+  });
+
+  it("moves the clip a track plays in a bar to another track when to_track names one", async () => {
+    const { bridge, applied, run } = tool();
+
+    const result = await run(strictCall({ operation: "move", track: "Bass", bar: 5, to_bar: 5, to_track: "Lead" }));
+
+    expect(bridge.clipChanges).toEqual([{ type: "move", track: "Bass", bar: 5, toBar: 5, toTrack: "Lead" }]);
+    expect(applied).toEqual([['Moved the clip at bar 5 of "Bass" to bar 5 of "Lead"']]);
+    expect(result).toBe('Done: Moved the clip at bar 5 of "Bass" to bar 5 of "Lead".');
   });
 
   it("duplicates the clip a track plays in a bar straight after it when to_bar is 0, taking every field as strict tool use sends it", async () => {
@@ -990,7 +1000,8 @@ describe("the change_clip tool", () => {
     expect(properties.to_bar.type).toBe("integer");
     expect(properties.start_bar.type).toBe("integer");
     expect(properties.end_bar.type).toBe("integer");
-    expect(required).toEqual(["operation", "track", "bar", "name", "to_bar", "start_bar", "end_bar"]);
+    expect(properties.to_track.type).toBe("string");
+    expect(required).toEqual(["operation", "track", "bar", "name", "to_bar", "start_bar", "end_bar", "to_track"]);
     expect(inputSchema).toMatchObject({ additionalProperties: false });
   });
 });

@@ -259,7 +259,16 @@ describe("what change_clip's input asks for", () => {
 
   it("is a move of the clip a track plays in a bar to start at to_bar, its unused name left out", () => {
     expect(changeClipRequest({ operation: "move", track: "Bass", bar: 2, name: "", to_bar: 9 })).toEqual({
-      request: { type: "move", track: "Bass", bar: 2, toBar: 9 },
+      request: { type: "move", track: "Bass", bar: 2, toBar: 9, toTrack: null },
+    });
+  });
+
+  it("is a move to another track when to_track names one, and along its own track when to_track is empty", () => {
+    expect(changeClipRequest({ operation: "move", track: "Bass", bar: 5, name: "", to_bar: 5, to_track: "Lead" })).toEqual({
+      request: { type: "move", track: "Bass", bar: 5, toBar: 5, toTrack: "Lead" },
+    });
+    expect(changeClipRequest({ operation: "move", track: "Bass", bar: 5, name: "", to_bar: 9, to_track: "  " })).toEqual({
+      request: { type: "move", track: "Bass", bar: 5, toBar: 9, toTrack: null },
     });
   });
 

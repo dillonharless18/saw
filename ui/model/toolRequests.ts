@@ -31,22 +31,22 @@ function fieldsInUse(input: unknown, unusedValues: Record<string, number | strin
   return fields;
 }
 
-const isBlank = (value: unknown) => typeof value === "string" && value.trim() === "";
+const isText = (value: unknown): value is string => typeof value === "string";
+
+const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
+
+const isBlank = (value: unknown) => isText(value) && value.trim() === "";
 
 const saysNotInUse = (value: unknown, unused: number | string) =>
   value === undefined || value === unused || (unused === "" && isBlank(value));
 
 const SWITCH_SAYS: Readonly<Record<(typeof SWITCH)[number], boolean | null>> = { on: true, off: false, [UNCHANGED]: null };
 
-const isSwitchWord = (value: unknown): value is (typeof SWITCH)[number] => typeof value === "string" && Object.hasOwn(SWITCH_SAYS, value);
+const isSwitchWord = (value: unknown): value is (typeof SWITCH)[number] => isText(value) && Object.hasOwn(SWITCH_SAYS, value);
 
 const switchSays = (word: unknown) => (isSwitchWord(word) ? SWITCH_SAYS[word] : (word ?? null));
 
 const isWhole = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value);
-
-const isText = (value: unknown): value is string => typeof value === "string";
-
-const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 
 const orNull =
   <T>(is: (value: unknown) => value is T) =>
@@ -96,7 +96,7 @@ export const OPERATIONS = [
 
 export const MAX_STEPS = 32_000;
 
-const isStepName = (value: unknown): value is string => typeof value === "string" && Object.hasOwn(STEP_TICKS, value);
+const isStepName = (value: unknown): value is string => isText(value) && Object.hasOwn(STEP_TICKS, value);
 
 const transformOperation = operationsChecking({ semitones: isWhole, step: isStepName, count: isWhole, velocity: isWhole, percent: isWhole });
 
@@ -194,7 +194,7 @@ export const NO_KEY = "none";
 export const TRACK_OPERATIONS = ["add", "duplicate", "rename", "delete", "set_sound"] as const;
 export const NO_SOUND = "none";
 
-const isName = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
+const isName = (value: unknown): value is string => isText(value) && value.trim() !== "";
 
 const trackOperation = operationsChecking({ track: isName, name: isName, sound: isName });
 
@@ -267,12 +267,12 @@ const isLabelOrNone = orNull(isText);
 export function writeNotesRequest(input: unknown): Checked<Joining<NotesWrite>> {
   const { track, start_bar, end_bar, notes, variation, extend = false } = fieldsInUse(input, { variation: "" });
   if (
-    typeof track !== "string" ||
-    typeof notes !== "string" ||
+    !isText(track) ||
+    !isText(notes) ||
     !isBarNumber(start_bar) ||
     !isBarNumber(end_bar) ||
     !isLabelOrNone(variation) ||
-    typeof extend !== "boolean"
+    !isBoolean(extend)
   ) {
     return refusedQuoting(
       input,
@@ -299,14 +299,14 @@ export function copyBarsRequest(input: unknown): Checked<Joining<BarsCopy>> {
     extend = false,
   } = fieldsInUse(input, { track: "", variation: "" });
   if (
-    typeof every_track !== "boolean" ||
+    !isBoolean(every_track) ||
     !isTrackIfNeeded(track, !every_track) ||
     !isBarNumber(from_start_bar) ||
     !isBarNumber(from_end_bar) ||
     !isBarNumber(to_start_bar) ||
     !isTimes(times) ||
     !isLabelOrNone(variation) ||
-    typeof extend !== "boolean"
+    !isBoolean(extend)
   ) {
     return refusedQuoting(
       input,
@@ -336,7 +336,7 @@ interface BarsOfATrack {
 
 function notesTargeted(target: unknown, track: unknown, startBar: unknown, endBar: unknown): "selection" | BarsOfATrack | null {
   if (target === "selection") return "selection";
-  if (target === "bars" && typeof track === "string" && isBarNumber(startBar) && isBarNumber(endBar)) return { track, startBar, endBar };
+  if (target === "bars" && isText(track) && isBarNumber(startBar) && isBarNumber(endBar)) return { track, startBar, endBar };
   return null;
 }
 
@@ -415,7 +415,7 @@ function keyWithoutAScale(root: unknown): KeyAsked | null {
 function keyAsked(root: unknown, scale: unknown): KeyAsked | null {
   if (scale === null) return keyWithoutAScale(root);
   const note = NOTE_NAMES.findIndex((name) => name === root);
-  return note >= 0 && typeof scale === "string" ? { key: { root: note, scale }, clearKey: false } : null;
+  return note >= 0 && isText(scale) ? { key: { root: note, scale }, clearKey: false } : null;
 }
 
 const asksForAnySetting = ({ lengthBars, cycleStartBar, tempoBpm, key, clearKey }: ProjectSettings) =>

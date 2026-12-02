@@ -62,7 +62,12 @@ edits.
   its `Arc`, so whatever holds the decoded audio keeps one
   `SampleBuffer` per file and hands out clones of it: a fresh
   `SampleBuffer` for the same frames is another buffer, and a load
-  restarts a region that reads it.
+  restarts a region that reads it. That holder is the `AudioPool`: it
+  keeps the first buffer read for each audio id for as long as it
+  lives, and reading an id it holds hands back that buffer. A file is
+  opened, decoded and resampled to the device rate on a thread of its
+  own, holding no lock; the pool's own lock is taken only to look an
+  id up and to put a buffer in.
 - **Every pool is fixed in size.** The synth has 16 voices and the kit
   16 hits. A note beyond them takes the voice that would be missed
   least, the quietest of those when several tie. A sound that plays one

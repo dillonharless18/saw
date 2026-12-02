@@ -21,8 +21,10 @@ mod midi;
 mod offline;
 pub mod output;
 mod pan;
+mod pool;
 mod recording;
 mod refused;
+mod resample;
 mod regions;
 mod reverb;
 mod route;
@@ -33,6 +35,7 @@ mod strips;
 mod synth;
 mod voice;
 mod voice_take;
+mod wav;
 mod when_heard;
 
 #[cfg(test)]
@@ -59,6 +62,7 @@ pub use live::LiveKeys;
 pub use mic::DefaultMic;
 pub use midi::{KeyEvent, MidiReader};
 pub use offline::{RENDER_SAMPLE_RATE, Render, render_offline, render_stem, render_to_the_end};
+pub use pool::{AudioId, AudioPool, Reading};
 pub use recording::{Recorded, RecordedNote, RecordedNotes};
 pub use refused::MicState;
 pub use regions::AudioRegion;
@@ -66,6 +70,7 @@ pub use sample_buffer::SampleBuffer;
 pub use stereo::Stereo;
 pub use voice::{FakeVoice, InputInfo, Listening, PreparedBlock, VoiceInput};
 pub use voice_take::{heard_lately, sung_in_frames};
+pub use wav::ReadError;
 pub use when_heard::{Moment, OutputTimestamp, WhenHeard};
 
 use by_tick::starting_on;

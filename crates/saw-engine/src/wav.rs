@@ -1,0 +1,163 @@
+use std::io::Read;
+
+use hound::{SampleFormat, WavReader, WavSpec};
+
+use crate::stereo::Stereo;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Decoded {
+    pub frames: Vec<Stereo>,
+    pub rate: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReadError {
+    CannotOpen(String),
+    CannotDecode(String),
+}
+
+pub fn wav_frames(reader: impl Read) -> Result<Decoded, ReadError> {
+    let mut wav = WavReader::new(reader).map_err(cannot_decode)?;
+    let spec = wav.spec();
+    let samples = full_scale_samples(&mut wav, spec)?;
+    Ok(Decoded { frames: in_frames(&samples, spec.channels), rate: spec.sample_rate })
+}
+
+fn full_scale_samples(wav: &mut WavReader<impl Read>, spec: WavSpec) -> Result<Vec<f32>, ReadError> {
+    let samples: Result<Vec<f32>, hound::Error> = match spec.sample_format {
+        SampleFormat::Float => wav.samples::<f32>().collect(),
+        SampleFormat::Int => wav.samples::<i32>().map(|sample| sample.map(|s| at_full_scale(s, spec.bits_per_sample))).collect(),
+    };
+    samples.map_err(cannot_decode)
+}
+
+fn at_full_scale(sample: i32, bits: u16) -> f32 {
+    (f64::from(sample) / f64::from(1u32 << (bits - 1))) as f32
+}
+
+fn in_frames(samples: &[f32], channels: u16) -> Vec<Stereo> {
+    samples.chunks_exact(usize::from(channels)).map(as_stereo).collect()
+}
+
+fn as_stereo(frame: &[f32]) -> Stereo {
+    match frame {
+        [mono] => Stereo::centred(*mono),
+        [left, right, ..] => Stereo { left: *left, right: *right },
+        [] => Stereo::SILENCE,
+    }
+}
+
+fn cannot_decode(error: hound::Error) -> ReadError {
+    ReadError::CannotDecode(error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use hound::WavWriter;
+
+    use super::*;
+
+    const RATE: u32 = 44_100;
+
+    fn wav<S: hound::Sample + Copy>(channels: u16, bits: u16, format: SampleFormat, samples: &[S]) -> Cursor<Vec<u8>> {
+        let spec = WavSpec { channels, sample_rate: RATE, bits_per_sample: bits, sample_format: format };
+        let mut file = Cursor::new(Vec::new());
+        let mut writer = WavWriter::new(&mut file, spec).unwrap();
+        for &sample in samples {
+            writer.write_sample(sample).unwrap();
+        }
+        writer.finalize().unwrap();
+        file.set_position(0);
+        file
+    }
+
+    fn lefts_and_rights(decoded: &Decoded) -> Vec<(f32, f32)> {
+        decoded.frames.iter().map(|frame| (frame.left, frame.right)).collect()
+    }
+
+    #[test]
+    fn a_16_bit_mono_wav_is_read_centred_at_full_scale_and_at_its_own_rate() {
+        let decoded = wav_frames(wav(1, 16, SampleFormat::Int, &[0i16, 16_384, -32_768])).unwrap();
+
+        assert_eq!(decoded.rate, RATE);
+        assert_eq!(lefts_and_rights(&decoded), vec![(0.0, 0.0), (0.5, 0.5), (-1.0, -1.0)]);
+    }
+
+    #[test]
+    fn an_8_bit_wav_is_read_at_full_scale() {
+        let decoded = wav_frames(wav(1, 8, SampleFormat::Int, &[0i8, 64, -128])).unwrap();
+
+        assert_eq!(lefts_and_rights(&decoded), vec![(0.0, 0.0), (0.5, 0.5), (-1.0, -1.0)]);
+    }
+
+    #[test]
+    fn a_24_bit_wav_is_read_at_full_scale() {
+        let decoded = wav_frames(wav(1, 24, SampleFormat::Int, &[0i32, 4_194_304, -8_388_608, 8_388_607])).unwrap();
+
+        assert_eq!(lefts_and_rights(&decoded), vec![(0.0, 0.0), (0.5, 0.5), (-1.0, -1.0), (8_388_607.0 / 8_388_608.0, 8_388_607.0 / 8_388_608.0)]);
+    }
+
+    #[test]
+    fn a_32_bit_integer_wav_is_read_at_full_scale() {
+        let decoded = wav_frames(wav(1, 32, SampleFormat::Int, &[0i32, 1_073_741_824, i32::MIN])).unwrap();
+
+        assert_eq!(lefts_and_rights(&decoded), vec![(0.0, 0.0), (0.5, 0.5), (-1.0, -1.0)]);
+    }
+
+    #[test]
+    fn a_float_wav_is_read_as_it_is_written() {
+        let decoded = wav_frames(wav(1, 32, SampleFormat::Float, &[0.0f32, 0.25, -0.75])).unwrap();
+
+        assert_eq!(lefts_and_rights(&decoded), vec![(0.0, 0.0), (0.25, 0.25), (-0.75, -0.75)]);
+    }
+
+    #[test]
+    fn a_stereo_wav_keeps_its_left_and_right() {
+        let decoded = wav_frames(wav(2, 16, SampleFormat::Int, &[16_384i16, -16_384, 0, 8_192])).unwrap();
+
+        assert_eq!(lefts_and_rights(&decoded), vec![(0.5, -0.5), (0.0, 0.25)]);
+    }
+
+    #[test]
+    fn a_wav_of_more_than_two_channels_is_heard_from_its_first_two() {
+        let decoded = wav_frames(wav(4, 16, SampleFormat::Int, &[16_384i16, -16_384, 8_192, 8_192, 0, 8_192, 16_384, 16_384])).unwrap();
+
+        assert_eq!(lefts_and_rights(&decoded), vec![(0.5, -0.5), (0.0, 0.25)]);
+    }
+
+    #[test]
+    fn something_that_is_not_a_wav_is_refused_as_not_decodable() {
+        let refused = wav_frames(Cursor::new(b"ID3 this is an mp3, not a riff file at all".to_vec()));
+
+        assert!(matches!(refused, Err(ReadError::CannotDecode(_))), "{refused:?}");
+    }
+
+    #[test]
+    fn a_wav_that_ends_part_way_is_refused_as_not_decodable() {
+        let whole = wav(1, 16, SampleFormat::Int, &[1i16; 64]).into_inner();
+        let cut_in_its_header = wav_frames(Cursor::new(whole[..30].to_vec()));
+        let cut_in_its_samples = wav_frames(Cursor::new(whole[..60].to_vec()));
+
+        assert!(matches!(cut_in_its_header, Err(ReadError::CannotDecode(_))), "{cut_in_its_header:?}");
+        assert!(matches!(cut_in_its_samples, Err(ReadError::CannotDecode(_))), "{cut_in_its_samples:?}");
+    }
+
+    #[test]
+    fn an_empty_file_is_refused_as_not_decodable() {
+        let refused = wav_frames(Cursor::new(Vec::new()));
+
+        assert!(matches!(refused, Err(ReadError::CannotDecode(_))), "{refused:?}");
+    }
+
+    #[test]
+    fn a_wav_whose_header_says_it_has_no_channels_is_refused_as_not_decodable() {
+        const CHANNEL_COUNT_AT: usize = 22;
+        let mut no_channels = wav(1, 16, SampleFormat::Int, &[1i16; 64]).into_inner();
+        no_channels[CHANNEL_COUNT_AT] = 0;
+        let refused = wav_frames(Cursor::new(no_channels));
+
+        assert!(matches!(refused, Err(ReadError::CannotDecode(_))), "{refused:?}");
+    }
+}

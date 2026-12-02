@@ -1031,6 +1031,7 @@ pub enum ClipChange<'a> {
     Delete { track: &'a str, bar: u32 },
     Move { track: &'a str, bar: u32, to_bar: u32 },
     Duplicate { track: &'a str, bar: u32, to_bar: Option<u32> },
+    Resize { track: &'a str, bar: u32, start_bar: Option<u32>, end_bar: Option<u32> },
     Create { track: &'a str, start_bar: u32, end_bar: u32, name: &'a str },
 }
 
@@ -1041,6 +1042,8 @@ pub enum ClipChangeError {
     AlreadyNamed { at: String, name: String },
     AlreadyStarts { clip: String, track: String, bar: u32 },
     CopyOnItself { clip: String, track: String, bar: u32 },
+    AlreadyPlays { clip: String, track: String, bars: BarSpan },
+    StartStays { clip: String, track: String, bar: u32 },
     EndsBeforeItStarts { start_bar: u32, end_bar: u32 },
     Refused(CommandError),
 }
@@ -1060,6 +1063,15 @@ impl fmt::Display for ClipChangeError {
             ClipChangeError::CopyOnItself { clip, track, bar } => write!(
                 f,
                 "the clip {} on {} already starts at bar {bar}, so a copy there would only replace it; give to_bar another bar, or 0 for straight after it",
+                quoted_name(clip),
+                quoted_name(track)
+            ),
+            ClipChangeError::AlreadyPlays { clip, track, bars } => {
+                write!(f, "the clip {} on {} already plays {}", quoted_name(clip), quoted_name(track), span_words(bars))
+            }
+            ClipChangeError::StartStays { clip, track, bar } => write!(
+                f,
+                "a resize keeps where a clip starts, and the clip {} on {} starts at bar {bar}; give start_bar 0, or move the clip to start elsewhere",
                 quoted_name(clip),
                 quoted_name(track)
             ),
@@ -1741,6 +1753,7 @@ impl Session {
             ClipChange::Delete { track, bar } => self.deleting_clip(track, bar),
             ClipChange::Move { track, bar, to_bar } => self.moving_clip(track, bar, to_bar),
             ClipChange::Duplicate { track, bar, to_bar } => self.duplicating_clip(track, bar, to_bar),
+            ClipChange::Resize { track, bar, start_bar, end_bar } => self.resizing_clip(track, bar, start_bar, end_bar),
             ClipChange::Create { track, start_bar, end_bar, name } => self.creating_clip(track, start_bar..=end_bar, name),
         }
     }
@@ -1813,6 +1826,29 @@ impl Session {
         Ok(CardedStep {
             lines: self.with_cut_lines(copied_line, &landing.cuts),
             command: Command::DuplicateClip { clip: placement.clip, start_tick },
+        })
+    }
+
+    fn resizing_clip(&self, track: &str, bar: u32, start_bar: Option<u32>, end_bar: Option<u32>) -> Result<CardedStep, ClipChangeError> {
+        let placement = self.clip_asked(track, bar)?;
+        let plays = self.project.bars_played_by(placement);
+        let clip = self.project.clip_name(placement.clip);
+        if start_bar.is_some_and(|start| start != plays.first) {
+            return Err(ClipChangeError::StartStays { clip, track: track.to_string(), bar: plays.first });
+        }
+        let end_tick = match end_bar {
+            Some(last) if last < plays.first => return Err(ClipChangeError::EndsBeforeItStarts { start_bar: plays.first, end_bar: last }),
+            Some(last) => self.project.tick_of_bar(last + 1).expect("a bar after another counts from 1"),
+            None => self.project.ticks_played_by(placement).end,
+        };
+        let command = Command::ResizeClip { clip: placement.clip, end_tick };
+        if self.project.changes_nothing(&command) {
+            return Err(ClipChangeError::AlreadyPlays { clip, track: track.to_string(), bars: plays });
+        }
+        let resizing = self.project.resizing(placement.clip, end_tick).map_err(ClipChangeError::Refused)?;
+        Ok(CardedStep {
+            lines: self.with_cut_lines(self.project.resized_in_words(&resizing, track), &resizing.cuts),
+            command,
         })
     }
 

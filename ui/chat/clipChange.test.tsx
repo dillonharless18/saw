@@ -235,7 +235,24 @@ describe("what Claude is told about the clips it changes", () => {
     expect(SYSTEM_PROMPT).toContain("The copy is independent: changing its notes never changes the clip it was copied from, nor the other way round");
     expect(SYSTEM_PROMPT).toContain("A copy cuts the clips it lands on as a moved clip does");
     expect(SYSTEM_PROMPT).toContain("To copy a section across every track, use copy_bars, not duplicate");
-    expect(SYSTEM_PROMPT).toContain("Split, rename, move, duplicate or create a clip only when the user asks for it");
+    expect(SYSTEM_PROMPT).toContain("Split, rename, move, duplicate, resize or create a clip only when the user asks for it");
+  });
+
+  it("resizes a clip from its end, saying that shortening hides notes and lengthening cuts, only when asked", () => {
+    expect(SYSTEM_PROMPT).toContain("It also resizes a clip (resize): end_bar is the clip's new last bar, and start_bar is 0");
+    expect(SYSTEM_PROMPT).toContain("Shortening a clip hides its notes past the new end; they are not deleted, and lengthening it again brings them back");
+    expect(SYSTEM_PROMPT).toContain("A clip lengthened over the start of another trims that one");
+    expect(SYSTEM_PROMPT).toContain("never lengthen a clip over another unless the user asked for that");
+  });
+
+  it("tells Claude in the tool what a resize changes", () => {
+    const { spec } = changeClipTool(createFakeBridge(), () => {});
+    const schema = JSON.stringify(spec.inputSchema);
+
+    expect(spec.description).toContain("resize: move where the clip a track plays in a bar ends, so its last bar is end_bar");
+    expect(spec.description).toContain("shortening it hides its notes past the new end, not deleting them");
+    expect(schema).toContain("For resize: the clip's new last bar, included, not before its first, or 0 to keep its end.");
+    expect(schema).toContain("For resize: 0, keeping where the clip starts.");
   });
 
   it("tells Claude in the tool what a duplicate makes and where", () => {

@@ -797,6 +797,44 @@ describe("the change_clip tool", () => {
     expect(bridge.clipChanges).toEqual([]);
   });
 
+  it("resizes the clip a track plays in a bar to end at end_bar, taking every field as strict tool use sends it", async () => {
+    const { bridge, applied, run } = tool();
+
+    const result = await run(strictCall({ operation: "resize", track: "Bass", bar: 2, start_bar: 0, end_bar: 8 }));
+
+    expect(bridge.clipChanges).toEqual([{ type: "resize", track: "Bass", bar: 2, startBar: null, endBar: 8 }]);
+    expect(applied).toEqual([['Resized the clip at bar 2 of "Bass" to end at bar 8']]);
+    expect(result).toBe('Done: Resized the clip at bar 2 of "Bass" to end at bar 8.');
+  });
+
+  it("resizes with every field: start_bar and end_bar given, or 0 to keep that edge, left for the core to judge", async () => {
+    const { bridge, run } = tool();
+
+    await run(strictCall({ operation: "resize", track: "Bass", bar: 2, start_bar: 1, end_bar: 8 }));
+    await run(strictCall({ operation: "resize", track: "Bass", bar: 2, start_bar: 1, end_bar: 0 }));
+    await run(strictCall({ operation: "resize", track: "Bass", bar: 2, start_bar: 0, end_bar: 0 }));
+
+    expect(bridge.clipChanges).toEqual([
+      { type: "resize", track: "Bass", bar: 2, startBar: 1, endBar: 8 },
+      { type: "resize", track: "Bass", bar: 2, startBar: 1, endBar: null },
+      { type: "resize", track: "Bass", bar: 2, startBar: null, endBar: null },
+    ]);
+  });
+
+  it("refuses a resize with no bar, no track, or an end_bar that is not a whole number, without calling the core", async () => {
+    const { bridge, run } = tool();
+
+    for (const input of [
+      { operation: "resize", track: "Bass", bar: 0, name: "", to_bar: 0, start_bar: 0, end_bar: 8 },
+      { operation: "resize", track: "", bar: 2, name: "", to_bar: 0, start_bar: 0, end_bar: 8 },
+      { operation: "resize", track: "Bass", bar: 2, name: "", to_bar: 0, start_bar: 0, end_bar: 8.5 },
+      { operation: "resize", track: "Bass", bar: 2, name: "", to_bar: 0, start_bar: -1, end_bar: 8 },
+    ]) {
+      await expect(run(input), JSON.stringify(input)).rejects.toThrow("INVALID_INPUT");
+    }
+    expect(bridge.clipChanges).toEqual([]);
+  });
+
   it("refuses a move to bar 0, or with no to_bar, without calling the core", async () => {
     const { bridge, run } = tool();
 
@@ -914,11 +952,11 @@ describe("the change_clip tool", () => {
     expect(applied).toEqual([]);
   });
 
-  it("offers six operations, split, rename, delete, move, duplicate and create, with every field required and no field of more than one type", () => {
+  it("offers seven operations, split, rename, delete, move, duplicate, resize and create, with every field required and no field of more than one type", () => {
     const { inputSchema } = changeClipTool(createFakeBridge(), () => {}).spec;
     const { properties, required } = inputSchema as { properties: Record<string, { type: unknown; enum?: string[] }>; required: string[] };
 
-    expect(properties.operation).toMatchObject({ type: "string", enum: ["split", "rename", "delete", "move", "duplicate", "create"] });
+    expect(properties.operation).toMatchObject({ type: "string", enum: ["split", "rename", "delete", "move", "duplicate", "resize", "create"] });
     expect(properties.track.type).toBe("string");
     expect(properties.bar.type).toBe("integer");
     expect(properties.name.type).toBe("string");

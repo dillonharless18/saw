@@ -371,6 +371,7 @@ pub(crate) enum ClipChangeDto {
     Delete { track: String, bar: u32 },
     Move { track: String, bar: u32, to_bar: u32 },
     Duplicate { track: String, bar: u32, to_bar: Option<u32> },
+    Resize { track: String, bar: u32, start_bar: Option<u32>, end_bar: Option<u32> },
     Create { track: String, start_bar: u32, end_bar: u32, name: String },
 }
 
@@ -382,6 +383,12 @@ impl ClipChangeDto {
             ClipChangeDto::Delete { track, bar } => ClipChange::Delete { track, bar: *bar },
             ClipChangeDto::Move { track, bar, to_bar } => ClipChange::Move { track, bar: *bar, to_bar: *to_bar },
             ClipChangeDto::Duplicate { track, bar, to_bar } => ClipChange::Duplicate { track, bar: *bar, to_bar: *to_bar },
+            ClipChangeDto::Resize { track, bar, start_bar, end_bar } => ClipChange::Resize {
+                track,
+                bar: *bar,
+                start_bar: *start_bar,
+                end_bar: *end_bar,
+            },
             ClipChangeDto::Create { track, start_bar, end_bar, name } => ClipChange::Create {
                 track,
                 start_bar: *start_bar,
@@ -1151,6 +1158,14 @@ mod tests {
         assert_eq!(after.as_asked(), ClipChange::Duplicate { track: "Bass", bar: 2, to_bar: None });
         let to_bar = clip_change(r#"{"type":"duplicate","track":"Bass","bar":2,"toBar":9}"#);
         assert_eq!(to_bar.as_asked(), ClipChange::Duplicate { track: "Bass", bar: 2, to_bar: Some(9) });
+    }
+
+    #[test]
+    fn a_resize_from_the_model_becomes_the_cores_keeping_an_edge_given_as_null() {
+        let resized = clip_change(r#"{"type":"resize","track":"Bass","bar":2,"startBar":null,"endBar":8}"#);
+        assert_eq!(resized.as_asked(), ClipChange::Resize { track: "Bass", bar: 2, start_bar: None, end_bar: Some(8) });
+        let both = clip_change(r#"{"type":"resize","track":"Bass","bar":2,"startBar":1,"endBar":null}"#);
+        assert_eq!(both.as_asked(), ClipChange::Resize { track: "Bass", bar: 2, start_bar: Some(1), end_bar: None });
     }
 
     #[test]

@@ -15,6 +15,7 @@ export interface ClipStripProps {
   drawing: TickRange | null;
   proposed: readonly TickRange[];
   onPress(clip: ClipId, event: React.MouseEvent<HTMLElement>): void;
+  onPressEnd(clip: ClipId, event: React.MouseEvent<HTMLElement>): void;
   onPressEmpty(event: React.MouseEvent<HTMLElement>): void;
   onRename(clip: ClipId, name: string): Promise<boolean>;
 }
@@ -41,6 +42,29 @@ function BlockName({ block, renaming, onRename, onRenamed }: BlockNameProps) {
   );
 }
 
+export const END_HANDLE_STYLE: React.CSSProperties = {
+  position: "absolute",
+  right: 0,
+  bottom: 0,
+  width: 6,
+  height: "50%",
+  cursor: "ew-resize",
+};
+
+function EndHandle({ onPress }: { onPress(event: React.MouseEvent<HTMLElement>): void }) {
+  return (
+    <span
+      className="clip-end-handle"
+      title="Drag to change where it ends."
+      style={END_HANDLE_STYLE}
+      onMouseDown={(event) => {
+        event.stopPropagation();
+        onPress(event);
+      }}
+    />
+  );
+}
+
 const onABlock = (target: EventTarget) => target instanceof Element && target.closest(".clip-block") !== null;
 
 function DashedBlock({ block, className }: { block: DrawnBlock; className: string }) {
@@ -58,7 +82,20 @@ function ProposedClips({ proposed, viewport, ticksPerBar }: Pick<ClipStripProps,
   return blocks.map((block) => <DashedBlock key={block.firstBar} block={block} className="is-proposed" />);
 }
 
-export function ClipStrip({ clips, viewport, gutter, ticksPerBar, selected, moving, drawing, proposed, onPress, onPressEmpty, onRename }: ClipStripProps) {
+export function ClipStrip({
+  clips,
+  viewport,
+  gutter,
+  ticksPerBar,
+  selected,
+  moving,
+  drawing,
+  proposed,
+  onPress,
+  onPressEnd,
+  onPressEmpty,
+  onRename,
+}: ClipStripProps) {
   const [renaming, setRenaming] = useState<ClipId | null>(null);
   const blocks = viewport ? clipBlocks(clips, viewport, ticksPerBar) : [];
   return (
@@ -83,6 +120,7 @@ export function ClipStrip({ clips, viewport, gutter, ticksPerBar, selected, movi
               onDoubleClick={() => setRenaming(block.id)}
             >
               <BlockName block={block} renaming={isRenaming} onRename={onRename} onRenamed={() => setRenaming(null)} />
+              {!isRenaming && <EndHandle onPress={(event) => onPressEnd(block.id, event)} />}
             </li>
           );
         })}

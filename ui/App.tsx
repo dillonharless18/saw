@@ -82,6 +82,7 @@ import {
   type HandStep,
   type Hearing,
   type MoveClip,
+  type ResizeClip,
   type NamedProject,
   type NoteRef,
   type NoteView,
@@ -108,6 +109,7 @@ const CLIP_NOT_RENAMED = "Could not rename the clip";
 const CLIP_NOT_DELETED = "Could not delete the clip";
 const CLIP_NOT_MOVED = "Could not move the clip";
 const CLIP_NOT_DUPLICATED = "Could not duplicate the clip";
+const CLIP_NOT_RESIZED = "Could not resize the clip";
 const CLIP_NOT_MADE = "Could not make the clip";
 const NOTE_NOT_ADDED = "Could not add the note";
 const NOTES_NOT_MOVED = "Could not move the notes";
@@ -820,6 +822,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const dropClip = useCallback((move: MoveClip) => editOrSay(move, CLIP_NOT_MOVED), [editOrSay]);
 
+  const resizeClip = useCallback((resize: ResizeClip) => editOrSay(resize, CLIP_NOT_RESIZED), [editOrSay]);
+
   const nudgeClip = useCallback(
     (way: NudgeWay) => {
       const { whole, shownTrack: onTrack } = latest.current;
@@ -1148,6 +1152,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               onSelectClip={selectClip}
               onRenameClip={renameClip}
               onDropClip={dropClip}
+              onResizeClip={resizeClip}
               onDrawClip={drawClip}
               onSeek={seek}
               playing={playing}

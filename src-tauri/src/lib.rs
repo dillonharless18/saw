@@ -651,6 +651,10 @@ enum CommandDto {
         clip_id: u32,
         start_tick: u64,
     },
+    ResizeClip {
+        clip_id: u32,
+        end_tick: u64,
+    },
     CreateClip {
         track_id: u32,
         start_tick: u64,
@@ -735,6 +739,7 @@ impl TryFrom<CommandDto> for Command {
             CommandDto::DeleteClip { clip_id } => Command::DeleteClip { clip: ClipId(clip_id) },
             CommandDto::MoveClip { clip_id, start_tick } => Command::MoveClip { clip: ClipId(clip_id), start_tick },
             CommandDto::DuplicateClip { clip_id, start_tick } => Command::DuplicateClip { clip: ClipId(clip_id), start_tick },
+            CommandDto::ResizeClip { clip_id, end_tick } => Command::ResizeClip { clip: ClipId(clip_id), end_tick },
             CommandDto::CreateClip { track_id, start_tick, end_tick, name } => Command::CreateClip {
                 track: TrackId(track_id),
                 start_tick,
@@ -1273,6 +1278,10 @@ mod tests {
         assert_eq!(
             edit(r#"{"type":"duplicateClip","clipId":3,"startTick":15360}"#),
             Ok(Command::DuplicateClip { clip: ClipId(3), start_tick: 15360 })
+        );
+        assert_eq!(
+            edit(r#"{"type":"resizeClip","clipId":3,"endTick":7680}"#),
+            Ok(Command::ResizeClip { clip: ClipId(3), end_tick: 7680 })
         );
         assert_eq!(
             edit(r#"{"type":"createClip","trackId":2,"startTick":30720,"endTick":46080,"name":""}"#),

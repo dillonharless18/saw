@@ -274,7 +274,7 @@ describe("what Claude can do to the project", () => {
     expect(SYSTEM_PROMPT).toContain("call write_notes again; the new proposal sets the open one aside (the user can bring it back)");
     expect(SYSTEM_PROMPT).toContain("Set extend to false to start a new proposal, which sets the open one aside (the user can bring it back)");
     expect(SYSTEM_PROMPT).toContain("Adding or deleting a track sets a proposal of yours that is still open aside (the user can bring it back)");
-    expect(SYSTEM_PROMPT).toContain("A split, a delete, a move, a duplicate or a create sets a proposal of yours that is still open aside (the user can bring it back)");
+    expect(SYSTEM_PROMPT).toContain("A split, a delete, a move, a duplicate, a resize or a create sets a proposal of yours that is still open aside (the user can bring it back)");
   });
 
   it("is told that an audio track holds no notes and stays empty until audio is imported", () => {

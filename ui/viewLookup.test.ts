@@ -66,6 +66,20 @@ describe("the view to plan from what Claude asks", () => {
     expect(askedForNotes).toEqual([]);
   });
 
+  it("refuses bars to show outside the project before what is to be selected, as the plan did", async () => {
+    const { askedForNotes, core } = coreAnswering();
+    const showingNoTrack = null;
+    const outside = { startBar: 3, endBar: 3 };
+    const showsOutside = { ...NO_VIEW_CHANGE, bars: { startBar: 2, endBar: 9 } };
+    const showOutside = "nothing was changed: bars 2 to 9 is not a run of bars in the project";
+
+    await expect(viewToPlan({ ...showsOutside, select: outside }, withABassIntro, SYNTH, core)).rejects.toThrow(showOutside);
+    await expect(viewToPlan({ ...showsOutside, select: { startBar: 1, endBar: 1 } }, withABassIntro, showingNoTrack, core)).rejects.toThrow(
+      showOutside,
+    );
+    expect(askedForNotes).toEqual([]);
+  });
+
   it("says nothing was changed, in the core's own words, when the core refuses to find notes", async () => {
     const { core } = coreAnswering();
 

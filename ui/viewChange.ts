@@ -181,9 +181,12 @@ export function whereTheClipIs(change: ViewChange, whole: ProjectView, showing: 
 export const isBars = (select: ViewChangeSelecting<object>["select"]): select is Bars =>
   typeof select === "object" && select !== null && "startBar" in select;
 
-export function whereTheNotesAre({ track }: Pick<ViewChange, "track">, whole: ProjectView, showing: TrackId | null, bars: Bars): NotesToFind {
-  const onTrack = trackToSelectOn(whole, trackInEditorAfter(track, whole, showing), "notes");
-  return { trackId: onTrack.id, ticks: ticksOfBars(whole, bars) };
+const refuseBarsToShowOutside = (whole: ProjectView, toShow: Bars | null) => toShow === null || ticksOfBars(whole, toShow);
+
+export function whereTheNotesAre(change: Pick<ViewChange, "track" | "bars">, whole: ProjectView, showing: TrackId | null, bars: Bars): NotesToFind {
+  const onTrack = trackInEditorAfter(change.track, whole, showing);
+  refuseBarsToShowOutside(whole, change.bars);
+  return { trackId: trackToSelectOn(whole, onTrack, "notes").id, ticks: ticksOfBars(whole, bars) };
 }
 
 function clipInWords(track: TrackView, clip: ClipId, ticksPerBar: number): string {

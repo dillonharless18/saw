@@ -656,6 +656,21 @@ fn claude_is_told_which_track_is_a_bass() {
 }
 
 #[test]
+fn claude_is_told_a_sub_bass_track_plays_one_note_at_a_time_and_glides() {
+    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    add(&mut s, "Boom", Sound::SubBass).unwrap();
+    let sub = s.project().tracks()[1].id;
+    note_at_the_start(&mut s, sub, C4).unwrap();
+
+    let read = s.project().read_region(1, 1).unwrap();
+    let context = s.chat_context(&[], None);
+
+    let told = "a sub bass (a deep boom that dies away) that plays one note at a time and glides into a note that starts before the one before it ends";
+    assert!(read.contains(&format!("Track \"Boom\" ({told})")), "{read}");
+    assert!(context.contains(&format!("\"Boom\" ({told}; glide 50 ms)")), "{context}");
+}
+
+#[test]
 fn each_sound_says_which_rows_an_empty_track_of_it_shows() {
     const C3_TO_B4: (u8, u8) = (48, 71);
     const E1_TO_D_SHARP_3: (u8, u8) = (28, 51);
@@ -952,10 +967,10 @@ fn every_sound_opens_on_its_own_rows_and_only_the_kit_on_its_pads() {
 }
 
 #[test]
-fn the_bass_plays_one_note_at_a_time_and_no_other_sound_does() {
+fn the_bass_and_the_sub_bass_play_one_note_at_a_time_and_no_other_sound_does() {
     let one_note: Vec<Sound> = SOUNDS.into_iter().filter(|sound| sound.plays_one_note_at_a_time()).collect();
 
-    assert_eq!(one_note, [Sound::Bass]);
+    assert_eq!(one_note, [Sound::Bass, Sound::SubBass]);
 }
 
 fn drums_hitting(pads: &[Pad]) -> (Session, Vec<NoteRef>) {

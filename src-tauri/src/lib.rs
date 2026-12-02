@@ -1519,6 +1519,10 @@ mod tests {
             serde_json::json!({ "id": "bass", "name": "Bass", "kit": false, "oneNoteAtATime": true, "lowPitch": 28, "highPitch": 51 })
         );
         assert_eq!(
+            project["sounds"][2],
+            serde_json::json!({ "id": "sub-bass", "name": "Sub bass", "kit": false, "oneNoteAtATime": true, "lowPitch": 28, "highPitch": 51 })
+        );
+        assert_eq!(
             project["sounds"][15],
             serde_json::json!({ "id": "drums", "name": "Drums", "kit": true, "oneNoteAtATime": false, "lowPitch": 36, "highPitch": 43 })
         );

@@ -71,7 +71,7 @@ export const PADS: PadView[] = ["kick", "snare", "clap", "low tom", "mid tom", "
 export const SOUNDS: SoundView[] = [
   { id: "synth", name: "Synth", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71 },
   { id: "bass", name: "Bass", kit: false, oneNoteAtATime: true, lowPitch: 28, highPitch: 51 },
-  { id: "sub-bass", name: "Sub bass", kit: false, oneNoteAtATime: false, lowPitch: 28, highPitch: 51 },
+  { id: "sub-bass", name: "Sub bass", kit: false, oneNoteAtATime: true, lowPitch: 28, highPitch: 51 },
   { id: "epiano", name: "Electric piano", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71 },
   { id: "organ", name: "Organ", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71 },
   { id: "bell", name: "Bell", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71 },

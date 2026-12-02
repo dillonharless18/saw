@@ -96,7 +96,7 @@ impl Sound {
             Sound::WarmPad => Row::pitched("warm-pad", "Warm pad", C3_TO_B4, Some("a warm pad: a soft held synth sound")),
             Sound::Pluck => Row::pitched("pluck", "Pluck", C3_TO_B4, Some("a plucked synth sound")),
             Sound::Lead => Row::pitched("lead", "Lead", C3_TO_B4, Some("a lead synth sound")),
-            Sound::SubBass => Row::pitched("sub-bass", "Sub bass", BASS_ROWS, Some("a sub bass: a deep boom that dies away")),
+            Sound::SubBass => Row::pitched("sub-bass", "Sub bass", BASS_ROWS, Some("a sub bass (a deep boom that dies away)")).one_note_at_a_time(),
             Sound::Organ => Row::pitched("organ", "Organ", C3_TO_B4, Some("an organ")),
             Sound::Bell => Row::pitched("bell", "Bell", C3_TO_B4, Some("a bell: struck, and it rings out")),
             Sound::Strings => Row::pitched("strings", "Strings", C3_TO_B4, Some("a string section")),
@@ -292,7 +292,7 @@ mod tests {
             [
                 (Sound::Synth, None),
                 (Sound::Bass, Some("a bass")),
-                (Sound::SubBass, Some("a sub bass: a deep boom that dies away")),
+                (Sound::SubBass, Some("a sub bass (a deep boom that dies away)")),
                 (Sound::ElectricPiano, Some("an electric piano")),
                 (Sound::Organ, Some("an organ")),
                 (Sound::Bell, Some("a bell: struck, and it rings out")),

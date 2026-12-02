@@ -112,6 +112,12 @@ describe("a bass track's glide field", () => {
     expect(glide("Vocals")).toBeNull();
   });
 
+  it("is on a sub bass track, which plays one note at a time too", async () => {
+    await renderApp(bridgeKeepingTheBassAsSent({ ...band, tracks: [...band.tracks, track(5, "Boom", { sound: "sub-bass" })] }));
+
+    expect(glide("Boom")?.value).toBe("50");
+  });
+
   it("goes when the bass is switched to the synth, and comes back with the time it kept", async () => {
     const { user } = await renderApp(bridgeKeepingTheBassAsSent(withTheBass(band, { glideMs: 120 })));
     const sound = () => within(trackList()).getByRole("combobox", { name: "Bass: sound" });

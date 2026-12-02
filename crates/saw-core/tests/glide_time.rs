@@ -147,3 +147,17 @@ fn claudes_glide_time_is_refused_in_words_where_a_hand_one_is() {
     assert_eq!(refusal(&mut band.session, "Bass", 50), "nothing was changed: the track is already as asked");
     assert!(refusal(&mut band.session, "Keys", 50).starts_with("nothing was changed: there is no track named \"Keys\""));
 }
+
+#[test]
+fn a_sub_bass_tracks_glide_time_is_set_by_hand_and_by_claude() {
+    let mut project = Project::empty(TimeSignature::new(4, 4));
+    let sub = project.add_track_playing("Boom", Sound::SubBass);
+    let mut s = Session::new(project);
+
+    s.edit(set_glide(sub, 120)).unwrap();
+    assert_eq!(glide_ms_of(s.project(), sub), 120);
+    let made = s.change_track(TrackChange::SetGlide { track: "Boom", ms: 300 }).unwrap();
+
+    assert_eq!(made.changes, vec!["The track \"Boom\" glides for 300 ms (it glided for 120 ms)".to_string()]);
+    assert_eq!(glide_ms_of(s.project(), sub), 300);
+}

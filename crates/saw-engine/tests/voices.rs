@@ -656,6 +656,18 @@ fn a_chord_on_a_bass_track_is_heard_as_its_lowest_note_alone() {
 }
 
 #[test]
+fn a_chord_on_a_sub_bass_track_is_heard_as_its_lowest_note_alone() {
+    let chord = vec![Note::new(E2, 0, BEAT, VELOCITY), Note::new(A1, 0, BEAT, VELOCITY), Note::new(C_SHARP_2, 0, BEAT, VELOCITY)];
+
+    let heard = played_from_its_start(&playing(Sound::SubBass, chord), SECOND);
+
+    let lowest_alone = played_from_its_start(&playing(Sound::SubBass, vec![Note::new(A1, 0, BEAT, VELOCITY)]), SECOND);
+    assert!(peak(&heard) > 0.1, "the chord is heard ({})", peak(&heard));
+    let apart = furthest_apart(&heard, &lowest_alone);
+    assert!(apart < THE_SAME, "the chord is A1 alone ({apart} apart)");
+}
+
+#[test]
 fn a_bass_note_that_starts_while_another_sounds_takes_over_and_the_track_is_silent_once_it_ends() {
     let (first_written_to, second_ends) = (THREE_BEATS, TWO_BEATS);
     let notes = vec![Note::new(A1, 0, first_written_to, VELOCITY), Note::new(D2, BEAT, second_ends - BEAT, VELOCITY)];
@@ -953,6 +965,16 @@ fn in_tune(hz: f32, wanted: f32) -> bool {
 #[test]
 fn a_bass_note_overlapping_one_an_octave_below_glides_up_to_it_through_the_pitches_between() {
     let heard = a2_overlapped_on_beat_2_by(Sound::Bass, A3);
+
+    let part_way = pitch_hz(&heard[GLIDE_FRAMES / 4..GLIDE_FRAMES * 3 / 4], (A2_HZ * A3_HZ).sqrt());
+    assert!(A2_HZ * A_SEMITONE < part_way && part_way < A3_HZ / A_SEMITONE, "part-way it is between A2 and A3 ({part_way} Hz)");
+    let after_the_glide = pitch_hz(&heard[GLIDE_FRAMES..UNTIL_WELL_AFTER_THE_GLIDE], A3_HZ);
+    assert!(in_tune(after_the_glide, A3_HZ), "after the glide time it is A3 ({after_the_glide} Hz)");
+}
+
+#[test]
+fn a_sub_bass_note_overlapping_one_an_octave_below_glides_up_to_it_through_the_pitches_between() {
+    let heard = a2_overlapped_on_beat_2_by(Sound::SubBass, A3);
 
     let part_way = pitch_hz(&heard[GLIDE_FRAMES / 4..GLIDE_FRAMES * 3 / 4], (A2_HZ * A3_HZ).sqrt());
     assert!(A2_HZ * A_SEMITONE < part_way && part_way < A3_HZ / A_SEMITONE, "part-way it is between A2 and A3 ({part_way} Hz)");

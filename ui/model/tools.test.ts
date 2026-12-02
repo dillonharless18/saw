@@ -674,6 +674,15 @@ describe("the change_track tool", () => {
     ]);
   });
 
+  it("sets a sub bass track's glide time with set_glide, as it plays one note at a time too", async () => {
+    const { bridge, run } = tool(createFakeBridge({ ...emptyProject, tracks: [track(1, "Synth"), track(2, "Boom", { sound: "sub-bass" })] }));
+
+    const result = await run(call({ operation: "set_glide", track: "Boom", amount: 300 }));
+
+    expect(result).toBe('Done: The track "Boom" glides for 300 ms (it glided for 50 ms).');
+    expect(bridge.trackChanges).toEqual([{ type: "setGlide", track: "Boom", ms: 300 }]);
+  });
+
   it("refuses set_glide outside 0 to 1000 ms, or with no track, without calling the core", async () => {
     const { bridge, run } = tool();
 

@@ -95,6 +95,7 @@ mod tests {
             paired: Vec::new(),
             track_name: "Synth".to_string(),
             changed: Changed::default(),
+            summary: String::new(),
         };
         let proposal = Proposal {
             id,

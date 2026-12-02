@@ -23,8 +23,8 @@ impl OutsideAgent<'_> {
         self.session.copy_bars_by(BarsCopy { into, ..copy }, &self.by)
     }
 
-    pub fn transform_notes(&mut self, target: TransformTarget, transform: Transform) -> Result<&Proposal, TransformError> {
-        self.session.transform_notes_by(target, transform, &self.by)
+    pub fn transform_notes(&mut self, target: TransformTarget, transform: Transform, summary: &str) -> Result<&Proposal, TransformError> {
+        self.session.transform_notes_by(target, transform, summary, &self.by)
     }
 
     pub fn finish_proposal(&mut self) -> Option<u32> {

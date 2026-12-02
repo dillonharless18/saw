@@ -62,6 +62,8 @@ struct PartFile {
     name: String,
     notes: usize,
     kinds: Vec<PastKindOfChange>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    summary: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy)]
@@ -221,6 +223,7 @@ impl PartFile {
             name: part.track_name.clone(),
             notes: part.changed.notes,
             kinds: part.changed.kinds.iter().map(|count| PastKindOfChange { kind: count.kind.name.to_string(), notes: u32::try_from(count.notes).unwrap_or(u32::MAX) }).collect(),
+            summary: part.summary.clone(),
         }
     }
 
@@ -236,6 +239,7 @@ impl PartFile {
             paired: self.paired.into_iter().map(|pair| (pair.note.into(), pair.becomes.into())).collect(),
             track_name: self.name,
             changed: Changed { notes: self.notes, kinds: self.kinds.iter().filter_map(known_kind).collect() },
+            summary: self.summary,
         }
     }
 }

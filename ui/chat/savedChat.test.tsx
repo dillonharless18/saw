@@ -32,7 +32,7 @@ async function renderApp(scripts: Script[] = [], setUp: (bridge: Fake) => void =
 const writeCall: ToolCall = {
   id: "w1",
   name: "write_notes",
-  input: { track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 D3 1/8 v100" },
+  input: { track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 D3 1/8 v100", summary: "A test change." },
 };
 const settingsCall: ToolCall = {
   id: "s1",

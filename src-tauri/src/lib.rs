@@ -200,6 +200,7 @@ struct PickRowView {
     name: String,
     notes: usize,
     kinds: Vec<KindCountView>,
+    summary: String,
 }
 
 fn rows_of(proposal: &Proposal) -> Vec<PickRowView> {
@@ -215,6 +216,7 @@ impl PickRowView {
             name: row.name.to_string(),
             notes: changed.map_or(0, |changed| changed.notes),
             kinds: changed.map_or(Vec::new(), KindCountView::all_of),
+            summary: row.part.map_or(String::new(), |part| part.summary.clone()),
         }
     }
 }
@@ -1585,7 +1587,7 @@ mod tests {
         assert_eq!(
             proposal["tracks"],
             serde_json::json!([
-                { "trackId": 2, "picked": 0, "name": "Synth", "notes": 11, "kinds": [{ "kind": "new", "notes": 2 }, { "kind": "removed", "notes": 9 }] },
+                { "trackId": 2, "picked": 0, "name": "Synth", "notes": 11, "kinds": [{ "kind": "new", "notes": 2 }, { "kind": "removed", "notes": 9 }], "summary": "" },
             ])
         );
         let part = &proposal["parts"][0];
@@ -1631,7 +1633,7 @@ mod tests {
         assert_eq!(keys_of(proposal), ["hearing", "id", "notApplied", "parts", "pickedForAll", "tracks", "variations"]);
         assert_eq!(proposal["hearing"], "proposal");
         assert_eq!(keys_of(&proposal["variations"][0]), ["label"]);
-        assert_eq!(keys_of(&proposal["tracks"][0]), ["kinds", "name", "notes", "picked", "trackId"]);
+        assert_eq!(keys_of(&proposal["tracks"][0]), ["kinds", "name", "notes", "picked", "summary", "trackId"]);
         assert_eq!(keys_of(&proposal["tracks"][0]["kinds"][0]), ["kind", "notes"]);
         assert_eq!(keys_of(&proposal["parts"][0]), ["added", "range", "removed", "trackId"]);
         assert_eq!(keys_of(&proposal["parts"][0]["added"][0]), ["durationTicks", "pitch", "startTick", "velocity"]);
@@ -1646,8 +1648,19 @@ mod tests {
         let rows = rows_of(session.proposal().unwrap());
         assert_eq!(
             serde_json::to_string(&rows).unwrap(),
-            r#"[{"trackId":2,"picked":0,"name":"Synth","notes":11,"kinds":[{"kind":"new","notes":2},{"kind":"removed","notes":9}]}]"#
+            r#"[{"trackId":2,"picked":0,"name":"Synth","notes":11,"kinds":[{"kind":"new","notes":2},{"kind":"removed","notes":9}],"summary":""}]"#
         );
+    }
+
+    #[test]
+    fn each_track_row_gives_the_page_the_summary_its_write_gave() {
+        let mut session = demo_session();
+        let said = "A busier line that climbs to the top of bar 1.";
+        session.write_notes(NotesWrite { summary: said, ..NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE) }).unwrap();
+
+        let proposal = page_json(ProjectView::of(&session))["proposal"].clone();
+
+        assert_eq!(proposal["tracks"][0]["summary"], said);
     }
 
     #[test]
@@ -1687,8 +1700,8 @@ mod tests {
         assert_eq!(
             proposal["tracks"],
             serde_json::json!([
-                { "trackId": 2, "picked": 0, "name": "Synth", "notes": 11, "kinds": [{ "kind": "new", "notes": 2 }, { "kind": "removed", "notes": 9 }] },
-                { "trackId": bass.0, "picked": 1, "name": "Bass", "notes": 0, "kinds": [] },
+                { "trackId": 2, "picked": 0, "name": "Synth", "notes": 11, "kinds": [{ "kind": "new", "notes": 2 }, { "kind": "removed", "notes": 9 }], "summary": "" },
+                { "trackId": bass.0, "picked": 1, "name": "Bass", "notes": 0, "kinds": [], "summary": "" },
             ])
         );
         assert_eq!(proposal["parts"].as_array().map(Vec::len), Some(1), "Sparse leaves the bass as it is");

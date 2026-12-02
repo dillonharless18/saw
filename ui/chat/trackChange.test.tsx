@@ -214,7 +214,7 @@ describe("a part asked for that there is no track for", () => {
       asks({
         id: "w1",
         name: "write_notes",
-        input: { track: "Bass", start_bar: 1, end_bar: 1, notes: "1.1.000 C2 1/4 v100", variation: null, extend: false },
+        input: { track: "Bass", start_bar: 1, end_bar: 1, notes: "1.1.000 C2 1/4 v100", variation: null, extend: false, summary: "A test change." },
       }),
       says("I added a bass track and proposed a line on it."),
     ];

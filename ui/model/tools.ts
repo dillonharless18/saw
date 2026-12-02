@@ -30,6 +30,13 @@ import {
 } from "./toolRequests";
 
 const NO_STEP = "none";
+
+const SUMMARY_SAYS =
+  "One or two sentences in plain words, shown on the proposal card under the track's row, saying what the proposal " +
+  'changes in the music there: for example "A four-on-the-floor kick with off-beat hats, busier in bar 8." Never ' +
+  "how many notes (the card counts them), and never empty.";
+
+const summaryField = (how: string) => ({ type: "string", description: `${SUMMARY_SAYS} ${how}` });
 const MIN_TEMPO = 20;
 const MAX_TEMPO = 300;
 
@@ -154,8 +161,12 @@ export function writeNotesTool(
               "or a variation redone; use it when the user asks for that. false starts a new proposal, setting " +
               "an open one aside (the user can bring it back). Within one answer your calls are collected whatever this says.",
           },
+          summary: summaryField(
+            "It is the track's summary in this proposal (in this variation, among labelled ones), and a further call for the " +
+              "same track replaces it, so say what the proposal now does on the track as a whole.",
+          ),
         },
-        required: ["track", "start_bar", "end_bar", "notes", "variation", "extend"],
+        required: ["track", "start_bar", "end_bar", "notes", "variation", "extend", "summary"],
         additionalProperties: false,
       },
     },
@@ -264,8 +275,9 @@ export function transformNotesTool(
               `harder; each stays within ${MIN_VELOCITY} to ${MAX_VELOCITY}. For scale_length: 100 leaves the ` +
               "lengths as they are, 50 halves them. Otherwise 0.",
           },
+          summary: summaryField("Every track the change reaches is given it, so with a selection on several tracks say it for them all."),
         },
-        required: ["target", "track", "start_bar", "end_bar", "operation", "semitones", "step", "count", "velocity", "percent"],
+        required: ["target", "track", "start_bar", "end_bar", "operation", "semitones", "step", "count", "velocity", "percent", "summary"],
         additionalProperties: false,
       },
     },
@@ -586,8 +598,13 @@ export function copyBarsTool(
               "copy what that proposes); false starts a new proposal if this is the first call of your answer. " +
               "Within one answer your calls are collected whatever this says.",
           },
+          summary: summaryField(
+            "On one track it replaces that track's summary, so say what the proposal now does there as a whole (\"The busier " +
+              'groove, played four times."). With every_track true it goes only to the tracks that have none yet in this ' +
+              "proposal, so a track whose part you wrote keeps your words for it.",
+          ),
         },
-        required: ["track", "every_track", "from_start_bar", "from_end_bar", "to_start_bar", "times", "variation", "extend"],
+        required: ["track", "every_track", "from_start_bar", "from_end_bar", "to_start_bar", "times", "variation", "extend", "summary"],
         additionalProperties: false,
       },
     },

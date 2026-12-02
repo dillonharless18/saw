@@ -135,7 +135,7 @@ describe("stopping a reply that had already done something", () => {
   const writeNotes = {
     id: "w1",
     name: "write_notes",
-    input: { track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 D3 1/8 v100", variation: null, extend: false },
+    input: { track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 D3 1/8 v100", variation: null, extend: false, summary: "A test change." },
   };
 
   it("keeps everything that was on screen, not only the last part", async () => {

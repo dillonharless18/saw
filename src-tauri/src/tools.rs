@@ -154,6 +154,7 @@ pub(crate) struct NotesTransformDto {
     start_bar: Option<u32>,
     end_bar: Option<u32>,
     transform: TransformDto,
+    summary: String,
 }
 
 #[derive(Deserialize)]
@@ -278,9 +279,9 @@ fn transform_summary(proposed: &Variation, done: &str) -> String {
     )
 }
 
-fn notes_transformed(session: &mut Session, chosen: &NotesToTransform, transform: Transform) -> Result<String, String> {
+fn notes_transformed(session: &mut Session, chosen: &NotesToTransform, transform: Transform, summary: &str) -> Result<String, String> {
     proposed_telling_what_was_set_aside(session, |session| {
-        let proposed = session.transform_notes(chosen.target(), transform).map_err(|e| e.to_string())?;
+        let proposed = session.transform_notes_with_summary(chosen.target(), transform, summary).map_err(|e| e.to_string())?;
         Ok(transform_summary(&proposed.variations[0], &what_the_transform_did(transform)))
     })
 }
@@ -293,10 +294,11 @@ pub(crate) fn transform_notes(state: tauri::State<'_, AppState>, request: NotesT
         start_bar,
         end_bar,
         transform,
+        summary,
     } = request;
     let chosen = NotesToTransform::asked(notes, track, start_bar, end_bar)?;
     let mut session = lock(&state.session, "session")?;
-    let summary = notes_transformed(&mut session, &chosen, Transform::from(transform))?;
+    let summary = notes_transformed(&mut session, &chosen, Transform::from(transform), &summary)?;
     play_session(&state, &session)?;
     Ok(WriteResult::of(summary, &session))
 }
@@ -467,6 +469,7 @@ pub(crate) struct BarsCopyDto {
     times: u32,
     variation: Option<String>,
     into: Option<u32>,
+    summary: String,
 }
 
 impl BarsCopyDto {
@@ -479,6 +482,7 @@ impl BarsCopyDto {
             times: self.times,
             variation: self.variation.as_deref(),
             into: self.into,
+            summary: &self.summary,
         }
     }
 }
@@ -545,6 +549,7 @@ pub(crate) struct NotesWriteDto {
     notes: String,
     variation: Option<String>,
     into: Option<u32>,
+    summary: String,
 }
 
 impl NotesWriteDto {
@@ -556,6 +561,7 @@ impl NotesWriteDto {
             notes: &self.notes,
             variation: self.variation.as_deref(),
             into: self.into,
+            summary: &self.summary,
         }
     }
 
@@ -988,7 +994,7 @@ mod tests {
         let duplicate: TrackChangeDto = serde_json::from_str(r#"{"type":"duplicate","track":"Bass","name":null}"#).unwrap();
         assert!(matches!(duplicate, TrackChangeDto::Duplicate { name: None, .. }));
         let copy: BarsCopyDto = serde_json::from_str(
-            r#"{"track":null,"fromStartBar":1,"fromEndBar":4,"toStartBar":5,"times":3,"variation":null,"into":2}"#,
+            r#"{"track":null,"fromStartBar":1,"fromEndBar":4,"toStartBar":5,"times":3,"variation":null,"into":2,"summary":"The verse played three times."}"#,
         )
         .unwrap();
         assert_eq!((copy.from_start_bar, copy.from_end_bar, copy.to_start_bar, copy.times, copy.into), (1, 4, 5, 3, Some(2)));
@@ -1355,7 +1361,7 @@ mod tests {
         NotesToTransform::asked(notes, track, start_bar, end_bar)
     }
 
-    const QUANTISE: &str = r#""transform":{"type":"quantise","stepTicks":240}"#;
+    const QUANTISE: &str = r#""transform":{"type":"quantise","stepTicks":240},"summary":"The synth tightened to sixteenths.""#;
 
     #[test]
     fn a_transform_acts_on_the_notes_given_or_on_a_tracks_bars() {
@@ -1394,7 +1400,18 @@ mod tests {
 
     fn transpose_bar_1(session: &mut Session) -> Result<String, String> {
         let up = Transform::Transpose { semitones: 2 };
-        notes_transformed(session, &NotesToTransform::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1 }, up)
+        notes_transformed(session, &NotesToTransform::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1 }, up, "")
+    }
+
+    #[test]
+    fn a_transforms_summary_reaches_the_tracks_it_changes() {
+        let mut session = demo_session();
+        let bar_1 = NotesToTransform::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1 };
+
+        notes_transformed(&mut session, &bar_1, Transform::Transpose { semitones: 2 }, "The synth up a tone.").unwrap();
+
+        let rows = session.proposal().unwrap().rows();
+        assert_eq!(rows.iter().map(|row| row.part.map(|part| part.summary.as_str())).collect::<Vec<_>>(), [Some("The synth up a tone.")]);
     }
 
     #[test]
@@ -1455,7 +1472,7 @@ mod tests {
     #[test]
     fn a_copy_of_bars_from_the_model_becomes_the_cores() {
         let copy: BarsCopyDto = serde_json::from_str(
-            r#"{"track":"Bass","fromStartBar":1,"fromEndBar":2,"toStartBar":3,"times":2,"variation":"A","into":null}"#,
+            r#"{"track":"Bass","fromStartBar":1,"fromEndBar":2,"toStartBar":3,"times":2,"variation":"A","into":null,"summary":""}"#,
         )
         .unwrap();
         assert_eq!(
@@ -1468,6 +1485,7 @@ mod tests {
                 times: 2,
                 variation: Some("A"),
                 into: None,
+                summary: "",
             }
         );
     }
@@ -1514,13 +1532,14 @@ mod tests {
             notes: notes.to_string(),
             variation: variation.map(str::to_string),
             into,
+            summary: String::new(),
         }
     }
 
     #[test]
     fn the_models_words_for_a_write_are_the_ones_read_here() {
         let write: NotesWriteDto = serde_json::from_str(
-            r#"{"track":"Synth","startBar":1,"endBar":2,"notes":"1.1.000 C4 1/4 v100","variation":" A ","into":3}"#,
+            r#"{"track":"Synth","startBar":1,"endBar":2,"notes":"1.1.000 C4 1/4 v100","variation":" A ","into":3,"summary":"A climbing line."}"#,
         )
         .unwrap();
         assert_eq!(
@@ -1532,6 +1551,7 @@ mod tests {
                 notes: "1.1.000 C4 1/4 v100",
                 variation: Some(" A "),
                 into: Some(3),
+                summary: "A climbing line.",
             }
         );
         assert_eq!(write.variation_label(), "A");
@@ -1613,6 +1633,7 @@ mod tests {
             times: 1,
             variation: None,
             into,
+            summary: String::new(),
         }
     }
 
@@ -1634,7 +1655,7 @@ mod tests {
     #[test]
     fn a_copy_is_told_what_the_card_shows_for_the_variation_it_joins() {
         let mut session = demo_session();
-        let copy = |variation| BarsCopy { track: Some("Synth"), from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, variation, into: None };
+        let copy = |variation| BarsCopy { track: Some("Synth"), from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, variation, into: None, summary: "" };
         session.copy_bars(copy(None)).unwrap();
 
         let told = copied_on_the_card(session.proposal(), None);

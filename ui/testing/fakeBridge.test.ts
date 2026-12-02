@@ -18,7 +18,7 @@ const twoTracks = {
   tracks: [track(1, "Synth"), track(2, "Bass", { sound: "bass" })],
   notes: [onTrack(1, 1), onTrack(1, 2), onTrack(2, 3)],
 };
-const write = (asked: Partial<NotesWrite> = {}): NotesWrite => ({ track: "Synth", startBar: 1, endBar: 1, notes: "", ...asked });
+const write = (asked: Partial<NotesWrite> = {}): NotesWrite => ({ track: "Synth", startBar: 1, endBar: 1, notes: "", summary: "", ...asked });
 
 type Fake = ReturnType<typeof createFakeBridge>;
 
@@ -61,7 +61,7 @@ describe("the fake bridge's writeNotes", () => {
       id: 1,
       variations: [{ label: "" }],
       pickedForAll: 0,
-      tracks: [{ trackId: 2, picked: 0, name: "Bass", notes: 3, kinds: [{ kind: "new", notes: 2 }, { kind: "removed", notes: 1 }] }],
+      tracks: [{ trackId: 2, picked: 0, name: "Bass", notes: 3, kinds: [{ kind: "new", notes: 2 }, { kind: "removed", notes: 1 }], summary: "" }],
       parts: [{ ...fake.nextProposal, trackId: 2 }],
       hearing: "proposal",
       notApplied: null,
@@ -241,7 +241,7 @@ describe("the fake bridge's transformNotes", () => {
   it("opens a plain proposal on the test's track that a plain write can join", async () => {
     const fake = proposing(1);
 
-    await fake.transformNotes({ notes: null, track: "Synth", startBar: 1, endBar: 1, transform: { type: "transpose", semitones: 1 } });
+    await fake.transformNotes({ notes: null, track: "Synth", startBar: 1, endBar: 1, transform: { type: "transpose", semitones: 1 }, summary: "" });
     await fake.writeNotes(write({ track: "Bass", into: 1 }));
 
     expect(counts(fake)).toEqual([{ label: "", added: 2, removed: 0 }]);
@@ -437,7 +437,7 @@ describe("the fake bridge's respondSettings for a cycle", () => {
 });
 
 describe("the fake bridge's copyBars", () => {
-  const copy = { fromStartBar: 1, fromEndBar: 1, toStartBar: 2, times: 1, variation: null, into: null };
+  const copy = { fromStartBar: 1, fromEndBar: 1, toStartBar: 2, times: 1, variation: null, into: null, summary: "" };
 
   it("proposes a copy on one track as a write there, without counting that write as the model's", async () => {
     const fake = proposing(1);

@@ -949,6 +949,7 @@ fn copy(
         times: times_in_a_row,
         variation: None,
         into: None,
+        summary: "",
     }
 }
 

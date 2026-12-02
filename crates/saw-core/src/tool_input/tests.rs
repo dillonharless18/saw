@@ -27,10 +27,10 @@ fn read_region_reads_the_bars_named_and_refuses_others_quoting_the_input() {
 
 #[test]
 fn write_notes_takes_a_trimmed_label_and_extend_left_out_as_false() {
-    let write = json!({ "track": "Synth", "start_bar": 1, "end_bar": 2, "notes": "1.1.000 C4 1/4 v100", "variation": " sparser " });
+    let write = json!({ "track": "Synth", "start_bar": 1, "end_bar": 2, "notes": "1.1.000 C4 1/4 v100", "variation": " sparser ", "summary": "A sparser line." });
     assert_eq!(
         asked("write_notes", write),
-        json!({ "track": "Synth", "startBar": 1, "endBar": 2, "notes": "1.1.000 C4 1/4 v100", "variation": "sparser", "extend": false })
+        json!({ "track": "Synth", "startBar": 1, "endBar": 2, "notes": "1.1.000 C4 1/4 v100", "variation": "sparser", "extend": false, "summary": "A sparser line." })
     );
 }
 
@@ -45,7 +45,7 @@ notes (text, one note per line), variation (a short label, or empty for none) an
 
 #[test]
 fn copy_bars_names_one_track_or_every_track_but_not_both() {
-    let copy = json!({ "from_start_bar": 1, "from_end_bar": 4, "to_start_bar": 5, "times": 3, "variation": null });
+    let copy = json!({ "from_start_bar": 1, "from_end_bar": 4, "to_start_bar": 5, "times": 3, "variation": null, "summary": "The verse three times." });
     let on = |more: Value| {
         let mut fields = copy.clone();
         fields.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -64,13 +64,48 @@ from_end_bar and to_start_bar (whole numbers from 1), times (a whole number from
 #[test]
 fn transform_notes_reads_an_operation_on_bars_or_the_selection() {
     assert_eq!(
-        asked("transform_notes", json!({ "target": "bars", "track": "Synth", "start_bar": 2, "end_bar": 3, "operation": "move", "step": "1/8", "count": -2 })),
-        json!({ "target": "bars", "track": "Synth", "startBar": 2, "endBar": 3, "transform": { "type": "move", "ticks": -960 } })
+        asked("transform_notes", json!({ "target": "bars", "track": "Synth", "start_bar": 2, "end_bar": 3, "operation": "move", "step": "1/8", "count": -2, "summary": "The synth a beat early." })),
+        json!({ "target": "bars", "track": "Synth", "startBar": 2, "endBar": 3, "transform": { "type": "move", "ticks": -960 }, "summary": "The synth a beat early." })
     );
     assert_eq!(
-        asked("transform_notes", json!({ "target": "selection", "operation": "set_velocity", "velocity": 90 })),
-        json!({ "target": "selection", "transform": { "type": "setVelocity", "velocity": 90 } })
+        asked("transform_notes", json!({ "target": "selection", "operation": "set_velocity", "velocity": 90, "summary": "Every hit as hard." })),
+        json!({ "target": "selection", "transform": { "type": "setVelocity", "velocity": 90 }, "summary": "Every hit as hard." })
     );
+}
+
+fn proposing_calls() -> [(&'static str, Value); 3] {
+    [
+        ("write_notes", json!({ "track": "Synth", "start_bar": 1, "end_bar": 1, "notes": "" })),
+        ("copy_bars", json!({ "track": "Synth", "from_start_bar": 1, "from_end_bar": 1, "to_start_bar": 2, "times": 1 })),
+        ("transform_notes", json!({ "target": "selection", "operation": "transpose", "semitones": 2 })),
+    ]
+}
+
+#[test]
+fn each_proposing_tool_takes_the_summary_of_the_track_it_changes_trimmed() {
+    for (tool, mut fields) in proposing_calls() {
+        fields["summary"] = json!("  The bass walks up to the chorus. ");
+        assert_eq!(asked(tool, fields)["summary"], json!("The bass walks up to the chorus."), "{tool}");
+    }
+}
+
+#[test]
+fn each_proposing_tool_refuses_a_call_without_a_summary_or_with_a_blank_one_saying_what_to_give() {
+    for (tool, fields) in proposing_calls() {
+        for summary in [None, Some(json!("")), Some(json!("   ")), Some(json!(3))] {
+            let mut fields = fields.clone();
+            if let Some(summary) = summary {
+                fields["summary"] = summary;
+            }
+            assert_eq!(
+                refusal(tool, fields.clone()),
+                format!(
+                    "INVALID_INPUT: {tool} needs summary: one or two sentences in plain words on what this changes in the music on the track, \
+                     for example \"A four-on-the-floor kick with off-beat hats, busier in bar 8.\", never a count of notes. Got {fields}"
+                )
+            );
+        }
+    }
 }
 
 #[test]

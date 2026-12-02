@@ -9,7 +9,7 @@ export const WROTE_AGAIN = "Second try.";
 export const writeCall = (id: string): ToolCall => ({
   id,
   name: "write_notes",
-  input: { track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 D3 1/8 v100\n1.1.480 F3 1/8 v90" },
+  input: { track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 D3 1/8 v100\n1.1.480 F3 1/8 v90", summary: "A test change." },
 });
 
 export const EMPTY_SPACE = { clientX: GUTTER + 250, clientY: 230 };

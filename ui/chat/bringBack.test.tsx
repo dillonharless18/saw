@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { ProjectView } from "../bridge";
 import type { ToolCall } from "../model/provider";
-import { rowsOn } from "../testing/cardRows";
+import { answersOn, rowsOn } from "../testing/cardRows";
 import { createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { low, project, ref, useFixedRollSize } from "../testing/rollFixture";
@@ -18,7 +18,7 @@ const BUSIER = "1.1.000 D3 1/8 v100\n1.1.480 F3 1/8 v90";
 const write = (id: string, onTrack = "Synth"): ToolCall => ({
   id,
   name: "write_notes",
-  input: { track: onTrack, start_bar: 1, end_bar: 1, notes: BUSIER, variation: "", extend: false },
+  input: { track: onTrack, start_bar: 1, end_bar: 1, notes: BUSIER, variation: "", extend: false, summary: "A test change." },
 });
 const transform: ToolCall = {
   id: "t1",
@@ -34,6 +34,7 @@ const transform: ToolCall = {
     count: 0,
     velocity: 0,
     percent: 0,
+    summary: "A test change.",
   },
 };
 const bringBackCall = (proposal: number): ToolCall => ({
@@ -99,7 +100,7 @@ describe("a set-aside proposal's card", () => {
 
     expect(bridge.bringBackCalls).toEqual([1]);
     expect(await within(old).findByText("Brought back below")).toBeTruthy();
-    expect(within(old).queryByRole("button")).toBeNull();
+    expect(answersOn(old)).toEqual([]);
     const live = cards().at(-1) as HTMLElement;
     expect(live).not.toBe(old);
     expect(within(live).getByRole("button", { name: "Accept" })).toBeTruthy();
@@ -189,7 +190,7 @@ describe("a set-aside proposal's card", () => {
     await ask(user, "try again", "Here is another go.");
 
     expect(await within(first).findByText("Discarded")).toBeTruthy();
-    expect(within(first).queryByRole("button")).toBeNull();
+    expect(answersOn(first)).toEqual([]);
   });
 
   it("offers Bring back for a transform's proposal, and pressing it opens the proposal", async () => {

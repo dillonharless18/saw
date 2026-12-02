@@ -7,7 +7,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 pub use fields::Fields;
-pub use notes::{BarsAsked, CopyAsked, NotesTransformAsked, TransformAsked, WriteAsked, copy_bars, read_region, transform_notes, write_notes};
+pub use notes::{BarsAsked, CopyAsked, NotesTransformAsked, SUMMARY_EXAMPLE, Summarised, TransformAsked, WriteAsked, copy_bars, read_region, transform_notes, write_notes};
 pub use settings::{ClipChangeAsked, KeyAsked, MixAsked, SettingsAsked, TrackChangeAsked, change_clip, change_track, mix_track, set_project};
 pub use view::{NotesBehindAsked, SelectAsked, SetAsideAsked, VariationPickAsked, ViewAsked, pick_variation, set_aside_proposals, set_notes_behind, set_view};
 

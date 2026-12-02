@@ -1412,6 +1412,8 @@ pub struct PastTrackChange {
     pub name: String,
     pub notes: u32,
     pub kinds: Vec<PastKindOfChange>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub summary: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

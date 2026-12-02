@@ -638,7 +638,9 @@ impl Project {
         let still_paired = |(old, new): &(NoteRef, Note)| !rewritten_notes.contains(old) && !rewritten.contains(&new.start_tick);
         let paired: Vec<(NoteRef, Note)> = earlier.paired.iter().filter(|pair| still_paired(pair)).chain(&later.paired).copied().collect();
         let taken = self.first_heard(&removed);
+        let summary = session::summary_after(earlier.summary.clone(), later.summary);
         Part {
+            summary,
             start_tick: earlier.start_tick.min(later.start_tick),
             end_tick: earlier.end_tick.max(later.end_tick),
             takes: Takes::Bars,

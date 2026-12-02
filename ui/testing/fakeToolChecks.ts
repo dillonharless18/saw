@@ -259,7 +259,32 @@ function readRegion(fields: Fields, said: string): Checked<Bars> {
 
 const isLabelOrNone = orNull(isText);
 
-function writeNotes(fields: Fields, said: string): Checked<ToolRequests["write_notes"]> {
+const SUMMARY_EXAMPLE = "A four-on-the-floor kick with off-beat hats, busier in bar 8.";
+
+type Unsummarised<Request> = Request extends unknown ? Omit<Request, "summary"> : never;
+
+function summarised<Request>(tool: string, fields: Fields, said: string, checked: Checked<Unsummarised<Request>>): Checked<Request> {
+  if ("refusal" in checked) return checked;
+  const { summary } = fields;
+  if (!isName(summary)) {
+    return refusedQuoting(
+      said,
+      `INVALID_INPUT: ${tool} needs summary: one or two sentences in plain words on what this changes in the music on the track, ` +
+        `for example "${SUMMARY_EXAMPLE}", never a count of notes.`,
+    );
+  }
+  return { request: { ...checked.request, summary: summary.trim() } as Request };
+}
+
+const writeNotes = (fields: Fields, said: string): Checked<ToolRequests["write_notes"]> =>
+  summarised<ToolRequests["write_notes"]>("write_notes", fields, said, writeChecked(fields, said));
+
+const copyBars = (fields: Fields, said: string): Checked<ToolRequests["copy_bars"]> => summarised<ToolRequests["copy_bars"]>("copy_bars", fields, said, copyChecked(fields, said));
+
+const transformNotes = (fields: Fields, said: string): Checked<ToolRequests["transform_notes"]> =>
+  summarised<ToolRequests["transform_notes"]>("transform_notes", fields, said, transformChecked(fields, said));
+
+function writeChecked(fields: Fields, said: string): Checked<Unsummarised<ToolRequests["write_notes"]>> {
   const { track, start_bar, end_bar, notes, variation, extend = false } = fields;
   if (
     !isText(track) ||
@@ -282,7 +307,7 @@ const isTimes = (value: unknown): value is number => isWhole(value) && value >= 
 
 const isTrackIfNeeded = (track: unknown, needed: boolean): track is string | null => (needed ? isName(track) : track === null);
 
-function copyBars(fields: Fields, said: string): Checked<ToolRequests["copy_bars"]> {
+function copyChecked(fields: Fields, said: string): Checked<Unsummarised<ToolRequests["copy_bars"]>> {
   const { track, every_track = false, from_start_bar, from_end_bar, to_start_bar, times, variation, extend = false } = fields;
   if (
     !isBoolean(every_track) ||
@@ -314,7 +339,7 @@ function copyBars(fields: Fields, said: string): Checked<ToolRequests["copy_bars
   };
 }
 
-function transformNotes(fields: Fields, said: string): Checked<ToolRequests["transform_notes"]> {
+function transformChecked(fields: Fields, said: string): Checked<Unsummarised<ToolRequests["transform_notes"]>> {
   const { target, track, start_bar, end_bar, operation, ...rest } = fields;
   const transform = changeFrom(TRANSFORM_OPERATION_TABLE, operation, rest);
   const onBars = target === "bars" && isText(track) && isBarNumber(start_bar) && isBarNumber(end_bar);

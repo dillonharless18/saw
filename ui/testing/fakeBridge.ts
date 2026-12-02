@@ -249,7 +249,7 @@ function whetherInWords(fake: KeepingAList, kept: SetAsideView): string {
 
 interface Closed {
   proposal: ProposalView;
-  partsOf: Map<string, ProposalPart[]>;
+  partsOf: Map<string, FakePart[]>;
   picks: FakePicks;
 }
 
@@ -273,12 +273,22 @@ function mixedLabelRefusal(open: ProposalView, label: string): string | null {
     : "nothing was written: the open proposal offers variations, and this write has no variation label.";
 }
 
-const withPartFor = (parts: ProposalPart[], part: ProposalPart) => [...parts.filter((each) => each.trackId !== part.trackId), part];
+type FakePart = ProposalPart & { summary: string };
+
+const onTrackOf = (part: FakePart) => (each: FakePart) => each.trackId === part.trackId;
+
+function withPartFor(parts: FakePart[], part: FakePart): FakePart[] {
+  const earlier = parts.find(onTrackOf(part))?.summary ?? "";
+  return [...parts.filter((each) => !onTrackOf(part)(each)), { ...part, summary: part.summary || earlier }];
+}
+
+const asShown = ({ summary: _, ...part }: FakePart): ProposalPart => part;
 
 type NameOf = (trackId: number) => string;
 
-const rowOf = (name: string, { added, removed }: ProposalPart): TrackRow => ({
+const rowOf = (name: string, { added, removed, summary }: FakePart): TrackRow & { summary: string } => ({
   name,
+  summary,
   notes: added.length + removed.length,
   kinds: [
     { kind: "new", notes: added.length },
@@ -307,25 +317,25 @@ const NO_CHANGE = { notes: 0, kinds: [] };
 
 const changesNotes = ({ added, removed }: ProposalPart) => added.length + removed.length > 0;
 
-function pickedView(byVariation: readonly (readonly ProposalPart[])[], picks: FakePicks, nameOf: NameOf): PickedView {
+function pickedView(byVariation: readonly (readonly FakePart[])[], picks: FakePicks, nameOf: NameOf): PickedView {
   const trackIds = [...new Set(byVariation.flat().map((part) => part.trackId))];
   const partOn = (trackId: number) => byVariation[pickOn(picks, trackId)]?.find((part) => part.trackId === trackId);
   const changes = (trackId: number) => byVariation.flat().some((part) => part.trackId === trackId && changesNotes(part));
   const rowOn = (trackId: number): PickRow => {
     const part = partOn(trackId);
-    const row = part ? rowOf(nameOf(trackId), part) : { name: nameOf(trackId), ...NO_CHANGE };
+    const row = part ? rowOf(nameOf(trackId), part) : { name: nameOf(trackId), ...NO_CHANGE, summary: "" };
     return { ...row, trackId, picked: pickOn(picks, trackId) };
   };
   const each = trackIds.map((trackId) => pickOn(picks, trackId));
   const first = each[0] ?? picks.every;
   return {
-    parts: trackIds.flatMap((trackId) => partOn(trackId) ?? []),
+    parts: trackIds.flatMap((trackId) => partOn(trackId) ?? []).map(asShown),
     tracks: trackIds.filter(changes).map(rowOn),
     pickedForAll: each.every((index) => index === first) ? first : null,
   };
 }
 
-const newProposal = (id: number, label: string, part: ProposalPart, nameOf: NameOf): ProposalView => ({
+const newProposal = (id: number, label: string, part: FakePart, nameOf: NameOf): ProposalView => ({
   id,
   variations: [{ label }],
   ...pickedView([[part]], PICK_THE_FIRST, nameOf),
@@ -447,6 +457,7 @@ const copyWrite = (copy: BarsCopy, track: string, into: number | null): NotesWri
   notes: "",
   variation: copy.variation,
   into,
+  summary: copy.summary,
 });
 
 export const settingsAsked = (changed: Partial<ProjectSettings>): ProjectSettings => ({
@@ -858,7 +869,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     writeCalls: [] as NotesWrite[],
     nextProposal: { range: { startTick: 0, endTick: 3_840 }, removed: [], added: [] } as Omit<ProposalPart, "trackId">,
     proposalTrack: 1,
-    partsOf: new Map<string, ProposalPart[]>(),
+    partsOf: new Map<string, FakePart[]>(),
     pickCalls: [] as { trackId: number | null; index: number }[],
     pickNamedCalls: [] as { track: string; variation: string }[],
     picks: PICK_THE_FIRST,
@@ -879,7 +890,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.writeCalls.push(write);
       if (fake.refuseWrite !== null) throw fake.refuseWrite;
       const label = write.variation ?? NO_LABEL;
-      const part: ProposalPart = { ...fake.nextProposal, trackId: idOfTrackNamed(project, write.track) ?? fake.proposalTrack };
+      const part: FakePart = { ...fake.nextProposal, trackId: idOfTrackNamed(project, write.track) ?? fake.proposalTrack, summary: write.summary };
       const open = fake.openProposal;
       fake.openProposal = open && write.into === open.id ? joined(open, label, part) : opened(label, part);
       return { summary: `Proposed ${part.added.length} notes.`, project: { ...project, proposal: fake.openProposal } };
@@ -913,7 +924,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async transformNotes(request: NotesTransform): Promise<WriteResult> {
       fake.transformCalls.push(request);
       if (fake.refuseTransform !== null) throw fake.refuseTransform;
-      fake.openProposal = opened(NO_LABEL, { ...fake.nextProposal, trackId: fake.proposalTrack });
+      fake.openProposal = opened(NO_LABEL, { ...fake.nextProposal, trackId: fake.proposalTrack, summary: request.summary });
       return { summary: "Proposed a transform.", project: { ...project, proposal: fake.openProposal } };
     },
     async acceptProposal(id: number): Promise<AcceptResult> {
@@ -1096,14 +1107,14 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     fake.setAside = [];
     fake.closed.clear();
   }
-  function joined(open: ProposalView, label: string, part: ProposalPart): ProposalView {
+  function joined(open: ProposalView, label: string, part: FakePart): ProposalView {
     const refusal = mixedLabelRefusal(open, label);
     if (refusal !== null) throw refusal;
     fake.partsOf.set(label, withPartFor(fake.partsOf.get(label) ?? [], part));
     const variations = withVariation(open.variations, label);
     return { ...open, variations, ...picksShown(variations), notApplied: null };
   }
-  function opened(label: string, part: ProposalPart): ProposalView {
+  function opened(label: string, part: FakePart): ProposalView {
     setOpenAside("replaced");
     fake.proposalsOpened += 1;
     fake.partsOf = new Map([[label, [part]]]);

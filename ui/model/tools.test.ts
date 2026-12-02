@@ -51,7 +51,7 @@ describe("the write_notes tool", () => {
     );
   });
 
-  const INPUT = { track: "Synth", start_bar: 1, end_bar: 2, notes: "1.1.000 C4 1/4 v100" };
+  const INPUT = { track: "Synth", start_bar: 1, end_bar: 2, notes: "1.1.000 C4 1/4 v100", summary: "A test change." };
   const OPEN_FROM_BEFORE = 7;
 
   it("proposes the notes, reports the proposal to the app and the summary to the model", async () => {
@@ -62,7 +62,7 @@ describe("the write_notes tool", () => {
     const result = await tool.run(INPUT);
 
     expect(bridge.writeCalls).toEqual([
-      { track: "Synth", startBar: 1, endBar: 2, notes: "1.1.000 C4 1/4 v100", variation: null, into: null },
+      { track: "Synth", startBar: 1, endBar: 2, notes: "1.1.000 C4 1/4 v100", variation: null, into: null, summary: "A test change." },
     ]);
     expect(result).toBe("Proposed 0 notes.");
     expect(proposed).toEqual([1]);
@@ -413,6 +413,7 @@ describe("the transform_notes tool", () => {
     step: "none",
     velocity: null,
     percent: null,
+    summary: "A test change.",
   };
   const SELECTED = [
     { clipId: 1, noteId: 4 },
@@ -424,7 +425,7 @@ describe("the transform_notes tool", () => {
     const transform = transformNotesTool(bridge, (project) => proposed.push(project.proposal?.id), () => selected);
     return { bridge, proposed, transform };
   };
-  const inBars = { notes: null, track: "Synth", startBar: 1, endBar: 2 };
+  const inBars = { notes: null, track: "Synth", startBar: 1, endBar: 2, summary: "A test change." };
 
   const EIGHTH_TICKS = 480;
 
@@ -449,10 +450,10 @@ describe("the transform_notes tool", () => {
   it("acts on the notes that were selected when asked to", async () => {
     const { bridge, transform } = tool();
 
-    await transform.run({ ...NOTHING, target: "selection", track: null, start_bar: null, end_bar: null, operation: "transpose", semitones: -12 });
+    await transform.run({ ...NOTHING, target: "selection", track: null, start_bar: null, end_bar: null, operation: "transpose", semitones: -12, summary: "A test change." });
 
     expect(bridge.transformCalls).toEqual([
-      { notes: SELECTED, track: null, startBar: null, endBar: null, transform: { type: "transpose", semitones: -12 } },
+      { notes: SELECTED, track: null, startBar: null, endBar: null, transform: { type: "transpose", semitones: -12 }, summary: "A test change." },
     ]);
   });
 
@@ -468,7 +469,7 @@ describe("the transform_notes tool", () => {
   it("refuses the selection when nothing was selected, saying to name bars", async () => {
     const { bridge, transform } = tool([]);
 
-    const refusal = transform.run({ ...NOTHING, target: "selection", operation: "transpose", semitones: 2 });
+    const refusal = transform.run({ ...NOTHING, target: "selection", operation: "transpose", semitones: 2, summary: "A test change." });
 
     await expect(refusal).rejects.toThrow(/nothing is selected.*bars/i);
     expect(bridge.transformCalls).toEqual([]);
@@ -495,7 +496,7 @@ describe("the transform_notes tool", () => {
       { ...NOTHING, operation: "set_velocity", velocity: 128 },
       { ...NOTHING, operation: "scale_velocity" },
       { ...NOTHING, operation: "scale_velocity", percent: 0 },
-      { ...NOTHING, operation: "transpose", semitones: 2, target: "everything" },
+      { ...NOTHING, operation: "transpose", semitones: 2, target: "everything", summary: "A test change." },
       { ...NOTHING, operation: "transpose", semitones: 2, track: null },
       { ...NOTHING, operation: "transpose", semitones: 2, start_bar: 0 },
       { ...NOTHING, operation: "transpose", semitones: 2, end_bar: null },
@@ -538,7 +539,7 @@ describe("the transform_notes tool", () => {
   it("has a schema strict tool use accepts", () => {
     const { inputSchema } = tool().transform.spec;
     expect(inputSchema).toMatchObject({
-      required: ["target", "track", "start_bar", "end_bar", "operation", "semitones", "step", "count", "velocity", "percent"],
+      required: ["target", "track", "start_bar", "end_bar", "operation", "semitones", "step", "count", "velocity", "percent", "summary"],
       additionalProperties: false,
     });
   });
@@ -1017,6 +1018,7 @@ describe("the transform_notes tool moving notes, changing their length, moving h
     count: null,
     velocity: null,
     percent: null,
+    summary: "A test change.",
     ...changed,
   });
   const SIXTEENTH_TICKS = 240;
@@ -1178,7 +1180,7 @@ describe("the copy_bars tool when asked to extend", () => {
     const OPEN_FROM_BEFORE = 7;
     const bridge = createFakeBridge();
     const tool = copyBarsTool(bridge, () => {}, { answering: () => null, open: () => OPEN_FROM_BEFORE });
-    const input = { track: "Synth", every_track: false, from_start_bar: 1, from_end_bar: 4, to_start_bar: 5, times: 1, variation: "busy" };
+    const input = { track: "Synth", every_track: false, from_start_bar: 1, from_end_bar: 4, to_start_bar: 5, times: 1, variation: "busy", summary: "A test change." };
 
     await tool.run({ ...input, extend: true });
     await tool.run({ ...input, extend: false });
@@ -1208,6 +1210,7 @@ describe("the copy_bars tool", () => {
     times: 3,
     variation: "",
     extend: false,
+    summary: "A test change.",
   };
 
   it("asks the core for the copy and joins the proposal this answer has started", async () => {
@@ -1218,8 +1221,8 @@ describe("the copy_bars tool", () => {
     await tool.run({ ...INPUT, track: "", every_track: true });
 
     expect(bridge.copyCalls).toEqual([
-      { track: "Synth", fromStartBar: 1, fromEndBar: 4, toStartBar: 5, times: 3, variation: null, into: 1 },
-      { track: null, fromStartBar: 1, fromEndBar: 4, toStartBar: 5, times: 3, variation: null, into: 1 },
+      { track: "Synth", fromStartBar: 1, fromEndBar: 4, toStartBar: 5, times: 3, variation: null, into: 1, summary: "A test change." },
+      { track: null, fromStartBar: 1, fromEndBar: 4, toStartBar: 5, times: 3, variation: null, into: 1, summary: "A test change." },
     ]);
   });
 
@@ -1582,9 +1585,9 @@ describe("a field of a tool that is not in use", () => {
       return { done: ["changed"], selection: null };
     };
 
-    await writeNotesTool(bridge, () => {}).run({ track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 C4 1/4 v100" });
-    await copyBarsTool(bridge, () => {}).run({ track: "Synth", from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1 });
-    await transformNotesTool(bridge, () => {}, () => [{ clipId: 1, noteId: 1 }]).run({ target: "selection", operation: "transpose", semitones: 12 });
+    await writeNotesTool(bridge, () => {}).run({ track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 C4 1/4 v100", summary: "A test change." });
+    await copyBarsTool(bridge, () => {}).run({ track: "Synth", from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, summary: "A test change." });
+    await transformNotesTool(bridge, () => {}, () => [{ clipId: 1, noteId: 1 }]).run({ target: "selection", operation: "transpose", semitones: 12, summary: "A test change." });
     await setViewTool(createFakeBridge(), onView).run({ grid: "1/8" });
     await setNotesBehindTool(createFakeBridge(), onView).run({ all: "on" });
     const listed = await setAsideProposalsTool(bridge, () => {}).run({ operation: "list" });
@@ -1612,6 +1615,7 @@ describe("a field of a tool that is not in use", () => {
       count: UNUSED_NUMBER,
       velocity: UNUSED_NUMBER,
       percent: UNUSED_NUMBER,
+      summary: "A test change.",
     });
     await setProjectTool(bridge, () => {}).run({
       length_bars: 8,
@@ -1633,10 +1637,11 @@ describe("a field of a tool that is not in use", () => {
       times: 1,
       variation: NO_TEXT,
       extend: false,
+      summary: "A test change.",
     });
 
     expect(bridge.transformCalls).toEqual([
-      { notes: [{ clipId: 1, noteId: 1 }], track: null, startBar: null, endBar: null, transform: { type: "transpose", semitones: 12 } },
+      { notes: [{ clipId: 1, noteId: 1 }], track: null, startBar: null, endBar: null, transform: { type: "transpose", semitones: 12 }, summary: "A test change." },
     ]);
     expect(bridge.settingsCalls).toEqual([settingsAsked({ lengthBars: 8 })]);
     expect(bridge.trackChanges).toEqual([{ type: "add", name: null, sound: "bass" }]);
@@ -1683,6 +1688,7 @@ describe("a field of a tool that is not in use", () => {
       count: UNUSED_NUMBER,
       velocity: UNUSED_NUMBER,
       percent: UNUSED_NUMBER,
+      summary: "A test change.",
     };
     const tool = transformNotesTool(bridge, () => {}, () => []);
 
@@ -1690,8 +1696,8 @@ describe("a field of a tool that is not in use", () => {
     await tool.run({ ...onBars, operation: "move", step: "1/16", count: -2 });
 
     expect(bridge.transformCalls).toEqual([
-      { notes: null, track: "Synth", startBar: 1, endBar: 2, transform: { type: "scaleVelocity", percent: 80 } },
-      { notes: null, track: "Synth", startBar: 1, endBar: 2, transform: { type: "move", ticks: -480 } },
+      { notes: null, track: "Synth", startBar: 1, endBar: 2, transform: { type: "scaleVelocity", percent: 80 }, summary: "A test change." },
+      { notes: null, track: "Synth", startBar: 1, endBar: 2, transform: { type: "move", ticks: -480 }, summary: "A test change." },
     ]);
   });
 
@@ -1760,7 +1766,7 @@ describe("the pick_variation tool", () => {
     const bridge = createFakeBridge();
     bridge.nextProposal = { ...bridge.nextProposal, added: [{ pitch: 60, startTick: 0, durationTicks: 240, velocity: 100 }] };
     for (const variation of ["busy", "sparse"]) {
-      await bridge.writeNotes({ track: "Synth", startBar: 1, endBar: 1, notes: "", variation, into: bridge.openProposal?.id ?? null });
+      await bridge.writeNotes({ track: "Synth", startBar: 1, endBar: 1, notes: "", variation, into: bridge.openProposal?.id ?? null, summary: "" });
     }
     const picked: (number | null | undefined)[] = [];
     const pick = pickVariationTool(bridge, (project) => picked.push(project.proposal?.pickedForAll));
@@ -1809,7 +1815,7 @@ describe("the set_aside_proposals tool", () => {
 
   async function setAsideTwice(bridge: ReturnType<typeof createFakeBridge>) {
     for (const bar of [1, 2]) {
-      await bridge.writeNotes({ track: "Synth", startBar: bar, endBar: bar, notes: "", variation: null, into: null });
+      await bridge.writeNotes({ track: "Synth", startBar: bar, endBar: bar, notes: "", variation: null, into: null, summary: "" });
       await bridge.rejectProposal();
     }
   }
@@ -1859,7 +1865,7 @@ describe("the set_aside_proposals tool", () => {
 
   it("brings back a set-aside transform as it brings back a write", async () => {
     const { bridge, setAside, broughtBack } = tool();
-    await bridge.transformNotes({ notes: null, track: "Synth", startBar: 1, endBar: 1, transform: { type: "transpose", semitones: 2 } });
+    await bridge.transformNotes({ notes: null, track: "Synth", startBar: 1, endBar: 1, transform: { type: "transpose", semitones: 2 }, summary: "" });
     await bridge.rejectProposal();
 
     const answer = await setAside.run(bringBack(1));
@@ -1931,4 +1937,50 @@ describe("the set_aside_proposals tool", () => {
       additionalProperties: false,
     });
   });
+});
+
+describe("the summary each proposing tool takes for the track it changes", () => {
+  const SAID = "A four-on-the-floor kick with off-beat hats, busier in bar 8.";
+  const WRITE = { track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 C4 1/4 v100", variation: "", extend: false };
+  const COPY = { track: "Synth", every_track: false, from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, variation: "", extend: false };
+  const TRANSFORM = { target: "bars", track: "Synth", start_bar: 1, end_bar: 1, operation: "transpose", semitones: 2, step: "none", count: 0, velocity: 0, percent: 0 };
+  const proposing = () => {
+    const bridge = createFakeBridge();
+    return {
+      bridge,
+      tools: {
+        write_notes: { tool: writeNotesTool(bridge, () => {}), input: WRITE, calls: () => bridge.writeCalls },
+        copy_bars: { tool: copyBarsTool(bridge, () => {}), input: COPY, calls: () => bridge.copyCalls },
+        transform_notes: { tool: transformNotesTool(bridge, () => {}, () => []), input: TRANSFORM, calls: () => bridge.transformCalls },
+      },
+    };
+  };
+
+  for (const name of ["write_notes", "copy_bars", "transform_notes"] as const) {
+    it(`${name} sends the summary, trimmed, with the proposal`, async () => {
+      const { tool, input, calls } = proposing().tools[name];
+
+      await tool.run({ ...input, summary: `  ${SAID} ` });
+
+      expect(calls().map((call) => call.summary)).toEqual([SAID]);
+    });
+
+    it(`${name} refuses a call without a summary, or with a blank one, saying what to give, and proposes nothing`, async () => {
+      const { tool, input, calls } = proposing().tools[name];
+
+      for (const summary of [undefined, "", "   ", 3]) {
+        await expect(tool.run({ ...input, summary })).rejects.toThrow(
+          `INVALID_INPUT: ${name} needs summary: one or two sentences in plain words on what this changes in the music on the track`,
+        );
+      }
+      expect(calls()).toEqual([]);
+    });
+
+    it(`${name} requires the summary in its schema, as plain text, and is not strict`, () => {
+      const { spec } = proposing().tools[name].tool;
+
+      expect(spec.strict).toBe(false);
+      expect(spec.inputSchema).toMatchObject({ required: expect.arrayContaining(["summary"]), properties: { summary: { type: "string" } } });
+    });
+  }
 });

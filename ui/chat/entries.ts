@@ -189,7 +189,7 @@ export const whySetAsideInWords = (why: WhySetAside) => WHY_IN_WORDS[why];
 export const BROUGHT_BACK = "Brought back a proposal from earlier.";
 
 export const changedRows = (rows: readonly PickRow[]): TrackRow[] =>
-  rows.filter((row) => row.notes > 0).map(({ name, notes, kinds }) => ({ name, notes, kinds }));
+  rows.filter((row) => row.notes > 0).map(({ name, notes, kinds, summary }) => ({ name, notes, kinds, summary }));
 
 export const keptTracks = (kept: SetAsideView): readonly TrackRow[] => changedRows(kept.tracks);
 
@@ -225,7 +225,7 @@ const keptAsSaved = ({ id, pickedForAll, variations, tracks }: ProposalView | Se
   id,
   pickedForAll,
   variations.map((variation) => variation.label),
-  tracks.map(({ trackId, picked, name, notes, kinds }) => [trackId, picked, name, notes, kinds]),
+  tracks.map(({ trackId, picked, name, notes, kinds, summary }) => [trackId, picked, name, notes, kinds, summary]),
 ];
 
 export const whatIsKeptWithTheChat = (open: ProposalView | null, setAside: readonly SetAsideView[]): string =>

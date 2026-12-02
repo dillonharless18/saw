@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import type { Hearing, KindCount, KindOfChangeView, PickRow, ProposalView, SetAsideView, TrackId, TrackRow, VariationView } from "../bridge";
 import {
@@ -74,11 +74,26 @@ function TrackList({ count, children }: { count: number; children: ReactNode }) 
   ) : null;
 }
 
+function RowSummary({ summary }: { summary: string }) {
+  const [opened, setOpened] = useState(false);
+  return (
+    <button
+      type="button"
+      className={`proposal-row-summary${opened ? " is-opened" : ""}`}
+      aria-expanded={opened}
+      onClick={() => setOpened(!opened)}
+    >
+      {summary}
+    </button>
+  );
+}
+
 function TrackRowItem({ row, kinds, children }: { row: TrackRow; kinds: readonly KindOfChangeView[]; children?: ReactNode }) {
   return (
     <li>
-      <span>{rowInWords(kinds, row)}</span>
+      <span className="proposal-row-counts">{rowInWords(kinds, row)}</span>
       {children}
+      {row.summary && <RowSummary summary={row.summary} />}
     </li>
   );
 }

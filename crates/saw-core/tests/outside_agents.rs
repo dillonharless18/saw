@@ -73,7 +73,7 @@ fn an_apps_writes_join_one_proposal_until_it_says_it_is_finished() {
 fn an_apps_copy_joins_its_open_proposal_whatever_into_the_request_names() {
     let mut s = synth_with_notes_in_bars_3_and_4().session;
     let id = written_by(&mut s, CURSOR, 1);
-    let copy = BarsCopy { track: Some("Synth"), from_start_bar: 3, from_end_bar: 3, to_start_bar: 2, times: 1, variation: None, into: None };
+    let copy = BarsCopy { track: Some("Synth"), from_start_bar: 3, from_end_bar: 3, to_start_bar: 2, times: 1, variation: None, into: None, summary: "" };
 
     let copied = s.outside_agent(CURSOR).copy_bars(copy).unwrap();
 
@@ -147,7 +147,7 @@ fn an_apps_transform_opens_a_new_proposal_of_its_own() {
     let written = written_by(&mut s, CURSOR, 1);
     let bar_3 = TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 3 };
 
-    let transformed = s.outside_agent(CURSOR).transform_notes(bar_3, Transform::Transpose { semitones: 2 }).unwrap().id;
+    let transformed = s.outside_agent(CURSOR).transform_notes(bar_3, Transform::Transpose { semitones: 2 }, "").unwrap().id;
 
     assert_ne!(transformed, written);
     assert_eq!(s.proposal().unwrap().by, app(CURSOR));

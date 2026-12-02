@@ -41,6 +41,7 @@ pub struct Part {
     pub paired: Vec<(NoteRef, Note)>,
     pub track_name: String,
     pub changed: Changed,
+    pub summary: String,
 }
 
 impl Part {
@@ -68,8 +69,13 @@ impl Part {
             paired,
             track_name: track.name.clone(),
             changed: Changed::default(),
+            summary: String::new(),
         }
         .retallied(taken)
+    }
+
+    pub(crate) fn summarised(self, summary: &str) -> Part {
+        Part { summary: summary.to_string(), ..self }
     }
 
     pub(crate) fn retallied(self, taken: &[TimelineNote]) -> Part {
@@ -136,6 +142,17 @@ fn commands_of<'a>(parts: impl IntoIterator<Item = &'a Part>) -> Vec<Command> {
     parts.into_iter().flat_map(Part::commands).collect()
 }
 
+pub(crate) fn summary_after(earlier: String, later: String) -> String {
+    if later.is_empty() { earlier } else { later }
+}
+
+fn summary_of_copy<'a>(given: &'a str, of_every_track: bool, earlier: Option<&'a str>) -> &'a str {
+    match earlier {
+        Some(earlier) if of_every_track && !earlier.is_empty() => earlier,
+        _ => given,
+    }
+}
+
 pub(crate) fn stretches_joined(earlier: &[(u64, u64)], later: &[(u64, u64)]) -> Vec<(u64, u64)> {
     let mut all: Vec<(u64, u64)> = earlier.iter().chain(later).copied().collect();
     all.sort_unstable();
@@ -157,6 +174,14 @@ pub struct Variation {
 impl Variation {
     pub(crate) fn of(label: String, part: Part) -> Variation {
         Variation { label, parts: vec![part] }
+    }
+
+    fn summarised(self, summary: &str) -> Variation {
+        Variation { label: self.label, parts: self.parts.into_iter().map(|part| part.summarised(summary)).collect() }
+    }
+
+    fn summary_on(&self, track: TrackId) -> Option<&str> {
+        self.parts.iter().find(|part| part.track == track).map(|part| part.summary.as_str())
     }
 
     pub(crate) fn with_parts(&self, parts: impl Iterator<Item = Part>) -> Variation {
@@ -283,6 +308,7 @@ pub struct NotesWrite<'a> {
     pub notes: &'a str,
     pub variation: Option<&'a str>,
     pub into: Option<u32>,
+    pub summary: &'a str,
 }
 
 impl<'a> NotesWrite<'a> {
@@ -294,6 +320,7 @@ impl<'a> NotesWrite<'a> {
             notes,
             variation: None,
             into: None,
+            summary: "",
         }
     }
 }
@@ -751,6 +778,7 @@ pub struct BarsCopy<'a> {
     pub times: u32,
     pub variation: Option<&'a str>,
     pub into: Option<u32>,
+    pub summary: &'a str,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -879,6 +907,10 @@ struct CopiedPart {
 }
 
 impl CopiedPart {
+    fn summarised(self, summary: &str) -> CopiedPart {
+        CopiedPart { part: self.part.summarised(summary), ..self }
+    }
+
     fn filled(&self) -> Option<(String, usize)> {
         (!self.part.added.is_empty()).then(|| (self.name.clone(), self.part.added.len()))
     }
@@ -1995,9 +2027,10 @@ impl Session {
         if gained > MAX_NOTES_GAINED {
             return Err(CopyError::Proposal(NotProposed::TooManyNotes { gained }.into()));
         }
+        let summary_on = |track| summary_of_copy(copy.summary, copy.track.is_none(), joined.and_then(|joined| joined.summary_on(track)));
         let copied: Vec<CopiedPart> = tracks
             .into_iter()
-            .filter_map(|track| self.copied_part(track, &span, &proposed, &there_now))
+            .filter_map(|track| self.copied_part(track, &span, &proposed, &there_now).map(|copied| copied.summarised(summary_on(track))))
             .collect();
         if copied.is_empty() {
             return Err(CopyError::NothingToCopy {
@@ -2169,12 +2202,16 @@ impl Session {
     }
 
     pub fn transform_notes(&mut self, target: TransformTarget, transform: Transform) -> Result<&Proposal, TransformError> {
-        self.transform_notes_by(target, transform, ASSISTANT)
+        self.transform_notes_with_summary(target, transform, "")
     }
 
-    pub(crate) fn transform_notes_by(&mut self, target: TransformTarget, transform: Transform, by: &Proposer) -> Result<&Proposal, TransformError> {
+    pub fn transform_notes_with_summary(&mut self, target: TransformTarget, transform: Transform, summary: &str) -> Result<&Proposal, TransformError> {
+        self.transform_notes_by(target, transform, summary, ASSISTANT)
+    }
+
+    pub(crate) fn transform_notes_by(&mut self, target: TransformTarget, transform: Transform, summary: &str, by: &Proposer) -> Result<&Proposal, TransformError> {
         self.end_drag();
-        let variation = self.project.transformed(target, transform)?;
+        let variation = self.project.transformed(target, transform)?.summarised(summary);
         let variation = self.tried(variation)?;
         Ok(self.open_proposal(variation, by))
     }
@@ -2203,7 +2240,7 @@ impl Session {
         if taken.is_empty() && added.is_empty() {
             return Err(WriteError::NothingToChange { bars: bars_in_words });
         }
-        let part = Part::taking_bars(track, ticks, &taken, added);
+        let part = Part::taking_bars(track, ticks, &taken, added).summarised(write.summary);
         let variation = Variation::of(write.variation.unwrap_or(PLAIN).to_string(), part);
         Ok(self.tried(variation)?)
     }
@@ -2363,6 +2400,7 @@ mod tests {
             paired: Vec::new(),
             track_name: name.to_string(),
             changed,
+            summary: String::new(),
         }
     }
 
@@ -2618,6 +2656,7 @@ mod tests {
             times: 1,
             variation,
             into: Some(id),
+            summary: "",
         }
     }
 

@@ -11,7 +11,7 @@ const WROTE_BAR_1 = "I wrote bar 1.";
 const writeBarOne: ToolCall = {
   id: "w1",
   name: "write_notes",
-  input: { track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 D3 1/8 v100", variation: "", extend: false },
+  input: { track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 D3 1/8 v100", variation: "", extend: false, summary: "A test change." },
 };
 
 export const PROPOSES_BAR_1: Script[] = [asks(writeBarOne), says(WROTE_BAR_1)];

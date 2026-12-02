@@ -19,7 +19,7 @@ const transformCall = (id: string, input: object): ToolCall => ({
   name: "transform_notes",
   input: { track: null, start_bar: null, end_bar: null, semitones: null, step: "none", velocity: null, percent: null, ...input },
 });
-const upAFifth = transformCall("t1", { target: "selection", operation: "transpose", semitones: FIFTH });
+const upAFifth = transformCall("t1", { target: "selection", operation: "transpose", semitones: FIFTH, summary: "A test change." });
 const transposes: Script[] = [asks(upAFifth), says("I moved them up a fifth.")];
 
 async function renderApp(scripts: Script[] = transposes, scripted?: ModelProvider) {
@@ -78,7 +78,7 @@ describe("a transform Claude makes", () => {
     await screen.findByText("I moved them up a fifth.");
 
     expect(bridge.transformCalls).toEqual([
-      { notes: [ref(low)], track: null, startBar: null, endBar: null, transform: { type: "transpose", semitones: FIFTH } },
+      { notes: [ref(low)], track: null, startBar: null, endBar: null, transform: { type: "transpose", semitones: FIFTH }, summary: "A test change." },
     ]);
     expect(bridge.writeCalls).toEqual([]);
     expect(bridge.commands).toEqual([]);
@@ -148,7 +148,7 @@ describe("a transform Claude makes", () => {
 
   it("lets Claude put right a transform the core refuses", async () => {
     const { bridge, canvas, user } = await renderApp([
-      asks(transformCall("t1", { target: "selection", operation: "transpose", semitones: 80 })),
+      asks(transformCall("t1", { target: "selection", operation: "transpose", semitones: 80, summary: "A test change." })),
       says("That is too far; I left them where they are."),
     ]);
     bridge.refuseTransform = "nothing was proposed: that would take D3 at 1.1.000 above the highest note there is (G9).";

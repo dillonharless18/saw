@@ -24,6 +24,28 @@ pub fn read_region(fields: Fields, said: &str) -> Result<BarsAsked, String> {
     }
 }
 
+pub const SUMMARY_EXAMPLE: &str = "A four-on-the-floor kick with off-beat hats, busier in bar 8.";
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Summarised<Asked> {
+    #[serde(flatten)]
+    pub asked: Asked,
+    pub summary: String,
+}
+
+fn summary_needs(tool: &str) -> String {
+    format!(
+        "INVALID_INPUT: {tool} needs summary: one or two sentences in plain words on what this changes in the music on the \
+         track, for example \"{SUMMARY_EXAMPLE}\", never a count of notes."
+    )
+}
+
+fn summarised<Asked>(tool: &str, fields: Fields, said: &str, asked: Result<Asked, String>) -> Result<Summarised<Asked>, String> {
+    let asked = asked?;
+    let summary = fields.needed("summary", name).map(trimmed).ok_or_else(|| refused_quoting(&summary_needs(tool), said))?;
+    Ok(Summarised { asked, summary })
+}
+
 fn label(fields: Fields) -> Option<Option<String>> {
     fields.optional("variation", text).map(|label| label.map(trimmed))
 }
@@ -42,8 +64,8 @@ pub struct WriteAsked {
 const WRITE_NOTES_NEEDS: &str = "INVALID_INPUT: write_notes needs track (text), start_bar and end_bar (whole numbers from 1), \
 notes (text, one note per line), variation (a short label, or empty for none) and extend (true or false).";
 
-pub fn write_notes(fields: Fields, said: &str) -> Result<WriteAsked, String> {
-    write_asked(fields).ok_or_else(|| refused_quoting(WRITE_NOTES_NEEDS, said))
+pub fn write_notes(fields: Fields, said: &str) -> Result<Summarised<WriteAsked>, String> {
+    summarised("write_notes", fields, said, write_asked(fields).ok_or_else(|| refused_quoting(WRITE_NOTES_NEEDS, said)))
 }
 
 fn write_asked(fields: Fields) -> Option<WriteAsked> {
@@ -77,8 +99,8 @@ fn copy_bars_needs() -> String {
     )
 }
 
-pub fn copy_bars(fields: Fields, said: &str) -> Result<CopyAsked, String> {
-    copy_asked(fields).ok_or_else(|| refused_quoting(&copy_bars_needs(), said))
+pub fn copy_bars(fields: Fields, said: &str) -> Result<Summarised<CopyAsked>, String> {
+    summarised("copy_bars", fields, said, copy_asked(fields).ok_or_else(|| refused_quoting(&copy_bars_needs(), said)))
 }
 
 fn track_unless_every_track(fields: Fields) -> Option<Option<String>> {
@@ -241,8 +263,8 @@ fn transform_notes_needs() -> String {
     )
 }
 
-pub fn transform_notes(fields: Fields, said: &str) -> Result<NotesTransformAsked, String> {
-    transform_asked(fields).ok_or_else(|| refused_quoting(&transform_notes_needs(), said))
+pub fn transform_notes(fields: Fields, said: &str) -> Result<Summarised<NotesTransformAsked>, String> {
+    summarised("transform_notes", fields, said, transform_asked(fields).ok_or_else(|| refused_quoting(&transform_notes_needs(), said)))
 }
 
 fn transform_of(fields: Fields) -> Option<TransformAsked> {

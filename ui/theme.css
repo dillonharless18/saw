@@ -315,6 +315,26 @@ button:disabled {
   gap: 4px 8px;
 }
 
+.proposal-row-summary {
+  flex-basis: 100%;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.proposal-row-summary.is-opened {
+  white-space: normal;
+  overflow: visible;
+}
+
 .proposal-tabs,
 .proposal-row-picks {
   display: flex;

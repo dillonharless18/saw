@@ -614,8 +614,8 @@ mod chat {
 
     fn rows_of_the_busy_take() -> Vec<PastTrackChange> {
         vec![
-            PastTrackChange { name: "Bass “low”".to_string(), notes: 8, kinds: vec![kind("new", 8)] },
-            PastTrackChange { name: "Drums".to_string(), notes: 4, kinds: vec![kind("moved", 3), kind("louder", 2)] },
+            PastTrackChange { name: "Bass “low”".to_string(), notes: 8, kinds: vec![kind("new", 8)], summary: String::new() },
+            PastTrackChange { name: "Drums".to_string(), notes: 4, kinds: vec![kind("moved", 3), kind("louder", 2)], summary: String::new() },
         ]
     }
 
@@ -687,6 +687,36 @@ mod chat {
         let card = PastProposal::SetAside { id: kept[0].proposal.id };
         conversation.push(ChatEntry { proposal: Some(card), ..says(Speaker::Claude, "Two takes on bar 4.") });
         conversation
+    }
+
+    #[test]
+    fn an_accepted_cards_track_summaries_are_saved_and_come_back() {
+        let folder = song_folder("chat-summaries");
+        let mut tracks = rows_of_the_busy_take();
+        tracks[0].summary = "Eighth-note roots, low under the chords.".to_string();
+        let conversation = with_the_busy_take_broken_down_as(tracks);
+
+        storage::save_chat(&folder, &conversation, &[]).unwrap();
+
+        assert!(fs::read_to_string(folder.join("chat.json")).unwrap().contains("\"summary\": \"Eighth-note roots, low under the chords.\""));
+        assert_eq!(storage::open_chat(&folder).unwrap().entries, conversation);
+    }
+
+    #[test]
+    fn a_chat_saved_before_summaries_opens_with_none_on_its_cards_and_its_set_aside_proposals() {
+        let folder = song_folder("chat-before-summaries");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("chat.json"), include_str!("fixtures/chat-v2.json")).unwrap();
+
+        let opened = storage::open_chat(&folder).unwrap();
+
+        let card_summaries = opened.entries.iter().filter_map(|entry| match &entry.proposal {
+            Some(PastProposal::Accepted { tracks, .. }) => Some(tracks.iter().map(|row| row.summary.clone())),
+            _ => None,
+        });
+        let kept_summaries = opened.set_aside.iter().flat_map(|kept| &kept.proposal.variations).flat_map(|variation| variation.parts.iter().map(|part| part.summary.clone()));
+        assert!(card_summaries.flatten().chain(kept_summaries).all(|summary| summary.is_empty()));
+        assert!(!opened.set_aside.is_empty());
     }
 
     #[test]
@@ -805,7 +835,7 @@ mod chat {
     }
 
     fn one_accepted_card_of(rows: usize, kinds_in_the_first: usize) -> Vec<ChatEntry> {
-        let row = PastTrackChange { name: String::new(), notes: 0, kinds: Vec::new() };
+        let row = PastTrackChange { name: String::new(), notes: 0, kinds: Vec::new(), summary: String::new() };
         let mut tracks = vec![row; rows];
         tracks[0].kinds = vec![kind("new", 0); kinds_in_the_first];
         let proposal = PastProposal::Accepted { variation: None, added: 0, undone: false, tracks };

@@ -83,21 +83,22 @@ describe("asking the core what a tool call asks for", () => {
 describe("the notes transform_notes acts on", () => {
   const TRANSPOSE = { type: "transpose", semitones: 7 } as const;
   const SELECTED = [{ clipId: 1, noteId: 2 }];
+  const summary = "The synth up a fifth.";
 
-  it("are the bars of the track the core read", () => {
-    expect(notesToTransform({ target: "bars", track: "Synth", startBar: 2, endBar: 3, transform: TRANSPOSE }, SELECTED)).toEqual({
-      request: { notes: null, track: "Synth", startBar: 2, endBar: 3, transform: TRANSPOSE },
+  it("are the bars of the track the core read, with its summary", () => {
+    expect(notesToTransform({ target: "bars", track: "Synth", startBar: 2, endBar: 3, transform: TRANSPOSE, summary }, SELECTED)).toEqual({
+      request: { notes: null, track: "Synth", startBar: 2, endBar: 3, transform: TRANSPOSE, summary },
     });
   });
 
-  it("are a copy of the notes selected, for the selection", () => {
-    const checked = notesToTransform({ target: "selection", transform: TRANSPOSE }, SELECTED);
-    expect(checked).toEqual({ request: { notes: SELECTED, track: null, startBar: null, endBar: null, transform: TRANSPOSE } });
+  it("are a copy of the notes selected, for the selection, with its summary", () => {
+    const checked = notesToTransform({ target: "selection", transform: TRANSPOSE, summary }, SELECTED);
+    expect(checked).toEqual({ request: { notes: SELECTED, track: null, startBar: null, endBar: null, transform: TRANSPOSE, summary } });
     expect("request" in checked && checked.request.notes).not.toBe(SELECTED);
   });
 
   it("are refused, saying to name bars, for the selection when nothing is selected", () => {
-    expect(refusalOf(notesToTransform({ target: "selection", transform: TRANSPOSE }, []))).toBe(
+    expect(refusalOf(notesToTransform({ target: "selection", transform: TRANSPOSE, summary }, []))).toBe(
       'INVALID_INPUT: nothing is selected, so there is no selection to transform. Use target "bars" with a track and a range of bars.',
     );
   });

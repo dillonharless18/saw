@@ -12,14 +12,14 @@ afterEach(cleanup);
 const NOTHING_KEPT: KeptFromEarlier = { setAside: [], broughtBack: new Set(), seen: NO_ROWS_SEEN, onBringBack: nothing };
 
 const BUSY: TrackRow[] = [
-  { name: "Bass", notes: 4, kinds: [{ kind: "moved", notes: 3 }, { kind: "louder", notes: 2 }] },
-  { name: "Drums", notes: 2, kinds: [{ kind: "pad", notes: 2 }] },
+  { name: "Bass", notes: 4, kinds: [{ kind: "moved", notes: 3 }, { kind: "louder", notes: 2 }], summary: "" },
+  { name: "Drums", notes: 2, kinds: [{ kind: "pad", notes: 2 }], summary: "" },
 ];
-const SPARSE: TrackRow[] = [{ name: "Bass", notes: 1, kinds: [{ kind: "removed", notes: 1 }] }];
+const SPARSE: TrackRow[] = [{ name: "Bass", notes: 1, kinds: [{ kind: "removed", notes: 1 }], summary: "" }];
 
 const BASS = 2;
 const DRUMS = 3;
-const picked = (row: TrackRow, trackId: number, index: number): PickRow => ({ ...row, trackId, picked: index });
+const picked = (row: TrackRow, trackId: number, index: number): PickRow => ({ ...row, trackId, picked: index, summary: row.summary ?? "" });
 const DRUMS_UNCHANGED: TrackRow = { name: "Drums", notes: 0, kinds: [] };
 const PICKS: Record<string, { pickedForAll: number | null; tracks: PickRow[] }> = {
   busy: { pickedForAll: 0, tracks: [picked(BUSY[0], BASS, 0), picked(BUSY[1], DRUMS, 0)] },

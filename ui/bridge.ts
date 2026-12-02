@@ -198,6 +198,7 @@ export interface TrackRow {
   name: string;
   notes: number;
   kinds: KindCount[];
+  summary?: string;
 }
 
 export interface KindCount {
@@ -229,6 +230,7 @@ export interface VariationView {
 export interface PickRow extends TrackRow {
   trackId: TrackId;
   picked: number;
+  summary: string;
 }
 
 export interface ProposalPart {
@@ -281,6 +283,7 @@ export interface NotesWrite {
   notes: string;
   variation?: string | null;
   into?: ProposalId | null;
+  summary: string;
 }
 
 export interface BarsCopy {
@@ -291,6 +294,7 @@ export interface BarsCopy {
   times: number;
   variation: string | null;
   into: ProposalId | null;
+  summary: string;
 }
 
 export interface MixChange {
@@ -327,7 +331,7 @@ interface NotesInBarsOfATrack {
   endBar: number;
 }
 
-export type NotesTransform = (SelectedNotes | NotesInBarsOfATrack) & { transform: NoteTransform };
+export type NotesTransform = (SelectedNotes | NotesInBarsOfATrack) & { transform: NoteTransform; summary: string };
 
 export interface WriteResult {
   summary: string;

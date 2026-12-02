@@ -44,6 +44,7 @@ fn copy_bar_3_to_bar_4() -> BarsCopy<'static> {
         times: 1,
         variation: None,
         into: None,
+        summary: "",
     }
 }
 

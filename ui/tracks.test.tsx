@@ -182,7 +182,7 @@ describe("a selection never outlives its track being shown", () => {
   it("cannot be acted on once another track is showing, whatever put it there", async () => {
     const bridge = createFakeBridge(twoTracks);
     bridge.proposalTrack = BASS;
-    const write = { id: "w1", name: "write_notes", input: { track: "Bass", start_bar: 1, end_bar: 1, notes: "", variation: null, extend: false } };
+    const write = { id: "w1", name: "write_notes", input: { track: "Bass", start_bar: 1, end_bar: 1, notes: "", variation: null, extend: false, summary: "A test change." } };
     const provider = createScriptedProvider(asks(write), says("A bassline."));
     const canvas = await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
     const user = userEvent.setup();
@@ -238,7 +238,7 @@ describe("a proposal for a track that is not showing", () => {
   it("brings that track into view", async () => {
     const bridge = createFakeBridge(twoTracks);
     bridge.proposalTrack = BASS;
-    const write = { id: "w1", name: "write_notes", input: { track: "Bass", start_bar: 1, end_bar: 1, notes: "", variation: null, extend: false } };
+    const write = { id: "w1", name: "write_notes", input: { track: "Bass", start_bar: 1, end_bar: 1, notes: "", variation: null, extend: false, summary: "A test change." } };
     const provider = createScriptedProvider(asks(write), says("A bassline."));
     await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
     const user = userEvent.setup();
@@ -360,7 +360,7 @@ describe("a proposal that changes several tracks", () => {
   const writes = (track: string, id: string, variation: string | null = null) => ({
     id,
     name: "write_notes",
-    input: { track, start_bar: 1, end_bar: 1, notes: "", variation, extend: false },
+    input: { track, start_bar: 1, end_bar: 1, notes: "", variation, extend: false, summary: "A test change." },
   });
   const tracksMarkedAsChangedByTheProposal = () =>
     within(trackList())

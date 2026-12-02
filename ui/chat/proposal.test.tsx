@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ModelEvent, ModelProvider, ToolCall } from "../model/provider";
-import { rowsOn } from "../testing/cardRows";
+import { answersOn, rowsOn } from "../testing/cardRows";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { answerDiscardPrompt } from "../testing/discardPrompt";
 import { renderLoaded } from "../testing/renderLoaded";
@@ -19,7 +19,7 @@ const BUSIER = "1.1.000 D3 1/8 v100\n1.1.480 F3 1/8 v90";
 const writeCall: ToolCall = {
   id: "w1",
   name: "write_notes",
-  input: { track: "Synth", start_bar: 1, end_bar: 1, notes: BUSIER },
+  input: { track: "Synth", start_bar: 1, end_bar: 1, notes: BUSIER, summary: "A test change." },
 };
 const proposes: Script[] = [asks(writeCall), says("I doubled the rhythm in bar 1.")];
 
@@ -65,7 +65,7 @@ describe("an edit Claude makes", () => {
     const card = await askForEdit(user);
 
     expect(bridge.writeCalls).toEqual([
-      { track: "Synth", startBar: 1, endBar: 1, notes: BUSIER, variation: null, into: null },
+      { track: "Synth", startBar: 1, endBar: 1, notes: BUSIER, variation: null, into: null, summary: "A test change." },
     ]);
     expect(toolNamesOffered(provider.requests[0])).toEqual(TOOLS_OFFERED_IN_ORDER);
     const toolResultsClaudeIsGiven = provider.requests[1].messages.at(-1);
@@ -91,7 +91,7 @@ describe("an edit Claude makes", () => {
 
     expect(bridge.acceptCalls).toEqual([1]);
     expect(await within(card).findByText(/Accepted/)).toBeTruthy();
-    expect(within(card).queryByRole("button")).toBeNull();
+    expect(answersOn(card)).toEqual([]);
     expect(bridge.rejectCalls).toBe(0);
   });
 
@@ -137,7 +137,7 @@ describe("an edit Claude makes", () => {
     expect(bridge.acceptCalls).toEqual([1, 1]);
     expect(await within(card).findByText(/Accepted/)).toBeTruthy();
     expect(within(card).queryByText(/Could not be applied/)).toBeNull();
-    expect(within(card).queryByRole("button")).toBeNull();
+    expect(answersOn(card)).toEqual([]);
   });
 
   it("that could not be applied is explained to Claude, who is told it is still open and how to offer it again", () => {
@@ -165,7 +165,7 @@ describe("an edit Claude makes", () => {
 
     expect(bridge.rejectCalls).toBe(1);
     expect(await within(card).findByText("Rejected")).toBeTruthy();
-    expect(within(card).getAllByRole("button").map((button) => button.textContent)).toEqual(["Bring back"]);
+    expect(answersOn(card).map((button) => button.textContent)).toEqual(["Bring back"]);
     expect(bridge.acceptCalls).toEqual([]);
   });
 
@@ -357,7 +357,7 @@ describe("variations", () => {
   const variation = (id: string, label: string): ToolCall => ({
     id,
     name: "write_notes",
-    input: { track: "Synth", start_bar: 1, end_bar: 1, notes: BUSIER, variation: label },
+    input: { track: "Synth", start_bar: 1, end_bar: 1, notes: BUSIER, variation: label, summary: "A test change." },
   });
   const threeVariations: Script[] = [
     asks(variation("v1", "busy"), variation("v2", "sparse"), variation("v3", "high")),
@@ -536,7 +536,7 @@ describe("adding to a set of variations later", () => {
   const labelled = (id: string, label: string, extend: boolean): ToolCall => ({
     id,
     name: "write_notes",
-    input: { track: "Synth", start_bar: 1, end_bar: 1, notes: BUSIER, variation: label, extend },
+    input: { track: "Synth", start_bar: 1, end_bar: 1, notes: BUSIER, variation: label, extend, summary: "A test change." },
   });
 
   it("puts a fourth variation in the same proposal and on the same card, under the message that first produced it", async () => {
@@ -725,14 +725,14 @@ describe("a section Claude writes and then lays out", () => {
     const copyCall: ToolCall = {
       id: "c1",
       name: "copy_bars",
-      input: { track: "", every_track: true, from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, variation: "", extend: false },
+      input: { track: "", every_track: true, from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, variation: "", extend: false, summary: "A test change." },
     };
     const { bridge, user } = await renderApp([asks(writeCall), asks(copyCall), says("I doubled the rhythm in bar 1.")]);
 
     const card = await askForEdit(user);
 
     expect(bridge.copyCalls).toEqual([
-      { track: null, fromStartBar: 1, fromEndBar: 1, toStartBar: 2, times: 1, variation: null, into: 1 },
+      { track: null, fromStartBar: 1, fromEndBar: 1, toStartBar: 2, times: 1, variation: null, into: 1, summary: "A test change." },
     ]);
     expect(bridge.proposalsOpened).toBe(1);
     expect(screen.getAllByRole("group", { name: "Proposed change" })).toEqual([card]);

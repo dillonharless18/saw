@@ -278,7 +278,7 @@ fn a_write_of_two_stretches_into_one_proposal_fills_only_the_bars_written() {
 }
 
 fn copy_of(track: Option<&str>, from: (u32, u32), to_start_bar: u32) -> BarsCopy<'_> {
-    BarsCopy { track, from_start_bar: from.0, from_end_bar: from.1, to_start_bar, times: 1, variation: None, into: None }
+    BarsCopy { track, from_start_bar: from.0, from_end_bar: from.1, to_start_bar, times: 1, variation: None, into: None, summary: "" }
 }
 
 #[test]

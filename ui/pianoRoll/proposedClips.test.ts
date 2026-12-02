@@ -35,7 +35,7 @@ describe("the clips a proposal would make", () => {
     expect(proposed([clipOn(1, 3, 1)], [part(bars(1, 5), 1, 4)])).toEqual([bars(1, 2), bars(4, 5)]);
   });
 
-  it("leaves out a gap the part writes no note in, as a transform across a gap or the middle of a two-stretch write", () => {
+  it("leaves out a gap the part writes no note in, as a transform across a gap", () => {
     expect(proposed([clipOn(1, 1, 1), clipOn(2, 4, 1)], [part(bars(1, 4), 1, 4)])).toEqual([]);
   });
 
@@ -59,5 +59,13 @@ describe("the clips a proposal would make", () => {
 
   it("is nothing with no proposal", () => {
     expect(proposed([clipOn(1, 1, 1)], [])).toEqual([]);
+  });
+
+  it("known bug 52: bars a write leaves silent over a gap get a clip on accept, but no dashed block", () => {
+    expect(proposed([clipOn(1, 3, 1)], [part(bars(1, 5), 1)])).toEqual([bars(1, 2)]);
+  });
+
+  it("known bug 52: two stretches joined over one unbroken gap are drawn as one block, where accept makes two clips", () => {
+    expect(proposed([], [part(bars(1, 4), 1, 4)])).toEqual([bars(1, 4)]);
   });
 });

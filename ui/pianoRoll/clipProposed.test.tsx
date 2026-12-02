@@ -53,6 +53,7 @@ describe("a clip Claude's proposal would make", () => {
 
   it("goes when the proposal is rejected", async () => {
     const user = await proposeOverTheGap();
+    expect(proposedBlocks()).toHaveLength(1);
 
     await user.click(within(screen.getByRole("group", { name: "Proposed change" })).getByRole("button", { name: /Reject/ }));
 

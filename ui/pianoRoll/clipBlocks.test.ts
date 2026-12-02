@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ClipView } from "../bridge";
 import { clipOverBars } from "../testing/fakeBridge";
-import { clipBlocks, clipBlockName, drawnBlock, gapsBetween } from "./clipBlocks";
+import { clipBlocks, clipBlockName, drawnBlock, gapsBetween, proposedBlock } from "./clipBlocks";
 
 const BAR = 3_840;
 const LENGTH = 8 * BAR;
@@ -104,5 +104,14 @@ describe("the block of a clip being drawn", () => {
 
   it("is left out while the bars drawn are out of view", () => {
     expect(drawnBlock({ startTick: 2 * BAR, endTick: 4 * BAR }, { startTick: 5 * BAR, endTick: 7 * BAR, width: 800 }, BAR)).toBeNull();
+  });
+});
+
+describe("the block of a clip a proposal would make", () => {
+  it("lines up with the bars of the gap and is named as a proposed clip", () => {
+    const proposed = proposedBlock({ startTick: 4 * BAR, endTick: 6 * BAR }, fittedView, BAR);
+
+    expect(proposed).toEqual({ name: "Proposed clip", left: 4 * PX_PER_BAR, width: 2 * PX_PER_BAR, firstBar: 5, lastBar: 6 });
+    expect(proposed && clipBlockName(proposed)).toBe("Proposed clip, bars 5 to 6");
   });
 });

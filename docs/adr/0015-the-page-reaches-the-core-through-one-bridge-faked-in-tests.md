@@ -68,3 +68,12 @@ and canvas included, without starting the shell or the audio device.
   would refuse.
 - No page test runs `tauriBridge`. A wrong command name or argument
   key there is caught only when the app runs.
+- One drawing is worked out by the page: the clips an open proposal
+  would make, drawn dashed in the clip strip (`proposedClips` in
+  `ui/pianoRoll/proposedClips.ts`). Clips ticket 25 chose this so the
+  proposal view carries no new field. The page takes the gaps inside
+  each part's range, narrowed to whole bars as the core's `FillGaps`
+  does, and keeps a gap only where the part adds a note. The view
+  cannot say which bars a part takes, so the drawing can differ from
+  what accept makes (bug 52). The core keeps the rule; the dashes are a
+  picture only.

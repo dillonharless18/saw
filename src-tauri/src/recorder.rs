@@ -705,6 +705,19 @@ mod tests {
     }
 
     #[test]
+    fn with_key_snap_on_in_c_major_a_c_sharp_played_on_the_keys_stays_c_sharp() {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.in_c_major_with_key_snap(true);
+        recording.record_the_track_showing(0);
+
+        recording.play_a_beat_of(C_SHARP4);
+        recording.stop();
+        recording.hand_over();
+
+        assert_eq!(pitches_on(&recording, 0), vec![C_SHARP4]);
+    }
+
+    #[test]
     fn a_keys_take_sends_no_readout() {
         let mut recording = Recording::of_two_synths_with_the_second_muted();
         recording.mic_will_hear(&sine(A4_HZ, 1.0));

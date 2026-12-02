@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 
 use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, kinds, labelled, project_with};
 use saw_core::storage::{self, ChatEntry, PastProposal, PastSettingsChange, Speaker};
-use saw_core::{BarsCopy, Clip, Command, Note, NotesWrite, Project, Session, SetAside, Takes, TimelineNote, TrackId, Transform, TransformTarget, WhySetAside};
+use saw_core::{BarsCopy, Clip, Command, MAX_TRACKS, Note, NotesWrite, Project, Session, SetAside, Takes, TimelineNote, TrackId, Transform, TransformTarget, WhySetAside};
 
 const AT: Duration = Duration::from_nanos(1_764_590_400_123_456_789);
 
@@ -277,6 +277,20 @@ fn a_kept_list_that_keeps_one_proposal_twice_or_one_with_no_or_too_many_variatio
     assert!(too_many.to_string().contains(" with 10 variations; a proposal has from 1 to 9"), "{too_many}");
     assert!(too_many_notes.to_string().contains("of more than 20000 notes"), "{too_many_notes}");
     assert_eq!(too_large.to_string(), format!("it is damaged: the chat file keeps a proposal numbered {}, larger than SAW numbers them", u32::MAX));
+}
+
+fn picking_apart_on_tracks(tracks: usize) -> impl FnOnce(&mut serde_json::Value) {
+    move |kept| kept[0]["picked_by_track"] = (1..=tracks).map(|track| serde_json::json!({"track": track, "variation": 0})).collect()
+}
+
+#[test]
+fn a_kept_proposal_picking_apart_on_more_tracks_than_a_project_holds_is_damage_and_one_at_the_limit_opens() {
+    let over = opened_with_kept_edited("kept-picks-over", picking_apart_on_tracks(MAX_TRACKS + 1)).unwrap_err().to_string();
+    let at_the_limit = opened_with_kept_edited("kept-picks-at-the-limit", picking_apart_on_tracks(MAX_TRACKS)).unwrap();
+
+    assert!(over.starts_with("it is damaged: the chat file keeps proposal "), "{over}");
+    assert!(over.ends_with(&format!(" picked apart on {} tracks, and a project holds at most {MAX_TRACKS}", MAX_TRACKS + 1)), "{over}");
+    assert_eq!(at_the_limit.set_aside[0].proposal.picks.by_track().len(), MAX_TRACKS);
 }
 
 type EditOfTheKeptList = fn(&mut serde_json::Value);

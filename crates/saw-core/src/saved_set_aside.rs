@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::set_aside::{MAX_SET_ASIDE_NOTES, SetAside, WhySetAside};
 use crate::storage::{PastKindOfChange, note_fault};
-use crate::{Changed, ClipId, KINDS_OF_CHANGE, KindCount, MAX_COUNTER, MAX_TICKS, MAX_VARIATIONS, Note, NoteId, NoteRef, Part, Picks, Proposal, Takes, TrackId, Variation};
+use crate::{Changed, ClipId, KINDS_OF_CHANGE, KindCount, MAX_COUNTER, MAX_TICKS, MAX_TRACKS, MAX_VARIATIONS, Note, NoteId, NoteRef, Part, Picks, Proposal, Takes, TrackId, Variation};
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct KeptFile {
@@ -129,8 +129,14 @@ impl KeptFile {
                 (!(1..=MAX_VARIATIONS).contains(&variations))
                     .then(|| format!("keeps proposal {} with {variations} variations; a proposal has from 1 to {MAX_VARIATIONS}", self.id))
             })
+            .or_else(|| self.picks_fault())
             .or_else(|| picks.find(|&pick| pick >= variations).map(|pick| format!("keeps proposal {} with variation {} picked, of {variations}", self.id, pick + 1)))
             .or_else(|| self.variations.iter().flat_map(|v| &v.parts).find_map(PartFile::fault).map(|fault| format!("keeps proposal {} with {fault}", self.id)))
+    }
+
+    fn picks_fault(&self) -> Option<String> {
+        let tracks = self.picked_by_track.len();
+        (tracks > MAX_TRACKS).then(|| format!("keeps proposal {} picked apart on {tracks} tracks, and a project holds at most {MAX_TRACKS}", self.id))
     }
 
     fn into_kept(self) -> Result<SetAside, String> {

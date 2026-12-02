@@ -387,6 +387,10 @@ mod tests {
             begin_recording(&self.state, self.tracks[index].0).unwrap();
         }
 
+        fn seek_to_tick(&self, tick: u64) {
+            self.state.engine.lock().unwrap().seek(tick * FRAMES_A_TICK);
+        }
+
         fn stop(&self) {
             self.state.engine.lock().unwrap().toggle();
         }
@@ -558,7 +562,7 @@ mod tests {
     #[test]
     fn after_stop_the_playhead_goes_back_to_where_recording_began() {
         let mut recording = Recording::of_two_synths_with_the_second_muted();
-        recording.state.engine.lock().unwrap().seek(BEAT * FRAMES_A_TICK);
+        recording.seek_to_tick(BEAT);
         recording.record_the_track_showing(0);
         recording.play_a_beat_of(C4);
         assert!(recording.playhead_tick() > BEAT);

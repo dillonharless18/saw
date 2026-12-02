@@ -303,6 +303,17 @@ fn claudes_resize_to_end_before_the_start_or_past_the_end_is_refused() {
 }
 
 #[test]
+fn claudes_resize_to_the_largest_bar_number_is_refused_as_past_the_end() {
+    let mut keys = verse_then_a_gap_then_chorus();
+    let before = keys.session.project().clone();
+
+    let refusal = change_clip(&mut keys, 1, None, Some(u32::MAX)).unwrap_err();
+
+    assert!(refusal.contains(&format!("cannot end at bar {}", u32::MAX)), "{refusal}");
+    assert_eq!(keys.session.project(), &before);
+}
+
+#[test]
 fn claudes_resize_sets_an_open_proposal_aside_as_a_clip_change() {
     let mut keys = verse_then_a_gap_then_chorus();
     let open = open_proposal_on(&mut keys.session, "Keys", 3);

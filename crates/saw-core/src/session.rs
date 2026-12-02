@@ -1838,7 +1838,7 @@ impl Session {
             None => played.start,
         };
         let end_tick = match end_bar {
-            Some(last) => self.project.tick_of_bar(last + 1).expect("a bar after another counts from 1"),
+            Some(last) => self.project.ticks_of_bars(last, last).ok_or(ClipChangeError::NoBarZero)?.end,
             None => played.end,
         };
         let command = Command::ResizeClip { clip: placement.clip, start_tick, end_tick };

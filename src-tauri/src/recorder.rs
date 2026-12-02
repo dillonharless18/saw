@@ -257,6 +257,7 @@ mod tests {
     const A4_HZ: f32 = 440.0;
     const BELOW_THE_QUIET_LEVEL: f32 = 0.0005;
     const A_SIXTEENTH: u64 = BEAT / 4;
+    const BLOCK_TICKS: u64 = BLOCK_FRAMES as u64 / FRAMES_A_TICK;
     const CLOCK_STARTS: Moment = Moment::from_nanos(5_000_000_000);
 
     struct Recording {
@@ -389,6 +390,10 @@ mod tests {
 
         fn seek_to_tick(&self, tick: u64) {
             self.state.engine.lock().unwrap().seek(tick * FRAMES_A_TICK);
+        }
+
+        fn play(&self) {
+            self.state.engine.lock().unwrap().toggle();
         }
 
         fn stop(&self) {
@@ -894,5 +899,48 @@ mod tests {
         assert_eq!((handed_over, at_stop), (vec![0, 1, 1], 1), "each hummed pass joins once the next has begun");
         assert_eq!(recording.notes_on(0).into_iter().map(|(pitch, _, _)| pitch).collect::<Vec<_>>(), vec![C4, E4, G4]);
         assert_eq!(recording.undone_one_at_a_time(0), vec![vec![C4, E4], vec![C4], vec![]]);
+    }
+
+    #[test]
+    fn r_while_playing_records_at_once_and_the_first_pass_holds_only_notes_played_after_r() {
+        let mut recording = Recording::cycling_a_bar();
+        recording.show(0);
+        recording.play();
+        recording.play_a_beat_of(C4);
+        recording.keyboard.send(KEYS, &[NOTE_ON, E4, FIRM]);
+        recording.run(BLOCK_FRAMES);
+
+        recording.record_the_track_showing(0);
+        recording.keyboard.send(KEYS, &[NOTE_OFF, E4, 0]);
+        recording.play_a_beat_of(G4);
+        recording.run(2 * A_BEAT_OF_FRAMES - BLOCK_FRAMES);
+        recording.play_a_beat_of(C4);
+        let first = recording.drain();
+        recording.stop();
+        let at_stop = recording.hand_over();
+        recording.run(PAST_A_RELEASE);
+
+        assert_eq!([first.len(), at_stop.len()], [1, 1], "the first pass joins as the cycle goes round, the second at stop");
+        assert_eq!(recording.notes_on(0), vec![(C4, 0, BEAT), (G4, BEAT + BLOCK_TICKS, BEAT)]);
+        assert_eq!(recording.undone_one_at_a_time(0), vec![vec![G4], vec![]], "the second pass, then the first");
+        assert_eq!(recording.playhead_tick(), 0, "stop goes back to where playback began");
+    }
+
+    #[test]
+    fn r_with_voice_while_playing_records_the_hum_where_it_was_sung() {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.records_voice();
+        recording.show(0);
+        recording.play();
+        recording.rest(1);
+
+        let sent = recording.hum_onto(0, &c_e_g_a_beat_each());
+
+        assert!(matches!(sent.as_slice(), [HandedOver::Recorded(_)]));
+        assert_eq!(pitches_on(&recording, 0), vec![C4, E4, G4]);
+        let starts: Vec<u64> = recording.notes_on(0).iter().map(|(_, start, _)| *start).collect();
+        for (start, sung_at) in starts.iter().zip([BEAT * 6 / 5, BEAT * 11 / 5, BEAT * 16 / 5]) {
+            assert!(start.abs_diff(sung_at) <= A_SIXTEENTH, "{starts:?}");
+        }
     }
 }

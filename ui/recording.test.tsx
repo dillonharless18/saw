@@ -53,6 +53,18 @@ describe("recording a take onto the track showing", () => {
     expect(bridge.recordCalls).toEqual([BASS]);
   });
 
+  it("R while playing asks to record at once, with no stop and no new play", async () => {
+    const { bridge, user } = await renderApp();
+    await user.keyboard(" ");
+    expect(screen.getByText("Playing")).toBeTruthy();
+
+    await user.keyboard("r");
+
+    expect(bridge.recordCalls).toEqual([SYNTH]);
+    expect(bridge.toggleCalls).toBe(1);
+    expect(screen.getByText("Recording")).toBeTruthy();
+  });
+
   it("the Record button beside Play asks the same", async () => {
     const { bridge, user } = await renderApp();
 

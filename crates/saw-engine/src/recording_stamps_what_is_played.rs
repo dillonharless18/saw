@@ -259,6 +259,27 @@ fn record_plays_from_the_playhead_and_record_while_recording_changes_nothing() {
 }
 
 #[test]
+fn record_while_playing_starts_stamping_at_the_current_position_without_moving_the_playhead() {
+    let (p, track) = with_a_track(2, Sound::Synth);
+    let mut take = Take::of(&p, NO_LATENCY);
+    take.sent(|handle| handle.seek(A_BEAT_OF_FRAMES as u64));
+    take.sent(EngineHandle::play);
+    take.run(2 * A_BEAT_OF_FRAMES);
+    take.down(track, E4);
+    assert_eq!(take.handle.playhead_tick(), 3 * BEAT);
+
+    take.sent(|handle| handle.record(track));
+    take.up(track, E4);
+    take.down(track, C4);
+    take.run(A_BEAT_OF_FRAMES);
+    take.up(track, C4);
+
+    assert_eq!(take.handle.playhead_tick(), 4 * BEAT, "the playhead ran on from where it was");
+    assert!(take.handle.is_recording());
+    assert_eq!(take.so_far(), vec![note(track, C4, 3 * BEAT, BEAT)], "the key held from before Record is not stamped");
+}
+
+#[test]
 fn a_load_while_recording_keeps_a_held_notes_start() {
     let (mut p, track) = with_a_track(2, Sound::Synth);
     let mut take = Take::of(&p, NO_LATENCY);

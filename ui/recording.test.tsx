@@ -98,6 +98,19 @@ describe("recording a take onto the track showing", () => {
     expect(screen.getByText("3 notes selected")).toBeTruthy();
     expect(row("Bass").getAttribute("aria-current")).toBeTruthy();
   });
+
+  it("a pass that joins as the cycle goes round is drawn while the take goes on", async () => {
+    const { bridge, user } = await renderApp();
+    await user.click(row("Bass"));
+    await user.keyboard("r");
+
+    await act(async () => bridge.emitRecorded({ project: withTheTake, leftOut: "" }));
+    await user.keyboard("{Meta>}a{/Meta}");
+
+    expect(screen.getByText("3 notes selected")).toBeTruthy();
+    expect(screen.getByText("Recording")).toBeTruthy();
+    expect(transportButton()).toBe("Stop");
+  });
 });
 
 describe("recording refused where it cannot work", () => {

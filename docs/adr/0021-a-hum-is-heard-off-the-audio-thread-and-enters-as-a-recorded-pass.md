@@ -75,10 +75,16 @@ is decided here and not yet built.
   velocities are its own.
   The end-of-pass markers are not needed to split the hum, since the
   anchors already say where every pass began.
-- **One undo step for the whole take, as a keyboard take.** A keyboard
-  take is still one step until recording 20 splits it at each pass, so
-  a hum is too, and all its passes' notes join at stop. When recording
-  20 lands, a hum should split at the same place.
+- **One undo step a pass, as a keyboard take (recording 20,
+  2026-12-02).** A hummed pass joins as its own step once two things
+  are true: the engine has sent the pass's end-of-pass marker, and the
+  mic has delivered blocks placed in the next pass. The marker alone is
+  too early, since the mic and the output's latency lag it and the end
+  of the pass may not be captured yet; the mic's crossing alone could
+  split at a seek before the cycle went round. Placing the blocks into
+  passes (`saw_engine::passes_sung`) is cheap and is redone each report
+  interval while a pass waits; hearing (`SungPass::heard`) runs once a
+  pass, outside the voice lock. Stop joins every pass not yet joined.
 - **The keys are recorded by the engine and dropped.** A Voice take
   starts the transport recording exactly as a keyboard take does, so
   the playhead, Stop and the end-of-take marker are shared. The

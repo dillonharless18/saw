@@ -6,7 +6,7 @@ use saw_engine::{Recorded, RecordedNote, RecordedNotes};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::humming::{Heard, HumEnded, MicHeard, NotStarted, hums_onto, mic_heard};
+use crate::humming::{Heard, HumEnded, MicHeard, NotStarted, hummed, hums_onto, mic_heard};
 use crate::keyboard::keys_go_to;
 use crate::reporter::REPORT_INTERVAL;
 use crate::{AppState, ProjectView, lock, play_session};
@@ -33,6 +33,12 @@ pub(crate) enum HandedOver {
     Recorded(RecordedView),
     MicRefused,
     MicHeard(MicHeard),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Ended {
+    Pass(Vec<RecordedNote>),
+    Take(Vec<RecordedNote>),
 }
 
 #[tauri::command]
@@ -92,10 +98,10 @@ fn emit_handed_over(app: &AppHandle, handed_over: HandedOver) {
 fn takes_handed_over(state: &AppState, gathering: &mut Vec<RecordedNote>, recorded: &mut RecordedNotes) -> Result<Vec<HandedOver>, String> {
     listen(state)?;
     let heard = mic_readout(state)?.map(HandedOver::MicHeard);
-    let (still_gathering, ended) = takes_ended(std::mem::take(gathering), recorded.by_ref());
+    let (still_gathering, ended) = passes_ended(std::mem::take(gathering), recorded.by_ref());
     *gathering = still_gathering;
-    let joined: Vec<Option<HandedOver>> = ended.iter().map(|take| take_joined(state, take)).collect::<Result<_, _>>()?;
-    Ok(heard.into_iter().chain(joined.into_iter().flatten()).collect())
+    let joined: Vec<Vec<HandedOver>> = ended.iter().map(|ended| ended_joined(state, ended)).collect::<Result<_, _>>()?;
+    Ok(heard.into_iter().chain(joined.into_iter().flatten()).chain(hummed_passes_over(state)?).collect())
 }
 
 fn listen(state: &AppState) -> Result<(), String> {
@@ -117,19 +123,48 @@ fn mic_readout(state: &AppState) -> Result<Option<MicHeard>, String> {
     Ok(Some(mic_heard(lately, lock(&state.session, "session")?.project())))
 }
 
-fn takes_ended(gathering: Vec<RecordedNote>, drained: impl Iterator<Item = Recorded>) -> (Vec<RecordedNote>, Vec<Vec<RecordedNote>>) {
+fn passes_ended(gathering: Vec<RecordedNote>, drained: impl Iterator<Item = Recorded>) -> (Vec<RecordedNote>, Vec<Ended>) {
     drained.fold((gathering, Vec::new()), |(mut gathering, mut ended), recorded| {
         match recorded {
             Recorded::Note(note) => gathering.push(note),
-            Recorded::EndOfPass => {}
-            Recorded::EndOfTake => ended.push(std::mem::take(&mut gathering)),
+            Recorded::EndOfPass => ended.push(Ended::Pass(std::mem::take(&mut gathering))),
+            Recorded::EndOfTake => ended.push(Ended::Take(std::mem::take(&mut gathering))),
         }
         (gathering, ended)
     })
 }
 
-fn take_joined(state: &AppState, take: &[RecordedNote]) -> Result<Option<HandedOver>, String> {
-    let Some(track) = state.keys.take_ended() else { return Ok(None) };
+fn ended_joined(state: &AppState, ended: &Ended) -> Result<Vec<HandedOver>, String> {
+    match ended {
+        Ended::Pass(pass) => pass_joined(state, pass),
+        Ended::Take(last_pass) => take_joined(state, last_pass),
+    }
+}
+
+fn pass_joined(state: &AppState, pass: &[RecordedNote]) -> Result<Vec<HandedOver>, String> {
+    let Some(track) = state.keys.recording() else { return Ok(Vec::new()) };
+    {
+        let mut voice = lock(&state.voice, "voice")?;
+        if voice.is_humming() {
+            voice.pass_ended();
+            return Ok(Vec::new());
+        }
+    }
+    passes_joined(state, track, &[played_on(track, pass)])
+}
+
+fn hummed_passes_over(state: &AppState) -> Result<Vec<HandedOver>, String> {
+    let Some(track) = state.keys.recording() else { return Ok(Vec::new()) };
+    if !lock(&state.voice, "voice")?.waits_on_a_pass() {
+        return Ok(Vec::new());
+    }
+    let project = lock(&state.session, "session")?.project().clone();
+    let over = lock(&state.voice, "voice")?.passes_over(&project, state.sample_rate);
+    passes_joined(state, track, &hummed(&over, &project, track, state.sample_rate))
+}
+
+fn take_joined(state: &AppState, last_pass: &[RecordedNote]) -> Result<Vec<HandedOver>, String> {
+    let Some(track) = state.keys.take_ended() else { return Ok(Vec::new()) };
     let hum = lock(&state.voice, "voice")?.end();
     let hummed = match hum {
         Some(hum) => {
@@ -138,12 +173,17 @@ fn take_joined(state: &AppState, take: &[RecordedNote]) -> Result<Option<HandedO
         }
         None => None,
     };
-    let played = match hummed {
-        Some(HumEnded::Refused) => return Ok(Some(HandedOver::MicRefused)),
-        Some(HumEnded::Sung(sung)) => sung,
-        None => played_on(track, take),
+    let passes = match hummed {
+        Some(HumEnded::Refused) => return Ok(vec![HandedOver::MicRefused]),
+        Some(HumEnded::Sung(passes)) => passes,
+        None => vec![played_on(track, last_pass)],
     };
-    Ok(joined(state, track, &played)?.map(HandedOver::Recorded))
+    passes_joined(state, track, &passes)
+}
+
+fn passes_joined(state: &AppState, track: TrackId, passes: &[Vec<Note>]) -> Result<Vec<HandedOver>, String> {
+    let joined: Vec<Option<RecordedView>> = passes.iter().map(|played| joined(state, track, played)).collect::<Result<_, _>>()?;
+    Ok(joined.into_iter().flatten().map(HandedOver::Recorded).collect())
 }
 
 fn joined(state: &AppState, track: TrackId, played: &[Note]) -> Result<Option<RecordedView>, String> {
@@ -156,7 +196,7 @@ fn joined(state: &AppState, track: TrackId, played: &[Note]) -> Result<Option<Re
     match joined {
         Ok(PassJoined { left_out, .. }) => Ok(Some(RecordedView { project: ProjectView::of(&session), left_out: left_out.in_words() })),
         Err(refused) => {
-            eprintln!("a take of {} notes was not kept: {refused}", played.len());
+            eprintln!("a pass of {} notes was not kept: {refused}", played.len());
             Ok(None)
         }
     }
@@ -188,6 +228,7 @@ mod tests {
     const BLOCK_FRAMES: usize = 480;
     const FRAMES_A_TICK: u64 = 25;
     const BEAT: u64 = 960;
+    const BAR: u64 = 4 * BEAT;
     const A_BEAT_OF_FRAMES: usize = (BEAT * FRAMES_A_TICK) as usize;
     const PAST_A_RELEASE: usize = SAMPLE_RATE as usize / 2;
     const HEARD: f32 = 0.01;
@@ -264,8 +305,17 @@ mod tests {
             Self::with_keyboards(&[KEYS])
         }
 
+        fn cycling_a_bar() -> Recording {
+            Self::built(&[KEYS], |project| project.set_loop(0, BAR))
+        }
+
         fn with_keyboards(names: &[&str]) -> Recording {
+            Self::built(names, |_| {})
+        }
+
+        fn built(names: &[&str], cycle: impl FnOnce(&mut Project)) -> Recording {
             let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+            cycle(&mut project);
             let tracks = [project.add_track_of_kind("One", SYNTH), project.add_track_of_kind("Two", SYNTH), project.add_track_of_kind("Kit", DRUMS)];
             let mut session = Session::new(project);
             session.set_track_setting(tracks[1], TrackSetting::Muted(true)).unwrap();
@@ -352,11 +402,20 @@ mod tests {
 
         fn hand_over_all(&mut self) -> Vec<HandedOver> {
             self.run(BLOCK_FRAMES);
+            self.drain_all()
+        }
+
+        fn drain_all(&mut self) -> Vec<HandedOver> {
             takes_handed_over(&self.state, &mut self.gathering, &mut self.recorded).unwrap()
         }
 
         fn hand_over(&mut self) -> Vec<HandedOver> {
-            self.hand_over_all().into_iter().filter(|handed_over| !matches!(handed_over, HandedOver::MicHeard(_))).collect()
+            self.run(BLOCK_FRAMES);
+            self.drain()
+        }
+
+        fn drain(&mut self) -> Vec<HandedOver> {
+            self.drain_all().into_iter().filter(|handed_over| !matches!(handed_over, HandedOver::MicHeard(_))).collect()
         }
 
         fn readouts(&mut self) -> Vec<MicHeard> {
@@ -367,6 +426,21 @@ mod tests {
                     _ => None,
                 })
                 .collect()
+        }
+
+        fn rest(&mut self, beats: usize) -> f32 {
+            self.run(beats * A_BEAT_OF_FRAMES)
+        }
+
+        fn a_pass_beginning_with(&mut self, pitch: u8) -> Vec<HandedOver> {
+            self.play_a_beat_of(pitch);
+            let handed_over = self.drain();
+            self.rest(3);
+            handed_over
+        }
+
+        fn undone_one_at_a_time(&self, index: usize) -> Vec<Vec<u8>> {
+            std::iter::from_fn(|| self.undo().map(|_| self.notes_on(index).into_iter().map(|(pitch, _, _)| pitch).collect())).collect()
         }
 
         fn notes_on(&self, index: usize) -> Vec<(u8, u64, u64)> {
@@ -393,7 +467,7 @@ mod tests {
     }
 
     #[test]
-    fn a_take_is_the_notes_before_its_end_with_every_pass_in_it_and_the_next_take_starts_empty() {
+    fn each_pass_ends_at_its_marker_the_take_at_its_own_and_the_next_take_starts_empty() {
         let drained = [
             Recorded::Note(recorded(C4, 0)),
             Recorded::EndOfPass,
@@ -402,11 +476,11 @@ mod tests {
             Recorded::Note(recorded(G4, 0)),
         ];
 
-        let (gathering, ended) = takes_ended(Vec::new(), drained.into_iter());
+        let (gathering, ended) = passes_ended(Vec::new(), drained.into_iter());
 
-        assert_eq!(ended, vec![vec![recorded(C4, 0), recorded(E4, BEAT)]]);
+        assert_eq!(ended, vec![Ended::Pass(vec![recorded(C4, 0)]), Ended::Take(vec![recorded(E4, BEAT)])]);
         assert_eq!(gathering, vec![recorded(G4, 0)]);
-        assert_eq!(takes_ended(gathering, [Recorded::EndOfTake].into_iter()).1, vec![vec![recorded(G4, 0)]]);
+        assert_eq!(passes_ended(gathering, [Recorded::EndOfTake].into_iter()).1, vec![Ended::Take(vec![recorded(G4, 0)])]);
     }
 
     #[test]
@@ -507,7 +581,8 @@ mod tests {
         let track = recording.tracks[0];
         let take = [RecordedNote { track, ..recorded(C4, 0) }, RecordedNote { track, ..recorded(E4, end) }, RecordedNote { track, ..recorded(G4, end + BEAT) }];
 
-        let Some(HandedOver::Recorded(handed)) = take_joined(&recording.state, &take).unwrap() else { panic!("the take is handed over") };
+        let handed_over = take_joined(&recording.state, &take).unwrap();
+        let [HandedOver::Recorded(handed)] = handed_over.as_slice() else { panic!("the take is handed over") };
 
         assert_eq!(handed.left_out, "2 notes were left out: 2 past the project's end.");
         assert_eq!(recording.notes_on(0), vec![(C4, 0, BEAT)]);
@@ -519,7 +594,8 @@ mod tests {
         recording.record_the_track_showing(0);
         let take = [RecordedNote { track: recording.tracks[0], ..recorded(C4, 0) }];
 
-        let Some(HandedOver::Recorded(handed)) = take_joined(&recording.state, &take).unwrap() else { panic!("the take is handed over") };
+        let handed_over = take_joined(&recording.state, &take).unwrap();
+        let [HandedOver::Recorded(handed)] = handed_over.as_slice() else { panic!("the take is handed over") };
         assert_eq!(handed.left_out, "");
     }
 
@@ -668,5 +744,97 @@ mod tests {
 
         assert_eq!(recording.state.keys.recording(), None);
         assert!(!recording.state.engine.lock().unwrap().is_recording());
+    }
+
+    #[test]
+    fn three_passes_of_the_cycle_make_three_undo_steps_each_holding_only_its_own_notes() {
+        let mut recording = Recording::cycling_a_bar();
+        recording.record_the_track_showing(0);
+
+        let first = recording.a_pass_beginning_with(C4);
+        let second = recording.a_pass_beginning_with(E4);
+        let third = recording.a_pass_beginning_with(G4);
+        recording.stop();
+        let at_stop = recording.hand_over();
+
+        assert_eq!([first.len(), second.len(), third.len(), at_stop.len()], [0, 1, 1, 1], "each pass joins once the cycle goes round");
+        assert_eq!(recording.notes_on(0), vec![(C4, 0, BEAT), (E4, 0, BEAT), (G4, 0, BEAT)]);
+        assert_eq!(recording.undone_one_at_a_time(0), vec![vec![C4, E4], vec![C4], vec![]], "newest pass first");
+    }
+
+    #[test]
+    fn notes_from_pass_one_are_in_the_sequence_the_engine_plays_during_pass_two() {
+        let mut recording = Recording::cycling_a_bar();
+        recording.record_the_track_showing(0);
+        recording.rest(2);
+        recording.play_a_beat_of(C4);
+        recording.rest(1);
+
+        assert_eq!(recording.hand_over().len(), 1, "pass one joins as pass two begins");
+        recording.run(A_BEAT_OF_FRAMES - BLOCK_FRAMES);
+        let before_the_note = recording.rest(1);
+        let at_the_note = recording.rest(1);
+
+        assert!(before_the_note < HEARD, "the keys are long released: {before_the_note}");
+        assert!(at_the_note > HEARD, "pass one's C4 plays in pass two with no key down");
+    }
+
+    #[test]
+    fn a_stop_part_way_through_pass_three_keeps_its_notes_as_a_third_step() {
+        let mut recording = Recording::cycling_a_bar();
+        recording.record_the_track_showing(0);
+        recording.a_pass_beginning_with(C4);
+        recording.a_pass_beginning_with(E4);
+
+        recording.play_a_beat_of(G4);
+        recording.stop();
+        recording.hand_over();
+
+        assert_eq!(recording.notes_on(0), vec![(C4, 0, BEAT), (E4, 0, BEAT), (G4, 0, BEAT)]);
+        assert_eq!(recording.undone_one_at_a_time(0), vec![vec![C4, E4], vec![C4], vec![]]);
+    }
+
+    #[test]
+    fn a_key_held_while_the_pass_before_joins_sounds_on_and_is_kept_whole_in_its_own_pass() {
+        let mut recording = Recording::cycling_a_bar();
+        recording.record_the_track_showing(0);
+        recording.rest(2);
+        recording.play_a_beat_of(C4);
+        recording.rest(1);
+
+        recording.keyboard.send(KEYS, &[NOTE_ON, E4, FIRM]);
+        assert_eq!(recording.hand_over().len(), 1, "pass one joins while E4 is held");
+        let after_the_reload = recording.run(A_BEAT_OF_FRAMES - BLOCK_FRAMES);
+        recording.keyboard.send(KEYS, &[NOTE_OFF, E4, 0]);
+        recording.rest(1);
+        recording.stop();
+        recording.hand_over();
+
+        assert!(after_the_reload > HEARD, "the held key still sounds");
+        assert_eq!(recording.notes_on(0), vec![(C4, 2 * BEAT, BEAT), (E4, 0, BEAT)]);
+        assert_eq!(recording.undone_one_at_a_time(0), vec![vec![C4], vec![]]);
+    }
+
+    #[test]
+    fn a_hum_over_three_passes_makes_three_undo_steps_newest_first() {
+        let mut recording = Recording::cycling_a_bar();
+        recording.records_voice();
+        let a_pass_singing = |hz| [silence(0.1), sine(hz, 0.4), silence(1.5)].concat();
+        recording.mic_will_hear(&[a_pass_singing(C4_HZ), a_pass_singing(E4_HZ), a_pass_singing(G4_HZ)].concat());
+        recording.record_the_track_showing(0);
+
+        let handed_over: Vec<usize> = (0..3)
+            .map(|_| {
+                let handed_over = recording.hand_over().len();
+                recording.run(4 * A_BEAT_OF_FRAMES - BLOCK_FRAMES);
+                handed_over
+            })
+            .collect();
+        recording.stop();
+        let at_stop = recording.hand_over().len();
+
+        assert_eq!((handed_over, at_stop), (vec![0, 1, 1], 1), "each hummed pass joins once the next has begun");
+        assert_eq!(recording.notes_on(0).into_iter().map(|(pitch, _, _)| pitch).collect::<Vec<_>>(), vec![C4, E4, G4]);
+        assert_eq!(recording.undone_one_at_a_time(0), vec![vec![C4, E4], vec![C4], vec![]]);
     }
 }

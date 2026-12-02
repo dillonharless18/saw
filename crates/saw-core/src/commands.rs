@@ -1089,6 +1089,10 @@ impl Project {
 
     pub(crate) fn landing(&self, clip: ClipId, start_tick: u64) -> Result<Landing, CommandError> {
         let (on, from, to) = self.placed_again_at(clip, start_tick)?;
+        self.landing_on(on, from, to)
+    }
+
+    fn landing_on(&self, on: &Track, from: ClipPlacement, to: ClipPlacement) -> Result<Landing, CommandError> {
         let cuts = cuts_under(&self.placed_on(on), self.ticks_played_by(to), from)
             .map_err(|its_own| self.covers_itself(on, from, to, its_own))?;
         Ok(Landing { track: on.id, from, to, cuts })

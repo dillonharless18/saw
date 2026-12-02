@@ -121,12 +121,16 @@ function padIsHitAt(notes: readonly NoteView[], pitch: number, startTick: number
   return notes.some((n) => n.pitch === pitch && n.startTick === startTick);
 }
 
+function wouldDoubleAPadsHit(rows: Rows, notes: readonly NoteView[], pitch: number, startTick: number): boolean {
+  return rows.kind === "pads" && padIsHitAt(notes, pitch, startTick);
+}
+
 function addOutcome(click: Drag, project: Editing, vp: Viewport, grid: number): GestureOutcome {
   const from = pointToCell(click.origin, vp);
   const pitch = pitchAt(from.row, vp.rows);
   if (project.trackId === null || pitch === null) return null;
   const startTick = snapDown(from.tick, grid);
-  if (vp.rows.kind === "pads" && padIsHitAt(project.notes, pitch, startTick)) return null;
+  if (wouldDoubleAPadsHit(vp.rows, project.notes, pitch, startTick)) return null;
   return { edit: newNote(project.trackId, pitch, startTick, grid) };
 }
 

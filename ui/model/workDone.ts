@@ -1,4 +1,5 @@
 import type { ModelMessage, ToolCall, ToolResult } from "./provider";
+import { writeNotesRequest } from "./toolRequests";
 
 export interface BarSpan {
   start: number;
@@ -44,13 +45,17 @@ function merged(spans: readonly BarSpan[]): BarSpan[] {
   }, []);
 }
 
+function barsWritten({ call }: Ran): { track: string; span: BarSpan }[] {
+  const checked = writeNotesRequest(call.input);
+  if ("refusal" in checked) return [];
+  const { track, startBar, endBar } = checked.request;
+  return [{ track, span: { start: startBar, end: endBar } }];
+}
+
 function writtenBy(ran: readonly Ran[]): TrackWritten[] {
-  const writes = ran.filter(succeeded("write_notes")).map(({ call }) => inputOf(call));
-  const tracks = [...new Set(writes.map((write) => String(write.track)))];
-  return tracks.map((track) => ({
-    track,
-    bars: merged(writes.filter((write) => write.track === track).map((write) => ({ start: Number(write.start_bar), end: Number(write.end_bar) }))),
-  }));
+  const writes = ran.filter(succeeded("write_notes")).flatMap(barsWritten);
+  const tracks = [...new Set(writes.map((write) => write.track))];
+  return tracks.map((track) => ({ track, bars: merged(writes.filter((write) => write.track === track).map((write) => write.span)) }));
 }
 
 const ADDED = /Added the track ("(?:[^"\\]|\\.)*")/;
@@ -71,10 +76,10 @@ function tracksAdded(ran: readonly Ran[]): string[] {
 }
 
 export function workDoneIn(exchange: readonly ModelMessage[]): WorkDone {
-  const ran = callsRan(exchange);
-  const written = writtenBy(ran);
+  const callsThatRan = callsRan(exchange);
+  const written = writtenBy(callsThatRan);
   const writtenOn = new Set(written.map((w) => w.track));
-  return { steps: ran.length, written, empty: tracksAdded(ran).filter((track) => !writtenOn.has(track)) };
+  return { steps: callsThatRan.length, written, empty: tracksAdded(callsThatRan).filter((track) => !writtenOn.has(track)) };
 }
 
 export function barsInWords(bars: readonly BarSpan[]): string {
@@ -88,7 +93,7 @@ const quoted = (name: string) => JSON.stringify(name);
 function wroteInNote(written: readonly TrackWritten[]): string {
   if (written.length === 0) return "";
   const each = written.map(({ track, bars }) => `${quoted(track)} ${barsInWords(bars)}`);
-  return ` You wrote ${each.join("; ")}. Your proposal is still open: the user has not accepted it yet.`;
+  return ` You wrote ${each.join("; ")}, in a proposal the user had not yet accepted or rejected when you were stopped.`;
 }
 
 const emptyInNote = (empty: readonly string[]) =>
@@ -99,7 +104,7 @@ export function cutOffNote(work: WorkDone): string {
     `(You were stopped after ${work.steps} tool calls, the most one question can use, before you answered.` +
     wroteInNote(work.written) +
     emptyInNote(work.empty) +
-    " If the user asks you to carry on, continue from where you stopped: do not redo what is done, and what you write" +
-    " now joins the open proposal.)"
+    " If the user asks you to carry on, continue from where you stopped: do not redo what is done. If your proposal" +
+    " is still open then, pass extend true on write_notes and copy_bars so what you write joins it.)"
   );
 }

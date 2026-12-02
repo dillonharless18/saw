@@ -92,15 +92,16 @@ describe("the note Claude is left at a cut-off", () => {
     const note = cutOffNote(work);
 
     expect(note).toContain("stopped after 40 tool calls, the most one question can use, before you answered");
-    expect(note).toContain('You wrote "Drums" bars 1 to 40.');
+    expect(note).toContain('You wrote "Drums" bars 1 to 40, in a proposal');
     expect(note).toContain('These tracks you added have no notes yet: "Bass", "Keys", "Pad".');
   });
 
   it("tells it to carry on from there when asked, keeping what is done and adding to the open proposal", () => {
     const note = cutOffNote(work);
 
-    expect(note).toContain("Your proposal is still open");
+    expect(note).toContain("in a proposal the user had not yet accepted or rejected when you were stopped");
     expect(note).toContain("If the user asks you to carry on, continue from where you stopped: do not redo what is done");
+    expect(note).toContain("If your proposal is still open then, pass extend true on write_notes and copy_bars so what you write joins it.");
   });
 
   it("says nothing of writing or empty tracks when there were none", () => {

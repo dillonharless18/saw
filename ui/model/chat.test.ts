@@ -166,7 +166,7 @@ describe("turns that must not be acted on", () => {
   it("keeps a cut-off exchange in the history, with a note of what was done, for the next question", async () => {
     const earlier: ModelMessage[] = [{ role: "user", text: "first" }, { role: "assistant", turn: turn("Hi.") }];
     const writing = Array.from({ length: MAX_TOOL_CALLS }, (_, i) =>
-      asks(call(`w${i}`, { track: "Drums", start_bar: i + 1, end_bar: i + 1 }, "write_notes")),
+      asks(call(`w${i}`, { track: "Drums", start_bar: i + 1, end_bar: i + 1, notes: "", variation: "", extend: false }, "write_notes")),
     );
     const writeNotes: Tool = { ...echoTool(), spec: { ...echoTool().spec, name: "write_notes" } };
     const provider = createScriptedProvider(...writing, says("Carrying on."));

@@ -1756,15 +1756,11 @@ impl Session {
         let placement = self.clip_asked(track, bar)?;
         let plays = self.project.bars_played_by(placement);
         let name = self.project.clip_name(placement.clip);
-        let to_tick = self.project.tick_of_bar(to_bar).ok_or(ClipChangeError::NoBarZero)?;
+        let start_tick = self.start_shifted_to_bar(placement, to_bar)?;
         if to_bar == plays.first {
             return Err(ClipChangeError::AlreadyStarts { clip: name, track: track.to_string(), bar: to_bar });
         }
-        let first_bar_starts = self.project.tick_of_bar(plays.first).expect("a clip's first bar counts from 1");
-        let moved = ClipPlacement {
-            start_tick: to_tick + (placement.start_tick - first_bar_starts),
-            ..placement
-        };
+        let moved = ClipPlacement { start_tick, ..placement };
         let landing = self.project.landing(placement.clip, moved.start_tick).map_err(ClipChangeError::Refused)?;
         let moved_line = format!(
             "Moved {} on {} from {} to {}",
@@ -1777,6 +1773,13 @@ impl Session {
             lines: self.with_cut_lines(moved_line, &landing.cuts),
             command: Command::MoveClip { clip: placement.clip, start_tick: moved.start_tick },
         })
+    }
+
+    fn start_shifted_to_bar(&self, placement: ClipPlacement, to_bar: u32) -> Result<u64, ClipChangeError> {
+        let to_tick = self.project.tick_of_bar(to_bar).ok_or(ClipChangeError::NoBarZero)?;
+        let first_bar = self.project.bars_played_by(placement).first;
+        let first_bar_starts = self.project.tick_of_bar(first_bar).expect("a clip's first bar counts from 1");
+        Ok(to_tick + (placement.start_tick - first_bar_starts))
     }
 
     fn creating_clip(&self, track: &str, bars: std::ops::RangeInclusive<u32>, name: &str) -> Result<CardedStep, ClipChangeError> {

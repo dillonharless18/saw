@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 
 use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, kinds, labelled, project_with};
 use saw_core::storage::{self, ChatEntry, PastProposal, PastSettingsChange, Speaker};
-use saw_core::{BarsCopy, Clip, Command, MAX_TRACKS, Note, NotesWrite, Project, Session, SetAside, Takes, TimelineNote, TrackId, Transform, TransformTarget, WhySetAside};
+use saw_core::{BarsCopy, Clip, Command, CommandError, MAX_TRACKS, Note, NotesWrite, Project, Session, SetAside, Takes, TimelineNote, TrackId, Transform, TransformTarget, WhySetAside, WriteError};
 
 const AT: Duration = Duration::from_nanos(1_764_590_400_123_456_789);
 
@@ -291,6 +291,28 @@ fn a_kept_proposal_picking_apart_on_more_tracks_than_a_project_holds_is_damage_a
     assert!(over.starts_with("it is damaged: the chat file keeps proposal "), "{over}");
     assert!(over.ends_with(&format!(" picked apart on {} tracks, and a project holds at most {MAX_TRACKS}", MAX_TRACKS + 1)), "{over}");
     assert_eq!(at_the_limit.set_aside[0].proposal.picks.by_track().len(), MAX_TRACKS);
+}
+
+const LARGEST_PROPOSAL_NUMBER: u32 = 1 << 31;
+
+#[test]
+fn after_a_chat_keeping_the_largest_proposal_number_no_proposal_is_numbered_past_it_and_the_chat_opens_again() {
+    let opened = opened_with_kept_edited("kept-largest-number", |kept| kept[0]["id"] = serde_json::json!(LARGEST_PROPOSAL_NUMBER)).unwrap();
+    let mut fixture = synth_and_bass();
+    let s = &mut fixture.session;
+    s.keep_set_aside(opened.set_aside, opened.ids_named);
+
+    let written = s.write_notes(NotesWrite::new("Synth", 3, 3, "3.1.000 C4 1/8 v100")).map(|proposal| proposal.id);
+    s.reject();
+    let folder = song_folder("kept-largest-number-saved-again");
+    storage::save_chat(&folder, &[], &s.set_aside_to_save(SystemTime::UNIX_EPOCH + AT)).unwrap();
+
+    assert_eq!(written, Err(WriteError::Refused { position: String::new(), reason: CommandError::NoProposalNumbersLeft }));
+    assert_eq!(
+        written.unwrap_err().to_string(),
+        "nothing was written: every number SAW gives a proposal has been given out in this song's chat, so no new proposal can be made in it."
+    );
+    assert!(storage::open_chat(&folder).is_ok());
 }
 
 type EditOfTheKeptList = fn(&mut serde_json::Value);

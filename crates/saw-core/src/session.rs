@@ -13,7 +13,7 @@ use crate::bring_back::{BringBackError, BroughtBack, first_seen, listed, rebuilt
 use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
 use crate::notation::{AN_AUDIO_TRACK, SettingInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
 use crate::{
-    AUDIO_WORD, Changed, ClipId, ClipPlacement, Picks, Command, CommandError, History, Key, MAX_BARS, NoNotesOnAudio, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
+    AUDIO_WORD, Changed, ClipId, ClipPlacement, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId, TrackKind,
     TrackSetting, Transform, TransformError, TransformTarget, track_name,
 };
@@ -2157,6 +2157,9 @@ impl Session {
     }
 
     fn tried(&self, variation: Variation) -> Result<Variation, NotProposed> {
+        if self.next_proposal_id > MAX_COUNTER {
+            return Err(Refusal { position: String::new(), reason: CommandError::NoProposalNumbersLeft }.into());
+        }
         let gained = variation.notes_gained();
         if gained > MAX_NOTES_GAINED {
             return Err(NotProposed::TooManyNotes { gained });

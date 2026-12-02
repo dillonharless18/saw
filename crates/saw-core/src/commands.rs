@@ -262,6 +262,7 @@ pub enum CommandError {
     TooManyTracks { max: usize },
     NoIdsLeft,
     TooManyNotesHeard { heard: u64 },
+    NoProposalNumbersLeft,
     SoundChangeNeedsNoNotes { track: TrackId },
     BadVolume,
     NotAPad(Option<NoteRef>),
@@ -295,7 +296,7 @@ impl fmt::Display for NoNotesOnAudio {
 
 impl CommandError {
     pub(crate) fn is_about_no_one_note(&self) -> bool {
-        matches!(self, CommandError::TooManyNotesHeard { .. })
+        matches!(self, CommandError::TooManyNotesHeard { .. } | CommandError::NoProposalNumbersLeft)
     }
 }
 
@@ -329,6 +330,9 @@ impl fmt::Display for CommandError {
             CommandError::LastTrack => f.write_str("a project keeps at least one track"),
             CommandError::TooManyTracks { max } => write!(f, "a project holds at most {max} tracks; delete one before adding another"),
             CommandError::NoIdsLeft => f.write_str(NO_IDS_LEFT),
+            CommandError::NoProposalNumbersLeft => {
+                f.write_str("every number SAW gives a proposal has been given out in this song's chat, so no new proposal can be made in it")
+            }
             CommandError::TooManyNotesHeard { heard } => write!(
                 f,
                 "the project would play {heard} notes, counting every repeat of a looped clip, and a project plays at most {MAX_HEARD_NOTES}"

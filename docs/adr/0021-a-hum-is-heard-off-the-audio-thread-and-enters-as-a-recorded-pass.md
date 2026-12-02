@@ -115,9 +115,10 @@ is decided here and not yet built.
 
 - **Key snap is a project setting read at stop and on each readout.**
   `Project::key_snap` is saved (left out of the file when off, so
-  older files open off) and is not an undo step. The take reads it
-  when its passes are heard and joined, at stop, and the readout reads
-  it on each tick, so the two never disagree. Keyboard takes never
+  older files open off) and is not an undo step. Each pass reads it
+  when that pass is heard and joined (recording 20), so the switch in
+  force then is the one used, and the readout reads it on each tick,
+  so the two never disagree. Keyboard takes never
   read it.
 
 ## Consequences

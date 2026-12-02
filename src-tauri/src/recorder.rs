@@ -257,6 +257,7 @@ mod tests {
     const A4_HZ: f32 = 440.0;
     const BELOW_THE_QUIET_LEVEL: f32 = 0.0005;
     const A_SIXTEENTH: u64 = BEAT / 4;
+    const LEAD_IN: u64 = BEAT / 5;
     const BLOCK_TICKS: u64 = BLOCK_FRAMES as u64 / FRAMES_A_TICK;
     const CLOCK_STARTS: Moment = Moment::from_nanos(5_000_000_000);
 
@@ -905,25 +906,28 @@ mod tests {
     fn r_while_playing_records_at_once_and_the_first_pass_holds_only_notes_played_after_r() {
         let mut recording = Recording::cycling_a_bar();
         recording.show(0);
+        recording.seek_to_tick(BEAT);
         recording.play();
         recording.play_a_beat_of(C4);
         recording.keyboard.send(KEYS, &[NOTE_ON, E4, FIRM]);
         recording.run(BLOCK_FRAMES);
 
         recording.record_the_track_showing(0);
+        let recording_began = 2 * BEAT + BLOCK_TICKS;
         recording.keyboard.send(KEYS, &[NOTE_OFF, E4, 0]);
         recording.play_a_beat_of(G4);
-        recording.run(2 * A_BEAT_OF_FRAMES - BLOCK_FRAMES);
-        recording.play_a_beat_of(C4);
+        let to_the_bar_end = A_BEAT_OF_FRAMES - BLOCK_FRAMES;
+        recording.run(to_the_bar_end);
+        recording.play_a_beat_of(A4);
         let first = recording.drain();
         recording.stop();
         let at_stop = recording.hand_over();
         recording.run(PAST_A_RELEASE);
 
         assert_eq!([first.len(), at_stop.len()], [1, 1], "the first pass joins as the cycle goes round, the second at stop");
-        assert_eq!(recording.notes_on(0), vec![(C4, 0, BEAT), (G4, BEAT + BLOCK_TICKS, BEAT)]);
+        assert_eq!(recording.notes_on(0), vec![(G4, recording_began, BEAT), (A4, 0, BEAT)]);
         assert_eq!(recording.undone_one_at_a_time(0), vec![vec![G4], vec![]], "the second pass, then the first");
-        assert_eq!(recording.playhead_tick(), 0, "stop goes back to where playback began");
+        assert_eq!(recording.playhead_tick(), BEAT, "stop goes back to where playback began");
     }
 
     #[test]
@@ -933,13 +937,14 @@ mod tests {
         recording.show(0);
         recording.play();
         recording.rest(1);
+        let recording_began = BEAT;
 
         let sent = recording.hum_onto(0, &c_e_g_a_beat_each());
 
         assert!(matches!(sent.as_slice(), [HandedOver::Recorded(_)]));
         assert_eq!(pitches_on(&recording, 0), vec![C4, E4, G4]);
         let starts: Vec<u64> = recording.notes_on(0).iter().map(|(_, start, _)| *start).collect();
-        for (start, sung_at) in starts.iter().zip([BEAT * 6 / 5, BEAT * 11 / 5, BEAT * 16 / 5]) {
+        for (start, sung_at) in starts.iter().zip([0, BEAT, 2 * BEAT].map(|nth| recording_began + LEAD_IN + nth)) {
             assert!(start.abs_diff(sung_at) <= A_SIXTEENTH, "{starts:?}");
         }
     }

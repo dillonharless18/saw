@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { asks, createScriptedProvider, says, stalls, turn } from "../testing/scriptedProvider";
-import { ask, MAX_TURNS, nextAfter, NOT_RUN, stoppedNote, type ChatEvent, type Tool } from "./chat";
+import { ask, MAX_TOOL_CALLS, nextAfter, NOT_RUN, stoppedNote, type ChatEvent, type Tool } from "./chat";
 import type { ModelMessage, ToolCall } from "./provider";
 
 const SYSTEM = "You are a test.";
@@ -146,14 +146,59 @@ describe("turns that must not be acted on", () => {
 
   it("gives up when the model keeps asking for tools", async () => {
     const ran: unknown[] = [];
-    const endless = Array.from({ length: MAX_TURNS + 3 }, (_, i) => asks(call(`c${i}`, { n: i })));
+    const endless = Array.from({ length: MAX_TOOL_CALLS + 3 }, (_, i) => asks(call(`c${i}`, { n: i })));
     const provider = createScriptedProvider(...endless);
 
     const result = await ask({ provider, tools: [echoTool(ran)], system: SYSTEM }, [], "go", () => {});
 
     expect(result.outcome).toEqual({ status: "gaveUp" });
-    expect(provider.requests).toHaveLength(MAX_TURNS);
+    expect(provider.requests).toHaveLength(MAX_TOOL_CALLS);
+    expect(ran).toHaveLength(MAX_TOOL_CALLS);
     expect(result.history).toEqual([]);
+  });
+
+  it("allows 40 tool calls a question", () => {
+    expect(MAX_TOOL_CALLS).toBe(40);
+  });
+
+  it("finishes a question whose rounds make one call fewer than the cap in all", async () => {
+    const ran: unknown[] = [];
+    const rounds = Array.from({ length: (MAX_TOOL_CALLS - 1) / 3 }, (_, i) =>
+      asks(call(`a${i}`, { n: i }), call(`b${i}`, { n: i }), call(`c${i}`, { n: i })),
+    );
+    const provider = createScriptedProvider(...rounds, says("All written."));
+
+    const result = await ask({ provider, tools: [echoTool(ran)], system: SYSTEM }, [], "go", () => {});
+
+    expect(ran).toHaveLength(MAX_TOOL_CALLS - 1);
+    expect(result.outcome).toEqual({ status: "answered", text: "All written." });
+  });
+
+  it("counts each call of a round, stopping before the round that would start past the cap", async () => {
+    const ran: unknown[] = [];
+    const rounds = Array.from({ length: MAX_TOOL_CALLS / 4 }, (_, i) =>
+      asks(...Array.from({ length: 4 }, (_, j) => call(`c${i}-${j}`, { n: i }))),
+    );
+    const provider = createScriptedProvider(...rounds, says("never asked for"));
+
+    const result = await ask({ provider, tools: [echoTool(ran)], system: SYSTEM }, [], "go", () => {});
+
+    expect(ran).toHaveLength(MAX_TOOL_CALLS);
+    expect(provider.requests).toHaveLength(MAX_TOOL_CALLS / 4);
+    expect(result.outcome).toEqual({ status: "gaveUp" });
+  });
+
+  it("runs every call of the round that crosses the cap, then stops", async () => {
+    const ran: unknown[] = [];
+    const nearly = Array.from({ length: MAX_TOOL_CALLS - 2 }, (_, i) => asks(call(`c${i}`, { n: i })));
+    const crossing = asks(...Array.from({ length: 5 }, (_, j) => call(`x${j}`, { n: j })));
+    const provider = createScriptedProvider(...nearly, crossing, says("never asked for"));
+
+    const result = await ask({ provider, tools: [echoTool(ran)], system: SYSTEM }, [], "go", () => {});
+
+    expect(ran).toHaveLength(MAX_TOOL_CALLS + 3);
+    expect(provider.requests).toHaveLength(MAX_TOOL_CALLS - 1);
+    expect(result.outcome).toEqual({ status: "gaveUp" });
   });
 
   it("lets a provider failure through to the caller", async () => {
@@ -254,7 +299,8 @@ describe("what ask does at its edges", () => {
 
   it("ends as stopped, keeping every round, when stopped while the last turn allowed runs its tools", async () => {
     const stop = new AbortController();
-    const last = MAX_TURNS - 1;
+    const rounds = MAX_TOOL_CALLS / 2;
+    const last = rounds - 1;
     const stopping: Tool = {
       spec: echoTool().spec,
       async run(input) {
@@ -262,14 +308,14 @@ describe("what ask does at its edges", () => {
         return "ran";
       },
     };
-    const endless = Array.from({ length: MAX_TURNS }, (_, i) => asks(call(`c${i}`, { n: i }), call(`d${i}`, { n: -1 })));
+    const endless = Array.from({ length: rounds }, (_, i) => asks(call(`c${i}`, { n: i }), call(`d${i}`, { n: -1 })));
     const provider = createScriptedProvider(...endless);
 
     const result = await ask({ provider, tools: [stopping], system: SYSTEM }, [], "go", () => {}, stop.signal);
 
-    expect(provider.requests).toHaveLength(MAX_TURNS);
+    expect(provider.requests).toHaveLength(rounds);
     expect(result.outcome).toEqual({ status: "stopped", text: "" });
-    expect(result.history).toHaveLength(2 + 2 * MAX_TURNS);
+    expect(result.history).toHaveLength(2 + 2 * rounds);
     expect(result.history.at(-2)).toEqual({
       role: "toolResults",
       results: [

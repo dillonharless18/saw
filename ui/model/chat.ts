@@ -24,9 +24,9 @@ export type Outcome =
   | { status: "gaveUp" }
   | { status: "stopped"; text: string };
 
-export const MAX_TURNS = 8;
+export const MAX_TOOL_CALLS = 40;
 
-const roomForAnotherRound = (roundsSoFar: number) => roundsSoFar < MAX_TURNS;
+const roomForAnotherRound = (callsSoFar: number) => callsSoFar < MAX_TOOL_CALLS;
 
 export const NOT_RUN = "Not run: the user stopped the reply.";
 
@@ -168,12 +168,13 @@ export async function ask(
   signal?: AbortSignal,
 ): Promise<Exchange> {
   const messages: ModelMessage[] = [...history, { role: "user", text: question }];
-  for (let rounds = 0; roomForAnotherRound(rounds); rounds++) {
+  for (let calls = 0; roomForAnotherRound(calls); ) {
     if (isStopped(signal)) return stoppedExchange(messages, "");
     const next = nextAfter(await streamOneTurn(setup, messages, onEvent, signal), isStopped(signal));
     if (next.kind !== "runTools") return exchangeEndedBy(next, history, messages);
     messages.push({ role: "assistant", turn: next.turn });
     messages.push({ role: "toolResults", results: await runCalls(setup.tools, next.turn.toolCalls, onEvent, signal) });
+    calls += next.turn.toolCalls.length;
   }
   return isStopped(signal) ? stoppedExchange(messages, "") : abandonedExchange(history, { status: "gaveUp" });
 }

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
-import { MAX_TURNS } from "../model/chat";
+import { MAX_TOOL_CALLS } from "../model/chat";
 import { ModelError, type ModelEvent, type ModelProvider } from "../model/provider";
 import { createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
@@ -201,7 +201,7 @@ describe("when Claude does not answer", () => {
 
   it("stops a question Claude keeps reading for without answering", async () => {
     const reading = asks({ id: "t1", name: "read_region", input: { start_bar: 1, end_bar: 2 } });
-    const { user } = await renderApp(Array.from({ length: MAX_TURNS }, () => reading));
+    const { user } = await renderApp(Array.from({ length: MAX_TOOL_CALLS }, () => reading));
     await send(user, "go");
 
     await screen.findByText("Claude kept reading without answering, so the question was stopped. Try asking again.");

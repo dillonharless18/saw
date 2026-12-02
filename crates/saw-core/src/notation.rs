@@ -9,7 +9,7 @@ Bars and beats count from 1; tick is ticks into the beat (960 per quarter note).
 C4 is MIDI note 60. Length is a note value (1/8, dotted 1/8., triplet 1/8t) or exact ticks (420tk). \
 On a drum kit's track the pad that is hit stands in place of the pitch (kick, closed-hat), and the length changes nothing.";
 
-const NOTE_NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+pub(crate) const NOTE_NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const NOTE_VALUES: [u64; 7] = [1, 2, 4, 8, 16, 32, 64];
 
 #[derive(Debug, Clone, PartialEq, Eq)]

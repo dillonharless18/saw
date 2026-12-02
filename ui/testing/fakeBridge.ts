@@ -49,7 +49,9 @@ import type {
   WriteResult,
 } from "../bridge";
 import { AUDIO, playsOneNoteAtATime } from "../bridge";
+import type { ToolName, ToolRequests } from "../model/toolRequests";
 import { pitchName, positionText } from "../pianoRoll/noteText";
+import { fakeCoreRequest } from "./fakeToolChecks";
 
 export const REST_VOLUME = 1;
 
@@ -987,6 +989,11 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     },
     contextCalls: [] as Selected[],
     apiKey: "test-key" as string | null,
+    toolRequestCalls: [] as { tool: ToolName; fields: Readonly<Record<string, unknown>>; said: string }[],
+    async toolRequest<Tool extends ToolName>(tool: Tool, fields: Readonly<Record<string, unknown>>, said: string): Promise<ToolRequests[Tool]> {
+      fake.toolRequestCalls.push({ tool, fields, said });
+      return fakeCoreRequest(tool, fields, said);
+    },
     async readRegion(startBar: number, endBar: number): Promise<string> {
       fake.regionCalls.push({ startBar, endBar });
       return fake.region(startBar, endBar);

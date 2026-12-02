@@ -1,0 +1,580 @@
+import type { ClipChange, MixChange, NoteTransform, ProjectSettings, RecordInput, TrackChange } from "../bridge";
+import {
+  type Checked,
+  CLIP_OPERATIONS,
+  FULL_VOLUME,
+  idsWithNames,
+  LEAVE_VOLUME,
+  type Listed,
+  MAX_BARS,
+  MAX_STEPS,
+  MAX_VELOCITY,
+  MAX_VELOCITY_CHANGE,
+  MIN_VELOCITY,
+  MOST_GLIDE_MS,
+  NO_KEY,
+  OPERATIONS,
+  RECORD_INPUTS,
+  type SetAsideRequest,
+  STEP_TICKS,
+  type ToolName,
+  type ToolRequests,
+  TRACK_OPERATIONS,
+  UNCHANGED,
+} from "../model/toolRequests";
+import { changeFrom, operationsChecking, type Operation } from "../model/operationFields";
+import { NOTE_NAMES } from "../pianoRoll/noteText";
+import type { Bars, ViewChange } from "../viewChange";
+import { SOUNDS } from "./fakeBridge";
+
+type Fields = Readonly<Record<string, unknown>>;
+
+const SCALES_THE_CORE_HAS: readonly Listed[] = [
+  "major",
+  "minor",
+  "dorian",
+  "phrygian",
+  "lydian",
+  "mixolydian",
+  "locrian",
+  "major-pentatonic",
+  "minor-pentatonic",
+].map((id) => ({ id, name: id }));
+
+const soundsTheCoreHas = (): readonly Listed[] => [...SOUNDS, { id: "audio", name: "an audio track, which holds no notes" }];
+
+const refused = (refusal: string) => ({ refusal });
+
+const refusedQuoting = (said: string, needs: string) => refused(`${needs} Got ${said}`);
+
+const MOST_A_BAR_NUMBER_HOLDS = 0xffff_ffff;
+const MOST_A_BEAT_NUMBER_HOLDS = 0xffff_ffff;
+const MOST_A_PROPOSAL_NUMBER_HOLDS = 0xffff_ffff;
+
+const isText = (value: unknown): value is string => typeof value === "string";
+
+const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
+
+const isWhole = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value);
+
+const orNull =
+  <T>(is: (value: unknown) => value is T) =>
+  (value: unknown): value is T | null =>
+    value === null || is(value);
+
+const wholeFromOneUpTo =
+  (most: number) =>
+  (value: unknown): value is number =>
+    isWhole(value) && value >= 1 && value <= most;
+
+const isBarNumber = wholeFromOneUpTo(MOST_A_BAR_NUMBER_HOLDS);
+
+const isBeatNumber = wholeFromOneUpTo(MOST_A_BEAT_NUMBER_HOLDS);
+
+const isProposalNumber = wholeFromOneUpTo(MOST_A_PROPOSAL_NUMBER_HOLDS);
+
+const MAX_SEMITONES = 127;
+const MAX_PERCENT = MAX_VELOCITY * 100;
+
+const isStepName = (value: unknown): value is string => isText(value) && Object.hasOwn(STEP_TICKS, value);
+
+const transformOperation = operationsChecking({ semitones: isWhole, step: isStepName, count: isWhole, velocity: isWhole, percent: isWhole });
+
+interface TransformOperation extends Operation<NoteTransform> {
+  readonly values: string;
+}
+
+const isCountEitherWay = ({ count }: { count: number }) => count !== 0 && Math.abs(count) <= MAX_STEPS;
+const isPercent = ({ percent }: { percent: number }) => percent > 0 && percent <= MAX_PERCENT;
+const PERCENT_VALUES = "a whole number above 0";
+const STEP_NAMES = Object.keys(STEP_TICKS).join(", ");
+
+export const TRANSFORM_OPERATION_TABLE: Record<(typeof OPERATIONS)[number], TransformOperation> = {
+  transpose: {
+    ...transformOperation(
+      { semitones: "needed" },
+      ({ semitones }) => ({ type: "transpose", semitones }),
+      ({ semitones }) => semitones !== 0 && Math.abs(semitones) <= MAX_SEMITONES,
+    ),
+    values: `a whole number, not 0, at most ${MAX_SEMITONES} either way`,
+  },
+  quantise: {
+    ...transformOperation({ step: "needed" }, ({ step }) => ({ type: "quantise", stepTicks: STEP_TICKS[step] })),
+    values: STEP_NAMES,
+  },
+  snap_ends: {
+    ...transformOperation({ step: "needed" }, ({ step }) => ({ type: "snapEnds", stepTicks: STEP_TICKS[step] })),
+    values: STEP_NAMES,
+  },
+  set_velocity: {
+    ...transformOperation(
+      { velocity: "needed" },
+      ({ velocity }) => ({ type: "setVelocity", velocity }),
+      ({ velocity }) => velocity >= MIN_VELOCITY && velocity <= MAX_VELOCITY,
+    ),
+    values: `${MIN_VELOCITY} to ${MAX_VELOCITY}`,
+  },
+  scale_velocity: {
+    ...transformOperation({ percent: "needed" }, ({ percent }) => ({ type: "scaleVelocity", percent }), isPercent),
+    values: PERCENT_VALUES,
+  },
+  change_velocity: {
+    ...transformOperation(
+      { velocity: "needed" },
+      ({ velocity }) => ({ type: "changeVelocity", amount: velocity }),
+      ({ velocity }) => velocity !== 0 && Math.abs(velocity) <= MAX_VELOCITY_CHANGE,
+    ),
+    values: `a whole number, not 0, at most ${MAX_VELOCITY_CHANGE} either way, negative for softer`,
+  },
+  move: {
+    ...transformOperation({ step: "needed", count: "needed" }, ({ step, count }) => ({ type: "move", ticks: count * STEP_TICKS[step] }), isCountEitherWay),
+    values: "a whole number, not 0, negative for earlier",
+  },
+  set_length: {
+    ...transformOperation(
+      { step: "needed", count: "needed" },
+      ({ step, count }) => ({ type: "setLength", ticks: count * STEP_TICKS[step] }),
+      ({ count }) => count >= 1 && count <= MAX_STEPS,
+    ),
+    values: "a whole number from 1",
+  },
+  change_length: {
+    ...transformOperation(
+      { step: "needed", count: "needed" },
+      ({ step, count }) => ({ type: "changeLength", ticks: count * STEP_TICKS[step] }),
+      isCountEitherWay,
+    ),
+    values: "a whole number, not 0, negative for shorter",
+  },
+  scale_length: {
+    ...transformOperation({ percent: "needed" }, ({ percent }) => ({ type: "scaleLength", percent }), isPercent),
+    values: PERCENT_VALUES,
+  },
+  shift_pad: {
+    ...transformOperation({ count: "needed" }, ({ count }) => ({ type: "shiftPad", pads: count }), isCountEitherWay),
+    values: "a whole number, not 0, negative for down",
+  },
+};
+
+const saidAsList = (items: readonly string[]) => `${items.slice(0, -1).join(", ")}, or ${items[items.length - 1]}`;
+
+const OPERATIONS_SAID = saidAsList(
+  OPERATIONS.map((operation) => {
+    const { fields, values } = TRANSFORM_OPERATION_TABLE[operation];
+    return `${operation} with ${fields.join(" and ")} (${values})`;
+  }),
+);
+
+const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+const isName = (value: unknown): value is string => isText(value) && value.trim() !== "";
+
+const isGlideMs = (value: unknown): value is number => isWhole(value) && value >= 0 && value <= MOST_GLIDE_MS;
+
+const trackOperation = operationsChecking({ track: isName, name: isName, sound: isName, amount: isGlideMs });
+
+const trimmed = (name: string | null) => (name === null ? null : name.trim());
+
+const TRACK_OPERATION_TABLE: Record<(typeof TRACK_OPERATIONS)[number], Operation<TrackChange>> = {
+  add: trackOperation({ name: "optional", sound: "needed" }, ({ name, sound }) => ({ type: "add", name: trimmed(name), sound })),
+  duplicate: trackOperation({ track: "needed", name: "optional" }, ({ track, name }) => ({ type: "duplicate", track, name: trimmed(name) })),
+  rename: trackOperation({ track: "needed", name: "needed" }, ({ track, name }) => ({ type: "rename", track, name: name.trim() })),
+  delete: trackOperation({ track: "needed" }, ({ track }) => ({ type: "delete", track })),
+  set_sound: trackOperation({ track: "needed", sound: "needed" }, ({ track, sound }) => ({ type: "setSound", track, sound })),
+  set_glide: trackOperation({ track: "needed", amount: "needed" }, ({ track, amount }) => ({ type: "setGlide", track, ms: amount })),
+};
+
+const clipOperation = operationsChecking({
+  track: isName,
+  bar: isBarNumber,
+  name: isName,
+  to_bar: isBarNumber,
+  start_bar: isBarNumber,
+  end_bar: isBarNumber,
+  to_track: isName,
+});
+
+const CLIP_OPERATION_TABLE: Record<(typeof CLIP_OPERATIONS)[number], Operation<ClipChange>> = {
+  split: clipOperation({ track: "needed", bar: "needed" }, ({ track, bar }) => ({ type: "split", track, bar })),
+  rename: clipOperation({ track: "needed", bar: "needed", name: "needed" }, ({ track, bar, name }) => ({ type: "rename", track, bar, name: name.trim() })),
+  delete: clipOperation({ track: "needed", bar: "needed" }, ({ track, bar }) => ({ type: "delete", track, bar })),
+  move: clipOperation({ track: "needed", bar: "needed", to_bar: "needed", to_track: "optional" }, ({ track, bar, to_bar, to_track }) => ({
+    type: "move",
+    track,
+    bar,
+    toBar: to_bar,
+    toTrack: trimmed(to_track),
+  })),
+  duplicate: clipOperation({ track: "needed", bar: "needed", to_bar: "optional" }, ({ track, bar, to_bar }) => ({ type: "duplicate", track, bar, toBar: to_bar })),
+  resize: clipOperation(
+    { track: "needed", bar: "needed", start_bar: "optional", end_bar: "optional" },
+    ({ track, bar, start_bar, end_bar }) => ({ type: "resize", track, bar, startBar: start_bar, endBar: end_bar }),
+  ),
+  create: clipOperation(
+    { track: "needed", start_bar: "needed", end_bar: "needed", name: "optional" },
+    ({ track, start_bar, end_bar, name }) => ({ type: "create", track, startBar: start_bar, endBar: end_bar, name: trimmed(name) ?? "" }),
+    ({ start_bar, end_bar }) => end_bar >= start_bar,
+  ),
+};
+
+function changeClip(fields: Fields, said: string): Checked<ClipChange> {
+  const { operation, ...rest } = fields;
+  const change = changeFrom(CLIP_OPERATION_TABLE, operation, rest);
+  if (!change) {
+    return refusedQuoting(
+      said,
+      "INVALID_INPUT: change_clip needs operation with what it acts on: split with track (its name) and bar " +
+        "(a whole number from 1, the bar the second part starts at), rename with track, bar (any bar the clip plays) " +
+        `and name (not empty), delete with track and bar (any bar the clip plays), move with track, bar (any bar the clip ` +
+        `plays), to_bar (a whole number from 1, the bar its first bar moves to) and to_track (the track it moves to, or "" for its own), duplicate with track, bar (any bar the ` +
+        `clip plays) and to_bar (the copy's first bar, or 0 for straight after the clip), resize with track, bar (any bar ` +
+        `the clip plays), start_bar (its new first bar, or 0 to keep its start) and end_bar (its new last bar, or 0 to keep its end), or ` +
+        `create with track, start_bar and ` +
+        `end_bar (whole numbers from 1, the end not before the start) and name ("" for the track's name).`,
+    );
+  }
+  return { request: change };
+}
+
+const MOST_A_VOLUME_HOLDS = 255;
+
+const MALFORMED = "malformed";
+
+type Malformed = typeof MALFORMED;
+
+const barsNamed = (startBar: unknown, endBar: unknown) => startBar !== null || endBar !== null;
+
+function barsOf(startBar: unknown, endBar: unknown): Bars | null | Malformed {
+  if (!barsNamed(startBar, endBar)) return null;
+  return isBarNumber(startBar) && isBarNumber(endBar) && startBar <= endBar ? { startBar, endBar } : MALFORMED;
+}
+
+function readRegion(fields: Fields, said: string): Checked<Bars> {
+  const { start_bar, end_bar } = fields;
+  if (!isBarNumber(start_bar) || !isBarNumber(end_bar)) {
+    return refused(`INVALID_INPUT: start_bar and end_bar must be whole numbers from 1, got ${said}`);
+  }
+  return { request: { startBar: start_bar, endBar: end_bar } };
+}
+
+const isLabelOrNone = orNull(isText);
+
+function writeNotes(fields: Fields, said: string): Checked<ToolRequests["write_notes"]> {
+  const { track, start_bar, end_bar, notes, variation, extend = false } = fields;
+  if (
+    !isText(track) ||
+    !isText(notes) ||
+    !isBarNumber(start_bar) ||
+    !isBarNumber(end_bar) ||
+    !isLabelOrNone(variation) ||
+    !isBoolean(extend)
+  ) {
+    return refusedQuoting(
+      said,
+      "INVALID_INPUT: write_notes needs track (text), start_bar and end_bar (whole numbers from 1), " +
+        "notes (text, one note per line), variation (a short label, or empty for none) and extend (true or false).",
+    );
+  }
+  return { request: { track, startBar: start_bar, endBar: end_bar, notes, variation: trimmed(variation), extend } };
+}
+
+const isTimes = (value: unknown): value is number => isWhole(value) && value >= 1 && value <= MAX_BARS;
+
+const isTrackIfNeeded = (track: unknown, needed: boolean): track is string | null => (needed ? isName(track) : track === null);
+
+function copyBars(fields: Fields, said: string): Checked<ToolRequests["copy_bars"]> {
+  const { track, every_track = false, from_start_bar, from_end_bar, to_start_bar, times, variation, extend = false } = fields;
+  if (
+    !isBoolean(every_track) ||
+    !isTrackIfNeeded(track, !every_track) ||
+    !isBarNumber(from_start_bar) ||
+    !isBarNumber(from_end_bar) ||
+    !isBarNumber(to_start_bar) ||
+    !isTimes(times) ||
+    !isLabelOrNone(variation) ||
+    !isBoolean(extend)
+  ) {
+    return refusedQuoting(
+      said,
+      'INVALID_INPUT: copy_bars needs track (its name) with every_track false, or track "" with every_track true; from_start_bar, from_end_bar ' +
+        `and to_start_bar (whole numbers from 1), times (a whole number from 1 to ${MAX_BARS}), variation (a ` +
+        `label, or empty for none) and extend (true or false).`,
+    );
+  }
+  return {
+    request: {
+      track,
+      fromStartBar: from_start_bar,
+      fromEndBar: from_end_bar,
+      toStartBar: to_start_bar,
+      times,
+      variation: trimmed(variation),
+      extend,
+    },
+  };
+}
+
+function transformNotes(fields: Fields, said: string): Checked<ToolRequests["transform_notes"]> {
+  const { target, track, start_bar, end_bar, operation, ...rest } = fields;
+  const transform = changeFrom(TRANSFORM_OPERATION_TABLE, operation, rest);
+  const onBars = target === "bars" && isText(track) && isBarNumber(start_bar) && isBarNumber(end_bar);
+  if (!transform || (target !== "selection" && !onBars)) {
+    return refusedQuoting(
+      said,
+      'INVALID_INPUT: transform_notes needs target ("selection", or "bars" with track, start_bar and end_bar), ' +
+        `and operation with its own value: ${OPERATIONS_SAID}; count is at most ${MAX_STEPS} either way.`,
+    );
+  }
+  if (onBars) return { request: { target: "bars", track, startBar: start_bar, endBar: end_bar, transform } };
+  return { request: { target: "selection", transform } };
+}
+
+const isBarOrNone = orNull(isBarNumber);
+
+const isTempoOrNone = orNull(isNumber);
+
+const isKnown = (id: string, known: readonly Listed[]) => known.some((each) => each.id === id);
+
+const noneAsked = (...values: unknown[]) => values.every((value) => value === null);
+
+type CycleAsked = Pick<ProjectSettings, "cycleStartBar" | "cycleEndBar" | "cycleStartBeat" | "cycleEndBeat">;
+
+const CYCLE_LEFT: CycleAsked = { cycleStartBar: null, cycleEndBar: null, cycleStartBeat: null, cycleEndBeat: null };
+
+const isBeatOrNone = orNull(isBeatNumber);
+
+function cycleAsked({
+  cycle_start_bar: startBar,
+  cycle_end_bar: endBar,
+  cycle_start_beat: startBeat,
+  cycle_end_beat: endBeat,
+}: Fields): CycleAsked | null {
+  if (noneAsked(startBar, endBar, startBeat, endBeat)) return CYCLE_LEFT;
+  if (!isBarNumber(startBar) || !isBarNumber(endBar) || !isBeatOrNone(startBeat) || !isBeatOrNone(endBeat)) return null;
+  return { cycleStartBar: startBar, cycleEndBar: endBar, cycleStartBeat: startBeat, cycleEndBeat: endBeat };
+}
+
+type KeyAsked = Pick<ProjectSettings, "key" | "clearKey">;
+
+const KEY_LEFT: KeyAsked = { key: null, clearKey: false };
+
+const KEY_CLEARED: KeyAsked = { key: null, clearKey: true };
+
+function keyWithoutAScale(root: unknown): KeyAsked | null {
+  if (root === null) return KEY_LEFT;
+  return root === NO_KEY ? KEY_CLEARED : null;
+}
+
+function keyAsked(root: unknown, scale: unknown): KeyAsked | null {
+  if (scale === null) return keyWithoutAScale(root);
+  const note = NOTE_NAMES.findIndex((name) => name === root);
+  return note >= 0 && isText(scale) ? { key: { root: note, scale }, clearKey: false } : null;
+}
+
+const asksForAnySetting = ({ lengthBars, cycleStartBar, tempoBpm, key, clearKey }: ProjectSettings) =>
+  lengthBars !== null || cycleStartBar !== null || tempoBpm !== null || key !== null || clearKey;
+
+const SET_PROJECT_NEEDS =
+  "INVALID_INPUT: set_project needs at least one of length_bars (a whole number from 1), " +
+  "cycle_start_bar with cycle_end_bar (whole numbers from 1, both or neither; with them, cycle_start_beat and " +
+  "cycle_end_beat, whole numbers from 1, for a cycle that starts or ends inside a bar), tempo_bpm (a number) and " +
+  `the key (key_root, one of ${NOTE_NAMES.join(" ")}, with key_scale; or key_root "${NO_KEY}" with ` +
+  `key_scale "${UNCHANGED}"); 0 leaves a setting alone, and "${UNCHANGED}" leaves the key alone.`;
+
+function settingsAsked(asked: Fields): ProjectSettings | null {
+  const { length_bars, tempo_bpm, key_root, key_scale } = asked;
+  const cycle = cycleAsked(asked);
+  const key = keyAsked(key_root, key_scale);
+  if (!isBarOrNone(length_bars) || !isTempoOrNone(tempo_bpm) || !cycle || !key) return null;
+  return { lengthBars: length_bars, ...cycle, tempoBpm: tempo_bpm, ...key };
+}
+
+const noSuchScale = (scale: string) =>
+  `INVALID_INPUT: there is no scale "${scale}". The scales are ${SCALES_THE_CORE_HAS.map((each) => each.id).join(", ")}.`;
+
+function setProject(fields: Fields, said: string): Checked<ProjectSettings> {
+  const settings = settingsAsked(fields);
+  if (!settings || !asksForAnySetting(settings)) return refusedQuoting(said, SET_PROJECT_NEEDS);
+  if (settings.key !== null && !isKnown(settings.key.scale, SCALES_THE_CORE_HAS)) return refused(noSuchScale(settings.key.scale));
+  return { request: settings };
+}
+
+function changeTrack(fields: Fields, said: string): Checked<TrackChange> {
+  const { operation, ...rest } = fields;
+  const change = changeFrom(TRACK_OPERATION_TABLE, operation, rest);
+  if (!change) {
+    return refusedQuoting(
+      said,
+      "INVALID_INPUT: change_track needs operation with what it acts on: add with sound (and name, or empty to have it named for its sound), " +
+        "duplicate with track (and name, or empty to have it named after the original), " +
+        "rename with track and name, delete with track, set_sound with track and sound, " +
+        `or set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to ${MOST_GLIDE_MS}).`,
+    );
+  }
+  if ("sound" in change && !isKnown(change.sound, soundsTheCoreHas())) {
+    return refused(`INVALID_INPUT: there is no sound "${change.sound}". The sounds are ${idsWithNames(soundsTheCoreHas())}.`);
+  }
+  return { request: change };
+}
+
+const isSwitchOrLeft = orNull(isBoolean);
+
+const isVolume = (value: unknown): value is number => isWhole(value) && value >= 0 && value <= MOST_A_VOLUME_HOLDS;
+
+const isVolumeOrLeft = orNull(isVolume);
+
+function mixTrack(fields: Fields, said: string): Checked<MixChange> {
+  const { track, muted, soloed, volume } = fields;
+  if (!isName(track) || !isSwitchOrLeft(muted) || !isSwitchOrLeft(soloed) || !isVolumeOrLeft(volume) || noneAsked(muted, soloed, volume)) {
+    return refusedQuoting(
+      said,
+      'INVALID_INPUT: mix_track needs track (its name) and at least one of muted ("on" or "off"), soloed ("on" ' +
+        `or "off") and volume (a whole number from 0 to ${FULL_VOLUME}); "${UNCHANGED}" leaves a switch as it is, and ${LEAVE_VOLUME} the volume.`,
+    );
+  }
+  return { request: { track, muted, soloed, volumePercent: volume } };
+}
+
+const isNameOrNone = orNull(isName);
+
+function gridAsked(grid: unknown): number | null | Malformed {
+  if (grid === null) return null;
+  return isStepName(grid) ? STEP_TICKS[grid] : MALFORMED;
+}
+
+function clipAsked(atBar: unknown, endBar: unknown): ViewChange["select"] | Malformed {
+  return isBarNumber(atBar) && endBar === null ? { clipAtBar: atBar } : MALFORMED;
+}
+
+const EVERY_PITCH = "";
+
+const isNoneWord = (value: unknown): value is "none" => value === "none";
+
+const isNoneOrLeft = orNull(isNoneWord);
+
+function namedNotesAsked(lines: unknown, startBar: unknown, endBar: unknown): ViewChange["select"] | Malformed {
+  return isText(lines) && !barsNamed(startBar, endBar) ? { namedNotes: lines } : MALFORMED;
+}
+
+function pitchesInBarsAsked(startBar: unknown, endBar: unknown, pitches: unknown): ViewChange["select"] | Malformed {
+  const bars = barsOf(startBar, endBar);
+  const named = pitches ?? EVERY_PITCH;
+  return bars !== null && bars !== MALFORMED && isText(named) ? { ...bars, pitches: named } : MALFORMED;
+}
+
+interface SelectionFields {
+  select: unknown;
+  startBar: unknown;
+  endBar: unknown;
+  lines: unknown;
+  pitches: unknown;
+}
+
+function selectionAsked({ select, startBar, endBar, lines, pitches }: SelectionFields): ViewChange["select"] | Malformed {
+  if (select === "notes") return pitches === null ? namedNotesAsked(lines, startBar, endBar) : MALFORMED;
+  if (lines !== null) return MALFORMED;
+  if (select === "bars") return pitchesInBarsAsked(startBar, endBar, pitches);
+  if (pitches !== null) return MALFORMED;
+  if (select === "clip") return clipAsked(startBar, endBar);
+  if (barsNamed(startBar, endBar)) return MALFORMED;
+  return isNoneOrLeft(select) ? select : MALFORMED;
+}
+
+const isRecordInput = (value: unknown): value is RecordInput => RECORD_INPUTS.some((input) => input === value);
+
+const isRecordInputOrLeft = orNull(isRecordInput);
+
+function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]> {
+  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_notes, select_pitches, record_input, key_snap } = fields;
+  const gridTicks = gridAsked(grid);
+  const bars = barsOf(show_start_bar, show_end_bar);
+  const selection = selectionAsked({ select, startBar: select_start_bar, endBar: select_end_bar, lines: select_notes, pitches: select_pitches });
+  if (
+    !isNameOrNone(track) ||
+    gridTicks === MALFORMED ||
+    bars === MALFORMED ||
+    selection === MALFORMED ||
+    !isRecordInputOrLeft(record_input) ||
+    !isSwitchOrLeft(key_snap) ||
+    noneAsked(track, gridTicks, bars, selection, record_input, key_snap)
+  ) {
+    return refusedQuoting(
+      said,
+      "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid " +
+        `(${Object.keys(STEP_TICKS).join(", ")}, or "${UNCHANGED}"), show_start_bar with show_end_bar (whole numbers from 1 ` +
+        `in order, or both 0), select ("${UNCHANGED}", "none", "bars" with select_start_bar and ` +
+        `select_end_bar, and select_pitches naming the pitches or pads to keep to, separated by commas, or "" for every pitch; "clip" with select_start_bar alone; or "notes" with select_notes naming them, one per line; select_pitches is "" unless select is "bars"), record_input ("keys", "voice", or "${UNCHANGED}"), and ` +
+        `key_snap ("on", "off", or "${UNCHANGED}").`,
+    );
+  }
+  return { request: { track, gridTicks, bars, select: selection, recordInput: record_input, keySnap: key_snap } };
+}
+
+function setNotesBehind(fields: Fields, said: string): Checked<ToolRequests["set_notes_behind"]> {
+  const { all, track, on_others, others_here } = fields;
+  const forATrack = !noneAsked(on_others, others_here);
+  if (
+    !isSwitchOrLeft(all) ||
+    !isSwitchOrLeft(on_others) ||
+    !isSwitchOrLeft(others_here) ||
+    !isTrackIfNeeded(track, forATrack) ||
+    noneAsked(all, on_others, others_here)
+  ) {
+    return refusedQuoting(
+      said,
+      'INVALID_INPUT: set_notes_behind needs at least one of all ("on" or "off"), or track (its name) with ' +
+        `on_others and others_here ("on", "off", or "${UNCHANGED}" to leave one).`,
+    );
+  }
+  return { request: { behindAll: all, behindTrack: track, onOthers: on_others, othersHere: others_here } };
+}
+
+function setAsideAsked(operation: unknown, proposal: unknown): SetAsideRequest | null {
+  if (operation === "list" && proposal === null) return { operation };
+  return operation === "bring_back" && isProposalNumber(proposal) ? { operation, proposal } : null;
+}
+
+function setAsideProposals(fields: Fields, said: string): Checked<SetAsideRequest> {
+  const asked = setAsideAsked(fields.operation, fields.proposal);
+  if (!asked) {
+    return refusedQuoting(
+      said,
+      'INVALID_INPUT: set_aside_proposals needs operation "list" with proposal 0, or "bring_back" with proposal ' +
+        `(the number "list" gives, a whole number from 1).`,
+    );
+  }
+  return { request: asked };
+}
+
+function pickVariation(fields: Fields, said: string): Checked<ToolRequests["pick_variation"]> {
+  const { track, variation } = fields;
+  if (!isNameOrNone(track) || !isName(variation)) {
+    return refusedQuoting(
+      said,
+      "INVALID_INPUT: pick_variation needs variation (the label of one of the open proposal's variations) and track " +
+        `(the name of a track the proposal changes, or "" to pick it for every track).`,
+    );
+  }
+  return { request: { track: track ?? "", variation: variation.trim() } };
+}
+
+export const FAKE_TOOL_CHECKS: { readonly [Tool in ToolName]: (fields: Fields, said: string) => Checked<ToolRequests[Tool]> } = {
+  read_region: readRegion,
+  write_notes: writeNotes,
+  copy_bars: copyBars,
+  transform_notes: transformNotes,
+  set_project: setProject,
+  change_track: changeTrack,
+  change_clip: changeClip,
+  mix_track: mixTrack,
+  set_view: setView,
+  set_notes_behind: setNotesBehind,
+  set_aside_proposals: setAsideProposals,
+  pick_variation: pickVariation,
+};
+
+export function fakeCoreRequest<Tool extends ToolName>(tool: Tool, fields: Fields, said: string): ToolRequests[Tool] {
+  const checked: Checked<ToolRequests[Tool]> = FAKE_TOOL_CHECKS[tool](fields, said);
+  if ("refusal" in checked) throw checked.refusal;
+  return checked.request;
+}

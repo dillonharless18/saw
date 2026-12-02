@@ -775,6 +775,11 @@ pub(crate) fn set_hearing(state: tauri::State<'_, AppState>, hearing: HearingDto
 }
 
 #[tauri::command]
+pub(crate) fn tool_request(tool: String, fields: serde_json::Value, said: String) -> Result<serde_json::Value, String> {
+    saw_core::tool_input::tool_request(&tool, &fields, &said)
+}
+
+#[tauri::command]
 pub(crate) fn read_region(state: tauri::State<'_, AppState>, start_bar: u32, end_bar: u32) -> Result<String, String> {
     lock(&state.session, "session")?
         .project()
@@ -848,6 +853,20 @@ pub(crate) fn notes_named(state: tauri::State<'_, AppState>, track_id: u32, line
 mod tests {
     use super::*;
     use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json, rewrite_bar_1};
+
+    #[test]
+    fn a_tool_request_is_checked_by_the_core_and_given_to_the_page_in_its_own_shape() {
+        let split = serde_json::json!({ "operation": "split", "track": "Synth", "bar": 3 });
+
+        assert_eq!(
+            tool_request("change_clip".to_string(), split, "the split".to_string()),
+            Ok(serde_json::json!({ "type": "split", "track": "Synth", "bar": 3 }))
+        );
+        assert_eq!(
+            tool_request("read_region".to_string(), serde_json::json!({}), "{}".to_string()),
+            Err("INVALID_INPUT: start_bar and end_bar must be whole numbers from 1, got {}".to_string())
+        );
+    }
 
     #[test]
     fn a_refused_bring_back_gives_the_page_claudes_words_and_the_cards() {

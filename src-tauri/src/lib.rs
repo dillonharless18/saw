@@ -1187,6 +1187,7 @@ pub fn run() {
             would_set_aside,
             tools::set_project,
             tools::read_region,
+            tools::tool_request,
             tools::chat_context,
             tools::clip_at,
             tools::notes_starting_in,

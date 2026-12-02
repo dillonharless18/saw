@@ -1,13 +1,11 @@
 import { AUDIO, isBringBackRefused, type Bridge, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView } from "../bridge";
 import { messageOf } from "../errors";
-import type { ViewChange, ViewChanged } from "../viewChange";
+import { NO_VIEW_CHANGE, type ViewChange, type ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import type { Tool } from "./chat";
 import {
-  changeClipRequest,
+  askedOf,
   CLIP_OPERATIONS,
-  changeTrackRequest,
-  copyBarsRequest,
   type Checked,
   FULL_VOLUME,
   idsWithNames,
@@ -18,25 +16,17 @@ import {
   MAX_VELOCITY,
   MAX_VELOCITY_CHANGE,
   MIN_VELOCITY,
-  mixTrackRequest,
   NO_KEY,
   MOST_GLIDE_MS,
   NO_SOUND,
+  notesToTransform,
   OPERATIONS,
-  pickVariationRequest,
-  readRegionRequest,
   SET_ASIDE_OPERATIONS,
-  setAsideProposalsRequest,
-  setNotesBehindRequest,
-  setProjectRequest,
   RECORD_INPUTS,
-  setViewRequest,
   STEP_TICKS,
   SWITCH,
   TRACK_OPERATIONS,
-  transformNotesRequest,
   UNCHANGED,
-  writeNotesRequest,
 } from "./toolRequests";
 
 const NO_STEP = "none";
@@ -70,7 +60,7 @@ async function summaryOnceDone<Result extends { summary: string }>(
   return result.summary;
 }
 
-export function readRegionTool(bridge: Pick<Bridge, "readRegion">): Tool {
+export function readRegionTool(bridge: Pick<Bridge, "readRegion" | "toolRequest">): Tool {
   return {
     spec: {
       name: "read_region",
@@ -92,7 +82,7 @@ export function readRegionTool(bridge: Pick<Bridge, "readRegion">): Tool {
       },
     },
     async run(input) {
-      const { startBar, endBar } = requested(readRegionRequest(input));
+      const { startBar, endBar } = await fromCore(askedOf(bridge, "read_region", input));
       return fromCore(bridge.readRegion(startBar, endBar));
     },
   };
@@ -108,7 +98,7 @@ export const NO_PROPOSALS: Proposals = { answering: () => null, open: () => null
 const joinedProposal = (proposals: Proposals, extend: boolean) => proposals.answering() ?? (extend ? proposals.open() : null);
 
 export function writeNotesTool(
-  bridge: Pick<Bridge, "writeNotes">,
+  bridge: Pick<Bridge, "writeNotes" | "toolRequest">,
   onProposed: (project: ProjectView) => void,
   proposals: Proposals = NO_PROPOSALS,
 ): Tool {
@@ -170,7 +160,7 @@ export function writeNotesTool(
       },
     },
     async run(input) {
-      const { extend, ...write } = requested(writeNotesRequest(input));
+      const { extend, ...write } = await fromCore(askedOf(bridge, "write_notes", input));
       return summaryOnceDone(bridge.writeNotes({ ...write, into: joinedProposal(proposals, extend) }), ({ project }) =>
         onProposed(project),
       );
@@ -179,7 +169,7 @@ export function writeNotesTool(
 }
 
 export function transformNotesTool(
-  bridge: Pick<Bridge, "transformNotes">,
+  bridge: Pick<Bridge, "transformNotes" | "toolRequest">,
   onProposed: (project: ProjectView) => void,
   selected: () => readonly NoteRef[],
 ): Tool {
@@ -280,14 +270,14 @@ export function transformNotesTool(
       },
     },
     async run(input) {
-      const transform = requested(transformNotesRequest(input, selected()));
+      const transform = requested(notesToTransform(await fromCore(askedOf(bridge, "transform_notes", input)), selected()));
       return summaryOnceDone(bridge.transformNotes(transform), ({ project }) => onProposed(project));
     },
   };
 }
 
 export function setProjectTool(
-  bridge: Pick<Bridge, "setProject">,
+  bridge: Pick<Bridge, "setProject" | "toolRequest">,
   onApplied: (result: SettingsResult) => void,
   scales: readonly ScaleInfo[] = [],
 ): Tool {
@@ -358,7 +348,7 @@ export function setProjectTool(
       },
     },
     async run(input) {
-      return summaryOnceDone(bridge.setProject(requested(setProjectRequest(input, scales))), onApplied);
+      return summaryOnceDone(bridge.setProject(await fromCore(askedOf(bridge, "set_project", input))), onApplied);
     },
   };
 }
@@ -368,7 +358,7 @@ const AN_AUDIO_TRACK: Listed = { id: AUDIO, name: "an audio track, which holds n
 const withAnAudioTrack = (sounds: readonly SoundView[]): readonly Listed[] => (sounds.length > 0 ? [...sounds, AN_AUDIO_TRACK] : sounds);
 
 export function changeTrackTool(
-  bridge: Pick<Bridge, "changeTrack">,
+  bridge: Pick<Bridge, "changeTrack" | "toolRequest">,
   onApplied: (result: SettingsResult) => void,
   sounds: readonly SoundView[] = [],
 ): Tool {
@@ -433,12 +423,12 @@ export function changeTrackTool(
       },
     },
     async run(input) {
-      return summaryOnceDone(bridge.changeTrack(requested(changeTrackRequest(input, kinds))), onApplied);
+      return summaryOnceDone(bridge.changeTrack(await fromCore(askedOf(bridge, "change_track", input))), onApplied);
     },
   };
 }
 
-export function changeClipTool(bridge: Pick<Bridge, "changeClip">, onApplied: (result: SettingsResult) => void): Tool {
+export function changeClipTool(bridge: Pick<Bridge, "changeClip" | "toolRequest">, onApplied: (result: SettingsResult) => void): Tool {
   return {
     spec: {
       name: "change_clip",
@@ -532,13 +522,13 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip">, onApplied: (r
       },
     },
     async run(input) {
-      return summaryOnceDone(bridge.changeClip(requested(changeClipRequest(input))), onApplied);
+      return summaryOnceDone(bridge.changeClip(await fromCore(askedOf(bridge, "change_clip", input))), onApplied);
     },
   };
 }
 
 export function copyBarsTool(
-  bridge: Pick<Bridge, "copyBars">,
+  bridge: Pick<Bridge, "copyBars" | "toolRequest">,
   onProposed: (project: ProjectView) => void,
   proposals: Proposals = NO_PROPOSALS,
 ): Tool {
@@ -602,7 +592,7 @@ export function copyBarsTool(
       },
     },
     async run(input) {
-      const { extend, ...copy } = requested(copyBarsRequest(input));
+      const { extend, ...copy } = await fromCore(askedOf(bridge, "copy_bars", input));
       return summaryOnceDone(bridge.copyBars({ ...copy, into: joinedProposal(proposals, extend) }), ({ project }) =>
         onProposed(project),
       );
@@ -610,7 +600,7 @@ export function copyBarsTool(
   };
 }
 
-export function mixTrackTool(bridge: Pick<Bridge, "mixTrack">, onChanged: (project: ProjectView) => void): Tool {
+export function mixTrackTool(bridge: Pick<Bridge, "mixTrack" | "toolRequest">, onChanged: (project: ProjectView) => void): Tool {
   return {
     spec: {
       name: "mix_track",
@@ -644,7 +634,7 @@ export function mixTrackTool(bridge: Pick<Bridge, "mixTrack">, onChanged: (proje
       },
     },
     async run(input) {
-      return summaryOnceDone(bridge.mixTrack(requested(mixTrackRequest(input))), ({ project }) => onChanged(project));
+      return summaryOnceDone(bridge.mixTrack(await fromCore(askedOf(bridge, "mix_track", input))), ({ project }) => onChanged(project));
     },
   };
 }
@@ -653,6 +643,7 @@ const ONLY_THE_VIEW =
   "This is the user's view of the project: the music has not changed, and there is nothing here to undo.";
 
 export function setViewTool(
+  bridge: Pick<Bridge, "toolRequest">,
   onView: (change: ViewChange) => Promise<ViewChanged>,
   onSelected: (selection: Selected) => void = () => {},
 ): Tool {
@@ -737,7 +728,7 @@ export function setViewTool(
       },
     },
     async run(input) {
-      const change = requested(setViewRequest(input));
+      const change = { ...NO_VIEW_CHANGE, ...(await fromCore(askedOf(bridge, "set_view", input))) };
       const { done, selection } = await onView(change);
       if (selection !== null) onSelected(selection);
       return `Done: ${done.join("; ")}. ${ONLY_THE_VIEW}`;
@@ -745,7 +736,7 @@ export function setViewTool(
   };
 }
 
-export function setNotesBehindTool(onView: (change: ViewChange) => Promise<ViewChanged>): Tool {
+export function setNotesBehindTool(bridge: Pick<Bridge, "toolRequest">, onView: (change: ViewChange) => Promise<ViewChanged>): Tool {
   return {
     spec: {
       name: "set_notes_behind",
@@ -787,7 +778,7 @@ export function setNotesBehindTool(onView: (change: ViewChange) => Promise<ViewC
       },
     },
     async run(input) {
-      const change = requested(setNotesBehindRequest(input));
+      const change = { ...NO_VIEW_CHANGE, ...(await fromCore(askedOf(bridge, "set_notes_behind", input))) };
       const { done } = await onView(change);
       return `Done: ${done.join("; ")}. It is saved with the project and is not an undo step. ${ONLY_THE_VIEW}`;
     },
@@ -795,7 +786,7 @@ export function setNotesBehindTool(onView: (change: ViewChange) => Promise<ViewC
 }
 
 export function setAsideProposalsTool(
-  bridge: Pick<Bridge, "listSetAside" | "bringBack">,
+  bridge: Pick<Bridge, "listSetAside" | "bringBack" | "toolRequest">,
   onBroughtBack: (from: number, project: ProjectView) => void,
 ): Tool {
   return {
@@ -830,7 +821,7 @@ export function setAsideProposalsTool(
       },
     },
     async run(input) {
-      const asked = requested(setAsideProposalsRequest(input));
+      const asked = await fromCore(askedOf(bridge, "set_aside_proposals", input));
       if (asked.operation === "list") return fromCore(bridge.listSetAside());
       const result = await bridge.bringBack(asked.proposal).catch((error: unknown) => {
         throw new Error(isBringBackRefused(error) ? error.said : messageOf(error));
@@ -841,7 +832,7 @@ export function setAsideProposalsTool(
   };
 }
 
-export function pickVariationTool(bridge: Pick<Bridge, "pickVariationNamed">, onPicked: (project: ProjectView) => void): Tool {
+export function pickVariationTool(bridge: Pick<Bridge, "pickVariationNamed" | "toolRequest">, onPicked: (project: ProjectView) => void): Tool {
   return {
     spec: {
       name: "pick_variation",
@@ -866,7 +857,7 @@ export function pickVariationTool(bridge: Pick<Bridge, "pickVariationNamed">, on
       },
     },
     async run(input) {
-      const { track, variation } = requested(pickVariationRequest(input));
+      const { track, variation } = await fromCore(askedOf(bridge, "pick_variation", input));
       return summaryOnceDone(bridge.pickVariationNamed(track, variation), ({ project }) => onPicked(project));
     },
   };
@@ -886,6 +877,7 @@ export interface ToolWiring {
     | "listSetAside"
     | "bringBack"
     | "pickVariationNamed"
+    | "toolRequest"
   >;
   scales: readonly ScaleInfo[];
   sounds: readonly SoundView[];
@@ -923,8 +915,8 @@ export function claudeTools({
     changeTrackTool(bridge, onApplied, sounds),
     changeClipTool(bridge, onApplied),
     mixTrackTool(bridge, onMixed),
-    setViewTool(onView, onSelected),
-    setNotesBehindTool(onView),
+    setViewTool(bridge, onView, onSelected),
+    setNotesBehindTool(bridge, onView),
     pickVariationTool(bridge, onPicked),
     setAsideProposalsTool(bridge, onBroughtBack),
   ];

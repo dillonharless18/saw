@@ -4,7 +4,7 @@ import type { Selected } from "../bridge";
 import { createFakeBridge, emptyProject, settingsAsked, SOUNDS, track } from "../testing/fakeBridge";
 import { NO_VIEW_CHANGE, type ViewChange } from "../viewChange";
 import { changeClipTool, changeTrackTool, claudeTools, copyBarsTool, NO_PROPOSALS, mixTrackTool, pickVariationTool, readRegionTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
-import { TRANSFORM_OPERATION_TABLE } from "./toolRequests";
+import { TRANSFORM_OPERATION_TABLE } from "../testing/fakeToolChecks";
 
 describe("the read_region tool", () => {
   it("reads the bars the model names", async () => {
@@ -368,12 +368,12 @@ describe("the set_project tool and the key", () => {
     expect(bridge.settingsCalls).toEqual([]);
   });
 
-  it("refuses a scale there is not, naming the ones there are", async () => {
+  it("refuses a scale there is not, naming the ones the core has", async () => {
     const { bridge, tool: setProject } = tool();
 
     const refusal = setProject.run({ ...NOTHING, key_root: "C", key_scale: "blues" });
 
-    await expect(refusal).rejects.toThrow(/"blues".*major, minor, minor-pentatonic/);
+    await expect(refusal).rejects.toThrow('there is no scale "blues". The scales are major, minor, dorian, phrygian, lydian, mixolydian, locrian, major-pentatonic, minor-pentatonic.');
     expect(bridge.settingsCalls).toEqual([]);
   });
 
@@ -719,13 +719,13 @@ describe("the change_track tool", () => {
     expect(properties.amount.description).toContain("Otherwise 0.");
   });
 
-  it("still takes a sound by its word before the sounds are known, leaving the core to judge it", async () => {
+  it("refuses a sound there is not even before the page knows the sounds, as the core always knows them", async () => {
     const bridge = createFakeBridge();
     const early = changeTrackTool(bridge, () => {});
 
-    await early.run(call({ operation: "add", sound: "theremin" }));
+    await expect(early.run(call({ operation: "add", sound: "theremin" }))).rejects.toThrow('there is no sound "theremin". The sounds are synth (Synth),');
 
-    expect(bridge.trackChanges).toEqual([{ type: "add", name: null, sound: "theremin" }]);
+    expect(bridge.trackChanges).toEqual([]);
     expect((early.spec.inputSchema as { properties: { sound: object } }).properties.sound).not.toHaveProperty("enum");
   });
 });
@@ -1336,7 +1336,7 @@ describe("the set_view tool", () => {
 
   it("asks the app for what the model names and leaves the rest as it is", async () => {
     const { asked, onView } = recording();
-    const tool = setViewTool(onView);
+    const tool = setViewTool(createFakeBridge(), onView);
 
     const result = await tool.run(call({ track: "Bass", grid: "1/8" }));
     await tool.run(call({ show_start_bar: 5, show_end_bar: 8 }));
@@ -1356,10 +1356,10 @@ describe("the set_view tool", () => {
   it("tells the chat the selection when it set one, and not when it did not", async () => {
     const picked = { notes: [{ clipId: 1, noteId: 2 }] };
     const seen: unknown[] = [];
-    await setViewTool(recording(picked).onView, (selection) => seen.push(selection)).run(
+    await setViewTool(createFakeBridge(), recording(picked).onView, (selection) => seen.push(selection)).run(
       call({ select: "bars", select_start_bar: 1, select_end_bar: 1 }),
     );
-    await setViewTool(recording(null).onView, (selection) => seen.push(selection)).run(call({ track: "Bass" }));
+    await setViewTool(createFakeBridge(), recording(null).onView, (selection) => seen.push(selection)).run(call({ track: "Bass" }));
 
     expect(seen).toEqual([picked]);
   });
@@ -1369,7 +1369,7 @@ describe("the set_view tool", () => {
     const LEAVE_THE_TRACK = "";
     const NO_BAR = 0;
 
-    await setViewTool(onView).run({
+    await setViewTool(createFakeBridge(), onView).run({
       track: LEAVE_THE_TRACK,
       grid: "unchanged",
       show_start_bar: NO_BAR,
@@ -1378,7 +1378,7 @@ describe("the set_view tool", () => {
       select_start_bar: 3,
       select_end_bar: NO_BAR,
     });
-    await setViewTool(onView).run({
+    await setViewTool(createFakeBridge(), onView).run({
       track: "Bass",
       grid: "1/8",
       show_start_bar: 1,
@@ -1395,7 +1395,7 @@ describe("the set_view tool", () => {
   });
 
   it("offers clips to select, and says to select only when asked", () => {
-    const { spec } = setViewTool(recording().onView);
+    const { spec } = setViewTool(createFakeBridge(), recording().onView);
     const select = (spec.inputSchema as { properties: { select: { enum: string[]; description: string } } }).properties.select;
 
     expect(select.enum).toEqual(["unchanged", "none", "bars", "clip", "notes"]);
@@ -1404,7 +1404,7 @@ describe("the set_view tool", () => {
   });
 
   it("offers named notes to select, one per line as read_region lists them, with \"\" when not in use", () => {
-    const { spec } = setViewTool(recording().onView);
+    const { spec } = setViewTool(createFakeBridge(), recording().onView);
     const field = (spec.inputSchema as { properties: { select_notes: { type: string; description: string } } }).properties.select_notes;
 
     expect(field.type).toBe("string");
@@ -1415,7 +1415,7 @@ describe("the set_view tool", () => {
 
   it("asks the app for the notes named, and refuses select \"notes\" naming none, or select_notes with any other select", async () => {
     const { asked, onView } = recording();
-    const tool = setViewTool(onView);
+    const tool = setViewTool(createFakeBridge(), onView);
 
     await tool.run(call({ select: "notes", select_notes: "3.2.240 C5", select_start_bar: 0, select_end_bar: 0 }));
     const refusals = await Promise.all(
@@ -1431,7 +1431,7 @@ describe("the set_view tool", () => {
   });
 
   it("offers pitches or pads to select in bars, separated by commas, with \"\" for every pitch, and says to select only some when asked", () => {
-    const { spec } = setViewTool(recording().onView);
+    const { spec } = setViewTool(createFakeBridge(), recording().onView);
     const field = (spec.inputSchema as { properties: { select_pitches: { type: string; description: string } } }).properties.select_pitches;
 
     expect(field.type).toBe("string");
@@ -1443,7 +1443,7 @@ describe("the set_view tool", () => {
 
   it("asks the app for only the pitches named in the bars, and refuses select_pitches with select \"none\"", async () => {
     const { asked, onView } = recording();
-    const tool = setViewTool(onView);
+    const tool = setViewTool(createFakeBridge(), onView);
 
     await tool.run(call({ select: "bars", select_start_bar: 1, select_end_bar: 4, select_pitches: "closed-hat, open-hat" }));
     const refused = await tool.run(call({ select: "none", select_pitches: "closed-hat" })).then(String, (refusal: Error) => refusal.message);
@@ -1454,7 +1454,7 @@ describe("the set_view tool", () => {
 
   it("asks for what R records, keys or voice, alone or beside another change", async () => {
     const { asked, onView } = recording();
-    const tool = setViewTool(onView);
+    const tool = setViewTool(createFakeBridge(), onView);
 
     await tool.run(call({ record_input: "voice" }));
     await tool.run(call({ record_input: "keys", track: "Bass" }));
@@ -1468,7 +1468,7 @@ describe("the set_view tool", () => {
   });
 
   it("says record_input is saved, is not an undo step, and that Claude still cannot record", () => {
-    const { spec } = setViewTool(recording().onView);
+    const { spec } = setViewTool(createFakeBridge(), recording().onView);
     const field = (spec.inputSchema as { properties: { record_input: { enum: string[]; description: string } } }).properties.record_input;
 
     expect(field.enum).toEqual(["keys", "voice", "unchanged"]);
@@ -1480,7 +1480,7 @@ describe("the set_view tool", () => {
 
   it("asks for key snap on or off, alone or beside another change", async () => {
     const { asked, onView } = recording();
-    const tool = setViewTool(onView);
+    const tool = setViewTool(createFakeBridge(), onView);
 
     await tool.run(call({ key_snap: "on" }));
     await tool.run(call({ key_snap: "off", record_input: "voice" }));
@@ -1494,7 +1494,7 @@ describe("the set_view tool", () => {
   });
 
   it("says key_snap snaps the user's hummed takes to the project's key, is saved, and is not an undo step", () => {
-    const { spec } = setViewTool(recording().onView);
+    const { spec } = setViewTool(createFakeBridge(), recording().onView);
     const field = (spec.inputSchema as { properties: { key_snap: { enum: string[]; description: string } } }).properties.key_snap;
 
     expect(field.enum).toEqual(["on", "off", "unchanged"]);
@@ -1506,7 +1506,7 @@ describe("the set_view tool", () => {
 
   it("refuses malformed input without asking the app", async () => {
     const { asked, onView } = recording();
-    const tool = setViewTool(onView);
+    const tool = setViewTool(createFakeBridge(), onView);
     const malformed = [
       call({}),
       call({ track: " " }),
@@ -1531,7 +1531,7 @@ describe("the set_view tool", () => {
       throw new Error('nothing was changed: there is no track named "Keys". The tracks are: "Synth".');
     };
 
-    await expect(setViewTool(refusing).run(call({ track: "Keys" }))).rejects.toThrow('there is no track named "Keys"');
+    await expect(setViewTool(createFakeBridge(), refusing).run(call({ track: "Keys" }))).rejects.toThrow('there is no track named "Keys"');
   });
 });
 
@@ -1540,7 +1540,7 @@ describe("the set_notes_behind tool", () => {
 
   it("asks the app for the switch for all tracks, or a track's own two", async () => {
     const asked: ViewChange[] = [];
-    const tool = setNotesBehindTool(async (change) => {
+    const tool = setNotesBehindTool(createFakeBridge(), async (change) => {
       asked.push(change);
       return { done: ["No track's notes are drawn behind another's"], selection: null };
     });
@@ -1557,7 +1557,7 @@ describe("the set_notes_behind tool", () => {
 
   it("refuses a call that asks for nothing, or a track's switch with no track", async () => {
     const asked: ViewChange[] = [];
-    const tool = setNotesBehindTool(async (change) => {
+    const tool = setNotesBehindTool(createFakeBridge(), async (change) => {
       asked.push(change);
       return { done: [], selection: null };
     });
@@ -1585,8 +1585,8 @@ describe("a field of a tool that is not in use", () => {
     await writeNotesTool(bridge, () => {}).run({ track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 C4 1/4 v100" });
     await copyBarsTool(bridge, () => {}).run({ track: "Synth", from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1 });
     await transformNotesTool(bridge, () => {}, () => [{ clipId: 1, noteId: 1 }]).run({ target: "selection", operation: "transpose", semitones: 12 });
-    await setViewTool(onView).run({ grid: "1/8" });
-    await setNotesBehindTool(onView).run({ all: "on" });
+    await setViewTool(createFakeBridge(), onView).run({ grid: "1/8" });
+    await setNotesBehindTool(createFakeBridge(), onView).run({ all: "on" });
     const listed = await setAsideProposalsTool(bridge, () => {}).run({ operation: "list" });
 
     expect(bridge.writeCalls).toEqual([expect.objectContaining({ track: "Synth", variation: null, into: null })]);
@@ -1645,7 +1645,7 @@ describe("a field of a tool that is not in use", () => {
 
   it("leaves the view as it is: an empty track, 0 for bars, and the word for the Grid and the selection", async () => {
     const asked: ViewChange[] = [];
-    const tool = setViewTool(async (change) => {
+    const tool = setViewTool(createFakeBridge(), async (change) => {
       asked.push(change);
       return { done: ["done"], selection: null };
     });
@@ -1726,11 +1726,11 @@ describe("a field of a tool that is not in use", () => {
     await mix.run({ track: "Bass", muted: "on", soloed: LEFT_AS_IT_IS, volume: LEAVE_VOLUME });
     await mix.run({ track: "Bass", muted: LEFT_AS_IT_IS, soloed: "off", volume: 0 });
     const asked: ViewChange[] = [];
-    await setNotesBehindTool(async (change) => {
+    await setNotesBehindTool(createFakeBridge(), async (change) => {
       asked.push(change);
       return { done: ["done"], selection: null };
     }).run({ all: "off", track: "Bass", on_others: LEFT_AS_IT_IS, others_here: "on" });
-    await setNotesBehindTool(async (change) => {
+    await setNotesBehindTool(createFakeBridge(), async (change) => {
       asked.push(change);
       return { done: ["done"], selection: null };
     }).run({ all: "on", track: NO_TEXT, on_others: LEFT_AS_IT_IS, others_here: LEFT_AS_IT_IS });

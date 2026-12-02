@@ -1,0 +1,274 @@
+use serde::Serialize;
+use serde_json::Value;
+
+use super::fields::{Fields, bar_number, name, number, refused_quoting, text, trimmed, whole_in, yes_or_no};
+use crate::notation::NOTE_NAMES;
+use crate::{AUDIO_WORD, MAX_GLIDE_MS, SCALES, SOUNDS, TrackKind};
+
+const NO_KEY: &str = "none";
+pub(super) const UNCHANGED: &str = "unchanged";
+const FULL_VOLUME: u8 = 100;
+const LEAVE_VOLUME: i64 = -1;
+const MOST_A_VOLUME_HOLDS: i64 = 255;
+const MOST_A_BEAT_NUMBER_HOLDS: i64 = 0xffff_ffff;
+const AN_AUDIO_TRACK: &str = "an audio track, which holds no notes";
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct KeyAsked {
+    pub root: u8,
+    pub scale: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsAsked {
+    pub length_bars: Option<u32>,
+    pub cycle_start_bar: Option<u32>,
+    pub cycle_end_bar: Option<u32>,
+    pub cycle_start_beat: Option<u32>,
+    pub cycle_end_beat: Option<u32>,
+    pub tempo_bpm: Option<f64>,
+    pub key: Option<KeyAsked>,
+    pub clear_key: bool,
+}
+
+struct CycleAsked {
+    start_bar: Option<u32>,
+    end_bar: Option<u32>,
+    start_beat: Option<u32>,
+    end_beat: Option<u32>,
+}
+
+const CYCLE_LEFT: CycleAsked = CycleAsked { start_bar: None, end_bar: None, start_beat: None, end_beat: None };
+
+fn beat_number(value: &Value) -> Option<u32> {
+    whole_in(value, 1, MOST_A_BEAT_NUMBER_HOLDS).map(|beat| beat as u32)
+}
+
+fn cycle_asked(fields: Fields) -> Option<CycleAsked> {
+    let named = ["cycle_start_bar", "cycle_end_bar", "cycle_start_beat", "cycle_end_beat"];
+    if !named.iter().any(|field| fields.is_given(field)) {
+        return Some(CYCLE_LEFT);
+    }
+    Some(CycleAsked {
+        start_bar: Some(fields.needed("cycle_start_bar", bar_number)?),
+        end_bar: Some(fields.needed("cycle_end_bar", bar_number)?),
+        start_beat: fields.optional("cycle_start_beat", beat_number)?,
+        end_beat: fields.optional("cycle_end_beat", beat_number)?,
+    })
+}
+
+fn key_asked(fields: Fields) -> Option<(Option<KeyAsked>, bool)> {
+    let root = fields.given("key_root");
+    match fields.given("key_scale") {
+        None => match root.map(text) {
+            None => Some((None, false)),
+            Some(Some(NO_KEY)) => Some((None, true)),
+            Some(_) => None,
+        },
+        Some(scale) => {
+            let named = text(root?)?;
+            let root = NOTE_NAMES.iter().position(|note| *note == named)? as u8;
+            Some((Some(KeyAsked { root, scale: text(scale)?.to_string() }), false))
+        }
+    }
+}
+
+fn settings_asked(fields: Fields) -> Option<SettingsAsked> {
+    let cycle = cycle_asked(fields)?;
+    let (key, clear_key) = key_asked(fields)?;
+    Some(SettingsAsked {
+        length_bars: fields.optional("length_bars", bar_number)?,
+        cycle_start_bar: cycle.start_bar,
+        cycle_end_bar: cycle.end_bar,
+        cycle_start_beat: cycle.start_beat,
+        cycle_end_beat: cycle.end_beat,
+        tempo_bpm: fields.optional("tempo_bpm", number)?,
+        key,
+        clear_key,
+    })
+}
+
+impl SettingsAsked {
+    fn asks_for_any(&self) -> bool {
+        self.length_bars.is_some() || self.cycle_start_bar.is_some() || self.tempo_bpm.is_some() || self.key.is_some() || self.clear_key
+    }
+}
+
+fn set_project_needs() -> String {
+    format!(
+        "INVALID_INPUT: set_project needs at least one of length_bars (a whole number from 1), \
+         cycle_start_bar with cycle_end_bar (whole numbers from 1, both or neither; with them, cycle_start_beat and \
+         cycle_end_beat, whole numbers from 1, for a cycle that starts or ends inside a bar), tempo_bpm (a number) and \
+         the key (key_root, one of {}, with key_scale; or key_root \"{NO_KEY}\" with \
+         key_scale \"{UNCHANGED}\"); 0 leaves a setting alone, and \"{UNCHANGED}\" leaves the key alone.",
+        NOTE_NAMES.join(" ")
+    )
+}
+
+fn no_such_scale(scale: &str) -> String {
+    let scales: Vec<&str> = SCALES.iter().map(|each| each.id).collect();
+    format!("INVALID_INPUT: there is no scale \"{scale}\". The scales are {}.", scales.join(", "))
+}
+
+pub fn set_project(fields: Fields, said: &str) -> Result<SettingsAsked, String> {
+    let settings = settings_asked(fields).filter(SettingsAsked::asks_for_any).ok_or_else(|| refused_quoting(&set_project_needs(), said))?;
+    match &settings.key {
+        Some(key) if !SCALES.iter().any(|each| each.id == key.scale) => Err(no_such_scale(&key.scale)),
+        _ => Ok(settings),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum TrackChangeAsked {
+    Add { name: Option<String>, sound: String },
+    Duplicate { track: String, name: Option<String> },
+    Rename { track: String, name: String },
+    Delete { track: String },
+    SetSound { track: String, sound: String },
+    SetGlide { track: String, ms: u64 },
+}
+
+impl TrackChangeAsked {
+    fn sound(&self) -> Option<&str> {
+        match self {
+            TrackChangeAsked::Add { sound, .. } | TrackChangeAsked::SetSound { sound, .. } => Some(sound),
+            _ => None,
+        }
+    }
+}
+
+fn named(fields: Fields, field: &str) -> Option<String> {
+    fields.needed(field, name).map(str::to_string)
+}
+
+fn named_if_given(fields: Fields, field: &str) -> Option<Option<String>> {
+    fields.optional(field, name).map(|given| given.map(trimmed))
+}
+
+fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
+    Some(match fields.needed("operation", text)? {
+        "add" => TrackChangeAsked::Add { name: named_if_given(fields, "name")?, sound: named(fields, "sound")? },
+        "duplicate" => TrackChangeAsked::Duplicate { track: named(fields, "track")?, name: named_if_given(fields, "name")? },
+        "rename" => TrackChangeAsked::Rename { track: named(fields, "track")?, name: trimmed(&named(fields, "name")?) },
+        "delete" => TrackChangeAsked::Delete { track: named(fields, "track")? },
+        "set_sound" => TrackChangeAsked::SetSound { track: named(fields, "track")?, sound: named(fields, "sound")? },
+        "set_glide" => TrackChangeAsked::SetGlide {
+            track: named(fields, "track")?,
+            ms: fields.needed("amount", |value| whole_in(value, 0, i64::from(MAX_GLIDE_MS)))? as u64,
+        },
+        _ => return None,
+    })
+}
+
+fn change_track_needs() -> String {
+    format!(
+        "INVALID_INPUT: change_track needs operation with what it acts on: add with sound (and name, or empty to have it named for its sound), \
+         duplicate with track (and name, or empty to have it named after the original), \
+         rename with track and name, delete with track, set_sound with track and sound, \
+         or set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to {MAX_GLIDE_MS})."
+    )
+}
+
+fn sounds_said() -> String {
+    let sounds = SOUNDS.iter().map(|sound| format!("{} ({})", sound.id(), sound.track_name()));
+    let every_kind: Vec<String> = sounds.chain([format!("{AUDIO_WORD} ({AN_AUDIO_TRACK})")]).collect();
+    every_kind.join(", ")
+}
+
+pub fn change_track(fields: Fields, said: &str) -> Result<TrackChangeAsked, String> {
+    let change = track_change_asked(fields).ok_or_else(|| refused_quoting(&change_track_needs(), said))?;
+    match change.sound() {
+        Some(sound) if TrackKind::called(sound).is_none() => Err(format!("INVALID_INPUT: there is no sound \"{sound}\". The sounds are {}.", sounds_said())),
+        _ => Ok(change),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ClipChangeAsked {
+    Split { track: String, bar: u32 },
+    Rename { track: String, bar: u32, name: String },
+    Delete { track: String, bar: u32 },
+    Move { track: String, bar: u32, to_bar: u32, to_track: Option<String> },
+    Duplicate { track: String, bar: u32, to_bar: Option<u32> },
+    Resize { track: String, bar: u32, start_bar: Option<u32>, end_bar: Option<u32> },
+    Create { track: String, start_bar: u32, end_bar: u32, name: String },
+}
+
+fn clip_change_asked(fields: Fields) -> Option<ClipChangeAsked> {
+    let bar = |field: &str| fields.needed(field, bar_number);
+    let bar_if_given = |field: &str| fields.optional(field, bar_number);
+    Some(match fields.needed("operation", text)? {
+        "split" => ClipChangeAsked::Split { track: named(fields, "track")?, bar: bar("bar")? },
+        "rename" => ClipChangeAsked::Rename { track: named(fields, "track")?, bar: bar("bar")?, name: trimmed(&named(fields, "name")?) },
+        "delete" => ClipChangeAsked::Delete { track: named(fields, "track")?, bar: bar("bar")? },
+        "move" => ClipChangeAsked::Move {
+            track: named(fields, "track")?,
+            bar: bar("bar")?,
+            to_bar: bar("to_bar")?,
+            to_track: named_if_given(fields, "to_track")?,
+        },
+        "duplicate" => ClipChangeAsked::Duplicate { track: named(fields, "track")?, bar: bar("bar")?, to_bar: bar_if_given("to_bar")? },
+        "resize" => ClipChangeAsked::Resize {
+            track: named(fields, "track")?,
+            bar: bar("bar")?,
+            start_bar: bar_if_given("start_bar")?,
+            end_bar: bar_if_given("end_bar")?,
+        },
+        "create" => {
+            let (start_bar, end_bar) = (bar("start_bar")?, bar("end_bar")?);
+            ClipChangeAsked::Create {
+                track: named(fields, "track")?,
+                start_bar,
+                end_bar: Some(end_bar).filter(|end| *end >= start_bar)?,
+                name: named_if_given(fields, "name")?.unwrap_or_default(),
+            }
+        }
+        _ => return None,
+    })
+}
+
+const CHANGE_CLIP_NEEDS: &str = "INVALID_INPUT: change_clip needs operation with what it acts on: split with track (its name) and bar \
+(a whole number from 1, the bar the second part starts at), rename with track, bar (any bar the clip plays) \
+and name (not empty), delete with track and bar (any bar the clip plays), move with track, bar (any bar the clip \
+plays), to_bar (a whole number from 1, the bar its first bar moves to) and to_track (the track it moves to, or \"\" for its own), duplicate with track, bar (any bar the \
+clip plays) and to_bar (the copy's first bar, or 0 for straight after the clip), resize with track, bar (any bar \
+the clip plays), start_bar (its new first bar, or 0 to keep its start) and end_bar (its new last bar, or 0 to keep its end), or \
+create with track, start_bar and \
+end_bar (whole numbers from 1, the end not before the start) and name (\"\" for the track's name).";
+
+pub fn change_clip(fields: Fields, said: &str) -> Result<ClipChangeAsked, String> {
+    clip_change_asked(fields).ok_or_else(|| refused_quoting(CHANGE_CLIP_NEEDS, said))
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MixAsked {
+    pub track: String,
+    pub muted: Option<bool>,
+    pub soloed: Option<bool>,
+    pub volume_percent: Option<u8>,
+}
+
+fn mix_asked(fields: Fields) -> Option<MixAsked> {
+    let asked = MixAsked {
+        track: named(fields, "track")?,
+        muted: fields.optional("muted", yes_or_no)?,
+        soloed: fields.optional("soloed", yes_or_no)?,
+        volume_percent: fields.optional("volume", |value| whole_in(value, 0, MOST_A_VOLUME_HOLDS))?.map(|volume| volume as u8),
+    };
+    (asked.muted.is_some() || asked.soloed.is_some() || asked.volume_percent.is_some()).then_some(asked)
+}
+
+fn mix_track_needs() -> String {
+    format!(
+        "INVALID_INPUT: mix_track needs track (its name) and at least one of muted (\"on\" or \"off\"), soloed (\"on\" \
+         or \"off\") and volume (a whole number from 0 to {FULL_VOLUME}); \"{UNCHANGED}\" leaves a switch as it is, and {LEAVE_VOLUME} the volume."
+    )
+}
+
+pub fn mix_track(fields: Fields, said: &str) -> Result<MixAsked, String> {
+    mix_asked(fields).ok_or_else(|| refused_quoting(&mix_track_needs(), said))
+}

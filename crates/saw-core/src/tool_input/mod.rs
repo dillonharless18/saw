@@ -1,0 +1,38 @@
+mod fields;
+mod notes;
+mod settings;
+mod view;
+
+use serde::Serialize;
+use serde_json::Value;
+
+pub use fields::Fields;
+pub use notes::{BarsAsked, CopyAsked, NotesTransformAsked, TransformAsked, WriteAsked, copy_bars, read_region, transform_notes, write_notes};
+pub use settings::{ClipChangeAsked, KeyAsked, MixAsked, SettingsAsked, TrackChangeAsked, change_clip, change_track, mix_track, set_project};
+pub use view::{NotesBehindAsked, SelectAsked, SetAsideAsked, VariationPickAsked, ViewAsked, pick_variation, set_aside_proposals, set_notes_behind, set_view};
+
+fn as_value(asked: Result<impl Serialize, String>) -> Result<Value, String> {
+    asked.map(|asked| serde_json::to_value(asked).expect("a request the core reads is plain data"))
+}
+
+pub fn tool_request(tool: &str, fields: &Value, said: &str) -> Result<Value, String> {
+    let fields = Fields::of(fields);
+    match tool {
+        "read_region" => as_value(read_region(fields, said)),
+        "write_notes" => as_value(write_notes(fields, said)),
+        "copy_bars" => as_value(copy_bars(fields, said)),
+        "transform_notes" => as_value(transform_notes(fields, said)),
+        "set_project" => as_value(set_project(fields, said)),
+        "change_track" => as_value(change_track(fields, said)),
+        "change_clip" => as_value(change_clip(fields, said)),
+        "mix_track" => as_value(mix_track(fields, said)),
+        "set_view" => as_value(set_view(fields, said)),
+        "set_notes_behind" => as_value(set_notes_behind(fields, said)),
+        "set_aside_proposals" => as_value(set_aside_proposals(fields, said)),
+        "pick_variation" => as_value(pick_variation(fields, said)),
+        _ => Err(format!("INVALID_INPUT: there is no tool \"{tool}\".")),
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -898,6 +898,7 @@ mod session;
 mod saved_set_aside;
 mod set_aside;
 pub mod storage;
+pub mod tool_input;
 mod transform;
 
 pub use bring_back::{BringBackError, BroughtBack};

@@ -1,0 +1,276 @@
+use serde::Serialize;
+
+use super::fields::{Fields, bar_number, name, refused_quoting, text, trimmed, whole, whole_in};
+use crate::PPQ;
+
+const MAX_BARS: i64 = 999;
+const MAX_STEPS: i64 = 32_000;
+const MAX_SEMITONES: i64 = 127;
+const MIN_VELOCITY: i64 = 1;
+const MAX_VELOCITY: i64 = 127;
+const MAX_VELOCITY_CHANGE: i64 = MAX_VELOCITY - MIN_VELOCITY;
+const MAX_PERCENT: i64 = MAX_VELOCITY * 100;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BarsAsked {
+    pub start_bar: u32,
+    pub end_bar: u32,
+}
+
+pub fn read_region(fields: Fields, said: &str) -> Result<BarsAsked, String> {
+    match (fields.needed("start_bar", bar_number), fields.needed("end_bar", bar_number)) {
+        (Some(start_bar), Some(end_bar)) => Ok(BarsAsked { start_bar, end_bar }),
+        _ => Err(format!("INVALID_INPUT: start_bar and end_bar must be whole numbers from 1, got {said}")),
+    }
+}
+
+fn label(fields: Fields) -> Option<Option<String>> {
+    fields.optional("variation", text).map(|label| label.map(trimmed))
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WriteAsked {
+    pub track: String,
+    pub start_bar: u32,
+    pub end_bar: u32,
+    pub notes: String,
+    pub variation: Option<String>,
+    pub extend: bool,
+}
+
+const WRITE_NOTES_NEEDS: &str = "INVALID_INPUT: write_notes needs track (text), start_bar and end_bar (whole numbers from 1), \
+notes (text, one note per line), variation (a short label, or empty for none) and extend (true or false).";
+
+pub fn write_notes(fields: Fields, said: &str) -> Result<WriteAsked, String> {
+    write_asked(fields).ok_or_else(|| refused_quoting(WRITE_NOTES_NEEDS, said))
+}
+
+fn write_asked(fields: Fields) -> Option<WriteAsked> {
+    Some(WriteAsked {
+        track: fields.needed("track", text)?.to_string(),
+        start_bar: fields.needed("start_bar", bar_number)?,
+        end_bar: fields.needed("end_bar", bar_number)?,
+        notes: fields.needed("notes", text)?.to_string(),
+        variation: label(fields)?,
+        extend: fields.yes_or_no_else_no("extend")?,
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CopyAsked {
+    pub track: Option<String>,
+    pub from_start_bar: u32,
+    pub from_end_bar: u32,
+    pub to_start_bar: u32,
+    pub times: u32,
+    pub variation: Option<String>,
+    pub extend: bool,
+}
+
+fn copy_bars_needs() -> String {
+    format!(
+        "INVALID_INPUT: copy_bars needs track (its name) with every_track false, or track \"\" with every_track true; from_start_bar, from_end_bar \
+         and to_start_bar (whole numbers from 1), times (a whole number from 1 to {MAX_BARS}), variation (a \
+         label, or empty for none) and extend (true or false)."
+    )
+}
+
+pub fn copy_bars(fields: Fields, said: &str) -> Result<CopyAsked, String> {
+    copy_asked(fields).ok_or_else(|| refused_quoting(&copy_bars_needs(), said))
+}
+
+fn track_unless_every_track(fields: Fields) -> Option<Option<String>> {
+    let every_track = fields.yes_or_no_else_no("every_track")?;
+    match (every_track, fields.is_given("track")) {
+        (true, false) => Some(None),
+        (false, true) => fields.needed("track", name).map(|track| Some(track.to_string())),
+        _ => None,
+    }
+}
+
+fn copy_asked(fields: Fields) -> Option<CopyAsked> {
+    Some(CopyAsked {
+        track: track_unless_every_track(fields)?,
+        from_start_bar: fields.needed("from_start_bar", bar_number)?,
+        from_end_bar: fields.needed("from_end_bar", bar_number)?,
+        to_start_bar: fields.needed("to_start_bar", bar_number)?,
+        times: fields.needed("times", |value| whole_in(value, 1, MAX_BARS))? as u32,
+        variation: label(fields)?,
+        extend: fields.yes_or_no_else_no("extend")?,
+    })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum TransformAsked {
+    Transpose { semitones: i32 },
+    Quantise { step_ticks: u64 },
+    SnapEnds { step_ticks: u64 },
+    SetVelocity { velocity: u8 },
+    ScaleVelocity { percent: u32 },
+    ChangeVelocity { amount: i32 },
+    Move { ticks: i64 },
+    SetLength { ticks: u64 },
+    ChangeLength { ticks: i64 },
+    ScaleLength { percent: u32 },
+    ShiftPad { pads: i32 },
+}
+
+const STEPS: [(&str, u64); 4] = [("1/4", PPQ), ("1/8", PPQ / 2), ("1/16", PPQ / 4), ("1/32", PPQ / 8)];
+
+fn step_ticks(value: &serde_json::Value) -> Option<u64> {
+    let step = text(value)?;
+    STEPS.iter().find(|(name, _)| *name == step).map(|(_, ticks)| *ticks)
+}
+
+fn step_names() -> String {
+    STEPS.map(|(name, _)| name).join(", ")
+}
+
+struct Operation {
+    name: &'static str,
+    fields: &'static [&'static str],
+    values: fn() -> String,
+    asked: fn(Fields) -> Option<TransformAsked>,
+}
+
+fn not_zero_at_most(most: i64) -> impl Fn(&serde_json::Value) -> Option<i64> {
+    move |value| whole(value).filter(|number| *number != 0 && number.abs() <= most)
+}
+
+fn percent(value: &serde_json::Value) -> Option<u32> {
+    whole_in(value, 1, MAX_PERCENT).map(|percent| percent as u32)
+}
+
+fn steps_of(fields: Fields, count: impl Fn(&serde_json::Value) -> Option<i64>) -> Option<i64> {
+    let ticks = fields.needed("step", step_ticks)?;
+    Some(fields.needed("count", count)? * ticks as i64)
+}
+
+const PERCENT_VALUES: fn() -> String = || "a whole number above 0".to_string();
+
+const OPERATIONS: [Operation; 11] = [
+    Operation {
+        name: "transpose",
+        fields: &["semitones"],
+        values: || format!("a whole number, not 0, at most {MAX_SEMITONES} either way"),
+        asked: |fields| Some(TransformAsked::Transpose { semitones: fields.needed("semitones", not_zero_at_most(MAX_SEMITONES))? as i32 }),
+    },
+    Operation {
+        name: "quantise",
+        fields: &["step"],
+        values: step_names,
+        asked: |fields| Some(TransformAsked::Quantise { step_ticks: fields.needed("step", step_ticks)? }),
+    },
+    Operation {
+        name: "snap_ends",
+        fields: &["step"],
+        values: step_names,
+        asked: |fields| Some(TransformAsked::SnapEnds { step_ticks: fields.needed("step", step_ticks)? }),
+    },
+    Operation {
+        name: "set_velocity",
+        fields: &["velocity"],
+        values: || format!("{MIN_VELOCITY} to {MAX_VELOCITY}"),
+        asked: |fields| Some(TransformAsked::SetVelocity { velocity: fields.needed("velocity", |value| whole_in(value, MIN_VELOCITY, MAX_VELOCITY))? as u8 }),
+    },
+    Operation {
+        name: "scale_velocity",
+        fields: &["percent"],
+        values: PERCENT_VALUES,
+        asked: |fields| Some(TransformAsked::ScaleVelocity { percent: fields.needed("percent", percent)? }),
+    },
+    Operation {
+        name: "change_velocity",
+        fields: &["velocity"],
+        values: || format!("a whole number, not 0, at most {MAX_VELOCITY_CHANGE} either way, negative for softer"),
+        asked: |fields| Some(TransformAsked::ChangeVelocity { amount: fields.needed("velocity", not_zero_at_most(MAX_VELOCITY_CHANGE))? as i32 }),
+    },
+    Operation {
+        name: "move",
+        fields: &["step", "count"],
+        values: || "a whole number, not 0, negative for earlier".to_string(),
+        asked: |fields| Some(TransformAsked::Move { ticks: steps_of(fields, not_zero_at_most(MAX_STEPS))? }),
+    },
+    Operation {
+        name: "set_length",
+        fields: &["step", "count"],
+        values: || "a whole number from 1".to_string(),
+        asked: |fields| Some(TransformAsked::SetLength { ticks: steps_of(fields, |value| whole_in(value, 1, MAX_STEPS))? as u64 }),
+    },
+    Operation {
+        name: "change_length",
+        fields: &["step", "count"],
+        values: || "a whole number, not 0, negative for shorter".to_string(),
+        asked: |fields| Some(TransformAsked::ChangeLength { ticks: steps_of(fields, not_zero_at_most(MAX_STEPS))? }),
+    },
+    Operation {
+        name: "scale_length",
+        fields: &["percent"],
+        values: PERCENT_VALUES,
+        asked: |fields| Some(TransformAsked::ScaleLength { percent: fields.needed("percent", percent)? }),
+    },
+    Operation {
+        name: "shift_pad",
+        fields: &["count"],
+        values: || "a whole number, not 0, negative for down".to_string(),
+        asked: |fields| Some(TransformAsked::ShiftPad { pads: fields.needed("count", not_zero_at_most(MAX_STEPS))? as i32 }),
+    },
+];
+
+fn said_as_list(items: &[String]) -> String {
+    match items.split_last() {
+        Some((last, rest)) => format!("{}, or {last}", rest.join(", ")),
+        None => String::new(),
+    }
+}
+
+fn operations_said() -> String {
+    let each: Vec<String> = OPERATIONS
+        .iter()
+        .map(|operation| format!("{} with {} ({})", operation.name, operation.fields.join(" and "), (operation.values)()))
+        .collect();
+    said_as_list(&each)
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "target", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum NotesTransformAsked {
+    Selection { transform: TransformAsked },
+    Bars { track: String, start_bar: u32, end_bar: u32, transform: TransformAsked },
+}
+
+fn transform_notes_needs() -> String {
+    format!(
+        "INVALID_INPUT: transform_notes needs target (\"selection\", or \"bars\" with track, start_bar and end_bar), \
+         and operation with its own value: {}; count is at most {MAX_STEPS} either way.",
+        operations_said()
+    )
+}
+
+pub fn transform_notes(fields: Fields, said: &str) -> Result<NotesTransformAsked, String> {
+    transform_asked(fields).ok_or_else(|| refused_quoting(&transform_notes_needs(), said))
+}
+
+fn transform_of(fields: Fields) -> Option<TransformAsked> {
+    let named = fields.needed("operation", text)?;
+    let operation = OPERATIONS.iter().find(|operation| operation.name == named)?;
+    (operation.asked)(fields)
+}
+
+fn transform_asked(fields: Fields) -> Option<NotesTransformAsked> {
+    let transform = transform_of(fields)?;
+    match fields.needed("target", text)? {
+        "selection" => Some(NotesTransformAsked::Selection { transform }),
+        "bars" => Some(NotesTransformAsked::Bars {
+            track: fields.needed("track", text)?.to_string(),
+            start_bar: fields.needed("start_bar", bar_number)?,
+            end_bar: fields.needed("end_bar", bar_number)?,
+            transform,
+        }),
+        _ => None,
+    }
+}

@@ -1,0 +1,208 @@
+use serde::Serialize;
+
+use super::fields::{Fields, bar_number, name, refused_quoting, text, trimmed, whole_in, yes_or_no};
+use super::notes::BarsAsked;
+use super::settings::UNCHANGED;
+use crate::PPQ;
+
+const GRIDS: [(&str, u64); 4] = [("1/4", PPQ), ("1/8", PPQ / 2), ("1/16", PPQ / 4), ("1/32", PPQ / 8)];
+const RECORD_INPUTS: [&str; 2] = ["keys", "voice"];
+const NO_SELECTION: &str = "none";
+const MOST_A_PROPOSAL_NUMBER_HOLDS: i64 = 0xffff_ffff;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged, rename_all_fields = "camelCase")]
+pub enum SelectAsked {
+    Nothing(&'static str),
+    ClipAtBar { clip_at_bar: u32 },
+    NamedNotes { named_notes: String },
+    PitchesInBars { start_bar: u32, end_bar: u32, pitches: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewAsked {
+    pub track: Option<String>,
+    pub grid_ticks: Option<u64>,
+    pub bars: Option<BarsAsked>,
+    pub select: Option<SelectAsked>,
+    pub record_input: Option<&'static str>,
+    pub key_snap: Option<bool>,
+}
+
+fn bars_of(fields: Fields, start: &str, end: &str) -> Option<Option<BarsAsked>> {
+    if !fields.is_given(start) && !fields.is_given(end) {
+        return Some(None);
+    }
+    let (start_bar, end_bar) = (fields.needed(start, bar_number)?, fields.needed(end, bar_number)?);
+    (start_bar <= end_bar).then_some(Some(BarsAsked { start_bar, end_bar }))
+}
+
+fn grid_of(fields: Fields) -> Option<Option<u64>> {
+    fields.optional("grid", |value| {
+        let grid = text(value)?;
+        GRIDS.iter().find(|(name, _)| *name == grid).map(|(_, ticks)| *ticks)
+    })
+}
+
+fn named_notes_asked(fields: Fields) -> Option<SelectAsked> {
+    let lines = fields.needed("select_notes", text)?;
+    let no_bars = bars_of(fields, "select_start_bar", "select_end_bar") == Some(None);
+    (!fields.is_given("select_pitches") && no_bars).then(|| SelectAsked::NamedNotes { named_notes: lines.to_string() })
+}
+
+fn pitches_in_bars_asked(fields: Fields) -> Option<SelectAsked> {
+    let BarsAsked { start_bar, end_bar } = bars_of(fields, "select_start_bar", "select_end_bar")??;
+    let pitches = fields.optional("select_pitches", text)?.unwrap_or_default();
+    Some(SelectAsked::PitchesInBars { start_bar, end_bar, pitches: pitches.to_string() })
+}
+
+fn clip_asked(fields: Fields) -> Option<SelectAsked> {
+    let clip_at_bar = fields.needed("select_start_bar", bar_number)?;
+    (!fields.is_given("select_end_bar")).then_some(SelectAsked::ClipAtBar { clip_at_bar })
+}
+
+fn selection_asked(fields: Fields) -> Option<Option<SelectAsked>> {
+    let select = fields.given("select").map(text);
+    if select == Some(Some("notes")) {
+        return named_notes_asked(fields).map(Some);
+    }
+    if fields.is_given("select_notes") {
+        return None;
+    }
+    if select == Some(Some("bars")) {
+        return pitches_in_bars_asked(fields).map(Some);
+    }
+    if fields.is_given("select_pitches") {
+        return None;
+    }
+    if select == Some(Some("clip")) {
+        return clip_asked(fields).map(Some);
+    }
+    if fields.is_given("select_start_bar") || fields.is_given("select_end_bar") {
+        return None;
+    }
+    match select {
+        None => Some(None),
+        Some(Some(NO_SELECTION)) => Some(Some(SelectAsked::Nothing(NO_SELECTION))),
+        Some(_) => None,
+    }
+}
+
+fn record_input_of(fields: Fields) -> Option<Option<&'static str>> {
+    fields.optional("record_input", |value| {
+        let input = text(value)?;
+        RECORD_INPUTS.into_iter().find(|each| *each == input)
+    })
+}
+
+fn view_asked(fields: Fields) -> Option<ViewAsked> {
+    let asked = ViewAsked {
+        track: fields.optional("track", name)?.map(str::to_string),
+        grid_ticks: grid_of(fields)?,
+        bars: bars_of(fields, "show_start_bar", "show_end_bar")?,
+        select: selection_asked(fields)?,
+        record_input: record_input_of(fields)?,
+        key_snap: fields.optional("key_snap", yes_or_no)?,
+    };
+    let asks_for_any = asked.track.is_some()
+        || asked.grid_ticks.is_some()
+        || asked.bars.is_some()
+        || asked.select.is_some()
+        || asked.record_input.is_some()
+        || asked.key_snap.is_some();
+    asks_for_any.then_some(asked)
+}
+
+fn set_view_needs() -> String {
+    let grids = GRIDS.map(|(name, _)| name).join(", ");
+    format!(
+        "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid \
+         ({grids}, or \"{UNCHANGED}\"), show_start_bar with show_end_bar (whole numbers from 1 \
+         in order, or both 0), select (\"{UNCHANGED}\", \"none\", \"bars\" with select_start_bar and \
+         select_end_bar, and select_pitches naming the pitches or pads to keep to, separated by commas, or \"\" for every pitch; \"clip\" with select_start_bar alone; or \"notes\" with select_notes naming them, one per line; select_pitches is \"\" unless select is \"bars\"), record_input (\"keys\", \"voice\", or \"{UNCHANGED}\"), and \
+         key_snap (\"on\", \"off\", or \"{UNCHANGED}\")."
+    )
+}
+
+pub fn set_view(fields: Fields, said: &str) -> Result<ViewAsked, String> {
+    view_asked(fields).ok_or_else(|| refused_quoting(&set_view_needs(), said))
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotesBehindAsked {
+    pub behind_all: Option<bool>,
+    pub behind_track: Option<String>,
+    pub on_others: Option<bool>,
+    pub others_here: Option<bool>,
+}
+
+fn notes_behind_asked(fields: Fields) -> Option<NotesBehindAsked> {
+    let behind_all = fields.optional("all", yes_or_no)?;
+    let on_others = fields.optional("on_others", yes_or_no)?;
+    let others_here = fields.optional("others_here", yes_or_no)?;
+    let for_a_track = on_others.is_some() || others_here.is_some();
+    let behind_track = match (for_a_track, fields.is_given("track")) {
+        (true, _) => Some(fields.needed("track", name)?.to_string()),
+        (false, false) => None,
+        (false, true) => return None,
+    };
+    (behind_all.is_some() || for_a_track).then_some(NotesBehindAsked { behind_all, behind_track, on_others, others_here })
+}
+
+fn set_notes_behind_needs() -> String {
+    format!(
+        "INVALID_INPUT: set_notes_behind needs at least one of all (\"on\" or \"off\"), or track (its name) with \
+         on_others and others_here (\"on\", \"off\", or \"{UNCHANGED}\" to leave one)."
+    )
+}
+
+pub fn set_notes_behind(fields: Fields, said: &str) -> Result<NotesBehindAsked, String> {
+    notes_behind_asked(fields).ok_or_else(|| refused_quoting(&set_notes_behind_needs(), said))
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "operation", rename_all = "snake_case")]
+pub enum SetAsideAsked {
+    List,
+    BringBack { proposal: u32 },
+}
+
+fn set_aside_asked(fields: Fields) -> Option<SetAsideAsked> {
+    match fields.needed("operation", text)? {
+        "list" => (!fields.is_given("proposal")).then_some(SetAsideAsked::List),
+        "bring_back" => {
+            let proposal = fields.needed("proposal", |value| whole_in(value, 1, MOST_A_PROPOSAL_NUMBER_HOLDS))?;
+            Some(SetAsideAsked::BringBack { proposal: proposal as u32 })
+        }
+        _ => None,
+    }
+}
+
+const SET_ASIDE_PROPOSALS_NEEDS: &str = "INVALID_INPUT: set_aside_proposals needs operation \"list\" with proposal 0, or \"bring_back\" with proposal \
+(the number \"list\" gives, a whole number from 1).";
+
+pub fn set_aside_proposals(fields: Fields, said: &str) -> Result<SetAsideAsked, String> {
+    set_aside_asked(fields).ok_or_else(|| refused_quoting(SET_ASIDE_PROPOSALS_NEEDS, said))
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct VariationPickAsked {
+    pub track: String,
+    pub variation: String,
+}
+
+fn variation_pick_asked(fields: Fields) -> Option<VariationPickAsked> {
+    Some(VariationPickAsked {
+        track: fields.optional("track", name)?.unwrap_or_default().to_string(),
+        variation: trimmed(fields.needed("variation", name)?),
+    })
+}
+
+const PICK_VARIATION_NEEDS: &str = "INVALID_INPUT: pick_variation needs variation (the label of one of the open proposal's variations) and track \
+(the name of a track the proposal changes, or \"\" to pick it for every track).";
+
+pub fn pick_variation(fields: Fields, said: &str) -> Result<VariationPickAsked, String> {
+    variation_pick_asked(fields).ok_or_else(|| refused_quoting(PICK_VARIATION_NEEDS, said))
+}

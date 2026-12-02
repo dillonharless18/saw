@@ -1,0 +1,241 @@
+use serde_json::{Value, json};
+
+use super::tool_request;
+
+fn asked(tool: &str, fields: Value) -> Value {
+    let said = fields.to_string();
+    tool_request(tool, &fields, &said).unwrap_or_else(|refusal| panic!("{tool} {said} was refused: {refusal}"))
+}
+
+fn refusal(tool: &str, fields: Value) -> String {
+    let said = fields.to_string();
+    tool_request(tool, &fields, &said).expect_err("a refusal")
+}
+
+#[test]
+fn read_region_reads_the_bars_named_and_refuses_others_quoting_the_input() {
+    assert_eq!(asked("read_region", json!({ "start_bar": 2, "end_bar": 5 })), json!({ "startBar": 2, "endBar": 5 }));
+    assert_eq!(
+        refusal("read_region", json!({ "start_bar": 0, "end_bar": 2 })),
+        r#"INVALID_INPUT: start_bar and end_bar must be whole numbers from 1, got {"end_bar":2,"start_bar":0}"#
+    );
+    assert_eq!(
+        tool_request("read_region", &Value::Null, "undefined"),
+        Err("INVALID_INPUT: start_bar and end_bar must be whole numbers from 1, got undefined".to_string())
+    );
+}
+
+#[test]
+fn write_notes_takes_a_trimmed_label_and_extend_left_out_as_false() {
+    let write = json!({ "track": "Synth", "start_bar": 1, "end_bar": 2, "notes": "1.1.000 C4 1/4 v100", "variation": " sparser " });
+    assert_eq!(
+        asked("write_notes", write),
+        json!({ "track": "Synth", "startBar": 1, "endBar": 2, "notes": "1.1.000 C4 1/4 v100", "variation": "sparser", "extend": false })
+    );
+}
+
+#[test]
+fn write_notes_refuses_a_field_that_is_not_what_it_takes() {
+    let words = "INVALID_INPUT: write_notes needs track (text), start_bar and end_bar (whole numbers from 1), \
+notes (text, one note per line), variation (a short label, or empty for none) and extend (true or false). Got ";
+    for fields in [json!({ "track": "Synth", "start_bar": 1, "end_bar": 1.5, "notes": "" }), json!({ "track": "Synth", "start_bar": 1, "end_bar": 2, "notes": "", "extend": null })] {
+        assert_eq!(refusal("write_notes", fields.clone()), format!("{words}{fields}"));
+    }
+}
+
+#[test]
+fn copy_bars_names_one_track_or_every_track_but_not_both() {
+    let copy = json!({ "from_start_bar": 1, "from_end_bar": 4, "to_start_bar": 5, "times": 3, "variation": null });
+    let on = |more: Value| {
+        let mut fields = copy.clone();
+        fields.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        fields
+    };
+    assert_eq!(asked("copy_bars", on(json!({ "track": "Synth" })))["track"], json!("Synth"));
+    assert_eq!(asked("copy_bars", on(json!({ "every_track": true })))["track"], Value::Null);
+    let both = refusal("copy_bars", on(json!({ "track": "Synth", "every_track": true })));
+    assert!(both.starts_with(
+        "INVALID_INPUT: copy_bars needs track (its name) with every_track false, or track \"\" with every_track true; from_start_bar, \
+from_end_bar and to_start_bar (whole numbers from 1), times (a whole number from 1 to 999), variation (a label, or empty for none) and extend (true or false). Got "
+    ));
+    assert!(refusal("copy_bars", on(json!({ "track": "Synth", "times": 1000 }))).starts_with("INVALID_INPUT: copy_bars needs"));
+}
+
+#[test]
+fn transform_notes_reads_an_operation_on_bars_or_the_selection() {
+    assert_eq!(
+        asked("transform_notes", json!({ "target": "bars", "track": "Synth", "start_bar": 2, "end_bar": 3, "operation": "move", "step": "1/8", "count": -2 })),
+        json!({ "target": "bars", "track": "Synth", "startBar": 2, "endBar": 3, "transform": { "type": "move", "ticks": -960 } })
+    );
+    assert_eq!(
+        asked("transform_notes", json!({ "target": "selection", "operation": "set_velocity", "velocity": 90 })),
+        json!({ "target": "selection", "transform": { "type": "setVelocity", "velocity": 90 } })
+    );
+}
+
+#[test]
+fn transform_notes_refuses_saying_every_operation_with_its_fields_and_values() {
+    assert_eq!(
+        refusal("transform_notes", json!({ "target": "everything", "operation": "transpose", "semitones": 2 })),
+        "INVALID_INPUT: transform_notes needs target (\"selection\", or \"bars\" with track, start_bar and end_bar), and operation with its own value: \
+transpose with semitones (a whole number, not 0, at most 127 either way), quantise with step (1/4, 1/8, 1/16, 1/32), snap_ends with step (1/4, 1/8, 1/16, 1/32), \
+set_velocity with velocity (1 to 127), scale_velocity with percent (a whole number above 0), change_velocity with velocity (a whole number, not 0, at most 126 either way, \
+negative for softer), move with step and count (a whole number, not 0, negative for earlier), set_length with step and count (a whole number from 1), \
+change_length with step and count (a whole number, not 0, negative for shorter), scale_length with percent (a whole number above 0), \
+or shift_pad with count (a whole number, not 0, negative for down); count is at most 32000 either way. \
+Got {\"operation\":\"transpose\",\"semitones\":2,\"target\":\"everything\"}"
+    );
+    for wrong in [json!({ "operation": "transpose", "semitones": 0 }), json!({ "operation": "quantise", "step": "constructor" }), json!({ "operation": "tidy" })] {
+        let mut fields = wrong.clone();
+        fields["target"] = json!("selection");
+        assert!(refusal("transform_notes", fields).starts_with("INVALID_INPUT: transform_notes needs"), "{wrong}");
+    }
+}
+
+#[test]
+fn set_project_reads_the_settings_named_the_rest_left_alone() {
+    assert_eq!(
+        asked("set_project", json!({ "tempo_bpm": 96.5, "key_root": "F#", "key_scale": "dorian" })),
+        json!({
+            "lengthBars": null, "cycleStartBar": null, "cycleEndBar": null, "cycleStartBeat": null, "cycleEndBeat": null,
+            "tempoBpm": 96.5, "key": { "root": 6, "scale": "dorian" }, "clearKey": false
+        })
+    );
+    assert_eq!(asked("set_project", json!({ "key_root": "none" }))["clearKey"], json!(true));
+}
+
+#[test]
+fn set_project_refuses_asking_for_nothing_a_flat_or_beats_without_their_bars() {
+    let words = "INVALID_INPUT: set_project needs at least one of length_bars (a whole number from 1), cycle_start_bar with cycle_end_bar \
+(whole numbers from 1, both or neither; with them, cycle_start_beat and cycle_end_beat, whole numbers from 1, for a cycle that starts or ends inside a bar), \
+tempo_bpm (a number) and the key (key_root, one of C C# D D# E F F# G G# A A# B, with key_scale; or key_root \"none\" with key_scale \"unchanged\"); \
+0 leaves a setting alone, and \"unchanged\" leaves the key alone. Got ";
+    for fields in [json!({}), json!({ "key_root": "Bb", "key_scale": "major" }), json!({ "cycle_start_beat": 2 })] {
+        assert_eq!(refusal("set_project", fields.clone()), format!("{words}{fields}"));
+    }
+}
+
+#[test]
+fn set_project_refuses_a_scale_there_is_not_naming_the_ones_the_core_has() {
+    assert_eq!(
+        refusal("set_project", json!({ "key_root": "C", "key_scale": "blues" })),
+        "INVALID_INPUT: there is no scale \"blues\". The scales are major, minor, dorian, phrygian, lydian, mixolydian, locrian, major-pentatonic, minor-pentatonic."
+    );
+}
+
+#[test]
+fn change_track_reads_each_operation() {
+    assert_eq!(asked("change_track", json!({ "operation": "add", "sound": "bass", "name": " Low " })), json!({ "type": "add", "name": "Low", "sound": "bass" }));
+    assert_eq!(asked("change_track", json!({ "operation": "add", "sound": "audio" })), json!({ "type": "add", "name": null, "sound": "audio" }));
+    assert_eq!(asked("change_track", json!({ "operation": "set_glide", "track": "Bass", "amount": 0 })), json!({ "type": "setGlide", "track": "Bass", "ms": 0 }));
+}
+
+#[test]
+fn change_track_refuses_an_operation_without_what_it_acts_on() {
+    assert_eq!(
+        refusal("change_track", json!({ "operation": "set_glide", "track": "Bass", "amount": 1001 })),
+        "INVALID_INPUT: change_track needs operation with what it acts on: add with sound (and name, or empty to have it named for its sound), \
+duplicate with track (and name, or empty to have it named after the original), rename with track and name, delete with track, set_sound with track and sound, \
+or set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to 1000). Got {\"amount\":1001,\"operation\":\"set_glide\",\"track\":\"Bass\"}"
+    );
+}
+
+#[test]
+fn change_track_refuses_a_sound_there_is_not_naming_every_sound_and_the_audio_track() {
+    let words = refusal("change_track", json!({ "operation": "set_sound", "track": "Synth", "sound": "piano" }));
+    assert!(words.starts_with("INVALID_INPUT: there is no sound \"piano\". The sounds are synth (Synth), bass (Bass), sub-bass (Sub bass), "), "{words}");
+    assert!(words.ends_with(", drums (Drums), audio (an audio track, which holds no notes)."), "{words}");
+}
+
+#[test]
+fn change_clip_reads_each_operation_and_refuses_a_clip_that_ends_before_it_starts() {
+    assert_eq!(
+        asked("change_clip", json!({ "operation": "move", "track": "Synth", "bar": 2, "to_bar": 5, "to_track": " Bass " })),
+        json!({ "type": "move", "track": "Synth", "bar": 2, "toBar": 5, "toTrack": "Bass" })
+    );
+    assert_eq!(
+        asked("change_clip", json!({ "operation": "create", "track": "Synth", "start_bar": 3, "end_bar": 3 })),
+        json!({ "type": "create", "track": "Synth", "startBar": 3, "endBar": 3, "name": "" })
+    );
+    let backwards = refusal("change_clip", json!({ "operation": "create", "track": "Synth", "start_bar": 4, "end_bar": 3 }));
+    assert!(backwards.starts_with("INVALID_INPUT: change_clip needs operation with what it acts on: split with track (its name) and bar"), "{backwards}");
+    assert!(backwards.contains("create with track, start_bar and end_bar (whole numbers from 1, the end not before the start) and name (\"\" for the track's name). Got "));
+}
+
+#[test]
+fn mix_track_needs_a_track_and_something_to_change() {
+    assert_eq!(
+        asked("mix_track", json!({ "track": "Bass", "muted": true, "volume": 80 })),
+        json!({ "track": "Bass", "muted": true, "soloed": null, "volumePercent": 80 })
+    );
+    assert_eq!(
+        refusal("mix_track", json!({ "track": "Bass" })),
+        "INVALID_INPUT: mix_track needs track (its name) and at least one of muted (\"on\" or \"off\"), soloed (\"on\" or \"off\") and volume \
+(a whole number from 0 to 100); \"unchanged\" leaves a switch as it is, and -1 the volume. Got {\"track\":\"Bass\"}"
+    );
+}
+
+#[test]
+fn set_view_reads_what_to_show_and_select() {
+    assert_eq!(
+        asked("set_view", json!({ "grid": "1/16", "select": "bars", "select_start_bar": 2, "select_end_bar": 3, "select_pitches": "C4, kick" })),
+        json!({
+            "track": null, "gridTicks": 240, "bars": null,
+            "select": { "startBar": 2, "endBar": 3, "pitches": "C4, kick" }, "recordInput": null, "keySnap": null
+        })
+    );
+    assert_eq!(asked("set_view", json!({ "select": "clip", "select_start_bar": 4 }))["select"], json!({ "clipAtBar": 4 }));
+    assert_eq!(asked("set_view", json!({ "select": "notes", "select_notes": "1.1.000 C4" }))["select"], json!({ "namedNotes": "1.1.000 C4" }));
+    assert_eq!(asked("set_view", json!({ "select": "none" }))["select"], json!("none"));
+}
+
+#[test]
+fn set_view_refuses_asking_for_nothing_or_fields_that_do_not_go_together() {
+    let words = "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid (1/4, 1/8, 1/16, 1/32, or \"unchanged\"), \
+show_start_bar with show_end_bar (whole numbers from 1 in order, or both 0), select (\"unchanged\", \"none\", \"bars\" with select_start_bar and select_end_bar, \
+and select_pitches naming the pitches or pads to keep to, separated by commas, or \"\" for every pitch; \"clip\" with select_start_bar alone; or \"notes\" with \
+select_notes naming them, one per line; select_pitches is \"\" unless select is \"bars\"), record_input (\"keys\", \"voice\", or \"unchanged\"), and key_snap \
+(\"on\", \"off\", or \"unchanged\"). Got ";
+    for fields in [
+        json!({}),
+        json!({ "show_start_bar": 3, "show_end_bar": 2 }),
+        json!({ "select": "clip", "select_start_bar": 1, "select_end_bar": 2 }),
+        json!({ "select": "none", "select_pitches": "C4" }),
+    ] {
+        assert_eq!(refusal("set_view", fields.clone()), format!("{words}{fields}"));
+    }
+}
+
+#[test]
+fn set_notes_behind_takes_the_switch_for_all_or_a_tracks_own_two() {
+    assert_eq!(
+        asked("set_notes_behind", json!({ "track": "Bass", "on_others": false })),
+        json!({ "behindAll": null, "behindTrack": "Bass", "onOthers": false, "othersHere": null })
+    );
+    assert_eq!(
+        refusal("set_notes_behind", json!({ "all": true, "track": "Bass" })),
+        "INVALID_INPUT: set_notes_behind needs at least one of all (\"on\" or \"off\"), or track (its name) with on_others and others_here \
+(\"on\", \"off\", or \"unchanged\" to leave one). Got {\"all\":true,\"track\":\"Bass\"}"
+    );
+}
+
+#[test]
+fn set_aside_proposals_lists_them_or_brings_one_back() {
+    assert_eq!(asked("set_aside_proposals", json!({ "operation": "list" })), json!({ "operation": "list" }));
+    assert_eq!(asked("set_aside_proposals", json!({ "operation": "bring_back", "proposal": 3 })), json!({ "operation": "bring_back", "proposal": 3 }));
+    assert_eq!(
+        refusal("set_aside_proposals", json!({ "operation": "list", "proposal": 3 })),
+        "INVALID_INPUT: set_aside_proposals needs operation \"list\" with proposal 0, or \"bring_back\" with proposal (the number \"list\" gives, \
+a whole number from 1). Got {\"operation\":\"list\",\"proposal\":3}"
+    );
+}
+
+#[test]
+fn pick_variation_needs_a_variation_and_takes_no_track_as_every_track() {
+    assert_eq!(asked("pick_variation", json!({ "variation": " B " })), json!({ "track": "", "variation": "B" }));
+    assert_eq!(
+        refusal("pick_variation", json!({ "track": "Bass", "variation": " " })),
+        "INVALID_INPUT: pick_variation needs variation (the label of one of the open proposal's variations) and track \
+(the name of a track the proposal changes, or \"\" to pick it for every track). Got {\"track\":\"Bass\",\"variation\":\" \"}"
+    );
+}

@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use crate::history::apply_outside_history;
 use crate::notation::join_with_and;
 use crate::{Command, CommandError, MAX_TICKS, MIDI_MAX, Note, NoteRef, Project, Sound, TrackId};
@@ -59,32 +57,26 @@ pub struct PassJoined {
     pub left_out: LeftOut,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct JoiningPass {
+pub(crate) struct PassCommands {
     pub(crate) commands: Vec<Command>,
     pub(crate) left_out: LeftOut,
 }
 
-enum Landing {
-    InAClip,
-    InAnEmptyBar,
-    Nowhere(WhyLeftOut),
-}
-
-pub(crate) fn pass_commands(project: &Project, track: TrackId, played: &[Note]) -> Result<JoiningPass, CommandError> {
-    let sound = project.track_with(track).ok_or(CommandError::UnknownTrack(track))?.sound_of_notes().map_err(CommandError::AudioTrack)?;
+pub(crate) fn pass_commands(project: &Project, track: TrackId, played: &[Note]) -> Result<PassCommands, CommandError> {
+    let recorded_on = project.track_with(track).ok_or(CommandError::UnknownTrack(track))?;
+    let sound = recorded_on.sound_of_notes().map_err(CommandError::AudioTrack)?;
     let mut left_out = LeftOut::default();
     let mut landed = Vec::with_capacity(played.len());
     for note in played.iter().map(|note| held_to_the_note_rules(*note)) {
-        match landing(project, track, sound, note)? {
-            Landing::Nowhere(why) => left_out.count(why),
-            landing => landed.push((note, landing)),
+        match why_left_out(project, track, sound, note)? {
+            Some(why) => left_out.count(why),
+            None => landed.push(note),
         }
     }
-    let fills = fills_for(project, track, landed.iter().filter(|(_, landing)| matches!(landing, Landing::InAnEmptyBar)).map(|(note, _)| note.start_tick));
+    let fills: Vec<Command> = span_of(&landed, project.length_ticks()).map(|(start_tick, end_tick)| Command::FillGaps { track, start_tick, end_tick }).into_iter().collect();
     let filled = with_fills_applied(project, &fills)?;
     let mut kept = Vec::with_capacity(landed.len());
-    for (note, _) in landed {
+    for note in landed {
         match filled.clip_at(track, note.start_tick) {
             Ok(_) => kept.push(note),
             Err(CommandError::NoClipAt { .. }) => left_out.count(WhyLeftOut::OutsideAnyClip),
@@ -92,7 +84,7 @@ pub(crate) fn pass_commands(project: &Project, track: TrackId, played: &[Note]) 
         }
     }
     if kept.is_empty() {
-        return Ok(JoiningPass { commands: Vec::new(), left_out });
+        return Ok(PassCommands { commands: Vec::new(), left_out });
     }
     let adds = kept.into_iter().map(|note| Command::AddNote {
         track,
@@ -101,7 +93,7 @@ pub(crate) fn pass_commands(project: &Project, track: TrackId, played: &[Note]) 
         duration_ticks: note.duration_ticks,
         velocity: note.velocity,
     });
-    Ok(JoiningPass { commands: fills.into_iter().chain(adds).collect(), left_out })
+    Ok(PassCommands { commands: fills.into_iter().chain(adds).collect(), left_out })
 }
 
 fn held_to_the_note_rules(note: Note) -> Note {
@@ -112,38 +104,24 @@ fn held_to_the_note_rules(note: Note) -> Note {
     }
 }
 
-fn landing(project: &Project, track: TrackId, sound: Sound, note: Note) -> Result<Landing, CommandError> {
+fn why_left_out(project: &Project, track: TrackId, sound: Sound, note: Note) -> Result<Option<WhyLeftOut>, CommandError> {
     if note.start_tick >= project.length_ticks() {
-        return Ok(Landing::Nowhere(WhyLeftOut::PastTheEnd));
+        return Ok(Some(WhyLeftOut::PastTheEnd));
     }
     if !sound.plays(note.pitch) {
-        return Ok(Landing::Nowhere(WhyLeftOut::NotOnAPad));
+        return Ok(Some(WhyLeftOut::NotOnAPad));
     }
     match project.clip_at(track, note.start_tick) {
-        Ok(_) => Ok(Landing::InAClip),
-        Err(CommandError::InRepeats { .. }) => Ok(Landing::Nowhere(WhyLeftOut::OnRepeats)),
-        Err(CommandError::NoClipAt { .. }) => Ok(Landing::InAnEmptyBar),
+        Err(CommandError::InRepeats { .. }) => Ok(Some(WhyLeftOut::OnRepeats)),
+        Ok(_) | Err(CommandError::NoClipAt { .. }) => Ok(None),
         Err(other) => Err(other),
     }
 }
 
-fn fills_for(project: &Project, track: TrackId, starts: impl Iterator<Item = u64>) -> Vec<Command> {
-    let ticks_per_bar = project.time_signature.ticks_per_bar();
-    let bars: BTreeSet<u64> = starts.map(|tick| tick / ticks_per_bar).collect();
-    runs_of_neighbours(bars)
-        .into_iter()
-        .map(|(first, last)| Command::FillGaps { track, start_tick: first * ticks_per_bar, end_tick: (last + 1) * ticks_per_bar })
-        .collect()
-}
-
-fn runs_of_neighbours(bars: BTreeSet<u64>) -> Vec<(u64, u64)> {
-    bars.into_iter().fold(Vec::new(), |mut runs: Vec<(u64, u64)>, bar| {
-        match runs.last_mut() {
-            Some((_, last)) if *last + 1 == bar => *last = bar,
-            _ => runs.push((bar, bar)),
-        }
-        runs
-    })
+fn span_of(notes: &[Note], project_end: u64) -> Option<(u64, u64)> {
+    let start = notes.iter().map(|note| note.start_tick).min()?;
+    let end = notes.iter().map(|note| note.start_tick.saturating_add(note.duration_ticks)).max()?;
+    Some((start, end.min(project_end)))
 }
 
 fn with_fills_applied(project: &Project, fills: &[Command]) -> Result<Project, CommandError> {
@@ -154,9 +132,8 @@ fn with_fills_applied(project: &Project, fills: &[Command]) -> Result<Project, C
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-
-    use super::{LeftOut, runs_of_neighbours};
+    use super::{LeftOut, span_of};
+    use crate::Note;
 
     #[test]
     fn nothing_left_out_is_said_as_nothing() {
@@ -178,8 +155,10 @@ mod tests {
     }
 
     #[test]
-    fn neighbouring_bars_join_into_one_run() {
-        assert_eq!(runs_of_neighbours(BTreeSet::from([5, 6, 8, 9, 10, 13])), [(5, 6), (8, 10), (13, 13)]);
-        assert!(runs_of_neighbours(BTreeSet::new()).is_empty());
+    fn a_pass_spans_its_first_start_to_its_last_end_within_the_project() {
+        let notes = [Note::new(60, 500, 100, 90), Note::new(62, 100, 50, 90), Note::new(64, 300, 1_000, 90)];
+        assert_eq!(span_of(&notes, 10_000), Some((100, 1_300)));
+        assert_eq!(span_of(&notes, 1_000), Some((100, 1_000)));
+        assert_eq!(span_of(&[], 1_000), None);
     }
 }

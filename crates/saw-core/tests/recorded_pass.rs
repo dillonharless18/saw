@@ -1,7 +1,7 @@
 mod common;
 
 use common::{BAR, C4, E4, G4, QUARTER, open_proposal_on, placed, refs, summary};
-use saw_core::{Clip, ClipId, ClipPlacement, Command, CommandError, LeftOut, Note, NoteRef, Project, Session, Sound, TimeSignature, TrackId, TrackKind, WhySetAside};
+use saw_core::{Clip, ClipId, ClipPlacement, Command, CommandError, LeftOut, Note, NoteRef, Pad, Project, Session, Sound, TimeSignature, TrackId, TrackKind, WhySetAside};
 
 const BARS: u32 = 16;
 const BAR_5: u64 = 4 * BAR;
@@ -10,9 +10,8 @@ const BAR_7: u64 = 6 * BAR;
 const BAR_9: u64 = 8 * BAR;
 const BAR_10: u64 = 9 * BAR;
 const BAR_11: u64 = 10 * BAR;
+const BAR_12: u64 = 11 * BAR;
 const PROJECT_END: u64 = BARS as u64 * BAR;
-const KICK: u8 = 36;
-const SNARE: u8 = 37;
 const LAST_QUARTER: u64 = 3 * QUARTER;
 
 struct Keys {
@@ -73,27 +72,47 @@ fn a_pass_adds_its_notes_beside_the_existing_ones_and_one_undo_removes_exactly_t
 }
 
 #[test]
-fn a_pass_into_empty_bars_makes_bar_aligned_clips_there_and_never_cuts_a_neighbour() {
+fn a_pass_into_empty_bars_makes_bar_aligned_clips_over_its_span_as_paste_does_and_never_cuts_a_neighbour() {
     let mut keys = keys_with_a_verse_and_a_hook_on_bar_11();
     let before = placed(keys.session.project(), keys.track);
-    let into_bars_6_7_9_and_10 = [
-        played(C4, BAR_6 + QUARTER),
-        played(E4, BAR_7),
-        played(G4, BAR_9),
-        Note::new(C4, BAR_10 + LAST_QUARTER, 2 * BAR, 90),
-    ];
+    let held_into_bar_12 = Note::new(C4, BAR_10 + LAST_QUARTER, 2 * BAR, 90);
+    let into_bars_6_7_9_and_10 = [played(C4, BAR_6 + QUARTER), played(E4, BAR_7), played(G4, BAR_9), held_into_bar_12];
 
     let joined = keys.session.record_pass(keys.track, &into_bars_6_7_9_and_10).unwrap();
 
     let after = placed(keys.session.project(), keys.track);
     let starts_and_lengths: Vec<(u64, u64)> = after.iter().map(|&(_, start, length)| (start, length)).collect();
-    assert_eq!(starts_and_lengths, [(0, BAR_5), (BAR_6, 2 * BAR), (BAR_9, 2 * BAR), (BAR_11, BAR)], "no clip over bar 8, where nothing was played");
+    assert_eq!(starts_and_lengths, [(0, BAR_5), (BAR_6, 5 * BAR), (BAR_11, BAR), (BAR_12, BAR)], "bars 6 to 10 and 12, from the first start to the last end, not bar 5");
     assert!(after.contains(&(keys.verse, 0, BAR_5)) && after.contains(&(keys.hook, BAR_11, BAR)), "the neighbours are neither grown nor cut");
-    assert_eq!(joined.added.len(), 4);
+    assert_eq!(
+        added_notes(&keys.session, &joined.added),
+        [(C4, BAR_6 + QUARTER, QUARTER, 90), (E4, BAR_7, QUARTER, 90), (G4, BAR_9, QUARTER, 90), (C4, BAR_10 + LAST_QUARTER, 2 * BAR, 90)]
+    );
+    assert!(joined.added.iter().all(|r| r.clip != keys.verse && r.clip != keys.hook));
     assert_eq!(joined.left_out, LeftOut::default());
 
     keys.session.undo().unwrap();
     assert_eq!(placed(keys.session.project(), keys.track), before, "one undo takes the new clips away with the notes");
+}
+
+#[test]
+fn a_pass_held_past_the_end_fills_only_up_to_the_end() {
+    let mut keys = keys_with_a_verse_and_a_hook_on_bar_11();
+    let last_bar = PROJECT_END - BAR;
+
+    keys.session.record_pass(keys.track, &[Note::new(E4, last_bar, 4 * BAR, 90)]).unwrap();
+
+    let starts_and_lengths: Vec<(u64, u64)> = placed(keys.session.project(), keys.track).iter().map(|&(_, start, length)| (start, length)).collect();
+    assert_eq!(starts_and_lengths, [(0, BAR_5), (BAR_11, BAR), (last_bar, BAR)]);
+}
+
+#[test]
+fn two_notes_at_the_same_pitch_and_start_in_one_pass_are_both_kept() {
+    let mut keys = keys_with_a_verse_and_a_hook_on_bar_11();
+
+    let joined = keys.session.record_pass(keys.track, &[played(E4, QUARTER), played(E4, QUARTER)]).unwrap();
+
+    assert_eq!(added_notes(&keys.session, &joined.added), [(E4, QUARTER, QUARTER, 90), (E4, QUARTER, QUARTER, 90)]);
 }
 
 #[test]
@@ -119,10 +138,11 @@ fn on_a_drum_track_only_notes_on_a_pad_are_kept() {
     let beat = project.add_clip(Clip::midi(PROJECT_END, vec![]));
     project.place_clip(drums, beat, 0);
     let mut s = Session::new(project);
+    let (kick, snare) = (Pad::Kick.pitch(), Pad::Snare.pitch());
 
-    let joined = s.record_pass(drums, &[played(KICK, 0), played(C4, QUARTER), played(SNARE, QUARTER), played(E4, 2 * QUARTER)]).unwrap();
+    let joined = s.record_pass(drums, &[played(kick, 0), played(C4, QUARTER), played(snare, QUARTER), played(E4, 2 * QUARTER)]).unwrap();
 
-    assert_eq!(added_notes(&s, &joined.added), [(KICK, 0, QUARTER, 90), (SNARE, QUARTER, QUARTER, 90)]);
+    assert_eq!(added_notes(&s, &joined.added), [(kick, 0, QUARTER, 90), (snare, QUARTER, QUARTER, 90)]);
     assert_eq!(joined.left_out, LeftOut { not_on_a_pad: 2, ..LeftOut::default() });
     assert_eq!(joined.left_out.in_words(), "2 notes were left out: 2 not on a drum pad.");
 }

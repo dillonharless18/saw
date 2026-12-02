@@ -33,6 +33,7 @@ export interface ViewChangeSelecting<Select> {
   onOthers: boolean | LeftAsItIs;
   othersHere: boolean | LeftAsItIs;
   recordInput: RecordInput | LeftAsItIs;
+  keySnap: boolean | LeftAsItIs;
 }
 
 export type ViewChange = ViewChangeSelecting<Bars | ClipAtBar>;
@@ -49,6 +50,7 @@ export const NO_VIEW_CHANGE: ViewChange = {
   onOthers: null,
   othersHere: null,
   recordInput: null,
+  keySnap: null,
 };
 
 type NothingToDo = null;
@@ -62,6 +64,7 @@ export interface ViewPlan {
   selection: Selected | NothingToDo;
   othersShown: boolean | NothingToDo;
   recordInput: RecordInput | NothingToDo;
+  keySnap: boolean | NothingToDo;
   settings: { trackId: TrackId; setting: TrackSetting }[];
   done: LineForClaude[];
 }
@@ -98,6 +101,7 @@ const EMPTY_PLAN: ViewPlan = {
   selection: null,
   othersShown: null,
   recordInput: null,
+  keySnap: null,
   settings: [],
   done: [],
 };
@@ -242,6 +246,14 @@ const RECORD_INPUT_WORDS: Record<RecordInput, string> = {
 const recordInputPart = (recordInput: RecordInput | null): PlanPart =>
   recordInput === null ? NOTHING_TO_DO : { recordInput, done: [RECORD_INPUT_WORDS[recordInput]] };
 
+const keySnapPart = (keySnap: boolean | null): PlanPart =>
+  keySnap === null
+    ? NOTHING_TO_DO
+    : {
+        keySnap,
+        done: [keySnap ? "A hum's notes snap to the nearest note in the project's key" : "A hum's notes round to the nearest semitone, not to the key"],
+      };
+
 type BehindSwitch = "shownOnOthers" | "showsOthers";
 
 const SWITCH_WORDS: Record<BehindSwitch, (name: string, on: boolean) => string> = {
@@ -282,6 +294,7 @@ export function planView(
     behindAllPart(change.behindAll),
     ...trackSwitchParts(change, whole),
     recordInputPart(change.recordInput),
+    keySnapPart(change.keySnap),
   ]);
   if (plan.done.length === 0) throw new Error("nothing was changed: nothing was asked for.");
   return plan;

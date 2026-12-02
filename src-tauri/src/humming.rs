@@ -4,8 +4,6 @@ use saw_core::{Note, Project, RecordInput, Track, TrackId, heard_note, hummed_pa
 use saw_engine::{CapturedBlock, Heard as HeardLately, Listening, MicState, SungPass, VoiceInput, WhenHeard, heard_lately, passes_sung};
 use serde::Serialize;
 
-const KEY_SNAP: bool = false;
-
 pub(crate) struct Voice {
     input: Box<dyn VoiceInput + Send>,
     take: Option<Hum>,
@@ -51,7 +49,7 @@ pub(crate) fn hums_onto(project: &Project, track: TrackId) -> bool {
 
 pub(crate) fn hummed(passes: &[SungPass], project: &Project, track: TrackId, sample_rate: u32) -> Vec<Vec<Note>> {
     let Some(track) = track_of(project, track) else { return Vec::new() };
-    passes.iter().map(|pass| hummed_pass(&pass.heard(), sample_rate, project, track, KEY_SNAP)).collect()
+    passes.iter().map(|pass| hummed_pass(&pass.heard(), sample_rate, project, track, project.key_snap())).collect()
 }
 
 fn track_of(project: &Project, track: TrackId) -> Option<&Track> {
@@ -164,7 +162,7 @@ fn not_yet_joined(mut placed: Vec<SungPass>, joined: usize, up_to: usize) -> (Ve
 }
 
 pub(crate) fn mic_heard(lately: HeardLately, project: &Project) -> MicHeard {
-    MicHeard { level: lately.level, pitch: lately.pitch.map(|pitch| heard_note(pitch, project, KEY_SNAP)) }
+    MicHeard { level: lately.level, pitch: lately.pitch.map(|pitch| heard_note(pitch, project, project.key_snap())) }
 }
 
 fn cycle_frames(project: &Project, sample_rate: u32) -> Range<u64> {

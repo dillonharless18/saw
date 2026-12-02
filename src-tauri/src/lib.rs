@@ -54,6 +54,7 @@ struct ProjectView {
     tracks: Vec<TrackView>,
     others_shown: bool,
     record_input: RecordInput,
+    key_snap: bool,
     rest_volume: f32,
     sounds: Vec<SoundView>,
     pads: Vec<PadView>,
@@ -530,6 +531,7 @@ impl ProjectView {
             tracks: project.tracks().iter().map(|track| TrackView::of(project, track)).collect(),
             others_shown: project.others_shown(),
             record_input: project.record_input(),
+            key_snap: project.key_snap(),
             rest_volume: REST_VOLUME,
             sounds: SOUNDS.iter().map(SoundView::of).collect(),
             pads: PADS.iter().map(PadView::of).collect(),
@@ -958,6 +960,13 @@ fn set_record_input(state: tauri::State<'_, AppState>, input: RecordInput) -> Re
 }
 
 #[tauri::command]
+fn set_key_snap(state: tauri::State<'_, AppState>, on: bool) -> Result<ProjectView, String> {
+    let mut session = lock(&state.session, "session")?;
+    session.set_key_snap(on);
+    Ok(ProjectView::of(&session))
+}
+
+#[tauri::command]
 fn mic_name(state: tauri::State<'_, AppState>) -> Result<Option<String>, String> {
     Ok(lock(&state.voice, "voice")?.mic_name())
 }
@@ -1133,6 +1142,7 @@ pub fn run() {
             set_track_setting,
             set_others_shown,
             set_record_input,
+            set_key_snap,
             mic_name,
             add_track,
             duplicate_track,
@@ -1362,7 +1372,7 @@ mod tests {
         assert_eq!(
             keys_of(&project),
             [
-                "cycleRange", "doneSteps", "key", "kindsOfChange", "lengthBars", "lengthTicks", "notes", "othersShown", "pads", "proposal",
+                "cycleRange", "doneSteps", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "notes", "othersShown", "pads", "proposal",
                 "recordInput", "redoStep", "repeats", "restVolume", "setAside", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "trackId",
                 "tracks", "unsaved",
             ]

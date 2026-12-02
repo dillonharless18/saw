@@ -132,6 +132,7 @@ export const emptyProject: ProjectView = {
   tracks: [track(1, "Synth")],
   othersShown: true,
   recordInput: "keys",
+  keySnap: false,
   restVolume: REST_VOLUME,
   sounds: SOUNDS,
   pads: PADS,
@@ -498,6 +499,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async setRecordInput(input: RecordInput): Promise<ProjectView> {
       fake.recordInputCalls.push(input);
       afterMixing = { ...afterMixing, unsaved: true, recordInput: input };
+      return afterMixing;
+    },
+    keySnapCalls: [] as boolean[],
+    async setKeySnap(on: boolean): Promise<ProjectView> {
+      fake.keySnapCalls.push(on);
+      afterMixing = { ...afterMixing, unsaved: true, keySnap: on };
       return afterMixing;
     },
     async micName(): Promise<string | null> {

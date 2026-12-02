@@ -52,6 +52,7 @@ export interface ProjectView {
   tracks: TrackView[];
   othersShown: boolean;
   recordInput: RecordInput;
+  keySnap: boolean;
   restVolume: FaderLevel;
   sounds: SoundView[];
   pads: PadView[];
@@ -396,6 +397,7 @@ export interface Bridge {
   toggle(): Promise<void>;
   record(trackId: TrackId): Promise<RecordAnswer>;
   setRecordInput(input: RecordInput): Promise<ProjectView>;
+  setKeySnap(on: boolean): Promise<ProjectView>;
   micName(): Promise<string | null>;
   seek(tick: Tick): Promise<void>;
   auditionPad(pitch: Pitch): Promise<void>;
@@ -486,6 +488,7 @@ export const tauriBridge: Bridge = {
   toggle: () => invoke<void>("toggle_playback"),
   record: (trackId) => invoke<RecordAnswer>("record", { trackId }),
   setRecordInput: (input) => invoke<ProjectView>("set_record_input", { input }),
+  setKeySnap: (on) => invoke<ProjectView>("set_key_snap", { on }),
   micName: () => invoke<string | null>("mic_name"),
   seek: (tick) => invoke<void>("seek", { tick }),
   auditionPad: (pitch) => invoke<void>("audition_pad", { pitch }),

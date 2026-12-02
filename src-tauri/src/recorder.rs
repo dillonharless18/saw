@@ -213,7 +213,7 @@ fn played_on(track: TrackId, take: &[RecordedNote]) -> Vec<Note> {
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use saw_core::{Pad, Project, RecordInput, Sound, TimeSignature, TrackKind, TrackSetting};
+    use saw_core::{Key, KeyChange, Pad, Project, ProjectSettings, RecordInput, Sound, TimeSignature, TrackKind, TrackSetting};
     use saw_engine::{
         AudioProcessor, FakeKeyboard, FakeVoice, InputInfo, Listening, Moment, OutputTimestamp, PreparedBlock, Sequence, VoiceInput, create_engine,
         play_keys,
@@ -250,6 +250,9 @@ mod tests {
     const E4_HZ: f32 = 329.63;
     const G4_HZ: f32 = 392.0;
     const C5: u8 = 72;
+    const C_SHARP4: u8 = 61;
+    const D4: u8 = 62;
+    const C_SHARP4_HZ: f32 = 277.18;
     const A4: u8 = 69;
     const A4_HZ: f32 = 440.0;
     const BELOW_THE_QUIET_LEVEL: f32 = 0.0005;
@@ -339,6 +342,13 @@ mod tests {
 
         fn records_voice(&self) {
             self.state.session.lock().unwrap().set_record_input(RecordInput::Voice);
+        }
+
+        fn in_c_major_with_key_snap(&self, on: bool) {
+            let mut session = self.state.session.lock().unwrap();
+            let c_major = KeyChange::Set(Key::new(0, "major").unwrap());
+            session.set_project(ProjectSettings { key: Some(c_major), ..ProjectSettings::default() }).unwrap();
+            session.set_key_snap(on);
         }
 
         fn mic_will_hear(&self, samples: &[f32]) {
@@ -661,6 +671,37 @@ mod tests {
         assert_eq!(heard.len(), 1, "{heard:?}");
         assert_eq!(heard[0].pitch, None);
         assert!(heard[0].level > 0.0);
+    }
+
+    fn hummed_c_sharp_in_c_major(key_snap: bool) -> (Vec<u8>, Vec<MicHeard>) {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.records_voice();
+        recording.in_c_major_with_key_snap(key_snap);
+        let hum = sine(C_SHARP4_HZ, 0.6);
+        recording.mic_will_hear(&hum);
+        recording.record_the_track_showing(0);
+        recording.run(A_BEAT_OF_FRAMES);
+        let readouts = recording.readouts();
+        recording.run(hum.len() * SAMPLE_RATE as usize / MIC_RATE as usize);
+        recording.stop();
+        recording.hand_over();
+        (pitches_on(&recording, 0), readouts)
+    }
+
+    #[test]
+    fn with_key_snap_on_in_c_major_a_hummed_c_sharp_lands_on_c_or_d_and_the_readout_says_so() {
+        let (landed, readouts) = hummed_c_sharp_in_c_major(true);
+
+        assert!(matches!(landed.as_slice(), [C4 | D4]), "{landed:?}");
+        assert_eq!(readouts.iter().map(|heard| heard.pitch).collect::<Vec<_>>(), vec![Some(landed[0])]);
+    }
+
+    #[test]
+    fn with_key_snap_off_a_hummed_c_sharp_lands_on_c_sharp_and_the_readout_says_so() {
+        let (landed, readouts) = hummed_c_sharp_in_c_major(false);
+
+        assert_eq!(landed, vec![C_SHARP4]);
+        assert_eq!(readouts.iter().map(|heard| heard.pitch).collect::<Vec<_>>(), vec![Some(C_SHARP4)]);
     }
 
     #[test]

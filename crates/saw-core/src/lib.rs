@@ -459,6 +459,7 @@ pub struct Project {
     key: Option<Key>,
     others_shown: bool,
     record_input: RecordInput,
+    key_snap: bool,
     next_id: u32,
 }
 
@@ -475,6 +476,7 @@ impl Project {
             key: None,
             others_shown: true,
             record_input: RecordInput::Keys,
+            key_snap: false,
             next_id: 1,
         };
         Self { loop_range: project.whole_project_cycle(), ..project }
@@ -808,6 +810,7 @@ mod mix;
 mod sound;
 mod notation;
 mod picks;
+mod key_snap;
 mod quantise;
 mod record_input;
 mod recorded;

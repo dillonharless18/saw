@@ -1284,6 +1284,12 @@ impl Session {
         self.counted_outside_undo(changed)
     }
 
+    pub fn set_key_snap(&mut self, on: bool) -> bool {
+        self.end_drag();
+        let changed = self.project.set_key_snap(on);
+        self.counted_outside_undo(changed)
+    }
+
     fn counted_outside_undo(&mut self, changed: bool) -> bool {
         self.changes_outside_undo += u64::from(changed);
         changed

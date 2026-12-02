@@ -111,6 +111,15 @@ is decided here and not yet built.
   only while the transport is recording, and hides the readout and
   forgets it when recording stops.
 
+## As built (plugins-and-voice 06, 2026-12-01)
+
+- **Key snap is a project setting read at stop and on each readout.**
+  `Project::key_snap` is saved (left out of the file when off, so
+  older files open off) and is not an undo step. The take reads it
+  when its passes are heard and joined, at stop, and the readout reads
+  it on each tick, so the two never disagree. Keyboard takes never
+  read it.
+
 ## Consequences
 
 - A hum needs nothing new from the undo history, the cycle or the

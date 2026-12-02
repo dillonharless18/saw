@@ -69,6 +69,8 @@ struct ProjectFile {
     others_shown: bool,
     #[serde(default, skip_serializing_if = "records_keys")]
     record_input: RecordInput,
+    #[serde(default, skip_serializing_if = "is_off")]
+    key_snap: bool,
     tracks: Vec<TrackFile>,
     clips: Vec<ClipFile>,
     next_id: u32,
@@ -114,6 +116,10 @@ struct TrackFile {
     #[serde(default = "glide_ms_at_rest", skip_serializing_if = "glide_ms_is_at_rest")]
     glide_ms: u64,
     placements: Vec<PlacementFile>,
+}
+
+fn is_off(on: &bool) -> bool {
+    !on
 }
 
 fn records_keys(input: &RecordInput) -> bool {
@@ -210,6 +216,7 @@ impl Project {
             key: self.key.map(KeyFile::from),
             others_shown: self.others_shown,
             record_input: self.record_input,
+            key_snap: self.key_snap,
             tracks: self.tracks.iter().map(TrackFile::from).collect(),
             clips: self.clips.iter().map(ClipFile::from).collect(),
             next_id: self.next_id,
@@ -592,6 +599,7 @@ impl ProjectFile {
             key,
             others_shown: self.others_shown,
             record_input: self.record_input,
+            key_snap: self.key_snap,
             next_id: self.next_id,
         })
     }

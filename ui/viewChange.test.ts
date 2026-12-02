@@ -110,6 +110,7 @@ describe("planView, every part at once and at its edges", () => {
         onOthers: true,
         othersHere: false,
         recordInput: "voice",
+        keySnap: true,
       }),
     ).toEqual({
       showTrack: BASS,
@@ -118,6 +119,7 @@ describe("planView, every part at once and at its edges", () => {
       selection: { notes: [{ clipId: bassNoteInBar2.clipId, noteId: bassNoteInBar2.noteId }] },
       othersShown: true,
       recordInput: "voice",
+      keySnap: true,
       settings: [
         { trackId: SYNTH, setting: { type: "shownOnOthers", on: true } },
         { trackId: SYNTH, setting: { type: "showsOthers", on: false } },
@@ -131,12 +133,17 @@ describe("planView, every part at once and at its edges", () => {
         '"Synth": its notes are drawn behind the other tracks',
         '"Synth": the other tracks\' notes are not drawn behind it',
         "R records a hum from the microphone on an instrument track",
+        "A hum's notes snap to the nearest note in the project's key",
       ],
     });
   });
 
   it("says what R records in words, keys or voice", () => {
     expect(plan({ recordInput: "keys" })).toMatchObject({ recordInput: "keys", done: ["R records the MIDI keyboard on an instrument track"] });
+  });
+
+  it("says key snap off in words", () => {
+    expect(plan({ keySnap: false })).toMatchObject({ keySnap: false, done: ["A hum's notes round to the nearest semitone, not to the key"] });
   });
 
   it("says each switch's other setting in words", () => {
@@ -164,6 +171,7 @@ describe("planView, every part at once and at its edges", () => {
       selection: null,
       othersShown: null,
       recordInput: null,
+      keySnap: null,
       settings: [],
       done: ["The Grid is 480 ticks"],
     });

@@ -521,16 +521,20 @@ const isRecordInput = (value: unknown): value is RecordInput => RECORD_INPUTS.so
 const isRecordInputOrLeft = orNull(isRecordInput);
 
 export function setViewRequest(input: unknown): Checked<ViewChange> {
-  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, record_input } = fieldsInUse(input, {
-    track: "",
-    grid: UNCHANGED,
-    show_start_bar: NOT_IN_USE,
-    show_end_bar: NOT_IN_USE,
-    select: UNCHANGED,
-    select_start_bar: NOT_IN_USE,
-    select_end_bar: NOT_IN_USE,
-    record_input: UNCHANGED,
-  });
+  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, record_input, key_snap } = fieldsInUse(
+    input,
+    {
+      track: "",
+      grid: UNCHANGED,
+      show_start_bar: NOT_IN_USE,
+      show_end_bar: NOT_IN_USE,
+      select: UNCHANGED,
+      select_start_bar: NOT_IN_USE,
+      select_end_bar: NOT_IN_USE,
+      record_input: UNCHANGED,
+    },
+    ["key_snap"],
+  );
   const gridTicks = gridAsked(grid);
   const bars = barsOf(show_start_bar, show_end_bar);
   const selection = selectionAsked(select, select_start_bar, select_end_bar);
@@ -540,17 +544,19 @@ export function setViewRequest(input: unknown): Checked<ViewChange> {
     bars === MALFORMED ||
     selection === MALFORMED ||
     !isRecordInputOrLeft(record_input) ||
-    noneAsked(track, gridTicks, bars, selection, record_input)
+    !isSwitchOrLeft(key_snap) ||
+    noneAsked(track, gridTicks, bars, selection, record_input, key_snap)
   ) {
     return refusedQuoting(
       input,
       "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid " +
         `(${Object.keys(STEP_TICKS).join(", ")}, or "${UNCHANGED}"), show_start_bar with show_end_bar (whole numbers from 1 ` +
         `in order, or both 0), select ("${UNCHANGED}", "none", "bars" with select_start_bar and ` +
-        `select_end_bar, or "clip" with select_start_bar alone), and record_input ("keys", "voice", or "${UNCHANGED}").`,
+        `select_end_bar, or "clip" with select_start_bar alone), record_input ("keys", "voice", or "${UNCHANGED}"), and ` +
+        `key_snap ("on", "off", or "${UNCHANGED}").`,
     );
   }
-  return { request: { ...NO_VIEW_CHANGE, track, gridTicks, bars, select: selection, recordInput: record_input } };
+  return { request: { ...NO_VIEW_CHANGE, track, gridTicks, bars, select: selection, recordInput: record_input, keySnap: key_snap } };
 }
 
 export function setNotesBehindRequest(input: unknown): Checked<ViewChange> {

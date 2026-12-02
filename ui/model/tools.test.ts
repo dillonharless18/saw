@@ -1268,6 +1268,32 @@ describe("the set_view tool", () => {
     expect(spec.inputSchema.required).toContain("record_input");
   });
 
+  it("asks for key snap on or off, alone or beside another change", async () => {
+    const { asked, onView } = recording();
+    const tool = setViewTool(onView);
+
+    await tool.run(call({ key_snap: "on" }));
+    await tool.run(call({ key_snap: "off", record_input: "voice" }));
+    await tool.run(call({ track: "Bass", key_snap: "unchanged" }));
+
+    expect(asked).toEqual([
+      { ...NO_VIEW_CHANGE, keySnap: true },
+      { ...NO_VIEW_CHANGE, recordInput: "voice", keySnap: false },
+      { ...NO_VIEW_CHANGE, track: "Bass" },
+    ]);
+  });
+
+  it("says key_snap snaps the user's hummed takes to the project's key, is saved, and is not an undo step", () => {
+    const { spec } = setViewTool(recording().onView);
+    const field = (spec.inputSchema as { properties: { key_snap: { enum: string[]; description: string } } }).properties.key_snap;
+
+    expect(field.enum).toEqual(["on", "off", "unchanged"]);
+    expect(field.description).toContain("Whether the user's hummed takes snap to the project's key");
+    expect(field.description).toContain("Keyboard takes are never snapped");
+    expect(field.description).toContain("saved with the project and is not an undo step");
+    expect(spec.inputSchema.required).toContain("key_snap");
+  });
+
   it("refuses malformed input without asking the app", async () => {
     const { asked, onView } = recording();
     const tool = setViewTool(onView);
@@ -1283,6 +1309,7 @@ describe("the set_view tool", () => {
       call({ select: "clip" }),
       call({ select: "clip", select_start_bar: 2, select_end_bar: 3 }),
       call({ record_input: "kazoo" }),
+      call({ key_snap: "yes" }),
     ];
 
     for (const input of malformed) await expect(tool.run(input), JSON.stringify(input)).rejects.toThrow("INVALID_INPUT");

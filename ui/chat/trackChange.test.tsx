@@ -538,7 +538,7 @@ describe("the view Claude changes", () => {
     expect(told).toContain("Do not change the track showing or the selection unasked");
     expect(told).toContain("You cannot press play, record or stop, move the playhead, or undo and redo");
     expect(told).toContain("a take they record, a hummed one too, joins the track as ordinary notes, which you can read and change like any others");
-    expect(told).toContain("by humming into the microphone (set_view record_input picks which)");
+    expect(told).toContain("by humming into the microphone (set_view record_input picks which, and set_view key_snap whether a hum snaps to the project's key)");
   });
 
   it("is told to Claude with each question: the Grid step, beside the track showing and the selection", async () => {
@@ -562,6 +562,19 @@ describe("the view Claude changes", () => {
     const voice = within(screen.getByRole("group", { name: "Record from" })).getByRole("button", { name: "Voice" });
     expect(voice.getAttribute("aria-pressed")).toBe("true");
     expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("R records a hum from the microphone on an instrument track");
+  });
+
+  it("includes key snap, which the core is asked to save, and the Snap to key switch follows", async () => {
+    const snaps: Script[] = [asks(viewCall("k1", { key_snap: "on" })), says("Your hums snap to the key now.")];
+    const cMajor = { root: 0, scale: "major", pitchClasses: [0, 2, 4, 5, 7, 9, 11] };
+    const bridge = createFakeBridge({ ...project, recordInput: "voice", key: cMajor });
+    const { provider, user } = await renderApp(snaps, bridge);
+
+    await askClaude(user, "keep my humming in the key", "Your hums snap to the key now.");
+
+    expect(bridge.keySnapCalls).toEqual([true]);
+    expect(screen.getByRole("button", { name: "Snap to key" }).getAttribute("aria-pressed")).toBe("true");
+    expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("A hum's notes snap to the nearest note in the project's key");
   });
 
   it("includes the switches for other tracks' notes, which the core is asked to set", async () => {

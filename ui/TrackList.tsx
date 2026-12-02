@@ -162,9 +162,13 @@ function TrackHead({ track, isProposed, sounds, onSound, ...naming }: TrackHeadP
           ●
         </span>
       )}
-      {isAudioTrack(track) ? <AudioKind track={track} /> : <SoundPicker track={track} sounds={sounds} onSound={onSound} />}
+      <TrackSound track={track} sounds={sounds} onSound={onSound} />
     </div>
   );
+}
+
+function TrackSound({ track, sounds, onSound }: SoundPickerProps) {
+  return isAudioTrack(track) ? <AudioKind track={track} /> : <SoundPicker track={track} sounds={sounds} onSound={onSound} />;
 }
 
 function AudioKind({ track }: Pick<TrackHeadProps, "track">) {

@@ -263,6 +263,15 @@ describe("what change_clip's input asks for", () => {
     });
   });
 
+  it("is a duplicate of the clip a track plays in a bar, straight after it when to_bar is 0 or to start at to_bar", () => {
+    expect(changeClipRequest({ operation: "duplicate", track: "Bass", bar: 2, name: "", to_bar: 0 })).toEqual({
+      request: { type: "duplicate", track: "Bass", bar: 2, toBar: null },
+    });
+    expect(changeClipRequest({ operation: "duplicate", track: "Bass", bar: 2, name: "", to_bar: 9 })).toEqual({
+      request: { type: "duplicate", track: "Bass", bar: 2, toBar: 9 },
+    });
+  });
+
   it("is a split, rename or delete with to_bar left out when it is not in use", () => {
     expect(changeClipRequest({ operation: "split", track: "Bass", bar: 9, name: "", to_bar: 0 })).toEqual({ request: { type: "split", track: "Bass", bar: 9 } });
   });
@@ -281,6 +290,8 @@ describe("what change_clip's input asks for", () => {
       { operation: "move", track: "Bass", bar: 0, name: "", to_bar: 9 },
       { operation: "move", track: "Bass", bar: 2, name: "", to_bar: 1.5 },
       { operation: "move", track: "", bar: 2, name: "", to_bar: 9 },
+      { operation: "duplicate", track: "Bass", bar: 0, name: "", to_bar: 0 },
+      { operation: "duplicate", track: "Bass", bar: 2, name: "", to_bar: -1 },
       { operation: "merge", track: "Bass", bar: 9 },
       { operation: "rename", track: "Bass", bar: 5, name: "" },
       { operation: "rename", track: "Bass", bar: 5, name: "   " },

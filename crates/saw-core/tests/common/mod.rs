@@ -218,3 +218,14 @@ pub fn gliding_for(p: &Project, track: TrackId, ms: u32) -> Project {
     assert_eq!(glide_ms_of(&reopened, track), ms);
     reopened
 }
+
+fn all_but_the_id_counter(p: &Project) -> Value {
+    let mut file = saved_json(p);
+    file.as_object_mut().expect("a project file is an object").remove("next_id");
+    file
+}
+
+#[track_caller]
+pub fn assert_as_before_but_the_id_counter(p: &Project, before: &Project) {
+    assert_eq!(all_but_the_id_counter(p), all_but_the_id_counter(before));
+}

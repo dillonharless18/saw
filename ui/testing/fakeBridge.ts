@@ -454,6 +454,8 @@ function cannedClipChangeLine(change: ClipChange): string {
       return `Deleted the clip at bar ${change.bar} of "${change.track}"`;
     case "move":
       return `Moved the clip at bar ${change.bar} of "${change.track}" to bar ${change.toBar}`;
+    case "duplicate":
+      return `Duplicated the clip at bar ${change.bar} of "${change.track}" ${change.toBar === null ? "straight after it" : `to bar ${change.toBar}`}`;
     case "create":
       return `Made an empty clip "${change.name || change.track}" on "${change.track}", bars ${change.startBar} to ${change.endBar}`;
   }

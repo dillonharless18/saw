@@ -368,6 +368,7 @@ pub(crate) enum ClipChangeDto {
     Rename { track: String, bar: u32, name: String },
     Delete { track: String, bar: u32 },
     Move { track: String, bar: u32, to_bar: u32 },
+    Duplicate { track: String, bar: u32, to_bar: Option<u32> },
     Create { track: String, start_bar: u32, end_bar: u32, name: String },
 }
 
@@ -378,6 +379,7 @@ impl ClipChangeDto {
             ClipChangeDto::Rename { track, bar, name } => ClipChange::Rename { track, bar: *bar, name },
             ClipChangeDto::Delete { track, bar } => ClipChange::Delete { track, bar: *bar },
             ClipChangeDto::Move { track, bar, to_bar } => ClipChange::Move { track, bar: *bar, to_bar: *to_bar },
+            ClipChangeDto::Duplicate { track, bar, to_bar } => ClipChange::Duplicate { track, bar: *bar, to_bar: *to_bar },
             ClipChangeDto::Create { track, start_bar, end_bar, name } => ClipChange::Create {
                 track,
                 start_bar: *start_bar,
@@ -1139,6 +1141,14 @@ mod tests {
     fn a_move_from_the_model_becomes_the_cores() {
         let moved = clip_change(r#"{"type":"move","track":"Bass","bar":2,"toBar":9}"#);
         assert_eq!(moved.as_asked(), ClipChange::Move { track: "Bass", bar: 2, to_bar: 9 });
+    }
+
+    #[test]
+    fn a_duplicate_from_the_model_becomes_the_cores_straight_after_or_to_a_bar() {
+        let after = clip_change(r#"{"type":"duplicate","track":"Bass","bar":2,"toBar":null}"#);
+        assert_eq!(after.as_asked(), ClipChange::Duplicate { track: "Bass", bar: 2, to_bar: None });
+        let to_bar = clip_change(r#"{"type":"duplicate","track":"Bass","bar":2,"toBar":9}"#);
+        assert_eq!(to_bar.as_asked(), ClipChange::Duplicate { track: "Bass", bar: 2, to_bar: Some(9) });
     }
 
     #[test]

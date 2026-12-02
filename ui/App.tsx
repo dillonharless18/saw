@@ -67,6 +67,7 @@ import {
   type PlacedNote,
 } from "./pianoRoll/editing";
 import { edgeCrossed, edgeCrossedWords, PAST_THE_PROJECT_END, type Span } from "./pianoRoll/clipRoom";
+import { copyMade, duplicateAfter } from "./pianoRoll/clipDuplicate";
 import { clipNudge, type NudgeWay } from "./pianoRoll/clipMove";
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
 import type { View } from "./pianoRoll/view";
@@ -106,6 +107,7 @@ const CLIP_NOT_SPLIT = "Could not split the clip";
 const CLIP_NOT_RENAMED = "Could not rename the clip";
 const CLIP_NOT_DELETED = "Could not delete the clip";
 const CLIP_NOT_MOVED = "Could not move the clip";
+const CLIP_NOT_DUPLICATED = "Could not duplicate the clip";
 const CLIP_NOT_MADE = "Could not make the clip";
 const NOTE_NOT_ADDED = "Could not add the note";
 const NOTES_NOT_MOVED = "Could not move the notes";
@@ -823,6 +825,18 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [editOrSay, selectedClip],
   );
 
+  const duplicateClip = useCallback(() => {
+    const { whole, shownTrack: onTrack } = latest.current;
+    const clip = clipOnTrack(whole, onTrack, selectedClip);
+    if (!clip || onTrack === null) return;
+    const copy = duplicateAfter(clip);
+    const clipsBefore = clipsOf(whole, onTrack);
+    showOrSay(handStep(commandStep(copy)), CLIP_NOT_DUPLICATED, (made) => {
+      const copyOnTrack = copyMade(clipsBefore, clipsOf(made.project, onTrack), copy.startTick);
+      if (copyOnTrack) selectClip(copyOnTrack.id);
+    });
+  }, [handStep, selectClip, selectedClip, showOrSay]);
+
   const drawClip = useCallback(
     (drawn: Span) => {
       if (shownTrack !== null) editOrSay(emptyClipOver(shownTrack, drawn), CLIP_NOT_MADE);
@@ -951,6 +965,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       splitClip: () => splitClip(),
       deleteClip: () => deleteClip(),
       nudgeClip: ({ way }) => nudgeClip(way),
+      duplicateClip: () => duplicateClip(),
       undo: () => show(handStep({ type: "undo" })),
       redo: () => show(handStep({ type: "redo" })),
       clearSelection: () => setPicked(NOTHING_SELECTED),
@@ -1018,6 +1033,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     splitClip,
     deleteClip,
     nudgeClip,
+    duplicateClip,
     moveSelection,
     discardAnswer,
   ]);

@@ -69,6 +69,7 @@ export type KeyAction =
   | { type: "deleteNotes" }
   | { type: "splitClip" }
   | { type: "deleteClip" }
+  | { type: "duplicateClip" }
   | { type: "nudgeClip"; way: NudgeWay }
   | { type: "undo" }
   | { type: "redo" }
@@ -220,7 +221,10 @@ type SelectionKind = "notes" | "clip";
 
 const AS_WITH_NOTHING_SELECTED: readonly Rule[] = NOTE_KEYS;
 
-const CLIP_COMMAND_LETTERS = new Map<string, Rule>([["t", (press) => takenOnce(press, { type: "splitClip" })]]);
+const CLIP_COMMAND_LETTERS = new Map<string, Rule>([
+  ["t", (press) => takenOnce(press, { type: "splitClip" })],
+  ["d", (press) => takenOnce(press, { type: "duplicateClip" })],
+]);
 
 const deleteClip: Rule = (press) => (isDeleteKey(press.key) && noModifier(press) ? takenOnce(press, { type: "deleteClip" }) : NEXT_RULE);
 

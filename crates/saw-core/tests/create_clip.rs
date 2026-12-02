@@ -1,6 +1,6 @@
 mod common;
 
-use common::{intro_fill_and_chorus_holding, newest_set_aside, open_proposal_on, placed, quarter_note, saved_json, IntroFillAndChorus, BAR, BAR_6, BAR_9, C4, E4, EIGHT_BARS, FOUR_BARS, G4, QUARTER};
+use common::{assert_as_before_but_the_id_counter, intro_fill_and_chorus_holding, newest_set_aside, open_proposal_on, placed, quarter_note, IntroFillAndChorus, BAR, BAR_6, BAR_9, C4, E4, EIGHT_BARS, FOUR_BARS, G4, QUARTER};
 use saw_core::{ClipChange, ClipId, Command, HandStep, Project, TrackId, WhySetAside};
 
 const PROJECT_END: u64 = 16 * BAR;
@@ -43,17 +43,6 @@ fn claude_creates(keys: &mut Keys, start_bar: u32, end_bar: u32, name: &str) -> 
 fn clip_placed_at(p: &Project, track: TrackId, start_tick: u64) -> ClipId {
     let found = placed(p, track).into_iter().find(|(_, start, _)| *start == start_tick);
     found.expect("a clip is placed there").0
-}
-
-fn all_but_the_id_counter(p: &Project) -> serde_json::Value {
-    let mut file = saved_json(p);
-    file.as_object_mut().expect("a project file is an object").remove("next_id");
-    file
-}
-
-#[track_caller]
-fn assert_as_before_but_the_id_counter(p: &Project, before: &Project) {
-    assert_eq!(all_but_the_id_counter(p), all_but_the_id_counter(before));
 }
 
 fn open_proposal(keys: &mut Keys) -> saw_core::Proposal {

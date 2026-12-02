@@ -451,13 +451,16 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip">, onApplied: (r
         "landing inside another clip, it splits that clip around itself, the part after a clip of its own with the " +
         "same name, holding the notes from the moved clip's end on; moved over another clip's start, it trims that clip " +
         "to start where the moved clip ends, its notes before there hidden, not deleted, and the rest heard where they were. " +
+        "duplicate: copy the clip a track plays in a bar, with its name and notes, onto its track so the copy's first bar is " +
+        "to_bar, or straight after the clip when to_bar is 0; an independent copy, whose notes change apart from the clip's, " +
+        "and it cuts the clips it lands on as a move does. copy_bars stays the tool for copying a section across every track. " +
         "The result has a line for each clip cut: say " +
         "what was cut. Never move a clip over another to make room unless the user asked for that. A move must start " +
         "inside the project; notes it carries past the project's end are kept but not heard. A new clip must lie " +
         "inside the project. Never make a clip over another unless the user asked for that. A " +
         "clip is picked by its track and any bar it plays in, never by its name. One change per call. It " +
         "takes effect at once (it is not a proposal): the user sees what changed in the chat and can undo it there. A " +
-        "split, a delete, a move or a create sets a proposal of yours that is still open aside (the user can bring it back), so " +
+        "split, a delete, a move, a duplicate or a create sets a proposal of yours that is still open aside (the user can bring it back), so " +
         "arrange the clips first and propose notes after; a rename keeps it open.",
       inputSchema: {
         type: "object",
@@ -468,6 +471,7 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip">, onApplied: (r
             description:
               "split: cut the clip into two at the start of bar. rename: give the clip playing in bar the name. delete: " +
               "remove the clip playing in bar, with its notes. move: move the clip playing in bar so its first bar is to_bar. " +
+              "duplicate: copy the clip playing in bar to to_bar, or straight after it. " +
               "create: make an empty clip over start_bar to end_bar.",
           },
           track: {
@@ -478,7 +482,7 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip">, onApplied: (r
             type: "integer",
             description:
               "For split: the bar the second part starts at, counted from 1. The clip is the one playing in that bar, and " +
-              "the bar cannot be the clip's first. For rename, delete or move: any bar the clip plays in. Otherwise 0.",
+              "the bar cannot be the clip's first. For rename, delete, move or duplicate: any bar the clip plays in. Otherwise 0.",
           },
           name: {
             type: "string",
@@ -489,7 +493,8 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip">, onApplied: (r
           to_bar: {
             type: "integer",
             description:
-              "For move: the bar the clip's first bar moves to, counted from 1, and not the bar it starts at now. Otherwise 0.",
+              "For move: the bar the clip's first bar moves to, counted from 1, and not the bar it starts at now. " +
+              "For duplicate: the copy's first bar, counted from 1, or 0 for straight after the clip. Otherwise 0.",
           },
           start_bar: {
             type: "integer",

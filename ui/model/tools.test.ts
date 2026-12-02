@@ -712,6 +712,37 @@ describe("the change_clip tool", () => {
     expect(result).toBe('Done: Moved the clip at bar 2 of "Bass" to bar 9.');
   });
 
+  it("duplicates the clip a track plays in a bar straight after it when to_bar is 0, taking every field as strict tool use sends it", async () => {
+    const { bridge, applied, run } = tool();
+
+    const result = await run(strictCall({ operation: "duplicate", track: "Bass", bar: 2, to_bar: 0 }));
+
+    expect(bridge.clipChanges).toEqual([{ type: "duplicate", track: "Bass", bar: 2, toBar: null }]);
+    expect(applied).toEqual([['Duplicated the clip at bar 2 of "Bass" straight after it']]);
+    expect(result).toBe('Done: Duplicated the clip at bar 2 of "Bass" straight after it.');
+  });
+
+  it("duplicates the clip a track plays in a bar so the copy starts at to_bar", async () => {
+    const { bridge, run } = tool();
+
+    await run(strictCall({ operation: "duplicate", track: "Bass", bar: 2, to_bar: 9 }));
+
+    expect(bridge.clipChanges).toEqual([{ type: "duplicate", track: "Bass", bar: 2, toBar: 9 }]);
+  });
+
+  it("refuses a duplicate with no bar, or a to_bar that is not a whole number, without calling the core", async () => {
+    const { bridge, run } = tool();
+
+    for (const input of [
+      { operation: "duplicate", track: "Bass", bar: 0, name: "", to_bar: 0 },
+      { operation: "duplicate", track: "Bass", bar: 2, name: "", to_bar: 1.5 },
+      { operation: "duplicate", track: "", bar: 2, name: "", to_bar: 0 },
+    ]) {
+      await expect(run(input), JSON.stringify(input)).rejects.toThrow("INVALID_INPUT");
+    }
+    expect(bridge.clipChanges).toEqual([]);
+  });
+
   it("refuses a move to bar 0, or with no to_bar, without calling the core", async () => {
     const { bridge, run } = tool();
 
@@ -829,11 +860,11 @@ describe("the change_clip tool", () => {
     expect(applied).toEqual([]);
   });
 
-  it("offers five operations, split, rename, delete, move and create, with every field required and no field of more than one type", () => {
+  it("offers six operations, split, rename, delete, move, duplicate and create, with every field required and no field of more than one type", () => {
     const { inputSchema } = changeClipTool(createFakeBridge(), () => {}).spec;
     const { properties, required } = inputSchema as { properties: Record<string, { type: unknown; enum?: string[] }>; required: string[] };
 
-    expect(properties.operation).toMatchObject({ type: "string", enum: ["split", "rename", "delete", "move", "create"] });
+    expect(properties.operation).toMatchObject({ type: "string", enum: ["split", "rename", "delete", "move", "duplicate", "create"] });
     expect(properties.track.type).toBe("string");
     expect(properties.bar.type).toBe("integer");
     expect(properties.name.type).toBe("string");

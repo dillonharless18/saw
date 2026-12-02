@@ -208,7 +208,7 @@ const TRACK_OPERATION_TABLE: Record<(typeof TRACK_OPERATIONS)[number], Operation
   set_sound: trackOperation({ track: "needed", sound: "needed" }, ({ track, sound }) => ({ type: "setSound", track, sound })),
 };
 
-export const CLIP_OPERATIONS = ["split", "rename", "delete", "move", "create"] as const;
+export const CLIP_OPERATIONS = ["split", "rename", "delete", "move", "duplicate", "create"] as const;
 
 const clipOperation = operationsChecking({ track: isName, bar: isBarNumber, name: isName, to_bar: isBarNumber, start_bar: isBarNumber, end_bar: isBarNumber });
 
@@ -217,6 +217,7 @@ const CLIP_OPERATION_TABLE: Record<(typeof CLIP_OPERATIONS)[number], Operation<C
   rename: clipOperation({ track: "needed", bar: "needed", name: "needed" }, ({ track, bar, name }) => ({ type: "rename", track, bar, name: name.trim() })),
   delete: clipOperation({ track: "needed", bar: "needed" }, ({ track, bar }) => ({ type: "delete", track, bar })),
   move: clipOperation({ track: "needed", bar: "needed", to_bar: "needed" }, ({ track, bar, to_bar }) => ({ type: "move", track, bar, toBar: to_bar })),
+  duplicate: clipOperation({ track: "needed", bar: "needed", to_bar: "optional" }, ({ track, bar, to_bar }) => ({ type: "duplicate", track, bar, toBar: to_bar })),
   create: clipOperation(
     { track: "needed", start_bar: "needed", end_bar: "needed", name: "optional" },
     ({ track, start_bar, end_bar, name }) => ({ type: "create", track, startBar: start_bar, endBar: end_bar, name: trimmed(name) ?? "" }),
@@ -233,7 +234,8 @@ export function changeClipRequest(input: unknown): Checked<ClipChange> {
       "INVALID_INPUT: change_clip needs operation with what it acts on: split with track (its name) and bar " +
         "(a whole number from 1, the bar the second part starts at), rename with track, bar (any bar the clip plays) " +
         `and name (not empty), delete with track and bar (any bar the clip plays), move with track, bar (any bar the clip ` +
-        `plays) and to_bar (a whole number from 1, the bar its first bar moves to), or create with track, start_bar and ` +
+        `plays) and to_bar (a whole number from 1, the bar its first bar moves to), duplicate with track, bar (any bar the ` +
+        `clip plays) and to_bar (the copy's first bar, or 0 for straight after the clip), or create with track, start_bar and ` +
         `end_bar (whole numbers from 1, the end not before the start) and name ("" for the track's name).`,
     );
   }

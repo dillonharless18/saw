@@ -155,6 +155,7 @@ export type ClipChange =
   | { type: "rename"; track: string; bar: number; name: string }
   | { type: "delete"; track: string; bar: number }
   | { type: "move"; track: string; bar: number; toBar: number }
+  | { type: "duplicate"; track: string; bar: number; toBar: number | null }
   | { type: "create"; track: string; startBar: number; endBar: number; name: string };
 
 export interface SettingsResult {
@@ -379,12 +380,15 @@ export type EditCommand =
   | { type: "renameClip"; clipId: ClipId; name: string }
   | { type: "deleteClip"; clipId: ClipId }
   | { type: "moveClip"; clipId: ClipId; startTick: Tick }
+  | { type: "duplicateClip"; clipId: ClipId; startTick: Tick }
   | { type: "createClip"; trackId: TrackId; startTick: Tick; endTick: Tick; name: string }
   | { type: "fillGaps"; trackId: TrackId; startTick: Tick; endTick: Tick };
 
 export type AddNote = Extract<EditCommand, { type: "addNote" }>;
 
 export type MoveClip = Extract<EditCommand, { type: "moveClip" }>;
+
+export type DuplicateClip = Extract<EditCommand, { type: "duplicateClip" }>;
 
 export type CreateClip = Extract<EditCommand, { type: "createClip" }>;
 

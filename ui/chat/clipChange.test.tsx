@@ -123,6 +123,38 @@ describe("a clip Claude moves", () => {
   });
 });
 
+const duplicateCall: ToolCall = { id: "d1", name: "change_clip", input: { operation: "duplicate", track: "Synth", bar: 1, name: "", to_bar: 0 } };
+const duplicates: Script[] = [asks(duplicateCall), says("I duplicated the clip.")];
+const DUPLICATE_STEP = 1;
+const DUPLICATED_OVER_ONE_LINES = [
+  'Duplicated "Verse" on "Synth" to bars 5 to 8',
+  'It trimmed "Chorus" to start at bar 9; its 2 notes in bars 7 to 8 are hidden',
+];
+
+describe("a clip Claude duplicates", () => {
+  it("is copied at once, with the 'Project changed' card saying where the copy went, and undone by the card's Undo button", async () => {
+    const { bridge, user } = await renderApp(duplicates);
+
+    await askClaude(user, "repeat the verse", "I duplicated the clip.");
+
+    expect(bridge.clipChanges).toEqual([{ type: "duplicate", track: "Synth", bar: 1, toBar: null }]);
+    const shown = await card();
+    expect(within(shown).getByText('Duplicated the clip at bar 1 of "Synth" straight after it')).toBeTruthy();
+
+    await user.click(within(shown).getByRole("button", { name: "Undo" }));
+
+    expect(bridge.stepUndoCalls).toEqual([DUPLICATE_STEP]);
+  });
+
+  it("shows a line on the card for each clip the copy cut, and Claude is told them all", async () => {
+    const { provider, user } = await renderApp(duplicates, bridgeSaying(DUPLICATED_OVER_ONE_LINES, DUPLICATE_STEP));
+
+    await askClaude(user, "repeat the verse", "I duplicated the clip.");
+
+    await expectEachLineShownAndToldToClaude(DUPLICATED_OVER_ONE_LINES, provider, "d1");
+  });
+});
+
 const createCall: ToolCall = {
   id: "n1",
   name: "change_clip",
@@ -197,12 +229,30 @@ describe("what Claude is told about the clips it changes", () => {
     expect(spec.description).not.toContain("a move onto another clip is refused");
   });
 
+  it("duplicates a clip straight after it or to a bar, an independent copy that cuts what it lands on, only when asked", () => {
+    expect(SYSTEM_PROMPT).toContain("It also duplicates a clip (duplicate): a copy with the same name and notes");
+    expect(SYSTEM_PROMPT).toContain("straight after the clip when to_bar is 0");
+    expect(SYSTEM_PROMPT).toContain("The copy is independent: changing its notes never changes the clip it was copied from, nor the other way round");
+    expect(SYSTEM_PROMPT).toContain("A copy cuts the clips it lands on as a moved clip does");
+    expect(SYSTEM_PROMPT).toContain("To copy a section across every track, use copy_bars, not duplicate");
+    expect(SYSTEM_PROMPT).toContain("Split, rename, move, duplicate or create a clip only when the user asks for it");
+  });
+
+  it("tells Claude in the tool what a duplicate makes and where", () => {
+    const { spec } = changeClipTool(createFakeBridge(), () => {});
+    const schema = JSON.stringify(spec.inputSchema);
+
+    expect(spec.description).toContain("duplicate: copy the clip a track plays in a bar");
+    expect(spec.description).toContain("an independent copy");
+    expect(spec.description).toContain("copy_bars stays the tool for copying a section across every track");
+    expect(schema).toContain("For duplicate: the copy's first bar, counted from 1, or 0 for straight after the clip.");
+  });
+
   it("makes an empty clip named after its track unless named, cutting what it covers, only when asked", () => {
     expect(SYSTEM_PROMPT).toContain("It also makes a new, empty clip on a track (create) over start_bar to end_bar, both included");
     expect(SYSTEM_PROMPT).toContain('when name is "", after its track');
     expect(SYSTEM_PROMPT).toContain("A clip made over other clips cuts them as a moved clip does");
     expect(SYSTEM_PROMPT).toContain("never make one over another clip unless the user asked for that");
-    expect(SYSTEM_PROMPT).toContain("Split, rename, move or create a clip only when the user asks for it");
   });
 
   it("keeps notes inside their clip when it moves them, and writes them into another clip instead", () => {

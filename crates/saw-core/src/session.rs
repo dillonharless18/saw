@@ -1029,6 +1029,7 @@ pub enum ClipChange<'a> {
     Rename { track: &'a str, bar: u32, name: &'a str },
     Delete { track: &'a str, bar: u32 },
     Move { track: &'a str, bar: u32, to_bar: u32 },
+    Duplicate { track: &'a str, bar: u32, to_bar: Option<u32> },
     Create { track: &'a str, start_bar: u32, end_bar: u32, name: &'a str },
 }
 
@@ -1722,6 +1723,7 @@ impl Session {
             ClipChange::Rename { track, bar, name } => self.renaming_clip(track, bar, name),
             ClipChange::Delete { track, bar } => self.deleting_clip(track, bar),
             ClipChange::Move { track, bar, to_bar } => self.moving_clip(track, bar, to_bar),
+            ClipChange::Duplicate { track, bar, to_bar } => self.duplicating_clip(track, bar, to_bar),
             ClipChange::Create { track, start_bar, end_bar, name } => self.creating_clip(track, start_bar..=end_bar, name),
         }
     }
@@ -1772,6 +1774,25 @@ impl Session {
         Ok(CardedStep {
             lines: self.with_cut_lines(moved_line, &landing.cuts),
             command: Command::MoveClip { clip: placement.clip, start_tick: moved.start_tick },
+        })
+    }
+
+    fn duplicating_clip(&self, track: &str, bar: u32, to_bar: Option<u32>) -> Result<CardedStep, ClipChangeError> {
+        let placement = self.clip_asked(track, bar)?;
+        let start_tick = match to_bar {
+            Some(to_bar) => self.start_shifted_to_bar(placement, to_bar)?,
+            None => self.project.ticks_played_by(placement).end,
+        };
+        let copying = self.project.copying(placement.clip, start_tick).map_err(ClipChangeError::Refused)?;
+        let copied_line = format!(
+            "Duplicated {} on {} to {}",
+            quoted_name(&self.project.clip_name(placement.clip)),
+            quoted_name(track),
+            span_words(&self.project.bars_played_by(ClipPlacement { start_tick, ..placement }))
+        );
+        Ok(CardedStep {
+            lines: self.with_cut_lines(copied_line, &copying.cuts),
+            command: Command::DuplicateClip { clip: placement.clip, start_tick },
         })
     }
 

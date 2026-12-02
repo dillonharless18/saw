@@ -922,16 +922,16 @@ const CLEARLY_LOUDER: f32 = 1.2;
 const CLEARLY_SOFTER: f32 = 0.85;
 const UNTIL_WELL_AFTER_THE_GLIDE: usize = GLIDE_FRAMES + SECOND / 10;
 
-fn from_beat_2_of(notes: Vec<Note>) -> Vec<f32> {
-    played_from_its_start(&playing(Sound::Bass, notes), frame_of(THREE_BEATS))[frame_of(BEAT)..].to_vec()
+fn from_beat_2_of(sound: Sound, notes: Vec<Note>) -> Vec<f32> {
+    played_from_its_start(&playing(sound, notes), frame_of(THREE_BEATS))[frame_of(BEAT)..].to_vec()
 }
 
 fn a2_and_on_beat_2_overlapping_it(pitch: u8) -> Vec<Note> {
     vec![Note::new(A2, 0, TWO_BEATS, VELOCITY), Note::new(pitch, BEAT, BEAT, VELOCITY)]
 }
 
-fn a2_overlapped_on_beat_2_by(pitch: u8) -> Vec<f32> {
-    from_beat_2_of(a2_and_on_beat_2_overlapping_it(pitch))
+fn a2_overlapped_on_beat_2_by(sound: Sound, pitch: u8) -> Vec<f32> {
+    from_beat_2_of(sound, a2_and_on_beat_2_overlapping_it(pitch))
 }
 
 fn a2_cycle() -> usize {
@@ -952,7 +952,7 @@ fn in_tune(hz: f32, wanted: f32) -> bool {
 
 #[test]
 fn a_bass_note_overlapping_one_an_octave_below_glides_up_to_it_through_the_pitches_between() {
-    let heard = a2_overlapped_on_beat_2_by(A3);
+    let heard = a2_overlapped_on_beat_2_by(Sound::Bass, A3);
 
     let part_way = pitch_hz(&heard[GLIDE_FRAMES / 4..GLIDE_FRAMES * 3 / 4], (A2_HZ * A3_HZ).sqrt());
     assert!(A2_HZ * A_SEMITONE < part_way && part_way < A3_HZ / A_SEMITONE, "part-way it is between A2 and A3 ({part_way} Hz)");
@@ -963,7 +963,7 @@ fn a_bass_note_overlapping_one_an_octave_below_glides_up_to_it_through_the_pitch
 #[test]
 fn a_bass_glide_of_a_fifth_takes_as_long_as_one_of_an_octave() {
     for (how, pitch, hz) in [("a fifth", E3, E3_HZ), ("an octave", A3, A3_HZ)] {
-        let heard = a2_overlapped_on_beat_2_by(pitch);
+        let heard = a2_overlapped_on_beat_2_by(Sound::Bass, pitch);
 
         let interval = semitones_up_from_a2(hz);
         let part_way = pitch_hz(&heard[GLIDE_FRAMES / 4..GLIDE_FRAMES * 3 / 4], A2_HZ * 2f32.powf(HALF_WAY * interval / SEMITONES_AN_OCTAVE));
@@ -986,7 +986,7 @@ fn a_bass_note_that_only_touches_the_one_before_or_comes_after_a_gap_is_at_its_p
         let at_once = pitch_hz(&heard[frame_of(starts)..frame_of(starts) + GLIDE_FRAMES / 2], A3_HZ);
         assert!(in_tune(at_once, A3_HZ), "{how}: in the first half of a glide time it is already A3 ({at_once} Hz)");
     }
-    let overlapping = a2_overlapped_on_beat_2_by(A3);
+    let overlapping = a2_overlapped_on_beat_2_by(Sound::Bass, A3);
     let gliding = pitch_hz(&overlapping[..GLIDE_FRAMES / 2], A3_HZ);
     assert!(!in_tune(gliding, A3_HZ), "the measure tells a glide apart: overlapping, it is not yet A3 ({gliding} Hz)");
 }

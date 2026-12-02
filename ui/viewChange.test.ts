@@ -1,9 +1,21 @@
 import { describe, expect, it } from "vitest";
 
 import type { NoteView, ProjectView } from "./bridge";
-import { clipOverBars, track } from "./testing/fakeBridge";
+import { clipOverBars, fakeNotesStartingIn, track } from "./testing/fakeBridge";
 import { project } from "./testing/rollFixture";
-import { NO_VIEW_CHANGE, planView, whereTheClipIs, type ClipAtBar, type ViewChange, type ViewToPlan } from "./viewChange";
+import {
+  NO_VIEW_CHANGE,
+  isBars,
+  planView,
+  whereTheClipIs,
+  whereTheNotesAre,
+  type Bars,
+  type ChosenClip,
+  type ClipAtBar,
+  type ViewChange,
+  type ViewChangeSelecting,
+  type ViewToPlan,
+} from "./viewChange";
 
 const SYNTH = 1;
 const BASS = 2;
@@ -21,8 +33,18 @@ const fixtureSynthInBars1And2WithABass: ProjectView = {
   notes: [...project.notes, bassNoteInBar2],
 };
 const gridLabel = (ticks: number) => `${ticks} ticks`;
-const plan = (change: Partial<ViewToPlan>, showing = SYNTH) =>
-  planView({ ...NO_VIEW_CHANGE, select: null, ...change }, fixtureSynthInBars1And2WithABass, showing, gridLabel);
+type ViewAsked = ViewChangeSelecting<Bars | ChosenClip>;
+
+function withNotesTheFakeCoreFinds(change: ViewAsked, whole: ProjectView, showing: number | null): ViewToPlan {
+  const { select } = change;
+  if (!isBars(select)) return { ...change, select };
+  const { trackId, ticks } = whereTheNotesAre(change, whole, showing, select);
+  return { ...change, select: { bars: select, notes: fakeNotesStartingIn(whole, trackId, ticks.startTick, ticks.endTick) } };
+}
+
+const planOn = (whole: ProjectView, change: Partial<ViewAsked>, showing: number | null) =>
+  planView(withNotesTheFakeCoreFinds({ ...NO_VIEW_CHANGE, select: null, ...change }, whole, showing), whole, showing, gridLabel);
+const plan = (change: Partial<ViewAsked>, showing: number | null = SYNTH) => planOn(fixtureSynthInBars1And2WithABass, change, showing);
 const whereIs = (atBar: ClipAtBar, change: Partial<ViewChange> = {}, showing = SYNTH) =>
   whereTheClipIs({ ...NO_VIEW_CHANGE, ...change, select: atBar }, fixtureSynthInBars1And2WithABass, showing, atBar);
 
@@ -223,9 +245,8 @@ describe("names in a change of view's answers", () => {
     ],
     notes: [bassNoteInBar2],
   };
-  const planOdd = (change: Partial<ViewToPlan>, showing: number | null = SYNTH) =>
-    planView({ ...NO_VIEW_CHANGE, select: null, ...change }, withOddNames, showing, gridLabel);
-  const refusal = (change: Partial<ViewToPlan>, showing: number | null = SYNTH) => {
+  const planOdd = (change: Partial<ViewAsked>, showing: number | null = SYNTH) => planOn(withOddNames, change, showing);
+  const refusal = (change: Partial<ViewAsked>, showing: number | null = SYNTH) => {
     try {
       planOdd(change, showing);
     } catch (error) {

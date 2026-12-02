@@ -652,7 +652,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     async (change: ViewChange): Promise<ViewChanged> => {
       const { whole: now, shownTrack } = latest.current;
       if (!now) throw new Error("nothing was changed: no project is open");
-      const plan = planView(await viewToPlan(change, now, shownTrack, bridge.clipAt), now, shownTrack, gridLabel);
+      const plan = planView(await viewToPlan(change, now, shownTrack, bridge), now, shownTrack, gridLabel);
       for (const set of settingsCallsFor(plan)) {
         try {
           setWhole(await set());

@@ -1,4 +1,4 @@
-import { NOTHING_SELECTED, type ClipId, type LeftAsItIs, type ProjectView, type Selected, type Tick, type TrackId, type TrackSetting, type TrackView } from "./bridge";
+import { NOTHING_SELECTED, type ClipId, type LeftAsItIs, type NoteRef, type ProjectView, type Selected, type Tick, type TrackId, type TrackSetting, type TrackView } from "./bridge";
 import type { TickRange } from "./pianoRoll/geometry";
 import { barOf } from "./pianoRoll/noteText";
 import { quotedName } from "./quotedName";
@@ -18,6 +18,11 @@ export interface ChosenClip {
   clip: ClipId;
 }
 
+export interface FoundNotes {
+  bars: Bars;
+  notes: NoteRef[];
+}
+
 export interface ViewChangeSelecting<Select> {
   track: TrackName | LeftAsItIs;
   gridTicks: Tick | LeftAsItIs;
@@ -31,7 +36,7 @@ export interface ViewChangeSelecting<Select> {
 
 export type ViewChange = ViewChangeSelecting<Bars | ClipAtBar>;
 
-export type ViewToPlan = ViewChangeSelecting<Bars | ChosenClip>;
+export type ViewToPlan = ViewChangeSelecting<FoundNotes | ChosenClip>;
 
 export const NO_VIEW_CHANGE: ViewChange = {
   track: null,
@@ -66,6 +71,11 @@ export interface ViewChanged {
 export interface ClipToFind {
   trackId: TrackId;
   tick: Tick;
+}
+
+export interface NotesToFind {
+  trackId: TrackId;
+  ticks: TickRange;
 }
 
 const inWords = ({ startBar, endBar }: Bars) => (startBar === endBar ? `bar ${startBar}` : `bars ${startBar} to ${endBar}`);
@@ -122,9 +132,6 @@ function ticksOfBars(whole: ProjectView, bars: Bars): TickRange {
   return { startTick: (bars.startBar - 1) * whole.ticksPerBar, endTick: bars.endBar * whole.ticksPerBar };
 }
 
-const notesStartingIn = (whole: ProjectView, trackId: number, { startTick, endTick }: TickRange) =>
-  whole.notes.filter((note) => note.trackId === trackId && note.startTick >= startTick && note.startTick < endTick);
-
 interface ShownTrackPlan {
   onTrack: TrackView | null;
   part: PlanPart;
@@ -171,6 +178,14 @@ export function whereTheClipIs(change: ViewChange, whole: ProjectView, showing: 
   return { trackId: onTrack.id, tick: startTick };
 }
 
+export const isBars = (select: ViewChangeSelecting<object>["select"]): select is Bars =>
+  typeof select === "object" && select !== null && "startBar" in select;
+
+export function whereTheNotesAre({ track }: Pick<ViewChange, "track">, whole: ProjectView, showing: TrackId | null, bars: Bars): NotesToFind {
+  const onTrack = trackToSelectOn(whole, trackInEditorAfter(track, whole, showing), "notes");
+  return { trackId: onTrack.id, ticks: ticksOfBars(whole, bars) };
+}
+
 function clipInWords(track: TrackView, clip: ClipId, ticksPerBar: number): string {
   const view = track.clips.find((each) => each.id === clip);
   if (!view) throw new Error(`nothing was changed: the clip found there is not one of ${quotedName(track.name)}'s clips. Read the project again.`);
@@ -185,15 +200,14 @@ const clipSelectionPart = (whole: ProjectView, onTrack: TrackView, { clip }: Cho
   done: [`The clip ${clipInWords(onTrack, clip, whole.ticksPerBar)}, is selected`],
 });
 
-function notesSelectionPart(whole: ProjectView, onTrack: TrackView, bars: Bars): PlanPart {
-  const there = notesStartingIn(whole, onTrack.id, ticksOfBars(whole, bars));
+function notesSelectionPart(onTrack: TrackView, { bars, notes: there }: FoundNotes): PlanPart {
   if (there.length === 0) {
     throw new Error(
       `nothing was changed: no notes start in ${inWords(bars)} of the track ${quotedName(onTrack.name)}, so there is nothing to select there.`,
     );
   }
   return {
-    selection: { notes: there.map(({ clipId, noteId }) => ({ clipId, noteId })) },
+    selection: { notes: there },
     done: [`${there.length} note(s) selected in ${inWords(bars)} of ${quotedName(onTrack.name)}`],
   };
 }
@@ -202,7 +216,7 @@ function selectionPart(select: ViewToPlan["select"], whole: ProjectView, onTrack
   if (select === null) return NOTHING_TO_DO;
   if (select === "none") return { selection: NOTHING_SELECTED, done: ["Nothing is selected"] };
   if (isChosenClip(select)) return clipSelectionPart(whole, trackToSelectOn(whole, onTrack, "a clip"), select);
-  return notesSelectionPart(whole, trackToSelectOn(whole, onTrack, "notes"), select);
+  return notesSelectionPart(trackToSelectOn(whole, onTrack, "notes"), select);
 }
 
 const behindAllPart = (behindAll: boolean | null): PlanPart =>

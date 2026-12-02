@@ -723,7 +723,7 @@ pub(crate) struct Resizing {
     track: TrackId,
     pub(crate) from: ClipPlacement,
     pub(crate) played: Range<u64>,
-    pub(crate) end_tick: u64,
+    pub(crate) to: Range<u64>,
     pub(crate) cuts: Vec<Cut>,
 }
 
@@ -1111,7 +1111,7 @@ impl Project {
         let index = self.track_index(resizing.track)?;
         let parts_after = self.fresh_clip_ids(parts_added(&resizing.cuts))?;
         let (placements, cut_clips) = self.after_cuts(&self.tracks[index], &resizing.cuts, parts_after.clone());
-        let new_length = end_tick - resizing.played.start;
+        let new_length = resizing.to.end - resizing.to.start;
         let resized = self.played_over(resizing.from, |clip_ticks| clip_ticks.start..clip_ticks.start + new_length);
         let clips = in_the_order_to_apply(std::iter::once(resized).chain(cut_clips).collect(), &parts_after);
         self.restore_clips(vec![(resizing.track, placements)], clips)
@@ -1128,7 +1128,7 @@ impl Project {
         }
         let on = &self.tracks[self.track_index(track)?];
         let cuts = cuts_under(&self.placed_on(on), played.start..end_tick, from).map_err(|its_own| self.covers_itself(on, from, from, its_own))?;
-        Ok(Resizing { track, from, played, end_tick, cuts })
+        Ok(Resizing { track, from, to: played.start..end_tick, played, cuts })
     }
 
     fn create_clip(&mut self, track: TrackId, span: Range<u64>, name: &str) -> Result<Applied, CommandError> {
@@ -1267,10 +1267,10 @@ impl Project {
 
     pub(crate) fn resized_in_words(&self, resizing: &Resizing, track: &str) -> String {
         let Some(clip) = self.clip(resizing.from.clip) else { return String::new() };
-        let Resizing { played, end_tick, .. } = resizing;
+        let Resizing { played, to, .. } = resizing;
         let clip_tick = |tick: u64| resizing.from.offset_ticks + (tick - played.start);
-        let shortened = *end_tick < played.end;
-        let (way, changed) = if shortened { ("Shortened", *end_tick..played.end) } else { ("Lengthened", played.end..*end_tick) };
+        let shortened = to.end < played.end;
+        let (way, changed) = if shortened { ("Shortened", to.end..played.end) } else { ("Lengthened", played.end..to.end) };
         let notes = clip.notes_starting_within(clip_tick(changed.start)..clip_tick(changed.end));
         let in_bars = span_words(&self.bars_of(changed));
         let notes_words = if shortened {
@@ -1280,7 +1280,7 @@ impl Project {
         } else {
             format!("; {}", heard_again_words(notes, &in_bars))
         };
-        let to = span_words(&self.bars_of(played.start..*end_tick));
+        let to = span_words(&self.bars_of(to.clone()));
         format!("{way} {} on {} to {to}{notes_words}", quoted_name(clip.name()), quoted_name(track))
     }
 

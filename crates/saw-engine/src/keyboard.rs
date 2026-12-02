@@ -255,11 +255,12 @@ struct KeysToTracks {
     live_keys: LiveKeys,
     routed: KeysRouted,
     showing: Option<TrackId>,
+    recording: Option<TrackId>,
 }
 
 impl KeysToTracks {
     fn heard(&mut self, port: Port, bytes: &[u8]) {
-        let (routed, sent) = mem::take(&mut self.routed).after(port, bytes, self.showing);
+        let (routed, sent) = mem::take(&mut self.routed).after(port, bytes, self.recording.or(self.showing));
         self.routed = routed;
         for (track, event) in sent {
             self.live_keys.key(track, event);
@@ -280,13 +281,28 @@ impl KeysShowing {
         locked(&self.0).showing = track;
     }
 
+    pub fn record_onto(&self, track: TrackId) -> bool {
+        let mut keys = locked(&self.0);
+        let begun = keys.recording.is_none();
+        keys.recording.get_or_insert(track);
+        begun
+    }
+
+    pub fn recording(&self) -> Option<TrackId> {
+        locked(&self.0).recording
+    }
+
+    pub fn take_ended(&self) -> Option<TrackId> {
+        locked(&self.0).recording.take()
+    }
+
     fn all_up(&self) {
         locked(&self.0).all_up();
     }
 }
 
 pub fn play_keys(input: impl KeyboardInput + 'static, live_keys: LiveKeys) -> (KeysShowing, Keyboards) {
-    let keys = KeysShowing(Arc::new(Mutex::new(KeysToTracks { live_keys, routed: KeysRouted::default(), showing: None })));
+    let keys = KeysShowing(Arc::new(Mutex::new(KeysToTracks { live_keys, routed: KeysRouted::default(), showing: None, recording: None })));
     let heard_by = keys.clone();
     let heard: KeysHeard = Arc::new(move |port, bytes| locked(&heard_by.0).heard(port, bytes));
     let mut keyboards =

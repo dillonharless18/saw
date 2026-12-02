@@ -529,14 +529,15 @@ describe("the view Claude changes", () => {
     });
   });
 
-  it("is not told to move the user's view or selection unasked, nor that it can play or undo", async () => {
+  it("is not told to move the user's view or selection unasked, nor that it can play, record or undo", async () => {
     const { provider, user } = await renderApp();
 
     await askClaude(user, "I need a bass", "I added a bass track.");
 
     const told = provider.requests[0].system;
     expect(told).toContain("Do not change the track showing or the selection unasked");
-    expect(told).toContain("You cannot press play or stop, move the playhead, or undo and redo");
+    expect(told).toContain("You cannot press play, record or stop, move the playhead, or undo and redo");
+    expect(told).toContain("a take they record joins the track as ordinary notes, which you can read and change like any others");
   });
 
   it("is told to Claude with each question: the Grid step, beside the track showing and the selection", async () => {

@@ -23,6 +23,7 @@ pub struct RecordedNote {
 pub enum Recorded {
     Note(RecordedNote),
     EndOfPass,
+    EndOfTake,
 }
 
 pub struct RecordedNotes {
@@ -67,7 +68,7 @@ impl Recorder {
 fn room_needed_for(recorded: Recorded) -> usize {
     match recorded {
         Recorded::Note(_) => 1 + KEPT_FOR_THE_MARKER,
-        Recorded::EndOfPass => 1,
+        Recorded::EndOfPass | Recorded::EndOfTake => 1,
     }
 }
 

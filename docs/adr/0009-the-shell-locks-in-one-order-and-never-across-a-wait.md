@@ -32,6 +32,14 @@ wait on any of this.
   `keyboards` command holds it only to copy their names, and the
   keyboard watcher (ADR 30) holds it while it lists and opens inputs and
   takes the keyboard's lock under it only to send all-keys-up.
+- The recorder (ticket 15) drains the engine's recorded notes on its own
+  thread, with no lock held. When a take ends it takes the keyboard's
+  lock alone to learn the track recorded and let it go, then the
+  session, then the engine, as an edit does. `record` holds the session
+  while it checks the track, takes the keyboard's lock and lets it go,
+  then takes the engine. `replace_session` takes the keyboard's lock
+  under the three it holds, only to drop the take running; nothing takes
+  the engine or the session under the keyboard's lock.
 - No lock is held across a wait. Saving and opening are async commands,
   because their panels block: they never run on the main thread and never
   hold a lock while a panel is up. A save copies the project and its save

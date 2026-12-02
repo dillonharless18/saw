@@ -20,6 +20,7 @@ mod menus;
 #[cfg(test)]
 mod mic_permission;
 mod quit;
+mod recorder;
 mod reporter;
 #[cfg(test)]
 mod testing;
@@ -778,6 +779,7 @@ fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBu
     let mut engine = lock(&state.engine, "engine")?;
     *session = replacement;
     *where_saved = WhereSaved::from(folder);
+    state.keys.take_ended();
     engine.stop();
     engine.load(Sequence::from_project(&session.audible(), state.sample_rate));
     engine.seek(0);
@@ -1064,6 +1066,7 @@ pub fn run() {
     let project = launch_project();
     handle.load(Sequence::from_project(&project, info.sample_rate));
     let live_keys = handle.take_live_keys().expect("the live keys are handed out once, here");
+    let recorded = handle.take_recorded().expect("the recorded notes are handed out once, here");
     let (keys, keyboards) = keyboard::open_keyboards(live_keys);
 
     let state = AppState {
@@ -1086,11 +1089,13 @@ pub fn run() {
         .setup(move |app| {
             files::reopen_last_project(app.handle(), &app.state::<AppState>());
             reporter::spawn_engine_reporter(app.handle().clone(), engine);
+            recorder::spawn_recorder(app.handle().clone(), recorded);
             keyboard::spawn_keyboard_watcher(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             toggle_playback,
+            recorder::record,
             seek,
             get_project,
             new_project,

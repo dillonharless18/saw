@@ -463,7 +463,7 @@ function listenedBy<T>(setEmit: (emit: (value: T) => void) => void) {
 }
 
 export function createFakeBridge(project: ProjectView = emptyProject) {
-  let playing = false;
+  let transport: TransportView = { playing: false, recording: false };
   let afterSteps = project;
   let afterMixing = project;
   let stepsMade = 0;
@@ -477,7 +477,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     respondHistory: (): EditResult => ({ project: afterMixing, notes: [] }),
     async toggle() {
       fake.toggleCalls += 1;
-      reportPlaying(!playing);
+      reportTransport({ playing: !transport.playing, recording: false });
+    },
+    recordCalls: [] as number[],
+    async record(trackId: number) {
+      fake.recordCalls.push(trackId);
+      reportTransport({ playing: true, recording: true });
     },
     seekCalls: [] as number[],
     async seek(tick: number) {
@@ -503,7 +508,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async newProject(meter: TimeSignature): Promise<ProjectView> {
       fake.newProjectCalls.push(meter);
       savedIn(null);
-      reportPlaying(false);
+      reportStopped();
       forgetProposals();
       const ticksPerBeat = (960 * 4) / meter.denominator;
       const ticksPerBar = ticksPerBeat * meter.numerator;
@@ -526,7 +531,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async newFromDemo(): Promise<ProjectView> {
       fake.demoCalls += 1;
       savedIn(null);
-      reportPlaying(false);
+      reportStopped();
       forgetProposals();
       return fake.demo;
     },
@@ -618,7 +623,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (fake.pickedInOpenPanel === null) return null;
       if (fake.refuseOpen !== null) throw fake.refuseOpen;
       savedIn(fake.pickedInOpenPanel.name);
-      reportPlaying(false);
+      reportStopped();
       forgetProposals();
       keepWhatTheChatFileKept(fake.pickedInOpenPanel.name);
       return fake.pickedInOpenPanel;
@@ -953,6 +958,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     onTransport: listenedBy<TransportView>((emit) => {
       fake.emitTransport = emit;
     }),
+    emitRecorded: (_project: ProjectView) => {},
+    onRecorded: listenedBy<ProjectView>((emit) => {
+      fake.emitRecorded = emit;
+    }),
     emitKeyboards: (_opened: KeyboardName[]) => {},
     onKeyboards: listenedBy<KeyboardName[]>((emit) => {
       fake.emitKeyboards = emit;
@@ -1037,10 +1046,13 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     fake.conversationWaiting = false;
   }
 
-  function reportPlaying(next: boolean) {
-    if (next === playing) return;
-    playing = next;
-    fake.emitTransport({ playing });
+  function reportTransport(next: TransportView) {
+    if (next.playing === transport.playing && next.recording === transport.recording) return;
+    transport = next;
+    fake.emitTransport(transport);
+  }
+  function reportStopped() {
+    reportTransport({ playing: false, recording: false });
   }
   return fake;
 }

@@ -39,6 +39,7 @@ const idle: KeyState = {
   textSelectedOnPage: false,
   pencil: false,
   clipSelected: false,
+  recording: false,
 };
 const withNotes: Partial<KeyState> = { selected: 2, chosenNotes: [loud, soft] };
 const withProposal: Partial<KeyState> = { proposal: { hearing: "proposal", variations: 3 } };
@@ -182,6 +183,12 @@ describe("the app's keyboard", () => {
     ["⌥P is not the pencil", press("p", { altKey: true }), {}, LEFT_ALONE],
     ["⌃P is not the pencil", press("p", { ctrlKey: true }), {}, LEFT_ALONE],
     ["Escape turns the pencil off", press("Escape"), withPencil, taken({ type: "pencilOff" })],
+    ["R records", press("r"), {}, taken({ type: "record" })],
+    ["R while recording does nothing", press("r"), { recording: true }, taken(null)],
+    ["a held R records once", held("r"), {}, taken(null)],
+    ["R typed in a text field is typed", press("r", { target: IN_TEXT }), {}, LEFT_ALONE],
+    ["⌘R does not record", cmd("r"), {}, LEFT_ALONE],
+    ["⇧R does not record", press("R", { shiftKey: true }), {}, LEFT_ALONE],
     ["Escape turns the pencil off before rejecting an open proposal", press("Escape"), { ...withPencil, ...withProposal }, taken({ type: "pencilOff" })],
     ["Escape turns the pencil off before letting the selection go", press("Escape"), { ...withPencil, ...withNotes }, taken({ type: "pencilOff" })],
     ["Escape cancels the unsaved prompt before turning the pencil off", press("Escape"), { ...withPencil, leaving: true }, passedOn({ type: "cancelLeaving" })],

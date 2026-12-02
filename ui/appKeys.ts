@@ -41,6 +41,7 @@ export interface KeyState {
   textSelectedOnPage: boolean;
   pencil: boolean;
   clipSelected: boolean;
+  recording: boolean;
 }
 
 export type KeyAction =
@@ -74,7 +75,8 @@ export type KeyAction =
   | { type: "clearSelection" }
   | { type: "togglePencil" }
   | { type: "pencilOff" }
-  | { type: "togglePlayback" };
+  | { type: "togglePlayback" }
+  | { type: "record" };
 
 export interface KeyOutcome {
   preventDefault: boolean;
@@ -275,6 +277,7 @@ const APP_PLAIN_LETTERS = new Map<string, Rule>([
   ["f", (press) => takenOnce(press, { type: "fit" })],
   ["a", (press, state) => (state.proposal ? takenOnce(press, { type: "hear", side: otherSide(state.proposal.hearing) }) : NEXT_RULE)],
   ["p", (press) => (press.shiftKey ? NEXT_RULE : takenOnce(press, { type: "togglePencil" }))],
+  ["r", (press, state) => (press.shiftKey ? NEXT_RULE : state.recording ? taken(null) : takenOnce(press, { type: "record" }))],
 ]);
 
 const undoRedo: Rule = (press) =>

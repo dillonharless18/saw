@@ -65,7 +65,7 @@ fn keys_follow(session: &Session, keys: &KeysShowing, track_id: Option<u32>) {
     keys.show(keys_go_to(session, track_id));
 }
 
-fn keys_go_to(session: &Session, track_id: Option<u32>) -> Option<TrackId> {
+pub(crate) fn keys_go_to(session: &Session, track_id: Option<u32>) -> Option<TrackId> {
     track_id.map(TrackId).filter(|track| session.project().tracks().iter().any(|there| there.id == *track && there.takes_notes()))
 }
 

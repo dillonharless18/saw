@@ -28,6 +28,10 @@ _Avoid_: MIDI device, controller, port
 One run through the music while recording, from where recording began or the cycle's start to the cycle's end (a wrap) or to Stop. The engine ends each pass when it is heard and sends an end-of-pass marker after its notes.
 _Avoid_: Loop, lap, round
 
+**Take**:
+Everything recorded from R to Stop, every pass of it. The engine marks its end with an end-of-take marker where the last pass ends, and the take joins the track it was recorded onto as one undo step.
+_Avoid_: Recording (for the notes), session
+
 ### Clips
 
 **Audio track**:

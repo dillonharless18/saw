@@ -206,7 +206,7 @@ fn a_key_heard_just_before_a_wrap_belongs_to_the_pass_heard_and_the_marker_waits
 }
 
 #[test]
-fn stop_ends_held_notes_where_it_is_heard_and_sends_the_marker() {
+fn stop_ends_held_notes_where_it_is_heard_and_sends_the_end_of_the_take() {
     let (mut take, track) = recording_a_synth_track(2, A_LATENCY_OF_25_MS);
     take.run(A_BEAT_OF_FRAMES);
 
@@ -216,7 +216,7 @@ fn stop_ends_held_notes_where_it_is_heard_and_sends_the_marker() {
     take.sent(EngineHandle::stop);
 
     let held_from = BEAT - LATENCY_TICKS;
-    assert_eq!(take.so_far(), vec![note(track, C4, held_from, BEAT), note(track, E4, held_from, BEAT), Recorded::EndOfPass]);
+    assert_eq!(take.so_far(), vec![note(track, C4, held_from, BEAT), note(track, E4, held_from, BEAT), Recorded::EndOfTake]);
 }
 
 #[test]
@@ -341,6 +341,27 @@ fn a_full_ring_drops_notes_and_counts_them_and_keeps_room_for_the_marker() {
 
     let recorded = take.so_far();
     assert_eq!(recorded.len(), RECORDED_QUEUE_CAPACITY);
-    assert_eq!(recorded.last(), Some(&Recorded::EndOfPass));
+    assert_eq!(recorded.last(), Some(&Recorded::EndOfTake));
     assert_eq!(take.recorded.dropped(), (pressed - (RECORDED_QUEUE_CAPACITY - 1)) as u64);
+}
+
+#[test]
+fn the_engine_publishes_that_it_records_from_record_to_stop_and_play_alone_is_not_recording() {
+    let (p, track) = with_a_track(2, Sound::Synth);
+    let mut take = Take::of(&p, NO_LATENCY);
+    take.run(BLOCK_FRAMES);
+    assert!(!take.handle.is_recording(), "before anything");
+
+    take.sent(EngineHandle::play);
+    take.run(BLOCK_FRAMES);
+    assert!(!take.handle.is_recording(), "playing");
+    take.sent(EngineHandle::stop);
+
+    take.sent(|handle| handle.record(track));
+    take.run(BLOCK_FRAMES);
+    assert!(take.handle.is_recording() && take.handle.is_playing(), "recording plays");
+
+    take.sent(EngineHandle::stop);
+    take.run(BLOCK_FRAMES);
+    assert!(!take.handle.is_recording(), "after stop");
 }

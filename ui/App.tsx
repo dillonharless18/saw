@@ -81,6 +81,7 @@ import {
   type NoteView,
   type PadView,
   type ProjectView,
+  type TransportView,
   type Bridge,
   type ClipId,
   isBringBackRefused,
@@ -121,14 +122,21 @@ export interface AppProps {
 
 const claudeProvider = (apiKey: string) => createClaudeProvider({ apiKey });
 
-function PlayControls({ playing, onToggle }: { playing: boolean; onToggle: () => void }) {
+const STOPPED: TransportView = { playing: false, recording: false };
+
+const transportWords = ({ playing, recording }: TransportView) => (recording ? "Recording" : playing ? "Playing" : "Stopped");
+
+function PlayControls({ transport, onToggle, onRecord }: { transport: TransportView; onToggle: () => void; onRecord: () => void }) {
   return (
     <>
       <button type="button" className="primary" onClick={onToggle}>
-        {playing ? "Stop" : "Play"}
+        {transport.playing ? "Stop" : "Play"}
       </button>
-      <p className="muted" style={{ margin: 0 }}>
-        {playing ? "Playing" : "Stopped"}
+      <button type="button" className="quiet" title="Record what you play onto the track showing (R)" disabled={transport.recording} onClick={onRecord}>
+        Record
+      </button>
+      <p className={transport.recording ? undefined : "muted"} style={{ margin: 0, color: transport.recording ? "var(--recording)" : undefined }}>
+        {transportWords(transport)}
       </p>
     </>
   );
@@ -207,7 +215,8 @@ function ProjectFields({
 export default function App({ bridge, createProvider = claudeProvider }: AppProps) {
   const chatInput = useRef<HTMLTextAreaElement | HTMLInputElement>(null);
   const chat = useRef<ChatHandle>(null);
-  const [playing, setPlaying] = useState(false);
+  const [transport, setTransport] = useState<TransportView>(STOPPED);
+  const { playing, recording } = transport;
   const [whole, setWhole] = useState<ProjectView | null>(null);
   const [wantedTrack, setWantedTrack] = useState<number | null>(null);
   const shown = useMemo(() => (whole ? showTrack(whole, wantedTrack) : null), [whole, wantedTrack]);
@@ -252,7 +261,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     setWantedTrack(null);
     setPicked(NOTHING_SELECTED);
     setPlayheadTick(0);
-    setPlaying(false);
+    setTransport(STOPPED);
     setAcceptedProposals([]);
     setDragEffect(null);
     setConversationWaitingForFirstSave(false);
@@ -439,7 +448,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     return bridge.onPlayhead(setPlayheadTick);
   }, [bridge]);
 
-  useEffect(() => bridge.onTransport((transport) => setPlaying(transport.playing)), [bridge]);
+  useEffect(() => bridge.onTransport(setTransport), [bridge]);
 
   const keyboards = useOpenedKeyboards(bridge);
 
@@ -449,6 +458,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const toggle = useCallback(() => {
     bridge.toggle().catch((error) => console.error("could not start or stop playback:", error));
+  }, [bridge]);
+
+  const record = useCallback(() => {
+    const { shownTrack } = latest.current;
+    if (shownTrack === null) return;
+    bridge.record(shownTrack).catch((error) => console.error("could not start recording:", error));
   }, [bridge]);
 
   const followChange = useCallback((project: ProjectView, pickTrack: TrackToShow) => {
@@ -478,13 +493,15 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       });
   }, [bridge, followChange]);
 
-  const showClaudesChange = useCallback(
+  const showChangeMadeElsewhere = useCallback(
     (project: ProjectView) => {
       followChange(project, neighbourAfter);
       setPicked((current) => afterChange(current, { made: [], selectedBeforeUndone: undefined, notesNow: project.notes }));
     },
     [followChange],
   );
+
+  useEffect(() => bridge.onRecorded(showChangeMadeElsewhere), [bridge, showChangeMadeElsewhere]);
 
   const chooseTrack = useCallback((trackId: number) => {
     if (trackId === latest.current.shownTrack) return;
@@ -865,6 +882,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       togglePencil,
       pencilOff: () => setPencil(false),
       togglePlayback: () => toggle(),
+      record: () => record(),
     };
     function onKeyDown(event: KeyboardEvent) {
       const { preventDefault, action } = keyOutcome(keyPressOf(event), {
@@ -882,6 +900,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         textSelectedOnPage: textIsSelectedOnPage(),
         pencil,
         clipSelected: selectedClip !== null,
+        recording,
       });
       if (preventDefault) event.preventDefault();
       if (action) runKeyAction(handlers, action);
@@ -891,6 +910,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   }, [
     handStep,
     toggle,
+    record,
+    recording,
     edit,
     show,
     selection,
@@ -944,7 +965,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           borderBottom: "1px solid var(--border)",
         }}
       >
-        <PlayControls playing={playing} onToggle={toggle} />
+        <PlayControls transport={transport} onToggle={toggle} onRecord={record} />
         <SelectedCount count={selection.length} />
         {project && <SelectionReadout notes={selectedNotes} meter={project} pads={pads} />}
         <SelectionVelocity notes={chosenNotes} revision={coreAnswers} onChange={setVelocities} />
@@ -1055,7 +1076,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
           onBringBack={bringBack}
           {...undoHistoryOf(project)}
           onUndoStep={undoStep}
-          onProject={showClaudesChange}
+          onProject={showChangeMadeElsewhere}
           onAccept={acceptProposal}
           onReject={rejectProposal}
           onHear={hear}

@@ -33,7 +33,10 @@ a held key's start.
   tick of the cycle's end, worked out when it is rendered. When it is
   heard, at a block's start before the keys, every held note ends at
   that tick and an end-of-pass marker follows. Stop ends every held note
-  at the tick heard then and sends the marker; a wrap rendered and not
+  at the tick heard then and sends an end-of-take marker in place of the
+  end-of-pass one, so whoever drains the ring knows where a take ends
+  from the ring itself, in order, and the next take's notes cannot be
+  mistaken for it (ticket 15); a wrap rendered and not
   yet heard is dropped. A note held over a wrap does not start again in
   the next pass.
 - **Held starts are a table of 128, one per pitch,** in the processor

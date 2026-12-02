@@ -384,6 +384,7 @@ export interface EditResult {
 
 export interface Bridge {
   toggle(): Promise<void>;
+  record(trackId: TrackId): Promise<void>;
   seek(tick: Tick): Promise<void>;
   auditionPad(pitch: Pitch): Promise<void>;
   trackShowing(trackId: TrackId | null): Promise<void>;
@@ -437,11 +438,13 @@ export interface Bridge {
   setApiKey(key: string): Promise<void>;
   onPlayhead(callback: (tick: Tick) => void): Unsubscribe;
   onTransport(callback: (transport: TransportView) => void): Unsubscribe;
+  onRecorded(callback: (project: ProjectView) => void): Unsubscribe;
   onKeyboards(callback: (opened: KeyboardName[]) => void): Unsubscribe;
 }
 
 export interface TransportView {
   playing: boolean;
+  recording: boolean;
 }
 
 export type HandStep =
@@ -462,6 +465,7 @@ function subscribe<Payload>(event: string, onPayload: (payload: Payload) => void
 
 export const tauriBridge: Bridge = {
   toggle: () => invoke<void>("toggle_playback"),
+  record: (trackId) => invoke<void>("record", { trackId }),
   seek: (tick) => invoke<void>("seek", { tick }),
   auditionPad: (pitch) => invoke<void>("audition_pad", { pitch }),
   trackShowing: (trackId) => invoke<void>("track_showing", { trackId }),
@@ -515,5 +519,6 @@ export const tauriBridge: Bridge = {
   setApiKey: (key) => invoke<void>("set_api_key", { key }),
   onPlayhead: (callback) => subscribe<Tick>("playhead", callback),
   onTransport: (callback) => subscribe<TransportView>("transport", callback),
+  onRecorded: (callback) => subscribe<ProjectView>("recorded", callback),
   onKeyboards: (callback) => subscribe<KeyboardName[]>("keyboards", callback),
 };

@@ -24,6 +24,7 @@
   --note-behind: rgb(255 255 255 / 0.32);
   --note-proposed: #8fe388;
   --playhead: #ffd166;
+  --recording: #ff4d4d;
   --cycle-region: rgb(255 92 138 / 0.12);
   --clip-gap: rgb(0 0 0 / 0.38);
   --scale-marker: #6ea8ff;
@@ -33,6 +34,7 @@
 @media (prefers-color-scheme: light) {
   :root {
     --bg: #f5f5f7;
+    --recording: #d92d2d;
     --surface: #ffffff;
     --surface-raised: #ececf0;
     --border: #d4d5db;

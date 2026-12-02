@@ -41,11 +41,12 @@ const TRANSPORT_EVENT: &str = "transport";
 #[derive(Serialize, Clone, Copy, PartialEq)]
 struct TransportView {
     playing: bool,
+    recording: bool,
 }
 
 impl TransportView {
     fn of(engine: &EngineHandle) -> Self {
-        Self { playing: engine.is_playing() }
+        Self { playing: engine.is_playing(), recording: engine.is_recording() }
     }
 }
 
@@ -87,16 +88,18 @@ mod tests {
     }
 
     #[test]
-    fn whether_the_engine_plays_is_sent_to_the_page_once_at_first_and_then_only_when_it_changes() {
-        let stopped = TransportView { playing: false };
-        let playing = TransportView { playing: true };
+    fn whether_the_engine_plays_and_records_is_sent_to_the_page_once_at_first_and_then_only_when_it_changes() {
+        let stopped = TransportView { playing: false, recording: false };
+        let playing = TransportView { playing: true, recording: false };
+        let recording = TransportView { playing: true, recording: true };
         let mut transport = LastSent::default();
         assert!(transport.changed_to(stopped), "the page hears where the engine starts");
         assert!(!transport.changed_to(stopped));
         assert!(transport.changed_to(playing));
         assert!(!transport.changed_to(playing));
+        assert!(transport.changed_to(recording));
         assert!(transport.changed_to(stopped));
         assert_eq!(TRANSPORT_EVENT, "transport");
-        assert_eq!(page_json(playing), serde_json::json!({ "playing": true }));
+        assert_eq!(page_json(recording), serde_json::json!({ "playing": true, "recording": true }));
     }
 }

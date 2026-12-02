@@ -523,6 +523,7 @@ struct Published {
     playhead_frame: AtomicU64,
     playhead_tick: AtomicU64,
     playing: AtomicBool,
+    recording: AtomicBool,
     ran_to_the_end: AtomicU64,
     when_heard: HeardLatest,
 }
@@ -692,6 +693,10 @@ impl EngineHandle {
         self.published.playing.load(Ordering::Relaxed)
     }
 
+    pub fn is_recording(&self) -> bool {
+        self.published.recording.load(Ordering::Relaxed)
+    }
+
     pub fn when_heard(&self) -> Option<WhenHeard> {
         self.published.when_heard.read()
     }
@@ -772,6 +777,7 @@ impl AudioProcessor {
         published.playhead_frame.store(self.position, Ordering::Relaxed);
         published.playhead_tick.store(self.sequence.tick_at(self.position), Ordering::Relaxed);
         published.playing.store(self.playing, Ordering::Relaxed);
+        published.recording.store(self.recording.is_some(), Ordering::Relaxed);
         published.publish_ran_to_the_end(self.ran_to_the_end);
     }
 
@@ -832,8 +838,16 @@ impl AudioProcessor {
     }
 
     fn end_the_pass_at(&mut self, tick: u64) {
+        self.end_with(tick, Recorded::EndOfPass);
+    }
+
+    fn end_the_take_at(&mut self, tick: u64) {
+        self.end_with(tick, Recorded::EndOfTake);
+    }
+
+    fn end_with(&mut self, tick: u64, marker: Recorded) {
         self.end_every_held_note_at(tick);
-        self.recorder.send(Recorded::EndOfPass);
+        self.recorder.send(marker);
     }
 
     fn end_the_passes_heard(&mut self) {
@@ -853,7 +867,7 @@ impl AudioProcessor {
 
     fn stop(&mut self) {
         if let Some(tick) = self.tick_heard_while_recording() {
-            self.end_the_pass_at(tick);
+            self.end_the_take_at(tick);
         }
         self.recording = None;
         self.playing = false;

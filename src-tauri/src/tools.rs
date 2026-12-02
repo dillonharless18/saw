@@ -783,7 +783,15 @@ fn context_for(session: &Session, selected: SelectedDto, showing: Option<TrackId
 #[tauri::command]
 pub(crate) fn chat_context(state: tauri::State<'_, AppState>, selected: SelectedDto, showing: Option<u32>) -> Result<String, String> {
     let session = lock(&state.session, "session")?;
-    Ok(context_for(&session, selected, showing.map(TrackId)))
+    let recording = state.keys.recording();
+    Ok(format!("{}{}", context_for(&session, selected, showing.map(TrackId)), recording_in_words(&session, recording)))
+}
+
+fn recording_in_words(session: &Session, recording: Option<TrackId>) -> String {
+    recording
+        .and_then(|track| session.project().tracks().iter().find(|there| there.id == track))
+        .map(|track| format!("The user is recording onto {}.\n", quoted_name(&track.name)))
+        .unwrap_or_default()
 }
 
 fn clip_id_at(session: &Session, track: TrackId, tick: u64) -> Result<u32, String> {
@@ -838,6 +846,15 @@ mod tests {
 
         assert!(for_a_clip.contains(&format!("Selected: clip \"{}\" on \"{}\"", session.project().clip(clip).expect("placed").name(), track.name)), "{for_a_clip}");
         assert!(for_no_notes.contains("Nothing is selected."), "{for_no_notes}");
+    }
+
+    #[test]
+    fn while_a_take_runs_the_context_says_which_track_the_user_is_recording_onto() {
+        let session = demo_session();
+        let track = &session.project().tracks()[0];
+
+        assert_eq!(recording_in_words(&session, Some(track.id)), format!("The user is recording onto \"{}\".\n", track.name));
+        assert_eq!(recording_in_words(&session, None), "");
     }
 
     #[test]

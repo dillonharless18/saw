@@ -264,7 +264,13 @@ function WhatWasProposed({ kinds, open, kept, seen, onBringBack, answers }: What
   return <ClosedSummary tracks={seen} kinds={kinds} />;
 }
 
-function WhatBecameOfIt({ state, accepted, past }: { state: ProposalCardState; accepted: AcceptedCard | undefined; past: boolean }) {
+interface WhatBecameOfItProps {
+  state: ProposalCardState;
+  accepted: AcceptedCard | undefined;
+  past: boolean;
+}
+
+function WhatBecameOfIt({ state, accepted, past }: WhatBecameOfItProps) {
   if (state === "accepted" && accepted) return <AcceptedNote accepted={accepted} past={past} />;
   if (state === "undone" && accepted) return <UndoneNote standing={accepted.standing} />;
   if (state === "broughtBack") return <p className="muted small">Brought back below</p>;

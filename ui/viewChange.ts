@@ -10,6 +10,8 @@ export interface Bars {
 
 type TrackName = string;
 
+export type PitchesInBars = Bars & { pitches: string };
+
 export interface ClipAtBar {
   clipAtBar: number;
 }
@@ -27,7 +29,7 @@ export interface NotesFoundByName {
 }
 
 export interface FoundNotes {
-  bars: Bars;
+  bars: PitchesInBars;
   notes: NoteRef[];
 }
 
@@ -44,7 +46,7 @@ export interface ViewChangeSelecting<Select> {
   keySnap: boolean | LeftAsItIs;
 }
 
-export type ViewChange = ViewChangeSelecting<Bars | ClipAtBar | NamedNotes>;
+export type ViewChange = ViewChangeSelecting<PitchesInBars | ClipAtBar | NamedNotes>;
 
 export type ViewToPlan = ViewChangeSelecting<FoundNotes | ChosenClip | NotesFoundByName>;
 
@@ -194,7 +196,7 @@ export function whereTheClipIs(change: ViewChange, whole: ProjectView, showing: 
   return { trackId: onTrack.id, tick: startTick };
 }
 
-export const isBars = (select: ViewChangeSelecting<object>["select"]): select is Bars =>
+export const isBars = (select: ViewChangeSelecting<object>["select"]): select is PitchesInBars =>
   typeof select === "object" && select !== null && "startBar" in select;
 
 const refuseBarsToShowOutside = (whole: ProjectView, toShow: Bars | null) => toShow === null || ticksOfBars(whole, toShow);
@@ -234,6 +236,17 @@ const namedSelectionPart = (onTrack: TrackView, { foundByName }: NotesFoundByNam
   done: [`${foundByName.length} note(s) selected on ${quotedName(onTrack.name)}`],
 });
 
+const pitchesNamed = (pitches: string) =>
+  pitches
+    .split(",")
+    .map((name) => name.trim())
+    .filter((name) => name !== "");
+
+function notesInWords(count: number, pitches: string): string {
+  const named = pitchesNamed(pitches);
+  return named.length === 0 ? `${count} note(s)` : `${count} note(s) of ${named.join(", ")}`;
+}
+
 function notesSelectionPart(onTrack: TrackView, { bars, notes: there }: FoundNotes): PlanPart {
   if (there.length === 0) {
     throw new Error(
@@ -242,7 +255,7 @@ function notesSelectionPart(onTrack: TrackView, { bars, notes: there }: FoundNot
   }
   return {
     selection: { notes: there },
-    done: [`${there.length} note(s) selected in ${inWords(bars)} of ${quotedName(onTrack.name)}`],
+    done: [`${notesInWords(there.length, bars.pitches)} selected in ${inWords(bars)} of ${quotedName(onTrack.name)}`],
   };
 }
 

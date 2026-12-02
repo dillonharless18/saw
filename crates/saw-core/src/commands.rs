@@ -11,7 +11,6 @@ use crate::cut::{Cut, cuts_over, cuts_under, parts_added};
 use crate::notation::{its_notes, join_with_and, pads_with_pitches, quoted_name};
 use crate::sound::{kit_pitches, pad_stepped};
 use crate::quantise::nearest_step_within;
-use crate::session::notes_starting_in;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
@@ -1830,12 +1829,6 @@ impl Project {
             Some(_) => Err(self.in_repeats(track, tick)),
             None => Err(self.no_clip_at(track, tick)),
         }
-    }
-
-    pub fn notes_starting_in(&self, track: TrackId, ticks: Range<u64>) -> Result<Vec<NoteRef>, CommandError> {
-        self.track_index(track)?;
-        let found = notes_starting_in(&self.timeline_notes(), track, (ticks.start, ticks.end));
-        Ok(found.into_iter().map(|note| note.id).collect())
     }
 
     pub(crate) fn placement_where(&self, track: &Track, wanted: impl Fn(&ClipPlacement, u64) -> bool) -> Option<ClipPlacement> {

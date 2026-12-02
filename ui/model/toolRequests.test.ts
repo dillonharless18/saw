@@ -361,7 +361,7 @@ describe("what set_view's input asks for", () => {
   it("selects nothing, or the notes in bars only with select \"bars\"", () => {
     expect(setViewRequest({ ...LEAVE, select: "none" })).toEqual({ request: { ...NO_VIEW_CHANGE, select: "none" } });
     expect(setViewRequest({ ...LEAVE, select: "bars", select_start_bar: 2, select_end_bar: 2 })).toEqual({
-      request: { ...NO_VIEW_CHANGE, select: { startBar: 2, endBar: 2 } },
+      request: { ...NO_VIEW_CHANGE, select: { startBar: 2, endBar: 2, pitches: "" } },
     });
   });
 
@@ -387,6 +387,24 @@ describe("what set_view's input asks for", () => {
       { select: "none", select_notes: "3.2.240 C5" },
       { select: "bars", select_start_bar: 3, select_end_bar: 3, select_notes: "3.2.240 C5" },
       { select: "clip", select_start_bar: 3, select_notes: "3.2.240 C5" },
+    ]) {
+      expect(refusalOf(setViewRequest({ ...LEAVE, ...wrong })), JSON.stringify(wrong)).toMatch(/^INVALID_INPUT: set_view takes at least one of track/);
+    }
+  });
+
+  it("selects only the pitches or pads named in select_pitches with select \"bars\", passing them to the core as given", () => {
+    expect(setViewRequest({ ...LEAVE, select: "bars", select_start_bar: 1, select_end_bar: 4, select_pitches: "closed-hat, open-hat" })).toEqual({
+      request: { ...NO_VIEW_CHANGE, select: { startBar: 1, endBar: 4, pitches: "closed-hat, open-hat" } },
+    });
+  });
+
+  it("is refused for select_pitches with any select but \"bars\", or not given as text", () => {
+    for (const wrong of [
+      { select_pitches: "closed-hat" },
+      { select: "none", select_pitches: "closed-hat" },
+      { select: "clip", select_start_bar: 3, select_pitches: "closed-hat" },
+      { select: "notes", select_notes: "3.2.240 C5", select_pitches: "C5" },
+      { select: "bars", select_start_bar: 3, select_end_bar: 3, select_pitches: 3 },
     ]) {
       expect(refusalOf(setViewRequest({ ...LEAVE, ...wrong })), JSON.stringify(wrong)).toMatch(/^INVALID_INPUT: set_view takes at least one of track/);
     }

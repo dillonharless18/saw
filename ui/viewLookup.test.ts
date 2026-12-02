@@ -25,14 +25,14 @@ const withABassIntro: ProjectView = {
 
 function coreAnswering() {
   const asked: { trackId: number; tick: number }[] = [];
-  const askedForNotes: { trackId: number; startTick: number; endTick: number }[] = [];
+  const askedForNotes: { trackId: number; startTick: number; endTick: number; pitches: string }[] = [];
   const clipAt = async (trackId: number, tick: number) => {
     asked.push({ trackId, tick });
     if (trackId === BASS && tick < BAR) return INTRO;
     throw NO_CLIP_IN_THE_CORE;
   };
-  const notesStartingIn = async (trackId: number, startTick: number, endTick: number) => {
-    askedForNotes.push({ trackId, startTick, endTick });
+  const notesStartingIn = async (trackId: number, startTick: number, endTick: number, pitches: string) => {
+    askedForNotes.push({ trackId, startTick, endTick, pitches });
     if (trackId !== BASS) throw NO_TRACK_IN_THE_CORE;
     return startTick < BAR ? BASS_NOTES_IN_BAR_1 : [];
   };
@@ -57,18 +57,28 @@ describe("the view to plan from what Claude asks", () => {
 
   it("selects the notes the core finds starting in the bars asked for, on the track named", async () => {
     const { askedForNotes, core } = coreAnswering();
-    const bar1 = { startBar: 1, endBar: 1 };
+    const bar1 = { startBar: 1, endBar: 1, pitches: "" };
 
     const toPlan = await viewToPlan({ ...NO_VIEW_CHANGE, track: "Bass", select: bar1 }, withABassIntro, SYNTH, core);
 
     expect(toPlan).toEqual({ ...NO_VIEW_CHANGE, track: "Bass", select: { bars: bar1, notes: BASS_NOTES_IN_BAR_1 } });
-    expect(askedForNotes).toEqual([{ trackId: BASS, startTick: 0, endTick: BAR }]);
+    expect(askedForNotes).toEqual([{ trackId: BASS, startTick: 0, endTick: BAR, pitches: "" }]);
+  });
+
+  it("asks the core for only the pitches named in those bars, as Claude named them", async () => {
+    const { askedForNotes, core } = coreAnswering();
+    const theE2sOfBar1 = { startBar: 1, endBar: 1, pitches: "E2" };
+
+    const toPlan = await viewToPlan({ ...NO_VIEW_CHANGE, track: "Bass", select: theE2sOfBar1 }, withABassIntro, SYNTH, core);
+
+    expect(toPlan).toEqual({ ...NO_VIEW_CHANGE, track: "Bass", select: { bars: theE2sOfBar1, notes: BASS_NOTES_IN_BAR_1 } });
+    expect(askedForNotes).toEqual([{ trackId: BASS, startTick: 0, endTick: BAR, pitches: "E2" }]);
   });
 
   it("checks the bars before asking the core for their notes", async () => {
     const { askedForNotes, core } = coreAnswering();
 
-    await expect(viewToPlan({ ...NO_VIEW_CHANGE, select: { startBar: 1, endBar: 9 } }, withABassIntro, SYNTH, core)).rejects.toThrow(
+    await expect(viewToPlan({ ...NO_VIEW_CHANGE, select: { startBar: 1, endBar: 9, pitches: "" } }, withABassIntro, SYNTH, core)).rejects.toThrow(
       "nothing was changed: bars 1 to 9 is not a run of bars in the project",
     );
     expect(askedForNotes).toEqual([]);
@@ -77,12 +87,12 @@ describe("the view to plan from what Claude asks", () => {
   it("refuses bars to show outside the project before what is to be selected, as the plan did", async () => {
     const { askedForNotes, core } = coreAnswering();
     const showingNoTrack = null;
-    const outside = { startBar: 3, endBar: 3 };
+    const outside = { startBar: 3, endBar: 3, pitches: "" };
     const showsOutside = { ...NO_VIEW_CHANGE, bars: { startBar: 2, endBar: 9 } };
     const showOutside = "nothing was changed: bars 2 to 9 is not a run of bars in the project";
 
     await expect(viewToPlan({ ...showsOutside, select: outside }, withABassIntro, SYNTH, core)).rejects.toThrow(showOutside);
-    await expect(viewToPlan({ ...showsOutside, select: { startBar: 1, endBar: 1 } }, withABassIntro, showingNoTrack, core)).rejects.toThrow(
+    await expect(viewToPlan({ ...showsOutside, select: { startBar: 1, endBar: 1, pitches: "" } }, withABassIntro, showingNoTrack, core)).rejects.toThrow(
       showOutside,
     );
     expect(askedForNotes).toEqual([]);
@@ -91,7 +101,7 @@ describe("the view to plan from what Claude asks", () => {
   it("says nothing was changed, in the core's own words, when the core refuses to find notes", async () => {
     const { core } = coreAnswering();
 
-    await expect(viewToPlan({ ...NO_VIEW_CHANGE, select: { startBar: 1, endBar: 1 } }, withABassIntro, SYNTH, core)).rejects.toThrow(
+    await expect(viewToPlan({ ...NO_VIEW_CHANGE, select: { startBar: 1, endBar: 1, pitches: "" } }, withABassIntro, SYNTH, core)).rejects.toThrow(
       `nothing was changed: ${NO_TRACK_IN_THE_CORE}`,
     );
   });

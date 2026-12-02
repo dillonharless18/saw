@@ -1,7 +1,7 @@
 mod common;
 
 use common::{a_note_not_in_the_clip_of, add_sixteenth, four_four, one_clip_project, quarter_note, OneClip, project_with, refs, refs_of, set_clip_length, summary, BAR, C4, E4, FIXTURE_CLIP_END, FIXTURE_CLIP_LENGTH, FIXTURE_CLIP_START, QUARTER, SIXTEENTH};
-use saw_core::{Clip, Command, CommandError, History, Note, NoteRef, Project, TrackId};
+use saw_core::{Clip, Command, CommandError, History, Note, NoteRef, NotesStartingInError, Project, TrackId};
 
 const LAST_QUARTER: u64 = 3 * QUARTER;
 
@@ -694,9 +694,9 @@ fn the_notes_starting_in_a_range_keep_to_the_track_and_the_ticks_asked_for() {
     let on = |track: TrackId| p.timeline_notes().into_iter().filter(|n| n.track == track).map(|n| n.id).collect::<Vec<_>>();
     let [keys_first, keys_last] = on(keys).try_into().expect("two notes on the keys");
 
-    assert_eq!(p.notes_starting_in(keys, BAR..BAR + LAST_QUARTER), Ok(vec![keys_first]));
-    assert_eq!(p.notes_starting_in(keys, BAR + LAST_QUARTER..2 * BAR), Ok(vec![keys_last]));
-    assert_eq!(p.notes_starting_in(bass, BAR..2 * BAR), Ok(on(bass)));
+    assert_eq!(p.notes_starting_in(keys, BAR..BAR + LAST_QUARTER, ""), Ok(vec![keys_first]));
+    assert_eq!(p.notes_starting_in(keys, BAR + LAST_QUARTER..2 * BAR, ""), Ok(vec![keys_last]));
+    assert_eq!(p.notes_starting_in(bass, BAR..2 * BAR, ""), Ok(on(bass)));
 }
 
 #[test]
@@ -705,5 +705,5 @@ fn the_notes_starting_in_a_range_of_a_track_that_is_not_there_are_refused() {
     let track = p.add_track("Keys");
     let not_a_track = TrackId(track.0 + 100);
 
-    assert_eq!(p.notes_starting_in(not_a_track, 0..BAR), Err(CommandError::UnknownTrack(not_a_track)));
+    assert_eq!(p.notes_starting_in(not_a_track, 0..BAR, ""), Err(NotesStartingInError::Track(CommandError::UnknownTrack(not_a_track))));
 }

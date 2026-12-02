@@ -118,9 +118,18 @@ export function clipOverBars(id: number, name: string, firstBar: number, bars: n
   };
 }
 
-export const fakeNotesStartingIn = ({ notes }: ProjectView, trackId: number, startTick: number, endTick: number): NoteRef[] =>
+const fakePitchWords = (pitch: number) => [pitchName(pitch), ...PADS.filter((pad) => pad.pitch === pitch).map((pad) => pad.name.replace(" ", "-"))];
+
+const fakePitchesNamed = (pitches: string) => pitches.split(",").map((name) => name.trim()).filter((name) => name !== "");
+
+const isOfPitchesNamed = (pitch: number, pitches: string) => {
+  const named = fakePitchesNamed(pitches);
+  return named.length === 0 || fakePitchWords(pitch).some((word) => named.includes(word));
+};
+
+export const fakeNotesStartingIn = ({ notes }: ProjectView, trackId: number, startTick: number, endTick: number, pitches: string): NoteRef[] =>
   notes
-    .filter((note) => note.trackId === trackId && note.startTick >= startTick && note.startTick < endTick)
+    .filter((note) => note.trackId === trackId && note.startTick >= startTick && note.startTick < endTick && isOfPitchesNamed(note.pitch, pitches))
     .map(({ clipId, noteId }) => ({ clipId, noteId }));
 
 const fakeLineFor = (note: ProjectView["notes"][number], whole: ProjectView) => `${positionText(note.startTick, whole)} ${pitchName(note.pitch)}`;
@@ -997,9 +1006,9 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (!playing) throw `the fake core has no clip at tick ${tick} of track ${trackId}`;
       return playing.id;
     },
-    async notesStartingIn(trackId: number, startTick: number, endTick: number): Promise<NoteRef[]> {
+    async notesStartingIn(trackId: number, startTick: number, endTick: number, pitches: string): Promise<NoteRef[]> {
       if (!afterSteps.tracks.some((each) => each.id === trackId)) throw `the fake core has no track ${trackId}`;
-      return fakeNotesStartingIn(afterSteps, trackId, startTick, endTick);
+      return fakeNotesStartingIn(afterSteps, trackId, startTick, endTick, pitches);
     },
     async notesNamed(trackId: number, lines: string): Promise<NoteRef[]> {
       if (!afterSteps.tracks.some((each) => each.id === trackId)) throw `the fake core has no track ${trackId}`;

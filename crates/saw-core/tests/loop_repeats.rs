@@ -222,8 +222,8 @@ fn the_notes_starting_in_bars_of_a_loop_are_its_clips_notes_once_and_never_a_rep
     let looped = looping_over_eight_bars();
     let p = looped.session.project();
 
-    let over_the_whole_loop = p.notes_starting_in(looped.track, BAR_3..BAR_11);
-    let over_its_repeats_only = p.notes_starting_in(looped.track, BAR_5..BAR_11);
+    let over_the_whole_loop = p.notes_starting_in(looped.track, BAR_3..BAR_11, "");
+    let over_its_repeats_only = p.notes_starting_in(looped.track, BAR_5..BAR_11, "");
 
     assert_eq!(over_the_whole_loop, Ok(refs(p)));
     assert_eq!(over_its_repeats_only, Ok(vec![]));

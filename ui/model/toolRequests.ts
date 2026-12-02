@@ -539,6 +539,8 @@ function clipAsked(atBar: unknown, endBar: unknown): ViewChange["select"] | Malf
   return isBarNumber(atBar) && endBar === null ? { clipAtBar: atBar } : MALFORMED;
 }
 
+const EVERY_PITCH = "";
+
 const isNoneWord = (value: unknown): value is "none" => value === "none";
 
 const isNoneOrLeft = orNull(isNoneWord);
@@ -547,11 +549,26 @@ function namedNotesAsked(lines: unknown, startBar: unknown, endBar: unknown): Vi
   return isText(lines) && !barsNamed(startBar, endBar) ? { namedNotes: lines } : MALFORMED;
 }
 
-function selectionAsked(select: unknown, startBar: unknown, endBar: unknown, lines: unknown): ViewChange["select"] | Malformed {
-  if (select === "notes") return namedNotesAsked(lines, startBar, endBar);
+function pitchesInBarsAsked(startBar: unknown, endBar: unknown, pitches: unknown): ViewChange["select"] | Malformed {
+  const bars = barsOf(startBar, endBar);
+  const named = pitches ?? EVERY_PITCH;
+  return bars !== null && bars !== MALFORMED && isText(named) ? { ...bars, pitches: named } : MALFORMED;
+}
+
+interface SelectionFields {
+  select: unknown;
+  startBar: unknown;
+  endBar: unknown;
+  lines: unknown;
+  pitches: unknown;
+}
+
+function selectionAsked({ select, startBar, endBar, lines, pitches }: SelectionFields): ViewChange["select"] | Malformed {
+  if (select === "notes") return pitches === null ? namedNotesAsked(lines, startBar, endBar) : MALFORMED;
   if (lines !== null) return MALFORMED;
+  if (select === "bars") return pitchesInBarsAsked(startBar, endBar, pitches);
+  if (pitches !== null) return MALFORMED;
   if (select === "clip") return clipAsked(startBar, endBar);
-  if (select === "bars") return barsOf(startBar, endBar) ?? MALFORMED;
   if (barsNamed(startBar, endBar)) return MALFORMED;
   return isNoneOrLeft(select) ? select : MALFORMED;
 }
@@ -563,7 +580,7 @@ const isRecordInput = (value: unknown): value is RecordInput => RECORD_INPUTS.so
 const isRecordInputOrLeft = orNull(isRecordInput);
 
 export function setViewRequest(input: unknown): Checked<ViewChange> {
-  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_notes, record_input, key_snap } = fieldsInUse(
+  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_notes, select_pitches, record_input, key_snap } = fieldsInUse(
     input,
     {
       track: "",
@@ -574,13 +591,14 @@ export function setViewRequest(input: unknown): Checked<ViewChange> {
       select_start_bar: NOT_IN_USE,
       select_end_bar: NOT_IN_USE,
       select_notes: "",
+      select_pitches: EVERY_PITCH,
       record_input: UNCHANGED,
     },
     ["key_snap"],
   );
   const gridTicks = gridAsked(grid);
   const bars = barsOf(show_start_bar, show_end_bar);
-  const selection = selectionAsked(select, select_start_bar, select_end_bar, select_notes);
+  const selection = selectionAsked({ select, startBar: select_start_bar, endBar: select_end_bar, lines: select_notes, pitches: select_pitches });
   if (
     !isNameOrNone(track) ||
     gridTicks === MALFORMED ||
@@ -595,7 +613,7 @@ export function setViewRequest(input: unknown): Checked<ViewChange> {
       "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid " +
         `(${Object.keys(STEP_TICKS).join(", ")}, or "${UNCHANGED}"), show_start_bar with show_end_bar (whole numbers from 1 ` +
         `in order, or both 0), select ("${UNCHANGED}", "none", "bars" with select_start_bar and ` +
-        `select_end_bar, "clip" with select_start_bar alone, or "notes" with select_notes naming them, one per line), record_input ("keys", "voice", or "${UNCHANGED}"), and ` +
+        `select_end_bar, and select_pitches to keep to some pitches or pads, "clip" with select_start_bar alone, or "notes" with select_notes naming them, one per line), record_input ("keys", "voice", or "${UNCHANGED}"), and ` +
         `key_snap ("on", "off", or "${UNCHANGED}").`,
     );
   }

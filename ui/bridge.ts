@@ -450,7 +450,7 @@ export interface Bridge {
   readRegion(startBar: number, endBar: number): Promise<string>;
   chatContext(selected: Selected, showing: TrackId | null): Promise<string>;
   clipAt(trackId: TrackId, tick: Tick): Promise<ClipId>;
-  notesStartingIn(trackId: TrackId, startTick: Tick, endTick: Tick): Promise<NoteRef[]>;
+  notesStartingIn(trackId: TrackId, startTick: Tick, endTick: Tick, pitches: string): Promise<NoteRef[]>;
   notesNamed(trackId: TrackId, lines: string): Promise<NoteRef[]>;
   writeNotes(write: NotesWrite): Promise<WriteResult>;
   mixTrack(change: MixChange): Promise<WriteResult>;
@@ -542,7 +542,7 @@ export const tauriBridge: Bridge = {
   readRegion: (startBar, endBar) => invoke<string>("read_region", { startBar, endBar }),
   chatContext: (selected, showing) => invoke<string>("chat_context", { selected, showing }),
   clipAt: (trackId, tick) => invoke<ClipId>("clip_at", { trackId, tick }),
-  notesStartingIn: (trackId, startTick, endTick) => invoke<NoteRef[]>("notes_starting_in", { trackId, startTick, endTick }),
+  notesStartingIn: (trackId, startTick, endTick, pitches) => invoke<NoteRef[]>("notes_starting_in", { trackId, startTick, endTick, pitches }),
   notesNamed: (trackId, lines) => invoke<NoteRef[]>("notes_named", { trackId, lines }),
   writeNotes: (write) => invoke<WriteResult>("write_notes", { write }),
   transformNotes: (request) => invoke<WriteResult>("transform_notes", { request }),

@@ -21,7 +21,7 @@ export async function viewToPlan(change: ViewChange, whole: ProjectView, showing
   }
   if (isBars(select)) {
     const { trackId, ticks } = whereTheNotesAre(change, whole, showing, select);
-    const notes = await inTheCoresWords(() => core.notesStartingIn(trackId, ticks.startTick, ticks.endTick));
+    const notes = await inTheCoresWords(() => core.notesStartingIn(trackId, ticks.startTick, ticks.endTick, select.pitches));
     return { ...change, select: { bars: select, notes } };
   }
   if (isNamedNotes(select)) {

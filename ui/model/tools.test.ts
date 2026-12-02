@@ -1346,7 +1346,7 @@ describe("the set_view tool", () => {
     expect(asked).toEqual([
       { ...NO_VIEW_CHANGE, track: "Bass", gridTicks: EIGHTH_TICKS },
       { ...NO_VIEW_CHANGE, bars: { startBar: 5, endBar: 8 } },
-      { ...NO_VIEW_CHANGE, select: { startBar: 1, endBar: 2 } },
+      { ...NO_VIEW_CHANGE, select: { startBar: 1, endBar: 2, pitches: "" } },
       { ...NO_VIEW_CHANGE, select: "none" },
     ]);
     expect(result).toContain('Done: The editor shows the track "Bass".');
@@ -1428,6 +1428,28 @@ describe("the set_view tool", () => {
 
     expect(asked).toEqual([{ ...NO_VIEW_CHANGE, select: { namedNotes: "3.2.240 C5" } }]);
     for (const refusal of refusals) expect(refusal).toMatch(/INVALID_INPUT: set_view takes at least one of track/);
+  });
+
+  it("offers pitches or pads to select in bars, separated by commas, with \"\" for every pitch, and says to select only some when asked", () => {
+    const { spec } = setViewTool(recording().onView);
+    const field = (spec.inputSchema as { properties: { select_pitches: { type: string; description: string } } }).properties.select_pitches;
+
+    expect(field.type).toBe("string");
+    expect(field.description).toContain('"closed-hat, open-hat"');
+    expect(field.description).toContain('"" for every pitch');
+    expect(spec.inputSchema.required).toContain("select_pitches");
+    expect(spec.description).toContain("select only the hats in bars 1 to 4");
+  });
+
+  it("asks the app for only the pitches named in the bars, and refuses select_pitches with select \"none\"", async () => {
+    const { asked, onView } = recording();
+    const tool = setViewTool(onView);
+
+    await tool.run(call({ select: "bars", select_start_bar: 1, select_end_bar: 4, select_pitches: "closed-hat, open-hat" }));
+    const refused = await tool.run(call({ select: "none", select_pitches: "closed-hat" })).then(String, (refusal: Error) => refusal.message);
+
+    expect(asked).toEqual([{ ...NO_VIEW_CHANGE, select: { startBar: 1, endBar: 4, pitches: "closed-hat, open-hat" } }]);
+    expect(refused).toMatch(/INVALID_INPUT: set_view takes at least one of track/);
   });
 
   it("asks for what R records, keys or voice, alone or beside another change", async () => {
@@ -1644,7 +1666,7 @@ describe("a field of a tool that is not in use", () => {
     expect(asked).toEqual([
       { ...NO_VIEW_CHANGE, gridTicks: 480 },
       { ...NO_VIEW_CHANGE, bars: { startBar: 5, endBar: 8 } },
-      { ...NO_VIEW_CHANGE, track: "Bass", select: { startBar: 1, endBar: 2 } },
+      { ...NO_VIEW_CHANGE, track: "Bass", select: { startBar: 1, endBar: 2, pitches: "" } },
     ]);
     await expect(tool.run(nothing)).rejects.toThrow("INVALID_INPUT");
   });

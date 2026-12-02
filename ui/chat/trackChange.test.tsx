@@ -479,6 +479,32 @@ describe("the view Claude changes", () => {
     expect(screen.getByText("1 note selected")).toBeTruthy();
   });
 
+  it("selects only the hat hits in the bars when asked for the hats, so the user's next key acts on them alone", async () => {
+    const DRUMS = 3;
+    const hit = (noteId: number, pitch: number, startTick: number) => ({ clipId: 3, noteId, trackId: DRUMS, pitch, startTick, durationTicks: 240, velocity: 100 });
+    const [KICK, CLOSED_HAT, OPEN_HAT] = [36, 42, 43];
+    const hats = [hit(2, CLOSED_HAT, 0), hit(3, OPEN_HAT, 480)];
+    const bridge = createFakeBridge({
+      ...project,
+      tracks: [...project.tracks, track(DRUMS, "Drums", { sound: "drums" })],
+      notes: [...project.notes, hit(1, KICK, 0), ...hats],
+    });
+    const { provider, user } = await renderApp(
+      [
+        asks(viewCall("v1", { track: "Drums", select: "bars", select_start_bar: 1, select_end_bar: 1, select_pitches: "closed-hat, open-hat" })),
+        says("The hats."),
+      ],
+      bridge,
+    );
+
+    await askClaude(user, "select the hats in bar 1", "The hats.");
+
+    expect(screen.getByText("2 notes selected")).toBeTruthy();
+    expect(provider.requests[1].messages.at(-1)).toMatchObject({ role: "toolResults", results: [{ callId: "v1", isError: false }] });
+    await pressKey("Delete");
+    expect(bridge.commands.at(-1)).toEqual({ type: "deleteNotes", notes: hats.map(({ clipId, noteId }) => ({ clipId, noteId })) });
+  });
+
   describe("a clip Claude selects", () => {
     const BAR = project.ticksPerBar;
     const BARS = 4;

@@ -700,8 +700,16 @@ fn two_words_meant_as_a_pad(parts: &[&str], sound: Sound) -> Option<String> {
     let [_, first, second, _, _] = parts[..] else {
         return None;
     };
+    pad_in_two_words(first, second, sound)
+}
+
+pub(crate) fn pad_in_two_words(first: &str, second: &str, sound: Sound) -> Option<String> {
     let joined = format!("{first}-{second}");
     (sound.is_kit() || pad_called(&joined).is_some()).then_some(joined)
+}
+
+pub(crate) fn pitch_or_pad(text: &str, sound: Sound) -> Result<u8, String> {
+    if sound.is_kit() { parse_pad(text) } else { parse_pitch(text) }
 }
 
 impl Project {
@@ -739,13 +747,13 @@ impl Project {
         };
         Ok(Note {
             start_tick: self.parse_position(position)?,
-            pitch: if sound.is_kit() { parse_pad(pitch)? } else { parse_pitch(pitch)? },
+            pitch: pitch_or_pad(pitch, sound)?,
             duration_ticks: parse_length(length)?,
             velocity: parse_velocity(velocity)?,
         })
     }
 
-    fn parse_position(&self, text: &str) -> Result<u64, String> {
+    pub(crate) fn parse_position(&self, text: &str) -> Result<u64, String> {
         let ts = self.time_signature;
         let numbers: Vec<Option<u64>> = text.split('.').map(|n| n.parse().ok()).collect();
         let [Some(bar), Some(beat), Some(tick)] = numbers[..] else {

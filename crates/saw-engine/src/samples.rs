@@ -1,6 +1,7 @@
 use crate::gains::Gains;
-use crate::regions::{RegionKey, SampleBuffer, SequenceRegion, the_region_read_as};
+use crate::regions::{RegionKey, SequenceRegion, the_region_read_as};
 use crate::route::Route;
+use crate::sample_buffer::SampleBuffer;
 use crate::stereo::Stereo;
 
 pub const SAMPLE_VOICES: usize = 32;

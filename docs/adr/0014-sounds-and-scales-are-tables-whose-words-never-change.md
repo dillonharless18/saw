@@ -16,8 +16,8 @@ build.
   as it is. Whatever offers or checks a sound or a scale goes by them.
 - **A sound is one row in `Sound::row`:** its word, its name, whether
   its notes are pad hits, the rows an empty track of it opens on, what
-  Claude is told it is, and whether it plays one note at a time (only
-  the bass). The engine and Claude's words read that mark from the row,
+  Claude is told it is, and whether it plays one note at a time (the bass
+  and the sub bass). The engine and Claude's words read that mark from the row,
   and the shell sends it to the page with the sound. The match makes the compiler ask for a row
   for every new sound. A new sound is that row and a voice in the
   engine (`Played::of` in `crates/saw-engine/src/lib.rs`). A new scale

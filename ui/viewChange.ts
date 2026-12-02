@@ -22,16 +22,16 @@ export interface ViewChangeSelecting<Select> {
   track: TrackName | LeftAsItIs;
   gridTicks: Tick | LeftAsItIs;
   bars: Bars | LeftAsItIs;
-  select: "none" | Bars | Select | LeftAsItIs;
+  select: "none" | Select | LeftAsItIs;
   behindAll: boolean | LeftAsItIs;
   behindTrack: TrackName | LeftAsItIs;
   onOthers: boolean | LeftAsItIs;
   othersHere: boolean | LeftAsItIs;
 }
 
-export type ViewChange = ViewChangeSelecting<ClipAtBar>;
+export type ViewChange = ViewChangeSelecting<Bars | ClipAtBar>;
 
-export type ViewToPlan = ViewChangeSelecting<ChosenClip>;
+export type ViewToPlan = ViewChangeSelecting<Bars | ChosenClip>;
 
 export const NO_VIEW_CHANGE: ViewChange = {
   track: null,

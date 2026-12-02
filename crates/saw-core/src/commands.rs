@@ -295,7 +295,7 @@ impl fmt::Display for NoNotesOnAudio {
 }
 
 impl CommandError {
-    pub(crate) fn is_about_no_one_note(&self) -> bool {
+    pub(crate) fn names_no_note(&self) -> bool {
         matches!(self, CommandError::TooManyNotesHeard { .. } | CommandError::NoProposalNumbersLeft)
     }
 }
@@ -331,11 +331,11 @@ impl fmt::Display for CommandError {
             CommandError::TooManyTracks { max } => write!(f, "a project holds at most {max} tracks; delete one before adding another"),
             CommandError::NoIdsLeft => f.write_str(NO_IDS_LEFT),
             CommandError::NoProposalNumbersLeft => {
-                f.write_str("every number SAW gives a proposal has been given out in this song's chat, so no new proposal can be made in it")
+                f.write_str("every number SAW gives a proposal has been given out in this song's chat, so SAW proposes nothing more in it; tell the user, who can still edit the song by hand")
             }
             CommandError::TooManyNotesHeard { heard } => write!(
                 f,
-                "the project would play {heard} notes, counting every repeat of a looped clip, and a project plays at most {MAX_HEARD_NOTES}"
+                "the project would play {heard} notes, counting every repeat of a looped clip, and a project plays at most {MAX_HEARD_NOTES}; remove notes from a looped clip, or shorten a loop or the project"
             ),
             CommandError::SoundChangeNeedsNoNotes { .. } => f.write_str(SOUND_CHANGE_NEEDS_NO_NOTES),
             CommandError::BadVolume => f.write_str("a track's volume is from 0 (silent) to 1"),

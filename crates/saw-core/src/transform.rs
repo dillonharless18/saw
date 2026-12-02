@@ -191,7 +191,7 @@ impl fmt::Display for TransformError {
             TransformError::NothingToChange => {
                 f.write_str("nothing would change: the notes are already as that would leave them")
             }
-            TransformError::Refused { reason, .. } if reason.is_about_no_one_note() => write!(f, "{reason}"),
+            TransformError::Refused { reason, .. } if reason.names_no_note() => write!(f, "{reason}"),
             TransformError::Refused { position, reason } => write!(f, "the note at {position} was refused: {reason}"),
             TransformError::TooManyNotes { gained, max } => f.write_str(&crate::session::too_many_notes_words(*gained, *max)),
             TransformError::AudioTrack(refusal) => write!(f, "{refusal}"),

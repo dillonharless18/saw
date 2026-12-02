@@ -310,7 +310,7 @@ fn after_a_chat_keeping_the_largest_proposal_number_no_proposal_is_numbered_past
     assert_eq!(written, Err(WriteError::Refused { position: String::new(), reason: CommandError::NoProposalNumbersLeft }));
     assert_eq!(
         written.unwrap_err().to_string(),
-        "nothing was written: every number SAW gives a proposal has been given out in this song's chat, so no new proposal can be made in it."
+        "nothing was written: every number SAW gives a proposal has been given out in this song's chat, so SAW proposes nothing more in it; tell the user, who can still edit the song by hand."
     );
     assert!(storage::open_chat(&folder).is_ok());
 }

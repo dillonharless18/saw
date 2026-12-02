@@ -285,7 +285,7 @@ fn a_write_refused_for_playing_too_many_notes_says_so_without_naming_a_note() {
 
     assert_eq!(
         refused.to_string(),
-        format!("nothing was written: the project would play {} notes, counting every repeat of a looped clip, and a project plays at most {MAX_HEARD_NOTES}.", 32 * TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_999_BARS_OF_32_16)
+        format!("nothing was written: the project would play {} notes, counting every repeat of a looped clip, and a project plays at most {MAX_HEARD_NOTES}; remove notes from a looped clip, or shorten a loop or the project.", 32 * TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_999_BARS_OF_32_16)
     );
 }
 

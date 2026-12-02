@@ -544,7 +544,7 @@ impl fmt::Display for WriteError {
                 position,
                 reason: reason @ CommandError::NoClipAt { .. },
             } => write!(f, "nothing was written: the note at {position} cannot be placed: {reason}"),
-            WriteError::Refused { reason, .. } if reason.is_about_no_one_note() => write!(f, "nothing was written: {reason}."),
+            WriteError::Refused { reason, .. } if reason.names_no_note() => write!(f, "nothing was written: {reason}."),
             WriteError::Refused { position, reason } => write!(
                 f,
                 "nothing was written: the note at {position} cannot be placed ({reason})."

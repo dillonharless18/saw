@@ -76,7 +76,7 @@ is decided here and not yet built.
   The end-of-pass markers are not needed to split the hum, since the
   anchors already say where every pass began.
 - **One undo step a pass, as a keyboard take (recording 20,
-  2026-12-02).** A hummed pass joins as its own step once two things
+  2026-12-01).** A hummed pass joins as its own step once two things
   are true: the engine has sent the pass's end-of-pass marker, and the
   mic has delivered blocks placed in the next pass. The marker alone is
   too early, since the mic and the output's latency lag it and the end

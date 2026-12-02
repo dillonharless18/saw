@@ -114,37 +114,38 @@ impl Voice {
         self.take.as_ref().is_some_and(Hum::waits_on_a_pass)
     }
 
-    pub(crate) fn passes_over(&mut self, project: &Project, sample_rate: u32) -> Vec<SungPass> {
-        self.take.as_mut().map(|hum| hum.passes_over(project, sample_rate)).unwrap_or_default()
+    pub(crate) fn passes_to_join(&mut self, project: &Project, sample_rate: u32) -> Vec<SungPass> {
+        self.take.as_mut().map(|hum| hum.passes_to_join(project, sample_rate)).unwrap_or_default()
     }
 }
 
 impl Hum {
     pub(crate) fn ended(mut self, project: &Project, track: TrackId, sample_rate: u32) -> HumEnded {
         self.blocks.extend(self.listening.read());
-        let passes = self.placed(project, sample_rate);
-        let every_pass = passes.len();
-        let not_joined = joined_next(passes, self.passes_joined, every_pass);
-        self.listening.close();
         if self.refused {
+            self.listening.close();
             return HumEnded::Refused;
         }
-        HumEnded::Sung(hummed(&not_joined, project, track, sample_rate))
+        let placed = self.placed(project, sample_rate);
+        self.listening.close();
+        let every_pass = placed.len();
+        let (to_join, _) = not_yet_joined(placed, self.passes_joined, every_pass);
+        HumEnded::Sung(hummed(&to_join, project, track, sample_rate))
     }
 
     fn waits_on_a_pass(&self) -> bool {
         !self.refused && self.passes_joined < self.passes_ended
     }
 
-    fn passes_over(&mut self, project: &Project, sample_rate: u32) -> Vec<SungPass> {
+    fn passes_to_join(&mut self, project: &Project, sample_rate: u32) -> Vec<SungPass> {
         if !self.waits_on_a_pass() {
             return Vec::new();
         }
-        let passes = self.placed(project, sample_rate);
-        let over = passes.len().saturating_sub(1).min(self.passes_ended);
-        let joined_now = joined_next(passes, self.passes_joined, over);
-        self.passes_joined = self.passes_joined.max(over);
-        joined_now
+        let placed = self.placed(project, sample_rate);
+        let up_to = over_by_now(placed.len(), self.passes_ended);
+        let (to_join, joined) = not_yet_joined(placed, self.passes_joined, up_to);
+        self.passes_joined = joined;
+        to_join
     }
 
     fn placed(&self, project: &Project, sample_rate: u32) -> Vec<SungPass> {
@@ -152,9 +153,14 @@ impl Hum {
     }
 }
 
-fn joined_next(mut passes: Vec<SungPass>, already_joined: usize, over: usize) -> Vec<SungPass> {
-    passes.truncate(over);
-    passes.split_off(already_joined.min(passes.len()))
+fn over_by_now(passes_placed: usize, passes_ended: usize) -> usize {
+    passes_placed.saturating_sub(1).min(passes_ended)
+}
+
+fn not_yet_joined(mut placed: Vec<SungPass>, joined: usize, up_to: usize) -> (Vec<SungPass>, usize) {
+    placed.truncate(up_to);
+    let to_join = placed.split_off(joined.min(placed.len()));
+    (to_join, joined.max(up_to))
 }
 
 pub(crate) fn mic_heard(lately: HeardLately, project: &Project) -> MicHeard {

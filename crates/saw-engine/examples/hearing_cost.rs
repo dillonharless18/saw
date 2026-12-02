@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use saw_engine::{SungNote, hear};
+use saw_engine::{SungNote, hear, hear_analysed_at};
 
 const FIXTURES: [&str; 2] = [
     concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/test-hum.wav"),
@@ -13,6 +13,7 @@ const TAIL_SECONDS: [f32; 3] = [1.0, 2.0, 4.0];
 const SAME_START_MS: f32 = 50.0;
 const SAME_END_MS: f32 = 30.0;
 const FULL_SCALE: f32 = 32_768.0;
+const ANALYSIS_RATES: [u32; 2] = [16_000, 8_000];
 
 struct Recording {
     name: String,
@@ -79,9 +80,9 @@ fn fastest_of(runs: usize, mut work: impl FnMut()) -> Duration {
         .unwrap_or_default()
 }
 
-fn fastest_hearing(samples: &[f32], rate: u32) -> Duration {
+fn fastest_hearing(samples: &[f32], hearing: impl Fn(&[f32]) -> Vec<SungNote>) -> Duration {
     fastest_of(TIMED_RUNS, || {
-        std::hint::black_box(hear(std::hint::black_box(samples), rate));
+        std::hint::black_box(hearing(std::hint::black_box(samples)));
     })
 }
 
@@ -162,14 +163,14 @@ fn delays(recording: &Recording, finished: &[SungNote], moments: &[Moment]) -> D
     }
 }
 
-fn cost(recording: &Recording) -> Cost {
-    let whole_take = fastest_hearing(&recording.samples, recording.rate);
+fn cost(recording: &Recording, analysis_rate: u32) -> Cost {
+    let whole_take = fastest_hearing(&recording.samples, |samples| hear_analysed_at(samples, recording.rate, analysis_rate));
     Cost { whole_take, per_second_ms: ms_of(whole_take) / recording.seconds() }
 }
 
 fn tail_cost(recording: &Recording, finished: &[SungNote], update: usize, seconds: f32) -> TailCost {
     let tail = (seconds * recording.rate as f32) as usize;
-    let an_update = fastest_hearing(&recording.samples[..tail.min(recording.samples.len())], recording.rate);
+    let an_update = fastest_hearing(&recording.samples[..tail.min(recording.samples.len())], |samples| hear(samples, recording.rate));
     TailCost { seconds, an_update, first_seen: first_seen(recording, finished, &tailing(recording, update, tail)) }
 }
 
@@ -183,13 +184,14 @@ fn summary(values: &[f32]) -> String {
     format!("n {:>2}  min {:>5.0}  median {:>5.0}  p90 {:>5.0}  max {:>5.0} ms", sorted.len(), at(0.0), at(0.5), at(0.9), at(1.0))
 }
 
-fn report_cost(recording: &Recording) {
-    let Cost { whole_take, per_second_ms } = cost(recording);
+fn report_cost(recording: &Recording, analysis_rate: u32) {
+    let Cost { whole_take, per_second_ms } = cost(recording, analysis_rate);
     println!(
-        "{:<24} {:>5.1} s at {:>5} Hz: hear {:>7.2} ms, {:>6.3} ms per second of audio, {:>5.0}x real time",
+        "{:<24} {:>5.1} s at {:>5} Hz, analysed at {:>5} Hz: hear {:>7.2} ms, {:>6.3} ms per second of audio, {:>5.0}x real time",
         recording.name,
         recording.seconds(),
         recording.rate,
+        analysis_rate,
         ms_of(whole_take),
         per_second_ms,
         1_000.0 / per_second_ms
@@ -224,10 +226,10 @@ fn report_streaming(recording: &Recording) {
     }
 }
 
-fn report_notes(recording: &Recording) {
-    for note in hear(&recording.samples, recording.rate) {
+fn report_notes(recording: &Recording, analysis_rate: u32) {
+    for note in hear_analysed_at(&recording.samples, recording.rate, analysis_rate) {
         println!(
-            "{} {:>6.0} {:>6.0} {:>3.0}",
+            "{} at {analysis_rate} Hz {:>6.0} {:>6.0} {:>3.0}",
             recording.name,
             recording.ms(note.start),
             recording.ms(note.length),
@@ -267,11 +269,11 @@ fn main() {
     let recordings = recordings();
     let asked = |flag: &str| std::env::args().any(|arg| arg == flag);
     if asked("--notes") {
-        recordings.iter().for_each(report_notes);
+        ANALYSIS_RATES.iter().for_each(|&rate| recordings.iter().for_each(|recording| report_notes(recording, rate)));
         return;
     }
     println!("== cost of one whole-take hearing, fastest of {TIMED_RUNS}");
-    recordings.iter().for_each(report_cost);
+    ANALYSIS_RATES.iter().for_each(|&rate| recordings.iter().for_each(|recording| report_cost(recording, rate)));
     if asked("--cost-only") {
         return;
     }

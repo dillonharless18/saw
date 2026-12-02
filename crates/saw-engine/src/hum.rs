@@ -38,7 +38,7 @@ pub fn hear(samples: &[f32], sample_rate: u32) -> Vec<SungNote> {
     hear_analysed_at(samples, sample_rate, ANALYSIS_RATE)
 }
 
-pub(crate) fn hear_analysed_at(samples: &[f32], sample_rate: u32, analysis_rate: u32) -> Vec<SungNote> {
+pub fn hear_analysed_at(samples: &[f32], sample_rate: u32, analysis_rate: u32) -> Vec<SungNote> {
     let analysis = Analysis::at(sample_rate, analysis_rate);
     let frames = analysis.frames(samples);
     let sung = sung_pitches(&frames);

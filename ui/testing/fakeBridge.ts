@@ -22,6 +22,7 @@ import type {
   NoteRef,
   ProjectSettings,
   ProjectView,
+  RecordedView,
   ProposalPart,
   PickRow,
   ProposalView,
@@ -958,8 +959,8 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     onTransport: listenedBy<TransportView>((emit) => {
       fake.emitTransport = emit;
     }),
-    emitRecorded: (_project: ProjectView) => {},
-    onRecorded: listenedBy<ProjectView>((emit) => {
+    emitRecorded: (_recorded: RecordedView) => {},
+    onRecorded: listenedBy<RecordedView>((emit) => {
       fake.emitRecorded = emit;
     }),
     emitKeyboards: (_opened: KeyboardName[]) => {},

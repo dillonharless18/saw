@@ -3,10 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
-import type { NoteView, ProjectView, TransportView } from "./bridge";
+import type { KeyboardName, NoteView, ProjectView, TransportView } from "./bridge";
 import { createFakeBridge, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
-import { project, useFixedRollSize } from "./testing/rollFixture";
+import { openProposal, project, useFixedRollSize } from "./testing/rollFixture";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -25,8 +25,12 @@ const played = (noteId: number, startTick: number): NoteView => ({
 });
 const withTheTake: ProjectView = { ...twoTracks, notes: [played(1, 0), played(2, 480), played(3, 960)] };
 
-async function renderApp() {
-  const bridge = createFakeBridge(twoTracks);
+const VOCALS = 3;
+const withVocals: ProjectView = { ...twoTracks, tracks: [...twoTracks.tracks, track(VOCALS, "Vocals", { sound: "audio", clips: [] })] };
+
+async function renderApp(opened: KeyboardName[] = ["Keys"], start: ProjectView = twoTracks) {
+  const bridge = createFakeBridge(start);
+  bridge.keyboardsOpened = opened;
   await renderLoaded(<App bridge={bridge} />);
   return { bridge, user: userEvent.setup() };
 }
@@ -88,10 +92,72 @@ describe("recording a take onto the track showing", () => {
     const { bridge, user } = await renderApp();
     await user.click(row("Bass"));
 
-    await act(async () => bridge.emitRecorded(withTheTake));
+    await act(async () => bridge.emitRecorded({ project: withTheTake, leftOut: "" }));
     await user.keyboard("{Meta>}a{/Meta}");
 
     expect(screen.getByText("3 notes selected")).toBeTruthy();
     expect(row("Bass").getAttribute("aria-current")).toBeTruthy();
+  });
+});
+
+describe("recording refused where it cannot work", () => {
+  const notice = () => screen.queryByRole("alert")?.textContent ?? null;
+
+  it("R with a proposal open says to settle it first and asks nothing", async () => {
+    const { bridge, user } = await renderApp(["Keys"], { ...twoTracks, proposal: openProposal });
+
+    await user.keyboard("r");
+
+    expect(notice()).toBe("Accept or reject the proposal first");
+    expect(bridge.recordCalls).toEqual([]);
+  });
+
+  it("R on an audio track says audio recording isn't built yet and asks nothing", async () => {
+    const { bridge, user } = await renderApp(["Keys"], withVocals);
+    await user.click(row("Vocals"));
+
+    await user.keyboard("r");
+
+    expect(notice()).toBe("Audio recording isn't built yet: show an instrument or drum track");
+    expect(bridge.recordCalls).toEqual([]);
+  });
+
+  it("R with no keyboard connected says so and asks nothing, and so does the Record button", async () => {
+    const { bridge, user } = await renderApp([]);
+
+    await user.keyboard("r");
+    expect(notice()).toBe("No MIDI keyboard is connected");
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    await user.click(recordButton());
+
+    expect(notice()).toBe("No MIDI keyboard is connected");
+    expect(bridge.recordCalls).toEqual([]);
+  });
+
+  it("a refusal's notice goes once recording starts", async () => {
+    const { bridge, user } = await renderApp([]);
+    await user.keyboard("r");
+
+    await act(async () => bridge.emitKeyboards(["Keys"]));
+    await user.keyboard("r");
+
+    expect(notice()).toBeNull();
+    expect(bridge.recordCalls).toEqual([SYNTH]);
+  });
+
+  it("a take that left notes out says how many and why", async () => {
+    const { bridge } = await renderApp();
+
+    await act(async () => bridge.emitRecorded({ project: withTheTake, leftOut: "2 notes were left out: 2 on a looped clip's repeats." }));
+
+    expect(notice()).toBe("2 notes were left out: 2 on a looped clip's repeats.");
+  });
+
+  it("a take that left nothing out says nothing", async () => {
+    const { bridge } = await renderApp();
+
+    await act(async () => bridge.emitRecorded({ project: withTheTake, leftOut: "" }));
+
+    expect(notice()).toBeNull();
   });
 });

@@ -438,8 +438,13 @@ export interface Bridge {
   setApiKey(key: string): Promise<void>;
   onPlayhead(callback: (tick: Tick) => void): Unsubscribe;
   onTransport(callback: (transport: TransportView) => void): Unsubscribe;
-  onRecorded(callback: (project: ProjectView) => void): Unsubscribe;
+  onRecorded(callback: (recorded: RecordedView) => void): Unsubscribe;
   onKeyboards(callback: (opened: KeyboardName[]) => void): Unsubscribe;
+}
+
+export interface RecordedView {
+  project: ProjectView;
+  leftOut: string;
 }
 
 export interface TransportView {
@@ -519,6 +524,6 @@ export const tauriBridge: Bridge = {
   setApiKey: (key) => invoke<void>("set_api_key", { key }),
   onPlayhead: (callback) => subscribe<Tick>("playhead", callback),
   onTransport: (callback) => subscribe<TransportView>("transport", callback),
-  onRecorded: (callback) => subscribe<ProjectView>("recorded", callback),
+  onRecorded: (callback) => subscribe<RecordedView>("recorded", callback),
   onKeyboards: (callback) => subscribe<KeyboardName[]>("keyboards", callback),
 };

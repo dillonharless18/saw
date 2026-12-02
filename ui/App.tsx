@@ -49,6 +49,7 @@ import { DiscardProposalDialog } from "./DiscardProposalDialog";
 import { useAskingSwitch } from "./useAskingSwitch";
 import { useDiscardQuestion } from "./useDiscardQuestion";
 import { useOpenedKeyboards } from "./useOpenedKeyboards";
+import { RECORDING_REFUSALS, whyRecordingIsRefused } from "./recordRefusal";
 import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
 import { acceptedStep, isPickedAlready, pickedTracks } from "./chat/entries";
@@ -84,6 +85,7 @@ import {
   type TransportView,
   type Bridge,
   type ClipId,
+  isAudioTrack,
   isBringBackRefused,
   NOTHING_SELECTED,
   type Selected,
@@ -221,8 +223,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const [wantedTrack, setWantedTrack] = useState<number | null>(null);
   const shown = useMemo(() => (whole ? showTrack(whole, wantedTrack) : null), [whole, wantedTrack]);
   const { project, trackId: shownTrack, pads, onDrumTrack, proposal } = onScreenOf(shown);
-  const latest = useRef({ whole, shownTrack });
-  latest.current = { whole, shownTrack };
+  const keyboards = useOpenedKeyboards(bridge);
+  const latest = useRef({ whole, shownTrack, onDrumTrack, keyboards });
+  latest.current = { whole, shownTrack, onDrumTrack, keyboards };
   const [playheadTick, setPlayheadTick] = useState(0);
   const [picked, setPicked] = useState<Selected>(NOTHING_SELECTED);
   const selectNotes = useCallback((notes: NoteRef[]) => setPicked({ notes }), []);
@@ -450,8 +453,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   useEffect(() => bridge.onTransport(setTransport), [bridge]);
 
-  const keyboards = useOpenedKeyboards(bridge);
-
   useEffect(() => {
     bridge.trackShowing(shownTrack).catch((error) => console.error("could not tell the keyboard which track shows:", error));
   }, [bridge, shownTrack]);
@@ -461,8 +462,18 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   }, [bridge]);
 
   const record = useCallback(() => {
-    const { shownTrack } = latest.current;
+    const { whole, shownTrack, onDrumTrack, keyboards } = latest.current;
     if (shownTrack === null) return;
+    const showing = whole?.tracks.find((track) => track.id === shownTrack);
+    const refusal = whyRecordingIsRefused({
+      proposalOpen: Boolean(whole?.proposal),
+      audio: showing !== undefined && isAudioTrack(showing),
+      drums: onDrumTrack,
+      input: "keys",
+      keyboards,
+    });
+    if (refusal) return setNotice(refusal);
+    setNotice(clearedIfStartsWith(...RECORDING_REFUSALS));
     bridge.record(shownTrack).catch((error) => console.error("could not start recording:", error));
   }, [bridge]);
 
@@ -501,7 +512,14 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [followChange],
   );
 
-  useEffect(() => bridge.onRecorded(showChangeMadeElsewhere), [bridge, showChangeMadeElsewhere]);
+  useEffect(
+    () =>
+      bridge.onRecorded(({ project, leftOut }) => {
+        showChangeMadeElsewhere(project);
+        if (leftOut) setNotice(leftOut);
+      }),
+    [bridge, showChangeMadeElsewhere],
+  );
 
   const chooseTrack = useCallback((trackId: number) => {
     if (trackId === latest.current.shownTrack) return;

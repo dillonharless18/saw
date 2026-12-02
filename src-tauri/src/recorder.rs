@@ -1,8 +1,9 @@
 use std::convert::Infallible;
 use std::thread;
 
-use saw_core::{Note, Session, TrackId};
+use saw_core::{Note, PassJoined, Session, TrackId};
 use saw_engine::{Recorded, RecordedNote, RecordedNotes};
+use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::keyboard::keys_go_to;
@@ -10,6 +11,13 @@ use crate::reporter::REPORT_INTERVAL;
 use crate::{AppState, ProjectView, lock, play_session};
 
 const RECORDED_EVENT: &str = "recorded";
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RecordedView {
+    project: ProjectView,
+    left_out: String,
+}
 
 #[tauri::command]
 pub(crate) fn record(state: tauri::State<'_, AppState>, track_id: u32) -> Result<(), String> {
@@ -39,16 +47,16 @@ fn hand_over_each_take(app: &AppHandle, mut recorded: RecordedNotes) -> Result<I
     let mut gathering = Vec::new();
     loop {
         thread::sleep(REPORT_INTERVAL);
-        for project in takes_handed_over(&app.state::<AppState>(), &mut gathering, &mut recorded)? {
-            let _ = app.emit(RECORDED_EVENT, &project);
+        for recorded_view in takes_handed_over(&app.state::<AppState>(), &mut gathering, &mut recorded)? {
+            let _ = app.emit(RECORDED_EVENT, &recorded_view);
         }
     }
 }
 
-fn takes_handed_over(state: &AppState, gathering: &mut Vec<RecordedNote>, recorded: &mut RecordedNotes) -> Result<Vec<ProjectView>, String> {
+fn takes_handed_over(state: &AppState, gathering: &mut Vec<RecordedNote>, recorded: &mut RecordedNotes) -> Result<Vec<RecordedView>, String> {
     let (still_gathering, ended) = takes_ended(std::mem::take(gathering), recorded.by_ref());
     *gathering = still_gathering;
-    let joined: Vec<Option<ProjectView>> = ended.iter().map(|take| take_joined(state, take)).collect::<Result<_, _>>()?;
+    let joined: Vec<Option<RecordedView>> = ended.iter().map(|take| take_joined(state, take)).collect::<Result<_, _>>()?;
     Ok(joined.into_iter().flatten().collect())
 }
 
@@ -63,7 +71,7 @@ fn takes_ended(gathering: Vec<RecordedNote>, drained: impl Iterator<Item = Recor
     })
 }
 
-fn take_joined(state: &AppState, take: &[RecordedNote]) -> Result<Option<ProjectView>, String> {
+fn take_joined(state: &AppState, take: &[RecordedNote]) -> Result<Option<RecordedView>, String> {
     let Some(track) = state.keys.take_ended() else { return Ok(None) };
     let played = played_on(track, take);
     if played.is_empty() {
@@ -73,7 +81,7 @@ fn take_joined(state: &AppState, take: &[RecordedNote]) -> Result<Option<Project
     let joined = session.record_pass(track, &played);
     play_session(state, &session)?;
     match joined {
-        Ok(_) => Ok(Some(ProjectView::of(&session))),
+        Ok(PassJoined { left_out, .. }) => Ok(Some(RecordedView { project: ProjectView::of(&session), left_out: left_out.in_words() })),
         Err(refused) => {
             eprintln!("a take of {} notes was not kept: {refused}", played.len());
             Ok(None)
@@ -177,7 +185,7 @@ mod tests {
             loudest
         }
 
-        fn hand_over(&mut self) -> Vec<ProjectView> {
+        fn hand_over(&mut self) -> Vec<RecordedView> {
             self.run(BLOCK_FRAMES);
             takes_handed_over(&self.state, &mut self.gathering, &mut self.recorded).unwrap()
         }
@@ -310,6 +318,29 @@ mod tests {
         assert_eq!(recording.hand_over().len(), 0);
         assert_eq!(recording.state.keys.recording(), None, "the take is over");
         assert_eq!(recording.state.session.lock().unwrap().undo().unwrap(), None, "no step to undo");
+    }
+
+    #[test]
+    fn a_take_with_notes_past_the_project_end_hands_over_how_many_were_left_out_and_why() {
+        let recording = Recording::of_two_synths_with_the_second_muted();
+        recording.record_the_track_showing(0);
+        let end = recording.state.session.lock().unwrap().project().length_ticks();
+        let track = recording.tracks[0];
+        let take = [RecordedNote { track, ..recorded(C4, 0) }, RecordedNote { track, ..recorded(E4, end) }, RecordedNote { track, ..recorded(G4, end + BEAT) }];
+
+        let handed = take_joined(&recording.state, &take).unwrap().expect("the take is handed over");
+
+        assert_eq!(handed.left_out, "2 notes were left out: 2 past the project's end.");
+        assert_eq!(recording.notes_on(0), vec![(C4, 0, BEAT)]);
+    }
+
+    #[test]
+    fn a_take_with_nothing_left_out_hands_over_no_words() {
+        let recording = Recording::of_two_synths_with_the_second_muted();
+        recording.record_the_track_showing(0);
+        let take = [RecordedNote { track: recording.tracks[0], ..recorded(C4, 0) }];
+
+        assert_eq!(take_joined(&recording.state, &take).unwrap().expect("the take is handed over").left_out, "");
     }
 
     #[test]

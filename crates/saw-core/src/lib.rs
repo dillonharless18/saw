@@ -798,6 +798,7 @@ mod sound;
 mod notation;
 mod picks;
 mod quantise;
+mod recorded;
 mod scale;
 mod session;
 mod saved_set_aside;
@@ -817,6 +818,7 @@ pub use mix::{REST_VOLUME, TrackSetting};
 pub use sound::{AUDIO_WORD, PADS, Pad, SOUNDS, Sound, TrackKind};
 pub use picks::Picks;
 pub use notation::{BadLine, NotesError, RegionError, quoted_name};
+pub use recorded::{LeftOut, PassJoined};
 pub use scale::{Key, NoSuchKey, SCALES, Scale};
 pub use transform::{ClipEdge, Transform, TransformError, TransformTarget};
 pub use session::{

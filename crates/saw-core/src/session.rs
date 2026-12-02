@@ -4,6 +4,7 @@ use std::time::SystemTime;
 
 use crate::commands::{BarSpan, clip_at_bars_words, clip_name_as_given, span_words, split_in_words};
 use crate::cut::Cut;
+use crate::recorded::{JoiningPass, PassJoined, pass_commands};
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
 use crate::change::rows_in_words;
@@ -1485,6 +1486,12 @@ impl Session {
         self.end_drag();
         let closes = self.closes_the_proposal(Some(commands.as_slice()), why_it_closes);
         self.take_step(closes, |history, project| history.apply(project, commands))
+    }
+
+    pub fn record_pass(&mut self, track: TrackId, played: &[Note]) -> Result<PassJoined, CommandError> {
+        let JoiningPass { commands, left_out } = pass_commands(&self.project, track, played)?;
+        let added = if commands.is_empty() { Vec::new() } else { self.edit(commands)? };
+        Ok(PassJoined { added, left_out })
     }
 
     pub fn undo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {

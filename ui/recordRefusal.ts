@@ -1,7 +1,5 @@
 import type { KeyboardName, RecordInput } from "./bridge";
 
-export type { RecordInput };
-
 export interface RecordingAsked {
   proposalOpen: boolean;
   audio: boolean;

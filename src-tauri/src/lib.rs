@@ -781,10 +781,11 @@ fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBu
     let mut session = lock(&state.session, "session")?;
     let mut where_saved = lock(&state.where_saved, "where saved")?;
     let mut engine = lock(&state.engine, "engine")?;
+    let mut voice = lock(&state.voice, "voice")?;
     *session = replacement;
     *where_saved = WhereSaved::from(folder);
     state.keys.take_ended();
-    lock(&state.voice, "voice")?.drop_the_take();
+    voice.drop_the_take();
     engine.stop();
     engine.load(Sequence::from_project(&session.audible(), state.sample_rate));
     engine.seek(0);

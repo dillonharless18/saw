@@ -51,7 +51,7 @@ import { useDiscardQuestion } from "./useDiscardQuestion";
 import { useOpenedKeyboards } from "./useOpenedKeyboards";
 import { RECORDING_REFUSALS, whyRecordingIsRefused } from "./recordRefusal";
 import { RecordInputSwitch } from "./RecordInputSwitch";
-import { MIC_REFUSED, NO_MICROPHONE, USE_HEADPHONES, VOICE_NOTICES, headphonesToBeTold } from "./voiceNotices";
+import { MIC_REFUSED, NO_MICROPHONE, USE_HEADPHONES, VOICE_NOTICES, forgetHeadphonesTold, headphonesTold, rememberHeadphonesTold } from "./voiceNotices";
 import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
 import { acceptedStep, isPickedAlready, pickedTracks } from "./chat/entries";
@@ -133,6 +133,9 @@ const takesARecordInput = (whole: ProjectView, shownTrack: TrackId | null, onDru
   const showing = whole.tracks.find((track) => track.id === shownTrack);
   return showing !== undefined && !isAudioTrack(showing) && !onDrumTrack;
 };
+
+const recordsVoice = (whole: ProjectView, shownTrack: TrackId | null, onDrumTrack: boolean) =>
+  whole.recordInput === "voice" && takesARecordInput(whole, shownTrack, onDrumTrack);
 
 const transportWords = ({ playing, recording }: TransportView) => (recording ? "Recording" : playing ? "Playing" : "Stopped");
 
@@ -478,17 +481,26 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     const refusal = whyRecordingIsRefused({ proposalOpen: Boolean(whole?.proposal), audio, drums: onDrumTrack, input, keyboards });
     if (refusal) return setNotice(refusal);
     setNotice(clearedIfStartsWith(...RECORDING_REFUSALS, ...VOICE_NOTICES));
-    const hums = input === "voice" && !audio && !onDrumTrack;
+    const hums = whole !== null && recordsVoice(whole, shownTrack, onDrumTrack);
     bridge
       .record(shownTrack)
       .then((answer) => {
-        if (answer === "noMicrophone") setNotice(NO_MICROPHONE);
-        else if (hums && headphonesToBeTold()) setNotice(USE_HEADPHONES);
+        if (answer === "noMicrophone") return setNotice(NO_MICROPHONE);
+        if (!hums || headphonesTold()) return;
+        rememberHeadphonesTold();
+        setNotice(USE_HEADPHONES);
       })
       .catch((error) => console.error("could not start recording:", error));
   }, [bridge]);
 
-  useEffect(() => bridge.onMicRefused(() => setNotice(MIC_REFUSED)), [bridge]);
+  useEffect(
+    () =>
+      bridge.onMicRefused(() => {
+        forgetHeadphonesTold();
+        setNotice(MIC_REFUSED);
+      }),
+    [bridge],
+  );
 
   const followChange = useCallback((project: ProjectView, pickTrack: TrackToShow) => {
     const { whole: was, shownTrack } = latest.current;

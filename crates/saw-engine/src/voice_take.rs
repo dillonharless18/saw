@@ -14,10 +14,10 @@ struct Pass {
     samples: Vec<f32>,
 }
 
-pub fn sung_in_frames(blocks: &[CapturedBlock], mic_rate: u32, anchors: &[WhenHeard], cycle: Range<u64>) -> Vec<PlacedSungNote> {
+pub fn sung_in_frames(blocks: &[CapturedBlock], mic_rate: u32, anchors: &[WhenHeard], cycle: Range<u64>) -> Vec<Vec<PlacedSungNote>> {
     let Some(output_rate) = anchors.first().map(|anchor| anchor.sample_rate) else { return Vec::new() };
     let rates = Rates { mic: mic_rate, output: output_rate };
-    passes(blocks, anchors, &cycle, rates).iter().flat_map(|pass| placed(pass, rates)).collect()
+    passes(blocks, anchors, &cycle, rates).iter().map(|pass| placed(pass, rates)).collect()
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -127,7 +127,7 @@ mod tests {
         let take = [silence(0.25), sine(A3_HZ, 0.5), silence(0.25)].concat();
         let anchors = [anchor(0.0, output_frames(1.0))];
 
-        let sung = sung_in_frames(&in_blocks(&take), MIC_RATE, &anchors, NO_CYCLE);
+        let sung = sung_in_frames(&in_blocks(&take), MIC_RATE, &anchors, NO_CYCLE).concat();
 
         assert_eq!(sung.len(), 1, "{sung:?}");
         assert_near(&sung[0], output_frames(1.25), A3);
@@ -139,22 +139,22 @@ mod tests {
         let take = [silence(0.25), sine(A3_HZ, 0.5), silence(0.25)].concat();
         let anchors = [anchor(0.5, output_frames(1.5))];
 
-        let sung = sung_in_frames(&in_blocks(&take), MIC_RATE, &anchors, NO_CYCLE);
+        let sung = sung_in_frames(&in_blocks(&take), MIC_RATE, &anchors, NO_CYCLE).concat();
 
         assert_near(&sung[0], output_frames(1.25), A3);
     }
 
     #[test]
-    fn a_hum_across_a_cycle_wrap_is_heard_as_two_passes_each_placed_in_the_cycle() {
+    fn a_hum_across_a_cycle_wrap_is_two_passes_each_heard_and_placed_in_the_cycle_on_its_own() {
         let cycle = 0..output_frames(2.0);
         let take = [silence(0.5), sine(A3_HZ, 0.4), silence(0.3), sine(E4_HZ, 0.4), silence(0.4)].concat();
         let anchors = [anchor(0.0, output_frames(1.0)), anchor(1.5, output_frames(0.5))];
 
-        let sung = sung_in_frames(&in_blocks(&take), MIC_RATE, &anchors, cycle);
+        let passes = sung_in_frames(&in_blocks(&take), MIC_RATE, &anchors, cycle);
 
-        assert_eq!(sung.len(), 2, "{sung:?}");
-        assert_near(&sung[0], output_frames(1.5), A3);
-        assert_near(&sung[1], output_frames(0.2), E4);
+        assert_eq!(passes.iter().map(Vec::len).collect::<Vec<_>>(), vec![1, 1], "{passes:?}");
+        assert_near(&passes[0][0], output_frames(1.5), A3);
+        assert_near(&passes[1][0], output_frames(0.2), E4);
     }
 
     #[test]
@@ -164,7 +164,7 @@ mod tests {
         blocks.drain(10..20);
         let anchors = [anchor(0.0, 0)];
 
-        let sung = sung_in_frames(&blocks, MIC_RATE, &anchors, NO_CYCLE);
+        let sung = sung_in_frames(&blocks, MIC_RATE, &anchors, NO_CYCLE).concat();
 
         assert_eq!(sung.len(), 1, "{sung:?}");
         assert_near(&sung[0], output_frames(0.5), A3);
@@ -172,6 +172,6 @@ mod tests {
 
     #[test]
     fn with_no_anchor_nothing_can_be_placed() {
-        assert_eq!(sung_in_frames(&in_blocks(&sine(A3_HZ, 0.5)), MIC_RATE, &[], NO_CYCLE), vec![]);
+        assert_eq!(sung_in_frames(&in_blocks(&sine(A3_HZ, 0.5)), MIC_RATE, &[], NO_CYCLE), Vec::<Vec<PlacedSungNote>>::new());
     }
 }

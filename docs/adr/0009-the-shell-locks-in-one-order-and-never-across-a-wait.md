@@ -40,6 +40,17 @@ wait on any of this.
   then takes the engine. `replace_session` takes the keyboard's lock
   under the three it holds, only to drop the take running; nothing takes
   the engine or the session under the keyboard's lock.
+- The voice's lock (the mic seam and the hum running, plugins-and-voice
+  04) is taken last, under any of the others, and nothing is taken under
+  it but the keyboard's lock, when `record` lets go of a take whose mic
+  did not open. `replace_session` takes it with the three before it
+  changes anything. The recorder takes the engine and lets it go before
+  it takes the voice's lock to gather the mic, and lets that go before
+  it stops a take the mic refused. When a hum ends, the recorder takes
+  it out under the voice's lock alone, copies the project under the
+  session alone, and hears the hum holding neither. `record` and
+  `mic_name` hold it while the device is opened or named, which is
+  short; whether macOS's first mic prompt blocks the open is a hand check.
 - No lock is held across a wait. Saving and opening are async commands,
   because their panels block: they never run on the main thread and never
   hold a lock while a panel is up. A save copies the project and its save

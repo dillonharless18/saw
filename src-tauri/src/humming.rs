@@ -78,17 +78,22 @@ impl Voice {
         Heard::RefusedJustNow
     }
 
-    pub(crate) fn end(&mut self, project: &Project, track: TrackId, sample_rate: u32) -> Option<HumEnded> {
-        let mut hum = self.take.take()?;
-        hum.blocks.extend(hum.listening.read());
-        if hum.refused {
-            return Some(HumEnded::Refused);
+    pub(crate) fn end(&mut self) -> Option<Hum> {
+        self.take.take()
+    }
+}
+
+impl Hum {
+    pub(crate) fn ended(mut self, project: &Project, track: TrackId, sample_rate: u32) -> HumEnded {
+        self.blocks.extend(self.listening.read());
+        let mic_rate = self.listening.info().sample_rate;
+        self.listening.close();
+        if self.refused {
+            return HumEnded::Refused;
         }
-        let mic_rate = hum.listening.info().sample_rate;
-        hum.listening.close();
-        let sung = sung_in_frames(&hum.blocks, mic_rate, &hum.anchors, cycle_frames(project, sample_rate));
-        let notes = track_of(project, track).map(|track| hummed_pass(&sung, sample_rate, project, track, false)).unwrap_or_default();
-        Some(HumEnded::Sung(notes))
+        let passes = sung_in_frames(&self.blocks, mic_rate, &self.anchors, cycle_frames(project, sample_rate));
+        let Some(track) = track_of(project, track) else { return HumEnded::Sung(Vec::new()) };
+        HumEnded::Sung(passes.iter().flat_map(|sung| hummed_pass(sung, sample_rate, project, track, false)).collect())
     }
 }
 

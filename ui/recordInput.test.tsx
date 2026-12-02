@@ -124,6 +124,18 @@ describe("R with Voice", () => {
     expect(notice()).toBeNull();
   });
 
+  it("advises headphones again after a first Voice take the mic refused", async () => {
+    const { bridge, user } = await renderApp(onVoice);
+    await user.keyboard("r");
+    await screen.findByText(USE_HEADPHONES);
+
+    await act(async () => bridge.emitMicRefused());
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await user.keyboard("r");
+
+    expect(await screen.findByText(USE_HEADPHONES)).toBeTruthy();
+  });
+
   it("does not advise headphones for a keys take", async () => {
     const { user } = await renderApp();
 

@@ -69,7 +69,10 @@ is decided here and not yet built.
   its capture moment, from the latest anchor at or before it, folded
   back into the cycle when that line runs past the cycle's end. Where a
   block lands behind the one before it (a wrap or a seek), a new pass
-  begins; each pass is heard on its own (`saw_engine::sung_in_frames`).
+  begins; each pass is heard and turned into notes on its own
+  (`saw_engine::sung_in_frames`, then `hummed_pass` per pass), so one
+  pass's notes never cut another's, and its tuning, octave and
+  velocities are its own.
   The end-of-pass markers are not needed to split the hum, since the
   anchors already say where every pass began.
 - **One undo step for the whole take, as a keyboard take.** A keyboard

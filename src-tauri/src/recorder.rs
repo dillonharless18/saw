@@ -114,9 +114,13 @@ fn takes_ended(gathering: Vec<RecordedNote>, drained: impl Iterator<Item = Recor
 
 fn take_joined(state: &AppState, take: &[RecordedNote]) -> Result<Option<HandedOver>, String> {
     let Some(track) = state.keys.take_ended() else { return Ok(None) };
-    let hummed = {
-        let session = lock(&state.session, "session")?;
-        lock(&state.voice, "voice")?.end(session.project(), track, state.sample_rate)
+    let hum = lock(&state.voice, "voice")?.end();
+    let hummed = match hum {
+        Some(hum) => {
+            let project = lock(&state.session, "session")?.project().clone();
+            Some(hum.ended(&project, track, state.sample_rate))
+        }
+        None => None,
     };
     let played = match hummed {
         Some(HumEnded::Refused) => return Ok(Some(HandedOver::MicRefused)),

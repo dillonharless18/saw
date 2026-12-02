@@ -5,7 +5,7 @@ export const VOICE_NOTICES = [MIC_REFUSED, NO_MICROPHONE, USE_HEADPHONES];
 
 export const HEADPHONES_TOLD = "saw.headphonesTold";
 
-type Remembered = Pick<Storage, "getItem" | "setItem">;
+type Remembered = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 function appStorage(): Remembered | null {
   try {
@@ -15,12 +15,26 @@ function appStorage(): Remembered | null {
   }
 }
 
-export function headphonesToBeTold(remembered: Remembered | null = appStorage()): boolean {
+export function headphonesTold(remembered: Remembered | null = appStorage()): boolean {
   try {
-    if (remembered === null || remembered.getItem(HEADPHONES_TOLD) !== null) return false;
-    remembered.setItem(HEADPHONES_TOLD, "yes");
-    return true;
+    return remembered === null || remembered.getItem(HEADPHONES_TOLD) !== null;
   } catch {
-    return false;
+    return true;
+  }
+}
+
+export function forgetHeadphonesTold(remembered: Remembered | null = appStorage()) {
+  try {
+    remembered?.removeItem(HEADPHONES_TOLD);
+  } catch {
+    return;
+  }
+}
+
+export function rememberHeadphonesTold(remembered: Remembered | null = appStorage()) {
+  try {
+    remembered?.setItem(HEADPHONES_TOLD, "yes");
+  } catch {
+    return;
   }
 }

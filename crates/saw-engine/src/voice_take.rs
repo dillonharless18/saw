@@ -10,15 +10,14 @@ const PASS_BREAK_DIVISOR: u64 = 10;
 const LATELY_DIVISOR: u32 = 10;
 
 #[derive(Debug, Clone, PartialEq)]
-struct Pass {
+pub struct SungPass {
     start_frame: u64,
     samples: Vec<f32>,
+    rates: Rates,
 }
 
 pub fn sung_in_frames(blocks: &[CapturedBlock], mic_rate: u32, anchors: &[WhenHeard], cycle: Range<u64>) -> Vec<Vec<PlacedSungNote>> {
-    let Some(output_rate) = anchors.first().map(|anchor| anchor.sample_rate) else { return Vec::new() };
-    let rates = Rates { mic: mic_rate, output: output_rate };
-    passes(blocks, anchors, &cycle, rates).iter().map(|pass| placed(pass, rates)).collect()
+    passes_sung(blocks, mic_rate, anchors, cycle).iter().map(SungPass::heard).collect()
 }
 
 pub fn heard_lately(blocks: &[CapturedBlock], mic_rate: u32) -> Heard {
@@ -28,7 +27,12 @@ pub fn heard_lately(blocks: &[CapturedBlock], mic_rate: u32) -> Heard {
     hear_latest(&lately, mic_rate)
 }
 
-#[derive(Debug, Clone, Copy)]
+pub fn passes_sung(blocks: &[CapturedBlock], mic_rate: u32, anchors: &[WhenHeard], cycle: Range<u64>) -> Vec<SungPass> {
+    let Some(output_rate) = anchors.first().map(|anchor| anchor.sample_rate) else { return Vec::new() };
+    passes(blocks, anchors, &cycle, Rates { mic: mic_rate, output: output_rate })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Rates {
     mic: u32,
     output: u32,
@@ -44,36 +48,38 @@ impl Rates {
     }
 }
 
-fn placed(pass: &Pass, rates: Rates) -> Vec<PlacedSungNote> {
-    hear(&pass.samples, rates.mic)
-        .into_iter()
-        .map(|SungNote { start, length, pitch, loudness }| PlacedSungNote {
-            start_frame: pass.start_frame + rates.as_output_frames(start),
-            end_frame: pass.start_frame + rates.as_output_frames(start + length),
-            pitch,
-            loudness,
-        })
-        .collect()
+impl SungPass {
+    pub fn heard(&self) -> Vec<PlacedSungNote> {
+        hear(&self.samples, self.rates.mic)
+            .into_iter()
+            .map(|SungNote { start, length, pitch, loudness }| PlacedSungNote {
+                start_frame: self.start_frame + self.rates.as_output_frames(start),
+                end_frame: self.start_frame + self.rates.as_output_frames(start + length),
+                pitch,
+                loudness,
+            })
+            .collect()
+    }
+
+    fn end(&self) -> u64 {
+        self.start_frame + self.rates.as_output_frames(self.samples.len())
+    }
 }
 
-fn passes(blocks: &[CapturedBlock], anchors: &[WhenHeard], cycle: &Range<u64>, rates: Rates) -> Vec<Pass> {
+fn passes(blocks: &[CapturedBlock], anchors: &[WhenHeard], cycle: &Range<u64>, rates: Rates) -> Vec<SungPass> {
     let most_out_of_step = u64::from(rates.output) / PASS_BREAK_DIVISOR;
-    blocks.iter().fold(Vec::new(), |mut passes: Vec<Pass>, block| {
+    blocks.iter().fold(Vec::new(), |mut passes: Vec<SungPass>, block| {
         let frame = frame_heard_at(anchors, block.captured_at, cycle);
         match passes.last_mut() {
-            Some(pass) if frame.abs_diff(end_of(pass, rates)) <= most_out_of_step => {
-                let gap = frame.saturating_sub(end_of(pass, rates));
+            Some(pass) if frame.abs_diff(pass.end()) <= most_out_of_step => {
+                let gap = frame.saturating_sub(pass.end());
                 pass.samples.extend(std::iter::repeat_n(0.0, rates.as_mic_samples(gap)));
                 pass.samples.extend_from_slice(&block.samples);
             }
-            _ => passes.push(Pass { start_frame: frame, samples: block.samples.clone() }),
+            _ => passes.push(SungPass { start_frame: frame, samples: block.samples.clone(), rates }),
         }
         passes
     })
-}
-
-fn end_of(pass: &Pass, rates: Rates) -> u64 {
-    pass.start_frame + rates.as_output_frames(pass.samples.len())
 }
 
 fn frame_heard_at(anchors: &[WhenHeard], moment: Moment, cycle: &Range<u64>) -> u64 {

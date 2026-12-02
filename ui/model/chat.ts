@@ -26,6 +26,8 @@ export type Outcome =
 
 export const MAX_TURNS = 8;
 
+const roomForAnotherRound = (roundsSoFar: number) => roundsSoFar < MAX_TURNS;
+
 export const NOT_RUN = "Not run: the user stopped the reply.";
 
 export function stoppedNote(seenOfStoppedTurn: string): string {
@@ -166,7 +168,7 @@ export async function ask(
   signal?: AbortSignal,
 ): Promise<Exchange> {
   const messages: ModelMessage[] = [...history, { role: "user", text: question }];
-  for (let turns = 0; turns < MAX_TURNS; turns++) {
+  for (let rounds = 0; roomForAnotherRound(rounds); rounds++) {
     if (isStopped(signal)) return stoppedExchange(messages, "");
     const next = nextAfter(await streamOneTurn(setup, messages, onEvent, signal), isStopped(signal));
     if (next.kind !== "runTools") return exchangeEndedBy(next, history, messages);

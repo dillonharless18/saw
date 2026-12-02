@@ -337,12 +337,14 @@ struct ClipView {
 #[serde(rename_all = "camelCase")]
 enum ClipKindView {
     Midi,
+    Audio,
 }
 
 impl From<&ClipContent> for ClipKindView {
     fn from(content: &ClipContent) -> Self {
         match content {
             ClipContent::Midi { .. } => ClipKindView::Midi,
+            ClipContent::Audio(_) => ClipKindView::Audio,
         }
     }
 }
@@ -1469,6 +1471,20 @@ mod tests {
             );
         }
         assert_eq!(view["tracks"].as_array().map(Vec::len), Some(project.tracks().len()));
+    }
+
+    #[test]
+    fn an_audio_clip_reaches_the_page_as_audio_with_no_file() {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
+        let bar = project.time_signature().ticks_per_bar();
+        let source = saw_core::AudioSource { file: "audio/take.wav".to_string(), start_frame: 0, frames: 96_000, rate: 48_000 };
+        let take = project.add_clip(Clip::audio(bar, source).named("take 2"));
+        project.place_clip(vocals, take, 0);
+
+        let clips = page_json(ProjectView::of(&Session::new(project)))["tracks"][0]["clips"].clone();
+
+        assert_eq!(clips, serde_json::json!([{ "id": take.0, "name": "take 2", "startTick": 0, "lengthTicks": bar, "endTick": bar, "kind": "audio" }]));
     }
 
     #[test]

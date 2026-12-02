@@ -9,7 +9,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
 use crate::{
-    Clip, ClipContent, ClipId, ClipPlacement, GlideTime, Key, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
+    AudioSource, Clip, ClipContent, ClipId, ClipPlacement, GlideTime, Key, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
     Project, REST_VOLUME, RecordInput, Sound, TimeSignature, Track, TrackId, TrackKind,
 };
 
@@ -188,10 +188,38 @@ struct ClipFile {
     id: u32,
     #[serde(default)]
     name: Option<String>,
+    #[serde(default, skip_serializing_if = "ClipKindFile::is_midi")]
+    kind: ClipKindFile,
     length_ticks: u64,
-    notes: Vec<NoteFile>,
-    next_note_id: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    notes: Option<Vec<NoteFile>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    next_note_id: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    file: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    start_frame: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    frames: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rate: Option<u32>,
 }
+
+#[derive(Serialize, Deserialize, Default, PartialEq, Eq, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum ClipKindFile {
+    #[default]
+    Midi,
+    Audio,
+}
+
+impl ClipKindFile {
+    fn is_midi(&self) -> bool {
+        *self == ClipKindFile::Midi
+    }
+}
+
+const MAX_AUDIO_RATE: u32 = 768_000;
 
 #[derive(Serialize, Deserialize)]
 struct NoteFile {
@@ -285,12 +313,32 @@ impl From<&ClipPlacement> for PlacementFile {
 
 impl From<&(ClipId, Clip)> for ClipFile {
     fn from((id, clip): &(ClipId, Clip)) -> Self {
-        ClipFile {
+        let named = ClipFile {
             id: id.0,
             name: Some(clip.name().to_string()),
+            kind: ClipKindFile::Midi,
             length_ticks: clip.length_ticks,
-            notes: clip.notes().iter().map(NoteFile::from).collect(),
-            next_note_id: clip.next_note_id,
+            notes: None,
+            next_note_id: None,
+            file: None,
+            start_frame: None,
+            frames: None,
+            rate: None,
+        };
+        match &clip.content {
+            ClipContent::Midi { notes } => ClipFile {
+                notes: Some(notes.iter().map(NoteFile::from).collect()),
+                next_note_id: Some(clip.next_note_id),
+                ..named
+            },
+            ClipContent::Audio(source) => ClipFile {
+                kind: ClipKindFile::Audio,
+                file: Some(source.file.clone()),
+                start_frame: Some(source.start_frame),
+                frames: Some(source.frames),
+                rate: Some(source.rate),
+                ..named
+            },
         }
     }
 }
@@ -890,6 +938,11 @@ impl TrackFile {
 
     fn check_kind_holds_its_clips(&self, kind: TrackKind, placed: &[&Clip]) -> Result<(), StorageError> {
         match kind {
+            TrackKind::Instrument(_) if let Some(audio) = placed.iter().find(|clip| clip.audio_source().is_some()) => Err(damaged(format!(
+                "instrument track \"{}\" places the audio clip \"{}\"",
+                self.name,
+                audio.name()
+            ))),
             TrackKind::Instrument(sound) => self.check_sound_plays_every_note(sound, placed),
             TrackKind::Audio if placed.iter().any(|clip| matches!(clip.content, ClipContent::Midi { .. })) => {
                 Err(damaged(format!("audio track \"{}\" places a clip of notes", self.name)))
@@ -935,15 +988,74 @@ impl ClipFile {
         if self.length_ticks < 1 {
             return Err(damaged(format!("clip {clip} has no length")));
         }
-        let notes = notes_in_order(clip, self.notes)?;
-        check_note_counter(clip, self.next_note_id, notes.last().map_or(0, |(id, _)| id.0))?;
-        Ok(Clip {
-            name: crate::clip_name(saved_name_or(self.name.as_deref(), its_track)),
-            length_ticks: self.length_ticks,
-            content: ClipContent::Midi { notes },
-            next_note_id: self.next_note_id,
-        })
+        let name = crate::clip_name(saved_name_or(self.name.as_deref(), its_track));
+        let length_ticks = self.length_ticks;
+        let (content, next_note_id) = match self.kind {
+            ClipKindFile::Midi => self.into_notes()?,
+            ClipKindFile::Audio => (ClipContent::Audio(self.into_audio_source()?), 1),
+        };
+        Ok(Clip { name, length_ticks, content, next_note_id })
     }
+
+    fn says_where_its_audio_is(&self) -> bool {
+        self.file.is_some() || self.start_frame.is_some() || self.frames.is_some() || self.rate.is_some()
+    }
+
+    fn into_notes(self) -> Result<(ClipContent, u32), StorageError> {
+        let clip = self.id;
+        if self.says_where_its_audio_is() {
+            return Err(damaged(format!("clip {clip} holds notes and also says where its audio is")));
+        }
+        let (Some(saved), Some(next_note_id)) = (self.notes, self.next_note_id) else {
+            return Err(damaged(format!("clip {clip} has no notes list")));
+        };
+        let notes = notes_in_order(clip, saved)?;
+        check_note_counter(clip, next_note_id, notes.last().map_or(0, |(id, _)| id.0))?;
+        Ok((ClipContent::Midi { notes }, next_note_id))
+    }
+
+    fn into_audio_source(self) -> Result<AudioSource, StorageError> {
+        let clip = self.id;
+        if self.notes.is_some() || self.next_note_id.is_some() {
+            return Err(damaged(format!("audio clip {clip} holds notes")));
+        }
+        let missing = |field: &str| damaged(format!("audio clip {clip} has no {field}"));
+        let source = AudioSource {
+            file: self.file.ok_or_else(|| missing("file"))?,
+            start_frame: self.start_frame.ok_or_else(|| missing("start_frame"))?,
+            frames: self.frames.ok_or_else(|| missing("frames"))?,
+            rate: self.rate.ok_or_else(|| missing("rate"))?,
+        };
+        check_audio_source(clip, &source)?;
+        Ok(source)
+    }
+}
+
+fn check_audio_source(clip: u32, source: &AudioSource) -> Result<(), StorageError> {
+    if !is_inside_the_project_folder(&source.file) {
+        return Err(damaged(format!("audio clip {clip} names a file that is not inside the project folder")));
+    }
+    if source.frames < 1 {
+        return Err(damaged(format!("audio clip {clip} has no frames")));
+    }
+    if !(1..=MAX_AUDIO_RATE).contains(&source.rate) {
+        return Err(damaged(format!(
+            "audio clip {clip} has a rate of {}, which is not from 1 to {MAX_AUDIO_RATE} a second",
+            source.rate
+        )));
+    }
+    if source.start_frame.checked_add(source.frames).is_none() {
+        return Err(damaged(format!("audio clip {clip} ends past the last frame there can be")));
+    }
+    Ok(())
+}
+
+fn is_inside_the_project_folder(file: &str) -> bool {
+    !file.is_empty() && file.split('/').all(is_a_plain_part)
+}
+
+fn is_a_plain_part(part: &str) -> bool {
+    !part.is_empty() && part != "." && part != ".." && !part.contains(['\\', ':'])
 }
 
 fn notes_in_order(clip: u32, saved: Vec<NoteFile>) -> Result<Vec<(NoteId, Note)>, StorageError> {

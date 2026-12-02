@@ -133,6 +133,15 @@ pub struct NoteRef {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ClipContent {
     Midi { notes: Vec<(NoteId, Note)> },
+    Audio(AudioSource),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AudioSource {
+    pub file: String,
+    pub start_frame: u64,
+    pub frames: u64,
+    pub rate: u32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -183,6 +192,22 @@ impl Clip {
         }
     }
 
+    pub fn audio(length_ticks: u64, source: AudioSource) -> Self {
+        Self {
+            name: String::new(),
+            length_ticks,
+            next_note_id: 1,
+            content: ClipContent::Audio(source),
+        }
+    }
+
+    pub fn audio_source(&self) -> Option<&AudioSource> {
+        match &self.content {
+            ClipContent::Midi { .. } => None,
+            ClipContent::Audio(source) => Some(source),
+        }
+    }
+
     pub fn named(self, name: &str) -> Self {
         Self { name: clip_name(name), ..self }
     }
@@ -198,17 +223,28 @@ impl Clip {
     pub fn notes(&self) -> &[(NoteId, Note)] {
         match &self.content {
             ClipContent::Midi { notes } => notes,
+            ClipContent::Audio(_) => &[],
         }
     }
 
-    fn notes_mut(&mut self) -> &mut Vec<(NoteId, Note)> {
+    fn notes_mut(&mut self) -> Option<&mut Vec<(NoteId, Note)>> {
         match &mut self.content {
-            ClipContent::Midi { notes } => notes,
+            ClipContent::Midi { notes } => Some(notes),
+            ClipContent::Audio(_) => None,
         }
     }
 
     pub(crate) fn split_at(&self, played: Range<u64>, clip_tick: u64) -> (Clip, Clip) {
-        self.split_notes_at(played, clip_tick)
+        match self.content {
+            ClipContent::Midi { .. } => self.split_notes_at(played, clip_tick),
+            ClipContent::Audio(_) => self.split_audio_at(played, clip_tick),
+        }
+    }
+
+    fn split_audio_at(&self, played: Range<u64>, clip_tick: u64) -> (Clip, Clip) {
+        let first = Clip { length_ticks: clip_tick - played.start, ..self.clone() };
+        let second = Clip { length_ticks: played.end - clip_tick, ..self.clone() };
+        (first, second)
     }
 
     fn split_notes_at(&self, played: Range<u64>, clip_tick: u64) -> (Clip, Clip) {
@@ -225,7 +261,7 @@ impl Clip {
 
     pub(crate) fn with_notes_later_by(&self, ticks: u64) -> Clip {
         let mut later = self.clone();
-        for (_, note) in later.notes_mut() {
+        for (_, note) in later.notes_mut().into_iter().flatten() {
             note.start_tick += ticks;
         }
         later
@@ -239,11 +275,11 @@ impl Clip {
         self.next_note_id < MAX_COUNTER
     }
 
-    fn insert_note(&mut self, note: Note) -> NoteId {
+    fn insert_note(&mut self, note: Note) -> Option<NoteId> {
         let id = NoteId(self.next_note_id);
+        self.notes_mut()?.push((id, note));
         self.next_note_id += 1;
-        self.notes_mut().push((id, note));
-        id
+        Some(id)
     }
 
     fn place_of_note(&self, id: NoteId) -> Option<usize> {
@@ -256,20 +292,26 @@ impl Clip {
 
     fn note_mut(&mut self, id: NoteId) -> Option<&mut Note> {
         let place = self.place_of_note(id)?;
-        Some(&mut self.notes_mut()[place].1)
+        Some(&mut self.notes_mut()?[place].1)
     }
 
     fn remove_notes(&mut self, ids: &HashSet<NoteId>) {
-        self.notes_mut().retain(|(id, _)| !ids.contains(id));
+        if let Some(notes) = self.notes_mut() {
+            notes.retain(|(id, _)| !ids.contains(id));
+        }
     }
 
     fn restore_notes(&mut self, mut restored: Vec<(NoteId, Note)>) {
         restored.sort_unstable_by_key(|(id, _)| *id);
-        if let Some((last, _)) = restored.last() {
-            self.next_note_id = self.next_note_id.max(last.0 + 1);
+        let last_restored = restored.last().map(|(last, _)| last.0 + 1);
+        let Some(notes) = self.notes_mut() else {
+            return;
+        };
+        let kept = std::mem::take(notes);
+        *notes = merged_in_id_order(kept, restored);
+        if let Some(after_the_last) = last_restored {
+            self.next_note_id = self.next_note_id.max(after_the_last);
         }
-        let kept = std::mem::take(self.notes_mut());
-        *self.notes_mut() = merged_in_id_order(kept, restored);
     }
 }
 
@@ -1048,10 +1090,22 @@ mod tests {
     fn a_change_through_notes_mut_is_what_notes_shows() {
         let mut clip = Clip::midi(BAR, vec![note(C4, 0), note(E4, BEAT)]);
 
-        clip.notes_mut()[0].1.pitch = D4;
-        clip.notes_mut().retain(|(id, _)| *id != NoteId(2));
+        clip.notes_mut().expect("a clip of notes")[0].1.pitch = D4;
+        clip.notes_mut().expect("a clip of notes").retain(|(id, _)| *id != NoteId(2));
 
         assert_eq!(clip.notes(), &[(NoteId(1), note(D4, 0))]);
+    }
+
+    #[test]
+    fn an_audio_clip_takes_no_notes_and_keeps_its_note_counter() {
+        let source = super::AudioSource { file: "take.wav".to_string(), start_frame: 0, frames: 48_000, rate: 48_000 };
+        let mut clip = Clip::audio(BAR, source.clone());
+
+        assert_eq!(clip.insert_note(note(C4, 0)), None);
+        clip.restore_notes(vec![(NoteId(5), note(C4, 0))]);
+
+        assert!(clip.notes().is_empty());
+        assert_eq!(clip, Clip::audio(BAR, source));
     }
 
     #[test]
@@ -1060,7 +1114,7 @@ mod tests {
 
         clip.restore_notes(vec![(NoteId(5), note(D4, 2 * BEAT))]);
 
-        assert_eq!(clip.insert_note(note(C4, 3 * BEAT)), NoteId(6));
+        assert_eq!(clip.insert_note(note(C4, 3 * BEAT)), Some(NoteId(6)));
     }
 
     fn four_four() -> Project {

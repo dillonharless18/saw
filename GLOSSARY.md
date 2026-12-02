@@ -40,6 +40,10 @@ _Avoid_: Portamento, slide time, legato time
 
 ### Clips
 
+**Audio clip**:
+A clip that plays part of an audio file in the project folder, instead of holding notes. It lives only on an audio track, stays on its bars and plays at the file's own speed whatever the tempo. It is saved with `"kind": "audio"`, the file's path inside the project folder, and the frames it plays; Claude is told its name and bars, never the file. The code holds it as `ClipContent::Audio(AudioSource)`.
+_Avoid_: Region, sample clip, wave clip
+
 **Audio track**:
 A track that holds audio and no notes, beside the instrument tracks that play their notes with a sound. It has no sound, starts with no clip, and stays empty until audio is imported; no clip of notes is ever made on it. The code holds a track's kind as `TrackKind`, and the page and Claude name an audio track by the word `audio` where a sound's word would go.
 _Avoid_: Sample track, recording track, wave track

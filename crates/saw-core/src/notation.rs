@@ -72,9 +72,10 @@ fn marked_if_audio(track: &Track) -> String {
     if track.takes_notes() { String::new() } else { format!(" ({AN_AUDIO_TRACK})") }
 }
 
-fn kind_in_words(kind: TrackKind) -> String {
+fn kind_in_words(kind: TrackKind, holds_clips: bool) -> String {
     match kind {
         TrackKind::Instrument(sound) => sound_in_words(sound),
+        TrackKind::Audio if holds_clips => format!("{AN_AUDIO_TRACK}: it holds no notes"),
         TrackKind::Audio => format!("{AN_AUDIO_TRACK}: it holds no notes and stays empty until audio is imported"),
     }
 }
@@ -146,6 +147,16 @@ fn clip_bars_in_words(span: &Range<u64>, ticks_per_bar: u64) -> String {
 struct HeardClip<'a> {
     name: &'a str,
     heard: Range<u64>,
+    audio: bool,
+}
+
+const UNHEARD_BY_CLAUDE: &str = "(you cannot hear or read audio)";
+
+fn audio_clip_bars_in_words(span: &Range<u64>, ticks_per_bar: u64) -> String {
+    match bars_covered(span, ticks_per_bar) {
+        (first, last) if first == last => format!("plays bar {first}"),
+        (first, last) => format!("plays bars {first} to {last}"),
+    }
 }
 
 impl HeardClip<'_> {
@@ -155,13 +166,16 @@ impl HeardClip<'_> {
 }
 
 fn clip_in_words(clip: &HeardClip, ticks_per_bar: u64) -> String {
+    if clip.audio {
+        return format!("audio clip {} {} {UNHEARD_BY_CLAUDE}", quoted_name(clip.name), audio_clip_bars_in_words(&clip.heard, ticks_per_bar));
+    }
     format!("{} {}", quoted_name(clip.name), clip_bars_in_words(&clip.heard, ticks_per_bar))
 }
 
 fn clips_in_words(clips: &[HeardClip], ticks_per_bar: u64, project_ticks: u64) -> String {
     match clips {
         [] => "no clips".to_string(),
-        [only] if only.heard == (0..project_ticks) => format!("one clip, {} every bar", quoted_name(only.name)),
+        [only] if !only.audio && only.heard == (0..project_ticks) => format!("one clip, {} every bar", quoted_name(only.name)),
         [only] => format!("one clip, {}", clip_in_words(only, ticks_per_bar)),
         many => format!(
             "{} clips, {}",
@@ -463,7 +477,8 @@ impl Project {
             .find_map(|track| Some((track, self.clips_on(track).into_iter().find(|on| on.placement.clip == clip)?)))?;
         let (first, last) = bars_covered(&on.placement.ticks_played(on.clip.length_ticks), self.time_signature.ticks_per_bar());
         let covered = bars(first as u32, last as u32);
-        Some(format!("clip {} on {}, {covered}", quoted_name(on.clip.name()), quoted_name(&track.name)))
+        let (kind, unheard) = if on.clip.audio_source().is_some() { ("audio clip", format!(" {UNHEARD_BY_CLAUDE}")) } else { ("clip", String::new()) };
+        Some(format!("{kind} {} on {}, {covered}{unheard}", quoted_name(on.clip.name()), quoted_name(&track.name)))
     }
 
     fn by_track(&self, notes: &[TimelineNote], scope: &str) -> String {
@@ -526,7 +541,8 @@ impl Project {
         let counts = bar_counts(notes.iter().filter(|n| n.track == track.id).map(|n| n.start_tick / bar + 1));
         let said_of_it = said_of(track, any_soloed);
         let clips = self.clips_of(track, self.whole_project());
-        format!("{} ({}{said_of_it}): {clips}; {counts}\n", quoted_name(&track.name), kind_in_words(track.kind))
+        let kind = kind_in_words(track.kind, !track.placements.is_empty());
+        format!("{} ({kind}{said_of_it}): {clips}; {counts}\n", quoted_name(&track.name))
     }
 
     fn whole_project(&self) -> Range<u64> {
@@ -537,7 +553,7 @@ impl Project {
         let clips: Vec<HeardClip> = self
             .clips_on(track)
             .into_iter()
-            .map(|on| HeardClip { name: on.clip.name(), heard: on.heard })
+            .map(|on| HeardClip { name: on.clip.name(), heard: on.heard, audio: on.clip.audio_source().is_some() })
             .filter(|clip| clip.reaches_into(&touching))
             .collect();
         clips_in_words(&clips, self.time_signature.ticks_per_bar(), self.length_ticks())
@@ -840,7 +856,7 @@ mod tests {
     }
 
     fn named_clips(named: &[(&'static str, std::ops::Range<u64>)]) -> String {
-        let clips: Vec<HeardClip> = named.iter().map(|(name, heard)| HeardClip { name, heard: heard.clone() }).collect();
+        let clips: Vec<HeardClip> = named.iter().map(|(name, heard)| HeardClip { name, heard: heard.clone(), audio: false }).collect();
         clips_in_words(&clips, BAR, EIGHT_BARS)
     }
 

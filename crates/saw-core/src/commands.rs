@@ -280,6 +280,7 @@ pub enum CommandError {
     AudioTrack(NoNotesOnAudio),
     NotesOnAudio { clip: String, track: String },
     NotesOffTheKit { clip: String, track: String },
+    AudioOnAnInstrument { clip: String, track: String },
     AudioTrackHasNoSound { name: String },
     NoGlide { name: String, plays: Option<Sound> },
     BadGlideTime { ms: u64 },
@@ -360,6 +361,12 @@ impl fmt::Display for CommandError {
             CommandError::NotesOnAudio { clip, track } => write!(
                 f,
                 "the clip {} holds notes, and {} is an audio track, which holds audio alone; move it to a track that plays notes",
+                quoted_name(clip),
+                quoted_name(track)
+            ),
+            CommandError::AudioOnAnInstrument { clip, track } => write!(
+                f,
+                "the clip {} is audio, and {} is an instrument track, which holds notes alone; move it to an audio track",
                 quoted_name(clip),
                 quoted_name(track)
             ),
@@ -1126,6 +1133,10 @@ impl Project {
             let (clip, track) = names();
             return Err(CommandError::NotesOnAudio { clip, track });
         };
+        if moving.audio_source().is_some() {
+            let (clip, track) = names();
+            return Err(CommandError::AudioOnAnInstrument { clip, track });
+        }
         if !moving.notes().iter().all(|(_, note)| sound.plays(note.pitch)) {
             let (clip, track) = names();
             return Err(CommandError::NotesOffTheKit { clip, track });
@@ -1597,7 +1608,8 @@ impl Project {
         }
         let clip_start = placement.to_clip(on_timeline.start_tick, clip.length_ticks).expect("clip_at found the tick inside its clip");
         let note = Note { start_tick: clip_start, ..on_timeline };
-        let id = clip.insert_note(keep_note_rules(note, &placement.clip_ticks(clip.length_ticks), sound, None, NoteChange::Add)?);
+        let kept = keep_note_rules(note, &placement.clip_ticks(clip.length_ticks), sound, None, NoteChange::Add)?;
+        let id = clip.insert_note(kept).expect("a clip on a track that plays notes holds notes");
         let added = vec![NoteRef {
             clip: placement.clip,
             note: id,

@@ -104,7 +104,7 @@ export interface TrackView {
 
 export type ClipId = number;
 
-export type ClipKind = "midi";
+export type ClipKind = "midi" | "audio";
 
 export interface ClipView {
   id: ClipId;

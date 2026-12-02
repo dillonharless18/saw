@@ -35,8 +35,8 @@ changing.
   (`end`), wants tools run (`tools`), ran out of output (`truncated`),
   declined (`refused`), or something else (`other`). The chat runs the
   tools only for `tools` with at least one call, reports `truncated`
-  and `refused` as such without acting on the turn, and takes `end` and
-  `other` as the answer.
+  and `refused` as such without acting on the turn, and takes `end`,
+  `other` and a `tools` stop with no calls as the answer.
 - **`streamTurn` fails only with a `ModelError`,** whose `kind` (`auth`,
   `rateLimit`, `network` or `other`) says what went wrong and whose
   message is fit to show the user. The adapter turns every failure of
@@ -53,8 +53,8 @@ changing.
   text it already streamed stops counting, the finished turn last, and
   its own record of the turn in `raw`.
 - The chat's tests and the page's tests play the model through fake
-  providers (`ui/testing/scriptedProvider.ts` and the ones in the chat
-  tests), so they never reach Anthropic; `ui/model/claudeProvider.test.ts`
+  providers (`ui/testing/scriptedProvider.ts` and the ones written in
+  `ui/chat/*.test.tsx`), so they never reach Anthropic; `ui/model/claudeProvider.test.ts`
   pins what the Claude adapter sends and what it makes of the replies.
 - What one provider can say that the seam has no word for (its own
   stop reasons, its stream's other events) is dropped at the adapter or

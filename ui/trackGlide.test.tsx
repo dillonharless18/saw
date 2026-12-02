@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -68,7 +68,7 @@ describe("a bass track's glide field", () => {
     expect(bassGlide().value).toBe("120");
     await pressKey("z", { metaKey: true });
     expect(bridge.undoCalls).toBe(1);
-    expect(bassGlide().value).toBe("50");
+    await waitFor(() => expect(bassGlide().value).toBe("50"));
   });
 
   it("steps by 10 ms with the arrow keys, sending each step", async () => {

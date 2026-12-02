@@ -21,6 +21,9 @@ export const AUDIO: Sound = "audio";
 
 export const isAudioTrack = (track: Pick<TrackView, "sound">): boolean => track.sound === AUDIO;
 
+export const playsOneNoteAtATime = (track: Pick<TrackView, "sound">, sounds: readonly SoundView[]): boolean =>
+  sounds.some((sound) => sound.id === track.sound && sound.oneNoteAtATime);
+
 export type Velocity = number;
 
 export type FaderLevel = number;

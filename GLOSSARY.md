@@ -32,6 +32,12 @@ _Avoid_: Loop, lap, round
 Everything recorded from R to Stop, every pass of it. The engine marks its end with an end-of-take marker where the last pass ends, and the take joins the track it was recorded onto as one undo step.
 _Avoid_: Recording (for the notes), session
 
+### Sounds
+
+**Glide time**:
+How long a track whose sound plays one note at a time takes to slide its pitch into a note that starts before the one before it ends: a whole number of milliseconds from 0 to 1000, 50 at first, 0 for no slide. Each track keeps its own, even while its sound plays chords; setting it is an undo step. The code calls it `GlideTime`, the file `glide_ms`, and change_track's set_glide gives it as `amount`.
+_Avoid_: Portamento, slide time, legato time
+
 ### Clips
 
 **Audio track**:

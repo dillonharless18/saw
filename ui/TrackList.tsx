@@ -1,7 +1,8 @@
 import { useState } from "react";
 
-import { AUDIO, isAudioTrack, type Sound, type SoundView, type TrackSetting, type TrackView } from "./bridge";
+import { AUDIO, isAudioTrack, playsOneNoteAtATime, type Sound, type SoundView, type TrackSetting, type TrackView } from "./bridge";
 import { Fader } from "./Fader";
+import { MOST_GLIDE_MS } from "./model/toolRequests";
 import { NameBox, renamedUnlessKept } from "./NameBox";
 import { NumberField } from "./NumberField";
 
@@ -182,10 +183,6 @@ function TrackSound({ track, sounds, onSound, onGlide }: TrackSoundProps) {
   );
 }
 
-const playsOneNoteAtATime = (track: TrackView, sounds: readonly SoundView[]) =>
-  sounds.some((sound) => sound.id === track.sound && sound.oneNoteAtATime);
-
-const MOST_GLIDE_MS = 1000;
 const WHOLE_MS = /^\d+$/;
 const GLIDE_STEP_MS = 10;
 

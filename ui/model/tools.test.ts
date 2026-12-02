@@ -686,8 +686,8 @@ describe("the change_track tool", () => {
     expect(bridge.trackChanges).toEqual([]);
   });
 
-  it("passes on the core's worded refusal of set_glide on a track that plays chords or an audio track", async () => {
-    const tracks = [track(1, "Synth"), track(2, "Vocals", { sound: "audio", clips: [] })];
+  it("passes on the core's worded refusal of set_glide on a track that plays chords, a drum kit or an audio track", async () => {
+    const tracks = [track(1, "Synth"), track(2, "Vocals", { sound: "audio", clips: [] }), track(3, "Drums", { sound: "drums" })];
     const { run } = tool(createFakeBridge({ ...emptyProject, tracks }));
 
     await expect(run(call({ operation: "set_glide", track: "Synth", amount: 200 }))).rejects.toThrow(
@@ -695,6 +695,9 @@ describe("the change_track tool", () => {
     );
     await expect(run(call({ operation: "set_glide", track: "Vocals", amount: 200 }))).rejects.toThrow(
       '"Vocals" is an audio track, so it has no glide time to set',
+    );
+    await expect(run(call({ operation: "set_glide", track: "Drums", amount: 200 }))).rejects.toThrow(
+      '"Drums" plays Drums, which does not play one note at a time, so it has no glide time to set',
     );
   });
 

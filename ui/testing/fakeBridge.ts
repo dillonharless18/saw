@@ -48,7 +48,7 @@ import type {
   WhySetAside,
   WriteResult,
 } from "../bridge";
-import { AUDIO } from "../bridge";
+import { AUDIO, playsOneNoteAtATime } from "../bridge";
 
 export const REST_VOLUME = 1;
 
@@ -370,7 +370,7 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
     const gliding = tracks.find(named(change.track));
     if (!gliding) throw `nothing was changed: there is no track named "${change.track}".`;
     if (gliding.sound === AUDIO) throw `nothing was changed: "${change.track}" is an audio track, so it has no glide time to set`;
-    if (!SOUNDS.some((sound) => sound.id === gliding.sound && sound.oneNoteAtATime)) {
+    if (!playsOneNoteAtATime(gliding, SOUNDS)) {
       throw `nothing was changed: "${change.track}" plays ${soundName(gliding.sound)}, which does not play one note at a time, so it has no glide time to set`;
     }
     return {

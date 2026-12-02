@@ -613,7 +613,7 @@ export function setViewRequest(input: unknown): Checked<ViewChange> {
       "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid " +
         `(${Object.keys(STEP_TICKS).join(", ")}, or "${UNCHANGED}"), show_start_bar with show_end_bar (whole numbers from 1 ` +
         `in order, or both 0), select ("${UNCHANGED}", "none", "bars" with select_start_bar and ` +
-        `select_end_bar, and select_pitches to keep to some pitches or pads, "clip" with select_start_bar alone, or "notes" with select_notes naming them, one per line), record_input ("keys", "voice", or "${UNCHANGED}"), and ` +
+        `select_end_bar, and select_pitches naming the pitches or pads to keep to, separated by commas, or "" for every pitch; "clip" with select_start_bar alone; or "notes" with select_notes naming them, one per line; select_pitches is "" unless select is "bars"), record_input ("keys", "voice", or "${UNCHANGED}"), and ` +
         `key_snap ("on", "off", or "${UNCHANGED}").`,
     );
   }

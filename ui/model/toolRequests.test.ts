@@ -406,7 +406,9 @@ describe("what set_view's input asks for", () => {
       { select: "notes", select_notes: "3.2.240 C5", select_pitches: "C5" },
       { select: "bars", select_start_bar: 3, select_end_bar: 3, select_pitches: 3 },
     ]) {
-      expect(refusalOf(setViewRequest({ ...LEAVE, ...wrong })), JSON.stringify(wrong)).toMatch(/^INVALID_INPUT: set_view takes at least one of track/);
+      const refusal = refusalOf(setViewRequest({ ...LEAVE, ...wrong }));
+      expect(refusal, JSON.stringify(wrong)).toMatch(/^INVALID_INPUT: set_view takes at least one of track/);
+      expect(refusal, JSON.stringify(wrong)).toContain('select_pitches is "" unless select is "bars"');
     }
   });
 

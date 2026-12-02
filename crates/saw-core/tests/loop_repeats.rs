@@ -229,6 +229,20 @@ fn the_notes_starting_in_bars_of_a_loop_are_its_clips_notes_once_and_never_a_rep
     assert_eq!(over_its_repeats_only, Ok(vec![]));
 }
 
+#[test]
+fn pitches_named_in_bars_a_loop_only_repeats_are_refused_saying_the_notes_heard_there_are_repeats() {
+    let looped = looping_over_eight_bars();
+    let p = looped.session.project();
+
+    let refused = p.notes_starting_in(looped.track, BAR_5..BAR_6, "C4").expect_err("bar 5 only repeats the riff");
+
+    assert_eq!(
+        refused.to_string(),
+        "no C4 starts in bar 5 of \"Keys\", so there is nothing to select there; the notes heard there are a loop's repeats, \
+         and a note can be selected only in the bars its clip itself plays. Name those bars"
+    );
+}
+
 fn too_many_heard(notes_in_the_clip: u64) -> CommandError {
     CommandError::TooManyNotesHeard { heard: notes_in_the_clip * TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_999_BARS_OF_32_16 }
 }

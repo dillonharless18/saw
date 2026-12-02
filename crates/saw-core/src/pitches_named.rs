@@ -3,7 +3,7 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::commands::{CommandError, span_words};
-use crate::notation::{pitch_in_words, pitch_or_pad, quoted_name};
+use crate::notation::{pad_in_two_words, pitch_in_words, pitch_or_pad, quoted_name};
 use crate::session::notes_starting_in;
 use crate::{NoteRef, Project, Sound, TimelineNote, Track, TrackId};
 
@@ -19,7 +19,7 @@ pub struct BadName {
 pub enum NotesStartingInError {
     Track(CommandError),
     Names(Vec<BadName>),
-    NoneThere { track: String, bars: String, asked: Vec<String>, there: Vec<String> },
+    NoneThere { track: String, bars: String, asked: Vec<String>, there: Vec<String>, repeats_heard: bool },
 }
 
 impl fmt::Display for NotesStartingInError {
@@ -27,12 +27,16 @@ impl fmt::Display for NotesStartingInError {
         match self {
             NotesStartingInError::Track(refused) => refused.fmt(f),
             NotesStartingInError::Names(names) => {
-                writeln!(f, "{} of the names is not a pitch or pad here, so nothing is selected. {PITCHES_APART}.", names.len())?;
+                writeln!(f, "names that are not a pitch or pad here: {}, so nothing is selected. {PITCHES_APART}.", names.len())?;
                 names.iter().try_for_each(|bad| writeln!(f, "`{}`: {}", bad.name, bad.problem))
             }
-            NotesStartingInError::NoneThere { track, bars, asked, there } => {
+            NotesStartingInError::NoneThere { track, bars, asked, there, repeats_heard } => {
                 write!(f, "no {} starts in {bars} of {}, so there is nothing to select there; ", asked.join(" or "), quoted_name(track))?;
-                if there.is_empty() { write!(f, "no notes start there at all") } else { write!(f, "what starts there: {}", there.join(", ")) }
+                match (there.is_empty(), repeats_heard) {
+                    (false, _) => write!(f, "what starts there: {}. Name one of those, or other bars", there.join(", ")),
+                    (true, true) => write!(f, "the notes heard there are a loop's repeats, and a note can be selected only in the bars its clip itself plays. Name those bars"),
+                    (true, false) => write!(f, "no notes start there at all. Name other bars"),
+                }
             }
         }
     }
@@ -55,12 +59,23 @@ impl Pitches {
     }
 }
 
-fn names_in(text: &str) -> Vec<String> {
-    text.split(',').map(|name| name.split_whitespace().collect::<Vec<_>>().join("-")).filter(|name| !name.is_empty()).collect()
+fn names_in(text: &str) -> Vec<&str> {
+    text.split(',').map(str::trim).filter(|name| !name.is_empty()).collect()
 }
 
-fn pitches_of(names: Vec<String>, sound: Sound) -> Result<BTreeSet<u8>, Vec<BadName>> {
-    let (read, bad): (Vec<_>, Vec<_>) = names.into_iter().map(|name| pitch_or_pad(&name, sound).map_err(|problem| BadName { name, problem })).partition(Result::is_ok);
+fn as_one_word(name: &str, sound: Sound) -> String {
+    match name.split_whitespace().collect::<Vec<_>>()[..] {
+        [first, second] => pad_in_two_words(first, second, sound).unwrap_or_else(|| name.to_string()),
+        _ => name.to_string(),
+    }
+}
+
+fn pitches_of(names: Vec<&str>, sound: Sound) -> Result<BTreeSet<u8>, Vec<BadName>> {
+    let (read, bad): (Vec<_>, Vec<_>) = names
+        .into_iter()
+        .map(|written| as_one_word(written, sound))
+        .map(|name| pitch_or_pad(&name, sound).map_err(|problem| BadName { name, problem }))
+        .partition(Result::is_ok);
     if bad.is_empty() { Ok(read.into_iter().filter_map(Result::ok).collect()) } else { Err(bad.into_iter().filter_map(Result::err).collect()) }
 }
 
@@ -92,9 +107,10 @@ impl Project {
     fn none_there(&self, track: &Track, ticks: Range<u64>, (asked, sound): (&BTreeSet<u8>, Sound), there: &[TimelineNote]) -> NotesStartingInError {
         NotesStartingInError::NoneThere {
             track: track.name.clone(),
-            bars: span_words(&self.bars_of(ticks)),
+            bars: span_words(&self.bars_of(ticks.clone())),
             asked: pitches_in_words(asked.iter().copied(), sound),
             there: pitches_in_words(there.iter().map(|note| note.pitch), sound),
+            repeats_heard: self.heard_notes_on(track).any(|heard| heard.repeat && ticks.contains(&heard.note.start_tick)),
         }
     }
 }

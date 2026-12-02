@@ -293,6 +293,12 @@ impl fmt::Display for NoNotesOnAudio {
     }
 }
 
+impl CommandError {
+    pub(crate) fn is_about_no_one_note(&self) -> bool {
+        matches!(self, CommandError::TooManyNotesHeard { .. })
+    }
+}
+
 impl fmt::Display for CommandError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

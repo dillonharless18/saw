@@ -2,7 +2,7 @@ use std::ops::Range;
 use std::time::SystemTime;
 
 use saw_core::{
-    BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, CycleAsked, Key, KeyChange, MixChange, NoteRef, NotesWrite, Picked, ProjectSettings, Proposal, Session, SettingsChange, Track, TrackChange, TrackId, Transform,
+    AUDIO_WORD, BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, CycleAsked, Key, KeyChange, MixChange, NoteRef, NotesWrite, Picked, ProjectSettings, Proposal, Session, SettingsChange, Track, TrackChange, TrackId, Transform,
     TransformTarget, Variation, open_proposal_set_aside_in_words, quoted_name,
 };
 use serde::{Deserialize, Serialize};
@@ -328,25 +328,29 @@ impl TrackChangeDto {
         }
     }
 
-    fn adds_a_track(&self) -> bool {
-        matches!(self, TrackChangeDto::Add { .. })
+    fn said_of_the_track_added(&self) -> Option<&'static str> {
+        match self {
+            TrackChangeDto::Add { sound, .. } if sound == AUDIO_WORD => Some(NEW_AUDIO_TRACK_STAYS_EMPTY),
+            TrackChangeDto::Add { .. } => Some(NEW_TRACK_HAS_NO_NOTES),
+            _ => None,
+        }
     }
 }
 
 const NEW_TRACK_HAS_NO_NOTES: &str =
     " It has no notes yet: propose some with write_notes, naming the track as it is named here.";
 
-fn track_change_summary(made: &SettingsChange, added_a_track: bool) -> String {
-    let mut summary = done_words(&made.changes);
-    if added_a_track {
-        summary.push_str(NEW_TRACK_HAS_NO_NOTES);
-    }
+const NEW_AUDIO_TRACK_STAYS_EMPTY: &str =
+    " It is an audio track: it holds no notes and stays empty until audio is imported, so write no notes on it.";
+
+fn track_change_summary(made: &SettingsChange, said_of_the_track_added: Option<&str>) -> String {
+    let summary = done_words(&made.changes) + said_of_the_track_added.unwrap_or_default();
     summary + &open_proposal_set_aside_in_words(made.proposal_set_aside)
 }
 
 fn track_changed(session: &mut Session, change: &TrackChangeDto) -> Result<(String, SettingsChange), String> {
     let made = session.change_track(change.as_asked()).map_err(|e| e.to_string())?;
-    Ok((track_change_summary(&made, change.adds_a_track()), made))
+    Ok((track_change_summary(&made, change.said_of_the_track_added()), made))
 }
 
 #[tauri::command]
@@ -1124,7 +1128,7 @@ mod tests {
     fn a_change_to_the_tracks_from_the_model_becomes_the_cores() {
         let add = track_change(r#"{"type":"add","name":null,"sound":"bass"}"#);
         assert_eq!(add.as_asked(), TrackChange::Add { name: None, sound: "bass" });
-        assert!(add.adds_a_track());
+        assert_eq!(add.said_of_the_track_added(), Some(NEW_TRACK_HAS_NO_NOTES));
         let duplicate = track_change(r#"{"type":"duplicate","track":"Bass","name":"Bass 2"}"#);
         assert_eq!(duplicate.as_asked(), TrackChange::Duplicate { track: "Bass", name: Some("Bass 2") });
         let rename = track_change(r#"{"type":"rename","track":"Synth","name":"Lead"}"#);
@@ -1133,26 +1137,48 @@ mod tests {
         assert_eq!(delete.as_asked(), TrackChange::Delete { track: "Synth" });
         let set_sound = track_change(r#"{"type":"setSound","track":"Synth","sound":"drums"}"#);
         assert_eq!(set_sound.as_asked(), TrackChange::SetSound { track: "Synth", sound: "drums" });
-        assert!(![duplicate, rename, delete, set_sound].iter().any(TrackChangeDto::adds_a_track));
+        assert!([duplicate, rename, delete, set_sound].iter().all(|change| change.said_of_the_track_added().is_none()));
     }
 
     #[test]
     fn a_track_change_summary_says_a_new_track_has_no_notes_yet() {
         assert_eq!(
-            track_change_summary(&settings_change(&["Added the track \"Bass\""], None), true),
+            track_change_summary(&settings_change(&["Added the track \"Bass\""], None), Some(NEW_TRACK_HAS_NO_NOTES)),
             "Done: Added the track \"Bass\". It took effect at once; the user sees it in the chat and can undo it. \
              It has no notes yet: propose some with write_notes, naming the track as it is named here."
         );
         assert_eq!(
-            track_change_summary(&settings_change(&["Renamed"], None), false),
+            track_change_summary(&settings_change(&["Renamed"], None), None),
             "Done: Renamed. It took effect at once; the user sees it in the chat and can undo it."
         );
     }
 
     #[test]
+    fn an_audio_track_added_by_the_model_is_said_to_stay_empty_and_takes_no_write() {
+        let mut session = demo_session();
+        let add = track_change(r#"{"type":"add","name":null,"sound":"audio"}"#);
+
+        let (summary, _) = track_changed(&mut session, &add).unwrap();
+        let written = notes_written(&mut session, &notes_write("Audio", 1, "1.1.000 C4 1/4 v100", None, None));
+
+        assert_eq!(
+            summary,
+            "Done: Added the track \"Audio\" (an audio track). It took effect at once; the user sees it in the chat and can \
+             undo it. It is an audio track: it holds no notes and stays empty until audio is imported, so write no notes on it."
+        );
+        assert_eq!(
+            written,
+            Err("nothing was written: \"Audio\" is an audio track: it holds no notes, so it stays empty until audio is \
+                 imported; write the notes on another track, or add one"
+                .to_string())
+        );
+        assert!(session.proposal().is_none());
+    }
+
+    #[test]
     fn a_track_change_summary_says_which_proposal_the_change_set_aside() {
         assert_eq!(
-            track_change_summary(&settings_change(&["Added the track \"Bass\""], Some(SET_ASIDE_ID)), true),
+            track_change_summary(&settings_change(&["Added the track \"Bass\""], Some(SET_ASIDE_ID)), Some(NEW_TRACK_HAS_NO_NOTES)),
             "Done: Added the track \"Bass\". It took effect at once; the user sees it in the chat and can undo it. \
              It has no notes yet: propose some with write_notes, naming the track as it is named here. \
              The proposal that was open (number 6) was set aside; the user can bring it back."
@@ -1615,7 +1641,7 @@ mod tests {
 
     fn busy_and_sparse_on_synth_and_bass() -> (Session, u32, TrackId) {
         let mut session = demo_session();
-        session.edit(vec![saw_core::Command::AddTrack { name: "Bass".to_string(), sound: saw_core::Sound::Bass }]).unwrap();
+        session.edit(vec![saw_core::Command::AddTrack { name: "Bass".to_string(), kind: saw_core::TrackKind::Instrument(saw_core::Sound::Bass) }]).unwrap();
         let bass = session.project().tracks()[1].id;
         let labelled = |track, notes, label, into| NotesWrite { variation: Some(label), into, ..NotesWrite::new(track, 1, 1, notes) };
         let id = session.write_notes(labelled("Synth", DEMO_BAR_1_REWRITE, "Busy", None)).unwrap().id;

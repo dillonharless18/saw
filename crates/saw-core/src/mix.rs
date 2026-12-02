@@ -90,7 +90,7 @@ fn level_at(volume: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::{REST_VOLUME, is_on_the_fader, is_silent, level_at, set_reporting_change};
-    use crate::{Sound, Track, TrackId};
+    use crate::{Sound, Track, TrackId, TrackKind};
 
     #[test]
     fn the_fader_runs_from_silent_to_rest_and_a_nan_is_nowhere_on_it() {
@@ -110,7 +110,7 @@ mod tests {
 
     #[test]
     fn the_model_is_told_the_faders_position_as_a_whole_percentage_with_rest_at_100() {
-        let at = |volume| Track { volume, ..Track::new(TrackId(1), "Synth", Sound::Synth) }.volume_percent();
+        let at = |volume| Track { volume, ..Track::new(TrackId(1), "Synth", TrackKind::Instrument(Sound::Synth)) }.volume_percent();
 
         assert_eq!(at(REST_VOLUME), 100);
         assert_eq!(at(0.5), 50);
@@ -129,7 +129,7 @@ mod tests {
 
     #[test]
     fn a_track_is_silent_when_muted_or_when_another_is_soloed_and_it_is_not() {
-        let track = |muted, soloed| Track { muted, soloed, ..Track::new(TrackId(1), "Synth", Sound::Synth) };
+        let track = |muted, soloed| Track { muted, soloed, ..Track::new(TrackId(1), "Synth", TrackKind::Instrument(Sound::Synth)) };
 
         assert!(!is_silent(&track(false, false), false));
         assert!(is_silent(&track(true, false), false));

@@ -1,7 +1,7 @@
 mod common;
 
 use common::{C4, E4, QUARTER, project_with};
-use saw_core::{Command, CommandError, Hearing, Note, NotesWrite, PickError, Picked, PickedRow, Session, Sound, TrackId};
+use saw_core::{Command, CommandError, Hearing, Note, NotesWrite, PickError, Picked, PickedRow, Session, Sound, TrackId, TrackKind};
 
 const G4: u8 = 67;
 
@@ -37,7 +37,7 @@ fn three_variations_on_four_tracks() -> FourTracks {
     let (p, synth) = project_with(vec![Note::new(C4, 0, QUARTER, 100)]);
     let mut s = Session::new(p);
     for (name, sound) in [("Bass", Sound::Bass), ("Drums", Sound::DrumKit), ("Keys", Sound::ElectricPiano)] {
-        s.edit(vec![Command::AddTrack { name: name.to_string(), sound }]).unwrap();
+        s.edit(vec![Command::AddTrack { name: name.to_string(), kind: TrackKind::Instrument(sound) }]).unwrap();
     }
     let [_, bass, drums, keys] = [0, 1, 2, 3].map(|place| s.project().tracks()[place].id);
     let id = write(&mut s, "Synth", ONE, None, "3.1.000 E4 1/4 v100");
@@ -170,7 +170,7 @@ fn a_pick_is_refused_for_another_proposal_a_variation_it_has_not_or_a_track_it_d
 fn a_track_added_to_the_proposal_later_takes_what_every_track_takes() {
     let (p, _) = project_with(vec![]);
     let mut s = Session::new(p);
-    s.edit(vec![Command::AddTrack { name: "Bass".to_string(), sound: Sound::Bass }]).unwrap();
+    s.edit(vec![Command::AddTrack { name: "Bass".to_string(), kind: TrackKind::Instrument(Sound::Bass) }]).unwrap();
     let bass = s.project().tracks()[1].id;
     let id = write(&mut s, "Synth", ONE, None, "3.1.000 E4 1/4 v100");
     write(&mut s, "Synth", TWO, Some(id), "3.1.000 G4 1/4 v100");
@@ -273,7 +273,7 @@ fn claude_cannot_pick_in_a_single_change_with_no_variations() {
 fn a_track_no_variation_really_changes_has_no_row_and_cannot_be_picked_for() {
     let (p, synth) = project_with(vec![Note::new(C4, 0, QUARTER, 100)]);
     let mut s = Session::new(p);
-    s.edit(vec![Command::AddTrack { name: "Bass".to_string(), sound: Sound::Bass }]).unwrap();
+    s.edit(vec![Command::AddTrack { name: "Bass".to_string(), kind: TrackKind::Instrument(Sound::Bass) }]).unwrap();
     let id = write(&mut s, "Synth", ONE, None, "3.1.000 C4 1/4 v100");
     write(&mut s, "Bass", ONE, Some(id), &bass_line("C2"));
     write(&mut s, "Bass", TWO, Some(id), &bass_line("D2"));
@@ -287,7 +287,7 @@ fn a_track_no_variation_really_changes_has_no_row_and_cannot_be_picked_for() {
 fn accepting_with_every_track_picked_from_a_variation_that_leaves_it_alone_is_refused_and_keeps_the_proposal_open() {
     let (p, _) = project_with(vec![]);
     let mut s = Session::new(p);
-    s.edit(vec![Command::AddTrack { name: "Bass".to_string(), sound: Sound::Bass }]).unwrap();
+    s.edit(vec![Command::AddTrack { name: "Bass".to_string(), kind: TrackKind::Instrument(Sound::Bass) }]).unwrap();
     let bass = s.project().tracks()[1].id;
     let synth = s.project().tracks()[0].id;
     let id = write(&mut s, "Synth", ONE, None, "3.1.000 E4 1/4 v100");

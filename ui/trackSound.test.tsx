@@ -93,9 +93,9 @@ describe("a track's sound menu", () => {
 });
 
 describe("the menu that adds a track", () => {
-  it("offers every sound, asks the core for the one chosen, shows the new track and is ready again", async () => {
+  it("offers every sound and then an audio track, asks the core for the one chosen, shows the new track and is ready again", async () => {
     const { bridge, user } = await renderApp(project);
-    expect(offered("Add track")).toEqual(SOUNDS.map((sound) => sound.name));
+    expect(offered("Add track")).toEqual([...SOUNDS.map((sound) => sound.name), "Audio"]);
 
     await user.selectOptions(menu("Add track"), "bass");
 

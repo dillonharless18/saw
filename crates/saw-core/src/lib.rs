@@ -344,7 +344,7 @@ pub const SYNTH_TRACK_NAME: &str = "Synth";
 pub struct Track {
     pub id: TrackId,
     pub name: String,
-    pub sound: Sound,
+    pub kind: TrackKind,
     pub placements: Vec<ClipPlacement>,
     pub muted: bool,
     pub soloed: bool,
@@ -355,11 +355,11 @@ pub struct Track {
 }
 
 impl Track {
-    pub(crate) fn new(id: TrackId, name: &str, sound: Sound) -> Track {
+    pub(crate) fn new(id: TrackId, name: &str, kind: TrackKind) -> Track {
         Track {
             id,
             name: name.to_string(),
-            sound,
+            kind,
             placements: Vec::new(),
             muted: false,
             soloed: false,
@@ -368,6 +368,18 @@ impl Track {
             shows_others: true,
             glide_time: GlideTime::AT_REST,
         }
+    }
+
+    pub fn sound(&self) -> Option<Sound> {
+        self.kind.sound()
+    }
+
+    pub fn takes_notes(&self) -> bool {
+        self.sound().is_some()
+    }
+
+    pub(crate) fn sound_of_notes(&self) -> Result<Sound, NoNotesOnAudio> {
+        self.sound().ok_or_else(|| NoNotesOnAudio { track: self.name.clone() })
     }
 }
 
@@ -385,14 +397,14 @@ pub struct TimelineNote {
 pub(crate) type TrackNamesInUse = Vec<String>;
 
 impl TimelineNote {
-    fn placed(track: &Track, placement: &ClipPlacement, id: NoteId, note: &Note) -> Self {
+    fn placed(track: &Track, sound: Sound, placement: &ClipPlacement, id: NoteId, note: &Note) -> Self {
         TimelineNote {
             id: NoteRef {
                 clip: placement.clip,
                 note: id,
             },
             track: track.id,
-            sound: track.sound,
+            sound,
             pitch: note.pitch,
             start_tick: placement.to_timeline(note.start_tick),
             duration_ticks: note.duration_ticks,
@@ -414,10 +426,12 @@ fn is_heard(note: &Note, clip: &Clip, placement: &ClipPlacement, project_end: u6
 }
 
 fn played_once<'a>(track: &'a Track, placement: &'a ClipPlacement, clip: &'a Clip, project_end: u64) -> impl Iterator<Item = TimelineNote> + 'a {
-    clip.notes()
-        .iter()
-        .filter(move |(_, n)| is_heard(n, clip, placement, project_end))
-        .map(move |(id, n)| TimelineNote::placed(track, placement, *id, n))
+    track.sound().into_iter().flat_map(move |sound| {
+        clip.notes()
+            .iter()
+            .filter(move |(_, n)| is_heard(n, clip, placement, project_end))
+            .map(move |(id, n)| TimelineNote::placed(track, sound, placement, *id, n))
+    })
 }
 
 fn played_with_repeats<'a>(track: &'a Track, placement: &'a ClipPlacement, clip: &'a Clip, project_end: u64) -> impl Iterator<Item = HeardNote> + 'a {
@@ -525,8 +539,12 @@ impl Project {
     }
 
     pub fn add_track_playing(&mut self, name: &str, sound: Sound) -> TrackId {
+        self.add_track_of_kind(name, TrackKind::Instrument(sound))
+    }
+
+    pub fn add_track_of_kind(&mut self, name: &str, kind: TrackKind) -> TrackId {
         let id = TrackId(self.fresh_id());
-        self.tracks.push(Track::new(id, name, sound));
+        self.tracks.push(Track::new(id, name, kind));
         id
     }
 
@@ -790,13 +808,13 @@ mod transform;
 pub use bring_back::{BringBackError, BroughtBack};
 pub use change::{Changed, KINDS_OF_CHANGE, KindCount, KindOfChange};
 pub use clock::FrameClock;
-pub use commands::{BarSpan, Command, CommandError};
+pub use commands::{BarSpan, Command, CommandError, NoNotesOnAudio};
 pub use drag::LiveSetting;
 pub use glide::{GlideTime, MAX_GLIDE_MS};
 pub use history::History;
 pub use hummed::{PlacedSungNote, hummed_pass};
 pub use mix::{REST_VOLUME, TrackSetting};
-pub use sound::{PADS, Pad, SOUNDS, Sound};
+pub use sound::{AUDIO_WORD, PADS, Pad, SOUNDS, Sound, TrackKind};
 pub use picks::Picks;
 pub use notation::{BadLine, NotesError, RegionError, quoted_name};
 pub use scale::{Key, NoSuchKey, SCALES, Scale};

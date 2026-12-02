@@ -1,7 +1,7 @@
 mod common;
 
 use common::{BAR, C4, E4, FIXTURE_CLIP_START, add_a_quarter_by_hand, four_four, project_with, refs, summary};
-use saw_core::{BarsCopy, Clip, Command, CopyError, Hearing, Note, NotesWrite, Proposal, RegionError, Session, Sound, TrackId, WriteError};
+use saw_core::{BarsCopy, Clip, Command, CopyError, Hearing, Note, NotesWrite, Proposal, RegionError, Session, Sound, TrackId, TrackKind, WriteError};
 
 const G4: u8 = 67;
 const QUARTER: u64 = 960;
@@ -625,7 +625,7 @@ fn fixture_with_empty_bass_and_drums() -> (Session, TrackId, TrackId) {
     for (name, sound) in [("Bass", Sound::Bass), ("Drums", Sound::DrumKit)] {
         s.edit(vec![Command::AddTrack {
             name: name.to_string(),
-            sound,
+            kind: TrackKind::Instrument(sound),
         }])
         .unwrap();
     }

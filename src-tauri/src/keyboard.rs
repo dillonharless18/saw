@@ -66,12 +66,12 @@ fn keys_follow(session: &Session, keys: &KeysShowing, track_id: Option<u32>) {
 }
 
 fn keys_go_to(session: &Session, track_id: Option<u32>) -> Option<TrackId> {
-    track_id.map(TrackId).filter(|track| session.project().tracks().iter().any(|there| there.id == *track))
+    track_id.map(TrackId).filter(|track| session.project().tracks().iter().any(|there| there.id == *track && there.takes_notes()))
 }
 
 #[cfg(test)]
 mod tests {
-    use saw_core::{Project, Sound, TimeSignature, TrackSetting};
+    use saw_core::{Project, Sound, TimeSignature, TrackKind, TrackSetting};
     use saw_engine::{AudioProcessor, FakeKeyboard, Sequence, create_engine, play_keys};
 
     use super::*;
@@ -88,6 +88,7 @@ mod tests {
     const KEYS: &str = "Keys";
     const KEYSTATION: &str = "Keystation 49";
     const SAW_SCALE: &str = "SAW scale";
+    const SYNTH: TrackKind = TrackKind::Instrument(Sound::Synth);
 
     fn opened(keyboard: FakeKeyboard) -> Keyboards {
         let (mut handle, _processor) = create_engine(SAMPLE_RATE);
@@ -109,10 +110,20 @@ mod tests {
         }
 
         fn with_keyboards(muted: usize, names: &[&str]) -> Playing {
+            Playing::of([SYNTH; 2], Some(muted), names)
+        }
+
+        fn with_an_audio_track_second() -> Playing {
+            Playing::of([SYNTH, TrackKind::Audio], None, &[KEYS])
+        }
+
+        fn of(kinds: [TrackKind; 2], muted: Option<usize>, names: &[&str]) -> Playing {
             let mut project = Project::new(120.0, TimeSignature::new(4, 4));
-            let tracks = [project.add_track_playing("One", Sound::Synth), project.add_track_playing("Two", Sound::Synth)];
+            let tracks = [project.add_track_of_kind("One", kinds[0]), project.add_track_of_kind("Two", kinds[1])];
             let mut session = Session::new(project);
-            session.set_track_setting(tracks[muted], TrackSetting::Muted(true)).unwrap();
+            if let Some(muted) = muted {
+                session.set_track_setting(tracks[muted], TrackSetting::Muted(true)).unwrap();
+            }
             let (mut handle, processor) = create_engine(SAMPLE_RATE);
             handle.load(Sequence::from_project(&session.audible(), SAMPLE_RATE));
             let keyboard = FakeKeyboard::named(names);
@@ -257,6 +268,16 @@ mod tests {
 
         assert_eq!(playing.look_again(), Some(named(&[KEYS])));
         assert!(playing.loudest_while_a_key_is_held() > HEARD);
+    }
+
+    #[test]
+    fn an_audio_track_takes_no_keys_so_one_held_while_it_shows_is_silent() {
+        let mut playing = Playing::with_an_audio_track_second();
+        let audio = playing.tracks[1];
+
+        assert_eq!(keys_go_to(&playing.session, Some(audio.0)), None);
+        assert_eq!(playing.show_track(1).loudest_while_a_key_is_held(), 0.0);
+        assert!(playing.show_track(0).loudest_while_a_key_is_held() > HEARD, "the instrument beside it still plays");
     }
 
     #[test]

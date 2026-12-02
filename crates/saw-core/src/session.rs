@@ -9,10 +9,10 @@ use crate::history::apply_outside_history;
 use crate::change::rows_in_words;
 use crate::bring_back::{BringBackError, BroughtBack, first_seen, listed, rebuilt};
 use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
-use crate::notation::{SettingInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
+use crate::notation::{AN_AUDIO_TRACK, SettingInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
 use crate::{
-    Changed, ClipId, ClipPlacement, Picks, Command, CommandError, History, Key, MAX_BARS, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
-    REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId,
+    Changed, ClipId, ClipPlacement, Picks, Command, CommandError, History, Key, MAX_BARS, NoNotesOnAudio, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
+    REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId, TrackKind,
     TrackSetting, Transform, TransformError, TransformTarget, track_name,
 };
 
@@ -519,6 +519,7 @@ pub enum WriteError {
     TooManyNotes { gained: usize, max: usize },
     PlainAmongVariations { labels: Vec<String> },
     VariationBesidePlain,
+    AudioTrack(NoNotesOnAudio),
 }
 
 impl fmt::Display for WriteError {
@@ -529,6 +530,7 @@ impl fmt::Display for WriteError {
             }
             WriteError::Region(e) => write!(f, "{e}"),
             WriteError::Notes(e) => write!(f, "{e}"),
+            WriteError::AudioTrack(refusal) => write!(f, "nothing was written: {refusal}; write the notes on another track, or add one"),
             WriteError::OutsideBars { positions, bars } => write!(
                 f,
                 "nothing was written: every note must start in {bars}, the bars being replaced, \
@@ -755,6 +757,7 @@ pub enum CopyError {
     BesidePlain,
     JoinedNoLongerApplies { label: String, reason: CommandError },
     Proposal(WriteError),
+    AudioTrack(NoNotesOnAudio),
 }
 
 impl fmt::Display for CopyError {
@@ -764,6 +767,7 @@ impl fmt::Display for CopyError {
                 write!(f, "nothing was copied: there is no track named {}. The tracks are: {}.", quoted_name(name), quoted(known))
             }
             CopyError::Region(e) => write!(f, "nothing was copied: {e}"),
+            CopyError::AudioTrack(refusal) => write!(f, "nothing was copied: {refusal}"),
             CopyError::NoTimes => write!(f, "nothing was copied: times must be at least 1 (copy the bars at least once)"),
             CopyError::OntoItself { from, to } => write!(
                 f,
@@ -975,6 +979,7 @@ pub enum TrackChangeError {
     NameTaken { name: String, known: Vec<String> },
     LastTrack { name: String },
     HasNotes,
+    SoundToAudio,
     Refused(CommandError),
     AlreadySo,
 }
@@ -1006,6 +1011,7 @@ impl fmt::Display for TrackChangeError {
                 "a track that has notes cannot be changed to or from the drum kit: its notes would mean something \
                  else. Add a new track with the sound that is wanted, and leave this one as it is."
             ),
+            TrackChangeError::SoundToAudio => f.write_str("a track cannot be turned into an audio track; add an audio track instead"),
             TrackChangeError::Refused(reason) => write!(f, "{reason}"),
             TrackChangeError::AlreadySo => write!(f, "the track is already as asked"),
         }
@@ -1060,8 +1066,19 @@ struct CardedStep {
     lines: Vec<String>,
 }
 
+fn kind_called(word: &str) -> Result<TrackKind, TrackChangeError> {
+    TrackKind::called(word).ok_or_else(|| TrackChangeError::UnknownSound { word: word.to_string() })
+}
+
 fn sound_called(word: &str) -> Result<Sound, TrackChangeError> {
-    Sound::with_id(word).ok_or_else(|| TrackChangeError::UnknownSound { word: word.to_string() })
+    kind_called(word)?.sound().ok_or(TrackChangeError::SoundToAudio)
+}
+
+fn kind_on_a_card(kind: TrackKind) -> &'static str {
+    match kind {
+        TrackKind::Instrument(sound) => sound.track_name(),
+        TrackKind::Audio => AN_AUDIO_TRACK,
+    }
 }
 
 fn all_notes_on(project: &Project, track: &Track) -> usize {
@@ -1565,11 +1582,11 @@ impl Session {
     }
 
     fn adding_track(&self, name: Option<&str>, word: &str) -> Result<CardedStep, TrackChangeError> {
-        let sound = sound_called(word)?;
-        let name = name.map_or_else(|| self.project.next_track_name(sound.track_name()), |name| track_name(name.trim()));
-        let card = format!("Added the track {} ({})", quoted_name(&name), sound.track_name());
+        let kind = kind_called(word)?;
+        let name = name.map_or_else(|| self.project.next_track_name(kind.track_name()), |name| track_name(name.trim()));
+        let card = format!("Added the track {} ({})", quoted_name(&name), kind_on_a_card(kind));
         Ok(CardedStep {
-            command: Command::AddTrack { name, sound },
+            command: Command::AddTrack { name, kind },
             lines: vec![card],
         })
     }
@@ -1609,10 +1626,13 @@ impl Session {
 
     fn setting_sound(&self, name: &str, word: &str) -> Result<CardedStep, TrackChangeError> {
         let was = self.track_for_change(name)?;
+        let Some(it_played) = was.sound() else {
+            return Err(TrackChangeError::Refused(CommandError::AudioTrackHasNoSound { name: was.name.clone() }));
+        };
         let now = sound_called(word)?;
         Ok(CardedStep {
             command: Command::SetTrackSound { track: was.id, sound: now },
-            lines: vec![format!("The track {} plays {} (it played {})", quoted_name(name), now.track_name(), was.sound.track_name())],
+            lines: vec![format!("The track {} plays {} (it played {})", quoted_name(name), now.track_name(), it_played.track_name())],
         })
     }
 
@@ -1854,9 +1874,10 @@ impl Session {
 
     fn tracks_to_copy(&self, track: Option<&str>) -> Result<Vec<TrackId>, CopyError> {
         let Some(name) = track else {
-            return Ok(self.project.tracks().iter().map(|t| t.id).collect());
+            return Ok(self.project.tracks().iter().filter(|t| t.takes_notes()).map(|t| t.id).collect());
         };
         let named = self.track_or(name, |name, known| CopyError::UnknownTrack { name, known })?;
+        named.sound_of_notes().map_err(CopyError::AudioTrack)?;
         Ok(vec![named.id])
     }
 
@@ -1985,8 +2006,9 @@ impl Session {
             ..
         } = *write;
         let track = self.track_or(track, |name, known| WriteError::UnknownTrack { name, known })?;
+        let sound = track.sound_of_notes().map_err(WriteError::AudioTrack)?;
         let ticks = self.bars_in_project(start_bar, end_bar)?;
-        let added = self.project.parse_notes_for(text, track.sound).map_err(WriteError::Notes)?;
+        let added = self.project.parse_notes_for(text, sound).map_err(WriteError::Notes)?;
         let bars_in_words = bars(start_bar, end_bar);
         let outside = self.positions_outside(&added, ticks);
         if !outside.is_empty() {

@@ -266,6 +266,11 @@ describe("what Claude can do to the project", () => {
     expect(SYSTEM_PROMPT).toContain("A split, a delete, a move or a create sets a proposal of yours that is still open aside (the user can bring it back)");
   });
 
+  it("is told that an audio track holds no notes and stays empty until audio is imported", () => {
+    expect(SYSTEM_PROMPT).toContain('An audio track (added with the sound "audio") holds no notes: it stays empty until audio is imported.');
+    expect(SYSTEM_PROMPT).toContain("write_notes, copy_bars, transform_notes and change_clip's create are refused on it, and what it plays cannot be set");
+  });
+
   it("is told about the key: to stay in it, and that it can set it", () => {
     expect(SYSTEM_PROMPT).toContain("Keep the notes you write in the key unless the user asks for something outside it");
     expect(SYSTEM_PROMPT).toMatch(/project_context> block that the app adds: [^.]*\bkey\b/);

@@ -1,7 +1,7 @@
 mod common;
 
 use common::{BAR, C4, FIXTURE_CLIP_START, G4, QUARTER, add_sixteenth, project_with};
-use saw_core::{Command, HandStep, Note, NotesWrite, Session, Sound, TrackId};
+use saw_core::{Command, HandStep, Note, NotesWrite, Session, Sound, TrackId, TrackKind};
 
 const BAR_4: u64 = FIXTURE_CLIP_START + BAR;
 const BARS_NOW: u32 = 4;
@@ -113,7 +113,7 @@ fn a_track_rename_would_keep_the_proposal_and_a_new_track_would_set_it_aside() {
     let (mut s, synth) = synth_with_a_note_in_bar_3();
     propose_bar_4(&mut s);
     let rename = HandStep::Edit(vec![Command::RenameTrack { track: synth, name: "Lead".into() }]);
-    let new_track = HandStep::Edit(vec![Command::AddTrack { name: "Bass".into(), sound: Sound::Bass }]);
+    let new_track = HandStep::Edit(vec![Command::AddTrack { name: "Bass".into(), kind: TrackKind::Instrument(Sound::Bass) }]);
 
     assert!(!asked_then_set_aside(&mut s, rename));
     assert!(asked_then_set_aside(&mut s, new_track));

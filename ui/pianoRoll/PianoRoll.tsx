@@ -55,12 +55,25 @@ function useSteadyPianoRange(onPads: boolean, notes: readonly NoteView[], home: 
   return pianoRange;
 }
 
+function AudioLane() {
+  return (
+    <div
+      role="region"
+      aria-label="Audio lane"
+      className="audio-lane"
+      title="An audio track holds audio, not notes."
+      style={{ position: "absolute", inset: 0 }}
+    />
+  );
+}
+
 export interface PianoRollProps {
   project: ProjectView;
   behind?: readonly NoteView[];
   clips?: readonly ClipView[];
   pads?: readonly PadView[] | null;
   home?: PitchRange | null;
+  audio?: boolean;
   playheadTick: number;
   selection: readonly NoteRef[];
   selectedClip: ClipId | null;
@@ -90,6 +103,7 @@ export function PianoRoll({
   clips = NO_CLIPS,
   pads = null,
   home = null,
+  audio = false,
   playheadTick,
   selection,
   selectedClip,
@@ -252,7 +266,7 @@ export function PianoRoll({
   function pressEmptyStrip(event: React.MouseEvent<HTMLElement>) {
     const strip = event.currentTarget;
     const stripX = (clientX: number) => pointOnGrid({ clientX, clientY: 0 }, strip, gutter).x;
-    if (event.button !== 0 || !vp || stripX(event.clientX) < 0) return;
+    if (audio || event.button !== 0 || !vp || stripX(event.clientX) < 0) return;
     takeThePress(event);
     clipDraw.start({ originX: event.clientX, tickAt: (clientX) => latest.current.vp && xToTick(stripX(clientX), latest.current.vp) });
   }
@@ -316,14 +330,18 @@ export function PianoRoll({
         onRename={onRenameClip}
       />
       <div ref={containerRef} style={{ flex: 1, minHeight: 0, position: "relative" }}>
-        <canvas
-          ref={canvasRef}
-          aria-label={pads ? "Step grid" : "Piano roll"}
-          data-notes-behind={behind.length}
-          onMouseDown={onMouseDown}
-          onMouseMove={onHover}
-          style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
-        />
+        {audio ? (
+          <AudioLane />
+        ) : (
+          <canvas
+            ref={canvasRef}
+            aria-label={pads ? "Step grid" : "Piano roll"}
+            data-notes-behind={behind.length}
+            onMouseDown={onMouseDown}
+            onMouseMove={onHover}
+            style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+          />
+        )}
       </div>
     </div>
   );

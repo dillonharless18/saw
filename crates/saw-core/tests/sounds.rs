@@ -2,7 +2,7 @@ mod common;
 
 use common::{C4, SIXTEENTH, gliding_for, saved_json, summary};
 use saw_core::{
-    Command, CommandError, NoteRef, NotesWrite, PADS, Pad, Project, SOUNDS, Session, Sound, TimeSignature, TrackId, TrackSetting, Transform,
+    Command, CommandError, NoteRef, NotesWrite, PADS, Pad, Project, SOUNDS, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, Transform,
     TransformError, TransformTarget,
 };
 use serde_json::json;
@@ -20,7 +20,7 @@ fn new_synth_project_plus_drums() -> (Session, TrackId) {
 fn add(s: &mut Session, name: &str, sound: Sound) -> Result<Vec<NoteRef>, CommandError> {
     s.edit(vec![Command::AddTrack {
         name: name.to_string(),
-        sound,
+        kind: TrackKind::Instrument(sound),
     }])
 }
 
@@ -42,7 +42,7 @@ fn drums_bar(n: u32) -> TransformTarget<'static> {
 fn a_project_starts_with_a_synth_track_and_a_drum_track_can_be_added() {
     let (s, _) = new_synth_project_plus_drums();
 
-    let sounds: Vec<Sound> = s.project().tracks().iter().map(|t| t.sound).collect();
+    let sounds: Vec<Sound> = s.project().tracks().iter().filter_map(|t| t.sound()).collect();
     assert_eq!(sounds, [Sound::Synth, Sound::DrumKit]);
 }
 
@@ -271,7 +271,7 @@ fn a_deleted_drum_track_comes_back_as_a_drum_track() {
     s.undo().unwrap();
 
     let back = &s.project().tracks()[1];
-    assert_eq!((back.id, back.sound), (drums, Sound::DrumKit));
+    assert_eq!((back.id, back.sound()), (drums, Some(Sound::DrumKit)));
     assert_eq!(s.project().timeline_notes()[0].pitch, Pad::Snare.pitch());
 }
 
@@ -283,7 +283,7 @@ fn undoing_and_redoing_the_add_keeps_the_sound() {
     assert_eq!(s.project().tracks().len(), 1);
     s.redo().unwrap();
 
-    assert_eq!(s.project().tracks()[1].sound, Sound::DrumKit);
+    assert_eq!(s.project().tracks()[1].sound(), Some(Sound::DrumKit));
 }
 
 #[test]
@@ -309,7 +309,7 @@ fn a_file_from_before_tracks_had_sounds_opens_with_synth_tracks() {
 
     let reopened = Project::from_file_text(&file.to_string()).unwrap();
 
-    assert!(reopened.tracks().iter().all(|t| t.sound == Sound::Synth));
+    assert!(reopened.tracks().iter().all(|t| t.sound() == Some(Sound::Synth)));
 }
 
 #[test]
@@ -506,8 +506,8 @@ fn set_sound(s: &mut Session, track: TrackId, sound: Sound) -> Result<Vec<NoteRe
     s.edit(vec![Command::SetTrackSound { track, sound }])
 }
 
-fn sound_of(s: &Session, track: TrackId) -> Sound {
-    s.project().tracks().iter().find(|t| t.id == track).unwrap().sound
+fn sound_of(s: &Session, track: TrackId) -> Option<Sound> {
+    s.project().tracks().iter().find(|t| t.id == track).unwrap().sound()
 }
 
 #[test]
@@ -555,7 +555,7 @@ fn a_bass_track_can_be_added_and_holds_any_note() {
 
     note_at_the_start(&mut s, bass, C4).unwrap();
 
-    assert_eq!(sound_of(&s, bass), Sound::Bass);
+    assert_eq!(sound_of(&s, bass), Some(Sound::Bass));
     assert_eq!(s.project().timeline_notes()[0].sound, Sound::Bass);
 }
 
@@ -566,15 +566,15 @@ fn a_tracks_sound_can_be_changed_as_one_undo_step() {
     note_at_the_start(&mut s, track, C4).unwrap();
 
     set_sound(&mut s, track, Sound::Bass).unwrap();
-    assert_eq!(sound_of(&s, track), Sound::Bass);
+    assert_eq!(sound_of(&s, track), Some(Sound::Bass));
     assert_eq!(s.project().timeline_notes()[0].sound, Sound::Bass);
 
     s.undo().unwrap();
-    assert_eq!(sound_of(&s, track), Sound::Synth);
+    assert_eq!(sound_of(&s, track), Some(Sound::Synth));
     assert_eq!(s.project().timeline_notes().len(), 1, "the undo took back the sound and nothing else");
 
     s.redo().unwrap();
-    assert_eq!(sound_of(&s, track), Sound::Bass);
+    assert_eq!(sound_of(&s, track), Some(Sound::Bass));
 }
 
 #[test]
@@ -593,11 +593,11 @@ fn an_empty_track_can_become_a_kit_and_go_back() {
     let track = s.project().tracks()[0].id;
 
     set_sound(&mut s, track, Sound::DrumKit).unwrap();
-    assert_eq!(sound_of(&s, track), Sound::DrumKit);
+    assert_eq!(sound_of(&s, track), Some(Sound::DrumKit));
     assert_eq!(note_at_the_start(&mut s, track, C4), Err(CommandError::NotAPad(None)));
 
     set_sound(&mut s, track, Sound::Bass).unwrap();
-    assert_eq!(sound_of(&s, track), Sound::Bass);
+    assert_eq!(sound_of(&s, track), Some(Sound::Bass));
 }
 
 #[test]
@@ -618,8 +618,8 @@ fn a_track_with_notes_is_not_changed_to_or_from_a_kit_and_the_reason_is_given() 
         "a track's sound can only be changed to or from the drum kit while the track has no notes: \
          its notes would mean something else. Delete its notes first, or add a new track"
     );
-    assert_eq!(sound_of(&s, synth), Sound::Synth);
-    assert_eq!(sound_of(&s, drums), Sound::DrumKit);
+    assert_eq!(sound_of(&s, synth), Some(Sound::Synth));
+    assert_eq!(sound_of(&s, drums), Some(Sound::DrumKit));
 }
 
 #[test]
@@ -638,7 +638,7 @@ fn a_changed_sound_is_saved_with_the_project_and_comes_back() {
 
     assert_eq!(saved_json(s.project())["tracks"][0]["sound"], json!("bass"));
     let reopened = Project::from_file_text(&s.project().to_file_text()).unwrap();
-    assert_eq!(reopened.tracks()[0].sound, Sound::Bass);
+    assert_eq!(reopened.tracks()[0].sound(), Some(Sound::Bass));
 }
 
 #[test]
@@ -710,7 +710,7 @@ fn changing_the_sound_of_the_track_a_proposal_writes_to_keeps_it_open_and_it_sti
     assert!(s.accept(id).unwrap().is_some());
     let pitches: Vec<(TrackId, u8)> = s.project().timeline_notes().iter().map(|n| (n.track, n.pitch)).collect();
     assert_eq!(pitches, [(synth, C4)]);
-    assert_eq!(sound_of(&s, synth), Sound::Bass);
+    assert_eq!(sound_of(&s, synth), Some(Sound::Bass));
 }
 
 #[test]
@@ -737,10 +737,10 @@ fn undoing_and_redoing_a_sound_change_keeps_an_open_proposal_open() {
     let id = proposed(&mut s, "Synth", C4_ON_THE_FIRST_BEAT);
 
     s.undo().unwrap();
-    assert_eq!(sound_of(&s, synth), Sound::Synth);
+    assert_eq!(sound_of(&s, synth), Some(Sound::Synth));
     assert_eq!(open_proposal_id(&s), Some(id), "after the undo");
     s.redo().unwrap();
-    assert_eq!(sound_of(&s, synth), Sound::Bass);
+    assert_eq!(sound_of(&s, synth), Some(Sound::Bass));
     assert_eq!(open_proposal_id(&s), Some(id), "after the redo");
 }
 
@@ -753,7 +753,7 @@ fn changing_a_track_a_proposal_writes_to_into_the_kit_discards_the_proposal_whos
     set_sound(&mut s, synth, Sound::DrumKit).unwrap();
 
     assert_eq!(open_proposal_id(&s), None);
-    assert_eq!(sound_of(&s, synth), Sound::DrumKit);
+    assert_eq!(sound_of(&s, synth), Some(Sound::DrumKit));
 }
 
 #[test]
@@ -774,7 +774,7 @@ fn undoing_a_change_out_of_the_kit_of_a_track_a_proposal_writes_to_discards_the_
 
     s.undo().unwrap();
 
-    assert_eq!(sound_of(&s, drums), Sound::DrumKit);
+    assert_eq!(sound_of(&s, drums), Some(Sound::DrumKit));
     assert_eq!(open_proposal_id(&s), None);
 }
 
@@ -785,14 +785,14 @@ fn every_sound_can_be_chosen_for_a_track_undone_saved_and_opened() {
         let track = s.project().tracks()[0].id;
 
         set_sound(&mut s, track, sound).unwrap();
-        assert_eq!(sound_of(&s, track), sound);
+        assert_eq!(sound_of(&s, track), Some(sound));
         assert_eq!(saved_json(s.project())["tracks"][0]["sound"], json!(sound.id()));
         let reopened = Project::from_file_text(&s.project().to_file_text()).unwrap();
-        assert_eq!(reopened.tracks()[0].sound, sound);
+        assert_eq!(reopened.tracks()[0].sound(), Some(sound));
 
         if sound != Sound::Synth {
             s.undo().unwrap();
-            assert_eq!(sound_of(&s, track), Sound::Synth, "undoing the change to {sound:?}");
+            assert_eq!(sound_of(&s, track), Some(Sound::Synth), "undoing the change to {sound:?}");
         }
     }
 }
@@ -807,7 +807,7 @@ fn every_sound_has_a_word_and_a_name_of_its_own_and_a_new_track_can_be_named_for
         let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
         let name = s.project().next_track_name(sound.track_name());
         add(&mut s, &name, *sound).unwrap();
-        assert_eq!(s.project().tracks()[1].sound, *sound);
+        assert_eq!(s.project().tracks()[1].sound(), Some(*sound));
     }
 }
 

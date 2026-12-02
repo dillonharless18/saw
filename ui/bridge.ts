@@ -17,6 +17,10 @@ export type ScaleId = string;
 
 export type Sound = string;
 
+export const AUDIO: Sound = "audio";
+
+export const isAudioTrack = (track: Pick<TrackView, "sound">): boolean => track.sound === AUDIO;
+
 export type Velocity = number;
 
 export type FaderLevel = number;

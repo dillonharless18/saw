@@ -44,6 +44,7 @@ import type {
   WhySetAside,
   WriteResult,
 } from "../bridge";
+import { AUDIO } from "../bridge";
 
 export const REST_VOLUME = 1;
 
@@ -308,7 +309,12 @@ interface TrackLists {
 
 type TracksChanged = TrackLists & { line: string };
 
-const soundName = (id: Sound) => SOUNDS.find((sound) => sound.id === id)?.name ?? id;
+const AUDIO_TRACK_NAME = "Audio";
+
+const soundName = (id: Sound) => (id === AUDIO ? AUDIO_TRACK_NAME : (SOUNDS.find((sound) => sound.id === id)?.name ?? id));
+
+const addedTrack = (id: number, name: string, sound: Sound): TrackView =>
+  track(id, name, sound === AUDIO ? { sound, clips: [] } : { sound });
 
 const nextId = (ids: number[]) => Math.max(0, ...ids) + 1;
 
@@ -317,7 +323,7 @@ const notesCounted = (count: number) => `${count} ${count === 1 ? "note" : "note
 const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: Extract<TrackChange, { type: T }>) => TracksChanged } = {
   add: ({ tracks, notes }, change) => {
     const name = change.name ?? soundName(change.sound);
-    const added = track(nextId(tracks.map((t) => t.id)), name, { sound: change.sound });
+    const added = addedTrack(nextId(tracks.map((t) => t.id)), name, change.sound);
     return { tracks: [...tracks, added], notes, line: `Added the track "${name}" (${soundName(change.sound)})` };
   },
   duplicate: ({ tracks, notes }, change) => {
@@ -645,7 +651,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     respondAddTrack: (sound: Sound): EditResult => ({
       project: {
         ...project,
-        tracks: [...project.tracks, track(2, sound === "synth" ? "Synth 2" : soundName(sound), { sound })],
+        tracks: [...project.tracks, addedTrack(2, sound === "synth" ? "Synth 2" : soundName(sound), sound)],
         doneSteps: [1],
       },
       notes: [],

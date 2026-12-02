@@ -10,7 +10,7 @@ use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
 use crate::{
     Clip, ClipContent, ClipId, ClipPlacement, GlideTime, Key, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
-    Project, REST_VOLUME, Sound, TimeSignature, Track, TrackId,
+    Project, REST_VOLUME, Sound, TimeSignature, Track, TrackId, TrackKind,
 };
 
 pub const PROJECT_FILE: &str = "project.json";
@@ -95,8 +95,10 @@ struct KeyFile {
 struct TrackFile {
     id: u32,
     name: String,
-    #[serde(default = "sound_of_tracks_saved_before_there_were_sounds")]
-    sound: String,
+    #[serde(default, skip_serializing_if = "KindFile::is_instrument")]
+    kind: KindFile,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sound: Option<String>,
     #[serde(default)]
     muted: bool,
     #[serde(default)]
@@ -116,9 +118,28 @@ fn on_unless_turned_off() -> bool {
     true
 }
 
-fn sound_of_tracks_saved_before_there_were_sounds() -> String {
-    Sound::Synth.id().to_string()
+#[derive(Serialize, Deserialize, Default, PartialEq, Eq, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum KindFile {
+    #[default]
+    Instrument,
+    Audio,
 }
+
+impl KindFile {
+    fn is_instrument(&self) -> bool {
+        *self == KindFile::Instrument
+    }
+
+    fn of(kind: TrackKind) -> KindFile {
+        match kind {
+            TrackKind::Instrument(_) => KindFile::Instrument,
+            TrackKind::Audio => KindFile::Audio,
+        }
+    }
+}
+
+const SOUND_OF_TRACKS_SAVED_BEFORE_THERE_WERE_SOUNDS: Sound = Sound::Synth;
 
 fn rest_volume() -> f32 {
     REST_VOLUME
@@ -224,7 +245,8 @@ impl From<&Track> for TrackFile {
         TrackFile {
             id: track.id.0,
             name: track.name.clone(),
-            sound: track.sound.id().to_string(),
+            kind: KindFile::of(track.kind),
+            sound: track.sound().map(|sound| sound.id().to_string()),
             muted: track.muted,
             soloed: track.soloed,
             volume: track.volume,
@@ -756,12 +778,12 @@ impl TrackFile {
         let placed = self.placed_clips(clips)?;
         self.check_volume()?;
         let glide_time = self.glide_time()?;
-        let sound = self.sound()?;
-        self.check_sound_plays_every_note(sound, &placed)?;
+        let kind = self.kind()?;
+        self.check_kind_holds_its_clips(kind, &placed)?;
         Ok(Track {
             id: TrackId(self.id),
             name: self.name,
-            sound,
+            kind,
             muted: self.muted,
             soloed: self.soloed,
             volume: self.volume,
@@ -819,13 +841,35 @@ impl TrackFile {
         })
     }
 
-    fn sound(&self) -> Result<Sound, StorageError> {
-        Sound::with_id(&self.sound).ok_or_else(|| {
+    fn kind(&self) -> Result<TrackKind, StorageError> {
+        match (self.kind, &self.sound) {
+            (KindFile::Instrument, None) => Ok(TrackKind::Instrument(SOUND_OF_TRACKS_SAVED_BEFORE_THERE_WERE_SOUNDS)),
+            (KindFile::Instrument, Some(sound)) => self.sound_called(sound).map(TrackKind::Instrument),
+            (KindFile::Audio, None) => Ok(TrackKind::Audio),
+            (KindFile::Audio, Some(sound)) => Err(damaged(format!(
+                "track \"{}\" is an audio track, so it has no sound, but the file gives it \"{sound}\"",
+                self.name
+            ))),
+        }
+    }
+
+    fn sound_called(&self, id: &str) -> Result<Sound, StorageError> {
+        Sound::with_id(id).ok_or_else(|| {
             damaged(format!(
-                "track \"{}\" has the sound \"{}\", which this version of SAW does not have",
-                self.name, self.sound
+                "track \"{}\" has the sound \"{id}\", which this version of SAW does not have",
+                self.name
             ))
         })
+    }
+
+    fn check_kind_holds_its_clips(&self, kind: TrackKind, placed: &[&Clip]) -> Result<(), StorageError> {
+        match kind {
+            TrackKind::Instrument(sound) => self.check_sound_plays_every_note(sound, placed),
+            TrackKind::Audio if placed.iter().any(|clip| matches!(clip.content, ClipContent::Midi { .. })) => {
+                Err(damaged(format!("audio track \"{}\" places a clip of notes", self.name)))
+            }
+            TrackKind::Audio => Ok(()),
+        }
     }
 
     fn check_sound_plays_every_note(&self, sound: Sound, placed: &[&Clip]) -> Result<(), StorageError> {

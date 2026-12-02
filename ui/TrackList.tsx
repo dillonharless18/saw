@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { Sound, SoundView, TrackSetting, TrackView } from "./bridge";
+import { AUDIO, isAudioTrack, type Sound, type SoundView, type TrackSetting, type TrackView } from "./bridge";
 import { Fader } from "./Fader";
 import { NameBox, renamedUnlessKept } from "./NameBox";
 
@@ -162,8 +162,16 @@ function TrackHead({ track, isProposed, sounds, onSound, ...naming }: TrackHeadP
           ●
         </span>
       )}
-      <SoundPicker track={track} sounds={sounds} onSound={onSound} />
+      {isAudioTrack(track) ? <AudioKind track={track} /> : <SoundPicker track={track} sounds={sounds} onSound={onSound} />}
     </div>
+  );
+}
+
+function AudioKind({ track }: Pick<TrackHeadProps, "track">) {
+  return (
+    <span className="track-kind" title={`${track.name} is an audio track: it holds audio, not notes.`}>
+      Audio
+    </span>
   );
 }
 
@@ -396,7 +404,7 @@ export function TrackList({
       <select
         className="track-add"
         aria-label="Add track"
-        title="Add a track that plays the sound you choose."
+        title="Add a track that plays the sound you choose, or an audio track."
         value={NOTHING_CHOSEN}
         onChange={choiceGivingKeysBack(onAdd)}
       >
@@ -408,6 +416,7 @@ export function TrackList({
             {sound.name}
           </option>
         ))}
+        <option value={AUDIO}>Audio</option>
       </select>
     </nav>
   );

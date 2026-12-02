@@ -88,6 +88,18 @@ describe("the write_notes tool", () => {
     expect(proposed).toEqual([]);
   });
 
+  it("passes on the core's refusal of notes on an audio track, and proposes nothing", async () => {
+    const bridge = createFakeBridge();
+    bridge.refuseWrite =
+      'nothing was written: "Vocals" is an audio track: it holds no notes, so it stays empty until audio is imported; write the notes on another track, or add one';
+    const proposed: unknown[] = [];
+    const tool = writeNotesTool(bridge, (project) => proposed.push(project));
+
+    await expect(tool.run({ ...INPUT, track: "Vocals" })).rejects.toThrow('"Vocals" is an audio track: it holds no notes');
+    expect(bridge.writeCalls.map((write) => write.track)).toEqual(["Vocals"]);
+    expect(proposed).toEqual([]);
+  });
+
   it("sends a labelled variation into the proposal already written for this question", async () => {
     const bridge = createFakeBridge();
     let answering: number | null = null;
@@ -548,6 +560,16 @@ describe("the change_track tool", () => {
     ]);
   });
 
+  it("adds an audio track with the sound \"audio\", which the model is offered among the sounds", async () => {
+    const { bridge, run } = tool();
+
+    await run(call({ operation: "add", sound: "audio" }));
+
+    expect(bridge.trackChanges).toEqual([{ type: "add", name: null, sound: "audio" }]);
+    const { inputSchema } = changeTrackTool(createFakeBridge(), () => {}, SOUNDS).spec;
+    expect(JSON.stringify(inputSchema)).toContain("audio (an audio track, which holds no notes)");
+  });
+
   it("duplicates a track, with the copy named or left to be named after the original, and never no track", async () => {
     const { bridge, run } = tool();
 
@@ -628,7 +650,7 @@ describe("the change_track tool", () => {
     const { inputSchema } = changeTrackTool(createFakeBridge(), () => {}, SOUNDS).spec;
     const { properties, required } = inputSchema as { properties: Record<string, { type: unknown; enum?: string[] }>; required: string[] };
 
-    expect(properties.sound).toMatchObject({ type: "string", enum: [...SOUNDS.map((sound) => sound.id), "none"] });
+    expect(properties.sound).toMatchObject({ type: "string", enum: [...SOUNDS.map((sound) => sound.id), "audio", "none"] });
     expect(properties.operation.enum).toEqual(["add", "duplicate", "rename", "delete", "set_sound"]);
     expect(required).toEqual(["operation", "track", "name", "sound"]);
     expect(inputSchema).toMatchObject({ additionalProperties: false });

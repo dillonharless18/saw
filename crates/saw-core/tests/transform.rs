@@ -459,7 +459,7 @@ fn notes_are_made_longer_or_shorter_by_an_amount_each_from_its_own_length() {
 #[test]
 fn a_change_of_length_is_refused_on_a_drum_track_where_it_would_change_nothing() {
     let mut s = Session::new(saw_core::Project::empty(saw_core::TimeSignature::new(4, 4)));
-    s.edit(vec![Command::AddTrack { name: "Drums".to_string(), sound: saw_core::Sound::DrumKit }]).unwrap();
+    s.edit(vec![Command::AddTrack { name: "Drums".to_string(), kind: saw_core::TrackKind::Instrument(saw_core::Sound::DrumKit) }]).unwrap();
     let drums = s.project().tracks()[1].id;
     let kick = saw_core::Pad::Kick.pitch();
     s.edit(vec![Command::AddNote { track: drums, pitch: kick, start_tick: 0, duration_ticks: SIXTEENTH, velocity: 100 }]).unwrap();

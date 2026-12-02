@@ -21,11 +21,14 @@ pub struct PlacedSungNote {
 }
 
 pub fn hummed_pass(sung: &[PlacedSungNote], sample_rate: u32, project: &Project, track: &Track, key_snap: bool) -> Vec<Note> {
+    let Some(sound) = track.sound() else {
+        return Vec::new();
+    };
     let timed = long_enough(ended_before_the_next(long_enough(in_ticks(sung, sample_rate, project))));
     let tuning = tuning_offset(&timed);
     let key = project.key().filter(|_| key_snap);
     let rounded = timed.iter().map(|note| nearest_note(note.pitch - tuning, key)).collect();
-    let pitches = moved_into(rounded, track.sound.home_range());
+    let pitches = moved_into(rounded, sound.home_range());
     let velocities = velocities(&timed);
     timed
         .iter()

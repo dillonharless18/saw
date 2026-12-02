@@ -28,6 +28,21 @@ const kit: ProjectView = {
   notes: [synthNote, drumHit, bassNote, strayNote],
 };
 
+describe("showTrack on an audio track", () => {
+  const VOCALS = 4;
+  const withVocals: ProjectView = { ...kit, tracks: [...kit.tracks, track(VOCALS, "Vocals", { sound: "audio", clips: [] })] };
+
+  it("shows an audio lane with no notes behind, no pads and no home rows, and only an audio track does", () => {
+    const shown = showTrack(withVocals, VOCALS);
+
+    expect(shown.audio).toBe(true);
+    expect(shown.behind).toEqual([]);
+    expect(shown.pads).toBeNull();
+    expect(shown.home).toBeNull();
+    expect([SYNTH, DRUMS, BASS].map((id) => showTrack(withVocals, id).audio)).toEqual([false, false, false]);
+  });
+});
+
 describe("showTrack, at its edges", () => {
   it("falls back to the project's own track when the one wanted is gone, not to the first", () => {
     expect(showTrack({ ...kit, trackId: BASS }, 42).trackId).toBe(BASS);

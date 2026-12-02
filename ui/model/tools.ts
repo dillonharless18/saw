@@ -1,4 +1,4 @@
-import { isBringBackRefused, type Bridge, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView } from "../bridge";
+import { AUDIO, isBringBackRefused, type Bridge, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView } from "../bridge";
 import { messageOf } from "../errors";
 import type { ViewChange, ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
@@ -361,11 +361,16 @@ export function setProjectTool(
   };
 }
 
+const AN_AUDIO_TRACK: Listed = { id: AUDIO, name: "an audio track, which holds no notes" };
+
+const withAnAudioTrack = (sounds: readonly SoundView[]): readonly Listed[] => (sounds.length > 0 ? [...sounds, AN_AUDIO_TRACK] : sounds);
+
 export function changeTrackTool(
   bridge: Pick<Bridge, "changeTrack">,
   onApplied: (result: SettingsResult) => void,
   sounds: readonly SoundView[] = [],
 ): Tool {
+  const kinds = withAnAudioTrack(sounds);
   return {
     spec: {
       name: "change_track",
@@ -381,7 +386,8 @@ export function changeTrackTool(
         "track that has notes cannot be changed to or from the drum kit (its notes would mean something else): add " +
         "a new track with the sound wanted instead. Adding or deleting a track sets a proposal of yours that is " +
         "still open aside (the user can bring it back), and so does changing a track that proposal writes to into or out of the drum kit. A rename, a " +
-        "duplicate or any other change of sound keeps it open.",
+        "duplicate or any other change of sound keeps it open. Adding with the sound \"audio\" makes an audio track: it holds no " +
+        "notes and stays empty until audio is imported, and what it plays cannot be set.",
       inputSchema: {
         type: "object",
         properties: {
@@ -408,10 +414,10 @@ export function changeTrackTool(
           },
           sound: {
             type: "string",
-            ...choicesOnceKnown(sounds, NO_SOUND),
+            ...choicesOnceKnown(kinds, NO_SOUND),
             description:
-              `For add and set_sound: what the track plays. Otherwise "${NO_SOUND}".` +
-              oneOfOnceKnown(sounds),
+              `For add and set_sound: what the track plays; for add, "${AUDIO}" makes an audio track. Otherwise "${NO_SOUND}".` +
+              oneOfOnceKnown(kinds),
           },
         },
         required: ["operation", "track", "name", "sound"],
@@ -419,7 +425,7 @@ export function changeTrackTool(
       },
     },
     async run(input) {
-      return summaryOnceDone(bridge.changeTrack(requested(changeTrackRequest(input, sounds))), onApplied);
+      return summaryOnceDone(bridge.changeTrack(requested(changeTrackRequest(input, kinds))), onApplied);
     },
   };
 }

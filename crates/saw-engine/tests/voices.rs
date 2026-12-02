@@ -1040,7 +1040,7 @@ fn gliding_for(project: &Project, ms: u32) -> Project {
     let text = project.to_file_text();
     assert_eq!(text.matches(BASS_SAVED).count(), 1, "one Bass track: {text}");
     let reopened = Project::from_file_text(&text.replacen(BASS_SAVED, &format!("{BASS_SAVED} \"glide_ms\": {ms},"), 1)).unwrap();
-    assert!(reopened.tracks().iter().any(|t| t.sound == Sound::Bass && t.glide_time.ms() == ms), "{text}");
+    assert!(reopened.tracks().iter().any(|t| t.sound() == Some(Sound::Bass) && t.glide_time.ms() == ms), "{text}");
     reopened
 }
 

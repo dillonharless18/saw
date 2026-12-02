@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::fmt;
 use std::ops::{Range, RangeInclusive};
 
-use crate::{ClipId, Key, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Position, Project, Sound, TimeSignature, TimelineNote, Track, TrackId};
+use crate::{ClipId, Key, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Position, Project, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -63,6 +63,19 @@ fn sound_in_words(sound: Sound) -> String {
         Some(what) if sound.is_kit() => format!("{what}: {}", pad_words()),
         Some(what) if sound.plays_one_note_at_a_time() => format!("{what} that {HOW_ONE_NOTE_AT_A_TIME_PLAYS}"),
         Some(what) => what.to_string(),
+    }
+}
+
+pub(crate) const AN_AUDIO_TRACK: &str = "an audio track";
+
+fn marked_if_audio(track: &Track) -> String {
+    if track.takes_notes() { String::new() } else { format!(" ({AN_AUDIO_TRACK})") }
+}
+
+fn kind_in_words(kind: TrackKind) -> String {
+    match kind {
+        TrackKind::Instrument(sound) => sound_in_words(sound),
+        TrackKind::Audio => format!("{AN_AUDIO_TRACK}: it holds no notes and stays empty until audio is imported"),
     }
 }
 
@@ -166,7 +179,7 @@ const TRACKS_HEADING: &str = "Tracks, in order, each with its clips and then how
 const VOLUME_AT_REST_PERCENT: u8 = 100;
 
 fn how_it_plays(track: &Track) -> Option<String> {
-    track.sound.plays_one_note_at_a_time().then(|| format!("glide {} ms", track.glide_time.ms()))
+    track.sound().is_some_and(Sound::plays_one_note_at_a_time).then(|| format!("glide {} ms", track.glide_time.ms()))
 }
 
 fn how_it_is_heard(track: &Track, any_soloed: bool) -> [Option<String>; 4] {
@@ -198,9 +211,10 @@ fn said_of(track: &Track, any_soloed: bool) -> String {
 }
 
 fn track_heading(track: &Track, scope: &str, notes: usize) -> String {
-    let sound = match track.sound.told_as() {
-        None => String::new(),
-        Some(_) => format!(" ({})", sound_in_words(track.sound)),
+    let sound = match track.kind {
+        TrackKind::Instrument(sound) if sound.told_as().is_none() => String::new(),
+        TrackKind::Instrument(sound) => format!(" ({})", sound_in_words(sound)),
+        TrackKind::Audio => marked_if_audio(track),
     };
     format!("Track {}{sound}{scope}: {}\n", quoted_name(&track.name), count(notes))
 }
@@ -512,7 +526,7 @@ impl Project {
         let counts = bar_counts(notes.iter().filter(|n| n.track == track.id).map(|n| n.start_tick / bar + 1));
         let said_of_it = said_of(track, any_soloed);
         let clips = self.clips_of(track, self.whole_project());
-        format!("{} ({}{said_of_it}): {clips}; {counts}\n", quoted_name(&track.name), sound_in_words(track.sound))
+        format!("{} ({}{said_of_it}): {clips}; {counts}\n", quoted_name(&track.name), kind_in_words(track.kind))
     }
 
     fn whole_project(&self) -> Range<u64> {
@@ -533,7 +547,7 @@ impl Project {
         let lines: String = self
             .tracks
             .iter()
-            .map(|track| format!("{}: {}\n", quoted_name(&track.name), self.clips_of(track, touching.clone())))
+            .map(|track| format!("{}{}: {}\n", quoted_name(&track.name), marked_if_audio(track), self.clips_of(track, touching.clone())))
             .collect();
         format!("Clips that reach into {bars_read}, each given whole, by track:\n{lines}")
     }

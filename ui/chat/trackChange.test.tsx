@@ -49,7 +49,7 @@ describe("a track Claude adds", () => {
     });
   });
 
-  it("is offered to Claude with the sounds the core has", async () => {
+  it("is offered to Claude with the sounds the core has, and then an audio track", async () => {
     const { provider, user } = await renderApp();
 
     await askClaude(user, "I need a bass", "I added a bass track.");
@@ -57,7 +57,7 @@ describe("a track Claude adds", () => {
     const offered = offeredTool(provider.requests[0], "change_track").inputSchema as {
       properties: { sound: { enum: unknown[] } };
     };
-    expect(offered.properties.sound.enum).toEqual([...SOUNDS.map((sound) => sound.id), "none"]);
+    expect(offered.properties.sound.enum).toEqual([...SOUNDS.map((sound) => sound.id), "audio", "none"]);
   });
 
   it("is undone, exactly, by the card's Undo button", async () => {

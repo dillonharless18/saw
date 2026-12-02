@@ -1,4 +1,4 @@
-import type { ClipView, NoteView, PadView, ProjectView, ProposalView, SoundView, TrackId, TrackView } from "./bridge";
+import { isAudioTrack, type ClipView, type NoteView, type PadView, type ProjectView, type ProposalView, type SoundView, type TrackId, type TrackView } from "./bridge";
 import type { PitchRange } from "./pianoRoll/geometry";
 
 export interface ShownProject {
@@ -9,6 +9,7 @@ export interface ShownProject {
   clips: ClipView[];
   pads: PadView[] | null;
   home: PitchRange | null;
+  audio: boolean;
 }
 
 export function showTrack(whole: ProjectView, wanted: TrackId | null): ShownProject {
@@ -24,6 +25,7 @@ export function showTrack(whole: ProjectView, wanted: TrackId | null): ShownProj
     clips: showing?.clips ?? [],
     pads: sound?.kit ? whole.pads : null,
     home: homeRowsOf(sound),
+    audio: showing !== undefined && isAudioTrack(showing),
   };
 }
 
@@ -45,7 +47,7 @@ const homeRowsOf = (sound: SoundView | undefined): PitchRange | null =>
   sound ? { lowPitch: sound.lowPitch, highPitch: sound.highPitch } : null;
 
 function notesBehind(whole: ProjectView, showing: TrackView | undefined, trackId: TrackId | null): NoteView[] {
-  if (!showsOthersHere(whole, showing)) return [];
+  if (!showsOthersHere(whole, showing) || (showing && isAudioTrack(showing))) return [];
   const kit = soundOfTrack(whole, showing)?.kit;
   const isSameKindOfNotes = (other: TrackView | undefined) => soundOfTrack(whole, other)?.kit === kit;
   const drawnBehind = onceForEach((id: TrackId) => {

@@ -22,8 +22,8 @@ fn the_demo_is_two_bars_of_four_four_at_110_looping_whole_on_one_synth_track() {
     assert_eq!(p.time_signature(), TimeSignature::new(4, 4));
     assert_eq!(p.length_bars(), 2);
     assert_eq!(p.loop_range(), (0, 2 * BAR));
-    let tracks: Vec<(&str, Sound)> = p.tracks().iter().map(|t| (t.name.as_str(), t.sound)).collect();
-    assert_eq!(tracks, [("Synth", Sound::Synth)]);
+    let tracks: Vec<(&str, Option<Sound>)> = p.tracks().iter().map(|t| (t.name.as_str(), t.sound())).collect();
+    assert_eq!(tracks, [("Synth", Some(Sound::Synth))]);
 }
 
 #[test]
@@ -49,7 +49,7 @@ fn an_empty_project_has_one_synth_track_holding_one_empty_clip_as_long_as_the_pr
     let p = Project::empty(TimeSignature::new(3, 4));
 
     assert_eq!(p.tracks().len(), 1);
-    assert_eq!(p.tracks()[0].sound, Sound::Synth);
+    assert_eq!(p.tracks()[0].sound(), Some(Sound::Synth));
     assert_eq!(p.tracks()[0].placements.len(), 1);
     assert_eq!(p.tracks()[0].placements[0].start_tick, 0);
     let clip = p.clip(p.tracks()[0].placements[0].clip).unwrap();

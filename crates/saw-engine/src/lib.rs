@@ -465,7 +465,7 @@ fn sounds_of(project: &Project, sample_rate: u32) -> Vec<TrackSound> {
     project
         .tracks()
         .iter()
-        .map(|track| TrackSound { track: track.id.0, sound: track.sound, glide_frames: frames_of_a_glide(track.glide_time, sample_rate) })
+        .filter_map(|track| Some(TrackSound { track: track.id.0, sound: track.sound()?, glide_frames: frames_of_a_glide(track.glide_time, sample_rate) }))
         .collect()
 }
 
@@ -1421,6 +1421,17 @@ mod tests {
         assert_eq!(sequence.press(drums, Pad::Kick.pitch() - 1, LOUD), None);
         assert_eq!(sequence.press(drums + 1, C4, LOUD), None);
         assert_eq!(Sequence::empty().press(0, C4, LOUD), None);
+    }
+
+    #[test]
+    fn a_key_on_an_audio_track_plays_nothing_while_the_track_beside_it_plays() {
+        let mut p = Project::new(120.0, saw_core::TimeSignature::new(4, 4));
+        let synth = p.add_track_playing("Synth", Sound::Synth).0;
+        let audio = p.add_track_of_kind("Audio", saw_core::TrackKind::Audio).0;
+        let sequence = Sequence::from_project(&p, SAMPLE_RATE);
+
+        assert_eq!(sequence.press(audio, C4, LOUD), None);
+        assert!(sequence.press(synth, C4, LOUD).is_some());
     }
 
     #[test]

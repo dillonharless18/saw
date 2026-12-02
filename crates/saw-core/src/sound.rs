@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::scale::NOTES_IN_AN_OCTAVE;
-use crate::{ClipId, Project, SYNTH_TRACK_NAME};
+use crate::{ClipId, Project, SYNTH_TRACK_NAME, Track};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Sound {
@@ -143,6 +143,36 @@ impl Sound {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TrackKind {
+    Instrument(Sound),
+    Audio,
+}
+
+pub const AUDIO_WORD: &str = "audio";
+const AUDIO_TRACK_NAME: &str = "Audio";
+
+impl TrackKind {
+    pub fn sound(self) -> Option<Sound> {
+        match self {
+            TrackKind::Instrument(sound) => Some(sound),
+            TrackKind::Audio => None,
+        }
+    }
+
+    pub fn word(self) -> &'static str {
+        self.sound().map_or(AUDIO_WORD, Sound::id)
+    }
+
+    pub fn called(word: &str) -> Option<TrackKind> {
+        if word == AUDIO_WORD { Some(TrackKind::Audio) } else { Sound::with_id(word).map(TrackKind::Instrument) }
+    }
+
+    pub fn track_name(self) -> &'static str {
+        self.sound().map_or(AUDIO_TRACK_NAME, Sound::track_name)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Pad {
     Kick,
     Snare,
@@ -206,18 +236,18 @@ impl Project {
             .tracks()
             .iter()
             .filter(|track| track.placements.iter().any(|placed| placed.clip == clip))
-            .map(|track| track.sound);
+            .filter_map(Track::sound);
         Sound::strictest_of(sounds)
     }
 
     pub(crate) fn sounds_of_clips(&self) -> HashMap<ClipId, Sound> {
         let mut sounds: HashMap<ClipId, Sound> = HashMap::new();
-        for track in self.tracks() {
+        for (track, sound) in self.tracks().iter().filter_map(|track| Some((track, track.sound()?))) {
             for placed in &track.placements {
                 sounds
                     .entry(placed.clip)
-                    .and_modify(|held| *held = Sound::strictest_of([*held, track.sound].into_iter()))
-                    .or_insert(track.sound);
+                    .and_modify(|held| *held = Sound::strictest_of([*held, sound].into_iter()))
+                    .or_insert(sound);
             }
         }
         sounds

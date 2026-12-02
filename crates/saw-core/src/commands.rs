@@ -3,7 +3,7 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::{
-    Clip, ClipAt, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, Track, TrackId,
+    Clip, ClipAt, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, Track, TrackId, TrackKind,
     clip_name, clip_spans, in_order, track_name,
 };
 use crate::cut::{Cut, cuts_over, cuts_under, parts_added};
@@ -51,7 +51,7 @@ pub enum Command {
     },
     AddTrack {
         name: String,
-        sound: Sound,
+        kind: TrackKind,
     },
     DuplicateTrack {
         track: TrackId,
@@ -258,6 +258,19 @@ pub enum CommandError {
         ticks_per_beat: u64,
     },
     NothingPicked,
+    AudioTrack(NoNotesOnAudio),
+    AudioTrackHasNoSound { name: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoNotesOnAudio {
+    pub track: String,
+}
+
+impl fmt::Display for NoNotesOnAudio {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} is an audio track: it holds no notes, so it stays empty until audio is imported", quoted_name(&self.track))
+    }
 }
 
 impl fmt::Display for CommandError {
@@ -307,6 +320,8 @@ impl fmt::Display for CommandError {
             CommandError::NothingPicked => f.write_str(
                 "every track is picked from a variation that leaves it as it is, so accepting would change nothing; pick a variation that changes a track",
             ),
+            CommandError::AudioTrack(refusal) => write!(f, "{refusal}"),
+            CommandError::AudioTrackHasNoSound { name } => write!(f, "{} is an audio track, so it has no sound to change", quoted_name(name)),
         }
     }
 }
@@ -740,7 +755,7 @@ impl Project {
             Command::SetVelocities { notes } => self.set_velocities(notes),
             Command::SetLength { bars } => self.set_length(bars),
             Command::SetTempo { bpm } => self.set_tempo(bpm),
-            Command::AddTrack { name, sound } => self.add_track_with_room(name, sound),
+            Command::AddTrack { name, kind } => self.add_track_of(name, kind),
             Command::DuplicateTrack { track, name } => self.duplicate_track(track, name),
             Command::RenameTrack { track, name } => self.rename_track(track, name),
             Command::SetTrackSound { track, sound } => self.set_track_sound(track, sound),
@@ -782,14 +797,24 @@ impl Project {
         Ok((Vec::new(), Command::SetTempo { bpm: was }))
     }
 
-    fn add_track_with_room(&mut self, name: String, sound: Sound) -> Result<Applied, CommandError> {
+    fn add_track_of(&mut self, name: String, kind: TrackKind) -> Result<Applied, CommandError> {
         self.check_room_for_a_track()?;
         let wanted = self.usable_track_name(&name, None)?;
+        let track = match kind {
+            TrackKind::Instrument(sound) => self.add_track_with_room(&wanted, sound)?,
+            TrackKind::Audio => {
+                self.check_ids_left(ids_for_a_track_with(0))?;
+                self.add_track_of_kind(&wanted, TrackKind::Audio)
+            }
+        };
+        Ok((Vec::new(), Command::RemoveTrack { track }))
+    }
+
+    fn add_track_with_room(&mut self, name: &str, sound: Sound) -> Result<TrackId, CommandError> {
         let room_clips = 1;
         self.check_ids_left(ids_for_a_track_with(room_clips))?;
         let room = Clip::midi(self.length_ticks(), Vec::new());
-        let track = self.add_track_holding(&wanted, sound, room);
-        Ok((Vec::new(), Command::RemoveTrack { track }))
+        Ok(self.add_track_holding(name, sound, room))
     }
 
     fn duplicate_track(&mut self, track: TrackId, name: String) -> Result<Applied, CommandError> {
@@ -862,11 +887,13 @@ impl Project {
 
     fn set_track_sound(&mut self, track: TrackId, sound: Sound) -> Result<Applied, CommandError> {
         let index = self.track_index(track)?;
-        let was = self.tracks[index].sound;
+        let Some(was) = self.tracks[index].sound() else {
+            return Err(CommandError::AudioTrackHasNoSound { name: self.tracks[index].name.clone() });
+        };
         if crosses_the_kit(was, sound) && self.track_holds_notes(index) {
             return Err(CommandError::SoundChangeNeedsNoNotes { track });
         }
-        self.tracks[index].sound = sound;
+        self.tracks[index].kind = TrackKind::Instrument(sound);
         Ok((Vec::new(), Command::SetTrackSound { track, sound: was }))
     }
 
@@ -1002,6 +1029,7 @@ impl Project {
 
     pub(crate) fn making(&self, track: TrackId, span: Range<u64>, name: &str) -> Result<Making, CommandError> {
         let on = &self.tracks[self.track_index(track)?];
+        on.sound_of_notes().map_err(CommandError::AudioTrack)?;
         if span.end <= span.start {
             return Err(CommandError::NoClipSpan);
         }
@@ -1136,6 +1164,7 @@ impl Project {
 
     fn fill_gaps(&mut self, track: TrackId, wanted: Range<u64>) -> Result<Applied, CommandError> {
         let index = self.track_index(track)?;
+        self.tracks[index].sound_of_notes().map_err(CommandError::AudioTrack)?;
         let gaps = self.gaps_on(index, wanted);
         self.check_ids_left(gaps.len())?;
         let name = self.tracks[index].name.clone();
@@ -1304,7 +1333,7 @@ impl Project {
                 let lookup = lookup.get_or_insert_with(|| ClipLookup::of(self));
                 let placement = match lookup.placement_at(track, start_tick) {
                     Some(placement) => placement,
-                    None => self.clip_at(track, start_tick)?,
+                    None => self.clip_for_a_note(track, start_tick)?,
                 };
                 let sound = lookup.sound_of(placement.clip);
                 self.add_note_in(placement, sound, Note::new(pitch, start_tick, duration_ticks, velocity))
@@ -1318,7 +1347,7 @@ impl Project {
     }
 
     fn add_note(&mut self, track: TrackId, pitch: u8, start_tick: u64, duration_ticks: u64, velocity: u8) -> Result<Applied, CommandError> {
-        let placement = self.clip_at(track, start_tick)?;
+        let placement = self.clip_for_a_note(track, start_tick)?;
         let sound = self.sound_of_clip(placement.clip);
         self.add_note_in(placement, sound, Note::new(pitch, start_tick, duration_ticks, velocity))
     }
@@ -1510,7 +1539,7 @@ impl Project {
     }
 
     pub(crate) fn sound_change_crosses_the_kit(&self, track: TrackId, sound: Sound) -> bool {
-        self.tracks.iter().any(|t| t.id == track && crosses_the_kit(t.sound, sound))
+        self.tracks.iter().any(|t| t.id == track && t.sound().is_some_and(|was| crosses_the_kit(was, sound)))
     }
 
     pub(crate) fn changes_nothing(&self, command: &Command) -> bool {
@@ -1522,7 +1551,7 @@ impl Project {
             Command::RenameTrack { track, name } => {
                 self.tracks.iter().any(|t| t.id == *track && t.name == track_name(name.trim()))
             }
-            Command::SetTrackSound { track, sound } => self.tracks.iter().any(|t| t.id == *track && t.sound == *sound),
+            Command::SetTrackSound { track, sound } => self.tracks.iter().any(|t| t.id == *track && t.sound() == Some(*sound)),
             Command::RenameClip { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == clip_name_as_given(name)),
             Command::RestoreClipName { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == name),
             Command::MoveClip { clip, start_tick } => self.placed_where(*clip).is_some_and(|(_, placed)| placed.start_tick == *start_tick),
@@ -1541,6 +1570,11 @@ impl Project {
                 .all(|(r, velocity)| self.note(*r).is_some_and(|n| n.velocity == *velocity)),
             _ => false,
         }
+    }
+
+    fn clip_for_a_note(&self, track: TrackId, tick: u64) -> Result<ClipPlacement, CommandError> {
+        self.tracks[self.track_index(track)?].sound_of_notes().map_err(CommandError::AudioTrack)?;
+        self.clip_at(track, tick)
     }
 
     pub fn clip_at(&self, track: TrackId, tick: u64) -> Result<ClipPlacement, CommandError> {

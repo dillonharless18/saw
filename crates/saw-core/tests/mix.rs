@@ -2,7 +2,7 @@ mod common;
 
 use common::{C4, SIXTEENTH, four_four, saved_json};
 use saw_core::{
-    Clip, Command, CommandError, MixChange, MixError, Note, NotesWrite, Project, REST_VOLUME, Session, Sound, TimeSignature, TrackId,
+    Clip, Command, CommandError, MixChange, MixError, Note, NotesWrite, Project, REST_VOLUME, Session, Sound, TimeSignature, TrackId, TrackKind,
     TrackSetting,
 };
 use serde_json::json;
@@ -10,7 +10,7 @@ use serde_json::json;
 fn synth_bass_and_lead() -> (Session, [TrackId; 3]) {
     let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
     for name in ["Bass", "Lead"] {
-        s.edit(vec![Command::AddTrack { name: name.to_string(), sound: Sound::Synth }]).unwrap();
+        s.edit(vec![Command::AddTrack { name: name.to_string(), kind: TrackKind::Instrument(Sound::Synth) }]).unwrap();
     }
     let ids = [0, 1, 2].map(|i| s.project().tracks()[i].id);
     (s, ids)
@@ -393,7 +393,7 @@ fn the_context_tells_the_model_how_each_track_is_set_where_it_is_not_at_rest() {
 #[test]
 fn a_drum_tracks_mix_is_told_after_its_pads() {
     let (mut s, _) = synth_bass_and_lead();
-    s.edit(vec![Command::AddTrack { name: "Drums".to_string(), sound: Sound::DrumKit }]).unwrap();
+    s.edit(vec![Command::AddTrack { name: "Drums".to_string(), kind: TrackKind::Instrument(Sound::DrumKit) }]).unwrap();
     s.mix_track(MixChange { muted: Some(true), volume_percent: Some(60), ..asking_nothing_of("Drums") }).unwrap();
 
     let context = s.chat_context(&[], None);

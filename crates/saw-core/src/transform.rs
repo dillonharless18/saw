@@ -6,7 +6,7 @@ use crate::quantise::nearest_step_within;
 use crate::session::PLAIN;
 use crate::sound::{kit_pitches, pad_stepped};
 use crate::{
-    ClipPlacement, CommandError, MIDI_MAX, Note, NoteRef, PADS, Part, Project, RegionError, Sound, TimelineNote, TrackId, Variation,
+    ClipPlacement, CommandError, MIDI_MAX, NoNotesOnAudio, Note, NoteRef, PADS, Part, Project, RegionError, Sound, TimelineNote, TrackId, Variation,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,6 +81,7 @@ pub enum TransformError {
     NothingToChange,
     Refused { position: String, reason: CommandError },
     TooManyNotes { gained: usize, max: usize },
+    AudioTrack(NoNotesOnAudio),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -192,6 +193,7 @@ impl fmt::Display for TransformError {
             }
             TransformError::Refused { position, reason } => write!(f, "the note at {position} was refused: {reason}"),
             TransformError::TooManyNotes { gained, max } => f.write_str(&crate::session::too_many_notes_words(*gained, *max)),
+            TransformError::AudioTrack(refusal) => write!(f, "{refusal}"),
         }
     }
 }
@@ -251,10 +253,12 @@ impl Project {
     }
 
     fn track_named(&self, name: &str) -> Result<TrackId, TransformError> {
-        self.track_called(name).map(|t| t.id).map_err(|known| TransformError::UnknownTrack {
+        let track = self.track_called(name).map_err(|known| TransformError::UnknownTrack {
             name: name.to_string(),
             known,
-        })
+        })?;
+        track.sound_of_notes().map_err(TransformError::AudioTrack)?;
+        Ok(track.id)
     }
 
     fn transform_one(&self, note: &TimelineNote, transform: Transform) -> Result<Note, TransformError> {

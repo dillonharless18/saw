@@ -4,7 +4,7 @@ use std::thread;
 use std::time::Duration;
 
 use saw_core::{
-    BringBackError, Changed, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, Sound,
+    BringBackError, Changed, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, Sound, TrackKind,
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
@@ -361,7 +361,7 @@ impl TrackView {
         TrackView {
             id: track.id.0,
             name: track.name.clone(),
-            sound: track.sound.id(),
+            sound: track.kind.word(),
             muted: track.muted,
             soloed: track.soloed,
             volume: track.volume,
@@ -874,18 +874,22 @@ fn sound_called(id: &str) -> Result<Sound, String> {
     Sound::with_id(id).ok_or_else(|| format!("there is no sound called \"{id}\""))
 }
 
+fn kind_called(word: &str) -> Result<TrackKind, String> {
+    TrackKind::called(word).ok_or_else(|| format!("there is no sound called \"{word}\""))
+}
+
 #[tauri::command]
 fn add_track(state: tauri::State<'_, AppState>, sound: String) -> Result<EditResult, String> {
-    let sound = sound_called(&sound)?;
+    let kind = kind_called(&sound)?;
     change(&state, |session| {
-        let added = track_added(session.project(), sound);
+        let added = track_added(session.project(), kind);
         session.edit(vec![added])
     })
 }
 
-fn track_added(project: &Project, sound: Sound) -> Command {
-    let name = project.next_track_name(sound.track_name());
-    Command::AddTrack { name, sound }
+fn track_added(project: &Project, kind: TrackKind) -> Command {
+    let name = project.next_track_name(kind.track_name());
+    Command::AddTrack { name, kind }
 }
 
 #[tauri::command]
@@ -980,7 +984,7 @@ fn hand_step(project: &Project, step: HandStepDto) -> Result<HandStep, String> {
         HandStepDto::Undo => HandStep::Undo,
         HandStepDto::Redo => HandStep::Redo,
         HandStepDto::UndoStep { step } => HandStep::UndoStep(step),
-        HandStepDto::AddTrack { sound } => HandStep::Edit(vec![track_added(project, sound_called(&sound)?)]),
+        HandStepDto::AddTrack { sound } => HandStep::Edit(vec![track_added(project, kind_called(&sound)?)]),
         HandStepDto::DuplicateTrack { track_id } => HandStep::Edit(vec![track_duplicated(project, TrackId(track_id))]),
     })
 }
@@ -1620,7 +1624,7 @@ mod tests {
     #[test]
     fn each_track_row_shows_the_variation_picked_for_it_and_that_variation_s_part() {
         let mut session = demo_session();
-        session.edit(vec![Command::AddTrack { name: "Bass".to_string(), sound: Sound::Bass }]).unwrap();
+        session.edit(vec![Command::AddTrack { name: "Bass".to_string(), kind: TrackKind::Instrument(Sound::Bass) }]).unwrap();
         let bass = session.project().tracks()[1].id;
         let busy = NotesWrite { variation: Some("Busy"), ..NotesWrite::new("Synth", 1, 1, DEMO_BAR_1_REWRITE) };
         let id = session.write_notes(busy).unwrap().id;
@@ -1759,11 +1763,28 @@ mod tests {
         assert_eq!(hand_step_read(project, r#"{"type":"undo"}"#), Ok(HandStep::Undo));
         assert_eq!(hand_step_read(project, r#"{"type":"redo"}"#), Ok(HandStep::Redo));
         assert_eq!(hand_step_read(project, r#"{"type":"undoStep","step":7}"#), Ok(HandStep::UndoStep(7)));
-        assert_eq!(hand_step_read(project, r#"{"type":"addTrack","sound":"bass"}"#), Ok(HandStep::Edit(vec![track_added(project, Sound::Bass)])));
+        assert_eq!(
+            hand_step_read(project, r#"{"type":"addTrack","sound":"bass"}"#),
+            Ok(HandStep::Edit(vec![track_added(project, TrackKind::Instrument(Sound::Bass))]))
+        );
         assert_eq!(
             hand_step_read(project, &format!(r#"{{"type":"duplicateTrack","trackId":{}}}"#, synth.0)),
             Ok(HandStep::Edit(vec![track_duplicated(project, synth)]))
         );
+    }
+
+    #[test]
+    fn an_audio_track_added_by_hand_is_named_audio_and_the_page_is_told_its_sound_is_audio() {
+        let mut session = demo_session();
+
+        let step = hand_step_read(session.project(), r#"{"type":"addTrack","sound":"audio"}"#);
+        assert_eq!(step, Ok(HandStep::Edit(vec![Command::AddTrack { name: "Audio".to_string(), kind: TrackKind::Audio }])));
+        session.edit(vec![track_added(session.project(), TrackKind::Audio)]).unwrap();
+
+        let project = page_json(ProjectView::of(&session));
+        let audio = &project["tracks"][1];
+        assert_eq!((&audio["name"], &audio["sound"]), (&serde_json::json!("Audio"), &serde_json::json!("audio")));
+        assert_eq!(audio["clips"], serde_json::json!([]));
     }
 
     #[test]

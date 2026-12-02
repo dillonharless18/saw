@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use common::{BAR, C4, E4, EIGHTH, clip_names, four_four, glide_ms_of, gliding_for, reopened_with_glide_ms, saved_json, saved_track, summary, track_in};
 use saw_core::storage::{self, StorageError};
-use saw_core::{Clip, ClipPlacement, Command, Key, MAX_CLIP_NAME_CHARS, MAX_TRACK_NAME_CHARS, Note, NotesWrite, Project, Session, Sound, TimeSignature, TrackId, TrackSetting};
+use saw_core::{Clip, ClipPlacement, Command, Key, MAX_CLIP_NAME_CHARS, MAX_TRACK_NAME_CHARS, Note, NotesWrite, Project, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
 use serde_json::{Value, json};
 
 const NEWEST_PROJECT_VERSION: u64 = 2;
@@ -1017,7 +1017,7 @@ fn a_project_or_chat_file_that_links_out_of_its_folder_is_not_read_and_a_save_ke
     let root = scratch("links-out-of-the-folder");
     let other = root.join("Other.saw");
     let mut theirs = busy_project();
-    theirs.apply(Command::AddTrack { name: "Private".to_string(), sound: Sound::Synth }).unwrap();
+    theirs.apply(Command::AddTrack { name: "Private".to_string(), kind: TrackKind::Instrument(Sound::Synth) }).unwrap();
     storage::save(&other, &theirs).unwrap();
     let private = vec![says(storage::Speaker::User, "my own words")];
     storage::save_chat(&other, &private, &[]).unwrap();
@@ -1138,7 +1138,7 @@ fn add_a_note(p: &Project) -> Command {
 }
 
 fn add_a_track(_: &Project) -> Command {
-    Command::AddTrack { name: "Keys".to_string(), sound: Sound::Synth }
+    Command::AddTrack { name: "Keys".to_string(), kind: TrackKind::Instrument(Sound::Synth) }
 }
 
 fn duplicate_the_first_track(p: &Project) -> Command {

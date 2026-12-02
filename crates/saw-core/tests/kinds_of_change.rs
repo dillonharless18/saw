@@ -2,7 +2,7 @@ mod common;
 
 use common::{BAR, C4, C5, E4, EIGHTH, FIXTURE_CLIP_LENGTH, G4, Kinds, OneClip, QUARTER, add_sixteenth, kinds, one_clip_project, project_with, ref_of_note_at};
 use saw_core::{
-    BarsCopy, Clip, Command, Note, NotesWrite, Pad, Session, Sound, TrackChange, Transform, TransformTarget, Variation,
+    BarsCopy, Clip, Command, Note, NotesWrite, Pad, Session, Sound, TrackChange, TrackKind, Transform, TransformTarget, Variation,
 };
 
 fn rows(variation: &Variation) -> Vec<(String, usize, Kinds)> {
@@ -86,7 +86,7 @@ fn each_transform_records_its_kind_of_change() {
 #[test]
 fn a_pad_shift_on_a_kit_is_another_pad_not_a_transposition() {
     let mut s = Session::new(saw_core::Project::empty(saw_core::TimeSignature::new(4, 4)));
-    s.edit(vec![Command::AddTrack { name: "Drums".to_string(), sound: Sound::DrumKit }]).unwrap();
+    s.edit(vec![Command::AddTrack { name: "Drums".to_string(), kind: TrackKind::Instrument(Sound::DrumKit) }]).unwrap();
     let drums = s.project().tracks()[1].id;
     s.edit(vec![add_sixteenth(drums, Pad::Kick.pitch(), 0), add_sixteenth(drums, Pad::Kick.pitch(), QUARTER)]).unwrap();
 

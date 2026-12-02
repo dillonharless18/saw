@@ -2,7 +2,7 @@ mod common;
 
 use common::{BAR, C4, E4, G4, SIXTEENTH, add_sixteenth, clip_ids_in_list_order, clip_names, glide_ms_of, saved_json, summary};
 use saw_core::{
-    BarsCopy, Clip, ClipChange, Command, CommandError, History, MixChange, NotesWrite, Project, Session, Sound, TimeSignature, TrackChange, TrackChangeError,
+    BarsCopy, Clip, ClipChange, Command, CommandError, History, MixChange, NotesWrite, Project, Session, Sound, TimeSignature, TrackChange, TrackChangeError, TrackKind,
     Transform, TransformTarget,
 };
 
@@ -11,7 +11,7 @@ fn empty() -> Project {
 }
 
 fn add(name: &str) -> Command {
-    Command::AddTrack { name: name.to_string(), sound: Sound::Synth }
+    Command::AddTrack { name: name.to_string(), kind: TrackKind::Instrument(Sound::Synth) }
 }
 
 fn names(p: &Project) -> Vec<&str> {
@@ -321,7 +321,7 @@ fn just_synth() -> Session {
 }
 
 fn sounds(s: &Session) -> Vec<(&str, Sound)> {
-    s.project().tracks().iter().map(|t| (t.name.as_str(), t.sound)).collect()
+    s.project().tracks().iter().filter_map(|t| Some((t.name.as_str(), t.sound()?))).collect()
 }
 
 #[test]
@@ -559,7 +559,7 @@ fn a_duplicated_track_sits_straight_after_the_original_with_its_notes_sound_and_
     let (original, copy) = (&s.project().tracks()[1], &s.project().tracks()[2]);
     assert_ne!(copy.id, original.id);
     assert_eq!(pitches_in_order_on(&s, copy.id), [C4, E4]);
-    assert_eq!((copy.sound, copy.volume, copy.muted), (Sound::Bass, 0.5, true));
+    assert_eq!((copy.sound(), copy.volume, copy.muted), (Some(Sound::Bass), 0.5, true));
     assert_eq!(
         (copy.soloed, copy.shown_on_others, copy.shows_others),
         (original.soloed, original.shown_on_others, original.shows_others),
@@ -1203,7 +1203,7 @@ fn changing_a_tracks_sound_to_one_that_plays_chords_and_back_and_undoing_each_ke
     history.undo(&mut p).unwrap();
     assert_eq!(glide_ms_of(&p, bass), A_GLIDE_OF_ITS_OWN_MS, "the change back undone");
     history.undo(&mut p).unwrap();
-    assert_eq!(p.tracks()[1].sound, Sound::Bass);
+    assert_eq!(p.tracks()[1].sound(), Some(Sound::Bass));
     assert_eq!(glide_ms_of(&p, bass), A_GLIDE_OF_ITS_OWN_MS, "the first change undone");
 }
 

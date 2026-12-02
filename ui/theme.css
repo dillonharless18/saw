@@ -478,12 +478,14 @@ button:disabled {
 }
 
 .track-sound,
+.track-kind,
 .track-add {
   font: inherit;
   font-size: 12px;
 }
 
-.track-sound {
+.track-sound,
+.track-kind {
   flex: none;
 }
 
@@ -630,6 +632,10 @@ button:disabled {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: 4px;
+}
+
+.audio-lane {
+  background: var(--surface);
 }
 
 .clip-strip {

@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import type { ClipId, ClipView } from "../bridge";
 import { NameBox, renamedUnlessKept } from "../NameBox";
-import { clipBlockName, clipBlocks, drawnBlock, type ClipBlock } from "./clipBlocks";
+import { clipBlockName, clipBlocks, drawnBlock, type ClipBlock, type DrawnBlock } from "./clipBlocks";
 import type { TickRange, Viewport } from "./geometry";
 
 export interface ClipStripProps {
@@ -42,10 +42,14 @@ function BlockName({ block, renaming, onRename, onRenamed }: BlockNameProps) {
 
 const onABlock = (target: EventTarget) => target instanceof Element && target.closest(".clip-block") !== null;
 
+function DashedBlock({ block, className }: { block: DrawnBlock; className: string }) {
+  return <li className={`clip-block ${className}`} aria-label={clipBlockName(block)} style={{ left: block.left, width: block.width }} />;
+}
+
 function DrawnClip({ drawing, viewport, ticksPerBar }: Pick<ClipStripProps, "drawing" | "viewport" | "ticksPerBar">) {
   const drawn = drawing && viewport && drawnBlock(drawing, viewport, ticksPerBar);
   if (!drawn) return null;
-  return <li className="clip-block is-drawing" aria-label={clipBlockName(drawn)} style={{ left: drawn.left, width: drawn.width }} />;
+  return <DashedBlock block={drawn} className="is-drawing" />;
 }
 
 export function ClipStrip({ clips, viewport, gutter, ticksPerBar, selected, moving, drawing, onPress, onPressEmpty, onRename }: ClipStripProps) {

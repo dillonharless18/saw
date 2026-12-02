@@ -121,7 +121,7 @@ fn a_pitched_clip_with_a_hidden_note_that_is_not_a_kit_pad_is_refused_on_a_drum_
     let refusal = move_to(&mut band, |b| b.drums, BAR_5).unwrap_err();
 
     assert!(
-        refusal.starts_with("the clip \"Fill\" holds notes that are none of the drum kit's pads, counting those hidden past its end, so it cannot go on the drum track \"Drums\""),
+        refusal.starts_with("the clip \"Fill\" holds notes that are not among the drum kit's pads, counting those hidden past its end, so it cannot go on the drum track \"Drums\""),
         "{refusal}"
     );
     assert_eq!(band.session.project(), &before);
@@ -210,7 +210,7 @@ fn claudes_move_says_why_it_is_refused_on_a_drum_track_an_audio_track_or_a_track
     let mut band = band();
 
     let on_the_kit = claude_moves(&mut band, 5, "Drums").unwrap_err();
-    assert!(on_the_kit.starts_with("nothing was changed: the clip \"Fill\" holds notes that are none of the drum kit's pads"), "{on_the_kit}");
+    assert!(on_the_kit.starts_with("nothing was changed: the clip \"Fill\" holds notes that are not among the drum kit's pads"), "{on_the_kit}");
     assert!(on_the_kit.contains("kick"), "it lists the pads: {on_the_kit}");
     assert_eq!(
         claude_moves(&mut band, 5, "Vox"),

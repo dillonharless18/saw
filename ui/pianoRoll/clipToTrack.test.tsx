@@ -86,13 +86,13 @@ describe("moving a clip to another track by hand", () => {
   it("says why when the core refuses the move", async () => {
     const { bridge, user } = await renderApp();
     bridge.respond = () => {
-      throw new Error('the clip "Fill" holds notes that are none of the drum kit\'s pads');
+      throw new Error('the clip "Fill" holds notes that are not among the drum kit\'s pads');
     };
 
     await chooseMoveToTrack(user);
     await user.click(menuItem("Move to track", "Drums"));
 
-    expect(await screen.findByText(/^Could not move the clip: the clip "Fill" holds notes that are none of the drum kit's pads/)).toBeTruthy();
+    expect(await screen.findByText(/^Could not move the clip: the clip "Fill" holds notes that are not among the drum kit's pads/)).toBeTruthy();
   });
 
   it("closes on Escape, sending nothing", async () => {

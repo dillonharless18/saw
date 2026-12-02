@@ -31,7 +31,7 @@ interface OpenMenu {
   at: ClipMenuAt;
 }
 
-function MenuOf({ open, clips, tracks, onMoveToTrack, onClose }: {
+function OpenClipMenu({ open, clips, tracks, onMoveToTrack, onClose }: {
   open: OpenMenu | null;
   clips: readonly ClipView[];
   tracks: readonly TrackChoice[];
@@ -178,7 +178,7 @@ export function ClipStrip({
         <ProposedClips proposed={proposed} viewport={viewport} ticksPerBar={ticksPerBar} />
         <DrawnClip drawing={drawing} viewport={viewport} ticksPerBar={ticksPerBar} />
       </ul>
-      <MenuOf open={menu} clips={clips} tracks={tracksToMoveTo} onMoveToTrack={onMoveToTrack} onClose={() => setMenu(null)} />
+      <OpenClipMenu open={menu} clips={clips} tracks={tracksToMoveTo} onMoveToTrack={onMoveToTrack} onClose={() => setMenu(null)} />
     </div>
   );
 }

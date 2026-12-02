@@ -366,7 +366,7 @@ impl fmt::Display for CommandError {
             ),
             CommandError::NotesOffTheKit { clip, track } => write!(
                 f,
-                "the clip {} holds notes that are none of the drum kit's pads, counting those hidden past its end, so it cannot go on \
+                "the clip {} holds notes that are not among the drum kit's pads, counting those hidden past its end, so it cannot go on \
                  the drum track {}, which takes only hits on its pads: {}. Move it to a track that plays pitches",
                 quoted_name(clip),
                 quoted_name(track),
@@ -1113,13 +1113,13 @@ impl Project {
     pub(crate) fn landing(&self, clip: ClipId, start_tick: u64, to_track: Option<TrackId>) -> Result<Landing, CommandError> {
         let (leaves, from, to) = self.placed_again_at(clip, start_tick)?;
         let on = match to_track {
-            Some(other) if other != leaves.id => self.track_taking(clip, other)?,
+            Some(other) if other != leaves.id => self.track_that_can_hold(clip, other)?,
             _ => leaves,
         };
-        Ok(Landing { leaves: leaves.id, ..self.landing_on(on, from, to)? })
+        self.landing_on(leaves.id, on, from, to)
     }
 
-    fn track_taking(&self, clip: ClipId, track: TrackId) -> Result<&Track, CommandError> {
+    fn track_that_can_hold(&self, clip: ClipId, track: TrackId) -> Result<&Track, CommandError> {
         let on = &self.tracks[self.track_index(track)?];
         let moving = self.clip(clip).ok_or(CommandError::UnknownClip(clip))?;
         let names = || (moving.name().to_string(), on.name.clone());
@@ -1134,10 +1134,10 @@ impl Project {
         Ok(on)
     }
 
-    fn landing_on(&self, on: &Track, from: ClipPlacement, to: ClipPlacement) -> Result<Landing, CommandError> {
+    fn landing_on(&self, leaves: TrackId, on: &Track, from: ClipPlacement, to: ClipPlacement) -> Result<Landing, CommandError> {
         let cuts = cuts_under(&self.placed_on(on), self.ticks_played_by(to), from)
             .map_err(|its_own| self.covers_itself(on, from, to, its_own))?;
-        Ok(Landing { leaves: on.id, track: on.id, from, to, cuts })
+        Ok(Landing { leaves, track: on.id, from, to, cuts })
     }
 
     pub(crate) fn landing_of_a_copy(&self, clip: ClipId, start_tick: u64) -> Result<Landing, CommandError> {

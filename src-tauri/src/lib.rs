@@ -2,11 +2,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use saw_core::{
-    BringBackError, Changed, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, SCALES, SOUNDS, Session, Sound, TrackKind,
+    BringBackError, Changed, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, SCALES, SOUNDS, Session, Sound, TrackKind,
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
-use saw_engine::{EngineHandle, Keyboards, KeysShowing, Sequence};
+use saw_engine::{DefaultMic, EngineHandle, Keyboards, KeysShowing, Sequence};
 use security_framework::passwords::{get_generic_password, set_generic_password};
 use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuEvent};
@@ -15,6 +15,7 @@ use where_saved::WhereSaved;
 
 mod asking;
 mod files;
+mod humming;
 mod keyboard;
 mod menus;
 #[cfg(test)]
@@ -35,6 +36,7 @@ struct AppState {
     session: Arc<Mutex<Session>>,
     where_saved: Mutex<WhereSaved>,
     launch_notice: Mutex<Option<String>>,
+    voice: Mutex<humming::Voice>,
     sample_rate: u32,
 }
 
@@ -51,6 +53,7 @@ struct ProjectView {
     key: Option<KeyView>,
     tracks: Vec<TrackView>,
     others_shown: bool,
+    record_input: RecordInput,
     rest_volume: f32,
     sounds: Vec<SoundView>,
     pads: Vec<PadView>,
@@ -526,6 +529,7 @@ impl ProjectView {
             key: project.key().map(Into::into),
             tracks: project.tracks().iter().map(|track| TrackView::of(project, track)).collect(),
             others_shown: project.others_shown(),
+            record_input: project.record_input(),
             rest_volume: REST_VOLUME,
             sounds: SOUNDS.iter().map(SoundView::of).collect(),
             pads: PADS.iter().map(PadView::of).collect(),
@@ -780,6 +784,7 @@ fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBu
     *session = replacement;
     *where_saved = WhereSaved::from(folder);
     state.keys.take_ended();
+    lock(&state.voice, "voice")?.drop_the_take();
     engine.stop();
     engine.load(Sequence::from_project(&session.audible(), state.sample_rate));
     engine.seek(0);
@@ -945,6 +950,18 @@ fn set_others_shown(state: tauri::State<'_, AppState>, shown: bool) -> Result<Pr
 }
 
 #[tauri::command]
+fn set_record_input(state: tauri::State<'_, AppState>, input: RecordInput) -> Result<ProjectView, String> {
+    let mut session = lock(&state.session, "session")?;
+    session.set_record_input(input);
+    Ok(ProjectView::of(&session))
+}
+
+#[tauri::command]
+fn mic_name(state: tauri::State<'_, AppState>) -> Result<Option<String>, String> {
+    Ok(lock(&state.voice, "voice")?.mic_name())
+}
+
+#[tauri::command]
 fn scales() -> Vec<ScaleView> {
     SCALES.iter().map(|scale| ScaleView { id: scale.id, name: scale.name }).collect()
 }
@@ -1076,6 +1093,7 @@ pub fn run() {
         session: Arc::new(Mutex::new(Session::new(project))),
         where_saved: Mutex::new(WhereSaved::NotYet),
         launch_notice: Mutex::new(None),
+        voice: Mutex::new(humming::Voice::from(Box::new(DefaultMic::default()))),
         sample_rate: info.sample_rate,
     };
     let engine = Arc::clone(&state.engine);
@@ -1113,6 +1131,8 @@ pub fn run() {
             scales,
             set_track_setting,
             set_others_shown,
+            set_record_input,
+            mic_name,
             add_track,
             duplicate_track,
             audition_pad,
@@ -1342,7 +1362,7 @@ mod tests {
             keys_of(&project),
             [
                 "cycleRange", "doneSteps", "key", "kindsOfChange", "lengthBars", "lengthTicks", "notes", "othersShown", "pads", "proposal",
-                "redoStep", "repeats", "restVolume", "setAside", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "trackId",
+                "recordInput", "redoStep", "repeats", "restVolume", "setAside", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "trackId",
                 "tracks", "unsaved",
             ]
         );

@@ -18,6 +18,10 @@ impl Default for DefaultMic {
 }
 
 impl VoiceInput for DefaultMic {
+    fn name(&self) -> Option<String> {
+        cpal::default_host().default_input_device().map(|device| name_of(&device))
+    }
+
     fn open(&mut self) -> Result<Listening, String> {
         let device = cpal::default_host().default_input_device().ok_or("no default input device")?;
         let supported = device.default_input_config().map_err(|e| format!("no default input config: {e}"))?;

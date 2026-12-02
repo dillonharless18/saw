@@ -10,6 +10,7 @@ pub struct InputInfo {
 }
 
 pub trait VoiceInput {
+    fn name(&self) -> Option<String>;
     fn open(&mut self) -> Result<Listening, String>;
 }
 
@@ -57,6 +58,10 @@ pub struct FakeVoice {
 }
 
 impl VoiceInput for FakeVoice {
+    fn name(&self) -> Option<String> {
+        Some(self.info.device_name.clone())
+    }
+
     fn open(&mut self) -> Result<Listening, String> {
         let (mut capture, captured) = voice_ring(self.capacity, self.info.sample_rate);
         for block in &self.blocks {

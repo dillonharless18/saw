@@ -60,6 +60,33 @@ is decided here and not yet built.
   and are not recorded, and ticket 18's "No MIDI keyboard" refusal
   applies only when R records keys.
 
+## As built (plugins-and-voice 04, 2026-12-01)
+
+- **A pass is found from moments, and heard at stop.** While a Voice
+  take runs, the recorder gathers the mic's blocks and, each interval,
+  the latest `WhenHeard` the engine published while recording. At the
+  take's end (`EndOfTake`) each block is placed at the frame heard at
+  its capture moment, from the latest anchor at or before it, folded
+  back into the cycle when that line runs past the cycle's end. Where a
+  block lands behind the one before it (a wrap or a seek), a new pass
+  begins; each pass is heard on its own (`saw_engine::sung_in_frames`).
+  The end-of-pass markers are not needed to split the hum, since the
+  anchors already say where every pass began.
+- **One undo step for the whole take, as a keyboard take.** A keyboard
+  take is still one step until recording 20 splits it at each pass, so
+  a hum is too, and all its passes' notes join at stop. When recording
+  20 lands, a hum should split at the same place.
+- **The keys are recorded by the engine and dropped.** A Voice take
+  starts the transport recording exactly as a keyboard take does, so
+  the playhead, Stop and the end-of-take marker are shared. The
+  keyboard's stamped notes are thrown away when the take ends, which is
+  what makes them sound and not be recorded.
+- **A refused mic stops the take.** When the first half-second is
+  exact silence, the recorder stops the transport, the take ends with
+  nothing added, and the page is told (`mic-refused`).
+- Key snap (ticket 06) is passed as off; the count-in (ticket 17) is
+  not built.
+
 ## Consequences
 
 - A hum needs nothing new from the undo history, the cycle or the

@@ -784,13 +784,15 @@ fn context_for(session: &Session, selected: SelectedDto, showing: Option<TrackId
 pub(crate) fn chat_context(state: tauri::State<'_, AppState>, selected: SelectedDto, showing: Option<u32>) -> Result<String, String> {
     let session = lock(&state.session, "session")?;
     let recording = state.keys.recording();
-    Ok(format!("{}{}", context_for(&session, selected, showing.map(TrackId)), recording_in_words(&session, recording)))
+    let humming = lock(&state.voice, "voice")?.is_humming();
+    Ok(format!("{}{}", context_for(&session, selected, showing.map(TrackId)), recording_in_words(&session, recording, humming)))
 }
 
-fn recording_in_words(session: &Session, recording: Option<TrackId>) -> String {
+fn recording_in_words(session: &Session, recording: Option<TrackId>, humming: bool) -> String {
+    let doing = if humming { "humming" } else { "recording" };
     recording
         .and_then(|track| session.project().tracks().iter().find(|there| there.id == track))
-        .map(|track| format!("The user is recording onto {}.\n", quoted_name(&track.name)))
+        .map(|track| format!("The user is {doing} onto {}.\n", quoted_name(&track.name)))
         .unwrap_or_default()
 }
 
@@ -853,8 +855,16 @@ mod tests {
         let session = demo_session();
         let track = &session.project().tracks()[0];
 
-        assert_eq!(recording_in_words(&session, Some(track.id)), format!("The user is recording onto \"{}\".\n", track.name));
-        assert_eq!(recording_in_words(&session, None), "");
+        assert_eq!(recording_in_words(&session, Some(track.id), false), format!("The user is recording onto \"{}\".\n", track.name));
+        assert_eq!(recording_in_words(&session, None, false), "");
+    }
+
+    #[test]
+    fn while_a_voice_take_runs_the_context_says_the_user_is_humming_onto_the_track() {
+        let session = demo_session();
+        let track = &session.project().tracks()[0];
+
+        assert_eq!(recording_in_words(&session, Some(track.id), true), format!("The user is humming onto \"{}\".\n", track.name));
     }
 
     #[test]

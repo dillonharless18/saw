@@ -1,0 +1,177 @@
+use std::ops::Range;
+
+use saw_core::PlacedSungNote;
+
+use crate::capture::CapturedBlock;
+use crate::hum::{SungNote, hear};
+use crate::when_heard::{Moment, WhenHeard};
+
+const PASS_BREAK_DIVISOR: u64 = 10;
+
+#[derive(Debug, Clone, PartialEq)]
+struct Pass {
+    start_frame: u64,
+    samples: Vec<f32>,
+}
+
+pub fn sung_in_frames(blocks: &[CapturedBlock], mic_rate: u32, anchors: &[WhenHeard], cycle: Range<u64>) -> Vec<PlacedSungNote> {
+    let Some(output_rate) = anchors.first().map(|anchor| anchor.sample_rate) else { return Vec::new() };
+    let rates = Rates { mic: mic_rate, output: output_rate };
+    passes(blocks, anchors, &cycle, rates).iter().flat_map(|pass| placed(pass, rates)).collect()
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Rates {
+    mic: u32,
+    output: u32,
+}
+
+impl Rates {
+    fn as_output_frames(self, mic_samples: usize) -> u64 {
+        mic_samples as u64 * u64::from(self.output) / u64::from(self.mic.max(1))
+    }
+
+    fn as_mic_samples(self, output_frames: u64) -> usize {
+        usize::try_from(output_frames * u64::from(self.mic) / u64::from(self.output.max(1))).unwrap_or(usize::MAX)
+    }
+}
+
+fn placed(pass: &Pass, rates: Rates) -> Vec<PlacedSungNote> {
+    hear(&pass.samples, rates.mic)
+        .into_iter()
+        .map(|SungNote { start, length, pitch, loudness }| PlacedSungNote {
+            start_frame: pass.start_frame + rates.as_output_frames(start),
+            end_frame: pass.start_frame + rates.as_output_frames(start + length),
+            pitch,
+            loudness,
+        })
+        .collect()
+}
+
+fn passes(blocks: &[CapturedBlock], anchors: &[WhenHeard], cycle: &Range<u64>, rates: Rates) -> Vec<Pass> {
+    let most_out_of_step = u64::from(rates.output) / PASS_BREAK_DIVISOR;
+    blocks.iter().fold(Vec::new(), |mut passes: Vec<Pass>, block| {
+        let frame = frame_heard_at(anchors, block.captured_at, cycle);
+        match passes.last_mut() {
+            Some(pass) if frame.abs_diff(end_of(pass, rates)) <= most_out_of_step => {
+                let gap = frame.saturating_sub(end_of(pass, rates));
+                pass.samples.extend(std::iter::repeat_n(0.0, rates.as_mic_samples(gap)));
+                pass.samples.extend_from_slice(&block.samples);
+            }
+            _ => passes.push(Pass { start_frame: frame, samples: block.samples.clone() }),
+        }
+        passes
+    })
+}
+
+fn end_of(pass: &Pass, rates: Rates) -> u64 {
+    pass.start_frame + rates.as_output_frames(pass.samples.len())
+}
+
+fn frame_heard_at(anchors: &[WhenHeard], moment: Moment, cycle: &Range<u64>) -> u64 {
+    let anchor = anchors.iter().rev().find(|anchor| anchor.at <= moment).or(anchors.first()).expect("anchors are checked before placing");
+    let frame = u64::try_from(anchor.frame_at(moment)).unwrap_or(0);
+    let ran_past_the_cycle = anchor.frame < cycle.end && frame >= cycle.end && !cycle.is_empty();
+    if ran_past_the_cycle { cycle.start + (frame - cycle.end) % (cycle.end - cycle.start) } else { frame }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MIC_RATE: u32 = 16_000;
+    const OUTPUT_RATE: u32 = 48_000;
+    const BLOCK: usize = 160;
+    const LOUD: f32 = 0.5;
+    const A3_HZ: f32 = 220.0;
+    const E4_HZ: f32 = 329.63;
+    const A3: f32 = 57.0;
+    const E4: f32 = 64.0;
+    const START: Moment = Moment::from_nanos(1_000_000_000);
+    const NO_CYCLE: Range<u64> = 0..u64::MAX;
+    const NEAR: u64 = OUTPUT_RATE as u64 / 25;
+
+    fn sine(hz: f32, seconds: f32) -> Vec<f32> {
+        let count = (seconds * MIC_RATE as f32) as usize;
+        (0..count).map(|n| LOUD * (std::f32::consts::TAU * hz * n as f32 / MIC_RATE as f32).sin()).collect()
+    }
+
+    fn silence(seconds: f32) -> Vec<f32> {
+        vec![0.0; (seconds * MIC_RATE as f32) as usize]
+    }
+
+    fn in_blocks(samples: &[f32]) -> Vec<CapturedBlock> {
+        samples
+            .chunks(BLOCK)
+            .enumerate()
+            .map(|(index, chunk)| CapturedBlock { captured_at: START.after_samples((index * BLOCK) as u64, MIC_RATE), samples: chunk.to_vec() })
+            .collect()
+    }
+
+    fn anchor(seconds_after_start: f32, frame: u64) -> WhenHeard {
+        let at = START.after_samples((seconds_after_start * MIC_RATE as f32) as u64, MIC_RATE);
+        WhenHeard { at, frame, sample_rate: OUTPUT_RATE }
+    }
+
+    fn output_frames(seconds: f32) -> u64 {
+        (seconds * OUTPUT_RATE as f32) as u64
+    }
+
+    fn assert_near(heard: &PlacedSungNote, start_frame: u64, pitch: f32) {
+        assert!(heard.start_frame.abs_diff(start_frame) <= NEAR, "starts at {} not near {start_frame}", heard.start_frame);
+        assert!((heard.pitch - pitch).abs() < 0.5, "pitch {} is not {pitch}", heard.pitch);
+    }
+
+    #[test]
+    fn a_hum_lands_at_the_frame_heard_when_it_was_sung() {
+        let take = [silence(0.25), sine(A3_HZ, 0.5), silence(0.25)].concat();
+        let anchors = [anchor(0.0, output_frames(1.0))];
+
+        let sung = sung_in_frames(&in_blocks(&take), MIC_RATE, &anchors, NO_CYCLE);
+
+        assert_eq!(sung.len(), 1, "{sung:?}");
+        assert_near(&sung[0], output_frames(1.25), A3);
+        assert!(sung[0].end_frame.abs_diff(output_frames(1.75)) <= NEAR, "ends at {}", sung[0].end_frame);
+    }
+
+    #[test]
+    fn a_capture_before_the_first_anchor_is_placed_back_from_it() {
+        let take = [silence(0.25), sine(A3_HZ, 0.5), silence(0.25)].concat();
+        let anchors = [anchor(0.5, output_frames(1.5))];
+
+        let sung = sung_in_frames(&in_blocks(&take), MIC_RATE, &anchors, NO_CYCLE);
+
+        assert_near(&sung[0], output_frames(1.25), A3);
+    }
+
+    #[test]
+    fn a_hum_across_a_cycle_wrap_is_heard_as_two_passes_each_placed_in_the_cycle() {
+        let cycle = 0..output_frames(2.0);
+        let take = [silence(0.5), sine(A3_HZ, 0.4), silence(0.3), sine(E4_HZ, 0.4), silence(0.4)].concat();
+        let anchors = [anchor(0.0, output_frames(1.0)), anchor(1.5, output_frames(0.5))];
+
+        let sung = sung_in_frames(&in_blocks(&take), MIC_RATE, &anchors, cycle);
+
+        assert_eq!(sung.len(), 2, "{sung:?}");
+        assert_near(&sung[0], output_frames(1.5), A3);
+        assert_near(&sung[1], output_frames(0.2), E4);
+    }
+
+    #[test]
+    fn blocks_dropped_from_the_ring_leave_the_notes_after_them_in_time() {
+        let take = [silence(0.5), sine(A3_HZ, 0.5), silence(0.2)].concat();
+        let mut blocks = in_blocks(&take);
+        blocks.drain(10..20);
+        let anchors = [anchor(0.0, 0)];
+
+        let sung = sung_in_frames(&blocks, MIC_RATE, &anchors, NO_CYCLE);
+
+        assert_eq!(sung.len(), 1, "{sung:?}");
+        assert_near(&sung[0], output_frames(0.5), A3);
+    }
+
+    #[test]
+    fn with_no_anchor_nothing_can_be_placed() {
+        assert_eq!(sung_in_frames(&in_blocks(&sine(A3_HZ, 0.5)), MIC_RATE, &[], NO_CYCLE), vec![]);
+    }
+}

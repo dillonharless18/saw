@@ -6,11 +6,13 @@ use saw_engine::{Recorded, RecordedNote, RecordedNotes};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::humming::{Heard, HumEnded, NotStarted, hums_onto};
 use crate::keyboard::keys_go_to;
 use crate::reporter::REPORT_INTERVAL;
 use crate::{AppState, ProjectView, lock, play_session};
 
 const RECORDED_EVENT: &str = "recorded";
+const MIC_REFUSED_EVENT: &str = "mic-refused";
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -19,17 +21,41 @@ pub(crate) struct RecordedView {
     left_out: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum RecordAnswer {
+    Recording,
+    NoMicrophone,
+}
+
+pub(crate) enum HandedOver {
+    Recorded(RecordedView),
+    MicRefused,
+}
+
 #[tauri::command]
-pub(crate) fn record(state: tauri::State<'_, AppState>, track_id: u32) -> Result<(), String> {
+pub(crate) fn record(state: tauri::State<'_, AppState>, track_id: u32) -> Result<RecordAnswer, String> {
     begin_recording(&state, track_id)
 }
 
-fn begin_recording(state: &AppState, track_id: u32) -> Result<(), String> {
-    let track = recordable(&*lock(&state.session, "session")?, track_id)?;
-    if state.keys.record_onto(track) {
-        lock(&state.engine, "engine")?.record(track);
+fn begin_recording(state: &AppState, track_id: u32) -> Result<RecordAnswer, String> {
+    let (track, hums) = {
+        let session = lock(&state.session, "session")?;
+        let track = recordable(&session, track_id)?;
+        (track, hums_onto(session.project(), track))
+    };
+    if !state.keys.record_onto(track) {
+        return Ok(RecordAnswer::Recording);
     }
-    Ok(())
+    if hums && let Err(not_started) = lock(&state.voice, "voice")?.start() {
+        state.keys.take_ended();
+        return match not_started {
+            NotStarted::NoMicrophone => Ok(RecordAnswer::NoMicrophone),
+            NotStarted::Failed(why) => Err(format!("the microphone did not open: {why}")),
+        };
+    }
+    lock(&state.engine, "engine")?.record(track);
+    Ok(RecordAnswer::Recording)
 }
 
 fn recordable(session: &Session, track_id: u32) -> Result<TrackId, String> {
@@ -47,17 +73,32 @@ fn hand_over_each_take(app: &AppHandle, mut recorded: RecordedNotes) -> Result<I
     let mut gathering = Vec::new();
     loop {
         thread::sleep(REPORT_INTERVAL);
-        for recorded_view in takes_handed_over(&app.state::<AppState>(), &mut gathering, &mut recorded)? {
-            let _ = app.emit(RECORDED_EVENT, &recorded_view);
+        for handed_over in takes_handed_over(&app.state::<AppState>(), &mut gathering, &mut recorded)? {
+            let _ = match handed_over {
+                HandedOver::Recorded(recorded_view) => app.emit(RECORDED_EVENT, &recorded_view),
+                HandedOver::MicRefused => app.emit(MIC_REFUSED_EVENT, ()),
+            };
         }
     }
 }
 
-fn takes_handed_over(state: &AppState, gathering: &mut Vec<RecordedNote>, recorded: &mut RecordedNotes) -> Result<Vec<RecordedView>, String> {
+fn takes_handed_over(state: &AppState, gathering: &mut Vec<RecordedNote>, recorded: &mut RecordedNotes) -> Result<Vec<HandedOver>, String> {
+    listen(state)?;
     let (still_gathering, ended) = takes_ended(std::mem::take(gathering), recorded.by_ref());
     *gathering = still_gathering;
-    let joined: Vec<Option<RecordedView>> = ended.iter().map(|take| take_joined(state, take)).collect::<Result<_, _>>()?;
+    let joined: Vec<Option<HandedOver>> = ended.iter().map(|take| take_joined(state, take)).collect::<Result<_, _>>()?;
     Ok(joined.into_iter().flatten().collect())
+}
+
+fn listen(state: &AppState) -> Result<(), String> {
+    let anchor = {
+        let engine = lock(&state.engine, "engine")?;
+        engine.when_heard().filter(|_| engine.is_recording())
+    };
+    if lock(&state.voice, "voice")?.hear(anchor) == Heard::RefusedJustNow {
+        lock(&state.engine, "engine")?.stop();
+    }
+    Ok(())
 }
 
 fn takes_ended(gathering: Vec<RecordedNote>, drained: impl Iterator<Item = Recorded>) -> (Vec<RecordedNote>, Vec<Vec<RecordedNote>>) {
@@ -71,16 +112,24 @@ fn takes_ended(gathering: Vec<RecordedNote>, drained: impl Iterator<Item = Recor
     })
 }
 
-fn take_joined(state: &AppState, take: &[RecordedNote]) -> Result<Option<RecordedView>, String> {
+fn take_joined(state: &AppState, take: &[RecordedNote]) -> Result<Option<HandedOver>, String> {
     let Some(track) = state.keys.take_ended() else { return Ok(None) };
-    let played = played_on(track, take);
-    if played.is_empty() {
-        return Ok(None);
-    }
-    joined(state, track, &played)
+    let hummed = {
+        let session = lock(&state.session, "session")?;
+        lock(&state.voice, "voice")?.end(session.project(), track, state.sample_rate)
+    };
+    let played = match hummed {
+        Some(HumEnded::Refused) => return Ok(Some(HandedOver::MicRefused)),
+        Some(HumEnded::Sung(sung)) => sung,
+        None => played_on(track, take),
+    };
+    Ok(joined(state, track, &played)?.map(HandedOver::Recorded))
 }
 
 fn joined(state: &AppState, track: TrackId, played: &[Note]) -> Result<Option<RecordedView>, String> {
+    if played.is_empty() {
+        return Ok(None);
+    }
     let mut session = lock(&state.session, "session")?;
     let joined = session.record_pass(track, played);
     play_session(state, &session)?;
@@ -104,10 +153,14 @@ fn played_on(track: TrackId, take: &[RecordedNote]) -> Vec<Note> {
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use saw_core::{Project, Sound, TimeSignature, TrackKind, TrackSetting};
-    use saw_engine::{AudioProcessor, FakeKeyboard, Sequence, create_engine, play_keys};
+    use saw_core::{Pad, Project, RecordInput, Sound, TimeSignature, TrackKind, TrackSetting};
+    use saw_engine::{
+        AudioProcessor, FakeKeyboard, FakeVoice, InputInfo, Listening, Moment, OutputTimestamp, PreparedBlock, Sequence, VoiceInput, create_engine,
+        play_keys,
+    };
 
     use super::*;
+    use crate::humming::Voice;
     use crate::where_saved::WhereSaved;
 
     const SAMPLE_RATE: u32 = 48_000;
@@ -126,6 +179,18 @@ mod tests {
     const FIRM: u8 = 100;
     const KEYS: &str = "Keys";
     const SYNTH: TrackKind = TrackKind::Instrument(Sound::Synth);
+    const DRUMS: TrackKind = TrackKind::Instrument(Sound::DrumKit);
+    const KIT: usize = 2;
+    const MIC_RATE: u32 = 16_000;
+    const MIC_BLOCK: usize = 160;
+    const MIC: &str = "Test Mic";
+    const SUNG: f32 = 0.5;
+    const C4_HZ: f32 = 261.63;
+    const E4_HZ: f32 = 329.63;
+    const G4_HZ: f32 = 392.0;
+    const C5: u8 = 72;
+    const A_SIXTEENTH: u64 = BEAT / 4;
+    const CLOCK_STARTS: Moment = Moment::from_nanos(5_000_000_000);
 
     struct Recording {
         state: AppState,
@@ -133,19 +198,58 @@ mod tests {
         recorded: RecordedNotes,
         gathering: Vec<RecordedNote>,
         keyboard: FakeKeyboard,
-        tracks: [TrackId; 2],
+        tracks: [TrackId; 3],
+        rendered: u64,
+    }
+
+    struct NoMic;
+
+    impl VoiceInput for NoMic {
+        fn name(&self) -> Option<String> {
+            None
+        }
+
+        fn open(&mut self) -> Result<Listening, String> {
+            Err("no default input device".to_string())
+        }
+    }
+
+    fn mic_hearing(samples: &[f32], from: Moment) -> FakeVoice {
+        let blocks = samples
+            .chunks(MIC_BLOCK)
+            .enumerate()
+            .map(|(index, chunk)| PreparedBlock { interleaved: chunk.to_vec(), at: from.after_samples((index * MIC_BLOCK) as u64, MIC_RATE) })
+            .collect();
+        FakeVoice { info: InputInfo { device_name: MIC.to_string(), sample_rate: MIC_RATE, channels: 1 }, capacity: samples.len().max(1), blocks }
+    }
+
+    fn sine(hz: f32, seconds: f32) -> Vec<f32> {
+        let count = (seconds * MIC_RATE as f32) as usize;
+        (0..count).map(|n| SUNG * (std::f32::consts::TAU * hz * n as f32 / MIC_RATE as f32).sin()).collect()
+    }
+
+    fn silence(seconds: f32) -> Vec<f32> {
+        vec![0.0; (seconds * MIC_RATE as f32) as usize]
+    }
+
+    fn c_e_g_a_beat_each() -> Vec<f32> {
+        [silence(0.1), sine(C4_HZ, 0.4), silence(0.1), sine(E4_HZ, 0.4), silence(0.1), sine(G4_HZ, 0.4), silence(0.5)].concat()
     }
 
     impl Recording {
         fn of_two_synths_with_the_second_muted() -> Recording {
+            Self::with_keyboards(&[KEYS])
+        }
+
+        fn with_keyboards(names: &[&str]) -> Recording {
             let mut project = Project::new(120.0, TimeSignature::new(4, 4));
-            let tracks = [project.add_track_of_kind("One", SYNTH), project.add_track_of_kind("Two", SYNTH)];
+            let tracks = [project.add_track_of_kind("One", SYNTH), project.add_track_of_kind("Two", SYNTH), project.add_track_of_kind("Kit", DRUMS)];
             let mut session = Session::new(project);
             session.set_track_setting(tracks[1], TrackSetting::Muted(true)).unwrap();
             let (mut handle, processor) = create_engine(SAMPLE_RATE);
             handle.load(Sequence::from_project(&session.audible(), SAMPLE_RATE));
             let recorded = handle.take_recorded().unwrap();
-            let keyboard = FakeKeyboard::named(&[KEYS]);
+            let keyboard = FakeKeyboard::named(names);
             let (keys, keyboards) = play_keys(keyboard.clone(), handle.take_live_keys().unwrap());
             let state = AppState {
                 engine: Arc::new(Mutex::new(handle)),
@@ -154,9 +258,41 @@ mod tests {
                 session: Arc::new(Mutex::new(session)),
                 where_saved: Mutex::new(WhereSaved::NotYet),
                 launch_notice: Mutex::new(None),
+                voice: Mutex::new(Voice::from(Box::new(NoMic))),
                 sample_rate: SAMPLE_RATE,
             };
-            Recording { state, processor, recorded, gathering: Vec::new(), keyboard, tracks }
+            Recording { state, processor, recorded, gathering: Vec::new(), keyboard, tracks, rendered: 0 }
+        }
+
+        fn records_voice(&self) {
+            self.state.session.lock().unwrap().set_record_input(RecordInput::Voice);
+        }
+
+        fn mic_will_hear(&self, samples: &[f32]) {
+            *self.state.voice.lock().unwrap() = Voice::from(Box::new(mic_hearing(samples, self.now())));
+        }
+
+        fn now(&self) -> Moment {
+            CLOCK_STARTS.after_samples(self.rendered, SAMPLE_RATE)
+        }
+
+        fn hum_onto(&mut self, index: usize, samples: &[f32]) -> Vec<HandedOver> {
+            self.mic_will_hear(samples);
+            self.record_the_track_showing(index);
+            self.run(A_BEAT_OF_FRAMES);
+            let while_humming = self.hand_over();
+            assert!(while_humming.is_empty(), "nothing joins before stop");
+            self.run(samples.len() * SAMPLE_RATE as usize / MIC_RATE as usize);
+            self.stop();
+            self.hand_over()
+        }
+
+        fn is_humming(&self) -> bool {
+            self.state.voice.lock().unwrap().is_humming()
+        }
+
+        fn undo(&self) -> Option<Vec<saw_core::NoteRef>> {
+            self.state.session.lock().unwrap().undo().unwrap()
         }
 
         fn show(&self, index: usize) {
@@ -183,13 +319,15 @@ mod tests {
             let mut block = vec![0.0; BLOCK_FRAMES * STEREO];
             let mut loudest: f32 = 0.0;
             for _ in 0..frames / BLOCK_FRAMES {
-                self.processor.process(&mut block, STEREO);
+                let now = self.now();
+                self.processor.process_heard_at(&mut block, STEREO, OutputTimestamp { callback: now, playback: now });
+                self.rendered += BLOCK_FRAMES as u64;
                 loudest = block.iter().fold(loudest, |loudest, sample| loudest.max(sample.abs()));
             }
             loudest
         }
 
-        fn hand_over(&mut self) -> Vec<RecordedView> {
+        fn hand_over(&mut self) -> Vec<HandedOver> {
             self.run(BLOCK_FRAMES);
             takes_handed_over(&self.state, &mut self.gathering, &mut self.recorded).unwrap()
         }
@@ -332,7 +470,7 @@ mod tests {
         let track = recording.tracks[0];
         let take = [RecordedNote { track, ..recorded(C4, 0) }, RecordedNote { track, ..recorded(E4, end) }, RecordedNote { track, ..recorded(G4, end + BEAT) }];
 
-        let handed = take_joined(&recording.state, &take).unwrap().expect("the take is handed over");
+        let Some(HandedOver::Recorded(handed)) = take_joined(&recording.state, &take).unwrap() else { panic!("the take is handed over") };
 
         assert_eq!(handed.left_out, "2 notes were left out: 2 past the project's end.");
         assert_eq!(recording.notes_on(0), vec![(C4, 0, BEAT)]);
@@ -344,15 +482,114 @@ mod tests {
         recording.record_the_track_showing(0);
         let take = [RecordedNote { track: recording.tracks[0], ..recorded(C4, 0) }];
 
-        assert_eq!(take_joined(&recording.state, &take).unwrap().expect("the take is handed over").left_out, "");
+        let Some(HandedOver::Recorded(handed)) = take_joined(&recording.state, &take).unwrap() else { panic!("the take is handed over") };
+        assert_eq!(handed.left_out, "");
     }
 
     #[test]
     fn a_track_that_takes_no_notes_cannot_be_recorded_onto() {
         let recording = Recording::of_two_synths_with_the_second_muted();
-        let not_there = recording.tracks[1].0 + 1;
+        let not_there = recording.tracks[KIT].0 + 1;
 
         assert!(begin_recording(&recording.state, not_there).is_err());
         assert_eq!(recording.state.keys.recording(), None);
+    }
+
+    fn pitches_on(recording: &Recording, index: usize) -> Vec<u8> {
+        let mut by_start = recording.notes_on(index);
+        by_start.sort_by_key(|(_, start, _)| *start);
+        by_start.into_iter().map(|(pitch, _, _)| pitch).collect()
+    }
+
+    #[test]
+    fn a_phrase_hummed_between_record_and_stop_joins_the_track_showing_as_one_undo_step_that_undo_takes_away() {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.records_voice();
+
+        let sent = recording.hum_onto(0, &c_e_g_a_beat_each());
+
+        assert!(matches!(sent.as_slice(), [HandedOver::Recorded(_)]), "the page is sent the project once");
+        assert_eq!(pitches_on(&recording, 0), vec![C4, E4, G4]);
+        let starts: Vec<u64> = recording.notes_on(0).iter().map(|(_, start, _)| *start).collect();
+        for (start, sung_at) in starts.iter().zip([BEAT / 5, BEAT * 6 / 5, BEAT * 11 / 5]) {
+            assert!(start.abs_diff(sung_at) <= A_SIXTEENTH, "{starts:?}");
+        }
+        assert!(!recording.is_humming(), "the mic is closed");
+        assert!(recording.undo().is_some());
+        assert_eq!(recording.notes_on(0), vec![], "one undo takes the whole hum away");
+    }
+
+    #[test]
+    fn keys_played_during_a_voice_take_sound_but_are_not_in_the_take() {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.records_voice();
+        recording.mic_will_hear(&c_e_g_a_beat_each());
+        recording.record_the_track_showing(0);
+
+        let loudest = recording.play_a_beat_of(C5);
+        recording.hand_over();
+        recording.run(4 * A_BEAT_OF_FRAMES);
+        recording.stop();
+        recording.hand_over();
+
+        assert!(loudest > HEARD, "the keys sound");
+        assert_eq!(pitches_on(&recording, 0), vec![C4, E4, G4]);
+    }
+
+    #[test]
+    fn with_no_keyboard_connected_r_with_voice_records_the_hum() {
+        let mut recording = Recording::with_keyboards(&[]);
+        recording.records_voice();
+
+        recording.hum_onto(0, &c_e_g_a_beat_each());
+
+        assert_eq!(pitches_on(&recording, 0), vec![C4, E4, G4]);
+    }
+
+    #[test]
+    fn with_voice_saved_r_on_a_drum_track_records_the_keys() {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.records_voice();
+        recording.mic_will_hear(&c_e_g_a_beat_each());
+        recording.record_the_track_showing(KIT);
+        assert!(!recording.is_humming(), "the mic stays shut");
+
+        recording.play_a_beat_of(Pad::Kick.pitch());
+        recording.stop();
+        recording.hand_over();
+
+        assert_eq!(recording.notes_on(KIT), vec![(Pad::Kick.pitch(), 0, BEAT)]);
+    }
+
+    #[test]
+    fn a_refused_mic_ends_the_take_with_nothing_added_and_says_so() {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.records_voice();
+        recording.mic_will_hear(&silence(1.0));
+        recording.record_the_track_showing(0);
+        recording.play_a_beat_of(C4);
+
+        let when_heard = recording.hand_over();
+        let after = recording.hand_over();
+
+        assert!(when_heard.is_empty());
+        assert!(matches!(after.as_slice(), [HandedOver::MicRefused]));
+        assert!(!recording.state.engine.lock().unwrap().is_recording(), "the take ended");
+        assert!(!recording.is_humming());
+        assert_eq!(recording.notes_on(0), vec![]);
+        assert_eq!(recording.undo(), None, "no step to undo");
+    }
+
+    #[test]
+    fn with_no_microphone_r_with_voice_answers_so_and_records_nothing() {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.records_voice();
+        recording.show(0);
+
+        assert_eq!(begin_recording(&recording.state, recording.tracks[0].0), Ok(RecordAnswer::NoMicrophone));
+        recording.run(BLOCK_FRAMES);
+
+        assert_eq!(recording.state.keys.recording(), None);
+        assert!(!recording.state.engine.lock().unwrap().is_recording());
     }
 }

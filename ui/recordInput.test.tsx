@@ -1,0 +1,135 @@
+import { act, cleanup, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import App from "./App";
+import type { KeyboardName, ProjectView } from "./bridge";
+import { NO_KEYBOARD } from "./recordRefusal";
+import { createFakeBridge, track } from "./testing/fakeBridge";
+import { renderLoaded } from "./testing/renderLoaded";
+import { project, useFixedRollSize } from "./testing/rollFixture";
+import { HEADPHONES_TOLD, MIC_REFUSED, NO_MICROPHONE, USE_HEADPHONES } from "./voiceNotices";
+
+beforeEach(useFixedRollSize);
+beforeEach(() => localStorage.clear());
+afterEach(cleanup);
+
+const SYNTH = 1;
+const DRUMS = 2;
+const VOCALS = 3;
+const threeKinds: ProjectView = {
+  ...project,
+  notes: [],
+  tracks: [track(SYNTH, "Synth"), track(DRUMS, "Drums", { sound: "drums" }), track(VOCALS, "Vocals", { sound: "audio", clips: [] })],
+};
+const onVoice: ProjectView = { ...threeKinds, recordInput: "voice" };
+
+async function renderApp(start: ProjectView = threeKinds, opened: KeyboardName[] = ["Keys"]) {
+  const bridge = createFakeBridge(start);
+  bridge.keyboardsOpened = opened;
+  await renderLoaded(<App bridge={bridge} />);
+  return { bridge, user: userEvent.setup() };
+}
+
+const row = (name: string) => within(screen.getByRole("navigation", { name: "Tracks" })).getByRole("button", { name });
+const inputSwitch = () => screen.queryByRole("group", { name: "Record from" });
+const choice = (name: "Keys" | "Voice") => within(inputSwitch()!).getByRole("button", { name });
+const notice = () => screen.queryByRole("alert")?.textContent ?? null;
+const micStatus = () => screen.queryByRole("status", { name: "Microphone" })?.textContent ?? null;
+
+describe("the Keys/Voice switch", () => {
+  it("shows on an instrument track, Keys in a project that never picked, and hides on drum and audio tracks", async () => {
+    const { user } = await renderApp();
+
+    expect(choice("Keys").getAttribute("aria-pressed")).toBe("true");
+    expect(choice("Voice").getAttribute("aria-pressed")).toBe("false");
+    await user.click(row("Drums"));
+    expect(inputSwitch()).toBeNull();
+    await user.click(row("Vocals"));
+    expect(inputSwitch()).toBeNull();
+  });
+
+  it("sends Voice to the bridge and names the mic, and Keys back", async () => {
+    const { bridge, user } = await renderApp();
+
+    await user.click(choice("Voice"));
+    expect(bridge.recordInputCalls).toEqual(["voice"]);
+    expect(choice("Voice").getAttribute("aria-pressed")).toBe("true");
+    expect(await screen.findByRole("status", { name: "Microphone" })).toBeTruthy();
+    expect(micStatus()).toBe("Built-in Microphone");
+
+    await user.click(choice("Keys"));
+    expect(bridge.recordInputCalls).toEqual(["voice", "keys"]);
+    expect(micStatus()).toBeNull();
+  });
+
+  it("names no mic when none is there", async () => {
+    const bridge = createFakeBridge(onVoice);
+    bridge.micNamed = null;
+    await renderLoaded(<App bridge={bridge} />);
+
+    expect((await screen.findByRole("status", { name: "Microphone" })).textContent).toBe("No microphone");
+  });
+});
+
+describe("R with Voice", () => {
+  it("is not refused with no keyboard connected", async () => {
+    const { bridge, user } = await renderApp(onVoice, []);
+
+    await user.keyboard("r");
+
+    expect(bridge.recordCalls).toEqual([SYNTH]);
+    expect(notice()).not.toBe(NO_KEYBOARD);
+  });
+
+  it("on a drum track records keys, so no keyboard refuses it", async () => {
+    const { bridge, user } = await renderApp(onVoice, []);
+    await user.click(row("Drums"));
+
+    await user.keyboard("r");
+
+    expect(bridge.recordCalls).toEqual([]);
+    expect(notice()).toBe(NO_KEYBOARD);
+  });
+
+  it("says when no microphone is found", async () => {
+    const bridge = createFakeBridge(onVoice);
+    bridge.micNamed = null;
+    await renderLoaded(<App bridge={bridge} />);
+
+    await userEvent.setup().keyboard("r");
+
+    expect(await screen.findByText(NO_MICROPHONE)).toBeTruthy();
+  });
+
+  it("says how to let SAW hear the mic when the mic was refused", async () => {
+    const { bridge } = await renderApp(onVoice);
+
+    await act(async () => bridge.emitMicRefused());
+
+    expect(notice()).toBe(MIC_REFUSED);
+  });
+
+  it("advises headphones on the first Voice take ever, and never again", async () => {
+    const { bridge, user } = await renderApp(onVoice);
+
+    await user.keyboard("r");
+    expect(await screen.findByText(USE_HEADPHONES)).toBeTruthy();
+    expect(localStorage.getItem(HEADPHONES_TOLD)).not.toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    await user.keyboard("r");
+    expect(bridge.recordCalls).toEqual([SYNTH, SYNTH]);
+    expect(notice()).toBeNull();
+  });
+
+  it("does not advise headphones for a keys take", async () => {
+    const { user } = await renderApp();
+
+    await user.keyboard("r");
+
+    expect(notice()).toBeNull();
+    expect(localStorage.getItem(HEADPHONES_TOLD)).toBeNull();
+  });
+});

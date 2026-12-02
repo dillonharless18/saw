@@ -4,6 +4,7 @@ use std::time::SystemTime;
 
 use crate::commands::{BarSpan, clip_at_bars_words, clip_name_as_given, span_words, split_in_words};
 use crate::cut::Cut;
+use crate::record_input::RecordInput;
 use crate::recorded::{PassCommands, PassJoined, pass_commands};
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
@@ -1274,6 +1275,12 @@ impl Session {
     pub fn set_others_shown(&mut self, shown: bool) -> bool {
         self.end_drag();
         let changed = self.project.set_others_shown(shown);
+        self.counted_outside_undo(changed)
+    }
+
+    pub fn set_record_input(&mut self, input: RecordInput) -> bool {
+        self.end_drag();
+        let changed = self.project.set_record_input(input);
         self.counted_outside_undo(changed)
     }
 

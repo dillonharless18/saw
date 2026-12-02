@@ -458,6 +458,7 @@ pub struct Project {
     loop_range: (u64, u64),
     key: Option<Key>,
     others_shown: bool,
+    record_input: RecordInput,
     next_id: u32,
 }
 
@@ -473,6 +474,7 @@ impl Project {
             loop_range: (0, 0),
             key: None,
             others_shown: true,
+            record_input: RecordInput::Keys,
             next_id: 1,
         };
         Self { loop_range: project.whole_project_cycle(), ..project }
@@ -798,6 +800,7 @@ mod sound;
 mod notation;
 mod picks;
 mod quantise;
+mod record_input;
 mod recorded;
 mod scale;
 mod session;
@@ -818,6 +821,7 @@ pub use mix::{REST_VOLUME, TrackSetting};
 pub use sound::{AUDIO_WORD, PADS, Pad, SOUNDS, Sound, TrackKind};
 pub use picks::Picks;
 pub use notation::{BadLine, NotesError, RegionError, quoted_name};
+pub use record_input::RecordInput;
 pub use recorded::{LeftOut, PassJoined};
 pub use scale::{Key, NoSuchKey, SCALES, Scale};
 pub use transform::{ClipEdge, Transform, TransformError, TransformTarget};

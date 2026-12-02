@@ -537,7 +537,8 @@ describe("the view Claude changes", () => {
     const told = provider.requests[0].system;
     expect(told).toContain("Do not change the track showing or the selection unasked");
     expect(told).toContain("You cannot press play, record or stop, move the playhead, or undo and redo");
-    expect(told).toContain("a take they record joins the track as ordinary notes, which you can read and change like any others");
+    expect(told).toContain("a take they record, a hummed one too, joins the track as ordinary notes, which you can read and change like any others");
+    expect(told).toContain("by humming into the microphone (set_view record_input picks which)");
   });
 
   it("is told to Claude with each question: the Grid step, beside the track showing and the selection", async () => {
@@ -548,6 +549,19 @@ describe("the view Claude changes", () => {
     const sent = provider.requests[0].messages[0];
     expect(sent).toMatchObject({ role: "user" });
     expect((sent as { text: string }).text).toContain("The user's Grid step is 1/16. Their editor has bars 1 to 2 in view.");
+  });
+
+  it("includes what R records, which the core is asked to save, and the Keys/Voice switch follows", async () => {
+    const hums: Script[] = [asks(viewCall("r1", { record_input: "voice" })), says("R records your voice now.")];
+    const bridge = withBass();
+    const { provider, user } = await renderApp(hums, bridge);
+
+    await askClaude(user, "let me hum the melody", "R records your voice now.");
+
+    expect(bridge.recordInputCalls).toEqual(["voice"]);
+    const voice = within(screen.getByRole("group", { name: "Record from" })).getByRole("button", { name: "Voice" });
+    expect(voice.getAttribute("aria-pressed")).toBe("true");
+    expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("R records a hum from the microphone on an instrument track");
   });
 
   it("includes the switches for other tracks' notes, which the core is asked to set", async () => {

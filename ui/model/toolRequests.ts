@@ -1,4 +1,4 @@
-import type { BarsCopy, ClipChange, MixChange, NoteRef, NotesTransform, NotesWrite, NoteTransform, ProjectSettings, TrackChange } from "../bridge";
+import type { BarsCopy, ClipChange, MixChange, NoteRef, NotesTransform, NotesWrite, NoteTransform, ProjectSettings, RecordInput, TrackChange } from "../bridge";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import { NO_VIEW_CHANGE, type Bars, type ViewChange } from "../viewChange";
 import { changeFrom, operationsChecking, type Operation } from "./operationFields";
@@ -514,8 +514,14 @@ function selectionAsked(select: unknown, startBar: unknown, endBar: unknown): Vi
   return isNoneOrLeft(select) ? select : MALFORMED;
 }
 
+export const RECORD_INPUTS: readonly RecordInput[] = ["keys", "voice"];
+
+const isRecordInput = (value: unknown): value is RecordInput => RECORD_INPUTS.some((input) => input === value);
+
+const isRecordInputOrLeft = orNull(isRecordInput);
+
 export function setViewRequest(input: unknown): Checked<ViewChange> {
-  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar } = fieldsInUse(input, {
+  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, record_input } = fieldsInUse(input, {
     track: "",
     grid: UNCHANGED,
     show_start_bar: NOT_IN_USE,
@@ -523,6 +529,7 @@ export function setViewRequest(input: unknown): Checked<ViewChange> {
     select: UNCHANGED,
     select_start_bar: NOT_IN_USE,
     select_end_bar: NOT_IN_USE,
+    record_input: UNCHANGED,
   });
   const gridTicks = gridAsked(grid);
   const bars = barsOf(show_start_bar, show_end_bar);
@@ -532,17 +539,18 @@ export function setViewRequest(input: unknown): Checked<ViewChange> {
     gridTicks === MALFORMED ||
     bars === MALFORMED ||
     selection === MALFORMED ||
-    noneAsked(track, gridTicks, bars, selection)
+    !isRecordInputOrLeft(record_input) ||
+    noneAsked(track, gridTicks, bars, selection, record_input)
   ) {
     return refusedQuoting(
       input,
       "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid " +
         `(${Object.keys(STEP_TICKS).join(", ")}, or "${UNCHANGED}"), show_start_bar with show_end_bar (whole numbers from 1 ` +
-        `in order, or both 0), and select ("${UNCHANGED}", "none", "bars" with select_start_bar and ` +
-        `select_end_bar, or "clip" with select_start_bar alone).`,
+        `in order, or both 0), select ("${UNCHANGED}", "none", "bars" with select_start_bar and ` +
+        `select_end_bar, or "clip" with select_start_bar alone), and record_input ("keys", "voice", or "${UNCHANGED}").`,
     );
   }
-  return { request: { ...NO_VIEW_CHANGE, track, gridTicks, bars, select: selection } };
+  return { request: { ...NO_VIEW_CHANGE, track, gridTicks, bars, select: selection, recordInput: record_input } };
 }
 
 export function setNotesBehindRequest(input: unknown): Checked<ViewChange> {

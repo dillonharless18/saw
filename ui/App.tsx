@@ -50,6 +50,8 @@ import { useAskingSwitch } from "./useAskingSwitch";
 import { useDiscardQuestion } from "./useDiscardQuestion";
 import { useOpenedKeyboards } from "./useOpenedKeyboards";
 import { RECORDING_REFUSALS, whyRecordingIsRefused } from "./recordRefusal";
+import { RecordInputSwitch } from "./RecordInputSwitch";
+import { MIC_REFUSED, NO_MICROPHONE, USE_HEADPHONES, VOICE_NOTICES, headphonesToBeTold } from "./voiceNotices";
 import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
 import { acceptedStep, isPickedAlready, pickedTracks } from "./chat/entries";
@@ -82,6 +84,7 @@ import {
   type NoteView,
   type PadView,
   type ProjectView,
+  type RecordInput,
   type TransportView,
   type Bridge,
   type ClipId,
@@ -125,6 +128,11 @@ export interface AppProps {
 const claudeProvider = (apiKey: string) => createClaudeProvider({ apiKey });
 
 const STOPPED: TransportView = { playing: false, recording: false };
+
+const takesARecordInput = (whole: ProjectView, shownTrack: TrackId | null, onDrumTrack: boolean) => {
+  const showing = whole.tracks.find((track) => track.id === shownTrack);
+  return showing !== undefined && !isAudioTrack(showing) && !onDrumTrack;
+};
 
 const transportWords = ({ playing, recording }: TransportView) => (recording ? "Recording" : playing ? "Playing" : "Stopped");
 
@@ -465,17 +473,22 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     const { whole, shownTrack, onDrumTrack, keyboards } = latest.current;
     if (shownTrack === null) return;
     const showing = whole?.tracks.find((track) => track.id === shownTrack);
-    const refusal = whyRecordingIsRefused({
-      proposalOpen: Boolean(whole?.proposal),
-      audio: showing !== undefined && isAudioTrack(showing),
-      drums: onDrumTrack,
-      input: "keys",
-      keyboards,
-    });
+    const audio = showing !== undefined && isAudioTrack(showing);
+    const input = whole?.recordInput ?? "keys";
+    const refusal = whyRecordingIsRefused({ proposalOpen: Boolean(whole?.proposal), audio, drums: onDrumTrack, input, keyboards });
     if (refusal) return setNotice(refusal);
-    setNotice(clearedIfStartsWith(...RECORDING_REFUSALS));
-    bridge.record(shownTrack).catch((error) => console.error("could not start recording:", error));
+    setNotice(clearedIfStartsWith(...RECORDING_REFUSALS, ...VOICE_NOTICES));
+    const hums = input === "voice" && !audio && !onDrumTrack;
+    bridge
+      .record(shownTrack)
+      .then((answer) => {
+        if (answer === "noMicrophone") setNotice(NO_MICROPHONE);
+        else if (hums && headphonesToBeTold()) setNotice(USE_HEADPHONES);
+      })
+      .catch((error) => console.error("could not start recording:", error));
   }, [bridge]);
+
+  useEffect(() => bridge.onMicRefused(() => setNotice(MIC_REFUSED)), [bridge]);
 
   const followChange = useCallback((project: ProjectView, pickTrack: TrackToShow) => {
     const { whole: was, shownTrack } = latest.current;
@@ -620,6 +633,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       .catch((error) => setNotice(`${TRACK_NOT_CHANGED}: ${messageOf(error)}`));
   }, []);
 
+  const pickRecordInput = useCallback((input: RecordInput) => showSetting(bridge.setRecordInput(input)), [bridge, showSetting]);
+
   const volumesOnTheirWay = useRef(new Map<number, { latest: number; caughtUp: Promise<void> }>());
 
   const setTrackVolume = useCallback(
@@ -665,8 +680,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   }, [proposalId]);
 
   const settingsCallsFor = useCallback(
-    ({ othersShown, settings }: ViewPlan): (() => Promise<ProjectView>)[] => [
+    ({ othersShown, recordInput, settings }: ViewPlan): (() => Promise<ProjectView>)[] => [
       ...(othersShown === null ? [] : [() => bridge.setOthersShown(othersShown)]),
+      ...(recordInput === null ? [] : [() => bridge.setRecordInput(recordInput)]),
       ...settings.map(({ trackId, setting }) => () => bridge.setTrackSetting(trackId, setting)),
     ],
     [bridge],
@@ -984,6 +1000,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         }}
       >
         <PlayControls transport={transport} onToggle={toggle} onRecord={record} />
+        {whole && takesARecordInput(whole, shownTrack, onDrumTrack) && (
+          <RecordInputSwitch bridge={bridge} input={whole.recordInput} onPick={pickRecordInput} />
+        )}
         <SelectedCount count={selection.length} />
         {project && <SelectionReadout notes={selectedNotes} meter={project} pads={pads} />}
         <SelectionVelocity notes={chosenNotes} revision={coreAnswers} onChange={setVelocities} />

@@ -22,6 +22,8 @@ import type {
   NoteRef,
   ProjectSettings,
   ProjectView,
+  RecordAnswer,
+  RecordInput,
   RecordedView,
   ProposalPart,
   PickRow,
@@ -128,6 +130,7 @@ export const emptyProject: ProjectView = {
   key: null,
   tracks: [track(1, "Synth")],
   othersShown: true,
+  recordInput: "keys",
   restVolume: REST_VOLUME,
   sounds: SOUNDS,
   pads: PADS,
@@ -481,9 +484,23 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       reportTransport({ playing: !transport.playing, recording: false });
     },
     recordCalls: [] as number[],
-    async record(trackId: number) {
+    micNamed: "Built-in Microphone" as string | null,
+    async record(trackId: number): Promise<RecordAnswer> {
       fake.recordCalls.push(trackId);
+      const showing = afterMixing.tracks.find((track) => track.id === trackId);
+      const hums = afterMixing.recordInput === "voice" && showing?.sound !== "drums";
+      if (hums && fake.micNamed === null) return "noMicrophone";
       reportTransport({ playing: true, recording: true });
+      return "recording";
+    },
+    recordInputCalls: [] as RecordInput[],
+    async setRecordInput(input: RecordInput): Promise<ProjectView> {
+      fake.recordInputCalls.push(input);
+      afterMixing = { ...afterMixing, unsaved: true, recordInput: input };
+      return afterMixing;
+    },
+    async micName(): Promise<string | null> {
+      return fake.micNamed;
     },
     seekCalls: [] as number[],
     async seek(tick: number) {
@@ -960,6 +977,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.emitTransport = emit;
     }),
     emitRecorded: (_recorded: RecordedView) => {},
+    emitMicRefused: () => {},
+    onMicRefused: listenedBy<void>((emit) => {
+      fake.emitMicRefused = () => emit(undefined);
+    }),
     onRecorded: listenedBy<RecordedView>((emit) => {
       fake.emitRecorded = emit;
     }),

@@ -28,6 +28,7 @@ import {
   setAsideProposalsRequest,
   setNotesBehindRequest,
   setProjectRequest,
+  RECORD_INPUTS,
   setViewRequest,
   STEP_TICKS,
   SWITCH,
@@ -636,7 +637,7 @@ export function setViewTool(
         "Change what the user is looking at in the editor, as they do by hand: which track is showing, the Grid " +
         "step (where their clicks land and how far the arrow keys move a note), which bars are in view (to zoom " +
         "or scroll to a passage; every bar of the project to show it all), and what is selected: some notes, " +
-        `or one clip. Give the ones to change and "", 0 or "${UNCHANGED}" for the rest. It changes nothing in the ` +
+        `or one clip; and what R records on an instrument track, the keyboard or the user's hummed voice. Give the ones to change and "", 0 or "${UNCHANGED}" for the rest. It changes nothing in the ` +
         "music and is not a proposal. Use it when the user asks (\"show me the bass\", \"zoom in on bars 5 to 8\", " +
         "\"select the last two bars\", \"select the verse clip\"). Select a clip or notes only when the user asks, " +
         "and do not change the track showing unasked: the user is working there, showing another track lets go " +
@@ -671,8 +672,16 @@ export function setViewTool(
             description: 'With select "bars": the first bar. With select "clip": a bar the clip plays in. Otherwise 0.',
           },
           select_end_bar: { type: "integer", description: 'With select "bars": the last bar, inclusive. Otherwise 0.' },
+          record_input: {
+            type: "string",
+            enum: [...RECORD_INPUTS, UNCHANGED],
+            description:
+              `What R records on an instrument track: "keys" (the MIDI keyboard) or "voice" (a hum from the microphone, ` +
+              `which lands as ordinary notes), or "${UNCHANGED}". A drum track always records keys. It is saved with the ` +
+              "project and is not an undo step. Set it only when the user asks; you still cannot record.",
+          },
         },
-        required: ["track", "grid", "show_start_bar", "show_end_bar", "select", "select_start_bar", "select_end_bar"],
+        required: ["track", "grid", "show_start_bar", "show_end_bar", "select", "select_start_bar", "select_end_bar", "record_input"],
         additionalProperties: false,
       },
     },

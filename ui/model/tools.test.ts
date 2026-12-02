@@ -1242,6 +1242,32 @@ describe("the set_view tool", () => {
     expect(spec.description).toContain("Select a clip or notes only when the user asks");
   });
 
+  it("asks for what R records, keys or voice, alone or beside another change", async () => {
+    const { asked, onView } = recording();
+    const tool = setViewTool(onView);
+
+    await tool.run(call({ record_input: "voice" }));
+    await tool.run(call({ record_input: "keys", track: "Bass" }));
+    await tool.run(call({ track: "Bass", record_input: "unchanged" }));
+
+    expect(asked).toEqual([
+      { ...NO_VIEW_CHANGE, recordInput: "voice" },
+      { ...NO_VIEW_CHANGE, track: "Bass", recordInput: "keys" },
+      { ...NO_VIEW_CHANGE, track: "Bass" },
+    ]);
+  });
+
+  it("says record_input is saved, is not an undo step, and that Claude still cannot record", () => {
+    const { spec } = setViewTool(recording().onView);
+    const field = (spec.inputSchema as { properties: { record_input: { enum: string[]; description: string } } }).properties.record_input;
+
+    expect(field.enum).toEqual(["keys", "voice", "unchanged"]);
+    expect(field.description).toContain("What R records on an instrument track");
+    expect(field.description).toContain("saved with the project and is not an undo step");
+    expect(field.description).toContain("you still cannot record");
+    expect(spec.inputSchema.required).toContain("record_input");
+  });
+
   it("refuses malformed input without asking the app", async () => {
     const { asked, onView } = recording();
     const tool = setViewTool(onView);
@@ -1256,6 +1282,7 @@ describe("the set_view tool", () => {
       call({ select: "all" }),
       call({ select: "clip" }),
       call({ select: "clip", select_start_bar: 2, select_end_bar: 3 }),
+      call({ record_input: "kazoo" }),
     ];
 
     for (const input of malformed) await expect(tool.run(input), JSON.stringify(input)).rejects.toThrow("INVALID_INPUT");

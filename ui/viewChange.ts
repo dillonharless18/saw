@@ -1,4 +1,4 @@
-import { NOTHING_SELECTED, type ClipId, type LeftAsItIs, type NoteRef, type ProjectView, type Selected, type Tick, type TrackId, type TrackSetting, type TrackView } from "./bridge";
+import { NOTHING_SELECTED, type ClipId, type LeftAsItIs, type NoteRef, type ProjectView, type RecordInput, type Selected, type Tick, type TrackId, type TrackSetting, type TrackView } from "./bridge";
 import type { TickRange } from "./pianoRoll/geometry";
 import { barOf } from "./pianoRoll/noteText";
 import { quotedName } from "./quotedName";
@@ -32,6 +32,7 @@ export interface ViewChangeSelecting<Select> {
   behindTrack: TrackName | LeftAsItIs;
   onOthers: boolean | LeftAsItIs;
   othersHere: boolean | LeftAsItIs;
+  recordInput: RecordInput | LeftAsItIs;
 }
 
 export type ViewChange = ViewChangeSelecting<Bars | ClipAtBar>;
@@ -47,6 +48,7 @@ export const NO_VIEW_CHANGE: ViewChange = {
   behindTrack: null,
   onOthers: null,
   othersHere: null,
+  recordInput: null,
 };
 
 type NothingToDo = null;
@@ -59,6 +61,7 @@ export interface ViewPlan {
   range: TickRange | NothingToDo;
   selection: Selected | NothingToDo;
   othersShown: boolean | NothingToDo;
+  recordInput: RecordInput | NothingToDo;
   settings: { trackId: TrackId; setting: TrackSetting }[];
   done: LineForClaude[];
 }
@@ -94,6 +97,7 @@ const EMPTY_PLAN: ViewPlan = {
   range: null,
   selection: null,
   othersShown: null,
+  recordInput: null,
   settings: [],
   done: [],
 };
@@ -230,6 +234,14 @@ const behindAllPart = (behindAll: boolean | null): PlanPart =>
         done: [behindAll ? "Other tracks' notes are drawn behind the track showing" : "No track's notes are drawn behind another's"],
       };
 
+const RECORD_INPUT_WORDS: Record<RecordInput, string> = {
+  keys: "R records the MIDI keyboard on an instrument track",
+  voice: "R records a hum from the microphone on an instrument track",
+};
+
+const recordInputPart = (recordInput: RecordInput | null): PlanPart =>
+  recordInput === null ? NOTHING_TO_DO : { recordInput, done: [RECORD_INPUT_WORDS[recordInput]] };
+
 type BehindSwitch = "shownOnOthers" | "showsOthers";
 
 const SWITCH_WORDS: Record<BehindSwitch, (name: string, on: boolean) => string> = {
@@ -269,6 +281,7 @@ export function planView(
     selectionPart(change.select, whole, onTrack),
     behindAllPart(change.behindAll),
     ...trackSwitchParts(change, whole),
+    recordInputPart(change.recordInput),
   ]);
   if (plan.done.length === 0) throw new Error("nothing was changed: nothing was asked for.");
   return plan;

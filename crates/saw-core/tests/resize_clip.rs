@@ -5,7 +5,8 @@ use common::{
     quarter_note,
 };
 use saw_core::{
-    Clip, ClipChange, ClipId, Command, HandStep, NoteRef, Session, TrackId, WhySetAside,
+    Clip, ClipChange, ClipId, ClipPlacement, Command, HandStep, NoteRef, Session, TrackId,
+    WhySetAside,
 };
 
 const BARS: u32 = 16;
@@ -490,4 +491,49 @@ fn claudes_start_after_the_clips_end_is_refused_in_words() {
         Err("nothing was changed: a clip cannot end at bar 4, before it starts at bar 6; end it at bar 6 or later".to_string())
     );
     assert!(change_clip(&mut keys, 2, Some(6), Some(5)).is_err());
+}
+
+#[test]
+fn claudes_start_bar_and_end_bar_naming_the_bars_a_clip_already_starts_and_ends_in_keep_its_off_bar_edges() {
+    let mut project = four_four_bars_long(BARS);
+    let track = project.add_track("Keys");
+    let pickup = project.add_clip(Clip::midi(FOUR_BARS, vec![quarter_note(C4, 0)]).named("Pickup"));
+    let off_the_bar_line = BAR_9 + BAR / 4;
+    project.place_clip(track, pickup, off_the_bar_line);
+    let mut keys = Keys { session: Session::new(project), track, verse: pickup, chorus: pickup };
+
+    let kept = change_clip(&mut keys, 10, Some(9), Some(13));
+    assert!(kept.clone().unwrap_err().contains("already plays"), "{kept:?}");
+
+    change_clip(&mut keys, 10, Some(9), Some(11)).unwrap();
+
+    assert_eq!(placed(keys.session.project(), track), vec![(pickup, off_the_bar_line, BAR_11 + BAR - off_the_bar_line)]);
+}
+
+#[test]
+fn claudes_resize_moving_both_edges_past_the_old_end_counts_only_the_notes_that_change() {
+    let mut keys = verse_then_a_gap_then_chorus();
+    change_clip(&mut keys, 1, None, Some(2)).unwrap();
+
+    let card = change_clip(&mut keys, 1, Some(4), Some(5)).unwrap();
+
+    assert_eq!(
+        card,
+        "Trimmed \"Verse\" on \"Keys\" to start at bar 4; its 2 notes in bars 1 to 2 are hidden, not deleted\n\
+         Lengthened \"Verse\" on \"Keys\" to bars 4 to 5; its 1 note in bars 4 to 5 is heard again"
+    );
+}
+
+#[test]
+fn a_looped_clip_whose_start_moves_keeps_where_its_loop_ends() {
+    let mut project = four_four_bars_long(BARS);
+    let track = project.add_track("Keys");
+    let riff = project.add_clip(Clip::midi(BAR, vec![quarter_note(C4, 0)]).named("Riff"));
+    project.place(track, ClipPlacement::at(riff, BAR_3).looping_over(FOUR_BARS));
+    let mut session = Session::new(project);
+
+    resize_to(&mut session, riff, BAR, BAR_5).unwrap();
+
+    let moved = session.project().tracks()[0].placements[0];
+    assert_eq!((moved.start_tick, moved.start_tick + moved.loop_ticks), (BAR, BAR_3 + FOUR_BARS));
 }

@@ -1826,6 +1826,8 @@ impl Session {
         let placement = self.clip_asked(track, bar)?;
         let plays = self.project.bars_played_by(placement);
         let played = self.project.ticks_played_by(placement);
+        let start_bar = start_bar.filter(|first| *first != plays.first);
+        let end_bar = end_bar.filter(|last| *last != plays.last);
         let first = start_bar.unwrap_or(plays.first);
         let last = end_bar.unwrap_or(plays.last);
         if last < first {

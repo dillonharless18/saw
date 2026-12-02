@@ -27,6 +27,12 @@ need the same thing: a clip heard from part way in.
 - **Notes before the offset are hidden, as notes past the end are.** A
   note may not be added, moved or quantised into either part, but one
   already hidden may stay hidden, and undo may put one back there.
+- **A start moved earlier than clip tick 0 shifts the notes, not the
+  offset** (clips ticket 32). The offset never goes below 0: the notes'
+  clip ticks move later by the difference and the offset becomes 0, so
+  every note stays on its timeline tick and keeps its NoteId. A looped
+  placement's `loop_ticks` changes with its start so the loop still
+  ends where it did.
 - **Saved within version 2.** A placement's `offset_ticks` is written
   only when it is not 0, so a file with no trimmed clip is saved byte
   for byte as before, and a version 2 file without it opens with every

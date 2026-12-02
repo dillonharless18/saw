@@ -49,7 +49,7 @@ A new clip made from another on the same track, with its name, length and notes,
 _Avoid_: Linked copy, clone, repeat
 
 **Resize**:
-Moving where a clip ends, where it starts, or both, by bars, while every note stays where it sounds on the timeline. Shortening hides the clip's notes past the new end without deleting them, and lengthening it again plays the same notes; resized over another clip, it cuts that one as a moved clip does. Moving the start is **trimming** it: a later start hides the notes before it, and moving the start back brings them back.
+Moving where a clip ends, where it starts, or both, by bars, while every note stays where it sounds on the timeline. Shortening hides the clip's notes past the new end without deleting them, and lengthening it again plays the same notes; resized over another clip, it cuts that one as a moved clip does. Moving the start is **trimming** it: a later start hides the notes before it, and moving the start back brings them back. Claude's card says a clip was trimmed or extended (its start later or earlier), and shortened or lengthened (its end earlier or later).
 _Avoid_: Stretch
 
 **Loop**:

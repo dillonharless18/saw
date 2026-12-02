@@ -298,6 +298,11 @@ impl ClipPlacement {
         self.offset_ticks..self.offset_ticks + length_ticks
     }
 
+    pub(crate) fn clip_ticks_over(self, timeline: Range<u64>) -> Range<u64> {
+        let to_clip = |tick: u64| (self.offset_ticks + tick).saturating_sub(self.start_tick);
+        to_clip(timeline.start)..to_clip(timeline.end)
+    }
+
     pub(crate) fn trimmed_to(self, clip_tick: u64) -> Self {
         ClipPlacement { start_tick: self.to_timeline(clip_tick), offset_ticks: clip_tick, ..self }
     }

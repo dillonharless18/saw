@@ -1,14 +1,11 @@
 use serde::Serialize;
 
-use super::fields::{Fields, bar_number, name, refused_quoting, text, trimmed, whole_in, yes_or_no};
+use super::fields::{Fields, STEPS, bar_number, name, refused_quoting, text, trimmed, whole_from_one, yes_or_no};
 use super::notes::BarsAsked;
 use super::settings::UNCHANGED;
-use crate::PPQ;
 
-const GRIDS: [(&str, u64); 4] = [("1/4", PPQ), ("1/8", PPQ / 2), ("1/16", PPQ / 4), ("1/32", PPQ / 8)];
 const RECORD_INPUTS: [&str; 2] = ["keys", "voice"];
 const NO_SELECTION: &str = "none";
-const MOST_A_PROPOSAL_NUMBER_HOLDS: i64 = 0xffff_ffff;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged, rename_all_fields = "camelCase")]
@@ -41,7 +38,7 @@ fn bars_of(fields: Fields, start: &str, end: &str) -> Option<Option<BarsAsked>> 
 fn grid_of(fields: Fields) -> Option<Option<u64>> {
     fields.optional("grid", |value| {
         let grid = text(value)?;
-        GRIDS.iter().find(|(name, _)| *name == grid).map(|(_, ticks)| *ticks)
+        STEPS.iter().find(|(name, _)| *name == grid).map(|(_, ticks)| *ticks)
     })
 }
 
@@ -105,17 +102,17 @@ fn view_asked(fields: Fields) -> Option<ViewAsked> {
         record_input: record_input_of(fields)?,
         key_snap: fields.optional("key_snap", yes_or_no)?,
     };
-    let asks_for_any = asked.track.is_some()
-        || asked.grid_ticks.is_some()
-        || asked.bars.is_some()
-        || asked.select.is_some()
-        || asked.record_input.is_some()
-        || asked.key_snap.is_some();
-    asks_for_any.then_some(asked)
+    asked.asks_for_any().then_some(asked)
+}
+
+impl ViewAsked {
+    fn asks_for_any(&self) -> bool {
+        self.track.is_some() || self.grid_ticks.is_some() || self.bars.is_some() || self.select.is_some() || self.record_input.is_some() || self.key_snap.is_some()
+    }
 }
 
 fn set_view_needs() -> String {
-    let grids = GRIDS.map(|(name, _)| name).join(", ");
+    let grids = STEPS.map(|(name, _)| name).join(", ");
     format!(
         "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid \
          ({grids}, or \"{UNCHANGED}\"), show_start_bar with show_end_bar (whole numbers from 1 \
@@ -173,8 +170,7 @@ fn set_aside_asked(fields: Fields) -> Option<SetAsideAsked> {
     match fields.needed("operation", text)? {
         "list" => (!fields.is_given("proposal")).then_some(SetAsideAsked::List),
         "bring_back" => {
-            let proposal = fields.needed("proposal", |value| whole_in(value, 1, MOST_A_PROPOSAL_NUMBER_HOLDS))?;
-            Some(SetAsideAsked::BringBack { proposal: proposal as u32 })
+            Some(SetAsideAsked::BringBack { proposal: fields.needed("proposal", whole_from_one)? })
         }
         _ => None,
     }

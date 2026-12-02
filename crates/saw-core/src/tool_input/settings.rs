@@ -1,7 +1,6 @@
 use serde::Serialize;
-use serde_json::Value;
 
-use super::fields::{Fields, bar_number, name, number, refused_quoting, text, trimmed, whole_in, yes_or_no};
+use super::fields::{Fields, bar_number, name, number, refused_quoting, text, trimmed, whole_from_one, whole_in, yes_or_no};
 use crate::notation::NOTE_NAMES;
 use crate::{AUDIO_WORD, MAX_GLIDE_MS, SCALES, SOUNDS, TrackKind};
 
@@ -10,7 +9,6 @@ pub(super) const UNCHANGED: &str = "unchanged";
 const FULL_VOLUME: u8 = 100;
 const LEAVE_VOLUME: i64 = -1;
 const MOST_A_VOLUME_HOLDS: i64 = 255;
-const MOST_A_BEAT_NUMBER_HOLDS: i64 = 0xffff_ffff;
 const AN_AUDIO_TRACK: &str = "an audio track, which holds no notes";
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -41,10 +39,6 @@ struct CycleAsked {
 
 const CYCLE_LEFT: CycleAsked = CycleAsked { start_bar: None, end_bar: None, start_beat: None, end_beat: None };
 
-fn beat_number(value: &Value) -> Option<u32> {
-    whole_in(value, 1, MOST_A_BEAT_NUMBER_HOLDS).map(|beat| beat as u32)
-}
-
 fn cycle_asked(fields: Fields) -> Option<CycleAsked> {
     let named = ["cycle_start_bar", "cycle_end_bar", "cycle_start_beat", "cycle_end_beat"];
     if !named.iter().any(|field| fields.is_given(field)) {
@@ -53,8 +47,8 @@ fn cycle_asked(fields: Fields) -> Option<CycleAsked> {
     Some(CycleAsked {
         start_bar: Some(fields.needed("cycle_start_bar", bar_number)?),
         end_bar: Some(fields.needed("cycle_end_bar", bar_number)?),
-        start_beat: fields.optional("cycle_start_beat", beat_number)?,
-        end_beat: fields.optional("cycle_end_beat", beat_number)?,
+        start_beat: fields.optional("cycle_start_beat", whole_from_one)?,
+        end_beat: fields.optional("cycle_end_beat", whole_from_one)?,
     })
 }
 
@@ -197,6 +191,10 @@ pub enum ClipChangeAsked {
     Create { track: String, start_bar: u32, end_bar: u32, name: String },
 }
 
+fn bars_in_order(start_bar: u32, end_bar: u32) -> Option<(u32, u32)> {
+    (end_bar >= start_bar).then_some((start_bar, end_bar))
+}
+
 fn clip_change_asked(fields: Fields) -> Option<ClipChangeAsked> {
     let bar = |field: &str| fields.needed(field, bar_number);
     let bar_if_given = |field: &str| fields.optional(field, bar_number);
@@ -218,13 +216,8 @@ fn clip_change_asked(fields: Fields) -> Option<ClipChangeAsked> {
             end_bar: bar_if_given("end_bar")?,
         },
         "create" => {
-            let (start_bar, end_bar) = (bar("start_bar")?, bar("end_bar")?);
-            ClipChangeAsked::Create {
-                track: named(fields, "track")?,
-                start_bar,
-                end_bar: Some(end_bar).filter(|end| *end >= start_bar)?,
-                name: named_if_given(fields, "name")?.unwrap_or_default(),
-            }
+            let (start_bar, end_bar) = bars_in_order(bar("start_bar")?, bar("end_bar")?)?;
+            ClipChangeAsked::Create { track: named(fields, "track")?, start_bar, end_bar, name: named_if_given(fields, "name")?.unwrap_or_default() }
         }
         _ => return None,
     })
@@ -259,7 +252,13 @@ fn mix_asked(fields: Fields) -> Option<MixAsked> {
         soloed: fields.optional("soloed", yes_or_no)?,
         volume_percent: fields.optional("volume", |value| whole_in(value, 0, MOST_A_VOLUME_HOLDS))?.map(|volume| volume as u8),
     };
-    (asked.muted.is_some() || asked.soloed.is_some() || asked.volume_percent.is_some()).then_some(asked)
+    asked.asks_for_any().then_some(asked)
+}
+
+impl MixAsked {
+    fn asks_for_any(&self) -> bool {
+        self.muted.is_some() || self.soloed.is_some() || self.volume_percent.is_some()
+    }
 }
 
 fn mix_track_needs() -> String {

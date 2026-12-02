@@ -1,8 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-import type { ToolName, ToolRequests } from "./model/toolRequests";
-
 export type Tick = number;
 
 export type Pitch = number;
@@ -450,7 +448,7 @@ export interface Bridge {
   changeTrack(change: TrackChange): Promise<SettingsResult>;
   changeClip(change: ClipChange): Promise<SettingsResult>;
   readRegion(startBar: number, endBar: number): Promise<string>;
-  toolRequest<Tool extends ToolName>(tool: Tool, fields: Readonly<Record<string, unknown>>, said: string): Promise<ToolRequests[Tool]>;
+  toolRequest(tool: string, fields: Readonly<Record<string, unknown>>, said: string): Promise<unknown>;
   chatContext(selected: Selected, showing: TrackId | null): Promise<string>;
   clipAt(trackId: TrackId, tick: Tick): Promise<ClipId>;
   notesStartingIn(trackId: TrackId, startTick: Tick, endTick: Tick, pitches: string): Promise<NoteRef[]>;
@@ -543,8 +541,7 @@ export const tauriBridge: Bridge = {
   changeTrack: (change) => invoke<SettingsResult>("change_track", { change }),
   changeClip: (change) => invoke<SettingsResult>("change_clip", { change }),
   readRegion: (startBar, endBar) => invoke<string>("read_region", { startBar, endBar }),
-  toolRequest: <Tool extends ToolName>(tool: Tool, fields: Readonly<Record<string, unknown>>, said: string) =>
-    invoke<ToolRequests[Tool]>("tool_request", { tool, fields, said }),
+  toolRequest: (tool, fields, said) => invoke<unknown>("tool_request", { tool, fields, said }),
   chatContext: (selected, showing) => invoke<string>("chat_context", { selected, showing }),
   clipAt: (trackId, tick) => invoke<ClipId>("clip_at", { trackId, tick }),
   notesStartingIn: (trackId, startTick, endTick, pitches) => invoke<NoteRef[]>("notes_starting_in", { trackId, startTick, endTick, pitches }),

@@ -180,8 +180,8 @@ export interface ToolRequests {
   pick_variation: VariationPick;
 }
 
-export function askedOf<Tool extends ToolName>(bridge: Pick<Bridge, "toolRequest">, tool: Tool, input: unknown): Promise<ToolRequests[Tool]> {
-  return bridge.toolRequest(tool, fieldsReadFor(tool, input), saidOf(input));
+export async function askedOf<Tool extends ToolName>(bridge: Pick<Bridge, "toolRequest">, tool: Tool, input: unknown): Promise<ToolRequests[Tool]> {
+  return (await bridge.toolRequest(tool, fieldsReadFor(tool, input), saidOf(input))) as ToolRequests[Tool];
 }
 
 export function notesToTransform(asked: TransformAsked, selected: readonly NoteRef[]): Checked<NotesTransform> {

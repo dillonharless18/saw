@@ -22,7 +22,7 @@ import {
   TRACK_OPERATIONS,
   UNCHANGED,
 } from "../model/toolRequests";
-import { changeFrom, operationsChecking, type Operation } from "../model/operationFields";
+import { changeFrom, operationsChecking, type Operation } from "./operationFields";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import type { Bars, ViewChange } from "../viewChange";
 import { SOUNDS } from "./fakeBridge";

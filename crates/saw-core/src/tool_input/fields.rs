@@ -1,6 +1,6 @@
 use serde_json::{Map, Value};
 
-const MOST_A_BAR_NUMBER_HOLDS: i64 = 0xffff_ffff;
+use crate::PPQ;
 
 const MOST_A_WHOLE_FLOAT_IS_EXACT: f64 = 9_007_199_254_740_991.0;
 
@@ -35,7 +35,7 @@ impl<'a> Fields<'a> {
         }
     }
 
-    pub fn yes_or_no_else_no(&self, name: &str) -> Option<bool> {
+    pub fn yes_or_no_left_out_as_no(&self, name: &str) -> Option<bool> {
         self.sent(name).map_or(Some(false), Value::as_bool)
     }
 }
@@ -50,8 +50,23 @@ pub fn whole_in(value: &Value, least: i64, most: i64) -> Option<i64> {
     whole(value).filter(|number| (least..=most).contains(number))
 }
 
+pub fn whole_from_one(value: &Value) -> Option<u32> {
+    whole_in(value, 1, i64::from(u32::MAX)).map(|number| number as u32)
+}
+
 pub fn bar_number(value: &Value) -> Option<u32> {
-    whole_in(value, 1, MOST_A_BAR_NUMBER_HOLDS).map(|bar| bar as u32)
+    whole_from_one(value)
+}
+
+pub const STEPS: [(&str, u64); 4] = [("1/4", PPQ), ("1/8", PPQ / 2), ("1/16", PPQ / 4), ("1/32", PPQ / 8)];
+
+pub fn step_ticks(value: &Value) -> Option<u64> {
+    let step = text(value)?;
+    STEPS.iter().find(|(name, _)| *name == step).map(|(_, ticks)| *ticks)
+}
+
+pub fn step_names() -> String {
+    STEPS.map(|(name, _)| name).join(", ")
 }
 
 pub fn text(value: &Value) -> Option<&str> {
@@ -122,9 +137,9 @@ mod tests {
     fn a_yes_or_no_left_out_is_no_but_null_is_not_one() {
         let input = json!({ "extend": null, "every_track": true });
         let fields = Fields::of(&input);
-        assert_eq!(fields.yes_or_no_else_no("left_out"), Some(false));
-        assert_eq!(fields.yes_or_no_else_no("every_track"), Some(true));
-        assert_eq!(fields.yes_or_no_else_no("extend"), None);
+        assert_eq!(fields.yes_or_no_left_out_as_no("left_out"), Some(false));
+        assert_eq!(fields.yes_or_no_left_out_as_no("every_track"), Some(true));
+        assert_eq!(fields.yes_or_no_left_out_as_no("extend"), None);
     }
 
     #[test]

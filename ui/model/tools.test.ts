@@ -14,7 +14,7 @@ describe("the read_region tool", () => {
     expect(text).toBe("notes in bars 1 to 2");
   });
 
-  it("refuses input that is not two whole bar numbers the core's bar count can hold, without calling the core", async () => {
+  it("refuses input that is not two whole bar numbers the core's bar count can hold, without the core acting on it", async () => {
     const bridge = createFakeBridge();
     const tool = readRegionTool(bridge);
     await expect(tool.run({ start_bar: 1 })).rejects.toThrow("INVALID_INPUT");
@@ -68,7 +68,7 @@ describe("the write_notes tool", () => {
     expect(proposed).toEqual([1]);
   });
 
-  it("refuses malformed input without calling the core", async () => {
+  it("refuses malformed input without the core acting on it", async () => {
     const bridge = createFakeBridge();
     const tool = writeNotesTool(bridge, () => {});
     await expect(tool.run({ ...INPUT, track: 1 })).rejects.toThrow("INVALID_INPUT");
@@ -223,7 +223,7 @@ describe("the set_project tool", () => {
     ]);
   });
 
-  it("refuses malformed input without calling the core", async () => {
+  it("refuses malformed input without the core acting on it", async () => {
     const bridge = createFakeBridge();
     const tool = setProjectTool(bridge, () => {});
     const bad = [
@@ -256,7 +256,7 @@ describe("the set_project tool", () => {
     expect(cycles).toEqual([{ startTick: 1_920, endTick: 7_680 }]);
   });
 
-  it("refuses a beat given with both cycle bars 0, without calling the core", async () => {
+  it("refuses a beat given with both cycle bars 0, without the core acting on it", async () => {
     const bridge = createFakeBridge();
     const tool = setProjectTool(bridge, () => {});
     for (const beats of [{ cycle_start_beat: 3, cycle_end_beat: 0 }, { cycle_start_beat: 0, cycle_end_beat: 4 }]) {
@@ -353,7 +353,7 @@ describe("the set_project tool and the key", () => {
     expect(bridge.settingsCalls).toEqual([]);
   });
 
-  it("refuses a key it cannot make sense of, a flat among them since roots are written as sharps, without calling the core", async () => {
+  it("refuses a key it cannot make sense of, a flat among them since roots are written as sharps, without the core acting on it", async () => {
     const { bridge, tool: setProject } = tool();
     const bad = [
       { ...NOTHING, key_root: "A" },
@@ -474,7 +474,7 @@ describe("the transform_notes tool", () => {
     expect(bridge.transformCalls).toEqual([]);
   });
 
-  it("refuses malformed input, a step named for what every object has among it, without calling the core", async () => {
+  it("refuses malformed input, a step named for what every object has among it, without the core acting on it", async () => {
     const { bridge, transform } = tool();
     const bad = [
       null,
@@ -608,7 +608,7 @@ describe("the change_track tool", () => {
     expect(result).toBe('Done: Added the track "Bass" (Bass).');
   });
 
-  it("refuses malformed input without calling the core", async () => {
+  it("refuses malformed input without the core acting on it", async () => {
     const { bridge, run } = tool();
     const malformed = [
       null,
@@ -683,7 +683,7 @@ describe("the change_track tool", () => {
     expect(bridge.trackChanges).toEqual([{ type: "setGlide", track: "Boom", ms: 300 }]);
   });
 
-  it("refuses set_glide outside 0 to 1000 ms, or with no track, without calling the core", async () => {
+  it("refuses set_glide outside 0 to 1000 ms, or with no track, without the core acting on it", async () => {
     const { bridge, run } = tool();
 
     for (const amount of [1500, -1, 2.5, "200"]) {
@@ -803,7 +803,7 @@ describe("the change_clip tool", () => {
     expect(bridge.clipChanges).toEqual([{ type: "duplicate", track: "Bass", bar: 2, toBar: 9 }]);
   });
 
-  it("refuses a duplicate with no bar, or a to_bar that is not a whole number, without calling the core", async () => {
+  it("refuses a duplicate with no bar, or a to_bar that is not a whole number, without the core acting on it", async () => {
     const { bridge, run } = tool();
 
     for (const input of [
@@ -858,7 +858,7 @@ describe("the change_clip tool", () => {
     ]);
   });
 
-  it("refuses a resize with no bar, no track, or an end_bar that is not a whole number, without calling the core", async () => {
+  it("refuses a resize with no bar, no track, or an end_bar that is not a whole number, without the core acting on it", async () => {
     const { bridge, run } = tool();
 
     for (const input of [
@@ -872,7 +872,7 @@ describe("the change_clip tool", () => {
     expect(bridge.clipChanges).toEqual([]);
   });
 
-  it("refuses a move to bar 0, or with no to_bar, without calling the core", async () => {
+  it("refuses a move to bar 0, or with no to_bar, without the core acting on it", async () => {
     const { bridge, run } = tool();
 
     for (const input of [
@@ -906,7 +906,7 @@ describe("the change_clip tool", () => {
     ]);
   });
 
-  it("refuses a create that ends before it starts, starts or ends at bar 0, or has no track, without calling the core", async () => {
+  it("refuses a create that ends before it starts, starts or ends at bar 0, or has no track, without the core acting on it", async () => {
     const { bridge, run } = tool();
     const create = (fields: object) => strictCall({ operation: "create", track: "Keys", start_bar: 9, end_bar: 12, ...fields });
 
@@ -945,7 +945,7 @@ describe("the change_clip tool", () => {
     expect(applied).toEqual([]);
   });
 
-  it("refuses a rename to an empty or blank name without calling the core", async () => {
+  it("refuses a rename to an empty or blank name without the core acting on it", async () => {
     const { bridge, run } = tool();
 
     for (const name of ["", "  "]) {
@@ -970,7 +970,7 @@ describe("the change_clip tool", () => {
     expect(result).toBe('Done: Split the clip on "Bass" at bar 9.');
   });
 
-  it("refuses malformed input without calling the core", async () => {
+  it("refuses malformed input without the core acting on it", async () => {
     const { bridge, run } = tool();
 
     for (const input of [null, { operation: "split", track: "Bass", bar: 0 }, { operation: "split", track: "", bar: 3 }]) {
@@ -1040,7 +1040,7 @@ describe("the transform_notes tool moving notes, changing their length, moving h
     ]);
   });
 
-  it("refuses a move or a length it cannot make sense of, without calling the core", async () => {
+  it("refuses a move or a length it cannot make sense of, without the core acting on it", async () => {
     const bridge = createFakeBridge();
     const tool = transformNotesTool(bridge, () => {}, () => []);
     const malformed = [
@@ -1064,7 +1064,7 @@ describe("the transform_notes tool moving notes, changing their length, moving h
     expect(await run({ operation: "shift_pad", count: -2 })).toEqual([{ type: "shiftPad", pads: -2 }]);
   });
 
-  it("refuses a shift of no pads, or of a count it cannot make sense of, without calling the core", async () => {
+  it("refuses a shift of no pads, or of a count it cannot make sense of, without the core acting on it", async () => {
     const bridge = createFakeBridge();
     const tool = transformNotesTool(bridge, () => {}, () => []);
     const malformed = [
@@ -1083,7 +1083,7 @@ describe("the transform_notes tool moving notes, changing their length, moving h
     expect(await run({ operation: "change_velocity", velocity: -126 })).toEqual([{ type: "changeVelocity", amount: -126 }]);
   });
 
-  it("refuses a change of velocity of nothing, of more than 126 either way, or not whole, without calling the core", async () => {
+  it("refuses a change of velocity of nothing, of more than 126 either way, or not whole, without the core acting on it", async () => {
     const bridge = createFakeBridge();
     const tool = transformNotesTool(bridge, () => {}, () => []);
     const malformed = [
@@ -1223,7 +1223,7 @@ describe("the copy_bars tool", () => {
     ]);
   });
 
-  it("refuses malformed input without calling the core, and passes on the core's refusal", async () => {
+  it("refuses malformed input without the core acting on it, and passes on the core's refusal", async () => {
     const bridge = createFakeBridge();
     const tool = copyBarsTool(bridge, () => {});
     const malformed = [
@@ -1269,7 +1269,7 @@ describe("the mix_track tool", () => {
     expect(seen).toEqual([true, true]);
   });
 
-  it("refuses malformed input without calling the core", async () => {
+  it("refuses malformed input without the core acting on it", async () => {
     const bridge = createFakeBridge();
     const tool = mixTrackTool(bridge, () => {});
     const malformed = [

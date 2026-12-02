@@ -1,7 +1,6 @@
 use serde::Serialize;
 
-use super::fields::{Fields, bar_number, name, refused_quoting, text, trimmed, whole, whole_in};
-use crate::PPQ;
+use super::fields::{Fields, bar_number, name, refused_quoting, step_names, step_ticks, text, trimmed, whole, whole_in};
 
 const MAX_BARS: i64 = 999;
 const MAX_STEPS: i64 = 32_000;
@@ -54,7 +53,7 @@ fn write_asked(fields: Fields) -> Option<WriteAsked> {
         end_bar: fields.needed("end_bar", bar_number)?,
         notes: fields.needed("notes", text)?.to_string(),
         variation: label(fields)?,
-        extend: fields.yes_or_no_else_no("extend")?,
+        extend: fields.yes_or_no_left_out_as_no("extend")?,
     })
 }
 
@@ -83,7 +82,7 @@ pub fn copy_bars(fields: Fields, said: &str) -> Result<CopyAsked, String> {
 }
 
 fn track_unless_every_track(fields: Fields) -> Option<Option<String>> {
-    let every_track = fields.yes_or_no_else_no("every_track")?;
+    let every_track = fields.yes_or_no_left_out_as_no("every_track")?;
     match (every_track, fields.is_given("track")) {
         (true, false) => Some(None),
         (false, true) => fields.needed("track", name).map(|track| Some(track.to_string())),
@@ -99,7 +98,7 @@ fn copy_asked(fields: Fields) -> Option<CopyAsked> {
         to_start_bar: fields.needed("to_start_bar", bar_number)?,
         times: fields.needed("times", |value| whole_in(value, 1, MAX_BARS))? as u32,
         variation: label(fields)?,
-        extend: fields.yes_or_no_else_no("extend")?,
+        extend: fields.yes_or_no_left_out_as_no("extend")?,
     })
 }
 
@@ -119,20 +118,9 @@ pub enum TransformAsked {
     ShiftPad { pads: i32 },
 }
 
-const STEPS: [(&str, u64); 4] = [("1/4", PPQ), ("1/8", PPQ / 2), ("1/16", PPQ / 4), ("1/32", PPQ / 8)];
-
-fn step_ticks(value: &serde_json::Value) -> Option<u64> {
-    let step = text(value)?;
-    STEPS.iter().find(|(name, _)| *name == step).map(|(_, ticks)| *ticks)
-}
-
-fn step_names() -> String {
-    STEPS.map(|(name, _)| name).join(", ")
-}
-
 struct Operation {
     name: &'static str,
-    fields: &'static [&'static str],
+    field_names: &'static [&'static str],
     values: fn() -> String,
     asked: fn(Fields) -> Option<TransformAsked>,
 }
@@ -150,72 +138,74 @@ fn steps_of(fields: Fields, count: impl Fn(&serde_json::Value) -> Option<i64>) -
     Some(fields.needed("count", count)? * ticks as i64)
 }
 
-const PERCENT_VALUES: fn() -> String = || "a whole number above 0".to_string();
+fn percent_values() -> String {
+    "a whole number above 0".to_string()
+}
 
 const OPERATIONS: [Operation; 11] = [
     Operation {
         name: "transpose",
-        fields: &["semitones"],
+        field_names: &["semitones"],
         values: || format!("a whole number, not 0, at most {MAX_SEMITONES} either way"),
         asked: |fields| Some(TransformAsked::Transpose { semitones: fields.needed("semitones", not_zero_at_most(MAX_SEMITONES))? as i32 }),
     },
     Operation {
         name: "quantise",
-        fields: &["step"],
+        field_names: &["step"],
         values: step_names,
         asked: |fields| Some(TransformAsked::Quantise { step_ticks: fields.needed("step", step_ticks)? }),
     },
     Operation {
         name: "snap_ends",
-        fields: &["step"],
+        field_names: &["step"],
         values: step_names,
         asked: |fields| Some(TransformAsked::SnapEnds { step_ticks: fields.needed("step", step_ticks)? }),
     },
     Operation {
         name: "set_velocity",
-        fields: &["velocity"],
+        field_names: &["velocity"],
         values: || format!("{MIN_VELOCITY} to {MAX_VELOCITY}"),
         asked: |fields| Some(TransformAsked::SetVelocity { velocity: fields.needed("velocity", |value| whole_in(value, MIN_VELOCITY, MAX_VELOCITY))? as u8 }),
     },
     Operation {
         name: "scale_velocity",
-        fields: &["percent"],
-        values: PERCENT_VALUES,
+        field_names: &["percent"],
+        values: percent_values,
         asked: |fields| Some(TransformAsked::ScaleVelocity { percent: fields.needed("percent", percent)? }),
     },
     Operation {
         name: "change_velocity",
-        fields: &["velocity"],
+        field_names: &["velocity"],
         values: || format!("a whole number, not 0, at most {MAX_VELOCITY_CHANGE} either way, negative for softer"),
         asked: |fields| Some(TransformAsked::ChangeVelocity { amount: fields.needed("velocity", not_zero_at_most(MAX_VELOCITY_CHANGE))? as i32 }),
     },
     Operation {
         name: "move",
-        fields: &["step", "count"],
+        field_names: &["step", "count"],
         values: || "a whole number, not 0, negative for earlier".to_string(),
         asked: |fields| Some(TransformAsked::Move { ticks: steps_of(fields, not_zero_at_most(MAX_STEPS))? }),
     },
     Operation {
         name: "set_length",
-        fields: &["step", "count"],
+        field_names: &["step", "count"],
         values: || "a whole number from 1".to_string(),
         asked: |fields| Some(TransformAsked::SetLength { ticks: steps_of(fields, |value| whole_in(value, 1, MAX_STEPS))? as u64 }),
     },
     Operation {
         name: "change_length",
-        fields: &["step", "count"],
+        field_names: &["step", "count"],
         values: || "a whole number, not 0, negative for shorter".to_string(),
         asked: |fields| Some(TransformAsked::ChangeLength { ticks: steps_of(fields, not_zero_at_most(MAX_STEPS))? }),
     },
     Operation {
         name: "scale_length",
-        fields: &["percent"],
-        values: PERCENT_VALUES,
+        field_names: &["percent"],
+        values: percent_values,
         asked: |fields| Some(TransformAsked::ScaleLength { percent: fields.needed("percent", percent)? }),
     },
     Operation {
         name: "shift_pad",
-        fields: &["count"],
+        field_names: &["count"],
         values: || "a whole number, not 0, negative for down".to_string(),
         asked: |fields| Some(TransformAsked::ShiftPad { pads: fields.needed("count", not_zero_at_most(MAX_STEPS))? as i32 }),
     },
@@ -231,7 +221,7 @@ fn said_as_list(items: &[String]) -> String {
 fn operations_said() -> String {
     let each: Vec<String> = OPERATIONS
         .iter()
-        .map(|operation| format!("{} with {} ({})", operation.name, operation.fields.join(" and "), (operation.values)()))
+        .map(|operation| format!("{} with {} ({})", operation.name, operation.field_names.join(" and "), (operation.values)()))
         .collect();
     said_as_list(&each)
 }

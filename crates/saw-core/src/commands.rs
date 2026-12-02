@@ -1079,8 +1079,8 @@ impl Project {
 
     fn cut_down_to(&self, placement: ClipPlacement, kept: impl FnOnce(Range<u64>) -> Range<u64>) -> MaybeClipAt {
         let (place, clip) = self.place_and_clip(placement.clip);
-        let kept = kept(placement.clip_ticks(clip.length_ticks));
-        (place, placement.clip, Some(Clip { length_ticks: kept.end - kept.start, ..clip.clone() }))
+        let ticks_kept = kept(placement.clip_ticks(clip.length_ticks));
+        (place, placement.clip, Some(Clip { length_ticks: ticks_kept.end - ticks_kept.start, ..clip.clone() }))
     }
 
     fn still_placed(&self, clip: ClipId, track: TrackId, its_placements: &[ClipPlacement]) -> bool {

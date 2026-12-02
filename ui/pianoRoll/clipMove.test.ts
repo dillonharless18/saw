@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { clipOverBars } from "../testing/fakeBridge";
-import { barsTravelled, clipDrop, clipsWhileMoving, movedStart } from "./clipMove";
+import { barsTravelled, clipDrop, clipNudge, clipsWhileMoving, movedStart } from "./clipMove";
 
 const BAR = 3_840;
 const BEAT = BAR / 4;
-const LENGTH = 16 * BAR;
+const LENGTH_BARS = 16;
+const LENGTH = LENGTH_BARS * BAR;
 const PX_PER_BAR = 50;
 const fittedView = { startTick: 0, endTick: LENGTH, width: 16 * PX_PER_BAR };
 
@@ -80,5 +81,34 @@ describe("the clips drawn while one moves", () => {
 
   it("are the clips as they are when none moves", () => {
     expect(clipsWhileMoving(clips, null)).toBe(clips);
+  });
+});
+
+describe("what an arrow nudge of a clip means", () => {
+  const sixteenBars = { ticksPerBar: BAR, lengthTicks: LENGTH, lengthBars: LENGTH_BARS };
+  const atBar = (bar: number) => clipOverBars(5, "Hook", bar, 2, BAR);
+  const held = (why: string) => ({ type: "held", why });
+
+  it("is a move a whole bar later or earlier", () => {
+    expect(clipNudge(atBar(5), 1, sixteenBars)).toEqual(moveOf(atBar(5), 5 * BAR));
+    expect(clipNudge(atBar(5), -1, sixteenBars)).toEqual(moveOf(atBar(5), 3 * BAR));
+  });
+
+  it("keeps a clip off the bar line off it by as much", () => {
+    expect(clipNudge(offTheBarLine, -1, sixteenBars)).toEqual(moveOf(offTheBarLine, 7 * BAR + BEAT));
+  });
+
+  it("is a move over another clip too: the core cuts it", () => {
+    expect(clipNudge(fill, 1, sixteenBars)).toEqual(moveOf(fill, 6 * BAR));
+  });
+
+  it("is held, saying why, where the clip would start before bar 1", () => {
+    const words = held("it starts in bar 1, so it cannot move a bar earlier.");
+    expect(clipNudge(atBar(1), -1, sixteenBars)).toEqual(words);
+    expect(clipNudge({ ...atBar(1), startTick: BEAT }, -1, sixteenBars)).toEqual(words);
+  });
+
+  it("is held, saying why, where the clip would start past the project's end", () => {
+    expect(clipNudge(atBar(16), 1, sixteenBars)).toEqual(held("the project is 16 bars long, so a clip cannot start at bar 17."));
   });
 });

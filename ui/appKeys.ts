@@ -67,6 +67,7 @@ export type KeyAction =
   | { type: "deleteNotes" }
   | { type: "splitClip" }
   | { type: "deleteClip" }
+  | { type: "nudgeClip"; bars: number }
   | { type: "undo" }
   | { type: "redo" }
   | { type: "clearSelection" }
@@ -220,7 +221,17 @@ const CLIP_COMMAND_LETTERS = new Map<string, Rule>([["t", (press) => takenOnce(p
 
 const deleteClip: Rule = (press) => (isDeleteKey(press.key) && noModifier(press) ? takenOnce(press, { type: "deleteClip" }) : NEXT_RULE);
 
-const CLIP_KEYS: readonly Rule[] = [lettersWhen(commandOnly, CLIP_COMMAND_LETTERS), deleteClip, ...AS_WITH_NOTHING_SELECTED];
+const nudgeClip: Rule = (press) => {
+  const bars = isPlain(press) && !press.shiftKey ? TIME_ARROWS.get(press.key) : undefined;
+  return bars === undefined ? NEXT_RULE : taken({ type: "nudgeClip", bars });
+};
+
+const CLIP_KEYS: readonly Rule[] = [
+  lettersWhen(commandOnly, CLIP_COMMAND_LETTERS),
+  deleteClip,
+  nudgeClip,
+  ...AS_WITH_NOTHING_SELECTED,
+];
 
 const KEYS_FOR_SELECTION: Record<SelectionKind, readonly Rule[]> = {
   notes: NOTE_KEYS,

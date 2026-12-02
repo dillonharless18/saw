@@ -47,3 +47,9 @@ const NO_CLIPS: readonly ClipView[] = [];
 
 export const clipsOf = (project: Pick<ProjectView, "tracks"> | null, trackId: TrackId): readonly ClipView[] =>
   project?.tracks.find((track) => track.id === trackId)?.clips ?? NO_CLIPS;
+
+export const clipOnTrack = (
+  project: Pick<ProjectView, "tracks"> | null,
+  trackId: TrackId | null,
+  clipId: ClipId | null,
+): ClipView | undefined => (trackId === null ? undefined : clipsOf(project, trackId).find((clip) => clip.id === clipId));

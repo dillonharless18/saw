@@ -1,4 +1,4 @@
-import type { ClipId, ClipView, MoveClip, Tick } from "../bridge";
+import type { ClipId, ClipView, MoveClip, ProjectView, Tick } from "../bridge";
 import { clamp } from "./extent";
 import type { TimeAxis } from "./geometry";
 
@@ -22,6 +22,27 @@ const movedTo = (clip: ClipView, startTick: Tick): ClipView => ({ ...clip, start
 
 export function clipDrop(clip: Pick<ClipView, "id" | "startTick">, startTick: Tick): MoveClip | null {
   if (startTick === clip.startTick) return null;
+  return { type: "moveClip", clipId: clip.id, startTick };
+}
+
+export interface HeldNudge {
+  type: "held";
+  why: string;
+}
+
+type ProjectBars = Pick<ProjectView, "ticksPerBar" | "lengthTicks" | "lengthBars">;
+
+const BEFORE_BAR_1 = "it starts in bar 1, so it cannot move a bar earlier.";
+
+const pastTheEnd = (startTick: Tick, { ticksPerBar, lengthBars }: ProjectBars) =>
+  `the project is ${lengthBars} bars long, so a clip cannot start at bar ${Math.floor(startTick / ticksPerBar) + 1}.`;
+
+const heldBecause = (why: string): HeldNudge => ({ type: "held", why });
+
+export function clipNudge(clip: Pick<ClipView, "id" | "startTick">, bars: number, project: ProjectBars): MoveClip | HeldNudge {
+  const startTick = clip.startTick + bars * project.ticksPerBar;
+  if (startTick < 0) return heldBecause(BEFORE_BAR_1);
+  if (startTick >= project.lengthTicks) return heldBecause(pastTheEnd(startTick, project));
   return { type: "moveClip", clipId: clip.id, startTick };
 }
 

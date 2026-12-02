@@ -202,6 +202,12 @@ describe("the app's keyboard", () => {
     ["Backspace deletes a selected clip", press("Backspace"), withClip, taken({ type: "deleteClip" })],
     ["Delete deletes a selected clip with a proposal open, leaving the asking to the gate", press("Delete"), { ...withClip, ...withProposal }, taken({ type: "deleteClip" })],
     ["Delete held down deletes the clip once", held("Delete"), withClip, taken(null)],
+    ["→ nudges a selected clip a bar later", press("ArrowRight"), withClip, taken({ type: "nudgeClip", bars: 1 })],
+    ["← nudges a selected clip a bar earlier", press("ArrowLeft"), withClip, taken({ type: "nudgeClip", bars: -1 })],
+    ["→ held down keeps nudging the clip", held("ArrowRight"), withClip, taken({ type: "nudgeClip", bars: 1 })],
+    ["→ nudges a selected clip with a proposal open, leaving the asking to the gate", press("ArrowRight"), { ...withClip, ...withProposal }, taken({ type: "nudgeClip", bars: 1 })],
+    ["→ with notes selected moves the notes a grid step", press("ArrowRight"), withNotes, taken({ type: "moveNotes", deltaTicks: GRID, deltaPitch: 0 })],
+    ["← with notes selected moves the notes a grid step", press("ArrowLeft"), withNotes, taken({ type: "moveNotes", deltaTicks: -GRID, deltaPitch: 0 })],
     ["Delete with notes selected deletes the notes", press("Delete"), withNotes, taken({ type: "deleteNotes" })],
     ["⌘Delete is not a clip's delete", cmd("Delete"), withClip, LEFT_ALONE],
     ["any other key is left alone", press("w"), withNotes, LEFT_ALONE],
@@ -214,7 +220,12 @@ describe("the app's keyboard", () => {
 
 describe("the keys with a clip selected that do not act on a clip", () => {
   const keysOnASelection = [
-    press("ArrowRight"),
+    press("ArrowUp"),
+    press("ArrowDown"),
+    press("ArrowRight", { shiftKey: true }),
+    press("ArrowLeft", { altKey: true }),
+    cmd("ArrowRight"),
+    press("ArrowLeft", { target: ON_MENU }),
     press("ArrowUp", { shiftKey: true }),
     press("ArrowDown", { altKey: true }),
     press("q"),

@@ -9,7 +9,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
 use crate::{
-    Clip, ClipContent, ClipId, ClipPlacement, GlideTime, Key, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
+    Clip, ClipContent, ClipId, ClipPlacement, GlideTime, Key, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
     Project, REST_VOLUME, RecordInput, Sound, TimeSignature, Track, TrackId, TrackKind,
 };
 
@@ -588,7 +588,7 @@ impl ProjectFile {
         check_looping_clips_last_a_beat_at_least(&tracks, &clips, time_signature)?;
         let key = self.key.map(KeyFile::into_key).transpose()?;
 
-        Ok(Project {
+        let project = Project {
             tempo_bpm: self.tempo_bpm,
             time_signature,
             clip_places: crate::places_of(&clips),
@@ -601,8 +601,18 @@ impl ProjectFile {
             record_input: self.record_input,
             key_snap: self.key_snap,
             next_id: self.next_id,
-        })
+        };
+        check_heard_notes(&project)?;
+        Ok(project)
     }
+}
+
+fn check_heard_notes(project: &Project) -> Result<(), StorageError> {
+    let heard = project.notes_heard_at_most();
+    if heard > MAX_HEARD_NOTES {
+        return Err(damaged(format!("its clips play {heard} notes, counting every repeat, and a project plays at most {MAX_HEARD_NOTES}")));
+    }
+    Ok(())
 }
 
 fn check_ticks_per_quarter_note(ppq: u64) -> Result<(), StorageError> {

@@ -3,7 +3,7 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::{
-    Clip, ClipAt, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, Track, TrackId, TrackKind,
+    Clip, ClipAt, ClipId, ClipPlacement, Key, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, Track, TrackId, TrackKind,
     clip_name, clip_spans, in_order, track_name,
 };
 use crate::glide::{GlideTime, MAX_GLIDE_MS};
@@ -261,6 +261,7 @@ pub enum CommandError {
     LastTrack,
     TooManyTracks { max: usize },
     NoIdsLeft,
+    TooManyNotesHeard { heard: u64 },
     SoundChangeNeedsNoNotes { track: TrackId },
     BadVolume,
     NotAPad(Option<NoteRef>),
@@ -322,6 +323,10 @@ impl fmt::Display for CommandError {
             CommandError::LastTrack => f.write_str("a project keeps at least one track"),
             CommandError::TooManyTracks { max } => write!(f, "a project holds at most {max} tracks; delete one before adding another"),
             CommandError::NoIdsLeft => f.write_str(NO_IDS_LEFT),
+            CommandError::TooManyNotesHeard { heard } => write!(
+                f,
+                "the project would play {heard} notes, counting every repeat of a looped clip, and a project plays at most {MAX_HEARD_NOTES}"
+            ),
             CommandError::SoundChangeNeedsNoNotes { .. } => f.write_str(SOUND_CHANGE_NEEDS_NO_NOTES),
             CommandError::BadVolume => f.write_str("a track's volume is from 0 (silent) to 1"),
             CommandError::NotAPad(r) => f.write_str(&not_a_pad_words(r)),
@@ -1374,6 +1379,14 @@ impl Project {
         let second_part = ClipPlacement::at(ClipId(self.fresh_id()), placement.to_timeline(clip_tick));
         let placements = with_part_after(&self.tracks[self.track_index(track)?].placements, clip, second_part);
         self.restore_clips(vec![(track, placements)], two_parts_in_the_list(place, (clip, first), (second_part.clip, second)).to_vec())
+    }
+
+    pub(crate) fn heard_within_reach(&self) -> Result<(), CommandError> {
+        let heard = self.notes_heard_at_most();
+        if heard > MAX_HEARD_NOTES {
+            return Err(CommandError::TooManyNotesHeard { heard });
+        }
+        Ok(())
     }
 
     pub(crate) fn tick_of_bar(&self, bar: u32) -> Option<u64> {

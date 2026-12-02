@@ -229,3 +229,18 @@ fn all_but_the_id_counter(p: &Project) -> Value {
 pub fn assert_as_before_but_the_id_counter(p: &Project, before: &Project) {
     assert_eq!(all_but_the_id_counter(p), all_but_the_id_counter(before));
 }
+
+pub const ONE_BEAT_OF_32_16: u64 = 240;
+pub const BAR_OF_32_16: u64 = 32 * ONE_BEAT_OF_32_16;
+pub const TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_999_BARS_OF_32_16: u64 = 999 * 32;
+pub const LOWEST_LOOPED_PITCH: u8 = 36;
+
+pub fn one_beat_clip_of_32_16_looping_to_the_end_of(bars: u32, notes: usize) -> (Project, TrackId) {
+    let mut project = Project::new(120.0, TimeSignature::new(32, 16));
+    project.apply(Command::SetLength { bars }).expect("a 32/16 project can be this long");
+    let track = project.add_track("Keys");
+    let chord = (0..notes).map(|i| Note::new(LOWEST_LOOPED_PITCH + i as u8, 0, ONE_BEAT_OF_32_16 / 2, 100)).collect();
+    let clip = project.add_clip(Clip::midi(ONE_BEAT_OF_32_16, chord).named("Riff"));
+    project.place(track, saw_core::ClipPlacement::at(clip, 0).looping_over(999 * BAR_OF_32_16));
+    (project, track)
+}

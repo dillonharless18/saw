@@ -17,6 +17,8 @@ pub(crate) const MAX_TICKS: u64 = 1 << 40;
 
 pub(crate) const MAX_COUNTER: u32 = 1 << 31;
 
+pub const MAX_HEARD_NOTES: u64 = 1_000_000;
+
 pub const DEFAULT_TEMPO: f64 = 120.0;
 pub const MIN_TEMPO: f64 = 20.0;
 pub const MAX_TEMPO: f64 = 300.0;
@@ -325,6 +327,11 @@ impl ClipPlacement {
         let room = heard_until.min(self.ticks_covered(length_ticks).end).saturating_sub(self.start_tick);
         let next_time = move |shift: &u64| Some(shift + length_ticks).filter(|next| length_ticks > 0 && *next < room);
         std::iter::successors(Some(0), next_time)
+    }
+
+    fn times_through(self, length_ticks: u64, heard_until: u64) -> u64 {
+        let room = heard_until.min(self.ticks_covered(length_ticks).end).saturating_sub(self.start_tick);
+        if length_ticks == 0 { 1 } else { room.div_ceil(length_ticks).max(1) }
     }
 
     fn heard_within(self, clip_length: u64, project_end: u64) -> Range<u64> {
@@ -686,6 +693,13 @@ impl Project {
         notes
     }
 
+    pub fn notes_heard_at_most(&self) -> u64 {
+        let project_end = self.length_ticks();
+        self.placed_clips()
+            .map(|(_, placement, clip)| (clip.notes().len() as u64).saturating_mul(placement.times_through(clip.length_ticks, project_end)))
+            .fold(0, u64::saturating_add)
+    }
+
     pub fn heard_notes(&self) -> Vec<HeardNote> {
         let project_end = self.length_ticks();
         let mut heard: Vec<HeardNote> = self.tracks.iter().flat_map(|track| self.heard_on(track, project_end)).collect();
@@ -948,6 +962,36 @@ mod tests {
             assert_eq!(placed.ticks_covered(BAR), 3 * BAR..4 * BAR);
             assert!(placed.repeats(BAR).is_empty());
         }
+    }
+
+    #[test]
+    fn the_times_a_placement_plays_through_are_the_shifts_it_is_heard_at() {
+        let starts = [0, 3 * BAR, 3 * BAR + BEAT];
+        let loops = [0, BEAT, BAR, 5 * BAR + 1, 1 << 40];
+        let ends = [0, 3 * BAR, 6 * BAR, 6 * BAR + 1, 999 * BAR];
+        for (start, loop_ticks, end) in starts.into_iter().flat_map(|s| loops.into_iter().flat_map(move |l| ends.into_iter().map(move |e| (s, l, e)))) {
+            let placed = ClipPlacement::at(ClipId(1), start).looping_over(loop_ticks);
+            for length in [0, BEAT, BAR, BAR + 7] {
+                let heard_until = placed.ticks_covered(length).end.min(end);
+                let shifts = placed.shifts_of_each_time_through(length, heard_until).count() as u64;
+
+                assert_eq!(placed.times_through(length, end), shifts, "{placed:?} over {length} ticks, heard until {end}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_project_plays_at_most_the_notes_of_each_clip_times_the_times_it_plays_through() {
+        let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+        p.apply(Command::SetLength { bars: 16 }).unwrap();
+        let track = p.add_track("Keys");
+        let riff = p.add_clip(Clip::midi(BAR, vec![Note::new(C4, 0, BEAT, 100), Note::new(E4, 3 * BEAT, BEAT, 100)]));
+        let chord = p.add_clip(Clip::midi(BAR, vec![Note::new(C4, 0, BEAT, 100), Note::new(D4, 0, BEAT, 100), Note::new(E4, 0, BEAT, 100)]));
+        p.place(track, ClipPlacement::at(riff, 2 * BAR).looping_over(8 * BAR));
+        p.place_clip(track, chord, 12 * BAR);
+
+        assert_eq!(p.notes_heard_at_most(), 2 * 8 + 3);
+        assert_eq!(p.notes_heard_at_most(), p.heard_notes().len() as u64);
     }
 
     #[test]

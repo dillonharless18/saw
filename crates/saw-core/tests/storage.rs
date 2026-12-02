@@ -3,9 +3,12 @@ mod common;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use common::{BAR, C4, E4, EIGHTH, clip_names, four_four, glide_ms_of, gliding_for, reopened_with_glide_ms, saved_json, saved_track, summary, track_in};
+use common::{
+    BAR, C4, E4, EIGHTH, TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_999_BARS_OF_32_16, clip_names, four_four, glide_ms_of, gliding_for, one_beat_clip_of_32_16_looping_to_the_end_of, reopened_with_glide_ms, saved_json,
+    saved_track, summary, track_in,
+};
 use saw_core::storage::{self, StorageError};
-use saw_core::{Clip, ClipPlacement, Command, Key, MAX_CLIP_NAME_CHARS, MAX_TRACK_NAME_CHARS, Note, NotesWrite, Project, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
+use saw_core::{Clip, ClipPlacement, Command, Key, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, Project, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
 use serde_json::{Value, json};
 
 const NEWEST_PROJECT_VERSION: u64 = 2;
@@ -1511,4 +1514,15 @@ fn a_loop_that_runs_over_the_next_clip_is_damaged() {
     let refused = Project::from_file_text(&file.to_string()).unwrap_err();
 
     assert_eq!(refused.to_string(), "it is damaged: track \"Keys\" has clips that overlap");
+}
+
+#[test]
+fn a_file_whose_loops_play_more_notes_than_a_project_plays_is_damaged_and_one_at_the_limit_opens() {
+    let (over, _) = one_beat_clip_of_32_16_looping_to_the_end_of(999, 32);
+    let (at_the_limit, _) = one_beat_clip_of_32_16_looping_to_the_end_of(999, 31);
+
+    let said = Project::from_file_text(&over.to_file_text()).unwrap_err().to_string();
+
+    assert_eq!(said, format!("it is damaged: its clips play {} notes, counting every repeat, and a project plays at most {MAX_HEARD_NOTES}", 32 * TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_999_BARS_OF_32_16));
+    assert_eq!(Project::from_file_text(&at_the_limit.to_file_text()).unwrap(), at_the_limit);
 }

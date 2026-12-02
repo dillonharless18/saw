@@ -1,7 +1,7 @@
 mod common;
 
-use common::{BAR, C4, E4, QUARTER, add_sixteenth, four_four_bars_long, quarter_note, refs};
-use saw_core::{BarsCopy, Clip, ClipId, ClipPlacement, Command, CommandError, CopyError, HeardNote, NotesWrite, Project, Session, TrackId, WriteError};
+use common::{BAR, C4, E4, LOWEST_LOOPED_PITCH, QUARTER, TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_999_BARS_OF_32_16, add_sixteenth, four_four_bars_long, one_beat_clip_of_32_16_looping_to_the_end_of, quarter_note, refs};
+use saw_core::{BarsCopy, Clip, ClipId, ClipPlacement, Command, CommandError, CopyError, HeardNote, MAX_HEARD_NOTES, NotesWrite, Project, ProjectSettings, Session, TrackId, WriteError};
 
 const BARS: u32 = 16;
 const BAR_3: u64 = 2 * BAR;
@@ -227,4 +227,66 @@ fn the_notes_starting_in_bars_of_a_loop_are_its_clips_notes_once_and_never_a_rep
 
     assert_eq!(over_the_whole_loop, Ok(refs(p)));
     assert_eq!(over_its_repeats_only, Ok(vec![]));
+}
+
+fn too_many_heard(notes_in_the_clip: u64) -> CommandError {
+    CommandError::TooManyNotesHeard { heard: notes_in_the_clip * TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_999_BARS_OF_32_16 }
+}
+
+fn pitch_name(pitch: u8) -> String {
+    const NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    format!("{}{}", NAMES[usize::from(pitch % 12)], i32::from(pitch / 12) - 1)
+}
+
+fn a_chord_on_the_first_beat(notes: u8) -> String {
+    (0..notes).map(|i| format!("1.1.000 {} 1/32 v100", pitch_name(LOWEST_LOOPED_PITCH + i))).collect::<Vec<_>>().join("\n")
+}
+
+#[test]
+fn a_note_that_would_make_the_loops_play_more_notes_than_a_project_plays_is_refused_and_changes_nothing() {
+    let (project, track) = one_beat_clip_of_32_16_looping_to_the_end_of(999, 31);
+    let mut session = Session::new(project);
+    let before = session.project().clone();
+
+    let added = session.edit(vec![Command::AddNote { track, pitch: 90, start_tick: 0, duration_ticks: 60, velocity: 100 }]);
+
+    assert_eq!(added, Err(too_many_heard(32)));
+    assert_eq!(session.project().timeline_notes(), before.timeline_notes());
+    assert!(session.project().notes_heard_at_most() <= MAX_HEARD_NOTES);
+}
+
+#[test]
+fn lengthening_a_project_whose_loops_would_then_play_more_notes_than_a_project_plays_is_refused() {
+    let (project, _) = one_beat_clip_of_32_16_looping_to_the_end_of(1, 32);
+    let mut session = Session::new(project);
+    let before = session.project().clone();
+
+    let lengthened = session.edit(vec![Command::SetLength { bars: 999 }]);
+
+    assert_eq!(lengthened, Err(too_many_heard(32)));
+    assert_eq!(session.project(), &before);
+}
+
+#[test]
+fn a_proposal_whose_loops_would_play_more_notes_than_a_project_plays_is_not_proposed() {
+    let (project, _) = one_beat_clip_of_32_16_looping_to_the_end_of(999, 31);
+    let mut session = Session::new(project);
+    let chord = a_chord_on_the_first_beat(32);
+
+    let written = session.write_notes(NotesWrite::new("Keys", 1, 1, &chord)).map(|proposal| proposal.id);
+
+    assert_eq!(written, Err(WriteError::Refused { position: String::new(), reason: too_many_heard(32) }));
+    assert!(session.proposal().is_none());
+}
+
+#[test]
+fn a_proposal_that_would_play_more_notes_than_a_project_plays_once_the_project_is_longer_is_not_heard() {
+    let (project, _) = one_beat_clip_of_32_16_looping_to_the_end_of(1, 1);
+    let mut session = Session::new(project);
+    let chord = a_chord_on_the_first_beat(32);
+    session.write_notes(NotesWrite::new("Keys", 1, 1, &chord)).unwrap();
+
+    session.set_project(ProjectSettings { length_bars: Some(999), cycle: None, tempo_bpm: None, key: None }).unwrap();
+
+    assert!(session.audible().notes_heard_at_most() <= MAX_HEARD_NOTES);
 }

@@ -127,18 +127,21 @@ fn apply_all_or_nothing(
                 touched.extend(notes);
                 inverse.push(undo);
             }
-            Err(error) => {
-                for undo in inverse.into_iter().rev() {
-                    project
-                        .apply(undo)
-                        .expect("a command just applied can be reversed");
-                }
-                return Err(error);
-            }
+            Err(error) => return Err(reversed(project, inverse, error)),
         }
+    }
+    if let Err(error) = project.heard_within_reach() {
+        return Err(reversed(project, inverse, error));
     }
     inverse.reverse();
     Ok((still_there_once_each(project, touched), with_deletes_together(inverse)))
+}
+
+fn reversed(project: &mut Project, inverse: Vec<Command>, error: CommandError) -> CommandError {
+    for undo in inverse.into_iter().rev() {
+        project.apply(undo).expect("a command just applied can be reversed");
+    }
+    error
 }
 
 fn with_deletes_together(commands: Vec<Command>) -> Vec<Command> {

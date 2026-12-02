@@ -168,7 +168,8 @@ export async function ask(
   signal?: AbortSignal,
 ): Promise<Exchange> {
   const messages: ModelMessage[] = [...history, { role: "user", text: question }];
-  for (let calls = 0; roomForAnotherRound(calls); ) {
+  let calls = 0;
+  while (roomForAnotherRound(calls)) {
     if (isStopped(signal)) return stoppedExchange(messages, "");
     const next = nextAfter(await streamOneTurn(setup, messages, onEvent, signal), isStopped(signal));
     if (next.kind !== "runTools") return exchangeEndedBy(next, history, messages);

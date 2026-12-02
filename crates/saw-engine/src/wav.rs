@@ -4,6 +4,9 @@ use hound::{SampleFormat, WavReader, WavSpec};
 
 use crate::stereo::Stereo;
 
+pub(crate) const LARGEST_24_BIT_SAMPLE: f32 = 8_388_607.0;
+const ROUNDS_TO_ZERO_IN_24_BITS: f32 = 0.5 / LARGEST_24_BIT_SAMPLE;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Decoded {
     pub frames: Vec<Stereo>,
@@ -45,6 +48,10 @@ fn as_stereo(frame: &[f32]) -> Stereo {
         [left, right, ..] => Stereo { left: *left, right: *right },
         [] => Stereo::SILENCE,
     }
+}
+
+pub(crate) fn rounds_to_zero_in_24_bits(sample: f32) -> bool {
+    sample.abs() < ROUNDS_TO_ZERO_IN_24_BITS
 }
 
 fn cannot_decode(error: hound::Error) -> ReadError {

@@ -1,5 +1,6 @@
 use saw_core::{Project, TrackId};
 
+use crate::wav::rounds_to_zero_in_24_bits;
 use crate::{AudioRegion, Sequence, Stereo, create_engine};
 
 const OFFLINE_BLOCK_FRAMES: usize = 256;
@@ -8,8 +9,6 @@ const MONO: usize = 1;
 pub const RENDER_SAMPLE_RATE: u32 = 48_000;
 const RING_OUT_CAP_SECONDS: usize = 4;
 const RING_OUT_CAP: usize = RING_OUT_CAP_SECONDS * RENDER_SAMPLE_RATE as usize;
-const LARGEST_24_BIT_SAMPLE: f32 = 8_388_607.0;
-const ROUNDS_TO_ZERO_IN_24_BITS: f32 = 0.5 / LARGEST_24_BIT_SAMPLE;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Render {
@@ -66,13 +65,10 @@ fn is_silent(block: &[Stereo]) -> bool {
     block.iter().all(|frame| rounds_to_zero_in_24_bits(frame.left) && rounds_to_zero_in_24_bits(frame.right))
 }
 
-fn rounds_to_zero_in_24_bits(sample: f32) -> bool {
-    sample.abs() < ROUNDS_TO_ZERO_IN_24_BITS
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::wav::LARGEST_24_BIT_SAMPLE;
 
     const END: usize = 1_000;
     const CAP: usize = 3_000;

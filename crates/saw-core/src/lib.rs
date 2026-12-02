@@ -678,6 +678,10 @@ impl Project {
         heard
     }
 
+    pub(crate) fn heard_notes_on<'a>(&'a self, track: &'a Track) -> impl Iterator<Item = HeardNote> + 'a {
+        self.heard_on(track, self.length_ticks())
+    }
+
     fn heard_on<'a>(&'a self, track: &'a Track, project_end: u64) -> impl Iterator<Item = HeardNote> + 'a {
         self.clips_placed_on(track).flat_map(move |(placement, clip)| played_with_repeats(track, placement, clip, project_end))
     }
@@ -799,6 +803,7 @@ mod drag;
 mod glide;
 mod history;
 mod hummed;
+mod midi_file;
 mod mix;
 mod sound;
 mod notation;
@@ -821,6 +826,7 @@ pub use drag::LiveSetting;
 pub use glide::{GlideTime, MAX_GLIDE_MS};
 pub use history::History;
 pub use hummed::{PlacedSungNote, heard_note, hummed_pass};
+pub use midi_file::midi_file;
 pub use mix::{REST_VOLUME, TrackSetting};
 pub use sound::{AUDIO_WORD, PADS, Pad, SOUNDS, Sound, TrackKind};
 pub use picks::Picks;

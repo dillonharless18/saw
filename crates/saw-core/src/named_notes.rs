@@ -3,8 +3,8 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::commands::{CommandError, span_words};
-use crate::notation::{BadLine, lines_with_words, pad_called, pad_word, pitch_name, pitch_or_pad, quoted_name};
-use crate::{ClipPlacement, NoteRef, Pad, Project, Sound, TimelineNote, Track, TrackId};
+use crate::notation::{BadLine, lines_with_words, pad_called, pitch_in_words, pitch_or_pad, quoted_name};
+use crate::{ClipPlacement, NoteRef, Project, Sound, TimelineNote, Track, TrackId};
 
 const NEAREST_TO_NAME: usize = 3;
 
@@ -44,10 +44,6 @@ struct Repeating {
     clip_name: String,
     played: Range<u64>,
     repeats: Range<u64>,
-}
-
-fn pitch_in_words(pitch: u8, sound: Sound) -> String {
-    Pad::at_pitch(pitch).filter(|_| sound.is_kit()).map_or_else(|| pitch_name(pitch), pad_word)
 }
 
 fn position_and_pitch_of(line: &str) -> Result<(&str, String), String> {

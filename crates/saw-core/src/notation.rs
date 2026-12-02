@@ -712,6 +712,10 @@ pub(crate) fn pitch_or_pad(text: &str, sound: Sound) -> Result<u8, String> {
     if sound.is_kit() { parse_pad(text) } else { parse_pitch(text) }
 }
 
+pub(crate) fn pitch_in_words(pitch: u8, sound: Sound) -> String {
+    Pad::at_pitch(pitch).filter(|_| sound.is_kit()).map_or_else(|| pitch_name(pitch), pad_word)
+}
+
 impl Project {
     pub fn parse_notes(&self, text: &str) -> Result<Vec<Note>, NotesError> {
         self.parse_notes_for(text, Sound::Synth)

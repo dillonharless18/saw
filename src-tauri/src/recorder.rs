@@ -74,12 +74,16 @@ fn hand_over_each_take(app: &AppHandle, mut recorded: RecordedNotes) -> Result<I
     loop {
         thread::sleep(REPORT_INTERVAL);
         for handed_over in takes_handed_over(&app.state::<AppState>(), &mut gathering, &mut recorded)? {
-            let _ = match handed_over {
-                HandedOver::Recorded(recorded_view) => app.emit(RECORDED_EVENT, &recorded_view),
-                HandedOver::MicRefused => app.emit(MIC_REFUSED_EVENT, ()),
-            };
+            emit_handed_over(app, handed_over);
         }
     }
+}
+
+fn emit_handed_over(app: &AppHandle, handed_over: HandedOver) {
+    let _ = match handed_over {
+        HandedOver::Recorded(recorded_view) => app.emit(RECORDED_EVENT, &recorded_view),
+        HandedOver::MicRefused => app.emit(MIC_REFUSED_EVENT, ()),
+    };
 }
 
 fn takes_handed_over(state: &AppState, gathering: &mut Vec<RecordedNote>, recorded: &mut RecordedNotes) -> Result<Vec<HandedOver>, String> {

@@ -407,8 +407,8 @@ fn trimmed_words(name: &str, trimmed: &Trimmed) -> String {
 fn hidden_words(hidden: usize, in_bars: &str, ending: &str) -> String {
     match hidden {
         0 => format!("it had no notes in {in_bars}"),
-        1 => format!("its 1 note in {in_bars} is hidden{ending}"),
-        many => format!("its {many} notes in {in_bars} are hidden{ending}"),
+        1 => format!("{} in {in_bars} is hidden{ending}", its_notes(1)),
+        many => format!("{} in {in_bars} are hidden{ending}", its_notes(many)),
     }
 }
 

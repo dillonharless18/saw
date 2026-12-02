@@ -38,6 +38,10 @@ _Avoid_: Recording (for the notes), session
 A track that holds audio and no notes, beside the instrument tracks that play their notes with a sound. It has no sound, starts with no clip, and stays empty until audio is imported; no clip of notes is ever made on it. The code holds a track's kind as `TrackKind`, and the page and Claude name an audio track by the word `audio` where a sound's word would go.
 _Avoid_: Sample track, recording track, wave track
 
+**Duplicate**:
+A new clip made from another on the same track, with its name, length and notes, under its own id, so its notes change apart from the original's. It is placed straight after the original or at a bar asked for, and cuts what it lands on as a moved clip does. Not a second placement of the same clip, and not a repeat.
+_Avoid_: Linked copy, clone, repeat
+
 **Loop**:
 A clip placed to play again and again from where it starts, over a span set on its placement that includes its first time through. What it plays after that first time are its repeats. The code holds the span as a placement's `loop_ticks`. The project's playback range is the cycle, never a loop.
 _Avoid_: Repeat (for the whole), cycle, pass

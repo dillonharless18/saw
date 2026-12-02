@@ -210,6 +210,18 @@ fn claudes_duplicate_to_a_bar_places_the_copy_there_and_says_what_it_cut() {
 }
 
 #[test]
+fn claudes_duplicate_to_the_bar_the_clip_starts_at_is_refused_and_changes_nothing() {
+    let mut keys = verse_then_a_gap_then_chorus();
+    let before = keys.session.project().clone();
+
+    assert_eq!(
+        change_clip(&mut keys, 2, Some(1)),
+        Err("nothing was changed: the clip \"Verse\" on \"Keys\" already starts at bar 1, so a copy there would only replace it; give to_bar another bar, or 0 for straight after it".to_string())
+    );
+    assert_eq!(keys.session.project(), &before);
+}
+
+#[test]
 fn claudes_duplicate_past_the_end_or_from_bar_zero_is_refused() {
     let mut keys = verse_then_a_gap_then_chorus();
 

@@ -1013,37 +1013,42 @@ impl Project {
     }
 
     pub(crate) fn landing(&self, clip: ClipId, start_tick: u64) -> Result<Landing, CommandError> {
+        let (on, from, to) = self.placed_again_at(clip, start_tick)?;
+        let cuts = cuts_under(&self.placed_on(on), self.ticks_played_by(to), from)
+            .map_err(|its_own| self.covers_itself(on, from, to, its_own))?;
+        Ok(Landing { track: on.id, from, to, cuts })
+    }
+
+    pub(crate) fn landing_of_a_copy(&self, clip: ClipId, start_tick: u64) -> Result<Landing, CommandError> {
+        let (on, from, to) = self.placed_again_at(clip, start_tick)?;
+        let cuts = cuts_over(&self.placed_on(on), self.ticks_played_by(to));
+        Ok(Landing { track: on.id, from, to, cuts })
+    }
+
+    fn placed_again_at(&self, clip: ClipId, start_tick: u64) -> Result<(&Track, ClipPlacement, ClipPlacement), CommandError> {
         let (track, from) = self.placed_where(clip).ok_or(CommandError::UnknownClip(clip))?;
         if start_tick >= self.length_ticks() {
             return Err(self.starts_past_the_end(start_tick));
         }
-        let to = ClipPlacement { start_tick, ..from };
-        let on = &self.tracks[self.track_index(track)?];
-        let cuts = cuts_under(&self.placed_on(on), self.ticks_played_by(to), from)
-            .map_err(|its_own| self.covers_itself(on, from, to, its_own))?;
-        Ok(Landing { track, from, to, cuts })
+        Ok((&self.tracks[self.track_index(track)?], from, ClipPlacement { start_tick, ..from }))
     }
 
     fn duplicate_clip(&mut self, clip: ClipId, start_tick: u64) -> Result<Applied, CommandError> {
-        let copying = self.copying(clip, start_tick)?;
-        let index = self.track_index(copying.track)?;
-        let mut parts_after = self.fresh_clip_ids(1 + parts_added(&copying.cuts))?;
-        let copy = parts_after.remove(0);
-        let (cut, clips) = self.after_cuts(&self.tracks[index], &copying.cuts, parts_after);
+        let landing = self.landing_of_a_copy(clip, start_tick)?;
+        let index = self.track_index(landing.track)?;
+        let (copy, parts_after) = self.copy_id_and_parts_after(&landing.cuts)?;
+        let (cut, clips) = self.after_cuts(&self.tracks[index], &landing.cuts, parts_after);
         let copied = self.clip(clip).expect("a placed clip is in the list").clone();
-        let copied_before_the_cuts = std::iter::once((self.clips.len(), copy, Some(copied))).chain(clips).collect();
-        let placements = with_placements_in_order(&cut, &[ClipPlacement { clip: copy, ..copying.to }]);
-        self.restore_clips(vec![(copying.track, placements)], copied_before_the_cuts)
+        let at_the_end_of_the_list = self.clips.len();
+        let copied_before_the_cuts = std::iter::once((at_the_end_of_the_list, copy, Some(copied))).chain(clips).collect();
+        let placements = with_placements_in_order(&cut, &[ClipPlacement { clip: copy, ..landing.to }]);
+        self.restore_clips(vec![(landing.track, placements)], copied_before_the_cuts)
     }
 
-    pub(crate) fn copying(&self, clip: ClipId, start_tick: u64) -> Result<Landing, CommandError> {
-        let (track, from) = self.placed_where(clip).ok_or(CommandError::UnknownClip(clip))?;
-        if start_tick >= self.length_ticks() {
-            return Err(self.starts_past_the_end(start_tick));
-        }
-        let to = ClipPlacement { start_tick, ..from };
-        let cuts = cuts_over(&self.placed_on(&self.tracks[self.track_index(track)?]), self.ticks_played_by(to));
-        Ok(Landing { track, from, to, cuts })
+    fn copy_id_and_parts_after(&mut self, cuts: &[Cut]) -> Result<(ClipId, Vec<ClipId>), CommandError> {
+        let mut ids = self.fresh_clip_ids(1 + parts_added(cuts))?;
+        let copy = ids.remove(0);
+        Ok((copy, ids))
     }
 
     fn create_clip(&mut self, track: TrackId, span: Range<u64>, name: &str) -> Result<Applied, CommandError> {

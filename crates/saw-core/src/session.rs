@@ -1039,6 +1039,7 @@ pub enum ClipChangeError {
     NoBarZero,
     AlreadyNamed { at: String, name: String },
     AlreadyStarts { clip: String, track: String, bar: u32 },
+    CopyOnItself { clip: String, track: String, bar: u32 },
     EndsBeforeItStarts { start_bar: u32, end_bar: u32 },
     Refused(CommandError),
 }
@@ -1055,6 +1056,12 @@ impl fmt::Display for ClipChangeError {
             ClipChangeError::AlreadyStarts { clip, track, bar } => {
                 write!(f, "the clip {} on {} already starts at bar {bar}", quoted_name(clip), quoted_name(track))
             }
+            ClipChangeError::CopyOnItself { clip, track, bar } => write!(
+                f,
+                "the clip {} on {} already starts at bar {bar}, so a copy there would only replace it; give to_bar another bar, or 0 for straight after it",
+                quoted_name(clip),
+                quoted_name(track)
+            ),
             ClipChangeError::EndsBeforeItStarts { start_bar, end_bar } => {
                 write!(f, "a clip cannot end at bar {end_bar}, before it starts at bar {start_bar}; end it at bar {start_bar} or later")
             }
@@ -1783,7 +1790,10 @@ impl Session {
             Some(to_bar) => self.start_shifted_to_bar(placement, to_bar)?,
             None => self.project.ticks_played_by(placement).end,
         };
-        let copying = self.project.copying(placement.clip, start_tick).map_err(ClipChangeError::Refused)?;
+        if let Some(bar) = to_bar.filter(|bar| *bar == self.project.bars_played_by(placement).first) {
+            return Err(ClipChangeError::CopyOnItself { clip: self.project.clip_name(placement.clip), track: track.to_string(), bar });
+        }
+        let landing = self.project.landing_of_a_copy(placement.clip, start_tick).map_err(ClipChangeError::Refused)?;
         let copied_line = format!(
             "Duplicated {} on {} to {}",
             quoted_name(&self.project.clip_name(placement.clip)),
@@ -1791,7 +1801,7 @@ impl Session {
             span_words(&self.project.bars_played_by(ClipPlacement { start_tick, ..placement }))
         );
         Ok(CardedStep {
-            lines: self.with_cut_lines(copied_line, &copying.cuts),
+            lines: self.with_cut_lines(copied_line, &landing.cuts),
             command: Command::DuplicateClip { clip: placement.clip, start_tick },
         })
     }

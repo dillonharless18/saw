@@ -307,3 +307,21 @@ fn claudes_resize_sets_an_open_proposal_aside_as_a_clip_change() {
     assert_eq!(made.proposal_set_aside, Some(open.id));
     assert_eq!(newest_set_aside(&keys.session), (&open, WhySetAside::ClipChange));
 }
+
+#[test]
+fn a_trimmed_clip_resizes_from_where_it_plays_and_its_notes_keep_their_ticks() {
+    let mut keys = verse_then_chorus_at(BAR_5);
+    resize(&mut keys.session, keys.verse, BAR_7).unwrap();
+    let chorus_heard = heard_refs(&keys.session, keys.chorus);
+    assert_eq!(chorus_heard.iter().map(|(_, tick)| *tick).collect::<Vec<_>>(), vec![BAR_7 + BAR]);
+
+    let card = change_clip(&mut keys, 7, None, Some(7)).unwrap();
+
+    assert_eq!(card, r#"Shortened "Chorus" on "Keys" to bar 7; its 1 note in bar 8 is hidden, not deleted"#);
+    assert_eq!(heard_refs(&keys.session, keys.chorus), vec![]);
+
+    resize(&mut keys.session, keys.chorus, BAR_9).unwrap();
+
+    assert_eq!(heard_refs(&keys.session, keys.chorus), chorus_heard);
+    assert_eq!(placed(keys.session.project(), keys.track)[1], (keys.chorus, BAR_7, 2 * BAR));
+}

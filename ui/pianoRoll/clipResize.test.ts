@@ -11,6 +11,7 @@ const fittedView = { startTick: 0, endTick: LENGTH, width: 16 * PX_PER_BAR };
 
 const verse = clipOverBars(1, "Verse", 1, 4, BAR);
 const chorus = clipOverBars(2, "Chorus", 9, 4, BAR);
+const pastTheEnd = { ...clipOverBars(4, "Outro", 15, 4, BAR), endTick: LENGTH };
 const offTheBarLine = { ...clipOverBars(3, "Pickup", 9, 1, BAR), startTick: 8 * BAR + BEAT, endTick: 9 * BAR + BEAT };
 
 const endAfter = (clip: typeof verse, travelPx: number) => resizedEnd(clip, travelPx, fittedView, BAR, LENGTH);
@@ -31,6 +32,11 @@ describe("where a dragged clip end lands", () => {
     expect(endAfter(chorus, 20 * PX_PER_BAR)).toBe(LENGTH);
   });
 
+  it("starts from the end drawn, cut at the project's end, for a clip that reaches past it", () => {
+    expect(endAfter(pastTheEnd, 2 * PX_PER_BAR)).toBe(LENGTH);
+    expect(endAfter(pastTheEnd, -PX_PER_BAR)).toBe(15 * BAR);
+  });
+
   it("snaps an off-bar end to a bar line", () => {
     expect(endAfter(offTheBarLine, 0.4 * PX_PER_BAR)).toBe(10 * BAR);
   });
@@ -43,6 +49,11 @@ describe("what letting go of a clip end sends", () => {
 
   it("is nothing where the clip already ends", () => {
     expect(resizeDrop(verse, 4 * BAR)).toBeNull();
+  });
+
+  it("is nothing at the project's end for a clip that reaches past it, so its notes there are not hidden", () => {
+    expect(resizeDrop(pastTheEnd, LENGTH)).toBeNull();
+    expect(resizeDrop(pastTheEnd, 15 * BAR)).toEqual({ type: "resizeClip", clipId: pastTheEnd.id, endTick: 15 * BAR });
   });
 });
 

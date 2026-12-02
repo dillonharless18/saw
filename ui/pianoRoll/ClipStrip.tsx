@@ -12,6 +12,7 @@ export interface ClipStripProps {
   ticksPerBar: number;
   selected: ClipId | null;
   moving: ClipId | null;
+  resizing: ClipId | null;
   drawing: TickRange | null;
   proposed: readonly TickRange[];
   onPress(clip: ClipId, event: React.MouseEvent<HTMLElement>): void;
@@ -20,8 +21,8 @@ export interface ClipStripProps {
   onRename(clip: ClipId, name: string): Promise<boolean>;
 }
 
-const blockClass = (selected: boolean, renaming: boolean, moving: boolean) =>
-  ["clip-block", selected && "is-selected", renaming && "is-renaming", moving && "is-moving"].filter(Boolean).join(" ");
+const blockClass = (selected: boolean, renaming: boolean, moving: boolean, resizing: boolean) =>
+  ["clip-block", selected && "is-selected", renaming && "is-renaming", moving && "is-moving", resizing && "is-resizing"].filter(Boolean).join(" ");
 
 interface BlockNameProps {
   block: ClipBlock;
@@ -42,7 +43,7 @@ function BlockName({ block, renaming, onRename, onRenamed }: BlockNameProps) {
   );
 }
 
-export const END_HANDLE_STYLE: React.CSSProperties = {
+const END_HANDLE_STYLE: React.CSSProperties = {
   position: "absolute",
   right: 0,
   bottom: 0,
@@ -89,6 +90,7 @@ export function ClipStrip({
   ticksPerBar,
   selected,
   moving,
+  resizing,
   drawing,
   proposed,
   onPress,
@@ -111,7 +113,7 @@ export function ClipStrip({
           return (
             <li
               key={block.id}
-              className={blockClass(block.id === selected, isRenaming, block.id === moving)}
+              className={blockClass(block.id === selected, isRenaming, block.id === moving, block.id === resizing)}
               aria-label={clipBlockName(block)}
               aria-current={block.id === selected || undefined}
               title="Drag to move it. Double-click to rename it."

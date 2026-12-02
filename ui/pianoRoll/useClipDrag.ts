@@ -5,7 +5,7 @@ import { barsTravelled, clipDrop, movedStart, type Moving } from "./clipMove";
 import type { TimeAxis } from "./geometry";
 import { useFollowedValue } from "./pointerDrag";
 
-export interface ClipDragContext {
+export interface ClipGestureContext {
   axis: TimeAxis | null;
   ticksPerBar: Tick;
   lengthTicks: Tick;
@@ -13,7 +13,7 @@ export interface ClipDragContext {
 
 export interface ClipDragOptions {
   dragUnderway: { current: boolean };
-  context(): ClipDragContext;
+  context(): ClipGestureContext;
   onDrop(move: MoveClip): void;
 }
 

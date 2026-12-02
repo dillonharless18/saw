@@ -678,6 +678,11 @@ button:disabled {
   cursor: grab;
 }
 
+.clip-block.is-resizing {
+  z-index: 1;
+  cursor: ew-resize;
+}
+
 .clip-block.is-moving {
   z-index: 1;
   cursor: grabbing;

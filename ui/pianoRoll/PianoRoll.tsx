@@ -26,7 +26,7 @@ import { proposedClips } from "./proposedClips";
 import { rollPicture } from "./rollPicture";
 import { Ruler } from "./Ruler";
 import { useTimelineFrame, type GridSpot, type ViewRequest } from "./timelineFrame";
-import { useClipDrag } from "./useClipDrag";
+import { useClipDrag, type ClipDrag } from "./useClipDrag";
 import { useClipDraw } from "./useClipDraw";
 import { useClipResize } from "./useClipResize";
 import type { View, ViewLimits } from "./view";
@@ -146,9 +146,9 @@ export function PianoRoll({
   const { view, wheelArea, dragUnderway } = useTimelineFrame({ limits, playheadTick, playing, viewRequest, onViewChange, gridAt });
 
   const vp = viewportOf(view, rows, size, gutter);
-  const clipDragContext = () => ({ axis: vp, ticksPerBar: project.ticksPerBar, lengthTicks: project.lengthTicks });
-  const clipDrag = useClipDrag({ dragUnderway, context: clipDragContext, onDrop: onDropClip });
-  const clipResize = useClipResize({ dragUnderway, context: clipDragContext, onResize: onResizeClip });
+  const clipGestureContext = () => ({ axis: vp, ticksPerBar: project.ticksPerBar, lengthTicks: project.lengthTicks });
+  const clipDrag = useClipDrag({ dragUnderway, context: clipGestureContext, onDrop: onDropClip });
+  const clipResize = useClipResize({ dragUnderway, context: clipGestureContext, onResize: onResizeClip });
   const clipDraw = useClipDraw({
     dragUnderway,
     context: () => ({ ticksPerBar: project.ticksPerBar, lengthTicks: project.lengthTicks }),
@@ -258,7 +258,7 @@ export function PianoRoll({
     clearPageSelection();
   }
 
-  function pressClipWith(gesture: { start(clip: ClipView, event: { clientX: number }): void }) {
+  function pressClipWith(gesture: Pick<ClipDrag, "start">) {
     return (clipId: ClipId, event: React.MouseEvent<HTMLElement>) => {
       if (event.button !== 0) return;
       takeThePress(event);
@@ -324,7 +324,8 @@ export function PianoRoll({
       />
       <ClipStrip
         clips={clipsWhileResizing(clipsWhileMoving(clips, clipDrag.moving), clipResize.resizing)}
-        moving={clipDrag.moving?.clipId ?? clipResize.resizing?.clipId ?? null}
+        moving={clipDrag.moving?.clipId ?? null}
+        resizing={clipResize.resizing?.clipId ?? null}
         drawing={clipDraw.drawing}
         proposed={proposedClips(clips, project.proposal?.parts ?? [], project.ticksPerBar, project.lengthTicks)}
         viewport={vp}

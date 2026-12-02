@@ -2,12 +2,12 @@ import { useRef } from "react";
 
 import type { ClipView, ResizeClip } from "../bridge";
 import { resizeDrop, resizedEnd, type Resizing } from "./clipResize";
-import type { ClipDragContext } from "./useClipDrag";
+import type { ClipGestureContext } from "./useClipDrag";
 import { useFollowedValue } from "./pointerDrag";
 
 export interface ClipResizeOptions {
   dragUnderway: { current: boolean };
-  context(): ClipDragContext;
+  context(): ClipGestureContext;
   onResize(resize: ResizeClip): void;
 }
 

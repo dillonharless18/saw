@@ -48,6 +48,10 @@ _Avoid_: Sample track, recording track, wave track
 A new clip made from another on the same track, with its name, length and notes, under its own id, so its notes change apart from the original's. It is placed straight after the original or at a bar asked for, and cuts what it lands on as a moved clip does. Not a second placement of the same clip, and not a repeat.
 _Avoid_: Linked copy, clone, repeat
 
+**Resize**:
+Moving where a clip ends, by bars, keeping where it starts. Shortening hides the clip's notes past the new end without deleting them, and lengthening it again plays the same notes; lengthened over another clip, it cuts that one as a moved clip does.
+_Avoid_: Stretch, trim (trimming is the start)
+
 **Loop**:
 A clip placed to play again and again from where it starts, over a span set on its placement that includes its first time through. What it plays after that first time are its repeats. The code holds the span as a placement's `loop_ticks`. The project's playback range is the cycle, never a loop.
 _Avoid_: Repeat (for the whole), cycle, pass

@@ -17,6 +17,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     onRename: vi.fn(async () => true),
     onDuplicate: vi.fn(),
     onSound: vi.fn(),
+    onGlide: vi.fn(),
     onDelete: vi.fn(),
     onTrackSetting: vi.fn(async () => {}),
     onOthersShown: vi.fn(),

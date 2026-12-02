@@ -128,6 +128,28 @@ describe("the other changes Claude makes to the tracks", () => {
   });
 });
 
+describe("a glide time Claude sets", () => {
+  const withABass = createFakeBridge({ ...project, tracks: [...project.tracks, track(2, "Bass", { sound: "bass", clips: [] })] });
+  const slides: Script[] = [asks(trackCall("g1", { operation: "set_glide", track: "Bass", amount: 200 })), says("The bass slides for longer now.")];
+  const glide = () => screen.getByRole("textbox", { name: "Bass: glide" }) as HTMLInputElement;
+
+  it("is set at once, shown on the track's row, with a card whose Undo puts the old time back", async () => {
+    const { bridge, user } = await renderApp(slides, withABass);
+
+    await askClaude(user, "make the bass slide more", "The bass slides for longer now.");
+
+    expect(bridge.trackChanges).toEqual([{ type: "setGlide", track: "Bass", ms: 200 }]);
+    expect(glide().value).toBe("200");
+    const shown = await card();
+    expect(within(shown).getByText('The track "Bass" glides for 200 ms (it glided for 50 ms)')).toBeTruthy();
+
+    await user.click(within(shown).getByRole("button", { name: "Undo" }));
+
+    expect(bridge.stepUndoCalls).toEqual([FIRST_STEP]);
+    expect(glide().value).toBe("50");
+  });
+});
+
 describe("a track Claude deletes", () => {
   const threeTracks = { ...project, tracks: [track(1, "Synth"), track(2, "Bass"), track(3, "Lead")] };
   const deletes = (name: string): Script[] => [asks(trackCall("t1", { operation: "delete", track: name })), says("Deleted it.")];
@@ -271,6 +293,21 @@ describe("what Claude is told about changing tracks", () => {
     const told = provider.requests[0].system;
     expect(told).toContain("The slide takes the track's glide time, which the track list gives with the track (\"glide 50 ms\")");
     expect(told).toContain("0 ms is no slide, the pitch changing at once");
+  });
+});
+
+describe("what Claude is told about the glide time", () => {
+  it("is when to set it, that it only matters where notes overlap, and where the current value is", async () => {
+    const { provider, user } = await renderApp();
+
+    await askClaude(user, "I need a bass", "I added a bass track.");
+
+    const told = provider.requests[0].system;
+    expect(told).toContain("change_track's set_glide sets a one-note track's glide time");
+    expect(told).toContain('"make the bass slide more", "shorter slides", "no slides" (0)');
+    expect(told).toContain("It only matters where notes overlap: a slide is written as overlapping notes");
+    expect(told).toContain("The current value is in the track list");
+    expect(told).toContain("it keeps an open proposal open, as a rename does");
   });
 });
 

@@ -90,6 +90,7 @@ export interface TrackView {
   id: TrackId;
   name: string;
   sound: Sound;
+  glideMs: number;
   muted: boolean;
   soloed: boolean;
   volume: FaderLevel;
@@ -148,7 +149,8 @@ export type TrackChange =
   | { type: "duplicate"; track: string; name: string | null }
   | { type: "rename"; track: string; name: string }
   | { type: "delete"; track: string }
-  | { type: "setSound"; track: string; sound: Sound };
+  | { type: "setSound"; track: string; sound: Sound }
+  | { type: "setGlide"; track: string; ms: number };
 
 export type ClipChange =
   | { type: "split"; track: string; bar: number }
@@ -374,6 +376,7 @@ export type EditCommand =
   | { type: "setKey"; key: KeyChoice | null }
   | { type: "renameTrack"; trackId: TrackId; name: string }
   | { type: "setTrackSound"; trackId: TrackId; sound: Sound }
+  | { type: "setGlideTime"; trackId: TrackId; ms: number }
   | { type: "removeTrack"; trackId: TrackId }
   | { type: "setTempo"; bpm: number }
   | { type: "splitClip"; clipId: ClipId; bar: number }

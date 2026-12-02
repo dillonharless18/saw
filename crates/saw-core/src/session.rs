@@ -973,6 +973,7 @@ pub enum TrackChange<'a> {
     Rename { track: &'a str, name: &'a str },
     Delete { track: &'a str },
     SetSound { track: &'a str, sound: &'a str },
+    SetGlide { track: &'a str, ms: u64 },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1607,6 +1608,7 @@ impl Session {
             TrackChange::Rename { track, name } => self.renaming_track(track, name),
             TrackChange::Delete { track } => self.deleting_track(track),
             TrackChange::SetSound { track, sound } => self.setting_sound(track, sound),
+            TrackChange::SetGlide { track, ms } => self.setting_glide(track, ms),
         }
     }
 
@@ -1662,6 +1664,14 @@ impl Session {
         Ok(CardedStep {
             command: Command::SetTrackSound { track: was.id, sound: now },
             lines: vec![format!("The track {} plays {} (it played {})", quoted_name(name), now.track_name(), it_played.track_name())],
+        })
+    }
+
+    fn setting_glide(&self, name: &str, ms: u64) -> Result<CardedStep, TrackChangeError> {
+        let track = self.track_for_change(name)?;
+        Ok(CardedStep {
+            command: Command::SetGlideTime { track: track.id, ms },
+            lines: vec![format!("The track {} glides for {ms} ms (it glided for {} ms)", quoted_name(name), track.glide_time.ms())],
         })
     }
 

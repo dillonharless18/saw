@@ -309,6 +309,7 @@ pub(crate) enum TrackChangeDto {
     Rename { track: String, name: String },
     Delete { track: String },
     SetSound { track: String, sound: String },
+    SetGlide { track: String, ms: u64 },
 }
 
 impl TrackChangeDto {
@@ -325,6 +326,7 @@ impl TrackChangeDto {
             TrackChangeDto::Rename { track, name } => TrackChange::Rename { track, name },
             TrackChangeDto::Delete { track } => TrackChange::Delete { track },
             TrackChangeDto::SetSound { track, sound } => TrackChange::SetSound { track, sound },
+            TrackChangeDto::SetGlide { track, ms } => TrackChange::SetGlide { track, ms: *ms },
         }
     }
 
@@ -1174,7 +1176,9 @@ mod tests {
         assert_eq!(delete.as_asked(), TrackChange::Delete { track: "Synth" });
         let set_sound = track_change(r#"{"type":"setSound","track":"Synth","sound":"drums"}"#);
         assert_eq!(set_sound.as_asked(), TrackChange::SetSound { track: "Synth", sound: "drums" });
-        assert!([duplicate, rename, delete, set_sound].iter().all(|change| change.said_of_the_track_added().is_none()));
+        let set_glide = track_change(r#"{"type":"setGlide","track":"Bass","ms":200}"#);
+        assert_eq!(set_glide.as_asked(), TrackChange::SetGlide { track: "Bass", ms: 200 });
+        assert!([duplicate, rename, delete, set_sound, set_glide].iter().all(|change| change.said_of_the_track_added().is_none()));
     }
 
     #[test]

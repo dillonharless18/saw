@@ -87,6 +87,7 @@ export const SOUNDS: SoundView[] = [
 ];
 
 const FAKE_PROJECT_BARS = 2;
+const GLIDE_AT_REST_MS = 50;
 const FAKE_TICKS_PER_BAR = 3_840;
 
 export function track(id: number, name: string, settings: Partial<TrackView> = {}): TrackView {
@@ -94,6 +95,7 @@ export function track(id: number, name: string, settings: Partial<TrackView> = {
     id,
     name,
     sound: "synth",
+    glideMs: GLIDE_AT_REST_MS,
     muted: false,
     soloed: false,
     volume: REST_VOLUME,
@@ -364,6 +366,19 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
     notes,
     line: `The track "${change.track}" plays ${soundName(change.sound)}`,
   }),
+  setGlide: ({ tracks, notes }, change) => {
+    const gliding = tracks.find(named(change.track));
+    if (!gliding) throw `nothing was changed: there is no track named "${change.track}".`;
+    if (gliding.sound === AUDIO) throw `nothing was changed: "${change.track}" is an audio track, so it has no glide time to set`;
+    if (!SOUNDS.some((sound) => sound.id === gliding.sound && sound.oneNoteAtATime)) {
+      throw `nothing was changed: "${change.track}" plays ${soundName(gliding.sound)}, which does not play one note at a time, so it has no glide time to set`;
+    }
+    return {
+      tracks: tracks.map((t) => (t === gliding ? { ...t, glideMs: change.ms } : t)),
+      notes,
+      line: `The track "${change.track}" glides for ${change.ms} ms (it glided for ${gliding.glideMs} ms)`,
+    };
+  },
 };
 
 function changeTracks(before: TrackLists, change: TrackChange): TracksChanged {
@@ -429,6 +444,7 @@ const COMMANDS_THE_CORE_KEEPS_A_PROPOSAL_FOR: ReadonlySet<EditCommand["type"]> =
   "setKey",
   "renameTrack",
   "setTrackSound",
+  "setGlideTime",
   "setTempo",
 ]);
 

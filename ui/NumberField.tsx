@@ -16,6 +16,7 @@ export interface NumberFieldProps {
   range: string;
   size: WidthInCharacters;
   unit?: string;
+  step?: number;
   onChange(value: number): void;
 }
 
@@ -26,6 +27,11 @@ const isEmptyBoxLeftEmpty = (value: number | NoOneValue, draft: string) => value
 const numberTyped = (draft: string, pattern: RegExp) => (pattern.test(draft.trim()) ? Number(draft) : NaN);
 
 const leaveGivingKeysBack = (input: HTMLInputElement) => input.blur();
+
+const STEP_KEYS: Readonly<Record<string, number>> = { ArrowUp: 1, ArrowDown: -1 };
+
+const stepped = (value: number | NoOneValue, by: number, min: number, max: number) =>
+  value === null ? null : Math.min(max, Math.max(min, value + by));
 
 function useDraftFollowingTheCore(value: number | NoOneValue, revision: ChangesWheneverTheCoreHasAnswered) {
   const [draft, setDraft] = useState(shown(value));
@@ -49,6 +55,7 @@ export function NumberField({
   range,
   size,
   unit,
+  step,
   onChange,
 }: NumberFieldProps) {
   const { draft, setDraft, refused, setRefused, backToTheCoresValue } = useDraftFollowingTheCore(value, revision);
@@ -86,7 +93,12 @@ export function NumberField({
           else proposeWhatWasTyped();
         }}
         onKeyDown={(event) => {
-          if (event.key === "Enter") {
+          const direction = STEP_KEYS[event.key];
+          if (step !== undefined && direction !== undefined) {
+            event.preventDefault();
+            const next = stepped(value, direction * step, min, max);
+            if (next !== null && next !== value) onChange(next);
+          } else if (event.key === "Enter") {
             leaveGivingKeysBack(event.currentTarget);
           } else if (event.key === "Escape") {
             leavingByEscape.current = true;

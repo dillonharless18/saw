@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Selected } from "../bridge";
-import { createFakeBridge, settingsAsked, SOUNDS } from "../testing/fakeBridge";
+import { createFakeBridge, emptyProject, settingsAsked, SOUNDS, track } from "../testing/fakeBridge";
 import { NO_VIEW_CHANGE, type ViewChange } from "../viewChange";
 import { changeClipTool, changeTrackTool, claudeTools, copyBarsTool, NO_PROPOSALS, mixTrackTool, pickVariationTool, readRegionTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
 import { TRANSFORM_OPERATION_TABLE } from "./toolRequests";
@@ -651,9 +651,60 @@ describe("the change_track tool", () => {
     const { properties, required } = inputSchema as { properties: Record<string, { type: unknown; enum?: string[] }>; required: string[] };
 
     expect(properties.sound).toMatchObject({ type: "string", enum: [...SOUNDS.map((sound) => sound.id), "audio", "none"] });
-    expect(properties.operation.enum).toEqual(["add", "duplicate", "rename", "delete", "set_sound"]);
-    expect(required).toEqual(["operation", "track", "name", "sound"]);
+    expect(properties.operation.enum).toEqual(["add", "duplicate", "rename", "delete", "set_sound", "set_glide"]);
+    expect(required).toEqual(["operation", "track", "name", "sound", "amount"]);
     expect(inputSchema).toMatchObject({ additionalProperties: false });
+  });
+
+  it("sets a track's glide time with set_glide and amount, and every other operation gives amount 0", async () => {
+    const bass = createFakeBridge({ ...emptyProject, tracks: [track(1, "Synth"), track(2, "Bass", { sound: "bass" })] });
+    const { bridge, run } = tool(bass);
+
+    const result = await run(call({ operation: "set_glide", track: "Bass", amount: 200 }));
+    await run(call({ operation: "set_glide", track: "Bass", amount: 0 }));
+    await run(call({ operation: "rename", track: "Synth", name: "Lead", amount: 0 }));
+    await run(call({ operation: "set_sound", track: "Lead", sound: "epiano", amount: 0 }));
+
+    expect(result).toBe('Done: The track "Bass" glides for 200 ms (it glided for 50 ms).');
+    expect(bridge.trackChanges).toEqual([
+      { type: "setGlide", track: "Bass", ms: 200 },
+      { type: "setGlide", track: "Bass", ms: 0 },
+      { type: "rename", track: "Synth", name: "Lead" },
+      { type: "setSound", track: "Lead", sound: "epiano" },
+    ]);
+  });
+
+  it("refuses set_glide outside 0 to 1000 ms, or with no track, without calling the core", async () => {
+    const { bridge, run } = tool();
+
+    for (const amount of [1500, -1, 2.5, "200"]) {
+      await expect(run(call({ operation: "set_glide", track: "Bass", amount }))).rejects.toThrow(
+        "set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to 1000)",
+      );
+    }
+    await expect(run(call({ operation: "set_glide", track: "", amount: 200 }))).rejects.toThrow("INVALID_INPUT");
+    expect(bridge.trackChanges).toEqual([]);
+  });
+
+  it("passes on the core's worded refusal of set_glide on a track that plays chords or an audio track", async () => {
+    const tracks = [track(1, "Synth"), track(2, "Vocals", { sound: "audio", clips: [] })];
+    const { run } = tool(createFakeBridge({ ...emptyProject, tracks }));
+
+    await expect(run(call({ operation: "set_glide", track: "Synth", amount: 200 }))).rejects.toThrow(
+      '"Synth" plays Synth, which does not play one note at a time, so it has no glide time to set',
+    );
+    await expect(run(call({ operation: "set_glide", track: "Vocals", amount: 200 }))).rejects.toThrow(
+      '"Vocals" is an audio track, so it has no glide time to set',
+    );
+  });
+
+  it("offers amount as one whole number, used by set_glide and 0 otherwise", () => {
+    const { inputSchema } = changeTrackTool(createFakeBridge(), () => {}, SOUNDS).spec;
+    const { properties } = inputSchema as { properties: Record<string, { type: unknown; description: string }> };
+
+    expect(properties.amount.type).toBe("integer");
+    expect(properties.amount.description).toContain("For set_glide: the glide time in milliseconds, 0 to 1000");
+    expect(properties.amount.description).toContain("Otherwise 0.");
   });
 
   it("still takes a sound by its word before the sounds are known, leaving the core to judge it", async () => {

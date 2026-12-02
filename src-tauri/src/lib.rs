@@ -313,6 +313,7 @@ struct TrackView {
     id: u32,
     name: String,
     sound: &'static str,
+    glide_ms: u32,
     muted: bool,
     soloed: bool,
     volume: f32,
@@ -365,6 +366,7 @@ impl TrackView {
             id: track.id.0,
             name: track.name.clone(),
             sound: track.kind.word(),
+            glide_ms: track.glide_time.ms(),
             muted: track.muted,
             soloed: track.soloed,
             volume: track.volume,
@@ -619,6 +621,10 @@ enum CommandDto {
         track_id: u32,
         sound: String,
     },
+    SetGlideTime {
+        track_id: u32,
+        ms: u64,
+    },
     SetCycle {
         start_tick: u64,
         end_tick: u64,
@@ -723,6 +729,7 @@ impl TryFrom<CommandDto> for Command {
                 track: TrackId(track_id),
                 sound: sound_called(&sound)?,
             },
+            CommandDto::SetGlideTime { track_id, ms } => Command::SetGlideTime { track: TrackId(track_id), ms },
             CommandDto::SplitClip { clip_id, bar } => Command::SplitClip { clip: ClipId(clip_id), bar },
             CommandDto::RenameClip { clip_id, name } => Command::RenameClip { clip: ClipId(clip_id), name },
             CommandDto::DeleteClip { clip_id } => Command::DeleteClip { clip: ClipId(clip_id) },
@@ -1316,6 +1323,14 @@ mod tests {
     }
 
     #[test]
+    fn a_tracks_glide_time_is_set_in_the_milliseconds_the_page_sends() {
+        assert_eq!(
+            edit(r#"{"type":"setGlideTime","trackId":2,"ms":120}"#),
+            Ok(Command::SetGlideTime { track: TrackId(2), ms: 120 })
+        );
+    }
+
+    #[test]
     fn an_edit_to_a_sound_there_is_no_word_for_is_refused_naming_the_word() {
         assert_eq!(
             edit(r#"{"type":"setTrackSound","trackId":1,"sound":"piano"}"#),
@@ -1390,7 +1405,7 @@ mod tests {
         assert_eq!(keys_of(&project["cycleRange"]), ["endTick", "startTick"]);
         assert_eq!(
             keys_of(&project["tracks"][0]),
-            ["clips", "id", "muted", "name", "shownOnOthers", "showsOthers", "soloed", "sound", "volume"]
+            ["clips", "glideMs", "id", "muted", "name", "shownOnOthers", "showsOthers", "soloed", "sound", "volume"]
         );
         assert_eq!(keys_of(&project["tracks"][0]["clips"][0]), ["endTick", "id", "kind", "lengthTicks", "name", "startTick"]);
         assert_eq!(keys_of(&project["sounds"][0]), ["highPitch", "id", "kit", "lowPitch", "name", "oneNoteAtATime"]);

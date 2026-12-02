@@ -118,6 +118,7 @@ const TRACK_NOT_RENAMED = "Could not rename the track";
 const TRACK_NOT_DELETED = "Could not delete the track";
 const TRACK_NOT_DUPLICATED = "Could not duplicate the track";
 const SOUND_NOT_CHANGED = "Could not change the sound";
+const GLIDE_NOT_CHANGED = "Could not change the glide time";
 const TRACK_NOT_CHANGED = "Could not change the track";
 const TRACK_DELETED = "Deleted ";
 const CLAUDE_IS_ANSWERING =
@@ -647,6 +648,13 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [editOrSay],
   );
 
+  const setGlideTime = useCallback(
+    (trackId: number, ms: number) => {
+      editOrSay({ type: "setGlideTime", trackId, ms }, GLIDE_NOT_CHANGED);
+    },
+    [editOrSay],
+  );
+
   const duplicateTrack = useCallback(
     (trackId: number) => {
       stepOrSay({ type: "duplicateTrack", trackId }, TRACK_NOT_DUPLICATED);
@@ -1114,6 +1122,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               onRename={renameTrack}
               onDuplicate={duplicateTrack}
               onSound={setTrackSound}
+              onGlide={setGlideTime}
               onDelete={deleteTrack}
               onTrackSetting={setTrackSetting}
               onOthersShown={setOthersShown}

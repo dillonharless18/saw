@@ -1,0 +1,125 @@
+import { cleanup, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it } from "vitest";
+
+import App from "./App";
+import type { EditCommand, ProjectView, Sound, TrackView } from "./bridge";
+import { createFakeBridge, emptyProject, track } from "./testing/fakeBridge";
+import { renderLoaded } from "./testing/renderLoaded";
+import { pressKey } from "./testing/rollFixture";
+import { createScriptedProvider } from "./testing/scriptedProvider";
+
+afterEach(cleanup);
+
+const SYNTH = 1;
+const BASS = 2;
+const DRUMS = 3;
+const VOCALS = 4;
+
+const band: ProjectView = {
+  ...emptyProject,
+  tracks: [
+    track(SYNTH, "Synth"),
+    track(BASS, "Bass", { sound: "bass" }),
+    track(DRUMS, "Drums", { sound: "drums" }),
+    track(VOCALS, "Vocals", { sound: "audio", clips: [] }),
+  ],
+};
+
+const withTheBass = (project: ProjectView, changed: Partial<TrackView>): ProjectView => ({
+  ...project,
+  tracks: project.tracks.map((each) => (each.id === BASS ? { ...each, ...changed } : each)),
+  doneSteps: [1],
+});
+
+function bridgeKeepingTheBassAsSent(open: ProjectView = band) {
+  const bridge = createFakeBridge(open);
+  let now = open;
+  bridge.respond = (command: EditCommand) => {
+    if (command.type === "setGlideTime") now = withTheBass(now, { glideMs: command.ms });
+    if (command.type === "setTrackSound") now = withTheBass(now, { sound: command.sound as Sound });
+    return { project: now, notes: [] };
+  };
+  bridge.respondHistory = () => {
+    now = open;
+    return { project: open, notes: [] };
+  };
+  return bridge;
+}
+
+async function renderApp(bridge = bridgeKeepingTheBassAsSent()) {
+  await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+  return { bridge, user: userEvent.setup() };
+}
+
+const trackList = () => screen.getByRole("navigation", { name: "Tracks" });
+const glide = (name: string) => within(trackList()).queryByRole("textbox", { name: `${name}: glide` }) as HTMLInputElement | null;
+const bassGlide = () => glide("Bass") as HTMLInputElement;
+
+describe("a bass track's glide field", () => {
+  it("shows the glide time in ms, sends a new one, and Undo puts back the old", async () => {
+    const { bridge, user } = await renderApp();
+    expect(bassGlide().value).toBe("50");
+
+    await user.clear(bassGlide());
+    await user.type(bassGlide(), "120{Enter}");
+
+    expect(bridge.commands).toEqual([{ type: "setGlideTime", trackId: BASS, ms: 120 }]);
+    expect(bassGlide().value).toBe("120");
+    await pressKey("z", { metaKey: true });
+    expect(bridge.undoCalls).toBe(1);
+    expect(bassGlide().value).toBe("50");
+  });
+
+  it("steps by 10 ms with the arrow keys, sending each step", async () => {
+    const { bridge, user } = await renderApp();
+
+    await user.click(bassGlide());
+    await user.keyboard("{ArrowUp}{ArrowUp}{ArrowDown}");
+
+    expect(bridge.commands).toEqual([
+      { type: "setGlideTime", trackId: BASS, ms: 60 },
+      { type: "setGlideTime", trackId: BASS, ms: 70 },
+      { type: "setGlideTime", trackId: BASS, ms: 60 },
+    ]);
+  });
+
+  it("steps no further than 0 or 1000 ms", async () => {
+    const { bridge, user } = await renderApp(bridgeKeepingTheBassAsSent(withTheBass(band, { glideMs: 1000 })));
+
+    await user.click(bassGlide());
+    await user.keyboard("{ArrowUp}");
+
+    expect(bridge.commands).toEqual([]);
+  });
+
+  it("refuses a time outside 0 to 1000 ms, saying the range, and sends nothing", async () => {
+    const { bridge, user } = await renderApp();
+
+    await user.clear(bassGlide());
+    await user.type(bassGlide(), "1500{Enter}");
+
+    expect(bridge.commands).toEqual([]);
+    expect(within(trackList()).getByRole("alert").textContent).toContain("0 to 1000 ms");
+    expect(bassGlide().value).toBe("50");
+  });
+
+  it("is on no track whose sound plays chords, nor a drum kit, nor an audio track", async () => {
+    await renderApp();
+
+    expect(glide("Synth")).toBeNull();
+    expect(glide("Drums")).toBeNull();
+    expect(glide("Vocals")).toBeNull();
+  });
+
+  it("goes when the bass is switched to the synth, and comes back with the time it kept", async () => {
+    const { user } = await renderApp(bridgeKeepingTheBassAsSent(withTheBass(band, { glideMs: 120 })));
+    const sound = () => within(trackList()).getByRole("combobox", { name: "Bass: sound" });
+
+    await user.selectOptions(sound(), "synth");
+    expect(glide("Bass")).toBeNull();
+    await user.selectOptions(sound(), "bass");
+
+    expect(bassGlide().value).toBe("120");
+  });
+});

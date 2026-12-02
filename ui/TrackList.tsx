@@ -3,6 +3,7 @@ import { useState } from "react";
 import { AUDIO, isAudioTrack, type Sound, type SoundView, type TrackSetting, type TrackView } from "./bridge";
 import { Fader } from "./Fader";
 import { NameBox, renamedUnlessKept } from "./NameBox";
+import { NumberField } from "./NumberField";
 
 export interface TrackListProps {
   tracks: readonly TrackView[];
@@ -16,6 +17,7 @@ export interface TrackListProps {
   onRename(trackId: number, name: string): Promise<boolean>;
   onDuplicate(trackId: number): void;
   onSound(trackId: number, sound: Sound): void;
+  onGlide(trackId: number, ms: number): void;
   onDelete(trackId: number): void;
   onTrackSetting(trackId: number, setting: TrackSetting): Promise<void>;
   onOthersShown(othersShown: boolean): void;
@@ -116,6 +118,7 @@ interface TrackHeadProps {
   onRenamed(): void;
   onRename: TrackListProps["onRename"];
   onSound: TrackListProps["onSound"];
+  onGlide: TrackListProps["onGlide"];
 }
 
 type TrackNameProps = Pick<
@@ -148,7 +151,7 @@ function TrackName({ track, isShown, isRenaming, onShow, onStartRename, onRename
   );
 }
 
-function TrackHead({ track, isProposed, sounds, onSound, ...naming }: TrackHeadProps) {
+function TrackHead({ track, isProposed, sounds, onSound, onGlide, ...naming }: TrackHeadProps) {
   return (
     <div className="track-head">
       <TrackName track={track} {...naming} />
@@ -162,13 +165,46 @@ function TrackHead({ track, isProposed, sounds, onSound, ...naming }: TrackHeadP
           ●
         </span>
       )}
-      <TrackSound track={track} sounds={sounds} onSound={onSound} />
+      <TrackSound track={track} sounds={sounds} onSound={onSound} onGlide={onGlide} />
     </div>
   );
 }
 
-function TrackSound({ track, sounds, onSound }: SoundPickerProps) {
-  return isAudioTrack(track) ? <AudioKind track={track} /> : <SoundPicker track={track} sounds={sounds} onSound={onSound} />;
+type TrackSoundProps = Pick<TrackHeadProps, "track" | "sounds" | "onSound" | "onGlide">;
+
+function TrackSound({ track, sounds, onSound, onGlide }: TrackSoundProps) {
+  if (isAudioTrack(track)) return <AudioKind track={track} />;
+  return (
+    <>
+      <SoundPicker track={track} sounds={sounds} onSound={onSound} />
+      {playsOneNoteAtATime(track, sounds) && <GlideField track={track} onGlide={onGlide} />}
+    </>
+  );
+}
+
+const playsOneNoteAtATime = (track: TrackView, sounds: readonly SoundView[]) =>
+  sounds.some((sound) => sound.id === track.sound && sound.oneNoteAtATime);
+
+const MOST_GLIDE_MS = 1000;
+const WHOLE_MS = /^\d+$/;
+const GLIDE_STEP_MS = 10;
+
+function GlideField({ track, onGlide }: Pick<TrackSoundProps, "track" | "onGlide">) {
+  return (
+    <NumberField
+      label={`${track.name}: glide`}
+      value={track.glideMs}
+      revision={track}
+      min={0}
+      max={MOST_GLIDE_MS}
+      pattern={WHOLE_MS}
+      range={`How long ${track.name} slides into a note that overlaps the one before: a whole number from 0 to ${MOST_GLIDE_MS} ms, 0 for no slide`}
+      size={4}
+      unit="ms"
+      step={GLIDE_STEP_MS}
+      onChange={(ms) => onGlide(track.id, ms)}
+    />
+  );
 }
 
 function AudioKind({ track }: Pick<TrackHeadProps, "track">) {
@@ -306,7 +342,7 @@ function RowTools({ name, several, onDuplicate, onStartRename, onDelete }: RowTo
 }
 
 interface TrackRowProps
-  extends Pick<TrackListProps, "restVolume" | "sounds" | "onRename" | "onSound" | "onTrackSetting">,
+  extends Pick<TrackListProps, "restVolume" | "sounds" | "onRename" | "onSound" | "onGlide" | "onTrackSetting">,
     Pick<TrackHeadProps, "track" | "isShown" | "isProposed" | "isRenaming" | "onStartRename" | "onRenamed"> {
   several: boolean;
   allShown: boolean;
@@ -366,6 +402,7 @@ export function TrackList({
   onRename,
   onDuplicate,
   onSound,
+  onGlide,
   onDelete,
   onTrackSetting,
   onOthersShown,
@@ -398,6 +435,7 @@ export function TrackList({
             onRename={onRename}
             onDuplicate={onDuplicate}
             onSound={onSound}
+            onGlide={onGlide}
             onDelete={onDelete}
             onTrackSetting={onTrackSetting}
             onStartRename={() => setRenaming(track.id)}

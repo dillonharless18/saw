@@ -6,6 +6,7 @@ use crate::{
     Clip, ClipAt, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, Track, TrackId, TrackKind,
     clip_name, clip_spans, in_order, track_name,
 };
+use crate::glide::{GlideTime, MAX_GLIDE_MS};
 use crate::cut::{Cut, cuts_over, cuts_under, parts_added};
 use crate::notation::{its_notes, join_with_and, pads_with_pitches, quoted_name};
 use crate::sound::{kit_pitches, pad_stepped};
@@ -64,6 +65,10 @@ pub enum Command {
     SetTrackSound {
         track: TrackId,
         sound: Sound,
+    },
+    SetGlideTime {
+        track: TrackId,
+        ms: u64,
     },
     RemoveTrack {
         track: TrackId,
@@ -140,6 +145,7 @@ impl Command {
             | Command::RenameClip { .. }
             | Command::RestoreClipName { .. }
             | Command::SetTrackSound { .. }
+            | Command::SetGlideTime { .. }
             | Command::DuplicateTrack { .. } => true,
             Command::AddNote { .. }
             | Command::MoveNotes { .. }
@@ -265,6 +271,8 @@ pub enum CommandError {
     NothingPicked,
     AudioTrack(NoNotesOnAudio),
     AudioTrackHasNoSound { name: String },
+    NoGlide { name: String, plays: Option<Sound> },
+    BadGlideTime { ms: u64 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -327,7 +335,22 @@ impl fmt::Display for CommandError {
             ),
             CommandError::AudioTrack(refusal) => write!(f, "{refusal}"),
             CommandError::AudioTrackHasNoSound { name } => write!(f, "{} is an audio track, so it has no sound to change", quoted_name(name)),
+            CommandError::NoGlide { name, plays } => f.write_str(&no_glide_words(name, *plays)),
+            CommandError::BadGlideTime { ms } => {
+                write!(f, "a glide time is a whole number of milliseconds from 0 to {MAX_GLIDE_MS} (got {ms})")
+            }
         }
+    }
+}
+
+fn no_glide_words(name: &str, plays: Option<Sound>) -> String {
+    match plays {
+        Some(sound) => format!(
+            "{} plays {}, which does not play one note at a time, so it has no glide time to set",
+            quoted_name(name),
+            sound.track_name()
+        ),
+        None => format!("{} is an audio track, so it has no glide time to set", quoted_name(name)),
     }
 }
 
@@ -764,6 +787,7 @@ impl Project {
             Command::DuplicateTrack { track, name } => self.duplicate_track(track, name),
             Command::RenameTrack { track, name } => self.rename_track(track, name),
             Command::SetTrackSound { track, sound } => self.set_track_sound(track, sound),
+            Command::SetGlideTime { track, ms } => self.set_glide_time(track, ms),
             Command::RemoveTrack { track } => self.remove_track(track),
             Command::RestoreTrack { index, track, clips } => self.restore_track(index, track, clips),
             Command::RestoreClips { tracks, clips } => self.restore_clips(tracks, clips),
@@ -904,6 +928,17 @@ impl Project {
         }
         self.tracks[index].kind = TrackKind::Instrument(sound);
         Ok((Vec::new(), Command::SetTrackSound { track, sound: was }))
+    }
+
+    fn set_glide_time(&mut self, track: TrackId, ms: u64) -> Result<Applied, CommandError> {
+        let index = self.track_index(track)?;
+        let it = &self.tracks[index];
+        if !it.sound().is_some_and(Sound::plays_one_note_at_a_time) {
+            return Err(CommandError::NoGlide { name: it.name.clone(), plays: it.sound() });
+        }
+        let glide = GlideTime::of_ms(ms).ok_or(CommandError::BadGlideTime { ms })?;
+        let was = std::mem::replace(&mut self.tracks[index].glide_time, glide);
+        Ok((Vec::new(), Command::SetGlideTime { track, ms: u64::from(was.ms()) }))
     }
 
     fn track_holds_notes(&self, index: usize) -> bool {
@@ -1588,6 +1623,7 @@ impl Project {
                 self.tracks.iter().any(|t| t.id == *track && t.name == track_name(name.trim()))
             }
             Command::SetTrackSound { track, sound } => self.tracks.iter().any(|t| t.id == *track && t.sound() == Some(*sound)),
+            Command::SetGlideTime { track, ms } => self.tracks.iter().any(|t| t.id == *track && u64::from(t.glide_time.ms()) == *ms),
             Command::RenameClip { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == clip_name_as_given(name)),
             Command::RestoreClipName { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == name),
             Command::MoveClip { clip, start_tick } => self.placed_where(*clip).is_some_and(|(_, placed)| placed.start_tick == *start_tick),

@@ -191,12 +191,16 @@ const isNumber = (value: unknown): value is number => typeof value === "number" 
 
 export const NO_KEY = "none";
 
-export const TRACK_OPERATIONS = ["add", "duplicate", "rename", "delete", "set_sound"] as const;
+export const TRACK_OPERATIONS = ["add", "duplicate", "rename", "delete", "set_sound", "set_glide"] as const;
 export const NO_SOUND = "none";
 
 const isName = (value: unknown): value is string => isText(value) && value.trim() !== "";
 
-const trackOperation = operationsChecking({ track: isName, name: isName, sound: isName });
+export const MOST_GLIDE_MS = 1000;
+
+const isGlideMs = (value: unknown): value is number => isWhole(value) && value >= 0 && value <= MOST_GLIDE_MS;
+
+const trackOperation = operationsChecking({ track: isName, name: isName, sound: isName, amount: isGlideMs });
 
 const trimmed = (name: string | null) => (name === null ? null : name.trim());
 
@@ -206,6 +210,7 @@ const TRACK_OPERATION_TABLE: Record<(typeof TRACK_OPERATIONS)[number], Operation
   rename: trackOperation({ track: "needed", name: "needed" }, ({ track, name }) => ({ type: "rename", track, name: name.trim() })),
   delete: trackOperation({ track: "needed" }, ({ track }) => ({ type: "delete", track })),
   set_sound: trackOperation({ track: "needed", sound: "needed" }, ({ track, sound }) => ({ type: "setSound", track, sound })),
+  set_glide: trackOperation({ track: "needed", amount: "needed" }, ({ track, amount }) => ({ type: "setGlide", track, ms: amount })),
 };
 
 export const CLIP_OPERATIONS = ["split", "rename", "delete", "move", "duplicate", "create"] as const;
@@ -467,7 +472,8 @@ export function changeTrackRequest(input: unknown, sounds: readonly Listed[]): C
       input,
       "INVALID_INPUT: change_track needs operation with what it acts on: add with sound (and name, or empty to have it named for its sound), " +
         "duplicate with track (and name, or empty to have it named after the original), " +
-        "rename with track and name, delete with track, or set_sound with track and sound.",
+        "rename with track and name, delete with track, set_sound with track and sound, " +
+        `or set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to ${MOST_GLIDE_MS}).`,
     );
   }
   if ("sound" in change && !isKnown(change.sound, sounds)) {

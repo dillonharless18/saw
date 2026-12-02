@@ -244,6 +244,17 @@ describe("what Claude can do to the project", () => {
     expect(offered.grammarCharacters).toBeLessThanOrEqual(MOST_STRICT_GRAMMAR_CHARACTERS);
   });
 
+  it("is offered change_track with one more field for the glide time, amount, of one type and in use by set_glide alone", async () => {
+    const { provider, user } = await renderApp();
+    await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
+
+    const changeTrack = provider.requests[0].tools.find((tool) => tool.name === "change_track");
+    const { properties, required } = changeTrack?.inputSchema as { properties: Record<string, { type: unknown }>; required: string[] };
+    expect(Object.keys(properties)).toEqual(["operation", "track", "name", "sound", "amount"]);
+    expect(required).toEqual(Object.keys(properties));
+    expect(properties.amount.type).toBe("integer");
+  });
+
   it("is held to its tools' schemas only where a call changes the project at once, with no proposal in between", async () => {
     const { provider, user } = await renderApp();
     await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");

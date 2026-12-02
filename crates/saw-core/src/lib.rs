@@ -673,9 +673,13 @@ impl Project {
 
     pub fn heard_notes(&self) -> Vec<HeardNote> {
         let project_end = self.length_ticks();
-        let mut heard: Vec<HeardNote> = self.placed_clips().flat_map(|(track, placement, clip)| played_with_repeats(track, placement, clip, project_end)).collect();
+        let mut heard: Vec<HeardNote> = self.tracks.iter().flat_map(|track| self.heard_on(track, project_end)).collect();
         heard.sort_by_key(|heard| heard.note.timeline_order());
         heard
+    }
+
+    fn heard_on<'a>(&'a self, track: &'a Track, project_end: u64) -> impl Iterator<Item = HeardNote> + 'a {
+        self.clips_placed_on(track).flat_map(move |(placement, clip)| played_with_repeats(track, placement, clip, project_end))
     }
 
     pub fn clips_on<'a>(&'a self, track: &'a Track) -> Vec<ClipOnTimeline<'a>> {

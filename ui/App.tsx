@@ -138,6 +138,23 @@ const takesARecordInput = (whole: ProjectView, shownTrack: TrackId | null, onDru
 const recordsVoice = (whole: ProjectView, shownTrack: TrackId | null, onDrumTrack: boolean) =>
   whole.recordInput === "voice" && takesARecordInput(whole, shownTrack, onDrumTrack);
 
+function RecordInputControls({
+  bridge,
+  whole,
+  shownTrack,
+  onDrumTrack,
+  onPickInput,
+}: {
+  bridge: Bridge;
+  whole: ProjectView;
+  shownTrack: TrackId | null;
+  onDrumTrack: boolean;
+  onPickInput: (input: RecordInput) => void;
+}) {
+  if (!takesARecordInput(whole, shownTrack, onDrumTrack)) return null;
+  return <RecordInputSwitch bridge={bridge} input={whole.recordInput} onPick={onPickInput} />;
+}
+
 const transportWords = ({ playing, recording }: TransportView) => (recording ? "Recording" : playing ? "Playing" : "Stopped");
 
 function PlayControls({ transport, onToggle, onRecord }: { transport: TransportView; onToggle: () => void; onRecord: () => void }) {
@@ -1013,8 +1030,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         }}
       >
         <PlayControls transport={transport} onToggle={toggle} onRecord={record} />
-        {whole && takesARecordInput(whole, shownTrack, onDrumTrack) && (
-          <RecordInputSwitch bridge={bridge} input={whole.recordInput} onPick={pickRecordInput} />
+        {whole && (
+          <RecordInputControls bridge={bridge} whole={whole} shownTrack={shownTrack} onDrumTrack={onDrumTrack} onPickInput={pickRecordInput} />
         )}
         <MicReadout bridge={bridge} recording={recording} />
         <SelectedCount count={selection.length} />

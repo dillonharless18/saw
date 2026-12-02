@@ -162,20 +162,28 @@ function TrackHead({ track, isProposed, sounds, onSound, ...naming }: TrackHeadP
           ●
         </span>
       )}
-      <select
-        className="track-sound"
-        aria-label={`${track.name}: sound`}
-        title={`What ${track.name} plays its notes with.`}
-        value={track.sound}
-        onChange={choiceGivingKeysBack((sound) => onSound(track.id, sound))}
-      >
-        {sounds.map((sound) => (
-          <option key={sound.id} value={sound.id}>
-            {sound.name}
-          </option>
-        ))}
-      </select>
+      <SoundPicker track={track} sounds={sounds} onSound={onSound} />
     </div>
+  );
+}
+
+type SoundPickerProps = Pick<TrackHeadProps, "track" | "sounds" | "onSound">;
+
+function SoundPicker({ track, sounds, onSound }: SoundPickerProps) {
+  return (
+    <select
+      className="track-sound"
+      aria-label={`${track.name}: sound`}
+      title={`What ${track.name} plays its notes with.`}
+      value={track.sound}
+      onChange={choiceGivingKeysBack((sound) => onSound(track.id, sound))}
+    >
+      {sounds.map((sound) => (
+        <option key={sound.id} value={sound.id}>
+          {sound.name}
+        </option>
+      ))}
+    </select>
   );
 }
 

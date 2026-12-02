@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { Bridge } from "../bridge";
 import { messageOf } from "../errors";
 
-export type ApiKey = { status: "loading" } | { status: "entering"; current: string | null } | { status: "ready"; value: string };
+type ApiKey = { status: "loading" } | { status: "entering"; current: string | null } | { status: "ready"; value: string };
 
 type KeyBridge = Pick<Bridge, "getApiKey" | "setApiKey">;
 

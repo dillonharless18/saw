@@ -228,28 +228,3 @@ fn the_notes_starting_in_bars_of_a_loop_are_its_clips_notes_once_and_never_a_rep
     assert_eq!(over_the_whole_loop, Ok(refs(p)));
     assert_eq!(over_its_repeats_only, Ok(vec![]));
 }
-
-#[test]
-fn the_notes_starting_in_a_range_keep_to_the_track_and_the_ticks_asked_for() {
-    let mut p = four_four_bars_long(BARS);
-    let keys = p.add_track("Keys");
-    let bass = p.add_track("Bass");
-    let riff = p.add_clip(Clip::midi(BAR, vec![quarter_note(C4, 0), quarter_note(E4, LAST_QUARTER)]).named("Riff"));
-    let below = p.add_clip(Clip::midi(BAR, vec![quarter_note(C4, 0)]).named("Below"));
-    p.place_clip(keys, riff, BAR_3);
-    p.place_clip(bass, below, BAR_3);
-    let on = |track: TrackId| p.timeline_notes().into_iter().filter(|n| n.track == track).map(|n| n.id).collect::<Vec<_>>();
-    let [keys_first, keys_last] = on(keys).try_into().expect("two notes on the keys");
-
-    assert_eq!(p.notes_starting_in(keys, BAR_3..BAR_3 + LAST_QUARTER), Ok(vec![keys_first]));
-    assert_eq!(p.notes_starting_in(keys, BAR_3 + LAST_QUARTER..BAR_5), Ok(vec![keys_last]));
-    assert_eq!(p.notes_starting_in(bass, BAR_3..BAR_5), Ok(on(bass)));
-}
-
-#[test]
-fn the_notes_starting_in_a_range_of_a_track_that_is_not_there_are_refused() {
-    let looped = looping_over_eight_bars();
-    let not_a_track = TrackId(looped.track.0 + 100);
-
-    assert_eq!(looped.session.project().notes_starting_in(not_a_track, 0..BAR), Err(CommandError::UnknownTrack(not_a_track)));
-}

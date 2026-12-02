@@ -1,3 +1,4 @@
+use std::ops::Range;
 use std::time::SystemTime;
 
 use saw_core::{
@@ -791,15 +792,15 @@ pub(crate) fn clip_at(state: tauri::State<'_, AppState>, track_id: u32, tick: u6
     clip_id_at(&session, TrackId(track_id), tick)
 }
 
-fn notes_starting_at(session: &Session, track: TrackId, start_tick: u64, end_tick: u64) -> Result<Vec<NoteRefDto>, String> {
-    let found = session.project().notes_starting_in(track, start_tick..end_tick).map_err(|e| e.to_string())?;
+fn note_ids_starting_in(session: &Session, track: TrackId, ticks: Range<u64>) -> Result<Vec<NoteRefDto>, String> {
+    let found = session.project().notes_starting_in(track, ticks).map_err(|e| e.to_string())?;
     Ok(found.into_iter().map(NoteRefDto::from).collect())
 }
 
 #[tauri::command]
 pub(crate) fn notes_starting_in(state: tauri::State<'_, AppState>, track_id: u32, start_tick: u64, end_tick: u64) -> Result<Vec<NoteRefDto>, String> {
     let session = lock(&state.session, "session")?;
-    notes_starting_at(&session, TrackId(track_id), start_tick, end_tick)
+    note_ids_starting_in(&session, TrackId(track_id), start_tick..end_tick)
 }
 
 #[cfg(test)]
@@ -857,12 +858,12 @@ mod tests {
         let in_bar_1 = session.project().notes_starting_in(track.id, 0..bar).expect("the demo's first track");
         let not_a_track = TrackId(track.id.0 + 100);
 
-        let found = page_json(notes_starting_at(&session, track.id, 0, bar).expect("the core answers"));
+        let found = page_json(note_ids_starting_in(&session, track.id, 0..bar).expect("the core answers"));
 
         assert!(!in_bar_1.is_empty(), "the demo has notes in bar 1");
         assert_eq!(found, serde_json::json!(in_bar_1.iter().map(|r| serde_json::json!({ "clipId": r.clip.0, "noteId": r.note.0 })).collect::<Vec<_>>()));
         assert_eq!(
-            notes_starting_at(&session, not_a_track, 0, bar).map(|_| ()),
+            note_ids_starting_in(&session, not_a_track, 0..bar).map(|_| ()),
             Err(session.project().notes_starting_in(not_a_track, 0..bar).expect_err("no such track").to_string())
         );
     }

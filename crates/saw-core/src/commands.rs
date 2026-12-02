@@ -3,13 +3,14 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::{
-    Clip, ClipAt, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, TimelineNote, Track, TrackId,
+    Clip, ClipAt, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, Track, TrackId,
     clip_name, clip_spans, in_order, track_name,
 };
 use crate::cut::{Cut, cuts_over, cuts_under, parts_added};
 use crate::notation::{its_notes, join_with_and, pads_with_pitches, quoted_name};
 use crate::sound::{kit_pitches, pad_stepped};
 use crate::quantise::nearest_step_within;
+use crate::session::notes_starting_in;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
@@ -1557,8 +1558,8 @@ impl Project {
 
     pub fn notes_starting_in(&self, track: TrackId, ticks: Range<u64>) -> Result<Vec<NoteRef>, CommandError> {
         self.track_index(track)?;
-        let starts_there = |note: &TimelineNote| note.track == track && ticks.contains(&note.start_tick);
-        Ok(self.timeline_notes().into_iter().filter(starts_there).map(|note| note.id).collect())
+        let found = notes_starting_in(&self.timeline_notes(), track, (ticks.start, ticks.end));
+        Ok(found.into_iter().map(|note| note.id).collect())
     }
 
     fn placement_where(&self, track: &Track, wanted: impl Fn(&ClipPlacement, u64) -> bool) -> Option<ClipPlacement> {

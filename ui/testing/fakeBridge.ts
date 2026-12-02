@@ -928,9 +928,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (!playing) throw `the fake core has no clip at tick ${tick} of track ${trackId}`;
       return playing.id;
     },
-    notesStartingInCalls: [] as { trackId: number; startTick: number; endTick: number }[],
     async notesStartingIn(trackId: number, startTick: number, endTick: number): Promise<NoteRef[]> {
-      fake.notesStartingInCalls.push({ trackId, startTick, endTick });
       if (!afterSteps.tracks.some((each) => each.id === trackId)) throw `the fake core has no track ${trackId}`;
       return fakeNotesStartingIn(afterSteps, trackId, startTick, endTick);
     },

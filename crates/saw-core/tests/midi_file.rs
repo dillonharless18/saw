@@ -71,7 +71,7 @@ fn notes_in(track: &[TrackEvent]) -> Vec<Played> {
         }
     }
     assert!(held.is_empty(), "every note is ended");
-    notes.sort_by_key(|n| (n.on_tick, n.pitch));
+    notes.sort_by_key(|note| (note.on_tick, note.pitch));
     notes
 }
 
@@ -133,6 +133,8 @@ fn the_time_signature_stores_its_denominator_as_a_power_of_two_and_clicks_on_the
     assert_eq!(time_signature_of(&project_at(120.0, 4, 4)), (4, 2, 24, 8));
     assert_eq!(time_signature_of(&project_at(120.0, 3, 4)), (3, 2, 24, 8));
     assert_eq!(time_signature_of(&project_at(120.0, 6, 8)), (6, 3, 12, 8));
+    assert_eq!(time_signature_of(&project_at(120.0, 2, 2)), (2, 1, 48, 8));
+    assert_eq!(time_signature_of(&project_at(120.0, 7, 16)), (7, 4, 6, 8));
 }
 
 #[test]

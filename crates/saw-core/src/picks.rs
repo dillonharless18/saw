@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use crate::TrackId;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -9,6 +11,18 @@ pub struct Picks {
 impl Picks {
     pub fn every_track(variation: usize) -> Picks {
         Picks { every_track: variation, by_track: Vec::new() }
+    }
+
+    pub fn from_list(every_track: usize, picks: impl IntoIterator<Item = (TrackId, usize)>) -> Picks {
+        let picks: Vec<(TrackId, usize)> = picks.into_iter().collect();
+        let last_of: HashMap<TrackId, usize> = picks.iter().enumerate().map(|(at, &(track, _))| (track, at)).collect();
+        let by_track = picks
+            .into_iter()
+            .enumerate()
+            .filter(|&(at, (track, variation))| last_of[&track] == at && variation != every_track)
+            .map(|(_, pick)| pick)
+            .collect();
+        Picks { every_track, by_track }
     }
 
     pub fn for_every_track(&self) -> usize {
@@ -55,6 +69,15 @@ mod tests {
         let again = picks.by_track().iter().fold(Picks::every_track(picks.for_every_track()), |made, &(track, variation)| made.with(Some(track), variation));
 
         assert_eq!(again, picks);
+    }
+
+    #[test]
+    fn picks_made_from_a_list_are_those_made_one_at_a_time_in_its_order() {
+        let list = [(BASS, 2), (DRUMS, 0), (KEYS, 1), (BASS, 1), (DRUMS, 2), (KEYS, 0)];
+
+        let one_at_a_time = list.iter().fold(Picks::every_track(1), |made, &(track, variation)| made.with(Some(track), variation));
+
+        assert_eq!(Picks::from_list(1, list), one_at_a_time);
     }
 
     #[test]

@@ -143,7 +143,7 @@ impl KeptFile {
         if let Some(fault) = self.fault() {
             return Err(fault);
         }
-        let picks = self.picked_by_track.iter().fold(Picks::every_track(self.picked), |picks, pick| picks.with(Some(TrackId(pick.track)), pick.variation));
+        let picks = Picks::from_list(self.picked, self.picked_by_track.iter().map(|pick| (TrackId(pick.track), pick.variation)));
         let proposal = Proposal { id: self.id, variations: self.variations.into_iter().map(VariationFile::into_variation).collect(), picks };
         let kept = SetAside::new(proposal, self.why.into(), SystemTime::UNIX_EPOCH + Duration::from_nanos(self.set_aside_at));
         if kept.too_big_to_save {

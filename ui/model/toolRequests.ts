@@ -7,6 +7,8 @@ const refused = (refusal: string) => ({ refusal });
 
 export type Joining<Request> = Omit<Request, "into"> & { readonly extend: boolean };
 
+export const SUMMARY_EXAMPLE = "A four-on-the-floor kick with off-beat hats, busier in bar 8.";
+
 const NOT_IN_USE = 0;
 export const LEAVE_VOLUME = -1;
 export const NO_SOUND = "none";

@@ -1940,7 +1940,7 @@ describe("the set_aside_proposals tool", () => {
 });
 
 describe("the summary each proposing tool takes for the track it changes", () => {
-  const SAID = "A four-on-the-floor kick with off-beat hats, busier in bar 8.";
+  const SAID = "The bass walks up to the chorus instead of sitting on the root.";
   const WRITE = { track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 C4 1/4 v100", variation: "", extend: false };
   const COPY = { track: "Synth", every_track: false, from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, variation: "", extend: false };
   const TRANSFORM = { target: "bars", track: "Synth", start_bar: 1, end_bar: 1, operation: "transpose", semitones: 2, step: "none", count: 0, velocity: 0, percent: 0 };

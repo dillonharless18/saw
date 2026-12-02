@@ -17,6 +17,7 @@ import {
   RECORD_INPUTS,
   type SetAsideRequest,
   STEP_TICKS,
+  SUMMARY_EXAMPLE,
   type ToolName,
   type ToolRequests,
   TRACK_OPERATIONS,
@@ -258,8 +259,6 @@ function readRegion(fields: Fields, said: string): Checked<Bars> {
 }
 
 const isLabelOrNone = orNull(isText);
-
-const SUMMARY_EXAMPLE = "A four-on-the-floor kick with off-beat hats, busier in bar 8.";
 
 type Unsummarised<Request> = Request extends unknown ? Omit<Request, "summary"> : never;
 

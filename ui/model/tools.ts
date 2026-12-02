@@ -24,6 +24,7 @@ import {
   SET_ASIDE_OPERATIONS,
   RECORD_INPUTS,
   STEP_TICKS,
+  SUMMARY_EXAMPLE,
   SWITCH,
   TRACK_OPERATIONS,
   UNCHANGED,
@@ -33,7 +34,7 @@ const NO_STEP = "none";
 
 const SUMMARY_SAYS =
   "One or two sentences in plain words, shown on the proposal card under the track's row, saying what the proposal " +
-  'changes in the music there: for example "A four-on-the-floor kick with off-beat hats, busier in bar 8." Never ' +
+  `changes in the music there: for example "${SUMMARY_EXAMPLE}" Never ` +
   "how many notes (the card counts them), and never empty.";
 
 const summaryField = (how: string) => ({ type: "string", description: `${SUMMARY_SAYS} ${how}` });

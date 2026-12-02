@@ -1,0 +1,72 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { cleanup, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import App from "../App";
+import type { ProjectView } from "../bridge";
+import { askForBarOne, PROPOSES_BAR_1 } from "../testing/barOneProposal";
+import { blocksInTheStrip } from "../testing/clipStrip";
+import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/fakeBridge";
+import { renderLoaded } from "../testing/renderLoaded";
+import { useFixedRollSize } from "../testing/rollFixture";
+import { createScriptedProvider } from "../testing/scriptedProvider";
+
+beforeEach(useFixedRollSize);
+afterEach(cleanup);
+
+const BAR = emptyProject.ticksPerBar;
+const BARS = 4;
+const SYNTH = 1;
+
+const verseInBar1Only: ProjectView = {
+  ...emptyProject,
+  lengthBars: BARS,
+  lengthTicks: BARS * BAR,
+  cycleRange: { startTick: 0, endTick: BARS * BAR },
+  tracks: [track(SYNTH, "Synth", { clips: [clipOverBars(1, "Verse", 1, 1, BAR)] })],
+  notes: [],
+};
+
+const aNoteInBar3 = { pitch: 62, startTick: 2 * BAR + 480, durationTicks: 480, velocity: 100 };
+
+async function proposeOverTheGap() {
+  const bridge = createFakeBridge(verseInBar1Only);
+  bridge.nextProposal = { range: { startTick: BAR, endTick: BARS * BAR }, removed: [], added: [aNoteInBar3] };
+  await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider(...PROPOSES_BAR_1)} />);
+  const user = userEvent.setup();
+  await askForBarOne(user);
+  return user;
+}
+
+const proposedBlocks = () => blocksInTheStrip().filter((block) => block.classList.contains("is-proposed"));
+
+describe("a clip Claude's proposal would make", () => {
+  it("is drawn as a dashed block over the gap's bars while the proposal is open", async () => {
+    await proposeOverTheGap();
+
+    expect(proposedBlocks().map((block) => block.getAttribute("aria-label"))).toEqual(["Proposed clip, bars 2 to 4"]);
+    expect(blocksInTheStrip().map((block) => block.getAttribute("aria-label"))).toEqual(["Verse, bar 1", "Proposed clip, bars 2 to 4"]);
+  });
+
+  it("goes when the proposal is rejected", async () => {
+    const user = await proposeOverTheGap();
+
+    await user.click(within(screen.getByRole("group", { name: "Proposed change" })).getByRole("button", { name: /Reject/ }));
+
+    expect(proposedBlocks()).toEqual([]);
+    expect(blocksInTheStrip().map((block) => block.getAttribute("aria-label"))).toEqual(["Verse, bar 1"]);
+  });
+});
+
+describe("the look of a proposed clip", () => {
+  const theme = readFileSync(join(__dirname, "../theme.css"), "utf8");
+  const ruleFor = (selector: string) => theme.match(new RegExp(`${selector.replaceAll(".", "\\.")} \\{([^}]*)\\}`))?.[1] ?? "";
+
+  it("has a dashed border and lets presses through to the strip", () => {
+    expect(ruleFor(".clip-block.is-proposed")).toMatch(/border-style: dashed;/);
+    expect(ruleFor(".clip-block.is-proposed")).toMatch(/pointer-events: none;/);
+  });
+});

@@ -690,6 +690,12 @@ button:disabled {
   cursor: crosshair;
 }
 
+.clip-block.is-proposed {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--note) 10%, transparent);
+  pointer-events: none;
+}
+
 .clip-block.is-renaming {
   overflow: visible;
   z-index: 1;

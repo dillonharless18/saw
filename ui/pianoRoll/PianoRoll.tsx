@@ -21,6 +21,7 @@ import {
   type Viewport,
 } from "./geometry";
 import { paintRoll, rollColours } from "./paintRoll";
+import { proposedClips } from "./proposedClips";
 import { rollPicture } from "./rollPicture";
 import { Ruler } from "./Ruler";
 import { useTimelineFrame, type GridSpot, type ViewRequest } from "./timelineFrame";
@@ -321,6 +322,7 @@ export function PianoRoll({
         clips={clipsWhileMoving(clips, clipDrag.moving)}
         moving={clipDrag.moving?.clipId ?? null}
         drawing={clipDraw.drawing}
+        proposed={proposedClips(clips, project.proposal?.parts ?? [], project.ticksPerBar, project.lengthTicks)}
         viewport={vp}
         gutter={gutter}
         ticksPerBar={project.ticksPerBar}

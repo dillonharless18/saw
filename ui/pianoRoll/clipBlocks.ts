@@ -18,6 +18,7 @@ export type ClipBlock = DrawnBlock & {
 };
 
 export const NEW_CLIP = "New clip";
+export const PROPOSED_CLIP = "Proposed clip";
 
 function placedOn(name: string, span: TickRange, view: TimeAxis, ticksPerBar: number): DrawnBlock | null {
   const shown = overlap(span, view);
@@ -43,6 +44,9 @@ export function clipBlocks(clips: readonly ClipView[], view: TimeAxis, ticksPerB
 
 export const drawnBlock = (drawn: TickRange, view: TimeAxis, ticksPerBar: number): DrawnBlock | null =>
   placedOn(NEW_CLIP, drawn, view, ticksPerBar);
+
+export const proposedBlock = (proposed: TickRange, view: TimeAxis, ticksPerBar: number): DrawnBlock | null =>
+  placedOn(PROPOSED_CLIP, proposed, view, ticksPerBar);
 
 export const clipBlockName = ({ name, firstBar, lastBar }: ClipLabel) => `${name}, ${barsText(firstBar, lastBar)}`;
 

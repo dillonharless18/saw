@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import type { ClipId, ClipView } from "../bridge";
 import { NameBox, renamedUnlessKept } from "../NameBox";
-import { clipBlockName, clipBlocks, drawnBlock, type ClipBlock, type DrawnBlock } from "./clipBlocks";
+import { clipBlockName, clipBlocks, drawnBlock, proposedBlock, type ClipBlock, type DrawnBlock } from "./clipBlocks";
 import type { TickRange, Viewport } from "./geometry";
 
 export interface ClipStripProps {
@@ -13,6 +13,7 @@ export interface ClipStripProps {
   selected: ClipId | null;
   moving: ClipId | null;
   drawing: TickRange | null;
+  proposed: readonly TickRange[];
   onPress(clip: ClipId, event: React.MouseEvent<HTMLElement>): void;
   onPressEmpty(event: React.MouseEvent<HTMLElement>): void;
   onRename(clip: ClipId, name: string): Promise<boolean>;
@@ -52,7 +53,12 @@ function DrawnClip({ drawing, viewport, ticksPerBar }: Pick<ClipStripProps, "dra
   return <DashedBlock block={drawn} className="is-drawing" />;
 }
 
-export function ClipStrip({ clips, viewport, gutter, ticksPerBar, selected, moving, drawing, onPress, onPressEmpty, onRename }: ClipStripProps) {
+function ProposedClips({ proposed, viewport, ticksPerBar }: Pick<ClipStripProps, "proposed" | "viewport" | "ticksPerBar">) {
+  const blocks = viewport ? proposed.flatMap((span) => proposedBlock(span, viewport, ticksPerBar) ?? []) : [];
+  return blocks.map((block) => <DashedBlock key={block.firstBar} block={block} className="is-proposed" />);
+}
+
+export function ClipStrip({ clips, viewport, gutter, ticksPerBar, selected, moving, drawing, proposed, onPress, onPressEmpty, onRename }: ClipStripProps) {
   const [renaming, setRenaming] = useState<ClipId | null>(null);
   const blocks = viewport ? clipBlocks(clips, viewport, ticksPerBar) : [];
   return (
@@ -80,6 +86,7 @@ export function ClipStrip({ clips, viewport, gutter, ticksPerBar, selected, movi
             </li>
           );
         })}
+        <ProposedClips proposed={proposed} viewport={viewport} ticksPerBar={ticksPerBar} />
         <DrawnClip drawing={drawing} viewport={viewport} ticksPerBar={ticksPerBar} />
       </ul>
     </div>

@@ -42,6 +42,7 @@ mod tests {
     const CD_RATE: u32 = 44_100;
     const DEVICE_RATE: u32 = 48_000;
     const LEVEL: f32 = 0.5;
+    const PAST_THE_RESAMPLERS_EDGES: std::ops::Range<usize> = 1_000..47_000;
 
     fn steady(frames: usize) -> Vec<Stereo> {
         vec![Stereo { left: LEVEL, right: -LEVEL }; frames]
@@ -55,8 +56,10 @@ mod tests {
     #[test]
     fn a_count_that_does_not_divide_evenly_is_rounded_up_so_the_last_frames_time_is_covered() {
         assert_eq!(frames_at_rate(10, CD_RATE, DEVICE_RATE), 11);
-        assert_eq!(at_rate(steady(10_000), CD_RATE, DEVICE_RATE).unwrap().len(), 10_885);
-        assert_eq!(at_rate(steady(10_000), DEVICE_RATE, CD_RATE).unwrap().len(), 9_188);
+        let up_from_10_000_is_10_884_and_a_bit = 10_885;
+        let down_from_10_000_is_9_187_and_a_bit = 9_188;
+        assert_eq!(at_rate(steady(10_000), CD_RATE, DEVICE_RATE).unwrap().len(), up_from_10_000_is_10_884_and_a_bit);
+        assert_eq!(at_rate(steady(10_000), DEVICE_RATE, CD_RATE).unwrap().len(), down_from_10_000_is_9_187_and_a_bit);
     }
 
     #[test]
@@ -69,7 +72,7 @@ mod tests {
     #[test]
     fn a_steady_level_keeps_its_level_on_each_side_once_converted() {
         let resampled = at_rate(steady(44_100), CD_RATE, DEVICE_RATE).unwrap();
-        let settled = &resampled[1_000..47_000];
+        let settled = &resampled[PAST_THE_RESAMPLERS_EDGES];
 
         assert!(settled.iter().all(|f| (f.left - LEVEL).abs() < 1e-3 && (f.right + LEVEL).abs() < 1e-3), "{:?}", settled.first());
     }
@@ -82,7 +85,7 @@ mod tests {
         let expected = |n: usize| (std::f64::consts::TAU * HZ * n as f64 / f64::from(DEVICE_RATE)).sin() as f32;
 
         let what_one_frame_late_would_be_off_by = (std::f64::consts::TAU * HZ / f64::from(DEVICE_RATE)) as f32;
-        let worst = (1_000..47_000).map(|n| (resampled[n].left - expected(n)).abs()).fold(0.0, f32::max);
+        let worst = PAST_THE_RESAMPLERS_EDGES.map(|n| (resampled[n].left - expected(n)).abs()).fold(0.0, f32::max);
 
         assert!(worst < what_one_frame_late_would_be_off_by, "{worst}");
     }

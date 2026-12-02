@@ -1,4 +1,4 @@
-use std::io::Cursor;
+use std::io::{Cursor, Read};
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::thread::{self, ThreadId};
@@ -29,22 +29,49 @@ fn on_disk(name: &str, bytes: &[u8]) -> PathBuf {
     path
 }
 
+struct HeldUpUntilLetGo {
+    bytes: Cursor<Vec<u8>>,
+    let_go: mpsc::Receiver<()>,
+    read_on: mpsc::Sender<ThreadId>,
+}
+
+impl Read for HeldUpUntilLetGo {
+    fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+        let _ = self.read_on.send(thread::current().id());
+        self.let_go.recv_timeout(LONG_ENOUGH).map_err(|_| std::io::Error::other("the caller waited for the read"))?;
+        self.bytes.read(into)
+    }
+}
+
 #[test]
-fn a_file_is_read_on_a_thread_of_its_own_and_the_caller_does_not_wait_for_it() {
+fn a_file_is_opened_and_decoded_on_a_thread_of_its_own_and_the_caller_does_not_wait_for_it() {
     let pool = AudioPool::new(DEVICE_RATE);
-    let (opened_on, read_on) = mpsc::channel::<ThreadId>();
-    let (let_it_finish, finish) = mpsc::channel::<()>();
+    let (opened_on, opened) = mpsc::channel::<ThreadId>();
+    let (read_on, read) = mpsc::channel::<ThreadId>();
+    let (let_go, held_up) = mpsc::channel::<()>();
 
     let reading = pool.read_from(AudioId::new("take"), move || {
         opened_on.send(thread::current().id()).unwrap();
-        finish.recv().unwrap();
-        Ok(Cursor::new(wav_bytes(DEVICE_RATE, 100)))
+        Ok(HeldUpUntilLetGo { bytes: Cursor::new(wav_bytes(CD_RATE, 100)), let_go: held_up, read_on })
     });
-    let reader = read_on.recv_timeout(LONG_ENOUGH).unwrap();
-    let_it_finish.send(()).unwrap();
+    let caller_was_back_before_the_read_finished = read.recv_timeout(LONG_ENOUGH).is_ok();
+    while let_go.send(()).is_ok() && read.recv_timeout(Duration::from_millis(100)).is_ok() {}
+    let held = reading.finished();
 
-    assert_ne!(reader, thread::current().id());
-    assert_eq!(reading.finished().unwrap().frames().len(), 100);
+    assert!(caller_was_back_before_the_read_finished);
+    assert_ne!(opened.recv().unwrap(), thread::current().id());
+    assert!(read.try_iter().all(|on| on != thread::current().id()));
+    assert_eq!(held.unwrap().frames().len(), 109);
+}
+
+#[test]
+fn a_reader_thread_that_panics_is_refused_and_nothing_is_held_for_it() {
+    let pool = AudioPool::new(DEVICE_RATE);
+
+    let refused = pool.read_from(AudioId::new("take"), || -> std::io::Result<Cursor<Vec<u8>>> { panic!("the disk went away") }).finished();
+
+    assert!(refused.is_err());
+    assert!(pool.buffer(&AudioId::new("take")).is_none());
 }
 
 #[test]

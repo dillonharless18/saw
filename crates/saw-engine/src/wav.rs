@@ -136,9 +136,10 @@ mod tests {
 
     #[test]
     fn a_wav_that_ends_part_way_is_refused_as_not_decodable() {
+        const HEADER_BYTES: usize = 44;
         let whole = wav(1, 16, SampleFormat::Int, &[1i16; 64]).into_inner();
-        let cut_in_its_header = wav_frames(Cursor::new(whole[..30].to_vec()));
-        let cut_in_its_samples = wav_frames(Cursor::new(whole[..60].to_vec()));
+        let cut_in_its_header = wav_frames(Cursor::new(whole[..HEADER_BYTES / 2].to_vec()));
+        let cut_in_its_samples = wav_frames(Cursor::new(whole[..HEADER_BYTES + 16].to_vec()));
 
         assert!(matches!(cut_in_its_header, Err(ReadError::CannotDecode(_))), "{cut_in_its_header:?}");
         assert!(matches!(cut_in_its_samples, Err(ReadError::CannotDecode(_))), "{cut_in_its_samples:?}");

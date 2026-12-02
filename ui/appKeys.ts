@@ -1,4 +1,5 @@
 import type { Hearing, NoteRef } from "./bridge";
+import type { NudgeWay } from "./pianoRoll/clipMove";
 import { louder, VELOCITY_STEP } from "./pianoRoll/editing";
 
 export interface KeyTarget {
@@ -67,7 +68,7 @@ export type KeyAction =
   | { type: "deleteNotes" }
   | { type: "splitClip" }
   | { type: "deleteClip" }
-  | { type: "nudgeClip"; bars: number }
+  | { type: "nudgeClip"; way: NudgeWay }
   | { type: "undo" }
   | { type: "redo" }
   | { type: "clearSelection" }
@@ -112,7 +113,7 @@ const PITCH_ARROWS = new Map([
   ["ArrowUp", 1],
   ["ArrowDown", -1],
 ]);
-const TIME_ARROWS = new Map([
+const TIME_ARROWS = new Map<string, NudgeWay>([
   ["ArrowRight", 1],
   ["ArrowLeft", -1],
 ]);
@@ -222,8 +223,8 @@ const CLIP_COMMAND_LETTERS = new Map<string, Rule>([["t", (press) => takenOnce(p
 const deleteClip: Rule = (press) => (isDeleteKey(press.key) && noModifier(press) ? takenOnce(press, { type: "deleteClip" }) : NEXT_RULE);
 
 const nudgeClip: Rule = (press) => {
-  const bars = isPlain(press) && !press.shiftKey ? TIME_ARROWS.get(press.key) : undefined;
-  return bars === undefined ? NEXT_RULE : taken({ type: "nudgeClip", bars });
+  const way = isPlain(press) && !press.shiftKey ? TIME_ARROWS.get(press.key) : undefined;
+  return way === undefined ? NEXT_RULE : taken({ type: "nudgeClip", way });
 };
 
 const CLIP_KEYS: readonly Rule[] = [

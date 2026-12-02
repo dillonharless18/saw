@@ -62,7 +62,7 @@ import {
   type PlacedNote,
 } from "./pianoRoll/editing";
 import { edgeCrossed, edgeCrossedWords, PAST_THE_PROJECT_END, type Span } from "./pianoRoll/clipRoom";
-import { clipNudge } from "./pianoRoll/clipMove";
+import { clipNudge, type NudgeWay } from "./pianoRoll/clipMove";
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
 import type { View } from "./pianoRoll/view";
 import {
@@ -719,11 +719,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const dropClip = useCallback((move: MoveClip) => editOrSay(move, CLIP_NOT_MOVED), [editOrSay]);
 
   const nudgeClip = useCallback(
-    (bars: number) => {
+    (way: NudgeWay) => {
       const { whole, shownTrack: onTrack } = latest.current;
       const clip = clipOnTrack(whole, onTrack, selectedClip);
       if (!whole || !clip) return;
-      const nudge = clipNudge(clip, bars, whole);
+      const nudge = clipNudge(clip, way, whole);
       if (nudge.type === "held") return setNotice(`${CLIP_NOT_MOVED}: ${nudge.why}`);
       setNotice(clearedIfStartsWith(CLIP_NOT_MOVED));
       editOrSay(nudge, CLIP_NOT_MOVED);
@@ -858,7 +858,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       deleteNotes: () => edit({ type: "deleteNotes", notes: selection }),
       splitClip: () => splitClip(),
       deleteClip: () => deleteClip(),
-      nudgeClip: ({ bars }) => nudgeClip(bars),
+      nudgeClip: ({ way }) => nudgeClip(way),
       undo: () => show(handStep({ type: "undo" })),
       redo: () => show(handStep({ type: "redo" })),
       clearSelection: () => setPicked(NOTHING_SELECTED),

@@ -12,18 +12,30 @@ export function barsTravelled(travelPx: number, axis: TimeAxis, ticksPerBar: Tic
   return Math.round((travelPx * ticksPerPx) / ticksPerBar) || 0;
 }
 
+interface BarsOfRoom {
+  back: number;
+  ahead: number;
+}
+
+const barsOfRoom = (clip: Pick<ClipView, "startTick">, ticksPerBar: Tick, lengthTicks: Tick): BarsOfRoom => ({
+  back: Math.floor(clip.startTick / ticksPerBar),
+  ahead: Math.floor((lengthTicks - 1 - clip.startTick) / ticksPerBar),
+});
+
 export function movedStart(clip: Pick<ClipView, "startTick">, bars: number, ticksPerBar: Tick, lengthTicks: Tick): Tick {
-  const barsBack = Math.floor(clip.startTick / ticksPerBar);
-  const barsAhead = Math.floor((lengthTicks - 1 - clip.startTick) / ticksPerBar);
-  return clip.startTick + clamp(bars, -barsBack, barsAhead) * ticksPerBar;
+  const room = barsOfRoom(clip, ticksPerBar, lengthTicks);
+  return clip.startTick + clamp(bars, -room.back, room.ahead) * ticksPerBar;
 }
 
 const movedTo = (clip: ClipView, startTick: Tick): ClipView => ({ ...clip, startTick, endTick: startTick + clip.lengthTicks });
 
+const moveOf = (clip: Pick<ClipView, "id">, startTick: Tick): MoveClip => ({ type: "moveClip", clipId: clip.id, startTick });
+
 export function clipDrop(clip: Pick<ClipView, "id" | "startTick">, startTick: Tick): MoveClip | null {
-  if (startTick === clip.startTick) return null;
-  return { type: "moveClip", clipId: clip.id, startTick };
+  return startTick === clip.startTick ? null : moveOf(clip, startTick);
 }
+
+export type NudgeWay = -1 | 1;
 
 export interface HeldNudge {
   type: "held";
@@ -39,11 +51,12 @@ const pastTheEnd = (startTick: Tick, { ticksPerBar, lengthBars }: ProjectBars) =
 
 const heldBecause = (why: string): HeldNudge => ({ type: "held", why });
 
-export function clipNudge(clip: Pick<ClipView, "id" | "startTick">, bars: number, project: ProjectBars): MoveClip | HeldNudge {
-  const startTick = clip.startTick + bars * project.ticksPerBar;
-  if (startTick < 0) return heldBecause(BEFORE_BAR_1);
-  if (startTick >= project.lengthTicks) return heldBecause(pastTheEnd(startTick, project));
-  return { type: "moveClip", clipId: clip.id, startTick };
+export function clipNudge(clip: Pick<ClipView, "id" | "startTick">, way: NudgeWay, project: ProjectBars): MoveClip | HeldNudge {
+  const room = barsOfRoom(clip, project.ticksPerBar, project.lengthTicks);
+  const startTick = clip.startTick + way * project.ticksPerBar;
+  if (way < 0 && room.back < 1) return heldBecause(BEFORE_BAR_1);
+  if (way > 0 && room.ahead < 1) return heldBecause(pastTheEnd(startTick, project));
+  return moveOf(clip, startTick);
 }
 
 export function clipsWhileMoving(clips: readonly ClipView[], moving: Moving | null): readonly ClipView[] {

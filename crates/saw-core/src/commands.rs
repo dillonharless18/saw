@@ -1581,7 +1581,7 @@ impl Project {
     }
 
     pub fn clip_at(&self, track: TrackId, tick: u64) -> Result<ClipPlacement, CommandError> {
-        let track = self.tracks.iter().find(|t| t.id == track).ok_or(CommandError::UnknownTrack(track))?;
+        let track = self.track_with(track).ok_or(CommandError::UnknownTrack(track))?;
         let playing_at = |placement: &ClipPlacement, length_ticks: u64| placement.to_clip(tick, length_ticks).is_some();
         if let Some(found) = self.placement_where(track, playing_at) {
             return Ok(found);

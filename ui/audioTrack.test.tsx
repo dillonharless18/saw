@@ -7,7 +7,7 @@ import type { ProjectView } from "./bridge";
 import { letGoAt, moveThePointerTo, pressInTheStrip } from "./testing/clipStrip";
 import { createFakeBridge, emptyProject, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
-import { GUTTER, useFixedRollSize } from "./testing/rollFixture";
+import { click, GUTTER, onLow, pressKey, project, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider } from "./testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
@@ -69,6 +69,25 @@ describe("an audio track", () => {
 
     expect(bridge.commands).toEqual([]);
     expect(blocks()).toEqual([]);
+  });
+
+  it("refuses a paste onto it with the core's words, as the core refuses every note there", async () => {
+    const REFUSED = '"Vocals" is an audio track: it holds no notes, so it stays empty until audio is imported';
+    const bridge = createFakeBridge({ ...project, tracks: [...project.tracks, track(VOCALS, "Vocals", { sound: "audio", clips: [] })] });
+    bridge.respondBatch = () => {
+      throw REFUSED;
+    };
+    const canvas = await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+    const user = userEvent.setup();
+    await click(canvas, onLow);
+    await pressKey("c", { metaKey: true });
+    await user.click(within(trackList()).getByRole("button", { name: "Vocals" }));
+
+    await pressKey("v", { metaKey: true });
+
+    expect(bridge.batches.flat().every((command) => "trackId" in command && command.trackId === VOCALS)).toBe(true);
+    expect(bridge.batches).toHaveLength(1);
+    expect(screen.getByRole("alert").textContent).toBe(`Could not paste: ${REFUSED}`);
   });
 
   it("gives the piano roll back on going to an instrument track", async () => {

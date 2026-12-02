@@ -416,7 +416,7 @@ fn a_sound_there_is_not_is_refused_with_the_sounds_there_are() {
     for change in [TrackChange::Add { name: None, sound: "piano" }, TrackChange::SetSound { track: "Synth", sound: "piano" }] {
         let refused = s.change_track(change).unwrap_err().to_string();
         assert!(refused.starts_with("nothing was changed: there is no sound \"piano\". The sounds are: synth (Synth), bass (Bass),"), "{refused}");
-        assert!(refused.ends_with("drums (Drums)."), "{refused}");
+        assert!(refused.ends_with("drums (Drums); or audio to add an audio track."), "{refused}");
     }
     assert_eq!(names(s.project()), ["Synth"]);
 }

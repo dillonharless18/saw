@@ -2,7 +2,7 @@ use std::ops::Range;
 use std::time::SystemTime;
 
 use saw_core::{
-    AUDIO_WORD, BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, CycleAsked, Key, KeyChange, MixChange, NoteRef, NotesWrite, Picked, ProjectSettings, Proposal, Session, SettingsChange, Track, TrackChange, TrackId, Transform,
+    BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, CycleAsked, Key, KeyChange, MixChange, NoteRef, NotesWrite, Picked, ProjectSettings, Proposal, Session, SettingsChange, Track, TrackChange, TrackId, TrackKind, Transform,
     TransformTarget, Variation, open_proposal_set_aside_in_words, quoted_name,
 };
 use serde::{Deserialize, Serialize};
@@ -330,7 +330,7 @@ impl TrackChangeDto {
 
     fn said_of_the_track_added(&self) -> Option<&'static str> {
         match self {
-            TrackChangeDto::Add { sound, .. } if sound == AUDIO_WORD => Some(NEW_AUDIO_TRACK_STAYS_EMPTY),
+            TrackChangeDto::Add { sound, .. } if TrackKind::called(sound) == Some(TrackKind::Audio) => Some(NEW_AUDIO_TRACK_STAYS_EMPTY),
             TrackChangeDto::Add { .. } => Some(NEW_TRACK_HAS_NO_NOTES),
             _ => None,
         }

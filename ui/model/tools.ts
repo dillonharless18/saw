@@ -378,7 +378,7 @@ export function changeTrackTool(
       description:
         "Change the project's tracks: add one, duplicate one, rename one, delete one, or change what one plays. One change per " +
         "call. It takes effect at once (it is not a proposal): the user sees what changed in the chat and can undo " +
-        "it there. An added track is empty: propose its notes with write_notes afterwards, by its name. A " +
+        "it there. An added instrument track is empty: propose its notes with write_notes afterwards, by its name. A " +
         "duplicate plays the same notes at the same level as the track it copies, so the two together are that " +
         "part twice as loud until one is changed. The editor is left on the track the user was looking at. Deleting a " +
         "track deletes its notes with it, so delete only when the user has asked, in so many words, for that track " +

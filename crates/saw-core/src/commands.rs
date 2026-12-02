@@ -802,12 +802,15 @@ impl Project {
         let wanted = self.usable_track_name(&name, None)?;
         let track = match kind {
             TrackKind::Instrument(sound) => self.add_track_with_room(&wanted, sound)?,
-            TrackKind::Audio => {
-                self.check_ids_left(ids_for_a_track_with(0))?;
-                self.add_track_of_kind(&wanted, TrackKind::Audio)
-            }
+            TrackKind::Audio => self.add_empty_audio_track(&wanted)?,
         };
         Ok((Vec::new(), Command::RemoveTrack { track }))
+    }
+
+    fn add_empty_audio_track(&mut self, name: &str) -> Result<TrackId, CommandError> {
+        let no_clips = 0;
+        self.check_ids_left(ids_for_a_track_with(no_clips))?;
+        Ok(self.add_track_of_kind(name, TrackKind::Audio))
     }
 
     fn add_track_with_room(&mut self, name: &str, sound: Sound) -> Result<TrackId, CommandError> {

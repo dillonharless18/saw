@@ -11,7 +11,7 @@ use crate::bring_back::{BringBackError, BroughtBack, first_seen, listed, rebuilt
 use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
 use crate::notation::{AN_AUDIO_TRACK, SettingInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
 use crate::{
-    Changed, ClipId, ClipPlacement, Picks, Command, CommandError, History, Key, MAX_BARS, NoNotesOnAudio, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
+    AUDIO_WORD, Changed, ClipId, ClipPlacement, Picks, Command, CommandError, History, Key, MAX_BARS, NoNotesOnAudio, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId, TrackKind,
     TrackSetting, Transform, TransformError, TransformTarget, track_name,
 };
@@ -454,7 +454,8 @@ fn soloed_in_words(soloed: bool) -> &'static str {
 }
 
 fn sounds_in_words() -> String {
-    SOUNDS.iter().map(|sound| format!("{} ({})", sound.id(), sound.track_name())).collect::<Vec<_>>().join(", ")
+    let sounds = SOUNDS.iter().map(|sound| format!("{} ({})", sound.id(), sound.track_name())).collect::<Vec<_>>().join(", ");
+    format!("{sounds}; or {AUDIO_WORD} to add {AN_AUDIO_TRACK}")
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

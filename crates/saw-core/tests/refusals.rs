@@ -371,12 +371,12 @@ fn a_soloed_track_already_so_says_soloed() {
 }
 
 #[test]
-fn a_sound_there_is_not_is_refused_with_every_sound_by_its_word_and_its_name() {
+fn a_sound_there_is_not_is_refused_with_every_sound_by_its_word_and_its_name_and_the_word_for_an_audio_track() {
     assert_eq!(
         TrackChangeError::UnknownSound { word: "piano".into() }.to_string(),
         "nothing was changed: there is no sound \"piano\". The sounds are: synth (Synth), bass (Bass), sub-bass (Sub bass), \
          epiano (Electric piano), organ (Organ), bell (Bell), warm-pad (Warm pad), strings (Strings), pluck (Pluck), lead (Lead), \
-         brass (Brass), flute (Flute), alto-sax (Alto sax), tenor-sax (Tenor sax), baritone-sax (Baritone sax), drums (Drums)."
+         brass (Brass), flute (Flute), alto-sax (Alto sax), tenor-sax (Tenor sax), baritone-sax (Baritone sax), drums (Drums); or audio to add an audio track."
     );
 }
 

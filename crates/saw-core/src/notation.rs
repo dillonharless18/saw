@@ -214,7 +214,7 @@ fn track_heading(track: &Track, scope: &str, notes: usize) -> String {
     let sound = match track.kind {
         TrackKind::Instrument(sound) if sound.told_as().is_none() => String::new(),
         TrackKind::Instrument(sound) => format!(" ({})", sound_in_words(sound)),
-        TrackKind::Audio => marked_if_audio(track),
+        TrackKind::Audio => format!(" ({AN_AUDIO_TRACK})"),
     };
     format!("Track {}{sound}{scope}: {}\n", quoted_name(&track.name), count(notes))
 }

@@ -77,8 +77,12 @@ fn take_joined(state: &AppState, take: &[RecordedNote]) -> Result<Option<Recorde
     if played.is_empty() {
         return Ok(None);
     }
+    joined(state, track, &played)
+}
+
+fn joined(state: &AppState, track: TrackId, played: &[Note]) -> Result<Option<RecordedView>, String> {
     let mut session = lock(&state.session, "session")?;
-    let joined = session.record_pass(track, &played);
+    let joined = session.record_pass(track, played);
     play_session(state, &session)?;
     match joined {
         Ok(PassJoined { left_out, .. }) => Ok(Some(RecordedView { project: ProjectView::of(&session), left_out: left_out.in_words() })),

@@ -1182,6 +1182,7 @@ pub fn run() {
             tools::read_region,
             tools::chat_context,
             tools::clip_at,
+            tools::notes_starting_in,
             tools::change_track,
             tools::change_clip,
             tools::write_notes,

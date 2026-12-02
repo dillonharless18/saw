@@ -3,7 +3,7 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::{
-    Clip, ClipAt, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, Track, TrackId,
+    Clip, ClipAt, ClipId, ClipPlacement, Key, MAX_BARS, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, TimelineNote, Track, TrackId,
     clip_name, clip_spans, in_order, track_name,
 };
 use crate::cut::{Cut, cuts_over, cuts_under, parts_added};
@@ -1553,6 +1553,12 @@ impl Project {
             Some(_) => Err(self.in_repeats(track, tick)),
             None => Err(self.no_clip_at(track, tick)),
         }
+    }
+
+    pub fn notes_starting_in(&self, track: TrackId, ticks: Range<u64>) -> Result<Vec<NoteRef>, CommandError> {
+        self.track_index(track)?;
+        let starts_there = |note: &TimelineNote| note.track == track && ticks.contains(&note.start_tick);
+        Ok(self.timeline_notes().into_iter().filter(starts_there).map(|note| note.id).collect())
     }
 
     fn placement_where(&self, track: &Track, wanted: impl Fn(&ClipPlacement, u64) -> bool) -> Option<ClipPlacement> {

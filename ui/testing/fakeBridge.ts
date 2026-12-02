@@ -19,6 +19,7 @@ import type {
   NoteView,
   NotesWrite,
   NamedProject,
+  NoteRef,
   ProjectSettings,
   ProjectView,
   ProposalPart,
@@ -108,6 +109,11 @@ export function clipOverBars(id: number, name: string, firstBar: number, bars: n
     kind: "midi",
   };
 }
+
+export const fakeNotesStartingIn = ({ notes }: ProjectView, trackId: number, startTick: number, endTick: number): NoteRef[] =>
+  notes
+    .filter((note) => note.trackId === trackId && note.startTick >= startTick && note.startTick < endTick)
+    .map(({ clipId, noteId }) => ({ clipId, noteId }));
 
 export const emptyProject: ProjectView = {
   tempoBpm: 120,
@@ -921,6 +927,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       const playing = clips.find((clip) => clip.startTick <= tick && tick < clip.endTick);
       if (!playing) throw `the fake core has no clip at tick ${tick} of track ${trackId}`;
       return playing.id;
+    },
+    notesStartingInCalls: [] as { trackId: number; startTick: number; endTick: number }[],
+    async notesStartingIn(trackId: number, startTick: number, endTick: number): Promise<NoteRef[]> {
+      fake.notesStartingInCalls.push({ trackId, startTick, endTick });
+      if (!afterSteps.tracks.some((each) => each.id === trackId)) throw `the fake core has no track ${trackId}`;
+      return fakeNotesStartingIn(afterSteps, trackId, startTick, endTick);
     },
     async getApiKey(): Promise<string | null> {
       return fake.apiKey;

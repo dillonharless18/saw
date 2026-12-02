@@ -16,6 +16,8 @@ const BASS_NOTES_IN_BAR_1: NoteRef[] = [
   { clipId: INTRO, noteId: 1 },
   { clipId: INTRO, noteId: 2 },
 ];
+const THE_FIRST_BASS_NOTE = "1.1.000 E2";
+const NOTHING_THERE_IN_THE_CORE = "1 of the lines found no note, so nothing is selected.";
 const withABassIntro: ProjectView = {
   ...project,
   tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { sound: "bass", clips: [clipOverBars(INTRO, "Intro", 1, 1, BAR)] })],
@@ -34,7 +36,13 @@ function coreAnswering() {
     if (trackId !== BASS) throw NO_TRACK_IN_THE_CORE;
     return startTick < BAR ? BASS_NOTES_IN_BAR_1 : [];
   };
-  return { asked, askedForNotes, core: { clipAt, notesStartingIn } };
+  const askedByName: { trackId: number; lines: string }[] = [];
+  const notesNamed = async (trackId: number, lines: string) => {
+    askedByName.push({ trackId, lines });
+    if (lines !== THE_FIRST_BASS_NOTE) throw NOTHING_THERE_IN_THE_CORE;
+    return BASS_NOTES_IN_BAR_1.slice(0, 1);
+  };
+  return { asked, askedForNotes, askedByName, core: { clipAt, notesStartingIn, notesNamed } };
 }
 
 describe("the view to plan from what Claude asks", () => {
@@ -103,5 +111,27 @@ describe("the view to plan from what Claude asks", () => {
     await expect(viewToPlan({ ...NO_VIEW_CHANGE, track: "Bass", select: { clipAtBar: 2 } }, withABassIntro, SYNTH, core)).rejects.toThrow(
       `nothing was changed: ${NO_CLIP_IN_THE_CORE}`,
     );
+  });
+
+  it("selects the notes the core finds by name, on the track named, with the lines as Claude gave them", async () => {
+    const { askedByName, core } = coreAnswering();
+
+    const toPlan = await viewToPlan({ ...NO_VIEW_CHANGE, track: "Bass", select: { namedNotes: THE_FIRST_BASS_NOTE } }, withABassIntro, SYNTH, core);
+
+    expect(toPlan).toEqual({ ...NO_VIEW_CHANGE, track: "Bass", select: { foundByName: BASS_NOTES_IN_BAR_1.slice(0, 1) } });
+    expect(askedByName).toEqual([{ trackId: BASS, lines: THE_FIRST_BASS_NOTE }]);
+  });
+
+  it("says nothing was changed, in the core's own words, when a named note is not there, and asks nothing with no track showing", async () => {
+    const { askedByName, core } = coreAnswering();
+    const showingNoTrack = null;
+
+    await expect(viewToPlan({ ...NO_VIEW_CHANGE, track: "Bass", select: { namedNotes: "2.1.000 C4" } }, withABassIntro, SYNTH, core)).rejects.toThrow(
+      `nothing was changed: ${NOTHING_THERE_IN_THE_CORE}`,
+    );
+    await expect(viewToPlan({ ...NO_VIEW_CHANGE, select: { namedNotes: THE_FIRST_BASS_NOTE } }, withABassIntro, showingNoTrack, core)).rejects.toThrow(
+      "nothing was changed: no track is showing to select notes on",
+    );
+    expect(askedByName).toHaveLength(1);
   });
 });

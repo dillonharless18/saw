@@ -412,7 +412,7 @@ impl TimelineNote {
         }
     }
 
-    fn timeline_order(&self) -> (u64, u8) {
+    pub(crate) fn timeline_order(&self) -> (u64, u8) {
         (self.start_tick, self.pitch)
     }
 
@@ -807,6 +807,7 @@ mod history;
 mod hummed;
 mod midi_file;
 mod mix;
+mod named_notes;
 mod sound;
 mod notation;
 mod picks;
@@ -831,6 +832,7 @@ pub use history::History;
 pub use hummed::{PlacedSungNote, heard_note, hummed_pass};
 pub use midi_file::midi_file;
 pub use mix::{REST_VOLUME, TrackSetting};
+pub use named_notes::NamedNotesError;
 pub use sound::{AUDIO_WORD, PADS, Pad, SOUNDS, Sound, TrackKind};
 pub use picks::Picks;
 pub use notation::{BadLine, NotesError, RegionError, quoted_name};

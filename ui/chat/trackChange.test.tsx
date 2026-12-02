@@ -7,7 +7,7 @@ import type { ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
 import { clipOverBars, createFakeBridge, SOUNDS, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { addNoteByHand, click, GUTTER, onLow, project, useFixedRollSize } from "../testing/rollFixture";
+import { addNoteByHand, click, GUTTER, high, onLow, pressKey, project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, offeredTool, says, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
@@ -448,6 +448,17 @@ describe("the view Claude changes", () => {
     const added = bridge.commands.at(-1);
     expect(added).toMatchObject({ type: "addNote" });
     expect((added as { startTick: number }).startTick).toBe(BAR_TICKS);
+  });
+
+  it("selects exactly the note named by its position and pitch, which the user's next key acts on", async () => {
+    const { bridge, provider, user } = await renderApp([asks(viewCall("v1", { select: "notes", select_notes: "2.1.000 A4" })), says("The A.")]);
+
+    await askClaude(user, "select the A in bar 2", "The A.");
+
+    expect(screen.getByText("1 note selected")).toBeTruthy();
+    expect(provider.requests[1].messages.at(-1)).toMatchObject({ role: "toolResults", results: [{ callId: "v1", isError: false }] });
+    await pressKey("Delete");
+    expect(bridge.commands.at(-1)).toEqual({ type: "deleteNotes", notes: [{ clipId: high.clipId, noteId: high.noteId }] });
   });
 
   it("selects on the track it is asked to show, in one call", async () => {

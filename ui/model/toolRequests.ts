@@ -521,7 +521,13 @@ const isNoneWord = (value: unknown): value is "none" => value === "none";
 
 const isNoneOrLeft = orNull(isNoneWord);
 
-function selectionAsked(select: unknown, startBar: unknown, endBar: unknown): ViewChange["select"] | Malformed {
+function namedNotesAsked(lines: unknown, startBar: unknown, endBar: unknown): ViewChange["select"] | Malformed {
+  return isText(lines) && !barsNamed(startBar, endBar) ? { namedNotes: lines.trim() } : MALFORMED;
+}
+
+function selectionAsked(select: unknown, startBar: unknown, endBar: unknown, lines: unknown): ViewChange["select"] | Malformed {
+  if (select === "notes") return namedNotesAsked(lines, startBar, endBar);
+  if (lines !== null) return MALFORMED;
   if (select === "clip") return clipAsked(startBar, endBar);
   if (select === "bars") return barsOf(startBar, endBar) ?? MALFORMED;
   if (barsNamed(startBar, endBar)) return MALFORMED;
@@ -535,7 +541,7 @@ const isRecordInput = (value: unknown): value is RecordInput => RECORD_INPUTS.so
 const isRecordInputOrLeft = orNull(isRecordInput);
 
 export function setViewRequest(input: unknown): Checked<ViewChange> {
-  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, record_input, key_snap } = fieldsInUse(
+  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_notes, record_input, key_snap } = fieldsInUse(
     input,
     {
       track: "",
@@ -545,13 +551,14 @@ export function setViewRequest(input: unknown): Checked<ViewChange> {
       select: UNCHANGED,
       select_start_bar: NOT_IN_USE,
       select_end_bar: NOT_IN_USE,
+      select_notes: "",
       record_input: UNCHANGED,
     },
     ["key_snap"],
   );
   const gridTicks = gridAsked(grid);
   const bars = barsOf(show_start_bar, show_end_bar);
-  const selection = selectionAsked(select, select_start_bar, select_end_bar);
+  const selection = selectionAsked(select, select_start_bar, select_end_bar, select_notes);
   if (
     !isNameOrNone(track) ||
     gridTicks === MALFORMED ||
@@ -566,7 +573,7 @@ export function setViewRequest(input: unknown): Checked<ViewChange> {
       "INVALID_INPUT: set_view takes at least one of track (a track's name, or empty to leave it), grid " +
         `(${Object.keys(STEP_TICKS).join(", ")}, or "${UNCHANGED}"), show_start_bar with show_end_bar (whole numbers from 1 ` +
         `in order, or both 0), select ("${UNCHANGED}", "none", "bars" with select_start_bar and ` +
-        `select_end_bar, or "clip" with select_start_bar alone), record_input ("keys", "voice", or "${UNCHANGED}"), and ` +
+        `select_end_bar, "clip" with select_start_bar alone, or "notes" with select_notes naming them, one per line), record_input ("keys", "voice", or "${UNCHANGED}"), and ` +
         `key_snap ("on", "off", or "${UNCHANGED}").`,
     );
   }

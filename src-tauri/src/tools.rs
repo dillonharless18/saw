@@ -828,6 +828,17 @@ pub(crate) fn notes_starting_in(state: tauri::State<'_, AppState>, track_id: u32
     note_ids_starting_in(&session, TrackId(track_id), start_tick..end_tick)
 }
 
+fn note_ids_named(session: &Session, track: TrackId, lines: &str) -> Result<Vec<NoteRefDto>, String> {
+    let found = session.project().notes_named(track, lines).map_err(|e| e.to_string())?;
+    Ok(found.into_iter().map(NoteRefDto::from).collect())
+}
+
+#[tauri::command]
+pub(crate) fn notes_named(state: tauri::State<'_, AppState>, track_id: u32, lines: String) -> Result<Vec<NoteRefDto>, String> {
+    let session = lock(&state.session, "session")?;
+    note_ids_named(&session, TrackId(track_id), &lines)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -907,6 +918,25 @@ mod tests {
         assert_eq!(
             note_ids_starting_in(&session, not_a_track, 0..bar).map(|_| ()),
             Err(session.project().notes_starting_in(not_a_track, 0..bar).expect_err("no such track").to_string())
+        );
+    }
+
+    #[test]
+    fn the_page_is_given_the_notes_a_line_names_or_the_cores_refusal() {
+        let session = demo_session();
+        let track = &session.project().tracks()[0];
+        let bar_1 = session.project().read_region(1, 1).expect("the demo has a bar 1");
+        let line = bar_1.lines().find(|line| line.starts_with("1.")).expect("a note line in bar 1");
+        let named = session.project().notes_named(track.id, line).expect("the core finds it");
+        let nothing_there = "64.4.959 C-1";
+
+        let found = page_json(note_ids_named(&session, track.id, line).expect("the page is given it"));
+
+        assert!(!named.is_empty());
+        assert_eq!(found, serde_json::json!(named.iter().map(|r| serde_json::json!({ "clipId": r.clip.0, "noteId": r.note.0 })).collect::<Vec<_>>()));
+        assert_eq!(
+            note_ids_named(&session, track.id, nothing_there).map(|_| ()),
+            Err(session.project().notes_named(track.id, nothing_there).expect_err("nothing there").to_string())
         );
     }
 

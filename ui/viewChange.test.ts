@@ -69,6 +69,15 @@ describe("a change of view Claude asks for", () => {
     });
   });
 
+  it("selects exactly the notes the core found by name, on the track it is told to show", () => {
+    const found = [{ clipId: bassNoteInBar2.clipId, noteId: bassNoteInBar2.noteId }];
+
+    const byName = planView({ ...NO_VIEW_CHANGE, track: "Bass", select: { foundByName: found } }, fixtureSynthInBars1And2WithABass, SYNTH, gridLabel);
+
+    expect(byName).toMatchObject({ showTrack: BASS, selection: { notes: found } });
+    expect(byName.done).toEqual(['The editor shows the track "Bass"', '1 note(s) selected on "Bass"']);
+  });
+
   it("selects the notes that start in the bars, on the track showing or the one it is told to show", () => {
     const onSynth = plan({ select: { startBar: 1, endBar: 1 } });
     expect(onSynth.selection).toEqual({ notes: [{ clipId: project.notes[0].clipId, noteId: project.notes[0].noteId }] });

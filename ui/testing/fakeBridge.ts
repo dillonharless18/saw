@@ -49,6 +49,7 @@ import type {
   WriteResult,
 } from "../bridge";
 import { AUDIO, playsOneNoteAtATime } from "../bridge";
+import { pitchName, positionText } from "../pianoRoll/noteText";
 
 export const REST_VOLUME = 1;
 
@@ -121,6 +122,17 @@ export const fakeNotesStartingIn = ({ notes }: ProjectView, trackId: number, sta
   notes
     .filter((note) => note.trackId === trackId && note.startTick >= startTick && note.startTick < endTick)
     .map(({ clipId, noteId }) => ({ clipId, noteId }));
+
+const fakeLineFor = (note: ProjectView["notes"][number], whole: ProjectView) => `${positionText(note.startTick, whole)} ${pitchName(note.pitch)}`;
+
+export function fakeNotesNamed(whole: ProjectView, trackId: number, lines: string): NoteRef[] {
+  const named = lines.split("\n").map((line) => line.trim().split(/\s+/).slice(0, 2).join(" ")).filter((line) => line !== "");
+  const unfound = named.filter((line) => !whole.notes.some((note) => note.trackId === trackId && fakeLineFor(note, whole) === line));
+  if (named.length === 0 || unfound.length > 0) throw `the fake core finds no note for ${unfound.map((line) => `\`${line}\``).join(", ") || "no line"}`;
+  return whole.notes
+    .filter((note) => note.trackId === trackId && named.includes(fakeLineFor(note, whole)))
+    .map(({ clipId, noteId }) => ({ clipId, noteId }));
+}
 
 export const emptyProject: ProjectView = {
   tempoBpm: 120,
@@ -988,6 +1000,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async notesStartingIn(trackId: number, startTick: number, endTick: number): Promise<NoteRef[]> {
       if (!afterSteps.tracks.some((each) => each.id === trackId)) throw `the fake core has no track ${trackId}`;
       return fakeNotesStartingIn(afterSteps, trackId, startTick, endTick);
+    },
+    async notesNamed(trackId: number, lines: string): Promise<NoteRef[]> {
+      if (!afterSteps.tracks.some((each) => each.id === trackId)) throw `the fake core has no track ${trackId}`;
+      return fakeNotesNamed(afterSteps, trackId, lines);
     },
     async getApiKey(): Promise<string | null> {
       return fake.apiKey;

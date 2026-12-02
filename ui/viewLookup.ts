@@ -1,8 +1,8 @@
 import type { Bridge, ProjectView, TrackId } from "./bridge";
 import { messageOf } from "./errors";
-import { isBars, isClipAtBar, whereTheClipIs, whereTheNotesAre, type ViewChange, type ViewToPlan } from "./viewChange";
+import { isBars, isClipAtBar, isNamedNotes, whereTheClipIs, whereTheNamedNotesAre, whereTheNotesAre, type ViewChange, type ViewToPlan } from "./viewChange";
 
-type CoreLookups = Pick<Bridge, "clipAt" | "notesStartingIn">;
+type CoreLookups = Pick<Bridge, "clipAt" | "notesStartingIn" | "notesNamed">;
 
 async function inTheCoresWords<Found>(asking: () => Promise<Found>): Promise<Found> {
   try {
@@ -23,6 +23,11 @@ export async function viewToPlan(change: ViewChange, whole: ProjectView, showing
     const { trackId, ticks } = whereTheNotesAre(change, whole, showing, select);
     const notes = await inTheCoresWords(() => core.notesStartingIn(trackId, ticks.startTick, ticks.endTick));
     return { ...change, select: { bars: select, notes } };
+  }
+  if (isNamedNotes(select)) {
+    const trackId = whereTheNamedNotesAre(change, whole, showing);
+    const foundByName = await inTheCoresWords(() => core.notesNamed(trackId, select.namedNotes));
+    return { ...change, select: { foundByName } };
   }
   return { ...change, select };
 }

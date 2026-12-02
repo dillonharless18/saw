@@ -657,7 +657,7 @@ export function setViewTool(
         "or scroll to a passage; every bar of the project to show it all), and what is selected: some notes, " +
         `or one clip; what R records on an instrument track, the keyboard or the user's hummed voice; and whether a hum snaps to the key. Give the ones to change and "", 0 or "${UNCHANGED}" for the rest. It changes nothing in the ` +
         "music and is not a proposal. Use it when the user asks (\"show me the bass\", \"zoom in on bars 5 to 8\", " +
-        "\"select the last two bars\", \"select the verse clip\"). Select a clip or notes only when the user asks, " +
+        "\"select the last two bars\", \"select the verse clip\", \"select the high C in bar 3\"). Select a clip or notes only when the user asks, " +
         "and do not change the track showing unasked: the user is working there, showing another track lets go " +
         "of what they had selected, and what is selected is what their next key (Delete, the arrows) acts on. " +
         "Selecting a clip lets go of the notes selected, and selecting notes lets go of a clip. Selecting notes " +
@@ -679,17 +679,26 @@ export function setViewTool(
           show_end_bar: { type: "integer", description: "Last bar to bring into view, inclusive, or 0. Give both or neither." },
           select: {
             type: "string",
-            enum: [UNCHANGED, "none", "bars", "clip"],
+            enum: [UNCHANGED, "none", "bars", "clip", "notes"],
             description:
               `"none" to select nothing; "bars" to select the notes that start in select_start_bar to ` +
               `select_end_bar of the track showing (the one named in track, if you name one); "clip" to select ` +
-              `the clip of that track playing in select_start_bar, which can be any bar it plays in; or "${UNCHANGED}".`,
+              `the clip of that track playing in select_start_bar, which can be any bar it plays in; "notes" to select ` +
+              `exactly the notes named in select_notes, on that track; or "${UNCHANGED}".`,
           },
           select_start_bar: {
             type: "integer",
             description: 'With select "bars": the first bar. With select "clip": a bar the clip plays in. Otherwise 0.',
           },
           select_end_bar: { type: "integer", description: 'With select "bars": the last bar, inclusive. Otherwise 0.' },
+          select_notes: {
+            type: "string",
+            description:
+              'With select "notes": the notes to select, one per line, each as read_region lists it: its position and its pitch, ' +
+              'or its pad on a drum kit\'s track ("3.2.240 C5", "5.1.000 snare"); a whole read_region line is fine too. If a line ' +
+              'names no note there, nothing is selected and you are told which line and what starts near it. A note heard only ' +
+              'in a loop\'s repeats cannot be selected. Otherwise "".',
+          },
           record_input: {
             type: "string",
             enum: [...RECORD_INPUTS, UNCHANGED],
@@ -707,7 +716,7 @@ export function setViewTool(
               "effect. It is saved with the project and is not an undo step. Set it only when the user asks.",
           },
         },
-        required: ["track", "grid", "show_start_bar", "show_end_bar", "select", "select_start_bar", "select_end_bar", "record_input", "key_snap"],
+        required: ["track", "grid", "show_start_bar", "show_end_bar", "select", "select_start_bar", "select_end_bar", "select_notes", "record_input", "key_snap"],
         additionalProperties: false,
       },
     },

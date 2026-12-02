@@ -362,6 +362,27 @@ describe("what set_view's input asks for", () => {
     });
   });
 
+  it("selects the notes named in select_notes with select \"notes\", the lines trimmed", () => {
+    expect(setViewRequest({ ...LEAVE, select: "notes", select_notes: " 3.2.240 C5\n5.1.000 snare \n" })).toEqual({
+      request: { ...NO_VIEW_CHANGE, select: { namedNotes: "3.2.240 C5\n5.1.000 snare" } },
+    });
+  });
+
+  it("is refused for select \"notes\" naming none or with bars, and for select_notes with any other select", () => {
+    for (const wrong of [
+      { select: "notes" },
+      { select: "notes", select_notes: "  " },
+      { select: "notes", select_notes: "3.2.240 C5", select_start_bar: 3, select_end_bar: 3 },
+      { select: "notes", select_notes: 3 },
+      { select_notes: "3.2.240 C5" },
+      { select: "none", select_notes: "3.2.240 C5" },
+      { select: "bars", select_start_bar: 3, select_end_bar: 3, select_notes: "3.2.240 C5" },
+      { select: "clip", select_start_bar: 3, select_notes: "3.2.240 C5" },
+    ]) {
+      expect(refusalOf(setViewRequest({ ...LEAVE, ...wrong })), JSON.stringify(wrong)).toMatch(/^INVALID_INPUT: set_view takes at least one of track/);
+    }
+  });
+
   it("is refused for a clip with no bar, with an end bar, or a bar that is not a whole number from 1", () => {
     for (const wrong of [
       { select: "clip" },

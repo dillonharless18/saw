@@ -1360,9 +1360,36 @@ describe("the set_view tool", () => {
     const { spec } = setViewTool(recording().onView);
     const select = (spec.inputSchema as { properties: { select: { enum: string[]; description: string } } }).properties.select;
 
-    expect(select.enum).toEqual(["unchanged", "none", "bars", "clip"]);
+    expect(select.enum).toEqual(["unchanged", "none", "bars", "clip", "notes"]);
     expect(select.description).toContain("any bar it plays in");
     expect(spec.description).toContain("Select a clip or notes only when the user asks");
+  });
+
+  it("offers named notes to select, one per line as read_region lists them, with \"\" when not in use", () => {
+    const { spec } = setViewTool(recording().onView);
+    const field = (spec.inputSchema as { properties: { select_notes: { type: string; description: string } } }).properties.select_notes;
+
+    expect(field.type).toBe("string");
+    expect(field.description).toContain('"3.2.240 C5", "5.1.000 snare"');
+    expect(field.description).toContain('Otherwise "".');
+    expect(spec.inputSchema.required).toContain("select_notes");
+  });
+
+  it("asks the app for the notes named, and refuses select \"notes\" naming none, or select_notes with any other select", async () => {
+    const { asked, onView } = recording();
+    const tool = setViewTool(onView);
+
+    await tool.run(call({ select: "notes", select_notes: "3.2.240 C5", select_start_bar: 0, select_end_bar: 0 }));
+    const refusals = await Promise.all(
+      [
+        call({ select: "notes", select_notes: "" }),
+        call({ select: "bars", select_start_bar: 1, select_end_bar: 1, select_notes: "3.2.240 C5" }),
+        call({ select: "unchanged", select_notes: "3.2.240 C5" }),
+      ].map((input) => tool.run(input).then(String, (refusal: Error) => refusal.message)),
+    );
+
+    expect(asked).toEqual([{ ...NO_VIEW_CHANGE, select: { namedNotes: "3.2.240 C5" } }]);
+    for (const refusal of refusals) expect(refusal).toMatch(/INVALID_INPUT: set_view takes at least one of track/);
   });
 
   it("asks for what R records, keys or voice, alone or beside another change", async () => {

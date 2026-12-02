@@ -18,6 +18,14 @@ export interface ChosenClip {
   clip: ClipId;
 }
 
+export interface NamedNotes {
+  namedNotes: string;
+}
+
+export interface NotesFoundByName {
+  foundByName: NoteRef[];
+}
+
 export interface FoundNotes {
   bars: Bars;
   notes: NoteRef[];
@@ -36,9 +44,9 @@ export interface ViewChangeSelecting<Select> {
   keySnap: boolean | LeftAsItIs;
 }
 
-export type ViewChange = ViewChangeSelecting<Bars | ClipAtBar>;
+export type ViewChange = ViewChangeSelecting<Bars | ClipAtBar | NamedNotes>;
 
-export type ViewToPlan = ViewChangeSelecting<FoundNotes | ChosenClip>;
+export type ViewToPlan = ViewChangeSelecting<FoundNotes | ChosenClip | NotesFoundByName>;
 
 export const NO_VIEW_CHANGE: ViewChange = {
   track: null,
@@ -197,6 +205,15 @@ export function whereTheNotesAre(change: Pick<ViewChange, "track" | "bars">, who
   return { trackId: trackToSelectOn(whole, onTrack, "notes").id, ticks: ticksOfBars(whole, bars) };
 }
 
+export const isNamedNotes = (select: ViewChange["select"]): select is NamedNotes =>
+  typeof select === "object" && select !== null && "namedNotes" in select;
+
+export function whereTheNamedNotesAre(change: Pick<ViewChange, "track" | "bars">, whole: ProjectView, showing: TrackId | null): TrackId {
+  const onTrack = trackInEditorAfter(change.track, whole, showing);
+  refuseBarsToShowOutside(whole, change.bars);
+  return trackToSelectOn(whole, onTrack, "notes").id;
+}
+
 function clipInWords(track: TrackView, clip: ClipId, ticksPerBar: number): string {
   const view = track.clips.find((each) => each.id === clip);
   if (!view) throw new Error(`nothing was changed: the clip found there is not one of ${quotedName(track.name)}'s clips. Read the project again.`);
@@ -223,10 +240,19 @@ function notesSelectionPart(onTrack: TrackView, { bars, notes: there }: FoundNot
   };
 }
 
+const isFoundByName = (select: ViewToPlan["select"]): select is NotesFoundByName =>
+  typeof select === "object" && select !== null && "foundByName" in select;
+
+const namedSelectionPart = (onTrack: TrackView, { foundByName }: NotesFoundByName): PlanPart => ({
+  selection: { notes: foundByName },
+  done: [`${foundByName.length} note(s) selected on ${quotedName(onTrack.name)}`],
+});
+
 function selectionPart(select: ViewToPlan["select"], whole: ProjectView, onTrack: TrackView | null): PlanPart {
   if (select === null) return NOTHING_TO_DO;
   if (select === "none") return { selection: NOTHING_SELECTED, done: ["Nothing is selected"] };
   if (isChosenClip(select)) return clipSelectionPart(whole, trackToSelectOn(whole, onTrack, "a clip"), select);
+  if (isFoundByName(select)) return namedSelectionPart(trackToSelectOn(whole, onTrack, "notes"), select);
   return notesSelectionPart(trackToSelectOn(whole, onTrack, "notes"), select);
 }
 

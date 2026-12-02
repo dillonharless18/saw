@@ -48,11 +48,8 @@ fn hand_over_each_take(app: &AppHandle, mut recorded: RecordedNotes) -> Result<I
 fn takes_handed_over(state: &AppState, gathering: &mut Vec<RecordedNote>, recorded: &mut RecordedNotes) -> Result<Vec<ProjectView>, String> {
     let (still_gathering, ended) = takes_ended(std::mem::take(gathering), recorded.by_ref());
     *gathering = still_gathering;
-    let mut joined = Vec::new();
-    for take in ended {
-        joined.extend(take_joined(state, &take)?);
-    }
-    Ok(joined)
+    let joined: Vec<Option<ProjectView>> = ended.iter().map(|take| take_joined(state, take)).collect::<Result<_, _>>()?;
+    Ok(joined.into_iter().flatten().collect())
 }
 
 fn takes_ended(gathering: Vec<RecordedNote>, drained: impl Iterator<Item = Recorded>) -> (Vec<RecordedNote>, Vec<Vec<RecordedNote>>) {

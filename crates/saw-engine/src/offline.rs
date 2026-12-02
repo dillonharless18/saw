@@ -68,7 +68,8 @@ fn is_silent(block: &[Stereo]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wav::LARGEST_24_BIT_SAMPLE;
+
+    const ONE_24_BIT_STEP: f32 = 1.0 / 8_388_608.0;
 
     const END: usize = 1_000;
     const CAP: usize = 3_000;
@@ -111,9 +112,9 @@ mod tests {
     }
 
     #[test]
-    fn silence_is_quieter_than_half_a_step_of_a_24_bit_file_on_both_sides() {
-        let just_heard = 1.0 / LARGEST_24_BIT_SAMPLE;
-        let just_silent = 0.49 / LARGEST_24_BIT_SAMPLE;
+    fn silence_is_what_a_24_bit_file_writes_as_zero_on_both_sides() {
+        let just_heard = 0.5 * ONE_24_BIT_STEP;
+        let just_silent = 0.49 * ONE_24_BIT_STEP;
         assert!(is_silent(&[Stereo { left: just_silent, right: -just_silent }]));
         assert!(!is_silent(&[Stereo { left: 0.0, right: -just_heard }]));
         assert!(!is_silent(&[Stereo::SILENCE, Stereo { left: just_heard, right: 0.0 }]));

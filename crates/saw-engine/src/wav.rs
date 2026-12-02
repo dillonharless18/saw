@@ -1,11 +1,15 @@
-use std::io::Read;
+use std::io::{Cursor, Read};
 
-use hound::{SampleFormat, WavReader, WavSpec};
+use hound::{SampleFormat, WavReader, WavSpec, WavWriter};
 
+use crate::offline::Render;
 use crate::stereo::Stereo;
 
-pub(crate) const LARGEST_24_BIT_SAMPLE: f32 = 8_388_607.0;
-const ROUNDS_TO_ZERO_IN_24_BITS: f32 = 0.5 / LARGEST_24_BIT_SAMPLE;
+const STEREO: u16 = 2;
+const WRITTEN_BITS: u16 = 24;
+const STEPS_TO_FULL_SCALE_IN_24_BITS: f32 = 8_388_608.0;
+const LOWEST_24_BIT_SAMPLE: i32 = -8_388_608;
+const HIGHEST_24_BIT_SAMPLE: i32 = 8_388_607;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Decoded {
@@ -50,8 +54,24 @@ fn as_stereo(frame: &[f32]) -> Stereo {
     }
 }
 
+pub fn wav_file(render: &Render) -> Vec<u8> {
+    let spec = WavSpec { channels: STEREO, sample_rate: render.sample_rate, bits_per_sample: WRITTEN_BITS, sample_format: SampleFormat::Int };
+    let mut bytes = Cursor::new(Vec::new());
+    let mut writer = WavWriter::new(&mut bytes, spec).expect("writing to memory cannot fail");
+    for frame in &render.frames {
+        writer.write_sample(in_24_bits(frame.left)).expect("writing to memory cannot fail");
+        writer.write_sample(in_24_bits(frame.right)).expect("writing to memory cannot fail");
+    }
+    writer.finalize().expect("writing to memory cannot fail");
+    bytes.into_inner()
+}
+
 pub(crate) fn rounds_to_zero_in_24_bits(sample: f32) -> bool {
-    sample.abs() < ROUNDS_TO_ZERO_IN_24_BITS
+    in_24_bits(sample) == 0
+}
+
+fn in_24_bits(sample: f32) -> i32 {
+    ((sample * STEPS_TO_FULL_SCALE_IN_24_BITS).round() as i32).clamp(LOWEST_24_BIT_SAMPLE, HIGHEST_24_BIT_SAMPLE)
 }
 
 fn cannot_decode(error: hound::Error) -> ReadError {

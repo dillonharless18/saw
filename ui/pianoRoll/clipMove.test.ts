@@ -15,6 +15,8 @@ const clips = [verse, chorus];
 const fill = clipOverBars(4, "Fill", 6, 1, BAR);
 const offTheBarLine = { ...clipOverBars(3, "Pickup", 9, 1, BAR), startTick: 8 * BAR + BEAT, endTick: 9 * BAR + BEAT };
 
+const moveOf = (clip: typeof chorus, startTick: number) => ({ type: "moveClip", clipId: clip.id, startTick });
+
 describe("how far a clip drag has gone", () => {
   it("counts whole bars, to the nearest", () => {
     expect(barsTravelled(-4 * PX_PER_BAR, fittedView, BAR)).toBe(-4);
@@ -51,8 +53,6 @@ describe("where a dragged clip starts", () => {
 });
 
 describe("what a clip dropped means", () => {
-  const moveOf = (clip: typeof chorus, startTick: number) => ({ type: "moveClip", clipId: clip.id, startTick });
-
   it("is a move into empty bars", () => {
     expect(clipDrop(chorus, 4 * BAR)).toEqual(moveOf(chorus, 4 * BAR));
   });

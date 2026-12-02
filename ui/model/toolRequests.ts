@@ -17,6 +17,7 @@ const MOST_A_PROPOSAL_NUMBER_HOLDS = 0xffff_ffff;
 
 const NOT_IN_USE = 0;
 export const LEAVE_VOLUME = -1;
+export const NO_SOUND = "none";
 export const UNCHANGED = "unchanged";
 export const SWITCH = ["on", "off", UNCHANGED] as const;
 
@@ -29,6 +30,64 @@ function fieldsInUse(input: unknown, unusedValues: Record<string, number | strin
   }
   for (const name of switchFields) fields[name] = switchSays(fields[name]);
   return fields;
+}
+
+interface Reading {
+  readonly unused: Readonly<Record<string, number | string>>;
+  readonly switches?: readonly string[];
+}
+
+const EVERY_PITCH = "";
+
+const READING = {
+  read_region: { unused: {} },
+  write_notes: { unused: { variation: "" } },
+  copy_bars: { unused: { track: "", variation: "" } },
+  transform_notes: {
+    unused: { track: "", start_bar: NOT_IN_USE, end_bar: NOT_IN_USE, semitones: NOT_IN_USE, count: NOT_IN_USE, velocity: NOT_IN_USE, percent: NOT_IN_USE },
+  },
+  set_project: {
+    unused: {
+      length_bars: NOT_IN_USE,
+      cycle_start_bar: NOT_IN_USE,
+      cycle_end_bar: NOT_IN_USE,
+      cycle_start_beat: NOT_IN_USE,
+      cycle_end_beat: NOT_IN_USE,
+      tempo_bpm: NOT_IN_USE,
+      key_root: UNCHANGED,
+      key_scale: UNCHANGED,
+    },
+  },
+  change_track: { unused: { track: "", name: "", sound: NO_SOUND } },
+  change_clip: {
+    unused: { track: "", bar: NOT_IN_USE, name: "", to_bar: NOT_IN_USE, start_bar: NOT_IN_USE, end_bar: NOT_IN_USE, to_track: "" },
+  },
+  mix_track: { unused: { volume: LEAVE_VOLUME }, switches: ["muted", "soloed"] },
+  set_view: {
+    unused: {
+      track: "",
+      grid: UNCHANGED,
+      show_start_bar: NOT_IN_USE,
+      show_end_bar: NOT_IN_USE,
+      select: UNCHANGED,
+      select_start_bar: NOT_IN_USE,
+      select_end_bar: NOT_IN_USE,
+      select_notes: "",
+      select_pitches: EVERY_PITCH,
+      record_input: UNCHANGED,
+    },
+    switches: ["key_snap"],
+  },
+  set_notes_behind: { unused: { track: "" }, switches: ["all", "on_others", "others_here"] },
+  set_aside_proposals: { unused: { proposal: NOT_IN_USE } },
+  pick_variation: { unused: { track: "" } },
+} as const satisfies Record<string, Reading>;
+
+export type ToolName = keyof typeof READING;
+
+function fieldsReadFor(tool: ToolName, input: unknown): Record<string, unknown> {
+  const { unused, switches = [] }: Reading = READING[tool];
+  return fieldsInUse(input, unused, switches);
 }
 
 const isText = (value: unknown): value is string => typeof value === "string";
@@ -192,7 +251,6 @@ const isNumber = (value: unknown): value is number => typeof value === "number" 
 export const NO_KEY = "none";
 
 export const TRACK_OPERATIONS = ["add", "duplicate", "rename", "delete", "set_sound", "set_glide"] as const;
-export const NO_SOUND = "none";
 
 const isName = (value: unknown): value is string => isText(value) && value.trim() !== "";
 
@@ -249,15 +307,7 @@ const CLIP_OPERATION_TABLE: Record<(typeof CLIP_OPERATIONS)[number], Operation<C
 };
 
 export function changeClipRequest(input: unknown): Checked<ClipChange> {
-  const { operation, ...fields } = fieldsInUse(input, {
-    track: "",
-    bar: NOT_IN_USE,
-    name: "",
-    to_bar: NOT_IN_USE,
-    start_bar: NOT_IN_USE,
-    end_bar: NOT_IN_USE,
-    to_track: "",
-  });
+  const { operation, ...fields } = fieldsReadFor("change_clip", input);
   const change = changeFrom(CLIP_OPERATION_TABLE, operation, fields);
   if (!change) {
     return refusedQuoting(
@@ -290,7 +340,7 @@ function barsOf(startBar: unknown, endBar: unknown): Bars | null | Malformed {
 }
 
 export function readRegionRequest(input: unknown): Checked<Bars> {
-  const { start_bar, end_bar } = fieldsOf(input);
+  const { start_bar, end_bar } = fieldsReadFor("read_region", input);
   if (!isBarNumber(start_bar) || !isBarNumber(end_bar)) {
     return refused(`INVALID_INPUT: start_bar and end_bar must be whole numbers from 1, got ${JSON.stringify(input)}`);
   }
@@ -300,7 +350,7 @@ export function readRegionRequest(input: unknown): Checked<Bars> {
 const isLabelOrNone = orNull(isText);
 
 export function writeNotesRequest(input: unknown): Checked<Joining<NotesWrite>> {
-  const { track, start_bar, end_bar, notes, variation, extend = false } = fieldsInUse(input, { variation: "" });
+  const { track, start_bar, end_bar, notes, variation, extend = false } = fieldsReadFor("write_notes", input);
   if (
     !isText(track) ||
     !isText(notes) ||
@@ -332,7 +382,7 @@ export function copyBarsRequest(input: unknown): Checked<Joining<BarsCopy>> {
     times,
     variation,
     extend = false,
-  } = fieldsInUse(input, { track: "", variation: "" });
+  } = fieldsReadFor("copy_bars", input);
   if (
     !isBoolean(every_track) ||
     !isTrackIfNeeded(track, !every_track) ||
@@ -376,15 +426,7 @@ function notesTargeted(target: unknown, track: unknown, startBar: unknown, endBa
 }
 
 export function transformNotesRequest(input: unknown, selected: readonly NoteRef[]): Checked<NotesTransform> {
-  const { target, track, start_bar, end_bar, operation, ...fields } = fieldsInUse(input, {
-    track: "",
-    start_bar: NOT_IN_USE,
-    end_bar: NOT_IN_USE,
-    semitones: NOT_IN_USE,
-    count: NOT_IN_USE,
-    velocity: NOT_IN_USE,
-    percent: NOT_IN_USE,
-  });
+  const { target, track, start_bar, end_bar, operation, ...fields } = fieldsReadFor("transform_notes", input);
   const transform = changeFrom(TRANSFORM_OPERATION_TABLE, operation, fields);
   const targeted = notesTargeted(target, track, start_bar, end_bar);
   if (!transform || !targeted) {
@@ -463,17 +505,6 @@ const SET_PROJECT_NEEDS =
   `the key (key_root, one of ${NOTE_NAMES.join(" ")}, with key_scale; or key_root "${NO_KEY}" with ` +
   `key_scale "${UNCHANGED}"); 0 leaves a setting alone, and "${UNCHANGED}" leaves the key alone.`;
 
-const SET_PROJECT_UNUSED = {
-  length_bars: NOT_IN_USE,
-  cycle_start_bar: NOT_IN_USE,
-  cycle_end_bar: NOT_IN_USE,
-  cycle_start_beat: NOT_IN_USE,
-  cycle_end_beat: NOT_IN_USE,
-  tempo_bpm: NOT_IN_USE,
-  key_root: UNCHANGED,
-  key_scale: UNCHANGED,
-};
-
 function settingsAsked(asked: Record<string, unknown>): ProjectSettings | null {
   const { length_bars, tempo_bpm, key_root, key_scale } = asked;
   const cycle = cycleAsked(asked);
@@ -486,14 +517,14 @@ const noSuchScale = (scale: string, scales: readonly Listed[]) =>
   `INVALID_INPUT: there is no scale "${scale}". The scales are ${scales.map((each) => each.id).join(", ")}.`;
 
 export function setProjectRequest(input: unknown, scales: readonly Listed[]): Checked<ProjectSettings> {
-  const settings = settingsAsked(fieldsInUse(input, SET_PROJECT_UNUSED));
+  const settings = settingsAsked(fieldsReadFor("set_project", input));
   if (!settings || !asksForAnySetting(settings)) return refusedQuoting(input, SET_PROJECT_NEEDS);
   if (settings.key !== null && !isKnown(settings.key.scale, scales)) return refused(noSuchScale(settings.key.scale, scales));
   return { request: settings };
 }
 
 export function changeTrackRequest(input: unknown, sounds: readonly Listed[]): Checked<TrackChange> {
-  const { operation, ...fields } = fieldsInUse(input, { track: "", name: "", sound: NO_SOUND });
+  const { operation, ...fields } = fieldsReadFor("change_track", input);
   const change = changeFrom(TRACK_OPERATION_TABLE, operation, fields);
   if (!change) {
     return refusedQuoting(
@@ -517,7 +548,7 @@ const isVolume = (value: unknown): value is number => isWhole(value) && value >=
 const isVolumeOrLeft = orNull(isVolume);
 
 export function mixTrackRequest(input: unknown): Checked<MixChange> {
-  const { track, muted, soloed, volume } = fieldsInUse(input, { volume: LEAVE_VOLUME }, ["muted", "soloed"]);
+  const { track, muted, soloed, volume } = fieldsReadFor("mix_track", input);
   if (!isName(track) || !isSwitchOrLeft(muted) || !isSwitchOrLeft(soloed) || !isVolumeOrLeft(volume) || noneAsked(muted, soloed, volume)) {
     return refusedQuoting(
       input,
@@ -538,8 +569,6 @@ function gridAsked(grid: unknown): number | null | Malformed {
 function clipAsked(atBar: unknown, endBar: unknown): ViewChange["select"] | Malformed {
   return isBarNumber(atBar) && endBar === null ? { clipAtBar: atBar } : MALFORMED;
 }
-
-const EVERY_PITCH = "";
 
 const isNoneWord = (value: unknown): value is "none" => value === "none";
 
@@ -580,22 +609,7 @@ const isRecordInput = (value: unknown): value is RecordInput => RECORD_INPUTS.so
 const isRecordInputOrLeft = orNull(isRecordInput);
 
 export function setViewRequest(input: unknown): Checked<ViewChange> {
-  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_notes, select_pitches, record_input, key_snap } = fieldsInUse(
-    input,
-    {
-      track: "",
-      grid: UNCHANGED,
-      show_start_bar: NOT_IN_USE,
-      show_end_bar: NOT_IN_USE,
-      select: UNCHANGED,
-      select_start_bar: NOT_IN_USE,
-      select_end_bar: NOT_IN_USE,
-      select_notes: "",
-      select_pitches: EVERY_PITCH,
-      record_input: UNCHANGED,
-    },
-    ["key_snap"],
-  );
+  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_notes, select_pitches, record_input, key_snap } = fieldsReadFor("set_view", input);
   const gridTicks = gridAsked(grid);
   const bars = barsOf(show_start_bar, show_end_bar);
   const selection = selectionAsked({ select, startBar: select_start_bar, endBar: select_end_bar, lines: select_notes, pitches: select_pitches });
@@ -621,7 +635,7 @@ export function setViewRequest(input: unknown): Checked<ViewChange> {
 }
 
 export function setNotesBehindRequest(input: unknown): Checked<ViewChange> {
-  const { all, track, on_others, others_here } = fieldsInUse(input, { track: "" }, ["all", "on_others", "others_here"]);
+  const { all, track, on_others, others_here } = fieldsReadFor("set_notes_behind", input);
   const forATrack = !noneAsked(on_others, others_here);
   if (
     !isSwitchOrLeft(all) ||
@@ -649,7 +663,7 @@ function setAsideAsked(operation: unknown, proposal: unknown): SetAsideRequest |
 }
 
 export function setAsideProposalsRequest(input: unknown): Checked<SetAsideRequest> {
-  const { operation, proposal } = fieldsInUse(input, { proposal: NOT_IN_USE });
+  const { operation, proposal } = fieldsReadFor("set_aside_proposals", input);
   const asked = setAsideAsked(operation, proposal);
   if (!asked) {
     return refusedQuoting(
@@ -667,7 +681,7 @@ export interface VariationPick {
 }
 
 export function pickVariationRequest(input: unknown): Checked<VariationPick> {
-  const { track, variation } = fieldsInUse(input, { track: "" });
+  const { track, variation } = fieldsReadFor("pick_variation", input);
   if (!isNameOrNone(track) || !isName(variation)) {
     return refusedQuoting(
       input,

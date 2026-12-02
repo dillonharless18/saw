@@ -75,10 +75,18 @@ export function drawnNote(from: Cell, to: Cell, lengthTicks: number, rows: Rows,
   return { pitch, startTick, durationTicks: endTick - startTick };
 }
 
-export function dragPreview(drag: Drag, timeline: Timeline, vp: Viewport, grid: number): DragDeltas {
+type Drawing = Timeline & Pick<ProjectView, "notes">;
+
+function drawnOnAFreeMoment(drawn: NoteLike | null, notes: readonly NoteView[], rows: Rows): NoteLike | null {
+  return drawn && wouldDoubleAPadsHit(rows, notes, drawn.pitch, drawn.startTick) ? null : drawn;
+}
+
+export function dragPreview(drag: Drag, timeline: Drawing, vp: Viewport, grid: number): DragDeltas {
   const from = pointToCell(drag.origin, vp);
   const to = pointToCell(drag.current, vp);
-  if (drag.kind === "draw") return { draw: drawnNote(from, to, timeline.lengthTicks, vp.rows, grid) };
+  if (drag.kind === "draw") {
+    return { draw: drawnOnAFreeMoment(drawnNote(from, to, timeline.lengthTicks, vp.rows, grid), timeline.notes, vp.rows) };
+  }
   if (drag.kind === "move") return { move: moveDelta(drag.notes, from, to, grid, moveBounds(drag.notes, timeline, vp)) };
   if (drag.kind === "resize" && drag.grabbed) {
     return { resize: resizeDelta(drag.notes, drag.grabbed, from.tick, to.tick, grid) };
@@ -112,9 +120,8 @@ function resizeOutcome(notes: NoteRef[], deltaTicks: number): GestureOutcome {
   return deltaTicks === 0 ? null : { edit: { type: "resizeNotes", notes, deltaTicks } };
 }
 
-function drawOutcome(drawn: NoteLike | null | undefined, project: Editing, rows: Rows): GestureOutcome {
+function drawOutcome(drawn: NoteLike | null | undefined, project: Editing): GestureOutcome {
   if (project.trackId === null || !drawn) return null;
-  if (wouldDoubleAPadsHit(rows, project.notes, drawn.pitch, drawn.startTick)) return null;
   return { edit: newNote(project.trackId, drawn.pitch, drawn.startTick, drawn.durationTicks) };
 }
 
@@ -156,7 +163,7 @@ export function gestureOutcome(
   grid: number,
 ): GestureOutcome {
   const effect = dragPreview(done, project, vp, grid);
-  if (done.kind === "draw") return drawOutcome(effect.draw, project, vp.rows);
+  if (done.kind === "draw") return drawOutcome(effect.draw, project);
   const clicked = isClick(done);
   if (clicked && done.grabbed) return { select: [refOf(done.grabbed)] };
   if (effect.move) return moveOutcome(done.notes.map(refOf), effect.move);
@@ -221,7 +228,7 @@ export interface DragEffect {
   landedNotes: NoteView[];
 }
 
-export function dragEffect(drag: Drag | null, timeline: Timeline, vp: Viewport | null, grid: number): DragEffect | null {
+export function dragEffect(drag: Drag | null, timeline: Drawing, vp: Viewport | null, grid: number): DragEffect | null {
   if (!drag || isEmptyGridGesture(drag) || !vp) return null;
   const effect = dragPreview(drag, timeline, vp, grid);
   return { landedNotes: drag.notes.map((note) => landed(note, effect, vp.rows)) };

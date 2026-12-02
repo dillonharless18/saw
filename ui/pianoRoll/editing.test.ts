@@ -26,7 +26,7 @@ import { padRows, semitoneRows, type Viewport } from "./geometry";
 import { snapDown } from "./snap";
 
 const SIXTEENTH = 240;
-const inTheProject = { lengthTicks: 7_680, tracks: [] };
+const inTheProject = { lengthTicks: 7_680, tracks: [], notes: [] };
 
 describe("snapping a click to the grid", () => {
   it("lands at the start of the grid step the click falls in", () => {
@@ -226,7 +226,7 @@ describe("what a drag in progress would do", () => {
 describe("a drag of notes in a 4-bar clip of an 8-bar project", () => {
   const BAR = 3_840;
   const verse = clipOverBars(1, "Verse", 1, 4, BAR);
-  const eightBars = { lengthTicks: 8 * BAR, tracks: [track(1, "Synth", { clips: [verse] })] };
+  const eightBars = { lengthTicks: 8 * BAR, tracks: [track(1, "Synth", { clips: [verse] })], notes: [] };
   const wholeProjectInView: Viewport = { startTick: 0, endTick: 8 * BAR, rows: semitoneRows({ lowPitch: 48, highPitch: 71 }), width: 768, height: 480 };
   const atBar4: NoteView = { clipId: verse.id, noteId: 1, trackId: 1, pitch: 60, startTick: 3 * BAR, durationTicks: 240, velocity: 100 };
   const farIntoBar8 = { x: 700, y: 230 };
@@ -356,6 +356,13 @@ describe("what a finished gesture does", () => {
 
       expect(gestureOutcome(pencilClickJustPastTheSnareAt480, withSnareAt480, [], steps, EIGHTH)).toBeNull();
       expect(gestureOutcome(pencilDragFromJustPastTheSnareAt480, withSnareAt480, [], steps, EIGHTH)).toBeNull();
+    });
+
+    it("shows no hit being drawn while the pencil presses or drags from inside such an eighth", () => {
+      const withSnareAt480 = { ...project, notes: [hit(SNARE, 480)] };
+
+      expect(dragPreview(pencilDragFromJustPastTheSnareAt480, withSnareAt480, steps, EIGHTH)).toEqual({ draw: null });
+      expect(dragPreview(pencilClickJustPastTheSnareAt480, withSnareAt480, steps, EIGHTH)).toEqual({ draw: null });
     });
 
     it("still draws with the pencil when that pad's hit in the eighth starts later, or the hit on that moment is another pad's", () => {

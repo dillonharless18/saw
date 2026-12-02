@@ -199,13 +199,14 @@ describe("when Claude does not answer", () => {
     expect(said()).toEqual(["go", "The reply was cut off before it finished. Try asking for less at once."]);
   });
 
-  it("stops a question Claude keeps reading for without answering", async () => {
+  it("stops a question Claude keeps reading for without answering, and offers to carry on", async () => {
     const reading = asks({ id: "t1", name: "read_region", input: { start_bar: 1, end_bar: 2 } });
     const { user } = await renderApp(Array.from({ length: MAX_TOOL_CALLS }, () => reading));
     await send(user, "go");
 
-    await screen.findByText("Claude kept reading without answering, so the question was stopped. Try asking again.");
-    expect(said()).toEqual(["go", "Claude kept reading without answering, so the question was stopped. Try asking again."]);
+    const stopped = `Claude stopped after ${MAX_TOOL_CALLS} steps, before it finished.`;
+    await screen.findByText(stopped);
+    expect(said()).toEqual(["go", `${stopped}Carry on`]);
   });
 
   it("says so when Claude's reply is empty", async () => {

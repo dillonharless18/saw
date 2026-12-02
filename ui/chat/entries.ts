@@ -35,6 +35,7 @@ export interface Entry extends Cards {
   id: number;
   from: Speaker;
   text: string;
+  offersCarryOn?: boolean;
 }
 
 export interface UnclaimedCards {
@@ -54,6 +55,9 @@ export function claimCards(
     left: { written: null, applied: [] },
   };
 }
+
+export const proposalCarriedOn = (carriesOn: boolean, open: ProposalView | null): ProposalLink | null =>
+  carriesOn && open ? { id: open.id } : null;
 
 const notYetCarded = (written: ProposalLink | null, carded: ReadonlySet<number>): ProposalLink | undefined =>
   written !== null && !carded.has(written.id) ? written : undefined;

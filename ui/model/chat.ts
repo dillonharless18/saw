@@ -1,5 +1,6 @@
 import { messageOf } from "../errors";
 import type { ModelEvent, ModelMessage, ModelProvider, ModelRequest, ModelTurn, ToolCall, ToolResult, ToolSpec } from "./provider";
+import { cutOffNote, workDoneIn, type WorkDone } from "./workDone";
 
 export interface Tool {
   spec: ToolSpec;
@@ -21,7 +22,7 @@ export type Outcome =
   | { status: "answered"; text: string }
   | { status: "truncated"; text: string }
   | { status: "refused" }
-  | { status: "gaveUp" }
+  | { status: "gaveUp"; work: WorkDone }
   | { status: "stopped"; text: string };
 
 export const MAX_TOOL_CALLS = 40;
@@ -89,7 +90,10 @@ export function nextAfter({ turn, textSoFar }: StreamedTurn, userStopped: boolea
 
 const abandonedExchange = (history: readonly ModelMessage[], outcome: Outcome): Exchange => ({ outcome, history: [...history] });
 
-const gaveUpExchange = (history: readonly ModelMessage[]): Exchange => abandonedExchange(history, { status: "gaveUp" });
+function gaveUpExchange(history: readonly ModelMessage[], messages: readonly ModelMessage[]): Exchange {
+  const work = workDoneIn(messages.slice(history.length));
+  return { outcome: { status: "gaveUp", work }, history: [...messages, { role: "user", text: cutOffNote(work) }] };
+}
 
 const stoppedExchange = (messages: readonly ModelMessage[], text: string): Exchange => ({
   outcome: { status: "stopped", text },
@@ -179,5 +183,5 @@ export async function ask(
     messages.push({ role: "toolResults", results: await runCalls(setup.tools, next.turn.toolCalls, onEvent, signal) });
     calls += next.turn.toolCalls.length;
   }
-  return isStopped(signal) ? stoppedExchange(messages, "") : gaveUpExchange(history);
+  return isStopped(signal) ? stoppedExchange(messages, "") : gaveUpExchange(history, messages);
 }

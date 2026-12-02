@@ -26,6 +26,7 @@ import {
   closedCardOf,
   hasNoCard,
   NO_ROWS_SEEN,
+  proposalCarriedOn,
   rowsSeen,
   standingOf,
   writtenButNotCarded,
@@ -45,7 +46,7 @@ import { SettingsCard } from "./SettingsCard";
 import { draftKey, draftPlaceholder, keepsEnterOutOfTheBox, type DraftKeyAction } from "./draftKeys";
 import { canClear, showsEmptyHint, type PanelState } from "./panelRules";
 import { questionContext } from "./questionContext";
-import { failureSaid, outcomeSaid } from "./replyOutcome";
+import { CARRY_ON, failureSaid, outcomeSaid } from "./replyOutcome";
 import { useSavedConversation, type ConversationSaved } from "./savedConversation";
 import { SYSTEM_PROMPT, withContext } from "./systemPrompt";
 import { describeToolCall } from "./toolActivity";
@@ -107,9 +108,10 @@ interface CurrentEntryProps {
   onBringBack(id: number): void;
   answers: ProposalAnswers;
   settingsCard(change: SettingsChange): ReactNode;
+  onCarryOn: (() => void) | null;
 }
 
-function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBack, answers, settingsCard }: CurrentEntryProps) {
+function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBack, answers, settingsCard, onCarryOn }: CurrentEntryProps) {
   const { proposal } = entry;
   return (
     <div data-entry className={`chat-entry from-${entry.from}`}>
@@ -125,6 +127,11 @@ function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBac
         />
       )}
       {entry.settings?.map(settingsCard)}
+      {entry.offersCarryOn && onCarryOn && (
+        <button type="button" className="primary" onClick={onCarryOn}>
+          Carry on
+        </button>
+      )}
     </div>
   );
 }
@@ -263,14 +270,14 @@ export function ChatPanel({
     if (list) list.scrollTop = list.scrollHeight;
   }, [entries, pending, earlier]);
 
-  function add(from: Entry["from"], text: string) {
+  function add(from: Entry["from"], text: string, offersCarryOn = false) {
     const id = nextId.current++;
     const unclaimed = { written: writtenThisAnswer.current, applied: appliedThisAnswer.current };
     const { cards, left } = claimCards(from, unclaimed, carded.current);
     writtenThisAnswer.current = left.written;
     appliedThisAnswer.current = left.applied;
     if (cards.proposal) carded.current.add(cards.proposal.id);
-    setEntries((all) => [...all, { id, from, text, proposal: cards.proposal, settings: cards.settings }]);
+    setEntries((all) => [...all, { id, from, text, proposal: cards.proposal, settings: cards.settings, offersCarryOn }]);
   }
 
   function bringBack(from: number) {
@@ -299,6 +306,14 @@ export function ChatPanel({
     const question = draft.trim();
     if (!question || !provider) return;
     setDraft("");
+    startReply(question, provider, false);
+  }
+
+  function carryOn() {
+    if (provider) startReply(CARRY_ON, provider, true);
+  }
+
+  function startReply(question: string, provider: ModelProvider, carriesOn: boolean) {
     setConfirmingClear(false);
     const before = inFlight.current;
     before?.stop();
@@ -307,13 +322,21 @@ export function ChatPanel({
     const stopper = new AbortController();
     const reply: Reply = {
       stop: () => stopper.abort(),
-      settled: afterStoppedReply.then(() => answer(question, provider, stopper.signal, () => inFlight.current === reply)),
+      settled: afterStoppedReply.then(() =>
+        answer(question, provider, stopper.signal, () => inFlight.current === reply, carriesOn),
+      ),
     };
     inFlight.current = reply;
   }
 
-  async function answer(question: string, provider: ModelProvider, signal: AbortSignal, stillLatest: () => boolean) {
-    writtenThisAnswer.current = null;
+  async function answer(
+    question: string,
+    provider: ModelProvider,
+    signal: AbortSignal,
+    stillLatest: () => boolean,
+    carriesOn: boolean,
+  ) {
+    writtenThisAnswer.current = proposalCarriedOn(carriesOn, openProposal.current);
     appliedThisAnswer.current = [];
     selectedAsked.current = selected;
     add("user", question);
@@ -325,7 +348,7 @@ export function ChatPanel({
       const setup = { provider, tools, system: SYSTEM_PROMPT };
       const result = await ask(setup, modelHistory.current, withContext(context, question), onEvent, signal);
       modelHistory.current = result.history;
-      for (const said of outcomeSaid(result.outcome, shownOfReply.current)) add(said.from, said.text);
+      for (const said of outcomeSaid(result.outcome, shownOfReply.current)) add(said.from, said.text, said.offersCarryOn);
     } catch (error) {
       const failure = failureSaid(error);
       add("notice", failure.notice);
@@ -409,6 +432,7 @@ export function ChatPanel({
             onBringBack={bringBack}
             answers={answers}
             settingsCard={settingsCard}
+            onCarryOn={!answering && entry === entries.at(-1) ? carryOn : null}
           />
         ))}
         {proposal && !pending && hasNoCard(proposal, entries) && <StillOpen kinds={kindsOfChange} proposal={proposal} answers={answers} />}

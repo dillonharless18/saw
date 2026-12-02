@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { asks, createScriptedProvider, says, stalls, turn } from "../testing/scriptedProvider";
 import { ask, MAX_TOOL_CALLS, nextAfter, NOT_RUN, stoppedNote, type ChatEvent, type Tool } from "./chat";
 import type { ModelMessage, ToolCall } from "./provider";
+import { cutOffNote } from "./workDone";
 
 const SYSTEM = "You are a test.";
 
@@ -157,10 +158,32 @@ describe("turns that must not be acted on", () => {
 
     const result = await ask({ provider, tools: [echoTool(ran)], system: SYSTEM }, [], "go", () => {});
 
-    expect(result.outcome).toEqual({ status: "gaveUp" });
+    expect(result.outcome).toEqual({ status: "gaveUp", work: { steps: MAX_TOOL_CALLS, written: [], empty: [] } });
     expect(provider.requests).toHaveLength(MAX_TOOL_CALLS);
     expect(ran).toHaveLength(MAX_TOOL_CALLS);
-    expect(result.history).toEqual([]);
+  });
+
+  it("keeps a cut-off exchange in the history, with a note of what was done, for the next question", async () => {
+    const earlier: ModelMessage[] = [{ role: "user", text: "first" }, { role: "assistant", turn: turn("Hi.") }];
+    const writing = Array.from({ length: MAX_TOOL_CALLS }, (_, i) =>
+      asks(call(`w${i}`, { track: "Drums", start_bar: i + 1, end_bar: i + 1 }, "write_notes")),
+    );
+    const writeNotes: Tool = { ...echoTool(), spec: { ...echoTool().spec, name: "write_notes" } };
+    const provider = createScriptedProvider(...writing, says("Carrying on."));
+    const setup = { provider, tools: [writeNotes], system: SYSTEM };
+
+    const cutOff = await ask(setup, earlier, "make me a track", () => {});
+    await ask(setup, cutOff.history, "carry on", () => {});
+
+    const work = { steps: MAX_TOOL_CALLS, written: [{ track: "Drums", bars: [{ start: 1, end: MAX_TOOL_CALLS }] }], empty: [] };
+    expect(cutOff.outcome).toEqual({ status: "gaveUp", work });
+    const sentNext = provider.requests.at(-1)?.messages ?? [];
+    expect(sentNext.slice(0, 3)).toEqual([...earlier, { role: "user", text: "make me a track" }]);
+    expect(sentNext.filter((m) => m.role === "toolResults")).toHaveLength(MAX_TOOL_CALLS);
+    expect(sentNext.slice(-2)).toEqual([
+      { role: "user", text: cutOffNote(work) },
+      { role: "user", text: "carry on" },
+    ]);
   });
 
   it("allows 40 tool calls a question", () => {
@@ -186,7 +209,7 @@ describe("turns that must not be acted on", () => {
 
     expect(ran).toHaveLength(MAX_TOOL_CALLS);
     expect(provider.requests).toHaveLength(rounds.length);
-    expect(result.outcome).toEqual({ status: "gaveUp" });
+    expect(result.outcome).toMatchObject({ status: "gaveUp" });
   });
 
   it("runs every call of the round that crosses the cap, then stops", async () => {
@@ -199,7 +222,7 @@ describe("turns that must not be acted on", () => {
 
     expect(ran).toHaveLength(MAX_TOOL_CALLS + 3);
     expect(provider.requests).toHaveLength(MAX_TOOL_CALLS - 1);
-    expect(result.outcome).toEqual({ status: "gaveUp" });
+    expect(result.outcome).toMatchObject({ status: "gaveUp" });
   });
 
   it("lets a provider failure through to the caller", async () => {

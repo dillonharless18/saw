@@ -1,0 +1,105 @@
+import type { ModelMessage, ToolCall, ToolResult } from "./provider";
+
+export interface BarSpan {
+  start: number;
+  end: number;
+}
+
+export interface TrackWritten {
+  track: string;
+  bars: BarSpan[];
+}
+
+export interface WorkDone {
+  steps: number;
+  written: TrackWritten[];
+  empty: string[];
+}
+
+interface Ran {
+  call: ToolCall;
+  result: ToolResult | undefined;
+}
+
+type Input = Record<string, unknown>;
+
+const inputOf = (call: ToolCall): Input => (call.input ?? {}) as Input;
+
+function callsRan(exchange: readonly ModelMessage[]): Ran[] {
+  const results = exchange.flatMap((message) => (message.role === "toolResults" ? message.results : []));
+  const calls = exchange.flatMap((message) => (message.role === "assistant" ? message.turn.toolCalls : []));
+  return calls
+    .map((call) => ({ call, result: results.find((result) => result.callId === call.id) }))
+    .filter((ran) => ran.result !== undefined);
+}
+
+const succeeded = (name: string) => (ran: Ran) => ran.call.name === name && ran.result?.isError === false;
+
+function merged(spans: readonly BarSpan[]): BarSpan[] {
+  const sorted = [...spans].sort((a, b) => a.start - b.start);
+  return sorted.reduce<BarSpan[]>((joined, span) => {
+    const last = joined.at(-1);
+    if (last && span.start <= last.end + 1) return [...joined.slice(0, -1), { start: last.start, end: Math.max(last.end, span.end) }];
+    return [...joined, span];
+  }, []);
+}
+
+function writtenBy(ran: readonly Ran[]): TrackWritten[] {
+  const writes = ran.filter(succeeded("write_notes")).map(({ call }) => inputOf(call));
+  const tracks = [...new Set(writes.map((write) => String(write.track)))];
+  return tracks.map((track) => ({
+    track,
+    bars: merged(writes.filter((write) => write.track === track).map((write) => ({ start: Number(write.start_bar), end: Number(write.end_bar) }))),
+  }));
+}
+
+const ADDED = /Added the track ("(?:[^"\\]|\\.)*")/;
+
+function nameAdded(content: string): string | null {
+  const quoted = ADDED.exec(content)?.[1];
+  return quoted === undefined ? null : (JSON.parse(quoted) as string);
+}
+
+const addsAnInstrumentTrack = (ran: Ran) => inputOf(ran.call).operation === "add" && inputOf(ran.call).sound !== "audio";
+
+function tracksAdded(ran: readonly Ran[]): string[] {
+  return ran
+    .filter(succeeded("change_track"))
+    .filter(addsAnInstrumentTrack)
+    .map((added) => nameAdded(added.result?.content ?? ""))
+    .filter((name): name is string => name !== null);
+}
+
+export function workDoneIn(exchange: readonly ModelMessage[]): WorkDone {
+  const ran = callsRan(exchange);
+  const written = writtenBy(ran);
+  const writtenOn = new Set(written.map((w) => w.track));
+  return { steps: ran.length, written, empty: tracksAdded(ran).filter((track) => !writtenOn.has(track)) };
+}
+
+export function barsInWords(bars: readonly BarSpan[]): string {
+  const spans = bars.map(({ start, end }) => (start === end ? `${start}` : `${start} to ${end}`));
+  const word = bars.length === 1 && bars[0].start === bars[0].end ? "bar" : "bars";
+  return `${word} ${spans.join(" and ")}`;
+}
+
+const quoted = (name: string) => JSON.stringify(name);
+
+function wroteInNote(written: readonly TrackWritten[]): string {
+  if (written.length === 0) return "";
+  const each = written.map(({ track, bars }) => `${quoted(track)} ${barsInWords(bars)}`);
+  return ` You wrote ${each.join("; ")}. Your proposal is still open: the user has not accepted it yet.`;
+}
+
+const emptyInNote = (empty: readonly string[]) =>
+  empty.length === 0 ? "" : ` These tracks you added have no notes yet: ${empty.map(quoted).join(", ")}.`;
+
+export function cutOffNote(work: WorkDone): string {
+  return (
+    `(You were stopped after ${work.steps} tool calls, the most one question can use, before you answered.` +
+    wroteInNote(work.written) +
+    emptyInNote(work.empty) +
+    " If the user asks you to carry on, continue from where you stopped: do not redo what is done, and what you write" +
+    " now joins the open proposal.)"
+  );
+}

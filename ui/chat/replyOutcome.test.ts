@@ -5,7 +5,7 @@ import {
   CUT_OFF_NOTICE,
   EMPTY_REPLY,
   failureSaid,
-  GAVE_UP_NOTICE,
+  cutOffNotice,
   outcomeSaid,
   REFUSED_NOTICE,
   STOPPED_NOTICE,
@@ -39,9 +39,37 @@ describe("what the panel says when a reply ends", () => {
     expect(outcomeSaid({ status: "truncated", text: "" }, "")).toEqual([{ from: "notice", text: CUT_OFF_NOTICE }]);
   });
 
-  it("says Claude declined, or kept reading without answering", () => {
+  it("says Claude declined", () => {
     expect(outcomeSaid({ status: "refused" }, "")).toEqual([{ from: "notice", text: REFUSED_NOTICE }]);
-    expect(outcomeSaid({ status: "gaveUp" }, "")).toEqual([{ from: "notice", text: GAVE_UP_NOTICE }]);
+  });
+
+  it("says what Claude did before it was stopped at the cap, and offers to carry on", () => {
+    const work = { steps: 40, written: [{ track: "Drums", bars: [{ start: 1, end: 40 }] }], empty: ["Bass", "Keys", "Pad"] };
+
+    expect(outcomeSaid({ status: "gaveUp", work }, "")).toEqual([{ from: "notice", text: cutOffNotice(work), offersCarryOn: true }]);
+  });
+});
+
+describe("the notice at the cap", () => {
+  it("names the tracks and bars written and the tracks left empty", () => {
+    expect(
+      cutOffNotice({ steps: 40, written: [{ track: "Drums", bars: [{ start: 1, end: 40 }] }], empty: ["Bass", "Keys", "Pad"] }),
+    ).toBe("Claude stopped after 40 steps. It wrote Drums, bars 1 to 40. Bass, Keys and Pad are still empty.");
+  });
+
+  it("lists several tracks written, each with its bars, and one empty track", () => {
+    const written = [
+      { track: "Drums", bars: [{ start: 1, end: 8 }, { start: 17, end: 24 }] },
+      { track: "Bass", bars: [{ start: 3, end: 3 }] },
+    ];
+
+    expect(cutOffNotice({ steps: 43, written, empty: ["Pad"] })).toBe(
+      "Claude stopped after 43 steps. It wrote Drums, bars 1 to 8 and 17 to 24; Bass, bar 3. Pad is still empty.",
+    );
+  });
+
+  it("says only that it stopped when it wrote nothing and left nothing empty", () => {
+    expect(cutOffNotice({ steps: 40, written: [], empty: [] })).toBe("Claude stopped after 40 steps, before it finished.");
   });
 });
 

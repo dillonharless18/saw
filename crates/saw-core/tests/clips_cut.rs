@@ -1,14 +1,10 @@
 mod common;
 
-use common::{clip_ids_in_list_order, four_four_bars_long, heard_from, intro_fill_and_chorus_holding, lengthened, placed, quarter_note, saved_json, ticks_heard_from, IntroFillAndChorus, BAR, C4, E4, G4, QUARTER};
+use common::{clip_ids_in_list_order, four_four_bars_long, heard_from, intro_fill_and_chorus_holding, lengthened, placed, quarter_note, saved_json, ticks_heard_from, IntroFillAndChorus, BAR, BAR_6, BAR_9, C4, E4, EIGHT_BARS, FOUR_BARS, G4, QUARTER};
 use saw_core::{Clip, ClipChange, ClipEdge, ClipId, ClipPlacement, Command, NoteRef, Project, Session, TrackId, Transform, TransformError, TransformTarget};
 
-const FOUR_BARS: u64 = 4 * BAR;
-const EIGHT_BARS: u64 = 8 * BAR;
 const BAR_3: u64 = 2 * BAR;
 const BAR_5: u64 = 4 * BAR;
-const BAR_6: u64 = 5 * BAR;
-const BAR_9: u64 = 8 * BAR;
 const BAR_10: u64 = 9 * BAR;
 const BAR_13: u64 = 12 * BAR;
 const BAR_7: u64 = 6 * BAR;

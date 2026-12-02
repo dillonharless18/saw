@@ -1,18 +1,14 @@
 mod common;
 
-use common::{intro_fill_and_chorus_holding, newest_set_aside, open_proposal_on, placed, quarter_note, saved_json, IntroFillAndChorus, BAR, C4, E4, G4, QUARTER};
+use common::{intro_fill_and_chorus_holding, newest_set_aside, open_proposal_on, placed, quarter_note, saved_json, IntroFillAndChorus, BAR, BAR_6, BAR_9, C4, E4, EIGHT_BARS, FOUR_BARS, G4, QUARTER};
 use saw_core::{ClipChange, ClipId, Command, HandStep, Project, TrackId, WhySetAside};
 
 const PROJECT_END: u64 = 16 * BAR;
 const ONE_BAR: u64 = BAR;
 const TWO_BARS: u64 = 2 * BAR;
-const FOUR_BARS: u64 = 4 * BAR;
-const EIGHT_BARS: u64 = 8 * BAR;
 const BAR_3: u64 = 2 * BAR;
 const BAR_5: u64 = 4 * BAR;
-const BAR_6: u64 = 5 * BAR;
 const BAR_7: u64 = 6 * BAR;
-const BAR_9: u64 = 8 * BAR;
 const BAR_11: u64 = 10 * BAR;
 const BAR_13: u64 = 12 * BAR;
 

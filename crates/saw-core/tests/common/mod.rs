@@ -52,6 +52,10 @@ pub fn project_with(notes: Vec<Note>) -> (Project, TrackId) {
 }
 
 pub const INTRO_FILL_AND_CHORUS_BARS: u32 = 16;
+pub const FOUR_BARS: u64 = 4 * BAR;
+pub const EIGHT_BARS: u64 = 8 * BAR;
+pub const BAR_6: u64 = 5 * BAR;
+pub const BAR_9: u64 = 8 * BAR;
 
 pub struct IntroFillAndChorus {
     pub session: Session,
@@ -64,12 +68,12 @@ pub struct IntroFillAndChorus {
 pub fn intro_fill_and_chorus_holding(intro: Vec<Note>, fill: Vec<Note>, chorus: Vec<Note>) -> IntroFillAndChorus {
     let mut project = four_four_bars_long(INTRO_FILL_AND_CHORUS_BARS);
     let track = project.add_track("Keys");
-    let intro = project.add_clip(Clip::midi(4 * BAR, intro).named("Intro"));
+    let intro = project.add_clip(Clip::midi(FOUR_BARS, intro).named("Intro"));
     let fill = project.add_clip(Clip::midi(BAR, fill).named("Fill"));
-    let chorus = project.add_clip(Clip::midi(8 * BAR, chorus).named("Chorus"));
+    let chorus = project.add_clip(Clip::midi(EIGHT_BARS, chorus).named("Chorus"));
     project.place_clip(track, intro, 0);
-    project.place_clip(track, fill, 5 * BAR);
-    project.place_clip(track, chorus, 8 * BAR);
+    project.place_clip(track, fill, BAR_6);
+    project.place_clip(track, chorus, BAR_9);
     IntroFillAndChorus { session: Session::new(project), track, intro, fill, chorus }
 }
 

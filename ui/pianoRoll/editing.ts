@@ -112,8 +112,9 @@ function resizeOutcome(notes: NoteRef[], deltaTicks: number): GestureOutcome {
   return deltaTicks === 0 ? null : { edit: { type: "resizeNotes", notes, deltaTicks } };
 }
 
-function drawOutcome(drawn: NoteLike | null | undefined, project: Editing): GestureOutcome {
+function drawOutcome(drawn: NoteLike | null | undefined, project: Editing, rows: Rows): GestureOutcome {
   if (project.trackId === null || !drawn) return null;
+  if (wouldDoubleAPadsHit(rows, project.notes, drawn.pitch, drawn.startTick)) return null;
   return { edit: newNote(project.trackId, drawn.pitch, drawn.startTick, drawn.durationTicks) };
 }
 
@@ -155,7 +156,7 @@ export function gestureOutcome(
   grid: number,
 ): GestureOutcome {
   const effect = dragPreview(done, project, vp, grid);
-  if (done.kind === "draw") return drawOutcome(effect.draw, project);
+  if (done.kind === "draw") return drawOutcome(effect.draw, project, vp.rows);
   const clicked = isClick(done);
   if (clicked && done.grabbed) return { select: [refOf(done.grabbed)] };
   if (effect.move) return moveOutcome(done.notes.map(refOf), effect.move);

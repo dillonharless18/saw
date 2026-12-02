@@ -347,6 +347,24 @@ describe("what a finished gesture does", () => {
         edit: { type: "addNote", trackId: 1, pitch: SNARE, startTick: 480, durationTicks: EIGHTH, velocity: 100 },
       });
     });
+
+    const pencilClickJustPastTheSnareAt480 = gesture("draw", { x: 80, y: 10 }, { x: 80, y: 10 });
+    const pencilDragFromJustPastTheSnareAt480 = gesture("draw", { x: 80, y: 10 }, { x: 160, y: 10 });
+
+    it("draws nothing with the pencil, clicked or dragged, from inside an eighth that starts where that pad already has a hit", () => {
+      const withSnareAt480 = { ...project, notes: [hit(SNARE, 480)] };
+
+      expect(gestureOutcome(pencilClickJustPastTheSnareAt480, withSnareAt480, [], steps, EIGHTH)).toBeNull();
+      expect(gestureOutcome(pencilDragFromJustPastTheSnareAt480, withSnareAt480, [], steps, EIGHTH)).toBeNull();
+    });
+
+    it("still draws with the pencil when that pad's hit in the eighth starts later, or the hit on that moment is another pad's", () => {
+      const notOnThisPadsMoment = { ...project, notes: [hit(SNARE, 720), hit(KICK, 480)] };
+
+      expect(gestureOutcome(pencilClickJustPastTheSnareAt480, notOnThisPadsMoment, [], steps, EIGHTH)).toEqual({
+        edit: { type: "addNote", trackId: 1, pitch: SNARE, startTick: 480, durationTicks: EIGHTH, velocity: 100 },
+      });
+    });
   });
 
   it("still adds a note on a piano roll where a note of that pitch starts on the same moment", () => {
@@ -354,6 +372,15 @@ describe("what a finished gesture does", () => {
     const justPastNoteAOnItsQuarter = gesture("box", { x: 150, y: 230 }, { x: 150, y: 230 }, { clicks: 2 });
 
     expect(gestureOutcome(justPastNoteAOnItsQuarter, project, [], view, QUARTER)).toEqual({
+      edit: { type: "addNote", trackId: 1, pitch: a.pitch, startTick: a.startTick, durationTicks: QUARTER, velocity: 100 },
+    });
+  });
+
+  it("still draws a note with the pencil on a piano roll where a note of that pitch starts on the same moment", () => {
+    const QUARTER = 4 * SIXTEENTH;
+    const pencilJustPastNoteAOnItsQuarter = gesture("draw", { x: 150, y: 230 }, { x: 150, y: 230 });
+
+    expect(gestureOutcome(pencilJustPastNoteAOnItsQuarter, project, [], view, QUARTER)).toEqual({
       edit: { type: "addNote", trackId: 1, pitch: a.pitch, startTick: a.startTick, durationTicks: QUARTER, velocity: 100 },
     });
   });

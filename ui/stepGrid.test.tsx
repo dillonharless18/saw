@@ -270,6 +270,18 @@ describe("the Grid setting", () => {
     expect(bridge.batches).toEqual([]);
   });
 
+  it("draws no second hit on a pad's moment with the pencil: a press just past a hit, inside its eighth, sends nothing", async () => {
+    const { bridge, canvas } = await renderDrums();
+    await setGrid(EIGHTH);
+    await pressKey("p");
+
+    const emptyGridJustPastKick4 = middleOfCell(5, KICK);
+    await click(canvas, emptyGridJustPastKick4, { detail: 1 });
+
+    expect(bridge.commands).toEqual([]);
+    expect(bridge.batches).toEqual([]);
+  });
+
   it("still adds a hit there on a pad with no hit on that moment, though other pads have one", async () => {
     const { bridge, canvas } = await renderDrums();
     await setGrid(EIGHTH);

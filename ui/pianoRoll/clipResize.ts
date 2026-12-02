@@ -2,9 +2,13 @@ import type { ClipId, ClipView, ResizeClip, Tick } from "../bridge";
 import { clamp } from "./extent";
 import type { TimeAxis } from "./geometry";
 
-export interface Resizing {
-  clipId: ClipId;
+export interface Edges {
+  startTick: Tick;
   endTick: Tick;
+}
+
+export interface Resizing extends Edges {
+  clipId: ClipId;
 }
 
 type Placed = Pick<ClipView, "startTick" | "lengthTicks" | "endTick">;
@@ -15,20 +19,31 @@ const atAnEndItHas = (clip: Placed, endTick: Tick) => endTick === clip.endTick |
 
 const firstBarLineAfter = (tick: Tick, ticksPerBar: Tick): Tick => (Math.floor(tick / ticksPerBar) + 1) * ticksPerBar;
 
+const lastBarLineBefore = (tick: Tick, ticksPerBar: Tick): Tick => (Math.ceil(tick / ticksPerBar) - 1) * ticksPerBar;
+
+const ticksDragged = (travelPx: number, axis: TimeAxis): Tick => (travelPx * (axis.endTick - axis.startTick)) / axis.width;
+
+const nearestBarLine = (tick: Tick, ticksPerBar: Tick): Tick => Math.round(tick / ticksPerBar) * ticksPerBar;
+
 export function resizedEnd(clip: Placed, travelPx: number, axis: TimeAxis, ticksPerBar: Tick, lengthTicks: Tick): Tick {
-  const ticksPerPx = (axis.endTick - axis.startTick) / axis.width;
-  const dragged = clip.endTick + travelPx * ticksPerPx;
   const shortest = firstBarLineAfter(clip.startTick, ticksPerBar);
-  return clamp(Math.round(dragged / ticksPerBar) * ticksPerBar, shortest, Math.max(shortest, lengthTicks));
+  return clamp(nearestBarLine(clip.endTick + ticksDragged(travelPx, axis), ticksPerBar), shortest, Math.max(shortest, lengthTicks));
 }
 
-export function resizeDrop(clip: Pick<ClipView, "id"> & Placed, endTick: Tick): ResizeClip | null {
-  return atAnEndItHas(clip, endTick) ? null : { type: "resizeClip", clipId: clip.id, endTick };
+export function resizedStart(clip: Placed, travelPx: number, axis: TimeAxis, ticksPerBar: Tick): Tick {
+  const latest = Math.max(0, lastBarLineBefore(clip.endTick, ticksPerBar));
+  return clamp(nearestBarLine(clip.startTick + ticksDragged(travelPx, axis), ticksPerBar), 0, latest);
 }
 
-const resizedTo = (clip: ClipView, endTick: Tick): ClipView => ({ ...clip, lengthTicks: endTick - clip.startTick, endTick });
+export function resizeDrop(clip: Pick<ClipView, "id"> & Placed, { startTick, endTick }: Edges): ResizeClip | null {
+  const endKept = atAnEndItHas(clip, endTick);
+  if (endKept && startTick === clip.startTick) return null;
+  return { type: "resizeClip", clipId: clip.id, startTick, endTick: endKept ? fullEnd(clip) : endTick };
+}
+
+const resizedTo = (clip: ClipView, { startTick, endTick }: Edges): ClipView => ({ ...clip, startTick, lengthTicks: endTick - startTick, endTick });
 
 export function clipsWhileResizing(clips: readonly ClipView[], resizing: Resizing | null): readonly ClipView[] {
   if (!resizing) return clips;
-  return clips.map((clip) => (clip.id === resizing.clipId ? resizedTo(clip, resizing.endTick) : clip));
+  return clips.map((clip) => (clip.id === resizing.clipId ? resizedTo(clip, resizing) : clip));
 }

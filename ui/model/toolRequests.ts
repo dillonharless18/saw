@@ -245,7 +245,7 @@ export function changeClipRequest(input: unknown): Checked<ClipChange> {
         `and name (not empty), delete with track and bar (any bar the clip plays), move with track, bar (any bar the clip ` +
         `plays) and to_bar (a whole number from 1, the bar its first bar moves to), duplicate with track, bar (any bar the ` +
         `clip plays) and to_bar (the copy's first bar, or 0 for straight after the clip), resize with track, bar (any bar ` +
-        `the clip plays), end_bar (its new last bar, or 0 to keep its end) and start_bar (0, keeping where it starts), or ` +
+        `the clip plays), start_bar (its new first bar, or 0 to keep its start) and end_bar (its new last bar, or 0 to keep its end), or ` +
         `create with track, start_bar and ` +
         `end_bar (whole numbers from 1, the end not before the start) and name ("" for the track's name).`,
     );

@@ -238,21 +238,23 @@ describe("what Claude is told about the clips it changes", () => {
     expect(SYSTEM_PROMPT).toContain("Split, rename, move, duplicate, resize or create a clip only when the user asks for it");
   });
 
-  it("resizes a clip from its end, saying that shortening hides notes and lengthening cuts, only when asked", () => {
-    expect(SYSTEM_PROMPT).toContain("It also resizes a clip (resize): end_bar is the clip's new last bar, and start_bar is 0");
-    expect(SYSTEM_PROMPT).toContain("Shortening a clip hides its notes past the new end; they are not deleted, and lengthening it again brings them back");
-    expect(SYSTEM_PROMPT).toContain("A clip lengthened over the start of another trims that one");
-    expect(SYSTEM_PROMPT).toContain("never lengthen a clip over another unless the user asked for that");
+  it("resizes a clip from either edge, saying that trimming hides notes, notes stay where they sound, and resizing cuts, only when asked", () => {
+    expect(SYSTEM_PROMPT).toContain("It also resizes a clip (resize): start_bar is the clip's new first bar and end_bar its new last bar, 0 keeping that edge");
+    expect(SYSTEM_PROMPT).toContain("Its notes stay on the bars and beats they sound at: resizing never moves a note.");
+    expect(SYSTEM_PROMPT).toContain("Shortening a clip hides its notes past the new end, and starting it later hides its notes before the new start; they are not deleted");
+    expect(SYSTEM_PROMPT).toContain("A clip lengthened over the start of another trims that one, a clip started earlier over the end of the previous one shortens that one");
+    expect(SYSTEM_PROMPT).toContain("never resize a clip over another unless the user asked for that");
   });
 
   it("tells Claude in the tool what a resize changes", () => {
     const { spec } = changeClipTool(createFakeBridge(), () => {});
     const schema = JSON.stringify(spec.inputSchema);
 
-    expect(spec.description).toContain("resize: move where the clip a track plays in a bar ends, so its last bar is end_bar");
-    expect(spec.description).toContain("shortening it hides its notes past the new end, not deleting them");
+    expect(spec.description).toContain("resize: move where the clip a track plays in a bar starts, ends, or both in one call");
+    expect(spec.description).toContain("every note stays on the bar and beat it sounds at");
+    expect(spec.description).toContain("starting it later hides its notes before the new start, not deleting them");
     expect(schema).toContain("For resize: the clip's new last bar, included, not before its first, or 0 to keep its end.");
-    expect(schema).toContain("For resize: 0, keeping where the clip starts.");
+    expect(schema).toContain("For resize: the clip's new first bar, not after its last, or 0 to keep its start.");
   });
 
   it("tells Claude in the tool what a duplicate makes and where", () => {

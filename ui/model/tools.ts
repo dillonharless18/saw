@@ -461,9 +461,11 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip">, onApplied: (r
         "duplicate: copy the clip a track plays in a bar, with its name and notes, onto its track so the copy's first bar is " +
         "to_bar, or straight after the clip when to_bar is 0; an independent copy, whose notes change apart from the clip's, " +
         "and it cuts the clips it lands on as a move does. copy_bars stays the tool for copying a section across every track. " +
-        "resize: move where the clip a track plays in a bar ends, so its last bar is end_bar, keeping where it starts; " +
-        "shortening it hides its notes past the new end, not deleting them, and lengthening it again brings them back; " +
-        "lengthened over the start of another clip, it trims that clip, and over all of another it takes that one out, as a move does. " +
+        "resize: move where the clip a track plays in a bar starts, ends, or both in one call, so its first bar is start_bar " +
+        "and its last bar is end_bar, 0 keeping that edge where it is; every note stays on the bar and beat it sounds at. " +
+        "Shortening it hides its notes past the new end, and starting it later hides its notes before the new start, not " +
+        "deleting them, and moving that edge back brings them back; lengthened over another clip, or started earlier over " +
+        "the previous one, it cuts that clip as a move does. " +
         "The result has a line for each clip cut: say " +
         "what was cut. Never move a clip over another to make room unless the user asked for that. A move must start " +
         "inside the project; notes it carries past the project's end are kept but not heard. A new clip must lie " +
@@ -482,7 +484,7 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip">, onApplied: (r
               "split: cut the clip into two at the start of bar. rename: give the clip playing in bar the name. delete: " +
               "remove the clip playing in bar, with its notes. move: move the clip playing in bar so its first bar is to_bar. " +
               "duplicate: copy the clip playing in bar to to_bar, or straight after it. " +
-              "resize: make the clip playing in bar end at the end of end_bar. " +
+              "resize: make the clip playing in bar start at start_bar and end at the end of end_bar. " +
               "create: make an empty clip over start_bar to end_bar.",
           },
           track: {
@@ -509,7 +511,7 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip">, onApplied: (r
           },
           start_bar: {
             type: "integer",
-            description: "For create: the new clip's first bar, counted from 1. For resize: 0, keeping where the clip starts. Otherwise 0.",
+            description: "For create: the new clip's first bar, counted from 1. For resize: the clip's new first bar, not after its last, or 0 to keep its start. Otherwise 0.",
           },
           end_bar: {
             type: "integer",

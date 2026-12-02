@@ -122,6 +122,7 @@ pub enum Command {
     },
     ResizeClip {
         clip: ClipId,
+        start_tick: u64,
         end_tick: u64,
     },
     CreateClip {
@@ -464,6 +465,10 @@ fn hidden_words(hidden: usize, in_bars: &str, ending: &str) -> String {
 fn heard_again_words(notes: usize, in_bars: &str) -> String {
     let verb = if notes == 1 { "is" } else { "are" };
     format!("{} in {in_bars} {verb} heard again", its_notes(notes))
+}
+
+fn heard_again_or_nothing(notes: usize, in_bars: &BarSpan) -> String {
+    if notes == 0 { String::new() } else { format!("; {}", heard_again_words(notes, &span_words(in_bars))) }
 }
 
 fn bars_without_the_word(span: &BarSpan) -> String {
@@ -825,7 +830,7 @@ impl Project {
             Command::DeleteClip { clip } => self.delete_clip(clip),
             Command::MoveClip { clip, start_tick } => self.move_clip(clip, start_tick),
             Command::DuplicateClip { clip, start_tick } => self.duplicate_clip(clip, start_tick),
-            Command::ResizeClip { clip, end_tick } => self.resize_clip(clip, end_tick),
+            Command::ResizeClip { clip, start_tick, end_tick } => self.resize_clip(clip, start_tick..end_tick),
             Command::CreateClip { track, start_tick, end_tick, name } => self.create_clip(track, start_tick..end_tick, &name),
             Command::FillGaps { track, start_tick, end_tick } => self.fill_gaps(track, start_tick..end_tick),
         }
@@ -1106,29 +1111,44 @@ impl Project {
         Ok((copy, ids))
     }
 
-    fn resize_clip(&mut self, clip: ClipId, end_tick: u64) -> Result<Applied, CommandError> {
-        let resizing = self.resizing(clip, end_tick)?;
+    fn resize_clip(&mut self, clip: ClipId, to: Range<u64>) -> Result<Applied, CommandError> {
+        let resizing = self.resizing(clip, to)?;
         let index = self.track_index(resizing.track)?;
         let parts_after = self.fresh_clip_ids(parts_added(&resizing.cuts))?;
         let (placements, cut_clips) = self.after_cuts(&self.tracks[index], &resizing.cuts, parts_after.clone());
-        let new_length = resizing.to.end - resizing.to.start;
-        let resized = self.played_over(resizing.from, |clip_ticks| clip_ticks.start..clip_ticks.start + new_length);
+        let (placed, resized) = self.resized(&resizing);
+        let placements = with_placements_in_order(&without_placement(&placements, resizing.from), &[placed]);
         let clips = in_the_order_to_apply(std::iter::once(resized).chain(cut_clips).collect(), &parts_after);
         self.restore_clips(vec![(resizing.track, placements)], clips)
     }
 
-    pub(crate) fn resizing(&self, clip: ClipId, end_tick: u64) -> Result<Resizing, CommandError> {
+    fn resized(&self, resizing: &Resizing) -> (ClipPlacement, MaybeClipAt) {
+        let Resizing { from, to, .. } = resizing;
+        let (place, clip) = self.place_and_clip(from.clip);
+        let (offset_ticks, notes_later_by) = match (from.offset_ticks + to.start).checked_sub(from.start_tick) {
+            Some(offset_ticks) => (offset_ticks, 0),
+            None => (0, from.start_tick - to.start - from.offset_ticks),
+        };
+        let placed = ClipPlacement { start_tick: to.start, offset_ticks, ..*from };
+        let resized = Clip { length_ticks: to.end - to.start, ..clip.with_notes_later_by(notes_later_by) };
+        (placed, (place, from.clip, Some(resized)))
+    }
+
+    pub(crate) fn resizing(&self, clip: ClipId, to: Range<u64>) -> Result<Resizing, CommandError> {
         let (track, from) = self.placed_where(clip).ok_or(CommandError::UnknownClip(clip))?;
         let played = self.ticks_played_by(from);
-        if end_tick <= played.start {
+        if to.end <= to.start {
             return Err(CommandError::NoClipSpan);
         }
-        if end_tick > played.end && end_tick > self.length_ticks() {
-            return Err(CommandError::EndsPastTheEnd { bar: self.bars_of(played.start..end_tick).last, length_bars: self.length_bars });
+        if to.end > played.end && to.end > self.length_ticks() {
+            return Err(CommandError::EndsPastTheEnd { bar: self.bars_of(to.clone()).last, length_bars: self.length_bars });
+        }
+        if to.start != played.start && to.start >= self.length_ticks() {
+            return Err(self.starts_past_the_end(to.start));
         }
         let on = &self.tracks[self.track_index(track)?];
-        let cuts = cuts_under(&self.placed_on(on), played.start..end_tick, from).map_err(|its_own| self.covers_itself(on, from, from, its_own))?;
-        Ok(Resizing { track, from, to: played.start..end_tick, played, cuts })
+        let cuts = cuts_under(&self.placed_on(on), to.clone(), from).map_err(|its_own| self.covers_itself(on, from, from, its_own))?;
+        Ok(Resizing { track, from, played, to, cuts })
     }
 
     fn create_clip(&mut self, track: TrackId, span: Range<u64>, name: &str) -> Result<Applied, CommandError> {
@@ -1265,23 +1285,35 @@ impl Project {
         }
     }
 
-    pub(crate) fn resized_in_words(&self, resizing: &Resizing, track: &str) -> String {
-        let Some(clip) = self.clip(resizing.from.clip) else { return String::new() };
-        let Resizing { played, to, .. } = resizing;
-        let clip_tick = |tick: u64| resizing.from.offset_ticks + (tick - played.start);
-        let shortened = to.end < played.end;
-        let (way, changed) = if shortened { ("Shortened", to.end..played.end) } else { ("Lengthened", played.end..to.end) };
-        let notes = clip.notes_starting_within(clip_tick(changed.start)..clip_tick(changed.end));
-        let in_bars = span_words(&self.bars_of(changed));
-        let notes_words = if shortened {
-            format!("; {}", hidden_words(notes, &in_bars, ", not deleted"))
-        } else if notes == 0 {
-            String::new()
-        } else {
-            format!("; {}", heard_again_words(notes, &in_bars))
-        };
-        let to = span_words(&self.bars_of(to.clone()));
-        format!("{way} {} on {} to {to}{notes_words}", quoted_name(clip.name()), quoted_name(track))
+    pub(crate) fn resized_in_words(&self, resizing: &Resizing, track: &str) -> Vec<String> {
+        let Some(clip) = self.clip(resizing.from.clip) else { return Vec::new() };
+        let Resizing { from, played, to, .. } = resizing;
+        let named = format!("{} on {}", quoted_name(clip.name()), quoted_name(track));
+        let clip_ticks = |ticks: Range<u64>| (from.offset_ticks + ticks.start).saturating_sub(played.start)..(from.offset_ticks + ticks.end).saturating_sub(played.start);
+        let notes_in = |ticks: &Range<u64>| clip.notes_starting_within(clip_ticks(ticks.clone()));
+        let start_line = (to.start != played.start).then(|| {
+            let start_bar = self.bars_of(to.clone()).first;
+            if to.start > played.start {
+                let hidden = played.start..to.start;
+                let in_bars = span_words(&self.bars_of(hidden.clone()));
+                format!("Trimmed {named} to start at bar {start_bar}; {}", hidden_words(notes_in(&hidden), &in_bars, ", not deleted"))
+            } else {
+                let heard = to.start..played.start;
+                format!("Extended {named} to start at bar {start_bar}{}", heard_again_or_nothing(notes_in(&heard), &self.bars_of(heard.clone())))
+            }
+        });
+        let end_line = (to.end != played.end).then(|| {
+            let to_words = span_words(&self.bars_of(to.clone()));
+            if to.end < played.end {
+                let hidden = to.end..played.end;
+                let in_bars = span_words(&self.bars_of(hidden.clone()));
+                format!("Shortened {named} to {to_words}; {}", hidden_words(notes_in(&hidden), &in_bars, ", not deleted"))
+            } else {
+                let heard = played.end..to.end;
+                format!("Lengthened {named} to {to_words}{}", heard_again_or_nothing(notes_in(&heard), &self.bars_of(heard.clone())))
+            }
+        });
+        start_line.into_iter().chain(end_line).collect()
     }
 
     fn bars_within(&self, placement: ClipPlacement, clip_ticks: Range<u64>) -> BarSpan {
@@ -1691,7 +1723,9 @@ impl Project {
             Command::RenameClip { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == clip_name_as_given(name)),
             Command::RestoreClipName { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == name),
             Command::MoveClip { clip, start_tick } => self.placed_where(*clip).is_some_and(|(_, placed)| placed.start_tick == *start_tick),
-            Command::ResizeClip { clip, end_tick } => self.placed_where(*clip).is_some_and(|(_, placed)| self.ticks_played_by(placed).end == *end_tick),
+            Command::ResizeClip { clip, start_tick, end_tick } => {
+                self.placed_where(*clip).is_some_and(|(_, placed)| self.ticks_played_by(placed) == (*start_tick..*end_tick))
+            }
             Command::FillGaps { track, start_tick, end_tick } => {
                 self.track_index(*track).is_ok_and(|index| self.gaps_on(index, *start_tick..*end_tick).is_empty())
             }

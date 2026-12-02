@@ -217,6 +217,14 @@ impl Clip {
         (first, second)
     }
 
+    pub(crate) fn with_notes_later_by(&self, ticks: u64) -> Clip {
+        let mut later = self.clone();
+        for (_, note) in later.notes_mut() {
+            note.start_tick += ticks;
+        }
+        later
+    }
+
     pub(crate) fn notes_starting_within(&self, clip_ticks: Range<u64>) -> usize {
         self.notes().iter().filter(|(_, note)| clip_ticks.contains(&note.start_tick)).count()
     }

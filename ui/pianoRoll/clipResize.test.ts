@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { clipOverBars } from "../testing/fakeBridge";
-import { clipsWhileResizing, resizeDrop, resizedEnd } from "./clipResize";
+import { clipsWhileResizing, resizeDrop, resizedEnd, resizedStart } from "./clipResize";
 
 const BAR = 3_840;
 const BEAT = BAR / 4;
@@ -15,6 +15,7 @@ const pastTheEnd = { ...clipOverBars(4, "Outro", 15, 4, BAR), endTick: LENGTH };
 const offTheBarLine = { ...clipOverBars(3, "Pickup", 9, 1, BAR), startTick: 8 * BAR + BEAT, endTick: 9 * BAR + BEAT };
 
 const endAfter = (clip: typeof verse, travelPx: number) => resizedEnd(clip, travelPx, fittedView, BAR, LENGTH);
+const startAfter = (clip: typeof verse, travelPx: number) => resizedStart(clip, travelPx, fittedView, BAR);
 
 describe("where a dragged clip end lands", () => {
   it("snaps to the nearest bar line, later or earlier", () => {
@@ -42,26 +43,83 @@ describe("where a dragged clip end lands", () => {
   });
 });
 
-describe("what letting go of a clip end sends", () => {
-  it("is one resize to the new end", () => {
-    expect(resizeDrop(verse, 6 * BAR)).toEqual({ type: "resizeClip", clipId: verse.id, endTick: 6 * BAR });
+describe("where a dragged clip start lands", () => {
+  it("snaps to the nearest bar line, later or earlier", () => {
+    expect(startAfter(chorus, 1.6 * PX_PER_BAR)).toBe(10 * BAR);
+    expect(startAfter(chorus, -1.4 * PX_PER_BAR)).toBe(7 * BAR);
+    expect(startAfter(chorus, 0.3 * PX_PER_BAR)).toBe(8 * BAR);
   });
 
-  it("is nothing where the clip already ends", () => {
-    expect(resizeDrop(verse, 4 * BAR)).toBeNull();
+  it("keeps at least the clip's last bar", () => {
+    expect(startAfter(chorus, 10 * PX_PER_BAR)).toBe(11 * BAR);
+    expect(startAfter(offTheBarLine, 3 * PX_PER_BAR)).toBe(9 * BAR);
   });
 
-  it("is nothing at the project's end for a clip that reaches past it, so its notes there are not hidden", () => {
-    expect(resizeDrop(pastTheEnd, LENGTH)).toBeNull();
-    expect(resizeDrop(pastTheEnd, 15 * BAR)).toEqual({ type: "resizeClip", clipId: pastTheEnd.id, endTick: 15 * BAR });
+  it("stops at the project's start", () => {
+    expect(startAfter(chorus, -20 * PX_PER_BAR)).toBe(0);
+  });
+
+  it("snaps an off-bar start to a bar line", () => {
+    expect(startAfter(offTheBarLine, -0.4 * PX_PER_BAR)).toBe(8 * BAR);
   });
 });
 
-describe("the clips drawn while an end is dragged", () => {
+describe("what letting go of a clip end sends", () => {
+  it("is one resize to the new end", () => {
+    expect(resizeDrop(verse, { startTick: 0, endTick: 6 * BAR })).toEqual({ type: "resizeClip", clipId: verse.id, startTick: 0, endTick: 6 * BAR });
+  });
+
+  it("is nothing where the clip already ends", () => {
+    expect(resizeDrop(verse, { startTick: 0, endTick: 4 * BAR })).toBeNull();
+  });
+
+  it("is nothing at the project's end for a clip that reaches past it, so its notes there are not hidden", () => {
+    expect(resizeDrop(pastTheEnd, { startTick: 14 * BAR, endTick: LENGTH })).toBeNull();
+    expect(resizeDrop(pastTheEnd, { startTick: 14 * BAR, endTick: 15 * BAR })).toEqual({
+      type: "resizeClip",
+      clipId: pastTheEnd.id,
+      startTick: 14 * BAR,
+      endTick: 15 * BAR,
+    });
+  });
+});
+
+describe("what letting go of a clip start sends", () => {
+  it("is one resize with only the start changed", () => {
+    expect(resizeDrop(chorus, { startTick: 10 * BAR, endTick: 12 * BAR })).toEqual({
+      type: "resizeClip",
+      clipId: chorus.id,
+      startTick: 10 * BAR,
+      endTick: 12 * BAR,
+    });
+  });
+
+  it("is nothing where the clip already starts", () => {
+    expect(resizeDrop(chorus, { startTick: 8 * BAR, endTick: 12 * BAR })).toBeNull();
+  });
+
+  it("keeps the full end of a clip that reaches past the project's end, so its notes there are not hidden", () => {
+    expect(resizeDrop(pastTheEnd, { startTick: 15 * BAR, endTick: LENGTH })).toEqual({
+      type: "resizeClip",
+      clipId: pastTheEnd.id,
+      startTick: 15 * BAR,
+      endTick: 18 * BAR,
+    });
+  });
+});
+
+describe("the clips drawn while an edge is dragged", () => {
   it("draws the dragged clip to its new end and the others as they are", () => {
-    expect(clipsWhileResizing([verse, chorus], { clipId: verse.id, endTick: 2 * BAR })).toEqual([
+    expect(clipsWhileResizing([verse, chorus], { clipId: verse.id, startTick: 0, endTick: 2 * BAR })).toEqual([
       { ...verse, lengthTicks: 2 * BAR, endTick: 2 * BAR },
       chorus,
+    ]);
+  });
+
+  it("draws the dragged clip from its new start", () => {
+    expect(clipsWhileResizing([verse, chorus], { clipId: chorus.id, startTick: 6 * BAR, endTick: 12 * BAR })).toEqual([
+      verse,
+      { ...chorus, startTick: 6 * BAR, lengthTicks: 6 * BAR, endTick: 12 * BAR },
     ]);
   });
 

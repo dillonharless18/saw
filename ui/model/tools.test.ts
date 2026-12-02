@@ -812,8 +812,26 @@ describe("the change_clip tool", () => {
     const result = await run(strictCall({ operation: "resize", track: "Bass", bar: 2, start_bar: 0, end_bar: 8 }));
 
     expect(bridge.clipChanges).toEqual([{ type: "resize", track: "Bass", bar: 2, startBar: null, endBar: 8 }]);
-    expect(applied).toEqual([['Resized the clip at bar 2 of "Bass" to end at bar 8']]);
-    expect(result).toBe('Done: Resized the clip at bar 2 of "Bass" to end at bar 8.');
+    expect(applied).toEqual([['Resized the clip at bar 2 of "Bass" keeping its start and to end at bar 8']]);
+    expect(result).toBe('Done: Resized the clip at bar 2 of "Bass" keeping its start and to end at bar 8.');
+  });
+
+  it("resizes with both start_bar and end_bar in one call, trimming the start and the end", async () => {
+    const { bridge, applied, run } = tool();
+
+    const result = await run(strictCall({ operation: "resize", track: "Pad", bar: 2, start_bar: 3, end_bar: 6 }));
+
+    expect(bridge.clipChanges).toEqual([{ type: "resize", track: "Pad", bar: 2, startBar: 3, endBar: 6 }]);
+    expect(applied).toEqual([['Resized the clip at bar 2 of "Pad" to start at bar 3 and to end at bar 6']]);
+    expect(result).toBe('Done: Resized the clip at bar 2 of "Pad" to start at bar 3 and to end at bar 6.');
+  });
+
+  it("resizes only the start when end_bar is 0", async () => {
+    const { bridge, run } = tool();
+
+    await run(strictCall({ operation: "resize", track: "Pad", bar: 1, start_bar: 3, end_bar: 0 }));
+
+    expect(bridge.clipChanges).toEqual([{ type: "resize", track: "Pad", bar: 1, startBar: 3, endBar: null }]);
   });
 
   it("resizes with every field: start_bar and end_bar given, or 0 to keep that edge, left for the core to judge", async () => {

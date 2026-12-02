@@ -388,7 +388,7 @@ export type EditCommand =
   | { type: "deleteClip"; clipId: ClipId }
   | { type: "moveClip"; clipId: ClipId; startTick: Tick }
   | { type: "duplicateClip"; clipId: ClipId; startTick: Tick }
-  | { type: "resizeClip"; clipId: ClipId; endTick: Tick }
+  | { type: "resizeClip"; clipId: ClipId; startTick: Tick; endTick: Tick }
   | { type: "createClip"; trackId: TrackId; startTick: Tick; endTick: Tick; name: string }
   | { type: "fillGaps"; trackId: TrackId; startTick: Tick; endTick: Tick };
 

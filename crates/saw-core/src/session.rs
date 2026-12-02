@@ -1043,7 +1043,6 @@ pub enum ClipChangeError {
     AlreadyStarts { clip: String, track: String, bar: u32 },
     CopyOnItself { clip: String, track: String, bar: u32 },
     AlreadyPlays { clip: String, track: String, bars: BarSpan },
-    StartStays { clip: String, track: String, bar: u32 },
     EndsBeforeItStarts { start_bar: u32, end_bar: u32 },
     Refused(CommandError),
 }
@@ -1069,12 +1068,6 @@ impl fmt::Display for ClipChangeError {
             ClipChangeError::AlreadyPlays { clip, track, bars } => {
                 write!(f, "the clip {} on {} already plays {}", quoted_name(clip), quoted_name(track), span_words(bars))
             }
-            ClipChangeError::StartStays { clip, track, bar } => write!(
-                f,
-                "a resize keeps where a clip starts, and the clip {} on {} starts at bar {bar}; give start_bar 0, or move the clip to start elsewhere",
-                quoted_name(clip),
-                quoted_name(track)
-            ),
             ClipChangeError::EndsBeforeItStarts { start_bar, end_bar } => {
                 write!(f, "a clip cannot end at bar {end_bar}, before it starts at bar {start_bar}; end it at bar {start_bar} or later")
             }
@@ -1832,22 +1825,28 @@ impl Session {
     fn resizing_clip(&self, track: &str, bar: u32, start_bar: Option<u32>, end_bar: Option<u32>) -> Result<CardedStep, ClipChangeError> {
         let placement = self.clip_asked(track, bar)?;
         let plays = self.project.bars_played_by(placement);
-        let clip = self.project.clip_name(placement.clip);
-        if start_bar.is_some_and(|start| start != plays.first) {
-            return Err(ClipChangeError::StartStays { clip, track: track.to_string(), bar: plays.first });
+        let played = self.project.ticks_played_by(placement);
+        let first = start_bar.unwrap_or(plays.first);
+        let last = end_bar.unwrap_or(plays.last);
+        if last < first {
+            return Err(ClipChangeError::EndsBeforeItStarts { start_bar: first, end_bar: last });
         }
-        let end_tick = match end_bar {
-            Some(last) if last < plays.first => return Err(ClipChangeError::EndsBeforeItStarts { start_bar: plays.first, end_bar: last }),
-            Some(last) => self.project.tick_of_bar(last + 1).expect("a bar after another counts from 1"),
-            None => self.project.ticks_played_by(placement).end,
+        let start_tick = match start_bar {
+            Some(first) => self.project.tick_of_bar(first).ok_or(ClipChangeError::NoBarZero)?,
+            None => played.start,
         };
-        let command = Command::ResizeClip { clip: placement.clip, end_tick };
+        let end_tick = match end_bar {
+            Some(last) => self.project.tick_of_bar(last + 1).expect("a bar after another counts from 1"),
+            None => played.end,
+        };
+        let command = Command::ResizeClip { clip: placement.clip, start_tick, end_tick };
         if self.project.changes_nothing(&command) {
+            let clip = self.project.clip_name(placement.clip);
             return Err(ClipChangeError::AlreadyPlays { clip, track: track.to_string(), bars: plays });
         }
-        let resizing = self.project.resizing(placement.clip, end_tick).map_err(ClipChangeError::Refused)?;
+        let resizing = self.project.resizing(placement.clip, start_tick..end_tick).map_err(ClipChangeError::Refused)?;
         Ok(CardedStep {
-            lines: self.with_cut_lines(self.project.resized_in_words(&resizing, track), &resizing.cuts),
+            lines: self.after_cut_lines(self.project.resized_in_words(&resizing, track), &resizing.cuts),
             command,
         })
     }
@@ -1880,7 +1879,11 @@ impl Session {
     }
 
     fn with_cut_lines(&self, first: String, cuts: &[Cut]) -> Vec<String> {
-        std::iter::once(first).chain(cuts.iter().map(|cut| self.project.cut_in_words(cut))).collect()
+        self.after_cut_lines(vec![first], cuts)
+    }
+
+    fn after_cut_lines(&self, lines: Vec<String>, cuts: &[Cut]) -> Vec<String> {
+        lines.into_iter().chain(cuts.iter().map(|cut| self.project.cut_in_words(cut))).collect()
     }
 
     fn splitting_clip(&self, track: &str, bar: u32) -> Result<CardedStep, ClipChangeError> {

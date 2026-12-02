@@ -16,6 +16,7 @@ export interface ClipStripProps {
   drawing: TickRange | null;
   proposed: readonly TickRange[];
   onPress(clip: ClipId, event: React.MouseEvent<HTMLElement>): void;
+  onPressStart(clip: ClipId, event: React.MouseEvent<HTMLElement>): void;
   onPressEnd(clip: ClipId, event: React.MouseEvent<HTMLElement>): void;
   onPressEmpty(event: React.MouseEvent<HTMLElement>): void;
   onRename(clip: ClipId, name: string): Promise<boolean>;
@@ -43,21 +44,25 @@ function BlockName({ block, renaming, onRename, onRenamed }: BlockNameProps) {
   );
 }
 
-const END_HANDLE_STYLE: React.CSSProperties = {
-  position: "absolute",
-  right: 0,
-  bottom: 0,
-  width: 6,
-  height: "50%",
-  cursor: "ew-resize",
-};
+const EDGE_HANDLE_STYLE: React.CSSProperties = { position: "absolute", width: 6, cursor: "ew-resize" };
 
-function EndHandle({ onPress }: { onPress(event: React.MouseEvent<HTMLElement>): void }) {
+const START_HANDLE_STYLE: React.CSSProperties = { ...EDGE_HANDLE_STYLE, left: 0, top: 0, height: "100%" };
+
+const END_HANDLE_STYLE: React.CSSProperties = { ...EDGE_HANDLE_STYLE, right: 0, bottom: 0, height: "50%" };
+
+interface EdgeHandleProps {
+  className: string;
+  title: string;
+  style: React.CSSProperties;
+  onPress(event: React.MouseEvent<HTMLElement>): void;
+}
+
+function EdgeHandle({ className, title, style, onPress }: EdgeHandleProps) {
   return (
     <span
-      className="clip-end-handle"
-      title="Drag to change where it ends."
-      style={END_HANDLE_STYLE}
+      className={className}
+      title={title}
+      style={style}
       onMouseDown={(event) => {
         event.stopPropagation();
         onPress(event);
@@ -94,6 +99,7 @@ export function ClipStrip({
   drawing,
   proposed,
   onPress,
+  onPressStart,
   onPressEnd,
   onPressEmpty,
   onRename,
@@ -122,7 +128,22 @@ export function ClipStrip({
               onDoubleClick={() => setRenaming(block.id)}
             >
               <BlockName block={block} renaming={isRenaming} onRename={onRename} onRenamed={() => setRenaming(null)} />
-              {!isRenaming && <EndHandle onPress={(event) => onPressEnd(block.id, event)} />}
+              {!isRenaming && (
+                <>
+                  <EdgeHandle
+                    className="clip-start-handle"
+                    title="Drag to change where it starts."
+                    style={START_HANDLE_STYLE}
+                    onPress={(event) => onPressStart(block.id, event)}
+                  />
+                  <EdgeHandle
+                    className="clip-end-handle"
+                    title="Drag to change where it ends."
+                    style={END_HANDLE_STYLE}
+                    onPress={(event) => onPressEnd(block.id, event)}
+                  />
+                </>
+              )}
             </li>
           );
         })}

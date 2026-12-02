@@ -38,6 +38,14 @@ const verseOverBars1To2 = project(2);
 const verseLengthenedTo4Bars = project(4, [1]);
 
 const endHandleOf = (name: string) => within(blockNamed(name)).getByTitle("Drag to change where it ends.");
+const startHandleOf = (name: string) => within(blockNamed(name)).getByTitle("Drag to change where it starts.");
+const AT_THE_CHORUS_START = GUTTER + 4 * PX_PER_BAR + 2;
+const barsOfTheChorus = () => blockNamed("Chorus").getAttribute("aria-label");
+const chorusTrimmedToBar6 = (): ProjectView => {
+  const trimmed = project(2, [1]);
+  const [synth] = trimmed.tracks;
+  return { ...trimmed, tracks: [{ ...synth, clips: [synth.clips[0], clipOverBars(CHORUS, "Chorus", 6, 1, BAR)] }] };
+};
 
 const barsOfTheVerse = () => blockNamed("Verse").getAttribute("aria-label");
 
@@ -60,7 +68,7 @@ describe("resizing a clip by dragging its end", () => {
 
     await dragTheVersesEndBy(NOT_QUITE_TWO_BARS_LATER);
 
-    expect(bridge.commands).toEqual([{ type: "resizeClip", clipId: VERSE, endTick: 4 * BAR }]);
+    expect(bridge.commands).toEqual([{ type: "resizeClip", clipId: VERSE, startTick: 0, endTick: 4 * BAR }]);
   });
 
   it("sends a shorter end when dragged back", async () => {
@@ -68,7 +76,7 @@ describe("resizing a clip by dragging its end", () => {
 
     await dragTheVersesEndBy(-PX_PER_BAR);
 
-    expect(bridge.commands).toEqual([{ type: "resizeClip", clipId: VERSE, endTick: BAR }]);
+    expect(bridge.commands).toEqual([{ type: "resizeClip", clipId: VERSE, startTick: 0, endTick: BAR }]);
   });
 
   it("sends the resize over the next clip's start, which the core trims", async () => {
@@ -76,7 +84,7 @@ describe("resizing a clip by dragging its end", () => {
 
     await dragTheVersesEndBy(3 * PX_PER_BAR);
 
-    expect(bridge.commands).toEqual([{ type: "resizeClip", clipId: VERSE, endTick: 5 * BAR }]);
+    expect(bridge.commands).toEqual([{ type: "resizeClip", clipId: VERSE, startTick: 0, endTick: 5 * BAR }]);
   });
 
   it("draws the block to the bar it would end at while it is dragged, and selects it", async () => {
@@ -140,6 +148,71 @@ describe("resizing a clip by dragging its end", () => {
   });
 });
 
+async function dragTheChorusStartBy(travel: number) {
+  await pressInTheStrip(startHandleOf("Chorus"), AT_THE_CHORUS_START);
+  await moveThePointerTo(AT_THE_CHORUS_START + travel);
+  await letGoAt(AT_THE_CHORUS_START + travel);
+}
+
+describe("trimming a clip's start by dragging its left edge", () => {
+  it("sends one resize with only the start changed, to the nearest bar line", async () => {
+    const { bridge } = await renderApp();
+
+    await dragTheChorusStartBy(0.7 * PX_PER_BAR);
+
+    expect(bridge.commands).toEqual([{ type: "resizeClip", clipId: CHORUS, startTick: 5 * BAR, endTick: 6 * BAR }]);
+  });
+
+  it("sends an earlier start over the previous clip, which the core cuts", async () => {
+    const { bridge } = await renderApp();
+
+    await dragTheChorusStartBy(-3 * PX_PER_BAR);
+
+    expect(bridge.commands).toEqual([{ type: "resizeClip", clipId: CHORUS, startTick: BAR, endTick: 6 * BAR }]);
+  });
+
+  it("draws the block from the bar it would start at while it is dragged, and selects it", async () => {
+    await renderApp();
+    await pressInTheStrip(startHandleOf("Chorus"), AT_THE_CHORUS_START);
+
+    await moveThePointerTo(AT_THE_CHORUS_START + 0.7 * PX_PER_BAR);
+
+    expect(barsOfTheChorus()).toBe("Chorus, bar 6");
+    expect(blockNamed("Chorus").getAttribute("aria-current")).toBe("true");
+  });
+
+  it("sends nothing on Escape mid-drag, and the block goes back", async () => {
+    const { bridge } = await renderApp();
+    await pressInTheStrip(startHandleOf("Chorus"), AT_THE_CHORUS_START);
+    await moveThePointerTo(AT_THE_CHORUS_START + 0.7 * PX_PER_BAR);
+
+    await pressKey("Escape");
+    await letGoAt(AT_THE_CHORUS_START + 0.7 * PX_PER_BAR);
+
+    expect(bridge.commands).toEqual([]);
+    expect(barsOfTheChorus()).toBe("Chorus, bars 5 to 6");
+  });
+
+  it("sends nothing when let go at the bar line it already starts at", async () => {
+    const { bridge } = await renderApp();
+
+    await dragTheChorusStartBy(-0.4 * PX_PER_BAR);
+
+    expect(bridge.commands).toEqual([]);
+  });
+
+  it("shows the resize arrow over the block's whole left edge", async () => {
+    await renderApp();
+
+    const handle = startHandleOf("Chorus") as HTMLElement;
+
+    expect(handle.style.cursor).toBe("ew-resize");
+    expect(handle.style.left).toBe("0px");
+    expect(handle.style.top).toBe("0px");
+    expect(handle.style.height).toBe("100%");
+  });
+});
+
 describe("the clip end's resize arrow", () => {
   it("shows only over the lower half of the block's right edge", async () => {
     await renderApp();
@@ -180,7 +253,38 @@ describe("resizing a clip by hand with a proposal open", () => {
     await dragTheVersesEndBy(NOT_QUITE_TWO_BARS_LATER);
     await answerDiscardPrompt(user, "Discard proposal");
 
-    expect(sentOfType(bridge, "resizeClip")).toEqual([{ type: "resizeClip", clipId: VERSE, endTick: 4 * BAR }]);
+    expect(sentOfType(bridge, "resizeClip")).toEqual([{ type: "resizeClip", clipId: VERSE, startTick: 0, endTick: 4 * BAR }]);
     await expectSetAsideByAnEdit(card);
+  });
+});
+
+describe("trimming a clip's start by hand with a proposal open", () => {
+  it("asks on letting go, and on Cancel sends nothing and leaves the clip and the proposal as they were", async () => {
+    const { bridge, user } = await renderApp(PROPOSES_BAR_1);
+    const card = await openBarOneProposal(user);
+
+    await dragTheChorusStartBy(0.7 * PX_PER_BAR);
+    await answerDiscardPrompt(user, "Cancel");
+
+    expect(discardPrompt()).toBeNull();
+    expect(sentOfType(bridge, "resizeClip")).toEqual([]);
+    expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(barsOfTheChorus()).toBe("Chorus, bars 5 to 6");
+  });
+
+  it("makes the trim on Discard proposal, and the proposal's card offers Bring back", async () => {
+    const { bridge, user } = await renderApp(PROPOSES_BAR_1);
+    const card = await openBarOneProposal(user);
+    bridge.respond = () => {
+      bridge.setOpenProposalAside("handEdit");
+      return { project: chorusTrimmedToBar6(), notes: [] };
+    };
+
+    await dragTheChorusStartBy(0.7 * PX_PER_BAR);
+    await answerDiscardPrompt(user, "Discard proposal");
+
+    expect(sentOfType(bridge, "resizeClip")).toEqual([{ type: "resizeClip", clipId: CHORUS, startTick: 5 * BAR, endTick: 6 * BAR }]);
+    await expectSetAsideByAnEdit(card);
+    expect(barsOfTheChorus()).toBe("Chorus, bar 6");
   });
 });

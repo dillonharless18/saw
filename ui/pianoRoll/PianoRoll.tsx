@@ -333,7 +333,8 @@ export function PianoRoll({
         ticksPerBar={project.ticksPerBar}
         selected={selectedClip}
         onPress={pressClipWith(clipDrag)}
-        onPressEnd={pressClipWith(clipResize)}
+        onPressStart={pressClipWith(clipResize.byTheStart)}
+        onPressEnd={pressClipWith(clipResize.byTheEnd)}
         onPressEmpty={pressEmptyStrip}
         onRename={onRenameClip}
       />

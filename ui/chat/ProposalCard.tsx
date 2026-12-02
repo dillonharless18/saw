@@ -74,13 +74,22 @@ function TrackList({ count, children }: { count: number; children: ReactNode }) 
   ) : null;
 }
 
+function TrackRowItem({ row, kinds, children }: { row: TrackRow; kinds: readonly KindOfChangeView[]; children?: ReactNode }) {
+  return (
+    <li>
+      <span>{rowInWords(kinds, row)}</span>
+      {children}
+    </li>
+  );
+}
+
 function ChangeSummary({ tracks, kinds, lead = "" }: { tracks: readonly TrackRow[]; kinds: readonly KindOfChangeView[]; lead?: string }) {
   return (
     <>
       <Total tracks={tracks} lead={lead} />
       <TrackList count={tracks.length}>
         {tracks.map((row, place) => (
-          <li key={place}>{rowInWords(kinds, row)}</li>
+          <TrackRowItem key={place} row={row} kinds={kinds} />
         ))}
       </TrackList>
     </>
@@ -112,10 +121,9 @@ function PickedSummary({ open, kinds, onPick }: { open: ProposalView; kinds: rea
       <Total tracks={open.tracks} />
       <TrackList count={open.tracks.length}>
         {open.tracks.map((row) => (
-          <li key={row.trackId}>
-            <span>{rowInWords(kinds, row)}</span>
+          <TrackRowItem key={row.trackId} row={row} kinds={kinds}>
             {offered && <RowPicks row={row} variations={open.variations} onPick={onPick} />}
-          </li>
+          </TrackRowItem>
         ))}
       </TrackList>
     </>

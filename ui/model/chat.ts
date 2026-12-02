@@ -89,6 +89,8 @@ export function nextAfter({ turn, textSoFar }: StreamedTurn, userStopped: boolea
 
 const abandonedExchange = (history: readonly ModelMessage[], outcome: Outcome): Exchange => ({ outcome, history: [...history] });
 
+const gaveUpExchange = (history: readonly ModelMessage[]): Exchange => abandonedExchange(history, { status: "gaveUp" });
+
 const stoppedExchange = (messages: readonly ModelMessage[], text: string): Exchange => ({
   outcome: { status: "stopped", text },
   history: [...messages, { role: "user", text: stoppedNote(text) }],
@@ -177,5 +179,5 @@ export async function ask(
     messages.push({ role: "toolResults", results: await runCalls(setup.tools, next.turn.toolCalls, onEvent, signal) });
     calls += next.turn.toolCalls.length;
   }
-  return isStopped(signal) ? stoppedExchange(messages, "") : abandonedExchange(history, { status: "gaveUp" });
+  return isStopped(signal) ? stoppedExchange(messages, "") : gaveUpExchange(history);
 }

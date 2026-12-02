@@ -522,7 +522,7 @@ const isNoneWord = (value: unknown): value is "none" => value === "none";
 const isNoneOrLeft = orNull(isNoneWord);
 
 function namedNotesAsked(lines: unknown, startBar: unknown, endBar: unknown): ViewChange["select"] | Malformed {
-  return isText(lines) && !barsNamed(startBar, endBar) ? { namedNotes: lines.trim() } : MALFORMED;
+  return isText(lines) && !barsNamed(startBar, endBar) ? { namedNotes: lines } : MALFORMED;
 }
 
 function selectionAsked(select: unknown, startBar: unknown, endBar: unknown, lines: unknown): ViewChange["select"] | Malformed {

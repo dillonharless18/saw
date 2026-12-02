@@ -1,7 +1,7 @@
 mod common;
 
 use common::{BAR, C4, C5, E4, QUARTER, SIXTEENTH, four_four_bars_long, quarter_note};
-use saw_core::{Clip, ClipPlacement, CommandError, NamedNotesError, Note, NoteRef, Pad, Project, Sound, TrackId};
+use saw_core::{Clip, ClipPlacement, Command, CommandError, NamedNotesError, NoNotesOnAudio, Note, NoteRef, Pad, Project, Sound, TimeSignature, TrackId, TrackKind};
 
 const BAR_3: u64 = 2 * BAR;
 const BAR_5: u64 = 4 * BAR;
@@ -174,4 +174,51 @@ fn a_line_in_a_loops_repeats_that_names_no_note_heard_there_is_refused_in_the_re
         words.contains("line 1 `6.2.000 C4`: bars 4 to 10 of \"Keys\" repeat bar 3 of \"Riff\", and a note heard in a repeat cannot be selected\n"),
         "{words}"
     );
+}
+
+#[test]
+fn a_position_past_the_end_of_the_project_finds_nothing_and_says_what_is_nearest() {
+    let Lead { project, track } = a_lead_with_two_c5s_in_one_beat();
+
+    let words = refused_lines(project.notes_named(track, "40.1.000 C4").expect_err("past the end"));
+
+    assert!(words.contains("line 1 `40.1.000 C4`: no C4 starts at 40.1.000 on \"Lead\"; nearest: 3.2.240 C5, 3.2.240 E5, 3.4.000 C4"), "{words}");
+}
+
+#[test]
+fn on_a_kit_a_line_of_three_parts_that_is_no_pad_in_two_words_is_refused_by_its_parts() {
+    let Kit { project, track } = a_kit_with_kick_and_snare_together_on_bar_5();
+
+    let words = refused_lines(project.notes_named(track, "5.1.000 snare 1/4").expect_err("three parts"));
+
+    assert!(words.contains("line 1 `5.1.000 snare 1/4`: expected the position and the pitch"), "{words}");
+    assert!(words.contains("found 3 part(s)"), "{words}");
+}
+
+#[test]
+fn an_audio_track_is_refused_in_the_cores_audio_words() {
+    let mut project = four_four_bars_long(8);
+    let audio = project.add_track_of_kind("Vox", TrackKind::Audio);
+
+    assert_eq!(
+        project.notes_named(audio, "1.1.000 C4"),
+        Err(NamedNotesError::Track(CommandError::AudioTrack(NoNotesOnAudio { track: "Vox".to_string() })))
+    );
+}
+
+#[test]
+fn in_six_eight_a_beat_is_an_eighth_so_beat_4_is_half_way_through_the_bar() {
+    let mut project = Project::new(120.0, TimeSignature::new(6, 8));
+    project.apply(Command::SetLength { bars: 4 }).expect("an empty project can be lengthened");
+    let track = project.add_track("Lead");
+    let bar = project.time_signature().ticks_per_bar();
+    let eighth = project.time_signature().ticks_per_beat();
+    let clip = project.add_clip(Clip::midi(bar, vec![quarter_note(C5, 3 * eighth)]).named("Hook"));
+    project.place_clip(track, clip, bar);
+
+    let found = project.notes_named(track, "2.4.000 C5").expect("the C5 half way through bar 2");
+    let words = refused_lines(project.notes_named(track, "2.7.000 C5").expect_err("6/8 has six beats"));
+
+    assert_eq!(found, refs_starting_at(&project, track, C5, bar + 3 * eighth));
+    assert!(words.contains("position `2.7.000`: beat must be 1 to 6 in 6/8"), "{words}");
 }

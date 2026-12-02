@@ -125,7 +125,7 @@ export const fakeNotesStartingIn = ({ notes }: ProjectView, trackId: number, sta
 
 const fakeLineFor = (note: ProjectView["notes"][number], whole: ProjectView) => `${positionText(note.startTick, whole)} ${pitchName(note.pitch)}`;
 
-export function fakeNotesNamed(whole: ProjectView, trackId: number, lines: string): NoteRef[] {
+export function fakeNotesNamedByPitch(whole: ProjectView, trackId: number, lines: string): NoteRef[] {
   const named = lines.split("\n").map((line) => line.trim().split(/\s+/).slice(0, 2).join(" ")).filter((line) => line !== "");
   const unfound = named.filter((line) => !whole.notes.some((note) => note.trackId === trackId && fakeLineFor(note, whole) === line));
   if (named.length === 0 || unfound.length > 0) throw `the fake core finds no note for ${unfound.map((line) => `\`${line}\``).join(", ") || "no line"}`;
@@ -1003,7 +1003,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     },
     async notesNamed(trackId: number, lines: string): Promise<NoteRef[]> {
       if (!afterSteps.tracks.some((each) => each.id === trackId)) throw `the fake core has no track ${trackId}`;
-      return fakeNotesNamed(afterSteps, trackId, lines);
+      return fakeNotesNamedByPitch(afterSteps, trackId, lines);
     },
     async getApiKey(): Promise<string | null> {
       return fake.apiKey;

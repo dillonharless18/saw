@@ -2,11 +2,14 @@ use std::collections::HashSet;
 use std::fmt;
 use std::ops::Range;
 
-use crate::commands::CommandError;
-use crate::notation::{BadLine, bars, pad_in_two_words, pitch_name, pitch_or_pad, pad_word, quoted_name};
-use crate::{NoteRef, Pad, Project, Sound, TimelineNote, Track, TrackId};
+use crate::commands::{CommandError, span_words};
+use crate::notation::{BadLine, lines_with_words, pad_called, pad_word, pitch_name, pitch_or_pad, quoted_name};
+use crate::{ClipPlacement, NoteRef, Pad, Project, Sound, TimelineNote, Track, TrackId};
 
 const NEAREST_TO_NAME: usize = 3;
+
+const ONE_NOTE_PER_LINE: &str = "Each line names one note as read_region lists it: its bar.beat.tick and its pitch, \
+or its pad on a drum kit's track, such as `3.2.240 C5` or `5.1.000 snare`";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NamedNotesError {
@@ -14,9 +17,6 @@ pub enum NamedNotesError {
     NoneNamed,
     Lines(Vec<BadLine>),
 }
-
-const ONE_NOTE_PER_LINE: &str = "Each line names one note as read_region lists it: its bar.beat.tick and its pitch, \
-or its pad on a drum kit's track, such as `3.2.240 C5` or `5.1.000 snare`";
 
 impl fmt::Display for NamedNotesError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -37,30 +37,41 @@ struct OnTheTrack<'a> {
     track: &'a Track,
     sound: Sound,
     notes: Vec<TimelineNote>,
-    heard_in_repeats: Vec<TimelineNote>,
+}
+
+struct Repeating {
+    placement: ClipPlacement,
+    clip_name: String,
+    played: Range<u64>,
+    repeats: Range<u64>,
 }
 
 fn pitch_in_words(pitch: u8, sound: Sound) -> String {
     Pad::at_pitch(pitch).filter(|_| sound.is_kit()).map_or_else(|| pitch_name(pitch), pad_word)
 }
 
-fn position_and_pitch_of(line: &str, sound: Sound) -> Result<(String, String), String> {
-    let mut parts: Vec<String> = line.split_whitespace().map(str::to_string).collect();
-    let pad_written_apart = matches!(parts.len(), 3 | 5).then(|| pad_in_two_words(&parts[1], &parts[2], sound)).flatten();
+fn position_and_pitch_of(line: &str) -> Result<(&str, String), String> {
+    let parts: Vec<&str> = line.split_whitespace().collect();
+    let pad_written_apart = matches!(parts.len(), 3 | 5)
+        .then(|| format!("{}-{}", parts[1], parts[2]))
+        .filter(|joined| pad_called(joined).is_some());
     if let Some(pad) = pad_written_apart {
-        parts.splice(1..3, [pad]);
+        return Ok((parts[0], pad));
     }
-    if !matches!(parts.len(), 2 | 4) {
-        return Err(format!("expected the position and the pitch, or the pad on a drum kit, such as `3.2.240 C5`; found {} part(s)", parts.len()));
+    match parts[..] {
+        [position, pitch] | [position, pitch, _, _] => Ok((position, pitch.to_string())),
+        _ => Err(format!(
+            "expected the position and the pitch, or the pad on a drum kit, such as `3.2.240 C5`, optionally followed by \
+             the length and velocity; found {} part(s)",
+            parts.len()
+        )),
     }
-    let pitch = parts.swap_remove(1);
-    Ok((parts.swap_remove(0), pitch))
 }
 
 impl Project {
     pub fn notes_named(&self, track: TrackId, text: &str) -> Result<Vec<NoteRef>, NamedNotesError> {
         let on = self.on_the_track(track).map_err(NamedNotesError::Track)?;
-        let lines: Vec<(usize, &str)> = text.lines().enumerate().map(|(index, line)| (index + 1, line.trim())).filter(|(_, line)| !line.is_empty()).collect();
+        let lines: Vec<(usize, &str)> = lines_with_words(text).collect();
         if lines.is_empty() {
             return Err(NamedNotesError::NoneNamed);
         }
@@ -82,54 +93,56 @@ impl Project {
         let found = self.track_with(track).ok_or(CommandError::UnknownTrack(track))?;
         let sound = found.sound_of_notes().map_err(CommandError::AudioTrack)?;
         let notes = self.timeline_notes().into_iter().filter(|note| note.track == track).collect();
-        let heard_in_repeats = self.heard_notes().into_iter().filter(|heard| heard.repeat && heard.note.track == track).map(|heard| heard.note).collect();
-        Ok(OnTheTrack { track: found, sound, notes, heard_in_repeats })
+        Ok(OnTheTrack { track: found, sound, notes })
     }
 
     fn notes_a_line_names(&self, line: &str, on: &OnTheTrack) -> Result<Vec<NoteRef>, String> {
-        let (position, pitch) = position_and_pitch_of(line, on.sound)?;
-        let tick = self.parse_position(&position)?;
+        let (position, pitch) = position_and_pitch_of(line)?;
+        let tick = self.parse_position(position)?;
         let pitch = pitch_or_pad(&pitch, on.sound)?;
         let there: Vec<NoteRef> = on.notes.iter().filter(|note| note.start_tick == tick && note.pitch == pitch).map(|note| note.id).collect();
         if !there.is_empty() {
             return Ok(there);
         }
         match self.repeats_covering(on.track, tick) {
-            Some(repeating) => Err(self.in_repeats_words(on, repeating, tick, pitch)),
+            Some(repeating) => Err(self.in_repeats_words(on, &repeating, tick, pitch)),
             None => Err(self.nothing_there_words(on, tick, pitch)),
         }
     }
 
     fn repeats_covering(&self, track: &Track, tick: u64) -> Option<Repeating> {
-        track.placements.iter().find_map(|placed| {
-            let clip = self.clip(placed.clip)?;
-            let repeats = placed.repeats(clip.length_ticks);
-            repeats.contains(&tick).then(|| Repeating {
-                clip_name: clip.name().to_string(),
-                played: placed.ticks_played(clip.length_ticks),
-                repeats: repeats.start..repeats.end.min(self.length_ticks()),
-            })
+        let project_end = self.length_ticks();
+        let repeating_at = |placement: &ClipPlacement, length_ticks: u64| tick < project_end && placement.repeats(length_ticks).contains(&tick);
+        let placement = self.placement_where(track, repeating_at)?;
+        let length_ticks = self.length_of(placement.clip)?;
+        let repeats = placement.repeats(length_ticks);
+        Some(Repeating {
+            placement,
+            clip_name: self.clip(placement.clip)?.name().to_string(),
+            played: placement.ticks_played(length_ticks),
+            repeats: repeats.start..repeats.end.min(project_end),
         })
     }
 
-    fn bars_in_words(&self, ticks: &Range<u64>) -> String {
-        bars(self.position_at(ticks.start).bar, self.position_at(ticks.end.saturating_sub(1).max(ticks.start)).bar)
-    }
-
-    fn in_repeats_words(&self, on: &OnTheTrack, repeating: Repeating, tick: u64, pitch: u8) -> String {
+    fn in_repeats_words(&self, on: &OnTheTrack, repeating: &Repeating, tick: u64, pitch: u8) -> String {
         let words = format!(
             "{} of {} repeat {} of {}, and a note heard in a repeat cannot be selected",
-            self.bars_in_words(&repeating.repeats),
+            span_words(&self.bars_of(repeating.repeats.clone())),
             quoted_name(&on.track.name),
-            self.bars_in_words(&repeating.played),
+            span_words(&self.bars_of(repeating.played.clone())),
             quoted_name(&repeating.clip_name),
         );
-        let heard = on.heard_in_repeats.iter().find(|note| note.start_tick == tick && note.pitch == pitch);
-        let source = heard.and_then(|heard| on.notes.iter().find(|note| note.id == heard.id));
-        match source {
+        match self.note_a_repeat_plays(on, repeating, tick, pitch) {
             Some(note) => format!("{words}; every repeat plays the clip's note at {}", self.note_named_as(note, on.sound)),
             None => words,
         }
+    }
+
+    fn note_a_repeat_plays<'a>(&self, on: &'a OnTheTrack, repeating: &Repeating, tick: u64, pitch: u8) -> Option<&'a TimelineNote> {
+        let heard = self.heard_notes().into_iter().find(|heard| {
+            heard.repeat && heard.note.track == on.track.id && heard.note.id.clip == repeating.placement.clip && heard.note.start_tick == tick && heard.note.pitch == pitch
+        })?;
+        on.notes.iter().find(|note| note.id == heard.note.id)
     }
 
     fn note_named_as(&self, note: &TimelineNote, sound: Sound) -> String {
@@ -148,10 +161,4 @@ impl Project {
         let near: Vec<String> = nearest.into_iter().map(|note| self.note_named_as(note, on.sound)).collect();
         format!("{wanted}; nearest: {}", near.join(", "))
     }
-}
-
-struct Repeating {
-    clip_name: String,
-    played: Range<u64>,
-    repeats: Range<u64>,
 }

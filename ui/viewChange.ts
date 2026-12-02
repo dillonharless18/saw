@@ -199,20 +199,18 @@ export const isBars = (select: ViewChangeSelecting<object>["select"]): select is
 
 const refuseBarsToShowOutside = (whole: ProjectView, toShow: Bars | null) => toShow === null || ticksOfBars(whole, toShow);
 
-export function whereTheNotesAre(change: Pick<ViewChange, "track" | "bars">, whole: ProjectView, showing: TrackId | null, bars: Bars): NotesToFind {
-  const onTrack = trackInEditorAfter(change.track, whole, showing);
-  refuseBarsToShowOutside(whole, change.bars);
-  return { trackId: trackToSelectOn(whole, onTrack, "notes").id, ticks: ticksOfBars(whole, bars) };
-}
-
-export const isNamedNotes = (select: ViewChange["select"]): select is NamedNotes =>
-  typeof select === "object" && select !== null && "namedNotes" in select;
-
-export function whereTheNamedNotesAre(change: Pick<ViewChange, "track" | "bars">, whole: ProjectView, showing: TrackId | null): TrackId {
+export function trackToFindNotesOn(change: Pick<ViewChange, "track" | "bars">, whole: ProjectView, showing: TrackId | null): TrackId {
   const onTrack = trackInEditorAfter(change.track, whole, showing);
   refuseBarsToShowOutside(whole, change.bars);
   return trackToSelectOn(whole, onTrack, "notes").id;
 }
+
+export function whereTheNotesAre(change: Pick<ViewChange, "track" | "bars">, whole: ProjectView, showing: TrackId | null, bars: Bars): NotesToFind {
+  return { trackId: trackToFindNotesOn(change, whole, showing), ticks: ticksOfBars(whole, bars) };
+}
+
+export const isNamedNotes = (select: ViewChange["select"]): select is NamedNotes =>
+  typeof select === "object" && select !== null && "namedNotes" in select;
 
 function clipInWords(track: TrackView, clip: ClipId, ticksPerBar: number): string {
   const view = track.clips.find((each) => each.id === clip);
@@ -228,6 +226,14 @@ const clipSelectionPart = (whole: ProjectView, onTrack: TrackView, { clip }: Cho
   done: [`The clip ${clipInWords(onTrack, clip, whole.ticksPerBar)}, is selected`],
 });
 
+const isFoundByName = (select: ViewToPlan["select"]): select is NotesFoundByName =>
+  typeof select === "object" && select !== null && "foundByName" in select;
+
+const namedSelectionPart = (onTrack: TrackView, { foundByName }: NotesFoundByName): PlanPart => ({
+  selection: { notes: foundByName },
+  done: [`${foundByName.length} note(s) selected on ${quotedName(onTrack.name)}`],
+});
+
 function notesSelectionPart(onTrack: TrackView, { bars, notes: there }: FoundNotes): PlanPart {
   if (there.length === 0) {
     throw new Error(
@@ -239,14 +245,6 @@ function notesSelectionPart(onTrack: TrackView, { bars, notes: there }: FoundNot
     done: [`${there.length} note(s) selected in ${inWords(bars)} of ${quotedName(onTrack.name)}`],
   };
 }
-
-const isFoundByName = (select: ViewToPlan["select"]): select is NotesFoundByName =>
-  typeof select === "object" && select !== null && "foundByName" in select;
-
-const namedSelectionPart = (onTrack: TrackView, { foundByName }: NotesFoundByName): PlanPart => ({
-  selection: { notes: foundByName },
-  done: [`${foundByName.length} note(s) selected on ${quotedName(onTrack.name)}`],
-});
 
 function selectionPart(select: ViewToPlan["select"], whole: ProjectView, onTrack: TrackView | null): PlanPart {
   if (select === null) return NOTHING_TO_DO;

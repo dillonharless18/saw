@@ -50,7 +50,7 @@ pub(crate) fn pad_words() -> String {
     PADS.map(pad_word).join(", ")
 }
 
-fn pad_called(word: &str) -> Option<Pad> {
+pub(crate) fn pad_called(word: &str) -> Option<Pad> {
     let wanted = word.to_ascii_lowercase().replace('_', "-");
     PADS.into_iter().find(|pad| pad_word(*pad) == wanted)
 }
@@ -692,7 +692,7 @@ fn parse_velocity(text: &str) -> Result<u8, String> {
         .ok_or_else(|| format!("velocity `{text}` must be v0 to v127, such as v96"))
 }
 
-fn lines_with_words(text: &str) -> impl Iterator<Item = (usize, &str)> {
+pub(crate) fn lines_with_words(text: &str) -> impl Iterator<Item = (usize, &str)> {
     text.lines().enumerate().map(|(index, line)| (index + 1, line.trim())).filter(|(_, line)| !line.is_empty())
 }
 

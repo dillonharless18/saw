@@ -362,9 +362,9 @@ describe("what set_view's input asks for", () => {
     });
   });
 
-  it("selects the notes named in select_notes with select \"notes\", the lines trimmed", () => {
-    expect(setViewRequest({ ...LEAVE, select: "notes", select_notes: " 3.2.240 C5\n5.1.000 snare \n" })).toEqual({
-      request: { ...NO_VIEW_CHANGE, select: { namedNotes: "3.2.240 C5\n5.1.000 snare" } },
+  it("selects the notes named in select_notes with select \"notes\", the lines as given so the core counts them as Claude did", () => {
+    expect(setViewRequest({ ...LEAVE, select: "notes", select_notes: "\n 3.2.240 C5\n5.1.000 snare \n" })).toEqual({
+      request: { ...NO_VIEW_CHANGE, select: { namedNotes: "\n 3.2.240 C5\n5.1.000 snare \n" } },
     });
   });
 

@@ -1371,7 +1371,7 @@ impl Project {
         placement.ticks_played(length)
     }
 
-    fn length_of(&self, clip: ClipId) -> Option<u64> {
+    pub(crate) fn length_of(&self, clip: ClipId) -> Option<u64> {
         Some(self.clip(clip)?.length_ticks)
     }
 
@@ -1379,7 +1379,7 @@ impl Project {
         clip_spans(&track.placements, |clip| self.length_of(clip))
     }
 
-    fn bars_of(&self, ticks: Range<u64>) -> BarSpan {
+    pub(crate) fn bars_of(&self, ticks: Range<u64>) -> BarSpan {
         BarSpan::of(ticks, self.time_signature.ticks_per_bar())
     }
 
@@ -1733,7 +1733,7 @@ impl Project {
         Ok(found.into_iter().map(|note| note.id).collect())
     }
 
-    fn placement_where(&self, track: &Track, wanted: impl Fn(&ClipPlacement, u64) -> bool) -> Option<ClipPlacement> {
+    pub(crate) fn placement_where(&self, track: &Track, wanted: impl Fn(&ClipPlacement, u64) -> bool) -> Option<ClipPlacement> {
         track.placements.iter().find(|placed| self.length_of(placed.clip).is_some_and(|length_ticks| wanted(placed, length_ticks))).copied()
     }
 

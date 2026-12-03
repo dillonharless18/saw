@@ -405,7 +405,7 @@ fn chat_of_version_keeping(test: &str, version: u64, parts: Vec<serde_json::Valu
     let kept = serde_json::json!({"id": 1, "why": "rejected", "set_aside_at": 0, "picked": 0, "variations": [{"label": "", "parts": parts}]});
     let file = serde_json::json!({"format": "saw-chat", "version": version, "entries": [], "set_aside": [kept]});
     fs::write(folder.join("chat.json"), file.to_string()).unwrap();
-    storage::open_chat(&folder, project)
+    storage::open_chat(&folder, &project.kit_tracks())
 }
 
 const PADS_BEFORE_GENERAL_MIDI: [(u8, Pad); 8] = [
@@ -487,7 +487,7 @@ fn a_set_aside_drum_hit_from_a_version_2_chat_file_is_brought_back_on_the_pad_it
     session.accept(id).unwrap();
 
     let pads: Vec<Option<Pad>> = session.project().timeline_notes().iter().filter(|note| note.track == drums).map(|note| Pad::at_pitch(note.pitch)).collect();
-    assert!(pads.contains(&Some(Pad::LowTom)) && pads.contains(&Some(Pad::ClosedHat)), "{pads:?}");
+    assert_eq!(pads, [Some(Pad::Kick), Some(Pad::LowTom), Some(Pad::ClosedHat)], "the kick that was there, and the two hits brought back");
 }
 
 #[test]

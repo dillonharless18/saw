@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::proposer::Proposer;
 use crate::set_aside::{MAX_SET_ASIDE_NOTES, SetAside, WhySetAside};
-use crate::storage::{PadAt, PastKindOfChange, note_fault};
-use crate::{Changed, ClipId, KINDS_OF_CHANGE, KindCount, MAX_COUNTER, MAX_TICKS, MAX_TRACKS, MAX_VARIATIONS, Note, NoteId, NoteRef, Pad, Part, Picks, Proposal, Takes, TrackId, Variation};
+use crate::storage::{PadAt, PastKindOfChange, note_fault, pitch_read_through};
+use crate::{Changed, ClipId, KINDS_OF_CHANGE, KindCount, MAX_COUNTER, MAX_TICKS, MAX_TRACKS, MAX_VARIATIONS, Note, NoteId, NoteRef, Part, Picks, Proposal, Takes, TrackId, Variation};
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct KeptFile {
@@ -100,8 +100,8 @@ struct PairFile {
 }
 
 impl NoteFile {
-    fn read_through(self, pad_at: PadAt) -> NoteFile {
-        NoteFile { pitch: pad_at(self.pitch).map_or(self.pitch, Pad::pitch), ..self }
+    fn on_its_pad(self, pad_at: PadAt) -> NoteFile {
+        NoteFile { pitch: pitch_read_through(pad_at, self.pitch), ..self }
     }
 }
 
@@ -206,8 +206,8 @@ impl NoteFile {
 
 impl PartFile {
     fn with_hits_read_through(self, pad_at: PadAt) -> PartFile {
-        let added = self.added.into_iter().map(|hit| hit.read_through(pad_at)).collect();
-        let paired = self.paired.into_iter().map(|pair| PairFile { becomes: pair.becomes.read_through(pad_at), ..pair }).collect();
+        let added = self.added.into_iter().map(|hit| hit.on_its_pad(pad_at)).collect();
+        let paired = self.paired.into_iter().map(|pair| PairFile { becomes: pair.becomes.on_its_pad(pad_at), ..pair }).collect();
         PartFile { added, paired, ..self }
     }
 

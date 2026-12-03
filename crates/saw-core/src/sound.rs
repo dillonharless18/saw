@@ -1,7 +1,7 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::scale::NOTES_IN_AN_OCTAVE;
-use crate::{ClipId, Project, SYNTH_TRACK_NAME, Track};
+use crate::{ClipId, Project, SYNTH_TRACK_NAME, Track, TrackId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Sound {
@@ -255,6 +255,10 @@ pub(crate) fn pad_stepped(kit: &[u8], pitch: u8, pads: i32) -> Option<u8> {
 }
 
 impl Project {
+    pub fn kit_tracks(&self) -> HashSet<TrackId> {
+        self.tracks().iter().filter(|track| track.sound().is_some_and(Sound::is_kit)).map(|track| track.id).collect()
+    }
+
     pub(crate) fn sound_of_clip(&self, clip: ClipId) -> Sound {
         let sounds = self
             .tracks()

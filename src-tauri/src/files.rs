@@ -209,7 +209,7 @@ fn could_not_open_words(name: &str, error: &StorageError) -> String {
 
 fn session_opened_from(project: Project, folder: &Path) -> Session {
     let mut session = Session::new(project);
-    if let Ok(saved) = storage::open_chat(folder, session.project()) {
+    if let Ok(saved) = storage::open_chat(folder, &session.project().kit_tracks()) {
         session.keep_set_aside(saved.set_aside, saved.ids_named);
     }
     session
@@ -220,8 +220,8 @@ pub(crate) fn load_chat(state: tauri::State<'_, AppState>) -> Result<Vec<ChatEnt
     let Some(folder) = known_folder(&state)? else {
         return Ok(Vec::new());
     };
-    let session = lock(&state.session, "session")?;
-    storage::open_chat(&folder, session.project()).map(|saved| saved.entries).map_err(|e| chat_not_shown_words(&e))
+    let kit_tracks = lock(&state.session, "session")?.project().kit_tracks();
+    storage::open_chat(&folder, &kit_tracks).map(|saved| saved.entries).map_err(|e| chat_not_shown_words(&e))
 }
 
 #[derive(Serialize)]
@@ -386,6 +386,7 @@ fn all_but_the_foot_separator<T>(items: &[T]) -> &[T] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
     use crate::testing::{demo_session, keys_of, page_json, rewrite_bar_1};
     use saw_core::storage::{PastProposal, Speaker};
     use saw_core::{Command, LiveSetting, MAX_SET_ASIDE_NOTES, NotesWrite, WhySetAside};
@@ -626,7 +627,7 @@ mod tests {
     }
 
     fn kept_in(folder: &Path) -> Vec<(u32, WhySetAside)> {
-        storage::open_chat(folder, &Project::demo()).unwrap().set_aside.iter().map(|kept| (kept.proposal.id, kept.why)).collect()
+        storage::open_chat(folder, &HashSet::new()).unwrap().set_aside.iter().map(|kept| (kept.proposal.id, kept.why)).collect()
     }
 
     fn written_from(session: &Session, folder: &Path, entries: &[ChatEntry]) {
@@ -645,7 +646,7 @@ mod tests {
         written_from(&session, &folder, &a_card_for(open));
 
         assert_eq!(kept_in(&folder), [(open, WhySetAside::Saved), (rejected, WhySetAside::Rejected)]);
-        assert_eq!(storage::open_chat(&folder, session.project()).unwrap().entries, a_card_for(open));
+        assert_eq!(storage::open_chat(&folder, &session.project().kit_tracks()).unwrap().entries, a_card_for(open));
         assert_eq!(session.proposal().map(|open| open.id), Some(open));
     }
 

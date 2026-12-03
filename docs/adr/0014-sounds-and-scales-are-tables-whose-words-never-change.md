@@ -58,4 +58,6 @@ build.
   to version 3, and a version 1 or 2 file's drum hits, set-aside ones
   included, are read through the pads as they were (eight neighbouring
   notes from 36 up). A build from before refuses a version 3 file as
-  newer.
+  newer. A set-aside hit is converted when its track in the opened
+  project is a kit track, so opening the chat is given the project's
+  kit tracks.

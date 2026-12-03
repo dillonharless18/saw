@@ -194,7 +194,8 @@ const HIDDEN_HIT: (u8, Pad) = (43, Pad::OpenHat);
 fn with_a_hit_on_every_pad_and_one_hidden(fixture: &str) -> String {
     let mut file: Value = serde_json::from_str(fixture).unwrap();
     let hit = |id: usize, pitch: u8, start_tick: u64| json!({ "id": id, "pitch": pitch, "start_tick": start_tick, "duration_ticks": 240, "velocity": 100 });
-    let mut hits: Vec<Value> = SAVED_PADS.iter().enumerate().map(|(i, (pitch, _))| hit(i + 1, *pitch, 240 * i as u64)).collect();
+    let two_a_moment = |i: usize| 240 * (i / 2) as u64;
+    let mut hits: Vec<Value> = SAVED_PADS.iter().enumerate().map(|(i, (pitch, _))| hit(i + 1, *pitch, two_a_moment(i))).collect();
     hits.push(hit(SAVED_PADS.len() + 1, HIDDEN_HIT.0, DRUM_CLIP_LENGTH + 240));
     file["clips"].as_array_mut().unwrap().push(json!({ "id": DRUM_CLIP, "length_ticks": DRUM_CLIP_LENGTH, "notes": hits, "next_note_id": SAVED_PADS.len() + 2 }));
     let drums = file["tracks"].as_array_mut().unwrap().iter_mut().find(|t| t["sound"] == "drums").unwrap();
@@ -219,7 +220,7 @@ fn a_version_1_or_2_file_opens_with_every_drum_hit_on_the_pad_it_was_saved_on_a_
 }
 
 #[test]
-fn a_version_1_or_2_file_with_a_beat_opens_marked_as_saved_and_saves_its_hits_on_their_general_midi_notes_as_version_3() {
+fn a_version_1_or_2_file_with_a_beat_opens_into_a_session_marked_as_saved_and_saves_its_hits_on_their_general_midi_notes_as_version_3() {
     let general_midi_notes: Vec<u8> = SAVED_PADS.iter().chain([&HIDDEN_HIT]).map(|(_, pad)| pad.pitch()).collect();
     for fixture in [include_str!("fixtures/project-version-1.json"), include_str!("fixtures/project-version-2.json")] {
         let opened = Session::new(Project::from_file_text(&with_a_hit_on_every_pad_and_one_hidden(fixture)).unwrap());

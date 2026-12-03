@@ -621,6 +621,10 @@ fn without_position(e: &serde_json::Error) -> String {
 
 pub(crate) type PadAt = fn(u8) -> Option<Pad>;
 
+pub(crate) fn pitch_read_through(pad_at: PadAt, pitch: u8) -> u8 {
+    pad_at(pitch).map_or(pitch, Pad::pitch)
+}
+
 struct PadMap {
     up_to_version: u64,
     pad_at: PadAt,
@@ -661,7 +665,7 @@ fn hits_read_through(pad_at: PadAt, clips: Vec<ClipFile>, on_kit_tracks: &HashSe
 
 impl ClipFile {
     fn with_hits_read_through(self, pad_at: PadAt) -> ClipFile {
-        let on_its_pad = |hit: NoteFile| NoteFile { pitch: pad_at(hit.pitch).map_or(hit.pitch, Pad::pitch), ..hit };
+        let on_its_pad = |hit: NoteFile| NoteFile { pitch: pitch_read_through(pad_at, hit.pitch), ..hit };
         ClipFile { notes: self.notes.map(|hits| hits.into_iter().map(on_its_pad).collect()), ..self }
     }
 }
@@ -1554,14 +1558,13 @@ fn chat_file_text(entries: &[ChatEntry], set_aside: &[SetAside]) -> String {
     file_text(&file, &CHAT_KIND)
 }
 
-pub fn open_chat(folder: &Path, project: &Project) -> Result<SavedChat, StorageError> {
+pub fn open_chat(folder: &Path, kit_tracks: &HashSet<TrackId>) -> Result<SavedChat, StorageError> {
     let Some(bytes) = read_if_there(folder, CHAT_FILE, &CHAT_KIND)? else {
         return Ok(SavedChat { entries: Vec::new(), set_aside: Vec::new(), ids_named: Vec::new() });
     };
     let file: ChatFileIn = parse_file(&as_text(bytes, &CHAT_KIND)?, &CHAT_KIND)?;
     let pad_at = CHAT_KIND.pad_at_in(file.version);
-    let kit_tracks = kit_tracks_of(project);
-    let kept_files = file.set_aside.into_iter().map(|kept| kept.with_hits_read_through(pad_at, &kit_tracks)).collect();
+    let kept_files = file.set_aside.into_iter().map(|kept| kept.with_hits_read_through(pad_at, kit_tracks)).collect();
     let set_aside = kept_from_files(kept_files).map_err(|why| damaged(format!("the {} {why}", CHAT_KIND.called)))?;
     if let Some(why) = holds_more_than_shown(items_in(&file.entries) + items_kept(&set_aside), &format!("the {}", CHAT_KIND.called)) {
         return Err(StorageError::NotRead(why));
@@ -1570,10 +1573,6 @@ pub fn open_chat(folder: &Path, project: &Project) -> Result<SavedChat, StorageE
     let ids_named = file.entries.iter().filter_map(id_named).collect();
     let entries = file.entries.into_iter().map(|entry| with_a_card_not_kept_as_discarded(entry, &set_aside)).collect();
     Ok(SavedChat { entries, set_aside, ids_named })
-}
-
-fn kit_tracks_of(project: &Project) -> HashSet<TrackId> {
-    project.tracks().iter().filter(|track| track.sound().is_some_and(Sound::is_kit)).map(|track| track.id).collect()
 }
 
 fn id_named(entry: &ChatEntry) -> Option<u32> {

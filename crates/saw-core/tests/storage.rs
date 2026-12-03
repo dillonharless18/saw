@@ -748,7 +748,7 @@ mod chat {
         storage::save_chat(&folder, &conversation, &[]).unwrap();
 
         assert!(fs::read_to_string(folder.join("chat.json")).unwrap().contains("\"Wrote Drums, bars 1 to 16\""));
-        assert_eq!(storage::open_chat(&folder).unwrap().entries, conversation);
+        assert_eq!(common::open_chat_beside_no_drums(&folder).unwrap().entries, conversation);
     }
 
     #[test]
@@ -757,7 +757,7 @@ mod chat {
         fs::create_dir_all(&folder).unwrap();
         fs::write(folder.join("chat.json"), include_str!("fixtures/chat-v2.json")).unwrap();
 
-        let opened = storage::open_chat(&folder).unwrap();
+        let opened = common::open_chat_beside_no_drums(&folder).unwrap();
 
         assert!(!opened.entries.is_empty());
         assert!(opened.entries.iter().all(|entry| entry.steps.is_empty()));
@@ -769,10 +769,10 @@ mod chat {
         let the_entry = 1;
         let steps_of = |count: usize| vec![ChatEntry { steps: vec![String::new(); count], ..says(Speaker::Claude, "") }];
         written_by_hand(&folder, &steps_of(storage::MAX_CHAT_ITEMS - the_entry));
-        assert_eq!(storage::open_chat(&folder).unwrap().entries, steps_of(storage::MAX_CHAT_ITEMS - the_entry));
+        assert_eq!(common::open_chat_beside_no_drums(&folder).unwrap().entries, steps_of(storage::MAX_CHAT_ITEMS - the_entry));
 
         written_by_hand(&folder, &steps_of(storage::MAX_CHAT_ITEMS - the_entry + 1));
-        assert_eq!(storage::open_chat(&folder).unwrap_err().to_string(), HELD);
+        assert_eq!(common::open_chat_beside_no_drums(&folder).unwrap_err().to_string(), HELD);
     }
 
     #[test]

@@ -26,6 +26,10 @@ impl Proposer {
     pub(crate) fn app_in_words(&self) -> Option<String> {
         self.app_name().map(|name| format!("the app {}", quoted_name(name)))
     }
+
+    pub(crate) fn in_words(&self) -> String {
+        self.app_in_words().unwrap_or_else(|| "SAW's assistant".to_string())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

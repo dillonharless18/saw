@@ -524,6 +524,10 @@ impl Project {
         )
     }
 
+    pub fn overview(&self) -> String {
+        self.facts() + &self.tracks_in_words(None)
+    }
+
     pub(crate) fn tracks_in_words(&self, showing: Option<TrackId>) -> String {
         let notes = self.timeline_notes();
         let any_soloed = self.tracks.iter().any(|t| t.soloed);

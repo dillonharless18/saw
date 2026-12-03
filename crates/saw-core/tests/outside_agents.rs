@@ -316,3 +316,47 @@ fn an_apps_proposal_set_aside_by_one_brought_back_is_replaced_by_no_proposer() {
 
     assert_eq!(last_of(&mut s, CURSOR), Some(LastProposal { id: cursors, became: Became::SetAside { why: WhySetAside::Replaced, replaced_by: None } }));
 }
+
+#[test]
+fn an_app_is_told_its_own_open_proposal_as_its_own() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    written_by(&mut s, CURSOR, 3);
+
+    let told = s.open_proposal_told_to(&app(CURSOR)).expect("a proposal is open");
+
+    assert!(told.starts_with("A change you proposed is still open"), "{told}");
+    assert!(told.ends_with("It changes the track \"Synth\".\n"), "{told}");
+}
+
+#[test]
+fn an_app_is_told_saws_assistants_open_proposal_by_its_maker() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    written_by_the_assistant(&mut s, 3);
+
+    let told = s.open_proposal_told_to(&app(CURSOR)).expect("a proposal is open");
+
+    assert!(
+        told.starts_with(
+            "A change SAW's assistant proposed is still open: it has not been accepted or rejected, and the music is unchanged. \
+             A proposal of yours would set it aside; the user can bring it back."
+        ),
+        "{told}"
+    );
+}
+
+#[test]
+fn an_app_is_told_another_apps_open_proposal_by_its_name() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    written_by(&mut s, ZED, 3);
+
+    let told = s.open_proposal_told_to(&app(CURSOR)).expect("a proposal is open");
+
+    assert!(told.starts_with("A change the app \"Zed\" proposed is still open"), "{told}");
+}
+
+#[test]
+fn nothing_is_told_of_an_open_proposal_when_none_is_open() {
+    let s = synth_with_notes_in_bars_3_and_4().session;
+
+    assert_eq!(s.open_proposal_told_to(&app(CURSOR)), None);
+}

@@ -1,0 +1,217 @@
+use std::sync::Mutex;
+use std::time::SystemTime;
+
+use saw_core::{Clip, Note, NotesWrite, PPQ, Project, Proposer, Session, TimeSignature};
+use saw_mcp::{INSTRUCTIONS, SawMcp, bars, overview, proposals, serve};
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf};
+
+const BAR: u64 = 4 * PPQ;
+const C4: u8 = 60;
+const E4: u8 = 64;
+const ROOM_FOR_A_LONG_READ: usize = 1 << 20;
+
+#[derive(Clone, Copy)]
+enum Version {
+    Before,
+    Stateless,
+}
+
+impl Version {
+    fn name(self) -> &'static str {
+        match self {
+            Version::Before => "2025-11-25",
+            Version::Stateless => "2026-07-28",
+        }
+    }
+}
+
+fn test_session() -> Session {
+    let mut p = Project::new(96.0, TimeSignature::new(4, 4));
+    let track = p.add_track("Synth");
+    let clip = p.add_clip(Clip::midi(4 * BAR, vec![Note::new(C4, 0, PPQ, 100), Note::new(E4, 2 * BAR, PPQ, 90)]));
+    p.place_clip(track, clip, 0);
+    let mut s = Session::new(p);
+    s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 D4 1/4 v100")).unwrap();
+    s.outside_agent("Cursor").write_notes(NotesWrite::new("Synth", 2, 2, "2.1.000 G4 1/4 v100")).unwrap();
+    s
+}
+
+struct FakeApp {
+    version: Version,
+    name: &'static str,
+    to_saw: WriteHalf<DuplexStream>,
+    from_saw: Lines<BufReader<ReadHalf<DuplexStream>>>,
+    next_id: u64,
+}
+
+impl FakeApp {
+    async fn connect(version: Version, name: &'static str) -> FakeApp {
+        let (app_end, saw_end) = tokio::io::duplex(ROOM_FOR_A_LONG_READ);
+        tokio::spawn(async move {
+            if let Ok(running) = serve(SawMcp::over(Mutex::new(test_session())), saw_end).await {
+                let _ = running.waiting().await;
+            }
+        });
+        let (from_saw, to_saw) = tokio::io::split(app_end);
+        FakeApp { version, name, to_saw, from_saw: BufReader::new(from_saw).lines(), next_id: 1 }
+    }
+
+    fn meta(&self) -> Value {
+        json!({
+            "io.modelcontextprotocol/protocolVersion": self.version.name(),
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": { "name": self.name, "version": "1.0" }
+        })
+    }
+
+    fn with_meta(&self, params: Value) -> Value {
+        match (self.version, params) {
+            (Version::Stateless, Value::Object(mut fields)) => {
+                fields.insert("_meta".to_string(), self.meta());
+                Value::Object(fields)
+            }
+            (_, params) => params,
+        }
+    }
+
+    async fn send(&mut self, message: Value) {
+        let line = format!("{message}\n");
+        self.to_saw.write_all(line.as_bytes()).await.unwrap();
+    }
+
+    async fn ask(&mut self, method: &str, params: Value) -> Value {
+        let id = self.next_id;
+        self.next_id += 1;
+        let params = self.with_meta(params);
+        self.send(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })).await;
+        loop {
+            let line = self.from_saw.next_line().await.unwrap().expect("SAW answers before closing");
+            let reply: Value = serde_json::from_str(&line).unwrap();
+            if reply["id"] == json!(id) {
+                return reply;
+            }
+        }
+    }
+
+    async fn open(&mut self) -> Value {
+        match self.version {
+            Version::Before => {
+                let opened = self
+                    .ask(
+                        "initialize",
+                        json!({ "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": { "name": self.name, "version": "1.0" } }),
+                    )
+                    .await;
+                self.send(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).await;
+                opened
+            }
+            Version::Stateless => {
+                let meta = self.meta();
+                self.ask("server/discover", json!({ "_meta": meta })).await
+            }
+        }
+    }
+
+    async fn tool_names(&mut self) -> Vec<String> {
+        let listed = self.ask("tools/list", json!({})).await;
+        listed["result"]["tools"].as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap().to_string()).collect()
+    }
+
+    async fn call(&mut self, tool: &str, arguments: Value) -> (String, bool) {
+        let called = self.ask("tools/call", json!({ "name": tool, "arguments": arguments })).await;
+        let result = &called["result"];
+        assert!(called["error"].is_null(), "{called}");
+        (result["content"][0]["text"].as_str().unwrap().to_string(), result["isError"] == json!(true))
+    }
+}
+
+fn app(name: &str) -> Proposer {
+    Proposer::App(name.to_string())
+}
+
+async fn an_app_lists_the_tools_and_reads_the_overview_bars_and_proposals(version: Version) {
+    let mut cursor = FakeApp::connect(version, "Cursor").await;
+    let opened = cursor.open().await;
+    let session = test_session();
+
+    assert_eq!(opened["result"]["instructions"], json!(INSTRUCTIONS), "{opened}");
+    assert_eq!(cursor.tool_names().await, ["project_overview", "read_bars", "list_proposals"]);
+    assert_eq!(cursor.call("project_overview", json!({})).await, (overview(&session, &app("Cursor")), false));
+    assert_eq!(
+        cursor.call("read_bars", json!({ "start_bar": 1, "end_bar": 3 })).await,
+        (bars(session.project(), &json!({ "start_bar": 1, "end_bar": 3 })).unwrap(), false)
+    );
+    let (listed, refused) = cursor.call("list_proposals", json!({})).await;
+    assert_eq!((listed.as_str(), refused), (proposals(&session, &app("Cursor"), SystemTime::now()).as_str(), false));
+    assert!(listed.starts_with("A change you proposed is still open"), "{listed}");
+}
+
+async fn another_app_is_told_whose_proposal_is_open(version: Version) {
+    let mut zed = FakeApp::connect(version, "Zed").await;
+    zed.open().await;
+
+    let (listed, _) = zed.call("list_proposals", json!({})).await;
+
+    assert!(listed.starts_with("A change the app \"Cursor\" proposed is still open"), "{listed}");
+}
+
+async fn a_bad_request_gets_the_shared_checks_refusal_as_a_tool_error(version: Version) {
+    let mut cursor = FakeApp::connect(version, "Cursor").await;
+    cursor.open().await;
+
+    let answered = cursor.call("read_bars", json!({ "start_bar": 0, "end_bar": 2.5 })).await;
+
+    assert_eq!(
+        answered,
+        ("INVALID_INPUT: start_bar and end_bar must be whole numbers from 1, got {\"end_bar\":2.5,\"start_bar\":0}".to_string(), true)
+    );
+}
+
+#[tokio::test]
+async fn over_2025_11_25_an_app_lists_the_tools_and_reads_the_overview_bars_and_proposals() {
+    an_app_lists_the_tools_and_reads_the_overview_bars_and_proposals(Version::Before).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_an_app_lists_the_tools_and_reads_the_overview_bars_and_proposals() {
+    an_app_lists_the_tools_and_reads_the_overview_bars_and_proposals(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_another_app_is_told_whose_proposal_is_open() {
+    another_app_is_told_whose_proposal_is_open(Version::Before).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_another_app_is_told_whose_proposal_is_open() {
+    another_app_is_told_whose_proposal_is_open(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_a_bad_request_gets_the_shared_checks_refusal_as_a_tool_error() {
+    a_bad_request_gets_the_shared_checks_refusal_as_a_tool_error(Version::Before).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_a_bad_request_gets_the_shared_checks_refusal_as_a_tool_error() {
+    a_bad_request_gets_the_shared_checks_refusal_as_a_tool_error(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_saw_agrees_the_version_asked_for() {
+    let mut cursor = FakeApp::connect(Version::Before, "Cursor").await;
+
+    let opened = cursor.open().await;
+
+    assert_eq!(opened["result"]["protocolVersion"], json!("2025-11-25"), "{opened}");
+}
+
+#[tokio::test]
+async fn over_2026_07_28_discovery_offers_both_versions() {
+    let mut cursor = FakeApp::connect(Version::Stateless, "Cursor").await;
+
+    let opened = cursor.open().await;
+
+    assert_eq!(opened["result"]["supportedVersions"], json!(["2025-11-25", "2026-07-28"]), "{opened}");
+}

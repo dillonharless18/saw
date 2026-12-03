@@ -1,0 +1,82 @@
+use std::time::SystemTime;
+
+use saw_core::tool_input::{BarsAsked, Fields, read_region};
+use saw_core::{Project, Proposer, Session};
+use serde_json::Value;
+
+use crate::tools::{LIST_PROPOSALS, PROJECT_OVERVIEW, READ_BARS};
+
+pub const MOST_CHARS_A_RESULT: usize = 40_000;
+const ROOM_FOR_WHERE_TO_READ_ON: usize = 200;
+const MOST_CHARS_OF_BARS: usize = MOST_CHARS_A_RESULT - ROOM_FOR_WHERE_TO_READ_ON;
+
+pub struct Asked<'a> {
+    pub tool: &'a str,
+    pub fields: &'a Value,
+    pub by: &'a Proposer,
+    pub at: SystemTime,
+}
+
+pub fn answer(session: &Session, asked: &Asked) -> Result<String, String> {
+    match asked.tool {
+        PROJECT_OVERVIEW => Ok(overview(session, asked.by)),
+        READ_BARS => bars(session.project(), asked.fields),
+        LIST_PROPOSALS => Ok(proposals(session, asked.by, asked.at)),
+        other => Err(no_such_tool(other)),
+    }
+}
+
+fn no_such_tool(tool: &str) -> String {
+    format!("INVALID_INPUT: there is no tool \"{tool}\". The tools are {PROJECT_OVERVIEW}, {READ_BARS} and {LIST_PROPOSALS}.")
+}
+
+pub fn overview(session: &Session, by: &Proposer) -> String {
+    session.project().overview() + &session.open_proposal_told_to(by).unwrap_or_default()
+}
+
+pub fn proposals(session: &Session, by: &Proposer, at: SystemTime) -> String {
+    let open = session.open_proposal_told_to(by).unwrap_or_else(|| "No proposal is open.\n".to_string());
+    format!("{open}{}\n", session.set_aside_in_words(at))
+}
+
+pub fn bars(project: &Project, fields: &Value) -> Result<String, String> {
+    let said = serde_json::to_string(fields).unwrap_or_default();
+    bars_asked(project, read_region(Fields::of(fields), &said)?)
+}
+
+fn bars_asked(project: &Project, BarsAsked { start_bar, end_bar }: BarsAsked) -> Result<String, String> {
+    let read = |end_bar: u32| project.read_region(start_bar, end_bar).map_err(|refused| format!("INVALID_INPUT: {refused}"));
+    let all = read(end_bar)?;
+    if all.len() <= MOST_CHARS_A_RESULT {
+        return Ok(all);
+    }
+    let fits = |end_bar: u32| read(end_bar).is_ok_and(|text| text.len() <= MOST_CHARS_OF_BARS);
+    if !fits(start_bar) {
+        return Err(too_dense(start_bar));
+    }
+    let last = last_that_fits(start_bar, end_bar, fits);
+    Ok(read(last)? + &where_to_read_on(last))
+}
+
+fn last_that_fits(fits_up_to: u32, too_far: u32, fits: impl Fn(u32) -> bool) -> u32 {
+    let (mut fits_up_to, mut too_far) = (fits_up_to, too_far);
+    while too_far - fits_up_to > 1 {
+        let between = fits_up_to + (too_far - fits_up_to) / 2;
+        if fits(between) { fits_up_to = between } else { too_far = between }
+    }
+    fits_up_to
+}
+
+fn where_to_read_on(last: u32) -> String {
+    format!("This read stops after bar {last}, to fit in one result. Read on from bar {} with {READ_BARS}.\n", last + 1)
+}
+
+fn too_dense(bar: u32) -> String {
+    format!(
+        "INVALID_INPUT: bar {bar} alone holds more notes than one result can carry, so it cannot be read. Read the bars \
+         around it, and tell the user that bar is too dense for you to read."
+    )
+}
+
+#[cfg(test)]
+mod tests;

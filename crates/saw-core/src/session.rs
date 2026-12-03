@@ -447,10 +447,10 @@ const STILL_OPEN: &str = "A change you proposed is still open: it has not been a
 const ASSISTANT: &Proposer = &Proposer::Assistant;
 
 fn still_open_words(by: &Proposer, asking: &Proposer) -> String {
-    match by.app_in_words().filter(|_| by != asking) {
+    match (by != asking).then(|| by.in_words()) {
         None => STILL_OPEN.to_string(),
-        Some(app) => format!(
-            "A change {app} proposed is still open: it has not been accepted or rejected, and the music is unchanged. \
+        Some(maker) => format!(
+            "A change {maker} proposed is still open: it has not been accepted or rejected, and the music is unchanged. \
              A proposal of yours would set it aside; the user can bring it back."
         ),
     }
@@ -1458,8 +1458,12 @@ impl Session {
 
     fn context_after(&self, selection_words: String, track_in_editor: Option<TrackId>) -> String {
         let tracks = self.project.tracks_in_words(track_in_editor);
-        let open = self.proposal.as_ref().map(|open| self.open_proposal_in_words(open, ASSISTANT)).unwrap_or_default();
+        let open = self.open_proposal_told_to(ASSISTANT).unwrap_or_default();
         format!("{selection_words}{tracks}{open}")
+    }
+
+    pub fn open_proposal_told_to(&self, asking: &Proposer) -> Option<String> {
+        self.proposal.as_ref().map(|open| self.open_proposal_in_words(open, asking))
     }
 
     fn open_proposal_in_words(&self, open: &Proposal, asking: &Proposer) -> String {

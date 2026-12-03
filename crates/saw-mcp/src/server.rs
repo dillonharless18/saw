@@ -1,0 +1,85 @@
+use std::borrow::Cow;
+use std::sync::Mutex;
+use std::time::SystemTime;
+
+use rmcp::model::{
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, ListToolsResult, PaginatedRequestParams,
+    ProtocolVersion, ServerCapabilities, ServerConfig,
+};
+use rmcp::service::{RequestContext, RunningService, ServerInitializeError};
+use rmcp::transport::IntoTransport;
+use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt};
+use saw_core::{Proposer, Session};
+use serde_json::Value;
+
+use crate::answers::{Asked, answer};
+use crate::instructions::INSTRUCTIONS;
+use crate::tools::tools;
+
+pub const VERSIONS: [ProtocolVersion; 2] = [ProtocolVersion::V_2025_11_25, ProtocolVersion::V_2026_07_28];
+const AN_UNNAMED_APP: &str = "an app";
+
+pub trait OpenSession: Send + Sync + 'static {
+    fn look<R>(&self, at: impl FnOnce(&Session) -> R) -> Result<R, String>;
+}
+
+impl OpenSession for Mutex<Session> {
+    fn look<R>(&self, at: impl FnOnce(&Session) -> R) -> Result<R, String> {
+        let session = self.lock().map_err(|_| "SAW could not read the project just now. Try again.".to_string())?;
+        Ok(at(&session))
+    }
+}
+
+pub struct SawMcp<S> {
+    open: S,
+}
+
+impl<S: OpenSession> SawMcp<S> {
+    pub fn over(open: S) -> Self {
+        SawMcp { open }
+    }
+
+    fn answered(&self, asked: &Asked) -> CallToolResult {
+        match self.open.look(|session| answer(session, asked)).and_then(|answered| answered) {
+            Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),
+            Err(refusal) => CallToolResult::error(vec![ContentBlock::text(refusal)]),
+        }
+    }
+}
+
+fn asking_app(context: &RequestContext<RoleServer>) -> Proposer {
+    let name = context.client_info().map(|app| app.name).filter(|name| !name.trim().is_empty());
+    Proposer::App(name.unwrap_or_else(|| AN_UNNAMED_APP.to_string()))
+}
+
+impl<S: OpenSession> ServerHandler for SawMcp<S> {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(Implementation::new("saw", env!("CARGO_PKG_VERSION")))
+            .with_instructions(INSTRUCTIONS)
+    }
+
+    fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {
+        Cow::Owned(VERSIONS.to_vec())
+    }
+
+    async fn list_tools(&self, _: Option<PaginatedRequestParams>, _: RequestContext<RoleServer>) -> Result<ListToolsResult, ErrorData> {
+        Ok(ListToolsResult::with_all_items(tools()))
+    }
+
+    async fn call_tool(&self, request: CallToolRequestParams, context: RequestContext<RoleServer>) -> Result<CallToolResponse, ErrorData> {
+        let fields = Value::Object(request.arguments.unwrap_or_default());
+        let by = asking_app(&context);
+        let asked = Asked { tool: &request.name, fields: &fields, by: &by, at: SystemTime::now() };
+        Ok(self.answered(&asked).into())
+    }
+}
+
+pub async fn serve<S, T, E, A>(saw: SawMcp<S>, connection: T) -> Result<RunningService<RoleServer, SawMcp<S>>, Box<ServerInitializeError>>
+where
+    S: OpenSession,
+    T: IntoTransport<RoleServer, E, A>,
+    E: std::error::Error + Send + Sync + 'static,
+{
+    saw.serve(connection).await.map_err(Box::new)
+}

@@ -417,3 +417,15 @@ fn claude_is_told_the_selected_clip_and_then_the_tracks_as_for_notes() {
         "the tracks and the proposal follow, worded as they are for notes"
     );
 }
+
+#[test]
+fn the_overview_is_the_assistants_context_without_a_selection_or_a_track_in_view() {
+    let (p, track) = project_with(vec![Note::new(C4, 0, QUARTER, 100)]);
+    let context = Session::new(p.clone()).chat_context(&[], Some(track));
+
+    let overview = p.overview();
+
+    assert_eq!(context.replace("Nothing is selected.\n", "").replace("The user is looking at \"Synth\".\n", ""), overview);
+    assert!(overview.contains("Tempo 120 bpm"), "{overview}");
+    assert!(overview.contains("\"Synth\" ("), "{overview}");
+}

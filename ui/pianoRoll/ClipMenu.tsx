@@ -66,8 +66,19 @@ export function ClipMenu({ at, tracks, onMoveToTrack, onClose }: ClipMenuProps) 
       </div>
     );
   }
+  return <TrackList menu={menu} label="Move to track" style={style} tracks={tracks} onChoose={onMoveToTrack} onClose={onClose} />;
+}
+
+function TrackList({ menu, label, style, tracks, onChoose, onClose }: {
+  menu: React.RefObject<HTMLDivElement | null>;
+  label: string;
+  style: React.CSSProperties;
+  tracks: readonly TrackChoice[];
+  onChoose(track: TrackId): void;
+  onClose(): void;
+}) {
   return (
-    <div ref={menu} role="menu" aria-label="Move to track" className="clip-menu" style={style}>
+    <div ref={menu} role="menu" aria-label={label} className="clip-menu" style={style}>
       {tracks.map((track) => (
         <button
           key={track.id}
@@ -75,7 +86,7 @@ export function ClipMenu({ at, tracks, onMoveToTrack, onClose }: ClipMenuProps) 
           role="menuitem"
           onClick={() => {
             onClose();
-            onMoveToTrack(track.id);
+            onChoose(track.id);
           }}
         >
           {track.name}

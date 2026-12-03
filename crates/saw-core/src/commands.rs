@@ -1118,11 +1118,15 @@ impl Project {
 
     pub(crate) fn landing(&self, clip: ClipId, start_tick: u64, to_track: Option<TrackId>) -> Result<Landing, CommandError> {
         let (leaves, from, to) = self.placed_again_at(clip, start_tick)?;
-        let on = match to_track {
-            Some(other) if other != leaves.id => self.track_that_can_hold(clip, other)?,
-            _ => leaves,
-        };
+        let on = self.track_landed_on(clip, leaves, to_track)?;
         self.landing_on(leaves.id, on, from, to)
+    }
+
+    fn track_landed_on<'a>(&'a self, clip: ClipId, leaves: &'a Track, to_track: Option<TrackId>) -> Result<&'a Track, CommandError> {
+        match to_track {
+            Some(other) if other != leaves.id => self.track_that_can_hold(clip, other),
+            _ => Ok(leaves),
+        }
     }
 
     fn track_that_can_hold(&self, clip: ClipId, track: TrackId) -> Result<&Track, CommandError> {

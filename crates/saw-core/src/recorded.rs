@@ -63,8 +63,7 @@ pub(crate) struct PassCommands {
 }
 
 pub(crate) fn pass_commands(project: &Project, track: TrackId, played: &[Note]) -> Result<PassCommands, CommandError> {
-    let recorded_on = project.track_with(track).ok_or(CommandError::UnknownTrack(track))?;
-    let sound = recorded_on.sound_of_notes().map_err(CommandError::AudioTrack)?;
+    let (_, sound) = project.track_taking_notes(track)?;
     let mut left_out = LeftOut::default();
     let mut landed = Vec::with_capacity(played.len());
     for note in played.iter().map(|note| held_to_the_note_rules(*note)) {

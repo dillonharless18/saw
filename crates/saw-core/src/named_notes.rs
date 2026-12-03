@@ -86,8 +86,7 @@ impl Project {
     }
 
     fn on_the_track(&self, track: TrackId) -> Result<OnTheTrack<'_>, CommandError> {
-        let found = self.track_with(track).ok_or(CommandError::UnknownTrack(track))?;
-        let sound = found.sound_of_notes().map_err(CommandError::AudioTrack)?;
+        let (found, sound) = self.track_taking_notes(track)?;
         let notes = self.timeline_notes().into_iter().filter(|note| note.track == track).collect();
         Ok(OnTheTrack { track: found, sound, notes })
     }

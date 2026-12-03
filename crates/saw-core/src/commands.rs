@@ -1236,8 +1236,7 @@ impl Project {
     }
 
     pub(crate) fn making(&self, track: TrackId, span: Range<u64>, name: &str) -> Result<Making, CommandError> {
-        let on = &self.tracks[self.track_index(track)?];
-        on.sound_of_notes().map_err(CommandError::AudioTrack)?;
+        let (on, _) = self.track_taking_notes(track)?;
         if span.end <= span.start {
             return Err(CommandError::NoClipSpan);
         }
@@ -1411,8 +1410,8 @@ impl Project {
     }
 
     fn fill_gaps(&mut self, track: TrackId, wanted: Range<u64>) -> Result<Applied, CommandError> {
+        self.track_taking_notes(track)?;
         let index = self.track_index(track)?;
-        self.tracks[index].sound_of_notes().map_err(CommandError::AudioTrack)?;
         let gaps = self.gaps_on(index, wanted);
         self.check_ids_left(gaps.len())?;
         let name = self.tracks[index].name.clone();
@@ -1795,6 +1794,12 @@ impl Project {
         self.tracks.iter().position(|t| t.id == track).ok_or(CommandError::UnknownTrack(track))
     }
 
+    pub(crate) fn track_taking_notes(&self, track: TrackId) -> Result<(&Track, Sound), CommandError> {
+        let found = self.track_with(track).ok_or(CommandError::UnknownTrack(track))?;
+        let sound = found.sound_of_notes().map_err(CommandError::AudioTrack)?;
+        Ok((found, sound))
+    }
+
     pub(crate) fn sound_change_crosses_the_kit(&self, track: TrackId, sound: Sound) -> bool {
         self.tracks.iter().any(|t| t.id == track && t.sound().is_some_and(|was| crosses_the_kit(was, sound)))
     }
@@ -1836,7 +1841,7 @@ impl Project {
     }
 
     fn clip_for_a_note(&self, track: TrackId, tick: u64) -> Result<ClipPlacement, CommandError> {
-        self.tracks[self.track_index(track)?].sound_of_notes().map_err(CommandError::AudioTrack)?;
+        self.track_taking_notes(track)?;
         self.clip_at(track, tick)
     }
 

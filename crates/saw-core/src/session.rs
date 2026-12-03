@@ -446,8 +446,8 @@ const STILL_OPEN: &str = "A change you proposed is still open: it has not been a
 
 const ASSISTANT: &Proposer = &Proposer::Assistant;
 
-fn still_open_words(by: &Proposer) -> String {
-    match by.app_in_words() {
+fn still_open_words(by: &Proposer, asking: &Proposer) -> String {
+    match by.app_in_words().filter(|_| by != asking) {
         None => STILL_OPEN.to_string(),
         Some(app) => format!(
             "A change {app} proposed is still open: it has not been accepted or rejected, and the music is unchanged. \
@@ -1458,11 +1458,11 @@ impl Session {
 
     fn context_after(&self, selection_words: String, track_in_editor: Option<TrackId>) -> String {
         let tracks = self.project.tracks_in_words(track_in_editor);
-        let open = self.proposal.as_ref().map(|open| self.open_proposal_in_words(open)).unwrap_or_default();
+        let open = self.proposal.as_ref().map(|open| self.open_proposal_in_words(open, ASSISTANT)).unwrap_or_default();
         format!("{selection_words}{tracks}{open}")
     }
 
-    fn open_proposal_in_words(&self, open: &Proposal) -> String {
+    fn open_proposal_in_words(&self, open: &Proposal, asking: &Proposer) -> String {
         let not_applied = self.not_applied().map(not_applied_words).unwrap_or_default();
         let changed: Vec<String> = open
             .picked()
@@ -1473,7 +1473,7 @@ impl Session {
         let changed = tracks_changed_in_words(&changed);
         let name_now = |row: &PickedRow| self.project.track_with(row.track).map_or(row.name, |track| track.name.as_str()).to_string();
         let offered = variations_offered_in_words(open, &name_now);
-        let still_open = still_open_words(&open.by);
+        let still_open = still_open_words(&open.by, asking);
         format!("{still_open}{not_applied}{changed}{offered}\n")
     }
 

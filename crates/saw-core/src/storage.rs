@@ -10,14 +10,14 @@ use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
 use crate::{
     AudioSource, Clip, ClipContent, ClipId, ClipPlacement, GlideTime, Key, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
-    Pad, Project, REST_VOLUME, RecordInput, Sound, TimeSignature, Track, TrackId, TrackKind,
+    PADS, Pad, Project, REST_VOLUME, RecordInput, Sound, TimeSignature, Track, TrackId, TrackKind,
 };
 
 pub const PROJECT_FILE: &str = "project.json";
 pub const FOLDER_EXTENSION: &str = "saw";
 
 const PROJECT_FORMAT: &str = "saw-project";
-const PROJECT_VERSION: u64 = 2;
+const PROJECT_VERSION: u64 = 3;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StorageError {
@@ -366,6 +366,7 @@ struct FileKind {
     called: &'static str,
     format: &'static str,
     newest_version: u64,
+    older_versions_pad_maps: &'static [PadMap],
     largest_bytes: u64,
     refusal_when_not_this_format: fn() -> StorageError,
 }
@@ -397,6 +398,7 @@ const PROJECT_KIND: FileKind = FileKind {
     called: "project file",
     format: PROJECT_FORMAT,
     newest_version: PROJECT_VERSION,
+    older_versions_pad_maps: &PADS_BEFORE_GENERAL_MIDI_UP_TO_VERSION_2,
     largest_bytes: 64 * MIB,
     refusal_when_not_this_format: || StorageError::NotAProject,
 };
@@ -617,21 +619,29 @@ fn without_position(e: &serde_json::Error) -> String {
     said.strip_suffix(&position).map_or_else(|| said.clone(), str::to_string)
 }
 
-type PadAt = fn(u8) -> Option<Pad>;
+pub(crate) type PadAt = fn(u8) -> Option<Pad>;
 
 struct PadMap {
     up_to_version: u64,
     pad_at: PadAt,
 }
 
-const OLDER_VERSIONS_PAD_MAPS: [PadMap; 0] = [];
+const LOWEST_PAD_BEFORE_GENERAL_MIDI: u8 = 36;
 
-fn pad_at_in(version: u64) -> PadAt {
-    OLDER_VERSIONS_PAD_MAPS
-        .iter()
-        .filter(|map| version <= map.up_to_version)
-        .min_by_key(|map| map.up_to_version)
-        .map_or(Pad::at_pitch, |map| map.pad_at)
+fn pad_before_general_midi(pitch: u8) -> Option<Pad> {
+    PADS.get(usize::from(pitch.checked_sub(LOWEST_PAD_BEFORE_GENERAL_MIDI)?)).copied()
+}
+
+const PADS_BEFORE_GENERAL_MIDI_UP_TO_VERSION_2: [PadMap; 1] = [PadMap { up_to_version: 2, pad_at: pad_before_general_midi }];
+
+impl FileKind {
+    fn pad_at_in(&self, version: u64) -> PadAt {
+        self.older_versions_pad_maps
+            .iter()
+            .filter(|map| version <= map.up_to_version)
+            .min_by_key(|map| map.up_to_version)
+            .map_or(Pad::at_pitch, |map| map.pad_at)
+    }
 }
 
 fn clips_on_kit_tracks(tracks: &[TrackFile]) -> HashSet<u32> {
@@ -658,7 +668,7 @@ impl ClipFile {
 
 impl ProjectFile {
     fn into_project(self) -> Result<Project, StorageError> {
-        let pad_at = pad_at_in(self.version);
+        let pad_at = PROJECT_KIND.pad_at_in(self.version);
         self.into_project_reading_hits_through(pad_at)
     }
 
@@ -1363,12 +1373,13 @@ pub fn forget_last(marker: &Path) {
 
 pub const CHAT_FILE: &str = "chat.json";
 
-const CHAT_VERSION: u64 = 2;
+const CHAT_VERSION: u64 = 3;
 
 const CHAT_KIND: FileKind = FileKind {
     called: "chat file",
     format: "saw-chat",
     newest_version: CHAT_VERSION,
+    older_versions_pad_maps: &PADS_BEFORE_GENERAL_MIDI_UP_TO_VERSION_2,
     largest_bytes: 16 * MIB,
     refusal_when_not_this_format: || damaged("the chat file is not a SAW chat file"),
 };
@@ -1481,6 +1492,7 @@ struct ChatFileOut<'a> {
 
 #[derive(Deserialize)]
 struct ChatFileIn {
+    version: u64,
     entries: Vec<ChatEntry>,
     #[serde(default)]
     set_aside: Vec<KeptFile>,
@@ -1542,12 +1554,15 @@ fn chat_file_text(entries: &[ChatEntry], set_aside: &[SetAside]) -> String {
     file_text(&file, &CHAT_KIND)
 }
 
-pub fn open_chat(folder: &Path) -> Result<SavedChat, StorageError> {
+pub fn open_chat(folder: &Path, project: &Project) -> Result<SavedChat, StorageError> {
     let Some(bytes) = read_if_there(folder, CHAT_FILE, &CHAT_KIND)? else {
         return Ok(SavedChat { entries: Vec::new(), set_aside: Vec::new(), ids_named: Vec::new() });
     };
     let file: ChatFileIn = parse_file(&as_text(bytes, &CHAT_KIND)?, &CHAT_KIND)?;
-    let set_aside = kept_from_files(file.set_aside).map_err(|why| damaged(format!("the {} {why}", CHAT_KIND.called)))?;
+    let pad_at = CHAT_KIND.pad_at_in(file.version);
+    let kit_tracks = kit_tracks_of(project);
+    let kept_files = file.set_aside.into_iter().map(|kept| kept.with_hits_read_through(pad_at, &kit_tracks)).collect();
+    let set_aside = kept_from_files(kept_files).map_err(|why| damaged(format!("the {} {why}", CHAT_KIND.called)))?;
     if let Some(why) = holds_more_than_shown(items_in(&file.entries) + items_kept(&set_aside), &format!("the {}", CHAT_KIND.called)) {
         return Err(StorageError::NotRead(why));
     }
@@ -1555,6 +1570,10 @@ pub fn open_chat(folder: &Path) -> Result<SavedChat, StorageError> {
     let ids_named = file.entries.iter().filter_map(id_named).collect();
     let entries = file.entries.into_iter().map(|entry| with_a_card_not_kept_as_discarded(entry, &set_aside)).collect();
     Ok(SavedChat { entries, set_aside, ids_named })
+}
+
+fn kit_tracks_of(project: &Project) -> HashSet<TrackId> {
+    project.tracks().iter().filter(|track| track.sound().is_some_and(Sound::is_kit)).map(|track| track.id).collect()
 }
 
 fn id_named(entry: &ChatEntry) -> Option<u32> {

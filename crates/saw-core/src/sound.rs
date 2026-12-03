@@ -212,13 +212,13 @@ impl Pad {
     pub const fn pitch(self) -> u8 {
         match self {
             Pad::Kick => 36,
-            Pad::Snare => 37,
-            Pad::Clap => 38,
-            Pad::LowTom => 39,
-            Pad::MidTom => 40,
-            Pad::HighTom => 41,
+            Pad::Snare => 38,
+            Pad::Clap => 39,
+            Pad::LowTom => 45,
+            Pad::MidTom => 47,
+            Pad::HighTom => 50,
             Pad::ClosedHat => 42,
-            Pad::OpenHat => 43,
+            Pad::OpenHat => 46,
         }
     }
 

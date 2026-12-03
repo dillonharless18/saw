@@ -30,10 +30,13 @@ build.
   for the basses, middle C for the flute, and F3, A#2 and C2 for the
   alto, tenor and baritone sax, each sax a size bigger, darker and
   lower than the one before.
-- **The kit's eight pads are eight neighbouring pitches from 36 up,**
-  kick first and open hat last, so a drum track is eight rows in a row.
-  This is not the General MIDI drum map, where the same sounds are
-  scattered. A hit's length changes nothing.
+- **The kit's eight pads are on their General MIDI notes** (changed
+  2026-12-02, export 04): kick 36, snare 38, clap 39, low tom 45, mid
+  tom 47, high tom 50, closed hat 42, open hat 46, so a drum track means
+  the same in Logic or on a keyboard's drum pads. The pads' list keeps
+  its order, kick first and open hat last: the step grid's rows, Up and
+  Down and shift_pad go by the list, not by the note. A hit's length
+  changes nothing.
 - **A clip on several tracks, one of them a kit, is held to the kit's
   rule,** which is the stricter: its notes must be on pads. Otherwise it
   takes the first of those tracks' sounds, and a clip on no track the
@@ -50,5 +53,9 @@ build.
   and steps (`tests/key.rs`).
 - A file from a build with a sound this one does not know does not open
   (`tests/sounds.rs`).
-- Moving the pads to the General MIDI map would change what every saved
-  drum track plays.
+- Moving the pads changed what a saved drum track's notes mean, so it
+  came with a new file version: the project file and the chat file went
+  to version 3, and a version 1 or 2 file's drum hits, set-aside ones
+  included, are read through the pads as they were (eight neighbouring
+  notes from 36 up). A build from before refuses a version 3 file as
+  newer.

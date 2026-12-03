@@ -32,6 +32,7 @@ const DRUMS = 2;
 const KICK = PADS[0].pitch;
 const SNARE = PADS[1].pitch;
 const OPEN_HAT = PADS[7].pitch;
+const ONE_PAD_UP = 1;
 const FIXED_GRID_WIDTH_FOR_TWO_BARS = FIXED_ROLL_WIDTH - PAD_GUTTER;
 const SIXTEENTHS_IN_TWO_BARS = 32;
 const STEP_PX = FIXED_GRID_WIDTH_FOR_TWO_BARS / SIXTEENTHS_IN_TWO_BARS;
@@ -39,11 +40,12 @@ const ROW_PX = FIXED_ROLL_HEIGHT / PADS.length;
 const HIT_VELOCITY = 100;
 const EIGHTH = 2 * GRID_STEP;
 
+const rowsDownFromTheTop = (pitch: number) => PADS.length - 1 - PADS.findIndex((pad) => pad.pitch === pitch);
 const middleOfCell = (sixteenthFrom0: number, pitch: number) => ({
   clientX: PAD_GUTTER + (sixteenthFrom0 + 0.5) * STEP_PX,
-  clientY: (OPEN_HAT - pitch + 0.5) * ROW_PX,
+  clientY: (rowsDownFromTheTop(pitch) + 0.5) * ROW_PX,
 });
-const padNameInTheGutter = (pitch: number) => ({ clientX: 20, clientY: (OPEN_HAT - pitch + 0.5) * ROW_PX });
+const padNameInTheGutter = (pitch: number) => ({ clientX: 20, clientY: (rowsDownFromTheTop(pitch) + 0.5) * ROW_PX });
 
 let nextId = 0;
 const hitAt = (step: number, pitch: number, startTick = step * GRID_STEP): NoteView => ({
@@ -179,7 +181,7 @@ describe("a drag on the step grid", () => {
     await drag(canvas, middleOfCell(4, KICK), middleOfCell(6, SNARE));
 
     expect(bridge.commands).toEqual([
-      { type: "moveNotes", notes: [ref(kick4)], deltaTicks: 2 * GRID_STEP, deltaPitch: SNARE - KICK },
+      { type: "moveNotes", notes: [ref(kick4)], deltaTicks: 2 * GRID_STEP, deltaPitch: ONE_PAD_UP },
     ]);
   });
 

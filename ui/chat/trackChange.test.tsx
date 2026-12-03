@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
-import { clipOverBars, createFakeBridge, SOUNDS, track } from "../testing/fakeBridge";
+import { clipOverBars, createFakeBridge, PADS, SOUNDS, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { addNoteByHand, click, GUTTER, high, onLow, pressKey, project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, offeredTool, says, type Script } from "../testing/scriptedProvider";
@@ -482,7 +482,7 @@ describe("the view Claude changes", () => {
   it("selects only the hat hits in the bars when asked for the hats, so the user's next key acts on them alone", async () => {
     const DRUMS = 3;
     const hit = (noteId: number, pitch: number, startTick: number) => ({ clipId: 3, noteId, trackId: DRUMS, pitch, startTick, durationTicks: 240, velocity: 100 });
-    const [KICK, CLOSED_HAT, OPEN_HAT] = [36, 42, 43];
+    const [KICK, CLOSED_HAT, OPEN_HAT] = [PADS[0].pitch, PADS[6].pitch, PADS[7].pitch];
     const hats = [hit(2, CLOSED_HAT, 0), hit(3, OPEN_HAT, 480)];
     const bridge = createFakeBridge({
       ...project,

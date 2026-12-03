@@ -256,7 +256,7 @@ fn an_apps_set_aside_proposal_is_saved_and_opened_with_its_name_and_the_assistan
     let _ = fs::remove_dir_all(folder.parent().unwrap());
 
     storage::save_chat(&folder, &[], &kept).unwrap();
-    let opened = storage::open_chat(&folder).unwrap();
+    let opened = common::open_chat_beside_no_drums(&folder).unwrap();
 
     assert_eq!(opened.set_aside, kept);
     let by: Vec<&Proposer> = opened.set_aside.iter().map(|kept| &kept.proposal.by).collect();

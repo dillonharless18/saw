@@ -1572,7 +1572,7 @@ mod tests {
         );
         assert_eq!(
             project["sounds"][15],
-            serde_json::json!({ "id": "drums", "name": "Drums", "kit": true, "oneNoteAtATime": false, "lowPitch": 36, "highPitch": 43 })
+            serde_json::json!({ "id": "drums", "name": "Drums", "kit": true, "oneNoteAtATime": false, "lowPitch": 36, "highPitch": 50 })
         );
         assert_eq!(project["sounds"].as_array().map(Vec::len), Some(SOUNDS.len()));
         assert_eq!(project["pads"][0], serde_json::json!({ "pitch": 36, "name": "kick" }));

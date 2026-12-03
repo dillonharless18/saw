@@ -209,7 +209,7 @@ fn could_not_open_words(name: &str, error: &StorageError) -> String {
 
 fn session_opened_from(project: Project, folder: &Path) -> Session {
     let mut session = Session::new(project);
-    if let Ok(saved) = storage::open_chat(folder) {
+    if let Ok(saved) = storage::open_chat(folder, session.project()) {
         session.keep_set_aside(saved.set_aside, saved.ids_named);
     }
     session
@@ -220,7 +220,8 @@ pub(crate) fn load_chat(state: tauri::State<'_, AppState>) -> Result<Vec<ChatEnt
     let Some(folder) = known_folder(&state)? else {
         return Ok(Vec::new());
     };
-    storage::open_chat(&folder).map(|saved| saved.entries).map_err(|e| chat_not_shown_words(&e))
+    let session = lock(&state.session, "session")?;
+    storage::open_chat(&folder, session.project()).map(|saved| saved.entries).map_err(|e| chat_not_shown_words(&e))
 }
 
 #[derive(Serialize)]
@@ -625,7 +626,7 @@ mod tests {
     }
 
     fn kept_in(folder: &Path) -> Vec<(u32, WhySetAside)> {
-        storage::open_chat(folder).unwrap().set_aside.iter().map(|kept| (kept.proposal.id, kept.why)).collect()
+        storage::open_chat(folder, &Project::demo()).unwrap().set_aside.iter().map(|kept| (kept.proposal.id, kept.why)).collect()
     }
 
     fn written_from(session: &Session, folder: &Path, entries: &[ChatEntry]) {
@@ -644,7 +645,7 @@ mod tests {
         written_from(&session, &folder, &a_card_for(open));
 
         assert_eq!(kept_in(&folder), [(open, WhySetAside::Saved), (rejected, WhySetAside::Rejected)]);
-        assert_eq!(storage::open_chat(&folder).unwrap().entries, a_card_for(open));
+        assert_eq!(storage::open_chat(&folder, session.project()).unwrap().entries, a_card_for(open));
         assert_eq!(session.proposal().map(|open| open.id), Some(open));
     }
 

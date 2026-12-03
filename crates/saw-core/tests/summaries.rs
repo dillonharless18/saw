@@ -128,7 +128,7 @@ fn a_set_aside_proposal_is_saved_and_opened_with_its_summaries() {
     let _ = fs::remove_dir_all(&folder);
 
     storage::save_chat(&folder, &[], &kept).unwrap();
-    let opened = storage::open_chat(&folder).unwrap();
+    let opened = common::open_chat_beside_no_drums(&folder).unwrap();
 
     assert_eq!(summaries(&opened.set_aside[0].proposal), pairs(&[("Synth", BUSY_SYNTH), ("Bass", ROOTS)]));
 }

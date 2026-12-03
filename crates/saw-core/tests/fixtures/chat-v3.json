@@ -1,0 +1,244 @@
+{
+  "format": "saw-chat",
+  "version": 3,
+  "entries": [
+    {
+      "from": "user",
+      "text": "make it busier\nand a bit faster"
+    },
+    {
+      "from": "claude",
+      "text": "Here are two takes; “quoted” text survives.",
+      "proposal": {
+        "outcome": "accepted",
+        "variation": "Busy",
+        "added": 12,
+        "undone": false,
+        "tracks": [
+          {
+            "name": "Bass “low”",
+            "notes": 8,
+            "kinds": [
+              {
+                "kind": "new",
+                "notes": 8
+              }
+            ]
+          },
+          {
+            "name": "Drums",
+            "notes": 4,
+            "kinds": [
+              {
+                "kind": "moved",
+                "notes": 3
+              },
+              {
+                "kind": "louder",
+                "notes": 2
+              }
+            ]
+          }
+        ]
+      },
+      "settings": [
+        {
+          "changes": [
+            "Tempo 120 → 126 bpm"
+          ],
+          "undone": false
+        },
+        {
+          "changes": [
+            "Length 4 → 8 bars"
+          ],
+          "undone": true
+        }
+      ]
+    },
+    {
+      "from": "claude",
+      "text": "Another go.",
+      "proposal": {
+        "outcome": "discarded"
+      }
+    },
+    {
+      "from": "claude",
+      "text": "One note.",
+      "proposal": {
+        "outcome": "accepted",
+        "variation": null,
+        "added": 1,
+        "undone": true
+      }
+    },
+    {
+      "from": "notice",
+      "text": "The reply was cut off before it finished."
+    },
+    {
+      "from": "claude",
+      "text": "Two takes on bar 4.",
+      "proposal": {
+        "outcome": "setaside",
+        "id": 2
+      }
+    }
+  ],
+  "set_aside": [
+    {
+      "id": 2,
+      "why": "saved",
+      "set_aside_at": 1764590400000000000,
+      "picked": 1,
+      "variations": [
+        {
+          "label": "Busy",
+          "parts": [
+            {
+              "track": 2,
+              "start_tick": 11520,
+              "end_tick": 15360,
+              "takes": "bars",
+              "bars_taken": [
+                {
+                  "start_tick": 11520,
+                  "end_tick": 15360
+                }
+              ],
+              "removed": [],
+              "added": [
+                {
+                  "pitch": 67,
+                  "start_tick": 11520,
+                  "duration_ticks": 480,
+                  "velocity": 100
+                }
+              ],
+              "name": "Synth",
+              "notes": 1,
+              "kinds": [
+                {
+                  "kind": "new",
+                  "notes": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Sparse",
+          "parts": [
+            {
+              "track": 2,
+              "start_tick": 11520,
+              "end_tick": 15360,
+              "takes": "bars",
+              "bars_taken": [
+                {
+                  "start_tick": 11520,
+                  "end_tick": 15360
+                }
+              ],
+              "removed": [],
+              "added": [
+                {
+                  "pitch": 72,
+                  "start_tick": 13440,
+                  "duration_ticks": 960,
+                  "velocity": 80
+                }
+              ],
+              "name": "Synth",
+              "notes": 1,
+              "kinds": [
+                {
+                  "kind": "new",
+                  "notes": 1
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "why": "rejected",
+      "set_aside_at": 1764590400000000000,
+      "picked": 0,
+      "variations": [
+        {
+          "label": "",
+          "parts": [
+            {
+              "track": 2,
+              "start_tick": 7680,
+              "end_tick": 11520,
+              "takes": "notes",
+              "removed": [
+                {
+                  "clip": 1,
+                  "note": 1
+                },
+                {
+                  "clip": 1,
+                  "note": 2
+                }
+              ],
+              "added": [
+                {
+                  "pitch": 62,
+                  "start_tick": 7680,
+                  "duration_ticks": 960,
+                  "velocity": 100
+                },
+                {
+                  "pitch": 66,
+                  "start_tick": 8640,
+                  "duration_ticks": 960,
+                  "velocity": 100
+                }
+              ],
+              "paired": [
+                {
+                  "note": {
+                    "clip": 1,
+                    "note": 1
+                  },
+                  "becomes": {
+                    "pitch": 62,
+                    "start_tick": 7680,
+                    "duration_ticks": 960,
+                    "velocity": 100
+                  }
+                },
+                {
+                  "note": {
+                    "clip": 1,
+                    "note": 2
+                  },
+                  "becomes": {
+                    "pitch": 66,
+                    "start_tick": 8640,
+                    "duration_ticks": 960,
+                    "velocity": 100
+                  }
+                }
+              ],
+              "name": "Synth",
+              "notes": 2,
+              "kinds": [
+                {
+                  "kind": "transposed",
+                  "notes": 2
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

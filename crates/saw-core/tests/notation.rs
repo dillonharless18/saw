@@ -429,3 +429,42 @@ fn the_overview_is_the_assistants_context_without_a_selection_or_a_track_in_view
     assert!(overview.contains("Tempo 120 bpm"), "{overview}");
     assert!(overview.contains("\"Synth\" ("), "{overview}");
 }
+
+#[test]
+fn a_beat_on_every_pad_reads_as_the_same_lines_and_only_hits_at_one_moment_come_in_general_midi_note_order() {
+    use saw_core::{Pad, Sound};
+    let mut p = four_four();
+    let drums = p.add_track_playing("Drums", Sound::DrumKit);
+    let hit = |pad: Pad, start: u64| Note::new(pad.pitch(), start, EIGHTH, 100);
+    let beat = vec![
+        hit(Pad::Kick, 0),
+        hit(Pad::ClosedHat, 0),
+        hit(Pad::Snare, QUARTER),
+        hit(Pad::Clap, QUARTER),
+        hit(Pad::HighTom, 2 * QUARTER),
+        hit(Pad::ClosedHat, 2 * QUARTER),
+        hit(Pad::LowTom, 3 * QUARTER),
+        hit(Pad::MidTom, 3 * QUARTER + EIGHTH),
+        hit(Pad::OpenHat, 3 * QUARTER + EIGHTH),
+    ];
+    let clip = p.add_clip(Clip::midi(BAR, beat));
+    p.place_clip(drums, clip, 0);
+
+    let read = p.read_region(1, 1).unwrap();
+
+    assert_eq!(
+        note_lines(&read),
+        [
+            "1.1.000 kick 1/8 v100",
+            "1.1.000 closed-hat 1/8 v100",
+            "1.2.000 snare 1/8 v100",
+            "1.2.000 clap 1/8 v100",
+            "1.3.000 closed-hat 1/8 v100",
+            "1.3.000 high-tom 1/8 v100",
+            "1.4.000 low-tom 1/8 v100",
+            "1.4.480 open-hat 1/8 v100",
+            "1.4.480 mid-tom 1/8 v100",
+        ],
+        "before General MIDI the high tom came before the closed hat at 1.3, and the mid tom before the open hat at 1.4.480: {read}"
+    );
+}

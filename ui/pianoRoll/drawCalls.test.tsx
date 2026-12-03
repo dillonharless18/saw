@@ -77,7 +77,7 @@ const hit = (noteId: number, pitch: number, startTick: number): NoteView => ({
   durationTicks: GRID_STEP,
   velocity: 100,
 });
-const beat: ProjectView = { ...project, tracks: coveredByOneClip, notes: [hit(1, 36, 0), hit(2, 38, 960), hit(3, 42, 1_200)] };
+const beat: ProjectView = { ...project, tracks: coveredByOneClip, notes: [hit(1, PADS[0].pitch, 0), hit(2, PADS[2].pitch, 960), hit(3, PADS[6].pitch, 1_200)] };
 
 describe("the roll's drawing calls", () => {
   let frame: string[] = [];

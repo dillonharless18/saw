@@ -66,9 +66,16 @@ export const KINDS_OF_CHANGE: KindOfChangeView[] = [
   { kind: "quieter", wording: "quieter" },
 ];
 
-export const PADS: PadView[] = ["kick", "snare", "clap", "low tom", "mid tom", "high tom", "closed hat", "open hat"].map(
-  (name, place) => ({ pitch: 36 + place, name }),
-);
+export const PADS: PadView[] = [
+  { name: "kick", pitch: 36 },
+  { name: "snare", pitch: 38 },
+  { name: "clap", pitch: 39 },
+  { name: "low tom", pitch: 45 },
+  { name: "mid tom", pitch: 47 },
+  { name: "high tom", pitch: 50 },
+  { name: "closed hat", pitch: 42 },
+  { name: "open hat", pitch: 46 },
+];
 
 export const SOUNDS: SoundView[] = [
   { id: "synth", name: "Synth", kit: false, oneNoteAtATime: false, lowPitch: 48, highPitch: 71 },
@@ -86,7 +93,7 @@ export const SOUNDS: SoundView[] = [
   { id: "alto-sax", name: "Alto sax", kit: false, oneNoteAtATime: false, lowPitch: 53, highPitch: 76 },
   { id: "tenor-sax", name: "Tenor sax", kit: false, oneNoteAtATime: false, lowPitch: 46, highPitch: 69 },
   { id: "baritone-sax", name: "Baritone sax", kit: false, oneNoteAtATime: false, lowPitch: 36, highPitch: 59 },
-  { id: "drums", name: "Drums", kit: true, oneNoteAtATime: false, lowPitch: 36, highPitch: 43 },
+  { id: "drums", name: "Drums", kit: true, oneNoteAtATime: false, lowPitch: 36, highPitch: 50 },
 ];
 
 const FAKE_PROJECT_BARS = 2;

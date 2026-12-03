@@ -48,7 +48,7 @@ fn a_file_padded_with_values_saw_does_not_read_opens_without_holding_them_all_in
     chat["entries"][0]["proposal"]["padding"] = tiny_objects(300_000);
     let padded_chat = with(chat, "padding", tiny_objects(300_000));
     fs::write(folder.join("chat.json"), &padded_chat).unwrap();
-    let (opened, grew) = growth_while(|| storage::open_chat(&folder));
+    let (opened, grew) = growth_while(|| common::open_chat_beside_no_drums(&folder));
     assert_eq!(opened.unwrap().entries, said);
     assert!(grew < 4 * padded_chat.len(), "a chat file of {} bytes took {grew} bytes to open", padded_chat.len());
 }

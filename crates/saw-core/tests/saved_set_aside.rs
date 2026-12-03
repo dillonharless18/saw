@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 
 use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, kinds, labelled, project_with};
 use saw_core::storage::{self, ChatEntry, PastProposal, PastSettingsChange, Speaker};
-use saw_core::{BarsCopy, Clip, Command, CommandError, MAX_TRACKS, Note, NotesWrite, Project, Session, SetAside, Takes, TimelineNote, TrackId, Transform, TransformTarget, WhySetAside, WriteError};
+use saw_core::{BarsCopy, Clip, Command, CommandError, MAX_TRACKS, Note, NoteRef, NotesWrite, PADS, Pad, Project, Session, SetAside, Sound, Takes, TimelineNote, TrackId, Transform, TransformTarget, WhySetAside, WriteError};
 
 const AT: Duration = Duration::from_nanos(1_764_590_400_123_456_789);
 
@@ -81,7 +81,7 @@ fn every_kind_set_aside() -> Vec<SetAside> {
 fn saved_and_opened(test: &str, entries: &[ChatEntry], kept: &[SetAside]) -> storage::SavedChat {
     let folder = song_folder(test);
     storage::save_chat(&folder, entries, kept).unwrap();
-    storage::open_chat(&folder).unwrap()
+    common::open_chat_beside_no_drums(&folder).unwrap()
 }
 
 #[test]
@@ -148,7 +148,7 @@ fn a_set_aside_card_saves_its_number_and_reads_as_discarded_once_its_proposal_is
 
     let text = fs::read_to_string(folder.join("chat.json")).unwrap();
     assert!(text.contains(&format!("\"proposal\": {{\n        \"outcome\": \"setaside\",\n        \"id\": {kept_id}\n      }}")), "{text}");
-    let opened = storage::open_chat(&folder).unwrap();
+    let opened = common::open_chat_beside_no_drums(&folder).unwrap();
     assert_eq!(opened.entries, [carding(PastProposal::SetAside { id: kept_id }), carding(PastProposal::Discarded)]);
     assert_eq!(opened.ids_named, [kept_id, 99]);
 }
@@ -161,7 +161,7 @@ fn a_set_aside_card_without_its_number_or_with_one_larger_than_saw_gives_is_dama
         let file = format!(r#"{{"format": "saw-chat", "version": 2, "entries": [{{"from": "claude", "text": "Here.", "proposal": {card}}}]}}"#);
         fs::write(folder.join("chat.json"), file).unwrap();
 
-        let error = storage::open_chat(&folder).unwrap_err().to_string();
+        let error = common::open_chat_beside_no_drums(&folder).unwrap_err().to_string();
 
         assert!(error.starts_with("it is damaged: the chat file is not laid out as expected ("), "{card}: {error}");
     }
@@ -214,13 +214,13 @@ fn a_file_whose_kept_notes_take_it_over_what_saw_shows_is_refused_on_open() {
     let folder = song_folder("kept-over-the-cap");
     let kept = three_kept_of_ten_notes_each();
     storage::save_chat(&folder, &conversation_of(storage::MAX_CHAT_ITEMS - 10), &kept[..1]).unwrap();
-    assert!(storage::open_chat(&folder).is_ok());
+    assert!(common::open_chat_beside_no_drums(&folder).is_ok());
     let text = fs::read_to_string(folder.join("chat.json")).unwrap();
 
     fs::write(folder.join("chat.json"), text.replacen("\"entries\": [", "\"entries\": [{\"from\": \"user\", \"text\": \"\"},", 1)).unwrap();
 
     assert_eq!(
-        storage::open_chat(&folder).unwrap_err().to_string(),
+        common::open_chat_beside_no_drums(&folder).unwrap_err().to_string(),
         "it could not be read: the chat file holds more than the 50000 messages, cards, changes and notes SAW shows"
     );
 }
@@ -231,7 +231,7 @@ fn a_version_1_chat_file_opens_with_nothing_kept() {
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join("chat.json"), include_str!("fixtures/chat.json")).unwrap();
 
-    let opened = storage::open_chat(&folder).unwrap();
+    let opened = common::open_chat_beside_no_drums(&folder).unwrap();
 
     assert_eq!((opened.set_aside, opened.ids_named), (Vec::new(), Vec::new()));
     assert!(!opened.entries.is_empty());
@@ -243,7 +243,7 @@ fn opened_with_kept_edited(test: &str, edit: impl FnOnce(&mut serde_json::Value)
     let mut file: serde_json::Value = serde_json::from_str(&fs::read_to_string(folder.join("chat.json")).unwrap()).unwrap();
     edit(&mut file["set_aside"]);
     fs::write(folder.join("chat.json"), file.to_string()).unwrap();
-    storage::open_chat(&folder)
+    common::open_chat_beside_no_drums(&folder)
 }
 
 #[test]
@@ -312,7 +312,7 @@ fn after_a_chat_keeping_the_largest_proposal_number_no_proposal_is_numbered_past
         written.unwrap_err().to_string(),
         "nothing was written: every number SAW gives a proposal has been given out in this song's chat, so SAW proposes nothing more in it; tell the user, who can still edit the song by hand."
     );
-    assert!(storage::open_chat(&folder).is_ok());
+    assert!(common::open_chat_beside_no_drums(&folder).is_ok());
 }
 
 type EditOfTheKeptList = fn(&mut serde_json::Value);
@@ -371,7 +371,7 @@ fn every_reason_a_proposal_was_set_aside_comes_back_from_its_file_as_it_went_in(
         let folder = song_folder(&format!("kept-why-{word}"));
         storage::save_chat(&folder, &[], std::slice::from_ref(&kept)).unwrap();
         let file: serde_json::Value = serde_json::from_str(&fs::read_to_string(folder.join("chat.json")).unwrap()).unwrap();
-        let opened = storage::open_chat(&folder).unwrap();
+        let opened = common::open_chat_beside_no_drums(&folder).unwrap();
 
         assert_eq!(file["set_aside"][0]["why"], word, "{why:?}");
         assert_eq!(opened.set_aside, [kept], "{why:?}");
@@ -396,12 +396,98 @@ fn kept_bars_part_of(project: &Project, made_louder: usize, bars_taken: (u64, u6
 }
 
 fn chat_keeping(test: &str, part: serde_json::Value) -> Result<storage::SavedChat, storage::StorageError> {
+    chat_of_version_keeping(test, 2, vec![part], &Project::demo())
+}
+
+fn chat_of_version_keeping(test: &str, version: u64, parts: Vec<serde_json::Value>, project: &Project) -> Result<storage::SavedChat, storage::StorageError> {
     let folder = song_folder(test);
     fs::create_dir_all(&folder).unwrap();
-    let kept = serde_json::json!({"id": 1, "why": "rejected", "set_aside_at": 0, "picked": 0, "variations": [{"label": "", "parts": [part]}]});
-    let file = serde_json::json!({"format": "saw-chat", "version": 2, "entries": [], "set_aside": [kept]});
+    let kept = serde_json::json!({"id": 1, "why": "rejected", "set_aside_at": 0, "picked": 0, "variations": [{"label": "", "parts": parts}]});
+    let file = serde_json::json!({"format": "saw-chat", "version": version, "entries": [], "set_aside": [kept]});
     fs::write(folder.join("chat.json"), file.to_string()).unwrap();
-    storage::open_chat(&folder)
+    storage::open_chat(&folder, project)
+}
+
+const PADS_BEFORE_GENERAL_MIDI: [(u8, Pad); 8] = [
+    (36, Pad::Kick),
+    (37, Pad::Snare),
+    (38, Pad::Clap),
+    (39, Pad::LowTom),
+    (40, Pad::MidTom),
+    (41, Pad::HighTom),
+    (42, Pad::ClosedHat),
+    (43, Pad::OpenHat),
+];
+
+fn synth_and_drums_with_a_kick() -> (Project, TrackId, TrackId, NoteRef) {
+    let (mut p, _) = project_with(vec![Note::new(C4, 0, QUARTER, 100)]);
+    let synth = p.tracks()[0].id;
+    let drums = p.add_track_playing("Drums", Sound::DrumKit);
+    let clip = p.add_clip(Clip::midi(BAR, vec![Note::new(Pad::Kick.pitch(), 0, QUARTER, 100)]));
+    p.place_clip(drums, clip, 0);
+    let kick = NoteRef { clip, note: p.clip(clip).unwrap().notes()[0].0 };
+    (p, synth, drums, kick)
+}
+
+fn kept_part_adding(track: TrackId, pitches: &[u8], pairing: Option<(NoteRef, u8)>) -> serde_json::Value {
+    let note = |pitch: u8, start: u64| serde_json::json!({"pitch": pitch, "start_tick": start, "duration_ticks": QUARTER, "velocity": 100});
+    let added: Vec<serde_json::Value> = pitches.iter().zip(0..).map(|(pitch, place)| note(*pitch, place * QUARTER)).collect();
+    let paired: Vec<serde_json::Value> =
+        pairing.iter().map(|(of, pitch)| serde_json::json!({"note": {"clip": of.clip.0, "note": of.note.0}, "becomes": note(*pitch, 0)})).collect();
+    serde_json::json!({
+        "track": track.0, "start_tick": 0, "end_tick": BAR, "takes": "bars",
+        "removed": [], "added": added, "paired": paired,
+        "name": "Part", "notes": pitches.len(), "kinds": [{"kind": "new", "notes": pitches.len()}]
+    })
+}
+
+fn kept_pitches(opened: &storage::SavedChat) -> Vec<(Vec<u8>, Vec<u8>)> {
+    opened.set_aside[0].proposal.variations[0]
+        .parts
+        .iter()
+        .map(|part| (part.added.iter().map(|note| note.pitch).collect(), part.paired.iter().map(|(_, note)| note.pitch).collect()))
+        .collect()
+}
+
+#[test]
+fn a_version_1_or_2_chat_file_keeps_its_set_aside_drum_hits_each_on_its_own_pad_at_its_general_midi_note() {
+    let (project, synth, drums, kick) = synth_and_drums_with_a_kick();
+    let old_pitches: Vec<u8> = PADS_BEFORE_GENERAL_MIDI.iter().map(|(pitch, _)| *pitch).collect();
+    let new_pitches: Vec<u8> = PADS_BEFORE_GENERAL_MIDI.iter().map(|(_, pad)| pad.pitch()).collect();
+    let synth_notes = [37, 40, 43];
+    let parts = vec![kept_part_adding(drums, &old_pitches, Some((kick, 43))), kept_part_adding(synth, &synth_notes, None)];
+
+    for version in [1, 2] {
+        let opened = chat_of_version_keeping(&format!("kept-hits-v{version}"), version, parts.clone(), &project).unwrap();
+
+        assert_eq!(kept_pitches(&opened), [(new_pitches.clone(), vec![Pad::OpenHat.pitch()]), (synth_notes.to_vec(), vec![])], "version {version}");
+    }
+}
+
+#[test]
+fn a_version_3_chat_file_keeps_its_set_aside_drum_hits_on_the_notes_it_holds() {
+    let (project, _, drums, kick) = synth_and_drums_with_a_kick();
+    let general_midi: Vec<u8> = PADS.iter().map(|pad| pad.pitch()).collect();
+
+    let opened = chat_of_version_keeping("kept-hits-v3", 3, vec![kept_part_adding(drums, &general_midi, Some((kick, Pad::OpenHat.pitch())))], &project).unwrap();
+
+    assert_eq!(kept_pitches(&opened), [(general_midi, vec![Pad::OpenHat.pitch()])]);
+}
+
+#[test]
+fn a_set_aside_drum_hit_from_a_version_2_chat_file_is_brought_back_on_the_pad_it_was_set_aside_on() {
+    let (project, _, drums, _) = synth_and_drums_with_a_kick();
+    let old_closed_hat = 42;
+    let old_low_tom = 39;
+    let opened = chat_of_version_keeping("kept-hits-brought-back", 2, vec![kept_part_adding(drums, &[old_low_tom, old_closed_hat], None)], &project).unwrap();
+    let mut session = Session::new(project);
+    session.keep_set_aside(opened.set_aside, []);
+
+    let id = session.bring_back(1).unwrap().id;
+    session.accept(id).unwrap();
+
+    let pads: Vec<Option<Pad>> = session.project().timeline_notes().iter().filter(|note| note.track == drums).map(|note| Pad::at_pitch(note.pitch)).collect();
+    assert!(pads.contains(&Some(Pad::LowTom)) && pads.contains(&Some(Pad::ClosedHat)), "{pads:?}");
 }
 
 #[test]

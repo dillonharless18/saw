@@ -1184,7 +1184,7 @@ fn what_it_had<T: Copy>(old: &Sequence, was: &[T; LEVEL_SLOTS], track: u32) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
-    use saw_core::{Clip, ClipPlacement, Note, PADS, PPQ, SOUNDS, TimeSignature};
+    use saw_core::{Clip, ClipPlacement, MIDI_MAX, Note, PADS, PPQ, SOUNDS, TimeSignature};
 
     #[test]
     fn the_engine_still_plays_as_asked_until_stopped_or_until_the_play_last_sent_runs_to_the_end() {
@@ -1343,8 +1343,9 @@ mod tests {
 
     #[test]
     fn a_drum_tracks_note_on_no_pad_is_left_out() {
-        assert_eq!(Played::of(Sound::DrumKit, Pad::Kick.pitch() - 1), None);
-        assert_eq!(Played::of(Sound::DrumKit, Pad::OpenHat.pitch() + 1), None);
+        for pitch in (0..=MIDI_MAX).filter(|pitch| PADS.iter().all(|pad| pad.pitch() != *pitch)) {
+            assert_eq!(Played::of(Sound::DrumKit, pitch), None, "{pitch}");
+        }
     }
 
     fn with_levels(levels: &[(u32, f32)]) -> Sequence {

@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::proposer::Proposer;
 use crate::set_aside::{MAX_SET_ASIDE_NOTES, SetAside, WhySetAside};
-use crate::storage::{PastKindOfChange, note_fault};
-use crate::{Changed, ClipId, KINDS_OF_CHANGE, KindCount, MAX_COUNTER, MAX_TICKS, MAX_TRACKS, MAX_VARIATIONS, Note, NoteId, NoteRef, Part, Picks, Proposal, Takes, TrackId, Variation};
+use crate::storage::{PadAt, PastKindOfChange, note_fault};
+use crate::{Changed, ClipId, KINDS_OF_CHANGE, KindCount, MAX_COUNTER, MAX_TICKS, MAX_TRACKS, MAX_VARIATIONS, Note, NoteId, NoteRef, Pad, Part, Picks, Proposal, Takes, TrackId, Variation};
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct KeptFile {
@@ -99,6 +99,12 @@ struct PairFile {
     becomes: NoteFile,
 }
 
+impl NoteFile {
+    fn read_through(self, pad_at: PadAt) -> NoteFile {
+        NoteFile { pitch: pad_at(self.pitch).map_or(self.pitch, Pad::pitch), ..self }
+    }
+}
+
 pub(crate) fn items_held(kept: &SetAside) -> usize {
     kept.proposal.all_parts().map(|part| part.added.len() + part.removed.len() + part.paired.len()).sum()
 }
@@ -124,6 +130,11 @@ impl KeptFile {
             variations: proposal.variations.iter().map(VariationFile::of).collect(),
             by: proposal.by.app_name().map(str::to_string),
         }
+    }
+
+    pub(crate) fn with_hits_read_through(self, pad_at: PadAt, kit_tracks: &HashSet<TrackId>) -> KeptFile {
+        let variations = self.variations.into_iter().map(|variation| variation.with_hits_read_through(pad_at, kit_tracks)).collect();
+        KeptFile { variations, ..self }
     }
 
     fn fault(&self) -> Option<String> {
@@ -165,6 +176,12 @@ fn nanoseconds_since_1970(at: SystemTime) -> u64 {
 }
 
 impl VariationFile {
+    fn with_hits_read_through(self, pad_at: PadAt, kit_tracks: &HashSet<TrackId>) -> VariationFile {
+        let on_a_kit = |part: &PartFile| kit_tracks.contains(&TrackId(part.track));
+        let parts = self.parts.into_iter().map(|part| if on_a_kit(&part) { part.with_hits_read_through(pad_at) } else { part }).collect();
+        VariationFile { parts, ..self }
+    }
+
     fn of(variation: &Variation) -> VariationFile {
         VariationFile { label: variation.label.clone(), parts: variation.parts.iter().map(PartFile::of).collect() }
     }
@@ -188,6 +205,12 @@ impl NoteFile {
 }
 
 impl PartFile {
+    fn with_hits_read_through(self, pad_at: PadAt) -> PartFile {
+        let added = self.added.into_iter().map(|hit| hit.read_through(pad_at)).collect();
+        let paired = self.paired.into_iter().map(|pair| PairFile { becomes: pair.becomes.read_through(pad_at), ..pair }).collect();
+        PartFile { added, paired, ..self }
+    }
+
     fn fault(&self) -> Option<String> {
         let spans = std::iter::once((self.start_tick, self.end_tick)).chain(self.bars_taken.iter().map(|ticks| (ticks.start_tick, ticks.end_tick)));
         let notes = self.added.iter().chain(self.paired.iter().map(|pair| &pair.becomes));

@@ -3,9 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
-import type { NoteView, PadView, ProjectView, ProposalView } from "./bridge";
+import type { NoteView, ProjectView, ProposalView } from "./bridge";
 import { PAD_GUTTER } from "./pianoRoll/PianoRoll";
-import { createFakeBridge, track } from "./testing/fakeBridge";
+import { createFakeBridge, PADS, track } from "./testing/fakeBridge";
 import { addNoteByHand, click, drag, GRID_STEP, pressKey, project, ref, useFixedRollSize } from "./testing/rollFixture";
 import { useCanvasStandIn } from "./testing/canvasStandIn";
 import { createScriptedProvider } from "./testing/scriptedProvider";
@@ -13,18 +13,8 @@ import { createScriptedProvider } from "./testing/scriptedProvider";
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
-const GM_PADS: PadView[] = [
-  { name: "kick", pitch: 36 },
-  { name: "snare", pitch: 38 },
-  { name: "clap", pitch: 39 },
-  { name: "low tom", pitch: 45 },
-  { name: "mid tom", pitch: 47 },
-  { name: "high tom", pitch: 50 },
-  { name: "closed hat", pitch: 42 },
-  { name: "open hat", pitch: 46 },
-];
-const [KICK, SNARE, CLAP, , , HIGH_TOM, CLOSED_HAT, OPEN_HAT] = GM_PADS.map((_pad, place) => place);
-const TOP_PLACE = GM_PADS.length - 1;
+const [KICK, SNARE, CLAP, , , HIGH_TOM, CLOSED_HAT, OPEN_HAT] = PADS.map((_pad, place) => place);
+const TOP_PLACE = PADS.length - 1;
 
 const SYNTH = 1;
 const DRUMS = 2;
@@ -48,7 +38,7 @@ const hitAt = (step: number, place: number, trackId = DRUMS): NoteView => ({
   clipId: trackId,
   noteId: (nextId += 1),
   trackId,
-  pitch: GM_PADS[place].pitch,
+  pitch: PADS[place].pitch,
   startTick: step * GRID_STEP,
   durationTicks: GRID_STEP,
   velocity: 100,
@@ -56,7 +46,7 @@ const hitAt = (step: number, place: number, trackId = DRUMS): NoteView => ({
 
 const kitWith = (hits: NoteView[], more: Partial<ProjectView> = {}): ProjectView => ({
   ...project,
-  pads: GM_PADS,
+  pads: PADS,
   tracks: [track(SYNTH, "Synth"), track(DRUMS, "Drums", { sound: "drums" })],
   notes: [...project.notes, ...hits],
   ...more,
@@ -99,7 +89,7 @@ describe("what the step grid draws, by each pad's place in the kit's list", () =
     await renderDrums(kitWith([]));
 
     const names = frame.filter((call) => call.method === "fillText").map((call) => [call.args[0], call.args[2]]);
-    expect(names).toEqual(GM_PADS.map((pad, place) => [pad.name, rowTop(place) + ROW_PX / 2]).reverse());
+    expect(names).toEqual(PADS.map((pad, place) => [pad.name, rowTop(place) + ROW_PX / 2]).reverse());
   });
 
   it("has a row of empty cells for each pad and nowhere else", async () => {
@@ -107,15 +97,15 @@ describe("what the step grid draws, by each pad's place in the kit's list", () =
 
     const rows = new Set(corners("fillRect", CELL_PX).map(([, y]) => y));
     expect([...rows].sort((a, b) => Number(a) - Number(b))).toEqual(
-      GM_PADS.map((_pad, place) => rowTop(place) + CELL_INSET_Y).reverse(),
+      PADS.map((_pad, place) => rowTop(place) + CELL_INSET_Y).reverse(),
     );
   });
 
   it("draws every hit on its pad's row", async () => {
-    await renderDrums(kitWith(GM_PADS.map((_pad, place) => hitAt(place, place))));
+    await renderDrums(kitWith(PADS.map((_pad, place) => hitAt(place, place))));
 
     const fills = corners("fillRect", ROW_PX - 2);
-    for (const place of GM_PADS.keys()) {
+    for (const place of PADS.keys()) {
       expect(fills).toContainEqual([place * STEP_PX + FILL_INSET.x, rowTop(place) + FILL_INSET.y]);
     }
   });
@@ -160,19 +150,19 @@ describe("a press on the step grid, by each pad's place in the kit's list", () =
 
     await addNoteByHand(canvas, cell(2, CLAP));
 
-    expect(bridge.commands).toEqual([expect.objectContaining({ type: "addNote", trackId: DRUMS, pitch: GM_PADS[CLAP].pitch })]);
+    expect(bridge.commands).toEqual([expect.objectContaining({ type: "addNote", trackId: DRUMS, pitch: PADS[CLAP].pitch })]);
   });
 
   it("on a pad's name plays that pad's own pitch", async () => {
     const { bridge, canvas } = await renderDrums(kitWith([]));
 
-    for (const place of GM_PADS.keys()) await click(canvas, padName(place));
+    for (const place of PADS.keys()) await click(canvas, padName(place));
 
-    expect(bridge.auditions).toEqual(GM_PADS.map((pad) => pad.pitch));
+    expect(bridge.auditions).toEqual(PADS.map((pad) => pad.pitch));
   });
 
   it("boxing the high tom's and closed hat's rows selects only the hits on those two pads", async () => {
-    const hits = GM_PADS.map((_pad, place) => hitAt(4, place));
+    const hits = PADS.map((_pad, place) => hitAt(4, place));
     const { bridge, canvas } = await renderDrums(kitWith(hits));
 
     await drag(canvas, cell(3, HIGH_TOM), cell(5, CLOSED_HAT));

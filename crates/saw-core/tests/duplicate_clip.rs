@@ -1,38 +1,13 @@
 mod common;
 
-use common::{assert_as_before_but_the_id_counter, four_four_bars_long, heard_from, newest_set_aside, open_proposal_on, placed, quarter_note, ticks_heard_from, BAR, C4, E4, G4, QUARTER};
-use saw_core::{Clip, ClipChange, ClipId, Command, HandStep, NoteRef, Project, Session, TrackId, WhySetAside};
+use common::verse_and_chorus::{Keys, NOT_A_CLIP, verse_then_a_gap_then_chorus, verse_then_chorus_at};
+use common::{assert_as_before_but_the_id_counter, BAR_9, FOUR_BARS, heard_from, newest_set_aside, open_proposal_on, placed, ticks_heard_from, BAR, QUARTER};
+use saw_core::{ClipChange, ClipChangeError, ClipId, Command, HandStep, NoteRef, Project, Session, SettingsChange, TrackId, WhySetAside};
 
-const BARS: u32 = 16;
-const FOUR_BARS: u64 = 4 * BAR;
 const BAR_5: u64 = 4 * BAR;
 const BAR_7: u64 = 6 * BAR;
-const BAR_9: u64 = 8 * BAR;
 const BAR_15: u64 = 14 * BAR;
 const BAR_17: u64 = 16 * BAR;
-const NOT_A_CLIP: ClipId = ClipId(99);
-
-struct Keys {
-    session: Session,
-    track: TrackId,
-    verse: ClipId,
-    chorus: ClipId,
-}
-
-fn verse_then_chorus_at(chorus_start: u64) -> Keys {
-    let mut project = four_four_bars_long(BARS);
-    let track = project.add_track("Keys");
-    let verse_notes = vec![quarter_note(C4, 0), quarter_note(E4, BAR), quarter_note(G4, 3 * BAR)];
-    let verse = project.add_clip(Clip::midi(FOUR_BARS, verse_notes).named("Verse"));
-    let chorus = project.add_clip(Clip::midi(FOUR_BARS, vec![quarter_note(C4, 0), quarter_note(G4, 3 * BAR)]).named("Chorus"));
-    project.place_clip(track, verse, 0);
-    project.place_clip(track, chorus, chorus_start);
-    Keys { session: Session::new(project), track, verse, chorus }
-}
-
-fn verse_then_a_gap_then_chorus() -> Keys {
-    verse_then_chorus_at(BAR_9)
-}
 
 fn duplicate(session: &mut Session, clip: ClipId, start_tick: u64) -> Result<(), String> {
     session
@@ -55,10 +30,11 @@ fn notes_of(p: &Project, clip: ClipId) -> Vec<(u8, u64, u64)> {
 }
 
 fn change_clip(keys: &mut Keys, bar: u32, to_bar: Option<u32>) -> Result<String, String> {
-    keys.session
-        .change_clip(ClipChange::Duplicate { track: "Keys", bar, to_bar, to_track: None })
-        .map(|made| made.changes.join("\n"))
-        .map_err(|refusal| refusal.to_string())
+    claude_duplicates(keys, bar, to_bar).map(|made| made.changes.join("\n")).map_err(|refusal| refusal.to_string())
+}
+
+fn claude_duplicates(keys: &mut Keys, bar: u32, to_bar: Option<u32>) -> Result<SettingsChange, ClipChangeError> {
+    keys.session.change_clip(ClipChange::Duplicate { track: "Keys", bar, to_bar, to_track: None })
 }
 
 #[test]
@@ -186,7 +162,7 @@ fn claudes_duplicate_with_no_bar_goes_straight_after_and_its_card_undoes_it() {
     let mut keys = verse_then_a_gap_then_chorus();
     let before = keys.session.project().clone();
 
-    let made = keys.session.change_clip(ClipChange::Duplicate { track: "Keys", bar: 2, to_bar: None, to_track: None }).unwrap();
+    let made = claude_duplicates(&mut keys, 2, None).unwrap();
 
     assert_eq!(made.changes, vec![r#"Duplicated "Verse" on "Keys" to bars 5 to 8"#]);
     let p = keys.session.project();
@@ -242,7 +218,7 @@ fn claudes_duplicate_sets_an_open_proposal_aside_as_a_clip_change() {
     let mut keys = verse_then_a_gap_then_chorus();
     let open = open_proposal_on(&mut keys.session, "Keys", 3);
 
-    let made = keys.session.change_clip(ClipChange::Duplicate { track: "Keys", bar: 1, to_bar: None, to_track: None }).unwrap();
+    let made = claude_duplicates(&mut keys, 1, None).unwrap();
 
     assert_eq!(made.proposal_set_aside, Some(open.id));
     assert_eq!(newest_set_aside(&keys.session), (&open, WhySetAside::ClipChange));

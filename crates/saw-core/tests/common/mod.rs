@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 pub mod counting;
+pub mod verse_and_chorus;
 
 use saw_core::{Clip, ClipId, ClipOnTimeline, Command, Note, NoteId, NoteRef, NotesWrite, Part, Project, Proposal, Session, TimeSignature, TrackId, WhySetAside};
 use serde_json::Value;

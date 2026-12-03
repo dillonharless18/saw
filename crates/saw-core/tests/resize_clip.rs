@@ -1,62 +1,22 @@
 mod common;
 
+use common::verse_and_chorus::{BARS, Keys, NOT_A_CLIP, verse_then_a_gap_then_chorus, verse_then_chorus_at};
 use common::{
-    BAR, C4, E4, G4, four_four_bars_long, heard_from, newest_set_aside, open_proposal_on, placed,
+    BAR, BAR_9, C4, FOUR_BARS, four_four_bars_long, heard_from, newest_set_aside, open_proposal_on, placed,
     quarter_note,
 };
 use saw_core::{
-    Clip, ClipChange, ClipId, ClipPlacement, Command, HandStep, NoteRef, Session, TrackId,
+    Clip, ClipChange, ClipChangeError, ClipId, ClipPlacement, Command, HandStep, NoteRef, Session, SettingsChange,
     WhySetAside,
 };
 
-const BARS: u32 = 16;
-const FOUR_BARS: u64 = 4 * BAR;
 const BAR_3: u64 = 2 * BAR;
 const BAR_5: u64 = 4 * BAR;
 const BAR_7: u64 = 6 * BAR;
-const BAR_9: u64 = 8 * BAR;
 const BAR_11: u64 = 10 * BAR;
 const BAR_13: u64 = 12 * BAR;
 const BAR_15: u64 = 14 * BAR;
 const BAR_17: u64 = 16 * BAR;
-const NOT_A_CLIP: ClipId = ClipId(99);
-
-struct Keys {
-    session: Session,
-    track: TrackId,
-    verse: ClipId,
-    chorus: ClipId,
-}
-
-fn verse_then_chorus_at(chorus_start: u64) -> Keys {
-    let mut project = four_four_bars_long(BARS);
-    let track = project.add_track("Keys");
-    let verse_notes = vec![
-        quarter_note(C4, 0),
-        quarter_note(E4, BAR),
-        quarter_note(G4, 3 * BAR),
-    ];
-    let verse = project.add_clip(Clip::midi(FOUR_BARS, verse_notes).named("Verse"));
-    let chorus = project.add_clip(
-        Clip::midi(
-            FOUR_BARS,
-            vec![quarter_note(C4, 0), quarter_note(G4, 3 * BAR)],
-        )
-        .named("Chorus"),
-    );
-    project.place_clip(track, verse, 0);
-    project.place_clip(track, chorus, chorus_start);
-    Keys {
-        session: Session::new(project),
-        track,
-        verse,
-        chorus,
-    }
-}
-
-fn verse_then_a_gap_then_chorus() -> Keys {
-    verse_then_chorus_at(BAR_9)
-}
 
 fn resize(session: &mut Session, clip: ClipId, end_tick: u64) -> Result<(), String> {
     let start_tick = played_from(session, clip);
@@ -90,15 +50,23 @@ fn change_clip(
     start_bar: Option<u32>,
     end_bar: Option<u32>,
 ) -> Result<String, String> {
-    keys.session
-        .change_clip(ClipChange::Resize {
-            track: "Keys",
-            bar,
-            start_bar,
-            end_bar,
-        })
+    claude_resizes(keys, bar, start_bar, end_bar)
         .map(|made| made.changes.join("\n"))
         .map_err(|refusal| refusal.to_string())
+}
+
+fn claude_resizes(
+    keys: &mut Keys,
+    bar: u32,
+    start_bar: Option<u32>,
+    end_bar: Option<u32>,
+) -> Result<SettingsChange, ClipChangeError> {
+    keys.session.change_clip(ClipChange::Resize {
+        track: "Keys",
+        bar,
+        start_bar,
+        end_bar,
+    })
 }
 
 #[test]
@@ -236,15 +204,7 @@ fn claudes_shortening_says_which_notes_are_hidden_and_its_card_undoes_it() {
     let mut keys = verse_then_a_gap_then_chorus();
     let before = keys.session.project().clone();
 
-    let made = keys
-        .session
-        .change_clip(ClipChange::Resize {
-            track: "Keys",
-            bar: 3,
-            start_bar: None,
-            end_bar: Some(2),
-        })
-        .unwrap();
+    let made = claude_resizes(&mut keys, 3, None, Some(2)).unwrap();
 
     assert_eq!(
         made.changes,
@@ -318,15 +278,7 @@ fn claudes_resize_sets_an_open_proposal_aside_as_a_clip_change() {
     let mut keys = verse_then_a_gap_then_chorus();
     let open = open_proposal_on(&mut keys.session, "Keys", 3);
 
-    let made = keys
-        .session
-        .change_clip(ClipChange::Resize {
-            track: "Keys",
-            bar: 1,
-            start_bar: None,
-            end_bar: Some(6),
-        })
-        .unwrap();
+    let made = claude_resizes(&mut keys, 1, None, Some(6)).unwrap();
 
     assert_eq!(made.proposal_set_aside, Some(open.id));
     assert_eq!(newest_set_aside(&keys.session), (&open, WhySetAside::ClipChange));
@@ -449,15 +401,7 @@ fn claudes_start_trim_says_which_notes_are_hidden_and_its_card_undoes_it() {
     let mut keys = verse_then_a_gap_then_chorus();
     let before = keys.session.project().clone();
 
-    let made = keys
-        .session
-        .change_clip(ClipChange::Resize {
-            track: "Keys",
-            bar: 4,
-            start_bar: Some(3),
-            end_bar: None,
-        })
-        .unwrap();
+    let made = claude_resizes(&mut keys, 4, Some(3), None).unwrap();
 
     assert_eq!(
         made.changes,

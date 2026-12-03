@@ -444,30 +444,32 @@ impl Project {
     }
 
     pub fn describe_selection(&self, selection: &[NoteRef]) -> String {
+        self.facts() + &self.selection_in_words(selection)
+    }
+
+    pub fn selection_in_words(&self, selection: &[NoteRef]) -> String {
         let selected: HashSet<&NoteRef> = selection.iter().collect();
         let notes: Vec<TimelineNote> = self
             .timeline_notes()
             .into_iter()
             .filter(|n| selected.contains(&n.id))
             .collect();
-        let mut text = self.facts();
         let (Some(first), Some(last)) = (notes.first(), notes.last()) else {
-            text.push_str("Nothing is selected.\n");
-            return text;
+            return "Nothing is selected.\n".to_string();
         };
         let span = bars(self.position_at(first.start_tick).bar, self.position_at(last.start_tick).bar);
-        text.push_str(&format!("Selected: {}, {span}\n", count(notes.len())));
-        text.push_str(&self.by_track(&notes, ""));
-        text
+        format!("Selected: {}, {span}\n{}", count(notes.len()), self.by_track(&notes, ""))
     }
 
     pub fn describe_selected_clip(&self, clip: ClipId) -> String {
-        let mut text = self.facts();
+        self.facts() + &self.selected_clip_words(clip)
+    }
+
+    pub fn selected_clip_words(&self, clip: ClipId) -> String {
         match self.selected_clip_in_words(clip) {
-            Some(words) => text.push_str(&format!("Selected: {words}\n")),
-            None => text.push_str("Nothing is selected.\n"),
+            Some(words) => format!("Selected: {words}\n"),
+            None => "Nothing is selected.\n".to_string(),
         }
-        text
     }
 
     fn selected_clip_in_words(&self, clip: ClipId) -> Option<String> {

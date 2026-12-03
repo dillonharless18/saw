@@ -5,18 +5,22 @@ use crate::history::changes_nothing_at_all;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum LiveSetting {
     Tempo { bpm: f64 },
+    MasterVolume { percent: u8 },
 }
 
 impl LiveSetting {
     pub(crate) fn command(self) -> Command {
         match self {
             LiveSetting::Tempo { bpm } => Command::SetTempo { bpm },
+            LiveSetting::MasterVolume { percent } => Command::SetMasterVolume { percent },
         }
     }
 
     fn moves_the_same_control_as(self, other: LiveSetting) -> bool {
         match (self, other) {
             (LiveSetting::Tempo { .. }, LiveSetting::Tempo { .. }) => true,
+            (LiveSetting::MasterVolume { .. }, LiveSetting::MasterVolume { .. }) => true,
+            (LiveSetting::Tempo { .. }, LiveSetting::MasterVolume { .. }) | (LiveSetting::MasterVolume { .. }, LiveSetting::Tempo { .. }) => false,
         }
     }
 }

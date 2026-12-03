@@ -255,6 +255,26 @@ describe("what Claude can do to the project", () => {
     expect(properties.amount.type).toBe("integer");
   });
 
+  it("is offered set_project with one more field for the master volume, of one type and required, and no new tool", async () => {
+    const { provider, user } = await renderApp();
+    await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
+
+    const setProject = provider.requests[0].tools.find((tool) => tool.name === "set_project");
+    const { properties, required } = setProject?.inputSchema as { properties: Record<string, { type: unknown }>; required: string[] };
+    expect(Object.keys(properties).at(-1)).toBe("master_volume");
+    expect(properties.master_volume.type).toBe("integer");
+    expect(required).toEqual(Object.keys(properties));
+    expect(provider.requests[0].tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
+  });
+
+  it("is told the master volume turns the whole song down, no higher than as written, only when the user asks, and never for one track", () => {
+    expect(SYSTEM_PROMPT).toContain("it turns the whole song down");
+    expect(SYSTEM_PROMPT).toContain("It runs from 0 (silent) to 100, where the song plays as written, and it cannot go above 100");
+    expect(SYSTEM_PROMPT).toContain('Change it only when the user asks for the whole song to be quieter ("everything is too loud"');
+    expect(SYSTEM_PROMPT).toContain("never to fix one track: that is the track's fader, with mix_track");
+    expect(SYSTEM_PROMPT).toContain("<project_context> gives the master volume when it is not 100");
+  });
+
   it("is held to its tools' schemas only where a call changes the project at once, with no proposal in between", async () => {
     const { provider, user } = await renderApp();
     await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");

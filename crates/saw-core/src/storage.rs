@@ -10,7 +10,7 @@ use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
 use crate::{
     AudioSource, Clip, ClipContent, ClipId, ClipPlacement, GlideTime, Key, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
-    PADS, Pad, Project, REST_VOLUME, RecordInput, Sound, TimeSignature, Track, TrackId, TrackKind,
+    MASTER_AT_REST, PADS, Pad, Project, REST_VOLUME, RecordInput, Sound, TimeSignature, Track, TrackId, TrackKind,
 };
 
 pub const PROJECT_FILE: &str = "project.json";
@@ -71,6 +71,8 @@ struct ProjectFile {
     record_input: RecordInput,
     #[serde(default, skip_serializing_if = "is_off")]
     key_snap: bool,
+    #[serde(default = "master_at_rest", skip_serializing_if = "master_is_at_rest")]
+    master_volume: u8,
     tracks: Vec<TrackFile>,
     clips: Vec<ClipFile>,
     next_id: u32,
@@ -124,6 +126,14 @@ fn is_off(on: &bool) -> bool {
 
 fn records_keys(input: &RecordInput) -> bool {
     *input == RecordInput::Keys
+}
+
+fn master_at_rest() -> u8 {
+    MASTER_AT_REST
+}
+
+fn master_is_at_rest(percent: &u8) -> bool {
+    *percent == MASTER_AT_REST
 }
 
 fn on_unless_turned_off() -> bool {
@@ -245,6 +255,7 @@ impl Project {
             others_shown: self.others_shown,
             record_input: self.record_input,
             key_snap: self.key_snap,
+            master_volume: self.master_volume,
             tracks: self.tracks.iter().map(TrackFile::from).collect(),
             clips: self.clips.iter().map(ClipFile::from).collect(),
             next_id: self.next_id,
@@ -680,6 +691,7 @@ impl ProjectFile {
         check_ticks_per_quarter_note(self.ticks_per_quarter_note)?;
         let time_signature = self.time_signature.into_time_signature()?;
         check_tempo(self.tempo_bpm)?;
+        check_master_volume(self.master_volume)?;
         check_length(self.length_bars)?;
         let loop_range = self.loop_range.inside(project_length_ticks(self.length_bars, time_signature))?;
         check_cycle_length(loop_range, time_signature)?;
@@ -707,6 +719,7 @@ impl ProjectFile {
             others_shown: self.others_shown,
             record_input: self.record_input,
             key_snap: self.key_snap,
+            master_volume: self.master_volume,
             next_id: self.next_id,
         };
         check_heard_notes(&project)?;
@@ -737,6 +750,13 @@ impl TimeSignatureFile {
 fn check_tempo(tempo_bpm: f64) -> Result<(), StorageError> {
     if !(MIN_TEMPO..=MAX_TEMPO).contains(&tempo_bpm) {
         return Err(damaged(format!("the tempo is {tempo_bpm} bpm; it must be {MIN_TEMPO} to {MAX_TEMPO}")));
+    }
+    Ok(())
+}
+
+fn check_master_volume(percent: u8) -> Result<(), StorageError> {
+    if percent > MASTER_AT_REST {
+        return Err(damaged(format!("the master volume is {percent}; it must be 0 to {MASTER_AT_REST}")));
     }
     Ok(())
 }

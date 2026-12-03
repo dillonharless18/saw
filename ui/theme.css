@@ -702,6 +702,20 @@ button:disabled {
   align-items: center;
 }
 
+.master-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.master-name {
+  flex: none;
+  font-size: 12px;
+}
+
 .slider {
   flex: 1;
   min-width: 0;

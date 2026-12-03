@@ -14,7 +14,8 @@
       "cycle_end_beat": 0,
       "tempo_bpm": 0,
       "key_root": "unchanged",
-      "key_scale": "unchanged"
+      "key_scale": "unchanged",
+      "master_volume": -1
     }
   },
   "change_track": { "unused": { "track": "", "name": "", "sound": "none" } },

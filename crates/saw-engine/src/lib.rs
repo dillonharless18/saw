@@ -52,6 +52,8 @@ mod recording_stamps_what_is_played;
 #[cfg(test)]
 mod the_reverb_on_the_send_bus;
 #[cfg(test)]
+mod the_master_volume;
+#[cfg(test)]
 mod the_strips_meet_on_the_master_bus;
 
 pub use capture::{Capture, Captured, CapturedBlock, voice_ring};
@@ -343,7 +345,7 @@ impl Sequence {
             tracks,
             sounds,
             reverb: ReverbSetting::AT_REST,
-            master_level: MasterBus::LEVEL_AS_WRITTEN,
+            master_level: project.master_level(),
             cycle,
             clock: Some(clock).filter(FrameClock::has_frames),
         }
@@ -1021,6 +1023,7 @@ impl AudioProcessor {
         let seq = &self.sequence;
         self.strips.settle_at(|slot| seq.gains_for(slot));
         self.strips.settle_sends_at(|slot| seq.send_for(slot));
+        self.master = self.master.settled_at(seq.master_level);
     }
 
     fn move_to(&mut self, frame: u64) {

@@ -1,6 +1,7 @@
 use crate::{CommandError, Project, Track, TrackId};
 
 pub const REST_VOLUME: f32 = 1.0;
+pub const MASTER_AT_REST: u8 = 100;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum TrackSetting {
@@ -48,6 +49,21 @@ impl Project {
             TrackSetting::ShownOnOthers(shown) => set_reporting_change(&mut track.shown_on_others, shown),
             TrackSetting::ShowsOthers(shows) => set_reporting_change(&mut track.shows_others, shows),
         })
+    }
+
+    pub fn master_volume(&self) -> u8 {
+        self.master_volume
+    }
+
+    pub fn master_level(&self) -> f32 {
+        (f32::from(self.master_volume) / f32::from(MASTER_AT_REST)).powi(2)
+    }
+
+    pub(crate) fn replace_master_volume(&mut self, percent: u8) -> Result<u8, CommandError> {
+        if percent > MASTER_AT_REST {
+            return Err(CommandError::BadMasterVolume);
+        }
+        Ok(std::mem::replace(&mut self.master_volume, percent))
     }
 
     pub fn track_levels(&self) -> Vec<(TrackId, f32)> {

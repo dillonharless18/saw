@@ -289,9 +289,85 @@ describe("the set_project tool", () => {
   it("has a schema strict tool use accepts", () => {
     const { inputSchema } = setProjectTool(createFakeBridge(), () => {}).spec;
     expect(inputSchema).toMatchObject({
-      required: ["length_bars", "cycle_start_bar", "cycle_end_bar", "cycle_start_beat", "cycle_end_beat", "tempo_bpm", "key_root", "key_scale"],
+      required: ["length_bars", "cycle_start_bar", "cycle_end_bar", "cycle_start_beat", "cycle_end_beat", "tempo_bpm", "key_root", "key_scale", "master_volume"],
       additionalProperties: false,
     });
+  });
+});
+
+describe("the set_project tool and the master volume", () => {
+  const LEFT_AS_THEY_ARE = {
+    length_bars: 0,
+    cycle_start_bar: 0,
+    cycle_end_bar: 0,
+    cycle_start_beat: 0,
+    cycle_end_beat: 0,
+    tempo_bpm: 0,
+    key_root: "unchanged",
+    key_scale: "unchanged",
+    master_volume: -1,
+  };
+
+  it("turns the whole song down to 70, and the card says so", async () => {
+    const bridge = createFakeBridge();
+    const cards: string[][] = [];
+    const tool = setProjectTool(bridge, (result) => cards.push(result.changes));
+
+    const result = await tool.run({ ...LEFT_AS_THEY_ARE, master_volume: 70 });
+
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ masterVolume: 70 })]);
+    expect(cards).toEqual([["Master volume 100% → 70%"]]);
+    expect(result).toBe("Done: Master volume 100% → 70%.");
+  });
+
+  it("takes the master volume alone as asking for something", async () => {
+    const bridge = createFakeBridge();
+
+    await setProjectTool(bridge, () => {}).run({ ...LEFT_AS_THEY_ARE, master_volume: 0 });
+
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ masterVolume: 0 })]);
+  });
+
+  it("leaves the master volume as it is at -1", async () => {
+    const bridge = createFakeBridge();
+
+    await setProjectTool(bridge, () => {}).run({ ...LEFT_AS_THEY_ARE, tempo_bpm: 90 });
+
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ tempoBpm: 90 })]);
+    await expect(setProjectTool(bridge, () => {}).run(LEFT_AS_THEY_ARE)).rejects.toThrow(/^INVALID_INPUT: set_project needs .*master_volume/);
+  });
+
+  it("leaves a master volume past the top to the core, which says why it is refused", async () => {
+    const bridge = createFakeBridge();
+    bridge.refuseSettings =
+      "nothing was changed: the master volume is from 0 (silent) to 100 (as written): it turns the whole song down and cannot make it louder";
+    const cards: unknown[] = [];
+    const PAST_THE_TOP = 120;
+
+    await expect(setProjectTool(bridge, (result) => cards.push(result)).run({ ...LEFT_AS_THEY_ARE, master_volume: PAST_THE_TOP })).rejects.toThrow(
+      "cannot make it louder",
+    );
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ masterVolume: PAST_THE_TOP })]);
+    expect(cards).toEqual([]);
+  });
+
+  it("refuses a master volume that is not a whole number from 0, without the core acting on it", async () => {
+    const bridge = createFakeBridge();
+    const tool = setProjectTool(bridge, () => {});
+    for (const wrong of [-2, 70.5, "70", 256]) {
+      await expect(tool.run({ ...LEFT_AS_THEY_ARE, master_volume: wrong })).rejects.toThrow("INVALID_INPUT");
+    }
+    expect(bridge.settingsCalls).toEqual([]);
+  });
+
+  it("says the master turns the whole song down, only as written or lower, never to fix one track", () => {
+    const { description, inputSchema } = setProjectTool(createFakeBridge(), () => {}).spec;
+    const field = (inputSchema as { properties: Record<string, { type: string; description: string }> }).properties.master_volume;
+
+    expect(description).toContain("the master volume");
+    expect(field.type).toBe("integer");
+    expect(field.description).toContain("turns the whole song down: 0 (silent) to 100 (as written, the top), or -1 to leave it");
+    expect(field.description).toContain("never to fix one track");
   });
 });
 

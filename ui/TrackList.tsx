@@ -12,6 +12,7 @@ import {
   type TrackView,
 } from "./bridge";
 import { Fader } from "./Fader";
+import { MasterRow, type MasterRowProps } from "./MasterRow";
 import { MOST_GLIDE_MS } from "./model/toolRequests";
 import { NameBox, renamedUnlessKept } from "./NameBox";
 import { NumberField } from "./NumberField";
@@ -37,6 +38,7 @@ export interface TrackListProps {
   onDelete(trackId: number): void;
   onTrackSetting(trackId: number, setting: TrackSetting): Promise<void>;
   onOthersShown(othersShown: boolean): void;
+  master: MasterRowProps;
 }
 
 const isPointerClick = (event: React.MouseEvent) => event.detail > 0;
@@ -468,6 +470,7 @@ export function TrackList({
   onDelete,
   onTrackSetting,
   onOthersShown,
+  master,
 }: TrackListProps) {
   const [renaming, setRenaming] = useState<number | null>(null);
   const several = tracks.length > 1;
@@ -526,6 +529,7 @@ export function TrackList({
         ))}
         <option value={AUDIO}>Audio</option>
       </select>
+      <MasterRow {...master} />
     </nav>
   );
 }

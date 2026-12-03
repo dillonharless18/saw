@@ -299,8 +299,8 @@ export function setProjectTool(
       name: "set_project",
       strict: true,
       description:
-        "Change the project's settings: its length in bars, the bars the cycle plays (or the beats of them), the tempo, and the key. Give the ones " +
-        `to change and 0 for the rest ("${UNCHANGED}" for the key); any combination in one call is one step for the user to undo. ` +
+        "Change the project's settings: its length in bars, the bars the cycle plays (or the beats of them), the tempo, the key and the master volume. Give the ones " +
+        `to change and 0 for the rest ("${UNCHANGED}" for the key, ${LEAVE_VOLUME} for the master volume); any combination in one call is one step for the user to undo. ` +
         "It takes effect at once (it is not a proposal): the user hears it, sees what changed in the chat, " +
         "and can undo it there. Length, then cycle, then tempo are applied in that order, so the cycle may " +
         "name bars that only exist at the new length. Shortening the project hides the notes beyond the new " +
@@ -355,8 +355,14 @@ export function setProjectTool(
               `The scale of the key, with a key_root note; "${UNCHANGED}" with "${NO_KEY}" or to leave the key as it is.` +
               oneOfOnceKnown(scales),
           },
+          master_volume: {
+            type: "integer",
+            description:
+              `The master fader, which turns the whole song down: 0 (silent) to ${FULL_VOLUME} (as written, the top), or ${LEAVE_VOLUME} to leave it. ` +
+              "Only when the user asks for the whole song to be quieter, never to fix one track.",
+          },
         },
-        required: ["length_bars", "cycle_start_bar", "cycle_end_bar", "cycle_start_beat", "cycle_end_beat", "tempo_bpm", "key_root", "key_scale"],
+        required: ["length_bars", "cycle_start_bar", "cycle_end_bar", "cycle_start_beat", "cycle_end_beat", "tempo_bpm", "key_root", "key_scale", "master_volume"],
         additionalProperties: false,
       },
     },
@@ -632,8 +638,8 @@ export function mixTrackTool(bridge: Pick<Bridge, "mixTrack" | "toolRequest">, o
         "the project but, unlike your other changes, it is not an undo step: to take it back, set it back. A muted " +
         "track is silent. While any track is soloed, only soloed tracks are heard. The volume only turns a track " +
         `down: ${FULL_VOLUME} is the top of the fader, where the track plays as written, and 0 is silent. ` +
-        'A plain "quieter" or "louder", "turn it down" or "turn it up", about a track means its fader and about the ' +
-        "mix every track's fader, set here, not the velocity of the notes, and it counts as the user asking for it. " +
+        'A plain "quieter" or "louder", "turn it down" or "turn it up", about a track means its fader, set here, not the ' +
+        "velocity of the notes, and it counts as the user asking for it; about the whole song it means the master volume, with set_project. " +
         "A track already at the top " +
         "cannot be made louder: say so, and turn the others down only when the user asks for that. " +
         "The user's message says how each track is set where that is not as it starts (unmuted, not soloed, " +

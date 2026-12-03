@@ -13,7 +13,7 @@ use crate::bring_back::{BringBackError, BroughtBack, first_seen, listed, rebuilt
 use crate::outside_agent::AppChange;
 use crate::proposer::{Became, LastProposal, Proposer};
 use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
-use crate::notation::{AN_AUDIO_TRACK, SettingInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
+use crate::notation::{AN_AUDIO_TRACK, SettingsInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
 use crate::{
     AUDIO_WORD, Changed, ClipId, ClipPlacement, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Position, Project, RegionError, RepeatsHeard, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId, TrackKind,
@@ -642,11 +642,12 @@ pub struct ProjectSettings {
     pub cycle: Option<CycleAsked>,
     pub tempo_bpm: Option<f64>,
     pub key: Option<KeyChange>,
+    pub master_volume: Option<u8>,
 }
 
 impl ProjectSettings {
     fn asks_nothing(&self) -> bool {
-        self.length_bars.is_none() && self.cycle.is_none() && self.tempo_bpm.is_none() && self.key.is_none()
+        self.length_bars.is_none() && self.cycle.is_none() && self.tempo_bpm.is_none() && self.key.is_none() && self.master_volume.is_none()
     }
 }
 
@@ -754,7 +755,7 @@ impl fmt::Display for SettingsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(NOTHING_CHANGED)?;
         match self {
-            SettingsError::NothingAsked => write!(f, "give at least one of the length, the cycle, the tempo and the key"),
+            SettingsError::NothingAsked => write!(f, "give at least one of the length, the cycle, the tempo, the key and the master volume"),
             SettingsError::BadLoopBars { first, last, length_bars } => write!(
                 f,
                 "the cycle must run from one bar to the same or a later bar, within bars 1 to {length_bars} \
@@ -1695,7 +1696,8 @@ impl Session {
         let cycle = settings.cycle.map(|asked| self.cycle_command(asked, length_after)).transpose()?;
         let tempo = settings.tempo_bpm.map(|bpm| Command::SetTempo { bpm });
         let key = settings.key.map(|change| Command::SetKey { key: change.key() });
-        Ok([length, cycle, tempo, key].into_iter().flatten().collect())
+        let master = settings.master_volume.map(|percent| Command::SetMasterVolume { percent });
+        Ok([length, cycle, tempo, key, master].into_iter().flatten().collect())
     }
 
     fn cycle_command(&self, cycle: CycleAsked, length_bars: u32) -> Result<Command, SettingsError> {
@@ -1714,7 +1716,7 @@ impl Session {
         }
     }
 
-    fn settings_changed_since(&self, before: [SettingInWords; 4]) -> Vec<String> {
+    fn settings_changed_since(&self, before: SettingsInWords) -> Vec<String> {
         before
             .into_iter()
             .zip(self.project.settings_in_words())

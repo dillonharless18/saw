@@ -17,9 +17,13 @@ impl MasterBus {
         Self { gain: Self::LEVEL_AS_WRITTEN, glide: level_glide(sample_rate), limiter: Limiter::new(sample_rate) }
     }
 
+    pub fn settled_at(self, level: f32) -> Self {
+        Self { gain: level, ..self }
+    }
+
     pub fn carrying(self, strips: Stereo, preview: Stereo, level: f32) -> (MasterBus, Stereo) {
         let gain = glided(self.gain, level, self.glide);
-        let mix = strips * gain + preview;
+        let mix = (strips + preview) * gain;
         let mut limiter = self.limiter;
         let limited = through(&mut limiter, mix);
         (MasterBus { gain, limiter, ..self }, limited.within_full_scale())
@@ -81,9 +85,16 @@ mod tests {
     }
 
     #[test]
-    fn the_pad_preview_joins_the_strips_after_the_master_gain_and_is_not_scaled_by_it() {
+    fn the_pad_preview_joins_the_strips_before_the_master_gain_and_is_turned_down_with_them() {
         assert_eq!(fresh().carrying(SIDES_APART, PREVIEW, MasterBus::LEVEL_AS_WRITTEN).1, SIDES_APART + PREVIEW);
-        assert_eq!(settled_at(0.0).carrying(SIDES_APART, PREVIEW, 0.0).1, PREVIEW);
+        assert_eq!(settled_at(HALF).carrying(SIDES_APART, PREVIEW, HALF).1, (SIDES_APART + PREVIEW) * HALF);
+        assert_eq!(settled_at(0.0).carrying(SIDES_APART, PREVIEW, 0.0).1, Stereo::SILENCE);
+    }
+
+    #[test]
+    fn a_settled_bus_carries_at_the_level_it_settled_at_from_its_first_frame() {
+        assert_eq!(fresh().settled_at(HALF), settled_at(HALF));
+        assert_eq!(heard(fresh().settled_at(HALF), SIDES_APART, HALF), SIDES_APART * HALF);
     }
 
     #[test]

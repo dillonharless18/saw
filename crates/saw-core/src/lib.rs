@@ -535,6 +535,7 @@ pub struct Project {
     others_shown: bool,
     record_input: RecordInput,
     key_snap: bool,
+    master_volume: u8,
     next_id: u32,
 }
 
@@ -552,6 +553,7 @@ impl Project {
             others_shown: true,
             record_input: RecordInput::Keys,
             key_snap: false,
+            master_volume: MASTER_AT_REST,
             next_id: 1,
         };
         Self { loop_range: project.whole_project_cycle(), ..project }
@@ -925,7 +927,7 @@ pub use glide::{GlideTime, MAX_GLIDE_MS};
 pub use history::History;
 pub use hummed::{PlacedSungNote, heard_note, hummed_pass};
 pub use midi_file::midi_file;
-pub use mix::{REST_VOLUME, TrackSetting};
+pub use mix::{MASTER_AT_REST, REST_VOLUME, TrackSetting};
 pub use named_notes::NamedNotesError;
 pub use sound::{AUDIO_WORD, PADS, Pad, SOUNDS, Sound, TrackKind};
 pub use picks::Picks;

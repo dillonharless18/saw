@@ -324,7 +324,7 @@ fn a_proposal_that_would_play_more_notes_than_a_project_plays_once_the_project_i
     let mut session = an_empty_bar_looping_to_the_end_of_max_bars_in_a_project_of(1);
     session.write_notes(NotesWrite::new("Keys", 1, 1, &a_full_bar_1())).unwrap();
 
-    session.set_project(ProjectSettings { length_bars: Some(MAX_BARS), cycle: None, tempo_bpm: None, key: None }).unwrap();
+    session.set_project(ProjectSettings { length_bars: Some(MAX_BARS), ..ProjectSettings::default() }).unwrap();
 
     assert!(session.audible().notes_heard_at_most() <= MAX_HEARD_NOTES);
 }

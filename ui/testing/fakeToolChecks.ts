@@ -363,6 +363,10 @@ const isBarOrNone = orNull(isBarNumber);
 
 const isTempoOrNone = orNull(isNumber);
 
+const isVolume = (value: unknown): value is number => isWhole(value) && value >= 0 && value <= MOST_A_VOLUME_HOLDS;
+
+const isVolumeOrLeft = orNull(isVolume);
+
 const isKnown = (id: string, known: readonly Listed[]) => known.some((each) => each.id === id);
 
 const noneAsked = (...values: unknown[]) => values.every((value) => value === null);
@@ -401,22 +405,23 @@ function keyAsked(root: unknown, scale: unknown): KeyAsked | null {
   return note >= 0 && isText(scale) ? { key: { root: note, scale }, clearKey: false } : null;
 }
 
-const asksForAnySetting = ({ lengthBars, cycleStartBar, tempoBpm, key, clearKey }: ProjectSettings) =>
-  lengthBars !== null || cycleStartBar !== null || tempoBpm !== null || key !== null || clearKey;
+const asksForAnySetting = ({ lengthBars, cycleStartBar, tempoBpm, key, clearKey, masterVolume }: ProjectSettings) =>
+  lengthBars !== null || cycleStartBar !== null || tempoBpm !== null || key !== null || clearKey || masterVolume !== null;
 
 const SET_PROJECT_NEEDS =
   "INVALID_INPUT: set_project needs at least one of length_bars (a whole number from 1), " +
   "cycle_start_bar with cycle_end_bar (whole numbers from 1, both or neither; with them, cycle_start_beat and " +
-  "cycle_end_beat, whole numbers from 1, for a cycle that starts or ends inside a bar), tempo_bpm (a number) and " +
+  "cycle_end_beat, whole numbers from 1, for a cycle that starts or ends inside a bar), tempo_bpm (a number), " +
   `the key (key_root, one of ${NOTE_NAMES.join(" ")}, with key_scale; or key_root "${NO_KEY}" with ` +
-  `key_scale "${UNCHANGED}"); 0 leaves a setting alone, and "${UNCHANGED}" leaves the key alone.`;
+  `key_scale "${UNCHANGED}") and master_volume (a whole number from 0 to ${FULL_VOLUME}); 0 leaves a setting alone, ` +
+  `"${UNCHANGED}" leaves the key alone, and ${LEAVE_VOLUME} the master volume.`;
 
 function settingsAsked(asked: Fields): ProjectSettings | null {
-  const { length_bars, tempo_bpm, key_root, key_scale } = asked;
+  const { length_bars, tempo_bpm, key_root, key_scale, master_volume = null } = asked;
   const cycle = cycleAsked(asked);
   const key = keyAsked(key_root, key_scale);
-  if (!isBarOrNone(length_bars) || !isTempoOrNone(tempo_bpm) || !cycle || !key) return null;
-  return { lengthBars: length_bars, ...cycle, tempoBpm: tempo_bpm, ...key };
+  if (!isBarOrNone(length_bars) || !isTempoOrNone(tempo_bpm) || !cycle || !key || !isVolumeOrLeft(master_volume)) return null;
+  return { lengthBars: length_bars, ...cycle, tempoBpm: tempo_bpm, ...key, masterVolume: master_volume };
 }
 
 const noSuchScale = (scale: string) =>
@@ -448,10 +453,6 @@ function changeTrack(fields: Fields, said: string): Checked<TrackChange> {
 }
 
 const isSwitchOrLeft = orNull(isBoolean);
-
-const isVolume = (value: unknown): value is number => isWhole(value) && value >= 0 && value <= MOST_A_VOLUME_HOLDS;
-
-const isVolumeOrLeft = orNull(isVolume);
 
 function mixTrack(fields: Fields, said: string): Checked<MixChange> {
   const { track, muted, soloed, volume } = fields;

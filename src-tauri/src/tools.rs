@@ -906,7 +906,12 @@ mod tests {
                 cycle: Some(CycleAsked::bars(1, 4)),
                 tempo_bpm: Some(90.0),
                 key: Some(KeyChange::Set(Key::named(9, "minor").unwrap())),
+                master_volume: None,
             })
+        );
+        assert_eq!(
+            settings(&format!(r#"{{{NO_SETTINGS},"key":null,"clearKey":false,"masterVolume":70}}"#)),
+            Ok(ProjectSettings { master_volume: Some(70), ..ProjectSettings::default() })
         );
         assert_eq!(
             settings(&format!(r#"{{{NO_SETTINGS},"key":null,"clearKey":true}}"#)),

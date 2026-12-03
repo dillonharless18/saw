@@ -8,7 +8,7 @@ use common::{
     saved_track, summary, track_in,
 };
 use saw_core::storage::{self, StorageError};
-use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, Pad, Project, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
+use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, MASTER_AT_REST, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, Pad, Project, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
 use serde_json::{Value, json};
 
 const NEWEST_PROJECT_VERSION: u64 = 4;
@@ -101,6 +101,26 @@ fn the_demo_saved_is_exactly_what_comes_back() {
 #[test]
 fn the_project_file_text_is_unchanged_byte_for_byte() {
     assert_eq!(project_with_every_field_set().to_file_text(), include_str!("fixtures/project.json"));
+}
+
+#[test]
+fn the_master_volume_is_saved_and_comes_back() {
+    let mut p = busy_project();
+    p.apply(Command::SetMasterVolume { percent: 70 }).unwrap();
+
+    let text = p.to_file_text();
+
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["master_volume"], json!(70));
+    assert_eq!(Project::from_file_text(&text).unwrap(), p);
+}
+
+#[test]
+fn a_file_without_the_master_volume_opens_with_it_at_100_and_it_is_not_written_while_there() {
+    let file = saved();
+
+    assert_eq!(file.get("master_volume"), None, "left out while at its default, as ADR 4 asks");
+    let opened = Project::from_file_text(&file.to_string()).unwrap();
+    assert_eq!(opened.master_volume(), MASTER_AT_REST);
 }
 
 #[test]
@@ -451,6 +471,7 @@ fn a_damaged_file_is_refused_saying_what_is_wrong() {
         ("ppq", |f| f["ppq"] = json!(480), "it counts 480 ticks to a quarter note, and SAW counts 960"),
         ("meter", |f| f["time_signature"]["denominator"] = json!(3), "6/3 is not a time signature SAW can use"),
         ("tempo", |f| f["tempo_bpm"] = json!(900.0), "the tempo is 900 bpm; it must be 20 to 300"),
+        ("master", |f| f["master_volume"] = json!(101), "the master volume is 101; it must be 0 to 100"),
         ("length", |f| f["length_bars"] = json!(0), "the length is 0 bars; it must be 1 to 999"),
         ("loop", |f| f["loop"]["end_tick"] = json!(1_000_000), "the cycle does not lie inside the project"),
         ("empty loop", |f| f["loop"]["end_tick"] = json!(0), "the cycle does not lie inside the project"),

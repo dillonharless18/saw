@@ -58,6 +58,7 @@ export interface ProjectView {
   othersShown: boolean;
   recordInput: RecordInput;
   keySnap: boolean;
+  masterVolume: number;
   restVolume: FaderLevel;
   sounds: SoundView[];
   pads: PadView[];
@@ -147,7 +148,10 @@ export interface ProjectSettings {
   tempoBpm: number | LeftAsItIs;
   key: KeyChoice | LeftAsItIs;
   clearKey: boolean;
+  masterVolume: number | LeftAsItIs;
 }
+
+export type LiveSetting = { type: "masterVolume"; percent: number };
 
 export type TrackChange =
   | { type: "add"; name: string | null; sound: Sound }
@@ -407,6 +411,7 @@ export type EditCommand =
   | { type: "setGlideTime"; trackId: TrackId; ms: number }
   | { type: "removeTrack"; trackId: TrackId }
   | { type: "setTempo"; bpm: number }
+  | { type: "setMasterVolume"; percent: number }
   | { type: "splitClip"; clipId: ClipId; bar: number }
   | { type: "renameClip"; clipId: ClipId; name: string }
   | { type: "deleteClip"; clipId: ClipId }
@@ -461,6 +466,8 @@ export interface Bridge {
   onAskingBeforeDiscarding(callback: (asking: boolean) => void): Unsubscribe;
   scales(): Promise<ScaleInfo[]>;
   setTrackSetting(trackId: TrackId, setting: TrackSetting): Promise<ProjectView>;
+  dragSetting(setting: LiveSetting): Promise<ProjectView>;
+  endDrag(): Promise<ProjectView>;
   setOthersShown(shown: boolean): Promise<ProjectView>;
   addTrack(sound: Sound): Promise<EditResult>;
   duplicateTrack(trackId: TrackId): Promise<EditResult>;
@@ -560,6 +567,8 @@ export const tauriBridge: Bridge = {
   onAskingBeforeDiscarding: (callback) => subscribe<boolean>("asking-before-discarding", callback),
   scales: () => invoke<ScaleInfo[]>("scales"),
   setTrackSetting: (trackId, setting) => invoke<ProjectView>("set_track_setting", { trackId, setting }),
+  dragSetting: (setting) => invoke<ProjectView>("drag_setting", { setting }),
+  endDrag: () => invoke<ProjectView>("end_drag"),
   setOthersShown: (shown) => invoke<ProjectView>("set_others_shown", { shown }),
   addTrack: (sound) => invoke<EditResult>("add_track", { sound }),
   duplicateTrack: (trackId) => invoke<EditResult>("duplicate_track", { trackId }),

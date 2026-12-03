@@ -4,7 +4,7 @@ use std::ops::{Range, RangeInclusive};
 
 use crate::repeats::reaches_into;
 
-use crate::{ClipId, Key, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Position, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
+use crate::{ClipId, Key, MASTER_AT_REST, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Position, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -366,6 +366,8 @@ impl Key {
     }
 }
 
+pub(crate) type SettingsInWords = [SettingInWords; 5];
+
 impl SettingInWords {
     pub(crate) fn changed_to(&self, after: &SettingInWords) -> String {
         let with_unit = |s: &SettingInWords| format!("{} {}", s.value, s.unit).trim_end().to_string();
@@ -378,7 +380,7 @@ impl SettingInWords {
 }
 
 impl Project {
-    pub(crate) fn settings_in_words(&self) -> [SettingInWords; 4] {
+    pub(crate) fn settings_in_words(&self) -> SettingsInWords {
         [
             SettingInWords {
                 name: "Length",
@@ -398,6 +400,11 @@ impl Project {
             SettingInWords {
                 name: "Key",
                 value: self.key.map_or("none".to_string(), |key| key.in_words()),
+                unit: "",
+            },
+            SettingInWords {
+                name: "Master volume",
+                value: format!("{}%", self.master_volume()),
                 unit: "",
             },
         ]
@@ -509,7 +516,7 @@ impl Project {
     fn facts(&self) -> String {
         let ts = self.time_signature;
         format!(
-            "{LEGEND}\nTempo {} bpm, time signature {}/{}{}. Cycle: {} up to {}. {} The project is {} long. {}\n",
+            "{LEGEND}\nTempo {} bpm, time signature {}/{}{}. Cycle: {} up to {}. {} The project is {} long. {}{}\n",
             self.tempo_bpm,
             ts.numerator,
             ts.denominator,
@@ -519,7 +526,15 @@ impl Project {
             self.where_notes_sound(),
             bars_long(self.length_bars),
             key_in_words(self.key),
+            self.master_volume_unless_at_rest(),
         )
+    }
+
+    fn master_volume_unless_at_rest(&self) -> String {
+        match self.master_volume() {
+            MASTER_AT_REST => String::new(),
+            turned_down => format!(" Master volume {turned_down}%."),
+        }
     }
 
     fn where_notes_sound(&self) -> String {

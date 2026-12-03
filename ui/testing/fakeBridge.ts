@@ -16,6 +16,7 @@ import type {
   Hearing,
   KeyboardName,
   KeyChoice,
+  LiveSetting,
   KindOfChangeView,
   Selected,
   NotesTransform,
@@ -59,6 +60,7 @@ import { pitchName, positionText } from "../pianoRoll/noteText";
 import { fakeCoreRequest } from "./fakeToolChecks";
 
 export const REST_VOLUME = 1;
+export const MASTER_AT_REST = 100;
 
 export const KINDS_OF_CHANGE: KindOfChangeView[] = [
   { kind: "new", wording: "new" },
@@ -170,6 +172,7 @@ export const emptyProject: ProjectView = {
   othersShown: true,
   recordInput: "keys",
   keySnap: false,
+  masterVolume: MASTER_AT_REST,
   restVolume: REST_VOLUME,
   sounds: SOUNDS,
   pads: PADS,
@@ -481,6 +484,7 @@ export const settingsAsked = (changed: Partial<ProjectSettings>): ProjectSetting
   tempoBpm: null,
   key: null,
   clearKey: false,
+  masterVolume: null,
   ...changed,
 });
 
@@ -492,6 +496,7 @@ const COMMANDS_THE_CORE_KEEPS_A_PROPOSAL_FOR: ReadonlySet<EditCommand["type"]> =
   "setTrackSound",
   "setGlideTime",
   "setTempo",
+  "setMasterVolume",
 ]);
 
 function commandsOf(step: HandStep): EditCommand[] | null {
@@ -765,6 +770,21 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       afterMixing = { ...afterMixing, unsaved: true, tracks: afterMixing.tracks.map((t) => (t.id === trackId ? { ...t, ...changed } : t)) };
       return afterMixing;
     },
+    dragCalls: [] as LiveSetting[],
+    refuseDrag: null as string | null,
+    async dragSetting(setting: LiveSetting): Promise<ProjectView> {
+      fake.dragCalls.push(setting);
+      if (fake.refuseDrag !== null) throw fake.refuseDrag;
+      afterMixing = { ...afterMixing, unsaved: true, masterVolume: setting.percent };
+      return { ...afterMixing, proposal: fake.openProposal };
+    },
+    endDragCalls: 0,
+    async endDrag(): Promise<ProjectView> {
+      fake.endDragCalls += 1;
+      stepsMade += 1;
+      afterMixing = { ...afterMixing, doneSteps: [...afterMixing.doneSteps, stepsMade], redoStep: null };
+      return { ...afterMixing, proposal: fake.openProposal };
+    },
     othersShownCalls: [] as boolean[],
     async setOthersShown(shown: boolean): Promise<ProjectView> {
       fake.othersShownCalls.push(shown);
@@ -851,6 +871,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (settings.clearKey) {
         changes.push("Key → none");
         after = { ...after, key: null };
+      }
+      if (settings.masterVolume !== null) {
+        changes.push(`Master volume ${after.masterVolume}% → ${settings.masterVolume}%`);
+        after = { ...after, masterVolume: settings.masterVolume };
       }
       stepsMade += 1;
       afterSteps = { ...after, doneSteps: [...afterSteps.doneSteps, stepsMade], redoStep: null };

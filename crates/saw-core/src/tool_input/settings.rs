@@ -28,6 +28,7 @@ pub struct SettingsAsked {
     pub tempo_bpm: Option<f64>,
     pub key: Option<KeyAsked>,
     pub clear_key: bool,
+    pub master_volume: Option<u8>,
 }
 
 struct CycleFields {
@@ -80,6 +81,7 @@ fn settings_asked(fields: Fields) -> Option<SettingsAsked> {
         tempo_bpm: fields.optional("tempo_bpm", number)?,
         key,
         clear_key,
+        master_volume: fields.optional("master_volume", a_volume)?,
     })
 }
 
@@ -95,6 +97,7 @@ impl SettingsAsked {
             cycle: self.cycle_in_bars()?,
             tempo_bpm: self.tempo_bpm,
             key: self.key_change()?,
+            master_volume: self.master_volume,
         })
     }
 
@@ -121,7 +124,12 @@ impl SettingsAsked {
     }
 
     fn asks_for_any(&self) -> bool {
-        self.length_bars.is_some() || self.cycle_start_bar.is_some() || self.tempo_bpm.is_some() || self.key.is_some() || self.clear_key
+        self.length_bars.is_some()
+            || self.cycle_start_bar.is_some()
+            || self.tempo_bpm.is_some()
+            || self.key.is_some()
+            || self.clear_key
+            || self.master_volume.is_some()
     }
 }
 
@@ -129,9 +137,10 @@ fn set_project_needs() -> String {
     format!(
         "INVALID_INPUT: set_project needs at least one of length_bars (a whole number from 1), \
          cycle_start_bar with cycle_end_bar (whole numbers from 1, both or neither; with them, cycle_start_beat and \
-         cycle_end_beat, whole numbers from 1, for a cycle that starts or ends inside a bar), tempo_bpm (a number) and \
+         cycle_end_beat, whole numbers from 1, for a cycle that starts or ends inside a bar), tempo_bpm (a number), \
          the key (key_root, one of {}, with key_scale; or key_root \"{NO_KEY}\" with \
-         key_scale \"{UNCHANGED}\"); 0 leaves a setting alone, and \"{UNCHANGED}\" leaves the key alone.",
+         key_scale \"{UNCHANGED}\") and master_volume (a whole number from 0 to {FULL_VOLUME}); 0 leaves a setting alone, \
+         \"{UNCHANGED}\" leaves the key alone, and {LEAVE_VOLUME} the master volume.",
         NOTE_NAMES.join(" ")
     )
 }
@@ -323,12 +332,16 @@ pub struct MixAsked {
     pub volume_percent: Option<u8>,
 }
 
+fn a_volume(value: &serde_json::Value) -> Option<u8> {
+    whole_in(value, 0, MOST_A_VOLUME_HOLDS).map(|volume| volume as u8)
+}
+
 fn mix_asked(fields: Fields) -> Option<MixAsked> {
     let asked = MixAsked {
         track: named(fields, "track")?,
         muted: fields.optional("muted", yes_or_no)?,
         soloed: fields.optional("soloed", yes_or_no)?,
-        volume_percent: fields.optional("volume", |value| whole_in(value, 0, MOST_A_VOLUME_HOLDS))?.map(|volume| volume as u8),
+        volume_percent: fields.optional("volume", a_volume)?,
     };
     asked.asks_for_any().then_some(asked)
 }

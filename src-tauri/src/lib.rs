@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use saw_core::{
-    BringBackError, Changed, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, SCALES, SOUNDS, Session, Sound, TrackKind,
+    BringBackError, Changed, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, SCALES, SOUNDS, Session, Sound, TrackKind,
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
@@ -69,6 +69,7 @@ struct ProjectView {
     others_shown: bool,
     record_input: RecordInput,
     key_snap: bool,
+    master_volume: u8,
     rest_volume: f32,
     sounds: Vec<SoundView>,
     pads: Vec<PadView>,
@@ -552,6 +553,7 @@ impl ProjectView {
             others_shown: project.others_shown(),
             record_input: project.record_input(),
             key_snap: project.key_snap(),
+            master_volume: project.master_volume(),
             rest_volume: REST_VOLUME,
             sounds: SOUNDS.iter().map(SoundView::of).collect(),
             pads: PADS.iter().map(PadView::of).collect(),
@@ -650,6 +652,9 @@ enum CommandDto {
     SetTempo {
         bpm: f64,
     },
+    SetMasterVolume {
+        percent: u8,
+    },
     SplitClip {
         clip_id: u32,
         bar: u32,
@@ -745,6 +750,7 @@ impl TryFrom<CommandDto> for Command {
             CommandDto::SetLength { bars } => Command::SetLength { bars },
             CommandDto::SetCycle { start_tick, end_tick } => Command::SetLoop { start_tick, end_tick },
             CommandDto::SetTempo { bpm } => Command::SetTempo { bpm },
+            CommandDto::SetMasterVolume { percent } => Command::SetMasterVolume { percent },
             CommandDto::RenameTrack { track_id, name } => Command::RenameTrack {
                 track: TrackId(track_id),
                 name,
@@ -1007,6 +1013,46 @@ fn set_track_setting(
     Ok(ProjectView::of(&session))
 }
 
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(tag = "type", rename_all = "camelCase")]
+enum LiveSettingDto {
+    MasterVolume { percent: u8 },
+}
+
+impl From<LiveSettingDto> for LiveSetting {
+    fn from(setting: LiveSettingDto) -> Self {
+        match setting {
+            LiveSettingDto::MasterVolume { percent } => LiveSetting::MasterVolume { percent },
+        }
+    }
+}
+
+fn dragged(session: &mut Session, setting: LiveSettingDto) -> Result<ProjectView, String> {
+    session.drag(setting.into()).map_err(|e| e.to_string())?;
+    Ok(ProjectView::of(session))
+}
+
+fn drag_ended(session: &mut Session) -> ProjectView {
+    session.end_drag();
+    ProjectView::of(session)
+}
+
+#[tauri::command]
+fn drag_setting(state: tauri::State<'_, AppState>, setting: LiveSettingDto) -> Result<ProjectView, String> {
+    let mut session = lock(&state.session, "session")?;
+    let view = dragged(&mut session, setting);
+    play_session(&state, &session)?;
+    view
+}
+
+#[tauri::command]
+fn end_drag(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
+    let mut session = lock(&state.session, "session")?;
+    let view = drag_ended(&mut session);
+    play_session(&state, &session)?;
+    Ok(view)
+}
+
 #[tauri::command]
 fn set_others_shown(state: tauri::State<'_, AppState>, shown: bool) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
@@ -1210,6 +1256,8 @@ pub fn run() {
             asking::set_asking_before_discarding,
             scales,
             set_track_setting,
+            drag_setting,
+            end_drag,
             set_others_shown,
             set_record_input,
             set_key_snap,
@@ -1261,6 +1309,45 @@ mod tests {
 
     fn edit(json: &str) -> Result<Command, String> {
         Command::try_from(serde_json::from_str::<CommandDto>(json).expect("the page's words for an edit"))
+    }
+
+    fn live(json: &str) -> LiveSettingDto {
+        serde_json::from_str(json).expect("the page's words for a live setting")
+    }
+
+    #[test]
+    fn the_master_volume_set_by_hand_reaches_the_core_as_one_undo_step() {
+        let mut session = demo_session();
+
+        session.edit(vec![edit(r#"{"type":"setMasterVolume","percent":70}"#).unwrap()]).unwrap();
+
+        let view = page_json(ProjectView::of(&session));
+        assert_eq!(view["masterVolume"], 70);
+        assert_eq!(view["doneSteps"].as_array().map(Vec::len), Some(1));
+    }
+
+    #[test]
+    fn the_master_volumes_live_change_and_the_drags_end_reach_the_core() {
+        let mut session = demo_session();
+
+        let mid_drag = page_json(dragged(&mut session, live(r#"{"type":"masterVolume","percent":40}"#)).unwrap());
+        assert_eq!(mid_drag["masterVolume"], 40, "heard at once");
+        assert_eq!(mid_drag["doneSteps"], serde_json::json!([]), "not yet a step");
+
+        let ended = page_json(drag_ended(&mut session));
+        assert_eq!(ended["masterVolume"], 40);
+        assert_eq!(ended["doneSteps"].as_array().map(Vec::len), Some(1), "the drag is one step");
+        session.undo().unwrap();
+        assert_eq!(session.project().master_volume(), 100);
+    }
+
+    #[test]
+    fn a_live_master_volume_past_the_top_is_refused_with_the_cores_reason() {
+        let mut session = demo_session();
+
+        let refused = dragged(&mut session, live(r#"{"type":"masterVolume","percent":101}"#)).err().unwrap();
+
+        assert!(refused.contains("cannot make it louder"), "{refused}");
     }
 
     #[test]
@@ -1473,7 +1560,7 @@ mod tests {
         assert_eq!(
             keys_of(&project),
             [
-                "cycleRange", "doneSteps", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "notes", "othersShown", "pads", "proposal",
+                "cycleRange", "doneSteps", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterVolume", "notes", "othersShown", "pads", "proposal",
                 "recordInput", "redoStep", "repeats", "restVolume", "setAside", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "trackId",
                 "tracks", "unsaved",
             ]

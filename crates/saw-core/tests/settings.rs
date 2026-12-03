@@ -65,7 +65,7 @@ fn a_cycle_that_follows_a_change_of_length_is_reported_too() {
 #[test]
 fn several_settings_in_one_call_are_one_undo_step() {
     let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
-    let settings = ProjectSettings { length_bars: Some(8), cycle: Some(CycleAsked::bars(7, 8)), tempo_bpm: Some(90.0), key: None };
+    let settings = ProjectSettings { length_bars: Some(8), cycle: Some(CycleAsked::bars(7, 8)), tempo_bpm: Some(90.0), key: None, master_volume: None };
 
     let change = s.set_project(settings).unwrap();
 
@@ -94,7 +94,7 @@ fn a_bad_value_changes_nothing_at_all_and_says_what_is_allowed() {
         (looping(0, 2), "nothing was changed: the cycle must run from one bar to the same or a later bar, within bars 1 to 4 (got 0 to 2). Make the project longer in the same call if the cycle should reach further."),
         (
             ProjectSettings::default(),
-            "nothing was changed: give at least one of the length, the cycle, the tempo and the key",
+            "nothing was changed: give at least one of the length, the cycle, the tempo, the key and the master volume",
         ),
     ];
     for (settings, message) in cases {
@@ -109,7 +109,7 @@ fn a_bad_value_changes_nothing_at_all_and_says_what_is_allowed() {
 #[test]
 fn settings_the_project_already_has_are_not_a_change() {
     let mut s = four_bars_at_120_bpm_looping_whole_with_c4_in_bar_3();
-    let same = ProjectSettings { length_bars: Some(4), cycle: Some(CycleAsked::bars(1, 4)), tempo_bpm: Some(120.0), key: None };
+    let same = ProjectSettings { length_bars: Some(4), cycle: Some(CycleAsked::bars(1, 4)), tempo_bpm: Some(120.0), key: None, master_volume: None };
     assert_eq!(s.set_project(same).unwrap_err(), SettingsError::AlreadySo);
     assert_eq!(
         SettingsError::AlreadySo.to_string(),

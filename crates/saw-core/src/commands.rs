@@ -7,6 +7,7 @@ use crate::{
     clip_name, clip_spans, in_order, track_name,
 };
 use crate::glide::{GlideTime, MAX_GLIDE_MS};
+use crate::mix::MASTER_AT_REST;
 use crate::cut::{Cut, cuts_over, cuts_under, parts_added};
 use crate::notation::{its_notes, join_with_and, pads_with_pitches, quoted_name};
 use crate::sound::{kit_pitches, pad_stepped};
@@ -48,6 +49,9 @@ pub enum Command {
     },
     SetTempo {
         bpm: f64,
+    },
+    SetMasterVolume {
+        percent: u8,
     },
     AddTrack {
         name: String,
@@ -144,6 +148,7 @@ impl Command {
         match self {
             Command::SetLoop { .. }
             | Command::SetTempo { .. }
+            | Command::SetMasterVolume { .. }
             | Command::SetLength { .. }
             | Command::RestoreExtent { .. }
             | Command::SetKey { .. }
@@ -266,6 +271,7 @@ pub enum CommandError {
     NoProposalNumbersLeft,
     SoundChangeNeedsNoNotes { track: TrackId },
     BadVolume,
+    BadMasterVolume,
     NotAPad(Option<NoteRef>),
     BadLoop {
         start_tick: u64,
@@ -343,6 +349,10 @@ impl fmt::Display for CommandError {
             ),
             CommandError::SoundChangeNeedsNoNotes { .. } => f.write_str(SOUND_CHANGE_NEEDS_NO_NOTES),
             CommandError::BadVolume => f.write_str("a track's volume is from 0 (silent) to 1"),
+            CommandError::BadMasterVolume => write!(
+                f,
+                "the master volume is from 0 (silent) to {MASTER_AT_REST} (as written): it turns the whole song down and cannot make it louder"
+            ),
             CommandError::NotAPad(r) => f.write_str(&not_a_pad_words(r)),
             CommandError::BadTempo => write!(f, "the tempo must be {MIN_TEMPO} to {MAX_TEMPO} bpm"),
             CommandError::BadLoop {
@@ -854,6 +864,7 @@ impl Project {
             Command::SetVelocities { notes } => self.set_velocities(notes),
             Command::SetLength { bars } => self.set_length(bars),
             Command::SetTempo { bpm } => self.set_tempo(bpm),
+            Command::SetMasterVolume { percent } => self.set_master_volume(percent),
             Command::AddTrack { name, kind } => self.add_track_of(name, kind),
             Command::DuplicateTrack { track, name } => self.duplicate_track(track, name),
             Command::RenameTrack { track, name } => self.rename_track(track, name),
@@ -897,6 +908,11 @@ impl Project {
         }
         let was = std::mem::replace(&mut self.tempo_bpm, bpm);
         Ok((Vec::new(), Command::SetTempo { bpm: was }))
+    }
+
+    fn set_master_volume(&mut self, percent: u8) -> Result<Applied, CommandError> {
+        let was = self.replace_master_volume(percent)?;
+        Ok((Vec::new(), Command::SetMasterVolume { percent: was }))
     }
 
     fn add_track_of(&mut self, name: String, kind: TrackKind) -> Result<Applied, CommandError> {
@@ -1808,6 +1824,7 @@ impl Project {
             Command::SetLength { bars } => *bars == self.length_bars,
             Command::SetLoop { start_tick, end_tick } => (*start_tick, *end_tick) == self.loop_range,
             Command::SetTempo { bpm } => *bpm == self.tempo_bpm,
+            Command::SetMasterVolume { percent } => *percent == self.master_volume(),
             Command::SetKey { key } => *key == self.key,
             Command::RenameTrack { track, name } => {
                 self.tracks.iter().any(|t| t.id == *track && t.name == track_name(name.trim()))

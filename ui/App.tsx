@@ -38,6 +38,8 @@ import { KeyboardStatus } from "./KeyboardStatus";
 import { keyPressOf, textIsSelectedOnPage } from "./keyPress";
 import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
+import { MASTER_AT_REST } from "./MasterRow";
+import { useMasterVolume } from "./useMasterVolume";
 import { firstNotShowing, neighbourAfter, showTrack, trackOf, trackToShowAfter, type TrackToShow } from "./tracks";
 import { askingFirst, commandStep, keptTheProposal } from "./handStep";
 import { clipCopied, EMPTY_CLIPBOARD, forAnotherProject, notesCopied, notesOn, type Clipboard } from "./clipboard";
@@ -688,14 +690,16 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [handStep, showOrSay],
   );
 
-  const showSetting = useCallback((result: Promise<ProjectView>): Promise<void> => {
+  const showSetting = useCallback((result: Promise<ProjectView>, refused: string = TRACK_NOT_CHANGED): Promise<void> => {
     return result
       .then((project) => {
         setWhole(project);
-        setNotice(clearedIfStartsWith(TRACK_NOT_CHANGED));
+        setNotice(clearedIfStartsWith(refused));
       })
-      .catch((error) => setNotice(`${TRACK_NOT_CHANGED}: ${messageOf(error)}`));
+      .catch((error) => setNotice(`${refused}: ${messageOf(error)}`));
   }, []);
+
+  const master = useMasterVolume(whole?.masterVolume ?? MASTER_AT_REST, { bridge, showSetting, editOrSay });
 
   const pickRecordInput = useCallback((input: RecordInput) => showSetting(bridge.setRecordInput(input)), [bridge, showSetting]);
 
@@ -1186,6 +1190,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               onDelete={deleteTrack}
               onTrackSetting={setTrackSetting}
               onOthersShown={setOthersShown}
+              master={master}
             />
           )}
           {shown && (

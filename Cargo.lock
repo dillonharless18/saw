@@ -3187,6 +3187,7 @@ dependencies = [
  "objc2-speech",
  "saw-core",
  "saw-engine",
+ "saw-mcp",
  "security-framework",
  "serde",
  "serde_json",

@@ -13,11 +13,14 @@ use tauri::menu::{Menu, MenuEvent};
 use tauri::{AppHandle, Manager};
 use where_saved::WhereSaved;
 
+pub use editor_route::PageEditor;
+
 #[cfg(target_os = "macos")]
 mod apple_speech;
 mod asking;
 mod dictating;
 mod dictation;
+mod editor_route;
 mod files;
 mod humming;
 mod keyboard;
@@ -42,6 +45,7 @@ struct AppState {
     launch_notice: Mutex<Option<String>>,
     voice: Mutex<humming::Voice>,
     dictation: Mutex<dictation::Dictation>,
+    editor: Arc<editor_route::EditorRoute>,
     sample_rate: u32,
 }
 
@@ -1152,6 +1156,7 @@ pub fn run() {
         launch_notice: Mutex::new(None),
         voice: Mutex::new(humming::Voice::from(Box::new(DefaultMic::default()))),
         dictation: Mutex::new(dictation::Dictation::from(Box::new(apple_speech::AppleSpeech), Box::new(DefaultMic::default()))),
+        editor: Arc::default(),
         sample_rate: info.sample_rate,
     };
     let engine = Arc::clone(&state.engine);
@@ -1210,6 +1215,7 @@ pub fn run() {
             tools::read_region,
             tools::tool_request,
             tools::chat_context,
+            editor_route::answer_editor,
             tools::clip_at,
             tools::notes_starting_in,
             tools::notes_named,

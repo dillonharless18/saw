@@ -43,6 +43,7 @@ import { askingFirst, commandStep, keptTheProposal } from "./handStep";
 import { clipCopied, EMPTY_CLIPBOARD, forAnotherProject, notesCopied, notesOn, type Clipboard } from "./clipboard";
 import { planView, type ViewChange, type ViewChanged, type ViewPlan } from "./viewChange";
 import { viewToPlan } from "./viewLookup";
+import { answerTo, type OnScreen } from "./editorAsked";
 import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { afterSavingToLeave, SOMETHING_CHANGED_WHILE_SAVING } from "./leavingAfterSave";
@@ -784,6 +785,16 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   );
 
   const barsInView = useMemo(() => barsInViewText(inView, whole?.ticksPerBar ?? null), [inView, whole]);
+
+  const onScreenNow = useRef<OnScreen>({ selected: onScreenSelection, showing: shownTrack, inView });
+  onScreenNow.current = { selected: onScreenSelection, showing: shownTrack, inView };
+  useEffect(
+    () =>
+      bridge.onEditorAsked(({ id, ask }) => {
+        void answerTo(ask, () => onScreenNow.current, changeView).then((answer) => bridge.answerEditor(id, answer));
+      }),
+    [bridge, changeView],
+  );
 
   const addAsOneEdit = useCallback(
     (notes: PlacedNote[], refused: string) => {

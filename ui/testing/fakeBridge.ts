@@ -1,4 +1,7 @@
 import type {
+  EditorAnswer,
+  EditorAsk,
+  EditorAsked,
   BarsCopy,
   ChatSaved,
   ClipChange,
@@ -1100,6 +1103,21 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     onKeyboards: listenedBy<KeyboardName[]>((emit) => {
       fake.emitKeyboards = emit;
     }),
+    editorAsks: 0,
+    editorAnswers: new Map<number, (answer: EditorAnswer) => void>(),
+    askEditor: (_ask: EditorAsk): Promise<EditorAnswer> => Promise.reject(new Error("nothing listens for the shell's asks")),
+    onEditorAsked: listenedBy<EditorAsked>((emit) => {
+      fake.askEditor = (ask) =>
+        new Promise((answered) => {
+          const id = fake.editorAsks++;
+          fake.editorAnswers.set(id, answered);
+          emit({ id, ask });
+        });
+    }),
+    async answerEditor(id: number, answer: EditorAnswer) {
+      fake.editorAnswers.get(id)?.(answer);
+      fake.editorAnswers.delete(id);
+    },
   } satisfies Bridge & Record<string, unknown>;
   heedingWhetherTheMusicIsUnsaved(fake);
   showingTheKeptList(fake);

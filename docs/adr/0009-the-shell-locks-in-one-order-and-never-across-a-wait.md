@@ -54,6 +54,11 @@ wait on any of this.
   alone, and names the note under the session's alone. `record` and
   `mic_name` hold it while the device is opened or named, which is
   short; whether macOS's first mic prompt blocks the open is a hand check.
+- The editor route's table of open asks (mcp-native 07) is taken with
+  no other lock, only to put an ask in or take it out. An outside app's
+  call that needs the page asks it before taking the session, and waits
+  for the answer, at most five seconds, off the async runtime with no
+  lock held.
 - No lock is held across a wait. Saving and opening are async commands,
   because their panels block: they never run on the main thread and never
   hold a lock while a panel is up. A save copies the project and its save

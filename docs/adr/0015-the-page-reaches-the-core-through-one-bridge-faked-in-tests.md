@@ -38,6 +38,15 @@ and canvas included, without starting the shell or the audio device.
   runs for real. The fake must satisfy `Bridge`, so a new command
   cannot be left out of it.
 
+- **The shell asks the page only through the same bridge.** When an
+  outside app needs what only the page knows (mcp-native 07), the shell
+  emits `editor-asked` with a number and an ask (`seen`, or `show` with
+  a view change), and the page answers with the `answer_editor` command
+  under that number: what is selected, the track showing and the ticks
+  in view; what it did to the view; or its refusal in its own words.
+  The page answers a `show` with the same `changeView` SAW's assistant's
+  `set_view` uses. The fake plays the shell with `askEditor`.
+
 ## Consequences
 
 - A new command is a method on `Bridge`, a line in `tauriBridge`, a

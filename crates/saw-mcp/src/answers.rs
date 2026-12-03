@@ -4,8 +4,9 @@ use saw_core::tool_input::{BarsAsked, Fields, read_region};
 use saw_core::{Project, Proposer, Session};
 use serde_json::Value;
 
+use crate::editor::{NO_EDITOR, Seen};
 use crate::proposing::no_longer_open_told;
-use crate::tools::{Answers, READ_BARS, saw_tools, tools};
+use crate::tools::{Answers, READ_BARS, SawTool, saw_tools, tools};
 
 const AN_UNNAMED_APP: &str = "an unnamed app";
 pub const MOST_CHARS_A_RESULT: usize = 40_000;
@@ -17,16 +18,22 @@ pub struct Asked<'a> {
     pub fields: &'a Value,
     pub by: &'a Proposer,
     pub at: SystemTime,
+    pub seen: Option<&'a Seen>,
 }
 
-pub fn answering(tool: &str) -> Result<Answers, String> {
-    saw_tools().into_iter().find(|saw_tool| saw_tool.tool.name == tool).map(|saw_tool| saw_tool.answers).ok_or_else(|| no_such_tool(tool))
+pub fn seen_by<'a>(asked: &Asked<'a>) -> Result<&'a Seen, String> {
+    asked.seen.ok_or_else(|| NO_EDITOR.to_string())
+}
+
+pub fn answering(tool: &str) -> Result<SawTool, String> {
+    saw_tools().into_iter().find(|saw_tool| saw_tool.tool.name == tool).ok_or_else(|| no_such_tool(tool))
 }
 
 pub fn answer(session: &mut Session, asked: &Asked) -> Result<String, String> {
-    match answering(asked.tool)? {
+    match answering(asked.tool)?.answers {
         Answers::Reads(answer) => answer(session, asked),
         Answers::Changes(answer) => answer(session, asked),
+        Answers::Shows(_) => Err(NO_EDITOR.to_string()),
     }
 }
 

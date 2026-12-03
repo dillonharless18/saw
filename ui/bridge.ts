@@ -356,6 +356,23 @@ export type Selected = { notes: NoteRef[] } | { clip: ClipId };
 
 export const NOTHING_SELECTED: Selected = { notes: [] };
 
+export interface TicksInView {
+  startTick: Tick;
+  endTick: Tick;
+}
+
+export type EditorAsk = { type: "seen" } | { type: "show"; change: Readonly<Record<string, unknown>> };
+
+export interface EditorAsked {
+  id: number;
+  ask: EditorAsk;
+}
+
+export type EditorAnswer =
+  | { type: "seen"; selected: Selected; showing: TrackId | null; inView: TicksInView | null }
+  | { type: "shown"; done: string[] }
+  | { type: "refused"; words: string };
+
 export interface NoteView extends NoteRef {
   trackId: TrackId;
   pitch: Pitch;
@@ -483,6 +500,8 @@ export interface Bridge {
   onDictationHeard(callback: (words: string) => void): Unsubscribe;
   onDictationEnded(callback: (why: DictationEnded) => void): Unsubscribe;
   onKeyboards(callback: (opened: KeyboardName[]) => void): Unsubscribe;
+  onEditorAsked(callback: (asked: EditorAsked) => void): Unsubscribe;
+  answerEditor(id: number, answer: EditorAnswer): Promise<void>;
 }
 
 export interface RecordedView {
@@ -580,4 +599,6 @@ export const tauriBridge: Bridge = {
   onDictationHeard: (callback) => subscribe<string>("dictation-heard", callback),
   onDictationEnded: (callback) => subscribe<DictationEnded>("dictation-ended", callback),
   onKeyboards: (callback) => subscribe<KeyboardName[]>("keyboards", callback),
+  onEditorAsked: (callback) => subscribe<EditorAsked>("editor-asked", callback),
+  answerEditor: (id, answer) => invoke<void>("answer_editor", { id, answer }),
 };

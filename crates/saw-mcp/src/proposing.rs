@@ -1,17 +1,15 @@
 use saw_core::tool_input::{CopyAsked, Fields, NotesTransformAsked, Summarised, WriteAsked, copy_bars, transform_notes, write_notes};
 use saw_core::{
-    BarsCopied, BarsCopy, Became, LastProposal, NotesWrite, OutsideAgent, Proposer, Session, TransformTarget, WhySetAside,
+    BarsCopied, BarsCopy, Became, LastProposal, NotesWrite, OutsideAgent, Proposer, Session, Transform, TransformTarget, WhySetAside,
     open_proposal_set_aside_in_words, quoted_name,
 };
 use serde_json::Value;
 
-use crate::answers::Asked;
+use crate::answers::{Asked, seen_by};
+use crate::editor::selected_notes;
 use crate::tools::Answered;
 
 const ONLY_FOR_APPS: &str = "INVALID_INPUT: these tools work for an outside app, and the asker is not one.";
-
-const SELECTION_NOT_YET: &str = "INVALID_INPUT: the notes the user has selected in SAW cannot be reached by an app yet. Name \
-the notes instead: target \"bars\" with track, start_bar and end_bar.";
 
 const BRING_BACK_NEEDS: &str = "INVALID_INPUT: bring_back needs id, the number of a set-aside proposal from list_proposals.";
 
@@ -115,13 +113,24 @@ pub fn copy(session: &mut Session, asked: &Asked) -> Answered {
 
 pub fn transform(session: &mut Session, asked: &Asked) -> Answered {
     let Summarised { asked: transform, summary } = transform_notes(Fields::of(asked.fields), &said(asked.fields))?;
-    let NotesTransformAsked::Bars { track, start_bar, end_bar, transform } = transform else {
-        return Err(SELECTION_NOT_YET.to_string());
-    };
-    let target = TransformTarget::Bars { track: &track, start_bar, end_bar };
-    proposed(session, asked.by, |mut agent| {
-        let id = agent.transform_notes(target, transform.into(), &summary).map_err(|refused| refused.to_string())?.id;
-        Ok(Done { id, words: format!("Transformed the notes on the track {} in {}", quoted_name(&track), bars_in_words(start_bar, end_bar)) })
+    match transform {
+        NotesTransformAsked::Bars { track, start_bar, end_bar, transform } => {
+            let target = TransformTarget::Bars { track: &track, start_bar, end_bar };
+            let words = format!("Transformed the notes on the track {} in {}", quoted_name(&track), bars_in_words(start_bar, end_bar));
+            transformed(session, asked.by, target, transform.into(), &summary, words)
+        }
+        NotesTransformAsked::Selection { transform } => {
+            let notes = selected_notes(seen_by(asked)?)?;
+            let words = format!("Transformed the {} note(s) the user has selected", notes.len());
+            transformed(session, asked.by, TransformTarget::Notes(notes), transform.into(), &summary, words)
+        }
+    }
+}
+
+fn transformed(session: &mut Session, by: &Proposer, target: TransformTarget, transform: Transform, summary: &str, words: String) -> Answered {
+    proposed(session, by, |mut agent| {
+        let id = agent.transform_notes(target, transform, summary).map_err(|refused| refused.to_string())?.id;
+        Ok(Done { id, words })
     })
 }
 

@@ -137,11 +137,11 @@ fn the_proposals_give_the_open_one_and_those_set_aside() {
 #[test]
 fn an_unknown_tool_is_refused_naming_the_tools() {
     let mut s = Session::new(project(8, 4));
-    let asked = Asked { tool: "play", fields: &Value::Null, by: &cursor(), at: SystemTime::now() };
+    let asked = Asked { tool: "play", fields: &Value::Null, by: &cursor(), at: SystemTime::now(), seen: None };
 
     assert_eq!(
         answer(&mut s, &asked),
-        Err("INVALID_INPUT: there is no tool \"play\". The tools are project_overview, read_bars, list_proposals, write_notes, copy_bars, transform_notes, finish_proposal, bring_back, last_proposal, set_project, change_track, change_clip, mix_track.".to_string())
+        Err("INVALID_INPUT: there is no tool \"play\". The tools are project_overview, read_bars, list_proposals, write_notes, copy_bars, transform_notes, finish_proposal, bring_back, last_proposal, set_project, change_track, change_clip, mix_track, selection_and_view, set_view.".to_string())
     );
 }
 

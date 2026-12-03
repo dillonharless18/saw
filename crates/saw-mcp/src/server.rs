@@ -9,12 +9,13 @@ use rmcp::model::{
 use rmcp::service::{RequestContext, RunningService, ServerInitializeError};
 use rmcp::transport::IntoTransport;
 use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt};
-use saw_core::Session;
+use saw_core::{Proposer, Session};
 use serde_json::Value;
 
 use crate::answers::{Asked, answering, asking_app};
+use crate::editor::{Editor, NoEditor, shown_in_words};
 use crate::instructions::INSTRUCTIONS;
-use crate::tools::{Answers, tools};
+use crate::tools::{Answered, Answers, tools};
 
 pub const VERSIONS: [ProtocolVersion; 2] = [ProtocolVersion::V_2025_11_25, ProtocolVersion::V_2026_07_28];
 
@@ -48,29 +49,45 @@ impl<T: OpenSession> OpenSession for Arc<T> {
     }
 }
 
-pub struct SawMcp<S> {
+pub struct SawMcp<S, E = NoEditor> {
     open: S,
+    editor: E,
 }
 
 impl<S: OpenSession> SawMcp<S> {
     pub fn over(open: S) -> Self {
-        SawMcp { open }
+        SawMcp { open, editor: NoEditor }
+    }
+}
+
+impl<S: OpenSession, E: Editor> SawMcp<S, E> {
+    pub fn seeing<Seeing: Editor>(self, editor: Seeing) -> SawMcp<S, Seeing> {
+        SawMcp { open: self.open, editor }
     }
 
-    fn answered(&self, asked: &Asked) -> CallToolResult {
-        let answered = match answering(asked.tool) {
-            Ok(Answers::Reads(answer)) => self.open.look(|session| answer(session, asked)),
-            Ok(Answers::Changes(answer)) => self.open.change(|session| answer(session, asked)),
-            Err(refusal) => Ok(Err(refusal)),
-        };
-        match answered.and_then(|answered| answered) {
-            Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),
-            Err(refusal) => CallToolResult::error(vec![ContentBlock::text(refusal)]),
+    async fn answered(&self, tool: &str, fields: &Value, by: &Proposer) -> Answered {
+        let saw_tool = answering(tool)?;
+        let seen = if (saw_tool.sees)(fields) { Some(self.editor.seen().await?) } else { None };
+        let asked = Asked { tool, fields, by, at: SystemTime::now(), seen: seen.as_ref() };
+        match saw_tool.answers {
+            Answers::Reads(answer) => self.open.look(|session| answer(session, &asked))?,
+            Answers::Changes(answer) => self.open.change(|session| answer(session, &asked))?,
+            Answers::Shows(change) => {
+                let change = change(&asked)?;
+                Ok(shown_in_words(&self.editor.show(change).await?))
+            }
         }
     }
 }
 
-impl<S: OpenSession> ServerHandler for SawMcp<S> {
+fn result_of(answered: Answered) -> CallToolResult {
+    match answered {
+        Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),
+        Err(refusal) => CallToolResult::error(vec![ContentBlock::text(refusal)]),
+    }
+}
+
+impl<S: OpenSession, E: Editor> ServerHandler for SawMcp<S, E> {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("saw", env!("CARGO_PKG_VERSION")))
@@ -88,14 +105,14 @@ impl<S: OpenSession> ServerHandler for SawMcp<S> {
     async fn call_tool(&self, request: CallToolRequestParams, context: RequestContext<RoleServer>) -> Result<CallToolResponse, ErrorData> {
         let fields = Value::Object(request.arguments.unwrap_or_default());
         let by = asking_app(context.client_info().map(|app| app.name));
-        let asked = Asked { tool: &request.name, fields: &fields, by: &by, at: SystemTime::now() };
-        Ok(self.answered(&asked).into())
+        Ok(result_of(self.answered(&request.name, &fields, &by).await).into())
     }
 }
 
-pub async fn serve<S, T, E, A>(saw: SawMcp<S>, connection: T) -> Result<RunningService<RoleServer, SawMcp<S>>, Box<ServerInitializeError>>
+pub async fn serve<S, Ed, T, E, A>(saw: SawMcp<S, Ed>, connection: T) -> Result<RunningService<RoleServer, SawMcp<S, Ed>>, Box<ServerInitializeError>>
 where
     S: OpenSession,
+    Ed: Editor,
     T: IntoTransport<RoleServer, E, A>,
     E: std::error::Error + Send + Sync + 'static,
 {

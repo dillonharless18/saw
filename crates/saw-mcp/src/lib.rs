@@ -1,11 +1,13 @@
 mod answers;
 mod changing;
+mod editor;
 mod instructions;
 mod proposing;
 mod server;
 mod tools;
 
 pub use answers::{Asked, MOST_CHARS_A_RESULT, answer, bars, overview, proposals};
+pub use editor::{Editor, LinesDone, NO_EDITOR, NOTHING_SELECTED, NO_NOTES_SELECTED, NoEditor, Seen, Selected, seen_in_words, shown_in_words};
 pub use instructions::INSTRUCTIONS;
 pub use server::{OpenSession, SawMcp, VERSIONS, serve};
-pub use tools::{CHANGE_CLIP, CHANGE_TRACK, LAST_PROPOSAL, LIST_PROPOSALS, MIX_TRACK, PROJECT_OVERVIEW, READ_BARS, SET_PROJECT, tools};
+pub use tools::{CHANGE_CLIP, CHANGE_TRACK, LAST_PROPOSAL, LIST_PROPOSALS, MIX_TRACK, PROJECT_OVERVIEW, READ_BARS, SELECTION_AND_VIEW, SET_PROJECT, SET_VIEW, tools};

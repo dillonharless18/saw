@@ -33,5 +33,9 @@ and mix_track: these are not proposals. The user sees each change in SAW and can
 undo step). Adding or deleting a track and most clip changes set an open proposal aside, so arrange tracks and clips \
 first and propose notes after.
 
+When the user speaks of \"these\" notes or what they are looking at, call selection_and_view: what they have selected \
+in SAW's editor and the bars in view. transform_notes with target \"selection\" changes the selected notes. set_view \
+changes what the editor shows and selects, only when the user asks.
+
 You cannot hear the music, press play or stop, undo, or save, open or create projects: the user does those in SAW. If \
 they ask, say so plainly.";

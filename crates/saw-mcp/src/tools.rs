@@ -1,10 +1,13 @@
 use std::sync::Arc;
 
 use rmcp::model::{JsonObject, Tool, ToolAnnotations};
+use saw_core::tool_input::{Fields, ViewAsked, set_view};
 use saw_core::{AUDIO_WORD, MAX_BARS, MAX_GLIDE_MS, MAX_TEMPO, MIN_TEMPO, NOTE_NAMES, SCALES, SOUNDS, Session};
 use serde_json::{Value, json};
 
-use crate::answers::{Asked, bars, overview, proposals};
+use crate::answers::{Asked, bars, overview, proposals, seen_by};
+use crate::editor::seen_in_words;
+use crate::proposing::said;
 use crate::{changing, proposing};
 
 pub const PROJECT_OVERVIEW: &str = "project_overview";
@@ -20,6 +23,8 @@ pub const SET_PROJECT: &str = "set_project";
 pub const CHANGE_TRACK: &str = "change_track";
 pub const CHANGE_CLIP: &str = "change_clip";
 pub const MIX_TRACK: &str = "mix_track";
+pub const SELECTION_AND_VIEW: &str = "selection_and_view";
+pub const SET_VIEW: &str = "set_view";
 
 const OVERVIEW_SAYS: &str = "What is in the project open in SAW: its tempo, time signature, cycle, length and key, where \
 notes sound, each track in order with what it plays, its clips and how many notes start in each of its bars, and any \
@@ -45,8 +50,9 @@ to_start_bar, on one track (track) or on every track that takes notes (every_tra
 replace the notes that start in the bars they land on. To vary a copy, write_notes the bars that should differ. \
 variation and summary as for write_notes.";
 
-const TRANSFORM_NOTES_SAYS: &str = "Propose a change to the notes on one track that start in bars start_bar to end_bar, \
-without writing them out: target \"bars\" and an operation with its value. transpose (semitones), quantise or snap_ends \
+const TRANSFORM_NOTES_SAYS: &str = "Propose a change to some notes without writing them out: target \"selection\" for \
+the notes the user has selected in SAW (\"make these louder\"), or target \"bars\" for the notes on one track that start \
+in bars start_bar to end_bar; and an operation with its value. transpose (semitones), quantise or snap_ends \
 (step), set_velocity (velocity 1 to 127), scale_velocity (percent), change_velocity (velocity, negative for softer), \
 move, set_length or change_length (step and count, negative for earlier or shorter), scale_length (percent), shift_pad on \
 a drum kit (count). While your proposal is open it changes the notes as you have proposed them. summary as for \
@@ -62,6 +68,19 @@ write_notes, copy_bars or transform_notes starts a new proposal.";
 
 const LAST_PROPOSAL_SAYS: &str = "What became of your last proposal, by its number: still open, accepted by the user, or \
 set aside (rejected, replaced by a newer proposal, or by the user's own edit). Ask before building on it.";
+
+const SELECTION_AND_VIEW_SAYS: &str = "What the user is looking at in SAW's editor, read from the window now: the notes \
+they have selected, as note lines by track, or the clip they have selected; the track the editor shows; and the bars in \
+view. Call it when the user speaks of \"these\", \"this\", \"the selected notes\" or what they are looking at. To change \
+the selected notes, use transform_notes with target \"selection\".";
+
+const SET_VIEW_SAYS: &str = "Change what the user is looking at in SAW's editor, as they do by hand: the track showing, \
+the Grid step, the bars in view (show_start_bar and show_end_bar), and what is selected: the notes of a track in some bars \
+(select \"bars\", only select_pitches if given), one clip (select \"clip\" and a bar it plays in), named notes (select \
+\"notes\" with select_notes, one per line as read_bars gives them) or \"none\"; what R records on an instrument track \
+(record_input) and whether a hum snaps to the key (key_snap). Give only the ones to change. It changes nothing in the music \
+and is not a proposal. Use it only when the user asks (\"show me the bass\", \"select the last two bars\"): showing another \
+track lets go of what they had selected, and what is selected is what their next key acts on.";
 
 const AT_ONCE: &str = "It is not a proposal: it takes effect at once, the user sees it in SAW and can undo it there, and \
 an open proposal stays open unless this says otherwise. Change it only when the user asks for it.";
@@ -180,10 +199,10 @@ fn transform_fields() -> Arc<JsonObject> {
     schema(json!({
         "type": "object",
         "properties": {
-            "target": { "type": "string", "enum": ["bars"] },
-            "track": text("The track whose notes change."),
-            "start_bar": whole_from_one("The first bar whose notes change."),
-            "end_bar": whole_from_one("The last bar whose notes change, included."),
+            "target": { "type": "string", "enum": ["selection", "bars"], "description": "\"selection\" for the notes the user has selected in SAW, or \"bars\" with track, start_bar and end_bar." },
+            "track": text("With target \"bars\": the track whose notes change."),
+            "start_bar": whole_from_one("With target \"bars\": the first bar whose notes change."),
+            "end_bar": whole_from_one("With target \"bars\": the last bar whose notes change, included."),
             "operation": { "type": "string", "enum": operations },
             "semitones": { "type": "integer", "description": "For transpose: not 0, at most 127 either way." },
             "step": { "type": "string", "enum": ["1/4", "1/8", "1/16", "1/32"], "description": "For quantise, snap_ends, move, set_length and change_length." },
@@ -192,7 +211,7 @@ fn transform_fields() -> Arc<JsonObject> {
             "percent": { "type": "integer", "minimum": 1, "description": "For scale_velocity and scale_length." },
             "summary": text(SUMMARY)
         },
-        "required": ["target", "track", "start_bar", "end_bar", "operation", "summary"],
+        "required": ["target", "operation", "summary"],
         "additionalProperties": false
     }))
 }
@@ -268,6 +287,27 @@ fn mix_fields() -> Arc<JsonObject> {
     }))
 }
 
+fn view_fields() -> Arc<JsonObject> {
+    let bar = |says: &str| whole_from_one(says);
+    schema(json!({
+        "type": "object",
+        "properties": {
+            "track": text("The track to show, named as the overview gives it."),
+            "grid": { "type": "string", "enum": ["1/4", "1/8", "1/16", "1/32"], "description": "The Grid step, as a note value." },
+            "show_start_bar": bar("The first bar to bring into view. Give both show bars or neither."),
+            "show_end_bar": bar("The last bar to bring into view, included."),
+            "select": { "type": "string", "enum": ["none", "bars", "clip", "notes"], "description": "What to select, on the track showing (or the one named in track)." },
+            "select_start_bar": bar("With select \"bars\": the first bar. With select \"clip\": a bar the clip plays in."),
+            "select_end_bar": bar("With select \"bars\": the last bar, included."),
+            "select_notes": text("With select \"notes\": the notes, one per line, each by its position and pitch (or pad), as read_bars gives them."),
+            "select_pitches": text("With select \"bars\": the pitches or pads to keep to, separated by commas (\"closed-hat, open-hat\", \"G2\")."),
+            "record_input": { "type": "string", "enum": ["keys", "voice"], "description": "What R records on an instrument track. Only when the user asks." },
+            "key_snap": { "type": "string", "enum": ["on", "off"], "description": "Whether a hum's notes snap to the project's key. Only when the user asks." }
+        },
+        "additionalProperties": false
+    }))
+}
+
 fn proposal_number() -> Arc<JsonObject> {
     schema(json!({
         "type": "object",
@@ -287,15 +327,39 @@ pub type Answered = Result<String, String>;
 pub enum Answers {
     Reads(fn(&Session, &Asked) -> Answered),
     Changes(fn(&mut Session, &Asked) -> Answered),
+    Shows(fn(&Asked) -> Result<ViewAsked, String>),
 }
+
+pub type SeesTheEditor = fn(&Value) -> bool;
 
 pub struct SawTool {
     pub tool: Tool,
     pub answers: Answers,
+    pub sees: SeesTheEditor,
+}
+
+fn never(_: &Value) -> bool {
+    false
+}
+
+fn always(_: &Value) -> bool {
+    true
+}
+
+fn when_the_selection_is_the_target(fields: &Value) -> bool {
+    fields.get("target").and_then(Value::as_str) == Some("selection")
 }
 
 fn reads(tool: Tool, answer: fn(&Session, &Asked) -> Answered) -> SawTool {
-    SawTool { tool: only_reads(tool), answers: Answers::Reads(answer) }
+    SawTool { tool: only_reads(tool), answers: Answers::Reads(answer), sees: never }
+}
+
+fn reads_the_editor(tool: Tool, answer: fn(&Session, &Asked) -> Answered) -> SawTool {
+    SawTool { sees: always, ..reads(tool, answer) }
+}
+
+fn changes_the_view(tool: Tool, change: fn(&Asked) -> Result<ViewAsked, String>) -> SawTool {
+    SawTool { tool: tool.with_annotations(changes_deleting_nothing().idempotent(true)), answers: Answers::Shows(change), sees: never }
 }
 
 fn changes_deleting_nothing() -> ToolAnnotations {
@@ -303,11 +367,11 @@ fn changes_deleting_nothing() -> ToolAnnotations {
 }
 
 fn changes(tool: Tool, answer: fn(&mut Session, &Asked) -> Answered) -> SawTool {
-    SawTool { tool: tool.with_annotations(changes_deleting_nothing()), answers: Answers::Changes(answer) }
+    SawTool { tool: tool.with_annotations(changes_deleting_nothing()), answers: Answers::Changes(answer), sees: never }
 }
 
 fn may_delete(tool: Tool, answer: fn(&mut Session, &Asked) -> Answered) -> SawTool {
-    SawTool { tool: tool.with_annotations(changes_deleting_nothing().destructive(true)), answers: Answers::Changes(answer) }
+    SawTool { tool: tool.with_annotations(changes_deleting_nothing().destructive(true)), answers: Answers::Changes(answer), sees: never }
 }
 
 pub fn saw_tools() -> Vec<SawTool> {
@@ -317,7 +381,7 @@ pub fn saw_tools() -> Vec<SawTool> {
         reads(Tool::new(LIST_PROPOSALS, LIST_PROPOSALS_SAYS, no_fields()), |session, asked| Ok(proposals(session, asked.by, asked.at))),
         changes(Tool::new(WRITE_NOTES, WRITE_NOTES_SAYS, write_fields()), proposing::write),
         changes(Tool::new(COPY_BARS, COPY_BARS_SAYS, copy_fields()), proposing::copy),
-        changes(Tool::new(TRANSFORM_NOTES, TRANSFORM_NOTES_SAYS, transform_fields()), proposing::transform),
+        SawTool { sees: when_the_selection_is_the_target, ..changes(Tool::new(TRANSFORM_NOTES, TRANSFORM_NOTES_SAYS, transform_fields()), proposing::transform) },
         changes(Tool::new(FINISH_PROPOSAL, FINISH_PROPOSAL_SAYS, no_fields()), proposing::finish),
         changes(Tool::new(BRING_BACK, BRING_BACK_SAYS, proposal_number()), proposing::bring_back),
         reads(Tool::new(LAST_PROPOSAL, LAST_PROPOSAL_SAYS, no_fields()), |session, asked| Ok(proposing::last_proposal_told(session, asked.by))),
@@ -325,6 +389,10 @@ pub fn saw_tools() -> Vec<SawTool> {
         may_delete(Tool::new(CHANGE_TRACK, change_track_says(), track_fields()), changing::track),
         may_delete(Tool::new(CHANGE_CLIP, change_clip_says(), clip_fields()), changing::clip),
         changes(Tool::new(MIX_TRACK, MIX_TRACK_SAYS, mix_fields()), changing::mix),
+        reads_the_editor(Tool::new(SELECTION_AND_VIEW, SELECTION_AND_VIEW_SAYS, no_fields()), |session, asked| {
+            Ok(seen_in_words(session.project(), seen_by(asked)?))
+        }),
+        changes_the_view(Tool::new(SET_VIEW, SET_VIEW_SAYS, view_fields()), |asked| set_view(Fields::of(asked.fields), &said(asked.fields))),
     ]
 }
 

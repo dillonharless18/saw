@@ -59,6 +59,18 @@ a local socket first, maybe a web address for a hosted SAW later.
   `Session::app_changes` for the card that shows it in SAW's window.
   Only `change_track` and `change_clip` are marked destructive, since
   they can delete a track or a clip with its notes.
+- **What the user sees is asked of the page** (mcp-native 07). The
+  selection, the track showing and the bars in view live only in the
+  page, so the server asks an `Editor` seam: `seen` for them, `show` to
+  change the view with the same change SAW's assistant's `set_view`
+  makes, checked by `tool_input::set_view`. A tool says whether it needs
+  the page (`sees`), and the server asks the page before it takes the
+  session, so no lock is held while the page answers (ADR 9).
+  `selection_and_view` words the selection with the core
+  (`Project::selection_in_words`), `transform_notes` with target
+  "selection" transforms the notes seen, and `set_view` changes the
+  view. With no window (`NoEditor`) each says so in words for the model.
+  The shell's `PageEditor` is the seam over the bridge (ADR 15).
 - **Reads page by bars.** A result holds at most 40,000 characters,
   under the smallest cap the apps put on one result; a longer read stops
   after the last whole bar that fits and says where to read on from.
@@ -69,7 +81,8 @@ a local socket first, maybe a web address for a hosted SAW later.
   the server instructions (at most 4,096 characters, which one app cuts
   at) and the tool descriptions, apart from SAW's assistant's system
   prompt. Neither names a model or a company.
-- What only the page knows today (the selection, the bars in view, the
-  view tools) must reach Rust before an outside tool can offer it.
+- The selection and the view reach an outside agent only while SAW's
+  window answers; an agent working with no window (plan use (b)) is
+  told it cannot see them and names notes by their bars instead.
 - A bar holding more notes than one result can carry is refused, not
   cut mid-bar.

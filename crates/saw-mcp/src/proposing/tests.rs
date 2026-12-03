@@ -23,7 +23,7 @@ fn session() -> Session {
 }
 
 fn called(s: &mut Session, tool: &str, fields: Value) -> Result<String, String> {
-    answer(s, &Asked { tool, fields: &fields, by: &cursor(), at: SystemTime::now() })
+    answer(s, &Asked { tool, fields: &fields, by: &cursor(), at: SystemTime::now(), seen: None })
 }
 
 fn write_bar(bar: u32) -> Value {

@@ -1,8 +1,10 @@
+use std::future::{Future, ready};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
-use saw_core::{Clip, Note, NotesWrite, PPQ, Project, Proposer, Session, TimeSignature};
-use saw_mcp::{INSTRUCTIONS, SawMcp, bars, overview, proposals, serve};
+use saw_core::tool_input::{Fields, ViewAsked, set_view};
+use saw_core::{Clip, Note, NoteRef, NotesWrite, PPQ, Project, Proposer, Session, TimeSignature};
+use saw_mcp::{Editor, INSTRUCTIONS, LinesDone, NOTHING_SELECTED, NO_NOTES_SELECTED, OpenSession, SawMcp, Seen, Selected, bars, overview, proposals, serve};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf};
 
@@ -56,9 +58,13 @@ impl FakeApp {
     }
 
     async fn connect_to(version: Version, name: &'static str, session: Arc<Mutex<Session>>) -> FakeApp {
+        FakeApp::connect_seeing(version, name, SawMcp::over(session)).await
+    }
+
+    async fn connect_seeing<S: OpenSession, E: Editor>(version: Version, name: &'static str, saw: SawMcp<S, E>) -> FakeApp {
         let (app_end, saw_end) = tokio::io::duplex(ROOM_FOR_A_LONG_READ);
         tokio::spawn(async move {
-            if let Ok(running) = serve(SawMcp::over(session), saw_end).await {
+            if let Ok(running) = serve(saw, saw_end).await {
                 let _ = running.waiting().await;
             }
         });
@@ -158,7 +164,9 @@ async fn an_app_lists_the_tools_and_reads_the_overview_bars_and_proposals(versio
         "set_project",
         "change_track",
         "change_clip",
-        "mix_track"
+        "mix_track",
+        "selection_and_view",
+        "set_view"
     ]);
     assert_eq!(cursor.call("project_overview", json!({})).await, (overview(&session, &app("Cursor")), false));
     assert_eq!(
@@ -405,6 +413,166 @@ async fn over_2025_11_25_a_bad_change_is_refused_and_changes_nothing() {
 #[tokio::test]
 async fn over_2026_07_28_a_bad_change_is_refused_and_changes_nothing() {
     a_bad_change_is_refused_and_changes_nothing(Version::Stateless).await;
+}
+
+#[derive(Clone)]
+struct FakeEditor {
+    seen: Seen,
+    shown: Arc<Mutex<Vec<ViewAsked>>>,
+}
+
+const SHOWN: [&str; 2] = ["The editor shows the track \"Synth\"", "Bars 2 to 3 in view"];
+
+impl FakeEditor {
+    fn seeing(selected: Selected) -> FakeEditor {
+        let synth = nothing_proposed().project().tracks()[0].id;
+        FakeEditor { seen: Seen { selected, showing: Some(synth), in_view: Some(0..4 * BAR) }, shown: Arc::default() }
+    }
+}
+
+impl Editor for FakeEditor {
+    fn seen(&self) -> impl Future<Output = Result<Seen, String>> + Send {
+        ready(Ok(self.seen.clone()))
+    }
+
+    fn show(&self, change: ViewAsked) -> impl Future<Output = Result<LinesDone, String>> + Send {
+        self.shown.lock().unwrap().push(change);
+        ready(Ok(SHOWN.map(str::to_string).to_vec()))
+    }
+}
+
+fn every_note(session: &Arc<Mutex<Session>>) -> Vec<NoteRef> {
+    session.lock().unwrap().project().timeline_notes().iter().map(|note| note.id).collect()
+}
+
+async fn cursor_seeing(version: Version, session: &Arc<Mutex<Session>>, editor: &FakeEditor) -> FakeApp {
+    let mut cursor = FakeApp::connect_seeing(version, "Cursor", SawMcp::over(Arc::clone(session)).seeing(editor.clone())).await;
+    cursor.open().await;
+    cursor
+}
+
+async fn an_app_reads_the_selection_and_the_bars_in_view(version: Version) {
+    let session = shared();
+    let editor = FakeEditor::seeing(Selected::Notes(every_note(&session)));
+    let mut cursor = cursor_seeing(version, &session, &editor).await;
+
+    let (seen, refused) = cursor.call("selection_and_view", json!({})).await;
+
+    assert!(!refused, "{seen}");
+    assert!(seen.starts_with("Selected: 2 notes, bars 1 to 3\n"), "{seen}");
+    assert!(seen.contains("1.1.000 C4") && seen.contains("3.1.000 E4"), "{seen}");
+    assert!(seen.ends_with("The editor shows the track \"Synth\", with bars 1 to 4 in view.\n"), "{seen}");
+}
+
+async fn an_app_transforms_the_selected_notes(version: Version) {
+    let session = shared();
+    let editor = FakeEditor::seeing(Selected::Notes(every_note(&session)[1..].to_vec()));
+    let mut cursor = cursor_seeing(version, &session, &editor).await;
+
+    let (told, refused) = cursor
+        .call("transform_notes", json!({ "target": "selection", "operation": "transpose", "semitones": 12, "summary": "Up an octave." }))
+        .await;
+    let heard: Vec<u8> = session.lock().unwrap().audible().timeline_notes().iter().map(|note| note.pitch).collect();
+
+    assert!(!refused, "{told}");
+    assert!(told.starts_with("Transformed the 1 note(s) the user has selected. It opened your proposal 1."), "{told}");
+    assert_eq!(heard, [C4, E4 + 12]);
+    assert_eq!(open_proposal(&session), Some((1, app("Cursor"))));
+}
+
+async fn an_app_changes_the_view_through_the_editor(version: Version) {
+    let session = shared();
+    let editor = FakeEditor::seeing(Selected::Notes(vec![]));
+    let mut cursor = cursor_seeing(version, &session, &editor).await;
+    let asked = json!({ "track": "Synth", "show_start_bar": 2, "show_end_bar": 3, "select": "bars", "select_start_bar": 2, "select_end_bar": 3 });
+
+    let (told, refused) = cursor.call("set_view", asked.clone()).await;
+
+    assert_eq!(
+        (told.as_str(), refused),
+        (
+            "Done: The editor shows the track \"Synth\"; Bars 2 to 3 in view. This is the user's view of the project: the music has not changed, and there is nothing here to undo.",
+            false
+        )
+    );
+    assert_eq!(*editor.shown.lock().unwrap(), [set_view(Fields::of(&asked), "").unwrap()]);
+    assert_eq!(open_proposal(&session), None);
+}
+
+async fn with_nothing_selected_the_app_is_told_so_in_words_for_the_model(version: Version) {
+    let session = shared();
+    let editor = FakeEditor::seeing(Selected::Notes(vec![]));
+    let mut cursor = cursor_seeing(version, &session, &editor).await;
+
+    let (seen, _) = cursor.call("selection_and_view", json!({})).await;
+    let transformed = cursor
+        .call("transform_notes", json!({ "target": "selection", "operation": "set_velocity", "velocity": 120, "summary": "Louder." }))
+        .await;
+
+    assert!(seen.starts_with(NOTHING_SELECTED), "{seen}");
+    assert_eq!(transformed, (NO_NOTES_SELECTED.to_string(), true));
+    assert_eq!(open_proposal(&session), None);
+}
+
+async fn without_a_window_an_app_is_told_it_cannot_see_the_editor(version: Version) {
+    let mut cursor = FakeApp::connect(version, "Cursor").await;
+    cursor.open().await;
+
+    let (seen, refused) = cursor.call("selection_and_view", json!({})).await;
+    let (shown, shown_refused) = cursor.call("set_view", json!({ "grid": "1/8" })).await;
+
+    assert_eq!((seen.as_str(), refused), (saw_mcp::NO_EDITOR, true));
+    assert_eq!((shown.as_str(), shown_refused), (saw_mcp::NO_EDITOR, true));
+}
+
+#[tokio::test]
+async fn over_2025_11_25_an_app_reads_the_selection_and_the_bars_in_view() {
+    an_app_reads_the_selection_and_the_bars_in_view(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_an_app_reads_the_selection_and_the_bars_in_view() {
+    an_app_reads_the_selection_and_the_bars_in_view(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_an_app_transforms_the_selected_notes() {
+    an_app_transforms_the_selected_notes(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_an_app_transforms_the_selected_notes() {
+    an_app_transforms_the_selected_notes(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_an_app_changes_the_view_through_the_editor() {
+    an_app_changes_the_view_through_the_editor(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_an_app_changes_the_view_through_the_editor() {
+    an_app_changes_the_view_through_the_editor(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_with_nothing_selected_the_app_is_told_so_in_words_for_the_model() {
+    with_nothing_selected_the_app_is_told_so_in_words_for_the_model(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_with_nothing_selected_the_app_is_told_so_in_words_for_the_model() {
+    with_nothing_selected_the_app_is_told_so_in_words_for_the_model(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_without_a_window_an_app_is_told_it_cannot_see_the_editor() {
+    without_a_window_an_app_is_told_it_cannot_see_the_editor(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_without_a_window_an_app_is_told_it_cannot_see_the_editor() {
+    without_a_window_an_app_is_told_it_cannot_see_the_editor(Version::Stateless).await;
 }
 
 #[tokio::test]

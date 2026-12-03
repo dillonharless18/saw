@@ -93,8 +93,10 @@ describe("asking the model a question", () => {
 
     expect(events).toEqual([
       { type: "tool", call: call("a", { n: 1 }) },
+      { type: "toolEnded", call: call("a", { n: 1 }), outcome: "done" },
       { type: "thinking" },
       { type: "tool", call: call("b", { n: 2 }) },
+      { type: "toolEnded", call: call("b", { n: 2 }), outcome: "done" },
       { type: "thinking" },
       { type: "text", delta: "Done." },
     ]);
@@ -106,7 +108,7 @@ describe("asking the model a question", () => {
 
     await ask({ provider, tools: [echoTool()], system: SYSTEM }, [], "go", onEvent);
 
-    expect(events.at(-1)).toMatchObject({ type: "tool" });
+    expect(events.at(-1)).toMatchObject({ type: "toolEnded" });
     expect(events.filter((event) => event.type === "thinking")).toHaveLength(1);
   });
 
@@ -116,8 +118,14 @@ describe("asking the model a question", () => {
       says("Sorry."),
     );
 
-    const result = await ask({ provider, tools: [echoTool()], system: SYSTEM }, [], "go", () => {});
+    const { events, onEvent } = collect();
 
+    const result = await ask({ provider, tools: [echoTool()], system: SYSTEM }, [], "go", onEvent);
+
+    expect(events.filter((event) => event.type === "toolEnded")).toEqual([
+      { type: "toolEnded", call: call("a", { fail: true }), outcome: "refused" },
+      { type: "toolEnded", call: call("b", {}, "no_such_tool"), outcome: "refused" },
+    ]);
     expect(provider.requests[1].messages.at(-1)).toEqual({
       role: "toolResults",
       results: [

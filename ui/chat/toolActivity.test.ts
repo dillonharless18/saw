@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ToolCall } from "../model/provider";
-import { describeToolCall, stepDone } from "./toolActivity";
+import { describeToolCall, stepWorded } from "./toolActivity";
 
 const call = (name: string, input: unknown): ToolCall => ({ id: "t1", name, input });
 
@@ -141,6 +141,28 @@ describe("what the step list says Claude did", () => {
     [call("set_aside_proposals", { operation: "list" }), "Looked at the proposals set aside"],
     [call("hum", {}), "Used hum"],
   ])("says %j was done", (done, words) => {
-    expect(stepDone(done)).toBe(words);
+    expect(stepWorded(done, "done")).toBe(words);
+  });
+
+  it.each([
+    [call("read_region", { start_bar: 1, end_bar: 4 }), "Couldn't read bars 1 to 4"],
+    [call("write_notes", { track: "Drums", start_bar: 1, end_bar: 4, notes: "" }), "Couldn't write Drums, bars 1 to 4"],
+    [call("transform_notes", { target: "selection" }), "Couldn't change the selected notes"],
+    [call("copy_bars", { track: "Bass", every_track: false, from_start_bar: 1, from_end_bar: 4, to_start_bar: 5, times: 1 }), "Couldn't copy bars 1 to 4 of Bass to bar 5"],
+    [call("change_track", { operation: "add", sound: "bass", name: "" }), "Couldn't add a bass track"],
+    [call("change_track", { operation: "duplicate", track: "Keys" }), "Couldn't duplicate Keys"],
+    [call("change_track", { operation: "rename", track: "Keys", name: "Piano" }), "Couldn't rename Keys to Piano"],
+    [call("change_track", { operation: "delete", track: "Keys" }), "Couldn't delete Keys"],
+    [call("change_track", { operation: "set_glide", track: "Bass" }), "Couldn't set the glide on Bass"],
+    [call("change_clip", { operation: "split", track: "Bass", bar: 5 }), "Couldn't split the Bass clip at bar 5"],
+    [call("change_clip", { operation: "move", track: "Bass", bar: 5, to_bar: 9, to_track: "" }), "Couldn't move the Bass clip in bar 5 to bar 9"],
+    [call("change_clip", { operation: "resize", track: "Bass", bar: 5, start_bar: 5, end_bar: 8 }), "Couldn't resize the Bass clip in bar 5 to bars 5 to 8"],
+    [call("change_clip", { operation: "create", track: "Bass", start_bar: 1, end_bar: 4 }), "Couldn't make a Bass clip over bars 1 to 4"],
+    [call("pick_variation", { variation: 2, track: "" }), "Couldn't pick variation 2"],
+    [call("set_aside_proposals", { operation: "bring_back" }), "Couldn't bring back a proposal set aside"],
+    [call("set_aside_proposals", { operation: "list" }), "Couldn't look at the proposals set aside"],
+    [call("hum", {}), "Couldn't use hum"],
+  ])("says %j was refused", (refused, words) => {
+    expect(stepWorded(refused, "refused")).toBe(words);
   });
 });

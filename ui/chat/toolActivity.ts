@@ -1,3 +1,4 @@
+import type { StepOutcome } from "../model/chat";
 import type { ToolCall } from "../model/provider";
 
 type ToolInput = Record<string, unknown>;
@@ -5,6 +6,7 @@ type ToolInput = Record<string, unknown>;
 interface Verb {
   doing: string;
   done: string;
+  plain: string;
 }
 
 interface Step {
@@ -14,25 +16,25 @@ interface Step {
 
 type Describe = (input: ToolInput) => Step;
 
-const verb = (doing: string, done: string): Verb => ({ doing, done });
+const verb = (doing: string, done: string, plain: string): Verb => ({ doing, done, plain });
 
-const READING = verb("Reading", "Read");
-const WRITING = verb("Writing", "Wrote");
-const CHANGING = verb("Changing", "Changed");
-const COPYING = verb("Copying", "Copied");
-const ADDING = verb("Adding", "Added");
-const DUPLICATING = verb("Duplicating", "Duplicated");
-const RENAMING = verb("Renaming", "Renamed");
-const DELETING = verb("Deleting", "Deleted");
-const SETTING = verb("Setting", "Set");
-const SPLITTING = verb("Splitting", "Split");
-const MOVING = verb("Moving", "Moved");
-const RESIZING = verb("Resizing", "Resized");
-const MAKING = verb("Making", "Made");
-const PICKING = verb("Picking", "Picked");
-const BRINGING_BACK = verb("Bringing back", "Brought back");
-const LOOKING = verb("Looking", "Looked");
-const USING = verb("Using", "Used");
+const READING = verb("Reading", "Read", "read");
+const WRITING = verb("Writing", "Wrote", "write");
+const CHANGING = verb("Changing", "Changed", "change");
+const COPYING = verb("Copying", "Copied", "copy");
+const ADDING = verb("Adding", "Added", "add");
+const DUPLICATING = verb("Duplicating", "Duplicated", "duplicate");
+const RENAMING = verb("Renaming", "Renamed", "rename");
+const DELETING = verb("Deleting", "Deleted", "delete");
+const SETTING = verb("Setting", "Set", "set");
+const SPLITTING = verb("Splitting", "Split", "split");
+const MOVING = verb("Moving", "Moved", "move");
+const RESIZING = verb("Resizing", "Resized", "resize");
+const MAKING = verb("Making", "Made", "make");
+const PICKING = verb("Picking", "Picked", "pick");
+const BRINGING_BACK = verb("Bringing back", "Brought back", "bring back");
+const LOOKING = verb("Looking", "Looked", "look");
+const USING = verb("Using", "Used", "use");
 
 const step = (verb: Verb, what: string): Step => ({ verb, what });
 
@@ -114,7 +116,12 @@ export function describeToolCall(call: ToolCall): string {
   return `${verb.doing} ${what}…`;
 }
 
-export function stepDone(call: ToolCall): string {
+const said: Record<StepOutcome, (verb: Verb) => string> = {
+  done: (verb) => verb.done,
+  refused: (verb) => `Couldn't ${verb.plain}`,
+};
+
+export function stepWorded(call: ToolCall, outcome: StepOutcome): string {
   const { verb, what } = stepOf(call);
-  return `${verb.done} ${what}`;
+  return `${said[outcome](verb)} ${what}`;
 }

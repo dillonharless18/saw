@@ -13,10 +13,13 @@ export interface ChatSetup {
   system: string;
 }
 
+export type StepOutcome = "done" | "refused";
+
 export type ChatEvent =
   | { type: "text"; delta: string }
   | { type: "restart" }
   | { type: "tool"; call: ToolCall }
+  | { type: "toolEnded"; call: ToolCall; outcome: StepOutcome }
   | { type: "thinking" };
 
 export type Outcome =
@@ -117,6 +120,8 @@ function exchangeEndedBy(next: EndingTurn, history: readonly ModelMessage[], mes
   }
 }
 
+const outcomeOf = (result: ToolResult): StepOutcome => (result.isError ? "refused" : "done");
+
 const notRun = (call: ToolCall): ToolResult => ({ callId: call.id, content: NOT_RUN, isError: true });
 
 async function runTool(tools: Tool[], call: ToolCall): Promise<ToolResult> {
@@ -142,7 +147,9 @@ async function runCalls(
       continue;
     }
     onEvent({ type: "tool", call });
-    results.push(await runTool(tools, call));
+    const result = await runTool(tools, call);
+    onEvent({ type: "toolEnded", call, outcome: outcomeOf(result) });
+    results.push(result);
   }
   return results;
 }

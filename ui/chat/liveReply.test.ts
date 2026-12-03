@@ -51,3 +51,26 @@ describe("the steps a reply keeps while Claude works", () => {
     expect(restarted).toEqual({ text: "", status: THINKING, steps: ["Read bars 1 to 4"] });
   });
 });
+
+describe("a step whose call was refused", () => {
+  const reads: ToolCall = { id: "r1", name: "read_region", input: { start_bar: 1, end_bar: 4 } };
+  const working = pendingAfter(pendingAfter(NOTHING_YET, { type: "tool", call: reads }), { type: "tool", call: writes });
+
+  it("reads as not done once the call is refused, leaving the steps before it", () => {
+    expect(pendingAfter(working, { type: "toolEnded", call: writes, outcome: "refused" }).steps).toEqual([
+      "Read bars 1 to 4",
+      "Couldn't write Drums, bars 9 to 16",
+    ]);
+  });
+
+  it("reads as done when the call went through", () => {
+    expect(pendingAfter(working, { type: "toolEnded", call: writes, outcome: "done" }).steps).toEqual([
+      "Read bars 1 to 4",
+      "Wrote Drums, bars 9 to 16",
+    ]);
+  });
+
+  it("leaves the status line as it was", () => {
+    expect(pendingAfter(working, { type: "toolEnded", call: writes, outcome: "refused" }).status).toBe("Writing Drums, bars 9 to 16…");
+  });
+});

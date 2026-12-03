@@ -126,3 +126,56 @@ describe("the step list saved with the chat", () => {
     expect(list.closest("[data-entry]")?.textContent).toContain("Two notes.");
   });
 });
+
+const copies: ToolCall = {
+  id: "c1",
+  name: "copy_bars",
+  input: { track: "", every_track: true, from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, variation: "", extend: false, summary: "A test change." },
+};
+const addsABass: ToolCall = { id: "t1", name: "change_track", input: { operation: "add", track: null, name: null, sound: "bass" } };
+const splits: ToolCall = { id: "k1", name: "change_clip", input: { operation: "split", track: "Synth", bar: 2 } };
+const REFUSED = "nothing was changed: a test refusal.";
+
+describe("a step whose call was refused", () => {
+  it.each<[string, ToolCall, (bridge: Fake) => void, string]>([
+    ["write_notes", writes("w1", 1), (b) => (b.refuseWrite = REFUSED), "Couldn't write Synth, bars 1 to 4"],
+    ["copy_bars", copies, (b) => (b.refuseCopy = REFUSED), "Couldn't copy bar 1 to bar 2"],
+    ["change_track", addsABass, (b) => (b.refuseTrackChange = REFUSED), "Couldn't add a bass track"],
+    ["change_clip", splits, (b) => (b.refuseClipChange = REFUSED), "Couldn't split the Synth clip at bar 2"],
+  ])("reads as not done for a refused %s, beside a step that went through", async (_, refused, refuse, words) => {
+    const { user } = await renderApp([asks(reads, refused), says("That didn't work.")], refuse);
+    await askClaude(user, "do it", "That didn't work.");
+
+    const [list] = stepLists();
+    expect(stepsIn(list)).toEqual(["Read bars 1 to 4", words]);
+  });
+
+  it("reads as done for the same calls when they go through", async () => {
+    const { user } = await renderApp([asks(writes("w1", 1), copies, addsABass, splits), says("Done.")]);
+    await askClaude(user, "do it", "Done.");
+
+    const [list] = stepLists();
+    expect(stepsIn(list)).toEqual(["Wrote Synth, bars 1 to 4", "Copied bar 1 to bar 2", "Added a bass track", "Split the Synth clip at bar 2"]);
+  });
+
+  it("is saved, and reopens, in the words of a step not done", async () => {
+    const first = await renderApp([asks(reads, writes("w1", 1)), says("That didn't work.")], (b) => {
+      b.savedAs = SONG;
+      b.refuseWrite = REFUSED;
+    });
+    await askClaude(first.user, "write the synth", "That didn't work.");
+    const steps = ["Read bars 1 to 4", "Couldn't write Synth, bars 1 to 4"];
+    await waitFor(() => expect(first.bridge.chats[SONG]?.at(-1)).toEqual({ from: "claude", text: "That didn't work.", steps }));
+    const saved = first.bridge.chats[SONG];
+    cleanup();
+
+    await renderApp([], (b) => {
+      b.savedAs = SONG;
+      b.chats[SONG] = saved;
+    });
+    await screen.findByText("That didn't work.");
+    const [list] = stepLists();
+    expect(foldedLine(list)).toBe("2 steps: read bars 1 to 4; couldn't write Synth, bars 1 to 4");
+    expect(stepsIn(list)).toEqual(steps);
+  });
+});

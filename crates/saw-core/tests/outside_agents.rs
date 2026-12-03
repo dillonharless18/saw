@@ -5,7 +5,7 @@ use std::time::SystemTime;
 
 use common::{BAR, C4, E4, QUARTER, add_a_quarter_by_hand, ids_set_aside, newest_set_aside, project_with};
 use saw_core::storage;
-use saw_core::{BarsCopy, Became, LastProposal, Note, NotesWrite, Proposer, Session, TrackId, Transform, TransformTarget, WhySetAside};
+use saw_core::{BarsCopy, Became, LastProposal, Note, NotesWrite, Proposer, Session, TrackId, Transform, TransformError, TransformTarget, WhySetAside};
 
 const CURSOR: &str = "Cursor";
 const ZED: &str = "Zed";
@@ -141,18 +141,69 @@ fn another_apps_proposal_takes_over_and_the_first_apps_next_write_starts_again()
     assert_eq!(ids_set_aside(&s), [zeds, cursors]);
 }
 
+const C3: u8 = 48;
+const D3: u8 = 50;
+const F_SHARP_4: u8 = 66;
+
+fn up_a_tone_in_bar(s: &mut Session, name: &str, bar: u32) -> Result<u32, TransformError> {
+    let target = TransformTarget::Bars { track: "Synth", start_bar: bar, end_bar: bar };
+    s.outside_agent(name).transform_notes(target, Transform::Transpose { semitones: 2 }, "Up a tone.").map(|proposed| proposed.id)
+}
+
+fn pitches_heard_in_bar(s: &Session, bar: u32) -> Vec<u8> {
+    let bar_ticks = (u64::from(bar) - 1) * BAR..u64::from(bar) * BAR;
+    s.audible().timeline_notes().into_iter().filter(|note| bar_ticks.contains(&note.start_tick)).map(|note| note.pitch).collect()
+}
+
 #[test]
-fn an_apps_transform_opens_a_new_proposal_of_its_own() {
+fn an_apps_transform_joins_its_open_proposal_transforming_the_music_as_proposed() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    let written = written_by(&mut s, CURSOR, 3);
+    assert_eq!(pitches_heard_in_bar(&s, 3), [C3]);
+
+    let transformed = up_a_tone_in_bar(&mut s, CURSOR, 3).unwrap();
+    let transformed_again = up_a_tone_in_bar(&mut s, CURSOR, 4).unwrap();
+
+    assert_eq!((transformed, transformed_again), (written, written));
+    assert_eq!(pitches_heard_in_bar(&s, 3), [D3]);
+    assert_eq!(pitches_heard_in_bar(&s, 4), [F_SHARP_4]);
+    assert_eq!(s.proposal().unwrap().variations.len(), 1);
+    assert_eq!(s.set_aside(), []);
+}
+
+#[test]
+fn an_apps_transform_with_nothing_to_join_opens_a_proposal_its_writes_then_join() {
     let mut s = synth_with_notes_in_bars_3_and_4().session;
     let written = written_by(&mut s, CURSOR, 1);
-    let bar_3 = TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 3 };
+    s.outside_agent(CURSOR).finish_proposal();
 
-    let transformed = s.outside_agent(CURSOR).transform_notes(bar_3, Transform::Transpose { semitones: 2 }, "").unwrap().id;
+    let transformed = up_a_tone_in_bar(&mut s, CURSOR, 3).unwrap();
 
     assert_ne!(transformed, written);
     assert_eq!(s.proposal().unwrap().by, app(CURSOR));
-    let joined = written_by(&mut s, CURSOR, 1);
-    assert_eq!(joined, transformed);
+    assert_eq!(written_by(&mut s, CURSOR, 1), transformed);
+}
+
+#[test]
+fn an_apps_transform_never_joins_another_proposers_proposal() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    let assistants = written_by_the_assistant(&mut s, 3);
+
+    let transformed = up_a_tone_in_bar(&mut s, CURSOR, 4).unwrap();
+
+    assert_ne!(transformed, assistants);
+    assert_eq!(ids_set_aside(&s), [assistants]);
+}
+
+#[test]
+fn an_apps_transform_cannot_join_a_proposal_offering_variations_and_says_what_to_do() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    s.outside_agent(CURSOR).write_notes(NotesWrite { variation: Some("low"), ..one_note_in_bar(3) }).unwrap();
+
+    let refused = up_a_tone_in_bar(&mut s, CURSOR, 4).unwrap_err();
+
+    assert_eq!(refused, TransformError::AmongVariations { labels: vec!["low".to_string()] });
+    assert!(refused.to_string().contains("finish"), "{refused}");
 }
 
 #[test]

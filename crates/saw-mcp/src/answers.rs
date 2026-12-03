@@ -4,6 +4,7 @@ use saw_core::tool_input::{BarsAsked, Fields, read_region};
 use saw_core::{Project, Proposer, Session};
 use serde_json::Value;
 
+use crate::proposing::no_longer_open_told;
 use crate::tools::{Answers, READ_BARS, saw_tools, tools};
 
 const AN_UNNAMED_APP: &str = "an unnamed app";
@@ -22,9 +23,10 @@ pub fn answering(tool: &str) -> Result<Answers, String> {
     saw_tools().into_iter().find(|saw_tool| saw_tool.tool.name == tool).map(|saw_tool| saw_tool.answers).ok_or_else(|| no_such_tool(tool))
 }
 
-pub fn answer(session: &Session, asked: &Asked) -> Result<String, String> {
+pub fn answer(session: &mut Session, asked: &Asked) -> Result<String, String> {
     match answering(asked.tool)? {
         Answers::Reads(answer) => answer(session, asked),
+        Answers::Proposes(answer) => answer(session, asked),
     }
 }
 
@@ -44,7 +46,7 @@ pub fn overview(session: &Session, by: &Proposer) -> String {
 
 pub fn proposals(session: &Session, by: &Proposer, at: SystemTime) -> String {
     let open = session.open_proposal_told_to(by).unwrap_or_else(|| "No proposal is open.\n".to_string());
-    format!("{open}{}\n", session.set_aside_in_words(at))
+    format!("{}{open}{}\n", no_longer_open_told(session, by), session.set_aside_in_words(at))
 }
 
 pub fn bars(project: &Project, fields: &Value) -> Result<String, String> {

@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
 use rmcp::model::{
@@ -12,20 +12,39 @@ use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt};
 use saw_core::Session;
 use serde_json::Value;
 
-use crate::answers::{Asked, answer, asking_app};
+use crate::answers::{Asked, answering, asking_app};
 use crate::instructions::INSTRUCTIONS;
-use crate::tools::tools;
+use crate::tools::{Answers, tools};
 
 pub const VERSIONS: [ProtocolVersion; 2] = [ProtocolVersion::V_2025_11_25, ProtocolVersion::V_2026_07_28];
 
 pub trait OpenSession: Send + Sync + 'static {
     fn look<R>(&self, at: impl FnOnce(&Session) -> R) -> Result<R, String>;
+    fn change<R>(&self, at: impl FnOnce(&mut Session) -> R) -> Result<R, String>;
 }
+
+const BROKEN: &str = "SAW hit an internal error earlier and takes no changes until it is restarted. Nothing was proposed. \
+Tell the user to quit and reopen SAW.";
 
 impl OpenSession for Mutex<Session> {
     fn look<R>(&self, at: impl FnOnce(&Session) -> R) -> Result<R, String> {
         let session = self.lock().unwrap_or_else(PoisonError::into_inner);
         Ok(at(&session))
+    }
+
+    fn change<R>(&self, at: impl FnOnce(&mut Session) -> R) -> Result<R, String> {
+        let mut session = self.lock().map_err(|_| BROKEN.to_string())?;
+        Ok(at(&mut session))
+    }
+}
+
+impl<T: OpenSession> OpenSession for Arc<T> {
+    fn look<R>(&self, at: impl FnOnce(&Session) -> R) -> Result<R, String> {
+        self.as_ref().look(at)
+    }
+
+    fn change<R>(&self, at: impl FnOnce(&mut Session) -> R) -> Result<R, String> {
+        self.as_ref().change(at)
     }
 }
 
@@ -39,7 +58,12 @@ impl<S: OpenSession> SawMcp<S> {
     }
 
     fn answered(&self, asked: &Asked) -> CallToolResult {
-        match self.open.look(|session| answer(session, asked)).and_then(|answered| answered) {
+        let answered = match answering(asked.tool) {
+            Ok(Answers::Reads(answer)) => self.open.look(|session| answer(session, asked)),
+            Ok(Answers::Proposes(answer)) => self.open.change(|session| answer(session, asked)),
+            Err(refusal) => Ok(Err(refusal)),
+        };
+        match answered.and_then(|answered| answered) {
             Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),
             Err(refusal) => CallToolResult::error(vec![ContentBlock::text(refusal)]),
         }

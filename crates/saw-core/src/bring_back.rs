@@ -216,7 +216,7 @@ fn kept_in_words(KeptNow { kept, can_bring_back }: &KeptNow, ticks_per_bar: u64,
     let variations = if labels.is_empty() { String::new() } else { format!("{}, ", join_with_and(&labels)) };
     let tracks = join_with_and(&first_seen(parts.iter().map(|part| quoted_name(&part.track_name))));
     let bars = bar_spans_in_words(parts.iter().map(|part| bars_of(part, ticks_per_bar)).collect());
-    let why = why_in_words(kept.why);
+    let why = kept.why.in_words();
     let ago = ago_in_words(kept.set_aside_at, now);
     let whether = whether_in_words(can_bring_back);
     let shown = proposal.picked_in_words();
@@ -265,17 +265,19 @@ fn bar_numbers(first: u32, last: u32) -> String {
     if first == last { first.to_string() } else { format!("{first}–{last}") }
 }
 
-fn why_in_words(why: WhySetAside) -> &'static str {
-    match why {
-        WhySetAside::Rejected => "rejected",
-        WhySetAside::HandEdit => "set aside by a hand edit",
-        WhySetAside::Undo => "set aside by undo",
-        WhySetAside::Redo => "set aside by redo",
-        WhySetAside::Replaced => "replaced by a newer proposal",
-        WhySetAside::TrackChange => "set aside by a track change",
-        WhySetAside::ClipChange => "set aside by a clip change",
-        WhySetAside::CutOff => "set aside when the project got too short for it",
-        WhySetAside::Saved => "set aside when the project was closed",
+impl WhySetAside {
+    pub fn in_words(self) -> &'static str {
+        match self {
+            WhySetAside::Rejected => "rejected",
+            WhySetAside::HandEdit => "set aside by a hand edit",
+            WhySetAside::Undo => "set aside by undo",
+            WhySetAside::Redo => "set aside by redo",
+            WhySetAside::Replaced => "replaced by a newer proposal",
+            WhySetAside::TrackChange => "set aside by a track change",
+            WhySetAside::ClipChange => "set aside by a clip change",
+            WhySetAside::CutOff => "set aside when the project got too short for it",
+            WhySetAside::Saved => "set aside when the project was closed",
+        }
     }
 }
 
@@ -294,7 +296,7 @@ fn ago_in_words(then: SystemTime, now: SystemTime) -> String {
 mod tests {
     use std::time::{Duration, SystemTime};
 
-    use super::{BringBackError, BroughtBack, ago_in_words, bar_spans_in_words, why_in_words};
+    use super::{BringBackError, BroughtBack, ago_in_words, bar_spans_in_words};
     use crate::notation::join_with_and;
     use crate::set_aside::WhySetAside;
 
@@ -313,7 +315,7 @@ mod tests {
         ];
 
         for (why, words) in said {
-            assert_eq!(why_in_words(why), words, "{why:?}");
+            assert_eq!(why.in_words(), words, "{why:?}");
         }
     }
 

@@ -82,6 +82,7 @@ pub enum TransformError {
     Refused { position: String, reason: CommandError },
     TooManyNotes { gained: usize, max: usize },
     AudioTrack(NoNotesOnAudio),
+    AmongVariations { labels: Vec<String> },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -194,6 +195,13 @@ impl fmt::Display for TransformError {
             TransformError::Refused { reason, .. } if reason.names_no_note() => write!(f, "{reason}"),
             TransformError::Refused { position, reason } => write!(f, "the note at {position} was refused: {reason}"),
             TransformError::TooManyNotes { gained, max } => f.write_str(&crate::session::too_many_notes_words(*gained, *max)),
+            TransformError::AmongVariations { labels } => write!(
+                f,
+                "your open proposal offers variations ({}), and a transform changes the music as one change, so it \
+                 cannot join them. Write the changed notes into each variation, or finish the proposal and transform \
+                 again to start a new one.",
+                quoted(labels)
+            ),
             TransformError::AudioTrack(refusal) => write!(f, "{refusal}"),
         }
     }

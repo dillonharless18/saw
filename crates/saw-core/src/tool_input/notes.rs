@@ -1,5 +1,7 @@
 use serde::Serialize;
 
+use crate::Transform;
+
 use super::fields::{Fields, bar_number, name, refused_quoting, step_names, step_ticks, text, trimmed, whole, whole_in};
 
 const MAX_BARS: i64 = 999;
@@ -138,6 +140,24 @@ pub enum TransformAsked {
     ChangeLength { ticks: i64 },
     ScaleLength { percent: u32 },
     ShiftPad { pads: i32 },
+}
+
+impl From<TransformAsked> for Transform {
+    fn from(asked: TransformAsked) -> Self {
+        match asked {
+            TransformAsked::Transpose { semitones } => Transform::Transpose { semitones },
+            TransformAsked::Quantise { step_ticks } => Transform::Quantise { step_ticks },
+            TransformAsked::SnapEnds { step_ticks } => Transform::SnapEnds { step_ticks },
+            TransformAsked::SetVelocity { velocity } => Transform::SetVelocity { velocity },
+            TransformAsked::ScaleVelocity { percent } => Transform::ScaleVelocity { percent },
+            TransformAsked::ChangeVelocity { amount } => Transform::ChangeVelocity { amount },
+            TransformAsked::Move { ticks } => Transform::Move { ticks },
+            TransformAsked::SetLength { ticks } => Transform::SetLength { ticks },
+            TransformAsked::ChangeLength { ticks } => Transform::ChangeLength { ticks },
+            TransformAsked::ScaleLength { percent } => Transform::ScaleLength { percent },
+            TransformAsked::ShiftPad { pads } => Transform::ShiftPad { pads },
+        }
+    }
 }
 
 struct Operation {

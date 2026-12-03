@@ -1,4 +1,4 @@
-use saw_mcp::{INSTRUCTIONS, tools};
+use saw_mcp::{INSTRUCTIONS, LIST_PROPOSALS, PROJECT_OVERVIEW, READ_BARS, tools};
 
 const MOST_CHARS_AN_APP_KEEPS: usize = 4_096;
 const NAMES_OF_MODELS_AND_COMPANIES: [&str; 8] = ["Claude", "Anthropic", "GPT", "OpenAI", "Gemini", "Google", "Cursor", "Llama"];
@@ -19,8 +19,11 @@ fn the_instructions_and_tool_descriptions_name_no_model_or_company() {
 }
 
 #[test]
-fn every_tool_only_reads() {
+fn the_reading_tools_only_read_and_the_others_change_only_what_is_proposed() {
     for tool in tools() {
-        assert_eq!(tool.annotations.and_then(|said| said.read_only_hint), Some(true), "{}", tool.name);
+        let said = tool.annotations.unwrap();
+        let reads = [PROJECT_OVERVIEW, READ_BARS, LIST_PROPOSALS].contains(&tool.name.as_ref());
+        assert_eq!(said.read_only_hint, Some(reads), "{}", tool.name);
+        assert_eq!(said.destructive_hint, Some(false), "{}", tool.name);
     }
 }

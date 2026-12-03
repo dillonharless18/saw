@@ -400,6 +400,13 @@ impl From<NotProposed> for WriteError {
     }
 }
 
+fn plain_of(open: &Proposal) -> Result<&Variation, TransformError> {
+    match open.variations.as_slice() {
+        [plain] if plain.label == PLAIN => Ok(plain),
+        variations => Err(TransformError::AmongVariations { labels: variations.iter().map(|v| v.label.clone()).collect() }),
+    }
+}
+
 impl From<NotProposed> for TransformError {
     fn from(not_proposed: NotProposed) -> Self {
         match not_proposed {
@@ -2225,6 +2232,33 @@ impl Session {
         let variation = self.project.transformed(target, transform)?.summarised(summary);
         let variation = self.tried(variation)?;
         Ok(self.open_proposal(variation, by))
+    }
+
+    pub(crate) fn transform_notes_joining_by(&mut self, target: TransformTarget, transform: Transform, summary: &str, by: &Proposer) -> Result<&Proposal, TransformError> {
+        let Some(open) = self.joinable_by(by).and(self.proposal.as_ref()) else {
+            return self.transform_notes_by(target, transform, summary, by);
+        };
+        let (joined, place) = (plain_of(open)?.clone(), open.position_of(PLAIN));
+        self.end_drag();
+        let rewrite = self.transformed_as_proposed(&joined, target, transform)?.summarised(summary);
+        let merged = self.tried(self.merged(joined, rewrite))?;
+        Ok(self.place_variation(place, merged))
+    }
+
+    fn transformed_as_proposed(&self, joined: &Variation, target: TransformTarget, transform: Transform) -> Result<Variation, TransformError> {
+        let as_proposed = self.with_parts_applied(&joined.parts)?;
+        let transformed = as_proposed.transformed(target, transform)?;
+        let part = &transformed.parts[0];
+        let span = (part.start_tick, part.end_tick);
+        let mut after = as_proposed.clone();
+        let mut lookup = None;
+        for command in commands_of(&transformed.parts) {
+            after.apply_in_a_run(command, &mut lookup).map_err(|reason| TransformError::Refused { position: String::new(), reason })?;
+        }
+        let added = notes_starting_in(&after.timeline_notes(), part.track, span).iter().map(crate::transform::as_it_is).collect();
+        let taken = notes_starting_in(&self.project.timeline_notes(), part.track, span);
+        let track = self.project.track_with(part.track).expect("a transformed note is on one of the project's tracks");
+        Ok(Variation::of(PLAIN.to_string(), Part::taking_bars(track, span, &taken, added)))
     }
 
     fn variation_for(&self, write: &NotesWrite) -> Result<Variation, WriteError> {

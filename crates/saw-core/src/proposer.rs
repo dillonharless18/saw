@@ -27,7 +27,7 @@ impl Proposer {
         self.app_name().map(|name| format!("the app {}", quoted_name(name)))
     }
 
-    pub(crate) fn in_words(&self) -> String {
+    pub fn in_words(&self) -> String {
         self.app_in_words().unwrap_or_else(|| "SAW's assistant".to_string())
     }
 }

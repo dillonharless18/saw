@@ -1,0 +1,205 @@
+use std::time::SystemTime;
+
+use saw_core::{Clip, Command, Note, NotesWrite, PPQ, Project, Proposer, Session, TimeSignature};
+use serde_json::{Value, json};
+
+use crate::answers::{Asked, answer};
+
+const BAR: u64 = 4 * PPQ;
+const C4: u8 = 60;
+const E4: u8 = 64;
+
+fn cursor() -> Proposer {
+    Proposer::App("Cursor".to_string())
+}
+
+fn session() -> Session {
+    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    p.apply(Command::SetLength { bars: 8 }).unwrap();
+    let track = p.add_track("Synth");
+    let clip = p.add_clip(Clip::midi(8 * BAR, vec![Note::new(C4, 0, PPQ, 100), Note::new(E4, BAR, PPQ, 90)]));
+    p.place_clip(track, clip, 0);
+    Session::new(p)
+}
+
+fn called(s: &mut Session, tool: &str, fields: Value) -> Result<String, String> {
+    answer(s, &Asked { tool, fields: &fields, by: &cursor(), at: SystemTime::now() })
+}
+
+fn write_bar(bar: u32) -> Value {
+    json!({ "track": "Synth", "start_bar": bar, "end_bar": bar, "notes": format!("{bar}.1.000 G4 1/4 v100"), "summary": "A G on the downbeat." })
+}
+
+fn open_id(s: &Session) -> u32 {
+    s.proposal().unwrap().id
+}
+
+#[test]
+fn a_write_opens_a_proposal_naming_the_app_and_says_how_it_joins_and_who_accepts() {
+    let mut s = session();
+
+    let told = called(&mut s, "write_notes", write_bar(3)).unwrap();
+
+    assert_eq!(s.proposal().unwrap().by, cursor());
+    assert!(told.starts_with("Wrote bar 3 on the track \"Synth\". It opened your proposal 1."), "{told}");
+    assert!(told.contains("join it until you call finish_proposal"), "{told}");
+    assert!(told.contains("only the user accepts or rejects it"), "{told}");
+    assert!(told.contains("The card shows: "), "{told}");
+}
+
+#[test]
+fn a_copy_and_a_transform_join_the_apps_proposal_and_after_finishing_a_write_starts_another() {
+    let mut s = session();
+    called(&mut s, "write_notes", write_bar(1)).unwrap();
+    let first = open_id(&s);
+
+    let copied = called(
+        &mut s,
+        "copy_bars",
+        json!({ "track": "Synth", "from_start_bar": 1, "from_end_bar": 2, "to_start_bar": 3, "times": 2, "summary": "The riff again." }),
+    )
+    .unwrap();
+    let transformed = called(
+        &mut s,
+        "transform_notes",
+        json!({ "target": "bars", "track": "Synth", "start_bar": 2, "end_bar": 2, "operation": "transpose", "semitones": 12, "summary": "Up an octave." }),
+    )
+    .unwrap();
+    let finished = called(&mut s, "finish_proposal", json!({})).unwrap();
+    called(&mut s, "write_notes", write_bar(8)).unwrap();
+
+    assert!(copied.starts_with("Copied to bars 3 to 6 on \"Synth\""), "{copied}");
+    assert!(copied.contains("It joined your proposal 1."), "{copied}");
+    assert!(transformed.starts_with("Transformed the notes on the track \"Synth\" in bar 2. It joined your proposal 1."), "{transformed}");
+    assert!(finished.starts_with("Your proposal 1 is finished"), "{finished}");
+    assert_ne!(open_id(&s), first);
+}
+
+#[test]
+fn finishing_with_nothing_of_the_apps_open_says_so() {
+    let mut s = session();
+
+    assert_eq!(
+        called(&mut s, "finish_proposal", json!({})),
+        Ok("You have no proposal open to finish: your next write_notes, copy_bars or transform_notes starts one.".to_string())
+    );
+}
+
+#[test]
+fn a_write_that_sets_another_proposal_aside_says_so() {
+    let mut s = session();
+    s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 D4 1/4 v100")).unwrap();
+
+    let told = called(&mut s, "write_notes", write_bar(3)).unwrap();
+
+    assert!(told.ends_with("The proposal that was open (number 1) was set aside; the user can bring it back."), "{told}");
+}
+
+#[test]
+fn a_bad_write_gets_the_shared_checks_words() {
+    let mut s = session();
+
+    let refused = called(&mut s, "write_notes", json!({ "track": "Synth", "start_bar": 0 })).unwrap_err();
+
+    assert!(refused.starts_with("INVALID_INPUT: write_notes needs track (text)"), "{refused}");
+    assert!(s.proposal().is_none());
+}
+
+#[test]
+fn a_write_the_core_refuses_gets_the_cores_words() {
+    let mut s = session();
+
+    let refused = called(&mut s, "write_notes", json!({ "track": "Bass", "start_bar": 1, "end_bar": 1, "notes": "", "summary": "Bass." })).unwrap_err();
+
+    assert_eq!(refused, "there is no track named \"Bass\". Tracks: \"Synth\".");
+}
+
+#[test]
+fn a_transform_of_the_selection_is_refused_until_the_selection_reaches_apps_saying_what_to_do() {
+    let mut s = session();
+
+    let refused = called(&mut s, "transform_notes", json!({ "target": "selection", "operation": "transpose", "semitones": 2, "summary": "Up." }))
+        .unwrap_err();
+
+    assert!(refused.contains("target \"bars\""), "{refused}");
+    assert!(s.proposal().is_none());
+}
+
+#[test]
+fn the_last_proposal_is_told_from_none_to_still_open_to_accepted() {
+    let mut s = session();
+    assert_eq!(called(&mut s, "last_proposal", json!({})), Ok("You have proposed nothing since SAW opened this project.".to_string()));
+
+    called(&mut s, "write_notes", write_bar(3)).unwrap();
+    let open = called(&mut s, "last_proposal", json!({})).unwrap();
+    s.accept(open_id(&s)).unwrap();
+    let accepted = called(&mut s, "last_proposal", json!({})).unwrap();
+
+    assert!(open.starts_with("Your last proposal, number 1, is still open"), "{open}");
+    assert!(accepted.starts_with("The user accepted your last proposal, number 1: its notes are in the music now."), "{accepted}");
+}
+
+#[test]
+fn the_last_proposal_is_told_rejected() {
+    let mut s = session();
+    called(&mut s, "write_notes", write_bar(3)).unwrap();
+
+    s.reject();
+
+    let told = called(&mut s, "last_proposal", json!({})).unwrap();
+    assert!(told.starts_with("The user rejected your last proposal, number 1."), "{told}");
+    assert!(told.contains("bring_back"), "{told}");
+}
+
+#[test]
+fn the_last_proposal_is_told_set_aside_naming_whose_proposal_took_over() {
+    let mut s = session();
+    called(&mut s, "write_notes", write_bar(3)).unwrap();
+
+    s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 D4 1/4 v100")).unwrap();
+
+    let told = called(&mut s, "last_proposal", json!({})).unwrap();
+    assert!(told.starts_with("Your last proposal, number 1, was replaced by a newer proposal from SAW's assistant."), "{told}");
+}
+
+#[test]
+fn the_proposals_start_with_what_became_of_the_apps_last_once_it_is_no_longer_open() {
+    let mut s = session();
+    called(&mut s, "write_notes", write_bar(3)).unwrap();
+    s.reject();
+
+    let listed = called(&mut s, "list_proposals", json!({})).unwrap();
+
+    assert!(listed.starts_with("The user rejected your last proposal, number 1."), "{listed}");
+    assert!(listed.contains("No proposal is open."), "{listed}");
+}
+
+#[test]
+fn a_set_aside_proposal_is_brought_back_by_its_number() {
+    let mut s = session();
+    called(&mut s, "write_notes", write_bar(3)).unwrap();
+    s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 D4 1/4 v100")).unwrap();
+
+    let told = called(&mut s, "bring_back", json!({ "id": 1 })).unwrap();
+
+    assert!(told.starts_with("Brought back proposal 1 as proposal 3, which is now open."), "{told}");
+    assert_eq!(s.proposal().unwrap().by, cursor());
+}
+
+#[test]
+fn bringing_back_a_number_not_set_aside_gets_the_cores_words() {
+    let mut s = session();
+
+    let refused = called(&mut s, "bring_back", json!({ "id": 4 })).unwrap_err();
+
+    assert_eq!(refused, "Can't bring back: no proposals are set aside.");
+}
+
+#[test]
+fn bringing_back_needs_a_whole_number() {
+    let mut s = session();
+
+    let refused = called(&mut s, "bring_back", json!({ "id": "one" })).unwrap_err();
+
+    assert_eq!(refused, "INVALID_INPUT: bring_back needs id, the number of a set-aside proposal from list_proposals. Got {\"id\":\"one\"}");
+}

@@ -134,7 +134,7 @@ fn a_set_aside_proposal_is_saved_and_opened_with_its_summaries() {
 }
 
 #[test]
-fn an_outside_apps_write_and_transform_carry_their_summaries_as_claudes_do() {
+fn an_outside_apps_write_and_the_transform_joining_it_carry_their_summaries_as_claudes_do() {
     let mut s = synth_and_bass();
     s.outside_agent("Cursor").write_notes(said("Bass", "3.1.000 C2 1/2 v100", ROOTS, None)).unwrap();
     assert_eq!(summaries_open(&s), pairs(&[("Bass", ROOTS)]));
@@ -142,5 +142,5 @@ fn an_outside_apps_write_and_transform_carry_their_summaries_as_claudes_do() {
     let bar_3 = TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 3 };
     s.outside_agent("Cursor").transform_notes(bar_3, Transform::Transpose { semitones: 2 }, "The synth up a tone.").unwrap();
 
-    assert_eq!(summaries_open(&s), pairs(&[("Synth", "The synth up a tone.")]));
+    assert_eq!(summaries_open(&s), pairs(&[("Bass", ROOTS), ("Synth", "The synth up a tone.")]));
 }

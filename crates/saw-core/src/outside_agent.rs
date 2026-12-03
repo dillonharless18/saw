@@ -24,7 +24,7 @@ impl OutsideAgent<'_> {
     }
 
     pub fn transform_notes(&mut self, target: TransformTarget, transform: Transform, summary: &str) -> Result<&Proposal, TransformError> {
-        self.session.transform_notes_by(target, transform, summary, &self.by)
+        self.session.transform_notes_joining_by(target, transform, summary, &self.by)
     }
 
     pub fn finish_proposal(&mut self) -> Option<u32> {

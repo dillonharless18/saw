@@ -77,3 +77,13 @@ join it afterwards.
   to the bar of the latest, before or after the change.
 - A transform never adds notes, so it can never be refused for gaining
   too many.
+- An outside app's transform joins the app's open proposal when the app
+  has not finished it (mcp-native 05). It is worked out on the music as
+  proposed (the open plain variation applied), and what it leaves in the
+  whole bars it touched on that track is proposed as a rewrite of those
+  bars, merged as a later write would be. Such a joined transform keeps
+  no pairing of each note with its transformed self, so a note in a clip
+  that plays in several places changes only where those bars are, as a
+  write does. A proposal offering labelled variations can't be joined by
+  a transform (`TransformError::AmongVariations`). SAW's assistant's
+  transform still opens a proposal of its own.

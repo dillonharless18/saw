@@ -21,9 +21,12 @@ read_bars returns at most what one result can hold. When the bars asked for do n
 fit from the first, and its last line says the bar to read on from: call it again from there for the rest. Keep ranges \
 to what the question needs.
 
-Changes to the notes reach the user as proposals: one is open at a time, whoever made it (SAW's assistant or an app like \
-you), and only the user accepts or rejects it in SAW's window. A newer proposal sets the open one aside, and the user can \
-bring a set-aside one back. list_proposals says what is open and what is set aside, with each one's tracks and bars.
+You change the notes only by proposing them, with write_notes, copy_bars and transform_notes. Your first call opens a \
+proposal and your later calls join it, so build the whole change the user asked for over several calls, then call \
+finish_proposal. Only the user accepts or rejects a proposal, in SAW's window; you never can. One proposal is open at a \
+time, whoever made it (SAW's assistant or an app like you): a newer one sets the open one aside, and bring_back brings a \
+set-aside one back. list_proposals says what is open and what is set aside, with each one's tracks and bars; \
+last_proposal says what became of yours (still open, accepted, rejected or set aside), so ask before building on it.
 
 You cannot hear the music, press play or stop, undo, or save, open or create projects: the user does those in SAW. If \
 they ask, say so plainly.";

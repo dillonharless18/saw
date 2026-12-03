@@ -41,6 +41,14 @@ a local socket first, maybe a web address for a hosted SAW later.
   The asking app's announced name (`clientInfo`) words what it is told
   ("a change you proposed" against "the app "Zed" proposed"); it is a
   label, never a permission.
+- **Proposing tools change only what is proposed** (mcp-native 05):
+  `write_notes`, `copy_bars`, `transform_notes`, `finish_proposal`,
+  `bring_back` and `last_proposal`, through `saw_core::OutsideAgent`, so
+  an app's calls join one proposal until it finishes it. None accepts or
+  rejects. Each tool is one entry of a table (`tools.rs`) holding the
+  tool and its answer, which either reads the session (`look`) or
+  changes it (`OpenSession::change`, a closure on `&mut Session`, again
+  never held across a wait).
 - **Reads page by bars.** A result holds at most 40,000 characters,
   under the smallest cap the apps put on one result; a longer read stops
   after the last whole bar that fits and says where to read on from.

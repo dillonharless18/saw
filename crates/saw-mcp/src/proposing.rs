@@ -1,0 +1,181 @@
+use saw_core::tool_input::{CopyAsked, Fields, NotesTransformAsked, Summarised, WriteAsked, copy_bars, transform_notes, write_notes};
+use saw_core::{
+    BarsCopied, BarsCopy, Became, LastProposal, NotesWrite, OutsideAgent, Proposer, Session, TransformTarget, open_proposal_set_aside_in_words,
+    quoted_name,
+};
+use serde_json::Value;
+
+use crate::answers::Asked;
+use crate::tools::Answered;
+
+const ONLY_FOR_APPS: &str = "INVALID_INPUT: these tools propose for an outside app, and the asker is not one.";
+
+const SELECTION_NOT_YET: &str = "INVALID_INPUT: the notes the user has selected in SAW cannot be reached by an app yet. Name \
+the notes instead: target \"bars\" with track, start_bar and end_bar.";
+
+const BRING_BACK_NEEDS: &str = "INVALID_INPUT: bring_back needs id, the number of a set-aside proposal from list_proposals.";
+
+const STILL_YOURS_TO_JOIN: &str = "The user sees and hears it in SAW, and only the user accepts or rejects it; the music has \
+not changed. Your further write_notes, copy_bars and transform_notes calls join it until you call finish_proposal.";
+
+fn said(fields: &Value) -> String {
+    serde_json::to_string(fields).unwrap_or_default()
+}
+
+fn bars_in_words(start_bar: u32, end_bar: u32) -> String {
+    if start_bar == end_bar { format!("bar {start_bar}") } else { format!("bars {start_bar} to {end_bar}") }
+}
+
+fn agent<'s>(session: &'s mut Session, by: &Proposer) -> Result<OutsideAgent<'s>, String> {
+    match by {
+        Proposer::App(name) => Ok(session.outside_agent(name)),
+        Proposer::Assistant => Err(ONLY_FOR_APPS.to_string()),
+    }
+}
+
+struct Done {
+    id: u32,
+    words: String,
+}
+
+fn proposed(session: &mut Session, by: &Proposer, propose: impl FnOnce(OutsideAgent) -> Result<Done, String>) -> Answered {
+    let open_before = session.proposal().map(|open| open.id);
+    let Done { id, words } = propose(agent(session, by)?)?;
+    let opened_or_joined = if open_before == Some(id) { "joined" } else { "opened" };
+    let card = session.proposal().map(|open| open.picked_in_words()).unwrap_or_default();
+    let set_aside = open_before.filter(|before| *before != id);
+    Ok(format!(
+        "{words}. It {opened_or_joined} your proposal {id}. {STILL_YOURS_TO_JOIN} The card shows: {card}.{}",
+        open_proposal_set_aside_in_words(set_aside)
+    ))
+}
+
+pub fn write(session: &mut Session, asked: &Asked) -> Answered {
+    let Summarised { asked: write, summary } = write_notes(Fields::of(asked.fields), &said(asked.fields))?;
+    let WriteAsked { track, start_bar, end_bar, notes, variation, .. } = &write;
+    let notes_write = NotesWrite {
+        track,
+        start_bar: *start_bar,
+        end_bar: *end_bar,
+        notes,
+        variation: variation.as_deref(),
+        into: None,
+        summary: &summary,
+    };
+    proposed(session, asked.by, |mut agent| {
+        let id = agent.write_notes(notes_write).map_err(|refused| refused.to_string())?.id;
+        Ok(Done { id, words: format!("Wrote {} on the track {}", bars_in_words(*start_bar, *end_bar), quoted_name(track)) })
+    })
+}
+
+fn copied_in_words(copied: &BarsCopied) -> String {
+    let filled: Vec<String> = copied.filled.iter().map(|(track, notes)| format!("{} ({notes} note(s))", quoted_name(track))).collect();
+    let cleared: Vec<String> = copied.cleared.iter().map(|track| quoted_name(track)).collect();
+    let mut words = format!("Copied to {}", copied.to);
+    if !filled.is_empty() {
+        words.push_str(&format!(" on {}", filled.join(", ")));
+    }
+    if !cleared.is_empty() {
+        words.push_str(&format!("; nothing to copy on {}, so those bars are cleared there", cleared.join(", ")));
+    }
+    words + &format!("; {} note(s) that start in those bars give way", copied.replaced)
+}
+
+pub fn copy(session: &mut Session, asked: &Asked) -> Answered {
+    let Summarised { asked: copy, summary } = copy_bars(Fields::of(asked.fields), &said(asked.fields))?;
+    let CopyAsked { track, from_start_bar, from_end_bar, to_start_bar, times, variation, .. } = &copy;
+    let bars_copy = BarsCopy {
+        track: track.as_deref(),
+        from_start_bar: *from_start_bar,
+        from_end_bar: *from_end_bar,
+        to_start_bar: *to_start_bar,
+        times: *times,
+        variation: variation.as_deref(),
+        into: None,
+        summary: &summary,
+    };
+    proposed(session, asked.by, |mut agent| {
+        let copied = agent.copy_bars(bars_copy).map_err(|refused| refused.to_string())?;
+        Ok(Done { id: copied.id, words: copied_in_words(&copied) })
+    })
+}
+
+pub fn transform(session: &mut Session, asked: &Asked) -> Answered {
+    let Summarised { asked: transform, summary } = transform_notes(Fields::of(asked.fields), &said(asked.fields))?;
+    let NotesTransformAsked::Bars { track, start_bar, end_bar, transform } = transform else {
+        return Err(SELECTION_NOT_YET.to_string());
+    };
+    let target = TransformTarget::Bars { track: &track, start_bar, end_bar };
+    proposed(session, asked.by, |mut agent| {
+        let id = agent.transform_notes(target, transform.into(), &summary).map_err(|refused| refused.to_string())?.id;
+        Ok(Done { id, words: format!("Transformed the notes on the track {} in {}", quoted_name(&track), bars_in_words(start_bar, end_bar)) })
+    })
+}
+
+pub fn finish(session: &mut Session, asked: &Asked) -> Answered {
+    Ok(match agent(session, asked.by)?.finish_proposal() {
+        Some(id) => format!(
+            "Your proposal {id} is finished. It stays open in SAW for the user to accept or reject. Your next write_notes, \
+             copy_bars or transform_notes starts a new proposal, which would set this one aside."
+        ),
+        None => "You have no proposal open to finish: your next write_notes, copy_bars or transform_notes starts one.".to_string(),
+    })
+}
+
+fn id_asked(fields: &Value) -> Option<u32> {
+    fields.get("id")?.as_u64().and_then(|id| u32::try_from(id).ok()).filter(|id| *id >= 1)
+}
+
+pub fn bring_back(session: &mut Session, asked: &Asked) -> Answered {
+    let id = id_asked(asked.fields).ok_or_else(|| format!("{BRING_BACK_NEEDS} Got {}", said(asked.fields)))?;
+    let brought = session.bring_back(id).map_err(|refused| refused.to_string())?;
+    let card = session.proposal().map(|open| open.picked_in_words()).unwrap_or_default();
+    Ok(format!("{brought} The card shows: {card}."))
+}
+
+pub fn last_proposal(session: &mut Session, asked: &Asked) -> Answered {
+    Ok(last_proposal_told(session, asked.by))
+}
+
+pub fn last_proposal_told(session: &Session, by: &Proposer) -> String {
+    match session.last_proposal_of(by) {
+        None => "You have proposed nothing since SAW opened this project.".to_string(),
+        Some(last) => last_in_words(last, by),
+    }
+}
+
+fn taking_over(replaced_by: Option<&Proposer>, asking: &Proposer) -> String {
+    match replaced_by {
+        Some(by) if by == asking => " from you".to_string(),
+        Some(by) => format!(" from {}", by.in_words()),
+        None => String::new(),
+    }
+}
+
+const SET_ASIDE_CAN_COME_BACK: &str = "It is among the set-aside proposals: list_proposals shows it, and bring_back with its \
+number opens it again if the user wants it.";
+
+fn last_in_words(LastProposal { id, became }: &LastProposal, asking: &Proposer) -> String {
+    match became {
+        Became::StillOpen => format!("Your last proposal, number {id}, is still open: the user has not accepted or rejected it yet."),
+        Became::Accepted => format!("The user accepted your last proposal, number {id}: its notes are in the music now. Read the bars again before you change them."),
+        Became::SetAside { why: saw_core::WhySetAside::Rejected, .. } => {
+            format!("The user rejected your last proposal, number {id}. {SET_ASIDE_CAN_COME_BACK}")
+        }
+        Became::SetAside { why, replaced_by } => format!(
+            "Your last proposal, number {id}, was {}{}. {SET_ASIDE_CAN_COME_BACK}",
+            why.in_words(),
+            taking_over(replaced_by.as_ref(), asking)
+        ),
+    }
+}
+
+pub fn no_longer_open_told(session: &Session, by: &Proposer) -> String {
+    match session.last_proposal_of(by) {
+        Some(last) if last.became != Became::StillOpen => last_in_words(last, by) + "\n",
+        _ => String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests;

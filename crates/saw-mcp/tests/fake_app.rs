@@ -1,4 +1,4 @@
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 use saw_core::{Clip, Note, NotesWrite, PPQ, Project, Proposer, Session, TimeSignature};
@@ -9,6 +9,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, 
 const BAR: u64 = 4 * PPQ;
 const C4: u8 = 60;
 const E4: u8 = 64;
+const G3: u8 = 55;
 const ROOM_FOR_A_LONG_READ: usize = 1 << 20;
 
 #[derive(Clone, Copy)]
@@ -26,12 +27,16 @@ impl Version {
     }
 }
 
-fn test_session() -> Session {
+fn nothing_proposed() -> Session {
     let mut p = Project::new(96.0, TimeSignature::new(4, 4));
     let track = p.add_track("Synth");
     let clip = p.add_clip(Clip::midi(4 * BAR, vec![Note::new(C4, 0, PPQ, 100), Note::new(E4, 2 * BAR, PPQ, 90)]));
     p.place_clip(track, clip, 0);
-    let mut s = Session::new(p);
+    Session::new(p)
+}
+
+fn test_session() -> Session {
+    let mut s = nothing_proposed();
     s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 D4 1/4 v100")).unwrap();
     s.outside_agent("Cursor").write_notes(NotesWrite::new("Synth", 2, 2, "2.1.000 G4 1/4 v100")).unwrap();
     s
@@ -47,9 +52,13 @@ struct FakeApp {
 
 impl FakeApp {
     async fn connect(version: Version, name: &'static str) -> FakeApp {
+        FakeApp::connect_to(version, name, Arc::new(Mutex::new(test_session()))).await
+    }
+
+    async fn connect_to(version: Version, name: &'static str, session: Arc<Mutex<Session>>) -> FakeApp {
         let (app_end, saw_end) = tokio::io::duplex(ROOM_FOR_A_LONG_READ);
         tokio::spawn(async move {
-            if let Ok(running) = serve(SawMcp::over(Mutex::new(test_session())), saw_end).await {
+            if let Ok(running) = serve(SawMcp::over(session), saw_end).await {
                 let _ = running.waiting().await;
             }
         });
@@ -136,7 +145,17 @@ async fn an_app_lists_the_tools_and_reads_the_overview_bars_and_proposals(versio
     let session = test_session();
 
     assert_eq!(opened["result"]["instructions"], json!(INSTRUCTIONS), "{opened}");
-    assert_eq!(cursor.tool_names().await, ["project_overview", "read_bars", "list_proposals"]);
+    assert_eq!(cursor.tool_names().await, [
+        "project_overview",
+        "read_bars",
+        "list_proposals",
+        "write_notes",
+        "copy_bars",
+        "transform_notes",
+        "finish_proposal",
+        "bring_back",
+        "last_proposal"
+    ]);
     assert_eq!(cursor.call("project_overview", json!({})).await, (overview(&session, &app("Cursor")), false));
     assert_eq!(
         cursor.call("read_bars", json!({ "start_bar": 1, "end_bar": 3 })).await,
@@ -166,6 +185,165 @@ async fn a_bad_request_gets_the_shared_checks_refusal_as_a_tool_error(version: V
         answered,
         ("INVALID_INPUT: start_bar and end_bar must be whole numbers from 1, got {\"end_bar\":2.5,\"start_bar\":0}".to_string(), true)
     );
+}
+
+async fn cursor_on(version: Version, session: &Arc<Mutex<Session>>) -> FakeApp {
+    let mut cursor = FakeApp::connect_to(version, "Cursor", Arc::clone(session)).await;
+    cursor.open().await;
+    cursor
+}
+
+fn shared() -> Arc<Mutex<Session>> {
+    Arc::new(Mutex::new(nothing_proposed()))
+}
+
+fn open_proposal(session: &Arc<Mutex<Session>>) -> Option<(u32, Proposer)> {
+    session.lock().unwrap().proposal().map(|open| (open.id, open.by.clone()))
+}
+
+fn a_g_in_bar(bar: u32) -> Value {
+    json!({ "track": "Synth", "start_bar": bar, "end_bar": bar, "notes": format!("{bar}.1.000 G4 1/4 v100"), "summary": "A G on the downbeat." })
+}
+
+async fn an_app_writes_notes_and_saw_holds_its_open_proposal(version: Version) {
+    let session = shared();
+    let mut cursor = cursor_on(version, &session).await;
+
+    let (told, refused) = cursor.call("write_notes", a_g_in_bar(2)).await;
+
+    assert!(!refused, "{told}");
+    assert!(told.starts_with("Wrote bar 2 on the track \"Synth\". It opened your proposal 1."), "{told}");
+    assert_eq!(open_proposal(&session), Some((1, app("Cursor"))));
+}
+
+async fn an_app_copies_and_transforms_into_the_same_proposal_then_finishes_it(version: Version) {
+    let session = shared();
+    let mut cursor = cursor_on(version, &session).await;
+    cursor.call("write_notes", a_g_in_bar(1)).await;
+
+    let (copied, _) = cursor
+        .call("copy_bars", json!({ "track": "Synth", "from_start_bar": 1, "from_end_bar": 1, "to_start_bar": 2, "times": 1, "summary": "Again." }))
+        .await;
+    let (transformed, _) = cursor
+        .call(
+            "transform_notes",
+            json!({ "target": "bars", "track": "Synth", "start_bar": 1, "end_bar": 2, "operation": "transpose", "semitones": -12, "summary": "Down an octave." }),
+        )
+        .await;
+    let heard: Vec<u8> = session.lock().unwrap().audible().timeline_notes().iter().map(|note| note.pitch).collect();
+    let (finished, _) = cursor.call("finish_proposal", json!({})).await;
+    let (written_after, _) = cursor.call("write_notes", a_g_in_bar(4)).await;
+
+    assert!(copied.contains("It joined your proposal 1."), "{copied}");
+    assert!(transformed.contains("It joined your proposal 1."), "{transformed}");
+    assert!(finished.starts_with("Your proposal 1 is finished."), "{finished}");
+    assert!(written_after.contains("It opened your proposal 2."), "{written_after}");
+    assert_eq!(heard, [G3, G3, E4]);
+}
+
+async fn an_app_is_told_what_became_of_its_proposal(version: Version) {
+    let session = shared();
+    let mut cursor = cursor_on(version, &session).await;
+
+    cursor.call("write_notes", a_g_in_bar(1)).await;
+    session.lock().unwrap().accept(1).unwrap();
+    let (accepted, _) = cursor.call("last_proposal", json!({})).await;
+
+    cursor.call("write_notes", a_g_in_bar(2)).await;
+    session.lock().unwrap().reject();
+    let (rejected, _) = cursor.call("last_proposal", json!({})).await;
+
+    cursor.call("write_notes", a_g_in_bar(3)).await;
+    session.lock().unwrap().write_notes(NotesWrite::new("Synth", 4, 4, "4.1.000 D4 1/4 v100")).unwrap();
+    let (set_aside, _) = cursor.call("last_proposal", json!({})).await;
+    let (listed, _) = cursor.call("list_proposals", json!({})).await;
+
+    assert!(accepted.starts_with("The user accepted your last proposal, number 1"), "{accepted}");
+    assert!(rejected.starts_with("The user rejected your last proposal, number 2"), "{rejected}");
+    assert!(set_aside.starts_with("Your last proposal, number 3, was replaced by a newer proposal from SAW's assistant."), "{set_aside}");
+    assert!(listed.starts_with(&set_aside), "{listed}");
+}
+
+async fn an_app_brings_a_set_aside_proposal_back(version: Version) {
+    let session = shared();
+    let mut cursor = cursor_on(version, &session).await;
+    cursor.call("write_notes", a_g_in_bar(3)).await;
+    session.lock().unwrap().write_notes(NotesWrite::new("Synth", 4, 4, "4.1.000 D4 1/4 v100")).unwrap();
+
+    let (brought, refused) = cursor.call("bring_back", json!({ "id": 1 })).await;
+
+    assert!(!refused, "{brought}");
+    assert!(brought.starts_with("Brought back proposal 1 as proposal 3, which is now open."), "{brought}");
+    assert_eq!(open_proposal(&session), Some((3, app("Cursor"))));
+}
+
+async fn no_tool_accepts_a_proposal(version: Version) {
+    let session = shared();
+    let mut cursor = cursor_on(version, &session).await;
+    cursor.call("write_notes", a_g_in_bar(3)).await;
+
+    let listed = cursor.ask("tools/list", json!({})).await;
+    let (refused, is_error) = cursor.call("accept_proposal", json!({ "id": 1 })).await;
+
+    for tool in listed["result"]["tools"].as_array().unwrap() {
+        let name = tool["name"].as_str().unwrap();
+        assert!(!name.contains("accept") && !name.contains("reject"), "{name}");
+        assert_eq!(tool["annotations"]["destructiveHint"], json!(false), "{name}");
+    }
+    assert!(is_error && refused.starts_with("INVALID_INPUT: there is no tool \"accept_proposal\""), "{refused}");
+    assert_eq!(open_proposal(&session), Some((1, app("Cursor"))));
+    let in_the_music: Vec<u8> = session.lock().unwrap().project().timeline_notes().iter().map(|note| note.pitch).collect();
+    assert_eq!(in_the_music, [C4, E4]);
+}
+
+#[tokio::test]
+async fn over_2025_11_25_an_app_writes_notes_and_saw_holds_its_open_proposal() {
+    an_app_writes_notes_and_saw_holds_its_open_proposal(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_an_app_writes_notes_and_saw_holds_its_open_proposal() {
+    an_app_writes_notes_and_saw_holds_its_open_proposal(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_an_app_copies_and_transforms_into_the_same_proposal_then_finishes_it() {
+    an_app_copies_and_transforms_into_the_same_proposal_then_finishes_it(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_an_app_copies_and_transforms_into_the_same_proposal_then_finishes_it() {
+    an_app_copies_and_transforms_into_the_same_proposal_then_finishes_it(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_an_app_is_told_what_became_of_its_proposal() {
+    an_app_is_told_what_became_of_its_proposal(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_an_app_is_told_what_became_of_its_proposal() {
+    an_app_is_told_what_became_of_its_proposal(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_an_app_brings_a_set_aside_proposal_back() {
+    an_app_brings_a_set_aside_proposal_back(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_an_app_brings_a_set_aside_proposal_back() {
+    an_app_brings_a_set_aside_proposal_back(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_no_tool_accepts_a_proposal() {
+    no_tool_accepts_a_proposal(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_no_tool_accepts_a_proposal() {
+    no_tool_accepts_a_proposal(Version::Stateless).await;
 }
 
 #[tokio::test]

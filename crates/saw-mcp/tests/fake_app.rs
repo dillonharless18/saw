@@ -514,6 +514,33 @@ async fn with_nothing_selected_the_app_is_told_so_in_words_for_the_model(version
     assert_eq!(open_proposal(&session), None);
 }
 
+async fn with_a_clip_selected_the_app_reads_the_clip_and_cannot_transform_it_as_notes(version: Version) {
+    let session = shared();
+    let clip = every_note(&session)[0].clip;
+    let editor = FakeEditor::seeing(Selected::Clip(clip));
+    let mut cursor = cursor_seeing(version, &session, &editor).await;
+
+    let (seen, _) = cursor.call("selection_and_view", json!({})).await;
+    let transformed = cursor
+        .call("transform_notes", json!({ "target": "selection", "operation": "transpose", "semitones": 2, "summary": "Up a step." }))
+        .await;
+
+    assert!(seen.starts_with("Selected: clip "), "{seen}");
+    assert!(seen.contains("on \"Synth\", bars 1 to 4"), "{seen}");
+    assert_eq!(transformed, (NO_NOTES_SELECTED.to_string(), true));
+}
+
+async fn notes_selected_that_are_gone_are_read_as_nothing_selected(version: Version) {
+    let session = shared();
+    let gone = NoteRef { clip: every_note(&session)[0].clip, note: saw_core::NoteId(99) };
+    let editor = FakeEditor::seeing(Selected::Notes(vec![gone]));
+    let mut cursor = cursor_seeing(version, &session, &editor).await;
+
+    let (seen, _) = cursor.call("selection_and_view", json!({})).await;
+
+    assert!(seen.starts_with(NOTHING_SELECTED), "{seen}");
+}
+
 async fn without_a_window_an_app_is_told_it_cannot_see_the_editor(version: Version) {
     let mut cursor = FakeApp::connect(version, "Cursor").await;
     cursor.open().await;
@@ -522,7 +549,7 @@ async fn without_a_window_an_app_is_told_it_cannot_see_the_editor(version: Versi
     let (shown, shown_refused) = cursor.call("set_view", json!({ "grid": "1/8" })).await;
 
     assert_eq!((seen.as_str(), refused), (saw_mcp::NO_EDITOR, true));
-    assert_eq!((shown.as_str(), shown_refused), (saw_mcp::NO_EDITOR, true));
+    assert_eq!((shown.as_str(), shown_refused), (saw_mcp::NO_EDITOR_TO_SHOW, true));
 }
 
 #[tokio::test]
@@ -563,6 +590,26 @@ async fn over_2025_11_25_with_nothing_selected_the_app_is_told_so_in_words_for_t
 #[tokio::test]
 async fn over_2026_07_28_with_nothing_selected_the_app_is_told_so_in_words_for_the_model() {
     with_nothing_selected_the_app_is_told_so_in_words_for_the_model(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_with_a_clip_selected_the_app_reads_the_clip_and_cannot_transform_it_as_notes() {
+    with_a_clip_selected_the_app_reads_the_clip_and_cannot_transform_it_as_notes(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_with_a_clip_selected_the_app_reads_the_clip_and_cannot_transform_it_as_notes() {
+    with_a_clip_selected_the_app_reads_the_clip_and_cannot_transform_it_as_notes(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_notes_selected_that_are_gone_are_read_as_nothing_selected() {
+    notes_selected_that_are_gone_are_read_as_nothing_selected(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_notes_selected_that_are_gone_are_read_as_nothing_selected() {
+    notes_selected_that_are_gone_are_read_as_nothing_selected(Version::Stateless).await;
 }
 
 #[tokio::test]

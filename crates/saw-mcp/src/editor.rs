@@ -27,6 +27,9 @@ pub trait Editor: Send + Sync + 'static {
 pub const NO_EDITOR: &str = "SAW has no editor window to ask, so what the user has selected and sees cannot be read or \
 changed. Nothing was changed or proposed. Name the notes yourself: target \"bars\" with track, start_bar and end_bar.";
 
+pub const NO_EDITOR_TO_SHOW: &str = "SAW has no editor window to change, so the view was not changed. Nothing was changed \
+or proposed. Tell the user to open SAW's window and try again, or to change the view by hand.";
+
 pub struct NoEditor;
 
 impl Editor for NoEditor {
@@ -35,7 +38,7 @@ impl Editor for NoEditor {
     }
 
     fn show(&self, _: ViewAsked) -> impl Future<Output = Result<LinesDone, String>> + Send {
-        ready(Err(NO_EDITOR.to_string()))
+        ready(Err(NO_EDITOR_TO_SHOW.to_string()))
     }
 }
 
@@ -51,11 +54,17 @@ pub const ONLY_THE_VIEW: &str = "This is the user's view of the project: the mus
 
 pub fn seen_in_words(project: &Project, seen: &Seen) -> String {
     let selected = match &seen.selected {
-        Selected::Notes(notes) if notes.is_empty() => NOTHING_SELECTED.to_string(),
-        Selected::Notes(notes) => project.selection_in_words(notes),
+        Selected::Notes(notes) => match still_there(project, notes).as_slice() {
+            [] => NOTHING_SELECTED.to_string(),
+            notes => project.selection_in_words(notes),
+        },
         Selected::Clip(clip) => project.selected_clip_words(*clip),
     };
     selected + &view_in_words(project, seen)
+}
+
+fn still_there(project: &Project, notes: &[NoteRef]) -> Vec<NoteRef> {
+    project.timeline_notes().into_iter().map(|note| note.id).filter(|id| notes.contains(id)).collect()
 }
 
 fn view_in_words(project: &Project, seen: &Seen) -> String {

@@ -288,17 +288,16 @@ fn mix_fields() -> Arc<JsonObject> {
 }
 
 fn view_fields() -> Arc<JsonObject> {
-    let bar = |says: &str| whole_from_one(says);
     schema(json!({
         "type": "object",
         "properties": {
             "track": text("The track to show, named as the overview gives it."),
             "grid": { "type": "string", "enum": ["1/4", "1/8", "1/16", "1/32"], "description": "The Grid step, as a note value." },
-            "show_start_bar": bar("The first bar to bring into view. Give both show bars or neither."),
-            "show_end_bar": bar("The last bar to bring into view, included."),
+            "show_start_bar": whole_from_one("The first bar to bring into view. Give both show bars or neither."),
+            "show_end_bar": whole_from_one("The last bar to bring into view, included."),
             "select": { "type": "string", "enum": ["none", "bars", "clip", "notes"], "description": "What to select, on the track showing (or the one named in track)." },
-            "select_start_bar": bar("With select \"bars\": the first bar. With select \"clip\": a bar the clip plays in."),
-            "select_end_bar": bar("With select \"bars\": the last bar, included."),
+            "select_start_bar": whole_from_one("With select \"bars\": the first bar. With select \"clip\": a bar the clip plays in."),
+            "select_end_bar": whole_from_one("With select \"bars\": the last bar, included."),
             "select_notes": text("With select \"notes\": the notes, one per line, each by its position and pitch (or pad), as read_bars gives them."),
             "select_pitches": text("With select \"bars\": the pitches or pads to keep to, separated by commas (\"closed-hat, open-hat\", \"G2\")."),
             "record_input": { "type": "string", "enum": ["keys", "voice"], "description": "What R records on an instrument track. Only when the user asks." },

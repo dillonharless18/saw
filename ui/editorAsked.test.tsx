@@ -74,6 +74,17 @@ describe("what the shell asks the page for an outside app", () => {
     expect(showing()).toBe("Synth");
   });
 
+  it("brings the bars asked for into view, and the next ask reads them in view", async () => {
+    const bridge = await renderApp();
+    const BAR_TICKS = project.ticksPerBar;
+
+    const shown = await answered(bridge.askEditor({ type: "show", change: { bars: { startBar: 2, endBar: 2 } } }));
+    const seen = await answered(bridge.askEditor({ type: "seen" }));
+
+    expect(shown).toEqual({ type: "shown", done: ["Bar 2 in view"] });
+    expect(seen).toMatchObject({ inView: { startTick: BAR_TICKS, endTick: 2 * BAR_TICKS } });
+  });
+
   it("shows another track when asked to", async () => {
     const bridge = await renderApp();
 

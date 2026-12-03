@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use saw_core::tool_input::ViewAsked;
@@ -64,7 +64,8 @@ impl EditorRoute {
     }
 
     pub(crate) fn answer(&self, id: u64, answer: EditorAnswer) {
-        if let Some(waiter) = self.waiting().remove(&id) {
+        let waiter = self.waiting().remove(&id);
+        if let Some(waiter) = waiter {
             let _ = waiter.send(answer);
         }
     }
@@ -75,7 +76,7 @@ impl EditorRoute {
         answered
     }
 
-    fn waiting(&self) -> std::sync::MutexGuard<'_, HashMap<u64, Sender<EditorAnswer>>> {
+    fn waiting(&self) -> MutexGuard<'_, HashMap<u64, Sender<EditorAnswer>>> {
         self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

@@ -1,4 +1,4 @@
-import type { EditorAnswer, EditorAsk, Selected, TicksInView, TrackId } from "./bridge";
+import { NOTHING_SELECTED, type EditorAnswer, type EditorAsk, type Selected, type TicksInView, type TrackId } from "./bridge";
 import { messageOf } from "./errors";
 import { NO_VIEW_CHANGE, type ViewChange, type ViewChanged } from "./viewChange";
 
@@ -8,11 +8,13 @@ export interface OnScreen {
   inView: TicksInView | null;
 }
 
+export const NOTHING_ON_SCREEN: OnScreen = { selected: NOTHING_SELECTED, showing: null, inView: null };
+
 export const seenAnswer = ({ selected, showing, inView }: OnScreen): EditorAnswer => ({
   type: "seen",
   selected,
   showing,
-  inView: inView === null ? null : { startTick: inView.startTick, endTick: inView.endTick },
+  inView: inView === null ? null : { startTick: Math.max(0, Math.round(inView.startTick)), endTick: Math.max(0, Math.round(inView.endTick)) },
 });
 
 export async function shownAnswer(

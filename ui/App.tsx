@@ -43,7 +43,7 @@ import { askingFirst, commandStep, keptTheProposal } from "./handStep";
 import { clipCopied, EMPTY_CLIPBOARD, forAnotherProject, notesCopied, notesOn, type Clipboard } from "./clipboard";
 import { planView, type ViewChange, type ViewChanged, type ViewPlan } from "./viewChange";
 import { viewToPlan } from "./viewLookup";
-import { answerTo, type OnScreen } from "./editorAsked";
+import { answerTo, NOTHING_ON_SCREEN } from "./editorAsked";
 import { VelocityField } from "./VelocityField";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { afterSavingToLeave, SOMETHING_CHANGED_WHILE_SAVING } from "./leavingAfterSave";
@@ -271,8 +271,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const shown = useMemo(() => (whole ? showTrack(whole, wantedTrack) : null), [whole, wantedTrack]);
   const { project, trackId: shownTrack, pads, onDrumTrack, proposal } = onScreenOf(shown);
   const keyboards = useOpenedKeyboards(bridge);
-  const latest = useRef({ whole, shownTrack, onDrumTrack, keyboards });
-  latest.current = { whole, shownTrack, onDrumTrack, keyboards };
+  const latest = useRef({ whole, shownTrack, onDrumTrack, keyboards, onScreen: NOTHING_ON_SCREEN });
+  latest.current = { ...latest.current, whole, shownTrack, onDrumTrack, keyboards };
   const [playheadTick, setPlayheadTick] = useState(0);
   const [picked, setPicked] = useState<Selected>(NOTHING_SELECTED);
   const selectNotes = useCallback((notes: NoteRef[]) => setPicked({ notes }), []);
@@ -786,12 +786,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const barsInView = useMemo(() => barsInViewText(inView, whole?.ticksPerBar ?? null), [inView, whole]);
 
-  const onScreenNow = useRef<OnScreen>({ selected: onScreenSelection, showing: shownTrack, inView });
-  onScreenNow.current = { selected: onScreenSelection, showing: shownTrack, inView };
+  latest.current.onScreen = { selected: onScreenSelection, showing: shownTrack, inView };
   useEffect(
     () =>
       bridge.onEditorAsked(({ id, ask }) => {
-        void answerTo(ask, () => onScreenNow.current, changeView).then((answer) => bridge.answerEditor(id, answer));
+        void answerTo(ask, () => latest.current.onScreen, changeView).then((answer) => bridge.answerEditor(id, answer));
       }),
     [bridge, changeView],
   );

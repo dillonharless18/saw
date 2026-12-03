@@ -4,7 +4,7 @@ use saw_core::tool_input::{BarsAsked, Fields, read_region};
 use saw_core::{Project, Proposer, Session};
 use serde_json::Value;
 
-use crate::editor::{NO_EDITOR, Seen};
+use crate::editor::{NO_EDITOR, NO_EDITOR_TO_SHOW, Seen};
 use crate::proposing::no_longer_open_told;
 use crate::tools::{Answers, READ_BARS, SawTool, saw_tools, tools};
 
@@ -33,7 +33,7 @@ pub fn answer(session: &mut Session, asked: &Asked) -> Result<String, String> {
     match answering(asked.tool)?.answers {
         Answers::Reads(answer) => answer(session, asked),
         Answers::Changes(answer) => answer(session, asked),
-        Answers::Shows(_) => Err(NO_EDITOR.to_string()),
+        Answers::Shows(_) => Err(NO_EDITOR_TO_SHOW.to_string()),
     }
 }
 

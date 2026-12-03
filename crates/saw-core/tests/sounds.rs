@@ -1,6 +1,6 @@
 mod common;
 
-use common::{new_session, C4, SIXTEENTH, gliding_for, saved_json, summary};
+use common::{C4, SIXTEENTH, gliding_for, new_session, saved_json, summary};
 use saw_core::{
     Command, CommandError, NoteRef, NotesWrite, PADS, Pad, Project, SOUNDS, Session, Sound, TrackId, TrackKind, TrackSetting, Transform,
     TransformError, TransformTarget,

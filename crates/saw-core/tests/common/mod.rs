@@ -244,7 +244,7 @@ pub fn assert_as_before_but_the_id_counter(p: &Project, before: &Project) {
 
 pub const ONE_BEAT_OF_32_16: u64 = 240;
 pub const BAR_OF_32_16: u64 = 32 * ONE_BEAT_OF_32_16;
-pub const TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_999_BARS_OF_32_16: u64 = saw_core::MAX_BARS as u64 * 32;
+pub const TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_MAX_BARS_OF_32_16: u64 = saw_core::MAX_BARS as u64 * 32;
 pub const LOWEST_LOOPED_PITCH: u8 = 36;
 
 pub fn one_beat_clip_of_32_16_looping_to_the_end_of(bars: u32, notes: usize) -> (Project, TrackId) {

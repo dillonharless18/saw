@@ -1,6 +1,6 @@
 mod common;
 
-use common::{BAR, C4, E4, LOWEST_LOOPED_PITCH, QUARTER, TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_999_BARS_OF_32_16, add_sixteenth, four_four_bars_long, one_beat_clip_of_32_16_looping_to_the_end_of, quarter_note, refs};
+use common::{BAR, C4, E4, LOWEST_LOOPED_PITCH, QUARTER, TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_MAX_BARS_OF_32_16, add_sixteenth, four_four_bars_long, one_beat_clip_of_32_16_looping_to_the_end_of, quarter_note, refs};
 use saw_core::{BarsCopy, Clip, ClipId, ClipPlacement, Command, CommandError, CopyError, HeardNote, MAX_BARS, MAX_HEARD_NOTES, NotesWrite, Project, ProjectSettings, Session, TrackId, TransformError, WriteError};
 
 const BARS: u32 = 16;
@@ -244,7 +244,7 @@ fn pitches_named_in_bars_a_loop_only_repeats_are_refused_saying_the_notes_heard_
 }
 
 fn too_many_heard(notes_in_the_clip: u64) -> CommandError {
-    CommandError::TooManyNotesHeard { heard: notes_in_the_clip * TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_999_BARS_OF_32_16 }
+    CommandError::TooManyNotesHeard { heard: notes_in_the_clip * TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_MAX_BARS_OF_32_16 }
 }
 
 fn pitch_name(pitch: u8) -> String {
@@ -299,7 +299,7 @@ fn a_write_refused_for_playing_too_many_notes_says_so_without_naming_a_note() {
 
     assert_eq!(
         refused.to_string(),
-        format!("nothing was written: the project would play {} notes, counting every repeat of a looped clip, and a project plays at most {MAX_HEARD_NOTES}; remove notes from a looped clip, or shorten a loop or the project.", 32 * TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_999_BARS_OF_32_16)
+        format!("nothing was written: the project would play {} notes, counting every repeat of a looped clip, and a project plays at most {MAX_HEARD_NOTES}; remove notes from a looped clip, or shorten a loop or the project.", 32 * TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_MAX_BARS_OF_32_16)
     );
 }
 

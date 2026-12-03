@@ -3,8 +3,8 @@ mod common;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use common::{new_session, 
-    BAR, C4, E4, EIGHTH, TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_999_BARS_OF_32_16, clip_names, four_four, glide_ms_of, gliding_for, one_beat_clip_of_32_16_looping_to_the_end_of, reopened_with_glide_ms, saved_json,
+use common::{
+    BAR, C4, E4, EIGHTH, TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_MAX_BARS_OF_32_16, clip_names, four_four, glide_ms_of, gliding_for, new_session, one_beat_clip_of_32_16_looping_to_the_end_of, reopened_with_glide_ms, saved_json,
     saved_track, summary, track_in,
 };
 use saw_core::storage::{self, StorageError};
@@ -1678,6 +1678,6 @@ fn a_file_whose_loops_play_more_notes_than_a_project_plays_is_damaged_and_one_at
 
     let said = Project::from_file_text(&over.to_file_text()).unwrap_err().to_string();
 
-    assert_eq!(said, format!("it is damaged: its clips play {} notes, counting every repeat, and a project plays at most {MAX_HEARD_NOTES}", 32 * TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_999_BARS_OF_32_16));
+    assert_eq!(said, format!("it is damaged: its clips play {} notes, counting every repeat, and a project plays at most {MAX_HEARD_NOTES}", 32 * TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_MAX_BARS_OF_32_16));
     assert_eq!(Project::from_file_text(&at_the_limit.to_file_text()).unwrap(), at_the_limit);
 }

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { EditCommand, ProjectView } from "../bridge";
 import { expectSetAsideByAnEdit, openBarOneProposal, PROPOSES_BAR_1, respondSettingTheProposalAside } from "../testing/barOneProposal";
-import { blockNamed, blocksInTheStrip, letGoAt, moveThePointerTo, pressInTheStrip, dragInTheStrip } from "../testing/clipStrip";
+import { blockNamed, blocksInTheStrip, dragInTheStrip, letGoAt, moveThePointerTo, pressInTheStrip } from "../testing/clipStrip";
 import { answerDiscardPrompt, discardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";

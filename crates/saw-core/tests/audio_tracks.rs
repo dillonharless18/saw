@@ -1,6 +1,6 @@
 mod common;
 
-use common::{new_session, clips_on_track, refused_changing_nothing, saved_json, track_in, BAR, C4, QUARTER};
+use common::{clips_on_track, new_session, refused_changing_nothing, saved_json, track_in, BAR, C4, QUARTER};
 use saw_core::{
     BarsCopy, ClipChange, Command, NotesWrite, Project, Session, Sound, TrackChange, TrackId, TrackKind, Transform, TransformTarget,
 };

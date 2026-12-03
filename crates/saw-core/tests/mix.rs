@@ -1,6 +1,6 @@
 mod common;
 
-use common::{new_session, C4, SIXTEENTH, four_four, saved_json};
+use common::{C4, SIXTEENTH, four_four, new_session, saved_json};
 use saw_core::{
     Clip, Command, CommandError, MixChange, MixError, Note, NotesWrite, Project, REST_VOLUME, Session, Sound, TrackId, TrackKind,
     TrackSetting,

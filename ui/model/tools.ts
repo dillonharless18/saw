@@ -299,8 +299,9 @@ export function setProjectTool(
       name: "set_project",
       strict: true,
       description:
-        "Change the project's settings: its length in bars, the bars the cycle plays (or the beats of them), the tempo, the key and the master volume. Give the ones " +
-        `to change and 0 for the rest ("${UNCHANGED}" for the key, ${LEAVE_VOLUME} for the master volume); any combination in one call is one step for the user to undo. ` +
+        "Change the project's settings: its length in bars, the bars the cycle plays (or the beats of them), whether the cycle is on, the tempo, " +
+        `the key and the master volume. Give the ones to change and 0 for the rest ("${UNCHANGED}" for the cycle switch and the key, ` +
+        `${LEAVE_VOLUME} for the master volume); any combination in one call is one step for the user to undo. ` +
         "It takes effect at once (it is not a proposal): the user hears it, sees what changed in the chat, " +
         "and can undo it there. Length, then cycle, then tempo are applied in that order, so the cycle may " +
         "name bars that only exist at the new length. Shortening the project hides the notes beyond the new " +
@@ -335,6 +336,13 @@ export function setProjectTool(
               "The last beat of cycle_end_bar the cycle plays, inclusive, counted the same way, or 0 to play the whole bar. " +
               "Only with the cycle bars.",
           },
+          cycle: {
+            type: "string",
+            enum: [...SWITCH],
+            description:
+              `"off" to turn the cycle off, so that play runs from the playhead to the end of the project and stops; "on" to turn it ` +
+              `back on, so that play goes round the cycle's bars; "${UNCHANGED}" to leave it.`,
+          },
           tempo_bpm: {
             type: "number",
             description:
@@ -362,7 +370,7 @@ export function setProjectTool(
               "Only when the user asks for the whole song to be quieter, never to fix one track.",
           },
         },
-        required: ["length_bars", "cycle_start_bar", "cycle_end_bar", "cycle_start_beat", "cycle_end_beat", "tempo_bpm", "key_root", "key_scale", "master_volume"],
+        required: ["length_bars", "cycle_start_bar", "cycle_end_bar", "cycle_start_beat", "cycle_end_beat", "cycle", "tempo_bpm", "key_root", "key_scale", "master_volume"],
         additionalProperties: false,
       },
     },

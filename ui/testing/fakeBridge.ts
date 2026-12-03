@@ -169,6 +169,7 @@ export const emptyProject: ProjectView = {
   lengthBars: FAKE_PROJECT_BARS,
   lengthTicks: FAKE_PROJECT_BARS * FAKE_TICKS_PER_BAR,
   cycleRange: { startTick: 0, endTick: FAKE_PROJECT_BARS * FAKE_TICKS_PER_BAR },
+  cycleOn: true,
   key: null,
   tracks: [track(1, "Synth")],
   othersShown: true,
@@ -477,12 +478,15 @@ const copyWrite = (copy: BarsCopy, track: string, into: number | null): NotesWri
   summary: copy.summary,
 });
 
+const onOrOff = (on: boolean) => (on ? "on" : "off");
+
 export const settingsAsked = (changed: Partial<ProjectSettings>): ProjectSettings => ({
   lengthBars: null,
   cycleStartBar: null,
   cycleEndBar: null,
   cycleStartBeat: null,
   cycleEndBeat: null,
+  cycleOn: null,
   tempoBpm: null,
   key: null,
   clearKey: false,
@@ -493,6 +497,7 @@ export const settingsAsked = (changed: Partial<ProjectSettings>): ProjectSetting
 const COMMANDS_THE_CORE_KEEPS_A_PROPOSAL_FOR: ReadonlySet<EditCommand["type"]> = new Set([
   "setLength",
   "setCycle",
+  "setCycling",
   "setKey",
   "renameTrack",
   "setTrackSound",
@@ -861,6 +866,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (setsACycle(settings)) {
         changes.push(cycleLine(settings));
         after = { ...after, cycleRange: cycleRangeOf(settings, after) };
+      }
+      if (settings.cycleOn !== null && settings.cycleOn !== after.cycleOn) {
+        changes.push(`Cycle ${onOrOff(after.cycleOn)} → ${onOrOff(settings.cycleOn)}`);
+        after = { ...after, cycleOn: settings.cycleOn };
       }
       if (settings.tempoBpm !== null) {
         changes.push(`Tempo ${after.tempoBpm} → ${settings.tempoBpm} bpm`);

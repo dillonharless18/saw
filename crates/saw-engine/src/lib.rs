@@ -302,7 +302,7 @@ impl Sequence {
     }
 
     pub fn from_project_with_audio(project: &Project, sample_rate: u32, regions: &[AudioRegion]) -> Self {
-        Self::from_project_cycling(project, sample_rate, regions, Cycling::On)
+        Self::from_project_cycling(project, sample_rate, regions, project.cycling())
     }
 
     pub fn from_project_cycling(project: &Project, sample_rate: u32, regions: &[AudioRegion], cycling: Cycling) -> Self {

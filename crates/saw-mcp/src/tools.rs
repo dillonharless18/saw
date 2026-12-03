@@ -87,8 +87,8 @@ an open proposal stays open unless this says otherwise. Change it only when the 
 
 fn set_project_says() -> String {
     format!(
-        "Change the project's settings: its length in bars, the bars the cycle plays (or beats of them), the tempo and \
-         the key. Give only the ones to change; together they are one step for the user to undo. Length, then cycle, then \
+        "Change the project's settings: its length in bars, the bars the cycle plays (or beats of them), whether the \
+         cycle is on, the tempo and the key. Give only the ones to change; together they are one step for the user to undo. Length, then cycle, then \
          tempo apply in that order, so the cycle may name bars that only exist at the new length. Shortening the project \
          hides the notes past its new end without deleting them, and sets aside an open proposal that reaches past it; \
          lengthening brings them back and adds no clip. The key is a guide (its notes are marked in the editor) and \
@@ -231,6 +231,7 @@ fn settings_fields() -> Arc<JsonObject> {
             "cycle_end_bar": whole_from_one("The cycle's last bar, included."),
             "cycle_start_beat": whole_from_one("With the cycle bars: the beat of cycle_start_bar the cycle starts on, counted as the meter counts beats. Left out, it starts at the bar line."),
             "cycle_end_beat": whole_from_one("With the cycle bars: the last beat of cycle_end_bar the cycle plays, included. Left out, it plays the whole bar."),
+            "cycle": { "type": "boolean", "description": "true to turn the cycle on, false to turn it off, so that play runs from the playhead to the end of the project and stops." },
             "tempo_bpm": { "type": "number", "description": "The new tempo in quarter notes a minute. Fractions are allowed." },
             "key_root": { "type": "string", "enum": roots, "description": "The key's root, with sharps (A# for B flat), with key_scale; or \"none\" alone to take the project out of its key." },
             "key_scale": { "type": "string", "enum": scales, "description": "The key's scale, with a key_root note." }

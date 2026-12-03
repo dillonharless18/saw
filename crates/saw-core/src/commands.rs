@@ -3,7 +3,7 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::{
-    Clip, ClipAt, ClipId, ClipPlacement, Key, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, Track, TrackId, TrackKind,
+    Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Project, Sound, Track, TrackId, TrackKind,
     clip_name, clip_spans, in_order, track_name,
 };
 use crate::glide::{GlideTime, MAX_GLIDE_MS};
@@ -92,6 +92,9 @@ pub enum Command {
         start_tick: u64,
         end_tick: u64,
     },
+    SetCycling {
+        cycling: Cycling,
+    },
     RestoreExtent {
         bars: u32,
         loop_range: (u64, u64),
@@ -147,6 +150,7 @@ impl Command {
     pub(crate) fn leaves_the_notes_alone(&self) -> bool {
         match self {
             Command::SetLoop { .. }
+            | Command::SetCycling { .. }
             | Command::SetTempo { .. }
             | Command::SetMasterVolume { .. }
             | Command::SetLength { .. }
@@ -875,6 +879,7 @@ impl Project {
             Command::RestoreClips { tracks, clips } => self.restore_clips(tracks, clips),
             Command::SetKey { key } => self.set_key(key),
             Command::SetLoop { start_tick, end_tick } => self.change_cycle(start_tick, end_tick),
+            Command::SetCycling { cycling } => Ok((Vec::new(), self.set_cycling(cycling))),
             Command::RestoreExtent {
                 bars,
                 loop_range,
@@ -1591,6 +1596,11 @@ impl Project {
         Ok((Vec::new(), inverse))
     }
 
+    fn set_cycling(&mut self, cycling: Cycling) -> Command {
+        let was = std::mem::replace(&mut self.cycling, cycling);
+        Command::SetCycling { cycling: was }
+    }
+
     pub(crate) fn apply_in_a_run(&mut self, command: Command, lookup: &mut Option<ClipLookup>) -> Result<Applied, CommandError> {
         match command {
             Command::AddNote {
@@ -1823,6 +1833,7 @@ impl Project {
         match command {
             Command::SetLength { bars } => *bars == self.length_bars,
             Command::SetLoop { start_tick, end_tick } => (*start_tick, *end_tick) == self.loop_range,
+            Command::SetCycling { cycling } => *cycling == self.cycling,
             Command::SetTempo { bpm } => *bpm == self.tempo_bpm,
             Command::SetMasterVolume { percent } => *percent == self.master_volume(),
             Command::SetKey { key } => *key == self.key,

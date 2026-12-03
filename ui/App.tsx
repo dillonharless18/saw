@@ -193,6 +193,20 @@ function PlayControls({ transport, onToggle, onRecord }: { transport: TransportV
   );
 }
 
+function CycleSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      className="quiet toolbar-switch"
+      aria-pressed={on}
+      title={on ? "Cycle on: play goes round the cycle's bars (C)" : "Cycle off: play runs from the playhead to the end of the project (C)"}
+      onClick={onToggle}
+    >
+      Cycle
+    </button>
+  );
+}
+
 function SelectedCount({ count }: { count: number }) {
   if (count === 0) return null;
   return (
@@ -628,6 +642,9 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge, askToDiscard, askingIsOn],
   );
   const edit = useCallback((command: EditCommand) => show(handStep(commandStep(command))), [handStep, show]);
+  const toggleCycle = useCallback(() => {
+    if (whole) edit({ type: "setCycling", on: !whole.cycleOn });
+  }, [whole, edit]);
   const undoStep = useCallback((step: number) => show(handStep({ type: "undoStep", step })), [handStep, show]);
 
   const addTrack = useCallback(
@@ -1038,6 +1055,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       togglePencil,
       pencilOff: () => setPencil(false),
       togglePlayback: () => toggle(),
+      toggleCycle,
       record: () => record(),
     };
     function onKeyDown(event: KeyboardEvent) {
@@ -1066,6 +1084,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   }, [
     handStep,
     toggle,
+    toggleCycle,
     record,
     recording,
     edit,
@@ -1125,6 +1144,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         }}
       >
         <PlayControls transport={transport} onToggle={toggle} onRecord={record} />
+        {whole && <CycleSwitch on={whole.cycleOn} onToggle={toggleCycle} />}
         {whole && (
           <RecordInputControls bridge={bridge} whole={whole} shownTrack={shownTrack} onDrumTrack={onDrumTrack} onPickInput={pickRecordInput} onSetKeySnap={setKeySnap} />
         )}

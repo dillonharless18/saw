@@ -4,7 +4,7 @@ use std::ops::{Range, RangeInclusive};
 
 use crate::repeats::reaches_into;
 
-use crate::{ClipId, Key, MASTER_AT_REST, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Position, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
+use crate::{ClipId, Cycling, Key, MASTER_AT_REST, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Position, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -240,6 +240,13 @@ fn track_heading(track: &Track, scope: &str, notes: usize) -> String {
     format!("Track {}{sound}{scope}: {}\n", quoted_name(&track.name), count(notes))
 }
 
+fn when_the_cycle_is_off(cycling: Cycling) -> &'static str {
+    match cycling {
+        Cycling::On => "",
+        Cycling::Off => ", turned off, so play runs from the playhead to the end of the project",
+    }
+}
+
 fn beat_unless_a_quarter(ts: TimeSignature) -> String {
     match ts.denominator {
         4 => String::new(),
@@ -366,7 +373,7 @@ impl Key {
     }
 }
 
-pub(crate) type SettingsInWords = [SettingInWords; 5];
+pub(crate) type SettingsInWords = [SettingInWords; 6];
 
 impl SettingInWords {
     pub(crate) fn changed_to(&self, after: &SettingInWords) -> String {
@@ -390,6 +397,11 @@ impl Project {
             SettingInWords {
                 name: "Cycle",
                 value: self.cycle_in_words(),
+                unit: "",
+            },
+            SettingInWords {
+                name: "Cycle",
+                value: self.cycling.in_words().to_string(),
                 unit: "",
             },
             SettingInWords {
@@ -516,13 +528,14 @@ impl Project {
     fn facts(&self) -> String {
         let ts = self.time_signature;
         format!(
-            "{LEGEND}\nTempo {} bpm, time signature {}/{}{}. Cycle: {} up to {}. {} The project is {} long. {}{}\n",
+            "{LEGEND}\nTempo {} bpm, time signature {}/{}{}. Cycle: {} up to {}{}. {} The project is {} long. {}{}\n",
             self.tempo_bpm,
             ts.numerator,
             ts.denominator,
             beat_unless_a_quarter(ts),
             self.position_at(self.loop_range.0),
             self.position_at(self.loop_range.1),
+            when_the_cycle_is_off(self.cycling),
             self.where_notes_sound(),
             bars_long(self.length_bars),
             key_in_words(self.key),

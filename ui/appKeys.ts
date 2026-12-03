@@ -82,6 +82,7 @@ export type KeyAction =
   | { type: "togglePencil" }
   | { type: "pencilOff" }
   | { type: "togglePlayback" }
+  | { type: "toggleCycle" }
   | { type: "record" };
 
 export interface KeyOutcome {
@@ -306,6 +307,7 @@ const APP_PLAIN_LETTERS = new Map<string, Rule>([
   ["f", (press) => takenOnce(press, { type: "fit" })],
   ["a", (press, state) => (state.proposal ? takenOnce(press, { type: "hear", side: otherSide(state.proposal.hearing) }) : NEXT_RULE)],
   ["p", (press) => (press.shiftKey ? NEXT_RULE : takenOnce(press, { type: "togglePencil" }))],
+  ["c", (press) => (press.shiftKey ? NEXT_RULE : takenOnce(press, { type: "toggleCycle" }))],
   ["r", (press, state) => (press.shiftKey ? NEXT_RULE : state.recording ? taken(null) : takenOnce(press, { type: "record" }))],
 ]);
 

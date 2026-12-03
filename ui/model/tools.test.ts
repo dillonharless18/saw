@@ -256,6 +256,34 @@ describe("the set_project tool", () => {
     expect(cycles).toEqual([{ startTick: 1_920, endTick: 7_680 }]);
   });
 
+  it("turns the cycle off with cycle \"off\" and on with \"on\", and says so", async () => {
+    const bridge = createFakeBridge();
+    const tool = setProjectTool(bridge, () => {});
+
+    expect(await tool.run({ ...NOTHING, cycle: "off" })).toBe("Done: Cycle on → off.");
+    expect(await tool.run({ ...NOTHING, cycle: "on" })).toBe("Done: Cycle off → on.");
+
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ cycleOn: false }), settingsAsked({ cycleOn: true })]);
+  });
+
+  it("leaves the cycle as it is with cycle \"unchanged\"", async () => {
+    const bridge = createFakeBridge();
+    const tool = setProjectTool(bridge, () => {});
+
+    await tool.run({ ...NOTHING, cycle: "unchanged", tempo_bpm: 100 });
+
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ tempoBpm: 100 })]);
+  });
+
+  it("refuses a cycle that is not on, off or unchanged, and refuses \"unchanged\" alone, without the core acting on it", async () => {
+    const bridge = createFakeBridge();
+    const tool = setProjectTool(bridge, () => {});
+
+    await expect(tool.run({ ...NOTHING, cycle: "sometimes" })).rejects.toThrow(/^INVALID_INPUT: set_project needs .*cycle \("on" or "off"\)/);
+    await expect(tool.run({ ...NOTHING, cycle: "unchanged" })).rejects.toThrow("INVALID_INPUT");
+    expect(bridge.settingsCalls).toEqual([]);
+  });
+
   it("refuses a beat given with both cycle bars 0, without the core acting on it", async () => {
     const bridge = createFakeBridge();
     const tool = setProjectTool(bridge, () => {});
@@ -289,7 +317,7 @@ describe("the set_project tool", () => {
   it("has a schema strict tool use accepts", () => {
     const { inputSchema } = setProjectTool(createFakeBridge(), () => {}).spec;
     expect(inputSchema).toMatchObject({
-      required: ["length_bars", "cycle_start_bar", "cycle_end_bar", "cycle_start_beat", "cycle_end_beat", "tempo_bpm", "key_root", "key_scale", "master_volume"],
+      required: ["length_bars", "cycle_start_bar", "cycle_end_bar", "cycle_start_beat", "cycle_end_beat", "cycle", "tempo_bpm", "key_root", "key_scale", "master_volume"],
       additionalProperties: false,
     });
   });

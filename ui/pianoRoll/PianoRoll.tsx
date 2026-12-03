@@ -9,6 +9,7 @@ import { cursorAt } from "./cursor";
 import { dragEffect, gestureOutcome, isEmptyGridGesture, pressOutcome, type Drag, type DragEffect, type PressOutcome } from "./editing";
 import {
   gridPoint as pointOnGrid,
+  playRange,
   reachableTick,
   rollRows,
   rowsFor,
@@ -306,7 +307,7 @@ export function PianoRoll({
   }
 
   function seekWithinReach(tick: number) {
-    onSeek(reachableTick(tick, project.cycleRange));
+    onSeek(reachableTick(tick, playRange(project)));
   }
 
   function setCycle({ startTick, endTick }: TickRange) {

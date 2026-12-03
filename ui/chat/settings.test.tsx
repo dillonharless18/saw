@@ -81,6 +81,22 @@ describe("a change of key Claude makes", () => {
   });
 });
 
+describe("Claude turning the cycle off", () => {
+  it("turns it off at once, with a card, and the Cycle button shows it off", async () => {
+    const cycleOff: Script[] = [asks(settingsCall("c1", { cycle: "off" })), says("The cycle is off now.")];
+    const { bridge, provider, user } = await renderApp(cycleOff);
+    expect(screen.getByRole("button", { name: "Cycle" }).getAttribute("aria-pressed")).toBe("true");
+
+    await askClaude(user, "turn the cycle off", "The cycle is off now.");
+
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ cycleOn: false })]);
+    expect(within(await card()).getByText("Cycle on → off")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Cycle" }).getAttribute("aria-pressed")).toBe("false");
+    const offered = offeredTool(provider.requests[0], "set_project").inputSchema as { properties: { cycle: { type: unknown; enum: unknown[] } } };
+    expect(offered.properties.cycle).toMatchObject({ type: "string", enum: ["on", "off", "unchanged"] });
+  });
+});
+
 describe("Claude taking the project out of its key", () => {
   it("clears it at once, with a card, and the Scale menu goes", async () => {
     const outOfKey: Script[] = [asks(settingsCall("k2", { key_root: "none", key_scale: "unchanged" })), says("No key now.")];
@@ -313,6 +329,12 @@ describe("what Claude can do to the project", () => {
     expect(SYSTEM_PROMPT).toContain("its length in bars, the bars the cycle plays, the tempo and the key with the set_project tool");
     expect(SYSTEM_PROMPT).toContain("The cycle is given as bars, first and last, both included, and it can be set in beats");
     expect(SYSTEM_PROMPT).not.toMatch(/bars that loop|the loop\b|, loop,/i);
+  });
+
+  it("is told what turning the cycle off does, that the context says when it is off, and to do it only when asked", () => {
+    expect(SYSTEM_PROMPT).toContain('The cycle can also be turned off, with cycle "off", and back on, with "on"');
+    expect(SYSTEM_PROMPT).toContain("while it is off, play runs from the playhead to the end of the project and stops there");
+    expect(SYSTEM_PROMPT).toContain("<project_context> says when it is off. Turn it off or on only when the user asks");
   });
 
   it("is told to make the project longer before writing past its end, and that lengthening makes no clip", () => {

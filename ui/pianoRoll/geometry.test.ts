@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { cursorAt, PENCIL_CURSOR } from "./cursor";
 import {
   fitViewport,
+  playRange,
   reachableTick,
   rollRows,
   rowsFor,
@@ -379,6 +380,15 @@ describe("a seek and the cycle", () => {
   it("goes to the cycle's start from at or past its end, where the engine would play from at once", () => {
     expect(reachableTick(4_800, cycle)).toBe(960);
     expect(reachableTick(7_000, cycle)).toBe(960);
+  });
+
+  it("reaches anywhere in the project with the cycle off, and its start from at or past the project's end", () => {
+    const project = { cycleRange: cycle, lengthTicks: 15_360 };
+    expect(playRange({ ...project, cycleOn: true })).toEqual(cycle);
+    const off = playRange({ ...project, cycleOn: false });
+    expect(off).toEqual({ startTick: 0, endTick: 15_360 });
+    expect(reachableTick(7_000, off)).toBe(7_000);
+    expect(reachableTick(15_360, off)).toBe(0);
   });
 
   it("is the same cycle only when both ends match", () => {

@@ -53,6 +53,7 @@ export interface ProjectView {
   lengthBars: number;
   lengthTicks: Tick;
   cycleRange: { startTick: Tick; endTick: Tick };
+  cycleOn: boolean;
   key: KeyView | null;
   tracks: TrackView[];
   othersShown: boolean;
@@ -145,6 +146,7 @@ export interface ProjectSettings {
   cycleEndBar: number | LeftAsItIs;
   cycleStartBeat: number | LeftAsItIs;
   cycleEndBeat: number | LeftAsItIs;
+  cycleOn: boolean | LeftAsItIs;
   tempoBpm: number | LeftAsItIs;
   key: KeyChoice | LeftAsItIs;
   clearKey: boolean;
@@ -405,6 +407,7 @@ export type EditCommand =
   | { type: "setVelocities"; notes: (NoteRef & { velocity: Velocity })[] }
   | { type: "setLength"; bars: number }
   | { type: "setCycle"; startTick: Tick; endTick: Tick }
+  | { type: "setCycling"; on: boolean }
   | { type: "setKey"; key: KeyChoice | null }
   | { type: "renameTrack"; trackId: TrackId; name: string }
   | { type: "setTrackSound"; trackId: TrackId; sound: Sound }

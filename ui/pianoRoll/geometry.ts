@@ -341,4 +341,8 @@ export function reachableTick(tick: number, cycle: TickRange): number {
   return tick < cycle.endTick ? tick : cycle.startTick;
 }
 
+export function playRange({ cycleOn, cycleRange, lengthTicks }: { cycleOn: boolean; cycleRange: TickRange; lengthTicks: number }): TickRange {
+  return cycleOn ? cycleRange : { startTick: 0, endTick: lengthTicks };
+}
+
 export const barLineAtOrBefore = (tick: number, ticksPerBar: number) => Math.floor(tick / ticksPerBar) * ticksPerBar;

@@ -269,6 +269,14 @@ fn with_the_cycle_on_a_sequence_is_the_one_built_as_before() {
 }
 
 #[test]
+fn a_project_with_its_cycle_turned_off_is_played_with_the_cycle_off() {
+    let mut project = a_note_in_bar_3_held_to_the_end();
+    project.apply(Command::SetCycling { cycling: Cycling::Off }).expect("the cycle can be turned off");
+
+    assert_eq!(Sequence::from_project(&project, SAMPLE_RATE), with_the_cycle_off(&project, &[]));
+}
+
+#[test]
 fn with_the_cycle_on_playback_still_wraps_at_the_cycles_end() {
     let project = a_note_in_bar_3_held_to_the_end();
     let (mut handle, mut processor) = engine_with(Sequence::from_project_cycling(&project, SAMPLE_RATE, &[], Cycling::On));

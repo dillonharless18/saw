@@ -15,7 +15,7 @@ use crate::proposer::{Became, LastProposal, Proposer};
 use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
 use crate::notation::{AN_AUDIO_TRACK, SettingsInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
 use crate::{
-    AUDIO_WORD, Changed, ClipId, ClipPlacement, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Position, Project, RegionError, RepeatsHeard, SOUNDS, Sound,
+    AUDIO_WORD, Changed, ClipId, ClipPlacement, Cycling, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Position, Project, RegionError, RepeatsHeard, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId, TrackKind,
     TrackSetting, Transform, TransformError, TransformTarget, track_name,
 };
@@ -640,6 +640,7 @@ impl std::error::Error for WriteError {}
 pub struct ProjectSettings {
     pub length_bars: Option<u32>,
     pub cycle: Option<CycleAsked>,
+    pub cycling: Option<Cycling>,
     pub tempo_bpm: Option<f64>,
     pub key: Option<KeyChange>,
     pub master_volume: Option<u8>,
@@ -647,7 +648,7 @@ pub struct ProjectSettings {
 
 impl ProjectSettings {
     fn asks_nothing(&self) -> bool {
-        self.length_bars.is_none() && self.cycle.is_none() && self.tempo_bpm.is_none() && self.key.is_none() && self.master_volume.is_none()
+        self.length_bars.is_none() && self.cycle.is_none() && self.cycling.is_none() && self.tempo_bpm.is_none() && self.key.is_none() && self.master_volume.is_none()
     }
 }
 
@@ -1694,10 +1695,11 @@ impl Session {
         let length = settings.length_bars.map(length_that_will_stand).transpose()?;
         let length_after = settings.length_bars.unwrap_or(self.project.length_bars());
         let cycle = settings.cycle.map(|asked| self.cycle_command(asked, length_after)).transpose()?;
+        let cycling = settings.cycling.map(|cycling| Command::SetCycling { cycling });
         let tempo = settings.tempo_bpm.map(|bpm| Command::SetTempo { bpm });
         let key = settings.key.map(|change| Command::SetKey { key: change.key() });
         let master = settings.master_volume.map(|percent| Command::SetMasterVolume { percent });
-        Ok([length, cycle, tempo, key, master].into_iter().flatten().collect())
+        Ok([length, cycle, cycling, tempo, key, master].into_iter().flatten().collect())
     }
 
     fn cycle_command(&self, cycle: CycleAsked, length_bars: u32) -> Result<Command, SettingsError> {

@@ -132,7 +132,7 @@ fn set_project_reads_the_settings_named_the_rest_left_alone() {
     assert_eq!(
         asked("set_project", json!({ "tempo_bpm": 96.5, "key_root": "F#", "key_scale": "dorian" })),
         json!({
-            "lengthBars": null, "cycleStartBar": null, "cycleEndBar": null, "cycleStartBeat": null, "cycleEndBeat": null,
+            "lengthBars": null, "cycleStartBar": null, "cycleEndBar": null, "cycleStartBeat": null, "cycleEndBeat": null, "cycleOn": null,
             "tempoBpm": 96.5, "key": { "root": 6, "scale": "dorian" }, "clearKey": false, "masterVolume": null
         })
     );
@@ -152,12 +152,19 @@ fn set_project_reads_the_master_volume_alone_as_asking_for_something_and_minus_1
 }
 
 #[test]
+fn set_project_reads_the_cycle_turned_on_or_off_alone() {
+    assert_eq!(asked("set_project", json!({ "cycle": false }))["cycleOn"], json!(false));
+    assert_eq!(asked("set_project", json!({ "cycle": true }))["cycleOn"], json!(true));
+    assert_eq!(asked("set_project", json!({ "cycle": null, "tempo_bpm": 90 }))["cycleOn"], json!(null));
+}
+
+#[test]
 fn set_project_refuses_asking_for_nothing_a_flat_or_beats_without_their_bars() {
     let words = "INVALID_INPUT: set_project needs at least one of length_bars (a whole number from 1), cycle_start_bar with cycle_end_bar \
 (whole numbers from 1, both or neither; with them, cycle_start_beat and cycle_end_beat, whole numbers from 1, for a cycle that starts or ends inside a bar), \
-tempo_bpm (a number), the key (key_root, one of C C# D D# E F F# G G# A A# B, with key_scale; or key_root \"none\" with key_scale \"unchanged\") \
-and master_volume (a whole number from 0 to 100); 0 leaves a setting alone, \"unchanged\" leaves the key alone, and -1 the master volume. Got ";
-    for fields in [json!({}), json!({ "key_root": "Bb", "key_scale": "major" }), json!({ "cycle_start_beat": 2 })] {
+cycle (\"on\" or \"off\"), tempo_bpm (a number), the key (key_root, one of C C# D D# E F F# G G# A A# B, with key_scale; or key_root \"none\" with key_scale \"unchanged\") \
+and master_volume (a whole number from 0 to 100); 0 leaves a setting alone, \"unchanged\" leaves the cycle or the key alone, and -1 the master volume. Got ";
+    for fields in [json!({}), json!({ "key_root": "Bb", "key_scale": "major" }), json!({ "cycle_start_beat": 2 }), json!({ "cycle": "sometimes" })] {
         assert_eq!(refusal("set_project", fields.clone()), format!("{words}{fields}"));
     }
 }

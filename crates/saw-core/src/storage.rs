@@ -9,7 +9,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
 use crate::{
-    AudioSource, Clip, ClipContent, ClipId, ClipPlacement, GlideTime, Key, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
+    AudioSource, Clip, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Key, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
     MASTER_AT_REST, PADS, Pad, Project, REST_VOLUME, RecordInput, Sound, TimeSignature, Track, TrackId, TrackKind,
 };
 
@@ -63,6 +63,8 @@ struct ProjectFile {
     length_bars: u32,
     #[serde(rename = "loop")]
     loop_range: LoopFile,
+    #[serde(default = "on_unless_turned_off", skip_serializing_if = "is_on")]
+    cycle_on: bool,
     #[serde(default)]
     key: Option<KeyFile>,
     #[serde(default = "on_unless_turned_off")]
@@ -122,6 +124,10 @@ struct TrackFile {
 
 fn is_off(on: &bool) -> bool {
     !on
+}
+
+fn is_on(on: &bool) -> bool {
+    *on
 }
 
 fn records_keys(input: &RecordInput) -> bool {
@@ -251,6 +257,7 @@ impl Project {
             time_signature: self.time_signature.into(),
             length_bars: self.length_bars,
             loop_range: self.loop_range.into(),
+            cycle_on: self.cycling.is_on(),
             key: self.key.map(KeyFile::from),
             others_shown: self.others_shown,
             record_input: self.record_input,
@@ -715,6 +722,7 @@ impl ProjectFile {
             tracks,
             length_bars: self.length_bars,
             loop_range,
+            cycling: Cycling::on_if(self.cycle_on),
             key,
             others_shown: self.others_shown,
             record_input: self.record_input,

@@ -16,7 +16,8 @@
       "key_root": "unchanged",
       "key_scale": "unchanged",
       "master_volume": -1
-    }
+    },
+    "switches": ["cycle"]
   },
   "change_track": { "unused": { "track": "", "name": "", "sound": "none" } },
   "change_clip": {

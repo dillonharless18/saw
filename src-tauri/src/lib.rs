@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use saw_core::{
-    BringBackError, Changed, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, SCALES, SOUNDS, Session, Sound, TrackKind,
+    BringBackError, Changed, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Cycling, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, SCALES, SOUNDS, Session, Sound, TrackKind,
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
@@ -64,6 +64,7 @@ struct ProjectView {
     length_bars: u32,
     length_ticks: u64,
     cycle_range: TickRange,
+    cycle_on: bool,
     key: Option<KeyView>,
     tracks: Vec<TrackView>,
     others_shown: bool,
@@ -548,6 +549,7 @@ impl ProjectView {
                 start_tick,
                 end_tick,
             },
+            cycle_on: project.cycling().is_on(),
             key: project.key().map(Into::into),
             tracks: project.tracks().iter().map(|track| TrackView::of(project, track)).collect(),
             others_shown: project.others_shown(),
@@ -649,6 +651,9 @@ enum CommandDto {
         start_tick: u64,
         end_tick: u64,
     },
+    SetCycling {
+        on: bool,
+    },
     SetTempo {
         bpm: f64,
     },
@@ -749,6 +754,7 @@ impl TryFrom<CommandDto> for Command {
             },
             CommandDto::SetLength { bars } => Command::SetLength { bars },
             CommandDto::SetCycle { start_tick, end_tick } => Command::SetLoop { start_tick, end_tick },
+            CommandDto::SetCycling { on } => Command::SetCycling { cycling: Cycling::on_if(on) },
             CommandDto::SetTempo { bpm } => Command::SetTempo { bpm },
             CommandDto::SetMasterVolume { percent } => Command::SetMasterVolume { percent },
             CommandDto::RenameTrack { track_id, name } => Command::RenameTrack {
@@ -852,7 +858,7 @@ fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBu
     state.keys.take_ended();
     voice.drop_the_take();
     engine.stop();
-    engine.load(Sequence::from_project(&session.audible(), state.sample_rate));
+    engine.load(sequence_of(&session, state.sample_rate));
     engine.seek(0);
     Ok(ProjectView::of(&session))
 }
@@ -915,8 +921,12 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     Ok(menu)
 }
 
+fn sequence_of(session: &Session, sample_rate: u32) -> Sequence {
+    Sequence::from_project(&session.audible(), sample_rate)
+}
+
 fn play_session(state: &AppState, session: &Session) -> Result<(), String> {
-    lock(&state.engine, "engine")?.load(Sequence::from_project(&session.audible(), state.sample_rate));
+    lock(&state.engine, "engine")?.load(sequence_of(session, state.sample_rate));
     Ok(())
 }
 
@@ -1396,6 +1406,8 @@ mod tests {
                 end_tick: 7680,
             })
         );
+        assert_eq!(edit(r#"{"type":"setCycling","on":false}"#), Ok(Command::SetCycling { cycling: Cycling::Off }));
+        assert_eq!(edit(r#"{"type":"setCycling","on":true}"#), Ok(Command::SetCycling { cycling: Cycling::On }));
         assert_eq!(edit(r#"{"type":"setTempo","bpm":92.5}"#), Ok(Command::SetTempo { bpm: 92.5 }));
         assert_eq!(
             edit(r#"{"type":"renameTrack","trackId":3,"name":"Lead"}"#),
@@ -1555,12 +1567,24 @@ mod tests {
     }
 
     #[test]
+    fn turning_the_cycle_off_loads_the_engine_with_the_cycle_off() {
+        let mut session = demo_session();
+        assert!(ProjectView::of(&session).cycle_on);
+
+        session.edit(vec![edit(r#"{"type":"setCycling","on":false}"#).unwrap()]).unwrap();
+
+        let rate = 48_000;
+        assert_eq!(sequence_of(&session, rate), Sequence::from_project_cycling(&session.audible(), rate, &[], Cycling::Off));
+        assert!(!ProjectView::of(&session).cycle_on);
+    }
+
+    #[test]
     fn the_pages_words_for_a_project_are_the_ones_written_here() {
         let project = page_json(ProjectView::of(&demo_session()));
         assert_eq!(
             keys_of(&project),
             [
-                "cycleRange", "doneSteps", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterVolume", "notes", "othersShown", "pads", "proposal",
+                "cycleOn", "cycleRange", "doneSteps", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterVolume", "notes", "othersShown", "pads", "proposal",
                 "recordInput", "redoStep", "repeats", "restVolume", "setAside", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "trackId",
                 "tracks", "unsaved",
             ]

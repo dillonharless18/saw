@@ -531,6 +531,7 @@ pub struct Project {
     tracks: Vec<Track>,
     length_bars: u32,
     loop_range: (u64, u64),
+    cycling: Cycling,
     key: Option<Key>,
     others_shown: bool,
     record_input: RecordInput,
@@ -549,6 +550,7 @@ impl Project {
             tracks: Vec::new(),
             length_bars: DEFAULT_BARS as u32,
             loop_range: (0, 0),
+            cycling: Cycling::On,
             key: None,
             others_shown: true,
             record_input: RecordInput::Keys,
@@ -589,6 +591,10 @@ impl Project {
 
     pub fn loop_range(&self) -> (u64, u64) {
         self.loop_range
+    }
+
+    pub fn cycling(&self) -> Cycling {
+        self.cycling
     }
 
     pub fn set_loop(&mut self, start_tick: u64, end_tick: u64) {

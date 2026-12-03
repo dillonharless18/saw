@@ -904,6 +904,7 @@ mod tests {
             Ok(ProjectSettings {
                 length_bars: Some(8),
                 cycle: Some(CycleAsked::bars(1, 4)),
+                cycling: None,
                 tempo_bpm: Some(90.0),
                 key: Some(KeyChange::Set(Key::named(9, "minor").unwrap())),
                 master_volume: None,

@@ -763,7 +763,7 @@ pub(crate) struct Making {
     pub(crate) cuts: Vec<Cut>,
 }
 
-struct CutOn {
+struct TrackCut {
     new_ids: Vec<ClipId>,
     parts_after: Vec<ClipId>,
     placements: Vec<ClipPlacement>,
@@ -1272,12 +1272,12 @@ impl Project {
         Ok((0..count).map(|_| ClipId(self.fresh_id())).collect())
     }
 
-    fn cut_on(&mut self, track: TrackId, cuts: &[Cut], new_clips: usize) -> Result<CutOn, CommandError> {
+    fn cut_on(&mut self, track: TrackId, cuts: &[Cut], new_clip_count: usize) -> Result<TrackCut, CommandError> {
         let index = self.track_index(track)?;
-        let mut new_ids = self.fresh_clip_ids(new_clips + parts_added(cuts))?;
-        let parts_after = new_ids.split_off(new_clips);
+        let mut new_ids = self.fresh_clip_ids(new_clip_count + parts_added(cuts))?;
+        let parts_after = new_ids.split_off(new_clip_count);
         let (placements, clips) = self.after_cuts(&self.tracks[index], cuts, parts_after.clone());
-        Ok(CutOn { new_ids, parts_after, placements, clips })
+        Ok(TrackCut { new_ids, parts_after, placements, clips })
     }
 
     fn after_cuts(&self, track: &Track, cuts: &[Cut], parts_after: Vec<ClipId>) -> (Vec<ClipPlacement>, Vec<MaybeClipAt>) {

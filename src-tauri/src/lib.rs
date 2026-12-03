@@ -798,6 +798,10 @@ struct EditResult {
     notes: Vec<NoteRefDto>,
 }
 
+pub(crate) fn track_of(project: &Project, track: TrackId) -> Option<&Track> {
+    project.tracks().iter().find(|there| there.id == track)
+}
+
 fn lock<'a, T>(mutex: &'a Mutex<T>, name: &str) -> Result<MutexGuard<'a, T>, String> {
     mutex.lock().map_err(|_| format!("{name} lock poisoned"))
 }

@@ -4,6 +4,8 @@ use saw_core::{Note, Project, RecordInput, Track, TrackId, heard_note, hummed_pa
 use saw_engine::{CapturedBlock, Heard as HeardLately, Listening, MicState, SungPass, VoiceInput, WhenHeard, heard_lately, passes_sung};
 use serde::Serialize;
 
+use crate::track_of;
+
 pub(crate) struct Voice {
     input: Box<dyn VoiceInput + Send>,
     take: Option<Hum>,
@@ -50,10 +52,6 @@ pub(crate) fn hums_onto(project: &Project, track: TrackId) -> bool {
 pub(crate) fn hummed(passes: &[SungPass], project: &Project, track: TrackId, sample_rate: u32) -> Vec<Vec<Note>> {
     let Some(track) = track_of(project, track) else { return Vec::new() };
     passes.iter().map(|pass| hummed_pass(&pass.heard(), sample_rate, project, track, project.key_snap())).collect()
-}
-
-pub(crate) fn track_of(project: &Project, track: TrackId) -> Option<&Track> {
-    project.tracks().iter().find(|there| there.id == track)
 }
 
 impl Voice {

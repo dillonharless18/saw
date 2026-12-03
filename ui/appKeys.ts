@@ -169,7 +169,9 @@ export const DICTATION_KEY_NAME = "⇧⌘D";
 
 const commandShiftOnly = (press: KeyPress) => press.metaKey && press.shiftKey && !press.altKey && !press.ctrlKey;
 
-const dictate: Rule = (press) => (commandShiftOnly(press) && letterOf(press) === "d" ? takenOnce(press, { type: "dictate" }) : NEXT_RULE);
+const DICTATION_LETTERS = new Map<string, Rule>([["d", (press) => takenOnce(press, { type: "dictate" })]]);
+
+const dictate = lettersWhen(commandShiftOnly, DICTATION_LETTERS);
 
 const typingKeepsTheRest: Rule = (press) => (press.target.textEntry ? LEFT_ALONE : NEXT_RULE);
 

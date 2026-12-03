@@ -8,7 +8,7 @@ import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { createScriptedProvider, says } from "../testing/scriptedProvider";
 import { MIC_REFUSED } from "../voiceNotices";
-import { DICTATION_FAILED, NOT_ON_DEVICE, SILENCE_ENDS_DICTATION_MS, SPEECH_REFUSED } from "./dictation";
+import { DICTATION_FAILED, NOT_ON_DEVICE, NOT_WHILE_RECORDING, SILENCE_ENDS_DICTATION_MS, SPEECH_REFUSED } from "./dictation";
 
 beforeEach(useFixedRollSize);
 afterEach(() => {
@@ -90,6 +90,17 @@ describe("⇧⌘D", () => {
     expect(listening()).toBe(true);
     expect(bridge.dictationStarts).toBe(1);
     expect(bridge.dictationStops).toBe(0);
+  });
+
+  it("while recording, says dictation waits instead of listening", async () => {
+    const { bridge, user } = await renderApp();
+    await act(async () => bridge.emitTransport({ playing: true, recording: true }));
+    bridge.dictationAnswer = "recording";
+
+    await pressDictationKey(user);
+
+    expect(listening()).toBe(false);
+    expect(screen.getByRole("alert").textContent).toBe(NOT_WHILE_RECORDING);
   });
 
   it("is named by the hint line and the mic button's tooltip, before and while listening", async () => {

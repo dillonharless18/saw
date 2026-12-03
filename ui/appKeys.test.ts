@@ -96,6 +96,8 @@ describe("the app's keyboard", () => {
     ["a held ⇧⌘D is kept from the page and does nothing more", cmd("D", { shiftKey: true, repeat: true }), {}, taken(null)],
     ["⌥⇧⌘D does not dictate", cmd("D", { shiftKey: true, altKey: true }), {}, LEFT_ALONE],
     ["the discard prompt keeps ⇧⌘D from the app", cmd("D", { shiftKey: true }), askingToDiscard, LEFT_ALONE],
+    ["the unsaved prompt keeps ⇧⌘D from the app", cmd("D", { shiftKey: true }), { leaving: true }, LEFT_ALONE],
+    ["the New dialog keeps ⇧⌘D from the app", cmd("D", { shiftKey: true }), { creating: true }, LEFT_ALONE],
     ["⌘D duplicates the selection", cmd("d"), withNotes, taken({ type: "duplicate" })],
     ["⌘D is kept from the browser with nothing selected", cmd("d"), {}, taken({ type: "duplicate" })],
     ["a held ⌘D duplicates once", cmd("d", { repeat: true }), withNotes, taken(null)],

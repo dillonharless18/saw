@@ -15,10 +15,10 @@ afterEach(cleanup);
 
 const STILL_WRITING = "Claude is still writing…";
 
-const writes = (id: string, bar: number): ToolCall => ({
+const writes = (id: string, bar: number, variation = ""): ToolCall => ({
   id,
   name: "write_notes",
-  input: { track: "Synth", start_bar: bar, end_bar: bar, notes: "", variation: "", extend: false, summary: "A test change." },
+  input: { track: "Synth", start_bar: bar, end_bar: bar, notes: "", variation, extend: false, summary: "A test change." },
 });
 
 function held(): { release(): void; until: Promise<void> } {
@@ -112,5 +112,20 @@ describe("Accept while Claude is still working", () => {
     await user.click(screen.getByRole("button", { name: "Reject" }));
     await waitFor(() => expect(bridge.rejectCalls).toBe(1));
     await act(async () => rest.release());
+    await screen.findByText("Done.");
+  });
+
+  it("leaves the variation picker working", async () => {
+    const rest = held();
+    const twoTakes = asks(writes("w1", 1, "Busy"), writes("w2", 1, "Calm"));
+    const { bridge, user } = await renderApp(twoTakes, heldThen(rest.until, says("Done.")));
+
+    await send(user, "write the synth two ways");
+    await acceptWaits();
+    await user.click(screen.getByRole("tab", { name: "2 Calm" }));
+    await waitFor(() => expect(bridge.pickCalls).toEqual([{ trackId: null, index: 1 }]));
+
+    await act(async () => rest.release());
+    await screen.findByText("Done.");
   });
 });

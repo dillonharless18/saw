@@ -194,7 +194,7 @@ function HearingSwitch({ hearing, onHear }: { hearing: Hearing; onHear(side: Hea
 
 const STILL_WRITING = "Claude is still writing…";
 
-export const shortcutsInWords = (variations: number, stillWriting: boolean) =>
+const shortcutsInWords = (variations: number, stillWriting: boolean) =>
   `${stillWriting ? "" : "Enter accepts · "}Esc rejects · A switches what plays${variations > 1 ? ` · 1–${variations} pick a variation for every track` : ""} (keys work outside this chat box)`;
 
 function AcceptOrReject({ stillWriting, onAccept, onReject }: { stillWriting: boolean } & Pick<ProposalAnswers, "onAccept" | "onReject">) {

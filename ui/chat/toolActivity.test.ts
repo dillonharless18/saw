@@ -10,35 +10,95 @@ describe("what the panel says Claude is doing while a tool runs", () => {
     expect(describeToolCall(call("read_region", { start_bar: 1, end_bar: 4 }))).toBe("Reading bars 1 to 4…");
   });
 
-  it("names the bars Claude writes", () => {
-    expect(describeToolCall(call("write_notes", { start_bar: 5, end_bar: 8, notes: "" }))).toBe("Writing notes for bars 5 to 8…");
+  it("names the track and the bars Claude writes", () => {
+    expect(describeToolCall(call("write_notes", { track: "Drums", start_bar: 9, end_bar: 16, notes: "" }))).toBe(
+      "Writing Drums, bars 9 to 16…",
+    );
+  });
+
+  it("names one bar as one bar", () => {
+    expect(describeToolCall(call("write_notes", { track: "Bass", start_bar: 3, end_bar: 3, notes: "" }))).toBe("Writing Bass, bar 3…");
+    expect(describeToolCall(call("read_region", { start_bar: 2, end_bar: 2 }))).toBe("Reading bar 2…");
   });
 
   it("says a transform of the selection changes the selected notes", () => {
     expect(describeToolCall(call("transform_notes", { target: "selection", start_bar: null }))).toBe("Changing the selected notes…");
   });
 
-  it("names the bars of a transform of a track", () => {
-    expect(describeToolCall(call("transform_notes", { target: "track", start_bar: 2, end_bar: 3 }))).toBe(
-      "Changing the notes in bars 2 to 3…",
+  it("names the track and bars of a transform of bars", () => {
+    expect(describeToolCall(call("transform_notes", { target: "bars", track: "Keys", start_bar: 2, end_bar: 3 }))).toBe(
+      "Changing Keys, bars 2 to 3…",
     );
   });
 
-  it("names one bar copied once", () => {
-    expect(describeToolCall(call("copy_bars", { from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1 }))).toBe(
-      "Copying bar 1 to bar 2…",
-    );
+  const copies = (input: Record<string, unknown>) =>
+    describeToolCall(call("copy_bars", { track: "", every_track: true, from_start_bar: 1, from_end_bar: 4, to_start_bar: 5, times: 1, ...input }));
+
+  it("names one bar copied once on every track", () => {
+    expect(copies({ from_end_bar: 1, to_start_bar: 2 })).toBe("Copying bar 1 to bar 2…");
   });
 
   it("names a range of bars copied, and how many times when it is more than once", () => {
-    expect(describeToolCall(call("copy_bars", { from_start_bar: 1, from_end_bar: 4, to_start_bar: 5, times: 3 }))).toBe(
-      "Copying bars 1 to 4 to bar 5, 3 times…",
-    );
+    expect(copies({ times: 3 })).toBe("Copying bars 1 to 4 to bar 5, 3 times…");
   });
 
-  it("says the project, the tracks or the view is changing", () => {
+  it("names the track copied on", () => {
+    expect(copies({ track: "Bass", every_track: false })).toBe("Copying bars 1 to 4 of Bass to bar 5…");
+  });
+
+  const tracks = (input: Record<string, unknown>) =>
+    describeToolCall(call("change_track", { operation: "add", track: "", name: "", sound: "none", amount: 0, ...input }));
+
+  it("names the track added, by its name or else by its sound", () => {
+    expect(tracks({ sound: "bass" })).toBe("Adding a bass track…");
+    expect(tracks({ sound: "audio" })).toBe("Adding an audio track…");
+    expect(tracks({ name: "Keys", sound: "synth" })).toBe("Adding a track called Keys…");
+  });
+
+  it("names the track changed by every other change of a track", () => {
+    expect(tracks({ operation: "duplicate", track: "Bass" })).toBe("Duplicating Bass…");
+    expect(tracks({ operation: "rename", track: "Bass", name: "Low end" })).toBe("Renaming Bass to Low end…");
+    expect(tracks({ operation: "delete", track: "Bass" })).toBe("Deleting Bass…");
+    expect(tracks({ operation: "set_sound", track: "Bass", sound: "synth" })).toBe("Changing the sound of Bass to synth…");
+    expect(tracks({ operation: "set_glide", track: "Bass", amount: 40 })).toBe("Setting the glide on Bass…");
+    expect(tracks({ operation: "sing" })).toBe("Changing the tracks…");
+  });
+
+  const clips = (input: Record<string, unknown>) =>
+    describeToolCall(
+      call("change_clip", { track: "Bass", bar: 5, name: "", to_bar: 0, start_bar: 0, end_bar: 0, to_track: "", ...input }),
+    );
+
+  it("names the track and bar of the clip each change of a clip picks", () => {
+    expect(clips({ operation: "split" })).toBe("Splitting the Bass clip at bar 5…");
+    expect(clips({ operation: "rename", name: "Verse" })).toBe("Renaming the Bass clip in bar 5 to Verse…");
+    expect(clips({ operation: "delete" })).toBe("Deleting the Bass clip in bar 5…");
+    expect(clips({ operation: "move", to_bar: 9 })).toBe("Moving the Bass clip in bar 5 to bar 9…");
+    expect(clips({ operation: "move", to_bar: 5, to_track: "Synth" })).toBe("Moving the Bass clip in bar 5 to bar 5 on Synth…");
+    expect(clips({ operation: "duplicate", to_bar: 9 })).toBe("Copying the Bass clip in bar 5 to bar 9…");
+    expect(clips({ operation: "duplicate" })).toBe("Copying the Bass clip in bar 5 to just after it…");
+    expect(clips({ operation: "sing" })).toBe("Changing the clips…");
+  });
+
+  it("names the bars a clip is resized to, or made over", () => {
+    expect(clips({ operation: "resize", start_bar: 3, end_bar: 8 })).toBe("Resizing the Bass clip in bar 5 to bars 3 to 8…");
+    expect(clips({ operation: "resize", start_bar: 3 })).toBe("Resizing the Bass clip in bar 5 to start at bar 3…");
+    expect(clips({ operation: "resize", end_bar: 8 })).toBe("Resizing the Bass clip in bar 5 to end at bar 8…");
+    expect(clips({ operation: "create", bar: 0, start_bar: 1, end_bar: 8 })).toBe("Making a Bass clip over bars 1 to 8…");
+  });
+
+  it("names the variation picked, and its track", () => {
+    expect(describeToolCall(call("pick_variation", { track: "Bass", variation: "B" }))).toBe("Picking variation B for Bass…");
+    expect(describeToolCall(call("pick_variation", { track: "", variation: "B" }))).toBe("Picking variation B…");
+  });
+
+  it("names the proposal brought back", () => {
+    expect(describeToolCall(call("set_aside_proposals", { operation: "list", proposal: 0 }))).toBe("Looking at the proposals set aside…");
+    expect(describeToolCall(call("set_aside_proposals", { operation: "bring_back", proposal: 3 }))).toBe("Bringing back a proposal set aside…");
+  });
+
+  it("says the project or the view is changing", () => {
     expect(describeToolCall(call("set_project", {}))).toBe("Changing the project…");
-    expect(describeToolCall(call("change_track", {}))).toBe("Changing the tracks…");
     expect(describeToolCall(call("set_view", {}))).toBe("Changing the view…");
     expect(describeToolCall(call("set_notes_behind", {}))).toBe("Changing the view…");
   });

@@ -127,12 +127,21 @@ export function DraftBox({ inputRef, placeholder, draft, answering, onDraft, onK
   );
 }
 
-export function LiveReply({ text, activity, children }: { text: string; activity: string | null; children: ReactNode }) {
+export function LiveReply({ text, children }: { text: string; children: ReactNode }) {
   return (
     <div data-entry className="chat-entry from-claude" aria-live="polite">
-      {text || <span className="muted">{activity ?? "Thinking…"}</span>}
+      {text}
       {children}
     </div>
+  );
+}
+
+export function StatusLine({ status }: { status: string }) {
+  return (
+    <p role="status" aria-label="Claude is working" className="chat-status muted">
+      <span className="chat-status-dot" aria-hidden="true" />
+      {status}
+    </p>
   );
 }
 

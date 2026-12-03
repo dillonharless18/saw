@@ -85,6 +85,21 @@ describe("asking the model a question", () => {
     expect(result.history.map((m) => m.role)).toEqual(["user", "assistant", "toolResults", "assistant"]);
   });
 
+  it("says Claude is thinking again before each round after the first, after that round's tools ran", async () => {
+    const provider = createScriptedProvider(asks(call("a", { n: 1 })), asks(call("b", { n: 2 })), says("Done."));
+    const { events, onEvent } = collect();
+
+    await ask({ provider, tools: [echoTool()], system: SYSTEM }, [], "go", onEvent);
+
+    expect(events).toEqual([
+      { type: "tool", call: call("a", { n: 1 }) },
+      { type: "thinking" },
+      { type: "tool", call: call("b", { n: 2 }) },
+      { type: "thinking" },
+      { type: "text", delta: "Done." },
+    ]);
+  });
+
   it("tells the model when a tool fails or does not exist, and carries on", async () => {
     const provider = createScriptedProvider(
       asks(call("a", { fail: true }), call("b", {}, "no_such_tool")),

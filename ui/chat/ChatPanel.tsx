@@ -39,7 +39,7 @@ import {
   type SettingsChange,
   whatIsKeptWithTheChat,
 } from "./entries";
-import { ChatHeader, ClearConfirm, DraftBox, EarlierDivider, EmptyHint, KeyForm, LiveReply } from "./ChatParts";
+import { ChatHeader, ClearConfirm, DraftBox, EarlierDivider, EmptyHint, KeyForm, LiveReply, StatusLine } from "./ChatParts";
 import { EarlierConversation, type KeptFromEarlier } from "./EarlierConversation";
 import { NOTHING_YET, pendingAfter, type Pending } from "./liveReply";
 import { nothing, ProposalCard, type ProposalAnswers } from "./ProposalCard";
@@ -427,13 +427,14 @@ export function ChatPanel({
         ))}
         {proposal && !pending && hasNoCard(proposal, entries) && <StillOpen kinds={kindsOfChange} proposal={proposal} answers={answers} />}
         {pending && (
-          <LiveReply text={pending.text} activity={pending.activity}>
+          <LiveReply text={pending.text}>
             {proposal && writtenButNotCarded(proposal, writtenThisAnswer.current, carded.current) && (
               <ProposalCard kinds={kindsOfChange} open={proposal} accepted={undefined} {...answers} />
             )}
             {appliedThisAnswer.current.map(settingsCard)}
           </LiveReply>
         )}
+        {pending && <StatusLine status={pending.status} />}
       </div>
 
       {key.status === "entering" && (

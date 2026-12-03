@@ -3,13 +3,16 @@ import { describeToolCall } from "./toolActivity";
 
 export interface Pending {
   text: string;
-  activity: string | null;
+  status: string;
 }
 
-export const NOTHING_YET: Pending = { text: "", activity: null };
+export const THINKING = "Thinking…";
+
+export const NOTHING_YET: Pending = { text: "", status: THINKING };
 
 export function pendingAfter(now: Pending, event: ChatEvent): Pending {
-  if (event.type === "text") return { text: now.text + event.delta, activity: null };
+  if (event.type === "text") return { ...now, text: now.text + event.delta };
   if (event.type === "restart") return NOTHING_YET;
-  return { ...now, activity: describeToolCall(event.call) };
+  if (event.type === "thinking") return { ...now, status: THINKING };
+  return { ...now, status: describeToolCall(event.call) };
 }

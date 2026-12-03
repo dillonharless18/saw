@@ -16,7 +16,8 @@ export interface ChatSetup {
 export type ChatEvent =
   | { type: "text"; delta: string }
   | { type: "restart" }
-  | { type: "tool"; call: ToolCall };
+  | { type: "tool"; call: ToolCall }
+  | { type: "thinking" };
 
 export type Outcome =
   | { status: "answered"; text: string }
@@ -40,7 +41,7 @@ export function stoppedNote(seenOfStoppedTurn: string): string {
 
 type Exchange = { outcome: Outcome; history: ModelMessage[] };
 
-type StreamedText = Exclude<ChatEvent, { type: "tool" }>;
+type StreamedText = Extract<ChatEvent, { type: "text" | "restart" }>;
 
 interface StreamedTurn {
   turn: ModelTurn | null;
@@ -182,6 +183,7 @@ export async function ask(
     messages.push({ role: "assistant", turn: next.turn });
     messages.push({ role: "toolResults", results: await runCalls(setup.tools, next.turn.toolCalls, onEvent, signal) });
     calls += next.turn.toolCalls.length;
+    onEvent({ type: "thinking" });
   }
   return isStopped(signal) ? stoppedExchange(messages, "") : gaveUpExchange(history, messages);
 }

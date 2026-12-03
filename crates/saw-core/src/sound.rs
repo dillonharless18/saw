@@ -85,7 +85,7 @@ const FLUTE_ROWS: (u8, u8) = two_octaves_up_from(MIDDLE_C);
 const ALTO_SAX_ROWS: (u8, u8) = two_octaves_up_from(ALTO_SAX_LOW_F3);
 const TENOR_SAX_ROWS: (u8, u8) = two_octaves_up_from(TENOR_SAX_LOW_A_SHARP_2);
 const BARITONE_SAX_ROWS: (u8, u8) = two_octaves_up_from(BARITONE_SAX_LOW_C2);
-const PAD_ROWS: (u8, u8) = (LOWEST_PAD_PITCH, LOWEST_PAD_PITCH + PADS.len() as u8 - 1);
+const PAD_ROWS: (u8, u8) = lowest_and_highest_pad_pitch();
 
 impl Sound {
     const fn row(self) -> Row {
@@ -195,8 +195,6 @@ pub const PADS: [Pad; 8] = [
     Pad::OpenHat,
 ];
 
-const LOWEST_PAD_PITCH: u8 = 36;
-
 impl Pad {
     pub fn name(self) -> &'static str {
         match self {
@@ -211,13 +209,39 @@ impl Pad {
         }
     }
 
-    pub fn pitch(self) -> u8 {
-        LOWEST_PAD_PITCH + self as u8
+    pub const fn pitch(self) -> u8 {
+        match self {
+            Pad::Kick => 36,
+            Pad::Snare => 37,
+            Pad::Clap => 38,
+            Pad::LowTom => 39,
+            Pad::MidTom => 40,
+            Pad::HighTom => 41,
+            Pad::ClosedHat => 42,
+            Pad::OpenHat => 43,
+        }
     }
 
     pub fn at_pitch(pitch: u8) -> Option<Pad> {
-        PADS.get(usize::from(pitch.checked_sub(LOWEST_PAD_PITCH)?)).copied()
+        PADS.into_iter().find(|pad| pad.pitch() == pitch)
     }
+}
+
+const fn lowest_and_highest_pad_pitch() -> (u8, u8) {
+    let mut lowest = u8::MAX;
+    let mut highest = u8::MIN;
+    let mut place = 0;
+    while place < PADS.len() {
+        let pitch = PADS[place].pitch();
+        if pitch < lowest {
+            lowest = pitch;
+        }
+        if pitch > highest {
+            highest = pitch;
+        }
+        place += 1;
+    }
+    (lowest, highest)
 }
 
 pub(crate) fn kit_pitches() -> [u8; PADS.len()] {

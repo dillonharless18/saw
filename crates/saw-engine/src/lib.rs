@@ -294,6 +294,7 @@ pub struct Sequence {
     tracks: Vec<TrackMix>,
     sounds: Vec<TrackSound>,
     reverb: ReverbSetting,
+    master_level: f32,
     cycle: Cycle,
     clock: Option<FrameClock>,
 }
@@ -342,6 +343,7 @@ impl Sequence {
             tracks,
             sounds,
             reverb: ReverbSetting::AT_REST,
+            master_level: MasterBus::LEVEL_AS_WRITTEN,
             cycle,
             clock: Some(clock).filter(FrameClock::has_frames),
         }
@@ -354,6 +356,7 @@ impl Sequence {
             tracks: Vec::new(),
             sounds: Vec::new(),
             reverb: ReverbSetting::AT_REST,
+            master_level: MasterBus::LEVEL_AS_WRITTEN,
             cycle: Cycle::OFF,
             clock: None,
         }
@@ -765,7 +768,7 @@ impl AudioProcessor {
         self.strips.take_all(self.live.next_samples());
         let preview = self.next_auditioned_sample();
         let returned = self.next_reverb_return();
-        let (master, heard) = self.master.carrying(self.strips.mixed() + returned, preview, MasterBus::LEVEL_AS_WRITTEN);
+        let (master, heard) = self.master.carrying(self.strips.mixed() + returned, preview, self.sequence.master_level);
         self.master = master;
         heard
     }

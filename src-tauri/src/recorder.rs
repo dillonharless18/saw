@@ -166,19 +166,12 @@ fn hummed_passes_over(state: &AppState) -> Result<Vec<HandedOver>, String> {
 fn take_joined(state: &AppState, last_pass: &[RecordedNote]) -> Result<Vec<HandedOver>, String> {
     let Some(track) = state.keys.take_ended() else { return Ok(Vec::new()) };
     let hum = lock(&state.voice, "voice")?.end();
-    let hum_ended = match hum {
-        Some(hum) => {
-            let project = lock(&state.session, "session")?.project().clone();
-            Some(hum.ended(&project, track, state.sample_rate))
-        }
-        None => None,
-    };
-    let passes = match hum_ended {
-        Some(HumEnded::Refused) => return Ok(vec![HandedOver::MicRefused]),
-        Some(HumEnded::Sung(passes)) => passes,
-        None => vec![played_on(track, last_pass)],
-    };
-    passes_joined(state, track, &passes)
+    let Some(hum) = hum else { return passes_joined(state, track, &[played_on(track, last_pass)]) };
+    let project = lock(&state.session, "session")?.project().clone();
+    match hum.ended(&project, track, state.sample_rate) {
+        HumEnded::Refused => Ok(vec![HandedOver::MicRefused]),
+        HumEnded::Sung(passes) => passes_joined(state, track, &passes),
+    }
 }
 
 fn passes_joined(state: &AppState, track: TrackId, passes: &[Vec<Note>]) -> Result<Vec<HandedOver>, String> {

@@ -8,7 +8,7 @@ use common::{
     saved_track, summary, track_in,
 };
 use saw_core::storage::{self, StorageError};
-use saw_core::{Clip, ClipPlacement, Command, Key, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, Project, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
+use saw_core::{Clip, ClipId, ClipPlacement, Command, Key, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, Pad, Project, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
 use serde_json::{Value, json};
 
 const NEWEST_PROJECT_VERSION: u64 = 2;
@@ -173,6 +173,47 @@ fn a_version_1_file_opens_under_version_2_unchanged() {
     let opened = Project::from_file_text(include_str!("fixtures/project-version-1.json")).unwrap();
     assert_eq!(opened, project_with_every_field_set());
     assert_eq!(opened.to_file_text(), include_str!("fixtures/project.json"));
+}
+
+const SAVED_PADS: [(u8, Pad); 8] = [
+    (36, Pad::Kick),
+    (37, Pad::Snare),
+    (38, Pad::Clap),
+    (39, Pad::LowTom),
+    (40, Pad::MidTom),
+    (41, Pad::HighTom),
+    (42, Pad::ClosedHat),
+    (43, Pad::OpenHat),
+];
+const DRUM_CLIP: u32 = 6;
+const DRUM_CLIP_LENGTH: u64 = 2880;
+const HIDDEN_HIT: (u8, Pad) = (43, Pad::OpenHat);
+
+fn with_a_hit_on_every_pad_and_one_hidden(fixture: &str) -> String {
+    let mut file: Value = serde_json::from_str(fixture).unwrap();
+    let hit = |id: usize, pitch: u8, start_tick: u64| json!({ "id": id, "pitch": pitch, "start_tick": start_tick, "duration_ticks": 240, "velocity": 100 });
+    let mut hits: Vec<Value> = SAVED_PADS.iter().enumerate().map(|(i, (pitch, _))| hit(i + 1, *pitch, 240 * i as u64)).collect();
+    hits.push(hit(SAVED_PADS.len() + 1, HIDDEN_HIT.0, DRUM_CLIP_LENGTH + 240));
+    file["clips"].as_array_mut().unwrap().push(json!({ "id": DRUM_CLIP, "length_ticks": DRUM_CLIP_LENGTH, "notes": hits, "next_note_id": SAVED_PADS.len() + 2 }));
+    let drums = file["tracks"].as_array_mut().unwrap().iter_mut().find(|t| t["sound"] == "drums").unwrap();
+    drums["placements"] = json!([{ "clip": DRUM_CLIP, "start_tick": 0 }]);
+    file["next_id"] = json!(DRUM_CLIP + 1);
+    file.to_string()
+}
+
+fn pads_of_the_drum_clip_opened_from(text: &str) -> Vec<Option<Pad>> {
+    let opened = Project::from_file_text(text).unwrap();
+    opened.clip(ClipId(DRUM_CLIP)).unwrap().notes().iter().map(|(_, hit)| Pad::at_pitch(hit.pitch)).collect()
+}
+
+#[test]
+fn a_version_1_or_2_file_opens_with_every_drum_hit_on_the_pad_it_was_saved_on_a_hidden_hit_too() {
+    let saved_on: Vec<Option<Pad>> = SAVED_PADS.iter().chain([&HIDDEN_HIT]).map(|(_, pad)| Some(*pad)).collect();
+    for (version, fixture) in [(1, include_str!("fixtures/project-version-1.json")), (2, include_str!("fixtures/project.json"))] {
+        let text = with_a_hit_on_every_pad_and_one_hidden(fixture);
+        assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["version"], version);
+        assert_eq!(pads_of_the_drum_clip_opened_from(&text), saved_on, "version {version}");
+    }
 }
 
 #[test]

@@ -10,7 +10,7 @@ use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
 use crate::{
     AudioSource, Clip, ClipContent, ClipId, ClipPlacement, GlideTime, Key, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
-    Project, REST_VOLUME, RecordInput, Sound, TimeSignature, Track, TrackId, TrackKind,
+    Pad, Project, REST_VOLUME, RecordInput, Sound, TimeSignature, Track, TrackId, TrackKind,
 };
 
 pub const PROJECT_FILE: &str = "project.json";
@@ -617,8 +617,46 @@ fn without_position(e: &serde_json::Error) -> String {
     said.strip_suffix(&position).map_or_else(|| said.clone(), str::to_string)
 }
 
+struct PadMap {
+    up_to_version: u64,
+    pad_at: fn(u8) -> Option<Pad>,
+}
+
+const OLDER_VERSIONS_PAD_MAPS: [PadMap; 0] = [];
+
+fn pad_at_in(version: u64) -> fn(u8) -> Option<Pad> {
+    OLDER_VERSIONS_PAD_MAPS.iter().find(|map| version <= map.up_to_version).map_or(Pad::at_pitch, |map| map.pad_at)
+}
+
+fn clips_on_kit_tracks(tracks: &[TrackFile]) -> HashSet<u32> {
+    tracks
+        .iter()
+        .filter(|track| track.sound.as_deref().and_then(Sound::with_id).is_some_and(Sound::is_kit))
+        .flat_map(|track| track.placements.iter().map(|placement| placement.clip))
+        .collect()
+}
+
+fn hits_read_through(pad_at: fn(u8) -> Option<Pad>, clips: Vec<ClipFile>, on_kit_tracks: &HashSet<u32>) -> Vec<ClipFile> {
+    clips
+        .into_iter()
+        .map(|clip| if on_kit_tracks.contains(&clip.id) && clip.kind.is_midi() { clip.with_hits_read_through(pad_at) } else { clip })
+        .collect()
+}
+
+impl ClipFile {
+    fn with_hits_read_through(self, pad_at: fn(u8) -> Option<Pad>) -> ClipFile {
+        let on_its_pad = |hit: NoteFile| NoteFile { pitch: pad_at(hit.pitch).map_or(hit.pitch, Pad::pitch), ..hit };
+        ClipFile { notes: self.notes.map(|hits| hits.into_iter().map(on_its_pad).collect()), ..self }
+    }
+}
+
 impl ProjectFile {
     fn into_project(self) -> Result<Project, StorageError> {
+        let pad_at = pad_at_in(self.version);
+        self.into_project_reading_hits_through(pad_at)
+    }
+
+    fn into_project_reading_hits_through(self, pad_at: fn(u8) -> Option<Pad>) -> Result<Project, StorageError> {
         check_ticks_per_quarter_note(self.ticks_per_quarter_note)?;
         let time_signature = self.time_signature.into_time_signature()?;
         check_tempo(self.tempo_bpm)?;
@@ -630,7 +668,8 @@ impl ProjectFile {
         check_track_count(self.tracks.len())?;
         check_ticks_within_reach(&self.tracks, &self.clips)?;
         check_ids_given_out_once(ids_drawn_from_the_shared_counter(&self.tracks, &self.clips), self.next_id)?;
-        let clips = into_clips(self.clips, &track_names_by_clip(&self.tracks))?;
+        let clips = hits_read_through(pad_at, self.clips, &clips_on_kit_tracks(&self.tracks));
+        let clips = into_clips(clips, &track_names_by_clip(&self.tracks))?;
         let tracks = into_tracks(self.tracks, &clips)?;
         check_placements(&tracks, &clips)?;
         check_looping_clips_last_a_beat_at_least(&tracks, &clips, time_signature)?;
@@ -1524,5 +1563,79 @@ fn read_if_there(folder: &Path, file_name: &str, kind: &FileKind) -> Result<Opti
         Ok(bytes) => Ok(Some(bytes)),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
         Err(e) => Err(not_read(e)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PROJECT_KIND, ProjectFile, parse_file};
+    use crate::{AudioSource, Clip, ClipId, Note, Pad, Project, Sound, TimeSignature, TrackKind};
+
+    const ONE_BAR: u64 = 3840;
+    const AT_C2: u8 = 36;
+
+    struct Saved {
+        project: Project,
+        drums: ClipId,
+        bass: ClipId,
+        take: ClipId,
+    }
+
+    fn take_source() -> AudioSource {
+        AudioSource { file: "audio/take.wav".to_string(), start_frame: 0, frames: 88_200, rate: 44_100 }
+    }
+
+    fn a_kit_a_bass_and_a_take_each_with_a_clip() -> Saved {
+        let mut project = Project::empty(TimeSignature::new(4, 4));
+        let hit = |pitch, start_tick| Note::new(pitch, start_tick, 240, 100);
+        let kit = project.add_track_playing("Drums", Sound::DrumKit);
+        let drums = project.add_clip(Clip::midi(ONE_BAR, vec![hit(Pad::Kick.pitch(), 0), hit(Pad::Snare.pitch(), 480), hit(Pad::Kick.pitch(), ONE_BAR + 240)]));
+        project.place_clip(kit, drums, 0);
+        let pitched = project.add_track_playing("Bass", Sound::Bass);
+        let bass = project.add_clip(Clip::midi(ONE_BAR, vec![hit(AT_C2, 0)]));
+        project.place_clip(pitched, bass, 0);
+        let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
+        let take = project.add_clip(Clip::audio(ONE_BAR, take_source()));
+        project.place_clip(vocals, take, 0);
+        Saved { project, drums, bass, take }
+    }
+
+    fn pitches_in(project: &Project, clip: ClipId) -> Vec<u8> {
+        project.clip(clip).unwrap().notes().iter().map(|(_, note)| note.pitch).collect()
+    }
+
+    #[test]
+    fn only_a_kit_tracks_hits_are_read_through_the_pad_map_hidden_ones_too() {
+        let saved = a_kit_a_bass_and_a_take_each_with_a_clip();
+        let file: ProjectFile = parse_file(&saved.project.to_file_text(), &PROJECT_KIND).unwrap();
+
+        let opened = file.into_project_reading_hits_through(|_| Some(Pad::OpenHat)).unwrap();
+
+        assert_eq!(pitches_in(&opened, saved.drums), [Pad::OpenHat.pitch(); 3]);
+        assert_eq!(pitches_in(&opened, saved.bass), [AT_C2]);
+        assert_eq!(opened.clip(saved.take).unwrap().audio_source(), Some(&take_source()));
+    }
+
+    fn opened_from_a_kit_clip_of(pitches: &[u8], pad_at: fn(u8) -> Option<Pad>) -> Result<Vec<u8>, String> {
+        let mut project = Project::empty(TimeSignature::new(4, 4));
+        let kit = project.add_track_playing("Drums", Sound::DrumKit);
+        let clip = project.add_clip(Clip::midi(ONE_BAR, pitches.iter().map(|&pitch| Note::new(pitch, 0, 240, 100)).collect()));
+        project.place_clip(kit, clip, 0);
+        let file: ProjectFile = parse_file(&project.to_file_text(), &PROJECT_KIND).unwrap();
+        let opened = file.into_project_reading_hits_through(pad_at).map_err(|refused| refused.to_string())?;
+        Ok(pitches_in(&opened, clip))
+    }
+
+    #[test]
+    fn the_refusal_of_a_hit_on_no_pad_checks_it_as_mapped_and_names_the_pitch_saved() {
+        const ON_NO_PAD_TODAY: u8 = 50;
+        const ON_NO_PAD_EVER: u8 = 60;
+        let fifty_was_the_kick = |pitch| if pitch == ON_NO_PAD_TODAY { Some(Pad::Kick) } else { None };
+
+        assert_eq!(opened_from_a_kit_clip_of(&[ON_NO_PAD_TODAY], fifty_was_the_kick), Ok(vec![Pad::Kick.pitch()]));
+        assert_eq!(
+            opened_from_a_kit_clip_of(&[ON_NO_PAD_TODAY, ON_NO_PAD_EVER], fifty_was_the_kick),
+            Err(format!("it is damaged: drum track \"Drums\" has a note of pitch {ON_NO_PAD_EVER}, which is none of the kit's pads"))
+        );
     }
 }

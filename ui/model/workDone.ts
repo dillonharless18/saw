@@ -1,5 +1,4 @@
 import type { ModelMessage, ToolCall, ToolResult } from "./provider";
-import { writeNotesRequest } from "./toolRequests";
 
 export interface BarSpan {
   start: number;
@@ -46,10 +45,9 @@ function merged(spans: readonly BarSpan[]): BarSpan[] {
 }
 
 function barsWritten({ call }: Ran): { track: string; span: BarSpan }[] {
-  const checked = writeNotesRequest(call.input);
-  if ("refusal" in checked) return [];
-  const { track, startBar, endBar } = checked.request;
-  return [{ track, span: { start: startBar, end: endBar } }];
+  const { track, start_bar: start, end_bar: end } = inputOf(call);
+  if (typeof track !== "string" || typeof start !== "number" || typeof end !== "number") return [];
+  return [{ track, span: { start, end } }];
 }
 
 function writtenBy(ran: readonly Ran[]): TrackWritten[] {

@@ -41,6 +41,7 @@ import {
 } from "./entries";
 import { ChatHeader, ClearConfirm, DraftBox, EarlierDivider, EmptyHint, KeyForm, LiveReply } from "./ChatParts";
 import { EarlierConversation, type KeptFromEarlier } from "./EarlierConversation";
+import { NOTHING_YET, pendingAfter, type Pending } from "./liveReply";
 import { nothing, ProposalCard, type ProposalAnswers } from "./ProposalCard";
 import { SettingsCard } from "./SettingsCard";
 import { draftKey, draftPlaceholder, keepsEnterOutOfTheBox, type DraftKeyAction } from "./draftKeys";
@@ -49,15 +50,9 @@ import { questionContext } from "./questionContext";
 import { CARRY_ON, failureSaid, outcomeSaid } from "./replyOutcome";
 import { useSavedConversation, type ConversationSaved } from "./savedConversation";
 import { SYSTEM_PROMPT, withContext } from "./systemPrompt";
-import { describeToolCall } from "./toolActivity";
 import { useApiKey } from "./useApiKey";
 
 export type { AcceptedProposal } from "./entries";
-
-interface Pending {
-  text: string;
-  activity: string | null;
-}
 
 interface Reply {
   stop(): void;
@@ -294,12 +289,7 @@ export function ChatPanel({
   function onEvent(event: ChatEvent) {
     if (event.type === "text") shownOfReply.current += event.delta;
     else if (event.type === "restart") shownOfReply.current = "";
-    setPending((now) => {
-      if (!now) return now;
-      if (event.type === "text") return { text: now.text + event.delta, activity: null };
-      if (event.type === "restart") return { text: "", activity: null };
-      return { ...now, activity: describeToolCall(event.call) };
-    });
+    setPending((now) => now && pendingAfter(now, event));
   }
 
   function send() {
@@ -317,7 +307,7 @@ export function ChatPanel({
     setConfirmingClear(false);
     const before = inFlight.current;
     before?.stop();
-    if (!before) setPending({ text: "", activity: null });
+    if (!before) setPending(NOTHING_YET);
     const afterStoppedReply = before?.settled ?? Promise.resolve();
     const stopper = new AbortController();
     const reply: Reply = {
@@ -341,7 +331,7 @@ export function ChatPanel({
     selectedAsked.current = selected;
     add("user", question);
     shownOfReply.current = "";
-    setPending({ text: "", activity: null });
+    setPending(NOTHING_YET);
     try {
       const told = await bridge.chatContext(selectedAsked.current, showing);
       const context = questionContext({ told, grid, inView, earlierOnScreen });

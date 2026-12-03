@@ -4,7 +4,10 @@ use std::time::SystemTime;
 
 use saw_core::tool_input::{Fields, ViewAsked, set_view};
 use saw_core::{Clip, Note, NoteRef, NotesWrite, PPQ, Project, Proposer, Session, TimeSignature};
-use saw_mcp::{Editor, INSTRUCTIONS, LinesDone, NOTHING_SELECTED, NO_NOTES_SELECTED, OpenSession, SawMcp, Seen, Selected, bars, overview, proposals, serve};
+use saw_mcp::{
+    CHANGE_HELD, Editor, INSTRUCTIONS, LinesDone, NOTHING_SELECTED, NO_NOTES_SELECTED, OpenSession, Opened, SawMcp, Seen, Selected, another_project_opened, bars,
+    overview, proposals, serve,
+};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf};
 
@@ -309,6 +312,84 @@ async fn no_tool_accepts_a_proposal(version: Version) {
     assert_eq!(open_proposal(&session), Some((3, app("Cursor"))));
     let in_the_music: Vec<u8> = session.lock().unwrap().project().timeline_notes().iter().map(|note| note.pitch).collect();
     assert_eq!(in_the_music, [C4, E4]);
+}
+
+struct OpenInSaw {
+    session: Mutex<Session>,
+    opened: Mutex<Opened>,
+}
+
+impl OpenInSaw {
+    fn on(session: Session, opened: Opened) -> Arc<OpenInSaw> {
+        Arc::new(OpenInSaw { session: Mutex::new(session), opened: Mutex::new(opened) })
+    }
+
+    fn open_another(&self, session: Session, opened: Opened) {
+        let mut open = self.session.lock().unwrap();
+        *open = session;
+        *self.opened.lock().unwrap() = opened;
+    }
+}
+
+impl OpenSession for OpenInSaw {
+    fn look<R>(&self, at: impl FnOnce(&Session) -> R) -> Result<R, String> {
+        self.session.look(at)
+    }
+
+    fn change<R>(&self, at: impl FnOnce(&mut Session) -> R) -> Result<R, String> {
+        self.session.change(at)
+    }
+
+    fn opened(&self) -> Opened {
+        self.opened.lock().unwrap().clone()
+    }
+}
+
+fn song_b() -> Session {
+    let mut p = Project::new(120.0, TimeSignature::new(3, 4));
+    let track = p.add_track("Synth");
+    let clip = p.add_clip(Clip::midi(4 * BAR, vec![Note::new(G3, 0, PPQ, 80)]));
+    p.place_clip(track, clip, 0);
+    Session::new(p)
+}
+
+async fn cursor_in_song_a(version: Version) -> (FakeApp, Arc<OpenInSaw>) {
+    let saw = OpenInSaw::on(test_session(), Opened::named(1, "Song A"));
+    let mut cursor = FakeApp::connect_seeing(version, "Cursor", SawMcp::over(Arc::clone(&saw))).await;
+    cursor.open().await;
+    (cursor, saw)
+}
+
+async fn opening_another_project_tells_the_agent_and_its_next_read_is_of_it(version: Version) {
+    let (mut cursor, saw) = cursor_in_song_a(version).await;
+    let (before, _) = cursor.call("project_overview", json!({})).await;
+
+    saw.open_another(song_b(), Opened::named(2, "Song B"));
+    let (after, refused) = cursor.call("project_overview", json!({})).await;
+    let (again, _) = cursor.call("project_overview", json!({})).await;
+
+    let song_b_overview = overview(&song_b(), &app("Cursor"));
+    assert_eq!(before, overview(&test_session(), &app("Cursor")));
+    assert!(!refused, "{after}");
+    assert_eq!(after, another_project_opened(Some(1), &Opened::named(2, "Song B")).unwrap() + &song_b_overview);
+    assert!(after.starts_with("The user opened another project in SAW: the project \"Song B\"."), "{after}");
+    assert_eq!(again, song_b_overview);
+}
+
+async fn a_change_asked_just_after_another_project_opened_is_held(version: Version) {
+    let (mut cursor, saw) = cursor_in_song_a(version).await;
+    cursor.call("project_overview", json!({})).await;
+
+    saw.open_another(song_b(), Opened::unsaved(2));
+    let (held, refused) = cursor.call("write_notes", a_g_in_bar(2)).await;
+    let nothing_proposed = saw.look(|session| session.proposal().is_none()).unwrap();
+    let (written, _) = cursor.call("write_notes", a_g_in_bar(2)).await;
+
+    assert!(refused, "{held}");
+    assert!(held.starts_with("The user opened another project in SAW: a new project, not saved yet."), "{held}");
+    assert!(held.ends_with(CHANGE_HELD), "{held}");
+    assert!(nothing_proposed);
+    assert!(written.contains("It opened your proposal 1."), "{written}");
 }
 
 fn track_names(session: &Arc<Mutex<Session>>) -> Vec<String> {
@@ -718,4 +799,24 @@ async fn over_2026_07_28_discovery_offers_both_versions() {
     let opened = cursor.open().await;
 
     assert_eq!(opened["result"]["supportedVersions"], json!(["2025-11-25", "2026-07-28"]), "{opened}");
+}
+
+#[tokio::test]
+async fn over_2025_11_25_opening_another_project_tells_the_agent_and_its_next_read_is_of_it() {
+    opening_another_project_tells_the_agent_and_its_next_read_is_of_it(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_opening_another_project_tells_the_agent_and_its_next_read_is_of_it() {
+    opening_another_project_tells_the_agent_and_its_next_read_is_of_it(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_a_change_asked_just_after_another_project_opened_is_held() {
+    a_change_asked_just_after_another_project_opened_is_held(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_a_change_asked_just_after_another_project_opened_is_held() {
+    a_change_asked_just_after_another_project_opened_is_held(Version::Stateless).await;
 }

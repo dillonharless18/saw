@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use saw_core::{
@@ -25,6 +26,7 @@ mod files;
 mod humming;
 mod keyboard;
 mod menus;
+mod outside_apps;
 #[cfg(test)]
 mod mic_permission;
 mod quit;
@@ -42,7 +44,9 @@ struct AppState {
     keys: KeysShowing,
     keyboards: Mutex<Keyboards>,
     session: Arc<Mutex<Session>>,
-    where_saved: Mutex<WhereSaved>,
+    where_saved: Arc<Mutex<WhereSaved>>,
+    opened: Arc<AtomicU64>,
+    outside_apps: Mutex<Option<saw_channel::Listening>>,
     launch_notice: Mutex<Option<String>>,
     voice: Mutex<humming::Voice>,
     dictation: Mutex<dictation::Dictation>,
@@ -838,6 +842,7 @@ fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBu
     let mut voice = lock(&state.voice, "voice")?;
     *session = replacement;
     *where_saved = WhereSaved::from(folder);
+    state.opened.fetch_add(1, Ordering::SeqCst);
     state.keys.take_ended();
     voice.drop_the_take();
     engine.stop();
@@ -867,6 +872,7 @@ enum MenuChoice<'a> {
     Quit,
     FileItem(&'a str),
     AskingSwitch,
+    OutsideAppsSwitch,
     NotOurs,
 }
 
@@ -877,6 +883,8 @@ fn menu_choice(id: &str) -> MenuChoice<'_> {
         MenuChoice::FileItem(id)
     } else if id == asking::MENU_ID {
         MenuChoice::AskingSwitch
+    } else if id == outside_apps::MENU_ID {
+        MenuChoice::OutsideAppsSwitch
     } else {
         MenuChoice::NotOurs
     }
@@ -887,6 +895,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         MenuChoice::Quit => quit::quit_or_ask(app),
         MenuChoice::FileItem(id) => files::file_item_chosen(app, id),
         MenuChoice::AskingSwitch => asking::asking_item_chosen(app),
+        MenuChoice::OutsideAppsSwitch => outside_apps::switch_chosen(app),
         MenuChoice::NotOurs => {}
     }
 }
@@ -895,6 +904,7 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
     files::add_file_items(app, &menu)?;
     asking::add_asking_item(app, &menu)?;
+    outside_apps::add_switch(app, &menu)?;
     quit::use_own_quit_item(app, &menu)?;
     Ok(menu)
 }
@@ -1153,7 +1163,9 @@ pub fn run() {
         keys,
         keyboards: Mutex::new(keyboards),
         session: Arc::new(Mutex::new(Session::new(project))),
-        where_saved: Mutex::new(WhereSaved::NotYet),
+        where_saved: Arc::new(Mutex::new(WhereSaved::NotYet)),
+        opened: Arc::default(),
+        outside_apps: Mutex::new(None),
         launch_notice: Mutex::new(None),
         voice: Mutex::new(humming::Voice::from(Box::new(DefaultMic::default()))),
         dictation: Mutex::new(dictation::Dictation::from(Box::new(apple_speech::AppleSpeech), Box::new(DefaultMic::default()))),
@@ -1174,6 +1186,7 @@ pub fn run() {
             recorder::spawn_recorder(app.handle().clone(), recorded);
             keyboard::spawn_keyboard_watcher(app.handle().clone());
             dictating::spawn_dictation_listener(app.handle().clone());
+            outside_apps::start_as_kept(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -1809,12 +1822,13 @@ mod tests {
     }
 
     #[test]
-    fn each_menu_id_is_ours_to_quit_a_file_item_the_asking_switch_or_not_ours() {
+    fn each_menu_id_is_ours_to_quit_a_file_item_a_switch_or_not_ours() {
         assert_eq!(menu_choice("quit"), MenuChoice::Quit);
         for (id, _, _) in files::FILE_MENU_ITEMS {
             assert_eq!(menu_choice(id), MenuChoice::FileItem(id));
         }
         assert_eq!(menu_choice("askBeforeDiscardingAProposal"), MenuChoice::AskingSwitch);
+        assert_eq!(menu_choice("letAiAppsConnect"), MenuChoice::OutsideAppsSwitch);
         assert_eq!(menu_choice("about"), MenuChoice::NotOurs);
         assert_eq!(menu_choice(""), MenuChoice::NotOurs);
     }

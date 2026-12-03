@@ -1,0 +1,61 @@
+# 38. Outside apps reach SAW through a helper over a private socket
+
+## Context
+
+An outside app (Claude Desktop, Cursor and the like) starts an MCP
+server as a program and speaks MCP over its stdin and stdout. SAW is a
+window the user already has open, holding the project in memory, so
+the server must run inside SAW. The plan rules out a web address for now:
+a page in a browser could reach one. The app may start before SAW, keep
+running after SAW quits, or meet SAW with its server switched off, and
+the model should be told which, in words, rather than see a broken tool.
+
+## Decision
+
+- **A tiny helper, `saw-mcp-helper`, is the program the outside app
+  starts.** It is a `src/bin` binary of the app's package, so the bundle
+  carries it in `Contents/MacOS` beside SAW and signs it with SAW. Its
+  code is the `saw-channel` crate, which knows nothing of Tauri.
+- **The channel is a Unix socket, `mcp.sock`, in SAW's own folder**
+  (`~/Library/Application Support/com.saw.app` on macOS), readable and
+  writable by the owner alone. Both ends work out the folder from the
+  home folder alone, so they agree without being told. Nothing in SAW
+  listens on a network address, and a test scans the sources for it.
+- **The helper relays lines unchanged.** Behind it is SAW's server when
+  the socket answers, or else a stand-in server in the helper with SAW's
+  info and tools, whose every tool call answers that SAW is not open or
+  its switch is off. The helper tries SAW again on each message while
+  the stand-in is behind it. Whenever what is behind changes, it replays
+  the app's handshake (`initialize`, then `initialized`, under its own
+  id, the answer dropped), so a server met mid-session is ready, and it
+  answers each request left waiting: as lost (done or not, unknown) when
+  SAW went away, as unreachable when the stand-in held it. The helper's
+  core (`relay`) is pure; its shell does the I/O.
+- **The on-switch is SAW's listening.** "Let AI Apps Connect", a check
+  item in the Edit menu kept in `settings.json`, starts off (plan
+  decision 13). On, SAW binds the socket and serves each connection with
+  its own `SawMcp` over the open project. Off, SAW drops the listener,
+  every live connection with it, and removes the socket file. A socket
+  file left by a crash is cleared; one that answers belongs to another
+  copy of SAW and is left alone.
+- **The helper's path survives moving and updating the app** through a
+  link, `saw-mcp-helper` in the same folder, that SAW points at the
+  helper beside itself at every launch. An update in place keeps the
+  path; a move is followed at the next launch. Outside apps are given
+  the link's path.
+- **The agent follows the open project** (plan decision 6, provisional).
+  The shell numbers each project it opens; each connection remembers the
+  number it last answered under. After a change, a read starts with a
+  line naming the project now open, and a change is refused once with
+  that line, so nothing meant for the earlier project lands in this one.
+
+## Consequences
+
+- Windows is not built. `tokio` has named pipes
+  (`tokio::net::windows::named_pipe`), so a Windows channel swaps the
+  socket for a pipe in `saw-channel` and leaves the rest alone. A web
+  address for a hosted SAW would be one more channel the same way.
+- Until SAW has been launched once from where it now lives, the link may
+  point at an old place, and the outside app cannot start the helper.
+- The stand-in lists SAW's tools, so a model told SAW is closed still
+  knows what it could do once the user opens it.

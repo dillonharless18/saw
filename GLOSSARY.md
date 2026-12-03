@@ -99,3 +99,7 @@ _Avoid_: author, owner, source
 **Outside app**:
 An AI app the user already uses that composes in SAW through its MCP server, such as Claude Desktop or Cursor. In the core it acts through `Session::outside_agent`. Its writes join its open proposal until it says it's finished.
 _Avoid_: client, external agent, plugin
+
+**Helper**:
+The tiny program SAW ships, `saw-mcp-helper`, that an outside app starts and speaks MCP to. It passes each message to SAW over a private socket, and answers for SAW when SAW is closed or "Let AI Apps Connect" is off.
+_Avoid_: bridge (that is the page's link to the shell), proxy, sidecar

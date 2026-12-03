@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/saw-core", "crates/saw-engine", "crates/saw-mcp", "src-tauri"]
+members = ["crates/saw-channel", "crates/saw-core", "crates/saw-engine", "crates/saw-mcp", "src-tauri"]
 
 [profile.release]
 codegen-units = 1

@@ -59,6 +59,11 @@ wait on any of this.
   call that needs the page asks it before taking the session, and waits
   for the answer, at most five seconds, off the async runtime with no
   lock held.
+- The listener for outside apps (mcp-native 08) is held under its own
+  lock alone, while the switch starts or stops it. An outside app's
+  question of which project is open takes the session, then where the
+  project is saved, and reads the number `replace_session` bumps while it
+  holds both, so a project is never seen half replaced.
 - No lock is held across a wait. Saving and opening are async commands,
   because their panels block: they never run on the main thread and never
   hold a lock while a panel is up. A save copies the project and its save

@@ -3185,6 +3185,7 @@ dependencies = [
  "objc2-avf-audio",
  "objc2-foundation",
  "objc2-speech",
+ "saw-channel",
  "saw-core",
  "saw-engine",
  "saw-mcp",
@@ -3194,6 +3195,17 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
+]
+
+[[package]]
+name = "saw-channel"
+version = "0.1.0"
+dependencies = [
+ "rmcp",
+ "saw-core",
+ "saw-mcp",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

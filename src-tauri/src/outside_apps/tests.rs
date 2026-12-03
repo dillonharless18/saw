@@ -1,0 +1,26 @@
+use std::path::PathBuf;
+
+use saw_channel::APP_ID;
+
+use super::*;
+
+#[test]
+fn the_channel_lives_in_the_folder_tauri_gives_this_app() {
+    let config: serde_json::Value = serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
+
+    assert_eq!(config["identifier"], serde_json::json!(APP_ID));
+}
+
+#[test]
+fn the_switch_is_named_as_the_helper_tells_the_model_to_find_it() {
+    assert_eq!((MENU_ID, MENU_TEXT, EDIT_MENU_TITLE), ("letAiAppsConnect", "Let AI Apps Connect", "Edit"));
+    assert!(saw_channel::UNREACHABLE.contains("\"Let AI Apps Connect\" is off in SAW's Edit menu"));
+}
+
+#[test]
+fn a_project_is_named_by_its_folder_or_not_at_all_before_its_first_save() {
+    let saved = WhereSaved::from(Some(PathBuf::from("/Music/Song B.saw")));
+
+    assert_eq!(opened_as(2, &WhereSaved::NotYet), Opened::unsaved(2));
+    assert_eq!(opened_as(3, &saved), Opened::named(3, &storage::project_name(Path::new("/Music/Song B.saw"))));
+}

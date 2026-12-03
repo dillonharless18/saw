@@ -8,17 +8,20 @@ use crate::files;
 
 const SETTINGS_FILE: &str = "settings.json";
 const ASKING_BY_DEFAULT: bool = true;
+const AI_APPS_CONNECT_BY_DEFAULT: bool = false;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AppSettings {
     #[serde(default = "asking_by_default")]
     pub(crate) ask_before_discarding_a_proposal: bool,
+    #[serde(default)]
+    pub(crate) let_ai_apps_connect: bool,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        AppSettings { ask_before_discarding_a_proposal: ASKING_BY_DEFAULT }
+        AppSettings { ask_before_discarding_a_proposal: ASKING_BY_DEFAULT, let_ai_apps_connect: AI_APPS_CONNECT_BY_DEFAULT }
     }
 }
 
@@ -42,7 +45,9 @@ pub(crate) fn settings_in(file: &Path) -> AppSettings {
     fs::read_to_string(file).map_or_else(|_| AppSettings::default(), |text| settings_from(&text))
 }
 
-pub(crate) fn save_settings_to(file: &Path, settings: AppSettings) -> std::io::Result<()> {
+pub(crate) fn change_settings_in(file: &Path, change: impl FnOnce(&mut AppSettings)) -> std::io::Result<()> {
+    let mut settings = settings_in(file);
+    change(&mut settings);
     if let Some(folder) = file.parent() {
         fs::create_dir_all(folder)?;
     }
@@ -52,6 +57,29 @@ pub(crate) fn save_settings_to(file: &Path, settings: AppSettings) -> std::io::R
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("saw-settings-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        folder
+    }
+
+    #[test]
+    fn ai_apps_are_kept_out_until_the_user_lets_them_connect() {
+        assert!(!AppSettings::default().let_ai_apps_connect);
+        assert!(!settings_from(r#"{"askBeforeDiscardingAProposal": false}"#).let_ai_apps_connect, "a file from before the switch");
+        assert!(settings_from(r#"{"letAiAppsConnect": true}"#).let_ai_apps_connect);
+    }
+
+    #[test]
+    fn changing_one_setting_keeps_the_other() {
+        let file = settings_file_in(&scratch("both"));
+
+        change_settings_in(&file, |settings| settings.let_ai_apps_connect = true).unwrap();
+        change_settings_in(&file, |settings| settings.ask_before_discarding_a_proposal = false).unwrap();
+
+        assert_eq!(settings_in(&file), AppSettings { ask_before_discarding_a_proposal: false, let_ai_apps_connect: true });
+    }
 
     #[test]
     fn the_settings_file_is_settings_json_in_the_app_config_folder() {

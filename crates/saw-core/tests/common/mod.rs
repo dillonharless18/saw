@@ -158,6 +158,13 @@ pub fn track_in(file: &mut Value, track: TrackId) -> &mut Value {
     tracks.iter_mut().find(|t| t["id"] == track.0).expect("the track is saved")
 }
 
+pub fn refused_changing_nothing(s: &mut Session, commands: Vec<Command>) -> String {
+    let before = s.project().to_file_text();
+    let refusal = s.edit(commands).expect_err("the edit is refused").to_string();
+    assert_eq!(s.project().to_file_text(), before, "nothing changed");
+    refusal
+}
+
 pub fn saved_track(p: &Project, track: TrackId) -> Value {
     track_in(&mut saved_json(p), track).clone()
 }

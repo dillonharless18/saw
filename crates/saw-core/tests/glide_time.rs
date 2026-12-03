@@ -1,6 +1,6 @@
 mod common;
 
-use common::{glide_ms_of, open_proposal_on};
+use common::{glide_ms_of, open_proposal_on, refused_changing_nothing};
 use saw_core::{Command, HandStep, Project, Session, Sound, TimeSignature, TrackChange, TrackId, TrackKind};
 
 struct Band {
@@ -27,10 +27,7 @@ fn set_glide(track: TrackId, ms: u64) -> Vec<Command> {
 }
 
 fn refused_by_hand(s: &mut Session, track: TrackId, ms: u64) -> String {
-    let before = s.project().to_file_text();
-    let refusal = s.edit(set_glide(track, ms)).expect_err("refused").to_string();
-    assert_eq!(s.project().to_file_text(), before, "nothing changed");
-    refusal
+    refused_changing_nothing(s, set_glide(track, ms))
 }
 
 #[test]

@@ -1,6 +1,6 @@
 mod common;
 
-use common::{saved_json, track_in, BAR, C4, QUARTER};
+use common::{clips_on_track, refused_changing_nothing, saved_json, track_in, BAR, C4, QUARTER};
 use saw_core::{
     BarsCopy, ClipChange, Command, NotesWrite, Project, Session, Sound, TimeSignature, TrackChange, TrackId, TrackKind, Transform, TransformTarget,
 };
@@ -25,15 +25,11 @@ fn kind_of(p: &Project, track: TrackId) -> TrackKind {
 }
 
 fn clips_on(p: &Project, track: TrackId) -> usize {
-    let track = p.tracks().iter().find(|t| t.id == track).expect("the track is there");
-    p.clips_on(track).len()
+    clips_on_track(p, track).len()
 }
 
 fn refused(s: &mut Session, command: Command) -> String {
-    let before = s.project().to_file_text();
-    let refusal = s.edit(vec![command]).expect_err("refused on an audio track").to_string();
-    assert_eq!(s.project().to_file_text(), before, "nothing changed");
-    refusal
+    refused_changing_nothing(s, vec![command])
 }
 
 #[test]

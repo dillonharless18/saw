@@ -21,8 +21,15 @@ fn is_the_same(value: &Value, placeholder: &Value) -> bool {
     }
 }
 
+const NEXT_LINE: char = '\u{85}';
+const BYTE_ORDER_MARK: char = '\u{feff}';
+
+fn is_space_as_the_page_trims_it(c: char) -> bool {
+    (c.is_whitespace() && c != NEXT_LINE) || c == BYTE_ORDER_MARK
+}
+
 fn is_blank(value: &Value) -> bool {
-    value.as_str().is_some_and(|text| text.trim().is_empty())
+    value.as_str().is_some_and(|text| text.chars().all(is_space_as_the_page_trims_it))
 }
 
 fn says_not_in_use(value: Option<&Value>, placeholder: &Value) -> bool {

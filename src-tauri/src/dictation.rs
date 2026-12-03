@@ -489,7 +489,7 @@ mod tests {
     }
 
     #[test]
-    fn a_task_that_ends_is_started_again_only_once_more_is_heard() {
+    fn a_task_that_ends_is_not_started_again_while_no_audio_comes() {
         let recognizer = FakeRecognizer::granted();
         let mut dictation = dictation(&recognizer, mic_hearing(Vec::new()));
         dictation.start(false, &some_hints()).unwrap();

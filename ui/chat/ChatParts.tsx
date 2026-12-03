@@ -200,6 +200,14 @@ export function StatusLine({ status }: { status: string }) {
   );
 }
 
+export function NewMessageButton({ onClick }: { onClick(): void }) {
+  return (
+    <button type="button" className="chat-new-below" onClick={onClick}>
+      New message ↓
+    </button>
+  );
+}
+
 export function EmptyHint() {
   return (
     <p className="muted">

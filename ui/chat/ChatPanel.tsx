@@ -39,7 +39,7 @@ import {
   type SettingsChange,
   whatIsKeptWithTheChat,
 } from "./entries";
-import { ChatHeader, ClearConfirm, DraftBox, EarlierDivider, EmptyHint, KeyForm, LiveReply, StatusLine, StepList } from "./ChatParts";
+import { ChatHeader, ClearConfirm, DraftBox, EarlierDivider, EmptyHint, KeyForm, LiveReply, NewMessageButton, StatusLine, StepList } from "./ChatParts";
 import { useFollowNewest } from "./followNewest";
 import { EarlierConversation, type KeptFromEarlier } from "./EarlierConversation";
 import { NOTHING_YET, pendingAfter, type Pending } from "./liveReply";
@@ -270,7 +270,7 @@ export function ChatPanel({
     return () => reportBusy.current?.(false);
   }, [answering]);
 
-  useFollowNewest(listRef, [entries, pending, earlier]);
+  const { newBelow, jumpToNewest } = useFollowNewest(listRef, [entries, pending, earlier]);
 
   function add(from: Entry["from"], text: string, { offersCarryOn = false, steps }: Pick<Said, "offersCarryOn" | "steps"> = {}) {
     const id = nextId.current++;
@@ -312,6 +312,7 @@ export function ChatPanel({
 
   function startReply(question: string, provider: ModelProvider, carriesOn: boolean) {
     setConfirmingClear(false);
+    jumpToNewest();
     const before = inFlight.current;
     before?.stop();
     if (!before) setPending(NOTHING_YET);
@@ -446,6 +447,7 @@ export function ChatPanel({
           </LiveReply>
         )}
         {pending && <StatusLine status={pending.status} />}
+        {newBelow && <NewMessageButton onClick={jumpToNewest} />}
       </div>
 
       {key.status === "entering" && (

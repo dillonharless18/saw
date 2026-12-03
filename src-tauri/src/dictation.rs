@@ -69,8 +69,18 @@ pub(crate) fn after_asking(permission: Permission, on_device: bool) -> Option<Di
     (!on_device).then_some(DictationAnswer::NotOnDevice)
 }
 
-pub(crate) fn news(told: Option<&str>, words: Option<String>) -> Option<String> {
+pub(crate) fn untold_words(told: Option<&str>, words: Option<String>) -> Option<String> {
     words.filter(|words| told != Some(words.as_str()))
+}
+
+pub(crate) fn joined_words(kept: &str, current: Option<&str>) -> Option<String> {
+    let current = current.map(str::trim).filter(|words| !words.is_empty());
+    match (kept.trim(), current) {
+        ("", None) => None,
+        ("", Some(words)) => Some(words.to_string()),
+        (kept, None) => Some(kept.to_string()),
+        (kept, Some(words)) => Some(format!("{kept} {words}")),
+    }
 }
 
 pub(crate) fn ending(mic: MicState, failed: bool) -> Option<DictationEnded> {
@@ -114,7 +124,7 @@ impl Dictation {
             self.stop();
             return Some(Dictated::Ended(ended));
         }
-        let words = news(live.told.as_deref(), live.recognition.words())?;
+        let words = untold_words(live.told.as_deref(), live.recognition.words())?;
         live.told = Some(words.clone());
         Some(Dictated::Words(words))
     }
@@ -356,6 +366,15 @@ mod tests {
 
         assert_eq!(dictation.listen(), Some(Dictated::Ended(DictationEnded::Failed)));
         assert!(!dictation.is_listening());
+    }
+
+    #[test]
+    fn words_kept_from_ended_tasks_lead_the_words_heard_now() {
+        assert_eq!(joined_words("", None), None);
+        assert_eq!(joined_words("", Some("make it")), Some("make it".to_string()));
+        assert_eq!(joined_words("make it", None), Some("make it".to_string()));
+        assert_eq!(joined_words("make it", Some(" ")), Some("make it".to_string()));
+        assert_eq!(joined_words("make it", Some("louder")), Some("make it louder".to_string()));
     }
 
     #[test]

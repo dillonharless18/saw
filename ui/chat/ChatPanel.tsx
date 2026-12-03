@@ -481,7 +481,7 @@ export function ChatPanel({
             runDraftKey[action](event.currentTarget);
           }}
           onStop={stopAndReturnToTheBox}
-          dictation={{ listening: dictation.listening, notice: dictation.notice, refusedWhileRecording: recording, onDictate: dictation.toggle }}
+          dictation={{ listening: dictation.listening, notice: dictation.notice, recording, onDictate: dictation.toggle }}
         />
       )}
     </aside>

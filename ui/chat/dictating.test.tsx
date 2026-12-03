@@ -113,6 +113,20 @@ describe("words heard go in the box", () => {
     expect(chatBox().selectionStart).toBe("make the bass".length);
   });
 
+  it("after a stop, a cursor moved into the words takes the next ones there", async () => {
+    const { bridge, user } = await renderApp();
+    await user.click(chatBox());
+    await pressMic();
+    await hear(bridge, "make louder");
+    await pressMic();
+    chatBox().setSelectionRange(5, 5);
+
+    await pressMic();
+    await hear(bridge, "the bass");
+
+    expect(chatBox().value).toBe("make the bass louder");
+  });
+
   it("typing in the box while listening stops dictation and keeps everything", async () => {
     const { bridge, user } = await renderApp();
     await user.click(chatBox());

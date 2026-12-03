@@ -35,7 +35,9 @@ export function draftOf({ before, heard, after }: Dictating): DraftAndCursor {
   return { draft: upToCursor + trail + after, cursor: upToCursor.length };
 }
 
-const NOTICES: Record<Exclude<DictationAnswer, "listening"> | DictationEnded, string> = {
+export type DictationRefusal = Exclude<DictationAnswer, "listening"> | DictationEnded;
+
+const NOTICES: Record<DictationRefusal, string> = {
   refused: SPEECH_REFUSED,
   notOnDevice: NOT_ON_DEVICE,
   noMicrophone: NO_MICROPHONE,
@@ -44,4 +46,4 @@ const NOTICES: Record<Exclude<DictationAnswer, "listening"> | DictationEnded, st
   failed: DICTATION_FAILED,
 };
 
-export const noticeFor = (why: Exclude<DictationAnswer, "listening"> | DictationEnded): string => NOTICES[why];
+export const noticeFor = (why: DictationRefusal): string => NOTICES[why];

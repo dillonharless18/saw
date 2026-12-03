@@ -8,21 +8,28 @@ use objc2_avf_audio::{AVAudioFormat, AVAudioPCMBuffer};
 use objc2_foundation::NSError;
 use objc2_speech::{SFSpeechAudioBufferRecognitionRequest, SFSpeechRecognitionResult, SFSpeechRecognitionTask, SFSpeechRecognizer, SFSpeechRecognizerAuthorizationStatus};
 
-use crate::dictation::{Permission, Recognition, Recognizer};
+use crate::dictation::{Permission, Recognition, Recognizer, joined_words};
 
 pub(crate) struct AppleSpeech;
 
 #[derive(Default)]
 struct Heard {
     words: Option<String>,
-    failed: bool,
+    over: bool,
+}
+
+struct Task {
+    request: Retained<SFSpeechAudioBufferRecognitionRequest>,
+    task: Retained<SFSpeechRecognitionTask>,
+    heard: Arc<Mutex<Heard>>,
 }
 
 struct AppleRecognition {
-    request: Retained<SFSpeechAudioBufferRecognitionRequest>,
-    task: Retained<SFSpeechRecognitionTask>,
+    recognizer: Retained<SFSpeechRecognizer>,
     format: Retained<AVAudioFormat>,
-    heard: Arc<Mutex<Heard>>,
+    task: Task,
+    kept: String,
+    failed: bool,
 }
 
 unsafe impl Send for AppleRecognition {}
@@ -61,15 +68,8 @@ impl Recognizer for AppleSpeech {
         autoreleasepool(|_| {
             let recognizer = recognizer().ok_or("this Mac has no speech recogniser for its language")?;
             let format = unsafe { AVAudioFormat::initStandardFormatWithSampleRate_channels(AVAudioFormat::alloc(), f64::from(sample_rate), 1) }.ok_or("the mic's audio format is not one speech recognition takes")?;
-            let request = unsafe { SFSpeechAudioBufferRecognitionRequest::new() };
-            unsafe {
-                request.setShouldReportPartialResults(true);
-                request.setRequiresOnDeviceRecognition(true);
-            }
-            let heard = Arc::new(Mutex::new(Heard::default()));
-            let handler = result_handler(Arc::clone(&heard));
-            let task = unsafe { recognizer.recognitionTaskWithRequest_resultHandler(&request, &handler) };
-            Ok(Box::new(AppleRecognition { request, task, format, heard }) as Box<dyn Recognition>)
+            let task = Task::on(&recognizer);
+            Ok(Box::new(AppleRecognition { recognizer, format, task, kept: String::new(), failed: false }) as Box<dyn Recognition>)
         })
     }
 }
@@ -79,9 +79,39 @@ fn result_handler(heard: Arc<Mutex<Heard>>) -> RcBlock<dyn Fn(*mut SFSpeechRecog
         let Ok(mut heard) = heard.lock() else { return };
         if let Some(result) = unsafe { result.as_ref() } {
             heard.words = Some(autoreleasepool(|_| unsafe { result.bestTranscription().formattedString() }.to_string()));
+            heard.over |= unsafe { result.isFinal() };
         }
-        heard.failed |= !error.is_null();
+        heard.over |= !error.is_null();
     })
+}
+
+impl Task {
+    fn on(recognizer: &SFSpeechRecognizer) -> Self {
+        let request = unsafe { SFSpeechAudioBufferRecognitionRequest::new() };
+        unsafe {
+            request.setShouldReportPartialResults(true);
+            request.setRequiresOnDeviceRecognition(true);
+        }
+        let heard = Arc::new(Mutex::new(Heard::default()));
+        let handler = result_handler(Arc::clone(&heard));
+        let task = unsafe { recognizer.recognitionTaskWithRequest_resultHandler(&request, &handler) };
+        Self { request, task, heard }
+    }
+
+    fn words(&self) -> Option<String> {
+        self.heard.lock().ok()?.words.clone()
+    }
+
+    fn is_over(&self) -> bool {
+        self.heard.lock().is_ok_and(|heard| heard.over)
+    }
+
+    fn end(&self) {
+        unsafe {
+            self.request.endAudio();
+            self.task.cancel();
+        }
+    }
 }
 
 impl AppleRecognition {
@@ -99,6 +129,16 @@ impl AppleRecognition {
         }
         Some(buffer)
     }
+
+    fn start_again_if_over(&mut self) {
+        if !self.task.is_over() {
+            return;
+        }
+        self.kept = joined_words(&self.kept, self.task.words().as_deref()).unwrap_or_default();
+        self.task.end();
+        self.task = Task::on(&self.recognizer);
+        self.failed = !unsafe { self.recognizer.isAvailable() };
+    }
 }
 
 impl Recognition for AppleRecognition {
@@ -107,24 +147,22 @@ impl Recognition for AppleRecognition {
             return;
         }
         autoreleasepool(|_| {
+            self.start_again_if_over();
             if let Some(buffer) = self.buffer_of(samples) {
-                unsafe { self.request.appendAudioPCMBuffer(&buffer) };
+                unsafe { self.task.request.appendAudioPCMBuffer(&buffer) };
             }
         });
     }
 
     fn words(&self) -> Option<String> {
-        self.heard.lock().ok()?.words.clone()
+        joined_words(&self.kept, self.task.words().as_deref())
     }
 
     fn failed(&self) -> bool {
-        self.heard.lock().is_ok_and(|heard| heard.failed)
+        self.failed
     }
 
     fn end(self: Box<Self>) {
-        autoreleasepool(|_| unsafe {
-            self.request.endAudio();
-            self.task.cancel();
-        });
+        autoreleasepool(|_| self.task.end());
     }
 }

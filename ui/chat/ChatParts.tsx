@@ -101,17 +101,18 @@ interface DraftBoxProps {
   onDraft(value: string): void;
   onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void;
   onStop(): void;
-  dictation: DictationButton;
+  dictation: DraftDictation;
 }
 
-interface DictationButton {
+interface DictateButtonProps {
   listening: boolean;
-  notice: string | null;
-  refusedWhileRecording: boolean;
+  recording: boolean;
   onDictate(): void;
 }
 
-function DictateButton({ listening, refusedWhileRecording, onDictate }: DictationButton) {
+type DraftDictation = DictateButtonProps & { notice: string | null };
+
+function DictateButton({ listening, recording, onDictate }: DictateButtonProps) {
   return (
     <button
       type="button"
@@ -119,7 +120,7 @@ function DictateButton({ listening, refusedWhileRecording, onDictate }: Dictatio
       aria-pressed={listening}
       className={listening ? "dictate listening" : "dictate"}
       title={listening ? "Listening: press again or Esc to stop" : "Talk into the box"}
-      disabled={refusedWhileRecording && !listening}
+      disabled={recording && !listening}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onDictate}
     >

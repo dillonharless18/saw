@@ -178,12 +178,12 @@ export async function ask(
   let calls = 0;
   while (roomForAnotherRound(calls)) {
     if (isStopped(signal)) return stoppedExchange(messages, "");
+    if (calls > 0) onEvent({ type: "thinking" });
     const next = nextAfter(await streamOneTurn(setup, messages, onEvent, signal), isStopped(signal));
     if (next.kind !== "runTools") return exchangeEndedBy(next, history, messages);
     messages.push({ role: "assistant", turn: next.turn });
     messages.push({ role: "toolResults", results: await runCalls(setup.tools, next.turn.toolCalls, onEvent, signal) });
     calls += next.turn.toolCalls.length;
-    onEvent({ type: "thinking" });
   }
   return isStopped(signal) ? stoppedExchange(messages, "") : gaveUpExchange(history, messages);
 }

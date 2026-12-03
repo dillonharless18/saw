@@ -129,7 +129,7 @@ export function DraftBox({ inputRef, placeholder, draft, answering, onDraft, onK
 
 export function LiveReply({ text, children }: { text: string; children: ReactNode }) {
   return (
-    <div data-entry className="chat-entry from-claude" aria-live="polite">
+    <div data-entry className="chat-entry from-claude live-reply" aria-live="polite">
       {text}
       {children}
     </div>

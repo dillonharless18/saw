@@ -13,7 +13,7 @@ const withArticle = (word: string) => `${/^[aeiou]/i.test(word) ? "an" : "a"} ${
 
 function copiedFrom(input: ToolInput): string {
   const copied = bars(input.from_start_bar, input.from_end_bar);
-  return input.every_track === false ? `${copied} of ${input.track}` : copied;
+  return input.every_track !== true ? `${copied} of ${input.track}` : copied;
 }
 
 const TRACK_CHANGES: Record<string, Describe> = {

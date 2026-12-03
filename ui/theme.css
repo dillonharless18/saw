@@ -186,7 +186,7 @@ button:disabled {
   padding-left: 8px;
 }
 
-.chat-entry.from-claude:empty {
+.live-reply:empty {
   display: none;
 }
 

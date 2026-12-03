@@ -42,8 +42,9 @@ describe("what the panel says Claude is doing while a tool runs", () => {
     expect(copies({ times: 3 })).toBe("Copying bars 1 to 4 to bar 5, 3 times…");
   });
 
-  it("names the track copied on", () => {
+  it("names the track copied on, as one track unless every track is asked for outright", () => {
     expect(copies({ track: "Bass", every_track: false })).toBe("Copying bars 1 to 4 of Bass to bar 5…");
+    expect(copies({ track: "Bass", every_track: undefined })).toBe("Copying bars 1 to 4 of Bass to bar 5…");
   });
 
   const tracks = (input: Record<string, unknown>) =>

@@ -100,6 +100,16 @@ describe("asking the model a question", () => {
     ]);
   });
 
+  it("says nothing of thinking again after the round that reaches the cap", async () => {
+    const provider = createScriptedProvider(...roundsMaking(MAX_TOOL_CALLS, MAX_TOOL_CALLS / 2));
+    const { events, onEvent } = collect();
+
+    await ask({ provider, tools: [echoTool()], system: SYSTEM }, [], "go", onEvent);
+
+    expect(events.at(-1)).toMatchObject({ type: "tool" });
+    expect(events.filter((event) => event.type === "thinking")).toHaveLength(1);
+  });
+
   it("tells the model when a tool fails or does not exist, and carries on", async () => {
     const provider = createScriptedProvider(
       asks(call("a", { fail: true }), call("b", {}, "no_such_tool")),

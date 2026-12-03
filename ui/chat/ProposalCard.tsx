@@ -191,6 +191,9 @@ function HearingSwitch({ hearing, onHear }: { hearing: Hearing; onHear(side: Hea
   );
 }
 
+export const shortcutsInWords = (variations: number) =>
+  `Enter accepts · Esc rejects · A switches what plays${variations > 1 ? ` · 1–${variations} pick a variation for every track` : ""} (keys work outside this chat box)`;
+
 function OpenAnswers({ open, onAccept, onReject, onHear, onPick }: { open: ProposalView } & ProposalAnswers) {
   const variations = open.variations.length;
   return (
@@ -205,10 +208,7 @@ function OpenAnswers({ open, onAccept, onReject, onHear, onPick }: { open: Propo
           Reject
         </button>
       </div>
-      <p className="muted small">
-        Enter accepts · Esc rejects · A switches what plays
-        {variations > 1 && ` · 1–${variations} pick a variation for every track`} (keys work outside this chat box)
-      </p>
+      <p className="muted small">{shortcutsInWords(variations)}</p>
     </>
   );
 }

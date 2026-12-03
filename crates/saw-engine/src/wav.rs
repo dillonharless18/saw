@@ -103,6 +103,10 @@ mod tests {
         file
     }
 
+    fn assert_refused_as_not_decodable(read: Result<Decoded, ReadError>) {
+        assert!(matches!(read, Err(ReadError::CannotDecode(_))), "{read:?}");
+    }
+
     fn lefts_and_rights(decoded: &Decoded) -> Vec<(f32, f32)> {
         decoded.frames.iter().map(|frame| (frame.left, frame.right)).collect()
     }
@@ -161,7 +165,7 @@ mod tests {
     fn something_that_is_not_a_wav_is_refused_as_not_decodable() {
         let refused = wav_frames(Cursor::new(b"ID3 this is an mp3, not a riff file at all".to_vec()));
 
-        assert!(matches!(refused, Err(ReadError::CannotDecode(_))), "{refused:?}");
+        assert_refused_as_not_decodable(refused);
     }
 
     #[test]
@@ -171,15 +175,15 @@ mod tests {
         let cut_in_its_header = wav_frames(Cursor::new(whole[..HEADER_BYTES / 2].to_vec()));
         let cut_in_its_samples = wav_frames(Cursor::new(whole[..HEADER_BYTES + 16].to_vec()));
 
-        assert!(matches!(cut_in_its_header, Err(ReadError::CannotDecode(_))), "{cut_in_its_header:?}");
-        assert!(matches!(cut_in_its_samples, Err(ReadError::CannotDecode(_))), "{cut_in_its_samples:?}");
+        assert_refused_as_not_decodable(cut_in_its_header);
+        assert_refused_as_not_decodable(cut_in_its_samples);
     }
 
     #[test]
     fn an_empty_file_is_refused_as_not_decodable() {
         let refused = wav_frames(Cursor::new(Vec::new()));
 
-        assert!(matches!(refused, Err(ReadError::CannotDecode(_))), "{refused:?}");
+        assert_refused_as_not_decodable(refused);
     }
 
     #[test]
@@ -189,6 +193,6 @@ mod tests {
         no_channels[CHANNEL_COUNT_AT] = 0;
         let refused = wav_frames(Cursor::new(no_channels));
 
-        assert!(matches!(refused, Err(ReadError::CannotDecode(_))), "{refused:?}");
+        assert_refused_as_not_decodable(refused);
     }
 }

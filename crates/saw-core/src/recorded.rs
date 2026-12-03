@@ -65,23 +65,10 @@ pub(crate) struct PassCommands {
 pub(crate) fn pass_commands(project: &Project, track: TrackId, played: &[Note]) -> Result<PassCommands, CommandError> {
     let (_, sound) = project.track_taking_notes(track)?;
     let mut left_out = LeftOut::default();
-    let mut landed = Vec::with_capacity(played.len());
-    for note in played.iter().map(|note| held_to_the_note_rules(*note)) {
-        match why_left_out(project, track, sound, note)? {
-            Some(why) => left_out.count(why),
-            None => landed.push(note),
-        }
-    }
+    let landed = sorted_out(project, track, sound, played, &mut left_out)?;
     let fills: Vec<Command> = span_of(&landed, project.length_ticks()).map(|(start_tick, end_tick)| Command::FillGaps { track, start_tick, end_tick }).into_iter().collect();
     let filled = with_fills_applied(project, &fills)?;
-    let mut kept = Vec::with_capacity(landed.len());
-    for note in landed {
-        match filled.clip_at(track, note.start_tick) {
-            Ok(_) => kept.push(note),
-            Err(CommandError::NoClipAt { .. }) => left_out.count(WhyLeftOut::OutsideAnyClip),
-            Err(other) => return Err(other),
-        }
-    }
+    let kept = kept_inside_clips(&filled, track, landed, &mut left_out)?;
     if kept.is_empty() {
         return Ok(PassCommands { commands: Vec::new(), left_out });
     }
@@ -93,6 +80,29 @@ pub(crate) fn pass_commands(project: &Project, track: TrackId, played: &[Note]) 
         velocity: note.velocity,
     });
     Ok(PassCommands { commands: fills.into_iter().chain(adds).collect(), left_out })
+}
+
+fn sorted_out(project: &Project, track: TrackId, sound: Sound, played: &[Note], left_out: &mut LeftOut) -> Result<Vec<Note>, CommandError> {
+    let mut landed = Vec::with_capacity(played.len());
+    for note in played.iter().map(|note| held_to_the_note_rules(*note)) {
+        match why_left_out(project, track, sound, note)? {
+            Some(why) => left_out.count(why),
+            None => landed.push(note),
+        }
+    }
+    Ok(landed)
+}
+
+fn kept_inside_clips(filled: &Project, track: TrackId, landed: Vec<Note>, left_out: &mut LeftOut) -> Result<Vec<Note>, CommandError> {
+    let mut kept = Vec::with_capacity(landed.len());
+    for note in landed {
+        match filled.clip_at(track, note.start_tick) {
+            Ok(_) => kept.push(note),
+            Err(CommandError::NoClipAt { .. }) => left_out.count(WhyLeftOut::OutsideAnyClip),
+            Err(other) => return Err(other),
+        }
+    }
+    Ok(kept)
 }
 
 fn held_to_the_note_rules(note: Note) -> Note {

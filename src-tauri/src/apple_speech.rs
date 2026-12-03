@@ -85,13 +85,18 @@ fn result_handler(heard: Arc<Mutex<Heard>>) -> RcBlock<dyn Fn(*mut SFSpeechRecog
     })
 }
 
+fn on_device_request() -> Retained<SFSpeechAudioBufferRecognitionRequest> {
+    let request = unsafe { SFSpeechAudioBufferRecognitionRequest::new() };
+    unsafe {
+        request.setShouldReportPartialResults(true);
+        request.setRequiresOnDeviceRecognition(true);
+    }
+    request
+}
+
 impl Task {
     fn on(recognizer: &SFSpeechRecognizer) -> Self {
-        let request = unsafe { SFSpeechAudioBufferRecognitionRequest::new() };
-        unsafe {
-            request.setShouldReportPartialResults(true);
-            request.setRequiresOnDeviceRecognition(true);
-        }
+        let request = on_device_request();
         let heard = Arc::new(Mutex::new(Heard::default()));
         let handler = result_handler(Arc::clone(&heard));
         let task = unsafe { recognizer.recognitionTaskWithRequest_resultHandler(&request, &handler) };

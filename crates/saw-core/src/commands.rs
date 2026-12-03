@@ -209,6 +209,10 @@ fn bar_number(tick: u64, ticks_per_bar: u64) -> u32 {
     (tick / ticks_per_bar + 1) as u32
 }
 
+fn with_lengths(placements: &[ClipPlacement], length_of: impl Fn(ClipId) -> Option<u64>) -> Vec<(ClipPlacement, u64)> {
+    placements.iter().map(|placed| (*placed, length_of(placed.clip).unwrap_or(0))).collect()
+}
+
 fn gap_around(tick: u64, clip_spans: &[Range<u64>], project_end: u64) -> Range<u64> {
     let start = clip_spans.iter().map(|span| span.end).filter(|end| *end <= tick).max().unwrap_or(0);
     let end = clip_spans
@@ -1281,11 +1285,7 @@ impl Project {
     }
 
     fn placed_on(&self, track: &Track) -> Vec<(ClipPlacement, u64)> {
-        track
-            .placements
-            .iter()
-            .map(|placed| (*placed, self.length_of(placed.clip).unwrap_or(0)))
-            .collect()
+        with_lengths(&track.placements, |clip| self.length_of(clip))
     }
 
     fn fresh_clip_ids(&mut self, count: usize) -> Result<Vec<ClipId>, CommandError> {

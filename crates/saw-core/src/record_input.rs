@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::Project;
+use crate::mix::set_reporting_change;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -16,8 +17,6 @@ impl Project {
     }
 
     pub fn set_record_input(&mut self, input: RecordInput) -> bool {
-        let changed = self.record_input != input;
-        self.record_input = input;
-        changed
+        set_reporting_change(&mut self.record_input, input)
     }
 }

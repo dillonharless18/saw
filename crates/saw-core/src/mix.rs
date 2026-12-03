@@ -27,9 +27,7 @@ impl Project {
     }
 
     pub fn set_others_shown(&mut self, shown: bool) -> bool {
-        let changed = self.others_shown != shown;
-        self.others_shown = shown;
-        changed
+        set_reporting_change(&mut self.others_shown, shown)
     }
 
     pub fn set_track_setting(&mut self, track: TrackId, setting: TrackSetting) -> Result<bool, CommandError> {
@@ -69,7 +67,7 @@ impl Project {
     }
 }
 
-fn set_reporting_change<T: PartialEq>(slot: &mut T, value: T) -> bool {
+pub(crate) fn set_reporting_change<T: PartialEq>(slot: &mut T, value: T) -> bool {
     let changed = *slot != value;
     *slot = value;
     changed

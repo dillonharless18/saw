@@ -86,8 +86,8 @@ export function useDictation({ bridge, draft, setDraft, inputRef }: DictationOpt
     listenForSilence();
   }
 
-  const handlers = useRef({ heard, stop, endHere });
-  handlers.current = { heard, stop, endHere };
+  const handlers = useRef({ heard, stop, endHere, toggle });
+  handlers.current = { heard, stop, endHere, toggle };
 
   useEffect(
     function listenToTheRecogniser() {
@@ -115,5 +115,5 @@ export function useDictation({ bridge, draft, setDraft, inputRef }: DictationOpt
     [draft, inputRef],
   );
 
-  return { listening, notice, toggle, stop: () => handlers.current.stop() };
+  return { listening, notice, toggle: () => handlers.current.toggle(), stop: () => handlers.current.stop() };
 }

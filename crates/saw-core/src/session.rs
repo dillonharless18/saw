@@ -10,6 +10,7 @@ use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
 use crate::change::rows_in_words;
 use crate::bring_back::{BringBackError, BroughtBack, first_seen, listed, rebuilt};
+use crate::proposer::{Became, LastProposal, Proposer, last_of, with_last};
 use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
 use crate::notation::{AN_AUDIO_TRACK, SettingInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
 use crate::{
@@ -186,6 +187,7 @@ pub struct Proposal {
     pub id: u32,
     pub variations: Vec<Variation>,
     pub picks: Picks,
+    pub by: Proposer,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -414,6 +416,18 @@ pub enum Hearing {
 const NOTHING_CHANGED: &str = "nothing was changed: ";
 
 const STILL_OPEN: &str = "A change you proposed is still open: it has not been accepted or rejected, and the music is unchanged.";
+
+const ASSISTANT: &Proposer = &Proposer::Assistant;
+
+fn still_open_words(by: &Proposer) -> String {
+    match by.app_in_words() {
+        None => STILL_OPEN.to_string(),
+        Some(app) => format!(
+            "A change {app} proposed is still open: it has not been accepted or rejected, and the music is unchanged. \
+             A proposal of yours would set it aside; the user can bring it back."
+        ),
+    }
+}
 
 fn not_applied_words(reason: &str) -> String {
     format!(" The user tried to accept it, and it could not be applied: {}.", kept_on_one_line_inside_the_context(reason))
@@ -1189,6 +1203,8 @@ pub struct Session {
     proposal: Option<Proposal>,
     refused_accept: Option<RefusedAccept>,
     set_aside: Vec<SetAside>,
+    joining: Option<u32>,
+    lasts: Vec<(Proposer, LastProposal)>,
     hearing: Hearing,
     next_proposal_id: u32,
     saved_at: SavePoint,
@@ -1217,6 +1233,8 @@ impl Session {
             proposal: None,
             refused_accept: None,
             set_aside: Vec::new(),
+            joining: None,
+            lasts: Vec::new(),
             hearing: Hearing::Original,
             next_proposal_id: 1,
             saved_at: SavePoint::UNTOUCHED,
@@ -1377,7 +1395,7 @@ impl Session {
         let variations = self.rebuilt(&self.set_aside[place].proposal)?;
         let kept = self.set_aside.remove(place).proposal;
         let set_aside = self.proposal.as_ref().map(|open| open.id);
-        let id = self.open_new_proposal(variations, kept.picks).id;
+        let id = self.open_new_proposal(variations, kept.picks, kept.by);
         Ok(BroughtBack { from: kept.id, id, set_aside })
     }
 
@@ -1423,7 +1441,8 @@ impl Session {
         let changed = tracks_changed_in_words(&changed);
         let name_now = |row: &PickedRow| self.project.track_with(row.track).map_or(row.name, |track| track.name.as_str()).to_string();
         let offered = variations_offered_in_words(open, &name_now);
-        format!("{STILL_OPEN}{not_applied}{changed}{offered}\n")
+        let still_open = still_open_words(&open.by);
+        format!("{still_open}{not_applied}{changed}{offered}\n")
     }
 
     pub fn hearing(&self) -> Hearing {
@@ -1457,10 +1476,33 @@ impl Session {
     }
 
     fn close_proposal(&mut self, why: WhySetAside) -> Option<u32> {
+        self.set_open_aside(why, None)
+    }
+
+    fn set_open_aside(&mut self, why: WhySetAside, replaced_by: Option<Proposer>) -> Option<u32> {
         let closed = self.take_open_proposal()?;
         let id = closed.id;
+        self.record_last(&closed.by.clone(), id, Became::SetAside { why, replaced_by });
         self.keep_newest_set_aside(SetAside::new(closed, why, SystemTime::now()));
         Some(id)
+    }
+
+    fn record_last(&mut self, by: &Proposer, id: u32, became: Became) {
+        self.lasts = with_last(std::mem::take(&mut self.lasts), by, LastProposal { id, became });
+    }
+
+    pub fn last_proposal_of(&self, by: &Proposer) -> Option<&LastProposal> {
+        last_of(&self.lasts, by)
+    }
+
+    pub(crate) fn joinable_by(&self, by: &Proposer) -> Option<u32> {
+        self.proposal.as_ref().filter(|open| open.by == *by && self.joining == Some(open.id)).map(|open| open.id)
+    }
+
+    pub(crate) fn finish_proposal_of(&mut self, by: &Proposer) -> Option<u32> {
+        let finished = self.joinable_by(by)?;
+        self.joining = None;
+        Some(finished)
     }
 
     fn keep_newest_set_aside(&mut self, newest: SetAside) {
@@ -1924,21 +1966,29 @@ impl Session {
     }
 
     pub fn write_notes(&mut self, write: NotesWrite) -> Result<&Proposal, WriteError> {
+        self.write_notes_by(write, ASSISTANT)
+    }
+
+    pub(crate) fn write_notes_by(&mut self, write: NotesWrite, by: &Proposer) -> Result<&Proposal, WriteError> {
         self.end_drag();
         let write = NotesWrite {
             variation: given_label(write.variation),
             ..write
         };
         let variation = self.variation_for(&write)?;
-        self.propose(variation, write.into)
+        self.propose(variation, write.into, by)
     }
 
     pub fn copy_bars(&mut self, copy: BarsCopy) -> Result<BarsCopied, CopyError> {
+        self.copy_bars_by(copy, ASSISTANT)
+    }
+
+    pub(crate) fn copy_bars_by(&mut self, copy: BarsCopy, by: &Proposer) -> Result<BarsCopied, CopyError> {
         self.end_drag();
         let label = given_label(copy.variation).unwrap_or(PLAIN);
         let tracks = self.tracks_to_copy(copy.track)?;
         let span = self.copy_span(&copy)?;
-        let joined = self.variation_joined(copy.into, label)?;
+        let joined = self.variation_joined(copy.into, label, by)?;
         let as_proposed = self.project_as_proposed(joined)?;
         let (proposed, there_now) = (as_proposed.timeline_notes(), self.project.timeline_notes());
         let gained = span.notes_gained(&tracks, &proposed, &there_now);
@@ -1966,7 +2016,7 @@ impl Session {
                 parts,
             })
             .map_err(|refusal| CopyError::Proposal(refusal.into()))?;
-        let id = self.propose(variation, copy.into).map_err(CopyError::Proposal)?.id;
+        let id = self.propose(variation, copy.into, by).map_err(CopyError::Proposal)?.id;
         Ok(BarsCopied {
             id,
             to: span.to,
@@ -1976,8 +2026,8 @@ impl Session {
         })
     }
 
-    fn variation_joined(&self, into: Option<u32>, label: &str) -> Result<Option<&Variation>, CopyError> {
-        let Some(open) = self.open_to_join(into) else {
+    fn variation_joined(&self, into: Option<u32>, label: &str, by: &Proposer) -> Result<Option<&Variation>, CopyError> {
+        let Some(open) = self.open_to_join(into, by) else {
             return Ok(None);
         };
         of_a_kind(open, label)?;
@@ -2057,13 +2107,13 @@ impl Session {
         })
     }
 
-    fn open_to_join(&self, into: Option<u32>) -> Option<&Proposal> {
-        self.proposal.as_ref().filter(|open| Some(open.id) == into)
+    fn open_to_join(&self, into: Option<u32>, by: &Proposer) -> Option<&Proposal> {
+        self.proposal.as_ref().filter(|open| Some(open.id) == into && open.by == *by)
     }
 
-    fn propose(&mut self, variation: Variation, into: Option<u32>) -> Result<&Proposal, WriteError> {
-        let Some(open) = self.open_to_join(into) else {
-            return Ok(self.open_proposal(variation));
+    fn propose(&mut self, variation: Variation, into: Option<u32>, by: &Proposer) -> Result<&Proposal, WriteError> {
+        let Some(open) = self.open_to_join(into, by) else {
+            return Ok(self.open_proposal(variation, by));
         };
         of_a_kind(open, &variation.label)?;
         let place = open.position_of(&variation.label);
@@ -2101,23 +2151,32 @@ impl Session {
         open
     }
 
-    fn open_proposal(&mut self, variation: Variation) -> &Proposal {
-        self.open_new_proposal(vec![variation], Picks::default())
+    fn open_proposal(&mut self, variation: Variation, by: &Proposer) -> &Proposal {
+        let id = self.open_new_proposal(vec![variation], Picks::default(), by.clone());
+        self.joining = by.app_name().map(|_| id);
+        self.proposal.as_ref().expect("the proposal just opened")
     }
 
-    fn open_new_proposal(&mut self, variations: Vec<Variation>, picks: Picks) -> &Proposal {
-        self.close_proposal(WhySetAside::Replaced);
+    fn open_new_proposal(&mut self, variations: Vec<Variation>, picks: Picks, by: Proposer) -> u32 {
+        self.set_open_aside(WhySetAside::Replaced, Some(by.clone()));
         let id = self.next_proposal_id;
         self.next_proposal_id += 1;
         self.hearing = Hearing::Proposal;
-        self.proposal.insert(Proposal { id, variations, picks })
+        self.joining = None;
+        self.record_last(&by, id, Became::StillOpen);
+        self.proposal = Some(Proposal { id, variations, picks, by });
+        id
     }
 
     pub fn transform_notes(&mut self, target: TransformTarget, transform: Transform) -> Result<&Proposal, TransformError> {
+        self.transform_notes_by(target, transform, ASSISTANT)
+    }
+
+    pub(crate) fn transform_notes_by(&mut self, target: TransformTarget, transform: Transform, by: &Proposer) -> Result<&Proposal, TransformError> {
         self.end_drag();
         let variation = self.project.transformed(target, transform)?;
         let variation = self.tried(variation)?;
-        Ok(self.open_proposal(variation))
+        Ok(self.open_proposal(variation, by))
     }
 
     fn variation_for(&self, write: &NotesWrite) -> Result<Variation, WriteError> {
@@ -2236,7 +2295,9 @@ impl Session {
         match self.history.apply(&mut self.project, commands_of(picked)) {
             Ok(added) => {
                 self.refused_accept = None;
-                self.take_open_proposal();
+                if let Some(accepted) = self.take_open_proposal() {
+                    self.record_last(&accepted.by, accepted.id, Became::Accepted);
+                }
                 Ok(Some(added))
             }
             Err(refused) => {
@@ -2267,7 +2328,7 @@ mod tests {
         BarsCopy, CopyError, Hearing, NotProposed, NotesWrite, PLAIN, PickedRow, Refusal, Session, no_longer_applies_words, not_applied_words,
         stretches_joined, tracks_changed_in_words, variations_offered_in_words,
     };
-    use crate::{Changed, Command, CommandError, Note, NoteRef, PPQ, Part, Picks, Project, Proposal, Takes, TimeSignature, TrackId, Variation};
+    use crate::{Changed, Command, CommandError, Note, NoteRef, PPQ, Part, Picks, Project, Proposal, Proposer, Takes, TimeSignature, TrackId, Variation};
 
     fn names(names: &[&str]) -> Vec<String> {
         names.iter().map(|name| name.to_string()).collect()
@@ -2286,7 +2347,7 @@ mod tests {
 
     fn offering(labels: &[&str], picks: Picks) -> Proposal {
         let variations = labels.iter().map(|label| Variation { label: label.to_string(), parts: vec![] }).collect();
-        Proposal { id: 1, variations, picks }
+        Proposal { id: 1, variations, picks, by: Proposer::Assistant }
     }
 
     fn a_note_on(track: TrackId, name: &str) -> Part {
@@ -2322,7 +2383,7 @@ mod tests {
     fn variations_picked_track_by_track_are_said_with_the_track_each_is_picked_for() {
         let (drums, bass) = (TrackId(1), TrackId(2));
         let both = |label: &str| Variation { label: label.to_string(), parts: vec![a_note_on(drums, "Drums"), a_note_on(bass, "Bass")] };
-        let open = Proposal { id: 1, variations: vec![both("Busy"), both("Sparse")], picks: Picks::default().with(Some(bass), 1) };
+        let open = Proposal { id: 1, variations: vec![both("Busy"), both("Sparse")], picks: Picks::default().with(Some(bass), 1), by: Proposer::Assistant };
 
         assert_eq!(
             variations_offered_in_words(&open, &named_as_proposed),

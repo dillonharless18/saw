@@ -220,7 +220,8 @@ fn kept_in_words(KeptNow { kept, can_bring_back }: &KeptNow, ticks_per_bar: u64,
     let ago = ago_in_words(kept.set_aside_at, now);
     let whether = whether_in_words(can_bring_back);
     let shown = proposal.picked_in_words();
-    format!("{}: {variations}{tracks}, {bars}; the card shows {shown}; {why} {ago}; {whether}", proposal.id)
+    let from = proposal.by.app_in_words().map_or_else(String::new, |app| format!("from {app}, "));
+    format!("{}: {from}{variations}{tracks}, {bars}; the card shows {shown}; {why} {ago}; {whether}", proposal.id)
 }
 
 fn whether_in_words(can_bring_back: &Result<(), BringBackError>) -> String {

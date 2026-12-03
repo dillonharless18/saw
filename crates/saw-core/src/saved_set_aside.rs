@@ -3,6 +3,7 @@ use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
+use crate::proposer::Proposer;
 use crate::set_aside::{MAX_SET_ASIDE_NOTES, SetAside, WhySetAside};
 use crate::storage::{PastKindOfChange, note_fault};
 use crate::{Changed, ClipId, KINDS_OF_CHANGE, KindCount, MAX_COUNTER, MAX_TICKS, MAX_TRACKS, MAX_VARIATIONS, Note, NoteId, NoteRef, Part, Picks, Proposal, Takes, TrackId, Variation};
@@ -16,6 +17,8 @@ pub(crate) struct KeptFile {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     picked_by_track: Vec<PickFile>,
     variations: Vec<VariationFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    by: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy)]
@@ -117,6 +120,7 @@ impl KeptFile {
             picked: proposal.picks.for_every_track(),
             picked_by_track: proposal.picks.by_track().iter().map(|&(track, variation)| PickFile { track: track.0, variation }).collect(),
             variations: proposal.variations.iter().map(VariationFile::of).collect(),
+            by: proposal.by.app_name().map(str::to_string),
         }
     }
 
@@ -144,7 +148,8 @@ impl KeptFile {
             return Err(fault);
         }
         let picks = Picks::from_list(self.picked, self.picked_by_track.iter().map(|pick| (TrackId(pick.track), pick.variation)));
-        let proposal = Proposal { id: self.id, variations: self.variations.into_iter().map(VariationFile::into_variation).collect(), picks };
+        let variations = self.variations.into_iter().map(VariationFile::into_variation).collect();
+        let proposal = Proposal { id: self.id, variations, picks, by: Proposer::app_named(self.by) };
         let kept = SetAside::new(proposal, self.why.into(), SystemTime::UNIX_EPOCH + Duration::from_nanos(self.set_aside_at));
         if kept.too_big_to_save {
             return Err(format!("keeps proposal {} of more than {MAX_SET_ASIDE_NOTES} notes", self.id));

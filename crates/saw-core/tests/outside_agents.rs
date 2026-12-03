@@ -1,0 +1,306 @@
+mod common;
+
+use std::fs;
+use std::time::SystemTime;
+
+use common::{BAR, C4, E4, QUARTER, add_a_quarter_by_hand, ids_set_aside, newest_set_aside, project_with};
+use saw_core::storage;
+use saw_core::{BarsCopy, Became, LastProposal, Note, NotesWrite, Proposer, Session, TrackId, Transform, TransformTarget, WhySetAside};
+
+const CURSOR: &str = "Cursor";
+const ZED: &str = "Zed";
+
+struct Synth {
+    session: Session,
+    track: TrackId,
+}
+
+fn synth_with_notes_in_bars_3_and_4() -> Synth {
+    let (p, track) = project_with(vec![Note::new(C4, 0, QUARTER, 100), Note::new(E4, BAR, QUARTER, 100)]);
+    Synth { session: Session::new(p), track }
+}
+
+const ONE_NOTE_IN_BAR: [&str; 5] = ["", "1.1.000 C3 1/4 v100", "2.1.000 C3 1/4 v100", "3.1.000 C3 1/4 v100", "4.1.000 C3 1/4 v100"];
+
+fn one_note_in_bar(bar: u32) -> NotesWrite<'static> {
+    NotesWrite::new("Synth", bar, bar, ONE_NOTE_IN_BAR[bar as usize])
+}
+
+fn app(name: &str) -> Proposer {
+    Proposer::App(name.to_string())
+}
+
+fn written_by(s: &mut Session, name: &str, bar: u32) -> u32 {
+    s.outside_agent(name).write_notes(one_note_in_bar(bar)).unwrap().id
+}
+
+fn written_by_the_assistant(s: &mut Session, bar: u32) -> u32 {
+    s.write_notes(one_note_in_bar(bar)).unwrap().id
+}
+
+fn last_of(s: &mut Session, name: &str) -> Option<LastProposal> {
+    s.outside_agent(name).last_proposal().cloned()
+}
+
+fn bars_written(s: &Session) -> Vec<u64> {
+    let open = s.proposal().expect("a proposal is open");
+    let mut bars: Vec<u64> = open.picked().iter().flat_map(|part| &part.added).map(|note| note.start_tick / BAR + 1).collect();
+    bars.sort_unstable();
+    bars.dedup();
+    bars
+}
+
+#[test]
+fn an_apps_writes_join_one_proposal_until_it_says_it_is_finished() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+
+    let first = written_by(&mut s, CURSOR, 3);
+    let second = written_by(&mut s, CURSOR, 4);
+
+    assert_eq!(first, second);
+    assert_eq!(bars_written(&s), [3, 4]);
+    assert_eq!(s.outside_agent(CURSOR).finish_proposal(), Some(first));
+
+    let third = written_by(&mut s, CURSOR, 1);
+
+    assert_ne!(third, first);
+    assert_eq!(bars_written(&s), [1]);
+    assert_eq!(newest_set_aside(&s).0.id, first);
+    assert_eq!(newest_set_aside(&s).1, WhySetAside::Replaced);
+}
+
+#[test]
+fn an_apps_copy_joins_its_open_proposal_whatever_into_the_request_names() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    let id = written_by(&mut s, CURSOR, 1);
+    let copy = BarsCopy { track: Some("Synth"), from_start_bar: 3, from_end_bar: 3, to_start_bar: 2, times: 1, variation: None, into: None };
+
+    let copied = s.outside_agent(CURSOR).copy_bars(copy).unwrap();
+
+    assert_eq!(copied.id, id);
+    assert_eq!(bars_written(&s), [1, 2]);
+}
+
+#[test]
+fn an_app_with_nothing_open_of_its_own_finishes_nothing() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    written_by_the_assistant(&mut s, 3);
+
+    assert_eq!(s.outside_agent(CURSOR).finish_proposal(), None);
+}
+
+#[test]
+fn a_proposal_records_who_made_it() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+
+    written_by_the_assistant(&mut s, 3);
+    assert_eq!(s.proposal().unwrap().by, Proposer::Assistant);
+
+    written_by(&mut s, CURSOR, 3);
+    assert_eq!(s.proposal().unwrap().by, app(CURSOR));
+}
+
+#[test]
+fn a_proposal_from_saws_assistant_sets_an_apps_proposal_aside_even_when_asked_to_join_it() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    let apps = written_by(&mut s, CURSOR, 3);
+
+    let assistants = s.write_notes(NotesWrite { into: Some(apps), ..one_note_in_bar(4) }).unwrap().id;
+
+    assert_ne!(assistants, apps);
+    assert_eq!(s.proposal().unwrap().by, Proposer::Assistant);
+    assert_eq!(bars_written(&s), [4]);
+    assert_eq!(ids_set_aside(&s), [apps]);
+}
+
+#[test]
+fn an_apps_proposal_sets_aside_one_from_saws_assistant() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    let assistants = written_by_the_assistant(&mut s, 3);
+
+    let apps = written_by(&mut s, CURSOR, 4);
+
+    assert_ne!(apps, assistants);
+    assert_eq!(ids_set_aside(&s), [assistants]);
+    assert_eq!(
+        s.last_proposal_of(&Proposer::Assistant),
+        Some(&LastProposal { id: assistants, became: Became::SetAside { why: WhySetAside::Replaced, replaced_by: Some(app(CURSOR)) } })
+    );
+}
+
+#[test]
+fn another_apps_proposal_takes_over_and_the_first_apps_next_write_starts_again() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    let cursors = written_by(&mut s, CURSOR, 3);
+    let zeds = written_by(&mut s, ZED, 4);
+
+    let cursors_again = written_by(&mut s, CURSOR, 1);
+
+    assert!(cursors_again != cursors && cursors_again != zeds);
+    assert_eq!(bars_written(&s), [1]);
+    assert_eq!(ids_set_aside(&s), [zeds, cursors]);
+}
+
+#[test]
+fn an_apps_transform_opens_a_new_proposal_of_its_own() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    let written = written_by(&mut s, CURSOR, 1);
+    let bar_3 = TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 3 };
+
+    let transformed = s.outside_agent(CURSOR).transform_notes(bar_3, Transform::Transpose { semitones: 2 }).unwrap().id;
+
+    assert_ne!(transformed, written);
+    assert_eq!(s.proposal().unwrap().by, app(CURSOR));
+    let joined = written_by(&mut s, CURSOR, 1);
+    assert_eq!(joined, transformed);
+}
+
+#[test]
+fn an_apps_last_proposal_is_still_open_until_something_becomes_of_it() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    assert_eq!(last_of(&mut s, CURSOR), None);
+
+    let id = written_by(&mut s, CURSOR, 3);
+
+    assert_eq!(last_of(&mut s, CURSOR), Some(LastProposal { id, became: Became::StillOpen }));
+}
+
+#[test]
+fn an_apps_last_proposal_reports_accepted() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    let id = written_by(&mut s, CURSOR, 3);
+
+    s.accept(id).unwrap();
+
+    assert_eq!(last_of(&mut s, CURSOR), Some(LastProposal { id, became: Became::Accepted }));
+}
+
+#[test]
+fn an_apps_last_proposal_reports_rejected() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    let id = written_by(&mut s, CURSOR, 3);
+
+    s.reject();
+
+    assert_eq!(last_of(&mut s, CURSOR), Some(LastProposal { id, became: Became::SetAside { why: WhySetAside::Rejected, replaced_by: None } }));
+}
+
+#[test]
+fn an_apps_last_proposal_reports_set_aside_by_a_hand_edit() {
+    let Synth { mut session, track } = synth_with_notes_in_bars_3_and_4();
+    let id = written_by(&mut session, CURSOR, 3);
+
+    add_a_quarter_by_hand(&mut session, track, 70, 2 * BAR + QUARTER);
+
+    assert_eq!(last_of(&mut session, CURSOR), Some(LastProposal { id, became: Became::SetAside { why: WhySetAside::HandEdit, replaced_by: None } }));
+}
+
+#[test]
+fn an_apps_last_proposal_reports_set_aside_by_whose_proposal_took_over() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    let cursors = written_by(&mut s, CURSOR, 3);
+    written_by(&mut s, ZED, 4);
+    let set_aside_by = |by: Proposer| Some(LastProposal { id: cursors, became: Became::SetAside { why: WhySetAside::Replaced, replaced_by: Some(by) } });
+
+    assert_eq!(last_of(&mut s, CURSOR), set_aside_by(app(ZED)));
+
+    let zeds = s.proposal().unwrap().id;
+    written_by_the_assistant(&mut s, 1);
+    assert_eq!(last_of(&mut s, ZED), Some(LastProposal { id: zeds, became: Became::SetAside { why: WhySetAside::Replaced, replaced_by: Some(Proposer::Assistant) } }));
+}
+
+#[test]
+fn each_app_keeps_its_own_last_proposal() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    let cursors = written_by(&mut s, CURSOR, 3);
+    let zeds = written_by(&mut s, ZED, 4);
+
+    s.accept(zeds).unwrap();
+
+    assert_eq!(last_of(&mut s, ZED), Some(LastProposal { id: zeds, became: Became::Accepted }));
+    assert_eq!(last_of(&mut s, CURSOR).map(|last| last.id), Some(cursors));
+}
+
+#[test]
+fn a_set_aside_apps_proposal_brought_back_still_names_its_app_and_is_its_last_again() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    let cursors = written_by(&mut s, CURSOR, 3);
+    written_by_the_assistant(&mut s, 4);
+
+    let brought = s.bring_back(cursors).unwrap();
+
+    assert_eq!(s.proposal().unwrap().by, app(CURSOR));
+    assert_eq!(last_of(&mut s, CURSOR), Some(LastProposal { id: brought.id, became: Became::StillOpen }));
+}
+
+#[test]
+fn a_proposal_brought_back_is_not_joined_by_its_apps_next_write() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    let cursors = written_by(&mut s, CURSOR, 3);
+    s.reject();
+    let brought = s.bring_back(cursors).unwrap().id;
+
+    let next = written_by(&mut s, CURSOR, 4);
+
+    assert_ne!(next, brought);
+    assert_eq!(bars_written(&s), [4]);
+}
+
+#[test]
+fn an_apps_set_aside_proposal_is_saved_and_opened_with_its_name_and_the_assistants_without_one() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    written_by_the_assistant(&mut s, 3);
+    written_by(&mut s, CURSOR, 4);
+    let kept = s.set_aside_to_save(SystemTime::UNIX_EPOCH);
+    let folder = std::env::temp_dir().join(format!("saw-outside-{}", std::process::id())).join("Song.saw");
+    let _ = fs::remove_dir_all(folder.parent().unwrap());
+
+    storage::save_chat(&folder, &[], &kept).unwrap();
+    let opened = storage::open_chat(&folder).unwrap();
+
+    assert_eq!(opened.set_aside, kept);
+    let by: Vec<&Proposer> = opened.set_aside.iter().map(|kept| &kept.proposal.by).collect();
+    assert_eq!(by, [&app(CURSOR), &Proposer::Assistant]);
+    let file = fs::read_to_string(folder.join("chat.json")).unwrap();
+    assert_eq!(file.matches("\"by\"").count(), 1);
+}
+
+#[test]
+fn saws_assistant_is_told_an_apps_proposal_is_open_and_that_its_own_would_set_it_aside() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    written_by(&mut s, "Cur<sor>", 3);
+
+    let context = s.chat_context(&[], None);
+
+    assert!(
+        context.ends_with(
+            "A change the app \"Cur\\u003csor\\u003e\" proposed is still open: it has not been accepted or rejected, and the music is \
+             unchanged. A proposal of yours would set it aside; the user can bring it back. It changes the track \"Synth\".\n"
+        ),
+        "{context}"
+    );
+}
+
+#[test]
+fn saws_assistant_is_told_its_own_open_proposal_as_before() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    written_by_the_assistant(&mut s, 3);
+
+    let context = s.chat_context(&[], None);
+
+    assert!(context.contains("A change you proposed is still open"), "{context}");
+    assert!(!context.contains("the app"), "{context}");
+}
+
+#[test]
+fn the_set_aside_list_names_an_apps_proposal() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    let cursors = written_by(&mut s, CURSOR, 3);
+    let assistants = written_by_the_assistant(&mut s, 4);
+    s.reject();
+
+    let listed = s.set_aside_in_words(SystemTime::now());
+
+    assert!(listed.contains(&format!("\n{cursors}: from the app \"Cursor\", \"Synth\", bar 3;")), "{listed}");
+    assert!(listed.contains(&format!("\n{assistants}: \"Synth\", bar 4;")), "{listed}");
+}

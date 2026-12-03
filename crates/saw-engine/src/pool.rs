@@ -58,13 +58,13 @@ impl AudioPool {
         }
         let pool = self.clone();
         let reader = thread::Builder::new().name("audio-reader".into()).spawn(move || {
-            let reader = open().map_err(|error| ReadError::CannotOpen(error.to_string()))?;
+            let reader = open().map_err(cannot_open)?;
             let frames = decoded_at(reader, pool.device_rate)?;
             Ok(pool.kept(id, SampleBuffer::new(frames)))
         });
         match reader {
             Ok(thread) => Reading(Outcome::Running(thread)),
-            Err(error) => Reading(Outcome::Already(Err(ReadError::CannotOpen(error.to_string())))),
+            Err(error) => Reading(Outcome::Already(Err(cannot_open(error)))),
         }
     }
 
@@ -79,6 +79,10 @@ impl AudioPool {
     fn held(&self) -> MutexGuard<'_, Held> {
         self.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+fn cannot_open(error: io::Error) -> ReadError {
+    ReadError::CannotOpen(error.to_string())
 }
 
 fn decoded_at(reader: impl Read, device_rate: u32) -> Result<Vec<Stereo>, ReadError> {

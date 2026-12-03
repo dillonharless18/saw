@@ -115,18 +115,22 @@ export function DraftBox({ inputRef, placeholder, draft, answering, onDraft, onK
         onChange={(event) => onDraft(event.target.value)}
         onKeyDown={onKeyDown}
       />
-      {answering ? (
-        <div className="chat-answering">
-          <button type="button" onClick={onStop}>
-            Stop
-          </button>
-          <p className="muted small">Esc here or ⌘. anywhere stops Claude · Enter stops it and sends this instead</p>
-        </div>
-      ) : (
-        <p className="muted small">Enter to send · Shift+Enter for a new line · ⌘K or / to come here</p>
-      )}
+      <DraftHint answering={answering} onStop={onStop} />
     </div>
   );
+}
+
+function DraftHint({ answering, onStop }: { answering: boolean; onStop(): void }) {
+  if (answering)
+    return (
+      <div className="chat-answering">
+        <button type="button" onClick={onStop}>
+          Stop
+        </button>
+        <p className="muted small">Esc here or ⌘. anywhere stops Claude · Enter stops it and sends this instead</p>
+      </div>
+    );
+  return <p className="muted small">Enter to send · Shift+Enter for a new line · ⌘K or / to come here</p>;
 }
 
 export function LiveReply({ text, children }: { text: string; children: ReactNode }) {

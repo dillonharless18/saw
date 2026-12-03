@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use rtrb::{Consumer, Producer, RingBuffer};
+pub use saw_core::Cycling;
 use saw_core::{FrameClock, GlideTime, Pad, Project, Sound, TimelineNote, TrackId};
 
 mod by_tick;
@@ -277,12 +278,6 @@ struct TrackSound {
     track: u32,
     sound: Sound,
     glide_frames: u32,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Cycling {
-    On,
-    Off,
 }
 
 fn end_frame_of(project: &Project, sample_rate: u32) -> u64 {

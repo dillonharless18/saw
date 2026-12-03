@@ -617,15 +617,21 @@ fn without_position(e: &serde_json::Error) -> String {
     said.strip_suffix(&position).map_or_else(|| said.clone(), str::to_string)
 }
 
+type PadAt = fn(u8) -> Option<Pad>;
+
 struct PadMap {
     up_to_version: u64,
-    pad_at: fn(u8) -> Option<Pad>,
+    pad_at: PadAt,
 }
 
 const OLDER_VERSIONS_PAD_MAPS: [PadMap; 0] = [];
 
-fn pad_at_in(version: u64) -> fn(u8) -> Option<Pad> {
-    OLDER_VERSIONS_PAD_MAPS.iter().find(|map| version <= map.up_to_version).map_or(Pad::at_pitch, |map| map.pad_at)
+fn pad_at_in(version: u64) -> PadAt {
+    OLDER_VERSIONS_PAD_MAPS
+        .iter()
+        .filter(|map| version <= map.up_to_version)
+        .min_by_key(|map| map.up_to_version)
+        .map_or(Pad::at_pitch, |map| map.pad_at)
 }
 
 fn clips_on_kit_tracks(tracks: &[TrackFile]) -> HashSet<u32> {
@@ -636,7 +642,7 @@ fn clips_on_kit_tracks(tracks: &[TrackFile]) -> HashSet<u32> {
         .collect()
 }
 
-fn hits_read_through(pad_at: fn(u8) -> Option<Pad>, clips: Vec<ClipFile>, on_kit_tracks: &HashSet<u32>) -> Vec<ClipFile> {
+fn hits_read_through(pad_at: PadAt, clips: Vec<ClipFile>, on_kit_tracks: &HashSet<u32>) -> Vec<ClipFile> {
     clips
         .into_iter()
         .map(|clip| if on_kit_tracks.contains(&clip.id) && clip.kind.is_midi() { clip.with_hits_read_through(pad_at) } else { clip })
@@ -644,7 +650,7 @@ fn hits_read_through(pad_at: fn(u8) -> Option<Pad>, clips: Vec<ClipFile>, on_kit
 }
 
 impl ClipFile {
-    fn with_hits_read_through(self, pad_at: fn(u8) -> Option<Pad>) -> ClipFile {
+    fn with_hits_read_through(self, pad_at: PadAt) -> ClipFile {
         let on_its_pad = |hit: NoteFile| NoteFile { pitch: pad_at(hit.pitch).map_or(hit.pitch, Pad::pitch), ..hit };
         ClipFile { notes: self.notes.map(|hits| hits.into_iter().map(on_its_pad).collect()), ..self }
     }
@@ -656,7 +662,7 @@ impl ProjectFile {
         self.into_project_reading_hits_through(pad_at)
     }
 
-    fn into_project_reading_hits_through(self, pad_at: fn(u8) -> Option<Pad>) -> Result<Project, StorageError> {
+    fn into_project_reading_hits_through(self, pad_at: PadAt) -> Result<Project, StorageError> {
         check_ticks_per_quarter_note(self.ticks_per_quarter_note)?;
         let time_signature = self.time_signature.into_time_signature()?;
         check_tempo(self.tempo_bpm)?;
@@ -1568,7 +1574,7 @@ fn read_if_there(folder: &Path, file_name: &str, kind: &FileKind) -> Result<Opti
 
 #[cfg(test)]
 mod tests {
-    use super::{PROJECT_KIND, ProjectFile, parse_file};
+    use super::{PROJECT_KIND, PadAt, ProjectFile, parse_file};
     use crate::{AudioSource, Clip, ClipId, Note, Pad, Project, Sound, TimeSignature, TrackKind};
 
     const ONE_BAR: u64 = 3840;
@@ -1616,7 +1622,7 @@ mod tests {
         assert_eq!(opened.clip(saved.take).unwrap().audio_source(), Some(&take_source()));
     }
 
-    fn opened_from_a_kit_clip_of(pitches: &[u8], pad_at: fn(u8) -> Option<Pad>) -> Result<Vec<u8>, String> {
+    fn opened_from_a_kit_clip_of(pitches: &[u8], pad_at: PadAt) -> Result<Vec<u8>, String> {
         let mut project = Project::empty(TimeSignature::new(4, 4));
         let kit = project.add_track_playing("Drums", Sound::DrumKit);
         let clip = project.add_clip(Clip::midi(ONE_BAR, pitches.iter().map(|&pitch| Note::new(pitch, 0, 240, 100)).collect()));

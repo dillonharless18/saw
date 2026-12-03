@@ -383,6 +383,10 @@ mod tests {
             self.state.session.lock().unwrap().undo().unwrap()
         }
 
+        fn is_recording(&self) -> bool {
+            self.state.engine.lock().unwrap().is_recording()
+        }
+
         fn show(&self, index: usize) {
             self.state.keys.show(Some(self.tracks[index]));
         }
@@ -534,7 +538,7 @@ mod tests {
         assert_eq!(sent.len(), 1, "the page is sent the project once");
         assert_eq!(recording.notes_on(0), vec![(C4, 0, BEAT), (E4, BEAT, BEAT), (G4, 2 * BEAT, BEAT)]);
         assert_eq!(recording.notes_on(1), vec![]);
-        recording.state.session.lock().unwrap().undo().unwrap();
+        recording.undo();
         assert_eq!(recording.notes_on(0), vec![], "one undo takes the whole take away");
     }
 
@@ -655,7 +659,7 @@ mod tests {
 
         assert_eq!(recording.hand_over().len(), 0);
         assert_eq!(recording.state.keys.recording(), None, "the take is over");
-        assert_eq!(recording.state.session.lock().unwrap().undo().unwrap(), None, "no step to undo");
+        assert_eq!(recording.undo(), None, "no step to undo");
     }
 
     #[test]
@@ -856,7 +860,7 @@ mod tests {
 
         assert!(when_heard.is_empty());
         assert!(matches!(after.as_slice(), [HandedOver::MicRefused]));
-        assert!(!recording.state.engine.lock().unwrap().is_recording(), "the take ended");
+        assert!(!recording.is_recording(), "the take ended");
         assert!(!recording.is_humming());
         assert_eq!(recording.notes_on(0), vec![]);
         assert_eq!(recording.undo(), None, "no step to undo");
@@ -872,7 +876,7 @@ mod tests {
         recording.run(BLOCK_FRAMES);
 
         assert_eq!(recording.state.keys.recording(), None);
-        assert!(!recording.state.engine.lock().unwrap().is_recording());
+        assert!(!recording.is_recording());
     }
 
     #[test]

@@ -30,7 +30,7 @@ pub(crate) enum RecordAnswer {
 }
 
 pub(crate) enum HandedOver {
-    Recorded(RecordedView),
+    Recorded(Box<RecordedView>),
     MicRefused,
     MicHeard(MicHeard),
 }
@@ -183,7 +183,7 @@ fn take_joined(state: &AppState, last_pass: &[RecordedNote]) -> Result<Vec<Hande
 
 fn passes_joined(state: &AppState, track: TrackId, passes: &[Vec<Note>]) -> Result<Vec<HandedOver>, String> {
     let joined: Vec<Option<RecordedView>> = passes.iter().map(|played| joined(state, track, played)).collect::<Result<_, _>>()?;
-    Ok(joined.into_iter().flatten().map(HandedOver::Recorded).collect())
+    Ok(joined.into_iter().flatten().map(|view| HandedOver::Recorded(Box::new(view))).collect())
 }
 
 fn joined(state: &AppState, track: TrackId, played: &[Note]) -> Result<Option<RecordedView>, String> {

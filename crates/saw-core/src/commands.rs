@@ -1457,10 +1457,10 @@ impl Project {
     }
 
     pub(crate) fn heard_within_reach(&self) -> Result<(), CommandError> {
-        match self.notes_heard_past_reach() {
-            Some(heard) => Err(CommandError::TooManyNotesHeard { heard }),
-            None => Ok(()),
+        if let Some(heard) = self.notes_heard_past_reach() {
+            return Err(CommandError::TooManyNotesHeard { heard });
         }
+        Ok(())
     }
 
     pub(crate) fn tick_of_bar(&self, bar: u32) -> Option<u64> {

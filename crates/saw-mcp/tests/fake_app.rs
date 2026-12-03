@@ -282,8 +282,12 @@ async fn no_tool_accepts_a_proposal(version: Version) {
     let mut cursor = cursor_on(version, &session).await;
     cursor.call("write_notes", a_g_in_bar(3)).await;
 
+    session.lock().unwrap().write_notes(NotesWrite::new("Synth", 4, 4, "4.1.000 D4 1/4 v100")).unwrap();
+    cursor.call("bring_back", json!({ "id": 1 })).await;
+    cursor.call("finish_proposal", json!({})).await;
+    cursor.call("last_proposal", json!({})).await;
     let listed = cursor.ask("tools/list", json!({})).await;
-    let (refused, is_error) = cursor.call("accept_proposal", json!({ "id": 1 })).await;
+    let (refused, is_error) = cursor.call("accept_proposal", json!({ "id": 3 })).await;
 
     for tool in listed["result"]["tools"].as_array().unwrap() {
         let name = tool["name"].as_str().unwrap();
@@ -291,7 +295,7 @@ async fn no_tool_accepts_a_proposal(version: Version) {
         assert_eq!(tool["annotations"]["destructiveHint"], json!(false), "{name}");
     }
     assert!(is_error && refused.starts_with("INVALID_INPUT: there is no tool \"accept_proposal\""), "{refused}");
-    assert_eq!(open_proposal(&session), Some((1, app("Cursor"))));
+    assert_eq!(open_proposal(&session), Some((3, app("Cursor"))));
     let in_the_music: Vec<u8> = session.lock().unwrap().project().timeline_notes().iter().map(|note| note.pitch).collect();
     assert_eq!(in_the_music, [C4, E4]);
 }

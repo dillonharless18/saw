@@ -721,3 +721,19 @@ fn many_notes_are_transformed_by_bar_or_by_reference_and_described_without_stall
     assert!(!described.is_empty());
     assert!(took < std::time::Duration::from_secs(5), "took {took:?}");
 }
+
+#[test]
+fn an_apps_transform_among_its_proposals_variations_is_refused_saying_what_to_do_instead() {
+    let mut s = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let low = saw_core::NotesWrite { variation: Some("low"), ..saw_core::NotesWrite::new("Synth", 3, 3, "3.1.000 C3 1/4 v100") };
+    s.outside_agent("Cursor").write_notes(low).unwrap();
+
+    let refusal = s.outside_agent("Cursor").transform_notes(bar(4), Transform::Transpose { semitones: 2 }, "").unwrap_err();
+
+    assert_eq!(
+        refusal.to_string(),
+        "nothing was proposed: your open proposal offers variations (\"low\"), and a transform changes the music as one \
+         change, so it cannot join them. Write the changed notes into each variation, or finish the proposal and \
+         transform again to start a new one, which sets this one aside (the user can bring it back)."
+    );
+}

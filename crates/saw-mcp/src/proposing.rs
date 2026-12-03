@@ -1,7 +1,7 @@
 use saw_core::tool_input::{CopyAsked, Fields, NotesTransformAsked, Summarised, WriteAsked, copy_bars, transform_notes, write_notes};
 use saw_core::{
-    BarsCopied, BarsCopy, Became, LastProposal, NotesWrite, OutsideAgent, Proposer, Session, TransformTarget, open_proposal_set_aside_in_words,
-    quoted_name,
+    BarsCopied, BarsCopy, Became, LastProposal, NotesWrite, OutsideAgent, Proposer, Session, TransformTarget, WhySetAside,
+    open_proposal_set_aside_in_words, quoted_name,
 };
 use serde_json::Value;
 
@@ -14,6 +14,9 @@ const SELECTION_NOT_YET: &str = "INVALID_INPUT: the notes the user has selected 
 the notes instead: target \"bars\" with track, start_bar and end_bar.";
 
 const BRING_BACK_NEEDS: &str = "INVALID_INPUT: bring_back needs id, the number of a set-aside proposal from list_proposals.";
+
+const BROUGHT_BACK_IS_NOT_JOINED: &str = "Your calls don't join a brought-back proposal: your next write_notes, \
+copy_bars or transform_notes starts a new proposal and sets this one aside.";
 
 const STILL_YOURS_TO_JOIN: &str = "The user sees and hears it in SAW, and only the user accepts or rejects it; the music has \
 not changed. Your further write_notes, copy_bars and transform_notes calls join it until you call finish_proposal.";
@@ -40,12 +43,13 @@ struct Done {
 
 fn proposed(session: &mut Session, by: &Proposer, propose: impl FnOnce(OutsideAgent) -> Result<Done, String>) -> Answered {
     let open_before = session.proposal().map(|open| open.id);
+    let became_of_the_last = no_longer_open_told(session, by);
     let Done { id, words } = propose(agent(session, by)?)?;
     let opened_or_joined = if open_before == Some(id) { "joined" } else { "opened" };
     let card = session.proposal().map(|open| open.picked_in_words()).unwrap_or_default();
     let set_aside = open_before.filter(|before| *before != id);
     Ok(format!(
-        "{words}. It {opened_or_joined} your proposal {id}. {STILL_YOURS_TO_JOIN} The card shows: {card}.{}",
+        "{became_of_the_last}{words}. It {opened_or_joined} your proposal {id}. {STILL_YOURS_TO_JOIN} The card shows: {card}.{}",
         open_proposal_set_aside_in_words(set_aside)
     ))
 }
@@ -81,8 +85,17 @@ fn copied_in_words(copied: &BarsCopied) -> String {
     words + &format!("; {} note(s) that start in those bars give way", copied.replaced)
 }
 
+fn blank_track_left_out(fields: &Value) -> Value {
+    let mut fields = fields.clone();
+    if let Some(given) = fields.as_object_mut().filter(|given| given.get("track").and_then(Value::as_str).is_some_and(|track| track.trim().is_empty())) {
+        given.remove("track");
+    }
+    fields
+}
+
 pub fn copy(session: &mut Session, asked: &Asked) -> Answered {
-    let Summarised { asked: copy, summary } = copy_bars(Fields::of(asked.fields), &said(asked.fields))?;
+    let fields = blank_track_left_out(asked.fields);
+    let Summarised { asked: copy, summary } = copy_bars(Fields::of(&fields), &said(asked.fields))?;
     let CopyAsked { track, from_start_bar, from_end_bar, to_start_bar, times, variation, .. } = &copy;
     let bars_copy = BarsCopy {
         track: track.as_deref(),
@@ -130,11 +143,7 @@ pub fn bring_back(session: &mut Session, asked: &Asked) -> Answered {
     let id = id_asked(asked.fields).ok_or_else(|| format!("{BRING_BACK_NEEDS} Got {}", said(asked.fields)))?;
     let brought = session.bring_back(id).map_err(|refused| refused.to_string())?;
     let card = session.proposal().map(|open| open.picked_in_words()).unwrap_or_default();
-    Ok(format!("{brought} The card shows: {card}."))
-}
-
-pub fn last_proposal(session: &mut Session, asked: &Asked) -> Answered {
-    Ok(last_proposal_told(session, asked.by))
+    Ok(format!("{brought} The card shows: {card}. {BROUGHT_BACK_IS_NOT_JOINED}"))
 }
 
 pub fn last_proposal_told(session: &Session, by: &Proposer) -> String {
@@ -159,7 +168,7 @@ fn last_in_words(LastProposal { id, became }: &LastProposal, asking: &Proposer) 
     match became {
         Became::StillOpen => format!("Your last proposal, number {id}, is still open: the user has not accepted or rejected it yet."),
         Became::Accepted => format!("The user accepted your last proposal, number {id}: its notes are in the music now. Read the bars again before you change them."),
-        Became::SetAside { why: saw_core::WhySetAside::Rejected, .. } => {
+        Became::SetAside { why: WhySetAside::Rejected, .. } => {
             format!("The user rejected your last proposal, number {id}. {SET_ASIDE_CAN_COME_BACK}")
         }
         Became::SetAside { why, replaced_by } => format!(

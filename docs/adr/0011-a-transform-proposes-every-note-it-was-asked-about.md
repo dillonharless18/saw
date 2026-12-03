@@ -82,8 +82,10 @@ join it afterwards.
   proposed (the open plain variation applied), and what it leaves in the
   whole bars it touched on that track is proposed as a rewrite of those
   bars, merged as a later write would be. Such a joined transform keeps
-  no pairing of each note with its transformed self, so a note in a clip
-  that plays in several places changes only where those bars are, as a
-  write does. A proposal offering labelled variations can't be joined by
-  a transform (`TransformError::AmongVariations`). SAW's assistant's
+  no pairing of each note with its transformed self, so the card counts
+  it as notes taken away and put back. A note in a clip that plays in
+  several places changes in every place, as a write does; merging with
+  earlier writes to another place of that clip doubles notes today (bug
+  56). A proposal offering labelled variations can't be joined by a
+  transform (`TransformError::AmongVariations`). SAW's assistant's
   transform still opens a proposal of its own.

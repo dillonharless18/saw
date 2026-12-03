@@ -199,7 +199,7 @@ impl fmt::Display for TransformError {
                 f,
                 "your open proposal offers variations ({}), and a transform changes the music as one change, so it \
                  cannot join them. Write the changed notes into each variation, or finish the proposal and transform \
-                 again to start a new one.",
+                 again to start a new one, which sets this one aside (the user can bring it back).",
                 quoted(labels)
             ),
             TransformError::AudioTrack(refusal) => write!(f, "{refusal}"),

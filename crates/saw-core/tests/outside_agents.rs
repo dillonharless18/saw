@@ -171,6 +171,30 @@ fn an_apps_transform_joins_its_open_proposal_transforming_the_music_as_proposed(
     assert_eq!(s.set_aside(), []);
 }
 
+fn one_bar_clip_played_in_bars_3_and_5() -> Session {
+    let mut p = saw_core::Project::new(120.0, saw_core::TimeSignature::new(4, 4));
+    p.apply(saw_core::Command::SetLength { bars: 6 }).unwrap();
+    let track = p.add_track("Synth");
+    let clip = p.add_clip(saw_core::Clip::midi(BAR, vec![Note::new(C4, 0, QUARTER, 100)]));
+    p.place_clip(track, clip, 2 * BAR);
+    p.place_clip(track, clip, 4 * BAR);
+    Session::new(p)
+}
+
+const G4: u8 = 67;
+const A4: u8 = 69;
+
+#[test]
+fn known_bug_56_a_transform_joining_a_write_to_a_clip_played_twice_doubles_its_notes() {
+    let mut s = one_bar_clip_played_in_bars_3_and_5();
+    s.outside_agent(CURSOR).write_notes(NotesWrite::new("Synth", 5, 5, "5.1.000 G4 1/4 v100")).unwrap();
+    assert_eq!((pitches_heard_in_bar(&s, 3), pitches_heard_in_bar(&s, 5)), (vec![G4], vec![G4]));
+
+    up_a_tone_in_bar(&mut s, CURSOR, 3).unwrap();
+
+    assert_eq!((pitches_heard_in_bar(&s, 3), pitches_heard_in_bar(&s, 5)), (vec![G4, A4], vec![G4, A4]));
+}
+
 #[test]
 fn an_apps_transform_with_nothing_to_join_opens_a_proposal_its_writes_then_join() {
     let mut s = synth_with_notes_in_bars_3_and_4().session;

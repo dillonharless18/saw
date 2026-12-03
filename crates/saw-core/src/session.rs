@@ -1539,7 +1539,11 @@ impl Session {
     }
 
     pub(crate) fn joinable_by(&self, by: &Proposer) -> Option<u32> {
-        self.proposal.as_ref().filter(|open| open.by == *by && self.joining == Some(open.id)).map(|open| open.id)
+        self.joinable_proposal_by(by).map(|open| open.id)
+    }
+
+    fn joinable_proposal_by(&self, by: &Proposer) -> Option<&Proposal> {
+        self.proposal.as_ref().filter(|open| open.by == *by && self.joining == Some(open.id))
     }
 
     pub(crate) fn finish_proposal_of(&mut self, by: &Proposer) -> Option<u32> {
@@ -2133,7 +2137,10 @@ impl Session {
     }
 
     fn with_parts_applied<'a>(&self, parts: impl IntoIterator<Item = &'a Part>) -> Result<Project, Refusal> {
-        let mut applied = self.project.clone();
+        self.parts_applied_onto(self.project.clone(), parts)
+    }
+
+    fn parts_applied_onto<'a>(&self, mut applied: Project, parts: impl IntoIterator<Item = &'a Part>) -> Result<Project, Refusal> {
         let mut lookup = None;
         for command in commands_of(parts) {
             let added_at = tick_of_note_added(&command);
@@ -2235,7 +2242,7 @@ impl Session {
     }
 
     pub(crate) fn transform_notes_joining_by(&mut self, target: TransformTarget, transform: Transform, summary: &str, by: &Proposer) -> Result<&Proposal, TransformError> {
-        let Some(open) = self.joinable_by(by).and(self.proposal.as_ref()) else {
+        let Some(open) = self.joinable_proposal_by(by) else {
             return self.transform_notes_by(target, transform, summary, by);
         };
         let (joined, place) = (plain_of(open)?.clone(), open.position_of(PLAIN));
@@ -2248,16 +2255,14 @@ impl Session {
     fn transformed_as_proposed(&self, joined: &Variation, target: TransformTarget, transform: Transform) -> Result<Variation, TransformError> {
         let as_proposed = self.with_parts_applied(&joined.parts)?;
         let transformed = as_proposed.transformed(target, transform)?;
-        let part = &transformed.parts[0];
+        let [part] = transformed.parts.as_slice() else {
+            return Err(TransformError::SeveralTracks);
+        };
         let span = (part.start_tick, part.end_tick);
-        let mut after = as_proposed.clone();
-        let mut lookup = None;
-        for command in commands_of(&transformed.parts) {
-            after.apply_in_a_run(command, &mut lookup).map_err(|reason| TransformError::Refused { position: String::new(), reason })?;
-        }
+        let track = self.project.track_with(part.track).ok_or(TransformError::NoNotes)?;
+        let after = self.parts_applied_onto(as_proposed, &transformed.parts)?;
         let added = notes_starting_in(&after.timeline_notes(), part.track, span).iter().map(crate::transform::as_it_is).collect();
         let taken = notes_starting_in(&self.project.timeline_notes(), part.track, span);
-        let track = self.project.track_with(part.track).expect("a transformed note is on one of the project's tracks");
         Ok(Variation::of(PLAIN.to_string(), Part::taking_bars(track, span, &taken, added)))
     }
 

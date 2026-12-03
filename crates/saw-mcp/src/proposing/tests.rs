@@ -203,3 +203,39 @@ fn bringing_back_needs_a_whole_number() {
 
     assert_eq!(refused, "INVALID_INPUT: bring_back needs id, the number of a set-aside proposal from list_proposals. Got {\"id\":\"one\"}");
 }
+
+#[test]
+fn a_proposal_after_the_last_was_rejected_says_so_first() {
+    let mut s = session();
+    called(&mut s, "write_notes", write_bar(3)).unwrap();
+    s.reject();
+
+    let told = called(&mut s, "write_notes", write_bar(4)).unwrap();
+
+    assert!(told.starts_with("The user rejected your last proposal, number 1."), "{told}");
+    assert!(told.contains("Wrote bar 4 on the track \"Synth\". It opened your proposal 2."), "{told}");
+}
+
+#[test]
+fn a_copy_on_every_track_may_give_the_track_as_blank() {
+    let mut s = session();
+
+    let told = called(
+        &mut s,
+        "copy_bars",
+        json!({ "track": "", "every_track": true, "from_start_bar": 1, "from_end_bar": 2, "to_start_bar": 3, "times": 1, "summary": "Again." }),
+    );
+
+    assert!(told.is_ok_and(|told| told.starts_with("Copied to bars 3 to 4 on \"Synth\"")));
+}
+
+#[test]
+fn a_brought_back_proposal_is_said_not_to_be_joined() {
+    let mut s = session();
+    called(&mut s, "write_notes", write_bar(3)).unwrap();
+    s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 D4 1/4 v100")).unwrap();
+
+    let told = called(&mut s, "bring_back", json!({ "id": 1 })).unwrap();
+
+    assert!(told.ends_with("your next write_notes, copy_bars or transform_notes starts a new proposal and sets this one aside."), "{told}");
+}

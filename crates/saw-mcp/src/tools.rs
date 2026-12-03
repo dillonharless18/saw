@@ -53,7 +53,8 @@ your next write_notes, copy_bars or transform_notes starts a new proposal, which
 change the user asked for is all proposed.";
 
 const BRING_BACK_SAYS: &str = "Bring back a set-aside proposal by its number from list_proposals. It opens again in \
-place of any open proposal, which is set aside. Only the user accepts it.";
+place of any open proposal, which is set aside. Only the user accepts it. Your calls don't join it: your next \
+write_notes, copy_bars or transform_notes starts a new proposal.";
 
 const LAST_PROPOSAL_SAYS: &str = "What became of your last proposal, by its number: still open, accepted by the user, or \
 set aside (rejected, replaced by a newer proposal, or by the user's own edit). Ask before building on it.";
@@ -107,7 +108,7 @@ fn copy_fields() -> Arc<JsonObject> {
     schema(json!({
         "type": "object",
         "properties": {
-            "track": text("The track to copy on. Leave it out with every_track true."),
+            "track": text("The track to copy on. Leave it out, or give \"\", with every_track true."),
             "every_track": { "type": "boolean", "description": "true to copy on every track that takes notes." },
             "from_start_bar": whole_from_one("The first bar copied."),
             "from_end_bar": whole_from_one("The last bar copied, included."),
@@ -188,7 +189,7 @@ pub fn saw_tools() -> Vec<SawTool> {
         proposes(Tool::new(TRANSFORM_NOTES, TRANSFORM_NOTES_SAYS, transform_fields()), proposing::transform),
         proposes(Tool::new(FINISH_PROPOSAL, FINISH_PROPOSAL_SAYS, no_fields()), proposing::finish),
         proposes(Tool::new(BRING_BACK, BRING_BACK_SAYS, proposal_number()), proposing::bring_back),
-        proposes(Tool::new(LAST_PROPOSAL, LAST_PROPOSAL_SAYS, no_fields()), proposing::last_proposal),
+        reads(Tool::new(LAST_PROPOSAL, LAST_PROPOSAL_SAYS, no_fields()), |session, asked| Ok(proposing::last_proposal_told(session, asked.by))),
     ]
 }
 

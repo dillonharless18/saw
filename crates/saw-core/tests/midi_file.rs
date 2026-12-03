@@ -2,7 +2,7 @@ mod common;
 
 use common::{BAR, C4, E4, G4, QUARTER, four_four_bars_long, quarter_note};
 use midly::{Format, MetaMessage, MidiMessage, Smf, Timing, TrackEvent, TrackEventKind};
-use saw_core::{Clip, ClipPlacement, Note, Project, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, midi_file};
+use saw_core::{Clip, ClipPlacement, Note, PADS, Project, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, midi_file};
 
 const PROJECT_NAME: &str = "Night Drive";
 const BARS: u32 = 8;
@@ -73,6 +73,33 @@ fn notes_in(track: &[TrackEvent]) -> Vec<Played> {
     assert!(held.is_empty(), "every note is ended");
     notes.sort_by_key(|note| (note.on_tick, note.pitch));
     notes
+}
+
+fn channels_in(track: &[TrackEvent]) -> Vec<u8> {
+    let mut channels: Vec<u8> = timed(track)
+        .filter_map(|(_, kind)| match kind {
+            TrackEventKind::Midi { channel, .. } => Some(channel.as_int() + 1),
+            _ => None,
+        })
+        .collect();
+    channels.dedup();
+    channels
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Key {
+    On(u8),
+    Off(u8),
+}
+
+fn keys_in(track: &[TrackEvent]) -> Vec<(u64, Key)> {
+    timed(track)
+        .filter_map(|(tick, kind)| match kind {
+            TrackEventKind::Midi { message: MidiMessage::NoteOn { key, vel }, .. } if vel.as_int() > 0 => Some((tick, Key::On(key.as_int()))),
+            TrackEventKind::Midi { message: MidiMessage::NoteOn { key, .. } | MidiMessage::NoteOff { key, .. }, .. } => Some((tick, Key::Off(key.as_int()))),
+            _ => None,
+        })
+        .collect()
 }
 
 fn instrument_tracks<'a>(smf: &'a Smf<'a>) -> &'a [Vec<TrackEvent<'a>>] {
@@ -209,4 +236,149 @@ fn a_muted_track_and_a_track_left_out_by_anothers_solo_are_both_written() {
 
     assert_eq!(tracks.iter().map(|t| name_of(t)).collect::<Vec<_>>(), ["Muted", "Soloed", "Silenced"]);
     assert!(tracks.iter().all(|t| notes_in(t) == [played(C4, 0, QUARTER, 100)]));
+}
+
+const DRUM_CHANNEL: u8 = 10;
+const KICK: u8 = 36;
+const SNARE: u8 = 38;
+const CLAP: u8 = 39;
+const CLOSED_HAT: u8 = 42;
+const LOW_TOM: u8 = 45;
+const OPEN_HAT: u8 = 46;
+const MID_TOM: u8 = 47;
+const HIGH_TOM: u8 = 50;
+
+#[test]
+fn a_drum_tracks_hits_are_on_channel_10_at_their_general_midi_notes() {
+    let mut p = four_four_bars_long(BARS);
+    let drums = p.add_track_playing("Drums", Sound::DrumKit);
+    let hits = PADS.iter().enumerate().map(|(step, pad)| quarter_note(pad.pitch(), step as u64 * QUARTER)).collect();
+    place(&mut p, drums, 2 * BAR, hits, 0);
+
+    let bytes = written(&p);
+    let smf = read(&bytes);
+    let track = &instrument_tracks(&smf)[0];
+
+    assert_eq!(channels_in(track), [DRUM_CHANNEL]);
+    let mut pitches: Vec<u8> = notes_in(track).iter().map(|note| note.pitch).collect();
+    pitches.sort();
+    assert_eq!(pitches, [KICK, SNARE, CLAP, CLOSED_HAT, LOW_TOM, OPEN_HAT, MID_TOM, HIGH_TOM]);
+}
+
+#[test]
+fn pitched_tracks_take_channels_in_order_skipping_10_and_going_round_after_16() {
+    let mut p = four_four_bars_long(BARS);
+    let drums = p.add_track_playing("Drums", Sound::DrumKit);
+    place(&mut p, drums, BAR, vec![quarter_note(KICK, 0)], 0);
+    for number in 1..=17 {
+        let track = p.add_track(&format!("Keys {number}"));
+        place(&mut p, track, BAR, vec![quarter_note(C4, 0)], 0);
+    }
+
+    let bytes = written(&p);
+    let smf = read(&bytes);
+    let channels: Vec<Vec<u8>> = instrument_tracks(&smf).iter().map(|track| channels_in(track)).collect();
+
+    let pitched = [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 1, 2];
+    let expected: Vec<Vec<u8>> = std::iter::once(DRUM_CHANNEL).chain(pitched).map(|channel| vec![channel]).collect();
+    assert_eq!(channels, expected);
+}
+
+#[test]
+fn a_note_ringing_past_its_clips_end_keeps_its_full_length() {
+    let mut p = four_four_bars_long(BARS);
+    let keys = p.add_track("Keys");
+    place(&mut p, keys, BAR, vec![Note::new(C4, 3 * QUARTER, 2 * BAR, 100)], 0);
+
+    let bytes = written(&p);
+    let smf = read(&bytes);
+
+    assert_eq!(notes_in(&instrument_tracks(&smf)[0]), [played(C4, 3 * QUARTER, 2 * BAR, 100)]);
+}
+
+#[test]
+fn a_note_starting_past_the_projects_end_is_left_out_and_one_crossing_it_stops_there() {
+    let mut p = four_four_bars_long(BARS);
+    let keys = p.add_track("Keys");
+    place(&mut p, keys, 2 * BAR, vec![Note::new(C4, 0, BAR + HALF, 100), Note::new(E4, BAR, QUARTER, 100)], PROJECT_END - BAR + HALF);
+
+    let bytes = written(&p);
+    let smf = read(&bytes);
+
+    let start = PROJECT_END - BAR + HALF;
+    assert_eq!(notes_in(&instrument_tracks(&smf)[0]), [played(C4, start, PROJECT_END - start, 100)]);
+}
+
+#[test]
+fn a_note_starting_while_its_pitch_is_held_ends_the_held_one_first() {
+    let mut p = four_four_bars_long(BARS);
+    let keys = p.add_track("Keys");
+    place(&mut p, keys, BAR, vec![Note::new(C4, 0, HALF, 90), Note::new(C4, QUARTER, HALF, 70)], 0);
+
+    let bytes = written(&p);
+    let smf = read(&bytes);
+    let track = &instrument_tracks(&smf)[0];
+
+    assert_eq!(keys_in(track), [(0, Key::On(C4)), (QUARTER, Key::Off(C4)), (QUARTER, Key::On(C4)), (QUARTER + HALF, Key::Off(C4))]);
+    assert_eq!(notes_in(track), [played(C4, 0, QUARTER, 90), played(C4, QUARTER, HALF, 70)]);
+}
+
+#[test]
+fn a_held_note_longer_than_the_one_starting_over_it_ends_there_and_is_not_ended_again() {
+    let mut p = four_four_bars_long(BARS);
+    let keys = p.add_track("Keys");
+    place(&mut p, keys, BAR, vec![Note::new(C4, 0, BAR, 90), Note::new(C4, QUARTER, QUARTER, 70)], 0);
+
+    let bytes = written(&p);
+    let smf = read(&bytes);
+
+    assert_eq!(keys_in(&instrument_tracks(&smf)[0]), [(0, Key::On(C4)), (QUARTER, Key::Off(C4)), (QUARTER, Key::On(C4)), (HALF, Key::Off(C4))]);
+}
+
+#[test]
+fn two_notes_of_one_pitch_starting_together_are_written_once_at_the_longer_length() {
+    let mut p = four_four_bars_long(BARS);
+    let keys = p.add_track("Keys");
+    place(&mut p, keys, BAR, vec![Note::new(C4, 0, HALF, 90), Note::new(C4, 0, QUARTER, 70)], 0);
+
+    let bytes = written(&p);
+    let smf = read(&bytes);
+
+    assert_eq!(notes_in(&instrument_tracks(&smf)[0]), [played(C4, 0, HALF, 90)]);
+}
+
+#[test]
+fn at_one_tick_note_offs_come_before_note_ons() {
+    let mut p = four_four_bars_long(BARS);
+    let keys = p.add_track("Keys");
+    place(&mut p, keys, BAR, vec![Note::new(E4, QUARTER, QUARTER, 100), Note::new(C4, 0, QUARTER, 100)], 0);
+
+    let bytes = written(&p);
+    let smf = read(&bytes);
+
+    assert_eq!(keys_in(&instrument_tracks(&smf)[0]), [(0, Key::On(C4)), (QUARTER, Key::Off(C4)), (QUARTER, Key::On(E4)), (HALF, Key::Off(E4))]);
+}
+
+#[test]
+fn a_note_of_no_length_is_left_out() {
+    let mut p = four_four_bars_long(BARS);
+    let keys = p.add_track("Keys");
+    place(&mut p, keys, BAR, vec![Note::new(C4, 0, 0, 100), Note::new(E4, 0, QUARTER, 100)], 0);
+
+    let bytes = written(&p);
+    let smf = read(&bytes);
+
+    assert_eq!(notes_in(&instrument_tracks(&smf)[0]), [played(E4, 0, QUARTER, 100)]);
+}
+
+#[test]
+fn a_velocity_0_note_is_written_at_velocity_1() {
+    let mut p = four_four_bars_long(BARS);
+    let keys = p.add_track("Keys");
+    place(&mut p, keys, BAR, vec![Note::new(C4, 0, QUARTER, 0)], 0);
+
+    let bytes = written(&p);
+    let smf = read(&bytes);
+
+    assert_eq!(notes_in(&instrument_tracks(&smf)[0]), [played(C4, 0, QUARTER, 1)]);
 }

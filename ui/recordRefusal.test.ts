@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { NO_KEYBOARD, PROPOSAL_OPEN, RECORDING_AUDIO, whyRecordingIsRefused, type RecordingAsked } from "./recordRefusal";
+import { AUDIO, type ProjectView } from "./bridge";
+import { NO_KEYBOARD, PROPOSAL_OPEN, RECORDING_AUDIO, recordingAsked, whyRecordingIsRefused, type RecordingAsked } from "./recordRefusal";
+import { emptyProject, track } from "./testing/fakeBridge";
 
 const ready: RecordingAsked = { proposalOpen: false, audio: false, drums: false, input: "keys", keyboards: ["Keys"] };
 
@@ -27,5 +29,21 @@ describe("why R does not record", () => {
       "Audio recording isn't built yet: show an instrument or drum track",
       "No MIDI keyboard is connected",
     ]);
+  });
+});
+
+describe("what R asks of the project on screen", () => {
+  const whole: ProjectView = { ...emptyProject, tracks: [track(1, "Keys"), track(2, "Vocals", { sound: AUDIO })], recordInput: "voice" };
+
+  it("reads the shown track, the record input and the keyboards from the project", () => {
+    expect(recordingAsked(whole, 1, false, ["Keys"])).toEqual({ proposalOpen: false, audio: false, drums: false, input: "voice", keyboards: ["Keys"] });
+  });
+
+  it("says an audio track is shown", () => {
+    expect(recordingAsked(whole, 2, false, null).audio).toBe(true);
+  });
+
+  it("with no project yet, asks for keys with no proposal open and no track shown", () => {
+    expect(recordingAsked(null, 1, true, [])).toEqual({ proposalOpen: false, audio: false, drums: true, input: "keys", keyboards: [] });
   });
 });

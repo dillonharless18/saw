@@ -15,7 +15,7 @@ pub(crate) trait Recognizer: Send {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Recogniser {
+pub(crate) enum Availability {
     Available,
     Unavailable,
 }
@@ -24,7 +24,7 @@ pub(crate) trait Recognition: Send {
     fn hear(&mut self, samples: &[f32]);
     fn words(&self) -> Option<String>;
     fn is_over(&self) -> bool;
-    fn start_again(&mut self) -> Recogniser;
+    fn start_again(&mut self) -> Availability;
     fn end(self: Box<Self>);
 }
 
@@ -142,7 +142,7 @@ impl Live {
         }
         if self.recognition.is_over() {
             self.kept = joined_words(&self.kept, self.recognition.words().as_deref()).unwrap_or_default();
-            self.failed = self.recognition.start_again() == Recogniser::Unavailable;
+            self.failed = self.recognition.start_again() == Availability::Unavailable;
         }
         self.recognition.hear(samples);
     }
@@ -203,7 +203,7 @@ impl Dictation {
 pub(crate) mod fake {
     use std::sync::{Arc, Mutex};
 
-    use super::{Permission, Recogniser, Recognition, Recognizer};
+    use super::{Availability, Permission, Recognition, Recognizer};
 
     #[derive(Debug, Default)]
     pub(crate) struct Heard {
@@ -295,12 +295,12 @@ pub(crate) mod fake {
             self.0.lock().unwrap().over
         }
 
-        fn start_again(&mut self) -> Recogniser {
+        fn start_again(&mut self) -> Availability {
             let mut heard = self.0.lock().unwrap();
             heard.restarted += 1;
             heard.words = None;
             heard.over = false;
-            if heard.unavailable { Recogniser::Unavailable } else { Recogniser::Available }
+            if heard.unavailable { Availability::Unavailable } else { Availability::Available }
         }
 
         fn end(self: Box<Self>) {

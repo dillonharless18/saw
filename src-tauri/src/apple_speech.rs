@@ -8,7 +8,7 @@ use objc2_avf_audio::{AVAudioFormat, AVAudioPCMBuffer};
 use objc2_foundation::{NSArray, NSError, NSString};
 use objc2_speech::{SFSpeechAudioBufferRecognitionRequest, SFSpeechRecognitionResult, SFSpeechRecognitionTask, SFSpeechRecognizer, SFSpeechRecognizerAuthorizationStatus};
 
-use crate::dictation::{Permission, Recogniser, Recognition, Recognizer};
+use crate::dictation::{Availability, Permission, Recognition, Recognizer};
 
 pub(crate) struct AppleSpeech;
 
@@ -161,11 +161,11 @@ impl Recognition for AppleRecognition {
         self.task.is_over()
     }
 
-    fn start_again(&mut self) -> Recogniser {
+    fn start_again(&mut self) -> Availability {
         autoreleasepool(|_| {
             self.task.end();
             self.task = Task::on(&self.recognizer, &self.hints);
-            if unsafe { self.recognizer.isAvailable() } { Recogniser::Available } else { Recogniser::Unavailable }
+            if unsafe { self.recognizer.isAvailable() } { Availability::Available } else { Availability::Unavailable }
         })
     }
 

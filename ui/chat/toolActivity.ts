@@ -1,7 +1,39 @@
 import type { ToolCall } from "../model/provider";
 
 type ToolInput = Record<string, unknown>;
-type Describe = (input: ToolInput) => string;
+
+interface Verb {
+  doing: string;
+}
+
+interface Step {
+  verb: Verb;
+  what: string;
+}
+
+type Describe = (input: ToolInput) => Step;
+
+const verb = (doing: string): Verb => ({ doing });
+
+const READING = verb("Reading");
+const WRITING = verb("Writing");
+const CHANGING = verb("Changing");
+const COPYING = verb("Copying");
+const ADDING = verb("Adding");
+const DUPLICATING = verb("Duplicating");
+const RENAMING = verb("Renaming");
+const DELETING = verb("Deleting");
+const SETTING = verb("Setting");
+const SPLITTING = verb("Splitting");
+const MOVING = verb("Moving");
+const RESIZING = verb("Resizing");
+const MAKING = verb("Making");
+const PICKING = verb("Picking");
+const BRINGING_BACK = verb("Bringing back");
+const LOOKING = verb("Looking");
+const USING = verb("Using");
+
+const step = (verb: Verb, what: string): Step => ({ verb, what });
 
 const bars = (start: unknown, end: unknown) => (start === end ? `bar ${start}` : `bars ${start} to ${end}`);
 
@@ -17,12 +49,12 @@ function copiedFrom(input: ToolInput): string {
 }
 
 const TRACK_CHANGES: Record<string, Describe> = {
-  add: (input) => (input.name ? `Adding a track called ${input.name}…` : `Adding ${withArticle(String(input.sound))} track…`),
-  duplicate: (input) => `Duplicating ${input.track}…`,
-  rename: (input) => `Renaming ${input.track} to ${input.name}…`,
-  delete: (input) => `Deleting ${input.track}…`,
-  set_sound: (input) => `Changing the sound of ${input.track} to ${input.sound}…`,
-  set_glide: (input) => `Setting the glide on ${input.track}…`,
+  add: (input) => step(ADDING, input.name ? `a track called ${input.name}` : `${withArticle(String(input.sound))} track`),
+  duplicate: (input) => step(DUPLICATING, `${input.track}`),
+  rename: (input) => step(RENAMING, `${input.track} to ${input.name}`),
+  delete: (input) => step(DELETING, `${input.track}`),
+  set_sound: (input) => step(CHANGING, `the sound of ${input.track} to ${input.sound}`),
+  set_glide: (input) => step(SETTING, `the glide on ${input.track}`),
 };
 
 const theClip = (input: ToolInput) => `the ${input.track} clip in bar ${input.bar}`;
@@ -36,40 +68,47 @@ function resizedTo(input: ToolInput): string {
 }
 
 const CLIP_CHANGES: Record<string, Describe> = {
-  split: (input) => `Splitting the ${input.track} clip at bar ${input.bar}…`,
-  rename: (input) => `Renaming ${theClip(input)} to ${input.name}…`,
-  delete: (input) => `Deleting ${theClip(input)}…`,
-  move: (input) => `Moving ${theClip(input)} to bar ${input.to_bar}${onTrack(input)}…`,
-  duplicate: (input) => `Copying ${theClip(input)} to ${input.to_bar ? `bar ${input.to_bar}` : "just after it"}…`,
-  resize: (input) => `Resizing ${theClip(input)} to ${resizedTo(input)}…`,
-  create: (input) => `Making ${withArticle(String(input.track))} clip over ${barRange(input)}…`,
+  split: (input) => step(SPLITTING, `the ${input.track} clip at bar ${input.bar}`),
+  rename: (input) => step(RENAMING, `${theClip(input)} to ${input.name}`),
+  delete: (input) => step(DELETING, theClip(input)),
+  move: (input) => step(MOVING, `${theClip(input)} to bar ${input.to_bar}${onTrack(input)}`),
+  duplicate: (input) => step(COPYING, `${theClip(input)} to ${input.to_bar ? `bar ${input.to_bar}` : "just after it"}`),
+  resize: (input) => step(RESIZING, `${theClip(input)} to ${resizedTo(input)}`),
+  create: (input) => step(MAKING, `${withArticle(String(input.track))} clip over ${barRange(input)}`),
 };
 
 const byOperation =
-  (table: Record<string, Describe>, otherwise: string): Describe =>
+  (table: Record<string, Describe>, otherwise: Step): Describe =>
   (input) => {
     const operation = String(input.operation);
     return Object.hasOwn(table, operation) ? table[operation](input) : otherwise;
   };
 
+const THE_VIEW = step(CHANGING, "the view");
+
 const ACTIVITY: Record<string, Describe> = {
-  read_region: (input) => `Reading ${barRange(input)}…`,
-  write_notes: (input) => `Writing ${input.track}, ${barRange(input)}…`,
+  read_region: (input) => step(READING, barRange(input)),
+  write_notes: (input) => step(WRITING, `${input.track}, ${barRange(input)}`),
   transform_notes: (input) =>
-    input.target === "selection" ? "Changing the selected notes…" : `Changing ${input.track}, ${barRange(input)}…`,
-  copy_bars: (input) => `Copying ${copiedFrom(input)} to bar ${input.to_start_bar}${timesOver(input)}…`,
-  set_project: () => "Changing the project…",
-  change_track: byOperation(TRACK_CHANGES, "Changing the tracks…"),
-  change_clip: byOperation(CLIP_CHANGES, "Changing the clips…"),
-  mix_track: (input) => `Setting how ${input.track} is heard…`,
-  set_view: () => "Changing the view…",
-  set_notes_behind: () => "Changing the view…",
-  pick_variation: (input) => `Picking variation ${input.variation}${input.track ? ` for ${input.track}` : ""}…`,
+    input.target === "selection" ? step(CHANGING, "the selected notes") : step(CHANGING, `${input.track}, ${barRange(input)}`),
+  copy_bars: (input) => step(COPYING, `${copiedFrom(input)} to bar ${input.to_start_bar}${timesOver(input)}`),
+  set_project: () => step(CHANGING, "the project"),
+  change_track: byOperation(TRACK_CHANGES, step(CHANGING, "the tracks")),
+  change_clip: byOperation(CLIP_CHANGES, step(CHANGING, "the clips")),
+  mix_track: (input) => step(SETTING, `how ${input.track} is heard`),
+  set_view: () => THE_VIEW,
+  set_notes_behind: () => THE_VIEW,
+  pick_variation: (input) => step(PICKING, `variation ${input.variation}${input.track ? ` for ${input.track}` : ""}`),
   set_aside_proposals: (input) =>
-    input.operation === "bring_back" ? "Bringing back a proposal set aside…" : "Looking at the proposals set aside…",
+    input.operation === "bring_back" ? step(BRINGING_BACK, "a proposal set aside") : step(LOOKING, "at the proposals set aside"),
 };
 
-export function describeToolCall(call: ToolCall): string {
+function stepOf(call: ToolCall): Step {
   const describe = Object.hasOwn(ACTIVITY, call.name) ? ACTIVITY[call.name] : null;
-  return describe ? describe((call.input ?? {}) as ToolInput) : `Using ${call.name}…`;
+  return describe ? describe((call.input ?? {}) as ToolInput) : step(USING, call.name);
+}
+
+export function describeToolCall(call: ToolCall): string {
+  const { verb, what } = stepOf(call);
+  return `${verb.doing} ${what}…`;
 }

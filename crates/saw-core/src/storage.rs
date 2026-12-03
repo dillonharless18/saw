@@ -715,11 +715,10 @@ impl ProjectFile {
 }
 
 fn check_heard_notes(project: &Project) -> Result<(), StorageError> {
-    let heard = project.notes_heard_at_most();
-    if heard > MAX_HEARD_NOTES {
-        return Err(damaged(format!("its clips play {heard} notes, counting every repeat, and a project plays at most {MAX_HEARD_NOTES}")));
+    match project.notes_heard_past_reach() {
+        Some(heard) => Err(damaged(format!("its clips play {heard} notes, counting every repeat, and a project plays at most {MAX_HEARD_NOTES}"))),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 fn check_ticks_per_quarter_note(ppq: u64) -> Result<(), StorageError> {

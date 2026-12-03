@@ -752,6 +752,11 @@ impl Project {
             .fold(0, u64::saturating_add)
     }
 
+    pub(crate) fn notes_heard_past_reach(&self) -> Option<u64> {
+        let heard = self.notes_heard_at_most();
+        (heard > MAX_HEARD_NOTES).then_some(heard)
+    }
+
     pub fn heard_notes(&self) -> Vec<HeardNote> {
         let project_end = self.length_ticks();
         let mut heard: Vec<HeardNote> = self.tracks.iter().flat_map(|track| self.heard_on(track, project_end)).collect();

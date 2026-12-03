@@ -902,6 +902,7 @@ mod key_snap;
 mod quantise;
 mod record_input;
 mod recorded;
+mod repeats;
 mod scale;
 mod session;
 mod saved_set_aside;

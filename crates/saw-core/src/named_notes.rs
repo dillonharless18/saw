@@ -1,10 +1,9 @@
 use std::collections::HashSet;
 use std::fmt;
-use std::ops::Range;
-
 use crate::commands::{CommandError, span_words};
 use crate::notation::{BadLine, lines_with_words, pad_called, pitch_in_words, pitch_or_pad, quoted_name};
-use crate::{ClipPlacement, NoteRef, Project, Sound, TimelineNote, Track, TrackId};
+use crate::repeats::Repeating;
+use crate::{NoteRef, Project, Sound, TimelineNote, Track, TrackId};
 
 const NEAREST_TO_NAME: usize = 3;
 
@@ -37,13 +36,6 @@ struct OnTheTrack<'a> {
     track: &'a Track,
     sound: Sound,
     notes: Vec<TimelineNote>,
-}
-
-struct Repeating {
-    placement: ClipPlacement,
-    clip_name: String,
-    played: Range<u64>,
-    repeats: Range<u64>,
 }
 
 fn position_and_pitch_of(line: &str) -> Result<(&str, String), String> {
@@ -106,17 +98,7 @@ impl Project {
     }
 
     fn repeats_covering(&self, track: &Track, tick: u64) -> Option<Repeating> {
-        let project_end = self.length_ticks();
-        let repeating_at = |placement: &ClipPlacement, length_ticks: u64| tick < project_end && placement.repeats(length_ticks).contains(&tick);
-        let placement = self.placement_where(track, repeating_at)?;
-        let length_ticks = self.length_of(placement.clip)?;
-        let repeats = placement.repeats(length_ticks);
-        Some(Repeating {
-            placement,
-            clip_name: self.clip(placement.clip)?.name().to_string(),
-            played: placement.ticks_played(length_ticks),
-            repeats: repeats.start..repeats.end.min(project_end),
-        })
+        self.repeats_reaching_into(track, tick..tick + 1)
     }
 
     fn in_repeats_words(&self, on: &OnTheTrack, repeating: &Repeating, tick: u64, pitch: u8) -> String {

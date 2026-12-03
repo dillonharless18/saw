@@ -545,8 +545,8 @@ fn an_apps_change_keeps_or_sets_aside_an_open_proposal_as_saws_assistants_does()
         let mut by_the_app = with_cursors_proposal_open();
         let mut by_the_assistant = with_cursors_proposal_open();
 
-        let app_made = by_the_app.outside_agent(ZED).change_track(change.clone()).map(|made| made.proposal_set_aside);
-        let assistant_made = by_the_assistant.change_track(change.clone()).map(|made| made.proposal_set_aside);
+        let app_made = by_the_app.outside_agent(ZED).change_track(change).map(|made| made.proposal_set_aside);
+        let assistant_made = by_the_assistant.change_track(change).map(|made| made.proposal_set_aside);
 
         assert_eq!(app_made, assistant_made, "{change:?}");
         assert_eq!(by_the_app.proposal().map(|open| open.id), by_the_assistant.proposal().map(|open| open.id), "{change:?}");

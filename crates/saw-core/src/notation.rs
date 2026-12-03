@@ -867,6 +867,10 @@ mod tests {
         named_clips(&spans.iter().map(|span| ("Synth", span.clone())).collect::<Vec<_>>())
     }
 
+    fn one_clip(span: std::ops::Range<u64>) -> String {
+        clips(&[span])
+    }
+
     #[test]
     fn a_track_with_no_clips_says_so() {
         assert_eq!(clips(&[]), "no clips");
@@ -874,30 +878,30 @@ mod tests {
 
     #[test]
     fn one_clip_over_the_whole_project_is_one_clip_every_bar() {
-        assert_eq!(clips(&[0..EIGHT_BARS]), "one clip, \"Synth\" every bar");
+        assert_eq!(one_clip(0..EIGHT_BARS), "one clip, \"Synth\" every bar");
     }
 
     #[test]
     fn one_clip_that_misses_a_tick_of_the_project_is_given_by_its_bars() {
-        assert_eq!(clips(&[1..EIGHT_BARS]), "one clip, \"Synth\" bars 1-8");
-        assert_eq!(clips(&[0..EIGHT_BARS - 1]), "one clip, \"Synth\" bars 1-8");
+        assert_eq!(one_clip(1..EIGHT_BARS), "one clip, \"Synth\" bars 1-8");
+        assert_eq!(one_clip(0..EIGHT_BARS - 1), "one clip, \"Synth\" bars 1-8");
     }
 
     #[test]
     fn clips_are_given_by_the_bars_each_covers_in_order() {
-        assert_eq!(clips(&[2 * BAR..4 * BAR]), "one clip, \"Synth\" bars 3-4");
+        assert_eq!(one_clip(2 * BAR..4 * BAR), "one clip, \"Synth\" bars 3-4");
         assert_eq!(clips(&[2 * BAR..4 * BAR, 6 * BAR..8 * BAR]), "2 clips, \"Synth\" bars 3-4, \"Synth\" bars 7-8");
         assert_eq!(clips(&[0..4 * BAR, 4 * BAR..8 * BAR]), "2 clips, \"Synth\" bars 1-4, \"Synth\" bars 5-8");
     }
 
     #[test]
     fn a_clip_off_the_bar_lines_covers_each_bar_it_reaches_into() {
-        assert_eq!(clips(&[BAR + PPQ..2 * BAR + PPQ]), "one clip, \"Synth\" bars 2-3");
+        assert_eq!(one_clip(BAR + PPQ..2 * BAR + PPQ), "one clip, \"Synth\" bars 2-3");
     }
 
     #[test]
     fn a_clip_of_one_bar_is_given_by_that_bar_alone() {
-        assert_eq!(clips(&[2 * BAR..3 * BAR]), "one clip, \"Synth\" bar 3");
+        assert_eq!(one_clip(2 * BAR..3 * BAR), "one clip, \"Synth\" bar 3");
         assert_eq!(clips(&[0..BAR, 2 * BAR..3 * BAR]), "2 clips, \"Synth\" bar 1, \"Synth\" bar 3");
     }
 

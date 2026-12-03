@@ -186,7 +186,7 @@ pub enum ClipChangeAsked {
     Rename { track: String, bar: u32, name: String },
     Delete { track: String, bar: u32 },
     Move { track: String, bar: u32, to_bar: u32, to_track: Option<String> },
-    Duplicate { track: String, bar: u32, to_bar: Option<u32> },
+    Duplicate { track: String, bar: u32, to_bar: Option<u32>, to_track: Option<String> },
     Resize { track: String, bar: u32, start_bar: Option<u32>, end_bar: Option<u32> },
     Create { track: String, start_bar: u32, end_bar: u32, name: String },
 }
@@ -208,7 +208,12 @@ fn clip_change_asked(fields: Fields) -> Option<ClipChangeAsked> {
             to_bar: bar("to_bar")?,
             to_track: named_if_given(fields, "to_track")?,
         },
-        "duplicate" => ClipChangeAsked::Duplicate { track: named(fields, "track")?, bar: bar("bar")?, to_bar: bar_if_given("to_bar")? },
+        "duplicate" => ClipChangeAsked::Duplicate {
+            track: named(fields, "track")?,
+            bar: bar("bar")?,
+            to_bar: bar_if_given("to_bar")?,
+            to_track: named_if_given(fields, "to_track")?,
+        },
         "resize" => ClipChangeAsked::Resize {
             track: named(fields, "track")?,
             bar: bar("bar")?,
@@ -227,7 +232,7 @@ const CHANGE_CLIP_NEEDS: &str = "INVALID_INPUT: change_clip needs operation with
 (a whole number from 1, the bar the second part starts at), rename with track, bar (any bar the clip plays) \
 and name (not empty), delete with track and bar (any bar the clip plays), move with track, bar (any bar the clip \
 plays), to_bar (a whole number from 1, the bar its first bar moves to) and to_track (the track it moves to, or \"\" for its own), duplicate with track, bar (any bar the \
-clip plays) and to_bar (the copy's first bar, or 0 for straight after the clip), resize with track, bar (any bar \
+clip plays), to_bar (the copy's first bar, or 0 for straight after the clip, or for the same bars on another track) and to_track (the track it is copied to, or \"\" for its own), resize with track, bar (any bar \
 the clip plays), start_bar (its new first bar, or 0 to keep its start) and end_bar (its new last bar, or 0 to keep its end), or \
 create with track, start_bar and \
 end_bar (whole numbers from 1, the end not before the start) and name (\"\" for the track's name).";

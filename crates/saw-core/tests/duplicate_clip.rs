@@ -36,7 +36,7 @@ fn verse_then_a_gap_then_chorus() -> Keys {
 
 fn duplicate(session: &mut Session, clip: ClipId, start_tick: u64) -> Result<(), String> {
     session
-        .edit(vec![Command::DuplicateClip { clip, start_tick }])
+        .edit(vec![Command::DuplicateClip { clip, start_tick, to_track: None }])
         .map(|notes| assert_eq!(notes, vec![], "a duplicate reports no notes to select"))
         .map_err(|refusal| refusal.to_string())
 }
@@ -56,7 +56,7 @@ fn notes_of(p: &Project, clip: ClipId) -> Vec<(u8, u64, u64)> {
 
 fn change_clip(keys: &mut Keys, bar: u32, to_bar: Option<u32>) -> Result<String, String> {
     keys.session
-        .change_clip(ClipChange::Duplicate { track: "Keys", bar, to_bar })
+        .change_clip(ClipChange::Duplicate { track: "Keys", bar, to_bar, to_track: None })
         .map(|made| made.changes.join("\n"))
         .map_err(|refusal| refusal.to_string())
 }
@@ -178,7 +178,7 @@ fn the_gate_asks_before_a_duplicate_by_hand_with_a_proposal_open() {
     let mut keys = verse_then_a_gap_then_chorus();
     open_proposal_on(&mut keys.session, "Keys", 3);
 
-    assert!(keys.session.would_set_aside(&HandStep::Edit(vec![Command::DuplicateClip { clip: keys.verse, start_tick: BAR_5 }])));
+    assert!(keys.session.would_set_aside(&HandStep::Edit(vec![Command::DuplicateClip { clip: keys.verse, start_tick: BAR_5, to_track: None }])));
 }
 
 #[test]
@@ -186,7 +186,7 @@ fn claudes_duplicate_with_no_bar_goes_straight_after_and_its_card_undoes_it() {
     let mut keys = verse_then_a_gap_then_chorus();
     let before = keys.session.project().clone();
 
-    let made = keys.session.change_clip(ClipChange::Duplicate { track: "Keys", bar: 2, to_bar: None }).unwrap();
+    let made = keys.session.change_clip(ClipChange::Duplicate { track: "Keys", bar: 2, to_bar: None, to_track: None }).unwrap();
 
     assert_eq!(made.changes, vec![r#"Duplicated "Verse" on "Keys" to bars 5 to 8"#]);
     let p = keys.session.project();
@@ -242,7 +242,7 @@ fn claudes_duplicate_sets_an_open_proposal_aside_as_a_clip_change() {
     let mut keys = verse_then_a_gap_then_chorus();
     let open = open_proposal_on(&mut keys.session, "Keys", 3);
 
-    let made = keys.session.change_clip(ClipChange::Duplicate { track: "Keys", bar: 1, to_bar: None }).unwrap();
+    let made = keys.session.change_clip(ClipChange::Duplicate { track: "Keys", bar: 1, to_bar: None, to_track: None }).unwrap();
 
     assert_eq!(made.proposal_set_aside, Some(open.id));
     assert_eq!(newest_set_aside(&keys.session), (&open, WhySetAside::ClipChange));

@@ -137,7 +137,7 @@ describe("a clip Claude duplicates", () => {
 
     await askClaude(user, "repeat the verse", "I duplicated the clip.");
 
-    expect(bridge.clipChanges).toEqual([{ type: "duplicate", track: "Synth", bar: 1, toBar: null }]);
+    expect(bridge.clipChanges).toEqual([{ type: "duplicate", track: "Synth", bar: 1, toBar: null, toTrack: null }]);
     const shown = await card();
     expect(within(shown).getByText('Duplicated the clip at bar 1 of "Synth" straight after it')).toBeTruthy();
 
@@ -263,8 +263,10 @@ describe("what Claude is told about the clips it changes", () => {
 
     expect(spec.description).toContain("duplicate: copy the clip a track plays in a bar");
     expect(spec.description).toContain("an independent copy");
+    expect(spec.description).toContain("or onto the track to_track names, on the same bars when to_bar is 0");
     expect(spec.description).toContain("copy_bars stays the tool for copying a section across every track");
-    expect(schema).toContain("For duplicate: the copy's first bar, counted from 1, or 0 for straight after the clip.");
+    expect(schema).toContain("For duplicate: the copy's first bar, counted from 1, or 0 for straight after the clip, or for the same bars when to_track names another track.");
+    expect(schema).toContain('For duplicate: the track the copy goes on, named the same way, or \\"\\" for its own track.');
   });
 
   it("makes an empty clip named after its track unless named, cutting what it covers, only when asked", () => {

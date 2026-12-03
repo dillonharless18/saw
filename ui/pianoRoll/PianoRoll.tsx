@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { ClipId, ClipView, EditCommand, MoveClip, NoteRef, NoteView, PadView, ProjectView, ResizeClip } from "../bridge";
+import type { ClipId, ClipView, DuplicateClip, EditCommand, MoveClip, NoteRef, NoteView, PadView, ProjectView, ResizeClip } from "../bridge";
 import { ClipStrip } from "./ClipStrip";
 import type { TrackChoice } from "./clipToTrack";
 import { clipsWhileMoving } from "./clipMove";
@@ -91,6 +91,7 @@ export interface PianoRollProps {
   onDropClip(move: MoveClip): void;
   tracksToMoveTo: readonly TrackChoice[];
   onMoveClipToTrack(move: MoveClip): void;
+  onCopyClipToTrack(copy: DuplicateClip): void;
   onResizeClip(resize: ResizeClip): void;
   onDrawClip(drawn: TickRange): void;
   onSeek(tick: number): void;
@@ -124,6 +125,7 @@ export function PianoRoll({
   onDropClip,
   tracksToMoveTo,
   onMoveClipToTrack,
+  onCopyClipToTrack,
   onResizeClip,
   onDrawClip,
   onSeek,
@@ -344,6 +346,7 @@ export function PianoRoll({
         onRename={onRenameClip}
         tracksToMoveTo={tracksToMoveTo}
         onMoveToTrack={onMoveClipToTrack}
+        onCopyToTrack={onCopyClipToTrack}
       />
       <div ref={containerRef} style={{ flex: 1, minHeight: 0, position: "relative" }}>
         {audio ? (

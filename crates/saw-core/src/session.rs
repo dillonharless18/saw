@@ -1077,7 +1077,7 @@ pub enum ClipChange<'a> {
     Rename { track: &'a str, bar: u32, name: &'a str },
     Delete { track: &'a str, bar: u32 },
     Move { track: &'a str, bar: u32, to_bar: u32, to_track: Option<&'a str> },
-    Duplicate { track: &'a str, bar: u32, to_bar: Option<u32> },
+    Duplicate { track: &'a str, bar: u32, to_bar: Option<u32>, to_track: Option<&'a str> },
     Resize { track: &'a str, bar: u32, start_bar: Option<u32>, end_bar: Option<u32> },
     Create { track: &'a str, start_bar: u32, end_bar: u32, name: &'a str },
 }
@@ -1780,6 +1780,14 @@ impl Session {
         self.track_or(name, |name, known| ClipChangeError::UnknownTrack { name, known })
     }
 
+    fn other_track_asked(&self, from: &str, to_track: Option<&str>) -> Result<Option<&Track>, ClipChangeError> {
+        let from = self.track_for_clip_change(from)?;
+        match to_track {
+            Some(name) => Ok(Some(self.track_for_clip_change(name)?).filter(|to| to.id != from.id)),
+            None => Ok(None),
+        }
+    }
+
     fn refused_on_a_copy(&self, command: &Command) -> Result<(), CommandError> {
         let mut copy = self.project.clone();
         copy.apply(command.clone())?;
@@ -1835,7 +1843,7 @@ impl Session {
             ClipChange::Rename { track, bar, name } => self.renaming_clip(track, bar, name),
             ClipChange::Delete { track, bar } => self.deleting_clip(track, bar),
             ClipChange::Move { track, bar, to_bar, to_track } => self.moving_clip(track, bar, to_bar, to_track),
-            ClipChange::Duplicate { track, bar, to_bar } => self.duplicating_clip(track, bar, to_bar),
+            ClipChange::Duplicate { track, bar, to_bar, to_track } => self.duplicating_clip(track, bar, to_bar, to_track),
             ClipChange::Resize { track, bar, start_bar, end_bar } => self.resizing_clip(track, bar, start_bar, end_bar),
             ClipChange::Create { track, start_bar, end_bar, name } => self.creating_clip(track, start_bar..=end_bar, name),
         }
@@ -1870,10 +1878,7 @@ impl Session {
     fn moving_clip(&self, track: &str, bar: u32, to_bar: u32, to_track: Option<&str>) -> Result<CardedStep, ClipChangeError> {
         let placement = self.clip_asked(track, bar)?;
         let from = self.track_for_clip_change(track)?;
-        let to = match to_track {
-            Some(name) => Some(self.track_for_clip_change(name)?).filter(|to| to.id != from.id),
-            None => None,
-        };
+        let to = self.other_track_asked(track, to_track)?;
         let plays = self.project.bars_played_by(placement);
         let name = self.project.clip_name(placement.clip);
         let start_tick = self.start_shifted_to_bar(placement, to_bar)?;
@@ -1890,25 +1895,28 @@ impl Session {
         })
     }
 
-    fn duplicating_clip(&self, track: &str, bar: u32, to_bar: Option<u32>) -> Result<CardedStep, ClipChangeError> {
+    fn duplicating_clip(&self, track: &str, bar: u32, to_bar: Option<u32>, to_track: Option<&str>) -> Result<CardedStep, ClipChangeError> {
         let placement = self.clip_asked(track, bar)?;
-        let start_tick = match to_bar {
-            Some(to_bar) => self.start_shifted_to_bar(placement, to_bar)?,
-            None => self.project.ticks_played_by(placement).end,
+        let to = self.other_track_asked(track, to_track)?;
+        let start_tick = match (to_bar, to) {
+            (Some(to_bar), _) => self.start_shifted_to_bar(placement, to_bar)?,
+            (None, Some(_)) => placement.start_tick,
+            (None, None) => self.project.ticks_played_by(placement).end,
         };
-        if let Some(bar) = to_bar.filter(|bar| *bar == self.project.bars_played_by(placement).first) {
+        if let Some(bar) = to_bar.filter(|bar| to.is_none() && *bar == self.project.bars_played_by(placement).first) {
             return Err(ClipChangeError::CopyOnItself { clip: self.project.clip_name(placement.clip), track: track.to_string(), bar });
         }
-        let landing = self.project.landing_of_a_copy(placement.clip, start_tick).map_err(ClipChangeError::Refused)?;
-        let copied_line = format!(
-            "Duplicated {} on {} to {}",
-            quoted_name(&self.project.clip_name(placement.clip)),
-            quoted_name(track),
-            span_words(&self.project.bars_played_by(ClipPlacement { start_tick, ..placement }))
-        );
+        let to_track = to.map(|to| to.id);
+        let landing = self.project.landing_of_a_copy(placement.clip, start_tick, to_track).map_err(ClipChangeError::Refused)?;
+        let name = quoted_name(&self.project.clip_name(placement.clip));
+        let bars = span_words(&self.project.bars_played_by(ClipPlacement { start_tick, ..placement }));
+        let copied_line = match to {
+            Some(to) => format!("Copied {name} to {}, {bars}", quoted_name(&to.name)),
+            None => format!("Duplicated {name} on {} to {bars}", quoted_name(track)),
+        };
         Ok(CardedStep {
             lines: self.with_cut_lines(copied_line, &landing.cuts),
-            command: Command::DuplicateClip { clip: placement.clip, start_tick },
+            command: Command::DuplicateClip { clip: placement.clip, start_tick, to_track },
         })
     }
 

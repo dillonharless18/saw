@@ -505,6 +505,7 @@ function cannedClipChangeLine(change: ClipChange): string {
     case "move":
       return `Moved the clip at bar ${change.bar} of "${change.track}" to bar ${change.toBar}${change.toTrack === null ? "" : ` of "${change.toTrack}"`}`;
     case "duplicate":
+      if (change.toTrack !== null) return `Copied the clip at bar ${change.bar} of "${change.track}" to "${change.toTrack}"${change.toBar === null ? "" : `, bar ${change.toBar}`}`;
       return `Duplicated the clip at bar ${change.bar} of "${change.track}" ${change.toBar === null ? "straight after it" : `to bar ${change.toBar}`}`;
     case "resize":
       return `Resized the clip at bar ${change.bar} of "${change.track}" ${change.startBar === null ? "keeping its start" : `to start at bar ${change.startBar}`} and ${change.endBar === null ? "keeping its end" : `to end at bar ${change.endBar}`}`;

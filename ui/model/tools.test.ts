@@ -791,7 +791,7 @@ describe("the change_clip tool", () => {
 
     const result = await run(strictCall({ operation: "duplicate", track: "Bass", bar: 2, to_bar: 0 }));
 
-    expect(bridge.clipChanges).toEqual([{ type: "duplicate", track: "Bass", bar: 2, toBar: null }]);
+    expect(bridge.clipChanges).toEqual([{ type: "duplicate", track: "Bass", bar: 2, toBar: null, toTrack: null }]);
     expect(applied).toEqual([['Duplicated the clip at bar 2 of "Bass" straight after it']]);
     expect(result).toBe('Done: Duplicated the clip at bar 2 of "Bass" straight after it.');
   });
@@ -801,7 +801,17 @@ describe("the change_clip tool", () => {
 
     await run(strictCall({ operation: "duplicate", track: "Bass", bar: 2, to_bar: 9 }));
 
-    expect(bridge.clipChanges).toEqual([{ type: "duplicate", track: "Bass", bar: 2, toBar: 9 }]);
+    expect(bridge.clipChanges).toEqual([{ type: "duplicate", track: "Bass", bar: 2, toBar: 9, toTrack: null }]);
+  });
+
+  it("copies the clip a track plays in a bar to another track when to_track names one, on the same bars when to_bar is 0", async () => {
+    const { bridge, applied, run } = tool();
+
+    const result = await run(strictCall({ operation: "duplicate", track: "Bass", bar: 5, to_bar: 0, to_track: "Lead" }));
+
+    expect(bridge.clipChanges).toEqual([{ type: "duplicate", track: "Bass", bar: 5, toBar: null, toTrack: "Lead" }]);
+    expect(applied).toEqual([['Copied the clip at bar 5 of "Bass" to "Lead"']]);
+    expect(result).toBe('Done: Copied the clip at bar 5 of "Bass" to "Lead".');
   });
 
   it("refuses a duplicate with no bar, or a to_bar that is not a whole number, without the core acting on it", async () => {

@@ -206,7 +206,13 @@ const CLIP_OPERATION_TABLE: Record<(typeof CLIP_OPERATIONS)[number], Operation<C
     toBar: to_bar,
     toTrack: trimmed(to_track),
   })),
-  duplicate: clipOperation({ track: "needed", bar: "needed", to_bar: "optional" }, ({ track, bar, to_bar }) => ({ type: "duplicate", track, bar, toBar: to_bar })),
+  duplicate: clipOperation({ track: "needed", bar: "needed", to_bar: "optional", to_track: "optional" }, ({ track, bar, to_bar, to_track }) => ({
+    type: "duplicate",
+    track,
+    bar,
+    toBar: to_bar,
+    toTrack: trimmed(to_track),
+  })),
   resize: clipOperation(
     { track: "needed", bar: "needed", start_bar: "optional", end_bar: "optional" },
     ({ track, bar, start_bar, end_bar }) => ({ type: "resize", track, bar, startBar: start_bar, endBar: end_bar }),
@@ -228,7 +234,7 @@ function changeClip(fields: Fields, said: string): Checked<ClipChange> {
         "(a whole number from 1, the bar the second part starts at), rename with track, bar (any bar the clip plays) " +
         `and name (not empty), delete with track and bar (any bar the clip plays), move with track, bar (any bar the clip ` +
         `plays), to_bar (a whole number from 1, the bar its first bar moves to) and to_track (the track it moves to, or "" for its own), duplicate with track, bar (any bar the ` +
-        `clip plays) and to_bar (the copy's first bar, or 0 for straight after the clip), resize with track, bar (any bar ` +
+        `clip plays), to_bar (the copy's first bar, or 0 for straight after the clip, or for the same bars on another track) and to_track (the track it is copied to, or "" for its own), resize with track, bar (any bar ` +
         `the clip plays), start_bar (its new first bar, or 0 to keep its start) and end_bar (its new last bar, or 0 to keep its end), or ` +
         `create with track, start_bar and ` +
         `end_bar (whole numbers from 1, the end not before the start) and name ("" for the track's name).`,

@@ -82,6 +82,7 @@ import {
   type EditResult,
   type HandStep,
   type Hearing,
+  type DuplicateClip,
   type MoveClip,
   type ResizeClip,
   type NamedProject,
@@ -109,6 +110,7 @@ const CLIP_NOT_SPLIT = "Could not split the clip";
 const CLIP_NOT_RENAMED = "Could not rename the clip";
 const CLIP_NOT_DELETED = "Could not delete the clip";
 const CLIP_NOT_MOVED = "Could not move the clip";
+const CLIP_NOT_COPIED = "Could not copy the clip";
 const CLIP_NOT_DUPLICATED = "Could not duplicate the clip";
 const CLIP_NOT_RESIZED = "Could not resize the clip";
 const CLIP_NOT_MADE = "Could not make the clip";
@@ -823,6 +825,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const dropClip = useCallback((move: MoveClip) => editOrSay(move, CLIP_NOT_MOVED), [editOrSay]);
 
+  const copyClipToTrack = useCallback((copy: DuplicateClip) => editOrSay(copy, CLIP_NOT_COPIED), [editOrSay]);
+
   const clipMoveTargets = useMemo(() => tracksToMoveTo(whole?.tracks ?? [], shownTrack), [whole, shownTrack]);
 
   const resizeClip = useCallback((resize: ResizeClip) => editOrSay(resize, CLIP_NOT_RESIZED), [editOrSay]);
@@ -1157,6 +1161,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               onDropClip={dropClip}
               tracksToMoveTo={clipMoveTargets}
               onMoveClipToTrack={dropClip}
+              onCopyClipToTrack={copyClipToTrack}
               onResizeClip={resizeClip}
               onDrawClip={drawClip}
               onSeek={seek}

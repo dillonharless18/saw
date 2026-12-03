@@ -372,7 +372,7 @@ pub(crate) enum ClipChangeDto {
     Rename { track: String, bar: u32, name: String },
     Delete { track: String, bar: u32 },
     Move { track: String, bar: u32, to_bar: u32, to_track: Option<String> },
-    Duplicate { track: String, bar: u32, to_bar: Option<u32> },
+    Duplicate { track: String, bar: u32, to_bar: Option<u32>, to_track: Option<String> },
     Resize { track: String, bar: u32, start_bar: Option<u32>, end_bar: Option<u32> },
     Create { track: String, start_bar: u32, end_bar: u32, name: String },
 }
@@ -389,7 +389,12 @@ impl ClipChangeDto {
                 to_bar: *to_bar,
                 to_track: to_track.as_deref(),
             },
-            ClipChangeDto::Duplicate { track, bar, to_bar } => ClipChange::Duplicate { track, bar: *bar, to_bar: *to_bar },
+            ClipChangeDto::Duplicate { track, bar, to_bar, to_track } => ClipChange::Duplicate {
+                track,
+                bar: *bar,
+                to_bar: *to_bar,
+                to_track: to_track.as_deref(),
+            },
             ClipChangeDto::Resize { track, bar, start_bar, end_bar } => ClipChange::Resize {
                 track,
                 bar: *bar,
@@ -1217,11 +1222,13 @@ mod tests {
     }
 
     #[test]
-    fn a_duplicate_from_the_model_becomes_the_cores_straight_after_or_to_a_bar() {
-        let after = clip_change(r#"{"type":"duplicate","track":"Bass","bar":2,"toBar":null}"#);
-        assert_eq!(after.as_asked(), ClipChange::Duplicate { track: "Bass", bar: 2, to_bar: None });
-        let to_bar = clip_change(r#"{"type":"duplicate","track":"Bass","bar":2,"toBar":9}"#);
-        assert_eq!(to_bar.as_asked(), ClipChange::Duplicate { track: "Bass", bar: 2, to_bar: Some(9) });
+    fn a_duplicate_from_the_model_becomes_the_cores_straight_after_to_a_bar_or_to_another_track() {
+        let after = clip_change(r#"{"type":"duplicate","track":"Bass","bar":2,"toBar":null,"toTrack":null}"#);
+        assert_eq!(after.as_asked(), ClipChange::Duplicate { track: "Bass", bar: 2, to_bar: None, to_track: None });
+        let to_bar = clip_change(r#"{"type":"duplicate","track":"Bass","bar":2,"toBar":9,"toTrack":null}"#);
+        assert_eq!(to_bar.as_asked(), ClipChange::Duplicate { track: "Bass", bar: 2, to_bar: Some(9), to_track: None });
+        let to_lead = clip_change(r#"{"type":"duplicate","track":"Bass","bar":2,"toBar":null,"toTrack":"Lead"}"#);
+        assert_eq!(to_lead.as_asked(), ClipChange::Duplicate { track: "Bass", bar: 2, to_bar: None, to_track: Some("Lead") });
     }
 
     #[test]

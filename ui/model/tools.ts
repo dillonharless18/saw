@@ -463,7 +463,8 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip" | "toolRequest"
         "same name, holding the notes from the moved clip's end on; moved over another clip's start, it trims that clip " +
         "to start where the moved clip ends, its notes before there hidden, not deleted, and the rest heard where they were. " +
         "duplicate: copy the clip a track plays in a bar, with its name and notes, onto its track so the copy's first bar is " +
-        "to_bar, or straight after the clip when to_bar is 0; an independent copy, whose notes change apart from the clip's, " +
+        "to_bar, or straight after the clip when to_bar is 0; or onto the track to_track names, on the same bars when to_bar is 0, " +
+        "which must play notes, as for a move; an independent copy, whose notes change apart from the clip's, " +
         "and it cuts the clips it lands on as a move does. copy_bars stays the tool for copying a section across every track. " +
         "resize: move where the clip a track plays in a bar starts, ends, or both in one call, so its first bar is start_bar " +
         "and its last bar is end_bar, 0 keeping that edge where it is; every note stays on the bar and beat it sounds at. " +
@@ -487,7 +488,7 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip" | "toolRequest"
             description:
               "split: cut the clip into two at the start of bar. rename: give the clip playing in bar the name. delete: " +
               "remove the clip playing in bar, with its notes. move: move the clip playing in bar so its first bar is to_bar, on to_track or its own track. " +
-              "duplicate: copy the clip playing in bar to to_bar, or straight after it. " +
+              "duplicate: copy the clip playing in bar to to_bar, or straight after it, on its own track or on to_track. " +
               "resize: make the clip playing in bar start at start_bar and end at the end of end_bar. " +
               "create: make an empty clip over start_bar to end_bar.",
           },
@@ -511,7 +512,7 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip" | "toolRequest"
             type: "integer",
             description:
               "For move: the bar the clip's first bar moves to, counted from 1, and not the bar it starts at now unless to_track names another track. " +
-              "For duplicate: the copy's first bar, counted from 1, or 0 for straight after the clip. Otherwise 0.",
+              "For duplicate: the copy's first bar, counted from 1, or 0 for straight after the clip, or for the same bars when to_track names another track. Otherwise 0.",
           },
           start_bar: {
             type: "integer",
@@ -527,7 +528,8 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip" | "toolRequest"
             type: "string",
             description:
               "For move: the track the clip moves to, named exactly as the user's message lists it, at the bar to_bar (its first " +
-              "bar now, for the same bars), or \"\" to move it along its own track. Otherwise \"\".",
+              "bar now, for the same bars), or \"\" to move it along its own track. For duplicate: the track the copy goes on, named the same way, " +
+              "or \"\" for its own track. Otherwise \"\".",
           },
         },
         required: ["operation", "track", "bar", "name", "to_bar", "start_bar", "end_bar", "to_track"],

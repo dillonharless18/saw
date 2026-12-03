@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { AUDIO } from "../bridge";
 import { clipOverBars, track } from "../testing/fakeBridge";
-import { movedToTrack, tracksToMoveTo } from "./clipToTrack";
+import { copiedToTrack, movedToTrack, tracksToMoveTo } from "./clipToTrack";
 
 const BAR = 3840;
 
@@ -24,5 +24,11 @@ describe("the tracks a clip can move to", () => {
 describe("a clip moved to another track", () => {
   it("keeps its start and names the track it moves to", () => {
     expect(movedToTrack(clipOverBars(7, "Fill", 5, 2, BAR), 4)).toEqual({ type: "moveClip", clipId: 7, startTick: 4 * BAR, toTrackId: 4 });
+  });
+});
+
+describe("a clip copied to another track", () => {
+  it("is a duplicate at the clip's own start on the track chosen", () => {
+    expect(copiedToTrack(clipOverBars(7, "Fill", 5, 2, BAR), 4)).toEqual({ type: "duplicateClip", clipId: 7, startTick: 4 * BAR, toTrackId: 4 });
   });
 });

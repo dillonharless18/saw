@@ -1,9 +1,9 @@
 import { useState } from "react";
 
-import type { ClipId, ClipView, MoveClip } from "../bridge";
+import type { ClipId, ClipView, DuplicateClip, MoveClip } from "../bridge";
 import { NameBox, renamedUnlessKept } from "../NameBox";
 import { ClipMenu, type ClipMenuAt } from "./ClipMenu";
-import { movedToTrack, type TrackChoice } from "./clipToTrack";
+import { copiedToTrack, movedToTrack, type TrackChoice } from "./clipToTrack";
 import { clipBlockName, clipBlocks, drawnBlock, proposedBlock, type ClipBlock, type DrawnBlock } from "./clipBlocks";
 import type { TickRange, Viewport } from "./geometry";
 
@@ -24,6 +24,7 @@ export interface ClipStripProps {
   onRename(clip: ClipId, name: string): Promise<boolean>;
   tracksToMoveTo: readonly TrackChoice[];
   onMoveToTrack(move: MoveClip): void;
+  onCopyToTrack(copy: DuplicateClip): void;
 }
 
 interface OpenMenu {
@@ -31,16 +32,25 @@ interface OpenMenu {
   at: ClipMenuAt;
 }
 
-function OpenClipMenu({ open, clips, tracks, onMoveToTrack, onClose }: {
+function OpenClipMenu({ open, clips, tracks, onMoveToTrack, onCopyToTrack, onClose }: {
   open: OpenMenu | null;
   clips: readonly ClipView[];
   tracks: readonly TrackChoice[];
   onMoveToTrack: ClipStripProps["onMoveToTrack"];
+  onCopyToTrack: ClipStripProps["onCopyToTrack"];
   onClose(): void;
 }) {
   const clip = open && clips.find((each) => each.id === open.clip);
   if (!open || !clip) return null;
-  return <ClipMenu at={open.at} tracks={tracks} onMoveToTrack={(track) => onMoveToTrack(movedToTrack(clip, track))} onClose={onClose} />;
+  return (
+    <ClipMenu
+      at={open.at}
+      tracks={tracks}
+      onMoveToTrack={(track) => onMoveToTrack(movedToTrack(clip, track))}
+      onCopyToTrack={(track) => onCopyToTrack(copiedToTrack(clip, track))}
+      onClose={onClose}
+    />
+  );
 }
 
 const blockClass = (selected: boolean, renaming: boolean, moving: boolean, resizing: boolean) =>
@@ -126,6 +136,7 @@ export function ClipStrip({
   onRename,
   tracksToMoveTo,
   onMoveToTrack,
+  onCopyToTrack,
 }: ClipStripProps) {
   const [renaming, setRenaming] = useState<ClipId | null>(null);
   const [menu, setMenu] = useState<OpenMenu | null>(null);
@@ -178,7 +189,14 @@ export function ClipStrip({
         <ProposedClips proposed={proposed} viewport={viewport} ticksPerBar={ticksPerBar} />
         <DrawnClip drawing={drawing} viewport={viewport} ticksPerBar={ticksPerBar} />
       </ul>
-      <OpenClipMenu open={menu} clips={clips} tracks={tracksToMoveTo} onMoveToTrack={onMoveToTrack} onClose={() => setMenu(null)} />
+      <OpenClipMenu
+        open={menu}
+        clips={clips}
+        tracks={tracksToMoveTo}
+        onMoveToTrack={onMoveToTrack}
+        onCopyToTrack={onCopyToTrack}
+        onClose={() => setMenu(null)}
+      />
     </div>
   );
 }

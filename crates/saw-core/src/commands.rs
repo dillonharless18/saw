@@ -119,6 +119,7 @@ pub enum Command {
     DuplicateClip {
         clip: ClipId,
         start_tick: u64,
+        to_track: Option<TrackId>,
     },
     ResizeClip {
         clip: ClipId,
@@ -868,7 +869,7 @@ impl Project {
             Command::RestoreClipName { clip, name } => self.restore_clip_name(clip, name),
             Command::DeleteClip { clip } => self.delete_clip(clip),
             Command::MoveClip { clip, start_tick, to_track } => self.move_clip(clip, start_tick, to_track),
-            Command::DuplicateClip { clip, start_tick } => self.duplicate_clip(clip, start_tick),
+            Command::DuplicateClip { clip, start_tick, to_track } => self.duplicate_clip(clip, start_tick, to_track),
             Command::ResizeClip { clip, start_tick, end_tick } => self.resize_clip(clip, start_tick..end_tick),
             Command::CreateClip { track, start_tick, end_tick, name } => self.create_clip(track, start_tick..end_tick, &name),
             Command::FillGaps { track, start_tick, end_tick } => self.fill_gaps(track, start_tick..end_tick),
@@ -1154,10 +1155,11 @@ impl Project {
         Ok(Landing { leaves, track: on.id, from, to, cuts })
     }
 
-    pub(crate) fn landing_of_a_copy(&self, clip: ClipId, start_tick: u64) -> Result<Landing, CommandError> {
-        let (on, from, to) = self.placed_again_at(clip, start_tick)?;
+    pub(crate) fn landing_of_a_copy(&self, clip: ClipId, start_tick: u64, to_track: Option<TrackId>) -> Result<Landing, CommandError> {
+        let (leaves, from, to) = self.placed_again_at(clip, start_tick)?;
+        let on = self.track_landed_on(clip, leaves, to_track)?;
         let cuts = cuts_over(&self.placed_on(on), self.ticks_played_by(to));
-        Ok(Landing { leaves: on.id, track: on.id, from, to, cuts })
+        Ok(Landing { leaves: leaves.id, track: on.id, from, to, cuts })
     }
 
     fn placed_again_at(&self, clip: ClipId, start_tick: u64) -> Result<(&Track, ClipPlacement, ClipPlacement), CommandError> {
@@ -1168,8 +1170,8 @@ impl Project {
         Ok((&self.tracks[self.track_index(track)?], from, ClipPlacement { start_tick, ..from }))
     }
 
-    fn duplicate_clip(&mut self, clip: ClipId, start_tick: u64) -> Result<Applied, CommandError> {
-        let landing = self.landing_of_a_copy(clip, start_tick)?;
+    fn duplicate_clip(&mut self, clip: ClipId, start_tick: u64, to_track: Option<TrackId>) -> Result<Applied, CommandError> {
+        let landing = self.landing_of_a_copy(clip, start_tick, to_track)?;
         let index = self.track_index(landing.track)?;
         let (copy, parts_after) = self.copy_id_and_parts_after(&landing.cuts)?;
         let (cut, clips) = self.after_cuts(&self.tracks[index], &landing.cuts, parts_after);

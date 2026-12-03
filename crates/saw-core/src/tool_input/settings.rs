@@ -1,8 +1,8 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::fields::{Fields, bar_number, name, number, refused_quoting, text, trimmed, whole_from_one, whole_in, yes_or_no};
 use crate::notation::NOTE_NAMES;
-use crate::{AUDIO_WORD, MAX_GLIDE_MS, SCALES, SOUNDS, TrackKind};
+use crate::{AUDIO_WORD, ClipChange, CycleAsked as CycleInBars, Key, KeyChange, MAX_GLIDE_MS, MixChange, ProjectSettings, SCALES, SOUNDS, TrackChange, TrackKind};
 
 const NO_KEY: &str = "none";
 pub(super) const UNCHANGED: &str = "unchanged";
@@ -11,13 +11,13 @@ const LEAVE_VOLUME: i64 = -1;
 const MOST_A_VOLUME_HOLDS: i64 = 255;
 const AN_AUDIO_TRACK: &str = "an audio track, which holds no notes";
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct KeyAsked {
     pub root: u8,
     pub scale: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsAsked {
     pub length_bars: Option<u32>,
@@ -83,7 +83,43 @@ fn settings_asked(fields: Fields) -> Option<SettingsAsked> {
     })
 }
 
+const CYCLE_BEATS_WITHOUT_ITS_BARS: &str =
+    "nothing was changed: cycle_start_beat and cycle_end_beat go with the cycle bars; give cycle_start_bar and cycle_end_bar with them";
+
+const CYCLE_NEEDS_BOTH_BARS_OR_NEITHER: &str = "nothing was changed: give both cycle_start_bar and cycle_end_bar, or neither";
+
 impl SettingsAsked {
+    pub fn as_settings(&self) -> Result<ProjectSettings, String> {
+        Ok(ProjectSettings {
+            length_bars: self.length_bars,
+            cycle: self.cycle_in_bars()?,
+            tempo_bpm: self.tempo_bpm,
+            key: self.key_change()?,
+        })
+    }
+
+    fn cycle_in_bars(&self) -> Result<Option<CycleInBars>, String> {
+        let (start_beat, end_beat) = (self.cycle_start_beat, self.cycle_end_beat);
+        let beats_given = start_beat.is_some() || end_beat.is_some();
+        match (self.cycle_start_bar, self.cycle_end_bar) {
+            (Some(start_bar), Some(end_bar)) => Ok(Some(CycleInBars { start_bar, start_beat, end_bar, end_beat })),
+            (None, None) if beats_given => Err(CYCLE_BEATS_WITHOUT_ITS_BARS.to_string()),
+            (None, None) => Ok(None),
+            _ => Err(CYCLE_NEEDS_BOTH_BARS_OR_NEITHER.to_string()),
+        }
+    }
+
+    fn key_change(&self) -> Result<Option<KeyChange>, String> {
+        match (&self.key, self.clear_key) {
+            (Some(_), true) => Err("nothing was changed: give a key or ask for none, not both".to_string()),
+            (Some(KeyAsked { root, scale }), false) => {
+                Ok(Some(KeyChange::Set(Key::named(*root, scale).map_err(|e| format!("nothing was changed: {e}"))?)))
+            }
+            (None, true) => Ok(Some(KeyChange::Clear)),
+            (None, false) => Ok(None),
+        }
+    }
+
     fn asks_for_any(&self) -> bool {
         self.length_bars.is_some() || self.cycle_start_bar.is_some() || self.tempo_bpm.is_some() || self.key.is_some() || self.clear_key
     }
@@ -113,7 +149,7 @@ pub fn set_project(fields: Fields, said: &str) -> Result<SettingsAsked, String> 
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum TrackChangeAsked {
     Add { name: Option<String>, sound: String },
@@ -125,6 +161,21 @@ pub enum TrackChangeAsked {
 }
 
 impl TrackChangeAsked {
+    pub fn as_change(&self) -> TrackChange<'_> {
+        match self {
+            TrackChangeAsked::Add { name, sound } => TrackChange::Add { name: name.as_deref(), sound },
+            TrackChangeAsked::Duplicate { track, name } => TrackChange::Duplicate { track, name: name.as_deref() },
+            TrackChangeAsked::Rename { track, name } => TrackChange::Rename { track, name },
+            TrackChangeAsked::Delete { track } => TrackChange::Delete { track },
+            TrackChangeAsked::SetSound { track, sound } => TrackChange::SetSound { track, sound },
+            TrackChangeAsked::SetGlide { track, ms } => TrackChange::SetGlide { track, ms: *ms },
+        }
+    }
+
+    pub fn adds_an_audio_track(&self) -> bool {
+        matches!(self, TrackChangeAsked::Add { sound, .. } if TrackKind::called(sound) == Some(TrackKind::Audio))
+    }
+
     fn sound(&self) -> Option<&str> {
         match self {
             TrackChangeAsked::Add { sound, .. } | TrackChangeAsked::SetSound { sound, .. } => Some(sound),
@@ -179,7 +230,7 @@ pub fn change_track(fields: Fields, said: &str) -> Result<TrackChangeAsked, Stri
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ClipChangeAsked {
     Split { track: String, bar: u32 },
@@ -189,6 +240,28 @@ pub enum ClipChangeAsked {
     Duplicate { track: String, bar: u32, to_bar: Option<u32>, to_track: Option<String> },
     Resize { track: String, bar: u32, start_bar: Option<u32>, end_bar: Option<u32> },
     Create { track: String, start_bar: u32, end_bar: u32, name: String },
+}
+
+impl ClipChangeAsked {
+    pub fn as_change(&self) -> ClipChange<'_> {
+        match self {
+            ClipChangeAsked::Split { track, bar } => ClipChange::Split { track, bar: *bar },
+            ClipChangeAsked::Rename { track, bar, name } => ClipChange::Rename { track, bar: *bar, name },
+            ClipChangeAsked::Delete { track, bar } => ClipChange::Delete { track, bar: *bar },
+            ClipChangeAsked::Move { track, bar, to_bar, to_track } => {
+                ClipChange::Move { track, bar: *bar, to_bar: *to_bar, to_track: to_track.as_deref() }
+            }
+            ClipChangeAsked::Duplicate { track, bar, to_bar, to_track } => {
+                ClipChange::Duplicate { track, bar: *bar, to_bar: *to_bar, to_track: to_track.as_deref() }
+            }
+            ClipChangeAsked::Resize { track, bar, start_bar, end_bar } => {
+                ClipChange::Resize { track, bar: *bar, start_bar: *start_bar, end_bar: *end_bar }
+            }
+            ClipChangeAsked::Create { track, start_bar, end_bar, name } => {
+                ClipChange::Create { track, start_bar: *start_bar, end_bar: *end_bar, name }
+            }
+        }
+    }
 }
 
 fn bars_in_order(start_bar: u32, end_bar: u32) -> Option<(u32, u32)> {
@@ -241,7 +314,7 @@ pub fn change_clip(fields: Fields, said: &str) -> Result<ClipChangeAsked, String
     clip_change_asked(fields).ok_or_else(|| refused_quoting(CHANGE_CLIP_NEEDS, said))
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MixAsked {
     pub track: String,
@@ -261,6 +334,10 @@ fn mix_asked(fields: Fields) -> Option<MixAsked> {
 }
 
 impl MixAsked {
+    pub fn as_change(&self) -> MixChange<'_> {
+        MixChange { track: &self.track, muted: self.muted, soloed: self.soloed, volume_percent: self.volume_percent }
+    }
+
     fn asks_for_any(&self) -> bool {
         self.muted.is_some() || self.soloed.is_some() || self.volume_percent.is_some()
     }

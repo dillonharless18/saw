@@ -1,26 +1,14 @@
 use std::ops::Range;
 use std::time::SystemTime;
 
+use saw_core::tool_input::{ClipChangeAsked, MixAsked, SettingsAsked, TrackChangeAsked};
 use saw_core::{
-    BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, CycleAsked, Key, KeyChange, MixChange, NoteRef, NotesWrite, Picked, ProjectSettings, Proposal, Session, SettingsChange, Track, TrackChange, TrackId, TrackKind, Transform,
+    BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipId, KeyChange, NoteRef, NotesWrite, Picked, Proposal, Session, SettingsChange, Track, TrackId, Transform,
     TransformTarget, Variation, open_proposal_set_aside_in_words, quoted_name,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{AppState, EditResult, HearingDto, KeyDto, NoteRefDto, ProjectView, change, lock, play_session, refs};
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct ProjectSettingsDto {
-    length_bars: Option<u32>,
-    cycle_start_bar: Option<u32>,
-    cycle_end_bar: Option<u32>,
-    cycle_start_beat: Option<u32>,
-    cycle_end_beat: Option<u32>,
-    tempo_bpm: Option<f64>,
-    key: Option<KeyDto>,
-    clear_key: bool,
-}
+use crate::{AppState, EditResult, HearingDto, NoteRefDto, ProjectView, change, lock, play_session, refs};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -29,46 +17,6 @@ pub(crate) struct SettingsResult {
     changes: Vec<String>,
     step: u64,
     project: ProjectView,
-}
-
-impl ProjectSettingsDto {
-    fn into_settings(self) -> Result<ProjectSettings, String> {
-        let cycle = self.cycle_asked()?;
-        let key = key_change_asked(self.key, self.clear_key)?;
-        Ok(ProjectSettings {
-            length_bars: self.length_bars,
-            cycle,
-            tempo_bpm: self.tempo_bpm,
-            key,
-        })
-    }
-
-    fn cycle_asked(&self) -> Result<Option<CycleAsked>, String> {
-        let (start_beat, end_beat) = (self.cycle_start_beat, self.cycle_end_beat);
-        let beats_given = start_beat.is_some() || end_beat.is_some();
-        match (self.cycle_start_bar, self.cycle_end_bar) {
-            (Some(start_bar), Some(end_bar)) => Ok(Some(CycleAsked { start_bar, start_beat, end_bar, end_beat })),
-            (None, None) if beats_given => Err(CYCLE_BEATS_WITHOUT_ITS_BARS.to_string()),
-            (None, None) => Ok(None),
-            _ => Err(CYCLE_NEEDS_BOTH_BARS_OR_NEITHER.to_string()),
-        }
-    }
-}
-
-const CYCLE_BEATS_WITHOUT_ITS_BARS: &str =
-    "nothing was changed: cycle_start_beat and cycle_end_beat go with the cycle bars; give cycle_start_bar and cycle_end_bar with them";
-
-const CYCLE_NEEDS_BOTH_BARS_OR_NEITHER: &str = "nothing was changed: give both cycle_start_bar and cycle_end_bar, or neither";
-
-fn key_change_asked(key: Option<KeyDto>, clear_key: bool) -> Result<Option<KeyChange>, String> {
-    match (key, clear_key) {
-        (Some(_), true) => Err("nothing was changed: give a key or ask for none, not both".to_string()),
-        (Some(KeyDto { root, scale }), false) => {
-            Ok(Some(KeyChange::Set(Key::named(root, &scale).map_err(|e| format!("nothing was changed: {e}"))?)))
-        }
-        (None, true) => Ok(Some(KeyChange::Clear)),
-        (None, false) => Ok(None),
-    }
 }
 
 fn done_words(changes: &[String]) -> String {
@@ -122,8 +70,8 @@ impl SettingsResult {
 }
 
 #[tauri::command]
-pub(crate) fn set_project(state: tauri::State<'_, AppState>, settings: ProjectSettingsDto) -> Result<SettingsResult, String> {
-    let settings = settings.into_settings()?;
+pub(crate) fn set_project(state: tauri::State<'_, AppState>, settings: SettingsAsked) -> Result<SettingsResult, String> {
+    let settings = settings.as_settings()?;
     let mut session = lock(&state.session, "session")?;
     let change = session.set_project(settings).map_err(|e| e.to_string())?;
     play_session(&state, &session)?;
@@ -303,149 +251,53 @@ pub(crate) fn transform_notes(state: tauri::State<'_, AppState>, request: NotesT
     Ok(WriteResult::of(summary, &session))
 }
 
-#[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
-pub(crate) enum TrackChangeDto {
-    Add { name: Option<String>, sound: String },
-    Duplicate { track: String, name: Option<String> },
-    Rename { track: String, name: String },
-    Delete { track: String },
-    SetSound { track: String, sound: String },
-    SetGlide { track: String, ms: u64 },
-}
-
-impl TrackChangeDto {
-    fn as_asked(&self) -> TrackChange<'_> {
-        match self {
-            TrackChangeDto::Add { name, sound } => TrackChange::Add {
-                name: name.as_deref(),
-                sound,
-            },
-            TrackChangeDto::Duplicate { track, name } => TrackChange::Duplicate {
-                track,
-                name: name.as_deref(),
-            },
-            TrackChangeDto::Rename { track, name } => TrackChange::Rename { track, name },
-            TrackChangeDto::Delete { track } => TrackChange::Delete { track },
-            TrackChangeDto::SetSound { track, sound } => TrackChange::SetSound { track, sound },
-            TrackChangeDto::SetGlide { track, ms } => TrackChange::SetGlide { track, ms: *ms },
-        }
-    }
-
-    fn said_of_the_track_added(&self) -> Option<&'static str> {
-        match self {
-            TrackChangeDto::Add { sound, .. } if TrackKind::called(sound) == Some(TrackKind::Audio) => Some(NEW_AUDIO_TRACK_STAYS_EMPTY),
-            TrackChangeDto::Add { .. } => Some(NEW_TRACK_HAS_NO_NOTES),
-            _ => None,
-        }
-    }
-}
-
 const NEW_TRACK_HAS_NO_NOTES: &str =
     " It has no notes yet: propose some with write_notes, naming the track as it is named here.";
 
 const NEW_AUDIO_TRACK_STAYS_EMPTY: &str =
     " It is an audio track: it holds no notes and stays empty until audio is imported, so write no notes on it.";
 
+fn said_of_the_track_added(change: &TrackChangeAsked) -> Option<&'static str> {
+    match change {
+        TrackChangeAsked::Add { .. } if change.adds_an_audio_track() => Some(NEW_AUDIO_TRACK_STAYS_EMPTY),
+        TrackChangeAsked::Add { .. } => Some(NEW_TRACK_HAS_NO_NOTES),
+        _ => None,
+    }
+}
+
 fn track_change_summary(made: &SettingsChange, said_of_the_track_added: Option<&str>) -> String {
     let summary = done_words(&made.changes) + said_of_the_track_added.unwrap_or_default();
     summary + &open_proposal_set_aside_in_words(made.proposal_set_aside)
 }
 
-fn track_changed(session: &mut Session, change: &TrackChangeDto) -> Result<(String, SettingsChange), String> {
-    let made = session.change_track(change.as_asked()).map_err(|e| e.to_string())?;
-    Ok((track_change_summary(&made, change.said_of_the_track_added()), made))
+fn track_changed(session: &mut Session, change: &TrackChangeAsked) -> Result<(String, SettingsChange), String> {
+    let made = session.change_track(change.as_change()).map_err(|e| e.to_string())?;
+    Ok((track_change_summary(&made, said_of_the_track_added(change)), made))
 }
 
 #[tauri::command]
-pub(crate) fn change_track(state: tauri::State<'_, AppState>, change: TrackChangeDto) -> Result<SettingsResult, String> {
+pub(crate) fn change_track(state: tauri::State<'_, AppState>, change: TrackChangeAsked) -> Result<SettingsResult, String> {
     let mut session = lock(&state.session, "session")?;
     let (summary, made) = track_changed(&mut session, &change)?;
     play_session(&state, &session)?;
     Ok(SettingsResult::of(summary, made, &session))
 }
 
-#[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
-pub(crate) enum ClipChangeDto {
-    Split { track: String, bar: u32 },
-    Rename { track: String, bar: u32, name: String },
-    Delete { track: String, bar: u32 },
-    Move { track: String, bar: u32, to_bar: u32, to_track: Option<String> },
-    Duplicate { track: String, bar: u32, to_bar: Option<u32>, to_track: Option<String> },
-    Resize { track: String, bar: u32, start_bar: Option<u32>, end_bar: Option<u32> },
-    Create { track: String, start_bar: u32, end_bar: u32, name: String },
-}
-
-impl ClipChangeDto {
-    fn as_asked(&self) -> ClipChange<'_> {
-        match self {
-            ClipChangeDto::Split { track, bar } => ClipChange::Split { track, bar: *bar },
-            ClipChangeDto::Rename { track, bar, name } => ClipChange::Rename { track, bar: *bar, name },
-            ClipChangeDto::Delete { track, bar } => ClipChange::Delete { track, bar: *bar },
-            ClipChangeDto::Move { track, bar, to_bar, to_track } => ClipChange::Move {
-                track,
-                bar: *bar,
-                to_bar: *to_bar,
-                to_track: to_track.as_deref(),
-            },
-            ClipChangeDto::Duplicate { track, bar, to_bar, to_track } => ClipChange::Duplicate {
-                track,
-                bar: *bar,
-                to_bar: *to_bar,
-                to_track: to_track.as_deref(),
-            },
-            ClipChangeDto::Resize { track, bar, start_bar, end_bar } => ClipChange::Resize {
-                track,
-                bar: *bar,
-                start_bar: *start_bar,
-                end_bar: *end_bar,
-            },
-            ClipChangeDto::Create { track, start_bar, end_bar, name } => ClipChange::Create {
-                track,
-                start_bar: *start_bar,
-                end_bar: *end_bar,
-                name,
-            },
-        }
-    }
-}
-
 fn clip_change_summary(made: &SettingsChange) -> String {
     done_words(&made.changes) + &open_proposal_set_aside_in_words(made.proposal_set_aside)
 }
 
-fn clip_changed(session: &mut Session, change: &ClipChangeDto) -> Result<(String, SettingsChange), String> {
-    let made = session.change_clip(change.as_asked()).map_err(|e| e.to_string())?;
+fn clip_changed(session: &mut Session, change: &ClipChangeAsked) -> Result<(String, SettingsChange), String> {
+    let made = session.change_clip(change.as_change()).map_err(|e| e.to_string())?;
     Ok((clip_change_summary(&made), made))
 }
 
 #[tauri::command]
-pub(crate) fn change_clip(state: tauri::State<'_, AppState>, change: ClipChangeDto) -> Result<SettingsResult, String> {
+pub(crate) fn change_clip(state: tauri::State<'_, AppState>, change: ClipChangeAsked) -> Result<SettingsResult, String> {
     let mut session = lock(&state.session, "session")?;
     let (summary, made) = clip_changed(&mut session, &change)?;
     play_session(&state, &session)?;
     Ok(SettingsResult::of(summary, made, &session))
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct MixChangeDto {
-    track: String,
-    muted: Option<bool>,
-    soloed: Option<bool>,
-    volume_percent: Option<u8>,
-}
-
-impl MixChangeDto {
-    fn as_change(&self) -> MixChange<'_> {
-        MixChange {
-            track: &self.track,
-            muted: self.muted,
-            soloed: self.soloed,
-            volume_percent: self.volume_percent,
-        }
-    }
 }
 
 fn mix_summary(done: &[String]) -> String {
@@ -457,7 +309,7 @@ fn mix_summary(done: &[String]) -> String {
 }
 
 #[tauri::command]
-pub(crate) fn mix_track(state: tauri::State<'_, AppState>, change: MixChangeDto) -> Result<WriteResult, String> {
+pub(crate) fn mix_track(state: tauri::State<'_, AppState>, change: MixAsked) -> Result<WriteResult, String> {
     let mut session = lock(&state.session, "session")?;
     let done = session.mix_track(change.as_change()).map_err(|e| e.to_string())?;
     play_session(&state, &session)?;
@@ -863,6 +715,7 @@ pub(crate) fn notes_named(state: tauri::State<'_, AppState>, track_id: u32, line
 #[cfg(test)]
 mod tests {
     use super::*;
+    use saw_core::{ClipChange, CycleAsked, Key, MixChange, ProjectSettings, TrackChange};
     use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json, rewrite_bar_1};
 
     #[test]
@@ -994,16 +847,16 @@ mod tests {
 
     #[test]
     fn the_pages_words_for_a_change_to_the_tracks_a_copy_and_a_mix_are_the_ones_read_here() {
-        let set_sound: TrackChangeDto = serde_json::from_str(r#"{"type":"setSound","track":"Synth","sound":"bass"}"#).unwrap();
-        assert!(matches!(set_sound, TrackChangeDto::SetSound { .. }));
-        let duplicate: TrackChangeDto = serde_json::from_str(r#"{"type":"duplicate","track":"Bass","name":null}"#).unwrap();
-        assert!(matches!(duplicate, TrackChangeDto::Duplicate { name: None, .. }));
+        let set_sound: TrackChangeAsked = serde_json::from_str(r#"{"type":"setSound","track":"Synth","sound":"bass"}"#).unwrap();
+        assert!(matches!(set_sound, TrackChangeAsked::SetSound { .. }));
+        let duplicate: TrackChangeAsked = serde_json::from_str(r#"{"type":"duplicate","track":"Bass","name":null}"#).unwrap();
+        assert!(matches!(duplicate, TrackChangeAsked::Duplicate { name: None, .. }));
         let copy: BarsCopyDto = serde_json::from_str(
             r#"{"track":null,"fromStartBar":1,"fromEndBar":4,"toStartBar":5,"times":3,"variation":null,"into":2,"summary":"The verse played three times."}"#,
         )
         .unwrap();
         assert_eq!((copy.from_start_bar, copy.from_end_bar, copy.to_start_bar, copy.times, copy.into), (1, 4, 5, 3, Some(2)));
-        let mix: MixChangeDto = serde_json::from_str(r#"{"track":"Bass","muted":true,"soloed":null,"volumePercent":60}"#).unwrap();
+        let mix: MixAsked = serde_json::from_str(r#"{"track":"Bass","muted":true,"soloed":null,"volumePercent":60}"#).unwrap();
         assert_eq!((mix.muted, mix.soloed, mix.volume_percent), (Some(true), None, Some(60)));
     }
 
@@ -1037,7 +890,7 @@ mod tests {
     }
 
     fn settings(json: &str) -> Result<ProjectSettings, String> {
-        serde_json::from_str::<ProjectSettingsDto>(json).expect("the model's words for settings").into_settings()
+        serde_json::from_str::<SettingsAsked>(json).expect("the model's words for settings").as_settings()
     }
 
     const NO_SETTINGS: &str = r#""lengthBars":null,"cycleStartBar":null,"cycleEndBar":null,"tempoBpm":null"#;
@@ -1185,14 +1038,14 @@ mod tests {
         assert_eq!((answer.summary.as_str(), answer.changes, answer.step), ("summary", vec!["Tempo 120 → 90 bpm".to_string()], 7));
     }
 
-    fn clip_change(json: &str) -> ClipChangeDto {
+    fn clip_change(json: &str) -> ClipChangeAsked {
         serde_json::from_str(json).expect("the model's words for a change to a clip")
     }
 
     #[test]
     fn a_split_from_the_model_becomes_the_cores_and_its_summary_says_which_proposal_it_set_aside() {
         let split = clip_change(r#"{"type":"split","track":"Bass","bar":9}"#);
-        assert_eq!(split.as_asked(), ClipChange::Split { track: "Bass", bar: 9 });
+        assert_eq!(split.as_change(), ClipChange::Split { track: "Bass", bar: 9 });
         let card = "Split \"Bass\" (bars 1 to 16) into bars 1 to 8 and 9 to 16";
         assert_eq!(clip_change_summary(&settings_change(&[card], None)), done_words(&[card.to_string()]));
         assert_eq!(
@@ -1204,67 +1057,67 @@ mod tests {
     #[test]
     fn a_rename_from_the_model_becomes_the_cores() {
         let rename = clip_change(r#"{"type":"rename","track":"Bass","bar":5,"name":"Fill"}"#);
-        assert_eq!(rename.as_asked(), ClipChange::Rename { track: "Bass", bar: 5, name: "Fill" });
+        assert_eq!(rename.as_change(), ClipChange::Rename { track: "Bass", bar: 5, name: "Fill" });
     }
 
     #[test]
     fn a_delete_from_the_model_becomes_the_cores() {
         let delete = clip_change(r#"{"type":"delete","track":"Drums","bar":9}"#);
-        assert_eq!(delete.as_asked(), ClipChange::Delete { track: "Drums", bar: 9 });
+        assert_eq!(delete.as_change(), ClipChange::Delete { track: "Drums", bar: 9 });
     }
 
     #[test]
     fn a_move_from_the_model_becomes_the_cores() {
         let moved = clip_change(r#"{"type":"move","track":"Bass","bar":2,"toBar":9,"toTrack":null}"#);
-        assert_eq!(moved.as_asked(), ClipChange::Move { track: "Bass", bar: 2, to_bar: 9, to_track: None });
+        assert_eq!(moved.as_change(), ClipChange::Move { track: "Bass", bar: 2, to_bar: 9, to_track: None });
         let to_lead = clip_change(r#"{"type":"move","track":"Bass","bar":2,"toBar":2,"toTrack":"Lead"}"#);
-        assert_eq!(to_lead.as_asked(), ClipChange::Move { track: "Bass", bar: 2, to_bar: 2, to_track: Some("Lead") });
+        assert_eq!(to_lead.as_change(), ClipChange::Move { track: "Bass", bar: 2, to_bar: 2, to_track: Some("Lead") });
     }
 
     #[test]
     fn a_duplicate_from_the_model_becomes_the_cores_straight_after_to_a_bar_or_to_another_track() {
         let after = clip_change(r#"{"type":"duplicate","track":"Bass","bar":2,"toBar":null,"toTrack":null}"#);
-        assert_eq!(after.as_asked(), ClipChange::Duplicate { track: "Bass", bar: 2, to_bar: None, to_track: None });
+        assert_eq!(after.as_change(), ClipChange::Duplicate { track: "Bass", bar: 2, to_bar: None, to_track: None });
         let to_bar = clip_change(r#"{"type":"duplicate","track":"Bass","bar":2,"toBar":9,"toTrack":null}"#);
-        assert_eq!(to_bar.as_asked(), ClipChange::Duplicate { track: "Bass", bar: 2, to_bar: Some(9), to_track: None });
+        assert_eq!(to_bar.as_change(), ClipChange::Duplicate { track: "Bass", bar: 2, to_bar: Some(9), to_track: None });
         let to_lead = clip_change(r#"{"type":"duplicate","track":"Bass","bar":2,"toBar":null,"toTrack":"Lead"}"#);
-        assert_eq!(to_lead.as_asked(), ClipChange::Duplicate { track: "Bass", bar: 2, to_bar: None, to_track: Some("Lead") });
+        assert_eq!(to_lead.as_change(), ClipChange::Duplicate { track: "Bass", bar: 2, to_bar: None, to_track: Some("Lead") });
     }
 
     #[test]
     fn a_resize_from_the_model_becomes_the_cores_keeping_an_edge_given_as_null() {
         let resized = clip_change(r#"{"type":"resize","track":"Bass","bar":2,"startBar":null,"endBar":8}"#);
-        assert_eq!(resized.as_asked(), ClipChange::Resize { track: "Bass", bar: 2, start_bar: None, end_bar: Some(8) });
+        assert_eq!(resized.as_change(), ClipChange::Resize { track: "Bass", bar: 2, start_bar: None, end_bar: Some(8) });
         let both = clip_change(r#"{"type":"resize","track":"Bass","bar":2,"startBar":1,"endBar":null}"#);
-        assert_eq!(both.as_asked(), ClipChange::Resize { track: "Bass", bar: 2, start_bar: Some(1), end_bar: None });
+        assert_eq!(both.as_change(), ClipChange::Resize { track: "Bass", bar: 2, start_bar: Some(1), end_bar: None });
     }
 
     #[test]
     fn a_create_from_the_model_becomes_the_cores() {
         let created = clip_change(r#"{"type":"create","track":"Keys","startBar":17,"endBar":24,"name":"Bridge"}"#);
-        assert_eq!(created.as_asked(), ClipChange::Create { track: "Keys", start_bar: 17, end_bar: 24, name: "Bridge" });
+        assert_eq!(created.as_change(), ClipChange::Create { track: "Keys", start_bar: 17, end_bar: 24, name: "Bridge" });
     }
 
-    fn track_change(json: &str) -> TrackChangeDto {
+    fn track_change(json: &str) -> TrackChangeAsked {
         serde_json::from_str(json).expect("the model's words for a change to the tracks")
     }
 
     #[test]
     fn a_change_to_the_tracks_from_the_model_becomes_the_cores() {
         let add = track_change(r#"{"type":"add","name":null,"sound":"bass"}"#);
-        assert_eq!(add.as_asked(), TrackChange::Add { name: None, sound: "bass" });
-        assert_eq!(add.said_of_the_track_added(), Some(NEW_TRACK_HAS_NO_NOTES));
+        assert_eq!(add.as_change(), TrackChange::Add { name: None, sound: "bass" });
+        assert_eq!(said_of_the_track_added(&add), Some(NEW_TRACK_HAS_NO_NOTES));
         let duplicate = track_change(r#"{"type":"duplicate","track":"Bass","name":"Bass 2"}"#);
-        assert_eq!(duplicate.as_asked(), TrackChange::Duplicate { track: "Bass", name: Some("Bass 2") });
+        assert_eq!(duplicate.as_change(), TrackChange::Duplicate { track: "Bass", name: Some("Bass 2") });
         let rename = track_change(r#"{"type":"rename","track":"Synth","name":"Lead"}"#);
-        assert_eq!(rename.as_asked(), TrackChange::Rename { track: "Synth", name: "Lead" });
+        assert_eq!(rename.as_change(), TrackChange::Rename { track: "Synth", name: "Lead" });
         let delete = track_change(r#"{"type":"delete","track":"Synth"}"#);
-        assert_eq!(delete.as_asked(), TrackChange::Delete { track: "Synth" });
+        assert_eq!(delete.as_change(), TrackChange::Delete { track: "Synth" });
         let set_sound = track_change(r#"{"type":"setSound","track":"Synth","sound":"drums"}"#);
-        assert_eq!(set_sound.as_asked(), TrackChange::SetSound { track: "Synth", sound: "drums" });
+        assert_eq!(set_sound.as_change(), TrackChange::SetSound { track: "Synth", sound: "drums" });
         let set_glide = track_change(r#"{"type":"setGlide","track":"Bass","ms":200}"#);
-        assert_eq!(set_glide.as_asked(), TrackChange::SetGlide { track: "Bass", ms: 200 });
-        assert!([duplicate, rename, delete, set_sound, set_glide].iter().all(|change| change.said_of_the_track_added().is_none()));
+        assert_eq!(set_glide.as_change(), TrackChange::SetGlide { track: "Bass", ms: 200 });
+        assert!([duplicate, rename, delete, set_sound, set_glide].iter().all(|change| said_of_the_track_added(change).is_none()));
     }
 
     #[test]
@@ -1455,7 +1308,7 @@ mod tests {
 
     #[test]
     fn a_mix_change_from_the_model_becomes_the_cores() {
-        let mix: MixChangeDto = serde_json::from_str(r#"{"track":"Bass","muted":null,"soloed":true,"volumePercent":null}"#).unwrap();
+        let mix: MixAsked = serde_json::from_str(r#"{"track":"Bass","muted":null,"soloed":true,"volumePercent":null}"#).unwrap();
         assert_eq!(
             mix.as_change(),
             MixChange {

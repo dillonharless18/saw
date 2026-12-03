@@ -4,7 +4,7 @@ use saw_core::tool_input::{BarsAsked, Fields, read_region};
 use saw_core::{Project, Proposer, Session};
 use serde_json::Value;
 
-use crate::tools::{LIST_PROPOSALS, PROJECT_OVERVIEW, READ_BARS, tools};
+use crate::tools::{Answers, READ_BARS, saw_tools, tools};
 
 const AN_UNNAMED_APP: &str = "an unnamed app";
 pub const MOST_CHARS_A_RESULT: usize = 40_000;
@@ -18,12 +18,13 @@ pub struct Asked<'a> {
     pub at: SystemTime,
 }
 
+pub fn answering(tool: &str) -> Result<Answers, String> {
+    saw_tools().into_iter().find(|saw_tool| saw_tool.tool.name == tool).map(|saw_tool| saw_tool.answers).ok_or_else(|| no_such_tool(tool))
+}
+
 pub fn answer(session: &Session, asked: &Asked) -> Result<String, String> {
-    match asked.tool {
-        PROJECT_OVERVIEW => Ok(overview(session, asked.by)),
-        READ_BARS => bars(session.project(), asked.fields),
-        LIST_PROPOSALS => Ok(proposals(session, asked.by, asked.at)),
-        other => Err(no_such_tool(other)),
+    match answering(asked.tool)? {
+        Answers::Reads(answer) => answer(session, asked),
     }
 }
 

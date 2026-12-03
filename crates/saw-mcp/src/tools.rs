@@ -1,7 +1,10 @@
 use std::sync::Arc;
 
 use rmcp::model::{JsonObject, Tool, ToolAnnotations};
+use saw_core::Session;
 use serde_json::{Value, json};
+
+use crate::answers::{Asked, bars, overview, proposals};
 
 pub const PROJECT_OVERVIEW: &str = "project_overview";
 pub const READ_BARS: &str = "read_bars";
@@ -42,13 +45,30 @@ fn only_reads(tool: Tool) -> Tool {
     tool.with_annotations(ToolAnnotations::new().read_only(true).destructive(false).idempotent(true).open_world(false))
 }
 
-pub fn tools() -> Vec<Tool> {
-    [
-        Tool::new(PROJECT_OVERVIEW, OVERVIEW_SAYS, no_fields()),
-        Tool::new(READ_BARS, READ_BARS_SAYS, bar_range()),
-        Tool::new(LIST_PROPOSALS, LIST_PROPOSALS_SAYS, no_fields()),
+pub type Answered = Result<String, String>;
+
+#[derive(Clone, Copy)]
+pub enum Answers {
+    Reads(fn(&Session, &Asked) -> Answered),
+}
+
+pub struct SawTool {
+    pub tool: Tool,
+    pub answers: Answers,
+}
+
+fn reads(tool: Tool, answer: fn(&Session, &Asked) -> Answered) -> SawTool {
+    SawTool { tool: only_reads(tool), answers: Answers::Reads(answer) }
+}
+
+pub fn saw_tools() -> Vec<SawTool> {
+    vec![
+        reads(Tool::new(PROJECT_OVERVIEW, OVERVIEW_SAYS, no_fields()), |session, asked| Ok(overview(session, asked.by))),
+        reads(Tool::new(READ_BARS, READ_BARS_SAYS, bar_range()), |session, asked| bars(session.project(), asked.fields)),
+        reads(Tool::new(LIST_PROPOSALS, LIST_PROPOSALS_SAYS, no_fields()), |session, asked| Ok(proposals(session, asked.by, asked.at))),
     ]
-    .into_iter()
-    .map(only_reads)
-    .collect()
+}
+
+pub fn tools() -> Vec<Tool> {
+    saw_tools().into_iter().map(|saw_tool| saw_tool.tool).collect()
 }

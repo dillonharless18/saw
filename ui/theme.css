@@ -832,6 +832,30 @@ button:disabled {
   pointer-events: none;
 }
 
+.clip-block.is-looping {
+  z-index: 1;
+  cursor: alias;
+}
+
+.clip-loop-handle {
+  border-top: 2px solid var(--note);
+  border-right: 2px solid var(--note);
+  border-top-right-radius: 4px;
+  box-sizing: border-box;
+}
+
+.clip-repeats {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  box-sizing: border-box;
+  border: 1px dotted color-mix(in srgb, var(--note) 60%, transparent);
+  border-left: none;
+  border-radius: 0 4px 4px 0;
+  background: color-mix(in srgb, var(--note) 10%, transparent);
+  cursor: not-allowed;
+}
+
 .clip-block.is-renaming {
   overflow: visible;
   z-index: 1;

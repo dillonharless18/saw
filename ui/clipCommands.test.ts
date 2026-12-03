@@ -21,7 +21,7 @@ describe("a split at the playhead", () => {
 const KEYS = 2;
 const C4 = 60;
 const QUARTER = 960;
-const barsOf = (startTick: number, endTick: number): ClipView => ({ id: startTick, name: "", startTick, lengthTicks: endTick - startTick, endTick, kind: "midi" });
+const barsOf = (startTick: number, endTick: number): ClipView => ({ id: startTick, name: "", startTick, lengthTicks: endTick - startTick, endTick, loopEndTick: endTick, kind: "midi" });
 const PROJECT_END = 16 * BAR;
 const verseAndOutro = [barsOf(0, 8 * BAR), barsOf(12 * BAR, 16 * BAR)];
 const addAt = (startTick: number, durationTicks = QUARTER): AddNote => ({

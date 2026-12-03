@@ -1,6 +1,7 @@
 use std::ops::Range;
 
 use crate::ClipPlacement;
+use crate::repeats::reaches_into;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Cut {
@@ -54,6 +55,18 @@ pub(crate) fn cuts_over(placed: &[(ClipPlacement, u64)], covered: Range<u64>) ->
         .into_iter()
         .filter_map(|(placement, length_ticks)| under(*placement, *length_ticks, &covered))
         .collect()
+}
+
+pub(crate) fn repeats_landed_on(placed: &[(ClipPlacement, u64)]) -> Option<(ClipPlacement, u64)> {
+    let lands_on = |looped: &ClipPlacement, repeats: &Range<u64>| {
+        placed.iter().any(|(other, length)| other != looped && reaches_into(repeats, &other.ticks_covered(*length)))
+    };
+    placed
+        .iter()
+        .map(|(looped, length)| (*looped, *length, looped.repeats(*length)))
+        .filter(|(_, _, repeats)| !repeats.is_empty())
+        .find(|(looped, _, repeats)| lands_on(looped, repeats))
+        .map(|(looped, length, _)| (looped, length))
 }
 
 pub(crate) fn cuts_under(placed: &[(ClipPlacement, u64)], covered: Range<u64>, except: ClipPlacement) -> Result<Vec<Cut>, Vec<ClipPlacement>> {
@@ -146,6 +159,16 @@ mod tests {
 
         assert_eq!(cuts_over(&placed, 50..150), vec![Cut::Shortened { placement: first, ends_at: 50 }, Cut::Trimmed { placement: OTHER, starts_at: 50 }]);
         assert_eq!(cuts_over(&placed, 300..400), Vec::new());
+    }
+
+    #[test]
+    fn repeats_land_on_a_clip_they_reach_into_and_a_clip_with_none_lands_on_nothing() {
+        let looped = ClipPlacement::at(ClipId(2), 0).looping_over(300);
+        let after_it = |start_tick| (ClipPlacement::at(ClipId(3), start_tick), 100);
+
+        assert_eq!(repeats_landed_on(&[(looped, 100), after_it(250)]), Some((looped, 100)));
+        assert_eq!(repeats_landed_on(&[(looped, 100), after_it(300)]), None);
+        assert_eq!(repeats_landed_on(&[(ClipPlacement::at(ClipId(2), 0), 100), after_it(50)]), None, "no repeats, so nothing to land on");
     }
 
     #[test]

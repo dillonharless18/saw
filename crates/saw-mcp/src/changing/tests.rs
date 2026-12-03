@@ -87,6 +87,19 @@ fn the_placeholders_a_refusal_names_leave_a_field_alone() {
 }
 
 #[test]
+fn an_outside_app_can_loop_a_clip_and_unloop_it() {
+    let mut s = session();
+    let mut clip = |fields: serde_json::Value| called(&mut s, "change_clip", fields);
+
+    clip(json!({ "operation": "resize", "track": "Synth", "bar": 1, "end_bar": 1 })).unwrap();
+    let looped = clip(json!({ "operation": "loop", "track": "Synth", "bar": 1, "end_bar": 4 }));
+    let unlooped = clip(json!({ "operation": "unloop", "track": "Synth", "bar": 3 }));
+
+    assert!(looped.as_ref().is_ok_and(|told| told.contains("now loops to bar 4")), "{looped:?}");
+    assert!(unlooped.as_ref().is_ok_and(|told| told.contains("no longer loops")), "{unlooped:?}");
+}
+
+#[test]
 fn a_volume_of_0_still_silences_the_track() {
     let mut s = session();
 

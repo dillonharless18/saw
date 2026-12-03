@@ -348,6 +348,7 @@ struct ClipView {
     start_tick: u64,
     length_ticks: u64,
     end_tick: u64,
+    loop_end_tick: u64,
     kind: ClipKindView,
 }
 
@@ -375,6 +376,7 @@ impl ClipView {
             start_tick: on.placement.start_tick,
             length_ticks: on.clip.length_ticks,
             end_tick: on.heard.end,
+            loop_end_tick: if on.repeats_heard.is_empty() { on.heard.end } else { on.repeats_heard.end },
             kind: (&on.clip.content).into(),
         }
     }
@@ -688,6 +690,10 @@ enum CommandDto {
         start_tick: u64,
         end_tick: u64,
     },
+    LoopClip {
+        clip_id: u32,
+        end_tick: u64,
+    },
     CreateClip {
         track_id: u32,
         start_tick: u64,
@@ -787,6 +793,7 @@ impl TryFrom<CommandDto> for Command {
                 start_tick,
                 end_tick,
             },
+            CommandDto::LoopClip { clip_id, end_tick } => Command::LoopClip { clip: ClipId(clip_id), end_tick },
             CommandDto::CreateClip { track_id, start_tick, end_tick, name } => Command::CreateClip {
                 track: TrackId(track_id),
                 start_tick,
@@ -1451,6 +1458,10 @@ mod tests {
             })
         );
         assert_eq!(
+            edit(r#"{"type":"loopClip","clipId":3,"endTick":30720}"#),
+            Ok(Command::LoopClip { clip: ClipId(3), end_tick: 30720 })
+        );
+        assert_eq!(
             edit(r#"{"type":"createClip","trackId":2,"startTick":30720,"endTick":46080,"name":""}"#),
             Ok(Command::CreateClip {
                 track: TrackId(2),
@@ -1595,7 +1606,7 @@ mod tests {
             keys_of(&project["tracks"][0]),
             ["clips", "glideMs", "id", "muted", "name", "shownOnOthers", "showsOthers", "soloed", "sound", "volume"]
         );
-        assert_eq!(keys_of(&project["tracks"][0]["clips"][0]), ["endTick", "id", "kind", "lengthTicks", "name", "startTick"]);
+        assert_eq!(keys_of(&project["tracks"][0]["clips"][0]), ["endTick", "id", "kind", "lengthTicks", "loopEndTick", "name", "startTick"]);
         assert_eq!(keys_of(&project["sounds"][0]), ["highPitch", "id", "kit", "lowPitch", "name", "oneNoteAtATime"]);
         assert_eq!(keys_of(&project["pads"][0]), ["name", "pitch"]);
         assert_eq!(
@@ -1621,6 +1632,7 @@ mod tests {
                     "startTick": 0,
                     "lengthTicks": project.length_ticks(),
                     "endTick": project.length_ticks(),
+                    "loopEndTick": project.length_ticks(),
                     "kind": "midi"
                 }]),
                 "{}",
@@ -1641,7 +1653,7 @@ mod tests {
 
         let clips = page_json(ProjectView::of(&Session::new(project)))["tracks"][0]["clips"].clone();
 
-        assert_eq!(clips, serde_json::json!([{ "id": take.0, "name": "take 2", "startTick": 0, "lengthTicks": bar, "endTick": bar, "kind": "audio" }]));
+        assert_eq!(clips, serde_json::json!([{ "id": take.0, "name": "take 2", "startTick": 0, "lengthTicks": bar, "endTick": bar, "loopEndTick": bar, "kind": "audio" }]));
     }
 
     #[test]
@@ -1661,9 +1673,9 @@ mod tests {
         assert_eq!(
             clips,
             serde_json::json!([
-                { "id": first.0, "name": "Verse", "startTick": 0, "lengthTicks": 2 * bar, "endTick": 2 * bar, "kind": "midi" },
-                { "id": running_past_the_end.0, "name": "Verse", "startTick": 3 * bar, "lengthTicks": 2 * bar, "endTick": 4 * bar, "kind": "midi" },
-                { "id": past_the_end.0, "name": "Outro", "startTick": 5 * bar, "lengthTicks": bar, "endTick": 5 * bar, "kind": "midi" },
+                { "id": first.0, "name": "Verse", "startTick": 0, "lengthTicks": 2 * bar, "endTick": 2 * bar, "loopEndTick": 2 * bar, "kind": "midi" },
+                { "id": running_past_the_end.0, "name": "Verse", "startTick": 3 * bar, "lengthTicks": 2 * bar, "endTick": 4 * bar, "loopEndTick": 4 * bar, "kind": "midi" },
+                { "id": past_the_end.0, "name": "Outro", "startTick": 5 * bar, "lengthTicks": bar, "endTick": 5 * bar, "loopEndTick": 5 * bar, "kind": "midi" },
             ])
         );
     }
@@ -1692,6 +1704,8 @@ mod tests {
             })
         };
         assert_eq!(view["repeats"], serde_json::json!([repeat_at(2 * bar), repeat_at(3 * bar)]));
+        assert_eq!(view["tracks"][0]["clips"][0]["endTick"], bar * 2);
+        assert_eq!(view["tracks"][0]["clips"][0]["loopEndTick"], bar * 4, "the loop's end, cut at the project's end");
     }
 
     #[test]

@@ -217,6 +217,8 @@ const CLIP_OPERATION_TABLE: Record<(typeof CLIP_OPERATIONS)[number], Operation<C
     { track: "needed", bar: "needed", start_bar: "optional", end_bar: "optional" },
     ({ track, bar, start_bar, end_bar }) => ({ type: "resize", track, bar, startBar: start_bar, endBar: end_bar }),
   ),
+  loop: clipOperation({ track: "needed", bar: "needed", end_bar: "needed" }, ({ track, bar, end_bar }) => ({ type: "loop", track, bar, endBar: end_bar })),
+  unloop: clipOperation({ track: "needed", bar: "needed" }, ({ track, bar }) => ({ type: "unloop", track, bar })),
   create: clipOperation(
     { track: "needed", start_bar: "needed", end_bar: "needed", name: "optional" },
     ({ track, start_bar, end_bar, name }) => ({ type: "create", track, startBar: start_bar, endBar: end_bar, name: trimmed(name) ?? "" }),
@@ -235,7 +237,9 @@ function changeClip(fields: Fields, said: string): Checked<ClipChange> {
         `and name (not empty), delete with track and bar (any bar the clip plays), move with track, bar (any bar the clip ` +
         `plays), to_bar (a whole number from 1, the bar its first bar moves to) and to_track (the track it moves to, or "" for its own), duplicate with track, bar (any bar the ` +
         `clip plays), to_bar (the copy's first bar, or 0 for straight after the clip, or for the same bars on another track) and to_track (the track it is copied to, or "" for its own), resize with track, bar (any bar ` +
-        `the clip plays), start_bar (its new first bar, or 0 to keep its start) and end_bar (its new last bar, or 0 to keep its end), or ` +
+        `the clip plays), start_bar (its new first bar, or 0 to keep its start) and end_bar (its new last bar, or 0 to keep its end), loop with track, ` +
+        `bar (any bar the clip or its repeats play) and end_bar (a whole number from 1, the last bar its repeats reach), unloop with track and bar (any ` +
+        `bar the clip or its repeats play), or ` +
         `create with track, start_bar and ` +
         `end_bar (whole numbers from 1, the end not before the start) and name ("" for the track's name).`,
     );

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { ClipId, ClipView, DuplicateClip, EditCommand, MoveClip, NoteRef, NoteView, PadView, ProjectView, ResizeClip } from "../bridge";
+import type { ClipId, ClipView, DuplicateClip, EditCommand, LoopClip, MoveClip, NoteRef, NoteView, PadView, ProjectView, ResizeClip } from "../bridge";
 import { ClipStrip } from "./ClipStrip";
 import type { TrackChoice } from "./clipToTrack";
 import { clipsWhileMoving } from "./clipMove";
 import { clipsWhileResizing } from "./clipResize";
+import { clipsWhileLooping, loopRoom, repeatNotice } from "./clipLoop";
 import { cursorAt } from "./cursor";
 import { dragEffect, gestureOutcome, isEmptyGridGesture, pressOutcome, type Drag, type DragEffect, type PressOutcome } from "./editing";
 import {
@@ -31,6 +32,7 @@ import { useTimelineFrame, type GridSpot, type ViewRequest } from "./timelineFra
 import { useClipDrag, type ClipDrag } from "./useClipDrag";
 import { useClipDraw } from "./useClipDraw";
 import { useClipResize } from "./useClipResize";
+import { useClipLoop } from "./useClipLoop";
 import type { View, ViewLimits } from "./view";
 
 const KEY_GUTTER = 44;
@@ -94,6 +96,8 @@ export interface PianoRollProps {
   onMoveClipToTrack(move: MoveClip): void;
   onCopyClipToTrack(copy: DuplicateClip): void;
   onResizeClip(resize: ResizeClip): void;
+  onLoopClip(loop: LoopClip, stopped: string | null): void;
+  onRepeatsPressed(notice: string): void;
   onDrawClip(drawn: TickRange): void;
   onSeek(tick: number): void;
   playing: boolean;
@@ -128,6 +132,8 @@ export function PianoRoll({
   onMoveClipToTrack,
   onCopyClipToTrack,
   onResizeClip,
+  onLoopClip,
+  onRepeatsPressed,
   onDrawClip,
   onSeek,
   playing,
@@ -157,6 +163,12 @@ export function PianoRoll({
   const clipGestureContext = () => ({ axis: vp, ticksPerBar: project.ticksPerBar, lengthTicks: project.lengthTicks });
   const clipDrag = useClipDrag({ dragUnderway, context: clipGestureContext, onDrop: onDropClip });
   const clipResize = useClipResize({ dragUnderway, context: clipGestureContext, onResize: onResizeClip });
+  const clipLoop = useClipLoop({
+    dragUnderway,
+    context: clipGestureContext,
+    roomFor: (clip) => loopRoom(clip, clips, project.lengthTicks),
+    onLoop: onLoopClip,
+  });
   const clipDraw = useClipDraw({
     dragUnderway,
     context: () => ({ ticksPerBar: project.ticksPerBar, lengthTicks: project.lengthTicks }),
@@ -276,6 +288,11 @@ export function PianoRoll({
     };
   }
 
+  function pressRepeats(clipId: ClipId) {
+    const clip = clips.find((each) => each.id === clipId);
+    if (clip) onRepeatsPressed(repeatNotice(clip, project.ticksPerBar));
+  }
+
   function pressEmptyStrip(event: React.MouseEvent<HTMLElement>) {
     const strip = event.currentTarget;
     const stripX = (clientX: number) => pointOnGrid({ clientX, clientY: 0 }, strip, gutter).x;
@@ -331,9 +348,10 @@ export function PianoRoll({
         onCycle={setCycle}
       />
       <ClipStrip
-        clips={clipsWhileResizing(clipsWhileMoving(clips, clipDrag.moving), clipResize.resizing)}
+        clips={clipsWhileLooping(clipsWhileResizing(clipsWhileMoving(clips, clipDrag.moving), clipResize.resizing), clipLoop.looping)}
         moving={clipDrag.moving?.clipId ?? null}
         resizing={clipResize.resizing?.clipId ?? null}
+        looping={clipLoop.looping?.clipId ?? null}
         drawing={clipDraw.drawing}
         proposed={proposedClips(clips, project.proposal?.parts ?? [], project.ticksPerBar, project.lengthTicks)}
         viewport={vp}
@@ -343,6 +361,8 @@ export function PianoRoll({
         onPress={pressClipWith(clipDrag)}
         onPressStart={pressClipWith(clipResize.byTheStart)}
         onPressEnd={pressClipWith(clipResize.byTheEnd)}
+        onPressLoop={pressClipWith(clipLoop)}
+        onPressRepeats={pressRepeats}
         onPressEmpty={pressEmptyStrip}
         onRename={onRenameClip}
         tracksToSendTo={tracksToSendTo}

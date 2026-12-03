@@ -1069,6 +1069,14 @@ mod tests {
     }
 
     #[test]
+    fn a_loop_and_an_unloop_from_the_model_become_the_cores() {
+        let looped = clip_change(r#"{"type":"loop","track":"Drums","bar":1,"endBar":8}"#);
+        assert_eq!(looped.as_change(), ClipChange::Loop { track: "Drums", bar: 1, end_bar: 8 });
+        let unlooped = clip_change(r#"{"type":"unloop","track":"Drums","bar":5}"#);
+        assert_eq!(unlooped.as_change(), ClipChange::Unloop { track: "Drums", bar: 5 });
+    }
+
+    #[test]
     fn a_delete_from_the_model_becomes_the_cores() {
         let delete = clip_change(r#"{"type":"delete","track":"Drums","bar":9}"#);
         assert_eq!(delete.as_change(), ClipChange::Delete { track: "Drums", bar: 9 });

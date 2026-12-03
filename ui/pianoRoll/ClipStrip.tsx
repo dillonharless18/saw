@@ -4,7 +4,7 @@ import type { ClipId, ClipView, DuplicateClip, MoveClip } from "../bridge";
 import { NameBox, renamedUnlessKept } from "../NameBox";
 import { ClipMenu, type ClipMenuAt } from "./ClipMenu";
 import { copiedToTrack, movedToTrack, type TrackChoice } from "./clipToTrack";
-import { clipBlockName, clipBlocks, drawnBlock, proposedBlock, type ClipBlock, type DrawnBlock } from "./clipBlocks";
+import { clipBlockName, clipBlocks, drawnBlock, proposedBlock, repeatBlocks, type ClipBlock, type DrawnBlock } from "./clipBlocks";
 import type { TickRange, Viewport } from "./geometry";
 
 export interface ClipStripProps {
@@ -15,11 +15,14 @@ export interface ClipStripProps {
   selected: ClipId | null;
   moving: ClipId | null;
   resizing: ClipId | null;
+  looping: ClipId | null;
   drawing: TickRange | null;
   proposed: readonly TickRange[];
   onPress(clip: ClipId, event: React.MouseEvent<HTMLElement>): void;
   onPressStart(clip: ClipId, event: React.MouseEvent<HTMLElement>): void;
   onPressEnd(clip: ClipId, event: React.MouseEvent<HTMLElement>): void;
+  onPressLoop(clip: ClipId, event: React.MouseEvent<HTMLElement>): void;
+  onPressRepeats(clip: ClipId): void;
   onPressEmpty(event: React.MouseEvent<HTMLElement>): void;
   onRename(clip: ClipId, name: string): Promise<boolean>;
   tracksToSendTo: readonly TrackChoice[];
@@ -53,8 +56,10 @@ function OpenClipMenu({ open, clips, tracks, onMoveToTrack, onCopyToTrack, onClo
   );
 }
 
-const blockClass = (selected: boolean, renaming: boolean, moving: boolean, resizing: boolean) =>
-  ["clip-block", selected && "is-selected", renaming && "is-renaming", moving && "is-moving", resizing && "is-resizing"].filter(Boolean).join(" ");
+const blockClass = (selected: boolean, renaming: boolean, moving: boolean, resizing: boolean, looping: boolean) =>
+  ["clip-block", selected && "is-selected", renaming && "is-renaming", moving && "is-moving", resizing && "is-resizing", looping && "is-looping"]
+    .filter(Boolean)
+    .join(" ");
 
 interface BlockNameProps {
   block: ClipBlock;
@@ -81,6 +86,8 @@ const START_HANDLE_STYLE: React.CSSProperties = { ...EDGE_HANDLE_STYLE, left: 0,
 
 const END_HANDLE_STYLE: React.CSSProperties = { ...EDGE_HANDLE_STYLE, right: 0, bottom: 0, height: "50%" };
 
+const LOOP_HANDLE_STYLE: React.CSSProperties = { position: "absolute", width: 6, right: 0, top: 0, height: "50%", cursor: "alias" };
+
 interface EdgeHandleProps {
   className: string;
   title: string;
@@ -102,7 +109,25 @@ function EdgeHandle({ className, title, style, onPress }: EdgeHandleProps) {
   );
 }
 
-const onABlock = (target: EventTarget) => target instanceof Element && target.closest(".clip-block") !== null;
+const onABlock = (target: EventTarget) => target instanceof Element && target.closest(".clip-block, .clip-repeats") !== null;
+
+function Repeats({ clips, viewport, ticksPerBar, onPressRepeats }: Pick<ClipStripProps, "clips" | "viewport" | "ticksPerBar" | "onPressRepeats">) {
+  const blocks = viewport ? repeatBlocks(clips, viewport, ticksPerBar) : [];
+  return blocks.map((block) => (
+    <li
+      key={`repeats-${block.id}`}
+      className="clip-repeats"
+      aria-label={clipBlockName(block)}
+      title="Repeats of the clip before it: change that clip to change them."
+      style={{ left: block.left, width: block.width }}
+      onMouseDown={(event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        onPressRepeats(block.id);
+      }}
+    />
+  ));
+}
 
 function DashedBlock({ block, className }: { block: DrawnBlock; className: string }) {
   return <li className={`clip-block ${className}`} aria-label={clipBlockName(block)} style={{ left: block.left, width: block.width }} />;
@@ -127,11 +152,14 @@ export function ClipStrip({
   selected,
   moving,
   resizing,
+  looping,
   drawing,
   proposed,
   onPress,
   onPressStart,
   onPressEnd,
+  onPressLoop,
+  onPressRepeats,
   onPressEmpty,
   onRename,
   tracksToSendTo,
@@ -154,7 +182,7 @@ export function ClipStrip({
           return (
             <li
               key={block.id}
-              className={blockClass(block.id === selected, isRenaming, block.id === moving, block.id === resizing)}
+              className={blockClass(block.id === selected, isRenaming, block.id === moving, block.id === resizing, block.id === looping)}
               aria-label={clipBlockName(block)}
               aria-current={block.id === selected || undefined}
               title="Drag to move it. Double-click to rename it. Right-click for more."
@@ -176,6 +204,12 @@ export function ClipStrip({
                     onPress={(event) => onPressStart(block.id, event)}
                   />
                   <EdgeHandle
+                    className="clip-loop-handle"
+                    title="Drag to loop it."
+                    style={LOOP_HANDLE_STYLE}
+                    onPress={(event) => onPressLoop(block.id, event)}
+                  />
+                  <EdgeHandle
                     className="clip-end-handle"
                     title="Drag to change where it ends."
                     style={END_HANDLE_STYLE}
@@ -186,6 +220,7 @@ export function ClipStrip({
             </li>
           );
         })}
+        <Repeats clips={clips} viewport={viewport} ticksPerBar={ticksPerBar} onPressRepeats={onPressRepeats} />
         <ProposedClips proposed={proposed} viewport={viewport} ticksPerBar={ticksPerBar} />
         <DrawnClip drawing={drawing} viewport={viewport} ticksPerBar={ticksPerBar} />
       </ul>

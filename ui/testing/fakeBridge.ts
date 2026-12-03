@@ -132,6 +132,7 @@ export function clipOverBars(id: number, name: string, firstBar: number, bars: n
     startTick: (firstBar - 1) * ticksPerBar,
     lengthTicks: bars * ticksPerBar,
     endTick: (firstBar - 1 + bars) * ticksPerBar,
+    loopEndTick: (firstBar - 1 + bars) * ticksPerBar,
     kind: "midi",
   };
 }
@@ -533,6 +534,10 @@ function cannedClipChangeLine(change: ClipChange): string {
       return `Duplicated the clip at bar ${change.bar} of "${change.track}" ${change.toBar === null ? "straight after it" : `to bar ${change.toBar}`}`;
     case "resize":
       return `Resized the clip at bar ${change.bar} of "${change.track}" ${change.startBar === null ? "keeping its start" : `to start at bar ${change.startBar}`} and ${change.endBar === null ? "keeping its end" : `to end at bar ${change.endBar}`}`;
+    case "loop":
+      return `Looped the clip at bar ${change.bar} of "${change.track}" to bar ${change.endBar}`;
+    case "unloop":
+      return `Unlooped the clip at bar ${change.bar} of "${change.track}"`;
     case "create":
       return `Made an empty clip "${change.name || change.track}" on "${change.track}", bars ${change.startBar} to ${change.endBar}`;
   }

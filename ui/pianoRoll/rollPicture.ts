@@ -1,4 +1,4 @@
-import { noteKey, noteKeys, type NoteRef, type NoteView, type ProjectView } from "../bridge";
+import { noteKey, noteKeys, type NoteRef, type NoteView, type ProjectView, type RepeatView } from "../bridge";
 import { gapsBetween } from "./clipBlocks";
 import { dragPreview, landed, MAX_VELOCITY, NEW_NOTE_VELOCITY, type Drag, type DragDeltas } from "./editing";
 import { noteRect, pitchToY, rowHeight, tickSpan, tickToX, type NoteLike, type Rect, type RollRow, type RowMark, type TickRange, type Viewport } from "./geometry";
@@ -83,6 +83,7 @@ export interface RollPicture {
   cells: CellColumn[] | null;
   lines: GridLine[];
   behind: Rect[];
+  repeats: ShadedRect[];
   notes: NotePaint[];
   added: AddedPaint[];
   box: BoxPaint | null;
@@ -116,6 +117,7 @@ const SILENT_NOTE_ALPHA = 0.55;
 const NOTE_ALPHA_GAINED_AT_FULL_VELOCITY = 0.45;
 const SILENT_PROPOSED_ALPHA = 0.45;
 const PROPOSED_ALPHA_GAINED_AT_FULL_VELOCITY = 0.35;
+const REPEAT_ALPHA_OF_A_NOTES = 0.3;
 
 const KEY_FILL: Record<RollRow["band"], Colour> = { white: "keyWhite", black: "keyBlack", pad: "keyWhite" };
 const GUTTER_FILL: Record<RollRow["band"], Colour> = { white: "surface", black: "keyBlack", pad: "surface" };
@@ -253,6 +255,13 @@ export function addedPaint(note: NoteLike & { velocity: number }, hearingProposa
   };
 }
 
+export const repeatPaint = (repeat: RepeatView, vp: Viewport): ShadedRect => ({
+  alpha: velocityAlpha(repeat.velocity) * REPEAT_ALPHA_OF_A_NOTES,
+  rect: noteFill(noteRect(repeat, vp)),
+});
+
+const repeatsOnTheShownTrack = (project: ProjectView) => project.repeats.filter((repeat) => repeat.trackId === project.trackId);
+
 export function boxPaint(drag: Drag | null): BoxPaint | null {
   if (drag?.kind !== "box") return null;
   const x = Math.min(drag.origin.x, drag.current.x);
@@ -309,6 +318,7 @@ export function rollPicture(scene: RollScene): RollPicture {
     cells,
     lines: gridLines(project, vp, grid, cells !== null),
     behind: scene.behind.map((note) => behindOutline(noteRect(note, vp))),
+    repeats: repeatsOnTheShownTrack(project).map((repeat) => repeatPaint(repeat, vp)),
     notes: project.notes.map((note) => notePaint(note, state, vp)),
     added: (proposed?.added ?? []).map((note) => addedPaint(note, hearingProposal, vp)),
     box: boxPaint(drag),

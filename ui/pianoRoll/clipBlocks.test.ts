@@ -55,7 +55,7 @@ describe("a clip's block", () => {
   });
 
   it("covers each bar a clip off the bar lines reaches into", () => {
-    const fromBeatTwoOfBarTwo = { id: 1, name: "Verse", startTick: BAR + 960, lengthTicks: BAR, endTick: 2 * BAR + 960, kind: "midi" as const };
+    const fromBeatTwoOfBarTwo = { id: 1, name: "Verse", startTick: BAR + 960, lengthTicks: BAR, endTick: 2 * BAR + 960, loopEndTick: 2 * BAR + 960, kind: "midi" as const };
 
     expect(blocksOf([fromBeatTwoOfBarTwo])[0]).toMatchObject({ firstBar: 2, lastBar: 3 });
   });
@@ -87,6 +87,12 @@ describe("the gaps between a track's clips", () => {
 
   it("are the whole project when the track has no clips", () => {
     expect(gapsBetween([], LENGTH)).toEqual([{ startTick: 0, endTick: LENGTH }]);
+  });
+
+  it("leave out a loop's repeats, which no clip may be made over", () => {
+    const loopedToBar4 = { ...clip(1, 1, 2), loopEndTick: 4 * BAR };
+
+    expect(gapsBetween([loopedToBar4, clip(2, 7, 2)], LENGTH)).toEqual([{ startTick: 4 * BAR, endTick: 6 * BAR }]);
   });
 
   it("stop at the project's end, past which a clip may reach", () => {

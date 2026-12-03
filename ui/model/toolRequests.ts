@@ -93,7 +93,7 @@ export const TRACK_OPERATIONS = ["add", "duplicate", "rename", "delete", "set_so
 
 export const MOST_GLIDE_MS = 1000;
 
-export const CLIP_OPERATIONS = ["split", "rename", "delete", "move", "duplicate", "resize", "create"] as const;
+export const CLIP_OPERATIONS = ["split", "rename", "delete", "move", "duplicate", "resize", "loop", "unloop", "create"] as const;
 
 export const FULL_VOLUME = 100;
 

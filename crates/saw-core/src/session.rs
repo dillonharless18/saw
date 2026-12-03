@@ -1099,6 +1099,8 @@ pub enum ClipChange<'a> {
     Move { track: &'a str, bar: u32, to_bar: u32, to_track: Option<&'a str> },
     Duplicate { track: &'a str, bar: u32, to_bar: Option<u32>, to_track: Option<&'a str> },
     Resize { track: &'a str, bar: u32, start_bar: Option<u32>, end_bar: Option<u32> },
+    Loop { track: &'a str, bar: u32, end_bar: u32 },
+    Unloop { track: &'a str, bar: u32 },
     Create { track: &'a str, start_bar: u32, end_bar: u32, name: &'a str },
 }
 
@@ -1111,6 +1113,10 @@ pub enum ClipChangeError {
     CopyOnItself { clip: String, track: String, bar: u32 },
     AlreadyPlays { clip: String, track: String, bars: BarSpan },
     EndsBeforeItStarts { start_bar: u32, end_bar: u32 },
+    LoopInsideItself { clip: String, track: String, plays: BarSpan },
+    AlreadyLoops { clip: String, track: String, bar: u32 },
+    DoesNotLoop { clip: String, track: String },
+    NoRoomToLoop { clip: String, track: String, next: String },
     Refused(CommandError),
 }
 
@@ -1138,6 +1144,25 @@ impl fmt::Display for ClipChangeError {
             ClipChangeError::EndsBeforeItStarts { start_bar, end_bar } => {
                 write!(f, "a clip cannot end at bar {end_bar}, before it starts at bar {start_bar}; end it at bar {start_bar} or later")
             }
+            ClipChangeError::LoopInsideItself { clip, track, plays } => write!(
+                f,
+                "the clip {} on {} plays {}, so a loop must reach past bar {}; to stop its loop, unloop it",
+                quoted_name(clip),
+                quoted_name(track),
+                span_words(plays),
+                plays.last
+            ),
+            ClipChangeError::AlreadyLoops { clip, track, bar } => {
+                write!(f, "the clip {} on {} already loops to bar {bar}", quoted_name(clip), quoted_name(track))
+            }
+            ClipChangeError::DoesNotLoop { clip, track } => write!(f, "the clip {} on {} does not loop", quoted_name(clip), quoted_name(track)),
+            ClipChangeError::NoRoomToLoop { clip, track, next } => write!(
+                f,
+                "the clip {} on {} is followed straight away by {}, so it has no room to loop",
+                quoted_name(clip),
+                quoted_name(track),
+                quoted_name(next)
+            ),
             ClipChangeError::Refused(reason) => write!(f, "{reason}"),
         }
     }
@@ -1172,6 +1197,10 @@ fn all_notes_on(project: &Project, track: &Track) -> usize {
         .filter_map(|placed| project.clip(placed.clip))
         .map(|clip| clip.notes().len())
         .sum()
+}
+
+fn looped_clip_words(clip: &str, track: &str, plays: &BarSpan) -> String {
+    format!("{} on {} ({})", quoted_name(clip), quoted_name(track), span_words(plays))
 }
 
 fn duplicated_with(notes: usize) -> String {
@@ -1884,6 +1913,8 @@ impl Session {
             ClipChange::Move { track, bar, to_bar, to_track } => self.moving_clip(track, bar, to_bar, to_track),
             ClipChange::Duplicate { track, bar, to_bar, to_track } => self.duplicating_clip(track, bar, to_bar, to_track),
             ClipChange::Resize { track, bar, start_bar, end_bar } => self.resizing_clip(track, bar, start_bar, end_bar),
+            ClipChange::Loop { track, bar, end_bar } => self.looping_clip(track, bar, end_bar),
+            ClipChange::Unloop { track, bar } => self.unlooping_clip(track, bar),
             ClipChange::Create { track, start_bar, end_bar, name } => self.creating_clip(track, start_bar..=end_bar, name),
         }
     }
@@ -1988,6 +2019,54 @@ impl Session {
             lines: self.after_cut_lines(self.project.resized_in_words(&resizing, track), &resizing.cuts),
             command,
         })
+    }
+
+    fn looping_clip(&self, track: &str, bar: u32, end_bar: u32) -> Result<CardedStep, ClipChangeError> {
+        let placement = self.clip_or_loop_asked(track, bar)?;
+        let plays = self.project.bars_played_by(placement);
+        let clip = self.project.clip_name(placement.clip);
+        let end_tick = self.project.ticks_of_bars(end_bar, end_bar).ok_or(ClipChangeError::NoBarZero)?.end;
+        if end_bar <= plays.last {
+            return Err(ClipChangeError::LoopInsideItself { clip, track: track.to_string(), plays });
+        }
+        let looping = self.project.looping(placement.clip, end_tick).map_err(ClipChangeError::Refused)?;
+        let command = Command::LoopClip { clip: placement.clip, end_tick };
+        let loops_to = self.project.bars_of(looping.to.start_tick..looping.to.start_tick + looping.to.loop_ticks).last;
+        if looping.to.loop_ticks == 0 {
+            let next = looping.stopped_by.unwrap_or_default();
+            return Err(ClipChangeError::NoRoomToLoop { clip, track: track.to_string(), next });
+        }
+        if self.project.changes_nothing(&command) {
+            return Err(ClipChangeError::AlreadyLoops { clip, track: track.to_string(), bar: loops_to });
+        }
+        let stopped = looping.stopped_by.map(|next| format!(", where {} starts", quoted_name(&next))).unwrap_or_default();
+        Ok(CardedStep {
+            lines: vec![format!("{} now loops to bar {loops_to}{stopped}", looped_clip_words(&clip, track, &plays))],
+            command,
+        })
+    }
+
+    fn unlooping_clip(&self, track: &str, bar: u32) -> Result<CardedStep, ClipChangeError> {
+        let placement = self.clip_or_loop_asked(track, bar)?;
+        let plays = self.project.bars_played_by(placement);
+        let clip = self.project.clip_name(placement.clip);
+        let command = Command::LoopClip { clip: placement.clip, end_tick: self.project.ticks_played_by(placement).end };
+        if self.project.changes_nothing(&command) {
+            return Err(ClipChangeError::DoesNotLoop { clip, track: track.to_string() });
+        }
+        Ok(CardedStep {
+            lines: vec![format!("{} no longer loops", looped_clip_words(&clip, track, &plays))],
+            command,
+        })
+    }
+
+    fn clip_or_loop_asked(&self, name: &str, bar: u32) -> Result<ClipPlacement, ClipChangeError> {
+        let track = self.track_for_clip_change(name)?;
+        let tick = self.project.tick_of_bar(bar).ok_or(ClipChangeError::NoBarZero)?;
+        match self.project.repeats_reaching_into(track, tick..tick + 1) {
+            Some(repeating) => Ok(repeating.placement),
+            None => self.project.clip_at(track.id, tick).map_err(ClipChangeError::Refused),
+        }
     }
 
     fn start_shifted_to_bar(&self, placement: ClipPlacement, to_bar: u32) -> Result<u64, ClipChangeError> {

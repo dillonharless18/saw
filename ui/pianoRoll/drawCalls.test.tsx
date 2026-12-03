@@ -113,6 +113,8 @@ describe("the roll's drawing calls", () => {
         onMoveClipToTrack={() => {}}
         onCopyClipToTrack={() => {}}
         onResizeClip={() => {}}
+        onLoopClip={() => {}}
+        onRepeatsPressed={() => {}}
         onDrawClip={() => {}}
         onSeek={() => {}}
         playing={false}

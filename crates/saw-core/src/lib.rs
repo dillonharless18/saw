@@ -411,6 +411,7 @@ pub struct ClipOnTimeline<'a> {
     pub placement: ClipPlacement,
     pub clip: &'a Clip,
     pub heard: Range<u64>,
+    pub repeats_heard: Range<u64>,
 }
 
 pub const SYNTH_TRACK_NAME: &str = "Synth";
@@ -793,6 +794,7 @@ impl Project {
                 placement: *placement,
                 clip,
                 heard: placement.heard_within(clip.length_ticks, project_end),
+                repeats_heard: placement.repeats_heard(clip.length_ticks, project_end),
             })
             .collect();
         clips.sort_by_key(|on| on.placement.start_tick);

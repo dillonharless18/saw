@@ -57,7 +57,7 @@ Moving where a clip ends, where it starts, or both, by bars, while every note st
 _Avoid_: Stretch
 
 **Loop**:
-A clip placed to play again and again from where it starts, over a span set on its placement that includes its first time through. What it plays after that first time are its repeats. The code holds the span as a placement's `loop_ticks`. The project's playback range is the cycle, never a loop.
+A clip placed to play again and again from where it starts, over a span set on its placement that includes its first time through. What it plays after that first time are its repeats. The code holds the span as a placement's `loop_ticks`. The upper half of a clip block's right edge is its loop corner: dragged out, it loops the clip; dragged back to the clip's end, it unloops it. A loop stops where the next clip on its track starts. The project's playback range is the cycle, never a loop.
 _Avoid_: Repeat (for the whole), cycle, pass
 
 **Repeat**:

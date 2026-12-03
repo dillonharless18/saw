@@ -116,6 +116,7 @@ export interface ClipView {
   startTick: Tick;
   lengthTicks: Tick;
   endTick: Tick;
+  loopEndTick: Tick;
   kind: ClipKind;
 }
 
@@ -170,6 +171,8 @@ export type ClipChange =
   | { type: "move"; track: string; bar: number; toBar: number; toTrack: string | null }
   | { type: "duplicate"; track: string; bar: number; toBar: number | null; toTrack: string | null }
   | { type: "resize"; track: string; bar: number; startBar: number | null; endBar: number | null }
+  | { type: "loop"; track: string; bar: number; endBar: number }
+  | { type: "unloop"; track: string; bar: number }
   | { type: "create"; track: string; startBar: number; endBar: number; name: string };
 
 export interface SettingsResult {
@@ -421,6 +424,7 @@ export type EditCommand =
   | { type: "moveClip"; clipId: ClipId; startTick: Tick; toTrackId?: TrackId }
   | { type: "duplicateClip"; clipId: ClipId; startTick: Tick; toTrackId?: TrackId }
   | { type: "resizeClip"; clipId: ClipId; startTick: Tick; endTick: Tick }
+  | { type: "loopClip"; clipId: ClipId; endTick: Tick }
   | { type: "createClip"; trackId: TrackId; startTick: Tick; endTick: Tick; name: string }
   | { type: "fillGaps"; trackId: TrackId; startTick: Tick; endTick: Tick };
 
@@ -431,6 +435,7 @@ export type MoveClip = Extract<EditCommand, { type: "moveClip" }>;
 export type DuplicateClip = Extract<EditCommand, { type: "duplicateClip" }>;
 
 export type ResizeClip = Extract<EditCommand, { type: "resizeClip" }>;
+export type LoopClip = Extract<EditCommand, { type: "loopClip" }>;
 
 export type CreateClip = Extract<EditCommand, { type: "createClip" }>;
 

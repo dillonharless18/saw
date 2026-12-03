@@ -1029,6 +1029,37 @@ describe("the change_clip tool", () => {
     expect(bridge.clipChanges).toEqual([]);
   });
 
+  it("loops the clip a track plays in a bar up to end_bar, and unloops it, taking every field as strict tool use sends it", async () => {
+    const { bridge, applied, run } = tool();
+
+    const looped = await run(strictCall({ operation: "loop", track: "Drums", bar: 1, end_bar: 8 }));
+    const unlooped = await run(strictCall({ operation: "unloop", track: "Drums", bar: 5 }));
+
+    expect(bridge.clipChanges).toEqual([
+      { type: "loop", track: "Drums", bar: 1, endBar: 8 },
+      { type: "unloop", track: "Drums", bar: 5 },
+    ]);
+    expect(applied).toEqual([['Looped the clip at bar 1 of "Drums" to bar 8'], ['Unlooped the clip at bar 5 of "Drums"']]);
+    expect(looped).toBe('Done: Looped the clip at bar 1 of "Drums" to bar 8.');
+    expect(unlooped).toBe('Done: Unlooped the clip at bar 5 of "Drums".');
+  });
+
+  it("refuses a loop with no end_bar or no bar, without the core acting on it", async () => {
+    const { bridge, run } = tool();
+
+    for (const input of [strictCall({ operation: "loop", track: "Drums", bar: 1, end_bar: 0 }), strictCall({ operation: "unloop", track: "Drums", bar: 0 })]) {
+      await expect(run(input), JSON.stringify(input)).rejects.toThrow("INVALID_INPUT");
+    }
+    expect(bridge.clipChanges).toEqual([]);
+  });
+
+  it("passes on the core's refusal of a loop on a bar no clip plays", async () => {
+    const bridge = createFakeBridge();
+    bridge.refuseClipChange = 'nothing was changed: "Drums" has no clip at bars 9 to 12. Its clips are bars 1 to 8 and 13 to 16.';
+
+    await expect(tool(bridge).run(strictCall({ operation: "loop", track: "Drums", bar: 10, end_bar: 12 }))).rejects.toThrow("has no clip at bars 9 to 12");
+  });
+
   it("passes on the core's refusal of a clip past the project's end", async () => {
     const bridge = createFakeBridge();
     bridge.refuseClipChange = "nothing was changed: the project is 16 bars long, so a clip cannot end at bar 20; end it at bar 16 or earlier";
@@ -1102,11 +1133,11 @@ describe("the change_clip tool", () => {
     expect(applied).toEqual([]);
   });
 
-  it("offers seven operations, split, rename, delete, move, duplicate, resize and create, with every field required and no field of more than one type", () => {
+  it("offers nine operations, split, rename, delete, move, duplicate, resize, loop, unloop and create, with every field required and no field of more than one type", () => {
     const { inputSchema } = changeClipTool(createFakeBridge(), () => {}).spec;
     const { properties, required } = inputSchema as { properties: Record<string, { type: unknown; enum?: string[] }>; required: string[] };
 
-    expect(properties.operation).toMatchObject({ type: "string", enum: ["split", "rename", "delete", "move", "duplicate", "resize", "create"] });
+    expect(properties.operation).toMatchObject({ type: "string", enum: ["split", "rename", "delete", "move", "duplicate", "resize", "loop", "unloop", "create"] });
     expect(properties.track.type).toBe("string");
     expect(properties.bar.type).toBe("integer");
     expect(properties.name.type).toBe("string");

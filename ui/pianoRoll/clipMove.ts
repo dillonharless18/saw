@@ -27,7 +27,12 @@ export function movedStart(clip: Pick<ClipView, "startTick">, bars: number, tick
   return clip.startTick + clamp(bars, -room.back, room.ahead) * ticksPerBar;
 }
 
-const movedTo = (clip: ClipView, startTick: Tick): ClipView => ({ ...clip, startTick, endTick: startTick + clip.lengthTicks });
+const movedTo = (clip: ClipView, startTick: Tick): ClipView => ({
+  ...clip,
+  startTick,
+  endTick: startTick + clip.lengthTicks,
+  loopEndTick: clip.loopEndTick + startTick - clip.startTick,
+});
 
 const moveOf = (clip: Pick<ClipView, "id">, startTick: Tick): MoveClip => ({ type: "moveClip", clipId: clip.id, startTick });
 

@@ -252,6 +252,8 @@ pub enum ClipChangeAsked {
     Move { track: String, bar: u32, to_bar: u32, to_track: Option<String> },
     Duplicate { track: String, bar: u32, to_bar: Option<u32>, to_track: Option<String> },
     Resize { track: String, bar: u32, start_bar: Option<u32>, end_bar: Option<u32> },
+    Loop { track: String, bar: u32, end_bar: u32 },
+    Unloop { track: String, bar: u32 },
     Create { track: String, start_bar: u32, end_bar: u32, name: String },
 }
 
@@ -270,6 +272,8 @@ impl ClipChangeAsked {
             ClipChangeAsked::Resize { track, bar, start_bar, end_bar } => {
                 ClipChange::Resize { track, bar: *bar, start_bar: *start_bar, end_bar: *end_bar }
             }
+            ClipChangeAsked::Loop { track, bar, end_bar } => ClipChange::Loop { track, bar: *bar, end_bar: *end_bar },
+            ClipChangeAsked::Unloop { track, bar } => ClipChange::Unloop { track, bar: *bar },
             ClipChangeAsked::Create { track, start_bar, end_bar, name } => {
                 ClipChange::Create { track, start_bar: *start_bar, end_bar: *end_bar, name }
             }
@@ -306,6 +310,8 @@ fn clip_change_asked(fields: Fields) -> Option<ClipChangeAsked> {
             start_bar: bar_if_given("start_bar")?,
             end_bar: bar_if_given("end_bar")?,
         },
+        "loop" => ClipChangeAsked::Loop { track: named(fields, "track")?, bar: bar("bar")?, end_bar: bar("end_bar")? },
+        "unloop" => ClipChangeAsked::Unloop { track: named(fields, "track")?, bar: bar("bar")? },
         "create" => {
             let (start_bar, end_bar) = bars_in_order(bar("start_bar")?, bar("end_bar")?)?;
             ClipChangeAsked::Create { track: named(fields, "track")?, start_bar, end_bar, name: named_if_given(fields, "name")?.unwrap_or_default() }
@@ -319,7 +325,9 @@ const CHANGE_CLIP_NEEDS: &str = "INVALID_INPUT: change_clip needs operation with
 and name (not empty), delete with track and bar (any bar the clip plays), move with track, bar (any bar the clip \
 plays), to_bar (a whole number from 1, the bar its first bar moves to) and to_track (the track it moves to, or \"\" for its own), duplicate with track, bar (any bar the \
 clip plays), to_bar (the copy's first bar, or 0 for straight after the clip, or for the same bars on another track) and to_track (the track it is copied to, or \"\" for its own), resize with track, bar (any bar \
-the clip plays), start_bar (its new first bar, or 0 to keep its start) and end_bar (its new last bar, or 0 to keep its end), or \
+the clip plays), start_bar (its new first bar, or 0 to keep its start) and end_bar (its new last bar, or 0 to keep its end), loop with track, \
+bar (any bar the clip or its repeats play) and end_bar (a whole number from 1, the last bar its repeats reach), unloop with track and bar (any \
+bar the clip or its repeats play), or \
 create with track, start_bar and \
 end_bar (whole numbers from 1, the end not before the start) and name (\"\" for the track's name).";
 

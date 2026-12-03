@@ -119,7 +119,9 @@ changes. rename: give it name. delete: remove it with its notes, only when the u
 move: move it by whole bars so its first bar is to_bar, along its track or onto to_track; its notes go with it. \
 duplicate: an independent copy whose first bar is to_bar (left out: straight after it, or the same bars on to_track). \
 resize: make it start at start_bar and end at the end of end_bar (either left out keeps that edge); notes stay where \
-they sound, and the ones outside are hidden, not deleted. create: a new, empty clip on track over start_bar to end_bar, \
+they sound, and the ones outside are hidden, not deleted. loop: repeat it up to the end of end_bar, stopping where the \
+next clip on its track starts; its repeats play its own bars again, so write those bars to change every repeat. unloop: \
+stop its repeats. For loop and unloop, bar may be any bar it or its repeats play in. create: a new, empty clip on track over start_bar to end_bar, \
 named name or after its track. A clip moved, duplicated, resized or created over others cuts them, and the result says \
 how: never do that to make room unless the user asked. Every change but a rename sets an open proposal aside (the user \
 can bring it back), so arrange the clips first and propose notes after.";
@@ -260,14 +262,14 @@ fn clip_fields() -> Arc<JsonObject> {
     schema(json!({
         "type": "object",
         "properties": {
-            "operation": { "type": "string", "enum": ["split", "rename", "delete", "move", "duplicate", "resize", "create"] },
+            "operation": { "type": "string", "enum": ["split", "rename", "delete", "move", "duplicate", "resize", "loop", "unloop", "create"] },
             "track": text("The clip's track, named as the overview gives it."),
             "bar": whole_from_one("Any bar the clip plays in; for split, the bar the second part starts at. Not for create."),
             "name": text("For rename: the clip's new name. For create: its name, or left out to name it after its track."),
             "to_bar": whole_from_one("For move and duplicate: where its first bar goes."),
             "to_track": text("For move and duplicate: the track it goes onto, or left out for its own."),
             "start_bar": whole_from_one("For create and resize: its first bar."),
-            "end_bar": whole_from_one("For create and resize: its last bar, included.")
+            "end_bar": whole_from_one("For create and resize: its last bar, included. For loop: the last bar its repeats reach.")
         },
         "required": ["operation", "track"],
         "additionalProperties": false

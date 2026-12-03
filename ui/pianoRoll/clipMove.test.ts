@@ -75,7 +75,7 @@ describe("the clips drawn while one moves", () => {
   it("draw the moving clip at its new start and leave the rest", () => {
     expect(clipsWhileMoving(clips, { clipId: chorus.id, startTick: 4 * BAR })).toEqual([
       verse,
-      { ...chorus, startTick: 4 * BAR, endTick: 8 * BAR },
+      { ...chorus, startTick: 4 * BAR, endTick: 8 * BAR, loopEndTick: 8 * BAR },
     ]);
   });
 

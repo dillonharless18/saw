@@ -71,6 +71,7 @@ import {
 } from "./pianoRoll/editing";
 import { edgeCrossed, edgeCrossedWords, PAST_THE_PROJECT_END, type Span } from "./pianoRoll/clipRoom";
 import { copyMade, duplicateAfter, pasteOf } from "./pianoRoll/clipDuplicate";
+import { repeatsUnderAStart, repeatWords } from "./pianoRoll/clipLoop";
 import { clipNudge, type NudgeWay } from "./pianoRoll/clipMove";
 import { tracksToSendTo } from "./pianoRoll/clipToTrack";
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
@@ -87,6 +88,7 @@ import {
   type Hearing,
   type DuplicateClip,
   type MoveClip,
+  type LoopClip,
   type ResizeClip,
   type NamedProject,
   type NoteRef,
@@ -118,6 +120,7 @@ const CLIP_NOT_DUPLICATED = "Could not duplicate the clip";
 const CLIP_NOT_PASTED = "Could not paste the clip";
 const CLIP_NOT_RESIZED = "Could not resize the clip";
 const CLIP_NOT_MADE = "Could not make the clip";
+const CLIP_NOT_LOOPED = "Could not loop the clip";
 const NOTE_NOT_ADDED = "Could not add the note";
 const NOTES_NOT_MOVED = "Could not move the notes";
 const CANT_BRING_BACK = "Can't bring back";
@@ -816,6 +819,14 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     [bridge, changeView],
   );
 
+  const intoRepeats = useCallback((starts: readonly number[], trackId: TrackId, refused: string) => {
+    const { whole } = latest.current;
+    const looped = whole ? repeatsUnderAStart(starts, clipsOf(whole, trackId)) : undefined;
+    if (!whole || !looped) return false;
+    setNotice(`${refused}: ${repeatWords(looped, whole.ticksPerBar)}.`);
+    return true;
+  }, []);
+
   const addAsOneEdit = useCallback(
     (notes: PlacedNote[], refused: string) => {
       if (!project || project.trackId === null) return;
@@ -824,6 +835,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         setNotice(`${refused}: ${PAST_THE_PROJECT_END}`);
         return;
       }
+      if (intoRepeats(notes.map((note) => note.startTick), trackId, refused)) return;
       const adds: AddNote[] = notes.map((note) => ({ type: "addNote", trackId, ...note }));
       const result = handStep(oneEditOfNotes(adds, clipsOf(latest.current.whole, trackId), lengthTicks));
       const remember = (made: EditResult) => {
@@ -832,7 +844,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       };
       showOrSay(result, refused, remember, ADD_REFUSALS);
     },
-    [handStep, project, selection, showOrSay],
+    [handStep, intoRepeats, project, selection, showOrSay],
   );
 
   const duplicate = useCallback(() => {
@@ -870,6 +882,15 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const clipSendTargets = useMemo(() => tracksToSendTo(whole?.tracks ?? [], shownTrack), [whole, shownTrack]);
 
   const resizeClip = useCallback((resize: ResizeClip) => editOrSay(resize, CLIP_NOT_RESIZED), [editOrSay]);
+
+  const loopClip = useCallback(
+    (loop: LoopClip, stopped: string | null) => {
+      void editOrSay(loop, CLIP_NOT_LOOPED).then((done) => {
+        if (done && stopped) setNotice(stopped);
+      });
+    },
+    [editOrSay],
+  );
 
   const nudgeClip = useCallback(
     (way: NudgeWay) => {
@@ -926,10 +947,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const editOnRoll = useCallback(
     (command: EditCommand) => {
-      if (command.type === "addNote") stepOrSay(noteStep(command, clipsOf(latest.current.whole, command.trackId)), NOTE_NOT_ADDED);
-      else edit(command);
+      if (command.type !== "addNote") return edit(command);
+      if (intoRepeats([command.startTick], command.trackId, NOTE_NOT_ADDED)) return;
+      stepOrSay(noteStep(command, clipsOf(latest.current.whole, command.trackId)), NOTE_NOT_ADDED);
     },
-    [edit, stepOrSay],
+    [edit, intoRepeats, stepOrSay],
   );
 
   const moveSelection = useCallback(
@@ -1237,6 +1259,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               onMoveClipToTrack={dropClip}
               onCopyClipToTrack={copyClipToTrack}
               onResizeClip={resizeClip}
+              onLoopClip={loopClip}
+              onRepeatsPressed={setNotice}
               onDrawClip={drawClip}
               onSeek={seek}
               playing={playing}

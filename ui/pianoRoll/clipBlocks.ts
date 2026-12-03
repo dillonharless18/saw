@@ -1,4 +1,5 @@
 import type { ClipId, ClipView, Tick } from "../bridge";
+import { repeatsOf } from "./clipLoop";
 import { overlap, tickSpan, type TickRange, type TimeAxis } from "./geometry";
 import { barOf, barsText } from "./noteText";
 
@@ -42,6 +43,18 @@ export function clipBlocks(clips: readonly ClipView[], view: TimeAxis, ticksPerB
   return clips.flatMap((clip) => blockOf(clip, view, ticksPerBar) ?? []);
 }
 
+export const REPEATS = "Repeats of";
+
+function repeatBlockOf(clip: ClipView, view: TimeAxis, ticksPerBar: number): ClipBlock | null {
+  const repeats = repeatsOf(clip);
+  const placed = repeats && placedOn(`${REPEATS} \u201c${clip.name}\u201d`, repeats, view, ticksPerBar);
+  return placed ? { id: clip.id, ...placed } : null;
+}
+
+export function repeatBlocks(clips: readonly ClipView[], view: TimeAxis, ticksPerBar: number): ClipBlock[] {
+  return clips.flatMap((clip) => repeatBlockOf(clip, view, ticksPerBar) ?? []);
+}
+
 const WHOLE_IN_PERCENT = 100;
 
 export const overviewBlocks = (clips: readonly ClipView[], lengthTicks: Tick, ticksPerBar: number): ClipBlock[] =>
@@ -62,7 +75,7 @@ export function gapsBetween(clips: readonly ClipView[], lengthTicks: number): Ti
   let covered = 0;
   for (const clip of [...clips].sort(byStart)) {
     if (clip.startTick > covered) gaps.push({ startTick: covered, endTick: Math.min(clip.startTick, lengthTicks) });
-    covered = Math.max(covered, clip.endTick);
+    covered = Math.max(covered, clip.endTick, clip.loopEndTick);
   }
   if (covered < lengthTicks) gaps.push({ startTick: covered, endTick: lengthTicks });
   return gaps.filter((gap) => gap.startTick < gap.endTick);

@@ -237,7 +237,23 @@ describe("what Claude is told about the clips it changes", () => {
     expect(SYSTEM_PROMPT).toContain("a paste always names to_bar");
     expect(SYSTEM_PROMPT).toContain("A copy cuts the clips it lands on as a moved clip does");
     expect(SYSTEM_PROMPT).toContain("To copy a section across every track, use copy_bars, not duplicate");
-    expect(SYSTEM_PROMPT).toContain("Split, rename, move, duplicate, resize or create a clip only when the user asks for it");
+    expect(SYSTEM_PROMPT).toContain("Split, rename, move, duplicate, resize, create, loop or unloop a clip only when the user asks for it");
+  });
+
+  it("loops a clip, saying that repeats follow its first bars and are changed through them, and that nothing lands on them", () => {
+    expect(SYSTEM_PROMPT).toContain("It also loops a clip (loop): its repeats play the clip again and again up to the end of end_bar");
+    expect(SYSTEM_PROMPT).toContain("a loop stops where the next clip on its track starts, which the card says");
+    expect(SYSTEM_PROMPT).toContain("Repeats follow the clip's first bars: they are not notes of their own, so write those first bars to change every repeat");
+    expect(SYSTEM_PROMPT).toContain("unloop it first (unloop) to change one repeat alone");
+    expect(SYSTEM_PROMPT).toContain("Nothing can be written into the repeats, and no clip can be moved, made or copied onto them: unloop first.");
+  });
+
+  it("tells Claude in the tool what a loop does", () => {
+    const { spec } = changeClipTool(createFakeBridge(), () => {});
+
+    expect(spec.description).toContain("loop: repeat the clip a track plays in a bar up to the end of end_bar; a loop stops where the next clip on its track starts");
+    expect(spec.description).toContain("so write the clip's own bars to change every repeat");
+    expect(spec.description).toContain("unloop: stop the clip's repeats. For loop and unloop, bar may be any bar the clip or its repeats play in.");
   });
 
   it("resizes a clip from either edge, saying that trimming hides notes, notes stay where they sound, and resizing cuts, only when asked", () => {

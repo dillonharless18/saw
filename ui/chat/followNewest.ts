@@ -18,9 +18,10 @@ export function atTheBottom({ scrollTop, scrollHeight, clientHeight }: ScrollGeo
   return scrollHeight - clientHeight - scrollTop <= NEAR_ENOUGH_PX;
 }
 
-export function afterScroll(now: Following, geometry: ScrollGeometry): Following {
+export function afterScroll(now: Following, geometry: ScrollGeometry, previousTop: number): Following {
   if (atTheBottom(geometry)) return FOLLOWING;
-  return { following: false, newBelow: now.newBelow };
+  if (geometry.scrollTop < previousTop) return { following: false, newBelow: now.newBelow };
+  return now;
 }
 
 export function afterNewContent(now: Following): Following {
@@ -28,13 +29,16 @@ export function afterNewContent(now: Following): Following {
   return { following: false, newBelow: true };
 }
 
-function scrollToTheEnd(list: HTMLElement | null) {
-  if (list) list.scrollTop = list.scrollHeight;
-}
-
 export function useFollowNewest(listRef: RefObject<HTMLElement | null>, changes: DependencyList) {
   const [now, setNow] = useState(FOLLOWING);
   const latest = useRef(now);
+  const lastTop = useRef(0);
+  const scrollToTheEnd = useCallback(() => {
+    const list = listRef.current;
+    if (!list) return;
+    list.scrollTop = list.scrollHeight;
+    lastTop.current = list.scrollTop;
+  }, [listRef]);
   const move = useCallback((next: Following) => {
     latest.current = next;
     setNow(next);
@@ -44,7 +48,10 @@ export function useFollowNewest(listRef: RefObject<HTMLElement | null>, changes:
     function noticeScrolling() {
       const list = listRef.current;
       if (!list) return;
-      const onScroll = () => move(afterScroll(latest.current, list));
+      const onScroll = () => {
+        move(afterScroll(latest.current, list, lastTop.current));
+        lastTop.current = list.scrollTop;
+      };
       list.addEventListener("scroll", onScroll);
       return () => list.removeEventListener("scroll", onScroll);
     },
@@ -53,14 +60,14 @@ export function useFollowNewest(listRef: RefObject<HTMLElement | null>, changes:
 
   useEffect(function keepTheNewestMessageInView() {
     const next = afterNewContent(latest.current);
-    if (next.following) scrollToTheEnd(listRef.current);
+    if (next.following) scrollToTheEnd();
     else if (next !== latest.current) move(next);
   }, changes);
 
   const jumpToNewest = useCallback(() => {
     move(FOLLOWING);
-    scrollToTheEnd(listRef.current);
-  }, [listRef, move]);
+    scrollToTheEnd();
+  }, [move, scrollToTheEnd]);
 
   return { newBelow: now.newBelow, jumpToNewest };
 }

@@ -39,7 +39,18 @@ import {
   type SettingsChange,
   whatIsKeptWithTheChat,
 } from "./entries";
-import { ChatHeader, ClearConfirm, DraftBox, EarlierDivider, EmptyHint, KeyForm, LiveReply, NewMessageButton, StatusLine, StepList } from "./ChatParts";
+import {
+  ChatHeader,
+  ClearConfirm,
+  DraftBox,
+  EarlierDivider,
+  EmptyHint,
+  KeyForm,
+  LiveReply,
+  NewMessageButton,
+  StatusLine,
+  StepList,
+} from "./ChatParts";
 import { useFollowNewest } from "./followNewest";
 import { EarlierConversation, type KeptFromEarlier } from "./EarlierConversation";
 import { NOTHING_YET, pendingAfter, type Pending } from "./liveReply";
@@ -216,6 +227,7 @@ export function ChatPanel({
     writtenThisAnswer.current = null;
     appliedThisAnswer.current = [];
     setConfirmingClear(false);
+    jumpToNewest();
   }
 
   const provider = useMemo(() => (apiKey ? createProvider(apiKey) : null), [apiKey, createProvider]);

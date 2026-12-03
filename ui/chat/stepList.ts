@@ -14,5 +14,5 @@ export function stepsSummary(steps: readonly string[]): string {
 
 export function withSteps(said: readonly Said[], steps: readonly string[]): Said[] {
   if (steps.length === 0) return [...said];
-  return said.map((one, place) => (place === 0 ? { ...one, steps: [...steps] } : one));
+  return said.map((one, place) => (place === 0 ? { ...one, steps } : one));
 }

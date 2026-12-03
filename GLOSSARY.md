@@ -84,6 +84,12 @@ _Avoid_: aux, wet amount
 One track rendered by itself, from bar 1 to the project's end and its ring-out, with no other track's notes or audio. It is heard at the track's own volume, as in playback, whatever its mute and solo and every other track's, and goes through the master's limiter. The code renders it with `render_stem`, from `Project::track_alone`.
 _Avoid_: Track bounce, track export, solo render
 
+### Chat
+
+**Step list**:
+The list folded under Claude's reply of what it did while answering, one line per tool call in the words of what was done ("Wrote Drums, bars 1 to 16"). It is saved with the chat. The code calls it `steps` on an entry; it is not an undo step.
+_Avoid_: activity log, tool log
+
 ### Proposals
 
 **Proposer**:

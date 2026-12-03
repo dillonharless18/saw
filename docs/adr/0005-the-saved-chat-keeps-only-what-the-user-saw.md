@@ -14,8 +14,9 @@ A `ChatEntry` in `crates/saw-core/src/storage.rs` keeps who it is from (the
 user, Claude, or a notice, which is the app's own voice), its text, and
 the cards it carried as they stood when the chat was saved: how a proposal
 ended, with whether an accepted one was undone, and the settings changes
-with whether each was undone. The model's
-tool calls and context are not kept.
+with whether each was undone, and the step list under a reply: each tool
+call in the words the user saw ("Wrote Drums, bars 1 to 16"). The model's
+tool calls themselves and its context are not kept.
 
 The chat file also keeps the proposals set aside (proposal-safety 13), so
 they can be brought back after the project is reopened. A card for a
@@ -78,3 +79,8 @@ session, which numbers new proposals after every number the file names.
   force quit or crash with unsaved music loses the conversation since then.
   The set-aside proposals are in the same file, so they roll back and are
   lost the same way.
+- The step list (claude-long-requests 04) is an optional `steps` field on
+  a `ChatEntry`, added with no version bump: a file without it reads as no
+  steps, and an entry without steps saves byte for byte as before. Each
+  step counts as one item toward the 50,000 SAW shows, so a conversation
+  with many steps reaches the cap sooner.

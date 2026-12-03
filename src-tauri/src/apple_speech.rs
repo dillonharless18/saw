@@ -8,7 +8,7 @@ use objc2_avf_audio::{AVAudioFormat, AVAudioPCMBuffer};
 use objc2_foundation::{NSArray, NSError, NSString};
 use objc2_speech::{SFSpeechAudioBufferRecognitionRequest, SFSpeechRecognitionResult, SFSpeechRecognitionTask, SFSpeechRecognizer, SFSpeechRecognizerAuthorizationStatus};
 
-use crate::dictation::{Permission, Recognition, Recognizer, joined_words};
+use crate::dictation::{Permission, Recogniser, Recognition, Recognizer};
 
 pub(crate) struct AppleSpeech;
 
@@ -29,8 +29,6 @@ struct AppleRecognition {
     format: Retained<AVAudioFormat>,
     hints: Retained<NSArray<NSString>>,
     task: Task,
-    kept: String,
-    failed: bool,
 }
 
 unsafe impl Send for AppleRecognition {}
@@ -71,7 +69,7 @@ impl Recognizer for AppleSpeech {
             let format = unsafe { AVAudioFormat::initStandardFormatWithSampleRate_channels(AVAudioFormat::alloc(), f64::from(sample_rate), 1) }.ok_or("the mic's audio format is not one speech recognition takes")?;
             let hints = contextual_strings(hints);
             let task = Task::on(&recognizer, &hints);
-            Ok(Box::new(AppleRecognition { recognizer, format, hints, task, kept: String::new(), failed: false }) as Box<dyn Recognition>)
+            Ok(Box::new(AppleRecognition { recognizer, format, hints, task }) as Box<dyn Recognition>)
         })
     }
 }
@@ -141,16 +139,6 @@ impl AppleRecognition {
         }
         Some(buffer)
     }
-
-    fn start_again_if_over(&mut self) {
-        if !self.task.is_over() {
-            return;
-        }
-        self.kept = joined_words(&self.kept, self.task.words().as_deref()).unwrap_or_default();
-        self.task.end();
-        self.task = Task::on(&self.recognizer, &self.hints);
-        self.failed = !unsafe { self.recognizer.isAvailable() };
-    }
 }
 
 impl Recognition for AppleRecognition {
@@ -159,7 +147,6 @@ impl Recognition for AppleRecognition {
             return;
         }
         autoreleasepool(|_| {
-            self.start_again_if_over();
             if let Some(buffer) = self.buffer_of(samples) {
                 unsafe { self.task.request.appendAudioPCMBuffer(&buffer) };
             }
@@ -167,11 +154,19 @@ impl Recognition for AppleRecognition {
     }
 
     fn words(&self) -> Option<String> {
-        joined_words(&self.kept, self.task.words().as_deref())
+        self.task.words()
     }
 
-    fn failed(&self) -> bool {
-        self.failed
+    fn is_over(&self) -> bool {
+        self.task.is_over()
+    }
+
+    fn start_again(&mut self) -> Recogniser {
+        autoreleasepool(|_| {
+            self.task.end();
+            self.task = Task::on(&self.recognizer, &self.hints);
+            if unsafe { self.recognizer.isAvailable() } { Recogniser::Available } else { Recogniser::Unavailable }
+        })
     }
 
     fn end(self: Box<Self>) {

@@ -14,10 +14,17 @@ pub(crate) trait Recognizer: Send {
     fn begin(&mut self, sample_rate: u32, hints: &[String]) -> Result<Box<dyn Recognition>, String>;
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Recogniser {
+    Available,
+    Unavailable,
+}
+
 pub(crate) trait Recognition: Send {
     fn hear(&mut self, samples: &[f32]);
     fn words(&self) -> Option<String>;
-    fn failed(&self) -> bool;
+    fn is_over(&self) -> bool;
+    fn start_again(&mut self) -> Recogniser;
     fn end(self: Box<Self>);
 }
 
@@ -53,6 +60,8 @@ pub(crate) struct Dictation {
 struct Live {
     listening: Listening,
     recognition: Box<dyn Recognition>,
+    kept: String,
+    failed: bool,
     told: Option<String>,
 }
 
@@ -105,7 +114,7 @@ pub(crate) fn untold_words(told: Option<&str>, words: Option<String>) -> Option<
     words.filter(|words| told != Some(words.as_str()))
 }
 
-pub(crate) fn joined_words(kept: &str, current: Option<&str>) -> Option<String> {
+fn joined_words(kept: &str, current: Option<&str>) -> Option<String> {
     let current = current.map(str::trim).filter(|words| !words.is_empty());
     match (kept.trim(), current) {
         ("", None) => None,
@@ -120,6 +129,27 @@ pub(crate) fn ending(mic: MicState, failed: bool) -> Option<DictationEnded> {
         return Some(DictationEnded::MicRefused);
     }
     failed.then_some(DictationEnded::Failed)
+}
+
+impl Live {
+    fn on(listening: Listening, recognition: Box<dyn Recognition>) -> Self {
+        Self { listening, recognition, kept: String::new(), failed: false, told: None }
+    }
+
+    fn hear(&mut self, samples: &[f32]) {
+        if samples.is_empty() {
+            return;
+        }
+        if self.recognition.is_over() {
+            self.kept = joined_words(&self.kept, self.recognition.words().as_deref()).unwrap_or_default();
+            self.failed = self.recognition.start_again() == Recogniser::Unavailable;
+        }
+        self.recognition.hear(samples);
+    }
+
+    fn words(&self) -> Option<String> {
+        joined_words(&self.kept, self.recognition.words().as_deref())
+    }
 }
 
 impl Dictation {
@@ -143,20 +173,20 @@ impl Dictation {
         }
         let listening = self.mic.open()?;
         let recognition = self.recognizer.begin(listening.info().sample_rate, hints)?;
-        self.live = Some(Live { listening, recognition, told: None });
+        self.live = Some(Live::on(listening, recognition));
         Ok(DictationAnswer::Listening)
     }
 
     pub(crate) fn listen(&mut self) -> Option<Dictated> {
         let live = self.live.as_mut()?;
         for block in live.listening.read() {
-            live.recognition.hear(&block.samples);
+            live.hear(&block.samples);
         }
-        if let Some(ended) = ending(live.listening.mic(), live.recognition.failed()) {
+        if let Some(ended) = ending(live.listening.mic(), live.failed) {
             self.stop();
             return Some(Dictated::Ended(ended));
         }
-        let words = untold_words(live.told.as_deref(), live.recognition.words())?;
+        let words = untold_words(live.told.as_deref(), live.words())?;
         live.told = Some(words.clone());
         Some(Dictated::Words(words))
     }
@@ -173,14 +203,16 @@ impl Dictation {
 pub(crate) mod fake {
     use std::sync::{Arc, Mutex};
 
-    use super::{Permission, Recognition, Recognizer};
+    use super::{Permission, Recogniser, Recognition, Recognizer};
 
     #[derive(Debug, Default)]
     pub(crate) struct Heard {
         pub(crate) words: Option<String>,
         pub(crate) samples: usize,
-        pub(crate) failed: bool,
+        pub(crate) over: bool,
+        pub(crate) unavailable: bool,
         pub(crate) begun: usize,
+        pub(crate) restarted: usize,
         pub(crate) ended: usize,
         pub(crate) hints: Vec<String>,
     }
@@ -201,12 +233,20 @@ pub(crate) mod fake {
             self.heard.lock().unwrap().words = Some(words.to_string());
         }
 
-        pub(crate) fn fails(&self) {
-            self.heard.lock().unwrap().failed = true;
+        pub(crate) fn ends_the_task(&self) {
+            self.heard.lock().unwrap().over = true;
+        }
+
+        pub(crate) fn becomes_unavailable(&self) {
+            self.heard.lock().unwrap().unavailable = true;
         }
 
         pub(crate) fn begun(&self) -> usize {
             self.heard.lock().unwrap().begun
+        }
+
+        pub(crate) fn restarted(&self) -> usize {
+            self.heard.lock().unwrap().restarted
         }
 
         pub(crate) fn ended(&self) -> usize {
@@ -251,8 +291,16 @@ pub(crate) mod fake {
             self.0.lock().unwrap().words.clone()
         }
 
-        fn failed(&self) -> bool {
-            self.0.lock().unwrap().failed
+        fn is_over(&self) -> bool {
+            self.0.lock().unwrap().over
+        }
+
+        fn start_again(&mut self) -> Recogniser {
+            let mut heard = self.0.lock().unwrap();
+            heard.restarted += 1;
+            heard.words = None;
+            heard.over = false;
+            if heard.unavailable { Recogniser::Unavailable } else { Recogniser::Available }
         }
 
         fn end(self: Box<Self>) {
@@ -397,15 +445,59 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_recogniser_ends_dictation() {
+    fn a_task_that_ends_on_a_recogniser_no_longer_there_ends_dictation_as_failed() {
         let recognizer = FakeRecognizer::granted();
         let mut dictation = dictation(&recognizer, speaking());
         dictation.start(false, &some_hints()).unwrap();
 
-        recognizer.fails();
+        recognizer.becomes_unavailable();
+        recognizer.ends_the_task();
 
         assert_eq!(dictation.listen(), Some(Dictated::Ended(DictationEnded::Failed)));
         assert!(!dictation.is_listening());
+        assert_eq!(recognizer.ended(), 1);
+    }
+
+    #[test]
+    fn a_task_the_recogniser_ends_is_started_again_and_its_words_lead_the_next_tasks() {
+        let recognizer = FakeRecognizer::granted();
+        let mut dictation = dictation(&recognizer, speaking());
+        dictation.start(false, &some_hints()).unwrap();
+
+        recognizer.says("make it");
+        recognizer.ends_the_task();
+        let first = dictation.listen();
+        recognizer.says("louder");
+        let second = dictation.listen();
+
+        assert_eq!(recognizer.restarted(), 1);
+        assert_eq!(first, Some(Dictated::Words("make it".to_string())));
+        assert_eq!(second, Some(Dictated::Words("make it louder".to_string())));
+        assert!(dictation.is_listening());
+    }
+
+    #[test]
+    fn a_task_still_going_is_not_started_again() {
+        let recognizer = FakeRecognizer::granted();
+        let mut dictation = dictation(&recognizer, speaking());
+        dictation.start(false, &some_hints()).unwrap();
+
+        recognizer.says("make it");
+        dictation.listen();
+
+        assert_eq!(recognizer.restarted(), 0);
+    }
+
+    #[test]
+    fn a_task_that_ends_is_started_again_only_once_more_is_heard() {
+        let recognizer = FakeRecognizer::granted();
+        let mut dictation = dictation(&recognizer, mic_hearing(Vec::new()));
+        dictation.start(false, &some_hints()).unwrap();
+
+        recognizer.ends_the_task();
+        dictation.listen();
+
+        assert_eq!(recognizer.restarted(), 0);
     }
 
     #[test]

@@ -89,7 +89,7 @@ export interface PianoRollProps {
   onSelectClip(clip: ClipId): void;
   onRenameClip(clip: ClipId, name: string): Promise<boolean>;
   onDropClip(move: MoveClip): void;
-  tracksToMoveTo: readonly TrackChoice[];
+  tracksToSendTo: readonly TrackChoice[];
   onMoveClipToTrack(move: MoveClip): void;
   onCopyClipToTrack(copy: DuplicateClip): void;
   onResizeClip(resize: ResizeClip): void;
@@ -123,7 +123,7 @@ export function PianoRoll({
   onSelectClip,
   onRenameClip,
   onDropClip,
-  tracksToMoveTo,
+  tracksToSendTo,
   onMoveClipToTrack,
   onCopyClipToTrack,
   onResizeClip,
@@ -344,7 +344,7 @@ export function PianoRoll({
         onPressEnd={pressClipWith(clipResize.byTheEnd)}
         onPressEmpty={pressEmptyStrip}
         onRename={onRenameClip}
-        tracksToMoveTo={tracksToMoveTo}
+        tracksToSendTo={tracksToSendTo}
         onMoveToTrack={onMoveClipToTrack}
         onCopyToTrack={onCopyClipToTrack}
       />

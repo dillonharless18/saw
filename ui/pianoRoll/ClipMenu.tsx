@@ -16,7 +16,10 @@ interface ClipMenuProps {
   onClose(): void;
 }
 
-type ListingTracks = "Move to track" | "Copy to track";
+interface ToTrack {
+  label: string;
+  onChoose(track: TrackId): void;
+}
 
 const NO_OTHER_TRACK = "No other track plays notes.";
 
@@ -48,36 +51,35 @@ function useFirstItemFocused(menu: React.RefObject<HTMLElement | null>, showing:
   }, [menu, showing]);
 }
 
-function ToTrackItem({ listing, tracks, onList }: { listing: ListingTracks; tracks: readonly TrackChoice[]; onList(listing: ListingTracks): void }) {
+function ToTrackItem({ toTrack, tracks, onList }: { toTrack: ToTrack; tracks: readonly TrackChoice[]; onList(toTrack: ToTrack): void }) {
   return (
     <button
       type="button"
       role="menuitem"
       disabled={tracks.length === 0}
       title={tracks.length === 0 ? NO_OTHER_TRACK : undefined}
-      onClick={() => onList(listing)}
+      onClick={() => onList(toTrack)}
     >
-      {listing}…
+      {toTrack.label}…
     </button>
   );
 }
 
 export function ClipMenu({ at, tracks, onMoveToTrack, onCopyToTrack, onClose }: ClipMenuProps) {
   const menu = useRef<HTMLDivElement>(null);
-  const [listingTracks, setListingTracks] = useState<ListingTracks | null>(null);
+  const [listingTracks, setListingTracks] = useState<ToTrack | null>(null);
   useClosedByEscapeOrAPressOutside(menu, onClose);
   useFirstItemFocused(menu, listingTracks);
   const style: React.CSSProperties = { position: "fixed", left: at.x, top: at.y };
   if (listingTracks === null) {
     return (
       <div ref={menu} role="menu" aria-label="Clip" className="clip-menu" style={style}>
-        <ToTrackItem listing="Move to track" tracks={tracks} onList={setListingTracks} />
-        <ToTrackItem listing="Copy to track" tracks={tracks} onList={setListingTracks} />
+        <ToTrackItem toTrack={{ label: "Move to track", onChoose: onMoveToTrack }} tracks={tracks} onList={setListingTracks} />
+        <ToTrackItem toTrack={{ label: "Copy to track", onChoose: onCopyToTrack }} tracks={tracks} onList={setListingTracks} />
       </div>
     );
   }
-  const onChoose = listingTracks === "Move to track" ? onMoveToTrack : onCopyToTrack;
-  return <TrackList menu={menu} label={listingTracks} style={style} tracks={tracks} onChoose={onChoose} onClose={onClose} />;
+  return <TrackList menu={menu} label={listingTracks.label} style={style} tracks={tracks} onChoose={listingTracks.onChoose} onClose={onClose} />;
 }
 
 function TrackList({ menu, label, style, tracks, onChoose, onClose }: {

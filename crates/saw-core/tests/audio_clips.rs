@@ -247,7 +247,7 @@ fn an_audio_clip_cannot_be_moved_onto_an_instrument_track() {
 
     let refusal = s.edit(vec![Command::MoveClip { clip: with.take, start_tick: BAR_17, to_track: Some(with.synth) }]).unwrap_err().to_string();
 
-    assert_eq!(refusal, "the clip \"take 2\" is audio, and \"Synth\" is an instrument track, which holds notes alone; move it to an audio track");
+    assert_eq!(refusal, "the clip \"take 2\" is audio, and \"Synth\" is an instrument track, which holds notes alone; put it on an audio track");
     assert_eq!(s.project().to_file_text(), before);
 }
 

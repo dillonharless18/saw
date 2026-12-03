@@ -22,7 +22,7 @@ export interface ClipStripProps {
   onPressEnd(clip: ClipId, event: React.MouseEvent<HTMLElement>): void;
   onPressEmpty(event: React.MouseEvent<HTMLElement>): void;
   onRename(clip: ClipId, name: string): Promise<boolean>;
-  tracksToMoveTo: readonly TrackChoice[];
+  tracksToSendTo: readonly TrackChoice[];
   onMoveToTrack(move: MoveClip): void;
   onCopyToTrack(copy: DuplicateClip): void;
 }
@@ -134,7 +134,7 @@ export function ClipStrip({
   onPressEnd,
   onPressEmpty,
   onRename,
-  tracksToMoveTo,
+  tracksToSendTo,
   onMoveToTrack,
   onCopyToTrack,
 }: ClipStripProps) {
@@ -192,7 +192,7 @@ export function ClipStrip({
       <OpenClipMenu
         open={menu}
         clips={clips}
-        tracks={tracksToMoveTo}
+        tracks={tracksToSendTo}
         onMoveToTrack={onMoveToTrack}
         onCopyToTrack={onCopyToTrack}
         onClose={() => setMenu(null)}

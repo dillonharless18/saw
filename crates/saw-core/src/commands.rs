@@ -361,20 +361,20 @@ impl fmt::Display for CommandError {
             CommandError::AudioTrack(refusal) => write!(f, "{refusal}"),
             CommandError::NotesOnAudio { clip, track } => write!(
                 f,
-                "the clip {} holds notes, and {} is an audio track, which holds audio alone; move it to a track that plays notes",
+                "the clip {} holds notes, and {} is an audio track, which holds audio alone; put it on a track that plays notes",
                 quoted_name(clip),
                 quoted_name(track)
             ),
             CommandError::AudioOnAnInstrument { clip, track } => write!(
                 f,
-                "the clip {} is audio, and {} is an instrument track, which holds notes alone; move it to an audio track",
+                "the clip {} is audio, and {} is an instrument track, which holds notes alone; put it on an audio track",
                 quoted_name(clip),
                 quoted_name(track)
             ),
             CommandError::NotesOffTheKit { clip, track } => write!(
                 f,
                 "the clip {} holds notes that are not among the drum kit's pads, counting those hidden past its end, so it cannot go on \
-                 the drum track {}, which takes only hits on its pads: {}. Move it to a track that plays pitches",
+                 the drum track {}, which takes only hits on its pads: {}. Put it on a track that plays pitches",
                 quoted_name(clip),
                 quoted_name(track),
                 pads_with_pitches()

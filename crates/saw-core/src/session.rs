@@ -1780,8 +1780,7 @@ impl Session {
         self.track_or(name, |name, known| ClipChangeError::UnknownTrack { name, known })
     }
 
-    fn other_track_asked(&self, from: &str, to_track: Option<&str>) -> Result<Option<&Track>, ClipChangeError> {
-        let from = self.track_for_clip_change(from)?;
+    fn other_track_asked(&self, from: &Track, to_track: Option<&str>) -> Result<Option<&Track>, ClipChangeError> {
         match to_track {
             Some(name) => Ok(Some(self.track_for_clip_change(name)?).filter(|to| to.id != from.id)),
             None => Ok(None),
@@ -1878,7 +1877,7 @@ impl Session {
     fn moving_clip(&self, track: &str, bar: u32, to_bar: u32, to_track: Option<&str>) -> Result<CardedStep, ClipChangeError> {
         let placement = self.clip_asked(track, bar)?;
         let from = self.track_for_clip_change(track)?;
-        let to = self.other_track_asked(track, to_track)?;
+        let to = self.other_track_asked(from, to_track)?;
         let plays = self.project.bars_played_by(placement);
         let name = self.project.clip_name(placement.clip);
         let start_tick = self.start_shifted_to_bar(placement, to_bar)?;
@@ -1897,7 +1896,7 @@ impl Session {
 
     fn duplicating_clip(&self, track: &str, bar: u32, to_bar: Option<u32>, to_track: Option<&str>) -> Result<CardedStep, ClipChangeError> {
         let placement = self.clip_asked(track, bar)?;
-        let to = self.other_track_asked(track, to_track)?;
+        let to = self.other_track_asked(self.track_for_clip_change(track)?, to_track)?;
         let start_tick = match (to_bar, to) {
             (Some(to_bar), _) => self.start_shifted_to_bar(placement, to_bar)?,
             (None, Some(_)) => placement.start_tick,

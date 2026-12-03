@@ -147,7 +147,7 @@ fn a_clip_of_notes_is_refused_on_an_audio_track() {
 
     assert_eq!(
         move_to(&mut band, |b| b.vox, BAR_5),
-        Err("the clip \"Fill\" holds notes, and \"Vox\" is an audio track, which holds audio alone; move it to a track that plays notes".to_string())
+        Err("the clip \"Fill\" holds notes, and \"Vox\" is an audio track, which holds audio alone; put it on a track that plays notes".to_string())
     );
     assert_eq!(band.session.project(), &before);
 }
@@ -214,7 +214,7 @@ fn claudes_move_says_why_it_is_refused_on_a_drum_track_an_audio_track_or_a_track
     assert!(on_the_kit.contains("kick"), "it lists the pads: {on_the_kit}");
     assert_eq!(
         claude_moves(&mut band, 5, "Vox"),
-        Err("nothing was changed: the clip \"Fill\" holds notes, and \"Vox\" is an audio track, which holds audio alone; move it to a track that plays notes".to_string())
+        Err("nothing was changed: the clip \"Fill\" holds notes, and \"Vox\" is an audio track, which holds audio alone; put it on a track that plays notes".to_string())
     );
     let not_there = claude_moves(&mut band, 5, "Strings").unwrap_err();
     assert!(not_there.starts_with("nothing was changed: there is no track named \"Strings\""), "{not_there}");

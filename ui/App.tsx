@@ -69,7 +69,7 @@ import {
 import { edgeCrossed, edgeCrossedWords, PAST_THE_PROJECT_END, type Span } from "./pianoRoll/clipRoom";
 import { copyMade, duplicateAfter } from "./pianoRoll/clipDuplicate";
 import { clipNudge, type NudgeWay } from "./pianoRoll/clipMove";
-import { tracksToMoveTo } from "./pianoRoll/clipToTrack";
+import { tracksToSendTo } from "./pianoRoll/clipToTrack";
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
 import type { View } from "./pianoRoll/view";
 import {
@@ -827,7 +827,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
 
   const copyClipToTrack = useCallback((copy: DuplicateClip) => editOrSay(copy, CLIP_NOT_COPIED), [editOrSay]);
 
-  const clipMoveTargets = useMemo(() => tracksToMoveTo(whole?.tracks ?? [], shownTrack), [whole, shownTrack]);
+  const clipSendTargets = useMemo(() => tracksToSendTo(whole?.tracks ?? [], shownTrack), [whole, shownTrack]);
 
   const resizeClip = useCallback((resize: ResizeClip) => editOrSay(resize, CLIP_NOT_RESIZED), [editOrSay]);
 
@@ -1159,7 +1159,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               onSelectClip={selectClip}
               onRenameClip={renameClip}
               onDropClip={dropClip}
-              tracksToMoveTo={clipMoveTargets}
+              tracksToSendTo={clipSendTargets}
               onMoveClipToTrack={dropClip}
               onCopyClipToTrack={copyClipToTrack}
               onResizeClip={resizeClip}

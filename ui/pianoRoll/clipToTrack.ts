@@ -4,7 +4,7 @@ export type TrackChoice = Pick<TrackView, "id" | "name">;
 
 const playsNotes = (track: Pick<TrackView, "sound">) => track.sound !== AUDIO;
 
-export function tracksToMoveTo(tracks: readonly Pick<TrackView, "id" | "name" | "sound">[], from: TrackId | null): TrackChoice[] {
+export function tracksToSendTo(tracks: readonly Pick<TrackView, "id" | "name" | "sound">[], from: TrackId | null): TrackChoice[] {
   return tracks.filter((track) => track.id !== from && playsNotes(track)).map(({ id, name }) => ({ id, name }));
 }
 

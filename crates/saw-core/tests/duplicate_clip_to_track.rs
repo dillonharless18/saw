@@ -120,6 +120,8 @@ fn editing_the_copy_on_another_track_leaves_the_original_unchanged() {
     band.session.edit(vec![Command::RenameClip { clip: copy, name: "Fill 2".into() }]).unwrap();
 
     let p = band.session.project();
+    assert_eq!(notes_of(p, copy).len(), original_before.len() - 1, "the copy was edited");
+    assert_ne!(notes_of(p, copy), original_before[1..].to_vec());
     assert_eq!(notes_of(p, band.fill), original_before);
     assert_eq!(p.clip(band.fill).unwrap().name(), "Fill");
     assert_eq!(placed(p, band.bass), vec![(band.fill, BAR_5, TWO_BARS)]);
@@ -189,6 +191,7 @@ fn claudes_copy_to_another_track_with_no_bar_lands_on_the_same_bars_names_the_tr
 
     assert_eq!(made.changes[0], "Copied \"Fill\" to \"Lead\", bars 5 to 6");
     assert_eq!(made.changes.len(), 2, "and a line for the clip it splits: {:?}", made.changes);
+    assert!(made.changes[1].contains("\"Riff\""), "the cut line names the clip it splits: {}", made.changes[1]);
     let p = band.session.project();
     assert_eq!(placed(p, band.lead)[1].1, BAR_5);
     assert_eq!(placed(p, band.bass), vec![(band.fill, BAR_5, TWO_BARS)]);

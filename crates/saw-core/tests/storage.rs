@@ -159,12 +159,13 @@ fn the_undo_history_and_an_open_proposal_are_not_saved() {
 
 #[test]
 fn a_file_from_a_newer_version_is_refused_as_such_whatever_else_it_holds() {
+    let newer = NEWEST_PROJECT_VERSION + 1;
     let mut file = saved();
-    file["version"] = json!(4);
+    file["version"] = json!(newer);
     file["tempo_bpm"] = json!("fast");
     assert_eq!(
         refusal(&file),
-        "it was made by a newer version of SAW (file format 4; this version reads up to 3)"
+        format!("it was made by a newer version of SAW (file format {newer}; this version reads up to {NEWEST_PROJECT_VERSION})")
     );
 }
 

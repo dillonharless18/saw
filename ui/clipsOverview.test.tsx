@@ -1,8 +1,9 @@
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import type { ProjectView } from "./bridge";
+import { overviewBlock as inOverviewOf } from "./testing/clipsOverview";
 import { blockNamed, blocksInTheStrip } from "./testing/clipStrip";
 import { clipOverBars, createFakeBridge, emptyProject, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
@@ -25,9 +26,6 @@ const song: ProjectView = {
   ],
 };
 
-const inOverviewOf = (track: string, clip: string) =>
-  within(screen.getByRole("list", { name: `${track}: clips` })).getByRole("button", { name: new RegExp(`^${clip},`) });
-
 async function clickInOverview(track: string, clip: string) {
   await act(async () => {
     fireEvent.click(inOverviewOf(track, clip));
@@ -36,7 +34,11 @@ async function clickInOverview(track: string, clip: string) {
 
 const trackShowing = () => screen.getByRole("navigation", { name: "Tracks" }).querySelector("[aria-current='true'].track")?.textContent;
 const stripNames = () => blocksInTheStrip().map((block) => block.getAttribute("aria-label"));
-const selectedInStrip = () => blocksInTheStrip().filter((block) => block.getAttribute("aria-current") === "true").map((block) => block.getAttribute("aria-label"));
+const isSelected = (block: HTMLElement) => block.getAttribute("aria-current") === "true";
+const selectedInStrip = () =>
+  blocksInTheStrip()
+    .filter(isSelected)
+    .map((block) => block.getAttribute("aria-label"));
 
 describe("the clips overview in the track list", () => {
   it("shows another track in the editor with the clicked clip selected", async () => {

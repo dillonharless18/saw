@@ -117,7 +117,8 @@ describe("the block of a clip a proposal would make", () => {
 });
 
 describe("a clip's block in the overview", () => {
-  const PERCENT_PER_BAR = 100 / 8;
+  const WHOLE_PROJECT_IN_PERCENT = 100;
+  const PERCENT_PER_BAR = WHOLE_PROJECT_IN_PERCENT / (LENGTH / BAR);
 
   it("spans the share of the whole project that its bars take", () => {
     expect(overviewBlocks([clip(1, 1, 2), clip(2, 5, 4)], LENGTH, BAR)).toEqual([

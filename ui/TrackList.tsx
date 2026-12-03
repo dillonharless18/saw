@@ -8,7 +8,6 @@ import {
   type Sound,
   type SoundView,
   type Tick,
-  type TrackId,
   type TrackSetting,
   type TrackView,
 } from "./bridge";
@@ -29,7 +28,7 @@ export interface TrackListProps {
   ticksPerBar: number;
   selectedClip: ClipId | null;
   onShow(trackId: number): void;
-  onShowClip(trackId: TrackId, clip: ClipId): void;
+  onShowClip(trackId: number, clip: ClipId): void;
   onAdd(sound: Sound): void;
   onRename(trackId: number, name: string): Promise<boolean>;
   onDuplicate(trackId: number): void;

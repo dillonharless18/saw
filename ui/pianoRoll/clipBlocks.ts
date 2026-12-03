@@ -1,4 +1,4 @@
-import type { ClipId, ClipView } from "../bridge";
+import type { ClipId, ClipView, Tick } from "../bridge";
 import { overlap, tickSpan, type TickRange, type TimeAxis } from "./geometry";
 import { barOf, barsText } from "./noteText";
 
@@ -44,7 +44,7 @@ export function clipBlocks(clips: readonly ClipView[], view: TimeAxis, ticksPerB
 
 const WHOLE_IN_PERCENT = 100;
 
-export const overviewBlocks = (clips: readonly ClipView[], lengthTicks: number, ticksPerBar: number): ClipBlock[] =>
+export const overviewBlocks = (clips: readonly ClipView[], lengthTicks: Tick, ticksPerBar: number): ClipBlock[] =>
   clipBlocks(clips, { startTick: 0, endTick: lengthTicks, width: WHOLE_IN_PERCENT }, ticksPerBar);
 
 export const drawnBlock = (drawn: TickRange, view: TimeAxis, ticksPerBar: number): DrawnBlock | null =>

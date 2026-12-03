@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { overviewBlock as blockIn, overviewOf } from "./testing/clipsOverview";
 import { clipOverBars, emptyProject, REST_VOLUME, SOUNDS, track } from "./testing/fakeBridge";
 import { TrackList, type TrackListProps } from "./TrackList";
 
@@ -308,8 +309,6 @@ describe("a track's clips overview", () => {
       track(BASS, "Bass", { sound: "bass", clips: [clipOverBars(BASSLINE, "Bassline", 3, 2, BAR)] }),
     ],
   };
-  const overviewOf = (name: string) => within(screen.getByRole("list", { name: `${name}: clips` }));
-  const blockIn = (track: string, clip: string) => overviewOf(track).getByRole("button", { name: new RegExp(`^${clip},`) });
   const placeOf = (block: HTMLElement) => ({ left: block.parentElement?.style.left, width: block.parentElement?.style.width });
 
   it("shows each row's clips at their share of the whole project", () => {

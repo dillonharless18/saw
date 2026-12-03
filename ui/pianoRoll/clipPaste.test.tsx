@@ -49,6 +49,15 @@ const pastedOnTheLead = onBars(
   [1],
 );
 
+const pastedOnTheSynth = onBars(
+  [
+    track(SYNTH, "Synth", { clips: [fill, clipOverBars(COPY, "Fill", 5, 2, BAR)] }),
+    track(LEAD, "Lead", { clips: [] }),
+    track(DRUMS, "Drums", { sound: "drums", clips: [] }),
+  ],
+  [1],
+);
+
 async function renderApp(scripts: Script[] = []) {
   const bridge = createFakeBridge(fillOnTheSynth);
   const provider = createScriptedProvider(...scripts);
@@ -124,6 +133,18 @@ describe("copying and pasting a clip with ⌘C and ⌘V", () => {
     expect(screen.getByText("Could not paste the clip: the clip copied is no longer in the project")).toBeTruthy();
   });
 
+  it("says so when it would land on itself, sending nothing", async () => {
+    const { bridge } = await renderApp();
+    await pressBlock("Fill");
+    await pressCommand("c");
+    await movePlayhead(bridge, startOfBar(1) + BAR / 2);
+
+    await pressCommand("v");
+
+    expect(sentOfType(bridge, "duplicateClip")).toEqual([]);
+    expect(screen.getByText("Could not paste the clip: it would land on itself; move the playhead to another bar")).toBeTruthy();
+  });
+
   it("is let go when notes are copied after it, so ⌘V pastes the notes", async () => {
     const { bridge, canvas } = await renderApp();
     await pressBlock("Fill");
@@ -160,7 +181,7 @@ describe("pasting a clip with a proposal open", () => {
     const card = await openBarOneProposal(user);
     bridge.respond = () => {
       bridge.setOpenProposalAside("handEdit");
-      return { project: pastedOnTheLead, notes: [] };
+      return { project: pastedOnTheSynth, notes: [] };
     };
     await pressBlock("Fill");
     await pressCommand("c");

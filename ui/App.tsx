@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { keyOutcome, runKeyAction, type KeyHandlers } from "./appKeys";
-import { clipOnTrack, clipsOf, emptyClipOver, isPlaced, noteStep, oneEditOfNotes, splitAtThePlayhead } from "./clipCommands";
+import { clipOnTrack, clipsOf, emptyClipOver, noteStep, oneEditOfNotes, splitAtThePlayhead } from "./clipCommands";
 import {
   anyStartsFrom,
   barsInViewText,
@@ -67,7 +67,7 @@ import {
   type PlacedNote,
 } from "./pianoRoll/editing";
 import { edgeCrossed, edgeCrossedWords, PAST_THE_PROJECT_END, type Span } from "./pianoRoll/clipRoom";
-import { copyMade, duplicateAfter, pastedAt } from "./pianoRoll/clipDuplicate";
+import { copyMade, duplicateAfter, pasteOf } from "./pianoRoll/clipDuplicate";
 import { clipNudge, type NudgeWay } from "./pianoRoll/clipMove";
 import { tracksToSendTo } from "./pianoRoll/clipToTrack";
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
@@ -113,7 +113,6 @@ const CLIP_NOT_MOVED = "Could not move the clip";
 const CLIP_NOT_COPIED = "Could not copy the clip";
 const CLIP_NOT_DUPLICATED = "Could not duplicate the clip";
 const CLIP_NOT_PASTED = "Could not paste the clip";
-const CLIP_COPIED_IS_GONE = "the clip copied is no longer in the project";
 const CLIP_NOT_RESIZED = "Could not resize the clip";
 const CLIP_NOT_MADE = "Could not make the clip";
 const NOTE_NOT_ADDED = "Could not add the note";
@@ -857,8 +856,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     const { whole, shownTrack: onTrack } = latest.current;
     const held = clipboard.current;
     if (!whole || onTrack === null || held.holds !== "clip") return;
-    if (!isPlaced(whole, held.clipId)) return setNotice(`${CLIP_NOT_PASTED}: ${CLIP_COPIED_IS_GONE}`);
-    const copy = pastedAt(held.clipId, latestPlayhead.current, whole.ticksPerBar, onTrack);
+    const copy = pasteOf(whole, held.clipId, latestPlayhead.current, onTrack);
+    if (copy.type === "refused") return setNotice(`${CLIP_NOT_PASTED}: ${copy.why}`);
     const clipsBefore = clipsOf(whole, onTrack);
     showOrSay(handStep(commandStep(copy)), CLIP_NOT_PASTED, (made) => {
       const pasted = copyMade(clipsBefore, clipsOf(made.project, onTrack), copy.startTick);

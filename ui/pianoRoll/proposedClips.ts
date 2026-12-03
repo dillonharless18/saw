@@ -1,9 +1,8 @@
 import type { ClipView, ProposalPart } from "../bridge";
 import { gapsBetween } from "./clipBlocks";
-import { overlap, type TickRange } from "./geometry";
+import { barLineAtOrBefore, overlap, type TickRange } from "./geometry";
 
 const barLineAtOrAfter = (tick: number, ticksPerBar: number) => Math.ceil(tick / ticksPerBar) * ticksPerBar;
-const barLineAtOrBefore = (tick: number, ticksPerBar: number) => Math.floor(tick / ticksPerBar) * ticksPerBar;
 
 function wholeBarsWithin({ startTick, endTick }: TickRange, ticksPerBar: number): TickRange | null {
   const whole = { startTick: barLineAtOrAfter(startTick, ticksPerBar), endTick: barLineAtOrBefore(endTick, ticksPerBar) };

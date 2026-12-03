@@ -340,3 +340,5 @@ export function overlap(a: TickRange, b: TickRange): TickRange | null {
 export function reachableTick(tick: number, cycle: TickRange): number {
   return tick < cycle.endTick ? tick : cycle.startTick;
 }
+
+export const barLineAtOrBefore = (tick: number, ticksPerBar: number) => Math.floor(tick / ticksPerBar) * ticksPerBar;

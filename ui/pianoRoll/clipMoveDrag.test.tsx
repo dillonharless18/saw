@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ProjectView } from "../bridge";
-import { expectSetAsideByAnEdit, openBarOneProposal, PROPOSES_BAR_1 } from "../testing/barOneProposal";
+import { expectSetAsideByAnEdit, openBarOneProposal, PROPOSES_BAR_1, respondSettingTheProposalAside } from "../testing/barOneProposal";
 import { blockNamed, blocksInTheStrip, letGoAt, moveThePointerTo, pressInTheStrip } from "../testing/clipStrip";
 import { answerDiscardPrompt, discardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/fakeBridge";
@@ -201,10 +201,7 @@ describe("moving a clip by hand with a proposal open", () => {
   it("makes the move on Discard proposal, and the proposal's card offers Bring back", async () => {
     const { bridge, user } = await renderApp(PROPOSES_BAR_1);
     const card = await openBarOneProposal(user);
-    bridge.respond = () => {
-      bridge.setOpenProposalAside("handEdit");
-      return { project: chorusMovedToBar3, notes: [] };
-    };
+    respondSettingTheProposalAside(bridge, chorusMovedToBar3);
 
     await dragTheChorusBy(NOT_QUITE_TWO_BARS_LEFT);
     await answerDiscardPrompt(user, "Discard proposal");

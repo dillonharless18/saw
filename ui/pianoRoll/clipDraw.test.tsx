@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { EditCommand, ProjectView } from "../bridge";
-import { expectSetAsideByAnEdit, openBarOneProposal, PROPOSES_BAR_1 } from "../testing/barOneProposal";
-import { blockNamed, blocksInTheStrip, letGoAt, moveThePointerTo, pressInTheStrip } from "../testing/clipStrip";
+import { expectSetAsideByAnEdit, openBarOneProposal, PROPOSES_BAR_1, respondSettingTheProposalAside } from "../testing/barOneProposal";
+import { blockNamed, blocksInTheStrip, letGoAt, moveThePointerTo, pressInTheStrip, dragInTheStrip } from "../testing/clipStrip";
 import { answerDiscardPrompt, discardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
@@ -163,9 +163,7 @@ describe("drawing an empty clip across the strip", () => {
   it("moves a block, rather than drawing, when the drag starts on it", async () => {
     const { bridge } = await renderApp();
 
-    await pressInTheStrip(blockNamed("Chorus"), IN_THE_CHORUS);
-    await moveThePointerTo(IN_THE_CHORUS - 4 * PX_PER_BAR);
-    await letGoAt(IN_THE_CHORUS - 4 * PX_PER_BAR);
+    await dragInTheStrip(blockNamed("Chorus"), IN_THE_CHORUS, IN_THE_CHORUS - 4 * PX_PER_BAR);
 
     expect(bridge.commands).toEqual([{ type: "moveClip", clipId: CHORUS, startTick: 8 * BAR }]);
   });
@@ -212,10 +210,7 @@ describe("drawing an empty clip with a proposal open", () => {
   it("makes the clip on Discard proposal, and the proposal's card offers Bring back", async () => {
     const { bridge, user } = await renderApp(PROPOSES_BAR_1);
     const card = await openBarOneProposal(user);
-    bridge.respond = () => {
-      bridge.setOpenProposalAside("handEdit");
-      return { project: withAnEmptyClipOverBars9To12, notes: [] };
-    };
+    respondSettingTheProposalAside(bridge, withAnEmptyClipOverBars9To12);
 
     await drawFrom(inBar(9), inBar(12));
     await answerDiscardPrompt(user, "Discard proposal");

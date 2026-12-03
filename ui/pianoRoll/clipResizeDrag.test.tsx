@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ProjectView } from "../bridge";
-import { expectSetAsideByAnEdit, openBarOneProposal, PROPOSES_BAR_1 } from "../testing/barOneProposal";
-import { blockNamed, letGoAt, moveThePointerTo, pressInTheStrip } from "../testing/clipStrip";
+import { expectSetAsideByAnEdit, openBarOneProposal, PROPOSES_BAR_1, respondSettingTheProposalAside } from "../testing/barOneProposal";
+import { blockNamed, letGoAt, moveThePointerTo, pressInTheStrip, dragInTheStrip } from "../testing/clipStrip";
 import { answerDiscardPrompt, discardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
@@ -57,9 +57,7 @@ async function renderApp(scripts: Script[] = []) {
 }
 
 async function dragTheVersesEndBy(travel: number) {
-  await pressInTheStrip(endHandleOf("Verse"), AT_THE_VERSES_END);
-  await moveThePointerTo(AT_THE_VERSES_END + travel);
-  await letGoAt(AT_THE_VERSES_END + travel);
+  await dragInTheStrip(endHandleOf("Verse"), AT_THE_VERSES_END, AT_THE_VERSES_END + travel);
 }
 
 describe("resizing a clip by dragging its end", () => {
@@ -129,9 +127,7 @@ describe("resizing a clip by dragging its end", () => {
   it("still moves the clip when the body is dragged", async () => {
     const { bridge } = await renderApp();
 
-    await pressInTheStrip(blockNamed("Verse"), IN_THE_VERSE);
-    await moveThePointerTo(IN_THE_VERSE + PX_PER_BAR);
-    await letGoAt(IN_THE_VERSE + PX_PER_BAR);
+    await dragInTheStrip(blockNamed("Verse"), IN_THE_VERSE, IN_THE_VERSE + PX_PER_BAR);
 
     expect(bridge.commands).toEqual([{ type: "moveClip", clipId: VERSE, startTick: BAR }]);
   });
@@ -149,9 +145,7 @@ describe("resizing a clip by dragging its end", () => {
 });
 
 async function dragTheChorusStartBy(travel: number) {
-  await pressInTheStrip(startHandleOf("Chorus"), AT_THE_CHORUS_START);
-  await moveThePointerTo(AT_THE_CHORUS_START + travel);
-  await letGoAt(AT_THE_CHORUS_START + travel);
+  await dragInTheStrip(startHandleOf("Chorus"), AT_THE_CHORUS_START, AT_THE_CHORUS_START + travel);
 }
 
 describe("trimming a clip's start by dragging its left edge", () => {
@@ -245,10 +239,7 @@ describe("resizing a clip by hand with a proposal open", () => {
   it("makes the resize on Discard proposal, and the proposal's card offers Bring back", async () => {
     const { bridge, user } = await renderApp(PROPOSES_BAR_1);
     const card = await openBarOneProposal(user);
-    bridge.respond = () => {
-      bridge.setOpenProposalAside("handEdit");
-      return { project: verseLengthenedTo4Bars, notes: [] };
-    };
+    respondSettingTheProposalAside(bridge, verseLengthenedTo4Bars);
 
     await dragTheVersesEndBy(NOT_QUITE_TWO_BARS_LATER);
     await answerDiscardPrompt(user, "Discard proposal");
@@ -275,10 +266,7 @@ describe("trimming a clip's start by hand with a proposal open", () => {
   it("makes the trim on Discard proposal, and the proposal's card offers Bring back", async () => {
     const { bridge, user } = await renderApp(PROPOSES_BAR_1);
     const card = await openBarOneProposal(user);
-    bridge.respond = () => {
-      bridge.setOpenProposalAside("handEdit");
-      return { project: chorusTrimmedToBar6(), notes: [] };
-    };
+    respondSettingTheProposalAside(bridge, chorusTrimmedToBar6());
 
     await dragTheChorusStartBy(0.7 * PX_PER_BAR);
     await answerDiscardPrompt(user, "Discard proposal");

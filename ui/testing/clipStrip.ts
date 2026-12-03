@@ -31,3 +31,9 @@ export async function letGoAt(clientX: number) {
     fireEvent.mouseUp(window, { button: 0, clientX, clientY: IN_THE_STRIP_Y });
   });
 }
+
+export async function dragInTheStrip(target: Element, fromX: number, toX: number) {
+  await pressInTheStrip(target, fromX);
+  await moveThePointerTo(toX);
+  await letGoAt(toX);
+}

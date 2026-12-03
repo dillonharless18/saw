@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import type { ProjectView } from "./bridge";
-import { letGoAt, moveThePointerTo, pressInTheStrip } from "./testing/clipStrip";
+import { dragInTheStrip } from "./testing/clipStrip";
 import { createFakeBridge, emptyProject, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
 import { click, GUTTER, onLow, pressKey, project, useFixedRollSize } from "./testing/rollFixture";
@@ -63,9 +63,7 @@ describe("an audio track", () => {
     await user.click(within(trackList()).getByRole("button", { name: "Vocals" }));
     const [from, to] = [GUTTER + PX_PER_BAR / 2, GUTTER + 2.5 * PX_PER_BAR];
 
-    await pressInTheStrip(theStrip(), from);
-    await moveThePointerTo(to);
-    await letGoAt(to);
+    await dragInTheStrip(theStrip(), from, to);
 
     expect(bridge.commands).toEqual([]);
     expect(blocks()).toEqual([]);

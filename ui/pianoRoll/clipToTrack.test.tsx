@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import { AUDIO, type ProjectView } from "../bridge";
-import { expectSetAsideByAnEdit, openBarOneProposal, PROPOSES_BAR_1 } from "../testing/barOneProposal";
+import { expectSetAsideByAnEdit, openBarOneProposal, PROPOSES_BAR_1, respondSettingTheProposalAside } from "../testing/barOneProposal";
 import { blockNamed } from "../testing/clipStrip";
 import { answerDiscardPrompt, discardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/fakeBridge";
@@ -139,10 +139,7 @@ describe("moving a clip to another track by hand with a proposal open", () => {
   it("makes the move on Discard proposal, and the proposal's card offers Bring back", async () => {
     const { bridge, user } = await renderApp(fillOnTheSynth, PROPOSES_BAR_1);
     const card = await openBarOneProposal(user);
-    bridge.respond = () => {
-      bridge.setOpenProposalAside("handEdit");
-      return { project: fillOnTheLead, notes: [] };
-    };
+    respondSettingTheProposalAside(bridge, fillOnTheLead);
 
     await chooseMoveToTrack(user);
     await user.click(menuItem("Move to track", "Lead"));
@@ -219,10 +216,7 @@ describe("copying a clip to another track by hand with a proposal open", () => {
   it("makes the copy on Discard proposal, and the proposal's card offers Bring back", async () => {
     const { bridge, user } = await renderApp(fillOnTheSynth, PROPOSES_BAR_1);
     const card = await openBarOneProposal(user);
-    bridge.respond = () => {
-      bridge.setOpenProposalAside("handEdit");
-      return { project: fillOnBoth, notes: [] };
-    };
+    respondSettingTheProposalAside(bridge, fillOnBoth);
 
     await chooseCopyToTrack(user);
     await user.click(menuItem("Copy to track", "Lead"));

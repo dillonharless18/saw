@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ProjectView } from "../bridge";
-import { expectSetAsideByAnEdit, openBarOneProposal, PROPOSES_BAR_1 } from "../testing/barOneProposal";
+import { expectSetAsideByAnEdit, openBarOneProposal, PROPOSES_BAR_1, respondSettingTheProposalAside } from "../testing/barOneProposal";
 import { blocksInTheStrip, pressBlock } from "../testing/clipStrip";
 import { answerDiscardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, track } from "../testing/fakeBridge";
@@ -108,10 +108,7 @@ describe("splitting a clip by hand with a proposal open", () => {
   it("asks first, sends the split through the gate on Discard proposal, and the proposal the core sets aside offers Bring back on its card", async () => {
     const { bridge, user } = await renderApp(oneVerse, PROPOSES_BAR_1);
     const card = await openBarOneProposal(user);
-    bridge.respond = () => {
-      bridge.setOpenProposalAside("handEdit");
-      return { project: splitInTwo, notes: [] };
-    };
+    respondSettingTheProposalAside(bridge, splitInTwo);
     await pressBlock("Verse");
     await playheadAt(bridge, INSIDE_BAR_3);
 

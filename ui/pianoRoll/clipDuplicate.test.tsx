@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ProjectView } from "../bridge";
-import { expectSetAsideByAnEdit, openBarOneProposal, PROPOSES_BAR_1 } from "../testing/barOneProposal";
+import { expectSetAsideByAnEdit, openBarOneProposal, PROPOSES_BAR_1, respondSettingTheProposalAside } from "../testing/barOneProposal";
 import { blocksInTheStrip, pressBlock } from "../testing/clipStrip";
 import { answerDiscardPrompt, discardPrompt } from "../testing/discardPrompt";
 import { clipOverBars, createFakeBridge, track } from "../testing/fakeBridge";
@@ -119,10 +119,7 @@ describe("duplicating a clip with a proposal open", () => {
   it("makes the copy on Discard proposal, and the proposal's card offers Bring back", async () => {
     const { bridge, user } = await renderApp(PROPOSES_BAR_1);
     const card = await openBarOneProposal(user);
-    bridge.respond = () => {
-      bridge.setOpenProposalAside("handEdit");
-      return { project: withCopyOfTheChorus, notes: [] };
-    };
+    respondSettingTheProposalAside(bridge, withCopyOfTheChorus);
     await pressBlock("Chorus");
 
     await pressDuplicate();

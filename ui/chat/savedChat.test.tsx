@@ -117,6 +117,7 @@ describe("saving the conversation", () => {
       from: "claude",
       text: "I rewrote bar 1.",
       proposal: { outcome: "setaside", id: 1 },
+      steps: ["Wrote Synth, bar 1"],
     }));
     expect(bridge.keptIn[SONG].setAside.map(({ id, why }) => ({ id, why }))).toEqual([{ id: 1, why: "saved" }]);
     expect(screen.getByRole("button", { name: "Accept" })).toBeTruthy();

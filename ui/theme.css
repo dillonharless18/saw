@@ -190,6 +190,22 @@ button:disabled {
   display: none;
 }
 
+.chat-steps {
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: 0.9em;
+  white-space: normal;
+}
+
+.chat-steps summary {
+  cursor: pointer;
+}
+
+.chat-steps ol {
+  margin: 4px 0 0;
+  padding-left: 22px;
+}
+
 .chat-status {
   display: flex;
   align-items: center;

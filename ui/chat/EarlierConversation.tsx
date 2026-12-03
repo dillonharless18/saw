@@ -3,6 +3,7 @@ import { memo } from "react";
 import type { KindOfChangeView, PastProposal, SavedChatEntry, SetAsideView } from "../bridge";
 import { closedCardOf, howAccepted, NOT_KEPT, pastStanding, type ClosedCard, type KeptCards } from "./entries";
 import { NO_ANSWERS, nothing, ProposalCard } from "./ProposalCard";
+import { StepList } from "./ChatParts";
 import { SettingsCard } from "./SettingsCard";
 
 export interface KeptFromEarlier extends KeptCards {
@@ -40,6 +41,7 @@ function EarlierEntry({ entry, kinds, kept }: EarlierEntryProps) {
       {entry.settings?.map((change, index) => (
         <SettingsCard key={index} change={change} standing={pastStanding(change)} onUndo={nothing} />
       ))}
+      <StepList steps={entry.steps} />
     </div>
   );
 }

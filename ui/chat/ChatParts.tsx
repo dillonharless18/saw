@@ -1,5 +1,7 @@
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 
+import { stepsSummary } from "./stepList";
+
 interface ChatHeaderProps {
   canClear: boolean;
   keyReady: boolean;
@@ -133,6 +135,20 @@ export function LiveReply({ text, children }: { text: string; children: ReactNod
       {text}
       {children}
     </div>
+  );
+}
+
+export function StepList({ steps }: { steps: readonly string[] | undefined }) {
+  if (!steps || steps.length === 0) return null;
+  return (
+    <details className="chat-steps" aria-label="Steps Claude took">
+      <summary>{stepsSummary(steps)}</summary>
+      <ol>
+        {steps.map((step, place) => (
+          <li key={place}>{step}</li>
+        ))}
+      </ol>
+    </details>
   );
 }
 

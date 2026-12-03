@@ -7,6 +7,7 @@ export interface Said {
   from: "claude" | "notice";
   text: string;
   offersCarryOn?: boolean;
+  steps?: string[];
 }
 
 export const STOPPED_NOTICE = "You stopped this reply.";

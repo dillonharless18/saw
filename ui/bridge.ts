@@ -187,6 +187,7 @@ export interface SavedChatEntry {
   text: string;
   proposal?: PastProposal;
   settings?: PastSettingsChange[];
+  steps?: string[];
 }
 
 export type PastProposal =

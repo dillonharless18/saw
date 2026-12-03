@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ToolCall } from "../model/provider";
-import { describeToolCall } from "./toolActivity";
+import { describeToolCall, stepDone } from "./toolActivity";
 
 const call = (name: string, input: unknown): ToolCall => ({ id: "t1", name, input });
 
@@ -115,5 +115,32 @@ describe("what the panel says Claude is doing while a tool runs", () => {
 
   it("describes a call that came with no input", () => {
     expect(describeToolCall(call("set_project", null))).toBe("Changing the project…");
+  });
+});
+
+describe("what the step list says Claude did", () => {
+  it.each([
+    [call("read_region", { start_bar: 1, end_bar: 4 }), "Read bars 1 to 4"],
+    [call("write_notes", { track: "Drums", start_bar: 1, end_bar: 16, notes: "" }), "Wrote Drums, bars 1 to 16"],
+    [call("transform_notes", { target: "selection" }), "Changed the selected notes"],
+    [call("copy_bars", { track: "Bass", every_track: false, from_start_bar: 1, from_end_bar: 4, to_start_bar: 5, times: 1 }), "Copied bars 1 to 4 of Bass to bar 5"],
+    [call("set_project", {}), "Changed the project"],
+    [call("change_track", { operation: "add", sound: "bass", name: "" }), "Added a bass track"],
+    [call("change_track", { operation: "duplicate", track: "Keys" }), "Duplicated Keys"],
+    [call("change_track", { operation: "rename", track: "Keys", name: "Piano" }), "Renamed Keys to Piano"],
+    [call("change_track", { operation: "delete", track: "Keys" }), "Deleted Keys"],
+    [call("change_track", { operation: "set_glide", track: "Bass" }), "Set the glide on Bass"],
+    [call("change_clip", { operation: "split", track: "Bass", bar: 5 }), "Split the Bass clip at bar 5"],
+    [call("change_clip", { operation: "move", track: "Bass", bar: 5, to_bar: 9, to_track: "" }), "Moved the Bass clip in bar 5 to bar 9"],
+    [call("change_clip", { operation: "resize", track: "Bass", bar: 5, start_bar: 5, end_bar: 8 }), "Resized the Bass clip in bar 5 to bars 5 to 8"],
+    [call("change_clip", { operation: "create", track: "Bass", start_bar: 1, end_bar: 4 }), "Made a Bass clip over bars 1 to 4"],
+    [call("mix_track", { track: "Bass" }), "Set how Bass is heard"],
+    [call("set_view", {}), "Changed the view"],
+    [call("pick_variation", { variation: 2, track: "" }), "Picked variation 2"],
+    [call("set_aside_proposals", { operation: "bring_back" }), "Brought back a proposal set aside"],
+    [call("set_aside_proposals", { operation: "list" }), "Looked at the proposals set aside"],
+    [call("hum", {}), "Used hum"],
+  ])("says %j was done", (done, words) => {
+    expect(stepDone(done)).toBe(words);
   });
 });

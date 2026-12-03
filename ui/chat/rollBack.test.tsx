@@ -41,7 +41,7 @@ const ASKED = "rewrite bar 1";
 const REWROTE = "I rewrote bar 1.";
 const proposedAndSaved: SavedChatEntry[] = [
   { from: "user", text: ASKED },
-  { from: "claude", text: REWROTE, proposal: { outcome: "setaside", id: 1 } },
+  { from: "claude", text: REWROTE, proposal: { outcome: "setaside", id: 1 }, steps: ["Wrote Synth, bar 1"] },
 ];
 
 function inSongWhereAcceptingEdits(bridge: Fake) {

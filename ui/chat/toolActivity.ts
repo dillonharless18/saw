@@ -4,6 +4,7 @@ type ToolInput = Record<string, unknown>;
 
 interface Verb {
   doing: string;
+  done: string;
 }
 
 interface Step {
@@ -13,25 +14,25 @@ interface Step {
 
 type Describe = (input: ToolInput) => Step;
 
-const verb = (doing: string): Verb => ({ doing });
+const verb = (doing: string, done: string): Verb => ({ doing, done });
 
-const READING = verb("Reading");
-const WRITING = verb("Writing");
-const CHANGING = verb("Changing");
-const COPYING = verb("Copying");
-const ADDING = verb("Adding");
-const DUPLICATING = verb("Duplicating");
-const RENAMING = verb("Renaming");
-const DELETING = verb("Deleting");
-const SETTING = verb("Setting");
-const SPLITTING = verb("Splitting");
-const MOVING = verb("Moving");
-const RESIZING = verb("Resizing");
-const MAKING = verb("Making");
-const PICKING = verb("Picking");
-const BRINGING_BACK = verb("Bringing back");
-const LOOKING = verb("Looking");
-const USING = verb("Using");
+const READING = verb("Reading", "Read");
+const WRITING = verb("Writing", "Wrote");
+const CHANGING = verb("Changing", "Changed");
+const COPYING = verb("Copying", "Copied");
+const ADDING = verb("Adding", "Added");
+const DUPLICATING = verb("Duplicating", "Duplicated");
+const RENAMING = verb("Renaming", "Renamed");
+const DELETING = verb("Deleting", "Deleted");
+const SETTING = verb("Setting", "Set");
+const SPLITTING = verb("Splitting", "Split");
+const MOVING = verb("Moving", "Moved");
+const RESIZING = verb("Resizing", "Resized");
+const MAKING = verb("Making", "Made");
+const PICKING = verb("Picking", "Picked");
+const BRINGING_BACK = verb("Bringing back", "Brought back");
+const LOOKING = verb("Looking", "Looked");
+const USING = verb("Using", "Used");
 
 const step = (verb: Verb, what: string): Step => ({ verb, what });
 
@@ -111,4 +112,9 @@ function stepOf(call: ToolCall): Step {
 export function describeToolCall(call: ToolCall): string {
   const { verb, what } = stepOf(call);
   return `${verb.doing} ${what}…`;
+}
+
+export function stepDone(call: ToolCall): string {
+  const { verb, what } = stepOf(call);
+  return `${verb.done} ${what}`;
 }

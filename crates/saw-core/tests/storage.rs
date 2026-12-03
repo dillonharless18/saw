@@ -74,7 +74,7 @@ fn song_folder(test: &str) -> PathBuf {
 }
 
 fn says(from: storage::Speaker, text: &str) -> storage::ChatEntry {
-    storage::ChatEntry { from, text: text.to_string(), proposal: None, settings: Vec::new() }
+    storage::ChatEntry { from, text: text.to_string(), proposal: None, settings: Vec::new(), steps: Vec::new() }
 }
 
 fn file_names_in(folder: &Path) -> Vec<String> {
@@ -700,6 +700,47 @@ mod chat {
 
         assert!(fs::read_to_string(folder.join("chat.json")).unwrap().contains("\"summary\": \"Eighth-note roots, low under the chords.\""));
         assert_eq!(storage::open_chat(&folder).unwrap().entries, conversation);
+    }
+
+    fn a_reply_that_took_steps() -> ChatEntry {
+        let steps = vec!["Read bars 1 to 4".to_string(), "Wrote Drums, bars 1 to 16".to_string()];
+        ChatEntry { steps, ..says(Speaker::Claude, "Drums are in.") }
+    }
+
+    #[test]
+    fn a_replys_steps_are_saved_and_come_back() {
+        let folder = song_folder("chat-steps");
+        let mut conversation = conversation_with_every_kind_of_entry_and_card();
+        conversation.push(a_reply_that_took_steps());
+
+        storage::save_chat(&folder, &conversation, &[]).unwrap();
+
+        assert!(fs::read_to_string(folder.join("chat.json")).unwrap().contains("\"Wrote Drums, bars 1 to 16\""));
+        assert_eq!(storage::open_chat(&folder).unwrap().entries, conversation);
+    }
+
+    #[test]
+    fn a_chat_saved_before_step_lists_opens_with_none() {
+        let folder = song_folder("chat-before-steps");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("chat.json"), include_str!("fixtures/chat-v2.json")).unwrap();
+
+        let opened = storage::open_chat(&folder).unwrap();
+
+        assert!(!opened.entries.is_empty());
+        assert!(opened.entries.iter().all(|entry| entry.steps.is_empty()));
+    }
+
+    #[test]
+    fn each_step_counts_toward_what_a_chat_file_may_hold() {
+        let folder = song_folder("chat-too-many-steps");
+        let the_entry = 1;
+        let steps_of = |count: usize| vec![ChatEntry { steps: vec![String::new(); count], ..says(Speaker::Claude, "") }];
+        written_by_hand(&folder, &steps_of(storage::MAX_CHAT_ITEMS - the_entry));
+        assert_eq!(storage::open_chat(&folder).unwrap().entries, steps_of(storage::MAX_CHAT_ITEMS - the_entry));
+
+        written_by_hand(&folder, &steps_of(storage::MAX_CHAT_ITEMS - the_entry + 1));
+        assert_eq!(storage::open_chat(&folder).unwrap_err().to_string(), HELD);
     }
 
     #[test]

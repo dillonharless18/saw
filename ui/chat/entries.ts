@@ -36,6 +36,7 @@ export interface Entry extends Cards {
   from: Speaker;
   text: string;
   offersCarryOn?: boolean;
+  steps?: readonly string[];
 }
 
 export interface UnclaimedCards {
@@ -68,6 +69,7 @@ export function savedEntry(entry: Entry, accepted: readonly AcceptedProposal[], 
   if (entry.settings) {
     saved.settings = entry.settings.map(({ step, changes }) => ({ changes, undone: isUndone(step, doneSteps) }));
   }
+  if (entry.steps) saved.steps = [...entry.steps];
   return saved;
 }
 

@@ -1389,6 +1389,8 @@ pub struct ChatEntry {
     pub proposal: Option<PastProposal>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub settings: Vec<PastSettingsChange>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1496,7 +1498,8 @@ pub const MAX_CHAT_ITEMS: usize = 50_000;
 fn items_in(entries: &[ChatEntry]) -> usize {
     let cards_and_changes: usize = entries.iter().flat_map(|e| &e.settings).map(|card| 1 + card.changes.len()).sum();
     let rows_and_kinds: usize = entries.iter().flat_map(|e| &e.proposal).map(rows_and_kinds_in).sum();
-    entries.len() + cards_and_changes + rows_and_kinds
+    let steps: usize = entries.iter().map(|e| e.steps.len()).sum();
+    entries.len() + cards_and_changes + rows_and_kinds + steps
 }
 
 fn rows_and_kinds_in(proposal: &PastProposal) -> usize {

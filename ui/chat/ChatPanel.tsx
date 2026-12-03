@@ -39,7 +39,7 @@ import {
   type SettingsChange,
   whatIsKeptWithTheChat,
 } from "./entries";
-import { ChatHeader, ClearConfirm, DraftBox, EarlierDivider, EmptyHint, KeyForm, LiveReply, StatusLine } from "./ChatParts";
+import { ChatHeader, ClearConfirm, DraftBox, EarlierDivider, EmptyHint, KeyForm, LiveReply, StatusLine, StepList } from "./ChatParts";
 import { EarlierConversation, type KeptFromEarlier } from "./EarlierConversation";
 import { NOTHING_YET, pendingAfter, type Pending } from "./liveReply";
 import { nothing, ProposalCard, type ProposalAnswers } from "./ProposalCard";
@@ -47,7 +47,8 @@ import { SettingsCard } from "./SettingsCard";
 import { draftKey, draftPlaceholder, keepsEnterOutOfTheBox, type DraftKeyAction } from "./draftKeys";
 import { canClear, showsEmptyHint, type PanelState } from "./panelRules";
 import { questionContext } from "./questionContext";
-import { CARRY_ON, failureSaid, outcomeSaid } from "./replyOutcome";
+import { CARRY_ON, failureSaid, outcomeSaid, type Said } from "./replyOutcome";
+import { withSteps } from "./stepList";
 import { useSavedConversation, type ConversationSaved } from "./savedConversation";
 import { SYSTEM_PROMPT, withContext } from "./systemPrompt";
 import { useApiKey } from "./useApiKey";
@@ -122,6 +123,7 @@ function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBac
         />
       )}
       {entry.settings?.map(settingsCard)}
+      <StepList steps={entry.steps} />
       {entry.offersCarryOn && onCarryOn && (
         <button type="button" className="primary" onClick={onCarryOn}>
           Carry on
@@ -192,7 +194,7 @@ export function ChatPanel({
     onWaitingForFirstSave,
   });
   const inFlight = useRef<Reply | null>(null);
-  const shownOfReply = useRef("");
+  const replySoFar = useRef<Pending>(NOTHING_YET);
   const stop = () => inFlight.current?.stop();
   useImperativeHandle(ref, (): ChatHandle => ({ save, stop }), []);
   useEffect(function stopTheReplyWhenThePanelGoes() {
@@ -265,14 +267,14 @@ export function ChatPanel({
     if (list) list.scrollTop = list.scrollHeight;
   }, [entries, pending, earlier]);
 
-  function add(from: Entry["from"], text: string, offersCarryOn = false) {
+  function add(from: Entry["from"], text: string, { offersCarryOn = false, steps }: Pick<Said, "offersCarryOn" | "steps"> = {}) {
     const id = nextId.current++;
     const unclaimed = { written: writtenThisAnswer.current, applied: appliedThisAnswer.current };
     const { cards, left } = claimCards(from, unclaimed, carded.current);
     writtenThisAnswer.current = left.written;
     appliedThisAnswer.current = left.applied;
     if (cards.proposal) carded.current.add(cards.proposal.id);
-    setEntries((all) => [...all, { id, from, text, proposal: cards.proposal, settings: cards.settings, offersCarryOn }]);
+    setEntries((all) => [...all, { id, from, text, proposal: cards.proposal, settings: cards.settings, offersCarryOn, steps }]);
   }
 
   function bringBack(from: number) {
@@ -287,8 +289,7 @@ export function ChatPanel({
   }
 
   function onEvent(event: ChatEvent) {
-    if (event.type === "text") shownOfReply.current += event.delta;
-    else if (event.type === "restart") shownOfReply.current = "";
+    replySoFar.current = pendingAfter(replySoFar.current, event);
     setPending((now) => now && pendingAfter(now, event));
   }
 
@@ -330,7 +331,7 @@ export function ChatPanel({
     appliedThisAnswer.current = [];
     selectedAsked.current = selected;
     add("user", question);
-    shownOfReply.current = "";
+    replySoFar.current = NOTHING_YET;
     setPending(NOTHING_YET);
     try {
       const told = await bridge.chatContext(selectedAsked.current, showing);
@@ -338,10 +339,11 @@ export function ChatPanel({
       const setup = { provider, tools, system: SYSTEM_PROMPT };
       const result = await ask(setup, modelHistory.current, withContext(context, question), onEvent, signal);
       modelHistory.current = result.history;
-      for (const said of outcomeSaid(result.outcome, shownOfReply.current)) add(said.from, said.text, said.offersCarryOn);
+      const { text, steps } = replySoFar.current;
+      for (const said of withSteps(outcomeSaid(result.outcome, text), steps)) add(said.from, said.text, said);
     } catch (error) {
       const failure = failureSaid(error);
-      add("notice", failure.notice);
+      for (const said of withSteps([{ from: "notice", text: failure.notice }], replySoFar.current.steps)) add(said.from, said.text, said);
       if (failure.askForAnotherKey) askForAnotherKey();
     } finally {
       if (stillLatest()) {
@@ -432,6 +434,7 @@ export function ChatPanel({
               <ProposalCard kinds={kindsOfChange} open={proposal} accepted={undefined} {...answers} />
             )}
             {appliedThisAnswer.current.map(settingsCard)}
+            <StepList steps={pending.steps} />
           </LiveReply>
         )}
         {pending && <StatusLine status={pending.status} />}

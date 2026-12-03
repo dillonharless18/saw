@@ -78,6 +78,7 @@ mod tests {
             text: "what is here?".to_string(),
             proposal: None,
             settings: Vec::new(),
+            steps: Vec::new(),
         }]
     }
 

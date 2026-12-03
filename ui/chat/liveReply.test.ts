@@ -21,12 +21,33 @@ describe("what the status line says while Claude works", () => {
 
   it("keeps the status while text streams, and keeps the text through a step", () => {
     const writing = pendingAfter(NOTHING_YET, { type: "text", delta: "On it." });
-    expect(writing).toEqual({ text: "On it.", status: THINKING });
-    expect(pendingAfter(writing, { type: "tool", call: writes })).toEqual({ text: "On it.", status: "Writing Drums, bars 9 to 16…" });
+    expect(writing).toEqual({ text: "On it.", status: THINKING, steps: [] });
+    expect(pendingAfter(writing, { type: "tool", call: writes })).toMatchObject({ text: "On it.", status: "Writing Drums, bars 9 to 16…" });
   });
 
   it("starts over, thinking, when the turn starts over", () => {
-    const working = pendingAfter({ text: "Abandoned", status: THINKING }, { type: "tool", call: writes });
-    expect(pendingAfter(working, { type: "restart" })).toEqual(NOTHING_YET);
+    const working = pendingAfter({ ...NOTHING_YET, text: "Abandoned" }, { type: "tool", call: writes });
+    expect(pendingAfter(working, { type: "restart" })).toMatchObject({ text: "", status: THINKING });
+  });
+});
+
+describe("the steps a reply keeps while Claude works", () => {
+  const reads: ToolCall = { id: "r1", name: "read_region", input: { start_bar: 1, end_bar: 4 } };
+
+  it("has none before anything has run", () => {
+    expect(NOTHING_YET.steps).toEqual([]);
+  });
+
+  it("adds each step as it runs, in the words of what was done", () => {
+    const one = pendingAfter(NOTHING_YET, { type: "tool", call: reads });
+    const two = pendingAfter(pendingAfter(one, { type: "thinking" }), { type: "tool", call: writes });
+    expect(one.steps).toEqual(["Read bars 1 to 4"]);
+    expect(two.steps).toEqual(["Read bars 1 to 4", "Wrote Drums, bars 9 to 16"]);
+  });
+
+  it("keeps the steps through text and a restart, since they ran", () => {
+    const ran = pendingAfter(NOTHING_YET, { type: "tool", call: reads });
+    const restarted = pendingAfter(pendingAfter(ran, { type: "text", delta: "Hm" }), { type: "restart" });
+    expect(restarted).toEqual({ text: "", status: THINKING, steps: ["Read bars 1 to 4"] });
   });
 });

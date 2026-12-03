@@ -206,7 +206,7 @@ describe("when Claude does not answer", () => {
 
     const stopped = `Claude stopped after ${MAX_TOOL_CALLS} steps, before it finished.`;
     await screen.findByText(stopped);
-    expect(said()).toEqual(["go", `${stopped}Carry on`]);
+    expect(said()).toEqual(["go", `${stopped}${MAX_TOOL_CALLS} steps: read bars 1 to 2; read bars 1 to 2…${"Read bars 1 to 2".repeat(MAX_TOOL_CALLS)}Carry on`]);
   });
 
   it("says so when Claude's reply is empty", async () => {

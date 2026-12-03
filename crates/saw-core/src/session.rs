@@ -1357,20 +1357,20 @@ impl Session {
     }
 
     pub fn set_others_shown(&mut self, shown: bool) -> bool {
-        self.end_drag();
-        let changed = self.project.set_others_shown(shown);
-        self.counted_outside_undo(changed)
+        self.set_outside_undo(|project| project.set_others_shown(shown))
     }
 
     pub fn set_record_input(&mut self, input: RecordInput) -> bool {
-        self.end_drag();
-        let changed = self.project.set_record_input(input);
-        self.counted_outside_undo(changed)
+        self.set_outside_undo(|project| project.set_record_input(input))
     }
 
     pub fn set_key_snap(&mut self, on: bool) -> bool {
+        self.set_outside_undo(|project| project.set_key_snap(on))
+    }
+
+    fn set_outside_undo(&mut self, set: impl FnOnce(&mut Project) -> bool) -> bool {
         self.end_drag();
-        let changed = self.project.set_key_snap(on);
+        let changed = set(&mut self.project);
         self.counted_outside_undo(changed)
     }
 

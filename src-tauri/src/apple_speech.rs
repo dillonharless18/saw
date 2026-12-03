@@ -5,7 +5,7 @@ use block2::RcBlock;
 use objc2::AnyThread;
 use objc2::rc::{Retained, autoreleasepool};
 use objc2_avf_audio::{AVAudioFormat, AVAudioPCMBuffer};
-use objc2_foundation::NSError;
+use objc2_foundation::{NSArray, NSError, NSString};
 use objc2_speech::{SFSpeechAudioBufferRecognitionRequest, SFSpeechRecognitionResult, SFSpeechRecognitionTask, SFSpeechRecognizer, SFSpeechRecognizerAuthorizationStatus};
 
 use crate::dictation::{Permission, Recognition, Recognizer, joined_words};
@@ -27,6 +27,7 @@ struct Task {
 struct AppleRecognition {
     recognizer: Retained<SFSpeechRecognizer>,
     format: Retained<AVAudioFormat>,
+    hints: Retained<NSArray<NSString>>,
     task: Task,
     kept: String,
     failed: bool,
@@ -64,12 +65,13 @@ impl Recognizer for AppleSpeech {
         autoreleasepool(|_| recognizer().is_some_and(|recognizer| unsafe { recognizer.isAvailable() && recognizer.supportsOnDeviceRecognition() }))
     }
 
-    fn begin(&mut self, sample_rate: u32) -> Result<Box<dyn Recognition>, String> {
+    fn begin(&mut self, sample_rate: u32, hints: &[String]) -> Result<Box<dyn Recognition>, String> {
         autoreleasepool(|_| {
             let recognizer = recognizer().ok_or("this Mac has no speech recogniser for its language")?;
             let format = unsafe { AVAudioFormat::initStandardFormatWithSampleRate_channels(AVAudioFormat::alloc(), f64::from(sample_rate), 1) }.ok_or("the mic's audio format is not one speech recognition takes")?;
-            let task = Task::on(&recognizer);
-            Ok(Box::new(AppleRecognition { recognizer, format, task, kept: String::new(), failed: false }) as Box<dyn Recognition>)
+            let hints = contextual_strings(hints);
+            let task = Task::on(&recognizer, &hints);
+            Ok(Box::new(AppleRecognition { recognizer, format, hints, task, kept: String::new(), failed: false }) as Box<dyn Recognition>)
         })
     }
 }
@@ -85,18 +87,23 @@ fn result_handler(heard: Arc<Mutex<Heard>>) -> RcBlock<dyn Fn(*mut SFSpeechRecog
     })
 }
 
-fn on_device_request() -> Retained<SFSpeechAudioBufferRecognitionRequest> {
+fn contextual_strings(hints: &[String]) -> Retained<NSArray<NSString>> {
+    NSArray::from_retained_slice(&hints.iter().map(|hint| NSString::from_str(hint)).collect::<Vec<_>>())
+}
+
+fn on_device_request(hints: &NSArray<NSString>) -> Retained<SFSpeechAudioBufferRecognitionRequest> {
     let request = unsafe { SFSpeechAudioBufferRecognitionRequest::new() };
     unsafe {
         request.setShouldReportPartialResults(true);
         request.setRequiresOnDeviceRecognition(true);
+        request.setContextualStrings(hints);
     }
     request
 }
 
 impl Task {
-    fn on(recognizer: &SFSpeechRecognizer) -> Self {
-        let request = on_device_request();
+    fn on(recognizer: &SFSpeechRecognizer, hints: &NSArray<NSString>) -> Self {
+        let request = on_device_request(hints);
         let heard = Arc::new(Mutex::new(Heard::default()));
         let handler = result_handler(Arc::clone(&heard));
         let task = unsafe { recognizer.recognitionTaskWithRequest_resultHandler(&request, &handler) };
@@ -141,7 +148,7 @@ impl AppleRecognition {
         }
         self.kept = joined_words(&self.kept, self.task.words().as_deref()).unwrap_or_default();
         self.task.end();
-        self.task = Task::on(&self.recognizer);
+        self.task = Task::on(&self.recognizer, &self.hints);
         self.failed = !unsafe { self.recognizer.isAvailable() };
     }
 }

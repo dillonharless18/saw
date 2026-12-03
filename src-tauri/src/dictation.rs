@@ -1,3 +1,4 @@
+use saw_core::{PADS, Project, SOUNDS};
 use saw_engine::{Listening, MicState, VoiceInput};
 use serde::Serialize;
 
@@ -10,7 +11,7 @@ pub(crate) enum Permission {
 pub(crate) trait Recognizer: Send {
     fn permission(&mut self) -> Permission;
     fn on_device(&self) -> bool;
-    fn begin(&mut self, sample_rate: u32) -> Result<Box<dyn Recognition>, String>;
+    fn begin(&mut self, sample_rate: u32, hints: &[String]) -> Result<Box<dyn Recognition>, String>;
 }
 
 pub(crate) trait Recognition: Send {
@@ -53,6 +54,33 @@ struct Live {
     listening: Listening,
     recognition: Box<dyn Recognition>,
     told: Option<String>,
+}
+
+const MUSIC_TERMS: [&str; 10] = ["hi-hat", "kick", "snare", "bar", "beat", "chorus", "verse", "major", "minor", "bpm"];
+const NOTE_LETTERS: [&str; 7] = ["A", "B", "C", "D", "E", "F", "G"];
+const ACCIDENTALS: [&str; 2] = ["sharp", "flat"];
+
+fn note_names() -> impl Iterator<Item = String> {
+    NOTE_LETTERS.into_iter().flat_map(|letter| ACCIDENTALS.into_iter().map(move |accidental| format!("{letter} {accidental}")))
+}
+
+fn sound_words() -> impl Iterator<Item = &'static str> {
+    SOUNDS.iter().map(|sound| sound.track_name()).chain(PADS.iter().map(|pad| pad.name()))
+}
+
+pub(crate) fn hint_list<'a>(track_names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let words = track_names.into_iter().map(str::to_string).chain(sound_words().map(str::to_string)).chain(MUSIC_TERMS.map(str::to_string)).chain(note_names());
+    words.fold(Vec::new(), |mut hints: Vec<String>, word| {
+        let word = word.trim();
+        if !word.is_empty() && !hints.iter().any(|hint| hint.eq_ignore_ascii_case(word)) {
+            hints.push(word.to_string());
+        }
+        hints
+    })
+}
+
+pub(crate) fn hints_for(project: &Project) -> Vec<String> {
+    hint_list(project.tracks().iter().map(|track| track.name.as_str()))
 }
 
 pub(crate) fn before_asking(recording: bool, has_a_mic: bool) -> Option<DictationAnswer> {
@@ -99,7 +127,7 @@ impl Dictation {
         self.live.is_some()
     }
 
-    pub(crate) fn start(&mut self, recording: bool) -> Result<DictationAnswer, String> {
+    pub(crate) fn start(&mut self, recording: bool, hints: &[String]) -> Result<DictationAnswer, String> {
         if self.is_listening() {
             return Ok(DictationAnswer::Listening);
         }
@@ -110,7 +138,7 @@ impl Dictation {
             return Ok(refused);
         }
         let listening = self.mic.open()?;
-        let recognition = self.recognizer.begin(listening.info().sample_rate)?;
+        let recognition = self.recognizer.begin(listening.info().sample_rate, hints)?;
         self.live = Some(Live { listening, recognition, told: None });
         Ok(DictationAnswer::Listening)
     }
@@ -150,6 +178,7 @@ pub(crate) mod fake {
         pub(crate) failed: bool,
         pub(crate) begun: usize,
         pub(crate) ended: usize,
+        pub(crate) hints: Vec<String>,
     }
 
     #[derive(Clone)]
@@ -180,6 +209,10 @@ pub(crate) mod fake {
             self.heard.lock().unwrap().ended
         }
 
+        pub(crate) fn hints(&self) -> Vec<String> {
+            self.heard.lock().unwrap().hints.clone()
+        }
+
         pub(crate) fn samples_heard(&self) -> usize {
             self.heard.lock().unwrap().samples
         }
@@ -196,9 +229,10 @@ pub(crate) mod fake {
             self.on_device
         }
 
-        fn begin(&mut self, _sample_rate: u32) -> Result<Box<dyn Recognition>, String> {
+        fn begin(&mut self, _sample_rate: u32, hints: &[String]) -> Result<Box<dyn Recognition>, String> {
             let mut heard = self.heard.lock().unwrap();
             heard.begun += 1;
+            heard.hints = hints.to_vec();
             heard.words = None;
             Ok(Box::new(FakeRecognition(Arc::clone(&self.heard))))
         }
@@ -226,6 +260,8 @@ pub(crate) mod fake {
 #[cfg(test)]
 mod tests {
     use saw_engine::{FakeVoice, InputInfo, Moment, PreparedBlock};
+
+    use saw_core::{Project, SOUNDS, Sound, TimeSignature, TrackKind};
 
     use super::fake::FakeRecognizer;
     use super::*;
@@ -263,7 +299,7 @@ mod tests {
         let recognizer = FakeRecognizer::granted();
         let mut dictation = dictation(&recognizer, speaking());
 
-        assert_eq!(dictation.start(false), Ok(DictationAnswer::Listening));
+        assert_eq!(dictation.start(false, &hints()), Ok(DictationAnswer::Listening));
         recognizer.says("make the");
         let first = dictation.listen();
         recognizer.says("make the bass louder");
@@ -281,7 +317,7 @@ mod tests {
     fn words_already_told_are_not_told_again() {
         let recognizer = FakeRecognizer::granted();
         let mut dictation = dictation(&recognizer, speaking());
-        dictation.start(false).unwrap();
+        dictation.start(false, &hints()).unwrap();
 
         recognizer.says("hello");
         dictation.listen();
@@ -303,7 +339,7 @@ mod tests {
         let recognizer = FakeRecognizer::granted();
         let mut dictation = dictation(&recognizer, speaking());
 
-        assert_eq!(dictation.start(true), Ok(DictationAnswer::Recording));
+        assert_eq!(dictation.start(true, &hints()), Ok(DictationAnswer::Recording));
         assert!(!dictation.is_listening());
         assert_eq!(recognizer.begun(), 0);
     }
@@ -313,7 +349,7 @@ mod tests {
         let recognizer = FakeRecognizer { permission: Permission::Refused, ..FakeRecognizer::granted() };
         let mut dictation = dictation(&recognizer, speaking());
 
-        assert_eq!(dictation.start(false), Ok(DictationAnswer::Refused));
+        assert_eq!(dictation.start(false, &hints()), Ok(DictationAnswer::Refused));
         assert!(!dictation.is_listening());
     }
 
@@ -322,7 +358,7 @@ mod tests {
         let recognizer = FakeRecognizer { on_device: false, ..FakeRecognizer::granted() };
         let mut dictation = dictation(&recognizer, speaking());
 
-        assert_eq!(dictation.start(false), Ok(DictationAnswer::NotOnDevice));
+        assert_eq!(dictation.start(false, &hints()), Ok(DictationAnswer::NotOnDevice));
         assert_eq!(recognizer.begun(), 0);
     }
 
@@ -331,7 +367,7 @@ mod tests {
         let recognizer = FakeRecognizer::granted();
         let mut dictation = dictation(&recognizer, NoMic);
 
-        assert_eq!(dictation.start(false), Ok(DictationAnswer::NoMicrophone));
+        assert_eq!(dictation.start(false, &hints()), Ok(DictationAnswer::NoMicrophone));
         assert_eq!(recognizer.begun(), 0);
     }
 
@@ -340,8 +376,8 @@ mod tests {
         let recognizer = FakeRecognizer::granted();
         let mut dictation = dictation(&recognizer, speaking());
 
-        dictation.start(false).unwrap();
-        assert_eq!(dictation.start(false), Ok(DictationAnswer::Listening));
+        dictation.start(false, &hints()).unwrap();
+        assert_eq!(dictation.start(false, &hints()), Ok(DictationAnswer::Listening));
         assert_eq!(recognizer.begun(), 1);
     }
 
@@ -349,7 +385,7 @@ mod tests {
     fn a_refused_mic_ends_dictation() {
         let recognizer = FakeRecognizer::granted();
         let mut dictation = dictation(&recognizer, mic_hearing(vec![0.0; RATE as usize]));
-        dictation.start(false).unwrap();
+        dictation.start(false, &hints()).unwrap();
 
         assert_eq!(dictation.listen(), Some(Dictated::Ended(DictationEnded::MicRefused)));
         assert!(!dictation.is_listening());
@@ -360,7 +396,7 @@ mod tests {
     fn a_failed_recogniser_ends_dictation() {
         let recognizer = FakeRecognizer::granted();
         let mut dictation = dictation(&recognizer, speaking());
-        dictation.start(false).unwrap();
+        dictation.start(false, &hints()).unwrap();
 
         recognizer.fails();
 
@@ -375,6 +411,47 @@ mod tests {
         assert_eq!(joined_words("make it", None), Some("make it".to_string()));
         assert_eq!(joined_words("make it", Some(" ")), Some("make it".to_string()));
         assert_eq!(joined_words("make it", Some("louder")), Some("make it louder".to_string()));
+    }
+
+    fn hints() -> Vec<String> {
+        vec!["Lead Synth".to_string()]
+    }
+
+    #[test]
+    fn the_hints_hold_every_track_name_the_sounds_and_the_music_terms_once_each() {
+        let hints = hint_list(["Lead Synth", "Piano", "  ", "lead synth", "Hi-Hat"]);
+
+        for word in ["Lead Synth", "Piano", "kick", "closed hat", "hi-hat", "snare", "bar", "beat", "chorus", "verse", "C sharp", "B flat", "major", "minor", "bpm"] {
+            assert!(hints.iter().any(|hint| hint.eq_ignore_ascii_case(word)), "{word} is a hint");
+        }
+        for sound in SOUNDS {
+            assert!(hints.iter().any(|hint| hint.eq_ignore_ascii_case(sound.track_name())), "{} is a hint", sound.track_name());
+        }
+        let mut folded: Vec<String> = hints.iter().map(|hint| hint.to_lowercase()).collect();
+        folded.sort();
+        folded.dedup();
+        assert_eq!(folded.len(), hints.len(), "no hint twice: {hints:?}");
+        assert!(hints.iter().all(|hint| !hint.trim().is_empty()));
+        assert_eq!(hints[0], "Lead Synth", "a track's own spelling comes first");
+        assert!(hints.contains(&"Hi-Hat".to_string()), "a track's spelling wins over the term's");
+    }
+
+    #[test]
+    fn a_projects_hints_name_its_tracks() {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        project.add_track_of_kind("Lead Synth", TrackKind::Instrument(Sound::Synth));
+
+        assert!(hints_for(&project).contains(&"Lead Synth".to_string()));
+    }
+
+    #[test]
+    fn the_hints_reach_the_recogniser_when_dictation_starts() {
+        let recognizer = FakeRecognizer::granted();
+        let mut dictation = dictation(&recognizer, speaking());
+
+        dictation.start(false, &hints()).unwrap();
+
+        assert_eq!(recognizer.hints(), hints());
     }
 
     #[test]

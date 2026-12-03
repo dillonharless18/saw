@@ -213,7 +213,7 @@ fn played_on(track: TrackId, take: &[RecordedNote]) -> Vec<Note> {
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use saw_core::{Key, KeyChange, Pad, Project, ProjectSettings, RecordInput, Sound, TimeSignature, TrackKind, TrackSetting};
+    use saw_core::{Command, Key, KeyChange, Pad, Project, ProjectSettings, RecordInput, Sound, TimeSignature, TrackKind, TrackSetting};
     use saw_engine::{
         AudioProcessor, FakeKeyboard, FakeVoice, InputInfo, Listening, Moment, OutputTimestamp, PreparedBlock, Sequence, VoiceInput, create_engine,
         play_keys,
@@ -270,6 +270,7 @@ mod tests {
         recorded: RecordedNotes,
         gathering: Vec<RecordedNote>,
         keyboard: FakeKeyboard,
+        recognizer: FakeRecognizer,
         tracks: [TrackId; 3],
         rendered: u64,
     }
@@ -332,6 +333,7 @@ mod tests {
             let recorded = handle.take_recorded().unwrap();
             let keyboard = FakeKeyboard::named(names);
             let (keys, keyboards) = play_keys(keyboard.clone(), handle.take_live_keys().unwrap());
+            let recognizer = FakeRecognizer::granted();
             let state = AppState {
                 engine: Arc::new(Mutex::new(handle)),
                 keys,
@@ -340,10 +342,10 @@ mod tests {
                 where_saved: Mutex::new(WhereSaved::NotYet),
                 launch_notice: Mutex::new(None),
                 voice: Mutex::new(Voice::from(Box::new(NoMic))),
-                dictation: Mutex::new(Dictation::from(Box::new(FakeRecognizer::granted()), Box::new(mic_hearing(&sine(A4_HZ, 1.0), CLOCK_STARTS)))),
+                dictation: Mutex::new(Dictation::from(Box::new(recognizer.clone()), Box::new(mic_hearing(&sine(A4_HZ, 1.0), CLOCK_STARTS)))),
                 sample_rate: SAMPLE_RATE,
             };
-            Recording { state, processor, recorded, gathering: Vec::new(), keyboard, tracks, rendered: 0 }
+            Recording { state, processor, recorded, gathering: Vec::new(), keyboard, recognizer, tracks, rendered: 0 }
         }
 
         fn records_voice(&self) {
@@ -599,6 +601,23 @@ mod tests {
         recording.hand_over();
 
         assert_eq!(begin_dictation(&recording.state), Ok(DictationAnswer::Listening));
+    }
+
+    #[test]
+    fn dictation_hints_follow_a_renamed_track_the_next_time_it_starts() {
+        let recording = Recording::of_two_synths_with_the_second_muted();
+        begin_dictation(&recording.state).unwrap();
+        let first = recording.recognizer.hints();
+        recording.state.dictation.lock().unwrap().stop();
+
+        let renamed = Command::RenameTrack { track: recording.tracks[0], name: "Lead Synth".to_string() };
+        recording.state.session.lock().unwrap().edit(vec![renamed]).unwrap();
+        begin_dictation(&recording.state).unwrap();
+        let second = recording.recognizer.hints();
+
+        assert!(first.contains(&"One".to_string()) && first.contains(&"Kit".to_string()), "the tracks' names are hints: {first:?}");
+        assert!(second.contains(&"Lead Synth".to_string()), "the new name is a hint: {second:?}");
+        assert!(!second.contains(&"One".to_string()), "the old name is not: {second:?}");
     }
 
     #[test]

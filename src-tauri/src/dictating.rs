@@ -2,7 +2,7 @@ use std::thread;
 
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::dictation::{Dictated, DictationAnswer};
+use crate::dictation::{Dictated, DictationAnswer, hints_for};
 use crate::reporter::REPORT_INTERVAL;
 use crate::{AppState, lock};
 
@@ -25,8 +25,9 @@ fn is_recording(state: &AppState) -> Result<bool, String> {
 }
 
 pub(crate) fn begin_dictation(state: &AppState) -> Result<DictationAnswer, String> {
+    let hints = hints_for(lock(&state.session, "session")?.project());
     let recording = is_recording(state)?;
-    let answer = lock(&state.dictation, "dictation")?.start(recording)?;
+    let answer = lock(&state.dictation, "dictation")?.start(recording, &hints)?;
     if answer == DictationAnswer::Listening && is_recording(state)? {
         lock(&state.dictation, "dictation")?.stop();
         return Ok(DictationAnswer::Recording);

@@ -83,3 +83,13 @@ _Avoid_: aux, wet amount
 **Stem**:
 One track rendered by itself, from bar 1 to the project's end and its ring-out, with no other track's notes or audio. It is heard at the track's own volume, as in playback, whatever its mute and solo and every other track's, and goes through the master's limiter. The code renders it with `render_stem`, from `Project::track_alone`.
 _Avoid_: Track bounce, track export, solo render
+
+### Proposals
+
+**Proposer**:
+Who made a proposal: SAW's assistant, or an outside app by the name it announced. A write joins only a proposal by the same proposer. The code calls it `Proposer`.
+_Avoid_: author, owner, source
+
+**Outside app**:
+An AI app the user already uses that composes in SAW through its MCP server, such as Claude Desktop or Cursor. In the core it acts through `Session::outside_agent`. Its writes join its open proposal until it says it's finished.
+_Avoid_: client, external agent, plugin

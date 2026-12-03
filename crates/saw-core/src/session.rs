@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::time::SystemTime;
 
@@ -10,7 +10,7 @@ use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
 use crate::change::rows_in_words;
 use crate::bring_back::{BringBackError, BroughtBack, first_seen, listed, rebuilt};
-use crate::proposer::{Became, LastProposal, Proposer, last_of, with_last};
+use crate::proposer::{Became, LastProposal, Proposer};
 use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
 use crate::notation::{AN_AUDIO_TRACK, SettingInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
 use crate::{
@@ -1204,7 +1204,7 @@ pub struct Session {
     refused_accept: Option<RefusedAccept>,
     set_aside: Vec<SetAside>,
     joining: Option<u32>,
-    lasts: Vec<(Proposer, LastProposal)>,
+    lasts: HashMap<Proposer, LastProposal>,
     hearing: Hearing,
     next_proposal_id: u32,
     saved_at: SavePoint,
@@ -1234,7 +1234,7 @@ impl Session {
             refused_accept: None,
             set_aside: Vec::new(),
             joining: None,
-            lasts: Vec::new(),
+            lasts: HashMap::new(),
             hearing: Hearing::Original,
             next_proposal_id: 1,
             saved_at: SavePoint::UNTOUCHED,
@@ -1395,7 +1395,7 @@ impl Session {
         let variations = self.rebuilt(&self.set_aside[place].proposal)?;
         let kept = self.set_aside.remove(place).proposal;
         let set_aside = self.proposal.as_ref().map(|open| open.id);
-        let id = self.open_new_proposal(variations, kept.picks, kept.by);
+        let id = self.open_new_proposal(variations, kept.picks, kept.by, None);
         Ok(BroughtBack { from: kept.id, id, set_aside })
     }
 
@@ -1482,17 +1482,17 @@ impl Session {
     fn set_open_aside(&mut self, why: WhySetAside, replaced_by: Option<Proposer>) -> Option<u32> {
         let closed = self.take_open_proposal()?;
         let id = closed.id;
-        self.record_last(&closed.by.clone(), id, Became::SetAside { why, replaced_by });
+        self.record_last(&closed.by, id, Became::SetAside { why, replaced_by });
         self.keep_newest_set_aside(SetAside::new(closed, why, SystemTime::now()));
         Some(id)
     }
 
     fn record_last(&mut self, by: &Proposer, id: u32, became: Became) {
-        self.lasts = with_last(std::mem::take(&mut self.lasts), by, LastProposal { id, became });
+        self.lasts.insert(by.clone(), LastProposal { id, became });
     }
 
     pub fn last_proposal_of(&self, by: &Proposer) -> Option<&LastProposal> {
-        last_of(&self.lasts, by)
+        self.lasts.get(by)
     }
 
     pub(crate) fn joinable_by(&self, by: &Proposer) -> Option<u32> {
@@ -2152,13 +2152,13 @@ impl Session {
     }
 
     fn open_proposal(&mut self, variation: Variation, by: &Proposer) -> &Proposal {
-        let id = self.open_new_proposal(vec![variation], Picks::default(), by.clone());
-        self.joining = by.app_name().map(|_| id);
+        let id = self.open_new_proposal(vec![variation], Picks::default(), by.clone(), Some(by.clone()));
+        self.joining = by.is_app().then_some(id);
         self.proposal.as_ref().expect("the proposal just opened")
     }
 
-    fn open_new_proposal(&mut self, variations: Vec<Variation>, picks: Picks, by: Proposer) -> u32 {
-        self.set_open_aside(WhySetAside::Replaced, Some(by.clone()));
+    fn open_new_proposal(&mut self, variations: Vec<Variation>, picks: Picks, by: Proposer, replaced_by: Option<Proposer>) -> u32 {
+        self.set_open_aside(WhySetAside::Replaced, replaced_by);
         let id = self.next_proposal_id;
         self.next_proposal_id += 1;
         self.hearing = Hearing::Proposal;

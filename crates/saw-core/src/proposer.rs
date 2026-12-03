@@ -1,9 +1,8 @@
 use crate::notation::quoted_name;
 use crate::set_aside::WhySetAside;
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Proposer {
-    #[default]
     Assistant,
     App(String),
 }
@@ -11,6 +10,10 @@ pub enum Proposer {
 impl Proposer {
     pub(crate) fn app_named(name: Option<String>) -> Proposer {
         name.map_or(Proposer::Assistant, Proposer::App)
+    }
+
+    pub(crate) fn is_app(&self) -> bool {
+        matches!(self, Proposer::App(_))
     }
 
     pub(crate) fn app_name(&self) -> Option<&str> {
@@ -36,16 +39,4 @@ pub enum Became {
 pub struct LastProposal {
     pub id: u32,
     pub became: Became,
-}
-
-pub(crate) fn with_last(mut lasts: Vec<(Proposer, LastProposal)>, by: &Proposer, last: LastProposal) -> Vec<(Proposer, LastProposal)> {
-    match lasts.iter_mut().find(|(whose, _)| whose == by) {
-        Some((_, kept)) => *kept = last,
-        None => lasts.push((by.clone(), last)),
-    }
-    lasts
-}
-
-pub(crate) fn last_of<'a>(lasts: &'a [(Proposer, LastProposal)], by: &Proposer) -> Option<&'a LastProposal> {
-    lasts.iter().find(|(whose, _)| whose == by).map(|(_, last)| last)
 }

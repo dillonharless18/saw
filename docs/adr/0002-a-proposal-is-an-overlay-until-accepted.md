@@ -104,3 +104,11 @@ bars each of them took, so the bars between them stay the user's.
   length that cuts the proposal off worked out on a copy. The page asks it
   before each hand step while a proposal is open and asking is on (ADR
   10), and asks the user first when the answer is yes. Claude's steps never ask.
+- A proposal records its proposer (`Proposal::by`): SAW's assistant or an
+  outside app. A write joins the open proposal only when that proposal is by
+  the same proposer, so a proposal from anyone else takes over and sets the
+  open one aside. SAW's assistant names the proposal to join per chat turn,
+  as before. An outside app's writes go through `OutsideAgent`, which joins
+  its open proposal until the app finishes it. A proposal brought back opens
+  finished. The session keeps each proposer's last proposal and what became
+  of it; that is not saved.

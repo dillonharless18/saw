@@ -304,3 +304,15 @@ fn the_set_aside_list_names_an_apps_proposal() {
     assert!(listed.contains(&format!("\n{cursors}: from the app \"Cursor\", \"Synth\", bar 3;")), "{listed}");
     assert!(listed.contains(&format!("\n{assistants}: \"Synth\", bar 4;")), "{listed}");
 }
+
+#[test]
+fn an_apps_proposal_set_aside_by_one_brought_back_is_replaced_by_no_proposer() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    let assistants = written_by_the_assistant(&mut s, 3);
+    s.reject();
+    let cursors = written_by(&mut s, CURSOR, 4);
+
+    s.bring_back(assistants).unwrap();
+
+    assert_eq!(last_of(&mut s, CURSOR), Some(LastProposal { id: cursors, became: Became::SetAside { why: WhySetAside::Replaced, replaced_by: None } }));
+}

@@ -1,6 +1,6 @@
-import type { ClipId, ClipView, LoopClip, Tick } from "../bridge";
+import type { ClipId, ClipView, LoopClip, ProjectView, Tick } from "../bridge";
 import { clamp } from "./extent";
-import type { TickRange, TimeAxis } from "./geometry";
+import { byStartTick, hitTest, overlap, type Point, type TickRange, type TimeAxis, type Viewport } from "./geometry";
 import { barOf, barsText } from "./noteText";
 
 export interface LoopRoom {
@@ -16,10 +16,8 @@ export interface Looping {
 
 type Placed = Pick<ClipView, "id" | "startTick" | "endTick" | "loopEndTick">;
 
-const byStart = (a: ClipView, b: ClipView) => a.startTick - b.startTick;
-
 export function loopRoom(clip: Placed, clips: readonly ClipView[], lengthTicks: Tick): LoopRoom {
-  const [next] = clips.filter((other) => other.id !== clip.id && other.startTick >= clip.endTick).sort(byStart);
+  const [next] = clips.filter((other) => other.id !== clip.id && other.startTick >= clip.endTick).sort(byStartTick);
   if (next && next.startTick < lengthTicks) return { endTick: next.startTick, stoppedBy: next.name };
   return { endTick: Math.max(clip.endTick, lengthTicks), stoppedBy: null };
 }
@@ -48,30 +46,47 @@ export function clipsWhileLooping(clips: readonly ClipView[], looping: Looping |
 export const repeatsOf = (clip: Pick<ClipView, "endTick" | "loopEndTick">): TickRange | null =>
   clip.loopEndTick > clip.endTick ? { startTick: clip.endTick, endTick: clip.loopEndTick } : null;
 
-const reachesInto = (span: TickRange, into: TickRange) => span.startTick < into.endTick && into.startTick < span.endTick;
+export interface RepeatsOfAClip {
+  clip: ClipView;
+  repeats: TickRange;
+}
 
-export function repeatsReachedBy(span: TickRange, clips: readonly ClipView[]): ClipView | undefined {
-  return clips.find((clip) => {
+export function repeatsReachedBy(span: TickRange, clips: readonly ClipView[]): RepeatsOfAClip | undefined {
+  for (const clip of clips) {
     const repeats = repeatsOf(clip);
-    return repeats !== null && reachesInto(span, repeats);
-  });
+    if (repeats !== null && overlap(span, repeats) !== null) return { clip, repeats };
+  }
+  return undefined;
 }
 
 const barsOfSpan = (span: TickRange, ticksPerBar: Tick) => barsText(barOf(span.startTick, { ticksPerBar }), barOf(span.endTick - 1, { ticksPerBar }));
 
 const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-export function repeatWords(clip: ClipView, ticksPerBar: Tick): string {
-  const repeats = repeatsOf(clip) ?? { startTick: clip.endTick, endTick: clip.endTick + 1 };
+const isOneBar = (span: TickRange, ticksPerBar: Tick) => barOf(span.startTick, { ticksPerBar }) === barOf(span.endTick - 1, { ticksPerBar });
+
+export function repeatWords({ clip, repeats }: RepeatsOfAClip, ticksPerBar: Tick): string {
   const own = barsOfSpan(clip, ticksPerBar);
-  const verb = barOf(repeats.startTick, { ticksPerBar }) === barOf(repeats.endTick - 1, { ticksPerBar }) ? "repeats" : "repeat";
-  return `${barsOfSpan(repeats, ticksPerBar)} ${verb} ${own} of “${clip.name}”: change ${own} to change every repeat, or unloop it first`;
+  const verb = isOneBar(repeats, ticksPerBar) ? "repeats" : "repeat";
+  return `${barsOfSpan(repeats, ticksPerBar)} ${verb} ${own} of \u201c${clip.name}\u201d: change ${own} to change every repeat, or unloop it first`;
 }
 
-export const repeatNotice = (clip: ClipView, ticksPerBar: Tick): string => `${capitalised(repeatWords(clip, ticksPerBar))}.`;
+export const repeatNotice = (looped: RepeatsOfAClip, ticksPerBar: Tick): string => `${capitalised(repeatWords(looped, ticksPerBar))}.`;
 
-export const repeatsUnderAStart = (starts: readonly Tick[], clips: readonly ClipView[]): ClipView | undefined =>
-  starts.map((startTick) => repeatsReachedBy({ startTick, endTick: startTick + 1 }, clips)).find((clip) => clip !== undefined);
+export const repeatsUnderAStart = (starts: readonly Tick[], clips: readonly ClipView[]): RepeatsOfAClip | undefined =>
+  starts.map((startTick) => repeatsReachedBy({ startTick, endTick: startTick + 1 }, clips)).find((looped) => looped !== undefined);
+
+export function repeatNoticeAt(
+  point: Point,
+  project: Pick<ProjectView, "repeats" | "trackId" | "ticksPerBar">,
+  clips: readonly ClipView[],
+  vp: Viewport,
+): string | null {
+  const hit = hitTest(project.repeats.filter((repeat) => repeat.trackId === project.trackId), point, vp);
+  const clip = hit && clips.find((each) => each.id === hit.note.clipId);
+  const repeats = clip && repeatsOf(clip);
+  return clip && repeats ? repeatNotice({ clip, repeats }, project.ticksPerBar) : null;
+}
 
 export function loopStoppedNotice(clip: Pick<ClipView, "name">, looping: Looping, ticksPerBar: Tick): string | null {
   if (looping.stoppedBy === null) return null;

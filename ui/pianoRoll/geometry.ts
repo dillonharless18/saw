@@ -331,6 +331,8 @@ export function sameTickRange(a: TickRange, b: TickRange): boolean {
   return a.startTick === b.startTick && a.endTick === b.endTick;
 }
 
+export const byStartTick = (a: Pick<TickRange, "startTick">, b: Pick<TickRange, "startTick">) => a.startTick - b.startTick;
+
 export function overlap(a: TickRange, b: TickRange): TickRange | null {
   const startTick = Math.max(a.startTick, b.startTick);
   const endTick = Math.min(a.endTick, b.endTick);

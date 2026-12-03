@@ -798,7 +798,7 @@ struct TrackCut {
     clips: Vec<MaybeClipAt>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug)]
 pub(crate) struct Looping {
     pub(crate) track: TrackId,
     pub(crate) from: ClipPlacement,
@@ -806,7 +806,7 @@ pub(crate) struct Looping {
     pub(crate) stopped_by: Option<String>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Resizing {
     track: TrackId,
     pub(crate) from: ClipPlacement,
@@ -1277,7 +1277,8 @@ impl Project {
             Some(offset_ticks) => (offset_ticks, 0),
             None => (0, from.start_tick - to.start - from.offset_ticks),
         };
-        let loop_ticks = if from.loop_ticks == 0 { 0 } else { (from.start_tick + from.loop_ticks).saturating_sub(to.start) };
+        let loop_ends = from.start_tick + from.loop_ticks;
+        let loop_ticks = if from.loop_ticks == 0 || loop_ends <= to.end { 0 } else { loop_ends - to.start };
         let placed = ClipPlacement { start_tick: to.start, offset_ticks, loop_ticks, ..*from };
         let resized = Clip { length_ticks: to.end - to.start, ..clip.with_notes_later_by(notes_later_by) };
         (placed, (place, from.clip, Some(resized)))

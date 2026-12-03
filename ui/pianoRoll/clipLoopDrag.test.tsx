@@ -161,12 +161,25 @@ describe("looping a clip by hand with a proposal open", () => {
   });
 });
 
-describe("pasting into a loop's repeats", () => {
+describe("a press or a paste on a loop's repeats", () => {
   const verseInBar1LoopedToBar2: ProjectView = {
     ...rollProject,
     tracks: [track(1, "Synth", { clips: [looped(clipOverBars(VERSE, "Verse", 1, 1, BAR), 2)] })],
     notes: [low, { ...high, startTick: BAR / 2 }],
   };
+
+  it("in the note area, a press on one names the bars they repeat, and selects and sends nothing", async () => {
+    const lowRepeated = { clipId: VERSE, trackId: 1, pitch: low.pitch, startTick: BAR, durationTicks: low.durationTicks, velocity: low.velocity };
+    const bridge = createFakeBridge({ ...verseInBar1LoopedToBar2, repeats: [lowRepeated] });
+    const canvas = await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+
+    await click(canvas, { clientX: onLow.clientX + BAR / 10, clientY: onLow.clientY });
+
+    expect(await screen.findByText("Bar 2 repeats bar 1 of \u201cVerse\u201d: change bar 1 to change every repeat, or unloop it first.")).toBeTruthy();
+    expect(screen.queryByText(/notes? selected/)).toBeNull();
+    expect(bridge.batches).toEqual([]);
+    expect(bridge.commands).toEqual([]);
+  });
 
   it("shows the notice naming the bars they repeat, and sends nothing", async () => {
     const bridge = createFakeBridge(verseInBar1LoopedToBar2);

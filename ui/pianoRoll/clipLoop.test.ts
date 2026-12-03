@@ -59,12 +59,12 @@ describe("repeats", () => {
   const looped = clip(1, "Beat", 1, 2, 8);
 
   it("are reached by any span that only touches them partly, never by one beside them", () => {
-    expect(repeatsReachedBy({ startTick: BAR, endTick: 3 * BAR }, [looped, chorus])).toBe(looped);
+    expect(repeatsReachedBy({ startTick: BAR, endTick: 3 * BAR }, [looped, chorus])).toEqual({ clip: looped, repeats: { startTick: 2 * BAR, endTick: 8 * BAR } });
     expect(repeatsReachedBy({ startTick: 0, endTick: 2 * BAR }, [looped, chorus])).toBeUndefined();
     expect(repeatsReachedBy({ startTick: 8 * BAR, endTick: 9 * BAR }, [looped, chorus])).toBeUndefined();
   });
 
   it("are named in a notice by their bars and the bars they repeat", () => {
-    expect(repeatNotice(looped, BAR)).toBe("Bars 3 to 8 repeat bars 1 to 2 of “Beat”: change bars 1 to 2 to change every repeat, or unloop it first.");
+    expect(repeatNotice({ clip: looped, repeats: { startTick: 2 * BAR, endTick: 8 * BAR } }, BAR)).toBe("Bars 3 to 8 repeat bars 1 to 2 of “Beat”: change bars 1 to 2 to change every repeat, or unloop it first.");
   });
 });

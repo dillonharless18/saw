@@ -5,7 +5,7 @@ import { ClipStrip } from "./ClipStrip";
 import type { TrackChoice } from "./clipToTrack";
 import { clipsWhileMoving } from "./clipMove";
 import { clipsWhileResizing } from "./clipResize";
-import { clipsWhileLooping, loopRoom, repeatNotice } from "./clipLoop";
+import { clipsWhileLooping, loopRoom, repeatNotice, repeatNoticeAt, repeatsOf } from "./clipLoop";
 import { cursorAt } from "./cursor";
 import { dragEffect, gestureOutcome, isEmptyGridGesture, pressOutcome, type Drag, type DragEffect, type PressOutcome } from "./editing";
 import {
@@ -290,7 +290,8 @@ export function PianoRoll({
 
   function pressRepeats(clipId: ClipId) {
     const clip = clips.find((each) => each.id === clipId);
-    if (clip) onRepeatsPressed(repeatNotice(clip, project.ticksPerBar));
+    const repeats = clip && repeatsOf(clip);
+    if (clip && repeats) onRepeatsPressed(repeatNotice({ clip, repeats }, project.ticksPerBar));
   }
 
   function pressEmptyStrip(event: React.MouseEvent<HTMLElement>) {
@@ -307,6 +308,8 @@ export function PianoRoll({
     const press = pressOutcome(point, { shift: event.shiftKey, pencil }, project, selection, vp, pads);
     if (press.kind === "ignore") return;
     takeThePress(event);
+    const onARepeat = isEmptyGridGesture(press) ? repeatNoticeAt(point, project, clips, vp) : null;
+    if (onARepeat) return onRepeatsPressed(onARepeat);
     runPress(press, { origin: point, current: point, additive: event.shiftKey, clicks: event.detail });
   }
 

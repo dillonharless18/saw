@@ -40,5 +40,11 @@ could make a clip over bars that are already heard.
 - Moves, draws, resizes, duplicates and splits do not yet look at
   repeats. No path can make a loop until clips ticket 42, which refuses
   landing on repeats until 43 shortens the loop instead.
+- Since clips ticket 42, every clip change passes one check before it
+  changes anything: a result in which a loop's repeats reach into
+  another clip on its track is refused (`CommandError::OnRepeats`),
+  saying "unloop first". It covers a clip moved, drawn, duplicated or
+  lengthened onto repeats, a looped clip moved or cut so its repeats run
+  under another, and a split of a looped clip.
 - Claude reads and writes only each clip's notes once. Its words around
   repeats come in clips ticket 41; until then the refusal is generic.

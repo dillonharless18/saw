@@ -2031,11 +2031,11 @@ impl Session {
         }
         let looping = self.project.looping(placement.clip, end_tick).map_err(ClipChangeError::Refused)?;
         let command = Command::LoopClip { clip: placement.clip, end_tick };
-        let loops_to = self.project.bars_of(looping.to.start_tick..looping.to.start_tick + looping.to.loop_ticks).last;
         if looping.to.loop_ticks == 0 {
             let next = looping.stopped_by.unwrap_or_default();
             return Err(ClipChangeError::NoRoomToLoop { clip, track: track.to_string(), next });
         }
+        let loops_to = self.project.bars_of(looping.to.start_tick..looping.to.start_tick + looping.to.loop_ticks).last;
         if self.project.changes_nothing(&command) {
             return Err(ClipChangeError::AlreadyLoops { clip, track: track.to_string(), bar: loops_to });
         }

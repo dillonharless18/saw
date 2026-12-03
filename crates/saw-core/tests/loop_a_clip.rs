@@ -221,3 +221,38 @@ fn a_loop_on_a_bar_with_no_clip_is_refused() {
 
     assert!(refusal.contains("no clip"), "{refusal}");
 }
+
+#[test]
+fn a_refused_duplicate_gives_out_no_clip_id_so_the_next_clip_made_takes_the_id_it_would_have() {
+    let mut keys = verse_then_a_gap_then_chorus();
+    loop_to(&mut keys.session, keys.verse, BAR_9).unwrap();
+    let next_id = ClipId(keys.verse.0.max(keys.chorus.0) + 1);
+
+    refused_changing_nothing(&mut keys.session, vec![Command::DuplicateClip { clip: keys.chorus, start_tick: BAR_6, to_track: None }]);
+    keys.session.edit(vec![Command::CreateClip { track: keys.track, start_tick: BAR_13, end_tick: BAR_13 + BAR, name: String::new() }]).unwrap();
+
+    let made = clips_on_track(keys.session.project(), keys.track).last().map(|on| on.placement.clip);
+    assert_eq!(made, Some(next_id));
+}
+
+#[test]
+fn a_time_through_lengthened_to_the_loops_end_ends_the_loop_and_shortening_it_again_brings_no_repeats_back() {
+    let mut keys = verse_then_chorus_at(BAR_13);
+    loop_to(&mut keys.session, keys.verse, BAR_9).unwrap();
+
+    keys.session.edit(vec![Command::ResizeClip { clip: keys.verse, start_tick: 0, end_tick: BAR_11 }]).unwrap();
+    assert_eq!(loop_ticks_of(&keys, keys.verse), 0);
+
+    keys.session.edit(vec![Command::ResizeClip { clip: keys.verse, start_tick: 0, end_tick: BAR_5 }]).unwrap();
+    assert_eq!(verse_starts_heard(&keys), vec![(0, false)]);
+}
+
+#[test]
+fn a_clip_whose_start_is_dragged_earlier_onto_repeats_is_refused_saying_unloop_first() {
+    let mut keys = verse_then_a_gap_then_chorus();
+    loop_to(&mut keys.session, keys.verse, BAR_9).unwrap();
+
+    let refusal = refused_changing_nothing(&mut keys.session, vec![Command::ResizeClip { clip: keys.chorus, start_tick: BAR_6 + BAR, end_tick: BAR_13 }]);
+
+    assert!(refusal.ends_with("unloop \"Verse\" first"), "{refusal}");
+}

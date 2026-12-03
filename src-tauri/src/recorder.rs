@@ -220,6 +220,9 @@ mod tests {
     };
 
     use super::*;
+    use crate::dictating::begin_dictation;
+    use crate::dictation::fake::FakeRecognizer;
+    use crate::dictation::{Dictation, DictationAnswer};
     use crate::humming::Voice;
     use crate::where_saved::WhereSaved;
 
@@ -337,6 +340,7 @@ mod tests {
                 where_saved: Mutex::new(WhereSaved::NotYet),
                 launch_notice: Mutex::new(None),
                 voice: Mutex::new(Voice::from(Box::new(NoMic))),
+                dictation: Mutex::new(Dictation::from(Box::new(FakeRecognizer::granted()), Box::new(mic_hearing(&sine(A4_HZ, 1.0), CLOCK_STARTS)))),
                 sample_rate: SAMPLE_RATE,
             };
             Recording { state, processor, recorded, gathering: Vec::new(), keyboard, tracks, rendered: 0 }
@@ -563,6 +567,38 @@ mod tests {
 
         assert_eq!(recording.notes_on(0), vec![(C4, 0, BEAT), (E4, BEAT, BEAT)]);
         assert_eq!(recording.notes_on(1), vec![]);
+    }
+
+    #[test]
+    fn dictation_cannot_start_while_recording() {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.record_the_track_showing(0);
+        recording.play_a_beat_of(C4);
+
+        assert_eq!(begin_dictation(&recording.state), Ok(DictationAnswer::Recording));
+        assert!(!recording.state.dictation.lock().unwrap().is_listening());
+    }
+
+    #[test]
+    fn dictation_cannot_start_while_humming() {
+        let recording = Recording::of_two_synths_with_the_second_muted();
+        recording.records_voice();
+        recording.mic_will_hear(&sine(A4_HZ, 1.0));
+        recording.record_the_track_showing(0);
+
+        assert!(recording.is_humming());
+        assert_eq!(begin_dictation(&recording.state), Ok(DictationAnswer::Recording));
+    }
+
+    #[test]
+    fn dictation_starts_while_stopped_and_after_recording_stops() {
+        let mut recording = Recording::of_two_synths_with_the_second_muted();
+        recording.record_the_track_showing(0);
+        recording.play_a_beat_of(C4);
+        recording.stop();
+        recording.hand_over();
+
+        assert_eq!(begin_dictation(&recording.state), Ok(DictationAnswer::Listening));
     }
 
     #[test]

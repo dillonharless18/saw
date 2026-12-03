@@ -9,9 +9,10 @@ export interface DraftState {
   typed: boolean;
   proposalOpen: boolean;
   answering: boolean;
+  dictating: boolean;
 }
 
-export type DraftKeyAction = "send" | "acceptProposal" | "nothingToSend" | "stopClaude" | "rejectProposal" | "leaveBox" | "none";
+export type DraftKeyAction = "stopDictation" | "send" | "acceptProposal" | "nothingToSend" | "stopClaude" | "rejectProposal" | "leaveBox" | "none";
 
 function onEnter(press: DraftKeyPress, { typed, proposalOpen, answering }: DraftState): DraftKeyAction {
   if (typed) return "send";
@@ -19,7 +20,8 @@ function onEnter(press: DraftKeyPress, { typed, proposalOpen, answering }: Draft
   return "nothingToSend";
 }
 
-function onEscape({ typed, proposalOpen, answering }: DraftState): DraftKeyAction {
+function onEscape({ typed, proposalOpen, answering, dictating }: DraftState): DraftKeyAction {
+  if (dictating) return "stopDictation";
   if (answering) return "stopClaude";
   if (proposalOpen && !typed) return "rejectProposal";
   return "leaveBox";

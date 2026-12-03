@@ -9,11 +9,12 @@ const press = (key: string, more: Partial<DraftKeyPress> = {}): DraftKeyPress =>
   composing: false,
   ...more,
 });
-const idle: DraftState = { typed: false, proposalOpen: false, answering: false };
+const idle: DraftState = { typed: false, proposalOpen: false, answering: false, dictating: false };
 
 describe("Enter in the question box", () => {
   const cases: [string, Partial<DraftKeyPress>, Partial<DraftState>, DraftKeyAction][] = [
     ["sends what is typed", {}, { typed: true }, "send"],
+    ["sends what was dictated, as typed", {}, { typed: true, dictating: true }, "send"],
     ["sends what is typed while Claude is answering, in place of that reply", {}, { typed: true, answering: true }, "send"],
     ["sends what is typed rather than accepting an open proposal", {}, { typed: true, proposalOpen: true }, "send"],
     ["accepts an open proposal from an empty box", {}, { proposalOpen: true }, "acceptProposal"],
@@ -30,6 +31,7 @@ describe("Enter in the question box", () => {
 
 describe("Escape in the question box", () => {
   const cases: [string, Partial<DraftKeyPress>, Partial<DraftState>, DraftKeyAction][] = [
+    ["stops dictation first, even while Claude answers or a proposal is open", {}, { dictating: true, answering: true, proposalOpen: true }, "stopDictation"],
     ["stops Claude while it is answering, leaving any draft", {}, { answering: true, typed: true }, "stopClaude"],
     ["stops Claude rather than rejecting an open proposal", {}, { answering: true, proposalOpen: true }, "stopClaude"],
     ["rejects an open proposal from an empty box", {}, { proposalOpen: true }, "rejectProposal"],

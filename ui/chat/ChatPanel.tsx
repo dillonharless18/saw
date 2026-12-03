@@ -44,6 +44,7 @@ import { EarlierConversation, type KeptFromEarlier } from "./EarlierConversation
 import { NOTHING_YET, pendingAfter, type Pending } from "./liveReply";
 import { nothing, ProposalCard, type ProposalAnswers } from "./ProposalCard";
 import { SettingsCard } from "./SettingsCard";
+import { useDictation } from "./useDictation";
 import { draftKey, draftPlaceholder, keepsEnterOutOfTheBox, type DraftKeyAction } from "./draftKeys";
 import { canClear, showsEmptyHint, type PanelState } from "./panelRules";
 import { questionContext } from "./questionContext";
@@ -63,6 +64,7 @@ interface Reply {
 export interface ChatHandle {
   save(): Promise<ConversationSaved>;
   stop(): void;
+  stopDictation(): void;
 }
 
 export interface ChatPanelProps {
@@ -93,6 +95,7 @@ export interface ChatPanelProps {
   onReject(): void;
   onHear(side: Hearing): void;
   onPickVariation(trackId: TrackId | null, index: number): void;
+  recording: boolean;
 }
 
 interface CurrentEntryProps {
@@ -172,6 +175,7 @@ export function ChatPanel({
   onReject,
   onHear,
   onPickVariation,
+  recording,
 }: ChatPanelProps) {
   const { key, apiKey, keyDraft, keyError, setKeyDraft, saveKey, keepKey, changeKey, askForAnotherKey } = useApiKey(bridge);
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -182,6 +186,7 @@ export function ChatPanel({
   const [confirmingClear, setConfirmingClear] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [draft, setDraft] = useState("");
+  const dictation = useDictation({ bridge, draft, setDraft, inputRef });
   const modelHistory = useRef<ModelMessage[]>([]);
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
@@ -198,7 +203,7 @@ export function ChatPanel({
   const inFlight = useRef<Reply | null>(null);
   const replySoFar = useRef<Pending>(NOTHING_YET);
   const stop = () => inFlight.current?.stop();
-  useImperativeHandle(ref, (): ChatHandle => ({ save, stop }), []);
+  useImperativeHandle(ref, (): ChatHandle => ({ save, stop, stopDictation: dictation.stop }), []);
   useEffect(function stopTheReplyWhenThePanelGoes() {
     return () => inFlight.current?.stop();
   }, []);
@@ -298,6 +303,7 @@ export function ChatPanel({
   function send() {
     const question = draft.trim();
     if (!question || !provider) return;
+    dictation.stop();
     setDraft("");
     startReply(question, provider, false);
   }
@@ -368,6 +374,7 @@ export function ChatPanel({
   };
   const answers: ProposalAnswers = { onAccept, onReject, onHear, onPick: onPickVariation };
   const runDraftKey: Record<DraftKeyAction, (box: HTMLTextAreaElement) => void> = {
+    stopDictation: () => dictation.stop(),
     send: () => send(),
     acceptProposal: () => onAccept(),
     nothingToSend: nothing,
@@ -461,16 +468,20 @@ export function ChatPanel({
           placeholder={draftPlaceholder(notesIn(selected).length)}
           draft={draft}
           answering={answering}
-          onDraft={setDraft}
+          onDraft={(typed) => {
+            dictation.stop();
+            setDraft(typed);
+          }}
           onKeyDown={(event) => {
             const action = draftKey(
               { key: event.key, shiftKey: event.shiftKey, repeat: event.repeat, composing: event.nativeEvent.isComposing },
-              { typed: draft.trim() !== "", proposalOpen: proposal !== null, answering },
+              { typed: draft.trim() !== "", proposalOpen: proposal !== null, answering, dictating: dictation.listening },
             );
             if (keepsEnterOutOfTheBox(action)) event.preventDefault();
             runDraftKey[action](event.currentTarget);
           }}
           onStop={stopAndReturnToTheBox}
+          dictation={{ listening: dictation.listening, notice: dictation.notice, refusedWhileRecording: recording, onDictate: dictation.toggle }}
         />
       )}
     </aside>

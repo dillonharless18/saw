@@ -37,6 +37,8 @@ export type Unsubscribe = () => void;
 export type RecordInput = "keys" | "voice";
 
 export type RecordAnswer = "recording" | "noMicrophone";
+export type DictationAnswer = "listening" | "refused" | "notOnDevice" | "noMicrophone" | "recording";
+export type DictationEnded = "micRefused" | "failed";
 
 export interface MicHeardView {
   level: number;
@@ -418,6 +420,8 @@ export interface Bridge {
   setRecordInput(input: RecordInput): Promise<ProjectView>;
   setKeySnap(on: boolean): Promise<ProjectView>;
   micName(): Promise<string | null>;
+  startDictation(): Promise<DictationAnswer>;
+  stopDictation(): Promise<void>;
   seek(tick: Tick): Promise<void>;
   auditionPad(pitch: Pitch): Promise<void>;
   trackShowing(trackId: TrackId | null): Promise<void>;
@@ -476,6 +480,8 @@ export interface Bridge {
   onRecorded(callback: (recorded: RecordedView) => void): Unsubscribe;
   onMicRefused(callback: () => void): Unsubscribe;
   onMicHeard(callback: (heard: MicHeardView) => void): Unsubscribe;
+  onDictationHeard(callback: (words: string) => void): Unsubscribe;
+  onDictationEnded(callback: (why: DictationEnded) => void): Unsubscribe;
   onKeyboards(callback: (opened: KeyboardName[]) => void): Unsubscribe;
 }
 
@@ -511,6 +517,8 @@ export const tauriBridge: Bridge = {
   setRecordInput: (input) => invoke<ProjectView>("set_record_input", { input }),
   setKeySnap: (on) => invoke<ProjectView>("set_key_snap", { on }),
   micName: () => invoke<string | null>("mic_name"),
+  startDictation: () => invoke<DictationAnswer>("start_dictation"),
+  stopDictation: () => invoke<void>("stop_dictation"),
   seek: (tick) => invoke<void>("seek", { tick }),
   auditionPad: (pitch) => invoke<void>("audition_pad", { pitch }),
   trackShowing: (trackId) => invoke<void>("track_showing", { trackId }),
@@ -569,5 +577,7 @@ export const tauriBridge: Bridge = {
   onRecorded: (callback) => subscribe<RecordedView>("recorded", callback),
   onMicRefused: (callback) => subscribe("mic-refused", () => callback()),
   onMicHeard: (callback) => subscribe<MicHeardView>("mic-heard", callback),
+  onDictationHeard: (callback) => subscribe<string>("dictation-heard", callback),
+  onDictationEnded: (callback) => subscribe<DictationEnded>("dictation-ended", callback),
   onKeyboards: (callback) => subscribe<KeyboardName[]>("keyboards", callback),
 };

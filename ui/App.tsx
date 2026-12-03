@@ -503,10 +503,12 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   }, [bridge, shownTrack]);
 
   const toggle = useCallback(() => {
+    chat.current?.stopDictation();
     bridge.toggle().catch((error) => console.error("could not start or stop playback:", error));
   }, [bridge]);
 
   const record = useCallback(() => {
+    chat.current?.stopDictation();
     const { whole, shownTrack, onDrumTrack, keyboards } = latest.current;
     if (shownTrack === null) return;
     const showing = whole?.tracks.find((track) => track.id === shownTrack);
@@ -1174,6 +1176,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         </div>
         <ChatPanel
           ref={chat}
+          recording={recording}
           key={projectsOpened}
           onBusy={setClaudeBusy}
           musicUnsaved={project?.unsaved ?? false}

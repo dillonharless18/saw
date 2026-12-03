@@ -1,7 +1,8 @@
 const CONFIG: &str = include_str!("../tauri.conf.json");
 const INFO_PLIST: &str = include_str!("../Info.plist");
 const ENTITLEMENTS: &str = include_str!("../Entitlements.plist");
-const USAGE: &str = "SAW listens to the microphone only while you record a hum, to turn it into notes.";
+const USAGE: &str = "SAW listens to the microphone only while you record a hum, to turn it into notes, or while you dictate into the chat box.";
+const SPEECH_USAGE: &str = "SAW turns what you say into text in the chat box, on this Mac. Your voice is not sent anywhere.";
 
 fn value_after(plist: &str, key: &str) -> Option<String> {
     let after_key = plist.split(&format!("<key>{key}</key>")).nth(1)?;
@@ -18,6 +19,16 @@ fn mac_bundle_setting(name: &str) -> Option<String> {
 fn the_bundle_says_why_saw_asks_for_the_mic() {
     assert_eq!(value_after(INFO_PLIST, "NSMicrophoneUsageDescription"), Some(format!("<string>{USAGE}</string>")));
     assert_eq!(mac_bundle_setting("infoPlist").as_deref(), Some("./Info.plist"));
+}
+
+#[test]
+fn the_bundle_says_why_saw_asks_for_speech_recognition() {
+    assert_eq!(value_after(INFO_PLIST, "NSSpeechRecognitionUsageDescription"), Some(format!("<string>{SPEECH_USAGE}</string>")));
+}
+
+#[test]
+fn the_mic_usage_names_dictation() {
+    assert!(USAGE.contains("dictate"));
 }
 
 #[test]

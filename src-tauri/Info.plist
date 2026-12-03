@@ -3,6 +3,8 @@
 <plist version="1.0">
 <dict>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>SAW listens to the microphone only while you record a hum, to turn it into notes.</string>
+	<string>SAW listens to the microphone only while you record a hum, to turn it into notes, or while you dictate into the chat box.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>SAW turns what you say into text in the chat box, on this Mac. Your voice is not sent anywhere.</string>
 </dict>
 </plist>

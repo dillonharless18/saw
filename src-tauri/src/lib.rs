@@ -13,7 +13,11 @@ use tauri::menu::{Menu, MenuEvent};
 use tauri::{AppHandle, Manager};
 use where_saved::WhereSaved;
 
+#[cfg(target_os = "macos")]
+mod apple_speech;
 mod asking;
+mod dictating;
+mod dictation;
 mod files;
 mod humming;
 mod keyboard;
@@ -37,6 +41,7 @@ struct AppState {
     where_saved: Mutex<WhereSaved>,
     launch_notice: Mutex<Option<String>>,
     voice: Mutex<humming::Voice>,
+    dictation: Mutex<dictation::Dictation>,
     sample_rate: u32,
 }
 
@@ -1142,6 +1147,7 @@ pub fn run() {
         where_saved: Mutex::new(WhereSaved::NotYet),
         launch_notice: Mutex::new(None),
         voice: Mutex::new(humming::Voice::from(Box::new(DefaultMic::default()))),
+        dictation: Mutex::new(dictation::Dictation::from(Box::new(apple_speech::AppleSpeech), Box::new(DefaultMic::default()))),
         sample_rate: info.sample_rate,
     };
     let engine = Arc::clone(&state.engine);
@@ -1157,11 +1163,14 @@ pub fn run() {
             reporter::spawn_engine_reporter(app.handle().clone(), engine);
             recorder::spawn_recorder(app.handle().clone(), recorded);
             keyboard::spawn_keyboard_watcher(app.handle().clone());
+            dictating::spawn_dictation_listener(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             toggle_playback,
             recorder::record,
+            dictating::start_dictation,
+            dictating::stop_dictation,
             seek,
             get_project,
             new_project,

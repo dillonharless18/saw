@@ -24,6 +24,8 @@ import type {
   ProjectView,
   MicHeardView,
   RecordAnswer,
+  DictationAnswer,
+  DictationEnded,
   RecordInput,
   RecordedView,
   ProposalPart,
@@ -572,6 +574,33 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async micName(): Promise<string | null> {
       return fake.micNamed;
     },
+    dictationAnswer: "listening" as DictationAnswer,
+    dictationStarts: 0,
+    dictationStops: 0,
+    dictating: false,
+    async startDictation(): Promise<DictationAnswer> {
+      fake.dictationStarts += 1;
+      const answer = transport.recording ? "recording" : fake.dictationAnswer;
+      fake.dictating = answer === "listening";
+      return answer;
+    },
+    async stopDictation() {
+      fake.dictationStops += 1;
+      fake.dictating = false;
+    },
+    hears: (_words: string) => {},
+    onDictationHeard: listenedBy<string>((emit) => {
+      fake.hears = (words) => {
+        if (fake.dictating) emit(words);
+      };
+    }),
+    endsDictation: (_why: DictationEnded) => {},
+    onDictationEnded: listenedBy<DictationEnded>((emit) => {
+      fake.endsDictation = (why) => {
+        fake.dictating = false;
+        emit(why);
+      };
+    }),
     seekCalls: [] as number[],
     async seek(tick: number) {
       fake.seekCalls.push(tick);

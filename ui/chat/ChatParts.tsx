@@ -101,9 +101,34 @@ interface DraftBoxProps {
   onDraft(value: string): void;
   onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void;
   onStop(): void;
+  dictation: DictationButton;
 }
 
-export function DraftBox({ inputRef, placeholder, draft, answering, onDraft, onKeyDown, onStop }: DraftBoxProps) {
+interface DictationButton {
+  listening: boolean;
+  notice: string | null;
+  refusedWhileRecording: boolean;
+  onDictate(): void;
+}
+
+function DictateButton({ listening, refusedWhileRecording, onDictate }: DictationButton) {
+  return (
+    <button
+      type="button"
+      aria-label="Dictate"
+      aria-pressed={listening}
+      className={listening ? "dictate listening" : "dictate"}
+      title={listening ? "Listening: press again or Esc to stop" : "Talk into the box"}
+      disabled={refusedWhileRecording && !listening}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={onDictate}
+    >
+      {listening ? "● Listening" : "🎙 Talk"}
+    </button>
+  );
+}
+
+export function DraftBox({ inputRef, placeholder, draft, answering, onDraft, onKeyDown, onStop, dictation }: DraftBoxProps) {
   return (
     <div className="chat-form">
       <textarea
@@ -115,12 +140,20 @@ export function DraftBox({ inputRef, placeholder, draft, answering, onDraft, onK
         onChange={(event) => onDraft(event.target.value)}
         onKeyDown={onKeyDown}
       />
-      <DraftHint answering={answering} onStop={onStop} />
+      {dictation.notice && (
+        <p role="alert" className="small">
+          {dictation.notice}
+        </p>
+      )}
+      <div className="chat-draft-tools">
+        <DictateButton {...dictation} />
+        <DraftHint answering={answering} listening={dictation.listening} onStop={onStop} />
+      </div>
     </div>
   );
 }
 
-function DraftHint({ answering, onStop }: { answering: boolean; onStop(): void }) {
+function DraftHint({ answering, listening, onStop }: { answering: boolean; listening: boolean; onStop(): void }) {
   if (answering)
     return (
       <div className="chat-answering">
@@ -130,6 +163,7 @@ function DraftHint({ answering, onStop }: { answering: boolean; onStop(): void }
         <p className="muted small">Esc here or ⌘. anywhere stops Claude · Enter stops it and sends this instead</p>
       </div>
     );
+  if (listening) return <p className="muted small">Listening: your words go in the box · press Listening or Esc to stop · Enter sends</p>;
   return <p className="muted small">Enter to send · Shift+Enter for a new line · ⌘K or / to come here</p>;
 }
 

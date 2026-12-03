@@ -1,14 +1,14 @@
 mod common;
 
-use common::{C4, SIXTEENTH, four_four, saved_json};
+use common::{new_session, C4, SIXTEENTH, four_four, saved_json};
 use saw_core::{
-    Clip, Command, CommandError, MixChange, MixError, Note, NotesWrite, Project, REST_VOLUME, Session, Sound, TimeSignature, TrackId, TrackKind,
+    Clip, Command, CommandError, MixChange, MixError, Note, NotesWrite, Project, REST_VOLUME, Session, Sound, TrackId, TrackKind,
     TrackSetting,
 };
 use serde_json::json;
 
 fn synth_bass_and_lead() -> (Session, [TrackId; 3]) {
-    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let mut s = new_session();
     for name in ["Bass", "Lead"] {
         s.edit(vec![Command::AddTrack { name: name.to_string(), kind: TrackKind::Instrument(Sound::Synth) }]).unwrap();
     }

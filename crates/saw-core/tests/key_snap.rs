@@ -1,12 +1,8 @@
 mod common;
 
-use common::saved_json;
-use saw_core::{Project, Session, TimeSignature};
+use common::{new_session, saved_json};
+use saw_core::Project;
 use serde_json::json;
-
-fn new_session() -> Session {
-    Session::new(Project::empty(TimeSignature::new(4, 4)))
-}
 
 #[test]
 fn a_new_project_does_not_snap_a_hum_to_the_key() {

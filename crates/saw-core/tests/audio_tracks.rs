@@ -1,8 +1,8 @@
 mod common;
 
-use common::{clips_on_track, refused_changing_nothing, saved_json, track_in, BAR, C4, QUARTER};
+use common::{new_session, clips_on_track, refused_changing_nothing, saved_json, track_in, BAR, C4, QUARTER};
 use saw_core::{
-    BarsCopy, ClipChange, Command, NotesWrite, Project, Session, Sound, TimeSignature, TrackChange, TrackId, TrackKind, Transform, TransformTarget,
+    BarsCopy, ClipChange, Command, NotesWrite, Project, Session, Sound, TrackChange, TrackId, TrackKind, Transform, TransformTarget,
 };
 
 const VOCALS: &str = "Vocals";
@@ -10,7 +10,7 @@ const SYNTH: &str = "Synth";
 const AUDIO_REFUSAL: &str = "\"Vocals\" is an audio track: it holds no notes, so it stays empty until audio is imported";
 
 fn a_synth_and_an_audio_track() -> (Session, TrackId) {
-    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let mut s = new_session();
     s.edit(vec![Command::AddTrack { name: VOCALS.to_string(), kind: TrackKind::Audio }]).expect("an audio track can be added");
     let vocals = track_named(&s, VOCALS);
     (s, vocals)
@@ -48,7 +48,7 @@ fn an_audio_track_is_added_with_no_clip_and_undo_takes_it_away() {
 
 #[test]
 fn an_instrument_track_is_still_added_with_one_clip_over_the_whole_project() {
-    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let mut s = new_session();
     s.edit(vec![Command::AddTrack { name: "Bass".to_string(), kind: TrackKind::Instrument(Sound::Bass) }]).unwrap();
     let bass = track_named(&s, "Bass");
 
@@ -217,7 +217,7 @@ fn claude_making_an_empty_clip_on_an_audio_track_is_refused_in_words() {
 
 #[test]
 fn claude_adds_an_audio_track_with_the_sound_word_audio() {
-    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let mut s = new_session();
 
     let added = s.change_track(TrackChange::Add { name: None, sound: "audio" }).unwrap();
 

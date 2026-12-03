@@ -1,8 +1,8 @@
 mod common;
 
-use common::{C4, SIXTEENTH, gliding_for, saved_json, summary};
+use common::{new_session, C4, SIXTEENTH, gliding_for, saved_json, summary};
 use saw_core::{
-    Command, CommandError, NoteRef, NotesWrite, PADS, Pad, Project, SOUNDS, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, Transform,
+    Command, CommandError, NoteRef, NotesWrite, PADS, Pad, Project, SOUNDS, Session, Sound, TrackId, TrackKind, TrackSetting, Transform,
     TransformError, TransformTarget,
 };
 use serde_json::json;
@@ -11,7 +11,7 @@ const HIT_VELOCITY: u8 = 100;
 const BASS_IN_WORDS: &str = "a bass that plays one note at a time and glides into a note that starts before the one before it ends";
 
 fn new_synth_project_plus_drums() -> (Session, TrackId) {
-    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let mut s = new_session();
     add(&mut s, "Drums", Sound::DrumKit).unwrap();
     let drums = s.project().tracks()[1].id;
     (s, drums)
@@ -558,7 +558,7 @@ fn only_the_kit_keeps_its_notes_to_pads() {
 
 #[test]
 fn a_bass_track_can_be_added_and_holds_any_note() {
-    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let mut s = new_session();
     add(&mut s, "Bass", Sound::Bass).unwrap();
     let bass = s.project().tracks()[1].id;
 
@@ -570,7 +570,7 @@ fn a_bass_track_can_be_added_and_holds_any_note() {
 
 #[test]
 fn a_tracks_sound_can_be_changed_as_one_undo_step() {
-    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let mut s = new_session();
     let track = s.project().tracks()[0].id;
     note_at_the_start(&mut s, track, C4).unwrap();
 
@@ -588,7 +588,7 @@ fn a_tracks_sound_can_be_changed_as_one_undo_step() {
 
 #[test]
 fn choosing_the_sound_a_track_already_has_is_not_an_undo_step() {
-    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let mut s = new_session();
     let track = s.project().tracks()[0].id;
 
     set_sound(&mut s, track, Sound::Synth).unwrap();
@@ -598,7 +598,7 @@ fn choosing_the_sound_a_track_already_has_is_not_an_undo_step() {
 
 #[test]
 fn an_empty_track_can_become_a_kit_and_go_back() {
-    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let mut s = new_session();
     let track = s.project().tracks()[0].id;
 
     set_sound(&mut s, track, Sound::DrumKit).unwrap();
@@ -633,7 +633,7 @@ fn a_track_with_notes_is_not_changed_to_or_from_a_kit_and_the_reason_is_given() 
 
 #[test]
 fn the_sound_of_a_track_that_is_not_there_is_not_changed() {
-    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let mut s = new_session();
     let nowhere = TrackId(99);
 
     assert_eq!(set_sound(&mut s, nowhere, Sound::Bass), Err(CommandError::UnknownTrack(nowhere)));
@@ -641,7 +641,7 @@ fn the_sound_of_a_track_that_is_not_there_is_not_changed() {
 
 #[test]
 fn a_changed_sound_is_saved_with_the_project_and_comes_back() {
-    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let mut s = new_session();
     let track = s.project().tracks()[0].id;
     set_sound(&mut s, track, Sound::Bass).unwrap();
 
@@ -652,7 +652,7 @@ fn a_changed_sound_is_saved_with_the_project_and_comes_back() {
 
 #[test]
 fn claude_is_told_which_track_is_a_bass() {
-    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let mut s = new_session();
     add(&mut s, "Low end", Sound::Bass).unwrap();
     let (synth, bass) = (s.project().tracks()[0].id, s.project().tracks()[1].id);
     note_at_the_start(&mut s, synth, C4).unwrap();
@@ -666,7 +666,7 @@ fn claude_is_told_which_track_is_a_bass() {
 
 #[test]
 fn claude_is_told_a_sub_bass_track_plays_one_note_at_a_time_and_glides() {
-    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let mut s = new_session();
     add(&mut s, "Boom", Sound::SubBass).unwrap();
     let sub = s.project().tracks()[1].id;
     note_at_the_start(&mut s, sub, C4).unwrap();
@@ -691,7 +691,7 @@ fn each_sound_says_which_rows_an_empty_track_of_it_shows() {
 
 #[test]
 fn notes_hidden_beyond_the_end_of_the_project_still_keep_a_track_from_becoming_a_kit() {
-    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let mut s = new_session();
     let track = s.project().tracks()[0].id;
     let last_bar = s.project().length_ticks() - SIXTEENTH;
     s.edit(vec![Command::AddNote {
@@ -755,7 +755,7 @@ fn changing_the_sound_of_another_track_keeps_an_open_proposal_open_even_to_or_fr
 
 #[test]
 fn undoing_and_redoing_a_sound_change_keeps_an_open_proposal_open() {
-    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let mut s = new_session();
     let synth = s.project().tracks()[0].id;
     set_sound(&mut s, synth, Sound::Bass).unwrap();
     let id = proposed(&mut s, "Synth", C4_ON_THE_FIRST_BEAT);
@@ -770,7 +770,7 @@ fn undoing_and_redoing_a_sound_change_keeps_an_open_proposal_open() {
 
 #[test]
 fn changing_a_track_a_proposal_writes_to_into_the_kit_discards_the_proposal_whose_notes_no_pad_plays() {
-    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let mut s = new_session();
     let synth = s.project().tracks()[0].id;
     proposed(&mut s, "Synth", C4_ON_THE_FIRST_BEAT);
 
@@ -805,7 +805,7 @@ fn undoing_a_change_out_of_the_kit_of_a_track_a_proposal_writes_to_discards_the_
 #[test]
 fn every_sound_can_be_chosen_for_a_track_undone_saved_and_opened() {
     for sound in SOUNDS {
-        let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+        let mut s = new_session();
         let track = s.project().tracks()[0].id;
 
         set_sound(&mut s, track, sound).unwrap();
@@ -828,7 +828,7 @@ fn every_sound_has_a_word_and_a_name_of_its_own_and_a_new_track_can_be_named_for
             assert_ne!(sound.id(), other.id());
             assert_ne!(sound.track_name(), other.track_name());
         }
-        let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+        let mut s = new_session();
         let name = s.project().next_track_name(sound.track_name());
         add(&mut s, &name, *sound).unwrap();
         assert_eq!(s.project().tracks()[1].sound(), Some(*sound));
@@ -837,7 +837,7 @@ fn every_sound_has_a_word_and_a_name_of_its_own_and_a_new_track_can_be_named_for
 
 #[test]
 fn claude_is_told_what_each_track_plays_unless_it_is_the_synth() {
-    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let mut s = new_session();
     add(&mut s, "Keys", Sound::ElectricPiano).unwrap();
     add(&mut s, "Wash", Sound::WarmPad).unwrap();
     add(&mut s, "Harp", Sound::Pluck).unwrap();
@@ -857,7 +857,7 @@ fn claude_is_told_what_each_track_plays_unless_it_is_the_synth() {
 
 #[test]
 fn a_track_with_notes_can_change_between_any_two_sounds_for_pitches() {
-    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let mut s = new_session();
     let track = s.project().tracks()[0].id;
     note_at_the_start(&mut s, track, C4).unwrap();
 
@@ -870,7 +870,7 @@ fn a_track_with_notes_can_change_between_any_two_sounds_for_pitches() {
 #[test]
 fn claude_is_told_what_every_sound_but_the_synth_is() {
     for sound in SOUNDS.into_iter().filter(|sound| *sound != Sound::Synth && !sound.is_kit()) {
-        let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+        let mut s = new_session();
         add(&mut s, "Other", sound).unwrap();
         let other = s.project().tracks()[1].id;
         note_at_the_start(&mut s, other, C4).unwrap();
@@ -879,7 +879,7 @@ fn claude_is_told_what_every_sound_but_the_synth_is() {
 
         assert!(read.contains("Track \"Other\" (a"), "{sound:?}: {read}");
     }
-    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let mut s = new_session();
     add(&mut s, "Horn", Sound::TenorSax).unwrap();
     let horn = s.project().tracks()[1].id;
     note_at_the_start(&mut s, horn, C4).unwrap();
@@ -901,7 +901,7 @@ fn the_low_instruments_open_low_and_each_sax_lower_than_the_one_before() {
 
 #[test]
 fn bars_in_a_row_with_as_many_notes_each_are_counted_once_in_the_context() {
-    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let mut s = new_session();
     let track = s.project().tracks()[0].id;
     let bar = s.project().time_signature().ticks_per_bar();
     let one_in_each_of_bars_1_to_3_then_two_in_bar_4 = [0, bar, 2 * bar, 3 * bar, 3 * bar + SIXTEENTH];

@@ -158,6 +158,10 @@ pub fn track_in(file: &mut Value, track: TrackId) -> &mut Value {
     tracks.iter_mut().find(|t| t["id"] == track.0).expect("the track is saved")
 }
 
+pub fn new_session() -> Session {
+    Session::new(Project::empty(TimeSignature::new(4, 4)))
+}
+
 pub fn refused_changing_nothing(s: &mut Session, commands: Vec<Command>) -> String {
     let before = s.project().to_file_text();
     let refusal = s.edit(commands).expect_err("the edit is refused").to_string();

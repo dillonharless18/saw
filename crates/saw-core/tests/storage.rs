@@ -3,7 +3,7 @@ mod common;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use common::{
+use common::{new_session, 
     BAR, C4, E4, EIGHTH, TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_999_BARS_OF_32_16, clip_names, four_four, glide_ms_of, gliding_for, one_beat_clip_of_32_16_looping_to_the_end_of, reopened_with_glide_ms, saved_json,
     saved_track, summary, track_in,
 };
@@ -144,7 +144,7 @@ fn the_file_is_readable_text_that_names_its_format_and_version() {
 
 #[test]
 fn the_undo_history_and_an_open_proposal_are_not_saved() {
-    let mut s = Session::new(Project::empty(TimeSignature::new(4, 4)));
+    let mut s = new_session();
     let track = s.project().tracks()[0].id;
     s.edit(vec![Command::AddNote { track, pitch: C4, start_tick: 0, duration_ticks: EIGHTH, velocity: 100 }]).unwrap();
     s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 E4 1/4 v100\n1.2.000 E4 1/4 v100")).unwrap();

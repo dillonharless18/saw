@@ -169,6 +169,15 @@ describe("setting the cycle on the ruler", () => {
     expect(bridge.seekCalls).toEqual([0]);
   });
 
+  it("puts the playhead where it is clicked past the cycle's end while the cycle is off, since play then runs on to the project's end", async () => {
+    const bridge = createFakeBridge({ ...project, cycleRange: { startTick: 0, endTick: 3_840 }, cycleOn: false });
+    await renderLoaded(<App bridge={bridge} />);
+
+    await click(screen.getByLabelText("Ruler"), at(BAR_PX + 100));
+
+    expect(bridge.seekCalls).toEqual([4_800]);
+  });
+
   it("does not start a cycle from over the key gutter", async () => {
     const { bridge, ruler } = await renderApp();
     await drag(ruler, { clientX: GUTTER - 10 }, at(BAR_PX + 200));

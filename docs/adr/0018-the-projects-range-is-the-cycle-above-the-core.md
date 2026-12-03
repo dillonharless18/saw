@@ -37,6 +37,10 @@ so far has it.
   end, releases every held note there and stops as Stop does. A seek
   at or past that end lands on bar 1, and a Play there starts where
   Stop returns to: where the playhead was last put, or bar 1.
+- Whether the cycle is on is the project's (`Cycling`, held by the core,
+  an undo step through `Command::SetCycling` and saved as `cycle_on`,
+  written only when off). The engine reads it from the project when it
+  builds a sequence (`Sequence::from_project`), so every load follows it.
 
 ## Consequences
 

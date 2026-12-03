@@ -87,16 +87,16 @@ fn channels_in(track: &[TrackEvent]) -> Vec<u8> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Key {
+enum Sent {
     On(u8),
     Off(u8),
 }
 
-fn keys_in(track: &[TrackEvent]) -> Vec<(u64, Key)> {
+fn sent_in(track: &[TrackEvent]) -> Vec<(u64, Sent)> {
     timed(track)
         .filter_map(|(tick, kind)| match kind {
-            TrackEventKind::Midi { message: MidiMessage::NoteOn { key, vel }, .. } if vel.as_int() > 0 => Some((tick, Key::On(key.as_int()))),
-            TrackEventKind::Midi { message: MidiMessage::NoteOn { key, .. } | MidiMessage::NoteOff { key, .. }, .. } => Some((tick, Key::Off(key.as_int()))),
+            TrackEventKind::Midi { message: MidiMessage::NoteOn { key, vel }, .. } if vel.as_int() > 0 => Some((tick, Sent::On(key.as_int()))),
+            TrackEventKind::Midi { message: MidiMessage::NoteOn { key, .. } | MidiMessage::NoteOff { key, .. }, .. } => Some((tick, Sent::Off(key.as_int()))),
             _ => None,
         })
         .collect()
@@ -319,7 +319,7 @@ fn a_note_starting_while_its_pitch_is_held_ends_the_held_one_first() {
     let smf = read(&bytes);
     let track = &instrument_tracks(&smf)[0];
 
-    assert_eq!(keys_in(track), [(0, Key::On(C4)), (QUARTER, Key::Off(C4)), (QUARTER, Key::On(C4)), (QUARTER + HALF, Key::Off(C4))]);
+    assert_eq!(sent_in(track), [(0, Sent::On(C4)), (QUARTER, Sent::Off(C4)), (QUARTER, Sent::On(C4)), (QUARTER + HALF, Sent::Off(C4))]);
     assert_eq!(notes_in(track), [played(C4, 0, QUARTER, 90), played(C4, QUARTER, HALF, 70)]);
 }
 
@@ -332,7 +332,7 @@ fn a_held_note_longer_than_the_one_starting_over_it_ends_there_and_is_not_ended_
     let bytes = written(&p);
     let smf = read(&bytes);
 
-    assert_eq!(keys_in(&instrument_tracks(&smf)[0]), [(0, Key::On(C4)), (QUARTER, Key::Off(C4)), (QUARTER, Key::On(C4)), (HALF, Key::Off(C4))]);
+    assert_eq!(sent_in(&instrument_tracks(&smf)[0]), [(0, Sent::On(C4)), (QUARTER, Sent::Off(C4)), (QUARTER, Sent::On(C4)), (HALF, Sent::Off(C4))]);
 }
 
 #[test]
@@ -356,7 +356,7 @@ fn at_one_tick_note_offs_come_before_note_ons() {
     let bytes = written(&p);
     let smf = read(&bytes);
 
-    assert_eq!(keys_in(&instrument_tracks(&smf)[0]), [(0, Key::On(C4)), (QUARTER, Key::Off(C4)), (QUARTER, Key::On(E4)), (HALF, Key::Off(E4))]);
+    assert_eq!(sent_in(&instrument_tracks(&smf)[0]), [(0, Sent::On(C4)), (QUARTER, Sent::Off(C4)), (QUARTER, Sent::On(E4)), (HALF, Sent::Off(E4))]);
 }
 
 #[test]
@@ -381,4 +381,16 @@ fn a_velocity_0_note_is_written_at_velocity_1() {
     let smf = read(&bytes);
 
     assert_eq!(notes_in(&instrument_tracks(&smf)[0]), [played(C4, 0, QUARTER, 1)]);
+}
+
+#[test]
+fn a_note_of_no_length_does_not_end_its_pitch_held_over_it() {
+    let mut p = four_four_bars_long(BARS);
+    let keys = p.add_track("Keys");
+    place(&mut p, keys, BAR, vec![Note::new(C4, 0, HALF, 100), Note::new(C4, QUARTER, 0, 100)], 0);
+
+    let bytes = written(&p);
+    let smf = read(&bytes);
+
+    assert_eq!(notes_in(&instrument_tracks(&smf)[0]), [played(C4, 0, HALF, 100)]);
 }

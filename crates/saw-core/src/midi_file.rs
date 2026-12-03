@@ -1,7 +1,7 @@
+use std::collections::HashMap;
+
 use midly::num::{u4, u7, u15, u24, u28};
 use midly::{Format, Header, MetaMessage, MidiMessage, Smf, Timing, TrackEvent, TrackEventKind};
-
-use std::collections::HashMap;
 
 use crate::{HeardNote, PPQ, Project, TimeSignature, TimelineNote, Track};
 
@@ -14,12 +14,12 @@ const RELEASE_VELOCITY: u8 = 0;
 const QUIETEST_NOTE_ON: u8 = 1;
 
 type Timed<'a> = (u64, TrackEventKind<'a>);
-type KeyEvent<'a> = (u64, Key, TrackEventKind<'a>);
+type EdgeEvent<'a> = (u64, Edge, TrackEventKind<'a>);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Key {
-    Released,
-    Struck,
+enum Edge {
+    Release,
+    Strike,
 }
 
 pub fn midi_file(project: &Project, name: &str) -> Vec<u8> {
@@ -71,9 +71,9 @@ fn channels_of(instruments: &[&Track]) -> Vec<u8> {
 }
 
 fn instrument<'a>(project: &Project, track: &'a Track, channel: u8) -> Vec<Timed<'a>> {
-    let mut notes: Vec<KeyEvent<'a>> =
+    let mut notes: Vec<EdgeEvent<'a>> =
         played_through(project.heard_notes_on(track), project.length_ticks()).into_iter().flat_map(|sounding| events_of(sounding, channel)).collect();
-    notes.sort_by_key(|(tick, key, _)| (*tick, *key));
+    notes.sort_by_key(|(tick, edge, _)| (*tick, *edge));
     let end = notes.last().map_or(0, |(tick, ..)| *tick);
     std::iter::once((0, meta(MetaMessage::TrackName(track.name.as_bytes()))))
         .chain(notes.into_iter().map(|(tick, _, kind)| (tick, kind)))
@@ -110,7 +110,7 @@ impl Sounding {
 
 fn played_through(heard: impl Iterator<Item = HeardNote>, project_end: u64) -> Vec<Sounding> {
     let mut soundings: Vec<Sounding> = heard.map(|heard| Sounding::stopped_by(&heard.note, project_end)).filter(Sounding::sounds).collect();
-    soundings.sort_by_key(|sounding| (sounding.on, sounding.length()));
+    soundings.sort_by_key(|sounding| (sounding.on, sounding.length(), sounding.velocity));
     let mut held: HashMap<u8, usize> = HashMap::new();
     for place in 0..soundings.len() {
         let struck = soundings[place];
@@ -123,12 +123,12 @@ fn played_through(heard: impl Iterator<Item = HeardNote>, project_end: u64) -> V
     soundings
 }
 
-fn events_of<'a>(sounding: Sounding, channel: u8) -> [KeyEvent<'a>; 2] {
+fn events_of<'a>(sounding: Sounding, channel: u8) -> [EdgeEvent<'a>; 2] {
     let key = u7::new(sounding.pitch);
     let on_channel = |message| TrackEventKind::Midi { channel: u4::new(channel), message };
     [
-        (sounding.on, Key::Struck, on_channel(MidiMessage::NoteOn { key, vel: u7::new(sounding.velocity) })),
-        (sounding.off, Key::Released, on_channel(MidiMessage::NoteOff { key, vel: u7::new(RELEASE_VELOCITY) })),
+        (sounding.on, Edge::Strike, on_channel(MidiMessage::NoteOn { key, vel: u7::new(sounding.velocity) })),
+        (sounding.off, Edge::Release, on_channel(MidiMessage::NoteOff { key, vel: u7::new(RELEASE_VELOCITY) })),
     ]
 }
 

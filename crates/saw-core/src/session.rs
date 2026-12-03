@@ -1459,9 +1459,13 @@ impl Session {
     fn close_proposal(&mut self, why: WhySetAside) -> Option<u32> {
         let closed = self.take_open_proposal()?;
         let id = closed.id;
-        let older = std::mem::take(&mut self.set_aside);
-        self.set_aside = kept_with_newest(SetAside::new(closed, why, SystemTime::now()), older);
+        self.keep_newest_set_aside(SetAside::new(closed, why, SystemTime::now()));
         Some(id)
+    }
+
+    fn keep_newest_set_aside(&mut self, newest: SetAside) {
+        let older = std::mem::take(&mut self.set_aside);
+        self.set_aside = kept_with_newest(newest, older);
     }
 
     fn close_proposal_if_cut_off(&mut self) -> Option<u32> {

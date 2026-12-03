@@ -61,6 +61,8 @@ import { fakeCoreRequest } from "./fakeToolChecks";
 
 export const REST_VOLUME = 1;
 export const MASTER_AT_REST = 100;
+const CORE_REFUSES_A_MASTER_PAST_THE_TOP =
+  "nothing was changed: the master volume is from 0 (silent) to 100 (as written): it turns the whole song down and cannot make it louder";
 
 export const KINDS_OF_CHANGE: KindOfChangeView[] = [
   { kind: "new", wording: "new" },
@@ -872,6 +874,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         changes.push("Key → none");
         after = { ...after, key: null };
       }
+      if (settings.masterVolume !== null && settings.masterVolume > MASTER_AT_REST) throw CORE_REFUSES_A_MASTER_PAST_THE_TOP;
       if (settings.masterVolume !== null) {
         changes.push(`Master volume ${after.masterVolume}% → ${settings.masterVolume}%`);
         after = { ...after, masterVolume: settings.masterVolume };

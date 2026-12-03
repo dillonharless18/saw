@@ -17,12 +17,21 @@ impl LiveSetting {
     }
 
     fn moves_the_same_control_as(self, other: LiveSetting) -> bool {
-        match (self, other) {
-            (LiveSetting::Tempo { .. }, LiveSetting::Tempo { .. }) => true,
-            (LiveSetting::MasterVolume { .. }, LiveSetting::MasterVolume { .. }) => true,
-            (LiveSetting::Tempo { .. }, LiveSetting::MasterVolume { .. }) | (LiveSetting::MasterVolume { .. }, LiveSetting::Tempo { .. }) => false,
+        self.control() == other.control()
+    }
+
+    fn control(self) -> Control {
+        match self {
+            LiveSetting::Tempo { .. } => Control::Tempo,
+            LiveSetting::MasterVolume { .. } => Control::MasterVolume,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Control {
+    Tempo,
+    MasterVolume,
 }
 
 #[derive(Debug)]

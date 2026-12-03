@@ -27,16 +27,20 @@ click to plug in. Nothing heard may change: the golden render pins it.
   10 ms one-pole glide and the same arrival (`gains::level_glide`,
   `gains::glided`). It is one gain for both sides; pan stays on the
   strips. The level it glides to is passed in each frame, as a strip's
-  target comes from the sequence; until mixer 9 the processor passes
+  target comes from the sequence; until mixer 9 the processor passed
   1.0, and at 1.0 the gain multiplies every sample by exactly 1.0, so
-  every render is bit for bit what it was.
+  every render was bit for bit what it had been. Since mixer 9 the
+  sequence carries the project's master volume as that level, and the
+  bus settles at it when play starts with nothing sounding.
 - **The transport fade stays ahead of the bus.** It scales the
   sequence's sources on their way into the strips (ADR 23), so live
   keys and the bus are untouched by it.
 - **The pad preview joins after the master gain and before the
   limiter,** the place ADR 24 gave it. Moving it under the master gain
   is a change you can hear, so it waits for master volume (mixer 9),
-  which turns down everything heard, the preview included.
+  which turns down everything heard, the preview included. *Since
+  mixer 9 the preview joins the strips before the master gain, so the
+  master turns it down with the music; the limiter still comes after.*
 
 ## Consequences
 

@@ -1,14 +1,9 @@
-export interface LiveDragSends<Value> {
-  live(value: Value): Promise<void>;
-  end(): Promise<void>;
-}
-
 export interface LiveDrag<Value> {
   live(value: Value): Promise<void>;
   end(): Promise<void>;
 }
 
-export function liveDrag<Value>(sends: LiveDragSends<Value>): LiveDrag<Value> {
+export function liveDrag<Value>(sends: LiveDrag<Value>): LiveDrag<Value> {
   let inOrder: Promise<void> = Promise.resolve();
   let latest: { value: Value } | null = null;
   let liveOnItsWay: Promise<void> | null = null;

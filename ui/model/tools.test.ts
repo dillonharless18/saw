@@ -339,8 +339,6 @@ describe("the set_project tool and the master volume", () => {
 
   it("leaves a master volume past the top to the core, which says why it is refused", async () => {
     const bridge = createFakeBridge();
-    bridge.refuseSettings =
-      "nothing was changed: the master volume is from 0 (silent) to 100 (as written): it turns the whole song down and cannot make it louder";
     const cards: unknown[] = [];
     const PAST_THE_TOP = 120;
 

@@ -70,6 +70,10 @@ _Avoid_: Copy, ghost, echo (an echo is a delay), pass
 A stage the stereo sound passes through and is changed by, such as the master limiter and the reverb. It is made when the engine starts, with all the memory it needs, so it never allocates while it plays. The code's shape for it is `Effect` in `saw-engine`.
 _Avoid_: FX, processor, plugin (a plugin is one kind of effect)
 
+**Master volume**:
+The Master fader at the foot of the track list, from 0 (silent) to 100 (as written, where it rests). It turns down everything heard, the pad preview included, ahead of the limiter, and cannot make anything louder. A drag of it is one undo step. Exported stems leave it out.
+_Avoid_: main volume, output gain, master level (the level is what the engine hears from the volume)
+
 **Reverb**:
 The one shared room every track can be sent to, an effect on its own bus whose sound joins the mix before the master volume. Its size is how long it rings; its mix is how loud it is heard. Its tail rings on after Stop.
 _Avoid_: room, echo (an echo is a delay), FX return

@@ -56,7 +56,7 @@ impl Project {
     }
 
     pub fn master_level(&self) -> f32 {
-        (f32::from(self.master_volume) / f32::from(MASTER_AT_REST)).powi(2)
+        level_at(f32::from(self.master_volume) / f32::from(MASTER_AT_REST) * REST_VOLUME)
     }
 
     pub(crate) fn replace_master_volume(&mut self, percent: u8) -> Result<u8, CommandError> {

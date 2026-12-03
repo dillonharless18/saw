@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use common::{
-    BAR, C4, E4, EIGHTH, TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_MAX_BARS_OF_32_16, clip_names, four_four, four_four_bars_long, glide_ms_of, gliding_for, new_session, one_beat_clip_of_32_16_looping_to_the_end_of, quarter_note, reopened_with_glide_ms, saved_json,
+    BAR, C4, E4, EIGHT_BARS, EIGHTH, FOUR_BARS, TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_MAX_BARS_OF_32_16, clip_names, four_four, four_four_bars_long, glide_ms_of, gliding_for, new_session, one_beat_clip_of_32_16_looping_to_the_end_of, quarter_note, reopened_with_glide_ms, saved_json,
     saved_track, summary, track_in,
 };
 use saw_core::storage::{self, StorageError};
@@ -178,25 +178,27 @@ fn a_version_1_or_2_file_opens_under_the_newest_version_unchanged() {
     }
 }
 
-const GLIDE_MS_BEFORE_THE_MIXER: u64 = 180;
+const FIXTURE_GLIDE_MS: u64 = 180;
+const TAKE_RATE: u32 = 44_100;
+const TWO_BARS_AT_120_BPM_IN_SECONDS: u64 = 4;
 const C2: u8 = C4 - 24;
 const E2: u8 = E4 - 24;
 
 fn take_before_the_mixer() -> AudioSource {
-    AudioSource { file: "audio/take 1.wav".to_string(), start_frame: 0, frames: 176_400, rate: 44_100 }
+    AudioSource { file: "audio/take 1.wav".to_string(), start_frame: 0, frames: TWO_BARS_AT_120_BPM_IN_SECONDS * u64::from(TAKE_RATE), rate: TAKE_RATE }
 }
 
 fn project_from_before_the_mixer() -> Project {
     let mut p = four_four_bars_long(8);
     let bass = p.add_track_playing("Bass", Sound::Bass);
-    p.apply(Command::SetGlideTime { track: bass, ms: GLIDE_MS_BEFORE_THE_MIXER }).unwrap();
+    p.apply(Command::SetGlideTime { track: bass, ms: FIXTURE_GLIDE_MS }).unwrap();
     let riff = p.add_clip(Clip::midi(BAR, vec![quarter_note(C2, 0), quarter_note(E2, BAR / 2)]).named("Riff"));
-    p.place(bass, ClipPlacement::at(riff, 0).looping_over(4 * BAR));
+    p.place(bass, ClipPlacement::at(riff, 0).looping_over(FOUR_BARS));
     let tail = p.add_clip(Clip::midi(2 * BAR, vec![quarter_note(E2, 0), quarter_note(C2, BAR)]).named("Tail"));
-    p.place(bass, ClipPlacement { offset_ticks: BAR, ..ClipPlacement::at(tail, 4 * BAR) });
+    p.place(bass, ClipPlacement { offset_ticks: BAR, ..ClipPlacement::at(tail, FOUR_BARS) });
     let drums = p.add_track_playing("Drums", Sound::DrumKit);
     let beat = p.add_clip(Clip::midi(BAR, PADS.iter().zip(0..).map(|(pad, i)| Note::new(pad.pitch(), i * EIGHTH, EIGHTH, 100)).collect()).named("Beat"));
-    p.place(drums, ClipPlacement::at(beat, 0).looping_over(8 * BAR));
+    p.place(drums, ClipPlacement::at(beat, 0).looping_over(EIGHT_BARS));
     let vocals = p.add_track_of_kind("Vocals", TrackKind::Audio);
     let take = p.add_clip(Clip::audio(2 * BAR, take_before_the_mixer()).named("Take 1"));
     p.place_clip(vocals, take, 2 * BAR);

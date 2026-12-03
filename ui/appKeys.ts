@@ -60,6 +60,8 @@ export type KeyAction =
   | { type: "copy" }
   | { type: "cut" }
   | { type: "paste" }
+  | { type: "copyClip" }
+  | { type: "pasteClip" }
   | { type: "acceptProposal" }
   | { type: "rejectProposal" }
   | { type: "moveNotes"; deltaTicks: number; deltaPitch: number }
@@ -171,11 +173,22 @@ const copyOrCutNotes =
   (press, state) =>
     !notesSelected(state) || state.textSelectedOnPage ? LEFT_ALONE : takenOnce(press, { type });
 
+const PASTES: Record<ClipboardHolds, KeyAction | null> = {
+  nothing: null,
+  notes: { type: "paste" },
+  clip: { type: "pasteClip" },
+};
+
+const pasteWhatIsHeld = (press: KeyPress, held: ClipboardHolds): KeyOutcome => {
+  const paste = PASTES[held];
+  return paste ? takenOnce(press, paste) : LEFT_ALONE;
+};
+
 const NOTE_COMMAND_LETTERS = new Map<string, Rule>([
   ["d", (press) => takenOnce(press, { type: "duplicate" })],
   ["c", copyOrCutNotes("copy")],
   ["x", copyOrCutNotes("cut")],
-  ["v", (press, state) => (state.clipboard === "notes" ? takenOnce(press, { type: "paste" }) : LEFT_ALONE)],
+  ["v", (press, state) => pasteWhatIsHeld(press, state.clipboard)],
 ]);
 
 const moveNotes: Rule = (press, state) => {
@@ -226,6 +239,7 @@ const AS_WITH_NOTHING_SELECTED: readonly Rule[] = NOTE_KEYS;
 const CLIP_COMMAND_LETTERS = new Map<string, Rule>([
   ["t", (press) => takenOnce(press, { type: "splitClip" })],
   ["d", (press) => takenOnce(press, { type: "duplicateClip" })],
+  ["c", (press, state) => (state.textSelectedOnPage ? LEFT_ALONE : takenOnce(press, { type: "copyClip" }))],
 ]);
 
 const deleteClip: Rule = (press) => (isDeleteKey(press.key) && noModifier(press) ? takenOnce(press, { type: "deleteClip" }) : NEXT_RULE);

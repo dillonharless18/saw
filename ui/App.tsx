@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { keyOutcome, runKeyAction, type KeyHandlers } from "./appKeys";
-import { clipOnTrack, clipsOf, emptyClipOver, noteStep, oneEditOfNotes, splitAtThePlayhead } from "./clipCommands";
+import { clipOnTrack, clipsOf, emptyClipOver, isPlaced, noteStep, oneEditOfNotes, splitAtThePlayhead } from "./clipCommands";
 import {
   anyStartsFrom,
   barsInViewText,
@@ -40,7 +40,7 @@ import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
 import { firstNotShowing, neighbourAfter, showTrack, trackToShowAfter, type TrackToShow } from "./tracks";
 import { askingFirst, commandStep, keptTheProposal } from "./handStep";
-import { EMPTY_CLIPBOARD, notesCopied, notesOn, type Clipboard } from "./clipboard";
+import { clipCopied, EMPTY_CLIPBOARD, forAnotherProject, notesCopied, notesOn, type Clipboard } from "./clipboard";
 import { planView, type ViewChange, type ViewChanged, type ViewPlan } from "./viewChange";
 import { viewToPlan } from "./viewLookup";
 import { VelocityField } from "./VelocityField";
@@ -67,7 +67,7 @@ import {
   type PlacedNote,
 } from "./pianoRoll/editing";
 import { edgeCrossed, edgeCrossedWords, PAST_THE_PROJECT_END, type Span } from "./pianoRoll/clipRoom";
-import { copyMade, duplicateAfter } from "./pianoRoll/clipDuplicate";
+import { copyMade, duplicateAfter, pastedAt } from "./pianoRoll/clipDuplicate";
 import { clipNudge, type NudgeWay } from "./pianoRoll/clipMove";
 import { tracksToSendTo } from "./pianoRoll/clipToTrack";
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
@@ -112,6 +112,8 @@ const CLIP_NOT_DELETED = "Could not delete the clip";
 const CLIP_NOT_MOVED = "Could not move the clip";
 const CLIP_NOT_COPIED = "Could not copy the clip";
 const CLIP_NOT_DUPLICATED = "Could not duplicate the clip";
+const CLIP_NOT_PASTED = "Could not paste the clip";
+const CLIP_COPIED_IS_GONE = "the clip copied is no longer in the project";
 const CLIP_NOT_RESIZED = "Could not resize the clip";
 const CLIP_NOT_MADE = "Could not make the clip";
 const NOTE_NOT_ADDED = "Could not add the note";
@@ -304,6 +306,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const stepAnUndoWouldUndo = useRef<number | undefined>(undefined);
   stepAnUndoWouldUndo.current = latestStepOf(project);
 
+  const clipboard = useRef<Clipboard>(EMPTY_CLIPBOARD);
   const startOn = useCallback((opened: ProjectView) => {
     setWhole(opened);
     setWantedTrack(null);
@@ -318,6 +321,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     setViewRequest(NO_VIEW_REQUEST);
     setInView(null);
     selectionBeforeStep.current.clear();
+    clipboard.current = forAnotherProject(clipboard.current);
   }, []);
 
   const [savedAs, setSavedAs] = useState<string | null>(null);
@@ -803,7 +807,6 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     addAsOneEdit(shiftedLater(originals, shift), NOT_DUPLICATED);
   }, [chosenNotes, grid, addAsOneEdit]);
 
-  const clipboard = useRef<Clipboard>(EMPTY_CLIPBOARD);
   const latestPlayhead = useRef(playheadTick);
   latestPlayhead.current = playheadTick;
 
@@ -845,6 +848,23 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     },
     [editOrSay, selectedClip],
   );
+
+  const copyClip = useCallback(() => {
+    if (selectedClip !== null) clipboard.current = clipCopied(selectedClip);
+  }, [selectedClip]);
+
+  const pasteClip = useCallback(() => {
+    const { whole, shownTrack: onTrack } = latest.current;
+    const held = clipboard.current;
+    if (!whole || onTrack === null || held.holds !== "clip") return;
+    if (!isPlaced(whole, held.clipId)) return setNotice(`${CLIP_NOT_PASTED}: ${CLIP_COPIED_IS_GONE}`);
+    const copy = pastedAt(held.clipId, latestPlayhead.current, whole.ticksPerBar, onTrack);
+    const clipsBefore = clipsOf(whole, onTrack);
+    showOrSay(handStep(commandStep(copy)), CLIP_NOT_PASTED, (made) => {
+      const pasted = copyMade(clipsBefore, clipsOf(made.project, onTrack), copy.startTick);
+      if (pasted) selectClip(pasted.id);
+    });
+  }, [handStep, selectClip, showOrSay]);
 
   const duplicateClip = useCallback(() => {
     const { whole, shownTrack: onTrack } = latest.current;
@@ -974,6 +994,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         if (copy()) edit({ type: "deleteNotes", notes: selection });
       },
       paste: () => paste(),
+      copyClip: () => copyClip(),
+      pasteClip: () => pasteClip(),
       acceptProposal: () => acceptProposal(),
       rejectProposal: () => rejectProposal(),
       moveNotes: ({ deltaTicks, deltaPitch }) => moveSelection(deltaTicks, deltaPitch),
@@ -1031,6 +1053,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     duplicate,
     copy,
     paste,
+    copyClip,
+    pasteClip,
     chosenNotes,
     setVelocities,
     proposal,

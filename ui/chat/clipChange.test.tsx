@@ -233,6 +233,8 @@ describe("what Claude is told about the clips it changes", () => {
     expect(SYSTEM_PROMPT).toContain("It also duplicates a clip (duplicate): a copy with the same name and notes");
     expect(SYSTEM_PROMPT).toContain("straight after the clip when to_bar is 0");
     expect(SYSTEM_PROMPT).toContain("The copy is independent: changing its notes never changes the clip it was copied from, nor the other way round");
+    expect(SYSTEM_PROMPT).toContain('Pasting a clip is a duplicate: "paste the chorus at bar 17" duplicates it with to_bar 17');
+    expect(SYSTEM_PROMPT).toContain("a paste always names to_bar");
     expect(SYSTEM_PROMPT).toContain("A copy cuts the clips it lands on as a moved clip does");
     expect(SYSTEM_PROMPT).toContain("To copy a section across every track, use copy_bars, not duplicate");
     expect(SYSTEM_PROMPT).toContain("Split, rename, move, duplicate, resize or create a clip only when the user asks for it");

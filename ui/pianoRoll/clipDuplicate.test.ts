@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { clipOverBars } from "../testing/fakeBridge";
-import { copyMade, duplicateAfter } from "./clipDuplicate";
+import { copyMade, duplicateAfter, pastedAt } from "./clipDuplicate";
 
 const BAR = 3_840;
 const verse = clipOverBars(1, "Verse", 1, 4, BAR);
@@ -31,5 +31,13 @@ describe("the copy a duplicate made", () => {
 
     expect(copyMade([verse, chorus], [verse, chorus, partAfter], 4 * BAR)).toBeUndefined();
     expect(copyMade([verse, chorus], [verse, chorus], 0)).toBeUndefined();
+  });
+});
+
+describe("a clip pasted by hand", () => {
+  it("is copied onto the track named, to start at the start of the playhead's bar", () => {
+    expect(pastedAt(2, 4 * BAR + BAR / 2, BAR, 5)).toEqual({ type: "duplicateClip", clipId: 2, startTick: 4 * BAR, toTrackId: 5 });
+    expect(pastedAt(2, 4 * BAR, BAR, 5).startTick).toBe(4 * BAR);
+    expect(pastedAt(2, 0, BAR, 5).startTick).toBe(0);
   });
 });

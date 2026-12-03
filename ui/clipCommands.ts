@@ -53,3 +53,6 @@ export const clipOnTrack = (
   trackId: TrackId | null,
   clipId: ClipId | null,
 ): ClipView | undefined => (trackId === null ? undefined : clipsOf(project, trackId).find((clip) => clip.id === clipId));
+
+export const isPlaced = (project: Pick<ProjectView, "tracks">, clipId: ClipId): boolean =>
+  project.tracks.some((track) => track.clips.some((clip) => clip.id === clipId));

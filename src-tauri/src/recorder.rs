@@ -490,6 +490,19 @@ mod tests {
     }
 
     #[test]
+    fn with_no_microphone_the_answer_is_that_there_is_none() {
+        assert_eq!(answer_when_the_mic_did_not_open(NotStarted::NoMicrophone), Ok(RecordAnswer::NoMicrophone));
+    }
+
+    #[test]
+    fn a_microphone_that_failed_to_open_is_refused_with_its_reason() {
+        assert_eq!(
+            answer_when_the_mic_did_not_open(NotStarted::Failed("the device is busy".to_string())),
+            Err("the microphone did not open: the device is busy".to_string())
+        );
+    }
+
+    #[test]
     fn each_pass_ends_at_its_marker_the_take_at_its_own_and_the_next_take_starts_empty() {
         let drained = [
             Recorded::Note(recorded(C4, 0)),

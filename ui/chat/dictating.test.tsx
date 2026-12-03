@@ -64,6 +64,47 @@ describe("the mic button in the chat box", () => {
   });
 });
 
+describe("⇧⌘D", () => {
+  const pressDictationKey = (user: ReturnType<typeof userEvent.setup>) => user.keyboard("{Shift>}{Meta>}D{/Meta}{/Shift}");
+
+  it("pressed away from the chat box, moves focus to the box and starts listening; pressed again, stops", async () => {
+    const { bridge, user } = await renderApp();
+    (document.activeElement as HTMLElement).blur();
+
+    await pressDictationKey(user);
+    expect(document.activeElement).toBe(chatBox());
+    expect(listening()).toBe(true);
+    await hear(bridge, "make it louder");
+
+    await pressDictationKey(user);
+    expect(listening()).toBe(false);
+    expect(bridge.dictationStops).toBe(1);
+    expect(chatBox().value).toBe("make it louder");
+  });
+
+  it("held down, starts listening once and stops nothing", async () => {
+    const { bridge, user } = await renderApp();
+
+    await user.keyboard("{Shift>}{Meta>}{D>3/}{/Meta}{/Shift}");
+
+    expect(listening()).toBe(true);
+    expect(bridge.dictationStarts).toBe(1);
+    expect(bridge.dictationStops).toBe(0);
+  });
+
+  it("is named by the hint line and the mic button's tooltip, before and while listening", async () => {
+    await renderApp();
+    const hint = () => screen.getByText(/Enter sends|Enter to send/).textContent;
+
+    expect(hint()).toContain("⇧⌘D to talk");
+    expect(micButton().title).toBe("Talk into the box (⇧⌘D)");
+
+    await pressMic();
+    expect(hint()).toContain("press Listening, ⇧⌘D or Esc to stop");
+    expect(micButton().title).toBe("Listening: press again, ⇧⌘D or Esc to stop");
+  });
+});
+
 describe("words heard go in the box", () => {
   it("land at the cursor as they are heard, each partial replacing the last, and nothing is sent until Enter", async () => {
     const { bridge, provider, user } = await renderApp();

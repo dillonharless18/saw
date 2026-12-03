@@ -55,6 +55,7 @@ export type KeyAction =
   | { type: "save"; saveAs: boolean }
   | { type: "open" }
   | { type: "focusChat" }
+  | { type: "dictate" }
   | { type: "duplicate" }
   | { type: "selectAll" }
   | { type: "copy" }
@@ -163,6 +164,12 @@ const toChat: Rule = (press) => {
   const slashOutsideText = press.key === "/" && noModifier(press) && !press.target.textEntry;
   return commandK || slashOutsideText ? taken({ type: "focusChat" }) : NEXT_RULE;
 };
+
+export const DICTATION_KEY_NAME = "⇧⌘D";
+
+const commandShiftOnly = (press: KeyPress) => press.metaKey && press.shiftKey && !press.altKey && !press.ctrlKey;
+
+const dictate: Rule = (press) => (commandShiftOnly(press) && letterOf(press) === "d" ? takenOnce(press, { type: "dictate" }) : NEXT_RULE);
 
 const typingKeepsTheRest: Rule = (press) => (press.target.textEntry ? LEFT_ALONE : NEXT_RULE);
 
@@ -314,6 +321,7 @@ const RULES_IN_ORDER: readonly Rule[] = [
   newDialogOwnsKeys,
   projectFiles,
   toChat,
+  dictate,
   typingKeepsTheRest,
   escapePutsThePencilDown,
   answerProposal,

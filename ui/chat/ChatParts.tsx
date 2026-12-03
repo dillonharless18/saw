@@ -1,5 +1,6 @@
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 
+import { DICTATION_KEY_NAME } from "../appKeys";
 import { stepsSummary } from "./stepList";
 
 interface ChatHeaderProps {
@@ -119,7 +120,7 @@ function DictateButton({ listening, recording, onDictate }: DictateButtonProps) 
       aria-label="Dictate"
       aria-pressed={listening}
       className={listening ? "dictate listening" : "dictate"}
-      title={listening ? "Listening: press again or Esc to stop" : "Talk into the box"}
+      title={listening ? `Listening: press again, ${DICTATION_KEY_NAME} or Esc to stop` : `Talk into the box (${DICTATION_KEY_NAME})`}
       disabled={recording && !listening}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onDictate}
@@ -164,8 +165,8 @@ function DraftHint({ answering, listening, onStop }: { answering: boolean; liste
         <p className="muted small">Esc here or ⌘. anywhere stops Claude · Enter stops it and sends this instead</p>
       </div>
     );
-  if (listening) return <p className="muted small">Listening: your words go in the box · press Listening or Esc to stop · Enter sends</p>;
-  return <p className="muted small">Enter to send · Shift+Enter for a new line · ⌘K or / to come here</p>;
+  if (listening) return <p className="muted small">Listening: your words go in the box · press Listening, {DICTATION_KEY_NAME} or Esc to stop · Enter sends</p>;
+  return <p className="muted small">Enter to send · Shift+Enter for a new line · ⌘K or / to come here · {DICTATION_KEY_NAME} to talk</p>;
 }
 
 export function LiveReply({ text, children }: { text: string; children: ReactNode }) {

@@ -77,6 +77,7 @@ export interface ChatHandle {
   save(): Promise<ConversationSaved>;
   stop(): void;
   stopDictation(): void;
+  toggleDictation(): void;
 }
 
 export interface ChatPanelProps {
@@ -215,7 +216,7 @@ export function ChatPanel({
   const inFlight = useRef<Reply | null>(null);
   const replySoFar = useRef<Pending>(NOTHING_YET);
   const stop = () => inFlight.current?.stop();
-  useImperativeHandle(ref, (): ChatHandle => ({ save, stop, stopDictation: dictation.stop }), []);
+  useImperativeHandle(ref, (): ChatHandle => ({ save, stop, stopDictation: dictation.stop, toggleDictation: dictation.toggle }), []);
   useEffect(function stopTheReplyWhenThePanelGoes() {
     return () => inFlight.current?.stop();
   }, []);

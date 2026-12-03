@@ -980,6 +980,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       save: ({ saveAs }) => save(saveAs),
       open: () => open(),
       focusChat: () => chatInput.current?.focus(),
+      dictate: () => {
+        if (!chatInput.current) return;
+        chatInput.current.focus();
+        chat.current?.toggleDictation();
+      },
       duplicate: () => duplicate(),
       selectAll: () => {
         window.getSelection()?.removeAllRanges();

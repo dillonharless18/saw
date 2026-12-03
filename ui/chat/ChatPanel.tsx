@@ -40,6 +40,7 @@ import {
   whatIsKeptWithTheChat,
 } from "./entries";
 import { ChatHeader, ClearConfirm, DraftBox, EarlierDivider, EmptyHint, KeyForm, LiveReply, StatusLine, StepList } from "./ChatParts";
+import { useFollowNewest } from "./followNewest";
 import { EarlierConversation, type KeptFromEarlier } from "./EarlierConversation";
 import { NOTHING_YET, pendingAfter, type Pending } from "./liveReply";
 import { nothing, ProposalCard, type ProposalAnswers } from "./ProposalCard";
@@ -269,10 +270,7 @@ export function ChatPanel({
     return () => reportBusy.current?.(false);
   }, [answering]);
 
-  useEffect(function keepTheNewestMessageInView() {
-    const list = listRef.current;
-    if (list) list.scrollTop = list.scrollHeight;
-  }, [entries, pending, earlier]);
+  useFollowNewest(listRef, [entries, pending, earlier]);
 
   function add(from: Entry["from"], text: string, { offersCarryOn = false, steps }: Pick<Said, "offersCarryOn" | "steps"> = {}) {
     const id = nextId.current++;

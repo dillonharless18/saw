@@ -1,4 +1,4 @@
-use saw_core::tool_input::tool_request;
+use saw_core::tool_input::{fields_read_for, tool_request};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -44,4 +44,41 @@ fn every_tool_call_the_page_tests_send_gets_the_request_or_the_refusal_the_page_
 #[test]
 fn a_tool_there_is_not_is_refused() {
     assert_eq!(tool_request("play", &json!({}), "{}"), Err("INVALID_INPUT: there is no tool \"play\".".to_string()));
+}
+
+#[derive(Deserialize)]
+struct PlaceholderCase {
+    tool: String,
+    sent: Value,
+    fields: Value,
+}
+
+#[test]
+fn every_placeholder_the_table_names_is_read_as_the_page_reads_it() {
+    let cases: Vec<PlaceholderCase> = serde_json::from_str(include_str!("placeholder_cases.json")).expect("the shared placeholder cases");
+    let wrong: Vec<String> = cases
+        .iter()
+        .filter(|case| fields_read_for(&case.tool, &case.sent) != case.fields)
+        .map(|case| format!("{} {}\n  expected {}\n  got      {}", case.tool, case.sent, case.fields, fields_read_for(&case.tool, &case.sent)))
+        .collect();
+    assert!(wrong.is_empty(), "{} of {} cases differ:\n{}", wrong.len(), cases.len(), wrong.join("\n"));
+}
+
+#[test]
+fn what_a_refusal_tells_the_caller_to_send_is_not_refused_once_read() {
+    let clear_the_key = json!({ "key_root": "none", "key_scale": "unchanged" });
+    let mute_and_leave_the_rest = json!({ "track": "Synth", "muted": "on", "soloed": "unchanged", "volume": -1 });
+
+    let settings = tool_request("set_project", &fields_read_for("set_project", &clear_the_key), "{}");
+    let mix = tool_request("mix_track", &fields_read_for("mix_track", &mute_and_leave_the_rest), "{}");
+
+    assert_eq!(settings.map(|asked| asked["clearKey"].clone()), Ok(json!(true)));
+    assert_eq!(mix, Ok(json!({ "track": "Synth", "muted": true, "soloed": null, "volumePercent": null })));
+}
+
+#[test]
+fn a_tool_there_is_not_has_its_fields_read_as_given() {
+    let fields = json!({ "track": "", "volume": -1 });
+
+    assert_eq!(fields_read_for("play", &fields), fields);
 }

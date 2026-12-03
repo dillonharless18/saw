@@ -40,6 +40,7 @@ import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
 import { firstNotShowing, neighbourAfter, showTrack, trackToShowAfter, type TrackToShow } from "./tracks";
 import { askingFirst, commandStep, keptTheProposal } from "./handStep";
+import { EMPTY_CLIPBOARD, notesCopied, notesOn, type Clipboard } from "./clipboard";
 import { planView, type ViewChange, type ViewChanged, type ViewPlan } from "./viewChange";
 import { viewToPlan } from "./viewLookup";
 import { VelocityField } from "./VelocityField";
@@ -63,7 +64,6 @@ import {
   copyOf,
   duplicateShift,
   pasteAt,
-  type CopiedNote,
   type PlacedNote,
 } from "./pianoRoll/editing";
 import { edgeCrossed, edgeCrossedWords, PAST_THE_PROJECT_END, type Span } from "./pianoRoll/clipRoom";
@@ -803,18 +803,18 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     addAsOneEdit(shiftedLater(originals, shift), NOT_DUPLICATED);
   }, [chosenNotes, grid, addAsOneEdit]);
 
-  const copied = useRef<CopiedNote[]>([]);
+  const clipboard = useRef<Clipboard>(EMPTY_CLIPBOARD);
   const latestPlayhead = useRef(playheadTick);
   latestPlayhead.current = playheadTick;
 
   const copy = useCallback(() => {
     if (chosenNotes.length === 0) return false;
-    copied.current = copyOf(chosenNotes, grid);
+    clipboard.current = notesCopied(copyOf(chosenNotes, grid));
     return true;
   }, [chosenNotes, grid]);
 
   const paste = useCallback(
-    () => addAsOneEdit(pasteAt(copied.current, latestPlayhead.current, grid), NOT_PASTED),
+    () => addAsOneEdit(pasteAt(notesOn(clipboard.current), latestPlayhead.current, grid), NOT_PASTED),
     [addAsOneEdit, grid],
   );
 
@@ -1004,7 +1004,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         opening,
         selected: selection.length,
         chosenNotes,
-        copied: copied.current.length,
+        clipboard: clipboard.current.holds,
         proposal: proposal && { hearing: proposal.hearing, variations: proposal.variations.length, stillWriting: claudeBusy },
         onDrumTrack,
         grid,

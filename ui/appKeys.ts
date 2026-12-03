@@ -1,4 +1,5 @@
 import type { Hearing, NoteRef } from "./bridge";
+import type { ClipboardHolds } from "./clipboard";
 import type { NudgeWay } from "./pianoRoll/clipMove";
 import { louder, VELOCITY_STEP } from "./pianoRoll/editing";
 
@@ -35,7 +36,7 @@ export interface KeyState {
   opening: boolean;
   selected: number;
   chosenNotes: readonly VelocityNote[];
-  copied: number;
+  clipboard: ClipboardHolds;
   proposal: OpenProposal | null;
   onDrumTrack: boolean;
   grid: number;
@@ -174,7 +175,7 @@ const NOTE_COMMAND_LETTERS = new Map<string, Rule>([
   ["d", (press) => takenOnce(press, { type: "duplicate" })],
   ["c", copyOrCutNotes("copy")],
   ["x", copyOrCutNotes("cut")],
-  ["v", (press, state) => (state.copied === 0 ? LEFT_ALONE : takenOnce(press, { type: "paste" }))],
+  ["v", (press, state) => (state.clipboard === "notes" ? takenOnce(press, { type: "paste" }) : LEFT_ALONE)],
 ]);
 
 const moveNotes: Rule = (press, state) => {

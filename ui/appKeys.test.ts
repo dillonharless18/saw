@@ -32,7 +32,7 @@ const idle: KeyState = {
   opening: false,
   selected: 0,
   chosenNotes: [],
-  copied: 0,
+  clipboard: "nothing",
   proposal: null,
   onDrumTrack: false,
   grid: GRID,
@@ -101,9 +101,9 @@ describe("the app's keyboard", () => {
     ["a held ⌘C copies once", cmd("c", { repeat: true }), withNotes, taken(null)],
     ["⌘X cuts the selected notes", cmd("x"), withNotes, taken({ type: "cut" })],
     ["⌘X is the browser's with nothing selected", cmd("x"), {}, LEFT_ALONE],
-    ["⌘V pastes what was copied", cmd("v"), { copied: 1 }, taken({ type: "paste" })],
+    ["⌘V pastes what was copied", cmd("v"), { clipboard: "notes" }, taken({ type: "paste" })],
     ["⌘V is the browser's with nothing copied", cmd("v"), {}, LEFT_ALONE],
-    ["a held ⌘V pastes once", cmd("v", { repeat: true }), { copied: 1 }, taken(null)],
+    ["a held ⌘V pastes once", cmd("v", { repeat: true }), { clipboard: "notes" }, taken(null)],
     ["Enter accepts an open proposal", press("Enter"), withProposal, taken({ type: "acceptProposal" })],
     ["a held Enter does not accept", held("Enter"), withProposal, LEFT_ALONE],
     ["Enter on a button keeps its own meaning", press("Enter", { target: ON_BUTTON }), withProposal, LEFT_ALONE],
@@ -200,7 +200,7 @@ describe("the app's keyboard", () => {
     ["Escape lets a selected clip go, leaving the key to the page", press("Escape"), withClip, passedOn({ type: "clearSelection" })],
     ["Escape rejects an open proposal before letting a clip go", press("Escape"), { ...withClip, ...withProposal }, taken({ type: "rejectProposal" })],
     ["Escape turns the pencil off before letting a clip go", press("Escape"), { ...withClip, ...withPencil }, taken({ type: "pencilOff" })],
-    ["⌘V still pastes copied notes with a clip selected", cmd("v"), { ...withClip, copied: 1 }, taken({ type: "paste" })],
+    ["⌘V still pastes copied notes with a clip selected", cmd("v"), { ...withClip, clipboard: "notes" }, taken({ type: "paste" })],
     ["Enter still accepts an open proposal with a clip selected", press("Enter"), { ...withClip, ...withProposal }, taken({ type: "acceptProposal" })],
     ["Space still plays with a clip selected", press(" "), withClip, taken({ type: "togglePlayback" })],
     ["⌘T splits a selected clip", cmd("t"), withClip, taken({ type: "splitClip" })],
@@ -253,7 +253,7 @@ describe("the keys with a clip selected that do not act on a clip", () => {
   it.each(keysOnASelection.map((key) => [`${key.metaKey ? "⌘" : ""}${key.key}`, key] as const))(
     "%s does what it does with nothing selected",
     (_name, key) => {
-      const copiedSome = { copied: 1 };
+      const copiedSome: Partial<KeyState> = { clipboard: "notes" };
       expect(outcome(key, { ...withClip, ...copiedSome })).toEqual(outcome(key, copiedSome));
     },
   );

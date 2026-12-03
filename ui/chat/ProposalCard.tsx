@@ -33,6 +33,7 @@ interface ProposalCardProps extends ProposalAnswers {
   closed?: ClosedCard;
   onBringBack?(): void;
   past?: boolean;
+  stillWriting?: boolean;
 }
 
 const SIDES: { side: Hearing; label: string }[] = [
@@ -191,24 +192,38 @@ function HearingSwitch({ hearing, onHear }: { hearing: Hearing; onHear(side: Hea
   );
 }
 
-export const shortcutsInWords = (variations: number) =>
-  `Enter accepts · Esc rejects · A switches what plays${variations > 1 ? ` · 1–${variations} pick a variation for every track` : ""} (keys work outside this chat box)`;
+const STILL_WRITING = "Claude is still writing…";
 
-function OpenAnswers({ open, onAccept, onReject, onHear, onPick }: { open: ProposalView } & ProposalAnswers) {
+export const shortcutsInWords = (variations: number, stillWriting: boolean) =>
+  `${stillWriting ? "" : "Enter accepts · "}Esc rejects · A switches what plays${variations > 1 ? ` · 1–${variations} pick a variation for every track` : ""} (keys work outside this chat box)`;
+
+function AcceptOrReject({ stillWriting, onAccept, onReject }: { stillWriting: boolean } & Pick<ProposalAnswers, "onAccept" | "onReject">) {
+  const hintId = useId();
+  return (
+    <div className="proposal-actions">
+      <button type="button" className="primary" onClick={onAccept} disabled={stillWriting} aria-describedby={stillWriting ? hintId : undefined}>
+        Accept
+      </button>
+      <button type="button" onClick={onReject}>
+        Reject
+      </button>
+      {stillWriting && (
+        <span id={hintId} className="muted small">
+          {STILL_WRITING}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function OpenAnswers({ open, stillWriting, onAccept, onReject, onHear, onPick }: { open: ProposalView; stillWriting: boolean } & ProposalAnswers) {
   const variations = open.variations.length;
   return (
     <>
       {variations > 1 && <VariationTabs open={open} onPick={onPick} />}
       <HearingSwitch hearing={open.hearing} onHear={onHear} />
-      <div className="proposal-actions">
-        <button type="button" className="primary" onClick={onAccept}>
-          Accept
-        </button>
-        <button type="button" onClick={onReject}>
-          Reject
-        </button>
-      </div>
-      <p className="muted small">{shortcutsInWords(variations)}</p>
+      <AcceptOrReject stillWriting={stillWriting} onAccept={onAccept} onReject={onReject} />
+      <p className="muted small">{shortcutsInWords(variations, stillWriting)}</p>
     </>
   );
 }
@@ -264,17 +279,18 @@ interface WhatWasProposedProps {
   open: ProposalView | null;
   kept: SetAsideView | undefined;
   seen: readonly TrackRow[] | undefined;
+  stillWriting: boolean;
   onBringBack(): void;
   answers: ProposalAnswers;
 }
 
-function WhatWasProposed({ kinds, open, kept, seen, onBringBack, answers }: WhatWasProposedProps) {
+function WhatWasProposed({ kinds, open, kept, seen, stillWriting, onBringBack, answers }: WhatWasProposedProps) {
   if (open)
     return (
       <>
         <PickedSummary open={open} kinds={kinds} onPick={answers.onPick} />
         {open.notApplied !== null && <NotApplied reason={open.notApplied} />}
-        <OpenAnswers open={open} {...answers} />
+        <OpenAnswers open={open} stillWriting={stillWriting} {...answers} />
       </>
     );
   if (kept)
@@ -301,13 +317,22 @@ function WhatBecameOfIt({ state, accepted, past }: WhatBecameOfItProps) {
   return null;
 }
 
-export function ProposalCard({ kinds, open, accepted, closed = NOT_KEPT, onBringBack = nothing, past = false, ...answers }: ProposalCardProps) {
+export function ProposalCard({
+  kinds,
+  open,
+  accepted,
+  closed = NOT_KEPT,
+  onBringBack = nothing,
+  past = false,
+  stillWriting = false,
+  ...answers
+}: ProposalCardProps) {
   const state = proposalCardState(open, accepted, closed);
   const kept = state === "setAside" ? closed.kept : undefined;
   const seen = accepted ? accepted.tracks : closed.seen;
   return (
     <div role="group" aria-label="Proposed change" className={`proposal-card is-${state}`}>
-      <WhatWasProposed kinds={kinds} open={open} kept={kept} seen={seen} onBringBack={onBringBack} answers={answers} />
+      <WhatWasProposed kinds={kinds} open={open} kept={kept} seen={seen} stillWriting={stillWriting} onBringBack={onBringBack} answers={answers} />
       <WhatBecameOfIt state={state} accepted={accepted} past={past} />
     </div>
   );

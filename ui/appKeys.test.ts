@@ -42,7 +42,8 @@ const idle: KeyState = {
   recording: false,
 };
 const withNotes: Partial<KeyState> = { selected: 2, chosenNotes: [loud, soft] };
-const withProposal: Partial<KeyState> = { proposal: { hearing: "proposal", variations: 3 } };
+const withProposal: Partial<KeyState> = { proposal: { hearing: "proposal", variations: 3, stillWriting: false } };
+const whileClaudeWrites: Partial<KeyState> = { proposal: { hearing: "proposal", variations: 3, stillWriting: true } };
 const withPencil: Partial<KeyState> = { pencil: true };
 const withClip: Partial<KeyState> = { clipSelected: true };
 const askingToDiscard: Partial<KeyState> = { ...withProposal, askingToDiscard: true };
@@ -110,6 +111,9 @@ describe("the app's keyboard", () => {
     ["a held Escape rejects once", held("Escape"), withProposal, taken(null)],
     ["Escape rejects an open proposal before letting the selection go", press("Escape"), { ...withProposal, ...withNotes }, taken({ type: "rejectProposal" })],
     ["Enter does nothing with no proposal", press("Enter"), {}, LEFT_ALONE],
+    ["Enter does not accept while Claude is still writing", press("Enter"), whileClaudeWrites, taken(null)],
+    ["Escape still rejects while Claude is still writing", press("Escape"), whileClaudeWrites, taken({ type: "rejectProposal" })],
+    ["a variation can still be picked while Claude is still writing", press("2"), whileClaudeWrites, taken({ type: "selectVariation", index: 1 })],
     ["Up moves the selected notes a semitone", press("ArrowUp"), withNotes, taken({ type: "moveNotes", deltaTicks: 0, deltaPitch: 1 })],
     ["⇧Down moves them an octave", press("ArrowDown", { shiftKey: true }), withNotes, taken({ type: "moveNotes", deltaTicks: 0, deltaPitch: -12 })],
     ["Right moves them a grid step, held or not", held("ArrowRight"), withNotes, taken({ type: "moveNotes", deltaTicks: GRID, deltaPitch: 0 })],
@@ -150,7 +154,7 @@ describe("the app's keyboard", () => {
     ["2 picks the second variation", press("2"), withProposal, taken({ type: "selectVariation", index: 1 })],
     ["a held 2 picks it once", held("2"), withProposal, taken(null)],
     ["4 is nothing when there are three variations", press("4"), withProposal, LEFT_ALONE],
-    ["1 is nothing when the proposal offers no choice", press("1"), { proposal: { hearing: "proposal", variations: 1 } }, LEFT_ALONE],
+    ["1 is nothing when the proposal offers no choice", press("1"), { proposal: { hearing: "proposal", variations: 1, stillWriting: false } }, LEFT_ALONE],
     ["a digit typed at a menu is the menu's", press("2", { target: ON_MENU }), withProposal, LEFT_ALONE],
     ["Q quantises the selected notes to the grid", press("q"), withNotes, taken({ type: "quantise", stepTicks: GRID })],
     ["⇧Q quantises too", press("Q", { shiftKey: true }), withNotes, taken({ type: "quantise", stepTicks: GRID })],
@@ -161,7 +165,7 @@ describe("the app's keyboard", () => {
     ["a held F fits once", held("f"), {}, taken(null)],
     ["F typed at a menu is the menu's", press("f", { target: ON_MENU }), {}, LEFT_ALONE],
     ["A switches to the original while the proposal plays", press("a"), withProposal, taken({ type: "hear", side: "original" })],
-    ["A switches to the proposal while the original plays", press("a"), { proposal: { hearing: "original", variations: 1 } }, taken({ type: "hear", side: "proposal" })],
+    ["A switches to the proposal while the original plays", press("a"), { proposal: { hearing: "original", variations: 1, stillWriting: false } }, taken({ type: "hear", side: "proposal" })],
     ["a held A switches once", held("a"), withProposal, taken(null)],
     ["A is nothing with no proposal", press("a"), {}, LEFT_ALONE],
     ["Delete deletes the selected notes", press("Delete"), withNotes, taken({ type: "deleteNotes" })],

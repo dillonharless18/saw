@@ -24,6 +24,7 @@ export type VelocityNote = NoteRef & { velocity: number };
 export interface OpenProposal {
   hearing: Hearing;
   variations: number;
+  stillWriting: boolean;
 }
 
 export interface KeyState {
@@ -264,7 +265,7 @@ const escapePutsThePencilDown: Rule = (press, state) =>
 
 const answerProposal: Rule = (press, state) => {
   if (!state.proposal) return NEXT_RULE;
-  if (press.key === "Enter" && !press.repeat && !press.target.control) return taken({ type: "acceptProposal" });
+  if (press.key === "Enter" && !press.repeat && !press.target.control) return taken(state.proposal.stillWriting ? null : { type: "acceptProposal" });
   if (press.key === "Escape") return takenOnce(press, { type: "rejectProposal" });
   return NEXT_RULE;
 };

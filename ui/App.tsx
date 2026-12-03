@@ -894,7 +894,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   );
 
   const acceptProposal = useCallback(() => {
-    if (!proposal) return;
+    if (!proposal || claudeBusy) return;
     const { id } = proposal;
     const tracks = pickedTracks(proposal);
     const newestStepBefore = stepAnUndoWouldUndo.current;
@@ -903,7 +903,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       const step = acceptedStep(newestStepBefore, project.doneSteps);
       setAcceptedProposals((all) => [...all, { id, variation, added: notes.length, step, tracks }]);
     });
-  }, [bridge, proposal, show]);
+  }, [bridge, claudeBusy, proposal, show]);
 
   const rejectProposal = useCallback(() => {
     if (!proposal) return;
@@ -1003,7 +1003,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
         selected: selection.length,
         chosenNotes,
         copied: copied.current.length,
-        proposal: proposal && { hearing: proposal.hearing, variations: proposal.variations.length },
+        proposal: proposal && { hearing: proposal.hearing, variations: proposal.variations.length, stillWriting: claudeBusy },
         onDrumTrack,
         grid,
         textSelectedOnPage: textIsSelectedOnPage(),

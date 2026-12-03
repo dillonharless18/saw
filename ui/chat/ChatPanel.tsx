@@ -105,9 +105,10 @@ interface CurrentEntryProps {
   answers: ProposalAnswers;
   settingsCard(change: SettingsChange): ReactNode;
   onCarryOn: (() => void) | null;
+  stillWriting: boolean;
 }
 
-function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBack, answers, settingsCard, onCarryOn }: CurrentEntryProps) {
+function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBack, answers, settingsCard, onCarryOn, stillWriting }: CurrentEntryProps) {
   const { proposal } = entry;
   return (
     <div data-entry className={`chat-entry from-${entry.from}`}>
@@ -119,6 +120,7 @@ function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBac
           accepted={acceptedCard(proposal.id)}
           closed={closedCard(proposal.id)}
           onBringBack={() => onBringBack(proposal.id)}
+          stillWriting={stillWriting}
           {...answers}
         />
       )}
@@ -425,13 +427,14 @@ export function ChatPanel({
             answers={answers}
             settingsCard={settingsCard}
             onCarryOn={!answering && entry === entries.at(-1) ? carryOn : null}
+            stillWriting={answering}
           />
         ))}
         {proposal && !pending && hasNoCard(proposal, entries) && <StillOpen kinds={kindsOfChange} proposal={proposal} answers={answers} />}
         {pending && (
           <LiveReply text={pending.text}>
             {proposal && writtenButNotCarded(proposal, writtenThisAnswer.current, carded.current) && (
-              <ProposalCard kinds={kindsOfChange} open={proposal} accepted={undefined} {...answers} />
+              <ProposalCard kinds={kindsOfChange} open={proposal} accepted={undefined} stillWriting {...answers} />
             )}
             {appliedThisAnswer.current.map(settingsCard)}
             <StepList steps={pending.steps} />

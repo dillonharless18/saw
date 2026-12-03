@@ -11,6 +11,13 @@ struct Case {
     refusal: Option<String>,
 }
 
+#[derive(Deserialize)]
+struct PlaceholderCase {
+    tool: String,
+    sent: Value,
+    fields: Value,
+}
+
 fn as_the_page_reads_it(value: Value) -> Value {
     match value {
         Value::Number(number) => match number.as_f64() {
@@ -46,20 +53,15 @@ fn a_tool_there_is_not_is_refused() {
     assert_eq!(tool_request("play", &json!({}), "{}"), Err("INVALID_INPUT: there is no tool \"play\".".to_string()));
 }
 
-#[derive(Deserialize)]
-struct PlaceholderCase {
-    tool: String,
-    sent: Value,
-    fields: Value,
-}
-
 #[test]
 fn every_placeholder_the_table_names_is_read_as_the_page_reads_it() {
     let cases: Vec<PlaceholderCase> = serde_json::from_str(include_str!("placeholder_cases.json")).expect("the shared placeholder cases");
     let wrong: Vec<String> = cases
         .iter()
-        .filter(|case| fields_read_for(&case.tool, &case.sent) != case.fields)
-        .map(|case| format!("{} {}\n  expected {}\n  got      {}", case.tool, case.sent, case.fields, fields_read_for(&case.tool, &case.sent)))
+        .filter_map(|case| {
+            let got = fields_read_for(&case.tool, &case.sent);
+            (got != case.fields).then(|| format!("{} {}\n  expected {}\n  got      {got}", case.tool, case.sent, case.fields))
+        })
         .collect();
     assert!(wrong.is_empty(), "{} of {} cases differ:\n{}", wrong.len(), cases.len(), wrong.join("\n"));
 }

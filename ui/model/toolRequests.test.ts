@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
 
+import PLACEHOLDERS from "../../crates/saw-core/src/tool_input/placeholders.json";
 import PLACEHOLDER_CASES from "../../crates/saw-core/tests/placeholder_cases.json";
 import { createFakeBridge } from "../testing/fakeBridge";
-import { askedOf, fieldsReadFor, idsWithNames, notesToTransform, saidOf, type ToolName } from "./toolRequests";
+import { askedOf, fieldsReadFor, idsWithNames, LEAVE_VOLUME, NO_SOUND, notesToTransform, saidOf, type ToolName, UNCHANGED } from "./toolRequests";
+
+interface PlaceholderCase {
+  readonly tool: ToolName;
+  readonly sent: unknown;
+  readonly fields: unknown;
+}
 
 const refusalOf = (checked: object) => ("refusal" in checked ? checked.refusal : null);
 
@@ -57,12 +64,16 @@ describe("the fields the page hands the core", () => {
     expect(fieldsReadFor("mix_track", { track: "Bass", muted: "yes" })).toMatchObject({ muted: "yes" });
   });
 
-  it.each(PLACEHOLDER_CASES as readonly { tool: ToolName; sent: unknown; fields: unknown }[])(
-    "are what the core reads from $tool $sent",
-    ({ tool, sent, fields }) => {
-      expect(fieldsReadFor(tool, sent)).toEqual(fields);
-    },
-  );
+  it.each(PLACEHOLDER_CASES as readonly PlaceholderCase[])("are what the core reads from $tool $sent", ({ tool, sent, fields }) => {
+    expect(fieldsReadFor(tool, sent)).toEqual(fields);
+  });
+
+  it("leave a field alone with the words the tools' descriptions give for it", () => {
+    expect(PLACEHOLDERS.mix_track.unused.volume).toBe(LEAVE_VOLUME);
+    expect(PLACEHOLDERS.change_track.unused.sound).toBe(NO_SOUND);
+    expect(PLACEHOLDERS.set_project.unused.key_root).toBe(UNCHANGED);
+    expect(PLACEHOLDERS.set_view.unused.grid).toBe(UNCHANGED);
+  });
 });
 
 describe("the input as the agent said it", () => {

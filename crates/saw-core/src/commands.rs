@@ -1369,27 +1369,29 @@ impl Project {
         let Some(clip) = self.clip(resizing.from.clip) else { return Vec::new() };
         let Resizing { from, played, to, .. } = resizing;
         let named = format!("{} on {}", quoted_name(clip.name()), quoted_name(track));
-        let notes_in = |ticks: &Range<u64>| clip.notes_starting_within(from.clip_ticks_over(ticks.clone()));
+        let notes_and_bars_in = |ticks: Range<u64>| (clip.notes_starting_within(from.clip_ticks_over(ticks.clone())), span_words(&self.bars_of(ticks)));
+        let hidden_in = |ticks| {
+            let (notes, bars) = notes_and_bars_in(ticks);
+            hidden_words(notes, &bars, ", not deleted")
+        };
+        let heard_in = |ticks| {
+            let (notes, bars) = notes_and_bars_in(ticks);
+            heard_again_or_nothing(notes, &bars)
+        };
         let start_line = (to.start != played.start).then(|| {
             let start_bar = self.bars_of(to.clone()).first;
             if to.start > played.start {
-                let hidden = played.start..to.start.min(played.end);
-                let in_bars = span_words(&self.bars_of(hidden.clone()));
-                format!("Trimmed {named} to start at bar {start_bar}; {}", hidden_words(notes_in(&hidden), &in_bars, ", not deleted"))
+                format!("Trimmed {named} to start at bar {start_bar}; {}", hidden_in(played.start..to.start.min(played.end)))
             } else {
-                let heard = to.start..played.start.min(to.end);
-                format!("Extended {named} to start at bar {start_bar}{}", heard_again_or_nothing(notes_in(&heard), &span_words(&self.bars_of(heard.clone()))))
+                format!("Extended {named} to start at bar {start_bar}{}", heard_in(to.start..played.start.min(to.end)))
             }
         });
         let end_line = (to.end != played.end).then(|| {
             let to_words = span_words(&self.bars_of(to.clone()));
             if to.end < played.end {
-                let hidden = to.end.max(played.start)..played.end;
-                let in_bars = span_words(&self.bars_of(hidden.clone()));
-                format!("Shortened {named} to {to_words}; {}", hidden_words(notes_in(&hidden), &in_bars, ", not deleted"))
+                format!("Shortened {named} to {to_words}; {}", hidden_in(to.end.max(played.start)..played.end))
             } else {
-                let heard = played.end.max(to.start)..to.end;
-                format!("Lengthened {named} to {to_words}{}", heard_again_or_nothing(notes_in(&heard), &span_words(&self.bars_of(heard.clone()))))
+                format!("Lengthened {named} to {to_words}{}", heard_in(played.end.max(to.start)..to.end))
             }
         });
         start_line.into_iter().chain(end_line).collect()

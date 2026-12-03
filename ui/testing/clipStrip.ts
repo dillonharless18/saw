@@ -2,10 +2,11 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 
 const IN_THE_STRIP_Y = 30;
 
-export const blocksInTheStrip = () => within(screen.getByRole("list", { name: "Clips" })).queryAllByRole("listitem");
+const theStrip = () => screen.getByRole("list", { name: "Clips" });
 
-export const blockNamed = (name: string) =>
-  within(screen.getByRole("list", { name: "Clips" })).getByRole("listitem", { name: new RegExp(`^${name},`) });
+export const blocksInTheStrip = () => within(theStrip()).queryAllByRole("listitem");
+
+export const blockNamed = (name: string) => within(theStrip()).getByRole("listitem", { name: new RegExp(`^${name},`) });
 
 export async function pressBlock(name: string) {
   await act(async () => {

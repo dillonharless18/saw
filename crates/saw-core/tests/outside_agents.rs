@@ -564,3 +564,43 @@ fn an_app_is_told_its_proposal_was_set_aside_by_its_own_change_to_the_tracks() {
     assert_eq!(s.app_changes()[0].proposal_set_aside, Some(1));
     assert_eq!(last_of(&mut s, CURSOR).unwrap().became, Became::SetAside { why: WhySetAside::TrackChange, replaced_by: None });
 }
+
+fn open_and_set_aside(s: &Session) -> (Option<u32>, Vec<u32>) {
+    (s.proposal().map(|open| open.id), ids_set_aside(s))
+}
+
+#[test]
+fn an_apps_clip_change_keeps_or_sets_aside_an_open_proposal_as_saws_assistants_does() {
+    let changes = [
+        ClipChange::Rename { track: "Synth", bar: 3, name: "Verse" },
+        ClipChange::Split { track: "Synth", bar: 4 },
+        ClipChange::Move { track: "Synth", bar: 3, to_bar: 5, to_track: None },
+    ];
+    for change in changes {
+        let mut by_the_app = with_cursors_proposal_open();
+        let mut by_the_assistant = with_cursors_proposal_open();
+
+        let app_made = by_the_app.outside_agent(ZED).change_clip(change).map(|made| made.proposal_set_aside);
+        let assistant_made = by_the_assistant.change_clip(change).map(|made| made.proposal_set_aside);
+
+        assert_eq!(app_made, assistant_made, "{change:?}");
+        assert_eq!(open_and_set_aside(&by_the_app), open_and_set_aside(&by_the_assistant), "{change:?}");
+    }
+}
+
+#[test]
+fn an_apps_settings_change_keeps_or_sets_aside_an_open_proposal_as_saws_assistants_does() {
+    let shortened = ProjectSettings { length_bars: Some(2), ..ProjectSettings::default() };
+    for settings in [tempo_at(90.0), shortened] {
+        let mut by_the_app = with_cursors_proposal_open();
+        let mut by_the_assistant = with_cursors_proposal_open();
+
+        let app_made = by_the_app.outside_agent(ZED).set_project(settings).map(|made| made.proposal_set_aside);
+        let assistant_made = by_the_assistant.set_project(settings).map(|made| made.proposal_set_aside);
+
+        assert_eq!(app_made, assistant_made, "{settings:?}");
+        assert_eq!(open_and_set_aside(&by_the_app), open_and_set_aside(&by_the_assistant), "{settings:?}");
+    }
+    let mut s = with_cursors_proposal_open();
+    assert_eq!(s.outside_agent(ZED).set_project(shortened).unwrap().proposal_set_aside, Some(1));
+}

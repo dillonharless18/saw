@@ -74,3 +74,23 @@ fn saws_assistant_is_not_an_app_and_changes_nothing_here() {
     assert_eq!(refused, "INVALID_INPUT: these tools work for an outside app, and the asker is not one.");
     assert_eq!(s.project().tempo_bpm(), 120.0);
 }
+
+#[test]
+fn the_placeholders_a_refusal_names_leave_a_field_alone() {
+    let mut s = session();
+
+    let told = called(&mut s, "change_clip", json!({ "operation": "resize", "track": "Synth", "bar": 1, "start_bar": 0, "end_bar": 4, "to_bar": 0, "to_track": "", "name": "" }));
+    let set = called(&mut s, "set_project", json!({ "length_bars": 0, "tempo_bpm": 100, "cycle_start_bar": 0, "cycle_end_bar": 0 }));
+
+    assert!(told.as_ref().is_ok_and(|told| told.starts_with("Done: ")), "{told:?}");
+    assert_eq!(set, Ok("Done: Tempo 120 → 100 bpm. It took effect at once: the user hears it, sees it in SAW and can undo it there.".to_string()));
+}
+
+#[test]
+fn a_volume_of_0_still_silences_the_track() {
+    let mut s = session();
+
+    called(&mut s, "mix_track", json!({ "track": "Synth", "volume": 0, "muted": "" })).unwrap();
+
+    assert_eq!(s.project().tracks()[0].volume, 0.0);
+}

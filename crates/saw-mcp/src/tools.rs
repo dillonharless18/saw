@@ -298,21 +298,16 @@ fn reads(tool: Tool, answer: fn(&Session, &Asked) -> Answered) -> SawTool {
     SawTool { tool: only_reads(tool), answers: Answers::Reads(answer) }
 }
 
-fn changing(tool: Tool, answer: fn(&mut Session, &Asked) -> Answered, can_delete: bool) -> SawTool {
-    let annotations = ToolAnnotations::new().read_only(false).destructive(can_delete).idempotent(false).open_world(false);
-    SawTool { tool: tool.with_annotations(annotations), answers: Answers::Changes(answer) }
+fn changes_deleting_nothing() -> ToolAnnotations {
+    ToolAnnotations::new().read_only(false).destructive(false).idempotent(false).open_world(false)
 }
 
-fn proposes(tool: Tool, answer: fn(&mut Session, &Asked) -> Answered) -> SawTool {
-    changing(tool, answer, false)
+fn changes(tool: Tool, answer: fn(&mut Session, &Asked) -> Answered) -> SawTool {
+    SawTool { tool: tool.with_annotations(changes_deleting_nothing()), answers: Answers::Changes(answer) }
 }
 
-fn changes_at_once(tool: Tool, answer: fn(&mut Session, &Asked) -> Answered) -> SawTool {
-    changing(tool, answer, false)
-}
-
-fn may_delete_at_once(tool: Tool, answer: fn(&mut Session, &Asked) -> Answered) -> SawTool {
-    changing(tool, answer, true)
+fn may_delete(tool: Tool, answer: fn(&mut Session, &Asked) -> Answered) -> SawTool {
+    SawTool { tool: tool.with_annotations(changes_deleting_nothing().destructive(true)), answers: Answers::Changes(answer) }
 }
 
 pub fn saw_tools() -> Vec<SawTool> {
@@ -320,16 +315,16 @@ pub fn saw_tools() -> Vec<SawTool> {
         reads(Tool::new(PROJECT_OVERVIEW, OVERVIEW_SAYS, no_fields()), |session, asked| Ok(overview(session, asked.by))),
         reads(Tool::new(READ_BARS, READ_BARS_SAYS, bar_range()), |session, asked| bars(session.project(), asked.fields)),
         reads(Tool::new(LIST_PROPOSALS, LIST_PROPOSALS_SAYS, no_fields()), |session, asked| Ok(proposals(session, asked.by, asked.at))),
-        proposes(Tool::new(WRITE_NOTES, WRITE_NOTES_SAYS, write_fields()), proposing::write),
-        proposes(Tool::new(COPY_BARS, COPY_BARS_SAYS, copy_fields()), proposing::copy),
-        proposes(Tool::new(TRANSFORM_NOTES, TRANSFORM_NOTES_SAYS, transform_fields()), proposing::transform),
-        proposes(Tool::new(FINISH_PROPOSAL, FINISH_PROPOSAL_SAYS, no_fields()), proposing::finish),
-        proposes(Tool::new(BRING_BACK, BRING_BACK_SAYS, proposal_number()), proposing::bring_back),
+        changes(Tool::new(WRITE_NOTES, WRITE_NOTES_SAYS, write_fields()), proposing::write),
+        changes(Tool::new(COPY_BARS, COPY_BARS_SAYS, copy_fields()), proposing::copy),
+        changes(Tool::new(TRANSFORM_NOTES, TRANSFORM_NOTES_SAYS, transform_fields()), proposing::transform),
+        changes(Tool::new(FINISH_PROPOSAL, FINISH_PROPOSAL_SAYS, no_fields()), proposing::finish),
+        changes(Tool::new(BRING_BACK, BRING_BACK_SAYS, proposal_number()), proposing::bring_back),
         reads(Tool::new(LAST_PROPOSAL, LAST_PROPOSAL_SAYS, no_fields()), |session, asked| Ok(proposing::last_proposal_told(session, asked.by))),
-        changes_at_once(Tool::new(SET_PROJECT, set_project_says(), settings_fields()), changing::settings),
-        may_delete_at_once(Tool::new(CHANGE_TRACK, change_track_says(), track_fields()), changing::track),
-        may_delete_at_once(Tool::new(CHANGE_CLIP, change_clip_says(), clip_fields()), changing::clip),
-        changes_at_once(Tool::new(MIX_TRACK, MIX_TRACK_SAYS, mix_fields()), changing::mix),
+        changes(Tool::new(SET_PROJECT, set_project_says(), settings_fields()), changing::settings),
+        may_delete(Tool::new(CHANGE_TRACK, change_track_says(), track_fields()), changing::track),
+        may_delete(Tool::new(CHANGE_CLIP, change_clip_says(), clip_fields()), changing::clip),
+        changes(Tool::new(MIX_TRACK, MIX_TRACK_SAYS, mix_fields()), changing::mix),
     ]
 }
 

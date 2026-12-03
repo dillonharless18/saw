@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::fields::{Fields, bar_number, name, number, refused_quoting, text, trimmed, whole_from_one, whole_in, yes_or_no};
 use crate::notation::NOTE_NAMES;
-use crate::{AUDIO_WORD, ClipChange, CycleAsked as CycleInBars, Key, KeyChange, MAX_GLIDE_MS, MixChange, ProjectSettings, SCALES, SOUNDS, TrackChange, TrackKind};
+use crate::{AUDIO_WORD, ClipChange, CycleAsked, Key, KeyChange, MAX_GLIDE_MS, MixChange, ProjectSettings, SCALES, SOUNDS, TrackChange, TrackKind};
 
 const NO_KEY: &str = "none";
 pub(super) const UNCHANGED: &str = "unchanged";
@@ -30,21 +30,21 @@ pub struct SettingsAsked {
     pub clear_key: bool,
 }
 
-struct CycleAsked {
+struct CycleFields {
     start_bar: Option<u32>,
     end_bar: Option<u32>,
     start_beat: Option<u32>,
     end_beat: Option<u32>,
 }
 
-const CYCLE_LEFT: CycleAsked = CycleAsked { start_bar: None, end_bar: None, start_beat: None, end_beat: None };
+const CYCLE_LEFT: CycleFields = CycleFields { start_bar: None, end_bar: None, start_beat: None, end_beat: None };
 
-fn cycle_asked(fields: Fields) -> Option<CycleAsked> {
+fn cycle_asked(fields: Fields) -> Option<CycleFields> {
     let named = ["cycle_start_bar", "cycle_end_bar", "cycle_start_beat", "cycle_end_beat"];
     if !named.iter().any(|field| fields.is_given(field)) {
         return Some(CYCLE_LEFT);
     }
-    Some(CycleAsked {
+    Some(CycleFields {
         start_bar: Some(fields.needed("cycle_start_bar", bar_number)?),
         end_bar: Some(fields.needed("cycle_end_bar", bar_number)?),
         start_beat: fields.optional("cycle_start_beat", whole_from_one)?,
@@ -98,11 +98,11 @@ impl SettingsAsked {
         })
     }
 
-    fn cycle_in_bars(&self) -> Result<Option<CycleInBars>, String> {
+    fn cycle_in_bars(&self) -> Result<Option<CycleAsked>, String> {
         let (start_beat, end_beat) = (self.cycle_start_beat, self.cycle_end_beat);
         let beats_given = start_beat.is_some() || end_beat.is_some();
         match (self.cycle_start_bar, self.cycle_end_bar) {
-            (Some(start_bar), Some(end_bar)) => Ok(Some(CycleInBars { start_bar, start_beat, end_bar, end_beat })),
+            (Some(start_bar), Some(end_bar)) => Ok(Some(CycleAsked { start_bar, start_beat, end_bar, end_beat })),
             (None, None) if beats_given => Err(CYCLE_BEATS_WITHOUT_ITS_BARS.to_string()),
             (None, None) => Ok(None),
             _ => Err(CYCLE_NEEDS_BOTH_BARS_OR_NEITHER.to_string()),

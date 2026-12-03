@@ -17,7 +17,7 @@ impl AppChange {
         AppChange { by: by.clone(), step: Some(made.step), changes: made.changes.clone(), proposal_set_aside: made.proposal_set_aside }
     }
 
-    fn outside_undo(by: &Proposer, changes: &[String]) -> Self {
+    fn not_an_undo_step(by: &Proposer, changes: &[String]) -> Self {
         AppChange { by: by.clone(), step: None, changes: changes.to_vec(), proposal_set_aside: None }
     }
 }
@@ -52,27 +52,26 @@ impl OutsideAgent<'_> {
         self.session.finish_proposal_of(&self.by)
     }
 
-    pub fn set_project(&mut self, settings: ProjectSettings) -> Result<SettingsChange, SettingsError> {
-        let made = self.session.set_project(settings)?;
+    fn recorded(&mut self, made: SettingsChange) -> SettingsChange {
         self.session.record_app_change(AppChange::stepped(&self.by, &made));
-        Ok(made)
+        made
+    }
+
+    pub fn set_project(&mut self, settings: ProjectSettings) -> Result<SettingsChange, SettingsError> {
+        self.session.set_project(settings).map(|made| self.recorded(made))
     }
 
     pub fn change_track(&mut self, change: TrackChange) -> Result<SettingsChange, TrackChangeError> {
-        let made = self.session.change_track(change)?;
-        self.session.record_app_change(AppChange::stepped(&self.by, &made));
-        Ok(made)
+        self.session.change_track(change).map(|made| self.recorded(made))
     }
 
     pub fn change_clip(&mut self, change: ClipChange) -> Result<SettingsChange, ClipChangeError> {
-        let made = self.session.change_clip(change)?;
-        self.session.record_app_change(AppChange::stepped(&self.by, &made));
-        Ok(made)
+        self.session.change_clip(change).map(|made| self.recorded(made))
     }
 
     pub fn mix_track(&mut self, change: MixChange) -> Result<Vec<String>, MixError> {
         let done = self.session.mix_track(change)?;
-        self.session.record_app_change(AppChange::outside_undo(&self.by, &done));
+        self.session.record_app_change(AppChange::not_an_undo_step(&self.by, &done));
         Ok(done)
     }
 

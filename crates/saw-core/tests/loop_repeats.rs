@@ -1,7 +1,7 @@
 mod common;
 
 use common::{BAR, C4, E4, LOWEST_LOOPED_PITCH, QUARTER, TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_999_BARS_OF_32_16, add_sixteenth, four_four_bars_long, one_beat_clip_of_32_16_looping_to_the_end_of, quarter_note, refs};
-use saw_core::{BarsCopy, Clip, ClipId, ClipPlacement, Command, CommandError, CopyError, HeardNote, MAX_HEARD_NOTES, NotesWrite, Project, ProjectSettings, Session, TrackId, TransformError, WriteError};
+use saw_core::{BarsCopy, Clip, ClipId, ClipPlacement, Command, CommandError, CopyError, HeardNote, MAX_BARS, MAX_HEARD_NOTES, NotesWrite, Project, ProjectSettings, Session, TrackId, TransformError, WriteError};
 
 const BARS: u32 = 16;
 const BAR_3: u64 = 2 * BAR;
@@ -258,7 +258,7 @@ fn a_chord_on_the_first_beat(notes: u8) -> String {
 
 #[test]
 fn a_note_that_would_make_the_loops_play_more_notes_than_a_project_plays_is_refused_and_changes_nothing() {
-    let (project, track) = one_beat_clip_of_32_16_looping_to_the_end_of(999, 31);
+    let (project, track) = one_beat_clip_of_32_16_looping_to_the_end_of(MAX_BARS, 31);
     let mut session = Session::new(project);
     let before = session.project().clone();
 
@@ -275,7 +275,7 @@ fn lengthening_a_project_whose_loops_would_then_play_more_notes_than_a_project_p
     let mut session = Session::new(project);
     let before = session.project().clone();
 
-    let lengthened = session.edit(vec![Command::SetLength { bars: 999 }]);
+    let lengthened = session.edit(vec![Command::SetLength { bars: MAX_BARS }]);
 
     assert_eq!(lengthened, Err(too_many_heard(32)));
     assert_eq!(session.project(), &before);
@@ -283,7 +283,7 @@ fn lengthening_a_project_whose_loops_would_then_play_more_notes_than_a_project_p
 
 #[test]
 fn a_proposal_whose_loops_would_play_more_notes_than_a_project_plays_is_not_proposed() {
-    let (project, _) = one_beat_clip_of_32_16_looping_to_the_end_of(999, 31);
+    let (project, _) = one_beat_clip_of_32_16_looping_to_the_end_of(MAX_BARS, 31);
     let mut session = Session::new(project);
     let chord = a_chord_on_the_first_beat(32);
 
@@ -310,7 +310,7 @@ fn a_proposal_that_would_play_more_notes_than_a_project_plays_once_the_project_i
     let chord = a_chord_on_the_first_beat(32);
     session.write_notes(NotesWrite::new("Keys", 1, 1, &chord)).unwrap();
 
-    session.set_project(ProjectSettings { length_bars: Some(999), cycle: None, tempo_bpm: None, key: None }).unwrap();
+    session.set_project(ProjectSettings { length_bars: Some(MAX_BARS), cycle: None, tempo_bpm: None, key: None }).unwrap();
 
     assert!(session.audible().notes_heard_at_most() <= MAX_HEARD_NOTES);
 }

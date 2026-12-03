@@ -38,7 +38,7 @@ import { KeyboardStatus } from "./KeyboardStatus";
 import { keyPressOf, textIsSelectedOnPage } from "./keyPress";
 import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
-import { firstNotShowing, neighbourAfter, showTrack, trackToShowAfter, type TrackToShow } from "./tracks";
+import { firstNotShowing, neighbourAfter, showTrack, trackOf, trackToShowAfter, type TrackToShow } from "./tracks";
 import { askingFirst, commandStep, keptTheProposal } from "./handStep";
 import { clipCopied, EMPTY_CLIPBOARD, forAnotherProject, notesCopied, notesOn, type Clipboard } from "./clipboard";
 import { planView, type ViewChange, type ViewChanged, type ViewPlan } from "./viewChange";
@@ -50,7 +50,7 @@ import { DiscardProposalDialog } from "./DiscardProposalDialog";
 import { useAskingSwitch } from "./useAskingSwitch";
 import { useDiscardQuestion } from "./useDiscardQuestion";
 import { useOpenedKeyboards } from "./useOpenedKeyboards";
-import { RECORDING_REFUSALS, whyRecordingIsRefused } from "./recordRefusal";
+import { RECORDING_REFUSALS, recordingAsked, whyRecordingIsRefused } from "./recordRefusal";
 import { MicReadout } from "./MicReadout";
 import { KeySnapSwitch } from "./KeySnapSwitch";
 import { RecordInputSwitch } from "./RecordInputSwitch";
@@ -141,7 +141,7 @@ const claudeProvider = (apiKey: string) => createClaudeProvider({ apiKey });
 const STOPPED: TransportView = { playing: false, recording: false };
 
 const takesARecordInput = (whole: ProjectView, shownTrack: TrackId | null, onDrumTrack: boolean) => {
-  const showing = whole.tracks.find((track) => track.id === shownTrack);
+  const showing = trackOf(whole, shownTrack);
   return showing !== undefined && !isAudioTrack(showing) && !onDrumTrack;
 };
 
@@ -514,10 +514,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     chat.current?.stopDictation();
     const { whole, shownTrack, onDrumTrack, keyboards } = latest.current;
     if (shownTrack === null) return;
-    const showing = whole?.tracks.find((track) => track.id === shownTrack);
-    const audio = showing !== undefined && isAudioTrack(showing);
-    const input = whole?.recordInput ?? "keys";
-    const refusal = whyRecordingIsRefused({ proposalOpen: Boolean(whole?.proposal), audio, drums: onDrumTrack, input, keyboards });
+    const refusal = whyRecordingIsRefused(recordingAsked(whole, shownTrack, onDrumTrack, keyboards));
     if (refusal) return setNotice(refusal);
     setNotice(clearedIfStartsWith(...RECORDING_REFUSALS, ...VOICE_NOTICES));
     const hums = whole !== null && recordsVoice(whole, shownTrack, onDrumTrack);

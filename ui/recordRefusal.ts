@@ -1,4 +1,5 @@
-import type { KeyboardName, RecordInput } from "./bridge";
+import { isAudioTrack, type KeyboardName, type ProjectView, type RecordInput, type TrackId } from "./bridge";
+import { trackOf } from "./tracks";
 
 export interface RecordingAsked {
   proposalOpen: boolean;
@@ -16,6 +17,22 @@ export const RECORDING_REFUSALS = [PROPOSAL_OPEN, RECORDING_AUDIO, NO_KEYBOARD];
 const recordsKeys = ({ drums, input }: RecordingAsked) => drums || input === "keys";
 
 const noKeyboard = ({ keyboards }: RecordingAsked) => keyboards !== null && keyboards.length === 0;
+
+export function recordingAsked(
+  whole: ProjectView | null,
+  shownTrack: TrackId,
+  onDrumTrack: boolean,
+  keyboards: readonly KeyboardName[] | null,
+): RecordingAsked {
+  const showing = whole ? trackOf(whole, shownTrack) : undefined;
+  return {
+    proposalOpen: Boolean(whole?.proposal),
+    audio: showing !== undefined && isAudioTrack(showing),
+    drums: onDrumTrack,
+    input: whole?.recordInput ?? "keys",
+    keyboards,
+  };
+}
 
 export function whyRecordingIsRefused(asked: RecordingAsked): string | null {
   if (asked.proposalOpen) return PROPOSAL_OPEN;

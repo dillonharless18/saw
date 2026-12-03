@@ -29,7 +29,7 @@ export function showTrack(whole: ProjectView, wanted: TrackId | null): ShownProj
   };
 }
 
-const trackOf = (whole: ProjectView, id: TrackId | null) => whole.tracks.find((track) => track.id === id);
+export const trackOf = (whole: ProjectView, id: TrackId | null) => whole.tracks.find((track) => track.id === id);
 
 const shownTrackOf = (whole: ProjectView, wanted: TrackId | null) => trackOf(whole, wanted) ?? trackOf(whole, whole.trackId);
 

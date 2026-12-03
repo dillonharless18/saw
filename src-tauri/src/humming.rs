@@ -52,7 +52,7 @@ pub(crate) fn hummed(passes: &[SungPass], project: &Project, track: TrackId, sam
     passes.iter().map(|pass| hummed_pass(&pass.heard(), sample_rate, project, track, project.key_snap())).collect()
 }
 
-fn track_of(project: &Project, track: TrackId) -> Option<&Track> {
+pub(crate) fn track_of(project: &Project, track: TrackId) -> Option<&Track> {
     project.tracks().iter().find(|there| there.id == track)
 }
 

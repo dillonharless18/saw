@@ -8,6 +8,7 @@ use saw_core::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::humming::track_of;
 use crate::{AppState, EditResult, HearingDto, NoteRefDto, ProjectView, change, lock, play_session, refs};
 
 #[derive(Serialize)]
@@ -675,7 +676,7 @@ pub(crate) fn chat_context(state: tauri::State<'_, AppState>, selected: Selected
 fn recording_in_words(session: &Session, recording: Option<TrackId>, humming: bool) -> String {
     let doing = if humming { "humming" } else { "recording" };
     recording
-        .and_then(|track| session.project().tracks().iter().find(|there| there.id == track))
+        .and_then(|track| track_of(session.project(), track))
         .map(|track| format!("The user is {doing} onto {}.\n", quoted_name(&track.name)))
         .unwrap_or_default()
 }
@@ -691,8 +692,7 @@ pub(crate) fn clip_at(state: tauri::State<'_, AppState>, track_id: u32, tick: u6
 }
 
 fn note_ids_starting_in(session: &Session, track: TrackId, ticks: Range<u64>, pitches: &str) -> Result<Vec<NoteRefDto>, String> {
-    let found = session.project().notes_starting_in(track, ticks, pitches).map_err(|e| e.to_string())?;
-    Ok(found.into_iter().map(NoteRefDto::from).collect())
+    refs_for_the_page(session.project().notes_starting_in(track, ticks, pitches))
 }
 
 #[tauri::command]
@@ -702,8 +702,11 @@ pub(crate) fn notes_starting_in(state: tauri::State<'_, AppState>, track_id: u32
 }
 
 fn note_ids_named(session: &Session, track: TrackId, lines: &str) -> Result<Vec<NoteRefDto>, String> {
-    let found = session.project().notes_named(track, lines).map_err(|e| e.to_string())?;
-    Ok(found.into_iter().map(NoteRefDto::from).collect())
+    refs_for_the_page(session.project().notes_named(track, lines))
+}
+
+fn refs_for_the_page(found: Result<Vec<NoteRef>, impl ToString>) -> Result<Vec<NoteRefDto>, String> {
+    found.map(|refs| refs.into_iter().map(NoteRefDto::from).collect()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

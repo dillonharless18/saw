@@ -1,4 +1,4 @@
-import type { StepOutcome } from "../model/chat";
+import type { ToolOutcome } from "../model/chat";
 import type { ToolCall } from "../model/provider";
 
 type ToolInput = Record<string, unknown>;
@@ -6,7 +6,7 @@ type ToolInput = Record<string, unknown>;
 interface Verb {
   doing: string;
   done: string;
-  plain: string;
+  bare: string;
 }
 
 interface Step {
@@ -16,7 +16,7 @@ interface Step {
 
 type Describe = (input: ToolInput) => Step;
 
-const verb = (doing: string, done: string, plain: string): Verb => ({ doing, done, plain });
+const verb = (doing: string, done: string, bare: string): Verb => ({ doing, done, bare });
 
 const READING = verb("Reading", "Read", "read");
 const WRITING = verb("Writing", "Wrote", "write");
@@ -116,12 +116,12 @@ export function describeToolCall(call: ToolCall): string {
   return `${verb.doing} ${what}…`;
 }
 
-const said: Record<StepOutcome, (verb: Verb) => string> = {
+const said: Record<ToolOutcome, (verb: Verb) => string> = {
   done: (verb) => verb.done,
-  refused: (verb) => `Couldn't ${verb.plain}`,
+  refused: (verb) => `Couldn't ${verb.bare}`,
 };
 
-export function stepWorded(call: ToolCall, outcome: StepOutcome): string {
+export function stepWorded(call: ToolCall, outcome: ToolOutcome): string {
   const { verb, what } = stepOf(call);
   return `${said[outcome](verb)} ${what}`;
 }

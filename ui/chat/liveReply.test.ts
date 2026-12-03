@@ -70,6 +70,27 @@ describe("a step whose call was refused", () => {
     ]);
   });
 
+  it("rewords the step its own call added, even when another step came after it", () => {
+    const later = pendingAfter(working, { type: "tool", call: reads });
+    expect(pendingAfter(later, { type: "toolEnded", call: writes, outcome: "refused" }).steps).toEqual([
+      "Read bars 1 to 4",
+      "Couldn't write Drums, bars 9 to 16",
+      "Read bars 1 to 4",
+    ]);
+  });
+
+  it("rewords the step after a restart, which keeps the steps", () => {
+    const restarted = pendingAfter(working, { type: "restart" });
+    expect(pendingAfter(restarted, { type: "toolEnded", call: writes, outcome: "refused" }).steps).toEqual([
+      "Read bars 1 to 4",
+      "Couldn't write Drums, bars 9 to 16",
+    ]);
+  });
+
+  it("leaves the steps as they were for a call that added none", () => {
+    expect(pendingAfter(NOTHING_YET, { type: "toolEnded", call: writes, outcome: "refused" }).steps).toEqual([]);
+  });
+
   it("leaves the status line as it was", () => {
     expect(pendingAfter(working, { type: "toolEnded", call: writes, outcome: "refused" }).status).toBe("Writing Drums, bars 9 to 16…");
   });

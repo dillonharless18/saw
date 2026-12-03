@@ -87,7 +87,7 @@ _Avoid_: Track bounce, track export, solo render
 ### Chat
 
 **Step list**:
-The list folded under Claude's reply of what it did while answering, one line per tool call in the words of what was done ("Wrote Drums, bars 1 to 16"). It is saved with the chat. The code calls it `steps` on an entry; it is not an undo step.
+The list folded under Claude's reply of what it did while answering, one line per tool call in the words of what was done ("Wrote Drums, bars 1 to 16"), or, for a call the tool turned down, of what was not ("Couldn't write Drums, bars 1 to 16"). The code calls a call's result its `ToolOutcome`, `done` or `refused`. It is saved with the chat. The code calls it `steps` on an entry; it is not an undo step.
 _Avoid_: activity log, tool log
 
 ### Proposals

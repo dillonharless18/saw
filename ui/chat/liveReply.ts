@@ -1,4 +1,5 @@
-import type { ChatEvent } from "../model/chat";
+import type { ChatEvent, ToolOutcome } from "../model/chat";
+import type { ToolCall } from "../model/provider";
 import { describeToolCall, stepWorded } from "./toolActivity";
 
 export interface Pending {
@@ -11,6 +12,11 @@ export const THINKING = "Thinking…";
 
 export const NOTHING_YET: Pending = { text: "", status: THINKING, steps: [] };
 
+function rewordedStep(steps: readonly string[], call: ToolCall, outcome: ToolOutcome): readonly string[] {
+  const place = steps.lastIndexOf(stepWorded(call, "done"));
+  return place < 0 ? steps : steps.map((step, at) => (at === place ? stepWorded(call, outcome) : step));
+}
+
 export function pendingAfter(now: Pending, event: ChatEvent): Pending {
   switch (event.type) {
     case "text":
@@ -22,6 +28,6 @@ export function pendingAfter(now: Pending, event: ChatEvent): Pending {
     case "tool":
       return { ...now, status: describeToolCall(event.call), steps: [...now.steps, stepWorded(event.call, "done")] };
     case "toolEnded":
-      return { ...now, steps: [...now.steps.slice(0, -1), stepWorded(event.call, event.outcome)] };
+      return { ...now, steps: rewordedStep(now.steps, event.call, event.outcome) };
   }
 }

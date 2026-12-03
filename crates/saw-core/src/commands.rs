@@ -763,6 +763,13 @@ pub(crate) struct Making {
     pub(crate) cuts: Vec<Cut>,
 }
 
+struct CutOn {
+    new_ids: Vec<ClipId>,
+    parts_after: Vec<ClipId>,
+    placements: Vec<ClipPlacement>,
+    clips: Vec<MaybeClipAt>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Resizing {
     track: TrackId,
@@ -1105,12 +1112,10 @@ impl Project {
 
     fn move_clip(&mut self, clip: ClipId, start_tick: u64, to_track: Option<TrackId>) -> Result<Applied, CommandError> {
         let landing = self.landing(clip, start_tick, to_track)?;
-        let index = self.track_index(landing.track)?;
-        let parts_after = self.fresh_clip_ids(parts_added(&landing.cuts))?;
-        let (cut, clips) = self.after_cuts(&self.tracks[index], &landing.cuts, parts_after);
-        let landed = (landing.track, with_placements_in_order(&without_placement(&cut, landing.from), &[landing.to]));
+        let cut = self.cut_on(landing.track, &landing.cuts, 0)?;
+        let landed = (landing.track, with_placements_in_order(&without_placement(&cut.placements, landing.from), &[landing.to]));
         let left = (landing.leaves != landing.track).then(|| self.track_left(landing.leaves, landing.from)).transpose()?;
-        self.restore_clips(left.into_iter().chain([landed]).collect(), clips)
+        self.restore_clips(left.into_iter().chain([landed]).collect(), cut.clips)
     }
 
     fn track_left(&self, track: TrackId, from: ClipPlacement) -> Result<TrackPlacements, CommandError> {
@@ -1172,30 +1177,25 @@ impl Project {
 
     fn duplicate_clip(&mut self, clip: ClipId, start_tick: u64, to_track: Option<TrackId>) -> Result<Applied, CommandError> {
         let landing = self.landing_of_a_copy(clip, start_tick, to_track)?;
-        let index = self.track_index(landing.track)?;
-        let (copy, parts_after) = self.copy_id_and_parts_after(&landing.cuts)?;
-        let (cut, clips) = self.after_cuts(&self.tracks[index], &landing.cuts, parts_after);
         let copied = self.clip(clip).expect("a placed clip is in the list").clone();
-        let at_the_end_of_the_list = self.clips.len();
-        let copied_before_the_cuts = std::iter::once((at_the_end_of_the_list, copy, Some(copied))).chain(clips).collect();
-        let placements = with_placements_in_order(&cut, &[ClipPlacement { clip: copy, ..landing.to }]);
-        self.restore_clips(vec![(landing.track, placements)], copied_before_the_cuts)
+        self.place_new_clip(landing.track, &landing.cuts, copied, |copy| ClipPlacement { clip: copy, ..landing.to })
     }
 
-    fn copy_id_and_parts_after(&mut self, cuts: &[Cut]) -> Result<(ClipId, Vec<ClipId>), CommandError> {
-        let mut ids = self.fresh_clip_ids(1 + parts_added(cuts))?;
-        let copy = ids.remove(0);
-        Ok((copy, ids))
+    fn place_new_clip(&mut self, track: TrackId, cuts: &[Cut], new: Clip, placed: impl FnOnce(ClipId) -> ClipPlacement) -> Result<Applied, CommandError> {
+        let cut = self.cut_on(track, cuts, 1)?;
+        let id = cut.new_ids[0];
+        let at_the_end_of_the_list = self.clips.len();
+        let new_before_the_cuts = std::iter::once((at_the_end_of_the_list, id, Some(new))).chain(cut.clips).collect();
+        let placements = with_placements_in_order(&cut.placements, &[placed(id)]);
+        self.restore_clips(vec![(track, placements)], new_before_the_cuts)
     }
 
     fn resize_clip(&mut self, clip: ClipId, to: Range<u64>) -> Result<Applied, CommandError> {
         let resizing = self.resizing(clip, to)?;
-        let index = self.track_index(resizing.track)?;
-        let parts_after = self.fresh_clip_ids(parts_added(&resizing.cuts))?;
-        let (placements, cut_clips) = self.after_cuts(&self.tracks[index], &resizing.cuts, parts_after.clone());
+        let cut = self.cut_on(resizing.track, &resizing.cuts, 0)?;
         let (placed, resized) = self.resized(&resizing);
-        let placements = with_placements_in_order(&without_placement(&placements, resizing.from), &[placed]);
-        let clips = in_the_order_to_apply(std::iter::once(resized).chain(cut_clips).collect(), &parts_after);
+        let placements = with_placements_in_order(&without_placement(&cut.placements, resizing.from), &[placed]);
+        let clips = in_the_order_to_apply(std::iter::once(resized).chain(cut.clips).collect(), &cut.parts_after);
         self.restore_clips(vec![(resizing.track, placements)], clips)
     }
 
@@ -1231,14 +1231,8 @@ impl Project {
 
     fn create_clip(&mut self, track: TrackId, span: Range<u64>, name: &str) -> Result<Applied, CommandError> {
         let making = self.making(track, span, name)?;
-        let index = self.track_index(track)?;
-        let mut parts_after = self.fresh_clip_ids(1 + parts_added(&making.cuts))?;
-        let made = parts_after.remove(0);
-        let (cut, clips) = self.after_cuts(&self.tracks[index], &making.cuts, parts_after);
         let empty = Clip::midi(making.span.end - making.span.start, Vec::new()).named(&making.name);
-        let made_before_the_cuts = std::iter::once((self.clips.len(), made, Some(empty))).chain(clips).collect();
-        let placements = with_placements_in_order(&cut, &[ClipPlacement::at(made, making.span.start)]);
-        self.restore_clips(vec![(track, placements)], made_before_the_cuts)
+        self.place_new_clip(track, &making.cuts, empty, |made| ClipPlacement::at(made, making.span.start))
     }
 
     pub(crate) fn making(&self, track: TrackId, span: Range<u64>, name: &str) -> Result<Making, CommandError> {
@@ -1277,6 +1271,14 @@ impl Project {
     fn fresh_clip_ids(&mut self, count: usize) -> Result<Vec<ClipId>, CommandError> {
         self.check_ids_left(count)?;
         Ok((0..count).map(|_| ClipId(self.fresh_id())).collect())
+    }
+
+    fn cut_on(&mut self, track: TrackId, cuts: &[Cut], new_clips: usize) -> Result<CutOn, CommandError> {
+        let index = self.track_index(track)?;
+        let mut new_ids = self.fresh_clip_ids(new_clips + parts_added(cuts))?;
+        let parts_after = new_ids.split_off(new_clips);
+        let (placements, clips) = self.after_cuts(&self.tracks[index], cuts, parts_after.clone());
+        Ok(CutOn { new_ids, parts_after, placements, clips })
     }
 
     fn after_cuts(&self, track: &Track, cuts: &[Cut], parts_after: Vec<ClipId>) -> (Vec<ClipPlacement>, Vec<MaybeClipAt>) {

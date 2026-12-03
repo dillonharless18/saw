@@ -73,6 +73,17 @@ export function NumberField({
     else setDraft(shown(value));
   }
 
+  function stepBy(by: number) {
+    const next = stepped(value, by, min, max);
+    if (next !== null && next !== value) onChange(next);
+  }
+
+  function leaveByEscape(input: HTMLInputElement) {
+    leavingByEscape.current = true;
+    backToTheCoresValue();
+    leaveGivingKeysBack(input);
+  }
+
   return (
     <label className="muted" title={range}>
       {label}{" "}
@@ -96,15 +107,9 @@ export function NumberField({
           const direction = STEP_KEYS[event.key];
           if (step !== undefined && direction !== undefined) {
             event.preventDefault();
-            const next = stepped(value, direction * step, min, max);
-            if (next !== null && next !== value) onChange(next);
-          } else if (event.key === "Enter") {
-            leaveGivingKeysBack(event.currentTarget);
-          } else if (event.key === "Escape") {
-            leavingByEscape.current = true;
-            backToTheCoresValue();
-            leaveGivingKeysBack(event.currentTarget);
-          }
+            stepBy(direction * step);
+          } else if (event.key === "Enter") leaveGivingKeysBack(event.currentTarget);
+          else if (event.key === "Escape") leaveByEscape(event.currentTarget);
         }}
       />
       {unit && ` ${unit}`}

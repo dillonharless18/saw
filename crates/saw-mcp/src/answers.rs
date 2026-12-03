@@ -26,7 +26,7 @@ pub fn answering(tool: &str) -> Result<Answers, String> {
 pub fn answer(session: &mut Session, asked: &Asked) -> Result<String, String> {
     match answering(asked.tool)? {
         Answers::Reads(answer) => answer(session, asked),
-        Answers::Proposes(answer) => answer(session, asked),
+        Answers::Changes(answer) => answer(session, asked),
     }
 }
 

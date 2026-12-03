@@ -23,7 +23,7 @@ pub trait OpenSession: Send + Sync + 'static {
     fn change<R>(&self, at: impl FnOnce(&mut Session) -> R) -> Result<R, String>;
 }
 
-const BROKEN: &str = "SAW hit an internal error earlier and takes no changes until it is restarted. Nothing was proposed. \
+const BROKEN: &str = "SAW hit an internal error earlier and takes no changes until it is restarted. Nothing was changed or proposed. \
 Tell the user to quit and reopen SAW.";
 
 impl OpenSession for Mutex<Session> {
@@ -60,7 +60,7 @@ impl<S: OpenSession> SawMcp<S> {
     fn answered(&self, asked: &Asked) -> CallToolResult {
         let answered = match answering(asked.tool) {
             Ok(Answers::Reads(answer)) => self.open.look(|session| answer(session, asked)),
-            Ok(Answers::Proposes(answer)) => self.open.change(|session| answer(session, asked)),
+            Ok(Answers::Changes(answer)) => self.open.change(|session| answer(session, asked)),
             Err(refusal) => Ok(Err(refusal)),
         };
         match answered.and_then(|answered| answered) {

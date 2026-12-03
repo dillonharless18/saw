@@ -49,6 +49,16 @@ a local socket first, maybe a web address for a hosted SAW later.
   tool and its answer, which either reads the session (`look`) or
   changes it (`OpenSession::change`, a closure on `&mut Session`, again
   never held across a wait).
+- **Settings, track, clip and mix tools change the project at once**
+  (mcp-native 06): `set_project`, `change_track`, `change_clip` and
+  `mix_track`, as SAW's assistant's do (plan decision 9). They go
+  through `OutsideAgent`, which calls the session's own methods, so an
+  open proposal is kept or set aside exactly as for SAW's assistant, a
+  change is one undo step (a mix change, as for the assistant, is none),
+  and each records an `AppChange` naming the app, read by
+  `Session::app_changes` for the card that shows it in SAW's window.
+  Only `change_track` and `change_clip` are marked destructive, since
+  they can delete a track or a clip with its notes.
 - **Reads page by bars.** A result holds at most 40,000 characters,
   under the smallest cap the apps put on one result; a longer read stops
   after the last whole bar that fits and says where to read on from.

@@ -1,0 +1,76 @@
+use std::time::SystemTime;
+
+use saw_core::{Clip, Command, Note, PPQ, Project, Proposer, Session, TimeSignature};
+use serde_json::{Value, json};
+
+use crate::answers::{Asked, answer};
+
+const BAR: u64 = 4 * PPQ;
+const C4: u8 = 60;
+
+fn session() -> Session {
+    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    p.apply(Command::SetLength { bars: 8 }).unwrap();
+    let track = p.add_track("Synth");
+    let clip = p.add_clip(Clip::midi(8 * BAR, vec![Note::new(C4, 0, PPQ, 100)]));
+    p.place_clip(track, clip, 0);
+    Session::new(p)
+}
+
+fn called_by(s: &mut Session, by: &Proposer, tool: &str, fields: Value) -> Result<String, String> {
+    answer(s, &Asked { tool, fields: &fields, by, at: SystemTime::now() })
+}
+
+fn called(s: &mut Session, tool: &str, fields: Value) -> Result<String, String> {
+    called_by(s, &Proposer::App("Cursor".to_string()), tool, fields)
+}
+
+#[test]
+fn an_added_audio_track_is_said_to_stay_empty() {
+    let mut s = session();
+
+    let told = called(&mut s, "change_track", json!({ "operation": "add", "sound": "audio" })).unwrap();
+
+    assert!(told.ends_with("It is an audio track: it holds no notes and stays empty until the user imports audio, so write no notes on it."), "{told}");
+}
+
+#[test]
+fn shortening_the_project_past_an_open_proposal_says_it_was_set_aside() {
+    let mut s = session();
+    called(&mut s, "write_notes", json!({ "track": "Synth", "start_bar": 8, "end_bar": 8, "notes": "8.1.000 G4 1/4 v100", "summary": "A G." })).unwrap();
+
+    let told = called(&mut s, "set_project", json!({ "length_bars": 4 })).unwrap();
+
+    assert!(told.ends_with("The proposal that was open (number 1) was set aside; the user can bring it back."), "{told}");
+}
+
+#[test]
+fn a_change_after_the_apps_proposal_was_accepted_says_so_first() {
+    let mut s = session();
+    called(&mut s, "write_notes", json!({ "track": "Synth", "start_bar": 2, "end_bar": 2, "notes": "2.1.000 G4 1/4 v100", "summary": "A G." })).unwrap();
+    s.accept(1).unwrap();
+
+    let told = called(&mut s, "mix_track", json!({ "track": "Synth", "volume": 50 })).unwrap();
+
+    assert!(told.starts_with("The user accepted your last proposal, number 1"), "{told}");
+    assert!(told.ends_with("Done: \"Synth\" volume 100% → 50%. It took effect at once and the user sees it in SAW's track list. It is not an undo step: to take it back, set it back."), "{told}");
+}
+
+#[test]
+fn a_bad_request_gets_the_shared_checks_refusal() {
+    let mut s = session();
+
+    let refused = called(&mut s, "mix_track", json!({ "track": "Synth" })).unwrap_err();
+
+    assert!(refused.starts_with("INVALID_INPUT: mix_track needs track (its name) and at least one of muted"), "{refused}");
+}
+
+#[test]
+fn saws_assistant_is_not_an_app_and_changes_nothing_here() {
+    let mut s = session();
+
+    let refused = called_by(&mut s, &Proposer::Assistant, "set_project", json!({ "tempo_bpm": 90 })).unwrap_err();
+
+    assert_eq!(refused, "INVALID_INPUT: these tools work for an outside app, and the asker is not one.");
+    assert_eq!(s.project().tempo_bpm(), 120.0);
+}

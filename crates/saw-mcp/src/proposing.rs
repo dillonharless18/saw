@@ -8,7 +8,7 @@ use serde_json::Value;
 use crate::answers::Asked;
 use crate::tools::Answered;
 
-const ONLY_FOR_APPS: &str = "INVALID_INPUT: these tools propose for an outside app, and the asker is not one.";
+const ONLY_FOR_APPS: &str = "INVALID_INPUT: these tools work for an outside app, and the asker is not one.";
 
 const SELECTION_NOT_YET: &str = "INVALID_INPUT: the notes the user has selected in SAW cannot be reached by an app yet. Name \
 the notes instead: target \"bars\" with track, start_bar and end_bar.";
@@ -21,7 +21,7 @@ copy_bars or transform_notes starts a new proposal and sets this one aside.";
 const STILL_YOURS_TO_JOIN: &str = "The user sees and hears it in SAW, and only the user accepts or rejects it; the music has \
 not changed. Your further write_notes, copy_bars and transform_notes calls join it until you call finish_proposal.";
 
-fn said(fields: &Value) -> String {
+pub(crate) fn said(fields: &Value) -> String {
     serde_json::to_string(fields).unwrap_or_default()
 }
 
@@ -29,7 +29,7 @@ fn bars_in_words(start_bar: u32, end_bar: u32) -> String {
     if start_bar == end_bar { format!("bar {start_bar}") } else { format!("bars {start_bar} to {end_bar}") }
 }
 
-fn agent<'s>(session: &'s mut Session, by: &Proposer) -> Result<OutsideAgent<'s>, String> {
+pub(crate) fn agent<'s>(session: &'s mut Session, by: &Proposer) -> Result<OutsideAgent<'s>, String> {
     match by {
         Proposer::App(name) => Ok(session.outside_agent(name)),
         Proposer::Assistant => Err(ONLY_FOR_APPS.to_string()),

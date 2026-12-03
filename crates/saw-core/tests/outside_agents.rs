@@ -5,7 +5,10 @@ use std::time::SystemTime;
 
 use common::{BAR, C4, E4, QUARTER, add_a_quarter_by_hand, ids_set_aside, newest_set_aside, project_with};
 use saw_core::storage;
-use saw_core::{BarsCopy, Became, LastProposal, Note, NotesWrite, Proposer, Session, TrackId, Transform, TransformError, TransformTarget, WhySetAside};
+use saw_core::{
+    BarsCopy, Became, ClipChange, LastProposal, MixChange, Note, NotesWrite, ProjectSettings, Proposer, Session, SettingsChange, TrackChange, TrackId, Transform,
+    TransformError, TransformTarget, WhySetAside,
+};
 
 const CURSOR: &str = "Cursor";
 const ZED: &str = "Zed";
@@ -434,4 +437,130 @@ fn nothing_is_told_of_an_open_proposal_when_none_is_open() {
     let s = synth_with_notes_in_bars_3_and_4().session;
 
     assert_eq!(s.open_proposal_told_to(&app(CURSOR)), None);
+}
+
+fn tempo_at(bpm: f64) -> ProjectSettings {
+    ProjectSettings { tempo_bpm: Some(bpm), ..ProjectSettings::default() }
+}
+
+fn each_stepped_change_an_app_can_make(s: &mut Session) -> Vec<SettingsChange> {
+    let mut agent = s.outside_agent(CURSOR);
+    vec![
+        agent.set_project(tempo_at(90.0)).unwrap(),
+        agent.change_track(TrackChange::Add { name: Some("Bass"), sound: "bass" }).unwrap(),
+        agent.change_track(TrackChange::Rename { track: "Bass", name: "Low end" }).unwrap(),
+        agent.change_clip(ClipChange::Split { track: "Synth", bar: 4 }).unwrap(),
+    ]
+}
+
+fn track_names(s: &Session) -> Vec<String> {
+    s.project().tracks().iter().map(|track| track.name.clone()).collect()
+}
+
+fn clips_on_synth(s: &Session) -> usize {
+    s.project().tracks()[0].placements.len()
+}
+
+#[test]
+fn each_change_an_app_makes_applies_at_once() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+
+    each_stepped_change_an_app_can_make(&mut s);
+    let mixed = s.outside_agent(CURSOR).mix_track(MixChange { track: "Low end", muted: Some(true), soloed: None, volume_percent: None }).unwrap();
+
+    assert_eq!(s.project().tempo_bpm(), 90.0);
+    assert_eq!(track_names(&s), ["Synth", "Low end"]);
+    assert_eq!(clips_on_synth(&s), 2);
+    assert!(s.project().tracks()[1].muted);
+    assert_eq!(mixed, ["\"Low end\" muted"]);
+}
+
+#[test]
+fn each_change_an_app_makes_undoes_in_one_step() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+
+    let steps: Vec<u64> = each_stepped_change_an_app_can_make(&mut s).iter().map(|made| made.step).collect();
+
+    assert_eq!(s.done_step_ids(), steps);
+    s.undo().unwrap();
+    assert_eq!(clips_on_synth(&s), 1);
+    s.undo().unwrap();
+    assert_eq!(track_names(&s), ["Synth", "Bass"]);
+    s.undo().unwrap();
+    assert_eq!(track_names(&s), ["Synth"]);
+    s.undo().unwrap();
+    assert_eq!(s.project().tempo_bpm(), 120.0);
+}
+
+#[test]
+fn an_apps_mix_change_is_no_undo_step_as_for_saws_assistant() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    let soloed = MixChange { track: "Synth", muted: None, soloed: Some(true), volume_percent: None };
+
+    s.outside_agent(CURSOR).mix_track(soloed).unwrap();
+
+    assert_eq!(s.done_step_ids(), Vec::<u64>::new());
+    assert!(s.has_unsaved_changes());
+}
+
+#[test]
+fn each_change_an_app_makes_records_the_app() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+
+    let made = each_stepped_change_an_app_can_make(&mut s);
+    s.outside_agent(ZED).mix_track(MixChange { track: "Synth", muted: None, soloed: None, volume_percent: Some(50) }).unwrap();
+
+    let recorded: Vec<(Proposer, Option<u64>)> = s.app_changes().iter().map(|change| (change.by.clone(), change.step)).collect();
+    let mut expected: Vec<(Proposer, Option<u64>)> = made.iter().map(|made| (app(CURSOR), Some(made.step))).collect();
+    expected.push((app(ZED), None));
+    assert_eq!(recorded, expected);
+    assert_eq!(s.app_changes()[0].changes, made[0].changes);
+    assert_eq!(s.app_changes()[4].changes, ["\"Synth\" volume 100% → 50%"]);
+}
+
+#[test]
+fn saws_assistants_changes_record_no_app() {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+
+    s.set_project(tempo_at(90.0)).unwrap();
+
+    assert!(s.app_changes().is_empty());
+}
+
+fn with_cursors_proposal_open() -> Session {
+    let mut s = synth_with_notes_in_bars_3_and_4().session;
+    written_by(&mut s, CURSOR, 3);
+    s
+}
+
+#[test]
+fn an_apps_change_keeps_or_sets_aside_an_open_proposal_as_saws_assistants_does() {
+    let changes = [
+        TrackChange::Add { name: None, sound: "bass" },
+        TrackChange::Rename { track: "Synth", name: "Lead" },
+        TrackChange::SetSound { track: "Synth", sound: "drums" },
+        TrackChange::Delete { track: "Synth" },
+    ];
+    for change in changes {
+        let mut by_the_app = with_cursors_proposal_open();
+        let mut by_the_assistant = with_cursors_proposal_open();
+
+        let app_made = by_the_app.outside_agent(ZED).change_track(change.clone()).map(|made| made.proposal_set_aside);
+        let assistant_made = by_the_assistant.change_track(change.clone()).map(|made| made.proposal_set_aside);
+
+        assert_eq!(app_made, assistant_made, "{change:?}");
+        assert_eq!(by_the_app.proposal().map(|open| open.id), by_the_assistant.proposal().map(|open| open.id), "{change:?}");
+        assert_eq!(ids_set_aside(&by_the_app), ids_set_aside(&by_the_assistant), "{change:?}");
+    }
+}
+
+#[test]
+fn an_app_is_told_its_proposal_was_set_aside_by_its_own_change_to_the_tracks() {
+    let mut s = with_cursors_proposal_open();
+
+    let made = s.outside_agent(CURSOR).change_track(TrackChange::Add { name: None, sound: "bass" }).unwrap();
+
+    assert_eq!(made.proposal_set_aside, Some(1));
+    assert_eq!(s.app_changes()[0].proposal_set_aside, Some(1));
+    assert_eq!(last_of(&mut s, CURSOR).unwrap().became, Became::SetAside { why: WhySetAside::TrackChange, replaced_by: None });
 }

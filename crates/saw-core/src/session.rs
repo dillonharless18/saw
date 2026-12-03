@@ -10,6 +10,7 @@ use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
 use crate::change::rows_in_words;
 use crate::bring_back::{BringBackError, BroughtBack, first_seen, listed, rebuilt};
+use crate::outside_agent::AppChange;
 use crate::proposer::{Became, LastProposal, Proposer};
 use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
 use crate::notation::{AN_AUDIO_TRACK, SettingInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
@@ -1244,6 +1245,7 @@ pub struct Session {
     set_aside: Vec<SetAside>,
     joining: Option<u32>,
     lasts: HashMap<Proposer, LastProposal>,
+    app_changes: Vec<AppChange>,
     hearing: Hearing,
     next_proposal_id: u32,
     saved_at: SavePoint,
@@ -1274,6 +1276,7 @@ impl Session {
             set_aside: Vec::new(),
             joining: None,
             lasts: HashMap::new(),
+            app_changes: Vec::new(),
             hearing: Hearing::Original,
             next_proposal_id: 1,
             saved_at: SavePoint::UNTOUCHED,
@@ -1532,6 +1535,14 @@ impl Session {
 
     fn record_last(&mut self, by: &Proposer, id: u32, became: Became) {
         self.lasts.insert(by.clone(), LastProposal { id, became });
+    }
+
+    pub(crate) fn record_app_change(&mut self, change: AppChange) {
+        self.app_changes.push(change);
+    }
+
+    pub fn app_changes(&self) -> &[AppChange] {
+        &self.app_changes
     }
 
     pub fn last_proposal_of(&self, by: &Proposer) -> Option<&LastProposal> {

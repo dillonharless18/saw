@@ -154,7 +154,11 @@ async fn an_app_lists_the_tools_and_reads_the_overview_bars_and_proposals(versio
         "transform_notes",
         "finish_proposal",
         "bring_back",
-        "last_proposal"
+        "last_proposal",
+        "set_project",
+        "change_track",
+        "change_clip",
+        "mix_track"
     ]);
     assert_eq!(cursor.call("project_overview", json!({})).await, (overview(&session, &app("Cursor")), false));
     assert_eq!(
@@ -292,12 +296,115 @@ async fn no_tool_accepts_a_proposal(version: Version) {
     for tool in listed["result"]["tools"].as_array().unwrap() {
         let name = tool["name"].as_str().unwrap();
         assert!(!name.contains("accept") && !name.contains("reject"), "{name}");
-        assert_eq!(tool["annotations"]["destructiveHint"], json!(false), "{name}");
     }
     assert!(is_error && refused.starts_with("INVALID_INPUT: there is no tool \"accept_proposal\""), "{refused}");
     assert_eq!(open_proposal(&session), Some((3, app("Cursor"))));
     let in_the_music: Vec<u8> = session.lock().unwrap().project().timeline_notes().iter().map(|note| note.pitch).collect();
     assert_eq!(in_the_music, [C4, E4]);
+}
+
+fn track_names(session: &Arc<Mutex<Session>>) -> Vec<String> {
+    session.lock().unwrap().project().tracks().iter().map(|track| track.name.clone()).collect()
+}
+
+async fn an_app_changes_the_tempo_tracks_a_clip_and_the_mix_at_once(version: Version) {
+    let session = shared();
+    let mut cursor = cursor_on(version, &session).await;
+
+    let (tempo, _) = cursor.call("set_project", json!({ "tempo_bpm": 100 })).await;
+    let (added, _) = cursor.call("change_track", json!({ "operation": "add", "name": "Bass", "sound": "bass" })).await;
+    let (renamed, _) = cursor.call("change_track", json!({ "operation": "rename", "track": "Bass", "name": "Low end" })).await;
+    let (split, _) = cursor.call("change_clip", json!({ "operation": "split", "track": "Synth", "bar": 3 })).await;
+    let (muted, refused) = cursor.call("mix_track", json!({ "track": "Low end", "muted": true })).await;
+
+    assert_eq!(tempo, "Done: Tempo 96 → 100 bpm. It took effect at once: the user hears it, sees it in SAW and can undo it there.");
+    assert!(added.starts_with("Done: Added the track \"Bass\""), "{added}");
+    assert!(added.ends_with("It has no notes yet: propose some with write_notes, naming the track as it is named here."), "{added}");
+    assert!(renamed.starts_with("Done: Renamed the track \"Bass\" to \"Low end\""), "{renamed}");
+    assert!(split.starts_with("Done: Split"), "{split}");
+    assert!(!refused, "{muted}");
+    assert!(muted.starts_with("Done: \"Low end\" muted. It took effect at once"), "{muted}");
+    let s = session.lock().unwrap();
+    assert_eq!(s.project().tempo_bpm(), 100.0);
+    assert_eq!(s.project().tracks().iter().map(|track| track.name.as_str()).collect::<Vec<_>>(), ["Synth", "Low end"]);
+    assert_eq!(s.project().tracks()[0].placements.len(), 2);
+    assert!(s.project().tracks()[1].muted);
+    assert!(s.app_changes().iter().all(|change| change.by == app("Cursor")));
+    assert_eq!(s.app_changes().len(), 5);
+}
+
+async fn the_user_undoes_an_apps_change_in_one_step(version: Version) {
+    let session = shared();
+    let mut cursor = cursor_on(version, &session).await;
+
+    cursor.call("change_track", json!({ "operation": "add", "name": "Bass", "sound": "bass" })).await;
+    session.lock().unwrap().undo().unwrap();
+
+    assert_eq!(track_names(&session), ["Synth"]);
+}
+
+async fn an_apps_change_that_sets_the_open_proposal_aside_says_so(version: Version) {
+    let session = shared();
+    let mut cursor = cursor_on(version, &session).await;
+    cursor.call("write_notes", a_g_in_bar(2)).await;
+
+    let (renamed, _) = cursor.call("change_track", json!({ "operation": "rename", "track": "Synth", "name": "Lead" })).await;
+    let (added, _) = cursor.call("change_track", json!({ "operation": "add", "sound": "bass" })).await;
+
+    assert!(!renamed.contains("set aside"), "{renamed}");
+    assert!(added.contains("The proposal that was open (number 1) was set aside; the user can bring it back."), "{added}");
+    assert_eq!(open_proposal(&session), None);
+}
+
+async fn a_bad_change_is_refused_and_changes_nothing(version: Version) {
+    let session = shared();
+    let mut cursor = cursor_on(version, &session).await;
+
+    let (refused, is_error) = cursor.call("change_track", json!({ "operation": "rename", "track": "Nope", "name": "Lead" })).await;
+
+    assert!(is_error, "{refused}");
+    assert_eq!(track_names(&session), ["Synth"]);
+    assert!(session.lock().unwrap().app_changes().is_empty());
+}
+
+#[tokio::test]
+async fn over_2025_11_25_an_app_changes_the_tempo_tracks_a_clip_and_the_mix_at_once() {
+    an_app_changes_the_tempo_tracks_a_clip_and_the_mix_at_once(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_an_app_changes_the_tempo_tracks_a_clip_and_the_mix_at_once() {
+    an_app_changes_the_tempo_tracks_a_clip_and_the_mix_at_once(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_the_user_undoes_an_apps_change_in_one_step() {
+    the_user_undoes_an_apps_change_in_one_step(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_the_user_undoes_an_apps_change_in_one_step() {
+    the_user_undoes_an_apps_change_in_one_step(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_an_apps_change_that_sets_the_open_proposal_aside_says_so() {
+    an_apps_change_that_sets_the_open_proposal_aside_says_so(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_an_apps_change_that_sets_the_open_proposal_aside_says_so() {
+    an_apps_change_that_sets_the_open_proposal_aside_says_so(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_a_bad_change_is_refused_and_changes_nothing() {
+    a_bad_change_is_refused_and_changes_nothing(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_a_bad_change_is_refused_and_changes_nothing() {
+    a_bad_change_is_refused_and_changes_nothing(Version::Stateless).await;
 }
 
 #[tokio::test]

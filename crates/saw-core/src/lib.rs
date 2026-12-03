@@ -919,7 +919,7 @@ pub use named_notes::NamedNotesError;
 pub use sound::{AUDIO_WORD, PADS, Pad, SOUNDS, Sound, TrackKind};
 pub use picks::Picks;
 pub use pitches_named::{BadName, NotesStartingInError};
-pub use notation::{BadLine, NotesError, RegionError, quoted_name};
+pub use notation::{BadLine, NOTE_NAMES, NotesError, RegionError, quoted_name};
 pub use record_input::RecordInput;
 pub use recorded::{LeftOut, PassJoined};
 pub use scale::{Key, NoSuchKey, SCALES, Scale};
@@ -928,7 +928,7 @@ pub use session::{
     BarsCopied, BarsCopy, ClipChange, ClipChangeError, CopyError, CycleAsked, HandStep, Hearing, KeyChange, MAX_NOTES_GAINED, MAX_VARIATIONS, MixChange, MixError, NotesWrite, PickError, Picked, PickedRow, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
     Part, Takes, TrackChange, TrackChangeError, Variation, WriteError,
 };
-pub use outside_agent::OutsideAgent;
+pub use outside_agent::{AppChange, OutsideAgent};
 pub use proposer::{Became, LastProposal, Proposer};
 pub use set_aside::{KeptNow, MAX_SET_ASIDE, MAX_SET_ASIDE_NOTES, SetAside, WhySetAside, open_proposal_set_aside_in_words};
 

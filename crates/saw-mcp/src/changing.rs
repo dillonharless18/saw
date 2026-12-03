@@ -1,0 +1,73 @@
+use saw_core::tool_input::{Fields, TrackChangeAsked, change_clip, change_track, mix_track, set_project};
+use saw_core::{OutsideAgent, Session, SettingsChange, open_proposal_set_aside_in_words};
+
+use crate::answers::Asked;
+use crate::proposing::{agent, no_longer_open_told, said};
+use crate::tools::Answered;
+
+const UNDONE_IN_SAW: &str = "It took effect at once: the user hears it, sees it in SAW and can undo it there.";
+
+const MIX_IS_NO_UNDO_STEP: &str = "It took effect at once and the user sees it in SAW's track list. It is not an undo \
+step: to take it back, set it back.";
+
+const NEW_TRACK_HAS_NO_NOTES: &str = "It has no notes yet: propose some with write_notes, naming the track as it is named here.";
+
+const NEW_AUDIO_TRACK_STAYS_EMPTY: &str = "It is an audio track: it holds no notes and stays empty until the user imports \
+audio, so write no notes on it.";
+
+fn done_in_words(changes: &[String]) -> String {
+    format!("Done: {}.", changes.join("; "))
+}
+
+fn stepped_in_words(made: &SettingsChange, said_of_it: Option<&str>) -> String {
+    let said_of_it = said_of_it.map(|said| format!(" {said}")).unwrap_or_default();
+    format!("{} {UNDONE_IN_SAW}{said_of_it}{}", done_in_words(&made.changes), open_proposal_set_aside_in_words(made.proposal_set_aside))
+}
+
+fn said_of_the_track_added(change: &TrackChangeAsked) -> Option<&'static str> {
+    match change {
+        TrackChangeAsked::Add { .. } if change.adds_an_audio_track() => Some(NEW_AUDIO_TRACK_STAYS_EMPTY),
+        TrackChangeAsked::Add { .. } => Some(NEW_TRACK_HAS_NO_NOTES),
+        _ => None,
+    }
+}
+
+fn changed(session: &mut Session, asked: &Asked, change: impl FnOnce(OutsideAgent) -> Answered) -> Answered {
+    let became_of_the_last = no_longer_open_told(session, asked.by);
+    Ok(became_of_the_last + &change(agent(session, asked.by)?)?)
+}
+
+pub fn settings(session: &mut Session, asked: &Asked) -> Answered {
+    let settings = set_project(Fields::of(asked.fields), &said(asked.fields))?.as_settings()?;
+    changed(session, asked, |mut agent| {
+        let made = agent.set_project(settings).map_err(|refused| refused.to_string())?;
+        Ok(stepped_in_words(&made, None))
+    })
+}
+
+pub fn track(session: &mut Session, asked: &Asked) -> Answered {
+    let change = change_track(Fields::of(asked.fields), &said(asked.fields))?;
+    changed(session, asked, |mut agent| {
+        let made = agent.change_track(change.as_change()).map_err(|refused| refused.to_string())?;
+        Ok(stepped_in_words(&made, said_of_the_track_added(&change)))
+    })
+}
+
+pub fn clip(session: &mut Session, asked: &Asked) -> Answered {
+    let change = change_clip(Fields::of(asked.fields), &said(asked.fields))?;
+    changed(session, asked, |mut agent| {
+        let made = agent.change_clip(change.as_change()).map_err(|refused| refused.to_string())?;
+        Ok(stepped_in_words(&made, None))
+    })
+}
+
+pub fn mix(session: &mut Session, asked: &Asked) -> Answered {
+    let change = mix_track(Fields::of(asked.fields), &said(asked.fields))?;
+    changed(session, asked, |mut agent| {
+        let done = agent.mix_track(change.as_change()).map_err(|refused| refused.to_string())?;
+        Ok(format!("{} {MIX_IS_NO_UNDO_STEP}", done_in_words(&done)))
+    })
+}
+
+#[cfg(test)]
+mod tests;

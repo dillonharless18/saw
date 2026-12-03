@@ -944,7 +944,7 @@ impl TrackFile {
                 audio.name()
             ))),
             TrackKind::Instrument(sound) => self.check_sound_plays_every_note(sound, placed),
-            TrackKind::Audio if placed.iter().any(|clip| matches!(clip.content, ClipContent::Midi { .. })) => {
+            TrackKind::Audio if placed.iter().any(|clip| !clip.is_audio()) => {
                 Err(damaged(format!("audio track \"{}\" places a clip of notes", self.name)))
             }
             TrackKind::Audio => Ok(()),

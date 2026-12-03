@@ -9,6 +9,12 @@ fn the_server_instructions_fit_in_what_an_app_keeps_of_them() {
 }
 
 #[test]
+fn the_instructions_say_a_loops_repeats_are_changed_through_the_clips_own_bars_and_never_written_into() {
+    assert!(INSTRUCTIONS.contains("a repeat plays the clip's own notes, so change those to change every repeat"));
+    assert!(INSTRUCTIONS.contains("Bars reaching into repeats cannot be written, copied into or transformed"));
+}
+
+#[test]
 fn the_instructions_and_tool_descriptions_name_no_model_or_company() {
     let descriptions: Vec<String> = tools().into_iter().map(|tool| tool.description.unwrap_or_default().to_string()).collect();
     for said in descriptions.iter().map(String::as_str).chain([INSTRUCTIONS]) {

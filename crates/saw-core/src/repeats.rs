@@ -5,6 +5,7 @@ use crate::commands::span_words;
 use crate::notation::quoted_name;
 use crate::{BarSpan, ClipPlacement, Project, Track};
 
+#[derive(Clone)]
 pub(crate) struct Repeating {
     pub(crate) placement: ClipPlacement,
     pub(crate) clip_name: String,
@@ -12,13 +13,20 @@ pub(crate) struct Repeating {
     pub(crate) repeats: Range<u64>,
 }
 
+pub(crate) fn reaches_into(span: &Range<u64>, read: &Range<u64>) -> bool {
+    !span.is_empty() && span.start < read.end && read.start < span.end
+}
+
 impl Repeating {
     fn reaches_into(&self, ticks: &Range<u64>) -> bool {
-        self.repeats.start < ticks.end && ticks.start < self.repeats.end
+        reaches_into(&self.repeats, ticks)
     }
 
-    fn within(&self, ticks: &Range<u64>) -> Range<u64> {
-        self.repeats.start.max(ticks.start)..self.repeats.end.min(ticks.end)
+    fn cut_to(&self, ticks: &Range<u64>) -> Repeating {
+        Repeating {
+            repeats: self.repeats.start.max(ticks.start)..self.repeats.end.min(ticks.end),
+            ..self.clone()
+        }
     }
 }
 
@@ -48,14 +56,11 @@ impl Project {
         let mut repeating: Vec<Repeating> = self
             .clips_on(track)
             .into_iter()
-            .map(|on| {
-                let repeats = on.placement.repeats(on.clip.length_ticks);
-                Repeating {
-                    placement: on.placement,
-                    clip_name: on.clip.name().to_string(),
-                    played: on.placement.ticks_played(on.clip.length_ticks),
-                    repeats: repeats.start..repeats.end.min(project_end),
-                }
+            .map(|on| Repeating {
+                placement: on.placement,
+                clip_name: on.clip.name().to_string(),
+                played: on.placement.ticks_played(on.clip.length_ticks),
+                repeats: on.placement.repeats_heard(on.clip.length_ticks, project_end),
             })
             .filter(|repeating| !repeating.repeats.is_empty())
             .collect();
@@ -67,18 +72,18 @@ impl Project {
         self.repeats_on(track).into_iter().find(|repeating| repeating.reaches_into(&ticks))
     }
 
-    pub(crate) fn repeats_heard(&self, track: &Track, repeating: &Repeating, repeats: Range<u64>) -> RepeatsHeard {
+    pub(crate) fn repeats_heard(&self, track: &Track, repeating: &Repeating) -> RepeatsHeard {
         RepeatsHeard {
             track: track.name.clone(),
             clip: repeating.clip_name.clone(),
-            repeats: self.bars_of(repeats),
+            repeats: self.bars_of(repeating.repeats.clone()),
             played: self.bars_of(repeating.played.clone()),
         }
     }
 
     pub(crate) fn not_into_repeats(&self, track: &Track, ticks: Range<u64>) -> Result<(), RepeatsHeard> {
         match self.repeats_reaching_into(track, ticks) {
-            Some(repeating) => Err(self.repeats_heard(track, &repeating, repeating.repeats.clone())),
+            Some(repeating) => Err(self.repeats_heard(track, &repeating)),
             None => Ok(()),
         }
     }
@@ -87,7 +92,7 @@ impl Project {
         self.repeats_on(track)
             .iter()
             .filter(|repeating| repeating.reaches_into(ticks))
-            .map(|repeating| self.repeats_heard(track, repeating, repeating.within(ticks)))
+            .map(|repeating| self.repeats_heard(track, &repeating.cut_to(ticks)))
             .collect()
     }
 }

@@ -373,6 +373,11 @@ impl ClipPlacement {
         self.ticks_played(length_ticks).end..self.ticks_covered(length_ticks).end
     }
 
+    pub(crate) fn repeats_heard(self, length_ticks: u64, project_end: u64) -> Range<u64> {
+        let repeats = self.repeats(length_ticks);
+        repeats.start..repeats.end.min(project_end).max(repeats.start)
+    }
+
     fn shifts_of_each_time_through(self, length_ticks: u64, heard_until: u64) -> impl Iterator<Item = u64> + use<> {
         let room = heard_until.min(self.ticks_covered(length_ticks).end).saturating_sub(self.start_tick);
         let next_time = move |shift: &u64| Some(shift + length_ticks).filter(|next| length_ticks > 0 && *next < room);

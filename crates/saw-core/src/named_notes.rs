@@ -104,7 +104,7 @@ impl Project {
     fn in_repeats_words(&self, on: &OnTheTrack, repeating: &Repeating, tick: u64, pitch: u8) -> String {
         let words = format!(
             "{}, and a note heard in a repeat cannot be selected",
-            self.repeats_heard(on.track, repeating, repeating.repeats.clone())
+            self.repeats_heard(on.track, repeating)
         );
         match self.note_a_repeat_plays(on, repeating, tick, pitch) {
             Some(note) => format!("{words}; every repeat plays the clip's note at {}", self.note_named_as(note, on.sound)),

@@ -2,6 +2,8 @@ use std::collections::HashSet;
 use std::fmt;
 use std::ops::{Range, RangeInclusive};
 
+use crate::repeats::reaches_into;
+
 use crate::{ClipId, Key, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Position, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
@@ -162,7 +164,7 @@ fn covered_bars(span: &Range<u64>, ticks_per_bar: u64) -> String {
 
 impl HeardClip<'_> {
     fn reaches_into(&self, read: &Range<u64>) -> bool {
-        [&self.heard, &self.repeats].into_iter().any(|span| span.start < read.end && read.start < span.end)
+        [&self.heard, &self.repeats].into_iter().any(|span| reaches_into(span, read))
     }
 }
 
@@ -567,7 +569,7 @@ impl Project {
             .into_iter()
             .map(|on| HeardClip {
                 name: on.clip.name(),
-                repeats: repeats_heard_before(on.placement.repeats(on.clip.length_ticks), self.length_ticks()),
+                repeats: on.placement.repeats_heard(on.clip.length_ticks, self.length_ticks()),
                 heard: on.heard,
                 audio: on.clip.is_audio(),
             })
@@ -608,10 +610,6 @@ impl Project {
             note.velocity
         )
     }
-}
-
-fn repeats_heard_before(repeats: Range<u64>, project_end: u64) -> Range<u64> {
-    repeats.start..repeats.end.min(project_end).max(repeats.start)
 }
 
 fn repeats_in_words(repeats: &[RepeatsHeard]) -> String {

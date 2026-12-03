@@ -280,7 +280,9 @@ fn lengthening_a_project_whose_loops_would_then_play_more_notes_than_a_project_p
     assert_eq!(session.project(), &before);
 }
 
-const NOTES_IN_A_FULL_BAR: u64 = 1024;
+const PITCHES_IN_A_FULL_BAR: u8 = 64;
+const SIXTEENTHS_IN_A_BAR: u64 = 16;
+const NOTES_IN_A_FULL_BAR: u64 = PITCHES_IN_A_FULL_BAR as u64 * SIXTEENTHS_IN_A_BAR;
 
 fn an_empty_bar_looping_to_the_end_of_max_bars_in_a_project_of(bars: u32) -> Session {
     let mut p = four_four_bars_long(bars);
@@ -293,7 +295,7 @@ fn an_empty_bar_looping_to_the_end_of_max_bars_in_a_project_of(bars: u32) -> Ses
 fn a_full_bar_1() -> String {
     let sixteenths = (1..=4).flat_map(|beat| [0, 240, 480, 720].map(|tick| format!("1.{beat}.{tick:03}")));
     let positions: Vec<String> = sixteenths.collect();
-    (0..64u8).flat_map(|i| positions.iter().map(move |at| format!("{at} {} 1/64 v100", pitch_name(LOWEST_LOOPED_PITCH + i)))).collect::<Vec<_>>().join("\n")
+    (0..PITCHES_IN_A_FULL_BAR).flat_map(|i| positions.iter().map(move |at| format!("{at} {} 1/64 v100", pitch_name(LOWEST_LOOPED_PITCH + i)))).collect::<Vec<_>>().join("\n")
 }
 
 #[test]

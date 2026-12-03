@@ -4,14 +4,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use common::{
-    BAR, C4, E4, EIGHTH, TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_MAX_BARS_OF_32_16, clip_names, four_four, glide_ms_of, gliding_for, new_session, one_beat_clip_of_32_16_looping_to_the_end_of, reopened_with_glide_ms, saved_json,
+    BAR, C4, E4, EIGHTH, TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_MAX_BARS_OF_32_16, clip_names, four_four, four_four_bars_long, glide_ms_of, gliding_for, new_session, one_beat_clip_of_32_16_looping_to_the_end_of, quarter_note, reopened_with_glide_ms, saved_json,
     saved_track, summary, track_in,
 };
 use saw_core::storage::{self, StorageError};
-use saw_core::{Clip, ClipId, ClipPlacement, Command, Key, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, Pad, Project, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
+use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, Pad, Project, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
 use serde_json::{Value, json};
 
-const NEWEST_PROJECT_VERSION: u64 = 3;
+const NEWEST_PROJECT_VERSION: u64 = 4;
 
 fn busy_project() -> Project {
     let mut p = Project::empty(TimeSignature::new(6, 8));
@@ -136,7 +136,7 @@ fn a_reopened_project_carries_on_as_the_original_would() {
 #[test]
 fn the_file_is_readable_text_that_names_its_format_and_version() {
     let text = busy_project().to_file_text();
-    assert!(text.starts_with("{\n  \"format\": \"saw-project\",\n  \"version\": 3,\n"), "{text}");
+    assert!(text.starts_with(&format!("{{\n  \"format\": \"saw-project\",\n  \"version\": {NEWEST_PROJECT_VERSION},\n")), "{text}");
     assert!(text.contains("\"tempo_bpm\": 97.3"), "{text}");
     assert!(text.contains("\"name\": \"Bass\""), "{text}");
     assert!(text.contains("\"pitch\": 36"), "{text}");
@@ -170,12 +170,48 @@ fn a_file_from_a_newer_version_is_refused_as_such_whatever_else_it_holds() {
 }
 
 #[test]
-fn a_version_1_or_2_file_opens_under_version_3_unchanged() {
+fn a_version_1_or_2_file_opens_under_the_newest_version_unchanged() {
     for older in [include_str!("fixtures/project-version-1.json"), include_str!("fixtures/project-version-2.json")] {
         let opened = Project::from_file_text(older).unwrap();
         assert_eq!(opened, project_with_every_field_set());
         assert_eq!(opened.to_file_text(), include_str!("fixtures/project.json"));
     }
+}
+
+const GLIDE_MS_BEFORE_THE_MIXER: u64 = 180;
+const C2: u8 = C4 - 24;
+const E2: u8 = E4 - 24;
+
+fn take_before_the_mixer() -> AudioSource {
+    AudioSource { file: "audio/take 1.wav".to_string(), start_frame: 0, frames: 176_400, rate: 44_100 }
+}
+
+fn project_from_before_the_mixer() -> Project {
+    let mut p = four_four_bars_long(8);
+    let bass = p.add_track_playing("Bass", Sound::Bass);
+    p.apply(Command::SetGlideTime { track: bass, ms: GLIDE_MS_BEFORE_THE_MIXER }).unwrap();
+    let riff = p.add_clip(Clip::midi(BAR, vec![quarter_note(C2, 0), quarter_note(E2, BAR / 2)]).named("Riff"));
+    p.place(bass, ClipPlacement::at(riff, 0).looping_over(4 * BAR));
+    let tail = p.add_clip(Clip::midi(2 * BAR, vec![quarter_note(E2, 0), quarter_note(C2, BAR)]).named("Tail"));
+    p.place(bass, ClipPlacement { offset_ticks: BAR, ..ClipPlacement::at(tail, 4 * BAR) });
+    let drums = p.add_track_playing("Drums", Sound::DrumKit);
+    let beat = p.add_clip(Clip::midi(BAR, PADS.iter().zip(0..).map(|(pad, i)| Note::new(pad.pitch(), i * EIGHTH, EIGHTH, 100)).collect()).named("Beat"));
+    p.place(drums, ClipPlacement::at(beat, 0).looping_over(8 * BAR));
+    let vocals = p.add_track_of_kind("Vocals", TrackKind::Audio);
+    let take = p.add_clip(Clip::audio(2 * BAR, take_before_the_mixer()).named("Take 1"));
+    p.place_clip(vocals, take, 2 * BAR);
+    p
+}
+
+#[test]
+fn a_version_3_file_from_before_the_mixer_opens_under_the_newest_version_unchanged() {
+    let fixture = include_str!("fixtures/project-version-3.json");
+    assert!(fixture.contains("\"version\": 3,"), "{fixture}");
+
+    let opened = Project::from_file_text(fixture).unwrap();
+
+    assert_eq!(opened, project_from_before_the_mixer());
+    assert_eq!(opened.to_file_text(), fixture.replacen("\"version\": 3,", &format!("\"version\": {NEWEST_PROJECT_VERSION},"), 1));
 }
 
 const SAVED_PADS: [(u8, Pad); 8] = [
@@ -221,7 +257,7 @@ fn a_version_1_or_2_file_opens_with_every_drum_hit_on_the_pad_it_was_saved_on_a_
 }
 
 #[test]
-fn a_version_1_or_2_file_with_a_beat_opens_into_a_session_marked_as_saved_and_saves_its_hits_on_their_general_midi_notes_as_version_3() {
+fn a_version_1_or_2_file_with_a_beat_opens_into_a_session_marked_as_saved_and_saves_its_hits_on_their_general_midi_notes_as_the_newest_version() {
     let general_midi_notes: Vec<u8> = SAVED_PADS.iter().chain([&HIDDEN_HIT]).map(|(_, pad)| pad.pitch()).collect();
     for fixture in [include_str!("fixtures/project-version-1.json"), include_str!("fixtures/project-version-2.json")] {
         let opened = Session::new(Project::from_file_text(&with_a_hit_on_every_pad_and_one_hidden(fixture)).unwrap());
@@ -236,7 +272,7 @@ fn a_version_1_or_2_file_with_a_beat_opens_into_a_session_marked_as_saved_and_sa
 }
 
 #[test]
-fn a_version_3_file_keeps_its_hits_on_the_notes_it_holds() {
+fn a_file_of_the_newest_version_keeps_its_hits_on_the_notes_it_holds() {
     let opened = Project::from_file_text(&project_with_a_hit_on_every_pad().to_file_text()).unwrap();
     assert_eq!(summary(&opened), summary(&project_with_a_hit_on_every_pad()));
 }

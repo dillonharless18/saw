@@ -17,7 +17,7 @@ pub const PROJECT_FILE: &str = "project.json";
 pub const FOLDER_EXTENSION: &str = "saw";
 
 const PROJECT_FORMAT: &str = "saw-project";
-const PROJECT_VERSION: u64 = 3;
+const PROJECT_VERSION: u64 = 4;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StorageError {

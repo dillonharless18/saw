@@ -1,0 +1,196 @@
+{
+  "format": "saw-project",
+  "version": 3,
+  "ppq": 960,
+  "tempo_bpm": 120.0,
+  "time_signature": {
+    "numerator": 4,
+    "denominator": 4
+  },
+  "length_bars": 8,
+  "loop": {
+    "start_tick": 0,
+    "end_tick": 30720
+  },
+  "key": null,
+  "others_shown": true,
+  "tracks": [
+    {
+      "id": 1,
+      "name": "Bass",
+      "sound": "bass",
+      "muted": false,
+      "soloed": false,
+      "volume": 1.0,
+      "shown_on_others": true,
+      "shows_others": true,
+      "glide_ms": 180,
+      "placements": [
+        {
+          "clip": 2,
+          "start_tick": 0,
+          "loop_ticks": 15360
+        },
+        {
+          "clip": 3,
+          "start_tick": 15360,
+          "offset_ticks": 3840
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Drums",
+      "sound": "drums",
+      "muted": false,
+      "soloed": false,
+      "volume": 1.0,
+      "shown_on_others": true,
+      "shows_others": true,
+      "placements": [
+        {
+          "clip": 5,
+          "start_tick": 0,
+          "loop_ticks": 30720
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Vocals",
+      "kind": "audio",
+      "muted": false,
+      "soloed": false,
+      "volume": 1.0,
+      "shown_on_others": true,
+      "shows_others": true,
+      "placements": [
+        {
+          "clip": 7,
+          "start_tick": 7680
+        }
+      ]
+    }
+  ],
+  "clips": [
+    {
+      "id": 2,
+      "name": "Riff",
+      "length_ticks": 3840,
+      "notes": [
+        {
+          "id": 1,
+          "pitch": 36,
+          "start_tick": 0,
+          "duration_ticks": 960,
+          "velocity": 100
+        },
+        {
+          "id": 2,
+          "pitch": 40,
+          "start_tick": 1920,
+          "duration_ticks": 960,
+          "velocity": 100
+        }
+      ],
+      "next_note_id": 3
+    },
+    {
+      "id": 3,
+      "name": "Tail",
+      "length_ticks": 7680,
+      "notes": [
+        {
+          "id": 1,
+          "pitch": 40,
+          "start_tick": 0,
+          "duration_ticks": 960,
+          "velocity": 100
+        },
+        {
+          "id": 2,
+          "pitch": 36,
+          "start_tick": 3840,
+          "duration_ticks": 960,
+          "velocity": 100
+        }
+      ],
+      "next_note_id": 3
+    },
+    {
+      "id": 5,
+      "name": "Beat",
+      "length_ticks": 3840,
+      "notes": [
+        {
+          "id": 1,
+          "pitch": 36,
+          "start_tick": 0,
+          "duration_ticks": 480,
+          "velocity": 100
+        },
+        {
+          "id": 2,
+          "pitch": 38,
+          "start_tick": 480,
+          "duration_ticks": 480,
+          "velocity": 100
+        },
+        {
+          "id": 3,
+          "pitch": 39,
+          "start_tick": 960,
+          "duration_ticks": 480,
+          "velocity": 100
+        },
+        {
+          "id": 4,
+          "pitch": 45,
+          "start_tick": 1440,
+          "duration_ticks": 480,
+          "velocity": 100
+        },
+        {
+          "id": 5,
+          "pitch": 47,
+          "start_tick": 1920,
+          "duration_ticks": 480,
+          "velocity": 100
+        },
+        {
+          "id": 6,
+          "pitch": 50,
+          "start_tick": 2400,
+          "duration_ticks": 480,
+          "velocity": 100
+        },
+        {
+          "id": 7,
+          "pitch": 42,
+          "start_tick": 2880,
+          "duration_ticks": 480,
+          "velocity": 100
+        },
+        {
+          "id": 8,
+          "pitch": 46,
+          "start_tick": 3360,
+          "duration_ticks": 480,
+          "velocity": 100
+        }
+      ],
+      "next_note_id": 9
+    },
+    {
+      "id": 7,
+      "name": "Take 1",
+      "kind": "audio",
+      "length_ticks": 7680,
+      "file": "audio/take 1.wav",
+      "start_frame": 0,
+      "frames": 176400,
+      "rate": 44100
+    }
+  ],
+  "next_id": 8
+}

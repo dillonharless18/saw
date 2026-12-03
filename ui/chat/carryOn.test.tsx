@@ -25,7 +25,7 @@ const adds = (id: string, name: string): ToolCall => ({
 const writes = (id: string, bar: number): ToolCall => ({
   id,
   name: "write_notes",
-  input: { track: "Synth", start_bar: bar, end_bar: bar, notes: "", variation: "", extend: false },
+  input: { track: "Synth", start_bar: bar, end_bar: bar, notes: "", variation: "", extend: false, summary: "A test change." },
 });
 
 const ADDED = 2;

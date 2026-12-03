@@ -57,13 +57,17 @@ fn begin_recording(state: &AppState, track_id: u32) -> Result<RecordAnswer, Stri
     }
     if hums && let Err(not_started) = lock(&state.voice, "voice")?.start() {
         state.keys.take_ended();
-        return match not_started {
-            NotStarted::NoMicrophone => Ok(RecordAnswer::NoMicrophone),
-            NotStarted::Failed(why) => Err(format!("the microphone did not open: {why}")),
-        };
+        return answer_when_the_mic_did_not_open(not_started);
     }
     lock(&state.engine, "engine")?.record(track);
     Ok(RecordAnswer::Recording)
+}
+
+fn answer_when_the_mic_did_not_open(not_started: NotStarted) -> Result<RecordAnswer, String> {
+    match not_started {
+        NotStarted::NoMicrophone => Ok(RecordAnswer::NoMicrophone),
+        NotStarted::Failed(why) => Err(format!("the microphone did not open: {why}")),
+    }
 }
 
 fn recordable(session: &Session, track_id: u32) -> Result<TrackId, String> {

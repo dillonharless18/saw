@@ -30,6 +30,7 @@ mod mic_permission;
 mod quit;
 mod recorder;
 mod reporter;
+mod settings;
 #[cfg(test)]
 mod testing;
 mod tools;

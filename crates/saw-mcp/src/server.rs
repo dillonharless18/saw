@@ -80,6 +80,12 @@ impl<S: OpenSession, E: Editor> SawMcp<S, E> {
     }
 }
 
+pub fn saw_info() -> ServerConfig {
+    ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+        .with_server_info(Implementation::new("saw", env!("CARGO_PKG_VERSION")))
+        .with_instructions(INSTRUCTIONS)
+}
+
 fn result_of(answered: Answered) -> CallToolResult {
     match answered {
         Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),
@@ -89,9 +95,7 @@ fn result_of(answered: Answered) -> CallToolResult {
 
 impl<S: OpenSession, E: Editor> ServerHandler for SawMcp<S, E> {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new("saw", env!("CARGO_PKG_VERSION")))
-            .with_instructions(INSTRUCTIONS)
+        saw_info()
     }
 
     fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {

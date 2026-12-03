@@ -7,7 +7,7 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader
 use tokio::net::UnixStream;
 
 use crate::place::{home_folder, socket_in};
-use crate::relay::{Relay, To, WasBehind};
+use crate::relay::{Relay, To, Server};
 use crate::unreachable::Unreachable;
 
 const ROOM_FOR_THE_STAND_IN: usize = 1 << 16;
@@ -16,21 +16,21 @@ type Incoming = Lines<BufReader<Box<dyn AsyncRead + Unpin + Send>>>;
 type Outgoing = Box<dyn AsyncWrite + Unpin + Send>;
 
 pub struct Behind {
-    is: WasBehind,
+    server: Server,
     from: Incoming,
     to: Outgoing,
 }
 
 impl Behind {
-    fn over(is: WasBehind, from: impl AsyncRead + Unpin + Send + 'static, to: impl AsyncWrite + Unpin + Send + 'static) -> Behind {
+    fn over(server: Server, from: impl AsyncRead + Unpin + Send + 'static, to: impl AsyncWrite + Unpin + Send + 'static) -> Behind {
         let from: Box<dyn AsyncRead + Unpin + Send> = Box::new(from);
-        Behind { is, from: BufReader::new(from).lines(), to: Box::new(to) }
+        Behind { server, from: BufReader::new(from).lines(), to: Box::new(to) }
     }
 }
 
 pub async fn reach_saw(socket: &Path) -> Option<Behind> {
     let (from, to) = UnixStream::connect(socket).await.ok()?.into_split();
-    Some(Behind::over(WasBehind::Saw, from, to))
+    Some(Behind::over(Server::Saw, from, to))
 }
 
 pub fn stand_in() -> Behind {
@@ -41,7 +41,7 @@ pub fn stand_in() -> Behind {
         }
     });
     let (from, to) = tokio::io::split(helper_end);
-    Behind::over(WasBehind::StandIn, from, to)
+    Behind::over(Server::StandIn, from, to)
 }
 
 async fn write_line(to: &mut (impl AsyncWrite + Unpin), line: &str) -> io::Result<()> {
@@ -61,7 +61,7 @@ async fn sent(sending: Vec<To>, app: &mut (impl AsyncWrite + Unpin), behind: &mu
 }
 
 async fn changed(relay: &mut Relay, app: &mut (impl AsyncWrite + Unpin), behind: &mut Behind, now: Behind) -> io::Result<()> {
-    let was = std::mem::replace(behind, now).is;
+    let was = std::mem::replace(behind, now).server;
     sent(relay.behind_changed(was), app, behind).await?;
     Ok(())
 }
@@ -78,7 +78,7 @@ where
         tokio::select! {
             line = from_app.next_line() => {
                 let Some(line) = line? else { return Ok(()) };
-                if behind.is == WasBehind::StandIn && let Some(saw) = reach().await {
+                if behind.server == Server::StandIn && let Some(saw) = reach().await {
                     changed(&mut relay, &mut app_out, &mut behind, saw).await?;
                 }
                 if !sent(vec![relay.from_app(&line)], &mut app_out, &mut behind).await? {

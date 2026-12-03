@@ -392,6 +392,37 @@ async fn a_change_asked_just_after_another_project_opened_is_held(version: Versi
     assert!(written.contains("It opened your proposal 1."), "{written}");
 }
 
+struct OpensAnotherWhileAnswering {
+    saw: Arc<OpenInSaw>,
+}
+
+impl Editor for OpensAnotherWhileAnswering {
+    fn seen(&self) -> impl Future<Output = Result<Seen, String>> + Send {
+        let notes = self.saw.look(|session| session.project().timeline_notes().iter().map(|note| note.id).collect()).unwrap();
+        self.saw.open_another(song_b(), Opened::named(2, "Song B"));
+        ready(Ok(Seen { selected: Selected::Notes(notes), showing: None, in_view: None }))
+    }
+
+    fn show(&self, _: ViewAsked) -> impl Future<Output = Result<LinesDone, String>> + Send {
+        ready(Ok(Vec::new()))
+    }
+}
+
+async fn another_project_opened_while_the_window_answers_holds_the_change(version: Version) {
+    let saw = OpenInSaw::on(test_session(), Opened::named(1, "Song A"));
+    let mcp = SawMcp::over(Arc::clone(&saw)).seeing(OpensAnotherWhileAnswering { saw: Arc::clone(&saw) });
+    let mut cursor = FakeApp::connect_seeing(version, "Cursor", mcp).await;
+    cursor.open().await;
+    cursor.call("project_overview", json!({})).await;
+
+    let (held, refused) = cursor
+        .call("transform_notes", json!({ "target": "selection", "operation": "transpose", "semitones": 12, "summary": "Up an octave." }))
+        .await;
+
+    assert!(refused && held.starts_with("The user opened another project in SAW: the project \"Song B\"."), "{held}");
+    assert!(saw.look(|session| session.proposal().is_none()).unwrap());
+}
+
 fn track_names(session: &Arc<Mutex<Session>>) -> Vec<String> {
     session.lock().unwrap().project().tracks().iter().map(|track| track.name.clone()).collect()
 }
@@ -819,4 +850,14 @@ async fn over_2025_11_25_a_change_asked_just_after_another_project_opened_is_hel
 #[tokio::test]
 async fn over_2026_07_28_a_change_asked_just_after_another_project_opened_is_held() {
     a_change_asked_just_after_another_project_opened_is_held(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_another_project_opened_while_the_window_answers_holds_the_change() {
+    another_project_opened_while_the_window_answers_holds_the_change(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_another_project_opened_while_the_window_answers_holds_the_change() {
+    another_project_opened_while_the_window_answers_holds_the_change(Version::Stateless).await;
 }

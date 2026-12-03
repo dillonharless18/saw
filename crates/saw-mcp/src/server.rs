@@ -16,7 +16,7 @@ use crate::answers::{Asked, answering, asking_app};
 use crate::editor::{Editor, NoEditor, shown_in_words};
 use crate::instructions::INSTRUCTIONS;
 use crate::opened::{Asks, Opened, another_project_opened, headed, heading};
-use crate::tools::{Answered, Answers, SawTool, tools};
+use crate::tools::{Answered, Answers, tools};
 
 pub const VERSIONS: [ProtocolVersion; 2] = [ProtocolVersion::V_2025_11_25, ProtocolVersion::V_2026_07_28];
 
@@ -78,18 +78,18 @@ impl<S: OpenSession, E: Editor> SawMcp<S, E> {
 
     async fn answered(&self, tool: &str, fields: &Value, by: &Proposer) -> Answered {
         let saw_tool = answering(tool)?;
+        let seen = if (saw_tool.sees)(fields) { Some(self.editor.seen().await?) } else { None };
         let heading = heading(self.another_project_opened(), asks(saw_tool.answers))?;
-        headed(&heading, self.answered_now(saw_tool, Asked { tool, fields, by, at: SystemTime::now(), seen: None }).await)
+        let asked = Asked { tool, fields, by, at: SystemTime::now(), seen: seen.as_ref() };
+        headed(&heading, self.answered_now(saw_tool.answers, &asked).await)
     }
 
-    async fn answered_now(&self, saw_tool: SawTool, asked: Asked<'_>) -> Answered {
-        let seen = if (saw_tool.sees)(asked.fields) { Some(self.editor.seen().await?) } else { None };
-        let asked = Asked { seen: seen.as_ref(), ..asked };
-        match saw_tool.answers {
-            Answers::Reads(answer) => self.open.look(|session| answer(session, &asked))?,
-            Answers::Changes(answer) => self.open.change(|session| answer(session, &asked))?,
+    async fn answered_now(&self, answers: Answers, asked: &Asked<'_>) -> Answered {
+        match answers {
+            Answers::Reads(answer) => self.open.look(|session| answer(session, asked))?,
+            Answers::Changes(answer) => self.open.change(|session| answer(session, asked))?,
             Answers::Shows(change) => {
-                let change = change(&asked)?;
+                let change = change(asked)?;
                 Ok(shown_in_words(&self.editor.show(change).await?))
             }
         }

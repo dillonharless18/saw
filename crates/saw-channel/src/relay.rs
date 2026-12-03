@@ -10,6 +10,7 @@ open with Let AI Apps Connect on, read the project again before asking for anyth
 const TOOL_CALL: &str = "tools/call";
 const INITIALIZE: &str = "initialize";
 const INITIALIZED: &str = "notifications/initialized";
+const CANCELLED: &str = "notifications/cancelled";
 const SERVER_ERROR: i64 = -32000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,7 +20,7 @@ pub enum To {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WasBehind {
+pub enum Server {
     Saw,
     StandIn,
 }
@@ -53,6 +54,7 @@ impl Relay {
         match method(&message) {
             Some(INITIALIZE) => self.handshake = vec![message],
             Some(INITIALIZED) => self.handshake.push(message),
+            Some(CANCELLED) => self.waiting.retain(|(waiting, _)| Some(waiting) != message.pointer("/params/requestId")),
             _ => {}
         }
     }
@@ -70,10 +72,10 @@ impl Relay {
         Some(To::App(line.to_string()))
     }
 
-    pub fn behind_changed(&mut self, was: WasBehind) -> Vec<To> {
+    pub fn behind_changed(&mut self, was: Server) -> Vec<To> {
         let words = match was {
-            WasBehind::Saw => LOST,
-            WasBehind::StandIn => UNREACHABLE,
+            Server::Saw => LOST,
+            Server::StandIn => UNREACHABLE,
         };
         let answered = self.waiting.drain(..).map(|(id, asked)| To::App(left_unanswered(&id, &asked, words)));
         let replayed = self.handshake.iter().map(|message| To::Behind(replayed(message)));

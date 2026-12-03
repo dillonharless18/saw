@@ -2,6 +2,7 @@ use std::future::Future;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use tokio::net::{UnixListener, UnixStream};
 use tokio::task::{JoinHandle, JoinSet};
@@ -9,6 +10,7 @@ use tokio::task::{JoinHandle, JoinSet};
 pub const ANOTHER_SAW_LISTENS: &str = "another copy of SAW already lets AI apps connect";
 
 const OWNER_ONLY: u32 = 0o600;
+const AFTER_A_FAILED_ACCEPT: Duration = Duration::from_millis(100);
 
 pub struct Listening {
     socket: PathBuf,
@@ -62,8 +64,9 @@ where
     loop {
         tokio::select! {
             accepted = listener.accept() => {
-                if let Ok((stream, _)) = accepted {
-                    connections.spawn(serve_one(stream));
+                match accepted {
+                    Ok((stream, _)) => { connections.spawn(serve_one(stream)); }
+                    Err(_) => tokio::time::sleep(AFTER_A_FAILED_ACCEPT).await,
                 }
             }
             Some(_) = connections.join_next() => {}

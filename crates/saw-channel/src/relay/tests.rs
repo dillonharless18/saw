@@ -34,7 +34,7 @@ fn after_a_change_behind_the_handshake_is_replayed_under_the_helpers_own_id() {
     relay.from_behind(r#"{"jsonrpc":"2.0","id":1,"result":{}}"#);
     relay.from_app(INITIALIZED_NOTE);
 
-    let sent = relay.behind_changed(WasBehind::StandIn);
+    let sent = relay.behind_changed(Server::StandIn);
 
     let mut initialize = json(INITIALIZE_1);
     initialize["id"] = json!(REPLAYED);
@@ -51,7 +51,7 @@ fn the_answer_to_the_replayed_handshake_never_reaches_the_app() {
 
 #[test]
 fn with_no_handshake_nothing_is_replayed() {
-    assert_eq!(Relay::default().behind_changed(WasBehind::Saw), []);
+    assert_eq!(Relay::default().behind_changed(Server::Saw), []);
 }
 
 #[test]
@@ -60,13 +60,13 @@ fn requests_left_waiting_when_saw_goes_away_are_answered_as_lost() {
     relay.from_app(OVERVIEW_2);
     relay.from_app(LIST_3);
 
-    let sent = relay.behind_changed(WasBehind::Saw);
+    let sent = relay.behind_changed(Server::Saw);
 
     assert_eq!(app_lines(&sent), [
         json!({ "jsonrpc": "2.0", "id": 2, "result": { "content": [{ "type": "text", "text": LOST }], "isError": true } }),
         json!({ "jsonrpc": "2.0", "id": "three", "error": { "code": -32000, "message": LOST } }),
     ]);
-    assert_eq!(relay.behind_changed(WasBehind::Saw), [], "answered once");
+    assert_eq!(relay.behind_changed(Server::Saw), [], "answered once");
 }
 
 #[test]
@@ -74,7 +74,7 @@ fn requests_left_with_the_stand_in_are_answered_as_unreachable() {
     let mut relay = Relay::default();
     relay.from_app(OVERVIEW_2);
 
-    let sent = relay.behind_changed(WasBehind::StandIn);
+    let sent = relay.behind_changed(Server::StandIn);
 
     assert_eq!(app_lines(&sent)[0]["result"]["content"][0]["text"], json!(UNREACHABLE));
 }
@@ -86,7 +86,7 @@ fn an_answered_request_is_no_longer_waiting() {
     relay.from_app(LIST_3);
     relay.from_behind(r#"{"jsonrpc":"2.0","id":2,"result":{}}"#);
 
-    let sent = relay.behind_changed(WasBehind::Saw);
+    let sent = relay.behind_changed(Server::Saw);
 
     assert_eq!(app_lines(&sent).iter().map(|answer| answer["id"].clone()).collect::<Vec<_>>(), [json!("three")]);
 }
@@ -97,7 +97,7 @@ fn a_request_from_saw_with_the_same_id_does_not_count_as_an_answer() {
     relay.from_app(OVERVIEW_2);
     relay.from_behind(r#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#);
 
-    assert_eq!(app_lines(&relay.behind_changed(WasBehind::Saw)).len(), 1);
+    assert_eq!(app_lines(&relay.behind_changed(Server::Saw)).len(), 1);
 }
 
 #[test]
@@ -109,8 +109,20 @@ fn a_second_initialize_starts_the_handshake_afresh() {
     relay.from_behind(r#"{"jsonrpc":"2.0","id":1,"result":{}}"#);
     relay.from_behind(r#"{"jsonrpc":"2.0","id":9,"result":{}}"#);
 
-    let sent = relay.behind_changed(WasBehind::Saw);
+    let sent = relay.behind_changed(Server::Saw);
 
     assert_eq!(behind_lines(&sent).len(), 1);
     assert_eq!(behind_lines(&sent)[0]["params"]["protocolVersion"], json!("2026-07-28"));
+}
+
+#[test]
+fn a_request_the_app_cancelled_is_no_longer_waiting() {
+    let mut relay = Relay::default();
+    relay.from_app(OVERVIEW_2);
+    relay.from_app(LIST_3);
+    relay.from_app(r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":2}}"#);
+
+    let sent = relay.behind_changed(Server::Saw);
+
+    assert_eq!(app_lines(&sent).iter().map(|answer| answer["id"].clone()).collect::<Vec<_>>(), [json!("three")]);
 }

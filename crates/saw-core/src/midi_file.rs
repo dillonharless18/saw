@@ -45,7 +45,7 @@ fn time_signature<'a>(signature: TimeSignature) -> MetaMessage<'a> {
 }
 
 fn instrument<'a>(project: &Project, track: &'a Track) -> Vec<Timed<'a>> {
-    let mut notes: Vec<Timed<'a>> = project.heard_notes_on(track).flat_map(|heard| note_pair(&heard.note)).collect();
+    let mut notes: Vec<Timed<'a>> = project.heard_notes_on(track).map(|heard| Sounding::from(&heard.note)).flat_map(events_of).collect();
     notes.sort_by_key(|(tick, _)| *tick);
     let end = notes.last().map_or(0, |(tick, _)| *tick);
     std::iter::once((0, meta(MetaMessage::TrackName(track.name.as_bytes()))))
@@ -54,11 +54,24 @@ fn instrument<'a>(project: &Project, track: &'a Track) -> Vec<Timed<'a>> {
         .collect()
 }
 
-fn note_pair<'a>(note: &TimelineNote) -> [Timed<'a>; 2] {
-    let key = u7::new(note.pitch);
+struct Sounding {
+    pitch: u8,
+    on: u64,
+    off: u64,
+    velocity: u8,
+}
+
+impl From<&TimelineNote> for Sounding {
+    fn from(note: &TimelineNote) -> Self {
+        Sounding { pitch: note.pitch, on: note.start_tick, off: note.start_tick + note.duration_ticks, velocity: note.velocity }
+    }
+}
+
+fn events_of<'a>(sounding: Sounding) -> [Timed<'a>; 2] {
+    let key = u7::new(sounding.pitch);
     [
-        (note.start_tick, on_first_channel(MidiMessage::NoteOn { key, vel: u7::new(note.velocity) })),
-        (note.start_tick + note.duration_ticks, on_first_channel(MidiMessage::NoteOff { key, vel: u7::new(RELEASE_VELOCITY) })),
+        (sounding.on, on_first_channel(MidiMessage::NoteOn { key, vel: u7::new(sounding.velocity) })),
+        (sounding.off, on_first_channel(MidiMessage::NoteOff { key, vel: u7::new(RELEASE_VELOCITY) })),
     ]
 }
 

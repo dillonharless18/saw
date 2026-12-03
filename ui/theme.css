@@ -597,6 +597,40 @@ button:disabled {
   padding-top: 0;
 }
 
+.track-clips {
+  position: relative;
+  height: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: 2px;
+  background: var(--bg);
+}
+
+.track-clip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.track-clip-block {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 2px;
+  padding: 0;
+  border: 1px solid var(--note);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--note) 28%, transparent);
+  cursor: pointer;
+}
+
+.track-clip-block.is-selected {
+  border-color: var(--note-selected);
+  background: color-mix(in srgb, var(--note-selected) 32%, transparent);
+}
+
 .track-switches {
   display: flex;
   gap: 4px;

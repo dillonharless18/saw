@@ -2,13 +2,14 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { REST_VOLUME, SOUNDS, track } from "./testing/fakeBridge";
+import { clipOverBars, emptyProject, REST_VOLUME, SOUNDS, track } from "./testing/fakeBridge";
 import { TrackList, type TrackListProps } from "./TrackList";
 
 afterEach(cleanup);
 
 const SYNTH = 1;
 const BASS = 2;
+const BAR = emptyProject.ticksPerBar;
 
 function renderList(props: Partial<TrackListProps> = {}) {
   const calls = {
@@ -21,6 +22,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     onDelete: vi.fn(),
     onTrackSetting: vi.fn(async () => {}),
     onOthersShown: vi.fn(),
+    onShowClip: vi.fn(),
   };
   const all: TrackListProps = {
     tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { sound: "bass" })],
@@ -29,6 +31,9 @@ function renderList(props: Partial<TrackListProps> = {}) {
     restVolume: REST_VOLUME,
     proposed: [],
     sounds: SOUNDS,
+    lengthTicks: emptyProject.lengthTicks,
+    ticksPerBar: BAR,
+    selectedClip: null,
     ...calls,
     ...props,
   };
@@ -288,6 +293,52 @@ describe("a switch in the track list", () => {
     expect(screen.getByRole("button", { name: "Show other tracks" }).title).toBe(
       "No track’s notes are drawn behind another. Click to show them again.",
     );
+  });
+});
+
+describe("a track's clips overview", () => {
+  const VERSE = 11;
+  const CHORUS = 12;
+  const BASSLINE = 21;
+  const eightBars = { lengthTicks: 8 * BAR };
+  const withClips = {
+    ...eightBars,
+    tracks: [
+      track(SYNTH, "Synth", { clips: [clipOverBars(VERSE, "Verse", 1, 2, BAR), clipOverBars(CHORUS, "Chorus", 5, 4, BAR)] }),
+      track(BASS, "Bass", { sound: "bass", clips: [clipOverBars(BASSLINE, "Bassline", 3, 2, BAR)] }),
+    ],
+  };
+  const overviewOf = (name: string) => within(screen.getByRole("list", { name: `${name}: clips` }));
+  const blockIn = (track: string, clip: string) => overviewOf(track).getByRole("button", { name: new RegExp(`^${clip},`) });
+  const placeOf = (block: HTMLElement) => ({ left: block.parentElement?.style.left, width: block.parentElement?.style.width });
+
+  it("shows each row's clips at their share of the whole project", () => {
+    renderList(withClips);
+
+    expect(overviewOf("Synth").getAllByRole("button").map((block) => block.getAttribute("aria-label"))).toEqual([
+      "Verse, bars 1 to 2",
+      "Chorus, bars 5 to 8",
+    ]);
+    expect(placeOf(blockIn("Synth", "Verse"))).toEqual({ left: "0%", width: "25%" });
+    expect(placeOf(blockIn("Synth", "Chorus"))).toEqual({ left: "50%", width: "50%" });
+    expect(placeOf(blockIn("Bass", "Bassline"))).toEqual({ left: "25%", width: "25%" });
+  });
+
+  it("asks to show a clip's track with that clip selected when its block is clicked", async () => {
+    const { onShowClip } = renderList(withClips);
+
+    await userEvent.setup().click(blockIn("Bass", "Bassline"));
+
+    expect(onShowClip).toHaveBeenCalledWith(BASS, BASSLINE);
+    expect(blockIn("Bass", "Bassline").title).toBe("Show Bass in the editor with this clip selected.");
+  });
+
+  it("marks the clip selected in the editor", () => {
+    renderList({ ...withClips, selectedClip: CHORUS });
+
+    expect(blockIn("Synth", "Chorus").getAttribute("aria-current")).toBe("true");
+    expect(blockIn("Synth", "Verse").getAttribute("aria-current")).toBeNull();
+    expect(blockIn("Bass", "Bassline").getAttribute("aria-current")).toBeNull();
   });
 });
 

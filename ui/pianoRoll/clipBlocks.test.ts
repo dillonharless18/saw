@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ClipView } from "../bridge";
 import { clipOverBars } from "../testing/fakeBridge";
-import { clipBlocks, clipBlockName, drawnBlock, gapsBetween, proposedBlock } from "./clipBlocks";
+import { clipBlocks, clipBlockName, drawnBlock, gapsBetween, overviewBlocks, proposedBlock } from "./clipBlocks";
 
 const BAR = 3_840;
 const LENGTH = 8 * BAR;
@@ -113,5 +113,22 @@ describe("the block of a clip a proposal would make", () => {
 
     expect(proposed).toEqual({ name: "Proposed clip", left: 4 * PX_PER_BAR, width: 2 * PX_PER_BAR, firstBar: 5, lastBar: 6 });
     expect(proposed && clipBlockName(proposed)).toBe("Proposed clip, bars 5 to 6");
+  });
+});
+
+describe("a clip's block in the overview", () => {
+  const PERCENT_PER_BAR = 100 / 8;
+
+  it("spans the share of the whole project that its bars take", () => {
+    expect(overviewBlocks([clip(1, 1, 2), clip(2, 5, 4)], LENGTH, BAR)).toEqual([
+      { id: 1, name: "Clip 1", left: 0, width: 2 * PERCENT_PER_BAR, firstBar: 1, lastBar: 2 },
+      { id: 2, name: "Clip 2", left: 4 * PERCENT_PER_BAR, width: 4 * PERCENT_PER_BAR, firstBar: 5, lastBar: 8 },
+    ]);
+  });
+
+  it("is cut at the project's end", () => {
+    expect(overviewBlocks([clip(1, 7, 4), clip(2, 9, 1)], LENGTH, BAR)).toEqual([
+      { id: 1, name: "Clip 1", left: 6 * PERCENT_PER_BAR, width: 2 * PERCENT_PER_BAR, firstBar: 7, lastBar: 10 },
+    ]);
   });
 });

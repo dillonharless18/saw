@@ -42,6 +42,11 @@ export function clipBlocks(clips: readonly ClipView[], view: TimeAxis, ticksPerB
   return clips.flatMap((clip) => blockOf(clip, view, ticksPerBar) ?? []);
 }
 
+const WHOLE_IN_PERCENT = 100;
+
+export const overviewBlocks = (clips: readonly ClipView[], lengthTicks: number, ticksPerBar: number): ClipBlock[] =>
+  clipBlocks(clips, { startTick: 0, endTick: lengthTicks, width: WHOLE_IN_PERCENT }, ticksPerBar);
+
 export const drawnBlock = (drawn: TickRange, view: TimeAxis, ticksPerBar: number): DrawnBlock | null =>
   placedOn(NEW_CLIP, drawn, view, ticksPerBar);
 

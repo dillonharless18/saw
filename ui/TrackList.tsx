@@ -1,10 +1,22 @@
 import { useState } from "react";
 
-import { AUDIO, isAudioTrack, playsOneNoteAtATime, type Sound, type SoundView, type TrackSetting, type TrackView } from "./bridge";
+import {
+  AUDIO,
+  isAudioTrack,
+  playsOneNoteAtATime,
+  type ClipId,
+  type Sound,
+  type SoundView,
+  type Tick,
+  type TrackId,
+  type TrackSetting,
+  type TrackView,
+} from "./bridge";
 import { Fader } from "./Fader";
 import { MOST_GLIDE_MS } from "./model/toolRequests";
 import { NameBox, renamedUnlessKept } from "./NameBox";
 import { NumberField } from "./NumberField";
+import { clipBlockName, overviewBlocks } from "./pianoRoll/clipBlocks";
 
 export interface TrackListProps {
   tracks: readonly TrackView[];
@@ -13,7 +25,11 @@ export interface TrackListProps {
   restVolume: number;
   proposed: readonly number[];
   sounds: readonly SoundView[];
+  lengthTicks: Tick;
+  ticksPerBar: number;
+  selectedClip: ClipId | null;
   onShow(trackId: number): void;
+  onShowClip(trackId: TrackId, clip: ClipId): void;
   onAdd(sound: Sound): void;
   onRename(trackId: number, name: string): Promise<boolean>;
   onDuplicate(trackId: number): void;
@@ -232,6 +248,38 @@ function SoundPicker({ track, sounds, onSound }: SoundPickerProps) {
   );
 }
 
+interface ClipsOverviewProps {
+  track: TrackView;
+  lengthTicks: Tick;
+  ticksPerBar: number;
+  selectedClip: ClipId | null;
+  onShowClip(clip: ClipId): void;
+}
+
+const percent = (share: number) => `${share}%`;
+
+function ClipsOverview({ track, lengthTicks, ticksPerBar, selectedClip, onShowClip }: ClipsOverviewProps) {
+  return (
+    <ul className="track-clips" aria-label={`${track.name}: clips`}>
+      {overviewBlocks(track.clips, lengthTicks, ticksPerBar).map((block) => {
+        const selected = block.id === selectedClip;
+        return (
+          <li key={block.id} className="track-clip" style={{ left: percent(block.left), width: percent(block.width) }}>
+            <button
+              type="button"
+              className={selected ? "track-clip-block is-selected" : "track-clip-block"}
+              aria-label={clipBlockName(block)}
+              aria-current={selected || undefined}
+              title={`Show ${track.name} in the editor with this clip selected.`}
+              onClick={clickGivingKeysBack(() => onShowClip(block.id))}
+            />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 interface TrackMixProps {
   track: TrackView;
   restVolume: number;
@@ -339,7 +387,10 @@ function RowTools({ name, several, onDuplicate, onStartRename, onDelete }: RowTo
 }
 
 interface TrackRowProps
-  extends Pick<TrackListProps, "restVolume" | "sounds" | "onRename" | "onSound" | "onGlide" | "onTrackSetting">,
+  extends Pick<
+      TrackListProps,
+      "restVolume" | "sounds" | "onRename" | "onSound" | "onGlide" | "onTrackSetting" | "lengthTicks" | "ticksPerBar" | "selectedClip" | "onShowClip"
+    >,
     Pick<TrackHeadProps, "track" | "isShown" | "isProposed" | "isRenaming" | "onStartRename" | "onRenamed"> {
   several: boolean;
   allShown: boolean;
@@ -359,6 +410,10 @@ function TrackRow({
   onDelete,
   onStartRename,
   onTrackSetting,
+  lengthTicks,
+  ticksPerBar,
+  selectedClip,
+  onShowClip,
   ...head
 }: TrackRowProps) {
   return (
@@ -369,6 +424,13 @@ function TrackRow({
         isRenaming={isRenaming}
         onShow={() => onShow(track.id)}
         onStartRename={onStartRename}
+      />
+      <ClipsOverview
+        track={track}
+        lengthTicks={lengthTicks}
+        ticksPerBar={ticksPerBar}
+        selectedClip={selectedClip}
+        onShowClip={(clip) => onShowClip(track.id, clip)}
       />
       <TrackMix track={track} restVolume={restVolume} onTrackSetting={onTrackSetting} />
       <div className="track-tools">
@@ -394,7 +456,11 @@ export function TrackList({
   restVolume,
   proposed,
   sounds,
+  lengthTicks,
+  ticksPerBar,
+  selectedClip,
   onShow,
+  onShowClip,
   onAdd,
   onRename,
   onDuplicate,
@@ -428,7 +494,11 @@ export function TrackList({
             allShown={othersShown}
             restVolume={restVolume}
             sounds={sounds}
+            lengthTicks={lengthTicks}
+            ticksPerBar={ticksPerBar}
+            selectedClip={selectedClip}
             onShow={onShow}
+            onShowClip={onShowClip}
             onRename={onRename}
             onDuplicate={onDuplicate}
             onSound={onSound}

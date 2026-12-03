@@ -588,6 +588,14 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
     setPicked(NOTHING_SELECTED);
   }, []);
 
+  const showClip = useCallback(
+    (trackId: TrackId, clip: ClipId) => {
+      chooseTrack(trackId);
+      selectClip(clip);
+    },
+    [chooseTrack, selectClip],
+  );
+
   const showOrSay = useCallback(
     <Made extends EditResult>(result: Promise<Made>, refused: string, then: (made: Made) => void, settles: string[] = [refused]) => {
       show(result, (made) => {
@@ -1155,7 +1163,11 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               restVolume={whole.restVolume}
               sounds={whole.sounds}
               proposed={proposedTracks}
+              lengthTicks={whole.lengthTicks}
+              ticksPerBar={whole.ticksPerBar}
+              selectedClip={selectedClip}
               onShow={chooseTrack}
+              onShowClip={showClip}
               onAdd={addTrack}
               onRename={renameTrack}
               onDuplicate={duplicateTrack}

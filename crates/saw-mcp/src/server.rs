@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 use std::time::SystemTime;
 
 use rmcp::model::{
@@ -9,15 +9,14 @@ use rmcp::model::{
 use rmcp::service::{RequestContext, RunningService, ServerInitializeError};
 use rmcp::transport::IntoTransport;
 use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt};
-use saw_core::{Proposer, Session};
+use saw_core::Session;
 use serde_json::Value;
 
-use crate::answers::{Asked, answer};
+use crate::answers::{Asked, answer, asking_app};
 use crate::instructions::INSTRUCTIONS;
 use crate::tools::tools;
 
 pub const VERSIONS: [ProtocolVersion; 2] = [ProtocolVersion::V_2025_11_25, ProtocolVersion::V_2026_07_28];
-const AN_UNNAMED_APP: &str = "an app";
 
 pub trait OpenSession: Send + Sync + 'static {
     fn look<R>(&self, at: impl FnOnce(&Session) -> R) -> Result<R, String>;
@@ -25,7 +24,7 @@ pub trait OpenSession: Send + Sync + 'static {
 
 impl OpenSession for Mutex<Session> {
     fn look<R>(&self, at: impl FnOnce(&Session) -> R) -> Result<R, String> {
-        let session = self.lock().map_err(|_| "SAW could not read the project just now. Try again.".to_string())?;
+        let session = self.lock().unwrap_or_else(PoisonError::into_inner);
         Ok(at(&session))
     }
 }
@@ -47,11 +46,6 @@ impl<S: OpenSession> SawMcp<S> {
     }
 }
 
-fn asking_app(context: &RequestContext<RoleServer>) -> Proposer {
-    let name = context.client_info().map(|app| app.name).filter(|name| !name.trim().is_empty());
-    Proposer::App(name.unwrap_or_else(|| AN_UNNAMED_APP.to_string()))
-}
-
 impl<S: OpenSession> ServerHandler for SawMcp<S> {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
@@ -69,7 +63,7 @@ impl<S: OpenSession> ServerHandler for SawMcp<S> {
 
     async fn call_tool(&self, request: CallToolRequestParams, context: RequestContext<RoleServer>) -> Result<CallToolResponse, ErrorData> {
         let fields = Value::Object(request.arguments.unwrap_or_default());
-        let by = asking_app(&context);
+        let by = asking_app(context.client_info().map(|app| app.name));
         let asked = Asked { tool: &request.name, fields: &fields, by: &by, at: SystemTime::now() };
         Ok(self.answered(&asked).into())
     }

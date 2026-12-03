@@ -4,8 +4,9 @@ use saw_core::tool_input::{BarsAsked, Fields, read_region};
 use saw_core::{Project, Proposer, Session};
 use serde_json::Value;
 
-use crate::tools::{LIST_PROPOSALS, PROJECT_OVERVIEW, READ_BARS};
+use crate::tools::{LIST_PROPOSALS, PROJECT_OVERVIEW, READ_BARS, tools};
 
+const AN_UNNAMED_APP: &str = "an unnamed app";
 pub const MOST_CHARS_A_RESULT: usize = 40_000;
 const ROOM_FOR_WHERE_TO_READ_ON: usize = 200;
 const MOST_CHARS_OF_BARS: usize = MOST_CHARS_A_RESULT - ROOM_FOR_WHERE_TO_READ_ON;
@@ -26,8 +27,14 @@ pub fn answer(session: &Session, asked: &Asked) -> Result<String, String> {
     }
 }
 
+pub fn asking_app(announced: Option<String>) -> Proposer {
+    let name = announced.filter(|name| !name.trim().is_empty());
+    Proposer::App(name.unwrap_or_else(|| AN_UNNAMED_APP.to_string()))
+}
+
 fn no_such_tool(tool: &str) -> String {
-    format!("INVALID_INPUT: there is no tool \"{tool}\". The tools are {PROJECT_OVERVIEW}, {READ_BARS} and {LIST_PROPOSALS}.")
+    let names: Vec<String> = tools().into_iter().map(|tool| tool.name.to_string()).collect();
+    format!("INVALID_INPUT: there is no tool \"{tool}\". The tools are {}.", names.join(", "))
 }
 
 pub fn overview(session: &Session, by: &Proposer) -> String {

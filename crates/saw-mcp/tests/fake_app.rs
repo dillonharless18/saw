@@ -13,14 +13,14 @@ const ROOM_FOR_A_LONG_READ: usize = 1 << 20;
 
 #[derive(Clone, Copy)]
 enum Version {
-    Before,
+    WithHandshake,
     Stateless,
 }
 
 impl Version {
     fn name(self) -> &'static str {
         match self {
-            Version::Before => "2025-11-25",
+            Version::WithHandshake => "2025-11-25",
             Version::Stateless => "2026-07-28",
         }
     }
@@ -96,7 +96,7 @@ impl FakeApp {
 
     async fn open(&mut self) -> Value {
         match self.version {
-            Version::Before => {
+            Version::WithHandshake => {
                 let opened = self
                     .ask(
                         "initialize",
@@ -170,7 +170,7 @@ async fn a_bad_request_gets_the_shared_checks_refusal_as_a_tool_error(version: V
 
 #[tokio::test]
 async fn over_2025_11_25_an_app_lists_the_tools_and_reads_the_overview_bars_and_proposals() {
-    an_app_lists_the_tools_and_reads_the_overview_bars_and_proposals(Version::Before).await;
+    an_app_lists_the_tools_and_reads_the_overview_bars_and_proposals(Version::WithHandshake).await;
 }
 
 #[tokio::test]
@@ -180,7 +180,7 @@ async fn over_2026_07_28_an_app_lists_the_tools_and_reads_the_overview_bars_and_
 
 #[tokio::test]
 async fn over_2025_11_25_another_app_is_told_whose_proposal_is_open() {
-    another_app_is_told_whose_proposal_is_open(Version::Before).await;
+    another_app_is_told_whose_proposal_is_open(Version::WithHandshake).await;
 }
 
 #[tokio::test]
@@ -190,7 +190,7 @@ async fn over_2026_07_28_another_app_is_told_whose_proposal_is_open() {
 
 #[tokio::test]
 async fn over_2025_11_25_a_bad_request_gets_the_shared_checks_refusal_as_a_tool_error() {
-    a_bad_request_gets_the_shared_checks_refusal_as_a_tool_error(Version::Before).await;
+    a_bad_request_gets_the_shared_checks_refusal_as_a_tool_error(Version::WithHandshake).await;
 }
 
 #[tokio::test]
@@ -200,7 +200,7 @@ async fn over_2026_07_28_a_bad_request_gets_the_shared_checks_refusal_as_a_tool_
 
 #[tokio::test]
 async fn over_2025_11_25_saw_agrees_the_version_asked_for() {
-    let mut cursor = FakeApp::connect(Version::Before, "Cursor").await;
+    let mut cursor = FakeApp::connect(Version::WithHandshake, "Cursor").await;
 
     let opened = cursor.open().await;
 

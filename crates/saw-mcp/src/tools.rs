@@ -21,10 +21,7 @@ each with its number, who made it, its tracks and bars, what its card shows, why
 brought back. Only the user accepts or rejects a proposal.";
 
 fn schema(fields: Value) -> Arc<JsonObject> {
-    match fields {
-        Value::Object(schema) => Arc::new(schema),
-        _ => unreachable!("a tool's schema is a JSON object"),
-    }
+    Arc::new(fields.as_object().cloned().unwrap_or_default())
 }
 
 fn no_fields() -> Arc<JsonObject> {

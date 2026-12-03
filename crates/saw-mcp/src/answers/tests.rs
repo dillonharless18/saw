@@ -3,7 +3,7 @@ use std::time::SystemTime;
 use saw_core::{Clip, Command, Note, NotesWrite, PPQ, Project, Proposer, Session, TimeSignature};
 use serde_json::{Value, json};
 
-use super::{Asked, MOST_CHARS_A_RESULT, answer, bars, last_that_fits, overview, proposals};
+use super::{Asked, MOST_CHARS_A_RESULT, answer, asking_app, bars, last_that_fits, overview, proposals};
 
 const BAR: u64 = 4 * PPQ;
 const C4: u8 = 60;
@@ -27,6 +27,11 @@ fn project(bars: u32, notes_a_bar: u64) -> Project {
 
 fn note_lines(text: &str) -> usize {
     text.lines().filter(|line| line.starts_with(|c: char| c.is_ascii_digit())).count()
+}
+
+fn stopped_after(page: &str) -> Option<u32> {
+    let rest = page.lines().last()?.strip_prefix("This read stops after bar ")?;
+    rest.split(',').next()?.parse().ok()
 }
 
 fn read(p: &Project, start_bar: u32, end_bar: u32) -> Result<String, String> {
@@ -53,10 +58,7 @@ fn a_long_read_pages_by_whole_bars_each_page_under_25k_tokens_and_together_every
         assert!(page.len() <= MOST_CHARS_A_RESULT);
         notes_read += note_lines(&page);
         pages += 1;
-        start_bar = match page.lines().last().and_then(|line| line.strip_prefix("This read stops after bar ")) {
-            Some(rest) => rest.split(',').next().unwrap().parse::<u32>().unwrap() + 1,
-            None => 401,
-        };
+        start_bar = stopped_after(&page).map_or(401, |stopped| stopped + 1);
     }
 
     assert_eq!(notes_read, 400 * 32);
@@ -70,7 +72,7 @@ fn a_page_says_where_to_read_on_from() {
     let page = read(&p, 1, 400).unwrap();
     let last = page.lines().last().unwrap();
 
-    let stopped: u32 = last.strip_prefix("This read stops after bar ").unwrap().split(',').next().unwrap().parse().unwrap();
+    let stopped = stopped_after(&page).unwrap();
     assert_eq!(last, format!("This read stops after bar {stopped}, to fit in one result. Read on from bar {} with read_bars.", stopped + 1));
 }
 
@@ -139,7 +141,7 @@ fn an_unknown_tool_is_refused_naming_the_tools() {
 
     assert_eq!(
         answer(&s, &asked),
-        Err("INVALID_INPUT: there is no tool \"play\". The tools are project_overview, read_bars and list_proposals.".to_string())
+        Err("INVALID_INPUT: there is no tool \"play\". The tools are project_overview, read_bars, list_proposals.".to_string())
     );
 }
 
@@ -148,4 +150,11 @@ fn the_last_bar_that_fits_is_found_by_halving() {
     for last in 3..=20 {
         assert_eq!(last_that_fits(3, 21, |bar| bar <= last), last);
     }
+}
+
+#[test]
+fn an_app_is_known_by_the_name_it_announces_or_else_as_an_unnamed_app() {
+    assert_eq!(asking_app(Some("Cursor".to_string())), cursor());
+    assert_eq!(asking_app(Some("  ".to_string())), Proposer::App("an unnamed app".to_string()));
+    assert_eq!(asking_app(None), Proposer::App("an unnamed app".to_string()));
 }

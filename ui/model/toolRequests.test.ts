@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import PLACEHOLDER_CASES from "../../crates/saw-core/tests/placeholder_cases.json";
 import { createFakeBridge } from "../testing/fakeBridge";
-import { askedOf, fieldsReadFor, idsWithNames, notesToTransform, saidOf } from "./toolRequests";
+import { askedOf, fieldsReadFor, idsWithNames, notesToTransform, saidOf, type ToolName } from "./toolRequests";
 
 const refusalOf = (checked: object) => ("refusal" in checked ? checked.refusal : null);
 
@@ -55,6 +56,13 @@ describe("the fields the page hands the core", () => {
   it("keep a switch that is not one of its words as it is, for the core to refuse", () => {
     expect(fieldsReadFor("mix_track", { track: "Bass", muted: "yes" })).toMatchObject({ muted: "yes" });
   });
+
+  it.each(PLACEHOLDER_CASES as readonly { tool: ToolName; sent: unknown; fields: unknown }[])(
+    "are what the core reads from $tool $sent",
+    ({ tool, sent, fields }) => {
+      expect(fieldsReadFor(tool, sent)).toEqual(fields);
+    },
+  );
 });
 
 describe("the input as the agent said it", () => {

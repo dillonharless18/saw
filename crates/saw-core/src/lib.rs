@@ -928,6 +928,7 @@ pub use pitches_named::{BadName, NotesStartingInError};
 pub use notation::{BadLine, NOTE_NAMES, NotesError, RegionError, quoted_name};
 pub use record_input::RecordInput;
 pub use recorded::{LeftOut, PassJoined};
+pub use repeats::RepeatsHeard;
 pub use scale::{Key, NoSuchKey, SCALES, Scale};
 pub use transform::{ClipEdge, Transform, TransformError, TransformTarget};
 pub use session::{

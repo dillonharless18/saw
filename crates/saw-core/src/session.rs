@@ -15,7 +15,7 @@ use crate::proposer::{Became, LastProposal, Proposer};
 use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
 use crate::notation::{AN_AUDIO_TRACK, SettingInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
 use crate::{
-    AUDIO_WORD, Changed, ClipId, ClipPlacement, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Position, Project, RegionError, SOUNDS, Sound,
+    AUDIO_WORD, Changed, ClipId, ClipPlacement, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Position, Project, RegionError, RepeatsHeard, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId, TrackKind,
     TrackSetting, Transform, TransformError, TransformTarget, track_name,
 };
@@ -572,6 +572,7 @@ pub enum WriteError {
     PlainAmongVariations { labels: Vec<String> },
     VariationBesidePlain,
     AudioTrack(NoNotesOnAudio),
+    InRepeats(RepeatsHeard),
 }
 
 impl fmt::Display for WriteError {
@@ -583,6 +584,7 @@ impl fmt::Display for WriteError {
             WriteError::Region(e) => write!(f, "{e}"),
             WriteError::Notes(e) => write!(f, "{e}"),
             WriteError::AudioTrack(refusal) => write!(f, "nothing was written: {refusal}; write the notes on another track, or add one"),
+            WriteError::InRepeats(repeats) => write!(f, "nothing was written: {}.", repeats.changed_by("write")),
             WriteError::OutsideBars { positions, bars } => write!(
                 f,
                 "nothing was written: every note must start in {bars}, the bars being replaced, \
@@ -812,6 +814,7 @@ pub enum CopyError {
     JoinedNoLongerApplies { label: String, reason: CommandError },
     Proposal(WriteError),
     AudioTrack(NoNotesOnAudio),
+    InRepeats(RepeatsHeard),
 }
 
 impl fmt::Display for CopyError {
@@ -822,6 +825,7 @@ impl fmt::Display for CopyError {
             }
             CopyError::Region(e) => write!(f, "nothing was copied: {e}"),
             CopyError::AudioTrack(refusal) => write!(f, "nothing was copied: {refusal}"),
+            CopyError::InRepeats(repeats) => write!(f, "nothing was copied: {}.", repeats.changed_by("copy into")),
             CopyError::NoTimes => write!(f, "nothing was copied: times must be at least 1 (copy the bars at least once)"),
             CopyError::OntoItself { from, to } => write!(
                 f,
@@ -886,14 +890,20 @@ struct CopySpan {
     times: u32,
 }
 
+struct CopiedNotes<'a> {
+    heard: &'a [TimelineNote],
+    proposed: &'a [TimelineNote],
+    there_now: &'a [TimelineNote],
+}
+
 impl CopySpan {
-    fn notes_gained(&self, tracks: &[TrackId], proposed: &[TimelineNote], there_now: &[TimelineNote]) -> usize {
+    fn notes_gained(&self, tracks: &[TrackId], notes: &CopiedNotes) -> usize {
         let tracks: HashSet<TrackId> = tracks.iter().copied().collect();
         let starting_in = |notes: &[TimelineNote], (start, end): (u64, u64)| {
             notes.iter().filter(|n| tracks.contains(&n.track) && (start..end).contains(&n.start_tick)).count()
         };
-        let added = starting_in(proposed, self.from_ticks).saturating_mul(self.times as usize);
-        added.saturating_sub(starting_in(there_now, self.to_ticks))
+        let added = starting_in(notes.heard, self.from_ticks).saturating_mul(self.times as usize);
+        added.saturating_sub(starting_in(notes.there_now, self.to_ticks))
     }
 
     fn copies_of(&self, notes: &[TimelineNote]) -> Vec<Note> {
@@ -2053,17 +2063,20 @@ impl Session {
         let label = given_label(copy.variation).unwrap_or(PLAIN);
         let tracks = self.tracks_to_copy(copy.track)?;
         let span = self.copy_span(&copy)?;
+        self.not_copying_into_repeats(&tracks, &span)?;
         let joined = self.variation_joined(copy.into, label, by)?;
         let as_proposed = self.project_as_proposed(joined)?;
         let (proposed, there_now) = (as_proposed.timeline_notes(), self.project.timeline_notes());
-        let gained = span.notes_gained(&tracks, &proposed, &there_now);
+        let heard: Vec<TimelineNote> = as_proposed.heard_notes().into_iter().map(|heard| heard.note).collect();
+        let notes = CopiedNotes { heard: &heard, proposed: &proposed, there_now: &there_now };
+        let gained = span.notes_gained(&tracks, &notes);
         if gained > MAX_NOTES_GAINED {
             return Err(CopyError::Proposal(NotProposed::TooManyNotes { gained }.into()));
         }
         let summary_on = |track| summary_of_copy(copy.summary, copy.track.is_none(), joined.and_then(|joined| joined.summary_on(track)));
         let copied: Vec<CopiedPart> = tracks
             .into_iter()
-            .filter_map(|track| self.copied_part(track, &span, &proposed, &there_now).map(|copied| copied.summarised(summary_on(track))))
+            .filter_map(|track| self.copied_part(track, &span, &notes).map(|copied| copied.summarised(summary_on(track))))
             .collect();
         if copied.is_empty() {
             return Err(CopyError::NothingToCopy {
@@ -2090,6 +2103,15 @@ impl Session {
             cleared,
             replaced,
         })
+    }
+
+    fn not_copying_into_repeats(&self, tracks: &[TrackId], span: &CopySpan) -> Result<(), CopyError> {
+        let (start, end) = span.to_ticks;
+        tracks
+            .iter()
+            .filter_map(|id| self.project.track_with(*id))
+            .try_for_each(|track| self.project.not_into_repeats(track, start..end))
+            .map_err(CopyError::InRepeats)
     }
 
     fn variation_joined(&self, into: Option<u32>, label: &str, by: &Proposer) -> Result<Option<&Variation>, CopyError> {
@@ -2161,11 +2183,11 @@ impl Session {
         Ok(applied)
     }
 
-    fn copied_part(&self, id: TrackId, span: &CopySpan, proposed: &[TimelineNote], there_now: &[TimelineNote]) -> Option<CopiedPart> {
+    fn copied_part(&self, id: TrackId, span: &CopySpan, notes: &CopiedNotes) -> Option<CopiedPart> {
         let track = self.project.track_with(id)?;
-        let added = span.copies_of(&notes_starting_in(proposed, id, span.from_ticks));
-        let taken = notes_starting_in(there_now, id, span.to_ticks);
-        let giving_way_as_proposed = notes_starting_in(proposed, id, span.to_ticks).len();
+        let added = span.copies_of(&notes_starting_in(notes.heard, id, span.from_ticks));
+        let taken = notes_starting_in(notes.there_now, id, span.to_ticks);
+        let giving_way_as_proposed = notes_starting_in(notes.proposed, id, span.to_ticks).len();
         if added.is_empty() && giving_way_as_proposed == 0 && taken.is_empty() {
             return None;
         }
@@ -2288,6 +2310,7 @@ impl Session {
         let track = self.track_or(track, |name, known| WriteError::UnknownTrack { name, known })?;
         let sound = track.sound_of_notes().map_err(WriteError::AudioTrack)?;
         let ticks = self.bars_in_project(start_bar, end_bar)?;
+        self.project.not_into_repeats(track, ticks.0..ticks.1).map_err(WriteError::InRepeats)?;
         let added = self.project.parse_notes_for(text, sound).map_err(WriteError::Notes)?;
         let bars_in_words = bars(start_bar, end_bar);
         let outside = self.positions_outside(&added, ticks);

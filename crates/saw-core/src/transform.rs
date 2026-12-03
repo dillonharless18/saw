@@ -6,7 +6,7 @@ use crate::quantise::nearest_step_within;
 use crate::session::PLAIN;
 use crate::sound::{kit_pitches, pad_stepped};
 use crate::{
-    ClipPlacement, CommandError, MIDI_MAX, NoNotesOnAudio, Note, NoteRef, PADS, Part, Project, RegionError, Sound, TimelineNote, TrackId, Variation,
+    ClipPlacement, CommandError, MIDI_MAX, NoNotesOnAudio, Note, NoteRef, PADS, Part, Project, RegionError, RepeatsHeard, Sound, TimelineNote, Track, Variation,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,6 +83,7 @@ pub enum TransformError {
     TooManyNotes { gained: usize, max: usize },
     AudioTrack(NoNotesOnAudio),
     AmongVariations { labels: Vec<String> },
+    InRepeats(RepeatsHeard),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -194,6 +195,7 @@ impl fmt::Display for TransformError {
             }
             TransformError::Refused { reason, .. } if reason.names_no_note() => write!(f, "{reason}"),
             TransformError::Refused { position, reason } => write!(f, "the note at {position} was refused: {reason}"),
+            TransformError::InRepeats(repeats) => write!(f, "{}.", repeats.changed_by("transform")),
             TransformError::TooManyNotes { gained, max } => f.write_str(&crate::session::too_many_notes_words(*gained, *max)),
             TransformError::AmongVariations { labels } => write!(
                 f,
@@ -248,9 +250,10 @@ impl Project {
                         length_bars: self.length_bars(),
                     });
                 }
+                self.not_into_repeats(track, start_tick..end_tick).map_err(TransformError::InRepeats)?;
                 on_timeline
                     .into_iter()
-                    .filter(|n| n.track == track && (start_tick..end_tick).contains(&n.start_tick))
+                    .filter(|n| n.track == track.id && (start_tick..end_tick).contains(&n.start_tick))
                     .collect()
             }
         };
@@ -261,13 +264,13 @@ impl Project {
         Ok(notes)
     }
 
-    fn track_named(&self, name: &str) -> Result<TrackId, TransformError> {
+    fn track_named(&self, name: &str) -> Result<&Track, TransformError> {
         let track = self.track_called(name).map_err(|known| TransformError::UnknownTrack {
             name: name.to_string(),
             known,
         })?;
         track.sound_of_notes().map_err(TransformError::AudioTrack)?;
-        Ok(track.id)
+        Ok(track)
     }
 
     fn transform_one(&self, note: &TimelineNote, transform: Transform) -> Result<Note, TransformError> {

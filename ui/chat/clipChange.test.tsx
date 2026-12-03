@@ -284,6 +284,14 @@ describe("what Claude is told about the clips it changes", () => {
     expect(moveOperationWords()).toContain("a note must stay inside its clip and the project");
   });
 
+  it("tells Claude a loop's repeats are changed through the clip's own bars and never written into", () => {
+    expect(SYSTEM_PROMPT).toContain("the list marks the bars its repeats play in");
+    expect(SYSTEM_PROMPT).toContain("read_region gives a line for each run of repeats in place of their notes");
+    expect(SYSTEM_PROMPT).toContain("changing the clip's own bars changes every repeat");
+    expect(SYSTEM_PROMPT).toContain("are refused when the bars reach into repeats at all");
+    expect(SYSTEM_PROMPT).toContain("copy_bars from repeats copies what is heard there as new notes");
+  });
+
   it("makes a clip over bars with none when a write into them is accepted, and none when it is rejected", () => {
     expect(SYSTEM_PROMPT).toContain(
       "A write into bars where the track has no clip makes a clip over those bars when the user accepts it",

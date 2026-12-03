@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::fmt;
 use std::ops::{Range, RangeInclusive};
 
-use crate::{ClipId, Key, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Position, Project, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
+use crate::{ClipId, Key, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Position, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -147,6 +147,7 @@ fn clip_bars_in_words(span: &Range<u64>, ticks_per_bar: u64) -> String {
 struct HeardClip<'a> {
     name: &'a str,
     heard: Range<u64>,
+    repeats: Range<u64>,
     audio: bool,
 }
 
@@ -161,7 +162,7 @@ fn covered_bars(span: &Range<u64>, ticks_per_bar: u64) -> String {
 
 impl HeardClip<'_> {
     fn reaches_into(&self, read: &Range<u64>) -> bool {
-        !self.heard.is_empty() && self.heard.start < read.end && read.start < self.heard.end
+        [&self.heard, &self.repeats].into_iter().any(|span| span.start < read.end && read.start < span.end)
     }
 }
 
@@ -169,7 +170,11 @@ fn clip_in_words(clip: &HeardClip, ticks_per_bar: u64) -> String {
     if clip.audio {
         return said_of_audio(format!("clip {} plays {}", quoted_name(clip.name), covered_bars(&clip.heard, ticks_per_bar)));
     }
-    format!("{} {}", quoted_name(clip.name), clip_bars_in_words(&clip.heard, ticks_per_bar))
+    format!("{} {}{}", quoted_name(clip.name), clip_bars_in_words(&clip.heard, ticks_per_bar), repeated_in(&clip.repeats, ticks_per_bar))
+}
+
+fn repeated_in(repeats: &Range<u64>, ticks_per_bar: u64) -> String {
+    if repeats.is_empty() { String::new() } else { format!(", repeated in {}", clip_bars_in_words(repeats, ticks_per_bar)) }
 }
 
 fn clips_in_words(clips: &[HeardClip], ticks_per_bar: u64, project_ticks: u64) -> String {
@@ -433,13 +438,15 @@ impl Project {
             .into_iter()
             .filter(|n| ticks_read.contains(&n.start_tick))
             .collect();
+        let repeats: Vec<RepeatsHeard> = self.tracks.iter().flat_map(|track| self.repeats_heard_within(track, &ticks_read)).collect();
         let bars_read = bars(start_bar, end_bar);
         let mut text = self.facts();
         text.push_str(&self.clips_by_track(&bars_read, ticks_read));
-        if notes.is_empty() {
+        if notes.is_empty() && repeats.is_empty() {
             text.push_str(&format!("No notes start in {bars_read}.\n"));
         }
         text.push_str(&self.by_track(&notes, &format!(", {bars_read}")));
+        text.push_str(&repeats_in_words(&repeats));
         Ok(text)
     }
 
@@ -558,7 +565,12 @@ impl Project {
         let clips: Vec<HeardClip> = self
             .clips_on(track)
             .into_iter()
-            .map(|on| HeardClip { name: on.clip.name(), heard: on.heard, audio: on.clip.is_audio() })
+            .map(|on| HeardClip {
+                name: on.clip.name(),
+                repeats: repeats_heard_before(on.placement.repeats(on.clip.length_ticks), self.length_ticks()),
+                heard: on.heard,
+                audio: on.clip.is_audio(),
+            })
             .filter(|clip| clip.reaches_into(&touching))
             .collect();
         clips_in_words(&clips, self.time_signature.ticks_per_bar(), self.length_ticks())
@@ -596,6 +608,18 @@ impl Project {
             note.velocity
         )
     }
+}
+
+fn repeats_heard_before(repeats: Range<u64>, project_end: u64) -> Range<u64> {
+    repeats.start..repeats.end.min(project_end).max(repeats.start)
+}
+
+fn repeats_in_words(repeats: &[RepeatsHeard]) -> String {
+    if repeats.is_empty() {
+        return String::new();
+    }
+    let lines: String = repeats.iter().map(|heard| format!("{heard}\n")).collect();
+    format!("Repeats, each playing its clip's notes again, so their notes are not listed:\n{lines}")
 }
 
 pub(crate) fn pad_hit_or_else_pitch(note: &TimelineNote) -> String {
@@ -861,7 +885,7 @@ mod tests {
     }
 
     fn named_clips(named: &[(&'static str, std::ops::Range<u64>)]) -> String {
-        let clips: Vec<HeardClip> = named.iter().map(|(name, heard)| HeardClip { name, heard: heard.clone(), audio: false }).collect();
+        let clips: Vec<HeardClip> = named.iter().map(|(name, heard)| HeardClip { name, heard: heard.clone(), repeats: 0..0, audio: false }).collect();
         clips_in_words(&clips, BAR, EIGHT_BARS)
     }
 

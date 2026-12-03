@@ -1,7 +1,7 @@
 mod common;
 
 use common::{BAR, C4, E4, LOWEST_LOOPED_PITCH, QUARTER, TIMES_A_ONE_BEAT_CLIP_PLAYS_IN_MAX_BARS_OF_32_16, add_sixteenth, four_four_bars_long, one_beat_clip_of_32_16_looping_to_the_end_of, quarter_note, refs};
-use saw_core::{BarsCopy, Clip, ClipId, ClipPlacement, Command, CommandError, CopyError, HeardNote, MAX_BARS, MAX_HEARD_NOTES, NotesWrite, Project, ProjectSettings, Session, TrackId, TransformError, WriteError};
+use saw_core::{BarSpan, BarsCopy, Clip, ClipId, ClipPlacement, Command, CommandError, CopyError, HeardNote, MAX_BARS, MAX_HEARD_NOTES, NotesWrite, Project, ProjectSettings, RepeatsHeard, Session, TrackId, TransformError, WriteError};
 
 const BARS: u32 = 16;
 const BAR_3: u64 = 2 * BAR;
@@ -50,6 +50,10 @@ fn each_time_through_from(first_bar_tick: u64, times: u64) -> Vec<(u8, u64, bool
 fn the_bars_repeat_and_nothing_changes(looped: &Looped, before: &Project) {
     assert_eq!(looped.session.project(), before, "no clip and no note was made");
     assert!(looped.session.proposal().is_none(), "nothing was proposed");
+}
+
+fn riff_repeated_in_bars_4_to_10() -> RepeatsHeard {
+    RepeatsHeard { track: "Keys".to_string(), clip: "Riff".to_string(), repeats: BarSpan { first: 4, last: 10 }, played: BarSpan { first: 3, last: 3 } }
 }
 
 fn in_repeats_on_bar(looped: &Looped, bar: u32) -> CommandError {
@@ -167,7 +171,7 @@ fn a_write_into_the_repeats_is_refused_and_makes_no_clip() {
 
     let written = looped.session.write_notes(NotesWrite::new("Keys", 5, 6, "5.1.000 C4 1/4 v100\n6.1.000 E4 1/4 v100"));
 
-    assert_eq!(written.map(|proposal| proposal.id), Err(WriteError::Refused { position: "5.1.000".to_string(), reason: in_repeats_on_bar(&looped, 5) }));
+    assert_eq!(written.map(|proposal| proposal.id), Err(WriteError::InRepeats(riff_repeated_in_bars_4_to_10())));
     the_bars_repeat_and_nothing_changes(&looped, &before);
 }
 
@@ -179,8 +183,7 @@ fn a_copy_into_the_repeats_is_refused_and_makes_no_clip() {
 
     let copied = looped.session.copy_bars(copy).map(|copied| copied.id);
 
-    let refused = WriteError::Refused { position: "6.1.000".to_string(), reason: in_repeats_on_bar(&looped, 6) };
-    assert_eq!(copied, Err(CopyError::Proposal(refused)));
+    assert_eq!(copied, Err(CopyError::InRepeats(riff_repeated_in_bars_4_to_10())));
     the_bars_repeat_and_nothing_changes(&looped, &before);
 }
 
@@ -252,10 +255,6 @@ fn pitch_name(pitch: u8) -> String {
     format!("{}{}", NAMES[usize::from(pitch % 12)], i32::from(pitch / 12) - 1)
 }
 
-fn a_chord_on_the_first_beat(notes: u8) -> String {
-    (0..notes).map(|i| format!("1.1.000 {} 1/32 v100", pitch_name(LOWEST_LOOPED_PITCH + i))).collect::<Vec<_>>().join("\n")
-}
-
 #[test]
 fn a_note_that_would_make_the_loops_play_more_notes_than_a_project_plays_is_refused_and_changes_nothing() {
     let (project, track) = one_beat_clip_of_32_16_looping_to_the_end_of(MAX_BARS, 31);
@@ -281,15 +280,30 @@ fn lengthening_a_project_whose_loops_would_then_play_more_notes_than_a_project_p
     assert_eq!(session.project(), &before);
 }
 
+const NOTES_IN_A_FULL_BAR: u64 = 1024;
+
+fn an_empty_bar_looping_to_the_end_of_max_bars_in_a_project_of(bars: u32) -> Session {
+    let mut p = four_four_bars_long(bars);
+    let track = p.add_track("Keys");
+    let riff = p.add_clip(Clip::midi(BAR, vec![]).named("Riff"));
+    place_looping(&mut p, track, riff, 0, u64::from(MAX_BARS) * BAR);
+    Session::new(p)
+}
+
+fn a_full_bar_1() -> String {
+    let sixteenths = (1..=4).flat_map(|beat| [0, 240, 480, 720].map(|tick| format!("1.{beat}.{tick:03}")));
+    let positions: Vec<String> = sixteenths.collect();
+    (0..64u8).flat_map(|i| positions.iter().map(move |at| format!("{at} {} 1/64 v100", pitch_name(LOWEST_LOOPED_PITCH + i)))).collect::<Vec<_>>().join("\n")
+}
+
 #[test]
 fn a_proposal_whose_loops_would_play_more_notes_than_a_project_plays_is_not_proposed() {
-    let (project, _) = one_beat_clip_of_32_16_looping_to_the_end_of(MAX_BARS, 31);
-    let mut session = Session::new(project);
-    let chord = a_chord_on_the_first_beat(32);
+    let mut session = an_empty_bar_looping_to_the_end_of_max_bars_in_a_project_of(MAX_BARS);
 
-    let written = session.write_notes(NotesWrite::new("Keys", 1, 1, &chord)).map(|proposal| proposal.id);
+    let written = session.write_notes(NotesWrite::new("Keys", 1, 1, &a_full_bar_1())).map(|proposal| proposal.id);
 
-    assert_eq!(written, Err(WriteError::Refused { position: String::new(), reason: too_many_heard(32) }));
+    let heard = NOTES_IN_A_FULL_BAR * u64::from(MAX_BARS);
+    assert_eq!(written, Err(WriteError::Refused { position: String::new(), reason: CommandError::TooManyNotesHeard { heard } }));
     assert!(session.proposal().is_none());
 }
 
@@ -305,10 +319,8 @@ fn a_write_refused_for_playing_too_many_notes_says_so_without_naming_a_note() {
 
 #[test]
 fn a_proposal_that_would_play_more_notes_than_a_project_plays_once_the_project_is_longer_is_not_heard() {
-    let (project, _) = one_beat_clip_of_32_16_looping_to_the_end_of(1, 1);
-    let mut session = Session::new(project);
-    let chord = a_chord_on_the_first_beat(32);
-    session.write_notes(NotesWrite::new("Keys", 1, 1, &chord)).unwrap();
+    let mut session = an_empty_bar_looping_to_the_end_of_max_bars_in_a_project_of(1);
+    session.write_notes(NotesWrite::new("Keys", 1, 1, &a_full_bar_1())).unwrap();
 
     session.set_project(ProjectSettings { length_bars: Some(MAX_BARS), cycle: None, tempo_bpm: None, key: None }).unwrap();
 

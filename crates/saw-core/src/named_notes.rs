@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 use std::fmt;
-use crate::commands::{CommandError, span_words};
+use crate::commands::CommandError;
 use crate::notation::{BadLine, lines_with_words, pad_called, pitch_in_words, pitch_or_pad, quoted_name};
 use crate::repeats::Repeating;
 use crate::{NoteRef, Project, Sound, TimelineNote, Track, TrackId};
@@ -103,11 +103,8 @@ impl Project {
 
     fn in_repeats_words(&self, on: &OnTheTrack, repeating: &Repeating, tick: u64, pitch: u8) -> String {
         let words = format!(
-            "{} of {} repeat {} of {}, and a note heard in a repeat cannot be selected",
-            span_words(&self.bars_of(repeating.repeats.clone())),
-            quoted_name(&on.track.name),
-            span_words(&self.bars_of(repeating.played.clone())),
-            quoted_name(&repeating.clip_name),
+            "{}, and a note heard in a repeat cannot be selected",
+            self.repeats_heard(on.track, repeating, repeating.repeats.clone())
         );
         match self.note_a_repeat_plays(on, repeating, tick, pitch) {
             Some(note) => format!("{words}; every repeat plays the clip's note at {}", self.note_named_as(note, on.sound)),

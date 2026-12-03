@@ -56,6 +56,9 @@ the model should be told which, in words, rather than see a broken tool.
   socket for a pipe in `saw-channel` and leaves the rest alone. A web
   address for a hosted SAW would be one more channel the same way.
 - Until SAW has been launched once from where it now lives, the link may
-  point at an old place, and the outside app cannot start the helper.
+  point at an old place, and the outside app cannot start the helper. A
+  copy of SAW run from where macOS translocates a downloaded app points
+  the link at a temporary place, until it is moved to Applications and
+  run from there.
 - The stand-in lists SAW's tools, so a model told SAW is closed still
   knows what it could do once the user opens it.

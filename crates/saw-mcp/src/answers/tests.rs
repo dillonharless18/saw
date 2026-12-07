@@ -158,3 +158,10 @@ fn an_app_is_known_by_the_name_it_announces_or_else_as_an_unnamed_app() {
     assert_eq!(asking_app(Some("  ".to_string())), "an unnamed app");
     assert_eq!(asking_app(None), "an unnamed app");
 }
+
+#[test]
+fn an_apps_name_is_shown_on_one_line_trimmed_and_at_most_sixty_characters() {
+    assert_eq!(asking_app(Some("  Cursor\n".to_string())), "Cursor");
+    assert_eq!(asking_app(Some("Claude\nDesktop".to_string())), "Claude Desktop");
+    assert_eq!(asking_app(Some("x".repeat(200))), "x".repeat(60));
+}

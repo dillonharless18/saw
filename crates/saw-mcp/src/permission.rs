@@ -63,8 +63,12 @@ impl Permissions {
     }
 
     pub fn left(&mut self, connection: Connection) {
-        self.connected.remove(&connection);
         self.refused.remove(&connection);
+        if let Some(app) = self.connected.remove(&connection)
+            && !self.connected.values().any(|name| *name == app)
+        {
+            self.asking.remove(&app);
+        }
     }
 
     pub fn listed(&self) -> Vec<Listed> {

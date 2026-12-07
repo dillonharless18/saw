@@ -68,7 +68,9 @@ wait on any of this.
   doorkeeper's own lock alone, only to decide whether a call comes in
   and to note an answer. It is let go before the user is asked, before
   the apps allowed are written to the settings file and before the Edit
-  menu's list is rebuilt. The question is a dialog with a callback, so
+  menu's list is rebuilt. Both are sent to the main thread without
+  waiting, and each reads the permissions as they are when it runs, so
+  the latest wins and the settings file is written by one thread. The question is a dialog with a callback, so
   nothing waits for the user's answer: the app's calls are answered at
   once, telling the model SAW is waiting for the user.
 - No lock is held across a wait. Saving and opening are async commands,

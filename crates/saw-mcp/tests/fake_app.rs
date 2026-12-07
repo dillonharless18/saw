@@ -880,6 +880,13 @@ impl FakeUser {
         self.0.keeper.get().expect("the doorkeeper is set before any app connects")
     }
 
+    fn no_lock_held(&self) {
+        let keeper = self.keeper().clone();
+        let (listed, heard) = std::sync::mpsc::channel();
+        std::thread::spawn(move || listed.send(keeper.listed()));
+        heard.recv_timeout(Duration::from_secs(1)).expect("the doorkeeper holds no lock while it tells the user");
+    }
+
     fn answer(&self, yes: bool) {
         let (_, answer) = self.0.questions.lock().unwrap().remove(0);
         answer(yes);
@@ -900,18 +907,18 @@ impl FakeUser {
 
 impl User for FakeUser {
     fn ask(&self, app: &str, answer: Answer) {
-        let _no_lock_held = self.keeper().listed();
+        self.no_lock_held();
         self.0.asked.lock().unwrap().push(app.to_string());
         self.0.questions.lock().unwrap().push((app.to_string(), answer));
     }
 
     fn keep(&self, allowed: &BTreeSet<String>) {
-        let _no_lock_held = self.keeper().listed();
+        self.no_lock_held();
         self.0.kept.lock().unwrap().push(allowed.clone());
     }
 
     fn show(&self, listed: &[Listed]) {
-        let _no_lock_held = self.keeper().listed();
+        self.no_lock_held();
         self.0.shown.lock().unwrap().push(listed.to_vec());
     }
 }

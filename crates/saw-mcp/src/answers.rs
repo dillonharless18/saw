@@ -37,8 +37,12 @@ pub fn answer(session: &mut Session, asked: &Asked) -> Result<String, String> {
     }
 }
 
+const MOST_CHARS_AN_APPS_NAME: usize = 60;
+
 pub fn asking_app(announced: Option<String>) -> String {
-    announced.filter(|name| !name.trim().is_empty()).unwrap_or_else(|| AN_UNNAMED_APP.to_string())
+    let name: String = announced.unwrap_or_default().chars().map(|c| if c.is_control() { ' ' } else { c }).take(MOST_CHARS_AN_APPS_NAME).collect();
+    let name = name.trim();
+    if name.is_empty() { AN_UNNAMED_APP.to_string() } else { name.to_string() }
 }
 
 fn no_such_tool(tool: &str) -> String {

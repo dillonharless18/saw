@@ -88,3 +88,16 @@ fn the_model_is_told_to_wait_for_the_user_or_that_the_user_said_no() {
     assert_eq!(let_in(Entry::Refused, CURSOR), Err(not_let_in_words(CURSOR)));
     assert!(asking_in_words(CURSOR).contains("\"Cursor\"") && asking_in_words(CURSOR).contains("Nothing was read, changed or proposed"));
 }
+
+#[test]
+fn a_question_left_unanswered_by_every_connection_of_the_app_is_asked_again_when_it_comes_back() {
+    let mut permissions = Permissions::default();
+    permissions.knock(1, CURSOR);
+    permissions.knock(2, CURSOR);
+
+    permissions.left(1);
+    assert_eq!(permissions.knock(2, CURSOR), Entry::Waiting, "another connection still waits on the question");
+    permissions.left(2);
+
+    assert_eq!(permissions.knock(3, CURSOR), Entry::AskNow);
+}

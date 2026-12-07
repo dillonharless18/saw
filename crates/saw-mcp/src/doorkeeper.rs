@@ -51,6 +51,10 @@ impl<U: User> Doorkeeper<U> {
         self.permissions().listed()
     }
 
+    pub fn allowed(&self) -> BTreeSet<String> {
+        self.permissions().allowed().clone()
+    }
+
     pub fn take_back(&self, app: &str) {
         let ((), changed) = self.changing(|permissions| permissions.take_back(app));
         self.tell(&changed);

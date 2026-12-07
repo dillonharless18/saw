@@ -36,7 +36,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     ticksPerBar: BAR,
     selectedClip: null,
     master: { volume: MASTER_AT_REST, onVolume: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
-    pans: { onPan: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
+    sliders: { onPan: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
     ...calls,
     ...props,
   };

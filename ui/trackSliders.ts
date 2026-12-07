@@ -2,13 +2,13 @@ import type { LiveSlider } from "./useLiveSlider";
 
 export const PAN_NOT_CHANGED = "Could not pan the track";
 
-export interface TrackPans {
+export interface TrackSliders {
   onPan(trackId: number, pan: number): Promise<void>;
   onDragStart(): void;
   onDragEnd(): void;
 }
 
-export function trackPans(slider: LiveSlider): TrackPans {
+export function trackSliders(slider: LiveSlider): TrackSliders {
   return {
     onPan: (trackId, pan) =>
       slider.move({

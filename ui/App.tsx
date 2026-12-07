@@ -41,7 +41,7 @@ import { TrackList } from "./TrackList";
 import { MASTER_AT_REST } from "./MasterRow";
 import { masterSlider } from "./masterSlider";
 import { useLiveSlider } from "./useLiveSlider";
-import { trackPans } from "./trackPans";
+import { trackSliders } from "./trackSliders";
 import { firstNotShowing, neighbourAfter, showTrack, trackOf, trackToShowAfter, type TrackToShow } from "./tracks";
 import { askingFirst, commandStep, keptTheProposal } from "./handStep";
 import { clipCopied, EMPTY_CLIPBOARD, forAnotherProject, notesCopied, notesOn, type Clipboard } from "./clipboard";
@@ -724,7 +724,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   const slider = useLiveSlider({ bridge, showSetting, editOrSay });
   const masterVolume = whole?.masterVolume ?? MASTER_AT_REST;
   const master = useMemo(() => masterSlider(masterVolume, slider), [masterVolume, slider]);
-  const pans = useMemo(() => trackPans(slider), [slider]);
+  const sliders = useMemo(() => trackSliders(slider), [slider]);
 
   const pickRecordInput = useCallback((input: RecordInput) => showSetting(bridge.setRecordInput(input)), [bridge, showSetting]);
 
@@ -1238,7 +1238,7 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
               onTrackSetting={setTrackSetting}
               onOthersShown={setOthersShown}
               master={master}
-              pans={pans}
+              sliders={sliders}
             />
           )}
           {shown && (

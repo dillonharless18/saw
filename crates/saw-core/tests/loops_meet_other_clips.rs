@@ -31,6 +31,11 @@ fn loop_ticks_of(keys: &Keys, clip: ClipId) -> u64 {
     placed(keys).iter().find(|(placed, _, _)| *placed == clip).map(|(_, _, loop_ticks)| *loop_ticks).expect("the clip is placed")
 }
 
+fn placements_and_clips(keys: &Keys) -> String {
+    let file = keys.session.project().to_file_text();
+    file.lines().filter(|line| !line.trim_start().starts_with("\"next_id\"")).collect::<Vec<_>>().join("\n")
+}
+
 fn card(keys: &mut Keys, change: ClipChange) -> Result<String, String> {
     keys.session.change_clip(change).map(|made| made.changes.join("\n")).map_err(|refusal| refusal.to_string())
 }
@@ -184,4 +189,38 @@ fn claudes_split_in_a_loops_repeats_is_refused_in_words() {
         split,
         Err("nothing was changed: bars 5 to 8 of \"Keys\" repeat bars 1 to 4 of \"Verse\", and a looped clip cannot be split: unloop \"Verse\" first".to_string())
     );
+}
+
+#[test]
+fn a_clip_over_a_looped_clips_start_keeps_where_its_loop_ends() {
+    let mut keys = verse_then_chorus_at(BAR_13);
+    edit(&mut keys.session, Command::LoopClip { clip: keys.verse, end_tick: BAR_9 });
+
+    edit(&mut keys.session, Command::CreateClip { track: keys.track, start_tick: 0, end_tick: BAR, name: String::new() });
+
+    let verse = placed(&keys).into_iter().find(|(clip, _, _)| *clip == keys.verse).expect("the verse is placed");
+    assert_eq!((verse.1, verse.1 + verse.2), (BAR, BAR_9), "the verse starts a bar later and its loop still ends at bar 8");
+}
+
+#[test]
+fn every_way_onto_repeats_is_undone_and_done_again_exactly() {
+    let landings: [fn(&Keys) -> Command; 5] = [
+        |keys| Command::MoveClip { clip: keys.chorus, start_tick: BAR_6, to_track: None },
+        |keys| Command::DuplicateClip { clip: keys.chorus, start_tick: BAR_6, to_track: None },
+        |keys| Command::CreateClip { track: keys.track, start_tick: BAR_6, end_tick: BAR_7, name: String::new() },
+        |keys| Command::ResizeClip { clip: keys.chorus, start_tick: BAR_6, end_tick: BAR_13 },
+        |keys| Command::MoveClip { clip: keys.verse, start_tick: BAR_3, to_track: None },
+    ];
+    for landing in landings {
+        let mut keys = verse_looped_to_bar_8();
+        let before = placements_and_clips(&keys);
+        let command = landing(&keys);
+        edit(&mut keys.session, command);
+        let after = placements_and_clips(&keys);
+
+        keys.session.undo().expect("undone");
+        assert_eq!(placements_and_clips(&keys), before);
+        keys.session.redo().expect("done again");
+        assert_eq!(placements_and_clips(&keys), after);
+    }
 }

@@ -356,7 +356,9 @@ impl ClipPlacement {
     }
 
     pub(crate) fn trimmed_to(self, clip_tick: u64) -> Self {
-        ClipPlacement { start_tick: self.to_timeline(clip_tick), offset_ticks: clip_tick, ..self }
+        let start_tick = self.to_timeline(clip_tick);
+        let loop_ticks = (self.start_tick + self.loop_ticks).saturating_sub(start_tick);
+        ClipPlacement { start_tick, offset_ticks: clip_tick, loop_ticks: if self.loop_ticks == 0 { 0 } else { loop_ticks }, ..self }
     }
 
     pub(crate) fn ticks_played(self, length_ticks: u64) -> Range<u64> {

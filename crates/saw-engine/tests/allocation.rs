@@ -1,5 +1,5 @@
 use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature, TrackId};
-use saw_engine::{AudioProcessor, AudioRegion, KeyEvent, LiveKeys, Moment, OutputTimestamp, SampleBuffer, Sequence, Stereo, create_engine, voice_ring};
+use saw_engine::{AudioProcessor, AudioRegion, KeyEvent, LiveKeys, Metronome, Moment, OutputTimestamp, SampleBuffer, Sequence, Stereo, create_engine, voice_ring};
 
 mod counting;
 
@@ -268,4 +268,34 @@ fn recording_heard_late_neither_allocates_nor_frees_through_record_keys_a_wrap_a
     assert_eq!(processed_heard_late(&mut processor, &mut buffer), 0, "stop");
 
     assert!(recorded.by_ref().count() > 0, "the take came back");
+}
+
+#[test]
+fn the_metronome_neither_allocates_nor_frees_switched_on_and_off_through_play_seek_a_wrap_a_new_tempo_and_stop() {
+    let mut p = synth_bass_and_drums();
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut buffer = a_block();
+    handle.load(sequence_of(&p));
+    processed(&mut processor, &mut buffer);
+
+    handle.metronome(Metronome::On);
+    handle.play();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "play");
+
+    handle.seek(A_SECOND_IN);
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "seek");
+
+    for pass in 0..PASSES_PAST_THE_CYCLE_END {
+        assert_eq!(processed(&mut processor, &mut buffer), 0, "over the wrap, {pass}");
+    }
+
+    p.apply(Command::SetTempo { bpm: SLOWER_BPM }).unwrap();
+    handle.load(sequence_of(&p));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a load at a new tempo");
+
+    handle.metronome(Metronome::Off);
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "switched off");
+    handle.metronome(Metronome::On);
+    handle.stop();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
 }

@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use rtrb::{Consumer, Producer, RingBuffer};
 pub use saw_core::Cycling;
-use saw_core::{FrameClock, GlideTime, Pad, Project, Sound, TimelineNote, TrackId};
+use saw_core::{FrameClock, GlideTime, Pad, Project, Sound, TimeSignature, TimelineNote, TrackId};
 
 mod audio_clips;
 mod by_tick;
@@ -18,6 +18,7 @@ mod keyboard;
 mod limiter;
 mod live;
 mod master;
+mod metronome;
 mod mic;
 mod midi;
 mod offline;
@@ -56,6 +57,8 @@ mod the_reverb_on_the_send_bus;
 #[cfg(test)]
 mod the_master_volume;
 #[cfg(test)]
+mod the_metronome;
+#[cfg(test)]
 mod the_strips_meet_on_the_master_bus;
 
 pub use audio_clips::{audio_files, audio_regions};
@@ -64,6 +67,7 @@ pub use effect::Effect;
 pub use hum::{Heard, SungNote, hear, hear_analysed_at, hear_latest};
 pub use keyboard::{FakeKeyboard, InputId, KeptOpen, KeyboardInput, Keyboards, KeysHeard, KeysRouted, KeysShowing, Listed, MidiInputs, Port, play_keys};
 pub use live::LiveKeys;
+pub use metronome::Metronome;
 pub use mic::DefaultMic;
 pub use midi::{KeyEvent, MidiReader};
 pub use offline::{RENDER_SAMPLE_RATE, Render, render_offline, render_stem, render_to_the_end};
@@ -84,6 +88,7 @@ use drums::DrumKit;
 use effect::through;
 use gains::Gains;
 use master::MasterBus;
+use metronome::{Click, Count, count_on};
 use live::{LiveKey, LiveVoices, Press, live_key_queue};
 use pan::{Pan, PanLaw};
 use recording::{HeardPlayhead, HeldStarts, Recorder, Recording, recorded_queue};
@@ -305,6 +310,7 @@ pub struct Sequence {
     master_level: f32,
     cycle: Cycle,
     clock: Option<FrameClock>,
+    meter: TimeSignature,
 }
 
 impl Sequence {
@@ -354,6 +360,7 @@ impl Sequence {
             master_level: project.master_level(),
             cycle,
             clock: Some(clock).filter(FrameClock::has_frames),
+            meter: project.time_signature(),
         }
     }
 
@@ -367,6 +374,7 @@ impl Sequence {
             master_level: MasterBus::LEVEL_AS_WRITTEN,
             cycle: Cycle::OFF,
             clock: None,
+            meter: TimeSignature::new(4, 4),
         }
     }
 
@@ -441,6 +449,10 @@ impl Sequence {
 
     fn tick_at(&self, frame: u64) -> u64 {
         self.clock.map_or(0, |clock| clock.tick_at(frame))
+    }
+
+    fn count_at(&self, frame: u64) -> Option<Count> {
+        self.clock.and_then(|clock| count_on(clock, self.meter, frame))
     }
 
     fn first_note_at_or_after(&self, frame: u64) -> usize {
@@ -529,6 +541,7 @@ enum Command {
     Seek(u64),
     Audition(Pad, u8),
     Record(TrackId, PlayNumber),
+    Metronome(Metronome),
 }
 
 fn still_plays_as_asked(asked_to_play: bool, last_play_sent: PlayNumber, ran_to_the_end: PlayNumber) -> bool {
@@ -596,6 +609,8 @@ pub struct AudioProcessor {
     latency_frames: u64,
     recording: Option<Recording>,
     recorder: Recorder,
+    metronome: Metronome,
+    click: Click,
 }
 
 pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
@@ -645,6 +660,8 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             latency_frames: 0,
             recording: None,
             recorder,
+            metronome: Metronome::Off,
+            click: Click::SILENT,
         },
     )
 }
@@ -694,6 +711,10 @@ impl EngineHandle {
 
     pub fn seek(&mut self, frame: u64) {
         self.send(Command::Seek(frame));
+    }
+
+    pub fn metronome(&mut self, metronome: Metronome) {
+        self.send(Command::Metronome(metronome));
     }
 
     pub fn audition(&mut self, pad: Pad, velocity: u8) {
@@ -774,6 +795,7 @@ impl AudioProcessor {
         self.frames_rendered += 1;
         self.strips.clear();
         self.advance_fade();
+        let click = self.next_click();
         if self.music_is_silent() {
             self.rewind_when_silent();
             self.glide_the_mix();
@@ -781,7 +803,7 @@ impl AudioProcessor {
             self.fill_the_strips_from_the_sequence();
         }
         self.strips.take_all(self.live.next_samples());
-        let beside_the_strips = self.next_beside_the_strips();
+        let beside_the_strips = self.next_beside_the_strips(click);
         let returned = self.next_reverb_return();
         let (master, heard) = self.master.carrying(self.strips.mixed() + returned, beside_the_strips, self.sequence.master_level);
         self.master = master;
@@ -793,8 +815,16 @@ impl AudioProcessor {
         through(&mut self.reverb, Stereo::centred(self.strips.sent()))
     }
 
-    fn next_beside_the_strips(&mut self) -> Stereo {
-        self.next_auditioned_sample()
+    fn next_beside_the_strips(&mut self, click: f32) -> Stereo {
+        self.next_auditioned_sample() + Stereo::centred(click)
+    }
+
+    fn next_click(&mut self) -> f32 {
+        let counted = self.playing && self.metronome == Metronome::On;
+        let count = if counted { self.sequence.count_at(self.position) } else { None };
+        let (click, sample) = self.click.struck_on(count, self.sample_rate).next();
+        self.click = click;
+        sample
     }
 
     fn next_auditioned_sample(&mut self) -> Stereo {
@@ -914,6 +944,7 @@ impl AudioProcessor {
                 self.auditioned.strike(pad, AUDITION, AUDITION_SLOT, velocity, self.auditioned_strips.heard_at())
             }
             Command::Seek(frame) => self.seek(frame),
+            Command::Metronome(metronome) => self.metronome = metronome,
         }
     }
 

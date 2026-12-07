@@ -10,7 +10,7 @@ use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
 use crate::{
     AudioSource, Clip, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Key, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
-    HARD_SIDE, MASTER_AT_REST, PADS, Pad, Pan, Project, REST_VOLUME, RecordInput, Sound, TimeSignature, Track, TrackId, TrackKind,
+    HARD_SIDE, MASTER_AT_REST, MOST_SENT, PADS, Pad, Pan, Project, ReverbSend, REST_VOLUME, RecordInput, Sound, TimeSignature, Track, TrackId, TrackKind,
 };
 
 pub const PROJECT_FILE: &str = "project.json";
@@ -121,6 +121,8 @@ struct TrackFile {
     glide_ms: u64,
     #[serde(default, skip_serializing_if = "is_centred")]
     pan: i8,
+    #[serde(default, skip_serializing_if = "sends_nothing")]
+    reverb_send: u8,
     placements: Vec<PlacementFile>,
 }
 
@@ -177,6 +179,10 @@ fn rest_volume() -> f32 {
 
 fn is_centred(pan: &i8) -> bool {
     *pan == Pan::CENTRE.towards_the_right()
+}
+
+fn sends_nothing(send: &u8) -> bool {
+    *send == ReverbSend::NONE.percent()
 }
 
 fn glide_ms_at_rest() -> u64 {
@@ -320,6 +326,7 @@ impl From<&Track> for TrackFile {
             shows_others: track.shows_others,
             glide_ms: track.glide_time.ms().into(),
             pan: track.pan.towards_the_right(),
+            reverb_send: track.reverb_send.percent(),
             placements: track.placements.iter().map(PlacementFile::from).collect(),
         }
     }
@@ -946,6 +953,7 @@ impl TrackFile {
         self.check_volume()?;
         let glide_time = self.glide_time()?;
         let pan = self.pan()?;
+        let reverb_send = self.reverb_send()?;
         let kind = self.kind()?;
         self.check_kind_holds_its_clips(kind, &placed)?;
         Ok(Track {
@@ -959,6 +967,7 @@ impl TrackFile {
             shows_others: self.shows_others,
             glide_time,
             pan,
+            reverb_send,
             placements: self.placements.iter().map(ClipPlacement::from).collect(),
         })
     }
@@ -1006,6 +1015,15 @@ impl TrackFile {
             damaged(format!(
                 "track \"{}\" has a glide time of {} ms, which is not from 0 to {MAX_GLIDE_MS} ms",
                 self.name, self.glide_ms
+            ))
+        })
+    }
+
+    fn reverb_send(&self) -> Result<ReverbSend, StorageError> {
+        ReverbSend::of(self.reverb_send).ok_or_else(|| {
+            damaged(format!(
+                "track \"{}\" has a reverb send of {}, which is not from 0 to {MOST_SENT}",
+                self.name, self.reverb_send
             ))
         })
     }

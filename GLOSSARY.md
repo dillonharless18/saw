@@ -83,7 +83,7 @@ The one shared room every track can be sent to, an effect on its own bus whose s
 _Avoid_: room, echo (an echo is a delay), FX return
 
 **Send**:
-How much of a track's sound goes to the reverb, taken after its fader, so a muted, silenced or turned-down track sends less or nothing, and before its pan.
+How much of a track's sound goes to the reverb, taken after its fader, so a muted, silenced or turned-down track sends less or nothing, and before its pan. A whole number from 0 (nothing sent, where it rests) to 100, set by the Reverb send slider under the track's pan. A drag of the slider is one undo step.
 _Avoid_: aux, wet amount
 
 ### Export

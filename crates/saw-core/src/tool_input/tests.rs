@@ -185,6 +185,9 @@ fn change_track_reads_each_operation() {
     assert_eq!(asked("change_track", json!({ "operation": "set_pan", "track": "Hats", "amount": -30 })), json!({ "type": "setPan", "track": "Hats", "pan": -30 }));
     assert_eq!(asked("change_track", json!({ "operation": "set_pan", "track": "Hats", "amount": 100 })), json!({ "type": "setPan", "track": "Hats", "pan": 100 }));
     assert_eq!(asked("change_track", json!({ "operation": "set_pan", "track": "Hats", "amount": -100 })), json!({ "type": "setPan", "track": "Hats", "pan": -100 }));
+    assert_eq!(asked("change_track", json!({ "operation": "set_send", "track": "Snare", "amount": 25 })), json!({ "type": "setSend", "track": "Snare", "send": 25 }));
+    assert_eq!(asked("change_track", json!({ "operation": "set_send", "track": "Snare", "amount": 0 })), json!({ "type": "setSend", "track": "Snare", "send": 0 }));
+    assert_eq!(asked("change_track", json!({ "operation": "set_send", "track": "Snare", "amount": 100 })), json!({ "type": "setSend", "track": "Snare", "send": 100 }));
 }
 
 #[test]
@@ -194,12 +197,17 @@ fn change_track_refuses_an_operation_without_what_it_acts_on() {
         "INVALID_INPUT: change_track needs operation with what it acts on: add with sound (and name, or empty to have it named for its sound), \
 duplicate with track (and name, or empty to have it named after the original), rename with track and name, delete with track, set_sound with track and sound, \
 set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to 1000), \
-or set_pan with track and amount (the pan: a whole number from -100, hard left, to 100, hard right, 0 at the centre). \
+set_pan with track and amount (the pan: a whole number from -100, hard left, to 100, hard right, 0 at the centre), \
+or set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to 100). \
 Got {\"amount\":1001,\"operation\":\"set_glide\",\"track\":\"Bass\"}"
     );
     for past_a_side in [150, -101] {
         let words = refusal("change_track", json!({ "operation": "set_pan", "track": "Hats", "amount": past_a_side }));
-        assert!(words.contains("or set_pan with track and amount (the pan: a whole number from -100, hard left, to 100, hard right"), "{words}");
+        assert!(words.contains("set_pan with track and amount (the pan: a whole number from -100, hard left, to 100, hard right"), "{words}");
+    }
+    for past_the_top in [120, -1] {
+        let words = refusal("change_track", json!({ "operation": "set_send", "track": "Snare", "amount": past_the_top }));
+        assert!(words.contains("or set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to 100)"), "{words}");
     }
 }
 

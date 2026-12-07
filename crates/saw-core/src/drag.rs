@@ -7,6 +7,7 @@ pub enum LiveSetting {
     Tempo { bpm: f64 },
     MasterVolume { percent: u8 },
     TrackPan { track: TrackId, pan: i8 },
+    TrackSend { track: TrackId, send: u8 },
 }
 
 impl LiveSetting {
@@ -15,6 +16,7 @@ impl LiveSetting {
             LiveSetting::Tempo { bpm } => Command::SetTempo { bpm },
             LiveSetting::MasterVolume { percent } => Command::SetMasterVolume { percent },
             LiveSetting::TrackPan { track, pan } => Command::SetTrackPan { track, pan },
+            LiveSetting::TrackSend { track, send } => Command::SetTrackSend { track, send },
         }
     }
 
@@ -27,6 +29,7 @@ impl LiveSetting {
             LiveSetting::Tempo { .. } => Control::Tempo,
             LiveSetting::MasterVolume { .. } => Control::MasterVolume,
             LiveSetting::TrackPan { track, .. } => Control::TrackPan(track),
+            LiveSetting::TrackSend { track, .. } => Control::TrackSend(track),
         }
     }
 }
@@ -36,6 +39,7 @@ enum Control {
     Tempo,
     MasterVolume,
     TrackPan(TrackId),
+    TrackSend(TrackId),
 }
 
 #[derive(Debug)]

@@ -26,6 +26,7 @@ import {
 import { changeFrom, operationsChecking, type Operation } from "./operationFields";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import { HARD_SIDE } from "../pan";
+import { MOST_SENT } from "../reverbSend";
 import type { Bars, ViewChange } from "../viewChange";
 import { SOUNDS } from "./fakeBridge";
 
@@ -175,6 +176,8 @@ const isGlideMs = (ms: number) => ms >= 0 && ms <= MOST_GLIDE_MS;
 
 const isPan = (pan: number) => pan >= -HARD_SIDE && pan <= HARD_SIDE;
 
+const isSend = (send: number) => send >= 0 && send <= MOST_SENT;
+
 const trackOperation = operationsChecking({ track: isName, name: isName, sound: isName, amount: isWhole });
 
 const trimmed = (name: string | null) => (name === null ? null : name.trim());
@@ -194,6 +197,11 @@ const TRACK_OPERATION_TABLE: Record<(typeof TRACK_OPERATIONS)[number], Operation
     { track: "needed", amount: "needed" },
     ({ track, amount }) => ({ type: "setPan", track, pan: amount }),
     ({ amount }) => isPan(amount),
+  ),
+  set_send: trackOperation(
+    { track: "needed", amount: "needed" },
+    ({ track, amount }) => ({ type: "setSend", track, send: amount }),
+    ({ amount }) => isSend(amount),
   ),
 };
 
@@ -460,7 +468,8 @@ function changeTrack(fields: Fields, said: string): Checked<TrackChange> {
         "duplicate with track (and name, or empty to have it named after the original), " +
         "rename with track and name, delete with track, set_sound with track and sound, " +
         `set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to ${MOST_GLIDE_MS}), ` +
-        `or set_pan with track and amount (the pan: a whole number from -${HARD_SIDE}, hard left, to ${HARD_SIDE}, hard right, 0 at the centre).`,
+        `set_pan with track and amount (the pan: a whole number from -${HARD_SIDE}, hard left, to ${HARD_SIDE}, hard right, 0 at the centre), ` +
+        `or set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to ${MOST_SENT}).`,
     );
   }
   if ("sound" in change && !isKnown(change.sound, soundsTheCoreHas())) {

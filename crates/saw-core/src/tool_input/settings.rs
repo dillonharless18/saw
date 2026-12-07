@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::fields::{Fields, bar_number, name, number, refused_quoting, text, trimmed, whole_from_one, whole_in, yes_or_no};
 use crate::notation::NOTE_NAMES;
-use crate::{AUDIO_WORD, ClipChange, CycleAsked, Cycling, HARD_SIDE, Key, KeyChange, MAX_GLIDE_MS, MixChange, ProjectSettings, SCALES, SOUNDS, TrackChange, TrackKind};
+use crate::{AUDIO_WORD, ClipChange, CycleAsked, Cycling, HARD_SIDE, Key, MOST_SENT, KeyChange, MAX_GLIDE_MS, MixChange, ProjectSettings, SCALES, SOUNDS, TrackChange, TrackKind};
 
 const NO_KEY: &str = "none";
 pub(super) const UNCHANGED: &str = "unchanged";
@@ -172,6 +172,7 @@ pub enum TrackChangeAsked {
     SetSound { track: String, sound: String },
     SetGlide { track: String, ms: u64 },
     SetPan { track: String, pan: i8 },
+    SetSend { track: String, send: u8 },
 }
 
 impl TrackChangeAsked {
@@ -184,6 +185,7 @@ impl TrackChangeAsked {
             TrackChangeAsked::SetSound { track, sound } => TrackChange::SetSound { track, sound },
             TrackChangeAsked::SetGlide { track, ms } => TrackChange::SetGlide { track, ms: *ms },
             TrackChangeAsked::SetPan { track, pan } => TrackChange::SetPan { track, pan: *pan },
+            TrackChangeAsked::SetSend { track, send } => TrackChange::SetSend { track, send: *send },
         }
     }
 
@@ -222,6 +224,10 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
             track: named(fields, "track")?,
             pan: fields.needed("amount", |value| whole_in(value, -i64::from(HARD_SIDE), i64::from(HARD_SIDE)))? as i8,
         },
+        "set_send" => TrackChangeAsked::SetSend {
+            track: named(fields, "track")?,
+            send: fields.needed("amount", |value| whole_in(value, 0, i64::from(MOST_SENT)))? as u8,
+        },
         _ => return None,
     })
 }
@@ -232,7 +238,8 @@ fn change_track_needs() -> String {
          duplicate with track (and name, or empty to have it named after the original), \
          rename with track and name, delete with track, set_sound with track and sound, \
          set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to {MAX_GLIDE_MS}), \
-         or set_pan with track and amount (the pan: a whole number from -{HARD_SIDE}, hard left, to {HARD_SIDE}, hard right, 0 at the centre)."
+         set_pan with track and amount (the pan: a whole number from -{HARD_SIDE}, hard left, to {HARD_SIDE}, hard right, 0 at the centre), \
+         or set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to {MOST_SENT})."
     )
 }
 

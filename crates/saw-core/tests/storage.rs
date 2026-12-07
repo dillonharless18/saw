@@ -8,7 +8,7 @@ use common::{
     saved_track, summary, track_in,
 };
 use saw_core::storage::{self, StorageError};
-use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, MASTER_AT_REST, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, Pad, Pan, Project, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
+use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, MASTER_AT_REST, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, Pad, Pan, Project, ReverbSend, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
 use serde_json::{Value, json};
 
 const NEWEST_PROJECT_VERSION: u64 = 4;
@@ -1561,6 +1561,59 @@ fn a_pan_past_a_hard_side_is_refused_as_damaged() {
     for not_a_pan in [json!(1.5), json!(300), json!("L30")] {
         let said = reopened_with_pan(&p, bass, not_a_pan.clone()).unwrap_err();
         assert!(said.starts_with("it is damaged: the project file is not laid out as expected ("), "{not_a_pan}: {said}");
+    }
+}
+
+fn sending(p: &Project, track: TrackId, percent: u8) -> Project {
+    let mut sending = p.clone();
+    sending.apply(Command::SetTrackSend { track, send: percent }).unwrap();
+    sending
+}
+
+fn reopened_with_send(p: &Project, track: TrackId, send: Value) -> Result<Project, String> {
+    let mut file = saved_json(p);
+    track_in(&mut file, track)["reverb_send"] = send;
+    Project::from_file_text(&file.to_string()).map_err(|refused| refused.to_string())
+}
+
+#[test]
+fn a_tracks_reverb_send_is_saved_and_opens_again_as_saved() {
+    let (p, bass) = with_a_bass_track();
+    let synth = p.tracks()[0].id;
+    let p = sending(&sending(&p, bass, 25), synth, 100);
+
+    let back = Project::from_file_text(&p.to_file_text()).unwrap();
+
+    assert_eq!(back, p);
+    assert_eq!(saved_track(&p, bass)["reverb_send"], json!(25));
+    assert_eq!(saved_track(&p, synth)["reverb_send"], json!(100));
+}
+
+#[test]
+fn a_track_saved_without_a_reverb_send_opens_sending_nothing_and_a_send_of_0_is_not_written() {
+    let (p, bass) = with_a_bass_track();
+    assert_eq!(saved_track(&p, bass).get("reverb_send"), None, "left out at 0, as ADR 4 asks");
+    let mut file = saved_json(&sending(&p, bass, 40));
+    for track in file["tracks"].as_array_mut().unwrap() {
+        track.as_object_mut().unwrap().remove("reverb_send");
+    }
+
+    let opened = Project::from_file_text(&file.to_string()).unwrap();
+
+    assert!(opened.tracks().iter().all(|t| t.reverb_send == ReverbSend::NONE));
+}
+
+#[test]
+fn a_reverb_send_over_100_is_refused_as_damaged() {
+    let (p, bass) = with_a_bass_track();
+
+    assert_eq!(
+        reopened_with_send(&p, bass, json!(101)).unwrap_err(),
+        "it is damaged: track \"Low end\" has a reverb send of 101, which is not from 0 to 100"
+    );
+    for not_a_send in [json!(2.5), json!(-1), json!(300), json!("25")] {
+        let said = reopened_with_send(&p, bass, not_a_send.clone()).unwrap_err();
+        assert!(said.starts_with("it is damaged: the project file is not laid out as expected ("), "{not_a_send}: {said}");
     }
 }
 

@@ -712,6 +712,11 @@ button:disabled {
   grid-column: 3;
 }
 
+.track-send {
+  display: flex;
+  grid-column: 3;
+}
+
 .track-pan .slider-fill {
   visibility: hidden;
 }

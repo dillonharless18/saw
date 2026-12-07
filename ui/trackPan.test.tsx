@@ -84,7 +84,7 @@ describe("a track row's pan slider", () => {
 
     const mix = within(trackList()).getByRole("group", { name: "Hats: mix" });
     const sliders = within(mix).getAllByRole("slider");
-    expect(sliders.map((slider) => slider.getAttribute("aria-label"))).toEqual(["Hats: volume", "Hats: pan"]);
+    expect(sliders.map((slider) => slider.getAttribute("aria-label"))).toEqual(["Hats: volume", "Hats: pan", "Hats: reverb send"]);
     expect(hatsPan().getAttribute("aria-valuemin")).toBe("-100");
     expect(hatsPan().getAttribute("aria-valuemax")).toBe("100");
     expect(position()).toBe(0);

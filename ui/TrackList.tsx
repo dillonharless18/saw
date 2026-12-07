@@ -14,6 +14,7 @@ import {
 import { Fader } from "./Fader";
 import { MasterRow, type MasterRowProps } from "./MasterRow";
 import { HARD_SIDE, PAN_CENTRE, panInWords } from "./pan";
+import { MOST_SENT, NOTHING_SENT } from "./reverbSend";
 import { Slider } from "./Slider";
 import type { TrackSliders } from "./trackSliders";
 import { MOST_GLIDE_MS } from "./model/toolRequests";
@@ -326,6 +327,20 @@ function TrackMix({ track, restVolume, onTrackSetting, sliders }: TrackMixProps)
           readout={panInWords}
           title={(readout) => `${track.name}\u2019s pan: ${readout}. Option-click to centre it.`}
           onChange={(pan) => sliders.onPan(track.id, pan)}
+          onDragStart={sliders.onDragStart}
+          onDragEnd={sliders.onDragEnd}
+        />
+      </div>
+      <div className="track-send">
+        <Slider
+          name={`${track.name}: reverb send`}
+          min={NOTHING_SENT}
+          max={MOST_SENT}
+          rest={NOTHING_SENT}
+          value={track.reverbSend}
+          readout={String}
+          title={(readout) => `${track.name}\u2019s reverb send: ${readout}. Option-click to send nothing.`}
+          onChange={(send) => sliders.onSend(track.id, send)}
           onDragStart={sliders.onDragStart}
           onDragEnd={sliders.onDragEnd}
         />

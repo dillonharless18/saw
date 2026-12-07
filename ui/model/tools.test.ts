@@ -784,7 +784,7 @@ describe("the change_track tool", () => {
     const { properties, required } = inputSchema as { properties: Record<string, { type: unknown; enum?: string[] }>; required: string[] };
 
     expect(properties.sound).toMatchObject({ type: "string", enum: [...SOUNDS.map((sound) => sound.id), "audio", "none"] });
-    expect(properties.operation.enum).toEqual(["add", "duplicate", "rename", "delete", "set_sound", "set_glide", "set_pan"]);
+    expect(properties.operation.enum).toEqual(["add", "duplicate", "rename", "delete", "set_sound", "set_glide", "set_pan", "set_send"]);
     expect(required).toEqual(["operation", "track", "name", "sound", "amount"]);
     expect(inputSchema).toMatchObject({ additionalProperties: false });
   });
@@ -875,6 +875,36 @@ describe("the change_track tool", () => {
     );
   });
 
+  it("sends a track to the reverb with set_send and amount 25, and the card says so", async () => {
+    const applied: string[][] = [];
+    const bridge = createFakeBridge({ ...emptyProject, tracks: [track(1, "Synth"), track(2, "Snare", { sound: "drums" })] });
+
+    const result = await changeTrackTool(bridge, ({ changes }) => applied.push(changes), SOUNDS).run(
+      call({ operation: "set_send", track: "Snare", amount: 25 }),
+    );
+
+    expect(bridge.trackChanges).toEqual([{ type: "setSend", track: "Snare", send: 25 }]);
+    expect(applied).toEqual([['Reverb send on "Snare" 0 → 25']]);
+    expect(result).toBe('Done: Reverb send on "Snare" 0 → 25.');
+  });
+
+  it("says in its description that a reverb send keeps an open proposal open", () => {
+    const { description } = changeTrackTool(createFakeBridge(), () => {}, SOUNDS).spec;
+
+    expect(description).toContain("a glide time, a pan or a reverb send keeps it open");
+  });
+
+  it("refuses set_send of 120 with the range as its reason, without the core acting on it", async () => {
+    const { bridge, run } = tool();
+
+    for (const amount of [120, -1, 2.5, "25"]) {
+      await expect(run(call({ operation: "set_send", track: "Synth", amount })), String(amount)).rejects.toThrow(
+        "set_send with track and amount (the reverb send: a whole number from 0, nothing sent, to 100)",
+      );
+    }
+    expect(bridge.trackChanges).toEqual([]);
+  });
+
   it("still takes every other operation, set_glide included, with amount 0 where it is not used", async () => {
     const bass = createFakeBridge({ ...emptyProject, tracks: [track(1, "Synth"), track(2, "Bass", { sound: "bass" })] });
     const { bridge, run } = tool(bass);
@@ -896,6 +926,7 @@ describe("the change_track tool", () => {
     expect(properties.amount.type).toBe("integer");
     expect(properties.amount.description).toContain("For set_glide: the glide time in milliseconds, 0 to 1000");
     expect(properties.amount.description).toContain("For set_pan: the pan, -100 (hard left) to 100 (hard right), 0 at the centre.");
+    expect(properties.amount.description).toContain("For set_send: the reverb send, 0 (nothing sent) to 100.");
     expect(properties.amount.description).toContain("Otherwise 0.");
   });
 

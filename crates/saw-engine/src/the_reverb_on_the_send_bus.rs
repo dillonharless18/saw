@@ -225,3 +225,28 @@ fn changing_size_or_mix_while_playing_allocates_nothing_on_the_audio_thread() {
     }
 }
 
+
+#[test]
+fn a_tracks_reverb_send_in_the_project_is_what_its_strip_sends() {
+    let (mut p, track) = a_snare_at(0);
+    let set_by_hand = sequence_of(&p).sending(track, 0.25);
+    p.apply(saw_core::Command::SetTrackSend { track, send: 25 }).unwrap();
+
+    let from_the_project = played(&mut settled_then_playing(sequence_of(&p)).1, HALF_A_SECOND);
+    let as_set = played(&mut settled_then_playing(set_by_hand).1, HALF_A_SECOND);
+
+    assert_eq!(from_the_project, as_set);
+    let dry = played(&mut settled_then_playing(sequence_of(&a_snare_at(0).0)).1, HALF_A_SECOND);
+    assert_ne!(from_the_project, dry, "the reverb is heard");
+}
+
+#[test]
+fn a_track_muted_in_the_project_takes_its_reverb_with_it() {
+    let (mut p, track) = a_snare_at(0);
+    p.apply(saw_core::Command::SetTrackSend { track, send: 100 }).unwrap();
+    p.set_track_setting(track, TrackSetting::Muted(true)).unwrap();
+
+    let muted = played(&mut settled_then_playing(sequence_of(&p)).1, HALF_A_SECOND);
+
+    assert_eq!(peak(muted.iter().copied()), 0.0, "neither the snare nor its reverb is heard");
+}

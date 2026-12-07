@@ -62,6 +62,7 @@ describe("what the panel says Claude is doing while a tool runs", () => {
     expect(tracks({ operation: "delete", track: "Bass" })).toBe("Deleting Bass…");
     expect(tracks({ operation: "set_sound", track: "Bass", sound: "synth" })).toBe("Changing the sound of Bass to synth…");
     expect(tracks({ operation: "set_glide", track: "Bass", amount: 40 })).toBe("Setting the glide on Bass…");
+    expect(tracks({ operation: "set_send", track: "Snare", amount: 25 })).toBe("Sending Snare to the reverb…");
     expect(tracks({ operation: "sing" })).toBe("Changing the tracks…");
   });
 

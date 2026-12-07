@@ -1042,6 +1042,7 @@ pub enum TrackChange<'a> {
     SetSound { track: &'a str, sound: &'a str },
     SetGlide { track: &'a str, ms: u64 },
     SetPan { track: &'a str, pan: i8 },
+    SetSend { track: &'a str, send: u8 },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1775,6 +1776,7 @@ impl Session {
             TrackChange::SetSound { track, sound } => self.setting_sound(track, sound),
             TrackChange::SetGlide { track, ms } => self.setting_glide(track, ms),
             TrackChange::SetPan { track, pan } => self.setting_pan(track, pan),
+            TrackChange::SetSend { track, send } => self.setting_send(track, send),
         }
     }
 
@@ -1847,6 +1849,14 @@ impl Session {
         Ok(CardedStep {
             command: Command::SetTrackPan { track: track.id, pan },
             lines: vec![format!("Panned {} {} → {now}", quoted_name(name), track.pan.in_words())],
+        })
+    }
+
+    fn setting_send(&self, name: &str, send: u8) -> Result<CardedStep, TrackChangeError> {
+        let track = self.track_for_change(name)?;
+        Ok(CardedStep {
+            command: Command::SetTrackSend { track: track.id, send },
+            lines: vec![format!("Reverb send on {} {} → {send}", quoted_name(name), track.reverb_send.percent())],
         })
     }
 

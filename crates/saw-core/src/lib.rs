@@ -431,6 +431,7 @@ pub struct Track {
     pub shows_others: bool,
     pub glide_time: GlideTime,
     pub pan: Pan,
+    pub reverb_send: ReverbSend,
 }
 
 impl Track {
@@ -447,6 +448,7 @@ impl Track {
             shows_others: true,
             glide_time: GlideTime::AT_REST,
             pan: Pan::CENTRE,
+            reverb_send: ReverbSend::NONE,
         }
     }
 
@@ -912,6 +914,7 @@ mod midi_file;
 mod mix;
 mod named_notes;
 mod pan;
+mod reverb_send;
 mod sound;
 mod notation;
 mod outside_agent;
@@ -940,6 +943,7 @@ pub use commands::{BarSpan, Command, CommandError, NoNotesOnAudio};
 pub use drag::LiveSetting;
 pub use glide::{GlideTime, MAX_GLIDE_MS};
 pub use pan::{HARD_SIDE, Pan};
+pub use reverb_send::{MOST_SENT, ReverbSend};
 pub use history::History;
 pub use hummed::{PlacedSungNote, heard_note, hummed_pass};
 pub use midi_file::midi_file;

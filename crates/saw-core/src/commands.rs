@@ -8,6 +8,7 @@ use crate::{
 };
 use crate::glide::{GlideTime, MAX_GLIDE_MS};
 use crate::pan::{HARD_SIDE, Pan};
+use crate::reverb_send::{MOST_SENT, ReverbSend};
 use crate::mix::MASTER_AT_REST;
 use crate::cut::{Cut, LoopCut, cuts_over, cuts_under, loops_cut_short, parts_added};
 use crate::repeats::RepeatsHeard;
@@ -74,6 +75,10 @@ pub enum Command {
     SetTrackPan {
         track: TrackId,
         pan: i8,
+    },
+    SetTrackSend {
+        track: TrackId,
+        send: u8,
     },
     SetGlideTime {
         track: TrackId,
@@ -172,6 +177,7 @@ impl Command {
             | Command::SetTrackSound { .. }
             | Command::SetGlideTime { .. }
             | Command::SetTrackPan { .. }
+            | Command::SetTrackSend { .. }
             | Command::DuplicateTrack { .. } => true,
             Command::AddNote { .. }
             | Command::MoveNotes { .. }
@@ -320,6 +326,7 @@ pub enum CommandError {
     NoGlide { name: String, plays: Option<Sound> },
     BadGlideTime { ms: u64 },
     BadPan { pan: i8 },
+    BadSend { send: u8 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -427,6 +434,9 @@ impl fmt::Display for CommandError {
                 f,
                 "a pan is a whole number from -{HARD_SIDE} (hard left) to {HARD_SIDE} (hard right), 0 at the centre (got {pan})"
             ),
+            CommandError::BadSend { send } => {
+                write!(f, "a reverb send is a whole number from 0 (nothing sent) to {MOST_SENT} (got {send})")
+            }
             CommandError::BadGlideTime { ms } => {
                 write!(f, "a glide time is a whole number of milliseconds from 0 to {MAX_GLIDE_MS} (got {ms})")
             }
@@ -961,6 +971,7 @@ impl Project {
             Command::SetTrackSound { track, sound } => self.set_track_sound(track, sound),
             Command::SetGlideTime { track, ms } => self.set_glide_time(track, ms),
             Command::SetTrackPan { track, pan } => self.set_track_pan(track, pan),
+            Command::SetTrackSend { track, send } => self.set_track_send(track, send),
             Command::RemoveTrack { track } => self.remove_track(track),
             Command::RestoreTrack { index, track, clips } => self.restore_track(index, track, clips),
             Command::RestoreClips { tracks, clips } => self.restore_clips(tracks, clips),
@@ -1127,6 +1138,13 @@ impl Project {
         let pan = Pan::of(pan).ok_or(CommandError::BadPan { pan })?;
         let was = std::mem::replace(&mut self.tracks[index].pan, pan);
         Ok((Vec::new(), Command::SetTrackPan { track, pan: was.towards_the_right() }))
+    }
+
+    fn set_track_send(&mut self, track: TrackId, send: u8) -> Result<Applied, CommandError> {
+        let index = self.track_index(track)?;
+        let send = ReverbSend::of(send).ok_or(CommandError::BadSend { send })?;
+        let was = std::mem::replace(&mut self.tracks[index].reverb_send, send);
+        Ok((Vec::new(), Command::SetTrackSend { track, send: was.percent() }))
     }
 
     fn track_holds_notes(&self, index: usize) -> bool {
@@ -1985,6 +2003,7 @@ impl Project {
             Command::SetTrackSound { track, sound } => self.tracks.iter().any(|t| t.id == *track && t.sound() == Some(*sound)),
             Command::SetGlideTime { track, ms } => self.tracks.iter().any(|t| t.id == *track && u64::from(t.glide_time.ms()) == *ms),
             Command::SetTrackPan { track, pan } => self.tracks.iter().any(|t| t.id == *track && t.pan.towards_the_right() == *pan),
+            Command::SetTrackSend { track, send } => self.tracks.iter().any(|t| t.id == *track && t.reverb_send.percent() == *send),
             Command::RenameClip { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == clip_name_as_given(name)),
             Command::RestoreClipName { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == name),
             Command::MoveClip { clip, start_tick, to_track } => self

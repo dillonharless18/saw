@@ -55,6 +55,7 @@ import type {
   WriteResult,
 } from "../bridge";
 import { HARD_SIDE, PAN_CENTRE, panInWords } from "../pan";
+import { MOST_SENT, NOTHING_SENT } from "../reverbSend";
 import { AUDIO, playsOneNoteAtATime } from "../bridge";
 import type { ToolName } from "../model/toolRequests";
 import { pitchName, positionText } from "../pianoRoll/noteText";
@@ -112,7 +113,8 @@ const FAKE_TICKS_PER_BAR = 3_840;
 
 function liveSettingOn(project: ProjectView, setting: LiveSetting): Partial<ProjectView> {
   if (setting.type === "masterVolume") return { masterVolume: setting.percent };
-  return { tracks: project.tracks.map((track) => (track.id === setting.trackId ? { ...track, pan: setting.pan } : track)) };
+  const moved = setting.type === "trackPan" ? { pan: setting.pan } : { reverbSend: setting.send };
+  return { tracks: project.tracks.map((track) => (track.id === setting.trackId ? { ...track, ...moved } : track)) };
 }
 
 export function track(id: number, name: string, settings: Partial<TrackView> = {}): TrackView {
@@ -122,6 +124,7 @@ export function track(id: number, name: string, settings: Partial<TrackView> = {
     sound: "synth",
     glideMs: GLIDE_AT_REST_MS,
     pan: PAN_CENTRE,
+    reverbSend: NOTHING_SENT,
     muted: false,
     soloed: false,
     volume: REST_VOLUME,
@@ -451,6 +454,17 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
       line: `Panned "${change.track}" ${panInWords(panning.pan)} → ${panInWords(change.pan)}`,
     };
   },
+  setSend: ({ tracks, notes }, change) => {
+    const sending = tracks.find(named(change.track));
+    if (!sending) throw `nothing was changed: there is no track named "${change.track}". The tracks are: ${tracks.map((t) => `"${t.name}"`).join(", ")}.`;
+    if (change.send > MOST_SENT) throw `nothing was changed: a reverb send is a whole number from 0 (nothing sent) to ${MOST_SENT} (got ${change.send})`;
+    if (sending.reverbSend === change.send) throw "nothing was changed: the track is already as asked";
+    return {
+      tracks: tracks.map((t) => (t === sending ? { ...t, reverbSend: change.send } : t)),
+      notes,
+      line: `Reverb send on "${change.track}" ${sending.reverbSend} → ${change.send}`,
+    };
+  },
 };
 
 function changeTracks(before: TrackLists, change: TrackChange): TracksChanged {
@@ -533,6 +547,7 @@ const COMMANDS_THE_CORE_KEEPS_A_PROPOSAL_FOR: ReadonlySet<EditCommand["type"]> =
   "setTempo",
   "setMasterVolume",
   "setTrackPan",
+  "setTrackSend",
 ]);
 
 function commandsOf(step: HandStep): EditCommand[] | null {

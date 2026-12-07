@@ -269,6 +269,10 @@ impl TrackMix {
         TrackMix { track, level, law, panning: law.gains(pan), send: NOTHING_SENT }
     }
 
+    fn sending(self, send: f32) -> TrackMix {
+        TrackMix { send, ..self }
+    }
+
     fn gains(&self) -> Gains {
         self.panning * self.level
     }
@@ -464,13 +468,18 @@ fn rerouted_after_a_load<'a>(sequence: &'a Sequence, strips: &'a ChannelStrips) 
 }
 
 fn mixes_of(project: &Project, regions: &[AudioRegion]) -> Vec<TrackMix> {
-    let pans: HashMap<u32, saw_core::Pan> = project.tracks().iter().map(|track| (track.id.0, track.pan)).collect();
-    let pan_of = |track: u32| pans.get(&track).copied().map_or(Pan::CENTRE, Pan::of_the_project);
+    let tracks: HashMap<u32, &saw_core::Track> = project.tracks().iter().map(|track| (track.id.0, track)).collect();
+    let pan_of = |track: u32| tracks.get(&track).map_or(Pan::CENTRE, |track| Pan::of_the_project(track.pan));
+    let send_of = |track: u32| tracks.get(&track).map_or(NOTHING_SENT, |track| sent_from_the_project(track.reverb_send));
     project
         .track_levels()
         .iter()
-        .map(|(id, level)| TrackMix::panned(id.0, *level, pan_law_of(id.0, regions), pan_of(id.0)))
+        .map(|(id, level)| TrackMix::panned(id.0, *level, pan_law_of(id.0, regions), pan_of(id.0)).sending(send_of(id.0)))
         .collect()
+}
+
+fn sent_from_the_project(send: saw_core::ReverbSend) -> f32 {
+    f32::from(send.percent()) / f32::from(saw_core::MOST_SENT)
 }
 
 fn pan_law_of(track: u32, regions: &[AudioRegion]) -> PanLaw {

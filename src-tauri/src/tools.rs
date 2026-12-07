@@ -1135,7 +1135,9 @@ mod tests {
         assert_eq!(set_glide.as_change(), TrackChange::SetGlide { track: "Bass", ms: 200 });
         let set_pan = track_change(r#"{"type":"setPan","track":"Hats","pan":-30}"#);
         assert_eq!(set_pan.as_change(), TrackChange::SetPan { track: "Hats", pan: -30 });
-        assert!([duplicate, rename, delete, set_sound, set_glide, set_pan].iter().all(|change| said_of_the_track_added(change).is_none()));
+        let set_send = track_change(r#"{"type":"setSend","track":"Snare","send":25}"#);
+        assert_eq!(set_send.as_change(), TrackChange::SetSend { track: "Snare", send: 25 });
+        assert!([duplicate, rename, delete, set_sound, set_glide, set_pan, set_send].iter().all(|change| said_of_the_track_added(change).is_none()));
     }
 
     #[test]

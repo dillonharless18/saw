@@ -28,6 +28,7 @@ const RENAMING = verb("Renaming", "Renamed", "rename");
 const DELETING = verb("Deleting", "Deleted", "delete");
 const SETTING = verb("Setting", "Set", "set");
 const PANNING = verb("Panning", "Panned", "pan");
+const SENDING = verb("Sending", "Sent", "send");
 const SPLITTING = verb("Splitting", "Split", "split");
 const MOVING = verb("Moving", "Moved", "move");
 const RESIZING = verb("Resizing", "Resized", "resize");
@@ -60,6 +61,7 @@ const TRACK_CHANGES: Record<string, Describe> = {
   set_sound: (input) => step(CHANGING, `the sound of ${input.track} to ${input.sound}`),
   set_glide: (input) => step(SETTING, `the glide on ${input.track}`),
   set_pan: (input) => step(PANNING, `${input.track}`),
+  set_send: (input) => step(SENDING, `${input.track} to the reverb`),
 };
 
 const theClip = (input: ToolInput) => `the ${input.track} clip in bar ${input.bar}`;

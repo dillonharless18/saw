@@ -39,7 +39,8 @@ import { keyPressOf, textIsSelectedOnPage } from "./keyPress";
 import { TempoField } from "./TempoField";
 import { TrackList } from "./TrackList";
 import { MASTER_AT_REST } from "./MasterRow";
-import { useMasterVolume } from "./useMasterVolume";
+import { masterSlider } from "./masterSlider";
+import { useLiveSlider } from "./useLiveSlider";
 import { firstNotShowing, neighbourAfter, showTrack, trackOf, trackToShowAfter, type TrackToShow } from "./tracks";
 import { askingFirst, commandStep, keptTheProposal } from "./handStep";
 import { clipCopied, EMPTY_CLIPBOARD, forAnotherProject, notesCopied, notesOn, type Clipboard } from "./clipboard";
@@ -719,7 +720,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
       .catch((error) => setNotice(`${refused}: ${messageOf(error)}`));
   }, []);
 
-  const master = useMasterVolume(whole?.masterVolume ?? MASTER_AT_REST, { bridge, showSetting, editOrSay });
+  const slider = useLiveSlider({ bridge, showSetting, editOrSay });
+  const master = masterSlider(whole?.masterVolume ?? MASTER_AT_REST, slider);
 
   const pickRecordInput = useCallback((input: RecordInput) => showSetting(bridge.setRecordInput(input)), [bridge, showSetting]);
 

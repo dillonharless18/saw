@@ -24,6 +24,10 @@ _Avoid_: Live note event, MIDI note, input note
 Any MIDI input SAW has open, a virtual one included, whose keys play as live keys: those there at launch, and any plugged in since, until it is pulled out. The toolbar names it; the code calls the inputs opened `Keyboards` and the log says `midi input`.
 _Avoid_: MIDI device, controller, port
 
+**Metronome**:
+A click on every count of the meter while the transport runs (quarters in 4/4, eighths in 6/8), the first count of each bar louder and higher. It is heard through the master volume and the limiter only: no track's fader, mute, solo, pan or send reaches it, it is not in the reverb, and it is never in an export. The engine calls each beat a `Count`, accented or plain, and the sound struck on it a `Click`.
+_Avoid_: Click track, beat, tick (a tick is the project's smallest step of time)
+
 **Pass**:
 One run through the music while recording, from where recording began or the cycle's start to the cycle's end (a wrap) or to Stop. The engine ends each pass when it is heard and sends an end-of-pass marker after its notes.
 _Avoid_: Loop, lap, round

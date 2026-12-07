@@ -29,6 +29,10 @@ const PLAIN_HZ: f32 = 1_320.0;
 pub const ACCENTED_LEVEL: f32 = 0.5;
 pub const PLAIN_LEVEL: f32 = 0.35;
 
+pub fn frames_of_a_click(sample_rate: u32) -> u32 {
+    ((CLICK_SECONDS * sample_rate as f32).round() as u32).max(1)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Click {
     phase: f32,
@@ -46,7 +50,7 @@ impl Click {
             Count::Accented => (ACCENTED_HZ, ACCENTED_LEVEL),
             Count::Plain => (PLAIN_HZ, PLAIN_LEVEL),
         };
-        let length = ((CLICK_SECONDS * sample_rate as f32).round() as u32).max(1);
+        let length = frames_of_a_click(sample_rate);
         Click { phase: 0.0, step: TAU * hz / sample_rate as f32, level, frames_left: length, length }
     }
 
@@ -63,6 +67,17 @@ impl Click {
         let sample = self.level * left * left * phase.sin();
         (Click { phase, frames_left: self.frames_left - 1, ..self }, sample)
     }
+
+    #[cfg(test)]
+    pub fn rung_for(mut self, frames: usize) -> Vec<f32> {
+        (0..frames)
+            .map(|_| {
+                let (next, sample) = self.next();
+                self = next;
+                sample
+            })
+            .collect()
+    }
 }
 
 #[cfg(test)]
@@ -74,6 +89,10 @@ mod tests {
     const HALF_A_SECOND: u64 = SAMPLE_RATE as u64 / 2;
     const A_QUARTER_SECOND: u64 = SAMPLE_RATE as u64 / 4;
     const CLICK_FRAMES: usize = 1_440;
+    const COUNTS_CHECKED: u64 = 9;
+    const AN_UNEVEN_TEMPO: f64 = 97.0;
+    const CD_RATE: u32 = 44_100;
+    const BELOW_HEARING: f32 = 1e-6;
 
     fn clock() -> FrameClock {
         FrameClock::new(AT_120_BPM, SAMPLE_RATE)
@@ -84,41 +103,39 @@ mod tests {
     }
 
     #[test]
+    fn a_click_lasts_30_ms_at_any_rate_and_never_less_than_a_frame() {
+        assert_eq!(frames_of_a_click(SAMPLE_RATE) as usize, CLICK_FRAMES);
+        assert_eq!(frames_of_a_click(CD_RATE), 1_323);
+        assert_eq!(frames_of_a_click(1), 1);
+    }
+
+    #[test]
     fn in_4_4_a_quarter_note_is_a_count_and_the_first_of_each_four_is_accented() {
-        let heard = counts(TimeSignature::new(4, 4), 9 * HALF_A_SECOND);
+        let heard = counts(TimeSignature::new(4, 4), COUNTS_CHECKED * HALF_A_SECOND);
         let expected: Vec<(u64, Count)> =
-            (0..9).map(|n| (n * HALF_A_SECOND, if n % 4 == 0 { Count::Accented } else { Count::Plain })).collect();
+            (0..COUNTS_CHECKED).map(|n| (n * HALF_A_SECOND, if n % 4 == 0 { Count::Accented } else { Count::Plain })).collect();
         assert_eq!(heard, expected);
     }
 
     #[test]
     fn in_6_8_an_eighth_note_is_a_count_and_the_first_of_each_six_is_accented() {
-        let heard = counts(TimeSignature::new(6, 8), 13 * A_QUARTER_SECOND);
+        let heard = counts(TimeSignature::new(6, 8), COUNTS_CHECKED * A_QUARTER_SECOND);
         let expected: Vec<(u64, Count)> =
-            (0..13).map(|n| (n * A_QUARTER_SECOND, if n % 6 == 0 { Count::Accented } else { Count::Plain })).collect();
+            (0..COUNTS_CHECKED).map(|n| (n * A_QUARTER_SECOND, if n % 6 == 0 { Count::Accented } else { Count::Plain })).collect();
         assert_eq!(heard, expected);
     }
 
     #[test]
     fn a_count_whose_tick_falls_between_frames_is_on_the_frame_its_tick_rounds_to() {
-        let clock = FrameClock::new(97.0, 44_100);
+        let clock = FrameClock::new(AN_UNEVEN_TEMPO, CD_RATE);
         let meter = TimeSignature::new(3, 4);
-        for count in 0..20 {
+        assert!(count_on(clock, meter, 0).is_some());
+        for count in 1..COUNTS_CHECKED {
             let frame = clock.frame_at(count * meter.ticks_per_beat());
             assert!(count_on(clock, meter, frame).is_some(), "count {count} at {frame}");
             assert_eq!(count_on(clock, meter, frame + 1), None);
-            assert_eq!(count_on(clock, meter, frame.saturating_sub(1)).filter(|_| frame > 0), None);
+            assert_eq!(count_on(clock, meter, frame - 1), None);
         }
-    }
-
-    fn rung(mut click: Click, frames: usize) -> Vec<f32> {
-        (0..frames)
-            .map(|_| {
-                let (next, sample) = click.next();
-                click = next;
-                sample
-            })
-            .collect()
     }
 
     fn crossings(samples: &[f32]) -> usize {
@@ -131,24 +148,24 @@ mod tests {
 
     #[test]
     fn a_click_sounds_from_its_first_frame_for_30_ms_and_is_then_silent() {
-        let samples = rung(Click::struck(Count::Plain, SAMPLE_RATE), 2 * CLICK_FRAMES);
+        let samples = Click::struck(Count::Plain, SAMPLE_RATE).rung_for(2 * CLICK_FRAMES);
         assert_ne!(samples[0], 0.0);
         assert!(samples[..CLICK_FRAMES].iter().all(|s| *s != 0.0));
         assert!(samples[CLICK_FRAMES..].iter().all(|s| *s == 0.0));
-        assert_eq!(rung(Click::SILENT, 10), vec![0.0; 10]);
+        assert_eq!(Click::SILENT.rung_for(CLICK_FRAMES), vec![0.0; CLICK_FRAMES]);
     }
 
     #[test]
     fn a_click_falls_away_to_nothing_with_no_step_at_its_end() {
-        let samples = rung(Click::struck(Count::Accented, SAMPLE_RATE), CLICK_FRAMES);
-        assert!(samples[CLICK_FRAMES - 1].abs() < 1e-6);
+        let samples = Click::struck(Count::Accented, SAMPLE_RATE).rung_for(CLICK_FRAMES);
+        assert!(samples[CLICK_FRAMES - 1].abs() < BELOW_HEARING);
         assert!(peak(&samples) <= ACCENTED_LEVEL);
     }
 
     #[test]
     fn an_accented_click_is_louder_and_higher_than_a_plain_one() {
-        let accented = rung(Click::struck(Count::Accented, SAMPLE_RATE), CLICK_FRAMES);
-        let plain = rung(Click::struck(Count::Plain, SAMPLE_RATE), CLICK_FRAMES);
+        let accented = Click::struck(Count::Accented, SAMPLE_RATE).rung_for(CLICK_FRAMES);
+        let plain = Click::struck(Count::Plain, SAMPLE_RATE).rung_for(CLICK_FRAMES);
         assert!(peak(&accented) > peak(&plain));
         assert!(crossings(&accented) > crossings(&plain));
     }

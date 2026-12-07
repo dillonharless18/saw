@@ -374,7 +374,7 @@ impl Sequence {
             master_level: MasterBus::LEVEL_AS_WRITTEN,
             cycle: Cycle::OFF,
             clock: None,
-            meter: TimeSignature::new(4, 4),
+            meter: METER_OF_AN_EMPTY_SEQUENCE,
         }
     }
 
@@ -517,6 +517,7 @@ fn slots_of(tracks: &[TrackMix]) -> HashMap<u32, usize> {
 }
 
 const SILENT: f32 = 0.0;
+const METER_OF_AN_EMPTY_SEQUENCE: TimeSignature = TimeSignature { numerator: 4, denominator: 4 };
 
 const AUDITION_SLOT: usize = 0;
 const AUDITION: NoteKey = NoteKey {

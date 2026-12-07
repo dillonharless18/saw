@@ -19,8 +19,8 @@ click to plug in. Nothing heard may change: the golden render pins it.
   place of its limiter; `fill` still writes what comes out to the
   output channels.
   Since ADR 26 the bus runs the limiter as an effect.
-- **The bus is a value with one pure step,** `carrying(strips, preview,
-  level)`, which returns the next bus and the frame heard, as the
+- **The bus is a value with one pure step,** `carrying(strips,
+  beside_the_strips, level)`, which returns the next bus and the frame heard, as the
   limiter does. Its state (the gain and the limiter's reduction) lives
   with the output through Stop, Seek and Load.
 - **The master gain glides like a strip's level,** with the same
@@ -41,6 +41,10 @@ click to plug in. Nothing heard may change: the golden render pins it.
   which turns down everything heard, the preview included. *Since
   mixer 9 the preview joins the strips before the master gain, so the
   master turns it down with the music; the limiter still comes after.*
+  *Since recording 6 the input beside the strips is named for what it
+  carries, the pad preview and the metronome's click together, so the
+  master turns the click down with the music and the limiter holds it
+  within full scale; neither reaches a strip or the reverb.*
 
 ## Consequences
 

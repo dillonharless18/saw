@@ -295,14 +295,18 @@ export function ChatPanel({
     setEntries((all) => [...all, { id, from, text, proposal: cards.proposal, settings: cards.settings, offersCarryOn, steps }]);
   }
 
+  function addCarded(text: string, proposal: ProposalLink) {
+    carded.current.add(proposal.id);
+    const id = nextId.current++;
+    setEntries((all) => [...all, { id, from: "notice", text, proposal }]);
+  }
+
   function bringBack(from: number) {
     onBringBack(from).then((project) => {
       const opened = project?.proposal;
       if (!opened) return;
       setBroughtBack((already) => new Set(already).add(from));
-      carded.current.add(opened.id);
-      const id = nextId.current++;
-      setEntries((all) => [...all, { id, from: "notice", text: BROUGHT_BACK, proposal: { id: opened.id } }]);
+      addCarded(BROUGHT_BACK, { id: opened.id });
     });
   }
 

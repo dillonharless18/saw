@@ -95,6 +95,30 @@ describe("setting the cycle on the ruler", () => {
     expect(bridge.commands).toEqual([]);
   });
 
+  it("sends one step setting the cycle a drag passes over while the cycle is off, which the core makes turn the cycle on", async () => {
+    const bridge = createFakeBridge({ ...project, cycleOn: false });
+    await renderLoaded(<App bridge={bridge} />);
+
+    await drag(screen.getByLabelText("Ruler"), at(BAR_PX + 40), at(BAR_PX + 200));
+
+    expect(bridge.commands).toEqual([setCycle(3_840, 7_680)]);
+    expect(bridge.batches).toEqual([]);
+  });
+
+  it("sends the cycle there already is while the cycle is off, by a drag, an Option-drag or a double-click, so each turns it on", async () => {
+    const bridge = createFakeBridge({ ...project, cycleOn: false });
+    await renderLoaded(<App bridge={bridge} />);
+    const ruler = screen.getByLabelText("Ruler");
+
+    await drag(ruler, at(40), at(BAR_PX + 200));
+    await drag(ruler, at(10), at(2 * BAR_PX - 10), { altKey: true });
+    await act(async () => {
+      fireEvent.doubleClick(ruler, at(100));
+    });
+
+    expect(bridge.commands).toEqual([setCycle(0, 7_680), setCycle(0, 7_680), setCycle(0, 7_680)]);
+  });
+
   it("treats a press and release that barely moves as a click", async () => {
     const { bridge, ruler } = await renderApp();
     await drag(ruler, at(250), at(252));

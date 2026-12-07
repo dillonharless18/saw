@@ -138,3 +138,88 @@ fn the_project_facts_say_when_the_cycle_is_off_and_that_play_runs_to_the_end() {
         "{text}"
     );
 }
+
+fn set_cycle(start_tick: u64, end_tick: u64) -> Command {
+    Command::SetLoop { start_tick, end_tick }
+}
+
+fn four_bars_cycle_off() -> Session {
+    let mut s = four_bars_with_c4_in_bar_1();
+    s.edit(vec![cycle_off()]).unwrap();
+    s
+}
+
+#[test]
+fn setting_the_cycles_range_with_the_cycle_off_turns_it_on_and_one_undo_restores_both() {
+    let mut s = four_bars_cycle_off();
+
+    s.edit(vec![set_cycle(BAR, 3 * BAR)]).unwrap();
+    assert_eq!((s.project().loop_range(), s.project().cycling()), ((BAR, 3 * BAR), Cycling::On));
+
+    s.undo().unwrap();
+    assert_eq!((s.project().loop_range(), s.project().cycling()), ((0, 4 * BAR), Cycling::Off));
+}
+
+#[test]
+fn setting_the_range_already_set_with_the_cycle_off_still_turns_it_on() {
+    let mut s = four_bars_cycle_off();
+
+    s.edit(vec![set_cycle(0, 4 * BAR)]).unwrap();
+
+    assert_eq!(s.project().cycling(), Cycling::On);
+}
+
+#[test]
+fn setting_the_range_and_turning_the_cycle_off_in_one_edit_leaves_it_off() {
+    let mut s = four_bars_with_c4_in_bar_1();
+
+    s.edit(vec![set_cycle(BAR, 3 * BAR), cycle_off()]).unwrap();
+
+    assert_eq!(s.project().cycling(), Cycling::Off);
+}
+
+#[test]
+fn setting_the_range_with_the_cycle_on_makes_the_same_one_step_as_before() {
+    let mut s = four_bars_with_c4_in_bar_1();
+
+    s.edit(vec![set_cycle(BAR, 3 * BAR)]).unwrap();
+    s.edit(vec![cycle_off()]).unwrap();
+    s.undo().unwrap();
+    s.undo().unwrap();
+
+    assert_eq!((s.project().loop_range(), s.project().cycling()), ((0, 4 * BAR), Cycling::On));
+    assert_eq!(s.undo().unwrap(), None);
+}
+
+#[test]
+fn set_project_giving_the_cycles_bars_turns_the_cycle_on_and_says_so() {
+    let mut s = four_bars_cycle_off();
+    let settings = ProjectSettings { cycle: Some(CycleAsked::bars(2, 3)), ..ProjectSettings::default() };
+
+    let change = s.set_project(settings).unwrap();
+
+    assert_eq!(change.changes, ["Cycle bars 1 to 4 → bars 2 to 3", "Cycle off → on"]);
+    s.undo().unwrap();
+    assert_eq!((s.project().loop_range(), s.project().cycling()), ((0, 4 * BAR), Cycling::Off));
+}
+
+#[test]
+fn set_project_giving_the_cycles_beats_turns_the_cycle_on() {
+    let mut s = four_bars_cycle_off();
+    let cycle = CycleAsked { start_beat: Some(2), end_beat: Some(3), ..CycleAsked::bars(2, 2) };
+
+    s.set_project(ProjectSettings { cycle: Some(cycle), ..ProjectSettings::default() }).unwrap();
+
+    assert_eq!((s.project().loop_range(), s.project().cycling()), ((BAR + QUARTER, BAR + 3 * QUARTER), Cycling::On));
+}
+
+#[test]
+fn set_project_giving_the_cycles_bars_with_the_cycle_off_keeps_it_off() {
+    let mut s = four_bars_cycle_off();
+    let settings = ProjectSettings { cycle: Some(CycleAsked::bars(2, 3)), cycling: Some(Cycling::Off), ..ProjectSettings::default() };
+
+    let change = s.set_project(settings).unwrap();
+
+    assert_eq!(change.changes, ["Cycle bars 1 to 4 → bars 2 to 3"]);
+    assert_eq!(s.project().cycling(), Cycling::Off);
+}

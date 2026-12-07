@@ -363,7 +363,13 @@ describe("what Claude can do to the project", () => {
   it("is told what turning the cycle off does, that the context says when it is off, and to do it only when asked", () => {
     expect(SYSTEM_PROMPT).toContain('The cycle can also be turned off, with cycle "off", and back on, with "on"');
     expect(SYSTEM_PROMPT).toContain("while it is off, play runs from the playhead to the end of the project and stops there");
-    expect(SYSTEM_PROMPT).toContain("<project_context> says when it is off. Turn it off or on only when the user asks");
+    expect(SYSTEM_PROMPT).toContain("Otherwise turn it off or on only when the user asks");
+  });
+
+  it("is told that setting the cycle's bars or beats turns it on, unless the same call turns it off", () => {
+    expect(SYSTEM_PROMPT).toContain(
+      `<project_context> says when it is off. Setting the cycle's bars or beats turns it on as well, as it does when the user sets them on the ruler, unless the same call gives cycle "off".`,
+    );
   });
 
   it("is told to make the project longer before writing past its end, and that lengthening makes no clip", () => {

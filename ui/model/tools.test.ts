@@ -266,6 +266,31 @@ describe("the set_project tool", () => {
     expect(bridge.settingsCalls).toEqual([settingsAsked({ cycleOn: false }), settingsAsked({ cycleOn: true })]);
   });
 
+  it("turns the cycle on when its bars are given with cycle \"unchanged\", with or without beats, and says so", async () => {
+    for (const beats of [{}, { cycle_start_beat: 2, cycle_end_beat: 3 }]) {
+      const bridge = createFakeBridge({ ...emptyProject, cycleOn: false });
+      const switches: boolean[] = [];
+      const tool = setProjectTool(bridge, (result) => switches.push(result.project.cycleOn));
+
+      const said = await tool.run({ ...NOTHING, cycle_start_bar: 2, cycle_end_bar: 2, cycle: "unchanged", ...beats });
+
+      expect(said).toMatch(/; Cycle off → on\.$/);
+      expect(switches).toEqual([true]);
+    }
+  });
+
+  it("keeps the cycle off when its bars are given with cycle \"off\"", async () => {
+    const bridge = createFakeBridge({ ...emptyProject, cycleOn: false });
+    const switches: boolean[] = [];
+    const tool = setProjectTool(bridge, (result) => switches.push(result.project.cycleOn));
+
+    const said = await tool.run({ ...NOTHING, cycle_start_bar: 2, cycle_end_bar: 2, cycle: "off" });
+
+    expect(said).not.toContain("Cycle off → on");
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ cycleStartBar: 2, cycleEndBar: 2, cycleOn: false })]);
+    expect(switches).toEqual([false]);
+  });
+
   it("leaves the cycle as it is with cycle \"unchanged\"", async () => {
     const bridge = createFakeBridge();
     const tool = setProjectTool(bridge, () => {});
@@ -312,6 +337,11 @@ describe("the set_project tool", () => {
     expect(setProject).not.toMatch(/loop/i);
     expect(readRegion).toContain("time signature and cycle");
     expect(readRegion).not.toMatch(/loop/i);
+  });
+
+  it("says that giving the cycle's bars turns the cycle on unless cycle is \"off\"", () => {
+    const { properties } = setProjectTool(createFakeBridge(), () => {}).spec.inputSchema as { properties: { cycle: { description: string } } };
+    expect(properties.cycle.description).toContain(`Giving the cycle's bars (with or without its beats) turns the cycle on as well, unless this is "off".`);
   });
 
   it("has a schema strict tool use accepts", () => {

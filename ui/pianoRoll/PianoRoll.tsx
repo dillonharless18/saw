@@ -331,7 +331,7 @@ export function PianoRoll({
   }
 
   function setCycle({ startTick, endTick }: TickRange) {
-    if (!sameTickRange({ startTick, endTick }, project.cycleRange)) onEdit({ type: "setCycle", startTick, endTick });
+    if (!project.cycleOn || !sameTickRange({ startTick, endTick }, project.cycleRange)) onEdit({ type: "setCycle", startTick, endTick });
     else setCycleDrag(null);
   }
 

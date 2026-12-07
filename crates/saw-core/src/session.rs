@@ -1667,6 +1667,7 @@ impl Session {
 
     fn edit_closing_for(&mut self, commands: Vec<Command>, why_it_closes: WhySetAside) -> Result<Vec<NoteRef>, CommandError> {
         self.end_drag();
+        let commands = self.project.with_the_cycle_on_when_its_range_is_set(commands);
         let closes = self.closes_the_proposal(Some(commands.as_slice()), why_it_closes);
         self.take_step(closes, |history, project| history.apply(project, commands))
     }
@@ -1729,7 +1730,8 @@ impl Session {
         let tempo = settings.tempo_bpm.map(|bpm| Command::SetTempo { bpm });
         let key = settings.key.map(|change| Command::SetKey { key: change.key() });
         let master = settings.master_volume.map(|percent| Command::SetMasterVolume { percent });
-        Ok([length, cycle, cycling, tempo, key, master].into_iter().flatten().collect())
+        let commands = [length, cycle, cycling, tempo, key, master].into_iter().flatten().collect();
+        Ok(self.project.with_the_cycle_on_when_its_range_is_set(commands))
     }
 
     fn cycle_command(&self, cycle: CycleAsked, length_bars: u32) -> Result<Command, SettingsError> {

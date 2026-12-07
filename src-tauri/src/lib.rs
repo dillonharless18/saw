@@ -1627,6 +1627,18 @@ mod tests {
     }
 
     #[test]
+    fn the_pages_cycle_range_with_the_cycle_off_turns_it_on_and_loads_the_engine_cycling() {
+        let mut session = demo_session();
+        session.edit(vec![edit(r#"{"type":"setCycling","on":false}"#).unwrap()]).unwrap();
+
+        session.edit(vec![edit(r#"{"type":"setCycle","startTick":0,"endTick":3840}"#).unwrap()]).unwrap();
+
+        let rate = 48_000;
+        assert!(ProjectView::of(&session).cycle_on);
+        assert_eq!(sequence_of(&session, rate), Sequence::from_project_cycling(&session.audible(), rate, &[], Cycling::On));
+    }
+
+    #[test]
     fn the_pages_words_for_a_project_are_the_ones_written_here() {
         let project = page_json(ProjectView::of(&demo_session()));
         assert_eq!(

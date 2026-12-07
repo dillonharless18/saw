@@ -1690,6 +1690,15 @@ impl Project {
         Ok((Vec::new(), inverse))
     }
 
+    pub(crate) fn with_the_cycle_on_when_its_range_is_set(&self, mut commands: Vec<Command>) -> Vec<Command> {
+        let sets_the_range = commands.iter().any(|c| matches!(c, Command::SetLoop { .. }));
+        let names_the_switch = commands.iter().any(|c| matches!(c, Command::SetCycling { .. }));
+        if sets_the_range && !names_the_switch && !self.cycling.is_on() {
+            commands.push(Command::SetCycling { cycling: Cycling::On });
+        }
+        commands
+    }
+
     fn set_cycling(&mut self, cycling: Cycling) -> Command {
         let was = std::mem::replace(&mut self.cycling, cycling);
         Command::SetCycling { cycling: was }

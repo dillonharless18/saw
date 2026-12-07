@@ -281,8 +281,8 @@ const fullHeightFill = (colour: Colour, range: TickRange, vp: Viewport): Fill =>
   return { colour, rect: { x, y: 0, width, height: vp.height } };
 };
 
-export function cycleFill(cycle: TickRange, on: boolean, vp: Viewport): Fill {
-  return fullHeightFill(on ? "cycleRegion" : "cycleRegionOff", cycle, vp);
+export function cycleFill(cycle: TickRange, cycleOn: boolean, vp: Viewport): Fill {
+  return fullHeightFill(cycleOn ? "cycleRegion" : "cycleRegionOff", cycle, vp);
 }
 
 export function gapFills(gaps: readonly TickRange[], vp: Viewport): Fill[] {

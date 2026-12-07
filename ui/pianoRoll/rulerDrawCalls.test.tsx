@@ -96,8 +96,8 @@ describe("the ruler's drawing calls", () => {
 
   it("draws the cycle in the usual colours when it is on", () => {
     const frame = drawRuler({ viewport: view(0, bars(2)) });
-    expect(frame).toContain("fillStyle = cycle-region");
-    expect(frame).toContain("fillStyle = accent");
+    expect(frame[frame.indexOf("fillStyle = cycle-region") + 1]).toBe("fillRect(96, 0, 384, 22)");
+    expect(frame[frame.indexOf("fillStyle = accent") + 1]).toBe("fillRect(96, 19, 384, 3)");
     expect(frame).not.toContain("fillStyle = cycle-region-off");
     expect(frame).not.toContain("fillStyle = cycle-bar-off");
   });

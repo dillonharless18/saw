@@ -7,6 +7,8 @@ const LABEL_INSET = 4;
 const LABEL_TOP = 3;
 const PLAYHEAD_MARKER_HALF_WIDTH = 5;
 const PLAYHEAD_MARKER_HEIGHT = 8;
+const CYCLE_COLOURS_ON = { shade: "cycleRegion", bar: "accent" } as const;
+const CYCLE_COLOURS_OFF = { shade: "cycleRegionOff", bar: "cycleBarOff" } as const;
 
 export type RulerColour = "surface" | "cycleRegion" | "cycleRegionOff" | "accent" | "cycleBarOff" | "textMuted" | "gridBarLine" | "playhead";
 
@@ -68,9 +70,6 @@ function playheadMarker(x: number): Triangle {
     { x, y: RULER_HEIGHT },
   ];
 }
-
-const CYCLE_COLOURS_ON = { shade: "cycleRegion", bar: "accent" } as const;
-const CYCLE_COLOURS_OFF = { shade: "cycleRegionOff", bar: "cycleBarOff" } as const;
 
 export function rulerPicture({ viewport, gutter, meter, playheadTick, cycle, cycleOn }: RulerScene): RulerPicture {
   const colours = cycleOn ? CYCLE_COLOURS_ON : CYCLE_COLOURS_OFF;

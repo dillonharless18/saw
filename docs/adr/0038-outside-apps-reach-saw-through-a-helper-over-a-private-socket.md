@@ -49,6 +49,15 @@ the model should be told which, in words, rather than see a broken tool.
   line naming the project now open, and a change is refused once with
   that line, so nothing meant for the earlier project lands in this one.
 
+- **The user lets each app in** (plan decisions 14 to 16, mcp-native 09).
+  The switch lets apps reach SAW; the first tool call of an app SAW has
+  not been allowed to let in asks the user, by the name the app
+  announces. That name is a label, not proof of who the app is: the
+  switch and the user's yes are the lock. The tool list and the
+  instructions stay open, since they carry nothing of the project. The
+  apps allowed are kept in `settings.json` and listed in the Edit menu,
+  where choosing one takes its permission back.
+
 ## Consequences
 
 - Windows is not built. `tokio` has named pipes

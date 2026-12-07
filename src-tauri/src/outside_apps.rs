@@ -12,6 +12,10 @@ use crate::settings::{AppSettings, change_settings_in, settings_file, settings_i
 use crate::where_saved::WhereSaved;
 use crate::{AppState, PageEditor, menus};
 
+mod allowed;
+
+pub(crate) use allowed::{take_back, taken_back};
+
 pub(crate) const MENU_ID: &str = "letAiAppsConnect";
 const MENU_TEXT: &str = "Let AI Apps Connect";
 const EDIT_MENU_TITLE: &str = "Edit";
@@ -64,7 +68,7 @@ fn keep_switch_for_the_next_launch(app: &AppHandle, on: bool) {
 pub(crate) fn add_switch(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {
     let item = CheckMenuItem::with_id(app, MENU_ID, MENU_TEXT, true, switch_on_disk(app), None::<&str>)?;
     if let Some(edit) = menus::submenu_titled(menu, EDIT_MENU_TITLE)? {
-        edit.append(&item)?;
+        edit.append_items(&[&item, &allowed::allowed_submenu(app)?])?;
     }
     Ok(())
 }
@@ -84,6 +88,7 @@ pub(crate) fn switch_chosen(app: &AppHandle) {
 }
 
 pub(crate) fn start_as_kept(app: &AppHandle) {
+    allowed::start_asking(app);
     refresh_helper_link();
     if switch_on_disk(app) && !listening_as_switched(app, true) && let Some(item) = switch_item(app) {
         let _ = item.set_checked(false);
@@ -109,9 +114,10 @@ fn started(app: &AppHandle, state: &AppState) -> Option<Listening> {
         return None;
     };
     let open = Arc::new(OpenProject::of(state));
+    let keeper = app.state::<allowed::Keeper>().inner().clone();
     let app = app.clone();
     let serve_one = move |stream| {
-        let saw = SawMcp::over(Arc::clone(&open)).seeing(PageEditor::of(&app));
+        let saw = SawMcp::over(Arc::clone(&open)).seeing(PageEditor::of(&app)).guarded_by(keeper.clone());
         async move {
             if let Ok(running) = serve(saw, stream).await {
                 let _ = running.waiting().await;

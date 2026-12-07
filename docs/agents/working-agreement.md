@@ -16,7 +16,7 @@ The definition of done: every acceptance criterion is met by a passing test, or 
 
 ## Claude's version
 
-Anything the user can do by hand, the in-app Claude can also do. It is built in the same ticket, never later. That means a tool or a tool operation, guidance in the system prompt, and tests. Three things are exempt: play, stop and the playhead; undo and redo; and saving, opening or creating projects.
+Anything the user can do by hand, the in-app Claude can also do. It is built in the same ticket, never later. That means a tool or a tool operation, guidance in the system prompt, and tests. Four things are exempt: play, stop and the playhead; undo and redo; saving, opening or creating projects; and letting outside AI apps in, which is the on-switch, each app's permission and the Connect page. Granting or taking back that access is the user's alone, so SAW's assistant cannot let apps in (mcp-native plan C3).
 
 A tool whose call changes the project at once, with no proposal in between, is strict; the others are not (ADR 31). Anthropic's API compiles the strict tools into one grammar only within limits. Across the strict tools together:
 

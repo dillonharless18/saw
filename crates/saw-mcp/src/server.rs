@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
@@ -13,9 +14,11 @@ use saw_core::{Proposer, Session};
 use serde_json::Value;
 
 use crate::answers::{Asked, answering, asking_app};
+use crate::doorkeeper::{Gate, NoGate};
 use crate::editor::{Editor, NoEditor, shown_in_words};
 use crate::instructions::INSTRUCTIONS;
 use crate::opened::{Asks, Opened, another_project_opened, headed, heading};
+use crate::permission::Connection;
 use crate::tools::{Answered, Answers, tools};
 
 pub const VERSIONS: [ProtocolVersion; 2] = [ProtocolVersion::V_2025_11_25, ProtocolVersion::V_2026_07_28];
@@ -59,24 +62,52 @@ impl<T: OpenSession> OpenSession for Arc<T> {
     }
 }
 
-pub struct SawMcp<S, E = NoEditor> {
+pub struct SawMcp<S, E = NoEditor, G: Gate = NoGate> {
     open: S,
     editor: E,
+    visit: Visit<G>,
     last_opened: Mutex<Option<u64>>,
+}
+
+struct Visit<G: Gate> {
+    gate: G,
+    connection: Connection,
+}
+
+static NEXT_CONNECTION: AtomicU64 = AtomicU64::new(1);
+
+impl<G: Gate> Visit<G> {
+    fn knock(&self, app: &str) -> Result<(), String> {
+        self.gate.knock(self.connection, app)
+    }
+}
+
+impl<G: Gate> Drop for Visit<G> {
+    fn drop(&mut self) {
+        self.gate.left(self.connection);
+    }
 }
 
 impl<S: OpenSession> SawMcp<S> {
     pub fn over(open: S) -> Self {
-        SawMcp { open, editor: NoEditor, last_opened: Mutex::default() }
+        let visit = Visit { gate: NoGate, connection: NEXT_CONNECTION.fetch_add(1, Ordering::Relaxed) };
+        SawMcp { open, editor: NoEditor, visit, last_opened: Mutex::default() }
     }
 }
 
-impl<S: OpenSession, E: Editor> SawMcp<S, E> {
-    pub fn seeing<Seeing: Editor>(self, editor: Seeing) -> SawMcp<S, Seeing> {
-        SawMcp { open: self.open, editor, last_opened: self.last_opened }
+impl<S: OpenSession, E: Editor, G: Gate> SawMcp<S, E, G> {
+    pub fn seeing<Seeing: Editor>(self, editor: Seeing) -> SawMcp<S, Seeing, G> {
+        SawMcp { open: self.open, editor, visit: self.visit, last_opened: self.last_opened }
     }
 
-    async fn answered(&self, tool: &str, fields: &Value, by: &Proposer) -> Answered {
+    pub fn guarded_by<Guard: Gate>(self, gate: Guard) -> SawMcp<S, E, Guard> {
+        let visit = Visit { gate, connection: self.visit.connection };
+        SawMcp { open: self.open, editor: self.editor, visit, last_opened: self.last_opened }
+    }
+
+    async fn answered(&self, tool: &str, fields: &Value, app: String) -> Answered {
+        self.visit.knock(&app)?;
+        let by = &Proposer::App(app);
         let saw_tool = answering(tool)?;
         let seen = if (saw_tool.sees)(fields) { Some(self.editor.seen().await?) } else { None };
         let heading = heading(self.another_project_opened(), asks(saw_tool.answers))?;
@@ -124,7 +155,7 @@ fn result_of(answered: Answered) -> CallToolResult {
     }
 }
 
-impl<S: OpenSession, E: Editor> ServerHandler for SawMcp<S, E> {
+impl<S: OpenSession, E: Editor, G: Gate> ServerHandler for SawMcp<S, E, G> {
     fn get_info(&self) -> ServerConfig {
         saw_info()
     }
@@ -139,15 +170,16 @@ impl<S: OpenSession, E: Editor> ServerHandler for SawMcp<S, E> {
 
     async fn call_tool(&self, request: CallToolRequestParams, context: RequestContext<RoleServer>) -> Result<CallToolResponse, ErrorData> {
         let fields = Value::Object(request.arguments.unwrap_or_default());
-        let by = asking_app(context.client_info().map(|app| app.name));
-        Ok(result_of(self.answered(&request.name, &fields, &by).await).into())
+        let app = asking_app(context.client_info().map(|app| app.name));
+        Ok(result_of(self.answered(&request.name, &fields, app).await).into())
     }
 }
 
-pub async fn serve<S, Ed, T, E, A>(saw: SawMcp<S, Ed>, connection: T) -> Result<RunningService<RoleServer, SawMcp<S, Ed>>, Box<ServerInitializeError>>
+pub async fn serve<S, Ed, G, T, E, A>(saw: SawMcp<S, Ed, G>, connection: T) -> Result<RunningService<RoleServer, SawMcp<S, Ed, G>>, Box<ServerInitializeError>>
 where
     S: OpenSession,
     Ed: Editor,
+    G: Gate,
     T: IntoTransport<RoleServer, E, A>,
     E: std::error::Error + Send + Sync + 'static,
 {

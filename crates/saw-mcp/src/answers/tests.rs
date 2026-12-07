@@ -154,7 +154,7 @@ fn the_last_bar_that_fits_is_found_by_halving() {
 
 #[test]
 fn an_app_is_known_by_the_name_it_announces_or_else_as_an_unnamed_app() {
-    assert_eq!(asking_app(Some("Cursor".to_string())), cursor());
-    assert_eq!(asking_app(Some("  ".to_string())), Proposer::App("an unnamed app".to_string()));
-    assert_eq!(asking_app(None), Proposer::App("an unnamed app".to_string()));
+    assert_eq!(asking_app(Some("Cursor".to_string())), "Cursor");
+    assert_eq!(asking_app(Some("  ".to_string())), "an unnamed app");
+    assert_eq!(asking_app(None), "an unnamed app");
 }

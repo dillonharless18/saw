@@ -64,6 +64,13 @@ wait on any of this.
   question of which project is open takes the session, then where the
   project is saved, and reads the number `replace_session` bumps while it
   holds both, so a project is never seen half replaced.
+- The permissions for outside apps (mcp-native 09) are held under the
+  doorkeeper's own lock alone, only to decide whether a call comes in
+  and to note an answer. It is let go before the user is asked, before
+  the apps allowed are written to the settings file and before the Edit
+  menu's list is rebuilt. The question is a dialog with a callback, so
+  nothing waits for the user's answer: the app's calls are answered at
+  once, telling the model SAW is waiting for the user.
 - No lock is held across a wait. Saving and opening are async commands,
   because their panels block: they never run on the main thread and never
   hold a lock while a panel is up. A save copies the project and its save

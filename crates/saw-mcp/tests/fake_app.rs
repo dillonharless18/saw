@@ -1,11 +1,12 @@
+use std::collections::BTreeSet;
 use std::future::{Future, ready};
-use std::sync::{Arc, Mutex};
-use std::time::SystemTime;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, SystemTime};
 
 use saw_core::tool_input::{Fields, ViewAsked, set_view};
 use saw_core::{Clip, Note, NoteRef, NotesWrite, PPQ, Project, Proposer, Session, TimeSignature};
 use saw_mcp::{
-    CHANGE_HELD, Editor, INSTRUCTIONS, LinesDone, NOTHING_SELECTED, NO_NOTES_SELECTED, OpenSession, Opened, SawMcp, Seen, Selected, another_project_opened, bars,
+    Answer, CHANGE_HELD, Doorkeeper, Editor, Gate, INSTRUCTIONS, LinesDone, Listed, User, asking_in_words, not_let_in_words, NOTHING_SELECTED, NO_NOTES_SELECTED, OpenSession, Opened, SawMcp, Seen, Selected, another_project_opened, bars,
     overview, proposals, serve,
 };
 use serde_json::{Value, json};
@@ -64,7 +65,7 @@ impl FakeApp {
         FakeApp::connect_seeing(version, name, SawMcp::over(session)).await
     }
 
-    async fn connect_seeing<S: OpenSession, E: Editor>(version: Version, name: &'static str, saw: SawMcp<S, E>) -> FakeApp {
+    async fn connect_seeing<S: OpenSession, E: Editor, G: Gate>(version: Version, name: &'static str, saw: SawMcp<S, E, G>) -> FakeApp {
         let (app_end, saw_end) = tokio::io::duplex(ROOM_FOR_A_LONG_READ);
         tokio::spawn(async move {
             if let Ok(running) = serve(saw, saw_end).await {
@@ -860,4 +861,229 @@ async fn over_2025_11_25_another_project_opened_while_the_window_answers_holds_t
 #[tokio::test]
 async fn over_2026_07_28_another_project_opened_while_the_window_answers_holds_the_change() {
     another_project_opened_while_the_window_answers_holds_the_change(Version::Stateless).await;
+}
+
+#[derive(Default)]
+struct Asking {
+    questions: Mutex<Vec<(String, Answer)>>,
+    asked: Mutex<Vec<String>>,
+    kept: Mutex<Vec<BTreeSet<String>>>,
+    shown: Mutex<Vec<Vec<Listed>>>,
+    keeper: OnceLock<Doorkeeper<FakeUser>>,
+}
+
+#[derive(Clone, Default)]
+struct FakeUser(Arc<Asking>);
+
+impl FakeUser {
+    fn keeper(&self) -> &Doorkeeper<FakeUser> {
+        self.0.keeper.get().expect("the doorkeeper is set before any app connects")
+    }
+
+    fn answer(&self, yes: bool) {
+        let (_, answer) = self.0.questions.lock().unwrap().remove(0);
+        answer(yes);
+    }
+
+    fn asked(&self) -> Vec<String> {
+        self.0.asked.lock().unwrap().clone()
+    }
+
+    fn last_shown(&self) -> Option<Vec<Listed>> {
+        self.0.shown.lock().unwrap().last().cloned()
+    }
+
+    fn last_kept(&self) -> Option<BTreeSet<String>> {
+        self.0.kept.lock().unwrap().last().cloned()
+    }
+}
+
+impl User for FakeUser {
+    fn ask(&self, app: &str, answer: Answer) {
+        let _no_lock_held = self.keeper().listed();
+        self.0.asked.lock().unwrap().push(app.to_string());
+        self.0.questions.lock().unwrap().push((app.to_string(), answer));
+    }
+
+    fn keep(&self, allowed: &BTreeSet<String>) {
+        let _no_lock_held = self.keeper().listed();
+        self.0.kept.lock().unwrap().push(allowed.clone());
+    }
+
+    fn show(&self, listed: &[Listed]) {
+        let _no_lock_held = self.keeper().listed();
+        self.0.shown.lock().unwrap().push(listed.to_vec());
+    }
+}
+
+fn saw_asking(allowed: &[&str]) -> FakeUser {
+    let user = FakeUser::default();
+    let keeper = Doorkeeper::allowing(allowed.iter().map(|app| app.to_string()), user.clone());
+    let _ = user.0.keeper.set(keeper);
+    user
+}
+
+async fn knocking(version: Version, name: &'static str, user: &FakeUser) -> FakeApp {
+    let saw = SawMcp::over(Arc::new(Mutex::new(test_session()))).guarded_by(user.keeper().clone());
+    let mut app = FakeApp::connect_seeing(version, name, saw).await;
+    app.open().await;
+    app
+}
+
+fn overview_for(name: &str) -> (String, bool) {
+    (overview(&test_session(), &app(name)), false)
+}
+
+fn waiting(name: &str) -> (String, bool) {
+    (asking_in_words(name), true)
+}
+
+fn listed(name: &str, connected: bool) -> Listed {
+    Listed { name: name.to_string(), connected }
+}
+
+async fn within_a_second<T>(answering: impl Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(1), answering).await.expect("SAW answers without waiting for the user")
+}
+
+async fn a_new_apps_first_call_asks_the_user_and_its_calls_wait_until_the_user_answers(version: Version) {
+    let user = saw_asking(&[]);
+    let mut cursor = knocking(version, "Cursor", &user).await;
+
+    assert_eq!(cursor.call("project_overview", json!({})).await, waiting("Cursor"));
+    assert_eq!(user.asked(), ["Cursor"]);
+    assert_eq!(cursor.call("write_notes", json!({ "track": "Synth", "start_bar": 2, "end_bar": 2, "notes": "2.1.000 C5 1/4 v100" })).await, waiting("Cursor"));
+    assert_eq!(user.asked(), ["Cursor"], "asked once");
+
+    user.answer(true);
+
+    assert_eq!(cursor.call("project_overview", json!({})).await, overview_for("Cursor"));
+    assert_eq!(user.last_kept(), Some(BTreeSet::from(["Cursor".to_string()])));
+}
+
+async fn no_refuses_the_app_and_it_is_asked_again_next_time(version: Version) {
+    let user = saw_asking(&[]);
+    let mut cursor = knocking(version, "Cursor", &user).await;
+    cursor.call("project_overview", json!({})).await;
+
+    user.answer(false);
+
+    assert_eq!(cursor.call("project_overview", json!({})).await, (not_let_in_words("Cursor"), true));
+    assert_eq!(user.asked(), ["Cursor"]);
+    assert_eq!(user.last_kept(), None);
+    let mut next_time = knocking(version, "Cursor", &user).await;
+    assert_eq!(next_time.call("project_overview", json!({})).await, waiting("Cursor"));
+    assert_eq!(user.asked(), ["Cursor", "Cursor"]);
+}
+
+async fn an_allowed_app_connects_later_without_a_prompt(version: Version) {
+    let user = saw_asking(&["Cursor"]);
+    let mut cursor = knocking(version, "Cursor", &user).await;
+
+    assert_eq!(cursor.call("project_overview", json!({})).await, overview_for("Cursor"));
+    assert!(user.asked().is_empty());
+    assert_eq!(user.last_shown(), Some(vec![listed("Cursor", true)]));
+}
+
+async fn taking_permission_back_makes_the_app_be_asked_again(version: Version) {
+    let user = saw_asking(&["Cursor"]);
+    let mut cursor = knocking(version, "Cursor", &user).await;
+    cursor.call("project_overview", json!({})).await;
+
+    user.keeper().take_back("Cursor");
+
+    assert_eq!(user.last_kept(), Some(BTreeSet::new()));
+    assert_eq!(user.last_shown(), Some(vec![]));
+    assert_eq!(cursor.call("project_overview", json!({})).await, waiting("Cursor"));
+    assert_eq!(user.asked(), ["Cursor"]);
+}
+
+async fn no_lock_is_held_while_the_prompt_waits(version: Version) {
+    let user = saw_asking(&["Zed"]);
+    let mut cursor = knocking(version, "Cursor", &user).await;
+    let mut zed = knocking(version, "Zed", &user).await;
+
+    within_a_second(cursor.call("project_overview", json!({}))).await;
+
+    assert_eq!(within_a_second(zed.call("project_overview", json!({}))).await, overview_for("Zed"));
+    assert_eq!(within_a_second(cursor.call("project_overview", json!({}))).await, waiting("Cursor"));
+    user.keeper().take_back("Zed");
+    assert_eq!(user.keeper().listed(), []);
+}
+
+async fn the_list_shows_an_app_connected_until_its_connection_ends(version: Version) {
+    let user = saw_asking(&["Cursor"]);
+    let mut cursor = knocking(version, "Cursor", &user).await;
+    cursor.call("project_overview", json!({})).await;
+    assert_eq!(user.keeper().listed(), [listed("Cursor", true)]);
+
+    drop(cursor);
+
+    within_a_second(async {
+        while user.keeper().listed() != [listed("Cursor", false)] {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    assert_eq!(user.last_shown(), Some(vec![listed("Cursor", false)]));
+}
+
+#[tokio::test]
+async fn over_2025_11_25_a_new_apps_first_call_asks_the_user_and_its_calls_wait_until_the_user_answers() {
+    a_new_apps_first_call_asks_the_user_and_its_calls_wait_until_the_user_answers(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_a_new_apps_first_call_asks_the_user_and_its_calls_wait_until_the_user_answers() {
+    a_new_apps_first_call_asks_the_user_and_its_calls_wait_until_the_user_answers(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_no_refuses_the_app_and_it_is_asked_again_next_time() {
+    no_refuses_the_app_and_it_is_asked_again_next_time(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_no_refuses_the_app_and_it_is_asked_again_next_time() {
+    no_refuses_the_app_and_it_is_asked_again_next_time(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_an_allowed_app_connects_later_without_a_prompt() {
+    an_allowed_app_connects_later_without_a_prompt(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_an_allowed_app_connects_later_without_a_prompt() {
+    an_allowed_app_connects_later_without_a_prompt(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_taking_permission_back_makes_the_app_be_asked_again() {
+    taking_permission_back_makes_the_app_be_asked_again(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_taking_permission_back_makes_the_app_be_asked_again() {
+    taking_permission_back_makes_the_app_be_asked_again(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_no_lock_is_held_while_the_prompt_waits() {
+    no_lock_is_held_while_the_prompt_waits(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_no_lock_is_held_while_the_prompt_waits() {
+    no_lock_is_held_while_the_prompt_waits(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_the_list_shows_an_app_connected_until_its_connection_ends() {
+    the_list_shows_an_app_connected_until_its_connection_ends(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_the_list_shows_an_app_connected_until_its_connection_ends() {
+    the_list_shows_an_app_connected_until_its_connection_ends(Version::Stateless).await;
 }

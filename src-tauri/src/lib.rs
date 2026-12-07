@@ -899,6 +899,7 @@ enum MenuChoice<'a> {
     FileItem(&'a str),
     AskingSwitch,
     OutsideAppsSwitch,
+    TakeBackAiApp(&'a str),
     NotOurs,
 }
 
@@ -911,6 +912,8 @@ fn menu_choice(id: &str) -> MenuChoice<'_> {
         MenuChoice::AskingSwitch
     } else if id == outside_apps::MENU_ID {
         MenuChoice::OutsideAppsSwitch
+    } else if let Some(app) = outside_apps::taken_back(id) {
+        MenuChoice::TakeBackAiApp(app)
     } else {
         MenuChoice::NotOurs
     }
@@ -922,6 +925,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         MenuChoice::FileItem(id) => files::file_item_chosen(app, id),
         MenuChoice::AskingSwitch => asking::asking_item_chosen(app),
         MenuChoice::OutsideAppsSwitch => outside_apps::switch_chosen(app),
+        MenuChoice::TakeBackAiApp(name) => outside_apps::take_back(app, name),
         MenuChoice::NotOurs => {}
     }
 }
@@ -2003,6 +2007,7 @@ mod tests {
         }
         assert_eq!(menu_choice("askBeforeDiscardingAProposal"), MenuChoice::AskingSwitch);
         assert_eq!(menu_choice("letAiAppsConnect"), MenuChoice::OutsideAppsSwitch);
+        assert_eq!(menu_choice("takeBackAiApp:Cursor"), MenuChoice::TakeBackAiApp("Cursor"));
         assert_eq!(menu_choice("about"), MenuChoice::NotOurs);
         assert_eq!(menu_choice(""), MenuChoice::NotOurs);
     }

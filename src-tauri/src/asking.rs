@@ -127,7 +127,7 @@ mod tests {
 
         save_asking_to(&file, false).unwrap();
         assert!(!asking_in(&file));
-        assert_eq!(fs::read_to_string(&file).unwrap(), r#"{"askBeforeDiscardingAProposal":false,"letAiAppsConnect":false}"#);
+        assert_eq!(fs::read_to_string(&file).unwrap(), r#"{"askBeforeDiscardingAProposal":false,"letAiAppsConnect":false,"allowedAiApps":[]}"#);
 
         save_asking_to(&file, true).unwrap();
         assert!(asking_in(&file));

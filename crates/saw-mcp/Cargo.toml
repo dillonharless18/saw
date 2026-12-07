@@ -10,4 +10,4 @@ saw-core = { path = "../saw-core" }
 serde_json = "1.0.154"
 
 [dev-dependencies]
-tokio = { version = "1.54.1", features = ["io-util", "macros", "rt"] }
+tokio = { version = "1.54.1", features = ["io-util", "macros", "rt", "time"] }

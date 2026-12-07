@@ -17,11 +17,13 @@ pub(crate) struct AppSettings {
     pub(crate) ask_before_discarding_a_proposal: bool,
     #[serde(default)]
     pub(crate) let_ai_apps_connect: bool,
+    #[serde(default)]
+    pub(crate) allowed_ai_apps: Vec<String>,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        AppSettings { ask_before_discarding_a_proposal: ASKING_BY_DEFAULT, let_ai_apps_connect: AI_APPS_CONNECT_BY_DEFAULT }
+        AppSettings { ask_before_discarding_a_proposal: ASKING_BY_DEFAULT, let_ai_apps_connect: AI_APPS_CONNECT_BY_DEFAULT, allowed_ai_apps: Vec::new() }
     }
 }
 
@@ -78,7 +80,17 @@ mod tests {
         change_settings_in(&file, |settings| settings.let_ai_apps_connect = true).unwrap();
         change_settings_in(&file, |settings| settings.ask_before_discarding_a_proposal = false).unwrap();
 
-        assert_eq!(settings_in(&file), AppSettings { ask_before_discarding_a_proposal: false, let_ai_apps_connect: true });
+        assert_eq!(settings_in(&file), AppSettings { ask_before_discarding_a_proposal: false, let_ai_apps_connect: true, allowed_ai_apps: Vec::new() });
+    }
+
+    #[test]
+    fn the_apps_allowed_are_kept_and_a_file_from_before_allows_none() {
+        let file = settings_file_in(&scratch("allowed"));
+
+        change_settings_in(&file, |settings| settings.allowed_ai_apps = vec!["Cursor".to_string(), "Zed".to_string()]).unwrap();
+
+        assert_eq!(settings_in(&file).allowed_ai_apps, ["Cursor", "Zed"]);
+        assert!(settings_from(r#"{"letAiAppsConnect": true}"#).allowed_ai_apps.is_empty());
     }
 
     #[test]

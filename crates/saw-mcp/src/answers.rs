@@ -37,9 +37,8 @@ pub fn answer(session: &mut Session, asked: &Asked) -> Result<String, String> {
     }
 }
 
-pub fn asking_app(announced: Option<String>) -> Proposer {
-    let name = announced.filter(|name| !name.trim().is_empty());
-    Proposer::App(name.unwrap_or_else(|| AN_UNNAMED_APP.to_string()))
+pub fn asking_app(announced: Option<String>) -> String {
+    announced.filter(|name| !name.trim().is_empty()).unwrap_or_else(|| AN_UNNAMED_APP.to_string())
 }
 
 fn no_such_tool(tool: &str) -> String {

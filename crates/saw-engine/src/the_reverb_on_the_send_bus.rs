@@ -225,7 +225,6 @@ fn changing_size_or_mix_while_playing_allocates_nothing_on_the_audio_thread() {
     }
 }
 
-
 #[test]
 fn a_tracks_reverb_send_in_the_project_is_what_its_strip_sends() {
     let (mut p, track) = a_snare_at(0);

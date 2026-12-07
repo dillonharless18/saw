@@ -345,7 +345,7 @@ describe("what Claude can do to the project", () => {
       "The reverb is one shared room that every track can be sent to, and each track's send, set_send's amount from 0 (none, where every track starts) to 100, decides how much of that track is in it",
     );
     expect(SYSTEM_PROMPT).toContain('"more reverb on the snare" means a higher send on the snare');
-    expect(SYSTEM_PROMPT).toContain("Never turn a send up unless the user asks for reverb, or for a mix that calls for it.");
+    expect(SYSTEM_PROMPT).toContain("Never turn a send up unasked: only when the user asks for reverb on a track.");
     expect(SYSTEM_PROMPT).toContain("Like a pan, a send is an undo step with a card, not mix_track's.");
     expect(SYSTEM_PROMPT).toContain("The track list gives a track's reverb send when it is not 0.");
   });

@@ -112,9 +112,17 @@ const GLIDE_AT_REST_MS = 50;
 const FAKE_TICKS_PER_BAR = 3_840;
 
 function liveSettingOn(project: ProjectView, setting: LiveSetting): Partial<ProjectView> {
-  if (setting.type === "masterVolume") return { masterVolume: setting.percent };
-  const moved = setting.type === "trackPan" ? { pan: setting.pan } : { reverbSend: setting.send };
-  return { tracks: project.tracks.map((track) => (track.id === setting.trackId ? { ...track, ...moved } : track)) };
+  const onTrack = (trackId: number, moved: Partial<TrackView>) => ({
+    tracks: project.tracks.map((track) => (track.id === trackId ? { ...track, ...moved } : track)),
+  });
+  switch (setting.type) {
+    case "masterVolume":
+      return { masterVolume: setting.percent };
+    case "trackPan":
+      return onTrack(setting.trackId, { pan: setting.pan });
+    case "trackSend":
+      return onTrack(setting.trackId, { reverbSend: setting.send });
+  }
 }
 
 export function track(id: number, name: string, settings: Partial<TrackView> = {}): TrackView {

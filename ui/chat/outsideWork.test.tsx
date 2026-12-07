@@ -98,6 +98,21 @@ describe("an outside app's proposal", () => {
     expect(screen.getAllByText("From Cursor")).toHaveLength(1);
   });
 
+  it("brought back by the app shows under From <app>, and the old card reads Brought back below", async () => {
+    const { bridge, user } = await renderApp();
+    const old = await cursorProposes(bridge);
+    await user.click(within(old).getByRole("button", { name: "Reject" }));
+    await within(old).findByText("Rejected");
+
+    await act(() => bridge.outsideBringsBack(CURSOR, 1));
+
+    expect(await within(old).findByText("Brought back below")).toBeTruthy();
+    const live = proposalCards().at(-1) as HTMLElement;
+    expect(live).not.toBe(old);
+    expect(entryHolding(live).textContent).toContain("From Cursor");
+    expect(within(live).getByRole("button", { name: "Accept" })).toBeTruthy();
+  });
+
   it("scrolls the chat to its card when the user has scrolled up", async () => {
     const { bridge } = await renderApp([says("A first answer.")]);
     const list = document.querySelector<HTMLElement>(".chat-messages") as HTMLElement;

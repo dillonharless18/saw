@@ -119,18 +119,22 @@ impl<S: OpenSession, E: Editor, G: Gate> SawMcp<S, E, G> {
     async fn answered_now(&self, answers: Answers, asked: &Asked<'_>) -> Answered {
         match answers {
             Answers::Reads(answer) => self.open.look(|session| answer(session, asked))?,
-            Answers::Changes(answer) => {
-                let (answered, work) = self.open.change(|session| worked_on(session, asked, answer))?;
-                if let (Ok(_), Some(work)) = (&answered, work) {
-                    self.editor.worked(work);
-                }
-                answered
-            }
+            Answers::Changes(answer) => self.open.change(|session| self.worked_on(session, asked, answer))?,
             Answers::Shows(change) => {
                 let change = change(asked)?;
                 Ok(shown_in_words(&self.editor.show(change).await?))
             }
         }
+    }
+
+    fn worked_on(&self, session: &mut Session, asked: &Asked, answer: fn(&mut Session, &Asked) -> Answered) -> Answered {
+        let mark = session.work_mark();
+        let answered = answer(session, asked);
+        if let Some(app) = asked.by.app_name() {
+            let work = OutsideWork { brought_back_from: brought_back_from(asked, &answered), ..session.outside_work_since(&mark, app) };
+            self.editor.worked(work, session);
+        }
+        answered
     }
 
     fn another_project_opened(&self) -> Option<String> {
@@ -140,13 +144,6 @@ impl<S: OpenSession, E: Editor, G: Gate> SawMcp<S, E, G> {
         *last = Some(opened.number);
         notice
     }
-}
-
-fn worked_on(session: &mut Session, asked: &Asked, answer: fn(&mut Session, &Asked) -> Answered) -> (Answered, Option<OutsideWork>) {
-    let mark = session.work_mark();
-    let answered = answer(session, asked);
-    let work = asked.by.app_name().map(|app| OutsideWork { brought_back_from: brought_back_from(asked), ..session.outside_work_since(&mark, app) });
-    (answered, work)
 }
 
 pub fn saw_info() -> ServerConfig {

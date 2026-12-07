@@ -148,8 +148,8 @@ fn id_asked(fields: &Value) -> Option<u32> {
     fields.get("id")?.as_u64().and_then(|id| u32::try_from(id).ok()).filter(|id| *id >= 1)
 }
 
-pub(crate) fn brought_back_from(asked: &Asked) -> Option<u32> {
-    (asked.tool == BRING_BACK).then(|| id_asked(asked.fields)).flatten()
+pub(crate) fn brought_back_from(asked: &Asked, answered: &Answered) -> Option<u32> {
+    (asked.tool == BRING_BACK && answered.is_ok()).then(|| id_asked(asked.fields)).flatten()
 }
 
 pub fn bring_back(session: &mut Session, asked: &Asked) -> Answered {

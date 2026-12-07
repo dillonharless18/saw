@@ -46,6 +46,11 @@ and canvas included, without starting the shell or the audio device.
   in view; what it did to the view; or its refusal in its own words.
   The page answers a `show` with the same `changeView` SAW's assistant's
   `set_view` uses. The fake plays the shell with `askEditor`.
+  After each change an outside app makes (mcp-native 10), the shell emits
+  `outside-work`: the app's name, the proposal it opened or brought back,
+  its settings changes with their steps, its mix lines and the project as
+  it is now. The page only listens; the fake plays the shell with
+  `outsideWrites`, `outsideSets` and `outsideBringsBack`.
 
 ## Consequences
 

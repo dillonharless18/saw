@@ -408,7 +408,7 @@ impl Editor for OpensAnotherWhileAnswering {
         ready(Ok(Vec::new()))
     }
 
-    fn worked(&self, _: OutsideWork) {}
+    fn worked(&self, _: OutsideWork, _: &Session) {}
 }
 
 async fn another_project_opened_while_the_window_answers_holds_the_change(version: Version) {
@@ -556,7 +556,7 @@ impl Editor for FakeEditor {
         ready(Ok(SHOWN.map(str::to_string).to_vec()))
     }
 
-    fn worked(&self, work: OutsideWork) {
+    fn worked(&self, work: OutsideWork, _: &Session) {
         self.worked.lock().unwrap().push(work);
     }
 }
@@ -1119,18 +1119,25 @@ async fn the_window_is_told_of_each_change_an_app_makes(version: Version) {
     cursor.call("write_notes", a_g_in_bar(3)).await;
     cursor.call("set_project", json!({ "tempo_bpm": 100 })).await;
     cursor.call("mix_track", json!({ "track": "Synth", "muted": true })).await;
+    cursor.call("change_track", json!({ "operation": "add", "name": "Bass", "sound": "bass" })).await;
+    cursor.call("change_clip", json!({ "operation": "split", "track": "Synth", "bar": 3 })).await;
     cursor.call("project_overview", json!({})).await;
     let (_, refused) = cursor.call("change_track", json!({ "operation": "rename", "track": "Nope", "name": "Lead" })).await;
 
-    let step = session.lock().unwrap().done_step_ids()[0];
+    let steps = session.lock().unwrap().done_step_ids();
+    let changes_at = |at: usize| session.lock().unwrap().app_changes()[at].changes.clone();
+    let (added, split) = (changes_at(2), changes_at(3));
     assert!(refused);
     assert_eq!(
         worked(&editor),
         [
             OutsideWork { proposal: Some(1), ..by_cursor() },
             by_cursor(),
-            OutsideWork { settings: vec![SteppedChange { step, changes: vec!["Tempo 96 → 100 bpm".to_string()] }], ..by_cursor() },
+            OutsideWork { settings: vec![SteppedChange { step: steps[0], changes: vec!["Tempo 96 → 100 bpm".to_string()] }], ..by_cursor() },
             OutsideWork { mixed: vec!["\"Synth\" muted".to_string()], ..by_cursor() },
+            OutsideWork { settings: vec![SteppedChange { step: steps[1], changes: added }], ..by_cursor() },
+            OutsideWork { settings: vec![SteppedChange { step: steps[2], changes: split }], ..by_cursor() },
+            by_cursor(),
         ]
     );
 }

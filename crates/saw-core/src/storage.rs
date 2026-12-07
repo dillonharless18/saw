@@ -1472,7 +1472,8 @@ pub struct ChatEntry {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub settings: Vec<PastSettingsChange>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub steps: Vec<String>,    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<String>,
 }
 

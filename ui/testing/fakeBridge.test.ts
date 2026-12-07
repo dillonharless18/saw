@@ -646,3 +646,34 @@ describe("the fake bridge's kept list and whether each can come back", () => {
     expect(await fake.applyCommand({ type: "setLength", bars: 8 })).toBe(notAView);
   });
 });
+
+describe("the fake's outside app", () => {
+  const write: NotesWrite = { track: "Synth", startBar: 1, endBar: 1, notes: "", variation: null, into: null, summary: "" };
+
+  it("tells the page of the proposal it opens, and of the one it brings back", async () => {
+    const fake = createFakeBridge(twoTracks);
+    const told: { proposal: number | null; broughtBackFrom: number | null }[] = [];
+    fake.onOutsideWork(({ proposal, broughtBackFrom }) => told.push({ proposal, broughtBackFrom }));
+
+    await fake.outsideWrites("Cursor", write);
+    await fake.rejectProposal();
+    await fake.outsideBringsBack("Cursor", 1);
+
+    expect(told).toEqual([
+      { proposal: 1, broughtBackFrom: null },
+      { proposal: 2, broughtBackFrom: 1 },
+    ]);
+  });
+
+  it("tells the page of a settings change with its step", async () => {
+    const fake = createFakeBridge(twoTracks);
+    const told: { app: string; settings: { step: number; changes: string[] }[] }[] = [];
+    fake.onOutsideWork(({ app, settings }) => told.push({ app, settings }));
+
+    await fake.outsideSets("Cursor", settingsAsked({ tempoBpm: 90 }));
+
+    expect(told).toHaveLength(1);
+    expect(told[0].app).toBe("Cursor");
+    expect(told[0].settings).toHaveLength(1);
+  });
+});

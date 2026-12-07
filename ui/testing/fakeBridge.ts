@@ -1222,6 +1222,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       const { project: view } = await fake.writeNotes(write);
       fake.emitOutsideWork({ ...NO_OUTSIDE_WORK, app, proposal: view.proposal?.id ?? null, project: view });
     },
+    async outsideBringsBack(app: string, from: number): Promise<void> {
+      const { project: view } = await fake.bringBack(from);
+      fake.emitOutsideWork({ ...NO_OUTSIDE_WORK, app, proposal: view.proposal?.id ?? null, broughtBackFrom: from, project: view });
+    },
     async outsideSets(app: string, settings: ProjectSettings): Promise<void> {
       const { step, changes, project: view } = await fake.setProject(settings);
       fake.emitOutsideWork({ ...NO_OUTSIDE_WORK, app, settings: [{ step, changes }], project: view });

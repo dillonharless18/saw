@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::tools::SelectedDto;
-use crate::{AppState, ProjectView, lock, refs};
+use crate::{AppState, ProjectView, refs};
 
 pub(crate) const EDITOR_ASKED: &str = "editor-asked";
 pub(crate) const OUTSIDE_WORK: &str = "outside-work";
@@ -113,6 +113,7 @@ pub(crate) fn shown_of(answer: EditorAnswer) -> Result<LinesDone, String> {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct SteppedView {
     step: u64,
     changes: Vec<String>,
@@ -176,12 +177,8 @@ impl Editor for PageEditor {
         async move { shown_of(asking.await?) }
     }
 
-    fn worked(&self, work: OutsideWork) {
-        let state = self.app.state::<AppState>();
-        let Ok(view) = lock(&state.session, "session").map(|session| OutsideWorkView::of(work, &session)) else {
-            return;
-        };
-        if let Err(error) = self.app.emit(OUTSIDE_WORK, &view) {
+    fn worked(&self, work: OutsideWork, session: &Session) {
+        if let Err(error) = self.app.emit(OUTSIDE_WORK, &OutsideWorkView::of(work, session)) {
             eprintln!("warning: SAW's window was not shown an outside app's work: {error}");
         }
     }

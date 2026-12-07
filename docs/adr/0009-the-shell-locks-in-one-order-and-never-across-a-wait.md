@@ -79,6 +79,12 @@ wait on any of this.
   the latest wins and the settings file is written by one thread. The question is a dialog with a callback, so
   nothing waits for the user's answer: the app's calls are answered at
   once, telling the model SAW is waiting for the user.
+- An outside app's change (mcp-native 10) is shown to the page under the
+  same hold of the session that made it: the server works out what the
+  app did, and the shell builds the project's view and emits
+  `outside-work` before the session is let go. Emitting does not wait for
+  the page, and holding on means the view and the proposal and step
+  numbers sent with it are from one project, never one half replaced.
 - No lock is held across a wait. Saving and opening are async commands,
   because their panels block: they never run on the main thread and never
   hold a lock while a panel is up. A save copies the project and its save

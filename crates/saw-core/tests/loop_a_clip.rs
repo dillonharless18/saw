@@ -6,7 +6,6 @@ use saw_core::{ClipChange, Session, ClipChangeError, ClipId, Command, HandStep, 
 
 const BAR_3: u64 = 2 * BAR;
 const BAR_5: u64 = 4 * BAR;
-const BAR_6: u64 = 5 * BAR;
 const BAR_11: u64 = 10 * BAR;
 const BAR_13: u64 = 12 * BAR;
 const BAR_17: u64 = 16 * BAR;
@@ -128,42 +127,6 @@ fn resizing_a_looped_clips_time_through_keeps_the_loops_span() {
 }
 
 #[test]
-fn a_clip_moved_duplicated_or_drawn_onto_repeats_is_refused_saying_unloop_first() {
-    let mut keys = verse_then_a_gap_then_chorus();
-    loop_to(&mut keys.session, keys.verse, BAR_9).unwrap();
-    let on_repeats = "bars 5 to 8 of \"Keys\" repeat bars 1 to 4 of \"Verse\", and no other clip can play there: unloop \"Verse\" first";
-
-    let moved = refused_changing_nothing(&mut keys.session, vec![Command::MoveClip { clip: keys.chorus, start_tick: BAR_6, to_track: None }]);
-    let copied = refused_changing_nothing(&mut keys.session, vec![Command::DuplicateClip { clip: keys.chorus, start_tick: BAR_6, to_track: None }]);
-    let drawn = refused_changing_nothing(
-        &mut keys.session,
-        vec![Command::CreateClip { track: keys.track, start_tick: BAR_6, end_tick: BAR_6 + BAR, name: String::new() }],
-    );
-
-    assert_eq!([moved.as_str(), copied.as_str(), drawn.as_str()], [on_repeats; 3]);
-}
-
-#[test]
-fn a_looped_clip_whose_repeats_would_land_on_another_clip_is_refused() {
-    let mut keys = verse_then_a_gap_then_chorus();
-    loop_to(&mut keys.session, keys.verse, BAR_9).unwrap();
-
-    let moved = refused_changing_nothing(&mut keys.session, vec![Command::MoveClip { clip: keys.verse, start_tick: BAR_3, to_track: None }]);
-
-    assert_eq!(moved, "bars 7 to 10 of \"Keys\" repeat bars 3 to 6 of \"Verse\", and no other clip can play there: unloop \"Verse\" first");
-}
-
-#[test]
-fn a_clip_cut_short_under_a_moved_clip_cannot_keep_repeats_that_run_on_under_it() {
-    let mut keys = verse_then_chorus_at(BAR_13);
-    loop_to(&mut keys.session, keys.verse, BAR_13).unwrap();
-
-    let refusal = refused_changing_nothing(&mut keys.session, vec![Command::MoveClip { clip: keys.chorus, start_tick: BAR_3, to_track: None }]);
-
-    assert!(refusal.ends_with("unloop \"Verse\" first"), "{refusal}");
-}
-
-#[test]
 fn splitting_a_looped_clip_is_refused_saying_unloop_first() {
     let mut keys = verse_then_a_gap_then_chorus();
     loop_to(&mut keys.session, keys.verse, BAR_9).unwrap();
@@ -223,19 +186,6 @@ fn a_loop_on_a_bar_with_no_clip_is_refused() {
 }
 
 #[test]
-fn a_refused_duplicate_gives_out_no_clip_id_so_the_next_clip_made_takes_the_id_it_would_have() {
-    let mut keys = verse_then_a_gap_then_chorus();
-    loop_to(&mut keys.session, keys.verse, BAR_9).unwrap();
-    let next_id = ClipId(keys.verse.0.max(keys.chorus.0) + 1);
-
-    refused_changing_nothing(&mut keys.session, vec![Command::DuplicateClip { clip: keys.chorus, start_tick: BAR_6, to_track: None }]);
-    keys.session.edit(vec![Command::CreateClip { track: keys.track, start_tick: BAR_13, end_tick: BAR_13 + BAR, name: String::new() }]).unwrap();
-
-    let made = clips_on_track(keys.session.project(), keys.track).last().map(|on| on.placement.clip);
-    assert_eq!(made, Some(next_id));
-}
-
-#[test]
 fn a_time_through_lengthened_to_the_loops_end_ends_the_loop_and_shortening_it_again_brings_no_repeats_back() {
     let mut keys = verse_then_chorus_at(BAR_13);
     loop_to(&mut keys.session, keys.verse, BAR_9).unwrap();
@@ -245,14 +195,4 @@ fn a_time_through_lengthened_to_the_loops_end_ends_the_loop_and_shortening_it_ag
 
     keys.session.edit(vec![Command::ResizeClip { clip: keys.verse, start_tick: 0, end_tick: BAR_5 }]).unwrap();
     assert_eq!(verse_starts_heard(&keys), vec![(0, false)]);
-}
-
-#[test]
-fn a_clip_whose_start_is_dragged_earlier_onto_repeats_is_refused_saying_unloop_first() {
-    let mut keys = verse_then_a_gap_then_chorus();
-    loop_to(&mut keys.session, keys.verse, BAR_9).unwrap();
-
-    let refusal = refused_changing_nothing(&mut keys.session, vec![Command::ResizeClip { clip: keys.chorus, start_tick: BAR_6 + BAR, end_tick: BAR_13 }]);
-
-    assert!(refusal.ends_with("unloop \"Verse\" first"), "{refusal}");
 }

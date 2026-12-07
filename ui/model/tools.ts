@@ -492,8 +492,10 @@ export function changeClipTool(bridge: Pick<Bridge, "changeClip" | "toolRequest"
         "the previous one, it cuts that clip as a move does. " +
         "loop: repeat the clip a track plays in a bar up to the end of end_bar; a loop stops where the next clip on its track " +
         "starts, and the result says so. Its repeats play the clip's own bars again: they are not notes of their own, so write " +
-        "the clip's own bars to change every repeat; nothing can be written into the repeats, and no clip can be moved, made " +
-        "or copied onto them. unloop: stop the clip's repeats. For loop and unloop, bar may be any bar the clip or its repeats play in. " +
+        "the clip's own bars to change every repeat; nothing can be written into the repeats. A clip moved, made, resized or " +
+        "copied onto them shortens its loop to end where that clip starts, and the result says so; moving it away again does " +
+        "not bring the repeats back. A copy of a looped clip loops too, and with to_bar 0 it lands after the repeats. A looped " +
+        "clip cannot be split: unloop it first. unloop: stop the clip's repeats. For loop and unloop, bar may be any bar the clip or its repeats play in. " +
         "The result has a line for each clip cut: say " +
         "what was cut. Never move a clip over another to make room unless the user asked for that. A move must start " +
         "inside the project; notes it carries past the project's end are kept but not heard. A new clip must lie " +

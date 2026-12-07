@@ -120,7 +120,9 @@ move: move it by whole bars so its first bar is to_bar, along its track or onto 
 duplicate: an independent copy whose first bar is to_bar (left out: straight after it, or the same bars on to_track). \
 resize: make it start at start_bar and end at the end of end_bar (either left out keeps that edge); notes stay where \
 they sound, and the ones outside are hidden, not deleted. loop: repeat it up to the end of end_bar, stopping where the \
-next clip on its track starts; its repeats play its own bars again, so write those bars to change every repeat. unloop: \
+next clip on its track starts; its repeats play its own bars again, so write those bars to change every repeat. A clip \
+moved, made, resized or copied onto repeats shortens that loop to end where it starts; a copy of a looped clip loops too, \
+and duplicate with no to_bar lands after the repeats. A looped clip cannot be split: unloop it first. unloop: \
 stop its repeats. For loop and unloop, bar may be any bar it or its repeats play in. create: a new, empty clip on track over start_bar to end_bar, \
 named name or after its track. A clip moved, duplicated, resized or created over others cuts them, and the result says \
 how: never do that to make room unless the user asked. Every change but a rename sets an open proposal aside (the user \

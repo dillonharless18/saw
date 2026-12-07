@@ -17,6 +17,12 @@ describe("a clip duplicated by hand", () => {
 
     expect(duplicateAfter(pastTheEnd).startTick).toBe(12 * BAR);
   });
+
+  it("is copied to start where a looped clip's repeats end, so the copy loops too and the clip keeps its loop", () => {
+    const looped = { ...verse, loopEndTick: 8 * BAR };
+
+    expect(duplicateAfter(looped).startTick).toBe(8 * BAR);
+  });
 });
 
 describe("the copy a duplicate made", () => {

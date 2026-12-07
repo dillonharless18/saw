@@ -9,8 +9,8 @@ use crate::{
 use crate::glide::{GlideTime, MAX_GLIDE_MS};
 use crate::pan::{HARD_SIDE, Pan};
 use crate::mix::MASTER_AT_REST;
-use crate::cut::{Cut, cuts_over, cuts_under, parts_added, repeats_landed_on};
-use crate::repeats::{Repeating, RepeatsHeard};
+use crate::cut::{Cut, LoopCut, cuts_over, cuts_under, loops_cut_short, parts_added};
+use crate::repeats::RepeatsHeard;
 use crate::notation::{its_notes, join_with_and, pads_with_pitches, quoted_name};
 use crate::sound::{kit_pitches, pad_stepped};
 use crate::quantise::nearest_step_within;
@@ -221,6 +221,13 @@ fn bar_number(tick: u64, ticks_per_bar: u64) -> u32 {
     (tick / ticks_per_bar + 1) as u32
 }
 
+fn tracks_restored_by(inverse: &Command) -> Vec<TrackId> {
+    match inverse {
+        Command::RestoreClips { tracks, .. } => tracks.iter().map(|(track, _)| *track).collect(),
+        _ => Vec::new(),
+    }
+}
+
 fn with_lengths(placements: &[ClipPlacement], length_of: impl Fn(ClipId) -> Option<u64>) -> Vec<(ClipPlacement, u64)> {
     placements.iter().map(|placed| (*placed, length_of(placed.clip).unwrap_or(0))).collect()
 }
@@ -249,7 +256,7 @@ pub enum CommandError {
         name: String,
         bar: u32,
     },
-    OnRepeats(RepeatsHeard),
+    SplitsALoop(RepeatsHeard),
     UnknownNote(NoteRef),
     UnknownClip(ClipId),
     NotASplitPoint {
@@ -336,8 +343,8 @@ impl fmt::Display for CommandError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             CommandError::NoClipAt { name, gap, clips, .. } => f.write_str(&no_clip_words(name, gap, clips)),
-            CommandError::OnRepeats(repeats) => {
-                write!(f, "{repeats}, and no other clip can play there: unloop {} first", quoted_name(&repeats.clip))
+            CommandError::SplitsALoop(repeats) => {
+                write!(f, "{repeats}, and a looped clip cannot be split: unloop {} first", quoted_name(&repeats.clip))
             }
             CommandError::InRepeats { name, bar, .. } => write!(f, "bar {bar} of {} is a repeat of a looped clip, and a repeat cannot be written into", quoted_name(name)),
             CommandError::UnknownNote(r) => write!(f, "no note {} in clip {}", r.note.0, r.clip.0),
@@ -882,7 +889,44 @@ impl Project {
     }
 
     pub(crate) fn apply_invertibly(&mut self, command: Command) -> Result<Applied, CommandError> {
-        self.giving_ids_back_on_refusal(|project| project.applied(command))
+        self.apply_cutting_loops(command).map(|(applied, _)| applied)
+    }
+
+    fn apply_cutting_loops(&mut self, command: Command) -> Result<(Applied, Vec<(TrackId, LoopCut)>), CommandError> {
+        let applied = self.giving_ids_back_on_refusal(|project| project.applied(command))?;
+        let cut = self.cut_loops_short_on(&tracks_restored_by(&applied.1));
+        Ok((applied, cut))
+    }
+
+    fn cut_loops_short_on(&mut self, tracks: &[TrackId]) -> Vec<(TrackId, LoopCut)> {
+        let cut: Vec<(TrackId, LoopCut)> = tracks
+            .iter()
+            .filter_map(|id| self.track_with(*id))
+            .flat_map(|track| loops_cut_short(&self.placed_on(track)).into_iter().map(|cut| (track.id, cut)))
+            .collect();
+        for (track, LoopCut { from, to }) in &cut {
+            let index = self.track_index(*track).expect("a track just cut is in the project");
+            for placed in self.tracks[index].placements.iter_mut().filter(|placed| **placed == *from) {
+                *placed = *to;
+            }
+        }
+        cut
+    }
+
+    pub(crate) fn loops_cut_in_words_by(&self, command: &Command) -> Vec<String> {
+        let mut trial = self.clone();
+        let cut = trial.apply_cutting_loops(command.clone()).map(|(_, cut)| cut).unwrap_or_default();
+        cut.iter().map(|(track, cut)| trial.loop_cut_in_words(*track, cut)).collect()
+    }
+
+    fn loop_cut_in_words(&self, track: TrackId, LoopCut { to, .. }: &LoopCut) -> String {
+        let track = self.track_with(track).map_or_else(String::new, |track| track.name.clone());
+        let (clip, track) = (quoted_name(&self.clip_name(to.clip)), quoted_name(&track));
+        if to.loop_ticks == 0 {
+            return format!("It ended the loop of {clip} on {track}");
+        }
+        let last = self.bars_of(to.start_tick..to.start_tick + to.loop_ticks).last;
+        format!("It shortened the loop of {clip} on {track} to end at bar {last}")
     }
 
     fn giving_ids_back_on_refusal<T>(&mut self, apply: impl FnOnce(&mut Project) -> Result<T, CommandError>) -> Result<T, CommandError> {
@@ -1145,7 +1189,6 @@ impl Project {
         if self.plays_a_gone_clip(&tracks, &ids) {
             return Err(CommandError::ClipsDoNotFit);
         }
-        self.no_repeats_landed_on(&tracks, &clips)?;
         let previous_clips = self.replace_clips(clips);
         let previous_tracks = self.replace_placements(tracks);
         Ok((
@@ -1155,23 +1198,6 @@ impl Project {
                 clips: previous_clips,
             },
         ))
-    }
-
-    fn no_repeats_landed_on(&self, tracks: &[TrackPlacements], clips: &[MaybeClipAt]) -> Result<(), CommandError> {
-        let changed: HashMap<ClipId, Option<&Clip>> = clips.iter().map(|(_, id, clip)| (*id, clip.as_ref())).collect();
-        let clip_after = |id: ClipId| changed.get(&id).copied().unwrap_or_else(|| self.clip(id));
-        for (track, placements) in tracks {
-            let placed = with_lengths(placements, |id| clip_after(id).map(|clip| clip.length_ticks));
-            let (Some((looped, length)), Some(on)) = (repeats_landed_on(&placed), self.track_with(*track)) else { continue };
-            let repeating = Repeating {
-                placement: looped,
-                clip_name: clip_after(looped.clip).map_or_else(String::new, |clip| clip.name().to_string()),
-                played: looped.ticks_played(length),
-                repeats: looped.repeats(length),
-            };
-            return Err(CommandError::OnRepeats(self.repeats_heard(on, &repeating)));
-        }
-        Ok(())
     }
 
     fn rename_clip(&mut self, clip: ClipId, name: &str) -> Result<Applied, CommandError> {
@@ -1187,12 +1213,21 @@ impl Project {
 
     fn split_clip(&mut self, clip: ClipId, bar: u32) -> Result<Applied, CommandError> {
         let (track, placement) = self.placed_where(clip).ok_or(CommandError::UnknownClip(clip))?;
+        self.not_a_loop_split(track, placement)?;
         let whole = self.clip(clip).expect("a placed clip is in the list").clone();
         let clip_tick = self
             .split_point_in(placement, whole.length_ticks, bar)
             .ok_or_else(|| self.not_a_split_point(track, placement, bar))?;
         self.check_ids_left(1)?;
         self.put_in_two_parts(track, placement, whole.split_at(placement.clip_ticks(whole.length_ticks), clip_tick), clip_tick)
+    }
+
+    fn not_a_loop_split(&self, track: TrackId, placement: ClipPlacement) -> Result<(), CommandError> {
+        let Some(on) = self.track_with(track) else { return Ok(()) };
+        match self.repeats_on(on).into_iter().find(|repeating| repeating.placement == placement) {
+            Some(repeating) => Err(CommandError::SplitsALoop(self.repeats_heard(on, &repeating))),
+            None => Ok(()),
+        }
     }
 
     fn delete_clip(&mut self, clip: ClipId) -> Result<Applied, CommandError> {
@@ -1598,6 +1633,10 @@ impl Project {
 
     pub(crate) fn bars_played_by(&self, placement: ClipPlacement) -> BarSpan {
         self.bars_of(self.ticks_played_by(placement))
+    }
+
+    pub(crate) fn ticks_covered_by(&self, placement: ClipPlacement) -> Range<u64> {
+        placement.ticks_covered(self.length_of(placement.clip).unwrap_or(0))
     }
 
     pub(crate) fn ticks_played_by(&self, placement: ClipPlacement) -> Range<u64> {

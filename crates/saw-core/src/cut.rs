@@ -57,16 +57,27 @@ pub(crate) fn cuts_over(placed: &[(ClipPlacement, u64)], covered: Range<u64>) ->
         .collect()
 }
 
-pub(crate) fn repeats_landed_on(placed: &[(ClipPlacement, u64)]) -> Option<(ClipPlacement, u64)> {
-    let lands_on = |looped: &ClipPlacement, repeats: &Range<u64>| {
-        placed.iter().any(|(other, length)| other != looped && reaches_into(repeats, &other.ticks_covered(*length)))
-    };
-    placed
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct LoopCut {
+    pub(crate) from: ClipPlacement,
+    pub(crate) to: ClipPlacement,
+}
+
+pub(crate) fn loops_cut_short(placed: &[(ClipPlacement, u64)]) -> Vec<LoopCut> {
+    placed.iter().filter_map(|(looped, length)| loop_cut_short(*looped, *length, placed)).collect()
+}
+
+fn loop_cut_short(looped: ClipPlacement, length_ticks: u64, placed: &[(ClipPlacement, u64)]) -> Option<LoopCut> {
+    let repeats = looped.repeats(length_ticks);
+    let ends_at = placed
         .iter()
-        .map(|(looped, length)| (*looped, *length, looped.repeats(*length)))
-        .filter(|(_, _, repeats)| !repeats.is_empty())
-        .find(|(looped, _, repeats)| lands_on(looped, repeats))
-        .map(|(looped, length, _)| (looped, length))
+        .filter(|(other, _)| *other != looped)
+        .map(|(other, length)| other.ticks_played(*length))
+        .filter(|played| reaches_into(&repeats, played))
+        .map(|played| played.start.max(repeats.start))
+        .min()?;
+    let loop_ticks = if ends_at > repeats.start { ends_at - looped.start_tick } else { 0 };
+    Some(LoopCut { from: looped, to: looped.looping_over(loop_ticks) })
 }
 
 pub(crate) fn cuts_under(placed: &[(ClipPlacement, u64)], covered: Range<u64>, except: ClipPlacement) -> Result<Vec<Cut>, Vec<ClipPlacement>> {
@@ -162,13 +173,32 @@ mod tests {
     }
 
     #[test]
-    fn repeats_land_on_a_clip_they_reach_into_and_a_clip_with_none_lands_on_nothing() {
+    fn a_loop_whose_repeats_reach_another_clip_is_cut_to_end_where_that_clip_starts() {
         let looped = ClipPlacement::at(ClipId(2), 0).looping_over(300);
         let after_it = |start_tick| (ClipPlacement::at(ClipId(3), start_tick), 100);
 
-        assert_eq!(repeats_landed_on(&[(looped, 100), after_it(250)]), Some((looped, 100)));
-        assert_eq!(repeats_landed_on(&[(looped, 100), after_it(300)]), None);
-        assert_eq!(repeats_landed_on(&[(ClipPlacement::at(ClipId(2), 0), 100), after_it(50)]), None, "no repeats, so nothing to land on");
+        assert_eq!(loops_cut_short(&[(looped, 100), after_it(250)]), vec![LoopCut { from: looped, to: looped.looping_over(250) }]);
+        assert_eq!(loops_cut_short(&[(looped, 100), after_it(300)]), Vec::new(), "a clip starting where the loop ends leaves it whole");
+    }
+
+    #[test]
+    fn a_loop_ends_at_the_first_clip_its_repeats_reach() {
+        let looped = ClipPlacement::at(ClipId(2), 0).looping_over(500);
+        let at = |clip, start_tick| (ClipPlacement::at(ClipId(clip), start_tick), 50);
+
+        assert_eq!(loops_cut_short(&[at(4, 400), (looped, 100), at(3, 200)]), vec![LoopCut { from: looped, to: looped.looping_over(200) }]);
+    }
+
+    #[test]
+    fn a_loop_left_with_no_repeats_stops_looping() {
+        let looped = ClipPlacement::at(ClipId(2), 0).looping_over(300);
+
+        assert_eq!(loops_cut_short(&[(looped, 100), (ClipPlacement::at(ClipId(3), 100), 100)]), vec![LoopCut { from: looped, to: looped.looping_over(0) }]);
+    }
+
+    #[test]
+    fn a_clip_with_no_repeats_is_never_cut_short() {
+        assert_eq!(loops_cut_short(&[(ClipPlacement::at(ClipId(2), 0), 100), (ClipPlacement::at(ClipId(3), 50), 100)]), Vec::new());
     }
 
     #[test]

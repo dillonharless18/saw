@@ -37,14 +37,18 @@ could make a clip over bars that are already heard.
 
 - The engine needs nothing new: a repeat has its own `NoteKey` (track,
   pitch and start tick).
-- Moves, draws, resizes, duplicates and splits do not yet look at
-  repeats. No path can make a loop until clips ticket 42, which refuses
-  landing on repeats until 43 shortens the loop instead.
-- Since clips ticket 42, every clip change passes one check before it
-  changes anything: a result in which a loop's repeats reach into
-  another clip on its track is refused (`CommandError::OnRepeats`),
-  saying "unloop first". It covers a clip moved, drawn, duplicated or
-  lengthened onto repeats, a looped clip moved or cut so its repeats run
-  under another, and a split of a looped clip.
+- Since clips ticket 43, a clip change that leaves a loop's repeats
+  reaching into another clip on its track cuts that loop short, to end
+  where the first such clip starts (with no repeats left, the clip no
+  longer loops). This is the one way clips cut a loop: a clip moved,
+  drawn, duplicated or lengthened onto repeats, and a looped clip moved
+  or copied so its repeats would reach another. The cut is applied right
+  after the change, to the tracks it restored, so the change's undo
+  holds the placements from before and puts the old loop end back
+  exactly. The shorter loop is stored, not worked out each time: moving
+  the cutting clip away again does not regrow it.
+- A split of a looped clip, in its repeats or its first time through, is
+  refused (`CommandError::SplitsALoop`), saying "unloop first": a split
+  of the first time through would otherwise end the loop unasked.
 - Claude reads and writes only each clip's notes once. Its words around
   repeats come in clips ticket 41; until then the refusal is generic.

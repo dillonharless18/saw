@@ -104,6 +104,24 @@ describe("splitting a clip by hand", () => {
   });
 });
 
+describe("splitting a looped clip by hand", () => {
+  it("sends the split with the playhead in its repeats and shows the core's refusal, which says to unloop first", async () => {
+    const looped = { ...clipOverBars(VERSE, "Verse", 1, 2, BAR), loopEndTick: BARS * BAR };
+    const { bridge } = await renderApp({ ...fourBars, tracks: [track(1, "Synth", { clips: [looped] })] });
+    const refusal = 'bars 3 to 4 of "Synth" repeat bars 1 to 2 of "Verse", and a looped clip cannot be split: unloop "Verse" first';
+    bridge.respond = () => {
+      throw refusal;
+    };
+    await pressBlock("Verse");
+    await playheadAt(bridge, INSIDE_BAR_3);
+
+    await pressKey("t", { metaKey: true });
+
+    expect(await screen.findByText(`Could not split the clip: ${refusal}`)).toBeTruthy();
+    expect(sentOfType(bridge, "splitClip")).toEqual([{ type: "splitClip", clipId: VERSE, bar: 3 }]);
+  });
+});
+
 describe("splitting a clip by hand with a proposal open", () => {
   it("asks first, sends the split through the gate on Discard proposal, and the proposal the core sets aside offers Bring back on its card", async () => {
     const { bridge, user } = await renderApp(oneVerse, PROPOSES_BAR_1);

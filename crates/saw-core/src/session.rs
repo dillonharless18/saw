@@ -1914,7 +1914,8 @@ impl Session {
         self.end_drag();
         let step = self.clip_step(change)?;
         self.refused_on_a_copy(&step.command).map_err(ClipChangeError::Refused)?;
-        let made = self.make_carded_step(step.command, step.lines, WhySetAside::ClipChange).map_err(ClipChangeError::Refused)?;
+        let lines = [step.lines, self.project.loops_cut_in_words_by(&step.command)].concat();
+        let made = self.make_carded_step(step.command, lines, WhySetAside::ClipChange).map_err(ClipChangeError::Refused)?;
         Ok(made.expect("a clip change that applies is a step"))
     }
 
@@ -1984,7 +1985,7 @@ impl Session {
         let start_tick = match (to_bar, to) {
             (Some(to_bar), _) => self.start_shifted_to_bar(placement, to_bar)?,
             (None, Some(_)) => placement.start_tick,
-            (None, None) => self.project.ticks_played_by(placement).end,
+            (None, None) => self.project.ticks_covered_by(placement).end,
         };
         if let Some(bar) = to_bar.filter(|bar| to.is_none() && *bar == self.project.bars_played_by(placement).first) {
             return Err(ClipChangeError::CopyOnItself { clip: self.project.clip_name(placement.clip), track: track.to_string(), bar });
@@ -2118,7 +2119,7 @@ impl Session {
     }
 
     fn splitting_clip(&self, track: &str, bar: u32) -> Result<CardedStep, ClipChangeError> {
-        let placement = self.clip_asked(track, bar)?;
+        let placement = self.clip_or_loop_asked(track, bar)?;
         Ok(CardedStep {
             command: Command::SplitClip { clip: placement.clip, bar },
             lines: vec![self.split_card(placement, bar)],

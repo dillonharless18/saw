@@ -1,10 +1,11 @@
 import type { ClipId, ClipView, DuplicateClip, ProjectView, Tick, TrackId } from "../bridge";
+import { repeatsOf } from "./clipLoop";
 import { barLineAtOrBefore } from "./geometry";
 
-export const duplicateAfter = (clip: Pick<ClipView, "id" | "startTick" | "lengthTicks">): DuplicateClip => ({
+export const duplicateAfter = (clip: Pick<ClipView, "id" | "startTick" | "lengthTicks" | "endTick" | "loopEndTick">): DuplicateClip => ({
   type: "duplicateClip",
   clipId: clip.id,
-  startTick: clip.startTick + clip.lengthTicks,
+  startTick: repeatsOf(clip)?.endTick ?? clip.startTick + clip.lengthTicks,
 });
 
 export function copyMade(before: readonly ClipView[], after: readonly ClipView[], startTick: Tick): ClipView | undefined {

@@ -1,5 +1,6 @@
 import { AUDIO, isBringBackRefused, type Bridge, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView } from "../bridge";
 import { messageOf } from "../errors";
+import { HARD_SIDE } from "../pan";
 import { NO_VIEW_CHANGE, type ViewChange, type ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import type { Tool } from "./chat";
@@ -405,9 +406,10 @@ export function changeTrackTool(
         "track that has notes cannot be changed to or from the drum kit (its notes would mean something else): add " +
         "a new track with the sound wanted instead. Adding or deleting a track sets a proposal of yours that is " +
         "still open aside (the user can bring it back), and so does changing a track that proposal writes to into or out of the drum kit. A rename, a " +
-        "duplicate, any other change of sound or a glide time keeps it open. Adding with the sound \"audio\" makes an audio track: it holds no " +
+        "duplicate, any other change of sound, a glide time or a pan keeps it open. Adding with the sound \"audio\" makes an audio track: it holds no " +
         "notes and stays empty until audio is imported, and what it plays cannot be set. set_glide sets how long a track whose sound plays " +
-        "one note at a time takes to slide into a note that overlaps the one before; it is refused on any other track.",
+        "one note at a time takes to slide into a note that overlaps the one before; it is refused on any other track. set_pan places a " +
+        "track between the left and right speakers, from -100 (hard left) through 0 (centre) to 100 (hard right).",
       inputSchema: {
         type: "object",
         properties: {
@@ -419,12 +421,12 @@ export function changeTrackTool(
               'copy of track straight after it, with its notes, sound and settings, called name (or "<track> copy" ' +
               'if name is ""): for doubling a part, or for trying a change on a copy. rename: call ' +
               "track name. delete: take track away with its notes. set_sound: have track play sound. set_glide: give " +
-              "track the glide time amount.",
+              "track the glide time amount. set_pan: pan track to amount.",
           },
           track: {
             type: "string",
             description:
-              "For duplicate, rename, delete, set_sound and set_glide: the track's name exactly as the user's message lists it, or as this " +
+              "For duplicate, rename, delete, set_sound, set_glide and set_pan: the track's name exactly as the user's message lists it, or as this " +
               'tool\'s result gave it if you have just added, duplicated or renamed it. For add: "".',
           },
           name: {
@@ -442,7 +444,9 @@ export function changeTrackTool(
           },
           amount: {
             type: "integer",
-            description: `For set_glide: the glide time in milliseconds, 0 to ${MOST_GLIDE_MS} (0 is no slide). Otherwise 0.`,
+            description:
+              `For set_glide: the glide time in milliseconds, 0 to ${MOST_GLIDE_MS} (0 is no slide). ` +
+              `For set_pan: the pan, -${HARD_SIDE} (hard left) to ${HARD_SIDE} (hard right), 0 at the centre. Otherwise 0.`,
           },
         },
         required: ["operation", "track", "name", "sound", "amount"],

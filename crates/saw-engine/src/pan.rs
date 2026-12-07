@@ -9,6 +9,10 @@ pub struct Pan(f32);
 
 impl Pan {
     pub const CENTRE: Pan = Pan(0.0);
+
+    pub fn of_the_project(pan: saw_core::Pan) -> Pan {
+        Pan(f32::from(pan.towards_the_right()) / f32::from(saw_core::HARD_SIDE))
+    }
 }
 
 #[cfg(test)]

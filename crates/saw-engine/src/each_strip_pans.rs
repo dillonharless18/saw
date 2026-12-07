@@ -75,6 +75,17 @@ fn an_instrument_track_panned_hard_right_is_silent_on_the_left_and_three_db_up_o
 }
 
 #[test]
+fn a_tracks_pan_in_the_project_is_what_its_strip_plays_at() {
+    let (mut p, track) = one_synth_track();
+    p.apply(saw_core::Command::SetTrackPan { track, pan: -100 }).unwrap();
+
+    let from_the_project = frames(&mut playing_sequence(sequence_of(&p)).1, HALF_A_SECOND);
+
+    assert_eq!(peak(rights(&from_the_project)), 0.0, "the right channel is silent");
+    assert_eq!(outs(&from_the_project).collect::<Vec<_>>(), outs(&played_panned(&p, track, Pan::HARD_LEFT)).collect::<Vec<_>>());
+}
+
+#[test]
 fn tracks_at_centre_sound_on_both_sides_alike_and_as_they_did_before_the_strips() {
     let (p, tracks) = two_tracks(Sound::Synth, Sound::Strings);
     let sequence = sequence_of(&p).panned(tracks[FIRST], Pan::CENTRE).panned(tracks[SECOND], Pan::CENTRE);

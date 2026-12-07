@@ -260,8 +260,13 @@ struct TrackMix {
 }
 
 impl TrackMix {
+    #[cfg(test)]
     fn centred(track: u32, level: f32, law: PanLaw) -> TrackMix {
-        TrackMix { track, level, law, panning: law.gains(Pan::CENTRE), send: NOTHING_SENT }
+        TrackMix::panned(track, level, law, Pan::CENTRE)
+    }
+
+    fn panned(track: u32, level: f32, law: PanLaw, pan: Pan) -> TrackMix {
+        TrackMix { track, level, law, panning: law.gains(pan), send: NOTHING_SENT }
     }
 
     fn gains(&self) -> Gains {
@@ -459,10 +464,12 @@ fn rerouted_after_a_load<'a>(sequence: &'a Sequence, strips: &'a ChannelStrips) 
 }
 
 fn mixes_of(project: &Project, regions: &[AudioRegion]) -> Vec<TrackMix> {
+    let pans: HashMap<u32, saw_core::Pan> = project.tracks().iter().map(|track| (track.id.0, track.pan)).collect();
+    let pan_of = |track: u32| pans.get(&track).copied().map_or(Pan::CENTRE, Pan::of_the_project);
     project
         .track_levels()
         .iter()
-        .map(|(id, level)| TrackMix::centred(id.0, *level, pan_law_of(id.0, regions)))
+        .map(|(id, level)| TrackMix::panned(id.0, *level, pan_law_of(id.0, regions), pan_of(id.0)))
         .collect()
 }
 

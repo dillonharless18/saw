@@ -754,7 +754,7 @@ describe("the change_track tool", () => {
     const { properties, required } = inputSchema as { properties: Record<string, { type: unknown; enum?: string[] }>; required: string[] };
 
     expect(properties.sound).toMatchObject({ type: "string", enum: [...SOUNDS.map((sound) => sound.id), "audio", "none"] });
-    expect(properties.operation.enum).toEqual(["add", "duplicate", "rename", "delete", "set_sound", "set_glide"]);
+    expect(properties.operation.enum).toEqual(["add", "duplicate", "rename", "delete", "set_sound", "set_glide", "set_pan"]);
     expect(required).toEqual(["operation", "track", "name", "sound", "amount"]);
     expect(inputSchema).toMatchObject({ additionalProperties: false });
   });
@@ -813,12 +813,59 @@ describe("the change_track tool", () => {
     );
   });
 
+  it("pans a track with set_pan and amount, and the card says from where to where", async () => {
+    const applied: string[][] = [];
+    const bridge = createFakeBridge({ ...emptyProject, tracks: [track(1, "Synth"), track(2, "Hats", { sound: "drums" })] });
+
+    const result = await changeTrackTool(bridge, ({ changes }) => applied.push(changes), SOUNDS).run(
+      call({ operation: "set_pan", track: "Hats", amount: -30 }),
+    );
+
+    expect(bridge.trackChanges).toEqual([{ type: "setPan", track: "Hats", pan: -30 }]);
+    expect(applied).toEqual([['Panned "Hats" C → L30']]);
+    expect(result).toBe('Done: Panned "Hats" C → L30.');
+  });
+
+  it("refuses set_pan past either side with the range, without the core acting on it", async () => {
+    const { bridge, run } = tool();
+
+    for (const amount of [150, -101, 2.5, "30"]) {
+      await expect(run(call({ operation: "set_pan", track: "Synth", amount })), String(amount)).rejects.toThrow(
+        "set_pan with track and amount (the pan: a whole number from -100, hard left, to 100, hard right, 0 at the centre)",
+      );
+    }
+    expect(bridge.trackChanges).toEqual([]);
+  });
+
+  it("passes on the core's refusal to pan a track there is not, naming the tracks", async () => {
+    const { run } = tool(createFakeBridge({ ...emptyProject, tracks: [track(1, "Synth"), track(2, "Hats", { sound: "drums" })] }));
+
+    await expect(run(call({ operation: "set_pan", track: "Keys", amount: -30 }))).rejects.toThrow(
+      'there is no track named "Keys". The tracks are: "Synth", "Hats".',
+    );
+  });
+
+  it("still takes every other operation, set_glide included, with amount 0 where it is not used", async () => {
+    const bass = createFakeBridge({ ...emptyProject, tracks: [track(1, "Synth"), track(2, "Bass", { sound: "bass" })] });
+    const { bridge, run } = tool(bass);
+
+    await run(call({ operation: "add", sound: "bass", name: "", amount: 0 }));
+    await run(call({ operation: "duplicate", track: "Synth", name: "", amount: 0 }));
+    await run(call({ operation: "rename", track: "Synth", name: "Lead", amount: 0 }));
+    await run(call({ operation: "set_sound", track: "Lead", sound: "epiano", amount: 0 }));
+    await run(call({ operation: "set_glide", track: "Bass", amount: 0 }));
+    await run(call({ operation: "delete", track: "Synth copy", amount: 0 }));
+
+    expect(bridge.trackChanges.map((change) => change.type)).toEqual(["add", "duplicate", "rename", "setSound", "setGlide", "delete"]);
+  });
+
   it("offers amount as one whole number, used by set_glide and 0 otherwise", () => {
     const { inputSchema } = changeTrackTool(createFakeBridge(), () => {}, SOUNDS).spec;
     const { properties } = inputSchema as { properties: Record<string, { type: unknown; description: string }> };
 
     expect(properties.amount.type).toBe("integer");
     expect(properties.amount.description).toContain("For set_glide: the glide time in milliseconds, 0 to 1000");
+    expect(properties.amount.description).toContain("For set_pan: the pan, -100 (hard left) to 100 (hard right), 0 at the centre.");
     expect(properties.amount.description).toContain("Otherwise 0.");
   });
 

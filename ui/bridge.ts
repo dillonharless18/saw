@@ -98,6 +98,7 @@ export interface TrackView {
   name: string;
   sound: Sound;
   glideMs: number;
+  pan: number;
   muted: boolean;
   soloed: boolean;
   volume: FaderLevel;
@@ -154,7 +155,7 @@ export interface ProjectSettings {
   masterVolume: number | LeftAsItIs;
 }
 
-export type LiveSetting = { type: "masterVolume"; percent: number };
+export type LiveSetting = { type: "masterVolume"; percent: number } | { type: "trackPan"; trackId: TrackId; pan: number };
 
 export type TrackChange =
   | { type: "add"; name: string | null; sound: Sound }
@@ -162,7 +163,8 @@ export type TrackChange =
   | { type: "rename"; track: string; name: string }
   | { type: "delete"; track: string }
   | { type: "setSound"; track: string; sound: Sound }
-  | { type: "setGlide"; track: string; ms: number };
+  | { type: "setGlide"; track: string; ms: number }
+  | { type: "setPan"; track: string; pan: number };
 
 export type ClipChange =
   | { type: "split"; track: string; bar: number }
@@ -415,6 +417,7 @@ export type EditCommand =
   | { type: "renameTrack"; trackId: TrackId; name: string }
   | { type: "setTrackSound"; trackId: TrackId; sound: Sound }
   | { type: "setGlideTime"; trackId: TrackId; ms: number }
+  | { type: "setTrackPan"; trackId: TrackId; pan: number }
   | { type: "removeTrack"; trackId: TrackId }
   | { type: "setTempo"; bpm: number }
   | { type: "setMasterVolume"; percent: number }

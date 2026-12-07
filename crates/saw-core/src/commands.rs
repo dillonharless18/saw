@@ -7,6 +7,7 @@ use crate::{
     clip_name, clip_spans, in_order, track_name,
 };
 use crate::glide::{GlideTime, MAX_GLIDE_MS};
+use crate::pan::{HARD_SIDE, Pan};
 use crate::mix::MASTER_AT_REST;
 use crate::cut::{Cut, cuts_over, cuts_under, parts_added, repeats_landed_on};
 use crate::repeats::{Repeating, RepeatsHeard};
@@ -69,6 +70,10 @@ pub enum Command {
     SetTrackSound {
         track: TrackId,
         sound: Sound,
+    },
+    SetTrackPan {
+        track: TrackId,
+        pan: i8,
     },
     SetGlideTime {
         track: TrackId,
@@ -166,6 +171,7 @@ impl Command {
             | Command::RestoreClipName { .. }
             | Command::SetTrackSound { .. }
             | Command::SetGlideTime { .. }
+            | Command::SetTrackPan { .. }
             | Command::DuplicateTrack { .. } => true,
             Command::AddNote { .. }
             | Command::MoveNotes { .. }
@@ -306,6 +312,7 @@ pub enum CommandError {
     AudioTrackHasNoSound { name: String },
     NoGlide { name: String, plays: Option<Sound> },
     BadGlideTime { ms: u64 },
+    BadPan { pan: i8 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -409,6 +416,10 @@ impl fmt::Display for CommandError {
             ),
             CommandError::AudioTrackHasNoSound { name } => write!(f, "{} is an audio track, so it has no sound to change", quoted_name(name)),
             CommandError::NoGlide { name, plays } => f.write_str(&no_glide_words(name, *plays)),
+            CommandError::BadPan { pan } => write!(
+                f,
+                "a pan is a whole number from -{HARD_SIDE} (hard left) to {HARD_SIDE} (hard right), 0 at the centre (got {pan})"
+            ),
             CommandError::BadGlideTime { ms } => {
                 write!(f, "a glide time is a whole number of milliseconds from 0 to {MAX_GLIDE_MS} (got {ms})")
             }
@@ -905,6 +916,7 @@ impl Project {
             Command::RenameTrack { track, name } => self.rename_track(track, name),
             Command::SetTrackSound { track, sound } => self.set_track_sound(track, sound),
             Command::SetGlideTime { track, ms } => self.set_glide_time(track, ms),
+            Command::SetTrackPan { track, pan } => self.set_track_pan(track, pan),
             Command::RemoveTrack { track } => self.remove_track(track),
             Command::RestoreTrack { index, track, clips } => self.restore_track(index, track, clips),
             Command::RestoreClips { tracks, clips } => self.restore_clips(tracks, clips),
@@ -1064,6 +1076,13 @@ impl Project {
         let glide = GlideTime::of_ms(ms).ok_or(CommandError::BadGlideTime { ms })?;
         let was = std::mem::replace(&mut self.tracks[index].glide_time, glide);
         Ok((Vec::new(), Command::SetGlideTime { track, ms: u64::from(was.ms()) }))
+    }
+
+    fn set_track_pan(&mut self, track: TrackId, pan: i8) -> Result<Applied, CommandError> {
+        let index = self.track_index(track)?;
+        let pan = Pan::of(pan).ok_or(CommandError::BadPan { pan })?;
+        let was = std::mem::replace(&mut self.tracks[index].pan, pan);
+        Ok((Vec::new(), Command::SetTrackPan { track, pan: was.towards_the_right() }))
     }
 
     fn track_holds_notes(&self, index: usize) -> bool {
@@ -1917,6 +1936,7 @@ impl Project {
             }
             Command::SetTrackSound { track, sound } => self.tracks.iter().any(|t| t.id == *track && t.sound() == Some(*sound)),
             Command::SetGlideTime { track, ms } => self.tracks.iter().any(|t| t.id == *track && u64::from(t.glide_time.ms()) == *ms),
+            Command::SetTrackPan { track, pan } => self.tracks.iter().any(|t| t.id == *track && t.pan.towards_the_right() == *pan),
             Command::RenameClip { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == clip_name_as_given(name)),
             Command::RestoreClipName { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == name),
             Command::MoveClip { clip, start_tick, to_track } => self

@@ -332,6 +332,7 @@ struct TrackView {
     name: String,
     sound: &'static str,
     glide_ms: u32,
+    pan: i8,
     muted: bool,
     soloed: bool,
     volume: f32,
@@ -389,6 +390,7 @@ impl TrackView {
             name: track.name.clone(),
             sound: track.kind.word(),
             glide_ms: track.glide_time.ms(),
+            pan: track.pan.towards_the_right(),
             muted: track.muted,
             soloed: track.soloed,
             volume: track.volume,
@@ -645,6 +647,10 @@ enum CommandDto {
         track_id: u32,
         sound: String,
     },
+    SetTrackPan {
+        track_id: u32,
+        pan: i8,
+    },
     SetGlideTime {
         track_id: u32,
         ms: u64,
@@ -775,6 +781,7 @@ impl TryFrom<CommandDto> for Command {
                 sound: sound_called(&sound)?,
             },
             CommandDto::SetGlideTime { track_id, ms } => Command::SetGlideTime { track: TrackId(track_id), ms },
+            CommandDto::SetTrackPan { track_id, pan } => Command::SetTrackPan { track: TrackId(track_id), pan },
             CommandDto::SplitClip { clip_id, bar } => Command::SplitClip { clip: ClipId(clip_id), bar },
             CommandDto::RenameClip { clip_id, name } => Command::RenameClip { clip: ClipId(clip_id), name },
             CommandDto::DeleteClip { clip_id } => Command::DeleteClip { clip: ClipId(clip_id) },
@@ -1034,12 +1041,15 @@ fn set_track_setting(
 #[serde(tag = "type", rename_all = "camelCase")]
 enum LiveSettingDto {
     MasterVolume { percent: u8 },
+    #[serde(rename_all = "camelCase")]
+    TrackPan { track_id: u32, pan: i8 },
 }
 
 impl From<LiveSettingDto> for LiveSetting {
     fn from(setting: LiveSettingDto) -> Self {
         match setting {
             LiveSettingDto::MasterVolume { percent } => LiveSetting::MasterVolume { percent },
+            LiveSettingDto::TrackPan { track_id, pan } => LiveSetting::TrackPan { track: TrackId(track_id), pan },
         }
     }
 }
@@ -1368,6 +1378,33 @@ mod tests {
     }
 
     #[test]
+    fn a_tracks_pan_set_by_hand_reaches_the_core_as_one_undo_step() {
+        let mut session = demo_session();
+        let track = session.project().tracks()[0].id.0;
+
+        session.edit(vec![edit(&format!(r#"{{"type":"setTrackPan","trackId":{track},"pan":-30}}"#)).unwrap()]).unwrap();
+
+        let view = page_json(ProjectView::of(&session));
+        assert_eq!(view["tracks"][0]["pan"], -30);
+        assert_eq!(view["doneSteps"].as_array().map(Vec::len), Some(1));
+    }
+
+    #[test]
+    fn a_pans_live_change_and_the_drags_end_reach_the_core() {
+        let mut session = demo_session();
+        let track = session.project().tracks()[0].id.0;
+
+        let mid_drag = page_json(dragged(&mut session, live(&format!(r#"{{"type":"trackPan","trackId":{track},"pan":30}}"#))).unwrap());
+        assert_eq!(mid_drag["tracks"][0]["pan"], 30, "heard at once");
+        assert_eq!(mid_drag["doneSteps"], serde_json::json!([]), "not yet a step");
+
+        let ended = page_json(drag_ended(&mut session));
+        assert_eq!(ended["doneSteps"].as_array().map(Vec::len), Some(1), "the drag is one step");
+        session.undo().unwrap();
+        assert_eq!(session.project().tracks()[0].pan.towards_the_right(), 0);
+    }
+
+    #[test]
     fn the_pages_words_for_each_edit_are_the_ones_read_here() {
         assert_eq!(
             edit(r#"{"type":"addNote","trackId":2,"pitch":60,"startTick":480,"durationTicks":240,"velocity":100}"#),
@@ -1604,7 +1641,7 @@ mod tests {
         assert_eq!(keys_of(&project["cycleRange"]), ["endTick", "startTick"]);
         assert_eq!(
             keys_of(&project["tracks"][0]),
-            ["clips", "glideMs", "id", "muted", "name", "shownOnOthers", "showsOthers", "soloed", "sound", "volume"]
+            ["clips", "glideMs", "id", "muted", "name", "pan", "shownOnOthers", "showsOthers", "soloed", "sound", "volume"]
         );
         assert_eq!(keys_of(&project["tracks"][0]["clips"][0]), ["endTick", "id", "kind", "lengthTicks", "loopEndTick", "name", "startTick"]);
         assert_eq!(keys_of(&project["sounds"][0]), ["highPitch", "id", "kit", "lowPitch", "name", "oneNoteAtATime"]);

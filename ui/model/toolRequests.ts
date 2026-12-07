@@ -89,7 +89,7 @@ export const MAX_BARS = 999;
 
 export const NO_KEY = "none";
 
-export const TRACK_OPERATIONS = ["add", "duplicate", "rename", "delete", "set_sound", "set_glide"] as const;
+export const TRACK_OPERATIONS = ["add", "duplicate", "rename", "delete", "set_sound", "set_glide", "set_pan"] as const;
 
 export const MOST_GLIDE_MS = 1000;
 

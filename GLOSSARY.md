@@ -74,6 +74,10 @@ _Avoid_: FX, processor, plugin (a plugin is one kind of effect)
 The Master fader at the foot of the track list, from 0 (silent) to 100 (as written, where it rests). It turns down everything heard, the pad preview included, ahead of the limiter, and cannot make anything louder. A drag of it is one undo step. Exported stems leave it out.
 _Avoid_: main volume, output gain, master level (the level is what the engine hears from the volume)
 
+**Pan**:
+Where a track sits between the left and right speakers: a whole number from -100 (hard left) through 0 (the centre, where it rests) to 100 (hard right), shown as "L30", "C" or "R30" by the slider under the track's fader. An instrument track keeps its loudness wherever it is panned; an audio track's pan turns its far side down. A drag of the slider is one undo step.
+_Avoid_: balance (the engine's name for how an audio track is panned), position, stereo width
+
 **Reverb**:
 The one shared room every track can be sent to, an effect on its own bus whose sound joins the mix before the master volume. Its size is how long it rings; its mix is how loud it is heard. Its tail rings on after Stop.
 _Avoid_: room, echo (an echo is a delay), FX return

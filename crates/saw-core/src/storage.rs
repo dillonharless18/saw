@@ -10,7 +10,7 @@ use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
 use crate::{
     AudioSource, Clip, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Key, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
-    MASTER_AT_REST, PADS, Pad, Project, REST_VOLUME, RecordInput, Sound, TimeSignature, Track, TrackId, TrackKind,
+    HARD_SIDE, MASTER_AT_REST, PADS, Pad, Pan, Project, REST_VOLUME, RecordInput, Sound, TimeSignature, Track, TrackId, TrackKind,
 };
 
 pub const PROJECT_FILE: &str = "project.json";
@@ -119,6 +119,8 @@ struct TrackFile {
     shows_others: bool,
     #[serde(default = "glide_ms_at_rest", skip_serializing_if = "glide_ms_is_at_rest")]
     glide_ms: u64,
+    #[serde(default, skip_serializing_if = "is_centred")]
+    pan: i8,
     placements: Vec<PlacementFile>,
 }
 
@@ -171,6 +173,10 @@ const SOUND_OF_TRACKS_SAVED_BEFORE_THERE_WERE_SOUNDS: Sound = Sound::Synth;
 
 fn rest_volume() -> f32 {
     REST_VOLUME
+}
+
+fn is_centred(pan: &i8) -> bool {
+    *pan == Pan::CENTRE.towards_the_right()
 }
 
 fn glide_ms_at_rest() -> u64 {
@@ -313,6 +319,7 @@ impl From<&Track> for TrackFile {
             shown_on_others: track.shown_on_others,
             shows_others: track.shows_others,
             glide_ms: track.glide_time.ms().into(),
+            pan: track.pan.towards_the_right(),
             placements: track.placements.iter().map(PlacementFile::from).collect(),
         }
     }
@@ -938,6 +945,7 @@ impl TrackFile {
         let placed = self.placed_clips(clips)?;
         self.check_volume()?;
         let glide_time = self.glide_time()?;
+        let pan = self.pan()?;
         let kind = self.kind()?;
         self.check_kind_holds_its_clips(kind, &placed)?;
         Ok(Track {
@@ -950,6 +958,7 @@ impl TrackFile {
             shown_on_others: self.shown_on_others,
             shows_others: self.shows_others,
             glide_time,
+            pan,
             placements: self.placements.iter().map(ClipPlacement::from).collect(),
         })
     }
@@ -997,6 +1006,15 @@ impl TrackFile {
             damaged(format!(
                 "track \"{}\" has a glide time of {} ms, which is not from 0 to {MAX_GLIDE_MS} ms",
                 self.name, self.glide_ms
+            ))
+        })
+    }
+
+    fn pan(&self) -> Result<Pan, StorageError> {
+        Pan::of(self.pan).ok_or_else(|| {
+            damaged(format!(
+                "track \"{}\" has a pan of {}, which is not from -{HARD_SIDE} to {HARD_SIDE}",
+                self.name, self.pan
             ))
         })
     }

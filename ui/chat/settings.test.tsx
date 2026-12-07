@@ -291,6 +291,35 @@ describe("what Claude can do to the project", () => {
     expect(SYSTEM_PROMPT).toContain("<project_context> gives the master volume when it is not 100");
   });
 
+  it("is offered set_pan as one more change_track operation through amount, with no tool or field added, none optional, none of more than one type", async () => {
+    const { provider, user } = await renderApp();
+    await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
+
+    const tools = provider.requests[0].tools;
+    const changeTrack = tools.find((tool) => tool.name === "change_track");
+    const { properties, required } = changeTrack?.inputSchema as {
+      properties: Record<string, { type: unknown; enum?: string[] }>;
+      required: string[];
+    };
+    expect(tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
+    expect(properties.operation.enum).toContain("set_pan");
+    expect(Object.keys(properties)).toHaveLength(5);
+    expect(required).toEqual(Object.keys(properties));
+    expect(properties.amount.type).toBe("integer");
+    const offered = whatTheApiCounts(tools);
+    expect(offered.optional).toEqual([]);
+    expect(offered.ofMoreThanOneType).toBe(0);
+  });
+
+  it("is told to pan only when asked, that a pan keeps a proposal open, and that pan is change_track's undo step and not mix_track's", () => {
+    expect(SYSTEM_PROMPT).toContain("Pan only when the user asks, or as part of a mix they asked for");
+    expect(SYSTEM_PROMPT).toContain("Renaming, duplicating, setting a glide time, panning and any other change of sound keep it open.");
+    expect(SYSTEM_PROMPT).toContain(
+      "A track's pan is not mix_track's: it is change_track's set_pan, and unlike mute, solo and volume it is an undo step with a card.",
+    );
+    expect(SYSTEM_PROMPT).toContain("The track list in <project_context> gives a track's pan when it is not centred.");
+  });
+
   it("is held to its tools' schemas only where a call changes the project at once, with no proposal in between", async () => {
     const { provider, user } = await renderApp();
     await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");

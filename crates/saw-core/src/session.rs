@@ -15,7 +15,7 @@ use crate::proposer::{Became, LastProposal, Proposer};
 use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
 use crate::notation::{AN_AUDIO_TRACK, SettingsInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
 use crate::{
-    AUDIO_WORD, Changed, ClipId, ClipPlacement, Cycling, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Position, Project, RegionError, RepeatsHeard, SOUNDS, Sound,
+    AUDIO_WORD, Changed, ClipId, ClipPlacement, Cycling, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Position, Project, RegionError, RepeatsHeard, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId, TrackKind,
     TrackSetting, Transform, TransformError, TransformTarget, track_name,
 };
@@ -1041,6 +1041,7 @@ pub enum TrackChange<'a> {
     Delete { track: &'a str },
     SetSound { track: &'a str, sound: &'a str },
     SetGlide { track: &'a str, ms: u64 },
+    SetPan { track: &'a str, pan: i8 },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1771,6 +1772,7 @@ impl Session {
             TrackChange::Delete { track } => self.deleting_track(track),
             TrackChange::SetSound { track, sound } => self.setting_sound(track, sound),
             TrackChange::SetGlide { track, ms } => self.setting_glide(track, ms),
+            TrackChange::SetPan { track, pan } => self.setting_pan(track, pan),
         }
     }
 
@@ -1834,6 +1836,15 @@ impl Session {
         Ok(CardedStep {
             command: Command::SetGlideTime { track: track.id, ms },
             lines: vec![format!("The track {} glides for {ms} ms (it glided for {} ms)", quoted_name(name), track.glide_time.ms())],
+        })
+    }
+
+    fn setting_pan(&self, name: &str, pan: i8) -> Result<CardedStep, TrackChangeError> {
+        let track = self.track_for_change(name)?;
+        let now = Pan::of(pan).map_or_else(|| pan.to_string(), Pan::in_words);
+        Ok(CardedStep {
+            command: Command::SetTrackPan { track: track.id, pan },
+            lines: vec![format!("Panned {} {} → {now}", quoted_name(name), track.pan.in_words())],
         })
     }
 

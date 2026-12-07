@@ -4,7 +4,7 @@ use std::ops::{Range, RangeInclusive};
 
 use crate::repeats::reaches_into;
 
-use crate::{ClipId, Cycling, Key, MASTER_AT_REST, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Position, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
+use crate::{ClipId, Cycling, Key, MASTER_AT_REST, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, Position, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -203,7 +203,7 @@ fn how_it_plays(track: &Track) -> Option<String> {
     track.sound().is_some_and(Sound::plays_one_note_at_a_time).then(|| format!("glide {} ms", track.glide_time.ms()))
 }
 
-fn how_it_is_heard(track: &Track, any_soloed: bool) -> [Option<String>; 4] {
+fn how_it_is_heard(track: &Track, any_soloed: bool) -> [Option<String>; 5] {
     let silenced_by_a_solo = any_soloed && !track.soloed && !track.muted;
     let percent = track.volume_percent();
     [
@@ -211,6 +211,7 @@ fn how_it_is_heard(track: &Track, any_soloed: bool) -> [Option<String>; 4] {
         (track.soloed && !track.muted).then(|| "soloed".to_string()),
         silenced_by_a_solo.then(|| "silent while another track is soloed".to_string()),
         (percent != VOLUME_AT_REST_PERCENT).then(|| format!("volume {percent}%")),
+        (track.pan != Pan::CENTRE).then(|| format!("pan {}", track.pan.in_words())),
     ]
 }
 

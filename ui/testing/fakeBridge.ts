@@ -54,6 +54,7 @@ import type {
   WhySetAside,
   WriteResult,
 } from "../bridge";
+import { PAN_CENTRE, panInWords } from "../pan";
 import { AUDIO, playsOneNoteAtATime } from "../bridge";
 import type { ToolName } from "../model/toolRequests";
 import { pitchName, positionText } from "../pianoRoll/noteText";
@@ -109,12 +110,18 @@ const FAKE_PROJECT_BARS = 2;
 const GLIDE_AT_REST_MS = 50;
 const FAKE_TICKS_PER_BAR = 3_840;
 
+function liveSettingOn(project: ProjectView, setting: LiveSetting): Partial<ProjectView> {
+  if (setting.type === "masterVolume") return { masterVolume: setting.percent };
+  return { tracks: project.tracks.map((track) => (track.id === setting.trackId ? { ...track, pan: setting.pan } : track)) };
+}
+
 export function track(id: number, name: string, settings: Partial<TrackView> = {}): TrackView {
   return {
     id,
     name,
     sound: "synth",
     glideMs: GLIDE_AT_REST_MS,
+    pan: PAN_CENTRE,
     muted: false,
     soloed: false,
     volume: REST_VOLUME,
@@ -431,6 +438,16 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
       line: `The track "${change.track}" glides for ${change.ms} ms (it glided for ${gliding.glideMs} ms)`,
     };
   },
+  setPan: ({ tracks, notes }, change) => {
+    const panning = tracks.find(named(change.track));
+    if (!panning) throw `nothing was changed: there is no track named "${change.track}". The tracks are: ${tracks.map((t) => `"${t.name}"`).join(", ")}.`;
+    if (panning.pan === change.pan) throw "nothing was changed: the track is already as asked";
+    return {
+      tracks: tracks.map((t) => (t === panning ? { ...t, pan: change.pan } : t)),
+      notes,
+      line: `Panned "${change.track}" ${panInWords(panning.pan)} → ${panInWords(change.pan)}`,
+    };
+  },
 };
 
 function changeTracks(before: TrackLists, change: TrackChange): TracksChanged {
@@ -505,6 +522,7 @@ const COMMANDS_THE_CORE_KEEPS_A_PROPOSAL_FOR: ReadonlySet<EditCommand["type"]> =
   "setGlideTime",
   "setTempo",
   "setMasterVolume",
+  "setTrackPan",
 ]);
 
 function commandsOf(step: HandStep): EditCommand[] | null {
@@ -787,7 +805,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async dragSetting(setting: LiveSetting): Promise<ProjectView> {
       fake.dragCalls.push(setting);
       if (fake.refuseDrag !== null) throw fake.refuseDrag;
-      afterMixing = { ...afterMixing, unsaved: true, masterVolume: setting.percent };
+      afterMixing = { ...afterMixing, unsaved: true, ...liveSettingOn(afterMixing, setting) };
       return { ...afterMixing, proposal: fake.openProposal };
     },
     endDragCalls: 0,

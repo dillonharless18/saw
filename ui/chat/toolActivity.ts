@@ -27,6 +27,7 @@ const DUPLICATING = verb("Duplicating", "Duplicated", "duplicate");
 const RENAMING = verb("Renaming", "Renamed", "rename");
 const DELETING = verb("Deleting", "Deleted", "delete");
 const SETTING = verb("Setting", "Set", "set");
+const PANNING = verb("Panning", "Panned", "pan");
 const SPLITTING = verb("Splitting", "Split", "split");
 const MOVING = verb("Moving", "Moved", "move");
 const RESIZING = verb("Resizing", "Resized", "resize");
@@ -58,6 +59,7 @@ const TRACK_CHANGES: Record<string, Describe> = {
   delete: (input) => step(DELETING, `${input.track}`),
   set_sound: (input) => step(CHANGING, `the sound of ${input.track} to ${input.sound}`),
   set_glide: (input) => step(SETTING, `the glide on ${input.track}`),
+  set_pan: (input) => step(PANNING, `${input.track}`),
 };
 
 const theClip = (input: ToolInput) => `the ${input.track} clip in bar ${input.bar}`;

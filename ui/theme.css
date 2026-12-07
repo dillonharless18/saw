@@ -701,9 +701,19 @@ button:disabled {
 }
 
 .track-mix {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto auto 1fr;
   gap: 4px;
   align-items: center;
+}
+
+.track-pan {
+  display: flex;
+  grid-column: 3;
+}
+
+.track-pan .slider-fill {
+  visibility: hidden;
 }
 
 .master-row {

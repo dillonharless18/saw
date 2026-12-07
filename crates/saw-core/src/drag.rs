@@ -1,4 +1,4 @@
-use crate::Command;
+use crate::{Command, TrackId};
 use crate::Project;
 use crate::history::changes_nothing_at_all;
 
@@ -6,6 +6,7 @@ use crate::history::changes_nothing_at_all;
 pub enum LiveSetting {
     Tempo { bpm: f64 },
     MasterVolume { percent: u8 },
+    TrackPan { track: TrackId, pan: i8 },
 }
 
 impl LiveSetting {
@@ -13,6 +14,7 @@ impl LiveSetting {
         match self {
             LiveSetting::Tempo { bpm } => Command::SetTempo { bpm },
             LiveSetting::MasterVolume { percent } => Command::SetMasterVolume { percent },
+            LiveSetting::TrackPan { track, pan } => Command::SetTrackPan { track, pan },
         }
     }
 
@@ -24,6 +26,7 @@ impl LiveSetting {
         match self {
             LiveSetting::Tempo { .. } => Control::Tempo,
             LiveSetting::MasterVolume { .. } => Control::MasterVolume,
+            LiveSetting::TrackPan { track, .. } => Control::TrackPan(track),
         }
     }
 }
@@ -32,6 +35,7 @@ impl LiveSetting {
 enum Control {
     Tempo,
     MasterVolume,
+    TrackPan(TrackId),
 }
 
 #[derive(Debug)]

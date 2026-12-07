@@ -428,6 +428,7 @@ pub struct Track {
     pub shown_on_others: bool,
     pub shows_others: bool,
     pub glide_time: GlideTime,
+    pub pan: Pan,
 }
 
 impl Track {
@@ -443,6 +444,7 @@ impl Track {
             shown_on_others: true,
             shows_others: true,
             glide_time: GlideTime::AT_REST,
+            pan: Pan::CENTRE,
         }
     }
 
@@ -907,6 +909,7 @@ mod hummed;
 mod midi_file;
 mod mix;
 mod named_notes;
+mod pan;
 mod sound;
 mod notation;
 mod outside_agent;
@@ -934,6 +937,7 @@ pub use cycling::Cycling;
 pub use commands::{BarSpan, Command, CommandError, NoNotesOnAudio};
 pub use drag::LiveSetting;
 pub use glide::{GlideTime, MAX_GLIDE_MS};
+pub use pan::{HARD_SIDE, Pan};
 pub use history::History;
 pub use hummed::{PlacedSungNote, heard_note, hummed_pass};
 pub use midi_file::midi_file;

@@ -102,7 +102,7 @@ describe("dragging the master fader", () => {
     const drag = bridge.dragSetting;
     bridge.dragSetting = async (setting) => {
       await new Promise((resolve) => setTimeout(resolve, 1));
-      order.push(`live ${setting.percent}`);
+      if (setting.type === "masterVolume") order.push(`live ${setting.percent}`);
       return drag(setting);
     };
     const end = bridge.endDrag;

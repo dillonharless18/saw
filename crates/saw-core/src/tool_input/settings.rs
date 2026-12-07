@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::fields::{Fields, bar_number, name, number, refused_quoting, text, trimmed, whole_from_one, whole_in, yes_or_no};
 use crate::notation::NOTE_NAMES;
-use crate::{AUDIO_WORD, ClipChange, CycleAsked, Cycling, Key, KeyChange, MAX_GLIDE_MS, MixChange, ProjectSettings, SCALES, SOUNDS, TrackChange, TrackKind};
+use crate::{AUDIO_WORD, ClipChange, CycleAsked, Cycling, HARD_SIDE, Key, KeyChange, MAX_GLIDE_MS, MixChange, ProjectSettings, SCALES, SOUNDS, TrackChange, TrackKind};
 
 const NO_KEY: &str = "none";
 pub(super) const UNCHANGED: &str = "unchanged";
@@ -171,6 +171,7 @@ pub enum TrackChangeAsked {
     Delete { track: String },
     SetSound { track: String, sound: String },
     SetGlide { track: String, ms: u64 },
+    SetPan { track: String, pan: i8 },
 }
 
 impl TrackChangeAsked {
@@ -182,6 +183,7 @@ impl TrackChangeAsked {
             TrackChangeAsked::Delete { track } => TrackChange::Delete { track },
             TrackChangeAsked::SetSound { track, sound } => TrackChange::SetSound { track, sound },
             TrackChangeAsked::SetGlide { track, ms } => TrackChange::SetGlide { track, ms: *ms },
+            TrackChangeAsked::SetPan { track, pan } => TrackChange::SetPan { track, pan: *pan },
         }
     }
 
@@ -216,6 +218,10 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
             track: named(fields, "track")?,
             ms: fields.needed("amount", |value| whole_in(value, 0, i64::from(MAX_GLIDE_MS)))? as u64,
         },
+        "set_pan" => TrackChangeAsked::SetPan {
+            track: named(fields, "track")?,
+            pan: fields.needed("amount", |value| whole_in(value, -i64::from(HARD_SIDE), i64::from(HARD_SIDE)))? as i8,
+        },
         _ => return None,
     })
 }
@@ -225,7 +231,8 @@ fn change_track_needs() -> String {
         "INVALID_INPUT: change_track needs operation with what it acts on: add with sound (and name, or empty to have it named for its sound), \
          duplicate with track (and name, or empty to have it named after the original), \
          rename with track and name, delete with track, set_sound with track and sound, \
-         or set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to {MAX_GLIDE_MS})."
+         set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to {MAX_GLIDE_MS}), \
+         or set_pan with track and amount (the pan: a whole number from -{HARD_SIDE}, hard left, to {HARD_SIDE}, hard right, 0 at the centre)."
     )
 }
 

@@ -13,6 +13,9 @@ import {
 } from "./bridge";
 import { Fader } from "./Fader";
 import { MasterRow, type MasterRowProps } from "./MasterRow";
+import { HARD_SIDE, PAN_CENTRE, panInWords } from "./pan";
+import { Slider } from "./Slider";
+import type { TrackPans } from "./trackPans";
 import { MOST_GLIDE_MS } from "./model/toolRequests";
 import { NameBox, renamedUnlessKept } from "./NameBox";
 import { NumberField } from "./NumberField";
@@ -39,6 +42,7 @@ export interface TrackListProps {
   onTrackSetting(trackId: number, setting: TrackSetting): Promise<void>;
   onOthersShown(othersShown: boolean): void;
   master: MasterRowProps;
+  pans: TrackPans;
 }
 
 const isPointerClick = (event: React.MouseEvent) => event.detail > 0;
@@ -285,9 +289,10 @@ interface TrackMixProps {
   track: TrackView;
   restVolume: number;
   onTrackSetting: TrackListProps["onTrackSetting"];
+  pans: TrackPans;
 }
 
-function TrackMix({ track, restVolume, onTrackSetting }: TrackMixProps) {
+function TrackMix({ track, restVolume, onTrackSetting, pans }: TrackMixProps) {
   return (
     <div className="track-mix" role="group" aria-label={`${track.name}: mix`}>
       <Switch
@@ -311,6 +316,20 @@ function TrackMix({ track, restVolume, onTrackSetting }: TrackMixProps) {
         restVolume={restVolume}
         onVolume={(volume) => onTrackSetting(track.id, { type: "volume", volume })}
       />
+      <div className="track-pan">
+        <Slider
+          name={`${track.name}: pan`}
+          min={-HARD_SIDE}
+          max={HARD_SIDE}
+          rest={PAN_CENTRE}
+          value={track.pan}
+          readout={panInWords}
+          title={(readout) => `${track.name}\u2019s pan: ${readout}. Option-click to centre it.`}
+          onChange={(pan) => pans.onPan(track.id, pan)}
+          onDragStart={pans.onDragStart}
+          onDragEnd={pans.onDragEnd}
+        />
+      </div>
     </div>
   );
 }
@@ -390,7 +409,7 @@ function RowTools({ name, several, onDuplicate, onStartRename, onDelete }: RowTo
 interface TrackRowProps
   extends Pick<
       TrackListProps,
-      "restVolume" | "sounds" | "onRename" | "onSound" | "onGlide" | "onTrackSetting" | "lengthTicks" | "ticksPerBar" | "selectedClip" | "onShowClip"
+      "restVolume" | "sounds" | "onRename" | "onSound" | "onGlide" | "onTrackSetting" | "pans" | "lengthTicks" | "ticksPerBar" | "selectedClip" | "onShowClip"
     >,
     Pick<TrackHeadProps, "track" | "isShown" | "isProposed" | "isRenaming" | "onStartRename" | "onRenamed"> {
   several: boolean;
@@ -411,6 +430,7 @@ function TrackRow({
   onDelete,
   onStartRename,
   onTrackSetting,
+  pans,
   lengthTicks,
   ticksPerBar,
   selectedClip,
@@ -433,7 +453,7 @@ function TrackRow({
         selectedClip={selectedClip}
         onShowClip={(clip) => onShowClip(track.id, clip)}
       />
-      <TrackMix track={track} restVolume={restVolume} onTrackSetting={onTrackSetting} />
+      <TrackMix track={track} restVolume={restVolume} onTrackSetting={onTrackSetting} pans={pans} />
       <div className="track-tools">
         {several && <BehindSwitches track={track} allShown={allShown} onTrackSetting={onTrackSetting} />}
         {!isRenaming && (
@@ -471,6 +491,7 @@ export function TrackList({
   onTrackSetting,
   onOthersShown,
   master,
+  pans,
 }: TrackListProps) {
   const [renaming, setRenaming] = useState<number | null>(null);
   const several = tracks.length > 1;
@@ -507,6 +528,7 @@ export function TrackList({
             onGlide={onGlide}
             onDelete={onDelete}
             onTrackSetting={onTrackSetting}
+            pans={pans}
             onStartRename={() => setRenaming(track.id)}
             onRenamed={() => setRenaming(null)}
           />

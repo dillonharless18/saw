@@ -882,12 +882,12 @@ impl Project {
     }
 
     pub(crate) fn apply_invertibly(&mut self, command: Command) -> Result<Applied, CommandError> {
+        self.giving_ids_back_on_refusal(|project| project.applied(command))
+    }
+
+    fn giving_ids_back_on_refusal<T>(&mut self, apply: impl FnOnce(&mut Project) -> Result<T, CommandError>) -> Result<T, CommandError> {
         let ids_given_before = self.next_id;
-        let applied = self.applied(command);
-        if applied.is_err() {
-            self.next_id = ids_given_before;
-        }
-        applied
+        apply(self).inspect_err(|_| self.next_id = ids_given_before)
     }
 
     fn applied(&mut self, command: Command) -> Result<Applied, CommandError> {

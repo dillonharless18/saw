@@ -342,8 +342,8 @@ export function setProjectTool(
             enum: [...SWITCH],
             description:
               `"off" to turn the cycle off, so that play runs from the playhead to the end of the project and stops; "on" to turn it ` +
-              `back on, so that play goes round the cycle's bars; "${UNCHANGED}" to leave it. Giving the cycle's bars (with or without its beats) ` +
-              `turns the cycle on as well, unless this is "off".`,
+              `back on, so that play goes round the cycle's bars; "${UNCHANGED}" to leave it as it is, except that giving the cycle's bars ` +
+              `(with or without its beats) turns the cycle on as well, unless this is "off".`,
           },
           tempo_bpm: {
             type: "number",

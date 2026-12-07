@@ -274,8 +274,8 @@ describe("the set_project tool", () => {
 
       const said = await tool.run({ ...NOTHING, cycle_start_bar: 2, cycle_end_bar: 2, cycle: "unchanged", ...beats });
 
-      expect(said).toMatch(/; Cycle off → on\.$/);
-      expect(switches).toEqual([true]);
+      expect(said, JSON.stringify(beats)).toMatch(/; Cycle off → on\.$/);
+      expect(switches, JSON.stringify(beats)).toEqual([true]);
     }
   });
 
@@ -341,7 +341,7 @@ describe("the set_project tool", () => {
 
   it("says that giving the cycle's bars turns the cycle on unless cycle is \"off\"", () => {
     const { properties } = setProjectTool(createFakeBridge(), () => {}).spec.inputSchema as { properties: { cycle: { description: string } } };
-    expect(properties.cycle.description).toContain(`Giving the cycle's bars (with or without its beats) turns the cycle on as well, unless this is "off".`);
+    expect(properties.cycle.description).toContain(`except that giving the cycle's bars (with or without its beats) turns the cycle on as well, unless this is "off".`);
   });
 
   it("has a schema strict tool use accepts", () => {

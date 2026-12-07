@@ -95,7 +95,7 @@ describe("setting the cycle on the ruler", () => {
     expect(bridge.commands).toEqual([]);
   });
 
-  it("sends one step setting the cycle a drag passes over while the cycle is off, which the core makes turn the cycle on", async () => {
+  it("sends one setCycle step and no batch for a drag while the cycle is off", async () => {
     const bridge = createFakeBridge({ ...project, cycleOn: false });
     await renderLoaded(<App bridge={bridge} />);
 

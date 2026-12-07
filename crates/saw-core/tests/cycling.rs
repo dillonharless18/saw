@@ -179,7 +179,7 @@ fn setting_the_range_and_turning_the_cycle_off_in_one_edit_leaves_it_off() {
 }
 
 #[test]
-fn setting_the_range_with_the_cycle_on_makes_the_same_one_step_as_before() {
+fn setting_the_range_with_the_cycle_on_adds_no_cycle_switch_to_the_step() {
     let mut s = four_bars_with_c4_in_bar_1();
 
     s.edit(vec![set_cycle(BAR, 3 * BAR)]).unwrap();
@@ -222,4 +222,15 @@ fn set_project_giving_the_cycles_bars_with_the_cycle_off_keeps_it_off() {
 
     assert_eq!(change.changes, ["Cycle bars 1 to 4 → bars 2 to 3"]);
     assert_eq!(s.project().cycling(), Cycling::Off);
+}
+
+#[test]
+fn setting_the_range_with_the_cycle_off_keeps_an_open_proposal() {
+    let mut s = four_bars_cycle_off();
+    let id = s.write_notes(NotesWrite::new("Synth", 3, 3, "3.1.000 E4 1/4 v100")).unwrap().id;
+
+    s.edit(vec![set_cycle(BAR, 3 * BAR)]).unwrap();
+
+    assert_eq!(s.project().cycling(), Cycling::On);
+    assert_eq!(s.proposal().map(|p| p.id), Some(id));
 }

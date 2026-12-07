@@ -191,7 +191,7 @@ pub(crate) fn open_saved_project(
     };
     let name = storage::project_name(&folder);
     let project = storage::open(&folder).map_err(|e| could_not_open_words(&name, &e))?;
-    let project = replace_session(&state, session_opened_from(project, &folder), Some(folder.clone()))?;
+    let project = replace_with_opened(&state, project, &folder)?;
     remember_as_last(&app, &folder);
     Ok(Some(NamedProject { project, name }))
 }
@@ -205,6 +205,10 @@ fn could_not_open_words(name: &str, error: &StorageError) -> String {
         _ => String::new(),
     };
     format!("Could not open “{name}”: {error}{hint}")
+}
+
+fn replace_with_opened(state: &AppState, project: Project, folder: &Path) -> Result<ProjectView, String> {
+    replace_session(state, session_opened_from(project, folder), Some(folder.to_path_buf()))
 }
 
 fn session_opened_from(project: Project, folder: &Path) -> Session {
@@ -303,7 +307,7 @@ pub(crate) fn reopen_last_project(app: &AppHandle, state: &AppState) {
     let reopen = |folder: &Path| {
         storage::open(folder)
             .map_err(|e| why_not_reopened(e, folder, || folder.exists()))
-            .and_then(|project| replace_session(state, session_opened_from(project, folder), Some(folder.to_path_buf())))
+            .and_then(|project| replace_with_opened(state, project, folder))
             .map(drop)
     };
     if let Some(not_reopened) = reopened_as_noted(&marker, reopen)

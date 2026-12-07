@@ -12,6 +12,11 @@ export type RulerColour = "surface" | "cycleRegion" | "accent" | "textMuted" | "
 
 export type RulerColours = Record<RulerColour, string>;
 
+export interface RulerFill {
+  colour: RulerColour;
+  rect: Rect;
+}
+
 export interface RulerScene {
   viewport: Viewport;
   gutter: number;
@@ -40,8 +45,8 @@ export interface RulerPicture {
   background: Rect;
   gutter: number;
   gridArea: Rect;
-  cycleShade: Rect;
-  cycleBar: Rect;
+  cycleShade: RulerFill;
+  cycleBar: RulerFill;
   lines: RulerLine[];
   playheadMarker: Triangle;
 }
@@ -69,8 +74,8 @@ export function rulerPicture({ viewport, gutter, meter, playheadTick, cycle }: R
     background: { x: 0, y: 0, width: viewport.width + gutter, height: RULER_HEIGHT },
     gutter,
     gridArea: { x: 0, y: 0, width: viewport.width, height: RULER_HEIGHT },
-    cycleShade: { x: cycleX, y: 0, width: cycleWidth, height: RULER_HEIGHT },
-    cycleBar: { x: cycleX, y: RULER_HEIGHT - CYCLE_BAR_HEIGHT, width: cycleWidth, height: CYCLE_BAR_HEIGHT },
+    cycleShade: { colour: "cycleRegion", rect: { x: cycleX, y: 0, width: cycleWidth, height: RULER_HEIGHT } },
+    cycleBar: { colour: "accent", rect: { x: cycleX, y: RULER_HEIGHT - CYCLE_BAR_HEIGHT, width: cycleWidth, height: CYCLE_BAR_HEIGHT } },
     lines: rulerMarks(viewport, meter).map(rulerLine),
     playheadMarker: playheadMarker(pixelCentred(tickToX(playheadTick, viewport))),
   };

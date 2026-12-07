@@ -1,6 +1,6 @@
 import type { Rect } from "./geometry";
 import { clipToGrid, themeColours } from "./painting";
-import type { RulerColour, RulerColours, RulerLine, RulerPicture, Triangle } from "./rulerPicture";
+import type { RulerColour, RulerColours, RulerFill, RulerLine, RulerPicture, Triangle } from "./rulerPicture";
 
 const COLOUR_TOKENS: Record<RulerColour, string> = {
   surface: "--surface",
@@ -22,6 +22,10 @@ type Ctx = CanvasRenderingContext2D;
 function fill(ctx: Ctx, colour: string, r: Rect) {
   ctx.fillStyle = colour;
   ctx.fillRect(r.x, r.y, r.width, r.height);
+}
+
+function paintFill(ctx: Ctx, colours: RulerColours, { colour, rect }: RulerFill) {
+  fill(ctx, colours[colour], rect);
 }
 
 function paintLine(ctx: Ctx, colours: RulerColours, { x, top, bottom, colour, label }: RulerLine) {
@@ -49,8 +53,8 @@ export function paintRuler(ctx: Ctx, colours: RulerColours, picture: RulerPictur
   fill(ctx, colours.surface, picture.background);
   ctx.save();
   clipToGrid(ctx, picture.gutter, picture.gridArea);
-  fill(ctx, colours.cycleRegion, picture.cycleShade);
-  fill(ctx, colours.accent, picture.cycleBar);
+  paintFill(ctx, colours, picture.cycleShade);
+  paintFill(ctx, colours, picture.cycleBar);
   ctx.font = LABEL_FONT;
   ctx.textBaseline = "top";
   for (const line of picture.lines) paintLine(ctx, colours, line);

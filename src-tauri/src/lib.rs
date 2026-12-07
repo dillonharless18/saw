@@ -874,6 +874,7 @@ fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBu
     let mut where_saved = lock(&state.where_saved, "where saved")?;
     let mut engine = lock(&state.engine, "engine")?;
     let mut voice = lock(&state.voice, "voice")?;
+    let mut pool = lock(&state.audio, "audio")?;
     *session = replacement;
     *where_saved = WhereSaved::from(folder);
     state.opened.fetch_add(1, Ordering::SeqCst);
@@ -882,7 +883,7 @@ fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBu
     engine.stop();
     engine.load(sequence_of(&session, &audio, state.sample_rate));
     engine.seek(0);
-    *lock(&state.audio, "audio")? = audio;
+    *pool = audio;
     Ok(ProjectView::of(&session))
 }
 

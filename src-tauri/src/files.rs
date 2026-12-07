@@ -3,7 +3,7 @@ use std::time::SystemTime;
 
 use saw_core::storage::{self, ChatEntry, StorageError};
 use saw_core::{Project, SavePoint, Session, SetAside};
-use saw_engine::{AudioId, AudioPool, Reading, audio_files};
+use saw_engine::{AudioId, AudioPool, ReadError, Reading, audio_files};
 use serde::Serialize;
 use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, Manager};
@@ -220,9 +220,7 @@ fn audio_read_for(project: &Project, folder: &Path, sample_rate: u32) -> AudioPo
     let pool = AudioPool::new(sample_rate);
     let readings: Vec<Reading> =
         audio_files(project).into_iter().map(|file| pool.read(AudioId::new(file), storage::audio_file_in(folder, file))).collect();
-    for reading in readings {
-        drop(reading.finished());
-    }
+    let _left_silent_until_51_says_why: Vec<ReadError> = readings.into_iter().filter_map(|reading| reading.finished().err()).collect();
     pool
 }
 

@@ -150,6 +150,18 @@ mod tests {
     }
 
     #[test]
+    fn a_looped_audio_clip_plays_its_first_pass_only_until_its_repeats_are_heard() {
+        let mut project = bars_long(8);
+        let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
+        let clip = project.add_clip(Clip::audio(BAR, source(TAKE, 0, 96_000, DEVICE)));
+        project.place(vocals, ClipPlacement::at(clip, BAR).looping_over(4 * BAR));
+
+        let regions = audio_regions(&project, DEVICE, every_file_known(&buffer()));
+
+        assert_eq!(regions.iter().map(|region| (region.start_tick, region.end_tick)).collect::<Vec<_>>(), vec![(BAR, 2 * BAR)]);
+    }
+
+    #[test]
     fn a_clip_running_past_the_projects_end_is_cut_there() {
         let mut project = bars_long(2);
         with_audio(&mut project, BAR, 4 * BAR, source(TAKE, 0, 96_000, DEVICE));

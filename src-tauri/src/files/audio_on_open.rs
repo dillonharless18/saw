@@ -132,7 +132,7 @@ fn an_audio_clip_follows_its_tracks_volume_on_the_faders_square_law_as_every_tra
 }
 
 #[test]
-fn a_projects_audio_is_decoded_without_the_session_lock() {
+fn a_projects_audio_is_decoded_by_a_step_that_needs_no_lock_of_the_apps_so_it_runs_before_the_session_is_locked() {
     let folder = saved_with_its_take("off-the-lock");
     let (state, _processor) = app_state_on_an_engine(Session::new(Project::empty(TimeSignature::new(4, 4))), DEVICE_RATE);
     let project = storage::open(&folder).unwrap();

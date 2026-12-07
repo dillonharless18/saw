@@ -68,8 +68,8 @@ edits.
   opened, decoded and resampled to the device rate on a thread of its
   own, holding no lock; the pool's own lock is taken only to look an
   id up and to put a buffer in. The app holds one pool for each project
-  it has open, its ids the paths of the audio clips' files inside the
-  project folder. Opening a project decodes all its audio into a new
+  it has open, its ids the clips' `file` strings (the path inside the
+  project folder, as saved), read from that path in the folder. Opening a project decodes all its audio into a new
   pool, and waits for it, before the session's lock is taken; the
   session then gets the pool with the project.
 - **Every pool is fixed in size.** The synth has 16 voices and the kit

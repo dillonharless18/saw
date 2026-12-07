@@ -22,6 +22,12 @@ wait on any of this.
   is saved, then the engine. `replace_session` (new, demo, open, reopen at launch) takes
   all three before it changes anything, so a failed lock never leaves a
   project half replaced.
+- The audio pool's lock (`audio`, the session's `AudioPool`) is taken last.
+  `replace_session` takes it after the voice's, with the others, before it
+  changes anything, and puts in the pool the opened project's audio was
+  decoded into, with no lock held, before it began. `play_session` takes it
+  under the session only to clone the pool out, and lets it go before it
+  takes the engine.
 - The keyboard's lock (`KeysShowing`, the track the keys play and the
   live-key queue) comes after the session: `track_showing` holds the
   session while it checks the track, then takes the keyboard's lock. The

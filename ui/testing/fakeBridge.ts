@@ -501,6 +501,11 @@ const copyWrite = (copy: BarsCopy, track: string, into: number | null): NotesWri
 
 const onOrOff = (on: boolean) => (on ? "on" : "off");
 
+function cycleSwitched(was: boolean, asked: boolean | null): { on: boolean; line: string } | null {
+  if (asked === null || asked === was) return null;
+  return { on: asked, line: `Cycle ${onOrOff(was)} → ${onOrOff(asked)}` };
+}
+
 export const settingsAsked = (changed: Partial<ProjectSettings>): ProjectSettings => ({
   lengthBars: null,
   cycleStartBar: null,
@@ -893,9 +898,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         changes.push(cycleLine(settings));
         after = { ...after, cycleRange: cycleRangeOf(settings, after) };
       }
-      if (settings.cycleOn !== null && settings.cycleOn !== after.cycleOn) {
-        changes.push(`Cycle ${onOrOff(after.cycleOn)} → ${onOrOff(settings.cycleOn)}`);
-        after = { ...after, cycleOn: settings.cycleOn };
+      const switched = cycleSwitched(after.cycleOn, settings.cycleOn);
+      if (switched) {
+        changes.push(switched.line);
+        after = { ...after, cycleOn: switched.on };
       }
       if (settings.tempoBpm !== null) {
         changes.push(`Tempo ${after.tempoBpm} → ${settings.tempoBpm} bpm`);

@@ -84,3 +84,11 @@ session, which numbers new proposals after every number the file names.
   steps, and an entry without steps saves byte for byte as before. Each
   step counts as one item toward the 50,000 SAW shows, so a conversation
   with many steps reaches the cap sooner.
+- An outside app's work (mcp-native 10) shows in the chat as an entry
+  from a notice, reading "From Cursor", with its cards, and the entry
+  keeps the app's name in an optional `app` field (mcp-native plan C4),
+  with no version bump: a file without it reads as no app, and an entry
+  without an app saves byte for byte as before. An older SAW ignores the
+  field and shows the entry as the notice "From Cursor" with its cards,
+  which is what the user saw. A new speaker was not added for the apps,
+  because an older SAW would read a speaker it does not know as damage.

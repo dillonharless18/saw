@@ -2,7 +2,7 @@ use std::future::{Future, ready};
 use std::ops::Range;
 
 use saw_core::tool_input::ViewAsked;
-use saw_core::{ClipId, NoteRef, Project, TrackId, quoted_name};
+use saw_core::{ClipId, NoteRef, OutsideWork, Project, TrackId, quoted_name};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Selected {
@@ -22,6 +22,7 @@ pub type LinesDone = Vec<String>;
 pub trait Editor: Send + Sync + 'static {
     fn seen(&self) -> impl Future<Output = Result<Seen, String>> + Send;
     fn show(&self, change: ViewAsked) -> impl Future<Output = Result<LinesDone, String>> + Send;
+    fn worked(&self, work: OutsideWork);
 }
 
 pub const NO_EDITOR: &str = "SAW has no editor window to ask, so what the user has selected and sees cannot be read or \
@@ -40,6 +41,8 @@ impl Editor for NoEditor {
     fn show(&self, _: ViewAsked) -> impl Future<Output = Result<LinesDone, String>> + Send {
         ready(Err(NO_EDITOR_TO_SHOW.to_string()))
     }
+
+    fn worked(&self, _: OutsideWork) {}
 }
 
 pub const NOTHING_SELECTED: &str = "Nothing is selected in SAW's editor: the user has no notes or clip selected. When the \

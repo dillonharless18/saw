@@ -10,7 +10,7 @@ use rmcp::model::{
 use rmcp::service::{RequestContext, RunningService, ServerInitializeError};
 use rmcp::transport::IntoTransport;
 use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt};
-use saw_core::{Proposer, Session};
+use saw_core::{OutsideWork, Proposer, Session};
 use serde_json::Value;
 
 use crate::answers::{Asked, answering, asking_app};
@@ -19,6 +19,7 @@ use crate::editor::{Editor, NoEditor, shown_in_words};
 use crate::instructions::INSTRUCTIONS;
 use crate::opened::{Asks, Opened, another_project_opened, headed, heading};
 use crate::permission::Connection;
+use crate::proposing::brought_back_from;
 use crate::tools::{Answered, Answers, tools};
 
 pub const VERSIONS: [ProtocolVersion; 2] = [ProtocolVersion::V_2025_11_25, ProtocolVersion::V_2026_07_28];
@@ -118,7 +119,13 @@ impl<S: OpenSession, E: Editor, G: Gate> SawMcp<S, E, G> {
     async fn answered_now(&self, answers: Answers, asked: &Asked<'_>) -> Answered {
         match answers {
             Answers::Reads(answer) => self.open.look(|session| answer(session, asked))?,
-            Answers::Changes(answer) => self.open.change(|session| answer(session, asked))?,
+            Answers::Changes(answer) => {
+                let (answered, work) = self.open.change(|session| worked_on(session, asked, answer))?;
+                if let (Ok(_), Some(work)) = (&answered, work) {
+                    self.editor.worked(work);
+                }
+                answered
+            }
             Answers::Shows(change) => {
                 let change = change(asked)?;
                 Ok(shown_in_words(&self.editor.show(change).await?))
@@ -133,6 +140,13 @@ impl<S: OpenSession, E: Editor, G: Gate> SawMcp<S, E, G> {
         *last = Some(opened.number);
         notice
     }
+}
+
+fn worked_on(session: &mut Session, asked: &Asked, answer: fn(&mut Session, &Asked) -> Answered) -> (Answered, Option<OutsideWork>) {
+    let mark = session.work_mark();
+    let answered = answer(session, asked);
+    let work = asked.by.app_name().map(|app| OutsideWork { brought_back_from: brought_back_from(asked), ..session.outside_work_since(&mark, app) });
+    (answered, work)
 }
 
 pub fn saw_info() -> ServerConfig {

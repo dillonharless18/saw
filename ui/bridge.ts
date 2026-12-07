@@ -206,6 +206,7 @@ export interface SavedChatEntry {
   proposal?: PastProposal;
   settings?: PastSettingsChange[];
   steps?: string[];
+  app?: string;
 }
 
 export type PastProposal =
@@ -228,6 +229,20 @@ export interface KindCount {
 export interface PastSettingsChange {
   changes: string[];
   undone: boolean;
+}
+
+export interface SteppedChangeView {
+  step: StepId;
+  changes: string[];
+}
+
+export interface OutsideWork {
+  app: string;
+  proposal: ProposalId | null;
+  broughtBackFrom: ProposalId | null;
+  settings: SteppedChangeView[];
+  mixed: string[];
+  project: ProjectView;
 }
 
 export interface TimeSignature {
@@ -526,6 +541,7 @@ export interface Bridge {
   onKeyboards(callback: (opened: KeyboardName[]) => void): Unsubscribe;
   onEditorAsked(callback: (asked: EditorAsked) => void): Unsubscribe;
   answerEditor(id: number, answer: EditorAnswer): Promise<void>;
+  onOutsideWork(callback: (work: OutsideWork) => void): Unsubscribe;
 }
 
 export interface RecordedView {
@@ -627,4 +643,5 @@ export const tauriBridge: Bridge = {
   onKeyboards: (callback) => subscribe<KeyboardName[]>("keyboards", callback),
   onEditorAsked: (callback) => subscribe<EditorAsked>("editor-asked", callback),
   answerEditor: (id, answer) => invoke<void>("answer_editor", { id, answer }),
+  onOutsideWork: (callback) => subscribe<OutsideWork>("outside-work", callback),
 };

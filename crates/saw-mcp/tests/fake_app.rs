@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use saw_core::tool_input::{Fields, ViewAsked, set_view};
-use saw_core::{Clip, Note, NoteRef, NotesWrite, PPQ, Project, Proposer, Session, TimeSignature};
+use saw_core::{Clip, Note, NoteRef, NotesWrite, OutsideWork, PPQ, Project, Proposer, Session, SteppedChange, TimeSignature};
 use saw_mcp::{
     Answer, CHANGE_HELD, Doorkeeper, Editor, Gate, INSTRUCTIONS, LinesDone, Listed, User, asking_in_words, not_let_in_words, NOTHING_SELECTED, NO_NOTES_SELECTED, OpenSession, Opened, SawMcp, Seen, Selected, another_project_opened, bars,
     overview, proposals, serve,
@@ -407,6 +407,8 @@ impl Editor for OpensAnotherWhileAnswering {
     fn show(&self, _: ViewAsked) -> impl Future<Output = Result<LinesDone, String>> + Send {
         ready(Ok(Vec::new()))
     }
+
+    fn worked(&self, _: OutsideWork) {}
 }
 
 async fn another_project_opened_while_the_window_answers_holds_the_change(version: Version) {
@@ -532,6 +534,7 @@ async fn over_2026_07_28_a_bad_change_is_refused_and_changes_nothing() {
 struct FakeEditor {
     seen: Seen,
     shown: Arc<Mutex<Vec<ViewAsked>>>,
+    worked: Arc<Mutex<Vec<OutsideWork>>>,
 }
 
 const SHOWN: [&str; 2] = ["The editor shows the track \"Synth\"", "Bars 2 to 3 in view"];
@@ -539,7 +542,7 @@ const SHOWN: [&str; 2] = ["The editor shows the track \"Synth\"", "Bars 2 to 3 i
 impl FakeEditor {
     fn seeing(selected: Selected) -> FakeEditor {
         let synth = nothing_proposed().project().tracks()[0].id;
-        FakeEditor { seen: Seen { selected, showing: Some(synth), in_view: Some(0..4 * BAR) }, shown: Arc::default() }
+        FakeEditor { seen: Seen { selected, showing: Some(synth), in_view: Some(0..4 * BAR) }, shown: Arc::default(), worked: Arc::default() }
     }
 }
 
@@ -551,6 +554,10 @@ impl Editor for FakeEditor {
     fn show(&self, change: ViewAsked) -> impl Future<Output = Result<LinesDone, String>> + Send {
         self.shown.lock().unwrap().push(change);
         ready(Ok(SHOWN.map(str::to_string).to_vec()))
+    }
+
+    fn worked(&self, work: OutsideWork) {
+        self.worked.lock().unwrap().push(work);
     }
 }
 
@@ -1093,4 +1100,70 @@ async fn over_2025_11_25_the_list_shows_an_app_connected_until_its_connection_en
 #[tokio::test]
 async fn over_2026_07_28_the_list_shows_an_app_connected_until_its_connection_ends() {
     the_list_shows_an_app_connected_until_its_connection_ends(Version::Stateless).await;
+}
+
+fn by_cursor() -> OutsideWork {
+    OutsideWork { app: "Cursor".to_string(), proposal: None, brought_back_from: None, settings: vec![], mixed: vec![] }
+}
+
+fn worked(editor: &FakeEditor) -> Vec<OutsideWork> {
+    editor.worked.lock().unwrap().clone()
+}
+
+async fn the_window_is_told_of_each_change_an_app_makes(version: Version) {
+    let session = shared();
+    let editor = FakeEditor::seeing(Selected::Notes(vec![]));
+    let mut cursor = cursor_seeing(version, &session, &editor).await;
+
+    cursor.call("write_notes", a_g_in_bar(2)).await;
+    cursor.call("write_notes", a_g_in_bar(3)).await;
+    cursor.call("set_project", json!({ "tempo_bpm": 100 })).await;
+    cursor.call("mix_track", json!({ "track": "Synth", "muted": true })).await;
+    cursor.call("project_overview", json!({})).await;
+    let (_, refused) = cursor.call("change_track", json!({ "operation": "rename", "track": "Nope", "name": "Lead" })).await;
+
+    let step = session.lock().unwrap().done_step_ids()[0];
+    assert!(refused);
+    assert_eq!(
+        worked(&editor),
+        [
+            OutsideWork { proposal: Some(1), ..by_cursor() },
+            by_cursor(),
+            OutsideWork { settings: vec![SteppedChange { step, changes: vec!["Tempo 96 → 100 bpm".to_string()] }], ..by_cursor() },
+            OutsideWork { mixed: vec!["\"Synth\" muted".to_string()], ..by_cursor() },
+        ]
+    );
+}
+
+async fn the_window_is_told_which_proposal_an_app_brought_back(version: Version) {
+    let session = shared();
+    let editor = FakeEditor::seeing(Selected::Notes(vec![]));
+    let mut cursor = cursor_seeing(version, &session, &editor).await;
+    cursor.call("write_notes", a_g_in_bar(2)).await;
+    session.lock().unwrap().reject();
+
+    let (told, refused) = cursor.call("bring_back", json!({ "id": 1 })).await;
+
+    assert!(!refused, "{told}");
+    assert_eq!(worked(&editor).last(), Some(&OutsideWork { proposal: Some(2), brought_back_from: Some(1), ..by_cursor() }));
+}
+
+#[tokio::test]
+async fn over_2025_11_25_the_window_is_told_of_each_change_an_app_makes() {
+    the_window_is_told_of_each_change_an_app_makes(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_the_window_is_told_of_each_change_an_app_makes() {
+    the_window_is_told_of_each_change_an_app_makes(Version::Stateless).await;
+}
+
+#[tokio::test]
+async fn over_2025_11_25_the_window_is_told_which_proposal_an_app_brought_back() {
+    the_window_is_told_which_proposal_an_app_brought_back(Version::WithHandshake).await;
+}
+
+#[tokio::test]
+async fn over_2026_07_28_the_window_is_told_which_proposal_an_app_brought_back() {
+    the_window_is_told_which_proposal_an_app_brought_back(Version::Stateless).await;
 }

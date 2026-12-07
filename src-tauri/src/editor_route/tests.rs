@@ -99,3 +99,25 @@ fn a_refusal_from_the_page_is_passed_on_in_its_words() {
     assert_eq!(shown_of(refused()).unwrap_err(), "nothing was changed: there is no track named \"Bass\".");
     assert_eq!(shown_of(serde_json::from_value(json!({ "type": "seen", "selected": { "notes": [] }, "showing": null, "inView": null })).unwrap()).unwrap_err(), NOT_WHAT_WAS_ASKED);
 }
+
+#[test]
+fn an_outside_apps_work_reaches_the_page_with_the_project_as_it_is_now() {
+    let mut session = saw_core::Session::new(saw_core::Project::new(120.0, saw_core::TimeSignature::new(4, 4)));
+    let work = OutsideWork {
+        app: "Cursor".to_string(),
+        proposal: Some(2),
+        brought_back_from: Some(1),
+        settings: vec![SteppedChange { step: 4, changes: vec!["Tempo 120 → 90 bpm".to_string()] }],
+        mixed: vec!["\"Synth\" muted".to_string()],
+    };
+    session.set_project(saw_core::ProjectSettings { tempo_bpm: Some(90.0), ..saw_core::ProjectSettings::default() }).unwrap();
+
+    let page = serde_json::to_value(OutsideWorkView::of(work, &session)).unwrap();
+
+    assert_eq!(page["app"], json!("Cursor"));
+    assert_eq!(page["proposal"], json!(2));
+    assert_eq!(page["broughtBackFrom"], json!(1));
+    assert_eq!(page["settings"], json!([{ "step": 4, "changes": ["Tempo 120 → 90 bpm"] }]));
+    assert_eq!(page["mixed"], json!(["\"Synth\" muted"]));
+    assert_eq!(page["project"]["tempoBpm"], json!(90.0));
+}

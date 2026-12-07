@@ -6,6 +6,7 @@ import {
   hasNoCard,
   inEffect,
   NOT_KEPT,
+  outsideCardsOf,
   acceptanceStanding,
   acceptedStep,
   proposalCardState,
@@ -14,6 +15,7 @@ import {
   undoneWords,
   whatIsKeptWithTheChat,
   whenToWrite,
+  withOutsideWork,
   writtenButNotCarded,
   type Entry,
   type SettingsChange,
@@ -249,5 +251,53 @@ describe("when the conversation is written to the project's folder", () => {
 
   it("writes once read, even when empty", () => {
     expect(whenToWrite(true, false, 0)).toBe("now");
+  });
+});
+
+describe("outside work in the chat", () => {
+  const nothing = { app: "Cursor", proposal: undefined, settings: [], steps: [] };
+  const said: Entry = { id: 1, from: "claude", text: "Hello." };
+
+  it("adds nothing for work with nothing to show", () => {
+    expect(withOutsideWork([said], nothing, 2)).toEqual([said]);
+  });
+
+  it("names the app, and shows a mix change as a step line", () => {
+    expect(withOutsideWork([said], { ...nothing, steps: ['"Synth" muted'] }, 2)).toEqual([
+      said,
+      { id: 2, from: "notice", text: "From Cursor", app: "Cursor", proposal: undefined, settings: undefined, steps: ['"Synth" muted'] },
+    ]);
+  });
+
+  it("starts a new entry for a second proposal, or another app", () => {
+    const first = withOutsideWork([], { ...nothing, proposal: { id: 1 } }, 1);
+    const second = withOutsideWork(first, { ...nothing, proposal: { id: 2 } }, 2);
+    const zeds = withOutsideWork(second, { ...nothing, app: "Zed", steps: ["x"] }, 3);
+
+    expect(zeds.map((entry) => [entry.app, entry.proposal?.id])).toEqual([
+      ["Cursor", 1],
+      ["Cursor", 2],
+      ["Zed", undefined],
+    ]);
+  });
+
+  it("joins settings to the app's last entry, keeping its proposal", () => {
+    const first = withOutsideWork([], { ...nothing, proposal: { id: 1 } }, 1);
+    const joined = withOutsideWork(first, { ...nothing, settings: [{ step: 3, changes: ["Tempo 120 → 90 bpm"] }] }, 2);
+
+    expect(joined).toHaveLength(1);
+    expect(joined[0].proposal).toEqual({ id: 1 });
+    expect(joined[0].settings).toEqual([{ step: 3, changes: ["Tempo 120 → 90 bpm"] }]);
+  });
+
+  it("gives a proposal no second card", () => {
+    const work = { app: "Cursor", proposal: 4, settings: [], mixed: [] };
+    expect(outsideCardsOf(work, new Set([4])).proposal).toBeUndefined();
+    expect(outsideCardsOf(work, new Set()).proposal).toEqual({ id: 4 });
+  });
+
+  it("saves the app's name with the entry", () => {
+    const entry: Entry = { id: 1, from: "notice", text: "From Cursor", app: "Cursor" };
+    expect(savedEntry(entry, [], [])).toEqual({ from: "notice", text: "From Cursor", app: "Cursor" });
   });
 });

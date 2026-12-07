@@ -42,6 +42,7 @@ fn a_file_padded_with_values_saw_does_not_read_opens_without_holding_them_all_in
         proposal: Some(PastProposal::Accepted { variation: None, added: 1, undone: false, tracks: Vec::new() }),
         settings: Vec::new(),
         steps: Vec::new(),
+        app: None,
     }];
     storage::save_chat(&folder, &said, &[]).unwrap();
     let mut chat: Value = serde_json::from_str(&fs::read_to_string(folder.join("chat.json")).unwrap()).unwrap();

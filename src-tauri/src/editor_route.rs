@@ -6,15 +6,16 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use saw_core::tool_input::ViewAsked;
-use saw_core::{ClipId, TrackId};
+use saw_core::{ClipId, OutsideWork, Session, SteppedChange, TrackId};
 use saw_mcp::{Editor, LinesDone, Seen, Selected};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::tools::SelectedDto;
-use crate::{AppState, refs};
+use crate::{AppState, ProjectView, lock, refs};
 
 pub(crate) const EDITOR_ASKED: &str = "editor-asked";
+pub(crate) const OUTSIDE_WORK: &str = "outside-work";
 const LONGEST_WAIT: Duration = Duration::from_secs(5);
 
 pub(crate) const NO_ANSWER: &str = "SAW's window did not answer, so what the user sees could not be read or changed. \
@@ -111,6 +112,36 @@ pub(crate) fn shown_of(answer: EditorAnswer) -> Result<LinesDone, String> {
     }
 }
 
+#[derive(Serialize)]
+pub(crate) struct SteppedView {
+    step: u64,
+    changes: Vec<String>,
+}
+
+impl From<SteppedChange> for SteppedView {
+    fn from(SteppedChange { step, changes }: SteppedChange) -> Self {
+        SteppedView { step, changes }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct OutsideWorkView {
+    app: String,
+    proposal: Option<u32>,
+    brought_back_from: Option<u32>,
+    settings: Vec<SteppedView>,
+    mixed: Vec<String>,
+    project: ProjectView,
+}
+
+impl OutsideWorkView {
+    pub(crate) fn of(OutsideWork { app, proposal, brought_back_from, settings, mixed }: OutsideWork, session: &Session) -> Self {
+        let settings = settings.into_iter().map(SteppedView::from).collect();
+        OutsideWorkView { app, proposal, brought_back_from, settings, mixed, project: ProjectView::of(session) }
+    }
+}
+
 #[tauri::command]
 pub(crate) fn answer_editor(state: tauri::State<'_, AppState>, id: u64, answer: EditorAnswer) {
     state.editor.answer(id, answer);
@@ -143,6 +174,16 @@ impl Editor for PageEditor {
     fn show(&self, change: ViewAsked) -> impl Future<Output = Result<LinesDone, String>> + Send {
         let asking = self.ask(EditorAsk::Show { change });
         async move { shown_of(asking.await?) }
+    }
+
+    fn worked(&self, work: OutsideWork) {
+        let state = self.app.state::<AppState>();
+        let Ok(view) = lock(&state.session, "session").map(|session| OutsideWorkView::of(work, &session)) else {
+            return;
+        };
+        if let Err(error) = self.app.emit(OUTSIDE_WORK, &view) {
+            eprintln!("warning: SAW's window was not shown an outside app's work: {error}");
+        }
     }
 }
 

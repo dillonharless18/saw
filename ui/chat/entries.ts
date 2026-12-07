@@ -1,4 +1,4 @@
-import type { PastProposal, PastSettingsChange, PickRow, ProposalView, SavedChatEntry, SetAsideView, TrackId, TrackRow, WhySetAside } from "../bridge";
+import type { OutsideWork, PastProposal, PastSettingsChange, PickRow, ProposalView, SavedChatEntry, SetAsideView, TrackId, TrackRow, WhySetAside } from "../bridge";
 
 export type Speaker = SavedChatEntry["from"];
 
@@ -37,6 +37,7 @@ export interface Entry extends Cards {
   text: string;
   offersCarryOn?: boolean;
   steps?: readonly string[];
+  app?: string;
 }
 
 export interface UnclaimedCards {
@@ -70,6 +71,7 @@ export function savedEntry(entry: Entry, accepted: readonly AcceptedProposal[], 
     saved.settings = entry.settings.map(({ step, changes }) => ({ changes, undone: isUndone(step, doneSteps) }));
   }
   if (entry.steps) saved.steps = [...entry.steps];
+  if (entry.app !== undefined) saved.app = entry.app;
   return saved;
 }
 
@@ -238,4 +240,51 @@ export type WhenToWrite = "onceLoaded" | "notNow" | "now";
 export function whenToWrite(loaded: boolean, unreadable: boolean, conversationLength: number): WhenToWrite {
   if (!loaded) return "onceLoaded";
   return unreadable && conversationLength === 0 ? "notNow" : "now";
+}
+
+export const fromTheApp = (app: string) => `From ${app}`;
+
+export interface OutsideCards {
+  app: string;
+  proposal: ProposalLink | undefined;
+  settings: readonly SettingsChange[];
+  steps: readonly string[];
+}
+
+const carriesNothing = ({ proposal, settings, steps }: OutsideCards) => !proposal && settings.length === 0 && steps.length === 0;
+
+const joinsTheLast = (last: Entry | undefined, cards: OutsideCards): last is Entry =>
+  last !== undefined && last.app === cards.app && !(last.proposal && cards.proposal);
+
+const unlessEmpty = <T,>(all: readonly T[]): T[] | undefined => (all.length === 0 ? undefined : [...all]);
+
+function joined(last: Entry, { proposal, settings, steps }: OutsideCards): Entry {
+  return {
+    ...last,
+    proposal: last.proposal ?? proposal,
+    settings: unlessEmpty([...(last.settings ?? []), ...settings]),
+    steps: unlessEmpty([...(last.steps ?? []), ...steps]),
+  };
+}
+
+const outsideEntry = (id: number, { app, proposal, settings, steps }: OutsideCards): Entry => ({
+  id,
+  from: "notice",
+  text: fromTheApp(app),
+  app,
+  proposal,
+  settings: unlessEmpty(settings),
+  steps: unlessEmpty(steps),
+});
+
+export function withOutsideWork(entries: readonly Entry[], cards: OutsideCards, id: number): readonly Entry[] {
+  if (carriesNothing(cards)) return entries;
+  const last = entries.at(-1);
+  if (joinsTheLast(last, cards)) return [...entries.slice(0, -1), joined(last, cards)];
+  return [...entries, outsideEntry(id, cards)];
+}
+
+export function outsideCardsOf(work: Pick<OutsideWork, "app" | "proposal" | "settings" | "mixed">, carded: ReadonlySet<number>): OutsideCards {
+  const proposal = work.proposal !== null && !carded.has(work.proposal) ? { id: work.proposal } : undefined;
+  return { app: work.app, proposal, settings: work.settings, steps: work.mixed };
 }

@@ -79,6 +79,7 @@ mod tests {
             proposal: None,
             settings: Vec::new(),
             steps: Vec::new(),
+            app: None,
         }]
     }
 

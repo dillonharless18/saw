@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::answers::{Asked, seen_by};
 use crate::editor::selected_notes;
-use crate::tools::Answered;
+use crate::tools::{Answered, BRING_BACK};
 
 const ONLY_FOR_APPS: &str = "INVALID_INPUT: these tools work for an outside app, and the asker is not one.";
 
@@ -146,6 +146,10 @@ pub fn finish(session: &mut Session, asked: &Asked) -> Answered {
 
 fn id_asked(fields: &Value) -> Option<u32> {
     fields.get("id")?.as_u64().and_then(|id| u32::try_from(id).ok()).filter(|id| *id >= 1)
+}
+
+pub(crate) fn brought_back_from(asked: &Asked) -> Option<u32> {
+    (asked.tool == BRING_BACK).then(|| id_asked(asked.fields)).flatten()
 }
 
 pub fn bring_back(session: &mut Session, asked: &Asked) -> Answered {

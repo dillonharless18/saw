@@ -16,7 +16,7 @@ impl Proposer {
         matches!(self, Proposer::App(_))
     }
 
-    pub(crate) fn app_name(&self) -> Option<&str> {
+    pub fn app_name(&self) -> Option<&str> {
         match self {
             Proposer::Assistant => None,
             Proposer::App(name) => Some(name),

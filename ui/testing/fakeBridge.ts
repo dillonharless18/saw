@@ -24,6 +24,7 @@ import type {
   NotesWrite,
   NamedProject,
   NoteRef,
+  OutsideWork,
   ProjectSettings,
   ProjectView,
   MicHeardView,
@@ -595,6 +596,8 @@ function cannedClipChangeLine(change: ClipChange): string {
 }
 
 const NOBODY_LISTENING = () => {};
+
+const NO_OUTSIDE_WORK = { proposal: null, broughtBackFrom: null, settings: [], mixed: [] };
 
 function listenedBy<T>(setEmit: (emit: (value: T) => void) => void) {
   return (callback: (value: T) => void): Unsubscribe => {
@@ -1210,6 +1213,18 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async answerEditor(id: number, answer: EditorAnswer) {
       fake.editorAnswers.get(id)?.(answer);
       fake.editorAnswers.delete(id);
+    },
+    emitOutsideWork: (_work: OutsideWork) => {},
+    onOutsideWork: listenedBy<OutsideWork>((emit) => {
+      fake.emitOutsideWork = emit;
+    }),
+    async outsideWrites(app: string, write: NotesWrite): Promise<void> {
+      const { project: view } = await fake.writeNotes(write);
+      fake.emitOutsideWork({ ...NO_OUTSIDE_WORK, app, proposal: view.proposal?.id ?? null, project: view });
+    },
+    async outsideSets(app: string, settings: ProjectSettings): Promise<void> {
+      const { step, changes, project: view } = await fake.setProject(settings);
+      fake.emitOutsideWork({ ...NO_OUTSIDE_WORK, app, settings: [{ step, changes }], project: view });
     },
   } satisfies Bridge & Record<string, unknown>;
   heedingWhetherTheMusicIsUnsaved(fake);

@@ -6,6 +6,7 @@ import {
   type Bridge,
   type Hearing,
   type KindOfChangeView,
+  type OutsideWork,
   type ProjectView,
   type ProposalView,
   type ScaleInfo,
@@ -26,6 +27,7 @@ import {
   closedCardOf,
   hasNoCard,
   NO_ROWS_SEEN,
+  outsideCardsOf,
   proposalCarriedOn,
   rowsSeen,
   standingOf,
@@ -38,6 +40,7 @@ import {
   type RowsSeen,
   type SettingsChange,
   whatIsKeptWithTheChat,
+  withOutsideWork,
 } from "./entries";
 import {
   ChatHeader,
@@ -309,6 +312,22 @@ export function ChatPanel({
       addCarded(BROUGHT_BACK, { id: opened.id });
     });
   }
+
+  function showOutsideWork(work: OutsideWork) {
+    reportProject.current(work.project);
+    const { broughtBackFrom } = work;
+    if (broughtBackFrom !== null) setBroughtBack((already) => new Set(already).add(broughtBackFrom));
+    const cards = outsideCardsOf(work, carded.current);
+    if (cards.proposal) {
+      carded.current.add(cards.proposal.id);
+      jumpToNewest();
+    }
+    const id = nextId.current++;
+    setEntries((all) => [...withOutsideWork(all, cards, id)]);
+  }
+  const latestOutsideWork = useRef(showOutsideWork);
+  latestOutsideWork.current = showOutsideWork;
+  useEffect(() => bridge.onOutsideWork((work) => latestOutsideWork.current(work)), [bridge]);
 
   function onEvent(event: ChatEvent) {
     replySoFar.current = pendingAfter(replySoFar.current, event);

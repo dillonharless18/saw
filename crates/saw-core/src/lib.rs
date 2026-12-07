@@ -920,6 +920,7 @@ mod notation;
 mod outside_agent;
 mod picks;
 mod proposer;
+mod outside_work;
 mod pitches_named;
 mod key_snap;
 mod quantise;
@@ -963,6 +964,7 @@ pub use session::{
     Part, Takes, TrackChange, TrackChangeError, Variation, WriteError,
 };
 pub use outside_agent::{AppChange, OutsideAgent};
+pub use outside_work::{OutsideWork, SteppedChange, WorkMark};
 pub use proposer::{Became, LastProposal, Proposer};
 pub use set_aside::{KeptNow, MAX_SET_ASIDE, MAX_SET_ASIDE_NOTES, SetAside, WhySetAside, open_proposal_set_aside_in_words};
 

@@ -74,7 +74,7 @@ fn song_folder(test: &str) -> PathBuf {
 }
 
 fn says(from: storage::Speaker, text: &str) -> storage::ChatEntry {
-    storage::ChatEntry { from, text: text.to_string(), proposal: None, settings: Vec::new(), steps: Vec::new() }
+    storage::ChatEntry { from, text: text.to_string(), proposal: None, settings: Vec::new(), steps: Vec::new(), app: None }
 }
 
 fn file_names_in(folder: &Path) -> Vec<String> {
@@ -809,6 +809,34 @@ mod chat {
 
         assert!(fs::read_to_string(folder.join("chat.json")).unwrap().contains("\"Wrote Drums, bars 1 to 16\""));
         assert_eq!(common::open_chat_beside_no_drums(&folder).unwrap().entries, conversation);
+    }
+
+    fn an_outside_apps_entry() -> ChatEntry {
+        let card = PastSettingsChange { changes: vec!["Tempo 120 → 90 bpm".to_string()], undone: false };
+        ChatEntry { app: Some("Cursor".to_string()), settings: vec![card], ..says(Speaker::Notice, "From Cursor") }
+    }
+
+    #[test]
+    fn an_outside_apps_entry_keeps_the_apps_name() {
+        let folder = song_folder("chat-outside-app");
+        let mut conversation = conversation_with_every_kind_of_entry_and_card();
+        conversation.push(an_outside_apps_entry());
+
+        storage::save_chat(&folder, &conversation, &[]).unwrap();
+
+        assert!(fs::read_to_string(folder.join("chat.json")).unwrap().contains("\"app\": \"Cursor\""));
+        assert_eq!(common::open_chat_beside_no_drums(&folder).unwrap().entries, conversation);
+    }
+
+    #[test]
+    fn a_chat_saved_before_outside_apps_opens_with_no_apps_named() {
+        let folder = song_folder("chat-before-outside-apps");
+        chat_file_written_as(&folder, include_str!("fixtures/chat-v3.json"));
+
+        let opened = common::open_chat_beside_no_drums(&folder).unwrap();
+
+        assert!(!opened.entries.is_empty());
+        assert!(opened.entries.iter().all(|entry| entry.app.is_none()));
     }
 
     #[test]

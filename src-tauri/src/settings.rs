@@ -10,7 +10,7 @@ const SETTINGS_FILE: &str = "settings.json";
 const ASKING_BY_DEFAULT: bool = true;
 const AI_APPS_CONNECT_BY_DEFAULT: bool = false;
 
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AppSettings {
     #[serde(default = "asking_by_default")]

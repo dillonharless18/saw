@@ -722,7 +722,8 @@ export default function App({ bridge, createProvider = claudeProvider }: AppProp
   }, []);
 
   const slider = useLiveSlider({ bridge, showSetting, editOrSay });
-  const master = masterSlider(whole?.masterVolume ?? MASTER_AT_REST, slider);
+  const masterVolume = whole?.masterVolume ?? MASTER_AT_REST;
+  const master = useMemo(() => masterSlider(masterVolume, slider), [masterVolume, slider]);
   const pans = useMemo(() => trackPans(slider), [slider]);
 
   const pickRecordInput = useCallback((input: RecordInput) => showSetting(bridge.setRecordInput(input)), [bridge, showSetting]);

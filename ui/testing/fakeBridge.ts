@@ -54,7 +54,7 @@ import type {
   WhySetAside,
   WriteResult,
 } from "../bridge";
-import { PAN_CENTRE, panInWords } from "../pan";
+import { HARD_SIDE, PAN_CENTRE, panInWords } from "../pan";
 import { AUDIO, playsOneNoteAtATime } from "../bridge";
 import type { ToolName } from "../model/toolRequests";
 import { pitchName, positionText } from "../pianoRoll/noteText";
@@ -441,6 +441,9 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
   setPan: ({ tracks, notes }, change) => {
     const panning = tracks.find(named(change.track));
     if (!panning) throw `nothing was changed: there is no track named "${change.track}". The tracks are: ${tracks.map((t) => `"${t.name}"`).join(", ")}.`;
+    if (Math.abs(change.pan) > HARD_SIDE) {
+      throw `nothing was changed: a pan is a whole number from -${HARD_SIDE} (hard left) to ${HARD_SIDE} (hard right), 0 at the centre (got ${change.pan})`;
+    }
     if (panning.pan === change.pan) throw "nothing was changed: the track is already as asked";
     return {
       tracks: tracks.map((t) => (t === panning ? { ...t, pan: change.pan } : t)),

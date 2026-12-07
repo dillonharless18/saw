@@ -1,7 +1,7 @@
 mod common;
 
 use common::{open_proposal_on, refused_changing_nothing};
-use saw_core::{Command, CommandError, HandStep, LiveSetting, Pan, Project, Session, Sound, TimeSignature, TrackChange, TrackId};
+use saw_core::{Command, CommandError, HandStep, Hearing, LiveSetting, Pan, Project, Session, Sound, TimeSignature, TrackChange, TrackId};
 
 const L30: i8 = -30;
 const R30: i8 = 30;
@@ -96,6 +96,19 @@ fn an_open_proposal_stays_open_when_a_track_is_panned_by_hand_or_dragged_and_is_
 
     assert_eq!(band.session.proposal(), Some(&open));
     assert!(band.session.set_aside().is_empty());
+}
+
+#[test]
+fn auditioning_a_proposal_plays_it_with_the_current_pan() {
+    let mut band = a_synth_and_hats();
+    open_proposal_on(&mut band.session, "Synth", 1);
+    band.session.hear(Hearing::Proposal);
+
+    band.session.edit(pan(band.synth, L30)).unwrap();
+
+    let heard = band.session.audible();
+    assert_eq!(band.session.hearing(), Hearing::Proposal);
+    assert_eq!(heard.tracks().iter().find(|t| t.id == band.synth).unwrap().pan.towards_the_right(), L30);
 }
 
 #[test]

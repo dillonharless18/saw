@@ -141,6 +141,18 @@ fn an_audio_track_panned(pan: Pan) -> Vec<Frame> {
 }
 
 #[test]
+fn an_audio_tracks_pan_in_the_project_is_what_its_strip_plays_at() {
+    let mut p = looping_two_bars();
+    let (audio, region) = add_turned_down_audio_track(&mut p);
+    p.apply(saw_core::Command::SetTrackPan { track: audio, pan: 100 }).unwrap();
+
+    let from_the_project = frames(&mut playing_sequence(Sequence::from_project_with_audio(&p, SAMPLE_RATE, &[region])).1, HALF_A_SECOND);
+
+    assert_eq!(peak(lefts(&from_the_project)), 0.0, "the left channel is silent");
+    assert_eq!(outs(&from_the_project).collect::<Vec<_>>(), outs(&an_audio_track_panned(Pan::HARD_RIGHT)).collect::<Vec<_>>());
+}
+
+#[test]
 fn a_stereo_region_on_an_audio_track_panned_right_keeps_its_right_side_as_recorded_and_turns_its_left_side_down() {
     let centre = an_audio_track_panned(Pan::CENTRE);
     let towards_the_right = an_audio_track_panned(Pan::new(TOWARDS_THE_RIGHT));

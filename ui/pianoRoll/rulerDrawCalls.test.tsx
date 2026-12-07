@@ -5,7 +5,7 @@ import { useCanvasStandIn } from "../testing/canvasStandIn";
 import { semitoneRows, type Meter, type TickRange, type Viewport } from "./geometry";
 import { Ruler } from "./Ruler";
 
-const THEME_TOKENS = ["--surface", "--cycle-region", "--accent", "--text-muted", "--grid-bar-line", "--playhead"];
+const THEME_TOKENS = ["--surface", "--cycle-region", "--cycle-region-off", "--cycle-bar-off", "--accent", "--text-muted", "--grid-bar-line", "--playhead"];
 
 beforeEach(() => {
   for (const token of THEME_TOKENS) document.documentElement.style.setProperty(token, token.slice(2));
@@ -32,6 +32,7 @@ interface Drawn {
   meter?: Meter;
   playheadTick?: number;
   cycle?: TickRange;
+  cycleOn?: boolean;
 }
 
 describe("the ruler's drawing calls", () => {
@@ -47,7 +48,7 @@ describe("the ruler's drawing calls", () => {
     },
   );
 
-  function rulerOf({ viewport, meter = FOUR_FOUR, playheadTick = 1_000, cycle = { startTick: 960, endTick: 4_800 } }: Drawn, themeVersion = 0) {
+  function rulerOf({ viewport, meter = FOUR_FOUR, playheadTick = 1_000, cycle = { startTick: 960, endTick: 4_800 }, cycleOn = true }: Drawn, themeVersion = 0) {
     return (
       <Ruler
         viewport={viewport}
@@ -55,6 +56,7 @@ describe("the ruler's drawing calls", () => {
         meter={meter}
         playheadTick={playheadTick}
         cycle={cycle}
+        cycleOn={cycleOn}
         lengthTicks={bars(64)}
         grid={240}
         themeVersion={themeVersion}
@@ -90,6 +92,31 @@ describe("the ruler's drawing calls", () => {
 
   it("draws a cycle that runs past the view's right edge", () => {
     expect(drawRuler({ viewport: view(0, bars(2)), cycle: { startTick: bars(1), endTick: bars(4) } })).toMatchSnapshot();
+  });
+
+  it("draws the cycle in the usual colours when it is on", () => {
+    const frame = drawRuler({ viewport: view(0, bars(2)) });
+    expect(frame).toContain("fillStyle = cycle-region");
+    expect(frame).toContain("fillStyle = accent");
+    expect(frame).not.toContain("fillStyle = cycle-region-off");
+    expect(frame).not.toContain("fillStyle = cycle-bar-off");
+  });
+
+  it("draws the cycle's range faint, where it was, when the cycle is off", () => {
+    const frame = drawRuler({ viewport: view(0, bars(2)), cycleOn: false });
+    const shadeAt = frame.indexOf("fillStyle = cycle-region-off");
+    const barAt = frame.indexOf("fillStyle = cycle-bar-off");
+    expect(frame[shadeAt + 1]).toBe("fillRect(96, 0, 384, 22)");
+    expect(frame[barAt + 1]).toBe("fillRect(96, 19, 384, 3)");
+    expect(frame).not.toContain("fillStyle = cycle-region");
+    expect(frame).not.toContain("fillStyle = accent");
+  });
+
+  it("redraws when only the cycle is turned off", () => {
+    const { rerender } = render(rulerOf({ viewport: view(0, bars(2)) }));
+    frame = [];
+    rerender(rulerOf({ viewport: view(0, bars(2)), cycleOn: false }));
+    expect(frame).toContain("fillStyle = cycle-region-off");
   });
 
   it("draws the playhead's marker at the middle of a beat", () => {

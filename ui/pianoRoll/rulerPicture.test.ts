@@ -11,6 +11,7 @@ const scene: RulerScene = {
   meter: { ticksPerBeat: 960, ticksPerBar: 3_840 },
   playheadTick: 1_000,
   cycle: { startTick: 960, endTick: 4_800 },
+  cycleOn: true,
 };
 
 describe("the ruler's picture", () => {
@@ -25,6 +26,12 @@ describe("the ruler's picture", () => {
     const picture = rulerPicture(scene);
     expect(picture.cycleShade).toEqual({ colour: "cycleRegion", rect: { x: 96, y: 0, width: 384, height: 22 } });
     expect(picture.cycleBar).toEqual({ colour: "accent", rect: { x: 96, y: 19, width: 384, height: 3 } });
+  });
+
+  it("draws the cycle's shade and bar faint, in the same place, when the cycle is off", () => {
+    const picture = rulerPicture({ ...scene, cycleOn: false });
+    expect(picture.cycleShade).toEqual({ colour: "cycleRegionOff", rect: { x: 96, y: 0, width: 384, height: 22 } });
+    expect(picture.cycleBar).toEqual({ colour: "cycleBarOff", rect: { x: 96, y: 19, width: 384, height: 3 } });
   });
 
   it("keeps a cycle that starts left of the view at its true place, for the clip to cut", () => {

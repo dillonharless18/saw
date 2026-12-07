@@ -343,6 +343,7 @@ export function PianoRoll({
         meter={project}
         playheadTick={playheadTick}
         cycle={cycle}
+        cycleOn={project.cycleOn}
         lengthTicks={project.lengthTicks}
         grid={grid}
         themeVersion={themeVersion}

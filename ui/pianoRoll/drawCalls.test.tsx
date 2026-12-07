@@ -21,6 +21,7 @@ const THEME_TOKENS = [
   "--note-proposed",
   "--playhead",
   "--cycle-region",
+  "--cycle-region-off",
   "--clip-gap",
   "--scale-marker",
   "--scale-root-line",
@@ -144,6 +145,20 @@ describe("the roll's drawing calls", () => {
     expect(frame[gapAt + 1]).toBe(`fillRect(${FIXED_ROLL_GRID_WIDTH / 2}, 0, ${FIXED_ROLL_GRID_WIDTH / 2}, ${FIXED_ROLL_HEIGHT})`);
     expect(frame.indexOf("fillStyle = cycle-region")).toBeGreaterThan(gapAt);
     expect(frame.filter((call) => call === "fillStyle = clip-gap")).toHaveLength(1);
+  });
+
+  it("shades the cycle over the roll in the usual colour when it is on", () => {
+    renderRoll();
+    const shadeAt = frame.indexOf("fillStyle = cycle-region");
+    expect(frame[shadeAt + 1]).toBe(`fillRect(${FIXED_ROLL_GRID_WIDTH / 8}, 0, ${FIXED_ROLL_GRID_WIDTH / 2}, ${FIXED_ROLL_HEIGHT})`);
+    expect(frame).not.toContain("fillStyle = cycle-region-off");
+  });
+
+  it("shades the cycle over the roll faint, where it was, when the cycle is off", () => {
+    renderRoll({ project: { ...inC, cycleOn: false } });
+    const shadeAt = frame.indexOf("fillStyle = cycle-region-off");
+    expect(frame[shadeAt + 1]).toBe(`fillRect(${FIXED_ROLL_GRID_WIDTH / 8}, 0, ${FIXED_ROLL_GRID_WIDTH / 2}, ${FIXED_ROLL_HEIGHT})`);
+    expect(frame).not.toContain("fillStyle = cycle-region");
   });
 
   it("shades nothing where the shown track's clips cover the project", () => {

@@ -254,8 +254,15 @@ describe("the note the pencil is drawing", () => {
 
 describe("the cycle", () => {
   it("is shaded from its start to its end, top to bottom", () => {
-    expect(cycleFill({ startTick: 960, endTick: 4_800 }, keys)).toEqual({
+    expect(cycleFill({ startTick: 960, endTick: 4_800 }, true, keys)).toEqual({
       colour: "cycleRegion",
+      rect: { x: 96, y: 0, width: 384, height: 480 },
+    });
+  });
+
+  it("is shaded faint, in the same place, when the cycle is off", () => {
+    expect(cycleFill({ startTick: 960, endTick: 4_800 }, false, keys)).toEqual({
+      colour: "cycleRegionOff",
       rect: { x: 96, y: 0, width: 384, height: 480 },
     });
   });

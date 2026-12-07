@@ -18,6 +18,7 @@ export type Colour =
   | "noteProposed"
   | "playhead"
   | "cycleRegion"
+  | "cycleRegionOff"
   | "clipGap"
   | "scaleMarker"
   | "scaleRootLine";
@@ -280,8 +281,8 @@ const fullHeightFill = (colour: Colour, range: TickRange, vp: Viewport): Fill =>
   return { colour, rect: { x, y: 0, width, height: vp.height } };
 };
 
-export function cycleFill(cycle: TickRange, vp: Viewport): Fill {
-  return fullHeightFill("cycleRegion", cycle, vp);
+export function cycleFill(cycle: TickRange, on: boolean, vp: Viewport): Fill {
+  return fullHeightFill(on ? "cycleRegion" : "cycleRegionOff", cycle, vp);
 }
 
 export function gapFills(gaps: readonly TickRange[], vp: Viewport): Fill[] {
@@ -314,7 +315,7 @@ export function rollPicture(scene: RollScene): RollPicture {
     gutter,
     gridArea: { x: 0, y: 0, width: vp.width, height: vp.height },
     gaps: gapFills(gapsOnTheShownTrack(project), vp),
-    cycle: cycleFill(scene.cycle, vp),
+    cycle: cycleFill(scene.cycle, project.cycleOn, vp),
     cells,
     lines: gridLines(project, vp, grid, cells !== null),
     behind: scene.behind.map((note) => behindOutline(noteRect(note, vp))),

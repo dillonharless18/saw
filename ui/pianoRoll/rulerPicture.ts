@@ -8,7 +8,7 @@ const LABEL_TOP = 3;
 const PLAYHEAD_MARKER_HALF_WIDTH = 5;
 const PLAYHEAD_MARKER_HEIGHT = 8;
 
-export type RulerColour = "surface" | "cycleRegion" | "accent" | "textMuted" | "gridBarLine" | "playhead";
+export type RulerColour = "surface" | "cycleRegion" | "cycleRegionOff" | "accent" | "cycleBarOff" | "textMuted" | "gridBarLine" | "playhead";
 
 export type RulerColours = Record<RulerColour, string>;
 
@@ -23,6 +23,7 @@ export interface RulerScene {
   meter: Meter;
   playheadTick: number;
   cycle: TickRange;
+  cycleOn: boolean;
 }
 
 export interface BarLabel {
@@ -68,14 +69,18 @@ function playheadMarker(x: number): Triangle {
   ];
 }
 
-export function rulerPicture({ viewport, gutter, meter, playheadTick, cycle }: RulerScene): RulerPicture {
+const CYCLE_COLOURS_ON = { shade: "cycleRegion", bar: "accent" } as const;
+const CYCLE_COLOURS_OFF = { shade: "cycleRegionOff", bar: "cycleBarOff" } as const;
+
+export function rulerPicture({ viewport, gutter, meter, playheadTick, cycle, cycleOn }: RulerScene): RulerPicture {
+  const colours = cycleOn ? CYCLE_COLOURS_ON : CYCLE_COLOURS_OFF;
   const { x: cycleX, width: cycleWidth } = tickSpan(cycle, viewport);
   return {
     background: { x: 0, y: 0, width: viewport.width + gutter, height: RULER_HEIGHT },
     gutter,
     gridArea: { x: 0, y: 0, width: viewport.width, height: RULER_HEIGHT },
-    cycleShade: { colour: "cycleRegion", rect: { x: cycleX, y: 0, width: cycleWidth, height: RULER_HEIGHT } },
-    cycleBar: { colour: "accent", rect: { x: cycleX, y: RULER_HEIGHT - CYCLE_BAR_HEIGHT, width: cycleWidth, height: CYCLE_BAR_HEIGHT } },
+    cycleShade: { colour: colours.shade, rect: { x: cycleX, y: 0, width: cycleWidth, height: RULER_HEIGHT } },
+    cycleBar: { colour: colours.bar, rect: { x: cycleX, y: RULER_HEIGHT - CYCLE_BAR_HEIGHT, width: cycleWidth, height: CYCLE_BAR_HEIGHT } },
     lines: rulerMarks(viewport, meter).map(rulerLine),
     playheadMarker: playheadMarker(pixelCentred(tickToX(playheadTick, viewport))),
   };

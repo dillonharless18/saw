@@ -5,7 +5,9 @@ import type { RulerColour, RulerColours, RulerFill, RulerLine, RulerPicture, Tri
 const COLOUR_TOKENS: Record<RulerColour, string> = {
   surface: "--surface",
   cycleRegion: "--cycle-region",
+  cycleRegionOff: "--cycle-region-off",
   accent: "--accent",
+  cycleBarOff: "--cycle-bar-off",
   textMuted: "--text-muted",
   gridBarLine: "--grid-bar-line",
   playhead: "--playhead",

@@ -11,6 +11,7 @@ export interface RulerProps {
   meter: Meter;
   playheadTick: number;
   cycle: TickRange;
+  cycleOn: boolean;
   lengthTicks: number;
   grid: number;
   themeVersion: number;
@@ -20,7 +21,7 @@ export interface RulerProps {
 }
 
 export function Ruler(props: RulerProps) {
-  const { viewport, gutter, meter, playheadTick, cycle, lengthTicks, themeVersion, onCycle } = props;
+  const { viewport, gutter, meter, playheadTick, cycle, cycleOn, lengthTicks, themeVersion, onCycle } = props;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const latestProps = useRef(props);
   latestProps.current = props;
@@ -30,7 +31,7 @@ export function Ruler(props: RulerProps) {
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx || !viewport) return;
 
-    const picture = rulerPicture({ viewport, gutter, meter, playheadTick, cycle });
+    const picture = rulerPicture({ viewport, gutter, meter, playheadTick, cycle, cycleOn });
     const dpr = window.devicePixelRatio || 1;
     canvas.width = picture.background.width * dpr;
     canvas.height = picture.background.height * dpr;
@@ -46,6 +47,7 @@ export function Ruler(props: RulerProps) {
     playheadTick,
     cycle.startTick,
     cycle.endTick,
+    cycleOn,
     themeVersion,
   ]);
 

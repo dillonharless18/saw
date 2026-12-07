@@ -6,6 +6,7 @@ use rtrb::{Consumer, Producer, RingBuffer};
 pub use saw_core::Cycling;
 use saw_core::{FrameClock, GlideTime, Pad, Project, Sound, TimelineNote, TrackId};
 
+mod audio_clips;
 mod by_tick;
 mod capture;
 mod cycle;
@@ -57,6 +58,7 @@ mod the_master_volume;
 #[cfg(test)]
 mod the_strips_meet_on_the_master_bus;
 
+pub use audio_clips::{audio_files, audio_regions};
 pub use capture::{Capture, Captured, CapturedBlock, voice_ring};
 pub use effect::Effect;
 pub use hum::{Heard, SungNote, hear, hear_analysed_at, hear_latest};

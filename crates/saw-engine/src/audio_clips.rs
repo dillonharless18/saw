@@ -1,0 +1,184 @@
+use saw_core::{AudioSource, ClipOnTimeline, FrameClock, Project, Track};
+
+use crate::pool::AudioId;
+use crate::regions::AudioRegion;
+use crate::sample_buffer::SampleBuffer;
+
+pub fn audio_files(project: &Project) -> Vec<&str> {
+    let mut files: Vec<&str> = Vec::new();
+    for (_, source) in placed_audio(project) {
+        if !files.contains(&source.file.as_str()) {
+            files.push(&source.file);
+        }
+    }
+    files
+}
+
+pub fn audio_regions(project: &Project, device_rate: u32, buffer_of: impl Fn(&AudioId) -> Option<SampleBuffer>) -> Vec<AudioRegion> {
+    let clock = project.clock(device_rate);
+    project
+        .tracks()
+        .iter()
+        .flat_map(|track| audio_on(project, track).map(move |(on, source)| (track, on, source)))
+        .filter_map(|(track, on, source)| {
+            let buffer = buffer_of(&AudioId::new(source.file.as_str()))?;
+            Some(region_of(track, &on, source, buffer, &clock, device_rate))
+        })
+        .collect()
+}
+
+fn placed_audio(project: &Project) -> impl Iterator<Item = (ClipOnTimeline<'_>, &AudioSource)> {
+    project.tracks().iter().flat_map(move |track| audio_on(project, track))
+}
+
+fn audio_on<'a>(project: &'a Project, track: &'a Track) -> impl Iterator<Item = (ClipOnTimeline<'a>, &'a AudioSource)> + 'a {
+    project.clips_on(track).into_iter().filter_map(|on| Some((on.clone(), on.clip.audio_source()?)))
+}
+
+fn region_of(track: &Track, on: &ClipOnTimeline<'_>, source: &AudioSource, buffer: SampleBuffer, clock: &FrameClock, device_rate: u32) -> AudioRegion {
+    let trimmed = clock.frame_at(on.placement.offset_ticks) as usize;
+    AudioRegion {
+        track: track.id,
+        start_tick: on.heard.start,
+        end_tick: on.heard.end,
+        buffer,
+        source_start: start_at_rate(source.start_frame, source.rate, device_rate) + trimmed,
+        source_frames: (length_at_rate(source.frames, source.rate, device_rate)).saturating_sub(trimmed),
+    }
+}
+
+fn start_at_rate(frame: u64, from: u32, to: u32) -> usize {
+    ((frame as u128 * u128::from(to) + u128::from(from) / 2) / u128::from(from)) as usize
+}
+
+fn length_at_rate(frames: u64, from: u32, to: u32) -> usize {
+    (frames as u128 * u128::from(to)).div_ceil(u128::from(from)) as usize
+}
+
+#[cfg(test)]
+mod tests {
+    use saw_core::{AudioSource, Clip, ClipPlacement, Command, Note, Project, Sound, TimeSignature, TrackId, TrackKind};
+
+    use super::*;
+    use crate::stereo::Stereo;
+
+    const DEVICE: u32 = 48_000;
+    const BEAT: u64 = 960;
+    const BAR: u64 = 4 * BEAT;
+    const FRAMES_A_TICK: usize = 25;
+    const TAKE: &str = "audio/take.wav";
+    const OTHER: &str = "audio/other.wav";
+
+    fn source(file: &str, start_frame: u64, frames: u64, rate: u32) -> AudioSource {
+        AudioSource { file: file.to_string(), start_frame, frames, rate }
+    }
+
+    fn bars_long(bars: u32) -> Project {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        project.apply(Command::SetLength { bars }).unwrap();
+        project
+    }
+
+    fn with_audio(project: &mut Project, at: u64, length: u64, source: AudioSource) -> TrackId {
+        let track = project.add_track_of_kind("Vocals", TrackKind::Audio);
+        let clip = project.add_clip(Clip::audio(length, source));
+        project.place_clip(track, clip, at);
+        track
+    }
+
+    fn buffer() -> SampleBuffer {
+        SampleBuffer::new(vec![Stereo::SILENCE; 96_000])
+    }
+
+    fn every_file_known(buffer: &SampleBuffer) -> impl Fn(&AudioId) -> Option<SampleBuffer> + '_ {
+        move |_| Some(buffer.clone())
+    }
+
+    #[test]
+    fn each_file_the_placed_audio_clips_name_is_listed_once() {
+        let mut project = bars_long(8);
+        with_audio(&mut project, 0, BAR, source(TAKE, 0, 100, 44_100));
+        with_audio(&mut project, BAR, BAR, source(OTHER, 0, 100, 44_100));
+        with_audio(&mut project, 2 * BAR, BAR, source(TAKE, 50, 10, 44_100));
+        project.add_clip(Clip::audio(BAR, source("audio/never placed.wav", 0, 100, 44_100)));
+
+        assert_eq!(audio_files(&project), vec![TAKE, OTHER]);
+    }
+
+    #[test]
+    fn a_region_covers_the_bars_its_clip_is_heard_over_on_its_track() {
+        let mut project = bars_long(8);
+        let vocals = with_audio(&mut project, 2 * BAR, 2 * BAR, source(TAKE, 0, 96_000, DEVICE));
+        let buffer = buffer();
+
+        let regions = audio_regions(&project, DEVICE, every_file_known(&buffer));
+
+        assert_eq!(
+            regions,
+            vec![AudioRegion { track: vocals, start_tick: 2 * BAR, end_tick: 4 * BAR, buffer, source_start: 0, source_frames: 96_000 }]
+        );
+    }
+
+    #[test]
+    fn the_source_start_and_length_are_moved_from_the_files_rate_to_the_devices() {
+        let mut project = bars_long(8);
+        with_audio(&mut project, 0, BAR, source(TAKE, 4_410, 44_101, 44_100));
+
+        let region = &audio_regions(&project, DEVICE, every_file_known(&buffer()))[0];
+
+        assert_eq!((region.source_start, region.source_frames), (4_800, 48_002));
+    }
+
+    #[test]
+    fn a_start_on_a_frame_between_two_device_frames_goes_to_the_nearer() {
+        assert_eq!(start_at_rate(1, 44_100, DEVICE), 1);
+        assert_eq!(start_at_rate(3, 44_100, DEVICE), 3);
+        assert_eq!(start_at_rate(11, 44_100, DEVICE), 12);
+    }
+
+    #[test]
+    fn a_clip_with_its_start_trimmed_reads_on_from_that_far_into_its_audio() {
+        let mut project = bars_long(8);
+        let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
+        let clip = project.add_clip(Clip::audio(BAR, source(TAKE, 0, 96_000, DEVICE)));
+        project.place(vocals, ClipPlacement { offset_ticks: BEAT, ..ClipPlacement::at(clip, BAR) });
+
+        let region = &audio_regions(&project, DEVICE, every_file_known(&buffer()))[0];
+
+        assert_eq!((region.start_tick, region.source_start), (BAR, BEAT as usize * FRAMES_A_TICK));
+        assert_eq!(region.source_frames, 96_000 - BEAT as usize * FRAMES_A_TICK);
+    }
+
+    #[test]
+    fn a_clip_running_past_the_projects_end_is_cut_there() {
+        let mut project = bars_long(2);
+        with_audio(&mut project, BAR, 4 * BAR, source(TAKE, 0, 96_000, DEVICE));
+
+        let region = &audio_regions(&project, DEVICE, every_file_known(&buffer()))[0];
+
+        assert_eq!((region.start_tick, region.end_tick), (BAR, 2 * BAR));
+    }
+
+    #[test]
+    fn a_clip_whose_audio_is_not_in_the_pool_plays_nothing() {
+        let mut project = bars_long(8);
+        with_audio(&mut project, 0, BAR, source(TAKE, 0, 100, DEVICE));
+        with_audio(&mut project, BAR, BAR, source(OTHER, 0, 100, DEVICE));
+        let buffer = buffer();
+
+        let regions = audio_regions(&project, DEVICE, |id| (*id == AudioId::new(OTHER)).then(|| buffer.clone()));
+
+        assert_eq!(regions.iter().map(|region| region.start_tick).collect::<Vec<_>>(), vec![BAR]);
+    }
+
+    #[test]
+    fn clips_of_notes_make_no_regions_and_name_no_files() {
+        let mut project = bars_long(8);
+        let synth = project.add_track_playing("Synth", Sound::Synth);
+        let notes = project.add_clip(Clip::midi(BAR, vec![Note::new(60, 0, BEAT, 100)]));
+        project.place_clip(synth, notes, 0);
+
+        assert!(audio_regions(&project, DEVICE, every_file_known(&buffer())).is_empty());
+        assert!(audio_files(&project).is_empty());
+    }
+}

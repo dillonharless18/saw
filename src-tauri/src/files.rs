@@ -3,6 +3,7 @@ use std::time::SystemTime;
 
 use saw_core::storage::{self, ChatEntry, StorageError};
 use saw_core::{Project, SavePoint, Session, SetAside};
+use saw_engine::{AudioId, AudioPool, Reading, audio_files};
 use serde::Serialize;
 use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, Manager};
@@ -11,6 +12,9 @@ use tauri_plugin_dialog::DialogExt;
 use crate::menus;
 use crate::where_saved::{ConversationWaits, Music, WhereSaved};
 use crate::{AppState, ProjectView, lock, replace_session};
+
+#[cfg(test)]
+mod audio_on_open;
 
 const PROJECTS_FOLDER_IN_MUSIC: &str = "SAW";
 const UNTITLED: &str = "Untitled";
@@ -208,7 +212,18 @@ fn could_not_open_words(name: &str, error: &StorageError) -> String {
 }
 
 fn replace_with_opened(state: &AppState, project: Project, folder: &Path) -> Result<ProjectView, String> {
-    replace_session(state, session_opened_from(project, folder), Some(folder.to_path_buf()))
+    let audio = audio_read_for(&project, folder, state.sample_rate);
+    replace_session(state, session_opened_from(project, folder), Some(folder.to_path_buf()), audio)
+}
+
+fn audio_read_for(project: &Project, folder: &Path, sample_rate: u32) -> AudioPool {
+    let pool = AudioPool::new(sample_rate);
+    let readings: Vec<Reading> =
+        audio_files(project).into_iter().map(|file| pool.read(AudioId::new(file), storage::audio_file_in(folder, file))).collect();
+    for reading in readings {
+        drop(reading.finished());
+    }
+    pool
 }
 
 fn session_opened_from(project: Project, folder: &Path) -> Session {

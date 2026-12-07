@@ -212,7 +212,7 @@ mod tests {
 
     use saw_core::{Command, Key, KeyChange, Pad, Project, ProjectSettings, RecordInput, Sound, TimeSignature, TrackKind, TrackSetting};
     use saw_engine::{
-        AudioProcessor, FakeKeyboard, FakeVoice, InputInfo, Listening, Moment, OutputTimestamp, PreparedBlock, Sequence, VoiceInput, create_engine,
+        AudioProcessor, FakeKeyboard, FakeVoice, InputInfo, Moment, OutputTimestamp, PreparedBlock, Sequence, create_engine,
         play_keys,
     };
 
@@ -221,6 +221,7 @@ mod tests {
     use crate::dictation::fake::FakeRecognizer;
     use crate::dictation::{Dictation, DictationAnswer};
     use crate::humming::Voice;
+    use crate::testing::NoMic;
     use crate::where_saved::WhereSaved;
 
     const SAMPLE_RATE: u32 = 48_000;
@@ -270,18 +271,6 @@ mod tests {
         recognizer: FakeRecognizer,
         tracks: [TrackId; 3],
         rendered: u64,
-    }
-
-    struct NoMic;
-
-    impl VoiceInput for NoMic {
-        fn name(&self) -> Option<String> {
-            None
-        }
-
-        fn open(&mut self) -> Result<Listening, String> {
-            Err("no default input device".to_string())
-        }
     }
 
     fn mic_hearing(samples: &[f32], from: Moment) -> FakeVoice {
@@ -343,6 +332,7 @@ mod tests {
                 voice: Mutex::new(Voice::from(Box::new(NoMic))),
                 dictation: Mutex::new(Dictation::from(Box::new(recognizer.clone()), Box::new(mic_hearing(&sine(A4_HZ, 1.0), CLOCK_STARTS)))),
                 editor: Arc::default(),
+                audio: Mutex::new(saw_engine::AudioPool::new(SAMPLE_RATE)),
                 sample_rate: SAMPLE_RATE,
             };
             Recording { state, processor, recorded, gathering: Vec::new(), keyboard, recognizer, tracks, rendered: 0 }

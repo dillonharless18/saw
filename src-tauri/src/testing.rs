@@ -1,7 +1,14 @@
+use std::sync::{Arc, Mutex};
+
 use saw_core::{ClipId, NoteId, NoteRef, NotesWrite, Project, Session};
+use saw_engine::{AudioPool, AudioProcessor, FakeKeyboard, Listening, VoiceInput, create_engine, play_keys};
 use serde::Serialize;
 
-use crate::{EditResult, NoteRefDto, ProjectView};
+use crate::dictation::Dictation;
+use crate::dictation::fake::FakeRecognizer;
+use crate::humming::Voice;
+use crate::where_saved::WhereSaved;
+use crate::{AppState, EditResult, NoteRefDto, ProjectView};
 
 pub(crate) const DEMO_BAR_1_REWRITE: &str = "1.1.000 C4 1/4 v100\n1.2.000 E4 1/4 v90";
 
@@ -33,4 +40,37 @@ pub(crate) fn edit_result() -> EditResult {
         project: ProjectView::of(&demo_session()),
         notes: vec![NoteRefDto::from(note(1, 2))],
     }
+}
+
+pub(crate) struct NoMic;
+
+impl VoiceInput for NoMic {
+    fn name(&self) -> Option<String> {
+        None
+    }
+
+    fn open(&mut self) -> Result<Listening, String> {
+        Err("no default input device".to_string())
+    }
+}
+
+pub(crate) fn app_state_on_an_engine(session: Session, sample_rate: u32) -> (AppState, AudioProcessor) {
+    let (mut handle, processor) = create_engine(sample_rate);
+    let (keys, keyboards) = play_keys(FakeKeyboard::named(&[]), handle.take_live_keys().expect("live keys, once"));
+    let state = AppState {
+        engine: Arc::new(Mutex::new(handle)),
+        keys,
+        keyboards: Mutex::new(keyboards),
+        session: Arc::new(Mutex::new(session)),
+        where_saved: Arc::new(Mutex::new(WhereSaved::NotYet)),
+        opened: Arc::default(),
+        outside_apps: Mutex::new(None),
+        launch_notice: Mutex::new(None),
+        voice: Mutex::new(Voice::from(Box::new(NoMic))),
+        dictation: Mutex::new(Dictation::from(Box::new(FakeRecognizer::granted()), Box::new(NoMic))),
+        editor: Arc::default(),
+        audio: Mutex::new(AudioPool::new(sample_rate)),
+        sample_rate,
+    };
+    (state, processor)
 }

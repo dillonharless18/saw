@@ -1409,6 +1409,10 @@ fn as_text(bytes: Vec<u8>, kind: &FileKind) -> Result<String, StorageError> {
     String::from_utf8(bytes).map_err(|_| damaged(format!("the {} is not text", kind.called)))
 }
 
+pub fn audio_file_in(folder: &Path, file: &str) -> PathBuf {
+    file.split('/').fold(folder.to_path_buf(), |path, part| path.join(part))
+}
+
 pub fn project_name(folder: &Path) -> String {
     let named = if folder.extension().is_some_and(|e| e == FOLDER_EXTENSION) {
         folder.file_stem()
@@ -1660,7 +1664,9 @@ fn read_if_there(folder: &Path, file_name: &str, kind: &FileKind) -> Result<Opti
 
 #[cfg(test)]
 mod tests {
-    use super::{PROJECT_KIND, PadAt, ProjectFile, parse_file};
+    use std::path::Path;
+
+    use super::{PROJECT_KIND, PadAt, ProjectFile, audio_file_in, parse_file};
     use crate::{AudioSource, Clip, ClipId, Note, Pad, Project, Sound, TimeSignature, TrackKind};
 
     const ONE_BAR: u64 = 3840;
@@ -1671,6 +1677,13 @@ mod tests {
         drums: ClipId,
         bass: ClipId,
         take: ClipId,
+    }
+
+    #[test]
+    fn an_audio_clips_file_is_found_in_the_project_folder_part_by_part() {
+        let folder = Path::new("/projects/Song.saw");
+
+        assert_eq!(audio_file_in(folder, "audio/take 2.wav"), folder.join("audio").join("take 2.wav"));
     }
 
     fn take_source() -> AudioSource {

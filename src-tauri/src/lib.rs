@@ -7,7 +7,7 @@ use saw_core::{
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
-use saw_engine::{DefaultMic, EngineHandle, Keyboards, KeysShowing, Sequence};
+use saw_engine::{AudioPool, DefaultMic, EngineHandle, Keyboards, KeysShowing, Sequence, audio_regions};
 use security_framework::passwords::{get_generic_password, set_generic_password};
 use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuEvent};
@@ -51,6 +51,7 @@ struct AppState {
     voice: Mutex<humming::Voice>,
     dictation: Mutex<dictation::Dictation>,
     editor: Arc<editor_route::EditorRoute>,
+    audio: Mutex<AudioPool>,
     sample_rate: u32,
 }
 
@@ -868,7 +869,7 @@ fn get_project(state: tauri::State<'_, AppState>) -> Result<ProjectView, String>
     Ok(ProjectView::of(&*lock(&state.session, "session")?))
 }
 
-fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBuf>) -> Result<ProjectView, String> {
+fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBuf>, audio: AudioPool) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
     let mut where_saved = lock(&state.where_saved, "where saved")?;
     let mut engine = lock(&state.engine, "engine")?;
@@ -879,14 +880,15 @@ fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBu
     state.keys.take_ended();
     voice.drop_the_take();
     engine.stop();
-    engine.load(sequence_of(&session, state.sample_rate));
+    engine.load(sequence_of(&session, &audio, state.sample_rate));
     engine.seek(0);
+    *lock(&state.audio, "audio")? = audio;
     Ok(ProjectView::of(&session))
 }
 
 #[tauri::command]
 fn new_project(state: tauri::State<'_, AppState>, time_signature: TimeSignatureDto) -> Result<ProjectView, String> {
-    replace_session(&state, Session::new(Project::empty(time_signature.asked()?)), None)
+    replace_session(&state, Session::new(Project::empty(time_signature.asked()?)), None, AudioPool::new(state.sample_rate))
 }
 
 impl TimeSignatureDto {
@@ -897,7 +899,7 @@ impl TimeSignatureDto {
 
 #[tauri::command]
 fn new_from_demo(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
-    replace_session(&state, Session::new(Project::demo()), None)
+    replace_session(&state, Session::new(Project::demo()), None, AudioPool::new(state.sample_rate))
 }
 
 #[derive(Debug, PartialEq)]
@@ -946,12 +948,16 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     Ok(menu)
 }
 
-fn sequence_of(session: &Session, sample_rate: u32) -> Sequence {
-    Sequence::from_project(&session.audible(), sample_rate)
+fn sequence_of(session: &Session, audio: &AudioPool, sample_rate: u32) -> Sequence {
+    let audible = session.audible();
+    let regions = audio_regions(&audible, sample_rate, |id| audio.buffer(id));
+    Sequence::from_project_with_audio(&audible, sample_rate, &regions)
 }
 
 fn play_session(state: &AppState, session: &Session) -> Result<(), String> {
-    lock(&state.engine, "engine")?.load(sequence_of(session, state.sample_rate));
+    let audio = lock(&state.audio, "audio")?.clone();
+    let sequence = sequence_of(session, &audio, state.sample_rate);
+    lock(&state.engine, "engine")?.load(sequence);
     Ok(())
 }
 
@@ -1040,11 +1046,13 @@ fn set_track_setting(
     track_id: u32,
     setting: TrackSettingDto,
 ) -> Result<ProjectView, String> {
+    track_setting_set(&state, TrackId(track_id), setting.into())
+}
+
+fn track_setting_set(state: &AppState, track: TrackId, setting: TrackSetting) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
-    session
-        .set_track_setting(TrackId(track_id), setting.into())
-        .map_err(|e| e.to_string())?;
-    play_session(&state, &session)?;
+    session.set_track_setting(track, setting).map_err(|e| e.to_string())?;
+    play_session(state, &session)?;
     Ok(ProjectView::of(&session))
 }
 
@@ -1257,6 +1265,7 @@ pub fn run() {
         voice: Mutex::new(humming::Voice::from(Box::new(DefaultMic::default()))),
         dictation: Mutex::new(dictation::Dictation::from(Box::new(apple_speech::AppleSpeech), Box::new(DefaultMic::default()))),
         editor: Arc::default(),
+        audio: Mutex::new(AudioPool::new(info.sample_rate)),
         sample_rate: info.sample_rate,
     };
     let engine = Arc::clone(&state.engine);
@@ -1663,7 +1672,7 @@ mod tests {
         session.edit(vec![edit(r#"{"type":"setCycling","on":false}"#).unwrap()]).unwrap();
 
         let rate = 48_000;
-        assert_eq!(sequence_of(&session, rate), Sequence::from_project_cycling(&session.audible(), rate, &[], Cycling::Off));
+        assert_eq!(sequence_of(&session, &AudioPool::new(rate), rate), Sequence::from_project_cycling(&session.audible(), rate, &[], Cycling::Off));
         assert!(!ProjectView::of(&session).cycle_on);
     }
 
@@ -1676,7 +1685,7 @@ mod tests {
 
         let rate = 48_000;
         assert!(ProjectView::of(&session).cycle_on);
-        assert_eq!(sequence_of(&session, rate), Sequence::from_project_cycling(&session.audible(), rate, &[], Cycling::On));
+        assert_eq!(sequence_of(&session, &AudioPool::new(rate), rate), Sequence::from_project_cycling(&session.audible(), rate, &[], Cycling::On));
     }
 
     #[test]

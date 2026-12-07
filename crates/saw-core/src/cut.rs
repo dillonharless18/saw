@@ -64,11 +64,15 @@ pub(crate) struct LoopCut {
 }
 
 pub(crate) fn loops_cut_short(placed: &[(ClipPlacement, u64)]) -> Vec<LoopCut> {
-    placed.iter().filter_map(|(looped, length)| loop_cut_short(*looped, *length, placed)).collect()
+    placed
+        .iter()
+        .map(|(looped, length)| (*looped, looped.repeats(*length)))
+        .filter(|(_, repeats)| !repeats.is_empty())
+        .filter_map(|(looped, repeats)| loop_cut_short(looped, repeats, placed))
+        .collect()
 }
 
-fn loop_cut_short(looped: ClipPlacement, length_ticks: u64, placed: &[(ClipPlacement, u64)]) -> Option<LoopCut> {
-    let repeats = looped.repeats(length_ticks);
+fn loop_cut_short(looped: ClipPlacement, repeats: Range<u64>, placed: &[(ClipPlacement, u64)]) -> Option<LoopCut> {
     let ends_at = placed
         .iter()
         .filter(|(other, _)| *other != looped)
@@ -76,7 +80,8 @@ fn loop_cut_short(looped: ClipPlacement, length_ticks: u64, placed: &[(ClipPlace
         .filter(|played| reaches_into(&repeats, played))
         .map(|played| played.start.max(repeats.start))
         .min()?;
-    let loop_ticks = if ends_at > repeats.start { ends_at - looped.start_tick } else { 0 };
+    let keeps_a_repeat = ends_at > repeats.start;
+    let loop_ticks = if keeps_a_repeat { ends_at - looped.start_tick } else { 0 };
     Some(LoopCut { from: looped, to: looped.looping_over(loop_ticks) })
 }
 

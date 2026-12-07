@@ -196,3 +196,15 @@ fn a_time_through_lengthened_to_the_loops_end_ends_the_loop_and_shortening_it_ag
     keys.session.edit(vec![Command::ResizeClip { clip: keys.verse, start_tick: 0, end_tick: BAR_5 }]).unwrap();
     assert_eq!(verse_starts_heard(&keys), vec![(0, false)]);
 }
+
+#[test]
+fn a_refused_duplicate_gives_out_no_clip_id_so_the_next_clip_made_takes_the_id_it_would_have() {
+    let mut keys = verse_then_a_gap_then_chorus();
+    let next_id = ClipId(keys.verse.0.max(keys.chorus.0) + 1);
+
+    refused_changing_nothing(&mut keys.session, vec![Command::DuplicateClip { clip: keys.chorus, start_tick: BAR_17, to_track: None }]);
+    keys.session.edit(vec![Command::CreateClip { track: keys.track, start_tick: BAR_13, end_tick: BAR_13 + BAR, name: String::new() }]).unwrap();
+
+    let made = clips_on_track(keys.session.project(), keys.track).last().map(|on| on.placement.clip);
+    assert_eq!(made, Some(next_id));
+}

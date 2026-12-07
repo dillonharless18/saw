@@ -893,9 +893,9 @@ impl Project {
     }
 
     fn apply_cutting_loops(&mut self, command: Command) -> Result<(Applied, Vec<(TrackId, LoopCut)>), CommandError> {
-        let applied = self.giving_ids_back_on_refusal(|project| project.applied(command))?;
-        let cut = self.cut_loops_short_on(&tracks_restored_by(&applied.1));
-        Ok((applied, cut))
+        let (touched, inverse) = self.giving_ids_back_on_refusal(|project| project.applied(command))?;
+        let cut = self.cut_loops_short_on(&tracks_restored_by(&inverse));
+        Ok(((touched, inverse), cut))
     }
 
     fn cut_loops_short_on(&mut self, tracks: &[TrackId]) -> Vec<(TrackId, LoopCut)> {

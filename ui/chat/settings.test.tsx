@@ -340,7 +340,7 @@ describe("what Claude can do to the project", () => {
     expect(SYSTEM_PROMPT).toContain("Pan only when the user asks, or as part of a mix they asked for");
     expect(SYSTEM_PROMPT).toContain("Renaming, duplicating, setting a glide time, panning, setting a reverb send and any other change of sound keep it open.");
     expect(SYSTEM_PROMPT).toContain(
-      "A track's pan is not mix_track's: it is change_track's set_pan, and unlike mute, solo and volume it is an undo step with a card.",
+      "A track's pan is not mix_track's: it is change_track's set_pan, and it is always an undo step with a card.",
     );
     expect(SYSTEM_PROMPT).toContain("The track list in <project_context> gives a track's pan when it is not centred.");
   });

@@ -17,8 +17,8 @@ impl AppChange {
         AppChange { by: by.clone(), step: Some(made.step), changes: made.changes.clone(), proposal_set_aside: made.proposal_set_aside }
     }
 
-    fn not_an_undo_step(by: &Proposer, changes: &[String]) -> Self {
-        AppChange { by: by.clone(), step: None, changes: changes.to_vec(), proposal_set_aside: None }
+    fn mixed(by: &Proposer, changes: &[String], step: Option<u64>) -> Self {
+        AppChange { by: by.clone(), step, changes: changes.to_vec(), proposal_set_aside: None }
     }
 }
 
@@ -70,9 +70,13 @@ impl OutsideAgent<'_> {
     }
 
     pub fn mix_track(&mut self, change: MixChange) -> Result<Vec<String>, MixError> {
-        let done = self.session.mix_track(change)?;
-        self.session.record_app_change(AppChange::not_an_undo_step(&self.by, &done));
+        let (done, step) = self.session.mix_track_stepped(change)?;
+        self.session.record_app_change(AppChange::mixed(&self.by, &done, step));
         Ok(done)
+    }
+
+    pub fn mix_changes_are_undo_steps(&self) -> bool {
+        self.session.mix_changes_are_undo_steps()
     }
 
     pub fn last_proposal(&self) -> Option<&LastProposal> {

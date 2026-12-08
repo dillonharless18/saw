@@ -9,7 +9,7 @@ use crate::{
 use crate::glide::{GlideTime, MAX_GLIDE_MS};
 use crate::pan::{HARD_SIDE, Pan};
 use crate::reverb_send::{MOST_SENT, ReverbSend};
-use crate::mix::MASTER_AT_REST;
+use crate::mix::{MASTER_AT_REST, TrackSetting};
 use crate::reverb_settings::ReverbPart;
 use crate::cut::{Cut, LoopCut, cuts_over, cuts_under, loops_cut_short, parts_added};
 use crate::repeats::RepeatsHeard;
@@ -84,6 +84,10 @@ pub enum Command {
     SetTrackSend {
         track: TrackId,
         send: u8,
+    },
+    SetTrackSetting {
+        track: TrackId,
+        setting: TrackSetting,
     },
     SetGlideTime {
         track: TrackId,
@@ -184,6 +188,7 @@ impl Command {
             | Command::SetGlideTime { .. }
             | Command::SetTrackPan { .. }
             | Command::SetTrackSend { .. }
+            | Command::SetTrackSetting { .. }
             | Command::DuplicateTrack { .. } => true,
             Command::AddNote { .. }
             | Command::MoveNotes { .. }
@@ -987,6 +992,7 @@ impl Project {
             Command::SetGlideTime { track, ms } => self.set_glide_time(track, ms),
             Command::SetTrackPan { track, pan } => self.set_track_pan(track, pan),
             Command::SetTrackSend { track, send } => self.set_track_send(track, send),
+            Command::SetTrackSetting { track, setting } => self.replace_track_setting(track, setting),
             Command::RemoveTrack { track } => self.remove_track(track),
             Command::RestoreTrack { index, track, clips } => self.restore_track(index, track, clips),
             Command::RestoreClips { tracks, clips } => self.restore_clips(tracks, clips),
@@ -1158,6 +1164,12 @@ impl Project {
         let pan = Pan::of(pan).ok_or(CommandError::BadPan { pan })?;
         let was = std::mem::replace(&mut self.tracks[index].pan, pan);
         Ok((Vec::new(), Command::SetTrackPan { track, pan: was.towards_the_right() }))
+    }
+
+    fn replace_track_setting(&mut self, track: TrackId, setting: TrackSetting) -> Result<Applied, CommandError> {
+        let was = self.track_with(track).ok_or(CommandError::UnknownTrack(track))?.setting_like(setting);
+        self.set_track_setting(track, setting)?;
+        Ok((Vec::new(), Command::SetTrackSetting { track, setting: was }))
     }
 
     fn set_track_send(&mut self, track: TrackId, send: u8) -> Result<Applied, CommandError> {
@@ -2028,6 +2040,7 @@ impl Project {
             Command::SetGlideTime { track, ms } => self.tracks.iter().any(|t| t.id == *track && u64::from(t.glide_time.ms()) == *ms),
             Command::SetTrackPan { track, pan } => self.tracks.iter().any(|t| t.id == *track && t.pan.towards_the_right() == *pan),
             Command::SetTrackSend { track, send } => self.tracks.iter().any(|t| t.id == *track && t.reverb_send.percent() == *send),
+            Command::SetTrackSetting { track, setting } => self.tracks.iter().any(|t| t.id == *track && t.setting_like(*setting) == *setting),
             Command::RenameClip { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == clip_name_as_given(name)),
             Command::RestoreClipName { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == name),
             Command::MoveClip { clip, start_tick, to_track } => self

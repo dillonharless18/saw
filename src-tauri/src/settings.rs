@@ -9,6 +9,7 @@ use crate::files;
 const SETTINGS_FILE: &str = "settings.json";
 const ASKING_BY_DEFAULT: bool = true;
 const AI_APPS_CONNECT_BY_DEFAULT: bool = false;
+const MIX_UNDO_BY_DEFAULT: bool = false;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -19,11 +20,18 @@ pub(crate) struct AppSettings {
     pub(crate) let_ai_apps_connect: bool,
     #[serde(default)]
     pub(crate) allowed_ai_apps: Vec<String>,
+    #[serde(default)]
+    pub(crate) undo_claudes_mix_changes: bool,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        AppSettings { ask_before_discarding_a_proposal: ASKING_BY_DEFAULT, let_ai_apps_connect: AI_APPS_CONNECT_BY_DEFAULT, allowed_ai_apps: Vec::new() }
+        AppSettings {
+            ask_before_discarding_a_proposal: ASKING_BY_DEFAULT,
+            let_ai_apps_connect: AI_APPS_CONNECT_BY_DEFAULT,
+            allowed_ai_apps: Vec::new(),
+            undo_claudes_mix_changes: MIX_UNDO_BY_DEFAULT,
+        }
     }
 }
 
@@ -80,7 +88,10 @@ mod tests {
         change_settings_in(&file, |settings| settings.let_ai_apps_connect = true).unwrap();
         change_settings_in(&file, |settings| settings.ask_before_discarding_a_proposal = false).unwrap();
 
-        assert_eq!(settings_in(&file), AppSettings { ask_before_discarding_a_proposal: false, let_ai_apps_connect: true, allowed_ai_apps: Vec::new() });
+        assert_eq!(
+            settings_in(&file),
+            AppSettings { ask_before_discarding_a_proposal: false, let_ai_apps_connect: true, allowed_ai_apps: Vec::new(), undo_claudes_mix_changes: false }
+        );
     }
 
     #[test]

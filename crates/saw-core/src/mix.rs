@@ -17,6 +17,16 @@ impl Track {
         (self.volume / REST_VOLUME * 100.0).round() as u8
     }
 
+    pub(crate) fn setting_like(&self, setting: TrackSetting) -> TrackSetting {
+        match setting {
+            TrackSetting::Muted(_) => TrackSetting::Muted(self.muted),
+            TrackSetting::Soloed(_) => TrackSetting::Soloed(self.soloed),
+            TrackSetting::Volume(_) => TrackSetting::Volume(self.volume),
+            TrackSetting::ShownOnOthers(_) => TrackSetting::ShownOnOthers(self.shown_on_others),
+            TrackSetting::ShowsOthers(_) => TrackSetting::ShowsOthers(self.shows_others),
+        }
+    }
+
     fn heard_alone(&self) -> Track {
         Track { muted: false, soloed: false, ..self.clone() }
     }

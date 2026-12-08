@@ -685,7 +685,8 @@ export function mixTrackTool(bridge: Pick<Bridge, "mixTrack" | "toolRequest">, o
         "Set how a track is heard: mute it, solo it, or set its volume, as the user does with the M and S " +
         `switches and the fader on each track. Give the ones to change, and "${UNCHANGED}" (${LEAVE_VOLUME} for the volume) for the rest; one track per call. ` +
         "It takes effect at once (it is not a proposal) and the user sees it in the track list. It is saved with " +
-        "the project but, unlike your other changes, it is not an undo step: to take it back, set it back. A muted " +
+        "the project. Whether it is an undo step the user sets in the Edit menu (Undo Claude's Mix Changes), and the " +
+        "user's message says which way it is set: when it is not, take it back by setting it back. A muted " +
         "track is silent. While any track is soloed, only soloed tracks are heard. The volume only turns a track " +
         `down: ${FULL_VOLUME} is the top of the fader, where the track plays as written, and 0 is silent. ` +
         'A plain "quieter" or "louder", "turn it down" or "turn it up", about a track means its fader, set here, not the ' +

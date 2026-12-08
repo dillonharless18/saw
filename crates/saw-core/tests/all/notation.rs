@@ -419,13 +419,14 @@ fn claude_is_told_the_selected_clip_and_then_the_tracks_as_for_notes() {
 }
 
 #[test]
-fn the_overview_is_the_assistants_context_without_a_selection_or_a_track_in_view() {
+fn the_overview_is_the_assistants_context_without_a_selection_a_track_in_view_or_the_mix_undo_switch() {
     let (p, track) = project_with(vec![Note::new(C4, 0, QUARTER, 100)]);
     let context = Session::new(p.clone()).chat_context(&[], Some(track));
 
     let overview = p.overview();
 
-    assert_eq!(context.replace("Nothing is selected.\n", "").replace("The user is looking at \"Synth\".\n", ""), overview);
+    let only_for_the_assistant = ["Nothing is selected.\n", "The user is looking at \"Synth\".\n", "Your mix_track changes are not undo steps: the Edit menu's Undo Claude's Mix Changes is off.\n"];
+    assert_eq!(only_for_the_assistant.iter().fold(context, |left, line| left.replace(line, "")), overview);
     assert!(overview.contains("Tempo 120 bpm"), "{overview}");
     assert!(overview.contains("\"Synth\" ("), "{overview}");
 }

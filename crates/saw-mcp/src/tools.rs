@@ -139,8 +139,9 @@ how: never do that to make room unless the user asked. Every change but a rename
 can bring it back), so arrange the clips first and propose notes after.";
 
 const MIX_TRACK_SAYS: &str = "Set how one track is heard: mute it, solo it, or set its volume, as the user does with the \
-switches and fader on each track. Give only the ones to change. It takes effect at once and is saved with the project, \
-but it is not an undo step: to take it back, set it back. A muted track is silent; while any track is soloed, only \
+switches and fader on each track. Give only the ones to change. It takes effect at once and is saved with the project. \
+Whether it is an undo step is a switch the user sets in SAW's Edit menu, and the result says which: when it is not, \
+take it back by setting it back. A muted track is silent; while any track is soloed, only \
 soloed tracks are heard. The volume only turns a track down: 100 is the top of the fader, where it plays as written, \
 and 0 is silent. \"Quieter\" or \"louder\" about a track means its fader here, not the velocity of its notes. An open \
 proposal stays open.";

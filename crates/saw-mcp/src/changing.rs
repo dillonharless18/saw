@@ -11,6 +11,13 @@ const UNDONE_IN_SAW: &str = "It took effect at once: the user hears it, sees it 
 const MIX_IS_NO_UNDO_STEP: &str = "It took effect at once and the user sees it in SAW's track list. It is not an undo \
 step: to take it back, set it back.";
 
+const MIX_IS_AN_UNDO_STEP: &str = "It took effect at once and the user sees it in SAW's track list. It is one undo step: \
+the user can undo it in SAW.";
+
+fn mix_undo_said(undoable: bool) -> &'static str {
+    if undoable { MIX_IS_AN_UNDO_STEP } else { MIX_IS_NO_UNDO_STEP }
+}
+
 const NEW_TRACK_HAS_NO_NOTES: &str = "It has no notes yet: propose some with write_notes, naming the track as it is named here.";
 
 const NEW_AUDIO_TRACK_STAYS_EMPTY: &str = "It is an audio track: it holds no notes and stays empty until the user imports \
@@ -82,7 +89,7 @@ pub fn mix(session: &mut Session, asked: &Asked) -> Answered {
     let change = mix_track(Fields::of(&placeholders_left_out(asked.fields)), &said(asked.fields))?;
     changed(session, asked, |mut agent| {
         let done = agent.mix_track(change.as_change()).map_err(|refused| refused.to_string())?;
-        Ok(format!("{} {MIX_IS_NO_UNDO_STEP}", done_in_words(&done)))
+        Ok(format!("{} {}", done_in_words(&done), mix_undo_said(agent.mix_changes_are_undo_steps())))
     })
 }
 

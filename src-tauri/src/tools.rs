@@ -300,12 +300,13 @@ pub(crate) fn change_clip(state: tauri::State<'_, AppState>, change: ClipChangeA
     Ok(SettingsResult::of(summary, made, &session))
 }
 
-fn mix_summary(done: &[String]) -> String {
-    format!(
-        "Done: {}. It took effect at once and the user sees it in the track list. It is saved with the project but is \
-         not an undo step: to take it back, set it back.",
-        done.join("; ")
-    )
+fn mix_summary(done: &[String], undoable: bool) -> String {
+    let undo = if undoable {
+        "It is saved with the project and is one undo step: the user can undo it with Command-Z."
+    } else {
+        "It is saved with the project but is not an undo step: to take it back, set it back."
+    };
+    format!("Done: {}. It took effect at once and the user sees it in the track list. {undo}", done.join("; "))
 }
 
 #[tauri::command]
@@ -313,7 +314,7 @@ pub(crate) fn mix_track(state: tauri::State<'_, AppState>, change: MixAsked) -> 
     let mut session = lock(&state.session, "session")?;
     let done = session.mix_track(change.as_change()).map_err(|e| e.to_string())?;
     play_session(&state, &session)?;
-    Ok(WriteResult::of(mix_summary(&done), &session))
+    Ok(WriteResult::of(mix_summary(&done, session.mix_changes_are_undo_steps()), &session))
 }
 
 #[derive(Deserialize)]
@@ -1348,11 +1349,17 @@ mod tests {
     }
 
     #[test]
-    fn a_mix_summary_says_the_change_is_saved_but_not_an_undo_step() {
+    fn a_mix_summary_says_the_change_is_saved_and_whether_it_is_an_undo_step() {
+        let done = ["Muted \"Bass\"".to_string(), "Volume 60%".to_string()];
         assert_eq!(
-            mix_summary(&["Muted \"Bass\"".to_string(), "Volume 60%".to_string()]),
+            mix_summary(&done, false),
             "Done: Muted \"Bass\"; Volume 60%. It took effect at once and the user sees it in the track list. It is \
              saved with the project but is not an undo step: to take it back, set it back."
+        );
+        assert_eq!(
+            mix_summary(&done, true),
+            "Done: Muted \"Bass\"; Volume 60%. It took effect at once and the user sees it in the track list. It is \
+             saved with the project and is one undo step: the user can undo it with Command-Z."
         );
     }
 

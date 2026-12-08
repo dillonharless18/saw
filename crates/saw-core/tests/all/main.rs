@@ -9,6 +9,7 @@ mod audio_clips;
 mod audio_tracks;
 mod bring_back;
 mod claude_around_repeats;
+mod claudes_mix_undo;
 mod clips_cut;
 mod commands;
 mod copy_cost;

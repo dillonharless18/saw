@@ -134,3 +134,16 @@ fn looping_a_clip_shorter_than_a_beat_is_refused_and_the_project_still_saves() {
     assert!(answered.as_ref().is_err_and(|refused| refused.contains("shorter than a beat")), "{answered:?}");
     assert!(Project::from_file_text(&s.project().to_file_text()).is_ok());
 }
+
+#[test]
+fn a_mix_change_is_said_to_be_an_undo_step_only_while_the_user_has_made_it_one() {
+    let mut s = session();
+    let off = called(&mut s, "mix_track", json!({ "track": "Synth", "volume": 50 })).unwrap();
+    s.set_mix_changes_undoable(true);
+
+    let on = called(&mut s, "mix_track", json!({ "track": "Synth", "volume": 40 })).unwrap();
+
+    assert!(off.ends_with("It is not an undo step: to take it back, set it back."), "{off}");
+    assert!(on.ends_with("Done: \"Synth\" volume 50% → 40%. It took effect at once and the user sees it in SAW's track list. It is one undo step: the user can undo it in SAW."), "{on}");
+    assert_eq!(s.done_step_ids().len(), 1);
+}

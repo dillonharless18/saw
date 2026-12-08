@@ -1603,6 +1603,14 @@ describe("the mix_track tool", () => {
   const call = (changed: object) => ({ track: "Bass", muted: null, soloed: null, volume: null, ...changed });
   const HALF = 50;
 
+  it("says whether it is an undo step is the Edit menu's switch, told in the user's message", () => {
+    const { description } = mixTrackTool(createFakeBridge(), () => {}).spec;
+
+    expect(description).toContain("Whether it is an undo step the user sets in the Edit menu (Undo Claude's Mix Changes)");
+    expect(description).toContain("the user's message says which way it is set");
+    expect(description).not.toContain("unlike your other changes, it is not an undo step");
+  });
+
   it("sets what the model names and leaves the rest, and reports the project and the core's summary", async () => {
     const bridge = createFakeBridge();
     const seen: boolean[] = [];

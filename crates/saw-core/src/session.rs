@@ -993,6 +993,14 @@ fn mix_settings(change: &MixChange, was_percent: u8) -> Vec<(TrackSetting, Strin
     .collect()
 }
 
+fn mix_undo_in_words(undoable: bool) -> &'static str {
+    if undoable {
+        "Your mix_track changes are undo steps: the Edit menu's Undo Claude's Mix Changes is on.\n"
+    } else {
+        "Your mix_track changes are not undo steps: the Edit menu's Undo Claude's Mix Changes is off.\n"
+    }
+}
+
 fn mute_said(on: bool) -> &'static str {
     if on { "muted" } else { "unmuted" }
 }
@@ -1305,6 +1313,7 @@ pub struct Session {
     changes_outside_undo: u64,
     drag: Option<Drag>,
     audio_missing: MissingAudio,
+    mix_changes_undoable: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1337,6 +1346,7 @@ impl Session {
             changes_outside_undo: 0,
             drag: None,
             audio_missing: MissingAudio::none(),
+            mix_changes_undoable: false,
         }
     }
 
@@ -1391,7 +1401,19 @@ impl Session {
         Ok(self.counted_outside_undo(changed))
     }
 
+    pub fn mix_changes_are_undo_steps(&self) -> bool {
+        self.mix_changes_undoable
+    }
+
+    pub fn set_mix_changes_undoable(&mut self, undoable: bool) {
+        self.mix_changes_undoable = undoable;
+    }
+
     pub fn mix_track(&mut self, change: MixChange) -> Result<Vec<String>, MixError> {
+        self.mix_track_stepped(change).map(|(done, _)| done)
+    }
+
+    pub(crate) fn mix_track_stepped(&mut self, change: MixChange) -> Result<(Vec<String>, Option<u64>), MixError> {
         let track = self.track_or(change.track, |name, known| MixError::UnknownTrack { name, known })?;
         let (id, was_percent) = (track.id, track.volume_percent());
         let as_it_is = MixError::AlreadySo {
@@ -1405,18 +1427,37 @@ impl Session {
         if let Some(percent) = change.too_loud() {
             return Err(MixError::BadVolume { percent });
         }
-        let done = self.apply_mix(id, change.track, mix_settings(&change, was_percent));
-        if done.is_empty() { Err(as_it_is) } else { Ok(done) }
+        let changing = self.settings_that_change(id, mix_settings(&change, was_percent));
+        if changing.is_empty() {
+            return Err(as_it_is);
+        }
+        let done = changing.iter().map(|(_, said)| format!("{} {said}", quoted_name(change.track))).collect();
+        let settings = changing.into_iter().map(|(setting, _)| setting);
+        let step = if self.mix_changes_undoable { Some(self.apply_mix_as_one_step(id, settings)) } else { self.apply_mix_outside_undo(id, settings) };
+        Ok((done, step))
     }
 
-    fn apply_mix(&mut self, id: TrackId, name: &str, settings: Vec<(TrackSetting, String)>) -> Vec<String> {
+    fn settings_that_change(&self, id: TrackId, settings: Vec<(TrackSetting, String)>) -> Vec<(TrackSetting, String)> {
         settings
             .into_iter()
-            .filter_map(|(setting, said)| {
-                let changed = self.set_track_setting(id, setting).expect("the track is there and the volume is one a fader has");
-                changed.then(|| format!("{} {said}", quoted_name(name)))
-            })
+            .filter(|(setting, _)| !self.project.changes_nothing(&Command::SetTrackSetting { track: id, setting: *setting }))
             .collect()
+    }
+
+    fn apply_mix_as_one_step(&mut self, id: TrackId, settings: impl Iterator<Item = TrackSetting>) -> u64 {
+        self.end_drag();
+        let commands = settings.map(|setting| Command::SetTrackSetting { track: id, setting }).collect();
+        self.history
+            .apply(&mut self.project, commands)
+            .expect("the track is there and the volume is one a fader has");
+        self.history.undo_step_id().expect("a change that changes something is a step")
+    }
+
+    fn apply_mix_outside_undo(&mut self, id: TrackId, settings: impl Iterator<Item = TrackSetting>) -> Option<u64> {
+        for setting in settings {
+            self.set_track_setting(id, setting).expect("the track is there and the volume is one a fader has");
+        }
+        None
     }
 
     pub fn set_others_shown(&mut self, shown: bool) -> bool {
@@ -1536,7 +1577,8 @@ impl Session {
     fn context_after(&self, selection_words: String, track_in_editor: Option<TrackId>) -> String {
         let tracks = self.project.tracks_in_words(track_in_editor, &self.audio_missing);
         let open = self.open_proposal_told_to(ASSISTANT).unwrap_or_default();
-        format!("{selection_words}{tracks}{open}")
+        let mix_undo = mix_undo_in_words(self.mix_changes_undoable);
+        format!("{selection_words}{tracks}{mix_undo}{open}")
     }
 
     pub fn open_proposal_told_to(&self, asking: &Proposer) -> Option<String> {

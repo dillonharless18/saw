@@ -31,9 +31,9 @@ set-aside one back. list_proposals says what is open and what is set aside, with
 last_proposal says what became of yours (still open, accepted, rejected or set aside), so ask before building on it.
 
 The settings, tracks, clips and mix you change at once, when the user asks, with set_project, change_track, change_clip \
-and mix_track: these are not proposals. The user sees each change in SAW and can undo it there (a mix change is not an \
-undo step). Adding or deleting a track and most clip changes set an open proposal aside, so arrange tracks and clips \
-first and propose notes after.
+and mix_track: these are not proposals. The user sees each change in SAW and can undo it there (a mix change only \
+when the user has made it so: mix_track's answer says). Adding or deleting a track and most clip changes set an open \
+proposal aside, so arrange tracks and clips first and propose notes after.
 
 When the user speaks of \"these\" notes or what they are looking at, call selection_and_view: what they have selected \
 in SAW's editor and the bars in view. transform_notes with target \"selection\" changes the selected notes. set_view \

@@ -19,6 +19,7 @@ pub use editor_route::PageEditor;
 #[cfg(target_os = "macos")]
 mod apple_speech;
 mod asking;
+mod mix_undo;
 mod dictating;
 mod dictation;
 mod editor_route;
@@ -884,13 +885,18 @@ fn get_project(state: tauri::State<'_, AppState>) -> Result<ProjectView, String>
     Ok(ProjectView::of(&*lock(&state.session, "session")?))
 }
 
+fn with_the_switches_of(old: &Session, mut new: Session) -> Session {
+    new.set_mix_changes_undoable(old.mix_changes_are_undo_steps());
+    new
+}
+
 fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBuf>, audio: AudioPool) -> Result<ProjectView, String> {
     let mut session = lock(&state.session, "session")?;
     let mut where_saved = lock(&state.where_saved, "where saved")?;
     let mut engine = lock(&state.engine, "engine")?;
     let mut voice = lock(&state.voice, "voice")?;
     let mut pool = lock(&state.audio, "audio")?;
-    *session = replacement;
+    *session = with_the_switches_of(&session, replacement);
     *where_saved = WhereSaved::from(folder);
     state.opened.fetch_add(1, Ordering::SeqCst);
     state.keys.take_ended();
@@ -924,6 +930,7 @@ enum MenuChoice<'a> {
     Quit,
     FileItem(&'a str),
     AskingSwitch,
+    MixUndoSwitch,
     OutsideAppsSwitch,
     TakeBackAiApp(&'a str),
     NotOurs,
@@ -936,6 +943,8 @@ fn menu_choice(id: &str) -> MenuChoice<'_> {
         MenuChoice::FileItem(id)
     } else if id == asking::MENU_ID {
         MenuChoice::AskingSwitch
+    } else if id == mix_undo::MENU_ID {
+        MenuChoice::MixUndoSwitch
     } else if id == outside_apps::MENU_ID {
         MenuChoice::OutsideAppsSwitch
     } else if let Some(app) = outside_apps::taken_back(id) {
@@ -950,6 +959,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         MenuChoice::Quit => quit::quit_or_ask(app),
         MenuChoice::FileItem(id) => files::file_item_chosen(app, id),
         MenuChoice::AskingSwitch => asking::asking_item_chosen(app),
+        MenuChoice::MixUndoSwitch => mix_undo::switch_chosen(app),
         MenuChoice::OutsideAppsSwitch => outside_apps::switch_chosen(app),
         MenuChoice::TakeBackAiApp(name) => outside_apps::take_back(app, name),
         MenuChoice::NotOurs => {}
@@ -960,6 +970,7 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
     files::add_file_items(app, &menu)?;
     asking::add_asking_item(app, &menu)?;
+    mix_undo::add_switch(app, &menu)?;
     outside_apps::add_switch(app, &menu)?;
     quit::use_own_quit_item(app, &menu)?;
     Ok(menu)
@@ -1324,6 +1335,7 @@ pub fn run() {
         .on_menu_event(on_menu_event)
         .on_window_event(quit::on_window_event)
         .setup(move |app| {
+            mix_undo::start_as_kept(app.handle());
             files::reopen_last_project(app.handle(), &app.state::<AppState>());
             reporter::spawn_engine_reporter(app.handle().clone(), engine);
             recorder::spawn_recorder(app.handle().clone(), recorded);
@@ -2138,10 +2150,20 @@ mod tests {
             assert_eq!(menu_choice(id), MenuChoice::FileItem(id));
         }
         assert_eq!(menu_choice("askBeforeDiscardingAProposal"), MenuChoice::AskingSwitch);
+        assert_eq!(menu_choice("undoClaudesMixChanges"), MenuChoice::MixUndoSwitch);
         assert_eq!(menu_choice("letAiAppsConnect"), MenuChoice::OutsideAppsSwitch);
         assert_eq!(menu_choice("takeBackAiApp:Cursor"), MenuChoice::TakeBackAiApp("Cursor"));
         assert_eq!(menu_choice("about"), MenuChoice::NotOurs);
         assert_eq!(menu_choice(""), MenuChoice::NotOurs);
+    }
+
+    #[test]
+    fn a_new_or_opened_project_keeps_the_switch_for_claudes_mix_changes() {
+        let mut old = demo_session();
+        old.set_mix_changes_undoable(true);
+
+        assert!(with_the_switches_of(&old, demo_session()).mix_changes_are_undo_steps());
+        assert!(!with_the_switches_of(&demo_session(), demo_session()).mix_changes_are_undo_steps());
     }
 
     #[test]

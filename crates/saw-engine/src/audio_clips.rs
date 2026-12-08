@@ -1,17 +1,36 @@
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
+use saw_core::storage::{self, FileIdentity};
 use saw_core::{AudioSource, ClipOnTimeline, FrameClock, Project, Track};
 
-use crate::pool::AudioId;
+use crate::pool::{AudioId, FileToRead};
 use crate::regions::AudioRegion;
 use crate::sample_buffer::SampleBuffer;
+use crate::wav::ReadError;
 
 pub fn audio_files(project: &Project) -> Vec<&str> {
-    let mut files: Vec<&str> = Vec::new();
-    for (_, source) in placed_audio(project) {
-        if !files.contains(&source.file.as_str()) {
-            files.push(&source.file);
+    let mut listed = HashSet::new();
+    placed_audio(project).map(|(_, source)| source.file.as_str()).filter(|file| listed.insert(*file)).collect()
+}
+
+pub fn audio_to_read(folder: &Path, files: &[&str]) -> (Vec<FileToRead>, Vec<ReadError>) {
+    let mut to_read: Vec<FileToRead> = Vec::new();
+    let mut at: HashMap<FileIdentity, usize> = HashMap::new();
+    let mut refused = Vec::new();
+    for file in files {
+        match storage::audio_file_to_read(folder, file) {
+            Ok(found) => match at.get(&found.identity) {
+                Some(index) => to_read[*index].names.push(AudioId::new(*file)),
+                None => {
+                    at.insert(found.identity, to_read.len());
+                    to_read.push(FileToRead { names: vec![AudioId::new(*file)], path: found.path });
+                }
+            },
+            Err(error) => refused.push(ReadError::CannotOpen(error.to_string())),
         }
     }
-    files
+    (to_read, refused)
 }
 
 pub fn audio_regions(project: &Project, device_rate: u32, buffer_of: impl Fn(&AudioId) -> Option<SampleBuffer>) -> Vec<AudioRegion> {

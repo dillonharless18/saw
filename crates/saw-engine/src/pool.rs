@@ -10,8 +10,16 @@ use crate::sample_buffer::SampleBuffer;
 use crate::stereo::Stereo;
 use crate::wav::{ReadError, wav_frames};
 
+pub const READERS_AT_ONCE: usize = 4;
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AudioId(String);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileToRead {
+    pub names: Vec<AudioId>,
+    pub path: PathBuf,
+}
 
 impl AudioId {
     pub fn new(name: impl Into<String>) -> Self {
@@ -69,6 +77,34 @@ impl AudioPool {
         match reader {
             Ok(thread) => Reading(Outcome::Running(thread)),
             Err(error) => Reading::refused(cannot_open(error)),
+        }
+    }
+
+    pub fn read_each(&self, files: Vec<FileToRead>) -> Vec<ReadError> {
+        self.read_each_from(files.into_iter().map(|file| {
+            let path = file.path;
+            (file.names, move || File::open(path).map(BufReader::new))
+        }))
+    }
+
+    pub fn read_each_from<R: Read>(
+        &self,
+        files: impl IntoIterator<Item = (Vec<AudioId>, impl FnOnce() -> io::Result<R> + Send + 'static)>,
+    ) -> Vec<ReadError> {
+        let mut files = files.into_iter().filter_map(|(names, open)| Some((names.split_first().map(|(id, also)| (id.clone(), also.to_vec()))?, open)));
+        let mut refused = Vec::new();
+        loop {
+            let at_once: Vec<(Vec<AudioId>, Reading)> =
+                files.by_ref().take(READERS_AT_ONCE).map(|((id, also), open)| (also, self.read_from(id, open))).collect();
+            if at_once.is_empty() {
+                return refused;
+            }
+            for (also, reading) in at_once {
+                match reading.finished() {
+                    Ok(buffer) => also.into_iter().for_each(|name| drop(self.kept(name, buffer.clone()))),
+                    Err(error) => refused.push(error),
+                }
+            }
         }
     }
 

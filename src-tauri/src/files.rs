@@ -3,7 +3,7 @@ use std::time::SystemTime;
 
 use saw_core::storage::{self, ChatEntry, StorageError};
 use saw_core::{Project, SavePoint, Session, SetAside};
-use saw_engine::{AudioId, AudioPool, ReadError, Reading, audio_files};
+use saw_engine::{AudioPool, ReadError, audio_files, audio_to_read};
 use serde::Serialize;
 use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, Manager};
@@ -218,16 +218,9 @@ fn replace_with_opened(state: &AppState, project: Project, folder: &Path) -> Res
 
 fn audio_read_for(project: &Project, folder: &Path, sample_rate: u32) -> AudioPool {
     let pool = AudioPool::new(sample_rate);
-    let readings: Vec<Reading> = audio_files(project).into_iter().map(|file| reading_of(&pool, folder, file)).collect();
-    let _left_silent_until_51_says_why: Vec<ReadError> = readings.into_iter().filter_map(|reading| reading.finished().err()).collect();
+    let (to_read, refused) = audio_to_read(folder, &audio_files(project));
+    let _left_silent_until_51_says_why: Vec<ReadError> = refused.into_iter().chain(pool.read_each(to_read)).collect();
     pool
-}
-
-fn reading_of(pool: &AudioPool, folder: &Path, file: &str) -> Reading {
-    match storage::audio_file_to_read(folder, file) {
-        Ok(found) => pool.read(AudioId::new(file), found.path),
-        Err(refused) => Reading::refused(ReadError::CannotOpen(refused.to_string())),
-    }
 }
 
 fn session_opened_from(project: Project, folder: &Path) -> Session {

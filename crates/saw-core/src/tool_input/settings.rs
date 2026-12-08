@@ -209,25 +209,24 @@ fn named_if_given(fields: Fields, field: &str) -> Option<Option<String>> {
     fields.optional(field, name).map(|given| given.map(trimmed))
 }
 
+fn amount_in(fields: Fields, lowest: i64, highest: i64) -> Option<i64> {
+    fields.needed("amount", |value| whole_in(value, lowest, highest))
+}
+
 fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
-    Some(match fields.needed("operation", text)? {
-        "add" => TrackChangeAsked::Add { name: named_if_given(fields, "name")?, sound: named(fields, "sound")? },
-        "duplicate" => TrackChangeAsked::Duplicate { track: named(fields, "track")?, name: named_if_given(fields, "name")? },
-        "rename" => TrackChangeAsked::Rename { track: named(fields, "track")?, name: trimmed(&named(fields, "name")?) },
-        "delete" => TrackChangeAsked::Delete { track: named(fields, "track")? },
-        "set_sound" => TrackChangeAsked::SetSound { track: named(fields, "track")?, sound: named(fields, "sound")? },
-        "set_glide" => TrackChangeAsked::SetGlide {
-            track: named(fields, "track")?,
-            ms: fields.needed("amount", |value| whole_in(value, 0, i64::from(MAX_GLIDE_MS)))? as u64,
-        },
-        "set_pan" => TrackChangeAsked::SetPan {
-            track: named(fields, "track")?,
-            pan: fields.needed("amount", |value| whole_in(value, -i64::from(HARD_SIDE), i64::from(HARD_SIDE)))? as i8,
-        },
-        "set_send" => TrackChangeAsked::SetSend {
-            track: named(fields, "track")?,
-            send: fields.needed("amount", |value| whole_in(value, 0, i64::from(MOST_SENT)))? as u8,
-        },
+    let operation = fields.needed("operation", text)?;
+    if operation == "add" {
+        return Some(TrackChangeAsked::Add { name: named_if_given(fields, "name")?, sound: named(fields, "sound")? });
+    }
+    let track = named(fields, "track")?;
+    Some(match operation {
+        "duplicate" => TrackChangeAsked::Duplicate { track, name: named_if_given(fields, "name")? },
+        "rename" => TrackChangeAsked::Rename { track, name: trimmed(&named(fields, "name")?) },
+        "delete" => TrackChangeAsked::Delete { track },
+        "set_sound" => TrackChangeAsked::SetSound { track, sound: named(fields, "sound")? },
+        "set_glide" => TrackChangeAsked::SetGlide { track, ms: amount_in(fields, 0, i64::from(MAX_GLIDE_MS))? as u64 },
+        "set_pan" => TrackChangeAsked::SetPan { track, pan: amount_in(fields, -i64::from(HARD_SIDE), i64::from(HARD_SIDE))? as i8 },
+        "set_send" => TrackChangeAsked::SetSend { track, send: amount_in(fields, 0, i64::from(MOST_SENT))? as u8 },
         _ => return None,
     })
 }

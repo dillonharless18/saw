@@ -81,16 +81,26 @@ fn switch_item(app: &AppHandle) -> Option<CheckMenuItem<Wry>> {
 pub(crate) fn switch_chosen(app: &AppHandle) {
     let on = switch_item(app).and_then(|item| item.is_checked().ok()).unwrap_or(false);
     keep_switch_for_the_next_launch(app, on);
-    let listening = listening_as_switched(app, on);
-    if on && !listening && let Some(item) = switch_item(app) {
-        let _ = item.set_checked(false);
-    }
+    follow_the_switch(app, on);
 }
 
 pub(crate) fn start_as_kept(app: &AppHandle) {
     allowed::start_asking(app);
     refresh_helper_link();
-    if switch_on_disk(app) && !listening_as_switched(app, true) && let Some(item) = switch_item(app) {
+    if switch_on_disk(app) {
+        follow_the_switch(app, true);
+    }
+}
+
+fn follow_the_switch(app: &AppHandle, on: bool) {
+    let listening = listening_as_switched(app, on);
+    if on && !listening {
+        uncheck_the_switch(app);
+    }
+}
+
+fn uncheck_the_switch(app: &AppHandle) {
+    if let Some(item) = switch_item(app) {
         let _ = item.set_checked(false);
     }
 }

@@ -1289,34 +1289,13 @@ fn carry_audio(from: &Path, to: &Path, file: &str) -> Result<(), StorageError> {
 
 fn copied_into_place(from: &Path, to: &Path, file: &str) -> Result<(), String> {
     let source = audio_file_to_read(from, file).map_err(|e| e.to_string())?.path;
-    let finished = audio_file_in(to, file);
-    let (Some(folder), Some(name)) = (finished.parent(), finished.file_name()) else {
-        return Err("it has no name".to_string());
-    };
-    fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-    if is_a_folder(&finished) {
-        return Err("a folder of that name is in the way in the new project folder".to_string());
-    }
-    let unfinished = unfinished_name_clear_of_folders(folder, &name.to_string_lossy()).map_err(|e| why_not_written(&e))?;
-    copy_beside_then_move_into_place(folder, &source, &unfinished, &finished).map_err(|e| {
-        let _ = fs::remove_file(&unfinished);
-        e.to_string()
+    let (folders_inside, file_name) = file.rsplit_once('/').unwrap_or(("", file));
+    let folder = audio_file_in(to, folders_inside);
+    fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    put_beside_then_move_into_place(&folder, file_name, |unfinished| {
+        fs::copy(&source, unfinished)?;
+        File::open(unfinished)?.sync_all()
     })
-}
-
-fn why_not_written(error: &StorageError) -> String {
-    match error {
-        StorageError::NotWritten(why) => why.clone(),
-        other => other.to_string(),
-    }
-}
-
-fn copy_beside_then_move_into_place(folder: &Path, source: &Path, unfinished: &Path, finished: &Path) -> std::io::Result<()> {
-    clear_away(unfinished)?;
-    fs::copy(source, unfinished)?;
-    File::open(unfinished)?.sync_all()?;
-    fs::rename(unfinished, finished)?;
-    flush_folder_to_disk(folder)
 }
 
 fn check_opens_again(text: &str) -> Result<(), StorageError> {
@@ -1336,17 +1315,31 @@ fn write_whole(folder: &Path, file_name: &str, text: &str, kind: &FileKind) -> R
         ));
     }
     fs::create_dir_all(folder).map_err(not_written)?;
+    put_beside_then_move_into_place(folder, file_name, |unfinished| write_and_flush_to_disk(unfinished, text))
+        .map_err(StorageError::NotWritten)
+}
+
+fn put_beside_then_move_into_place(
+    folder: &Path,
+    file_name: &str,
+    put: impl FnOnce(&Path) -> std::io::Result<()>,
+) -> Result<(), String> {
     let finished = folder.join(file_name);
     if is_a_folder(&finished) {
-        return Err(StorageError::NotWritten(format!(
-            "a folder named {file_name} is in the way in the project folder; move it and save again"
-        )));
+        return Err(format!("a folder named {file_name} is in the way in the project folder; move it and save again"));
     }
     let unfinished = unfinished_name_clear_of_folders(folder, file_name)?;
-    write_beside_then_move_into_place(folder, &unfinished, &finished, text).map_err(|e| {
+    put_then_move(folder, &unfinished, &finished, put).map_err(|e| {
         let _ = fs::remove_file(&unfinished);
-        not_written(e)
+        e.to_string()
     })
+}
+
+fn put_then_move(folder: &Path, unfinished: &Path, finished: &Path, put: impl FnOnce(&Path) -> std::io::Result<()>) -> std::io::Result<()> {
+    clear_away(unfinished)?;
+    put(unfinished)?;
+    fs::rename(unfinished, finished)?;
+    flush_folder_to_disk(folder)
 }
 
 const UNFINISHED_SUFFIX: &str = ".saving";
@@ -1356,28 +1349,22 @@ fn is_a_folder(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|found| found.is_dir())
 }
 
-fn unfinished_name_clear_of_folders(folder: &Path, file_name: &str) -> Result<PathBuf, StorageError> {
+fn unfinished_name_clear_of_folders(folder: &Path, file_name: &str) -> Result<PathBuf, String> {
     let unfinished = format!("{file_name}{UNFINISHED_SUFFIX}");
     std::iter::once(unfinished.clone())
         .chain((1..UNFINISHED_NAMES_TRIED).map(|n| format!("{unfinished}-{n}")))
         .map(|name| folder.join(name))
         .find(|path| !is_a_folder(path))
         .ok_or_else(|| {
-            StorageError::NotWritten(format!(
+            format!(
                 "folders named {unfinished} and {unfinished}-1 to -{} are in the way in the project folder; move them and save again",
                 UNFINISHED_NAMES_TRIED - 1
-            ))
+            )
         })
 }
 
 fn is_taken_by_a_file(folder: &Path) -> bool {
     folder.exists() && !folder.is_dir()
-}
-
-fn write_beside_then_move_into_place(folder: &Path, unfinished: &Path, finished: &Path, text: &str) -> std::io::Result<()> {
-    write_and_flush_to_disk(unfinished, text)?;
-    fs::rename(unfinished, finished)?;
-    flush_folder_to_disk(folder)
 }
 
 #[cfg(unix)]
@@ -1391,7 +1378,6 @@ fn flush_folder_to_disk(_folder: &Path) -> std::io::Result<()> {
 }
 
 fn write_and_flush_to_disk(path: &Path, text: &str) -> std::io::Result<()> {
-    clear_away(path)?;
     let mut file = File::create_new(path)?;
     file.write_all(text.as_bytes())?;
     file.sync_all()

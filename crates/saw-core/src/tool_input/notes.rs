@@ -168,7 +168,7 @@ struct Operation {
 }
 
 fn not_zero_at_most(most: i64) -> impl Fn(&serde_json::Value) -> Option<i64> {
-    move |value| whole(value).filter(|number| *number != 0 && number.abs() <= most)
+    move |value| whole(value).filter(|number| *number != 0 && number.unsigned_abs() <= most.unsigned_abs())
 }
 
 fn percent(value: &serde_json::Value) -> Option<u32> {
@@ -177,7 +177,7 @@ fn percent(value: &serde_json::Value) -> Option<u32> {
 
 fn steps_of(fields: Fields, count: impl Fn(&serde_json::Value) -> Option<i64>) -> Option<i64> {
     let ticks = fields.needed("step", step_ticks)?;
-    Some(fields.needed("count", count)? * ticks as i64)
+    fields.needed("count", count)?.checked_mul(i64::try_from(ticks).ok()?)
 }
 
 fn percent_values() -> String {

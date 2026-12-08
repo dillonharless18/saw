@@ -310,3 +310,15 @@ fn pick_variation_needs_a_variation_and_takes_no_track_as_every_track() {
 (the name of a track the proposal changes, or \"\" to pick it for every track). Got {\"track\":\"Bass\",\"variation\":\" \"}"
     );
 }
+
+#[test]
+fn transform_notes_refuses_a_whole_number_at_either_end_of_what_json_holds_for_every_operation_that_takes_one() {
+    for (operation, field) in [("move", "count"), ("change_length", "count"), ("set_length", "count"), ("shift_pad", "count"), ("transpose", "semitones"), ("change_velocity", "velocity")] {
+        for number in [i64::MIN, i64::MIN + 1, i64::MAX] {
+            let mut fields = json!({ "target": "selection", "operation": operation, "step": "1/16", "summary": "x" });
+            fields[field] = json!(number);
+            let refused = std::panic::catch_unwind(|| refusal("transform_notes", fields));
+            assert!(refused.as_ref().is_ok_and(|said| said.starts_with("INVALID_INPUT: transform_notes needs")), "{operation} {field} {number}: {refused:?}");
+        }
+    }
+}

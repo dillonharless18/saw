@@ -1,11 +1,13 @@
-use std::collections::HashSet;
+use std::cell::OnceCell;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use crate::commands::CommandError;
 use crate::notation::{BadLine, lines_with_words, pad_called, pitch_in_words, pitch_or_pad, quoted_name};
-use crate::repeats::Repeating;
-use crate::{NoteRef, Project, Sound, TimelineNote, Track, TrackId};
+use crate::repeats::{Repeating, reaches_into};
+use crate::{ClipId, NoteRef, Project, Sound, TimelineNote, Track, TrackId};
 
 const NEAREST_TO_NAME: usize = 3;
+pub const MAX_NAMED_NOTE_LINES: usize = 10_000;
 
 const ONE_NOTE_PER_LINE: &str = "Each line names one note as read_region lists it: its bar.beat.tick and its pitch, \
 or its pad on a drum kit's track, such as `3.2.240 C5` or `5.1.000 snare`";
@@ -14,6 +16,7 @@ or its pad on a drum kit's track, such as `3.2.240 C5` or `5.1.000 snare`";
 pub enum NamedNotesError {
     Track(CommandError),
     NoneNamed,
+    TooManyLines,
     Lines(Vec<BadLine>),
 }
 
@@ -22,6 +25,10 @@ impl fmt::Display for NamedNotesError {
         match self {
             NamedNotesError::Track(refused) => refused.fmt(f),
             NamedNotesError::NoneNamed => write!(f, "no note is named, so nothing is selected. {ONE_NOTE_PER_LINE}."),
+            NamedNotesError::TooManyLines => write!(
+                f,
+                "a selection names at most {MAX_NAMED_NOTE_LINES} notes, one a line, so nothing is selected; name fewer, or select by bars and pitches"
+            ),
             NamedNotesError::Lines(lines) => {
                 writeln!(f, "{} of the lines found no note, so nothing is selected. {ONE_NOTE_PER_LINE}.", lines.len())?;
                 lines.iter().try_for_each(|bad| writeln!(f, "line {} `{}`: {}", bad.line, bad.text, bad.problem))
@@ -36,6 +43,54 @@ struct OnTheTrack<'a> {
     track: &'a Track,
     sound: Sound,
     notes: Vec<TimelineNote>,
+    at: HashMap<(u64, u8), Vec<NoteRef>>,
+    by_id: HashMap<NoteRef, usize>,
+    in_timeline_order: Vec<usize>,
+    repeats: Vec<Repeating>,
+    played_in_repeats: OnceCell<HashMap<(ClipId, u64, u8), NoteRef>>,
+}
+
+impl<'a> OnTheTrack<'a> {
+    fn new(track: &'a Track, sound: Sound, notes: Vec<TimelineNote>, repeats: Vec<Repeating>) -> Self {
+        let mut at: HashMap<(u64, u8), Vec<NoteRef>> = HashMap::new();
+        let mut by_id = HashMap::new();
+        for (index, note) in notes.iter().enumerate() {
+            at.entry((note.start_tick, note.pitch)).or_default().push(note.id);
+            by_id.entry(note.id).or_insert(index);
+        }
+        let mut in_timeline_order: Vec<usize> = (0..notes.len()).collect();
+        in_timeline_order.sort_by_key(|index| notes[*index].timeline_order());
+        OnTheTrack { track, sound, notes, at, by_id, in_timeline_order, repeats, played_in_repeats: OnceCell::new() }
+    }
+
+    fn repeats_covering(&self, tick: u64) -> Option<&Repeating> {
+        self.repeats.iter().find(|repeating| reaches_into(&repeating.repeats, &(tick..tick + 1)))
+    }
+
+    fn note(&self, id: NoteRef) -> Option<&TimelineNote> {
+        self.by_id.get(&id).map(|index| &self.notes[*index])
+    }
+
+    fn nearest(&self, tick: u64) -> Vec<&TimelineNote> {
+        let start_of = |index: &usize| self.notes[*index].start_tick;
+        let order = &self.in_timeline_order;
+        let from = order.partition_point(|index| start_of(index) < tick);
+        let mut nearest: Vec<&TimelineNote> = order[from..].iter().take(NEAREST_TO_NAME).map(|index| &self.notes[*index]).collect();
+        let mut before = from;
+        let mut taken_before = 0;
+        while taken_before < NEAREST_TO_NAME && before > 0 {
+            let at = start_of(&order[before - 1]);
+            let first_at = order[..before].partition_point(|index| start_of(index) < at);
+            let take = (NEAREST_TO_NAME - taken_before).min(before - first_at);
+            nearest.extend(order[first_at..first_at + take].iter().map(|index| &self.notes[*index]));
+            taken_before += take;
+            before = first_at;
+        }
+        nearest.sort_by_key(|note| (note.start_tick.abs_diff(tick), note.timeline_order()));
+        nearest.truncate(NEAREST_TO_NAME);
+        nearest.sort_by_key(|note| note.timeline_order());
+        nearest
+    }
 }
 
 fn position_and_pitch_of(line: &str) -> Result<(&str, String), String> {
@@ -58,8 +113,11 @@ fn position_and_pitch_of(line: &str) -> Result<(&str, String), String> {
 
 impl Project {
     pub fn notes_named(&self, track: TrackId, text: &str) -> Result<Vec<NoteRef>, NamedNotesError> {
+        let lines: Vec<(usize, &str)> = lines_with_words(text).take(MAX_NAMED_NOTE_LINES + 1).collect();
+        if lines.len() > MAX_NAMED_NOTE_LINES {
+            return Err(NamedNotesError::TooManyLines);
+        }
         let on = self.on_the_track(track).map_err(NamedNotesError::Track)?;
-        let lines: Vec<(usize, &str)> = lines_with_words(text).collect();
         if lines.is_empty() {
             return Err(NamedNotesError::NoneNamed);
         }
@@ -80,25 +138,20 @@ impl Project {
     fn on_the_track(&self, track: TrackId) -> Result<OnTheTrack<'_>, CommandError> {
         let (found, sound) = self.track_taking_notes(track)?;
         let notes = self.timeline_notes().into_iter().filter(|note| note.track == track).collect();
-        Ok(OnTheTrack { track: found, sound, notes })
+        Ok(OnTheTrack::new(found, sound, notes, self.repeats_on(found)))
     }
 
     fn notes_a_line_names(&self, line: &str, on: &OnTheTrack) -> Result<Vec<NoteRef>, String> {
         let (position, pitch) = position_and_pitch_of(line)?;
         let tick = self.parse_position(position)?;
         let pitch = pitch_or_pad(&pitch, on.sound)?;
-        let there: Vec<NoteRef> = on.notes.iter().filter(|note| note.start_tick == tick && note.pitch == pitch).map(|note| note.id).collect();
-        if !there.is_empty() {
-            return Ok(there);
+        if let Some(there) = on.at.get(&(tick, pitch)) {
+            return Ok(there.clone());
         }
-        match self.repeats_covering(on.track, tick) {
-            Some(repeating) => Err(self.in_repeats_words(on, &repeating, tick, pitch)),
+        match on.repeats_covering(tick) {
+            Some(repeating) => Err(self.in_repeats_words(on, repeating, tick, pitch)),
             None => Err(self.nothing_there_words(on, tick, pitch)),
         }
-    }
-
-    fn repeats_covering(&self, track: &Track, tick: u64) -> Option<Repeating> {
-        self.repeats_reaching_into(track, tick..tick + 1)
     }
 
     fn in_repeats_words(&self, on: &OnTheTrack, repeating: &Repeating, tick: u64, pitch: u8) -> String {
@@ -113,10 +166,17 @@ impl Project {
     }
 
     fn note_a_repeat_plays<'a>(&self, on: &'a OnTheTrack, repeating: &Repeating, tick: u64, pitch: u8) -> Option<&'a TimelineNote> {
-        let heard = self.heard_notes().into_iter().find(|heard| {
-            heard.repeat && heard.note.track == on.track.id && heard.note.id.clip == repeating.placement.clip && heard.note.start_tick == tick && heard.note.pitch == pitch
-        })?;
-        on.notes.iter().find(|note| note.id == heard.note.id)
+        let played = on.played_in_repeats.get_or_init(|| self.played_in_the_repeats_of(on.track));
+        let id = played.get(&(repeating.placement.clip, tick, pitch))?;
+        on.note(*id)
+    }
+
+    fn played_in_the_repeats_of(&self, track: &Track) -> HashMap<(ClipId, u64, u8), NoteRef> {
+        let mut played = HashMap::new();
+        for heard in self.heard_notes_on(track).filter(|heard| heard.repeat) {
+            played.entry((heard.note.id.clip, heard.note.start_tick, heard.note.pitch)).or_insert(heard.note.id);
+        }
+        played
     }
 
     fn note_named_as(&self, note: &TimelineNote, sound: Sound) -> String {
@@ -125,13 +185,10 @@ impl Project {
 
     fn nothing_there_words(&self, on: &OnTheTrack, tick: u64, pitch: u8) -> String {
         let wanted = format!("no {} starts at {} on {}", pitch_in_words(pitch, on.sound), self.position_at(tick), quoted_name(&on.track.name));
-        let mut nearest: Vec<&TimelineNote> = on.notes.iter().collect();
-        nearest.sort_by_key(|note| (note.start_tick.abs_diff(tick), note.timeline_order()));
-        nearest.truncate(NEAREST_TO_NAME);
+        let nearest = on.nearest(tick);
         if nearest.is_empty() {
             return format!("{wanted}, which has no notes");
         }
-        nearest.sort_by_key(|note| note.timeline_order());
         let near: Vec<String> = nearest.into_iter().map(|note| self.note_named_as(note, on.sound)).collect();
         format!("{wanted}; nearest: {}", near.join(", "))
     }

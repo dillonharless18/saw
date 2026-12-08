@@ -1,7 +1,7 @@
 mod common;
 
 use common::{BAR, C4, C5, E4, QUARTER, SIXTEENTH, four_four_bars_long, quarter_note};
-use saw_core::{Clip, ClipPlacement, Command, CommandError, NamedNotesError, NoNotesOnAudio, Note, NoteRef, Pad, Project, Sound, TimeSignature, TrackId, TrackKind};
+use saw_core::{Clip, ClipPlacement, Command, CommandError, MAX_NAMED_NOTE_LINES, NamedNotesError, NoNotesOnAudio, Note, NoteRef, Pad, Project, Sound, TimeSignature, TrackId, TrackKind};
 
 const BAR_3: u64 = 2 * BAR;
 const BAR_5: u64 = 4 * BAR;
@@ -221,4 +221,93 @@ fn in_six_eight_a_beat_is_an_eighth_so_beat_4_is_half_way_through_the_bar() {
 
     assert_eq!(found, refs_starting_at(&project, track, C5, bar + 3 * eighth));
     assert!(words.contains("position `2.7.000`: beat must be 1 to 6 in 6/8"), "{words}");
+}
+
+fn chords_either_side_of_a_gap() -> Lead {
+    let mut project = four_four_bars_long(8);
+    let track = project.add_track("Pads");
+    let notes = vec![
+        quarter_note(E4, 0),
+        quarter_note(C4, 0),
+        quarter_note(C5, 0),
+        Note::new(C4, QUARTER, SIXTEENTH, 80),
+        Note::new(E4, QUARTER, SIXTEENTH, 80),
+        quarter_note(E5, 3 * QUARTER),
+        quarter_note(C4, 3 * QUARTER),
+        quarter_note(C5, BAR + QUARTER),
+    ];
+    let clip = project.add_clip(Clip::midi(2 * BAR, notes).named("Pads"));
+    project.place_clip(track, clip, BAR_3);
+    Lead { project, track }
+}
+
+#[test]
+fn a_line_naming_nothing_says_the_three_nearest_notes_on_either_side_in_the_order_they_play() {
+    let Lead { project, track } = chords_either_side_of_a_gap();
+    let lines = ["1.1.000 C4", "3.1.000 G4", "3.1.120 C4", "3.1.480 C4", "3.2.120 E4", "3.3.000 E4", "3.3.480 C4", "3.4.240 C4", "4.1.000 C4", "4.3.000 C4", "8.4.000 C4"];
+
+    let words = refused_lines(project.notes_named(track, &lines.join("\n")).expect_err("no line names a note"));
+
+    assert_eq!(
+        words,
+        concat!(
+        "11 of the lines found no note, so nothing is selected. Each line names one note as read_region lists it: its bar.beat.tick and its pitch, or its pad on a drum kit's track, such as `3.2.240 C5` or `5.1.000 snare`.\n",
+        "line 1 `1.1.000 C4`: no C4 starts at 1.1.000 on \"Pads\"; nearest: 3.1.000 C4, 3.1.000 E4, 3.1.000 C5\n",
+        "line 2 `3.1.000 G4`: no G4 starts at 3.1.000 on \"Pads\"; nearest: 3.1.000 C4, 3.1.000 E4, 3.1.000 C5\n",
+        "line 3 `3.1.120 C4`: no C4 starts at 3.1.120 on \"Pads\"; nearest: 3.1.000 C4, 3.1.000 E4, 3.1.000 C5\n",
+        "line 4 `3.1.480 C4`: no C4 starts at 3.1.480 on \"Pads\"; nearest: 3.1.000 C4, 3.1.000 E4, 3.1.000 C5\n",
+        "line 5 `3.2.120 E4`: no E4 starts at 3.2.120 on \"Pads\"; nearest: 3.1.000 C4, 3.2.000 C4, 3.2.000 E4\n",
+        "line 6 `3.3.000 E4`: no E4 starts at 3.3.000 on \"Pads\"; nearest: 3.2.000 C4, 3.2.000 E4, 3.4.000 C4\n",
+        "line 7 `3.3.480 C4`: no C4 starts at 3.3.480 on \"Pads\"; nearest: 3.2.000 C4, 3.4.000 C4, 3.4.000 E5\n",
+        "line 8 `3.4.240 C4`: no C4 starts at 3.4.240 on \"Pads\"; nearest: 3.4.000 C4, 3.4.000 E5, 4.2.000 C5\n",
+        "line 9 `4.1.000 C4`: no C4 starts at 4.1.000 on \"Pads\"; nearest: 3.4.000 C4, 3.4.000 E5, 4.2.000 C5\n",
+        "line 10 `4.3.000 C4`: no C4 starts at 4.3.000 on \"Pads\"; nearest: 3.4.000 C4, 3.4.000 E5, 4.2.000 C5\n",
+        "line 11 `8.4.000 C4`: no C4 starts at 8.4.000 on \"Pads\"; nearest: 3.4.000 C4, 3.4.000 E5, 4.2.000 C5\n",
+    )
+    );
+}
+
+const NOTES_A_BAR: u64 = 100;
+const LINES: usize = 2_000;
+
+fn a_dense_bar_looping_to_the_end_and_a_dense_track_beside_it() -> (Project, TrackId, TrackId) {
+    let mut project = four_four_bars_long(999);
+    let looped = project.add_track("Looped");
+    let step = BAR / NOTES_A_BAR;
+    let bar_of_notes = (0..NOTES_A_BAR).map(|n| Note::new(C4, n * step, step, 100)).collect();
+    let riff = project.add_clip(Clip::midi(BAR, bar_of_notes).named("Riff"));
+    project.place(looped, ClipPlacement::at(riff, 0).looping_over(999 * BAR));
+    let dense = project.add_track("Dense");
+    let every_bar = (0..999 * NOTES_A_BAR).map(|n| Note::new(C4, n * step, step, 100)).collect();
+    let long = project.add_clip(Clip::midi(999 * BAR, every_bar).named("Long"));
+    project.place_clip(dense, long, 0);
+    (project, looped, dense)
+}
+
+#[test]
+fn naming_notes_costs_about_the_same_for_each_line_however_many_notes_the_project_plays() {
+    let (project, looped, dense) = a_dense_bar_looping_to_the_end_and_a_dense_track_beside_it();
+    let in_repeats: Vec<String> = (0..LINES).map(|n| format!("{}.1.000 C4", 2 + n % 990)).collect();
+    let naming_nothing: Vec<String> = (0..LINES).map(|n| format!("{}.1.000 D4", 1 + n % 990)).collect();
+
+    let started = std::time::Instant::now();
+    let repeats_refused = project.notes_named(looped, &in_repeats.join("\n"));
+    let nothing_refused = project.notes_named(dense, &naming_nothing.join("\n"));
+    let took = started.elapsed();
+
+    assert!(matches!(repeats_refused, Err(NamedNotesError::Lines(ref bad)) if bad.len() == LINES));
+    assert!(matches!(nothing_refused, Err(NamedNotesError::Lines(ref bad)) if bad.len() == LINES));
+    assert!(took < std::time::Duration::from_secs(5), "{took:?}");
+}
+
+#[test]
+fn a_text_of_more_lines_than_a_selection_names_is_refused_before_any_line_is_looked_up() {
+    let Lead { project, track } = a_lead_with_two_c5s_in_one_beat();
+    let lines = |count: usize| vec!["3.2.240 C5"; count].join("\n");
+
+    let refused = project.notes_named(track, &lines(MAX_NAMED_NOTE_LINES + 1)).unwrap_err();
+
+    assert_eq!(refused, NamedNotesError::TooManyLines);
+    assert_eq!(refused.to_string(), format!("a selection names at most {MAX_NAMED_NOTE_LINES} notes, one a line, so nothing is selected; name fewer, or select by bars and pitches"));
+    assert!(project.notes_named(track, &lines(MAX_NAMED_NOTE_LINES)).is_ok());
 }

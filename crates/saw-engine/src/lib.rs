@@ -773,15 +773,17 @@ impl AudioProcessor {
     }
 
     fn fill(&mut self, out: &mut [f32], channels: usize) {
-        for frame in out.chunks_mut(channels) {
-            self.next_frame().write_to(frame, channels);
-        }
+        self.each_frame_of_a_call(out.chunks_mut(channels), |frame, heard| heard.write_to(frame, channels));
         self.publish();
     }
 
     fn render(&mut self, out: &mut [Stereo]) {
-        for frame in out {
-            *frame = self.next_frame();
+        self.each_frame_of_a_call(out.iter_mut(), |frame, heard| *frame = heard);
+    }
+
+    fn each_frame_of_a_call<F>(&mut self, frames: impl Iterator<Item = F>, mut write: impl FnMut(F, Stereo)) {
+        for frame in frames {
+            write(frame, self.next_frame());
         }
     }
 

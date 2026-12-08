@@ -432,6 +432,14 @@ pub struct Track {
     pub glide_time: GlideTime,
     pub pan: Pan,
     pub reverb_send: ReverbSend,
+    pub instrument: Option<PluginRef>,
+    pub effects: Vec<PluginRef>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluginRef {
+    pub id: String,
+    pub state: Vec<u8>,
 }
 
 impl Track {
@@ -449,6 +457,8 @@ impl Track {
             glide_time: GlideTime::AT_REST,
             pan: Pan::CENTRE,
             reverb_send: ReverbSend::NONE,
+            instrument: None,
+            effects: Vec::new(),
         }
     }
 
@@ -904,6 +914,7 @@ fn original_of_copy(name: &str) -> &str {
 
 pub const MIDI_MAX: u8 = 127;
 
+mod base64;
 mod bring_back;
 mod change;
 mod clock;

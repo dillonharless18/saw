@@ -11,7 +11,7 @@ use saw_core::storage::{self, StorageError};
 use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, MASTER_AT_REST, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, Pad, Pan, Project, REVERB_AT_REST, ReverbPart, ReverbSend, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
 use serde_json::{Value, json};
 
-const NEWEST_PROJECT_VERSION: u64 = 4;
+const NEWEST_PROJECT_VERSION: u64 = 5;
 
 fn busy_project() -> Project {
     let mut p = Project::empty(TimeSignature::new(6, 8));
@@ -254,6 +254,17 @@ fn a_version_3_file_from_before_the_mixer_opens_under_the_newest_version_unchang
     let opened = opened_saving_again_changed_only_in_its_version(include_str!("../fixtures/project-version-3.json"), 3);
 
     assert_eq!(opened, project_from_before_the_mixer());
+}
+
+#[test]
+fn a_version_4_file_from_before_plugins_opens_with_no_instrument_and_no_effects_on_any_track() {
+    let opened = opened_saving_again_changed_only_in_its_version(include_str!("../fixtures/project-version-4.json"), 4);
+
+    assert_eq!(opened, project_with_every_field_set());
+    for track in opened.tracks() {
+        assert_eq!(track.instrument, None, "{}", track.name);
+        assert!(track.effects.is_empty(), "{}", track.name);
+    }
 }
 
 fn opened_saving_again_changed_only_in_its_version(fixture: &str, version: u64) -> Project {

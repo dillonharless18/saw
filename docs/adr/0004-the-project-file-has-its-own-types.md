@@ -23,9 +23,10 @@ The file's records do not refuse fields they do not know, so a build
 would drop a newer build's fields silently and lose them on resave. A
 feature that adds fields therefore takes one new version up front, and its
 fields come in as defaults within it: version 2 for clips, version 3 for
-the General MIDI pads (ADR 14), version 4 for the mixer and recording. Each
-older version keeps a fixture that must still open
-(`project-version-1.json` to `project-version-3.json`).
+the General MIDI pads (ADR 14), version 4 for the mixer and recording,
+version 5 for a track's plugin instrument and effects. Each older version
+keeps a fixture that must still open (`project-version-1.json` to
+`project-version-4.json`).
 
 ## Consequences
 

@@ -47,6 +47,7 @@ mod outside_work;
 mod parse_memory;
 mod picks;
 mod pitches_named;
+mod plugins_saved;
 mod proposal;
 mod record_input;
 mod recorded_pass;

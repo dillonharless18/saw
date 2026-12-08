@@ -6,20 +6,21 @@ use std::path::{Path, PathBuf};
 use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::base64;
 use crate::commands::{clip_lengths, looped_clip_shorter_than_a_beat};
 use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
 use crate::reverb_settings::ReverbSettings;
 use crate::{
     AudioSource, Clip, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, Key, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
-    HARD_SIDE, MASTER_AT_REST, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, Project, ReverbSend, REST_VOLUME, REVERB_AT_REST, RecordInput, ReverbPart, Sound, TimeSignature, Track, TrackId, TrackKind,
+    HARD_SIDE, MASTER_AT_REST, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, REVERB_AT_REST, RecordInput, ReverbPart, Sound, TimeSignature, Track, TrackId, TrackKind,
 };
 
 pub const PROJECT_FILE: &str = "project.json";
 pub const FOLDER_EXTENSION: &str = "saw";
 
 const PROJECT_FORMAT: &str = "saw-project";
-const PROJECT_VERSION: u64 = 4;
+const PROJECT_VERSION: u64 = 5;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StorageError {
@@ -131,7 +132,17 @@ struct TrackFile {
     pan: i8,
     #[serde(default, skip_serializing_if = "sends_nothing")]
     reverb_send: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    instrument: Option<PluginFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    effects: Vec<PluginFile>,
     placements: Vec<PlacementFile>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct PluginFile {
+    id: String,
+    state: String,
 }
 
 fn is_off(on: &bool) -> bool {
@@ -346,8 +357,16 @@ impl From<&Track> for TrackFile {
             glide_ms: track.glide_time.ms().into(),
             pan: track.pan.towards_the_right(),
             reverb_send: track.reverb_send.percent(),
+            instrument: track.instrument.as_ref().map(PluginFile::from),
+            effects: track.effects.iter().map(PluginFile::from).collect(),
             placements: track.placements.iter().map(PlacementFile::from).collect(),
         }
+    }
+}
+
+impl From<&PluginRef> for PluginFile {
+    fn from(plugin: &PluginRef) -> Self {
+        PluginFile { id: plugin.id.clone(), state: base64::encoded(&plugin.state) }
     }
 }
 
@@ -979,6 +998,8 @@ impl TrackFile {
         let reverb_send = self.reverb_send()?;
         let kind = self.kind()?;
         self.check_kind_holds_its_clips(kind, &placed)?;
+        let instrument = self.instrument(kind)?;
+        let effects = self.effects()?;
         Ok(Track {
             id: TrackId(self.id),
             name: self.name,
@@ -991,8 +1012,25 @@ impl TrackFile {
             glide_time,
             pan,
             reverb_send,
+            instrument,
+            effects,
             placements: self.placements.iter().map(ClipPlacement::from).collect(),
         })
+    }
+
+    fn instrument(&self, kind: TrackKind) -> Result<Option<PluginRef>, StorageError> {
+        match (&self.instrument, kind) {
+            (None, _) => Ok(None),
+            (Some(plugin), TrackKind::Audio) => Err(damaged(format!(
+                "track \"{}\" is an audio track, so it has no instrument, but the file gives it \"{}\"",
+                self.name, plugin.id
+            ))),
+            (Some(plugin), TrackKind::Instrument(_)) => plugin.to_plugin(&self.name, "an instrument").map(Some),
+        }
+    }
+
+    fn effects(&self) -> Result<Vec<PluginRef>, StorageError> {
+        (1..).zip(&self.effects).map(|(n, effect)| effect.to_plugin(&self.name, &format!("effect {n}"))).collect()
     }
 
     fn is_unnamed(&self) -> bool {
@@ -1105,6 +1143,17 @@ impl TrackFile {
             )));
         }
         Ok(())
+    }
+}
+
+impl PluginFile {
+    fn to_plugin(&self, its_track: &str, which: &str) -> Result<PluginRef, StorageError> {
+        if is_blank(&self.id) {
+            return Err(damaged(format!("track \"{its_track}\" has {which} with no plugin id")));
+        }
+        let state = base64::decoded(&self.state)
+            .map_err(|_| damaged(format!("track \"{its_track}\" has {which} whose saved state is not base64")))?;
+        Ok(PluginRef { id: self.id.clone(), state })
     }
 }
 

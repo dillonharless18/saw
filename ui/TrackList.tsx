@@ -13,6 +13,7 @@ import {
 } from "./bridge";
 import { Fader } from "./Fader";
 import { MasterRow, type MasterRowProps } from "./MasterRow";
+import { ReverbRow, type ReverbRowProps } from "./ReverbRow";
 import { HARD_SIDE, PAN_CENTRE, panInWords } from "./pan";
 import { MOST_SENT, NOTHING_SENT } from "./reverbSend";
 import { Slider } from "./Slider";
@@ -43,6 +44,7 @@ export interface TrackListProps {
   onTrackSetting(trackId: number, setting: TrackSetting): Promise<void>;
   onOthersShown(othersShown: boolean): void;
   master: MasterRowProps;
+  reverb: ReverbRowProps;
   sliders: TrackSliders;
 }
 
@@ -506,6 +508,7 @@ export function TrackList({
   onTrackSetting,
   onOthersShown,
   master,
+  reverb,
   sliders,
 }: TrackListProps) {
   const [renaming, setRenaming] = useState<number | null>(null);
@@ -567,6 +570,7 @@ export function TrackList({
         <option value={AUDIO}>Audio</option>
       </select>
       <div className="bus-rows">
+        <ReverbRow {...reverb} />
         <MasterRow {...master} />
       </div>
     </nav>

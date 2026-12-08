@@ -4,7 +4,7 @@ use std::ops::{Range, RangeInclusive};
 
 use crate::repeats::reaches_into;
 
-use crate::{ClipId, Cycling, Key, MASTER_AT_REST, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, Position, ReverbSend, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
+use crate::{ClipId, Cycling, Key, MASTER_AT_REST, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, Position, REVERB_AT_REST, ReverbPart, ReverbSend, Project, RepeatsHeard, Sound, TimeSignature, TimelineNote, Track, TrackId, TrackKind};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -375,7 +375,7 @@ impl Key {
     }
 }
 
-pub(crate) type SettingsInWords = [SettingInWords; 6];
+pub(crate) type SettingsInWords = [SettingInWords; 8];
 
 impl SettingInWords {
     pub(crate) fn changed_to(&self, after: &SettingInWords) -> String {
@@ -419,6 +419,16 @@ impl Project {
             SettingInWords {
                 name: "Master volume",
                 value: format!("{}%", self.master_volume()),
+                unit: "",
+            },
+            SettingInWords {
+                name: "Reverb size",
+                value: self.reverb(ReverbPart::Size).to_string(),
+                unit: "",
+            },
+            SettingInWords {
+                name: "Reverb mix",
+                value: self.reverb(ReverbPart::Mix).to_string(),
                 unit: "",
             },
         ]
@@ -546,7 +556,14 @@ impl Project {
     }
 
     fn the_mix_unless_at_rest(&self) -> String {
-        self.master_volume_unless_at_rest()
+        self.master_volume_unless_at_rest() + &self.reverb_unless_at_rest(ReverbPart::Size) + &self.reverb_unless_at_rest(ReverbPart::Mix)
+    }
+
+    fn reverb_unless_at_rest(&self, part: ReverbPart) -> String {
+        match self.reverb(part) {
+            REVERB_AT_REST => String::new(),
+            moved => format!(" Reverb {} {moved}.", part.in_words()),
+        }
     }
 
     fn master_volume_unless_at_rest(&self) -> String {

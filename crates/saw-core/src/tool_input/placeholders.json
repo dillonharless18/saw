@@ -15,7 +15,9 @@
       "tempo_bpm": 0,
       "key_root": "unchanged",
       "key_scale": "unchanged",
-      "master_volume": -1
+      "master_volume": -1,
+      "reverb_size": -1,
+      "reverb_mix": -1
     },
     "switches": ["cycle"]
   },

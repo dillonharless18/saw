@@ -8,7 +8,7 @@ use common::{
     saved_track, summary, track_in,
 };
 use saw_core::storage::{self, StorageError};
-use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, MASTER_AT_REST, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, Pad, Pan, Project, ReverbSend, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
+use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, MASTER_AT_REST, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, Pad, Pan, Project, REVERB_AT_REST, ReverbPart, ReverbSend, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting};
 use serde_json::{Value, json};
 
 const NEWEST_PROJECT_VERSION: u64 = 4;
@@ -121,6 +121,30 @@ fn a_file_without_the_master_volume_opens_with_it_at_100_and_it_is_not_written_w
     assert_eq!(file.get("master_volume"), None, "left out while at its default, as ADR 4 asks");
     let opened = Project::from_file_text(&file.to_string()).unwrap();
     assert_eq!(opened.master_volume(), MASTER_AT_REST);
+}
+
+#[test]
+fn the_reverbs_size_and_mix_are_saved_and_come_back() {
+    let mut p = busy_project();
+    p.apply(Command::SetReverb { part: ReverbPart::Size, percent: 80 }).unwrap();
+    p.apply(Command::SetReverb { part: ReverbPart::Mix, percent: 0 }).unwrap();
+
+    let text = p.to_file_text();
+
+    let file = serde_json::from_str::<Value>(&text).unwrap();
+    assert_eq!((&file["reverb_size"], &file["reverb_mix"]), (&json!(80), &json!(0)));
+    let opened = Project::from_file_text(&text).unwrap();
+    assert_eq!((opened.reverb(ReverbPart::Size), opened.reverb(ReverbPart::Mix)), (80, 0));
+    assert_eq!(opened, p);
+}
+
+#[test]
+fn a_file_without_the_reverbs_size_and_mix_opens_at_50_and_50_and_they_are_not_written_while_there() {
+    let file = saved();
+
+    assert_eq!((file.get("reverb_size"), file.get("reverb_mix")), (None, None), "left out while at their default, as ADR 4 asks");
+    let opened = Project::from_file_text(&file.to_string()).unwrap();
+    assert_eq!((opened.reverb(ReverbPart::Size), opened.reverb(ReverbPart::Mix)), (REVERB_AT_REST, REVERB_AT_REST));
 }
 
 #[test]
@@ -472,6 +496,8 @@ fn a_damaged_file_is_refused_saying_what_is_wrong() {
         ("meter", |f| f["time_signature"]["denominator"] = json!(3), "6/3 is not a time signature SAW can use"),
         ("tempo", |f| f["tempo_bpm"] = json!(900.0), "the tempo is 900 bpm; it must be 20 to 300"),
         ("master", |f| f["master_volume"] = json!(101), "the master volume is 101; it must be 0 to 100"),
+        ("reverb size", |f| f["reverb_size"] = json!(101), "the reverb's size is 101; it must be 0 to 100"),
+        ("reverb mix", |f| f["reverb_mix"] = json!(150), "the reverb's mix is 150; it must be 0 to 100"),
         ("length", |f| f["length_bars"] = json!(0), "the length is 0 bars; it must be 1 to 999"),
         ("loop", |f| f["loop"]["end_tick"] = json!(1_000_000), "the cycle does not lie inside the project"),
         ("empty loop", |f| f["loop"]["end_tick"] = json!(0), "the cycle does not lie inside the project"),

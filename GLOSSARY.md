@@ -83,7 +83,7 @@ Where a track sits between the left and right speakers: a whole number from -100
 _Avoid_: balance (the engine's name for how an audio track is panned), position, stereo width
 
 **Reverb**:
-The one shared room every track can be sent to, an effect on its own bus whose sound joins the mix before the master volume. Its size is how long it rings; its mix is how loud it is heard. Its tail rings on after Stop.
+The one shared room every track can be sent to, an effect on its own bus whose sound joins the mix before the master volume. Its size is how long it rings, from 0 (a small room) to 100 (a large hall); its mix is how loud it is heard, from 0 to 100. Both are whole numbers resting at 50, set by the Size and Mix sliders of the Reverb row above the Master fader, and a drag of either is one undo step. Its tail rings on after Stop.
 _Avoid_: room, echo (an echo is a delay), FX return
 
 **Send**:

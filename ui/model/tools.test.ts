@@ -347,7 +347,20 @@ describe("the set_project tool", () => {
   it("has a schema strict tool use accepts", () => {
     const { inputSchema } = setProjectTool(createFakeBridge(), () => {}).spec;
     expect(inputSchema).toMatchObject({
-      required: ["length_bars", "cycle_start_bar", "cycle_end_bar", "cycle_start_beat", "cycle_end_beat", "cycle", "tempo_bpm", "key_root", "key_scale", "master_volume"],
+      required: [
+        "length_bars",
+        "cycle_start_bar",
+        "cycle_end_bar",
+        "cycle_start_beat",
+        "cycle_end_beat",
+        "cycle",
+        "tempo_bpm",
+        "key_root",
+        "key_scale",
+        "master_volume",
+        "reverb_size",
+        "reverb_mix",
+      ],
       additionalProperties: false,
     });
   });
@@ -364,6 +377,8 @@ describe("the set_project tool and the master volume", () => {
     key_root: "unchanged",
     key_scale: "unchanged",
     master_volume: -1,
+    reverb_size: -1,
+    reverb_mix: -1,
   };
 
   it("turns the whole song down to 70, and the card says so", async () => {
@@ -424,6 +439,87 @@ describe("the set_project tool and the master volume", () => {
     expect(field.type).toBe("integer");
     expect(field.description).toContain("turns the whole song down: 0 (silent) to 100 (as written, the top), or -1 to leave it");
     expect(field.description).toContain("never to fix one track");
+  });
+});
+
+describe("the set_project tool and the reverb's size and mix", () => {
+  const LEFT_AS_THEY_ARE = {
+    length_bars: 0,
+    cycle_start_bar: 0,
+    cycle_end_bar: 0,
+    cycle_start_beat: 0,
+    cycle_end_beat: 0,
+    tempo_bpm: 0,
+    key_root: "unchanged",
+    key_scale: "unchanged",
+    master_volume: -1,
+    reverb_size: -1,
+    reverb_mix: -1,
+  };
+
+  it("with reverb_size 80 and reverb_mix -1 changes only the size, and the card says so", async () => {
+    const bridge = createFakeBridge();
+    const cards: string[][] = [];
+    const tool = setProjectTool(bridge, (result) => cards.push(result.changes));
+
+    const result = await tool.run({ ...LEFT_AS_THEY_ARE, reverb_size: 80 });
+
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ reverbSize: 80 })]);
+    expect(cards).toEqual([["Reverb size 50 → 80"]]);
+    expect(result).toBe("Done: Reverb size 50 → 80.");
+  });
+
+  it("takes the mix alone as asking for something", async () => {
+    const bridge = createFakeBridge();
+
+    await setProjectTool(bridge, () => {}).run({ ...LEFT_AS_THEY_ARE, reverb_mix: 0 });
+
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ reverbMix: 0 })]);
+  });
+
+  it("refuses a size of 150 with the core's reason, and nothing changes", async () => {
+    const bridge = createFakeBridge();
+    const cards: unknown[] = [];
+
+    await expect(setProjectTool(bridge, (result) => cards.push(result)).run({ ...LEFT_AS_THEY_ARE, reverb_size: 150 })).rejects.toThrow(
+      "the reverb's size is from 0 (a small room) to 100 (a large hall)",
+    );
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ reverbSize: 150 })]);
+    expect(cards).toEqual([]);
+  });
+
+  it("refuses a size or a mix that is not a whole number from 0, without the core acting on it", async () => {
+    const bridge = createFakeBridge();
+    const tool = setProjectTool(bridge, () => {});
+    for (const field of ["reverb_size", "reverb_mix"]) {
+      for (const wrong of [-2, 80.5, "80", 256]) {
+        await expect(tool.run({ ...LEFT_AS_THEY_ARE, [field]: wrong })).rejects.toThrow("INVALID_INPUT");
+      }
+    }
+    expect(bridge.settingsCalls).toEqual([]);
+  });
+
+  it("makes the master volume, the size and the mix one step together, on one card", async () => {
+    const bridge = createFakeBridge();
+    const cards: string[][] = [];
+    const tool = setProjectTool(bridge, (result) => cards.push(result.changes));
+
+    await tool.run({ ...LEFT_AS_THEY_ARE, master_volume: 70, reverb_size: 80, reverb_mix: 30 });
+
+    expect(bridge.settingsCalls).toEqual([settingsAsked({ masterVolume: 70, reverbSize: 80, reverbMix: 30 })]);
+    expect(cards).toEqual([["Master volume 100% → 70%", "Reverb size 50 → 80", "Reverb mix 50 → 30"]]);
+  });
+
+  it("says the size is the room and the mix how loud the reverb is heard, and points a track's reverb to its send", () => {
+    const { description, inputSchema } = setProjectTool(createFakeBridge(), () => {}).spec;
+    const fields = (inputSchema as { properties: Record<string, { type: string; description: string }> }).properties;
+
+    expect(description).toContain("the shared reverb's size and mix");
+    expect(fields.reverb_size.type).toBe("integer");
+    expect(fields.reverb_size.description).toContain("0 (a small room) to 100 (a large hall), or -1 to leave it");
+    expect(fields.reverb_mix.type).toBe("integer");
+    expect(fields.reverb_mix.description).toContain("How loud the shared reverb is heard");
+    expect(fields.reverb_mix.description).toContain("more on one track is that track's send, with change_track");
   });
 });
 

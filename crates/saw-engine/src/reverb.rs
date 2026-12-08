@@ -1,3 +1,5 @@
+use saw_core::{MOST_REVERB, Project, ReverbPart};
+
 use crate::effect::Effect;
 use crate::gains::{glided, level_glide};
 use crate::stereo::Stereo;
@@ -23,6 +25,11 @@ pub struct ReverbSetting {
 
 impl ReverbSetting {
     pub const AT_REST: ReverbSetting = ReverbSetting { size: 0.5, mix: 0.5 };
+
+    pub fn of(project: &Project) -> ReverbSetting {
+        let fraction = |part| f32::from(project.reverb(part)) / f32::from(MOST_REVERB);
+        ReverbSetting { size: fraction(ReverbPart::Size), mix: fraction(ReverbPart::Mix) }
+    }
 
     fn glided_to(self, aim: ReverbSetting, glide: f32) -> ReverbSetting {
         ReverbSetting { size: glided(self.size, aim.size, glide), mix: glided(self.mix, aim.mix, glide) }

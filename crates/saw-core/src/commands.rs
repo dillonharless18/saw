@@ -10,6 +10,7 @@ use crate::glide::{GlideTime, MAX_GLIDE_MS};
 use crate::pan::{HARD_SIDE, Pan};
 use crate::reverb_send::{MOST_SENT, ReverbSend};
 use crate::mix::MASTER_AT_REST;
+use crate::reverb_room::ReverbPart;
 use crate::cut::{Cut, LoopCut, cuts_over, cuts_under, loops_cut_short, parts_added};
 use crate::repeats::RepeatsHeard;
 use crate::notation::{its_notes, join_with_and, pads_with_pitches, quoted_name};
@@ -54,6 +55,10 @@ pub enum Command {
         bpm: f64,
     },
     SetMasterVolume {
+        percent: u8,
+    },
+    SetReverb {
+        part: ReverbPart,
         percent: u8,
     },
     AddTrack {
@@ -168,6 +173,7 @@ impl Command {
             | Command::SetCycling { .. }
             | Command::SetTempo { .. }
             | Command::SetMasterVolume { .. }
+            | Command::SetReverb { .. }
             | Command::SetLength { .. }
             | Command::RestoreExtent { .. }
             | Command::SetKey { .. }
@@ -307,6 +313,9 @@ pub enum CommandError {
     SoundChangeNeedsNoNotes { track: TrackId },
     BadVolume,
     BadMasterVolume,
+    BadReverb {
+        part: ReverbPart,
+    },
     NotAPad(Option<NoteRef>),
     BadLoop {
         start_tick: u64,
@@ -396,6 +405,7 @@ impl fmt::Display for CommandError {
                 f,
                 "the master volume is from 0 (silent) to {MASTER_AT_REST} (as written): it turns the whole song down and cannot make it louder"
             ),
+            CommandError::BadReverb { part } => write!(f, "the reverb's {} is from {}", part.in_words(), part.its_range_in_words()),
             CommandError::NotAPad(r) => f.write_str(&not_a_pad_words(r)),
             CommandError::BadTempo => write!(f, "the tempo must be {MIN_TEMPO} to {MAX_TEMPO} bpm"),
             CommandError::BadLoop {
@@ -969,6 +979,7 @@ impl Project {
             Command::SetLength { bars } => self.set_length(bars),
             Command::SetTempo { bpm } => self.set_tempo(bpm),
             Command::SetMasterVolume { percent } => self.set_master_volume(percent),
+            Command::SetReverb { part, percent } => self.set_reverb(part, percent),
             Command::AddTrack { name, kind } => self.add_track_of(name, kind),
             Command::DuplicateTrack { track, name } => self.duplicate_track(track, name),
             Command::RenameTrack { track, name } => self.rename_track(track, name),
@@ -1021,6 +1032,11 @@ impl Project {
     fn set_master_volume(&mut self, percent: u8) -> Result<Applied, CommandError> {
         let was = self.replace_master_volume(percent)?;
         Ok((Vec::new(), Command::SetMasterVolume { percent: was }))
+    }
+
+    fn set_reverb(&mut self, part: ReverbPart, percent: u8) -> Result<Applied, CommandError> {
+        let was = self.replace_reverb(part, percent)?;
+        Ok((Vec::new(), Command::SetReverb { part, percent: was }))
     }
 
     fn add_track_of(&mut self, name: String, kind: TrackKind) -> Result<Applied, CommandError> {
@@ -2003,6 +2019,7 @@ impl Project {
             Command::SetCycling { cycling } => *cycling == self.cycling,
             Command::SetTempo { bpm } => *bpm == self.tempo_bpm,
             Command::SetMasterVolume { percent } => *percent == self.master_volume(),
+            Command::SetReverb { part, percent } => *percent == self.reverb(*part),
             Command::SetKey { key } => *key == self.key,
             Command::RenameTrack { track, name } => {
                 self.tracks.iter().any(|t| t.id == *track && t.name == track_name(name.trim()))

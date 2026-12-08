@@ -1,6 +1,7 @@
 import { AUDIO, isBringBackRefused, type Bridge, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView } from "../bridge";
 import { messageOf } from "../errors";
 import { HARD_SIDE } from "../pan";
+import { MOST_REVERB } from "../reverbRoom";
 import { MOST_SENT } from "../reverbSend";
 import { NO_VIEW_CHANGE, type ViewChange, type ViewChanged } from "../viewChange";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
@@ -302,8 +303,8 @@ export function setProjectTool(
       strict: true,
       description:
         "Change the project's settings: its length in bars, the bars the cycle plays (or the beats of them), whether the cycle is on, the tempo, " +
-        `the key and the master volume. Give the ones to change and 0 for the rest ("${UNCHANGED}" for the cycle switch and the key, ` +
-        `${LEAVE_VOLUME} for the master volume); any combination in one call is one step for the user to undo. ` +
+        `the key, the master volume and the shared reverb's size and mix. Give the ones to change and 0 for the rest ("${UNCHANGED}" for the cycle switch and the key, ` +
+        `${LEAVE_VOLUME} for the master volume and the reverb); any combination in one call is one step for the user to undo. ` +
         "It takes effect at once (it is not a proposal): the user hears it, sees what changed in the chat, " +
         "and can undo it there. Length, then cycle, then tempo are applied in that order, so the cycle may " +
         "name bars that only exist at the new length. Shortening the project hides the notes beyond the new " +
@@ -372,8 +373,33 @@ export function setProjectTool(
               `The master fader, which turns the whole song down: 0 (silent) to ${FULL_VOLUME} (as written, the top), or ${LEAVE_VOLUME} to leave it. ` +
               "Only when the user asks for the whole song to be quieter, never to fix one track.",
           },
+          reverb_size: {
+            type: "integer",
+            description:
+              `The size of the shared reverb's room: 0 (a small room) to ${MOST_REVERB} (a large hall), or ${LEAVE_VOLUME} to leave it. ` +
+              "Only when the user asks for a bigger or smaller room.",
+          },
+          reverb_mix: {
+            type: "integer",
+            description:
+              `How loud the shared reverb is heard, over every track sent to it: 0 (none) to ${MOST_REVERB}, or ${LEAVE_VOLUME} to leave it. ` +
+              "Only when the user asks for more or less reverb overall; more on one track is that track's send, with change_track.",
+          },
         },
-        required: ["length_bars", "cycle_start_bar", "cycle_end_bar", "cycle_start_beat", "cycle_end_beat", "cycle", "tempo_bpm", "key_root", "key_scale", "master_volume"],
+        required: [
+          "length_bars",
+          "cycle_start_bar",
+          "cycle_end_bar",
+          "cycle_start_beat",
+          "cycle_end_beat",
+          "cycle",
+          "tempo_bpm",
+          "key_root",
+          "key_scale",
+          "master_volume",
+          "reverb_size",
+          "reverb_mix",
+        ],
         additionalProperties: false,
       },
     },

@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use saw_core::{
-    BringBackError, Changed, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Cycling, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, SCALES, SOUNDS, Session, Sound, TrackKind,
+    BringBackError, Changed, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Cycling, HandStep, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, LiveSetting, Note, NoteId, NoteRef, PADS, Pad, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SCALES, SOUNDS, Session, Sound, TrackKind,
     TimeSignature, TimelineNote, Track, TrackId, TrackSetting, Variation, WhySetAside,
 };
 use saw_engine::output::{OutputInfo, start_default_output};
@@ -72,6 +72,8 @@ struct ProjectView {
     record_input: RecordInput,
     key_snap: bool,
     master_volume: u8,
+    reverb_size: u8,
+    reverb_mix: u8,
     rest_volume: f32,
     sounds: Vec<SoundView>,
     pads: Vec<PadView>,
@@ -563,6 +565,8 @@ impl ProjectView {
             record_input: project.record_input(),
             key_snap: project.key_snap(),
             master_volume: project.master_volume(),
+            reverb_size: project.reverb(ReverbPart::Size),
+            reverb_mix: project.reverb(ReverbPart::Mix),
             rest_volume: REST_VOLUME,
             sounds: SOUNDS.iter().map(SoundView::of).collect(),
             pads: PADS.iter().map(PadView::of).collect(),
@@ -675,6 +679,10 @@ enum CommandDto {
     SetMasterVolume {
         percent: u8,
     },
+    SetReverb {
+        part: ReverbPartDto,
+        percent: u8,
+    },
     SplitClip {
         clip_id: u32,
         bar: u32,
@@ -776,6 +784,7 @@ impl TryFrom<CommandDto> for Command {
             CommandDto::SetCycling { on } => Command::SetCycling { cycling: Cycling::on_if(on) },
             CommandDto::SetTempo { bpm } => Command::SetTempo { bpm },
             CommandDto::SetMasterVolume { percent } => Command::SetMasterVolume { percent },
+            CommandDto::SetReverb { part, percent } => Command::SetReverb { part: part.into(), percent },
             CommandDto::RenameTrack { track_id, name } => Command::RenameTrack {
                 track: TrackId(track_id),
                 name,
@@ -1058,9 +1067,26 @@ fn track_setting_set(state: &AppState, track: TrackId, setting: TrackSetting) ->
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "camelCase")]
+enum ReverbPartDto {
+    Size,
+    Mix,
+}
+
+impl From<ReverbPartDto> for ReverbPart {
+    fn from(part: ReverbPartDto) -> Self {
+        match part {
+            ReverbPartDto::Size => ReverbPart::Size,
+            ReverbPartDto::Mix => ReverbPart::Mix,
+        }
+    }
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
 #[serde(tag = "type", rename_all = "camelCase")]
 enum LiveSettingDto {
     MasterVolume { percent: u8 },
+    Reverb { part: ReverbPartDto, percent: u8 },
     #[serde(rename_all = "camelCase")]
     TrackPan { track_id: u32, pan: i8 },
     #[serde(rename_all = "camelCase")]
@@ -1071,6 +1097,7 @@ impl From<LiveSettingDto> for LiveSetting {
     fn from(setting: LiveSettingDto) -> Self {
         match setting {
             LiveSettingDto::MasterVolume { percent } => LiveSetting::MasterVolume { percent },
+            LiveSettingDto::Reverb { part, percent } => LiveSetting::Reverb { part: part.into(), percent },
             LiveSettingDto::TrackPan { track_id, pan } => LiveSetting::TrackPan { track: TrackId(track_id), pan },
             LiveSettingDto::TrackSend { track_id, send } => LiveSetting::TrackSend { track: TrackId(track_id), send },
         }
@@ -1402,6 +1429,44 @@ mod tests {
     }
 
     #[test]
+    fn the_reverbs_size_and_mix_set_by_hand_reach_the_core_each_as_one_undo_step() {
+        let mut session = demo_session();
+
+        session.edit(vec![edit(r#"{"type":"setReverb","part":"size","percent":80}"#).unwrap()]).unwrap();
+        session.edit(vec![edit(r#"{"type":"setReverb","part":"mix","percent":30}"#).unwrap()]).unwrap();
+
+        let view = page_json(ProjectView::of(&session));
+        assert_eq!((&view["reverbSize"], &view["reverbMix"]), (&serde_json::json!(80), &serde_json::json!(30)));
+        assert_eq!(view["doneSteps"].as_array().map(Vec::len), Some(2));
+    }
+
+    #[test]
+    fn each_reverb_sliders_live_change_and_the_drags_end_reach_the_core() {
+        for (part, part_word, view_key) in [(ReverbPart::Size, "size", "reverbSize"), (ReverbPart::Mix, "mix", "reverbMix")] {
+            let mut session = demo_session();
+
+            let mid_drag = page_json(dragged(&mut session, live(&format!(r#"{{"type":"reverb","part":"{part_word}","percent":70}}"#))).unwrap());
+            assert_eq!(mid_drag[view_key], 70, "{part_word} heard at once");
+            assert_eq!(mid_drag["doneSteps"], serde_json::json!([]), "not yet a step");
+
+            let ended = page_json(drag_ended(&mut session));
+            assert_eq!(ended[view_key], 70);
+            assert_eq!(ended["doneSteps"].as_array().map(Vec::len), Some(1), "the drag is one step");
+            session.undo().unwrap();
+            assert_eq!(session.project().reverb(part), 50);
+        }
+    }
+
+    #[test]
+    fn a_live_reverb_size_past_the_top_is_refused_with_the_cores_reason() {
+        let mut session = demo_session();
+
+        let refused = dragged(&mut session, live(r#"{"type":"reverb","part":"size","percent":101}"#)).err().unwrap();
+
+        assert!(refused.contains("a large hall"), "{refused}");
+    }
+
+    #[test]
     fn a_tracks_pan_set_by_hand_reaches_the_core_as_one_undo_step() {
         let mut session = demo_session();
         let track = session.project().tracks()[0].id.0;
@@ -1696,7 +1761,7 @@ mod tests {
             keys_of(&project),
             [
                 "cycleOn", "cycleRange", "doneSteps", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterVolume", "notes", "othersShown", "pads", "proposal",
-                "recordInput", "redoStep", "repeats", "restVolume", "setAside", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "trackId",
+                "recordInput", "redoStep", "repeats", "restVolume", "reverbMix", "reverbSize", "setAside", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "trackId",
                 "tracks", "unsaved",
             ]
         );

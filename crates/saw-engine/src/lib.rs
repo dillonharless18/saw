@@ -356,7 +356,7 @@ impl Sequence {
             regions,
             tracks,
             sounds,
-            reverb: ReverbSetting::AT_REST,
+            reverb: ReverbSetting::of(project),
             master_level: project.master_level(),
             cycle,
             clock: Some(clock).filter(FrameClock::has_frames),

@@ -51,6 +51,7 @@ mod recorded_pass;
 mod refusals;
 mod rename;
 mod resize_clip;
+mod reverb_room;
 mod save_as_carries_audio;
 mod saved_set_aside;
 mod set_aside;

@@ -17,6 +17,7 @@ import type {
   KeyboardName,
   KeyChoice,
   LiveSetting,
+  ReverbPart,
   KindOfChangeView,
   Selected,
   NotesTransform,
@@ -64,6 +65,12 @@ import { fakeCoreRequest } from "./fakeToolChecks";
 
 export const REST_VOLUME = 1;
 export const MASTER_AT_REST = 100;
+export const REVERB_AT_REST = 50;
+const MOST_REVERB = 100;
+const CORE_REFUSES_A_REVERB_PAST_THE_TOP: Record<ReverbPart, string> = {
+  size: "nothing was changed: the reverb's size is from 0 (a small room) to 100 (a large hall)",
+  mix: "nothing was changed: the reverb's mix is from 0 (none of it heard) to 100 (as loud as it goes)",
+};
 const CORE_REFUSES_A_MASTER_PAST_THE_TOP =
   "nothing was changed: the master volume is from 0 (silent) to 100 (as written): it turns the whole song down and cannot make it louder";
 
@@ -112,6 +119,10 @@ const FAKE_PROJECT_BARS = 2;
 const GLIDE_AT_REST_MS = 50;
 const FAKE_TICKS_PER_BAR = 3_840;
 
+function reverbAt(part: ReverbPart, percent: number): Partial<ProjectView> {
+  return part === "size" ? { reverbSize: percent } : { reverbMix: percent };
+}
+
 function liveSettingOn(project: ProjectView, setting: LiveSetting): Partial<ProjectView> {
   const onTrack = (trackId: number, moved: Partial<TrackView>) => ({
     tracks: project.tracks.map((track) => (track.id === trackId ? { ...track, ...moved } : track)),
@@ -119,6 +130,8 @@ function liveSettingOn(project: ProjectView, setting: LiveSetting): Partial<Proj
   switch (setting.type) {
     case "masterVolume":
       return { masterVolume: setting.percent };
+    case "reverb":
+      return reverbAt(setting.part, setting.percent);
     case "trackPan":
       return onTrack(setting.trackId, { pan: setting.pan });
     case "trackSend":
@@ -196,6 +209,8 @@ export const emptyProject: ProjectView = {
   recordInput: "keys",
   keySnap: false,
   masterVolume: MASTER_AT_REST,
+  reverbSize: REVERB_AT_REST,
+  reverbMix: REVERB_AT_REST,
   restVolume: REST_VOLUME,
   sounds: SOUNDS,
   pads: PADS,
@@ -542,6 +557,8 @@ export const settingsAsked = (changed: Partial<ProjectSettings>): ProjectSetting
   key: null,
   clearKey: false,
   masterVolume: null,
+  reverbSize: null,
+  reverbMix: null,
   ...changed,
 });
 
@@ -555,6 +572,7 @@ const COMMANDS_THE_CORE_KEEPS_A_PROPOSAL_FOR: ReadonlySet<EditCommand["type"]> =
   "setGlideTime",
   "setTempo",
   "setMasterVolume",
+  "setReverb",
   "setTrackPan",
   "setTrackSend",
 ]);
@@ -947,6 +965,15 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (settings.masterVolume !== null) {
         changes.push(`Master volume ${after.masterVolume}% → ${settings.masterVolume}%`);
         after = { ...after, masterVolume: settings.masterVolume };
+      }
+      for (const [part, asked, name, was] of [
+        ["size", settings.reverbSize, "Reverb size", after.reverbSize],
+        ["mix", settings.reverbMix, "Reverb mix", after.reverbMix],
+      ] as const) {
+        if (asked === null) continue;
+        if (asked > MOST_REVERB) throw CORE_REFUSES_A_REVERB_PAST_THE_TOP[part];
+        changes.push(`${name} ${was} → ${asked}`);
+        after = { ...after, ...reverbAt(part, asked) };
       }
       stepsMade += 1;
       afterSteps = { ...after, doneSteps: [...afterSteps.doneSteps, stepsMade], redoStep: null };

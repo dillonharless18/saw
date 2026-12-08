@@ -32,6 +32,8 @@ const fasterTempo: ProjectSettings = {
   key: null,
   clearKey: false,
   masterVolume: null,
+  reverbSize: null,
+  reverbMix: null,
 };
 
 const assistantsWrite: ToolCall = {

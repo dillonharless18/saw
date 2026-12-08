@@ -60,6 +60,8 @@ export interface ProjectView {
   recordInput: RecordInput;
   keySnap: boolean;
   masterVolume: number;
+  reverbSize: number;
+  reverbMix: number;
   restVolume: FaderLevel;
   sounds: SoundView[];
   pads: PadView[];
@@ -154,10 +156,15 @@ export interface ProjectSettings {
   key: KeyChoice | LeftAsItIs;
   clearKey: boolean;
   masterVolume: number | LeftAsItIs;
+  reverbSize: number | LeftAsItIs;
+  reverbMix: number | LeftAsItIs;
 }
+
+export type ReverbPart = "size" | "mix";
 
 export type LiveSetting =
   | { type: "masterVolume"; percent: number }
+  | { type: "reverb"; part: ReverbPart; percent: number }
   | { type: "trackPan"; trackId: TrackId; pan: number }
   | { type: "trackSend"; trackId: TrackId; send: number };
 
@@ -442,6 +449,7 @@ export type EditCommand =
   | { type: "removeTrack"; trackId: TrackId }
   | { type: "setTempo"; bpm: number }
   | { type: "setMasterVolume"; percent: number }
+  | { type: "setReverb"; part: ReverbPart; percent: number }
   | { type: "splitClip"; clipId: ClipId; bar: number }
   | { type: "renameClip"; clipId: ClipId; name: string }
   | { type: "deleteClip"; clipId: ClipId }

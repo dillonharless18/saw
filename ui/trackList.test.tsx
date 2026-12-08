@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { overviewBlock as blockIn, overviewOf } from "./testing/clipsOverview";
-import { clipOverBars, emptyProject, MASTER_AT_REST, REST_VOLUME, SOUNDS, track } from "./testing/fakeBridge";
+import { clipOverBars, emptyProject, MASTER_AT_REST, REST_VOLUME, REVERB_AT_REST, SOUNDS, track } from "./testing/fakeBridge";
 import { TrackList, type TrackListProps } from "./TrackList";
 
 afterEach(cleanup);
@@ -36,6 +36,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     ticksPerBar: BAR,
     selectedClip: null,
     master: { volume: MASTER_AT_REST, onVolume: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
+    reverb: { size: REVERB_AT_REST, mix: REVERB_AT_REST, onReverb: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
     sliders: { onPan: async () => {}, onSend: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
     ...calls,
     ...props,

@@ -9,9 +9,10 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::commands::{clip_lengths, looped_clip_shorter_than_a_beat};
 use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
+use crate::reverb_room::ReverbRoom;
 use crate::{
     AudioSource, Clip, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Key, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
-    HARD_SIDE, MASTER_AT_REST, MOST_SENT, PADS, Pad, Pan, Project, ReverbSend, REST_VOLUME, RecordInput, Sound, TimeSignature, Track, TrackId, TrackKind,
+    HARD_SIDE, MASTER_AT_REST, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, Project, ReverbSend, REST_VOLUME, REVERB_AT_REST, RecordInput, ReverbPart, Sound, TimeSignature, Track, TrackId, TrackKind,
 };
 
 pub const PROJECT_FILE: &str = "project.json";
@@ -76,6 +77,10 @@ struct ProjectFile {
     key_snap: bool,
     #[serde(default = "master_at_rest", skip_serializing_if = "master_is_at_rest")]
     master_volume: u8,
+    #[serde(default = "reverb_at_rest", skip_serializing_if = "reverb_is_at_rest")]
+    reverb_size: u8,
+    #[serde(default = "reverb_at_rest", skip_serializing_if = "reverb_is_at_rest")]
+    reverb_mix: u8,
     tracks: Vec<TrackFile>,
     clips: Vec<ClipFile>,
     next_id: u32,
@@ -145,6 +150,14 @@ fn master_at_rest() -> u8 {
 
 fn master_is_at_rest(percent: &u8) -> bool {
     *percent == MASTER_AT_REST
+}
+
+fn reverb_at_rest() -> u8 {
+    REVERB_AT_REST
+}
+
+fn reverb_is_at_rest(percent: &u8) -> bool {
+    *percent == REVERB_AT_REST
 }
 
 fn on_unless_turned_off() -> bool {
@@ -276,6 +289,8 @@ impl Project {
             record_input: self.record_input,
             key_snap: self.key_snap,
             master_volume: self.master_volume,
+            reverb_size: self.reverb(ReverbPart::Size),
+            reverb_mix: self.reverb(ReverbPart::Mix),
             tracks: self.tracks.iter().map(TrackFile::from).collect(),
             clips: self.clips.iter().map(ClipFile::from).collect(),
             next_id: self.next_id,
@@ -714,6 +729,7 @@ impl ProjectFile {
         let time_signature = self.time_signature.into_time_signature()?;
         check_tempo(self.tempo_bpm)?;
         check_master_volume(self.master_volume)?;
+        let reverb_room = reverb_room_of(self.reverb_size, self.reverb_mix)?;
         check_length(self.length_bars)?;
         let loop_range = self.loop_range.inside(project_length_ticks(self.length_bars, time_signature))?;
         check_cycle_length(loop_range, time_signature)?;
@@ -743,6 +759,7 @@ impl ProjectFile {
             record_input: self.record_input,
             key_snap: self.key_snap,
             master_volume: self.master_volume,
+            reverb_room,
             next_id: self.next_id,
         };
         check_heard_notes(&project)?;
@@ -782,6 +799,14 @@ fn check_master_volume(percent: u8) -> Result<(), StorageError> {
         return Err(damaged(format!("the master volume is {percent}; it must be 0 to {MASTER_AT_REST}")));
     }
     Ok(())
+}
+
+fn reverb_room_of(size: u8, mix: u8) -> Result<ReverbRoom, StorageError> {
+    let read = |room: ReverbRoom, part: ReverbPart, percent: u8| {
+        room.with(part, percent)
+            .ok_or_else(|| damaged(format!("the reverb's {} is {percent}; it must be 0 to {MOST_REVERB}", part.in_words())))
+    };
+    read(read(ReverbRoom::AT_REST, ReverbPart::Size, size)?, ReverbPart::Mix, mix)
 }
 
 fn check_length(length_bars: u32) -> Result<(), StorageError> {

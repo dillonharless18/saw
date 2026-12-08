@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::fields::{Fields, bar_number, name, number, refused_quoting, text, trimmed, whole_from_one, whole_in, yes_or_no};
 use crate::notation::NOTE_NAMES;
-use crate::{AUDIO_WORD, ClipChange, CycleAsked, Cycling, HARD_SIDE, Key, MOST_SENT, KeyChange, MAX_GLIDE_MS, MixChange, ProjectSettings, SCALES, SOUNDS, TrackChange, TrackKind};
+use crate::{AUDIO_WORD, ClipChange, CycleAsked, Cycling, HARD_SIDE, Key, MOST_REVERB, MOST_SENT, KeyChange, MAX_GLIDE_MS, MixChange, ProjectSettings, SCALES, SOUNDS, TrackChange, TrackKind};
 
 const NO_KEY: &str = "none";
 pub(super) const UNCHANGED: &str = "unchanged";
@@ -30,6 +30,8 @@ pub struct SettingsAsked {
     pub key: Option<KeyAsked>,
     pub clear_key: bool,
     pub master_volume: Option<u8>,
+    pub reverb_size: Option<u8>,
+    pub reverb_mix: Option<u8>,
 }
 
 struct CycleFields {
@@ -83,7 +85,9 @@ fn settings_asked(fields: Fields) -> Option<SettingsAsked> {
         tempo_bpm: fields.optional("tempo_bpm", number)?,
         key,
         clear_key,
-        master_volume: fields.optional("master_volume", a_volume)?,
+        master_volume: fields.optional("master_volume", a_percent)?,
+        reverb_size: fields.optional("reverb_size", a_percent)?,
+        reverb_mix: fields.optional("reverb_mix", a_percent)?,
     })
 }
 
@@ -101,6 +105,8 @@ impl SettingsAsked {
             tempo_bpm: self.tempo_bpm,
             key: self.key_change()?,
             master_volume: self.master_volume,
+            reverb_size: self.reverb_size,
+            reverb_mix: self.reverb_mix,
         })
     }
 
@@ -134,6 +140,8 @@ impl SettingsAsked {
             || self.key.is_some()
             || self.clear_key
             || self.master_volume.is_some()
+            || self.reverb_size.is_some()
+            || self.reverb_mix.is_some()
     }
 }
 
@@ -143,8 +151,9 @@ fn set_project_needs() -> String {
          cycle_start_bar with cycle_end_bar (whole numbers from 1, both or neither; with them, cycle_start_beat and \
          cycle_end_beat, whole numbers from 1, for a cycle that starts or ends inside a bar), cycle (\"on\" or \"off\"), \
          tempo_bpm (a number), the key (key_root, one of {}, with key_scale; or key_root \"{NO_KEY}\" with \
-         key_scale \"{UNCHANGED}\") and master_volume (a whole number from 0 to {FULL_VOLUME}); 0 leaves a setting alone, \
-         \"{UNCHANGED}\" leaves the cycle or the key alone, and {LEAVE_VOLUME} the master volume.",
+         key_scale \"{UNCHANGED}\"), master_volume (a whole number from 0 to {FULL_VOLUME}), reverb_size and \
+         reverb_mix (whole numbers from 0 to {MOST_REVERB}); 0 leaves a setting alone, \"{UNCHANGED}\" leaves the cycle or \
+         the key alone, and {LEAVE_VOLUME} the master volume, the reverb's size or its mix.",
         NOTE_NAMES.join(" ")
     )
 }
@@ -349,7 +358,7 @@ pub struct MixAsked {
     pub volume_percent: Option<u8>,
 }
 
-fn a_volume(value: &serde_json::Value) -> Option<u8> {
+fn a_percent(value: &serde_json::Value) -> Option<u8> {
     whole_in(value, 0, MOST_A_VOLUME_HOLDS).map(|volume| volume as u8)
 }
 
@@ -358,7 +367,7 @@ fn mix_asked(fields: Fields) -> Option<MixAsked> {
         track: named(fields, "track")?,
         muted: fields.optional("muted", yes_or_no)?,
         soloed: fields.optional("soloed", yes_or_no)?,
-        volume_percent: fields.optional("volume", a_volume)?,
+        volume_percent: fields.optional("volume", a_percent)?,
     };
     asked.asks_for_any().then_some(asked)
 }

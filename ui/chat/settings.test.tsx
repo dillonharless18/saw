@@ -277,10 +277,31 @@ describe("what Claude can do to the project", () => {
 
     const setProject = provider.requests[0].tools.find((tool) => tool.name === "set_project");
     const { properties, required } = setProject?.inputSchema as { properties: Record<string, { type: unknown }>; required: string[] };
-    expect(Object.keys(properties).at(-1)).toBe("master_volume");
+    expect(Object.keys(properties)).toContain("master_volume");
     expect(properties.master_volume.type).toBe("integer");
     expect(required).toEqual(Object.keys(properties));
     expect(provider.requests[0].tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
+  });
+
+  it("is offered set_project with two more fields for the reverb's size and mix, both integers and required, and no new tool", async () => {
+    const { provider, user } = await renderApp();
+    await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
+
+    const tools = provider.requests[0].tools;
+    const setProject = tools.find((tool) => tool.name === "set_project");
+    const { properties, required } = setProject?.inputSchema as { properties: Record<string, { type: unknown }>; required: string[] };
+    expect(Object.keys(properties).slice(-3)).toEqual(["master_volume", "reverb_size", "reverb_mix"]);
+    expect(properties.reverb_size.type).toBe("integer");
+    expect(properties.reverb_mix.type).toBe("integer");
+    expect(required).toEqual(Object.keys(properties));
+    expect(tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
+  });
+
+  it("is told a bigger room is the size, less reverb overall the mix, and more on one track that track's send", () => {
+    expect(SYSTEM_PROMPT).toContain('"a bigger room" or "more of a hall" is a larger size');
+    expect(SYSTEM_PROMPT).toContain('"less reverb overall" or "the whole thing is too wet" is a lower mix');
+    expect(SYSTEM_PROMPT).toContain("\"more reverb on the vocal\" is that track's send, change_track's set_send");
+    expect(SYSTEM_PROMPT).toContain("<project_context> gives the size and the mix when they are not 50");
   });
 
   it("is told the master volume turns the whole song down, no higher than as written, only when the user asks, and never for one track", () => {

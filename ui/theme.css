@@ -736,8 +736,23 @@ button:disabled {
   align-items: center;
 }
 
+.bus-part {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+
+.bus-part-name {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
 .bus-name {
   flex: none;
+  min-width: 44px;
   font-size: 12px;
 }
 

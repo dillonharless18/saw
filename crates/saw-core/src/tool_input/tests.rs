@@ -134,7 +134,8 @@ fn set_project_reads_the_settings_named_the_rest_left_alone() {
         asked("set_project", json!({ "tempo_bpm": 96.5, "key_root": "F#", "key_scale": "dorian" })),
         json!({
             "lengthBars": null, "cycleStartBar": null, "cycleEndBar": null, "cycleStartBeat": null, "cycleEndBeat": null, "cycleOn": null,
-            "tempoBpm": 96.5, "key": { "root": 6, "scale": "dorian" }, "clearKey": false, "masterVolume": null
+            "tempoBpm": 96.5, "key": { "root": 6, "scale": "dorian" }, "clearKey": false, "masterVolume": null,
+            "reverbSize": null, "reverbMix": null
         })
     );
     assert_eq!(asked("set_project", json!({ "key_root": "none" }))["clearKey"], json!(true));
@@ -153,6 +154,21 @@ fn set_project_reads_the_master_volume_alone_as_asking_for_something_and_minus_1
 }
 
 #[test]
+fn set_project_reads_the_reverbs_size_and_mix_each_alone_as_asking_for_something_and_minus_1_as_leaving_it() {
+    for (field, read) in [("reverb_size", "reverbSize"), ("reverb_mix", "reverbMix")] {
+        assert_eq!(asked("set_project", json!({ field: 80 }))[read], json!(80));
+        assert_eq!(asked("set_project", json!({ field: 0 }))[read], json!(0));
+        assert_eq!(asked("set_project", json!({ field: 150 }))[read], json!(150), "the core gives the reason past 100");
+        for wrong in [json!({ field: -2 }), json!({ field: 80.5 }), json!({ field: 256 }), json!({ field: "80" })] {
+            assert!(refusal("set_project", wrong.clone()).starts_with("INVALID_INPUT: set_project needs"), "{wrong}");
+        }
+    }
+    let left = super::fields_read_for("set_project", &json!({ "reverb_size": 80, "reverb_mix": -1 }));
+    let read = asked("set_project", left);
+    assert_eq!((&read["reverbSize"], &read["reverbMix"]), (&json!(80), &json!(null)), "-1 is the empty value");
+}
+
+#[test]
 fn set_project_reads_the_cycle_turned_on_or_off_alone() {
     assert_eq!(asked("set_project", json!({ "cycle": false }))["cycleOn"], json!(false));
     assert_eq!(asked("set_project", json!({ "cycle": true }))["cycleOn"], json!(true));
@@ -163,8 +179,9 @@ fn set_project_reads_the_cycle_turned_on_or_off_alone() {
 fn set_project_refuses_asking_for_nothing_a_flat_or_beats_without_their_bars() {
     let words = "INVALID_INPUT: set_project needs at least one of length_bars (a whole number from 1), cycle_start_bar with cycle_end_bar \
 (whole numbers from 1, both or neither; with them, cycle_start_beat and cycle_end_beat, whole numbers from 1, for a cycle that starts or ends inside a bar), \
-cycle (\"on\" or \"off\"), tempo_bpm (a number), the key (key_root, one of C C# D D# E F F# G G# A A# B, with key_scale; or key_root \"none\" with key_scale \"unchanged\") \
-and master_volume (a whole number from 0 to 100); 0 leaves a setting alone, \"unchanged\" leaves the cycle or the key alone, and -1 the master volume. Got ";
+cycle (\"on\" or \"off\"), tempo_bpm (a number), the key (key_root, one of C C# D D# E F F# G G# A A# B, with key_scale; or key_root \"none\" with key_scale \"unchanged\"), \
+master_volume (a whole number from 0 to 100), reverb_size and reverb_mix (whole numbers from 0 to 100); 0 leaves a setting alone, \"unchanged\" leaves the cycle or \
+the key alone, and -1 the master volume, the reverb's size or its mix. Got ";
     for fields in [json!({}), json!({ "key_root": "Bb", "key_scale": "major" }), json!({ "cycle_start_beat": 2 }), json!({ "cycle": "sometimes" })] {
         assert_eq!(refusal("set_project", fields.clone()), format!("{words}{fields}"));
     }

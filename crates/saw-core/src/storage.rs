@@ -1365,21 +1365,26 @@ pub fn open(folder: &Path) -> Result<Project, StorageError> {
 
 fn read_whole(folder: &Path, file_name: &str, kind: &FileKind) -> std::io::Result<Vec<u8>> {
     let path = folder.join(file_name);
-    let found = fs::metadata(&path)?;
-    if !found.is_file() {
-        return Err(std::io::Error::other(format!("the {} is not an ordinary file", kind.called)));
-    }
-    let path = inside(folder, &path, kind)?;
+    let found = ordinary_file_at(&path, kind.called)?;
+    let path = inside(folder, &path, kind.called)?;
     check_held(found.len(), kind)?;
     let bytes = read_enough_to_tell_it_is_too_large(&path, kind.largest_bytes)?;
     check_held(bytes.len() as u64, kind)?;
     Ok(bytes)
 }
 
-fn inside(folder: &Path, path: &Path, kind: &FileKind) -> std::io::Result<PathBuf> {
+fn ordinary_file_at(path: &Path, called: &str) -> std::io::Result<fs::Metadata> {
+    let found = fs::metadata(path)?;
+    if !found.is_file() {
+        return Err(std::io::Error::other(format!("the {called} is not an ordinary file")));
+    }
+    Ok(found)
+}
+
+fn inside(folder: &Path, path: &Path, called: &str) -> std::io::Result<PathBuf> {
     let resolved = fs::canonicalize(path)?;
     if !resolved.starts_with(fs::canonicalize(folder)?) {
-        return Err(std::io::Error::other(format!("the {} lies outside the project folder", kind.called)));
+        return Err(std::io::Error::other(format!("the {called} lies outside the project folder")));
     }
     Ok(resolved)
 }

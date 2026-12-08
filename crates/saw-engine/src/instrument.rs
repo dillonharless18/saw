@@ -1,0 +1,268 @@
+use std::f32::consts::TAU;
+
+use crate::route::Route;
+use crate::stereo::Stereo;
+use crate::synth::NoteKey;
+
+pub const MOST_FRAMES_A_BLOCK: usize = 512;
+const PITCHES: usize = 128;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoteEvent {
+    On { pitch: u8, velocity: u8 },
+    Off { pitch: u8 },
+}
+
+pub trait Instrument: Send {
+    fn hear(&mut self, event: NoteEvent);
+    fn process(&mut self, out: &mut [Stereo]);
+    fn reset(&mut self);
+    fn latency_frames(&self) -> u32;
+    fn tail_frames(&self) -> u32;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Sine {
+    phase: f32,
+    step: f32,
+    gain: f32,
+}
+
+pub struct SinePerNote {
+    sines: [Option<Sine>; PITCHES],
+    sample_rate: f32,
+}
+
+const A4_HZ: f32 = 440.0;
+const A4_PITCH: f32 = 69.0;
+const SEMITONES_AN_OCTAVE: f32 = 12.0;
+const LOUDEST_SINE: f32 = 0.25;
+const MOST_VELOCITY: f32 = 127.0;
+
+impl SinePerNote {
+    pub fn new(sample_rate: u32) -> Self {
+        Self { sines: [None; PITCHES], sample_rate: sample_rate as f32 }
+    }
+
+    pub fn sounding(&self) -> usize {
+        self.sines.iter().flatten().count()
+    }
+
+    fn sine_of(&self, pitch: u8, velocity: u8) -> Sine {
+        let hz = A4_HZ * 2f32.powf((f32::from(pitch) - A4_PITCH) / SEMITONES_AN_OCTAVE);
+        Sine { phase: 0.0, step: hz / self.sample_rate, gain: LOUDEST_SINE * f32::from(velocity) / MOST_VELOCITY }
+    }
+
+    fn next_sample(&mut self) -> f32 {
+        let mut sum = 0.0;
+        for sine in self.sines.iter_mut().flatten() {
+            sum += (sine.phase * TAU).sin() * sine.gain;
+            sine.phase = (sine.phase + sine.step).fract();
+        }
+        sum
+    }
+}
+
+impl Instrument for SinePerNote {
+    fn hear(&mut self, event: NoteEvent) {
+        match event {
+            NoteEvent::On { pitch, velocity } => self.sines[usize::from(pitch) % PITCHES] = Some(self.sine_of(pitch, velocity)),
+            NoteEvent::Off { pitch } => self.sines[usize::from(pitch) % PITCHES] = None,
+        }
+    }
+
+    fn process(&mut self, out: &mut [Stereo]) {
+        for frame in out {
+            *frame = Stereo::centred(self.next_sample());
+        }
+    }
+
+    fn reset(&mut self) {
+        self.sines = [None; PITCHES];
+    }
+
+    fn latency_frames(&self) -> u32 {
+        0
+    }
+
+    fn tail_frames(&self) -> u32 {
+        0
+    }
+}
+
+pub fn frames_of_the_next_run(position: u64, frames_left: usize, changes_at: impl IntoIterator<Item = u64>) -> usize {
+    let until_a_change = changes_at.into_iter().map(|frame| frame.saturating_sub(position)).min().unwrap_or(u64::MAX);
+    let most = frames_left.min(MOST_FRAMES_A_BLOCK);
+    usize::try_from(until_a_change).map_or(most, |until| until.clamp(1, most.max(1)))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct HeldNote {
+    key: NoteKey,
+    heard_until: u64,
+}
+
+pub struct PlayedThrough {
+    track: u32,
+    route: Route,
+    instrument: Box<dyn Instrument>,
+    held: [Option<HeldNote>; PITCHES],
+    rendered: [Stereo; MOST_FRAMES_A_BLOCK],
+    run: usize,
+    next: usize,
+}
+
+impl PlayedThrough {
+    pub fn new(track: u32, route: Route, instrument: Box<dyn Instrument>) -> Self {
+        Self {
+            track,
+            route,
+            instrument,
+            held: [None; PITCHES],
+            rendered: [Stereo::SILENCE; MOST_FRAMES_A_BLOCK],
+            run: 0,
+            next: 0,
+        }
+    }
+
+    pub fn plays(&self, track: u32) -> bool {
+        self.track == track
+    }
+
+    pub fn swapped_for(&mut self, instrument: Box<dyn Instrument>) -> Box<dyn Instrument> {
+        self.let_go_of_every_note();
+        self.instrument.reset();
+        self.run_out();
+        std::mem::replace(&mut self.instrument, instrument)
+    }
+
+    pub fn note_on(&mut self, key: NoteKey, velocity: u8, heard_until: u64, route: Route) {
+        let held = &mut self.held[usize::from(key.pitch) % PITCHES];
+        if held.is_some_and(|held| held.key == key) {
+            return;
+        }
+        *held = Some(HeldNote { key, heard_until });
+        self.route = route;
+        self.instrument.hear(NoteEvent::On { pitch: key.pitch, velocity });
+    }
+
+    pub fn ends_held(&self) -> impl Iterator<Item = u64> + '_ {
+        self.held.iter().flatten().map(|held| held.heard_until)
+    }
+
+    pub fn let_go_of_every_note(&mut self) {
+        self.let_go_where(|_| true);
+    }
+
+    pub fn keep(&mut self, heard_until_of: impl Fn(NoteKey) -> Option<u64>, rerouted: impl Fn(Route, u32) -> Route) {
+        self.route = rerouted(self.route, self.track);
+        for held in self.held.iter_mut().flatten() {
+            if let Some(heard_until) = heard_until_of(held.key) {
+                held.heard_until = heard_until;
+            }
+        }
+        self.let_go_where(|held| heard_until_of(held.key).is_none());
+    }
+
+    pub fn reset(&mut self) {
+        self.held = [None; PITCHES];
+        self.instrument.reset();
+        self.run_out();
+    }
+
+    pub fn run_out(&mut self) {
+        self.next = self.run;
+    }
+
+    pub fn needs_a_run(&self) -> bool {
+        self.next == self.run
+    }
+
+    pub fn render_a_run(&mut self, position: u64, frames: usize) {
+        self.let_go_where(|held| held.heard_until <= position);
+        self.run = frames.min(MOST_FRAMES_A_BLOCK);
+        self.next = 0;
+        self.instrument.process(&mut self.rendered[..self.run]);
+    }
+
+    pub fn next_sample(&mut self) -> (Route, Stereo) {
+        let sample = self.rendered.get(self.next).copied().unwrap_or(Stereo::SILENCE);
+        self.next = (self.next + 1).min(self.run);
+        (self.route, sample)
+    }
+
+    fn let_go_where(&mut self, ended: impl Fn(&HeldNote) -> bool) {
+        for held in self.held.iter_mut() {
+            if let Some(note) = held.filter(|note| ended(note)) {
+                self.instrument.hear(NoteEvent::Off { pitch: note.key.pitch });
+                *held = None;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SAMPLE_RATE: u32 = 48_000;
+    const A4: u8 = 69;
+    const C5: u8 = 72;
+    const LOUD: u8 = 127;
+
+    fn played_in_blocks(sizes: &[usize]) -> Vec<Stereo> {
+        let mut sines = SinePerNote::new(SAMPLE_RATE);
+        sines.hear(NoteEvent::On { pitch: A4, velocity: LOUD });
+        sines.hear(NoteEvent::On { pitch: C5, velocity: LOUD / 2 });
+        let mut out = vec![Stereo::SILENCE; sizes.iter().sum()];
+        let mut from = 0;
+        for size in sizes {
+            sines.process(&mut out[from..from + size]);
+            from += size;
+        }
+        out
+    }
+
+    #[test]
+    fn the_test_instrument_plays_the_same_frames_whatever_the_blocks_it_is_asked_for() {
+        assert_eq!(played_in_blocks(&[512, 512]), played_in_blocks(&[128, 333, 1, 50, 512]));
+    }
+
+    #[test]
+    fn the_test_instrument_sounds_a_sine_at_each_notes_pitch_and_velocity_until_its_note_off() {
+        let mut sines = SinePerNote::new(SAMPLE_RATE);
+        sines.hear(NoteEvent::On { pitch: A4, velocity: LOUD });
+        let mut out = [Stereo::SILENCE; 200];
+        sines.process(&mut out);
+        let peak = out.iter().fold(0.0f32, |peak, frame| peak.max(frame.left.abs()));
+        assert!(LOUDEST_SINE * 0.99 < peak && peak <= LOUDEST_SINE, "{peak}");
+        let crossings = out.windows(2).filter(|pair| pair[0].left < 0.0 && pair[1].left >= 0.0).count();
+        assert_eq!(crossings, 1, "200 frames at 48 kHz hold one rising crossing of 440 Hz");
+        assert!(out.iter().all(|frame| frame.left == frame.right));
+        sines.hear(NoteEvent::Off { pitch: A4 });
+        sines.process(&mut out);
+        assert!(out.iter().all(|frame| *frame == Stereo::SILENCE));
+    }
+
+    #[test]
+    fn the_test_instrument_is_silent_after_a_reset() {
+        let mut sines = SinePerNote::new(SAMPLE_RATE);
+        sines.hear(NoteEvent::On { pitch: A4, velocity: LOUD });
+        sines.reset();
+        assert_eq!(sines.sounding(), 0);
+    }
+
+    #[test]
+    fn a_run_lasts_until_the_next_change_and_never_past_the_frames_left_or_the_largest_block() {
+        assert_eq!(frames_of_the_next_run(1_000, 512, [1_100, 1_300]), 100);
+        assert_eq!(frames_of_the_next_run(1_000, 50, [1_100]), 50);
+        assert_eq!(frames_of_the_next_run(1_000, 4_096, []), MOST_FRAMES_A_BLOCK);
+        assert_eq!(frames_of_the_next_run(1_000, 4_096, [u64::MAX]), MOST_FRAMES_A_BLOCK);
+    }
+
+    #[test]
+    fn a_run_is_at_least_a_frame_when_a_change_is_due_now_or_already_past() {
+        assert_eq!(frames_of_the_next_run(1_000, 512, [1_000]), 1);
+        assert_eq!(frames_of_the_next_run(1_000, 512, [900]), 1);
+    }
+}

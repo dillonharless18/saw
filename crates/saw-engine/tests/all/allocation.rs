@@ -1,5 +1,5 @@
 use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature, TrackId};
-use saw_engine::{AudioProcessor, AudioRegion, KeyEvent, LiveKeys, Metronome, Moment, OutputTimestamp, SampleBuffer, Sequence, Stereo, create_engine, voice_ring};
+use saw_engine::{AudioProcessor, AudioRegion, KeyEvent, LiveKeys, Metronome, Moment, OutputTimestamp, SampleBuffer, Sequence, SinePerNote, Stereo, create_engine, voice_ring};
 
 use crate::counting;
 
@@ -78,6 +78,42 @@ fn the_audio_thread_neither_allocates_nor_frees_through_play_load_seek_delete_an
     p.apply(Command::RemoveTrack { track: sounding }).unwrap();
     handle.load(sequence_of(&p));
     assert_eq!(processed(&mut processor, &mut buffer), 0, "a sounding track deleted");
+
+    handle.stop();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
+}
+
+#[test]
+fn the_audio_thread_neither_allocates_nor_frees_playing_through_an_instrument_through_play_load_tempo_seek_wrap_a_new_instrument_and_stop() {
+    let mut p = synth_bass_and_drums();
+    let tracks: Vec<TrackId> = p.tracks().iter().map(|track| track.id).collect();
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut buffer = a_block();
+    for track in &tracks {
+        handle.play_through(*track, Box::new(SinePerNote::new(SAMPLE_RATE)));
+    }
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "instruments taken in");
+
+    handle.load(sequence_of(&p));
+    handle.play();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "play");
+
+    handle.load(sequence_of(&p));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "load");
+
+    p.apply(Command::SetTempo { bpm: SLOWER_BPM }).unwrap();
+    handle.load(sequence_of(&p));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a new tempo");
+
+    handle.seek(A_SECOND_IN);
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "seek");
+
+    for pass in 0..PASSES_PAST_THE_SLOWER_CYCLE_END {
+        assert_eq!(processed(&mut processor, &mut buffer), 0, "towards the wrap, {pass}");
+    }
+
+    handle.play_through(tracks[0], Box::new(SinePerNote::new(SAMPLE_RATE)));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a new instrument for a sounding track");
 
     handle.stop();
     assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");

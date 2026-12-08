@@ -1,5 +1,8 @@
 use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature, TrackId, TrackSetting};
-use saw_engine::{AudioRegion, RENDER_SAMPLE_RATE, Render, SampleBuffer, Stereo, render_stem, render_to_the_end};
+use saw_engine::{
+    AudioRegion, RENDER_SAMPLE_RATE, Render, SampleBuffer, Sequence, SinePerNote, Stereo, create_engine, render_stem, render_to_the_end,
+    render_to_the_end_playing_through,
+};
 
 const BAR: u64 = 3_840;
 const QUARTER: u64 = BAR / 4;
@@ -258,4 +261,43 @@ fn a_stem_holds_no_audio_of_another_track_handed_in_with_its_own() {
     assert_eq!(stem, render_stem(&project, imported, &[its_own]));
     let the_others_stem = render_stem(&project, other, &every_tracks);
     assert!(sounds_in_its_first_quarter(&the_others_stem), "the other's audio is there to leave out");
+}
+
+const PLAYBACK_BLOCK_FRAMES: usize = 512;
+const TWO_CHANNELS: usize = 2;
+const PANNED_LEFT_A_LITTLE: i8 = -30;
+const AS_PLAYED: f32 = 1e-6;
+
+fn a_synth_beside_a_turned_down_panned_track() -> (Project, TrackId) {
+    let mut project = eight_bars_at_120_bpm_cycling(1, EIGHT_BARS + 1);
+    add_track_with_notes(&mut project, Sound::Synth, vec![Note::new(A4, 0, BAR, FULL)]);
+    let notes = vec![Note::new(C5, 0, 2 * BAR, FULL), Note::new(C_SHARP_5, QUARTER + 5, QUARTER, FULL), Note::new(A1, BAR + 3, QUARTER, FULL)];
+    let through = add_track_with_notes(&mut project, Sound::Synth, notes);
+    set_on_project(&mut project, through, TrackSetting::Volume(0.7));
+    project.apply(Command::SetTrackPan { track: through, pan: PANNED_LEFT_A_LITTLE }).unwrap();
+    (project, through)
+}
+
+fn played_back_through_sines(project: &Project, track: TrackId, frames: usize) -> Vec<Stereo> {
+    let (mut handle, mut processor) = create_engine(RENDER_SAMPLE_RATE);
+    handle.play_through(track, Box::new(SinePerNote::new(RENDER_SAMPLE_RATE)));
+    handle.load(Sequence::from_project(project, RENDER_SAMPLE_RATE));
+    handle.play();
+    let mut out = vec![0.0; frames * TWO_CHANNELS];
+    for block in out.chunks_mut(PLAYBACK_BLOCK_FRAMES * TWO_CHANNELS) {
+        processor.process(block, TWO_CHANNELS);
+    }
+    out.chunks(TWO_CHANNELS).map(|frame| Stereo { left: frame[0], right: frame[1] }).collect()
+}
+
+#[test]
+fn an_offline_render_plays_a_tracks_instrument_as_playback_does() {
+    let (project, through) = a_synth_beside_a_turned_down_panned_track();
+    let two_bars = 2 * BAR_FRAMES_AT_120_BPM;
+    let render = render_to_the_end_playing_through(&project, &[], vec![(through, Box::new(SinePerNote::new(RENDER_SAMPLE_RATE)))]);
+    let played = played_back_through_sines(&project, through, two_bars);
+
+    let built_in = render_to_the_end(&project, &[]);
+    assert!(furthest_apart(&render.frames[..two_bars], &built_in.frames[..two_bars]) > AUDIBLE, "the instrument is heard, not the built-in sound");
+    assert!(furthest_apart(&render.frames[A_TENTH_OF_A_SECOND..two_bars], &played[A_TENTH_OF_A_SECOND..]) <= AS_PLAYED);
 }

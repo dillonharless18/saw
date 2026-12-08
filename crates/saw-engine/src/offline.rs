@@ -1,7 +1,7 @@
 use saw_core::{Project, TrackId};
 
 use crate::wav::rounds_to_zero_in_24_bits;
-use crate::{AudioRegion, Sequence, Stereo, create_engine};
+use crate::{AudioRegion, Instrument, Sequence, Stereo, create_engine};
 
 const OFFLINE_BLOCK_FRAMES: usize = 256;
 const MONO: usize = 1;
@@ -29,8 +29,20 @@ pub fn render_offline(sequence: Sequence, sample_rate: u32, frames: usize) -> Ve
 }
 
 pub fn render_to_the_end(project: &Project, regions: &[AudioRegion]) -> Render {
+    render_to_the_end_playing_through(project, regions, Vec::new())
+}
+
+pub fn render_to_the_end_playing_through(
+    project: &Project,
+    regions: &[AudioRegion],
+    instruments: Vec<(TrackId, Box<dyn Instrument>)>,
+) -> Render {
     let sample_rate = RENDER_SAMPLE_RATE;
-    let (_, mut processor) = create_engine(sample_rate);
+    let (mut handle, mut processor) = create_engine(sample_rate);
+    for (track, instrument) in instruments {
+        handle.play_through(track, instrument);
+    }
+    processor.apply_pending_commands();
     let sequence = Sequence::to_the_end_of(project, sample_rate, regions);
     let end = sequence.cycle.end() as usize;
     processor.play_at_full_level(sequence);

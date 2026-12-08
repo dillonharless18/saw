@@ -1,0 +1,151 @@
+use saw_core::{Clip, Note, Project, Sound, TimeSignature, TrackId, TrackSetting};
+
+use crate::each_track_on_its_own_strip::{
+    BEAT, C4, E4, FIRST, Frame, HALF_A_SECOND, LOUD, PAST_THE_FADE_IN, ROUNDING, SAMPLE_RATE, SECOND, TURNED_DOWN, frames,
+    on_two_channels, peak, sequence_of,
+};
+use crate::pan::{Pan, PanLaw};
+use crate::stereo::Stereo;
+use crate::{AudioProcessor, EngineHandle, Instrument, NoteEvent, SinePerNote, create_engine};
+
+const TWO_BARS: u64 = 8 * BEAT;
+const FRAMES_A_BEAT: usize = SAMPLE_RATE as usize / 2;
+const A_SECOND: usize = SAMPLE_RATE as usize;
+const TOWARDS_THE_RIGHT: f32 = 0.5;
+const AFTER_THE_FADE_OUT: usize = SAMPLE_RATE as usize / 10;
+const BLOCK_FRAMES: usize = 512;
+const A_FEW_FRAMES: usize = 100;
+
+fn project_playing(notes: Vec<Note>, loop_end: u64) -> (Project, TrackId) {
+    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    p.set_loop(0, loop_end);
+    let clip = p.add_clip(Clip::midi(TWO_BARS, notes));
+    let track = p.add_track_playing("Track", Sound::Synth);
+    p.place_clip(track, clip, 0);
+    (p, track)
+}
+
+fn played_through_sines(p: &Project, track: TrackId, pan: Pan) -> (EngineHandle, AudioProcessor) {
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    handle.play_through(track, Box::new(SinePerNote::new(SAMPLE_RATE)));
+    handle.load(sequence_of(p).panned(track, pan));
+    handle.play();
+    processor.apply_pending_commands();
+    (handle, processor)
+}
+
+fn sines_alone(events: &[NoteEvent], count: usize) -> Vec<Stereo> {
+    let mut sines = SinePerNote::new(SAMPLE_RATE);
+    events.iter().for_each(|event| sines.hear(*event));
+    let mut out = vec![Stereo::SILENCE; count];
+    sines.process(&mut out);
+    out
+}
+
+fn strip(frames: &[Frame]) -> impl Iterator<Item = Stereo> + '_ {
+    frames.iter().map(|frame| frame.strips[FIRST])
+}
+
+fn a_long_c4() -> Vec<Note> {
+    vec![Note::new(C4, 0, TWO_BARS, LOUD)]
+}
+
+#[test]
+fn a_track_played_through_an_instrument_sounds_its_notes_in_its_own_strip_at_its_level_and_pan() {
+    let (mut p, track) = project_playing(a_long_c4(), TWO_BARS);
+    p.set_track_setting(track, TrackSetting::Volume(TURNED_DOWN)).unwrap();
+    let pan = Pan::new(TOWARDS_THE_RIGHT);
+    let (_handle, mut processor) = played_through_sines(&p, track, pan);
+
+    let played = frames(&mut processor, HALF_A_SECOND);
+
+    assert!(processor.synth.is_silent() && processor.one_note.is_silent(), "the built-in sound is not played");
+    let level = processor.sequence.level_for(FIRST);
+    assert!(0.0 < level && level < 1.0, "the track's fader is turned down");
+    let gains = PanLaw::ConstantPower.gains(pan) * level;
+    let alone = sines_alone(&[NoteEvent::On { pitch: C4, velocity: LOUD }], HALF_A_SECOND);
+    assert!(peak(alone.iter().copied()) > 0.1);
+    for (at, (frame, sine)) in played.iter().zip(&alone).enumerate().skip(PAST_THE_FADE_IN) {
+        let expected = *sine * gains;
+        assert!((frame.strips[FIRST].left - expected.left).abs() <= ROUNDING, "left at frame {at}");
+        assert!((frame.strips[FIRST].right - expected.right).abs() <= ROUNDING, "right at frame {at}");
+        assert_eq!(frame.strips[SECOND], Stereo::SILENCE);
+        assert_eq!(frame.out, frame.strips[FIRST], "frame {at} is the strip alone");
+    }
+}
+
+fn three_notes_starting_and_ending_inside_blocks() -> Vec<Note> {
+    vec![Note::new(C4, 0, TWO_BARS, LOUD), Note::new(E4, BEAT / 2 + 7, BEAT, LOUD), Note::new(E4 + 3, BEAT + 1, BEAT / 3, LOUD / 2)]
+}
+
+#[test]
+fn an_instrument_played_in_blocks_sounds_each_note_on_the_frame_it_does_played_frame_by_frame() {
+    let (p, track) = project_playing(three_notes_starting_and_ending_inside_blocks(), BEAT * 3 + 11);
+    let by_frame = frames(&mut played_through_sines(&p, track, Pan::CENTRE).1, 2 * A_SECOND);
+    let mut in_blocks = played_through_sines(&p, track, Pan::CENTRE).1;
+    let by_block: Vec<Stereo> = (0..2 * A_SECOND / BLOCK_FRAMES).flat_map(|_| on_two_channels(&mut in_blocks, BLOCK_FRAMES)).collect();
+
+    assert!(peak(by_block.iter().copied()) > 0.1);
+    for (at, (frame, block)) in by_frame.iter().zip(&by_block).enumerate() {
+        assert_eq!(frame.out, *block, "frame {at}");
+    }
+}
+
+#[test]
+fn an_instrument_note_ends_at_its_note_off() {
+    let (p, track) = project_playing(vec![Note::new(C4, 0, BEAT, LOUD)], TWO_BARS);
+    let played = frames(&mut played_through_sines(&p, track, Pan::CENTRE).1, A_SECOND);
+
+    assert!(peak(strip(&played[PAST_THE_FADE_IN..FRAMES_A_BEAT])) > 0.1);
+    assert_eq!(peak(strip(&played[FRAMES_A_BEAT..])), 0.0);
+}
+
+#[test]
+fn the_cycle_wrap_ends_an_instrument_note_held_past_the_cycles_end_until_it_starts_again() {
+    let (p, track) = project_playing(vec![Note::new(E4, BEAT / 2, TWO_BARS, LOUD)], BEAT);
+    let played = frames(&mut played_through_sines(&p, track, Pan::CENTRE).1, 2 * FRAMES_A_BEAT);
+    let half = FRAMES_A_BEAT / 2;
+
+    assert_eq!(peak(strip(&played[..half])), 0.0, "before the note");
+    assert!(peak(strip(&played[half..FRAMES_A_BEAT])) > 0.1, "the note");
+    assert_eq!(peak(strip(&played[FRAMES_A_BEAT..FRAMES_A_BEAT + half])), 0.0, "after the wrap, before the note again");
+    assert!(peak(strip(&played[FRAMES_A_BEAT + half..])) > 0.1, "the note again");
+}
+
+#[test]
+fn stop_ends_an_instrument_tracks_notes_as_it_ends_the_synths() {
+    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    p.set_loop(0, TWO_BARS);
+    let tracks = [Sound::Synth, Sound::Synth].map(|sound| {
+        let clip = p.add_clip(Clip::midi(TWO_BARS, a_long_c4()));
+        let track = p.add_track_playing("Track", sound);
+        p.place_clip(track, clip, 0);
+        track
+    });
+    let (mut handle, mut processor) = played_through_sines(&p, tracks[SECOND], Pan::CENTRE);
+    let before = frames(&mut processor, HALF_A_SECOND);
+    assert!(before[PAST_THE_FADE_IN..].iter().all(|frame| frame.strips[FIRST] != Stereo::SILENCE && frame.strips[SECOND] != Stereo::SILENCE));
+
+    handle.stop();
+    processor.apply_pending_commands();
+    let after = frames(&mut processor, AFTER_THE_FADE_OUT);
+
+    assert!(after[AFTER_THE_FADE_OUT / 2..].iter().all(|frame| frame.out == Stereo::SILENCE));
+    assert!(processor.synth.is_silent(), "the synth holds nothing");
+    assert!(processor.instruments.iter().all(|through| through.ends_held().next().is_none()), "the instrument holds nothing");
+}
+
+#[test]
+fn a_track_given_a_second_instrument_while_playing_plays_the_note_held_through_the_new_one_and_hands_the_old_one_back() {
+    let (p, track) = project_playing(a_long_c4(), TWO_BARS);
+    let (mut handle, mut processor) = played_through_sines(&p, track, Pan::CENTRE);
+    frames(&mut processor, PAST_THE_FADE_IN);
+
+    handle.play_through(track, Box::new(SinePerNote::new(SAMPLE_RATE)));
+    processor.apply_pending_commands();
+
+    assert_eq!(processor.instruments.len(), 1);
+    assert!(handle.instruments_handed_back.pop().is_ok(), "the old instrument is handed back to be freed");
+    assert_eq!(processor.instruments[0].ends_held().count(), 1, "the new instrument holds the note under the playhead");
+    assert!(peak(strip(&frames(&mut processor, A_FEW_FRAMES))) > 0.0);
+}

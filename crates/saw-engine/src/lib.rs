@@ -14,6 +14,7 @@ mod drums;
 mod effect;
 mod gains;
 mod hum;
+mod instrument;
 mod keyboard;
 mod limiter;
 mod live;
@@ -51,6 +52,8 @@ mod each_track_on_its_own_strip;
 #[cfg(test)]
 mod live_notes;
 #[cfg(test)]
+mod a_track_played_through_an_instrument;
+#[cfg(test)]
 mod recording_stamps_what_is_played;
 #[cfg(test)]
 mod the_reverb_on_the_send_bus;
@@ -64,12 +67,13 @@ mod the_strips_meet_on_the_master_bus;
 pub use audio_clips::{audio_files, audio_missing, audio_regions, grouped_by_file};
 pub use capture::{Capture, Captured, CapturedBlock, voice_ring};
 pub use effect::Effect;
+pub use instrument::{Instrument, MOST_FRAMES_A_BLOCK, NoteEvent, SinePerNote};
 pub use hum::{Heard, SungNote, hear, hear_analysed_at, hear_latest};
 pub use keyboard::{FakeKeyboard, InputId, KeptOpen, KeyboardInput, Keyboards, KeysHeard, KeysRouted, KeysShowing, Listed, MidiInputs, Port, play_keys};
 pub use live::LiveKeys;
 pub use mic::DefaultMic;
 pub use midi::{KeyEvent, MidiReader};
-pub use offline::{RENDER_SAMPLE_RATE, Render, render_offline, render_stem, render_to_the_end};
+pub use offline::{RENDER_SAMPLE_RATE, Render, render_offline, render_stem, render_to_the_end, render_to_the_end_playing_through};
 pub use pool::{AudioId, AudioPool, FileToRead, READERS_AT_ONCE, Reading};
 pub use recording::{Recorded, RecordedNote, RecordedNotes};
 pub use refused::MicState;
@@ -86,6 +90,7 @@ use cycle::{Cycle, Step};
 use drums::DrumKit;
 use effect::through;
 use gains::Gains;
+use instrument::{PlayedThrough, frames_of_the_next_run};
 use master::MasterBus;
 use metronome::{Click, Count, count_on};
 use live::{LiveKey, LiveVoices, Press, live_key_queue};
@@ -104,6 +109,7 @@ use when_heard::HeardLatest;
 
 const COMMAND_QUEUE_CAPACITY: usize = 256;
 const HANDED_BACK_QUEUE_CAPACITY: usize = 16;
+const INSTRUMENTS_AT_ONCE: usize = LEVEL_SLOTS;
 const FADE_SECONDS: f32 = 0.02;
 const LEVEL_SLOTS: usize = 64;
 const LAST_SLOT: usize = LEVEL_SLOTS - 1;
@@ -386,6 +392,16 @@ impl Sequence {
         self.note_of(key).and_then(SequenceNote::place)
     }
 
+    fn heard_until_of(&self, key: NoteKey, frame: u64) -> Option<u64> {
+        starting_on(&self.notes, key.start_tick, |n| n.key.start_tick)
+            .find(|n| n.key == key && n.is_heard_at(frame))
+            .map(|n| n.heard_until)
+    }
+
+    fn next_change_for_an_instrument(&self, next: usize) -> impl Iterator<Item = u64> {
+        self.notes.get(next).map(|n| n.start_frame).into_iter().chain([self.cycle.end()])
+    }
+
     fn place_heard_at(&self, key: NoteKey, frame: u64) -> Option<Place> {
         self.note_of(key).filter(|n| n.is_heard_at(frame)).and_then(SequenceNote::place)
     }
@@ -542,6 +558,7 @@ enum Command {
     Audition(Pad, u8),
     Record(TrackId, PlayNumber),
     Metronome(Metronome),
+    PlayThrough(u32, Box<dyn Instrument>),
 }
 
 fn still_plays_as_asked(asked_to_play: bool, last_play_sent: PlayNumber, ran_to_the_end: PlayNumber) -> bool {
@@ -571,6 +588,7 @@ struct Published {
 pub struct EngineHandle {
     commands: Producer<Command>,
     handed_back: Consumer<Box<Sequence>>,
+    instruments_handed_back: Consumer<Box<dyn Instrument>>,
     published: Arc<Published>,
     asked_to_play: bool,
     last_play_sent: PlayNumber,
@@ -583,6 +601,7 @@ pub struct AudioProcessor {
     commands: Consumer<Command>,
     live_keys: Consumer<LiveKey>,
     handed_back: Producer<Box<Sequence>>,
+    instruments_handed_back: Producer<Box<dyn Instrument>>,
     published: Arc<Published>,
     sample_rate: u32,
     sequence: Box<Sequence>,
@@ -594,6 +613,8 @@ pub struct AudioProcessor {
     one_note: Synth<LEVEL_SLOTS>,
     drums: DrumKit,
     samples: SamplePlayer,
+    instruments: Vec<PlayedThrough>,
+    frames_left_in_the_call: usize,
     auditioned: DrumKit,
     auditioned_strips: ChannelStrips,
     live: LiveVoices,
@@ -616,6 +637,7 @@ pub struct AudioProcessor {
 pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
     let (command_tx, command_rx) = RingBuffer::new(COMMAND_QUEUE_CAPACITY);
     let (handed_back_tx, handed_back_rx) = RingBuffer::new(HANDED_BACK_QUEUE_CAPACITY);
+    let (instruments_handed_back_tx, instruments_handed_back_rx) = RingBuffer::new(COMMAND_QUEUE_CAPACITY);
     let published = Arc::new(Published::default());
     let (live_keys, played_live) = live_key_queue();
     let (recorder, recorded) = recorded_queue();
@@ -623,6 +645,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
         EngineHandle {
             commands: command_tx,
             handed_back: handed_back_rx,
+            instruments_handed_back: instruments_handed_back_rx,
             published: Arc::clone(&published),
             asked_to_play: false,
             last_play_sent: PlayNumber::default(),
@@ -634,6 +657,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             commands: command_rx,
             live_keys: played_live,
             handed_back: handed_back_tx,
+            instruments_handed_back: instruments_handed_back_tx,
             published,
             sample_rate,
             sequence: Box::new(Sequence::empty()),
@@ -645,6 +669,8 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             one_note: Synth::new(sample_rate, Voicing::OneNotePerTrack),
             drums: DrumKit::new(sample_rate),
             samples: SamplePlayer::new(sample_rate),
+            instruments: Vec::with_capacity(INSTRUMENTS_AT_ONCE),
+            frames_left_in_the_call: 0,
             auditioned: DrumKit::new(sample_rate),
             auditioned_strips: ChannelStrips::as_written(sample_rate),
             live: LiveVoices::new(sample_rate),
@@ -713,6 +739,10 @@ impl EngineHandle {
         self.send(Command::Seek(frame));
     }
 
+    pub fn play_through(&mut self, track: TrackId, instrument: Box<dyn Instrument>) {
+        self.send(Command::PlayThrough(track.0, instrument));
+    }
+
     pub fn metronome(&mut self, metronome: Metronome) {
         self.send(Command::Metronome(metronome));
     }
@@ -756,6 +786,7 @@ impl EngineHandle {
 
     pub fn free_what_the_audio_thread_handed_back(&mut self) {
         while self.handed_back.pop().is_ok() {}
+        while self.instruments_handed_back.pop().is_ok() {}
     }
 }
 
@@ -781,9 +812,11 @@ impl AudioProcessor {
         self.each_frame_of_a_call(out.iter_mut(), |frame, heard| *frame = heard);
     }
 
-    fn each_frame_of_a_call<F>(&mut self, frames: impl Iterator<Item = F>, mut write: impl FnMut(F, Stereo)) {
+    fn each_frame_of_a_call<F>(&mut self, frames: impl ExactSizeIterator<Item = F>, mut write: impl FnMut(F, Stereo)) {
+        self.frames_left_in_the_call = frames.len();
         for frame in frames {
             write(frame, self.next_frame());
+            self.frames_left_in_the_call = self.frames_left_in_the_call.saturating_sub(1);
         }
     }
 
@@ -799,6 +832,7 @@ impl AudioProcessor {
         self.advance_fade();
         let click = self.next_click();
         if self.music_is_silent() {
+            self.instruments.iter_mut().for_each(PlayedThrough::run_out);
             self.rewind_when_silent();
             self.glide_the_mix();
         } else {
@@ -947,6 +981,7 @@ impl AudioProcessor {
             }
             Command::Seek(frame) => self.seek(frame),
             Command::Metronome(metronome) => self.metronome = metronome,
+            Command::PlayThrough(track, instrument) => self.play_through(track, instrument),
         }
     }
 
@@ -982,6 +1017,28 @@ impl AudioProcessor {
         let Some(recording) = self.recording.as_mut() else { return };
         recording.heard.carried(heard_now, |frame| self.sequence.carried_from(old, frame));
         recording.heard.jumped(rendered, position);
+    }
+
+    fn play_through(&mut self, track: u32, instrument: Box<dyn Instrument>) {
+        match self.instruments.iter().position(|through| through.plays(track)) {
+            Some(place) => {
+                let old = self.instruments[place].swapped_for(instrument);
+                self.hand_back_the_instrument(old);
+            }
+            None if self.instruments.len() < INSTRUMENTS_AT_ONCE => {
+                self.instruments.push(PlayedThrough::new(track, Route::AS_HEARD, instrument));
+            }
+            None => return self.hand_back_the_instrument(instrument),
+        }
+        if self.playing {
+            self.hold_the_notes_running_at(self.position);
+        }
+    }
+
+    fn hand_back_the_instrument(&mut self, instrument: Box<dyn Instrument>) {
+        if let Err(rtrb::PushError::Full(instrument)) = self.instruments_handed_back.push(instrument) {
+            std::mem::forget(instrument);
+        }
     }
 
     fn hand_back_to_be_freed(&mut self, old: Box<Sequence>) {
@@ -1021,6 +1078,9 @@ impl AudioProcessor {
         self.one_note.retain(heard_at_the_playhead, rerouted);
         self.drums.reroute(rerouted);
         self.samples.retain(&seq.regions, rerouted);
+        for through in &mut self.instruments {
+            through.keep(|key| seq.heard_until_of(key, position), rerouted);
+        }
     }
 
     fn start_what_is_running_under_the_playhead(&mut self) {
@@ -1045,6 +1105,9 @@ impl AudioProcessor {
     }
 
     fn hold(&mut self, note: SequenceNote) {
+        if self.played_through_an_instrument(note) {
+            return;
+        }
         match note.played {
             Played::Held(patch) => self.synth.note_on(note.key, patch, note.level_slot, note.velocity, note.end_frame),
             Played::OneAtATime(patch) => self.one_note.note_on(note.key, patch, note.level_slot, note.velocity, note.end_frame),
@@ -1095,6 +1158,7 @@ impl AudioProcessor {
         self.synth.release_all();
         self.one_note.release_all();
         self.samples.release_all();
+        self.instruments.iter_mut().for_each(PlayedThrough::let_go_of_every_note);
     }
 
     fn reset_every_source(&mut self) {
@@ -1102,6 +1166,7 @@ impl AudioProcessor {
         self.one_note.reset();
         self.drums.reset();
         self.samples.reset();
+        self.instruments.iter_mut().for_each(PlayedThrough::reset);
     }
 
     fn home(&self) -> u64 {
@@ -1122,9 +1187,25 @@ impl AudioProcessor {
         let one_note = self.one_note.next_samples(position);
         let hits = self.drums.next_samples();
         let fade = self.fade_gain;
-        let sources = chords.chain(one_note).chain(hits).chain(self.samples.next_samples());
+        let played_through = Self::next_samples_played_through(&mut self.instruments, &self.sequence, self.next_note, position, self.frames_left_in_the_call);
+        let sources = chords.chain(one_note).chain(hits).chain(self.samples.next_samples()).chain(played_through);
         self.strips.take_all(sources.map(|(route, sample)| (route, sample * fade)));
         self.step_on_round_the_cycle();
+    }
+
+    fn next_samples_played_through<'a>(
+        instruments: &'a mut [PlayedThrough],
+        sequence: &Sequence,
+        next_note: usize,
+        position: u64,
+        frames_left: usize,
+    ) -> impl Iterator<Item = (Route, Stereo)> + 'a {
+        for through in instruments.iter_mut().filter(|through| through.needs_a_run()) {
+            let changes = sequence.next_change_for_an_instrument(next_note).chain(through.ends_held());
+            let frames = frames_of_the_next_run(position, frames_left, changes);
+            through.render_a_run(position, frames);
+        }
+        instruments.iter_mut().map(PlayedThrough::next_sample)
     }
 
     fn start_due_notes(&mut self) {
@@ -1145,7 +1226,18 @@ impl AudioProcessor {
         }
     }
 
+    fn played_through_an_instrument(&mut self, note: SequenceNote) -> bool {
+        let Some(through) = self.instruments.iter_mut().find(|through| through.plays(note.key.track)) else { return false };
+        if note.heard_until > note.start_frame {
+            through.note_on(note.key, note.velocity, note.heard_until, Route::Track(note.level_slot));
+        }
+        true
+    }
+
     fn start_note(&mut self, note: SequenceNote) {
+        if self.played_through_an_instrument(note) {
+            return;
+        }
         match note.played {
             Played::Hit(_) if self.sequence.is_silent(note.level_slot) => {}
             Played::Hit(pad) => {

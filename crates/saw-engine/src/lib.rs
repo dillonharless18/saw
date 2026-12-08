@@ -969,7 +969,11 @@ impl AudioProcessor {
     }
 
     fn stop(&mut self) {
-        if let Some(tick) = self.tick_heard_while_recording() {
+        self.stop_ending_any_take_at(self.tick_heard_while_recording());
+    }
+
+    fn stop_ending_any_take_at(&mut self, take_ends_at: Option<u64>) {
+        if let Some(tick) = take_ends_at {
             self.end_the_take_at(tick);
         }
         self.recording = None;
@@ -1281,15 +1285,8 @@ impl AudioProcessor {
         self.run_on_past_the_end(next);
         if self.playing {
             self.ran_to_the_end = self.play_in_progress;
-            self.end_the_take_at_the_cycles_end();
-            self.stop();
-        }
-    }
-
-    fn end_the_take_at_the_cycles_end(&mut self) {
-        if self.recording.is_some() {
-            self.end_the_take_at(self.cycle_end_tick());
-            self.recording = None;
+            let take_ends_at = self.recording.is_some().then(|| self.cycle_end_tick());
+            self.stop_ending_any_take_at(take_ends_at);
         }
     }
 

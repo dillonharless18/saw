@@ -6,6 +6,8 @@ use serde::Serialize;
 
 use crate::track_of;
 
+const NEVER_WRAPS: Range<u64> = 0..u64::MAX;
+
 pub(crate) struct Voice {
     input: Box<dyn VoiceInput + Send>,
     take: Option<Hum>,
@@ -164,6 +166,9 @@ pub(crate) fn mic_heard(lately: HeardLately, project: &Project) -> MicHeard {
 }
 
 fn cycle_frames(project: &Project, sample_rate: u32) -> Range<u64> {
+    if !project.cycling().is_on() {
+        return NEVER_WRAPS;
+    }
     let clock = project.clock(sample_rate);
     let (start, end) = project.loop_range();
     clock.frame_at(start)..clock.frame_at(end)

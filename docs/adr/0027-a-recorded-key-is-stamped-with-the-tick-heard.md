@@ -39,6 +39,14 @@ a held key's start.
   mistaken for it (ticket 15); a wrap rendered and not
   yet heard is dropped. A note held over a wrap does not start again in
   the next pass.
+- **With the cycle off, the project's end ends the take** (ticket 16,
+  2026-12-08). When the engine reaches the end it stops itself, ends
+  every held note at the end's tick, not at the tick heard then, and
+  sends the end-of-take marker. The end is rendered one output latency
+  before it is heard, so the tick heard would cut a note held to the end
+  short by the latency; keys pressed in that last latency are not kept.
+  A hum with the cycle off is placed where it was heard, never wrapped
+  into the cycle's bars.
 - **Held starts are a table of 128, one per pitch,** in the processor
   and not the sequence, holding each held key's start tick and velocity.
   Ticks do not change at a load, so a held start needs nothing then; the

@@ -210,7 +210,7 @@ fn played_on(track: TrackId, take: &[RecordedNote]) -> Vec<Note> {
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use saw_core::{Command, Key, KeyChange, Pad, Project, ProjectSettings, RecordInput, Sound, TimeSignature, TrackKind, TrackSetting};
+    use saw_core::{Command, Cycling, Key, KeyChange, Pad, Project, ProjectSettings, RecordInput, Sound, TimeSignature, TrackKind, TrackSetting};
     use saw_engine::{
         AudioProcessor, FakeKeyboard, FakeVoice, InputInfo, Moment, OutputTimestamp, PreparedBlock, Sequence, create_engine,
         play_keys,
@@ -305,9 +305,14 @@ mod tests {
         }
 
         fn a_bar_long_with_the_cycle_off() -> Recording {
+            Self::a_bar_long_with_the_cycle_off_over(BAR)
+        }
+
+        fn a_bar_long_with_the_cycle_off_over(cycle_end: u64) -> Recording {
             Self::built(&[KEYS], |project| {
                 project.apply(Command::SetLength { bars: 1 }).unwrap();
-                project.apply(Command::SetCycling { cycling: saw_core::Cycling::Off }).unwrap();
+                project.set_loop(0, cycle_end);
+                project.apply(Command::SetCycling { cycling: Cycling::Off }).unwrap();
             })
         }
 
@@ -880,12 +885,13 @@ mod tests {
     }
 
     #[test]
-    fn with_the_cycle_off_recording_stops_by_itself_at_the_projects_end_and_the_take_is_kept_as_one_undo_step() {
+    fn with_the_cycle_off_recording_stops_by_itself_at_the_projects_end_ending_a_held_note_there_and_keeps_the_take_as_one_undo_step() {
         let mut recording = Recording::a_bar_long_with_the_cycle_off();
         recording.record_the_track_showing(0);
 
         recording.play_a_beat_of(C4);
         recording.play_a_beat_of(E4);
+        recording.keyboard.send(KEYS, &[NOTE_ON, G4, FIRM]);
         recording.rest(2);
         let at_the_end = recording.hand_over();
 
@@ -893,10 +899,35 @@ mod tests {
         assert!(!recording.is_recording());
         assert!(!recording.state.engine.lock().unwrap().is_playing(), "the transport stopped itself");
         assert_eq!(recording.state.keys.recording(), None, "the take is over");
-        assert_eq!(recording.notes_on(0), vec![(C4, 0, BEAT), (E4, BEAT, BEAT)]);
+        assert_eq!(recording.notes_on(0), vec![(C4, 0, BEAT), (E4, BEAT, BEAT), (G4, 2 * BEAT, 2 * BEAT)], "the G4 still held ends at the end");
         assert_eq!(recording.state.session.lock().unwrap().project().length_bars(), 1, "the project is not lengthened");
         recording.undo();
         assert_eq!(recording.notes_on(0), vec![], "one undo takes the whole take away");
+    }
+
+    #[test]
+    fn with_the_cycle_off_a_hum_past_the_cycles_bars_lands_where_it_was_sung_in_one_undo_step() {
+        let mut recording = Recording::a_bar_long_with_the_cycle_off_over(2 * BEAT);
+        recording.records_voice();
+        let sung = [silence(0.1), sine(C4_HZ, 0.4), silence(0.1), sine(E4_HZ, 0.4), silence(0.1), sine(G4_HZ, 0.6), silence(0.3)].concat();
+        recording.mic_will_hear(&sung);
+        recording.record_the_track_showing(0);
+
+        let mut at_the_end = Vec::new();
+        for _ in 0..5 {
+            recording.run(A_BEAT_OF_FRAMES - BLOCK_FRAMES);
+            at_the_end.extend(recording.hand_over());
+        }
+
+        assert!(matches!(at_the_end.as_slice(), [HandedOver::Recorded(_)]), "the take joins once, at the end");
+        assert!(!recording.is_humming(), "the mic is closed");
+        assert_eq!(pitches_on(&recording, 0), vec![C4, E4, G4]);
+        let starts: Vec<u64> = recording.notes_on(0).iter().map(|(_, start, _)| *start).collect();
+        for (start, sung_at) in starts.iter().zip([BEAT / 5, BEAT * 6 / 5, BEAT * 11 / 5]) {
+            assert!(start.abs_diff(sung_at) <= A_SIXTEENTH, "{starts:?}");
+        }
+        assert!(recording.undo().is_some());
+        assert_eq!(recording.notes_on(0), vec![], "one undo takes the whole hum away");
     }
 
     #[test]

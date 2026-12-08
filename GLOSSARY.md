@@ -29,11 +29,11 @@ A click on every count of the meter while the transport runs (quarters in 4/4, e
 _Avoid_: Click track, beat, tick (a tick is the project's smallest step of time)
 
 **Pass**:
-One run through the music while recording, from where recording began or the cycle's start to the cycle's end (a wrap) or to Stop. The engine ends each pass when it is heard and sends an end-of-pass marker after its notes.
+One run through the music while recording, from where recording began or the cycle's start to the cycle's end (a wrap), to Stop, or with the cycle off to the project's end. The engine ends each pass when it is heard and sends an end-of-pass marker after its notes.
 _Avoid_: Loop, lap, round
 
 **Take**:
-Everything recorded from R to Stop, every pass of it. The engine marks its end with an end-of-take marker where the last pass ends, and the take joins the track it was recorded onto as one undo step.
+Everything recorded from R to Stop, or with the cycle off to the project's end, every pass of it. The engine marks its end with an end-of-take marker where the last pass ends, and the take joins the track it was recorded onto as one undo step.
 _Avoid_: Recording (for the notes), session
 
 ### Sounds

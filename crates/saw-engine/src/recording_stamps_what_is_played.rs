@@ -244,6 +244,20 @@ fn with_the_cycle_off_a_note_held_at_the_projects_end_ends_there_and_the_end_of_
 }
 
 #[test]
+fn with_the_cycle_off_recording_from_the_projects_end_starts_from_its_start_as_play_does() {
+    let (p, track) = a_bar_long_with_the_cycle_off();
+    let mut take = Take::of(&p, NO_LATENCY);
+    take.sent(|handle| handle.seek(A_BAR_OF_FRAMES as u64));
+    take.sent(|handle| handle.record(track));
+
+    take.down(track, C4);
+    take.run(A_BEAT_OF_FRAMES);
+    take.up(track, C4);
+
+    assert_eq!(take.so_far(), vec![note(track, C4, 0, BEAT)]);
+}
+
+#[test]
 fn live_keys_while_playing_but_not_recording_and_after_stop_are_not_stamped_and_stop_sends_no_marker() {
     let (p, track) = with_a_track(2, Sound::Synth);
     let mut take = Take::of(&p, NO_LATENCY);

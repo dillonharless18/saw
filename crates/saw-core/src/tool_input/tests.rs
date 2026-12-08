@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 
-use super::tool_request;
+use super::{TransformAsked, tool_request};
+use crate::Transform;
 
 fn asked(tool: &str, fields: Value) -> Value {
     let said = fields.to_string();
@@ -404,5 +405,25 @@ fn transform_notes_refuses_a_whole_number_at_either_end_of_what_json_holds_for_e
             let refused = std::panic::catch_unwind(|| refusal("transform_notes", fields));
             assert!(refused.as_ref().is_ok_and(|said| said.starts_with("INVALID_INPUT: transform_notes needs")), "{operation} {field} {number}: {refused:?}");
         }
+    }
+}
+
+#[test]
+fn each_transform_asked_for_becomes_the_cores_transform_of_the_same_name_and_amount() {
+    let pairs = [
+        (TransformAsked::Transpose { semitones: -3 }, Transform::Transpose { semitones: -3 }),
+        (TransformAsked::Quantise { step_ticks: 240 }, Transform::Quantise { step_ticks: 240 }),
+        (TransformAsked::SnapEnds { step_ticks: 480 }, Transform::SnapEnds { step_ticks: 480 }),
+        (TransformAsked::SetVelocity { velocity: 90 }, Transform::SetVelocity { velocity: 90 }),
+        (TransformAsked::ScaleVelocity { percent: 120 }, Transform::ScaleVelocity { percent: 120 }),
+        (TransformAsked::ChangeVelocity { amount: -10 }, Transform::ChangeVelocity { amount: -10 }),
+        (TransformAsked::Move { ticks: -960 }, Transform::Move { ticks: -960 }),
+        (TransformAsked::SetLength { ticks: 120 }, Transform::SetLength { ticks: 120 }),
+        (TransformAsked::ChangeLength { ticks: 60 }, Transform::ChangeLength { ticks: 60 }),
+        (TransformAsked::ScaleLength { percent: 50 }, Transform::ScaleLength { percent: 50 }),
+        (TransformAsked::ShiftPad { pads: 2 }, Transform::ShiftPad { pads: 2 }),
+    ];
+    for (asked, transform) in pairs {
+        assert_eq!(Transform::from(asked), transform, "{asked:?}");
     }
 }

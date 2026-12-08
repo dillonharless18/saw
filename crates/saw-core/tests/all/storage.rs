@@ -251,13 +251,17 @@ fn project_from_before_the_mixer() -> Project {
 
 #[test]
 fn a_version_3_file_from_before_the_mixer_opens_under_the_newest_version_unchanged() {
-    let fixture = include_str!("../fixtures/project-version-3.json");
-    assert!(fixture.contains("\"version\": 3,"), "{fixture}");
-
-    let opened = Project::from_file_text(fixture).unwrap();
+    let opened = opened_saving_again_changed_only_in_its_version(include_str!("../fixtures/project-version-3.json"), 3);
 
     assert_eq!(opened, project_from_before_the_mixer());
-    assert_eq!(opened.to_file_text(), fixture.replacen("\"version\": 3,", &format!("\"version\": {NEWEST_PROJECT_VERSION},"), 1));
+}
+
+fn opened_saving_again_changed_only_in_its_version(fixture: &str, version: u64) -> Project {
+    let version_line = format!("\"version\": {version},");
+    assert!(fixture.contains(&version_line), "{fixture}");
+    let opened = Project::from_file_text(fixture).unwrap();
+    assert_eq!(opened.to_file_text(), fixture.replacen(&version_line, &format!("\"version\": {NEWEST_PROJECT_VERSION},"), 1));
+    opened
 }
 
 const SAVED_PADS: [(u8, Pad); 8] = [

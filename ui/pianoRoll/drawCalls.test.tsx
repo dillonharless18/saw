@@ -1,11 +1,12 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import type { NoteRef, NoteView, ProjectView, ProposalView } from "../bridge";
+import type { NoteRef, NoteView, ProjectView, ProposalView, RepeatView } from "../bridge";
 import { useCanvasStandIn } from "../testing/canvasStandIn";
 import { clipOverBars, PADS, track } from "../testing/fakeBridge";
 import { FIXED_ROLL_HEIGHT, FIXED_ROLL_WIDTH, GRID_STEP, GUTTER, high, low, project, ref, useFixedRollSize } from "../testing/rollFixture";
 import { NO_VIEW_REQUEST, PAD_GUTTER, PianoRoll, type PianoRollProps } from "./PianoRoll";
+import { velocityAlpha } from "./rollPicture";
 
 const THEME_TOKENS = [
   "--surface",
@@ -164,6 +165,24 @@ describe("the roll's drawing calls", () => {
   it("shades nothing where the shown track's clips cover the project", () => {
     renderRoll();
     expect(frame).not.toContain("fillStyle = clip-gap");
+  });
+
+  it("draws the repeats of the shown track's loops in the note colour, faint, between the notes behind and the notes", () => {
+    const repeat: RepeatView = { clipId: 1, trackId: 1, pitch: 60, startTick: 3_840, durationTicks: 960, velocity: 100 };
+    const onAnotherTrack: RepeatView = { ...repeat, trackId: 2 };
+    const aRepeatsShareOfItsNotesAlpha = 0.3;
+    renderRoll({ project: { ...inC, repeats: [repeat, onAnotherTrack] } });
+    const repeatAt = frame.indexOf("fillStyle = note");
+    expect(frame.slice(repeatAt - 2, repeatAt + 5)).toEqual([
+      "strokeStyle = note-behind",
+      "lineWidth = 1",
+      "fillStyle = note",
+      `globalAlpha = ${velocityAlpha(repeat.velocity) * aRepeatsShareOfItsNotesAlpha}`,
+      "fillRect(384.5, 221, 95, 18)",
+      "globalAlpha = 1",
+      "fillStyle = note",
+    ]);
+    expect(frame.filter((call) => call === "fillRect(384.5, 221, 95, 18)")).toHaveLength(1);
   });
 
   it("draws a selected note in its own colour", () => {

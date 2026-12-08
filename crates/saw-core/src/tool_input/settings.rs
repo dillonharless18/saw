@@ -305,16 +305,16 @@ fn clip_change_asked(fields: Fields) -> Option<ClipChangeAsked> {
         return clip_created(fields, track);
     }
     let bar = fields.needed("bar", bar_number)?;
-    let bar_named = |field: &str| fields.needed(field, bar_number);
-    let bar_if_given = |field: &str| fields.optional(field, bar_number);
+    let another_bar = |field: &str| fields.needed(field, bar_number);
+    let another_bar_if_given = |field: &str| fields.optional(field, bar_number);
     Some(match operation {
         "split" => ClipChangeAsked::Split { track, bar },
         "rename" => ClipChangeAsked::Rename { track, bar, name: trimmed(&named(fields, "name")?) },
         "delete" => ClipChangeAsked::Delete { track, bar },
-        "move" => ClipChangeAsked::Move { track, bar, to_bar: bar_named("to_bar")?, to_track: named_if_given(fields, "to_track")? },
-        "duplicate" => ClipChangeAsked::Duplicate { track, bar, to_bar: bar_if_given("to_bar")?, to_track: named_if_given(fields, "to_track")? },
-        "resize" => ClipChangeAsked::Resize { track, bar, start_bar: bar_if_given("start_bar")?, end_bar: bar_if_given("end_bar")? },
-        "loop" => ClipChangeAsked::Loop { track, bar, end_bar: bar_named("end_bar")? },
+        "move" => ClipChangeAsked::Move { track, bar, to_bar: another_bar("to_bar")?, to_track: named_if_given(fields, "to_track")? },
+        "duplicate" => ClipChangeAsked::Duplicate { track, bar, to_bar: another_bar_if_given("to_bar")?, to_track: named_if_given(fields, "to_track")? },
+        "resize" => ClipChangeAsked::Resize { track, bar, start_bar: another_bar_if_given("start_bar")?, end_bar: another_bar_if_given("end_bar")? },
+        "loop" => ClipChangeAsked::Loop { track, bar, end_bar: another_bar("end_bar")? },
         "unloop" => ClipChangeAsked::Unloop { track, bar },
         _ => return None,
     })

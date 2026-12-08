@@ -101,7 +101,7 @@ pub(crate) fn allowed_submenu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
     Submenu::with_id(app, ALLOWED_MENU_ID, ALLOWED_MENU_TEXT, true)
 }
 
-#[derive(Debug, PartialEq)]
+#[cfg_attr(test, derive(Debug, PartialEq))]
 enum AllowedItem {
     NoneYet,
     App { id: String, text: String },

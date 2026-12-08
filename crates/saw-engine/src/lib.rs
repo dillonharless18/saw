@@ -1287,10 +1287,14 @@ impl AudioProcessor {
 
     fn wrap_to(&mut self, start: u64) {
         self.jump_to(start);
-        let (rendered, pass_ends_at) = (self.frames_rendered, self.sequence.tick_at(self.sequence.cycle.end()));
+        let (rendered, pass_ends_at) = (self.frames_rendered, self.cycle_end_tick());
         if let Some(heard) = self.heard_playhead() {
             heard.wrapped(rendered, start, pass_ends_at);
         }
+    }
+
+    fn cycle_end_tick(&self) -> u64 {
+        self.sequence.tick_at(self.sequence.cycle.end())
     }
 
     fn run_on_past_the_end(&mut self, next: u64) {
